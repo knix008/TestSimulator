@@ -4,8 +4,8 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcn1009830",
-  "name": "All 26 transitions",
+  "id": "po9x5gz009a2h",
+  "name": "All 27 transitions",
   "aspect": "16:9",
   "width": 1920,
   "height": 1080,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcn100998h",
+    "id": "to9x5gz009b5q",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcn1009ac1",
+    "id": "to9x5gz009ck2",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcn1009b78",
+    "id": "co9x5gz009dqx",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 0,
     "duration": 2,
     "name": "",
@@ -152,7 +152,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009c59",
+    "id": "co9x5h0009eqk",
     "type": "text",
     "trackId": "t5v",
     "start": 0.3,
@@ -242,9 +242,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009djl",
+    "id": "co9x5h0009fxs",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 2,
     "duration": 2,
     "name": "",
@@ -320,7 +320,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009esn",
+    "id": "co9x5h0009g8a",
     "type": "text",
     "trackId": "t5v",
     "start": 2.3,
@@ -410,9 +410,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009fwr",
+    "id": "co9x5h0009hwy",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 4,
     "duration": 2,
     "name": "",
@@ -488,7 +488,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009gik",
+    "id": "co9x5h0009iq8",
     "type": "text",
     "trackId": "t5v",
     "start": 4.3,
@@ -578,9 +578,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009ho5",
+    "id": "co9x5h0009jyi",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 6,
     "duration": 2,
     "name": "",
@@ -656,7 +656,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009ia0",
+    "id": "co9x5h0009k4d",
     "type": "text",
     "trackId": "t5v",
     "start": 6.3,
@@ -746,9 +746,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009jis",
+    "id": "co9x5h0009lpk",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 8,
     "duration": 2,
     "name": "",
@@ -824,7 +824,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009k6a",
+    "id": "co9x5h0009moh",
     "type": "text",
     "trackId": "t5v",
     "start": 8.3,
@@ -914,9 +914,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009l2b",
+    "id": "co9x5h0009nsv",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 10,
     "duration": 2,
     "name": "",
@@ -992,7 +992,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009m6k",
+    "id": "co9x5h0009ohk",
     "type": "text",
     "trackId": "t5v",
     "start": 10.3,
@@ -1082,9 +1082,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009ng0",
+    "id": "co9x5h0009pch",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 12,
     "duration": 2,
     "name": "",
@@ -1160,7 +1160,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009ofc",
+    "id": "co9x5h0009qu4",
     "type": "text",
     "trackId": "t5v",
     "start": 12.3,
@@ -1250,9 +1250,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009psp",
+    "id": "co9x5h0009r3e",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 14,
     "duration": 2,
     "name": "",
@@ -1328,7 +1328,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009q32",
+    "id": "co9x5h0009s4g",
     "type": "text",
     "trackId": "t5v",
     "start": 14.3,
@@ -1418,9 +1418,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009r1j",
+    "id": "co9x5h0009t07",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 16,
     "duration": 2,
     "name": "",
@@ -1496,7 +1496,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009s9q",
+    "id": "co9x5h0009ulz",
     "type": "text",
     "trackId": "t5v",
     "start": 16.3,
@@ -1586,9 +1586,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009tp1",
+    "id": "co9x5h0009v2k",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 18,
     "duration": 2,
     "name": "",
@@ -1664,7 +1664,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009uqx",
+    "id": "co9x5h0009wny",
     "type": "text",
     "trackId": "t5v",
     "start": 18.3,
@@ -1754,9 +1754,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009vsp",
+    "id": "co9x5h0009x2m",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 20,
     "duration": 2,
     "name": "",
@@ -1832,7 +1832,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009wib",
+    "id": "co9x5h0009yad",
     "type": "text",
     "trackId": "t5v",
     "start": 20.3,
@@ -1922,9 +1922,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009x2t",
+    "id": "co9x5h0009z5f",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 22,
     "duration": 2,
     "name": "",
@@ -2000,7 +2000,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009yzd",
+    "id": "co9x5h000a062",
     "type": "text",
     "trackId": "t5v",
     "start": 22.3,
@@ -2090,9 +2090,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn1009z6j",
+    "id": "co9x5h000a19y",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 24,
     "duration": 2,
     "name": "",
@@ -2168,7 +2168,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100a0lb",
+    "id": "co9x5h000a2p9",
     "type": "text",
     "trackId": "t5v",
     "start": 24.3,
@@ -2258,9 +2258,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100a19l",
+    "id": "co9x5h000a3ih",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 26,
     "duration": 2,
     "name": "",
@@ -2336,7 +2336,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100a21k",
+    "id": "co9x5h000a4s6",
     "type": "text",
     "trackId": "t5v",
     "start": 26.3,
@@ -2426,9 +2426,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100a3tg",
+    "id": "co9x5h000a51u",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 28,
     "duration": 2,
     "name": "",
@@ -2504,7 +2504,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100a4hm",
+    "id": "co9x5h000a6vv",
     "type": "text",
     "trackId": "t5v",
     "start": 28.3,
@@ -2594,9 +2594,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100a5u6",
+    "id": "co9x5h000a771",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 30,
     "duration": 2,
     "name": "",
@@ -2672,7 +2672,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100a6yo",
+    "id": "co9x5h000a8wr",
     "type": "text",
     "trackId": "t5v",
     "start": 30.3,
@@ -2762,9 +2762,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100a7mq",
+    "id": "co9x5h000a9uo",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 32,
     "duration": 2,
     "name": "",
@@ -2840,7 +2840,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100a817",
+    "id": "co9x5h000aacz",
     "type": "text",
     "trackId": "t5v",
     "start": 32.3,
@@ -2930,9 +2930,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100a91g",
+    "id": "co9x5h000abiu",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 34,
     "duration": 2,
     "name": "",
@@ -3008,7 +3008,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100aav2",
+    "id": "co9x5h000ach4",
     "type": "text",
     "trackId": "t5v",
     "start": 34.3,
@@ -3098,9 +3098,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100ab95",
+    "id": "co9x5h000adc1",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 36,
     "duration": 2,
     "name": "",
@@ -3176,7 +3176,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100acqm",
+    "id": "co9x5h000aes4",
     "type": "text",
     "trackId": "t5v",
     "start": 36.3,
@@ -3266,9 +3266,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100adxg",
+    "id": "co9x5h000afvr",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 38,
     "duration": 2,
     "name": "",
@@ -3344,7 +3344,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100aeay",
+    "id": "co9x5h000agii",
     "type": "text",
     "trackId": "t5v",
     "start": 38.3,
@@ -3434,9 +3434,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100afiy",
+    "id": "co9x5h000ahqa",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 40,
     "duration": 2,
     "name": "",
@@ -3512,7 +3512,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100agxc",
+    "id": "co9x5h000aip4",
     "type": "text",
     "trackId": "t5v",
     "start": 40.3,
@@ -3602,9 +3602,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100ahe8",
+    "id": "co9x5h000aj9n",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 42,
     "duration": 2,
     "name": "",
@@ -3680,7 +3680,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100ai02",
+    "id": "co9x5h000akbi",
     "type": "text",
     "trackId": "t5v",
     "start": 42.3,
@@ -3770,9 +3770,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn100aj0q",
+    "id": "co9x5h000alyy",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 44,
     "duration": 2,
     "name": "",
@@ -3848,7 +3848,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn200akhz",
+    "id": "co9x5h000amlx",
     "type": "text",
     "trackId": "t5v",
     "start": 44.3,
@@ -3938,9 +3938,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn200alkh",
+    "id": "co9x5h000anff",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 46,
     "duration": 2,
     "name": "",
@@ -4016,7 +4016,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn200amab",
+    "id": "co9x5h000aov1",
     "type": "text",
     "trackId": "t5v",
     "start": 46.3,
@@ -4106,9 +4106,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn200anln",
+    "id": "co9x5h000ap3j",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 48,
     "duration": 2,
     "name": "",
@@ -4184,7 +4184,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn200ao9d",
+    "id": "co9x5h000aqdg",
     "type": "text",
     "trackId": "t5v",
     "start": 48.3,
@@ -4274,9 +4274,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn200ap8m",
+    "id": "co9x5h000arzv",
     "type": "background",
-    "trackId": "to8lcn100998h",
+    "trackId": "to9x5gz009b5q",
     "start": 50,
     "duration": 2,
     "name": "",
@@ -4352,7 +4352,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn200aqf0",
+    "id": "co9x5h000as8e",
     "type": "text",
     "trackId": "t5v",
     "start": 50.3,
@@ -4442,9 +4442,177 @@
     "removeBg": false
    },
    {
-    "id": "co8lcn200arln",
+    "id": "co9x5h000atbv",
+    "type": "background",
+    "trackId": "to9x5gz009b5q",
+    "start": 52,
+    "duration": 2,
+    "name": "",
+    "mediaId": null,
+    "in": 0,
+    "out": 0,
+    "speed": 1,
+    "volume": 1,
+    "muted": false,
+    "fadeIn": 0,
+    "fadeOut": 0,
+    "audioFadeIn": 0,
+    "audioFadeOut": 0,
+    "transform": {
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1,
+     "rotation": 0,
+     "opacity": 1,
+     "flipH": false,
+     "flipV": false,
+     "fit": "fit",
+     "crop": {
+      "l": 0,
+      "t": 0,
+      "r": 0,
+      "b": 0
+     }
+    },
+    "adjust": {
+     "brightness": 0,
+     "contrast": 0,
+     "saturation": 0,
+     "exposure": 0,
+     "temperature": 0,
+     "tint": 0,
+     "hue": 0,
+     "highlights": 0,
+     "shadows": 0,
+     "vignette": 0,
+     "grain": 0,
+     "sharpen": 0,
+     "fade": 0
+    },
+    "filter": "none",
+    "filterAmount": 1,
+    "effects": [],
+    "chroma": null,
+    "transition": {
+     "kind": "checker",
+     "duration": 0.8
+    },
+    "animIn": "none",
+    "animOut": "none",
+    "animDuration": 0.5,
+    "motion": "none",
+    "text": null,
+    "shape": null,
+    "sticker": null,
+    "generator": {
+     "kind": "radial",
+     "colors": [
+      "#43cea2",
+      "#185a9d"
+     ],
+     "angle": 45
+    },
+    "enhance": false,
+    "reverse": false,
+    "color": "",
+    "linkId": null,
+    "locked": false,
+    "removeBg": false
+   },
+   {
+    "id": "co9x5h000auwr",
+    "type": "text",
+    "trackId": "t5v",
+    "start": 52.3,
+    "duration": 1.4,
+    "name": "Checkerboard",
+    "mediaId": null,
+    "in": 0,
+    "out": 0,
+    "speed": 1,
+    "volume": 1,
+    "muted": false,
+    "fadeIn": 0,
+    "fadeOut": 0,
+    "audioFadeIn": 0,
+    "audioFadeOut": 0,
+    "transform": {
+     "x": 0.5,
+     "y": 0.5,
+     "scale": 1,
+     "rotation": 0,
+     "opacity": 1,
+     "flipH": false,
+     "flipV": false,
+     "fit": "fit",
+     "crop": {
+      "l": 0,
+      "t": 0,
+      "r": 0,
+      "b": 0
+     }
+    },
+    "adjust": {
+     "brightness": 0,
+     "contrast": 0,
+     "saturation": 0,
+     "exposure": 0,
+     "temperature": 0,
+     "tint": 0,
+     "hue": 0,
+     "highlights": 0,
+     "shadows": 0,
+     "vignette": 0,
+     "grain": 0,
+     "sharpen": 0,
+     "fade": 0
+    },
+    "filter": "none",
+    "filterAmount": 1,
+    "effects": [],
+    "chroma": null,
+    "transition": null,
+    "animIn": "pop",
+    "animOut": "fade",
+    "animDuration": 0.5,
+    "motion": "none",
+    "text": {
+     "content": "Checkerboard",
+     "font": "",
+     "size": 110,
+     "weight": 900,
+     "italic": false,
+     "underline": false,
+     "color": "#ffffff",
+     "align": "center",
+     "lineHeight": 1.2,
+     "letterSpacing": 2,
+     "stroke": "",
+     "strokeWidth": 0,
+     "shadow": true,
+     "shadowColor": "rgba(0,0,0,0.55)",
+     "box": "",
+     "boxPadding": 0.4,
+     "boxRadius": 0.25,
+     "boxOpacity": 1,
+     "width": 0.86,
+     "style": "plain",
+     "upper": true
+    },
+    "shape": null,
+    "sticker": null,
+    "generator": null,
+    "enhance": false,
+    "reverse": false,
+    "color": "",
+    "linkId": null,
+    "locked": false,
+    "removeBg": false
+   },
+   {
+    "id": "co9x5h000avru",
     "type": "audio",
-    "trackId": "to8lcn1009ac1",
+    "trackId": "to9x5gz009ck2",
     "start": 0,
     "duration": 30,
     "name": "Electro",
@@ -4511,6 +4679,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048509
+  "created": 1797313278707
  }
 }

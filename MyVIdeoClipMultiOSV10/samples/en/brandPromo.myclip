@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcoi00d1fj",
+  "id": "po9x5hs00d5x1",
   "name": "Brand promo",
   "aspect": "16:9",
   "width": 1920,
@@ -39,7 +39,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcoi00d9ho",
+    "id": "to9x5hs00ddbz",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcoi00d2c0",
+    "id": "to9x5hs00d6my",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -75,7 +75,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcoi00d3b6",
+    "id": "to9x5hs00d778",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -86,9 +86,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcoi00d4wj",
+    "id": "co9x5hs00d8xp",
     "type": "background",
-    "trackId": "to8lcoi00d2c0",
+    "trackId": "to9x5hs00d6my",
     "start": 0,
     "duration": 10,
     "name": "",
@@ -159,7 +159,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcoi00d50n",
+    "id": "co9x5hs00d9en",
     "type": "shape",
     "trackId": "t4v",
     "start": 0.2,
@@ -232,7 +232,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcoi00d6e6",
+    "id": "co9x5hs00dam1",
     "type": "text",
     "trackId": "t5v",
     "start": 0.6,
@@ -322,7 +322,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcoi00d7av",
+    "id": "co9x5hs00dbzo",
     "type": "text",
     "trackId": "t3v",
     "start": 2,
@@ -412,9 +412,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcoi00d8ce",
+    "id": "co9x5hs00dctb",
     "type": "sticker",
-    "trackId": "to8lcoi00d9ho",
+    "trackId": "to9x5hs00ddbz",
     "start": 4,
     "duration": 5,
     "name": "",
@@ -482,9 +482,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcoi00dav2",
+    "id": "co9x5hs00decb",
     "type": "audio",
-    "trackId": "to8lcoi00d3b6",
+    "trackId": "to9x5hs00d778",
     "start": 0,
     "duration": 10,
     "name": "Presentation",
@@ -551,6 +551,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048562
+  "created": 1797313278736
  }
 }

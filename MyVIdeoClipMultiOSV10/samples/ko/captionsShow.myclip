@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lck70053lg",
+  "id": "po9x5fm00559s",
   "name": "자막 쇼",
   "aspect": "9:16",
   "width": 1080,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lck700549w",
+    "id": "to9x5fm0056ct",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -75,7 +75,7 @@
     "volume": 1
    },
    {
-    "id": "to8lck70055gs",
+    "id": "to9x5fm0057wq",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -86,9 +86,9 @@
   ],
   "clips": [
    {
-    "id": "co8lck70056pe",
+    "id": "co9x5fm0058gj",
     "type": "background",
-    "trackId": "to8lck700549w",
+    "trackId": "to9x5fm0056ct",
     "start": 0,
     "duration": 12,
     "name": "",
@@ -161,7 +161,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lck70057kk",
+    "id": "co9x5fm0059y7",
     "type": "caption",
     "trackId": "t6v",
     "start": 0,
@@ -251,7 +251,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lck70058f8",
+    "id": "co9x5fm005a91",
     "type": "caption",
     "trackId": "t6v",
     "start": 3,
@@ -341,7 +341,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lck70059gs",
+    "id": "co9x5fm005b42",
     "type": "caption",
     "trackId": "t6v",
     "start": 6,
@@ -431,7 +431,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lck7005a9y",
+    "id": "co9x5fm005c42",
     "type": "caption",
     "trackId": "t6v",
     "start": 9,
@@ -521,7 +521,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lck7005b0n",
+    "id": "co9x5fm005d1e",
     "type": "text",
     "trackId": "t5v",
     "start": 0.3,
@@ -611,7 +611,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lck8005cdq",
+    "id": "co9x5fm005e6p",
     "type": "sticker",
     "trackId": "t4v",
     "start": 0.4,
@@ -681,7 +681,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lck8005dm2",
+    "id": "co9x5fm005fxg",
     "type": "sticker",
     "trackId": "t4v",
     "start": 3.4,
@@ -751,7 +751,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lck8005ex6",
+    "id": "co9x5fm005g2g",
     "type": "sticker",
     "trackId": "t4v",
     "start": 6.4,
@@ -821,7 +821,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lck8005fs2",
+    "id": "co9x5fm005hbj",
     "type": "sticker",
     "trackId": "t4v",
     "start": 9.4,
@@ -891,9 +891,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lck8005g3x",
+    "id": "co9x5fm005it9",
     "type": "audio",
-    "trackId": "to8lck70055gs",
+    "trackId": "to9x5fm0057wq",
     "start": 0,
     "duration": 12,
     "name": "Happy pluck",
@@ -960,6 +960,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048407
+  "created": 1797313278658
  }
 }

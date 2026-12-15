@@ -5,12 +5,14 @@
 import { mediaOf } from '../domain/project.js';
 import { creditTip } from '../domain/credits.js';
 import { fontOptionAttrs } from '../domain/fonts.js';
-import { BACKGROUNDS, backgroundById, MUSIC, nameOf, OVERLAYS, SHAPES, SOUNDS, STICKERS, TEXT_STYLES, TRANSITIONS } from '../domain/presets.js';
+import { BACKGROUNDS, backgroundById, nameOf, OVERLAYS, SHAPES, STICKERS, TEXT_STYLES, TRANSITIONS } from '../domain/presets.js';
 import { TEXT_CATEGORIES, TEXT_CATEGORY_IDS } from '../domain/presets-text.js';
+import { MUSIC_CATEGORIES, SOUND_CATEGORIES } from '../domain/presets-audio.js';
 import { groupBackgrounds, normalizeCustomBackgrounds } from '../domain/presets-backgrounds.js';
 import { TEMPLATES } from '../domain/templates.js';
 import { ASPECTS } from '../domain/project.js';
-import { drawGenerator, drawShape, drawSticker } from '../render/graphics.js';
+import { drawGenerator, drawShape, drawSticker, graphicSize } from '../render/graphics.js';
+import { graphicGroups, SHAPE_CATEGORIES, STICKER_CATEGORIES } from '../domain/presets-graphics.js';
 import { drawText, measureText } from '../render/textdraw.js';
 import { icon } from '../icons.js';
 import { escapeHtml } from './dom.js';
@@ -163,11 +165,64 @@ function captionsBody(app) {
 
 // ───────────────────────── graphics
 
-function graphicsBody(app) {
-  const L = app.language();
+// Over a thousand items in categories of whole rows: small picture-only buttons, six to a row (the name
+// is in the tooltip), painted when they scroll into view. A closed category writes no buttons; the
+// filter box narrows every category at once. Which categories are open lasts while the app runs.
+const gfxOpen = new Set(['shape:basic', 'shape:polygons', 'shape:arrows', 'shape:callouts', 'shape:frames', 'shape:symbols', 'sticker:smileys', 'sticker:nature', 'sticker:food', 'sticker:travel', 'sticker:objects', 'sticker:signs', 'sticker:animated']);
+let gfxQuery = '';
+let gfxApp = null;
+const GFX_KINDS = { shape: graphicGroups(SHAPES, SHAPE_CATEGORIES), sticker: graphicGroups(STICKERS, STICKER_CATEGORIES) };
+
+function gfxTile(kind, item, L) {
+  const name = nameOf(item, L);
+  const payload = json({ kind, id: item.id });
+  return `<div class="lib-tile gfx-tile" draggable="true" data-drag="${payload}" title="${escapeHtml(name)}"><button class="lib-pic" data-lib-add="${payload}" aria-label="${escapeHtml(name)}">${canvasPreview(kind, item.id, 40, 40, true)}</button></div>`;
+}
+
+function gfxGroup(app, kind, cat, items = null) {
   const t = app.t;
-  return section('shapes', t('library.shapes'), `<div class="lib-grid small-grid">${SHAPES.map((s) => tile({ kind: 'shape', id: s.id }, nameOf(s, L), { preview: canvasPreview('shape', s.id, 56, 56), cls: 'small' })).join('')}</div>`)
-    + section('stickers', t('library.stickers'), `<div class="lib-grid small-grid">${STICKERS.map((s) => tile({ kind: 'sticker', id: s.id }, nameOf(s, L), { preview: canvasPreview('sticker', s.id, 56, 56), cls: 'small' })).join('')}</div>`);
+  const L = app.language();
+  const key = `${kind}:${cat.id}`;
+  const open = Boolean(items) || gfxOpen.has(key);
+  const list = items ?? cat.items;
+  return `<div class="gfx-group" data-gfx-group="${key}">
+      <button class="lib-row gfx-head" ${items ? 'disabled' : `data-gfx-toggle="${key}"`} aria-expanded="${open}" title="${escapeHtml(t('library.gfxToggle'))}">${icon(cat.icon)}<span><b>${escapeHtml(nameOf(cat, L))}</b><small>${escapeHtml(t('library.gfxCount', { count: list.length }))}</small></span>${icon(open ? 'chevronDown' : 'chevronRight')}</button>
+      ${open ? `<div class="lib-grid colour-grid gfx-grid" style="--rows:${Math.ceil(list.length / 6)}">${list.map((item) => gfxTile(kind, item, L)).join('')}</div>` : ''}
+    </div>`;
+}
+
+function gfxResults(app) {
+  const t = app.t;
+  const query = gfxQuery.trim().toLowerCase();
+  const hit = (x) => x.ko.toLowerCase().includes(query) || x.en.toLowerCase().includes(query);
+  const groups = (kind) => GFX_KINDS[kind].map((cat) => {
+    if (!query) return gfxGroup(app, kind, cat);
+    const items = hit(cat) ? cat.items : cat.items.filter(hit);
+    return items.length ? gfxGroup(app, kind, cat, items) : '';
+  }).join('');
+  const shapes = groups('shape');
+  const stickers = groups('sticker');
+  if (!shapes && !stickers) return `<div class="lib-empty">${icon('search')}<span>${escapeHtml(t('library.gfxNoMatch', { query: gfxQuery.trim() }))}</span></div>`;
+  return (shapes ? section('shapes', t('library.shapes'), shapes) : '') + (stickers ? section('stickers', t('library.stickers'), stickers) : '');
+}
+
+function graphicsBody(app) {
+  gfxApp = app;
+  const t = app.t;
+  return `<label class="audio-filter gfx-filter">${icon('search')}<input type="search" data-gfx-filter value="${escapeHtml(gfxQuery)}" placeholder="${escapeHtml(t('library.gfxFilter'))}" aria-label="${escapeHtml(t('library.gfxFilter'))}" /></label>
+    <div class="gfx-results">${gfxResults(app)}</div>`;
+}
+
+/** Opens or closes a graphics category in place (no redraw of the whole panel). */
+function toggleGfxGroup(host, key) {
+  if (gfxOpen.has(key)) gfxOpen.delete(key); else gfxOpen.add(key);
+  const [kind, id] = key.split(':');
+  const cat = GFX_KINDS[kind]?.find((c) => c.id === id);
+  const group = host.querySelector(`[data-gfx-group="${key}"]`);
+  if (!cat || !group || !gfxApp) return;
+  group.outerHTML = gfxGroup(gfxApp, kind, cat);
+  paintPreviews(host, { language: gfxApp.language() });
+  host.querySelector(`[data-gfx-toggle="${key}"]`)?.focus();
 }
 
 function backgroundsBody(app) {
@@ -188,8 +243,11 @@ function backgroundsBody(app) {
       <button class="lib-plus" data-lib-add="${payload}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon('plus')}</button>
     </div>`;
   };
-  const mine = section('bgCustom', t('library.bg.custom'), `<div class="lib-actions">${action('bg-custom-new', 'plus', t('bgCustom.new'), t('bgCustom.newTip'))}</div>
-    ${custom.length ? `<div class="lib-grid">${custom.map(customTile).join('')}</div>` : `<p class="muted small">${escapeHtml(t('bgCustom.empty'))}</p>`}`);
+  // The user's own backgrounds, then a "new" tile; empty slots fill the last row of three.
+  const newTile = `<div class="lib-tile custom-new"><button class="lib-pic" data-lib-action="bg-custom-new" title="${escapeHtml(t('bgCustom.newTip'))}" aria-label="${escapeHtml(t('bgCustom.new'))}">${icon('plus')}</button><span class="lib-name">${escapeHtml(t('bgCustom.new'))}</span></div>`;
+  const slots = (3 - ((custom.length + 1) % 3)) % 3;
+  const mine = section('bgCustom', t('library.bg.custom'), `${custom.length ? '' : `<p class="muted small">${escapeHtml(t('bgCustom.empty'))}</p>`}
+    <div class="lib-grid">${custom.map(customTile).join('')}${newTile}${'<div class="lib-tile lib-slot" aria-hidden="true"><span class="lib-pic"></span></div>'.repeat(slots)}</div>`);
   return mine + groupBackgrounds(BACKGROUNDS, OVERLAYS).map((g) => section(g.glyph, t(`library.bg.${g.id}`),
     g.id === 'solid' ? `<div class="lib-grid colour-grid">${g.items.map(swatch).join('')}</div>`
       : `<div class="lib-grid">${g.items.map((b) => picture(b, g.id === 'overlay' ? 'overlay' : 'background')).join('')}</div>`)).join('');
@@ -197,18 +255,70 @@ function backgroundsBody(app) {
 
 // ───────────────────────── music and sound effects
 
-function audioBody(app) {
+// Hundreds of items in categories: a category's cards are written only while it is open, and the
+// filter box narrows every category at once. Which categories are open lasts while the app runs.
+const audioOpen = new Set(['music:pop', 'sound:transitions']);
+let audioQuery = '';
+let audioApp = null;
+const AUDIO_KINDS = { music: MUSIC_CATEGORIES, sound: SOUND_CATEGORIES };
+
+function audioCard(app, kind, item) {
   const L = app.language();
   const t = app.t;
-  const playing = app.state.listening;
-  const row = (kind, item, sub) => `<div class="lib-row audio-row" draggable="true" data-drag="${json({ kind, id: item.id })}" title="${escapeHtml(nameOf(item, L))}">
-      <button class="icon-button" data-lib-listen="${kind}:${item.id}" title="${escapeHtml(t(playing === `${kind}:${item.id}` ? 'library.stopListen' : 'library.listen'))}" aria-label="${escapeHtml(t('library.listen'))}">${icon(playing === `${kind}:${item.id}` ? 'stop' : 'play')}</button>
+  const key = `${kind}:${item.id}`;
+  const on = app.state.listening === key;
+  const sub = kind === 'music' ? `${item.bpm} BPM · ${timecode(item.seconds, { short: true })}` : `${item.seconds.toFixed(1)} s`;
+  return `<div class="lib-row audio-row" draggable="true" data-drag="${json({ kind, id: item.id })}" title="${escapeHtml(nameOf(item, L))}">
+      <button class="icon-button" data-lib-listen="${key}" title="${escapeHtml(t(on ? 'library.stopListen' : 'library.listen'))}" aria-label="${escapeHtml(t('library.listen'))}">${icon(on ? 'stop' : 'play')}</button>
       <span><b>${escapeHtml(nameOf(item, L))}</b><small>${escapeHtml(sub)}</small></span>
       <button class="icon-button" data-lib-add="${json({ kind, id: item.id })}" title="${escapeHtml(t('library.addAudio'))}" aria-label="${escapeHtml(t('library.addAudio'))}">${icon('plus')}</button>
     </div>`;
-  return `<div class="lib-actions">${action('import-audio', 'importMedia', t('library.importAudio'))}</div>`
-    + section('music', t('library.music'), `<div class="lib-list">${MUSIC.map((m) => row('music', m, `${m.bpm} BPM · ${timecode(m.seconds, { short: true })}`)).join('')}</div>`)
-    + section('volume', t('library.sounds'), `<div class="lib-list">${SOUNDS.map((s) => row('sound', s, `${s.seconds.toFixed(1)} s`)).join('')}</div>`);
+}
+
+function audioGroup(app, kind, cat, items = null) {
+  const t = app.t;
+  const key = `${kind}:${cat.id}`;
+  const open = Boolean(items) || audioOpen.has(key);
+  const list = items ?? cat.items;
+  const count = t(kind === 'music' ? 'library.musicCount' : 'library.soundCount', { count: list.length });
+  return `<div class="audio-group" data-audio-group="${key}">
+      <button class="lib-row audio-head" ${items ? 'disabled' : `data-audio-toggle="${key}"`} aria-expanded="${open}" title="${escapeHtml(t('library.audioToggle'))}">${icon(cat.icon)}<span><b>${escapeHtml(nameOf(cat, app.language()))}</b><small>${escapeHtml(count)}</small></span>${icon(open ? 'chevronDown' : 'chevronRight')}</button>
+      ${open ? `<div class="lib-list">${list.map((item) => audioCard(app, kind, item)).join('')}</div>` : ''}
+    </div>`;
+}
+
+function audioResults(app) {
+  const t = app.t;
+  const query = audioQuery.trim().toLowerCase();
+  const groups = (kind) => AUDIO_KINDS[kind].map((cat) => {
+    if (!query) return audioGroup(app, kind, cat);
+    const hit = (text) => text.toLowerCase().includes(query);
+    const items = hit(cat.ko) || hit(cat.en) ? cat.items : cat.items.filter((item) => hit(item.ko) || hit(item.en));
+    return items.length ? audioGroup(app, kind, cat, items) : '';
+  }).join('');
+  const music = groups('music');
+  const sounds = groups('sound');
+  if (!music && !sounds) return `<div class="lib-empty">${icon('search')}<span>${escapeHtml(t('library.audioNoMatch', { query: audioQuery.trim() }))}</span></div>`;
+  return (music ? section('music', t('library.music'), music) : '') + (sounds ? section('volume', t('library.sounds'), sounds) : '');
+}
+
+function audioBody(app) {
+  audioApp = app;
+  const t = app.t;
+  return `<div class="lib-actions">${action('import-audio', 'importMedia', t('library.importAudio'))}</div>
+    <label class="audio-filter">${icon('search')}<input type="search" data-audio-filter value="${escapeHtml(audioQuery)}" placeholder="${escapeHtml(t('library.audioFilter'))}" aria-label="${escapeHtml(t('library.audioFilter'))}" /></label>
+    <div class="audio-results">${audioResults(app)}</div>`;
+}
+
+/** Opens or closes an audio category in place (no redraw of the whole panel). */
+function toggleAudioGroup(host, key) {
+  if (audioOpen.has(key)) audioOpen.delete(key); else audioOpen.add(key);
+  const [kind, id] = key.split(':');
+  const cat = AUDIO_KINDS[kind]?.find((c) => c.id === id);
+  const group = host.querySelector(`[data-audio-group="${key}"]`);
+  if (!cat || !group || !audioApp) return;
+  group.outerHTML = audioGroup(audioApp, kind, cat);
+  host.querySelector(`[data-audio-toggle="${key}"]`)?.focus();
 }
 
 // ───────────────────────── transitions
@@ -262,7 +372,7 @@ export function paintPreviews(host, { language = 'ko', only = null } = {}) {
   // Pictures of a panel drawn again never come into view: let them go.
   if (!only) for (const old of waiting) if (!old.isConnected) { lazyObserver?.unobserve(old); waiting.delete(old); }
   for (const canvas of only ?? host.querySelectorAll('canvas[data-preview]')) {
-    if (canvas.dataset.painted || canvas.dataset.waiting) continue;
+    if (canvas.dataset.painted || (canvas.dataset.waiting && !only)) continue;
     if (!only && 'lazy' in canvas.dataset && paintLater(canvas, language)) { canvas.dataset.waiting = '1'; continue; }
     delete canvas.dataset.waiting;
     canvas.dataset.painted = '1';
@@ -278,9 +388,12 @@ export function paintPreviews(host, { language = 'ko', only = null } = {}) {
         if (kind === 'overlay') { ctx.fillStyle = '#3b4252'; ctx.fillRect(0, 0, w, h); }
         drawGenerator(ctx, gen, w, h, 1.2);
       } else if (kind === 'shape') {
-        // Shapes and stickers draw in a box from (0, 0): put that box in the middle of the picture.
-        ctx.translate(w * 0.14, h * 0.14);
-        drawShape(ctx, { kind: id, fill: '#3b82f6', stroke: '', strokeWidth: 0 }, w * 0.72, h * 0.72);
+        // Shapes and stickers draw in a box from (0, 0): put that box in the middle of the picture,
+        // in the shape's own proportions (a wide banner stays wide).
+        const size = graphicSize({ type: 'shape', shape: { kind: id } }, PREVIEW_PROJECT);
+        const k = Math.min((w * 0.76) / size.w, (h * 0.76) / size.h);
+        ctx.translate((w - size.w * k) / 2, (h - size.h * k) / 2);
+        drawShape(ctx, { kind: id, fill: '#3b82f6', stroke: '', strokeWidth: 0 }, size.w * k, size.h * k);
       } else if (kind === 'sticker') {
         ctx.translate(w * 0.1, h * 0.1);
         drawSticker(ctx, { kind: id }, w * 0.8, h * 0.8, 1.2, 3);
@@ -313,6 +426,30 @@ export function bindLibraryDrag(host) {
     event.dataTransfer.effectAllowed = 'copy';
     const pic = item.querySelector('canvas, img');
     if (pic) event.dataTransfer.setDragImage(pic, 20, 20);
+  });
+  // Music and sound effects: open / close a category, and the filter box.
+  host.addEventListener('click', (event) => {
+    const toggle = event.target.closest?.('[data-audio-toggle]');
+    if (toggle) toggleAudioGroup(host, toggle.dataset.audioToggle);
+  });
+  host.addEventListener('input', (event) => {
+    if (!event.target.matches?.('[data-audio-filter]') || !audioApp) return;
+    audioQuery = event.target.value;
+    const results = host.querySelector('.audio-results');
+    if (results) results.innerHTML = audioResults(audioApp);
+  });
+  // Shapes and stickers: the same, for their categories and filter box.
+  host.addEventListener('click', (event) => {
+    const toggle = event.target.closest?.('[data-gfx-toggle]');
+    if (toggle) toggleGfxGroup(host, toggle.dataset.gfxToggle);
+  });
+  host.addEventListener('input', (event) => {
+    if (!event.target.matches?.('[data-gfx-filter]') || !gfxApp) return;
+    gfxQuery = event.target.value;
+    const results = host.querySelector('.gfx-results');
+    if (!results) return;
+    results.innerHTML = gfxResults(gfxApp);
+    paintPreviews(results, { language: gfxApp.language() });
   });
 }
 

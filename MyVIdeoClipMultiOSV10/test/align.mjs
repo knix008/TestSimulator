@@ -19,6 +19,21 @@ export function alignmentProblems(selector) {
   };
   const name = (el) => (el.getAttribute('aria-label') || el.getAttribute('title') || el.textContent || el.dataset.action || el.className || el.tagName).trim().replace(/\s+/g, ' ').slice(0, 28);
   const near = (a, b, tol = 1.5) => Math.abs(a - b) <= tol;
+  // A box that scrolls (a list of pictures in a panel) moves its buttons past the things outside it: where
+  // they meet depends on how far it is scrolled, so they are on no row together (inside one box they still are).
+  const scrollers = new Map();
+  const scrollerOf = (el) => {
+    if (!scrollers.has(el)) {
+      let found = null;
+      for (let e = el.parentElement; e && e !== document.body && !found; e = e.parentElement) {
+        const cs = getComputedStyle(e);
+        if (/auto|scroll/.test(cs.overflowY) && e.scrollHeight > e.clientHeight) found = e;
+      }
+      scrollers.set(el, found);
+    }
+    return scrollers.get(el);
+  };
+  const apart = (a, b) => scrollerOf(a) !== scrollerOf(b);
   for (const root of document.querySelectorAll(selector)) {
     if (!shown(root)) continue;
     const where = root.dataset.popup ? `popup ${root.dataset.popup}` : root.id || root.className;
@@ -37,6 +52,7 @@ export function alignmentProblems(selector) {
       for (const b of buttons) {
         const frame = frameOf(b);
         const q = frame.getBoundingClientRect();
+        if (apart(f, b)) continue;
         if (Math.abs((r.top + r.bottom) / 2 - (q.top + q.bottom) / 2) < Math.min(r.height, q.height) / 2 && !frame.contains(f) && !f.contains(frame) && (!near(r.top, q.top) || !near(r.height, q.height))) {
           out.push(`${where}: the field "${(f.getAttribute('aria-label') || f.placeholder || f.className).slice(0, 24)}" ${Math.round(r.top)}+${Math.round(r.height)} and "${name(b)}" ${Math.round(q.top)}+${Math.round(q.height)} are on one row but not level`);
         }
@@ -52,7 +68,7 @@ export function alignmentProblems(selector) {
         const a = rowBox.get(buttons[i]);
         const b = rowBox.get(buttons[j]);
         const sameRow = Math.abs((a.top + a.bottom) / 2 - (b.top + b.bottom) / 2) < Math.min(a.height, b.height) / 2;
-        if (!sameRow) continue;
+        if (!sameRow || apart(buttons[i], buttons[j])) continue;
         // Buttons inside one another's container of a different kind (a chip inside a row) are not peers.
         if (buttons[i].contains(buttons[j]) || buttons[j].contains(buttons[i])) continue;
         if (!near(a.top, b.top) || !near(a.height, b.height)) out.push(`${where}: "${name(buttons[i])}" ${Math.round(a.top)}+${Math.round(a.height)} and "${name(buttons[j])}" ${Math.round(b.top)}+${Math.round(b.height)} are on one row but not level`);

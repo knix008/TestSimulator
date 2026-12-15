@@ -9,10 +9,10 @@ import {
 import {
   addMarker, addTrack, clipForMedia, clipsAt, closeGaps, deleteClips, detachAudio, duplicateClips, freeTrack, isFree, pasteClips, placeClip, removeEmptyTracks, setSpeed, splitAt, transitionPartner,
 } from './domain/timeline.js';
-import { backgroundById, effectById, FONTS, LAYOUTS, MUSIC, nameOf, SOUNDS, STICKERS, textStyleById, transitionById } from './domain/presets.js';
+import { backgroundById, effectById, FONTS, LAYOUTS, nameOf, STICKERS, textStyleById, transitionById } from './domain/presets.js';
 import { TEXT_EXTRA_KEYS } from './domain/presets-text.js';
 import { customBackgroundById, newCustomId, removeCustomBackground, saveCustomBackground } from './domain/presets-backgrounds.js';
-import { buildTemplate, templateById, TEMPLATES } from './domain/templates.js';
+import { buildTemplate, templateById, TEMPLATE_GROUPS, TEMPLATES } from './domain/templates.js';
 import { clearKeyframes, hasKeyframes, nextKeyframeTime, PATH_PROP, previousKeyframeTime, setEaseAt, setKeyframe, toggleKeyframe, VISUAL_KEYFRAME_PROPS } from './domain/keyframes.js';
 import { autoCompose, composableMedia } from './domain/autocompose.js';
 import { buildSample, SAMPLE_PREFIX, SAMPLE_PROJECTS } from './domain/samples.js';
@@ -36,7 +36,8 @@ import { startPageHtml } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
 import { captureScreen, dropCapture, playScreen, popupOptions, screenChanging, screenOptions } from './ui/transition.js';
 import { MediaLibrary, mediaKindOf, probeUrl } from './media/library.js';
-import { makeMusic, makeSound } from './media/synth.js';
+import { synthesizeAsync } from './media/synth-library.js';
+import { musicById, soundById } from './domain/presets-audio.js';
 import { encodeWav } from './export/wav.js';
 import { cleanVoice, denoise } from './media/audiofx.js';
 import { findSilences, loudness, removeRanges, silencesOnTimeline } from './domain/silence.js';
@@ -146,15 +147,12 @@ window.addEventListener('unhandledrejection', (event) => showError('error.unexpe
 
 const generatedUrls = new Map();
 
-/** A WAV blob URL for generated music or a sound effect (made once). */
+/** A WAV blob URL for generated music or a sound effect (made once, in a worker: a promise). */
 function generatedUrl(key) {
   if (!generatedUrls.has(key)) {
     const [kind, id] = key.split(':');
-    let audio = null;
-    if (kind === 'music') audio = makeMusic(MUSIC.find((m) => m.id === id) ?? MUSIC[0]);
-    else if (kind === 'sound') audio = makeSound(id);
     if (kind === 'logo') generatedUrls.set(key, state.settings.brand.logo);
-    else generatedUrls.set(key, audio ? URL.createObjectURL(new Blob([encodeWav(audio.channels, audio.rate)], { type: 'audio/wav' })) : null);
+    else generatedUrls.set(key, synthesizeAsync(kind, id).then((audio) => (audio ? URL.createObjectURL(new Blob([encodeWav(audio.channels, audio.rate)], { type: 'audio/wav' })) : null)).catch((error) => { generatedUrls.delete(key); throw error; }));
   }
   return generatedUrls.get(key);
 }
@@ -510,7 +508,7 @@ function clipOf(payload, p) {
     }
     case 'music':
     case 'sound': {
-      const def = (payload.kind === 'music' ? MUSIC : SOUNDS).find((x) => x.id === payload.id);
+      const def = payload.kind === 'music' ? musicById(payload.id) : soundById(payload.id);
       if (!def) return null;
       const key = `${payload.kind}:${payload.id}`;
       let media = p.media.find((m) => m.generated === key);
@@ -1642,16 +1640,21 @@ const fontOptions = () => {
 // ───────────────────────── listening to music and sounds in the library
 
 let listenAudio = null;
-function listen(key) {
+async function listen(key) {
   listenAudio?.pause();
-  if (state.listening === key) { state.listening = null; listenAudio = null; renderLibrary(); return; }
-  const url = generatedUrl(key);
-  listenAudio = new Audio(url);
-  listenAudio.volume = 0.8;
-  listenAudio.play().catch(() => {});
-  listenAudio.onended = () => { state.listening = null; renderLibrary(); };
+  listenAudio = null;
+  if (state.listening === key) { state.listening = null; renderLibrary(); return; }
+  // The button turns to "stop" at once; the sound is written in a worker and plays when ready.
   state.listening = key;
   renderLibrary();
+  const url = await Promise.resolve(generatedUrl(key)).catch(() => null);
+  if (state.listening !== key) return;
+  if (!url) { state.listening = null; renderLibrary(); return; }
+  const audio = new Audio(url);
+  listenAudio = audio;
+  audio.volume = 0.8;
+  audio.play().catch(() => {});
+  audio.onended = () => { if (listenAudio !== audio) return; state.listening = null; listenAudio = null; renderLibrary(); };
 }
 
 // ───────────────────────── commands
@@ -2265,7 +2268,12 @@ async function onStartAction(target) {
 
 function templateMenu(anchor) {
   const handlers = Object.fromEntries(TEMPLATES.map(([id]) => [`custom:${id}`, () => newFromTemplate(id)]));
-  return showMenu(TEMPLATES.map(([id, glyph]) => ({ id: `custom:${id}`, label: t(`template.${id}`), icon: glyph })), anchor ?? anchorBelow(root.querySelector('[data-menu="file"]')), 'context', { handlers, header: { icon: 'templateVideo', title: t('action.newFromTemplate') } });
+  // Sixty templates: one group row each, the templates beside it.
+  const items = TEMPLATE_GROUPS.map(([group, glyph, ids]) => ({
+    id: `submenu:template-${group}`, label: t(`templateGroup.${group}`), icon: glyph, submenu: true,
+    children: ids.map((id) => ({ id: `custom:${id}`, label: t(`template.${id}`), icon: templateById(id)[1] })),
+  }));
+  return showMenu(items, anchor ?? anchorBelow(root.querySelector('[data-menu="file"]')), 'context', { handlers, header: { icon: 'templateVideo', title: t('action.newFromTemplate') } });
 }
 
 // ───────────────────────── background (animated / image)

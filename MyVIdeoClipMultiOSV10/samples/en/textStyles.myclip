@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcnb00as9q",
+  "id": "po9x5h600awvz",
   "name": "Text styles",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnb00at5r",
+    "id": "to9x5h600ax5k",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnb00au9r",
+    "id": "to9x5h600ay8x",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcnb00avtd",
+    "id": "co9x5h600azho",
     "type": "background",
-    "trackId": "to8lcnb00at5r",
+    "trackId": "to9x5h600ax5k",
     "start": 0,
     "duration": 30,
     "name": "",
@@ -152,7 +152,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00aw3n",
+    "id": "co9x5h600b0jk",
     "type": "text",
     "trackId": "t5v",
     "start": 0,
@@ -242,7 +242,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00ax0b",
+    "id": "co9x5h600b17i",
     "type": "text",
     "trackId": "t5v",
     "start": 3,
@@ -332,7 +332,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00ayv7",
+    "id": "co9x5h600b29f",
     "type": "text",
     "trackId": "t5v",
     "start": 6,
@@ -422,7 +422,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00az98",
+    "id": "co9x5h600b3mc",
     "type": "text",
     "trackId": "t5v",
     "start": 9,
@@ -512,7 +512,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00b0cv",
+    "id": "co9x5h600b49f",
     "type": "text",
     "trackId": "t5v",
     "start": 12,
@@ -602,7 +602,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00b1s9",
+    "id": "co9x5h600b5un",
     "type": "text",
     "trackId": "t5v",
     "start": 15,
@@ -692,7 +692,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00b2oe",
+    "id": "co9x5h600b6n1",
     "type": "text",
     "trackId": "t5v",
     "start": 18,
@@ -782,7 +782,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00b337",
+    "id": "co9x5h600b728",
     "type": "text",
     "trackId": "t5v",
     "start": 21,
@@ -872,7 +872,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00b4o6",
+    "id": "co9x5h600b8qc",
     "type": "text",
     "trackId": "t5v",
     "start": 24,
@@ -962,7 +962,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00b51m",
+    "id": "co9x5h600b9xb",
     "type": "text",
     "trackId": "t5v",
     "start": 27,
@@ -1052,9 +1052,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnb00b6xt",
+    "id": "co9x5h600bafk",
     "type": "audio",
-    "trackId": "to8lcnb00au9r",
+    "trackId": "to9x5h600ay8x",
     "start": 0,
     "duration": 30,
     "name": "Chill lo-fi",
@@ -1121,6 +1121,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048519
+  "created": 1797313278714
  }
 }

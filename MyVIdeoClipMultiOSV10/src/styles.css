@@ -818,7 +818,7 @@ select:focus, input:focus, textarea:focus { outline: none; border-color: var(--a
 .popup-foot { background: color-mix(in srgb, var(--panel) 60%, var(--surface)); border-top-color: var(--hairline); padding: 10px 16px; }
 .tabs { background: var(--surface); border-bottom-color: var(--hairline); padding: 6px 12px 0; }
 .tabs .tab { border-radius: 8px 8px 0 0; }
-.tabs .tab.active { border-color: var(--hairline); box-shadow: inset 0 2px 0 var(--accent); }
+.tabs .tab.active { border-color: var(--hairline); box-shadow: inset 0 2px 0 var(--accent); margin-bottom: 0; }
 .row { border-bottom-color: color-mix(in srgb, var(--border) 38%, transparent); }
 .web-popup { border-radius: 12px; overflow: hidden; box-shadow: var(--elev-2); }
 .web-popup-menu { border-radius: 10px; }
@@ -1876,3 +1876,13 @@ select.dd-select { background-repeat: no-repeat; background-position: 8px center
 .menu-grid { display: grid; grid-template-columns: repeat(var(--menu-cols, 2), minmax(150px, 1fr)); grid-template-rows: repeat(var(--menu-rows, 10), auto); grid-auto-flow: column; column-gap: 4px; }
 .menu-grid .menu-item { height: 26px; min-height: 0; padding-top: 0; padding-bottom: 0; }
 .menu-item .theme-swatch i { width: 7px; height: 14px; }
+
+/* Form controls in one popup row share one height: drop-downs, steppers, segmented choices and small buttons. */
+.row-control select, .row-control .dd-select { height: 28px; }
+.row-control .button.small, .row-control .small-button { height: 28px; box-sizing: border-box; display: inline-flex; align-items: center; padding-top: 0; padding-bottom: 0; }
+.row-control > .segmented { height: 28px; box-sizing: border-box; align-items: stretch; }
+.row-control > .segmented > .segment { padding-top: 0; padding-bottom: 0; }
+.row.custom-actions .button.small, .theme-head .theme-row.compact { height: 28px; box-sizing: border-box; }
+.row.custom-actions .button.small { min-width: 210px; justify-content: center; }
+.fx-side > .button.small { height: 30px; box-sizing: border-box; display: inline-flex; align-items: center; padding-top: 0; padding-bottom: 0; }
+.row-control input:not([type=checkbox]):not([type=radio]):not([type=range]):not(.stepper-value) { height: 28px; box-sizing: border-box; }

@@ -6,7 +6,7 @@ installed). Projects refer to the media as `sample:<file>`, so they work whereve
 
 | Folder | Contents |
 | --- | --- |
-| `ko/` | The 12 sample projects with Korean titles and captions |
+| `ko/` | The 20 sample projects with Korean titles and captions |
 | `en/` | The same projects in English |
 | `media/` | 24 small media files (16 MB in all) in many codecs and containers |
 
@@ -14,18 +14,26 @@ installed). Projects refer to the media as `sample:<file>`, so they work whereve
 
 | File | Aspect | What it shows |
 | --- | --- | --- |
-| `transitions.myclip` | 16:9 | All 26 scene transitions, one after another |
+| `transitions.myclip` | 16:9 | All 27 scene transitions, one after another |
 | `textStyles.myclip` | 16:9 | Titles, subtitles and lower thirds with in/out animations |
 | `effects.myclip` | 16:9 | Colour filters, special effects and motion effects |
 | `graphics.myclip` | 1:1 | Shapes, animated stickers and emoji |
 | `musicVideo.myclip` | 9:16 | A vertical music short: backgrounds, transitions and music |
 | `brandPromo.myclip` | 16:9 | A logo spot with brand colours and a lower third |
+| `colorGrading.myclip` | 16:9 | Six colour grades: warm, cool, high contrast, faded film, vignette |
+| `motionTour.myclip` | 16:9 | Every camera move (zoom, pan, Ken Burns) with entrance animations |
+| `captionsShow.myclip` | 9:16 | Spoken captions one line at a time, with a big title and emoji |
+| `splitScreen.myclip` | 16:9 | Four-up and side-by-side layouts |
 | `codecTour.myclip` | 16:9 | H.264, HEVC, VP8, VP9, AV1, MOV and AVI clips in a row |
 | `greenScreen.myclip` | 16:9 | Green screen (chroma key) over a background |
 | `pictureInPicture.myclip` | 16:9 | A transparent VP9 overlay and a small inset video |
 | `photoStory.myclip` | 4:5 | PNG, JPEG, WebP, BMP and GIF pictures with slow zoom and pan |
 | `verticalShort.myclip` | 9:16 | A vertical H.264 video with a speed change and captions |
 | `audioMix.myclip` | 16:9 | MP3, AAC, Opus, Vorbis, FLAC and WAV with fades and volume |
+| `slowMotion.myclip` | 16:9 | The 60 fps video at 1×, 0.5× and 0.25× |
+| `quadVideo.myclip` | 16:9 | H.264, HEVC, VP9 and AV1 playing side by side in a 2×2 grid |
+| `reverseLoop.myclip` | 16:9 | MOV and AVI clips forwards, then backwards |
+| `beatSlides.myclip` | 1:1 | Pictures cut to the beat of AAC music, with a marker on each beat |
 
 ## Media
 

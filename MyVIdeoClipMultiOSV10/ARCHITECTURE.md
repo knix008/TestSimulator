@@ -24,6 +24,13 @@ src/domain/           pure data and rules (no DOM): testable under Node
   document.js history.js the open project with undo/redo (JSON snapshots; live drags are one step)
   presets.js            filters, effects, transitions, text styles, animations, layouts, shapes, stickers,
                         backgrounds, overlays, music, sounds, fonts (Korean and English names)
+  presets-audio.js      the library's music (8 genres) and sound effects (8 categories), 102 each, as recipes
+  presets-text.js       text styles in 6 categories of 102 (looks × colours), merged into TEXT_STYLES
+  presets-graphics.js   shapes (6 categories) and stickers (7: emoji and animated), merged into SHAPES/STICKERS
+  presets-backgrounds.js  backgrounds in 6 categories of 120, and the user's own (custom) backgrounds
+  silence.js            silence removal: loudness per window, quiet ranges, cuts with ripple
+  fonts.js cliplabel.js   font kinds (the icon of a font option), a clip's preset name in the UI language
+  credits.js qr.js      credits of online media; the QR code encoder for sharing
   templates.js samples.js  project templates and the sample projects (built in code)
   captions.js           SRT/VTT parse and write, caption clips, cues from a script
   keyframes.js          values that change over a clip's time (position, size, turn, opacity, volume):
@@ -36,14 +43,25 @@ src/render/           drawing one frame
                         layouts, opacity, fades, transitions, animations, chroma key, adjustments
   effects-gl.js         WebGL shader effects (blur, glitch, VHS, pixelate, …) on a clip's pixels
   graphics.js textdraw.js  generated backgrounds, shapes, stickers, text with outline/shadow/box
+  graphics-more.js backgrounds.js  the generated shapes, emoji and animated stickers; patterns, scenes, textures
+  mask.js               background removal: per-frame person masks applied to a clip's pixels
 src/media/            media sources
   library.js            URLs of media (desktop asset URLs, web blobs from IndexedDB, generated audio),
                         thumbnails, film strips, waveforms, missing / unplayable tracking
   player.js             playback: a clock that drives the compositor and keeps <video>/<audio> in sync
   frames.js demux-mp4.js demux-webm.js  exact frames for export: demux + WebCodecs VideoDecoder
   audio.js              the mix (OfflineAudioContext): volumes, fades, speed, track mute
-  synth.js              music and sound effects synthesized in code
-  recorder.js           screen / camera / both recording (getDisplayMedia, getUserMedia, MediaRecorder)
+  synth.js              music and sound effects synthesized in code (the first presets)
+  synth-kit.js          more instruments: plucked strings, FM, swept noise, formant voice, reverb, levelling
+  synth-music.js        library music by genre (progressions, drums, bass, arpeggios, motif melodies)
+  synth-sounds.js       library sound effects: one recipe per family, shaped by the variant
+  synth-library.js synth-worker.js  an item's audio on demand, written in a worker
+  recorder.js           screen / camera / both recording, camera photo and screenshot stills
+  audiofx.js            sound clean-up on decoded audio: spectral noise gating, rumble cut, presence, compression
+  stock.js              searching and downloading free online media (pictures, videos, music) with credits
+src/ai/               AI features: pack.js (the downloaded speech and cut-out models), worker.js (inference),
+                      store.js (cache), cues.js (captions from words), providers.js transport.js (AI servers:
+                      Ollama by default, compatible /v1 servers, cloud APIs), features.js (the commands)
 src/export/           export: exporter.js (frame loop, WebCodecs encoders, real-time fallback),
                       mp4.js webm.js (muxers), gif.js (quantizer + LZW), wav.js, bytes.js
 src/ui/               views: timeline.js, preview.js, library.js, inspector.js, startpage.js,

@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcnu00bsax",
+  "id": "po9x5hg00bw0y",
   "name": "Shapes and stickers",
   "aspect": "1:1",
   "width": 1080,
@@ -30,7 +30,7 @@
   ],
   "tracks": [
    {
-    "id": "to8lcnu00bzxr",
+    "id": "to9x5hg00c34m",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -39,7 +39,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00c1ll",
+    "id": "to9x5hg00c5bn",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -48,7 +48,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00c3r0",
+    "id": "to9x5hg00c7ce",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00c7zt",
+    "id": "to9x5hg00cbdd",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00c92m",
+    "id": "to9x5hg00cdux",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -75,7 +75,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00cbav",
+    "id": "to9x5hg00cfq2",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -84,7 +84,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00cd48",
+    "id": "to9x5hg00chwu",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -93,7 +93,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00cfg0",
+    "id": "to9x5hg00cjog",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -102,7 +102,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00cho3",
+    "id": "to9x5hg00clqx",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -111,7 +111,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00c5mt",
+    "id": "to9x5hg00c9m2",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -138,7 +138,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00btrw",
+    "id": "to9x5hg00bxqa",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -147,7 +147,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcnu00buf6",
+    "id": "to9x5hg00by93",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -158,9 +158,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcnu00bv8p",
+    "id": "co9x5hg00bzj5",
     "type": "background",
-    "trackId": "to8lcnu00btrw",
+    "trackId": "to9x5hg00bxqa",
     "start": 0,
     "duration": 12,
     "name": "",
@@ -233,7 +233,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00bwne",
+    "id": "co9x5hg00c0j4",
     "type": "shape",
     "trackId": "t4v",
     "start": 0,
@@ -306,7 +306,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00bxq7",
+    "id": "co9x5hg00c137",
     "type": "shape",
     "trackId": "t3v",
     "start": 0.5,
@@ -379,9 +379,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00by13",
+    "id": "co9x5hg00c2ns",
     "type": "shape",
-    "trackId": "to8lcnu00bzxr",
+    "trackId": "to9x5hg00c34m",
     "start": 1,
     "duration": 11,
     "name": "",
@@ -452,9 +452,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00c0au",
+    "id": "co9x5hg00c4y0",
     "type": "shape",
-    "trackId": "to8lcnu00c1ll",
+    "trackId": "to9x5hg00c5bn",
     "start": 1.5,
     "duration": 10.5,
     "name": "",
@@ -525,9 +525,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00c2xc",
+    "id": "co9x5hg00c6y0",
     "type": "shape",
-    "trackId": "to8lcnu00c3r0",
+    "trackId": "to9x5hg00c7ce",
     "start": 2,
     "duration": 10,
     "name": "",
@@ -598,9 +598,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00c4s5",
+    "id": "co9x5hg00c8su",
     "type": "shape",
-    "trackId": "to8lcnu00c5mt",
+    "trackId": "to9x5hg00c9m2",
     "start": 2.5,
     "duration": 9.5,
     "name": "",
@@ -671,9 +671,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00c6cx",
+    "id": "co9x5hg00caa2",
     "type": "sticker",
-    "trackId": "to8lcnu00c7zt",
+    "trackId": "to9x5hg00cbdd",
     "start": 4,
     "duration": 7.5,
     "name": "",
@@ -741,9 +741,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00c8ya",
+    "id": "co9x5hg00ccg3",
     "type": "sticker",
-    "trackId": "to8lcnu00c92m",
+    "trackId": "to9x5hg00cdux",
     "start": 5.2,
     "duration": 6.5,
     "name": "",
@@ -811,9 +811,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00cadx",
+    "id": "co9x5hg00cerd",
     "type": "sticker",
-    "trackId": "to8lcnu00cbav",
+    "trackId": "to9x5hg00cfq2",
     "start": 6.4,
     "duration": 5.5,
     "name": "",
@@ -881,9 +881,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00ccpd",
+    "id": "co9x5hg00cgof",
     "type": "sticker",
-    "trackId": "to8lcnu00cd48",
+    "trackId": "to9x5hg00chwu",
     "start": 7.6,
     "duration": 4.5,
     "name": "",
@@ -951,9 +951,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00cezf",
+    "id": "co9x5hg00cis9",
     "type": "sticker",
-    "trackId": "to8lcnu00cfg0",
+    "trackId": "to9x5hg00cjog",
     "start": 8.8,
     "duration": 3.5,
     "name": "",
@@ -1021,9 +1021,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00cghx",
+    "id": "co9x5hg00ckwy",
     "type": "sticker",
-    "trackId": "to8lcnu00cho3",
+    "trackId": "to9x5hg00clqx",
     "start": 10,
     "duration": 2.5,
     "name": "",
@@ -1091,9 +1091,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00cibk",
+    "id": "co9x5hg00cm0j",
     "type": "text",
-    "trackId": "to8lcnu00cho3",
+    "trackId": "to9x5hg00clqx",
     "start": 0,
     "duration": 4,
     "name": "Graphics",
@@ -1181,9 +1181,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnu00cju7",
+    "id": "co9x5hg00cnh9",
     "type": "audio",
-    "trackId": "to8lcnu00buf6",
+    "trackId": "to9x5hg00by93",
     "start": 0,
     "duration": 12,
     "name": "Happy pluck",
@@ -1250,6 +1250,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048538
+  "created": 1797313278724
  }
 }

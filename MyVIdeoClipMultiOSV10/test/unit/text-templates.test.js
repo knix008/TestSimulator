@@ -112,3 +112,15 @@ test('every template builds in both languages, uses known presets and survives s
   }
 });
 
+
+test('the template groups (menus) hold every template once', async () => {
+  const { TEMPLATE_GROUPS } = await import('../../src/domain/templates.js');
+  const all = TEMPLATE_GROUPS.flatMap(([, , ids]) => ids);
+  assert.equal(all.length, TEMPLATES.length);
+  assert.deepEqual([...all].sort(), TEMPLATES.map(([id]) => id).sort());
+  for (const [group, glyph, ids] of TEMPLATE_GROUPS) {
+    assert.ok(hasIcon(glyph), `${group}: icon`);
+    assert.ok(ko[`templateGroup.${group}`] && en[`templateGroup.${group}`], `${group}: names`);
+    assert.ok(ids.length <= 14, `${group}: short enough for a menu`);
+  }
+});

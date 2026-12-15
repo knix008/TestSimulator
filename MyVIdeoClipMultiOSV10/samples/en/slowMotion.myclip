@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcqy00gvex",
+  "id": "po9x5j600gz4i",
   "name": "Slow motion",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcqy00gwc6",
+    "id": "to9x5j600h0l0",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcqy00gxnz",
+    "id": "to9x5j600h1pt",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcqy00gy2g",
+    "id": "co9x5j600h2hr",
     "type": "video",
-    "trackId": "to8lcqy00gwc6",
+    "trackId": "to9x5j600h0l0",
     "start": 0,
     "duration": 2,
     "name": "h264-aac-1080p60.mp4",
@@ -145,9 +145,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqy00gz30",
+    "id": "co9x5j700h3ai",
     "type": "video",
-    "trackId": "to8lcqy00gwc6",
+    "trackId": "to9x5j600h0l0",
     "start": 2,
     "duration": 4,
     "name": "h264-aac-1080p60.mp4",
@@ -216,9 +216,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqy00h0kw",
+    "id": "co9x5j700h4rm",
     "type": "video",
-    "trackId": "to8lcqy00gwc6",
+    "trackId": "to9x5j600h0l0",
     "start": 6,
     "duration": 4,
     "name": "h264-aac-1080p60.mp4",
@@ -287,7 +287,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqy00h1f3",
+    "id": "co9x5j700h5vg",
     "type": "text",
     "trackId": "t5v",
     "start": 0.2,
@@ -377,7 +377,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqy00h2qn",
+    "id": "co9x5j700h6aa",
     "type": "text",
     "trackId": "t5v",
     "start": 2.2,
@@ -467,7 +467,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqy00h3gh",
+    "id": "co9x5j700h752",
     "type": "text",
     "trackId": "t5v",
     "start": 6.2,
@@ -557,7 +557,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqy00h4o5",
+    "id": "co9x5j700h8do",
     "type": "text",
     "trackId": "t4v",
     "start": 0,
@@ -648,6 +648,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048650
+  "created": 1797313278786
  }
 }

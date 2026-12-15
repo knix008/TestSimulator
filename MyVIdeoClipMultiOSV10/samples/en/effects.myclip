@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcni00b785",
+  "id": "po9x5hb00bb25",
   "name": "Filters and effects",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcni00b8cc",
+    "id": "to9x5hb00bc55",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcni00b9ra",
+    "id": "to9x5hb00bdo7",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcni00ba8x",
+    "id": "co9x5hb00ber8",
     "type": "background",
-    "trackId": "to8lcni00b8cc",
+    "trackId": "to9x5hb00bc55",
     "start": 0,
     "duration": 3,
     "name": "",
@@ -151,7 +151,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcni00bbuv",
+    "id": "co9x5hb00bfwc",
     "type": "text",
     "trackId": "t5v",
     "start": 0.3,
@@ -241,9 +241,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcni00bcon",
+    "id": "co9x5hb00bg9u",
     "type": "background",
-    "trackId": "to8lcni00b8cc",
+    "trackId": "to9x5hb00bc55",
     "start": 3,
     "duration": 3,
     "name": "",
@@ -323,7 +323,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcni00bdlh",
+    "id": "co9x5hb00bhl0",
     "type": "text",
     "trackId": "t5v",
     "start": 3.3,
@@ -413,9 +413,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bez6",
+    "id": "co9x5hb00bixu",
     "type": "background",
-    "trackId": "to8lcni00b8cc",
+    "trackId": "to9x5hb00bc55",
     "start": 6,
     "duration": 3,
     "name": "",
@@ -495,7 +495,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bf5h",
+    "id": "co9x5hb00bj0s",
     "type": "text",
     "trackId": "t5v",
     "start": 6.3,
@@ -585,9 +585,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bgj8",
+    "id": "co9x5hb00bkhc",
     "type": "background",
-    "trackId": "to8lcni00b8cc",
+    "trackId": "to9x5hb00bc55",
     "start": 9,
     "duration": 3,
     "name": "",
@@ -667,7 +667,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bhs1",
+    "id": "co9x5hb00blz8",
     "type": "text",
     "trackId": "t5v",
     "start": 9.3,
@@ -757,9 +757,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bi2v",
+    "id": "co9x5hb00bmr0",
     "type": "background",
-    "trackId": "to8lcni00b8cc",
+    "trackId": "to9x5hb00bc55",
     "start": 12,
     "duration": 3,
     "name": "",
@@ -839,7 +839,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bjpj",
+    "id": "co9x5hb00bngu",
     "type": "text",
     "trackId": "t5v",
     "start": 12.3,
@@ -929,9 +929,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bktc",
+    "id": "co9x5hb00boyc",
     "type": "background",
-    "trackId": "to8lcni00b8cc",
+    "trackId": "to9x5hb00bc55",
     "start": 15,
     "duration": 3,
     "name": "",
@@ -1011,7 +1011,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00blsz",
+    "id": "co9x5hb00bpmt",
     "type": "text",
     "trackId": "t5v",
     "start": 15.3,
@@ -1101,9 +1101,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bm1z",
+    "id": "co9x5hb00bq1i",
     "type": "background",
-    "trackId": "to8lcni00b8cc",
+    "trackId": "to9x5hb00bc55",
     "start": 18,
     "duration": 3,
     "name": "",
@@ -1183,7 +1183,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bn58",
+    "id": "co9x5hb00br3m",
     "type": "text",
     "trackId": "t5v",
     "start": 18.3,
@@ -1273,9 +1273,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bokc",
+    "id": "co9x5hb00bskf",
     "type": "background",
-    "trackId": "to8lcni00b8cc",
+    "trackId": "to9x5hb00bc55",
     "start": 21,
     "duration": 3,
     "name": "",
@@ -1355,7 +1355,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bpql",
+    "id": "co9x5hb00btkk",
     "type": "text",
     "trackId": "t5v",
     "start": 21.3,
@@ -1445,7 +1445,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00bqqb",
+    "id": "co9x5hb00buls",
     "type": "text",
     "trackId": "t4v",
     "start": 0,
@@ -1535,9 +1535,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcnj00br4k",
+    "id": "co9x5hb00bvsb",
     "type": "audio",
-    "trackId": "to8lcni00b9ra",
+    "trackId": "to9x5hb00bdo7",
     "start": 0,
     "duration": 24,
     "name": "8-bit",
@@ -1604,6 +1604,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048526
+  "created": 1797313278719
  }
 }

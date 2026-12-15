@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcl7006mpp",
+  "id": "po9x5g2006ob6",
   "name": "화면 속 화면",
   "aspect": "16:9",
   "width": 1920,
@@ -87,7 +87,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcl7006nlm",
+    "id": "to9x5g2006pjs",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -96,7 +96,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcl7006oe3",
+    "id": "to9x5g2006qsr",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -107,9 +107,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcl7006pwg",
+    "id": "co9x5g2006r7p",
     "type": "video",
-    "trackId": "to8lcl7006nlm",
+    "trackId": "to9x5g2006pjs",
     "start": 0,
     "duration": 8,
     "name": "h264-aac-720p30.mp4",
@@ -175,7 +175,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcl7006qt5",
+    "id": "co9x5g2006sqa",
     "type": "video",
     "trackId": "t3v",
     "start": 1,
@@ -243,7 +243,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcl7006rej",
+    "id": "co9x5g2006t3a",
     "type": "video",
     "trackId": "t4v",
     "start": 2,
@@ -311,7 +311,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcl7006sf5",
+    "id": "co9x5g2006u9t",
     "type": "text",
     "trackId": "t5v",
     "start": 2.2,
@@ -402,6 +402,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048443
+  "created": 1797313278674
  }
 }

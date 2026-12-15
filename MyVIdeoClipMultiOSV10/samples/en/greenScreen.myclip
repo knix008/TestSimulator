@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcq300fn0k",
+  "id": "po9x5im00frpz",
   "name": "Green screen",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcq300fohz",
+    "id": "to9x5im00fsme",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcq300fpe9",
+    "id": "to9x5im00fth7",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcq300fqu0",
+    "id": "co9x5im00fuei",
     "type": "background",
-    "trackId": "to8lcq300fohz",
+    "trackId": "to9x5im00fsme",
     "start": 0,
     "duration": 6,
     "name": "",
@@ -151,7 +151,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcq300frzz",
+    "id": "co9x5im00fvit",
     "type": "video",
     "trackId": "t3v",
     "start": 0,
@@ -224,7 +224,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcq300fsy0",
+    "id": "co9x5im00fwel",
     "type": "text",
     "trackId": "t5v",
     "start": 0.5,
@@ -315,6 +315,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048619
+  "created": 1797313278766
  }
 }

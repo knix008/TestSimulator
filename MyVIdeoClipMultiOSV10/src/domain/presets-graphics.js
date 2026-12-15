@@ -74,8 +74,8 @@ function basicShapes() {
   add('crescentR', '그믐달 모양', 'Crescent right', { g: 'crescent', flip: true });
   add('lensH', '렌즈 (가로)', 'Lens (wide)', { g: 'lens', vertical: false }, WIDE);
   add('lensV', '렌즈 (세로)', 'Lens (tall)', { g: 'lens', vertical: true }, TALL);
-  const lines = [['lineThin', '가는 선', 'Thin line', { g: 'line', t: 0.06 }, [0.6, 0.1]], ['lineThick', '굵은 선', 'Thick line', { g: 'line', t: 0.5 }, [0.6, 0.1]],
-    ['lineRound', '둥근 선', 'Rounded line', { g: 'line', t: 0.3, round: true }, [0.6, 0.1]], ['lineV', '세로선', 'Vertical line', { g: 'lineV', t: 0.3 }, [0.1, 0.6]],
+  const lines = [['lineThin', '가는 선', 'Thin line', { g: 'line', t: 0.3 }, [0.6, 0.1]], ['lineThick', '굵은 선', 'Thick line', { g: 'line', t: 0.75 }, [0.6, 0.1]],
+    ['lineRound', '둥근 선', 'Rounded line', { g: 'line', t: 0.5, round: true }, [0.6, 0.1]], ['lineV', '세로선', 'Vertical line', { g: 'lineV', t: 0.3 }, [0.1, 0.6]],
     ['lineDash', '점선 (긴)', 'Dashed line', { g: 'dash', n: 5 }, [0.6, 0.1]], ['lineDots', '점선 (둥근)', 'Dotted line', { g: 'dots', n: 9 }, [0.6, 0.1]],
     ['lineDouble', '두 줄', 'Double line', { g: 'double' }, [0.6, 0.12]], ['lineDiag', '사선', 'Diagonal line', { g: 'diag', flip: false }], ['lineDiagB', '역사선', 'Back diagonal', { g: 'diag', flip: true }]];
   for (const [id, ko, en, geo, box] of lines) add(id, ko, en, geo, box);

@@ -4,6 +4,7 @@
 // the same picture (random parts come from a seeded generator), so preview and export match.
 import { STICKER_EMOJI } from '../domain/presets.js';
 import { drawExtraGenerator } from './backgrounds.js';
+import { drawMoreSticker, moreShapeBox, moreShapePath, moreStickerEmoji } from './graphics-more.js';
 
 const TAU = Math.PI * 2;
 /** A small seeded generator (mulberry32). */
@@ -84,6 +85,9 @@ export function graphicSize(clip, project) {
     const tall = ['arrowUp', 'arrowDown'].includes(k);
     if (k === 'frame') return { w: project.width, h: project.height };
     if (clip.shape?.w && clip.shape?.h) return { w: project.width * clip.shape.w, h: project.height * clip.shape.h };
+    const more = moreShapeBox(k);
+    if (more === 'full') return { w: project.width, h: project.height };
+    if (more) return { w: base * more[0], h: base * more[1] };
     return { w: base * (wide ? 0.5 : 0.32), h: base * (tall ? 0.5 : wide ? 0.28 : 0.32) };
   }
   if (clip.type === 'sticker') {
@@ -104,6 +108,7 @@ export function drawShape(ctx, shape, w, h) {
   const lw = (shape?.strokeWidth ?? 0) * Math.min(w, h) / 100;
   ctx.save();
   const m = lw / 2;
+  let rule = null;
   switch (kind) {
     case 'rect': ctx.beginPath(); ctx.rect(m, m, w - lw, h - lw); break;
     case 'rounded': roundedRect(ctx, m, m, w - lw, h - lw, Math.min(w, h) * 0.18); break;
@@ -119,16 +124,16 @@ export function drawShape(ctx, shape, w, h) {
     case 'heart': heartPath(ctx, m, m, w - lw, h - lw); break;
     case 'arrowRight': case 'arrowLeft': case 'arrowUp': case 'arrowDown': arrowPath(ctx, w, h, kind); break;
     case 'line': ctx.beginPath(); ctx.rect(0, h / 2 - Math.max(2, h * 0.06), w, Math.max(4, h * 0.12)); break;
-    case 'plus': ctx.beginPath(); ctx.rect(w * 0.38, h * 0.08, w * 0.24, h * 0.84); ctx.rect(w * 0.08, h * 0.38, w * 0.84, h * 0.24); break;
-    case 'cross': ctx.translate(w / 2, h / 2); ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.rect(-w * 0.12, -h * 0.45, w * 0.24, h * 0.9); ctx.rect(-w * 0.45, -h * 0.12, w * 0.9, h * 0.24); ctx.rotate(-Math.PI / 4); ctx.translate(-w / 2, -h / 2); break;
+    case 'plus': ctx.beginPath(); ctx.rect(w * 0.38, h * 0.08, w * 0.24, h * 0.84); ctx.rect(w * 0.08, h * 0.38, w * 0.84, h * 0.24); rule = 'nonzero'; break;
+    case 'cross': ctx.translate(w / 2, h / 2); ctx.rotate(Math.PI / 4); ctx.beginPath(); ctx.rect(-w * 0.12, -h * 0.45, w * 0.24, h * 0.9); ctx.rect(-w * 0.45, -h * 0.12, w * 0.9, h * 0.24); ctx.rotate(-Math.PI / 4); ctx.translate(-w / 2, -h / 2); rule = 'nonzero'; break;
     case 'check': ctx.beginPath(); ctx.moveTo(w * 0.08, h * 0.55); ctx.lineTo(w * 0.22, h * 0.4); ctx.lineTo(w * 0.42, h * 0.62); ctx.lineTo(w * 0.8, h * 0.15); ctx.lineTo(w * 0.94, h * 0.3); ctx.lineTo(w * 0.42, h * 0.88); ctx.closePath(); break;
     case 'speech': roundedRect(ctx, m, m, w - lw, h * 0.75, Math.min(w, h) * 0.2); ctx.moveTo(w * 0.25, h * 0.74); ctx.lineTo(w * 0.18, h - m); ctx.lineTo(w * 0.42, h * 0.74); break;
     case 'thought': ctx.beginPath(); ctx.ellipse(w / 2, h * 0.4, w / 2 - m, h * 0.38, 0, 0, TAU); ctx.moveTo(w * 0.25 + h * 0.08, h * 0.85); ctx.arc(w * 0.25, h * 0.85, h * 0.08, 0, TAU); ctx.moveTo(w * 0.15 + h * 0.05, h * 0.96); ctx.arc(w * 0.15, h * 0.96, h * 0.04, 0, TAU); break;
     case 'banner': ctx.beginPath(); ctx.moveTo(0, h * 0.15); ctx.lineTo(w, h * 0.15); ctx.lineTo(w * 0.92, h / 2); ctx.lineTo(w, h * 0.85); ctx.lineTo(0, h * 0.85); ctx.lineTo(w * 0.08, h / 2); ctx.closePath(); break;
     case 'frame': ctx.beginPath(); ctx.rect(0, 0, w, h); ctx.rect(w * 0.04, w * 0.04, w * 0.92, h - w * 0.08); break;
-    default: ctx.beginPath(); ctx.rect(0, 0, w, h);
+    default: rule = moreShapePath(ctx, kind, w, h, m); if (!rule) { ctx.beginPath(); ctx.rect(0, 0, w, h); }
   }
-  if (fill && fill !== 'none') { ctx.fillStyle = fill; ctx.fill('evenodd'); }
+  if (fill && fill !== 'none') { ctx.fillStyle = fill; ctx.fill(rule ?? 'evenodd'); }
   if (stroke && lw > 0) { ctx.strokeStyle = stroke; ctx.lineWidth = lw; ctx.lineJoin = 'round'; ctx.stroke(); }
   ctx.restore();
 }
@@ -140,17 +145,19 @@ export function drawSticker(ctx, sticker, w, h, t, d, { emojiFont = '"Segoe UI E
   const appear = ease(t / 0.4);
   const s = Math.min(w, h);
   ctx.save();
-  if (STICKER_EMOJI[kind]) {
+  const emoji = STICKER_EMOJI[kind] || moreStickerEmoji(kind);
+  if (emoji) {
     const bounce = 1 + Math.sin(t * 6) * 0.05;
     ctx.translate(w / 2, h / 2);
     ctx.scale(appear * bounce, appear * bounce);
     ctx.font = `${s * 0.8}px ${emojiFont}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(STICKER_EMOJI[kind], 0, s * 0.05);
+    ctx.fillText(emoji, 0, s * 0.05);
     ctx.restore();
     return;
   }
+  if (drawMoreSticker(ctx, sticker, w, h, t, drawShape)) { ctx.restore(); return; }
   switch (kind) {
     case 'subscribe': case 'sale': case 'new': {
       const label = sticker?.label || { subscribe: 'SUBSCRIBE', sale: 'SALE', new: 'NEW' }[kind];

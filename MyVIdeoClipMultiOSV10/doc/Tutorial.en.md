@@ -95,4 +95,9 @@ Press Space to play it from the start.
 
 - Open the **Samples** on the start page to see how the 27 transitions, the text styles, green screen, picture in picture and vertical videos are made.
 - **Record** captures the screen or the camera straight into your project.
+- Select a clip with speech and press **Remove silences** in the **Audio** tab to cut every pause at once. **Reduce noise** and **Clean up voice** make the sound clean.
+- Press the ◆ buttons in the **Clip** tab to add keyframes: position, size, rotation and opacity then change over time.
+- **Captions › Make captions from speech…** listens and writes the captions for you. **Chroma key › Remove background** keeps the person without a green screen.
+- **Media › Automatic video…** cuts the media you pick into a new video on the beat of the music.
+- Find free pictures, videos and music in **Online**, and send the finished video to your phone with **File › Share…**.
 - **Settings › Shortcuts** lists every keyboard shortcut.

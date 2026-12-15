@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcri00hu7d",
+  "id": "po9x5ji00hyre",
   "name": "Beat slides",
   "aspect": "1:1",
   "width": 1080,
@@ -132,7 +132,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcri00hv17",
+    "id": "to9x5ji00hze6",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -141,7 +141,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcri00hwie",
+    "id": "to9x5ji00i0yw",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -152,9 +152,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcri00hxvh",
+    "id": "co9x5ji00i1g2",
     "type": "image",
-    "trackId": "to8lcri00hv17",
+    "trackId": "to9x5ji00hze6",
     "start": 0,
     "duration": 1.5,
     "name": "still-1080p.png",
@@ -220,9 +220,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcri00hzxk",
+    "id": "co9x5ji00i3d2",
     "type": "image",
-    "trackId": "to8lcri00hv17",
+    "trackId": "to9x5ji00hze6",
     "start": 1.5,
     "duration": 1.5,
     "name": "still-4x3.jpg",
@@ -291,9 +291,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcri00i13f",
+    "id": "co9x5ji00i5lj",
     "type": "image",
-    "trackId": "to8lcri00hv17",
+    "trackId": "to9x5ji00hze6",
     "start": 3,
     "duration": 1.5,
     "name": "still-4x5.webp",
@@ -362,9 +362,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcri00i3wa",
+    "id": "co9x5ji00i79n",
     "type": "image",
-    "trackId": "to8lcri00hv17",
+    "trackId": "to9x5ji00hze6",
     "start": 4.5,
     "duration": 1.5,
     "name": "bars.bmp",
@@ -433,9 +433,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcri00i5hl",
+    "id": "co9x5ji00i9bi",
     "type": "image",
-    "trackId": "to8lcri00hv17",
+    "trackId": "to9x5ji00hze6",
     "start": 6,
     "duration": 1.5,
     "name": "animated.gif",
@@ -504,9 +504,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcrj00i7ji",
+    "id": "co9x5ji00ib6c",
     "type": "image",
-    "trackId": "to8lcri00hv17",
+    "trackId": "to9x5ji00hze6",
     "start": 7.5,
     "duration": 1.5,
     "name": "still-1080p.png",
@@ -575,9 +575,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcrj00i957",
+    "id": "co9x5ji00iddo",
     "type": "image",
-    "trackId": "to8lcri00hv17",
+    "trackId": "to9x5ji00hze6",
     "start": 9,
     "duration": 1.5,
     "name": "still-4x3.jpg",
@@ -646,9 +646,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcrj00ib12",
+    "id": "co9x5ji00if8d",
     "type": "image",
-    "trackId": "to8lcri00hv17",
+    "trackId": "to9x5ji00hze6",
     "start": 10.5,
     "duration": 1.5,
     "name": "still-4x5.webp",
@@ -717,7 +717,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcrj00idgl",
+    "id": "co9x5ji00ih3l",
     "type": "text",
     "trackId": "t5v",
     "start": 0.2,
@@ -807,9 +807,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcrj00ieri",
+    "id": "co9x5ji00ii7z",
     "type": "audio",
-    "trackId": "to8lcri00hwie",
+    "trackId": "to9x5ji00i0yw",
     "start": 0,
     "duration": 12,
     "name": "music-aac.m4a",
@@ -877,54 +877,54 @@
   ],
   "markers": [
    {
-    "id": "mo8lcri00hyqk",
+    "id": "mo9x5ji00i2mc",
     "time": 0,
     "label": "1",
     "color": "#f5a623"
    },
    {
-    "id": "mo8lcri00i0ng",
+    "id": "mo9x5ji00i4gr",
     "time": 1.5,
     "label": "2",
     "color": "#f5a623"
    },
    {
-    "id": "mo8lcri00i2bc",
+    "id": "mo9x5ji00i6ef",
     "time": 3,
     "label": "3",
     "color": "#f5a623"
    },
    {
-    "id": "mo8lcri00i4kx",
+    "id": "mo9x5ji00i8wc",
     "time": 4.5,
     "label": "4",
     "color": "#f5a623"
    },
    {
-    "id": "mo8lcrj00i6me",
+    "id": "mo9x5ji00iaeg",
     "time": 6,
     "label": "5",
     "color": "#f5a623"
    },
    {
-    "id": "mo8lcrj00i8vr",
+    "id": "mo9x5ji00ic39",
     "time": 7.5,
     "label": "6",
     "color": "#f5a623"
    },
    {
-    "id": "mo8lcrj00ia5c",
+    "id": "mo9x5ji00ieeb",
     "time": 9,
     "label": "7",
     "color": "#f5a623"
    },
    {
-    "id": "mo8lcrj00icl2",
+    "id": "mo9x5ji00igdj",
     "time": 10.5,
     "label": "8",
     "color": "#f5a623"
    }
   ],
-  "created": 1797311048670
+  "created": 1797313278798
  }
 }

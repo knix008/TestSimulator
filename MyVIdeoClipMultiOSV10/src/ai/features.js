@@ -214,7 +214,7 @@ export function createAi(app, extra = {}) {
     const cues = p ? captionCues(p) : [];
     if (!cues.length) { app.notify('info', t('ai.noCaptions')); return; }
     if (!await connectionReady()) return;
-    const choice = await app.popups.open('ai', { mode: 'translate', count: cues.length, target: lang() === 'ko' ? 'en' : 'ko', server: serverLabel(), model: connection().config.model });
+    const choice = await app.popups.open('ai', { mode: 'translate', count: cues.length, target: /[가-힣]/.test(cues.map((c) => c.text).join(' ')) ? 'en' : 'ko', server: serverLabel(), model: connection().config.model });
     if (!choice?.target) return;
     try {
       const done = await withProgress({ title: t('ai.translateTitle'), icon: 'aiTranslate' }, ({ signal, post }) => {

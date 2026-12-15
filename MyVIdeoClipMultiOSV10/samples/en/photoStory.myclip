@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcqh00g00a",
+  "id": "po9x5iu00g440",
   "name": "Photo story",
   "aspect": "4:5",
   "width": 1080,
@@ -132,7 +132,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcqh00g1pu",
+    "id": "to9x5iu00g51h",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -141,7 +141,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcqh00g2c0",
+    "id": "to9x5iu00g659",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -152,9 +152,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcqh00g3jj",
+    "id": "co9x5iu00g77u",
     "type": "image",
-    "trackId": "to8lcqh00g1pu",
+    "trackId": "to9x5iu00g51h",
     "start": 0,
     "duration": 3.5,
     "name": "still-4x5.webp",
@@ -220,9 +220,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqh00g403",
+    "id": "co9x5iu00g8iw",
     "type": "image",
-    "trackId": "to8lcqh00g1pu",
+    "trackId": "to9x5iu00g51h",
     "start": 3.5,
     "duration": 3.5,
     "name": "still-1080p.png",
@@ -291,9 +291,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqh00g55j",
+    "id": "co9x5iu00g9s9",
     "type": "image",
-    "trackId": "to8lcqh00g1pu",
+    "trackId": "to9x5iu00g51h",
     "start": 7,
     "duration": 3.5,
     "name": "still-4x3.jpg",
@@ -362,9 +362,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqh00g6vt",
+    "id": "co9x5iu00gaoo",
     "type": "image",
-    "trackId": "to8lcqh00g1pu",
+    "trackId": "to9x5iu00g51h",
     "start": 10.5,
     "duration": 3.5,
     "name": "bars.bmp",
@@ -433,9 +433,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqh00g7pw",
+    "id": "co9x5iu00gbg2",
     "type": "image",
-    "trackId": "to8lcqh00g1pu",
+    "trackId": "to9x5iu00g51h",
     "start": 14,
     "duration": 3.5,
     "name": "animated.gif",
@@ -504,7 +504,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqh00g80t",
+    "id": "co9x5iu00gcyj",
     "type": "text",
     "trackId": "t5v",
     "start": 0.3,
@@ -594,9 +594,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcqh00g9mu",
+    "id": "co9x5iu00gdwx",
     "type": "audio",
-    "trackId": "to8lcqh00g2c0",
+    "trackId": "to9x5iu00g659",
     "start": 0,
     "duration": 17.5,
     "name": "music-mp3.mp3",
@@ -663,6 +663,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048633
+  "created": 1797313278774
  }
 }

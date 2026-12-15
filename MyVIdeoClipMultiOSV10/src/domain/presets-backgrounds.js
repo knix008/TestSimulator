@@ -31,6 +31,16 @@ export const BACKGROUND_CATEGORIES = [
   { id: 'overlay', glyph: 'overlays' },
 ];
 
+/** Names of the first solid colours and gradients (presets.js: ids solid0…15 and gradient0…11). */
+export const FIRST_SOLID_NAMES = [
+  ['검정', 'Black'], ['흰색', 'White'], ['차콜', 'Charcoal'], ['토마토', 'Tomato'], ['귤색', 'Tangerine'], ['해바라기', 'Sunflower'], ['잔디', 'Grass'], ['터키옥', 'Turquoise'],
+  ['하늘빛', 'Azure'], ['코발트', 'Cobalt'], ['자수정', 'Amethyst'], ['라즈베리', 'Raspberry'], ['벚꽃', 'Blossom'], ['얼음 하늘', 'Ice blue'], ['박하', 'Mint cream'], ['바닐라', 'Vanilla'],
+];
+export const FIRST_GRADIENT_NAMES = [
+  ['복숭아 노을', 'Peach glow'], ['보라 바다', 'Purple sea'], ['청록 물결', 'Teal tide'], ['자홍 꽃', 'Fuchsia bloom'], ['맑은 하늘', 'Clear sky'], ['햇살', 'Sunshine'],
+  ['초원', 'Meadow'], ['분홍 안개', 'Pink haze'], ['깊은 밤', 'Deep night'], ['열정', 'Passion'], ['제비꽃', 'Violet dusk'], ['살구', 'Apricot'],
+];
+
 // ───────────────────────── solid colours: 20 hues × 5 tones, and 4 greys
 
 const HUES = [

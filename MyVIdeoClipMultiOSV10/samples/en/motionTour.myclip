@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcp100drop",
+  "id": "po9x5i400dv66",
   "name": "Motion tour",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcp100dsx0",
+    "id": "to9x5i400dwyk",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcp100dt5u",
+    "id": "to9x5i400dxix",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcp100duo9",
+    "id": "co9x5i400dycn",
     "type": "background",
-    "trackId": "to8lcp100dsx0",
+    "trackId": "to9x5i400dwyk",
     "start": 0,
     "duration": 2.5,
     "name": "",
@@ -152,7 +152,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100dvps",
+    "id": "co9x5i400dz5g",
     "type": "text",
     "trackId": "t5v",
     "start": 0.3,
@@ -242,9 +242,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100dw1q",
+    "id": "co9x5i400e0b1",
     "type": "background",
-    "trackId": "to8lcp100dsx0",
+    "trackId": "to9x5i400dwyk",
     "start": 2.5,
     "duration": 2.5,
     "name": "",
@@ -320,7 +320,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100dx7w",
+    "id": "co9x5i400e1tr",
     "type": "text",
     "trackId": "t5v",
     "start": 2.8,
@@ -410,9 +410,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100dybt",
+    "id": "co9x5i400e2vy",
     "type": "background",
-    "trackId": "to8lcp100dsx0",
+    "trackId": "to9x5i400dwyk",
     "start": 5,
     "duration": 2.5,
     "name": "",
@@ -488,7 +488,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100dzmv",
+    "id": "co9x5i400e3gr",
     "type": "text",
     "trackId": "t5v",
     "start": 5.3,
@@ -578,9 +578,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100e064",
+    "id": "co9x5i400e4ny",
     "type": "background",
-    "trackId": "to8lcp100dsx0",
+    "trackId": "to9x5i400dwyk",
     "start": 7.5,
     "duration": 2.5,
     "name": "",
@@ -656,7 +656,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100e1mo",
+    "id": "co9x5i400e5do",
     "type": "text",
     "trackId": "t5v",
     "start": 7.8,
@@ -746,9 +746,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100e2k7",
+    "id": "co9x5i400e6yu",
     "type": "background",
-    "trackId": "to8lcp100dsx0",
+    "trackId": "to9x5i400dwyk",
     "start": 10,
     "duration": 2.5,
     "name": "",
@@ -824,7 +824,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100e3wy",
+    "id": "co9x5i400e7xx",
     "type": "text",
     "trackId": "t5v",
     "start": 10.3,
@@ -914,9 +914,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100e4g9",
+    "id": "co9x5i400e8t2",
     "type": "background",
-    "trackId": "to8lcp100dsx0",
+    "trackId": "to9x5i400dwyk",
     "start": 12.5,
     "duration": 2.5,
     "name": "",
@@ -992,7 +992,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100e5dd",
+    "id": "co9x5i400e9kl",
     "type": "text",
     "trackId": "t5v",
     "start": 12.8,
@@ -1082,9 +1082,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100e651",
+    "id": "co9x5i400ea3r",
     "type": "background",
-    "trackId": "to8lcp100dsx0",
+    "trackId": "to9x5i400dwyk",
     "start": 15,
     "duration": 2.5,
     "name": "",
@@ -1159,7 +1159,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100e77s",
+    "id": "co9x5i400eb09",
     "type": "text",
     "trackId": "t5v",
     "start": 15.3,
@@ -1249,7 +1249,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100e8qr",
+    "id": "co9x5i400ec20",
     "type": "text",
     "trackId": "t4v",
     "start": 0,
@@ -1339,9 +1339,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcp100e9kz",
+    "id": "co9x5i400edrm",
     "type": "audio",
-    "trackId": "to8lcp100dt5u",
+    "trackId": "to9x5i400dxix",
     "start": 0,
     "duration": 17.5,
     "name": "Upbeat pop",
@@ -1408,6 +1408,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048581
+  "created": 1797313278748
  }
 }

@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lclf006tva",
+  "id": "po9x5g6006v29",
   "name": "사진 이야기",
   "aspect": "4:5",
   "width": 1080,
@@ -132,7 +132,7 @@
     "volume": 1
    },
    {
-    "id": "to8lclf006u5z",
+    "id": "to9x5g6006wwh",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -141,7 +141,7 @@
     "volume": 1
    },
    {
-    "id": "to8lclf006vsr",
+    "id": "to9x5g6006xoe",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -152,9 +152,9 @@
   ],
   "clips": [
    {
-    "id": "co8lclf006w50",
+    "id": "co9x5g6006yon",
     "type": "image",
-    "trackId": "to8lclf006u5z",
+    "trackId": "to9x5g6006wwh",
     "start": 0,
     "duration": 3.5,
     "name": "still-4x5.webp",
@@ -220,9 +220,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lclf006xdl",
+    "id": "co9x5g6006zpp",
     "type": "image",
-    "trackId": "to8lclf006u5z",
+    "trackId": "to9x5g6006wwh",
     "start": 3.5,
     "duration": 3.5,
     "name": "still-1080p.png",
@@ -291,9 +291,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lclf006y64",
+    "id": "co9x5g60070h9",
     "type": "image",
-    "trackId": "to8lclf006u5z",
+    "trackId": "to9x5g6006wwh",
     "start": 7,
     "duration": 3.5,
     "name": "still-4x3.jpg",
@@ -362,9 +362,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lclf006zim",
+    "id": "co9x5g60071m9",
     "type": "image",
-    "trackId": "to8lclf006u5z",
+    "trackId": "to9x5g6006wwh",
     "start": 10.5,
     "duration": 3.5,
     "name": "bars.bmp",
@@ -433,9 +433,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lclf0070m8",
+    "id": "co9x5g600720n",
     "type": "image",
-    "trackId": "to8lclf006u5z",
+    "trackId": "to9x5g6006wwh",
     "start": 14,
     "duration": 3.5,
     "name": "animated.gif",
@@ -504,7 +504,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lclg0071yx",
+    "id": "co9x5g60073ly",
     "type": "text",
     "trackId": "t5v",
     "start": 0.3,
@@ -594,9 +594,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lclg0072ay",
+    "id": "co9x5g60074uu",
     "type": "audio",
-    "trackId": "to8lclf006vsr",
+    "trackId": "to9x5g6006xoe",
     "start": 0,
     "duration": 17.5,
     "name": "music-mp3.mp3",
@@ -663,6 +663,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048451
+  "created": 1797313278678
  }
 }

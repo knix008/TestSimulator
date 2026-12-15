@@ -1,0 +1,515 @@
+{
+  "version": 1,
+  "video": "MyVideoClip-Tutorial.mp4",
+  "width": 1440,
+  "height": 900,
+  "duration": 113.66,
+  "recorded": "2026-12-15T05:57:52.404Z",
+  "chapters": [
+    {
+      "id": "start",
+      "start": 0.53,
+      "title": {
+        "ko": "시작 화면",
+        "en": "Start page"
+      }
+    },
+    {
+      "id": "editor",
+      "start": 32.52,
+      "title": {
+        "ko": "편집 화면",
+        "en": "The editor"
+      }
+    },
+    {
+      "id": "media",
+      "start": 69.2,
+      "title": {
+        "ko": "미디어 넣기",
+        "en": "Adding media"
+      }
+    },
+    {
+      "id": "edit",
+      "start": 102.6,
+      "title": {
+        "ko": "타임라인 편집",
+        "en": "Editing on the timeline"
+      }
+    },
+    {
+      "id": "enhance",
+      "start": 151.12,
+      "title": {
+        "ko": "효과와 색",
+        "en": "Effects and colour"
+      }
+    },
+    {
+      "id": "text",
+      "start": 178.32,
+      "title": {
+        "ko": "텍스트·자막·음성",
+        "en": "Text, captions and voice"
+      }
+    },
+    {
+      "id": "audio",
+      "start": 204.72,
+      "title": {
+        "ko": "오디오",
+        "en": "Audio"
+      }
+    },
+    {
+      "id": "export",
+      "start": 224.39,
+      "title": {
+        "ko": "내보내기와 저장",
+        "en": "Export and save"
+      }
+    },
+    {
+      "id": "customize",
+      "start": 248.32,
+      "title": {
+        "ko": "내 방식대로",
+        "en": "Customizing"
+      }
+    },
+    {
+      "id": "help",
+      "start": 285.93,
+      "title": {
+        "ko": "도움말",
+        "en": "Help"
+      }
+    }
+  ],
+  "steps": [
+    {
+      "id": "welcome",
+      "chapter": "start",
+      "start": 0.53,
+      "title": {
+        "ko": "MyVideoClip에 오신 것을 환영합니다",
+        "en": "Welcome to MyVideoClip"
+      }
+    },
+    {
+      "id": "home",
+      "chapter": "start",
+      "start": 5.42,
+      "title": {
+        "ko": "시작 버튼",
+        "en": "The Start button"
+      }
+    },
+    {
+      "id": "templates",
+      "chapter": "start",
+      "start": 11.06,
+      "title": {
+        "ko": "템플릿으로 시작",
+        "en": "Start from a template"
+      }
+    },
+    {
+      "id": "samples",
+      "chapter": "start",
+      "start": 15.9,
+      "title": {
+        "ko": "예제 프로젝트",
+        "en": "Sample projects"
+      }
+    },
+    {
+      "id": "background",
+      "chapter": "start",
+      "start": 20.72,
+      "title": {
+        "ko": "움직이는 배경",
+        "en": "Moving background"
+      }
+    },
+    {
+      "id": "editor",
+      "chapter": "editor",
+      "start": 32.52,
+      "title": {
+        "ko": "편집 화면",
+        "en": "The editor"
+      }
+    },
+    {
+      "id": "library",
+      "chapter": "editor",
+      "start": 37.25,
+      "title": {
+        "ko": "라이브러리",
+        "en": "The library"
+      }
+    },
+    {
+      "id": "preview",
+      "chapter": "editor",
+      "start": 47,
+      "title": {
+        "ko": "미리 보기",
+        "en": "The preview"
+      }
+    },
+    {
+      "id": "timeline",
+      "chapter": "editor",
+      "start": 56.13,
+      "title": {
+        "ko": "타임라인",
+        "en": "The timeline"
+      }
+    },
+    {
+      "id": "inspector",
+      "chapter": "editor",
+      "start": 62.68,
+      "title": {
+        "ko": "속성 패널",
+        "en": "The properties panel"
+      }
+    },
+    {
+      "id": "import",
+      "chapter": "media",
+      "start": 69.2,
+      "title": {
+        "ko": "미디어 가져오기",
+        "en": "Import media"
+      }
+    },
+    {
+      "id": "dragDrop",
+      "chapter": "media",
+      "start": 73.92,
+      "title": {
+        "ko": "타임라인에 놓기",
+        "en": "Onto the timeline"
+      }
+    },
+    {
+      "id": "record",
+      "chapter": "media",
+      "start": 80.48,
+      "title": {
+        "ko": "녹화",
+        "en": "Recording"
+      }
+    },
+    {
+      "id": "stock",
+      "chapter": "media",
+      "start": 87,
+      "title": {
+        "ko": "기본 제공 소재",
+        "en": "Built-in content"
+      }
+    },
+    {
+      "id": "templateRail",
+      "chapter": "media",
+      "start": 97.88,
+      "title": {
+        "ko": "템플릿 탭",
+        "en": "The Templates tab"
+      }
+    },
+    {
+      "id": "select",
+      "chapter": "edit",
+      "start": 102.6,
+      "title": {
+        "ko": "클립 고르기",
+        "en": "Selecting clips"
+      }
+    },
+    {
+      "id": "split",
+      "chapter": "edit",
+      "start": 107.32,
+      "title": {
+        "ko": "나누기",
+        "en": "Splitting"
+      }
+    },
+    {
+      "id": "trim",
+      "chapter": "edit",
+      "start": 113.84,
+      "title": {
+        "ko": "길이 다듬기",
+        "en": "Trimming"
+      }
+    },
+    {
+      "id": "arrange",
+      "chapter": "edit",
+      "start": 120.4,
+      "title": {
+        "ko": "배치와 확대",
+        "en": "Arranging and zooming"
+      }
+    },
+    {
+      "id": "transitions",
+      "chapter": "edit",
+      "start": 127.56,
+      "title": {
+        "ko": "전환",
+        "en": "Transitions"
+      }
+    },
+    {
+      "id": "speed",
+      "chapter": "edit",
+      "start": 135.12,
+      "title": {
+        "ko": "속도와 거꾸로 재생",
+        "en": "Speed and reverse"
+      }
+    },
+    {
+      "id": "layout",
+      "chapter": "edit",
+      "start": 139.86,
+      "title": {
+        "ko": "화면 속 화면",
+        "en": "Picture-in-picture"
+      }
+    },
+    {
+      "id": "undo",
+      "chapter": "edit",
+      "start": 146.41,
+      "title": {
+        "ko": "실행 취소",
+        "en": "Undo"
+      }
+    },
+    {
+      "id": "effects",
+      "chapter": "enhance",
+      "start": 151.12,
+      "title": {
+        "ko": "효과",
+        "en": "Effects"
+      }
+    },
+    {
+      "id": "adjust",
+      "chapter": "enhance",
+      "start": 157.7,
+      "title": {
+        "ko": "필터와 색 보정",
+        "en": "Filters and colour"
+      }
+    },
+    {
+      "id": "chroma",
+      "chapter": "enhance",
+      "start": 164.21,
+      "title": {
+        "ko": "그린 스크린",
+        "en": "Green screen"
+      }
+    },
+    {
+      "id": "crop",
+      "chapter": "enhance",
+      "start": 171.8,
+      "title": {
+        "ko": "위치, 자르기, 회전",
+        "en": "Position, crop and rotate"
+      }
+    },
+    {
+      "id": "text",
+      "chapter": "text",
+      "start": 178.32,
+      "title": {
+        "ko": "텍스트",
+        "en": "Text"
+      }
+    },
+    {
+      "id": "textEdit",
+      "chapter": "text",
+      "start": 184.92,
+      "title": {
+        "ko": "텍스트 꾸미기",
+        "en": "Styling text"
+      }
+    },
+    {
+      "id": "captions",
+      "chapter": "text",
+      "start": 191.61,
+      "title": {
+        "ko": "자막",
+        "en": "Captions"
+      }
+    },
+    {
+      "id": "tts",
+      "chapter": "text",
+      "start": 198.12,
+      "title": {
+        "ko": "텍스트 음성 변환",
+        "en": "Text to speech"
+      }
+    },
+    {
+      "id": "music",
+      "chapter": "audio",
+      "start": 204.72,
+      "title": {
+        "ko": "음악과 효과음",
+        "en": "Music and sound effects"
+      }
+    },
+    {
+      "id": "volume",
+      "chapter": "audio",
+      "start": 211.28,
+      "title": {
+        "ko": "음량과 페이드",
+        "en": "Volume and fades"
+      }
+    },
+    {
+      "id": "tracks",
+      "chapter": "audio",
+      "start": 217.84,
+      "title": {
+        "ko": "트랙",
+        "en": "Tracks"
+      }
+    },
+    {
+      "id": "export",
+      "chapter": "export",
+      "start": 224.39,
+      "title": {
+        "ko": "동영상 내보내기",
+        "en": "Export the video"
+      }
+    },
+    {
+      "id": "exportMenu",
+      "chapter": "export",
+      "start": 232.12,
+      "title": {
+        "ko": "다른 내보내기",
+        "en": "Other exports"
+      }
+    },
+    {
+      "id": "save",
+      "chapter": "export",
+      "start": 238.77,
+      "title": {
+        "ko": "저장",
+        "en": "Saving"
+      }
+    },
+    {
+      "id": "fileMenu",
+      "chapter": "export",
+      "start": 243.48,
+      "title": {
+        "ko": "파일 메뉴",
+        "en": "The File menu"
+      }
+    },
+    {
+      "id": "aspect",
+      "chapter": "customize",
+      "start": 248.32,
+      "title": {
+        "ko": "화면 비율",
+        "en": "Aspect ratio"
+      }
+    },
+    {
+      "id": "brand",
+      "chapter": "customize",
+      "start": 258.89,
+      "title": {
+        "ko": "브랜드 키트",
+        "en": "Brand kit"
+      }
+    },
+    {
+      "id": "theme",
+      "chapter": "customize",
+      "start": 263.61,
+      "title": {
+        "ko": "테마",
+        "en": "Themes"
+      }
+    },
+    {
+      "id": "panels",
+      "chapter": "customize",
+      "start": 272.92,
+      "title": {
+        "ko": "패널 보이기·숨기기",
+        "en": "Showing and hiding panels"
+      }
+    },
+    {
+      "id": "settings",
+      "chapter": "customize",
+      "start": 281.08,
+      "title": {
+        "ko": "설정",
+        "en": "Settings"
+      }
+    },
+    {
+      "id": "shortcuts",
+      "chapter": "help",
+      "start": 285.93,
+      "title": {
+        "ko": "단축키",
+        "en": "Keyboard shortcuts"
+      }
+    },
+    {
+      "id": "about",
+      "chapter": "help",
+      "start": 290.8,
+      "title": {
+        "ko": "프로그램 정보",
+        "en": "About"
+      }
+    },
+    {
+      "id": "tutorialDoc",
+      "chapter": "help",
+      "start": 295.69,
+      "title": {
+        "ko": "튜토리얼 문서",
+        "en": "The tutorial document"
+      }
+    },
+    {
+      "id": "finish",
+      "chapter": "help",
+      "start": 303.64,
+      "title": {
+        "ko": "다 됐습니다",
+        "en": "All done"
+      }
+    }
+  ]
+}

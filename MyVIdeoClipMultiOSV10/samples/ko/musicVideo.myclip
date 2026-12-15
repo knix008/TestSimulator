@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcj4003d7a",
+  "id": "po9x5f5003fgs",
   "name": "뮤직 숏폼",
   "aspect": "9:16",
   "width": 1080,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcj4003erv",
+    "id": "to9x5f5003giw",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcj4003f9k",
+    "id": "to9x5f5003h06",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcj4003ggn",
+    "id": "co9x5f5003i9l",
     "type": "background",
-    "trackId": "to8lcj4003erv",
+    "trackId": "to9x5f5003giw",
     "start": 0,
     "duration": 2.5,
     "name": "",
@@ -157,9 +157,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003hyf",
+    "id": "co9x5f5003jbg",
     "type": "background",
-    "trackId": "to8lcj4003erv",
+    "trackId": "to9x5f5003giw",
     "start": 2.5,
     "duration": 2.5,
     "name": "",
@@ -240,9 +240,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003iew",
+    "id": "co9x5f5003kpg",
     "type": "background",
-    "trackId": "to8lcj4003erv",
+    "trackId": "to9x5f5003giw",
     "start": 5,
     "duration": 2.5,
     "name": "",
@@ -322,9 +322,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003j6g",
+    "id": "co9x5f5003ld1",
     "type": "background",
-    "trackId": "to8lcj4003erv",
+    "trackId": "to9x5f5003giw",
     "start": 7.5,
     "duration": 2.5,
     "name": "",
@@ -404,9 +404,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003kwj",
+    "id": "co9x5f5003m2z",
     "type": "background",
-    "trackId": "to8lcj4003erv",
+    "trackId": "to9x5f5003giw",
     "start": 10,
     "duration": 2.5,
     "name": "",
@@ -486,9 +486,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003lwh",
+    "id": "co9x5f5003ncr",
     "type": "background",
-    "trackId": "to8lcj4003erv",
+    "trackId": "to9x5f5003giw",
     "start": 12.5,
     "duration": 2.5,
     "name": "",
@@ -569,7 +569,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003mut",
+    "id": "co9x5f5003o0c",
     "type": "background",
     "trackId": "t3v",
     "start": 0,
@@ -643,7 +643,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003nol",
+    "id": "co9x5f5003p50",
     "type": "text",
     "trackId": "t5v",
     "start": 0.2,
@@ -733,7 +733,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003obk",
+    "id": "co9x5f5003qml",
     "type": "text",
     "trackId": "t5v",
     "start": 2.7,
@@ -823,7 +823,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003pw7",
+    "id": "co9x5f5003ry6",
     "type": "text",
     "trackId": "t5v",
     "start": 5.2,
@@ -913,7 +913,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003qol",
+    "id": "co9x5f5003syt",
     "type": "text",
     "trackId": "t5v",
     "start": 7.7,
@@ -1003,7 +1003,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003r3t",
+    "id": "co9x5f5003tn2",
     "type": "text",
     "trackId": "t5v",
     "start": 10.5,
@@ -1093,9 +1093,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcj4003s2s",
+    "id": "co9x5f5003umd",
     "type": "audio",
-    "trackId": "to8lcj4003f9k",
+    "trackId": "to9x5f5003h06",
     "start": 0,
     "duration": 15,
     "name": "Upbeat pop",
@@ -1163,12 +1163,12 @@
   ],
   "markers": [
    {
-    "id": "mo8lcj4003tzs",
+    "id": "mo9x5f5003v60",
     "time": 7.5,
     "label": "후렴",
     "color": "#f5a623"
    }
   ],
-  "created": 1797311048368
+  "created": 1797313278641
  }
 }

@@ -36,7 +36,7 @@ export const POPUPS = {
   autovideo: { width: 780, height: 560 },
   ai: { width: 640, height: 360 },
   share: { width: 640, height: 470 },
-  background: { width: 900, height: 470 },
+  background: { width: 980, height: 470 },
 };
 
 export const popupKey = (kind) => `myvideoclip.popup.${kind}`;

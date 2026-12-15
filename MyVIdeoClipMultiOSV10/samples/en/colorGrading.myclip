@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcot00db3q",
+  "id": "po9x5hy00dfq8",
   "name": "Colour grading",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcot00dcno",
+    "id": "to9x5hy00dgs3",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcot00dd8r",
+    "id": "to9x5hy00dhvi",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcot00de87",
+    "id": "co9x5hy00diym",
     "type": "background",
-    "trackId": "to8lcot00dcno",
+    "trackId": "to9x5hy00dgs3",
     "start": 0,
     "duration": 3,
     "name": "",
@@ -152,7 +152,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00dfwx",
+    "id": "co9x5hy00dj02",
     "type": "text",
     "trackId": "t5v",
     "start": 0.3,
@@ -242,9 +242,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00dg5r",
+    "id": "co9x5hy00dkku",
     "type": "background",
-    "trackId": "to8lcot00dcno",
+    "trackId": "to9x5hy00dgs3",
     "start": 3,
     "duration": 3,
     "name": "",
@@ -320,7 +320,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00dhqq",
+    "id": "co9x5hy00dl4g",
     "type": "text",
     "trackId": "t5v",
     "start": 3.3,
@@ -410,9 +410,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00diom",
+    "id": "co9x5hy00dmx7",
     "type": "background",
-    "trackId": "to8lcot00dcno",
+    "trackId": "to9x5hy00dgs3",
     "start": 6,
     "duration": 3,
     "name": "",
@@ -488,7 +488,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00djzm",
+    "id": "co9x5hy00dnyh",
     "type": "text",
     "trackId": "t5v",
     "start": 6.3,
@@ -578,9 +578,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00dkdc",
+    "id": "co9x5hy00doyt",
     "type": "background",
-    "trackId": "to8lcot00dcno",
+    "trackId": "to9x5hy00dgs3",
     "start": 9,
     "duration": 3,
     "name": "",
@@ -656,7 +656,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00dli6",
+    "id": "co9x5hy00dp5i",
     "type": "text",
     "trackId": "t5v",
     "start": 9.3,
@@ -746,9 +746,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00dmk8",
+    "id": "co9x5hy00dqpj",
     "type": "background",
-    "trackId": "to8lcot00dcno",
+    "trackId": "to9x5hy00dgs3",
     "start": 12,
     "duration": 3,
     "name": "",
@@ -824,7 +824,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00dn5m",
+    "id": "co9x5hy00drl6",
     "type": "text",
     "trackId": "t5v",
     "start": 12.3,
@@ -914,9 +914,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00do0u",
+    "id": "co9x5hy00dsnj",
     "type": "background",
-    "trackId": "to8lcot00dcno",
+    "trackId": "to9x5hy00dgs3",
     "start": 15,
     "duration": 3,
     "name": "",
@@ -992,7 +992,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00dphs",
+    "id": "co9x5hy00dtj3",
     "type": "text",
     "trackId": "t5v",
     "start": 15.3,
@@ -1082,9 +1082,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcot00dqk7",
+    "id": "co9x5hy00du7y",
     "type": "audio",
-    "trackId": "to8lcot00dd8r",
+    "trackId": "to9x5hy00dhvi",
     "start": 0,
     "duration": 18,
     "name": "Ambient pad",
@@ -1151,6 +1151,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048573
+  "created": 1797313278742
  }
 }

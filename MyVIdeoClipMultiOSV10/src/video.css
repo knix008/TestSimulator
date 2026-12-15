@@ -126,7 +126,9 @@ p.small, .muted.small { font-size: 0.84em; line-height: 1.45; }
 .lib-plus { top: 6px; right: 6px; width: 20px; height: 20px; }
 .lib-used { position: absolute; right: 4px; top: 4px; display: grid; place-items: center; width: 18px; height: 18px; border-radius: 50%; background: var(--success, #16a34a); box-shadow: 0 1px 3px var(--shadow); }
 .lib-used .icon, .lib-used .icon[data-tone] { width: 12px; height: 12px; color: #fff !important; stroke-width: 3; }
-.lib-ext { position: absolute; left: 0; right: 0; bottom: 3px; text-align: center; font-size: 0.72em; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); line-height: 1; }
+.lib-pic:has(> .lib-ext) { grid-auto-flow: row; align-content: center; gap: 1px; }
+.lib-pic:has(> .lib-ext) > .icon { width: 17px; height: 17px; }
+.lib-ext { font-size: 0.68em; font-weight: 700; letter-spacing: 0.04em; color: var(--muted); line-height: 1; }
 /* A custom background's tile: edit at the top left, + at the top right. */
 .lib-edit {
   position: absolute; top: 6px; left: 6px; z-index: 1; display: grid; place-items: center; width: 20px; height: 20px; padding: 0;
@@ -142,7 +144,7 @@ p.small, .muted.small { font-size: 0.84em; line-height: 1.45; }
 .bgx-note .icon { flex: none; width: 15px; height: 15px; margin-top: 1px; }
 .bgx-controls { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
 .bgx-controls .row-label { min-width: 0; }
-.bgx-types { flex-wrap: wrap; }
+.bgx-types { flex-wrap: nowrap; }
 .bgx-colours { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .bgx-colour { display: inline-flex; align-items: center; gap: 6px; cursor: pointer; }
 .bgx-colour input[type="color"] { width: 34px; height: 26px; padding: 0; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; }
@@ -691,7 +693,7 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 .ins-style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); align-content: start; gap: 6px 4px; max-height: 300px; overflow-y: auto; overflow-x: hidden; margin: 2px 0 8px; padding: 2px 2px 2px 0; scrollbar-width: thin; }
 .ins-style { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 3px; border: 1px solid transparent; border-radius: 8px; background: none; color: var(--text); cursor: pointer; text-align: center; font: inherit; }
 .ins-style > canvas { display: block; width: 100%; height: auto; aspect-ratio: 16 / 9; border: 1px solid var(--hairline); border-radius: 6px; background: var(--surface2); pointer-events: none; }
-.ins-style > span { min-width: 0; font-size: 0.72em; line-height: 1.25; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
+.ins-style > span { min-width: 0; font-size: 0.78em; line-height: 1.25; white-space: normal; word-break: keep-all; overflow-wrap: anywhere; }
 .ins-style:hover { background: var(--hover); border-color: var(--hairline); }
 .ins-style.active { border-color: var(--accent); background: var(--soft-accent); box-shadow: inset 0 0 0 1px var(--accent); }
 .ins-style:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px; }
@@ -703,3 +705,36 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 @container (min-width: 720px) { .start-card-templates .template-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
 @container (min-width: 960px) { .start-card-templates .template-grid { grid-template-columns: repeat(5, minmax(0, 1fr)); } }
 @container (min-width: 1200px) { .start-card-templates .template-grid { grid-template-columns: repeat(6, minmax(0, 1fr)); } }
+/* Start page tiles: names and descriptions wrap rather than being cut with "…". */
+.start-board .start-tile > b, .start-board .start-tile > small { white-space: normal; overflow: visible; text-overflow: clip; word-break: keep-all; overflow-wrap: anywhere; line-height: 1.3; }
+/* Library › Music and sound effects: a filter box, then categories that open and close (cards three to a row). */
+.audio-filter { display: flex; align-items: center; gap: 6px; margin: 0 0 10px; }
+.audio-filter > .icon { flex: none; width: 16px; height: 16px; color: var(--muted); }
+.audio-filter > input { flex: 1; min-width: 0; height: 32px; }
+.audio-group + .audio-group { margin-top: 6px; }
+.audio-group > .lib-list { margin-top: 6px; }
+.audio-head { min-height: 40px; }
+.audio-head > .icon:last-child { width: 16px; height: 16px; color: var(--muted); }
+.audio-head:disabled { opacity: 1; cursor: default; }
+.audio-head[aria-expanded="true"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+/* Shapes and stickers: categories that open and close, each a grid of small picture buttons (six to a row). */
+.gfx-group + .gfx-group { margin-top: 6px; }
+/* A grid out of view is not laid out; its stand-in height is exact (rows of square tiles, 5px apart). */
+.gfx-group { container-type: inline-size; }
+.gfx-group > .gfx-grid { margin-top: 6px; content-visibility: auto; contain-intrinsic-height: auto calc(var(--rows) * (100cqw - 25px) / 6 + (var(--rows) - 1) * 5px); }
+.gfx-head { min-height: 40px; }
+.gfx-head > .icon:last-child { width: 16px; height: 16px; color: var(--muted); }
+.gfx-head:disabled { opacity: 1; cursor: default; }
+.gfx-head[aria-expanded="true"] { border-color: color-mix(in srgb, var(--accent) 45%, var(--border)); }
+.lib-tile.gfx-tile { padding: 0; gap: 0; border: 0; }
+.lib-tile.gfx-tile:hover { background: none; }
+.gfx-tile .lib-pic { aspect-ratio: 1; padding: 2px; border-radius: 7px; }
+/* (specific enough to win over the shared text-box rule and the icon's own size) */
+.lib-scroll label.gfx-filter { position: relative; }
+.lib-scroll label.gfx-filter > input[data-gfx-filter][type="search"] { padding-left: 30px; }
+.lib-scroll label.gfx-filter > svg.icon[data-icon] { position: absolute; z-index: 1; left: 9px; width: 15px; height: 15px; color: var(--muted); pointer-events: none; }
+
+/* The user's backgrounds: the "new" tile and the empty slots that fill its row. */
+.lib-tile.custom-new .lib-pic { border: 1.5px dashed color-mix(in srgb, var(--accent) 55%, var(--border)); background: var(--soft-accent); color: var(--accent); }
+.lib-tile.custom-new .lib-pic .icon { width: 22px; height: 22px; }
+.lib-tile.lib-slot .lib-pic { border: 1px dashed var(--hairline); background: transparent; box-shadow: none; }

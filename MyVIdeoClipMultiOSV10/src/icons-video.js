@@ -97,6 +97,10 @@ export const VIDEO_ICONS = {
   // ── graphics
   shapes: '<rect x="3" y="9" width="12" height="12" rx="1.5"/><circle cx="15" cy="9" r="6"/>',
   stickers: '<path d="M5 3h14a2 2 0 0 1 2 2v9l-7 7H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M21 14h-5a2 2 0 0 0-2 2v5"/><path d="M8.5 12.5a4 4 0 0 0 4.5 0M9 8.5h.01M14 8.5h.01"/>',
+  // shape and sticker categories
+  catSymbols: '<path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z"/>',
+  catNature: '<path d="M5 20c0-9 6-15 15-15 0 9-5 15-14 15"/><path d="M5 20l8-8"/>',
+  catFood: '<path d="M3.5 11h17a8.5 8.5 0 0 1-17 0z"/><path d="M8 7.5c0-1.5 1-2 1-3.5M12 7.5c0-1.5 1-2 1-3.5M16 7.5c0-1.5 1-2 1-3.5"/>',
   overlays: '<rect x="3" y="3" width="13" height="13" rx="2"/><rect x="8" y="8" width="13" height="13" rx="2" stroke-dasharray="2.5 2"/>',
   // Background categories (left panel › Backgrounds): a gradient, a pattern, a landscape, your own.
   bgGradient: `${FRAME}<rect x="5" y="7.5" width="4" height="9" ${FILL} opacity="0.75"/><rect x="10" y="7.5" width="4" height="9" ${FILL} opacity="0.45"/><rect x="15" y="7.5" width="4" height="9" ${FILL} opacity="0.2"/>`,

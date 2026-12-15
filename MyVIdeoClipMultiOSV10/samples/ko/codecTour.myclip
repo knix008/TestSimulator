@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lckr005uat",
+  "id": "po9x5fu005wuu",
   "name": "코덱 둘러보기",
   "aspect": "16:9",
   "width": 1920,
@@ -177,7 +177,7 @@
     "volume": 1
    },
    {
-    "id": "to8lckr005vj9",
+    "id": "to9x5fu005xjl",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -186,7 +186,7 @@
     "volume": 1
    },
    {
-    "id": "to8lckr005wdh",
+    "id": "to9x5fu005ycr",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -197,9 +197,9 @@
   ],
   "clips": [
    {
-    "id": "co8lckr005xvx",
+    "id": "co9x5fu005zy4",
     "type": "video",
-    "trackId": "to8lckr005vj9",
+    "trackId": "to9x5fu005xjl",
     "start": 0,
     "duration": 4,
     "name": "h264-aac-720p30.mp4",
@@ -265,7 +265,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lckr005ysi",
+    "id": "co9x5fu006098",
     "type": "text",
     "trackId": "t5v",
     "start": 0.2,
@@ -355,9 +355,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lckr005zag",
+    "id": "co9x5fu006107",
     "type": "video",
-    "trackId": "to8lckr005vj9",
+    "trackId": "to9x5fu005xjl",
     "start": 4,
     "duration": 4,
     "name": "h264-aac-1080p60.mp4",
@@ -426,7 +426,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lckr0060ee",
+    "id": "co9x5fu0062xq",
     "type": "text",
     "trackId": "t5v",
     "start": 4.2,
@@ -516,9 +516,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lckr0061aw",
+    "id": "co9x5fu00639z",
     "type": "video",
-    "trackId": "to8lckr005vj9",
+    "trackId": "to9x5fu005xjl",
     "start": 8,
     "duration": 4,
     "name": "hevc-aac-720p25.mp4",
@@ -587,7 +587,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lckr0062ob",
+    "id": "co9x5fu0064fp",
     "type": "text",
     "trackId": "t5v",
     "start": 8.2,
@@ -677,9 +677,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lckr0063q0",
+    "id": "co9x5fv0065o6",
     "type": "video",
-    "trackId": "to8lckr005vj9",
+    "trackId": "to9x5fu005xjl",
     "start": 12,
     "duration": 4,
     "name": "vp9-opus-720p30.webm",
@@ -748,7 +748,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lckr0064am",
+    "id": "co9x5fv00667y",
     "type": "text",
     "trackId": "t5v",
     "start": 12.2,
@@ -838,9 +838,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lckr0065b2",
+    "id": "co9x5fv0067nf",
     "type": "video",
-    "trackId": "to8lckr005vj9",
+    "trackId": "to9x5fu005xjl",
     "start": 16,
     "duration": 4,
     "name": "vp8-vorbis-360p30.webm",
@@ -909,7 +909,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lckr0066sr",
+    "id": "co9x5fv0068kq",
     "type": "text",
     "trackId": "t5v",
     "start": 16.2,
@@ -999,9 +999,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcks0067d9",
+    "id": "co9x5fv0069zd",
     "type": "video",
-    "trackId": "to8lckr005vj9",
+    "trackId": "to9x5fu005xjl",
     "start": 20,
     "duration": 4,
     "name": "av1-opus-360p24.webm",
@@ -1070,7 +1070,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcks00682f",
+    "id": "co9x5fv006ar3",
     "type": "text",
     "trackId": "t5v",
     "start": 20.2,
@@ -1160,9 +1160,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcks0069u3",
+    "id": "co9x5fv006b6m",
     "type": "video",
-    "trackId": "to8lckr005vj9",
+    "trackId": "to9x5fu005xjl",
     "start": 24,
     "duration": 4,
     "name": "h264-aac.mov",
@@ -1231,7 +1231,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcks006a6k",
+    "id": "co9x5fv006cgx",
     "type": "text",
     "trackId": "t5v",
     "start": 24.2,
@@ -1321,9 +1321,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcks006bzo",
+    "id": "co9x5fv006d50",
     "type": "video",
-    "trackId": "to8lckr005vj9",
+    "trackId": "to9x5fu005xjl",
     "start": 28,
     "duration": 4,
     "name": "mpeg4-mp3.avi",
@@ -1392,7 +1392,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcks006cgu",
+    "id": "co9x5fv006egm",
     "type": "text",
     "trackId": "t5v",
     "start": 28.2,
@@ -1482,9 +1482,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcks006dcq",
+    "id": "co9x5fv006fqp",
     "type": "video",
-    "trackId": "to8lckr005vj9",
+    "trackId": "to9x5fu005xjl",
     "start": 32,
     "duration": 3,
     "name": "prores-proxy.mov",
@@ -1553,7 +1553,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcks006e6w",
+    "id": "co9x5fv006gkw",
     "type": "text",
     "trackId": "t5v",
     "start": 32.2,
@@ -1643,7 +1643,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcks006ffj",
+    "id": "co9x5fv006hb6",
     "type": "text",
     "trackId": "t4v",
     "start": 0.3,
@@ -1734,6 +1734,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048427
+  "created": 1797313278666
  }
 }

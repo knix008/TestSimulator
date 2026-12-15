@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcpm00eoj9",
+  "id": "po9x5id00es0l",
   "name": "Split screen",
   "aspect": "16:9",
   "width": 1920,
@@ -84,7 +84,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcpm00epq2",
+    "id": "to9x5id00et2o",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -93,7 +93,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcpm00eqtu",
+    "id": "to9x5id00eu7b",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -104,9 +104,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcpm00ert0",
+    "id": "co9x5id00evno",
     "type": "background",
-    "trackId": "to8lcpm00epq2",
+    "trackId": "to9x5id00et2o",
     "start": 0,
     "duration": 12,
     "name": "",
@@ -177,7 +177,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcpm00eszk",
+    "id": "co9x5id00ewc4",
     "type": "background",
     "trackId": "t3v",
     "start": 0,
@@ -252,7 +252,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcpn00etsj",
+    "id": "co9x5id00exrt",
     "type": "background",
     "trackId": "t4v",
     "start": 0.4,
@@ -327,7 +327,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcpn00eux5",
+    "id": "co9x5id00ey94",
     "type": "background",
     "trackId": "t5v",
     "start": 0.8,
@@ -402,7 +402,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcpn00evm5",
+    "id": "co9x5id00ezmq",
     "type": "background",
     "trackId": "t6v",
     "start": 1.2000000000000002,
@@ -477,7 +477,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcpn00ew8v",
+    "id": "co9x5id00f06g",
     "type": "background",
     "trackId": "t3v",
     "start": 6,
@@ -552,7 +552,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcpn00ex1q",
+    "id": "co9x5id00f1zz",
     "type": "background",
     "trackId": "t4v",
     "start": 6,
@@ -626,7 +626,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcpn00eyrf",
+    "id": "co9x5id00f2yq",
     "type": "text",
     "trackId": "t8v",
     "start": 0.5,
@@ -716,7 +716,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcpn00ez1u",
+    "id": "co9x5id00f3n1",
     "type": "text",
     "trackId": "t8v",
     "start": 6.5,
@@ -806,9 +806,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcpn00f0ga",
+    "id": "co9x5id00f4b2",
     "type": "audio",
-    "trackId": "to8lcpm00eqtu",
+    "trackId": "to9x5id00eu7b",
     "start": 0,
     "duration": 12,
     "name": "Presentation",
@@ -875,6 +875,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048602
+  "created": 1797313278757
  }
 }

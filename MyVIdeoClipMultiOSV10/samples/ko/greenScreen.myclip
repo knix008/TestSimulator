@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcl0006gvu",
+  "id": "po9x5fy006ibh",
   "name": "그린 스크린",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcl0006h90",
+    "id": "to9x5fy006jpm",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcl0006i82",
+    "id": "to9x5fy006k5i",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcl1006jsf",
+    "id": "co9x5fy006lkt",
     "type": "background",
-    "trackId": "to8lcl0006h90",
+    "trackId": "to9x5fy006jpm",
     "start": 0,
     "duration": 6,
     "name": "",
@@ -151,7 +151,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcl1006ky5",
+    "id": "co9x5fy006msh",
     "type": "video",
     "trackId": "t3v",
     "start": 0,
@@ -224,7 +224,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcl1006l49",
+    "id": "co9x5fy006n15",
     "type": "text",
     "trackId": "t5v",
     "start": 0.5,
@@ -315,6 +315,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048436
+  "created": 1797313278670
  }
 }

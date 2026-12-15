@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcm1007odf",
+  "id": "po9x5gh007q5c",
   "name": "슬로 모션",
   "aspect": "16:9",
   "width": 1920,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcm1007p41",
+    "id": "to9x5gh007r3q",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcm1007qfz",
+    "id": "to9x5gh007sli",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcm1007rf5",
+    "id": "co9x5gh007ty1",
     "type": "video",
-    "trackId": "to8lcm1007p41",
+    "trackId": "to9x5gh007r3q",
     "start": 0,
     "duration": 2,
     "name": "h264-aac-1080p60.mp4",
@@ -145,9 +145,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcm2007stl",
+    "id": "co9x5gh007uqv",
     "type": "video",
-    "trackId": "to8lcm1007p41",
+    "trackId": "to9x5gh007r3q",
     "start": 2,
     "duration": 4,
     "name": "h264-aac-1080p60.mp4",
@@ -216,9 +216,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcm2007twh",
+    "id": "co9x5gh007v8k",
     "type": "video",
-    "trackId": "to8lcm1007p41",
+    "trackId": "to9x5gh007r3q",
     "start": 6,
     "duration": 4,
     "name": "h264-aac-1080p60.mp4",
@@ -287,7 +287,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcm2007uof",
+    "id": "co9x5gh007wmc",
     "type": "text",
     "trackId": "t5v",
     "start": 0.2,
@@ -377,7 +377,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcm2007vly",
+    "id": "co9x5gh007xr0",
     "type": "text",
     "trackId": "t5v",
     "start": 2.2,
@@ -467,7 +467,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcm2007wed",
+    "id": "co9x5gh007ydj",
     "type": "text",
     "trackId": "t5v",
     "start": 6.2,
@@ -557,7 +557,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcm2007x1v",
+    "id": "co9x5gh007z6w",
     "type": "text",
     "trackId": "t4v",
     "start": 0,
@@ -648,6 +648,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048473
+  "created": 1797313278689
  }
 }

@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lco700ck7d",
+  "id": "po9x5hm00cozl",
   "name": "Music short",
   "aspect": "9:16",
   "width": 1080,
@@ -57,7 +57,7 @@
     "volume": 1
    },
    {
-    "id": "to8lco700clyk",
+    "id": "to9x5hm00cp28",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lco700cmk1",
+    "id": "to9x5hm00cqdc",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -77,9 +77,9 @@
   ],
   "clips": [
    {
-    "id": "co8lco700cnmj",
+    "id": "co9x5hm00crhm",
     "type": "background",
-    "trackId": "to8lco700clyk",
+    "trackId": "to9x5hm00cp28",
     "start": 0,
     "duration": 2.5,
     "name": "",
@@ -157,9 +157,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lco700cohy",
+    "id": "co9x5hm00csfg",
     "type": "background",
-    "trackId": "to8lco700clyk",
+    "trackId": "to9x5hm00cp28",
     "start": 2.5,
     "duration": 2.5,
     "name": "",
@@ -240,9 +240,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lco700cps2",
+    "id": "co9x5hm00ctfe",
     "type": "background",
-    "trackId": "to8lco700clyk",
+    "trackId": "to9x5hm00cp28",
     "start": 5,
     "duration": 2.5,
     "name": "",
@@ -322,9 +322,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lco700cq4e",
+    "id": "co9x5hm00cu3p",
     "type": "background",
-    "trackId": "to8lco700clyk",
+    "trackId": "to9x5hm00cp28",
     "start": 7.5,
     "duration": 2.5,
     "name": "",
@@ -404,9 +404,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lco700cr7b",
+    "id": "co9x5hm00cvtv",
     "type": "background",
-    "trackId": "to8lco700clyk",
+    "trackId": "to9x5hm00cp28",
     "start": 10,
     "duration": 2.5,
     "name": "",
@@ -486,9 +486,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lco700cssa",
+    "id": "co9x5hm00cw5t",
     "type": "background",
-    "trackId": "to8lco700clyk",
+    "trackId": "to9x5hm00cp28",
     "start": 12.5,
     "duration": 2.5,
     "name": "",
@@ -569,7 +569,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lco700ctf5",
+    "id": "co9x5hm00cxfc",
     "type": "background",
     "trackId": "t3v",
     "start": 0,
@@ -643,7 +643,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lco700cu3n",
+    "id": "co9x5hm00cy39",
     "type": "text",
     "trackId": "t5v",
     "start": 0.2,
@@ -733,7 +733,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lco700cv0h",
+    "id": "co9x5hm00cz6l",
     "type": "text",
     "trackId": "t5v",
     "start": 2.7,
@@ -823,7 +823,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lco700cw6v",
+    "id": "co9x5hm00d0dp",
     "type": "text",
     "trackId": "t5v",
     "start": 5.2,
@@ -913,7 +913,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lco700cx19",
+    "id": "co9x5hm00d14q",
     "type": "text",
     "trackId": "t5v",
     "start": 7.7,
@@ -1003,7 +1003,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lco800cy4m",
+    "id": "co9x5hm00d2u4",
     "type": "text",
     "trackId": "t5v",
     "start": 10.5,
@@ -1093,9 +1093,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lco800czig",
+    "id": "co9x5hm00d3hy",
     "type": "audio",
-    "trackId": "to8lco700cmk1",
+    "trackId": "to9x5hm00cqdc",
     "start": 0,
     "duration": 15,
     "name": "Upbeat pop",
@@ -1163,12 +1163,12 @@
   ],
   "markers": [
    {
-    "id": "mo8lco800d0oh",
+    "id": "mo9x5hm00d47a",
     "time": 7.5,
     "label": "Chorus",
     "color": "#f5a623"
    }
   ],
-  "created": 1797311048551
+  "created": 1797313278730
  }
 }

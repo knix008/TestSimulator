@@ -144,7 +144,7 @@ export const TEMPLATES = [
   }],
   ['storyPoll', 'question', '9:16', (p, lang) => {
     background(p, 'gradient1', 0, 9);
-    text(p, 'socialQuestionBlue', L(lang, '여러분의 선택은?', 'Which one do you pick?'), 0.3, 8.4, { y: 0.22 });
+    text(p, 'socialQuestionBlue', L(lang, '여러분의 선택은?', 'Which one do you pick?'), 0.3, 8.4, { y: 0.22, size: 84 });
     shape(p, 'rounded', 1, 7.8, { x: 0.5, y: 0.48, scale: 0.75, fill: 'rgba(255,255,255,0.18)', stroke: '#ffffff', strokeWidth: 3 });
     shape(p, 'rounded', 1.3, 7.5, { x: 0.5, y: 0.7, scale: 0.75, fill: 'rgba(255,255,255,0.18)', stroke: '#ffffff', strokeWidth: 3 });
     text(p, 'titleHeavyWhite', L(lang, 'A. 커피', 'A. Coffee'), 1.4, 7.4, { y: 0.48, size: 80 });
@@ -157,7 +157,7 @@ export const TEMPLATES = [
     sticker(p, 'emojiRocket', 0.3, 2.6, { x: 0.5, y: 0.58, scale: 1.3 });
     [1, 2, 3].forEach((n) => {
       text(p, 'socialNumberYellow', String(n), n * 3, 3, { y: 0.3 });
-      text(p, 'subSolidWhite', L(lang, `${n}번째 팁을 여기에 쓰세요`, `Write tip ${n} here`), n * 3 + 0.3, 2.6, { y: 0.6 });
+      text(p, 'subSolidWhite', L(lang, `${n}번째 팁을 여기에 쓰세요`, `Write tip ${n} here`), n * 3 + 0.3, 2.6, { y: 0.6, size: 72 });
     });
   }],
   ['reelHook', 'speed', '9:16', (p, lang) => {
@@ -195,7 +195,7 @@ export const TEMPLATES = [
   }],
   ['couponCode', 'percent', '4:5', (p, lang) => {
     background(p, 'gradient11', 0, 8);
-    shape(p, 'rounded', 0.5, 7, { x: 0.5, y: 0.52, scale: 1.1, fill: '#ffffff', stroke: '#111111', strokeWidth: 4 });
+    shape(p, 'rounded', 0.5, 7, { x: 0.5, y: 0.56, fill: '#ffffff', stroke: '#111111', strokeWidth: 4, w: 0.8, h: 0.26 });
     text(p, 'titleBoxedRed', L(lang, '쿠폰 선물', 'A gift for you'), 0.3, 7.4, { y: 0.2, size: 90 });
     text(p, 'quoteTypedWhite', 'WELCOME15', 1, 6.5, { y: 0.5, color: '#111111', size: 90 });
     text(p, 'subCleanWhite', L(lang, '첫 주문 15% 할인', '15% off your first order'), 1.5, 6, { y: 0.62, color: '#111111', shadow: false });
@@ -245,7 +245,7 @@ export const TEMPLATES = [
   // ── news and sports
   ['breakingNews', 'warning', '16:9', (p, lang) => {
     background(p, 'gradient8', 0, 10);
-    shape(p, 'rect', 0, 10, { x: 0.5, y: 0.86, fill: '#b91c1c', w: 1, h: 0.12 });
+    shape(p, 'rect', 0, 10, { x: 0.5, y: 0.86, fill: '#111827', w: 1, h: 0.12 });
     text(p, 'socialLiveRed', L(lang, '속보', 'BREAKING'), 0.2, 9.6, { x: 0.1, y: 0.1 });
     text(p, 'titleBoxedWhite', L(lang, '여기에 머리기사를 쓰세요', 'Your headline here'), 0.5, 9.3, { y: 0.45, size: 90 });
     text(p, 'lowerNewsRed', L(lang, '자세한 소식은 잠시 뒤에 전해 드립니다', 'More details in a moment'), 1, 8.8);
@@ -274,16 +274,16 @@ export const TEMPLATES = [
   }],
   // ── wedding and real estate
   ['wedding', 'trHeart', '16:9', (p, lang) => {
-    background(p, 'gradient11', 0, 10, { motion: 'zoomIn' });
+    background(p, 'gradient7', 0, 10, { motion: 'zoomIn' });
     overlay(p, 'lightLeak', 0, 10);
     text(p, 'quoteCalligraphyPink', L(lang, '우리 결혼합니다', 'We are getting married'), 0.5, 5, { y: 0.42 });
-    text(p, 'quoteElegantCream', L(lang, '민준 & 서연', 'James & Emily'), 1.5, 4, { y: 0.62, color: '#3b2f2f' });
-    text(p, 'quoteSerifCream', L(lang, '2026년 5월 16일 토요일', 'Saturday, May 16, 2026'), 5.5, 4.5, { y: 0.5, color: '#3b2f2f' });
+    text(p, 'quoteElegantWhite', L(lang, '민준 & 서연', 'James & Emily'), 1.5, 4, { y: 0.62 });
+    text(p, 'quoteSerifWhite', L(lang, '2026년 5월 16일 토요일', 'Saturday, May 16, 2026'), 5.5, 4.5, { y: 0.5 });
     sticker(p, 'hearts', 1, 9, { x: 0.5, y: 0.75 });
   }],
   ['saveTheDate', 'calendar', '4:5', (p, lang) => {
     background(p, 'solid12', 0, 8);
-    shape(p, 'frame', 0, 8, { x: 0.5, y: 0.5, scale: 1.6, fill: 'rgba(0,0,0,0)', stroke: '#b45309', strokeWidth: 4 });
+    shape(p, 'frame', 0, 8, { x: 0.5, y: 0.5, scale: 0.92, fill: '#c08a3e' });
     text(p, 'quoteElegantGold', L(lang, '날짜를 비워 두세요', 'Save the date'), 0.4, 7.4, { y: 0.28, color: '#7c4a03' });
     text(p, 'quoteScriptPink', L(lang, '지우 & 하준', 'Mia & Leo'), 1, 6.8, { y: 0.47, color: '#9d174d' });
     text(p, 'quotePoemCream', L(lang, '10월 10일 · 서울', 'October 10 · Seoul'), 1.8, 6, { y: 0.66, color: '#3b2f2f' });
@@ -355,7 +355,7 @@ export const TEMPLATES = [
     shape(p, 'rounded', 0, 10, { x: 0.5, y: 0.42, scale: 1.1, fill: 'rgba(0,0,0,0.35)', stroke: '#ffffff', strokeWidth: 3 });
     sticker(p, 'emojiMusic', 0.5, 9, { x: 0.5, y: 0.4, scale: 1.8 });
     text(p, 'decoDreamyPurple', L(lang, '새 앨범', 'New album'), 1, 8.5, { y: 0.74 });
-    text(p, 'socialBadgePink', L(lang, '12월 20일 공개', 'Out Dec 20'), 2, 7.5, { y: 0.88 });
+    text(p, 'socialBadgePink', L(lang, '12월 20일 공개', 'Out Dec 20'), 2, 7.5, { x: 0.5, y: 0.88 });
   }],
   // ── travel
   ['travelVlog', 'globe', '9:16', (p, lang) => {
@@ -458,14 +458,24 @@ export const TEMPLATES = [
   }],
   ['testimonial', 'comment', '16:9', (p, lang) => {
     background(p, 'gradient11', 0, 9);
-    shape(p, 'speech', 0.3, 8.4, { x: 0.5, y: 0.42, scale: 1.4, fill: '#ffffff' });
-    text(p, 'quoteSerifWhite', L(lang, '“덕분에 일이 두 배 빨라졌어요!”', '“It made our work twice as fast!”'), 0.6, 8, { y: 0.4, color: '#1f2937', shadow: false });
+    shape(p, 'speech', 0.3, 8.4, { x: 0.5, y: 0.42, scale: 2.2, fill: '#ffffff' });
+    text(p, 'quoteSerifWhite', L(lang, '“덕분에 일이 두 배 빨라졌어요!”', '“It made our work twice as fast!”'), 0.6, 8, { y: 0.38, size: 58, color: '#1f2937', shadow: false });
     text(p, 'lowerCardPurple', L(lang, '김지민 · 디자이너', 'Jamie Park · Designer'), 1.5, 7.2, { x: 0.3, y: 0.85 });
     sticker(p, 'emojiStar', 2, 6.5, { x: 0.82, y: 0.15 });
   }],
 ];
 
 export const templateById = (id) => TEMPLATES.find(([key]) => key === id) ?? TEMPLATES[0];
+
+/** The templates in groups (for menus, where sixty in one list would not fit): [id, icon, template ids]. */
+export const TEMPLATE_GROUPS = [
+  ['start', 'clapper', ['blank', 'channelIntro', 'logoReveal', 'minimalIntro', 'endScreen', 'outroSubscribe', 'vlog', 'countdown']],
+  ['social', 'aspectTall', ['story', 'storyProduct', 'storyPoll', 'storyTips', 'reelHook', 'motivation', 'travelVlog', 'launchCountdown']],
+  ['business', 'money', ['promo', 'productLaunch', 'flashSale', 'bigSale', 'couponCode', 'testimonial', 'unboxing', 'realEstate', 'openHouse']],
+  ['learn', 'presentation', ['tutorial', 'presentation', 'lecture', 'quiz', 'vocabulary', 'stepByStep', 'recipe', 'recipeShort', 'beforeAfter', 'breakingNews', 'weeklyNews']],
+  ['events', 'sparkles', ['birthday', 'birthdayKids', 'birthdayElegant', 'wedding', 'saveTheDate', 'event', 'eventCountdown', 'newYear', 'christmas', 'harvest', 'valentine']],
+  ['media', 'music', ['podcast', 'audiogram', 'lyricVideo', 'albumTeaser', 'gaming', 'streamStarting', 'sportsHighlight', 'matchDay', 'travel', 'cityGuide', 'slideshow', 'quote', 'quoteMinimal']],
+];
 
 /** A new project from a template (`name` defaults to the template's name). */
 export function buildTemplate(id, { language = 'ko', name = '', fps = 30 } = {}) {
@@ -521,13 +531,14 @@ function overlay(project, id, start, duration, generatorId = null) {
   return put(project, 'overlay', makeClip('background', { start, duration, generator: { ...bg.generator } }));
 }
 
-function text(project, styleId, content, start, duration, { y = 0.5, x = null, color, size, align, shadow, animIn, animOut } = {}) {
+function text(project, styleId, content, start, duration, { y = null, x = null, color, size, align, shadow, animIn, animOut } = {}) {
   const style = textStyleById(styleId);
   if (style.id !== styleId) throw new Error(`template text style ${styleId}`);
   const fields = {
     start, duration, name: content.split('\n')[0],
     text: { ...(style.text ?? {}), content, ...(color ? { color } : {}), ...(size ? { size } : {}), ...(align ? { align } : {}), ...(shadow === false ? { shadow: false } : {}) },
-    transform: { ...(style.transform ?? {}), y, ...(x !== null ? { x } : {}) },
+    // Where the style puts it (a lower third low on the left), unless the template says.
+    transform: { y: 0.5, ...(style.transform ?? {}), ...(y !== null ? { y } : {}), ...(x !== null ? { x } : {}) },
     animIn: animIn ?? style.animIn ?? 'fade', animOut: animOut ?? style.animOut ?? 'fade',
   };
   return put(project, 'text', makeClip('text', fields));

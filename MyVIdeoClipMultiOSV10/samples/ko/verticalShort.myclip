@@ -4,7 +4,7 @@
  "kind": "project",
  "saved": "2026-12-15T00:00:00.000Z",
  "project": {
-  "id": "po8lcln0073g5",
+  "id": "po9x5g90075bl",
   "name": "세로 숏폼",
   "aspect": "9:16",
   "width": 1080,
@@ -66,7 +66,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcln0074lr",
+    "id": "to9x5g90076uu",
     "kind": "visual",
     "name": "",
     "muted": false,
@@ -75,7 +75,7 @@
     "volume": 1
    },
    {
-    "id": "to8lcln0075w5",
+    "id": "to9x5g90077vy",
     "kind": "audio",
     "name": "",
     "muted": false,
@@ -86,9 +86,9 @@
   ],
   "clips": [
    {
-    "id": "co8lcln0076gj",
+    "id": "co9x5ga0078aw",
     "type": "video",
-    "trackId": "to8lcln0074lr",
+    "trackId": "to9x5g90076uu",
     "start": 0,
     "duration": 3,
     "name": "h264-vertical-9x16.mp4",
@@ -154,9 +154,9 @@
     "removeBg": false
    },
    {
-    "id": "co8lcln007795",
+    "id": "co9x5ga00795k",
     "type": "video",
-    "trackId": "to8lcln0074lr",
+    "trackId": "to9x5g90076uu",
     "start": 3,
     "duration": 6,
     "name": "h264-vertical-9x16.mp4",
@@ -225,7 +225,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcln0078kl",
+    "id": "co9x5ga007akt",
     "type": "caption",
     "trackId": "t6v",
     "start": 0,
@@ -315,7 +315,7 @@
     "removeBg": false
    },
    {
-    "id": "co8lcln0079mu",
+    "id": "co9x5ga007bp9",
     "type": "caption",
     "trackId": "t6v",
     "start": 4.5,
@@ -406,6 +406,6 @@
    }
   ],
   "markers": [],
-  "created": 1797311048459
+  "created": 1797313278681
  }
 }

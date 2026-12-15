@@ -3,7 +3,8 @@
 // generated music and sound effects. Names are [Korean, English]. Pure.
 import { withTextCategories } from './presets-text.js';
 
-import { EXTRA_BACKGROUNDS, EXTRA_OVERLAYS } from './presets-backgrounds.js';
+import { EXTRA_BACKGROUNDS, EXTRA_OVERLAYS, FIRST_GRADIENT_NAMES, FIRST_SOLID_NAMES } from './presets-backgrounds.js';
+import { MORE_SHAPES, MORE_STICKERS } from './presets-graphics.js';
 
 const P = (id, ko, en, extra = {}) => ({ id, ko, en, ...extra });
 export const nameOf = (item, language) => (item ? (language === 'en' ? item.en : item.ko) : '');
@@ -184,7 +185,7 @@ export const LAYOUTS = [
 
 // ───────────────────────── graphics: shapes and stickers (drawn by render/graphics.js)
 
-export const SHAPES = [
+const BASE_SHAPES = [
   P('rect', '사각형', 'Rectangle'), P('rounded', '둥근 사각형', 'Rounded box'), P('circle', '원', 'Circle'), P('ellipse', '타원', 'Ellipse'),
   P('triangle', '삼각형', 'Triangle'), P('diamond', '마름모', 'Diamond'), P('star', '별', 'Star'), P('heart', '하트', 'Heart'),
   P('arrowRight', '오른쪽 화살표', 'Arrow right'), P('arrowLeft', '왼쪽 화살표', 'Arrow left'), P('arrowUp', '위 화살표', 'Arrow up'), P('arrowDown', '아래 화살표', 'Arrow down'),
@@ -192,10 +193,12 @@ export const SHAPES = [
   P('check', '체크', 'Check'), P('cross', '엑스', 'Cross'), P('plus', '더하기', 'Plus'), P('burst', '폭발', 'Burst'),
   P('hexagon', '육각형', 'Hexagon'), P('pentagon', '오각형', 'Pentagon'), P('banner', '띠', 'Ribbon'), P('frame', '틀', 'Frame'),
 ];
+/** The first shapes, then the generated ones (presets-graphics.js; the panel shows them by category). */
+export const SHAPES = [...BASE_SHAPES, ...MORE_SHAPES];
 export const SHAPE_IDS = SHAPES.map((s) => s.id);
 
 /** Stickers: ready-made animated graphics (id, name, what they draw). */
-export const STICKERS = [
+const BASE_STICKERS = [
   P('subscribe', '구독 버튼', 'Subscribe button'), P('like', '좋아요', 'Like'), P('bell', '알림 종', 'Bell'), P('arrowBounce', '통통 화살표', 'Bouncing arrow'),
   P('sparkle', '반짝이', 'Sparkles'), P('confetti', '색종이', 'Confetti'), P('hearts', '하트 날리기', 'Floating hearts'), P('fire', '불꽃', 'Fire'),
   P('starBurst', '별 터짐', 'Star burst'), P('circleDraw', '원 그리기', 'Circle draw'), P('underline', '밑줄 긋기', 'Underline'), P('new', 'NEW 딱지', 'NEW badge'),
@@ -205,6 +208,7 @@ export const STICKERS = [
   P('emojiThumbs', '최고', 'Thumbs up'), P('emojiClap', '박수', 'Clap'), P('emojiFire', '핫', 'Hot'), P('emojiHundred', '100점', 'Hundred'),
   P('emojiRocket', '로켓', 'Rocket'), P('emojiStar', '별', 'Star'), P('emojiCheck', '확인', 'Check mark'), P('emojiMusic', '음표', 'Music note'),
 ];
+export const STICKERS = [...BASE_STICKERS, ...MORE_STICKERS];
 export const STICKER_EMOJI = {
   emojiSmile: '😊', emojiLaugh: '😂', emojiWow: '😮', emojiLove: '😍', emojiCool: '😎', emojiParty: '🥳', emojiThumbs: '👍', emojiClap: '👏',
   emojiFire: '🔥', emojiHundred: '💯', emojiRocket: '🚀', emojiStar: '⭐', emojiCheck: '✅', emojiMusic: '🎵',
@@ -218,8 +222,8 @@ const GRADIENTS = [
   ['#11998e', '#38ef7d'], ['#fc5c7d', '#6a82fb'], ['#0f2027', '#2c5364'], ['#ee0979', '#ff6a00'], ['#8e2de2', '#4a00e0'], ['#ffecd2', '#fcb69f'],
 ];
 export const BACKGROUNDS = [
-  ...SOLIDS.map((color, i) => P(`solid${i}`, '단색', 'Solid colour', { generator: { kind: 'solid', colors: [color] } })),
-  ...GRADIENTS.map((colors, i) => P(`gradient${i}`, '그라데이션', 'Gradient', { generator: { kind: i % 3 === 2 ? 'radial' : 'linear', colors, angle: [135, 90, 45][i % 3] } })),
+  ...SOLIDS.map((color, i) => P(`solid${i}`, ...(FIRST_SOLID_NAMES[i] ?? ['단색', 'Solid colour']), { generator: { kind: 'solid', colors: [color] } })),
+  ...GRADIENTS.map((colors, i) => P(`gradient${i}`, ...(FIRST_GRADIENT_NAMES[i] ?? ['그라데이션', 'Gradient']), { generator: { kind: i % 3 === 2 ? 'radial' : 'linear', colors, angle: [135, 90, 45][i % 3] } })),
   P('flow', '흐르는 색', 'Colour flow', { generator: { kind: 'flow', colors: ['#6a11cb', '#2575fc', '#ff6a88'] }, animated: true }),
   P('aurora', '오로라', 'Aurora', { generator: { kind: 'aurora', colors: ['#0b1d3a', '#25d5a0', '#7c3aed'] }, animated: true }),
   P('bokeh', '보케', 'Bokeh', { generator: { kind: 'bokeh', colors: ['#1a1033', '#ffcf6e', '#ff7aa8'] }, animated: true }),
