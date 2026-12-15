@@ -1,0 +1,16 @@
+[package]
+name = "myvideoeditor-disc"
+version = "1.0.0"
+description = "Disc images: DVD-Video with menus, and data discs (ISO 9660, Joliet, UDF)"
+authors = ["SHKWON <knix008@naver.com>"]
+edition = "2021"
+
+# A part of the desktop app, and a WebAssembly module for the browser (npm run wasm).
+[lib]
+name = "myvideoeditor_disc"
+crate-type = ["rlib", "cdylib"]
+
+[dependencies]
+
+[dev-dependencies]
+tempfile = "3"

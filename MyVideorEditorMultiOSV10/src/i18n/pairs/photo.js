@@ -38,6 +38,7 @@ export default {
   'photo.upscale1': ['같은 크기로 선명하게', 'Same size, clearer'],
   'photo.upscale2': ['2배 크기', '2 times larger'],
   'photo.upscale4': ['4배 크기', '4 times larger'],
+  'photo.upscale8': ['8배 크기', '8 times larger'],
   'photo.denoise': ['노이즈 제거', 'Remove noise'],
   'photo.deblur': ['흐린 사진 선명하게', 'Sharpen a blurry photo'],
   'photo.old': ['오래된 사진 복원', 'Restore an old photo'],

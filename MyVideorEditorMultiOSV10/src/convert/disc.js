@@ -20,7 +20,8 @@ export function dvdArgs({ input, output, source, pal, wide, bitrate, stillSecond
     ? ['-f', 'lavfi', '-i', `color=black:s=${w}x${h}:r=${rate}`, '-i', input]
     : [...(still ? ['-loop', '1', '-t', String(stillSeconds)] : []), '-i', input, ...(silent ? ['-f', 'lavfi', '-i', 'anullsrc=r=48000:cl=stereo'] : [])];
   return [
-    ...inputs, '-map', '0:v:0', '-map', noPicture || silent ? '1:a:0' : '0:a:0', '-sn', '-dn', ...(silent || noPicture ? ['-shortest'] : []),
+    // The sound lasts as long as the picture: without packets of it the stream loses its navigation points.
+    ...inputs, '-map', '0:v:0', '-map', noPicture || silent ? '1:a:0' : '0:a:0', '-sn', '-dn', ...(silent || noPicture ? [] : ['-af', 'apad']), '-shortest',
     '-vf', `fps=${rate},scale=${square}:${h}:force_original_aspect_ratio=decrease,pad=${square}:${h}:(ow-iw)/2:(oh-ih)/2,scale=${w}:${h},setdar=${wide ? '16/9' : '4/3'}`,
     '-c:v', 'mpeg2video', '-b:v', `${bitrate}k`, '-maxrate', `${Math.min(8500, Math.max(bitrate, 2000))}k`, '-bufsize', '1835k', '-g', '15', '-bf', '2', '-flags', '+cgop', '-sc_threshold', '1000000000', '-pix_fmt', 'yuv420p',
     '-c:a', 'ac3', '-ar', '48000', '-ac', '2', '-b:a', '192k', '-map_metadata', '-1', '-f', 'dvd', '-muxrate', '10080000', '-packetsize', '2048', output,

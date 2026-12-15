@@ -285,7 +285,7 @@ function fitHeightNow() {
   popup.classList.remove('fit');
   const target = Math.min(height, window.screen.availHeight - 40);
   if (Math.abs(target - window.innerHeight) <= 1) return;
-  if (desktop) appWindow.setSize(new LogicalSize(window.innerWidth, target)).catch(() => {});
+  if (desktop) appWindow.setSize(new LogicalSize(window.innerWidth || POPUPS[kind].width, target)).catch(() => {});
   else send('resize', { height: target });
 }
 

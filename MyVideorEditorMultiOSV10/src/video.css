@@ -19,10 +19,10 @@
 #editor > .splitter.bottom-split:hover, #editor > .splitter.bottom-split:active { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 #timeline-host { flex: none; height: var(--timeline-height, 260px); min-height: 0; min-width: 0; }
 #app.no-bottom #timeline-host { display: none; }
-/* Folded timeline: a thin bar keeps its unfold button (at the left, where the track headers start). */
+/* Folded timeline: a thin bar keeps its unfold button, at the right end where the fold button was. */
 #timeline-bar { display: none; }
 #app.no-bottom #timeline-bar {
-  flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 14px 0 12px;
+  flex: none; display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 5px 0 12px;
   background: var(--toolbar); border-top: 1px solid var(--hairline); color: var(--muted);
 }
 #app.no-bottom #editor > .splitter.bottom-split { display: none; }
@@ -247,10 +247,10 @@ p.small, .muted.small { font-size: 0.84em; line-height: 1.45; }
   border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer;
 }
 .panel-collapse .icon { width: 19px; height: 19px; }
-/* The timeline's fold button: its top-right corner, on the ruler row, clear of the scroll bar. */
-.tl-fold { position: absolute; top: 2px; right: 14px; z-index: 12; display: flex; padding-left: 4px; background: var(--toolbar); }
-.tl-fold .panel-collapse { width: 22px; height: 22px; border-radius: 6px; }
-.tl-fold .panel-collapse .icon { width: 15px; height: 15px; }
+/* The timeline's fold button heads a narrow column at the panel's right edge, as in the other panels. */
+#timeline-host > .tl-scroll { width: calc(100% - 40px); }
+.tl-fold { position: absolute; inset: 0 0 0 auto; z-index: 12; width: 40px; box-sizing: border-box; padding-top: 4px; display: flex; justify-content: center; align-items: flex-start; background: var(--toolbar); border-left: 1px solid var(--hairline); }
+.tl-fold .panel-collapse { align-self: flex-start; }
 .panel-collapse:hover { background: var(--hover); color: var(--text); }
 .ins-head { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 7px; height: 40px; min-width: 0; padding: 0 4px 0 12px; }
 #right-panel .panel-collapse { grid-column: 2; }
@@ -772,3 +772,24 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 .form-layout rect { fill: color-mix(in srgb, var(--accent) 35%, transparent); stroke: var(--accent); stroke-width: 0.8; }
 .form-layout:hover, .form-layout.active { border-color: var(--accent); }
 .form-layout.active { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+.tk-track { display: grid; grid-template-columns: minmax(0, 1fr) 112px 30px; gap: 6px; align-items: center; min-height: 34px; }
+.tk-track > span { display: flex; gap: 6px; align-items: center; min-width: 0; }
+.tk-track > span .icon { flex: none; width: 16px; height: 16px; }
+.tk-track > span > span { overflow-wrap: anywhere; }
+
+/* The recorder: live line, days of a weekly schedule */
+.rc-live { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--muted); white-space: nowrap; }
+.rc-live.live { color: #ef4444; font-weight: 700; }
+.rc-live.failed { color: var(--danger, #ef4444); }
+.rc-days { display: grid; grid-template-columns: repeat(7, 1fr); gap: 4px; margin: 4px 0 8px; }
+.rc-day { position: relative; display: block; }
+.rc-day input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; cursor: pointer; }
+.rc-day span { display: grid; place-items: center; height: 28px; border: 1px solid var(--border); border-radius: 6px; font-size: 12px; }
+.rc-day input:checked + span { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
+.rc-day input:focus-visible + span { outline: 2px solid var(--accent); outline-offset: 1px; }
+
+/* The menu of a DVD */
+.bn-menu { flex: 1; min-height: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; padding: 16px; }
+.bn-menu-view { flex: 0 1 auto; min-height: 0; display: flex; justify-content: center; }
+.bn-menu-view canvas { max-width: 100%; max-height: 100%; min-height: 0; border-radius: 8px; box-shadow: 0 6px 24px #0004; object-fit: contain; }
+.bn-menu-turn { display: flex; align-items: center; gap: 10px; font-size: 13px; color: var(--muted); }

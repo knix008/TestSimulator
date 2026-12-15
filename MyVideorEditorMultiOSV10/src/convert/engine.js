@@ -1,6 +1,7 @@
 // One way to run FFmpeg everywhere: the desktop app runs the installed (or downloaded) program, the
 // browser runs the WebAssembly build, fetched once on demand and kept in the browser. The desktop app
 // falls back to the WebAssembly build when there is no FFmpeg. The same argument lists work in both.
+import { encodeInBrowser, gentle, missingCodecs, splitForBrowser } from './browser-codecs.js';
 import * as native from '../platform/native.js';
 import { store } from '../ai/store.js';
 import { kindOf } from './formats.js';
@@ -67,7 +68,10 @@ class WasmEngine {
     if (!entry) return;
     if (data.type === 'progress') { entry.onProgress?.(data); return; }
     this.waiting.delete(data.id);
-    if (data.type === 'done') entry.resolve(data); else entry.reject(new Error(data.message));
+    if (data.type === 'done') { entry.resolve(data); return; }
+    // A failed run can leave the program's memory in pieces: the next one starts afresh.
+    if (data.crashed) this.drop();
+    entry.reject(Object.assign(new Error(data.message), { fault: data.fault === true }));
   }
 
   ask(message, onProgress) {
@@ -78,11 +82,16 @@ class WasmEngine {
   /** One run at a time: the worker is single-threaded. */
   run(message, { signal, onProgress } = {}) {
     const turn = this.queue.then(async () => {
-      if (signal?.aborted) throw new Stopped();
-      await this.load();
       const stop = () => { for (const entry of this.waiting.values()) entry.reject(new Stopped()); this.waiting.clear(); this.drop(); };
       signal?.addEventListener('abort', stop, { once: true });
-      try { return await this.ask({ type: 'run', ...message }, onProgress); } finally { signal?.removeEventListener('abort', stop); }
+      const once = async () => {
+        if (signal?.aborted) throw new Stopped();
+        await this.load();
+        if (signal?.aborted) throw new Stopped();
+        return this.ask({ type: 'run', ...message }, onProgress);
+      };
+      // After many runs the program can trip over its own memory: the same job then works in a fresh one.
+      try { return await once().catch((error) => { if (!error.fault) throw error; return once(); }); } finally { signal?.removeEventListener('abort', stop); }
     });
     this.queue = turn.catch(() => {});
     return turn;
@@ -91,7 +100,8 @@ class WasmEngine {
   async listEncoders() {
     if (!this.encoders) {
       const { log } = await this.run({ steps: [['-encoders']] });
-      this.encoders = [...log.matchAll(/^\s*[VAS][F.][S.][X.][B.][D.]\s+(\S+)/gm)].map((m) => m[1]).filter((name) => name !== '=');
+      const missing = await missingCodecs();
+      this.encoders = [...log.matchAll(/^\s*[VAS][F.][S.][X.][B.][D.]\s+(\S+)/gm)].map((m) => m[1]).filter((name) => name !== '=' && !missing.includes(name));
     }
     return this.encoders;
   }
@@ -180,7 +190,14 @@ class Engine {
     for (const [i, source] of inputs.entries()) files.push({ name: `in${i}.${extension(source.name)}`, data: await this.blobOf(source) });
     const writes = needsFont ? [{ name: 'font.woff', data: new Uint8Array(await fetchKept(FONT)) }] : [];
     const name = `out.${target.ext}`;
-    const steps = await build({ inputs: files.map((f) => `/in/${f.name}`), output: `/out/${name}`, passlog: '/out/pass', info, fonts: needsFont ? '/out' : '' });
+    const steps = (await build({ inputs: files.map((f) => `/in/${f.name}`), output: `/out/${name}`, passlog: '/out/pass', info, fonts: needsFont ? '/out' : '' })).map(gentle);
+    const browser = splitForBrowser(steps[steps.length - 1]);
+    if (browser) {
+      const bytes = await this.throughBrowser(browser, { files, writes, name, seconds, signal, onProgress });
+      const blob = new Blob([bytes], { type });
+      if (target.path) { await native.writeBinaryFile(target.path, bytes); return { path: target.path, blob }; }
+      return { blob };
+    }
     let step = 0;
     let last = 0;
     const { bytes, log } = await this.wasm.run({ files, writes, steps, output: name }, {
@@ -190,6 +207,19 @@ class Engine {
     const blob = new Blob([bytes], { type });
     if (target.path) { await native.writeBinaryFile(target.path, bytes); return { path: target.path, blob }; }
     return { blob };
+  }
+
+  /** A conversion whose picture the browser encodes (browser-codecs.js): copy, encode, put together. */
+  async throughBrowser(plan, { files, writes, name, seconds, signal, onProgress }) {
+    const share = (from, part) => (p) => onProgress?.({ value: from + part * Math.min(1, typeof p === 'number' ? p : seconds ? p.seconds / seconds : 0) });
+    const { bytes } = await this.wasm.run({ files, writes, steps: [plan.middle('/out/middle.mkv')], output: 'middle.mkv' }, { signal, onProgress: share(0, 0.3) });
+    const middle = new Blob([bytes], { type: 'video/x-matroska' });
+    const facts = await this.probe({ name: 'middle.mkv', file: middle });
+    const fps = facts.fps || 30;
+    const picture = await encodeInBrowser(middle, plan, { fps, seconds: facts.duration }, { signal, onProgress: share(0.3, 0.68) });
+    const made = await this.wasm.run({ files: [{ name: `picture.${picture.ext}`, data: picture.blob }, { name: 'middle.mkv', data: middle }], steps: [plan.last({ picture: `/in/picture.${picture.ext}`, middle: '/in/middle.mkv', fps })], output: name }, { signal });
+    this.lastLog = made.log;
+    return made.bytes;
   }
 
   /** Runs FFmpeg for what it says (scene scores, levels …): `args` after the input; answers the log. */

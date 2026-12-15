@@ -15,6 +15,9 @@ export const FONT_WEIGHTS = [300, 400, 500, 600, 700, 800];
 export const FONT_STYLES = ['normal', 'italic'];
 export const FONT_SIZE = { min: 9, max: 28 };
 export const ZOOM = { min: 50, max: 200, step: 10 };
+/** Keys and choices for web services ('' = none yet). */
+const SERVICES = { subtitleKey: '', subtitleServer: '', subtitleLanguage: '', liveKeys: {}, googleId: '', googleSecret: '', googleRefresh: {}, vimeoToken: '', tiktokId: '', tiktokSecret: '', tiktokRefresh: {} };
+
 /** Narrowest side panels that still show all of their content. */
 /** The left and right panels always have the same width (one value, either splitter changes both). */
 export const PANEL_MIN = { left: 300, right: 300, bottom: 160 };
@@ -159,6 +162,8 @@ export function defaultSettings(language = 'ko') {
     // Settings › AI: the offline AI pack's speech model size, which engine recognises speech, and the
     // connection to an AI server (keys stay in this app's settings on this computer, as plain text).
     ai: defaultAiSettings(),
+    // Web services the user has a key or an account of: subtitles, uploads.
+    services: { ...SERVICES },
   };
 }
 
@@ -244,6 +249,7 @@ export function normalizeSettings(raw = {}, language) {
   s.blocks = (Array.isArray(s.blocks) ? s.blocks : []).filter((b) => b && typeof b.id === 'string' && Array.isArray(b.clips) && b.clips.length && Array.isArray(b.media)).slice(0, 60);
   s.autoSaveMinutes = AUTOSAVE_MINUTES.includes(Number(s.autoSaveMinutes)) ? Number(s.autoSaveMinutes) : 0;
   s.ai = normalizeAiSettings(s.ai);
+  s.services = Object.fromEntries(Object.entries(SERVICES).map(([key, value]) => [key, s.services?.[key] !== null && typeof s.services?.[key] === typeof value ? s.services[key] : value]));
   for (const key of ['showStartPage', 'showLeftPanel', 'showRightPanel', 'showBottomPanel', 'showStatusBar', 'restoreSession', 'confirmDelete', 'showTime', 'statusClock',
     'snapTimeline', 'rippleDelete', 'showWaveforms', 'showFilmstrips', 'tutorialOffered', 'showWelcome', 'tutorialDone', 'animationOnStartOnly',
     'startShowRecent', 'startShowFolders', 'startShowSamples', 'startShowBackground', 'startShowTransition', 'startShowTutorialBanner']) {

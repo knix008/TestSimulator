@@ -74,7 +74,10 @@ const RUN = {
   async rust() {
     if (!fs.existsSync(at('dist', 'index.html'))) buildPage({ quiet: true });
     const start = performance.now();
-    const r = spawnSync('cargo', ['test', '--manifest-path', at('src-tauri', 'Cargo.toml'), '--lib'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28 });
+    // The app, and the disc crate it shares with the browser.
+    const runs = [['src-tauri', 'Cargo.toml'], ['src-tauri', 'disc', 'Cargo.toml']].map((file) => spawnSync('cargo', ['test', '--manifest-path', at(...file), '--lib'], { cwd: root, encoding: 'utf8', maxBuffer: 1 << 28, env: { ...process.env, CARGO_TARGET_DIR: at('src-tauri', 'target', ...(file.length > 2 ? ['wasm'] : [])) } }));
+    fs.rmSync(at('src-tauri', 'disc', 'Cargo.lock'), { force: true });
+    const r = { status: runs.find((x) => x.status !== 0)?.status ?? 0, stdout: runs.map((x) => x.stdout).join('\n'), stderr: runs.map((x) => x.stderr).join('\n') };
     const lines = [...(r.stdout ?? '').matchAll(/^test (\S+) \.\.\. (ok|FAILED|ignored)/gm)];
     for (const [, name, state] of lines) { const parts = name.split('::'); report('rust', parts[0], parts.slice(1).filter((x) => x !== 'tests').join(' ').replace(/_/g, ' '), state !== 'FAILED', 0, { skipped: state === 'ignored' }); }
     if (!lines.length || r.status !== 0) report('rust', 'cargo', 'cargo test', r.status === 0, performance.now() - start, { error: r.status === 0 ? null : `${r.stderr}\n${r.stdout}`.split('\n').filter((l) => /error|panicked|assert/.test(l)).join('\n') });
@@ -92,7 +95,12 @@ const RUN = {
     const { cases: list } = await import('../test/e2e/web.suite.mjs');
     const { cases: tools } = await import('../test/e2e/tools.suite.mjs');
     const { cases: clips } = await import('../test/e2e/clips.suite.mjs');
-    await cases('web', new WebApp(), [...list, ...tools, ...clips]);
+    const { cases: services } = await import('../test/e2e/services.suite.mjs');
+    const { cases: recorder } = await import('../test/e2e/recorder.suite.mjs');
+    const { cases: burner } = await import('../test/e2e/burner.suite.mjs');
+    const { cases: people } = await import('../test/e2e/people.suite.mjs');
+    const { cases: upload } = await import('../test/e2e/upload.suite.mjs');
+    await cases('web', new WebApp(), [...list, ...tools, ...clips, ...services, ...recorder, ...burner, ...people, ...upload].filter((x) => !x.desktopOnly));
   },
   async desktop() {
     tauri(['build', '--debug', '--no-bundle'], { env: { CARGO_TARGET_DIR: at('src-tauri', 'target', 'e2e') } });

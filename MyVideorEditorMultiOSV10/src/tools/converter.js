@@ -7,9 +7,16 @@ import * as native from '../platform/native.js';
 import { formatBytes, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { pointerDrag } from '../ui/dom.js';
+import { noiseModel } from '../ai/noise.js';
+import { languageName, languageOptions } from '../ai/languages.js';
+import { splitOptions, upscaled } from '../convert/upscale.js';
+import { languageOfName, trackCodec, utf8Subtitles } from '../convert/subtitles.js';
+import { findSubtitles, fromAddress } from '../features/from-web.js';
+import { getLanguage } from '../i18n.js';
 import { btn, clock, download, dropUrl, e, emptyState, named, number, parseClock, pickFolder, pickSources, readyEngine, resultFolder, resultPath, row, section, seg, select, sendToEditor, slider, stem, text, toggle, Tool, urlOf } from './kit.js';
 
-const EDITS = { from: 0, to: 0, crop: null, rotate: 0, flipH: false, flipV: false, speed: 1, volume: 1, normalize: false, audioDenoise: false, noAudio: false, stabilize: 0, denoise: 0, sharpen: 0, deinterlace: false, brightness: 0, contrast: 0, saturation: 0, grey: false, audioTrack: 0 };
+const EDITS = { from: 0, to: 0, crop: null, rotate: 0, flipH: false, flipV: false, speed: 1, volume: 1, normalize: false, audioDenoise: false, aiNoise: '', keepSubtitles: true, noAudio: false, stabilize: 0, denoise: 0, sharpen: 0, deinterlace: false, brightness: 0, contrast: 0, saturation: 0, grey: false, audioTrack: 0 };
+const SUBTITLE_FILES = ['srt', 'ass', 'ssa', 'vtt', 'smi', 'sub'];
 const SIZES = [0, 2160, 1440, 1080, 720, 576, 480, 360, 240];
 const RATES = [0, 12, 15, 23.976, 24, 25, 29.97, 30, 50, 59.94, 60];
 const CROPS = { free: 0, '16:9': 16 / 9, '9:16': 9 / 16, '1:1': 1, '4:5': 4 / 5, '4:3': 4 / 3 };
@@ -44,6 +51,7 @@ export default class Converter extends Tool {
 
   drop(sources) { return this.add(sources); }
   async on_add() { return this.add(await pickSources(this.app)); }
+  async on_addLink() { const source = await fromAddress(this.app); return source ? this.add([source]) : undefined; }
   async on_addFolder() {
     const dir = await pickFolder(this.app, this.app.settings().lastDirectory ?? '');
     if (!dir) return undefined;
@@ -57,7 +65,8 @@ export default class Converter extends Tool {
     if (!known.length) return;
     const info = await readyEngine(this.app, (value) => this.loading(value)).finally(() => { this.loadingValue = null; });
     if (!info) { this.render(); return; }
-    const items = known.map((source) => ({ id: `c${seq += 1}`, source, facts: null, edit: { ...EDITS }, state: 'reading', value: 0, result: null, error: '', subtitles: null, logo: null, logoPlace: 'br' }));
+    this.encoders = info.encoders;
+    const items = known.map((source) => ({ id: `c${seq += 1}`, source, facts: null, edit: { ...EDITS }, state: 'reading', value: 0, result: null, error: '', subtitles: null, tracks: [], logo: null, logoPlace: 'br' }));
     this.items.push(...items);
     this.selected ??= items[0].id;
     this.render();
@@ -117,7 +126,7 @@ export default class Converter extends Tool {
     if (key.startsWith('edit.')) { this.editOption(key.slice(5), value, live); return; }
     const plain = typeof value === 'string' && value !== '' && key !== 'title' && !Number.isNaN(Number(value)) ? Number(value) : value;
     this.options = { ...this.options, [key]: plain, ...(key === 'height' ? { width: 0 } : {}) };
-    if (!live && ['vcodec', 'copy', 'noAudio', 'height'].includes(key)) this.render();
+    if (!live && ['vcodec', 'copy', 'noAudio', 'height', 'aiScale'].includes(key)) this.render();
   }
 
   editOption(key, value, live) {
@@ -132,6 +141,7 @@ export default class Converter extends Tool {
     }
     if (key === 'ratio') { this.ratio = value; this.setRatio(); return; }
     if (key === 'logoPlace') { item.logoPlace = value; return; }
+    if (key.startsWith('track.')) { item.tracks[Number(key.slice(6))].language = value; return; }
     item.edit[key] = typeof value === 'string' && !Number.isNaN(Number(value)) ? Number(value) : value;
     if (!live) this.drawRow(item);
     this.look(item);
@@ -139,7 +149,7 @@ export default class Converter extends Tool {
 
   on_turn(value) { const item = this.item(); item.edit.rotate = (item.edit.rotate + Number(value) + 360) % 360; this.look(item); }
   on_flip(value, button) { const item = this.item(); item.edit[value] = !item.edit[value]; button.classList.toggle('active', item.edit[value]); this.look(item); }
-  on_resetEdit() { const item = this.item(); Object.assign(item, { edit: { ...EDITS }, subtitles: null, logo: null }); this.ratio = 'free'; this.render(); }
+  on_resetEdit() { const item = this.item(); Object.assign(item, { edit: { ...EDITS }, subtitles: null, tracks: [], logo: null }); this.ratio = 'free'; this.render(); }
   on_editAll() {
     const from = this.item();
     for (const item of this.items) if (item !== from) Object.assign(item, { edit: { ...from.edit, from: 0, to: 0, crop: from.edit.crop ? { ...from.edit.crop } : null }, subtitles: from.subtitles, logo: from.logo, logoPlace: from.logoPlace });
@@ -147,7 +157,12 @@ export default class Converter extends Tool {
   }
   on_markFrom() { const v = this.$('.tk-edit video, .tk-edit audio'); if (v) this.editOption('from', v.currentTime.toFixed(2)); }
   on_markTo() { const v = this.$('.tk-edit video, .tk-edit audio'); if (v) this.editOption('to', v.currentTime.toFixed(2)); }
-  async on_subtitles() { const [source] = await pickSources(this.app, [], { multiple: false, extensions: ['srt', 'ass', 'ssa', 'vtt'] }); if (source) { this.item().subtitles = source; this.render(); } }
+  async on_subtitles() { const [source] = await pickSources(this.app, [], { multiple: false, extensions: SUBTITLE_FILES }); if (source) { this.item().subtitles = source; this.render(); } }
+  /** Subtitle files that become tracks of the video. */
+  async on_track() { this.addTracks(await pickSources(this.app, [], { extensions: SUBTITLE_FILES })); }
+  addTracks(sources, language = '') { this.item().tracks.push(...sources.map((source) => ({ source, language: language || languageOfName(source.name) || getLanguage() }))); this.render(); }
+  on_noTrack(n) { this.item().tracks.splice(Number(n), 1); this.render(); }
+  async on_findTrack() { const item = this.item(); const found = await findSubtitles(this.app, item.source); if (found) { item.tracks.push(found); this.render(); } }
   async on_logo() { const [source] = await pickSources(this.app, ['image'], { multiple: false }); if (source) { this.item().logo = source; this.render(); } }
   on_noSubtitles() { this.item().subtitles = null; this.render(); }
   on_noLogo() { this.item().logo = null; this.render(); }
@@ -156,7 +171,7 @@ export default class Converter extends Tool {
 
   optionsFor(item) {
     const changed = Object.fromEntries(Object.entries(item.edit).filter(([k, v]) => JSON.stringify(v) !== JSON.stringify(EDITS[k])));
-    return { ...optionsWith({ ...this.options, ...changed }), hardware: Boolean(this.app.settings().hardware), logoPlace: item.logoPlace };
+    return { ...optionsWith({ ...this.options, keepSubtitles: true, ...changed }), hardware: Boolean(this.app.settings().hardware), logoPlace: item.logoPlace };
   }
 
   on_start() {
@@ -169,6 +184,7 @@ export default class Converter extends Tool {
     if (this.running || !list.length) return;
     const info = await readyEngine(this.app);
     if (!info) return;
+    if (this.scale && !await this.app.ai.ensurePack({ photo: 'upscale' }, t('converter.aiScale'))) return;
     this.running = new AbortController();
     const { signal } = this.running;
     for (const item of list) Object.assign(item, { state: 'waiting', value: 0, error: '' });
@@ -180,7 +196,7 @@ export default class Converter extends Tool {
         item.state = 'running';
         this.drawRow(item);
         try {
-          item.result = await this.one(item, info, signal, (p) => { item.value = p.value; item.speed = p.speed; this.progress(item); });
+          item.result = await this.one(item, info, signal, (p) => { item.value = p.value; item.speed = p.speed; item.left = p.left; this.progress(item); });
           item.state = 'done';
         } catch (error) {
           item.state = error?.name === 'AbortError' ? 'ready' : 'failed';
@@ -190,7 +206,7 @@ export default class Converter extends Tool {
         this.drawRow(item);
       }
     };
-    await Promise.all(Array.from({ length: info.kind === 'native' ? 2 : 1 }, work));
+    await Promise.all(Array.from({ length: info.kind === 'native' && !this.scale ? 2 : 1 }, work));
     for (const item of queue) item.state = 'ready';
     this.running = null;
     this.render();
@@ -199,23 +215,44 @@ export default class Converter extends Tool {
     if (done || failed) this.app.notify(failed ? 'error' : 'success', failed ? t('converter.someFailed', { done, failed }) : t('converter.allDone', { done }));
   }
 
-  async one(item, info, signal, onProgress) {
-    const format = formatOf(this.format);
-    const o = this.optionsFor(item);
-    const inputs = [item.source, ...(item.subtitles ? [item.subtitles] : []), ...(item.logo ? [item.logo] : [])];
-    const name = `${stem(item.source.name)}.${format.ext}`;
-    const path = await resultPath(this.app, name, format.kind);
-    const result = await engine.run({
-      inputs, target: { ext: format.ext, path }, type: mimeOf(format), seconds: resultSeconds(item.facts, o), signal, onProgress, needsFont: Boolean(item.subtitles),
-      build: ({ inputs: files, output, passlog, fonts }) => {
-        const rest = files.slice(1);
-        if (item.subtitles) o.subtitles = rest.shift();
-        if (item.logo) o.logo = rest.shift();
+  /** How many times larger the AI makes pictures and videos (0: not). */
+  get scale() { return formatOf(this.format).kind === 'audio' || this.options.copy ? 0 : Number(this.options.aiScale) || 0; }
+
+  /** One FFmpeg run over `source` with the files its options need. */
+  async pass({ source, facts, format, options, item, path = null, tracks = [], overlay = true, info, signal, onProgress }) {
+    const o = { ...options };
+    const burned = overlay && item.subtitles ? await utf8Subtitles(item.subtitles, engine.blobOf.bind(engine), LEGACY()) : null;
+    const model = o.aiNoise && facts.hasAudio && !o.noAudio ? await noiseModel(o.aiNoise) : null;
+    const files = await Promise.all(tracks.map((x) => utf8Subtitles(x.source, engine.blobOf.bind(engine), LEGACY())));
+    const extra = [['subtitles', burned], ['logo', overlay ? item.logo : null], ['noiseModel', model]].filter(([, file]) => file);
+    return engine.run({
+      inputs: [source, ...extra.map(([, file]) => file), ...files], target: { ext: format.ext, path }, type: mimeOf(format), seconds: resultSeconds(facts, o), signal, onProgress, needsFont: Boolean(burned),
+      build: ({ inputs, output, passlog, fonts }) => {
+        extra.forEach(([key], i) => { o[key] = inputs[1 + i]; });
+        o.tracks = tracks.map((x, i) => ({ path: inputs[1 + extra.length + i], language: x.language, title: languageName(x.language, x.language), ass: /\.(ass|ssa)$/i.test(x.source.name) }));
         o.fontsDir = fonts ?? '';
-        return convertSteps({ input: files[0], output, format: format.id, source: item.facts, options: o, encoders: info.encoders, passlog }).map((s) => s.args);
+        return convertSteps({ input: inputs[0], output, format: format.id, source: facts, options: o, encoders: info.encoders, passlog }).map((s) => s.args);
       },
     });
-    return this.keep(result, name);
+  }
+
+  async one(item, info, signal, onProgress) {
+    const format = formatOf(this.format);
+    const options = this.optionsFor(item);
+    const base = stem(item.source.name);
+    const name = `${base}${this.scale && item.facts.kind !== 'audio' ? `-${this.scale}x` : ''}.${format.ext}`;
+    const path = await resultPath(this.app, name, format.kind);
+    const shared = { item, info, signal };
+    if (!this.scale || item.facts.kind === 'audio') return this.keep(await this.pass({ ...shared, source: item.source, facts: item.facts, format, options, path, tracks: item.tracks, onProgress }), name);
+    const { edit, result } = splitOptions(options);
+    const still = item.facts.kind === 'image' || format.kind === 'image';
+    const large = await upscaled({
+      kind: still ? 'image' : 'video', name: base, scale: this.scale,
+      run: async (id, more) => { const f = formatOf(id); return engine.blob(await this.pass({ ...shared, source: item.source, facts: item.facts, format: f, options: optionsWith({ ...edit, aiNoise: options.aiNoise, ...more }), onProgress: (p) => onProgress({ value: p.value * 0.03 }) }), mimeOf(f)); },
+    }, { signal, onProgress: (value, left) => onProgress({ value: 0.03 + value * 0.92, left }) });
+    // Cut, colours and burned-in things are in the picture now; tracks of the source are gone with the first step.
+    const facts = await engine.probe(large);
+    return this.keep(await this.pass({ ...shared, source: large, facts, format, options: optionsWith({ ...result, aiNoise: '', enlarge: true }), path, tracks: [], overlay: false, onProgress: (p) => onProgress({ value: 0.95 + p.value * 0.05 }) }), name);
   }
 
   async joinAll(list) {
@@ -260,7 +297,7 @@ export default class Converter extends Tool {
     const el = this.$(`[data-row="${item.id ?? 'joined'}"]`);
     if (!el?.querySelector('.tk-bar')) return;
     el.querySelector('.tk-bar b').style.width = `${(item.value * 100).toFixed(1)}%`;
-    el.querySelector('.tk-percent').textContent = `${Math.round(item.value * 100)}%${item.speed ? ` · ${item.speed.toFixed(1)}×` : ''}`;
+    el.querySelector('.tk-percent').textContent = `${Math.round(item.value * 100)}%${item.speed ? ` · ${item.speed.toFixed(1)}×` : ''}${item.left > 1 ? ` · ${t('converter.left', { time: clock(item.left) })}` : ''}`;
   }
 
   drawRow(item) {
@@ -294,7 +331,7 @@ export default class Converter extends Tool {
 
   render() {
     const many = this.items.length;
-    const folder = this.app.desktop ? btn('addFolder', 'folderOpen', t('converter.addFolder')) : '';
+    const folder = `${this.app.desktop ? btn('addFolder', 'folderOpen', t('converter.addFolder')) : ''}${btn('addLink', 'fromLink', t('net.title'))}`;
     const list = many ? `<div class="tk-list" data-scroll="list">${this.items.map((x) => this.rowHtml(x)).join('')}${this.joined ? this.joinedHtml() : ''}</div>`
       : this.loadingValue != null ? emptyState('download', t('engine.loading'), t('engine.loadingHint'), `<span class="tk-bar tk-loading"><b style="width:${this.loadingValue * 100}%"></b></span>`)
         : emptyState('toolConverter', t('converter.emptyTitle'), t('converter.emptyHint'), `${btn('add', 'plus', t('converter.add'), { primary: true })}${folder}`);
@@ -317,13 +354,17 @@ export default class Converter extends Tool {
       ${this.running ? btn('stop', 'stop', t('converter.stop'), { danger: true }) : btn('start', 'toolConverter', t(this.join ? 'converter.startJoin' : 'converter.start'), { primary: true, disabled: !ready })}`;
   }
 
+  /** Whether this FFmpeg has an encoder for a codec, and some for a format (the browser's lacks a few). */
+  writes(codec) { return !this.encoders?.length || [].concat(codec.encoder).some((name) => this.encoders.includes(name)); }
+  usable(format) { return (!format.video.length || format.video.some((id) => this.writes(VIDEO_CODECS[id]))) && (!format.audio.length || format.video.length > 0 || format.audio.some((id) => this.writes(AUDIO_CODECS[id]))); }
+
   formatSide() {
     const format = formatOf(this.format);
     const o = optionsWith(this.options);
     const isVideo = format.kind === 'video';
-    const codecs = [['', t('converter.auto')], ...format.video.map((id) => [id, VIDEO_CODECS[id].name])];
-    const sounds = [['', t('converter.auto')], ...format.audio.map((id) => [id, AUDIO_CODECS[id].name])];
-    const formats = [[t('file.video'), VIDEO_FORMATS], [t('file.audio'), AUDIO_FORMATS], [t('file.image'), IMAGE_FORMATS]].map(([label, items]) => ({ group: label, items: items.map((f) => [f.id, f.name]) }));
+    const codecs = [['', t('converter.auto')], ...format.video.filter((id) => this.writes(VIDEO_CODECS[id])).map((id) => [id, VIDEO_CODECS[id].name])];
+    const sounds = [['', t('converter.auto')], ...format.audio.filter((id) => this.writes(AUDIO_CODECS[id])).map((id) => [id, AUDIO_CODECS[id].name])];
+    const formats = [[t('file.video'), VIDEO_FORMATS], [t('file.audio'), AUDIO_FORMATS], [t('file.image'), IMAGE_FORMATS]].map(([label, items]) => ({ group: label, items: items.filter((f) => this.usable(f)).map((f) => [f.id, f.name]) }));
     const both = o.width && o.height;
     const size = both ? 'both' : o.width ? 'wide' : o.height;
     const extra = both ? [['both', `${o.width}×${o.height}`]] : o.width ? [['wide', `≤ ${o.width} px`]] : [];
@@ -331,12 +372,13 @@ export default class Converter extends Tool {
     const quality = row(t('converter.quality'), slider('quality', o.quality, 1, 100));
     return section(t('converter.preset'), 'star', `
         ${row(t('converter.group'), select('group', PRESET_GROUPS.map((g) => [g.id, named(g)]), this.group, { glyph: PRESET_GROUPS.find((g) => g.id === this.group).icon }))}
-        <div class="tk-presets" data-scroll="presets">${PRESETS.filter((p) => p.group === this.group).map((p) => `<button type="button" class="tk-preset ${p.id === this.preset ? 'active' : ''}" data-act="preset" data-value="${p.id}" title="${e(named(p))}"><span>${e(named(p))}</span><em>${e(formatOf(p.format).ext.toUpperCase())}</em></button>`).join('')}</div>`, { id: 'preset' })
+        <div class="tk-presets" data-scroll="presets">${PRESETS.filter((p) => p.group === this.group && this.usable(formatOf(p.format))).map((p) => `<button type="button" class="tk-preset ${p.id === this.preset ? 'active' : ''}" data-act="preset" data-value="${p.id}" title="${e(named(p))}"><span>${e(named(p))}</span><em>${e(formatOf(p.format).ext.toUpperCase())}</em></button>`).join('')}</div>`, { id: 'preset' })
       + section(t('converter.format'), 'imageFormat', `
         ${row(t('converter.container'), select('format', formats, this.format, { glyph: 'file' }))}
         ${isVideo ? row(t('converter.copy'), toggle('copy', o.copy, t('converter.copyTip'))) : ''}
         ${!o.copy && format.video.length > 1 ? row(t('converter.vcodec'), select('vcodec', codecs, o.vcodec, { glyph: 'filmStrip' })) : ''}
         ${!o.copy && format.kind !== 'audio' ? row(t('converter.size'), select('height', [...SIZES.map((h) => [h, h ? `${h}p` : t('converter.same')]), ...extra], size, { glyph: 'aspectWide' })) : ''}
+        ${format.kind !== 'audio' && !o.copy && !['gif', 'apng', 'webp'].includes(format.video[0]) ? row(t('converter.aiScale'), select('aiScale', [[0, t('converter.aiScaleOff')], [2, '2×'], [4, '4×'], [8, '8×']], this.options.aiScale ?? 0, { glyph: 'aiUpscale' })) : ''}${this.scale ? `<p class="tk-note">${e(t('converter.aiScaleNote'))}</p>` : ''}
         ${isVideo && !o.copy ? row(t('converter.fps'), select('fps', RATES.map((r) => [r, r ? `${r} fps` : t('converter.same')]), o.fps, { glyph: 'speed' })) : ''}
         ${format.kind === 'image' && format.quality ? quality : ''}
         ${rates ? `<div class="tk-row stack">${seg('rateMode', [['quality', t('converter.byQuality')], ['bitrate', t('converter.byBitrate')], ['size', t('converter.bySize')]], this.rateMode)}</div>
@@ -368,11 +410,20 @@ export default class Converter extends Tool {
         <div class="tk-four">${btn('turn', 'rotateCcw', t('converter.turnLeft'), { value: -90, small: true, only: true })}${btn('turn', 'rotateCw', t('converter.turnRight'), { value: 90, small: true, only: true })}${btn('flip', 'flipH', t('inspector.flipH'), { value: 'flipH', small: true, only: true, active: edit.flipH })}${btn('flip', 'flipV', t('inspector.flipV'), { value: 'flipV', small: true, only: true, active: edit.flipV })}</div>`, { id: 'shape' }),
       facts.kind === 'audio' ? '' : section(t('converter.repair'), 'sparkles', `${isVideo ? slide('stabilize') + check('deinterlace') : ''}${slide('denoise')}${slide('sharpen')}${slide('brightness', -100)}${slide('contrast', -100)}${slide('saturation', -100)}${check('grey')}`, { id: 'repair' }),
       facts.hasAudio ? section(t('converter.sound'), 'volumeUp', `
-        ${row(t('converter.volume'), select('edit.volume', [0, 0.25, 0.5, 1, 1.5, 2, 3, 4].map((v) => [v, `${v * 100}%`]), edit.volume, { glyph: 'volume' }))}${check('normalize')}${check('audioDenoise')}
+        ${row(t('converter.volume'), select('edit.volume', [0, 0.25, 0.5, 1, 1.5, 2, 3, 4].map((v) => [v, `${v * 100}%`]), edit.volume, { glyph: 'volume' }))}${check('normalize')}${check('audioDenoise')}${row(t('more.noise'), select('edit.aiNoise', [['', t('converter.aiScaleOff')], ...['std', 'cb', 'mp'].map((k) => [k, t(`more.noise.${k}`)])], edit.aiNoise, { glyph: 'aiNoise' }))}
         ${facts.audioTracks > 1 ? row(t('converter.audioTrack'), select('edit.audioTrack', Array.from({ length: facts.audioTracks }, (_, i) => [i, `${i + 1}`]), edit.audioTrack, { glyph: 'trackAudio' })) : ''}`, { id: 'sound' }) : '',
       isVideo ? section(t('converter.overlay'), 'layers', `${file('subtitles', 'captionImport', item.subtitles)}${file('logo', 'logo', item.logo)}
         ${item.logo ? row(t('converter.logoPlace'), select('edit.logoPlace', ['tl', 'tr', 'bl', 'br', 'center'].map((p) => [p, t(`converter.place.${p}`)]), item.logoPlace, { glyph: 'position' })) : ''}`, { id: 'overlay' }) : '',
+      isVideo ? section(t('converter.tracks'), 'softSubtitles', this.tracksHtml(item), { id: 'tracks' }) : '',
     ].join('');
+  }
+
+  tracksHtml(item) {
+    const holds = Boolean(trackCodec(formatOf(this.format).muxer)) && !this.scale;
+    const list = item.tracks.map((x, i) => `<div class="tk-track"><span title="${e(x.source.name)}">${icon('captions')}<span>${e(x.source.name)}</span></span>${select(`track.${i}`, languageOptions(getLanguage()), x.language, { glyph: 'globe' })}${btn('noTrack', 'close', t('converter.remove'), { value: i, small: true, only: true })}</div>`).join('');
+    return `${holds ? '' : `<p class="tk-note">${e(t('converter.noTracks', { name: formatOf(this.format).name }))}</p>`}
+      ${item.facts.subtitles ? row(t('converter.keepSubtitles', { count: item.facts.subtitles }), toggle('edit.keepSubtitles', item.edit.keepSubtitles, t('converter.keepSubtitles', { count: item.facts.subtitles }), { disabled: !holds })) : ''}${list}
+      <div class="tk-two">${btn('track', 'captionImport', t('converter.addTrack'), { small: true, disabled: !holds })}${btn('findTrack', 'subtitleSearch', t('subs.title'), { small: true, disabled: !holds })}</div>`;
   }
 
   editStage(item) {
@@ -451,5 +502,7 @@ export function dragCrop(start, corner, fx, fy, ratio = 0) {
   return c;
 }
 
+/** The encoding of subtitle files that do not say and are no UTF-8. */
+const LEGACY = () => (getLanguage() === 'ko' ? 'euc-kr' : 'windows-1252');
 const MIME = { mp4: 'video/mp4', m4v: 'video/mp4', webm: 'video/webm', mkv: 'video/x-matroska', mov: 'video/quicktime', avi: 'video/x-msvideo', mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg', opus: 'audio/ogg', flac: 'audio/flac', jpg: 'image/jpeg', png: 'image/png', webp: 'image/webp', gif: 'image/gif', avif: 'image/avif' };
 export const mimeOf = (format) => MIME[format.ext] ?? `${format.kind}/${format.ext}`;

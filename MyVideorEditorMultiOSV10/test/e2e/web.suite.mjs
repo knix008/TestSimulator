@@ -323,10 +323,15 @@ export const cases = [
       const state = () => W(app, 'const s = w.state.settings; return [s.showLeftPanel, s.showRightPanel, s.showBottomPanel];');
       const pos = await app.main.eval(`(() => { const r = (s) => document.querySelector(s).getBoundingClientRect(); const rail = r('#left-panel .lib-rail'); const first = r('#left-panel .lib-rail > :first-child'); return { leftTop: first.top - rail.top, firstIsFold: document.querySelector('#left-panel .lib-rail > :first-child').classList.contains('panel-collapse') }; })()`);
       assert.ok(pos.firstIsFold && pos.leftTop < 12, 'the fold button heads the left rail');
+      const edge = (sel) => app.main.eval(`(() => { const b = document.querySelector('${sel}').getBoundingClientRect(); const c = document.querySelector('#editor').getBoundingClientRect(); const p = document.querySelector('${sel}').parentElement.getBoundingClientRect(); return { top: Math.round(b.top - p.top), right: Math.round(c.right - b.right), size: Math.round(b.width), seen: document.elementFromPoint(b.left + b.width / 2, b.top + b.height / 2)?.closest('.panel-collapse') !== null }; })()`);
+      const opened = await edge('.tl-fold .panel-collapse');
+      assert.ok(opened.top <= 6 && opened.right <= 8 && opened.size >= 30 && opened.seen, `the fold button stands at the right edge of the bottom panel: ${JSON.stringify(opened)}`);
       for (const sel of ['#left-panel .panel-collapse', '#right-panel .panel-collapse', '.tl-fold .panel-collapse']) await app.main.eval(`document.querySelector('${sel}').click(); 1`);
       await sleep(400);
       assert.deepEqual(await state(), [false, false, false]);
       assert.equal(await app.main.eval(`getComputedStyle(document.querySelector('#timeline-bar')).display !== 'none'`), true, 'the folded timeline keeps a bar');
+      const closed = await edge('#timeline-bar .panel-collapse');
+      assert.ok(Math.abs(closed.right - opened.right) <= 1 && closed.seen, `folded, the button stays at the right edge: ${JSON.stringify([opened, closed])}`);
       const rails = await app.main.eval(`(() => { const w = (s) => Math.round(document.querySelector(s).getBoundingClientRect().width); return { left: w('#left-panel'), right: w('#right-panel'), names: [...document.querySelectorAll('#right-panel .ins-tab > span')].filter((n) => n.getClientRects().length).length }; })()`);
       assert.equal(rails.right, rails.left, 'the folded right panel is a rail as wide as the left one');
       assert.equal(rails.names, 0, 'the folded right rail shows icons only');

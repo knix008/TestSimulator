@@ -2,6 +2,7 @@
 // duplicates, a viewer and slideshows. Files are only read; albums and favourites are kept in the settings.
 import { engine, sourceOf } from '../convert/engine.js';
 import { INPUTS, kindOf } from '../convert/formats.js';
+import { People } from '../features/people.js';
 import * as native from '../platform/native.js';
 import { formatBytes, getLanguage, t } from '../i18n.js';
 import { icon } from '../icons.js';
@@ -24,6 +25,9 @@ export default class Gallery extends Tool {
     this.waiting = [];
     this.working = 0;
     this.viewing = null;
+    this.people = new People();
+    this.faceUrls = new Map();
+    this.people.load().then(() => { if (this.items.length) this.render(); });
     this.watcher = new IntersectionObserver((list) => { for (const x of list) if (x.isIntersecting) { this.watcher.unobserve(x.target); this.wantThumb(x.target); } }, { rootMargin: '400px' });
     this.stops.push(() => this.watcher.disconnect());
     host.addEventListener('dblclick', (event) => { const cell = event.target.closest('.gl-cell'); if (cell) this.on_view(cell.dataset.value); });
@@ -69,15 +73,18 @@ export default class Gallery extends Tool {
     const words = this.query.toLowerCase().split(/\s+/).filter(Boolean);
     const album = this.o.albums.find((a) => a.id === this.show);
     const fits = { all: () => true, image: (i) => i.kind === 'image', video: (i) => i.kind === 'video', favourites: (i) => this.o.favourites.includes(i.key), duplicates: (i) => this.same?.has(i.key) }[this.show] ?? ((i) => album?.items.includes(i.key));
-    const list = this.items.filter((i) => fits(i) && words.every((w) => i.key.toLowerCase().includes(w)));
+    const person = this.show.startsWith('person:') ? this.person : null;
+    const list = this.items.filter((i) => (person ? person.keys.has(i.key) : !this.show.startsWith('person:') && fits(i)) && words.every((w) => i.key.toLowerCase().includes(w)));
     const by = { newest: (a, b) => b.modified - a.modified, oldest: (a, b) => a.modified - b.modified, name: (a, b) => a.name.localeCompare(b.name, undefined, { numeric: true }), size: (a, b) => b.size - a.size }[this.o.sort];
     return this.show === 'duplicates' ? list.sort((a, b) => this.same.get(a.key).localeCompare(this.same.get(b.key))) : list.sort(by);
   }
+  get person() { return this.people.list(this.items).find((p) => `person:${p.id}` === this.show); }
   get picked() { return this.shown().filter((i) => this.chosen.has(i.key)); }
 
   option(key, value, element, live) {
     if (key === 'query') { this.query = value; this.render(); return; }
     if (key === 'size') { this.o.size = value; this.$('.gl-grid')?.style.setProperty('--gl-size', `${value}px`); if (!live) this.save(); return; }
+    if (key.startsWith('person.')) { this.people.rename(key.slice(7), value).then(() => this.render()); return; }
     if (key.startsWith('album.')) { const a = this.o.albums.find((x) => x.id === key.slice(6)); if (a && value.trim()) a.name = value.trim(); } else this.o[key] = value;
     this.save();
     this.render();
@@ -100,6 +107,8 @@ export default class Gallery extends Tool {
     if (foot) foot.innerHTML = this.footHtml();
     const tools = this.$('.gl-tools');
     if (tools) tools.innerHTML = this.toolsHtml();
+    const wrong = this.$('[data-act="notThem"]');
+    if (wrong) wrong.disabled = !this.picked.length;
   }
 
   on_heart(key) {
@@ -118,6 +127,98 @@ export default class Gallery extends Tool {
   on_toAlbum(id) { const a = this.o.albums.find((x) => x.id === id); if (a) a.items = [...new Set([...a.items, ...this.picked.map((i) => i.key)])]; this.save(); this.render(); }
   on_fromAlbum() { const a = this.o.albums.find((x) => x.id === this.show); if (a) a.items = a.items.filter((k) => !this.chosen.has(k)); this.save(); this.chosen.clear(); this.render(); }
   on_deleteAlbum(id) { this.o.albums = this.o.albums.filter((a) => a.id !== id); this.save(); if (this.show === id) this.show = 'all'; this.render(); }
+
+  // ───────────────────────── people
+
+  /** Looks for faces in the pictures not read yet. Everything stays on this computer. */
+  async on_faces() {
+    if (this.finding) { this.finding.abort(); return; }
+    await this.people.load();
+    if (!this.people.waiting(this.items).length) { this.app.notify('info', t('people.allRead')); return; }
+    if (!await this.app.ai.ensurePack({ photo: ['faces', 'people'] }, t('people.purpose'))) return;
+    this.finding = new AbortController();
+    this.found = { done: 0, total: 1 };
+    this.render();
+    try {
+      const { failed } = await this.people.scan(this.items, (item) => this.picturesOf(item), {
+        signal: this.finding.signal,
+        onProgress: (done, total) => { this.found = { done, total }; const box = this.$('.gl-finding'); if (box) { box.querySelector('b').style.width = `${(done / total) * 100}%`; box.querySelector('small').textContent = `${done} / ${total}`; } },
+      });
+      this.app.notify('success', t('people.found', { count: this.people.list(this.items).length }) + (failed ? ` ${t('people.failed', { count: failed })}` : ''));
+    } finally { this.finding = null; this.render(); }
+  }
+
+  /** A photo, or three pictures of a video. */
+  async picturesOf(item) {
+    if (item.kind === 'image') return [await loadImage(item.source)];
+    const video = Object.assign(document.createElement('video'), { muted: true, preload: 'auto', crossOrigin: 'anonymous', src: await urlOf(item.source) });
+    await new Promise((resolve, reject) => { video.onloadeddata = resolve; video.onerror = () => reject(new Error(item.name)); setTimeout(() => reject(new Error(item.name)), 8000); });
+    const out = [];
+    for (const part of [0.1, 0.5, 0.9]) {
+      video.currentTime = video.duration * part;
+      await new Promise((resolve) => { video.onseeked = resolve; setTimeout(resolve, 3000); });
+      out.push(await createImageBitmap(video));
+    }
+    video.removeAttribute('src');
+    video.load();
+    return out;
+  }
+
+  /** The face on a person's button, cut from the picture where it is seen best. */
+  async faceUrl(person) {
+    const mark = `${person.id}:${person.cover.key}`;
+    if (this.faceUrls.has(mark)) return this.faceUrls.get(mark);
+    this.faceUrls.set(mark, null);
+    const item = this.items.find((i) => i.key === person.cover.key);
+    const [picture] = item ? await this.picturesOf(item).catch(() => []) : [];
+    if (!picture) return null;
+    const [w, h] = [picture.naturalWidth || picture.width, picture.naturalHeight || picture.height];
+    const [x, y, bw, bh] = person.cover.box;
+    const side = Math.max(bw * w, bh * h) * 1.5;
+    const canvas = Object.assign(document.createElement('canvas'), { width: 72, height: 72 });
+    canvas.getContext('2d').drawImage(picture, (x + bw / 2) * w - side / 2, (y + bh / 2) * h - side / 2, side, side, 0, 0, 72, 72);
+    const url = canvas.toDataURL('image/jpeg', 0.85);
+    this.faceUrls.set(mark, url);
+    return url;
+  }
+  async paintFaces() {
+    for (const person of this.people.list(this.items)) {
+      const url = await this.faceUrl(person);
+      const box = url && this.host.querySelector(`.gl-face[data-person="${CSS.escape(person.id)}"]`);
+      if (box && !box.firstElementChild?.src) box.innerHTML = `<img src="${url}" alt="" />`;
+    }
+  }
+
+  async on_mergePeople() {
+    const { person } = this;
+    const others = this.people.list(this.items).filter((p) => p.id !== person.id);
+    const answer = await this.app.popups.open('form', { title: t('people.merge'), icon: 'mergePeople', note: t('people.mergeNote'), ok: t('people.mergeGo'), okIcon: 'mergePeople', fields: [{ key: 'into', type: 'select', label: t('people.sameAs'), options: others.map((p) => [p.id, `${this.personName(p)} (${p.keys.size})`]), value: others[0].id }] });
+    if (!answer) return;
+    await this.people.merge(person.id, answer.into);
+    this.on_show(`person:${answer.into}`);
+  }
+  async on_notThem() { const { person } = this; await this.people.notThem(person.id, this.picked.map((i) => i.key)); this.chosen.clear(); if (!this.person) this.show = 'all'; this.render(); }
+  async on_forgetPeople() {
+    const choice = await this.app.ask({ icon: 'trash', title: t('people.forget'), message: t('people.forgetAsk'), buttons: [{ id: 'cancel', label: t('confirm.cancel'), primary: true }, { id: 'forget', label: t('people.forget'), icon: 'trash', danger: true }] });
+    if (choice !== 'forget') return;
+    await this.people.forget();
+    this.on_show('all');
+  }
+  personName(p) { return p.name || t('people.unnamed', { n: this.people.list(this.items).filter((x) => !x.name).findIndex((x) => x.id === p.id) + 1 }); }
+
+  peopleHtml() {
+    const list = this.people.list(this.items);
+    const going = this.finding;
+    return section(t('people.title'), 'faces', `${list.map((p) => {
+      const id = `person:${p.id}`;
+      const url = this.faceUrls.get(`${p.id}:${p.cover.key}`);
+      const face = `<span class="gl-face" data-person="${e(p.id)}">${url ? `<img src="${url}" alt="" />` : icon('faces')}</span>`;
+      return this.show === id ? `<div class="gl-album">${face}${text(`person.${p.id}`, p.name, { placeholder: t('people.name') })}</div>`
+        : `<button type="button" class="gl-nav gl-person" data-act="show" data-value="${e(id)}">${face}<span>${e(this.personName(p))}</span><small>${p.keys.size}</small></button>`;
+    }).join('')}${going ? `<div class="gl-finding"><span class="tk-bar"><b style="width:${(this.found.done / this.found.total) * 100}%"></b></span><small>${this.found.done} / ${this.found.total}</small></div>` : ''}
+      <div class="tk-two">${btn('faces', going ? 'stop' : 'faces', t(going ? 'people.stop' : 'people.find'), { small: true, disabled: !this.items.length })}${btn('forgetPeople', 'trash', t('people.forget'), { small: true, disabled: Boolean(going) || !this.people.files.size })}${this.person ? `${btn('mergePeople', 'mergePeople', t('people.merge'), { small: true, disabled: list.length < 2 })}${btn('notThem', 'minus', t('people.notThem'), { small: true, disabled: !this.picked.length })}` : ''}</div>
+      <p class="tk-note">${e(t('people.note'))}</p>`, { id: 'people' });
+  }
 
   /** Files with the same size are compared by their contents. */
   async on_duplicates() {
@@ -281,6 +382,7 @@ export default class Gallery extends Tool {
       actions: this.items.length ? `<label class="gl-search">${icon('search')}<input type="search" data-opt="query" value="${e(this.query)}" placeholder="${e(t('gallery.search'))}" spellcheck="false" /></label>${adders}` : '',
       stage: this.reading ? `<div class="tk-empty"><p>${e(t('gallery.reading'))}</p><span class="tk-bar tk-loading endless"><b></b></span></div>` : !this.items.length ? emptyState('toolGallery', t('gallery.emptyTitle'), t('gallery.emptyHint'), adders) : !list.length ? `<div class="tk-empty"><p>${e(t('gallery.nothing'))}</p></div>` : `<div class="gl-scroll" data-scroll="grid">${this.gridHtml(list)}</div>`,
       side: `<div class="gl-navs">${views.map(button).join('')}</div>${section(t('gallery.albums'), 'album', `${albums.map((a) => `<div class="gl-album">${this.show === a[0] ? text(`album.${a[0]}`, a[1]) : button(a)}${btn('deleteAlbum', 'trash', t('gallery.deleteAlbum'), { value: a[0], small: true, only: true })}</div>`).join('')}<div class="tk-two">${btn('newAlbum', 'plus', t('gallery.newAlbum'), { small: true })}${btn('duplicates', 'copy', t('gallery.duplicates'), { small: true, disabled: this.items.length < 2 })}</div>`, { id: 'albums' })}
+        ${this.peopleHtml()}
         ${section(t('gallery.tools'), 'selectAll', `<div class="gl-tools">${this.toolsHtml()}</div>`, { id: 'tools' })}
         ${section(t('gallery.view'), 'eye', `${row(t('gallery.sort'), select('sort', ['newest', 'oldest', 'name', 'size'].map((s) => [s, t(`gallery.sort.${s}`)]), o.sort, { glyph: 'sort' }))}${row(t('gallery.size'), slider('size', o.size, 90, 320))}`, { id: 'view' })}
         ${section(t('gallery.folders'), 'folder', this.app.desktop ? `${o.folders.map((f) => `<div class="gl-folder">${icon('folder')}<span title="${e(f)}">${e(f)}</span>${btn('removeFolder', 'close', t('gallery.removeFolder'), { value: f, small: true, only: true })}</div>`).join('')}<div class="tk-two">${btn('addFolder', 'folderOpen', t('gallery.addFolder'), { small: true })}${btn('refresh', 'refresh', t('gallery.refresh'), { small: true, disabled: !o.folders.length })}</div>` : `<p class="tk-note">${e(t('gallery.sessionNote'))}</p>`, { id: 'folders' })}`,
@@ -288,6 +390,7 @@ export default class Gallery extends Tool {
     });
     this.$('.gl-foot').innerHTML = this.footHtml();
     for (const cell of this.host.querySelectorAll('.gl-cell')) if (!this.thumbs.has(cell.dataset.value)) this.watcher.observe(cell);
+    this.paintFaces();
     this.app.renderStatus();
   }
 
@@ -307,7 +410,7 @@ export default class Gallery extends Tool {
     }).join('')}</div>`).join('');
   }
 
-  destroy() { clearInterval(this.slides); for (const url of this.thumbs.values()) if (url) URL.revokeObjectURL(url); for (const i of this.items) dropUrl(i.source); super.destroy(); }
+  destroy() { this.finding?.abort(); clearInterval(this.slides); for (const url of this.thumbs.values()) if (url) URL.revokeObjectURL(url); for (const i of this.items) dropUrl(i.source); super.destroy(); }
 }
 
 /** A whole folder in the browser. */

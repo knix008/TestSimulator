@@ -6,7 +6,7 @@
 //
 // Types: text · password · area (several lines) · number (min, max, step, unit) · select and segments
 // (options: [[value, label, icon?]]) · list (options: [[value, title, detail?]], one is chosen) ·
-// layouts (options: [[value, label, cells]], drawn) · toggle · color · info (label only). `required: true` keeps the button off while the field is empty.
+// layouts (options: [[value, label, cells]], drawn) · link (opens `value` outside) · toggle · color · info (label only). `required: true` keeps the button off while the field is empty.
 const asText = (value) => String(value ?? '');
 
 function values(h) {
@@ -26,6 +26,7 @@ function control(h, f, d) {
     case 'select': return `<select data-video-field="${f.key}" data-icon="${f.icon ?? 'edit'}" aria-label="${e(f.label)}" title="${e(f.label)}">${f.options.map(([v, label, glyph]) => `<option value="${e(v)}" ${glyph ? `data-icon="${glyph}"` : ''} ${asText(v) === asText(value) ? 'selected' : ''}>${e(label)}</option>`).join('')}</select>`;
     case 'segments': return `<span class="segmented" role="radiogroup">${f.options.map(([v, label, glyph, off]) => `<button class="segment ${asText(v) === asText(value) ? 'active' : ''}" role="radio" aria-checked="${asText(v) === asText(value)}" data-video="pick" data-field="${f.key}" data-value="${e(v)}" title="${e(label)}" ${off ? 'disabled' : ''}>${glyph ? h.icon(glyph) : ''}${e(label)}</button>`).join('')}</span>`;
     case 'layouts': return `<span class="form-layouts" role="radiogroup">${f.options.map(([v, label, cells]) => `<button class="form-layout ${asText(v) === asText(value) ? 'active' : ''}" role="radio" aria-checked="${asText(v) === asText(value)}" data-video="pick" data-field="${f.key}" data-value="${e(v)}" title="${e(label)}" aria-label="${e(label)}"><svg viewBox="0 0 48 27" aria-hidden="true">${cells.map(([x, y, w, H]) => `<rect x="${x * 46 + 1.6}" y="${y * 25 + 1.6}" width="${w * 46 - 1.2}" height="${H * 25 - 1.2}" rx="1.5"/>`).join('')}</svg></button>`).join('')}</span>`;
+    case 'link': return `<button class="button" data-video="open" data-value="${e(value)}" title="${e(value)}">${h.icon('readerExternal')}${e(f.text ?? new URL(value).host)}</button>`;
     case 'toggle': return `<label class="switch-wrap"><input type="checkbox" data-video-field="${f.key}" ${value ? 'checked' : ''} aria-label="${e(f.label)}" /><span class="switch" aria-hidden="true"></span></label>`;
     case 'color': return `<input type="color" data-video-field="${f.key}" value="${e(value || '#000000')}" aria-label="${e(f.label)}" />`;
     default: return `<input type="${f.type === 'password' ? 'password' : 'text'}" data-video-field="${f.key}" value="${e(value)}" placeholder="${e(f.placeholder)}" aria-label="${e(f.label)}" ${f.type === 'password' ? 'autocomplete="off"' : ''} />`;
@@ -61,6 +62,7 @@ const formPopup = {
   click(target, event, h) {
     const d = values(h);
     if (target.dataset.video === 'go') return complete(h, d) ? h.close({ ...d }) : undefined;
+    if (target.dataset.video === 'open') return h.native.openExternal(target.dataset.value);
     if (target.dataset.video === 'pick') {
       const f = h.P().fields.find((x) => x.key === target.dataset.field);
       d[f.key] = optionValue(f, target.dataset.value);

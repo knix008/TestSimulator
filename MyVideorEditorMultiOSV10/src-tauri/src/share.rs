@@ -90,6 +90,20 @@ fn mime(path: &Path) -> &'static str {
     match path.extension().and_then(|e| e.to_str()).unwrap_or("").to_ascii_lowercase().as_str() {
         "mp4" | "m4v" => "video/mp4",
         "webm" => "video/webm",
+        "mov" | "qt" => "video/quicktime",
+        "mkv" => "video/x-matroska",
+        "avi" => "video/x-msvideo",
+        "ogv" => "video/ogg",
+        "mpg" | "mpeg" | "ts" | "m2ts" | "mts" => "video/mpeg",
+        "mp3" => "audio/mpeg",
+        "m4a" | "aac" => "audio/mp4",
+        "ogg" | "oga" | "opus" => "audio/ogg",
+        "flac" => "audio/flac",
+        "jpg" | "jpeg" => "image/jpeg",
+        "webp" => "image/webp",
+        "avif" => "image/avif",
+        "bmp" => "image/bmp",
+        "svg" => "image/svg+xml",
         "gif" => "image/gif",
         "png" => "image/png",
         "wav" => "audio/wav",
@@ -143,8 +157,9 @@ fn plain(stream: &mut TcpStream, status: &str, head: bool) {
     close(stream);
 }
 
-/// Answers one request: the shared file at exactly `/<token>/<name>`, nothing else.
-fn serve(mut stream: TcpStream, file: &Path, expected: &str) {
+/// Answers one request with the file that `find` gives for its path, nothing else. `page`: the app's own
+/// page reads it too (media_server.rs), so it is told that it may.
+pub(crate) fn serve(mut stream: TcpStream, page: bool, find: &dyn Fn(&str) -> Option<PathBuf>) {
     let _ = stream.set_read_timeout(Some(Duration::from_secs(10)));
     let _ = stream.set_write_timeout(Some(Duration::from_secs(30)));
     let mut reader = BufReader::new(match stream.try_clone() {
@@ -175,14 +190,19 @@ fn serve(mut stream: TcpStream, file: &Path, expected: &str) {
         }
     }
     let head = method == "HEAD";
+    let cors = if page { "Access-Control-Allow-Origin: *\r\nAccess-Control-Expose-Headers: *\r\n" } else { "" };
+    if page && method == "OPTIONS" {
+        let _ = stream.write_all(format!("HTTP/1.1 204 No Content\r\n{cors}Access-Control-Allow-Headers: Range\r\nAccess-Control-Allow-Methods: GET, HEAD\r\nConnection: close\r\n\r\n").as_bytes());
+        return close(&mut stream);
+    }
     if method != "GET" && !head {
         return plain(&mut stream, "405 Method Not Allowed", false);
     }
     let path = target.split(['?', '#']).next().unwrap_or("");
-    if path != expected {
+    let Some(file) = find(path) else {
         return plain(&mut stream, "404 Not Found", head);
-    }
-    let Ok(mut source) = std::fs::File::open(file) else {
+    };
+    let Ok(mut source) = std::fs::File::open(&file) else {
         return plain(&mut stream, "404 Not Found", head);
     };
     let size = source.metadata().map(|m| m.len()).unwrap_or(0);
@@ -199,8 +219,8 @@ fn serve(mut stream: TcpStream, file: &Path, expected: &str) {
     let content_range = if status.starts_with("206") { format!("Content-Range: bytes {first}-{last}/{size}\r\n") } else { String::new() };
     let name = file.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
     let header = format!(
-        "HTTP/1.1 {status}\r\nContent-Type: {}\r\nContent-Length: {length}\r\n{content_range}Content-Disposition: inline; filename*=UTF-8''{}\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: close\r\n\r\n",
-        mime(file),
+        "HTTP/1.1 {status}\r\nContent-Type: {}\r\nContent-Length: {length}\r\n{content_range}Content-Disposition: inline; filename*=UTF-8''{}\r\nAccept-Ranges: bytes\r\nCache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n{cors}Connection: close\r\n\r\n",
+        mime(&file),
         encode_segment(&name)
     );
     if stream.write_all(header.as_bytes()).is_err() {
@@ -258,7 +278,7 @@ pub fn start_server(file: PathBuf, ip: IpAddr) -> Result<(ShareInfo, Arc<AtomicB
                 active.fetch_add(1, Ordering::SeqCst);
                 let (file, expected, done) = (file.clone(), expected.clone(), active.clone());
                 let spawned = std::thread::Builder::new().name("share-conn".into()).spawn(move || {
-                    serve(stream, &file, &expected);
+                    serve(stream, false, &|path| (path == expected).then(|| file.clone()));
                     done.fetch_sub(1, Ordering::SeqCst);
                 });
                 if spawned.is_err() {

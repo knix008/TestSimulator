@@ -1,12 +1,15 @@
 pub mod ai;
 pub mod desk;
 pub mod disc;
-pub mod dvd;
 pub mod ffmpeg;
 pub mod files;
 pub mod i18n;
 pub mod instance;
 pub mod media;
+#[cfg(any(target_os = "linux", test))]
+mod media_server;
+pub mod login;
+mod net;
 pub mod permissions;
 pub mod printing;
 pub mod share;
@@ -324,6 +327,64 @@ async fn ai_http(method: String, url: String, headers: Vec<(String, String)>, bo
     blocking(move || ai::request(&method, &url, &headers, bytes.as_deref(), timeout)).await
 }
 
+// ───────────────────────── web services (net.rs)
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NetAnswer {
+    status: u16,
+    headers: std::collections::HashMap<String, String>,
+    body_base64: String,
+}
+impl From<net::Answer> for NetAnswer {
+    fn from(answer: net::Answer) -> Self {
+        use base64::Engine;
+        Self { status: answer.status, headers: answer.headers, body_base64: base64::engine::general_purpose::STANDARD.encode(answer.body) }
+    }
+}
+
+#[tauri::command]
+async fn net_request(method: String, url: String, headers: Vec<(String, String)>, body_base64: Option<String>, timeout_secs: Option<u64>) -> Result<NetAnswer, String> {
+    use base64::Engine;
+    let body = body_base64.map(|text| base64::engine::general_purpose::STANDARD.decode(text)).transpose().map_err(|e| e.to_string())?;
+    let timeout = std::time::Duration::from_secs(timeout_secs.unwrap_or(60).clamp(1, 3600));
+    blocking(move || net::request(&method, &url, &headers, body, timeout)).await.map(NetAnswer::from)
+}
+
+/// Fetches a file from an address into `dir`; `io-progress` events carry `op`.
+#[tauri::command]
+async fn net_download(app: AppHandle, url: String, headers: Vec<(String, String)>, dir: PathBuf, op: String) -> Result<net::Fetched, String> {
+    blocking(move || net::download(&url, &headers, &dir, &op, reporter(&app, op.clone()))).await
+}
+
+/// Sends a file (or `length` bytes of it from `from`) as the body of a request.
+#[tauri::command]
+#[allow(clippy::too_many_arguments)]
+async fn net_upload(app: AppHandle, method: String, url: String, headers: Vec<(String, String)>, path: PathBuf, from: u64, length: u64, op: String) -> Result<NetAnswer, String> {
+    blocking(move || net::upload(&method, &url, &headers, &net::Upload { path: &path, from, length }, &op, reporter(&app, op.clone()))).await.map(NetAnswer::from)
+}
+
+/// Signing in: an address on this computer for the service to answer to, and the answer.
+#[tauri::command]
+fn login_open() -> Result<u16, String> {
+    login::open()
+}
+
+#[tauri::command]
+async fn login_wait(port: u16) -> Result<String, String> {
+    tauri::async_runtime::spawn_blocking(move || login::wait(port, std::time::Duration::from_secs(600))).await.map_err(|e| e.to_string())?
+}
+
+#[tauri::command]
+fn login_stop(port: u16) {
+    login::stop(port);
+}
+
+#[tauri::command]
+fn net_stop(op: String) {
+    net::stop(&op);
+}
+
 // ───────────────────────── FFmpeg (ffmpeg.rs)
 
 #[tauri::command]
@@ -348,6 +409,14 @@ async fn ffmpeg_run(app: AppHandle, job: String, args: Vec<String>, custom: Stri
 #[tauri::command]
 fn ffmpeg_stop(job: String, finish: bool) -> bool {
     ffmpeg::stop(&job, finish)
+}
+
+/// The next bytes of a live stream (the body); the job's name is in `x-job`. No bytes: the end.
+#[tauri::command]
+async fn ffmpeg_feed(request: tauri::ipc::Request<'_>) -> Result<(), String> {
+    let job = header(&request, "x-job")?;
+    let bytes = raw_body(&request)?.to_vec();
+    blocking(move || ffmpeg::feed(&job, &bytes)).await
 }
 
 #[tauri::command]
@@ -461,6 +530,47 @@ fn input_state(app: AppHandle, keys: bool) -> desk::Input {
     desk::Input { x: position.x, y: position.y, buttons, keys, supported }
 }
 
+/// What the held shortcuts are called in the page.
+static SHORTCUTS: std::sync::Mutex<Vec<(tauri_plugin_global_shortcut::Shortcut, String)>> = std::sync::Mutex::new(Vec::new());
+
+fn shortcuts() -> std::sync::MutexGuard<'static, Vec<(tauri_plugin_global_shortcut::Shortcut, String)>> {
+    SHORTCUTS.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
+/// Lets go of the shortcuts held before and takes `wanted` (name, keys): they work while another
+/// program is in front and arrive as `shortcut` events. Answers the names the system refused.
+#[tauri::command]
+fn shortcuts_hold(app: AppHandle, wanted: Vec<(String, String)>) -> Vec<String> {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    shortcuts_release(app.clone());
+    let mut failed = Vec::new();
+    for (name, keys) in wanted {
+        match keys.parse::<tauri_plugin_global_shortcut::Shortcut>() {
+            Ok(shortcut) if app.global_shortcut().register(shortcut).is_ok() => shortcuts().push((shortcut, name)),
+            _ => failed.push(name),
+        }
+    }
+    failed
+}
+
+#[tauri::command]
+fn shortcuts_release(app: AppHandle) {
+    use tauri_plugin_global_shortcut::GlobalShortcutExt;
+    let held = std::mem::take(&mut *shortcuts());
+    for (shortcut, _) in held {
+        let _ = app.global_shortcut().unregister(shortcut);
+    }
+}
+
+fn shortcut_pressed(app: &AppHandle, shortcut: &tauri_plugin_global_shortcut::Shortcut, event: tauri_plugin_global_shortcut::ShortcutEvent) {
+    if event.state() == tauri_plugin_global_shortcut::ShortcutState::Pressed {
+        let name = shortcuts().iter().find(|(held, _)| held == shortcut).map(|(_, name)| name.clone());
+        if let Some(name) = name {
+            let _ = app.emit("shortcut", serde_json::json!({ "name": name }));
+        }
+    }
+}
+
 // ───────────────────────── discs (disc.rs)
 
 #[tauri::command]
@@ -512,17 +622,48 @@ struct DvdJob {
     wide: bool,
     chapter_minutes: u32,
     repeat: bool,
+    #[serde(default)]
+    menu_plays: bool,
+    #[serde(default)]
+    pages: Vec<DvdPage>,
     out: PathBuf,
+}
+
+/// A page of the menu: its program stream, and the buttons as [x, y, w, h, title, chapter, page]
+/// (a page above 0 turns to it, otherwise the title starts at the chapter).
+#[derive(serde::Deserialize)]
+struct DvdPage {
+    vob: PathBuf,
+    buttons: Vec<[u16; 7]>,
+}
+
+/// A fault of the disc crate in the user's language; `names` are the streams it counted.
+fn disc_error(error: myvideoeditor_disc::Error, names: &[PathBuf]) -> String {
+    use myvideoeditor_disc::Error;
+    match error {
+        Error::Unfit(n) => tr!("DVD로 만들 수 없는 파일입니다: {}", "This file cannot go on a DVD: {}", names.get(n).map(|p| p.display().to_string()).unwrap_or_default()),
+        Error::Empty => tr!("구울 파일이 없습니다.", "There are no files to burn."),
+        Error::TooLong => tr!("동영상이 DVD 한 장에 담기에 너무 깁니다.", "The videos are too long for one DVD."),
+        Error::Io(error) => error.to_string(),
+    }
 }
 
 /// Makes the image of a DVD-Video disc; tells `ffmpeg-progress` how far it is (`seconds` = 0 … 1).
 #[tauri::command]
 async fn dvd_image(app: AppHandle, job: DvdJob) -> Result<(), String> {
     blocking(move || {
-        let options = dvd::Options { pal: job.pal, wide: job.wide, chapter_minutes: job.chapter_minutes, repeat: job.repeat };
-        dvd::make_image(&job.vobs, &disc::volume_name(&job.label), &options, &job.out, |part| {
+        use myvideoeditor_disc::{dvd, menu, now, FileSource, Source};
+        let options = dvd::Options { pal: job.pal, wide: job.wide, chapter_minutes: job.chapter_minutes, repeat: job.repeat, menu_plays: job.menu_plays };
+        let open = |path: &PathBuf| FileSource::open(path).map(|f| Box::new(f) as Box<dyn Source>).map_err(|error| format!("{}: {error}", path.display()));
+        let mut vobs = job.vobs.iter().map(open).collect::<Result<Vec<_>, _>>()?;
+        let button = |&[x, y, w, h, title, chapter, page]: &[u16; 7]| menu::Button { x, y, w, h, to: if page > 0 { menu::Target::Page(page as u8) } else { menu::Target::Title(title as u8, chapter as u8) } };
+        let mut pages = job.pages.iter().map(|p| Ok(dvd::Page { stream: open(&p.vob)?, buttons: p.buttons.iter().map(button).collect() })).collect::<Result<Vec<_>, String>>()?;
+        let names: Vec<PathBuf> = job.vobs.iter().cloned().chain(job.pages.iter().map(|p| p.vob.clone())).collect();
+        let mut out = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&job.out).map_err(|error| error.to_string())?);
+        dvd::make_image(&mut vobs, &mut pages, &disc::volume_name(&job.label), &options, &mut out, now(), |part| {
             let _ = app.emit("ffmpeg-progress", ffmpeg::Progress { job: "dvd".into(), seconds: part, ..Default::default() });
         })
+        .map_err(|error| disc_error(error, &names))
     })
     .await
 }
@@ -534,6 +675,21 @@ async fn disc_read(app: AppHandle, drive: String, name: String, out: PathBuf) ->
         disc::read_image(&drive, &name, &out, |size| {
             let _ = app.emit("ffmpeg-progress", ffmpeg::Progress { job: "copy".into(), size, ..Default::default() });
         })
+    })
+    .await
+}
+
+/// Joins the tracks of an audio CD into one BIN file, each filled up to a whole CD sector.
+#[tauri::command]
+async fn disc_join(paths: Vec<PathBuf>, out: PathBuf) -> Result<(), String> {
+    blocking(move || {
+        let text = |error: std::io::Error| error.to_string();
+        let mut all = std::io::BufWriter::new(std::fs::File::create(&out).map_err(text)?);
+        for path in &paths {
+            disc::pad_sectors(path)?;
+            std::io::copy(&mut std::fs::File::open(path).map_err(text)?, &mut all).map_err(text)?;
+        }
+        std::io::Write::flush(&mut all).map_err(text)
     })
     .await
 }
@@ -833,7 +989,8 @@ async fn open_popup(app: AppHandle, kind: String, x: f64, y: f64, width: f64, he
     let mut builder = WebviewWindowBuilder::new(&app, &label, WebviewUrl::App("index.html".into()))
         .title(app_title(app.package_info()))
         .decorations(false)
-        .resizable(false)
+        // GTK ignores a new size for a window that cannot be resized; without a frame nobody can drag it anyway.
+        .resizable(cfg!(target_os = "linux"))
         .maximizable(false)
         .minimizable(false)
         .skip_taskbar(true)
@@ -902,7 +1059,7 @@ fn window_drag(window: WebviewWindow, edge: Option<String>) -> Result<(), String
     }
     #[cfg(not(windows))]
     {
-        use tauri::window::ResizeDirection;
+        use tauri_runtime::ResizeDirection;
         let direction = match edge.as_deref() {
             None => return window.start_dragging().map_err(|error| error.to_string()),
             Some("West") => ResizeDirection::West,
@@ -914,7 +1071,7 @@ fn window_drag(window: WebviewWindow, edge: Option<String>) -> Result<(), String
             Some("SouthWest") => ResizeDirection::SouthWest,
             Some(_) => ResizeDirection::SouthEast,
         };
-        window.start_resize_dragging(direction).map_err(|error| error.to_string())
+        window.as_ref().window().start_resize_dragging(direction).map_err(|error| error.to_string())
     }
 }
 
@@ -1111,6 +1268,7 @@ pub fn run() {
     let others = instance.as_ref().map_or(0, |instance| instance.others);
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
+        .plugin(tauri_plugin_global_shortcut::Builder::new().with_handler(shortcut_pressed).build())
         .manage(AppState::default())
         .setup(move |app| {
             install_panic_hook(app.handle());
@@ -1153,13 +1311,30 @@ pub fn run() {
                 Some(language) => builder.initialization_script(format!("window.__MYVIDEOEDITOR_INSTALL_LANGUAGE__ = '{language}';")),
                 None => builder,
             };
+            // The address of the server that plays media where the web view cannot (media_server.rs).
+            #[cfg(target_os = "linux")]
+            let builder = {
+                let scope = app.asset_protocol_scope();
+                match media_server::start(move |path| scope.is_allowed(path)) {
+                    Ok(base) => builder.initialization_script(format!("window.__MYVIDEOEDITOR_MEDIA__ = '{base}';")),
+                    Err(error) => {
+                        eprintln!("media server: {error}");
+                        builder
+                    }
+                }
+            };
             let builder = match placement {
                 Some((state, scale)) => builder
                     .position(f64::from(state.x) / scale, f64::from(state.y) / scale)
                     .inner_size(f64::from(state.width) / scale, f64::from(state.height) / scale)
                     // A later copy opens beside the first, not maximized over it.
                     .maximized(state.maximized && others == 0),
-                None => builder.inner_size(1480.0, 900.0).center(),
+                None => {
+                    // A first run opens within the screen, the task bar left free.
+                    let room = app.primary_monitor().ok().flatten().map(|m| m.work_area().size.to_logical::<f64>(m.scale_factor()));
+                    let (width, height) = room.map_or((1480.0, 900.0), |r| (r.width.min(1480.0), r.height.min(900.0)));
+                    builder.inner_size(width.max(1000.0), height.max(600.0)).center()
+                }
             };
             let main = builder.build()?;
             // Recording: the camera and microphone without a prompt for the app's own pages.
@@ -1196,6 +1371,13 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             app_info,
+            net_request,
+            net_download,
+            net_upload,
+            net_stop,
+            login_open,
+            login_wait,
+            login_stop,
             set_language,
             startup_files,
             instance_info,
@@ -1215,6 +1397,7 @@ pub fn run() {
             ffmpeg_info,
             ffmpeg_run,
             ffmpeg_stop,
+            ffmpeg_feed,
             ffmpeg_probe,
             ffmpeg_devices,
             ffmpeg_download,
@@ -1227,7 +1410,10 @@ pub fn run() {
             scan_media,
             screens,
             input_state,
+            shortcuts_hold,
+            shortcuts_release,
             disc_drives,
+            disc_join,
             disc_burn,
             disc_image,
             disc_erase,

@@ -288,8 +288,7 @@ export const cases = [
 
         for (let i = 0; i < STEPS.length; i += 1) { await tour.go(i); const el = document.querySelector(STEPS[i].target); if (!el || !el.getBoundingClientRect().width) bad.push(STEPS[i].id); }
         await tour.stop(); console.error = error; return bad;`);
-      // Text to speech is a desktop feature: its window does not open on the web.
-      assert.deepEqual(missing.filter((id) => !(app.frame && id === 'tts')), []);
+      assert.deepEqual(missing, []);
       assert.deepEqual((await W(app, 'return api.tabs;')).map((x) => x.tool), ['player']);
       await fresh(app);
     },

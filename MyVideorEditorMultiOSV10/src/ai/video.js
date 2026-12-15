@@ -42,7 +42,7 @@ export async function enhanceVideo({ painter, source, from = 0, to, fps = 30, sc
     width: out.width, height: out.height, fps, frames,
     draw: async (i) => {
       await painter.draw(ctx, painter.width, painter.height, from + (i + 0.5) / fps);
-      const picture = await enlarge(small, Math.min(scale, 4), { signal });
+      const picture = await enlarge(small, scale, { signal });
       big.drawImage(picture, 0, 0, out.width, out.height);
       return large;
     },

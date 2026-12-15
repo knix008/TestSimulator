@@ -56,6 +56,6 @@ self.onmessage = async ({ data }) => {
   try {
     if (data.type === 'load') { await load(data); post({ type: 'done', id: data.id }); } else run(data);
   } catch (error) {
-    post({ type: 'error', id: data.id, message: error?.message ?? String(error) });
+    post({ type: 'error', id: data.id, message: error?.message ?? String(error), crashed: true, fault: error instanceof WebAssembly.RuntimeError });
   }
 };

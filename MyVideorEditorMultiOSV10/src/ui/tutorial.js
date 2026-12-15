@@ -52,6 +52,7 @@ export const STEPS = [
   { id: 'record', chapter: 'media', target: '#left-panel', dwell: 6000, async run(a) { await a.sample(); a.app.railOpen('record'); } },
   { id: 'stock', chapter: 'media', target: '#left-panel', dwell: 7000, async run(a) { await a.sample(); for (const rail of ['backgrounds', 'graphics', 'audio']) { a.app.railOpen(rail); await sleep(1100); } } },
   { id: 'templateRail', chapter: 'media', target: '#left-panel', async run(a) { await a.sample(); a.app.railOpen('templates'); } },
+  { id: 'blocks', chapter: 'media', target: '#left-panel .block-list', dwell: 6000, async run(a) { await a.sample(); a.app.railOpen('templates'); await sleep(300); q('#left-panel .block-list')?.scrollIntoView({ block: 'center' }); } },
   // ── editing on the timeline
   { id: 'select', chapter: 'edit', target: '#timeline-host', async run(a) { await a.sample(); a.selectFirst('video') ?? a.selectFirst('image'); } },
   { id: 'split', chapter: 'edit', target: '[data-command="split"]', dwell: 6000, async run(a) {
@@ -66,6 +67,7 @@ export const STEPS = [
   { id: 'layout', chapter: 'edit', target: '#preview-host', dwell: 6000, async run(a) { await a.sample('pictureInPicture'); a.app.seek(2); const clips = a.clips('video'); if (clips[1]) a.app.select([clips[1].id]); } },
   { id: 'follow', chapter: 'edit', target: '#preview-host', dwell: 7000, async run(a) { await a.sample('codecTour'); a.app.seek(1); if (a.selectFirst('video')) await a.app.run('area:magnify'); } },
   { id: 'beats', chapter: 'edit', target: '#timeline-host', dwell: 7000, async run(a) { await a.sample('beatSlides'); const clip = a.clips('audio')[0]; if (clip) { a.app.select([clip.id]); await a.app.run('beatMarkers'); a.app.run('tlFit'); } } },
+  { id: 'screens', chapter: 'edit', target: '.web-popup-form', dwell: 6000, async run(a) { await a.sample('codecTour'); a.app.select(a.clips('video').slice(0, 4).map((c) => c.id)); await a.popup(() => { a.app.run('splitScreen'); }, 'form'); } },
   { id: 'undo', chapter: 'edit', target: '[data-command="undo"]', run: (a) => a.sample() },
   // ── effects and colour
   { id: 'effects', chapter: 'enhance', target: '#right-panel', dwell: 6000, async run(a) { await a.sample('effects'); a.app.seek(1); if (a.selectFirst('video') ?? a.selectFirst('image') ?? a.selectFirst('background')) a.tab('effects'); } },
@@ -86,7 +88,8 @@ export const STEPS = [
   { id: 'exportMenu', chapter: 'export', target: '.web-popup-menu', dwell: 6000, async run(a) { await a.sample(); await a.popup(() => a.app.run('exportMenu', { anchor: a.app.anchorBelow(q('[data-command="exportMenu"]') ?? q('#toolbar')) }), 'menu'); } },
   { id: 'save', chapter: 'export', target: '[data-command="save"]', run: (a) => a.sample() },
   { id: 'fileMenu', chapter: 'export', target: '.web-popup-menu', async run(a) { await a.sample(); await a.popup(() => a.app.openMenubarMenu('file'), 'menu'); } },
-  // ── customizing
+  { id: 'share', chapter: 'export', target: '.web-popup-share', dwell: 7000, async run(a) { await a.sample(); await a.popup(() => { a.app.run('share'); }, 'share'); } },
+  // ── the tools
   { id: 'toolConverter', chapter: 'tools', target: '.tool-converter', dwell: 6000, run: (a) => a.tool('converter') },
   { id: 'toolRecorder', chapter: 'tools', target: '.tool-recorder', dwell: 6000, run: (a) => a.tool('recorder') },
   { id: 'toolPhoto', chapter: 'tools', target: '.tool-photo', dwell: 6000, run: (a) => a.tool('photo') },
@@ -94,6 +97,7 @@ export const STEPS = [
   { id: 'toolPlayer', chapter: 'tools', target: '.tool-player', dwell: 6000, run: (a) => a.tool('player') },
   { id: 'toolBurner', chapter: 'tools', target: '.tool-burner', dwell: 6000, run: (a) => a.tool('burner') },
   { id: 'toolGallery', chapter: 'tools', target: '.tool-gallery', dwell: 6000, run: (a) => a.tool('gallery') },
+  // ── customizing
   { id: 'aspect', chapter: 'customize', target: '#preview-host', dwell: 7000, async run(a) {
     await a.sample();
     for (const id of ['9:16', '1:1', '16:9']) { await a.app.run(`aspect:${id}`); await sleep(1000); }

@@ -28,6 +28,7 @@
     "docs:pictures": "node scripts/shots.mjs",
     "icons": "node scripts/icons.mjs",
     "samples": "node scripts/samples.mjs",
+    "wasm": "node scripts/wasm.mjs",
     "clean": "node scripts/clean.mjs"
   },
   "devDependencies": {

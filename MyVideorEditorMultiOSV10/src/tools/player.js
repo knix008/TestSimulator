@@ -1,6 +1,7 @@
 // The player: video and music of nearly every format. What the browser cannot play by itself FFmpeg
 // repackages (or converts) into a temporary copy first. A playlist, subtitles, several sound tracks,
 // speed, A-B repeat, an equaliser, picture settings, snapshots and full screen.
+import { findSubtitles } from '../features/from-web.js';
 import { engine, sourceOf } from '../convert/engine.js';
 import { INPUTS, kindOf } from '../convert/formats.js';
 import { parseCaptions } from '../domain/captions.js';
@@ -244,6 +245,7 @@ export default class MediaPlayer extends Tool {
   // ───────────────────────── subtitles
 
   async on_subFile() { const [source] = await pickSources(this.app, [], { multiple: false, extensions: SUBTITLES }); if (source) await this.useSubtitles(source); }
+  async on_subSearch() { const found = await findSubtitles(this.app, this.current?.source); if (found) await this.useSubtitles(found.source); }
   async useSubtitles(source) {
     const ext = source.name.split('.').pop().toLowerCase();
     let text = decode(await (await engine.blobOf(source)).arrayBuffer());
@@ -401,7 +403,7 @@ export default class MediaPlayer extends Tool {
     const items = this.list.map((i, n) => `<div class="pl-item ${n === this.index ? 'active' : ''}"><button type="button" data-act="pick" data-value="${n}" title="${e(i.source.path ?? i.source.name)}">${icon(n === this.index ? 'play' : { video: 'fileVideo', audio: 'fileAudio', image: 'fileImage' }[kindOf(i.source.name, i.source.file?.type)] ?? 'file')}<span>${e(i.source.name)}</span><small>${i.seconds ? clock(i.seconds) : ''}</small></button>${btn('remove', 'close', t('action.delete'), { value: n, small: true, only: true })}</div>`).join('');
     return section(t('player.list'), 'playlist', `<div class="pl-list">${items || `<p class="tk-note">${e(t('player.listEmpty'))}</p>`}</div><div class="tk-two">${btn('add', 'importFile', t('player.add'), { small: true })}${this.app.desktop ? btn('addFolder', 'folderOpen', t('player.addFolder'), { small: true }) : ''}${btn('saveList', 'save', t('player.saveList'), { small: true, disabled: !this.list.length })}${btn('clear', 'clear', t('burner.clear'), { small: true, disabled: !this.list.length })}</div>`, { id: 'list' })
       + (music || !current ? '' : section(t('player.subtitles'), 'subtitleTrack', `
-        <div class="tk-two">${btn('subFile', 'captionImport', t('player.subFile'), { small: true })}${btn('subOff', 'captions', t(s.on ? 'player.subHide' : 'player.subShow'), { small: true, disabled: !s.cues.length })}</div>
+        <div class="tk-two">${btn('subFile', 'captionImport', t('player.subFile'), { small: true })}${btn('subOff', 'captions', t(s.on ? 'player.subHide' : 'player.subShow'), { small: true, disabled: !s.cues.length })}${btn('subSearch', 'subtitleSearch', t('subs.title'), { small: true })}</div>
         ${s.name ? `<p class="tk-note">${e(s.name)} (${s.cues.length})</p>` : ''}${facts?.subtitles ? `<div class="tk-two">${Array.from({ length: facts.subtitles }, (x, i) => btn('subTrack', 'subtitleTrack', t('player.track', { n: i + 1 }), { value: i, small: true })).join('')}</div>` : ''}
         ${row(t('player.subSize'), slider('subSize', o.subSize, 20, 100))}${row(t('player.subPlace'), slider('subPlace', o.subPlace, 0, 85, { unit: '%' }))}${row(t('recorder.penColor'), `<input type="color" data-opt="subColor" value="${o.subColor}" />`)}${row(t('player.subDelay'), `${number('subDelay', s.delay, { min: -600, max: 600, step: 0.1 })}<em>${e(t('burner.seconds'))}</em>`)}`, { id: 'subs' }))
       + section(t('player.sound'), 'eqSliders', `${facts?.audioTracks > 1 ? row(t('player.audioTrack'), select('audioTrack', Array.from({ length: facts.audioTracks }, (x, i) => [i, t('player.track', { n: i + 1 })]), this.audioTrack, { glyph: 'trackAudio' })) : ''}

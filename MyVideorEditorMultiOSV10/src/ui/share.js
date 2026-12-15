@@ -4,8 +4,11 @@
 //   local network, at an address with a random token; the popup shows the link and its QR code.
 // - Web: the system share sheet with the file where the browser has one (Web Share API), else a download.
 //
+// - Both: sending it to a video service or a cloud drive (features/upload.js).
+//
 // The app gives `host`: { t, desktop, popups, native, notify(kind, text), showError(key, error), hasProject(),
-// savePackage() → path | null (desktop), buildPackage() → { bytes, name } (web), exportVideo() }.
+// savePackage() → path | null (desktop), buildPackage() → { bytes, name } (web), exportVideo(), upload(service, file),
+// accounts(), services }.
 
 export class ShareController {
   constructor(host) {
@@ -40,6 +43,7 @@ export class ShareController {
       type: 'share-state', desktop: this.host.desktop, file: f ? { name: f.name, path: f.path ?? null, size: f.size ?? 0 } : null,
       share: this.share ? { url: this.share.url, name: this.share.name, size: this.share.size, path: this.share.path } : null,
       busy: this.busy, error: this.error, canShareFiles: !this.host.desktop && this.canShareFiles(), hasProject: this.host.hasProject(),
+      services: this.host.services ?? [],
     };
   }
 
@@ -130,6 +134,13 @@ export class ShareController {
     }
   }
 
+  /** To a video service or a cloud drive: its questions come in windows of their own. */
+  async upload(service) {
+    if (!this.file) return;
+    this.set({ busy: 'upload', error: '' });
+    try { await this.host.upload(service, this.file); } finally { this.set({ busy: '' }); }
+  }
+
   /** Popup actions (popups.on). */
   bind(popups) {
     popups.on('share-open', () => this.show());
@@ -139,6 +150,8 @@ export class ShareController {
     popups.on('share-folder', () => this.folder());
     popups.on('share-web', () => this.web());
     popups.on('share-package', () => this.sendPackage());
+    popups.on('share-upload', (data) => this.upload(data?.service));
+    popups.on('share-accounts', () => this.host.accounts());
     popups.on('share-export', () => this.host.exportVideo());
   }
 }

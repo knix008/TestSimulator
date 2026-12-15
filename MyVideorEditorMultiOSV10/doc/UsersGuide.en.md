@@ -62,6 +62,7 @@ Change the ratio later with the ratio button on the toolbar or in the **Project*
 
 - **File › Import media…** (Ctrl+I), the import button of the **Media** library, or drag files onto the window. Dropped on the timeline, they go to that time and track.
 - Video: MP4 · MOV · WebM · MKV … (H.264 · HEVC · VP8 · VP9 · AV1). Audio: MP3 · M4A/AAC · WAV · OGG · Opus · FLAC. Pictures: PNG · JPEG · WebP · GIF · BMP · AVIF · SVG. Formats this computer cannot play (MPEG-2, WMV, HEIC …) are turned into a playable copy when imported.
+- **File › Import from an address…** — paste the web address of a file or a shared link of a cloud drive; it is downloaded into your media.
 - Click a media tile (+) to add it at the end of the timeline, or drag it where you want it. The filters at the top show only video, audio or pictures. Media used on the timeline carry a green ✓; files without a picture (audio, or a format this computer cannot draw) show their file type.
 - **Automatic video…** — puts a video together from the media you pick. Choose a mood (lively · calm · story), a length (15 · 30 · 60 s or use everything), music and a title; a new project cut to the beat of the music opens in a **new tab**. The video you are editing is left alone.
 
@@ -77,7 +78,9 @@ The **Online** library finds pictures, videos and music you may use freely (Engl
 
 The **Record** library records the **screen**, the **camera**, the **screen and camera** (camera as a small inset) or **voice only**, with or without the microphone. **Camera photo** and **Screenshot** show a live preview; **Take** puts one picture at the playhead. The recording goes to your media and onto the timeline at the playhead.
 
-**Text to speech…** reads text aloud with the system's voices and adds it as an audio clip (desktop app). Pick the voice and the rate.
+**Text to speech…** makes an audio clip that reads text aloud. There are ten **AI voices**, five women and five men, that speak Korean, English, Spanish, Portuguese and French (on the web too). The language is taken from the text; you choose the rate and the quality. Their model (263 MB) is downloaded once, when first used. The desktop app can also use the voices installed on your computer.
+
+![Text to speech](images/en/tts.webp)
 
 ## Editing on the timeline
 
@@ -110,13 +113,13 @@ Select a clip and the properties panel on the right shows the tabs for its kind.
 | --- | --- |
 | Clip | Layout (full · fit · picture in picture in four corners · left/right half), X/Y position, scale, rotation, opacity, fit (fill · fit · stretch), crop, rotate and flip buttons |
 | Text | Text, style (pick a category, then a preview tile), font (an icon for each kind, each name drawn in its font), size, weight, italic, upper case, colour, outline, shadow, background box, alignment, line width, letter spacing |
-| Colour | 28 filters with strength, and 12 adjustments (brightness · contrast · saturation · exposure · temperature · tint · highlights · shadows · vignette · grain · sharpen · fade) |
-| Effects | 22 effects such as blur, glow, glitch, RGB split, VHS, pixelate, halftone, kaleidoscope, wave and fisheye (several at once) |
+| Colour | 168 filters with strength, **automatic colour correction**, and 12 adjustments (brightness · contrast · saturation · exposure · temperature · tint · highlights · shadows · vignette · grain · sharpen · fade) |
+| Effects | 78 effects such as blur, glow, glitch, RGB split, VHS, pixelate, halftone, kaleidoscope, wave and fisheye (several at once) |
 | Speed | 0.1×–100×, reverse, split · freeze frame · detach audio |
 | Audio | Volume (up to 400 %), mute, audio fade in and out, enhance voice, **Clean up sound** (remove silences · reduce noise · clean up voice) |
 | Fade | Picture fade in and out |
 | Animate | 16 in and out animations with their length, camera motion (Ken Burns zoom and pan, shake, pulse) |
-| Transition | 27 transitions from the previous clip, their length, **Apply to all clips** |
+| Transition | 133 transitions from the previous clip, their length, **Apply to all clips** |
 | Chroma key | Green screen: key colour, similarity, smoothness, spill removal. **Remove background** (AI): keeps only the person, no green screen needed |
 | Shape | Fill colour, outline colour and width |
 
@@ -142,6 +145,15 @@ Select a video clip, choose what to attach in **Clip › Follow a movement** (or
 ### Repair a video
 
 **Clip › Fix the picture** — **Stabilise**, **Remove video noise**, **Deinterlace** (old camcorder video) and **Make slow motion smooth** (makes the frames in between for a slowed clip). A treated copy of the part the clip plays takes its place; the original file is not changed, and Undo brings it back. These and scene detection use the [conversion engine](#conversion-engine).
+
+**AI picture enhancement…** redraws the pictures with an AI model to make them clearer or 2× / 4× larger (best for short clips), and **Remove a logo or watermark** fills the place you box in from what is round it. **Cut off black bars** removes the bars above, below or beside a picture.
+
+### Split screen, boomerang and repeat
+
+- **Clip › Split screen…** — puts 2 to 9 selected clips on one screen. Choose the layout and the gap, and let them play at the same time.
+- **Boomerang** adds a copy that plays backwards, and **Repeat…** plays a clip as many times as you say (**Clip › Speed**).
+
+![Split screen](images/en/splitscreen.webp)
 
 ### Scenes and beats
 
@@ -191,7 +203,8 @@ Click or drag a style from the **Text** library; edit the text by double-clickin
 **Captions** (the **Captions** library):
 - **Add caption** — one caption at the playhead
 - **From a script…** — paste a script; it is cut at sentences (or every few words) and spread over the whole video or the selected span
-- **Import / export SRT · VTT**
+- **Import / export SRT · VTT**, or export the words alone as TXT
+- **Find subtitles online…** — looks in a subtitle service (OpenSubtitles) by the title and a fingerprint of the file. You need your own free API key; the video itself is never sent
 - Click a time in the list to go there; edit the text right in the list.
 
 ![Captions](images/en/captions.webp)
@@ -202,8 +215,9 @@ Text styles come in 6 categories of 102 (612 in all): titles · subtitles and ca
 
 ### AI features
 
-- **Make captions from speech…** (the Captions library, the **Clip** menu) — listens to the selected clip or the whole mix and makes captions. Language: automatic · Korean · English. The first time, the AI pack (a speech recognition model, about 115 MB, or a more accurate one of about 280 MB) is downloaded once; after that everything runs on this computer, without the internet.
+- **Make captions from speech…** (the Captions library, the **Clip** menu) — listens to the selected clip or the whole mix and makes captions. Language: automatic or one of 99. The first time, the AI pack (a speech recognition model, about 115 MB, or a more accurate one of about 280 MB) is downloaded once; after that everything runs on this computer, without the internet.
 - **Remove background** — the switch in the properties panel's **Chroma key** tab. Keeps the person in videos and pictures and makes the background transparent. Videos are analysed at 10 frames a second, which takes a while on long clips.
+- **Change the background…** (**Clip › Person and background**) — keeps the person and puts a blur, a picture or video, a moving backdrop or one colour behind.
 - **Translate captions with AI…**, **Write a script with AI…**, **Suggest a title with AI…** — use the AI server connected in **Settings › AI**.
 
 In **Settings › AI**, choose the server to connect to. The default is **Ollama** on this computer (`http://127.0.0.1:11434`); a compatible server (a `/v1` address and key) or a cloud service can be chosen too. For each, enter the address, key and model (**Load list** fetches them from the server) and press **Test connection**. Captions from speech can also use the server's speech recognition instead of the AI pack. Keys are never saved in project files.
@@ -212,11 +226,11 @@ In **Settings › AI**, choose the server to connect to. The default is **Ollama
 
 ## Graphics, backdrops, audio, brand
 
-- **Templates** — 60: intros, social, promotion, recipes, news, sports, weddings, real estate, education, gaming, music, travel, holidays, podcasts and more. **File › New from template** groups them in 6 menus.
-- **Graphics** — 612 shapes in 6 categories (basic shapes · polygons and stars · arrows · callouts and banners · frames and badges · symbols) and 762 stickers in 7 (smileys and people · animals and nature · food · travel and places · activities and objects · symbols and signs · animated). Small buttons, six to a row; the name shows in the tooltip. Search by name in the box at the top.
+- **Templates** — 60: intros, social, promotion, recipes, news, sports, weddings, real estate, education, gaming, music, travel, holidays, podcasts and more. **File › New from template** groups them in 6 menus. The 32 **ready-made blocks** in the same place (intros, name bars, end screens …) go in at the playhead as they are.
+- **Graphics** — 612 shapes in 6 categories (basic shapes · polygons and stars · arrows · callouts and banners · frames and badges · symbols) and 792 stickers in 7 (smileys and people · animals and nature · food · travel and places · activities and objects · symbols and signs · animated). Small buttons, six to a row; the name shows in the tooltip. Search by name in the box at the top.
 - **Backdrops** — solid colours · gradients · patterns · moving · nature and textures · overlays, 120 each. **New background** under **My backgrounds** at the top makes your own solid, linear or radial gradient, pattern or moving background, with colours, angle, scale and speed; edit or delete it later.
-- **Audio** — 816 music tracks in 8 genres (upbeat pop · calm ambient · cinematic · electronic · acoustic and piano · retro · corporate · hip-hop and lo-fi) and 816 sound effects in 8 categories. Click a category header to open it; search by name in the box at the top. ▶ previews, + adds. All are synthesized by the app when used, so you may use them freely. Importing audio files is here too.
-- **Transitions** — 27
+- **Audio** — 1,530 music tracks in 15 genres (upbeat pop · calm ambient · cinematic · electronic · acoustic and piano · retro · corporate · hip-hop and lo-fi …) and 816 sound effects in 8 categories. Click a category header to open it; search by name in the box at the top. ▶ previews, + adds. All are synthesized by the app when used, so you may use them freely. Importing audio files is here too.
+- **Transitions** — 133
 
 ![Library — graphics](images/en/library-graphics.webp) ![Library — backdrops](images/en/library-backgrounds.webp)
 
@@ -244,6 +258,16 @@ Choose a resolution from 360p to 4K (2160p), a quality (low · medium · high), 
 
 **File › Share…** (or **Share** in the window when an export finishes) — the desktop app shares the exported video with phones and computers on the **same network**. **Share on the local network** shows a link and a QR code; point a phone camera at the QR to download it. Only that one file is offered, read-only, until **Stop sharing** or until the app closes. The web version uses the system share sheet where it can, otherwise a download. **Send project package** makes a `.myvideoz` and shares it the same way.
 
+![Sharing](images/en/share.webp)
+
+### Sending to video services and drives
+
+**YouTube · Google Drive · Vimeo · TikTok** in the Share window (TikTok in the desktop app) send the exported file to your own account. Set the title, description, tags and who can see it; it starts as **private**. Large files go in parts, and a broken connection goes on from where it stopped.
+
+The app has no account of its own with these services, so the first time you enter **your own client ID or access token**, made on the service's developer site. Follow the note in the window and its **Where to get it** button. You sign in to Google and TikTok in your web browser. Keys and sign-ins are kept only in the settings on this computer; see, change or remove them in **File › Accounts and keys…**.
+
+> YouTube may lock videos as private when they come from a project it has not reviewed. A video sent to TikTok is finished from the notification in the TikTok app.
+
 ## Tools
 
 Beside the editor there are seven tools, each in a tab of its own. Open them from the **Tools** menu, the tools button on the toolbar, the start page or an empty tab. **Send to the video editor** hands a result straight to the editor.
@@ -259,11 +283,18 @@ Changes video, sound and pictures into other formats. It reads and writes more t
 3. In the **Edit** tab, cut, crop, turn, stabilise, deinterlace, reduce noise, change colours and volume, burn in subtitles or add a logo for each file; **Apply to all** copies the edit to the others.
 4. Press **Convert**. With **Join into one** on, all files become one.
 
+**AI enlargement** makes small pictures and videos 2×, 4× or 8× larger and draws the detail in (videos take long). The **subtitle** button finds subtitles online to burn in or save as a file, and **Import from an address** takes a file straight from the web.
+
 ### Screen recorder
 
 ![Screen recorder](images/en/tool-recorder.webp)
 
 Records the screen (all of it, a window or an area you drag), the camera or sound. Computer sound and microphone are saved together or apart, the camera can sit on top as a small picture, and you can draw with pen, arrows and shapes while recording. There is a countdown, a **scheduled start**, and an automatic stop by length or file size. **Screenshot**, **Copy a screenshot** and the **Scrolling screenshot**, which joins a long page, are here too. Highlighting the pointer and showing keys need the desktop app.
+
+- **Schedule** — once, every day, or on the days of the week you pick. The app has to be running.
+- **Game mode** — records the screen lightly at a high frame rate.
+- **Shortcuts** (desktop) — start and stop (F9), pause (F10) and screenshot (F8) work while you use another program. You can change the keys.
+- **Live streaming** — sends the screen and camera to YouTube, Twitch, Facebook or another RTMP or WebRTC (WHIP) server, and can save a file as well. Enter the stream key from the service's live page. A web browser can only stream to services that take WHIP.
 
 ### Photo editor
 
@@ -296,13 +327,19 @@ Formats the browser cannot play are converted on the fly. It has a playlist (sav
 
 ![Disc burner](images/en/tool-burner.webp)
 
-In the desktop app: burns data discs, DVD video and audio CDs or makes an ISO file, writes an ISO file to a disc, copies a disc to an ISO file, and erases rewritable discs. A DVD video starts playing when inserted; it has no menu screen. You are always asked before a disc is written.
+Makes data discs, DVD video and audio CDs. The desktop app burns them or makes an ISO file, writes an ISO file to a disc, copies a disc to an ISO file, and erases rewritable discs. You are always asked before a disc is written.
+
+**DVD menu** — pick a theme and a menu is made with a picture button for each video (or for each chapter of a single one). Change the titles, add a background picture and music, and check it in the preview. The menu button of the remote control comes back to it. A disc can also start playing at once, without a menu.
+
+A web browser cannot use a disc drive, so it gives you an ISO file (BIN + CUE for an audio CD).
 
 ### Gallery
 
 ![Gallery](images/en/tool-gallery.webp)
 
 Add folders to see their photos and videos by date. There are favourites, albums, a name search, **Find duplicates** and a slideshow; make a collage or a **slideshow video** of the selected items. Your files are never moved or deleted.
+
+**People** — **Find faces** looks for the faces in your photos and videos and groups them by person. Give people names, join a person who was split in two with **Same person**, and take out a wrong picture with **Someone else**. Faces are looked for on this computer only; **Forget faces** removes everything that was found.
 
 ### Conversion engine
 
@@ -364,7 +401,11 @@ This open software and these models are not part of the program; each is downloa
 | Real-ESRGAN | Photo upscaling | BSD-3-Clause |
 | DeOldify | Colour for grey photos | MIT |
 | LaMa | Removing objects | Apache-2.0 |
+| Supertonic 2 | AI voices | OpenRAIL (not for posing as someone or deceiving) |
+| YuNet | Finding faces in the gallery | MIT |
+| SFace | Grouping faces by person | Apache-2.0 |
+| RNNoise models | AI noise removal | Not copyrighted · BSD-3-Clause |
 
 ## The web version
 
-The browser version has the same screens and features. Imported media are kept in the browser's storage, so they are still there next time. Saving and opening use the files directly where the browser allows it, downloads otherwise. Text to speech, disc burning, and pointer and key effects need the desktop app. The browser decides which codecs play and export.
+The browser version has the same screens and features. Imported media are kept in the browser's storage, so they are still there next time. Saving and opening use the files directly where the browser allows it, downloads otherwise. Burning on a disc drive, the voices installed on the computer, pointer and key effects, global shortcuts, RTMP streaming and sending to TikTok need the desktop app. So do files at addresses that refuse other web pages. The browser decides which codecs play and export.

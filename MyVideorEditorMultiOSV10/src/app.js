@@ -40,6 +40,8 @@ import { MediaLibrary, mediaKindOf, probeUrl } from './media/library.js';
 import { synthesizeAsync } from './media/synth-library.js';
 import { musicById, soundById } from './domain/presets-audio.js';
 import { encodeWav } from './export/wav.js';
+import { editAccounts, uploadServices, uploadTo } from './features/upload.js';
+import { speakText } from './ai/voice.js';
 import { cleanVoice, denoise } from './media/audiofx.js';
 import { findSilences, loudness, removeRanges, silencesOnTimeline } from './domain/silence.js';
 import { canRecord, canRecordScreen, Recorder, recordingExt } from './media/recorder.js';
@@ -52,6 +54,8 @@ import { ShareController } from './ui/share.js';
 import { inspectorHtml, tabsFor } from './ui/inspector.js';
 import { createAi } from './ai/features.js';
 import { CLIP_SUBMENUS, createClipTools } from './features/clip-tools.js';
+import { findSubtitles, fromAddress } from './features/from-web.js';
+import { readSubtitleText } from './convert/subtitles.js';
 import { createMoreTools, MORE_SUBMENUS } from './features/clip-more.js';
 import { DEFAULT_SOUND, normalizeSound } from './media/soundfx.js';
 import { EQ_PRESETS } from './domain/playback.js';
@@ -218,6 +222,7 @@ const stock = new StockPanel({
 });
 const sharing = new ShareController({
   t, desktop, popups, native, notify, showError, hasProject: () => Boolean(state.doc), savePackage: () => savePackage(), buildPackage: () => buildPackage(), exportVideo: () => run('exportVideo'),
+  services: uploadServices(), upload: (service, file) => uploadTo(appApi, service, file), accounts: () => editAccounts(appApi),
 });
 
 /** Redraws the library and puts the focus back in the search box when it was there (typing goes on). */
@@ -1607,19 +1612,29 @@ function renderLibraryKeepPreview() {
   if (video) root.querySelector('#rec-preview')?.append(video);
 }
 
-// ───────────────────────── text to speech (desktop: the system's voices)
+// ───────────────────────── text to speech (AI voices; on the desktop the system's too)
 
 async function textToSpeech(text = '') {
-  if (!desktop) { notify('info', t('tts.desktopOnly')); return; }
   const result = await popups.open('tts', { text });
   if (!result?.text) return;
   try {
+    if (result.voice.startsWith('ai:')) { await speakWithAi(result); return; }
     const path = await withProgress('progress.speech', result.text.slice(0, 40), () => native.speak(result.text, { voice: result.voice, rate: result.rate }));
     await native.allowMedia([path]);
     const media = await mediaFromUrl(native.mediaUrl(path), { name: `${t('tts.file')} — ${result.text.slice(0, 24)}.wav`, kind: 'audio', path, recorded: true });
     addMediaItems([media], { place: { at: time(), select: true } });
   } catch (error) {
     showError('error.speech', error);
+  }
+}
+
+async function speakWithAi({ text, voice, rate, language, fine }) {
+  if (!await ai.ensurePack({ voice: true }, t('tts.purpose'))) return;
+  try {
+    const said = await ai.withProgress({ title: t('tts.title'), icon: 'speech', text: t('tts.speaking') }, ({ signal, post }) => speakText(text, { voice: voice.slice(3), language, rate, fine }, { signal, onProgress: (m) => post({ text: t('tts.speaking'), ...m }) }));
+    await importBlob(new Blob([encodeWav([said.audio], said.rate)], { type: 'audio/wav' }), `${t('tts.file')} — ${text.replace(/[\\/:*?"<>|\s]+/g, ' ').slice(0, 24).trim()}.wav`, { place: { at: time(), select: true } });
+  } catch (error) {
+    if (error?.name === 'AbortError') notify('info', t('ai.cancelled')); else throw error;
   }
 }
 
@@ -1649,13 +1664,35 @@ async function importCaptions() {
       const [path] = await native.chooseCaptionFile(state.settings.lastDirectory);
       if (!path) return;
       name = baseName(path);
-      text = await native.readTextFile(path, `op-${newId()}`);
+      await native.allowMedia([path]);
+      text = readSubtitleText(new Uint8Array(await (await fetch(native.mediaUrl(path))).arrayBuffer()));
     } else {
       const [file] = await native.pickWithInput('.srt,.vtt,text/vtt');
       if (!file) return;
       name = file.name;
-      text = await file.text();
+      text = readSubtitleText(new Uint8Array(await file.arrayBuffer()));
     }
+    addCaptionText(text, name);
+  } catch (error) {
+    showError('error.import', error);
+  }
+}
+
+/** A file from an address goes into the media library. */
+async function importFromLink() {
+  const got = await fromAddress(appApi);
+  if (got) await (got.path ? importPaths([got.path]) : importFiles([got.file]));
+}
+
+/** Subtitles found online become captions of the open video (looked up for its first video file). */
+async function searchSubtitles() {
+  const media = project()?.media.find((m) => m.kind === 'video' && m.path && !m.generated);
+  const found = await findSubtitles(appApi, media ? { name: media.name, path: media.path } : null);
+  if (found) addCaptionText(await found.source.file.text(), found.source.name);
+}
+
+function addCaptionText(text, name) {
+  try {
     const cues = parseCaptions(text);
     if (!cues.length) { notify('error', t('notice.noCaptions', { name })); return; }
     if (!state.doc) newProject({ silent: true });
@@ -1771,6 +1808,7 @@ const commands = {
   saveAs: { icon: 'saveAs', label: 'action.saveAs', key: 'Ctrl+Shift+S', enabled: hasDoc, run: () => saveDoc({ saveAs: true }) },
   saveTemplate: { icon: 'template', label: 'action.saveTemplate', enabled: hasDoc, run: () => saveDoc({ template: true }) },
   savePackage: { icon: 'packageFile', label: 'action.savePackage', enabled: () => hasDoc() && !state.exporting, run: () => savePackage() },
+  accounts: { icon: 'account', label: 'action.accounts', run: () => editAccounts(appApi) },
   share: { icon: 'share', label: 'action.share', enabled: () => !state.exporting, run: () => sharing.show() },
   importMedia: { icon: 'importMedia', label: 'action.importMedia', key: 'Ctrl+I', run: () => importMediaDialog() },
   exportVideo: { icon: 'exportVideo', label: 'action.exportVideo', key: 'Ctrl+E', enabled: hasDoc, run: () => exportVideo() },
@@ -1818,6 +1856,8 @@ const commands = {
   addText: { icon: 'textTitle', label: 'action.addText', key: 'Ctrl+T', run: () => dropPayload({ kind: 'text', id: 'plain' }) },
   addCaption: { icon: 'captions', label: 'captions.add', run: () => addCaptionHere() },
   captionsFromScript: { icon: 'captionScript', label: 'captions.fromScript', run: () => captionsFromScript() },
+  importLink: { icon: 'fromLink', label: 'net.menu', run: () => importFromLink() },
+  searchSubtitles: { icon: 'subtitleSearch', label: 'subs.menu', run: () => searchSubtitles() },
   importCaptions: { icon: 'captionImport', label: 'captions.import', run: () => importCaptions() },
   // AI (ai/features.js): the offline AI pack, and the AI server of Settings › AI
   aiCaptions: { icon: 'aiCaptions', label: 'ai.captionsAction', enabled: hasDoc, run: () => ai?.captions() },
@@ -1825,7 +1865,7 @@ const commands = {
   aiScript: { icon: 'aiScript', label: 'ai.scriptAction', run: () => { if (!state.doc) newProject({ silent: true }); return ai?.script(); } },
   aiTitle: { icon: 'aiTitle', label: 'ai.titleAction', run: () => { if (!state.doc) newProject({ silent: true }); return ai?.title(); } },
   aiRemoveBg: { icon: 'aiCutout', label: 'ai.removeBg', enabled: () => selectedClips().some((c) => c.type === 'video' || c.type === 'image'), checked: () => Boolean(primaryClip()?.removeBg), run: () => ai?.toggleRemoveBg(!primaryClip()?.removeBg) },
-  textToSpeech: { icon: 'speech', label: 'action.textToSpeech', enabled: () => desktop, run: () => textToSpeech() },
+  textToSpeech: { icon: 'speech', label: 'action.textToSpeech', run: () => textToSpeech() },
   recordScreen: { icon: 'recordScreen', label: 'action.recordScreen', enabled: () => canRecordScreen() && !state.recording, run: () => { if (!state.doc) newProject({ silent: true }); openRecorder('screen'); } },
   recordCamera: { icon: 'recordCamera', label: 'action.recordCamera', enabled: () => canRecord() && !state.recording, run: () => openRecorder('camera') },
   recordScreenCamera: { icon: 'recordScreenCam', label: 'action.recordScreenCamera', enabled: () => canRecordScreen() && !state.recording, run: () => openRecorder('screenCamera') },
@@ -1968,7 +2008,7 @@ const SUBMENUS = {
   speed: { icon: 'speedClip', items: ['speed:0.5', 'speed:1', 'speed:2', '-', 'reverseClip', 'boomerang', 'repeatClip'] },
   layout: { icon: 'layout', items: LAYOUTS.map((l) => `layout:${l.id}`) },
   record: { icon: 'railRecord', items: ['recordScreen', 'recordCamera', 'recordScreenCamera', 'recordAudio', '-', 'textToSpeech'] },
-  captions: { icon: 'captions', items: ['addCaption', 'captionsFromScript', 'importCaptions', '-', 'aiCaptions', 'aiTranslate', 'aiScript', '-', 'exportSrt', 'exportVtt', 'exportTxt'] },
+  captions: { icon: 'captions', items: ['addCaption', 'captionsFromScript', 'importCaptions', 'searchSubtitles', '-', 'aiCaptions', 'aiTranslate', 'aiScript', '-', 'exportSrt', 'exportVtt', 'exportTxt'] },
   markers: { icon: 'marker', items: ['markerAdd', 'markerPrev', 'markerNext'] },
   tracks: { icon: 'trackAdd', items: ['addVideoTrack', 'addAudioTrack'] },
   aspect: { icon: 'aspectMenu', items: Object.keys(ASPECTS).map((id) => `aspect:${id}`) },
@@ -1980,7 +2020,7 @@ const SUBMENUS = {
 };
 const sub = (key) => ({ sub: key });
 const MENUS = {
-  file: ['new', 'newTab', 'newFromTemplate', 'open', 'startPage', 'recent', 'clearRecent', '-', 'save', 'saveAs', 'saveTemplate', 'savePackage', '-', 'importMedia', sub('exportTo'), 'share', 'missingMedia', '-', 'closeProject', '-', 'exit'],
+  file: ['new', 'newTab', 'newFromTemplate', 'open', 'startPage', 'recent', 'clearRecent', '-', 'save', 'saveAs', 'saveTemplate', 'savePackage', '-', 'importMedia', 'importLink', sub('exportTo'), 'share', 'accounts', 'missingMedia', '-', 'closeProject', '-', 'exit'],
   edit: ['undo', 'redo', '-', 'cut', 'copy', 'paste', 'duplicate', sub('style'), '-', 'delete', 'rippleDelete', '-', 'selectAll', 'clearSelection'],
   menuClip: ['split', 'blade', 'renameClip', '-', sub('speed'), 'muteClip', 'detachAudio', 'freezeFrame', '-', sub('track'), sub('repair'), sub('beats'), sub('soundTools'), sub('person'), '-', 'aiCaptions', 'aiTranslate', '-', 'fadeBoth', 'addTransition', sub('layout'), 'splitScreen', 'rotateRight', 'flipH', '-', 'closeGaps', 'saveBlock'],
   menuInsert: ['importMedia', sub('record'), '-', 'addText', sub('captions'), sub('areas'), 'addMusic', 'importLut', '-', 'autoVideo', '-', sub('markers'), sub('tracks')],

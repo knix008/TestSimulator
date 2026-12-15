@@ -54,9 +54,79 @@ pub fn pressed(keys: bool) -> (u8, Vec<String>, bool) {
     (buttons, names, true)
 }
 
+/// X11 (and what runs through it): the state of the pointer and the keyboard, asked from the server.
+/// A Wayland session shows a program only its own input: `supported` is false without an X server.
 #[cfg(not(any(windows, target_os = "macos")))]
-pub fn pressed(_keys: bool) -> (u8, Vec<String>, bool) {
-    (0, Vec::new(), false)
+pub fn pressed(keys: bool) -> (u8, Vec<String>, bool) {
+    use std::sync::OnceLock;
+    use x11rb::{connection::Connection, protocol::xproto::ConnectionExt, rust_connection::RustConnection};
+    struct Display {
+        server: RustConnection,
+        root: u32,
+        /// The name of each key code.
+        names: Vec<Option<String>>,
+    }
+    static DISPLAY: OnceLock<Option<Display>> = OnceLock::new();
+    let display = DISPLAY.get_or_init(|| {
+        let (server, screen) = x11rb::connect(None).ok()?;
+        let root = server.setup().roots.get(screen)?.root;
+        let (low, high) = (server.setup().min_keycode, server.setup().max_keycode);
+        let map = server.get_keyboard_mapping(low, high - low + 1).ok()?.reply().ok()?;
+        let mut names = vec![None; 256];
+        for (i, symbols) in map.keysyms.chunks(usize::from(map.keysyms_per_keycode).max(1)).enumerate() {
+            names[usize::from(low) + i] = symbols.first().and_then(|symbol| key_name(*symbol));
+        }
+        Some(Display { server, root, names })
+    });
+    let Some(display) = display else { return (0, Vec::new(), false) };
+    let Some(pointer) = display.server.query_pointer(display.root).ok().and_then(|cookie| cookie.reply().ok()) else { return (0, Vec::new(), false) };
+    let mask = u16::from(pointer.mask);
+    // Button 1 is the left one, 2 the middle one, 3 the right one.
+    let buttons = u8::from(mask & 0x100 != 0) | u8::from(mask & 0x400 != 0) << 1 | u8::from(mask & 0x200 != 0) << 2;
+    let mut names: Vec<String> = Vec::new();
+    if keys {
+        if let Some(state) = display.server.query_keymap().ok().and_then(|cookie| cookie.reply().ok()) {
+            for code in (0..256).filter(|code| state.keys[code / 8] & (1 << (code % 8)) != 0) {
+                if let Some(name) = display.names[code].clone().filter(|name| !names.contains(name)) {
+                    names.push(name);
+                }
+            }
+        }
+        // Ctrl, Alt and Shift come first, as people write shortcuts.
+        names.sort_by_key(|name| ["Ctrl", "Alt", "Shift", "Super"].iter().position(|first| first == name).unwrap_or(9));
+    }
+    (buttons, names, true)
+}
+
+/// The name of an X11 key symbol, for the keys worth showing.
+#[cfg_attr(any(windows, target_os = "macos"), allow(dead_code))]
+fn key_name(symbol: u32) -> Option<String> {
+    Some(match symbol {
+        0x30..=0x39 | 0x41..=0x5A | 0x61..=0x7A => char::from(symbol as u8).to_ascii_uppercase().to_string(),
+        0xFFBE..=0xFFC9 => format!("F{}", symbol - 0xFFBD),
+        _ => match symbol {
+            0xFFE3 | 0xFFE4 => "Ctrl",
+            0xFFE9 | 0xFFEA => "Alt",
+            0xFFE1 | 0xFFE2 => "Shift",
+            0xFFEB | 0xFFEC => "Super",
+            0xFF0D => "Enter",
+            0xFF1B => "Esc",
+            0x20 => "Space",
+            0xFF09 => "Tab",
+            0xFF08 => "Backspace",
+            0xFFFF => "Delete",
+            0xFF51 => "←",
+            0xFF52 => "↑",
+            0xFF53 => "→",
+            0xFF54 => "↓",
+            0xFF50 => "Home",
+            0xFF57 => "End",
+            0xFF55 => "PageUp",
+            0xFF56 => "PageDown",
+            _ => return None,
+        }
+        .to_string(),
+    })
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -133,6 +203,12 @@ pub fn free_name(dir: &Path, name: &str) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn keys_have_names() {
+        let names: Vec<_> = [0x61, 0x35, 0xFFBE, 0xFFC9, 0xFFE4, 0xFF53, 0xFE03].into_iter().map(key_name).collect();
+        assert_eq!(names.iter().map(|n| n.as_deref().unwrap_or("-")).collect::<Vec<_>>(), ["A", "5", "F1", "F12", "Ctrl", "→", "-"]);
+    }
 
     #[test]
     fn folders_are_scanned() {

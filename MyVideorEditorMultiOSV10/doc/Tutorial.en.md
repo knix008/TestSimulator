@@ -93,7 +93,7 @@ Press Space to play it from the start.
 
 ## Next steps
 
-- Open the **Samples** on the start page to see how the 27 transitions, the text styles, green screen, picture in picture and vertical videos are made.
+- Open the **Samples** on the start page to see how the 133 transitions, the text styles, green screen, picture in picture and vertical videos are made.
 - **Record** captures the screen or the camera straight into your project.
 - Select a clip with speech and press **Remove silences** in the **Audio** tab to cut every pause at once. **Reduce noise** and **Clean up voice** make the sound clean.
 - Press the ◆ buttons in the **Clip** tab to add keyframes: position, size, rotation and opacity then change over time.
@@ -101,5 +101,6 @@ Press Space to play it from the start.
 - **Media › Automatic video…** cuts the media you pick into a new video on the beat of the music.
 - **Clip › Follow a movement** makes a text or a mosaic follow an object; **Scenes and beats** cuts to the music.
 - Open the converter, screen recorder, photo editor, player and gallery from the **Tools** menu. The [user's guide](UsersGuide.en.md#tools) describes them.
-- Find free pictures, videos and music in **Online**, and send the finished video to your phone with **File › Share…**.
+- Find free pictures, videos and music in **Online**, and send the finished video to your phone, or to YouTube, Google Drive or Vimeo, with **File › Share…**.
+- Add a narration with the AI voices of **Text to speech…**, and put several videos on one screen with **Clip › Split screen…**.
 - **Settings › Shortcuts** lists every keyboard shortcut.

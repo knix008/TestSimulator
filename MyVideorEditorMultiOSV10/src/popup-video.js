@@ -11,6 +11,7 @@ import { EXPORT_FORMATS, estimateSize, GIF_MAX, outputSize, QUALITIES, RESOLUTIO
 import { AUTO_LENGTHS, AUTO_STYLES } from './domain/autocompose.js';
 import { MUSIC } from './domain/presets.js';
 import { qrSvg } from './domain/qr.js';
+import { VOICE_LANGUAGES, VOICES } from './ai/voice.js';
 import { AI_POPUPS } from './popup-ai.js';
 import { BACKGROUND_POPUPS } from './popup-background.js';
 import { PRINT_POPUPS } from './popup-print.js';
@@ -146,7 +147,7 @@ const newVideoPopup = {
 const ttsPopup = {
   render(h) {
     const p = h.P();
-    const d = draft(h, { text: p.text ?? '', voice: p.voice ?? '', rate: 0 });
+    const d = draft(h, { text: p.text ?? '', voice: p.voice ?? (h.desktop ? '' : 'ai:F1'), rate: 0, language: '', fine: false });
     if (h.desktop && !h.state.voices && !h.state.voicesLoading) {
       h.state.voicesLoading = true;
       h.native.listVoices().then((list) => { h.state.voices = list ?? []; }).catch((error) => { h.state.voices = []; h.state.voiceError = h.native.errorText(error); })
@@ -155,26 +156,30 @@ const ttsPopup = {
     const voices = h.state.voices ?? [];
     const lang = h.L();
     const sorted = [...voices].sort((a, b) => Number(!String(b.lang ?? '').startsWith(lang)) - Number(!String(a.lang ?? '').startsWith(lang)) || String(a.name).localeCompare(String(b.name)));
-    const voiceControl = !h.desktop ? `<span class="muted">${h.escapeHtml(h.t('tts.desktopOnly'))}</span>`
-      : h.state.voicesLoading ? `<span class="muted">${h.escapeHtml(h.t('tts.loading'))}</span>`
-        : fieldSelect(h, 'voice', [['', h.t('tts.defaultVoice')], ...sorted.map((v) => [v.id, `${v.name}${v.lang ? ` (${v.lang})` : ''}`])], d.voice, h.t('tts.voice'));
+    const made = VOICES.map((id) => [`ai:${id}`, `${h.t('tts.aiVoices')} — ${h.t(id[0] === 'F' ? 'tts.woman' : 'tts.man', { n: id[1] })}`]);
+    const system = h.desktop ? [['', h.t('tts.defaultVoice')], ...sorted.map((v) => [v.id, `${v.name}${v.lang ? ` (${v.lang})` : ''}`])] : [];
+    const voiceControl = h.state.voicesLoading ? `<span class="muted">${h.escapeHtml(h.t('tts.loading'))}</span>` : fieldSelect(h, 'voice', [...system, ...made], d.voice, h.t('tts.voice'));
+    const ai = d.voice.startsWith('ai:');
     h.root.innerHTML = h.frame({
       glyph: 'speech', title: h.t('tts.title'),
       body: `<div class="editor">
         <textarea class="tts-text" data-video-field="text" rows="7" placeholder="${h.escapeHtml(h.t('tts.placeholder'))}" aria-label="${h.escapeHtml(h.t('tts.text'))}">${h.escapeHtml(d.text)}</textarea>
         ${h.row('speech', h.t('tts.voice'), voiceControl)}
+        ${ai ? h.row('globe', h.t('tts.language'), fieldSelect(h, 'language', [['', h.t('tts.auto')], ...VOICE_LANGUAGES.map((id) => [id, h.t(`tts.lang.${id}`)])], d.language, h.t('tts.language'))) : ''}
         ${h.row('speed', h.t('tts.rate'), h.numberField('tts:rate', d.rate, -10, 10, 1, '', h.t('tts.rate')))}
+        ${ai ? h.row('sparkles', h.t('tts.quality'), segments(h, 'quality', [['fast', h.t('tts.fast')], ['fine', h.t('tts.fine')]], d.fine ? 'fine' : 'fast')) : ''}
         ${h.state.voiceError ? `<div class="row warn">${h.escapeHtml(h.state.voiceError)}</div>` : ''}
-        <div class="row muted">${h.icon('info')}<span>${h.escapeHtml(h.t('tts.note'))}</span></div>
+        <div class="row muted">${h.icon('info')}<span>${h.escapeHtml(h.t('tts.note'))}${ai ? ` ${h.escapeHtml(h.t('tts.noteAi'))}` : ''}</span></div>
       </div>`,
-      foot: `<span class="muted" id="tts-count">${h.escapeHtml(h.t('tts.count', { count: d.text.length }))}</span><span class="grow"></span>${h.button('close', h.t('common.cancel'), 'close')}${h.button('tts-go', h.t('tts.add'), 'plus', 'primary', '', `data-video="go" ${h.desktop && d.text.trim() ? '' : 'disabled'}`)}`,
+      foot: `<span class="muted" id="tts-count">${h.escapeHtml(h.t('tts.count', { count: d.text.length }))}</span><span class="grow"></span>${h.button('close', h.t('common.cancel'), 'close')}${h.button('tts-go', h.t('tts.add'), 'plus', 'primary', '', `data-video="go" ${d.text.trim() ? '' : 'disabled'}`)}`,
     });
     h.root.querySelector('.tts-text')?.focus();
     h.ready();
   },
   click(target, event, h) {
     const d = h.state.draft;
-    if (target.dataset.video === 'go' && d.text.trim()) return h.close({ text: d.text.trim(), voice: d.voice, rate: d.rate });
+    if (target.dataset.video === 'go' && d.text.trim()) return h.close({ text: d.text.trim(), voice: d.voice, rate: d.rate, language: d.language, fine: d.fine });
+    if (target.dataset.video === 'quality') { d.fine = target.dataset.value === 'fine'; h.render(); }
     return undefined;
   },
   input(target, event, h) {
@@ -183,11 +188,12 @@ const ttsPopup = {
     const count = h.root.querySelector('#tts-count');
     if (count) count.textContent = h.t('tts.count', { count: target.value.length });
     const go = h.root.querySelector('[data-video="go"]');
-    if (go) go.disabled = !h.desktop || !target.value.trim();
+    if (go) go.disabled = !target.value.trim();
   },
   change(target, event, h) {
     const field = target.dataset.videoField;
-    if (field === 'voice') h.state.draft.voice = target.value;
+    if (field === 'voice') { h.state.draft.voice = target.value; h.render(); }
+    if (field === 'language') h.state.draft.language = target.value;
     if (field === 'text') h.state.draft.text = target.value;
   },
   stepper(scope, field, value, h) { if (scope === 'tts') h.state.draft[field] = value; },
@@ -321,12 +327,15 @@ const sharePopup = {
           </div>
         </div>`;
     }
+    const send = `<h3 class="settings-section">${h.icon('uploadVideo')}<span>${h.escapeHtml(t('upload.section'))}</span></h3>
+      <p class="muted small">${h.escapeHtml(t('upload.blurb'))}</p>
+      <div class="share-actions">${(st.services ?? []).map((s) => h.button(`share-to-${s.id}`, s.name, s.icon, '', '', `data-video="upload" data-value="${s.id}" ${file && !busy ? '' : 'disabled'}`)).join('')}${h.button('share-accounts', t('upload.accountsShort'), 'account', '', '', 'data-video="accounts"')}</div>`;
     const pack = `<h3 class="settings-section">${h.icon('packageFile')}<span>${h.escapeHtml(t('share.packageTitle'))}</span></h3>
       <p class="muted small">${h.escapeHtml(t(desktop ? 'share.packageBlurb' : 'share.packageWebBlurb'))}</p>
       <div class="share-actions">${h.button('share-package', t(busy === 'package' ? 'share.packing' : 'share.sendPackage'), 'packageFile', '', '', `data-video="package" ${busy || !st.hasProject ? 'disabled' : ''}`)}</div>`;
     h.root.innerHTML = h.frame({
       glyph: 'share', title: t('share.title'),
-      body: `<div class="share-view">${fileRow}${main}${st.error ? `<p class="share-error" role="alert">${h.icon('warning')}<span>${h.escapeHtml(st.error)}</span></p>` : ''}${pack}</div>`,
+      body: `<div class="share-view">${fileRow}${main}${st.error ? `<p class="share-error" role="alert">${h.icon('warning')}<span>${h.escapeHtml(st.error)}</span></p>` : ''}${send}${pack}</div>`,
       foot: `<span class="grow"></span>${h.button('close', t('common.close'), 'check', 'primary')}`,
     });
     h.fitHeight?.();
@@ -335,7 +344,8 @@ const sharePopup = {
   click(target, event, h) {
     const what = target.dataset.video;
     if (what === 'export') { h.action('share-export'); return h.close(null); }
-    if (['start', 'stop', 'copy', 'folder', 'web', 'package'].includes(what)) return h.action(`share-${what}`);
+    if (['start', 'stop', 'copy', 'folder', 'web', 'package', 'accounts'].includes(what)) return h.action(`share-${what}`);
+    if (what === 'upload') return h.action('share-upload', { service: target.dataset.value });
     return undefined;
   },
   message(message, h) {

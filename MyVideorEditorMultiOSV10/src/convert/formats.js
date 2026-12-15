@@ -27,7 +27,7 @@ export const VIDEO_CODECS = {
   apng: { name: 'APNG', encoder: 'apng', hardware: [], quality: 'none', pixel: 'rgba' },
   webp: { name: 'WebP', encoder: 'libwebp_anim', hardware: [], quality: 'webp', pixel: 'yuva420p' },
   ffv1: { name: 'FFV1', encoder: 'ffv1', hardware: [], quality: 'none', pixel: '' },
-  raw: { name: 'YUV 4:2:0', encoder: 'rawvideo', hardware: [], quality: 'none' },
+  raw: { name: 'YUV 4:2:0', encoder: 'wrapped_avframe', hardware: [], quality: 'none' },
 };
 
 export const AUDIO_CODECS = {

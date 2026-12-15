@@ -14,14 +14,23 @@ tauri-build = { version = "2", features = [] }
 
 [dependencies]
 base64 = "0.22"
+# Disc images (DVD-Video with menus, data); also runs in the browser.
+myvideoeditor-disc = { path = "disc" }
+# TLS by "ring": the default of rustls needs CMake to build.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+ureq = { version = "3", default-features = false, features = ["rustls-no-provider", "rustls-webpki-roots", "gzip"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 tauri = { version = "2", features = ["protocol-asset"] }
 tauri-plugin-dialog = "2"
-ureq = "3"
+tauri-plugin-global-shortcut = "2"
 
 # Camera and microphone for recording without a prompt (permissions.rs). Both are already part of
 # the build through tauri; the versions match Cargo.lock.
+# The direction of a resize by the window's edge (tauri does not pass this type on).
+[target.'cfg(not(windows))'.dependencies]
+tauri-runtime = "2"
+
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
 windows-core = "0.62"
@@ -30,6 +39,8 @@ windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gd
 
 [target.'cfg(target_os = "linux")'.dependencies]
 webkit2gtk = { version = "2.0", features = ["v2_4"] }
+# The buttons and keys held down, for the recorder (desk.rs).
+x11rb = "0.13"
 
 [dev-dependencies]
 tempfile = "3"

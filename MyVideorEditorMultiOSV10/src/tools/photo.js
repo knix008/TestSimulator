@@ -11,7 +11,8 @@ import { graphicGroups, SHAPE_CATEGORIES, STICKER_CATEGORIES } from '../domain/p
 import { EFFECT_CATEGORIES, LOOK_CATEGORIES } from '../domain/presets-looks.js';
 import { TEXT_CATEGORIES } from '../domain/presets-text.js';
 import { backgroundById, BACKGROUNDS, EFFECTS, EXTRA_EFFECTS, FILTERS, SHADER_EFFECTS, SHAPES, STICKERS, TEXT_STYLES, textStyleById } from '../domain/presets.js';
-import { colourPhoto, cutOutSubject, eraseObject, imageOf, MAX_PIXELS, toCanvas, upscalePhoto } from '../ai/photo.js';
+import { enlarge } from '../ai/video.js';
+import { colourPhoto, cutOutSubject, eraseObject, imageOf, MAX_PIXELS, toCanvas } from '../ai/photo.js';
 import { t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { drawCollage, drawPhoto, frameBox, FRAMES, objectSize, virtualSheet } from '../render/photo.js';
@@ -211,7 +212,7 @@ export default class Photo extends Tool {
     const { base, cutFrom } = this.s;
     if (base.width * base.height * scale * scale > MAX_PIXELS) { this.app.notify('error', t('photo.tooLarge')); return undefined; }
     return this.smart('upscale', 'upscale', async (o) => {
-      const big = await upscalePhoto(base, scale, o);
+      const big = await enlarge(base, scale, o);
       return { base: big, cutFrom: cutFrom ? copyOf(cutFrom, big.width, big.height) : null };
     });
   }
@@ -433,7 +434,7 @@ export default class Photo extends Tool {
   side_restore() {
     const r = this.restore;
     const note = (key) => `<p class="tk-note">${e(t(key))}</p>`;
-    return section(t('photo.upscale'), 'upscale', `${note('photo.upscaleNote')}<div class="ph-stack">${[1, 2, 4].map((n) => btn('upscale', ['sparkles', 'zoomIn', 'fullscreen'][n >> 1], t(`photo.upscale${n}`), { value: n })).join('')}</div>`, { id: 'upscale' })
+    return section(t('photo.upscale'), 'upscale', `${note('photo.upscaleNote')}<div class="ph-stack">${[1, 2, 4, 8].map((n) => btn('upscale', ['sparkles', 'zoomIn', 'fullscreen', '', 'aiUpscale'][n >> 1], t(`photo.upscale${n}`), { value: n })).join('')}</div>`, { id: 'upscale' })
       + section(t('photo.denoise'), 'denoise', `${row(t('photo.strength'), slider('restore.denoise', r.denoise, 5, 100))}<div class="ph-stack">${btn('denoise', 'check', t('photo.apply'))}</div>`, { id: 'denoise' })
       + section(t('photo.deblur'), 'fxSharpen', `${row(t('photo.strength'), slider('restore.deblur', r.deblur, 5, 100))}<div class="ph-stack">${btn('deblur', 'check', t('photo.apply'))}</div>`, { id: 'deblur' })
       + section(t('photo.old'), 'restorePhoto', `${note('photo.oldNote')}${row(t('photo.scratches'), slider('restore.scratches', r.scratches, 0, 100))}${row(t('photo.noise'), slider('restore.noise', r.noise, 0, 100))}${row(t('photo.freshColour'), toggle('restore.colour', r.colour, t('photo.freshColour')))}<div class="ph-stack">${btn('old', 'check', t('photo.apply'))}</div>`, { id: 'old' })

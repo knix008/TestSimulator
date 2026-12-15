@@ -5,8 +5,12 @@
 import { engine } from '../convert/engine.js';
 import { convertSteps, optionsWith } from '../convert/args.js';
 import { canRecord, canRecordScreen, recordingExt, recordingType } from '../media/recorder.js';
+import { hideKey, liveAddress, liveFor, LIVE_HEIGHTS, LIVE_KBPS, liveOutput, liveService, liveServices } from '../media/live.js';
+import { nextStart, REPEATS } from '../domain/schedule.js';
 import { stitchPlan } from '../domain/stitch.js';
+import { holdShortcuts, SHORTCUT_KEYS } from '../platform/shortcuts.js';
 import * as native from '../platform/native.js';
+import { getCurrentWindow } from '../platform/tauriapi.js';
 import { formatBytes, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { pointerDrag } from '../ui/dom.js';
@@ -15,6 +19,8 @@ import { btn, clock, download, e, emptyState, number, resultPath, row, saveResul
 const DEFAULTS = {
   what: 'screen', system: true, mic: true, micId: '', camera: false, cameraId: '', cameraShape: 'circle', cameraSize: 24, cameraPlace: 'br', fps: 30, quality: 'high', format: 'webm',
   pointer: false, clicks: false, keys: false, pointerColor: '#facc15', noise: true, separate: false, countdown: 3, timed: false, startAt: '', minutes: 0, maxMb: 0, screen: 0,
+  repeat: 'once', days: [1, 2, 3, 4, 5], game: false, before: null, hide: false, hot: true, hotRecord: 'F9', hotPause: 'F10', hotShot: 'F8',
+  live: false, liveService: 'youtube', liveServer: '', liveKbps: 4500, liveHeight: 720, liveSave: true,
 };
 const BITS = { low: 2.5, medium: 5, high: 10, top: 24 };
 const PLACES = { tl: [0, 0], tr: [1, 0], bl: [0, 1], br: [1, 1] };
@@ -27,6 +33,7 @@ export default class ScreenRecorder extends Tool {
     super(app, host, params);
     this.o = { ...DEFAULTS, ...(app.settings().tools.recorder ?? {}), timed: false };
     if (!canRecordScreen() && this.o.what === 'screen') this.o.what = app.desktop ? 'grab' : 'camera';
+    if (!liveServices(app.desktop).some((s) => s.id === this.o.liveService)) this.o.liveService = liveServices(app.desktop)[0].id;
     this.devices = { audio: [], video: [] };
     this.streams = [];
     this.crop = null;
@@ -41,8 +48,11 @@ export default class ScreenRecorder extends Tool {
 
   open(params) { if (params.what) { this.o.what = params.what; this.render(); } }
   get busy() { return ['recording', 'paused', 'saving', 'waiting'].includes(this.phase); }
+  get repeats() { return this.o.timed && this.o.startAt && this.o.repeat !== 'once'; }
   status() { return this.phase === 'recording' ? [['recordDot', t('status.recording')]] : []; }
   key(event) {
+    // Held by the system: they arrive from there (holdKeys).
+    if (this.held && !this.held.failed.length && [this.o.hotRecord, this.o.hotPause, this.o.hotShot].includes(event.key)) return true;
     if (event.key === 'F9') { if (this.phase === 'ready') this.on_start(); else if (this.busy) this.on_stop(); return true; }
     if (event.key === 'F10' && ['recording', 'paused'].includes(this.phase)) { this.on_pause(); return true; }
     if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'z' && this.strokes.length) { this.strokes.pop(); return true; }
@@ -59,13 +69,49 @@ export default class ScreenRecorder extends Tool {
   option(key, value, element, live = false) {
     if (key.startsWith('pen.')) { this.pen[key.slice(4)] = value; return; }
     if (key === 'what' && this.phase !== 'idle') this.release();
-    this.o[key] = ['fps', 'cameraSize', 'countdown', 'minutes', 'maxMb', 'screen'].includes(key) ? Number(value) : value;
+    if (key === 'game') this.gameMode(value);
+    else if (key.startsWith('day.')) { const day = Number(key.slice(4)); this.o.days = value ? [...new Set([...this.o.days, day])].sort() : this.o.days.filter((d) => d !== day); }
+    else if (key === 'liveKey') { const { services } = this.app.settings(); this.app.updateSettings({ services: { ...services, liveKeys: { ...services.liveKeys, [this.o.liveService]: String(value).trim() } } }, { quiet: true }); return; }
+    else this.o[key] = ['fps', 'cameraSize', 'countdown', 'minutes', 'maxMb', 'screen', 'liveKbps', 'liveHeight'].includes(key) ? Number(value) : value;
     if (live) return;
     this.app.updateSettings({ tools: { ...this.app.settings().tools, recorder: { ...this.o, timed: false } } }, { quiet: true });
     // What is shown changes with these: the devices are asked again.
-    if (['camera', 'cameraId', 'micId', 'mic', 'system', 'noise', 'fps'].includes(key) && this.phase === 'ready' && this.o.what !== 'grab') this.changed = true;
-    if (['pointer', 'clicks', 'keys'].includes(key)) this.watchInput();
+    if (['camera', 'cameraId', 'micId', 'mic', 'system', 'noise', 'fps', 'game'].includes(key) && this.phase === 'ready' && this.o.what !== 'grab') this.changed = true;
+    if (['pointer', 'clicks', 'keys', 'game'].includes(key)) this.watchInput();
+    if (key.startsWith('hot')) this.holdKeys();
     this.render();
+  }
+
+  /** For games: every frame, the best quality, nothing drawn over the picture and the app out of the way. */
+  gameMode(on) {
+    const { o } = this;
+    if (on) {
+      const before = Object.fromEntries(['fps', 'quality', 'pointer', 'clicks', 'keys', 'hide', 'hot'].map((k) => [k, o[k]]));
+      Object.assign(o, { before, game: true, fps: 60, quality: 'top', pointer: false, clicks: false, keys: false, hide: true, hot: true });
+      this.pen.on = false;
+    } else Object.assign(o, o.before ?? {}, { before: null, game: false });
+  }
+
+  /** The shortcuts work in every program while the recorder is ready or records. */
+  async holdKeys() {
+    const wanted = this.app.desktop && this.o.hot && this.phase !== 'idle';
+    const turn = this.holding = (this.holding ?? Promise.resolve()).then(async () => {
+      await this.held?.release();
+      this.held = null;
+      if (!wanted || this.gone) return;
+      const { hotRecord: record, hotPause: pause, hotShot: shot } = this.o;
+      const held = await holdShortcuts({ record, pause, shot }, (name) => this.pressed(name));
+      this.held = held;
+      if (held.failed.length) this.app.notify('error', t('recorder.hotTaken', { keys: held.failed.map((name) => ({ record, pause, shot })[name]).join(', ') }));
+    }).catch(() => {});
+    await turn;
+  }
+
+  pressed(name) {
+    if (name === 'record') return this.phase === 'ready' ? this.run('start') : this.run('stop');
+    if (name === 'pause' && ['recording', 'paused'].includes(this.phase) && !this.grabbing) return this.run('pause');
+    if (name === 'shot' && this.canvas && ['ready', 'recording', 'paused'].includes(this.phase)) return this.run('shot');
+    return undefined;
   }
 
   // ───────────────────────── the sources
@@ -79,6 +125,7 @@ export default class ScreenRecorder extends Tool {
     try {
       if (o.what === 'screen') {
         this.screen = this.keep(await md.getDisplayMedia({ video: { frameRate: { ideal: o.fps }, cursor: 'always' }, audio: o.system ? { echoCancellation: false, noiseSuppression: false, autoGainControl: false } : false }));
+        if (o.game) this.screen.getVideoTracks()[0].contentHint = 'motion';
         this.screen.getVideoTracks()[0].addEventListener('ended', () => { if (this.busy) this.on_stop(); else this.release(); });
       }
       if (o.what === 'camera' || (o.what === 'screen' && o.camera)) this.camera = this.keep(await md.getUserMedia({ video: camAsk }));
@@ -94,19 +141,21 @@ export default class ScreenRecorder extends Tool {
     this.listDevices();
     this.render();
     await this.startStage();
+    await this.holdKeys();
   }
 
   keep(stream) { this.streams.push(stream); return stream; }
 
   release() {
     clearInterval(this.watch);
-    clearTimeout(this.alarm);
+    clearInterval(this.alarm);
     this.ticker?.terminate();
     this.ticker = null;
     for (const s of this.streams) for (const track of s.getTracks()) track.stop();
     this.streams = [];
     this.audio?.close().catch(() => {});
     Object.assign(this, { audio: null, screen: null, camera: null, mic: null, screenVideo: null, cameraVideo: null, crop: null, phase: 'idle', strokes: [], input: null, shots: null });
+    this.holdKeys();
     this.render();
   }
 
@@ -317,6 +366,8 @@ export default class ScreenRecorder extends Tool {
     if (meter && this.analyser) { this.analyser.getByteTimeDomainData(this.levels); meter.style.width = `${Math.min(100, (Math.max(...this.levels) - 128) * 1.6)}%`; }
     const time = this.$('.rc-time');
     if (time && this.busy) time.textContent = clock(this.elapsed());
+    const line = this.$('.rc-live span');
+    if (line) line.textContent = this.liveText();
   }
 
   bindStage() {
@@ -360,17 +411,8 @@ export default class ScreenRecorder extends Tool {
   async on_start() {
     if (this.changed) await this.on_prepare();
     if (this.phase !== 'ready') return;
-    if (this.o.timed && this.o.startAt) {
-      const [h, m] = this.o.startAt.split(':').map(Number);
-      const when = new Date();
-      when.setHours(h, m, 0, 0);
-      if (when <= new Date()) when.setDate(when.getDate() + 1);
-      this.startsAt = when;
-      this.phase = 'waiting';
-      this.render();
-      this.alarm = setTimeout(() => this.begin(), when - Date.now());
-      return;
-    }
+    if (this.o.live) this.checkLive();
+    if (this.o.timed && this.o.startAt) { this.arm(); return; }
     for (let n = this.o.countdown; n > 0; n -= 1) {
       this.phase = 'counting';
       this.count = n;
@@ -381,7 +423,22 @@ export default class ScreenRecorder extends Tool {
     await this.begin();
   }
 
+  /** Waits for the next start. The clock is read again and again: a computer that slept starts late, not never. */
+  arm() {
+    this.startsAt = nextStart({ at: this.o.startAt, repeat: this.o.repeat, days: this.o.days });
+    if (!this.startsAt) return;
+    this.phase = 'waiting';
+    this.render();
+    clearInterval(this.alarm);
+    this.alarm = setInterval(() => {
+      if (Date.now() < this.startsAt) return;
+      clearInterval(this.alarm);
+      if (this.phase === 'waiting') this.begin().catch((error) => { this.release(); this.app.showError('error.command', error, this.title()); });
+    }, 500);
+  }
+
   async begin() {
+    if (this.o.hide && this.app.desktop) await getCurrentWindow().minimize().catch(() => {});
     if (this.o.what === 'grab') { await this.grabStart(); return; }
     const { o } = this;
     this.phase = 'recording';
@@ -390,15 +447,53 @@ export default class ScreenRecorder extends Tool {
     const picture = o.what === 'audio' ? [] : this.needsCanvas() || !this.base()?.srcObject ? this.canvas.captureStream(o.fps).getVideoTracks() : this.base().srcObject.getVideoTracks();
     const stream = new MediaStream([...picture, ...audio]);
     this.mimeType = recordingType(picture.length > 0);
-    this.main = this.recorderOf(stream, { mimeType: this.mimeType, videoBitsPerSecond: BITS[o.quality] * 1e6, audioBitsPerSecond: 192_000 });
+    const keep = !o.live || o.liveSave || !picture.length;
+    this.main = !keep ? null : this.recorderOf(stream, { mimeType: this.mimeType, videoBitsPerSecond: BITS[o.quality] * 1e6, audioBitsPerSecond: 192_000 });
     this.voice = o.separate && this.mic && picture.length ? this.recorderOf(new MediaStream(this.mic.getAudioTracks().map((x) => x.clone())), { mimeType: recordingType(false), audioBitsPerSecond: 192_000 }) : null;
     Object.assign(this, { startedAt: performance.now(), pausedAt: 0, pausedFor: 0 });
     this.limit = setInterval(() => {
       if (this.phase !== 'recording') return;
-      if ((o.timed && o.minutes && this.elapsed() >= o.minutes * 60) || (o.timed && o.maxMb && this.main.size >= o.maxMb * 1e6)) this.on_stop();
+      if ((o.timed && o.minutes && this.elapsed() >= o.minutes * 60) || (o.timed && o.maxMb && (this.main?.size ?? 0) >= o.maxMb * 1e6)) this.run('stop');
     }, 250);
     this.render();
+    if (o.live && picture.length) await this.goLive(stream);
   }
+
+  // ───────────────────────── live
+
+  liveOptions() {
+    const { o } = this;
+    const service = liveService(o.liveService);
+    return { service, server: service.server || o.liveServer, key: this.app.settings().services.liveKeys[service.id] ?? '', kbps: o.liveKbps, height: o.liveHeight, fps: o.fps };
+  }
+
+  /** What is missing is said before the recording starts. */
+  checkLive() {
+    const { service, server, key } = this.liveOptions();
+    if (!server.trim()) throw new Error(t('live.noServer'));
+    if (service.server && !key) throw new Error(t('live.noKey'));
+    if (this.o.what === 'grab' && service.kind !== 'rtmp') throw new Error(t('live.grabRtmp'));
+    if (service.kind === 'rtmp') liveAddress(server, key);
+  }
+
+  async goLive(stream) {
+    const { service, ...options } = this.liveOptions();
+    this.onAir = liveFor(service.kind, { ...options, stream, custom: this.app.settings().ffmpegPath, onState: (state, detail) => this.liveState(state, detail) });
+    try { await this.onAir.start(); } catch (error) { this.onAir = null; this.liveState('failed', { message: hideKey(error.message, options.key) }); }
+  }
+
+  liveState(state, { message = '', kbps = 0 } = {}) {
+    const changed = this.air?.state !== state;
+    this.air = { state, kbps, message };
+    if (state === 'failed') {
+      this.app.notify('error', t('live.failed', { message: message || '—' }));
+      // Nothing is recorded either: there is no point in going on.
+      if (!this.main && this.phase === 'recording' && !this.grabbing) { this.onAir = null; this.run('stop'); return; }
+    }
+    if (changed && this.phase !== 'idle') this.render();
+  }
+
+  liveText() { return this.air ? `${t(`live.state.${this.air.state}`)}${this.air.state === 'live' && this.air.kbps ? ` · ${(this.air.kbps / 1000).toFixed(1)} Mbps` : ''}` : ''; }
 
   recorderOf(stream, options) {
     const recorder = new MediaRecorder(stream, options);
@@ -409,17 +504,19 @@ export default class ScreenRecorder extends Tool {
     return entry;
   }
 
-  /** The computer's sound and the microphone, mixed into one track. */
+  /** The computer's sound and the microphone, mixed into one track. Also a single one goes through the
+   *  mixer: a computer that plays nothing sends nothing, and the recorder would wait for it in vain. */
   audioTracks() {
     const list = [this.screen, this.mic].filter((s) => s?.getAudioTracks().length);
     if (!list.length) return [];
-    if (list.length === 1) return list[0].getAudioTracks();
+    this.audio.resume().catch(() => {});
     const out = this.audio.createMediaStreamDestination();
     for (const s of list) this.audio.createMediaStreamSource(s).connect(out);
     return out.stream.getAudioTracks();
   }
 
   on_pause() {
+    if (!this.main) return;
     const all = [this.main, this.voice].filter(Boolean);
     if (this.phase === 'recording') { for (const x of all) x.recorder.pause(); this.pausedAt = performance.now(); this.phase = 'paused'; } else {
       for (const x of all) x.recorder.resume();
@@ -431,24 +528,36 @@ export default class ScreenRecorder extends Tool {
   }
 
   async on_stop() {
-    if (this.phase === 'counting' || this.phase === 'waiting') { clearTimeout(this.alarm); this.phase = 'ready'; this.render(); return; }
+    if (this.phase === 'counting' || this.phase === 'waiting') { clearInterval(this.alarm); this.phase = 'ready'; this.render(); return; }
     if (this.grabbing) { await native.invoke('ffmpeg_stop', { job: this.grabbing, finish: true }); return; }
     if (!['recording', 'paused'].includes(this.phase)) return;
     clearInterval(this.limit);
     const seconds = this.elapsed();
     const { main, voice } = this;
+    const wasHidden = this.o.hide && this.app.desktop;
     this.phase = 'saving';
     this.render();
+    const live = this.onAir?.stop().catch(() => {});
+    this.onAir = null;
     for (const x of [main, voice].filter(Boolean)) if (x.recorder.state !== 'inactive') x.recorder.stop();
     this.main = null;
     this.voice = null;
     this.startedAt = 0;
     try {
-      await this.save(await main.done, seconds);
+      if (main) await this.save(await main.done, seconds);
       if (voice) await this.saveAs(await voice.done, `${t('recorder.voiceName')}-${stamp()}.weba`, 'audio', seconds);
+      await live;
     } finally {
-      this.release();
+      this.after(wasHidden);
     }
+  }
+
+  /** The recording is over: a repeated one waits for its next time, otherwise everything is let go. */
+  after(wasHidden) {
+    this.air = null;
+    if (this.repeats && !this.gone && (this.grabImage || this.streams.every((s) => s.getTracks().every((x) => x.readyState === 'live')))) { this.phase = 'ready'; this.arm(); return; }
+    this.release();
+    if (wasHidden) getCurrentWindow().unminimize().catch(() => {});
   }
 
   /** Writes the recording: as recorded, or turned into the wanted format by FFmpeg. */
@@ -532,16 +641,19 @@ export default class ScreenRecorder extends Tool {
     const mic = mics[0];
     const sound = !mic ? [] : { windows: ['-f', 'dshow', '-i', `audio=${mic.id}`], macos: ['-f', 'avfoundation', '-i', `:${mic.id}`], linux: ['-f', 'pulse', '-i', mic.id] }[this.platform()];
     const path = await resultPath(this.app, `${t('recorder.screenName')}-${stamp()}.mkv`, 'video');
+    const air = o.live ? this.liveOptions() : null;
+    if (air) this.air = { state: 'live', kbps: 0 };
     this.grabbing = `grab${Date.now()}`;
     Object.assign(this, { phase: 'recording', startedAt: performance.now(), pausedAt: 0, pausedFor: 0 });
     this.render();
     try {
       await native.invoke('ffmpeg_run', {
         job: this.grabbing, custom: this.app.settings().ffmpegPath,
-        args: [...args, ...sound, ...(filter ? ['-vf', filter] : []), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', ...(sound.length ? ['-c:a', 'aac', '-b:a', '192k'] : []), ...(o.timed && o.minutes ? ['-t', String(o.minutes * 60)] : []), '-f', 'matroska', path],
+        args: [...args, ...sound, ...(air && !sound.length ? ['-f', 'lavfi', '-i', 'anullsrc=r=44100:cl=stereo'] : []), ...(air ? ['-map', '0:v', ...(sound.length ? ['-map', '1:a'] : [])] : []), ...(filter ? ['-vf', filter] : []), '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '20', '-pix_fmt', 'yuv420p', ...(sound.length ? ['-c:a', 'aac', '-b:a', '192k'] : []), ...(o.timed && o.minutes ? ['-t', String(o.minutes * 60)] : []), ...(o.timed && o.maxMb ? ['-fs', String(o.maxMb * 1e6)] : []), '-f', 'matroska', path,
+          ...(air ? ['-map', '0:v', '-map', '1:a', ...(o.timed && o.minutes ? ['-t', String(o.minutes * 60)] : []), ...liveOutput({ ...air, filter }, liveAddress(air.server, air.key))] : [])],
       });
       await this.remember({ name: path.split(/[\\/]/).pop(), path }, 'video', this.elapsed());
-    } finally { this.grabbing = null; this.startedAt = 0; this.grabImage = null; this.release(); }
+    } catch (error) { throw air ? new Error(hideKey(native.errorText(error), air.key), { cause: error }) : error; } finally { this.grabbing = null; this.startedAt = 0; if (!this.repeats) this.grabImage = null; this.after(o.hide && this.app.desktop); }
   }
 
   // ───────────────────────── screenshots
@@ -617,9 +729,9 @@ export default class ScreenRecorder extends Tool {
       actions: live && picture ? `${btn('shot', 'snapshot', t('recorder.shot'), { disabled: phase === 'saving' })}${btn('copyShot', 'copy', t('recorder.copyShot'), { disabled: phase === 'saving' })}${o.what === 'screen' ? btn('long', 'longShot', t(this.shots ? 'recorder.longStop' : 'recorder.long'), { active: Boolean(this.shots), disabled: going }) : ''}` : '',
       stage: stage + this.resultsHtml(),
       side: `<div class="tk-tabs rc-what">${seg('what', what, o.what)}</div>${this.sideHtml()}`,
-      foot: `<span class="rc-time ${going ? 'on' : ''}">${clock(this.elapsed())}</span><span class="rc-meter" title="${e(t('recorder.level'))}">${icon('recordMic')}<i><b></b></i></span>${this.shots ? `<span class="rc-shots">${e(t('recorder.longCount', { count: this.shots.length }))}</span>` : ''}<span class="grow"></span>
-        ${live && !this.busy ? btn('release', 'close', t('recorder.release')) : ''}${going && !this.grabbing ? btn('pause', phase === 'paused' ? 'play' : 'pause', t(phase === 'paused' ? 'recorder.resume' : 'recorder.pause')) : ''}
-        ${going || phase === 'counting' || phase === 'waiting' ? btn('stop', 'stop', t(going ? 'recorder.stop' : 'confirm.cancel'), { danger: true }) : live ? btn('start', 'recordDot', t(this.o.timed && this.o.startAt ? 'recorder.arm' : 'recorder.start'), { primary: true, disabled: phase === 'saving' }) : btn('prepare', 'recordScreen', t(`recorder.prepare.${o.what}`), { primary: true })}`,
+      foot: `<span class="rc-time ${going ? 'on' : ''}">${clock(this.elapsed())}</span><span class="rc-meter" title="${e(t('recorder.level'))}">${icon('recordMic')}<i><b></b></i></span>${this.air ? `<span class="rc-live ${this.air.state}">${icon('liveStream')}<span>${e(this.liveText())}</span></span>` : ''}${this.shots ? `<span class="rc-shots">${e(t('recorder.longCount', { count: this.shots.length }))}</span>` : ''}<span class="grow"></span>
+        ${live && !this.busy ? btn('release', 'close', t('recorder.release')) : ''}${going && this.main ? btn('pause', phase === 'paused' ? 'play' : 'pause', t(phase === 'paused' ? 'recorder.resume' : 'recorder.pause')) : ''}
+        ${going || phase === 'counting' || phase === 'waiting' ? btn('stop', 'stop', t(going ? 'recorder.stop' : 'confirm.cancel'), { danger: true }) : live ? btn('start', 'recordDot', t(this.o.timed && this.o.startAt ? 'recorder.arm' : o.live ? 'live.start' : 'recorder.start'), { primary: true, disabled: phase === 'saving' }) : btn('prepare', 'recordScreen', t(`recorder.prepare.${o.what}`), { primary: true })}`,
     });
     if (live) this.bindStage();
     this.app.renderStatus();
@@ -644,14 +756,29 @@ export default class ScreenRecorder extends Tool {
         ${row(t('recorder.pointer'), toggle('pointer', o.pointer, t('recorder.pointer')))}${o.pointer ? row(t('recorder.penColor'), `<input type="color" data-opt="pointerColor" value="${o.pointerColor}" />`) : ''}
         ${row(t('recorder.clicks'), toggle('clicks', o.clicks, t('recorder.clicks')))}${row(t('recorder.keys'), toggle('keys', o.keys, t('recorder.keys')))}
         ${screens.length > 1 ? row(t('recorder.which'), select('screen', screens, o.screen, { glyph: 'tv' })) : ''}<p class="tk-note">${e(t('recorder.showNote'))}</p>` : `<p class="tk-note">${e(t('recorder.desktopOnly'))}</p>`, { id: 'show', open: this.app.desktop });
-    return (grab ? section(t('recorder.grab'), 'engine', `${screens.length ? row(t('recorder.which'), select('screen', screens, o.screen, { glyph: 'tv' })) : ''}<p class="tk-note">${e(t('recorder.grabNote'))}</p>`, { id: 'grab' }) : '') + sound + camera + show
+    const game = o.what !== 'screen' ? '' : section(t('recorder.game'), 'gameMode', `
+        ${row(t('recorder.gameOn'), toggle('game', o.game, t('recorder.gameOn')))}<p class="tk-note">${e(t('recorder.gameNote'))}</p>`, { id: 'game' });
+    const shortcuts = !this.app.desktop ? '' : section(t('recorder.hot'), 'keyboard', `
+        ${row(t('recorder.hotOn'), toggle('hot', o.hot, t('recorder.hotOn')))}${row(t('recorder.hide'), toggle('hide', o.hide, t('recorder.hide')))}
+        ${o.hot ? [['hotRecord', 'recordDot'], ['hotPause', 'pause'], ['hotShot', 'snapshot']].map(([key, glyph]) => row(t(`recorder.${key}`), select(key, SHORTCUT_KEYS.map((k) => [k, k]), o[key], { glyph }))).join('') : ''}<p class="tk-note">${e(t('recorder.hotNote'))}</p>`, { id: 'hot', open: false });
+    const service = liveService(o.liveService);
+    const live = o.what === 'audio' ? '' : section(t('live.title'), 'liveStream', `
+        ${row(t('live.on'), toggle('live', o.live, t('live.on')))}
+        ${!o.live ? '' : `${row(t('live.service'), select('liveService', liveServices(this.app.desktop).map((s) => [s.id, s.server ? s.name : t(`live.own.${s.id}`)]), o.liveService, { glyph: 'liveStream' }))}
+        ${service.server ? '' : row(t('live.server'), text('liveServer', o.liveServer, { placeholder: service.kind === 'rtmp' ? 'rtmp://…' : 'https://…' }))}
+        ${row(t('live.key'), text('liveKey', this.app.settings().services.liveKeys[service.id] ?? '', { type: 'password' }))}
+        ${row(t('live.height'), select('liveHeight', LIVE_HEIGHTS.map((h) => [h, `${h}p`]), o.liveHeight, { glyph: 'tv' }))}
+        ${row(t('live.kbps'), select('liveKbps', LIVE_KBPS.map((k) => [k, `${k / 1000} Mbps`]), o.liveKbps, { glyph: 'speed' }))}
+        ${grab ? '' : row(t('live.save'), toggle('liveSave', o.liveSave, t('live.save')))}`}<p class="tk-note">${e(t(this.app.desktop ? 'live.note' : 'live.noteWeb'))}</p>`, { id: 'live', open: o.live });
+    return (grab ? section(t('recorder.grab'), 'engine', `${screens.length ? row(t('recorder.which'), select('screen', screens, o.screen, { glyph: 'tv' })) : ''}<p class="tk-note">${e(t('recorder.grabNote'))}</p>`, { id: 'grab' }) : '') + game + sound + camera + show + live
       + section(t('recorder.quality'), 'sparkles', `
         ${grab ? '' : row(t('converter.container'), select('format', (o.what === 'audio' ? [['webm', t('recorder.asRecorded')], ['mp4', 'M4A'], ['gif', 'MP3'], ['mkv', 'FLAC']] : [['webm', 'WebM'], ['mp4', 'MP4'], ['mkv', 'MKV'], ['gif', 'GIF']]), o.format, { glyph: 'file' }))}
         ${o.what === 'audio' ? '' : `${row(t('converter.fps'), select('fps', [5, 10, 15, 24, 30, 50, 60].map((f) => [f, `${f} fps`]), o.fps, { glyph: 'speed' }))}${grab ? '' : row(t('converter.quality'), select('quality', Object.keys(BITS).map((q) => [q, `${t(`recorder.quality.${q}`)} (${BITS[q]} Mbps)`]), o.quality, { glyph: 'sparkles' }))}`}
         ${row(t('recorder.countdown'), select('countdown', [0, 3, 5, 10].map((n) => [n, n ? t('video.seconds', { n }) : t('video.off')]), o.countdown, { glyph: 'clock' }))}`, { id: 'quality' })
       + section(t('recorder.schedule'), 'schedule', `
         ${row(t('recorder.timed'), toggle('timed', o.timed, t('recorder.timed')))}
-        ${o.timed ? `${row(t('recorder.startAt'), text('startAt', o.startAt, { type: 'time' }))}${row(t('recorder.minutes'), `${number('minutes', o.minutes, { max: 1440 })}<em>${e(t('recorder.min'))}</em>`)}${row(t('recorder.maxMb'), `${number('maxMb', o.maxMb, { max: 100000 })}<em>MB</em>`)}<p class="tk-note">${e(t('recorder.timedNote'))}</p>` : ''}`, { id: 'schedule', open: false });
+        ${o.timed ? `${row(t('recorder.startAt'), text('startAt', o.startAt, { type: 'time' }))}${row(t('recorder.repeat'), select('repeat', REPEATS.map((r) => [r, t(`recorder.repeat.${r}`)]), o.repeat, { glyph: 'repeatWeekly' }))}
+        ${o.repeat === 'weekly' ? `<div class="rc-days">${[1, 2, 3, 4, 5, 6, 0].map((d) => `<label class="rc-day"><input type="checkbox" data-opt="day.${d}" ${o.days.includes(d) ? 'checked' : ''} /><span>${e(t(`recorder.day.${d}`))}</span></label>`).join('')}</div>` : ''}${row(t('recorder.minutes'), `${number('minutes', o.minutes, { max: 1440 })}<em>${e(t('recorder.min'))}</em>`)}${row(t('recorder.maxMb'), `${number('maxMb', o.maxMb, { max: 100000 })}<em>MB</em>`)}<p class="tk-note">${e(t('recorder.timedNote'))}</p>` : ''}`, { id: 'schedule', open: false }) + shortcuts;
   }
 
   resultsHtml() {
@@ -661,7 +788,7 @@ export default class ScreenRecorder extends Tool {
   }
 
   drop(sources) { return this.app.openTool('converter', { sources }); }
-  destroy() { clearInterval(this.limit); clearInterval(this.longTimer); if (this.grabbing) native.invoke('ffmpeg_stop', { job: this.grabbing, finish: true }); this.release(); super.destroy(); }
+  destroy() { this.gone = true; this.onAir?.stop().catch(() => {}); clearInterval(this.limit); clearInterval(this.longTimer); if (this.grabbing) native.invoke('ffmpeg_stop', { job: this.grabbing, finish: true }); this.release(); super.destroy(); }
 }
 
 const equal = (a, b) => { for (let i = 0; i < a.length; i += 64) if (a[i] !== b[i]) return false; return true; };

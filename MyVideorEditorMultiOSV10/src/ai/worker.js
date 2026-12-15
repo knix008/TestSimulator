@@ -5,9 +5,10 @@
 // downloaded and it works offline.
 //
 // page → worker  { id, type: 'init', library, wasmPaths, threads }
-//                { id, type: 'load', what: 'speech' | 'cutout', model }
+//                { id, type: 'load', what: 'speech' | 'cutout' | 'voice', model }
 //                { id, type: 'transcribe', audio, rate, language, model, pieces }
 //                { id, type: 'segment', rgba, width, height, model }
+//                { id, type: 'speak', text, style, steps, speed, model }
 //                { id, type: 'net', model, inputs: { name: { data, dims } } }
 //                { type: 'cache-reply', rid, bytes }
 // worker → page  { id, type: 'progress', data } · { id, type: 'result', data } · { id, type: 'error', message }
@@ -68,6 +69,7 @@ function load(what, model) {
     const options = { revision: model.revision, dtype: model.dtype, device: 'wasm', progress_callback: fileProgress(what) };
     const promise = what === 'speech'
       ? lib.pipeline('automatic-speech-recognition', model.id, options)
+      : what === 'voice' ? lib.pipeline('text-to-speech', model.id, options)
       : model.file
         // A repository with just the ONNX file: its place and a plain configuration are given here.
         ? lib.AutoModel.from_pretrained(model.id, { ...options, dtype: 'fp32', subfolder: model.folder ?? '', model_file_name: model.file, config: { model_type: 'custom' } }).then((m) => ({ model: m }))
@@ -117,15 +119,25 @@ async function segment({ rgba, width, height, model }) {
   return { alpha, width, height };
 }
 
-/** Runs a model as it is: plain arrays in, the first output out. */
-async function net({ model, inputs }) {
+/** One sentence aloud: `style` is the voice ([n × 128]). */
+async function speak({ text, style, steps, speed, model }) {
+  const tts = await load('voice', model);
+  const said = await tts(text, { speaker_embeddings: new lib.Tensor('float32', style, [1, style.length / 128, 128]), num_inference_steps: steps, speed });
+  const data = Float32Array.from(said.audio);
+  return { data, dims: [1, data.length], rate: said.sampling_rate };
+}
+
+/** Runs a model as it is: plain arrays in, the first output out (`all`: every output by its name). */
+async function net({ model, inputs, all = false }) {
   const { model: run } = await load('photo', model);
   const tensors = Object.fromEntries(Object.entries(inputs).map(([name, { data, dims }]) => [name, new lib.Tensor('float32', data, dims)]));
-  const out = Object.values(await run(tensors))[0];
+  const answer = await run(tensors);
+  if (all) return Object.fromEntries(Object.entries(answer).map(([name, x]) => [name, { data: Float32Array.from(x.data), dims: [...x.dims] }]));
+  const out = Object.values(answer)[0];
   return { data: Float32Array.from(out.data), dims: [...out.dims] };
 }
 
-const tasks = { init, load: ({ what, model }) => load(what, model).then(() => true), transcribe, segment, net };
+const tasks = { init, load: ({ what, model }) => load(what, model).then(() => true), transcribe, segment, speak, net };
 
 self.onmessage = async (event) => {
   const message = event.data;

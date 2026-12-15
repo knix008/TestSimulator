@@ -70,25 +70,34 @@ src/media/            media sources
   audiofx.js            sound clean-up on decoded audio: spectral noise gating, rumble cut, presence, compression
   soundfx.js            equaliser, voices, pitch, echo and room: the same nodes live and in the export
   stock.js              searching and downloading free online media (pictures, videos, music) with credits
-src/ai/               AI features: pack.js (the downloaded speech and cut-out models), worker.js (inference),
+  live.js               live streaming: RTMP through FFmpeg (desktop), WHIP over WebRTC (anywhere)
+src/ai/               AI features: pack.js (the downloaded models), worker.js (inference), voice.js (AI voices),
+                      photo.js video.js noise.js (pictures, enlarging, noise),
                       store.js (cache), cues.js (captions from words), providers.js transport.js (AI servers:
                       Ollama by default, compatible /v1 servers, cloud APIs), features.js (the commands)
 src/export/           export: exporter.js (frame loop, WebCodecs encoders, real-time fallback),
                       mp4.js webm.js (muxers), gif.js (quantizer + LZW), wav.js, bytes.js
 src/convert/          conversions: formats.js (formats, codecs, presets), args.js (one set of FFmpeg argument lists),
                       engine.js (runs them: the FFmpeg program on the desktop, ffmpeg-worker.js with a WASM
-                      core on the web), disc.js (DVD and audio CD streams)
+                      core on the web), disc.js (DVD and audio CD streams), disc-image.js disc-worker.js disc.wasm (DVD and
+                      data images in the browser), disc-menu.js (DVD menus), subtitles.js upscale.js browser-codecs.js
 src/tools/            the tools, each a tab: index.js (registry), kit.js (Tool base and controls), converter.js,
                       recorder.js, capture.js, photo.js, player.js, burner.js, gallery.js
-src/features/         clip-tools.js: following, reframing, repairs, scenes, beats, styles, blocks, LUT import
+src/features/         clip-tools.js: following, reframing, repairs, scenes, beats, styles, blocks, LUT import;
+                      clip-more.js: split screen, boomerang, logo, enhancement, backgrounds, levels; from-web.js (addresses,
+                      subtitles); upload.js (video services and drives); people.js (faces in the gallery)
 src/ui/               views: timeline.js, preview.js, library.js, inspector.js, startpage.js,
                       background.js (animated backgrounds), transition.js (3D screen change),
                       tutorial.js, startboard.js, dropdown.js, tooltip.js, dom.js
 src/platform/         native.js (every call to Rust, and the web fallbacks), popups.js (PopupHost),
-                      idb.js (IndexedDB), tauriapi.js
+                      idb.js (IndexedDB), tauriapi.js, net.js (web services: through Rust on the desktop, fetch on the web),
+                      shortcuts.js (global shortcuts)
 src/i18n/             ko.js, en.js (same keys) and pairs/ (texts of the tools, both languages side by side)
 src-tauri/            the Rust host: lib.rs (commands), ffmpeg.rs (find, download, run), desk.rs (folders, screen
-                      and keys for the recorder), disc.rs (drives, burning, ISO images), dvd.rs (DVD-Video structure)
+                      and keys for the recorder), disc.rs (drives, burning), net.rs (requests, downloads, uploads),
+                      login.rs (the sign-in answer of a service)
+src-tauri/disc/       a crate of its own without system calls: UDF/ISO 9660 and DVD-Video images with menus. The app
+                      links it; `npm run wasm` also builds it for the browser (src/convert/disc.wasm)
 scripts/              npm run …: dev, serve, web, build, test, shots, docs, icons, samples, clean
 samples/              sample projects (ko/, en/) and media in many codecs (media/)
 doc/                  the user's guide and tutorial (Korean and English, with pictures)
@@ -140,6 +149,14 @@ draws into the tab's host, `on_<act>` answers a button with `data-act`, `option(
 
 Writing a disc always asks first. Images are UDF/ISO 9660 made in Rust; Windows burns through IMAPI,
 macOS and Linux through the system's own tools.
+
+## Services
+
+The app has no accounts of its own: uploads, live streaming and the subtitle search use the user's client ID,
+token or key, kept in `settings.services`. Google and TikTok sign-ins use OAuth with PKCE and an answer to
+`127.0.0.1` (login.rs); the browser uses a window answered by `src/login.html`. Uploads go in parts and go on
+after a broken line. The tests speak to stand-ins on this computer (`test/e2e/mock-services.mjs`), never to the
+services. `AI_MODELS=1 npm test -- web` also runs the cases that download the real models.
 
 ## Tests
 

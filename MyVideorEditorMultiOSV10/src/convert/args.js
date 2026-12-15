@@ -2,13 +2,14 @@
 // and in the WebAssembly engine (browser). Every value the user types is a separate argument or a
 // number put into a filter; text never reaches a filter unescaped.
 import { AUDIO_CODECS, formatOf, VIDEO_CODECS } from './formats.js';
+import { keptTracks, withTracks } from './subtitles.js';
 
 /** What a conversion can change. 0 / '' = as in the source. */
 export const OPTION_DEFAULTS = {
   vcodec: '', acodec: '', width: 0, height: 0, fit: 'pad', fps: 0, quality: 70, bitrate: 0, targetMb: 0, audioBitrate: 192, sampleRate: 0, channels: 0,
   from: 0, to: 0, duration: 0, crop: null, rotate: 0, flipH: false, flipV: false, speed: 1, volume: 1, normalize: false, noAudio: false, copy: false, hardware: false,
   deinterlace: false, interpolate: 0, denoise: 0, sharpen: 0, stabilize: 0, audioDenoise: false, brightness: 0, contrast: 0, saturation: 0, grey: false, subtitles: '', logo: '', logoPlace: 'br', profile: '', keyframes: 0,
-  background: '#ffffff', title: '', stripMetadata: false, audioTrack: 0, logos: null, noiseModel: '',
+  background: '#ffffff', title: '', stripMetadata: false, audioTrack: 0, logos: null, noiseModel: '', tracks: [], keepSubtitles: false,
 };
 export const optionsWith = (options = {}) => ({ ...OPTION_DEFAULTS, ...options });
 
@@ -96,6 +97,9 @@ export function audioFilters(o) {
   return f;
 }
 
+/** The first codec of a format that can be written here. */
+export const firstCodec = (format, encoders) => format.video.find((id) => !encoders?.length || [].concat(VIDEO_CODECS[id].encoder).some((name) => encoders.includes(name))) ?? format.video[0];
+
 /** The encoder for a codec: a graphics card's when asked for and there, else the software one. */
 export function encoderOf(codec, encoders, hardware = false) {
   const known = encoders?.length ? (name) => encoders.includes(name) : () => true;
@@ -139,7 +143,14 @@ const LOGO = { tl: ['W*0.03', 'H*0.03'], tr: ['W-w-W*0.03', 'H*0.03'], bl: ['W*0
  * The steps of one conversion: [{ args, pass? }], each an FFmpeg run (two for a target size).
  * source: { kind, width, height, duration, fps, hasAudio, hasVideo }; encoders: what this FFmpeg has.
  */
-export function convertSteps({ input, output, format: id, source, options, encoders = [], passlog = 'pass' }) {
+export function convertSteps(job) {
+  const o = optionsWith(job.options);
+  const { muxer, kind } = formatOf(job.format);
+  const steps = plainSteps(job);
+  return kind === 'video' ? withTracks(steps, { input: job.input, tracks: o.tracks, kept: o.keepSubtitles ? keptTracks(job.source, muxer) : [], muxer, from: o.from, speed: o.speed, num }) : steps;
+}
+
+function plainSteps({ input, output, format: id, source, options, encoders = [], passlog = 'pass' }) {
   const format = formatOf(id);
   const o = optionsWith(options);
   if (format.kind === 'image') return [{ args: imageArgs({ input, output, format, source, o, encoders }) }];
@@ -158,10 +169,10 @@ export function convertSteps({ input, output, format: id, source, options, encod
   const map = [...(wantVideo ? ['-map', '0:v:0'] : ['-vn']), ...(wantAudio ? ['-map', `0:a:${o.audioTrack}?`] : ['-an']), '-sn', '-dn'];
   if (o.copy) return [{ args: [...head, ...map, '-c', 'copy', '-avoid_negative_ts', 'make_zero', ...tail, ...end] }];
 
-  const audio = wantAudio ? audioArgs(format, o) : [];
+  const audio = wantAudio ? audioArgs(format, o, encoders) : [];
   if (!wantVideo) return [{ args: [...head, ...map, ...audio, ...tail, ...end] }];
 
-  const codecId = format.video.includes(o.vcodec) ? o.vcodec : format.video[0];
+  const codecId = format.video.includes(o.vcodec) ? o.vcodec : firstCodec(format, encoders);
   const codec = VIDEO_CODECS[codecId];
   const encoder = encoderOf(codec, encoders, o.hardware);
   const filters = videoFilters(source, o, { codec, format });
@@ -199,8 +210,11 @@ export function convertSteps({ input, output, format: id, source, options, encod
 /** With a target size, the sound takes at most a fifth of it. */
 const fittedAudio = (o, seconds) => Math.max(32, Math.min(o.audioBitrate || 128, Math.floor(((o.targetMb * 8000) / Math.max(1, seconds)) * 0.2)));
 
-function audioArgs(format, o) {
-  const id = format.audio.includes(o.acodec) ? o.acodec : format.audio[0];
+function audioArgs(format, o, encoders) {
+  // A codec this FFmpeg cannot write (Linux builds often leave AMR out) gives way to another of the format.
+  const there = (id) => !encoders?.length || encoders.includes(AUDIO_CODECS[id].encoder);
+  const asked = format.audio.includes(o.acodec) ? o.acodec : format.audio[0];
+  const id = there(asked) ? asked : format.audio.find(there) ?? asked;
   const codec = AUDIO_CODECS[id];
   const filters = audioFilters(o);
   const args = [...(filters.length ? ['-af', filters.join(',')] : []), '-c:a', codec.encoder, ...(codec.args ?? [])];
@@ -264,7 +278,7 @@ export function joinArgs({ inputs, output, format: id, options, encoders = [] })
   const encoder = video ? encoderOf(vcodec, encoders, o.hardware) : null;
   return [...head, '-filter_complex', graph, ...(video ? ['-map', '[v]'] : []), '-map', '[a]',
     ...(video ? ['-c:v', encoder, '-pix_fmt', vcodec.pixel ?? 'yuv420p', ...qualityArgs(vcodec, encoder, o.quality)] : []),
-    ...(format.audio.length ? audioArgs(format, { ...o, speed: 1 }) : ['-an']), ...(format.args ?? []), ...(format.faststart ? ['-movflags', '+faststart'] : []), '-f', format.muxer, output];
+    ...(format.audio.length ? audioArgs(format, { ...o, speed: 1 }, encoders) : ['-an']), ...(format.args ?? []), ...(format.faststart ? ['-movflags', '+faststart'] : []), '-f', format.muxer, output];
 }
 
 /** ffprobe's JSON → the facts the converter needs. */
@@ -279,7 +293,7 @@ export function readProbe(json, kind) {
     kind: kind ?? (v ? 'video' : 'audio'), width: turn ? v?.height ?? 0 : v?.width ?? 0, height: turn ? v?.width ?? 0 : v?.height ?? 0,
     duration: Number(data.format?.duration) || 0, fps: d ? Math.round((n / d) * 1000) / 1000 : 0, hasVideo: Boolean(v), hasAudio: a.length > 0,
     vcodec: v?.codec_name ?? '', acodec: a[0]?.codec_name ?? '', bitrate: Math.round((Number(data.format?.bit_rate) || 0) / 1000), size: Number(data.format?.size) || 0, container: data.format?.format_name ?? '',
-    sampleRate: Number(a[0]?.sample_rate) || 0, channels: a[0]?.channels ?? 0, audioTracks: a.length, subtitles: streams.filter((s) => s.codec_type === 'subtitle').length, chapters: data.chapters?.length ?? 0,
+    sampleRate: Number(a[0]?.sample_rate) || 0, channels: a[0]?.channels ?? 0, audioTracks: a.length, subtitles: streams.filter((s) => s.codec_type === 'subtitle').length, subtitleTracks: streams.filter((s) => s.codec_type === 'subtitle').map((s) => ({ codec: s.codec_name ?? '', language: s.tags?.language ?? '' })), chapters: data.chapters?.length ?? 0,
   };
 }
 
@@ -294,6 +308,6 @@ export function readLog(log, kind) {
   return {
     kind: kind ?? (v ? 'video' : 'audio'), width: Number(v?.[turn ? 3 : 2]) || 0, height: Number(v?.[turn ? 2 : 3]) || 0, duration: time ? Number(time[1]) * 3600 + Number(time[2]) * 60 + Number(time[3]) : 0,
     fps: Number(fps?.[1]) || 0, hasVideo: Boolean(v), hasAudio: a.length > 0, vcodec: v?.[1] ?? '', acodec: a[0]?.[1] ?? '', bitrate: Number(/bitrate: (\d+) kb/.exec(log)?.[1]) || 0, size: 0,
-    container: /Input #0, ([^ ]+), from/.exec(log)?.[1] ?? '', sampleRate: Number(a[0]?.[2]) || 0, channels: channels[a[0]?.[3]?.trim()] ?? 0, audioTracks: a.length, subtitles: (log.match(/: Subtitle:/g) ?? []).length, chapters: (log.match(/Chapter #/g) ?? []).length,
+    container: /Input #0, ([^ ]+), from/.exec(log)?.[1] ?? '', sampleRate: Number(a[0]?.[2]) || 0, channels: channels[a[0]?.[3]?.trim()] ?? 0, audioTracks: a.length, subtitles: (log.match(/: Subtitle:/g) ?? []).length, subtitleTracks: [...log.matchAll(/Stream #\d+:\d+(?:\[\w+\])?(?:\((\w+)\))?: Subtitle: (\w+)/g)].map((m) => ({ codec: m[2], language: m[1] ?? '' })), chapters: (log.match(/Chapter #/g) ?? []).length,
   };
 }

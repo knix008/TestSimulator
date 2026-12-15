@@ -4,5 +4,10 @@ import { cases as tools } from './tools.suite.mjs';
 import { cases as web } from './web.suite.mjs';
 
 import { cases as clips } from './clips.suite.mjs';
+import { cases as services } from './services.suite.mjs';
+import { cases as recorder } from './recorder.suite.mjs';
+import { cases as burner } from './burner.suite.mjs';
+import { cases as people } from './people.suite.mjs';
+import { cases as upload } from './upload.suite.mjs';
 
-export const cases = [...web, ...tools, ...clips.filter((c) => !c.webOnly)];
+export const cases = [...web, ...tools, ...[...clips, ...services, ...recorder, ...burner, ...people, ...upload].filter((c) => !c.webOnly)];

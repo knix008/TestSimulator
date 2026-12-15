@@ -86,6 +86,7 @@ function mediaBody(app) {
   for (const m of items) if (!lib.thumbs.has(m.id) && m.kind !== 'audio' && !lib.missing.has(m.id)) lib.thumbnail(m);
   return `<div class="lib-actions">
       ${action('import', 'importMedia', t('action.importMedia'), t('tip.importMedia'), 'data-primary')}
+      ${action('command:importLink', 'fromLink', t('net.menu'))}
       ${action('record-screen', 'recordScreen', t('action.recordScreen'))}
       ${action('auto-video', 'autoVideo', t('action.autoVideo'), t('tip.autoVideo'), project?.media.some((m) => m.kind !== 'audio') ? '' : 'disabled')}
       ${project?.media.some((m) => m.credit) ? action('credits-copy', 'copy', t('credits.copy'), t('credits.copyTip')) + action('credits-card', 'notes', t('credits.card'), t('credits.cardTip')) : ''}
@@ -111,7 +112,7 @@ function recordBody(app) {
   }
   return section('railRecord', t('record.title'), `<div class="lib-list">${modes.map(([mode, glyph]) => `<button class="lib-row" data-lib-action="record:${mode}" ${can[mode] ? '' : 'disabled'} title="${escapeHtml(can[mode] ? t(`record.${mode}Tip`) : t('record.unsupported'))}">${icon(glyph)}<span><b>${escapeHtml(t(`record.${mode}`))}</b><small>${escapeHtml(t(`record.${mode}Tip`))}</small></span></button>`).join('')}</div>
       <label class="check-row"><input type="checkbox" data-lib-setting="recordMic" ${app.state.recordMic !== false ? 'checked' : ''} /><span>${escapeHtml(t('record.withMic'))}</span></label>`)
-    + section('speech', t('tts.title'), `<p class="muted small">${escapeHtml(app.desktop ? t('tts.blurb') : t('tts.desktopOnly'))}</p>${action('tts', 'speech', t('action.textToSpeech'), '', app.desktop ? '' : 'disabled')}`);
+    + section('speech', t('tts.title'), `<p class="muted small">${escapeHtml(t('tts.blurb'))}</p>${action('tts', 'speech', t('action.textToSpeech'))}`);
 }
 
 // ───────────────────────── templates
@@ -163,6 +164,7 @@ function captionsBody(app) {
       ${action('caption-add', 'captions', t('captions.add'))}
       ${action('caption-script', 'captionScript', t('captions.fromScript'))}
       ${action('caption-import', 'captionImport', t('captions.import'))}
+      ${action('command:searchSubtitles', 'subtitleSearch', t('subs.menu'))}
       ${action('caption-export', 'captionExport', t('captions.export'), '', cues.length ? '' : 'disabled')}
     </div>
     ${section('sparkles', t('ai.section'), `<div class="lib-actions wrap">

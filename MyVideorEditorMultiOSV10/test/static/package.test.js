@@ -61,8 +61,9 @@ function walk(dir, exts, out = []) {
   return out;
 }
 
+// Services a video is sent to have to be named (YouTube, TikTok, Facebook live); other programs are not.
 test('no third-party product name appears in the app, its documents or its samples', () => {
-  const names = /\b(clipchamp|youtube|tiktok|instagram|facebook|capcut|premiere pro|final cut|imovie|davinci|staruml|plantuml|mermaid|enterprise architect)\b/i;
+  const names = /\b(clipchamp|instagram|capcut|premiere pro|final cut|imovie|davinci|staruml|plantuml|mermaid|enterprise architect)\b/i;
   const files = [...walk('src', ['.js', '.css']), ...walk('doc', ['.md']), ...walk('samples', ['.md', '.myvideo']), 'README.md', 'ARCHITECTURE.md', 'index.html'];
   const hits = [];
   for (const file of files) {

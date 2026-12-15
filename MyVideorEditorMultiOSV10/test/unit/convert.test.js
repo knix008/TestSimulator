@@ -6,7 +6,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { promisify } from 'node:util';
-import { FORMAT_COUNT, FORMATS, formatOf, kindOf, PRESET_GROUPS, PRESETS, VIDEO_FORMATS } from '../../src/convert/formats.js';
+import { AUDIO_CODECS, FORMAT_COUNT, FORMATS, formatOf, kindOf, PRESET_GROUPS, PRESETS, VIDEO_FORMATS } from '../../src/convert/formats.js';
 import { bitrateFor, convertSteps, filterPath, joinArgs, outputSize, optionsWith, readLog, readProbe, resultSeconds, tempoFilters, videoFilters } from '../../src/convert/args.js';
 
 const run = promisify(execFile);
@@ -67,6 +67,8 @@ test('facts are read from ffprobe and from the log', () => {
 
 let encoders = null;
 try { encoders = execFileSync('ffmpeg', ['-hide_banner', '-encoders'], { stdio: ['ignore', 'pipe', 'ignore'] }).toString().split('\n').map((l) => l.trim().split(/\s+/)[1]).filter(Boolean); } catch { /* not installed */ }
+/** A format or preset whose only sound codec this FFmpeg cannot write (AMR and Speex are left out of many). */
+const writable = (format) => format.kind !== 'audio' || format.audio.some((id) => encoders.includes(AUDIO_CODECS[id].encoder));
 const skip = encoders ? false : 'FFmpeg is not installed';
 
 async function pool(list, work, n = 8) {
@@ -89,7 +91,7 @@ test('every video, audio and picture format is written and can be read again', {
     await ffmpeg(['-f', 'lavfi', '-i', 'color=red@0.5:s=300x200,format=rgba', '-frames:v', '1', still]);
     const failures = [];
     const src = { ...source, width: 640, height: 360, duration: 1.2, fps: 25 };
-    await pool(FORMATS, async (format) => {
+    await pool(FORMATS.filter(writable), async (format) => {
       const image = format.kind === 'image';
       const output = path.join(dir, `${format.id}.${format.ext}`);
       for (const [vcodec, acodec] of image ? [['', '']] : [...format.video.map((v) => [v, '']), ...format.audio.map((a) => ['', a])]) {
@@ -112,7 +114,7 @@ test('every preset converts, at the size it says', { skip, timeout: 300000 }, as
     await ffmpeg(['-f', 'lavfi', '-i', 'testsrc2=d=0.6:s=1280x720:r=30', '-f', 'lavfi', '-i', 'sine=440:d=0.6', '-c:v', 'libx264', '-preset', 'ultrafast', '-pix_fmt', 'yuv420p', '-c:a', 'aac', clip]);
     const src = { ...source, width: 1280, height: 720, duration: 0.6, fps: 30 };
     const failures = [];
-    await pool(PRESETS, async (p) => {
+    await pool(PRESETS.filter((p) => writable(formatOf(p.format))), async (p) => {
       const output = path.join(dir, `${p.id}.${formatOf(p.format).ext}`);
       try {
         for (const step of convertSteps({ input: clip, output, format: p.format, source: src, options: p.options, encoders, passlog: path.join(dir, p.id) })) await ffmpeg(step.args);

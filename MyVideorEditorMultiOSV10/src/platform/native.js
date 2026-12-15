@@ -145,7 +145,8 @@ export function storeMediaFile(name, bytes) {
 export const allowMedia = (paths) => invoke('allow_media', { paths });
 
 /** The URL a media file is served from (desktop). */
-export const mediaUrl = (path) => convertFileSrc(path);
+/** (On Linux the app serves media itself: src-tauri/src/media_server.rs.) */
+export const mediaUrl = (path) => (globalThis.__MYVIDEOEDITOR_MEDIA__ ? globalThis.__MYVIDEOEDITOR_MEDIA__ + encodeURIComponent(path) : convertFileSrc(path));
 
 /** The OS voices for text to speech: [{ id, name, lang }]. */
 export const listVoices = () => (isDesktop() ? invoke('list_voices') : Promise.resolve([]));
@@ -182,12 +183,13 @@ export async function pickProjectFilesWeb() {
   return Promise.all(files.map(async (file) => ({ name: file.name, content: isPackage(file.name) ? null : await file.text(), handle: null, size: file.size, file })));
 }
 
-export function pickWithInput(accept, multiple = false) {
+export function pickWithInput(accept, multiple = false, { folder = false } = {}) {
   return new Promise((resolve) => {
     const input = document.createElement('input');
     input.type = 'file';
     input.accept = accept;
     input.multiple = multiple;
+    if (folder) input.webkitdirectory = true;
     input.style.display = 'none';
     input.addEventListener('change', () => { resolve([...(input.files ?? [])]); input.remove(); });
     input.addEventListener('cancel', () => { resolve([]); input.remove(); });

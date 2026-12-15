@@ -77,6 +77,13 @@ main(import.meta.url, async () => {
       await V(`w.run('exportVideo'); return 1;`); await popupShot('export', 'export');
       for (const [id, name] of [['video', 'settings'], ['ai', 'settings-ai'], ['engine', 'settings-engine']]) { await V(`w.popups.open('settings', { tab: '${id}' }); return 1;`); await popupShot(name, 'settings', 1200); }
     },
+    async more() {
+      await reset();
+      await sample('codecTour', 1);
+      await V(`a.select(api.project().clips.filter((c) => c.type === 'video').slice(0, 4).map((c) => c.id)); w.run('splitScreen'); return 1;`); await popupShot('splitscreen', 'form');
+      await V(`w.popups.open('tts', { text: ${L('안녕하세요. 제주 여행 첫째 날 영상입니다.', 'Hello. This is the first day of our trip to the island.')} }); return 1;`); await popupShot('tts', 'tts');
+      await V(`const { uploadServices } = await import('/src/features/upload.js'); w.popups.open('share', { file: { name: ${L('제주 여행.mp4', 'Island trip.mp4')}, size: 52e6 }, desktop: false, canShareFiles: false, hasProject: true, services: uploadServices(true) }); return 1;`); await popupShot('share', 'share');
+    },
     async captions() { await reset(); await sample('captionsShow', 3); await rail('captions'); await shot('captions'); },
     async tutorial() {
       await reset();
@@ -115,7 +122,7 @@ main(import.meta.url, async () => {
       for (const [name, step] of Object.entries(steps)) try { await step(); } catch (error) { failed.push(`${lang} ${name}: ${error.message}`); }
     }
   } finally { await app.stop(); }
-  // The disc burner works in the desktop app only: its picture comes from the test build (npm test -- desktop).
+  // The picture of the disc burner shows the desktop app (the drives): it comes from the test build (npm test -- desktop).
   if (!names.length || names.includes('tool-burner')) await burner().catch((error) => failed.push(`burner: ${error.message}`));
   if (failed.length) throw new Error(failed.join('\n'));
 });

@@ -195,6 +195,17 @@ pub fn run(ffmpeg: &Path, job: &str, args: &[String], mut report: impl FnMut(&Pr
     }
 }
 
+/// Hands bytes to a job that reads its standard input (a live stream); none closes the input.
+pub fn feed(job: &str, bytes: &[u8]) -> Result<(), String> {
+    let entry = jobs().get(job).cloned().ok_or("no such job")?;
+    let mut stdin = entry.stdin.lock().unwrap_or_else(|p| p.into_inner());
+    if bytes.is_empty() {
+        *stdin = None;
+        return Ok(());
+    }
+    stdin.as_mut().ok_or("the input is closed")?.write_all(bytes).map_err(|error| error.to_string())
+}
+
 /// Ends a job: `finish` asks FFmpeg to close the file properly (a recording), otherwise it is killed.
 pub fn stop(job: &str, finish: bool) -> bool {
     let Some(entry) = jobs().get(job).cloned() else { return false };

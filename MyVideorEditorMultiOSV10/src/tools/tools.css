@@ -147,7 +147,7 @@
 .rc-result > .icon { width: 18px; height: 18px; }
 
 /* The disc burner. */
-.bn-kinds { flex: none; display: flex; justify-content: center; padding: 10px 14px; border-bottom: 1px solid var(--hairline); background: var(--panel); }
+.bn-kinds { flex: none; display: flex; flex-wrap: wrap; gap: 8px 12px; justify-content: center; padding: 10px 14px; border-bottom: 1px solid var(--hairline); background: var(--panel); }
 .bn-kinds .segment { min-width: 118px; height: 34px; justify-content: center; }
 .bn-number { font-size: 1.3em; font-variant-numeric: tabular-nums; color: var(--accent); }
 .bn-load, .bn-now { flex: none; display: flex; align-items: center; gap: 12px; min-height: 40px; padding: 6px 16px; border-top: 1px solid var(--hairline); background: var(--panel); }
@@ -223,14 +223,22 @@
 .gl-nav .icon { width: 18px; height: 18px; }
 .gl-album { display: flex; align-items: center; gap: 4px; min-height: 36px; }
 .gl-album > input { flex: 1; min-width: 0; height: 30px; }
+/* People: a round face, the name, how many */
+.gl-nav.gl-person { grid-template-columns: 34px minmax(0, 1fr) auto; width: 100%; min-height: 42px; padding: 4px 8px 4px 4px; }
+.gl-album > .gl-face { margin-left: 4px; }
+.gl-face { flex: none; display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; overflow: hidden; background: var(--hover); }
+.gl-face img { width: 100%; height: 100%; object-fit: cover; }
+.gl-finding { display: flex; align-items: center; gap: 10px; min-height: 34px; }
+.gl-finding .tk-bar { flex: 1; }
+.gl-finding small { font-variant-numeric: tabular-nums; color: var(--muted); }
 .gl-folder { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; align-items: center; gap: 7px; min-height: 32px; font-size: 0.9em; }
 .gl-folder span { overflow-wrap: anywhere; line-height: 1.25; }
 .gl-folder .icon { width: 16px; height: 16px; }
 .gl-add { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding-top: 8px; font-size: 0.92em; }
 .gl-add > span { width: 100%; color: var(--muted); }
-.gl-search { display: inline-flex; align-items: center; gap: 6px; width: 250px; height: 32px; padding: 0 9px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
-.gl-search .icon { width: 16px; height: 16px; flex: none; }
-.gl-search input { flex: 1; min-width: 0; height: 100%; border: 0; background: none; color: var(--text); font: inherit; outline: none; }
+.gl-search { position: relative; display: inline-flex; width: 250px; height: 32px; }
+.gl-search .icon { position: absolute; left: 10px; top: 8px; width: 16px; height: 16px; pointer-events: none; }
+.tool-view .gl-search > input[type="search"] { width: 100%; height: 32px; padding: 0 10px 0 33px !important; }
 .gl-foot { flex: 1; display: flex; align-items: center; gap: 10px; }
 .gl-foot small { color: var(--muted); }
 .gl-viewer { position: relative; flex: 1; min-height: 0; display: grid; grid-template-columns: 56px minmax(0, 1fr) 56px; align-items: center; background: #0b0d12; }
