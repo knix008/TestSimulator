@@ -1,0 +1,163 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyVideoClip cargo xtask docs" />
+<title>MyVideoClip User&#39;s Guide</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyVideoClip <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="UsersGuide.html" hreflang="ko"><svg class="flag" viewBox="-36 -24 72 48" aria-hidden="true">
+  <rect x="-36" y="-24" width="72" height="48" fill="#fff"/>
+  <g transform="rotate(-56.31)">
+    <g id="flag-kr-bars"><path id="flag-kr-bar" d="M-6-25H6M-6-22H6M-6-19H6" stroke="#000" stroke-width="2"/><use href="#flag-kr-bar" y="44"/></g>
+    <path d="M0 17v10" stroke="#fff"/>
+    <circle r="12" fill="#cd2e3a"/>
+    <path d="M0-12A6 6 0 0 0 0 0a6 6 0 0 1 0 12 12 12 0 0 1 0-24z" fill="#0047a0"/>
+  </g>
+  <g transform="rotate(-123.69)">
+    <use href="#flag-kr-bars"/>
+    <path d="M0-23.5v3M0 17v3.5M0 23.5v3" stroke="#fff"/>
+  </g>
+</svg><span>한국어</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#the-window">The window</a></li><li class="h3"><a href="#tabs-several-videos-at-once">Tabs: several videos at once</a></li><li class="h2"><a href="#start-page">Start page</a></li><li class="h2"><a href="#new-videos-and-projects">New videos and projects</a></li><li class="h2"><a href="#adding-media">Adding media</a></li><li class="h3"><a href="#recording-and-voice">Recording and voice</a></li><li class="h2"><a href="#editing-on-the-timeline">Editing on the timeline</a></li><li class="h2"><a href="#preview">Preview</a></li><li class="h2"><a href="#properties-panel">Properties panel</a></li><li class="h3"><a href="#transitions">Transitions</a></li><li class="h3"><a href="#green-screen-and-picture-in-picture">Green screen and picture in picture</a></li><li class="h2"><a href="#text-and-captions">Text and captions</a></li><li class="h2"><a href="#graphics-backdrops-audio-brand">Graphics, backdrops, audio, brand</a></li><li class="h2"><a href="#export">Export</a></li><li class="h2"><a href="#settings-and-appearance">Settings and appearance</a></li><li class="h2"><a href="#keyboard-shortcuts">Keyboard shortcuts</a></li><li class="h2"><a href="#the-web-version">The web version</a></li></ul></nav>
+<main>
+<h1 id="myvideoclip-users-guide">MyVideoClip User&#39;s Guide</h1>
+<p>MyVideoClip is a simple editor that turns video, music and pictures into a finished video: put them on the timeline, cut and join them, add transitions, text, captions, effects and music, and export. It works the same as a desktop app on Windows, macOS and Linux and in a web browser. New here? Follow the <a href="Tutorial.en.html">tutorial</a>, or choose <strong>Help › Tutorial</strong> (F11) in the app — it drives the app itself and shows every feature.</p>
+<h2 id="the-window">The window <a class="anchor" href="#the-window" aria-hidden="true">#</a></h2>
+<p><img src="images/en/editor.webp" alt="The editor" loading="lazy" /></p>
+<div class="table-wrap"><table><thead><tr><th>Where</th><th>Name</th><th>What it does</th></tr></thead><tbody><tr><td>Top</td><td>Title row</td><td>App name, the <strong>Start</strong> button, the menus (File · Edit · Clip · Insert · View · Help), the project name, panel buttons, window buttons</td></tr><tr><td>Below it</td><td>Toolbar</td><td>Common commands: new · open · save · export, undo, import · record · text, split · delete · duplicate, aspect ratio · snapping, timeline zoom. At the right end: tutorial · theme · language · settings · about</td></tr><tr><td>Centre, very top</td><td>Tabs</td><td>One tab per open video. At the right end, <strong>+</strong> opens a new tab and <strong>‹ ›</strong> go to the previous · next tab</td></tr><tr><td>Left</td><td>Library</td><td>Picked with the icon rail: <strong>Media · Record · Templates · Text · Captions · Graphics · Backdrops · Audio · Transitions · Brand</strong></td></tr><tr><td>Centre top</td><td>Preview</td><td>The frame at the playhead, with play buttons, time, volume and full screen</td></tr><tr><td>Centre bottom</td><td>Timeline</td><td>Tracks and clips. Click the ruler to move the playhead</td></tr><tr><td>Right</td><td>Properties</td><td>Settings of the selected clip (or the project), in tabs</td></tr><tr><td>Bottom</td><td>Status bar</td><td>Notices, save state, time, frame size, selection, timeline zoom, theme · language, clock</td></tr></tbody></table></div>
+<p>Drag the borders between panels to resize them. Fold and unfold a panel with the panel buttons at the right of the title row (just left of minimize, or <strong>View › Panels</strong>) or with the panel&#39;s own fold button: at the top of the left panel&#39;s icon rail, at the top right of the right panel, and in the timeline&#39;s top-right corner. Folded, the left panel keeps its icon rail, the right panel a list of its tab names, and the timeline a thin bar with the unfold button.</p>
+<h3 id="tabs-several-videos-at-once">Tabs: several videos at once <a class="anchor" href="#tabs-several-videos-at-once" aria-hidden="true">#</a></h3>
+<p><img src="images/en/emptytab.webp" alt="An empty tab" loading="lazy" /></p>
+<p>Each video (project) opens in a tab of its own, so you can switch between videos while editing. Each tab keeps its own undo history, selection and playhead.</p>
+<ul><li><strong>+</strong> (Ctrl+Shift+T) opens an empty tab. In its middle are buttons for new video · open · template · import media · record screen · start page. You can also drop files on it.</li><li>A new video, template, sample or file opens in the current tab if it is empty, else in a new tab. Opening a file that is already open goes to its tab.</li><li><strong>‹ ›</strong> (Ctrl+Shift+Tab · Ctrl+Tab) go to the previous · next tab. A tab&#39;s × (Ctrl+W) closes it, asking first when it has unsaved changes. Closing the last tab leaves an empty one.</li><li>On quitting, every tab with unsaved changes is listed in one question.</li></ul>
+<h2 id="start-page">Start page <a class="anchor" href="#start-page" aria-hidden="true">#</a></h2>
+<p><img src="images/en/start.webp" alt="The start page" loading="lazy" /></p>
+<p>The app opens on the start page: <strong>Shortcuts</strong> (new video, open, import, record, text to speech …), <strong>New</strong> (14 templates), <strong>Samples</strong> (12 projects) and <strong>Recent</strong> (files and folders). Move a card by its header and resize it by its corner. The moving background and the screen change effect are chosen below the cards. While editing, <strong>Start</strong> in the title row brings the start page back.</p>
+<h2 id="new-videos-and-projects">New videos and projects <a class="anchor" href="#new-videos-and-projects" aria-hidden="true">#</a></h2>
+<p><strong>File › New video…</strong> (Ctrl+N) asks for a name, an aspect ratio and a frame rate.</p>
+<p><img src="images/en/newvideo.webp" alt="New video" loading="lazy" /></p>
+<div class="table-wrap"><table><thead><tr><th>Ratio</th><th>Size</th><th>Use</th></tr></thead><tbody><tr><td>16:9</td><td>1920×1080</td><td>Landscape video, presentations, video sites</td></tr><tr><td>9:16</td><td>1080×1920</td><td>Phone video, short vertical video</td></tr><tr><td>1:1</td><td>1080×1080</td><td>Square posts</td></tr><tr><td>4:5</td><td>1080×1350</td><td>Portrait posts</td></tr><tr><td>4:3 · 21:9 · 2:3</td><td></td><td>Classic TV, cinema, portrait photo</td></tr></tbody></table></div>
+<p>Change the ratio later with the ratio button on the toolbar or in the <strong>Project</strong> tab of the properties panel; clip positions follow the new frame.</p>
+<ul><li><strong>File › Save</strong> (Ctrl+S) writes a <code>.myclip</code> project. Media files are not copied — the project keeps their paths.</li><li><strong>Save as template…</strong> writes a <code>.myclipt</code>; opening it starts a new project.</li><li><strong>Save as package…</strong> writes a <code>.myclipz</code>: the project and every media file it uses, in one file — for moving a project to another computer.</li><li>The desktop app <strong>saves automatically</strong> at the interval set in Settings › Video.</li><li>If media files were moved or deleted, the <strong>Missing media</strong> window appears when the project opens. <strong>Find</strong> each file again, or pick a <strong>folder</strong> to find all files of the same names at once. Clips in a format the system cannot play get a badge in the preview; everything else can still be edited.</li></ul>
+<h2 id="adding-media">Adding media <a class="anchor" href="#adding-media" aria-hidden="true">#</a></h2>
+<ul><li><strong>File › Import media…</strong> (Ctrl+I), the import button of the <strong>Media</strong> library, or drag files onto the window. Dropped on the timeline, they go to that time and track.</li><li>Video: MP4 · MOV · WebM · MKV … (H.264 · HEVC · VP8 · VP9 · AV1). Audio: MP3 · M4A/AAC · WAV · OGG · Opus · FLAC. Pictures: PNG · JPEG · WebP · GIF · BMP · AVIF · SVG.</li><li>Click a media tile (+) to add it at the end of the timeline, or drag it where you want it. The filters at the top show only video, audio or pictures.</li></ul>
+<p><img src="images/en/library-media.webp" alt="Library — media" loading="lazy" /></p>
+<h3 id="recording-and-voice">Recording and voice <a class="anchor" href="#recording-and-voice" aria-hidden="true">#</a></h3>
+<p>The <strong>Record</strong> library records the <strong>screen</strong>, the <strong>camera</strong>, the <strong>screen and camera</strong> (camera as a small inset) or <strong>voice only</strong>, with or without the microphone. The recording goes to your media and onto the timeline at the playhead.</p>
+<p><strong>Text to speech…</strong> reads text aloud with the system&#39;s voices and adds it as an audio clip (desktop app). Pick the voice and the rate.</p>
+<h2 id="editing-on-the-timeline">Editing on the timeline <a class="anchor" href="#editing-on-the-timeline" aria-hidden="true">#</a></h2>
+<p><img src="images/en/timeline.webp" alt="The timeline" loading="lazy" /></p>
+<ul><li><strong>Tracks</strong> — upper video tracks show in front. The buttons in a track header mute, hide and lock it. Double-click a header to rename it; its context menu moves it up or down or deletes it. Drop a clip on the <strong>Add track</strong> row at the bottom to make a new track.</li><li><strong>Select</strong> — click a clip; Shift- or Ctrl-click adds more. Ctrl+A selects all.</li><li><strong>Move</strong> — drag a clip to change its time and track. If it would overlap another clip it goes to a free track. With snapping on (N) it snaps to clip edges, the playhead and markers; hold Alt to drag freely.</li><li><strong>Trim</strong> — drag either end. Video and audio cannot go past the source; pictures, text and shapes can be any length.</li><li><strong>Split</strong> — S (or Ctrl+B) at the playhead; only the selected clips when some are selected.</li><li><strong>Delete</strong> — Delete leaves a gap; Shift+Delete (<strong>Ripple delete</strong>) pulls the later clips in. <strong>Clip › Close gaps</strong> removes every gap of the track.</li><li><strong>Duplicate · copy · paste</strong> — Ctrl+D, Ctrl+C, Ctrl+V (pastes at the playhead).</li><li><strong>Markers</strong> — M adds a marker at the playhead. Double-click it to name it, drag it to move it.</li><li><strong>Zoom</strong> — Ctrl+wheel, Ctrl+= / Ctrl+-, Ctrl+0 to fit. The slider in the status bar works too.</li><li>Undo Ctrl+Z, redo Ctrl+Y / Ctrl+Shift+Z.</li></ul>
+<h2 id="preview">Preview <a class="anchor" href="#preview" aria-hidden="true">#</a></h2>
+<p><img src="images/en/preview.webp" alt="The preview" loading="lazy" /></p>
+<p>Space (or K) plays and pauses, ← / → steps a frame, Shift+← / → a second, Home / End go to the start or end, L loops, F is full screen. In the preview, click a clip to select it, drag to move it (it snaps to the centre), drag a corner handle to resize and the round handle on top to rotate (Shift: 15° steps). A lower preview quality (<strong>View › Preview quality</strong>) keeps playback smooth on slow computers; it does not change the export.</p>
+<h2 id="properties-panel">Properties panel <a class="anchor" href="#properties-panel" aria-hidden="true">#</a></h2>
+<p>Select a clip and the properties panel on the right shows the tabs for its kind. With nothing selected it shows the <strong>Project</strong> tab (name · ratio · frame rate · background colour · master volume · facts).</p>
+<p><img src="images/en/inspector-clip.webp" alt="Properties — clip" loading="lazy" /></p>
+<div class="table-wrap"><table><thead><tr><th>Tab</th><th>Contents</th></tr></thead><tbody><tr><td>Clip</td><td>Layout (full · fit · picture in picture in four corners · left/right half), X/Y position, scale, rotation, opacity, fit (fill · fit · stretch), crop, rotate and flip buttons</td></tr><tr><td>Text</td><td>Text, style, font, size, weight, italic, upper case, colour, outline, shadow, background box, alignment, line width, letter spacing</td></tr><tr><td>Colour</td><td>28 filters with strength, and 12 adjustments (brightness · contrast · saturation · exposure · temperature · tint · highlights · shadows · vignette · grain · sharpen · fade)</td></tr><tr><td>Effects</td><td>22 effects such as blur, glow, glitch, RGB split, VHS, pixelate, halftone, kaleidoscope, wave and fisheye (several at once)</td></tr><tr><td>Speed</td><td>0.1×–16×, reverse, split · freeze frame · detach audio</td></tr><tr><td>Audio</td><td>Volume (up to 400 %), mute, audio fade in and out, enhance voice</td></tr><tr><td>Fade</td><td>Picture fade in and out</td></tr><tr><td>Animate</td><td>16 in and out animations with their length, camera motion (Ken Burns zoom and pan, shake, pulse)</td></tr><tr><td>Transition</td><td>26 transitions from the previous clip, their length, <strong>Apply to all clips</strong></td></tr><tr><td>Chroma key</td><td>Green screen: key colour, similarity, smoothness, spill removal</td></tr><tr><td>Shape</td><td>Fill colour, outline colour and width</td></tr></tbody></table></div>
+<p><img src="images/en/inspector-effects.webp" alt="Properties — effects" loading="lazy" /></p>
+<h3 id="transitions">Transitions <a class="anchor" href="#transitions" aria-hidden="true">#</a></h3>
+<p>A transition shows between <strong>two clips that touch on the same track</strong>. Pick one in the <strong>Transitions</strong> library to apply it to the selected clip, or drag it onto the later clip on the timeline. A small mark on the clip shows it has a transition.</p>
+<h3 id="green-screen-and-picture-in-picture">Green screen and picture in picture <a class="anchor" href="#green-screen-and-picture-in-picture" aria-hidden="true">#</a></h3>
+<p>Put a clip filmed in front of a green background on an upper track, open the <strong>Chroma key</strong> tab and turn on <strong>Green screen</strong>: the green turns transparent and the track below shows through. For a small inset, pick a corner in the layout of the <strong>Clip</strong> tab.</p>
+<h2 id="text-and-captions">Text and captions <a class="anchor" href="#text-and-captions" aria-hidden="true">#</a></h2>
+<p>Click or drag a style from the <strong>Text</strong> library (title · subtitle · lower third · callout …); edit the text by double-clicking it in the preview or in the properties panel. Ctrl+T adds plain text at the playhead.</p>
+<p><strong>Captions</strong> (the <strong>Captions</strong> library):</p>
+<ul><li><strong>Add caption</strong> — one caption at the playhead</li><li><strong>From a script…</strong> — paste a script; it is cut at sentences (or every few words) and spread over the whole video or the selected span</li><li><strong>Import / export SRT · VTT</strong></li><li>Click a time in the list to go there; edit the text right in the list.</li></ul>
+<p><img src="images/en/captions.webp" alt="Captions" loading="lazy" /></p>
+<h2 id="graphics-backdrops-audio-brand">Graphics, backdrops, audio, brand <a class="anchor" href="#graphics-backdrops-audio-brand" aria-hidden="true">#</a></h2>
+<ul><li><strong>Graphics</strong> — 24 shapes and 32 animated stickers</li><li><strong>Backdrops</strong> — 40 solid, gradient and moving backgrounds and 8 overlays (light leaks, film grain …)</li><li><strong>Audio</strong> — 10 music tracks and 16 sound effects. ▶ previews, + adds. They are all synthesized by the app, so you may use them freely. Importing audio files is here too.</li><li><strong>Brand</strong> — keep a logo, brand colours (up to 8) and a font; <strong>Apply</strong> gives your text the brand font and colours. + puts the logo in the top right corner.</li></ul>
+<p><img src="images/en/library-audio.webp" alt="Library — audio" loading="lazy" /></p>
+<h2 id="export">Export <a class="anchor" href="#export" aria-hidden="true">#</a></h2>
+<p><strong>File › Export video…</strong> (Ctrl+E) or the export button on the toolbar.</p>
+<p><img src="images/en/export.webp" alt="Export" loading="lazy" /></p>
+<div class="table-wrap"><table><thead><tr><th>Format</th><th>Contents</th></tr></thead><tbody><tr><td>MP4</td><td>H.264 video + AAC sound. Plays everywhere</td></tr><tr><td>WebM</td><td>VP9 video + Opus sound. For the web</td></tr><tr><td>GIF</td><td>A silent animated picture (up to 720p)</td></tr><tr><td>WAV</td><td>Sound only</td></tr><tr><td>PNG</td><td>The current frame (<strong>Save frame</strong>)</td></tr></tbody></table></div>
+<p>Choose a resolution from 360p to 4K (2160p), a quality (low · medium · high), the frame rate and the range (all · the selected clips · between the first two markers); the expected size is shown. While it runs, a progress window shows the stage and the time left, and <strong>Cancel</strong> stops it. When it is done, open the file or its folder. Export uses the computer&#39;s hardware encoders and draws every frame exactly; where no encoder exists, it records in real time instead.</p>
+<h2 id="settings-and-appearance">Settings and appearance <a class="anchor" href="#settings-and-appearance" aria-hidden="true">#</a></h2>
+<ul><li><strong>Theme</strong> — the palette button on the toolbar: system, several dark and light themes, custom (your own colours). Clicking the palette itself picks one at random.</li><li><strong>Language</strong> — 한국어 / English (the flag button, Ctrl+Shift+L)</li><li><strong>Settings…</strong> (Ctrl+,) — General, Appearance (theme · font · zoom), Start page, Screen change, <strong>Video</strong> (default ratio and fps, default lengths of pictures, text and transitions, snapping · ripple delete · waveforms · film strips, auto save, preview quality, export defaults) and the list of shortcuts</li></ul>
+<p><img src="images/en/settings.webp" alt="Settings — video" loading="lazy" /></p>
+<h2 id="keyboard-shortcuts">Keyboard shortcuts <a class="anchor" href="#keyboard-shortcuts" aria-hidden="true">#</a></h2>
+<div class="table-wrap"><table><thead><tr><th>Keys</th><th>Action</th></tr></thead><tbody><tr><td>Space / K</td><td>Play · pause</td></tr><tr><td>← / → · Shift+← / →</td><td>One frame · one second</td></tr><tr><td>Home / End</td><td>Start · end</td></tr><tr><td>S · Ctrl+B</td><td>Split</td></tr><tr><td>Delete · Shift+Delete</td><td>Delete · ripple delete</td></tr><tr><td>Ctrl+C / X / V / D</td><td>Copy · cut · paste · duplicate</td></tr><tr><td>Ctrl+Z · Ctrl+Y</td><td>Undo · redo</td></tr><tr><td>M · N · L · F</td><td>Marker · snapping · loop · full screen</td></tr><tr><td>Ctrl+T · Ctrl+I · Ctrl+E</td><td>Text · import · export</td></tr><tr><td>Ctrl+N · Ctrl+O · Ctrl+S · Ctrl+Shift+S</td><td>New · open · save · save as</td></tr><tr><td>Ctrl+Shift+T · Ctrl+Tab · Ctrl+Shift+Tab · Ctrl+W</td><td>New tab · next tab · previous tab · close tab</td></tr><tr><td>Ctrl+= · Ctrl+- · Ctrl+0</td><td>Timeline zoom in · out · fit</td></tr><tr><td>F2 · F11 · F1</td><td>Rename clip · tutorial · about</td></tr></tbody></table></div>
+<p>The full list is in <strong>Settings › Shortcuts</strong>.</p>
+<h2 id="the-web-version">The web version <a class="anchor" href="#the-web-version" aria-hidden="true">#</a></h2>
+<p>The browser version has the same screens and features. Imported media are kept in the browser&#39;s storage, so they are still there next time. Saving and opening use the files directly where the browser allows it, downloads otherwise. Text to speech needs the desktop app. The browser decides which codecs play and export.</p>
+</main>
+</div>
+<footer>MyVideoClip v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

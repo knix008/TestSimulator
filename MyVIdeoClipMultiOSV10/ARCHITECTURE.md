@@ -1,0 +1,97 @@
+# MyVideoClip architecture
+
+MyVideoClip is a web page that edits video plus a thin native host. The page (`index.html`, `src/`)
+is plain ES modules with no bundler and no npm; it runs unchanged in a browser (the web build) and in
+the desktop app, where Tauri 2 shows it in the system WebView (WebView2, WKWebView, WebKitGTK).
+Rust does only what a page cannot do: file dialogs and file I/O, the asset protocol for user media,
+OS text to speech, windows, single instance, and the installers. The heavy work (decoding,
+compositing, encoding) is done by the WebView itself, with hardware help (WebCodecs, WebGL, media
+elements). This keeps the executable small and the memory low.
+
+## Layout
+
+```
+index.html            entry: styles, buildinfo.js, src/main.js
+src/main.js           routes to app.js (main window), popup.js (?popup=kind) or viewer.js (?viewer=kind)
+src/app.js            the main window: state, commands, menus, toolbar, panels, events, files, export
+src/popup.js          every popup window (settings, about, confirm, menu, theme, …)
+src/popup-video.js      the video popups (export, new video, text to speech, captions script, rendering, missing media)
+src/viewer.js         the help document and tutorial video windows
+src/domain/           pure data and rules (no DOM): testable under Node
+  project.js            the project model, defaults, the .myclip format (normalize, serialize, parse)
+  timeline.js           editing: place, split, trim, move, delete/ripple, gaps, duplicate, paste, speed,
+                        detach audio, snapping, transitions, what is visible/audible at a time
+  document.js history.js the open project with undo/redo (JSON snapshots; live drags are one step)
+  presets.js            filters, effects, transitions, text styles, animations, layouts, shapes, stickers,
+                        backgrounds, overlays, music, sounds, fonts (Korean and English names)
+  templates.js samples.js  project templates and the sample projects (built in code)
+  captions.js           SRT/VTT parse and write, caption clips, cues from a script
+  zip.js                .myclipz packages (store writer, stored/deflate reader)
+  settings.js recent.js shortcuts.js helpdocs.js
+src/render/           drawing one frame
+  compositor.js         a project at time t onto a 2D canvas: tracks back to front, transforms, crop,
+                        layouts, opacity, fades, transitions, animations, chroma key, adjustments
+  effects-gl.js         WebGL shader effects (blur, glitch, VHS, pixelate, …) on a clip's pixels
+  graphics.js textdraw.js  generated backgrounds, shapes, stickers, text with outline/shadow/box
+src/media/            media sources
+  library.js            URLs of media (desktop asset URLs, web blobs from IndexedDB, generated audio),
+                        thumbnails, film strips, waveforms, missing / unplayable tracking
+  player.js             playback: a clock that drives the compositor and keeps <video>/<audio> in sync
+  frames.js demux-mp4.js demux-webm.js  exact frames for export: demux + WebCodecs VideoDecoder
+  audio.js              the mix (OfflineAudioContext): volumes, fades, speed, track mute
+  synth.js              music and sound effects synthesized in code
+  recorder.js           screen / camera / both recording (getDisplayMedia, getUserMedia, MediaRecorder)
+src/export/           export: exporter.js (frame loop, WebCodecs encoders, real-time fallback),
+                      mp4.js webm.js (muxers), gif.js (quantizer + LZW), wav.js, bytes.js
+src/ui/               views: timeline.js, preview.js, library.js, inspector.js, startpage.js,
+                      background.js (animated backgrounds), transition.js (3D screen change),
+                      tutorial.js, startboard.js, dropdown.js, tooltip.js, dom.js
+src/platform/         native.js (every call to Rust, and the web fallbacks), popups.js (PopupHost),
+                      idb.js (IndexedDB), tauriapi.js
+src/i18n/             ko.js, en.js (same keys)
+src-tauri/            the Rust host
+xtask/                cargo xtask: start, serve, web, build, test, docs, icons, tutorial, samples, clean
+samples/              sample projects (ko/, en/) and media in many codecs (media/)
+doc/                  the user's guide and tutorial (Korean and English, with pictures)
+test/unit/            JS unit tests (run by cargo xtask test in a headless browser, or node --test)
+```
+
+## Data model
+
+A project (`.myclip`, UTF-8 JSON: `{ format: "myvideoclip", version, kind, saved, project }`) holds:
+
+- `media` — the files used: kind (video/audio/image), name, `path` (desktop), `webId` (web,
+  IndexedDB key) or `generated` (`music:<id>`, `sound:<id>`, `logo`), duration, size, hasAudio.
+  Sample files are `sample:<file>`; packages use `package:<entry>` while being opened.
+- `tracks` — ordered front to back; kind `visual` or `audio`; muted, hidden, locked, volume.
+- `clips` — on a track: type (video, image, audio, text, shape, sticker, background, caption),
+  `start`/`duration` on the timeline, `in`/`out` in the source, speed, reverse, transform (x, y,
+  scale, rotation, opacity, flip, crop, fit), adjustments, effects, transition (from the clip
+  before it on the same track), in/out animations, fades, volume, chroma key, text/shape/sticker/
+  generator data, `linkId` (a video and its detached sound move together).
+- `markers`, and the frame size, aspect, fps and background colour.
+
+Every change goes through `VideoDocument.apply(label, fn)` (one undo step) or `begin` … `commit`
+for live drags. `normalizeProject` repairs anything read from a file.
+
+## Playback and export
+
+The preview draws with the same compositor as export. While playing, frames come from
+`HTMLVideoElement`s kept in sync with the clock (`player.js`). Export walks the frames one by one:
+`frames.js` demuxes MP4/WebM and decodes the exact frame with WebCodecs (falling back to seeking a
+media element), the compositor draws it, a `VideoEncoder` encodes it, and `mp4.js`/`webm.js` mux
+the result with the audio mix (encoded with `AudioEncoder`). Where the encoders are missing, a
+`MediaRecorder` records the canvas in real time. GIF and WAV are written in JS.
+
+## Desktop host (src-tauri)
+
+Commands are listed in `src-tauri/src/lib.rs`; `src/platform/native.js` is the only JS that calls
+them. Large binary data crosses the IPC boundary as raw bodies (never JSON arrays). User media are
+played through the asset protocol after `allow_media` adds the file to its scope. The release
+profile is optimized for size, and WebView2 runs with one renderer process.
+
+## Tests
+
+`cargo xtask test` runs the categories: js (test/unit), package, rust, web (the web app in headless
+Edge), desktop (the real app, driven over the DevTools protocol), tutorial. The domain tests also
+run under `node --test test/unit/*.test.js`.

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- .myclip project icon: a white page with a folded corner and the app's play button and timeline. -->
+  <defs>
+    <linearGradient id="mark" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6a5c"/>
+      <stop offset="1" stop-color="#7b3fe4"/>
+    </linearGradient>
+  </defs>
+  <path d="M232 96 H632 L832 296 V880 Q832 928 784 928 H232 Q184 928 184 880 V144 Q184 96 232 96 Z" fill="#ffffff" stroke="#c9c3dc" stroke-width="16"/>
+  <path d="M632 96 V248 Q632 296 680 296 H832 Z" fill="#e6e1f5" stroke="#c9c3dc" stroke-width="16" stroke-linejoin="round"/>
+  <path d="M432 370 L432 600 L626 485 Z" fill="url(#mark)" stroke="url(#mark)" stroke-width="36" stroke-linejoin="round"/>
+  <rect x="280" y="700" width="170" height="76" rx="26" fill="#ff6a5c"/>
+  <rect x="470" y="700" width="120" height="76" rx="26" fill="#b94fa6"/>
+  <rect x="610" y="700" width="136" height="76" rx="26" fill="#7b3fe4"/>
+</svg>

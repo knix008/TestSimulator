@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<meta name="generator" content="MyVideoClip cargo xtask docs" />
+<title>MyVideoClip Tutorial — your first video</title>
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: #f7f8fa; --surface: #ffffff; --text: #1d2330; --muted: #5d6677; --border: #dde2ea;
+  --accent: #2f6fde; --accent-soft: #e8f0fe; --code-bg: #f1f3f7; --row-alt: #f8fafc; --shadow: 0 1px 3px rgba(20, 30, 50, .08);
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #14171d; --surface: #1b1f27; --text: #e3e7ee; --muted: #9aa4b5; --border: #2e3440;
+    --accent: #6ea8ff; --accent-soft: #1f2b40; --code-bg: #242a35; --row-alt: #1f242d; --shadow: 0 1px 3px rgba(0, 0, 0, .4);
+  }
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0; background: var(--bg); color: var(--text); line-height: 1.7; font-size: 16px;
+  font-family: "Pretendard", "Segoe UI", "Malgun Gothic", "맑은 고딕", "Apple SD Gothic Neo", "Noto Sans KR", "Noto Sans CJK KR", system-ui, sans-serif;
+  word-break: keep-all; overflow-wrap: anywhere;
+}
+a { color: var(--accent); text-decoration: none; }
+a:hover { text-decoration: underline; }
+.topbar {
+  position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 12px; padding: 10px 24px;
+  background: var(--surface); border-bottom: 1px solid var(--border); box-shadow: var(--shadow);
+}
+.topbar .brand { font-weight: 700; color: var(--text); }
+.topbar .grow { flex: 1; }
+.topbar .lang { display: inline-flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: 999px; padding: 2px 12px; font-size: 14px; }
+.topbar .lang .flag { width: 20px; height: 13px; border-radius: 2px; box-shadow: 0 0 0 1px var(--border); }
+.layout { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 32px; max-width: 1320px; margin: 0 auto; padding: 24px; }
+nav.toc { position: sticky; top: 64px; align-self: start; max-height: calc(100vh - 88px); overflow: auto; font-size: 14px; padding: 12px 8px 12px 0; }
+nav.toc .toc-title { font-weight: 700; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; font-size: 12px; margin: 0 0 8px 10px; }
+nav.toc ul { list-style: none; margin: 0; padding: 0; }
+nav.toc li a { display: block; padding: 3px 10px; border-left: 2px solid transparent; color: var(--text); border-radius: 0 6px 6px 0; }
+nav.toc li a:hover { background: var(--accent-soft); text-decoration: none; }
+nav.toc li.h3 a { padding-left: 24px; color: var(--muted); font-size: 13px; }
+main { min-width: 0; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 32px 44px 48px; box-shadow: var(--shadow); }
+h1, h2, h3, h4 { line-height: 1.3; scroll-margin-top: 72px; }
+h1 { font-size: 2em; margin: 0 0 .6em; }
+h2 { font-size: 1.5em; margin: 2em 0 .6em; padding-bottom: .3em; border-bottom: 1px solid var(--border); }
+h3 { font-size: 1.2em; margin: 1.6em 0 .5em; }
+h4 { font-size: 1.05em; margin: 1.4em 0 .4em; }
+.anchor { opacity: 0; margin-left: 6px; font-weight: 400; color: var(--muted); }
+h2:hover .anchor, h3:hover .anchor { opacity: 1; }
+img { max-width: 100%; height: auto; border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow); display: block; margin: 12px 0; }
+.table-wrap { overflow-x: auto; margin: 14px 0; }
+table { border-collapse: collapse; width: 100%; font-size: 15px; }
+th, td { border: 1px solid var(--border); padding: 7px 11px; text-align: left; vertical-align: top; }
+th { background: var(--accent-soft); font-weight: 600; }
+tbody tr:nth-child(even) td { background: var(--row-alt); }
+code { font-family: "Cascadia Code", Consolas, "D2Coding", "Courier New", monospace; font-size: .9em; background: var(--code-bg); border-radius: 4px; padding: 1px 5px; }
+pre { background: var(--code-bg); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; overflow-x: auto; line-height: 1.5; }
+pre code { background: none; padding: 0; font-size: 14px; }
+blockquote { margin: 14px 0; padding: 8px 16px; border-left: 4px solid var(--accent); background: var(--accent-soft); border-radius: 0 8px 8px 0; color: var(--text); }
+blockquote p { margin: 6px 0; }
+hr { border: 0; border-top: 1px solid var(--border); margin: 28px 0; }
+ul, ol { padding-left: 1.6em; }
+li { margin: 3px 0; }
+li > ul, li > ol { margin: 4px 0; }
+footer { color: var(--muted); font-size: 13px; text-align: center; padding: 24px; }
+@media (max-width: 900px) {
+  .layout { grid-template-columns: 1fr; padding: 12px; gap: 12px; }
+  nav.toc { position: static; max-height: none; background: var(--surface); border: 1px solid var(--border); border-radius: 12px; padding: 12px; }
+  main { padding: 20px 18px 32px; border-radius: 10px; }
+  .topbar { padding: 10px 14px; }
+}
+@media print {
+  .topbar, nav.toc { display: none; }
+  .layout { display: block; padding: 0; }
+  main { border: 0; box-shadow: none; padding: 0; }
+}
+</style>
+</head>
+<body>
+<header class="topbar"><span class="brand">MyVideoClip <small>v1.0.0</small></span><span class="grow"></span><a class="lang" href="Tutorial.html" hreflang="ko"><svg class="flag" viewBox="-36 -24 72 48" aria-hidden="true">
+  <rect x="-36" y="-24" width="72" height="48" fill="#fff"/>
+  <g transform="rotate(-56.31)">
+    <g id="flag-kr-bars"><path id="flag-kr-bar" d="M-6-25H6M-6-22H6M-6-19H6" stroke="#000" stroke-width="2"/><use href="#flag-kr-bar" y="44"/></g>
+    <path d="M0 17v10" stroke="#fff"/>
+    <circle r="12" fill="#cd2e3a"/>
+    <path d="M0-12A6 6 0 0 0 0 0a6 6 0 0 1 0 12 12 12 0 0 1 0-24z" fill="#0047a0"/>
+  </g>
+  <g transform="rotate(-123.69)">
+    <use href="#flag-kr-bars"/>
+    <path d="M0-23.5v3M0 17v3.5M0 23.5v3" stroke="#fff"/>
+  </g>
+</svg><span>한국어</span></a></header>
+<div class="layout">
+<nav class="toc" aria-label="Contents"><p class="toc-title">Contents</p><ul><li class="h2"><a href="#1-make-a-new-video">1. Make a new video</a></li><li class="h2"><a href="#2-add-media">2. Add media</a></li><li class="h2"><a href="#3-trim-and-split">3. Trim and split</a></li><li class="h2"><a href="#4-a-transition">4. A transition</a></li><li class="h2"><a href="#5-a-title">5. A title</a></li><li class="h2"><a href="#6-captions">6. Captions</a></li><li class="h2"><a href="#7-background-music">7. Background music</a></li><li class="h2"><a href="#8-colour-and-effects">8. Colour and effects</a></li><li class="h2"><a href="#9-export">9. Export</a></li><li class="h2"><a href="#10-save">10. Save</a></li><li class="h2"><a href="#next-steps">Next steps</a></li></ul></nav>
+<main>
+<h1 id="myvideoclip-tutorial--your-first-video">MyVideoClip Tutorial — your first video</h1>
+<p>Follow this tutorial to make a short video from start to finish in about 15 minutes: create a new video, add video and pictures, trim them, add a transition, a title, captions, music and effects, export an MP4 and save the project. It uses the sample media that come with the app (<code>samples/media</code>), so there is nothing to prepare. Every feature is described in the <a href="UsersGuide.en.html">user&#39;s guide</a>.</p>
+<blockquote><p>There is also a tour inside the app: <strong>Help › Tutorial</strong> (F11). Press ▶ on the card at the bottom right to let it play by itself.</p></blockquote>
+<h2 id="1-make-a-new-video">1. Make a new video <a class="anchor" href="#1-make-a-new-video" aria-hidden="true">#</a></h2>
+<ol><li>The app opens on the start page. Click <strong>New video</strong> under <strong>Shortcuts</strong> (or press Ctrl+N).</li><li>Name it <code>Travel diary</code>, pick the <strong>16:9</strong> ratio and <strong>30</strong> fps, and click <strong>Create</strong>.</li></ol>
+<p><img src="images/en/newvideo.webp" alt="The new video window" loading="lazy" /></p>
+<p>The editor opens: the library on the left, the preview at the top centre, the timeline below it and the properties panel on the right.</p>
+<p><img src="images/en/tut-empty.webp" alt="The empty editor" loading="lazy" /></p>
+<h2 id="2-add-media">2. Add media <a class="anchor" href="#2-add-media" aria-hidden="true">#</a></h2>
+<ol><li>Click <strong>Import media</strong> on the toolbar (Ctrl+I) and pick <code>h264-aac-720p30.mp4</code>, <code>vp9-opus-720p30.webm</code> and <code>still-1080p.png</code> from <code>samples/media</code> in the app&#39;s folder. You can also drag files onto the window.</li><li>The files appear as tiles in the <strong>Media</strong> library. Click <strong>+</strong> on each tile in turn: they are added one after another at the end of the timeline.</li></ol>
+<p><img src="images/en/tut-media.webp" alt="Media on the timeline" loading="lazy" /></p>
+<blockquote><p>You can also drag a tile to any time and track of the timeline. Clips on upper tracks show in front.</p></blockquote>
+<h2 id="3-trim-and-split">3. Trim and split <a class="anchor" href="#3-trim-and-split" aria-hidden="true">#</a></h2>
+<ol><li>Click the first video clip on the timeline. It gets a highlighted border and its properties show on the right.</li><li>Drag its right edge to the left to about 6 seconds (trimming). If a gap opens before the next clip, <strong>Clip › Close gaps</strong> pulls it in.</li><li>Click the middle of the second video to move the playhead there and press <strong>S</strong>: the clip splits in two. Select the right part and press <strong>Shift+Delete</strong> (ripple delete): it is removed and the rest moves up.</li></ol>
+<p><img src="images/en/tut-split.webp" alt="Splitting" loading="lazy" /></p>
+<p>Made a mistake? Ctrl+Z undoes it.</p>
+<h2 id="4-a-transition">4. A transition <a class="anchor" href="#4-a-transition" aria-hidden="true">#</a></h2>
+<ol><li>Click <strong>Transitions</strong> on the library rail.</li><li>Select the second clip (right after the first one) and click <strong>Dissolve</strong>: the two clips now blend into each other. You can also drag a transition onto a clip on the timeline.</li><li>To put the same transition on every cut, click <strong>Apply to all clips</strong> in the <strong>Transition</strong> tab of the properties panel.</li></ol>
+<p><img src="images/en/tut-transition.webp" alt="A transition" loading="lazy" /></p>
+<blockquote><p>A transition shows only between two clips that touch on the same track.</p></blockquote>
+<h2 id="5-a-title">5. A title <a class="anchor" href="#5-a-title" aria-hidden="true">#</a></h2>
+<ol><li>Move the playhead to the start (Home).</li><li>Click a big title style in the <strong>Text</strong> library: a text clip appears on a track above the video.</li><li>In the <strong>Text</strong> tab of the properties panel, change the text to <code>Island trip</code> and pick a colour and size. Drag the text in the preview to move it.</li><li>Pick an in animation in the <strong>Animate</strong> tab and the title flies in.</li></ol>
+<p><img src="images/en/tut-title.webp" alt="A title" loading="lazy" /></p>
+<h2 id="6-captions">6. Captions <a class="anchor" href="#6-captions" aria-hidden="true">#</a></h2>
+<ol><li>Open the <strong>Captions</strong> library and click <strong>From a script…</strong>.</li><li>Paste <code>We walked along the sea. The wind was cool. We want to come back.</code> and click <strong>Create</strong>: each sentence becomes a caption, spread evenly over the video.</li><li>Edit the text right in the list; click a time to go there.</li></ol>
+<p><img src="images/en/tut-captions.webp" alt="Captions" loading="lazy" /></p>
+<h2 id="7-background-music">7. Background music <a class="anchor" href="#7-background-music" aria-hidden="true">#</a></h2>
+<ol><li>In the <strong>Audio</strong> library, listen to a track with ▶ and click <strong>+</strong> on the one you like. It goes onto an audio track.</li><li>Select the music clip and, in the <strong>Audio</strong> tab, lower the volume to about 40 % and set <strong>Audio fade out</strong> to 2 seconds.</li><li>If the music is longer than the video, drag its right edge to the end of the video (snapping helps).</li></ol>
+<p><img src="images/en/tut-music.webp" alt="Music" loading="lazy" /></p>
+<h2 id="8-colour-and-effects">8. Colour and effects <a class="anchor" href="#8-colour-and-effects" aria-hidden="true">#</a></h2>
+<ol><li>Select the picture clip, click a filter in the <strong>Colour</strong> tab and set its strength. Brightness, contrast and saturation are here too.</li><li>In the <strong>Animate</strong> tab, pick <strong>Zoom in</strong> as camera motion: the picture slowly moves closer (a Ken Burns effect).</li><li>Turn on an effect such as glow in the <strong>Effects</strong> tab. Click it again to turn it off.</li></ol>
+<p><img src="images/en/tut-effects.webp" alt="Effects" loading="lazy" /></p>
+<p>Press Space to play it from the start.</p>
+<h2 id="9-export">9. Export <a class="anchor" href="#9-export" aria-hidden="true">#</a></h2>
+<ol><li>Click <strong>Export video</strong> on the toolbar (Ctrl+E).</li><li>Pick <strong>MP4</strong>, <strong>1080p</strong> and <strong>Medium</strong> quality, click <strong>Export</strong> and choose where to save it.</li><li>The progress window shows the stage and the time left. When it is done, click <strong>Open</strong> to watch the result.</li></ol>
+<p><img src="images/en/export.webp" alt="Export" loading="lazy" /></p>
+<h2 id="10-save">10. Save <a class="anchor" href="#10-save" aria-hidden="true">#</a></h2>
+<p><strong>File › Save</strong> (Ctrl+S) saves <code>Travel diary.myclip</code>, so you can go on editing later. A project keeps only the paths of its media; to move it to another computer, use <strong>File › Save as package…</strong> to put the media into the same file (<code>.myclipz</code>).</p>
+<h2 id="next-steps">Next steps <a class="anchor" href="#next-steps" aria-hidden="true">#</a></h2>
+<ul><li>Open the <strong>Samples</strong> on the start page to see how the 26 transitions, the text styles, green screen, picture in picture and vertical videos are made.</li><li><strong>Record</strong> captures the screen or the camera straight into your project.</li><li><strong>Settings › Shortcuts</strong> lists every keyboard shortcut.</li></ul>
+</main>
+</div>
+<footer>MyVideoClip v1.0.0 · © SHKWON (knix008@naver.com)</footer>
+</body>
+</html>

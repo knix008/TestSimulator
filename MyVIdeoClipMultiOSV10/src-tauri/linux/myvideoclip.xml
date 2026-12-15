@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-myvideoclip">
+    <comment>MyVideoClip Project</comment>
+    <comment xml:lang="ko">MyVideoClip 프로젝트</comment>
+    <icon name="application-x-myvideoclip"/>
+    <glob pattern="*.myclip"/>
+  </mime-type>
+  <mime-type type="application/x-myvideoclip-template">
+    <comment>MyVideoClip Project Template</comment>
+    <comment xml:lang="ko">MyVideoClip 프로젝트 템플릿</comment>
+    <icon name="application-x-myvideoclip-template"/>
+    <glob pattern="*.myclipt"/>
+  </mime-type>
+  <mime-type type="application/x-myvideoclip-package">
+    <comment>MyVideoClip Project Package</comment>
+    <comment xml:lang="ko">MyVideoClip 프로젝트 패키지</comment>
+    <sub-class-of type="application/zip"/>
+    <icon name="application-x-myvideoclip-package"/>
+    <glob pattern="*.myclipz"/>
+  </mime-type>
+</mime-info>

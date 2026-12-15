@@ -1,0 +1,141 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Recording (Record › Camera / Microphone): macOS asks the user once, with these reasons. Screen
+       recording needs no key: the system asks for the Screen Recording permission (System Settings ›
+       Privacy & Security) the first time the screen is captured. -->
+  <key>NSCameraUsageDescription</key>
+  <string>MyVideoClip records video from the camera when you choose Record › Camera.</string>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>MyVideoClip records sound from the microphone when you record a voice-over, the camera or the screen.</string>
+  <!-- .myclip projects and .myclipt templates use their own document icons (bundle resources project.icns,
+       template.icns); .myclipz packages (a project with its media) use the project icon. -->
+  <key>CFBundleDocumentTypes</key>
+  <array>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>MyVideoClip Project</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>myclip</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>project.icns</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.shkwon.myvideoclip.project</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>MyVideoClip Project Template</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>myclipt</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>template.icns</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.shkwon.myvideoclip.template</string>
+      </array>
+    </dict>
+    <dict>
+      <key>CFBundleTypeName</key>
+      <string>MyVideoClip Project Package</string>
+      <key>CFBundleTypeRole</key>
+      <string>Editor</string>
+      <key>CFBundleTypeExtensions</key>
+      <array>
+        <string>myclipz</string>
+      </array>
+      <key>CFBundleTypeIconFile</key>
+      <string>project.icns</string>
+      <key>LSHandlerRank</key>
+      <string>Owner</string>
+      <key>LSItemContentTypes</key>
+      <array>
+        <string>com.shkwon.myvideoclip.package</string>
+      </array>
+    </dict>
+  </array>
+  <key>UTExportedTypeDeclarations</key>
+  <array>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.shkwon.myvideoclip.project</string>
+      <key>UTTypeDescription</key>
+      <string>MyVideoClip Project</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.json</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeIconFile</key>
+      <string>project.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>myclip</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>application/x-myvideoclip</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.shkwon.myvideoclip.template</string>
+      <key>UTTypeDescription</key>
+      <string>MyVideoClip Project Template</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.json</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeIconFile</key>
+      <string>template.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>myclipt</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>application/x-myvideoclip-template</string>
+      </dict>
+    </dict>
+    <dict>
+      <key>UTTypeIdentifier</key>
+      <string>com.shkwon.myvideoclip.package</string>
+      <key>UTTypeDescription</key>
+      <string>MyVideoClip Project Package</string>
+      <key>UTTypeConformsTo</key>
+      <array>
+        <string>public.zip-archive</string>
+        <string>public.data</string>
+      </array>
+      <key>UTTypeIconFile</key>
+      <string>project.icns</string>
+      <key>UTTypeTagSpecification</key>
+      <dict>
+        <key>public.filename-extension</key>
+        <array>
+          <string>myclipz</string>
+        </array>
+        <key>public.mime-type</key>
+        <string>application/x-myvideoclip-package</string>
+      </dict>
+    </dict>
+  </array>
+</dict>
+</plist>

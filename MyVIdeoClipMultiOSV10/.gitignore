@@ -1,0 +1,32 @@
+# Build output (cargo xtask)
+dist/
+src-tauri/target/
+src-tauri/gen/
+xtask/target/
+
+# Installers (cargo xtask build win / mac / linux / web / all)
+release/
+/MyVideoClip-*.exe
+/MyVideoClip-*.msi
+/MyVideoClip-*.dmg
+/MyVideoClip-*.deb
+/MyVideoClip-*.rpm
+/MyVideoClip-*.AppImage
+/MyVideoClip-*.zip
+
+# Videos (cargo xtask tutorial video → MyVideoClip-Tutorial.mp4)
+#*.mp4
+
+# Test runs (cargo xtask test)
+test-results/
+*.log
+
+# Editors and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
+

@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024">
+  <!-- MyVideoClip app icon: a rounded tile, a play button and a three-clip timeline below it.
+       The tile sits in the centre (112…912 both ways); the border is transparent. -->
+  <defs>
+    <linearGradient id="face" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#ff6a5c"/>
+      <stop offset="1" stop-color="#7b3fe4"/>
+    </linearGradient>
+  </defs>
+  <rect x="112" y="112" width="800" height="800" rx="184" fill="url(#face)"/>
+  <path d="M424 262 L424 562 L676 412 Z" fill="#ffffff" stroke="#ffffff" stroke-width="44" stroke-linejoin="round"/>
+  <rect x="232" y="676" width="200" height="88" rx="30" fill="#ffffff"/>
+  <rect x="456" y="676" width="148" height="88" rx="30" fill="#ffffff" fill-opacity="0.75"/>
+  <rect x="628" y="676" width="164" height="88" rx="30" fill="#ffffff" fill-opacity="0.5"/>
+</svg>
