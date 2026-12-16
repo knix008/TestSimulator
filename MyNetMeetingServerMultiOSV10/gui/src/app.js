@@ -4,7 +4,7 @@
 // Log · Connections (bottom), status bar; and the start page. The same page runs in the desktop app
 // (Tauri, the server inside the program) and as the browser admin console the server serves (/admin).
 import { getCurrentWindow, listen as listenEvent } from './platform/tauriapi.js';
-import { ApiError, call, hasToken, host, isDesktop, login, logout } from './platform/api.js';
+import { ApiError, call, hasToken, host, isDesktop, login, logout, logoutAndReload } from './platform/api.js';
 import { switchFlag } from './flags.js';
 import { getLanguage, setLanguage, t } from './i18n.js';
 import { icon } from './icons.js';
@@ -473,9 +473,9 @@ async function refreshAdmin() {
 
 /** Log out: the console asks for the ID and password again. */
 async function signOut() {
+  if (state.dirty && !await confirmPopup({ title: t('action.signOut'), message: t('confirm.signOutDirty'), ok: t('action.signOut'), cancel: t('action.cancel'), danger: true, glyph: 'logOff' })) return;
   try { sessionStorage.removeItem(SIGNED_KEY); } catch { /* private mode */ }
-  logout();
-  location.reload();
+  logoutAndReload();
 }
 
 /** A new ID and/or password for the console. */
@@ -785,8 +785,7 @@ async function exitApp() {
     }
     host('app_exit').catch(() => {});
   } else {
-    logout();
-    location.reload();
+    logoutAndReload();
   }
 }
 
@@ -908,7 +907,7 @@ function foldAll(fold) {
 // ───────────────────────── menus and toolbar
 
 const MENUS = {
-  server: ['start', 'stop', 'restart', '-', 'apply', 'revert', 'defaultsPage', '-', 'exportSettings', 'importSettings', '-', 'openFolder', 'refresh', '-', ...(desktop ? ['hide'] : ['exit'])],
+  server: ['start', 'stop', 'restart', '-', 'apply', 'revert', 'defaultsPage', '-', 'exportSettings', 'importSettings', '-', 'openFolder', 'refresh', '-', 'signOut', ...(desktop ? ['hide'] : [])],
   meetings: ['page:meetings', 'page:connections', 'page:scheduled', 'page:history', 'page:recordings', 'page:surveys', '-', 'endAll'],
   view: [...PAGES.map((p) => `page:${p.id}`), '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
   tools: ['adminPassword', 'createPassword', '-', 'newCertificate', 'importCertificate', 'testAi', '-', 'copyAddress', 'openJoinPage', 'webConsole', '-', 'preferences'],
@@ -917,6 +916,7 @@ const MENUS = {
 const MENU_ICONS = { server: 'server', meetings: 'meetingInfo', view: 'eye', tools: 'key', help: 'question' };
 
 const TOOLBAR = [
+  ['signOut'],
   ['start', 'stop', 'restart'],
   ['apply', 'revert'],
   ['page:dashboard', 'page:meetings', 'page:connections', 'page:history', 'page:recordings'],
@@ -1066,7 +1066,7 @@ function renderToolbar() {
   };
   const button = (id) => {
     if (id === 'themeSplit') return `<span class="split-button">${plain('theme')}<button class="tool-button split-arrow" data-command="themeMenu" title="${h(commandTip('themeMenu'))}" aria-label="${h(t('action.themeChoose'))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
-    if (id === 'start' || id === 'stop') return `<button class="tool-button tool-labeled" data-command="${id}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(commands[id].glyph)}<span>${h(labelOf(id))}</span></button>`;
+    if (id === 'signOut' || id === 'start' || id === 'stop') return `<button class="tool-button tool-labeled" data-command="${id}" title="${h(commandTip(id))}" aria-label="${h(labelOf(id))}">${icon(commands[id].glyph)}<span>${h(labelOf(id))}</span></button>`;
     return plain(id);
   };
   toolbar.innerHTML = `<div class="toolbar-inner">
@@ -1120,8 +1120,8 @@ function updateMinimumWidth() {
 
 // ───────────────────────── left: navigation
 
-function panelHeader(glyph, title, fold, extra = '') {
-  return `<div class="panel-header">${icon(glyph)}<span>${h(title)}</span><span class="grow"></span>${extra}${fold ? `<button class="icon-button panel-fold" data-command="${fold}" title="${h(commandTip(fold))}" aria-label="${h(labelOf(fold))}">${icon(commands[fold].glyph)}</button>` : ''}</div>`;
+function panelHeader(glyph, title, tools = '') {
+  return `<div class="panel-header">${icon(glyph)}<span>${h(title)}</span><span class="grow"></span>${tools}</div>`;
 }
 
 /** A part of a side panel that folds: its head opens and closes it (settings.folded). */
@@ -1157,7 +1157,7 @@ function renderLeft() {
       return `<button class="view-button ${!state.showStart && state.settings.page === p.id ? 'active' : ''}" data-command="page:${p.id}" title="${h(t(`page.${p.id}.desc`))}">${icon(p.glyph)}<span>${h(t(`page.${p.id}`))}</span>${n !== undefined ? `<span class="nav-count">${n}</span>` : ''}${warn ? `<span class="nav-count warn">!</span>` : ''}</button>`;
     }).join('')}</div>`);
   const tools = `<button class="icon-button" data-command="foldAll" title="${h(commandTip('foldAll'))}" aria-label="${h(labelOf('foldAll'))}">${icon('chevronUp')}</button><button class="icon-button" data-command="unfoldAll" title="${h(commandTip('unfoldAll'))}" aria-label="${h(labelOf('unfoldAll'))}">${icon('chevronDown')}</button>`;
-  panel.innerHTML = `${leftRail()}<div class="left-body">${panelHeader('menu', t('panel.navigation'), '', tools)}<div class="panel-scroll">${group('overview')}${group('settings')}
+  panel.innerHTML = `${leftRail()}<div class="side-body">${panelHeader('menu', t('panel.navigation'), tools)}<div class="panel-scroll">${group('overview')}${group('settings')}
     <div class="panel-hint">${icon('info')}<span>${h(t(state.dirty ? 'nav.hintDirty' : 'nav.hint'))}</span></div></div></div>`;
   panel.querySelector('.panel-scroll').scrollTop = scroll;
 }
@@ -1209,7 +1209,24 @@ function setDraft(path, value, { redraw = true } = {}) {
   if (!state.draft) return;
   setPath(state.draft, path, value);
   markDirty();
-  if (redraw) renderCenter();
+  if (redraw) renderCenter(); else followDraft();
+}
+
+/** While one types, the page is not drawn again (the caret would go): the rows and buttons that depend on what is typed open and close in place. */
+function followDraft() {
+  const hostEl = root.querySelector('#view-host');
+  const next = document.createElement('template');
+  next.innerHTML = pageHtml(app, state.settings.page);
+  const parts = '[data-field], [data-page-action]';
+  const keyOf = (el) => `${el.dataset.field ?? ''}|${el.dataset.pageAction ?? ''}|${el.dataset.value ?? ''}`;
+  const after = new Map([...next.content.querySelectorAll(parts)].map((el) => [keyOf(el), el]));
+  for (const el of hostEl.querySelectorAll(parts)) {
+    const to = after.get(keyOf(el));
+    if (!to || el === document.activeElement || el.disabled === to.disabled) continue;
+    el.disabled = to.disabled;
+    const row = el.closest('.row');
+    if (row && to.closest('.row')) row.className = to.closest('.row').className;
+  }
 }
 
 function onFieldChange(target) {
@@ -1335,13 +1352,47 @@ async function onPageAction(target) {
 
 const ROLE_GLYPH = { host: 'crown', cohost: 'cohost', participant: 'user', viewer: 'viewer' };
 
+/** The parts of the details now: the meeting's or the connection's when one is chosen, then always the server's. */
+function detailParts() {
+  const chosen = { meeting: ['details-meeting', 'details-people'], client: ['details-client'] }[state.selected?.kind] ?? [];
+  return [...chosen, 'details-server', 'details-join', 'details-checks'];
+}
+const DETAIL_PARTS = {
+  'details-meeting': ['meetingInfo', 'details.meeting'],
+  'details-people': ['users', 'details.people'],
+  'details-client': ['link', 'details.client'],
+  'details-server': ['server', 'panel.server'],
+  'details-join': ['webViewer', 'details.join'],
+  'details-checks': ['accept', 'card.checks'],
+};
+
+/** The right panel's rail, the left one mirrored: always there, the fold button on top, then the parts of the details. */
+function rightRail() {
+  const open = state.settings.showRightPanel;
+  const parts = detailParts();
+  const now = parts.includes(state.detailPart) ? state.detailPart : parts[0];
+  const warnings = checks(app).length;
+  return `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="rightPanel" aria-expanded="${open}" title="${h(commandTip('rightPanel'))}" aria-label="${h(labelOf('rightPanel'))}">${icon('panelRight')}</button>
+    ${parts.map((id) => {
+      const [glyph, label] = DETAIL_PARTS[id];
+      const warn = id === 'details-checks' && warnings;
+      return `<button class="rail-button ${open && id === now ? 'active' : ''}" data-detail-part="${id}" title="${h(t(label))}" aria-label="${h(t(label))}">${icon(warn ? 'warning' : glyph)}${warn ? `<span class="rail-badge">${warnings}</span>` : ''}</button>`;
+    }).join('')}</div>`;
+}
+
+/** Opens the right panel on one part of the details; a part of the server's leaves the meeting or connection chosen. */
+function showDetailPart(id) {
+  const ofServer = ['details-server', 'details-join', 'details-checks'].includes(id);
+  if (ofServer && state.selected) { state.selected = null; if (!state.showStart) renderCenter(); }
+  state.detailPart = id;
+  updateSettings({ showRightPanel: true, folded: { ...state.settings.folded, [id]: false } });
+  root.querySelector(`#right-panel [data-section="${id}"]`)?.scrollIntoView({ block: 'start' });
+}
+
 function renderRight() {
   const panel = root.querySelector('#right-panel');
   if (!state.settings.showRightPanel) {
-    panel.innerHTML = `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="rightPanel" title="${h(commandTip('rightPanel'))}" aria-label="${h(labelOf('rightPanel'))}">${icon('panelRight')}</button>
-      <button class="rail-button" data-command="page:dashboard" title="${h(t('panel.server'))}">${icon('server')}</button>
-      <button class="rail-button" data-command="page:meetings" title="${h(t('card.meetings'))}">${icon('meetingInfo')}<span class="rail-label">${state.meetings.length}</span></button>
-      <button class="rail-button" data-command="page:connections" title="${h(t('card.connections'))}">${icon('users')}<span class="rail-label">${state.clients.length}</span></button></div>`;
+    panel.innerHTML = rightRail();
     return;
   }
   const scroll = panel.querySelector('.panel-scroll')?.scrollTop ?? 0;
@@ -1392,7 +1443,7 @@ function renderRight() {
       + section('details-checks', warnings.length ? 'warning' : 'accept', t('card.checks'), warnings.length ? warnings.map(([key, page, glyph]) => `<div class="check-item warn">${icon(glyph)}<span>${h(t(`check.${key}`))}</span><span class="grow"></span><button class="icon-button" data-page-go="${page}" title="${h(t('action.fix'))}" aria-label="${h(t('action.fix'))}">${icon('chevronRight')}</button></div>`).join('') : `<div class="check-item ok">${icon('accept')}<span>${h(t('check.allGood'))}</span></div>`, { count: warnings.length })
       + `<div class="panel-hint">${icon('info')}<span>${h(t('details.hint'))}</span></div>`;
   }
-  panel.innerHTML = `${panelHeader(m ? 'meetingInfo' : c ? 'link' : 'info', t('panel.details'), 'rightPanel', sel ? `<button class="icon-button" data-select-clear title="${h(t('details.back'))}" aria-label="${h(t('details.back'))}">${icon('server')}</button>` : '')}<div class="panel-scroll">${body}</div>`;
+  panel.innerHTML = `<div class="side-body">${panelHeader(m ? 'meetingInfo' : c ? 'link' : 'info', t('panel.details'))}<div class="panel-scroll">${body}</div></div>${rightRail()}`;
   panel.querySelector('.panel-scroll').scrollTop = scroll;
 }
 
@@ -1675,11 +1726,13 @@ function bindEvents() {
     if (go) { goPage(go.dataset.pageGo); return; }
     const fold = event.target.closest('[data-fold]');
     if (fold) { updateSettings({ folded: { ...state.settings.folded, [fold.dataset.fold]: !state.settings.folded?.[fold.dataset.fold] } }); renderLeft(); renderRight(); return; }
-    if (event.target.closest('[data-select-clear]')) { state.selected = null; renderCenter(); renderRight(); return; }
+    const part = event.target.closest('[data-detail-part]');
+    if (part) { showDetailPart(part.dataset.detailPart); return; }
     const pick = event.target.closest('[data-select]');
     if (pick) {
       const kind = pick.dataset.select;
       state.selected = { kind, id: kind === 'client' ? Number(pick.dataset.value) : pick.dataset.value };
+      state.detailPart = '';
       if (!state.settings.showRightPanel) updateSettings({ showRightPanel: true });
       if (!state.showStart) renderCenter();
       renderRight();

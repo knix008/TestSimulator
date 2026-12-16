@@ -475,7 +475,8 @@ try {
     await go('security');
     await fill('[data-field="ldapUrl"]', 'ldap://127.0.0.1:9');
     await key('Tab', 9);
-    await page.waitFor(() => !document.querySelector('[data-page-action="ldap-test"]').disabled, { message: 'the test button' }).catch(() => {});
+    await page.waitFor(() => !document.querySelector('[data-page-action="ldap-test"]').disabled, { timeout: 1000, message: 'the test button, at once' });
+    assert.deepEqual(await page.eval(() => [document.querySelector('[data-field="ldapBase"]').disabled, document.querySelector('[data-field="ldapBase"]').closest('.row').className === document.querySelector('[data-field="ldapUrl"]').closest('.row').className]), [false, true], 'the rows that need an address open as it is typed');
     await fill('[data-field="ldapBase"]', 'ou=people,dc=example,dc=org');
     await key('Tab', 9);
     await apply();
@@ -556,7 +557,7 @@ try {
     const rail = () => page.eval(() => {
       const el = document.querySelector('#left-panel .panel-rail');
       const b = el?.querySelector('button');
-      return { first: b?.dataset.command, width: el?.offsetWidth, folds: document.querySelectorAll('#left-panel [data-command="leftPanel"]').length, pages: el?.querySelectorAll('[data-command^="page:"]').length > 5, body: Boolean(document.querySelector('#left-panel .left-body')) };
+      return { first: b?.dataset.command, width: el?.offsetWidth, folds: document.querySelectorAll('#left-panel [data-command="leftPanel"]').length, pages: el?.querySelectorAll('[data-command^="page:"]').length > 5, body: Boolean(document.querySelector('#left-panel .side-body')) };
     });
     const open = await rail();
     assert.deepEqual(open, { first: 'leftPanel', width: 39, folds: 1, pages: true, body: true });
@@ -564,6 +565,38 @@ try {
     assert.deepEqual(await rail(), { ...open, body: false });
     await page.clickOn('#left-panel .panel-rail [data-command="leftPanel"]');
     assert.deepEqual(await rail(), open);
+    // The right panel is the left one mirrored, open and folded.
+    const sides = () => page.eval(() => {
+      const of = (side) => {
+        const panel = document.querySelector(`#${side}-panel`);
+        const el = panel.querySelector('.panel-rail');
+        const p = panel.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const b = el.querySelector('button').getBoundingClientRect();
+        const head = panel.querySelector('.panel-header')?.getBoundingClientRect();
+        return {
+          fold: el.querySelector('button').dataset.command === `${side}Panel`,
+          folds: panel.querySelectorAll('.panel-fold').length,
+          atEdge: side === 'left' ? r.left === p.left : r.right === p.right,
+          rail: [r.width, r.top, r.height], button: [b.width, b.height, b.top], head: head ? [head.width, head.height, head.top] : null,
+          looks: [getComputedStyle(panel).backgroundColor, getComputedStyle(el).padding, getComputedStyle(el).rowGap],
+          panel: p.width,
+        };
+      };
+      return { left: of('left'), right: of('right') };
+    });
+    const both = await sides();
+    writeFileSync(join(OUT, 'web-rails.png'), await page.screenshot());
+    assert.ok(both.right.fold && both.right.folds === 1 && both.right.atEdge && both.left.atEdge && both.right.head, JSON.stringify(both));
+    assert.deepEqual(both.right, both.left);
+    await page.clickOn('#left-panel .panel-rail [data-command="leftPanel"]');
+    await page.clickOn('#right-panel .panel-rail [data-command="rightPanel"]');
+    writeFileSync(join(OUT, 'web-rails-folded.png'), await page.screenshot());
+    const folded = await sides();
+    assert.equal(folded.right.head, null);
+    assert.deepEqual(folded.right, folded.left);
+    await page.clickOn('#right-panel [data-detail-part="details-join"]');
+    assert.deepEqual(await page.eval(() => [document.querySelector('#right-panel .rail-button.active')?.dataset.detailPart, Boolean(document.querySelector('#right-panel [data-section="details-join"] .section-body'))]), ['details-join', true], 'an icon of the folded rail opens the panel there');
     await page.eval(() => { void globalThis.__mymeetserver.run('arrange'); });
     await page.waitFor(() => document.querySelector('#left-panel')?.getClientRects().length && document.querySelector('#bottom-panel')?.getClientRects().length, { message: 'panels shown' });
     await page.waitFor(() => document.querySelector('.log-list')?.innerText.includes('changed the settings'), { timeout: 15000, message: 'the log' });
@@ -593,7 +626,37 @@ try {
   });
 
   await test('log out: the console asks for the password again', async () => {
-    await page.eval(() => { void globalThis.__mymeetserver.run('exit'); });
+    // On the start page its icon and words are red, on the tile and on the button above.
+    await page.eval(() => { void globalThis.__mymeetserver.run('home'); });
+    await page.waitFor(() => document.querySelectorAll('#start-page [data-start="sign-out"]').length === 2, { message: 'the start page' });
+    const colours = await page.eval(() => {
+      const probe = document.createElement('i');
+      probe.style.color = 'var(--tone-red)';
+      document.querySelector('#start-page').append(probe);
+      const red = getComputedStyle(probe).color;
+      probe.remove();
+      return [...document.querySelectorAll('#start-page [data-start="sign-out"]')].flatMap((b) => [b.querySelector('.icon'), b.querySelector('b') ?? b.querySelector('span')]).map((el) => getComputedStyle(el).color === red);
+    });
+    assert.deepEqual(colours, [true, true, true, true]);
+    await sleep(900); // the cards slide in
+    writeFileSync(join(OUT, 'web-start-logout.png'), await page.screenshot());
+    await page.eval(() => { void globalThis.__mymeetserver.run('page:dashboard'); });
+    // The first button of the toolbar, left of Start; and an item of the Server menu.
+    assert.deepEqual(await page.eval(() => [...document.querySelectorAll('#toolbar .tool-button')].slice(0, 2).map((b) => b.dataset.command)), ['signOut', 'start']);
+    const label = await page.eval(() => document.querySelector('#toolbar [data-command="signOut"]').textContent.trim());
+    await page.clickOn('[data-menu="server"]');
+    await page.waitFor((l) => [...document.querySelectorAll('[role="menuitem"], .menu-item')].filter((b) => !b.dataset.menu && b.textContent.includes(l)).length === 1, { message: 'in the Server menu, once' }, label);
+    writeFileSync(join(OUT, 'web-server-menu.png'), await page.screenshot());
+    await page.eval(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    // Settings not applied yet: it asks, and No stays.
+    await page.eval(() => { globalThis.__mymeetserver.state.dirty = true; });
+    await page.clickOn('#toolbar [data-command="signOut"]');
+    await page.waitFor(() => document.querySelector('.popup [data-confirm="no"]'), { message: 'the question' });
+    await page.clickOn('.popup [data-confirm="no"]');
+    await page.waitFor(() => !document.querySelector('.popup'), { message: 'the question closes' });
+    assert.ok(await page.eval(() => Boolean(sessionStorage.getItem('mynetmeetingserver.adminToken'))), 'still signed in');
+    await page.eval(() => { globalThis.__mymeetserver.state.dirty = false; });
+    await page.clickOn('#toolbar [data-command="signOut"]');
     await page.waitFor(() => document.querySelector('.login-card'), { message: 'login screen again' });
     assert.equal(await page.eval(() => sessionStorage.getItem('mynetmeetingserver.adminToken')), null);
     assert.deepEqual(errors, []);

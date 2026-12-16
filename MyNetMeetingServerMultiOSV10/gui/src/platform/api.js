@@ -66,6 +66,12 @@ export function logout() {
   try { globalThis.sessionStorage?.removeItem(TOKEN_KEY); } catch { /* private mode */ }
 }
 
+/** Logs out and loads the page anew. A question on its way keeps its token until then: no refused calls. */
+export function logoutAndReload() {
+  try { globalThis.sessionStorage?.removeItem(TOKEN_KEY); } catch { /* private mode */ }
+  location.reload();
+}
+
 /** Desktop-only extras of the host (window, tray, files, start with the computer); null in the browser. */
 export async function host(command, args = {}) {
   if (!isDesktop()) return null;

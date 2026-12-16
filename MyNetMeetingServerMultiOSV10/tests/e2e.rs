@@ -1112,6 +1112,13 @@ fn safety_waiting_room_chat_reactions_order_and_practice() {
 
     // Suspend: sound and video off, the meeting locked, the participants' freedoms off.
     b.send(json!({ "t": "state", "audio": true, "video": true }));
+    // (Two connections have no order between them: the host waits until Ben is seen talking.)
+    loop {
+        let p = host.expect("participant")["p"].clone();
+        if p["id"] == ben && p["audio"] == true && p["video"] == true {
+            break;
+        }
+    }
     host.send(json!({ "t": "host", "action": "suspend" }));
     assert_eq!(b.expect("forced")["action"], "mute");
     assert_eq!(b.expect("forced")["action"], "stopVideo");

@@ -26,7 +26,9 @@ The panels are shown and hidden with the buttons on the title row or the **View*
 
 The start screen's cards move by dragging and resize from their corner. The moving background and the screen change effects are chosen on the start screen's lower cards and in **Preferences**.
 
-The narrow strip at the left edge is always there. Its top button folds and unfolds the left panel, and its icons open the pages.
+The narrow strips at the left and right edges are always there. The top button of each folds and unfolds the panel on its side. The icons on the left open the pages; those on the right open the parts of the details (the meeting or connection chosen, the server, the address to join, the checks). The number on the checks icon counts what needs attention.
+
+**Log out**, the first button of the toolbar (also **Server → Log out**), goes back to the sign-in screen. The server and the meetings in progress go on. It asks first when some settings are not applied yet.
 
 The sign-in screen has a title bar too (icon, program name and version, minimize, maximize, close) and a status bar. Drag the dotted triangle at the bottom right to resize the window. The window's size and place, and the cards you moved or resized on the dashboard and the start page, are saved and come back as you left them.
 

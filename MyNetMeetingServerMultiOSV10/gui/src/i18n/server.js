@@ -82,7 +82,6 @@ export default {
   'details.people': ['참가자', 'People'],
   'details.client': ['연결', 'Connection'],
   'details.join': ['참가 주소', 'Join address'],
-  'details.back': ['서버 보기', 'Show the server'],
   'details.hint': ['회의나 연결을 고르면 여기에 자세히 보입니다.', 'Choose a meeting or a connection to see its details here.'],
 
   // ── pages
@@ -502,6 +501,7 @@ export default {
   // ── the console sign-in, user accounts
   'login.user': ['ID', 'ID'],
   'action.adminAccount': ['관리자 ID·암호…', 'Admin ID and password…'],
+  'confirm.signOutDirty': ['적용하지 않은 설정이 있습니다. 로그아웃하면 바꾼 내용이 사라집니다.', 'Some settings are not applied yet. Logging out loses these changes.'],
   'action.signOut': ['로그아웃', 'Log out'],
   'start.signedIn': ['로그인한 관리자', 'Signed-in admin'],
   'start.tipAdminAccount': ['관리 콘솔에 로그인하는 ID와 암호를 바꿉니다', 'Changes the ID and password the admin console signs in with'],

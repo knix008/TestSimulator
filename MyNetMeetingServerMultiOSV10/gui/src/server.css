@@ -127,8 +127,10 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 .card-grip { position: absolute; right: 3px; bottom: 3px; display: grid; place-items: center; width: 16px; height: 16px; color: var(--muted); cursor: nwse-resize; opacity: 0.55; }
 .card-grip .icon { width: 14px; height: 14px; }
 .page-card:hover > .card-grip, .card-grip:hover { opacity: 1; color: var(--accent); }
+/* Log out on the start page (the card's tile and the button above): its icon and words red. */
+#start-page [data-start="sign-out"], #start-page [data-start="sign-out"] > :is(b, span), #start-page [data-start="sign-out"] .icon { color: var(--tone-red, #dc2626) !important; }
 /* A narrow centre: one card under the other, whatever widths were chosen. */
-@container centre (max-width: 720px) { .dash-grid > .page-card { grid-column: 1 / -1 !important; } }
+@container centre (max-width: 640px) { .dash-grid > .page-card { grid-column: 1 / -1 !important; } }
 .status-card.on { border-color: color-mix(in srgb, #1f9d55 45%, var(--hairline)); }
 .card-actions { display: flex; gap: 8px; margin-top: 10px; }
 .card-actions .button { height: 30px; }

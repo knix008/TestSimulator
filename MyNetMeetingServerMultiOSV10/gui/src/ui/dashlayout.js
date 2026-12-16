@@ -56,7 +56,7 @@ const rowsFor = (px) => Math.max(MIN_H, Math.ceil((px + GAP) / ROW));
 function fitCards(grid) {
   for (const card of grid.querySelectorAll('[data-dash-card]:not([data-fixed-height])')) {
     card.style.gridRow = 'span 1';
-    card.style.gridRow = `span ${rowsFor(card.scrollHeight)}`;
+    card.style.gridRow = `span ${rowsFor(card.scrollHeight + card.offsetHeight - card.clientHeight)}`;
   }
 }
 
