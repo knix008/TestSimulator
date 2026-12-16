@@ -128,6 +128,24 @@ try {
     await guest.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'browser out (ended for all)' });
   });
 
+  await test('closing the window in a meeting asks: cancel and the tray stay in it, leaving takes one out', async () => {
+    await page.eval(() => __mymeet.session.create({ address: __mymeet.session.conn.address, title: 'Closing', settings: { waitingRoom: false } }));
+    await page.waitFor(() => __mymeet.session.phase === 'in', { timeout: 15000, message: 'in the meeting' });
+    await page.eval(() => { for (const p of document.querySelectorAll('.web-popup')) (p.querySelector('[data-action="close"]') ?? p.querySelector('[data-cancel]'))?.click(); });
+    const close = async (choice) => {
+      await page.eval(() => document.querySelector('[data-window="close"]').click());
+      await page.waitFor(() => document.querySelector('.web-popup.popup-kind-close-meeting'), { timeout: 5000, message: 'the question' });
+      await page.eval((c) => document.querySelector(`.popup-kind-close-meeting [data-choice="${c}"]`).click(), choice);
+      await page.waitFor(() => !document.querySelector('.popup-kind-close-meeting'), { timeout: 5000, message: 'answered' });
+      await sleep(400);
+      return page.eval(() => __mymeet.session.phase);
+    };
+    assert.equal(await close('cancel'), 'in');
+    assert.equal(await close('stay'), 'in');
+    assert.equal(await close('leave'), 'idle');
+    await page.eval(() => __TAURI__?.window?.getCurrentWindow?.().show?.()).catch(() => {});
+  });
+
   await test('a document written in the app and the browser at once; a clip made in the app goes through it to the server and plays in both', async () => {
     for (const p of [page, guest]) await p.eval(() => { __mymeet.app.updateSettings({ screenTransition: 'none' }); __mymeet.run('page:docs'); });
     await page.waitFor(() => document.querySelector('[data-doc="new"]:not(:disabled)'), { timeout: 8000, message: 'documents' });

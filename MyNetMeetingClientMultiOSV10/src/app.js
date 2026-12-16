@@ -127,8 +127,8 @@ function profileName() { return store().profile?.name || session.account?.name |
 async function setProfileName(name) {
   await save('profile', { ...store().profile, name: name.trim().slice(0, 60) });
   if (session.inMeeting && name.trim()) session.rename(name.trim());
-  // Team chat shows the new name too.
-  if (session.team?.open && name.trim()) session.send({ t: 'team', op: 'open', secret: teamSecret(), name: name.trim() });
+  // Team chat shows the new name too (also when it is only just being opened, with the old one).
+  if (session.team && session.welcome && name.trim()) session.send({ t: 'team', op: 'open', secret: teamSecret(), name: name.trim() });
   renderLeft();
 }
 
@@ -2738,9 +2738,17 @@ function onKey(event) {
   }
 }
 
-/** The window's close button: in a meeting the app goes to the tray (the meeting goes on); else it exits as set. */
-function closeRequested() {
-  if (session.phase !== 'idle' || state.settings.minimizeToTray !== false) host('hide_window').catch(() => {});
+/** The window's close button: in a meeting it asks whether to leave (a hidden window would stay in it, seen and heard); else the app goes to the tray or exits as set. */
+async function closeRequested() {
+  if (session.phase !== 'idle') {
+    if (findPopup('close-meeting')) return;
+    const choice = await D.choicePopup({ kind: 'close-meeting', title: t('close.title'), message: t('close.message'), glyph: 'leaveCall', closeWhen: () => session.phase === 'idle', choices: [{ id: 'cancel', label: t('action.cancel'), glyph: 'close' }, { id: 'stay', label: t('close.stay'), glyph: 'tray' }, { id: 'leave', label: t('close.leave'), glyph: 'leaveCall', danger: true, primary: true }] });
+    if (choice === 'stay') { host('hide_window').catch(() => {}); return; }
+    if (choice !== 'leave') return;
+    if (session.rec) await session.stopRecording().catch(() => {});
+    session.leave();
+  }
+  if (state.settings.minimizeToTray !== false) host('hide_window').catch(() => {});
   else exitApp();
 }
 
