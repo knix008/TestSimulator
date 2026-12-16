@@ -123,6 +123,7 @@ export async function launchBrowser(exe = process.env.MYMEET_BROWSER, { media = 
   // could be one another test browser already has, and the page would open in that browser instead.
   let base = '';
   let version;
+  let why = '';
   for (let i = 0; i < 150 && !version; i += 1) {
     try {
       if (!base) {
@@ -131,9 +132,9 @@ export async function launchBrowser(exe = process.env.MYMEET_BROWSER, { media = 
         base = `http://127.0.0.1:${port}`;
       }
       version = await (await fetch(`${base}/json/version`)).json();
-    } catch { await sleep(100); }
+    } catch (e) { why = `${e.cause?.code ?? e.code ?? ''} ${e.cause?.message ?? e.message}`.trim(); await sleep(100); }
   }
-  if (!version) { child.kill(); throw new Error('the browser did not start'); }
+  if (!version) { const exit = child.exitCode; child.kill(); throw new Error(`the browser did not start (${why}${exit === null ? '' : `; it ended with ${exit}`})`); }
   return {
     async page() {
       const target = await (await fetch(`${base}/json/new?about:blank`, { method: 'PUT' })).json();

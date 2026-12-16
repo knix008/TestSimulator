@@ -47,7 +47,7 @@ const untranslated = (p) => p.eval(() => {
 /** Buttons of the toolbars and the control bar that do not fit. */
 const clipped = (p) => p.eval(() => {
   const out = [];
-  for (const row of document.querySelectorAll('#toolbar, #menubar, .control-bar, .meeting-bar, .bottom-tabbar, .right-tabs, .panel-header, .chat-to-row, .fold-section > h3')) {
+  for (const row of document.querySelectorAll('#toolbar, #menubar, .control-bar, .meeting-bar, .bottom-tabbar, .panel-header, .chat-to-row, .fold-section > h3')) {
     if (!row.getClientRects().length) continue;
     const box = row.getBoundingClientRect();
     for (const b of row.querySelectorAll('button')) {
@@ -248,19 +248,51 @@ try {
     // The rail at the left edge stays, open or folded, with the one button for it on top.
     const rail = () => host.eval(() => {
       const el = document.querySelector('#left-panel .panel-rail');
-      return { first: el?.querySelector('button')?.dataset.command, width: el?.offsetWidth, pages: el?.querySelectorAll('[data-command^="page:"]').length > 3, body: Boolean(document.querySelector('#left-panel .left-body')), headFolds: document.querySelectorAll('#left-panel .left-body [data-command="leftPanel"]').length };
+      return { first: el?.querySelector('button')?.dataset.command, width: el?.offsetWidth, pages: el?.querySelectorAll('[data-command^="page:"]').length > 3, body: Boolean(document.querySelector('#left-panel .side-body')), headFolds: document.querySelectorAll('#left-panel .side-body [data-command="leftPanel"]').length };
     });
     const open = await rail();
     assert.deepEqual(open, { first: 'leftPanel', width: 39, pages: true, body: true, headFolds: 0 });
     // (The invitation of the new meeting stands over the panel: the button is pressed beneath it.)
     const fold = () => host.eval(() => document.querySelector('#left-panel .panel-rail [data-command="leftPanel"]').click());
     await fold();
-    await host.waitFor(() => !document.querySelector('#left-panel .left-body'), { timeout: 3000, message: 'the left panel folds' });
+    await host.waitFor(() => !document.querySelector('#left-panel .side-body'), { timeout: 3000, message: 'the left panel folds' });
     writeFileSync(join(OUT, 'web-rail.png'), await host.screenshot());
     assert.deepEqual(await rail(), { ...open, body: false });
     await fold();
-    await host.waitFor(() => document.querySelector('#left-panel .left-body'), { timeout: 3000, message: 'the left panel opens' });
+    await host.waitFor(() => document.querySelector('#left-panel .side-body'), { timeout: 3000, message: 'the left panel opens' });
     assert.deepEqual(await rail(), open);
+    // The right panel is the left one mirrored: a rail at the window's edge, open or folded, of the same size.
+    const sides = () => host.eval(() => {
+      const of = (side) => {
+        const panel = document.querySelector(`#${side}-panel`);
+        const el = panel.querySelector('.panel-rail');
+        const p = panel.getBoundingClientRect();
+        const r = el.getBoundingClientRect();
+        const b = el.querySelector('button').getBoundingClientRect();
+        const head = panel.querySelector('.panel-header')?.getBoundingClientRect();
+        return {
+          fold: el.querySelector('button').dataset.command === `${side}Panel`,
+          folds: panel.querySelectorAll('.panel-fold').length,
+          atEdge: side === 'left' ? r.left === p.left : r.right === p.right,
+          rail: [r.width, r.top, r.height], button: [b.width, b.height, b.top], head: head ? [head.width, head.height, head.top] : null,
+          looks: [getComputedStyle(panel).backgroundColor, getComputedStyle(el).padding, getComputedStyle(el).rowGap],
+          panel: p.width,
+        };
+      };
+      return { left: of('left'), right: of('right') };
+    });
+    const both = await sides();
+    writeFileSync(join(OUT, 'web-rails.png'), await host.screenshot());
+    assert.ok(both.right.fold && both.right.folds === 1 && both.right.atEdge && both.left.atEdge && both.right.head, JSON.stringify(both));
+    assert.deepEqual(both.right, both.left);
+    await host.eval(() => { __mymeet.app.updateSettings({ showLeftPanel: false, showRightPanel: false }); });
+    writeFileSync(join(OUT, 'web-rails-folded.png'), await host.screenshot());
+    const folded = await sides();
+    assert.equal(folded.right.head, null);
+    assert.deepEqual(folded.right, folded.left);
+    await host.eval(() => document.querySelector('#right-panel [data-right-tab="polls"]').click());
+    assert.deepEqual(await host.eval(() => [document.querySelector('[data-right-body]')?.dataset.rightBody, document.querySelector('#right-panel .rail-button.active')?.dataset.rightTab]), ['polls', 'polls'], 'an icon of the folded rail opens the panel there');
+    await host.eval(() => { __mymeet.app.updateSettings({ showLeftPanel: true }); });
     const shown = await host.eval(() => ['left', 'right', 'bottom'].map((s) => Boolean(document.querySelector(`#${s}-panel`)?.getClientRects().length)));
     assert.ok(shown.some(Boolean), 'the panels are back');
   });
@@ -331,7 +363,7 @@ try {
   });
 
   await test('buttons line up in the meeting view, the panels and the control bar', async () => {
-    const problems = await host.eval(new Function(`${align}; return alignmentProblems('.control-bar, .meeting-bar, #left-panel .panel-rail, #left-panel .left-body, #right-panel, #bottom-panel');`));
+    const problems = await host.eval(new Function(`${align}; return alignmentProblems('.control-bar, .meeting-bar, #left-panel .panel-rail, #left-panel .side-body, #right-panel .panel-rail, #right-panel .side-body, #bottom-panel');`));
     assert.deepEqual(problems, []);
   });
 

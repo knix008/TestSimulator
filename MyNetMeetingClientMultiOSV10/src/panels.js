@@ -90,17 +90,25 @@ export function rightTabs(app) {
   return app.session.e2ee ? ['chat', 'rooms', 'info'] : ['chat', 'polls', 'qa', 'rooms', 'notes', 'info'];
 }
 
-export function rightHtml(app) {
-  const s = app.session;
+/** The tab the right panel shows now. */
+export function rightTab(app) {
   const tabs = rightTabs(app);
-  const tab = tabs.includes(app.state.settings.rightTab) ? app.state.settings.rightTab : tabs[0];
-  const badge = (id) => {
-    const n = id === 'chat' ? s.unread : id === 'polls' ? (s.m?.polls ?? []).filter((p) => p.state === 'open' && !p.mine).length : id === 'qa' ? (s.m?.questions ?? []).filter((q) => !q.answered && !q.dismissed).length : 0;
-    return n ? `<span class="tab-badge">${n > 99 ? '99+' : n}</span>` : '';
-  };
-  const bar = `<div class="right-tabs" role="tablist">${tabs.map((id) => `<button class="right-tab ${id === tab ? 'active' : ''}" data-right-tab="${id}" role="tab" aria-selected="${id === tab}" title="${h(t(`right.${id}`))}" aria-label="${h(t(`right.${id}`))}">${icon(RIGHT_ICONS[id])}<span>${h(t(`right.tab.${id}`))}</span>${badge(id)}</button>`).join('')}</div>`;
-  const body = { chat: app.state.chatOut ? chatOutHtml : chatHtml, polls: pollsHtml, qa: qaHtml, rooms: roomsHtml, notes: notesHtml, info: s.inMeeting ? infoHtml : idleInfoHtml }[tab](app);
-  return `${bar}<div class="right-body" data-right-body="${tab}">${body}</div>`;
+  return tabs.includes(app.state.settings.rightTab) ? app.state.settings.rightTab : tabs[0];
+}
+
+/** What waits on a tab of the right panel: unread messages, polls to answer, open questions. */
+export function rightCount(app, id) {
+  const s = app.session;
+  if (id === 'chat') return s.unread;
+  if (id === 'polls') return (s.m?.polls ?? []).filter((p) => p.state === 'open' && !p.mine).length;
+  if (id === 'qa') return (s.m?.questions ?? []).filter((q) => !q.answered && !q.dismissed).length;
+  return 0;
+}
+
+export function rightHtml(app) {
+  const tab = rightTab(app);
+  const body = { chat: app.state.chatOut ? chatOutHtml : chatHtml, polls: pollsHtml, qa: qaHtml, rooms: roomsHtml, notes: notesHtml, info: app.session.inMeeting ? infoHtml : idleInfoHtml }[tab](app);
+  return `<div class="right-body" data-right-body="${tab}">${body}</div>`;
 }
 
 /** The chat while it is in a window of its own. */

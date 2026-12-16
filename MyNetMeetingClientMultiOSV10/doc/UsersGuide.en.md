@@ -17,7 +17,7 @@ MyNetMeetingClient connects to a meeting server (MyNetMeetingServer) and lets se
 
 Each panel can be hidden (Ctrl+1, Ctrl+J, Ctrl+2) or resized by dragging its edge. **View → Fold all / Unfold all / Arrange panels** (Ctrl+Shift+A) tidies them at once. Each group inside a panel folds when you click its title.
 
-The narrow strip at the left edge is always there; its top button folds and unfolds the left panel. Drag the dotted triangle at the bottom right to resize the window. The window's size and place are remembered for the next time.
+The narrow strips at the left and right edges are always there; the top button of each folds and unfolds the panel on its side. The icons on the left open the pages; those on the right open the chat, polls, Q&A, breakout rooms, shared notes and information. A number on an icon counts unread messages, polls not answered yet or open questions. Drag the dotted triangle at the bottom right to resize the window. The window's size and place are remembered for the next time.
 
 ## Connecting to a server
 

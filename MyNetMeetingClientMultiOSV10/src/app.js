@@ -23,7 +23,7 @@ import { imagePopup, imageSrc, showLoaded } from './meet/chatimages.js';
 import { bindChatDrop } from './meet/chatdrop.js';
 import { CHAT_CHANNEL } from './ui/chatwin.js';
 import { openWindow } from './helpwin.js';
-import { BOTTOM_ICONS, bottomBody, leftHtml, logRow, logText, PAGE_ICONS, RIGHT_TAB_ICONS, rightHtml, rightTabs, STATUS_LIST, transcriptRow } from './panels.js';
+import { BOTTOM_ICONS, bottomBody, leftHtml, logRow, logText, PAGE_ICONS, RIGHT_TAB_ICONS, rightCount, rightHtml, rightTab, rightTabs, STATUS_LIST, transcriptRow } from './panels.js';
 import * as D from './dialogs.js';
 import * as M from './meetdialogs.js';
 import * as P from './dialogs-plus.js';
@@ -1394,18 +1394,19 @@ function updateMinimumWidth() {
 
 // ───────────────────────── panels
 
-function panelHeader(glyph, title, fold, extra = '') {
-  return `<div class="panel-header">${icon(glyph)}<span>${h(title)}</span><span class="grow"></span>${extra}${fold ? `<button class="icon-button panel-fold" data-command="${fold}" title="${h(commandTip(fold))}" aria-label="${h(labelOf(fold))}">${icon(glyphOf(fold))}</button>` : ''}</div>`;
+function panelHeader(glyph, title, tools = '') {
+  return `<div class="panel-header">${icon(glyph)}<span>${h(title)}</span><span class="grow"></span>${tools}</div>`;
 }
+
+const railBadge = (n) => (n ? `<span class="rail-badge">${n > 99 ? '99+' : n}</span>` : '');
 
 /** The left panel's rail: always there; its first button opens and folds the panel beside it. */
 function leftRail() {
-  const present = [...session.people.values()].filter((p) => !p.waiting).length;
   const waiting = session.isMod ? [...session.people.values()].filter((p) => p.waiting).length : 0;
   const open = state.settings.showLeftPanel;
   return `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="leftPanel" aria-expanded="${open}" title="${h(commandTip('leftPanel'))}" aria-label="${h(labelOf('leftPanel'))}">${icon('panelLeft')}</button>
     ${pages().map((id) => `<button class="rail-button ${!state.showStart && state.settings.page === id ? 'active' : ''}" data-command="page:${id}" title="${h(t(`page.${id}`))}" aria-label="${h(t(`page.${id}`))}">${icon(PAGE_ICONS[id])}</button>`).join('')}
-    ${session.inMeeting && !open ? `<button class="rail-button" data-command="leftPanel" title="${h(t('people.inMeeting'))}" aria-label="${h(t('people.inMeeting'))}">${icon('users')}<span class="rail-label">${present}${waiting ? `+${waiting}` : ''}</span></button>` : ''}</div>`;
+    ${session.inMeeting && !open ? `<button class="rail-button" data-command="leftPanel" title="${h(t('people.inMeeting'))}" aria-label="${h(t('people.inMeeting'))}">${icon('users')}${railBadge(waiting)}</button>` : ''}</div>`;
 }
 
 function renderLeft() {
@@ -1416,9 +1417,22 @@ function renderLeft() {
   const scroll = panel.querySelector('.panel-scroll')?.scrollTop ?? 0;
   const tools = `<button class="icon-button" data-command="foldAll" title="${h(commandTip('foldAll'))}" aria-label="${h(labelOf('foldAll'))}">${icon('chevronUp')}</button><button class="icon-button" data-command="unfoldAll" title="${h(commandTip('unfoldAll'))}" aria-label="${h(labelOf('unfoldAll'))}">${icon('chevronDown')}</button>`;
   const focused = document.activeElement?.matches?.('[data-people-search]');
-  panel.innerHTML = `${leftRail()}<div class="left-body">${panelHeader(session.inMeeting ? 'users' : 'menu', session.inMeeting ? t('panel.people', { n: present }) : t('panel.navigation'), '', tools)}<div class="panel-scroll">${leftHtml(app)}</div></div>`;
+  panel.innerHTML = `${leftRail()}<div class="side-body">${panelHeader(session.inMeeting ? 'users' : 'menu', session.inMeeting ? t('panel.people', { n: present }) : t('panel.navigation'), tools)}<div class="panel-scroll">${leftHtml(app)}</div></div>`;
   panel.querySelector('.panel-scroll').scrollTop = scroll;
   if (focused) { const input = panel.querySelector('[data-people-search]'); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }
+}
+
+/** The right panel's rail, the left one mirrored: always there, the fold button on top, then the panel's tabs. */
+function rightRail() {
+  const open = state.settings.showRightPanel;
+  return `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="rightPanel" aria-expanded="${open}" title="${h(commandTip('rightPanel'))}" aria-label="${h(labelOf('rightPanel'))}">${icon('panelRight')}</button>
+    ${rightTabs(app).map((id) => `<button class="rail-button ${open && rightTab(app) === id ? 'active' : ''}" data-right-tab="${id}" title="${h(t(`right.${id}`))}" aria-label="${h(t(`right.${id}`))}">${icon(RIGHT_TAB_ICONS[id])}${railBadge(rightCount(app, id))}</button>`).join('')}</div>`;
+}
+
+/** Only the rail (its counts): what one writes in the panel is left alone. */
+function renderRightRail() {
+  const rail = root.querySelector('#right-panel > .panel-rail');
+  if (rail) rail.outerHTML = rightRail();
 }
 
 function renderRight() {
@@ -1426,8 +1440,7 @@ function renderRight() {
   const panel = root.querySelector('#right-panel');
   if (!panel) return;
   if (!state.settings.showRightPanel) {
-    panel.innerHTML = `<div class="panel-rail"><button class="rail-button panel-fold expand" data-command="rightPanel" title="${h(commandTip('rightPanel'))}" aria-label="${h(labelOf('rightPanel'))}">${icon('panelRight')}</button>
-      ${rightTabs(app).map((id) => `<button class="rail-button" data-right-tab="${id}" title="${h(t(`right.${id}`))}" aria-label="${h(t(`right.${id}`))}">${icon(RIGHT_TAB_ICONS[id])}${id === 'chat' && session.unread ? `<span class="rail-label badge-count">${session.unread}</span>` : ''}</button>`).join('')}</div>`;
+    panel.innerHTML = rightRail();
     return;
   }
   // Typing goes on undisturbed: what is being written is kept, with the caret.
@@ -1439,9 +1452,9 @@ function renderRight() {
   const listEl = panel.querySelector('.chat-list, .right-scroll');
   const atEnd = listEl ? listEl.scrollHeight - listEl.scrollTop - listEl.clientHeight < 40 : true;
   const scroll = listEl?.scrollTop ?? 0;
-  const tab = rightTabs(app).includes(state.settings.rightTab) ? state.settings.rightTab : rightTabs(app)[0];
+  const tab = rightTab(app);
   if (tab === 'chat' && session.inMeeting) session.unread = 0;
-  panel.innerHTML = `${panelHeader('panelRight', session.inMeeting ? t(`right.${tab}`) : t('panel.details'), 'rightPanel')}${rightHtml(app)}`;
+  panel.innerHTML = `<div class="side-body">${panelHeader(session.inMeeting ? RIGHT_TAB_ICONS[tab] : 'info', session.inMeeting ? t(`right.${tab}`) : t('panel.details'))}${rightHtml(app)}</div>${rightRail()}`;
   for (const [sel, k] of Object.entries(keep)) {
     const el = panel.querySelector(sel);
     if (!el) continue;
@@ -2214,7 +2227,7 @@ function later(...parts) {
     if (parts.has('all')) { renderAll(); return; }
     if (parts.has('stage')) { stage?.update(); signView?.update(); }
     if (parts.has('left')) renderLeft();
-    if (parts.has('right')) renderRight();
+    if (parts.has('right')) renderRight(); else if (parts.has('rightRail')) renderRightRail();
     if (parts.has('bottom')) renderBottom();
     if (parts.has('bar')) renderMeetingBar();
     if (parts.has('menubar')) renderMenubar();
@@ -2228,7 +2241,7 @@ function later(...parts) {
 /** The right panel is drawn again only for what it shows (and never while one writes the notes). */
 function rightShows(...tabs) {
   if (!state.settings.showRightPanel) return false;
-  const tab = rightTabs(app).includes(state.settings.rightTab) ? state.settings.rightTab : rightTabs(app)[0];
+  const tab = rightTab(app);
   return tabs.includes(tab);
 }
 
@@ -2279,7 +2292,7 @@ function onSession(kind, d) {
       board?.renderPages();
       if (d.before && (d.before.settings?.whiteboard !== session.m?.settings?.whiteboard)) board?.setOps(session.wbOps);
       if (d.before && !(d.before.sign ?? []).length && (session.m?.sign ?? []).length && !session.m.sign.includes(session.myId) && !session.isMod) notify('info', t('notice.signOn'));
-      if (rightShows('polls', 'qa', 'rooms', 'info', 'chat')) later('right');
+      later(rightShows('notes') ? 'rightRail' : 'right');
       if (d.before && d.before.settings?.allowAnnotate && !session.m?.settings?.allowAnnotate && !session.isMod && state.view.annotate) { state.view.annotate = false; later('stage'); }
       if (d.before && !d.before.settings?.focusMode && session.m?.settings?.focusMode && !session.isMod) notify('info', t('notice.focusOn'));
       if (!d.before && session.m?.settings?.webinar && session.me?.role === 'viewer') notify('info', t('webinar.youAttend'));

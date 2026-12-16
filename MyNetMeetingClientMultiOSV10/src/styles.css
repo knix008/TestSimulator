@@ -137,19 +137,21 @@ html.is-popup #app { min-width: 0; display: block; }
 .tab-scroll:disabled { opacity: 0.35; cursor: default; }
 
 /* workspace: left panel | splitter | center | splitter | right panel */
-#workspace { display: grid; grid-template-columns: calc(var(--left-width) + var(--rail-width)) 5px minmax(0, 1fr) 5px var(--right-width); min-height: 0; }
-/* A folded side panel is a narrow rail of icons (names in the tooltips); the left one's rail is always there. */
-#app.no-left #workspace { grid-template-columns: var(--rail-width, 40px) 0 minmax(0, 1fr) 5px var(--right-width); }
+#workspace { display: grid; grid-template-columns: calc(var(--left-width) + var(--rail-width)) 5px minmax(0, 1fr) 5px calc(var(--right-width) + var(--rail-width)); min-height: 0; }
+/* Each side panel has a narrow rail of icons (names in the tooltips) at the window's edge, always there; folded, only the rail is left. */
+#app.no-left #workspace { grid-template-columns: var(--rail-width, 40px) 0 minmax(0, 1fr) 5px calc(var(--right-width) + var(--rail-width)); }
 #app.no-right #workspace { grid-template-columns: calc(var(--left-width) + var(--rail-width)) 5px minmax(0, 1fr) 0 var(--rail-width, 40px); }
 #app.no-left.no-right #workspace { grid-template-columns: var(--rail-width, 40px) 0 minmax(0, 1fr) 0 var(--rail-width, 40px); }
 /* The start page fills the window whatever the panels are set to (the no-left.no-right rule above is more specific). */
 #app.on-start #workspace, #app.on-start.no-left.no-right #workspace { grid-template-columns: minmax(0, 1fr); }
 #app.on-start .side-panel, #app.on-start #right-panel, #app.on-start .panel-split { display: none; }
 .side-panel { background: color-mix(in srgb, var(--panel) 100%, transparent); overflow: auto; min-height: 0; scrollbar-width: thin; }
-#left-panel { display: flex; border-right: 1px solid var(--border); overflow: hidden; }
-#left-panel > .panel-rail { flex: none; box-sizing: border-box; width: calc(var(--rail-width) - 1px); overflow: hidden auto; scrollbar-width: none; }
+#left-panel, #right-panel { display: flex; overflow: hidden; }
+#left-panel { border-right: 1px solid var(--border); }
+.side-panel > .panel-rail { flex: none; box-sizing: border-box; width: calc(var(--rail-width) - 1px); overflow: hidden auto; scrollbar-width: none; }
 #app:not(.no-left) #left-panel > .panel-rail { border-right: 1px solid var(--border); }
-.left-body { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+#app:not(.no-right) #right-panel > .panel-rail { border-left: 1px solid var(--border); }
+.side-body { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
 #right-panel { border-left: 1px solid var(--border); }
 .splitter { background: transparent; cursor: col-resize; position: relative; z-index: 3; }
 .splitter:hover, .splitter:active { background: color-mix(in srgb, var(--accent) 40%, transparent); }
@@ -167,17 +169,18 @@ html.is-popup #app { min-width: 0; display: block; }
 .panel-header span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .panel-rail { display: flex; flex-direction: column; align-items: center; gap: 3px; padding: 6px 0; }
 .rail-title { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 5px 0; margin: 2px 0; font-size: 0.72em; font-weight: 700; color: var(--accent); border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); width: 32px; text-align: center; }
-.rail-title > span, .rail-button > .rail-label { display: none; }
+.rail-title > span { display: none; }
 .rail-title .icon { width: 16px; height: 16px; }
 .rail-button {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 32px; min-height: 32px; padding: 4px 2px;
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 32px; min-height: 32px; padding: 4px 2px;
   border: 1px solid transparent; border-radius: 7px; background: none; color: var(--text); cursor: pointer;
 }
 .rail-button.expand { color: var(--accent); min-height: 32px; }
-.rail-label { font-size: 0.66em; line-height: 1.15; max-width: 56px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; word-break: keep-all; text-align: center; }
 .rail-button:hover:not(:disabled) { background: var(--hover); border-color: var(--border); }
 .rail-button.active { color: var(--accent); border-color: var(--accent); }
 .rail-button:disabled { opacity: 0.4; cursor: default; }
+/* What waits behind a rail button: unread messages, open polls, things to check. */
+.rail-badge { position: absolute; top: -1px; right: -1px; box-sizing: border-box; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 999px; background: #d92d35; color: #fff; font-size: 9px; line-height: 14px; font-weight: 700; text-align: center; pointer-events: none; }
 .panel-section { padding: 8px 10px; border-bottom: 1px solid var(--border); }
 .panel-section h3 { display: flex; align-items: center; gap: 6px; margin: 0 0 6px; font-size: 0.78em; text-transform: uppercase; letter-spacing: 0.04em; color: var(--muted); }
 .panel-section h3 .icon { width: 14px; height: 14px; }
