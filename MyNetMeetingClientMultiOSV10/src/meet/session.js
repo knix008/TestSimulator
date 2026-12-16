@@ -4,7 +4,7 @@
 // live streaming, summaries, the phone bridge, remote control. The window (app.js) draws it and calls
 // its methods; `emit(kind, detail)` tells the window what changed.
 import { host, isDesktop } from '../platform/api.js';
-import { Link, parseCode } from './link.js';
+import { Link, isSameServer, parseCode } from './link.js';
 import { Camera, Microphone, mediaError, openCameraShare, openScreen } from './media.js';
 import { Share } from './share.js';
 import { installPlus, PLUS_OUTSIDE } from './session-plus.js';
@@ -153,6 +153,8 @@ export class Session {
     const desktop = isDesktop();
     const target = desktop ? address.trim() : '';
     if (this.conn.address === target && ['open', 'connecting', 'retry'].includes(this.conn.state) && this.welcome) return Promise.resolve(this.welcome);
+    // An invitation may name another address of the server this window is on: the connection (and the sign-in) stays.
+    if (desktop && target && isSameServer(target, this.conn, this.welcome)) return Promise.resolve(this.welcome);
     if (this.conn.address !== target || this.conn.state === 'off' || this.conn.state === 'closed') {
       this.welcome = null;
       this.conn = { ...this.conn, state: 'connecting', address: target, error: '', server: '' };
@@ -537,7 +539,8 @@ export class Session {
   async join({ address, code, passcode = '', name = '', audio = true, video = true, companion = false, viewer = false, regToken = '', panelistKey = '' }) {
     const c = parseCode(code);
     if (!c) throw new Error('meeting.badCode');
-    await this.connect(address);
+    this.joinComing = true;
+    try { await this.connect(address); } finally { this.joinComing = false; }
     this.code = c;
     this.passcode = passcode;
     this.local.companion = companion;

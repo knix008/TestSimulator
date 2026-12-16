@@ -188,6 +188,7 @@ try {
     await go('meetings');
     await page.clickOn(`.meeting-row[data-value="${code}"] .name-cell`);
     await page.waitFor((c) => document.querySelector('#right-panel')?.innerText.includes(c), { message: 'details' }, code);
+    assert.deepEqual(await page.eval(() => [document.querySelectorAll('video').length, document.querySelector('#view-host [data-page-action="room-watch"]').disabled]), [0, false], 'the list alone, and the button for the picture');
     const kick = await page.eval(() => [...document.querySelectorAll('.list-table.people .list-row')].findIndex((r) => r.innerText.includes('Guest B')));
     await page.clickOn(`.list-table.people .list-row:nth-child(${kick + 2}) [data-page-action="kick"]`);
     await confirmYes();

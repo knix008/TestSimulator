@@ -598,6 +598,13 @@ export function meetingsTable(app, compact = false) {
   </div>`;
 }
 
+/** A meeting's own buttons: its picture and sound in this window, and its recording on the server. */
+export function roomButtons(app, m) {
+  const on = app.watching() === m.code;
+  return `<button class="button small ${on ? 'primary' : ''}" data-page-action="room-watch" data-value="${h(m.code)}" aria-pressed="${on}" ${m.e2ee ? 'disabled' : ''} title="${h(t(m.e2ee ? 'error.watch.e2ee' : 'watch.tip'))}">${icon(on ? 'cameraOff' : 'viewer')}<span>${h(t(on ? 'watch.hide' : 'watch.show'))}</span></button>
+    <button class="button small ${m.serverRecording ? 'danger' : ''}" data-page-action="room-record" data-value="${h(m.code)}" aria-pressed="${Boolean(m.serverRecording)}" ${m.e2ee ? 'disabled' : ''} title="${h(t(m.e2ee ? 'error.e2ee.off' : 'record.tip'))}">${icon(m.serverRecording ? 'recordStop' : 'record')}<span>${h(t(m.serverRecording ? 'record.stop' : 'record.start'))}</span></button>`;
+}
+
 function meetingsPageHtml(app) {
   return `<div class="page-cards one">
     <section class="page-card wide" data-card="meetings">
@@ -605,7 +612,8 @@ function meetingsPageHtml(app) {
         <button class="button small danger" data-command="endAll" ${app.state.meetings.length ? '' : 'disabled'}>${icon('endCall')}<span>${h(t('action.endAll'))}</span></button></h3>
       ${meetingsTable(app)}
     </section>
-    ${app.state.meetings.map((m) => `<section class="page-card wide" data-card="people-${h(m.code)}"><h3>${icon('users')}<span>${h(t('meeting.peopleOf', { title: m.title || m.code }))}</span><span class="nav-count">${m.people.length}</span></h3>${peopleTable(m)}</section>`).join('')}
+    ${app.state.meetings.map((m) => `<section class="page-card wide" data-card="people-${h(m.code)}"><h3>${icon('users')}<span>${h(t('meeting.peopleOf', { title: m.title || m.code }))}</span><span class="nav-count">${m.people.length}</span>${m.serverRecording ? `<span class="badge bad">${icon('record')}${h(t('meeting.recording'))}</span>` : ''}<span class="grow"></span>${roomButtons(app, m)}</h3>
+      ${app.watching() === m.code ? '<div data-room-screen></div>' : ''}${peopleTable(m)}</section>`).join('')}
   </div>`;
 }
 

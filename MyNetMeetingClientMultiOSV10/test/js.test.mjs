@@ -13,7 +13,7 @@ const { test } = suite();
 const files = (d) => readdirSync(d).flatMap((n) => { const p = join(d, n); return statSync(p).isDirectory() ? files(p) : p.endsWith('.js') ? [p] : []; });
 const sources = files(SRC).filter((f) => !f.includes(`${join('src', 'i18n')}`)).map((f) => ({ file: f.slice(SRC.length + 1).replace(/\\/g, '/'), text: readFileSync(f, 'utf8') }));
 
-const { parseCode, parseLink } = await load('meet/link.js');
+const { isSameServer, parseCode, parseLink } = await load('meet/link.js');
 const { bestGrid, initialsOf, colorOf } = await load('meet/stage.js');
 const { nextStart } = await load('meet/store.js');
 const { bounds, hitTest, simplify } = await load('meet/whiteboard.js');
@@ -488,4 +488,14 @@ await test('documents: as Markdown and as a web page; a link of another kind nev
   const html = toHtml([{ i: 'bad', a: { link: 'javascript:alert(1)', fg: 'red;x' } }, { i: '<b>\n' }], '<T>');
   assert.ok(!html.includes('javascript') && !html.includes('red;x') && html.includes('&lt;b&gt;') && html.includes('<title>&lt;T&gt;</title>'), html.slice(-200));
   assert.deepEqual(docHtml([{ i: 'a' }, { i: '\n', a: { list: 'number' } }, { i: 'b' }, { i: '\n', a: { list: 'number' } }]).map((l) => /data-n="(\d+)\."/.exec(l)?.[1]), ['1', '2']);
+});
+
+test('an invitation that names another address of the same server keeps the connection', () => {
+  const conn = { state: 'open', host: '127.0.0.1', port: 47800, tls: true };
+  const welcome = { addresses: ['172.16.3.72', 'fd00::5'] };
+  for (const a of ['172.16.3.72:47800', '172.16.3.72', 'https://172.16.3.72:47800/#123', '[fd00::5]:47800', 'localhost:47800', '127.0.0.1']) assert.equal(isSameServer(a, conn, welcome), true, a);
+  for (const a of ['172.16.3.72:47801', 'http://172.16.3.72:47800', '172.16.3.99:47800', 'meet.example', '']) assert.equal(isSameServer(a, conn, welcome), false, a);
+  assert.equal(isSameServer('172.16.3.72', { ...conn, host: 'meet.example' }, welcome), false, 'a server elsewhere may have the same private address');
+  assert.equal(isSameServer('172.16.3.72', { ...conn, state: 'retry' }, welcome), false);
+  assert.equal(isSameServer('172.16.3.72', conn, null), false);
 });

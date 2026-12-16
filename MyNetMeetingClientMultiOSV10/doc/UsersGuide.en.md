@@ -232,6 +232,8 @@ A participant needs the host's permission to record: pressing Record asks the ho
 
 **Record everyone separately on the server** (Meeting and Host menus) is for hosts and co-hosts: the server records each person to a file of their own and keeps them in one ZIP, handy for editing. Everyone sees the **Server recording** badge meanwhile, and the finished recording is under **Cloud recordings**. It is not available in end-to-end encrypted meetings.
 
+The server's admin can watch or record a meeting in the server's window too. While they watch, **Seen on the server** shows above the meeting, and a notice tells of the start and the end. An end-to-end encrypted meeting cannot be seen on the server.
+
 ### Chapters and caption files
 
 While recording, a host writes a name in **Host → Mark a chapter** and that moment becomes a chapter. A recording also keeps its captions as files: **Caption and chapter files** on the Recordings page downloads the captions (SRT, VTT) and the chapters for a video player or editor. For a recording on your computer, the desktop app puts the same files in the folder.

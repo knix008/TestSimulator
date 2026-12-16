@@ -16,7 +16,8 @@ pub const COMMANDS: &[&str] = &[
     "deleteHistory", "clearHistory", "recordings", "deleteRecording", "summary", "attendance", "certificate", "newCertificate", "importCertificate", "testAi", "addresses",
     "adminAccount", "setAdminAccount", "checkAdmin", "users", "addUser", "setUser", "deleteUser", "createApiKey", "deleteApiKey", "webhookLog", "testWebhook", "testEmail", "cluster", "database", "testDatabase",
     "groups", "saveGroup", "deleteGroup", "createScimToken", "deleteScimToken", "testLdap", "surveys", "deleteSurvey", "polls", "resetTwoFactor", "adminTotpStart", "adminTotpOn", "adminTotpOff",
-    "clips", "deleteClip", "docs", "deleteDoc", "retention", "holdTargets", "addHold", "liftHold",
+    "clips", "deleteClip", "docs", "deleteDoc", "retention", "holdTargets", "addHold", "liftHold", "recordMeeting",
+    "watchStart", "watchSignal", "watchPoll", "watchStop",
 ];
 
 /// The console's second step (totp.rs), when it is on: Err says that a code is needed, or is wrong.
@@ -378,6 +379,23 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
             } else {
                 Err("meeting.notFound".into())
             }
+        }
+        "recordMeeting" => {
+            let on = args.get("on").and_then(|x| x.as_bool()).unwrap_or(false);
+            hub.record_from_server(&str_arg("code"), on)?;
+            hub.log.info(format!("{who} {} the recording of {}", if on { "started" } else { "ended" }, str_arg("code")));
+            Ok(json!(true))
+        }
+        "watchStart" => {
+            let r = hub.watch_start(&str_arg("code"))?;
+            hub.log.info(format!("{who} opened the picture of meeting {}", str_arg("code")));
+            Ok(r)
+        }
+        "watchSignal" => hub.watch_signal(num_arg("id"), args.get("data").unwrap_or(&Value::Null)),
+        "watchPoll" => hub.watch_poll(num_arg("id")),
+        "watchStop" => {
+            hub.watch_stop(num_arg("id"));
+            Ok(json!(true))
         }
         "kick" => {
             let id = num_arg("id");
@@ -779,6 +797,15 @@ fn use_identity(hub: &Arc<Hub>, id: crate::tls::Identity, who: &str, what: &str)
     *hub.fingerprint.lock().unwrap() = id.fingerprint.clone();
     hub.log.info(format!("{who} {what}: fingerprint {}", id.fingerprint));
     Ok(json!({ "fingerprint": id.fingerprint, "custom": crate::tls::is_custom(&hub.data_dir) }))
+}
+
+/// The addresses an invitation may name: a server for this computer only is not reached by its network address.
+pub fn reachable(public: bool) -> Vec<String> {
+    if public {
+        addresses()
+    } else {
+        vec!["127.0.0.1".into()]
+    }
 }
 
 /// This computer's addresses people can reach it at: the one toward the network, then the loopback.

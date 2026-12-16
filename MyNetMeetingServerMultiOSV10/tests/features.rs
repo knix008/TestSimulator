@@ -356,3 +356,54 @@ fn the_server_records_a_meeting_through_the_router_and_packs_a_zip() {
     host.expect("cloudDeleted");
     let _ = std::fs::remove_dir_all(dir);
 }
+
+#[test]
+fn the_servers_window_looks_into_a_meeting_and_everyone_is_told() {
+    let (port, dir, run) = server();
+    let (mut host, _) = Ws::hello(port, "Host");
+    host.send(json!({ "t": "create", "title": "Seen", "settings": { "waitingRoom": false } }));
+    let code = host.expect("created")["code"].as_str().unwrap().to_string();
+    host.expect("joined");
+    let call = |cmd: &str, args: Value| mymeet_server::admin::call(&run.hub, cmd, &args, "Test");
+    assert_eq!(call("watchStart", json!({ "code": "000-0000-000" })), Err("meeting.notFound".into()));
+    let a = call("watchStart", json!({ "code": code })).unwrap()["id"].as_u64().unwrap();
+    let m = host.expect_where(|v| v["t"] == "meeting" && v["m"]["serverWatching"] == true);
+    assert_eq!(m["m"]["sfu"], true, "through the router while it is watched");
+    host.expect_where(|v| v["t"] == "notice" && v["key"] == "notice.serverWatchStarted");
+    assert_eq!(call("watchPoll", json!({ "id": a })).unwrap()["people"][0]["name"], "Host");
+    // A second window: still watched when the first one closes; then the meeting is on its own again.
+    let b = call("watchStart", json!({ "code": code })).unwrap()["id"].as_u64().unwrap();
+    call("watchStop", json!({ "id": a })).unwrap();
+    assert_eq!(call("watchPoll", json!({ "id": a })), Err("watch.gone".into()));
+    host.drain();
+    host.seen.clear();
+    call("watchStop", json!({ "id": b })).unwrap();
+    let m = host.expect_where(|v| v["t"] == "meeting" && v["m"]["serverWatching"] == false);
+    assert_eq!(m["m"]["sfu"], false, "back between the windows");
+    // Recorded from the server: everyone reads the server's name.
+    call("recordMeeting", json!({ "code": code, "on": true })).unwrap();
+    host.expect_where(|v| v["t"] == "meeting" && v["m"]["serverRecording"]["on"] == true && v["m"]["sfu"] == true);
+    assert_eq!(call("recordMeeting", json!({ "code": code, "on": true })), Err("record.already".into()));
+    host.drain();
+    host.seen.clear();
+    call("recordMeeting", json!({ "code": code, "on": false })).unwrap();
+    host.expect_where(|v| v["t"] == "meeting" && v["m"]["serverRecording"]["on"] == false && v["m"]["sfu"] == false);
+    // The look ends with the meeting.
+    let c = call("watchStart", json!({ "code": code })).unwrap()["id"].as_u64().unwrap();
+    call("end", json!({ "code": code })).unwrap();
+    assert_eq!(call("watchPoll", json!({ "id": c })), Err("watch.gone".into()));
+    // End-to-end encrypted: neither seen nor recorded.
+    host.drain();
+    host.seen.clear();
+    host.send(json!({ "t": "create", "title": "Secret", "settings": { "waitingRoom": false, "e2ee": true } }));
+    let code = host.expect("created")["code"].as_str().unwrap().to_string();
+    assert_eq!(call("watchStart", json!({ "code": code })), Err("watch.e2ee".into()));
+    assert_eq!(call("recordMeeting", json!({ "code": code, "on": true })), Err("e2ee.off".into()));
+    let _ = std::fs::remove_dir_all(dir);
+}
+
+#[test]
+fn an_invitation_of_a_server_for_this_computer_only_names_this_computer() {
+    assert_eq!(mymeet_server::admin::reachable(false), ["127.0.0.1"]);
+    assert_eq!(mymeet_server::admin::reachable(true), mymeet_server::admin::addresses());
+}

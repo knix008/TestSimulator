@@ -460,6 +460,10 @@ pub struct Meeting {
     pub interp: Interpretation,
     /// The media goes through the server's router now (sfu.rs).
     pub sfu: bool,
+    /// It grew to the size that goes through the router (and stays there when people leave).
+    pub grown: bool,
+    /// How many windows of the server show the meeting now (watch.rs).
+    pub watched: usize,
     /// The server records the meeting itself (srec.rs), whoever is in it.
     pub server_rec: Option<ServerRec>,
     /// The sign-language interpreters: every window may show them in a view of their own.
@@ -622,6 +626,8 @@ impl Meeting {
             live: Live::default(),
             interp: Interpretation::default(),
             sfu: false,
+            grown: false,
+            watched: 0,
             server_rec: None,
             sign: Vec::new(),
             slides: BTreeSet::new(),
@@ -676,6 +682,7 @@ impl Meeting {
             "panelistKey": if self.settings.webinar && viewer.role.is_mod() { json!(panelist_key(&self.host_key)) } else { Value::Null },
             "recording": self.recording.iter().collect::<Vec<_>>(),
             "serverRecording": self.server_rec.as_ref().map(|r| json!({ "on": true, "by": r.by, "since": r.since })).unwrap_or(json!({ "on": false })),
+            "serverWatching": self.watched > 0,
             "whiteboardOpen": self.whiteboard_open,
             "wbPages": self.wb_pages.iter().map(|(id, name)| json!({ "id": id, "name": name })).collect::<Vec<_>>(),
             "sign": self.sign,

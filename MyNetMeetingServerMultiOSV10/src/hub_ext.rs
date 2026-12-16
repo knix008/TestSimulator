@@ -70,7 +70,7 @@ impl Hub {
         if !cfg.public_url.is_empty() {
             return cfg.public_url.trim_end_matches('/').to_string();
         }
-        let addr = crate::admin::addresses().into_iter().next().unwrap_or_else(|| "127.0.0.1".into());
+        let addr = crate::admin::reachable(cfg.public).into_iter().next().unwrap_or_else(|| "127.0.0.1".into());
         let host = if addr.contains(':') { format!("[{addr}]") } else { addr };
         format!("https://{host}:{}", cfg.port)
     }

@@ -192,6 +192,8 @@ pub struct Hub {
     pub sockets: Mutex<Option<Bound>>,
     /// Server recordings that ended, waiting for the router to close their files: id → (title, text, names).
     pub srec_pending: Mutex<HashMap<String, SrecPending>>,
+    /// The server's windows that show a meeting now (watch.rs).
+    pub watchers: crate::watch::Watchers,
     /// The other servers of the cluster (cluster.rs).
     pub cluster: crate::cluster::Cluster,
     /// The last webhook deliveries (the admin console shows them).
@@ -275,6 +277,7 @@ impl Hub {
             sockets: Mutex::new(None),
             turn: crate::turn::Turn::new(),
             srec_pending: Mutex::new(HashMap::new()),
+            watchers: Default::default(),
             cluster: crate::cluster::Cluster::default(),
             deliveries: crate::webhook::Deliveries::default(),
             this: OnceLock::new(),
@@ -839,11 +842,14 @@ impl Hub {
 
     /// Sends to one connection from another thread (the media router).
     pub fn send_to(&self, id: u64, v: &Value) {
+        if self.watchers.take(id, v) {
+            return;
+        }
         let st = self.state.lock().unwrap();
         Self::send(&st, id, v);
     }
 
-    fn sfu_cmd(&self, cmd: crate::sfu::Cmd) {
+    pub(crate) fn sfu_cmd(&self, cmd: crate::sfu::Cmd) {
         if let Some(r) = self.sfu.lock().unwrap().as_ref() {
             r.send(cmd);
         }
@@ -851,11 +857,12 @@ impl Hub {
 
     /// Whether the meeting's media goes through the router: its setting, its size and whether the
     /// router is there. Everyone's window follows the meeting's `sfu` (and connects anew).
-    fn update_sfu(&self, st: &mut State, code: &str) {
+    pub(crate) fn update_sfu(&self, st: &mut State, code: &str) {
         let cfg = self.cfg();
         let router = self.sfu.lock().unwrap().is_some();
         let Some(m) = st.meetings.get_mut(code) else { return };
         let present = m.people.values().filter(|p| !p.waiting && p.device != "phone").count() as u64;
+        m.grown |= present >= cfg.sfu_from;
         let want = router
             && cfg.sfu
             && !m.settings.e2ee
@@ -863,14 +870,17 @@ impl Hub {
                 "sfu" => true,
                 "mesh" => false,
                 // A webinar's attendees are hidden from the panelists: the router reaches them all.
-                _ => m.sfu || m.settings.webinar || present >= cfg.sfu_from,
+                _ => m.settings.webinar || m.grown,
             }
-            || (router && !m.settings.e2ee && m.server_rec.is_some());
+            // Only while the server records the meeting or shows it in its window.
+            || (router && !m.settings.e2ee && (m.server_rec.is_some() || m.watched > 0));
         if want == m.sfu {
             return;
         }
         m.sfu = want;
         if !want {
+            m.watched = 0;
+            self.watch_end(code);
             let ids: Vec<u64> = m.people.keys().copied().collect();
             for person in ids {
                 self.sfu_cmd(crate::sfu::Cmd::Leave { person });
@@ -1148,7 +1158,7 @@ impl Hub {
             "sfuLayers": true,
             "sip": { "port": self.sip_port.load(Ordering::Relaxed), "number": cfg.sip_number, "h323": self.h323_port.load(Ordering::Relaxed) },
             // Where others reach this server (an invitation link must not say "localhost").
-            "addresses": crate::admin::addresses(),
+            "addresses": crate::admin::reachable(cfg.public),
             "sso": Self::sso_view(cfg, st.clients[&id].sso.as_ref()),
             // Accounts: the policy, and who this connection is signed in as.
             "accounts": { "policy": cfg.accounts, "signUp": cfg.sign_up, "minPassword": crate::accounts::MIN_PASSWORD, "twoFactor": cfg.two_factor, "directory": crate::ldap::configured(cfg) },
@@ -1497,6 +1507,7 @@ impl Hub {
     /// The meeting is over: its attendance goes to the history; a scheduled meeting keeps its code.
     fn finish(&self, st: &mut State, code: &str) {
         self.stop_server_rec(st, code, "");
+        self.watch_end(code);
         let sids: Vec<String> = self.media.lock().unwrap().sessions.values().filter(|x| x.code == code).map(|x| x.sid.clone()).collect();
         for sid in sids {
             self.stop_media(st, code, &sid);
@@ -2993,33 +3004,51 @@ impl Hub {
     /// host {action: "serverRecord", on}: the server records the meeting itself (through the router),
     /// whether or not any window stays. Hosts and co-hosts; not end-to-end encrypted meetings.
     fn server_record(&self, st: &mut State, code: &str, me: &Person, on: bool) {
-        let cfg = self.cfg();
-        let id = me.id;
         if !on {
             return self.stop_server_rec(st, code, &me.name);
         }
+        let policy = st.meetings[code].policy.server_record;
+        let done = if policy || st.meetings[code].server_rec.is_some() { self.start_server_rec(st, code, &me.name) } else { Err("policy.off") };
+        if let Err(e) = done {
+            Self::error(st, me.id, e);
+        }
+    }
+
+    /// The server's own window or console starts or ends a meeting's recording; everyone is told, with the server's name.
+    pub fn record_from_server(&self, code: &str, on: bool) -> Result<(), String> {
+        let mut st = self.state.lock().unwrap();
+        if !st.meetings.contains_key(code) {
+            return Err("meeting.notFound".into());
+        }
+        let by = self.cfg().name;
+        if on {
+            return self.start_server_rec(&mut st, code, &by).map_err(String::from);
+        }
+        self.stop_server_rec(&mut st, code, if by.is_empty() { "MyNetMeetingServer" } else { &by });
+        Ok(())
+    }
+
+    fn start_server_rec(&self, st: &mut State, code: &str, by: &str) -> Result<(), &'static str> {
+        let cfg = self.cfg();
         if st.meetings[code].server_rec.is_some() {
-            return Self::error(st, id, "record.already");
+            return Err("record.already");
         }
         if st.meetings[code].settings.e2ee {
-            return Self::error(st, id, "e2ee.off");
-        }
-        if !st.meetings[code].policy.server_record {
-            return Self::error(st, id, "policy.off");
+            return Err("e2ee.off");
         }
         if self.sfu.lock().unwrap().is_none() || !cfg.sfu {
-            return Self::error(st, id, "record.serverOff");
+            return Err("record.serverOff");
         }
         if self.media.lock().unwrap().used_bytes() >= cfg.max_recordings_gb * 1_073_741_824 {
-            return Self::error(st, id, "cloud.full");
+            return Err("cloud.full");
         }
         let (title, host_key) = (st.meetings[code].title.clone(), st.meetings[code].host_key.clone());
-        let started = self.media.lock().unwrap().start_server(code, &title, &host_key, &me.name);
+        let started = self.media.lock().unwrap().start_server(code, &title, &host_key, by);
         let (rec_id, dir) = match started {
             Ok(x) => x,
             Err(e) => {
                 self.log.warn(format!("Server recording could not start: {e}"));
-                return Self::error(st, id, "cloud.disk");
+                return Err("cloud.disk");
             }
         };
         let weak = self.this.get().cloned();
@@ -3030,14 +3059,15 @@ impl Hub {
             }
         });
         self.sfu_cmd(crate::sfu::Cmd::RecordStart { code: code.to_string(), dir, done });
-        st.meetings.get_mut(code).unwrap().server_rec = Some(ServerRec { id: rec_id, by: me.name.clone(), since: now_ms() });
+        st.meetings.get_mut(code).unwrap().server_rec = Some(ServerRec { id: rec_id, by: by.to_string(), since: now_ms() });
         self.update_sfu(st, code);
         let ids: Vec<u64> = st.meetings[code].present().map(|p| p.id).collect();
         for to in ids {
-            Self::notice(st, to, "notice.serverRecordingStarted", json!({ "by": me.name }));
+            Self::notice(st, to, "notice.serverRecordingStarted", json!({ "by": by }));
         }
-        self.log.info(format!("{} started a server recording of {code}", me.name));
+        self.log.info(format!("{by} started a server recording of {code}"));
         Self::meeting_changed(st, code);
+        Ok(())
     }
 
     /// Ends the meeting's server recording: the meeting's text and names are kept for the ZIP.
@@ -3232,6 +3262,7 @@ impl Hub {
             self.retain(&mut st, &cfg);
         }
         drop(st);
+        self.watch_expire();
         self.turn.expire();
         // Once a minute: reminders go out.
         if (now / 1000).is_multiple_of(60) {
@@ -3262,7 +3293,7 @@ impl Hub {
         let st = self.state.lock().unwrap();
         let mut list: Vec<Value> = st.meetings.values().map(|m| json!({
             "code": m.code, "title": m.title, "startedAt": m.started_at, "locked": m.locked, "hasPasscode": !m.passcode_hash.is_empty(),
-            "recording": !m.recording.is_empty(), "breakout": m.breakout.open, "scheduled": m.scheduled, "live": m.live.on,
+            "recording": !m.recording.is_empty() || m.server_rec.is_some(), "serverRecording": m.server_rec.as_ref().map_or(0, |r| r.since), "e2ee": m.settings.e2ee, "breakout": m.breakout.open, "scheduled": m.scheduled, "live": m.live.on,
             "people": m.people.values().map(|p| json!({ "id": p.id, "name": p.name, "role": p.role, "address": p.address, "device": p.device, "audio": p.audio, "video": p.video, "screen": p.screen, "waiting": p.waiting, "room": p.room, "joinedAt": p.joined_at })).collect::<Vec<_>>(),
         })).collect();
         list.sort_by_key(|m| n(m, "startedAt"));

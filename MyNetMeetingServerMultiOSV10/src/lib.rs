@@ -50,6 +50,7 @@ pub mod xmlsig;
 pub mod tls;
 pub mod webm;
 pub mod wait;
+pub mod watch;
 pub mod webhook;
 pub mod ws;
 

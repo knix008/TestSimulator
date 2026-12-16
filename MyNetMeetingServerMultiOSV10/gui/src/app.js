@@ -18,10 +18,11 @@ import { startBoard } from './ui/startboard.js';
 import { dashPointerDown, defaultDashLayout, fitDashboard } from './ui/dashlayout.js';
 import { captureScreen, dropCapture, playScreen, popupOptions, screenOptions } from './ui/transition.js';
 import { closeMenu, closeTop, confirmPopup, findPopup, setPopupEffect, showMenu } from './ui/popups.js';
-import { checks, connectionsTable, DEFAULTS, draftProblem, isSettingsPage, PAGE_KEYS, pageHtml, PAGES, setPath, uptime } from './pages.js';
+import { checks, connectionsTable, DEFAULTS, draftProblem, isSettingsPage, PAGE_KEYS, pageHtml, PAGES, roomButtons, setPath, uptime } from './pages.js';
 import { refreshStartCards, startPageHtml } from './startpage.js';
 import * as D from './dialogs.js';
 import { groupPopup, shownOncePopup, totpPopup } from './dialogs-plus.js';
+import { RoomWatch } from './roomwatch.js';
 import { RULES, dueWords, holdPopup } from './pages-keep.js';
 
 const root = document.querySelector('#app');
@@ -126,6 +127,7 @@ const app = {
   primaryAddress,
   serverUrl,
   joinLink,
+  watching: () => watching(),
   updateSettings,
   resetSettings,
   copyText: (text) => copyText(text),
@@ -501,6 +503,7 @@ async function refreshAdmin() {
 
 /** Log out: the console asks for the ID and password again. */
 async function signOut() {
+  closeRoom();
   if (state.dirty && !await confirmPopup({ title: t('action.signOut'), message: t('confirm.signOutDirty'), ok: t('action.signOut'), cancel: t('action.cancel'), danger: true, glyph: 'logOff' })) return;
   try { sessionStorage.removeItem(SIGNED_KEY); } catch { /* private mode */ }
   logoutAndReload();
@@ -918,7 +921,7 @@ const commands = {
   welcome: { glyph: 'bulb', label: 'welcome.title', enabled: () => state.showStart, run: openWelcome },
   shortcuts: { glyph: 'keyboard', label: 'action.shortcuts', run: () => D.shortcutsPopup(app, shortcutList()) },
   exit: { glyph: 'exit', label: () => (desktop ? 'action.exit' : 'action.logout'), run: exitApp },
-  hide: { glyph: 'tray', label: 'action.hideToTray', enabled: () => desktop, run: () => host('hide_window') },
+  hide: { glyph: 'tray', label: 'action.hideToTray', enabled: () => desktop, run: () => { closeRoom(); return host('hide_window'); } },
 };
 for (const page of PAGES) commands[`page:${page.id}`] = { glyph: page.glyph, label: `page.${page.id}`, key: page.key ? `Alt+${page.key}` : '', checked: () => !state.showStart && state.settings.page === page.id, run: () => goPage(page.id) };
 
@@ -1231,13 +1234,54 @@ function renderCenter() {
   try { drawCenter(); } finally { drawingCenter = false; }
 }
 
+/** The meeting shown in this window, if any (roomwatch.js): only on the meetings page, only after its button. */
+let room = null;
+const watching = () => room?.code ?? '';
+
+/** The window goes to the tray or signs out: nobody looks any more. */
+function closeRoom() {
+  if (!watching()) return;
+  room.stop();
+  if (!state.showStart) renderCenter();
+  renderRight();
+}
+
+async function toggleRoom(code) {
+  if (!room) {
+    room = new RoomWatch({ call, t, onEnd: (reason) => { if (reason !== 'watch.gone') notify('error', errorText(reason)); if (!state.showStart) renderCenter(); renderRight(); } });
+  }
+  if (watching() === code) await room.stop();
+  else {
+    state.selected = { kind: 'meeting', id: code };
+    const started = room.start(code);
+    if (state.settings.page !== 'meetings') goPage('meetings'); else renderCenter();
+    renderRight();
+    try { await started; } catch (e) { notify('error', errorText(e)); }
+  }
+  renderCenter();
+  renderRight();
+}
+
+async function toggleRoomRecording(code) {
+  const on = !state.meetings.find((m) => m.code === code)?.serverRecording;
+  try {
+    await call('recordMeeting', { code, on });
+    notify('success', t(on ? 'record.started' : 'record.stopped'));
+  } catch (e) { notify('error', errorText(e)); }
+  await refreshLists();
+  renderLive();
+}
+
 function drawCenter() {
   const hostEl = root.querySelector('#view-host');
+  if (watching() && document.fullscreenElement === room.el) return;
+  if (watching() && (state.showStart || state.settings.page !== 'meetings')) room.stop();
   if (state.showStart) { hostEl.innerHTML = ''; return; }
   const scroll = hostEl.querySelector('.page-scroll')?.scrollTop ?? 0;
   const samePage = hostEl.querySelector('.page')?.dataset.page === state.settings.page;
   const focused = document.activeElement?.matches?.('[data-history-search]');
   hostEl.innerHTML = pageHtml(app, state.settings.page);
+  if (state.settings.page === 'meetings') room?.mount(hostEl.querySelector('[data-room-screen]'));
   if (samePage) hostEl.querySelector('.page-scroll').scrollTop = scroll;
   if (focused) { const input = hostEl.querySelector('[data-history-search]'); input?.focus(); input?.setSelectionRange(input.value.length, input.value.length); }
   bindSteppers(hostEl, (key, value) => setDraft(key, value));
@@ -1363,6 +1407,8 @@ async function onPageAction(target) {
     case 'cert-import': return importCertificate();
     case 'test-ai': return testAi();
     case 'go-recordings': return goPage('recordings');
+    case 'room-watch': return toggleRoom(value);
+    case 'room-record': return toggleRoomRecording(value);
     case 'end-meeting': return endMeeting(value);
     case 'kick': return kick(Number(value));
     case 'attendance': return saveAttendance(value);
@@ -1474,7 +1520,7 @@ function renderRight() {
         <dt>${icon('liveStream')}<span>${h(t('meeting.live'))}</span></dt><dd>${h(t(m.live ? 'answer.yes' : 'answer.no'))}</dd>
       </dl>`)
       + section('details-people', 'users', t('details.people'), `<div class="people-list">${m.people.map((p) => `<div class="person-row ${p.waiting ? 'waiting' : ''}">${icon(ROLE_GLYPH[p.role] ?? 'user')}<span class="person-name" title="${h(p.name)}">${h(p.name)}</span>${p.waiting ? `<small class="badge warn">${h(t('meeting.waiting'))}</small>` : ''}<span class="person-media">${icon(p.audio ? 'mic' : 'micOff', `icon ${p.audio ? '' : 'off'}`)}${icon(p.video ? 'camera' : 'cameraOff', `icon ${p.video ? '' : 'off'}`)}</span><button class="icon-button danger" data-page-action="kick" data-value="${p.id}" title="${h(t('action.remove'))}" aria-label="${h(t('action.remove'))}">${icon('disconnect')}</button></div>`).join('') || `<div class="row empty">${h(t('meeting.nobody'))}</div>`}</div>`, { count: m.people.length })
-      + `<div class="panel-section details-actions">
+      + `<div class="panel-section details-actions">${roomButtons(app, m)}
         <button class="button" data-page-action="copy" data-value="${h(joinLink(m.code))}">${icon('copyLink')}<span>${h(t('action.copyLink'))}</span></button>
         <button class="button" data-page-action="attendance" data-value="${h(`${m.code}|${m.startedAt}`)}">${icon('attendance')}<span>${h(t('action.attendance'))}</span></button>
         <button class="button danger" data-page-action="end-meeting" data-value="${h(m.code)}">${icon('endCall')}<span>${h(t('action.endMeeting'))}</span></button>
@@ -1958,6 +2004,7 @@ function needLogin(message = '') {
 
 /** The window's close button (and Alt+F4): always to the tray, the server goes on; only the tray's Exit ends the program. */
 function closeRequested() {
+  closeRoom();
   if (desktop) host('hide_window').catch(() => {});
 }
 
@@ -2015,7 +2062,7 @@ export async function boot() {
   host('set_language', { language: state.settings.language }).catch(() => {});
   host('frontend_ready').catch(() => {});
   // For the tests and the documents' pictures: run a command, read the state.
-  globalThis.__mymeetserver = { run, state, call, poll, onPageAction, goPage, app };
+  globalThis.__mymeetserver = { run, state, call, poll, onPageAction, goPage, app, room: () => room };
   if (desktop) { listenPreferences(); listenTray(); }
   document.documentElement.classList.add('ready');
   // The tutorial offer, over the start page only. Runs with their own settings (the tests, the document

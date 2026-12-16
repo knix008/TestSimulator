@@ -123,7 +123,7 @@ async function copyText(text) {
   try { await navigator.clipboard.writeText(text); notify('success', t('notice.copied')); } catch { notify('error', t('notice.copyFailed')); }
 }
 
-function profileName() { return store().profile?.name || t('profile.defaultName'); }
+function profileName() { return store().profile?.name || session.account?.name || t('profile.defaultName'); }
 async function setProfileName(name) {
   await save('profile', { ...store().profile, name: name.trim().slice(0, 60) });
   if (session.inMeeting && name.trim()) session.rename(name.trim());
@@ -314,7 +314,7 @@ async function newMeeting() {
   inviteAfterCreate = state.settings.inviteOnCreate !== false;
   try {
     await session.create(opts);
-    if (desktop && opts.address) await rememberServer(opts.address);
+    if (desktop && opts.address) await rememberServer(session.conn.address);
     showMeeting();
   } catch (e) { inviteAfterCreate = false; notify('error', errorText(e)); }
 }
@@ -349,7 +349,7 @@ async function doJoin(opts) {
   try {
     if (opts.name && !store().profile?.name) await setProfileName(opts.name);
     await session.join(opts);
-    if (desktop && opts.address) await rememberServer(opts.address);
+    if (desktop && opts.address) await rememberServer(session.conn.address);
     showMeeting();
   } catch (e) { notify('error', errorText(e)); }
 }
@@ -375,7 +375,7 @@ async function scheduleMeeting(existing = null) {
     const done = await session.schedule(opts);
     const item = { code: done.code, hostKey: done.hostKey, panelistKey: done.panelistKey || '', title: done.title, start: done.start, minutes: done.minutes, repeat: done.repeat, passcode: opts.passcode, settings: opts.settings, server: opts.address || session.conn.address };
     await putScheduled(item);
-    if (desktop && opts.address) await rememberServer(opts.address);
+    if (desktop && opts.address) await rememberServer(session.conn.address);
     notify('success', t(existing ? 'notice.scheduleSaved' : 'notice.scheduled', { title: done.title }));
     renderAll();
     if (!existing) M.invitePopup(app, item);
@@ -1603,6 +1603,7 @@ function renderMeetingBar() {
     ${m.live?.on ? `<span class="badge bad live" title="${h(m.live.rtmp ? t(`live.state.${m.live.rtmp}`) : '')}">${icon('liveStream')}${h(t('meeting.live'))}</span>` : ''}
     ${session.cloud ? `<span class="badge bad" data-cloud-clock>${icon('cloudRecord')}${h(t('meeting.cloudRecord', { time: fmtSeconds(session.cloudState?.seconds ?? 0) }))}</span>` : ''}
     ${m.serverRecording?.on ? `<span class="badge bad" data-server-rec title="${h(t('meeting.serverRecordTip', { name: m.serverRecording.by ?? '' }))}">${icon('serverRecord')}${h(t('meeting.serverRecord'))}</span>` : ''}
+    ${m.serverWatching ? `<span class="badge warn" data-server-watch title="${h(t('meeting.serverWatchTip'))}">${icon('viewer')}${h(t('meeting.serverWatch'))}</span>` : ''}
     ${session.phone.on ? `<span class="badge info" title="${h(t('phone.bridgeTip'))}">${icon('phoneBridge')}${h(t('phone.bridge'))}</span>` : ''}
     ${session.rec ? `<span class="badge bad" data-rec-clock>${icon('record')}${h(t('meeting.youRecord', { time: fmtSeconds(session.recState?.seconds ?? 0) }))}</span>` : ''}
     ${session.rcOwner ? `<span class="badge warn">${icon('remoteControl')}${h(t('rc.controlling', { name: nameOf(session.rcOwner) }))}</span><button class="button small" data-act="rc-stop">${icon('stopControl')}<span>${h(t('rc.stop'))}</span></button>` : ''}
@@ -2459,8 +2460,8 @@ function onSession(kind, d) {
       if (d.done) recordingDone(d.done);
       break;
     case 'e2ee': if (rightShows('chat')) later('right'); later('bar'); break;
-    // At connecting, not while a link's join is under way (guests join without an account); always when a start was refused.
-    case 'accountRequired': if (!(d?.welcome && session.phase !== 'idle')) accountSignIn({ required: true }); break;
+    // At connecting, not while someone joins (guests join without an account); always when a start was refused.
+    case 'accountRequired': if (!(d?.welcome && (session.phase !== 'idle' || session.joinComing || document.querySelector('.web-popup [data-lookup]')))) accountSignIn({ required: true }); break;
     case 'account': later('menubar', 'status', 'start'); break;
     case 'navigate': location.assign(d.url); break;
     case 'ssoRequired': {

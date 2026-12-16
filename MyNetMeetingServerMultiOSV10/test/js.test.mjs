@@ -32,6 +32,7 @@ function fakeApp({ desktop = true, running = true, draft = null } = {}) {
     desktop,
     version: '1.0.0',
     primaryAddress: () => '192.168.0.10',
+    watching: () => '',
     joinLink: (code) => `https://127.0.0.1:47800/#${code}`,
     serverUrl: (path = '/') => `https://127.0.0.1:47800${path}`,
     state: {

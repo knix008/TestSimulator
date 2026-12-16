@@ -596,7 +596,8 @@ pub fn zip(out_path: &Path, entries: &[Entry]) -> std::io::Result<u64> {
         c.extend_from_slice(&(name.len() as u16).to_le_bytes());
         let extra = if big { [&0x0001u16.to_le_bytes()[..], &24u16.to_le_bytes(), &size.to_le_bytes(), &size.to_le_bytes(), &offset.to_le_bytes()].concat() } else { Vec::new() };
         c.extend_from_slice(&(extra.len() as u16).to_le_bytes());
-        c.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        // Comment length, disk, inner and outer attributes.
+        c.extend_from_slice(&[0; 10]);
         c.extend_from_slice(&(if big { 0xFFFF_FFFFu32 } else { offset as u32 }).to_le_bytes());
         c.extend_from_slice(name.as_bytes());
         c.extend_from_slice(&extra);
@@ -763,6 +764,21 @@ mod tests {
         let end = z.len() - 22;
         assert_eq!(&z[end..end + 4], &[0x50, 0x4B, 0x05, 0x06]);
         assert_eq!(u16::from_le_bytes([z[end + 10], z[end + 11]]), 2);
+        // The list at the end, read as any ZIP program reads it: each entry leads to its file.
+        let u16_at = |i: usize| usize::from(u16::from_le_bytes([z[i], z[i + 1]]));
+        let u32_at = |i: usize| u32::from_le_bytes([z[i], z[i + 1], z[i + 2], z[i + 3]]) as usize;
+        let mut at = u32_at(end + 16);
+        assert_eq!(at + u32_at(end + 12), end, "the list ends where the end record starts");
+        for (name, body) in [("manifest.json", &b"{}"[..]), ("a.webm", b"abcdef")] {
+            assert_eq!(&z[at..at + 4], &[0x50, 0x4B, 0x01, 0x02], "{name}");
+            let n = u16_at(at + 28);
+            assert_eq!(&z[at + 46..at + 46 + n], name.as_bytes());
+            let local = u32_at(at + 42);
+            assert_eq!(&z[local..local + 4], &[0x50, 0x4B, 0x03, 0x04]);
+            assert_eq!(&z[local + 30 + n..local + 30 + n + body.len()], body);
+            at += 46 + n + u16_at(at + 30) + u16_at(at + 32);
+        }
+        assert_eq!(at, end);
         // CRC of "abcdef" in its local header.
         let second = z.windows(4).enumerate().filter(|(_, w)| *w == [0x50, 0x4B, 0x03, 0x04]).nth(1).unwrap().0;
         assert_eq!(u32::from_le_bytes([z[second + 14], z[second + 15], z[second + 16], z[second + 17]]), crate::turn::crc32(b"abcdef"));

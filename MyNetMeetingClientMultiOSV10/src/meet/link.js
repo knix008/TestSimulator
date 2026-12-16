@@ -118,6 +118,21 @@ export class Link {
   }
 }
 
+/** Whether an address names the server a window is connected to (`conn`): the same one, or another of the
+ *  server's own addresses (welcome.addresses) when this computer is the server's or in its network. */
+export function isSameServer(target, conn, welcome) {
+  const at = /^(?:(https?|wss?):\/\/)?(\[[^\]]+\]|[^:/?#]+)(?::(\d+))?(?:[/?#].*)?$/i.exec(String(target ?? '').trim());
+  if (!at || conn?.state !== 'open' || !welcome) return false;
+  const bare = (x) => String(x ?? '').replace(/^\[|\]$/g, '').toLowerCase();
+  const loop = (x) => /^(localhost|127\.\d+\.\d+\.\d+|::1)$/.test(x);
+  if (/^(http|ws)$/i.test(at[1] ?? '') === Boolean(conn.tls)) return false;
+  const [host, here] = [bare(at[2]), bare(conn.host)];
+  if (Number(at[3] ?? 47800) !== Number(conn.port)) return false;
+  if (host === here || (loop(host) && loop(here))) return true;
+  const own = (welcome.addresses ?? []).map(bare);
+  return own.includes(host) && (loop(here) || own.includes(here));
+}
+
 /** A meeting code from what the user typed or pasted (a link, an invitation, digits with or without dashes). */
 export function parseCode(text) {
   const value = String(text ?? '');

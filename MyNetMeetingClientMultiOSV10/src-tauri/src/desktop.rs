@@ -395,6 +395,13 @@ pub(crate) fn browser_args() -> String {
     args
 }
 
+/// A run with its own settings folder (the tests, the document pictures) keeps its own WebView2 folder
+/// too: in the user's it would mix its servers and sign-ins with theirs, and a running copy would refuse
+/// its window (other browser arguments).
+pub(crate) fn webview_dir() -> Option<std::path::PathBuf> {
+    std::env::var_os("MYMEET_CONFIG_DIR").map(|d| std::path::PathBuf::from(d).join("webview2"))
+}
+
 fn welcome_script() -> &'static str {
     if std::env::var_os("MYMEET_CONFIG_DIR").is_some() {
         "globalThis.__MYMEET_NO_WELCOME__ = true;"
@@ -464,7 +471,11 @@ pub fn run() {
             }
             let link = std::env::args().skip(1).find(|a| a.contains('#') || a.starts_with("mynetmeeting:"));
             let link_script = link.map(|l| format!("globalThis.__MYMEET_LINK__ = {};", Value::String(l))).unwrap_or_default();
-            let window = WebviewWindowBuilder::new(app, "main", WebviewUrl::default())
+            let mut main = WebviewWindowBuilder::new(app, "main", WebviewUrl::default());
+            if let Some(dir) = webview_dir() {
+                main = main.data_directory(dir);
+            }
+            let window = main
                 .title("MyNetMeetingClient")
                 .decorations(false)
                 .shadow(true)

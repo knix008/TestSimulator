@@ -52,7 +52,11 @@ Each meeting going on shows its code, people (those in the waiting room apart), 
 
 - A row chosen shows the meeting and its people in the right panel, with Copy the join link, Save the attendance (CSV) and End the meeting.
 - Each meeting has a table of its people: name, role, address, microphone · camera · screen sharing, time in the meeting. **Remove** disconnects that person.
+- **Show the picture**: the server's window normally lists the people only. This button on a meeting plays its picture and sound above the list; **Close the picture**, another page or closing the window ends it. The sound can be turned off and the picture made full screen. Meanwhile its people see **Seen on the server**.
+- **Record** records the meeting's picture and sound on the server, with or without showing it here. Stopped, it is one ZIP on the **Cloud recordings** page; its people are told of the start and the end.
 - **End every meeting** ends all of them.
+
+Video and sound normally go straight between the people. They go through the server's media router only while the picture is shown or recorded, and straight again afterwards. End-to-end encrypted meetings can be neither seen nor recorded on the server.
 
 Whether the program asks before ending a meeting or removing someone is set in **Preferences → General**.
 
@@ -80,7 +84,7 @@ Past meetings, found by title or code. For each: **Show the summary** (shared no
 
 The recordings and transcripts a meeting's host kept on the server. The window plays them or opens their folder; the browser console downloads them. Their links carry a key: only those with the link can open them.
 
-When a host uses **Record everyone separately on the server**, one recording is one ZIP file: a video and sound file for each person, and a `manifest.json` that says whose each file is and when it started. The media router must be on.
+When a host uses **Record everyone separately on the server**, or **Record** is pressed on the **Meetings** page, one recording is one ZIP file: a video and sound file for each person, and a `manifest.json` that says whose each file is and when it started. The media router must be on.
 
 ### Users
 

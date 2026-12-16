@@ -426,3 +426,24 @@ code.link.off { opacity: 0.5; text-decoration: line-through; }
 .qr-box { flex: none; display: grid; padding: 6px; border-radius: 10px; background: #fff; }
 .totp-words { display: flex; flex-direction: column; gap: 8px; min-width: 0; white-space: normal; }
 .once-lines { margin: 8px 0 0; white-space: pre-wrap; line-height: 1.7; user-select: text; }
+
+/* ───────── a meeting's picture on the meetings page (only after its button) */
+.room-screen { position: relative; margin: 4px 0 10px; border-radius: 12px; overflow: hidden; background: #14161a; color: #fff; }
+.room-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 6px; padding: 6px; min-height: 180px; max-height: min(56vh, 620px); overflow: auto; }
+.room-tile { position: relative; min-width: 0; aspect-ratio: 16 / 9; max-height: 300px; width: 100%; justify-self: center; border-radius: 8px; overflow: hidden; background: #23262c; }
+.room-tile.screen { grid-column: 1 / -1; max-height: 420px; }
+.room-tile video { width: 100%; height: 100%; object-fit: contain; }
+.room-face { display: none; position: absolute; inset: 0; align-items: center; justify-content: center; }
+.room-face .icon { width: 44px; height: 44px; opacity: 0.6; }
+.room-tile.no-picture video { opacity: 0; }
+.room-tile.no-picture .room-face { display: flex; }
+.room-name { position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px); display: inline-flex; align-items: center; gap: 4px; padding: 2px 8px; border-radius: 6px; background: rgb(0 0 0 / 60%); font-size: 0.86em; }
+.room-name span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.room-name .icon { width: 14px; height: 14px; flex: none; color: #fff; }
+.room-wait { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 8px; pointer-events: none; }
+.room-wait[hidden] { display: none; }
+.room-bar { position: absolute; right: 8px; top: 8px; display: flex; gap: 4px; }
+.room-bar .icon-button { background: rgb(255 255 255 / 90%); color: #14161a; }
+.room-screen:fullscreen { border-radius: 0; margin: 0; }
+.room-screen:fullscreen .room-tiles { height: 100%; max-height: none; align-content: center; }
+.room-screen:fullscreen .room-tile { max-height: none; }

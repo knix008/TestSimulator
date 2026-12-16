@@ -82,6 +82,9 @@ pub async fn open_window(app: AppHandle, kind: String, title: String, width: f64
         .additional_browser_args(&crate::desktop::browser_args())
         .disable_drag_drop_handler()
         .initialization_script(script);
+    if let Some(dir) = crate::desktop::webview_dir() {
+        builder = builder.data_directory(dir);
+    }
     if kind == "chat" {
         builder = builder.min_inner_size(360.0, 420.0);
     } else if document {

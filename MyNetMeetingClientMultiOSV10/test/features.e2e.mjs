@@ -2419,6 +2419,73 @@ try {
     }
   });
 
+  await test('F120 the server only lists a meeting\'s people; its picture and sound play there after the button, its people are told, and it can be recorded from there', async () => {
+    const srv = await ownServer({}, undefined, 0, ['--admin-password', 'example-pass']);
+    try {
+      const A = await pageOn(srv.base, 'Ida');
+      await A.eval(() => __mymeet.session.create({ address: '', title: 'Seen', settings: { waitingRoom: false } }).catch(String));
+      await waitIn(A, 'Ida');
+      const code = await A.eval(() => __mymeet.session.code);
+      const B = await pageOn(srv.base, 'Jon');
+      await B.eval((c) => { __mymeet.session.join({ address: '', code: c }).catch(String); }, code);
+      await waitIn(B, 'Jon');
+      for (const p of [A, B]) { await p.eval(() => __mymeet.session.setAudio(true)); await p.eval(() => __mymeet.session.setVideo(true)); }
+      const direct = (p, what) => p.waitFor(() => !__mymeet.session.m.sfu && [...document.querySelectorAll('.tile:not(.self) video')].some((v) => v.videoWidth > 0 && v.currentTime > 0.5), { timeout: 30000, message: what });
+      for (const p of [A, B]) await direct(p, 'they see each other, without the server');
+      const browser = await launchBrowser(process.env.MYMEET_BROWSER, { media: true, flags: ['--ignore-certificate-errors'] });
+      browsers.push(browser);
+      const S = await browser.page();
+      S.browser = browser;
+      pages.Console = S;
+      await S.size(1360, 900);
+      await S.goto(`${srv.base}/admin`);
+      await S.waitFor(() => document.querySelector('.login-card input[name="password"]'), { timeout: 20000, message: 'the sign-in' });
+      await S.eval(() => { const f = document.querySelector('.login-card'); f.querySelector('[name=user]').value = 'admin'; f.querySelector('[name=password]').value = 'example-pass'; f.requestSubmit(); });
+      await S.waitFor(() => globalThis.__mymeetserver && document.querySelector('#toolbar') && !document.querySelector('.login-card'), { timeout: 20000, message: 'the console' });
+      await S.eval(() => { __mymeetserver.state.showStart = false; __mymeetserver.goPage('meetings'); return __mymeetserver.poll(); });
+      await S.clickOn('.meeting-row .name-cell');
+      await S.waitFor(() => document.querySelectorAll('.list-table.people .list-row').length === 2, { timeout: 8000, message: 'the list of people' });
+      await sleep(1000);
+      assert.deepEqual([await S.eval(() => document.querySelectorAll('video').length), await A.eval(() => __mymeet.session.m.serverWatching)], [0, false], 'chosen: the list alone');
+      const watch = '#view-host [data-page-action="room-watch"]';
+      await S.clickOn(watch);
+      const plays = () => S.waitFor(() => { const v = [...document.querySelectorAll('.room-tile video')]; return v.length === 2 && v.every((x) => x.videoWidth > 0 && x.currentTime > 0.5 && !x.paused && !x.muted && x.srcObject.getAudioTracks().length); }, { timeout: 30000, message: 'both pictures with sound on the server' });
+      await plays();
+      for (const p of [A, B]) await p.waitFor(() => document.querySelector('[data-server-watch]'), { timeout: 5000, message: 'the people see that it is watched' });
+      // A picture turned off there shows the name alone; the page drawn again does not stop the rest.
+      await B.eval(() => __mymeet.session.setVideo(false));
+      await S.waitFor(() => document.querySelectorAll('.room-tile.no-picture').length === 1, { timeout: 8000, message: 'a camera off' });
+      await B.eval(() => __mymeet.session.setVideo(true));
+      await S.waitFor(() => !document.querySelector('.room-tile.no-picture'), { timeout: 8000, message: 'and on' });
+      const record = '#view-host [data-page-action="room-record"]';
+      await S.clickOn(record);
+      for (const p of [A, B]) await p.waitFor(() => document.querySelector('[data-server-rec]'), { timeout: 8000, message: 'the recording shows' });
+      await sleep(3000);
+      writeFileSync(join(OUT, 'F120-console.png'), await S.screenshot());
+      await S.clickOn(record);
+      await A.waitFor(() => !document.querySelector('[data-server-rec]'), { timeout: 8000, message: 'the recording ended' });
+      const rec = await S.waitFor(async () => { const r = (await __mymeetserver.call('recordings'))[0]; return r && !r.live && { kind: r.kind, bytes: r.bytes, by: r.by }; }, { timeout: 15000, message: 'the recording is kept' });
+      assert.deepEqual([rec.kind, rec.by, rec.bytes > 50_000], ['zip', 'Own server', true], JSON.stringify(rec));
+      await S.clickOn(watch);
+      await S.waitFor(() => !document.querySelector('video'), { timeout: 5000, message: 'the picture is gone' });
+      for (const p of [A, B]) { await p.waitFor(() => !document.querySelector('[data-server-watch]'), { timeout: 5000, message: 'no one watches' }); await direct(p, 'they see each other directly again'); }
+      // Another page: no one looks any more. And a closed window is noticed.
+      await S.clickOn(watch);
+      await plays();
+      await S.eval(() => { __mymeetserver.goPage('dashboard'); });
+      await A.waitFor(() => !__mymeet.session.m.serverWatching, { timeout: 5000, message: 'left the page' });
+      await S.eval(() => { __mymeetserver.goPage('meetings'); });
+      await S.clickOn(watch);
+      await A.waitFor(() => __mymeet.session.m.serverWatching, { timeout: 5000, message: 'watched again' });
+      await S.goto('about:blank');
+      await A.waitFor(() => !__mymeet.session.m.serverWatching, { timeout: 20000, message: 'the closed window is noticed' });
+      await A.eval(() => { __mymeet.session.endForAll(); });
+    } finally {
+      await retire(['Ida', 'Jon', 'Console']);
+      await srv.stop();
+    }
+  });
+
   await test('F94 windows that cannot reach each other meet through the server\'s relay', async () => {
     // A browser sends no UDP to a relay on this computer itself; the server's own tests cover UDP.
     for (const transport of ['tcp']) {
