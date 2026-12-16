@@ -229,6 +229,23 @@ PDF 저장 후 다시 열 때만 탭을 교체합니다.
 
 ---
 
+## 5.65 다른 형식으로 내보내기 — `src/lib/export/`
+
+열린 책 → **공통 모델** → 형식별 쓰기, 두 단계입니다. 형식을 더할 때는 쓰기 파일 하나와 `targets.js` 한 줄이면 됩니다.
+
+* `targets.js` — 형식 목록과 "이 책을 무엇으로 내보낼 수 있나". 화면(툴바 · 창)이 쓰므로 가볍게 두고, 나머지는 첫 내보내기 때 `import()` 로 불러옵니다.
+* `model.js` — `buildModel(doc)` 이 장(DOM) · 목차 · 그림 · 표지 · 책 정보를 만듭니다. 흐르는 책은 파서의 `loadSection()` 을,
+  PDF · DjVu 는 쪽의 글자 위치를 문단으로 묶은 것(`page-text.js`)이나 쪽 그림을, 만화는 원본 그림 파일을 씁니다.
+  네임스페이스 없는 KF8 장에는 `<head>` 가 딸려 오므로 `<title>` 을 여기서 뺍니다(화면에서는 보이지 않던 글자).
+* `markup.js` — 장을 엄격한 XHTML(EPUB · HTML)이나 MOBI 마크업으로 씁니다. MOBI 링크는 **바이트 위치**라서 조각(token)으로 두었다가
+  마지막에 채우고, 목적지는 제목 태그 안이 아니라 그 앞에 둡니다.
+* `epub.js` · `html.js` · `fb2.js` · `mobi.js`(MOBI 6, PalmDOC 압축) · `text.js`(Markdown · TXT) · `cbz.js`
+* `pdf.js` — 화면에 그리는 쪽 그대로의 그림 위에 **보이지 않는 글자 층**을 얹어 찾기 · 복사가 됩니다. 목차 · 링크를 넣고,
+  형광펜 · 코멘트 · 책갈피는 PDF 저장과 같은 `applyWorkspaceMarkup()` 으로 씁니다.
+* 저장할 곳을 먼저 묻고(`saveEncoded`) 변환합니다. 변환 중에는 진행 창에서 취소할 수 있습니다(`AbortSignal`).
+
+---
+
 ## 5.7 인쇄 — `src/lib/print.js`
 
 인쇄는 **양쪽 런타임 모두 pdf.js가 그린 페이지 이미지**를 보냅니다. 웹뷰에 원본 PDF를 띄워
@@ -383,7 +400,7 @@ PDF 저장을 권합니다 (`win_force_close` 로만 실제로 닫힙니다).
   App 전체 없이 시험할 수 있습니다([test/menubar.test.jsx](test/menubar.test.jsx)). `MenuBar` 는 펼친 목록을 `<body>` 로 포털해
   제목 표시줄에 잘리지 않게 하고, 하나가 열려 있으면 다른 제목에 마우스를 올리는 것만으로 바뀌며 ← → · Esc 를 받습니다.
 * **세로 막대의 접기 버튼** — 좌측 패널의 `.side-rail` 첫 자식이 `data-rail-toggle` 버튼(구분선 `.rail-sep` 이 뒤따름)으로, `onToggle`(App 의 `toggleSidebar`, F9 와 같음)을 부릅니다. 문서 정보 패널은 펼쳤을 때 머리글에 접기 버튼을 두지 않고 마지막 자식으로 36px 폭 `.info-rail` 을 두어, 접혔을 때의 `.info-strip` 과 같은 패딩(16px 0 9px)으로 버튼이 **같은 자리**에 그려집니다. 접힌 막대의 아이콘 · 글자는 `margin-bottom: 20px` 로 왼쪽 막대의 접기 버튼 → 첫 아이콘 간격과 맞춥니다(47px). 제목 표시줄에도 `data-info-fold` 버튼이 있으므로 시험은 `.info-panel [data-info-fold]` 로 찾습니다.
-* **툴바** — [Toolbar.jsx](src/components/Toolbar.jsx): 맨 앞 `OpenButton`(열기 ▾ — 폴더 · URL · 최근 파일) · 저장 · 인쇄, 선택 도구 묶음,
+* **툴바** — [Toolbar.jsx](src/components/Toolbar.jsx): 맨 앞 `OpenButton`(열기 ▾ — 폴더 · URL · 최근 파일) · 저장 · 인쇄 · 내보내기, 선택 도구 묶음,
   책을 다루는 버튼, 오른쪽 끝 `AppButtons`(테마 ▾ · 언어 · 설정 · 프로그램 정보). 처음 · 끝 쪽과 넘김 효과는 메뉴로만 옮겼습니다.
   `useToolbarMinWidth` 가 툴바 + 제목 표시줄 버튼이 다 들어가는 폭을 재어 `win_set_min_width` 로 보냅니다.
 * **실행할 때의 상태** — [view.js](src/lib/view.js) 의 `launchSettings()` 가 불러온 설정에 `zoomMode = OPEN_ZOOM_MODE`, `tool = LAUNCH_TOOL`('text')
@@ -476,7 +493,7 @@ scripts/           아이콘 · 빌드정보 · pdf.js 자산 · 포트 정리 �
 src/components/    Toolbar · TabBar · Sidebar · FolderTree · PdfView · StatusBar · TitleBar · MenuBar ·
                    StartScreen · StartBackground · BackgroundPicker ·
                    ThemePopup · Gallery · Modal · Dialogs · CaptureDialog · SettingsDialog ·
-                   AboutDialog · PrintDialog · ContextMenu · Tooltip · Toasts · Icons
+                   AboutDialog · PrintDialog · ExportDialog · ContextMenu · Tooltip · Toasts · Icons
 src/lib/           pdf · pdf-write · comments · tabs · folders · image · history · workspace ·
                    settings · platform · desktop-bridge · gallery · thumb-store · highlights ·
                    view · text-select · search · nav · app-menus · startlayout · startboard · startbg ·

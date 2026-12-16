@@ -10,7 +10,7 @@ import {
   IconPageSingle, IconPageContinuous, IconPageSpread, IconRotateLeft, IconPanelLeftOpen, IconPanelRightOpen,
   IconGallery, IconTheme, IconLang, IconFirst, IconLast, IconSettings, IconHelp, IconInfo,
   IconFolder, IconEdit, IconEye, IconGoTo, IconTools, IconMinus, IconPlus,
-  IconEffectNone, IconEffectFade, IconEffectSlide, IconEffectFlip,
+  IconEffectNone, IconEffectFade, IconEffectSlide, IconEffectFlip, IconExport,
 } from '../components/Icons.jsx';
 import { stepPage, fitButtonDisabled, PAGE_EFFECTS, normalizePageEffect, isPagedLayout } from './view.js';
 import { MIN_FONT_SIZE, MAX_FONT_SIZE } from './ebook/layout.js';
@@ -26,7 +26,7 @@ export function appMenus({
   t, isDesktop, doc, settings, pageNumber, history, selectionText, tool, panelsHidden, showGallery, showLibrary,
   bookFontSize = null,
   openViaDialog, openFolder, openUrl, openRecent, savePdf, savePdfAs, openSecurity, saveWorkspace, saveWorkspaceAs,
-  exportText, openPrint, exitApp, copySelection, selectPageText, copyPageText, addHighlight, addComment, addBookmark,
+  openExport, exportText, openPrint, exitApp, copySelection, selectPageText, copyPageText, addHighlight, addComment, addBookmark,
   attachFile, extractImages, openSearch, setLayout, changeZoom, setZoomMode, rotate, toggleSidebar, toggleInfoPanel,
   toggleGallery, toggleLibrary, cycleTheme, changeLang, goToPage, setTool, openSettings, openGuide, openAbout,
   setPageEffect, stepBookFont,
@@ -54,6 +54,8 @@ export function appMenus({
       { icon: IconLock, label: t('toolbar.security'), onClick: openSecurity, disabled: !has },
       { icon: IconSave, label: t('toolbar.saveWorkspace'), onClick: saveWorkspace, disabled: !has },
       { icon: IconSaveAs, label: t('toolbar.saveWorkspaceAs'), onClick: saveWorkspaceAs, disabled: !has },
+      { sep: true },
+      { icon: IconExport, label: t('menubar.export'), keys: 'Ctrl+E', onClick: openExport, disabled: !has },
       { icon: IconText, label: t('toolbar.exportText'), onClick: exportText, disabled: !has },
       { sep: true },
       { icon: IconPrint, label: t('toolbar.print'), keys: 'Ctrl+P', onClick: openPrint, disabled: !has },

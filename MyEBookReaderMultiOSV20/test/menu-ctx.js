@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS } from '../src/lib/settings.js';
 
 const HANDLERS = [
   'openViaDialog', 'openFolder', 'openUrl', 'openRecent', 'savePdf', 'savePdfAs', 'openSecurity', 'saveWorkspace',
-  'saveWorkspaceAs', 'exportText', 'openPrint', 'exitApp', 'copySelection', 'selectPageText', 'copyPageText',
+  'saveWorkspaceAs', 'openExport', 'exportText', 'openPrint', 'exitApp', 'copySelection', 'selectPageText', 'copyPageText',
   'addHighlight', 'addComment', 'addBookmark', 'attachFile', 'extractImages', 'openSearch', 'setLayout', 'changeZoom',
   'setZoomMode', 'rotate', 'toggleSidebar', 'toggleInfoPanel', 'toggleGallery', 'toggleLibrary', 'cycleTheme',
   'changeLang', 'goToPage', 'setTool', 'openSettings', 'openGuide', 'openAbout', 'setPageEffect', 'stepBookFont',

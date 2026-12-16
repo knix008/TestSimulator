@@ -480,6 +480,11 @@ function makeDocument(book, { pages, sectionStart, anchors }, { fontSize = null 
       async getOperatorList() {
         return { fnArray: [], argsArray: [], lastChunk: true };
       },
+      /** The file behind a picture page ({ bytes, mime }), or null for any other page. */
+      originalPicture() {
+        if (page.kind !== 'picture') return null;
+        try { return book.source.resource(page.path); } catch { return null; }
+      },
       /** Pictures on the page, in page units from the top-left corner. */
       ebookImages() {
         if (page.kind === 'picture' || page.kind === 'djvu') {

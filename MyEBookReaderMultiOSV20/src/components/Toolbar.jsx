@@ -6,7 +6,7 @@ import {
   IconSelectAll, IconMarquee, IconHand, IconImage, IconHighlight, IconBookmark, IconComment,
   IconPrev, IconNext, IconZoomIn, IconZoomOut, IconMinus, IconPlus,
   IconRotateLeft, IconRotateRight,
-  IconSettings, IconFlag, IconTheme, IconTrash, IconDown,
+  IconSettings, IconFlag, IconTheme, IconTrash, IconDown, IconExport,
   IconSelectText, IconPrint, IconPageSingle, IconPageContinuous, IconPageSpread,
   IconFitPage, IconFitWidth, IconFitHeight, IconActual, IconGallery, IconStar, IconLibrary, IconHome, IconInfo,
 } from './Icons.jsx';
@@ -304,7 +304,7 @@ export default function Toolbar({
   onGoToPage, onZoom, onZoomMode, onRotate, onLayout, onPageEffect,
   onSearch, onTogglePanel, onToggleInfo,
   galleryOpen = false, onGallery, libraryOpen = false, onLibrary,
-  bookFontSize = null, onBookFontSize, onPrint,
+  bookFontSize = null, onBookFontSize, onPrint, onExport,
   onOpen, onOpenFolder, onOpenUrl, onSave, onOpenRecent, onRemoveRecent, onClearRecent, isFavoritePath, onToggleFavorite,
   appButtons = null,
 }) {
@@ -339,7 +339,8 @@ export default function Toolbar({
       <div className="toolbar-scroll" ref={scrollRef}>
 
       {/* File: open (the chevron lists URL, folder and the recent files), save,
-          print. Every other file command is in the menu bar's File menu. */}
+          print, export to another format. Every other file command is in the
+          menu bar's File menu. */}
       <div className="toolbar-group" role="group" aria-label={t('menubar.file')} data-file-group>
         <OpenButton
           settings={settings}
@@ -358,6 +359,9 @@ export default function Toolbar({
         ) : null}
         {onPrint ? (
           <ToolButton icon={IconPrint} label={t('toolbar.print')} tip={`${t('tip.print')} (Ctrl+P)`} onClick={onPrint} disabled={!doc} showLabel={showLabel} />
+        ) : null}
+        {onExport ? (
+          <ToolButton icon={IconExport} label={t('toolbar.export')} tip={`${t('tip.export')} (Ctrl+E)`} onClick={onExport} disabled={!doc} showLabel={showLabel} />
         ) : null}
       </div>
 

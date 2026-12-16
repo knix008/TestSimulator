@@ -94,7 +94,7 @@
       <li><a href="#image">10. Pictures and areas</a></li>
       <li><a href="#highlight">11. Highlights</a></li>
       <li><a href="#search">12. Search</a></li>
-      <li><a href="#save">13. Saving</a></li>
+      <li><a href="#save">13. Saving and exporting</a></li>
       <li><a href="#gallery">14. Opened files</a></li>
       <li><a href="#library">15. Library</a></li>
       <li><a href="#panels">16. Left panel</a></li>
@@ -132,7 +132,7 @@
     <table>
       <tr><th>Button</th><th>What it does</th></tr>
       <tr><td>Home</td><td>A toggle — shows the start screen; press again to go back to what you were reading.</td></tr>
-      <tr><td>Menu bar</td><td><b>File</b> (open, open folder, open URL, recent files, save, save as, password…, save workspace, export text, print, exit) · <b>Edit</b> (undo, copy, highlight, comment, bookmark, attach, extract images, find) · <b>View</b> (page layout, page-turn effect, zoom, text size, rotate, panels, opened files, library, theme, language) · <b>Go</b> (first, previous, next, last page) · <b>Tools</b> (selection tools, settings) · <b>Help</b> (user guide, about). With one menu open, hovering another title switches to it.</td></tr>
+      <tr><td>Menu bar</td><td><b>File</b> (open, open folder, open URL, recent files, save, save as, password…, save workspace, export to another format, export text, print, exit) · <b>Edit</b> (undo, copy, highlight, comment, bookmark, attach, extract images, find) · <b>View</b> (page layout, page-turn effect, zoom, text size, rotate, panels, opened files, library, theme, language) · <b>Go</b> (first, previous, next, last page) · <b>Tools</b> (selection tools, settings) · <b>Help</b> (user guide, about). With one menu open, hovering another title switches to it.</td></tr>
       <tr><td>Fold / unfold the left panel</td><td>Just left of minimize. Folds the left panel away; press again to bring back the panel you had (same as <kbd>F9</kbd>).</td></tr>
       <tr><td>Fold / unfold the document info panel</td><td>Right after it. Folds or unfolds the document info panel on the right (same as <kbd>F8</kbd>).</td></tr>
     </table>
@@ -146,7 +146,7 @@
       <tr><td>Settings · About</td><td>The settings window, and About (version and author). This guide opens from the <b>Help</b> menu or <kbd>F1</kbd>.</td></tr>
     </table>
     <h3>Toolbar</h3>
-    <figure class="strip"><img src="images/toolbar.png" alt="Toolbar"><figcaption>The toolbar — Open ▾ (folder, URL, recent files with ☆ library and bin), Save, 🖨 Print, the tools (one on at a time, Text at every launch), copy, undo, pages, layout, zoom, <b>aA font size</b>, view fit, ↻ ↺ rotate; on the right Opened files, Library, theme, language, settings and About</figcaption></figure>
+    <figure class="strip"><img src="images/toolbar.png" alt="Toolbar"><figcaption>The toolbar — Open ▾ (folder, URL, recent files with ☆ library and bin), Save, 🖨 Print, Export, the tools (one on at a time, Text at every launch), copy, undo, pages, layout, zoom, <b>aA font size</b>, view fit, ↻ ↺ rotate; on the right Opened files, Library, theme, language, settings and About</figcaption></figure>
     <figure><img src="images/viewer.png" alt="A book open"><figcaption>An EPUB open — the left panel (contents), tabs, the page, and the previous / next page buttons at its sides</figcaption></figure>
 
     <h2 id="start">3. Start screen</h2>
@@ -271,12 +271,27 @@
     <p><kbd>Ctrl</kbd>+<kbd>F</kbd> opens the search panel. Clicking a result turns to that page and <b>marks the word on it</b>. EPUB, MOBI, FB2, TXT and DjVu with OCR text are all searchable.</p>
     <figure><img src="images/search.png" alt="Search"><figcaption>Search results and the mark on the page</figcaption></figure>
 
-    <h2 id="save">13. Saving</h2>
+    <h2 id="save">13. Saving and exporting</h2>
     <ul>
       <li><b>Save</b> (<kbd>Ctrl</kbd>+<kbd>S</kbd>) — a PDF gets its highlights, comments, bookmarks and attachments written into the file. EPUB, MOBI and the rest are never rewritten; a <b>workspace (<code>.ebkvw</code>)</b> is saved instead.</li>
       <li><b>Save As</b> — a PDF as <code>name-annotated.pdf</code>, other formats as a new workspace.</li>
       <li>A <b>workspace</b> keeps the book's path, the page and view, highlights, bookmarks, clips and attachments; double-click it to open the book as you left it. MyPDFViewer workspaces (pdfvw) open too.</li>
       <li>Unsaved changes are asked about before a tab or the window closes.</li>
+    </ul>
+    <h3 id="export">Exporting to another format</h3>
+    <p>The <b>Export</b> button on the toolbar (right after Print), <b>File → Export to Another Format…</b>, or <kbd>Ctrl</kbd>+<kbd>E</kbd> saves the open book as a new file in another format. The original book is not changed.</p>
+    <figure><img src="images/export.png" alt="Export"><figcaption>The export window — pick a format, press [Export], and you are asked where to save</figcaption></figure>
+    <table>
+      <tr><th>Format</th><th>What goes in</th></tr>
+      <tr><td>EPUB, MOBI, FB2, HTML</td><td>Text, pictures, contents and links inside the book</td></tr>
+      <tr><td>PDF</td><td>The pages as laid out at the current font size. The text can be searched and copied; contents, highlights, comments and bookmarks are included.</td></tr>
+      <tr><td>CBZ</td><td>One picture per page</td></tr>
+      <tr><td>Markdown, TXT</td><td>Text only (no pictures)</td></tr>
+    </table>
+    <ul>
+      <li>The book's own format is not listed. Comics and picture books cannot be exported to Markdown or TXT.</li>
+      <li>From a PDF or DjVu to EPUB, MOBI, FB2 or HTML you choose <b>text</b> (resizable) or <b>page pictures</b> (as they look). Tables and multi-column pages may come out in the wrong order as text; page pictures suit them better.</li>
+      <li>Where pages are drawn as pictures you choose the <b>quality</b> (standard or high). A long export can be cancelled in the progress window.</li>
     </ul>
     <h3 id="password">Passwords</h3>
     <ul>
@@ -367,6 +382,7 @@
       <tr><td><kbd>Ctrl</kbd>+<kbd>1</kbd> / <kbd>2</kbd> / <kbd>3</kbd> / <kbd>4</kbd></td><td>Text / image / area / read</td><td><kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Y</kbd></td><td>Undo / redo</td></tr>
       <tr><td><kbd>Ctrl</kbd>+<kbd>C</kbd></td><td>Copy selection</td><td><kbd>Ctrl</kbd>+<kbd>A</kbd></td><td>Select the page</td></tr>
       <tr><td><kbd>Ctrl</kbd>+<kbd>F</kbd></td><td>Search</td><td><kbd>Ctrl</kbd>+<kbd>P</kbd></td><td>Print</td></tr>
+      <tr><td><kbd>Ctrl</kbd>+<kbd>E</kbd></td><td>Export to another format</td><td></td><td></td></tr>
       <tr><td><kbd>Ctrl</kbd>+<kbd>+</kbd> / <kbd>-</kbd> / <kbd>0</kbd></td><td>Zoom in / out / actual size</td><td><kbd>F9</kbd> · <kbd>F8</kbd></td><td>Left panel · document info</td></tr>
       <tr><td><kbd>Ctrl</kbd>+<kbd>W</kbd> · <kbd>Ctrl</kbd>+<kbd>Tab</kbd></td><td>Close tab · next tab</td><td><kbd>F1</kbd></td><td>This guide</td></tr>
     </table>

@@ -350,6 +350,13 @@ export function workspaceHasPdfMarkup(workspace) {
 export async function writeWorkspaceIntoPdf(pdfBytes, workspace = {}, { password = '' } = {}) {
   const src = pdfBytes instanceof Uint8Array ? pdfBytes : new Uint8Array(pdfBytes || []);
   const { pdfDoc } = await loadPdfForEditing(src, { password });
+  applyWorkspaceMarkup(pdfDoc, workspace);
+  const saved = await pdfDoc.save({ useObjectStreams: false });
+  return saved instanceof Uint8Array ? saved : new Uint8Array(saved);
+}
+
+/** Highlights, comments, attachments and bookmarks, added to an open pdf-lib document. */
+export function applyWorkspaceMarkup(pdfDoc, workspace = {}) {
   const pages = pdfDoc.getPages();
 
   for (const annot of workspace.annotations || []) {
@@ -388,9 +395,6 @@ export async function writeWorkspaceIntoPdf(pdfBytes, workspace = {}, { password
     const top = Number.isFinite(y) ? h * (1 - Math.min(1, Math.max(0, y))) : h;
     return { page: Number(b.page) || 1, title: b.label || b.text || `Page ${b.page}`, top };
   }));
-
-  const saved = await pdfDoc.save({ useObjectStreams: false });
-  return saved instanceof Uint8Array ? saved : new Uint8Array(saved);
 }
 
 // Password protection for a PDF being saved. `bytes` is the unencrypted

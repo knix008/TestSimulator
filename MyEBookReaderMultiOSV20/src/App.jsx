@@ -24,6 +24,8 @@ import { protectionKind, archiveProtectionOf, buildProtectedCopy } from './lib/p
 import { rememberZipPassword } from './lib/ebook/zip.js';
 import CaptureDialog from './components/CaptureDialog.jsx';
 import PrintDialog from './components/PrintDialog.jsx';
+import ExportDialog from './components/ExportDialog.jsx';
+import { exportTarget, exportFileName } from './lib/export/targets.js';
 import {
   IconCopy, IconSelectAll, IconMarquee, IconHand, IconHighlight, IconBookmark, IconZoomIn,
   IconZoomOut, IconFitWidth, IconRotateRight, IconPrev, IconNext, IconImage,
@@ -144,6 +146,7 @@ export default function App() {
   const [capture, setCapture] = useState(null);        // { dataUrl, width, height, page }
   const [selectedImage, setSelectedImage] = useState(null); // { page, id, rect }
   const [showPrint, setShowPrint] = useState(false);
+  const [showExport, setShowExport] = useState(false);
   const [printing, setPrinting] = useState(false);
   const [toasts, setToasts] = useState([]);
   const [statusMessage, setStatusMessage] = useState('');
@@ -1431,6 +1434,39 @@ export default function App() {
     }
   }, [doc, fail, file, settings.lastDir, t, toast, withProgress]);
 
+  // File ▸ Export…: the open book as a new file in another format. Where to
+  // save is asked first, then the book is converted, so a long conversion
+  // does not end in a question nobody is there to answer.
+  const exportBook = useCallback(async ({ format, content, quality }) => {
+    const target = exportTarget(format);
+    if (!doc || !target) return;
+    setShowExport(false);
+    const name = exportFileName(file?.name, target.ext);
+    try {
+      const saved = await saveEncoded({
+        defaultName: name,
+        defaultDir: settings.lastDir,
+        filters: [{ name: target.label, extensions: [target.ext] }],
+        fallbackExt: target.ext,
+        encode: () => withProgress('exporting', name, async (onProgress, signal) => {
+          const { exportDocument } = await import('./lib/export/index.js');
+          return exportDocument(doc, {
+            format, content, quality, workspace, onProgress, signal,
+            name: file?.name || '',
+            labels: { contents: t('export.contents') },
+          });
+        }, { cancellable: true }),
+      });
+      if (saved) {
+        setStatusMessage(t('status.exported', { name: baseName(saved) }));
+        toast(t('status.exported', { name: baseName(saved) }), 'ok');
+      }
+    } catch (err) {
+      if (isCancelled(err)) return;
+      fail(err?.code === 'NO_TEXT' ? new Error(t('error.exportNoText')) : err, 'export');
+    }
+  }, [doc, fail, file, settings.lastDir, t, toast, withProgress, workspace]);
+
   // ── Printing ───────────────────────────────────────────
   // On the desktop the original PDF goes to Chromium's PDF viewer and prints as
   // vector output; on the web the chosen pages are rasterised and printed from
@@ -2095,6 +2131,7 @@ export default function App() {
         return;
       }
       if (mod && e.key.toLowerCase() === 'p') { e.preventDefault(); if (doc) setShowPrint(true); return; }
+      if (mod && !e.shiftKey && e.key.toLowerCase() === 'e') { e.preventDefault(); if (doc) setShowExport(true); return; }
       if (mod && e.key.toLowerCase() === 'm') {
         e.preventDefault();
         // Cycle text → image → region → read → text.
@@ -2379,6 +2416,7 @@ export default function App() {
     openViaDialog, openFolder: isDesktop ? openFolderViaDialog : undefined,
     openUrl: () => setPrompt({ open: true, kind: 'url', error: '' }), openRecent, savePdf, savePdfAs,
     openSecurity: () => setShowSecurity(true), saveWorkspace, saveWorkspaceAs, exportText,
+    openExport: () => setShowExport(true),
     openPrint: () => setShowPrint(true), exitApp: () => api.win.close(),
     copySelection, selectPageText: () => viewRef.current?.selectPageText(pageNumber), copyPageText,
     addHighlight, addComment, addBookmark, attachFile, extractImages, openSearch, setLayout, changeZoom, setZoomMode,
@@ -2486,6 +2524,7 @@ export default function App() {
         onToggleFavorite={toggleFavorite}
         onSave={savePdf}
         onPrint={() => setShowPrint(true)}
+        onExport={() => setShowExport(true)}
         pageNumber={pageNumber}
         numPages={doc?.numPages || 0}
         scale={scale}
@@ -2858,6 +2897,14 @@ export default function App() {
         printerPaper={isDesktop && api.printPaper ? api.printPaper : null}
         onClose={() => setShowPrint(false)}
         busy={printing}
+      />
+
+      <ExportDialog
+        open={showExport}
+        doc={doc}
+        fileName={file?.name || ''}
+        onExport={exportBook}
+        onClose={() => setShowExport(false)}
       />
 
       <ProgressDialog task={task} onCancel={task?.cancel || undefined} />

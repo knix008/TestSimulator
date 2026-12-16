@@ -177,6 +177,45 @@ export function rewriteZip(data, { password = null, encryption = 'aes256' } = {}
   return writeZip(items, { password, encryption });
 }
 
+// The browser's own deflate; null where there is none (the file is then stored).
+async function deflateRaw(bytes) {
+  if (typeof CompressionStream !== 'function') return null;
+  const stream = new CompressionStream('deflate-raw');
+  const writer = stream.writable.getWriter();
+  const done = writer.write(bytes).then(() => writer.close());
+  const reader = stream.readable.getReader();
+  const out = new Out();
+  for (;;) {
+    // eslint-disable-next-line no-await-in-loop
+    const { done: end, value } = await reader.read();
+    if (end) break;
+    out.push(value);
+  }
+  await done;
+  return out.bytes();
+}
+
+/**
+ * Puts files ([{ name, data: bytes | string, store? }]) into a new archive,
+ * compressing what gets smaller — text does, pictures do not.
+ */
+export async function zipPacked(files, { date = new Date() } = {}) {
+  const { time, date: day } = dosNow(date);
+  const items = [];
+  for (const f of files) {
+    const data = typeof f.data === 'string' ? new TextEncoder().encode(f.data) : f.data;
+    const picture = /\.(jpe?g|png|gif|webp)$/i.test(f.name);
+    // eslint-disable-next-line no-await-in-loop
+    const packed = f.store || picture ? null : await deflateRaw(data);
+    const smaller = packed && packed.length < data.length;
+    items.push({
+      name: f.name, data: smaller ? packed : data, method: smaller ? 8 : 0, crc: crc32(data), size: data.length,
+      time, date: day, versionMadeBy: 0, externalAttrs: 0,
+    });
+  }
+  return writeZip(items);
+}
+
 /**
  * Puts files ([{ name, data }]) into a new archive, stored uncompressed.
  */

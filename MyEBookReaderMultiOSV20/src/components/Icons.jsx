@@ -359,6 +359,10 @@ export const IconCollapseAll = (p) => (
 export const IconExtract = (p) => (
   <S hue="green" {...p}><rect x="4" y="3" width="16" height="11" rx="1.5" /><path d="M12 10v11M9 18l3 3 3-3" /></S>
 );
+// Export: a book page with an arrow leaving it, to another format.
+export const IconExport = (p) => (
+  <S hue="teal" {...p}><path d="M13 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h9a2 2 0 0 0 2-2v-2" /><path d="M13 3v5h4" /><path d="M10 13h11M18 10l3 3-3 3" /></S>
+);
 // Printer: paper feeding out of the top of the machine.
 export const IconPrint = (p) => (
   <S hue="indigo" {...p}><path d="M7 9V4h10v5" /><path d="M7 18H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2" /><rect x="7" y="14" width="10" height="7" rx="1" /></S>
