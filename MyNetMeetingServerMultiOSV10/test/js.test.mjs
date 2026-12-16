@@ -43,6 +43,13 @@ function fakeApp({ desktop = true, running = true, draft = null } = {}) {
       adminDefault: true,
       adminUser: 'admin',
       users: [{ id: 'u1', login: 'kim', email: 'kim@example.org', name: 'Kim', role: 'admin', disabled: false, lastLogin: now - 60_000 }],
+      clips: [{ id: 'k1', title: 'How <to>', by: 'Kim', at: now, bytes: 4_000_000, ms: 61_000, everyone: true, link: true, people: 2, views: 3, held: true }],
+      docs: [{ id: 'd1', title: '', by: 'Kim', at: now, changedBy: 'Lee', chars: 1200, everyone: '', people: 0, held: false }],
+      retention: {
+        holds: [{ id: 'h1', kind: 'person', target: 'x', name: 'Kim', reason: '', by: 'admin', at: now }, { id: 'h2', kind: 'all', target: '', name: '', reason: 'Audit', by: 'admin', at: now }],
+        log: ['recordings', 'messages', 'history', 'surveys', 'clips', 'holdAdded', 'holdLifted'].map((what) => ({ at: now, what, count: 2, by: '', name: '' })),
+        due: { recordings: 1, messages: 0, history: 0, surveys: 0, clips: 0 }, kept: { recordings: 2, messages: 1, history: 1, surveys: 0, clips: 1 },
+      },
       database: { kind: 'sqlite', chosen: 'sqlite', version: 'SQLite 3.50.2', records: ['accounts.json'], error: '', on: true, location: 'C:/data/mymeet.db' },
       cluster: { on: false, id: 'c1', url: 'https://127.0.0.1:47800', fingerprint: 'AB:CD', peers: [] },
       settings: settings.defaultSettings('ko'),

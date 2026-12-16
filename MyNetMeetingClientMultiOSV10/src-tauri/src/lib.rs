@@ -196,6 +196,37 @@ impl std::io::Write for Limited {
     }
 }
 
+/// A clip made on the page. Body: the film; headers: x-title, x-token, x-xfer.
+#[tauri::command]
+async fn meet_clip_upload(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<Value, String> {
+    let tauri::ipc::InvokeBody::Raw(bytes) = request.body() else { return Err("files.noBytes".into()) };
+    let head = |k: &str| request.headers().get(k).and_then(|v| v.to_str().ok()).unwrap_or("").to_string();
+    let (title, token, xfer) = (percent_decode(&head("x-title")), head("x-token"), head("x-xfer"));
+    let bytes = bytes.clone();
+    let (addr, fp) = link_target(&app)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let total = bytes.len() as u64;
+        net::upload_clip(&addr, &fp, &token, &title, std::io::Cursor::new(bytes), total, &progress_emitter(&app, xfer))
+    })
+    .await
+    .map_err(|e| e.to_string())?
+}
+
+/// A clip (or its picture) for the page to play: at most 4 GB, which is the most a server takes.
+#[tauri::command]
+async fn meet_clip_bytes(app: AppHandle, id: String, poster: bool, token: String, xfer: String) -> Result<tauri::ipc::Response, String> {
+    let (addr, fp) = link_target(&app)?;
+    let id: String = id.chars().filter(|c| c.is_ascii_alphanumeric()).collect();
+    let bytes = tauri::async_runtime::spawn_blocking(move || {
+        let mut out = Limited { buf: Vec::new(), max: if poster { 1 << 20 } else { u32::MAX as usize } };
+        net::fetch(&addr, &fp, &format!("/clips/{id}{}?token={token}", if poster { ".jpg" } else { "" }), &mut out, &progress_emitter(&app, xfer))?;
+        Ok::<Vec<u8>, String>(out.buf)
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    Ok(tauri::ipc::Response::new(bytes))
+}
+
 /// One piece of a cloud recording or a live stream to the meeting server.
 #[tauri::command]
 async fn meet_media_piece(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), String> {
@@ -207,10 +238,10 @@ async fn meet_media_piece(app: AppHandle, request: tauri::ipc::Request<'_>) -> R
     tauri::async_runtime::spawn_blocking(move || net::post_media(&addr, &fp, &token, &sid, &bytes)).await.map_err(|e| e.to_string())?
 }
 
-/// A cloud recording (or its text) from the meeting server into the downloads folder.
+/// A cloud recording (or its text) or a clip from the meeting server into the downloads folder.
 #[tauri::command]
 async fn meet_fetch(app: AppHandle, path: String, name: String, xfer: String) -> Result<String, String> {
-    if !path.starts_with("/recordings/") {
+    if !path.starts_with("/recordings/") && !path.starts_with("/clips/") {
         return Err("files.forbidden".into());
     }
     let (addr, fp) = link_target(&app)?;

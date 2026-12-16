@@ -195,6 +195,7 @@ pub fn main(args: &[String]) -> Result<()> {
             bail!("unknown group '{g}' (groups: {})", GROUPS.join(", "));
         }
     }
+    crate::guard::start();
     let mut runner = Runner { start: Instant::now(), rows: Vec::new(), failures: Vec::new(), filter };
     runner.header();
     for g in GROUPS {

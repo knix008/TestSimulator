@@ -22,6 +22,7 @@ import { checks, connectionsTable, DEFAULTS, draftProblem, isSettingsPage, PAGE_
 import { refreshStartCards, startPageHtml } from './startpage.js';
 import * as D from './dialogs.js';
 import { groupPopup, shownOncePopup, totpPopup } from './dialogs-plus.js';
+import { RULES, dueWords, holdPopup } from './pages-keep.js';
 
 const root = document.querySelector('#app');
 const desktop = isDesktop();
@@ -51,6 +52,10 @@ const state = {
   users: [],
   groups: [],
   surveys: [],
+  /** The clips and documents on the server (the page content), and the rules' preview, holds and log (retention). */
+  clips: [],
+  docs: [],
+  retention: null,
   /** The survey whose answers are open on the Surveys page. */
   openSurvey: '',
   database: null,
@@ -270,6 +275,27 @@ async function refreshUsers() { state.users = await call('users').catch(() => st
 async function refreshGroups() { state.groups = await call('groups').catch(() => state.groups); }
 async function refreshSurveys() { state.surveys = await call('surveys').catch(() => state.surveys); }
 
+async function refreshContent() {
+  [state.clips, state.docs] = await Promise.all([call('clips').catch(() => state.clips), call('docs').catch(() => state.docs)]);
+}
+/** The rules as they stand on the page (applied or not): what they would delete now, the holds, the log. */
+async function refreshRetention() {
+  const rules = Object.fromEntries(RULES.map(([key]) => [key, state.draft?.[key] ?? state.config?.[key] ?? 0]));
+  state.retention = await call('retention', rules).catch(() => state.retention);
+}
+let dueTimer = 0;
+/** A rule was changed: its row says what it would delete (in place: the caret stays). */
+function followRules() {
+  clearTimeout(dueTimer);
+  dueTimer = setTimeout(async () => {
+    await refreshRetention();
+    for (const [key, what] of RULES) {
+      const el = root.querySelector(`[data-due="${what}"]`);
+      if (el) { const [text, kind] = dueWords(app, state.draft, key, what); el.textContent = text; el.className = `badge ${kind}`; }
+    }
+  }, 250);
+}
+
 async function refreshHistory() { state.history = await call('history').catch(() => state.history); }
 async function refreshRecordings() { state.recordings = await call('recordings').catch(() => state.recordings); }
 
@@ -284,7 +310,7 @@ async function poll() {
   if (polling || !started) return;
   polling = true;
   try {
-    const seen = () => JSON.stringify([state.status, state.meetings, state.clients, state.scheduled, state.users, state.cluster, state.groups, state.surveys]);
+    const seen = () => JSON.stringify([state.status, state.meetings, state.clients, state.scheduled, state.users, state.cluster, state.groups, state.surveys, state.clips, state.docs, state.retention]);
     const before = seen();
     await refreshStatus();
     if (state.online) {
@@ -296,6 +322,8 @@ async function poll() {
       if (page === 'users') await refreshUsers();
       if (page === 'groups') await Promise.all([refreshUsers(), refreshGroups()]);
       if (page === 'surveys') await refreshSurveys();
+      if (page === 'content') await refreshContent();
+      if (page === 'retention') await refreshRetention();
       if (page === 'integrations') await refreshCluster();
     }
     if (seen() !== before || ['history', 'recordings'].includes(state.settings.page)) renderLive();
@@ -549,6 +577,30 @@ async function deleteGroup(id) {
   renderAll();
 }
 
+async function deleteContent(list, command, id) {
+  const x = state[list].find((c) => c.id === id);
+  if (!x || !(await confirmed('action.delete', `confirm.${command}`, { title: x.title || t('content.untitled'), name: x.by }))) return;
+  await call(command, { id }).catch((e) => notify('error', errorText(e)));
+  await refreshContent();
+  renderCenter();
+}
+
+async function addHold() {
+  const r = await holdPopup(app, await call('holdTargets'));
+  if (!r) return;
+  try { await call('addHold', r); notify('success', t('notice.holdAdded')); } catch (e) { notify('error', errorText(e)); }
+  await refreshRetention();
+  renderCenter();
+}
+
+async function liftHold(id) {
+  const x = state.retention?.holds.find((k) => k.id === id);
+  if (!x || !(await confirmed('holds.lift', 'confirm.liftHold', { name: x.name || t('holds.kind.all') }, 'lockOpen'))) return;
+  await call('liftHold', { id }).catch((e) => notify('error', errorText(e)));
+  await refreshRetention();
+  renderCenter();
+}
+
 const fileName = (text) => String(text || 'meeting').replace(/[\\/:*?"<>|]/g, '_');
 
 async function saveSurvey(id) {
@@ -748,6 +800,8 @@ function goPage(id) {
   if (id === 'users') refreshUsers().then(renderCenter);
   if (id === 'groups') Promise.all([refreshUsers(), refreshGroups()]).then(renderCenter);
   if (id === 'surveys') refreshSurveys().then(renderCenter);
+  if (id === 'content') refreshContent().then(renderCenter);
+  if (id === 'retention') refreshRetention().then(renderCenter);
   if (id === 'integrations') refreshCluster().then(renderLive);
 }
 
@@ -908,7 +962,7 @@ function foldAll(fold) {
 
 const MENUS = {
   server: ['start', 'stop', 'restart', '-', 'apply', 'revert', 'defaultsPage', '-', 'exportSettings', 'importSettings', '-', 'openFolder', 'refresh', '-', 'signOut', ...(desktop ? ['hide'] : [])],
-  meetings: ['page:meetings', 'page:connections', 'page:scheduled', 'page:history', 'page:recordings', 'page:surveys', '-', 'endAll'],
+  meetings: ['page:meetings', 'page:connections', 'page:scheduled', 'page:history', 'page:recordings', 'page:surveys', 'page:content', '-', 'endAll'],
   view: [...PAGES.map((p) => `page:${p.id}`), '-', 'leftPanel', 'bottomPanel', 'rightPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
   tools: ['adminPassword', 'createPassword', '-', 'newCertificate', 'importCertificate', 'testAi', '-', 'copyAddress', 'openJoinPage', 'webConsole', '-', 'preferences'],
   help: ['guide', 'tutorial', 'welcome', 'shortcuts', '-', 'about'],
@@ -1209,6 +1263,7 @@ function setDraft(path, value, { redraw = true } = {}) {
   if (!state.draft) return;
   setPath(state.draft, path, value);
   markDirty();
+  if (RULES.some(([key]) => key === path)) followRules();
   if (redraw) renderCenter(); else followDraft();
 }
 
@@ -1268,6 +1323,13 @@ async function onPageAction(target) {
     case 'survey-open': state.openSurvey = state.openSurvey === value ? '' : value; return renderCenter();
     case 'survey-save': return saveSurvey(value);
     case 'survey-delete': return deleteSurvey(value);
+    case 'clip-delete': return deleteContent('clips', 'deleteClip', value);
+    case 'doc-delete': return deleteContent('docs', 'deleteDoc', value);
+    case 'hold-add': return addHold();
+    case 'hold-lift': return liftHold(value);
+    case 'go-storage': return goPage('storage');
+    case 'go-retention': return goPage('retention');
+    case 'go-content': return goPage('content');
     case 'polls': return savePolls(value);
     case 'recording-files': return recordingFiles(target, value);
     case 'totp-on': return turnTotpOn();
@@ -1679,7 +1741,7 @@ function renderLive() {
 
 async function reloadAll() {
   await refreshStatus();
-  await Promise.all([refreshConfig().catch(() => {}), refreshProgram(), refreshLists(), refreshLogs(), refreshHistory(), refreshRecordings(), refreshUsers(), refreshGroups(), refreshSurveys(), refreshAdmin(), refreshDatabase(), refreshCluster()]);
+  await Promise.all([refreshConfig().catch(() => {}), refreshProgram(), refreshLists(), refreshLogs(), refreshHistory(), refreshRecordings(), refreshUsers(), refreshGroups(), refreshSurveys(), refreshContent(), refreshRetention(), refreshAdmin(), refreshDatabase(), refreshCluster()]);
   renderAll();
 }
 

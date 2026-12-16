@@ -8,6 +8,7 @@
 //!   test [--only a,b] [--skip a,b] [--filter text] [--quick]   the tests
 //!   shots                  the pictures of the documents (gui/doc/images/ko, gui/doc/images/en)
 
+mod guard;
 mod icons;
 mod tasks;
 mod test;

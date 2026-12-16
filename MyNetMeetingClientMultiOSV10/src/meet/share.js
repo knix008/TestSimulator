@@ -50,8 +50,10 @@ const videoOf = async (track) => {
 
 export class Share {
   /** onEnd: the source is gone (the browser's own "stop sharing"); onState: the film's clock moved on. */
-  constructor({ fps = 15, onEnd = null, onState = null } = {}) {
+  constructor({ fps = 15, always = false, onEnd = null, onState = null } = {}) {
     this.fps = fps;
+    /** Drawn at its pace even when nothing is changed in it (a film of it: clips). */
+    this.always = always;
     this.onEnd = onEnd;
     this.onState = onState;
     this.kind = 'screen';
@@ -124,7 +126,7 @@ export class Share {
   }
 
   /** Nothing to change in the picture: the source's own track is the one that goes out. */
-  get plain() { return this.kind === 'screen' && !this.region && !this.face.on; }
+  get plain() { return !this.always && this.kind === 'screen' && !this.region && !this.face.on; }
 
   /** The picture of the source before any part of it is taken (for the window that picks the part). */
   async preview() { return this.video ?? videoOf(this.raw.getVideoTracks()[0]); }
@@ -181,7 +183,8 @@ export class Share {
     const r = this.region ?? { x: 0, y: 0, w: 1, h: 1 };
     const [W, H] = outSize(v.videoWidth, v.videoHeight, this.region);
     if (this.canvas.width !== W || this.canvas.height !== H) { this.canvas.width = W; this.canvas.height = H; }
-    const g = this.canvas.getContext('2d');
+    // Nothing shows through it: a film of it has pictures only, without a layer of how clear they are.
+    const g = this.canvas.getContext('2d', { alpha: false });
     g.drawImage(v, r.x * v.videoWidth, r.y * v.videoHeight, r.w * v.videoWidth, r.h * v.videoHeight, 0, 0, W, H);
     if (this.face.on && this.camera?.video.videoWidth) this.drawFace(g, W, H);
   }

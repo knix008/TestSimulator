@@ -311,11 +311,16 @@ impl Media {
         }
     }
 
-    /// Recordings older than `days` go.
-    pub fn expire(&mut self, days: u64) {
-        let limit = now_ms().saturating_sub(days * 86_400_000);
-        let old: Vec<String> = self.recordings.iter().filter(|r| r.ended_at != 0 && r.ended_at < limit).map(|r| r.id.clone()).collect();
-        for id in old {
+    /// Recordings older than `days` that no hold keeps.
+    pub fn due(&self, days: u64, holds: &crate::retention::Holds) -> Vec<String> {
+        // (0 days: for ever.)
+        let limit = if days == 0 { 0 } else { now_ms().saturating_sub(days * 86_400_000) };
+        self.recordings.iter().filter(|r| r.ended_at != 0 && r.ended_at < limit && !holds.recording(r)).map(|r| r.id.clone()).collect()
+    }
+
+    /// They go.
+    pub fn expire(&mut self, days: u64, holds: &crate::retention::Holds) {
+        for id in self.due(days, holds) {
             self.delete(&id);
         }
     }

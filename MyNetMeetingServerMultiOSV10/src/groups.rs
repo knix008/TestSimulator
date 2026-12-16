@@ -16,6 +16,9 @@ pub struct Policy {
     pub server_record: bool,
     pub live: bool,
     pub dial_out: bool,
+    /// Recording clips (clips.rs) and writing documents (docs.rs).
+    pub clips: bool,
+    pub docs: bool,
     /// 0: only the server's own limit.
     pub max_people: u64,
     pub max_minutes: u64,
@@ -25,7 +28,7 @@ pub struct Policy {
 
 impl Default for Policy {
     fn default() -> Self {
-        Policy { settings: Map::new(), create: true, cloud_record: true, server_record: true, live: true, dial_out: true, max_people: 0, max_minutes: 0, two_factor: false }
+        Policy { settings: Map::new(), create: true, cloud_record: true, server_record: true, live: true, dial_out: true, clips: true, docs: true, max_people: 0, max_minutes: 0, two_factor: false }
     }
 }
 
@@ -70,6 +73,8 @@ impl Policy {
         self.server_record &= other.server_record;
         self.live &= other.live;
         self.dial_out &= other.dial_out;
+        self.clips &= other.clips;
+        self.docs &= other.docs;
         self.two_factor |= other.two_factor;
         self.max_people = strictest(self.max_people, other.max_people);
         self.max_minutes = strictest(self.max_minutes, other.max_minutes);

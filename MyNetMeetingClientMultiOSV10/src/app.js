@@ -18,6 +18,8 @@ import { captureScreen, dropCapture, playScreen, popupOptions, screenOptions } f
 import { closeMenu, closeTop, confirmPopup, findPopup, setPopupEffect, showMenu } from './ui/popups.js';
 import { refreshStartCards, startPageHtml } from './startpage.js';
 import { pageHtml, waitingHtml } from './pages.js';
+import { DocsPage } from './docspage.js';
+import { ClipsPage } from './clipspage.js';
 import { chatFilesAllowed } from './panels.js';
 import { imagePopup, imageSrc, showLoaded } from './meet/chatimages.js';
 import { bindChatDrop } from './meet/chatdrop.js';
@@ -190,6 +192,9 @@ function upcoming() {
 
 function pages() {
   const list = ['home', 'team'];
+  // (A server may have turned them off; with one open here, its page stays.)
+  if (session.docsOn || docs.open) list.push('docs');
+  if (session.clipsOn || clips.rec || clips.film) list.push('clips');
   if (session.phase !== 'idle') list.push('meeting');
   list.push('schedule', 'recordings', 'servers');
   return list;
@@ -229,7 +234,16 @@ const app = {
     listeners.get(kind).add(fn);
     return () => listeners.get(kind)?.delete(fn);
   },
+  /** The film being made moved on: its clock in the status bar (there it can be stopped from any page). */
+  clipTick() {
+    const el = root?.querySelector('[data-clip-clock]');
+    if (Boolean(el) !== Boolean(clips.recording)) later('status');
+    else if (el) el.textContent = fmtSeconds(Math.floor(clips.recording.ms / 1000));
+  },
 };
+/** The pages that stay as they are while another one is shown: documents, clips. */
+const docs = new DocsPage(app);
+const clips = new ClipsPage(app);
 
 // ───────────────────────── settings of this window
 
@@ -1048,6 +1062,10 @@ function randomStartBackground() {
 }
 
 async function exitApp() {
+  if (clips.rec || clips.film) {
+    if (!await confirmPopup({ title: t('confirm.exitTitle'), message: t('clip.exitAsk'), ok: t(desktop ? 'action.exit' : 'action.leavePage'), cancel: t('action.cancel'), danger: true, glyph: 'exit' })) return;
+    clips.drop();
+  }
   if (session.phase !== 'idle') {
     const ok = await confirmPopup({ title: t('confirm.exitTitle'), message: t('confirm.exitMeeting'), ok: t(desktop ? 'action.exit' : 'action.leavePage'), cancel: t('action.cancel'), danger: true, glyph: 'exit' });
     if (!ok) return;
@@ -1182,8 +1200,8 @@ const commands = {
   hide: { glyph: 'tray', label: 'action.hideToTray', enabled: () => windowed, run: () => host('hide_window') },
   installApp: { glyph: 'download', label: 'action.installApp', enabled: () => !desktop && Boolean(installPrompt), run: async () => { const p = installPrompt; installPrompt = null; await p?.prompt(); renderAll(); } },
 };
-for (const id of ['home', 'team', 'meeting', 'schedule', 'recordings', 'servers']) {
-  commands[`page:${id}`] = { glyph: PAGE_ICONS[id], label: `page.${id}`, enabled: () => id !== 'meeting' || session.phase !== 'idle', checked: () => !state.showStart && state.settings.page === id, run: () => goPage(id) };
+for (const id of ['home', 'team', 'docs', 'clips', 'meeting', 'schedule', 'recordings', 'servers']) {
+  commands[`page:${id}`] = { glyph: PAGE_ICONS[id], label: `page.${id}`, enabled: () => id === 'home' || pages().includes(id), checked: () => !state.showStart && state.settings.page === id, run: () => goPage(id) };
 }
 // An end-to-end encrypted meeting has nothing the server would have to read or keep.
 const E2EE_OFF = ['cloudRecord', 'serverRecord', 'live', 'summary', 'polls', 'qa', 'notes', 'whiteboard', 'boardAll', 'annotate', 'captions', 'newPoll', 'saveTranscript', 'ask', 'boards', 'pollExport', 'survey', 'surveyResults'];
@@ -1225,7 +1243,7 @@ function shortcutList() {
 
 const MENUS = {
   meeting: ['newMeeting', 'join', 'schedule', 'shareOnly', '-', 'accountSignIn', 'accountSignUp', 'accountPassword', 'twoStep', 'accountRoom', 'ssoSignIn', '-', 'invite', 'copyLink', 'meetingInfo', '-', 'record', 'pauseRecord', 'cloudRecord', 'serverRecord', 'saveChat', 'saveTranscript', 'summary', 'ask', '-', 'leave', 'endAll', '-', 'hide', 'exit'],
-  view: ['page:home', 'page:team', 'page:meeting', 'page:schedule', 'page:recordings', 'page:servers', '-', ...LAYOUT_IDS.map((id) => `layout:${id}`), 'videoOrderReset', '-', 'whiteboard', 'boards', 'captions', 'pip', 'mini', 'fullscreen', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
+  view: ['page:home', 'page:team', 'page:docs', 'page:clips', 'page:meeting', 'page:schedule', 'page:recordings', 'page:servers', '-', ...LAYOUT_IDS.map((id) => `layout:${id}`), 'videoOrderReset', '-', 'whiteboard', 'boards', 'captions', 'pip', 'mini', 'fullscreen', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
   host: ['security', 'lock', 'waitingRoom', 'admitAll', 'startWebinar', 'suspend', 'videoOrderAll', 'registrants', 'dialOut', 'interp', 'sign', 'immersive', 'mediaRoute', '-', 'muteAll', 'lowerHands', 'spotlightOff', '-', 'newPoll', 'pollExport', 'survey', 'surveyResults', 'roomsSetup', 'boardAll', '-', 'cloudRecord', 'serverRecord', 'chapter', 'live', 'summary', 'attendance', '-', 'endAll'],
   tools: ['audio', 'video', 'originalSound', 'callMe', '-', 'share', 'shareRegion', 'shareVideo', 'shareCamera', 'shareFace', 'annotate', '-', 'ask', 'sign', 'chat', 'people', 'polls', 'qa', 'rooms', 'notes', 'stats', '-', 'push', 'devices', 'discover', 'preferences'],
   help: ['guide', 'tutorial', 'welcome', 'shortcuts', '-', 'installApp', 'about'],
@@ -1622,6 +1640,8 @@ function renderCenter() {
   }
   dropStage();
   if (page === 'meeting') { hostEl.innerHTML = waitingHtml(app); return; }
+  if (page === 'docs') { docs.mount(hostEl); return; }
+  if (page === 'clips') { clips.mount(hostEl); return; }
   const scroll = hostEl.querySelector('.page-scroll')?.scrollTop ?? 0;
   const same = hostEl.querySelector('.page')?.dataset.page === page;
   const code = hostEl.querySelector('[data-home-code]')?.value ?? '';
@@ -1664,6 +1684,7 @@ function renderStatus() {
     ${session.phase === 'waiting' ? `<span class="status-item warn">${icon('waitingRoom')}<span>${h(t('status.waiting'))}</span></span>` : ''}
     ${session.phase === 'in' && session.m?.settings?.practice ? (session.isMod ? `<button class="status-item warn" data-command="startWebinar" data-practice title="${h(t('webinar.practiceTip'))}">${icon('play')}<span>${h(t('webinar.practiceStart'))}</span></button>` : `<span class="status-item warn" data-practice title="${h(t('webinar.practiceTip'))}">${icon('webinar')}<span>${h(t('webinar.practice'))}</span></span>`) : ''}
     ${session.rec ? `<span class="status-item modified">${icon('record')}<span>${h(t('meeting.youRecord', { time: fmtSeconds(session.recState?.seconds ?? 0) }))}</span></span>` : ''}
+    ${clips.recording ? `<button class="status-item modified" data-command="page:clips" title="${h(t('clip.recording'))}">${icon('record')}<span>${h(t('page.clips'))} <b data-clip-clock>${fmtSeconds(Math.floor(clips.recording.ms / 1000))}</b></span></button>` : ''}
     ${session.accounts.policy !== 'off' && session.welcome ? `<button class="status-item ${session.account ? 'saved' : 'warn'}" data-command="accountSignIn" title="${h(t(session.account ? 'account.signOut' : 'account.signIn'))}">${icon(session.account ? 'user' : 'signIn')}<span>${h(session.account ? (session.account.login || session.account.email || session.account.name) : t('account.notSignedIn'))}</span></button>` : ''}
     <span class="status-notice ${notice?.kind ?? ''}" title="${h(notice?.text ?? '')}">${noticeIcon}<span>${h(notice?.text ?? '')}</span></span>
     <button class="status-item" data-command="language" title="${h(commandTip('language'))}">${switchFlag(getLanguage())}<span>${getLanguage() === 'ko' ? 'English' : '한국어'}</span></button>
@@ -1766,6 +1787,8 @@ async function onStartAction(target) {
     case 'schedule': return run('schedule');
     case 'share-only': return run('shareOnly');
     case 'servers': return goPage('servers');
+    case 'docs': return goPage('docs');
+    case 'clips': return goPage('clips');
     case 'recordings': return goPage('recordings');
     case 'start-scheduled': return startScheduled(value);
     case 'rejoin': return onAct('rejoin', target);
@@ -2252,7 +2275,9 @@ function onSession(kind, d) {
   for (const fn of listeners.get(kind) ?? []) { try { fn(d); } catch { /* a closed popup */ } }
   switch (kind) {
     case 'conn':
-      later('status', 'menubar', 'start');
+      later('status', 'menubar', 'start', 'left');
+      docs.onConnection();
+      clips.onConnection();
       if (!session.inMeeting) later('right');
       if (!state.showStart && state.settings.page === 'servers') later('center');
       updateTray();
@@ -2265,7 +2290,8 @@ function onSession(kind, d) {
           if (state.settings.showCaptions && session.m?.settings?.captions && !session.e2ee && speechOk()) session.setCaptions(true, state.settings.captionLang);
         }
         if (pendingShare) { pendingShare = false; setTimeout(() => toggleShare(), 300); }
-        showMeeting();
+        // (Back after a lost connection: whoever was writing a document or in team chat stays there.)
+        if (d.fresh) showMeeting(); else later('center');
         if (inviteAfterCreate && session.code && session.me?.role === 'host') { inviteAfterCreate = false; M.invitePopup(app, { code: session.code, title: session.title, passcode: session.passcode, server: session.conn.address, panelistKey: session.m?.panelistKey || '' }); }
       } else if (session.phase === 'idle') {
         inviteAfterCreate = false;
@@ -2318,7 +2344,10 @@ function onSession(kind, d) {
       if (d.msg && !d.mine && !rightShows('chat') && (d.msg.to !== 0)) notify('info', t('notice.privateChat', { name: d.msg.name }));
       break;
     case 'react': stage?.react(d.from, d.emoji, session.people.get(d.from)?.name ?? ''); break;
+    case 'doc': docs.onMessage(d); break;
+    case 'clip': clips.onMessage(d); break;
     case 'team': {
+      if (d.op === 'state') { docs.onConnection(); clips.onConnection(); }
       if (d.op === 'msg' && d.channel === state.teamOpen && state.settings.page === 'team' && !state.showStart && document.hasFocus()) session.teamMarkRead(d.channel);
       else if (d.op === 'msg' && d.msg.from !== session.team?.me) notify('info', t('team.newMessage', { name: d.msg.name }));
       if (d.op === 'history' || (d.op === 'msg' && d.channel === state.teamOpen)) { if (d.channel === state.teamOpen) session.teamMarkRead(d.channel); }
@@ -2663,7 +2692,8 @@ function bindEvents() {
   document.addEventListener('fullscreenchange', () => { if (!windowed && !document.fullscreenElement && state.fullscreen) { state.fullscreen = false; root.classList.remove('fullscreen'); renderToolbarState(); } });
   globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (state.settings.theme === SYSTEM) applyTheme(resolveTheme(SYSTEM, prefersDark())); });
   addEventListener('resize', () => { closeMenu(); stage?.size(); });
-  addEventListener('beforeunload', () => { if (!desktop && session.phase !== 'idle') session.leave(); });
+  // A film not sent yet would be gone with the page: the browser asks first.
+  addEventListener('beforeunload', (event) => { if (!desktop && (clips.rec || clips.film)) { event.preventDefault(); return; } if (!desktop && session.phase !== 'idle') session.leave(); });
   setInterval(() => {
     const clock = root.querySelector('[data-clock]');
     if (clock) clock.textContent = new Date().toLocaleTimeString(getLanguage());
@@ -2739,6 +2769,7 @@ function listenDesktop() {
   }).catch(() => {});
   listenEvent('meet-transfer', ({ payload }) => {
     if (!payload?.id) return;
+    if (payload.id.startsWith('clip-')) { clips.onTransfer(payload); return; }
     const entry = payload.id.startsWith('up-') ? [...state.transfers].reverse().find((x) => x.upload && !x.finished && !x.error) : state.transfers.find((x) => x.id === payload.id);
     if (!entry) return;
     entry.done = payload.done;
@@ -2780,7 +2811,7 @@ export async function boot() {
   host('frontend_ready').catch(() => {});
   if (desktop) listenDesktop();
   // For the tests and the documents' pictures: run a command, read the state.
-  globalThis.__mymeet = { run, state, session, app, onAct, store };
+  globalThis.__mymeet = { run, state, session, app, docs, clips, onAct, store };
   document.documentElement.classList.add('ready');
   if (!desktop) {
     // The browser is a guest of the server that served the page: connect at once; a code after # joins it.

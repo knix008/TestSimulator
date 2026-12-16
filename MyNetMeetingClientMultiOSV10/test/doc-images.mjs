@@ -14,8 +14,8 @@ const W = 1280;
 const H = 800;
 const NAMES = { ko: ['김민준', '이서연', '박지호'], en: ['Alex', 'Sam', 'Jordan'] };
 const TEXT = {
-  ko: { title: '주간 회의', chat: ['안녕하세요! 오늘 안건 공유드릴게요.', '네, 화면 공유 부탁드립니다.'], poll: ['점심 메뉴는?', ['한식', '중식', '양식']], question: '다음 배포 일정은 언제인가요?', answer: '다음 주 금요일입니다.', notes: '# 주간 회의\n\n1. 지난주 진행 상황\n2. 배포 일정\n3. 기타', rooms: ['기획', '개발'], sticky: '아이디어', slide: '이번 분기 계획', lines: ['새 화면 공개', '고객 설문', '금요일 배포'], fact: '이번 배포 예산은 420만 원이고, 보고서는 금요일까지입니다.', ask: '배포 예산은 얼마인가요?', boards: ['제품 로드맵', '아이디어 모음'], file: '주간 계획.txt', teamText: '이번 주 계획입니다. 확인해 주세요.', reply: '확인했습니다. 금요일에 시작하겠습니다.', say: ['자료가 보기 좋았습니다.', '다음에는 조금 더 짧게 하면 좋겠습니다.'] },
-  en: { title: 'Weekly sync', chat: ['Hi all! Sharing today\'s agenda.', 'Great, please share your screen.'], poll: ['Lunch today?', ['Korean', 'Chinese', 'Italian']], question: 'When is the next release?', answer: 'Next Friday.', notes: '# Weekly sync\n\n1. Last week\n2. Release plan\n3. Other', rooms: ['Planning', 'Engineering'], sticky: 'Idea', slide: 'Plan for this quarter', lines: ['Open the new screens', 'Ask our customers', 'Release on Friday'], fact: 'The budget for this release is 4,200 and the report is due on Friday.', ask: 'What is the budget for the release?', boards: ['Product road map', 'Ideas'], file: 'plan of the week.txt', teamText: 'Here is the plan for this week. Please have a look.', reply: 'Read it. I will start on Friday.', say: ['The slides were easy to follow.', 'A little shorter next time, please.'] },
+  ko: { doc: { title: '2분기 출시 계획', more: ' — 이번 주에 초안을 올리겠습니다.', lines: [['2분기 출시 계획', { h: 1 }], ['새 화면을 6월에 내놓습니다. 먼저 고객 열 명과 시험해 봅니다.'], ['할 일', { h: 2 }], ['고객 설문 정리', { list: 'checked' }], ['화면 시안 확정', { list: 'check' }], ['도움말 쓰기', { list: 'check' }], ['메모', { h: 2 }], ['담당자는 금요일까지 정합니다']] }, clip: ['첫 장 제목을 조금 더 크게 하면 좋겠습니다.', '그래프 색이 보기 좋네요.'], title: '주간 회의', chat: ['안녕하세요! 오늘 안건 공유드릴게요.', '네, 화면 공유 부탁드립니다.'], poll: ['점심 메뉴는?', ['한식', '중식', '양식']], question: '다음 배포 일정은 언제인가요?', answer: '다음 주 금요일입니다.', notes: '# 주간 회의\n\n1. 지난주 진행 상황\n2. 배포 일정\n3. 기타', rooms: ['기획', '개발'], sticky: '아이디어', slide: '이번 분기 계획', lines: ['새 화면 공개', '고객 설문', '금요일 배포'], fact: '이번 배포 예산은 420만 원이고, 보고서는 금요일까지입니다.', ask: '배포 예산은 얼마인가요?', boards: ['제품 로드맵', '아이디어 모음'], file: '주간 계획.txt', teamText: '이번 주 계획입니다. 확인해 주세요.', reply: '확인했습니다. 금요일에 시작하겠습니다.', say: ['자료가 보기 좋았습니다.', '다음에는 조금 더 짧게 하면 좋겠습니다.'] },
+  en: { doc: { title: 'Second quarter release', more: ' — I will put up a draft this week.', lines: [['Second quarter release', { h: 1 }], ['The new screens come out in June. Ten customers try them first.'], ['To do', { h: 2 }], ['Sort the customer survey', { list: 'checked' }], ['Settle the screen designs', { list: 'check' }], ['Write the help pages', { list: 'check' }], ['Notes', { h: 2 }], ['Who does what is settled by Friday']] }, clip: ['The first title could be a little larger.', 'The colours of the chart are good.'], title: 'Weekly sync', chat: ['Hi all! Sharing today\'s agenda.', 'Great, please share your screen.'], poll: ['Lunch today?', ['Korean', 'Chinese', 'Italian']], question: 'When is the next release?', answer: 'Next Friday.', notes: '# Weekly sync\n\n1. Last week\n2. Release plan\n3. Other', rooms: ['Planning', 'Engineering'], sticky: 'Idea', slide: 'Plan for this quarter', lines: ['Open the new screens', 'Ask our customers', 'Release on Friday'], fact: 'The budget for this release is 4,200 and the report is due on Friday.', ask: 'What is the budget for the release?', boards: ['Product road map', 'Ideas'], file: 'plan of the week.txt', teamText: 'Here is the plan for this week. Please have a look.', reply: 'Read it. I will start on Friday.', say: ['The slides were easy to follow.', 'A little shorter next time, please.'] },
 };
 
 const browsers = [];
@@ -28,7 +28,7 @@ async function page(lang, name, width = W, height = H) {
   await p.goto(`${BASE}/`);
   await p.waitFor(() => Boolean(globalThis.__mymeet) && document.documentElement.classList.contains('ready'), { timeout: 20000 });
   await p.waitFor(() => __mymeet.session.conn.state === 'open', { timeout: 10000 });
-  await p.eval((l, n) => { __mymeet.store().profile = { ...(__mymeet.store().profile ?? {}), name: n }; __mymeet.app.updateSettings({ language: l, theme: 'light' }); }, lang, name);
+  await p.eval((l, n) => { __mymeet.app.updateSettings({ language: l, theme: 'light' }); return __mymeet.app.setProfileName(n); }, lang, name);
   await sleep(300);
   return p;
 }
@@ -186,6 +186,7 @@ async function pictures(lang) {
       [150, 230, 190, 310].forEach((h, i) => { g.fillStyle = ['#8fc1e3', '#5a9bd4', '#2f75b5', '#0f4c81'][i]; g.fillRect(720 + i * 120, 620 - h, 84, h); });
     };
     draw();
+    globalThis.__draw = draw;
     globalThis.__slide = setInterval(draw, 200);
     navigator.mediaDevices.getDisplayMedia = async () => c.captureStream(10);
     await __mymeet.session.startScreen();
@@ -251,6 +252,36 @@ async function pictures(lang) {
   await host.eval(() => { document.querySelector('.team-replies').click(); });
   await host.waitFor((t) => document.querySelector('[data-thread-body]')?.textContent.includes(t), { timeout: 5000 }, T.reply);
   await shot(host, lang, 'team.png');
+
+  // A document the two write in, and a clip of the slides with a comment.
+  const typed = T.doc.lines.map(([words, a]) => [{ i: words }, { i: '\n', ...(a ? { a } : {}) }]).flat().filter((x) => x.i);
+  const docId = await host.eval(async (title, text) => {
+    const { doc } = await __mymeet.session.docAsk({ op: 'create', title, text });
+    await __mymeet.session.docAsk({ op: 'share', id: doc.id, everyone: 'edit', members: {} });
+    return doc.id;
+  }, T.doc.title, typed);
+  for (const p of [host, guest]) {
+    await p.eval((id) => { __mymeet.run('page:docs'); __mymeet.docs.openDoc(id); }, docId);
+    await p.waitFor(() => document.querySelector('.docs-page .doc-text')?.textContent.length > 20, { timeout: 8000, message: 'the document' });
+  }
+  await guest.eval((words) => { const e = __mymeet.docs.open.editor; e.select(e.end); e.type(words); }, T.doc.more);
+  await host.waitFor((w) => document.querySelector('.docs-page .doc-text').textContent.includes(w), { timeout: 8000 }, T.doc.more);
+  await host.waitFor((n) => document.querySelector('.docs-page').textContent.includes(n), { timeout: 5000 }, guestName);
+  await shot(host, lang, 'docs.png');
+  await host.eval(() => { __mymeet.docs.leave(); __mymeet.run('page:clips'); });
+  await host.waitFor(() => document.querySelector('[data-clip="start"]:not(:disabled)'), { timeout: 8000, message: 'clips' });
+  await host.eval(() => { globalThis.__slide = setInterval(globalThis.__draw, 200); document.querySelector('[data-clip="kind"][data-value="screen"]').click(); document.querySelector('[data-clip="start"]').click(); });
+  await host.waitFor(() => __mymeet.clips.recording?.ms > 6000, { timeout: 20000, message: 'filming' });
+  await host.eval(() => { document.querySelector('[data-clip="stop"]').click(); });
+  await host.waitFor(() => document.querySelector('[data-clip="send"]'), { timeout: 8000, message: 'the film' });
+  await host.eval((title) => { const i = document.querySelector('[data-film-title]'); i.value = title; i.dispatchEvent(new Event('input', { bubbles: true })); document.querySelector('[data-clip="send"]').click(); }, T.slide);
+  await host.waitFor(() => document.querySelector('[data-film]')?.videoWidth > 100, { timeout: 20000, message: 'on the server' });
+  const clipId = await host.eval(async () => { const { id } = __mymeet.clips.watching; await __mymeet.session.clipAsk({ op: 'share', id, everyone: true, link: false, members: [] }); return id; });
+  for (const [i, text] of T.clip.entries()) await guest.eval((id, words, ms) => __mymeet.session.clipAsk({ op: 'comment', id, text: words, ms }), clipId, text, 2000 + i * 2000);
+  await host.waitFor(() => document.querySelectorAll('.clip-comment').length === 2, { timeout: 8000, message: 'the comments' });
+  await host.eval(() => { clearInterval(globalThis.__slide); });
+  await shot(host, lang, 'clips.png');
+  await host.eval(async (c, d) => { await __mymeet.session.clipAsk({ op: 'delete', id: c }); await __mymeet.session.docAsk({ op: 'delete', id: d }); }, clipId, docId);
   await host.eval(() => { __mymeet.run('page:meeting'); });
 
   // The survey: written, then its results.

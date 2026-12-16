@@ -236,6 +236,13 @@ await test('a camera goes to the router in layers that fit its size, and a tile 
   assert.equal(linesFor(640, 200), 360, 'a wide tile cuts the picture: it needs its full width');
 });
 
+await test('one stays the same person in team chat: the secret is made once and kept', async () => {
+  const { teamSecret } = await import(pathToFileURL(join(SRC, 'meet/store.js')).href);
+  const first = teamSecret();
+  assert.match(first, /^[0-9a-f]{40,64}$/);
+  assert.equal(teamSecret(), first);
+});
+
 await test('the banned word is nowhere: code, tests, tools, settings files and documents', () => {
   const word = new RegExp(`${'zo' + 'om'}|(?<![가-힣])${'\uc90c'}(?![가-힣])`, 'i');
   const top = join(SRC, '..');
@@ -366,4 +373,119 @@ await test('survey answers are counted: choices, several choices, the mean of th
   assert.deepEqual(countAnswers({ id: 'd', kind: 'text' }, answers).values, ['Good']);
   assert.equal(clockText(0), '0:00');
   assert.equal(clockText(605.9), '10:05');
+});
+
+// ───────── documents written together (src/docs)
+
+const D = await load('docs/delta.js');
+const { DocSync } = await load('docs/sync.js');
+const { toMarkdown, toHtml, docHtml } = await load('docs/doctext.js');
+
+/** The server's side of a document (the rules of src/docs.rs). */
+class FakeServer {
+  constructor(text) { this.text = text; this.rev = 0; this.epoch = 'e1'; this.log = []; this.windows = new Map(); }
+  opened(msg) {
+    const known = msg.epoch === this.epoch;
+    return { op: 'opened', rev: this.rev, epoch: this.epoch, ...(known ? { edits: this.log.filter((e) => e.rev > msg.rev) } : { text: this.text }) };
+  }
+  edit(msg) {
+    if (this.log.some((e) => e.cid === msg.cid && e.seq === msg.seq)) return;
+    let delta = msg.delta;
+    for (const e of this.log.filter((x) => x.rev > msg.rev)) delta = D.transform(e.delta, delta, true);
+    this.text = D.compose(this.text, delta);
+    this.rev += 1;
+    const done = { op: 'edit', rev: this.rev, cid: msg.cid, seq: msg.seq, delta };
+    this.log.push(done);
+    for (const w of this.windows.values()) if (w.on) w.inbox.push(done);
+  }
+  /** It starts again: the changes are forgotten, the text is there. */
+  restart() { this.epoch += '+'; this.log = []; for (const w of this.windows.values()) w.drop(); }
+}
+
+await test('documents: changes joined, undone and found by comparing say the same thing (2000 random ones)', () => {
+  let seed = 11;
+  const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+  const attrs = () => [undefined, { b: true }, { link: 'https://x.example/' }, { b: true, i: true }][rnd(4)];
+  const words = () => ['a', '한글', 'x\n', '😀', 'bc '][rnd(5)];
+  let doc = [D.insert('Hello 세계\n')];
+  for (let i = 0; i < 2000; i += 1) {
+    const change = [];
+    let left = D.lengthOf(doc) - 1;
+    while (left > 0 && rnd(4)) {
+      const n = Math.min(left, 1 + rnd(5));
+      if (rnd(3) === 0) D.push(change, D.insert(words(), attrs()));
+      D.push(change, rnd(4) === 0 ? { d: n } : D.keep(n, rnd(4) ? undefined : { b: rnd(2) ? true : null }));
+      left -= n;
+    }
+    D.trim(change);
+    const next = D.compose(doc, change);
+    assert.deepEqual(D.compose(next, D.invert(change, doc)), doc, `undone ${i}`);
+    assert.equal(D.textOf(D.compose(doc, D.diff(doc, next))), D.textOf(next), `compared ${i}`);
+    assert.deepEqual(D.compose(doc, D.diff(doc, next)), next, `compared with looks ${i}`);
+    doc = D.lengthOf(next) > 200 ? [D.insert('Hello 세계\n')] : next;
+  }
+});
+
+await test('documents: three windows write at once, lose the connection and the server starts again; all end with one text', () => {
+  let seed = 5;
+  const rnd = (n) => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) % n;
+  for (let round = 0; round < 150; round += 1) {
+    const server = new FakeServer([D.insert('The plan\n')]);
+    for (const name of ['a', 'b', 'c']) {
+      const w = { inbox: [], out: [], on: true, sync: null, drop() { this.on = false; this.inbox = []; this.out = []; this.sync.offline(); } };
+      w.sync = new DocSync('d', { send: (m) => { if (w.on) w.out.push(m); } });
+      w.sync.cid = name;
+      w.sync.open();
+      server.windows.set(name, w);
+    }
+    const pump = (w, n = Infinity) => {
+      for (let i = 0; i < n && w.out.length; i += 1) { const m = w.out.shift(); if (m.op === 'open') w.inbox.push(server.opened(m)); else if (m.op === 'edit') server.edit(m); }
+      for (let i = 0; i < n && w.inbox.length; i += 1) { const m = w.inbox.shift(); if (m.op === 'opened') w.sync.onOpened(m); else w.sync.onEdit(m); }
+    };
+    for (const w of server.windows.values()) pump(w);
+    for (let step = 0; step < 120; step += 1) {
+      const w = [...server.windows.values()][rnd(3)];
+      const what = rnd(20);
+      if (what < 11) {
+        const at = rnd(D.lengthOf(w.sync.text));
+        const d = D.push([], { k: at });
+        if (rnd(3) === 0) D.push(d, { d: Math.min(3, D.lengthOf(w.sync.text) - 1 - at) });
+        else if (rnd(4) === 0) D.push(d, D.keep(Math.min(4, D.lengthOf(w.sync.text) - at), { b: rnd(2) ? true : null }));
+        else D.push(d, D.insert('abcdefgh'[rnd(8)].repeat(1 + rnd(3))));
+        w.sync.edit(D.trim(d), { typing: rnd(2) === 0 });
+      } else if (what === 11) w.sync.undo();
+      else if (what === 12) w.sync.redo();
+      else if (what === 13) w.drop();
+      else if (what === 14 && !w.on) { w.on = true; w.sync.open(); } else if (what === 15 && rnd(6) === 0) server.restart();
+      else pump(w, 1 + rnd(3));
+    }
+    for (const w of server.windows.values()) if (!w.on) { w.on = true; w.sync.open(); }
+    for (let i = 0; i < 30; i += 1) for (const w of server.windows.values()) pump(w);
+    for (const [name, w] of server.windows) {
+      assert.deepEqual(w.sync.text, server.text, `round ${round}: ${name}`);
+      assert.ok(w.sync.saved, `round ${round}: ${name} is saved`);
+    }
+  }
+});
+
+await test('documents: nothing is written twice when the answer, or the server, was lost on the way', () => {
+  const sent = [];
+  const s = new DocSync('d', { send: (m) => sent.push(m) });
+  s.open();
+  s.onOpened({ text: [{ i: 'One\n' }], rev: 4, epoch: 'x' });
+  s.edit([{ k: 3 }, { i: ' two' }]);
+  s.offline();
+  s.edit([{ k: 7 }, { i: ' three' }]);
+  // The server had taken " two" before it started again.
+  s.onOpened({ text: [{ i: 'One two\n' }], rev: 5, epoch: 'y' });
+  assert.equal(D.textOf(s.text), 'One two three\n');
+  assert.deepEqual([sent.at(-1).rev, sent.at(-1).delta], [5, [{ k: 7 }, { i: ' three' }]]);
+});
+
+await test('documents: as Markdown and as a web page; a link of another kind never gets onto the page', () => {
+  const doc = [{ i: 'Plan' }, { i: '\n', a: { h: 1 } }, { i: 'Do ' }, { i: 'this', a: { b: true } }, { i: ' now', a: { link: 'https://x.example/a' } }, { i: '\n' }, { i: 'one' }, { i: '\n', a: { list: 'number' } }, { i: 'deep' }, { i: '\n', a: { list: 'number', indent: 1 } }, { i: 'two' }, { i: '\n', a: { list: 'number' } }, { i: 'done' }, { i: '\n', a: { list: 'checked' } }, { i: 'x<y' }, { i: '\n', a: { pre: true } }];
+  assert.equal(toMarkdown(doc), '# Plan\n\nDo **this** [now](https://x.example/a)\n\n1. one\n   1. deep\n2. two\n- [x] done\n\n```\nx<y\n```\n');
+  const html = toHtml([{ i: 'bad', a: { link: 'javascript:alert(1)', fg: 'red;x' } }, { i: '<b>\n' }], '<T>');
+  assert.ok(!html.includes('javascript') && !html.includes('red;x') && html.includes('&lt;b&gt;') && html.includes('<title>&lt;T&gt;</title>'), html.slice(-200));
+  assert.deepEqual(docHtml([{ i: 'a' }, { i: '\n', a: { list: 'number' } }, { i: 'b' }, { i: '\n', a: { list: 'number' } }]).map((l) => /data-n="(\d+)\."/.exec(l)?.[1]), ['1', '2']);
 });

@@ -15,7 +15,7 @@ export const motionFactor = (percent) => (Math.min(MOTION_SPEED.max, Math.max(MO
 /** The moving backgrounds this app uses (ui/background.js draws them). */
 export const ANIMATIONS = ['circuit', 'dataflow', 'deployment', 'layers', 'blueprint', 'shapes', 'coderain', 'editor', 'timing', 'gitgraph', 'tree', 'components',
   'network', 'tiles', 'radar', 'windows', 'waves', 'stars'];
-export const PAGES = ['home', 'team', 'meeting', 'schedule', 'recordings', 'servers'];
+export const PAGES = ['home', 'team', 'docs', 'clips', 'meeting', 'schedule', 'recordings', 'servers'];
 export const RIGHT_TABS = ['chat', 'polls', 'qa', 'rooms', 'notes', 'info'];
 export const BOTTOM_TABS = ['log', 'transcript', 'transfers', 'stats'];
 export const LAYOUT_IDS = ['auto', 'gallery', 'speaker', 'sidebar', 'sideBySide', 'focus'];

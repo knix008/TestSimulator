@@ -38,19 +38,27 @@ const test = (name, fn) => tests.test(name, async () => {
     }
     throw new Error(notes.length ? `${e.message}\n(error notices — ${notes.join('; ')})` : e.message);
   } finally {
-    // From F62 on every test makes its own meeting: its pages are closed when it ends. Each page is a
-    // whole browser with a fake camera, and fifty of them left running starve the machine (F80 onwards
-    // timed out and new browsers stopped starting).
-    // A test that hands pages to the next one puts them in handOn; the next test closes them.
-    if (Number(/^F(\d+)/.exec(name)?.[1]) >= 62) {
-      const done = Object.keys(pages).filter((n) => (!before.has(n) || handedOn.has(n)) && !handOn.has(n));
-      handedOn.clear();
-      for (const n of handOn) handedOn.add(n);
-      handOn.clear();
-      await retire(done);
+    // The browsers a test opened are closed when it ends, also those without a page in `pages` (one that
+    // never got ready, a viewer, a single sign-on window). Each is a whole browser with a fake camera:
+    // left running they starve the computer, until new ones no longer start and nothing responds.
+    // Host, Pat and Quinn stay for the whole run, Rex up to F47b. A test that hands pages to the next
+    // one puts them in handOn; the next test closes them.
+    const stays = (n) => ['Host', 'Pat', 'Quinn'].includes(n) || (n === 'Rex' && !rexDone);
+    if (name.startsWith('F47b ')) rexDone = true;
+    const done = Object.keys(pages).filter((n) => (!before.has(n) || handedOn.has(n) || n === 'Rex') && !handOn.has(n) && !stays(n));
+    handedOn.clear();
+    for (const n of handOn) handedOn.add(n);
+    handOn.clear();
+    await retire(done);
+    const used = new Set(Object.values(pages).map((p) => p.browser));
+    for (const b of browsers.filter((x) => !used.has(x))) {
+      browsers.splice(browsers.indexOf(b), 1);
+      await b.close().catch(() => {});
     }
   }
 });
+/** Rex (F20) is used again by F44 and F47b. */
+let rexDone = false;
 /** Pages the running test leaves for the next one (handOn), and those the last test left it (handedOn). */
 const handOn = new Set();
 const handedOn = new Set();

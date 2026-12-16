@@ -20,7 +20,7 @@ export const FIXED_SETTINGS = [
   ['notes', 'notes', ['all', 'hosts']], ['qa', 'qa', YES_NO], ['anonymousQa', 'question', YES_NO], ['captions', 'captions', YES_NO],
 ];
 /** What a group may be denied, with the glyph of each. */
-export const FEATURES = [['create', 'meetingNew'], ['cloudRecord', 'cloudRecord'], ['serverRecord', 'server'], ['live', 'liveStream'], ['dialOut', 'dialOut']];
+export const FEATURES = [['create', 'meetingNew'], ['cloudRecord', 'cloudRecord'], ['serverRecord', 'server'], ['live', 'liveStream'], ['dialOut', 'dialOut'], ['clips', 'tutorialVideo'], ['docs', 'notes']];
 
 const row = (glyph, text, control, tip = '') => `<div class="row" ${tip ? `title="${h(tip)}"` : ''}><span class="row-label">${icon(glyph)}<span>${h(text)}</span></span><span class="row-control">${control}</span></div>`;
 const toggle = (name, on, text) => `<label class="switch-wrap"><input type="checkbox" data-g="${name}" ${on ? 'checked' : ''} aria-label="${h(text)}" /><span class="switch"></span></label>`;
@@ -29,7 +29,7 @@ const foot = (okKey, glyph, cancelKey = 'action.cancel') => `<span class="grow">
 /** A group to add (null) or change: its name, its people and what their meetings may do. Resolves with saveGroup's arguments or null. */
 export function groupPopup(app, group = null) {
   const g = group ?? { name: '', members: [], policy: {}, followLdap: false, external: false };
-  const p = { create: true, cloudRecord: true, serverRecord: true, live: true, dialOut: true, maxPeople: 0, maxMinutes: 0, twoFactor: false, settings: {}, ...g.policy };
+  const p = { create: true, cloudRecord: true, serverRecord: true, live: true, dialOut: true, clips: true, docs: true, maxPeople: 0, maxMinutes: 0, twoFactor: false, settings: {}, ...g.policy };
   const users = app.state.users ?? [];
   const inGroup = new Set(g.members);
   const number = (name, value, max, text) => `${stepperHtml({ key: name, value, min: 0, max, step: name === 'maxMinutes' ? 15 : 1, label: text })}<span class="muted unit">${h(t('groups.zeroServer'))}</span>`;

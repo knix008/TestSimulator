@@ -19,7 +19,7 @@ mkdirSync(OUT, { recursive: true });
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const { test } = suite();
 const align = readFileSync(join(HERE, 'align.mjs'), 'utf8').replace(/^export /gm, '');
-const PAGES = ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'surveys', 'users', 'groups', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'mail', 'integrations', 'ai', 'startup'];
+const PAGES = ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'surveys', 'content', 'users', 'groups', 'server', 'security', 'limits', 'network', 'storage', 'retention', 'phone', 'mail', 'integrations', 'ai', 'startup'];
 
 // ───────── the server's API, as this script (a second admin) sees it
 let token = '';
@@ -280,11 +280,16 @@ try {
   await test('storage page: how long chat files and recordings are kept, and their space', async () => {
     await go('storage');
     await fill('[data-stepper="keepFilesHours"] .stepper-value', '48', { enter: true });
-    await fill('[data-stepper="keepRecordingsDays"] .stepper-value', '7', { enter: true });
     await fill('[data-stepper="maxRecordingsGb"] .stepper-value', '3', { enter: true });
+    await fill('[data-stepper="maxClipMb"] .stepper-value', '50', { enter: true });
+    await page.clickOn('[data-field="docs"] + .switch');
     await apply();
     const cfg = (await api('config')).ok;
-    assert.deepEqual([cfg.keepFilesHours, cfg.keepRecordingsDays, cfg.maxRecordingsGb], [48, 7, 3]);
+    assert.deepEqual([cfg.keepFilesHours, cfg.maxRecordingsGb, cfg.maxClipMb, cfg.docs, cfg.clips], [48, 3, 50, false, true]);
+    // (In the page too: what it applies later carries every setting.)
+    await page.clickOn('[data-field="docs"] + .switch');
+    await apply();
+    assert.equal((await api('config')).ok.docs, true);
   });
 
   await test('storage page: the database card shows SQLite in use, tests a connection and shows each engine\'s settings', async () => {
@@ -469,6 +474,53 @@ try {
     await confirmYes();
     await page.waitFor(() => !document.querySelector('.surveys .list-row'), { message: 'gone' });
     assert.deepEqual((await api('surveys')).ok, []);
+  });
+
+  await test('content and retention pages: a document is listed; a rule shows what it would delete; a hold keeps it; lifted, it goes', async () => {
+    const w = person('Keep Kim');
+    await w.hello();
+    const next = async (t, op) => { for (;;) { const m = await w.expect(t); if (m.op === op) return m; } };
+    w.send({ t: 'team', op: 'open', secret: 'keep-kim-secret-0123456789', name: 'Keep Kim' });
+    await next('team', 'state');
+    w.send({ t: 'doc', op: 'create', title: 'The plan', text: [{ i: 'Hello there\n' }] });
+    await next('doc', 'created');
+    await go('content');
+    await page.waitFor(() => /The plan/.test(document.querySelector('.docs .list-row')?.textContent ?? ''), { message: 'the document' });
+    assert.deepEqual(await untranslated(), []);
+    await go('retention');
+    await page.waitFor(() => document.querySelector('[data-due="messages"]')?.textContent, { message: 'what is kept' });
+    await fill('[data-stepper="keepHistoryDays"] .stepper-value', '30', { enter: true });
+    await page.waitFor(() => document.querySelector('[data-due="history"]').classList.contains('ok'), { message: 'nothing that old' });
+    await apply();
+    assert.equal((await api('config')).ok.keepHistoryDays, 30);
+    await page.clickOn('[data-page-action="hold-add"]');
+    await page.waitFor(() => document.querySelector('[data-popup="hold"] [data-hold-list] input'), { message: 'the people' });
+    await page.clickOn('[data-popup="hold"] [data-ok]');
+    await page.waitFor(() => document.querySelector('[data-popup="hold"] .popup-error:not([hidden])'), { message: 'one must be chosen' });
+    await choose('[data-h="kind"]', 'doc');
+    await fill('[data-h="find"]', 'the plan');
+    await page.clickOn('[data-hold-list] input');
+    await fill('[data-h="reason"]', 'Case 12');
+    assert.deepEqual(await untranslated(), []);
+    writeFileSync(join(OUT, 'web-hold-popup.png'), await page.screenshot());
+    await page.clickOn('[data-popup="hold"] [data-ok]');
+    await popupGone('hold');
+    await page.waitFor(() => /The plan[\s\S]*Case 12/.test(document.querySelector('.holds .list-row')?.textContent ?? ''), { message: 'the hold' });
+    writeFileSync(join(OUT, 'web-retention.png'), await page.screenshot());
+    assert.deepEqual(await untranslated(), []);
+    await go('content');
+    await page.waitFor(() => document.querySelector('.docs [data-page-action="doc-delete"]')?.disabled, { message: 'cannot be deleted' });
+    writeFileSync(join(OUT, 'web-content.png'), await page.screenshot());
+    await go('retention');
+    await page.clickOn('[data-page-action="hold-lift"]');
+    await confirmYes();
+    await page.waitFor(() => !document.querySelector('.holds .list-row') && document.querySelectorAll('.keep-log .list-row').length >= 2, { message: 'lifted, and in the record' });
+    await go('content');
+    await page.waitFor(() => document.querySelector('.docs [data-page-action="doc-delete"]:not([disabled])'), { message: 'may be deleted' });
+    await page.clickOn('.docs [data-page-action="doc-delete"]');
+    await confirmYes();
+    await page.waitFor(() => !document.querySelector('.docs .list-row'), { message: 'gone' });
+    await api('setConfig', { keepHistoryDays: 0 });
   });
 
   await test('security page: the directory\'s settings reach the server; a directory that is not there is reported', async () => {

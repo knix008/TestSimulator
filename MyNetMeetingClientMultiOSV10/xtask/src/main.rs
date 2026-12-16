@@ -9,6 +9,7 @@
 //!   test [--only a,b] [--skip a,b] [--filter regex]   the tests
 //!   shots                  the pictures of the documents (doc/images/ko, doc/images/en)
 
+mod guard;
 mod icons;
 mod mobile;
 mod tasks;

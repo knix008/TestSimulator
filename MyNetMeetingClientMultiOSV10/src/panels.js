@@ -14,7 +14,7 @@ const h = escapeHtml;
 const time = (ms) => new Date(ms).toLocaleTimeString(getLanguage(), { hour: '2-digit', minute: '2-digit' });
 const btn = (act, glyph, label, { value = '', cls = '', text = false, disabled = false } = {}) => `<button class="${text ? 'button small' : 'icon-button'} ${cls}" data-act="${act}" ${value !== '' ? `data-value="${h(value)}"` : ''} title="${h(label)}" aria-label="${h(label)}" ${disabled ? 'disabled' : ''}>${icon(glyph)}${text ? `<span>${h(label)}</span>` : ''}</button>`;
 export const avatar = (p, size = '') => `<span class="avatar ${size}" style="background:${colorOf(p.id)}">${h(initialsOf(p.name))}</span>`;
-export const PAGE_ICONS = { home: 'home', team: 'teamChat', meeting: 'meetingInfo', schedule: 'schedule', recordings: 'recordings', servers: 'serverList' };
+export const PAGE_ICONS = { home: 'home', team: 'teamChat', docs: 'docs', clips: 'clips', meeting: 'meetingInfo', schedule: 'schedule', recordings: 'recordings', servers: 'serverList' };
 const RIGHT_ICONS = { chat: 'chat', polls: 'poll', qa: 'qa', rooms: 'breakout', notes: 'notes', info: 'info' };
 export const RIGHT_TAB_ICONS = RIGHT_ICONS;
 const STATUS = [['yes', '✅'], ['no', '❌'], ['slower', '🐢'], ['faster', '🐇'], ['away', '🌙'], ['coffee', '☕']];

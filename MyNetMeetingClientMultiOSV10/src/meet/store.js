@@ -45,7 +45,8 @@ export function putAccount(address, value) {
 
 /** The secret that makes this app's person in team chat (only its hash reaches the server). */
 export function teamSecret() {
-  if (!/^[0-9a-f]{40}$/.test(data.teamSecret ?? '')) { data.teamSecret = randomId() + randomId() + randomId().slice(0, 16); save('teamSecret'); }
+  // (One kept is never replaced: with it goes the person, their conversations, documents and clips.)
+  if (!/^[0-9a-f]{40,64}$/.test(data.teamSecret ?? '')) { data.teamSecret = randomId() + randomId() + randomId().slice(0, 16); save('teamSecret'); }
   return data.teamSecret;
 }
 

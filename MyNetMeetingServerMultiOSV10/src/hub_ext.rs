@@ -98,6 +98,10 @@ impl Hub {
         self.save_accounts(&st);
         self.save_boards(&st);
         self.save_surveys(&st);
+        self.save_docs(&st);
+        self.move_docs(&st);
+        self.save_clips(&st);
+        self.save_retention(&st);
         // What is drawn on the kept whiteboards moves along.
         for x in &st.boards {
             let path = self.data_dir.join("boards").join(format!("{}.json", x.id));

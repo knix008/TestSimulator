@@ -19,7 +19,7 @@ function person(name, device = 'desktop') {
   ws.onmessage = (e) => inbox.push(JSON.parse(e.data));
   const expect = async (t) => { for (let i = 0; i < 100; i += 1) { const k = inbox.findIndex((m) => m.t === t); if (k >= 0) return inbox.splice(k, 1)[0]; await sleep(80); } throw new Error(`${name}: no ${t} (${JSON.stringify(inbox.find((m) => m.t === 'error') ?? inbox.map((m) => m.t))})`); };
   const ready = new Promise((resolve) => { ws.onopen = resolve; });
-  return { expect, send: (v) => ws.send(JSON.stringify(v)), async hello() { await ready; ws.send(JSON.stringify({ t: 'hello', name, device })); await expect('welcome'); } };
+  return { expect, send: (v) => ws.send(JSON.stringify(v)), async hello() { await ready; ws.send(JSON.stringify({ t: 'hello', name, device })); return expect('welcome'); } };
 }
 
 // A past meeting (for History), then two going on and a booking.
@@ -79,6 +79,45 @@ await sleep(300);
 const browser = await launchBrowser(process.env.MYMEET_BROWSER);
 const page = await browser.page();
 await page.size(1280, 800);
+// Clips and documents people put here (the film is made by this browser), and a hold on one of them.
+const film = Buffer.from(await page.eval(async () => {
+  const c = Object.assign(document.createElement('canvas'), { width: 640, height: 360 });
+  const g = c.getContext('2d');
+  let n = 0;
+  const draw = setInterval(() => { g.fillStyle = `hsl(${n += 5} 60% 45%)`; g.fillRect(0, 0, 640, 360); }, 50);
+  const r = new MediaRecorder(c.captureStream(20), { mimeType: 'video/webm;codecs=vp8' });
+  const parts = [];
+  r.ondataavailable = (e) => parts.push(e.data);
+  const ended = new Promise((done) => { r.onstop = done; });
+  r.start();
+  await new Promise((done) => setTimeout(done, 2500));
+  r.stop();
+  await ended;
+  clearInterval(draw);
+  return btoa([...new Uint8Array(await new Blob(parts).arrayBuffer())].map((b) => String.fromCharCode(b)).join(''));
+}), 'base64');
+for (const [i, [name, clips, docs]] of [['Mina Park', [['How to book a room', true, false], ['Design review in two minutes', false, true]], [['Second quarter release', 'edit'], ['Interview notes', '']]], ['Alex Kim', [['The new start page', false, false]], [['Weekly sync agenda', 'view']]]].entries()) {
+  const p = person(name);
+  const { token: key } = await p.hello();
+  p.send({ t: 'team', op: 'open', secret: String(i + 1).repeat(64), name });
+  await p.expect('team');
+  for (const [title, everyone, link] of clips) {
+    const r = await (await fetch(`${BASE}/clips?title=${encodeURIComponent(title)}`, { method: 'POST', headers: { 'X-Meet-Token': key, 'Content-Type': 'video/webm' }, body: film })).json();
+    if (r.error) throw new Error(`clip: ${r.error}`);
+    p.send({ t: 'clip', op: 'share', id: r.id, everyone, link, members: [] });
+    await p.expect('clip');
+  }
+  for (const [title, everyone] of docs) {
+    p.send({ t: 'doc', op: 'create', title, text: [{ i: `${title}\n` }, { i: 'What we decided, and who does what until Friday.\n' }] });
+    let made = null;
+    while (made?.op !== 'created') made = await p.expect('doc');
+    if (everyone) p.send({ t: 'doc', op: 'share', id: made.doc.id, everyone, members: {} });
+  }
+}
+await sleep(300);
+const held = (await admin('docs', {}, token)).ok.find((d) => d.title === 'Interview notes');
+await admin('addHold', { kind: 'doc', target: held.id, reason: 'Case 2026-12' }, token);
+
 const run = (c) => page.eval((x) => { void globalThis.__mymeetserver.run(x); }, c);
 // This computer's own folders are nobody's business in a guide.
 const tidy = () => page.eval(() => { const w = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT); while (w.nextNode()) if (/[A-Z]:[\\/]Users[\\/]|\/(home|Users)\//.test(w.currentNode.data)) w.currentNode.data = /mymeet\.db$/.test(w.currentNode.data) ? 'C:\\MyNetMeetingServer\\mymeet.db' : 'C:\\MyNetMeetingServer'; });
@@ -97,7 +136,7 @@ try {
     await page.waitFor(() => document.querySelector('#toolbar'), { message: 'logged in' });
     await page.waitFor(() => (globalThis.__mymeetserver.state.meetings ?? []).length >= 2, { timeout: 15000, message: 'meetings' });
     await shot(dir, 'start');
-    for (const id of ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'users', 'groups', 'surveys', 'server', 'security', 'limits', 'network', 'storage', 'phone', 'mail', 'integrations', 'ai', 'startup']) {
+    for (const id of ['dashboard', 'meetings', 'connections', 'scheduled', 'history', 'recordings', 'users', 'groups', 'surveys', 'content', 'server', 'security', 'limits', 'network', 'storage', 'retention', 'phone', 'mail', 'integrations', 'ai', 'startup']) {
       await run(`page:${id}`);
       await page.waitFor((p) => document.querySelector(`.page[data-page="${p}"]`), { message: id }, id);
       if (id === 'meetings') {

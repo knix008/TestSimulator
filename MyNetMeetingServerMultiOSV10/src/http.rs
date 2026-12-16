@@ -92,6 +92,7 @@ pub fn mime(path: &str) -> &'static str {
         "png" => "image/png",
         "svg" => "image/svg+xml",
         "ico" => "image/x-icon",
+        "webm" => "video/webm",
         "webp" => "image/webp",
         "jpg" | "jpeg" => "image/jpeg",
         "md" => "text/markdown; charset=utf-8",
@@ -151,6 +152,12 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
         }
         if req.method == "POST" && req.path == "/files" {
             if !upload(&hub, &mut conn, &req, len) {
+                return;
+            }
+            continue;
+        }
+        if req.method == "POST" && req.path == "/clips" {
+            if !clip_upload(&hub, &mut conn, &req, len) {
                 return;
             }
             continue;
@@ -236,6 +243,16 @@ pub fn serve(hub: Arc<Hub>, stream: TcpStream) {
         }
         if let Some(id) = req.path.strip_prefix("/files/") {
             download(&hub, &mut conn, &req, id);
+            continue;
+        }
+        if let Some(id) = req.path.strip_prefix("/clips/") {
+            if !clip_file(&hub, &mut conn, &req, id) {
+                return;
+            }
+            continue;
+        }
+        if let Some(id) = req.path.strip_prefix("/clip/") {
+            clip_page(&hub, &mut conn, &req, id);
             continue;
         }
         if let Some(rest) = req.path.strip_prefix("/live/") {
@@ -477,7 +494,22 @@ fn upload(hub: &Hub, conn: &mut Conn, req: &Request, len: usize) -> bool {
     let dir = hub.data_dir.join(if team.is_some() { "teamfiles" } else { "files" });
     let _ = std::fs::create_dir_all(&dir);
     let path = dir.join(&id);
-    let Ok(mut file) = std::fs::File::create(&path) else {
+    if !receive(conn, &path, len) {
+        return false;
+    }
+    if let Some(key) = team {
+        hub.state.lock().unwrap().team_uploads.insert(id.clone(), (key, channel, crate::teamchat::TeamFile { id: id.clone(), name: name.clone(), size: len as u64 }));
+        json_reply(conn, "200 OK", json!({ "id": id, "name": name, "size": len }));
+        return true;
+    }
+    hub.state.lock().unwrap().files.insert(id.clone(), FileEntry { meeting, name: name.clone(), size: len as u64, path, at: now_ms(), from: client });
+    json_reply(conn, "200 OK", json!({ "id": id, "name": name, "size": len }));
+    true
+}
+
+/// A request's body into a file. False: it did not come whole (the file is gone, the connection ends).
+fn receive(conn: &mut Conn, path: &std::path::Path, len: usize) -> bool {
+    let Ok(mut file) = std::fs::File::create(path) else {
         json_reply(conn, "500 Internal Server Error", json!({ "error": "files.disk" }));
         return false;
     };
@@ -490,7 +522,8 @@ fn upload(hub: &Hub, conn: &mut Conn, req: &Request, len: usize) -> bool {
                 Ok(true) => last = Instant::now(),
                 Ok(false) if last.elapsed() < deadline_each => continue,
                 _ => {
-                    let _ = std::fs::remove_file(&path);
+                    drop(file);
+                    let _ = std::fs::remove_file(path);
                     return false;
                 }
             }
@@ -498,21 +531,144 @@ fn upload(hub: &Hub, conn: &mut Conn, req: &Request, len: usize) -> bool {
         let n = conn.buf.len().min(len - done);
         let chunk = conn.take(n);
         if file.write_all(&chunk).is_err() {
-            let _ = std::fs::remove_file(&path);
+            drop(file);
+            let _ = std::fs::remove_file(path);
             json_reply(conn, "500 Internal Server Error", json!({ "error": "files.disk" }));
             return false;
         }
         done += n;
     }
-    drop(file);
-    if let Some(key) = team {
-        hub.state.lock().unwrap().team_uploads.insert(id.clone(), (key, channel, crate::teamchat::TeamFile { id: id.clone(), name: name.clone(), size: len as u64 }));
-        json_reply(conn, "200 OK", json!({ "id": id, "name": name, "size": len }));
+    true
+}
+
+// ───────── clips (clips.rs)
+
+/// POST /clips?title=…: the body is the film as the recorder made it (WebM).
+fn clip_upload(hub: &Hub, conn: &mut Conn, req: &Request, len: usize) -> bool {
+    let owner = match hub.clip_may(&token_of(req), len as u64) {
+        Ok(x) => x,
+        Err(e) => {
+            json_reply(conn, "403 Forbidden", json!({ "error": e }));
+            return false;
+        }
+    };
+    let id = crate::media::new_id();
+    let _ = std::fs::create_dir_all(hub.data_dir.join("clips"));
+    let (part, film) = (hub.clip_file(&id, "part"), hub.clip_file(&id, "webm"));
+    if !receive(conn, &part, len) {
+        return false;
+    }
+    let made = crate::clips::tidy(&part, &film);
+    let _ = std::fs::remove_file(&part);
+    match made {
+        Ok(ms) => {
+            let bytes = std::fs::metadata(&film).map(|m| m.len()).unwrap_or(0);
+            let title = req.query.get("title").map_or("", String::as_str);
+            let view = hub.clip_add(&owner, &id, title, bytes, ms);
+            json_reply(conn, "200 OK", view);
+        }
+        Err(e) => {
+            let _ = std::fs::remove_file(&film);
+            json_reply(conn, "400 Bad Request", json!({ "error": e }));
+        }
+    }
+    true
+}
+
+/// /clips/<id>: the film (a part of it when a Range asks), /clips/<id>.jpg its picture; by the
+/// window's token or the link's key. `download`: to save it.
+fn clip_file(hub: &Hub, conn: &mut Conn, req: &Request, id: &str) -> bool {
+    let (id, picture) = id.strip_suffix(".jpg").map_or((id, false), |x| (x, true));
+    let Some(c) = hub.clip_for(id, &token_of(req), req.query.get("key").map_or("", String::as_str)) else {
+        respond(conn, "404 Not Found", "text/plain", b"Not found", "");
+        return true;
+    };
+    if picture {
+        match std::fs::read(hub.clip_file(id, "jpg")) {
+            Ok(bytes) => respond(conn, "200 OK", "image/jpeg", if req.method == "HEAD" { &[] } else { &bytes }, ""),
+            Err(_) => respond(conn, "404 Not Found", "text/plain", b"Not found", ""),
+        }
         return true;
     }
-    hub.state.lock().unwrap().files.insert(id.clone(), FileEntry { meeting, name: name.clone(), size: len as u64, path, at: now_ms(), from: client });
-    json_reply(conn, "200 OK", json!({ "id": id, "name": name, "size": len }));
+    let extra = if req.query.contains_key("download") {
+        let name: String = format!("{}.webm", c.title).bytes().map(|b| if b.is_ascii_alphanumeric() || b".-_".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect();
+        format!("Content-Disposition: attachment; filename=\"clip.webm\"; filename*=UTF-8''{name}\r\n")
+    } else {
+        String::new()
+    };
+    send_range(conn, req, &hub.clip_file(id, "webm"), "video/webm", &extra)
+}
+
+/// The bytes a Range header asks for (first, last) of a file so long; None: not satisfiable.
+fn range_of(text: &str, size: u64) -> Option<(u64, u64)> {
+    let end = size.checked_sub(1)?;
+    let (from, to) = text.strip_prefix("bytes=")?.split(',').next()?.trim().split_once('-')?;
+    let (first, last) = if from.is_empty() {
+        (size.saturating_sub(to.parse().ok().filter(|n| *n > 0)?), end)
+    } else {
+        (from.parse().ok()?, if to.is_empty() { end } else { to.parse::<u64>().ok()?.min(end) })
+    };
+    (first <= last).then_some((first, last))
+}
+
+/// A file as a player wants it: whole, or the part it asks for. False: the connection broke.
+fn send_range(conn: &mut Conn, req: &Request, path: &std::path::Path, kind: &str, extra: &str) -> bool {
+    use std::io::{Read, Seek, SeekFrom};
+    let Ok(mut f) = std::fs::File::open(path) else {
+        respond(conn, "404 Not Found", "text/plain", b"Not found", "");
+        return true;
+    };
+    let size = f.metadata().map(|m| m.len()).unwrap_or(0);
+    let (status, first, len, part) = match req.headers.get("range").map(|r| range_of(r, size)) {
+        None => ("200 OK", 0, size, String::new()),
+        Some(Some((a, b))) => ("206 Partial Content", a, b - a + 1, format!("Content-Range: bytes {a}-{b}/{size}\r\n")),
+        Some(None) => {
+            respond(conn, "416 Range Not Satisfiable", "text/plain", b"", &format!("Content-Range: bytes */{size}\r\n"));
+            return true;
+        }
+    };
+    let head = format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {len}\r\nAccept-Ranges: bytes\r\n{part}Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\nConnection: keep-alive\r\n{extra}\r\n");
+    if conn.send(head.as_bytes()).is_err() {
+        return false;
+    }
+    if req.method == "HEAD" {
+        return true;
+    }
+    if f.seek(SeekFrom::Start(first)).is_err() {
+        return false;
+    }
+    let mut chunk = vec![0u8; 256 * 1024];
+    let mut left = len;
+    while left > 0 {
+        let want = (chunk.len() as u64).min(left) as usize;
+        match f.read(&mut chunk[..want]) {
+            Ok(n) if n > 0 => {
+                if conn.send(&chunk[..n]).is_err() {
+                    return false;
+                }
+                left -= n as u64;
+            }
+            _ => return false,
+        }
+    }
     true
+}
+
+/// /clip/<id>?k=…: the page a clip's link opens, in any browser.
+fn clip_page(hub: &Hub, conn: &mut Conn, req: &Request, id: &str) {
+    let key = req.query.get("k").cloned().unwrap_or_default();
+    let Some(c) = hub.clip_for(id, "", &key) else {
+        let gone = "<!doctype html><meta charset=\"utf-8\"><title>404</title><p>이 클립이 없거나 더 이상 공유되지 않습니다. · This clip is gone or no longer shared.</p>";
+        return respond(conn, "404 Not Found", "text/html; charset=utf-8", gone.as_bytes(), "");
+    };
+    let page = PAGE_FILES.iter().find(|(n, _)| *n == "clip.html").map(|(_, b)| String::from_utf8_lossy(b).into_owned()).unwrap_or_default();
+    let poster = if c.poster { format!("poster=\"/clips/{}.jpg?key={}\"", c.id, c.key) } else { String::new() };
+    let page = page.replace("{{ID}}", &c.id).replace("{{KEY}}", &c.key).replace("{{POSTER}}", &poster);
+    let page = page.replace("{{SERVER}}", &html(&hub.cfg().name)).replace("{{BY}}", &html(&c.owner_name)).replace("{{TITLE}}", &html(&c.title));
+    if req.method == "GET" {
+        hub.clip_seen(&c.id);
+    }
+    respond(conn, "200 OK", "text/html; charset=utf-8", page.as_bytes(), "Referrer-Policy: no-referrer\r\n");
 }
 
 fn download(hub: &Hub, conn: &mut Conn, req: &Request, id: &str) {

@@ -7,6 +7,7 @@ import { icon } from './icons.js';
 import { stepperHtml } from './stepper.js';
 import { escapeHtml } from './ui/dom.js';
 import { directoryCards, groupsPageHtml, surveysPageHtml, twoFactorCard } from './pages-plus.js';
+import { contentPageHtml, retentionCards } from './pages-keep.js';
 import { cardAttrs, gripHtml, normalizeDashLayout } from './ui/dashlayout.js';
 
 const h = escapeHtml;
@@ -19,6 +20,7 @@ export const PAGES = [
   { id: 'history', glyph: 'recent', group: 'overview', key: '5' },
   { id: 'recordings', glyph: 'cloudRecord', group: 'overview', key: '6' },
   { id: 'surveys', glyph: 'reportData', group: 'overview' },
+  { id: 'content', glyph: 'tutorialVideo', group: 'overview' },
   { id: 'users', glyph: 'user', group: 'overview' },
   { id: 'groups', glyph: 'users', group: 'overview' },
   { id: 'server', glyph: 'server', group: 'settings', key: '7' },
@@ -26,6 +28,7 @@ export const PAGES = [
   { id: 'limits', glyph: 'speed', group: 'settings', key: '9' },
   { id: 'network', glyph: 'network', group: 'settings' },
   { id: 'storage', glyph: 'database', group: 'settings' },
+  { id: 'retention', glyph: 'hourglass', group: 'settings' },
   { id: 'phone', glyph: 'phone', group: 'settings' },
   { id: 'mail', glyph: 'mail', group: 'settings' },
   { id: 'integrations', glyph: 'link', group: 'settings' },
@@ -41,7 +44,8 @@ export const PAGE_KEYS = {
   security: ['accounts', 'signUp', 'signUpDomains', 'createPolicy', 'ssoPolicy', 'ssoProtocol', 'ssoIssuer', 'ssoClientId', 'ssoDomains', 'samlIdpUrl', 'samlIdpCert', 'samlIdpEntity', 'samlSpEntity', 'twoFactor', 'ldapUrl', 'ldapStarttls', 'ldapBase', 'ldapFilter', 'ldapBindDn', 'ldapNameAttr', 'ldapMailAttr', 'ldapFingerprint'],
   limits: ['maxParticipants', 'maxMeetings', 'maxMinutes', 'maxFileMb'],
   network: ['sfu', 'mediaPort', 'sfuFrom', 'turn', 'turnAddress', 'iceServers'],
-  storage: ['keepFilesHours', 'keepRecordingsDays', 'maxRecordingsGb', 'dbKind'],
+  storage: ['keepFilesHours', 'maxRecordingsGb', 'clips', 'maxClipMb', 'maxClipsGb', 'docs', 'dbKind'],
+  retention: ['keepRecordingsDays', 'keepTeamChatDays', 'keepHistoryDays', 'keepSurveysDays', 'keepClipsDays'],
   phone: ['sipPort', 'sipNumber', 'sipTrunk', 'h323Port', 'h323Gatekeeper', 'h323Alias', 'sipAddress', 'rtpPortMin', 'rtpPortMax'],
   mail: ['smtpHost', 'smtpPort', 'smtpSecurity', 'smtpUser', 'smtpFrom', 'publicUrl', 'reminderMinutes', 'push'],
   integrations: ['webhooks', 'clusterUrl', 'clusterBalance', 'clusterPeers'],
@@ -57,6 +61,7 @@ export const DEFAULTS = {
   smtpHost: '', smtpPort: 0, smtpSecurity: 'starttls', smtpUser: '', smtpFrom: '', publicUrl: '', reminderMinutes: 15, push: true,
   webhooks: [], clusterUrl: '', clusterBalance: true, clusterPeers: [],
   keepFilesHours: 24, keepRecordingsDays: 30, maxRecordingsGb: 20, dbKind: 'sqlite',
+  keepTeamChatDays: 0, keepHistoryDays: 0, keepSurveysDays: 0, keepClipsDays: 0, clips: true, maxClipMb: 300, maxClipsGb: 20, docs: true,
   sipPort: 5060, h323Port: 1720, h323Gatekeeper: '', h323Alias: '', sipNumber: '', sipTrunk: '', sipAddress: '', rtpPortMin: 0, rtpPortMax: 0, aiUrl: '', aiModel: '', aiSttModel: '',
 };
 
@@ -243,13 +248,22 @@ function settingsCards(app, id, cfg) {
           F.num('keepFilesHours', 'clock', 1, 720, { unit: 'unit.hours' }),
         ], cfg),
         card('cloud', 'cloudRecord', [
-          F.num('keepRecordingsDays', 'calendar', 1, 3650, { unit: 'unit.days' }),
           F.num('maxRecordingsGb', 'database', 1, 100000, { unit: 'unit.gb' }),
           F.custom('used', () => `<div class="row"><span class="row-label">${icon('database')}<span>${h(t('storage.used'))}</span></span><span class="row-control"><span>${h(t('storage.usedValue', { n: s.recordings ?? 0, size: formatBytes(s.recordingBytes ?? 0) }))}</span><span class="grow"></span>${button('go-recordings', 'chevronRight', t('action.details'))}</span></div>`),
+          F.custom('toRetention', () => `<div class="row"><span class="row-label">${icon('hourglass')}<span>${h(t('page.retention'))}</span></span><span class="row-control"><span>${h(c.keepRecordingsDays ? t('storage.keptDays', { n: c.keepRecordingsDays }) : t('retention.forEver'))}</span><span class="grow"></span>${button('go-retention', 'chevronRight', t('action.details'))}</span></div>`),
+        ], cfg),
+        card('clipsDocs', 'tutorialVideo', [
+          F.sw('clips', 'tutorialVideo'),
+          F.num('maxClipMb', 'fileTransfer', 1, 4096, { unit: 'unit.mb', when: (x) => x.clips }),
+          F.num('maxClipsGb', 'database', 1, 100000, { unit: 'unit.gb', when: (x) => x.clips }),
+          F.custom('clipsUsed', () => `<div class="row"><span class="row-label">${icon('database')}<span>${h(t('storage.used'))}</span></span><span class="row-control"><span>${h(t('storage.clipsValue', { n: s.clips ?? 0, size: formatBytes(s.clipBytes ?? 0), docs: s.docs ?? 0 }))}</span><span class="grow"></span>${button('go-content', 'chevronRight', t('action.details'))}</span></div>`),
+          F.sw('docs', 'notes'),
         ], cfg),
         databaseCard(app, cfg),
         card('dataFolder', 'folder', [F.custom('folder', () => `<div class="row"><span class="row-label">${icon('folder')}<span>${h(t('storage.folder'))}</span></span><span class="row-control"><code class="link" title="${h(s.dataDir ?? '')}">${h(s.dataDir ?? '—')}</code><span class="grow"></span>${app.desktop ? iconButton('open-folder', 'folderOpen', t('action.openFolder'), { value: s.dataDir ?? '' }) : ''}</span></div>`), F.note('note.dataFolder')], cfg, { wide: true }),
       ];
+    case 'retention':
+      return retentionCards(app, cfg, ui);
     case 'mail':
       return [
         card('smtp', 'mail', [
@@ -742,6 +756,7 @@ export function pageHtml(app, id) {
   else if (id === 'recordings') body = recordingsPageHtml(app);
   else if (id === 'users') body = usersPageHtml(app);
   else if (id === 'groups') body = groupsPageHtml(app, ui);
+  else if (id === 'content') body = contentPageHtml(app, ui);
   else if (id === 'surveys') body = surveysPageHtml(app, ui);
   else if (!cfg) body = `<div class="row empty">${h(t('status.loading'))}</div>`;
   else body = `<div class="page-cards">${settingsCards(app, id, cfg).join('')}</div>`;

@@ -198,6 +198,8 @@ export class Session {
     }
     if (s.state === 'open') {
       Object.assign(this.conn, { state: 'open', error: '', fingerprint: s.fingerprint ?? '', host: s.host ?? '', port: s.port ?? 0, tls: Boolean(s.tls) });
+      // (A new connection: the server does not know who this is in team chat until openTeam.)
+      if (this.team) this.team.open = false;
       this.send({ t: 'hello', name: this.profileName(), device: isDesktop() ? 'app' : 'web', version: this.version, deviceId: store().deviceId, ssoToken: ssoOf(this.conn.address)?.token ?? '', accountToken: accountOf(this.conn.address)?.token ?? '' });
       if (isDesktop() && this.conn.address) {
         const known = serverOf(this.conn.address);

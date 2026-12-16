@@ -21,30 +21,30 @@ fn vint_size(n: u64) -> Vec<u8> {
     v
 }
 
-fn id_bytes(id: u32) -> Vec<u8> {
+pub(crate) fn id_bytes(id: u32) -> Vec<u8> {
     let b = id.to_be_bytes();
     let skip = b.iter().position(|x| *x != 0).unwrap_or(3);
     b[skip..].to_vec()
 }
 
-fn element(id: u32, payload: &[u8]) -> Vec<u8> {
+pub(crate) fn element(id: u32, payload: &[u8]) -> Vec<u8> {
     let mut out = id_bytes(id);
     out.extend(vint_size(payload.len() as u64));
     out.extend_from_slice(payload);
     out
 }
 
-fn uint(id: u32, v: u64) -> Vec<u8> {
+pub(crate) fn uint(id: u32, v: u64) -> Vec<u8> {
     let b = v.to_be_bytes();
     let skip = b.iter().position(|x| *x != 0).unwrap_or(7);
     element(id, &b[skip..])
 }
 
-fn float(id: u32, v: f64) -> Vec<u8> {
+pub(crate) fn float(id: u32, v: f64) -> Vec<u8> {
     element(id, &v.to_be_bytes())
 }
 
-fn text(id: u32, v: &str) -> Vec<u8> {
+pub(crate) fn text(id: u32, v: &str) -> Vec<u8> {
     element(id, v.as_bytes())
 }
 

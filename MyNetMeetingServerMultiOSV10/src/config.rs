@@ -53,6 +53,17 @@ pub struct Config {
     pub keep_recordings_days: u64,
     /// No new cloud recording once the recordings take this many GB.
     pub max_recordings_gb: u64,
+    /// Days until team chat, the records of meetings, surveys and clips are deleted (0: kept for ever).
+    pub keep_team_chat_days: u64,
+    pub keep_history_days: u64,
+    pub keep_surveys_days: u64,
+    pub keep_clips_days: u64,
+    /// Clips (clips.rs): on, the largest one, and how much they may take together.
+    pub clips: bool,
+    pub max_clip_mb: u64,
+    pub max_clips_gb: u64,
+    /// Documents written together (docs.rs).
+    pub docs: bool,
     /// The AI service for summaries and caption translation (chat completions; empty = built-in summary only).
     pub ai_url: String,
     pub ai_model: String,
@@ -279,6 +290,14 @@ impl Default for Config {
             keep_files_hours: 24,
             keep_recordings_days: 30,
             max_recordings_gb: 20,
+            keep_team_chat_days: 0,
+            keep_history_days: 0,
+            keep_surveys_days: 0,
+            keep_clips_days: 0,
+            clips: true,
+            max_clip_mb: 300,
+            max_clips_gb: 20,
+            docs: true,
             ai_url: String::new(),
             ai_model: String::new(),
             ai_stt_model: String::new(),
@@ -595,10 +614,21 @@ impl Config {
             self.keep_files_hours = x.clamp(1, 24 * 30);
         }
         if let Some(x) = n("keepRecordingsDays") {
-            self.keep_recordings_days = x.clamp(1, 3650);
+            self.keep_recordings_days = x.min(3650);
         }
         if let Some(x) = n("maxRecordingsGb") {
             self.max_recordings_gb = x.clamp(1, 100_000);
+        }
+        for (k, to) in [("keepTeamChatDays", &mut self.keep_team_chat_days), ("keepHistoryDays", &mut self.keep_history_days), ("keepSurveysDays", &mut self.keep_surveys_days), ("keepClipsDays", &mut self.keep_clips_days)] {
+            if let Some(x) = n(k) {
+                *to = x.min(36_500);
+            }
+        }
+        if let Some(x) = n("maxClipMb") {
+            self.max_clip_mb = x.clamp(1, 4096);
+        }
+        if let Some(x) = n("maxClipsGb") {
+            self.max_clips_gb = x.clamp(1, 100_000);
         }
         if let Some(x) = s("aiUrl") {
             let x = x.trim().to_string();
@@ -705,6 +735,12 @@ impl Config {
         }
         if let Some(x) = s("twoFactor").filter(|x| ["off", "optional", "required"].contains(&x.as_str())) {
             self.two_factor = x;
+        }
+        if let Some(x) = b("clips") {
+            self.clips = x;
+        }
+        if let Some(x) = b("docs") {
+            self.docs = x;
         }
         if let Some(x) = b("push") {
             self.push = x;

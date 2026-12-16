@@ -16,6 +16,7 @@ pub const COMMANDS: &[&str] = &[
     "deleteHistory", "clearHistory", "recordings", "deleteRecording", "summary", "attendance", "certificate", "newCertificate", "importCertificate", "testAi", "addresses",
     "adminAccount", "setAdminAccount", "checkAdmin", "users", "addUser", "setUser", "deleteUser", "createApiKey", "deleteApiKey", "webhookLog", "testWebhook", "testEmail", "cluster", "database", "testDatabase",
     "groups", "saveGroup", "deleteGroup", "createScimToken", "deleteScimToken", "testLdap", "surveys", "deleteSurvey", "polls", "resetTwoFactor", "adminTotpStart", "adminTotpOn", "adminTotpOff",
+    "clips", "deleteClip", "docs", "deleteDoc", "retention", "holdTargets", "addHold", "liftHold",
 ];
 
 /// The console's second step (totp.rs), when it is on: Err says that a code is needed, or is wrong.
@@ -222,6 +223,9 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
         }
         "deleteSurvey" => {
             let mut st = hub.state.lock().unwrap();
+            if st.surveys.iter().any(|r| r.id == str_arg("id") && st.holds.on("meeting", &r.code)) {
+                return Err("hold.kept".into());
+            }
             let before = st.surveys.len();
             st.surveys.retain(|r| r.id != str_arg("id"));
             if st.surveys.len() == before {
@@ -237,6 +241,39 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
             let live = st.meetings.get(&code).filter(|m| m.started_at == at || at == 0).map(|m| crate::model::polls_csv(&m.polls));
             live.or_else(|| st.history.iter().find(|f| f.code == code && (f.started_at == at || at == 0)).map(|f| f.polls_csv.clone())).map(Value::String).ok_or_else(|| "meeting.notFound".to_string())
         }
+        // Clips and documents: who made them, how much there is; the console does not show what is in them.
+        "clips" => {
+            let st = hub.state.lock().unwrap();
+            Ok(json!(st.clips.iter().rev().map(|c| json!({ "id": c.id, "title": c.title, "by": c.owner_name, "at": c.at, "bytes": c.bytes, "ms": c.ms, "everyone": c.everyone, "link": c.link, "people": c.members.len(), "views": c.views, "held": st.holds.clip(c) })).collect::<Vec<_>>()))
+        }
+        "docs" => {
+            let st = hub.state.lock().unwrap();
+            Ok(json!(st.docs.iter().rev().map(|d| json!({ "id": d.id, "title": d.title, "by": d.owner_name, "at": d.at, "changedBy": d.by, "chars": d.chars, "everyone": d.everyone, "people": d.members.len(), "held": st.holds.doc(d) })).collect::<Vec<_>>()))
+        }
+        "deleteClip" => {
+            let mut st = hub.state.lock().unwrap();
+            let c = st.clips.iter().find(|c| c.id == str_arg("id")).cloned().ok_or("clip.notFound")?;
+            if st.holds.clip(&c) {
+                return Err("hold.kept".into());
+            }
+            hub.clip_remove(&mut st, &c.id);
+            hub.log.info(format!("{who} deleted the clip \"{}\"", c.title));
+            Ok(json!(true))
+        }
+        "deleteDoc" => {
+            let mut st = hub.state.lock().unwrap();
+            let d = st.docs.iter().find(|d| d.id == str_arg("id")).cloned().ok_or("doc.notFound")?;
+            if st.holds.doc(&d) {
+                return Err("hold.kept".into());
+            }
+            hub.doc_remove(&mut st, &d.id);
+            hub.log.info(format!("{who} deleted the document \"{}\"", d.title));
+            Ok(json!(true))
+        }
+        "retention" => Ok(hub.retention_view(args)),
+        "holdTargets" => Ok(hub.hold_targets()),
+        "addHold" => hub.add_hold(args, who),
+        "liftHold" => hub.lift_hold(&str_arg("id"), who),
         "setUser" => set_user(hub, args, who),
         "deleteUser" => {
             let mut st = hub.state.lock().unwrap();
@@ -388,6 +425,9 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
         "deleteHistory" => {
             let mut st = hub.state.lock().unwrap();
             let (code, at) = (str_arg("code"), num_arg("startedAt"));
+            if st.holds.on("meeting", &code) {
+                return Err("hold.kept".into());
+            }
             let before = st.history.len();
             st.history.retain(|f| !(f.code == code && f.started_at == at));
             if st.history.len() == before {
@@ -398,7 +438,8 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
         }
         "clearHistory" => {
             let mut st = hub.state.lock().unwrap();
-            st.history.clear();
+            let holds = st.holds.clone();
+            st.history.retain(|f| holds.on("meeting", &f.code));
             hub.save_history(&st);
             hub.log.info(format!("{who} cleared the meeting history"));
             Ok(json!(true))
@@ -420,7 +461,12 @@ pub fn call(hub: &Arc<Hub>, cmd: &str, args: &Value, who: &str) -> Result<Value,
         }
         "deleteRecording" => {
             let id = str_arg("id");
-            if hub.media.lock().unwrap().delete(&id) {
+            let st = hub.state.lock().unwrap();
+            let mut media = hub.media.lock().unwrap();
+            if media.recordings.iter().any(|r| r.id == id && st.holds.recording(r)) {
+                return Err("hold.kept".into());
+            }
+            if media.delete(&id) {
                 hub.log.info(format!("{who} deleted cloud recording {id}"));
                 Ok(json!(true))
             } else {

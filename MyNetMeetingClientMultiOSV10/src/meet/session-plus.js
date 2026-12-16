@@ -8,9 +8,13 @@ import { Share } from './share.js';
 import { accountOf, teamSecret } from './store.js';
 
 /** Messages of these features that make sense outside a meeting. */
-export const PLUS_OUTSIDE = ['push', 'board', 'surveyAnswer', 'surveyResults'];
+export const PLUS_OUTSIDE = ['push', 'board', 'surveyAnswer', 'surveyResults', 'doc', 'clip'];
 /** Which question an error of the server answers. */
-const ERRORS = [['push', /^push\./], ['board', /^(board\.|wb\.full|wb\.hostsOnly|team\.notOpen)/], ['survey', /^survey\./], ['surveyResults', /^(host\.only|meeting\.notFound|meeting\.badCode)$/]];
+const ERRORS = [['push', /^push\./], ['board', /^(board\.|wb\.full|wb\.hostsOnly|team\.notOpen)/], ['survey', /^survey\./], ['surveyResults', /^(host\.only|meeting\.notFound|meeting\.badCode)$/],
+  ['doc', /^(doc\.|hold\.kept|meeting\.notIn|team\.notOpen|files\.disk|bad$)/], ['clip', /^(clip\.|hold\.kept|team\.notOpen|files\.disk|bad$)/]];
+/** What the server answers to a question about a document (the others: the name of the question). */
+const DOC_ANSWERS = { create: 'created', keep: 'versionKept', restore: 'restored', share: 'shared', meeting: 'shared', delete: 'deleted', rename: 'renamed' };
+const CLIP_ANSWERS = { list: 'list', delete: 'deleted' };
 
 export const plus = {
   plusInit() {
@@ -45,6 +49,8 @@ export const plus = {
       w.reject(new Error(code));
       return true;
     }
+    // A document that is open here: its page says what is wrong.
+    if (code.startsWith('doc.')) { this.emit('doc', { op: 'error', code }); return true; }
     return false;
   },
 
@@ -73,6 +79,13 @@ export const plus = {
         break;
       }
       case 'slides': this.onSlides(msg); break;
+      case 'doc':
+      case 'clip': {
+        const want = this.wants?.[msg.t];
+        if (want && want.op === msg.op && (!want.id || want.id === (msg.id ?? msg.doc?.id ?? msg.clip?.id))) { this.wants[msg.t] = null; this.settle(msg.t, msg); }
+        this.emit(msg.t, msg);
+        break;
+      }
       default: break;
     }
   },
@@ -177,6 +190,21 @@ export const plus = {
   boardShare(id, on) { return this.ask('board', { t: 'board', op: 'share', id, on }); },
   boardDelete(id) { return this.ask('board', { t: 'board', op: 'delete', id }); },
 
+  // ───────── documents written together, clips
+
+  /** A question about documents (docAsk) or clips (clipAsk): one at a time, each with its own answer. */
+  inTurn(kind, msg, answer) {
+    this.turns ??= {};
+    const go = () => { this.wants = { ...this.wants, [kind]: { op: answer, id: msg.op === 'create' || msg.op === 'list' ? '' : msg.id } }; return this.ask(kind, { t: kind, ...msg }); };
+    const p = (this.turns[kind] ?? Promise.resolve()).then(go, go);
+    this.turns[kind] = p;
+    return p;
+  },
+  docAsk(msg) { return this.inTurn('doc', msg, DOC_ANSWERS[msg.op] ?? msg.op); },
+  clipAsk(msg) { return this.inTurn('clip', msg, CLIP_ANSWERS[msg.op] ?? 'clip'); },
+  get docsOn() { return this.welcome?.docs !== false; },
+  get clipsOn() { return this.welcome?.clips?.on !== false; },
+
   // ───────── surveys, the polls as a file, questions about the meeting
 
   surveyAnswer(ticket, values, anonymous) { return this.ask('survey', { t: 'surveyAnswer', ticket, values, anonymous }); },
@@ -223,6 +251,12 @@ export const plus = {
   },
   onTeamPlus(msg) {
     const tm = this.team;
+    // Old messages the server no longer keeps: what is shown is read anew.
+    if (msg.op === 'expired') {
+      for (const c of msg.channels ?? []) { tm.channels.set(c.id, c); if (tm.messages.delete(c.id)) this.teamHistory(c.id); }
+      tm.thread = null;
+      return;
+    }
     if (msg.op === 'thread') { tm.thread = { channel: msg.channel, id: msg.id, messages: msg.messages ?? [] }; return; }
     if (msg.op !== 'changed') return;
     const put = (list) => { const i = list?.findIndex((x) => x.id === msg.msg.id) ?? -1; if (i >= 0) list[i] = { ...msg.msg, replies: msg.msg.replies ?? list[i].replies, lastReply: msg.msg.lastReply ?? list[i].lastReply }; };

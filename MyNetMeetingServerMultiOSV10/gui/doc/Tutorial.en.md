@@ -51,7 +51,7 @@ To make it safer still, turn on this console's second step under **Two-step sign
 ## Step 4 — Limits and storage
 
 1. In **Limits** set the most people per meeting, meetings at once and the longest meeting. Number fields change with − and +, or type a number and press Enter.
-2. In **Storage** set how long chat files and recordings are kept and the most space recordings may take.
+2. In **Storage** set how long chat files and recordings are kept and the most space recordings may take. To delete team chat, meeting records, surveys or clips after some days, write the days in **Retention** (0 = for ever).
 3. Press **Apply** (Ctrl+S). **Applied** at the foot of the page means the server has the change. **Revert** throws a mistake away; **Defaults for this page** puts the first values back.
 
 ![Limits](images/en/limits.webp)

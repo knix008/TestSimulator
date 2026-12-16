@@ -9,7 +9,7 @@ MyNetMeetingClient connects to a meeting server (MyNetMeetingServer) and lets se
 | Part | What it holds |
 | --- | --- |
 | Menus and toolbar | Home, Meeting, View, Host, Tools, Help, and the buttons used most. They are never cut off, however narrow the window. |
-| Left panel | Pages (Home, Meeting, Schedule, Recordings, Servers) and the people in the meeting. Folds and unfolds |
+| Left panel | Pages (Home, Team chat, Documents, Clips, Meeting, Schedule, Recordings, Servers) and the people in the meeting. Folds and unfolds |
 | Middle | The meeting (video tiles) and the control bar under it |
 | Right panel | Chat, Polls, Q&A, Breakout rooms, Shared notes, Info |
 | Bottom panel | Log, Transcript (captions), File transfers, Connection statistics |
@@ -369,7 +369,34 @@ Besides blur, dim and a picture, the backgrounds on the Video tab include **movi
 
 ![A thread in team chat](images/en/team.png)
 
-### Notifications
+## Documents
+
+**View → Documents** has documents that several people write in at once. Press **New document** and begin to write. It saves by itself; **Saved** shows beside the title. The cursors of the others show with their names. You can go on writing when the connection drops; what you wrote is put together with the rest when it is back.
+
+![A document written together](images/en/docs.png)
+
+- **Formatting**: headings 1 to 3; bold, italic, underline, strikethrough, code; text and highlight colours; links; bulleted, numbered and check lists; quotes; code blocks; indents; alignment. Click the box before an item to tick it. Hold Ctrl and click a link to open it. Undo takes back only what you wrote.
+- **Share**: the owner lets everyone on the server, or the people they pick, **view** or **edit**. In a meeting, **Share with this meeting** lets the people there write in it at once.
+- **Versions**: the server keeps a version every ten minutes of writing and when everyone has left (up to 50). You can also keep one under a name. Pick a version to read it, and **Restore this version** to go back to it.
+- **More** (⋯): save as Markdown or HTML, print or PDF, copy all the text, make a copy, delete.
+
+## Clips
+
+**View → Clips** is for recording short films and sharing them without a meeting.
+
+1. Choose **Screen**, **Screen + camera** (your face in a corner) or **Camera**, and whether to record the microphone and the computer's sound.
+2. Press **Start recording**. It goes on while you use other pages, with the time on the status bar. You can pause it.
+3. Press **Stop**, look at it, give it a title and press **Put it on the server**. You can also save it as a file or record again.
+
+![A clip with comments](images/en/clips.png)
+
+At first only you can see a clip. **Share** shows it to everyone on the server, to the people you pick, or to **anyone with the link** (in a browser, without signing in). Turning the link off and on again makes a new one, and the old link stops working. **Post to chat** puts the link into team chat. Viewers comment on a moment of the film; click the time of a comment to go there.
+
+The server sets how large a clip may be (300 MB at first). Screens are recorded on computers; a device that cannot make WebM video can only play clips.
+
+The administrator can turn documents and clips off. What the administrator put **on hold** cannot be deleted, not even by its owner; and when there is a time limit, old clips and team chat messages are deleted by themselves.
+
+## Notifications
 
 With **Tools → Notifications** on, this device tells you about team chat messages, meetings about to begin and people in the waiting room, even with the page closed. Clicking a notification opens that conversation or meeting. **Try it** sends a test. It works in a browser (or the page installed as an app) when the server is on HTTPS and the browser allows notifications. The contents are encrypted so that only your device reads them. Notifications of meetings and the waiting room come to the account that made the meeting.
 

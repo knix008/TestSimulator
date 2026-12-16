@@ -128,6 +128,39 @@ try {
     await guest.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'browser out (ended for all)' });
   });
 
+  await test('a document written in the app and the browser at once; a clip made in the app goes through it to the server and plays in both', async () => {
+    for (const p of [page, guest]) await p.eval(() => { __mymeet.app.updateSettings({ screenTransition: 'none' }); __mymeet.run('page:docs'); });
+    await page.waitFor(() => document.querySelector('[data-doc="new"]:not(:disabled)'), { timeout: 8000, message: 'documents' });
+    await page.eval(() => { document.querySelector('[data-doc="new"]').click(); });
+    await page.waitFor(() => document.querySelector('.docs-page .doc-text')?.isContentEditable, { timeout: 8000, message: 'a new document' });
+    const id = await page.eval(() => __mymeet.docs.open.id);
+    await page.eval(() => { __mymeet.docs.open.editor.type('From the app'); });
+    await page.eval((x) => __mymeet.session.docAsk({ op: 'share', id: x, everyone: 'edit', members: {} }), id);
+    await guest.waitFor((x) => document.querySelector(`[data-doc-row="${x}"] .doc-open`), { timeout: 8000, message: 'shared' }, id);
+    await guest.eval((x) => { document.querySelector(`[data-doc-row="${x}"] .doc-open`).click(); }, id);
+    await guest.waitFor(() => document.querySelector('.docs-page .doc-text')?.textContent === 'From the app', { timeout: 8000, message: 'the browser reads it' });
+    await guest.eval(() => { const e = __mymeet.docs.open.editor; e.select(e.end); e.type(', and the browser'); });
+    await page.waitFor(() => document.querySelector('.docs-page .doc-text').textContent === 'From the app, and the browser', { timeout: 8000, message: 'the app reads it' });
+    writeFileSync(join(OUT, 'desktop-document.png'), await page.screenshot());
+    // The film goes up and comes back through the app (its page does not speak to the server itself).
+    for (const p of [page, guest]) await p.eval(() => { __mymeet.run('page:clips'); });
+    await page.waitFor(() => document.querySelector('[data-clip="start"]:not(:disabled)'), { timeout: 8000, message: 'clips' });
+    await page.eval(() => { document.querySelector('[data-clip="kind"][data-value="camera"]').click(); document.querySelector('[data-clip="start"]').click(); });
+    await page.waitFor(() => __mymeet.clips.recording?.ms > 2000, { timeout: 15000, message: 'filming' });
+    await page.eval(() => { document.querySelector('[data-clip="stop"]').click(); });
+    await page.waitFor(() => document.querySelector('[data-clip="send"]'), { timeout: 8000, message: 'the film' });
+    await page.eval(() => { document.querySelector('[data-clip="send"]').click(); });
+    await page.waitFor(() => document.querySelector('[data-film]')?.videoWidth > 100, { timeout: 20000, message: 'on the server, and played in the app' });
+    const clip = await page.eval(() => { const c = __mymeet.clips.watching; return __mymeet.session.clipAsk({ op: 'share', id: c.id, everyone: true, link: false, members: [] }).then((r) => r.clip.id); });
+    await guest.waitFor((x) => document.querySelector(`[data-clip="watch"][data-value="${x}"] img`)?.naturalWidth > 100, { timeout: 8000, message: 'the browser has it with its picture' }, clip);
+    writeFileSync(join(OUT, 'desktop-clip.png'), await page.screenshot());
+    await page.eval(() => { document.querySelector('[data-clip="back"]').click(); });
+    await page.waitFor(() => document.querySelector('.clip-tile img')?.naturalWidth > 100, { timeout: 8000, message: 'the picture in the app\'s list' });
+    await page.eval((x) => __mymeet.session.clipAsk({ op: 'delete', id: x }), clip);
+    await page.eval((x) => { __mymeet.docs.leave(); return __mymeet.session.docAsk({ op: 'delete', id: x }); }, id);
+    for (const p of [page, guest]) await p.eval(() => { __mymeet.run('page:home'); });
+  });
+
   await test('the app opens again with the size, the place and the panels it was left with, maximized when it was', async () => {
     const ready = () => page.waitFor(() => Boolean(globalThis.__mymeet) && document.documentElement.classList.contains('ready'), { timeout: 20000, message: 'the page' });
     const again = async () => {

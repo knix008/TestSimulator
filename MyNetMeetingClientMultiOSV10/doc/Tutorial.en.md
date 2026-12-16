@@ -131,6 +131,14 @@ To go on with the board in the next meeting, open **Keep · open** on the whiteb
 1. In **Meeting → Two-step sign-in** scan the QR code with the authenticator app on your phone and write the 6-digit code. Keep the recovery codes somewhere safe.
 2. In a browser, turn **Tools → Notifications** on to hear of team chat messages and meetings beginning even with the page closed.
 
+## 15. Work together without a meeting
+
+1. In **View → Documents** press **New document** and write. In **Share**, give the people you work with **Can edit**, and you write at the same time. In a meeting, press **Share with this meeting**.
+2. In **View → Clips** choose **Screen + camera** and press **Start recording**. When you have finished, press **Stop**, then **Put it on the server**.
+3. On the clip, **Post to chat** puts its link into a conversation. Viewers comment on moments of the film.
+
+![A document written together](images/en/docs.png)
+
 ## Learn more
 
 Background blur, avatars, noise suppression, push to talk and more are in **Tools → Preferences**. Every feature is described in **Help → User's Guide** (F1).

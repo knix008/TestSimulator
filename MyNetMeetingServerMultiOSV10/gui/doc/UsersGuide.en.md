@@ -96,7 +96,7 @@ The marks in the table say whether a user signs in in two steps and whether the 
 
 Put users together and decide what the meetings they start may do. Press **Add group**, type a name and pick the users.
 
-- **What this group may do**: starting meetings, cloud recording, server recording, live streaming and calling phones can each be turned off.
+- **What this group may do**: starting meetings, cloud recording, server recording, live streaming, calling phones, clips and documents can each be turned off.
 - **Most people · Longest meeting**: 0 follows the server's limits.
 - **Two-step sign-in needed**: these users must turn the two-step sign-in on before they can start meetings, whatever the server's setting.
 - **Fixed meeting settings**: keeps settings such as the waiting room, screen sharing or chat always on or always off. Hosts cannot change a fixed setting.
@@ -111,6 +111,14 @@ Someone in several groups gets the strictest of their policies. Deleting a group
 When a host sets up a survey, people get its questions as they leave, and the answers gather here: counts and averages for each question, to save as CSV or delete. Hosts see the answers of their own meetings in the client too. Anonymous answers carry no name.
 
 After a meeting, **History** also has **Save the poll results (CSV)**, and **Cloud recordings** has the **Caption and chapter files** (SRT, VTT, chapters).
+
+### Clips & documents
+
+![Clips & documents](images/en/content.webp)
+
+What people made on the client's **Clips** and **Documents** pages: whose it is, how large, and with whom it is shared. You can delete it here. The console does not show what is in them. Anything with a lock is on hold and cannot be deleted.
+
+Whether clips and documents are used, the largest clip (300 MB at first) and the space for all clips (20 GB at first) are set under **Clips and documents** on the **Storage** page.
 
 ## 3. The server settings pages
 
@@ -193,7 +201,27 @@ The **Database** keeps the accounts, bookings, history, team chat and the other 
 
 If the database goes away while in use, records are kept in files in the data folder meanwhile, and this page shows the last error.
 
-How long chat files and recordings are kept, the most space for recordings, the space in use and the data folder (settings · certificate · bookings · history · chat files · recordings).
+How long chat files and recordings are kept, the most space for recordings, the space in use and the data folder (settings · certificate · bookings · history · chat files · recordings · clips · documents).
+
+### Retention
+
+![Retention](images/en/retention.webp)
+
+How long things are kept, and what nobody may delete.
+
+Under **How long things are kept**, set the days for cloud recordings, team chat (with its files), meeting records, surveys and clips. 0 keeps them for ever. At first recordings stay 30 days and the rest for ever. When you change a number, the page shows how many would be deleted now, before you press **Apply**. Once applied, the server deletes what is too old every minute, and it cannot be brought back. Documents stay until their owner deletes them.
+
+**Holds** keep things for an audit or a dispute. Press **Put a hold on**, choose what to hold and write the reason.
+
+| What | What stays |
+|---|---|
+| Everything | All there is on the server |
+| Person | Their team chat, clips and documents |
+| Channel | Its messages and files |
+| Meeting | Its recordings, records and surveys |
+| Recording · Clip · Document | The one you choose |
+
+What is on hold stays past its time, and neither its owner nor an administrator can delete it. After **Lift the hold**, what is already past its time is deleted within a minute. The **Record** card shows when and how many things were deleted, and who put holds on and lifted them.
 
 ### Phone
 

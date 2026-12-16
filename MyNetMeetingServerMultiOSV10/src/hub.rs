@@ -128,6 +128,14 @@ pub struct State {
     pub surveys: Vec<crate::hub_plus::SurveyRun>,
     /// Who may still answer: ticket → (survey, name, since).
     pub survey_tickets: HashMap<String, (String, String, u64)>,
+    /// Documents written together (docs.json), and those open now with their text.
+    pub docs: Vec<crate::docs::Doc>,
+    pub open_docs: HashMap<String, crate::docs::Open>,
+    /// Clips (clips.json; the videos: clips/<id>.webm).
+    pub clips: Vec<crate::clips::Clip>,
+    /// What no rule and nobody deletes (holds.json), and what was deleted (retention.json).
+    pub holds: crate::retention::Holds,
+    pub retention_log: Vec<crate::retention::Entry>,
 }
 
 /// The open sockets of the meeting port (TCP; UDP for STUN) and of SIP, with where they listen.
@@ -229,8 +237,20 @@ impl Hub {
         let boards = crate::store::load(&data_dir.join("boards.json"));
         let surveys = crate::store::load(&data_dir.join("surveys.json"));
         let push = Mutex::new(crate::push::Push::load(&data_dir.join("push.json")));
+        let docs = crate::store::load(&data_dir.join("docs.json"));
+        let clips = crate::store::load(&data_dir.join("clips.json"));
+        // Uploads that were cut off when the server stopped.
+        for f in std::fs::read_dir(data_dir.join("clips")).into_iter().flatten().flatten() {
+            if f.path().extension().is_some_and(|e| e == "part") {
+                let _ = std::fs::remove_file(f.path());
+            }
+        }
+        let holds = crate::retention::Holds(crate::store::load(&data_dir.join("holds.json")));
+        let retention_log = crate::store::load(&data_dir.join("retention.json"));
+        let mut state = State { scheduled, history, registrants, team, caldav, accounts, boards, surveys, docs, clips, holds, retention_log, ..State::default() };
+        Hub::mind_holds(&mut state);
         Hub {
-            state: Mutex::new(State { scheduled, history, registrants, team, caldav, accounts, boards, surveys, ..State::default() }),
+            state: Mutex::new(state),
             push,
             push_anywhere: AtomicBool::new(false),
             cfg: Mutex::new(cfg),
@@ -297,7 +317,9 @@ impl Hub {
     pub fn disconnect(&self, id: u64) {
         let mut st = self.state.lock().unwrap();
         self.leave(&mut st, id, false);
-        if let Some(c) = st.clients.remove(&id) {
+        let gone = st.clients.remove(&id);
+        Self::doc_leave(&mut st, id, "");
+        if let Some(c) = gone {
             if c.hello {
                 self.log.info(format!("{} ({}) left the server", c.name, c.address));
             }
@@ -362,7 +384,7 @@ impl Hub {
     }
 
     /// Deletes the files whose team messages are gone.
-    fn drop_team_files(&self, st: &mut State) {
+    pub(crate) fn drop_team_files(&self, st: &mut State) {
         for f in std::mem::take(&mut st.team.gone) {
             let _ = std::fs::remove_file(self.data_dir.join("teamfiles").join(f));
         }
@@ -485,8 +507,10 @@ impl Hub {
                 let Some(ch) = st.team.channels.iter_mut().find(|c| c.id == channel && c.kind == "channel") else { return Self::error(st, id, "team.noChannel") };
                 ch.members.remove(&me);
                 let view = crate::teamchat::Team::view(ch);
-                // A private channel nobody is in any more goes.
-                st.team.channels.retain(|c| !(c.id == channel && !c.public && c.members.is_empty()));
+                // A private channel nobody is in any more goes (unless a hold keeps something in it).
+                let team = &st.team;
+                let held = team.channel(channel).is_some_and(|c| team.held(channel, "") || c.messages.iter().any(|m| team.held(channel, &m.from)));
+                st.team.channels.retain(|c| held || !(c.id == channel && !c.public && c.members.is_empty()));
                 self.save_team(st);
                 Self::send(st, id, &json!({ "t": "team", "op": "channel", "channel": view, "left": true }));
                 Self::team_to_readers(st, channel, &json!({ "t": "team", "op": "channel", "channel": view }));
@@ -963,6 +987,8 @@ impl Hub {
             "create" | "schedule" if !Self::policy_for(&st, id).create => Self::error(&st, id, "policy.off"),
             "push" => self.push_msg(&st, id, &v),
             "board" => self.board_msg(&mut st, id, &v),
+            "doc" => self.doc_msg(&mut st, &cfg, id, &v),
+            "clip" => self.clip_msg(&mut st, &cfg, id, &v),
             "surveyAnswer" => self.survey_answer(&mut st, id, &v),
             "surveyResults" => self.survey_results(&mut st, id, &v),
             "account" => self.account_msg(&mut st, &cfg, id, &v),
@@ -1039,6 +1065,10 @@ impl Hub {
                 let mut media = self.media.lock().unwrap();
                 let key = s(&v, "hostKey");
                 let mine = media.recordings.iter().any(|r| r.id == rid && (r.opens(&key) || Self::opens(&st, &r.code, &key)));
+                if mine && media.recordings.iter().any(|r| r.id == rid && st.holds.recording(r)) {
+                    drop(media);
+                    return Self::error(&st, id, "hold.kept");
+                }
                 let ok = mine && media.delete(&rid);
                 drop(media);
                 if ok {
@@ -1123,6 +1153,8 @@ impl Hub {
             // Accounts: the policy, and who this connection is signed in as.
             "accounts": { "policy": cfg.accounts, "signUp": cfg.sign_up, "minPassword": crate::accounts::MIN_PASSWORD, "twoFactor": cfg.two_factor, "directory": crate::ldap::configured(cfg) },
             "push": cfg.push,
+            "clips": { "on": cfg.clips, "maxMb": cfg.max_clip_mb },
+            "docs": cfg.docs,
             "account": st.clients[&id].account.as_ref().and_then(|a| st.accounts.get(a)).map(|a| Self::me_view(st, a)),
             "mail": crate::mail::configured(cfg),
             "cluster": if crate::cluster::on(cfg) { json!({ "id": cfg.cluster_id, "servers": 1 + self.cluster.peers.lock().unwrap().len() }) } else { Value::Null },
@@ -1477,8 +1509,13 @@ impl Hub {
             let summary = crate::ai::builtin_summary(&Self::material(&m, None, "en"));
             self.event("meeting.ended", json!({ "code": m.code, "title": m.title, "startedAt": m.started_at, "endedAt": now_ms(), "people": people, "attendanceCsv": m.attendance_csv() }));
             st.history.push(Finished { code: m.code.clone(), title: m.title.clone(), started_at: m.started_at, ended_at: now_ms(), people, attendance_csv: m.attendance_csv(), summary, polls_csv: if m.polls.iter().any(|p| p.state != "draft") { crate::model::polls_csv(&m.polls) } else { String::new() } });
-            let over = st.history.len().saturating_sub(500);
-            st.history.drain(..over);
+            let mut over = st.history.len().saturating_sub(500);
+            let holds = &st.holds;
+            st.history.retain(|f| {
+                let goes = over > 0 && !holds.on("meeting", &f.code);
+                over -= usize::from(goes);
+                !goes
+            });
             self.save_history(st);
         }
         let ids: Vec<String> = st.files.iter().filter(|(_, f)| f.meeting == code).map(|(k, _)| k.clone()).collect();
@@ -3190,11 +3227,14 @@ impl Hub {
         if (now / 1000).is_multiple_of(3600) {
             self.sweep_team_files(&mut st);
         }
+        self.flush_docs(&mut st);
+        if (now / 1000).is_multiple_of(60) {
+            self.retain(&mut st, &cfg);
+        }
         drop(st);
         self.turn.expire();
-        // Once a minute: old cloud recordings go; reminders go out.
+        // Once a minute: reminders go out.
         if (now / 1000).is_multiple_of(60) {
-            self.media.lock().unwrap().expire(cfg.keep_recordings_days);
             self.reminders();
         }
     }
@@ -3211,6 +3251,7 @@ impl Hub {
             "people": st.meetings.values().map(|m| m.people.len()).sum::<usize>(), "scheduled": st.scheduled.len(),
             "webClient": self.web_root().map(|p| p.join("index.html").exists()).unwrap_or(false),
             "recordings": self.media.lock().unwrap().recordings.len(), "recordingBytes": self.media.lock().unwrap().used_bytes(),
+            "clips": st.clips.len(), "clipBytes": Self::clip_bytes(&st), "docs": st.docs.len(), "holds": st.holds.0.len(),
             "sipPort": self.sip_port.load(Ordering::Relaxed), "h323Port": self.h323_port.load(Ordering::Relaxed),
             "turn": { "on": cfg.turn, "allocations": self.turn.allocations(), "bytes": self.turn.relayed_bytes() },
             "h323Ras": self.ras.lock().unwrap().as_ref().map(|r| { let s = r.state.lock().unwrap(); json!({ "status": s.status, "endpointId": s.endpoint_id, "reason": s.reason }) }), "ai": crate::ai::configured(&cfg),

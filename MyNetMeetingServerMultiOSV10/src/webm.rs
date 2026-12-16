@@ -91,7 +91,7 @@ fn float(data: &[u8]) -> f64 {
 }
 
 /// The children of a master element whose bytes are all here: (id, data).
-fn children(mut data: &[u8]) -> Vec<(u32, &[u8])> {
+pub(crate) fn children(mut data: &[u8]) -> Vec<(u32, &[u8])> {
     let mut out = Vec::new();
     while let Some((id, il)) = vint(data, false) {
         let Some((size, sl)) = vint(&data[il..], true) else { break };
@@ -171,9 +171,10 @@ impl Demuxer {
                             let flags = body[tl + 2];
                             let ticks = self.cluster_time + rel;
                             let ms = ticks * self.scale_ns as i64 / 1_000_000;
-                            let is_video = self.tracks.iter().any(|t| t.number == track && t.video);
-                            // A Block (in a group) has no key flag: a video Block is taken as not key.
-                            let key = if id == SIMPLE_BLOCK { flags & 0x80 != 0 } else { !is_video };
+                            let video = self.tracks.iter().find(|t| t.number == track && t.video);
+                            // A Block (in a group, as recorders write the film of a canvas) has no key flag:
+                            // its picture says it.
+                            let key = if id == SIMPLE_BLOCK { flags & 0x80 != 0 } else { video.is_none_or(|t| key_picture(&t.codec, &body[tl + 3..])) };
                             // Laced blocks (several frames in one) are not made by recorders for video; audio
                             // lacing is passed whole (rare).
                             events.push(Event::Frame { track, ms, key, data: body[tl + 3..].to_vec() });
@@ -200,6 +201,20 @@ impl Demuxer {
         } else {
             self.head.extend_from_slice(bytes);
         }
+    }
+}
+
+/// Whether a picture can be shown without the ones before it, by its own first bytes.
+fn key_picture(codec: &str, data: &[u8]) -> bool {
+    let Some(&b) = data.first() else { return false };
+    match codec {
+        "V_VP8" => b & 1 == 0,
+        "V_VP9" => {
+            // Frame marker (2 bits), profile (2, and one more for profile 3), shown again, not key.
+            let at = if b & 0x30 == 0x30 { 1 } else { 0 };
+            b >> 6 == 2 && (b << at) & 0x0C == 0
+        }
+        _ => false,
     }
 }
 
@@ -288,6 +303,32 @@ pub mod tests {
             v.extend(block(1, 20, false, b"vframe2"));
         }
         v
+    }
+
+    /// As a recorder writes the film of a canvas: pictures in groups, the sound first.
+    pub fn canvas_sample() -> Vec<u8> {
+        let mut v = sample();
+        v.truncate(v.windows(4).position(|w| w == CLUSTER.to_be_bytes()).unwrap());
+        v.extend(unknown(CLUSTER));
+        v.extend(el(TIMECODE, &[10]));
+        v.extend(block(2, 0, true, b"aframe"));
+        for (rel, first) in [(4i16, 0x10u8), (30, 0x11), (60, 0x50)] {
+            let mut b = vec![0x81];
+            b.extend_from_slice(&rel.to_be_bytes());
+            b.extend_from_slice(&[0, first, 1, 2, 3]);
+            v.extend(el(BLOCK_GROUP, &el(BLOCK, &b)));
+        }
+        v
+    }
+
+    #[test]
+    fn whole_pictures_are_known_without_a_flag() {
+        let mut d = Demuxer::new();
+        let keys: Vec<(i64, bool)> = d.push(&canvas_sample()).iter().filter_map(|e| if let Event::Frame { track: 1, ms, key, .. } = e { Some((*ms, *key)) } else { None }).collect();
+        assert_eq!(keys, [(14, true), (40, false), (70, true)]);
+        for (b, key) in [(0x82u8, true), (0x86, false), (0x8A, false), (0xB0, true), (0xB2, false), (0x02, false)] {
+            assert_eq!(key_picture("V_VP9", &[b, 0]), key, "{b:02x}");
+        }
     }
 
     #[test]

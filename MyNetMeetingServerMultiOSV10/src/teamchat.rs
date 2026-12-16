@@ -94,6 +94,13 @@ pub struct Team {
     /// Files whose message is gone: the hub deletes them.
     #[serde(skip)]
     pub gone: Vec<String>,
+    /// What a hold keeps (retention.rs): nothing of it is changed or deleted.
+    #[serde(skip)]
+    pub held_all: bool,
+    #[serde(skip)]
+    pub held_people: BTreeSet<String>,
+    #[serde(skip)]
+    pub held_channels: BTreeSet<u64>,
 }
 
 /// The key of a window's person: from the identity the provider gave, or from the window's secret.
@@ -119,6 +126,39 @@ impl Team {
     fn next_id(&mut self) -> u64 {
         self.next += 1;
         self.next
+    }
+
+    /// Whether a hold keeps this message.
+    pub fn held(&self, channel: u64, from: &str) -> bool {
+        self.held_all || self.held_channels.contains(&channel) || self.held_people.contains(from)
+    }
+
+    /// The messages the rules delete: (channel, message). A thread goes as a whole, once its last
+    /// answer is old enough too and nothing in it is held.
+    pub fn due(&self, before: u64) -> BTreeSet<(u64, u64)> {
+        let mut out = BTreeSet::new();
+        for ch in &self.channels {
+            let mut stays: BTreeSet<u64> = BTreeSet::new();
+            for m in &ch.messages {
+                if m.at >= before || self.held(ch.id, &m.from) {
+                    stays.insert(if m.thread == 0 { m.id } else { m.thread });
+                }
+            }
+            out.extend(ch.messages.iter().filter(|m| !stays.contains(if m.thread == 0 { &m.id } else { &m.thread })).map(|m| (ch.id, m.id)));
+        }
+        out
+    }
+
+    /// Deletes them (their files are in `gone` then).
+    pub fn expire(&mut self, before: u64) {
+        let due = self.due(before);
+        for ch in &mut self.channels {
+            let id = ch.id;
+            for m in ch.messages.iter().filter(|m| due.contains(&(id, m.id))) {
+                self.gone.extend(m.file.as_ref().map(|f| f.id.clone()));
+            }
+            ch.messages.retain(|m| !due.contains(&(id, m.id)));
+        }
     }
 
     pub fn may_read(&self, ch: &Channel, key: &str) -> bool {
@@ -186,6 +226,7 @@ impl Team {
     pub fn post_with(&mut self, channel: u64, from: &str, text: &str, file: Option<TeamFile>, thread: u64, now: u64) -> Option<Message> {
         let name = self.users.get(from)?.name.clone();
         let id = self.next_id();
+        let held_all = self.held_all || self.held_channels.contains(&channel);
         let ch = self.channels.iter_mut().find(|c| c.id == channel)?;
         if !ch.members.contains(from) {
             if ch.kind == "channel" && ch.public {
@@ -202,11 +243,18 @@ impl Team {
         };
         let m = Message { id, from: from.to_string(), name, text: text.to_string(), at: now, edited: 0, deleted: false, thread, file, reactions: BTreeMap::new() };
         ch.messages.push(m.clone());
-        if ch.messages.len() > KEEP {
-            let cut = ch.messages.len() - KEEP;
-            for old in ch.messages.drain(..cut) {
-                self.gone.extend(old.file.map(|f| f.id));
-            }
+        if ch.messages.len() > KEEP && !held_all {
+            // The oldest go, but for those a hold keeps.
+            let mut cut = ch.messages.len() - KEEP;
+            let (held, gone) = (&self.held_people, &mut self.gone);
+            ch.messages.retain(|old| {
+                if cut == 0 || held.contains(&old.from) {
+                    return true;
+                }
+                cut -= 1;
+                gone.extend(old.file.as_ref().map(|f| f.id.clone()));
+                false
+            });
         }
         Some(m)
     }
@@ -217,6 +265,9 @@ impl Team {
 
     /// The writer's new words for a message.
     pub fn edit(&mut self, channel: u64, id: u64, who: &str, text: &str, now: u64) -> Result<(), &'static str> {
+        if self.held(channel, who) {
+            return Err("hold.kept");
+        }
         let m = self.message_mut(channel, id).ok_or("chat.noMessage")?;
         if m.from != who {
             return Err("chat.notYours");
@@ -233,6 +284,11 @@ impl Team {
         if m.from != who && !maker {
             return Err("chat.notYours");
         }
+        let from = m.from.clone();
+        if self.held(channel, &from) {
+            return Err("hold.kept");
+        }
+        let m = self.message_mut(channel, id).ok_or("chat.noMessage")?;
         m.deleted = true;
         m.text.clear();
         m.reactions.clear();
@@ -289,6 +345,33 @@ mod tests {
             t.users.insert(k.into(), User { key: k.into(), name: n.into(), ..User::default() });
         }
         t
+    }
+
+    #[test]
+    fn old_messages_go_with_their_thread_but_held_ones_stay() {
+        let mut t = team();
+        let c = t.create_channel("ua", "x", true, &["ub".into()], 1);
+        let d = t.create_channel("ua", "y", true, &["ub".into()], 1);
+        let file = TeamFile { id: "f1".into(), name: "a".into(), size: 1 };
+        let old = t.post_with(c, "ua", "old", Some(file), 0, 10).unwrap().id;
+        t.post_with(c, "ub", "late answer", None, old, 90).unwrap();
+        let plain = t.post(c, "ub", "old too", 20).unwrap().id;
+        let other = t.post(d, "ua", "elsewhere", 20).unwrap().id;
+        assert_eq!(t.due(50), [(c, plain), (d, other)].into(), "a thread still answered stays");
+        assert!(t.due(0).is_empty(), "for ever");
+        t.held_channels.insert(d);
+        assert_eq!(t.delete(d, other, "ua"), Err("hold.kept"));
+        assert_eq!(t.edit(d, other, "ua", "changed", 99), Err("hold.kept"));
+        t.held_people.insert("ub".into());
+        assert!(t.due(100).is_empty(), "the thread has an answer of someone held");
+        t.held_people.clear();
+        t.expire(100);
+        assert!(t.channel(c).unwrap().messages.is_empty());
+        assert_eq!((t.gone.as_slice(), t.channel(d).unwrap().messages.len()), (["f1".to_string()].as_slice(), 1));
+        for i in 0..KEEP + 5 {
+            t.post(d, "ua", "m", 200 + i as u64).unwrap();
+        }
+        assert_eq!(t.channel(d).unwrap().messages.len(), KEEP + 6, "no limit for a held channel");
     }
 
     #[test]

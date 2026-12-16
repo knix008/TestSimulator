@@ -32,6 +32,8 @@ function actionsBody(app) {
     ['join', 'meetingJoin', t('action.join'), t('home.joinTip')],
     ['schedule', 'schedule', t('action.schedule'), t('home.scheduleTip')],
     ['share-only', 'screenShare', t('home.shareOnly'), t('home.shareOnlyTip')],
+    ['docs', 'docs', t('page.docs'), t('page.docs.desc')],
+    ['clips', 'clips', t('page.clips'), t('page.clips.desc')],
     ['servers', 'serverList', t('page.servers'), t('page.servers.desc')],
     ['recordings', 'recordings', t('page.recordings'), t('page.recordings.desc')],
     ['guide', 'userGuide', t('action.userGuide'), t('tip.userGuide')],

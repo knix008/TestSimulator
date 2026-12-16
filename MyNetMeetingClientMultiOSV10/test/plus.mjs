@@ -8,6 +8,7 @@ import { createHmac } from 'node:crypto';
 import { readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { togetherTests } from './together.mjs';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -582,5 +583,6 @@ export async function plusTests({ test, newPage, join2, waitIn, idOf, setMeeting
     await end(A);
     await B.waitFor(() => __mymeet.session.phase === 'idle', { timeout: 8000, message: 'out' });
   });
+  await togetherTests({ test, newPage, meeting, end, click, shot, lined, until, untranslated, popup, waitIn, OUT });
   void waitSetting;
 }

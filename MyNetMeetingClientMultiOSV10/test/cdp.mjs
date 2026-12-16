@@ -115,10 +115,20 @@ export class Page {
 /** Headless Edge/Chrome with its own profile; `.page()` opens a tab. */
 const MEDIA_FLAGS = ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required', '--auto-select-desktop-capture-source=Entire screen', '--enable-usermedia-screen-capturing', '--allow-http-screen-capture'];
 
+/** Each browser is ten processes and more, and too many of them stall the whole computer (150 to 230
+ *  processes did on 2026-12-16): a test that leaves its browsers open fails here instead. */
+const MAX_BROWSERS = 12;
+const open = new Set();
+/** The profile folder goes once the browser let go of it (Windows holds its files for a moment). */
+const dropProfile = (profile) => { try { rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 200 }); } catch { /* still locked */ } };
+
 /** media: a fake camera and microphone, allowed without asking, and sound that plays without a click. */
 export async function launchBrowser(exe = process.env.MYMEET_BROWSER, { media = false, flags = [] } = {}) {
+  if (open.size >= MAX_BROWSERS) throw new Error(`${open.size} test browsers are open already: close those no longer needed`);
   const profile = mkdtempSync(join(tmpdir(), 'mymeet-browser-'));
   const child = spawn(exe, ['--remote-debugging-port=0', `--user-data-dir=${profile}`, '--headless=new', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-gpu', '--hide-scrollbars', '--mute-audio', '--remote-allow-origins=*', ...(media ? MEDIA_FLAGS : []), ...flags, 'about:blank'], { stdio: 'ignore' });
+  open.add(child);
+  child.once('exit', () => open.delete(child));
   // The browser picks a free port itself and writes it in its profile: a port picked here at random
   // could be one another test browser already has, and the page would open in that browser instead.
   let base = '';
@@ -134,7 +144,7 @@ export async function launchBrowser(exe = process.env.MYMEET_BROWSER, { media = 
       version = await (await fetch(`${base}/json/version`)).json();
     } catch (e) { why = `${e.cause?.code ?? e.code ?? ''} ${e.cause?.message ?? e.message}`.trim(); await sleep(100); }
   }
-  if (!version) { const exit = child.exitCode; child.kill(); throw new Error(`the browser did not start (${why}${exit === null ? '' : `; it ended with ${exit}`})`); }
+  if (!version) { const exit = child.exitCode; child.kill(); open.delete(child); await sleep(300); dropProfile(profile); throw new Error(`the browser did not start (${why}${exit === null ? '' : `; it ended with ${exit}`})`); }
   return {
     async page() {
       const target = await (await fetch(`${base}/json/new?about:blank`, { method: 'PUT' })).json();
@@ -149,8 +159,9 @@ export async function launchBrowser(exe = process.env.MYMEET_BROWSER, { media = 
       } catch { /* gone */ }
       // Headless Edge leaves helper processes behind when only the main one is killed.
       child.kill();
+      open.delete(child);
       await sleep(300);
-      try { rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ }
+      dropProfile(profile);
     },
   };
 }

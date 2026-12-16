@@ -519,6 +519,8 @@ pub fn run() {
             meet_download,
             meet_file_bytes,
             meet_media_piece,
+            meet_clip_upload,
+            meet_clip_bytes,
             meet_fetch,
             discover_servers,
             record_begin,

@@ -423,8 +423,13 @@ impl Hub {
             let passes = m.passes.iter().map(|p| p.key.clone()).collect();
             let run = SurveyRun { id: m.survey_run.clone(), code: code.to_string(), title: title.clone(), at: m.started_at, form: form.clone(), host_key: m.host_key.clone(), passes, answers: Vec::new() };
             st.surveys.push(run);
-            let over = st.surveys.len().saturating_sub(300);
-            st.surveys.drain(..over);
+            let mut over = st.surveys.len().saturating_sub(300);
+            let holds = &st.holds;
+            st.surveys.retain(|r| {
+                let goes = over > 0 && !holds.on("meeting", &r.code);
+                over -= usize::from(goes);
+                !goes
+            });
         }
         let ticket = crate::config::new_salt();
         st.survey_tickets.insert(ticket.clone(), (st.meetings[code].survey_run.clone(), name, now_ms()));
@@ -455,6 +460,9 @@ impl Hub {
         let mine = Self::opens(st, &code, &key) || Self::owns(st, id, &code) || st.meetings.get(&code).and_then(|m| m.people.get(&id)).is_some_and(|p| p.role.is_mod());
         let del = s(v, "delete");
         if !del.is_empty() {
+            if st.holds.on("meeting", &code) {
+                return Self::error(st, id, "hold.kept");
+            }
             let before = st.surveys.len();
             st.surveys.retain(|r| !(r.id == del && r.code == code && (mine || r.opens(&key))));
             if st.surveys.len() != before {
