@@ -171,10 +171,14 @@ fn update_tray(app: AppHandle) {
 /// Stops the server (every meeting ends) and closes the program.
 #[tauri::command]
 fn app_exit(app: AppHandle) {
+    keep_and_quit(&app);
+}
+
+fn keep_and_quit(app: &AppHandle) {
     if let Some(w) = app.get_webview_window("main") {
         winstate::keep(&w);
     }
-    quit(&app);
+    quit(app);
 }
 
 fn quit(app: &AppHandle) {
@@ -570,8 +574,14 @@ fn tray_action(app: &AppHandle, id: &str) {
             let _ = app.emit_to("main", "tray-command", json!({ "language": language }));
         }
         "exit" => {
+            // Nobody in a meeting: nothing to ask, and no page needed (it may be at the sign-in).
+            let people = state(app).hub.status()["people"].as_u64().unwrap_or(0);
+            if people == 0 {
+                keep_and_quit(app);
+                return;
+            }
             show_main(app);
-            let _ = app.emit_to("main", "tray-command", json!({ "command": "exit" }));
+            let _ = app.emit_to("main", "tray-command", json!({ "command": "exit", "people": people }));
         }
         _ => {}
     }

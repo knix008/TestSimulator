@@ -1,6 +1,6 @@
 #!/bin/sh
 # Build the release on this system: the installer of MyNetMeetingServer (macOS: app and dmg;
-# Linux: deb, rpm, AppImage) and the server without a window (mymeetserver), copied to this folder.
+# Linux: deb, rpm, AppImage), copied to this folder.
 # Needs Rust (cargo) and the Tauri CLI (cargo install tauri-cli --version "^2"). No Node.js.
 set -e
 cd "$(dirname "$0")"

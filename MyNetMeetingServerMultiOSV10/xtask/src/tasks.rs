@@ -119,8 +119,8 @@ fn host_kind() -> &'static str {
 }
 
 /// The installer for this computer's system (`win`, `mac`, `linux`; `all` = this system) with the
-/// server and its window, plus the headless server (mymeetserver) for computers without a desktop;
-/// both copied to the project root (they are in .gitignore there).
+/// server and its window, copied to the project root (it is in .gitignore there). Only the installer:
+/// the headless server is made on its own, with `cargo build --release -p mymeetserver`.
 pub fn build(kind: &str) -> Result<()> {
     let root = root();
     let kind = if kind == "all" { host_kind() } else { kind };
@@ -136,7 +136,6 @@ pub fn build(kind: &str) -> Result<()> {
         _ => "deb,rpm,appimage",
     };
     util::run(util::command("cargo").args(["tauri", "build", "--bundles", bundles]).current_dir(util::gui().join("src-tauri")))?;
-    util::run(util::command("cargo").args(["build", "--release", "-p", "mymeetserver"]))?;
     let mut copied = Vec::new();
     let bundle = util::target_dir().join("release").join("bundle");
     for dir in ["nsis", "dmg", "deb", "rpm", "appimage"] {
@@ -151,10 +150,6 @@ pub fn build(kind: &str) -> Result<()> {
             }
         }
     }
-    let headless = util::server_exe("release");
-    let to = root.join(headless.file_name().unwrap());
-    std::fs::copy(&headless, &to)?;
-    copied.push(to);
     for p in &copied {
         let size = std::fs::metadata(p).map(|m| m.len()).unwrap_or(0);
         println!("[build] {}  ({:.1} MB)", p.file_name().unwrap().to_string_lossy(), size as f64 / 1_048_576.0);

@@ -834,10 +834,11 @@ function randomStartBackground() {
   storeSettings(state.settings);
 }
 
-async function exitApp() {
+/** `people`: from the tray, which knows the number also before the sign-in. */
+async function exitApp({ people = peopleCount() } = {}) {
   if (desktop) {
-    if (peopleCount() && state.settings.confirmDisconnect) {
-      const ok = await confirmPopup({ title: t('confirm.exitTitle'), message: t('confirm.exit', { n: peopleCount() }), ok: t('action.exit'), cancel: t('action.cancel'), danger: true, glyph: 'exit' });
+    if (people && state.settings.confirmDisconnect) {
+      const ok = await confirmPopup({ title: t('confirm.exitTitle'), message: t('confirm.exit', { n: people }), ok: t('action.exit'), cancel: t('action.cancel'), danger: true, glyph: 'exit' });
       if (!ok) return;
     }
     host('app_exit').catch(() => {});
@@ -920,7 +921,7 @@ const commands = {
   tutorial: { glyph: 'tutorialDoc', label: 'action.tutorialDoc', run: () => D.docPopup(app, 'Tutorial') },
   welcome: { glyph: 'bulb', label: 'welcome.title', enabled: () => state.showStart, run: openWelcome },
   shortcuts: { glyph: 'keyboard', label: 'action.shortcuts', run: () => D.shortcutsPopup(app, shortcutList()) },
-  exit: { glyph: 'exit', label: () => (desktop ? 'action.exit' : 'action.logout'), run: exitApp },
+  exit: { glyph: 'exit', label: () => (desktop ? 'action.exit' : 'action.logout'), run: () => exitApp() },
   hide: { glyph: 'tray', label: 'action.hideToTray', enabled: () => desktop, run: () => { closeRoom(); return host('hide_window'); } },
 };
 for (const page of PAGES) commands[`page:${page.id}`] = { glyph: page.glyph, label: `page.${page.id}`, key: page.key ? `Alt+${page.key}` : '', checked: () => !state.showStart && state.settings.page === page.id, run: () => goPage(page.id) };
@@ -2023,6 +2024,8 @@ function listenTray() {
     if (payload?.error) { notify('error', errorText(payload.error)); return; }
     const command = payload?.command;
     if (command === 'closeWindow') { closeRequested(); return; }
+    // Also at the sign-in: the tray's Exit is the only way out of the program.
+    if (command === 'exit') { exitApp({ people: payload.people }); return; }
     if (!started) return;
     if (command === 'refresh') { poll(); return; }
     if (command === 'settings') { goPage('server'); return; }

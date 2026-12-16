@@ -4,7 +4,7 @@
 //!   web                    gui/dist/: the GUI's pages the desktop app carries
 //!   start                  the server with its window, from the sources (debug build)
 //!   serve [args]           the headless server from the sources (args: see mymeetserver --help)
-//!   build win|mac|linux|all  the installer and the headless server, copied to the project root
+//!   build win|mac|linux|all  the installer, copied to the project root
 //!   test [--only a,b] [--skip a,b] [--filter text] [--quick]   the tests
 //!   shots                  the pictures of the documents (gui/doc/images/ko, gui/doc/images/en)
 

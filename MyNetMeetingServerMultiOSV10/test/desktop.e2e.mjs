@@ -284,6 +284,19 @@ try {
     assert.notEqual(code, 'still running');
     await until(async () => !(await up()), 5000, 'the port is closed');
   });
+
+  await test('the tray\'s Exit ends the program at the sign-in too, after a question when people are in meetings', async () => {
+    await again();
+    const trayExit = (people) => page.eval((n) => { void window.__TAURI_INTERNALS__.invoke('plugin:event|emit', { event: 'tray-command', payload: { command: 'exit', people: n } }); }, people);
+    await trayExit(2);
+    await page.waitFor(() => document.querySelector('[data-confirm="yes"]'), { message: 'a question at the sign-in' });
+    writeFileSync(join(OUT, 'desktop-login-exit.png'), await page.screenshot());
+    assert.ok(await up(), 'nothing ends before the answer');
+    await page.eval(() => document.querySelector('[data-confirm="yes"]').click());
+    const code = await Promise.race([exited, sleep(15000).then(() => 'still running')]);
+    assert.notEqual(code, 'still running');
+    await until(async () => !(await up()), 5000, 'the port is closed');
+  });
 } finally {
   if (app.exitCode === null) app.kill();
   await sleep(300);

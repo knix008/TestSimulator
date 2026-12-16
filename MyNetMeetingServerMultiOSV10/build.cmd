@@ -1,7 +1,6 @@
 @echo off
 rem Build the release: the Windows installer of MyNetMeetingServer (the server with its window,
-rem MyNetMeetingServer_<version>_x64-setup.exe) and the server without a window (mymeetserver.exe),
-rem both copied to this folder.
+rem MyNetMeetingServer_<version>_x64-setup.exe), copied to this folder.
 rem Needs Rust (cargo) and the Tauri CLI (cargo install tauri-cli --version "^2"). No Node.js.
 setlocal
 cd /d "%~dp0"
