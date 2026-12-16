@@ -224,9 +224,10 @@ function enhanceInput(input) {
 
 function enhance(node) {
   if (node.nodeType !== 1) return;
-  if (node.matches('select')) enhanceSelect(node);
+  // A select marked data-native (a field on a PDF page) stays the browser's own.
+  if (node.matches('select:not([data-native])')) enhanceSelect(node);
   else if (node.matches('input[list]')) enhanceInput(node);
-  for (const select of node.querySelectorAll('select')) enhanceSelect(select);
+  for (const select of node.querySelectorAll('select:not([data-native])')) enhanceSelect(select);
   for (const input of node.querySelectorAll('input[list]')) enhanceInput(input);
 }
 

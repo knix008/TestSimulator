@@ -499,6 +499,7 @@ fn media_folder(app: AppHandle, kind: String) -> Result<PathBuf, String> {
     let dir = match kind.as_str() {
         "image" => paths.picture_dir(),
         "audio" => paths.audio_dir(),
+        "document" => paths.document_dir(),
         _ => paths.video_dir(),
     };
     dir.or_else(|_| paths.home_dir()).map(|d| d.join("MyVideoEditor")).map_err(|e| e.to_string())
@@ -629,6 +630,34 @@ struct DvdJob {
     out: PathBuf,
 }
 
+/// What a Blu-ray disc is like; `videos` are M2TS files FFmpeg made.
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct BdJob {
+    videos: Vec<PathBuf>,
+    label: String,
+    format: u8,
+    rate: u8,
+    surround: bool,
+    chapter_minutes: u32,
+    repeat: bool,
+    menu_plays: bool,
+    pages: Vec<DvdPage>,
+    out: PathBuf,
+}
+
+/// The streams of a disc as the crate takes them, and the pages of its menu.
+type DiscParts = (Vec<Box<dyn myvideoeditor_disc::Source>>, Vec<myvideoeditor_disc::dvd::Page>, Vec<PathBuf>);
+
+fn disc_parts(videos: &[PathBuf], pages: &[DvdPage]) -> Result<DiscParts, String> {
+    use myvideoeditor_disc::{dvd, menu, FileSource, Source};
+    let open = |path: &PathBuf| FileSource::open(path).map(|f| Box::new(f) as Box<dyn Source>).map_err(|error| format!("{}: {error}", path.display()));
+    let button = |&[x, y, w, h, title, chapter, page]: &[u16; 7]| menu::Button { x, y, w, h, to: if page > 0 { menu::Target::Page(page as u8) } else { menu::Target::Title(title as u8, chapter as u8) } };
+    let streams = videos.iter().map(open).collect::<Result<Vec<_>, _>>()?;
+    let made = pages.iter().map(|p| Ok(dvd::Page { stream: open(&p.vob)?, buttons: p.buttons.iter().map(button).collect() })).collect::<Result<Vec<_>, String>>()?;
+    Ok((streams, made, videos.iter().cloned().chain(pages.iter().map(|p| p.vob.clone())).collect()))
+}
+
 /// A page of the menu: its program stream, and the buttons as [x, y, w, h, title, chapter, page]
 /// (a page above 0 turns to it, otherwise the title starts at the chapter).
 #[derive(serde::Deserialize)]
@@ -641,9 +670,9 @@ struct DvdPage {
 fn disc_error(error: myvideoeditor_disc::Error, names: &[PathBuf]) -> String {
     use myvideoeditor_disc::Error;
     match error {
-        Error::Unfit(n) => tr!("DVD로 만들 수 없는 파일입니다: {}", "This file cannot go on a DVD: {}", names.get(n).map(|p| p.display().to_string()).unwrap_or_default()),
+        Error::Unfit(n) => tr!("디스크로 만들 수 없는 파일입니다: {}", "This file cannot go on the disc: {}", names.get(n).map(|p| p.display().to_string()).unwrap_or_default()),
         Error::Empty => tr!("구울 파일이 없습니다.", "There are no files to burn."),
-        Error::TooLong => tr!("동영상이 DVD 한 장에 담기에 너무 깁니다.", "The videos are too long for one DVD."),
+        Error::TooLong => tr!("동영상이 디스크 한 장에 담기에 너무 깁니다.", "The videos are too long for one disc."),
         Error::Io(error) => error.to_string(),
     }
 }
@@ -652,16 +681,63 @@ fn disc_error(error: myvideoeditor_disc::Error, names: &[PathBuf]) -> String {
 #[tauri::command]
 async fn dvd_image(app: AppHandle, job: DvdJob) -> Result<(), String> {
     blocking(move || {
-        use myvideoeditor_disc::{dvd, menu, now, FileSource, Source};
+        use myvideoeditor_disc::{dvd, now};
         let options = dvd::Options { pal: job.pal, wide: job.wide, chapter_minutes: job.chapter_minutes, repeat: job.repeat, menu_plays: job.menu_plays };
-        let open = |path: &PathBuf| FileSource::open(path).map(|f| Box::new(f) as Box<dyn Source>).map_err(|error| format!("{}: {error}", path.display()));
-        let mut vobs = job.vobs.iter().map(open).collect::<Result<Vec<_>, _>>()?;
-        let button = |&[x, y, w, h, title, chapter, page]: &[u16; 7]| menu::Button { x, y, w, h, to: if page > 0 { menu::Target::Page(page as u8) } else { menu::Target::Title(title as u8, chapter as u8) } };
-        let mut pages = job.pages.iter().map(|p| Ok(dvd::Page { stream: open(&p.vob)?, buttons: p.buttons.iter().map(button).collect() })).collect::<Result<Vec<_>, String>>()?;
-        let names: Vec<PathBuf> = job.vobs.iter().cloned().chain(job.pages.iter().map(|p| p.vob.clone())).collect();
+        let (mut vobs, mut pages, names) = disc_parts(&job.vobs, &job.pages)?;
         let mut out = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&job.out).map_err(|error| error.to_string())?);
         dvd::make_image(&mut vobs, &mut pages, &disc::volume_name(&job.label), &options, &mut out, now(), |part| {
             let _ = app.emit("ffmpeg-progress", ffmpeg::Progress { job: "dvd".into(), seconds: part, ..Default::default() });
+        })
+        .map_err(|error| disc_error(error, &names))
+    })
+    .await
+}
+
+/// Where an installed office suite keeps its converter, if there is one.
+fn office_program() -> Option<PathBuf> {
+    let name = if cfg!(windows) { "soffice.com" } else { "soffice" };
+    let mut places: Vec<PathBuf> = std::env::var_os("PATH").map(|p| std::env::split_paths(&p).map(|d| d.join(name)).collect()).unwrap_or_default();
+    for root in ["ProgramFiles", "ProgramFiles(x86)"] {
+        if let Some(dir) = std::env::var_os(root) {
+            places.push(PathBuf::from(dir).join("LibreOffice").join("program").join(name));
+        }
+    }
+    places.extend(["/Applications/LibreOffice.app/Contents/MacOS/soffice", "/usr/lib/libreoffice/program/soffice", "/opt/libreoffice/program/soffice", "/snap/bin/libreoffice"].map(PathBuf::from));
+    places.into_iter().find(|p| p.is_file())
+}
+
+/// Turns a document (Word, Excel, PowerPoint …) into a PDF with the office suite on this computer; none: "office.none".
+#[tauri::command]
+async fn office_to_pdf(app: AppHandle, path: PathBuf) -> Result<PathBuf, String> {
+    blocking(move || {
+        let program = office_program().ok_or("office.none")?;
+        let dir = scratch_dir(&app)?.join(format!("office-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+        // A profile of its own: a window of the suite that is open already would take the order and do nothing.
+        let profile = tauri::Url::from_file_path(dir.join("profile")).map_err(|()| "profile")?;
+        let done = ffmpeg::quiet(program).arg(format!("-env:UserInstallation={profile}")).args(["--headless", "--norestore", "--convert-to", "pdf", "--outdir"]).arg(&dir).arg(&path).output().map_err(|e| e.to_string())?;
+        let made = dir.join(format!("{}.pdf", path.file_stem().unwrap_or_default().to_string_lossy()));
+        if !made.is_file() {
+            return Err(String::from_utf8_lossy(&done.stderr).trim().to_string());
+        }
+        let out = desk::free_name(&scratch_dir(&app)?, &made.file_name().unwrap_or_default().to_string_lossy());
+        std::fs::rename(&made, &out).map_err(|e| e.to_string())?;
+        let _ = std::fs::remove_dir_all(&dir);
+        Ok(out)
+    })
+    .await
+}
+
+/// Makes the image of a Blu-ray disc, as `dvd_image`.
+#[tauri::command]
+async fn bd_image(app: AppHandle, job: BdJob) -> Result<(), String> {
+    blocking(move || {
+        use myvideoeditor_disc::{bd, now};
+        let options = bd::Options { format: job.format, rate: job.rate, surround: job.surround, chapter_minutes: job.chapter_minutes, repeat: job.repeat, menu_plays: job.menu_plays };
+        let (mut videos, mut pages, names) = disc_parts(&job.videos, &job.pages)?;
+        let mut out = std::io::BufWriter::with_capacity(1 << 20, std::fs::File::create(&job.out).map_err(|error| error.to_string())?);
+        bd::make_image(&mut videos, &mut pages, &disc::volume_name(&job.label), &options, &mut out, now(), |part| {
+            let _ = app.emit("ffmpeg-progress", ffmpeg::Progress { job: "bd".into(), seconds: part, ..Default::default() });
         })
         .map_err(|error| disc_error(error, &names))
     })
@@ -1420,6 +1496,8 @@ pub fn run() {
             disc_read,
             folder_size,
             dvd_image,
+            bd_image,
+            office_to_pdf,
             list_voices,
             speak_to_file,
             import_background,

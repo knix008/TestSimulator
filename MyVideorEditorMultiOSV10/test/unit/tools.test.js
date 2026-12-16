@@ -8,7 +8,7 @@ import { createProject, makeClip } from '../../src/domain/project.js';
 import { readScenes, sceneRanges, sceneThreshold } from '../../src/domain/scenes.js';
 import { cueAt, EQ_BANDS, EQ_PRESETS, nextIndex, playArgs, playPlan, readM3u, toM3u } from '../../src/domain/playback.js';
 import { coverPart, LAYOUTS, layoutsFor, placeCells } from '../../src/domain/collage.js';
-import { DISC_BYTES, dvdArgs, dvdBitrate } from '../../src/convert/disc.js';
+import { BD_PICTURES, bdArgs, bdBitrate, bdMenuArgs, bdPictureFor, DISC_BYTES, dvdArgs, dvdBitrate } from '../../src/convert/disc.js';
 import { turnMatrix } from '../../src/render/sphere.js';
 import { clock, parseClock } from '../../src/tools/kit.js';
 import { dragCrop } from '../../src/tools/converter.js';
@@ -129,6 +129,20 @@ test('discs: the bit rate fits the disc, the arguments the standard', () => {
   assert.match(args({ source: { kind: 'image', hasVideo: true, hasAudio: false } }), /-loop 1 .*anullsrc/);
   assert.match(args({ source: { kind: 'audio', hasVideo: false, hasAudio: true } }), /color=black/);
   assert.deepEqual([speedText(600), speedText(5440, 'DVD-R'), speedText(8780, 'BD-R')], ['8x', '8x', '4x']);
+});
+
+test('burner: Blu-ray pictures, bit rates and streams', () => {
+  assert.deepEqual([23.976, 24, 25, 30, 50, 60, 0].map((f) => bdPictureFor(f)), ['1080p23', '1080p24', '1080i25', '1080i29', '720p50', '720p59', '1080i29']);
+  assert.equal(bdBitrate(3600), 25000);
+  const long = bdBitrate(5 * 3600);
+  assert.ok(((long + 448) * 1000 * 5 * 3600) / 8 < DISC_BYTES.bd25);
+  const args = (o) => bdArgs({ input: 'i', output: 'o', picture: '1080i25', bitrate: 9000, source: { kind: 'video', hasVideo: true, hasAudio: true }, ...o }).join(' ');
+  assert.match(args({}), /fps=25,scale=1920:1080.*fake-interlaced=1.*-ac 2 -b:a 448k.*-mpegts_m2ts_mode 1 o$/);
+  assert.match(args({ picture: '720p59', surround: true }), /fps=60000\/1001,scale=1280:720.*-g 60.*-ac 6 -b:a 640k/);
+  assert.doesNotMatch(args({ picture: '1080p24' }), /interlaced/);
+  assert.match(args({ source: { kind: 'image', hasVideo: true, hasAudio: false } }), /-loop 1 .*anullsrc/);
+  assert.match(bdMenuArgs({ input: 'p', music: 'm', output: 'o', picture: '1080p24', seconds: 20 }).join(' '), /-i m -t 20 .*afade=t=out:st=18.5/);
+  assert.equal(Object.keys(BD_PICTURES).length, 6);
 });
 
 test('recorder: the screen input of each system', () => {

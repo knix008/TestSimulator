@@ -1,18 +1,18 @@
-// The disc burner: data discs, DVD-Video with menus for players, audio CDs, disc images, copies and
-// erasing. The operating system's own writer does the burning (desktop app); every disc is asked about
+// The disc burner: data discs, DVD and Blu-ray video with menus for players, audio CDs, disc images,
+// copies and erasing. The operating system's own writer does the burning (desktop app); every disc is asked about
 // before it starts. A browser cannot reach a drive: there the same discs are made as image files.
 import { engine, sourceOf } from '../convert/engine.js';
-import { cdSectors, cueText, dataImage, dvdImage, joinTracks } from '../convert/disc-image.js';
+import { bdImage, cdSectors, cueText, dataImage, dvdImage, joinTracks } from '../convert/disc-image.js';
 import { discButtons, drawMenu, menuArgs, menuEntries, menuPages, menuSize, MENU_THEMES } from '../convert/disc-menu.js';
-import { cdTrackArgs, DISC_BYTES, dvdArgs, dvdBitrate } from '../convert/disc.js';
+import { BD_PICTURES, bdArgs, bdBitrate, bdMenuArgs, bdPictureFor, cdTrackArgs, DISC_BYTES, dvdArgs, dvdBitrate } from '../convert/disc.js';
 import { kindOf } from '../convert/formats.js';
 import * as native from '../platform/native.js';
 import { formatBytes, t } from '../i18n.js';
 import { icon } from '../icons.js';
 import { btn, clock, download, e, emptyState, loadImage, number, pickFolder, pickSources, readyEngine, resultPath, row, section, seg, select, stem, text, toggle, Tool } from './kit.js';
 
-const KINDS = { data: 'file', video: 'fileVideo', audio: 'fileAudio', image: 'isoFile', copy: 'copy' };
-const DEFAULTS = { kind: 'data', target: 'disc', label: '', speed: 0, verify: true, eject: true, pal: null, wide: true, chapters: 10, repeat: false, normalize: true, size: 'dvd5', stills: 5, menu: false, menuTitle: '', menuTheme: 'night', view: 'list' };
+const KINDS = { data: 'file', video: 'fileVideo', bluray: 'blurayDisc', audio: 'fileAudio', image: 'isoFile', copy: 'copy' };
+const DEFAULTS = { kind: 'data', target: 'disc', label: '', speed: 0, verify: true, eject: true, pal: null, wide: true, chapters: 10, repeat: false, normalize: true, size: 'dvd5', bdSize: 'bd25', picture: 'auto', sound: 'stereo', stills: 5, menu: false, menuTitle: '', menuTheme: 'night', view: 'list' };
 /** The longest music of a menu, in seconds: then it starts over. */
 const MENU_MUSIC = 120;
 const CD_SECONDS = 79.8 * 60;
@@ -42,7 +42,15 @@ export default class DiscBurner extends Tool {
   }
 
   get busy() { return this.state === 'running'; }
-  get items() { return this.lists[this.o.kind]; }
+  get items() { return this.lists[this.listName]; }
+  get film() { return this.o.kind === 'video' || this.o.kind === 'bluray'; }
+  get bluray() { return this.o.kind === 'bluray'; }
+  get surround() { return this.o.sound === 'surround'; }
+  /** The Blu-ray picture: chosen, or after the first video. */
+  get picture() { return BD_PICTURES[this.o.picture] ? this.o.picture : bdPictureFor(this.ready.find((i) => i.facts?.hasVideo)?.facts.fps, this.o.pal); }
+  get bitrate() { const { seconds, room } = this.load(); return this.bluray ? bdBitrate(seconds, room, this.surround ? 640 : 448) : dvdBitrate(seconds, room); }
+  /** The same videos go on a DVD or a Blu-ray disc. */
+  get listName() { return this.bluray ? 'video' : this.o.kind; }
   get disc() { return this.drives.find((d) => d.id === this.drive); }
   get kinds() { return Object.keys(KINDS).filter((k) => this.app.desktop || !['image', 'copy'].includes(k)); }
   get toDisc() { return this.app.desktop && (this.o.target === 'disc' || this.o.kind === 'image'); }
@@ -72,16 +80,16 @@ export default class DiscBurner extends Tool {
     const { kind } = this.o;
     if (kind === 'copy') return;
     const is = (...kinds) => (s) => kinds.includes(kindOf(s.name, s.file?.type));
-    const fits = { data: () => true, image: (s) => /\.(iso|img)$/i.test(s.name), video: is('video', 'image', 'audio'), audio: is('audio', 'video') }[kind];
+    const fits = { data: () => true, image: (s) => /\.(iso|img)$/i.test(s.name), video: is('video', 'image', 'audio'), bluray: is('video', 'image', 'audio'), audio: is('audio', 'video') }[kind];
     const good = sources.filter((s) => (s.path || s.file) && fits(s)).slice(0, kind === 'image' ? 1 : undefined);
     if (good.length < sources.length) this.app.notify('info', t('burner.notFitting', { count: sources.length - good.length }));
     if (kind === 'image' && good.length) this.lists.image = [];
-    const list = this.lists[kind];
+    const list = this.items;
     for (const source of good) {
       const item = { id: `d${Math.random().toString(36).slice(2)}`, source, size: 0 };
       list.push(item);
       item.size = source.path ? await native.invoke('folder_size', { path: source.path }).catch(() => 0) : source.file.size;
-      if (kind === 'video' || kind === 'audio') {
+      if (this.film || kind === 'audio') {
         item.state = 'reading';
         this.render();
         try { item.facts = await engine.probe(source); item.state = ''; } catch (error) { Object.assign(item, { state: 'failed', error: native.errorText(error) }); }
@@ -101,8 +109,8 @@ export default class DiscBurner extends Tool {
     // In the browser a folder comes as its files, each with its place in it.
     if (!this.app.desktop) { await this.add((await native.pickWithInput('', true, { folder: true })).map((file) => ({ ...sourceOf(file), place: file.webkitRelativePath || file.name }))); return; }
     const dir = await pickFolder(this.app); if (dir) await this.add([{ name: dir.split(/[\\/]/).pop() || dir, path: dir, folder: true }]); }
-  on_remove(id) { this.lists[this.o.kind] = this.items.filter((i) => i.id !== id); this.render(); }
-  on_clear() { this.lists[this.o.kind] = []; this.render(); }
+  on_remove(id) { this.lists[this.listName] = this.items.filter((i) => i.id !== id); this.render(); }
+  on_clear() { this.lists[this.listName] = []; this.render(); }
   on_up(id) { this.move(id, -1); }
   on_down(id) { this.move(id, 1); }
   move(id, by) {
@@ -120,15 +128,16 @@ export default class DiscBurner extends Tool {
     if (answer?.name) { item.title = answer.name.trim(); this.render(); }
   }
 
-  // ───────────────────────── the menu of a DVD
+  // ───────────────────────── the menu of a DVD or Blu-ray disc
 
-  get menuOn() { return this.o.kind === 'video' && this.o.menu && this.ready.length > 0; }
+  get menuOn() { return this.film && this.o.menu && this.ready.length > 0; }
   get ready() { return this.items.filter((i) => i.state !== 'failed'); }
 
   menu() {
-    const { o } = this;
-    const size = menuSize(o.pal, o.wide);
-    const entries = menuEntries(this.ready.map((i) => ({ name: this.nameOf(i), seconds: this.secondsOf(i) })), { minutes: o.chapters, pal: o.pal, sceneName: (n) => t('burner.scene', { n }) });
+    const { o, bluray } = this;
+    const { width, height } = BD_PICTURES[this.picture];
+    const size = bluray ? { width, height } : menuSize(o.pal, o.wide);
+    const entries = menuEntries(this.ready.map((i) => ({ name: this.nameOf(i), seconds: this.secondsOf(i) })), { minutes: o.chapters, pal: o.pal, bluray, sceneName: (n) => t('burner.scene', { n }) });
     return { size, entries, pages: menuPages(entries, size) };
   }
 
@@ -191,7 +200,7 @@ export default class DiscBurner extends Tool {
 
   /** The pages as program streams with their buttons. */
   async makeMenu() {
-    const { o } = this;
+    const { o, bluray, picture: kind } = this;
     const { size, entries, pages } = this.menu();
     this.step(t('burner.menuMaking'), null);
     await this.picturesFor(entries, this.stop.signal);
@@ -200,8 +209,8 @@ export default class DiscBurner extends Tool {
     const out = [];
     for (const [n, page] of pages.entries()) {
       const picture = await new Promise((resolve) => { this.drawPage(n).toBlob(resolve, 'image/png'); });
-      const vob = await this.stream({ inputs: [{ name: 'menu.png', file: new File([picture], 'menu.png') }, ...(music ? [music.source] : [])], name: `menu${n}`, seconds, build: ({ inputs, output }) => [menuArgs({ picture: inputs[0], music: inputs[1], output, pal: o.pal, wide: o.wide, seconds })] });
-      out.push({ vob, buttons: discButtons(page, size) });
+      const vob = await this.stream({ inputs: [{ name: 'menu.png', file: new File([picture], 'menu.png') }, ...(music ? [music.source] : [])], name: `menu${n}`, ext: bluray ? 'm2ts' : 'vob', seconds, build: ({ inputs, output }) => [bluray ? bdMenuArgs({ input: inputs[0], music: inputs[1], output, picture: kind, surround: this.surround, seconds }) : menuArgs({ picture: inputs[0], music: inputs[1], output, pal: o.pal, wide: o.wide, seconds })] });
+      out.push({ vob, buttons: discButtons(page, size, bluray ? size.width : 720) });
     }
     return out;
   }
@@ -222,8 +231,8 @@ export default class DiscBurner extends Tool {
     const seconds = this.items.reduce((sum, i) => sum + this.secondsOf(i), 0);
     if (kind === 'audio') return { used: seconds, room: CD_SECONDS, text: `${clock(seconds)} / ${clock(CD_SECONDS)}`, seconds };
     const { disc } = this;
-    const room = this.o.target === 'disc' && disc?.total ? (disc.rewritable ? Math.max(disc.total, disc.free) : disc.free) : DISC_BYTES[this.o.size];
-    const used = kind === 'video' ? ((dvdBitrate(seconds, room) + 250) * 1000 * seconds) / 8 : this.items.reduce((sum, i) => sum + i.size, 0);
+    const room = this.o.target === 'disc' && disc?.total ? (disc.rewritable ? Math.max(disc.total, disc.free) : disc.free) : DISC_BYTES[this.bluray ? this.o.bdSize : this.o.size];
+    const used = kind === 'bluray' ? ((bdBitrate(seconds, room) + 700) * 1030 * seconds) / 8 : kind === 'video' ? ((dvdBitrate(seconds, room) + 250) * 1000 * seconds) / 8 : this.items.reduce((sum, i) => sum + i.size, 0);
     return { used, room, text: `${formatBytes(used)} / ${formatBytes(room)}`, seconds };
   }
 
@@ -264,7 +273,7 @@ export default class DiscBurner extends Tool {
         const tracks = await this.convertAll(ready, 'raw', ({ input, output }) => cdTrackArgs({ input, output, normalize: o.normalize }), 1);
         if (toDisc) await burn('audio', tracks); else result = await this.makeCdImage(ready, tracks, label);
       } else {
-        const image = await this.makeDvd(ready, label);
+        const image = await (this.bluray ? this.makeBd(ready, label) : this.makeDvd(ready, label));
         if (toDisc) await burn('image', [image]); else result = image;
       }
       this.done = { path: this.app.desktop ? result : null, again: this.made, text: result ? t('tools.saved', { name: result.split(/[\\/]/).pop() }) : t('burner.burnt') };
@@ -299,9 +308,7 @@ export default class DiscBurner extends Tool {
 
   /** The image of a DVD for players; in the scratch folder when it only goes on a disc. */
   async makeDvd(ready, label) {
-    const { o, toDisc } = this;
-    const { seconds, room } = this.load();
-    const bitrate = dvdBitrate(seconds, room);
+    const { o, toDisc, bitrate } = this;
     const vobs = await this.convertAll(ready, 'vob', ({ input, output, item }) => dvdArgs({ input, output, source: { ...item.facts, kind: kindOf(item.source.name) }, pal: o.pal, wide: o.wide, bitrate, stillSeconds: o.stills }), 0.85);
     const pages = this.menuOn ? await this.makeMenu() : [];
     const job = { vobs, pages, label, pal: o.pal, wide: o.wide, chapters: o.chapters, repeat: o.repeat, plays: Boolean(this.menuMusic) };
@@ -310,6 +317,19 @@ export default class DiscBurner extends Tool {
     const image = toDisc ? await native.invoke('scratch_path', { name: 'dvd.iso' }) : await resultPath(this.app, `${label}.iso`, 'video');
     if (toDisc) this.scratch.push(image);
     return dvdImage({ ...job, out: image }, watch);
+  }
+
+  /** The image of a Blu-ray disc for players. */
+  async makeBd(ready, label) {
+    const { o, toDisc, bitrate, picture } = this;
+    const videos = await this.convertAll(ready, 'm2ts', ({ input, output, item }) => bdArgs({ input, output, source: { ...item.facts, kind: kindOf(item.source.name) }, picture, bitrate, surround: this.surround, stillSeconds: o.stills }), 0.85);
+    const pages = this.menuOn ? await this.makeMenu() : [];
+    const job = { videos, pages, label, picture: BD_PICTURES[picture], surround: this.surround, chapters: o.chapters, repeat: o.repeat, plays: Boolean(this.menuMusic) };
+    const watch = { signal: this.stop.signal, onProgress: (p) => this.step(t('burner.making'), 0.85 + p * 0.15) };
+    if (!this.app.desktop) return this.keep(await bdImage(job, watch), `${label}.iso`);
+    const image = toDisc ? await native.invoke('scratch_path', { name: 'bluray.iso' }) : await resultPath(this.app, `${label}.iso`, 'video');
+    if (toDisc) this.scratch.push(image);
+    return bdImage({ ...job, out: image }, watch);
   }
 
   async convertAll(items, ext, build, share) {
@@ -361,7 +381,7 @@ export default class DiscBurner extends Tool {
     const load = this.load();
     const full = load.used > load.room;
     const copy = o.kind === 'copy';
-    const ordered = o.kind === 'video' || o.kind === 'audio';
+    const ordered = this.film || o.kind === 'audio';
     const adders = `${btn('add', 'importFile', t(`burner.add.${o.kind}`), { primary: !list.length })}${o.kind === 'data' ? btn('addFolder', 'folderOpen', t('burner.addFolder')) : ''}`;
     const menuView = this.menuOn && o.view === 'menu';
     const { pages } = menuView ? this.menu() : { pages: [] };
@@ -375,10 +395,10 @@ export default class DiscBurner extends Tool {
       actions: !copy && list.length ? `${adders}${btn('clear', 'clear', t('burner.clear'), { disabled: running })}` : '',
       stage: `<div class="bn-kinds">${seg('kind', this.kinds.map((k) => [k, t(`burner.kind.${k}`), KINDS[k]]), o.kind)}${this.menuOn ? seg('view', [['list', t('burner.view.list'), 'list'], ['menu', t('burner.view.menu'), 'discMenu']], o.view) : ''}</div>${stage}
         ${list.length && !copy && o.kind !== 'image' ? `<div class="bn-load ${full ? 'full' : ''}"><span class="tk-bar"><b style="width:${Math.min(100, (load.used / load.room) * 100)}%"></b></span><small>${e(load.text)}${full ? ` — ${e(t('burner.full'))}` : ''}</small></div>` : ''}${now}`,
-      side: this.targetHtml(running) + this.contentsHtml(load) + (!copy && toDisc ? section(t('burner.writingSection'), 'toolBurner', `
+      side: this.targetHtml(running) + this.contentsHtml() + (!copy && toDisc ? section(t('burner.writingSection'), 'toolBurner', `
           ${row(t('burner.speed'), select('speed', [[0, t('burner.fastest')], ...(disc?.speeds ?? []).map((s) => [s, speedText(s, disc.media)])], o.speed, { glyph: 'speed' }))}
           ${o.kind === 'audio' ? '' : row(t('burner.verify'), toggle('verify', o.verify, t('burner.verify')))}${row(t('burner.eject'), toggle('eject', o.eject, t('burner.eject')))}`, { id: 'writing' }) : ''),
-      foot: `<span class="grow"></span>${running && ordered ? btn('stopJob', 'stop', t('confirm.cancel')) : ''}${btn('start', copy ? 'copy' : toDisc ? 'toolBurner' : 'isoFile', t(copy ? 'burner.copyStart' : toDisc ? 'burner.burn' : 'burner.makeIso'), { primary: true, disabled: running || (!copy && !usable) || (full && o.kind !== 'video') })}`,
+      foot: `<span class="grow"></span>${running && ordered ? btn('stopJob', 'stop', t('confirm.cancel')) : ''}${btn('start', copy ? 'copy' : toDisc ? 'toolBurner' : 'isoFile', t(copy ? 'burner.copyStart' : toDisc ? 'burner.burn' : 'burner.makeIso'), { primary: true, disabled: running || (!copy && !usable) || (full && !this.film) })}`,
     });
     if (menuView) this.showMenu();
     this.app.renderStatus();
@@ -395,7 +415,7 @@ export default class DiscBurner extends Tool {
   targetHtml(running) {
     const { o, disc } = this;
     const fixed = ['image', 'copy'].includes(o.kind);
-    const sizes = o.kind === 'audio' ? '' : row(t('burner.size'), select('size', [['cd', 'CD 700 MB'], ['dvd5', 'DVD 4.7 GB'], ['dvd9', 'DVD DL 8.5 GB'], ['bd25', 'Blu-ray 25 GB'], ['bd50', 'Blu-ray 50 GB']], o.size, { glyph: 'disc' }));
+    const sizes = o.kind === 'audio' ? '' : this.bluray ? row(t('burner.size'), select('bdSize', [['bd25', 'Blu-ray 25 GB'], ['bd50', 'Blu-ray 50 GB'], ['dvd5', 'DVD 4.7 GB'], ['dvd9', 'DVD DL 8.5 GB']], o.bdSize, { glyph: 'disc' })) : row(t('burner.size'), select('size', [['cd', 'CD 700 MB'], ['dvd5', 'DVD 4.7 GB'], ['dvd9', 'DVD DL 8.5 GB'], ['bd25', 'Blu-ray 25 GB'], ['bd50', 'Blu-ray 50 GB']], o.size, { glyph: 'disc' }));
     if (!this.app.desktop) return section(t('burner.target'), 'disc', `${sizes}<p class="tk-note">${e(t(o.kind === 'audio' ? 'burner.webNoteAudio' : 'burner.webNote'))}</p>`, { id: 'target' });
     const drive = `${row(t('burner.drive'), this.drives.length ? select('drive', this.drives.map((d) => [d.id, d.name]), this.drive, { glyph: 'disc' }) : `<small>${e(t(this.looking ? 'burner.looking' : 'burner.noDrive'))}</small>`)}
       ${disc ? row(t('burner.media'), `<small>${disc.media ? `${e(disc.media)} · ${e(t(disc.blank ? 'burner.blank' : 'burner.used'))}${disc.free ? ` · ${formatBytes(disc.free)}` : ''}` : e(t('burner.noDisc'))}</small>`) : ''}
@@ -405,16 +425,19 @@ export default class DiscBurner extends Tool {
       ${fixed || o.target === 'disc' ? drive : sizes}`, { id: 'target' });
   }
 
-  contentsHtml(load) {
+  contentsHtml() {
     const { o } = this;
     if (o.kind === 'copy' || o.kind === 'image') return '';
     const label = row(t('burner.label'), text('label', o.label, { placeholder: stem(this.items[0]?.source.name ?? 'DISC').slice(0, 16) }));
+    const chapters = row(t('burner.chapters'), select('chapters', [[0, t('burner.perVideo')], ...[5, 10, 15, 20, 30].map((n) => [n, t('burner.everyMinutes', { n })])], o.chapters, { glyph: 'list' }));
+    const films = `${chapters}${row(t('burner.stills'), `${number('stills', o.stills, { min: 1, max: 120 })}<em>${e(t('burner.seconds'))}</em>`)}${row(t('burner.repeat'), toggle('repeat', o.repeat, t('burner.repeat')))}<p class="tk-note">${this.bluray ? `${BD_PICTURES[this.picture].label} · ` : ''}${e(t('burner.dvdNote', { kbps: this.film ? this.bitrate : 0 }))}</p>`;
     const body = {
       data: label,
-      video: `${label}${row(t('burner.system'), select('pal', [['true', 'PAL (25 fps)'], ['false', 'NTSC (29.97 fps)']], String(o.pal), { glyph: 'tv' }))}${row(t('capture.aspect'), select('wide', [['true', '16:9'], ['false', '4:3']], String(o.wide), { glyph: 'aspectWide' }))}${row(t('burner.chapters'), select('chapters', [[0, t('burner.perVideo')], ...[5, 10, 15, 20, 30].map((n) => [n, t('burner.everyMinutes', { n })])], o.chapters, { glyph: 'list' }))}${row(t('burner.stills'), `${number('stills', o.stills, { min: 1, max: 120 })}<em>${e(t('burner.seconds'))}</em>`)}${row(t('burner.repeat'), toggle('repeat', o.repeat, t('burner.repeat')))}<p class="tk-note">${e(t('burner.dvdNote', { kbps: dvdBitrate(load.seconds, load.room) }))}</p>`,
+      video: `${label}${row(t('burner.system'), select('pal', [['true', 'PAL (25 fps)'], ['false', 'NTSC (29.97 fps)']], String(o.pal), { glyph: 'tv' }))}${row(t('capture.aspect'), select('wide', [['true', '16:9'], ['false', '4:3']], String(o.wide), { glyph: 'aspectWide' }))}${films}`,
+      bluray: `${label}${row(t('burner.picture'), select('picture', [['auto', t('burner.pictureAuto')], ...Object.entries(BD_PICTURES).map(([id, p]) => [id, p.label])], o.picture, { glyph: 'tv' }))}${row(t('burner.sound'), select('sound', [['stereo', t('burner.stereo')], ['surround', t('burner.surround')]], o.sound, { glyph: 'volume' }))}${films}`,
       audio: `${row(t('burner.normalize'), toggle('normalize', o.normalize, t('burner.normalize')))}<p class="tk-note">${e(t('burner.cdNote'))}</p>`,
     }[o.kind];
-    const menu = o.kind !== 'video' ? '' : section(t('burner.menu'), 'discMenu', `
+    const menu = !this.film ? '' : section(t('burner.menu'), 'discMenu', `
         ${row(t('burner.menuOn'), toggle('menu', o.menu, t('burner.menuOn')))}
         ${!o.menu ? '' : `${row(t('burner.menuTitle'), text('menuTitle', o.menuTitle, { placeholder: o.label || stem(this.items[0]?.source.name ?? '') }))}
         ${row(t('burner.menuTheme'), select('menuTheme', Object.keys(MENU_THEMES).map((id) => [id, t(`burner.theme.${id}`)]), o.menuTheme, { glyph: 'palette' }))}

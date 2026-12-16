@@ -50,6 +50,7 @@ export const STEPS = [
   { id: 'import', chapter: 'media', target: '[data-command="importMedia"]', async run(a) { await a.sample(); a.app.railOpen('media'); } },
   { id: 'dragDrop', chapter: 'media', target: '#timeline-host', dwell: 6000, async run(a) { await a.sample(); a.app.railOpen('media'); } },
   { id: 'record', chapter: 'media', target: '#left-panel', dwell: 6000, async run(a) { await a.sample(); a.app.railOpen('record'); } },
+  { id: 'packs', chapter: 'media', target: '#left-panel', dwell: 7000, async run(a) { await a.sample(); a.app.packs.state.open = null; a.app.railOpen('packs'); await sleep(2200); q('[data-pack="open"]')?.click(); } },
   { id: 'stock', chapter: 'media', target: '#left-panel', dwell: 7000, async run(a) { await a.sample(); for (const rail of ['backgrounds', 'graphics', 'audio']) { a.app.railOpen(rail); await sleep(1100); } } },
   { id: 'templateRail', chapter: 'media', target: '#left-panel', async run(a) { await a.sample(); a.app.railOpen('templates'); } },
   { id: 'blocks', chapter: 'media', target: '#left-panel .block-list', dwell: 6000, async run(a) { await a.sample(); a.app.railOpen('templates'); await sleep(300); q('#left-panel .block-list')?.scrollIntoView({ block: 'center' }); } },
@@ -96,6 +97,7 @@ export const STEPS = [
   { id: 'toolCapture', chapter: 'tools', target: '.tool-capture', dwell: 6000, run: (a) => a.tool('capture') },
   { id: 'toolPlayer', chapter: 'tools', target: '.tool-player', dwell: 6000, run: (a) => a.tool('player') },
   { id: 'toolBurner', chapter: 'tools', target: '.tool-burner', dwell: 6000, run: (a) => a.tool('burner') },
+  { id: 'toolPdf', chapter: 'tools', target: '.tool-pdf', dwell: 6000, run: (a) => a.tool('pdf') },
   { id: 'toolGallery', chapter: 'tools', target: '.tool-gallery', dwell: 6000, run: (a) => a.tool('gallery') },
   // ── customizing
   { id: 'aspect', chapter: 'customize', target: '#preview-host', dwell: 7000, async run(a) {

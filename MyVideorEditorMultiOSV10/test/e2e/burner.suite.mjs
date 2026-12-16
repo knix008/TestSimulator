@@ -54,6 +54,25 @@ export const cases = [
     },
   },
   {
+    group: 'burner', name: 'the same videos become a Blu-ray image with a menu in full HD',
+    run: async (app) => {
+      await fresh(app);
+      const r = await W(app, answering([], `${SOURCES}
+        view.option('kind', 'video'); await view.add([await given(${MOVE}), await given(${MOVE.replace("'move.mp4'", "'second.mp4'")})]);
+        view.option('kind', 'bluray'); Object.assign(view.o, { picture: 'auto', sound: 'surround', bdSize: 'bd25', menuTitle: '우리 집' }); view.option('menu', true); view.menuMusic = null;
+        const shared = view.items.length; const shown = view.host.querySelector('[data-o="picture"]')?.selectedOptions?.[0]?.textContent ?? ''; const size = view.menu().size;
+        await view.on_start(); const b = await bytesOf(); const text = new TextDecoder('latin1'); const marks = {}; const streams = [];
+        for (let at = 0; at < b.length; at += 2048) { const four = text.decode(b.subarray(at, at + 8)); if (/^(INDX|MOBJ|MPLS|HDMV)0200$/.test(four)) marks[four.slice(0, 4)] = (marks[four.slice(0, 4)] ?? 0) + 1; }
+        if (window.__keepBd) { let all = ''; for (let i = 0; i < b.length; i += 32768) all += String.fromCharCode(...b.subarray(i, i + 32768)); marks.image = btoa(all); }
+        if (view.done.path) await native.invoke('scratch_remove', { path: view.done.path }).catch(() => {}); return { marks, shared, size, shown, whole: b.length % 65536 };`.replace('window.__keepBd', process.env.BD_OUT ? 'true' : 'false')));
+      if (process.env.BD_OUT) { fs.writeFileSync(process.env.BD_OUT, Buffer.from(r.marks.image, 'base64')); delete r.marks.image; }
+      assert.deepEqual(r.marks, { INDX: 2, MOBJ: 2, MPLS: 8, HDMV: 6 }, 'all and two titles and a page; three clips, each list kept twice');
+      assert.deepEqual([r.shared, r.whole], [2, 0]);
+      assert.ok(r.size.width >= 1280, 'the menu is in HD');
+      await noError(app, 'blu-ray');
+    },
+  },
+  {
     group: 'burner', name: 'songs become an audio CD image: whole sectors and a list of the tracks',
     run: async (app) => {
       await fresh(app);
@@ -67,10 +86,10 @@ export const cases = [
     },
   },
   ...['ko', 'en'].map((language) => ({
-    group: 'align', name: `the burner lines up with the menu of a DVD shown (${language === 'ko' ? 'Korean' : 'English'})`,
+    group: 'align', name: `the burner lines up with the menu of a disc shown (${language === 'ko' ? 'Korean' : 'English'})`,
     run: async (app) => {
       await fresh(app, language);
-      await W(app, `${SOURCES} view.option('kind', 'video'); await view.add([await given(${MOVE}), await given(${MOVE.replace("'move.mp4'", "'second.mp4'")})]); view.option('menu', true); for (const d of view.host.querySelectorAll('details')) d.open = true; return 1;`);
+      await W(app, `${SOURCES} view.option('kind', 'video'); await view.add([await given(${MOVE}), await given(${MOVE.replace("'move.mp4'", "'second.mp4'")})]); view.option('menu', true); view.option('kind', 'bluray'); for (const d of view.host.querySelectorAll('details')) d.open = true; return 1;`);
       await sleep(400);
       const found = await problems(app, '.tool-view:not([hidden])');
       const cut = await app.main.eval(`[...document.querySelectorAll('.tk-stage button, .tk-side button, .tk-foot button, .tk-side .tk-label span')].filter((b) => b.offsetParent && b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent.trim())`);

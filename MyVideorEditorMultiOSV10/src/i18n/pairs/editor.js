@@ -164,7 +164,7 @@ export default {
   'tutorial.toolPlayer.title': ['재생기', 'The player'],
   'tutorial.toolPlayer.text': ['거의 모든 형식을 재생합니다. 재생 목록, 자막, 이퀄라이저, 구간 반복이 있습니다.', 'Plays nearly every format, with a playlist, subtitles, an equaliser and A-B repeat.'],
   'tutorial.toolBurner.title': ['디스크 굽기', 'The disc burner'],
-  'tutorial.toolBurner.text': ['데스크톱 앱에서 데이터 디스크, DVD 비디오, 오디오 CD를 굽고 ISO 파일을 만듭니다.', 'In the desktop app, burn data discs, DVD video and audio CDs, or make ISO files.'],
+  'tutorial.toolBurner.text': ['데스크톱 앱에서 데이터 디스크, DVD·Blu-ray 비디오, 오디오 CD를 굽고 ISO 파일을 만듭니다.', 'In the desktop app, burn data discs, DVD and Blu-ray video and audio CDs, or make ISO files.'],
   'tutorial.toolGallery.title': ['갤러리', 'The gallery'],
   'tutorial.toolGallery.text': ['폴더의 사진과 동영상을 날짜별로 보고, 앨범과 슬라이드쇼 동영상을 만듭니다.', 'See the photos and videos of your folders by date, and make albums and slideshow videos.'],
 };

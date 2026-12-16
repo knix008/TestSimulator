@@ -684,11 +684,11 @@ impl Entry {
     }
 }
 
-fn crc16(data: &[u8]) -> u16 {
+pub(crate) fn crc16(data: &[u8]) -> u16 {
     data.iter().fold(0u16, |crc, byte| (0..8).fold(crc ^ u16::from(*byte) << 8, |c, _| if c & 0x8000 == 0 { c << 1 } else { c << 1 ^ 0x1021 }))
 }
 
-fn l64(b: &mut [u8], at: usize, v: u64) {
+pub(crate) fn l64(b: &mut [u8], at: usize, v: u64) {
     put(b, at, &v.to_le_bytes());
 }
 
@@ -704,7 +704,7 @@ fn tag(b: &mut [u8], kind: u16, place: u32, length: usize) {
 }
 
 /// Text in a UDF field of `size` bytes: 8 or 16 bits a character, its length in the last byte.
-fn dstring(text: &str, size: usize) -> Vec<u8> {
+pub(crate) fn dstring(text: &str, size: usize) -> Vec<u8> {
     let mut b = vec![0u8; size];
     let code = cs0(text, size - 1);
     if code.len() > 1 {
@@ -714,7 +714,7 @@ fn dstring(text: &str, size: usize) -> Vec<u8> {
     b
 }
 
-fn cs0(text: &str, room: usize) -> Vec<u8> {
+pub(crate) fn cs0(text: &str, room: usize) -> Vec<u8> {
     let narrow = text.chars().all(|c| (c as u32) < 256);
     let mut b = vec![if narrow { 8 } else { 16 }];
     for unit in text.encode_utf16() {
@@ -727,17 +727,17 @@ fn cs0(text: &str, room: usize) -> Vec<u8> {
     b
 }
 
-fn regid(b: &mut [u8], at: usize, name: &str, suffix: &[u8]) {
+pub(crate) fn regid(b: &mut [u8], at: usize, name: &str, suffix: &[u8]) {
     put(b, at + 1, name.as_bytes());
     put(b, at + 24, suffix);
 }
 
-fn charspec(b: &mut [u8], at: usize) {
+pub(crate) fn charspec(b: &mut [u8], at: usize) {
     put(b, at + 1, b"OSTA Compressed Unicode");
 }
 
 /// A date as UDF writes it (12 bytes).
-fn udf_time(clock: i64) -> [u8; 12] {
+pub(crate) fn udf_time(clock: i64) -> [u8; 12] {
     let (y, m, d, h, min, s) = date(clock);
     let mut b = [0u8; 12];
     l16(&mut b, 0, 0x1000);

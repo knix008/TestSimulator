@@ -18,7 +18,7 @@
         "connect-src": "'self' ipc: http://ipc.localhost asset: http://asset.localhost blob: data: https: http://127.0.0.1:* http://localhost:* https://api.openverse.org https://commons.wikimedia.org https://upload.wikimedia.org https://live.staticflickr.com https://cdn.freesound.org https://*.storage.jamendo.com",
         "script-src": "'self' 'wasm-unsafe-eval' blob:",
         "style-src": "'self' 'unsafe-inline'",
-        "img-src": "'self' asset: http://asset.localhost http://127.0.0.1:* blob: data: https://api.openverse.org https://upload.wikimedia.org https://thumb.wikimedia.org https://live.staticflickr.com",
+        "img-src": "'self' asset: http://asset.localhost http://127.0.0.1:* blob: data: https://api.openverse.org https://upload.wikimedia.org https://thumb.wikimedia.org https://live.staticflickr.com https://api.iconify.design https://images.pexels.com https://pixabay.com https://cdn.pixabay.com https://i.vimeocdn.com",
         "media-src": "'self' asset: http://asset.localhost http://127.0.0.1:* blob: data: mediastream: https://upload.wikimedia.org https://cdn.freesound.org https://*.storage.jamendo.com",
         "font-src": "'self' data:",
         "worker-src": "'self' blob:",

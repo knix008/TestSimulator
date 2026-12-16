@@ -7,7 +7,9 @@ import { cases as clips } from './clips.suite.mjs';
 import { cases as services } from './services.suite.mjs';
 import { cases as recorder } from './recorder.suite.mjs';
 import { cases as burner } from './burner.suite.mjs';
+import { cases as packs } from './packs.suite.mjs';
+import { cases as pdf } from './pdf.suite.mjs';
 import { cases as people } from './people.suite.mjs';
 import { cases as upload } from './upload.suite.mjs';
 
-export const cases = [...web, ...tools, ...[...clips, ...services, ...recorder, ...burner, ...people, ...upload].filter((c) => !c.webOnly)];
+export const cases = [...web, ...tools, ...[...clips, ...services, ...recorder, ...burner, ...pdf, ...packs, ...people, ...upload].filter((c) => !c.webOnly)];

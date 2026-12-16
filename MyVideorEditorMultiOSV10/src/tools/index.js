@@ -7,6 +7,7 @@ export const TOOLS = [
   { id: 'capture', load: () => import('./capture.js') },
   { id: 'player', load: () => import('./player.js') },
   { id: 'burner', load: () => import('./burner.js') },
+  { id: 'pdf', load: () => import('./pdf.js') },
   { id: 'gallery', load: () => import('./gallery.js') },
 ];
 export const toolOf = (id) => TOOLS.find((tool) => tool.id === id) ?? null;

@@ -1,6 +1,7 @@
 // Application settings: defaults, validation, and persistence in localStorage
 // (shared by the main window and the popup windows, which watch it). Loaded
 // again on the next start.
+import { normalizePacks } from './pack-file.js';
 import { normalizeCustom, THEME_IDS } from '../themes.js';
 import { POPUP_DEFAULT, POPUP_MS, SCREEN_MS, TRANSITION_DEPTHS, TRANSITION_EASES, TRANSITION_KINDS } from '../ui/transition.js';
 import { defaultConnection, normalizeConnection } from '../ai/providers.js';
@@ -16,11 +17,11 @@ export const FONT_STYLES = ['normal', 'italic'];
 export const FONT_SIZE = { min: 9, max: 28 };
 export const ZOOM = { min: 50, max: 200, step: 10 };
 /** Keys and choices for web services ('' = none yet). */
-const SERVICES = { subtitleKey: '', subtitleServer: '', subtitleLanguage: '', liveKeys: {}, googleId: '', googleSecret: '', googleRefresh: {}, vimeoToken: '', tiktokId: '', tiktokSecret: '', tiktokRefresh: {} };
+const SERVICES = { subtitleKey: '', subtitleServer: '', subtitleLanguage: '', liveKeys: {}, stockKeys: {}, googleId: '', googleSecret: '', googleRefresh: {}, vimeoToken: '', tiktokId: '', tiktokSecret: '', tiktokRefresh: {} };
 
 /** Narrowest side panels that still show all of their content. */
-/** The left and right panels always have the same width (one value, either splitter changes both). */
-export const PANEL_MIN = { left: 300, right: 300, bottom: 160 };
+/** The inspector's controls are wider than the library's; both panels have a 40 px icon rail. */
+export const PANEL_MIN = { left: 300, right: 340, bottom: 160 };
 export const PANEL_MAX = 600;
 /** The bottom (Problems) panel is never taller than this share of the window. */
 export const BOTTOM_MAX_SHARE = 0.6;
@@ -116,7 +117,7 @@ export function defaultSettings(language = 'ko') {
     showBottomPanel: true,
     bottomHeight: 180,
     leftWidth: 300,
-    rightWidth: 300,
+    rightWidth: 340,
     lastDirectory: null,
     restoreSession: false,
     confirmDelete: true,
@@ -146,6 +147,7 @@ export function defaultSettings(language = 'ko') {
     brand: { logo: null, colors: ['#2563eb', '#f97316', '#111827'], font: '' },
     /** The user's own backgrounds (left panel › Backgrounds › My backgrounds; presets-backgrounds.js). */
     customBackgrounds: [],
+    packs: { favourites: [], made: [], sources: [] }, // asset packs: hearts, the user's own recipes, addresses with packs
     blocks: [], // saved groups of clips (Templates › My blocks)
     // Settings › Conversion engine: FFmpeg's place ('' = look for it), where results go ('' = Videos / Music / Pictures), the graphics card.
     ffmpegPath: '',
@@ -247,6 +249,7 @@ export function normalizeSettings(raw = {}, language) {
   };
   s.customBackgrounds = normalizeCustomBackgrounds(s.customBackgrounds);
   s.blocks = (Array.isArray(s.blocks) ? s.blocks : []).filter((b) => b && typeof b.id === 'string' && Array.isArray(b.clips) && b.clips.length && Array.isArray(b.media)).slice(0, 60);
+  s.packs = normalizePacks(s.packs);
   s.autoSaveMinutes = AUTOSAVE_MINUTES.includes(Number(s.autoSaveMinutes)) ? Number(s.autoSaveMinutes) : 0;
   s.ai = normalizeAiSettings(s.ai);
   s.services = Object.fromEntries(Object.entries(SERVICES).map(([key, value]) => [key, s.services?.[key] !== null && typeof s.services?.[key] === typeof value ? s.services[key] : value]));
@@ -297,7 +300,7 @@ export const INSTALL_RESET_KEY = 'myvideoeditor.installReset';
 /** Stored lists that are the user's own data, kept by a new installation. */
 const KEEP_KEYS = [RECENT_KEY, RECENT_DIRS_KEY, SESSION_KEY];
 /** Settings that are the user's data rather than preferences: brand kit, background image, tutorial history. */
-const KEEP_SETTINGS = ['brand', 'customBackgrounds', 'blocks', 'backgroundImage', 'backgroundName', 'lastDirectory', 'tutorialOffered', 'tutorialDone'];
+const KEEP_SETTINGS = ['brand', 'customBackgrounds', 'blocks', 'packs', 'backgroundImage', 'backgroundName', 'lastDirectory', 'tutorialOffered', 'tutorialDone'];
 
 /**
  * After the installer ran (it hands over `token`): every preference goes back to its default —

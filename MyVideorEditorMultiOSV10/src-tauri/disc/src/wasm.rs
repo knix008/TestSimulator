@@ -1,5 +1,6 @@
 //! The doors of the WebAssembly module (src/convert/disc-worker.js): the page gives the bytes of its
 //! files when they are asked for and takes the image as it grows. A job is text, one thing a line.
+use crate::bd;
 use crate::data::{self, DataFile};
 use crate::dvd::{self, Page};
 use crate::menu::{Button, Target};
@@ -83,6 +84,8 @@ fn run(text: &str) -> Result<(), String> {
     let (mut files, mut vobs, mut pages) = (Vec::new(), Vec::new(), Vec::<Page>::new());
     let (mut label, mut clock, mut video) = (String::new(), 0i64, false);
     let mut options = dvd::Options { pal: false, wide: true, chapter_minutes: 0, repeat: false, menu_plays: false };
+    let mut blu = bd::Options { format: 6, rate: 1, surround: false, chapter_minutes: 0, repeat: false, menu_plays: false };
+    let mut bluray = false;
     for line in text.lines() {
         let (key, rest) = line.split_once(' ').unwrap_or((line, ""));
         let on = rest == "1";
@@ -90,6 +93,10 @@ fn run(text: &str) -> Result<(), String> {
             "label" => label = rest.into(),
             "clock" => clock = rest.parse().unwrap_or(0),
             "video" => video = on,
+            "bluray" => bluray = on,
+            "format" => blu.format = rest.parse().unwrap_or(6),
+            "rate" => blu.rate = rest.parse().unwrap_or(1),
+            "surround" => blu.surround = on,
             "pal" => options.pal = on,
             "wide" => options.wide = on,
             "chapters" => options.chapter_minutes = rest.parse().unwrap_or(0),
@@ -110,7 +117,10 @@ fn run(text: &str) -> Result<(), String> {
             _ => {}
         }
     }
-    if video {
+    if bluray {
+        let o = bd::Options { chapter_minutes: options.chapter_minutes, repeat: options.repeat, menu_plays: options.menu_plays, ..blu };
+        bd::make_image(&mut vobs, &mut pages, &label, &o, &mut out, clock, report)
+    } else if video {
         dvd::make_image(&mut vobs, &mut pages, &label, &options, &mut out, clock, report)
     } else {
         data::make_image(&mut files, &label, &mut out, clock, report)

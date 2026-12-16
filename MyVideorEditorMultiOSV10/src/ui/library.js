@@ -21,7 +21,7 @@ import { escapeHtml } from './dom.js';
 import { DRAG_TYPE, timecode } from './timeline.js';
 
 export const RAILS = [
-  ['media', 'railMedia'], ['stock', 'railStock'], ['record', 'railRecord'], ['templates', 'railTemplates'], ['text', 'railText'], ['captions', 'railCaptions'],
+  ['media', 'railMedia'], ['stock', 'railStock'], ['packs', 'packBox'], ['record', 'railRecord'], ['templates', 'railTemplates'], ['text', 'railText'], ['captions', 'railCaptions'],
   ['graphics', 'railGraphics'], ['backgrounds', 'railBackgrounds'], ['audio', 'railAudio'], ['transitions', 'railTransitions'], ['brand', 'railBrand'],
 ];
 export const RAIL_IDS = RAILS.map(([id]) => id);
@@ -50,7 +50,7 @@ export function libraryHtml(app) {
   const rail = app.settings().leftRail;
   const current = RAIL_IDS.includes(rail) ? rail : 'media';
   const rails = RAILS.map(([id, glyph]) => `<button class="lib-rail-item ${id === current ? 'active' : ''}" data-rail="${id}" title="${escapeHtml(`${t(`rail.${id}`)} — ${t(`rail.${id}Tip`)}`)}" aria-label="${escapeHtml(t(`rail.${id}`))}" aria-pressed="${id === current}">${icon(glyph)}<span>${escapeHtml(t(`rail.${id}`))}</span></button>`).join('');
-  const body = { media: mediaBody, stock: (a) => a.stock.html(), record: recordBody, templates: templatesBody, text: textBody, captions: captionsBody, graphics: graphicsBody, backgrounds: backgroundsBody, audio: audioBody, transitions: transitionsBody, brand: brandBody }[current](app);
+  const body = { media: mediaBody, stock: (a) => a.stock.html(), packs: (a) => a.packs.html(), record: recordBody, templates: templatesBody, text: textBody, captions: captionsBody, graphics: graphicsBody, backgrounds: backgroundsBody, audio: audioBody, transitions: transitionsBody, brand: brandBody }[current](app);
   return `<nav class="lib-rail" aria-label="${escapeHtml(t('panel.library'))}">${rails}</nav>
     <div class="lib-body" data-lib-body="${current}">
       <h2 class="lib-title">${icon(RAILS.find(([id]) => id === current)[1])}<span>${escapeHtml(t(`rail.${current}Title`))}</span></h2>
@@ -385,6 +385,9 @@ function paintLater(canvas, language) {
   return true;
 }
 
+/** Painters of previews that other panels bring: kind → (ctx, w, h, id, language). */
+export const PAINTERS = new Map();
+
 /** Paints every preview canvas in `host` (text styles, shapes, stickers, backgrounds); `data-lazy` ones when they scroll into view. */
 export function paintPreviews(host, { language = 'ko', only = null } = {}) {
   // Pictures of a panel drawn again never come into view: let them go.
@@ -405,6 +408,8 @@ export function paintPreviews(host, { language = 'ko', only = null } = {}) {
         const gen = canvas.dataset.gen ? JSON.parse(canvas.dataset.gen) : backgroundById(id)?.generator;
         if (kind === 'overlay') { ctx.fillStyle = '#3b4252'; ctx.fillRect(0, 0, w, h); }
         drawGenerator(ctx, gen, w, h, 1.2);
+      } else if (PAINTERS.has(kind)) {
+        PAINTERS.get(kind)(ctx, w, h, id, language);
       } else if (kind === 'shape') {
         // Shapes and stickers draw in a box from (0, 0): put that box in the middle of the picture,
         // in the shape's own proportions (a wide banner stays wide).

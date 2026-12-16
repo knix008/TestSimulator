@@ -8,8 +8,8 @@ import { makeClip } from './project.js';
 
 const L = (language, ko, en) => (language === 'en' ? en : ko);
 
-/** Collects clips; layers count from the back (0). */
-class Maker {
+/** Collects clips; layers count from the back (0). Asset packs (packs.js) make their blocks with it too. */
+export class Maker {
   constructor({ language, width, height, media }) { Object.assign(this, { language, width, height, media, clips: [] }); this.wide = width / height; this.next = 0; }
 
   say(ko, en) { return L(this.language, ko, en); }
@@ -67,7 +67,7 @@ export function cellScale(size, crop, box, W, H) {
 
 export const BLOCK_GROUPS = [
   { id: 'intro', ko: '인트로', en: 'Intros', icon: 'clapper' }, { id: 'count', ko: '카운트다운', en: 'Countdowns', icon: 'clock' }, { id: 'card', ko: '제목 카드', en: 'Title cards', icon: 'textTitle' },
-  { id: 'name', ko: '이름 자막', en: 'Name bars', icon: 'user' }, { id: 'news', ko: '뉴스', en: 'News', icon: 'record' }, { id: 'social', ko: '구독·알림', en: 'Subscribe', icon: 'bell' },
+  { id: 'name', ko: '이름 자막', en: 'Name bars', icon: 'user' }, { id: 'news', ko: '뉴스', en: 'News', icon: 'recordDot' }, { id: 'social', ko: '구독·알림', en: 'Subscribe', icon: 'bell' },
   { id: 'media', ko: '사진·영상 묶음', en: 'Pictures and videos', icon: 'collage' }, { id: 'end', ko: '아웃트로', en: 'Outros', icon: 'flagEnd' },
 ];
 const B = (group, id, ko, en, icon, make) => ({ group, id, ko, en, icon, make });
@@ -165,7 +165,7 @@ export const READY_BLOCKS = [
     m.sticker('pin', 0, 5, { x: 0.08, y: 0.16, scale: 0.6, animIn: 'drop' });
     m.text('plain', m.say('서울, 대한민국', 'Seoul, Korea'), 0.4, 4.6, { x: 0.36, y: 0.16, size: 56, align: 'left', width: 0.46, weight: 800, animIn: 'typewriter' });
   }),
-  B('news', 'breaking', '뉴스 속보', 'Breaking news', 'record', (m) => {
+  B('news', 'breaking', '뉴스 속보', 'Breaking news', 'recordDot', (m) => {
     m.box(0.5, 0.88, 1.02, 0.16, '#0f172a', 0, 6, { animIn: 'slideUp' });
     m.box(0.14, 0.775, 0.24, 0.07, '#dc2626', 0.15, 5.85, { animIn: 'wipe' });
     m.text('plain', m.say('속보', 'BREAKING NEWS'), 0.3, 5.7, { x: 0.14, y: 0.775, size: 40, width: 0.24, weight: 900, shadow: false, animIn: 'flicker' });
@@ -177,7 +177,7 @@ export const READY_BLOCKS = [
     const line = m.text('plain', m.say('첫 번째 소식을 여기에 쓰세요   ●   두 번째 소식   ●   세 번째 소식', 'The first item goes here   ●   The second item   ●   The third item'), 0, 10, { y: 0.95, size: 40, width: 1.5, weight: 700, shadow: false, animIn: 'none', animOut: 'none' });
     line.keyframes = { x: [{ t: 0, v: 1.7, ease: 'linear' }, { t: 10, v: -0.7, ease: 'linear' }] };
   }),
-  B('news', 'liveBadge', '생방송 표시', 'Live badge', 'record', (m) => {
+  B('news', 'liveBadge', '생방송 표시', 'Live badge', 'recordDot', (m) => {
     m.box(0.1, 0.1, 0.13, 0.075, '#dc2626', 0, 8, { kind: 'rounded', animIn: 'pop' });
     m.text('plain', m.say('● 생방송', '● LIVE'), 0.1, 7.9, { x: 0.1, y: 0.1, size: 38, width: 0.14, weight: 900, shadow: false });
   }),

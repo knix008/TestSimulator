@@ -761,7 +761,7 @@ export function moreShapeBox(kind) {
 }
 
 /** The character of an emoji sticker, or ''. */
-export const moreStickerEmoji = (kind) => MORE_STICKER_BY_ID.get(kind)?.emoji ?? '';
+export const moreStickerEmoji = (kind) => MORE_STICKER_BY_ID.get(kind)?.emoji ?? (/^e[0-9a-f]{4,5}$/.test(kind) ? `${String.fromCodePoint(parseInt(kind.slice(1), 16))}${kind.length === 5 ? '\ufe0f' : ''}` : '');
 
 /**
  * Draws an animated sticker (a shape that moves) at clip time `t`; `drawShape` is graphics.js's.

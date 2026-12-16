@@ -430,5 +430,14 @@ export function createAi(app, extra = {}) {
   }
 
   const lastRun = {};
-  return { captions, translate, script, title, toggleRemoveBg, syncMasks, maskStatus, reanalyse, ensurePack, withProgress, framePainter, soundClip, lastRun, packStatus };
+  /** One question to the connected AI with a progress popup; null when it was stopped or there is no connection. */
+  async function answer(prompt, { title, icon = 'sparkles', read = (x) => x }) {
+    if (!await connectionReady()) return null;
+    try { return await withProgress({ title, icon, text: t('ai.stageServer') }, ({ signal }) => askServer(signal)(prompt).then(read)); } catch (error) {
+      if (isAbort(error)) app.notify('info', t('ai.cancelled')); else app.showError('ai.error', error);
+      return null;
+    }
+  }
+
+  return { answer, captions, translate, script, title, toggleRemoveBg, syncMasks, maskStatus, reanalyse, ensurePack, withProgress, framePainter, soundClip, lastRun, packStatus };
 }

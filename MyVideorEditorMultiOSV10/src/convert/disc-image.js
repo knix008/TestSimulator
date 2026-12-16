@@ -50,6 +50,17 @@ export async function dvdImage({ vobs, pages = [], label, pal, wide, chapters = 
   return out;
 }
 
+/**
+ * A Blu-ray image, as `dvdImage`. `picture` is one of BD_PICTURES (disc.js).
+ */
+export async function bdImage({ videos, pages = [], label, picture, surround = false, chapters = 0, repeat = false, plays = false, out = '' }, { onProgress, signal } = {}) {
+  const { format, rate } = picture;
+  if (!out) return inBrowser({ video: true, bluray: true, label, clock: now(), format, rate, surround, chapters, repeat, plays, vobs: videos, pages: pages.map((p) => ({ blob: p.vob, buttons: p.buttons })) }, onProgress, signal);
+  const unlisten = await native.listen('ffmpeg-progress', (p) => { if (p.job === 'bd') onProgress?.(p.seconds); });
+  try { await native.invoke('bd_image', { job: { videos, pages, label, format, rate, surround, chapterMinutes: chapters, repeat, menuPlays: plays, out } }); } finally { unlisten?.(); }
+  return out;
+}
+
 /** CD sound: 2352 bytes a sector, 75 sectors a second; a track lasts at least four seconds. */
 export const CD_SECTOR = 2352;
 export const cdSectors = (bytes) => Math.max(300, Math.ceil(bytes / CD_SECTOR));

@@ -14,7 +14,7 @@
 
 /* ───────────────────────── editor layout: preview over timeline */
 #editor { flex: 1; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
-#preview-host { flex: 1 1 auto; min-height: 140px; min-width: 0; display: flex; flex-direction: column; background: var(--vc-stage); }
+#preview-host { container-type: inline-size; flex: 1 1 auto; min-height: 140px; min-width: 0; display: flex; flex-direction: column; background: var(--vc-stage); }
 #editor > .splitter.bottom-split { flex: none; height: 5px; cursor: row-resize; opacity: 1; background: var(--panel); border-top: 1px solid var(--hairline); border-bottom: 1px solid var(--hairline); }
 #editor > .splitter.bottom-split:hover, #editor > .splitter.bottom-split:active { background: color-mix(in srgb, var(--accent) 45%, transparent); }
 #timeline-host { flex: none; height: var(--timeline-height, 260px); min-height: 0; min-width: 0; }
@@ -226,36 +226,29 @@ p.small, .muted.small { font-size: 0.84em; line-height: 1.45; }
 #app.no-right #workspace { grid-template-columns: var(--left-width) 5px minmax(0, 1fr) 0 var(--vc-rail); }
 #app.on-start #workspace, #app.on-start.no-left.no-right #workspace, #app.on-empty.no-left #workspace, #app.on-empty.no-left.no-right #workspace { grid-template-columns: minmax(0, 1fr); }
 #app.no-left .lib-body { display: none; }
-/* The fold button heads the rail, over a thin line. */
+/* The fold button heads each rail, over a thin line. */
 .lib-rail > .panel-collapse { flex: none; align-self: stretch; width: auto; height: 32px; }
 .lib-rail-sep { flex: none; height: 1px; margin: 2px 4px 4px; background: var(--hairline); }
 
 /* ───────────────────────── side panels: inspector (right) */
-/* The fold button stands at the panel's outer (right) edge. */
-#right-panel.inspector { display: grid; grid-template-columns: minmax(0, 1fr) 40px; grid-template-rows: auto auto minmax(0, 1fr); align-content: start; overflow: hidden; }
+/* The library's mirror image: the same icon rail stands at the panel's outer (right) edge, headed by its fold button. */
+#right-panel.inspector { display: grid; grid-template-columns: minmax(0, 1fr) var(--vc-rail); grid-template-rows: 40px auto minmax(0, 1fr); overflow: hidden; }
 .panel-collapse {
   grid-column: 1; grid-row: 1; align-self: center; justify-self: center; display: inline-grid; place-items: center; width: 30px; height: 30px; padding: 0;
   border: 0; border-radius: 8px; background: none; color: var(--muted); cursor: pointer;
 }
 .panel-collapse .icon { width: 19px; height: 19px; }
 .panel-collapse:hover { background: var(--hover); color: var(--text); }
-.ins-head { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 7px; height: 40px; min-width: 0; padding: 0 4px 0 12px; }
-#right-panel .panel-collapse { grid-column: 2; }
+.ins-head { grid-column: 1; grid-row: 1; display: flex; align-items: center; gap: 7px; height: 40px; min-width: 0; padding: 0 12px; border-bottom: 1px solid var(--hairline); }
 .ins-head > .icon { width: 18px; height: 18px; }
 .ins-head b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ins-head .muted { flex: none; margin-left: auto; font-size: 0.8em; font-variant-numeric: tabular-nums; white-space: nowrap; }
-#right-panel.inspector::before { content: ''; grid-column: 1 / -1; grid-row: 1; align-self: end; height: 1px; background: var(--hairline); }
-.ins-tabs { grid-column: 1 / -1; grid-row: 2; display: grid; grid-template-columns: repeat(auto-fill, minmax(52px, 1fr)); gap: 4px; padding: 8px 10px; border-bottom: 1px solid var(--hairline); }
-.ins-tab {
-  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; height: 46px; padding: 4px 2px;
-  border: 1px solid transparent; border-radius: 9px; background: none; color: var(--muted); font: inherit; font-size: 0.74em; cursor: pointer;
-  transition: background-color 0.12s, color 0.12s;
-}
-.ins-tab .icon { width: 19px; height: 19px; }
-.ins-tab > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ins-tab:hover { background: var(--hover); color: var(--text); }
-.ins-tab.active { background: var(--soft-accent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); color: var(--accent); font-weight: 600; }
-.ins-body { grid-column: 1 / -1; grid-row: 3; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 6px 12px 16px; scrollbar-width: thin; }
+#right-panel .ins-tabs { grid-column: 2; grid-row: 1 / -1; border-right: 0; border-left: 1px solid var(--hairline); }
+#right-panel .lib-rail-item.active::before { left: auto; right: -4px; border-radius: 3px 0 0 3px; }
+/* The icons have no names: the open one's stands over its settings. */
+.ins-name { grid-column: 1; grid-row: 2; display: flex; align-items: center; gap: 7px; margin: 0; padding: 10px 12px 2px; font-size: 0.98em; font-weight: 700; }
+.ins-name .icon { width: 17px; height: 17px; flex: none; }
+.ins-body { grid-column: 1; grid-row: 3; min-height: 0; overflow-y: auto; overflow-x: hidden; padding: 6px 12px 16px; scrollbar-width: thin; }
 .ins-body > p { margin: 6px 0 8px; }
 .ins-section { display: flex; align-items: center; gap: 6px; margin: 14px 0 6px; padding-bottom: 4px; border-bottom: 1px solid var(--hairline); font-size: 0.78em; font-weight: 600; letter-spacing: 0.03em; text-transform: uppercase; color: var(--muted); }
 .ins-section:first-child { margin-top: 6px; }
@@ -307,13 +300,10 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 .ins-facts dd { text-align: right; font-weight: 600; font-variant-numeric: tabular-nums; }
 .ins-actions { margin: 10px 0 6px; }
 
-/* Folded: an icon rail of the tabs under the unfold button. */
-#app.no-right #right-panel.inspector { grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr); }
-#app.no-right #right-panel.inspector::before, #app.no-right .ins-head, #app.no-right .ins-body { display: none; }
-#app.no-right #right-panel .panel-collapse { grid-column: 1; justify-self: center; width: 32px; height: 32px; margin: 4px 0; }
-#app.no-right .ins-tabs { grid-column: 1; grid-template-columns: 32px; justify-content: center; gap: 2px; padding: 4px 0; border-bottom: 0; border-top: 1px solid var(--hairline); }
-#app.no-right .ins-tab { width: 32px; height: 32px; min-height: 32px; padding: 0; justify-content: center; align-items: center; }
-#app.no-right .ins-tab > span { display: none; }
+/* Folded: only the rail is left, where it was. */
+#app.no-right #right-panel.inspector { grid-template-columns: minmax(0, 1fr); }
+#app.no-right #right-panel .ins-tabs { grid-column: 1; }
+#app.no-right .ins-head, #app.no-right .ins-name, #app.no-right .ins-body { display: none; }
 
 /* ───────────────────────── preview */
 .pv-stage { position: relative; flex: 1; min-height: 0; min-width: 0; overflow: hidden; background: radial-gradient(ellipse at 50% 45%, #22252d, var(--vc-stage) 70%); }
@@ -337,7 +327,7 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
    it is a container, and at narrow widths the volume slider and then the time's total give way. */
 .pv-transport {
   flex: none; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; height: 46px; padding: 0 10px;
-  background: var(--toolbar); color: var(--text); border-top: 1px solid var(--hairline); container-type: inline-size; min-width: 0;
+  background: var(--toolbar); color: var(--text); border-top: 1px solid var(--hairline); min-width: 0;
 }
 .pv-left { min-width: 0; overflow: hidden; }
 .pv-time { display: inline-flex; align-items: baseline; gap: 4px; white-space: nowrap; color: var(--muted); font-variant-numeric: tabular-nums; font-size: 0.92em; }
@@ -354,6 +344,8 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 .pv-volume { display: inline-flex; align-items: center; gap: 4px; height: 30px; padding: 0 6px; color: var(--muted); }
 .pv-volume .icon { width: 17px; height: 17px; }
 .pv-volume input { width: 76px; margin: 0; }
+/* Not room enough for the play buttons in the very middle: each group takes what it needs. */
+@container (max-width: 700px) { .pv-transport { grid-template-columns: auto minmax(0, 1fr) auto; } }
 @container (max-width: 560px) { .pv-volume input { width: 48px; } .pv-time { font-size: 0; } .pv-time b { font-size: 13px; } }
 @container (max-width: 500px) { .pv-volume { display: none; } }
 @container (max-width: 400px) { [data-pv="snapshot"], [data-pv="loop"] { display: none !important; } }
@@ -633,6 +625,10 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 .stock-search { display: flex; gap: 6px; }
 .stock-search > input { flex: 1; min-width: 0; height: 32px; }
 .stock-search > .button { flex: none; width: 32px; height: 32px; padding: 0; justify-content: center; }
+/* Six kinds in two rows of three. */
+.lib-filter .stock-kinds { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.stock-kinds > .segment:nth-child(n + 4) { border-top: 1px solid var(--border); }
+.stock-kinds > .segment:nth-child(4) { border-left: 0; }
 .stock-topics { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
 .stock-topics > .button { justify-content: flex-start; min-width: 0; height: 30px; padding: 0 8px; gap: 6px; }
 .stock-topics > .button > span { min-width: 0; overflow-wrap: anywhere; }
@@ -647,6 +643,7 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 .stock-tile.busy .lib-pic > img { opacity: 0.5; }
 .stock-progress { position: absolute; left: 6px; right: 6px; bottom: 6px; height: 5px; overflow: hidden; border-radius: 3px; background: color-mix(in srgb, var(--surface) 70%, transparent); }
 .stock-progress > i { display: block; height: 100%; border-radius: 3px; background: var(--accent); transition: width 0.15s; }
+.stock-tile .lib-pic > img[src*="iconify"], .stock-tile .lib-pic > img[src$=".svg"] { object-fit: contain; padding: 4px; }
 .stock-progress > i.indeterminate { animation: slide 1.1s linear infinite; }
 /* Music: the picture is the listen button (play / stop); + adds it. */
 .stock-tile.kind-audio .lib-pic { cursor: pointer; }
@@ -738,8 +735,26 @@ textarea.ins-text { display: block; width: 100%; min-height: 72px; margin: 4px 0
 .block-row { display: grid; grid-template-columns: minmax(0, 1fr) 30px; gap: 4px; align-items: center; }
 .block-add { display: grid; grid-template-columns: 18px minmax(0, 1fr); gap: 0 8px; align-items: center; padding: 6px 10px; text-align: left; border: 1px solid var(--border); border-radius: 8px; background: var(--surface, transparent); color: inherit; cursor: pointer; }
 .block-add .icon { grid-row: 1 / 3; width: 18px; height: 18px; }
+.block-row > .icon-button { align-self: stretch; width: 30px; height: auto; }
+.block-add:not(:has(small)) .icon { grid-row: 1; }
 .block-add span { overflow-wrap: anywhere; }
 .block-add small { color: var(--text-muted); }
+
+/* Asset packs: two covers to a row; an open pack under its name. */
+.lib-grid.pack-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.pack-tile .lib-name { font-weight: 600; font-size: 0.82em; }
+.pack-tile .lib-pic { cursor: pointer; }
+.pack-heart { display: inline-grid; place-items: center; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 50%; background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--muted); cursor: pointer; }
+.pack-heart .icon { width: 15px; height: 15px; }
+.pack-heart.on .icon, .pack-heart.on .icon[data-tone] { color: #e11d48 !important; }
+.pack-heart:hover { background: var(--surface); }
+.pack-tile > .pack-heart { position: absolute; top: 7px; right: 7px; opacity: 0; transition: opacity 0.12s; }
+.pack-tile:hover > .pack-heart, .pack-tile:focus-within > .pack-heart, .pack-tile > .pack-heart.on { opacity: 1; }
+.pack-head { display: grid; grid-template-columns: 30px minmax(0, 1fr) 30px; align-items: center; gap: 6px; }
+.pack-head > b { min-width: 0; overflow-wrap: anywhere; line-height: 1.3; }
+.pack-head > button { width: 30px; height: 30px; }
+.pack-cover { flex: none; cursor: default; }
+.pack-colours { flex: none; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 16px; overflow: hidden; border: 1px solid var(--hairline); border-radius: 6px; }
 .block-add:hover { border-color: var(--accent); }
 
 /* The "form" popup: questions a command asks before it starts. */

@@ -100,7 +100,8 @@ Press Space to play it from the start.
 - **Captions › Make captions from speech…** listens and writes the captions for you. **Chroma key › Remove background** keeps the person without a green screen.
 - **Media › Automatic video…** cuts the media you pick into a new video on the beat of the music.
 - **Clip › Follow a movement** makes a text or a mosaic follow an object; **Scenes and beats** cuts to the music.
-- Open the converter, screen recorder, photo editor, player and gallery from the **Tools** menu. The [user's guide](UsersGuide.en.md#tools) describes them.
+- Open the converter, screen recorder, photo editor, player, gallery and PDF editor from the **Tools** menu. The [user's guide](UsersGuide.en.md#tools) describes them.
+- Pick titles, backgrounds and music from the new **Asset packs** of each month, or make your own there in your colours and words.
 - Find free pictures, videos and music in **Online**, and send the finished video to your phone, or to YouTube, Google Drive or Vimeo, with **File › Share…**.
 - Add a narration with the AI voices of **Text to speech…**, and put several videos on one screen with **Clip › Split screen…**.
 - **Settings › Shortcuts** lists every keyboard shortcut.

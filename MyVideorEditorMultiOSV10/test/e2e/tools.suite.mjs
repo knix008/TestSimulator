@@ -7,7 +7,7 @@ import { sleep } from './cdp.mjs';
 import { root } from './harness.mjs';
 import { fresh, noError, problems, W } from './web.suite.mjs';
 
-const TOOLS = ['converter', 'recorder', 'photo', 'capture', 'player', 'burner', 'gallery'];
+const TOOLS = ['converter', 'recorder', 'photo', 'capture', 'player', 'burner', 'pdf', 'gallery'];
 export const fixture = (name, type) => `(() => { const b = atob('${fs.readFileSync(path.join(root, 'test', 'fixtures', name)).toString('base64')}'); return new File([Uint8Array.from(b, (c) => c.charCodeAt(0))], '${name}', { type: '${type}' }); })()`;
 const MOVE = fixture('move.mp4', 'video/mp4');
 export const place = (app, file, at = 0) => W(app, `await api.importFiles([${file}], { place: { at: ${at}, select: true } }); const end = Date.now() + 90000; while (api.project().media.some((m) => api.library.unplayable.has(m.id)) && Date.now() < end) await new Promise((r) => setTimeout(r, 200)); return api.project().clips.length;`);

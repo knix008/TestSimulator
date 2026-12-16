@@ -69,7 +69,8 @@ src/media/            media sources
   recorder.js           screen / camera / both recording, camera photo and screenshot stills
   audiofx.js            sound clean-up on decoded audio: spectral noise gating, rumble cut, presence, compression
   soundfx.js            equaliser, voices, pitch, echo and room: the same nodes live and in the export
-  stock.js              searching and downloading free online media (pictures, videos, music) with credits
+  stock.js              searching and downloading free online media (pictures, drawings, icons, videos, music, sounds)
+                        with credits; PROVIDERS: libraries that ask for the user's own key
   live.js               live streaming: RTMP through FFmpeg (desktop), WHIP over WebRTC (anywhere)
 src/ai/               AI features: pack.js (the downloaded models), worker.js (inference), voice.js (AI voices),
                       photo.js video.js noise.js (pictures, enlarging, noise),
@@ -79,10 +80,14 @@ src/export/           export: exporter.js (frame loop, WebCodecs encoders, real-
                       mp4.js webm.js (muxers), gif.js (quantizer + LZW), wav.js, bytes.js
 src/convert/          conversions: formats.js (formats, codecs, presets), args.js (one set of FFmpeg argument lists),
                       engine.js (runs them: the FFmpeg program on the desktop, ffmpeg-worker.js with a WASM
-                      core on the web), disc.js (DVD and audio CD streams), disc-image.js disc-worker.js disc.wasm (DVD and
-                      data images in the browser), disc-menu.js (DVD menus), subtitles.js upscale.js browser-codecs.js
+                      core on the web), disc.js (DVD, Blu-ray and audio CD streams), disc-image.js disc-worker.js disc.wasm (DVD and
+                      data images in the browser), disc-menu.js (disc menus), subtitles.js upscale.js browser-codecs.js
 src/tools/            the tools, each a tab: index.js (registry), kit.js (Tool base and controls), converter.js,
-                      recorder.js, capture.js, photo.js, player.js, burner.js, gallery.js
+                      recorder.js, capture.js, photo.js, player.js, burner.js, gallery.js, pdf.js (with pdf-side.js, pdf-view.js)
+src/pdf/              the PDF tool's work: content.js runs.js (reading and changing a page's own drawing commands),
+                      compose.js (writing the file), convert.js (to and from other formats), lib.js (loads the libraries),
+                      qpdf-worker.js (passwords and repairs)
+src/vendor/           libraries shipped as they are, each with its licence: pdf.js, pdf-lib, fontkit, qpdf, Nanum fonts
 src/features/         clip-tools.js: following, reframing, repairs, scenes, beats, styles, blocks, LUT import;
                       clip-more.js: split screen, boomerang, logo, enhancement, backgrounds, levels; from-web.js (addresses,
                       subtitles); upload.js (video services and drives); people.js (faces in the gallery)
@@ -96,7 +101,7 @@ src/i18n/             ko.js, en.js (same keys) and pairs/ (texts of the tools, b
 src-tauri/            the Rust host: lib.rs (commands), ffmpeg.rs (find, download, run), desk.rs (folders, screen
                       and keys for the recorder), disc.rs (drives, burning), net.rs (requests, downloads, uploads),
                       login.rs (the sign-in answer of a service)
-src-tauri/disc/       a crate of its own without system calls: UDF/ISO 9660 and DVD-Video images with menus. The app
+src-tauri/disc/       a crate of its own without system calls: UDF/ISO 9660, DVD-Video (dvd.rs) and Blu-ray (bd.rs on udf.rs) images with menus. The app
                       links it; `npm run wasm` also builds it for the browser (src/convert/disc.wasm)
 scripts/              npm run …: dev, serve, web, build, test, shots, docs, icons, samples, clean
 samples/              sample projects (ko/, en/) and media in many codecs (media/)
@@ -121,6 +126,15 @@ A project (`.myvideo`, UTF-8 JSON: `{ format: "myvideoeditor", version, kind, sa
 
 Every change goes through `VideoDocument.apply(label, fn)` (one undo step) or `begin` … `commit`
 for live drags. `normalizeProject` repairs anything read from a file.
+
+## Asset packs
+
+A pack is written, not downloaded: `domain/packs.js` `makePack(theme, seed)` takes a theme (`pack-themes.js`), one of
+its colour sets and a seed, and lists some forty items; `packBlock()` turns a drawn item into clips. The same theme and
+seed always give the same pack, so a pack is kept as its id (`food-24323`) or, for the user's own, as a recipe in
+`settings.packs.made`. `packsOfMonth()` picks the themes of a month. `domain/pack-file.js` reads and writes `.myvpack`
+files (a ZIP of `pack.json` and media) and lists of packs on the web, and checks everything in them; packs from files
+are in IndexedDB. `ui/packs.js` is the rail.
 
 ## Playback and export
 

@@ -3,15 +3,17 @@
 // browser's storage on the web → a media item with its credit). Also the project's credits text.
 //
 // The app gives `host`: { t, render(), importBlob(blob, name, options), notify(kind, text), showError(key, error),
-// project(), dropPayload(payload, place), projectEnd(), clipboardWrite(text) }.
+// project(), dropPayload(payload, place), projectEnd(), clipboardWrite(text), form(params), keys() and keepKeys(keys) (the user's
+// own API keys by provider), colour() (for one-colour icons), download(url) (past the browser's rules; desktop only) }.
 import { creditLine, projectCredits } from '../domain/credits.js';
-import { downloadStock, fileNameOf, searchStock, STOCK_KINDS } from '../media/stock.js';
+import { downloadStock, fileNameOf, iconColour, PROVIDERS, searchStock, STOCK_KINDS } from '../media/stock.js';
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 
 /** Topics offered before the first search: the search words (the catalogues are mostly English), named by stock.topic.*. */
 export const STOCK_TOPICS = ['nature', 'city', 'ocean', 'sky', 'people', 'food', 'piano', 'rain'];
 
+const KIND_ICONS = { image: 'exportFrame', illustration: 'palette', icon: 'stickers', video: 'exportVideo', audio: 'music', sound: 'volume' };
 const json = (value) => escapeHtml(JSON.stringify(value));
 const formatSize = (bytes) => (bytes >= 1048576 ? `${(bytes / 1048576).toFixed(1)} MB` : bytes > 0 ? `${Math.max(1, Math.round(bytes / 1024))} KB` : '');
 const formatTime = (seconds) => {
@@ -19,10 +21,26 @@ const formatTime = (seconds) => {
   return s ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}` : '';
 };
 
+/** An SVG file as a PNG picture, its longer side 1600 pixels. */
+async function pictureOf(blob, side = 1600) {
+  const url = URL.createObjectURL(new Blob([await blob.arrayBuffer()], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const k = side / Math.max(img.naturalWidth || 1, img.naturalHeight || 1);
+    const canvas = Object.assign(document.createElement('canvas'), { width: Math.max(1, Math.round((img.naturalWidth || 1) * k)), height: Math.max(1, Math.round((img.naturalHeight || 1) * k)) });
+    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+    return await new Promise((resolve, reject) => { canvas.toBlob((made) => (made ? resolve(made) : reject(new Error('no picture'))), 'image/png'); });
+  } finally { URL.revokeObjectURL(url); }
+}
+
 export class StockPanel {
   constructor(host) {
     this.host = host;
     this.kind = 'image';
+    /** Where pictures and videos are looked for: 'open' or an id of PROVIDERS. */
+    this.source = 'open';
     this.query = '';
     this.items = [];
     this.page = 1;
@@ -41,18 +59,38 @@ export class StockPanel {
 
   item(id) { return this.items.find((it) => it.id === id) ?? null; }
 
+  /** Where this kind is looked for now. */
+  where() { return PROVIDERS[this.source]?.kinds.includes(this.kind) ? this.source : 'open'; }
+
+  /** Chooses where to look; a library asks for the user's key the first time. */
+  async choose(source) {
+    if (source !== 'open' && !this.host.keys()[source] && !await this.askKey(source)) { this.host.render(); return; }
+    this.source = source;
+    if (this.query) this.search(this.typed ?? this.query); else this.host.render();
+  }
+
+  async askKey(source) {
+    const t = this.host.t;
+    const { name, site } = PROVIDERS[source];
+    const answer = await this.host.form({ title: t('stock.keyTitle', { name }), icon: 'globe', note: t('stock.keyNote'), fields: [{ key: 'key', type: 'password', label: t('stock.key'), icon: 'lock', required: true }, { key: 'site', type: 'link', label: t('stock.getKey'), icon: 'fromLink', value: site }] });
+    if (!answer) return false;
+    this.host.keepKeys({ ...this.host.keys(), [source]: answer.key.trim() });
+    return true;
+  }
+
   /** The rail's content (library.js). */
   html() {
     const t = this.host.t;
     const kinds = STOCK_KINDS.map((k) => {
-      const glyph = { image: 'exportFrame', video: 'exportVideo', audio: 'music' }[k];
-      return `<button class="segment ${this.kind === k ? 'active' : ''}" data-stock="kind" data-value="${k}" aria-pressed="${this.kind === k}" title="${escapeHtml(t(`stock.kind.${k}`))}">${icon(glyph)}<span>${escapeHtml(t(`stock.kind.${k}`))}</span></button>`;
+      return `<button class="segment ${this.kind === k ? 'active' : ''}" data-stock="kind" data-value="${k}" aria-pressed="${this.kind === k}" title="${escapeHtml(t(`stock.kind.${k}`))}">${icon(KIND_ICONS[k])}<span>${escapeHtml(t(`stock.kind.${k}`))}</span></button>`;
     }).join('');
+    const sources = Object.entries(PROVIDERS).filter(([, p]) => p.kinds.includes(this.kind));
     const search = `<div class="stock-search">
         <input type="search" data-stock-query value="${escapeHtml(this.typed ?? this.query)}" placeholder="${escapeHtml(t('stock.placeholder'))}" aria-label="${escapeHtml(t('stock.placeholder'))}" enterkeyhint="search" />
         <button class="button" data-stock="search" title="${escapeHtml(t('stock.search'))}" aria-label="${escapeHtml(t('stock.search'))}">${icon('search')}</button>
       </div>
-      <div class="lib-filter"><span class="segmented small" role="radiogroup">${kinds}</span></div>`;
+      <div class="lib-filter"><span class="segmented small stock-kinds" role="radiogroup">${kinds}</span></div>
+      ${sources.length ? `<div class="lib-filter text-filter"><select data-stock-source data-icon="globe" aria-label="${escapeHtml(t('stock.source'))}" title="${escapeHtml(t('stock.source'))}">${[['open', t('stock.source.open')], ...sources.map(([id, p]) => [id, p.name])].map(([id, name]) => `<option value="${id}" ${id === this.where() ? 'selected' : ''}>${escapeHtml(name)}</option>`).join('')}</select></div>` : ''}`;
     let body;
     if (this.loading && !this.items.length) {
       body = `<div class="lib-empty stock-state">${icon('hourglass')}<span>${escapeHtml(t('stock.searching'))}</span></div>`;
@@ -108,6 +146,7 @@ export class StockPanel {
       else if (what === 'add') this.add(el.dataset.id);
       else if (what === 'listen') this.listen(el.dataset.id);
     }, true);
+    root.addEventListener('change', (event) => { if (event.target.matches?.('[data-stock-source]')) this.choose(event.target.value); });
     root.addEventListener('input', (event) => {
       if (event.target.matches?.('[data-stock-query]')) this.typed = event.target.value;
     });
@@ -132,7 +171,7 @@ export class StockPanel {
     this.error = null;
     this.host.render();
     try {
-      const result = await searchStock(this.kind, q, { page, signal: abort.signal });
+      const result = await searchStock(this.kind, q, { page, signal: abort.signal, source: this.where(), key: this.host.keys()[this.where()] ?? '' });
       if (this.abort !== abort) return;
       const seen = new Set(this.items.map((it) => it.id));
       this.items = [...this.items, ...result.items.filter((it) => !seen.has(it.id))];
@@ -142,6 +181,8 @@ export class StockPanel {
     } catch (error) {
       if (abort.signal.aborted) return;
       this.error = error?.code ?? 'stock.failed';
+      // A key that is not accepted is asked for again next time.
+      if (this.error === 'stock.badKey') { const { [this.where()]: gone, ...keys } = this.host.keys(); this.host.keepKeys(keys); this.source = 'open'; }
       this.page = page;
     } finally {
       if (this.abort === abort) { this.loading = false; this.abort = null; this.host.render(); }
@@ -157,16 +198,20 @@ export class StockPanel {
     this.host.render();
     let last = 0;
     try {
-      const blob = await downloadStock(it, {
+      const wanted = iconColour(it, this.host.colour());
+      let blob = await downloadStock(wanted, {
         onProgress: (done, total) => {
           if (!total || performance.now() - last < 150) return;
           last = performance.now();
           this.downloads.set(id, Math.min(1, done / total));
           this.host.render();
         },
-      });
+      }).catch((error) => { if (error?.code === 'stock.failed' && this.host.download) return this.host.download(wanted.url); throw error; });
+      // Drawings and icons are vector files: a picture of them works everywhere.
+      const drawn = it.ext === 'svg';
+      if (drawn) blob = await pictureOf(blob);
       const credit = { ...it.credit };
-      const items = await this.host.importBlob(blob, fileNameOf(it), { place, recorded: false, credit });
+      const items = await this.host.importBlob(blob, drawn ? fileNameOf({ ...it, ext: 'png' }) : fileNameOf(it), { place, recorded: false, credit });
       return items?.[0] ?? null;
     } catch (error) {
       const code = error?.code?.startsWith('stock.') ? error.code : null;

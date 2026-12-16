@@ -11,13 +11,13 @@ MyVideoEditor turns video, music and pictures into a finished video: put them on
 | Top | Title row | App name, the **Start** button, the menus (File · Edit · Clip · Insert · Tools · View · Help), the project name, panel buttons, window buttons |
 | Below it | Toolbar | Common commands: new · open · save · export, undo, import · record · text, split · delete · duplicate, aspect ratio · snapping, timeline zoom. At the right end: tutorial · theme · language · settings · about |
 | Centre, very top | Tabs | One tab per open video. At the right end, **+** opens a new tab and **‹ ›** go to the previous · next tab |
-| Left | Library | Picked with the icon rail: **Media · Online · Record · Templates · Text · Captions · Graphics · Backdrops · Audio · Transitions · Brand** |
+| Left | Library | Picked with the icon rail: **Media · Online · Asset packs · Record · Templates · Text · Captions · Graphics · Backdrops · Audio · Transitions · Brand** |
 | Centre top | Preview | The frame at the playhead, with play buttons, time, volume, full screen and the timeline fold button |
 | Centre bottom | Timeline | Tracks and clips. Click the ruler to move the playhead |
-| Right | Properties | Settings of the selected clip (or the project), in tabs |
+| Right | Properties | Settings of the selected clip (or the project); the icon rail at the right edge chooses the kind |
 | Bottom | Status bar | Notices, save state, time, frame size, selection, timeline zoom, theme · language, clock |
 
-Drag the borders between panels to resize them. Fold and unfold a panel with the panel buttons at the right of the title row (just left of minimize, or **View › Panels**). The left and right panels also have a fold button of their own: at the top of the left panel's icon rail and at the top right of the right panel. The button right of full screen in the preview controls, or Ctrl+J, folds and unfolds the timeline. Folded, the left panel keeps its icon rail, the right panel its tab icons, and the timeline is put away entirely.
+Drag the borders between panels to resize them. Fold and unfold a panel with the panel buttons at the right of the title row (just left of minimize, or **View › Panels**). The left and right panels also have a fold button of their own: at the top of each one's icon rail. The button right of full screen in the preview controls, or Ctrl+J, folds and unfolds the timeline. Folded, a side panel keeps its icon rail, and the timeline is put away entirely.
 
 ### Tabs: several videos at once
 
@@ -70,9 +70,40 @@ Change the ratio later with the ratio button on the toolbar or in the **Project*
 
 ### Free online media
 
-The **Online** library finds pictures, videos and music you may use freely (English search words find the most). Click a result (+) or drag it onto the timeline: it is downloaded into your media with its creator, license and source, shown in the media tile's tooltip. When such media are in the project, the **Media** library offers **Copy credits** and **Add credits at the end** (a text clip at the end of the video). Check the license before you publish.
+The **Online** library finds pictures, drawings, icons, videos, music and sound effects you may use freely (English search words find the most). Icons of one colour come in the first colour of your brand kit. Click a result (+) or drag it onto the timeline: it is downloaded into your media with its creator, license and source, shown in the media tile's tooltip. When such media are in the project, the **Media** library offers **Copy credits** and **Add credits at the end** (a text clip at the end of the video). Check the license before you publish.
+
+For pictures, drawings and videos, **Where to look** can be changed to Pexels or Pixabay. The first time, enter your own API key, free of charge from that site. It is kept on this computer only.
 
 ![Library — free online media](images/en/library-stock.webp)
+
+### Asset packs
+
+The **Asset packs** library holds sets of things that belong together in theme and colour. One pack has over forty: 6 titles, 2 intros, 4 name bars, 2 cards, an outro, 5 badges, 8 backgrounds, overlays, looks and transitions, 3 tracks of music and sound effects. The app draws and synthesizes all of them itself, so they open without the internet and are free to use in any video.
+
+![Asset packs](images/en/library-packs.webp) ![What is in a pack](images/en/pack-open.webp)
+
+| Shelf | What is there |
+| --- | --- |
+| Monthly | The 9 new packs of each month, those of the season first. Choose a month to see earlier ones |
+| All | One pack for each of 32 themes: birthday, wedding, travel, games, news … |
+| Liked | The packs you gave a heart |
+| Mine | Packs you made, or opened from a file or an address |
+
+Click a pack to see its items by kind. **+** adds one at the playhead; dragging puts it where you drop it. A look goes on the selected clips (or the one at the playhead), a transition on the selected clip. Change the words and colours of a title in the properties panel afterwards.
+
+There are four ways to a pack of your own.
+
+- **Make a pack** — choose a theme, four colours, a font and words; some forty items are made at once. You can also open another pack and press **In my colours**. **Other designs** chooses designs and music again for the same colours and words.
+- **Make a pack with AI** — describe the video; the AI connected in Settings › AI chooses the colours, words and pictures. Only that text is sent.
+- **Collect my own items** — saved blocks, your own backgrounds, and this project's media and colour tables (LUTs) as one pack.
+- **Open a pack file · Get from an address** — open a `.myvpack` file somebody made (or drop it on the window), or get one from the web.
+
+**Export as a file** saves any pack as a `.myvpack` file. To share several on the web, put a list like this beside them and pass on its address. The other person's app remembers the list, so packs you add later show up there.
+
+```
+{ "format": "myvideoeditor-packs", "name": "Our team's packs",
+  "packs": [{ "name": "Spring event", "url": "spring.myvpack", "author": "Design" }] }
+```
 
 ### Recording and voice
 
@@ -270,7 +301,7 @@ The app has no account of its own with these services, so the first time you ent
 
 ## Tools
 
-Beside the editor there are seven tools, each in a tab of its own. Open them from the **Tools** menu, the tools button on the toolbar, the start page or an empty tab. **Send to the video editor** hands a result straight to the editor.
+Beside the editor there are eight tools, each in a tab of its own. Open them from the **Tools** menu, the tools button on the toolbar, the start page or an empty tab. **Send to the video editor** hands a result straight to the editor.
 
 ### Converter
 
@@ -311,6 +342,25 @@ Records the screen (all of it, a window or an area you drag), the camera or soun
 
 **Make a collage** arranges up to nine photos in many layouts. **Hold to see the original** at the bottom compares. The AI features download their model once, on first use, and then work on this computer.
 
+### PDF editor
+
+![PDF editor](images/en/tool-pdf.webp)
+
+Drop a PDF on the window or open it in the tool. Photos, texts and documents dropped together become one PDF.
+
+| Button | What it does |
+| --- | --- |
+| Edit | Click a line of the page to change it; move, replace or delete pictures. The old content really leaves the file |
+| Text · Picture · Shape · Pen | New text, photos, boxes, arrows and lines, handwriting |
+| Mark · Stamp · Note · Link | Highlight, underline or strike out text, stamps (your own words too), notes |
+| Sign | Draw, type or take a signature from a photo, keep it and place it |
+| Form | Fill in text fields, check boxes and choices |
+| Black out | Turns the page into a picture, so that what is covered is gone from the file |
+| Pages | Reorder, turn, delete, duplicate, blank pages, pages of other files, split, crop, page numbers and watermarks |
+| Save and convert | Make it smaller, passwords and limits on printing and copying, to pictures (PNG · JPEG), Word, text or HTML, print |
+
+A protected file asks for its password. Everything happens on this computer. Turning Word, Excel or PowerPoint files into PDF with their layout needs LibreOffice on the computer; without it only the text of a `.docx` is taken. Text of scanned pages is not recognized (no OCR).
+
 ### Device capture
 
 ![Device capture](images/en/tool-capture.webp)
@@ -327,9 +377,11 @@ Formats the browser cannot play are converted on the fly. It has a playlist (sav
 
 ![Disc burner](images/en/tool-burner.webp)
 
-Makes data discs, DVD video and audio CDs. The desktop app burns them or makes an ISO file, writes an ISO file to a disc, copies a disc to an ISO file, and erases rewritable discs. You are always asked before a disc is written.
+Makes data discs, DVD video, Blu-ray video and audio CDs. The desktop app burns them or makes an ISO file, writes an ISO file to a disc, copies a disc to an ISO file, and erases rewritable discs. You are always asked before a disc is written.
 
-**DVD menu** — pick a theme and a menu is made with a picture button for each video (or for each chapter of a single one). Change the titles, add a background picture and music, and check it in the preview. The menu button of the remote control comes back to it. A disc can also start playing at once, without a menu.
+**Blu-ray video** — makes a full HD disc for Blu-ray players: H.264 at up to 25 Mbit/s with AC-3 sound in stereo or 5.1. *Like the first video* picks the picture by itself (1080p at 24, 1080i at 25 and 29.97, 720p at 50 and 59.94 frames a second). The videos of the list are shared with *DVD video*, so the same films can go on either disc.
+
+**Disc menu** — pick a theme and a menu is made with a picture button for each video (or for each chapter of a single one). Change the titles, add a background picture and music, and check it in the preview. The menu button of the remote control comes back to it. A disc can also start playing at once, without a menu.
 
 A web browser cannot use a disc drive, so it gives you an ISO file (BIN + CUE for an audio CD).
 
@@ -405,6 +457,15 @@ This open software and these models are not part of the program; each is downloa
 | YuNet | Finding faces in the gallery | MIT |
 | SFace | Grouping faces by person | Apache-2.0 |
 | RNNoise models | AI noise removal | Not copyrighted · BSD-3-Clause |
+
+### PDF parts that come with the app
+
+| Name | Used for | License |
+| --- | --- | --- |
+| pdf.js | Showing PDFs | Apache-2.0 |
+| pdf-lib · fontkit | Writing PDFs, embedding fonts | MIT |
+| qpdf | Passwords, repairing damaged files | Apache-2.0 |
+| Nanum Gothic · Nanum Myeongjo | Korean letters in PDFs | SIL OFL 1.1 |
 
 ## The web version
 

@@ -197,4 +197,4 @@ export class Tool {
   destroy() { for (const stop of this.stops) stop(); this.stops = []; }
 }
 
-export const TOOL_ICONS = { converter: 'toolConverter', recorder: 'toolRecorder', photo: 'toolPhoto', capture: 'toolCapture', player: 'toolPlayer', burner: 'toolBurner', gallery: 'toolGallery' };
+export const TOOL_ICONS = { converter: 'toolConverter', recorder: 'toolRecorder', photo: 'toolPhoto', capture: 'toolCapture', player: 'toolPlayer', burner: 'toolBurner', pdf: 'toolPdf', gallery: 'toolGallery' };

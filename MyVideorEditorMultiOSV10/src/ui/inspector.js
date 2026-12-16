@@ -56,7 +56,8 @@ export function inspectorHtml(app) {
     project: projectTab, clip: clipTab, text: textTab, shape: shapeTab, color: colorTab, effects: effectsTab, speed: speedTab, audio: audioTab, fade: fadeTab, animation: animationTab, transition: transitionTab, chroma: chromaTab,
   }[tab](ctx);
   return `<div class="ins-head" title="${escapeHtml(title)}">${icon(clip ? TYPE_ICON[clip.type] : 'clapper')}<b>${escapeHtml(title)}</b>${clip ? `<span class="muted">${escapeHtml(`${timecode(clip.start)} · ${clip.duration.toFixed(2)} s`)}</span>` : ''}</div>
-    <nav class="ins-tabs" role="tablist">${tabs.map((id) => `<button class="ins-tab ${id === tab ? 'active' : ''}" role="tab" aria-selected="${id === tab}" data-ins-tab="${id}" title="${escapeHtml(t(`inspector.${id}Tip`))}">${icon(TAB_ICONS[id])}<span>${escapeHtml(t(`inspector.${id}`))}</span></button>`).join('')}</nav>
+    <nav class="lib-rail ins-tabs" role="tablist" aria-orientation="vertical">${tabs.map((id) => `<button class="lib-rail-item ins-tab ${id === tab ? 'active' : ''}" role="tab" aria-selected="${id === tab}" data-ins-tab="${id}" title="${escapeHtml(t(`inspector.${id}Tip`))}">${icon(TAB_ICONS[id])}<span>${escapeHtml(t(`inspector.${id}`))}</span></button>`).join('')}</nav>
+    <h3 class="ins-name">${icon(TAB_ICONS[tab])}<span>${escapeHtml(t(`inspector.${tab}`))}</span></h3>
     <div class="ins-body" data-ins="${tab}">${body}</div>`;
 }
 

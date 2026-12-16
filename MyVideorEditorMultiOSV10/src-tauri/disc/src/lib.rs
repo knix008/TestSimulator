@@ -1,8 +1,10 @@
 //! Disc images without a disc: the same code makes them in the desktop app and, as WebAssembly, in the
 //! browser. It reads through `Source` and writes through `Write`, so neither needs files.
+pub mod bd;
 pub mod data;
 pub mod dvd;
 pub mod menu;
+pub mod udf;
 #[cfg(target_arch = "wasm32")]
 mod wasm;
 
@@ -130,6 +132,10 @@ pub(crate) fn copy(source: &mut dyn Source, out: &mut dyn Write, mut report: imp
         out.write_all(&vec![0; SECTOR - over])?;
     }
     Ok(())
+}
+
+pub(crate) fn copy_zeros(out: &mut dyn Write, count: u64) -> io::Result<()> {
+    out.write_all(&vec![0; count as usize])
 }
 
 /// Seconds since 1970 as year, month, day, hour, minute, second (UTC).

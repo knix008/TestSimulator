@@ -50,6 +50,9 @@ import { TimelineView, timecode } from './ui/timeline.js';
 import { PreviewView } from './ui/preview.js';
 import { bindLibraryDrag, libraryHtml, paintPreviews, RAIL_IDS } from './ui/library.js';
 import { StockPanel } from './ui/stock.js';
+import { createPacks } from './ui/packs.js';
+import { request } from './platform/net.js';
+import { PACK_EXT } from './domain/pack-file.js';
 import { ShareController } from './ui/share.js';
 import { inspectorHtml, tabsFor } from './ui/inspector.js';
 import { createAi } from './ai/features.js';
@@ -70,6 +73,7 @@ let ai = null;
 let clipTools = null;
 /** There and back, split screen, backgrounds, levels, ready-made blocks (features/clip-more.js). */
 let moreTools = null;
+let packs = null;
 const desktop = native.isDesktop();
 const appWindow = desktop ? getCurrentWindow() : null;
 const popups = new PopupHost();
@@ -169,7 +173,8 @@ const generatedUrls = new Map();
 /** A WAV blob URL for generated music or a sound effect (made once, in a worker: a promise). */
 function generatedUrl(key) {
   if (!generatedUrls.has(key)) {
-    const [kind, id] = key.split(':');
+    const kind = key.split(':', 1)[0];
+    const id = key.slice(kind.length + 1); // an endless track's id has colons of its own
     if (kind === 'logo') generatedUrls.set(key, state.settings.brand.logo);
     else generatedUrls.set(key, synthesizeAsync(kind, id).then((audio) => (audio ? URL.createObjectURL(new Blob([encodeWav(audio.channels, audio.rate)], { type: 'audio/wav' })) : null)).catch((error) => { generatedUrls.delete(key); throw error; }));
   }
@@ -219,6 +224,11 @@ const stock = new StockPanel({
   t, notify, showError, project: () => project(), dropPayload, importBlob, clipboardWrite: native.clipboardWrite,
   render: frameThrottle(() => { if (state.settings.leftRail === 'stock' && !state.showStart) renderLibraryKeepFocus(); }),
   projectEnd: () => (project() ? projectDuration(project()) : 0),
+  form: (params) => popups.open('form', params),
+  keys: () => state.settings.services.stockKeys,
+  keepKeys: (stockKeys) => updateSettings({ services: { ...state.settings.services, stockKeys } }, { quiet: true }),
+  colour: () => state.settings.brand.colors[0] ?? '#2563eb',
+  download: desktop ? async (url) => { const got = await request({ url }, { timeout: 300 }); if (!got.ok) throw new Error(t('net.status', { status: got.status })); return new Blob([got.bytes]); } : null,
 });
 const sharing = new ShareController({
   t, desktop, popups, native, notify, showError, hasProject: () => Boolean(state.doc), savePackage: () => savePackage(), buildPackage: () => buildPackage(), exportVideo: () => run('exportVideo'),
@@ -227,11 +237,12 @@ const sharing = new ShareController({
 
 /** Redraws the library and puts the focus back in the search box when it was there (typing goes on). */
 function renderLibraryKeepFocus() {
-  const focused = document.activeElement?.matches?.('[data-stock-query]');
+  const box = ['[data-stock-query]', '[data-pack-query]'].find((sel) => document.activeElement?.matches?.(sel));
+  const focused = Boolean(box);
   const caret = focused ? document.activeElement.selectionStart : null;
   renderLibrary();
   if (!focused) return;
-  const input = root.querySelector('[data-stock-query]');
+  const input = root.querySelector(box);
   input?.focus();
   if (caret != null) input?.setSelectionRange(caret, caret);
 }
@@ -546,7 +557,7 @@ function clipOf(payload, p) {
     case 'background':
     case 'overlay': {
       // The clip keeps a copy of the generator: it keeps drawing when a custom background is changed or deleted.
-      const bg = backgroundById(payload.id) ?? customBackgroundById(s.customBackgrounds, payload.id);
+      const bg = payload.generator ? payload : backgroundById(payload.id) ?? customBackgroundById(s.customBackgrounds, payload.id);
       if (!bg) return null;
       return makeClip('background', { duration: s.imageSeconds, name: nameOf(bg, L), generator: { ...bg.generator } });
     }
@@ -576,6 +587,7 @@ function dropPayload(payload, { at = null, trackId = null } = {}) {
   if (payload.kind === 'template') return newFromTemplate(payload.id);
   if (!state.doc) newProject({ silent: true });
   if (payload.kind === 'transition') return applyTransition(payload.id, { at, trackId });
+  if (payload.kind === 'pack') return packs.use(payload.pack, payload.item, { at, trackId }).catch((error) => showError('pack.failed', error));
   if (payload.kind === 'stock') return stock.add(payload.id, { at, trackId, select: true });
   if (payload.kind === 'media') {
     const media = project().media.find((m) => m.id === payload.id);
@@ -2071,6 +2083,7 @@ function renderShell() {
     <div id="tutorial-layer"></div>`;
   bindLibraryDrag(root.querySelector('#left-panel'));
   stock.bind(root.querySelector('#left-panel'));
+  packs.bind(root.querySelector('#left-panel'));
 }
 
 let preview = null;
@@ -2236,7 +2249,7 @@ function renderInspector() {
   if (styles) { styles.scrollTop = styleScroll; paintPreviews(styles, { language: lang() }); }
   const body = panel.querySelector('.ins-body');
   if (body) body.scrollTop = scroll;
-  panel.insertAdjacentHTML('afterbegin', panelButton('rightPanel'));
+  panel.querySelector('.ins-tabs')?.insertAdjacentHTML('afterbegin', `${panelButton('rightPanel')}<span class="lib-rail-sep" aria-hidden="true"></span>`);
 }
 
 // ───────────────────────── status bar
@@ -2906,6 +2919,10 @@ function closeDocFrames() {
 
 async function handleDroppedPaths(paths, place = null) {
   if (toolView()) return toolView().drop(paths.map(sourceOf));
+  const papers = paths.filter((p) => extensionOf(p) === 'pdf');
+  if (papers.length) { await openTool('pdf', { sources: papers.map(sourceOf) }); paths = paths.filter((p) => !papers.includes(p)); if (!paths.length) return undefined; }
+  const kits = paths.filter((p) => extensionOf(p) === PACK_EXT);
+  if (kits.length) { await packs.openSources(kits.map(sourceOf)); paths = paths.filter((p) => !kits.includes(p)); if (!paths.length) return undefined; }
   const projects = paths.filter((p) => isProjectName(baseName(p)));
   const media = paths.filter((p) => mediaKindOf(baseName(p)));
   const captions = paths.filter((p) => ['srt', 'vtt'].includes(extensionOf(p)));
@@ -2925,6 +2942,10 @@ async function handleDroppedPaths(paths, place = null) {
 
 async function handleDroppedFiles(files) {
   if (toolView()) return toolView().drop(files.map(sourceOf));
+  const papers = files.filter((f) => extensionOf(f.name) === 'pdf');
+  if (papers.length) { await openTool('pdf', { sources: papers.map(sourceOf) }); files = files.filter((f) => !papers.includes(f)); if (!files.length) return undefined; }
+  const kits = files.filter((f) => extensionOf(f.name) === PACK_EXT);
+  if (kits.length) { await packs.openSources(kits.map(sourceOf)); files = files.filter((f) => !kits.includes(f)); if (!files.length) return undefined; }
   const projects = files.filter((f) => isProjectName(f.name));
   const media = files.filter((f) => mediaKindOf(f.name, f.type));
   const captions = files.filter((f) => ['srt', 'vtt'].includes(extensionOf(f.name)));
@@ -3408,6 +3429,7 @@ const appApi = {
   finishMove,
   dropPayload,
   stock,
+  get packs() { return packs; },
   dropFiles,
   toggleTrack,
   addTrack: () => addTrackCommand('visual'),
@@ -3456,6 +3478,10 @@ moreTools = createMoreTools(appApi, {
   framePainter: (media, url) => ai.framePainter(media, url), clipSound, importBlob, replaceSound, removeSilence,
   importPicture: async () => (await importMediaDialog('all')).find((m) => m.kind === 'image' || m.kind === 'video') ?? null,
 }, clipTools);
+packs = createPacks(appApi, {
+  importBlob, saveBytes, addBlock: (block, at) => moreTools.addReadyBlock(block, at),
+  render: frameThrottle(() => { if (state.settings.leftRail === 'packs' && !state.showStart) renderLibraryKeepFocus(); }),
+});
 Object.assign(commands, clipTools.commands, moreTools.commands);
 Object.defineProperty(appState, 'blade', { get: () => Boolean(state.blade) });
 // The start page reads app.state.recent / recentDirs (shared with UMLMaker's page).

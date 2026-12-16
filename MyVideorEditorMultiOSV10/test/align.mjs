@@ -96,7 +96,9 @@ export function alignmentProblems(selector) {
     for (const b of buttons) {
       const r = box.get(b);
       const mid = (r.top + r.bottom) / 2;
-      if (b.scrollWidth > b.clientWidth + 1) out.push(`${where}: "${name(b)}" is cut off`);
+      // A mark drawn beside the button on purpose (the bar of the open icon on the right rail) is not its text.
+      const beside = Math.max(0, -parseFloat(getComputedStyle(b, '::before').right) || 0);
+      if (b.scrollWidth > b.clientWidth + beside + 1) out.push(`${where}: "${name(b)}" is cut off`);
       // Not hidden, wholly or in part, by a scrolling or clipping box around it.
       // A tab strip scrolls sideways on purpose (its ‹ › show the rest).
       if (!b.closest('.tab-strip')) for (let e = b.parentElement; e && e !== document.body; e = e.parentElement) {

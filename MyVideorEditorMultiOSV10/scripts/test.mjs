@@ -98,9 +98,11 @@ const RUN = {
     const { cases: services } = await import('../test/e2e/services.suite.mjs');
     const { cases: recorder } = await import('../test/e2e/recorder.suite.mjs');
     const { cases: burner } = await import('../test/e2e/burner.suite.mjs');
+    const { cases: pdf } = await import('../test/e2e/pdf.suite.mjs');
+    const { cases: packs } = await import('../test/e2e/packs.suite.mjs');
     const { cases: people } = await import('../test/e2e/people.suite.mjs');
     const { cases: upload } = await import('../test/e2e/upload.suite.mjs');
-    await cases('web', new WebApp(), [...list, ...tools, ...clips, ...services, ...recorder, ...burner, ...people, ...upload].filter((x) => !x.desktopOnly));
+    await cases('web', new WebApp(), [...list, ...tools, ...clips, ...services, ...recorder, ...burner, ...pdf, ...packs, ...people, ...upload].filter((x) => !x.desktopOnly));
   },
   async desktop() {
     tauri(['build', '--debug', '--no-bundle'], { env: { CARGO_TARGET_DIR: at('src-tauri', 'target', 'e2e') } });

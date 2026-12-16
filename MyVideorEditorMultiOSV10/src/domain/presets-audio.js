@@ -200,7 +200,18 @@ export const SOUND_CATEGORIES = SOUND_GROUPS.map((g) => ({ id: g.id, ko: g.ko, e
 const MUSIC_INDEX = new Map(MUSIC_CATEGORIES.flatMap((c) => c.items.map((m) => [m.id, m])));
 const SOUND_INDEX = new Map(SOUND_CATEGORIES.flatMap((c) => c.items.map((s) => [s.id, s])));
 
-export const musicById = (id) => MUSIC_INDEX.get(id) ?? null;
+/** A track outside the list, "new:<genre>:<any name>": the same name always gives the same music (asset packs). */
+function newTrack(id) {
+  const [, genreId, seed] = /^new:([a-z]+):([\w-]{1,60})$/.exec(id) ?? [];
+  const genre = GENRES.find((g) => g.id === genreId);
+  if (!genre || !seed) return null;
+  const r = stream(id);
+  for (let i = 0; i < 5; i += 1) r();
+  const take = (list) => list[Math.floor(r() * list.length)];
+  const [[aKo, aEn], [nKo, nEn]] = [take(genre.adj), take(genre.noun)];
+  return { id, ko: `${aKo} ${nKo}`, en: `${aEn} ${nEn}`, genre: genre.id, category: genre.id, bpm: Math.round(genre.bpm[0] + r() * (genre.bpm[1] - genre.bpm[0])), key: take(KEYS), mood: r() < genre.minor ? 'minor' : 'major', seconds: take(genre.lengths) };
+}
+export const musicById = (id) => MUSIC_INDEX.get(id) ?? newTrack(String(id));
 export const soundById = (id) => SOUND_INDEX.get(id) ?? null;
 export const ALL_MUSIC = [...MUSIC_INDEX.values()];
 export const ALL_SOUNDS = [...SOUND_INDEX.values()];

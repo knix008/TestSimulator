@@ -101,3 +101,39 @@ test('credits: lines, tooltips, kept by the project', () => {
   assert.equal(p.media[2].credit, null);
   assert.equal(projectCredits(p).length, 1);
 });
+
+test('drawings, icons and sound effects are searched in the open collections', async () => {
+  const { searchStock, iconColour, iconsUrl } = await import('../../src/media/stock.js');
+  assert.match(catalogueUrl('illustration', 'cat'), /\/images\/.*category=illustration/);
+  assert.match(catalogueUrl('sound', 'whoosh'), /\/audio\/.*source=freesound.*length=shortest/);
+  assert.equal(fromCatalogue('sound', { results: [{ id: 1, url: 'https://x.org/a.mp3' }] })[0].kind, 'audio');
+  const json = { icons: ['mdi:heart', 'emoji:cat', 'bad id:<x>'], collections: { mdi: { name: 'M', palette: false, license: { title: 'Apache 2.0' }, author: { name: 'P' } }, emoji: { palette: true } } };
+  const { items } = await searchStock('icon', 'heart', { fetch: async (url) => { assert.equal(url, iconsUrl('heart')); return { ok: true, status: 200, json: async () => json }; } });
+  assert.deepEqual(items.map((i) => i.title), ['heart', 'cat']);
+  assert.match(iconColour(items[0], '#ff0000').url, /color=%23ff0000/);
+  assert.equal(iconColour(items[1], '#ff0000').url, items[1].url);
+  assert.equal(items[0].credit.license, 'Apache 2.0');
+});
+
+test('libraries with a key of the user: the key goes along, their answers become items, a wrong key is told', async () => {
+  const { PROVIDERS, searchStock } = await import('../../src/media/stock.js');
+  const answers = {
+    pexels: [['image', { total_results: 40, photos: [{ id: 1, width: 10, height: 5, alt: 'Sea', photographer: 'A', url: 'https://p/1', src: { original: 'https://i/1.jpg', large2x: 'https://i/1b.jpg', medium: 'https://i/1m.jpg' } }] }],
+      ['video', { total_results: 1, videos: [{ id: 2, url: 'https://www.pexels.com/video/blue-sea-123/', duration: 9, user: { name: 'B' }, video_files: [{ file_type: 'video/mp4', height: 2160, link: 'https://v/4k.mp4' }, { file_type: 'video/mp4', height: 1080, link: 'https://v/hd.mp4' }] }] }]],
+    pixabay: [['illustration', { totalHits: 3, hits: [{ id: 3, tags: 'cat, pet', largeImageURL: 'https://c/3.png', user: 'C' }] }], ['video', { totalHits: 30, hits: [{ id: 4, tags: 'sea', duration: 7, videos: { large: { url: '' }, medium: { url: 'https://c/m.mp4', height: 1080 }, tiny: { url: 'https://c/t.mp4', height: 360 } } }] }]],
+  };
+  for (const [source, list] of Object.entries(answers)) {
+    for (const [kind, json] of list) {
+      assert.ok(PROVIDERS[source].kinds.includes(kind));
+      let asked;
+      const fetch = async (url, options) => { asked = `${url} ${JSON.stringify(options.headers)}`; return { ok: true, status: 200, json: async () => json }; };
+      const { items } = await searchStock(kind, 'sea', { source, key: 'K123', fetch });
+      assert.match(asked, /K123/);
+      assert.equal(items.length, 1, `${source} ${kind}`);
+      assert.ok(items[0].url && items[0].title && items[0].credit.license, `${source} ${kind}`);
+      if (kind === 'video') assert.match(items[0].url, /hd|\/m\.mp4/);
+    }
+  }
+  await assert.rejects(searchStock('image', 'x', { source: 'pexels', key: 'no', fetch: async () => ({ ok: false, status: 401 }) }), { code: 'stock.badKey' });
+  await assert.rejects(searchStock('image', 'x', { source: 'pixabay', key: 'no', fetch: async () => ({ ok: false, status: 400 }) }), { code: 'stock.badKey' });
+});

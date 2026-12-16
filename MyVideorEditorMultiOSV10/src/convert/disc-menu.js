@@ -1,5 +1,5 @@
-// The menu of a DVD: what its pages hold, where the buttons are, and how it looks. The disc's picture is
-// 720 wide with pixels that are not square; a page is drawn as it looks on the screen, then squeezed.
+// The menu of a DVD or Blu-ray disc: what its pages hold, where the buttons are, and how it looks. A DVD's
+// picture is 720 wide with pixels that are not square; a page is drawn as it looks on the screen, then squeezed.
 export const MENU_THEMES = {
   night: { from: '#0f1f3d', to: '#2b2f77', text: '#ffffff', card: '#ffffff1f', line: '#7dd3fc' },
   ember: { from: '#3b0d0c', to: '#a63c06', text: '#fff7ed', card: '#ffffff1f', line: '#fdba74' },
@@ -15,9 +15,10 @@ const step = (minutes, pal) => { const unit = pal ? 0.6 : 0.5005; return Math.ce
 /** How the page looks on the screen, in square pixels. */
 export const menuSize = (pal, wide) => (pal ? { width: wide ? 1024 : 768, height: 576 } : { width: wide ? 854 : 640, height: 480 });
 
-/** The chapters of a title of `seconds` (as disc/src/dvd.rs cuts them): their start times. */
-export function chapterTimes(seconds, minutes, pal, videos = 1) {
+/** The chapters of a title of `seconds` (as disc/src/dvd.rs and bd.rs cut them): their start times. */
+export function chapterTimes(seconds, minutes, pal, videos = 1, bluray = false) {
   if (!minutes) return [0];
+  if (bluray) return Array.from({ length: Math.max(1, Math.ceil((seconds - 5) / (minutes * 60))) }, (_, i) => i * minutes * 60);
   let wide = minutes;
   while (seconds / (wide * 60) + videos > 98) wide += 1;
   const each = step(wide, pal);
@@ -29,11 +30,11 @@ export function chapterTimes(seconds, minutes, pal, videos = 1) {
  * What can be chosen: the videos (titles 2 …; title 1 plays them all), or the scenes of a single one.
  * `videos`: [{ name, seconds }]. Answers [{ title, chapter, name, video, at }].
  */
-export function menuEntries(videos, { minutes = 0, pal = false, sceneName = (n) => `${n}` } = {}) {
+export function menuEntries(videos, { minutes = 0, pal = false, bluray = false, sceneName = (n) => `${n}` } = {}) {
   if (videos.length > 1) return videos.slice(0, 98).map((v, i) => ({ title: i + 2, chapter: 1, name: v.name, video: i, at: Math.min(v.seconds * 0.15, 20) }));
   const [video] = videos;
   if (!video) return [];
-  const times = chapterTimes(video.seconds, minutes, pal);
+  const times = chapterTimes(video.seconds, minutes, pal, 1, bluray);
   if (times.length < 2) return [{ title: 1, chapter: 1, name: video.name, video: 0, at: Math.min(video.seconds * 0.15, 20) }];
   return times.map((at, i) => ({ title: 1, chapter: i + 1, name: sceneName(i + 1), video: 0, at: at + 2 }));
 }
@@ -72,14 +73,15 @@ export function menuPages(entries, { width, height }) {
   });
 }
 
-/** The buttons as the disc keeps them: in its own pixels, on even places, with the frame around. */
-export function discButtons(page, { width, height }) {
+/** The buttons as the disc keeps them: in its own pixels (`across` in a line), on even places, with the frame around. */
+export function discButtons(page, { width, height }, across = 720) {
   const even = (n) => Math.round(n / 2) * 2;
-  const squeeze = 720 / width;
+  const squeeze = across / width;
+  const m = Math.round((8 * height) / 576);
   return page.buttons.map((b) => {
-    const x = Math.max(0, even((b.x - 8) * squeeze));
-    const y = Math.max(0, even(b.y - 8));
-    return [x, y, Math.min(720, even((b.x + b.w + 8) * squeeze)) - x, Math.min(height, even(b.y + b.h + 8)) - y, ...b.to];
+    const x = Math.max(0, even((b.x - m) * squeeze));
+    const y = Math.max(0, even(b.y - m));
+    return [x, y, Math.min(across, even((b.x + b.w + m) * squeeze)) - x, Math.min(height, even(b.y + b.h + m)) - y, ...b.to];
   });
 }
 

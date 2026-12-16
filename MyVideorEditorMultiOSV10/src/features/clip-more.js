@@ -318,12 +318,13 @@ export function createMoreTools(app, extra, tools) {
 
   // ───────────────────────── ready-made blocks
 
+  /** `id`: a ready-made block, or a block already made ({ duration, clips with layers }: asset packs). */
   function addReadyBlock(id, at = null) {
     if (!app.project()) app.newProject({ silent: true });
     const p = app.project();
     const chosen = clips().filter((c) => c.mediaId).map((c) => mediaOf(p, c));
     const media = (chosen.length ? chosen : p.media).filter((m) => m && (m.kind === 'image' || m.kind === 'video'));
-    const block = makeReadyBlock(id, { language: app.language(), width: p.width, height: p.height, media });
+    const block = typeof id === 'object' ? id : makeReadyBlock(id, { language: app.language(), width: p.width, height: p.height, media });
     const full = block.clips.some((c) => c.layer === 0);
     app.apply('op.block', (proj) => {
       const start = at ?? Math.min(app.time(), projectDuration(proj));
