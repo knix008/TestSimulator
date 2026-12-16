@@ -13,8 +13,10 @@ import { openPopout, measure, fitPopout } from '../lib/popout.js';
 // program's window. The main window is disabled while it is open, as the
 // backdrop did. In the browser it stays an in-page dialog.
 export default function Modal(props) {
-  const { open, windowName } = props;
+  const { open, windowName, host } = props;
   if (!open) return null;
+  // The page is already a window made for this dialog (GuidePrint.jsx).
+  if (host) return <ModalPanel {...props} />;
   if (windowName) return <WindowedModal {...props} />;
   return <InPageModal {...props} />;
 }

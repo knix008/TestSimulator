@@ -17,6 +17,14 @@ use tauri::{AppHandle, Emitter, LogicalPosition, LogicalSize, Manager, Url, Webv
 
 pub const MENU: &str = "popout-menu";
 const DIALOG_PREFIX: &str = "dialog-";
+/// The guide's print window: owned by the guide, not by the main window, which
+/// it neither disables nor brings forward. lib.rs builds it.
+pub const GUIDE_PRINT: &str = "dialog-guide-print";
+
+/// The window a pop-out belongs to.
+pub fn owner_label(label: &str) -> &'static str {
+  if label == GUIDE_PRINT { crate::GUIDE } else { crate::MAIN }
+}
 
 /// The window label for `about:blank#<fragment>`, or None for anything the
 /// page is not allowed to open this way.
@@ -29,7 +37,7 @@ pub fn popout_label(fragment: Option<&str>) -> Option<String> {
     return Some(MENU.to_string());
   }
   let name = f.strip_prefix(DIALOG_PREFIX)?;
-  (!name.is_empty()).then(|| f.to_string())
+  (!name.is_empty() && f != GUIDE_PRINT).then(|| f.to_string())
 }
 
 pub fn is_popout(label: &str) -> bool {
@@ -177,7 +185,7 @@ pub fn popout_show(app: AppHandle, opts: PlaceOpts) -> bool {
     return false;
   }
   let Some(window) = app.get_webview_window(&opts.label) else { return false };
-  let main = app.get_webview_window(crate::MAIN);
+  let main = app.get_webview_window(owner_label(&opts.label));
   let (w, h) = (opts.width.round().max(40.0), opts.height.round().max(24.0));
   set_client_size(&window, w, h);
   if opts.resize_only {
@@ -187,7 +195,7 @@ pub fn popout_show(app: AppHandle, opts: PlaceOpts) -> bool {
   let (x, y) = match (opts.x, opts.y) {
     (Some(x), Some(y)) if x.is_finite() && y.is_finite() => (x, y),
     _ => {
-      // Centred over the main window's client area.
+      // Centred over its owner's client area.
       let centre = main.as_ref().and_then(|m| {
         let ms = m.scale_factor().ok()?;
         let p = m.inner_position().ok()?.to_logical::<f64>(ms);
@@ -240,9 +248,12 @@ pub fn closed(app: &AppHandle, label: &str) {
   if !label.starts_with(DIALOG_PREFIX) {
     return;
   }
-  if let Some(m) = app.get_webview_window(crate::MAIN) {
+  if let Some(m) = app.get_webview_window(owner_label(label)) {
     let _ = m.set_enabled(true);
     let _ = m.set_focus();
+  }
+  if label == GUIDE_PRINT {
+    return;
   }
   // The page drops its dialog state when the window went some other way.
   let _ = app.emit_to(crate::MAIN, "popout-closed", label);
@@ -257,6 +268,10 @@ mod tests {
     assert_eq!(popout_label(Some("menu")).as_deref(), Some(MENU));
     assert_eq!(popout_label(Some("dialog-settings")).as_deref(), Some("dialog-settings"));
     assert_eq!(popout_label(Some("dialog-")), None);
+    // Built by the host for the guide, never by window.open.
+    assert_eq!(popout_label(Some(GUIDE_PRINT)), None);
+    assert_eq!(owner_label(GUIDE_PRINT), crate::GUIDE);
+    assert_eq!(owner_label("dialog-print"), crate::MAIN);
     assert_eq!(popout_label(Some("other")), None);
     assert_eq!(popout_label(Some("dialog-a/b")), None);
     assert_eq!(popout_label(None), None);

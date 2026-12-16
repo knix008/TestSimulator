@@ -410,7 +410,10 @@ PDF 저장을 권합니다 (`win_force_close` 로만 실제로 닫힙니다).
   가지며, `App.css` 의 `--ic-*` 변수가 색을 줍니다. `applyTheme()` 가 `<html data-theme-kind="dark|light">` 를 붙여 밝은 테마에서는 더 진한 색조로 바꾸고,
   강조색 배경 위에서는 글자색을 씁니다. 창 버튼 · 작은 표시는 일부러 글자색이고 국기는 원래 색입니다([test/icon-colors.test.jsx](test/icon-colors.test.jsx)).
 * **설명서 맨 위 막대** — [doc/guide.js](doc/guide.js) 가 두 설명서에 같은 막대를 넣습니다: 글자 크기(`aA − 16px +`, 12~24px, localStorage 에 기억 —
-  설명서의 모든 크기가 rem 이라 루트 글자 크기 하나로 함께 바뀜)와 국기 + 언어 이름의 **한국어 · English** 버튼, 그리고 **인쇄**(`window.print()`, 인쇄용 스타일은 같은 파일의 `PRINT_CSS`; macOS 는 호스트 명령이라 `capabilities/guide.json` 이 허용). 그림은 [doc/images/](doc/images/) 에 있고,
+  설명서의 모든 크기가 rem 이라 루트 글자 크기 하나로 함께 바뀜)와 국기 + 언어 이름의 **한국어 · English** 버튼, 그리고 **인쇄**.
+* **설명서 인쇄** — 버튼은 `win_open_guide_print` 를 부르고, 호스트는 `index.html` 을 `dialog-guide-print` 창으로 엽니다. 소유 창이 메인이 아니라 **설명서 창**이라(`popout::owner_label`) 메인 창을 앞으로 부르지도, 막지도 않습니다.
+  그 안의 [GuidePrint.jsx](src/components/GuidePrint.jsx) 가 책과 같은 `PrintDialog` 를 쓰고, 내용만 [guide-doc.js](src/lib/guide-doc.js) 가 설명서를 쪽으로 나눈 문서(`openHtmlPages`)로 바꿉니다. 인쇄 설정은 localStorage 의 `storage` 이벤트로 메인 페이지에 넘깁니다.
+  웹 판은 같은 화면을 `index.html?popup=guide-print` 새 창으로 열고, 파일로 직접 연 설명서는 브라우저 인쇄(`PRINT_CSS`)를 씁니다. 그림은 [doc/images/](doc/images/) 에 있고,
   데스크톱 앱을 CDP 로 몰아 샘플 책으로 찍은 것입니다.
 
 ## 7.6 테마 목록이 창 밖으로 나가는 이유

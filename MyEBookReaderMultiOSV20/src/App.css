@@ -1383,6 +1383,8 @@ html.popout-dialog .modal {
 }
 html.popout-dialog .modal-head { -webkit-app-region: drag; app-region: drag; cursor: default; }
 html.popout-dialog .modal-head button { -webkit-app-region: no-drag; app-region: no-drag; }
+/* The guide's print window is a page of its own, not a portal of the app's. */
+html.guide-print #root { display: block; height: auto; }
 /* The context menu in its own window: the window is exactly the menu. */
 html.popout-menu, html.popout-menu body { margin: 0; padding: 0; overflow: hidden; background: var(--panel); }
 html.popout-menu .popout-root { display: inline-block; }

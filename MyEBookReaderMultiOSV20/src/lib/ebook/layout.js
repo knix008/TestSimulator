@@ -33,7 +33,8 @@ export function clampFontSize(n) {
 export function stepFontSize(current, dir) {
   return clampFontSize(clampFontSize(current) + (dir < 0 ? -FONT_SIZE_STEP : FONT_SIZE_STEP));
 }
-const STEP = BOX_WIDTH + COLUMN_GAP;
+// What the CSS below gives a border or a shade.
+const BOXED = 'hr, td, th, blockquote, pre';
 
 export const BOOK_FONT = "Georgia, 'Noto Serif KR', 'Nanum Myeongjo', Batang, 'AppleMyungjo', 'Noto Serif CJK JP', serif";
 export const MONO_FONT = "Consolas, 'D2Coding', 'Noto Sans Mono CJK KR', Menlo, monospace";
@@ -209,12 +210,20 @@ function codePoints(text) {
  * Lays one chapter out and measures it into pages.
  *
  * @param {string} html  sanitized chapter markup
+ * @param {object} options
+ *   - `fontSize`
+ *   - `box`       { width, height, pad }: a text box of that size with `pad` round
+ *                 it, for a text that is not a book (the program guide)
+ *   - `className`, `css`  its own look on top of the book's
+ *   - `boxes`     the elements whose borders and shading are drawn
  * @returns {Promise<{ pages: Array, anchors: Map<string, {page:number, y:number}> }>}
  *   `pages[i]` is { words, images, boxes, links }, in page coordinates
  *   (top-left origin, MARGIN included); `anchors` maps an element id to the
  *   page (index within this chapter) and y it sits at.
  */
-export async function layoutChapter(html, { fontSize = DEFAULT_FONT_SIZE } = {}) {
+export async function layoutChapter(html, {
+  fontSize = DEFAULT_FONT_SIZE, box = null, className = '', css = '', boxes = BOXED,
+} = {}) {
   ensureStyle();
   const host = document.createElement('div');
   host.className = 'ebk-flow';
@@ -222,19 +231,34 @@ export async function layoutChapter(html, { fontSize = DEFAULT_FONT_SIZE } = {})
   // Everything else in the book is sized in em, so this one number scales
   // headings, code and captions with it.
   host.style.fontSize = `${clampFontSize(fontSize)}px`;
+  if (className) host.classList.add(className);
+  if (box) {
+    host.style.width = `${box.width}px`;
+    host.style.height = `${box.height}px`;
+    host.style.columnWidth = `${box.width}px`;
+  }
+  let look = null;
+  if (css) {
+    look = document.createElement('style');
+    look.textContent = css;
+    document.head.append(look);
+  }
   host.innerHTML = html || '';
   writeListMarkers(host);
   document.body.append(host);
   try {
     await settleImages(host);
     try { await document.fonts?.ready; } catch { /* the fallback fonts measure fine */ }
-    return measure(host);
+    return measure(host, {
+      step: (box ? box.width : BOX_WIDTH) + COLUMN_GAP, left: box ? box.pad : MARGIN.left, top: box ? box.pad : MARGIN.top, boxes,
+    });
   } finally {
     host.remove();
+    look?.remove();
   }
 }
 
-function measure(host) {
+function measure(host, { step: STEP, left, top, boxes }) {
   const origin = host.getBoundingClientRect();
   const pageCount = Math.max(1, Math.round((host.scrollWidth + COLUMN_GAP) / STEP));
   const pages = Array.from({ length: pageCount }, () => ({ words: [], images: [], boxes: [], links: [] }));
@@ -246,8 +270,8 @@ function measure(host) {
     const p = Math.min(pageCount - 1, Math.max(0, Math.floor((x + COLUMN_GAP / 2) / STEP)));
     return {
       p,
-      x: x - p * STEP + MARGIN.left,
-      y: r.top - origin.top + MARGIN.top,
+      x: x - p * STEP + left,
+      y: r.top - origin.top + top,
       w: r.width,
       h: r.height,
     };
@@ -319,8 +343,8 @@ function measure(host) {
     pages[at.p].images.push({ img, src: img.currentSrc || img.src, x: at.x, y: at.y, w: at.w, h: at.h });
   }
 
-  // ── Rules, cell borders and shaded blocks (the only ones the CSS above draws) ──
-  for (const el of host.querySelectorAll('hr, td, th, blockquote, pre')) {
+  // ── Rules, cell borders and shaded blocks (`boxes`: the only ones its CSS draws) ──
+  for (const el of host.querySelectorAll(boxes)) {
     const cs = getComputedStyle(el);
     const sides = ['Top', 'Right', 'Bottom', 'Left'].map((side) => ({
       side,

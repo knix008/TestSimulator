@@ -22,7 +22,8 @@ describe('bridge ↔ host commands', () => {
   const handlerBlock = hostSrc.slice(hostSrc.indexOf('generate_handler!['), hostSrc.indexOf('])', hostSrc.indexOf('generate_handler![')));
   const registered = new Set(matches(handlerBlock, /^\s*(?:[a-z_]+::)?([a-z_]+),?\s*$/gm));
   const defined = new Set(matches(hostSrc, /#\[tauri::command\]\s*(?:pub\s+)?(?:async\s+)?fn\s+([a-z_]+)/g));
-  const called = new Set(matches(bridgeSrc, /call\('([a-z_]+)'/g));
+  // The guide is a plain page without the bridge: its one command is called there.
+  const called = new Set([...matches(bridgeSrc, /call\('([a-z_]+)'/g), ...matches(read('doc', 'guide.js'), /host\.invoke\('([a-z_]+)'/g)]);
 
   it('registers every command it defines', () => {
     expect([...defined].filter((c) => !registered.has(c))).toEqual([]);

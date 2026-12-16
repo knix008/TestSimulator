@@ -26,7 +26,7 @@
   var PRINT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#7c83f0" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
     + '<path d="M7 9V4h10v5"/><path d="M7 18H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1"/></svg>';
 
-  // On paper: the text alone, dark on white whatever the theme (theme.js sets
+  // When the browser itself prints it, on paper: the text alone, dark on white whatever the theme (theme.js sets
   // the colours on the root element, hence !important), pictures kept whole.
   var PRINT_CSS = '@media print {'
     + ' @page { margin: 14mm; }'
@@ -61,6 +61,8 @@
     + '.guide-top .gt-size { min-width: 52px; text-align: center; font-variant-numeric: tabular-nums; color: var(--text); }'
     + '.guide-top a.gt-lang.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }'
     + '.guide-top .flag { border-radius: 3px; flex: none; }'
+    + '.guide-notice { position: fixed; right: 20px; bottom: 20px; z-index: 30; padding: 10px 16px; border-radius: 10px; font-size: 14px;'
+    + '  background: var(--panel); color: var(--text); border: 1px solid var(--accent); box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); }'
     + '.guide-top .gt-sep { width: 1px; height: 26px; background: var(--border); }'
     + 'nav { top: var(--gt-h) !important; height: calc(100vh - var(--gt-h)) !important; }'
     + 'h2, h3 { scroll-margin-top: calc(var(--gt-h) + 12px) !important; }'
@@ -85,6 +87,44 @@
   }
 
   applySize(readSize());
+
+  // Print: the app's own print window with this guide in it, in a window of
+  // its own. Opened as a plain file there is no app: the browser prints it.
+  var NOTICE_KEY = 'myebookreader-guide-notice';
+
+  function currentSection() {
+    var at = '';
+    Array.prototype.forEach.call(document.querySelectorAll('h2[id]'), function (h) {
+      if (h.getBoundingClientRect().top < window.innerHeight / 3) at = h.id;
+    });
+    return at;
+  }
+
+  function printGuide() {
+    var page = document.documentElement.lang === 'en' ? 'Guide.en.html' : 'Guide.html';
+    var host = window.__TAURI_INTERNALS__;
+    if (host && host.invoke) {
+      host.invoke('win_open_guide_print', { page: page, at: currentSection() }).catch(function () { window.print(); });
+      return;
+    }
+    if (!/^https?:$/.test(location.protocol)) { window.print(); return; }
+    var url = new URL('../index.html', location.href);
+    url.search = '?popup=guide-print&page=' + page + '&at=' + encodeURIComponent(currentSection());
+    if (!window.open(url.href, 'myebookreader-guide-print', 'popup=yes,width=960,height=900')) window.print();
+  }
+
+  // "Sent 20 pages to …", from the print window as it closes.
+  function showNotice(value) {
+    var text = '';
+    try { text = JSON.parse(value).text; } catch (e) { return; }
+    if (!text) return;
+    var el = document.createElement('div');
+    el.className = 'guide-notice';
+    el.setAttribute('role', 'status');
+    el.textContent = text;
+    document.body.appendChild(el);
+    setTimeout(function () { el.remove(); }, 4000);
+  }
 
   function build() {
     var ko = document.documentElement.lang !== 'en';
@@ -126,7 +166,10 @@
       plus.disabled = v >= MAX;
     }
     show(readSize());
-    bar.querySelector('[data-guide-print]').addEventListener('click', function () { window.print(); });
+    bar.querySelector('[data-guide-print]').addEventListener('click', printGuide);
+    window.addEventListener('keydown', function (e) {
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'p') { e.preventDefault(); printGuide(); }
+    });
     bar.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-step]');
       if (!b) return;
@@ -137,6 +180,7 @@
     });
     // The other guide window (or tab) follows a change made in this one.
     window.addEventListener('storage', function (e) {
+      if (e.key === NOTICE_KEY) { showNotice(e.newValue); return; }
       if (e.key !== FONT_KEY) return;
       var v = readSize();
       applySize(v);

@@ -1,7 +1,7 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "guide",
-  "description": "The program guide's window: only printing, which macOS does through the host (window.print() is a command there).",
-  "windows": ["doc-guide"],
-  "permissions": ["core:webview:allow-print"]
+  "description": "The program guide's print window (src/components/GuidePrint.jsx): event listening, as in the main window, and window.print(), which on macOS is a command of the host.",
+  "windows": ["dialog-guide-print"],
+  "permissions": ["core:event:default", "core:webview:allow-print"]
 }

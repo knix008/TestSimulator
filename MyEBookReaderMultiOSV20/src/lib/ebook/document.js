@@ -265,6 +265,24 @@ export async function openPictureFolderDocument({ name = '', path = '', pages = 
 }
 
 /**
+ * Trusted markup of the program's own (its guide) as a document of pages the
+ * size of `box` ({ width, height, pad }). Options as in layoutChapter. `pageOfAnchor(id)` is the page number an
+ * element landed on (1 when there is none).
+ */
+export async function openHtmlPages({ html, title = '', language = '', box, ...look }) {
+  const laid = await layoutChapter(html, { box, ...look });
+  let keep = laid.pages.length;
+  while (keep > 1 && isBlankPage(laid.pages[keep - 1])) keep -= 1;
+  const pages = laid.pages.slice(0, keep).map((p) => ({
+    kind: 'flow', width: box.width + box.pad * 2, height: box.height + box.pad * 2, section: 0, ...p,
+  }));
+  const book = { format: 'html', reflowable: true, meta: { title, language }, toc: [], sectionCount: 1, sections: [], destroy() {} };
+  const doc = makeDocument(book, { pages, sectionStart: [0], anchors: new Map() });
+  doc.pageOfAnchor = (id) => Math.min(keep, (laid.anchors.get(id)?.page || 0) + 1);
+  return doc;
+}
+
+/**
  * The same place in the book after it was laid out again (a new font size):
  * the chapter, and how far through it, carry over; the page number does not.
  */

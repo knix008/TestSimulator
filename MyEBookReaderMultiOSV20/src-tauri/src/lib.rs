@@ -1020,6 +1020,40 @@ async fn win_open_guide(app: AppHandle, page: String) -> Result<bool, String> {
   Ok(true)
 }
 
+/// The guide's Print button: the app's print window with the guide in it
+/// (src/components/GuidePrint.jsx), a page of its own owned by the guide's
+/// window. It shows itself (popout_show) once its pages are laid out. `at` is
+/// the heading being read, for "current page".
+#[tauri::command]
+async fn win_open_guide_print(app: AppHandle, page: String, at: String) -> Result<bool, String> {
+  if let Some(w) = app.get_webview_window(popout::GUIDE_PRINT) {
+    let _ = w.set_focus();
+    return Ok(true);
+  }
+  let Some(guide) = app.get_webview_window(GUIDE) else { return Ok(false) };
+  let init = format!(
+    "window.__MYPDF_POPUP__ = {};",
+    json!({ "kind": "guide-print", "page": guide_page(&page), "at": at })
+  );
+  WebviewWindowBuilder::new(&app, popout::GUIDE_PRINT, WebviewUrl::App("index.html".into()))
+    .initialization_script(&init)
+    .title("MyEBookReader")
+    .inner_size(940.0, 863.0)
+    .decorations(false)
+    .resizable(false)
+    .maximizable(false)
+    .minimizable(false)
+    .skip_taskbar(true)
+    .shadow(true)
+    .visible(false)
+    .background_color(tauri::window::Color(20, 16, 15, 255))
+    .parent(&guide)
+    .map_err(err)?
+    .build()
+    .map_err(err)?;
+  Ok(true)
+}
+
 /// The app's theme changed: the guide's native title bar follows it (its page
 /// follows the palette the main page publishes to localStorage).
 #[tauri::command]
@@ -1226,6 +1260,7 @@ pub fn run() {
       popout::popout_close,
       win_pick_theme,
       win_open_guide,
+      win_open_guide_print,
       win_set_theme_kind,
     ])
     .build(tauri::generate_context!())

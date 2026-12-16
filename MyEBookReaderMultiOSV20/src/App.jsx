@@ -45,7 +45,7 @@ import {
 } from './lib/platform.js';
 import { namedActionPage } from './lib/nav.js';
 import {
-  loadSettings, persistSettings, DEFAULT_SETTINGS, addRecentFile, removeRecentFile,
+  loadSettings, persistSettings, PRINT_SETTINGS_KEY, withPrintSettings, DEFAULT_SETTINGS, addRecentFile, removeRecentFile,
   clampSidebarWidth, clampInfoPanelWidth, openDefaultDir,
   addRecentDir, applyFontSettings, applyTheme, publishThemePalette,
 } from './lib/settings.js';
@@ -266,6 +266,15 @@ export default function App() {
 
   // A picture stays selected only while the image tool is active.
   useEffect(() => { if (tool !== 'image') setSelectedImage(null); }, [tool]);
+
+  // The guide's print window changed the print settings.
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === PRINT_SETTINGS_KEY && e.newValue) setSettings((s) => withPrintSettings(s, e.newValue));
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   // Apply theme + font settings whenever they change, and persist everything.
   useEffect(() => {

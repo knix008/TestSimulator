@@ -19,10 +19,13 @@ const mm = (v) => String(Math.round(v * 10) / 10);
 // printer; the same sheets are what gets printed (lib/print.js).
 //
 // On the desktop it is a window of its own (windowName), so it can be moved
-// anywhere, outside the program too; the web build shows it in the page.
+// anywhere, outside the program too; the web build shows it in the page. The
+// program guide prints from this same dialog, in a window that is already its
+// own (`host`, see GuidePrint.jsx).
 export default function PrintDialog({
   open, doc, numPages, pageNumber, rotation = 0,
   settings, onChange, onPrint, onClose, busy, listPrinters = null, printerPaper = null,
+  host = null,
 }) {
   const { t } = useTranslation();
   const [scope, setScope] = useState(settings.printScope || 'all');
@@ -165,6 +168,7 @@ export default function PrintDialog({
     <Modal
       open
       windowName="print"
+      host={host}
       title={t('print.title')}
       icon={IconPrint}
       onClose={onClose}

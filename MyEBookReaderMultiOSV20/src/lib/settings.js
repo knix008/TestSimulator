@@ -191,6 +191,22 @@ export function persistSettings(settings) {
   writeLocalState(settings);
 }
 
+// The guide's print window is a page of its own, and the main page owns the
+// settings: what is chosen there is handed over here, and the main page takes
+// it from the `storage` event (App.jsx).
+export const PRINT_SETTINGS_KEY = 'myebookreader-print-settings';
+
+const printPart = (s) => Object.fromEntries(Object.entries(s || {}).filter(([k]) => /^print[A-Z]/.test(k) && k in DEFAULT_SETTINGS));
+
+export function writePrintSettings(settings) {
+  try { localStorage.setItem(PRINT_SETTINGS_KEY, JSON.stringify(printPart(settings))); } catch { /* not remembered */ }
+}
+
+/** `settings` with the print settings of a `storage` event's value put in. */
+export function withPrintSettings(settings, value) {
+  try { return normalize({ ...settings, ...printPart(JSON.parse(value)) }); } catch { return settings; }
+}
+
 // ── Recent files ──────────────────────────────────────────
 
 // Adds (or moves to the front) one entry, keeping at most MAX_RECENT_FILES.

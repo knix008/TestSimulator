@@ -246,11 +246,13 @@ describe('program guide (doc/)', () => {
     expect(host).toContain('.theme(theme)');
   });
 
-  it('has a Print button with an icon in both languages, which the host allows', () => {
+  it('has a Print button with an icon in both languages, which opens the app\'s print window', () => {
     const script = fs.readFileSync(path.join(root, 'doc', 'guide.js'), 'utf8');
     const { lang } = document.documentElement;
+    const invoke = vi.fn(async () => true);
     const print = vi.fn();
     vi.stubGlobal('print', print);
+    vi.stubGlobal('__TAURI_INTERNALS__', { invoke });
     try {
       for (const [lng, label] of [['ko', '인쇄'], ['en', 'Print']]) {
         document.documentElement.lang = lng;
@@ -260,16 +262,20 @@ describe('program guide (doc/)', () => {
         expect(button.textContent).toBe(label);
         expect(button.querySelector('svg')).toBeTruthy();
         fireEvent.click(button);
+        expect(invoke).toHaveBeenLastCalledWith('win_open_guide_print', { page: lng === 'en' ? 'Guide.en.html' : 'Guide.html', at: '' });
         bar.remove();
       }
-      expect(print).toHaveBeenCalledTimes(2);
+      invoke.mockClear();
+      fireEvent.keyDown(window, { key: 'p', ctrlKey: true });
+      expect(invoke).toHaveBeenCalled();
+      expect(print).not.toHaveBeenCalled();
     } finally {
       vi.unstubAllGlobals();
       document.documentElement.lang = lang;
       document.documentElement.style.fontSize = '';
     }
     const capability = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'capabilities', 'guide.json'), 'utf8'));
-    expect(capability).toMatchObject({ windows: ['doc-guide'], permissions: ['core:webview:allow-print'] });
+    expect(capability).toMatchObject({ windows: ['dialog-guide-print'], permissions: ['core:event:default', 'core:webview:allow-print'] });
   });
 
   it('opens from the desktop host in a window of its own', () => {
