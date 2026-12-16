@@ -83,13 +83,11 @@ describe('view fit buttons', () => {
     expect(VIEW_FIT_BUTTONS.map((b) => b.mode)).toEqual(['fit-page', 'actual', 'fit-width', 'fit-height']);
   });
 
-  it('disables everything without a document and all but fit-page in two-page view', () => {
+  it('disables everything without a document, nothing with one', () => {
     for (const { mode } of VIEW_FIT_BUTTONS) {
-      expect(fitButtonDisabled(mode, { hasDoc: false, layout: 'continuous' })).toBe(true);
-      expect(fitButtonDisabled(mode, { hasDoc: true, layout: 'single' })).toBe(false);
+      expect(fitButtonDisabled(mode, { hasDoc: false })).toBe(true);
+      expect(fitButtonDisabled(mode, { hasDoc: true })).toBe(false);
     }
-    expect(fitButtonDisabled('fit-page', { hasDoc: true, layout: 'spread' })).toBe(false);
-    expect(fitButtonDisabled('actual', { hasDoc: true, layout: 'spread' })).toBe(true);
   });
 
   it('renders four toolbar buttons that switch the zoom mode', async () => {
@@ -123,14 +121,13 @@ describe('view fit buttons', () => {
     await setLanguage('ko');
   });
 
-  it('keeps only fit-page usable in two-page view', async () => {
+  it('keeps every fit button usable in two-page view', async () => {
     await setLanguage('ko');
     const { container } = render(<Toolbar {...toolbarProps({ settings: { ...DEFAULT_SETTINGS, pageLayout: 'spread' } })} />);
     const group = within(fitGroup(container));
-    expect(group.getByRole('button', { name: '화면 맞춤' }).disabled).toBe(false);
-    expect(group.getByRole('button', { name: '원본 크기' }).disabled).toBe(true);
-    expect(group.getByRole('button', { name: '폭 맞춤' }).disabled).toBe(true);
-    expect(group.getByRole('button', { name: '높이 맞춤' }).disabled).toBe(true);
+    for (const name of ['화면 맞춤', '원본 크기', '폭 맞춤', '높이 맞춤']) {
+      expect(group.getByRole('button', { name }).disabled).toBe(false);
+    }
   });
 
   it('disables the buttons before a document is open', async () => {

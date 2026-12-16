@@ -15,6 +15,7 @@ async function renderSettings(overrides = {}) {
       open
       settings={{ ...DEFAULT_SETTINGS, ...overrides.settings }}
       onChange={onChange}
+      onLayout={overrides.onLayout}
       onClose={() => {}}
       onPickOpenDir={onPickOpenDir}
       onClearDirs={() => {}}
@@ -51,14 +52,15 @@ describe('SettingsDialog', () => {
   });
 
   it('opens the viewer tab and toggles continuous layout', async () => {
-    const { onChange } = await renderSettings();
+    const onLayout = vi.fn();
+    const { onChange } = await renderSettings({ onLayout });
     fireEvent.click(screen.getByTitle('Viewer'));
     fireEvent.click(screen.getByText('Single page'));
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ pageLayout: 'single', zoomMode: 'fit-page' }));
+    expect(onLayout).toHaveBeenLastCalledWith('single');
     fireEvent.click(screen.getByText('Two pages'));
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ pageLayout: 'spread', zoomMode: 'fit-page' }));
+    expect(onLayout).toHaveBeenLastCalledWith('spread');
     fireEvent.click(screen.getByText('Continuous'));
-    expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ pageLayout: 'continuous' }));
+    expect(onLayout).toHaveBeenLastCalledWith('continuous');
     fireEvent.click(screen.getByText('Fit Height'));
     expect(onChange).toHaveBeenCalledWith(expect.objectContaining({ zoomMode: 'fit-height' }));
     fireEvent.click(screen.getByText('Fit Window'));

@@ -16,7 +16,7 @@ import { otherLang } from '../i18n.js';
 import { api, isDesktop } from '../lib/platform.js';
 import { isShelfPath } from '../lib/folders.js';
 import { MIN_FONT_SIZE, MAX_FONT_SIZE } from '../lib/ebook/layout.js';
-import { stepPage, isPagedLayout, FIT_ZOOM_MODES, zoomModeLabelKey, VIEW_FIT_BUTTONS, fitButtonDisabled } from '../lib/view.js';
+import { stepPage, FIT_ZOOM_MODES, zoomModeLabelKey, VIEW_FIT_BUTTONS, fitButtonDisabled } from '../lib/view.js';
 
 const FIT_ICONS = {
   'fit-page': IconFitPage,
@@ -86,8 +86,7 @@ function useToolbarMinWidth(barRef, scrollRef, deps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [measure, ...deps]);
 
-  // Groups also come and go with the document and the page layout (the
-  // page-turn controls, aA, …); a toolbar that grew must widen the window too.
+  // Groups also come and go with the document (aA, …); a toolbar that grew must widen the window too.
   useEffect(() => {
     const scroll = scrollRef.current;
     if (!isDesktop || !scroll || typeof ResizeObserver === 'undefined') return undefined;
@@ -443,9 +442,9 @@ export default function Toolbar({
 
       {/* Navigation */}
       <div className="toolbar-group">
-        {isPagedLayout(settings.pageLayout) ? (
-          <ToolButton icon={IconPrev} label={t('toolbar.prevPage')} tip={t('toolbar.prevPage')} onClick={() => onGoToPage(stepPage(settings.pageLayout, pageNumber, -1, numPages))} disabled={!doc || stepPage(settings.pageLayout, pageNumber, -1, numPages) === pageNumber} />
-        ) : null}
+        {/* Previous / next stay in every view: a row that changed width with
+            the view changed the window's minimum width, and so the window. */}
+        <ToolButton icon={IconPrev} label={t('toolbar.prevPage')} tip={t('toolbar.prevPage')} onClick={() => onGoToPage(stepPage(settings.pageLayout, pageNumber, -1, numPages))} disabled={!doc || stepPage(settings.pageLayout, pageNumber, -1, numPages) === pageNumber} />
         <span className="page-box">
           <input
             className="page-input"
@@ -459,9 +458,7 @@ export default function Toolbar({
           />
           <span className="page-total">/ {numPages || 0}</span>
         </span>
-        {isPagedLayout(settings.pageLayout) ? (
-          <ToolButton icon={IconNext} label={t('toolbar.nextPage')} tip={t('toolbar.nextPage')} onClick={() => onGoToPage(stepPage(settings.pageLayout, pageNumber, 1, numPages))} disabled={!doc || stepPage(settings.pageLayout, pageNumber, 1, numPages) === pageNumber} />
-        ) : null}
+        <ToolButton icon={IconNext} label={t('toolbar.nextPage')} tip={t('toolbar.nextPage')} onClick={() => onGoToPage(stepPage(settings.pageLayout, pageNumber, 1, numPages))} disabled={!doc || stepPage(settings.pageLayout, pageNumber, 1, numPages) === pageNumber} />
       </div>
 
       <div className="toolbar-sep" />
@@ -508,7 +505,7 @@ export default function Toolbar({
           className="zoom-select"
           value={settings.zoomMode === 'custom' ? 'custom' : settings.zoomMode}
           onChange={(e) => onZoomMode(e.target.value)}
-          disabled={!doc || settings.pageLayout === 'spread'}
+          disabled={!doc}
           title={t('tip.zoom')}
           aria-label={t('tip.zoom')}
         >
@@ -553,7 +550,7 @@ export default function Toolbar({
             tip={t(`tip.${key}`)}
             onClick={() => onZoomMode(mode)}
             active={!!doc && settings.zoomMode === mode}
-            disabled={fitButtonDisabled(mode, { hasDoc: !!doc, layout: settings.pageLayout })}
+            disabled={fitButtonDisabled(mode, { hasDoc: !!doc })}
             showLabel={showLabel}
           />
         ))}

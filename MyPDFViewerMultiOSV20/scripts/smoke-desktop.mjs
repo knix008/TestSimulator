@@ -301,7 +301,49 @@ try {
     }
     if (!wasOpen) await m.click(fold('right'));
   });
-  // Continuous scrolling (the default) has no next/previous buttons: type the page.
+  // Changing the view must never resize the window. A toolbar whose width
+  // changed with the view used to send a new minimum width, and Tauri's
+  // set_min_size un-maximizes a maximized window on Windows.
+  const winState = () => m.ev(`(async () => { const w = window.desktopAPI.win, s = await w.getSize(); return [s.width, s.height, await w.isMaximized()]; })()`);
+  const tryLayouts = async (what) => {
+    const want = await winState();
+    for (const name of ['두 페이지씩', '이어보기', '두 페이지씩', '한 페이지씩', '이어보기']) {
+      await m.click(byLabel(name));
+      await sleep(500);
+      eq(await winState(), want, `${what}, after ${name}`);
+      const r = await m.ev(`(() => { const s = document.querySelector('.toolbar-scroll'); return [s.scrollWidth, s.clientWidth]; })()`);
+      expect(r[0] <= r[1] + 1, `toolbar overflows after ${name}: ${r}`);
+    }
+  };
+  await check('changing the view keeps a normal window at its size', () => tryLayouts('normal'));
+  await check('changing the view keeps the window at its narrowest size', async () => {
+    const [w, h] = await winState();
+    await m.ev(`window.desktopAPI.win.setSize({ width: 100, height: ${h} })`);
+    await sleep(500);
+    await tryLayouts('narrowest');
+    await m.ev(`window.desktopAPI.win.setSize({ width: ${w}, height: ${h} })`);
+    await sleep(500);
+  });
+  await check('changing the view or the language keeps a maximized window maximized', async () => {
+    const before = await winState();
+    await m.ev(`window.desktopAPI.win.toggleMaximize()`);
+    await sleep(1000);
+    try {
+      const max = await winState();
+      expect(max[2] === true, 'the window did not maximize');
+      await tryLayouts('maximized');
+      for (let i = 0; i < 2; i++) {
+        await m.click(`document.querySelector('[aria-label="언어"], [aria-label="Language"]')`);
+        await sleep(600);
+        eq(await winState(), max, 'maximized, after the language button');
+      }
+    } finally {
+      if ((await winState())[2]) await m.ev(`window.desktopAPI.win.toggleMaximize()`);
+      await sleep(1000);
+    }
+    eq(await winState(), before, 'restored');
+  });
+  // The page box takes a typed page number.
   const goTo = async (n) => {
     await m.click(`document.querySelector('.page-input')`);
     await m.key('a', 'KeyA', 65, 2);

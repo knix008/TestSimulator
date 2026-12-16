@@ -11,6 +11,9 @@ export const MIN_CAPTURE = 6;
 
 export const PAGE_PAD_X = 56;
 export const PAGE_PAD_Y = 48;
+// A facing pair needs the room more than the margin, so that it can usually
+// keep the page size of the other layouts (matches .pagestack.spread).
+export const SPREAD_PAD_X = 16;
 export const SPREAD_GAP = 0; // facing pages meet at the binding, as in a printed book
 
 export const PAGE_LAYOUTS = ['single', 'continuous', 'spread'];
@@ -29,10 +32,8 @@ export const VIEW_FIT_BUTTONS = [
   { mode: 'fit-height', key: 'fitHeight' },
 ];
 
-// Two facing pages always fill the pane, so only "fit page" applies there.
-export function fitButtonDisabled(mode, { hasDoc, layout } = {}) {
-  if (!hasDoc) return true;
-  return layout === 'spread' && mode !== 'fit-page';
+export function fitButtonDisabled(mode, { hasDoc } = {}) {
+  return !hasDoc;
 }
 
 export function normalizePageLayout(layout) {
@@ -128,6 +129,16 @@ export function documentSheetScrollTop(page, metrics, viewportHeight, edge) {
   if (edge === 'top') return base;
   if (slot > view + 1) return base;
   return centerDocumentSheetTop(page, metrics, view);
+}
+
+// A paged view shows one sheet, so its offset may only run from the head of
+// that sheet to its foot. Anything past that pushed the sheet up and left its
+// lower part over an empty pane.
+export function clampSheetScrollTop(page, metrics, viewportHeight, scrollTop, sheetHeight = 0) {
+  const base = documentScrollTopForPage(page, metrics);
+  const height = Math.max(Number(metrics?.slot) || 0, Number(sheetHeight) || 0);
+  const room = Math.max(0, height - Math.max(0, Number(viewportHeight) || 0));
+  return Math.min(base + room, Math.max(base, Number(scrollTop) || 0));
 }
 
 // Keep the same offset inside the slot when the spacers move with the page
@@ -571,12 +582,10 @@ export function computeScale({ baseSize, viewport, zoomMode, zoom, rotation, lay
   const h = rotated ? baseSize.width : baseSize.height;
   const cols = layout === 'spread' ? 2 : 1;
   const rowW = cols * w + (cols - 1) * SPREAD_GAP;
-  const fitWidth = Math.max(0.1, (viewport.width - PAGE_PAD_X) / rowW);
+  const padX = layout === 'spread' ? SPREAD_PAD_X : PAGE_PAD_X;
+  const fitWidth = Math.max(0.1, (viewport.width - padX) / rowW);
   const fitHeight = Math.max(0.1, (viewport.height - PAGE_PAD_Y) / h);
   const fitPage = Math.max(0.1, Math.min(fitWidth, fitHeight));
-  // Two facing pages always fill the pane. A single page starts fitted too,
-  // but the user can zoom — computeScale then follows zoomMode.
-  if (layout === 'spread') return fitPage;
   switch (zoomMode) {
     case 'fit-width': return fitWidth;
     case 'fit-page': return fitPage;
@@ -584,6 +593,23 @@ export function computeScale({ baseSize, viewport, zoomMode, zoom, rotation, lay
     case 'actual': return 1;
     default: return zoom;
   }
+}
+
+// Zoom settings that keep the pages at the size they have now when the layout
+// changes. A fit mode survives only if it gives that same size in the new
+// layout without the pair overflowing sideways (the scrollbar that would bring
+// in changes the pane, and with it the fit); otherwise the size is pinned.
+export function zoomForLayout({ scale, zoomMode, zoom, from, to, baseSize, viewport, rotation = 0 }) {
+  if (!baseSize || !viewport?.width || !(scale > 0)) return { zoomMode, zoom };
+  // One column either way: every mode means the same size.
+  if ((from === 'spread') === (to === 'spread')) return { zoomMode, zoom };
+  const at = (mode) => computeScale({ baseSize, viewport, zoomMode: mode, zoom, rotation, layout: to });
+  const same = (mode) => Math.abs(at(mode) - scale) < 0.0005;
+  if (scale <= at('fit-width') + 0.0005) {
+    const keep = [zoomMode, ...FIT_ZOOM_MODES].find((mode) => mode !== 'custom' && same(mode));
+    if (keep) return { zoomMode: keep, zoom };
+  }
+  return { zoomMode: 'custom', zoom: scale };
 }
 
 export function pagePlaceholderSize({ size, baseSize, scale, rotation }) {

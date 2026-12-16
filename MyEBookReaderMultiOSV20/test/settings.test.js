@@ -17,7 +17,7 @@ describe('defaults', () => {
     expect(DEFAULT_SETTINGS.pageLayout).toBe('continuous');
     expect(DEFAULT_SETTINGS.pageEffect).toBe('flip');
     expect(normalize({ pageLayout: 'spread' }).pageLayout).toBe('spread');
-    expect(normalize({ pageLayout: 'spread', zoomMode: 'actual' }).zoomMode).toBe('fit-page');
+    expect(normalize({ pageLayout: 'spread', zoomMode: 'actual' }).zoomMode).toBe('actual');
     expect(normalize({ pageLayout: 'single', zoomMode: 'fit-height' }).zoomMode).toBe('fit-height');
     expect(normalize({ pageLayout: 'single', zoomMode: 'custom' }).zoomMode).toBe('custom');
     expect(normalize({ zoomMode: 'stretch' }).zoomMode).toBe('fit-page');

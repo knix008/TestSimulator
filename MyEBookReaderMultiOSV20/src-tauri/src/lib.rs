@@ -42,6 +42,8 @@ struct AppState {
   allow_close: AtomicBool,
   maximized: AtomicBool,
   min_size: Mutex<(f64, f64)>,
+  /// `min_size` changed while the window could not take it (see apply_min_size).
+  min_size_pending: AtomicBool,
   /// While the program is starting, the window takes exactly the minimum width
   /// the toolbar measures (it starts at its minimum width), not only "at least".
   launch_fit: AtomicBool,
@@ -760,35 +762,52 @@ fn win_set_min_width(window: WebviewWindow, width: f64) -> bool {
     return false;
   }
   let min = clamp_min_width(width);
-  let min_h = {
+  {
     let st = state(window.app_handle());
     let mut slot = st.min_size.lock().unwrap();
     if slot.0 == min {
       return true;
     }
     slot.0 = min;
-    slot.1
-  };
+  }
+  apply_min_size(&window);
+  true
+}
+
+/// Hands the stored minimum size to the window, and widens a narrower window.
+///
+/// Never while it is maximized, full screen or minimized: on Windows tao's
+/// set_min_inner_size sets the window's size again, which clears the maximized
+/// state, so a new minimum pulled a maximized window back to a normal one. The
+/// minimum means nothing in those states; it is applied once the window is a
+/// normal one again (the Resized event).
+fn apply_min_size(window: &WebviewWindow) {
+  let st = state(window.app_handle());
+  let held = window.is_maximized().unwrap_or(false)
+    || window.is_fullscreen().unwrap_or(false)
+    || window.is_minimized().unwrap_or(false);
+  st.min_size_pending.store(held, Ordering::SeqCst);
+  if held {
+    return;
+  }
+  let (min, min_h) = *st.min_size.lock().unwrap();
   // A frameless window's minimum binds its OUTER rect, invisible resize
   // borders included; asking for the client minimum alone let edge drags stop
   // 16 px short, and the Resized clamp then pushed back — a flickering edge.
-  let (fw, fh) = frame_extra(&window);
+  let (fw, fh) = frame_extra(window);
   let _ = window.set_min_size(Some(LogicalSize::new(min + fw, min_h + fh)));
-  if !window.is_maximized().unwrap_or(false) && !window.is_fullscreen().unwrap_or(false) {
-    let (w, h) = logical_inner(&window);
-    if state(window.app_handle()).launch_fit.load(Ordering::SeqCst) {
-      // Starting up: open at the minimum width, centred while still hidden.
-      if (w - min).abs() >= 1.0 {
-        let _ = window.set_size(LogicalSize::new(min, h));
-        if !window.is_visible().unwrap_or(true) {
-          let _ = window.center();
-        }
-      }
-    } else if w < min {
+  let (w, h) = logical_inner(window);
+  if st.launch_fit.load(Ordering::SeqCst) {
+    // Starting up: open at the minimum width, centred while still hidden.
+    if (w - min).abs() >= 1.0 {
       let _ = window.set_size(LogicalSize::new(min, h));
+      if !window.is_visible().unwrap_or(true) {
+        let _ = window.center();
+      }
     }
+  } else if w < min {
+    let _ = window.set_size(LogicalSize::new(min, h));
   }
-  true
 }
 
 /// The window's frame around its client area, in logical px (the invisible
@@ -1089,6 +1108,11 @@ fn on_window_event(window: &tauri::Window, event: &WindowEvent) {
       let now = window.is_maximized().unwrap_or(false);
       if state(app).maximized.swap(now, Ordering::SeqCst) != now {
         let _ = app.emit_to(MAIN, "maximized", now);
+      }
+      if state(app).min_size_pending.load(Ordering::SeqCst) {
+        if let Some(main) = app.get_webview_window(MAIN) {
+          apply_min_size(&main);
+        }
       }
       // set_min_size only holds the user's own edge drags: Windows Snap and
       // SetWindowPos from other programs make the window narrower than the

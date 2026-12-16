@@ -156,7 +156,6 @@ export function normalize(raw) {
   out.pageEffect = normalizePageEffect(out.pageEffect);
   out.bookFontSize = clampFontSize(out.bookFontSize);
   out.zoomMode = normalizeZoomMode(out.zoomMode);
-  if (out.pageLayout === 'spread') out.zoomMode = 'fit-page';
   out.minImageSize = Math.min(512, Math.max(1, out.minImageSize));
   // Older files only stored captureAction. "copy" meant auto-copy the region.
   if (raw && typeof raw === 'object' && raw.autoCopyRegion == null && raw.captureAction === 'copy') {

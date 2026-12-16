@@ -680,7 +680,7 @@ describe('Toolbar panel buttons', () => {
     expect(row('Slide').disabled).toBe(true);
   });
 
-  it('hides the page-turn control while scrolling continuously', async () => {
+  it('keeps the same toolbar buttons in every view', async () => {
     await setLanguage('en');
     const noop = () => {};
     const props = {
@@ -728,8 +728,9 @@ describe('Toolbar panel buttons', () => {
       <Toolbar {...props} settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'continuous', pageEffect: 'flip' }} />,
     );
     expect(screen.queryByRole('group', { name: 'Page turn' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Previous Page' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Next Page' })).toBeNull();
+    // The row must not change with the view, or the window's minimum width does.
+    expect(screen.getByRole('button', { name: 'Previous Page' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Next Page' })).toBeTruthy();
     rerender(
       <Toolbar {...props} settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'single', pageEffect: 'flip' }} />,
     );

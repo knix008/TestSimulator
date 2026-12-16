@@ -744,8 +744,9 @@ describe('Toolbar panel buttons', () => {
       <Toolbar {...props} settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'continuous', pageEffect: 'flip' }} />,
     );
     expect(screen.queryByRole('group', { name: 'Page turn' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Previous Page' })).toBeNull();
-    expect(screen.queryByRole('button', { name: 'Next Page' })).toBeNull();
+    // The row must not change with the view, or the window's minimum width does.
+    expect(screen.getByRole('button', { name: 'Previous Page' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'Next Page' })).toBeTruthy();
     rerender(
       <Toolbar {...props} settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'single', pageEffect: 'flip' }} />,
     );
@@ -820,7 +821,7 @@ describe('Toolbar panel buttons', () => {
     rerender(
       <Toolbar {...props} settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'spread', zoomMode: 'fit-page' }} />,
     );
-    expect(screen.getByLabelText('확대 비율').disabled).toBe(true);
+    expect(screen.getByLabelText('확대 비율').disabled).toBe(false);
   });
 });
 

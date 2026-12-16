@@ -3,7 +3,7 @@ import {
   ZOOM_STEPS, TOOLS, HIGHLIGHT_COLOR, MIN_CAPTURE, PAGE_PAD_X, PAGE_PAD_Y,
   nextZoom, clampPage, normalizeRotation, cycleTool,
   stripRemoteError, failMessage, windowTitle, bookmarkLabel, isHttpUrl,
-  computeScale, centerOverflowX, centerOverflowY, shouldCenterSheet, pagePlaceholderSize, mergeRectsIntoLines,
+  SPREAD_PAD_X, zoomForLayout, clampSheetScrollTop, computeScale, centerOverflowX, centerOverflowY, shouldCenterSheet, pagePlaceholderSize, mergeRectsIntoLines,
   hitTestRegion, normalizeDragRect, isMeaningfulCapture, regionToFrac, regionMarkStyle,
   visibleRegionBox, nextSidebar, PAGE_LAYOUTS, SPREAD_GAP,
   normalizePageLayout, isPagedLayout, usesDocumentScroll, sheetCountForScroll,
@@ -479,21 +479,49 @@ describe('computeScale / placeholder', () => {
     expect(computeScale({ baseSize: null, viewport, zoomMode: 'custom', zoom: 1.5, rotation: 0 })).toBe(1.5);
   });
 
-  it('fits two pages side by side in spread layout', () => {
+  it('fits two pages side by side in spread layout, and lets them zoom', () => {
     const row = 600 * 2 + SPREAD_GAP;
-    const fitPage = Math.min((656 - PAGE_PAD_X) / row, (848 - PAGE_PAD_Y) / 800);
-    expect(computeScale({
-      baseSize: base, viewport, zoomMode: 'fit-width', zoom: 9, rotation: 0, layout: 'spread',
-    })).toBeCloseTo(fitPage);
-    expect(computeScale({
-      baseSize: base, viewport, zoomMode: 'fit-page', zoom: 9, rotation: 0, layout: 'spread',
-    })).toBeCloseTo(fitPage);
-    expect(computeScale({
-      baseSize: base, viewport, zoomMode: 'actual', zoom: 9, rotation: 0, layout: 'spread',
-    })).toBeCloseTo(fitPage);
-    expect(computeScale({
-      baseSize: base, viewport, zoomMode: 'custom', zoom: 4, rotation: 0, layout: 'spread',
-    })).toBeCloseTo(fitPage);
+    const fitWidth = (656 - SPREAD_PAD_X) / row;
+    const at = (zoomMode) => computeScale({ baseSize: base, viewport, zoomMode, zoom: 4, rotation: 0, layout: 'spread' });
+    expect(at('fit-width')).toBeCloseTo(fitWidth);
+    expect(at('fit-page')).toBeCloseTo(Math.min(fitWidth, (848 - PAGE_PAD_Y) / 800));
+    expect(at('actual')).toBe(1);
+    expect(at('custom')).toBe(4);
+  });
+
+  it('keeps the page size when the layout changes', () => {
+    for (const view of [{ width: 656, height: 848 }, { width: 1500, height: 848 }, { width: 900, height: 500 }]) {
+      for (const zoomMode of ['fit-page', 'fit-width', 'fit-height', 'actual', 'custom']) {
+        for (const from of PAGE_LAYOUTS) {
+          const scale = computeScale({ baseSize: base, viewport: view, zoomMode, zoom: 1.7, rotation: 0, layout: from });
+          for (const to of PAGE_LAYOUTS) {
+            const next = zoomForLayout({ scale, zoomMode, zoom: 1.7, from, to, baseSize: base, viewport: view });
+            expect(computeScale({ baseSize: base, viewport: view, ...next, rotation: 0, layout: to })).toBeCloseTo(scale, 2);
+          }
+        }
+      }
+    }
+  });
+
+  it('keeps following the window when the fit gives the same size, and pins it when not', () => {
+    const go = (view, zoomMode = 'fit-page') => zoomForLayout({
+      scale: computeScale({ baseSize: base, viewport: view, zoomMode, zoom: 1, rotation: 0, layout: 'continuous' }),
+      zoomMode, zoom: 1, from: 'continuous', to: 'spread', baseSize: base, viewport: view,
+    });
+    expect(go({ width: 1500, height: 848 })).toEqual({ zoomMode: 'fit-page', zoom: 1 });
+    expect(go({ width: 656, height: 848 })).toEqual({ zoomMode: 'custom', zoom: 1 });
+    expect(zoomForLayout({ scale: 1, zoomMode: 'fit-page', zoom: 1, from: 'single', to: 'spread', baseSize: null }))
+      .toEqual({ zoomMode: 'fit-page', zoom: 1 });
+  });
+
+  it('never lets a sheet scroll past its own head or foot', () => {
+    const fit = { slot: 800, sheets: 6, layout: 'spread', numPages: 12 };
+    expect(clampSheetScrollTop(5, fit, 800, 2000)).toBe(1600);
+    expect(clampSheetScrollTop(5, fit, 800, 100)).toBe(1600);
+    const zoomed = { ...fit, slot: 1200 };
+    expect(clampSheetScrollTop(5, zoomed, 800, 2500)).toBe(2500);
+    expect(clampSheetScrollTop(5, zoomed, 800, 3500)).toBe(2800);
+    expect(clampSheetScrollTop(5, fit, 800, 1900, 1000)).toBe(1800);
   });
 
   it('fits a single page to the pane until the user zooms', () => {
