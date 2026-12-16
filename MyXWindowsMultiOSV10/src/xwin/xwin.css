@@ -1,0 +1,44 @@
+/* X windows on a page: floating (a browser) or one filling a window of the system. */
+.xw-single { margin: 0; overflow: hidden; background: var(--surface, #000); }
+.xw-canvas { display: block; touch-action: none; outline: none; }
+/* The field of the input method stands where the last click was: unfinished text shows there. */
+.xw-typing { position: fixed; left: 0; top: 0; width: 2px; height: 20px; padding: 0; border: 0; margin: 0; resize: none; overflow: hidden; opacity: 0; outline: none; background: #fff; color: #000; font: 15px sans-serif; pointer-events: none; z-index: 900000; }
+.xw-typing.composing { opacity: 1; width: 4em; }
+#xw-layer { position: fixed; inset: 0; z-index: 900; pointer-events: none; }
+.xw { position: absolute; pointer-events: auto; background: var(--surface); line-height: 0; }
+.xw[hidden] { display: none; }
+.xw-body { overflow: hidden; }
+.xw-title { display: none; }
+.xw.framed { border-radius: 8px 8px 0 0; box-shadow: 0 0 0 1px var(--border), 0 10px 30px var(--shadow); }
+.xw.framed .xw-title { display: flex; align-items: center; height: 30px; padding: 0 0 0 9px; gap: 7px; overflow: hidden; border-radius: 8px 8px 0 0; background: var(--surface); color: var(--muted); cursor: default; user-select: none; touch-action: none; line-height: 1; }
+.xw.framed.active .xw-title { color: var(--text); background: color-mix(in srgb, var(--accent) 12%, var(--surface)); }
+.xw-title img, .xw-title > .icon { width: 16px; height: 16px; flex: none; }
+.xw-title > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; line-height: 30px; }
+.xw-title button { flex: 0 1 38px; width: 38px; min-width: 18px; height: 30px; padding: 0; border: 0; background: none; color: inherit; display: inline-grid; place-items: center; }
+.xw-title button:last-child { border-radius: 0 8px 0 0; }
+.xw-title button .icon { width: 13px; height: 13px; }
+/* A very small window: its buttons matter more than its picture. */
+.xw.framed .xw-title { container-type: inline-size; }
+@container (max-width: 190px) { .xw-title > img, .xw-title > .icon { display: none; } }
+.xw-title button:hover { background: var(--hover); }
+.xw-title button[data-xw="close"]:hover { background: #e5484d; color: #fff; }
+.xw-edge { display: none; position: absolute; touch-action: none; }
+.xw.sizable .xw-edge { display: block; }
+.xw-edge.n, .xw-edge.s { left: 8px; right: 8px; height: 6px; cursor: ns-resize; }
+.xw-edge.e, .xw-edge.w { top: 8px; bottom: 8px; width: 6px; cursor: ew-resize; }
+.xw-edge.n { top: -5px; } .xw-edge.s { bottom: -6px; } .xw-edge.e { right: -6px; } .xw-edge.w { left: -6px; }
+.xw-edge.nw, .xw-edge.ne, .xw-edge.se, .xw-edge.sw { width: 14px; height: 14px; }
+.xw-edge.nw { left: -6px; top: -6px; cursor: nwse-resize; } .xw-edge.se { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.xw-edge.ne { right: -6px; top: -6px; cursor: nesw-resize; } .xw-edge.sw { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.xw-dragging { user-select: none; }
+#xw-bar { position: fixed; left: 0; right: 0; bottom: 0; z-index: 950; box-sizing: border-box; height: 38px; display: flex; gap: 4px; padding: 4px 8px; overflow-x: auto; scrollbar-width: none; background: var(--surface); border-top: 1px solid var(--border); }
+#xw-bar[hidden] { display: none; }
+#xw-bar button { display: inline-flex; align-items: center; gap: 7px; flex: 0 1 190px; min-width: 90px; height: 29px; padding: 0 10px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); cursor: pointer; }
+#xw-bar button:first-child { flex: none; }
+#xw-bar button:hover { border-color: var(--accent); background: var(--hover); }
+#xw-bar button.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+#xw-bar button.hidden-win { color: var(--muted); }
+#xw-bar img, #xw-bar .icon { width: 16px; height: 16px; flex: none; }
+#xw-bar span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+html.has-xw:not(.is-popup) #app:not(:empty) { height: calc(100vh - 38px); }
+html.xw-lost #xw-layer { filter: grayscale(1) opacity(.5); pointer-events: none; }

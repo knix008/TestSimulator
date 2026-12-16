@@ -1,0 +1,15 @@
+[package]
+name = "myx-remote"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "Finding other systems on the network and starting their X programs over SSH"
+
+[dependencies]
+dirs = "6"
+getrandom = "0.3"
+dns-lookup = "3"
+if-addrs = "0.13"
+russh = { version = "0.66", default-features = false, features = ["ring", "flate2", "rsa", "cipher-aes-cbc", "cipher-aes-ctr", "cipher-aes-gcm", "kex-dh", "kex-ecdh", "kex-mlkem", "key-ecdsa", "key-encryption", "hash-sha1"] }
+tokio = { version = "1", features = ["net", "rt-multi-thread", "time", "io-util", "sync", "macros"] }
+

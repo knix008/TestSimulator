@@ -1,0 +1,87 @@
+use anyhow::{bail, Context, Result};
+use std::path::{Path, PathBuf};
+use std::process::Command;
+
+/// The project's root folder.
+pub fn root() -> PathBuf {
+    Path::new(env!("CARGO_MANIFEST_DIR")).parent().unwrap().to_path_buf()
+}
+
+/// A program, found the way the shell would (cargo.exe, node.exe …).
+pub fn command(program: &str) -> Command {
+    let mut c = Command::new(program);
+    c.current_dir(root());
+    c
+}
+
+pub fn run(cmd: &mut Command) -> Result<()> {
+    let status = cmd.status().with_context(|| format!("starting {cmd:?}"))?;
+    if !status.success() {
+        bail!("{cmd:?} failed ({status})");
+    }
+    Ok(())
+}
+
+/// Copies a folder's files (recursively) and says how many.
+pub fn copy_dir(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<usize> {
+    if !from.exists() {
+        return Ok(0);
+    }
+    std::fs::create_dir_all(to)?;
+    let mut n = 0;
+    for entry in std::fs::read_dir(from)? {
+        let entry = entry?;
+        let path = entry.path();
+        if skip(&path) {
+            continue;
+        }
+        let target = to.join(entry.file_name());
+        if path.is_dir() {
+            n += copy_dir(&path, &target, skip)?;
+        } else {
+            std::fs::copy(&path, &target)?;
+            n += 1;
+        }
+    }
+    Ok(n)
+}
+
+pub fn version() -> String {
+    let text = std::fs::read_to_string(root().join("Cargo.toml")).unwrap_or_default();
+    text.lines()
+        .skip_while(|l| !l.starts_with("[workspace.package]"))
+        .find_map(|l| l.strip_prefix("version = ").map(|v| v.trim_matches('"').to_string()))
+        .unwrap_or_else(|| "0.0.0".into())
+}
+
+fn git(args: &[&str]) -> Option<String> {
+    let out = command("git").args(args).output().ok()?;
+    out.status.success().then(|| String::from_utf8_lossy(&out.stdout).trim().to_string())
+}
+
+/// yyyy-mm-dd of today (UTC).
+pub fn today() -> String {
+    let unix = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let days = (unix / 86_400) as i64 + 719_468;
+    let era = days.div_euclid(146_097);
+    let doe = days.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let day = doy - (153 * mp + 2) / 5 + 1;
+    let month = if mp < 10 { mp + 3 } else { mp - 9 };
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// buildinfo.js: the version, date and commit shown in About.
+pub fn build_info_js() -> String {
+    let info = serde_json::json!({ "version": version(), "date": today(), "commit": git(&["rev-parse", "--short", "HEAD"]).unwrap_or_default() });
+    // The desktop app sets its own (with the system) before the page loads: that one wins.
+    format!("globalThis.__MYX_BUILD__ = {{ ...{info}, ...(globalThis.__MYX_BUILD__ ?? {{}}) }};\n")
+}
+
+/// Where cargo builds: CARGO_TARGET_DIR when set (a separate folder while a copy of the debug build is running), target/ otherwise.
+pub fn target_dir() -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR").map(PathBuf::from).unwrap_or_else(|| root().join("target"))
+}

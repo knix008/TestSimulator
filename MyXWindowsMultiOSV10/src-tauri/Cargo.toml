@@ -1,0 +1,43 @@
+[package]
+name = "myxwindows-app"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "MyXWindows: the X11 display server with its window, tray icon and settings, in one program"
+
+[lib]
+name = "myxwindows_app"
+crate-type = ["rlib"]
+
+[[bin]]
+name = "MyXWindows"
+path = "src/main.rs"
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+myx-apps = { path = "../apps" }
+myx-core = { path = "../core" }
+myx-native = { path = "../native" }
+myx-remote = { path = "../remote" }
+myx-web = { path = "../web" }
+dirs = "6"
+getrandom = "0.3"
+if-addrs = "0.13"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tauri = { version = "2", features = ["tray-icon", "image-png"] }
+tauri-plugin-dialog = "2"
+tauri-runtime = "2"
+tauri-plugin-single-instance = "2"
+tokio = { version = "1", features = ["rt-multi-thread"] }
+
+# The clipboard for X windows that are web views (xwin.rs).
+[target.'cfg(not(windows))'.dependencies]
+arboard = { version = "3", features = ["wayland-data-control"] }
+
+# Printing straight to a printer (the same versions as Tauri's own WebView2).
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security", "Win32_System_Registry"] }

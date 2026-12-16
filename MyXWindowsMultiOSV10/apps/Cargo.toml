@@ -1,0 +1,14 @@
+[package]
+name = "myx-apps"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "MyXWindows' own X programs: terminal, clock, eyes, calculator and input test"
+
+[dependencies]
+ab_glyph = "0.2"
+fontdb = "0.23"
+portable-pty = "0.9"
+tiny-skia = { version = "0.11", default-features = false, features = ["std", "simd", "png-format"] }
+vt100 = "0.18"
+x11rb = { version = "0.13", features = ["xinput"] }

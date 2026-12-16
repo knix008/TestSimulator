@@ -1,0 +1,13 @@
+[package]
+name = "myx-web"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "The management page and the X windows in a browser: a small HTTP and WebSocket server"
+
+[dependencies]
+myx-core = { path = "../core" }
+getrandom = "0.3"
+png = "0.18"
+ring = "0.17"
+serde_json = "1"

@@ -1,0 +1,14 @@
+[package]
+name = "myx-core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+description = "MyXWindows' X11 display server engine: protocol, window tree, drawing, fonts and input"
+
+[dependencies]
+ab_glyph = "0.2"
+flate2 = "1"
+fontdb = "0.23"
+
+[dev-dependencies]
+x11rb = { version = "0.13", features = ["all-extensions"] }
