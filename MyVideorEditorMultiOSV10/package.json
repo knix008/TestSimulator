@@ -29,7 +29,8 @@
     "icons": "node scripts/icons.mjs",
     "samples": "node scripts/samples.mjs",
     "wasm": "node scripts/wasm.mjs",
-    "clean": "node scripts/clean.mjs"
+    "clean": "node scripts/clean.mjs",
+    "clean:all": "node scripts/clean.mjs --all"
   },
   "devDependencies": {
     "@resvg/resvg-js": "^2.6.2",
