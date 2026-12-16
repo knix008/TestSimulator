@@ -25,7 +25,7 @@ const Fit = ({ mode }) => { const I = FIT_ICONS[mode] || IconFitPage; return <I 
 
 // Every application setting lives here. Changes apply immediately (and are
 // persisted by App), so there is no OK/Apply dance.
-export default function SettingsDialog({ open, settings, onChange, onClose, onPickOpenDir, onClearDirs, onReset, initialTab = 'appearance' }) {
+export default function SettingsDialog({ open, settings, onChange, onLayout, onClose, onPickOpenDir, onClearDirs, onReset, initialTab = 'appearance' }) {
   const { t } = useTranslation();
   const [tab, setTab] = useState(TABS.includes(initialTab) ? initialTab : 'appearance');
   // Each opening starts on the tab it was opened for.
@@ -213,7 +213,6 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
                       className={`btn seg${settings.zoomMode === m ? ' active' : ''}`}
                       onClick={() => set({ zoomMode: m })}
                       title={t(`toolbar.${zoomModeLabelKey(m)}`)}
-                      disabled={settings.pageLayout === 'spread'}
                     >
                       <Fit mode={m} />{t(`toolbar.${zoomModeLabelKey(m)}`)}
                     </button>
@@ -227,7 +226,6 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
                       className={`btn seg${settings.zoomMode === m ? ' active' : ''}`}
                       onClick={() => set({ zoomMode: m })}
                       title={t(`toolbar.${zoomModeLabelKey(m)}`)}
-                      disabled={settings.pageLayout === 'spread'}
                     >
                       <Fit mode={m} />{t(`toolbar.${zoomModeLabelKey(m)}`)}
                     </button>
@@ -240,17 +238,17 @@ export default function SettingsDialog({ open, settings, onChange, onClose, onPi
                 <div className="row seg-row seg-fill">
                   <button
                     className={`btn seg${settings.pageLayout === 'single' ? ' active' : ''}`}
-                    onClick={() => set({ pageLayout: 'single', zoomMode: 'fit-page' })}
+                    onClick={() => onLayout('single')}
                     title={t('settings.single')}
                   ><IconPageSingle size={15} />{t('settings.single')}</button>
                   <button
                     className={`btn seg${settings.pageLayout === 'continuous' ? ' active' : ''}`}
-                    onClick={() => set({ pageLayout: 'continuous' })}
+                    onClick={() => onLayout('continuous')}
                     title={t('settings.continuous')}
                   ><IconPageContinuous size={15} />{t('settings.continuous')}</button>
                   <button
                     className={`btn seg${settings.pageLayout === 'spread' ? ' active' : ''}`}
-                    onClick={() => set({ pageLayout: 'spread', zoomMode: 'fit-page' })}
+                    onClick={() => onLayout('spread')}
                     title={t('settings.twoPage')}
                   ><IconPageSpread size={15} />{t('settings.twoPage')}</button>
                 </div>

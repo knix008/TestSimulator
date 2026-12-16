@@ -1520,7 +1520,6 @@ export default function App() {
 
   const changeZoom = useCallback((dir) => {
     setSettings((s) => {
-      if (s.pageLayout === 'spread') return { ...s, zoomMode: 'fit-page' };
       const current = s.zoomMode === 'custom' ? s.zoom : scale;
       return { ...s, zoomMode: 'custom', zoom: nextZoom(current, dir) };
     });
@@ -1923,9 +1922,9 @@ export default function App() {
       { icon: IconZoomIn, label: t('menu.zoomIn'), onClick: () => changeZoom(1), disabled: !doc },
       { icon: IconZoomOut, label: t('menu.zoomOut'), onClick: () => changeZoom(-1), disabled: !doc },
       { icon: IconFitPage, label: t('toolbar.fitPage'), onClick: () => setSettings((s) => ({ ...s, zoomMode: 'fit-page' })), disabled: !doc },
-      { icon: IconActual, label: t('toolbar.actual'), onClick: () => setSettings((s) => ({ ...s, zoomMode: 'actual' })), disabled: fitButtonDisabled('actual', { hasDoc: !!doc, layout: settings.pageLayout }) },
-      { icon: IconFitWidth, label: t('menu.fitWidth'), onClick: () => setSettings((s) => ({ ...s, zoomMode: 'fit-width' })), disabled: fitButtonDisabled('fit-width', { hasDoc: !!doc, layout: settings.pageLayout }) },
-      { icon: IconFitHeight, label: t('toolbar.fitHeight'), onClick: () => setSettings((s) => ({ ...s, zoomMode: 'fit-height' })), disabled: fitButtonDisabled('fit-height', { hasDoc: !!doc, layout: settings.pageLayout }) },
+      { icon: IconActual, label: t('toolbar.actual'), onClick: () => setSettings((s) => ({ ...s, zoomMode: 'actual' })), disabled: fitButtonDisabled('actual', { hasDoc: !!doc }) },
+      { icon: IconFitWidth, label: t('menu.fitWidth'), onClick: () => setSettings((s) => ({ ...s, zoomMode: 'fit-width' })), disabled: fitButtonDisabled('fit-width', { hasDoc: !!doc }) },
+      { icon: IconFitHeight, label: t('toolbar.fitHeight'), onClick: () => setSettings((s) => ({ ...s, zoomMode: 'fit-height' })), disabled: fitButtonDisabled('fit-height', { hasDoc: !!doc }) },
       { icon: IconRotateRight, label: t('menu.rotate'), onClick: () => rotate(90), disabled: !doc },
       { separator: true },
       { icon: IconPrint, label: `${t('toolbar.print')}… (Ctrl+P)`, onClick: () => setShowPrint(true), disabled: !doc },
@@ -1997,13 +1996,13 @@ export default function App() {
     setSettings((s) => ({ ...s, sidebar: s.sidebar === 'search' ? 'none' : 'search' }));
     setTimeout(() => document.querySelector('[data-search-input]')?.focus(), 60);
   }, []);
-  const setZoomMode = useCallback((mode) => setSettings((s) => (
-    s.pageLayout === 'spread' ? { ...s, zoomMode: 'fit-page' } : { ...s, zoomMode: mode, }
-  )), []);
-  const setLayout = useCallback((mode) => setSettings((s) => {
-    const layout = normalizePageLayout(mode) === mode ? mode : s.pageLayout;
-    return { ...s, pageLayout: layout, zoomMode: isPagedLayout(layout) ? 'fit-page' : s.zoomMode };
-  }), []);
+  const setZoomMode = useCallback((mode) => setSettings((s) => ({ ...s, zoomMode: mode })), []);
+  // Changing the layout never changes the size of the pages on screen.
+  const setLayout = useCallback((mode) => {
+    if (normalizePageLayout(mode) !== mode) return;
+    const keep = viewRef.current?.zoomForLayout?.(mode);
+    setSettings((s) => (s.pageLayout === mode ? s : { ...s, pageLayout: mode, ...keep }));
+  }, []);
   const menus = useMemo(() => appMenus({
     t, isDesktop, doc, settings, pageNumber, history, selectionText, tool, panelsHidden, showGallery, showLibrary,
     openViaDialog, openUrl: () => setPrompt({ open: true, kind: 'url', error: '' }), openRecent, savePdf, savePdfAs,
@@ -2120,19 +2119,10 @@ export default function App() {
         onGoToPage={goToPage}
         onZoom={changeZoom}
         onZoomMode={(mode) => setSettings((s) => (
-          s.pageLayout === 'spread'
-            ? { ...s, zoomMode: 'fit-page' }
-            : { ...s, zoomMode: mode, zoom: mode === 'custom' ? scale : s.zoom }
+          { ...s, zoomMode: mode, zoom: mode === 'custom' ? scale : s.zoom }
         ))}
         onRotate={rotate}
-        onLayout={(mode) => setSettings((s) => {
-          const layout = normalizePageLayout(mode) === mode ? mode : s.pageLayout;
-          return {
-            ...s,
-            pageLayout: layout,
-            zoomMode: isPagedLayout(layout) ? 'fit-page' : s.zoomMode,
-          };
-        })}
+        onLayout={setLayout}
         onPageEffect={(id) => setSettings((s) => ({ ...s, pageEffect: id }))}
         onSearch={() => {
           setSettings((s) => ({
@@ -2399,6 +2389,7 @@ export default function App() {
         initialTab={settingsTab}
         settings={settings}
         onChange={applySettings}
+        onLayout={setLayout}
         onClose={() => setShowSettings(false)}
         onPickOpenDir={(start) => pickDirectory(start)}
         onClearDirs={() => setSettings((s) => ({ ...s, recentDirs: [] }))}

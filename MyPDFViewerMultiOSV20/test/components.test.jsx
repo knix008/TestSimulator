@@ -804,7 +804,7 @@ describe('Toolbar panel buttons', () => {
     rerender(
       <Toolbar {...props} settings={{ ...DEFAULT_SETTINGS, theme: 'dark', pageLayout: 'spread', zoomMode: 'fit-page' }} />,
     );
-    expect(screen.getByLabelText('확대 비율').disabled).toBe(true);
+    expect(screen.getByLabelText('확대 비율').disabled).toBe(false);
   });
 });
 

@@ -552,7 +552,7 @@ export default function Toolbar({
           className="zoom-select"
           value={settings.zoomMode === 'custom' ? 'custom' : settings.zoomMode}
           onChange={(e) => onZoomMode(e.target.value)}
-          disabled={!doc || settings.pageLayout === 'spread'}
+          disabled={!doc}
           title={t('tip.zoom')}
           aria-label={t('tip.zoom')}
         >
@@ -573,7 +573,7 @@ export default function Toolbar({
             tip={t(`tip.${key}`)}
             onClick={() => onZoomMode(mode)}
             active={!!doc && settings.zoomMode === mode}
-            disabled={fitButtonDisabled(mode, { hasDoc: !!doc, layout: settings.pageLayout })}
+            disabled={fitButtonDisabled(mode, { hasDoc: !!doc })}
             showLabel={showLabel}
           />
         ))}

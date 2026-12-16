@@ -17,7 +17,7 @@ import {
   stepPage, PAGE_TURN_MS, captureOutgoingSheet, centerOverflowX, centerOverflowY,
   shouldCenterSheet, usesDocumentScroll, sheetCountForScroll, sheetSlotHeight,
   pageFromDocumentScroll, documentScrollTopForPage, documentScrollTail, SPREAD_GAP,
-  paintsEagerly, pinDocumentScrollTop, centerDocumentSheetTop, documentSheetScrollTop, shiftDocumentScrollTop, wheelPageStep, leafFrontShot, leafBackShot, leafStayShot, leafStayBlank, leafStaySide, turnLeafSize,
+  paintsEagerly, centerDocumentSheetTop, documentSheetScrollTop, shiftDocumentScrollTop, clampSheetScrollTop, zoomForLayout, wheelPageStep, leafFrontShot, leafBackShot, leafStayShot, leafStayBlank, leafStaySide, turnLeafSize,
   pageTurnLeafDir, sheetShotBox, annotationBoxes,
 } from '../lib/view.js';
 import { collectLayerSearchHits, scrollOffsetForHit } from '../lib/search.js';
@@ -42,6 +42,7 @@ const NO_BOOKMARKS = [];
 const NO_SELECTION = {};     // ditto, for the painted-selection lookup
 
 // Turning pages with the wheel in single-page and two-page view.
+const SCROLL_SETTLE_MS = 160; // the scrollbar has come to rest
 const TURN_GAP_MS = 400; // one flick of the wheel never skips two pages
 
 // The text tool selects in reading order: from a start column, through whole
@@ -86,7 +87,12 @@ const PdfView = forwardRef(function PdfView({
   sheetNav.current = { layout, pageNumber, doc };
   const pageTurnRef = useRef(null);
   const ignoreScrollTurn = useRef(false);
-  const scrollPin = useRef({ page: 1, top: 0 });
+  // Where the sheet being left was scrolled to. page 0 = nothing being left:
+  // an old pin, taken at another zoom or layout, must never place a new sheet.
+  const scrollPin = useRef({ page: 0, top: 0 });
+  const scrolledTo = useRef(0);     // page the user reached with the scrollbar
+  const sheetOffset = useRef(0);    // how far into the current sheet the pane sits
+  const slotRef = useRef(null);
   const spacerHold = useRef(0);
   const stageRef = useRef(null);
   const overlayRef = useRef(null);
@@ -180,17 +186,43 @@ const PdfView = forwardRef(function PdfView({
   const scrollMetricsRef = useRef(scrollMetrics);
   scrollMetricsRef.current = scrollMetrics;
 
+  // Any offset into the current sheet, kept between its head and its foot.
+  // The slot is measured too: a page can be taller than the first one.
+  const clampToSheet = useCallback((page, top) => clampSheetScrollTop(
+    page, scrollMetricsRef.current, scrollRef.current?.clientHeight, top, slotRef.current?.offsetHeight,
+  ), []);
+
+  useLayoutEffect(() => {
+    const root = scrollRef.current;
+    const slot = slotRef.current;
+    if (!root || !slot || !docScroll) return undefined;
+    const measure = () => slot.style.setProperty(
+      '--sheet-over', `${Math.min(0, root.clientHeight - slot.offsetHeight)}px`,
+    );
+    measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(slot);
+    ro.observe(root);
+    return () => {
+      ro.disconnect();
+      slot.style.removeProperty('--sheet-over');
+    };
+  }, [doc, docScroll]);
+
   // After a resize / zoom the sheet can sit off the visible middle.
   // Only re-centre then: a later paint must not yank a page the user is
-  // scrolling through back to the middle.
+  // scrolling through back to the middle. Downwards a resize keeps the place
+  // in the sheet (a zoom centres it, below): centring here hid the head of a
+  // tall sheet whenever a scrollbar came or went.
   useLayoutEffect(() => {
     const el = scrollRef.current;
     if (!el || !viewport.width) return;
     // The pair (or the leftover last page) stays in the middle of the pane,
     // including when it is wider than the window — the binding is the centre.
     centerOverflowX(el);
-    if (layout === 'single' && !pageTurnRef.current && !spacerHold.current) {
-      const top = centerDocumentSheetTop(pageNumber, scrollMetricsRef.current, el.clientHeight);
+    if (docScroll && !pageTurnRef.current && !spacerHold.current) {
+      const base = documentScrollTopForPage(pageNumber, scrollMetricsRef.current);
+      const top = clampToSheet(pageNumber, base + sheetOffset.current);
       if (Math.abs((el.scrollTop || 0) - top) > 0.5) el.scrollTop = top;
     } else if (centerSheet && !docScroll) {
       centerOverflowY(el);
@@ -227,7 +259,7 @@ const PdfView = forwardRef(function PdfView({
     const pageH = entry.wrapper.offsetHeight || 1;
     if (usesDocumentScroll(layout)) {
       const base = documentScrollTopForPage(pageNumber, scrollMetricsRef.current);
-      root.scrollTo({ top: Math.max(0, base + fromTop * pageH), behavior });
+      root.scrollTo({ top: clampToSheet(pageNumber, base + fromTop * pageH), behavior });
     } else if (isPagedLayout(layout)) {
       root.scrollTo({ top: Math.max(0, fromTop * pageH - 24), behavior });
     } else {
@@ -235,7 +267,7 @@ const PdfView = forwardRef(function PdfView({
       root.scrollTo({ top: Math.max(0, root.scrollTop + delta - 12 + fromTop * pageH), behavior });
     }
     return true;
-  }, [layout, pageNumber]);
+  }, [clampToSheet, layout, pageNumber]);
 
   const markIncomingReady = useCallback(() => {
     const turn = pageTurnRef.current;
@@ -294,8 +326,10 @@ const PdfView = forwardRef(function PdfView({
       hitTop: rect.top,
       hitHeight: rect.height,
     });
-    if (top != null) root.scrollTo({ top, behavior: 'smooth' });
-  }, []);
+    if (top == null) return;
+    const paged = usesDocumentScroll(sheetNav.current.layout);
+    root.scrollTo({ top: paged ? clampToSheet(page, top) : top, behavior: 'smooth' });
+  }, [clampToSheet]);
 
   // ── Which pages are mounted ─────────────────────────────
   const pages = useMemo(() => {
@@ -320,6 +354,9 @@ const PdfView = forwardRef(function PdfView({
     if (pageTurn) setPageTurn(null);
   } else if (pageNumber !== nav.page) {
     holdOutgoingSheet(nav.page);
+    if (scrollPin.current.page !== nav.page) {
+      scrollPin.current = { page: nav.page, top: scrollRef.current?.scrollTop || 0 };
+    }
     const fromScroll = ignoreScrollTurn.current;
     ignoreScrollTurn.current = false;
     const shots = sheetShots.current;
@@ -424,60 +461,35 @@ const PdfView = forwardRef(function PdfView({
   const restoreAnchor = useCallback(() => {
     const root = scrollRef.current;
     if (!root) return;
-    const { layout: lay, pageNumber: pg } = sheetNav.current;
-    const metrics = scrollMetricsRef.current;
-    const page = anchor.current.page || pg;
+    const entry = pageRefs.current.get(anchor.current.page || sheetNav.current.pageNumber);
+    if (!entry?.wrapper) return;
     suppressScrollSync.current = true;
-    if (usesDocumentScroll(lay)) {
-      root.scrollTo({
-        top: pinDocumentScrollTop(page, metrics, anchor.current.ratio),
-        behavior: 'auto',
-      });
-    } else {
-      const entry = pageRefs.current.get(page);
-      if (!entry?.wrapper) {
-        suppressScrollSync.current = false;
-        return;
-      }
-      const rootRect = root.getBoundingClientRect();
-      const r = entry.wrapper.getBoundingClientRect();
-      root.scrollTop += (r.top - rootRect.top) + anchor.current.ratio * r.height;
-    }
+    const rootRect = root.getBoundingClientRect();
+    const r = entry.wrapper.getBoundingClientRect();
+    root.scrollTop += (r.top - rootRect.top) + anchor.current.ratio * r.height;
     setTimeout(() => { suppressScrollSync.current = false; }, 250);
   }, []);
 
   // Re-anchor after every zoom / rotation, once the new sizes are laid out.
-  // The first scale (viewport / page size becoming known after open) must pin
-  // the current sheet — restoreAnchor would use a dummy { page: 1, ratio: 0 }
-  // and jump the facing pair into empty spacer.
+  // A paged view keeps the middle of its sheet instead, and the first scale
+  // (viewport / page size becoming known after open) has no anchor to restore.
   useLayoutEffect(() => {
     if (lastGeometry.current.scale === scale && lastGeometry.current.rotation === rotation) return;
     const primed = lastGeometry.current.primed;
     lastGeometry.current = { scale, rotation, primed: true };
-    if (layout === 'single') {
+    if (docScroll) {
       const root = scrollRef.current;
       if (root && !pageTurnRef.current && !spacerHold.current) {
         suppressScrollSync.current = true;
         centerOverflowX(root);
         const top = centerDocumentSheetTop(pageNumber, scrollMetricsRef.current, root.clientHeight);
         if (Math.abs((root.scrollTop || 0) - top) > 0.5) root.scrollTop = top;
+        sheetOffset.current = top - documentScrollTopForPage(pageNumber, scrollMetricsRef.current);
         setTimeout(() => { suppressScrollSync.current = false; }, 250);
       }
       return;
     }
-    if (!primed) {
-      const root = scrollRef.current;
-      if (root && usesDocumentScroll(layout)) {
-        suppressScrollSync.current = true;
-        root.scrollTo({
-          top: documentScrollTopForPage(pageNumber, scrollMetricsRef.current),
-          behavior: 'auto',
-        });
-        setTimeout(() => { suppressScrollSync.current = false; }, 250);
-      }
-      return;
-    }
-    restoreAnchor();
+    if (primed) restoreAnchor();
     // Recentre only when the scale actually changes, never when the page turns.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [scale, rotation, restoreAnchor, layout]);
@@ -519,20 +531,36 @@ const PdfView = forwardRef(function PdfView({
     if (!doc || !usesDocumentScroll(layout)) return undefined;
     const root = scrollRef.current;
     if (!root) return undefined;
+    let settle = 0;
     const onScroll = () => {
+      // Once the scrollbar rests, take up the stretch between two sheets that
+      // shows nothing new, so the next scroll moves the page at once.
+      window.clearTimeout(settle);
+      settle = window.setTimeout(() => {
+        if (pageTurnRef.current || spacerHold.current) return;
+        const top = clampToSheet(sheetNav.current.pageNumber, root.scrollTop);
+        if (Math.abs(root.scrollTop - top) > 0.5) root.scrollTop = top;
+        sheetOffset.current = top - documentScrollTopForPage(sheetNav.current.pageNumber, scrollMetricsRef.current);
+      }, SCROLL_SETTLE_MS);
       if (!suppressScrollSync.current) captureAnchor();
       // Cover / spacer updates must not be read as the user scrolling to another
       // sheet — that would change pageNumber again after the overlay buttons.
       if (suppressScrollSync.current || pageTurnRef.current) return;
       const next = pageFromDocumentScroll(root.scrollTop, scrollMetricsRef.current);
-      if (next !== sheetNav.current.pageNumber) {
+      // Page 4 of a 3–4 pair is already on screen: scrolling inside the pair
+      // is not a move to page 3.
+      if (!sameSheet(layout, next, sheetNav.current.pageNumber, doc.numPages)) {
         ignoreScrollTurn.current = true;
+        scrolledTo.current = next;
         onPageChange?.(next);
       }
     };
     root.addEventListener('scroll', onScroll, { passive: true });
-    return () => root.removeEventListener('scroll', onScroll);
-  }, [doc, layout, onPageChange, captureAnchor]);
+    return () => {
+      window.clearTimeout(settle);
+      root.removeEventListener('scroll', onScroll);
+    };
+  }, [doc, layout, onPageChange, captureAnchor, clampToSheet]);
 
   // In single-page and two-page view a sheet that still fits the pane is
   // turned with the wheel. A zoomed (or tall) page scrolls until that edge,
@@ -551,7 +579,7 @@ const PdfView = forwardRef(function PdfView({
       scrollTop: root?.scrollTop,
       scrollHeight: root?.scrollHeight,
       clientHeight: root?.clientHeight,
-      slot: scrollMetricsRef.current.slot,
+      slot: Math.max(scrollMetricsRef.current.slot, slotRef.current?.offsetHeight || 0),
       pageTop: documentScrollTopForPage(pageNumber, scrollMetricsRef.current),
     });
     if (!step) return false;
@@ -576,8 +604,7 @@ const PdfView = forwardRef(function PdfView({
     return true;
   }, [doc, layout, pageNumber, onPageChange]);
 
-  // Ctrl + wheel zooms. Two-page view stays fitted to the pane; a single
-  // page zooms around the centre of the window. The listener has to be a
+  // Ctrl + wheel zooms; a paged view zooms around the centre of the window. The listener has to be a
   // non-passive native one: React's synthetic wheel handler is passive, so
   // preventDefault() there would not stop the browser's own zoom.
   useEffect(() => {
@@ -586,13 +613,13 @@ const PdfView = forwardRef(function PdfView({
     const onWheel = (e) => {
       if (!e.ctrlKey && !e.metaKey) { wheelTurnPage(e); return; }
       e.preventDefault();
-      if (layout === 'spread' || e.deltaY === 0) return;
+      if (e.deltaY === 0) return;
       captureAnchor();
       onZoomStep?.(e.deltaY < 0 ? 1 : -1);
     };
     el.addEventListener('wheel', onWheel, { passive: false });
     return () => el.removeEventListener('wheel', onWheel);
-  }, [captureAnchor, layout, onZoomStep, wheelTurnPage]);
+  }, [captureAnchor, onZoomStep, wheelTurnPage]);
 
   // Scroll a page into view when the page number changes from outside.
   //
@@ -631,11 +658,15 @@ const PdfView = forwardRef(function PdfView({
         suppressScrollSync.current = true;
         const metrics = scrollMetricsRef.current;
         const pin = scrollPin.current;
-        const top = edge
-          ? documentSheetScrollTop(num, metrics, root.clientHeight, edge)
-          : (pin.page !== num
-            ? shiftDocumentScrollTop(pin.page, num, pin.top, metrics)
-            : documentSheetScrollTop(num, metrics, root.clientHeight));
+        scrollPin.current = { page: 0, top: 0 };
+        const byScroll = scrolledTo.current === num;
+        scrolledTo.current = 0;
+        let top;
+        if (byScroll) top = root.scrollTop;
+        else if (edge || !pin.page || pin.page === num) top = documentSheetScrollTop(num, metrics, root.clientHeight, edge);
+        else top = shiftDocumentScrollTop(pin.page, num, pin.top, metrics);
+        top = clampToSheet(num, top);
+        sheetOffset.current = top - documentScrollTopForPage(num, metrics);
         root.scrollTo({ top, behavior: 'auto' });
         holdScrollSync(behavior);
         return;
@@ -677,9 +708,12 @@ const PdfView = forwardRef(function PdfView({
       else pendingLoc.current = null;
       const delta = entry.wrapper.getBoundingClientRect().top - root.getBoundingClientRect().top;
       root.scrollTo({ top: Math.max(0, root.scrollTop + delta - 12), behavior });
+      // Scroll events are ignored while this settles, so a zoom right after it
+      // would otherwise go back to the page that was anchored before.
+      anchor.current = { page: num, ratio: 0 };
     }
     holdScrollSync(behavior);
-  }, [applyPageLoc, holdScrollSync, layout, zoomMode]);
+  }, [applyPageLoc, clampToSheet, holdScrollSync, layout, zoomMode]);
 
   // ── Keeping a drag from grabbing text elsewhere on the page ──
   // A PDF text layer is a scatter of absolutely positioned spans with wide
@@ -945,6 +979,11 @@ const PdfView = forwardRef(function PdfView({
   useImperativeHandle(ref, () => ({
     scrollToPage,
 
+    // Zoom settings that keep the current page size in another layout.
+    zoomForLayout: (to) => zoomForLayout({
+      scale, zoomMode, zoom, from: layout, to, baseSize, viewport, rotation,
+    }),
+
     // Call before changing pageNumber so the outgoing canvas is still mounted.
     preparePageTurn(nextPage, loc) {
       if (turnIsBusy()) return false;
@@ -1055,7 +1094,7 @@ const PdfView = forwardRef(function PdfView({
       setSelection(NO_SELECTION);
       onSelectionChange?.('');
     },
-  }), [scrollToPage, refreshSelection, onSelectionChange, parkAllEndBlocks, parkEndBlock]);
+  }), [scrollToPage, scale, zoomMode, zoom, layout, baseSize, viewport, rotation, refreshSelection, onSelectionChange, parkAllEndBlocks, parkEndBlock]);
 
   useLayoutEffect(() => {
     if (!doc) return;
@@ -1107,23 +1146,6 @@ const PdfView = forwardRef(function PdfView({
       applyOverlayBox(overlay, overlayBoxHold.current.box);
     }
   }, [pageTurn]);
-
-  // When fit-width / page size lands, spacer heights change. Keep the current
-  // sheet in the viewport instead of leaving scrollTop in empty tail space.
-  // Single-page owns its offset (scroll, then the next page at the edge) so
-  // this must not snap it back to the middle of the slot.
-  useLayoutEffect(() => {
-    if (!doc || !docScroll || layout === 'single') return;
-    if (pageTurn || spacerHold.current) return;
-    const root = scrollRef.current;
-    if (!root) return;
-    suppressScrollSync.current = true;
-    root.scrollTo({
-      top: pinDocumentScrollTop(pageNumber, scrollMetrics),
-      behavior: 'auto',
-    });
-    holdScrollSync('auto');
-  }, [doc, docScroll, layout, pageNumber, pageTurn, scrollMetrics, holdScrollSync]);
 
   const applySpatialSelect = useCallback(({ page, text, lines, layerBox }) => {
     spatialRef.current = lines.length ? { page, text, lines, layerBox } : null;
@@ -1390,6 +1412,7 @@ const PdfView = forwardRef(function PdfView({
             />
           ) : null}
           <div
+            ref={slotRef}
             className={`turn-sheet incoming${docScroll ? ' doc-slot' : ' idle'}`}
             style={docScroll ? { minHeight: scrollMetrics.slot } : undefined}
           >
@@ -1495,9 +1518,10 @@ const PageView = React.memo(function PageView({
   // the spans and made the caret miss the glyph the user clicked.
   const placeholder = cssSize || pagePlaceholderSize({ size, baseSize, scale, rotation });
 
-  const lastPaintScale = useRef(scale);
-  if (lastPaintScale.current !== scale) {
-    lastPaintScale.current = scale;
+  const geometry = `${scale}:${rotation}`;
+  const lastPaintGeometry = useRef(geometry);
+  if (lastPaintGeometry.current !== geometry) {
+    lastPaintGeometry.current = geometry;
     if (cssSize) setCssSize(null);
   }
   const paintedNum = useRef(num);

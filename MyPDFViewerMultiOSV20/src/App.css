@@ -853,14 +853,22 @@ body.resizing-right .side-splitter:hover::before { left: 3px; }
 .pagestack .turn-sheet.idle { display: contents; }
 /* Document-scroll keeps the stack in a column (spacers above/below). The
    pair still has to sit in a row — inherit from the stack would stack them. */
+/* The spacers give the scrollbar the length of the whole document, but only
+   one sheet exists. Sticky keeps that sheet in the pane wherever the scrollbar
+   is; --sheet-over (0, or minus what a zoomed sheet overflows by) lets a tall
+   sheet still scroll between its head and its foot. */
 .pagestack .turn-sheet.doc-slot {
-  position: relative;
+  position: sticky;
+  top: var(--sheet-over, 0px);
+  bottom: var(--sheet-over, 0px);
   flex-direction: row;
   flex-wrap: nowrap;
   justify-content: center;
   width: max-content;
   min-width: 100%;
 }
+/* Side padding matches SPREAD_PAD_X in view.js. */
+.pagestack.spread { padding-inline: 8px; }
 .pagestack.spread,
 .pagestack.spread .turn-sheet.doc-slot { gap: 0; }
 .page-spread {
