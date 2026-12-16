@@ -71,7 +71,7 @@ export default function AboutDialog({ open, onClose }) {
       title={t('about.title')}
       icon={IconInfo}
       onClose={onClose}
-      width={560}
+      width={760}
       className="about-modal"
       windowName="about"
       closeLabel={t('about.close')}

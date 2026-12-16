@@ -246,6 +246,32 @@ describe('program guide (doc/)', () => {
     expect(host).toContain('.theme(theme)');
   });
 
+  it('has a Print button with an icon in both languages, which the host allows', () => {
+    const script = fs.readFileSync(path.join(root, 'doc', 'guide.js'), 'utf8');
+    const { lang } = document.documentElement;
+    const print = vi.fn();
+    vi.stubGlobal('print', print);
+    try {
+      for (const [lng, label] of [['ko', '인쇄'], ['en', 'Print']]) {
+        document.documentElement.lang = lng;
+        (0, eval)(script);      // eslint-disable-line no-eval
+        const bar = document.querySelector('.guide-top');
+        const button = bar.querySelector('[data-guide-print]');
+        expect(button.textContent).toBe(label);
+        expect(button.querySelector('svg')).toBeTruthy();
+        fireEvent.click(button);
+        bar.remove();
+      }
+      expect(print).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+      document.documentElement.lang = lang;
+      document.documentElement.style.fontSize = '';
+    }
+    const capability = JSON.parse(fs.readFileSync(path.join(root, 'src-tauri', 'capabilities', 'guide.json'), 'utf8'));
+    expect(capability).toMatchObject({ windows: ['doc-guide'], permissions: ['core:webview:allow-print'] });
+  });
+
   it('opens from the desktop host in a window of its own', () => {
     const host = fs.readFileSync(path.join(root, 'src-tauri', 'src', 'lib.rs'), 'utf8');
     expect(host).toMatch(/async fn win_open_guide/);

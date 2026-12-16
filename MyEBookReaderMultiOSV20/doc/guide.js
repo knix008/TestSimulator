@@ -1,6 +1,6 @@
 // The bar across the top of the program guide: the text size (aA − 16px +,
 // remembered between visits) and the language, as two buttons with a flag
-// and the language's own name. Both guide pages load this one script, so the
+// and the language's own name, and Print. Both guide pages load this one script, so the
 // Korean and English guides always have the same bar.
 (function () {
   var FONT_KEY = 'myebookreader-guide-font';
@@ -22,6 +22,27 @@
     + '<rect x="14.4" width="7.2" height="24" fill="#fff"/><rect y="8.4" width="36" height="7.2" fill="#fff"/>'
     + '<rect x="15.6" width="4.8" height="24" fill="#C8102E"/><rect y="9.6" width="36" height="4.8" fill="#C8102E"/>'
     + '<rect width="36" height="24" rx="2.2" fill="none" stroke="rgba(0,0,0,0.22)"/></svg>';
+
+  var PRINT = '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="#7c83f0" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">'
+    + '<path d="M7 9V4h10v5"/><path d="M7 18H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2"/><rect x="7" y="14" width="10" height="7" rx="1"/></svg>';
+
+  // On paper: the text alone, dark on white whatever the theme (theme.js sets
+  // the colours on the root element, hence !important), pictures kept whole.
+  var PRINT_CSS = '@media print {'
+    + ' @page { margin: 14mm; }'
+    + ' :root { --bg: #fff !important; --panel: #fff !important; --text: #1a1a1a !important; --dim: #444 !important; --muted: #666 !important;'
+    + '  --border: #ccc !important; --accent: #b3322b !important; --accent-soft: #faf1f0 !important; --code: #f3f3f3 !important;'
+    + '  color-scheme: light !important; font-size: 13px !important; }'
+    + ' * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }'
+    + ' .guide-top, nav { display: none !important; }'
+    + ' .layout { display: block !important; }'
+    + ' main { max-width: none !important; padding: 0 !important; }'
+    + ' .grid2 { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }'
+    + ' .grid4 { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }'
+    + ' h2, h3 { break-after: avoid; }'
+    + ' figure, tr, .tip, header.hero { break-inside: avoid; }'
+    + ' figure img { max-height: 200mm; width: auto; margin: 0 auto; box-shadow: none !important; }'
+    + ' }';
 
   var CSS = ''
     + ':root { --gt-h: 56px; }'
@@ -68,11 +89,11 @@
   function build() {
     var ko = document.documentElement.lang !== 'en';
     var text = ko
-      ? { title: 'MyEBookReader 프로그램 설명서', size: '글자 크기', smaller: '글자 작게', larger: '글자 크게', lang: '언어' }
-      : { title: 'MyEBookReader Guide', size: 'Text size', smaller: 'Smaller text', larger: 'Larger text', lang: 'Language' };
+      ? { title: 'MyEBookReader 프로그램 설명서', size: '글자 크기', smaller: '글자 작게', larger: '글자 크게', lang: '언어', print: '인쇄', printTip: '설명서 인쇄 (Ctrl+P)' }
+      : { title: 'MyEBookReader Guide', size: 'Text size', smaller: 'Smaller text', larger: 'Larger text', lang: 'Language', print: 'Print', printTip: 'Print the guide (Ctrl+P)' };
 
     var style = document.createElement('style');
-    style.textContent = CSS;
+    style.textContent = CSS + PRINT_CSS;
     document.head.appendChild(style);
 
     var bar = document.createElement('div');
@@ -91,7 +112,9 @@
       + '<div class="gt-group" role="group" aria-label="' + text.lang + '" data-guide-lang>'
       + '  <a class="gt-lang' + (ko ? ' active' : '') + '" href="./Guide.html" hreflang="ko" lang="ko"' + (ko ? ' aria-current="page"' : '') + '>' + FLAG_KO + '<span>한국어</span></a>'
       + '  <a class="gt-lang' + (ko ? '' : ' active') + '" href="./Guide.en.html" hreflang="en" lang="en"' + (ko ? '' : ' aria-current="page"') + '>' + FLAG_EN + '<span>English</span></a>'
-      + '</div>';
+      + '</div>'
+      + '<span class="gt-sep" aria-hidden="true"></span>'
+      + '<button type="button" data-guide-print title="' + text.printTip + '">' + PRINT + '<span>' + text.print + '</span></button>';
     document.body.insertBefore(bar, document.body.firstChild);
 
     var sizeEl = bar.querySelector('.gt-size');
@@ -103,6 +126,7 @@
       plus.disabled = v >= MAX;
     }
     show(readSize());
+    bar.querySelector('[data-guide-print]').addEventListener('click', function () { window.print(); });
     bar.addEventListener('click', function (e) {
       var b = e.target.closest('button[data-step]');
       if (!b) return;

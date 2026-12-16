@@ -43,8 +43,8 @@ export default function InfoPanel({
     document.body.classList.remove('resizing-sidebar');
   }, []);
 
-  // Collapsed, the panel is a narrow strip that still shows what it is —
-  // icon and title — and opens again on a click.
+  // Collapsed, the panel is a narrow strip of icons alone, like the left rail;
+  // the tooltip names it, and a click opens it again.
   if (!open) {
     return (
       <aside className="info-panel collapsed" aria-label={t('info.title')}>
@@ -59,7 +59,6 @@ export default function InfoPanel({
         >
           <IconPanelRightOpen size={17} />
           <IconInfo size={17} />
-          <span className="info-strip-title">{t('info.title')}</span>
         </button>
       </aside>
     );

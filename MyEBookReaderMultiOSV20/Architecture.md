@@ -399,7 +399,7 @@ PDF 저장을 권합니다 (`win_force_close` 로만 실제로 닫힙니다).
   `[{ id, label, icon, items }]` 배열(항목: 명령 `{ label, icon, keys, onClick, disabled, checked }` · `{ sep }` · `{ head }`)이라
   App 전체 없이 시험할 수 있습니다([test/menubar.test.jsx](test/menubar.test.jsx)). `MenuBar` 는 펼친 목록을 `<body>` 로 포털해
   제목 표시줄에 잘리지 않게 하고, 하나가 열려 있으면 다른 제목에 마우스를 올리는 것만으로 바뀌며 ← → · Esc 를 받습니다.
-* **세로 막대의 접기 버튼** — 좌측 패널의 `.side-rail` 첫 자식이 `data-rail-toggle` 버튼(구분선 `.rail-sep` 이 뒤따름)으로, `onToggle`(App 의 `toggleSidebar`, F9 와 같음)을 부릅니다. 문서 정보 패널은 펼쳤을 때 머리글에 접기 버튼을 두지 않고 마지막 자식으로 36px 폭 `.info-rail` 을 두어, 접혔을 때의 `.info-strip` 과 같은 패딩(16px 0 9px)으로 버튼이 **같은 자리**에 그려집니다. 접힌 막대의 아이콘 · 글자는 `margin-bottom: 20px` 로 왼쪽 막대의 접기 버튼 → 첫 아이콘 간격과 맞춥니다(47px). 제목 표시줄에도 `data-info-fold` 버튼이 있으므로 시험은 `.info-panel [data-info-fold]` 로 찾습니다.
+* **세로 막대의 접기 버튼** — 좌측 패널의 `.side-rail` 첫 자식이 `data-rail-toggle` 버튼(구분선 `.rail-sep` 이 뒤따름)으로, `onToggle`(App 의 `toggleSidebar`, F9 와 같음)을 부릅니다. 문서 정보 패널은 펼쳤을 때 머리글에 접기 버튼을 두지 않고 마지막 자식으로 36px 폭 `.info-rail` 을 두어, 접혔을 때의 `.info-strip` 과 같은 패딩(16px 0 9px)으로 버튼이 **같은 자리**에 그려집니다. 접힌 막대에는 글자 없이 아이콘만 있고(이름은 툴팁), 아이콘은 `margin-bottom: 20px` 로 왼쪽 막대의 접기 버튼 → 첫 아이콘 간격과 맞춥니다(47px). 제목 표시줄에도 `data-info-fold` 버튼이 있으므로 시험은 `.info-panel [data-info-fold]` 로 찾습니다.
 * **툴바** — [Toolbar.jsx](src/components/Toolbar.jsx): 맨 앞 `OpenButton`(열기 ▾ — 폴더 · URL · 최근 파일) · 저장 · 인쇄 · 내보내기, 선택 도구 묶음,
   책을 다루는 버튼, 오른쪽 끝 `AppButtons`(테마 ▾ · 언어 · 설정 · 프로그램 정보). 처음 · 끝 쪽과 넘김 효과는 메뉴로만 옮겼습니다.
   `useToolbarMinWidth` 가 툴바 + 제목 표시줄 버튼이 다 들어가는 폭을 재어 `win_set_min_width` 로 보냅니다.
@@ -410,7 +410,7 @@ PDF 저장을 권합니다 (`win_force_close` 로만 실제로 닫힙니다).
   가지며, `App.css` 의 `--ic-*` 변수가 색을 줍니다. `applyTheme()` 가 `<html data-theme-kind="dark|light">` 를 붙여 밝은 테마에서는 더 진한 색조로 바꾸고,
   강조색 배경 위에서는 글자색을 씁니다. 창 버튼 · 작은 표시는 일부러 글자색이고 국기는 원래 색입니다([test/icon-colors.test.jsx](test/icon-colors.test.jsx)).
 * **설명서 맨 위 막대** — [doc/guide.js](doc/guide.js) 가 두 설명서에 같은 막대를 넣습니다: 글자 크기(`aA − 16px +`, 12~24px, localStorage 에 기억 —
-  설명서의 모든 크기가 rem 이라 루트 글자 크기 하나로 함께 바뀜)와 국기 + 언어 이름의 **한국어 · English** 버튼. 그림은 [doc/images/](doc/images/) 에 있고,
+  설명서의 모든 크기가 rem 이라 루트 글자 크기 하나로 함께 바뀜)와 국기 + 언어 이름의 **한국어 · English** 버튼, 그리고 **인쇄**(`window.print()`, 인쇄용 스타일은 같은 파일의 `PRINT_CSS`; macOS 는 호스트 명령이라 `capabilities/guide.json` 이 허용). 그림은 [doc/images/](doc/images/) 에 있고,
   데스크톱 앱을 CDP 로 몰아 샘플 책으로 찍은 것입니다.
 
 ## 7.6 테마 목록이 창 밖으로 나가는 이유

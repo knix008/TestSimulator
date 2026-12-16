@@ -4,14 +4,14 @@ import { setLanguage } from '../src/i18n.js';
 import InfoPanel from '../src/components/InfoPanel.jsx';
 
 describe('InfoPanel', () => {
-  it('collapses to a strip that still shows its icon and title, and expands on a click', async () => {
+  it('collapses to a strip that shows icons only, no label, and expands on a click', async () => {
     await setLanguage('en');
     const onOpen = vi.fn();
     const { container } = render(<InfoPanel open={false} width={260} onOpen={onOpen} />);
     const strip = container.querySelector('.info-panel.collapsed .info-strip');
     expect(strip).toBeTruthy();
     expect(strip.querySelectorAll('svg').length).toBe(2);
-    expect(strip.textContent).toContain('Document info');
+    expect(strip.textContent).toBe('');
     expect(container.querySelector('.info-body')).toBeNull();
     fireEvent.click(screen.getByRole('button', { name: 'Expand the document info panel' }));
     expect(onOpen).toHaveBeenCalledTimes(1);
