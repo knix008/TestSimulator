@@ -33,6 +33,25 @@ export default {
   'tip.statusStopped': ['서버가 멈춤 — 누르면 시작합니다', 'The server is stopped — press to start it'],
   'login.subtitle': ['회의 서버 관리 콘솔', 'Meeting server admin console'],
 
+  // ── the right-click menus
+  'ctx.undo': ['실행 취소', 'Undo'],
+  'ctx.cut': ['잘라내기', 'Cut'],
+  'ctx.copy': ['복사', 'Copy'],
+  'ctx.paste': ['붙여넣기', 'Paste'],
+  'ctx.delete': ['삭제', 'Delete'],
+  'ctx.selectAll': ['모두 선택', 'Select all'],
+  'ctx.copySelection': ['선택한 글 복사', 'Copy the selected text'],
+  'ctx.openLink': ['링크 열기', 'Open the link'],
+  'ctx.copyLink': ['링크 주소 복사', 'Copy the link address'],
+  'ctx.copied': ['복사했습니다', 'Copied'],
+  'ctx.copyFailed': ['복사하지 못했습니다', 'Could not copy'],
+  'ctx.pasteByKey': ['브라우저가 클립보드를 막았습니다. Ctrl+V 로 붙여넣으세요', 'The browser keeps the clipboard closed; paste with Ctrl+V'],
+  'ctx.copyCode': ['회의 코드 복사', 'Copy the meeting code'],
+  'ctx.copyLine': ['이 줄 복사', 'Copy this line'],
+  'ctx.copyMessage': ['메시지 복사', 'Copy the message'],
+  'ctx.details': ['자세히 보기', 'Show the details'],
+  'ctx.copyName': ['이름 복사', 'Copy the name'],
+
   // ── menus, actions
   'menu.server': ['서버', 'Server'],
   'menu.meetings': ['회의', 'Meetings'],

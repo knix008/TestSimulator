@@ -737,6 +737,7 @@ pub fn run() {
                 .initialization_script(install_language_script(install_language))
                 .initialization_script(welcome_script())
                 .build()?;
+            helpwin::allow_clipboard(&window);
             // The size and place it was left with (else the size above, in the middle of the screen).
             winstate::restore(&window);
             winstate::follow(&window);

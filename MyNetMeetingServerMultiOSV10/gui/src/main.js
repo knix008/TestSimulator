@@ -7,6 +7,7 @@ import { setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { installDropdowns } from './ui/dropdown.js';
 import { installTooltips } from './ui/tooltip.js';
+import { installContextMenus } from './ui/contextmenu.js';
 import { bootWindow, windowKind } from './helpwin.js';
 
 const settings = loadSettings();
@@ -15,6 +16,7 @@ applyTheme(resolveTheme(settings.theme, globalThis.matchMedia?.('(prefers-color-
 applyFont({ fontWeight: 400, fontStyle: 'normal', ...settings });
 installDropdowns(document);
 installTooltips(document);
+installContextMenus(document);
 // A browser window can be narrower than the app's minimum width (a desktop window cannot): scroll sideways then.
 if (!window.__TAURI_INTERNALS__) document.documentElement.classList.add('is-web');
 const kind = windowKind();

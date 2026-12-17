@@ -196,6 +196,31 @@ try {
     await page.waitFor(() => document.querySelectorAll('.list-table.people .list-row').length === 1, { timeout: 15000, message: 'one person left' });
   });
 
+  await test('right-click menus of the program\'s own: a meeting\'s row, the toolbar, the panels, a text field', async () => {
+    await page.eval(() => { globalThis.__ctx = []; addEventListener('contextmenu', (e) => __ctx.push(e.defaultPrevented)); });
+    const right = async (selector) => {
+      await page.eval(() => { __ctx.length = 0; });
+      const at = await page.waitFor((s) => { const r = document.querySelector(s)?.getBoundingClientRect(); return r?.width && { x: r.left + Math.min(r.width / 2, 90), y: r.top + Math.min(r.height / 2, 300) }; }, { message: selector }, selector);
+      await page.click(at.x, at.y, { button: 'right' });
+      const menu = await page.waitFor(() => { const m = document.querySelector('.popup-menu'); const r = m?.getBoundingClientRect(); return r && { labels: [...m.querySelectorAll('.menu-item .menu-label')].map((x) => x.textContent), inside: r.left >= 0 && r.top >= 0 && r.right <= innerWidth && r.bottom <= innerHeight }; }, { message: `the menu of ${selector}` });
+      assert.deepEqual(await page.eval(() => __ctx), [true], `the system's own menu does not open on ${selector}`);
+      assert.ok(menu.inside, `the menu of ${selector} is inside the window`);
+      assert.ok(menu.labels.length && menu.labels.every((l) => l && !/^[a-z]+\.[\w.]+$/i.test(l)), `${selector}: ${menu.labels.join()}`);
+      return menu.labels;
+    };
+    const esc = async () => { await page.eval(() => { document.querySelector('.menu-shield')?.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); }); await page.waitFor(() => !document.querySelector('.popup-menu'), { message: 'closed' }); };
+    await go('meetings');
+    const row = await right('.list-table.meetings .list-row');
+    assert.ok(row.length >= 4, row.join());
+    writeFileSync(join(OUT, 'web-context-menu.png'), await page.screenshot());
+    await esc();
+    for (const place of ['#toolbar', '#left-panel', '#right-panel', '#bottom-panel', '#statusbar', '.page[data-page]']) { await right(place); await esc(); }
+    await go('server');
+    assert.equal((await right('.page input[type="text"]')).length, 6);
+    await esc();
+    await go('meetings');
+  });
+
   await test('ending a meeting from the console ends it for everyone in it', async () => {
     const { code, host } = globalThis.meeting;
     await page.clickOn(`.meeting-row[data-value="${code}"] [data-page-action="end-meeting"]`);

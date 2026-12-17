@@ -17,6 +17,8 @@ import { paintImage, pickImage, storedImage } from './ui/bgimage.js';
 import { startBoard } from './ui/startboard.js';
 import { dashPointerDown, defaultDashLayout, fitDashboard } from './ui/dashlayout.js';
 import { captureScreen, dropCapture, playScreen, popupOptions, screenOptions } from './ui/transition.js';
+import { areaItems } from './areamenus.js';
+import { buttonItems, setContextItems } from './ui/contextmenu.js';
 import { closeMenu, closeTop, confirmPopup, findPopup, setPopupEffect, showMenu } from './ui/popups.js';
 import { checks, connectionsTable, DEFAULTS, draftProblem, isSettingsPage, PAGE_KEYS, pageHtml, PAGES, roomButtons, setPath, uptime } from './pages.js';
 import { refreshStartCards, startPageHtml } from './startpage.js';
@@ -1794,6 +1796,18 @@ async function reloadAll() {
 
 // ───────────────────────── input
 
+/** The right-click menus of this window (areamenus.js), also on the sign-in screen. */
+setContextItems((target) => areaItems({
+  state,
+  items: (ids) => menuItems(ids.filter((id) => id === '-' || commandEnabled(id))),
+  win: () => buttonItems(root.querySelector('#menubar .window-controls')),
+  bottomTabs: BOTTOM_TABS.map((id) => [id, BOTTOM_ICONS[id]]),
+  showBottom: (id) => { updateSettings({ bottomTab: id, showBottomPanel: true }); renderBottom(); },
+  settingsPage: () => !state.showStart && isSettingsPage(state.settings.page),
+  joinLink,
+  select: (kind, id) => selectRow(kind, id),
+}, target), { openUrl: (url) => openUrl(url), notify: (kind, text) => notify(kind, text) });
+
 let titleBound = false;
 /** The title row of every screen, the sign-in too: drag to move, double-click to maximize, its buttons. */
 function bindTitle() {
@@ -1815,6 +1829,16 @@ function bindTitle() {
     if (event.target.closest('[data-resize-grip]')) host('window_drag', { edge: 'SouthEast' }).catch(() => {});
   });
   trackMaximized();
+}
+
+/** A meeting or a connection chosen in a list: its details on the right. */
+function selectRow(kind, id) {
+  state.selected = { kind, id: kind === 'client' ? Number(id) : id };
+  state.detailPart = '';
+  if (!state.settings.showRightPanel) updateSettings({ showRightPanel: true });
+  if (!state.showStart) renderCenter();
+  renderRight();
+  if (state.settings.bottomTab === 'connections') renderBottom();
 }
 
 let eventsBound = false;
@@ -1839,13 +1863,7 @@ function bindEvents() {
     if (part) { showDetailPart(part.dataset.detailPart); return; }
     const pick = event.target.closest('[data-select]');
     if (pick) {
-      const kind = pick.dataset.select;
-      state.selected = { kind, id: kind === 'client' ? Number(pick.dataset.value) : pick.dataset.value };
-      state.detailPart = '';
-      if (!state.settings.showRightPanel) updateSettings({ showRightPanel: true });
-      if (!state.showStart) renderCenter();
-      renderRight();
-      if (state.settings.bottomTab === 'connections') renderBottom();
+      selectRow(pick.dataset.select, pick.dataset.value);
       return;
     }
     const bottomTab = event.target.closest('[data-bottom-tab]');

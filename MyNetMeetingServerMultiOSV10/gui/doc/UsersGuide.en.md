@@ -32,6 +32,10 @@ The narrow strips at the left and right edges are always there. The top button o
 
 The sign-in screen has a title bar too (icon, program name and version, minimize, maximize, close) and a status bar. Drag the dotted triangle at the bottom right to resize the window. The window's size and place, and the cards you moved or resized on the dashboard and the start page, are saved and come back as you left them.
 
+### Right-click menus
+
+A right click anywhere opens a menu for that spot: details, copy the link, copy the code and end on a meeting's row; the row's own buttons and copy the name on people, recordings and users; apply, revert and defaults on a settings page; start, stop and restart the server and copy its address on the empty parts and the toolbar; copy and paste in a text field.
+
 ## 2. The overview pages
 
 ### Dashboard

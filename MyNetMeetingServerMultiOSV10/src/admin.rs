@@ -703,7 +703,7 @@ fn set_config(hub: &Arc<Hub>, args: &Value, who: &str) -> Result<Value, String> 
         }
     }
     if let Some(x) = args.get("ldapFilter").and_then(|x| x.as_str()).map(str::trim) {
-        if !x.is_empty() && !(x.contains("{login}") && crate::ldap::filter(&x.replace("{login}", "x")).is_some()) {
+        if !(x.is_empty() || x.contains("{login}") && crate::ldap::filter(&x.replace("{login}", "x")).is_some()) {
             return Err("config.ldapFilter".into());
         }
     }

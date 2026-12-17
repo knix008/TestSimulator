@@ -307,6 +307,8 @@ fn start_mariadb() -> Result<(PrivateMariaDb, u16)> {
 }
 
 fn rust(r: &mut Runner) -> Result<()> {
+    // The desktop app embeds gui/dist/: make it first.
+    crate::tasks::web()?;
     // The engine tests: those with a server named run, a private MariaDB stands in for MySQL and MariaDB.
     let mut env: Vec<(String, String)> = Vec::new();
     let named = |k: &str| std::env::var(format!("MYMEET_TEST_{}", k.to_uppercase())).is_ok_and(|v| !v.is_empty());

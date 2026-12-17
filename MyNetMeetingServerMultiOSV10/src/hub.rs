@@ -1054,8 +1054,8 @@ impl Hub {
             "caldav" => self.caldav(&mut st, id, &v),
             "lookup" => {
                 let code = normalize_code(&s(&v, "code")).unwrap_or_default();
-                let live = st.meetings.get(&code).map(|m| json!({ "title": m.title, "hasPasscode": !m.passcode_hash.is_empty(), "live": true, "people": m.present().count() }));
-                let later = st.scheduled.iter().find(|x| x.code == code).map(|x| json!({ "title": x.title, "hasPasscode": !x.passcode_hash.is_empty(), "live": false, "start": x.start }));
+                let live = st.meetings.get(&code).map(|m| json!({ "title": m.title, "hasPasscode": !m.passcode_hash.is_empty(), "live": true, "waitingRoom": m.settings.waiting_room, "people": m.present().count() }));
+                let later = st.scheduled.iter().find(|x| x.code == code).map(|x| json!({ "title": x.title, "hasPasscode": !x.passcode_hash.is_empty(), "live": false, "waitingRoom": x.settings.waiting_room, "start": x.start }));
                 let found = live.or(later);
                 // Another server of the cluster may hold it: the window is told where.
                 let elsewhere = if found.is_none() { self.cluster.holder(&code).map(|p| json!({ "url": p.url, "fingerprint": p.fingerprint, "server": p.name })) } else { None };
@@ -1347,6 +1347,9 @@ impl Hub {
             companion: b(v, "companion"),
             joined_at: now,
             may_record: false,
+            may_share: false,
+            share_together: false,
+            share_from: 0,
             status: String::new(),
             interp_lang: String::new(),
             unmute_ok: false,
@@ -1809,14 +1812,23 @@ impl Hub {
             }
         }
         if let Some(x) = v.get("screen").and_then(|x| x.as_bool()) {
-            if x && (p.role == Role::Viewer || (settings.share == "hosts" && !p.role.is_mod())) {
+            if x && (p.role == Role::Viewer || (settings.share == "hosts" && !p.role.is_mod() && !p.may_share)) {
                 refused = Some("share.hostsOnly");
             } else {
                 began = x && !p.screen;
                 stopped = !x && p.screen;
                 p.screen = x;
-                if x && !settings.multi_share {
-                    stop_others = sharing_others;
+                // (Only a share that begins: one told again, as after a change of it, stops nobody's.)
+                if began {
+                    if p.share_together {
+                        stop_others.clear();
+                    } else if !settings.multi_share {
+                        stop_others = sharing_others;
+                    } else if sharing_others.contains(&p.share_from) {
+                        stop_others = vec![p.share_from];
+                    }
+                    p.share_together = false;
+                    p.share_from = 0;
                 }
             }
         }
@@ -1875,7 +1887,7 @@ impl Hub {
                 Self::chapter(m, format!("화면 공유 · Screen share — {}", me.name));
             }
             let before = m.slides.len();
-            m.slides.retain(|(o, _)| !(stopped && *o == id) && !stop_others.contains(o));
+            m.slides.retain(|(o, _)| !(stop_others.contains(o) || stopped && *o == id));
             if m.slides.len() != before {
                 Self::meeting_changed(st, code);
             }
@@ -2024,13 +2036,15 @@ impl Hub {
         if call_me && me.role == Role::Viewer {
             return Self::error(st, id, "host.only");
         }
-        if !me.role.is_mod() && !call_me {
+        // Whoever shares passes the sharing on, or asks someone to share along, also without being a host.
+        let pass_share = action == "passShare" && me.screen;
+        if !me.role.is_mod() && !call_me && !pass_share {
             return Self::error(st, id, "host.only");
         }
         let exists = st.meetings[code].people.contains_key(&target);
         let target_role = st.meetings[code].people.get(&target).map(|p| p.role);
         // A co-host cannot act on the host.
-        if me.role == Role::Cohost && target_role == Some(Role::Host) && action != "pin" {
+        if me.role == Role::Cohost && target_role == Some(Role::Host) && action != "pin" && action != "passShare" {
             return Self::error(st, id, "host.only");
         }
         match action.as_str() {
@@ -2322,6 +2336,41 @@ impl Hub {
                     }
                 }
                 Self::meeting_changed(st, code);
+            }
+            "allowShare" if exists => {
+                let on = b(v, "on");
+                let m = st.meetings.get_mut(code).unwrap();
+                let hosts_only = m.settings.share == "hosts";
+                let p = m.people.get_mut(&target).unwrap();
+                p.may_share = on;
+                let stop = !on && hosts_only && p.screen && !p.role.is_mod();
+                if stop {
+                    p.screen = false;
+                    Self::send(st, target, &json!({ "t": "forced", "action": "stopShare", "by": me.name }));
+                }
+                Self::person_changed(st, code, target);
+                Self::notice(st, target, if on { "notice.shareAllowed" } else { "notice.shareDenied" }, json!({ "by": me.name }));
+            }
+            // The other one is asked (a browser shares a screen only when its own person says so); when
+            // they start, this one's sharing stops, or goes on next to theirs (together).
+            "passShare" if exists && target != id => {
+                let m = st.meetings.get_mut(code).unwrap();
+                let hosts_only = m.settings.share == "hosts";
+                let p = m.people.get_mut(&target).unwrap();
+                if p.waiting || p.role == Role::Viewer || p.device == "phone" {
+                    return Self::error(st, id, "share.cannot");
+                }
+                if hosts_only && !p.role.is_mod() && !p.may_share {
+                    if !me.role.is_mod() {
+                        return Self::error(st, id, "share.hostsOnly");
+                    }
+                    p.may_share = true;
+                }
+                p.share_together = b(v, "together");
+                p.share_from = if p.share_together || !me.screen { 0 } else { id };
+                let together = p.share_together;
+                Self::send(st, target, &json!({ "t": "forced", "action": "askShare", "by": me.name, "together": together }));
+                Self::person_changed(st, code, target);
             }
             "allowRecord" if exists => {
                 let on = b(v, "on");
@@ -3556,6 +3605,40 @@ mod tests {
         assert_eq!(t.last(h, "notes")["version"], 1);
         t.send(h, json!({ "t": "notes", "text": "old", "base": 0 }));
         assert_eq!(t.last(h, "notesConflict")["notes"], "agenda");
+    }
+
+    /// Sharing passed on: the giver's stops when the other's starts, or both go on together; a host
+    /// opens it for one person where only hosts share, and takes it back.
+    #[test]
+    fn sharing_is_passed_on_or_done_together() {
+        let mut t = T::new();
+        let (h, p, _) = t.pair();
+        t.send(p, json!({ "t": "host", "action": "passShare", "id": h }));
+        assert_eq!(t.last(p, "error")["code"], "host.only", "nothing to pass on");
+        t.send(h, json!({ "t": "host", "action": "set", "key": "share", "value": "hosts" }));
+        t.send(p, json!({ "t": "state", "screen": true }));
+        assert_eq!(t.last(p, "error")["code"], "share.hostsOnly");
+        // Together: both screens stay, also when one of them is told again.
+        t.send(h, json!({ "t": "state", "screen": true }));
+        t.send(h, json!({ "t": "host", "action": "passShare", "id": p, "together": true }));
+        let ask = t.last(p, "forced");
+        assert_eq!((ask["action"].as_str(), ask["together"].as_bool()), (Some("askShare"), Some(true)));
+        t.take(h);
+        t.send(p, json!({ "t": "state", "screen": true }));
+        t.send(p, json!({ "t": "state", "screen": true }));
+        assert!(t.take(h).iter().all(|m| m["t"] != "forced"), "the giver's goes on");
+        // Passed on by someone who is no host, to the host: theirs stops.
+        t.send(h, json!({ "t": "state", "screen": false }));
+        t.send(p, json!({ "t": "host", "action": "passShare", "id": h }));
+        assert_eq!(t.last(h, "forced")["action"], "askShare");
+        t.take(p);
+        t.send(h, json!({ "t": "state", "screen": true }));
+        assert_eq!(t.last(p, "forced")["action"], "stopShare");
+        // Taken back.
+        t.send(h, json!({ "t": "host", "action": "allowShare", "id": p, "on": false }));
+        t.take(p);
+        t.send(p, json!({ "t": "state", "screen": true }));
+        assert_eq!(t.last(p, "error")["code"], "share.hostsOnly");
     }
 
     #[test]

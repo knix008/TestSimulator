@@ -56,6 +56,14 @@ pub struct Person {
     pub companion: bool,
     pub joined_at: u64,
     pub may_record: bool,
+    /// May share the screen also where only the hosts may (a host allowed it, or passed the sharing on).
+    pub may_share: bool,
+    /// Asked to share next to the others' screens: starting stops nobody's.
+    #[serde(skip)]
+    pub share_together: bool,
+    /// Whose sharing was passed to this person: it stops when theirs starts (0 = nobody's).
+    #[serde(skip)]
+    pub share_from: u64,
     /// Feedback shown next to the name: yes, no, slower, faster, away …
     pub status: String,
     /// An interpreter speaks into this language channel now ("" = not interpreting).

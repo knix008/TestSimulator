@@ -96,6 +96,7 @@ pub async fn open_window(app: AppHandle, kind: String, title: String, width: f64
         builder = builder.parent(parent).map_err(|error| error.to_string())?;
     }
     let window = builder.build().map_err(|error| error.to_string())?;
+    allow_clipboard(&window);
     // The windows that can be sized open as they were left.
     if resizable {
         crate::winstate::restore(&window);
@@ -146,6 +147,31 @@ pub fn refresh_windows(app: AppHandle) {
     }
 }
 
+/// Paste in this app's own right-click menu reads the clipboard: WebView2 would ask the user each start.
+#[cfg(windows)]
+pub fn allow_clipboard(window: &WebviewWindow) {
+    // SAFETY: WebView2 calls on the window's own webview, on its thread.
+    let _ = window.with_webview(|webview| unsafe {
+        use webview2_com::Microsoft::Web::WebView2::Win32::*;
+        use webview2_com::PermissionRequestedEventHandler;
+        let Ok(core) = webview.controller().CoreWebView2() else { return };
+        let handler = PermissionRequestedEventHandler::create(Box::new(|_, args| {
+            if let Some(args) = args {
+                let mut kind = COREWEBVIEW2_PERMISSION_KIND::default();
+                args.PermissionKind(&mut kind)?;
+                if kind == COREWEBVIEW2_PERMISSION_KIND_CLIPBOARD_READ {
+                    args.SetState(COREWEBVIEW2_PERMISSION_STATE_ALLOW)?;
+                }
+            }
+            Ok(())
+        }));
+        let mut token = 0i64;
+        let _ = core.add_PermissionRequested(&handler, &mut token);
+    });
+}
+
+#[cfg(not(windows))]
+pub fn allow_clipboard(_window: &WebviewWindow) {}
 #[cfg(test)]
 mod tests {
     #[test]

@@ -12,7 +12,7 @@ const GLOBALS = new Set(('Array Boolean Date Error RangeError JSON Map Math Numb
   + 'queueMicrotask fetch addEventListener removeEventListener encodeURIComponent decodeURIComponent parseInt parseFloat isNaN isFinite getComputedStyle alert confirm atob btoa '
   + 'XMLHttpRequest WebSocket RTCPeerConnection RTCSessionDescription ResizeObserver IntersectionObserver MutationObserver OffscreenCanvas CustomEvent Event KeyboardEvent PointerEvent '
   + 'MessageChannel BroadcastChannel crypto import super if for while switch catch function return typeof await new delete void in of with escape unescape Function BigInt '
-  + 'async constructor get set URLSearchParams Audio createImageBitmap CSSStyleSheet').split(' '));
+  + 'async constructor get set URLSearchParams Audio createImageBitmap CSSStyleSheet DataTransfer ClipboardEvent getSelection').split(' '));
 
 function files(dir) {
   return readdirSync(dir).flatMap((name) => {
