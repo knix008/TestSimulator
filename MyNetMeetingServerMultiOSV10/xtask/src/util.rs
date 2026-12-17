@@ -22,28 +22,63 @@ pub fn run(cmd: &mut Command) -> Result<()> {
     Ok(())
 }
 
-/// Copies a folder's files (recursively) and says how many.
-pub fn copy_dir(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<usize> {
-    if !from.exists() {
-        return Ok(0);
-    }
+/// Copies a folder's files over another's: only those that differ are written, and what is no longer in
+/// the first goes from the second. (Emptied and filled again, dist/ broke a build reading it meanwhile.)
+pub fn sync_dir(from: &Path, to: &Path, skip: &dyn Fn(&Path) -> bool) -> Result<usize> {
     std::fs::create_dir_all(to)?;
+    let mut names = Vec::new();
     let mut n = 0;
-    for entry in std::fs::read_dir(from)? {
-        let entry = entry?;
-        let path = entry.path();
-        if skip(&path) {
-            continue;
-        }
-        let target = to.join(entry.file_name());
-        if path.is_dir() {
-            n += copy_dir(&path, &target, skip)?;
-        } else {
-            std::fs::copy(&path, &target)?;
-            n += 1;
+    if from.exists() {
+        for entry in std::fs::read_dir(from)? {
+            let entry = entry?;
+            let path = entry.path();
+            if skip(&path) {
+                continue;
+            }
+            let target = to.join(entry.file_name());
+            names.push(entry.file_name());
+            if path.is_dir() {
+                n += sync_dir(&path, &target, skip)?;
+            } else {
+                put(&target, &std::fs::read(&path)?)?;
+                n += 1;
+            }
         }
     }
+    keep_only(to, &names)?;
     Ok(n)
+}
+
+/// Writes a file unless it has that content already.
+pub fn put(path: &Path, bytes: &[u8]) -> Result<()> {
+    if std::fs::read(path).is_ok_and(|old| old == bytes) {
+        return Ok(());
+    }
+    retry(|| std::fs::write(path, bytes)).with_context(|| format!("writing {}", path.display()))
+}
+
+/// A virus scanner or the search index may have a file open for a moment just after it was written:
+/// tried again for five seconds before it is an error.
+fn retry(work: impl Fn() -> std::io::Result<()>) -> std::io::Result<()> {
+    let end = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    loop {
+        match work() {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound && std::time::Instant::now() < end => std::thread::sleep(std::time::Duration::from_millis(100)),
+            done => return done,
+        }
+    }
+}
+
+/// Removes everything in a folder but the named entries.
+pub fn keep_only(dir: &Path, names: &[std::ffi::OsString]) -> Result<()> {
+    for entry in std::fs::read_dir(dir)? {
+        let entry = entry?;
+        if !names.contains(&entry.file_name()) {
+            let path = entry.path();
+            retry(|| if path.is_dir() { std::fs::remove_dir_all(&path) } else { std::fs::remove_file(&path) }).with_context(|| format!("removing {}", path.display()))?;
+        }
+    }
+    Ok(())
 }
 
 pub fn version() -> String {

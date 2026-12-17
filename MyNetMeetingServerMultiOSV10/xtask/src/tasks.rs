@@ -4,20 +4,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
-/// Removes a folder of made files. A virus scanner or the search index may have one of them open for
-/// a moment just after it was written: tried again for five seconds before it is an error.
-fn remove_made(dir: &Path) -> std::io::Result<()> {
-    let end = Instant::now() + Duration::from_secs(5);
-    loop {
-        match std::fs::remove_dir_all(dir) {
-            Ok(()) => return Ok(()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
-            Err(e) if Instant::now() >= end => return Err(e),
-            Err(_) => std::thread::sleep(Duration::from_millis(100)),
-        }
-    }
-}
-
 /// gui/dist/: index.html, src/, assets/, doc/ and buildinfo.js — the GUI's pages as they are (ES
 /// modules, no bundling). The desktop app carries gui/dist/ inside; the headless server builds the same
 /// files in (build.rs) and serves them at /admin/.
@@ -27,19 +13,17 @@ pub fn web() -> Result<usize> {
         crate::icons::icons()?;
     }
     let dist = gui.join("dist");
-    if dist.exists() {
-        remove_made(&dist).context("removing gui/dist/ (is a file in it open?)")?;
-    }
     std::fs::create_dir_all(&dist)?;
     let none = |_: &Path| false;
-    std::fs::copy(gui.join("index.html"), dist.join("index.html"))?;
+    util::put(&dist.join("index.html"), &std::fs::read(gui.join("index.html"))?)?;
     let mut n = 1;
-    n += util::copy_dir(&gui.join("src"), &dist.join("src"), &none)?;
+    n += util::sync_dir(&gui.join("src"), &dist.join("src"), &none)?;
     let big = |p: &Path| p.extension().is_some_and(|e| e == "mp4" || e == "webm");
-    n += util::copy_dir(&gui.join("assets"), &dist.join("assets"), &big)?;
-    n += util::copy_dir(&gui.join("doc"), &dist.join("doc"), &big)?;
+    n += util::sync_dir(&gui.join("assets"), &dist.join("assets"), &big)?;
+    n += util::sync_dir(&gui.join("doc"), &dist.join("doc"), &big)?;
     let info = util::build_info_js();
-    std::fs::write(dist.join("buildinfo.js"), &info)?;
+    util::put(&dist.join("buildinfo.js"), info.as_bytes())?;
+    util::keep_only(&dist, &["index.html", "src", "assets", "doc", "buildinfo.js"].map(Into::into))?;
     // The development pages (served from the sources) get one too.
     std::fs::write(gui.join("buildinfo.js"), &info)?;
     n += 1;
