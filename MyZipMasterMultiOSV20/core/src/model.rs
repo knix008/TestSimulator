@@ -43,6 +43,12 @@ pub enum Format {
     Rpm,
     Lzh,
     Arj,
+    /// A SquashFS image (`.sqsh`, `.sfs`, `.snap`).
+    #[serde(rename = "squashfs")]
+    SquashFs,
+    /// A Linux AppImage: a program with a SquashFS image on its end.
+    #[serde(rename = "appimage")]
+    AppImage,
 }
 
 impl Format {
@@ -62,6 +68,8 @@ impl Format {
             Format::Zst => "zst",
             Format::Cab => "cab",
             Format::Iso => "iso",
+            Format::SquashFs => "squashfs",
+            Format::AppImage => "appimage",
             Format::Lzma => "lzma",
             Format::Z => "z",
             Format::Cpio => "cpio",
@@ -88,7 +96,7 @@ impl Format {
 
     /// Formats this program can only read.
     pub fn read_only(self) -> bool {
-        matches!(self, Format::Cab | Format::Iso | Format::Z | Format::Cpio | Format::Ar | Format::Rpm | Format::Lzh | Format::Arj)
+        matches!(self, Format::Cab | Format::Iso | Format::SquashFs | Format::AppImage | Format::Z | Format::Cpio | Format::Ar | Format::Rpm | Format::Lzh | Format::Arj)
     }
 }
 

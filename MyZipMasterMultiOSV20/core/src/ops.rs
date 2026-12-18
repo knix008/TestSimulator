@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::detect::{detect, Detected};
 use crate::error::{Error, Result};
 use crate::formats::zip::{self, ZipEncryption, ZipWriteOptions, ZipWriter};
-use crate::formats::{legacy, rar, readonly, sevenz, tarfmt};
+use crate::formats::{legacy, rar, readonly, sevenz, squashfs, tarfmt};
 use crate::model::*;
 use crate::tools::{output_files, OutputFile};
 use crate::vfs::Fs;
@@ -52,6 +52,7 @@ pub fn list(ctx: &Ctx, opts: &ListOptions) -> Result<ArchiveInfo> {
         Format::Rar => rar::list(fs, &set, pw, enc)?,
         Format::Cab => readonly::list_cab(fs, &set)?,
         Format::Iso => readonly::list_iso(fs, &set)?,
+        Format::SquashFs | Format::AppImage => squashfs::list(fs, &set, d.sfx_base, d.format)?,
         f if f.is_legacy() => legacy::list(fs, &set, f)?,
         f if f.is_tar() => tarfmt::list_tar(fs, &set, f)?,
         f => tarfmt::list_single(fs, &set, f)?,
@@ -86,6 +87,7 @@ pub(crate) fn visit(
         Format::Rar => rar::visit(ctx, set, password, encoding, v),
         Format::Cab => readonly::visit_cab(fs, set, v),
         Format::Iso => readonly::visit_iso(fs, set, v),
+        Format::SquashFs | Format::AppImage => squashfs::visit(fs, set, d.sfx_base, v),
         f if f.is_legacy() => legacy::visit(fs, set, f, v),
         f if f.is_tar() => tarfmt::visit_tar(fs, set, f, v),
         f => tarfmt::visit_single(fs, set, f, v),

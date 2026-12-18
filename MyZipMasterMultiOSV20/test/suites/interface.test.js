@@ -4,7 +4,7 @@ import path from 'node:path';
 import { eq, ok } from '../assert.js';
 import { resources } from '../../src/i18n.js';
 import { ALL_THEME_IDS, customThemeOf, CUSTOM_ID, DEFAULT_CUSTOM, loadCustomTheme, luminance, nextThemeId, preferredThemeForMode, saveCustomTheme, themeById, THEMES, themesByMode } from '../../src/lib/themes.js';
-import { DEFAULT_SETTINGS, loadSettings, pushRecent, saveSettings } from '../../src/lib/settings.js';
+import { DEFAULT_SETTINGS, loadSettings, migrate, pushRecent, saveSettings } from '../../src/lib/settings.js';
 import { FORMATS, LEVELS } from '../../src/lib/format.js';
 import { decodeText, hexDump } from '../../src/components/dialogs/Dialogs.jsx';
 import { renderGuide } from '../../src/components/GuidePage.jsx';
@@ -198,6 +198,23 @@ export default async function (test) {
     }
     for (const k of ['zipper', 'squeeze', 'files', 'volumes', 'boxes', 'bytes']) ok(ANIMATIONS.includes(k), `archive picture ${k}`);
     eq(DEFAULT_SETTINGS.startBg, 'zipper', 'the default fits the program');
+  });
+  await test('background speed runs 0-100 with 50 the normal pace; older settings are converted', () => {
+    eq(DEFAULT_SETTINGS.startBgSpeed, '50');
+    const old = (speed) => migrate({ ...DEFAULT_SETTINGS, startBgSpeed: speed }, { startBgSpeed: speed }).startBgSpeed;
+    eq(old('100'), '50', 'normal stays normal');
+    eq(old('300'), '100', 'the fastest is the end of the bar');
+    eq(old('0'), '0', 'still stays still');
+    eq(old('110'), '55');
+    eq(migrate({ ...DEFAULT_SETTINGS, startBgSpeed: '80' }, { startBgSpeed: '80', startBgSpeedScale: 2 }).startBgSpeed, '80', 'converted once only');
+    for (const f of ['src/components/StartScreen.jsx', 'src/components/SettingsPage.jsx']) {
+      const src = fs.readFileSync(path.join(root, f), 'utf8');
+      for (const id of ['transparency', 'speed']) {
+        const line = src.split('\n').find((l) => l.includes(`-${id}" label=`));
+        ok(line && line.includes('min={0} max={100}'), `${f} ${id} 0-100`);
+        ok(line.includes('icon={'), `${f} ${id} has an icon`);
+      }
+    }
   });
   await test('every number is less, value and unit, more: no bare number inputs', () => {
     const offenders = [];

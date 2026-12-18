@@ -15,6 +15,7 @@ WinZip, WinRAR, 7-Zip처럼 압축 파일을 **만들고, 열고, 풀고, 고치
 | GZ, BZ2, XZ, ZST, LZMA (파일 하나) | ○ | ○ | `.001…` | |
 | CAB, ISO | ○ | | | |
 | Z(compress), CPIO, AR·DEB, RPM, LZH·LHA, ARJ | ○ | | | |
+| AppImage, SquashFS (SQSH·SFS·SNAP; gzip·LZMA·XZ·LZ4·Zstandard) | ○ | | | |
 
 자동 풀림 파일(ZIP 기반, 데스크톱)과 7-Zip·WinRAR의 자동 풀림 파일 읽기도 지원합니다.
 

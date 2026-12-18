@@ -368,10 +368,6 @@ export function themeById(id) {
   return THEMES.find((th) => th.id === id) || null;
 }
 
-export function themeMode(id) {
-  return themeById(id)?.mode || 'dark';
-}
-
 export function themesByMode(mode) {
   return THEMES.filter((th) => th.mode === mode);
 }

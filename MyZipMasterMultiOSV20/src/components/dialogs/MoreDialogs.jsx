@@ -310,15 +310,20 @@ export const SHORTCUTS = [
 export function KeysDialog({ onClose }) {
   const { t } = useTranslation();
   return (
-    <Modal size="mid" icon={IconKeyboard} title={t('keys.title')} testid="keys-dialog" onClose={onClose} foot={<button className="btn primary" data-testid="keys-close" onClick={onClose}>{t('common.close')}</button>}>
-      <div className="modal-scroll">
-        <table className="mini-table keys-table" data-testid="keys-table">
-          <tbody>
-            {SHORTCUTS.map(([keys, id]) => (
-              <tr key={id} data-key={id}><td><kbd>{keys}</kbd></td><td>{t(`keys.${id}`)}</td></tr>
-            ))}
-          </tbody>
-        </table>
+    <Modal size="keys" icon={IconKeyboard} title={t('keys.title')} testid="keys-dialog" onClose={onClose} foot={<button className="btn primary" data-testid="keys-close" onClick={onClose}>{t('common.close')}</button>}>
+      <div className="keys-columns" data-testid="keys-table">
+        {[0, 1, 2].map((col) => {
+          const per = Math.ceil(SHORTCUTS.length / 3);
+          return (
+            <table key={col} className="mini-table keys-table">
+              <tbody>
+                {SHORTCUTS.slice(col * per, col * per + per).map(([keys, id]) => (
+                  <tr key={id} data-key={id}><td><kbd>{keys}</kbd></td><td>{t(`keys.${id}`)}</td></tr>
+                ))}
+              </tbody>
+            </table>
+          );
+        })}
       </div>
     </Modal>
   );

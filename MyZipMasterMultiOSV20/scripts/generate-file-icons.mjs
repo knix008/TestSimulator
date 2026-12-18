@@ -26,6 +26,12 @@ export const FILE_ICONS = {
   part: { label: '001', hue: ['#8f9bff', '#3b3fc7'], exts: ['001'], mime: 'application/x-7z-compressed-part' },
 };
 
+// Formats shown with a picture in the app but never registered: an AppImage is a program, and
+// double-clicking one must still run it.
+export const FACE_ONLY_ICONS = {
+  appimage: { label: 'APP', hue: ['#8be0c8', '#1f8f78'], exts: ['appimage'] },
+};
+
 // On a grid 10 wide and 14 tall.
 const GLYPHS = {
   Z: [[[0, 0], [10, 0], [0, 14], [10, 14]]],
@@ -137,5 +143,11 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === path.resolve(process.a
     fs.copyFileSync(path.join(temp, 'icon.png'), path.join(out, `${name}.png`));
     fs.rmSync(temp, { recursive: true, force: true });
     console.log(`[icons] ${name}`);
+  }
+  for (const [name, spec] of Object.entries(FACE_ONLY_ICONS)) {
+    const svg = fileIconSvg(spec);
+    fs.writeFileSync(path.join(assets, `${name}.svg`), svg);
+    fs.writeFileSync(path.join(pub, `${name}.svg`), svg);
+    console.log(`[icons] ${name} (picture only)`);
   }
 }

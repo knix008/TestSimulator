@@ -977,14 +977,14 @@ export default async function suite(runCase) {
       eq(await ui.value(by('start-transparency')), '30');
       eq(await ui.js(`document.querySelector('[data-testid=start-canvas]').style.opacity`), '0.7');
       await ui.click(by('start-speed-inc'));
-      eq(await ui.value(by('start-speed')), '110');
+      eq(await ui.value(by('start-speed')), '55');
       await ui.fill(by('start-speed'), '0');
       await ui.sleep(100);
       const time = () => ui.js(`document.querySelector('[data-testid=start-canvas]').__zmBackground.time`);
       const t0 = await time();
       await ui.sleep(300);
       eq(await time(), t0, 'speed 0 stands still');
-      await ui.fill(by('start-speed'), '100');
+      await ui.fill(by('start-speed'), '50');
       await reset();
       eq(await ui.value(by('start-transparency')), '30', 'kept');
     });

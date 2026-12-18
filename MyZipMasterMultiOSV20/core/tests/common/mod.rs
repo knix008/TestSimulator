@@ -13,8 +13,23 @@ use zipmaster_core::{ArchiveInfo, Ctx, Fs, NoProgress, OsFs, Progress};
 
 static NEXT: AtomicU32 = AtomicU32::new(0);
 
+static SWEEP: std::sync::Once = std::sync::Once::new();
+
+/// Folders that earlier test runs left behind: an hour old is surely not one that is still running.
+fn sweep_old_runs() {
+    let Ok(items) = std::fs::read_dir(env!("CARGO_TARGET_TMPDIR")) else { return };
+    let hour = std::time::Duration::from_secs(3600);
+    for item in items.flatten() {
+        let old = item.metadata().and_then(|m| m.modified()).ok().and_then(|t| t.elapsed().ok()).is_some_and(|age| age > hour);
+        if old {
+            let _ = std::fs::remove_dir_all(item.path());
+        }
+    }
+}
+
 /// A fresh, empty folder for one test.
 pub fn scratch(name: &str) -> PathBuf {
+    SWEEP.call_once(sweep_old_runs);
     let n = NEXT.fetch_add(1, Ordering::Relaxed);
     let dir = Path::new(env!("CARGO_TARGET_TMPDIR")).join(format!("{name}-{}-{n}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

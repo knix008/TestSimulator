@@ -206,7 +206,7 @@ pub struct FindReport {
 /// Extensions worth opening when searching a folder.
 pub const ARCHIVE_EXTENSIONS: &[&str] = &[
     "zip", "zipx", "jar", "war", "apk", "docx", "xlsx", "pptx", "odt", "ods", "epub", "7z", "rar", "tar", "tgz", "gz", "tbz2", "bz2", "txz", "xz",
-    "tzst", "zst", "cab", "iso", "lzma", "z", "cpio", "ar", "deb", "rpm", "lzh", "lha", "arj", "001",
+    "tzst", "zst", "cab", "iso", "lzma", "z", "cpio", "ar", "deb", "rpm", "lzh", "lha", "arj", "squashfs", "sqsh", "sfs", "snap", "appimage", "001",
 ];
 
 pub fn looks_like_archive(name: &str) -> bool {

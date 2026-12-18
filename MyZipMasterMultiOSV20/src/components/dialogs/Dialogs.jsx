@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { baseName, downloadBytes, isDesktop, invoke, pickFiles, pickFolder, pickSave, readEntry, webFetch } from '../../lib/host';
-import { formatDate, formatSize, parseSize, SIZE_UNITS, ratioText, errorKey, FORMATS } from '../../lib/format';
+import { formatSize, parseSize, SIZE_UNITS, ratioText, errorKey, FORMATS } from '../../lib/format';
 import buildInfo from '../../build-info.json';
 import Stepper, { SIZE_STEP } from '../Stepper';
 import { IconCheck, IconCopy, IconDownload, IconExternal, IconGauge, IconInfo, IconJoin, IconKey, IconSplit, IconTest, IconUnpack, IconX, IconHash, IconRepair, IconEye } from '../Icons';
@@ -814,13 +814,3 @@ export function BenchmarkDialog({ onRun, onClose }) {
   );
 }
 
-export function useAppInfo() {
-  const [info, setInfo] = useState(null);
-  useEffect(() => {
-    if (isDesktop) invoke('app_info').then(setInfo).catch(() => {});
-    else setInfo({ platform: 'web' });
-  }, []);
-  return info;
-}
-
-export { formatDate, useMemo };

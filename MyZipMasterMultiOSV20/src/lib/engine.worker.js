@@ -47,10 +47,6 @@ self.onmessage = async (e) => {
         send({ id: m.id, kind: 'done', value: bytes }, [bytes.buffer]);
         break;
       }
-      case 'walk': {
-        send({ id: m.id, kind: 'done', value: JSON.parse(engine.walk(m.path)) });
-        break;
-      }
       default:
         throw new Error(`unknown request ${m.kind}`);
     }

@@ -154,6 +154,15 @@ export default async function (test) {
     eq(deleteSourcesProblem(form({ sources: [{ path: 'C:/out/a.zip' }] })), 'create.deleteInside', 'the archive itself');
     eq(deleteSourcesProblem(form({ sources: [{ path: 'C:/ou' }] })), null, 'a name that only begins alike');
   });
+  await test('start cards: the background card is only as tall as its contents by default', () => {
+    const l = defaultLayout(900, 800, 240, 260);
+    eq(l.main.h, 240);
+    eq(l.background.h, 260, 'its contents, not the rest of the board');
+    eq(l.background.y, 240 + GAP);
+    eq(defaultLayout(900, 500, 240, 400).background.h, 500 - 240 - GAP, 'too tall for the board: what is left');
+    eq(defaultLayout(900, 800, 240, 20).background.h, MIN_H, 'never below the smallest card');
+    eq(defaultLayout(900, 800, 240).background.h, 800 - 240 - GAP, 'not measured yet: the rest');
+  });
   await test('start cards: two wide cards by default, kept on the board, never left overlapping', () => {
     const d = defaultLayout(1000, 600);
     eq(d.main.x, 0);

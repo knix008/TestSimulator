@@ -3,8 +3,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { eq, includes, ok } from '../assert.js';
-import { FILE_ICONS } from '../../scripts/generate-file-icons.mjs';
+import { FACE_ONLY_ICONS, FILE_ICONS } from '../../scripts/generate-file-icons.mjs';
 import { fileIconFor } from '../../src/lib/format.js';
+import { FILE_FACES } from '../../src/lib/fileFaces.js';
 
 export const title = 'Project: builds, file associations, icons, documents';
 
@@ -102,9 +103,9 @@ export default async function (test) {
     for (const a of conf.bundle.fileAssociations) ok(a.mimeType, a.name);
   });
 
-  await test('app icon: simple flat tile, box and zipper, all sizes', () => {
+  await test('app icon: a tile and an open box with flaps and markings, all sizes', () => {
     const svg = read('assets/icon.svg');
-    for (const needed of ['id="plate"', 'id="lid"', 'id="body"', 'id="zipper"', 'id="pull"']) includes(svg, needed);
+    for (const needed of ['id="plate"', 'id="flaps-back"', 'id="body"', 'id="flaps"', 'id="label"']) includes(svg, needed);
     // Simple means no blur, gloss or shadow filters.
     ok(!svg.includes('<filter'), 'no filters');
     eq(read('public/icon.svg'), svg, 'the app shows the same drawing');
@@ -135,6 +136,18 @@ export default async function (test) {
     eq(new Set(faces).size, faces.length);
     const labels = Object.values(FILE_ICONS).map((f) => f.label);
     eq(new Set(labels).size, labels.length);
+  });
+  await test('file icons: AppImage has a picture in the app and is never registered', () => {
+    for (const [name, spec] of Object.entries(FACE_ONLY_ICONS)) {
+      ok(has(`public/file-icons/${name}.svg`), name);
+      eq(read(`assets/file-icons/${name}.svg`), read(`public/file-icons/${name}.svg`), name);
+      ok(FILE_FACES.includes(name), `${name} is among the supported formats on the start screen`);
+      for (const e of spec.exts) {
+        eq(fileIconFor(`x.${e}`), name, e);
+        ok(!conf.bundle.fileAssociations.some((a) => a.ext.includes(e)), `.${e} is not associated`);
+        ok(!read('src-tauri/nsis/hooks.nsh').includes(`MyZipMaster.${name}`), `${name} not in the registry`);
+      }
+    }
   });
   await test('file icons: the list uses the registered icon', () => {
     for (const [name, spec] of Object.entries(FILE_ICONS)) {
@@ -167,6 +180,11 @@ export default async function (test) {
     includes(read('src-tauri/nsis/hooks.nsh'), '--unregister-shell-menu');
     includes(read('src/main.jsx'), "guide: () => import('./components/GuidePage')");
     includes(read('src-tauri/capabilities/default.json'), '"guide"');
+    // Every window the program opens may use the window API (close, drag…); a missing one fails at run time.
+    const allowed = JSON.parse(read('src-tauri/capabilities/default.json')).windows;
+    const opened = [...read('src-tauri/src/windows.rs').matchAll(/open_child\(app, "([\w-]+)"/g)].map((m) => m[1]);
+    ok(opened.length >= 4, `windows found: ${opened}`);
+    for (const label of opened) ok(allowed.includes(label), `capability lists the "${label}" window`);
   });
   await test('npm run clean: lists what building made and, dry, removes nothing', () => {
     ok(pkg.scripts.clean, 'clean');

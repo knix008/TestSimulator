@@ -10,7 +10,7 @@ import { assert7zOk, ALT, assertSameTree, by, CTRL, SHIFT, makeTree, page, readT
 import { listTargets } from '../../scripts/cdp.mjs';
 import { freePort } from '../../scripts/free-port.mjs';
 
-const EXE = path.join(process.env.CARGO_TARGET_DIR || path.join(root, 'target'), 'debug', process.platform === 'win32' ? 'myzipmaster.exe' : 'myzipmaster');
+const EXE = path.resolve(root, process.env.CARGO_TARGET_DIR || path.join(root, 'target'), 'debug', process.platform === 'win32' ? 'myzipmaster.exe' : 'myzipmaster');
 
 // Sets the window's size the way other programs and Windows Snap do: past the app's minimum.
 function osResize(pid, width, height) {
@@ -27,7 +27,8 @@ export default async function suite(runCase) {
   const built = spawnSync(process.platform === 'win32' ? 'npm run -s build:debug' : npm, process.platform === 'win32' ? [] : ['run', '-s', 'build:debug'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 1 << 26 });
   if (built.status !== 0) throw new Error(`build:debug failed\n${built.stderr.slice(-3000)}`);
 
-  const base = scratch('desktop');
+  // The drive letter as the tree writes it: a folder is found there by its path.
+  const base = scratch('desktop').replace(/^([a-z]):/, (m, d) => `${d.toUpperCase()}:`);
   const srcDir = path.join(base, 'src');
   const tree = makeTree(srcDir);
   const out = path.join(base, 'out');
@@ -113,16 +114,32 @@ if (args.some((a) => a.startsWith('-v'))) {
     }
   });
 
-  // Goes to a folder through the app's own navigation.
+  // Goes to a folder through the app's own navigation: the left tree opens down to it and shows
+  // what is in it. The middle of the window only ever holds archives.
   const goToFolder = async (dir) => {
     await ui.js(`1`);
     const parent = path.dirname(dir);
     await closeArchive();
     await ui.until('window.__zmOpenFolder');
-    // Double-clicking down from the tree would depend on what this machine holds.
+    // Clicking down from the tree's top would depend on what this machine holds.
     await ui.c.evaluate(`window.__zmOpenFolder?.(${JSON.stringify(dir)}); 1`);
-    await ui.until(`document.querySelector('[data-testid=crumbs]')?.textContent.includes(${JSON.stringify(path.basename(dir))}) && !document.querySelector('tr.sel')`);
+    await ui.until(`document.querySelector(${JSON.stringify(`[data-disk=${JSON.stringify(dir)}]`)})?.classList.contains('on')`);
     return parent;
+  };
+  // An archive in the tree, scrolled into sight first: the tree is as long as the machine's folders.
+  const treeFile = (file) => `[data-disk-file=${JSON.stringify(file)}]`;
+  const treeFolder = (dir) => `[data-disk=${JSON.stringify(dir)}]`;
+  const inSight = async (sel) => {
+    await ui.waitFor(sel);
+    await ui.js(`document.querySelector(${JSON.stringify(sel)}).scrollIntoView({ block: 'center' }); 1`);
+    await ui.sleep(50);
+  };
+  const clickTree = async (sel) => { await inSight(sel); await ui.click(sel); };
+  const treeMenu = async (sel, item) => {
+    await inSight(sel);
+    await ui.rightClick(sel);
+    await ui.waitFor('.ctxmenu');
+    await ui.click(`[data-menu="${item}"]`);
   };
   const closeArchive = async () => {
     // Closing a tab brings up its neighbour, so until none is left.
@@ -171,10 +188,15 @@ if (args.some((a) => a.startsWith('-v'))) {
       ok(await ui.exists(by('start-new')));
       ok(await ui.exists(by('start-open')));
       ok(!(await ui.exists(by('file-table'))));
-      eq(await ui.count('.start-format'), 11, 'every format shows its icon');
+      eq(await ui.count('.start-format'), 12, 'every format shows its icon, AppImage too');
+      ok(await ui.exists('.start-format[alt=appimage]'), 'AppImage among them');
       await ui.click(by('start-browse'));
-      await ui.waitFor(by('file-table'));
+      await ui.waitFor(by('center-welcome'));
       await ui.waitGone(by('start-screen'));
+      ok(!(await ui.exists(by('tab-files'))), 'no Files tab: folders are in the left panel');
+      for (const b of ['welcome-new', 'welcome-open', 'welcome-extract', 'welcome-find', 'welcome-hash', 'welcome-guide']) ok(await ui.exists(by(b)), b);
+      const mid = await ui.js(`(() => { const w = document.querySelector('[data-testid=center-welcome]').getBoundingClientRect(); const b = document.querySelector('.center-welcome-box').getBoundingClientRect(); return Math.abs((w.left + w.right) / 2 - (b.left + b.right) / 2) < 2 && Math.abs((w.top + w.bottom) / 2 - (b.top + b.bottom) / 2) < 2; })()`);
+      ok(mid, 'icon, name and buttons centred in the middle');
       await ui.until(`document.querySelectorAll('.tree-row[data-disk]').length > 0`);
     });
 
@@ -282,6 +304,10 @@ if (args.some((a) => a.startsWith('-v'))) {
       eq(r.left, 0);
       eq(r.right, 0);
       ok(r.between, 'the tab strip is between the panels');
+      const widths = await ui.js(`[document.querySelector('[data-testid=left-panel]').getBoundingClientRect().width, document.querySelector('[data-testid=right-panel]').getBoundingClientRect().width]`);
+      eq(widths[0], widths[1], 'left and right start equally wide');
+      ok(widths[0] <= 250, `and not wide: ${widths[0]}`);
+      ok(await ui.js(`[...document.querySelectorAll('.panel-tab')].every((t) => t.scrollWidth <= t.clientWidth + 1)`), 'no tab label is cut');
       eq(r.seps, 2, 'one separator per panel');
       ok(r.width >= 5, 'wide enough to see and grab');
       eq(r.cursor, 'col-resize');
@@ -305,7 +331,7 @@ if (args.some((a) => a.startsWith('-v'))) {
         await ui.click(by('menu-open'));
         await ui.waitFor(`[data-tab=${JSON.stringify(path.basename(c))}].on`);
       }
-      eq(await ui.count('.ztab'), 17);
+      eq(await ui.count('.ztab'), 16);
       const pos = () => ui.js(`document.querySelector('[data-testid=tabs-scroll]').scrollLeft`);
       const at = await pos();
       ok(at > 0, 'the newest tab was scrolled into view');
@@ -319,29 +345,24 @@ if (args.some((a) => a.startsWith('-v'))) {
       await ui.dblclick(ui.rowSel('set'));
       await ui.waitFor(ui.rowSel('noise.bin'));
       await ui.click(by('tabs-prev'));
-      await ui.click('.ztab:nth-child(6) .ztab-name');
+      await ui.click('.ztab:nth-child(5) .ztab-name');
       await ui.waitFor(ui.rowSel('set'));
       await ui.click(by('tabs-next'));
       await ui.click(by('tabs-next'));
       await ui.click(`[data-tab=${JSON.stringify(path.basename(copies[15]))}] .ztab-name`);
       await ui.waitFor(ui.rowSel('noise.bin'));
-      // The Files tab goes back to the list, archives stay open.
-      await ui.click(by('tabs-prev'));
-      await ui.click(by('tabs-prev'));
-      await ui.click(by('tabs-prev'));
-      await ui.click(by('tab-files'));
-      await ui.waitFor(by('disk-tree'));
-      eq(await ui.count('.ztab'), 17);
+      eq(await ui.count('.ztab'), 16, 'one tab per archive, and nothing else');
       // x closes one tab; opening the same file again does not make a second.
       await answer('open', [copies[3]]);
       await ui.click(by('btn-file'));
       await ui.click(by('menu-open'));
       await ui.waitFor(by('status-format'));
-      eq(await ui.count('.ztab'), 17, 'no duplicate tab');
+      eq(await ui.count('.ztab'), 16, 'no duplicate tab');
       await ui.click(`[data-tab-close=${JSON.stringify(path.basename(copies[3]))}]`);
-      eq(await ui.count('.ztab'), 16);
+      eq(await ui.count('.ztab'), 15);
       await closeArchive();
-      eq(await ui.count('.ztab'), 1, 'only Files is left');
+      eq(await ui.count('.ztab'), 0, 'no tab left');
+      await ui.waitFor(by('center-welcome'));
       for (const c of copies) fs.rmSync(c);
     });
 
@@ -359,7 +380,7 @@ if (args.some((a) => a.startsWith('-v'))) {
       ok(r, 'between the title bar and the tree');
       const target = drives[0];
       await ui.click(`[data-drive=${JSON.stringify(target)}]`);
-      await ui.until(`document.querySelector('[data-testid=crumbs]').textContent.includes(${JSON.stringify(target.replace(/[\\/]+$/, ''))})`);
+      await ui.until(`document.querySelector(${JSON.stringify(treeFolder(target))})?.classList.contains('on')`);
       includes(await ui.attr(`[data-drive=${JSON.stringify(target)}]`, 'class'), 'on');
     });
 
@@ -367,7 +388,6 @@ if (args.some((a) => a.startsWith('-v'))) {
       const r = await ui.js(`document.querySelector('[data-testid=btn-start]').getBoundingClientRect().left >= document.querySelector('[data-testid=brand-version]').getBoundingClientRect().right`);
       ok(r, 'right of the version number');
       await goToFolder(srcDir);
-      await ui.click(ui.rowSel('photo.png'));
       await ui.click(by('btn-start'));
       await ui.waitFor(by('start-screen'));
       eq(await ui.attr(by('btn-start'), 'aria-pressed'), 'true');
@@ -375,44 +395,16 @@ if (args.some((a) => a.startsWith('-v'))) {
       await ui.click(by('btn-start'));
       await ui.waitGone(by('start-screen'));
       eq(await ui.attr(by('btn-start'), 'aria-pressed'), 'false');
-      ok(await ui.exists(ui.rowSel('photo.png')), 'back where it was');
+      ok(await ui.exists(by('center-welcome')), 'back where it was');
+      await ui.until(`document.querySelector(${JSON.stringify(treeFolder(srcDir))})?.classList.contains('on')`);
     });
 
     await test('desktop: commands that do not apply are disabled and grey', async () => {
       await goToFolder(srcDir);
       for (const b of ['btn-unpack', 'btn-test', 'btn-convert', 'btn-repair', 'btn-add', 'btn-delete', 'btn-info', 'btn-view']) eq(await ui.disabled(by(b)), true, `${b} with nothing selected`);
       eq(await ui.js(`getComputedStyle(document.querySelector('[data-testid=btn-add]')).filter`), 'grayscale(1)');
-      await ui.click(ui.rowSel('photo.png'));
-      eq(await ui.disabled(by('btn-delete')), false, 'a file can be deleted');
-      eq(await ui.disabled(by('btn-unpack')), true, 'a picture cannot be extracted');
-      eq(await ui.disabled(by('btn-view')), true, 'a picture is not opened here');
-      await ui.rightClick(ui.rowSel('photo.png'));
-      await ui.waitFor('.ctxmenu');
-      eq(await ui.disabled('[data-menu="extract"]'), true);
-      eq(await ui.disabled('[data-menu="open"]'), true);
-      eq(await ui.disabled('[data-menu="delete"]'), false);
-      eq(await ui.disabled('[data-menu="pack"]'), false);
-      await ui.press('Escape');
-    });
-
-    await test('desktop: delete in the context menu sends a file to the bin, after asking', async () => {
-      await goToFolder(out);
-      const f = path.join(out, 'throw-away.txt');
-      fs.writeFileSync(f, 'bye');
-      await ui.click(by('btn-refresh'));
-      await ui.waitFor(ui.rowSel('throw-away.txt'));
-      await ui.rightClick(ui.rowSel('throw-away.txt'));
-      await ui.click('[data-menu="delete"]');
-      await ui.waitFor(by('confirm-dialog'));
-      await ui.click(by('confirm-no'));
-      ok(fs.existsSync(f), 'no means no');
-      await ui.click(ui.rowSel('throw-away.txt'));
-      await ui.press('Delete');
-      await ui.click(by('confirm-yes'));
-      await ui.waitGone(ui.rowSel('throw-away.txt'));
-      ok(!fs.existsSync(f));
-      ok(fs.existsSync(path.join(base, 'config', 'test-trash', 'throw-away.txt')), 'recoverable, not gone');
-      await goToFolder(srcDir);
+      // What does apply with no archive open is still there: making one, opening one, finding.
+      for (const b of ['btn-pack', 'btn-open', 'btn-find', 'btn-hash']) eq(await ui.disabled(by(b)), false, `${b} with no archive`);
     });
 
     await test('desktop: in an archive the menu has delete; a read-only one greys what cannot be done', async () => {
@@ -472,36 +464,40 @@ if (args.some((a) => a.startsWith('-v'))) {
       eq(r.cursor, 'nwse-resize');
     });
 
-    await test('desktop: browse folders: double-click, up, find', async () => {
-      await goToFolder(srcDir);
+    await test('desktop: folders are browsed in the left tree, which lists their archives with format icons', async () => {
+      const dir = path.join(out, 'tree');
+      fs.mkdirSync(dir, { recursive: true });
+      const zip = path.join(dir, 'in-tree.zip');
+      ok(sevenZip(['a', '-tzip', zip, path.join(srcDir, 'set')]).ok);
+      fs.writeFileSync(path.join(dir, 'note.txt'), 'not an archive');
+      fs.mkdirSync(path.join(dir, 'sub'), { recursive: true });
+      await goToFolder(dir);
+      await ui.waitFor(treeFile(zip));
+      ok(!(await ui.exists(treeFile(path.join(dir, 'note.txt')))), 'only archives, not every file');
+      ok(await ui.exists(treeFolder(path.join(dir, 'sub'))), 'its folders too');
+      await ui.until(`document.querySelector(${JSON.stringify(`${treeFile(zip)} img`)})?.naturalWidth > 0`);
+      includes(await ui.attr(`${treeFile(zip)} img`, 'src'), 'zip.svg');
+      ok(await ui.exists(by('center-welcome')), 'a folder does not fill the middle');
+      // Clicking an archive opens it as a tab; the tree marks it.
+      await clickTree(treeFile(zip));
+      await ui.waitFor('[data-tab="in-tree.zip"].on');
       await ui.waitFor(ui.rowSel('set'));
-      await ui.dblclick(ui.rowSel('set'));
-      await ui.waitFor(ui.rowSel('readme.txt'));
-      await ui.fill(by('filter'), 'read');
-      eq((await ui.rows()).join(), 'readme.txt');
-      await ui.fill(by('filter'), '');
-      await ui.press('Backspace');
-      await ui.waitFor(ui.rowSel('photo.png'));
-      await ui.click('th[data-col="mtime"]');
-      await ui.click('th[data-col="name"]');
-      await ui.click(by('btn-refresh'));
-      ok(await ui.exists(ui.rowSel('set')));
+      ok(await ui.js(`document.querySelector(${JSON.stringify(treeFile(zip))}).classList.contains('on')`));
+      // A new archive in the folder shows once the tree reads it again.
+      const added = path.join(dir, 'later.7z');
+      ok(sevenZip(['a', '-t7z', added, path.join(srcDir, 'photo.png')]).ok);
+      await closeArchive();
+      await goToFolder(dir);
+      await ui.rightClick(treeFolder(dir));
+      await ui.waitFor('.ctxmenu');
+      await ui.click('[data-menu="refresh"]');
+      await ui.waitFor(treeFile(added));
+      eq(await ui.attr(`${treeFile(added)} img`, 'src').then((v) => v.split('/').pop()), '7z.svg');
     });
 
-    await test('desktop: format icons show in the list', async () => {
-      const zip = path.join(srcDir, 'icon-check.7z');
-      fs.writeFileSync(zip, 'x');
-      await ui.click(by('btn-refresh'));
-      await ui.waitFor(ui.rowSel('icon-check.7z'));
-      eq(await ui.attr(`${ui.rowSel('icon-check.7z')} .file-icon`, 'data-icon'), '7z');
-      await ui.until(`document.querySelector(${JSON.stringify(`${ui.rowSel('icon-check.7z')} img`)}).naturalWidth > 0`);
-      fs.rmSync(zip);
-      await ui.click(by('btn-refresh'));
-    });
-
-    await test('desktop: select, ZIP, result, verified by 7-Zip', async () => {
-      await ui.click(ui.rowSel('set'));
-      await ui.click(by('btn-pack'));
+    await test('desktop: compress a folder from the tree, result, verified by 7-Zip', async () => {
+      await goToFolder(srcDir);
+      await treeMenu(treeFolder(path.join(srcDir, 'set')), 'pack');
       await ui.waitFor(by('create-dialog'));
       eq(await ui.count(`${by('sources')} .source-row`), 1);
       includes(await ui.value(by('output')), 'set.zip');
@@ -513,54 +509,42 @@ if (args.some((a) => a.startsWith('-v'))) {
       await closeResult();
     });
 
-    await test('desktop: right panel shows a selected archive as items and values', async () => {
-      await closeArchive();
+    await test('desktop: right panel shows the open archive and a chosen entry as items and values', async () => {
       await goToFolder(out);
-      await ui.waitFor(ui.rowSel('plain.zip'));
-      await ui.click(ui.rowSel('plain.zip'));
-      await ui.waitFor(by('panel-archive'));
-      eq(await ui.text(by('panel-name')), 'plain.zip');
-      eq(await ui.text('[data-info="format"]'), 'ZIP');
-      eq(await ui.text('[data-info="files"]'), '5');
-      eq(await ui.text('[data-info="encrypted"]'), await ui.text('[data-info="solid"]'));
-      ok((await ui.count(`${by('panel-archive')} dt`)) >= 10, 'item and value rows');
-      // Nothing selected: nothing to show. A plain file: its own facts, no archive ones.
-      fs.writeFileSync(path.join(out, 'plain.txt'), 'x');
-      await ui.click(by('btn-refresh'));
-      await ui.waitFor(ui.rowSel('plain.txt'));
-      await ui.click(ui.rowSel('plain.txt'));
-      await ui.waitFor(by('panel-file'));
-      ok(!(await ui.exists(by('panel-archive'))));
-      // Inside an archive: the archive, then a chosen entry.
-      await openArchive(path.join(out, 'plain.zip'));
+      await clickTree(treeFile(path.join(out, 'plain.zip')));
       await ui.waitFor(by('panel-open'));
       eq(await ui.text('[data-info="format"]'), 'ZIP');
+      ok((await ui.count(`${by('panel-open')} dt`)) >= 8, 'item and value rows');
       await ui.dblclick(ui.rowSel('set'));
       await ui.click(ui.rowSel('readme.txt'));
       await ui.waitFor(by('panel-entry'));
       eq(await ui.text('[data-info="path"]'), 'set/readme.txt');
       eq(await ui.text('[data-info="method"]'), 'Deflate');
       await closeArchive();
-      await goToFolder(srcDir);
     });
 
-    await test('desktop: right panel: encrypted names ask for nothing and say so', async () => {
-      const r = sevenZip(['a', '-t7z', '-pabc', '-mhe=on', path.join(out, 'hidden.7z'), path.join(srcDir, 'photo.png')]);
+    await test('desktop: an archive with encrypted names asks for its password when opened from the tree', async () => {
+      const hidden = path.join(out, 'hidden.7z');
+      const r = sevenZip(['a', '-t7z', '-pabc', '-mhe=on', hidden, path.join(srcDir, 'photo.png')]);
       ok(r.ok, r.out);
       await goToFolder(out);
-      await ui.waitFor(ui.rowSel('hidden.7z'));
-      await ui.click(ui.rowSel('hidden.7z'));
-      await ui.waitFor(by('panel-locked'));
-      ok(!(await ui.exists(by('password-dialog'))), 'selecting must not prompt');
-      await goToFolder(srcDir);
+      await clickTree(treeFile(hidden));
+      await ui.waitFor(by('password-dialog'));
+      await ui.fill(by('password-input'), 'abc');
+      await ui.click(by('password-ok'));
+      await ui.waitFor(ui.rowSel('photo.png'));
+      await closeArchive();
     });
 
     await test('desktop: asks before overwriting a file', async () => {
       const a = path.join(out, 'exists.zip');
       fs.writeFileSync(a, 'precious');
-      await ui.click(ui.rowSel('photo.png'));
       await ui.click(by('btn-pack'));
       await ui.waitFor(by('create-dialog'));
+      while (await ui.exists(`${by('sources')} .source-row .iconbtn`)) await ui.click(`${by('sources')} .source-row .iconbtn`);
+      await answer('open', [path.join(srcDir, 'photo.png')]);
+      await ui.click(by('add-files'));
+      await ui.until(`document.querySelector('[data-testid=sources]').textContent.includes('photo.png')`);
       await ui.fill(by('output'), a);
       await ui.click(by('create-start'));
       await ui.waitFor(by('confirm-dialog'));
@@ -784,15 +768,13 @@ if (args.some((a) => a.startsWith('-v'))) {
       await closeResult();
     });
 
-    await test('desktop: repair a truncated ZIP', async () => {
+    await test('desktop: repair a truncated ZIP from the tree', async () => {
       await closeArchive();
       const whole = fs.readFileSync(path.join(out, 'plain.zip'));
       const broken = path.join(out, 'broken.zip');
       fs.writeFileSync(broken, whole.subarray(0, whole.indexOf(Buffer.from([0x50, 0x4b, 1, 2]))));
       await goToFolder(out);
-      await ui.waitFor(ui.rowSel('broken.zip'));
-      await ui.click(ui.rowSel('broken.zip'));
-      await ui.click(by('btn-repair'));
+      await treeMenu(treeFile(broken), 'repair');
       await waitIdle();
       await ui.waitFor(by('result-dialog'));
       includes(await ui.attr(by('result-line'), 'class'), 'ok');
@@ -800,11 +782,9 @@ if (args.some((a) => a.startsWith('-v'))) {
       await closeResult();
     });
 
-    await test('desktop: from the list: test, extract here, extract to named folder', async () => {
-      await ui.click(by('btn-refresh'));
-      await ui.waitFor(ui.rowSel('plain.zip'));
-      await ui.click(ui.rowSel('plain.zip'));
-      await ui.click(by('btn-test'));
+    await test('desktop: from the tree: test, extract here, extract to named folder', async () => {
+      await goToFolder(out);
+      await treeMenu(treeFile(path.join(out, 'plain.zip')), 'test');
       await waitIdle();
       await ui.waitFor(by('result-dialog'));
       await closeResult();
@@ -814,21 +794,18 @@ if (args.some((a) => a.startsWith('-v'))) {
       const copy = path.join(here, 'q.zip');
       fs.copyFileSync(path.join(out, 'plain.zip'), copy);
       await goToFolder(here);
-      await ui.waitFor(ui.rowSel('q.zip'));
-      await ui.click(ui.rowSel('q.zip'));
-      await ui.click(by('btn-unpack-more'));
-      await ui.click(by('unpack-named'));
+      await treeMenu(treeFile(copy), 'extractNamed');
       await waitIdle();
       await ui.waitFor(by('result-dialog'));
       await closeResult();
       ok(fs.existsSync(path.join(here, 'q', 'set', 'readme.txt')), 'named folder');
-      await ui.click(ui.rowSel('q.zip'));
-      await ui.click(by('btn-unpack-more'));
-      await ui.click(by('unpack-here'));
+      await treeMenu(treeFile(copy), 'extractHere');
       await waitIdle();
       await ui.waitFor(by('result-dialog'));
       await closeResult();
       ok(fs.existsSync(path.join(here, 'set', 'readme.txt')), 'here');
+      // What was made shows in the tree.
+      await ui.waitFor(treeFolder(path.join(here, 'q')));
     });
 
     await test('desktop: make a self-extractor and run it', async () => {
@@ -1108,7 +1085,8 @@ if (args.some((a) => a.startsWith('-v'))) {
     });
 
     await test('desktop: File → New window starts another copy in a process of its own; closing it leaves this one running', async () => {
-      const copies = () => (spawnSync('tasklist', ['/FO', 'CSV', '/NH', '/FI', `IMAGENAME eq ${path.basename(EXE)}`], { encoding: 'utf8' }).stdout.match(/"[^"]+","(\d+)"/g) ?? []).map((l) => Number(l.split('","')[1].replace(/\D/g, '')));
+      // Only copies of the program under test: the user may have one of their own running.
+      const copies = () => spawnSync('powershell', ['-NoProfile', '-Command', `(Get-CimInstance Win32_Process -Filter "Name='${path.basename(EXE)}'" | Where-Object { $_.ExecutablePath -eq '${EXE}' }).ProcessId`], { encoding: 'utf8' }).stdout.split(/\s+/).filter(Boolean).map(Number);
       const before = copies();
       ok(before.includes(child.pid), 'this copy is listed');
       const mains = async () => (await listTargets(cdpPort)).filter(isMain).map((t) => t.id);
@@ -1130,7 +1108,7 @@ if (args.some((a) => a.startsWith('-v'))) {
       const pid = after.find((p) => !before.includes(p));
       ok(pid && pid !== child.pid, `a process of its own: ${pid}`);
       // Each has its own state: the second opens on its own screen, this one is unchanged.
-      ok(await ui.exists(by('file-table')) || await ui.exists(by('start-screen')), 'this one still shows what it did');
+      ok(await ui.exists(by('file-table')) || await ui.exists(by('center-welcome')) || await ui.exists(by('start-screen')), 'this one still shows what it did');
       await second.js(`document.querySelector('[data-testid=win-close]').click(); 1`).catch(() => {});
       for (let i = 0; i < 100 && copies().includes(pid); i += 1) await ui.sleep(200);
       ok(!copies().includes(pid), 'the second copy ended');
@@ -1160,7 +1138,7 @@ if (args.some((a) => a.startsWith('-v'))) {
       includes(await a.text(by('about-formats-read')), 'CAB');
       includes(await a.text(by('about-formats-read')), 'ISO');
       includes(await a.text(by('about-formats-split')), '.part1.rar');
-      ok(await a.js(`[...document.querySelectorAll('.about-format-icons img')].length === 11 && [...document.querySelectorAll('.about-format-icons img')].every((i) => i.complete && i.naturalWidth > 0)`), 'with their pictures');
+      ok(await a.js(`[...document.querySelectorAll('.about-format-icons img')].length === 12 && [...document.querySelectorAll('.about-format-icons img')].every((i) => i.complete && i.naturalWidth > 0)`), 'with their pictures');
       eq(await a.js(`document.querySelector('.settings-page-body').scrollHeight <= document.querySelector('.settings-page-body').clientHeight + 1`), true, 'no scrolling in the About box');
       await a.click('.settings-page-foot .btn.primary').catch(() => {});
       a.c.close();
@@ -1260,7 +1238,7 @@ if (args.some((a) => a.startsWith('-v'))) {
       await ui.click(by('start-transparency-inc'));
       ok((await ui.js(`document.querySelector('[data-testid=start-canvas]').style.opacity`)) !== opacity0, 'transparency applies');
       await ui.click(by('start-speed-inc'));
-      eq(await ui.value(by('start-speed')), '110');
+      eq(await ui.value(by('start-speed')), '55');
       await ui.click(by('start-speed-dec'));
       await ui.click(by('start-transparency-dec'));
       await setStart(false);
@@ -1386,7 +1364,7 @@ if (args.some((a) => a.startsWith('-v'))) {
       await press('mouseReleased', bar.x + bar.w - 2, 0);
       await ui.sleep(100);
       const after = Number(await ui.value(by('start-speed')));
-      ok(after >= 260, `dragged to the end of the bar: ${after}`);
+      ok(after >= 90, `dragged to the end of the bar: ${after}`);
       await ui.fill(by('start-speed'), before);
       const name0 = await ui.text(by('theme-current'));
       ok(name0.length > 0, 'the dropdown shows the theme');
@@ -1792,7 +1770,7 @@ if (args.some((a) => a.startsWith('-v'))) {
       await new Promise((r) => setTimeout(r, 500));
       child = launch();
       await connectMain();
-      await ui.waitFor(by('file-table'));
+      await ui.waitFor(by('center-welcome'));
       ok(!(await ui.exists(by('start-screen'))), 'the start screen stays away');
       await setStart(true);
       await ui.click(by('start-option'));
@@ -1875,10 +1853,17 @@ if (args.some((a) => a.startsWith('-v'))) {
           const cards = [...document.querySelectorAll('[data-testid=start-card-background] [data-bg-card]')].map((c) => c.getBoundingClientRect());
           const rows = new Set(cards.map((c) => Math.round(c.top)));
           const parts = [...document.querySelectorAll('[data-testid=start-bg-controls] .slider-stepper, [data-testid=start-bg-controls] .check, [data-testid=start-bg-controls] .stepper')].map((e) => e.getBoundingClientRect());
-          return { count: cards.length, rows: rows.size, lines: new Set(parts.map((p) => Math.round(p.top + p.height / 2) >> 3)).size, spread: Math.max(...parts.map((p) => p.top + p.height / 2)) - Math.min(...parts.map((p) => p.top + p.height / 2)) };
+          const body = document.querySelector('[data-testid=start-card-background] .start-card-body');
+          const inner = body.getBoundingClientRect().right - parseFloat(getComputedStyle(body).paddingRight);
+          const reach = Math.max(...[...document.querySelectorAll('[data-testid=start-bg-controls] *')].map((e) => e.getBoundingClientRect().right));
+          const more = document.querySelector('[data-testid=start-bg-more]').getBoundingClientRect();
+          const line = document.querySelector('[data-testid=start-bg-controls]').getBoundingClientRect();
+          return { count: cards.length, rows: rows.size, spread: Math.max(...parts.map((p) => p.top + p.height / 2)) - Math.min(...parts.map((p) => p.top + p.height / 2)), gap: inner - reach, below: more.top >= line.bottom, randomInLine: !!document.querySelector('[data-testid=start-bg-controls] [data-testid=start-bg-random]') };
         })()`);
         eq(g.count % g.rows, 0, `full rows: ${g.count} in ${g.rows}`);
         ok(g.spread < 8, `controls on one line (${r.lang}): ${g.spread}`);
+        ok(Math.abs(g.gap) < 2, `the line fills the card's width (${r.lang}): ${g.gap}`);
+        ok(g.below && !g.randomInLine, 'random at start sits on its own line below');
         await ui.click(by('btn-lang'));
       }
       await ui.click('[data-start-recent]');
@@ -1889,6 +1874,7 @@ if (args.some((a) => a.startsWith('-v'))) {
 
     await test(`desktop: user's guide window (F1)`, async () => {
       await ui.click(by('file-table'));
+      await ui.press('Escape');
       await ui.press('F1', { keyCode: 112 });
       const gt = await waitTarget(cdpPort, (t) => t.url.endsWith('#guide'));
       const g = await page(gt);

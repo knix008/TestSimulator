@@ -28,6 +28,8 @@ export const OPENABLE_EXTENSIONS = [
   'cab', 'iso', '001', 'exe',
   // Read-only formats of other programs and systems.
   'lzma', 'tlz', 'z', 'taz', 'cpio', 'ar', 'a', 'deb', 'rpm', 'lzh', 'lha', 'arj',
+  // Linux images: SquashFS and the AppImage programs built on it.
+  'appimage', 'squashfs', 'sqsh', 'sfs', 'snap',
 ];
 
 // `.exe` and `.docx` only count as archives when asked to open them, not when guessing.
@@ -120,7 +122,7 @@ export function archiveStem(name) {
   s = s.replace(/\.\d{3}$/, '');
   s = s.replace(/\.part\d+\.rar$/i, '');
   s = s.replace(/\.(tar\.(gz|bz2|xz|zst)|tgz|tbz2?|txz|tzst)$/i, '');
-  s = s.replace(/\.(zip|zipx|7z|rar|tar|gz|bz2|xz|zst|lzma|tlz|taz|z|cpio|deb|rpm|lzh|lha|arj|cab|iso|exe|z\d\d|r\d\d|jar)$/i, '');
+  s = s.replace(/\.(zip|zipx|7z|rar|tar|gz|bz2|xz|zst|lzma|tlz|taz|z|cpio|deb|rpm|lzh|lha|arj|appimage|squashfs|sqsh|sfs|snap|cab|iso|exe|z\d\d|r\d\d|jar)$/i, '');
   return s || String(name);
 }
 
@@ -248,7 +250,7 @@ export function errorKey(code, detail) {
 // The 3D document icon for a file name: the same ones the operating system shows after installing.
 const ICON_OF_EXT = {
   zip: 'zip', zipx: 'zip', jar: 'zip', '7z': '7z', rar: 'rar', tar: 'tar', gz: 'gz', tgz: 'gz', bz2: 'bz2', tbz: 'bz2', tbz2: 'bz2',
-  xz: 'xz', txz: 'xz', zst: 'zst', tzst: 'zst', cab: 'cab', iso: 'iso',
+  xz: 'xz', txz: 'xz', zst: 'zst', tzst: 'zst', cab: 'cab', iso: 'iso', appimage: 'appimage',
 };
 
 export function fileIconFor(name) {

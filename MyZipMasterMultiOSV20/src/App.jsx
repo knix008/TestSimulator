@@ -14,8 +14,9 @@ import { ThemeMenuList } from './components/ThemeMenu';
 import CreateDialog from './components/dialogs/CreateDialog';
 import { CompareDialog, CompareResult, EntryHashDialog, FindDialog, KeysDialog, ReportDialog, UpdateDialog } from './components/dialogs/MoreDialogs';
 import { MenuBar, MenuItems } from './components/MenuBar';
-import BottomPanel from './components/BottomPanel';
+import BottomPanel, { BottomRail } from './components/BottomPanel';
 import { listingReport } from './lib/report';
+import buildInfo from './build-info.json';
 import {
   BenchmarkDialog, ConfirmDialog, ConflictDialog, CustomThemeDialog, CreateResult, ErrorDialog, ExtractDialog, ExtractResult, HashDialog, InfoDialog,
   JoinDialog, PasswordDialog, PreviewContent, PreviewDialog, ProgressDialog, PromptDialog, RepairResult, SplitDialog, SplitResult, TestResult,
@@ -23,7 +24,7 @@ import {
 import {
   IconArchive, IconBack, IconChevron, IconClose2, IconComment, IconConvert, IconCopy, IconDownload, IconEye, IconExternal, IconFile, IconFilePlus, IconFolderOpen,
   IconFolderPlus, IconFlagKR, IconFlagUK, IconGauge, IconHash, IconInfo, IconJoin, IconPack, IconRefresh, IconRepair, IconSelectAll, IconSettings, IconSplit,
-  IconTest, IconTools, IconTrash, IconX, IconUnpack, IconEdit, IconHelp, IconPalette, IconHome, IconPanelLeft, IconPanelRight, IconArrowLeft, IconArrowRight, IconCollapseLeftPanel, IconCollapseRightPanel, IconExpandLeftPanel, IconExpandRightPanel,
+  IconTest, IconWrench, IconTrash, IconX, IconUnpack, IconEdit, IconHelp, IconPalette, IconHome, IconPanelLeft, IconPanelRight, IconArrowLeft, IconArrowRight, IconCollapseLeftPanel, IconCollapseRightPanel, IconExpandLeftPanel, IconExpandRightPanel,
   IconSearch, IconCompare, IconSync, IconReport, IconPanelBottom, IconExit, IconInvert, IconSelectNone, IconFingerprint, IconKeyboard, IconStar, IconClockBack,
   IconPlaces, IconLock, IconGlobe, IconLog, IconFilter, IconFolder,
 } from './components/Icons';
@@ -35,8 +36,10 @@ import { buildTree, filterItems, findNode, nextSelection, parentPath, searchAll,
 import { ALL_THEME_IDS, applyCustomTheme, loadCustomTheme, nextThemeId, preferredThemeForMode, rememberThemePref, saveCustomTheme, systemThemeMode } from './lib/themes';
 
 const THEME_IDS = ALL_THEME_IDS;
-const SIDE_DEFAULT = 260;
-const INFO_DEFAULT = 280;
+// The left and right panels start equally wide; each keeps the width it is dragged to.
+const PANEL_DEFAULT = 240;
+const SIDE_DEFAULT = PANEL_DEFAULT;
+const INFO_DEFAULT = PANEL_DEFAULT;
 const BOTTOM_DEFAULT = 190;
 const LOG_LIMIT = 500;
 const MenuFlagUK = () => <IconFlagUK width={18} />;
@@ -261,11 +264,17 @@ export default function App() {
   const encodingOf = useCallback((enc) => (enc && enc !== 'auto' ? enc : undefined), []);
 
   // ── Folder browsing (desktop) ───────────────────────────────────────────────────────────────
+  // Bumped when files on disk may have changed, so the tree reads its open folders again.
+  const [treeVersion, setTreeVersion] = useState(0);
   const openFolder = useCallback(async (path, { quiet } = {}) => {
+    // A drive letter as the system writes it, so the folder is found in the tree ("c:\\x" → "C:\\x").
+    path = path.replace(/^([a-z]):/, (m, d) => `${d.toUpperCase()}:`);
     try {
       const items = await invoke('list_dir', { path });
       if (!quiet) setStart(false);
       setFolder(path);
+      // Going to a folder reads the tree's open folders again: what was made since then shows.
+      setTreeVersion((v) => v + 1);
       setFolderItems(items);
       setSelected(new Set());
       setFilter('');
@@ -276,6 +285,7 @@ export default function App() {
 
   const refreshFolder = useCallback(async () => {
     if (!isDesktop || !folder) return;
+    setTreeVersion((v) => v + 1);
     try {
       setFolderItems(await invoke('list_dir', { path: folder }));
     } catch { /* it may have gone away */ }
@@ -1153,8 +1163,13 @@ export default function App() {
     }
     setDialog({ type: 'find', initial: { where } });
   };
+  // Where a search from the bottom panel's box looks: where the last one did, else the open archive or the folder.
+  const [lastFindPaths, setLastFindPaths] = useState(null);
+  const findWhere = lastFindPaths?.length ? lastFindPaths : archive ? [archive.info.path] : isDesktop && folder ? [folder] : [];
+  const quickFind = (name) => runFind({ paths: findWhere, name });
   const runFind = async (options) => {
     setDialog(null);
+    setLastFindPaths(options.paths);
     try {
       const report = await runJob('find', { ...options, encoding: encodingOf(settings.encoding) });
       setFindResult(report);
@@ -1439,12 +1454,31 @@ export default function App() {
     if (/^(INPUT|TEXTAREA)$/.test(e.target.tagName)) return;
     const fold = { id: 'fold', icon: IconCollapseLeftPanel, label: t('ctx.foldPanel'), onClick: () => togglePanel('left') };
     const disk = e.target.closest('[data-disk]');
+    const diskFile = e.target.closest('[data-disk-file]');
+    if (diskFile) {
+      const p = diskFile.dataset.diskFile;
+      openMenuAt(e, [
+        { id: 'open', icon: IconArchive, label: t('menu.open'), onClick: () => openArchive(p) },
+        { id: 'extract', icon: IconUnpack, label: t('center.extract'), onClick: () => openExtract([p]) },
+        { id: 'extractHere', icon: IconUnpack, label: t('toolbar.unpackHere'), onClick: () => quickExtract([p], false) },
+        { id: 'extractNamed', icon: IconFolderOpen, label: t('toolbar.unpackFolder'), onClick: () => quickExtract([p], true) },
+        { id: 'test', icon: IconTest, label: t('cmd.test'), onClick: () => testArchive(p) },
+        { id: 'repair', icon: IconRepair, label: t('cmd.repair'), onClick: () => runRepair(p) },
+        { separator: true },
+        favoriteItem(p),
+        { id: 'reveal', icon: IconFile, label: t('menu.reveal'), onClick: () => reveal(p) },
+        { id: 'copyPath', icon: IconCopy, label: t('menu.copyPath'), onClick: () => copyToClipboard(p) },
+        { separator: true },
+        fold,
+      ]);
+      return;
+    }
     const inArchive = e.target.closest('[data-tree]');
     const place = e.target.closest('[data-place]');
     if (disk) {
       const p = disk.dataset.disk;
       openMenuAt(e, [
-        { id: 'open', icon: IconFolderOpen, label: t('menu.open'), onClick: () => { selectTab(null); openFolder(p); } },
+        { id: 'open', icon: IconFolderOpen, label: t('menu.open'), onClick: () => pickTreeFolder(p) },
         { id: 'pack', icon: IconPack, label: t('menu.pack'), onClick: () => openCreate([{ path: p, label: baseName(p) || p, isDir: true }]) },
         { id: 'find', icon: IconSearch, label: t('ctx.findHere'), onClick: () => openFind([p]) },
         { separator: true },
@@ -1749,6 +1783,38 @@ export default function App() {
   };
   const makeSfx = () => setDialog({ type: 'create', mode: 'sfx', initial: { ...blankForm(sourcesFromSelection(), joinPath(folder ?? '', `archive.${FORMATS.zip.ext}`)), format: 'zip', method: 'deflate' } });
   const inList = !showStart && !undecided;
+  // A folder picked in the left tree: it becomes the place new archives and searches start from.
+  const pickTreeFolder = (p) => {
+    if (archive) setFolder(p);
+    else openFolder(p);
+  };
+  const extractPicked = async () => {
+    const paths = await pickFiles({ multiple: true, title: t('center.extractPick') });
+    if (paths?.length) openExtract(paths);
+  };
+  // The middle of the window with no archive open: what the program is and where to start.
+  const centerWelcome = (
+    <div className="center-welcome" data-testid="center-welcome" onContextMenu={(e) => e.preventDefault()}>
+      <div className="center-welcome-box">
+        <img className="center-welcome-logo" src="./icon.svg" alt="" />
+        <h2 className="center-welcome-name">MyZipMaster <span className="center-welcome-version">v{buildInfo.version}</span></h2>
+        <p className="center-welcome-desc">{t('app.desc')}</p>
+        <div className="center-welcome-actions">
+          {[
+            ['welcome-new', IconPack, t('center.newArchive'), doPack],
+            ['welcome-open', IconFolderOpen, t('center.open'), openNow],
+            ['welcome-extract', IconUnpack, t('center.extract'), extractPicked],
+            ['welcome-find', IconSearch, t('center.find'), () => openFind(folder ? [folder] : undefined)],
+            ['welcome-hash', IconHash, t('center.hash'), () => setDialog({ type: 'hash', initial: [] })],
+            ['welcome-guide', IconHelp, t('center.guide'), openGuide],
+          ].map(([id, Icon, label, go]) => (
+            <button key={id} type="button" className="center-welcome-btn" data-testid={id} onClick={go}><Icon size={22} /><span>{label}</span></button>
+          ))}
+        </div>
+        <p className="center-welcome-hint">{t('center.hint')}</p>
+      </div>
+    </div>
+  );
   const recentItems = isDesktop ? [
     { separator: true },
     { head: t('toolbar.recent') },
@@ -1852,7 +1918,7 @@ export default function App() {
     { id: 'edit', testid: 'menubar-edit', icon: IconEdit, label: t('menubar.edit') },
     { id: 'view', testid: 'menubar-view', icon: IconEye, label: t('menubar.view') },
     { id: 'commands', testid: 'menubar-commands', icon: IconPack, label: t('menubar.commands') },
-    { id: 'tools', testid: 'btn-tools', icon: IconTools, label: t('menubar.tools'), tip: t('tip.tools') },
+    { id: 'tools', testid: 'btn-tools', icon: IconWrench, label: t('menubar.tools'), tip: t('tip.tools') },
     { id: 'help', testid: 'menubar-help', icon: IconHelp, label: t('menubar.help') },
   ];
   const MENU_WIDTH = { file: 290, unpack: 230 };
@@ -1914,9 +1980,6 @@ export default function App() {
         </div>
         <div className="toolbar-spacer" />
         <div className="toolbar-group">
-          <button className="tbtn lang-btn" data-testid="btn-lang" title={`${t('tip.lang')} — ${lang === 'ko' ? 'English' : '한국어'}`} aria-label={lang === 'ko' ? 'English' : '한국어'} onClick={toggleLang}>
-            {lang === 'ko' ? <IconFlagUK /> : <IconFlagKR />}
-          </button>
           <button className="tbtn" data-testid="btn-theme-cycle" title={t('tip.themeCycle')} aria-label={t('tip.themeCycle')} onClick={() => pickTheme(nextThemeId(theme))}><IconPalette size={22} /></button>
           <button className={`theme-drop${themeAuto ? ' on' : ''}`} data-testid="btn-theme" title={`${t('tip.theme')} — ${themeAuto ? t('theme.auto') : t(`theme.${theme}`)}`} aria-label={t('tip.theme')} onClick={openThemeMenu}>
             <i className="theme-drop-dot" aria-hidden="true" />
@@ -1924,6 +1987,9 @@ export default function App() {
             <span className="theme-drop-caret" aria-hidden="true"><IconChevron size={12} /></span>
           </button>
           <button className="tbtn" data-testid="btn-help" title={t('tip.help')} aria-label={t('tip.help')} onClick={openGuide}><IconHelp size={20} /></button>
+          <button className="tbtn lang-btn" data-testid="btn-lang" title={`${t('tip.lang')} — ${lang === 'ko' ? 'English' : '한국어'}`} aria-label={lang === 'ko' ? 'English' : '한국어'} onClick={toggleLang}>
+            {lang === 'ko' ? <IconFlagUK /> : <IconFlagKR />}
+          </button>
           <button className="tbtn" data-testid="btn-settings" title={t('tip.settings')} aria-label={t('tip.settings')} onClick={openSettings}><IconSettings size={20} /></button>
           <button className="tbtn" data-testid="btn-about" title={t('tip.about')} aria-label={t('tip.about')} onClick={openAbout}><IconInfo size={20} /></button>
         </div>
@@ -1978,11 +2044,13 @@ export default function App() {
               )}
               {(!isDesktop || leftTab === 'folders') && (
                 <>
-                  {isDesktop && <DriveBar current={archive ? archive.info.path : folder} onPick={(d) => { selectTab(null); openFolder(d); }} />}
+                  {isDesktop && <DriveBar current={archive ? archive.info.path : folder} onPick={pickTreeFolder} />}
                   <div className="sidebar-body">
-                    {archive
-                      ? <ArchiveTree root={tree} name={baseName(archive.info.path)} cwd={cwd} onPick={(p) => { setFilter(''); setCwd(p); setSelected(new Set()); }} />
-                      : <DiskTree cwd={folder} onPick={openFolder} showHidden={settings.showHidden} />}
+                    {isDesktop
+                      ? <DiskTree cwd={archive ? archive.info.path : folder} onPick={pickTreeFolder} onOpen={(p) => openArchive(p)} showHidden={settings.showHidden} version={treeVersion} />
+                      : archive
+                        ? <ArchiveTree root={tree} name={baseName(archive.info.path)} cwd={cwd} onPick={(p) => { setFilter(''); setCwd(p); setSelected(new Set()); }} />
+                        : <DiskTree cwd={folder} onPick={openFolder} showHidden={settings.showHidden} />}
                   </div>
                 </>
               )}
@@ -2015,10 +2083,13 @@ export default function App() {
         <section className="main">
           <div className="tabstrip" data-testid="tabstrip">
             <div className="tabs-scroll" ref={tabsRef} data-testid="tabs-scroll" onScroll={measureTabs}>
-              <button className={`ztab${archive ? '' : ' on'}`} data-testid="tab-files" data-tab="files" title={isDesktop ? t('tab.files') : t('tab.list')} onClick={() => selectTab(null)}>
-                <IconFolderOpen size={15} />
-                <span className="ztab-name">{isDesktop ? t('tab.files') : t('tab.list')}</span>
-              </button>
+              {/* On the desktop the folders are in the left panel: the middle holds archives only. */}
+              {!isDesktop && (
+                <button className={`ztab${archive ? '' : ' on'}`} data-testid="tab-files" data-tab="files" title={t('tab.list')} onClick={() => selectTab(null)}>
+                  <IconFolderOpen size={15} />
+                  <span className="ztab-name">{t('tab.list')}</span>
+                </button>
+              )}
               {tabs.map((tab) => {
                 const name = baseName(tab.path);
                 const icon = fileIconFor(name);
@@ -2037,6 +2108,7 @@ export default function App() {
               <button className="iconbtn sm" data-testid="tabs-next" title={t('tab.next')} aria-label={t('tab.next')} disabled={!tabOverflow.right} onClick={() => scrollTabs(1)}><IconArrowRight size={14} /></button>
             </div>
           </div>
+          {isDesktop && !archive ? centerWelcome : (<>
           <div className="pathbar">
             <button className="iconbtn sm" data-testid="btn-up" title={t('tip.up')} disabled={archive ? !cwd : !isDesktop} onClick={goUp}><IconBack size={15} /></button>
             <button className="iconbtn sm" data-testid="btn-refresh" title={t('tip.refresh')} disabled={!archive && !isDesktop} onClick={() => (archive ? reopen(archive.password, cwd) : refreshFolder())}><IconRefresh size={15} /></button>
@@ -2080,6 +2152,7 @@ export default function App() {
               {!rows.length && <div className="empty muted" data-testid="empty-note">{filter ? t('welcome.noMatch') : t('welcome.emptyFolder')}</div>}
             </div>
           )}
+          </>)}
           {bottomOpen && (
             <>
               <div className="hsplitter" data-testid="bottom-splitter" title={t('tip.resizePanel')} onMouseDown={startBottomResize} onDoubleClick={() => setBottomHeight(BOTTOM_DEFAULT)} />
@@ -2094,10 +2167,13 @@ export default function App() {
                   onClearFind={() => setFindResult(null)}
                   onOpenHit={openFindHit}
                   onFold={() => togglePanel('bottom')}
+                  onFind={quickFind}
+                  findWhere={findWhere}
                 />
               </div>
             </>
           )}
+          {!bottomOpen && inList && <BottomRail tab={bottomTab} log={log} find={findResult} onOpen={showBottom} />}
         </section>
         {hasRight && (rightOpen ? (
           <>

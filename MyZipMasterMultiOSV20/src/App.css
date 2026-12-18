@@ -1083,7 +1083,7 @@ table.files { border-collapse: separate; border-spacing: 0; width: 100%; font-si
 .start-board { width: 100%; max-width: 920px; align-self: center; }
 .start-main-body.wide > .start-main-left { flex: 1.5 1 0; }
 .start-main-body.wide .start-actions { grid-template-columns: repeat(3, minmax(0, 1fr)); }
-.start-main-body.wide .start-format { width: 46px; height: 46px; }
+.start-main-body.wide .start-format { width: 48px; height: 48px; }
 .start-main-body.wide .start-formats { gap: 6px; }
 /* Recent archives in two columns when the card is wide, so six of them still need only three lines. */
 .start-main-body.wide .start-recent-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 8px; }
@@ -1235,3 +1235,54 @@ table.files { border-collapse: separate; border-spacing: 0; width: 100%; font-si
 .print-checks { padding-left: 0; flex-direction: row; flex-wrap: wrap; gap: 6px 14px; }
 /* A picture is never taller than about half the page's text area, so it shares its page. */
 .guide-print img { max-height: var(--pp-img-max, 120mm); }
+
+/* Start screen background card: the control line fills the card's width; the two slider bars take the spare room. */
+.start-card-body .start-bg-controls { width: 100%; flex-wrap: wrap; justify-content: flex-start; }
+.start-card-body .start-bg-controls .slider-stepper { flex: 1 1 auto; min-width: 0; }
+.start-card-body .start-bg-controls .slider-bar { flex: 1 1 64px; width: auto; min-width: 48px; }
+.start-card-body .start-bg-controls .start-bg-auto { flex: none; margin-left: auto; }
+.start-card-body .start-bg-more { display: flex; align-items: center; gap: 14px; margin-top: 6px; }
+/* One line, edge to edge with the background tiles above: every part on the same middle line and the same 26px height. */
+.start-card-body .start-bg-controls { flex-wrap: nowrap; align-items: center; column-gap: 12px; min-height: 28px; }
+.start-card-body .start-bg-controls .slider-stepper,
+.start-card-body .start-bg-controls .start-bg-auto,
+.start-card-body .start-bg-controls .start-bg-interval { display: flex; align-items: center; height: 28px; }
+.start-card-body .start-bg-controls .stepper { height: 26px; }
+.start-card-body .start-bg-controls .check { height: 26px; line-height: 1; }
+.start-card-body .start-bg-controls .start-bg-interval { gap: 6px; }
+.start-card-body .start-bg-controls .slider-label, .start-card-body .start-bg-more .check { line-height: 1; white-space: nowrap; }
+.start-card-body .start-bg-more { min-height: 26px; }
+
+/* Shortcut keys: three columns, all twenty keys at once, never a scroll bar. */
+.modal.keys { width: 860px; max-width: 96vw; }
+.keys-columns { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 0 22px; padding: 16px 20px; text-align: left; overflow: hidden; }
+.keys-columns .keys-table { width: 100%; align-self: start; }
+.keys-columns .keys-table td { padding: 5px 6px; white-space: nowrap; vertical-align: middle; }
+.keys-columns .keys-table td:first-child { width: 1%; padding-left: 0; }
+
+/* The middle of the main window with no archive open: icon, name, what it does, and where to start, centred. */
+.center-welcome { flex: 1 1 auto; min-height: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; padding: 24px; }
+.center-welcome-box { display: flex; flex-direction: column; align-items: center; text-align: center; max-width: 560px; gap: 10px; }
+.center-welcome-logo { width: 84px; height: 84px; }
+.center-welcome-name { margin: 4px 0 0; font-size: 22px; font-weight: 700; }
+.center-welcome-version { font-size: 13px; font-weight: 500; color: var(--muted); }
+.center-welcome-desc { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.5; }
+.center-welcome-actions { display: grid; grid-template-columns: repeat(3, 150px); gap: 10px; margin-top: 10px; justify-content: center; }
+.center-welcome-btn { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; height: 78px; border: 1px solid var(--border); border-radius: 10px; background: var(--bg-2); color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.center-welcome-btn svg { color: var(--accent); }
+.center-welcome-btn:hover { border-color: var(--accent); background: var(--bg-3); }
+.center-welcome-hint { margin: 8px 0 0; color: var(--muted); font-size: 12px; max-width: 460px; }
+.tree-file-icon { width: 15px; height: 15px; flex: none; }
+/* The bottom panel folded: a strip with its tabs; a tab opens the panel at it. */
+.bottom-rail { border-top: 1px solid var(--border); border-bottom: none; }
+.bottom-rail .bottom-tab { opacity: .85; }
+/* The search box on the find tab's line. */
+.bottom-find { display: flex; align-items: center; gap: 4px; flex: 0 1 260px; min-width: 120px; }
+.bottom-find-input { flex: 1 1 auto; min-width: 0; height: 24px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; font-size: 12px; }
+.bottom-find-input:focus { outline: none; border-color: var(--accent); }
+/* Panel tabs share the width by their labels, so the longer names are never cut at the default width. */
+.panel-tab { flex: 1 1 auto; padding: 0 5px; gap: 4px; }
+
+/* Transparency and speed carry an icon in front of their label. */
+.slider-icon { display: inline-flex; align-items: center; flex: none; margin-right: -3px; }
+.slider-icon svg { display: block; }

@@ -17,10 +17,44 @@ const clock = (ms) => {
 const logLine = (l) => `${clock(l.time)}\t${l.text}${l.detail ? ` — ${l.detail}` : ''}`;
 const hitLine = (h) => `${h.entry}\t${h.archive}\t${h.size ?? ''}\t${h.context ?? ''}`;
 
-export default function BottomPanel({ tab, onTab, log, onClearLog, find, onClearFind, onOpenHit, onFold, onCopied }) {
+// The two tabs, as the open panel and its folded strip both show them.
+function BottomTabs({ tab, onTab, log, find }) {
   const { t } = useTranslation();
   const errors = log.filter((l) => l.type === 'error').length;
+  return (
+    <>
+      <button type="button" className={`bottom-tab${tab === 'log' ? ' on' : ''}`} data-testid="bottom-tab-log" onClick={() => onTab('log')}>
+        <IconLog size={15} />{t('bottom.log')}
+        <span className="bottom-count" data-testid="log-count">{log.length}</span>
+        {errors > 0 && <span className="bottom-count error" data-testid="log-errors">{errors}</span>}
+      </button>
+      <button type="button" className={`bottom-tab${tab === 'find' ? ' on' : ''}`} data-testid="bottom-tab-find" onClick={() => onTab('find')}>
+        <IconSearch size={15} />{t('bottom.find')}
+        {find && <span className="bottom-count" data-testid="find-count">{find.hits.length}</span>}
+      </button>
+    </>
+  );
+}
+
+// The panel folded: its tabs stay on a strip at the bottom, and a tab opens the panel at it.
+export function BottomRail({ tab, log, find, onOpen }) {
+  const { t } = useTranslation();
+  return (
+    <div className="bottom-tabbar bottom-rail" data-testid="bottom-rail">
+      <BottomTabs tab={null} onTab={onOpen} log={log} find={find} />
+      <span className="bottom-spacer" />
+      <button className="iconbtn fold-btn" data-testid="bottom-expand" title={t('panel.expand')} aria-label={t('panel.expand')} onClick={() => onOpen(tab)}><IconPanelBottom size={16} /></button>
+    </div>
+  );
+}
+
+export default function BottomPanel({ tab, onTab, log, onClearLog, find, onClearFind, onOpenHit, onFold, onCopied, onFind, findWhere }) {
+  const { t } = useTranslation();
   const [menu, setMenu] = useState(null);
+  const [query, setQuery] = useState('');
+  const search = () => {
+    if (query.trim() && findWhere.length) onFind(query.trim());
+  };
   const copy = (text) => navigator.clipboard?.writeText(text).then(() => onCopied?.()).catch(() => {});
   // Right-click: a log line, a search hit, or the panel itself.
   const onContextMenu = (e) => {
@@ -72,16 +106,22 @@ export default function BottomPanel({ tab, onTab, log, onClearLog, find, onClear
     <section className="bottom-panel" data-testid="bottom-panel" onContextMenu={onContextMenu}>
       <ContextMenu open={!!menu} x={menu?.x ?? 0} y={menu?.y ?? 0} items={menu?.items ?? []} onClose={() => setMenu(null)} />
       <div className="bottom-tabbar">
-        <button type="button" className={`bottom-tab${tab === 'log' ? ' on' : ''}`} data-testid="bottom-tab-log" onClick={() => onTab('log')}>
-          <IconLog size={15} />{t('bottom.log')}
-          <span className="bottom-count" data-testid="log-count">{log.length}</span>
-          {errors > 0 && <span className="bottom-count error" data-testid="log-errors">{errors}</span>}
-        </button>
-        <button type="button" className={`bottom-tab${tab === 'find' ? ' on' : ''}`} data-testid="bottom-tab-find" onClick={() => onTab('find')}>
-          <IconSearch size={15} />{t('bottom.find')}
-          {find && <span className="bottom-count" data-testid="find-count">{find.hits.length}</span>}
-        </button>
+        <BottomTabs tab={tab} onTab={onTab} log={log} find={find} />
         <span className="bottom-spacer" />
+        {tab === 'find' && (
+          <span className="bottom-find" data-testid="bottom-find">
+            <input
+              className="bottom-find-input"
+              data-testid="bottom-find-input"
+              value={query}
+              placeholder={t('bottom.findPlaceholder')}
+              title={findWhere.length ? `${t('bottom.findIn')}: ${findWhere.join(', ')}` : t('bottom.findNowhere')}
+              onChange={(e) => setQuery(e.target.value)}
+              onKeyDown={(e) => { if (e.key === 'Enter') search(); }}
+            />
+            <button className="iconbtn sm" data-testid="bottom-find-go" title={t('bottom.findGo')} aria-label={t('bottom.findGo')} disabled={!query.trim() || !findWhere.length} onClick={search}><IconSearch size={16} /></button>
+          </span>
+        )}
         {tab === 'log' && <button className="iconbtn sm" data-testid="log-clear" title={t('bottom.clearLog')} aria-label={t('bottom.clearLog')} disabled={!log.length} onClick={onClearLog}><IconTrash size={16} /></button>}
         {tab === 'find' && <button className="iconbtn sm" data-testid="find-clear" title={t('bottom.clearFind')} aria-label={t('bottom.clearFind')} disabled={!find} onClick={onClearFind}><IconTrash size={16} /></button>}
         <button className="iconbtn fold-btn" data-testid="bottom-fold" title={t('panel.collapse')} aria-label={t('panel.collapse')} onClick={onFold}><IconPanelBottom size={16} /></button>

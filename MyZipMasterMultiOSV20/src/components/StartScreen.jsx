@@ -8,7 +8,10 @@ import { baseName, dirName, isDesktop } from '../lib/host';
 import { fileIconFor } from '../lib/format';
 import { FILE_FACES } from '../lib/fileFaces';
 import buildInfo from '../build-info.json';
-import { IconFolderOpen, IconFolderPlus, IconPack, IconFilePlus, IconArchive, IconHelp, IconSelectAll } from './Icons';
+import { IconFolderOpen, IconFolderPlus, IconPack, IconFilePlus, IconArchive, IconHelp, IconSelectAll, IconOpacity, IconSpeed } from './Icons';
+
+// The background's normal pace on the 0-100 speed scale.
+const SPEED_NORMAL = 50;
 
 const Action = ({ id, icon: Icon, title, hint, onClick }) => (
   <button className="start-action" data-testid={id} onClick={onClick}>
@@ -28,7 +31,8 @@ export default function StartScreen({ recent, onNew, onOpen, onBrowse, onRecent,
   const canvas = useRef(null);
   const engine = useRef(null);
   const speed = useRef(1);
-  speed.current = Math.max(0, Number(background.speed) || 0) / 100;
+  // 0 stands still, 50 is the normal pace and 100 twice as fast.
+  speed.current = Math.min(100, Math.max(0, Number(background.speed) || 0)) / SPEED_NORMAL;
 
   useEffect(() => {
     const bg = new AnimatedBackground(canvas.current, { colors: themeColors, speed: () => speed.current, kind: background.kind, vivid: true });
@@ -80,7 +84,10 @@ export default function StartScreen({ recent, onNew, onOpen, onBrowse, onRecent,
   // bar. Measured from the contents, not the card, which may be taller or shorter than they are.
   const mainBody = useRef(null);
   const [mainNeed, setMainNeed] = useState(null);
-  const shown = live ? heldLayout(live.layout, live.id, size.w) : fitLayout(layout, size.w, size.h, mainNeed);
+  // The background card too: by default it is only as tall as its tiles and controls.
+  const bgBody = useRef(null);
+  const [bgNeed, setBgNeed] = useState(null);
+  const shown = live ? heldLayout(live.layout, live.id, size.w) : fitLayout(layout, size.w, size.h, mainNeed, bgNeed);
   const [measureTick, setMeasureTick] = useState(0);
   // Pictures and fonts arrive after the first paint and make the contents taller: measure again then.
   useEffect(() => {
@@ -115,6 +122,18 @@ export default function StartScreen({ recent, onNew, onOpen, onBrowse, onRecent,
       : column(kids.flatMap(flat));
     const need = Math.ceil(head.getBoundingClientRect().height + pad + content + 2);
     if (need !== mainNeed) setMainNeed(need);
+    const bg = bgBody.current;
+    if (bg) {
+      const s = getComputedStyle(bg);
+      const parts = [...bg.children].filter((el) => getComputedStyle(el).display !== 'none');
+      // A part squeezed by a short card still knows its full height.
+      const outer = (el) => { const cs = getComputedStyle(el); return (parseFloat(cs.marginTop) || 0) + (parseFloat(cs.marginBottom) || 0); };
+      const inner = parts.reduce((sum, el) => sum + Math.max(el.getBoundingClientRect().height, el.scrollHeight) + outer(el), 0) + (parseFloat(s.rowGap) || 0) * Math.max(0, parts.length - 1);
+      // Everything around the contents (title, borders, padding), taken from the card as drawn.
+      const chrome = bg.parentElement.getBoundingClientRect().height - bg.clientHeight + (parseFloat(s.paddingTop) || 0) + (parseFloat(s.paddingBottom) || 0);
+      const want = Math.ceil(chrome + inner);
+      if (want !== bgNeed) setBgNeed(want);
+    }
   });
 
   const startDrag = (event, id, change, settle) => {
@@ -182,7 +201,7 @@ export default function StartScreen({ recent, onNew, onOpen, onBrowse, onRecent,
           <button type="button" className="start-card-handle" data-card-handle={id} title={t('start.moveCard')} aria-label={t('start.moveCard')} onKeyDown={(e) => onHandleKey(e, id)}>⠿</button>
           <span className="start-section">{title}</span>
         </header>
-        <div className={`start-card-body ${bodyClass}`} ref={id === 'main' ? mainBody : undefined}>{body}</div>
+        <div className={`start-card-body ${bodyClass}`} ref={id === 'main' ? mainBody : id === 'background' ? bgBody : undefined}>{body}</div>
         <span className="start-card-grip" data-card-grip={id} title={t('start.resizeCard')} onPointerDown={(e) => onGripDown(e, id)}>
           <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><g fill="currentColor"><circle cx="10.5" cy="1.5" r="1.1" /><circle cx="6" cy="6" r="1.1" /><circle cx="10.5" cy="6" r="1.1" /><circle cx="1.5" cy="10.5" r="1.1" /><circle cx="6" cy="10.5" r="1.1" /><circle cx="10.5" cy="10.5" r="1.1" /></g></svg>
         </span>
@@ -251,14 +270,10 @@ export default function StartScreen({ recent, onNew, onOpen, onBrowse, onRecent,
           <>
             <BackgroundCards value={background.kind} onChange={(kind) => onBackground({ startBg: kind })} />
             <div className="start-bg-controls" data-testid="start-bg-controls">
-              <SliderStepper id="start-transparency" label={t('start.transparency')} value={background.transparency} unit="%" step={5} min={0} max={95} onChange={(v) => onBackground({ startBgTransparency: v })} />
-              <SliderStepper id="start-speed" label={t('start.speed')} value={background.speed} unit="%" step={10} min={0} max={300} onChange={(v) => onBackground({ startBgSpeed: v })} />
+              <SliderStepper id="start-transparency" label={t('start.transparency')} value={background.transparency} unit="%" step={5} min={0} max={100} icon={<IconOpacity size={16} />} onChange={(v) => onBackground({ startBgTransparency: v })} />
+              <SliderStepper id="start-speed" label={t('start.speed')} value={background.speed} unit="%" step={5} min={0} max={100} icon={<IconSpeed size={16} />} onChange={(v) => onBackground({ startBgSpeed: v })} />
               <span className="start-bg-sep" />
               <span className="start-bg-auto" data-testid="start-bg-auto">
-              <label className="check" title={t('start.randomHint')}>
-                <input type="checkbox" data-testid="start-bg-random" checked={background.random} onChange={(e) => onBackground({ startBgRandom: e.target.checked })} />
-                {t('start.random')}
-              </label>
               <label className="check" title={t('start.autoHint')}>
                 <input type="checkbox" data-testid="start-bg-autochange" checked={background.auto} onChange={(e) => onBackground({ startBgAuto: e.target.checked })} />
                 {t('start.auto')}
@@ -268,6 +283,12 @@ export default function StartScreen({ recent, onNew, onOpen, onBrowse, onRecent,
                 <Stepper id="start-bg-interval" label={t('start.interval')} value={background.interval} unit={t('start.seconds')} step={BG_INTERVAL.step} min={BG_INTERVAL.min} max={BG_INTERVAL.max} disabled={!background.auto} onChange={(v) => onBackground({ startBgInterval: v })} />
               </span>
               </span>
+            </div>
+            <div className="start-bg-more" data-testid="start-bg-more">
+              <label className="check" title={t('start.randomHint')}>
+                <input type="checkbox" data-testid="start-bg-random" checked={background.random} onChange={(e) => onBackground({ startBgRandom: e.target.checked })} />
+                {t('start.random')}
+              </label>
             </div>
           </>
         ), `bg-cols-${shown.background.w >= 560 ? 5 : 4}`)}

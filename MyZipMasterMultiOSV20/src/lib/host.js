@@ -235,17 +235,9 @@ export function webRemove(prefix) {
   if (worker && paths.length) ask({ kind: 'forget', paths }).promise.catch(() => {});
 }
 
-export function webListFiles() {
-  return [...webFiles.keys()];
-}
-
 export async function webFetch(path) {
   const bytes = await ask({ kind: 'read', path }).promise;
   return bytes;
-}
-
-export async function webWalk(path) {
-  return ask({ kind: 'walk', path }).promise;
 }
 
 // Saves a produced file through the browser.

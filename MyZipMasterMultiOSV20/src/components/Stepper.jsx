@@ -25,10 +25,11 @@ export default function Stepper({ id, value, unit, step = 1, min, max, onChange,
 }
 
 // A value that also has a drag bar: the bar, then the same less, value and unit, more.
-export function SliderStepper({ id, value, unit, step = 1, min = 0, max = 100, onChange, label }) {
+export function SliderStepper({ id, value, unit, step = 1, min = 0, max = 100, onChange, label, icon }) {
   const v = Number(value);
   return (
     <span className="slider-stepper" data-slider={id}>
+      {icon && <span className="slider-icon" data-testid={`${id}-icon`}>{icon}</span>}
       {label && <span className="slider-label">{label}</span>}
       <input type="range" className="slider-bar" data-testid={`${id}-range`} aria-label={label} min={min} max={max} step={step} value={Number.isFinite(v) ? v : min} onChange={(e) => onChange(e.target.value)} />
       <Stepper id={id} value={value} unit={unit} step={step} min={min} max={max} onChange={onChange} />

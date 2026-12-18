@@ -61,13 +61,17 @@ async function shootLanguage(lang) {
     await ui.click(by('start-browse'));
     await ui.until('window.__zmOpenFolder');
     await ui.c.evaluate(`window.__zmOpenFolder(${JSON.stringify(work)}); 1`);
-    await ui.waitFor(ui.rowSel(Object.keys(names.files)[0]));
-    for (const name of Object.keys(names.files)) await ui.click(ui.rowSel(name), { modifiers: 2 });
-    await ui.sleep(300);
+    // The folder open in the left tree, and the middle waiting for an archive.
+    await ui.until(`document.querySelector(${JSON.stringify(`[data-disk=${JSON.stringify(work)}]`)})?.classList.contains('on')`);
+    await ui.waitFor(by('center-welcome'));
+    await ui.sleep(400);
     await ui.shot(path.join(out, 'folder.png'));
 
     await ui.click(by('btn-pack'));
     await ui.waitFor(by('create-dialog'));
+    await ui.js(`window.__zmDialogs.open.push(${JSON.stringify(Object.keys(names.files).map((n) => path.join(work, n)))}); 1`);
+    await ui.click(by('add-files'));
+    await ui.until(`document.querySelectorAll('[data-testid=sources] .source-row').length === ${Object.keys(names.files).length}`);
     await ui.sleep(300);
     await ui.shot(path.join(out, 'create.png'));
     await ui.choose(by('split'), 'custom');

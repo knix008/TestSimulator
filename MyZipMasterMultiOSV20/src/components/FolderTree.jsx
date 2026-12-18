@@ -1,7 +1,8 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useTranslation } from 'react-i18next';
 import { invoke, fsRoots } from '../lib/host';
 import { IconArchive, IconChevron, IconDrive, IconFolder, IconHome, IconPlaces } from './Icons';
+import { fileIconFor, looksLikeArchive } from '../lib/format';
 
 function Twist({ open, onClick, hidden }) {
   if (hidden) return <span className="tree-twist" />;
@@ -73,21 +74,55 @@ export function ArchiveTree({ root, name, cwd, onPick }) {
 }
 
 // The folders on disk, read as they are opened.
-function DiskNode({ path, name, depth, cwd, onPick, icon: Icon = IconFolder, showHidden }) {
+// An archive in a folder: opening it shows it in the middle of the window.
+// Windows paths are the same whatever their case: "c:\\Home" is "C:\\Home".
+const key = (p) => (p && (/^[a-z]:/i.test(p) || p.startsWith('\\\\')) ? p.toLowerCase() : p);
+const samePath = (a, b) => a != null && b != null && key(a) === key(b);
+
+function ArchiveFile({ path, name, depth, cwd, onOpen }) {
+  const icon = fileIconFor(name);
+  const row = useRef(null);
+  useEffect(() => {
+    if (samePath(cwd, path)) row.current?.scrollIntoView({ block: 'nearest' });
+  }, [cwd, path]);
+  return (
+    <div ref={row} className={`tree-row tree-file${samePath(cwd, path) ? ' on' : ''}`} style={{ paddingLeft: 6 + depth * 14 }} data-disk-file={path} title={path} onClick={() => onOpen(path)}>
+      <span className="tree-twist" />
+      {icon ? <img className="tree-file-icon" src={`./file-icons/${icon}.svg`} alt="" /> : <IconArchive size={15} />}
+      <span>{name}</span>
+    </div>
+  );
+}
+
+// The folders on disk, read as they are opened, with the archives in them when `onOpen` is given.
+function DiskNode({ path, name, depth, cwd, onPick, onOpen, icon: Icon = IconFolder, showHidden, version }) {
   const [open, setOpen] = useState(false);
   const [children, setChildren] = useState(null);
+  const row = useRef(null);
 
   const load = async () => {
     try {
       const items = await invoke('list_dir', { path });
-      setChildren(items.filter((i) => i.isDir && (showHidden || !i.name.startsWith('.'))));
+      const shown = items.filter((i) => (showHidden || !i.name.startsWith('.')) && (i.isDir || (onOpen && looksLikeArchive(i.name))));
+      // Folders first, then the archives.
+      setChildren([...shown.filter((i) => i.isDir), ...shown.filter((i) => !i.isDir)]);
     } catch {
       setChildren([]);
     }
   };
-  const inside = cwd && (cwd === path || cwd.startsWith(path.endsWith('\\') || path.endsWith('/') ? path : `${path}${path.includes('\\') ? '\\' : '/'}`));
+  // Read again when files may have changed (an archive made or deleted), if it was read at all.
   useEffect(() => {
-    if (inside && cwd !== path && !open) {
+    if (version && children != null) load();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [version, showHidden]);
+  // The folder being looked at is scrolled into sight once the tree has opened down to it.
+  useEffect(() => {
+    if (samePath(cwd, path)) row.current?.scrollIntoView({ block: 'nearest' });
+  }, [cwd, path]);
+  const inside = cwd && (samePath(cwd, path) || key(cwd).startsWith(key(path.endsWith('\\') || path.endsWith('/') ? path : `${path}${path.includes('\\') ? '\\' : '/'}`)));
+  useEffect(() => {
+    // Folders on the way open, and so does the one picked, to show what is in it.
+    if (inside && !open) {
       setOpen(true);
       if (children == null) load();
     }
@@ -95,7 +130,7 @@ function DiskNode({ path, name, depth, cwd, onPick, icon: Icon = IconFolder, sho
   }, [cwd]);
   return (
     <>
-      <div className={`tree-row${cwd === path ? ' on' : ''}`} style={{ paddingLeft: 6 + depth * 14 }} data-disk={path} onClick={() => onPick(path)}>
+      <div ref={row} className={`tree-row${samePath(cwd, path) ? ' on' : ''}`} style={{ paddingLeft: 6 + depth * 14 }} data-disk={path} onClick={() => onPick(path)}>
         <Twist
           open={open}
           hidden={children != null && !children.length}
@@ -107,7 +142,9 @@ function DiskNode({ path, name, depth, cwd, onPick, icon: Icon = IconFolder, sho
         <Icon size={15} />
         <span>{name}</span>
       </div>
-      {open && children?.map((c) => <DiskNode key={c.path} path={c.path} name={c.name} depth={depth + 1} cwd={cwd} onPick={onPick} showHidden={showHidden} />)}
+      {open && children?.map((c) => (c.isDir
+        ? <DiskNode key={c.path} path={c.path} name={c.name} depth={depth + 1} cwd={cwd} onPick={onPick} onOpen={onOpen} showHidden={showHidden} version={version} />
+        : <ArchiveFile key={c.path} path={c.path} name={c.name} depth={depth + 1} cwd={cwd} onOpen={onOpen} />))}
     </>
   );
 }
@@ -138,7 +175,7 @@ export function DriveBar({ current, onPick }) {
   );
 }
 
-export function DiskTree({ cwd, onPick, showHidden }) {
+export function DiskTree({ cwd, onPick, onOpen, showHidden, version }) {
   const { t } = useTranslation();
   const [roots, setRoots] = useState([]);
   useEffect(() => {
@@ -149,9 +186,9 @@ export function DiskTree({ cwd, onPick, showHidden }) {
   return (
     <div className="tree" data-testid="disk-tree">
       <div className="tree-group" data-testid="tree-places"><IconPlaces size={14} />{t('tree.places')}</div>
-      {places.map((r) => <DiskNode key={r.path} path={r.path} name={t(`tree.${r.name}`)} depth={0} cwd={cwd} onPick={onPick} icon={r.kind === 'home' ? IconHome : IconFolder} showHidden={showHidden} />)}
+      {places.map((r) => <DiskNode key={r.path} path={r.path} name={t(`tree.${r.name}`)} depth={0} cwd={cwd} onPick={onPick} onOpen={onOpen} version={version} icon={r.kind === 'home' ? IconHome : IconFolder} showHidden={showHidden} />)}
       <div className="tree-group tree-group-next" data-testid="tree-drives"><IconDrive size={14} />{t('tree.drives')}</div>
-      {drives.map((r) => <DiskNode key={r.path} path={r.path} name={r.name} depth={0} cwd={cwd} onPick={onPick} icon={IconDrive} showHidden={showHidden} />)}
+      {drives.map((r) => <DiskNode key={r.path} path={r.path} name={r.name} depth={0} cwd={cwd} onPick={onPick} onOpen={onOpen} version={version} icon={IconDrive} showHidden={showHidden} />)}
     </div>
   );
 }

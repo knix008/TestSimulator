@@ -12,16 +12,18 @@ export const MIN_H = 150;
 // The main card's height in the default arrangement: its actions and format pictures on a line or two.
 export const MAIN_H = 256;
 // Bumped when the default arrangement changes, so a layout saved for the old one is set aside.
-export const LAYOUT_VERSION = 2;
+export const LAYOUT_VERSION = 3;
 const SNAP = 8;
 
 const tooNarrow = (width) => width < MIN_W * 2 + GAP;
 
 // Two wide cards, one above the other: the main card on top as tall as its contents (`need`, when
-// the page has measured it), the background's below it taking the rest of the board.
-export function defaultLayout(width, height, need = null) {
+// the page has measured it), the background's below it as tall as its own contents (`bgNeed`) when
+// they fit, else the rest of the board.
+export function defaultLayout(width, height, need = null, bgNeed = null) {
   const top = Number.isFinite(need) && need > 0 ? Math.max(MIN_H, Math.ceil(need)) : Math.max(MIN_H, Math.min(MAIN_H, Math.round((height - GAP) / 2)));
-  const rest = Math.max(MIN_H, height - top - GAP);
+  const room = Math.max(MIN_H, height - top - GAP);
+  const rest = Number.isFinite(bgNeed) && bgNeed > 0 ? Math.max(MIN_H, Math.min(room, Math.ceil(bgNeed))) : room;
   return { main: { x: 0, y: 0, w: width, h: top }, background: { x: 0, y: top + GAP, w: width, h: rest } };
 }
 
@@ -63,8 +65,8 @@ function arrangeAs(layout, width, fixedId) {
 }
 
 // A saved layout on the board as it is now, which may be narrower than when it was saved.
-export function fitLayout(saved, width, height, need = null) {
-  const base = defaultLayout(width, height, need);
+export function fitLayout(saved, width, height, need = null, bgNeed = null) {
+  const base = defaultLayout(width, height, need, bgNeed);
   if (saved?.v !== LAYOUT_VERSION || !CARD_IDS.every((id) => valid(saved?.[id]))) return base;
   const out = {};
   for (const id of CARD_IDS) out[id] = clampCard(saved[id], width);

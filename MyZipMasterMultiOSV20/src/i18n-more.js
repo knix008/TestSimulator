@@ -32,6 +32,7 @@ export const koMore = {
     savePdf: 'PDF로 저장', preparing: '준비하는 중…', printing: '인쇄하는 중…', sent: '{{count}}쪽을 프린터로 보냈습니다', saved: '{{name}}에 저장했습니다',
     err: { 'printer-unavailable': '프린터를 사용할 수 없습니다', 'print-failed': '인쇄하지 못했습니다', 'print-timeout': '프린터가 응답하지 않습니다' },
   },
+  center: { hint: '왼쪽 탐색 패널에서 압축 파일을 누르면 여기에 탭으로 열립니다. 압축 파일을 이 창에 끌어다 놓아도 됩니다.', newArchive: '새 압축 파일', open: '압축 파일 열기', extract: '압축 풀기…', find: '압축 파일에서 찾기', hash: '체크섬', guide: '사용 설명서', extractPick: '풀 압축 파일 고르기' },
   win: { newWindow: '새 창', newWindowHint: '프로그램을 하나 더 따로 실행합니다. 각 창은 별개의 프로세스로 동작합니다.', started: '새 창을 열었습니다' },
   start: { random: '시작 시 무작위', randomHint: '프로그램을 시작할 때마다 다른 배경을 무작위로 고릅니다', auto: '자동 변경', autoHint: '시작 화면이 열려 있는 동안 정한 간격마다 다른 배경으로 바꿉니다', interval: '간격', seconds: '초' },
   menubar: { start: '시작', file: '파일', edit: '편집', view: '보기', commands: '명령', tools: '도구', help: '도움말' },
@@ -48,6 +49,7 @@ export const koMore = {
   helpMenu: { guide: '사용 설명서', keys: '바로 가기 키', about: '프로그램 정보' },
   bottom: {
     log: '작업 기록', find: '찾기 결과', clearLog: '기록 지우기', clearFind: '결과 지우기', logEmpty: '아직 한 작업이 없습니다.',
+    findPlaceholder: '찾을 이름 (예: *.txt)', findGo: '찾기', findIn: '찾는 곳', findNowhere: '찾을 곳이 없습니다. 압축 파일을 열거나 왼쪽에서 폴더를 고르세요.',
     findEmpty: '도구 → 압축 파일에서 찾기로 여러 압축 파일을 한꺼번에 찾을 수 있습니다.', findSummary: '{{archives}}개 압축 파일의 {{entries}}개 항목에서 {{hits}}개를 찾았습니다.',
     findTruncated: '(너무 많아 일부만 표시)', findFailed: '{{count}}개는 열지 못했습니다', archive: '압축 파일', context: '찾은 내용', openHit: '두 번 클릭하면 그 압축 파일의 해당 위치로 갑니다', findNone: '찾는 항목이 없습니다.',
   },
@@ -119,6 +121,7 @@ export const enMore = {
     savePdf: 'Save as PDF', preparing: 'Preparing…', printing: 'Printing…', sent: 'Sent {{count}} pages to the printer', saved: 'Saved to {{name}}',
     err: { 'printer-unavailable': 'The printer is not available', 'print-failed': 'Printing failed', 'print-timeout': 'The printer did not answer' },
   },
+  center: { hint: 'Click an archive in the Explorer panel on the left to open it here as a tab. You can also drop an archive on this window.', newArchive: 'New archive', open: 'Open archive', extract: 'Extract…', find: 'Find in archives', hash: 'Checksums', guide: "User's guide", extractPick: 'Choose an archive to extract' },
   win: { newWindow: 'New window', newWindowHint: 'Start another copy of the program. Each window runs in a process of its own.', started: 'Opened a new window' },
   start: { random: 'Random at start', randomHint: 'Pick a different background at random every time the program starts', auto: 'Auto change', autoHint: 'While the start screen is open, change to another background at the set interval', interval: 'Every', seconds: 's' },
   menubar: { start: 'Start', file: 'File', edit: 'Edit', view: 'View', commands: 'Commands', tools: 'Tools', help: 'Help' },
@@ -135,6 +138,7 @@ export const enMore = {
   helpMenu: { guide: "User's guide", keys: 'Keyboard shortcuts', about: 'About' },
   bottom: {
     log: 'Log', find: 'Search results', clearLog: 'Clear the log', clearFind: 'Clear the results', logEmpty: 'Nothing done yet.',
+    findPlaceholder: 'Name to find (e.g. *.txt)', findGo: 'Find', findIn: 'Looks in', findNowhere: 'Nowhere to look: open an archive or pick a folder on the left.',
     findEmpty: 'Tools → Find in archives searches many archives at once.', findSummary: 'Found {{hits}} in {{entries}} entries of {{archives}} archives.',
     findTruncated: '(too many: some are not shown)', findFailed: '{{count}} could not be opened', archive: 'Archive', context: 'Found text', openHit: 'Double-click to go to it in its archive', findNone: 'Nothing found.',
   },

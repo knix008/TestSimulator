@@ -3,7 +3,7 @@ import { useTranslation } from 'react-i18next';
 import i18n from '../i18n';
 import { ALL_THEME_IDS, applyCustomTheme, CUSTOM_ID, loadCustomTheme, rememberThemePref, saveCustomTheme, themesByMode } from '../lib/themes';
 import { closeThisWindow, invoke, isDesktop } from '../lib/host';
-import { IconFlagKR, IconFlagUK, IconHome, IconPack, IconPalette, IconSettings, IconTools, IconUnpack, IconX } from './Icons';
+import { IconFlagKR, IconFlagUK, IconHome, IconPack, IconPalette, IconSettings, IconTools, IconUnpack, IconX, IconOpacity, IconSpeed } from './Icons';
 import { DEFAULT_SETTINGS, loadSettings, mirrorToDisk, saveSettings } from '../lib/settings';
 import { FORMAT_NAMES, LEVELS, SIZE_UNITS, SPLIT_PRESETS } from '../lib/format';
 import BackgroundCards from './BackgroundCards';
@@ -170,8 +170,8 @@ export default function SettingsPage() {
                 <div className="settings-bg-title">{t('start.background')}</div>
                 <BackgroundCards value={settings.startBg} onChange={(startBg) => patch({ startBg })} />
                 <div className="settings-bg-sliders">
-                  <SliderStepper id="set-transparency" label={t('start.transparency')} value={settings.startBgTransparency} unit="%" step={5} min={0} max={95} onChange={(v) => patch({ startBgTransparency: v })} />
-                  <SliderStepper id="set-speed" label={t('start.speed')} value={settings.startBgSpeed} unit="%" step={10} min={0} max={300} onChange={(v) => patch({ startBgSpeed: v })} />
+                  <SliderStepper id="set-transparency" label={t('start.transparency')} value={settings.startBgTransparency} unit="%" step={5} min={0} max={100} icon={<IconOpacity size={16} />} onChange={(v) => patch({ startBgTransparency: v })} />
+                  <SliderStepper id="set-speed" label={t('start.speed')} value={settings.startBgSpeed} unit="%" step={5} min={0} max={100} icon={<IconSpeed size={16} />} onChange={(v) => patch({ startBgSpeed: v })} />
                 </div>
                 <div className="start-bg-auto" data-testid="set-bg-auto">
                   <label className="check" title={t('start.randomHint')}>

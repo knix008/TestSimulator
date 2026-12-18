@@ -22,7 +22,9 @@ export const DEFAULT_SETTINGS = {
   showStart: true,
   startBg: 'zipper',
   startBgTransparency: '25',
-  startBgSpeed: '100',
+  startBgSpeed: '50',
+  // Speed runs 0-100 with 50 the normal pace; before, it was a percent of normal up to 300.
+  startBgSpeedScale: 2,
   // A different background at every start; and, while the start screen is open, every so many seconds.
   startBgRandom: false,
   startBgAuto: false,
@@ -40,9 +42,19 @@ export const DEFAULT_SETTINGS = {
 export function loadSettings() {
   try {
     const raw = localStorage.getItem(KEY);
-    if (raw) return { ...DEFAULT_SETTINGS, ...JSON.parse(raw) };
+    if (raw) return migrate({ ...DEFAULT_SETTINGS, ...JSON.parse(raw) }, JSON.parse(raw));
   } catch { /* unreadable or blocked: fall through to defaults */ }
   return { ...DEFAULT_SETTINGS };
+}
+
+// Settings saved by an older version, in today's terms.
+export function migrate(settings, saved) {
+  if (saved && saved.startBgSpeed != null && saved.startBgSpeedScale !== 2) {
+    const old = Number(saved.startBgSpeed);
+    settings.startBgSpeed = String(Number.isFinite(old) ? Math.min(100, Math.max(0, Math.round(old / 2 / 5) * 5)) : 50);
+  }
+  settings.startBgSpeedScale = 2;
+  return settings;
 }
 
 export function saveSettings(settings) {

@@ -3,6 +3,7 @@ pub mod legacy_codecs;
 pub mod rar;
 pub mod readonly;
 pub mod sevenz;
+pub mod squashfs;
 pub mod tarfmt;
 pub mod zip;
 pub mod zipcrypto;

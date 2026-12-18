@@ -5,7 +5,7 @@ use std::io::{Read, Seek, SeekFrom};
 
 use crate::codecs::read_fill;
 use crate::error::{Error, Result};
-use crate::formats::{sevenz, tarfmt};
+use crate::formats::{sevenz, squashfs, tarfmt};
 use crate::model::Format;
 use crate::vfs::Fs;
 use crate::volumes::{ConcatReader, VolumeSet};
@@ -13,7 +13,7 @@ use crate::volumes::{ConcatReader, VolumeSet};
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Detected {
     pub format: Format,
-    /// Bytes of program in front of a self-extracting 7z.
+    /// Bytes of program in front of a self-extracting 7z, or of an AppImage's SquashFS image.
     pub sfx_base: u64,
 }
 
@@ -39,6 +39,20 @@ pub fn detect(fs: &Fs, set: &VolumeSet) -> Result<Detected> {
     }
     if head.starts_with(b"PK\x03\x04") || head.starts_with(b"PK\x05\x06") || head.starts_with(b"PK\x07\x08") {
         return plain(Format::Zip);
+    }
+    if head.starts_with(squashfs::MAGIC) {
+        return plain(Format::SquashFs);
+    }
+    // An AppImage: the image starts where the ELF program ends. (Type 1 is an ISO image, below.)
+    if squashfs::appimage_type(&head) == Some(2) || head.starts_with(b"\x7fELF") {
+        if let Some(base) = squashfs::appimage_offset(&head).filter(|&b| b > 0 && b + 96 <= total) {
+            let mut magic = [0u8; 4];
+            src.seek(SeekFrom::Start(base))?;
+            src.read_exact(&mut magic)?;
+            if &magic == squashfs::MAGIC {
+                return Ok(Detected { format: Format::AppImage, sfx_base: base });
+            }
+        }
     }
     if head.starts_with(b"MSCF") {
         return plain(Format::Cab);

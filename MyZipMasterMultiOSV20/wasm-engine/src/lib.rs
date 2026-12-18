@@ -85,12 +85,6 @@ pub fn mkdir(path: &str) {
     let _ = fs().mkdirs(path);
 }
 
-/// Every file under a folder, as JSON `[[path, size, mtime], ...]`.
-#[wasm_bindgen]
-pub fn walk(path: &str) -> String {
-    serde_json::to_string(&fs().walk(path)).unwrap_or_else(|_| "[]".into())
-}
-
 #[wasm_bindgen]
 pub fn clear() {
     fs().clear();

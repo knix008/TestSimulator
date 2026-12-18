@@ -19,11 +19,12 @@ Move the two cards by their headings and resize them by the triangle of dots at 
 
 - **Title row**: at the far left the program's icon, name and version, then **Start** (to the start screen and back) and the menu bar (**File, Edit, View, Commands, Tools, Help**). After them the open archive's name, and at the right end the **left, bottom and right panel** buttons and minimize, maximize and close. Drag an empty part to move the window.
 - **Menus**: click a menu's name to open it; while one is open, moving the mouse onto another name opens that one. Esc or a click outside closes it. Items have icons and shortcuts, and settings that are on carry a ✓. What cannot be used now is grey.
-- **Toolbar**: the icon buttons under the title row. From the left: Open / Compress, Extract (▾: ways to extract), Test / View, Add, Delete, Update / Convert, Repair, Info / Find, Compare, Checksums; on the right: language, next theme (the palette), the current theme's dropdown, guide, settings, about. Rest the mouse on a button for its name.
-- **Tabs**: at the top of the middle, between the panels. There is a Files tab, and one tab for each archive you open, so you can move between them. × closes one. When they do not all fit, the ‹ › buttons at the far right scroll them.
+- **Toolbar**: the icon buttons under the title row. From the left: Open / Compress, Extract (▾: ways to extract), Test / View, Add, Delete, Update / Convert, Repair, Info / Find, Compare, Checksums; on the right: next theme (the palette), the current theme's dropdown, guide, language, settings, about. Rest the mouse on a button for its name.
+- **Middle**: only open archives (folders are browsed in the left panel). With nothing open it shows the program's icon and description and the buttons **New archive · Open archive · Extract · Find in archives · Checksums · User's guide**, centred.
+- **Tabs**: at the top of the middle, between the panels. There is one tab for each archive you open, so you can move between them. × closes one. When they do not all fit, the ‹ › buttons at the far right scroll them.
 - **Address bar**: up, refresh, where you are, find by name.
-- **Left panel (Explorer)**: tabs **Folders · Favorites · Recent** (desktop). In Folders, the drive icons at its top switch drives, and the tree below has **Places** (home, desktop, documents and so on) and **Drives**, with a line between them; once an archive is open, it shows the folders inside it. Favorites holds the folders and archives added with **File → Add to favorites**; Recent, the archives opened lately.
-- **Bottom panel**: under the list, between the side panels. Its **Log** tab lists what was done (opening, compressing, extracting, testing …) with the time and how long it took; errors are red. **Search results** shows what **Find in archives** found. Drag its top edge to change its height.
+- **Left panel (Explorer)**: tabs **Folders · Favorites · Recent** (desktop). In Folders, the drive icons at its top switch drives, and the tree below has **Places** (home, desktop, documents and so on) and **Drives**, with a line between them. Picking a folder opens it to show its subfolders and the **archives** in it, each with its format icon; click an archive to open it in a tab in the middle. Favorites holds the folders and archives added with **File → Add to favorites**; Recent, the archives opened lately.
+- **Bottom panel**: under the list, between the side panels. Its **Log** tab lists what was done (opening, compressing, extracting, testing …) with the time and how long it took; errors are red. **Search results** shows what **Find in archives** found; type a name (e.g. `*.txt`) in the box on the tabs' line and press Enter to search straight away (where the last search looked, else the open archive or the folder picked on the left). Drag its top edge to change its height. Folded, a strip at the bottom keeps both tabs; click one to open the panel at it.
 - **List**: click a heading to sort. Double-click to enter a folder or open a file.
 - **Folding panels**: collapse and expand them with the button on their title bars, the panel buttons at the right of the title row, or the **View** menu. Collapsed, they keep their icon and title, running down. Drag the separator between panels to resize. The right panel shows details of what is selected, item by item. Select an archive to see its format, file count, sizes, ratio, parts and encryption without opening it. The **Preview** tab shows the picture or the start of the text of the file selected inside an archive.
 - **Status bar**: item count and size; the archive's format, parts and encryption; the log count, theme and language, each a click away. If names in an old ZIP look garbled, choose their encoding here. Drag the triangle of dots in its corner to resize the window.
@@ -91,6 +92,8 @@ Opening **any** part opens the whole set. They must be in one folder; in the web
 - **Keep damaged files**: normally they are removed.
 
 Paths trying to leave the destination are skipped and links are not created; the result window counts them.
+
+Linux **AppImage** programs and the **SquashFS** images they are built on (.sqsh, .sfs, .snap) open and extract too (read-only). The program is never run: only the files inside are taken out.
 
 ## Changing an archive
 
@@ -161,8 +164,8 @@ When nothing changes, the archive is left untouched. Afterwards it tells how man
 
 Right-click almost anywhere for a menu that fits the spot.
 
-- **Left panel**: a folder (open, compress, find here, favorites, show in folder, copy path), a folder inside the archive (open, extract this folder, test, details), favorites and recent files (open, new window, remove from the list, copy path). On an empty spot: refresh, show hidden files, fold the panel.
-- **Center list**: on an item, open, extract, rename, delete and so on; on an empty spot, new folder, add files or a folder, extract all, test, select all, invert selection, up one level, refresh, copy path.
+- **Left panel**: a folder (open, compress, find here, favorites, show in folder, copy path), an archive in the tree (open, extract, extract here, extract to named folder, test, repair, favorites, show in folder, copy path), favorites and recent files (open, new window, remove from the list, copy path). On an empty spot: refresh, show hidden files, fold the panel.
+- **Center list** (an open archive): on an item, open, extract, rename, delete and so on; on an empty spot, new folder, add files or a folder, extract all, test, select all, invert selection, up one level, refresh, copy path.
 - **Right panel**: copy the selected text, copy all properties or the preview, open with the default program, switch between properties and preview, fold the panel.
 - **Bottom panel**: copy a log line or the whole log, go to a search result, copy its entry or archive path, clear, fold the panel.
 
