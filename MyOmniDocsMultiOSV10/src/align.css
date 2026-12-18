@@ -1,0 +1,106 @@
+/* MyOmniDocs — one size for everything that shares a row, so the window's controls line up across and
+   down (test/align.js measures it in every editor, panel tab, dialog and in both languages).
+   Loaded last: these rules win over the sizes the other style sheets give one control at a time. */
+:root { --bar-control: 30px; --menu-control: 26px; --tab-control: 28px; --panel-control: 28px; }
+
+/* ── the title bar (menu bar): menu names, panel switches, the document's name, window buttons */
+#menubar { min-height: calc(var(--menu-control) + 4px); align-items: center; }
+#menubar .menubar-item { box-sizing: border-box; height: var(--menu-control); padding-block: 0; line-height: 1; }
+#menubar > button, #menubar .icon-button, #menubar .tool-button { box-sizing: border-box; height: var(--menu-control); min-height: 0; }
+#menubar .icon-button, #menubar .tool-button:not(.wide) { width: var(--menu-control); }
+#menubar img, #menubar .app-brand-name, #menubar .titlebar-doc { align-self: center; }
+
+/* ── tool bar and format bar: buttons, drop-downs, steppers and split buttons all 30 px */
+#toolbar .icon-select, #formatbar .icon-select,
+#toolbar .stepper, #formatbar .stepper,
+#toolbar .split-button, #formatbar .split-button,
+#toolbar select, #formatbar select { box-sizing: border-box; height: var(--bar-control); }
+#toolbar .split-button > .tool-button, #formatbar .split-button > .tool-button { height: 100%; }
+#toolbar .stepper > *, #formatbar .stepper > * { min-height: 0; }
+#toolbar .stepper .stepper-button, #formatbar .stepper .stepper-button,
+#toolbar .stepper .stepper-button-tool, #formatbar .stepper .stepper-button-tool { height: auto; }
+.toolbar-zoom .stepper-button-tool { height: auto; }
+
+/* ── the document tabs: a tab, the scroll arrows and "new" are one height */
+#tabs .tab { box-sizing: border-box; height: var(--tab-control); padding-block: 0; }
+#tabs .tab-tools, #tabs .tab-nav { align-self: flex-start; }
+#tabs .tab-scroll, #tabs .tab-add { height: var(--tab-control); }
+
+/* ── side and bottom panels: the tab strip's tabs and its fold button are one height, on one line */
+.panel-tabbar .ptabs { align-items: flex-end; }
+.panel-tabbar .ptab { height: var(--panel-control); }
+.panel-tabbar > .icon-button, .panel-tabbar .ptab-extra > .icon-button { height: var(--panel-control); align-self: flex-end; }
+.side-title .panel-tab, .side-title .icon-button { box-sizing: border-box; height: var(--panel-control); }
+
+/* A row with a switch keeps the label and control columns of the other rows: the switch starts where
+   the other rows' controls start. */
+.insp-row:has(> .insp-control > .switch-wrap) { grid-template-columns: minmax(84px, 40%) minmax(0, 1fr); }
+.insp-row > .insp-control > .switch-wrap { justify-self: start; }
+
+/* ── settings: the tabs in a grid of equal cells (two even rows, not a ragged wrap) */
+.settings-dialog .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.settings-dialog .tabs .tab { box-sizing: border-box; min-width: 0; height: 34px; overflow: hidden; }
+.settings-dialog .tabs .tab > span { overflow: hidden; text-overflow: ellipsis; }
+
+/* ── forms outside the bars (start-page cards, dialogs, panels): drop-downs, slider steppers and small
+   buttons that share a row are one height */
+:root { --form-control: 28px; }
+.start-card .icon-select, .popup .icon-select, .side-panel .icon-select,
+.start-card .range-stepper, .popup .range-stepper, .side-panel .range-stepper,
+.start-card .small-button, .popup .small-button { box-sizing: border-box; height: var(--form-control); }
+.range-stepper { align-items: center; }
+
+/* ── template tiles: the description may take two lines instead of being cut to one */
+.template-grid .template-tile > small { white-space: normal; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-height: 1.25; min-height: 2.5em; text-overflow: clip; }
+
+/* ── the screen change card on the start page: the preview over its Play button on the left, the kinds
+   over the controls on the right — Play stands on the first line of controls (speed, time, curve). */
+.transition-card { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; row-gap: 10px; align-items: start; }
+.transition-card .transition-side, .transition-card .transition-main { display: contents; }
+.transition-card .transition-preview { grid-column: 1; grid-row: 1; }
+.transition-card .transition-side > .start-btn { grid-column: 1; grid-row: 2; box-sizing: border-box; height: var(--form-control); }
+.transition-card .transition-chips { grid-column: 2; grid-row: 1; }
+.transition-card .transition-controls { grid-column: 2; grid-row: 2; margin-top: 0; align-items: center; }
+.transition-controls .speed-preset, .settings-pane .speed-preset { height: calc(var(--form-control) - 2px); }
+
+/* ── the screen change tab of Settings: Play stands on the last line of kinds, as tall as a kind. */
+.settings-transition { align-items: stretch; }
+.settings-transition .transition-side { justify-content: space-between; }
+.settings-transition .transition-side > .button { box-sizing: border-box; height: 32px; }
+
+/* ── the PDF page box: as tall as the buttons beside it, only as wide as a page number */
+.pdf-page-box { box-sizing: border-box; height: var(--bar-control); padding: 0 8px 0 2px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
+.pdf-page-box #pdf-page { width: 44px !important; height: 100%; border: 0 !important; background: none !important; text-align: right; }
+.pdf-page-box #pdf-pages { position: static; color: var(--muted); }
+
+/* ── the bottom panel's fold button stands on the tabs' line */
+.panel-tabbar .ptab-extra { align-self: flex-end; margin-bottom: -1px; }
+.panel-tabbar .ptab-extra > .panel-fold { height: var(--panel-control); }
+
+/* ── panel rows: every control starts at the control column's left edge (a colour swatch or a switch
+   included), as the drop-downs and steppers above and below it do */
+.insp-control { justify-content: flex-start; }
+
+/* ── the spreadsheet's function panel: the category list as wide as the search box over it */
+.panel-search > .icon-select, .panel-search > select { width: 100%; }
+
+/* ── the print window: a long label takes a second line instead of being cut off */
+.print-label { white-space: normal; }
+.print-label > span { overflow: visible; text-overflow: clip; line-height: 1.2; }
+
+/* ── the user's guide and tutorial windows: the text size stepper, 100 %, the flags and Print all 28 px */
+.guide-bar .stepper, .guide-bar .small-button, .guide-bar .guide-flag { box-sizing: border-box; height: 28px; }
+.guide-bar .small-button { display: inline-flex; align-items: center; gap: 5px; padding-block: 0; }
+
+/* ── recent files and folders on the start page: the file and its remove button are one height */
+.start-row { align-items: center; }
+.start-row > .start-link { box-sizing: border-box; min-height: var(--form-control); }
+.start-row > .icon-button { width: var(--form-control); height: var(--form-control); }
+
+/* ── the title bar's three panel switches (left, bottom, right): one colour for all three; an open panel
+   shows by its button's background and border, not by a different hue */
+.titlebar-panels .titlebar-button .icon[data-tone] { color: var(--tone-blue) !important; }
+
+/* ── window buttons (minimize, maximize, close) fill the title bar's height, so they sit on its middle line */
+.window-controls { align-self: stretch; }
+.window-controls > .window-button { height: auto; align-self: stretch; }

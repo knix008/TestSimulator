@@ -1,0 +1,30 @@
+[package]
+name = "pdfcore"
+description = "MyOmniDocs PDF core: rendering, text, annotations, page editing"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+hayro = "0.10"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+png = "0.18"
+# Digital signatures and encryption: pure Rust, no OS or JS random source on the web build.
+rsa = { version = "0.9", default-features = false, features = ["u64_digit"] }
+rand_core = { version = "0.6", default-features = false }
+sha1 = { version = "0.10", default-features = false, features = ["oid"] }
+sha2 = { version = "0.10", default-features = false, features = ["oid"] }
+md-5 = { version = "0.10", default-features = false }
+hmac = { version = "0.12", default-features = false }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+aes = { version = "0.8", default-features = false }
+cbc = { version = "0.1", default-features = false, features = ["alloc", "block-padding"] }
+des = { version = "0.8", default-features = false }
+rc2 = { version = "0.8", default-features = false }
+jpeg-encoder = "0.6"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+getrandom = "0.3"

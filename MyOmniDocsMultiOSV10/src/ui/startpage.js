@@ -23,10 +23,12 @@ export const intervalLabel = (seconds) => (!seconds ? t('start.never') : seconds
 /** The icon of a file by its extension. */
 export function fileIcon(path) {
   const ext = extOf(path);
-  if (ext === 'mdoc') return 'mdocFile';
+  if (ext === 'odocx' || ext === 'mdoc') return 'odocxFile';
   if (['docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'pages'].includes(ext)) return 'wordFile';
-  if (['xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv'].includes(ext)) return 'sheetFile';
-  if (['pptx', 'ppsx', 'ppt', 'odp'].includes(ext)) return 'slideFile';
+  if (['hwp', 'hwpx'].includes(ext)) return 'hwpFile';
+  if (['xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'csv', 'tsv'].includes(ext)) return 'sheetFile';
+  if (['pptx', 'pptm', 'ppsx', 'potx', 'ppt', 'odp'].includes(ext)) return 'slideFile';
+  if (ext === 'pdf') return 'pdfFile';
   if (['md', 'markdown'].includes(ext)) return 'mdFile';
   if (['html', 'htm', 'xhtml'].includes(ext)) return 'htmlFile';
   if (ext === 'epub') return 'bookFile';
@@ -49,9 +51,13 @@ const tile = (start, glyph, label, tip, { value = '', flag = '', cls = 'start-ti
 function actionsBody(L) {
   const items = [
     ['new', 'fileNew', t('cmd.new'), t('start.tipNew')],
+    ['new-sheet', 'sheetFile', t('cmd.newSheet'), t('start.tipNewSheet')],
+    ['new-slide', 'slideFile', t('cmd.newSlide'), t('start.tipNewSlide')],
+    ['new-pdf', 'pdfFile', t('cmd.newPdf'), t('start.tipNewPdf')],
     ['open', 'folderOpen', t('cmd.open'), t('start.tipOpen')],
     ['paste-new', 'paste', t('cmd.pasteNew'), t('start.tipPasteNew')],
     ['guide', 'userGuide', t('cmd.userGuide'), t('tip.userGuide')],
+    ['tutorial', 'tutorial', t('cmd.tutorial'), t('start.tipTutorial')],
     ['shortcuts', 'keyboard', t('cmd.shortcuts'), t('start.tipShortcuts')],
     ['language', 'globe', L === 'ko' ? 'English' : '한국어', t('start.tipLanguage'), { flag: switchFlag(L) }],
     ['settings', 'gear', t('cmd.settings'), t('start.tipSettings')],
@@ -86,6 +92,19 @@ function templatesBody(app) {
   if (!list.length) return `<div class="start-empty">${icon('hourglass')}<span>${escapeHtml(t('start.loadingTemplates'))}</span></div>`;
   // One list without category headings: the tiles fill every row of the card.
   return `<div class="template-grid template-all">${list.map((tpl) => tile('template', 'template', tpl.name, tpl.description, { value: tpl.id, cls: 'start-tile template-tile', extra: templateThumb(tpl) })).join('')}</div>`;
+}
+
+/** The presentation templates: each tile shows the template's first slide (drawn once the page is up). */
+function slideTemplatesBody(app) {
+  const list = app.state.slideTemplates ?? [];
+  if (!list.length) return `<div class="start-empty">${icon('hourglass')}<span>${escapeHtml(t('start.loadingTemplates'))}</span></div>`;
+  return `<div class="template-grid template-all slide-template-grid">${list.map((tpl) => tile('slide-template', 'slideFile', tpl.name, tpl.description ?? tpl.categoryName ?? '', { value: tpl.id, cls: 'start-tile template-tile slide-template-tile', extra: `<span class="slide-template-thumb" data-slide-thumb="${escapeHtml(tpl.id)}"></span>` })).join('')}</div>`;
+}
+
+/** The spreadsheet templates (a picture of a sheet with the template's colour). */
+function sheetTemplatesBody(app) {
+  const list = app.state.sheetTemplates ?? [];
+  return `<div class="template-grid template-all sheet-template-grid">${list.map((tpl) => tile('sheet-template', 'sheetFile', tpl.name, tpl.description ?? tpl.categoryName ?? '', { value: tpl.id, cls: 'start-tile template-tile sheet-template-tile', extra: `<span class="sheet-template-thumb" data-sheet-thumb="${escapeHtml(tpl.id)}">${icon('sheetFile')}</span>` })).join('')}</div>`;
 }
 
 function backgroundBody(settings) {
@@ -140,6 +159,8 @@ export function startPageHtml(app) {
     card('actions', 'launcher', t('start.actions'), actionsBody(L)),
     settings.startShowRecent === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
     card('templates', 'template', t('start.new'), templatesBody(app), { extra: `<span class="start-card-note">${app.state.templates.length}</span>` }),
+    (app.state.sheetTemplates ?? []).length ? card('sheetTemplates', 'sheetFile', t('start.sheetTemplates'), sheetTemplatesBody(app), { extra: `<span class="start-card-note">${app.state.sheetTemplates.length}</span>` }) : '',
+    card('slideTemplates', 'slideFile', t('start.slideTemplates'), slideTemplatesBody(app), { extra: `<span class="start-card-note">${(app.state.slideTemplates ?? []).length}</span>` }),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings)),
     settings.startShowTransition === false ? '' : card('transition', 'layers', t('start.transitionCard'), transitionBody(settings)),
   ];

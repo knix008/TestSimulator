@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/docscore", "crates/docscore-wasm", "src-tauri"]
+members = ["crates/docscore", "crates/docscore-wasm", "crates/pdfcore", "crates/sheetcore", "crates/slidecore", "crates/omnicore", "src-tauri"]
 exclude = ["xtask"]
 
 [workspace.package]
@@ -19,3 +19,10 @@ strip = true
 inherits = "release"
 opt-level = "s"
 panic = "abort"
+
+# RSA key generation in debug builds and tests: big-number code optimized.
+[profile.dev.package.num-bigint-dig]
+opt-level = 3
+
+[profile.dev.package.rsa]
+opt-level = 3

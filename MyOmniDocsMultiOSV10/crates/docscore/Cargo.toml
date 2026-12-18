@@ -1,6 +1,6 @@
 [package]
 name = "docscore"
-description = "MyOmniDocs document core: the document model, every importer (Word, OpenDocument, RTF, Excel, PowerPoint, Markdown, HTML, CSV, text, EPUB, Pages) and every exporter"
+description = "MyOmniDocs document core: the document model, every importer (Word, OpenDocument, RTF, HWP, HWPX, Excel, PowerPoint, Markdown, HTML, CSV, text, EPUB, Pages) and every exporter"
 version.workspace = true
 edition.workspace = true
 authors.workspace = true

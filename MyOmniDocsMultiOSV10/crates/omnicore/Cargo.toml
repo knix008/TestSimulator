@@ -1,0 +1,13 @@
+[package]
+name = "omnicore"
+description = "MyOmniDocs core router: one JSON call reaches the document, spreadsheet, presentation or PDF core"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+docscore = { path = "../docscore" }
+pdfcore = { path = "../pdfcore" }
+slidecore = { path = "../slidecore" }
+sheetcore = { path = "../sheetcore" }
+serde_json = "1"

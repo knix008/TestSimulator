@@ -1,7 +1,7 @@
 //! `cargo xtask icons`: the two drawings in assets/ rendered (resvg) into everything the build needs.
 //!   assets/icon.svg  (the program) → assets/icon.png (1024²), icon.ico, icon.icns, icon-256.png,
 //!                                    public/icon.png (web favicon), src-tauri/icons/* (cargo tauri icon)
-//!   assets/mdoc.svg  (a .mdoc file) → assets/mdoc.png, mdoc.ico, mdoc.icns, and the same three in
+//!   assets/odocx.svg  (a .odocx file) → assets/odocx.png, odocx.ico, odocx.icns, and the same three in
 //!                                    src-tauri/icons/ (installed beside the program for the file type)
 //!   plus the installer pictures src-tauri/windows/installerHeader.bmp (150×57) and
 //!   installerSidebar.bmp (164×314).
@@ -166,15 +166,15 @@ pub fn icons() -> Result<()> {
     std::fs::copy(icons.join("icon.icns"), assets.join("icon.icns"))?;
     std::fs::copy(icons.join("128x128@2x.png"), assets.join("icon-256.png"))?;
 
-    // The .mdoc document icon.
-    let doc_svg = std::fs::read_to_string(assets.join("mdoc.svg")).context("assets/mdoc.svg")?;
-    let doc_png = assets.join("mdoc.png");
+    // The .odocx document icon.
+    let doc_svg = std::fs::read_to_string(assets.join("odocx.svg")).context("assets/odocx.svg")?;
+    let doc_png = assets.join("odocx.png");
     std::fs::write(&doc_png, encode_png(&render(&doc_svg, 1024, 1024, &opt)?)?)?;
-    std::fs::write(assets.join("mdoc.ico"), encode_ico(&doc_svg, &opt)?)?;
-    std::fs::write(assets.join("mdoc.icns"), icns(&doc_png)?)?;
-    std::fs::write(icons.join("mdoc.png"), encode_png(&render(&doc_svg, 256, 256, &opt)?)?)?;
-    std::fs::copy(assets.join("mdoc.ico"), icons.join("mdoc.ico"))?;
-    std::fs::copy(assets.join("mdoc.icns"), icons.join("mdoc.icns"))?;
-    println!("assets/: icon.png·ico·icns·256 and mdoc.png·ico·icns; src-tauri/icons/*, public/icon.png and the installer BMPs are written");
+    std::fs::write(assets.join("odocx.ico"), encode_ico(&doc_svg, &opt)?)?;
+    std::fs::write(assets.join("odocx.icns"), icns(&doc_png)?)?;
+    std::fs::write(icons.join("odocx.png"), encode_png(&render(&doc_svg, 256, 256, &opt)?)?)?;
+    std::fs::copy(assets.join("odocx.ico"), icons.join("odocx.ico"))?;
+    std::fs::copy(assets.join("odocx.icns"), icons.join("odocx.icns"))?;
+    println!("assets/: icon.png·ico·icns·256 and odocx.png·ico·icns; src-tauri/icons/*, public/icon.png and the installer BMPs are written");
     Ok(())
 }

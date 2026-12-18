@@ -559,7 +559,7 @@ const checks = [
     const a = app();
     const native = await mod('/src/platform/native.js');
     const model = await a.modelOf(a.activeDoc());
-    for (const f of ['mdoc', 'docx', 'dotx', 'odt', 'rtf', 'html', 'md', 'txt', 'epub']) {
+    for (const f of ['odocx', 'docx', 'dotx', 'odt', 'rtf', 'html', 'md', 'txt', 'epub']) {
       const bytes = await native.exportBytes(model, f);
       expect(bytes.length > 10, `${f}: empty`);
       const back = JSON.stringify(await native.core('import', { name: `t.${f}`, data: native.toBase64(bytes) }));
@@ -567,17 +567,17 @@ const checks = [
       if (!['txt'].includes(f)) expect(back.includes('A footnote'), `${f}: the footnote is lost`);
     }
   }],
-  ['files › .mdoc keeps comments, header, page setup and the table', async () => {
+  ['files › .odocx keeps comments, header, page setup and the table', async () => {
     const a = app();
     const native = await mod('/src/platform/native.js');
     expect(a.view().body.querySelector('span[data-comment]'), 'no comment before saving');
     const model = await a.modelOf(a.activeDoc());
     expect(JSON.stringify(model.comments ?? []).includes('Check this'), () => `the model has no comment: ${JSON.stringify(model.comments)}`);
-    const bytes = await native.exportBytes(model, 'mdoc');
-    const doc = await a.openFile({ file: new File([bytes], 'roundtrip.mdoc'), path: 'roundtrip.mdoc' });
+    const bytes = await native.exportBytes(model, 'odocx');
+    const doc = await a.openFile({ file: new File([bytes], 'roundtrip.odocx'), path: 'roundtrip.odocx' });
     await settle();
     const v = a.view();
-    expect(doc.name === 'roundtrip.mdoc' && doc.format === 'mdoc', 'not opened as .mdoc');
+    expect(doc.name === 'roundtrip.odocx' && doc.format === 'odocx', 'not opened as .odocx');
     expect(v.body.querySelector('span[data-comment]'), 'the comment is lost');
     expect(v.body.querySelector('table'), 'the table is lost');
     expect(v.body.querySelector('.toc'), 'the table of contents is lost');
@@ -586,25 +586,34 @@ const checks = [
   }],
   ['files › Word, Excel, PowerPoint and more open from bytes', async () => {
     const a = app();
+    const { core } = await mod('/src/platform/native.js');
+    // Word kinds open in the word processor; workbooks and decks in their own editors.
+    const contentOf = async (doc) => doc.type === 'sheet' ? JSON.stringify(await core('sheet.snapshot', { id: doc.editor.id }))
+      : doc.type === 'slide' ? JSON.stringify(doc.editor.pres) : a.view().body.textContent;
     const expectations = {
-      'word.docx': ['Sample Title', 'table'], 'word.doc': ['Sample Title', 'table'], 'word.rtf': ['Sample Title', 'table'], 'word.odt': ['Sample Title', 'table'],
-      'excel.xlsx': ['Region', 'table'], 'excel.xls': ['Region', 'table'], 'excel.ods': ['Region', 'table'],
-      'powerpoint.pptx': ['Deck Title', 'h1, h2, h3'], 'powerpoint.ppt': ['Deck Title', 'h1, h2, h3'], 'powerpoint.odp': ['Deck Title', 'h1, h2, h3'],
+      'word.docx': ['Sample Title', 'word'], 'word.doc': ['Sample Title', 'word'], 'word.rtf': ['Sample Title', 'word'], 'word.odt': ['Sample Title', 'word'],
+      'excel.xlsx': ['Region', 'sheet'], 'excel.xls': ['Region', 'sheet'], 'excel.ods': ['Region', 'sheet'],
+      'powerpoint.pptx': ['Deck Title', 'slide'], 'powerpoint.ppt': ['Deck Title', 'slide'], 'powerpoint.odp': ['Deck Title', 'slide'],
     };
-    for (const [name, [text, selector]] of Object.entries(expectations)) {
+    for (const [name, [text, type]] of Object.entries(expectations)) {
       const doc = await a.openFile({ file: new File([fixture(name)], name), path: name });
       await settle();
-      const v = a.view();
-      expect(doc.name === name, `${name}: not opened`);
-      expect(v.body.textContent.includes(text), `${name}: "${text}" is missing`);
-      expect(v.body.querySelector(selector), `${name}: no ${selector}`);
+      expect(doc && doc.name === name, `${name}: not opened`);
+      expect((doc.type ?? 'word') === type, () => `${name}: opened as ${doc.type ?? 'word'}, not ${type}`);
+      expect((await contentOf(doc)).includes(text), `${name}: "${text}" is missing`);
+      if (type === 'word') expect(a.view().body.querySelector('table'), `${name}: no table`);
     }
+    await closeOffice();
     // Text kinds made on the spot.
-    for (const [name, content, test] of [['note.txt', 'line one\nline two', (v) => v.body.querySelectorAll('p').length >= 2], ['note.md', '# Title\n\n- a\n- b', (v) => v.body.querySelector('h1') && v.body.querySelector('ul')], ['page.html', '<h2>Web</h2><p>text</p>', (v) => v.body.querySelector('h2')], ['data.csv', 'a,b\n1,2', (v) => v.body.querySelector('table')]]) {
+    for (const [name, content, test] of [['note.txt', 'line one\nline two', (v) => v.body.querySelectorAll('p').length >= 2], ['note.md', '# Title\n\n- a\n- b', (v) => v.body.querySelector('h1') && v.body.querySelector('ul')], ['page.html', '<h2>Web</h2><p>text</p>', (v) => v.body.querySelector('h2')]]) {
       await a.openFile({ file: new File([content], name), path: name });
       await settle();
       expect(test(a.view()), `${name}: not read`);
     }
+    const csv = await a.openFile({ file: new File(['a,b\n1,2'], 'data.csv'), path: 'data.csv' });
+    await settle();
+    expect(csv?.type === 'sheet' && (await contentOf(csv)).includes('"b"'), 'data.csv: not read as a workbook');
+    await closeOffice();
   }],
   ['files › a Word table keeps its borders', async () => {
     const a = app();
@@ -1380,16 +1389,16 @@ const commandChecks = [
       expect(app().state.docs.length === before + 1 && textOf().includes('Clipboard words'), () => `text: ${textOf()}`);
     } finally { restore(); }
   }],
-  ['file', 'save', 'saves a new document as .mdoc', async () => {
+  ['file', 'save', 'saves a new document as .odocx', async () => {
     await exec('new');
     await setDoc();
     const save = fakeSave();
     try {
       await exec('save');
       const doc = app().activeDoc();
-      expect(save.saved[0]?.name.endsWith('.mdoc'), 'not saved as .mdoc');
-      expect(doc.format === 'mdoc' && doc.name === save.saved[0].name, () => `document ${doc.name} (${doc.format})`);
-      expect((await reimport('x.mdoc', save.bytes(save.saved[0]))).includes('Alpha beta'), 'the saved file does not read back');
+      expect(save.saved[0]?.name.endsWith('.odocx'), 'not saved as .odocx');
+      expect(doc.format === 'odocx' && doc.name === save.saved[0].name, () => `document ${doc.name} (${doc.format})`);
+      expect((await reimport('x.odocx', save.bytes(save.saved[0]))).includes('Alpha beta'), 'the saved file does not read back');
     } finally { save.restore(); }
   }, WEB],
   ['file', 'saveAs', 'saves under a new name in the chosen default format', async () => {
@@ -1401,7 +1410,7 @@ const commandChecks = [
       await exec('saveAs');
       expect(save.saved[0]?.name.endsWith('.docx') && a.activeDoc().format === 'docx', () => `saved as ${save.saved[0]?.name}`);
       expect((await reimport('x.docx', save.bytes(save.saved[0]))).includes('Alpha beta'), 'the .docx does not read back');
-    } finally { save.restore(); a.updateSettings({ saveFormat: 'mdoc' }, { quiet: true }); }
+    } finally { save.restore(); a.updateSettings({ saveFormat: 'odocx' }, { quiet: true }); }
   }, WEB],
   ['file', 'saveAll', 'saves every changed document', async () => {
     const a = app();
@@ -1414,7 +1423,7 @@ const commandChecks = [
       expect(made.every((d) => d.format), 'a new document is still unsaved');
     } finally { save.restore(); }
   }, WEB],
-  ...[['exportDocx', 'docx'], ['exportOdt', 'odt'], ['exportRtf', 'rtf'], ['exportHtml', 'html'], ['exportMd', 'md'], ['exportTxt', 'txt'], ['exportEpub', 'epub'], ['exportDotx', 'dotx']]
+  ...[['exportDocx', 'docx'], ['exportOdt', 'odt'], ['exportRtf', 'rtf'], ['exportHtml', 'html'], ['exportMd', 'md'], ['exportTxt', 'txt'], ['exportEpub', 'epub'], ['exportDotx', 'dotx'], ['exportHwpx', 'hwpx'], ['exportHwp', 'hwp']]
     .map(([id, ext]) => ['file', id, `writes a .${ext} copy that reads back`, () => exportCheck(id, ext), WEB]),
   ['file', 'exportPdf', 'opens the print window with the document in its preview', async () => {
     await setDoc();
@@ -2595,6 +2604,16 @@ const commandChecks = [
     try { await exec('userGuide'); } finally { globalThis.open = original; }
     expect(url.includes('view=guide'), () => `opened ${url}`);
   }, WEB],
+  ['help', 'tutorial', 'opens the tutorial in a window of its own', async () => {
+    let url = '';
+    const original = globalThis.open;
+    globalThis.open = (u) => { url = String(u); return { focus() {} }; };
+    try { await exec('tutorial'); } finally { globalThis.open = original; }
+    expect(url.includes('view=guide') && url.includes('doc=tutorial'), () => `opened ${url}`);
+    const { loadHelp, helpText } = await mod('/src/help.js');
+    await loadHelp('tutorial');
+    expect(helpText('tutorial', 'ko').includes('튜토리얼') && helpText('tutorial', 'en').length > 500, 'the tutorial text is not there');
+  }, WEB],
   ['help', 'shortcuts', 'lists every keyboard shortcut', async () => {
     const done = exec('shortcuts');
     const box = await dialogBox();
@@ -2611,6 +2630,336 @@ const commandChecks = [
   }, WEB],
 ];
 
+// ───────────────────────── office documents: shared helpers
+
+/** Closes every spreadsheet, presentation and PDF tab (unsaved changes dropped). */
+async function closeOffice(type) {
+  const a = app();
+  for (const doc of [...a.state.docs]) {
+    if (!doc.editor || (type && doc.type !== type)) continue;
+    doc.editor.dirty = false;
+    await a.closeDocument(doc);
+  }
+  await settle();
+}
+/** Runs an office command; a form it opens is answered with `values` (OK), a confirmation with yes. */
+async function officeExec(id, { values = null, menu = null, anchor } = {}) {
+  const command = app().commands[id];
+  expect(command, `no command ${id}`);
+  expect(!command.enabled || command.enabled(), `${id} is disabled`);
+  const done = Promise.resolve(command.run(anchor));
+  if (values || menu !== null) {
+    const box = await until(() => document.querySelector('.dialog-overlay .popup') ?? document.querySelector('.popup-menu'), 4000, `what ${id} opens`);
+    if (box.matches('.popup-menu')) {
+      const items = [...box.querySelectorAll('.menu-item:not([disabled])')];
+      const item = typeof menu === 'string' ? items.find((b) => b.textContent.includes(menu)) : items[typeof menu === 'number' ? menu : 0];
+      expect(item, `${id}: no menu item ${menu}`);
+      item.click();
+    } else {
+      if (values && typeof values === 'object') fill(box, values);
+      press(box, box.querySelector('[data-dialog-button="yes"]') ? 'yes' : 'ok');
+    }
+  }
+  await done;
+  await settle();
+}
+/** A PDF with real text: one page per entry of `texts` (Helvetica, 595×842). */
+function textPdf(texts) {
+  const objects = [];
+  const add = (s) => { objects.push(s); return objects.length; };
+  const font = add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+  const kids = [];
+  const pagesId = texts.length * 2 + 2;
+  for (const text of texts) {
+    const lines = text.split('\n').map((line, i) => `BT /F1 24 Tf 72 ${760 - i * 34} Td (${line}) Tj ET`).join('\n');
+    const content = add(`<< /Length ${lines.length} >>\nstream\n${lines}\nendstream`);
+    kids.push(add(`<< /Type /Page /Parent ${pagesId} 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 ${font} 0 R >> >> /Contents ${content} 0 R >>`));
+  }
+  add(`<< /Type /Pages /Kids [${kids.map((k) => `${k} 0 R`).join(' ')}] /Count ${kids.length} >>`);
+  const catalog = add(`<< /Type /Catalog /Pages ${pagesId} 0 R >>`);
+  let out = '%PDF-1.4\n';
+  const offsets = [];
+  objects.forEach((body, i) => { offsets.push(out.length); out += `${i + 1} 0 obj\n${body}\nendobj\n`; });
+  const xref = out.length;
+  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}`;
+  out += `trailer\n<< /Size ${objects.length + 1} /Root ${catalog} 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+  return btoa(out);
+}
+const PDF_TEXTS = ['Alpha page one\nbeta gamma', 'Second page delta\nalpha again', 'Third page omega'];
+/** A new three-page PDF with text in its own tab; returns its editor. */
+async function pdfFresh(texts = PDF_TEXTS) {
+  await closeOffice('pdf');
+  const a = app();
+  await a.openOfficeBytes('check.pdf', textPdf(texts));
+  const e = await until(() => a.activeEditor('pdf'), 5000, 'the PDF editor');
+  await until(() => e.pagesEl?.querySelector('.pdf-img[src]'), 8000, 'the first page drawn');
+  return e;
+}
+const pdfEd = () => app().activeEditor('pdf');
+const pdfPages = async () => (await app().api?.core?.('pdf.info', { id: pdfEd().doc.id }).catch(() => null))?.pages ?? pdfEd().doc.pages;
+/** The PDF's text, page by page, as the core reads it now. */
+async function pdfText() {
+  const native = await mod('/src/platform/native.js');
+  const pages = await native.core('pdf.toText', { id: pdfEd().doc.id });
+  return Array.isArray(pages) ? pages : [String(pages)];
+}
+
+const pdfToolChecks = ['select', 'hand', 'highlight', 'underline', 'strikeout', 'squiggly', 'note', 'freeText', 'ink', 'square', 'circle', 'line', 'arrow', 'stamp', 'redact', 'eraser']
+  .map((tool) => ['pdf', `pdf.tool.${tool}`, `picks the ${tool} tool`, async () => {
+    const e = pdfEd() ?? await pdfFresh();
+    e.setTool('select');
+    await exec(`pdf.tool.${tool}`);
+    expect(pdfEd().tool === tool, () => `tool is ${pdfEd().tool}`);
+    expect(tool === 'select' || pdfEd().el.dataset.tool === tool, 'the page does not show the tool');
+    pdfEd().setTool('select');
+  }]);
+
+const pdfChecks = [
+  ['file', 'newWord', 'opens a new empty document beside the office documents', async () => {
+    const a = app();
+    const before = a.state.docs.length;
+    await exec('newWord');
+    await until(() => a.state.docs.length === before + 1 && a.view() && !a.activeDoc().editor, 4000, 'the new document');
+    expect(!a.view().body.textContent.trim(), 'not empty');
+  }],
+  ['pdf', 'newPdf', 'makes a PDF from chosen pictures', async () => {
+    await closeOffice('pdf');
+    fakeOpen([await pngFile(), await pngFile()]);
+    await exec('newPdf');
+    const e = await until(() => pdfEd(), 6000, 'the new PDF');
+    expect(e.pageCount === 2, () => `${e.pageCount} pages`);
+  }, WEB],
+  ...pdfToolChecks,
+  ['pdf', 'pdf.toolColor', 'sets the colour of the current tool', async () => {
+    const e = await pdfFresh();
+    e.setTool('highlight');
+    const before = e.toolColor.highlight;
+    await officeExec('pdf.toolColor', { menu: 1 });
+    const after = await until(() => (pdfEd().toolColor.highlight !== before ? pdfEd().toolColor.highlight : null), 2000, 'a new colour');
+    expect(after, 'colour unchanged');
+    e.setTool('select');
+  }, WEB],
+  ['pdf', 'pdf.strokeWidth', 'sets the line width', async () => {
+    await officeExec('pdf.strokeWidth', { menu: '6 pt' });
+    expect(pdfEd().strokeWidth === 6, () => `width ${pdfEd().strokeWidth}`);
+  }, WEB],
+  ['pdf', 'pdf.lastPage', 'goes to the last page', async () => {
+    await pdfFresh();
+    await exec('pdf.lastPage');
+    expect(pdfEd().page === 2, () => `page ${pdfEd().page}`);
+  }],
+  ['pdf', 'pdf.prevPage', 'goes one page back', async () => {
+    await exec('pdf.prevPage');
+    expect(pdfEd().page === 1, () => `page ${pdfEd().page}`);
+  }],
+  ['pdf', 'pdf.firstPage', 'goes to the first page', async () => {
+    await exec('pdf.firstPage');
+    expect(pdfEd().page === 0, () => `page ${pdfEd().page}`);
+  }],
+  ['pdf', 'pdf.nextPage', 'goes one page on', async () => {
+    await exec('pdf.nextPage');
+    expect(pdfEd().page === 1, () => `page ${pdfEd().page}`);
+  }],
+  ['pdf', 'pdf.goToPage', 'goes to the page typed', async () => {
+    await officeExec('pdf.goToPage', { values: { page: 3 } });
+    expect(pdfEd().page === 2, () => `page ${pdfEd().page}`);
+  }, WEB],
+  ['pdf', 'pdf.rotateRight', 'turns the page a quarter right', async () => {
+    const e = await pdfFresh();
+    e.go(0);
+    await exec('pdf.rotateRight');
+    expect(pdfEd().doc.pages[0].rotation === 90, () => `rotation ${pdfEd().doc.pages[0].rotation}`);
+  }],
+  ['pdf', 'pdf.rotateLeft', 'turns the page back', async () => {
+    await exec('pdf.rotateLeft');
+    expect(pdfEd().doc.pages[0].rotation === 0, () => `rotation ${pdfEd().doc.pages[0].rotation}`);
+  }],
+  ['pdf', 'pdf.rotate180', 'turns the page upside down', async () => {
+    await exec('pdf.rotate180');
+    expect(pdfEd().doc.pages[0].rotation === 180, () => `rotation ${pdfEd().doc.pages[0].rotation}`);
+    await exec('undo');
+    expect(pdfEd().doc.pages[0].rotation === 0, 'undo kept the turn');
+  }],
+  ['pdf', 'pdf.insertBlank', 'adds an empty page after this one', async () => {
+    const e = await pdfFresh();
+    e.go(0);
+    await exec('pdf.insertBlank');
+    expect(pdfEd().pageCount === 4, () => `${pdfEd().pageCount} pages`);
+    const text = await pdfText();
+    expect(!text[1].trim() && text[2].includes('Second'), () => `pages: ${JSON.stringify(text)}`);
+  }],
+  ['pdf', 'pdf.deletePage', 'removes the page after asking', async () => {
+    pdfEd().go(1);
+    await officeExec('pdf.deletePage', { values: true });
+    expect(pdfEd().pageCount === 3, () => `${pdfEd().pageCount} pages`);
+    expect((await pdfText())[1].includes('Second'), 'the wrong page went');
+  }, WEB],
+  ['pdf', 'pdf.duplicatePage', 'copies the page', async () => {
+    const e = await pdfFresh();
+    e.go(0);
+    await exec('pdf.duplicatePage');
+    const text = await pdfText();
+    expect(text.length === 4 && text[0].includes('Alpha') && text[1].includes('Alpha'), () => JSON.stringify(text));
+  }],
+  ['pdf', 'pdf.movePageDown', 'moves the page down', async () => {
+    const e = await pdfFresh();
+    e.go(0);
+    await exec('pdf.movePageDown');
+    const text = await pdfText();
+    expect(text[0].includes('Second') && text[1].includes('Alpha') && pdfEd().page === 1, () => JSON.stringify(text));
+  }],
+  ['pdf', 'pdf.movePageUp', 'moves it back up', async () => {
+    await exec('pdf.movePageUp');
+    const text = await pdfText();
+    expect(text[0].includes('Alpha') && pdfEd().page === 0, () => JSON.stringify(text));
+  }],
+  ['pdf', 'pdf.insertPdf', 'puts the pages of another PDF after this page', async () => {
+    const e = await pdfFresh();
+    e.go(0);
+    const other = Uint8Array.from(atob(textPdf(['Inserted page'])), (c) => c.charCodeAt(0));
+    fakeOpen([new File([other], 'other.pdf', { type: 'application/pdf' })]);
+    await exec('pdf.insertPdf');
+    const text = await until(async () => { const t = await pdfText(); return t.length === 4 ? t : null; }, 5000, 'four pages');
+    expect(text[1].includes('Inserted'), () => JSON.stringify(text));
+  }, WEB],
+  ['pdf', 'pdf.insertImages', 'adds a page with the picture', async () => {
+    fakeOpen([await pngFile()]);
+    await exec('pdf.insertImages');
+    await until(() => pdfEd().pageCount === 5, 5000, 'five pages');
+  }, WEB],
+  ['pdf', 'pdf.extract', 'opens the chosen pages as a new PDF', async () => {
+    await pdfFresh();
+    await officeExec('pdf.extract', { values: { pages: '2-3' } });
+    const e = await until(() => (pdfEd()?.pageCount === 2 ? pdfEd() : null), 5000, 'the extracted PDF');
+    expect((await pdfText())[0].includes('Second'), 'wrong pages');
+    expect(e.doc.name !== 'check.pdf', 'same tab');
+  }, WEB],
+  ['pdf', 'pdf.split', 'cuts the PDF into one file per page', async () => {
+    await pdfFresh();
+    const before = app().state.docs.length;
+    await officeExec('pdf.split', { values: { mode: 'every', n: 1 } });
+    await until(() => app().state.docs.length === before + 3, 6000, 'three new PDFs');
+  }, WEB],
+  ['pdf', 'pdf.merge', 'joins this PDF and the chosen ones', async () => {
+    await pdfFresh();
+    const other = Uint8Array.from(atob(textPdf(['Merged page'])), (c) => c.charCodeAt(0));
+    fakeOpen([new File([other], 'other.pdf', { type: 'application/pdf' })]);
+    await exec('pdf.merge');
+    const e = await until(() => (pdfEd()?.pageCount === 4 ? pdfEd() : null), 6000, 'the merged PDF');
+    expect((await pdfText())[3].includes('Merged'), 'merged page missing');
+    expect(e.doc.name !== 'check.pdf', 'same tab');
+  }, WEB],
+  ['pdf', 'pdf.crop', 'trims the page', async () => {
+    const e = await pdfFresh();
+    const w = e.doc.pages[0].width;
+    await officeExec('pdf.crop', { values: { left: 50, right: 50, top: 0, bottom: 0, pages: '1' } });
+    expect(Math.abs(pdfEd().doc.pages[0].width - (w - 100)) < 1, () => `width ${pdfEd().doc.pages[0].width}`);
+  }, WEB],
+  ['pdf', 'pdf.watermark', 'stamps text over every page', async () => {
+    await pdfFresh();
+    await officeExec('pdf.watermark', { values: { text: 'DRAFT COPY', pages: '' } });
+    const text = await pdfText();
+    expect(text.every((p) => p.includes('DRAFT COPY')), () => JSON.stringify(text));
+  }, WEB],
+  ['pdf', 'pdf.pageNumbers', 'numbers the pages', async () => {
+    await pdfFresh();
+    await officeExec('pdf.pageNumbers', { values: { format: 'Page {n} of {total}' } });
+    const text = await pdfText();
+    expect(text[1].includes('Page 2 of 3'), () => JSON.stringify(text));
+  }, WEB],
+  ['pdf', 'pdf.properties', 'sets the title and author', async () => {
+    await pdfFresh();
+    await officeExec('pdf.properties', { values: { title: 'Checked title', author: 'Checker' } });
+    expect(pdfEd().doc.meta?.title === 'Checked title' && pdfEd().doc.meta?.author === 'Checker', () => JSON.stringify(pdfEd().doc.meta));
+  }, WEB],
+  ['pdf', 'pdf.exportText', 'writes the text as a .txt file', async () => {
+    await pdfFresh();
+    const save = fakeSave();
+    try {
+      await exec('pdf.exportText');
+      const file = await until(() => save.saved[0], 4000, 'the saved file');
+      expect(file.name.endsWith('.txt'), file.name);
+      expect(new TextDecoder().decode(save.bytes(file)).includes('Second page delta'), 'text missing');
+    } finally { save.restore(); }
+  }, WEB],
+  ['pdf', 'pdf.exportImage', 'writes the page as a PNG', async () => {
+    const save = fakeSave();
+    try {
+      await exec('pdf.exportImage');
+      const file = await until(() => save.saved[0], 6000, 'the saved picture');
+      const bytes = save.bytes(file);
+      expect(file.name.endsWith('.png') && bytes[1] === 0x50 && bytes[2] === 0x4e, file.name);
+    } finally { save.restore(); }
+  }, WEB],
+  ['pdf', 'pdf.toWord', 'opens the text as an editable document', async () => {
+    await pdfFresh();
+    await exec('pdf.toWord');
+    await until(() => app().view() && app().view().body.textContent.includes('Second page delta'), 6000, 'the document');
+  }],
+  ['pdf', 'pdf.fitWidth', 'fits the page width', async () => {
+    const e = await pdfFresh();
+    e.setZoom(0.5);
+    await exec('pdf.fitWidth');
+    const page = e.pagesEl.children[0].getBoundingClientRect();
+    expect(pdfEd().fit === 'width' && page.width > e.scroll.clientWidth * 0.8 && page.width <= e.scroll.clientWidth, () => `page ${page.width} in ${e.scroll.clientWidth}`);
+  }],
+  ['pdf', 'pdf.fitPage', 'fits the whole page', async () => {
+    const e = pdfEd();
+    await exec('pdf.fitPage');
+    const page = e.pagesEl.children[0].getBoundingClientRect();
+    expect(pdfEd().fit === 'page' && page.height <= e.scroll.clientHeight, () => `page ${page.height} in ${e.scroll.clientHeight}`);
+  }],
+  ['pdf', 'pdf.findNext', 'goes to the next match', async () => {
+    const e = await pdfFresh();
+    await e.search('alpha');
+    expect(e.found.length === 2, () => `${e.found.length} matches`);
+    await exec('pdf.findNext');
+    expect(e.foundIndex === 1 && e.page === 1, () => `match ${e.foundIndex} page ${e.page}`);
+  }],
+  ['pdf', 'pdf.findPrev', 'goes back a match', async () => {
+    const e = pdfEd();
+    await exec('pdf.findPrev');
+    expect(e.foundIndex === 0 && e.page === 0, () => `match ${e.foundIndex} page ${e.page}`);
+    expect(e.pagesEl.querySelector('.pdf-found.current'), 'match not marked');
+  }],
+  ['pdf', 'pdf.editAnnot', 'opens the selected note to change it', async () => {
+    const e = await pdfFresh();
+    await e.addAnnot({ page: 0, type: 'text', rect: [100, 100, 24, 24], contents: 'first' });
+    const done = exec('pdf.editAnnot');
+    const box = await dialogBox();
+    const area = box.querySelector('textarea, [data-field="contents"]');
+    expect(area, 'no text field');
+    area.value = 'changed note';
+    area.dispatchEvent(new Event('input', { bubbles: true }));
+    press(box, 'ok');
+    await done;
+    const list = await (await mod('/src/platform/native.js')).core('pdf.annots', { id: e.doc.id, page: 0 });
+    expect(list.some((a) => a.contents === 'changed note'), () => JSON.stringify(list));
+  }, WEB],
+  ['pdf', 'pdf.deleteAnnot', 'removes the selected annotation', async () => {
+    const e = pdfEd();
+    const core = (await mod('/src/platform/native.js')).core;
+    // The check before (browser only) leaves a note; elsewhere make one, and remove any others first.
+    for (const a of (await core('pdf.annots', { id: e.doc.id, page: 0 })).filter((x) => x.type !== 'link')) { e.selectAnnot(a); await exec('pdf.deleteAnnot'); }
+    await e.addAnnot({ page: 0, type: 'text', rect: [100, 100, 24, 24], contents: 'to delete' });
+    if (!e.selectedAnnot) e.selectAnnot((await core('pdf.annots', { id: e.doc.id, page: 0 }))[0]);
+    await exec('pdf.deleteAnnot');
+    const list = await (await mod('/src/platform/native.js')).core('pdf.annots', { id: e.doc.id, page: 0 });
+    expect(!list.length, () => JSON.stringify(list));
+    await closeOffice();
+  }],
+];
+
+// The office editors' commands join the table above. The spreadsheet's and the presentation's checks
+// live in files of their own (test/checks-sheet.js, checks-slide.js): each exports a function that
+// takes these helpers and returns its checks. The desktop runner hands them over as blobs.
+const partUrl = (name) => globalThis.__checkParts?.[name] ?? new URL(`./${name}`, import.meta.url).href;
+const helpers = { partUrl, textPdf, app, mod, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fill, withForm, menuItem, menuPick, fakeSave, fakeOpen, fakeClipboard, catchClipboardWrites, pngFile, closeOffice, tr, WEB, DESKTOP };
+commandChecks.push(...pdfChecks);
+for (const name of ['checks-sheet.js', 'checks-slide.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
+// Checks of the whole window (alignment) run after the commands' checks.
+const layoutChecks = (await import(partUrl('checks-align.js'))).default(helpers);
+
 /** Every command has its check: a new command without one fails here. */
 const coverageCheck = ['commands › every command of the app has a check above', async () => {
   const ids = Object.keys(app().commands);
@@ -2621,10 +2970,27 @@ const coverageCheck = ['commands › every command of the app has a check above'
   expect(!unknown.length, () => `checks of unknown commands: ${unknown.join(', ')}`);
 }];
 
+/** In each office editor (sh. · sl. · pdf.) every command has a picture of its own; the same action in
+ *  two editors (bold, a new page…) keeps one picture, and a drop-down of a command (sameAs) shares its. */
+const iconCheck = ['commands › no two commands of an office editor share an icon', async () => {
+  const byIcon = new Map();
+  for (const [id, command] of Object.entries(app().commands)) {
+    const editor = id.match(/^(sh|sl|pdf)\./)?.[1];
+    if (!editor || !command.icon || command.sameAs) continue;
+    const key = `${editor}:${command.icon}`;
+    if (!byIcon.has(key)) byIcon.set(key, []);
+    byIcon.get(key).push(id);
+  }
+  const shared = [...byIcon].filter(([, ids]) => ids.length > 1).map(([icon, ids]) => `${icon}: ${ids.join(' ')}`);
+  expect(!shared.length, () => `${shared.length} shared: ${shared.join(' · ')}`);
+}];
+
 const allChecks = [
   ...checks,
   ...commandChecks.map(([group, id, what, fn, opts]) => [`cmd ${group} › ${id}: ${what}`, fn, opts]),
+  ...layoutChecks,
   coverageCheck,
+  iconCheck,
 ];
 
 export const names = () => allChecks.map(([name]) => name);

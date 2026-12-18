@@ -1,0 +1,370 @@
+// Slides to HTML: the editor, the thumbnails, the slide show and printing all draw a slide with
+// these functions, so they look the same. Lengths in the model are points; `scale` is px per pt.
+import { chartSvg } from '../office/chart.js';
+import { escapeHtml } from '../ui/dom.js';
+
+/** Preset shape outlines for a 100 × 100 box (from the core's `slide.shapes`, set once). */
+let SHAPES = new Map();
+export function setShapes(list) { SHAPES = new Map((list ?? []).map((s) => [s.id, s])); }
+export const shapeList = () => [...SHAPES.values()];
+export const shapePath = (id) => SHAPES.get(id)?.path ?? 'M0 0H100V100H0Z';
+/** The parts of a preset: [{ d, fill, stroke }] (shaded faces of a cube, a can…), or one part. */
+const shapeParts = (id) => {
+  const s = SHAPES.get(id);
+  if (s?.paths?.length) return s.paths;
+  return [{ d: s?.fill ?? s?.path ?? 'M0 0H100V100H0Z', fill: 'norm', stroke: true }];
+};
+
+// A preset whose outline has adjust values (a chevron's notch, a rounded corner) changes with the box's
+// proportions: the core gives its path for each size (`slide.shapePath`). Until a size's answer is here
+// the 100 × 100 outline stands in, stretched; the listeners redraw when answers arrive.
+const SIZED = new Map();
+const pending = new Set();
+const listeners = new Set();
+let shapeSource = null;
+let notifyTimer = 0;
+/** Where sized outlines come from: (args) → Promise<{ path, paths, textRect }> (the core's slide.shapePath). */
+export function setShapeSource(fn) { shapeSource = fn; }
+/** Called (once per batch) when sized outlines arrive; returns a function that stops it. */
+export function onShapesReady(fn) { listeners.add(fn); return () => listeners.delete(fn); }
+const sizedKey = (el) => `${el.shape}|${Math.round(el.w * 4) / 4}|${Math.round(el.h * 4) / 4}|${el.adj ? JSON.stringify(el.adj) : ''}`;
+/** Whether the element's outline depends on its proportions (else the 100 × 100 one scales exactly). */
+const needsSized = (el) => !el.custom && el.shape && el.shape !== 'rect' && (el.adj || (SHAPES.get(el.shape)?.adj && Math.abs(el.w - el.h) > 0.5)) && el.w > 0 && el.h > 0;
+function fetchSized(el) {
+  const key = sizedKey(el);
+  if (!shapeSource || pending.has(key)) return Promise.resolve(SIZED.get(key));
+  pending.add(key);
+  return Promise.resolve(shapeSource({ shape: el.shape, w: Math.round(el.w * 4) / 4, h: Math.round(el.h * 4) / 4, adj: el.adj ?? undefined }))
+    .then((reply) => {
+      if (SIZED.size > 4000) SIZED.delete(SIZED.keys().next().value);
+      // A preset the core cannot size keeps the stand-in (false: not asked again).
+      SIZED.set(key, reply?.path ? reply : false);
+      if (reply?.path) { clearTimeout(notifyTimer); notifyTimer = setTimeout(() => listeners.forEach((fn) => fn()), 0); }
+      return reply;
+    })
+    .catch(() => { SIZED.set(key, false); return null; })
+    .finally(() => pending.delete(key));
+}
+/** The sized outline of an element when known (null: draw the 100 × 100 one); asks for it otherwise. */
+function sizedShape(el) {
+  if (!needsSized(el)) return null;
+  const hit = SIZED.get(sizedKey(el));
+  if (hit === undefined) fetchSized(el);
+  return hit || null;
+}
+/** Asks for every sized outline a presentation needs and waits for them (before a show or printing). */
+export async function prepareShapes(pres) {
+  const wanted = [];
+  const visit = (list) => { for (const el of list ?? []) { if (needsSized(el) && !SIZED.has(sizedKey(el))) wanted.push(el); visit(el.children); } };
+  for (const slide of pres?.slides ?? []) visit(slide.elements);
+  await Promise.all(wanted.map((el) => fetchSized(el)));
+}
+
+/** A colour made lighter or darker for a shaded face. */
+function shade(hex, how) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
+  if (!m || !how || how === 'norm') return hex;
+  const k = { lighten: 0.4, lightenLess: 0.2, darken: -0.4, darkenLess: -0.2 }[how] ?? 0;
+  const n = parseInt(m[1], 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.round(k > 0 ? c + (255 - c) * k : c * (1 + k)));
+  return `#${ch.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+}
+
+const css = (value) => escapeHtml(String(value));
+/** A font name for a style attribute: in single quotes (a double quote would end the attribute). */
+const fontName = (name) => `'${String(name).replace(/['"\\<>&;]/g, '')}'`;
+const alphaColor = (hex, alpha = 1) => {
+  if (!hex || alpha >= 1) return hex;
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex);
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `rgba(${(n >> 16) & 255},${(n >> 8) & 255},${n & 255},${alpha})`;
+};
+
+export function backgroundCss(bg, theme) {
+  const b = bg ?? theme?.background ?? { type: 'solid', color: theme?.colors?.lt1 ?? '#ffffff' };
+  if (b.type === 'gradient' && b.stops?.length && b.radial) return `radial-gradient(${b.stops.map((s) => `${s.color} ${Math.round((s.pos ?? 0) * 100)}%`).join(', ')})`;
+  if (b.type === 'gradient' && b.stops?.length) return `linear-gradient(${(b.angle ?? 90) + 90}deg, ${b.stops.map((s) => `${s.color} ${Math.round((s.pos ?? 0) * 100)}%`).join(', ')})`;
+  if (b.type === 'image' && b.src) return `url("${b.src}") center / ${b.fit === 'stretch' ? '100% 100%' : b.fit === 'tile' ? 'auto' : 'cover'} ${b.fit === 'tile' ? 'repeat' : 'no-repeat'}`;
+  return b.color ?? '#ffffff';
+}
+
+function fillCss(fill) {
+  if (!fill || fill.type === 'none') return 'none';
+  if (fill.type === 'gradient' && fill.stops?.length) return `url(#g)`;
+  return alphaColor(fill.color ?? '#4472c4', fill.alpha ?? 1);
+}
+
+/** The SVG gradient definition for a gradient fill (id `g` inside that element's own SVG). */
+function gradientDef(fill, id) {
+  if (fill?.type !== 'gradient' || !fill.stops?.length) return '';
+  if (fill.radial) return `<defs><radialGradient id="${id}">${fill.stops.map((s) => `<stop offset="${s.pos ?? 0}" stop-color="${s.color}"/>`).join('')}</radialGradient></defs>`;
+  const a = ((fill.angle ?? 90) * Math.PI) / 180;
+  const x = Math.cos(a) / 2; const y = Math.sin(a) / 2;
+  return `<defs><linearGradient id="${id}" x1="${0.5 - x}" y1="${0.5 - y}" x2="${0.5 + x}" y2="${0.5 + y}">${fill.stops.map((s) => `<stop offset="${s.pos ?? 0}" stop-color="${s.color}"/>`).join('')}</linearGradient></defs>`;
+}
+
+const DASHES = { dash: '6 4', dot: '1.5 3', dashDot: '6 3 1.5 3', longDash: '10 5' };
+
+/** Numbers for numbered paragraphs (1. 2. …, a) b) …). */
+function numberLabel(n, scheme = 'arabicPeriod') {
+  const alpha = (k) => { let s = ''; while (k > 0) { k -= 1; s = String.fromCharCode(97 + (k % 26)) + s; k = Math.floor(k / 26); } return s; };
+  const roman = (k) => { const map = [[1000, 'm'], [900, 'cm'], [500, 'd'], [400, 'cd'], [100, 'c'], [90, 'xc'], [50, 'l'], [40, 'xl'], [10, 'x'], [9, 'ix'], [5, 'v'], [4, 'iv'], [1, 'i']]; let s = ''; for (const [v, r] of map) while (k >= v) { s += r; k -= v; } return s; };
+  if (scheme.startsWith('alphaLc')) return `${alpha(n)}${scheme.endsWith('ParenR') ? ')' : '.'}`;
+  if (scheme.startsWith('alphaUc')) return `${alpha(n).toUpperCase()}${scheme.endsWith('ParenR') ? ')' : '.'}`;
+  if (scheme.startsWith('romanLc')) return `${roman(n)}.`;
+  if (scheme.startsWith('romanUc')) return `${roman(n).toUpperCase()}.`;
+  if (scheme.endsWith('ParenR')) return `${n})`;
+  if (scheme.endsWith('ParenBoth')) return `(${n})`;
+  return `${n}.`;
+}
+
+/** A text body as HTML (paragraph divs with runs). `scale` px per pt. */
+export function textHtml(body, scale, theme, { placeholder = '' } = {}) {
+  if (!body) return '';
+  const counters = [];
+  const paras = (body.paragraphs ?? []).map((p) => {
+    const level = p.level ?? 0;
+    let bullet = '';
+    if (p.bullet?.type === 'number') {
+      counters.length = level + 1;
+      counters[level] = (counters[level] ?? ((p.bullet.startAt ?? 1) - 1)) + 1;
+      bullet = numberLabel(counters[level], p.bullet.scheme);
+    } else { counters.length = level; if (p.bullet?.type === 'char') bullet = p.bullet.char || '•'; }
+    const firstRun = p.runs?.find((r) => r.text) ?? p.runs?.[0] ?? {};
+    const size = (firstRun.size ?? 18) * scale;
+    const runs = (p.runs ?? []).map((r) => runHtml(r, scale, theme)).join('');
+    const style = [
+      `text-align:${p.align ?? 'left'}`,
+      `line-height:${(p.lineSpacing ?? 1) * 1.2}`,
+      p.spaceBefore ? `margin-top:${p.spaceBefore * scale}px` : '',
+      p.spaceAfter ? `margin-bottom:${p.spaceAfter * scale}px` : '',
+      p.marginLeft !== undefined
+        ? `padding-left:${p.marginLeft * scale}px${!bullet && p.indent ? `;text-indent:${p.indent * scale}px` : ''}`
+        : bullet || level ? `padding-left:${(level * 27 + (bullet ? 20 : 0)) * scale + (p.indent ?? 0) * scale}px` : '',
+      `font-size:${size}px`,
+    ].filter(Boolean).join(';');
+    const bulletColor = p.bullet?.color ?? firstRun.color ?? '';
+    const bulletAt = p.marginLeft !== undefined ? Math.max(0, p.marginLeft + (p.indent ?? 0)) : level * 27;
+    const bulletStyle = `--bullet-indent:${bulletAt * scale}px;${bulletColor ? `--bullet-color:${bulletColor};` : ''}${p.bullet?.font ? `--bullet-font:${fontName(p.bullet.font)};` : ''}${p.bullet?.size && p.bullet.size !== 1 ? `--bullet-size:${p.bullet.size}em;` : ''}`;
+    return `<div class="sp-para" data-level="${level}" ${bullet ? `data-bullet="${escapeHtml(bullet)}" style="${style};${bulletStyle}"` : `style="${style}"`} data-align="${p.align ?? 'left'}" ${p.bullet ? `data-btype="${p.bullet.type}"` : ''}>${runs || '<br>'}</div>`;
+  }).join('');
+  const empty = !(body.paragraphs ?? []).some((p) => (p.runs ?? []).some((r) => r.text));
+  return empty && placeholder ? `${paras}<div class="sp-placeholder" contenteditable="false">${escapeHtml(placeholder)}</div>` : paras;
+}
+
+function runHtml(r, scale, theme) {
+  if (r.field === 'slidenum') return `<span class="sp-field" data-field="slidenum">#</span>`;
+  const style = [
+    r.font || r.fontEa ? `font-family:${[r.font, r.fontEa, theme?.fonts?.minorLatin ?? 'Segoe UI', theme?.fonts?.minor].filter(Boolean).map(fontName).join(', ')}, sans-serif` : '',
+    r.spacing ? `letter-spacing:${r.spacing * scale}px` : '',
+    r.size ? `font-size:${r.size * scale}px` : '',
+    r.bold ? 'font-weight:700' : '',
+    r.italic ? 'font-style:italic' : '',
+    r.underline || r.strike ? `text-decoration:${[r.underline ? 'underline' : '', r.strike ? 'line-through' : ''].filter(Boolean).join(' ')}` : '',
+    r.color ? `color:${r.color}` : '',
+    r.highlight ? `background:${r.highlight}` : '',
+    r.baseline ? `vertical-align:${r.baseline > 0 ? 'super' : 'sub'};font-size:${(r.size ?? 18) * scale * 0.7}px` : '',
+    r.caps ? 'text-transform:uppercase' : '',
+  ].filter(Boolean).join(';');
+  const textPart = escapeHtml(r.text ?? '').replace(/\n/g, '<br>').replace(/\v/g, '<br>');
+  const inner = `<span class="sp-run" ${style ? `style="${style}"` : ''} ${r.font ? `data-font="${escapeHtml(r.font)}"` : ''} ${r.size ? `data-size="${r.size}"` : ''}>${textPart}</span>`;
+  return r.link ? `<a class="sp-link" href="${escapeHtml(r.link)}" data-link="${escapeHtml(r.link)}">${inner}</a>` : inner;
+}
+
+/** One element as HTML, positioned on the slide (px = pt × scale). */
+export function elementHtml(el, scale, theme, opts = {}) {
+  const x = el.x * scale; const y = el.y * scale; const w = Math.max(1, el.w * scale); const h = Math.max(1, el.h * scale);
+  const transform = [el.rot ? `rotate(${el.rot}deg)` : '', el.flipH ? 'scaleX(-1)' : '', el.flipV ? 'scaleY(-1)' : ''].filter(Boolean).join(' ');
+  const box = `left:${x}px;top:${y}px;width:${w}px;height:${h}px;${transform ? `transform:${transform};` : ''}`;
+  const id = escapeHtml(el.id ?? '');
+  const shadow = el.shadow ? `filter:drop-shadow(${(el.shadow.dx ?? 3) * scale}px ${(el.shadow.dy ?? 3) * scale}px ${(el.shadow.blur ?? 4) * scale}px ${alphaColor(el.shadow.color ?? '#000000', el.shadow.alpha ?? 0.35)});` : '';
+  const anim = opts.animIndex !== undefined ? ` data-anim="${opts.animIndex}"` : '';
+  if (el.type === 'group') return `<div class="sp-el sp-group" data-id="${id}" style="${box}">${(el.children ?? []).map((c) => elementHtml({ ...c, x: c.x - el.x, y: c.y - el.y }, scale, theme, {})).join('')}</div>`;
+  if (el.type === 'image') {
+    const c = el.crop ?? {};
+    const cw = 1 - (c.l ?? 0) - (c.r ?? 0); const ch = 1 - (c.t ?? 0) - (c.b ?? 0);
+    const img = cw < 0.999 || ch < 0.999
+      ? `<img src="${escapeHtml(el.src ?? '')}" alt="" draggable="false" style="position:absolute;width:${w / cw}px;height:${h / ch}px;left:${-(c.l ?? 0) * (w / cw)}px;top:${-(c.t ?? 0) * (h / ch)}px">`
+      : `<img src="${escapeHtml(el.src ?? '')}" alt="" draggable="false">`;
+    const line = el.line ? `outline:${(el.line.width ?? 1) * scale}px solid ${el.line.color};outline-offset:-${(el.line.width ?? 1) * scale / 2}px;` : '';
+    return `<div class="sp-el sp-image" data-id="${id}"${anim} style="${box}${shadow}${line}">${img}</div>`;
+  }
+  if (el.type === 'table') return `<div class="sp-el sp-table" data-id="${id}"${anim} style="${box}">${tableHtml(el, scale, theme)}</div>`;
+  if (el.type === 'chart') {
+    const chart = el.chart ?? {};
+    return `<div class="sp-el sp-chart" data-id="${id}"${anim} style="${box}">${chartSvg({ ...chart, kind: chart.kind, colors: chart.series?.map((s, i) => s.color ?? accent(theme, i)) }, w, h, { text: theme ? textColor(theme) : '#404040', fontSize: 11 * scale * 1.33 })}</div>`;
+  }
+  if (el.type === 'line') {
+    const strokeW = Math.max(0.5, (el.line?.width ?? 1.5) * scale);
+    const color = el.line?.color ?? theme?.colors?.accent1 ?? '#4472c4';
+    const dash = DASHES[el.line?.dash] ? `stroke-dasharray="${DASHES[el.line.dash].split(' ').map((n) => Number(n) * strokeW).join(' ')}"` : '';
+    const mid = `m${id.replace(/[^\w-]/g, '')}`;
+    const head = el.arrow?.head && el.arrow.head !== 'none';
+    const tail = el.arrow?.tail && el.arrow.tail !== 'none';
+    const marker = (name, kind) => `<marker id="${name}" viewBox="0 0 10 10" refX="${kind === 'oval' ? 5 : 8}" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">${kind === 'oval' ? '<circle cx="5" cy="5" r="4"' : kind === 'diamond' ? '<path d="M0 5L5 0L10 5L5 10Z"' : kind === 'arrow' ? '<path d="M0 0L10 5L0 10" fill="none" stroke-width="1.6"' : '<path d="M0 0L10 5L0 10Z"'} fill="${kind === 'arrow' ? 'none' : color}" stroke="${color}"/></marker>`;
+    return `<div class="sp-el sp-line" data-id="${id}"${anim} style="${box}"><svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" overflow="visible"><defs>${head ? marker(`${mid}h`, el.arrow.head) : ''}${tail ? marker(`${mid}t`, el.arrow.tail) : ''}</defs><line x1="0" y1="0" x2="${el.w * scale}" y2="${el.h * scale}" stroke="${color}" stroke-width="${strokeW}" ${dash} ${head ? `marker-end="url(#${mid}h)"` : ''} ${tail ? `marker-start="url(#${mid}t)"` : ''}/></svg></div>`;
+  }
+  // Shapes and text boxes: an outline (SVG, preset geometry) under the text. A flipped shape does not mirror its
+  // text: a horizontal flip leaves it readable, a vertical one turns it upside down (as presentation files do).
+  const fill = el.fill;
+  const line = el.line;
+  const hasOutline = (fill && fill.type !== 'none') || line;
+  const sized = el.type === 'shape' || el.type === 'text' ? sizedShape(el) : null;
+  const gid = `g${id.replace(/[^\w-]/g, '')}`;
+  let svg = '';
+  if (hasOutline) {
+    const strokeW = line ? Math.max(0.5, (line.width ?? 1) * scale) : 0;
+    const dash = line && DASHES[line.dash] ? `stroke-dasharray="${DASHES[line.dash].split(' ').map((n) => Number(n) * strokeW).join(' ')}"` : '';
+    const imageFill = fill?.type === 'image' && fill.src ? `<defs><pattern id="${gid}p" patternUnits="objectBoundingBox" width="1" height="1"><image href="${escapeHtml(fill.src)}" width="100" height="100" preserveAspectRatio="xMidYMid slice"/></pattern></defs>` : '';
+    const fillValue = fill?.type === 'image' ? `url(#${gid}p)` : fill?.type === 'gradient' ? `url(#${gid})` : fillCss(fill);
+    const stroke = line ? alphaColor(line.color ?? '#000', line.alpha ?? 1) : 'none';
+    const common = `stroke-width="${strokeW}" vector-effect="non-scaling-stroke" ${dash} stroke-linejoin="round"`;
+    const view = el.custom ? `0 0 ${el.custom.w || 100} ${el.custom.h || 100}` : sized ? `0 0 ${Math.round(el.w * 4) / 4} ${Math.round(el.h * 4) / 4}` : '0 0 100 100';
+    const parts = el.custom ? [{ d: el.custom.path, fill: 'norm', stroke: true }] : sized ? (sized.paths?.length ? sized.paths : [{ d: sized.fill ?? sized.path, fill: 'norm', stroke: true }]) : shapeParts(el.shape ?? 'rect');
+    const outline = el.custom ? '' : sized ? (sized.paths?.length > 1 ? sized.path : '') : SHAPES.get(el.shape ?? 'rect')?.paths?.length > 1 ? SHAPES.get(el.shape).path : '';
+    const body = parts.map((part) => {
+      const paint = part.fill === 'none' ? 'none' : (fill?.type === 'solid' && part.fill !== 'norm' ? shade(fill.color, part.fill) : fillValue);
+      return `<path d="${part.d}" fill="${paint}" ${fill?.type === 'solid' && fill.alpha !== undefined && fill.alpha < 1 ? `fill-opacity="${fill.alpha}"` : ''} stroke="${part.stroke === false || outline ? 'none' : stroke}" ${common}/>`;
+    }).join('') + (outline && line ? `<path d="${outline}" fill="none" stroke="${stroke}" ${common}/>` : '');
+    svg = `<svg class="sp-shape" width="100%" height="100%" viewBox="${view}" preserveAspectRatio="none" overflow="visible">${gradientDef(fill, gid)}${imageFill}${body}</svg>`;
+  }
+  const tb = el.text;
+  const ins = tb?.insets ?? [7.2, 3.6, 7.2, 3.6];
+  const valign = tb?.vAlign ?? (el.type === 'shape' ? 'middle' : 'top');
+  // The text goes in the preset's text rectangle (a chevron's middle, a can's body), inside the insets.
+  const tr = sized?.textRect;
+  const area = tr && (tr[0] > 0.5 || tr[1] > 0.5 || tr[2] < el.w - 0.5 || tr[3] < el.h - 0.5) ? `inset:auto;left:${tr[0] * scale}px;top:${tr[1] * scale}px;width:${Math.max(1, tr[2] * scale)}px;height:${Math.max(1, tr[3] * scale)}px;` : '';
+  const textBox = tb || opts.editable ? `<div class="sp-text" data-valign="${valign}" style="${area}padding:${ins[1] * scale}px ${ins[2] * scale}px ${ins[3] * scale}px ${ins[0] * scale}px;justify-content:${valign === 'middle' ? 'center' : valign === 'bottom' ? 'flex-end' : 'flex-start'};${tb?.wrap === false ? 'white-space:pre;' : ''}${tb?.vertical ? 'writing-mode:vertical-rl;' : ''}${tb?.columns > 1 ? `column-count:${tb.columns};` : ''}${Boolean(el.flipH) !== Boolean(el.flipV) ? 'transform:scaleX(-1);' : ''}font-family:${fontStack(theme, el.placeholder === 'title' ? 'major' : 'minor')};color:${textColor(theme)}"><div class="sp-text-inner" ${tb?.autofit === 'shrink' && !(tb.fontScale < 1) ? 'data-shrink="1"' : ''}>${textHtml(tb, scale * (tb?.fontScale ?? 1), theme, { placeholder: opts.placeholders ? placeholderText(el, opts.lang) : '' })}</div></div>` : '';
+  return `<div class="sp-el sp-${el.type === 'text' ? 'textbox' : 'shapebox'} ${el.placeholder ? `sp-ph sp-ph-${escapeHtml(el.placeholder)}` : ''}${el.master ? ' sp-master' : ''}" data-id="${id}"${el.alt ? ` title="${escapeHtml(el.alt)}"` : ''}${anim} style="${box}${shadow}">${svg}${textBox}</div>`;
+}
+
+function fontStack(theme, which) {
+  const f = theme?.fonts ?? {};
+  const ea = which === 'major' ? f.major : f.minor;
+  const latin = which === 'major' ? f.majorLatin : f.minorLatin;
+  return [latin, ea, 'Malgun Gothic', 'Segoe UI', 'sans-serif'].filter(Boolean).map((n) => (n === 'sans-serif' ? n : fontName(n))).join(', ');
+}
+
+/** Text without a colour of its own: tx1 (dk1, or lt1 in a dark theme). */
+const textColor = (theme) => (theme?.dark ? theme?.colors?.lt1 ?? '#ffffff' : theme?.colors?.dk1 ?? '#000000');
+
+const accent = (theme, i) => theme?.colors?.[`accent${(i % 6) + 1}`] ?? ['#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47'][i % 6];
+
+export function placeholderText(el, lang = 'ko') {
+  const ko = lang === 'ko';
+  return {
+    title: ko ? '제목을 입력하려면 클릭하십시오' : 'Click to add title',
+    subtitle: ko ? '부제목을 입력하려면 클릭하십시오' : 'Click to add subtitle',
+    body: ko ? '텍스트를 입력하려면 클릭하십시오' : 'Click to add text',
+  }[el.placeholder] ?? '';
+}
+
+/** A colour mixed with white: `k` of the colour (a theme tint). */
+function tint(hex, k) {
+  const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
+  if (!m) return hex;
+  const n = parseInt(m[1], 16);
+  return `#${[(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.round(c * k + 255 * (1 - k)).toString(16).padStart(2, '0')).join('')}`;
+}
+
+/** A table drawn with its style: "medium2-accentN" (accent header, cells tinted 20 % / bands 40 %, white lines; accent0 = dk1),
+ *  "light1-accentN" (no fill, accent lines, bands tinted 20 %) or "none". The cells are light in every theme: text in dk1, header text in lt1. */
+function tableHtml(el, scale, theme) {
+  const t = el.table ?? { rows: [] };
+  const widths = t.colWidths ?? [];
+  const heights = t.rowHeights ?? [];
+  const colors = theme?.colors ?? {};
+  const [, kind = 'medium2', n = '1'] = /^(medium2|light1|none)(?:-accent(\d))?/.exec(t.style ?? '') ?? [];
+  const accent = n === '0' ? colors.dk1 ?? '#000000' : colors[`accent${n}`] ?? colors.accent1 ?? '#4472c4';
+  const plain = kind === 'none';
+  const light = kind === 'light1';
+  const ink = colors.dk1 ?? '#000000';
+  const paper = colors.lt1 ?? '#ffffff';
+  const rule = (w) => `${Math.max(0.5, w * scale)}px solid`;
+  const rows = (t.rows ?? []).map((row, ri) => `<tr style="height:${(heights[ri] ?? 0) * scale}px">${row.map((cell, ci) => {
+    if (cell.hMerge || cell.vMerge) return '';
+    const first = !plain && t.firstRow !== false && ri === 0;
+    const last = !plain && t.lastRow && ri === t.rows.length - 1;
+    const edgeCol = !plain && ((t.firstCol && ci === 0) || (t.lastCol && ci === row.length - 1));
+    const strong = first || last || edgeCol;
+    const bodyRow = ri - (t.firstRow !== false ? 1 : 0);
+    const banded = !plain && ((t.bandRows !== false && !first && bodyRow % 2 === 0) || (t.bandCols && ci % 2 === 0));
+    let bg = 'transparent';
+    let color = ink;
+    let lines = '';
+    if (light) {
+      if (banded && !first && !last) bg = tint(accent, 0.2);
+      if (first) lines = `border-bottom:${rule(1)} ${accent};`;
+      if (ri === 0) lines += `border-top:${rule(1)} ${accent};`;
+      if (ri === t.rows.length - 1) lines += `border-bottom:${rule(1)} ${accent};`;
+    } else if (!plain) {
+      bg = first || last || (edgeCol && !banded) ? accent : banded ? tint(accent, 0.4) : tint(accent, 0.2);
+      if (first || last || (edgeCol && !banded)) color = paper;
+      lines = `border:${rule(1)} ${paper};${first ? `border-bottom:${rule(3)} ${paper};` : ''}${last ? `border-top:${rule(3)} ${paper};` : ''}`;
+    }
+    if (cell.fill?.color) bg = cell.fill.color;
+    const b = cell.borders ?? {};
+    const side = (l) => (l ? `${Math.max(0.5, (l.width ?? 1) * scale)}px solid ${l.color ?? '#000'}` : '');
+    const borders = ['l', 't', 'r', 'b'].map((k, i) => (b[k] ? `border-${['left', 'top', 'right', 'bottom'][i]}:${side(b[k])};` : '')).join('');
+    return `<td data-r="${ri}" data-c="${ci}" ${cell.gridSpan > 1 ? `colspan="${cell.gridSpan}"` : ''} ${cell.rowSpan > 1 ? `rowspan="${cell.rowSpan}"` : ''} style="background:${bg};color:${color};${lines}${borders}${strong ? 'font-weight:700;' : ''}padding:${3.6 * scale}px ${7.2 * scale}px">${textHtml(cell.text ?? { paragraphs: [] }, scale, theme)}</td>`;
+  }).join('')}</tr>`).join('');
+  // The column widths in a colgroup: a first row with merged cells cannot give them.
+  const cols = widths.length ? `<colgroup>${widths.map((w) => `<col style="width:${w * scale}px">`).join('')}</colgroup>` : '';
+  return `<table class="sp-tbl">${cols}<tbody>${rows}</tbody></table>`;
+}
+
+/** The whole slide as HTML of the given width in px. */
+export function slideHtml(pres, slide, widthPx, opts = {}) {
+  const scale = widthPx / pres.width;
+  const theme = pres.theme;
+  let animIndex = 0;
+  const els = (slide.elements ?? []).map((el) => {
+    const html = elementHtml(el, scale, theme, { ...opts, animIndex: el.anim?.length ? animIndex : undefined });
+    if (el.anim?.length) animIndex += 1;
+    return html;
+  }).join('');
+  return `<div class="sp-slide" style="width:${widthPx}px;height:${(pres.height * scale)}px;background:${backgroundCss(slide.background, theme)};font-family:${fontStack(theme, 'minor')}">${els}</div>`;
+}
+
+/** Text of a slide (titles in lists, search). */
+export function slideTitle(slide) {
+  const title = (slide.elements ?? []).find((el) => el.placeholder === 'title') ?? (slide.elements ?? []).find((el) => el.text);
+  return title ? plainText(title.text) : '';
+}
+
+export function plainText(body) {
+  return (body?.paragraphs ?? []).map((p) => (p.runs ?? []).map((r) => r.text ?? '').join('')).join('\n').trim();
+}
+
+/** Shrinks text that overflows (autofit "shrink") — after the slide is in the page. */
+export function fitText(root) {
+  for (const inner of root.querySelectorAll('.sp-text-inner[data-shrink]')) {
+    const box = inner.parentElement;
+    inner.style.fontSize = '';
+    inner.style.zoom = '';
+    let k = 1;
+    while (inner.scrollHeight > box.clientHeight + 1 && k > 0.4) { k -= 0.05; inner.style.zoom = String(k); }
+  }
+}
+
+/** The CSS every drawn slide needs (the editor, the thumbnails, the show and the printed pages). */
+export const SLIDE_CSS = `
+.sp-slide { position: relative; overflow: hidden; box-sizing: border-box; color: #000; line-height: 1.2; text-align: left; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.sp-slide * { box-sizing: border-box; }
+.sp-el { position: absolute; transform-origin: 50% 50%; }
+.sp-shape { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sp-text { position: absolute; inset: 0; display: flex; flex-direction: column; overflow: visible; word-break: keep-all; overflow-wrap: break-word; }
+.sp-text-inner { outline: none; min-height: 1em; white-space: pre-wrap; }
+.sp-para { position: relative; min-height: 1em; }
+.sp-para[data-bullet]::before { content: attr(data-bullet); position: absolute; left: var(--bullet-indent, 0); color: var(--bullet-color, inherit); font-family: var(--bullet-font, inherit); font-size: var(--bullet-size, 1em); text-indent: 0; }
+.sp-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8c8c8c; pointer-events: none; font-size: 0.9em; text-align: center; padding: 4px; }
+.sp-text[data-valign="top"] .sp-placeholder { align-items: flex-start; justify-content: flex-start; }
+.sp-image { overflow: hidden; }
+.sp-image img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; -webkit-user-drag: none; }
+.sp-line svg, .sp-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.sp-tbl { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; }
+.sp-tbl td { vertical-align: middle; overflow: hidden; }
+.sp-link { color: inherit; text-decoration: underline; }
+.sp-field { font: inherit; }
+`;

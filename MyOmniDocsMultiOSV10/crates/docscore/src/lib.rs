@@ -10,7 +10,7 @@ pub mod editor;
 pub mod export;
 pub mod import;
 pub mod math;
-pub mod mdoc;
+pub mod odocx;
 pub mod model;
 pub mod shapes;
 pub mod templates;
@@ -23,8 +23,8 @@ use serde::Serialize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
-    /// MyOmniDocs's own package (mdoc.rs).
-    Mdoc,
+    /// MyOmniDocs's own package (odocx.rs).
+    Odocx,
     Docx,
     Doc,
     Odt,
@@ -37,6 +37,10 @@ pub enum Kind {
     Odp,
     Epub,
     Pages,
+    /// HWP 5.0 binary document.
+    Hwp,
+    /// HWPX (OWPML) document.
+    Hwpx,
     Html,
     Markdown,
     Csv,
@@ -56,8 +60,8 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
     if bytes.starts_with(b"PK") {
         if let Ok(mut zip) = util::ZipIn::open(bytes) {
             let names = zip.names();
-            if mdoc::is_mdoc(&mut zip) {
-                return Kind::Mdoc;
+            if odocx::is_odocx(&mut zip) {
+                return Kind::Odocx;
             }
             let has = |prefix: &str| names.iter().any(|n| n.starts_with(prefix));
             if has("word/") {
@@ -68,6 +72,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
             }
             if has("ppt/") {
                 return Kind::Pptx;
+            }
+            if import::hwpx::is_hwpx(&mut zip) {
+                return Kind::Hwpx;
             }
             if has("Index/") || names.iter().any(|n| n.ends_with(".iwa")) {
                 return Kind::Pages;
@@ -89,6 +96,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
     }
     if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
         if let Ok(cfb) = cfb::CompoundFile::open(std::io::Cursor::new(bytes)) {
+            if cfb.exists("/FileHeader") && import::hwp::is_hwp(bytes) {
+                return Kind::Hwp;
+            }
             if cfb.exists("/WordDocument") {
                 return Kind::Doc;
             }
@@ -102,6 +112,7 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
         return match ext.as_str() {
             "xls" => Kind::Xls,
             "ppt" | "pps" => Kind::Ppt,
+            "hwp" => Kind::Hwp,
             _ => Kind::Doc,
         };
     }
@@ -113,7 +124,7 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
         return Kind::Image;
     }
     match ext.as_str() {
-        "mdoc" => Kind::Mdoc,
+        "odocx" | "mdoc" => Kind::Odocx,
         "docx" | "docm" | "dotx" | "dotm" => Kind::Docx,
         "doc" | "dot" => Kind::Doc,
         "odt" | "ott" | "fodt" => Kind::Odt,
@@ -126,6 +137,8 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
         "odp" => Kind::Odp,
         "epub" => Kind::Epub,
         "pages" => Kind::Pages,
+        "hwp" => Kind::Hwp,
+        "hwpx" => Kind::Hwpx,
         "html" | "htm" | "xhtml" | "mht" | "mhtml" => Kind::Html,
         "md" | "markdown" | "mdown" | "mkd" => Kind::Markdown,
         "csv" => Kind::Csv,
@@ -148,7 +161,7 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
 pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
     let kind = detect(name, bytes);
     let mut doc = match kind {
-        Kind::Mdoc => mdoc::read(bytes)?,
+        Kind::Odocx => odocx::read(bytes)?,
         Kind::Docx => import::docx::read(bytes)?,
         Kind::Doc => import::doc::read(bytes)?,
         Kind::Odt => import::odf::read_text(bytes)?,
@@ -159,6 +172,8 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
         Kind::Odp => import::odf::read_presentation(bytes)?,
         Kind::Epub => import::epub::read(bytes)?,
         Kind::Pages => import::pages::read(bytes)?,
+        Kind::Hwp => import::hwp::read(bytes)?,
+        Kind::Hwpx => import::hwpx::read(bytes)?,
         Kind::Html => import::html::read(&util::decode_text(bytes)),
         Kind::Markdown => import::markdown::read(&util::decode_text(bytes)),
         Kind::Csv => import::csv::read(&util::decode_text(bytes), None),
@@ -174,12 +189,12 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
     Ok(doc)
 }
 
-/// Writes a document: mdoc (MyOmniDocs's own), docx, odt, rtf, html, md, txt, epub, csv (tables), json (the model).
+/// Writes a document: odocx (MyOmniDocs's own), docx, odt, rtf, hwpx, hwp, html, md, txt, epub, csv (tables), json (the model).
 pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     let numbered = export::number_captions(doc);
     let doc = numbered.as_ref();
     match format {
-        "mdoc" => mdoc::write(doc),
+        "odocx" | "mdoc" => odocx::write(doc),
         "docx" | "dotx" => export::docx::write(doc, format == "dotx"),
         "odt" => export::odt::write(doc),
         "rtf" => Ok(export::rtf::write(doc).into_bytes()),
@@ -187,6 +202,8 @@ pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
         "md" | "markdown" => Ok(export::markdown::write(doc).into_bytes()),
         "txt" | "text" => Ok(export::text::write(doc).into_bytes()),
         "epub" => export::epub::write(doc),
+        "hwpx" => export::hwpx::write(doc),
+        "hwp" => export::hwp::write(doc),
         "csv" => Ok(export::text::write_csv(doc).into_bytes()),
         "json" | "myomnidocs" => serde_json::to_vec_pretty(doc).map_err(|e| e.to_string()),
         other => Err(format!("unknown export format: {other}")),
@@ -216,12 +233,14 @@ pub struct FormatInfo {
 pub fn formats() -> Vec<FormatInfo> {
     let f = |id, extensions, read, write| FormatInfo { id, extensions, read, write };
     vec![
-        f("mdoc", &["mdoc"], true, true),
+        f("odocx", &["odocx", "mdoc"], true, true),
         f("docx", &["docx", "docm", "dotx", "dotm"], true, true),
         f("doc", &["doc", "dot"], true, false),
         f("odt", &["odt", "ott", "fodt"], true, true),
         f("rtf", &["rtf"], true, true),
         f("pages", &["pages"], true, false),
+        f("hwp", &["hwp"], true, true),
+        f("hwpx", &["hwpx"], true, true),
         f("html", &["html", "htm", "xhtml"], true, true),
         f("md", &["md", "markdown"], true, true),
         f("txt", &["txt", "text", "log"], true, true),

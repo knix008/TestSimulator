@@ -71,7 +71,7 @@ pub fn build() -> Result<()> {
         }
     }
     std::fs::create_dir_all(dist.join("assets"))?;
-    for picture in ["icon-256.png", "icon.svg", "mdoc.svg"] {
+    for picture in ["icon-256.png", "icon.svg", "odocx.svg"] {
         if root.join("assets").join(picture).is_file() {
             std::fs::copy(root.join("assets").join(picture), dist.join("assets").join(picture))?;
             n += 1;

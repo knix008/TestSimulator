@@ -24,7 +24,7 @@ pub fn start(extra: &[String]) -> Result<()> {
 }
 
 /// `cargo xtask serve [--dist]`: the web app in your browser (sources, or the built dist/).
-pub fn serve_web(dist: bool) -> Result<()> {
+pub fn serve_web(dist: bool, open: bool) -> Result<()> {
     let site = if dist {
         web::build()?;
         Site::Folder(root().join("dist"))
@@ -35,8 +35,25 @@ pub fn serve_web(dist: bool) -> Result<()> {
     let port = util::free_port(1530)?;
     let server = serve::start(site, port)?;
     println!("{NAME} on {}  (Ctrl+C stops)", server.url);
+    if open {
+        open_browser(&server.url);
+    }
     loop {
         std::thread::park();
+    }
+}
+
+/// The system's browser on `url` (a failure only says so: the address is printed above).
+fn open_browser(url: &str) {
+    let status = if cfg!(windows) {
+        std::process::Command::new("cmd").args(["/C", "start", "", url]).status()
+    } else if cfg!(target_os = "macos") {
+        std::process::Command::new("open").arg(url).status()
+    } else {
+        std::process::Command::new("xdg-open").arg(url).status()
+    };
+    if !status.is_ok_and(|s| s.success()) {
+        eprintln!("Could not open a browser: open {url} yourself.");
     }
 }
 

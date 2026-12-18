@@ -9,10 +9,10 @@ use std::time::Duration;
 
 pub const CHUNK: usize = 1 << 20;
 
-/// Extensions the app opens from the command line ("Open with", a double-click): its own .mdoc
+/// Extensions the app opens from the command line ("Open with", a double-click): its own .odocx
 /// documents and every format the core reads (docscore::import).
-pub const DOCUMENT_EXTENSIONS: [&str; 28] = [
-    "mdoc", "docx", "dotx", "docm", "doc", "rtf", "odt", "ott", "html", "htm", "xhtml", "md", "markdown", "txt", "text", "csv", "tsv",
+pub const DOCUMENT_EXTENSIONS: [&str; 29] = [
+    "odocx", "mdoc", "docx", "dotx", "docm", "doc", "rtf", "odt", "ott", "html", "htm", "xhtml", "md", "markdown", "txt", "text", "csv", "tsv",
     "xlsx", "xlsm", "xls", "ods", "pptx", "ppsx", "ppt", "odp", "epub", "pages", "json",
 ];
 
@@ -197,7 +197,7 @@ mod tests {
     #[test]
     fn write_then_read_round_trips_and_reports_progress() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("nested").join("plan.mdoc");
+        let path = dir.path().join("nested").join("plan.odocx");
         let data = "한글 board ".repeat(300_000);
         let mut steps = Vec::new();
         write_with_progress(&path, data.as_bytes(), |done, total| steps.push((done, total))).unwrap();
@@ -212,7 +212,7 @@ mod tests {
     #[test]
     fn atomic_write_leaves_no_temporary_file() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("a.mdoc");
+        let path = dir.path().join("a.odocx");
         write_with_progress(&path, b"one", |_, _| {}).unwrap();
         write_with_progress(&path, b"two", |_, _| {}).unwrap();
         assert_eq!(fs::read(&path).unwrap(), b"two");
@@ -230,10 +230,10 @@ mod tests {
     #[test]
     fn read_rejects_binary_and_missing_files() {
         let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("bin.mdoc");
+        let path = dir.path().join("bin.odocx");
         fs::write(&path, [0xff, 0xfe, 0x00, 0xc3]).unwrap();
         assert!(read_text(&path, |_, _| {}).is_err());
-        assert!(read_text(&dir.path().join("missing.mdoc"), |_, _| {}).is_err());
+        assert!(read_text(&dir.path().join("missing.odocx"), |_, _| {}).is_err());
     }
 
     #[test]
@@ -252,7 +252,7 @@ mod tests {
     #[test]
     fn document_files_keeps_existing_documents_only() {
         let dir = tempfile::tempdir().unwrap();
-        let plan = dir.path().join("plan.MDOC");
+        let plan = dir.path().join("plan.ODOCX");
         let text = dir.path().join("notes.exe");
         fs::write(&plan, "{}").unwrap();
         fs::write(&text, "x").unwrap();
@@ -261,7 +261,7 @@ mod tests {
             "--flag".to_string(),
             plan.to_string_lossy().to_string(),
             text.to_string_lossy().to_string(),
-            dir.path().join("gone.mdoc").to_string_lossy().to_string(),
+            dir.path().join("gone.odocx").to_string_lossy().to_string(),
         ];
         assert_eq!(document_files(args), vec![plan]);
     }

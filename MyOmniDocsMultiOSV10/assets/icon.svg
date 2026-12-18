@@ -109,23 +109,23 @@
     <rect x="340" y="756" width="250" height="22" rx="11" fill="#a9bcdd"/>
   </g>
 
-  <!-- the MDOC ribbon, folded behind the page at both ends -->
+  <!-- the ODOCX ribbon, folded behind the page at both ends -->
   <g filter="url(#lift)">
-    <path d="M168 560l70-14v170l-70 14 34-85z" fill="url(#bandEnd)"/>
-    <path d="M856 560l-70-14v170l70 14-34-85z" fill="url(#bandEnd)"/>
-    <rect x="212" y="530" width="600" height="176" rx="22" fill="url(#band)"/>
-    <rect x="212" y="530" width="600" height="70" rx="22" fill="#ffffff" fill-opacity="0.2"/>
-    <rect x="216" y="534" width="592" height="168" rx="19" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="4"/>
+    <path d="M140 560l70-14v170l-70 14 34-85z" fill="url(#bandEnd)"/>
+    <path d="M884 560l-70-14v170l70 14-34-85z" fill="url(#bandEnd)"/>
+    <rect x="184" y="530" width="656" height="176" rx="22" fill="url(#band)"/>
+    <rect x="184" y="530" width="656" height="70" rx="22" fill="#ffffff" fill-opacity="0.2"/>
+    <rect x="188" y="534" width="648" height="168" rx="19" fill="none" stroke="#ffffff" stroke-opacity="0.45" stroke-width="4"/>
   </g>
   <!-- extruded letters: the depth first, then the face -->
-  <g font-family="Segoe UI Black, Arial Black, Segoe UI, Arial, Helvetica, sans-serif" font-size="148" font-weight="900" text-anchor="middle">
-    <text x="524" y="680" fill="#5d1a05">MDOC</text>
-    <text x="522" y="678" fill="#6e2007">MDOC</text>
-    <text x="520" y="676" fill="#7f2709">MDOC</text>
-    <text x="518" y="674" fill="#902e0b">MDOC</text>
-    <text x="516" y="672" fill="#a1350d">MDOC</text>
-    <text x="514" y="670" fill="#b23c0f">MDOC</text>
-    <text x="512" y="668" fill="url(#letters)" stroke="#ffffff" stroke-width="2">MDOC</text>
+  <g font-family="Segoe UI Black, Arial Black, Segoe UI, Arial, Helvetica, sans-serif" font-size="124" font-weight="900" text-anchor="middle">
+    <text x="524" y="672" fill="#5d1a05">ODOCX</text>
+    <text x="522" y="670" fill="#6e2007">ODOCX</text>
+    <text x="520" y="668" fill="#7f2709">ODOCX</text>
+    <text x="518" y="666" fill="#902e0b">ODOCX</text>
+    <text x="516" y="664" fill="#a1350d">ODOCX</text>
+    <text x="514" y="662" fill="#b23c0f">ODOCX</text>
+    <text x="512" y="660" fill="url(#letters)" stroke="#ffffff" stroke-width="2">ODOCX</text>
   </g>
 
   <!-- the pen, resting on the page -->

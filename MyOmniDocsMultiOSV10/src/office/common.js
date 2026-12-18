@@ -1,0 +1,72 @@
+// Small pieces the sheet, slide and PDF editors share: colour menus, font lists, dialogs with
+// custom bodies, file-type helpers.
+import { showMenu } from '../ui/menu.js';
+import { openDialog } from '../ui/dialog.js';
+import { escapeHtml } from '../ui/dom.js';
+import { icon } from '../icons.js';
+import { t } from '../i18n.js';
+
+export const SWATCHES = ['#000000', '#404040', '#7f7f7f', '#bfbfbf', '#ffffff', '#c00000', '#ff0000', '#ffc000', '#ffff00', '#92d050', '#00b050', '#00b0f0', '#0070c0', '#002060', '#7030a0', '#1f3864', '#2f5496', '#c55a11', '#538135', '#bf8f00',
+  '#f2f2f2', '#fde9d9', '#fff2cc', '#e2efda', '#ddebf7', '#ede7f6', '#fce4ec', '#e0f7fa'];
+
+/** The system colour chooser. */
+export function pickColor(done, initial = '#2f5496') {
+  const input = document.createElement('input');
+  input.type = 'color';
+  input.value = /^#[0-9a-f]{6}$/i.test(initial ?? '') ? initial : '#2f5496';
+  input.className = 'native-hidden';
+  document.body.append(input);
+  input.addEventListener('change', () => { done(input.value); input.remove(); });
+  input.addEventListener('cancel', () => input.remove());
+  input.click();
+}
+
+/** A menu of colour swatches; `none` adds "No colour" (null), `auto` adds "Automatic". */
+export function swatchMenu(anchor, apply, { none = false, auto = false, current = null } = {}) {
+  const items = SWATCHES.map((color) => ({ label: color, flag: `<span class="menu-swatch" style="background:${color}"></span>`, checked: current === color ? true : undefined, run: () => apply(color) }));
+  const first = [];
+  if (auto) first.push({ label: t('color.automatic'), icon: 'clear', run: () => apply(null) });
+  if (none) first.push({ label: t('color.none'), icon: 'clear', run: () => apply(null) });
+  showMenu([...first, ...(first.length ? ['sep'] : []), ...items, 'sep', { label: t('color.custom'), icon: 'palette', run: () => pickColor(apply, current ?? '#2f5496') }], anchor);
+}
+
+/**
+ * A dialog with a body of form rows; `read(box)` gives the result when OK is pressed
+ * (return null from it to keep the dialog open). Resolves to the result or null.
+ */
+export async function bodyDialog({ title, glyph = 'edit', body, width = 520, read, onMount, ok = t('action.ok'), extraButtons = [] }) {
+  let result = null;
+  const answer = await openDialog({
+    id: 'office', title, icon: glyph, width, body,
+    buttons: [...extraButtons, { id: 'cancel', label: t('action.cancel'), icon: 'close' }, { id: 'ok', label: ok, icon: 'check', primary: true }],
+    onMount,
+    onButton: (id, box) => {
+      if (id !== 'ok') return true;
+      result = read(box);
+      return result !== null;
+    },
+  });
+  return answer === 'ok' ? result : null;
+}
+
+export const formRow = (glyph, label, control) => `<div class="row"><span class="row-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="row-control">${control}</span></div>`;
+export const formRows = (rows, labelCol = 150) => `<div class="form-rows" style="--label-col:${labelCol}px">${rows.join('')}</div>`;
+export const opt = (value, label, current) => `<option value="${escapeHtml(value)}" ${String(value) === String(current) ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+
+/** Fonts for the font lists (the system's when known). */
+export function fontNames(app) {
+  const list = app.fonts?.() ?? [];
+  return list.filter((f) => f && f !== t('font.default'));
+}
+
+/** The file kind from a name: word | sheet | slide | pdf (and picture). */
+export const SHEET_EXT = ['xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'csv', 'tsv'];
+export const SLIDE_EXT = ['pptx', 'pptm', 'ppsx', 'potx', 'odp', 'ppt'];
+export const PDF_EXT = ['pdf'];
+export function typeOfName(name) {
+  const ext = (/\.([^.\\/]+)$/.exec(String(name ?? ''))?.[1] ?? '').toLowerCase();
+  if (SHEET_EXT.includes(ext)) return 'sheet';
+  if (SLIDE_EXT.includes(ext)) return 'slide';
+  if (PDF_EXT.includes(ext)) return 'pdf';
+  return 'word';
+}

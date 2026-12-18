@@ -1,0 +1,130 @@
+//! The JSON entry point (see API.md).
+
+use crate::model::*;
+use crate::{geom, layouts, templates, themes, util};
+use serde_json::{json, Value};
+use std::collections::BTreeMap;
+
+fn s<'a>(args: &'a Value, key: &str) -> &'a str {
+    args.get(key).and_then(Value::as_str).unwrap_or("")
+}
+
+fn lang(args: &Value) -> &str {
+    match s(args, "lang") {
+        "" => "ko",
+        l => l,
+    }
+}
+
+fn pres_arg(args: &Value) -> Result<Pres, String> {
+    let v = args.get("pres").ok_or("pres is missing")?;
+    serde_json::from_value(v.clone()).map_err(|e| format!("bad pres: {e}"))
+}
+
+/// A theme given by id or as an object.
+fn theme_arg(args: &Value, key: &str, lang: &str) -> Result<Option<Theme>, String> {
+    match args.get(key) {
+        None | Some(Value::Null) => Ok(None),
+        Some(Value::String(id)) => themes::by_id(id, lang).map(Some).ok_or_else(|| format!("unknown theme: {id}")),
+        Some(v) => serde_json::from_value(v.clone()).map(Some).map_err(|e| format!("bad theme: {e}")),
+    }
+}
+
+fn to_json<T: serde::Serialize>(value: &T) -> Result<Value, String> {
+    serde_json::to_value(value).map_err(|e| e.to_string())
+}
+
+fn adj_arg(args: &Value) -> BTreeMap<String, f64> {
+    args.get("adj").and_then(Value::as_object).map(|m| m.iter().filter_map(|(k, v)| v.as_f64().map(|v| (k.clone(), v))).collect()).unwrap_or_default()
+}
+
+pub fn call(method: &str, args: &Value) -> Result<Value, String> {
+    match method {
+        "slide.new" => {
+            let lang = lang(args);
+            let theme = theme_arg(args, "theme", lang)?;
+            let size = match s(args, "size") {
+                "" => "16:9",
+                v => v,
+            };
+            to_json(&layouts::new_pres(lang, theme, size))
+        }
+        "slide.import" => {
+            let data = util::b64_decode(s(args, "data"))?;
+            to_json(&crate::import(s(args, "name"), &data)?)
+        }
+        "slide.export" => {
+            let pres = pres_arg(args)?;
+            let format = match s(args, "format") {
+                "" => "pptx",
+                f => f,
+            };
+            Ok(Value::String(util::b64_encode(&crate::export(&pres, format)?)))
+        }
+        "slide.themes" => to_json(&themes::all(lang(args))),
+        "slide.applyTheme" => {
+            let mut pres = pres_arg(args)?;
+            let theme = theme_arg(args, "theme", lang(args))?.ok_or("theme is missing")?;
+            themes::apply(&mut pres, theme);
+            to_json(&pres)
+        }
+        "slide.layouts" => {
+            let lang = lang(args);
+            let theme = theme_arg(args, "theme", lang)?.unwrap_or_else(themes::default_theme);
+            let w = args.get("width").and_then(Value::as_f64).unwrap_or(960.0);
+            let h = args.get("height").and_then(Value::as_f64).unwrap_or(540.0);
+            let mut out = serde_json::Map::new();
+            for l in layouts::LAYOUTS {
+                let mut els = layouts::placeholders(l, w, h, &theme, lang, true);
+                for (i, e) in els.iter_mut().enumerate() {
+                    e.id = format!("{l}-{}", i + 1);
+                }
+                out.insert(l.to_string(), to_json(&els)?);
+            }
+            Ok(Value::Object(out))
+        }
+        "slide.addSlide" => {
+            let mut pres = pres_arg(args)?;
+            let at = args.get("at").and_then(Value::as_u64).map_or(pres.slides.len(), |v| v as usize);
+            let layout = match s(args, "layout") {
+                "" => "titleContent",
+                l => l,
+            };
+            layouts::add_slide(&mut pres, at, layout, lang(args));
+            to_json(&pres)
+        }
+        "slide.templates" => to_json(&templates::list(lang(args))),
+        "slide.template" => {
+            let pres = templates::build(s(args, "id"), lang(args)).ok_or_else(|| format!("unknown template: {}", s(args, "id")))?;
+            to_json(&pres)
+        }
+        "slide.outline" => to_json(&layouts::outline(&pres_arg(args)?)),
+        "slide.fromOutline" => {
+            let lang = lang(args);
+            let theme = theme_arg(args, "theme", lang)?;
+            to_json(&layouts::from_outline(s(args, "text"), lang, theme))
+        }
+        "slide.shapes" => {
+            let list: Vec<Value> = geom::names()
+                .into_iter()
+                .map(|n| {
+                    let g = geom::preset_or_rect(n, 100.0, 100.0, &BTreeMap::new());
+                    let adj: serde_json::Map<String, Value> = geom::adjust_defaults(n).into_iter().map(|(k, v)| (k, json!(v))).collect();
+                    json!({ "id": n, "group": geom::group(n), "path": g.outline(), "fill": g.fill_path(), "paths": g.paths, "textRect": g.text_rect, "adj": adj })
+                })
+                .collect();
+            Ok(Value::Array(list))
+        }
+        "slide.shapePath" => {
+            let shape = match s(args, "shape") {
+                "" => "rect",
+                v => v,
+            };
+            let w = args.get("w").and_then(Value::as_f64).unwrap_or(100.0);
+            let h = args.get("h").and_then(Value::as_f64).unwrap_or(100.0);
+            let g = geom::preset_or_rect(shape, w, h, &adj_arg(args));
+            Ok(json!({ "path": g.outline(), "fill": g.fill_path(), "paths": g.paths, "textRect": g.text_rect }))
+        }
+        _ => Err(format!("unknown method: {method}")),
+    }
+}

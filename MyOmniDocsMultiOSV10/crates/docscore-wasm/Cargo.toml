@@ -10,4 +10,4 @@ crate-type = ["cdylib", "rlib"]
 path = "src/lib.rs"
 
 [dependencies]
-docscore = { path = "../docscore" }
+omnicore = { path = "../omnicore" }

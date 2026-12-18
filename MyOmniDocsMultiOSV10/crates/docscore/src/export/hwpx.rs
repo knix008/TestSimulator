@@ -1,0 +1,532 @@
+//! HWPX (OWPML) documents: mimetype (first, stored), version.xml, META-INF, Contents/content.hpf
+//! (the manifest), Contents/header.xml (fonts, shapes, styles), Contents/section0.xml (the text),
+//! BinData/ (pictures), settings.xml and a text preview.
+
+use super::hwpplan::{self, bullet_char, column_widths, image_captions, mm_unit, number_format, Head, Plan};
+use crate::model::*;
+use crate::util::{self, xml_escape as esc, ZipOut};
+
+/// The OWPML namespaces every part declares (the format's own identifiers).
+pub const NS: &str = concat!(
+    r#"xmlns:ha="http://www.hancom.co.kr/hwpml/2011/app" xmlns:hp="http://www.hancom.co.kr/hwpml/2011/paragraph" "#,
+    r#"xmlns:hp10="http://www.hancom.co.kr/hwpml/2016/paragraph" xmlns:hs="http://www.hancom.co.kr/hwpml/2011/section" "#,
+    r#"xmlns:hc="http://www.hancom.co.kr/hwpml/2011/core" xmlns:hh="http://www.hancom.co.kr/hwpml/2011/head" "#,
+    r#"xmlns:hhs="http://www.hancom.co.kr/hwpml/2011/history" xmlns:hm="http://www.hancom.co.kr/hwpml/2011/master-page" "#,
+    r#"xmlns:hpf="http://www.hancom.co.kr/schema/2011/hpf" xmlns:dc="http://purl.org/dc/elements/1.1/" "#,
+    r#"xmlns:opf="http://www.idpf.org/2007/opf/" xmlns:ooxmlchart="http://www.hancom.co.kr/hwpml/2016/ooxmlchart" "#,
+    r#"xmlns:hwpunitchar="http://www.hancom.co.kr/hwpml/2016/HwpUnitChar" xmlns:epub="http://www.idpf.org/2007/ops" "#,
+    r#"xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0""#
+);
+const UNIT_CHAR_NS: &str = "http://www.hancom.co.kr/hwpml/2016/HwpUnitChar";
+const XML_HEAD: &str = r#"<?xml version="1.0" encoding="UTF-8" standalone="yes" ?>"#;
+const SUB_LIST: &str = r#"textDirection="HORIZONTAL" lineWrap="BREAK" linkListIDRef="0" linkListNextIDRef="0" textWidth="0" textHeight="0" hasTextRef="0" hasNumRef="0""#;
+
+/// "#RRGGBB" of a colour.
+fn hex((r, g, b): (u8, u8, u8)) -> String {
+    format!("#{r:02X}{g:02X}{b:02X}")
+}
+
+/// One hp:p: its attributes and runs (the first paragraph also gets the section's run).
+struct Para {
+    attrs: String,
+    runs: String,
+}
+
+struct Writer<'d> {
+    doc: &'d Document,
+    plan: Plan,
+    next_id: u64,
+    footnotes: u32,
+    endnotes: u32,
+}
+
+pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
+    let mut w = Writer { doc, plan: Plan::new(doc), next_id: 1, footnotes: 0, endnotes: 0 };
+    let mut paras = w.blocks(&doc.blocks);
+    if paras.is_empty() {
+        paras.push(w.empty_para("p", false));
+    }
+    let section_run = w.section_run();
+    paras[0].runs.insert_str(0, &section_run);
+    let mut section = format!("{XML_HEAD}<hs:sec {NS}>");
+    for p in &paras {
+        section.push_str(&format!("<hp:p {}>{}</hp:p>", p.attrs, p.runs));
+    }
+    section.push_str("</hs:sec>");
+    let header = w.header_xml();
+
+    let mut zip = ZipOut::new();
+    zip.add("mimetype", crate::import::hwpx::MIMETYPE.as_bytes(), true)?;
+    zip.add_text(
+        "version.xml",
+        &format!(r#"{XML_HEAD}<hv:HCFVersion xmlns:hv="http://www.hancom.co.kr/hwpml/2011/version" tagetApplication="WORDPROCESSOR" major="5" minor="1" micro="0" buildNumber="1" os="1" xmlVersion="1.4" application="MyOmniDocs" appVersion="{}"/>"#, crate::api::VERSION),
+    )?;
+    zip.add_text("Contents/header.xml", &header)?;
+    zip.add_text("Contents/section0.xml", &section)?;
+    for pic in &w.plan.pictures {
+        zip.add(&format!("BinData/image{}.{}", pic.id, pic.ext), &pic.bytes, false)?;
+    }
+    zip.add_text("settings.xml", &format!(r#"{XML_HEAD}<ha:HWPApplicationSetting xmlns:ha="http://www.hancom.co.kr/hwpml/2011/app" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0"><ha:CaretPosition listIDRef="0" paraIDRef="0" pos="0"/></ha:HWPApplicationSetting>"#))?;
+    let preview: String = doc.plain_text().chars().take(1024).collect();
+    zip.add_text("Preview/PrvText.txt", &preview)?;
+    zip.add_text(
+        "META-INF/container.xml",
+        &format!(r#"{XML_HEAD}<ocf:container xmlns:ocf="urn:oasis:names:tc:opendocument:xmlns:container" xmlns:hpf="http://www.hancom.co.kr/schema/2011/hpf"><ocf:rootfiles><ocf:rootfile full-path="Contents/content.hpf" media-type="application/hwpml-package+xml"/><ocf:rootfile full-path="Preview/PrvText.txt" media-type="text/plain"/></ocf:rootfiles></ocf:container>"#),
+    )?;
+    zip.add_text("META-INF/manifest.xml", &format!(r#"{XML_HEAD}<odf:manifest xmlns:odf="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0"/>"#))?;
+    zip.add_text("Contents/content.hpf", &w.content_hpf())?;
+    zip.finish()
+}
+
+impl Writer<'_> {
+    fn id(&mut self) -> u64 {
+        self.next_id += 1;
+        self.next_id
+    }
+
+    fn para_attrs(&mut self, para: usize, style: usize, page_break: bool) -> String {
+        format!(r#"id="{}" paraPrIDRef="{para}" styleIDRef="{style}" pageBreak="{}" columnBreak="0" merged="0""#, self.id() % 2_147_483_647, u8::from(page_break))
+    }
+
+    fn empty_para(&mut self, style: &str, page_break: bool) -> Para {
+        let para = self.plan.style_para(style);
+        let chars = self.plan.style_chars(style);
+        let style_index = self.plan.style(style);
+        Para { attrs: self.para_attrs(para, style_index, page_break), runs: format!(r#"<hp:run charPrIDRef="{chars}"><hp:t/></hp:run>"#) }
+    }
+
+    fn blocks(&mut self, blocks: &[Block]) -> Vec<Para> {
+        let mut out = Vec::new();
+        let mut page_break = false;
+        for block in blocks {
+            match block {
+                Block::Paragraph(p) => {
+                    let para = self.paragraph(p, page_break || p.page_break_before);
+                    out.push(para);
+                    page_break = false;
+                    for caption in image_captions(p) {
+                        out.push(self.paragraph(&Paragraph::text("caption", caption), false));
+                    }
+                }
+                Block::Table(table) => {
+                    let xml = self.table(table);
+                    let mut para = self.empty_para("p", page_break);
+                    let chars = self.plan.style_chars("p");
+                    para.runs = format!(r#"<hp:run charPrIDRef="{chars}">{xml}<hp:t/></hp:run>"#);
+                    out.push(para);
+                    page_break = false;
+                    if !table.caption.is_empty() {
+                        let caption = Paragraph::text("caption", &table.caption);
+                        out.push(self.paragraph(&caption, false));
+                    }
+                }
+                Block::PageBreak | Block::SectionBreak { .. } => page_break = true,
+                Block::Rule => {
+                    out.push(self.empty_para("p", page_break));
+                    page_break = false;
+                }
+                Block::Toc { levels, label } => {
+                    for (level, text, _) in super::toc_entries(self.doc, *levels, label) {
+                        let mut p = Paragraph::text("p", &text);
+                        p.indent_left = 10.0 * f32::from(level.saturating_sub(1));
+                        p.space_after = Some(0.0);
+                        out.push(self.paragraph(&p, page_break));
+                        page_break = false;
+                    }
+                }
+            }
+        }
+        if page_break {
+            out.push(self.empty_para("p", true));
+        }
+        out
+    }
+
+    fn paragraph(&mut self, p: &Paragraph, page_break: bool) -> Para {
+        let para = self.plan.para(p);
+        let style = self.plan.style(&p.style);
+        let attrs = self.para_attrs(para, style, page_break);
+        let base_chars = self.plan.style_chars(&p.style);
+        let mut runs = String::new();
+        // The run being filled: its character shape and the content of its hp:t.
+        let mut current: Option<(usize, String)> = None;
+        let close = |runs: &mut String, current: &mut Option<(usize, String)>| {
+            if let Some((chars, text)) = current.take() {
+                runs.push_str(&format!(r#"<hp:run charPrIDRef="{chars}"><hp:t>{text}</hp:t></hp:run>"#));
+            }
+        };
+        let mut last_chars = base_chars;
+        for inline in &p.inlines {
+            match inline {
+                Inline::Text(run) => {
+                    if run.marks.del.is_some() {
+                        continue;
+                    }
+                    let chars = self.plan.chars(&run.marks, &p.style);
+                    last_chars = chars;
+                    if current.as_ref().is_some_and(|(c, _)| *c != chars) {
+                        close(&mut runs, &mut current);
+                    }
+                    let text = &mut current.get_or_insert_with(|| (chars, String::new())).1;
+                    for c in run.text.chars() {
+                        match c {
+                            '\t' => text.push_str(TAB),
+                            '\n' | '\u{b}' => text.push_str("<hp:lineBreak/>"),
+                            _ => text.push_str(&esc(c.encode_utf8(&mut [0; 4]))),
+                        }
+                    }
+                }
+                Inline::Tab => current.get_or_insert_with(|| (last_chars, String::new())).1.push_str(TAB),
+                Inline::Break => current.get_or_insert_with(|| (last_chars, String::new())).1.push_str("<hp:lineBreak/>"),
+                Inline::Image(image) => {
+                    close(&mut runs, &mut current);
+                    if let Some(xml) = self.picture(image) {
+                        runs.push_str(&format!(r#"<hp:run charPrIDRef="{last_chars}">{xml}<hp:t/></hp:run>"#));
+                    }
+                }
+                Inline::Note { id, endnote } => {
+                    close(&mut runs, &mut current);
+                    let xml = self.note(id, *endnote);
+                    runs.push_str(&format!(r#"<hp:run charPrIDRef="{last_chars}">{xml}</hp:run>"#));
+                }
+                Inline::Field { field } if field == "page" => {
+                    close(&mut runs, &mut current);
+                    runs.push_str(&format!(r#"<hp:run charPrIDRef="{last_chars}"><hp:ctrl><hp:autoNum num="1" numType="PAGE"><hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar="" supscript="0"/></hp:autoNum></hp:ctrl></hp:run>"#));
+                }
+                Inline::Field { field } => {
+                    let text = hwpplan::field_text(self.doc, field);
+                    current.get_or_insert_with(|| (last_chars, String::new())).1.push_str(&esc(&text));
+                }
+                Inline::Equation { tex, .. } => current.get_or_insert_with(|| (last_chars, String::new())).1.push_str(&esc(tex)),
+                Inline::Shape(shape) => current.get_or_insert_with(|| (last_chars, String::new())).1.push_str(&esc(&shape.text)),
+            }
+        }
+        close(&mut runs, &mut current);
+        if runs.is_empty() {
+            runs = format!(r#"<hp:run charPrIDRef="{base_chars}"><hp:t/></hp:run>"#);
+        }
+        Para { attrs, runs }
+    }
+
+    fn sub_list(&mut self, blocks: &[Block], valign: &str) -> String {
+        let mut paras = self.blocks(blocks);
+        if paras.is_empty() {
+            paras.push(self.empty_para("p", false));
+        }
+        let mut out = format!(r#"<hp:subList id="" {SUB_LIST} vertAlign="{valign}">"#);
+        for p in paras {
+            out.push_str(&format!("<hp:p {}>{}</hp:p>", p.attrs, p.runs));
+        }
+        out.push_str("</hp:subList>");
+        out
+    }
+
+    fn note(&mut self, id: &str, endnote: bool) -> String {
+        let notes = if endnote { &self.doc.endnotes } else { &self.doc.footnotes };
+        let blocks = notes.iter().find(|n| n.id == id).map(|n| n.blocks.clone()).unwrap_or_default();
+        let number = if endnote {
+            self.endnotes += 1;
+            self.endnotes
+        } else {
+            self.footnotes += 1;
+            self.footnotes
+        };
+        let mut paras = self.blocks(&blocks);
+        if paras.is_empty() {
+            paras.push(self.empty_para("p", false));
+        }
+        let chars = self.plan.style_chars("p");
+        let kind = if endnote { "ENDNOTE" } else { "FOOTNOTE" };
+        paras[0].runs.insert_str(0, &format!(r#"<hp:run charPrIDRef="{chars}"><hp:ctrl><hp:autoNum num="{number}" numType="{kind}"><hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar=")" supscript="0"/></hp:autoNum></hp:ctrl><hp:t> </hp:t></hp:run>"#));
+        let mut list = format!(r#"<hp:subList id="" {SUB_LIST} vertAlign="TOP">"#);
+        for p in paras {
+            list.push_str(&format!("<hp:p {}>{}</hp:p>", p.attrs, p.runs));
+        }
+        list.push_str("</hp:subList>");
+        let tag = if endnote { "endNote" } else { "footNote" };
+        let inst = self.id();
+        format!(r#"<hp:ctrl><hp:{tag} number="{number}" suffixChar="41" instId="{inst}">{list}</hp:{tag}></hp:ctrl>"#)
+    }
+
+    fn table(&mut self, table: &Table) -> String {
+        let grid = table.grid();
+        let rows = grid.len();
+        let cols = grid.first().map(|r| r.len()).unwrap_or(0);
+        let widths = column_widths(table, cols, self.plan.text_width);
+        let heights: Vec<i64> = table.rows.iter().map(|r| hwpplan::unit(r.height).max(1000)).collect();
+        let total_width: i64 = widths.iter().sum();
+        let total_height: i64 = heights.iter().sum();
+        let borders = table.borders != "none";
+        let table_fill = if borders { 3 } else { 2 };
+        let id = self.id();
+        let header_rows = table.header_rows.min(1) > 0 && rows > 1;
+        let align = match table.align.as_str() {
+            "center" => "CENTER",
+            "right" => "RIGHT",
+            _ => "LEFT",
+        };
+        let mut out = format!(
+            r#"<hp:tbl id="{id}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="{}" rowCnt="{rows}" colCnt="{cols}" cellSpacing="0" borderFillIDRef="{table_fill}" noAdjust="0"><hp:sz width="{total_width}" widthRelTo="ABSOLUTE" height="{total_height}" heightRelTo="ABSOLUTE" protect="0"/><hp:pos treatAsChar="0" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="{align}" vertOffset="0" horzOffset="0"/><hp:outMargin left="283" right="283" top="283" bottom="283"/><hp:inMargin left="510" right="510" top="141" bottom="141"/>"#,
+            u8::from(header_rows)
+        );
+        for (r, line) in grid.iter().enumerate() {
+            out.push_str("<hp:tr>");
+            for (c, slot) in line.iter().enumerate() {
+                let Some(cell) = slot else { continue };
+                let colspan = (cell.colspan.max(1) as usize).min(cols - c);
+                let rowspan = (cell.rowspan.max(1) as usize).min(rows - r);
+                let width: i64 = widths[c..c + colspan].iter().sum();
+                let height: i64 = heights.get(r..r + rowspan).map(|h| h.iter().sum()).unwrap_or(1000);
+                let fill = match hwpplan_rgb(&cell.shading) {
+                    Some(color) => self.plan.fill(borders, Some(color)),
+                    None => table_fill,
+                };
+                let valign = match cell.valign.as_str() {
+                    "middle" => "CENTER",
+                    "bottom" => "BOTTOM",
+                    _ => "TOP",
+                };
+                let list = self.sub_list(&cell.blocks, valign);
+                let header = u8::from(header_rows && r == 0);
+                out.push_str(&format!(
+                    r#"<hp:tc name="" header="{header}" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="{fill}">{list}<hp:cellAddr colAddr="{c}" rowAddr="{r}"/><hp:cellSpan colSpan="{colspan}" rowSpan="{rowspan}"/><hp:cellSz width="{width}" height="{height}"/><hp:cellMargin left="510" right="510" top="141" bottom="141"/></hp:tc>"#
+                ));
+            }
+            out.push_str("</hp:tr>");
+        }
+        out.push_str("</hp:tbl>");
+        out
+    }
+
+    fn picture(&mut self, image: &Image) -> Option<String> {
+        let (bin, w, h) = self.plan.picture(image)?;
+        let id = self.id();
+        let inst = self.id();
+        let (wrap, align) = image.placement();
+        let (treat, text_wrap) = match wrap {
+            "square" => ("0", "SQUARE"),
+            "topBottom" => ("0", "TOP_AND_BOTTOM"),
+            "behind" => ("0", "BEHIND_TEXT"),
+            "front" => ("0", "IN_FRONT_OF_TEXT"),
+            _ => ("1", "TOP_AND_BOTTOM"),
+        };
+        let horz = match align {
+            "center" => "CENTER",
+            "right" => "RIGHT",
+            _ => "LEFT",
+        };
+        let (x, y) = if matches!(wrap, "behind" | "front") { (hwpplan::unit(image.x), hwpplan::unit(image.y)) } else { (0, 0) };
+        let margin = hwpplan::unit(image.dist);
+        let comment = if image.alt.is_empty() { String::new() } else { format!("<hp:shapeComment>{}</hp:shapeComment>", esc(&image.alt)) };
+        Some(format!(
+            r#"<hp:pic id="{id}" zOrder="{id}" numberingType="PICTURE" textWrap="{text_wrap}" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="{inst}" reverse="0"><hp:offset x="0" y="0"/><hp:orgSz width="{w}" height="{h}"/><hp:curSz width="{w}" height="{h}"/><hp:flip horizontal="0" vertical="0"/><hp:rotationInfo angle="0" centerX="{cx}" centerY="{cy}" rotateimage="1"/><hp:renderingInfo><hc:transMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:scaMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:rotMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/></hp:renderingInfo><hp:imgRect><hc:pt0 x="0" y="0"/><hc:pt1 x="{w}" y="0"/><hc:pt2 x="{w}" y="{h}"/><hc:pt3 x="0" y="{h}"/></hp:imgRect><hp:imgClip left="0" right="{w}" top="0" bottom="{h}"/><hp:inMargin left="0" right="0" top="0" bottom="0"/><hp:imgDim dimwidth="{w}" dimheight="{h}"/><hc:img binaryItemIDRef="image{bin}" bright="0" contrast="0" effect="REAL_PIC" alpha="0"/><hp:effects/><hp:sz width="{w}" widthRelTo="ABSOLUTE" height="{h}" heightRelTo="ABSOLUTE" protect="0"/><hp:pos treatAsChar="{treat}" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="{horz}" vertOffset="{y}" horzOffset="{x}"/><hp:outMargin left="{margin}" right="{margin}" top="{margin}" bottom="{margin}"/>{comment}</hp:pic>"#,
+            cx = w / 2,
+            cy = h / 2
+        ))
+    }
+
+    /// The run of the first paragraph: section properties, columns, headers and footers.
+    fn section_run(&mut self) -> String {
+        let doc = self.doc;
+        let page = &doc.page;
+        let (paper_w, paper_h) = (mm_unit(page.width.min(page.height)), mm_unit(page.width.max(page.height)));
+        let landscape = if page.landscape() { "NARROWLY" } else { "WIDELY" };
+        // HWP measures the text's top from the header area: top margin = header distance.
+        let split = |margin: f32, distance: f32| {
+            let (margin, distance) = (mm_unit(margin), mm_unit(distance));
+            if distance > 0 && distance < margin {
+                (distance, margin - distance)
+            } else {
+                (margin, 0)
+            }
+        };
+        let (top, header) = split(page.margin_top, page.header_distance);
+        let (bottom, footer) = split(page.margin_bottom, page.footer_distance);
+        let (left, right) = (mm_unit(page.margin_left), mm_unit(page.margin_right));
+        let hide_first = u8::from(doc.different_first && doc.first_header.is_empty());
+        let hide_first_footer = u8::from(doc.different_first && doc.first_footer.is_empty());
+        let note_pr = |place: &str, length: i64| {
+            format!(r##"<hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar=")" supscript="0"/><hp:noteLine length="{length}" type="SOLID" width="0.12 mm" color="#000000"/><hp:noteSpacing betweenNotes="283" belowLine="567" aboveLine="850"/><hp:numbering type="CONTINUOUS" newNum="1"/><hp:placement place="{place}" beneathText="0"/>"##)
+        };
+        let border_fill = |kind: &str| format!(r#"<hp:pageBorderFill type="{kind}" borderFillIDRef="1" textBorder="PAPER" headerInside="0" footerInside="0" fillArea="PAPER"><hp:offset left="1417" right="1417" top="1417" bottom="1417"/></hp:pageBorderFill>"#);
+        let start = if page.start_number > 1 { page.start_number } else { 0 };
+        let mut out = format!(
+            r#"<hp:run charPrIDRef="{chars}"><hp:secPr id="" textDirection="HORIZONTAL" spaceColumns="{gap}" tabStop="8000" tabStopVal="4000" tabStopUnit="HWPUNIT" outlineShapeIDRef="0" memoShapeIDRef="0" textVerticalWidthHead="0" masterPageCnt="0"><hp:grid lineGrid="0" charGrid="0" wonggojiFormat="0"/><hp:startNum pageStartsOn="BOTH" page="{start}" pic="0" tbl="0" equation="0"/><hp:visibility hideFirstHeader="{hide_first}" hideFirstFooter="{hide_first_footer}" hideFirstMasterPage="0" border="SHOW_ALL" fill="SHOW_ALL" hideFirstPageNum="0" hideFirstEmptyLine="0" showLineNumber="0"/><hp:lineNumberShape restartType="0" countBy="0" distance="0" startNumber="0"/><hp:pagePr landscape="{landscape}" width="{paper_w}" height="{paper_h}" gutterType="LEFT_ONLY"><hp:margin header="{header}" footer="{footer}" gutter="0" left="{left}" right="{right}" top="{top}" bottom="{bottom}"/></hp:pagePr><hp:footNotePr>{}</hp:footNotePr><hp:endNotePr>{}</hp:endNotePr>{}{}{}</hp:secPr><hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="{columns}" sameSz="1" sameGap="{gap}"/></hp:ctrl>"#,
+            note_pr("EACH_COLUMN", -1),
+            note_pr("END_OF_DOCUMENT", 14692344),
+            border_fill("BOTH"),
+            border_fill("EVEN"),
+            border_fill("ODD"),
+            chars = self.plan.style_chars("p"),
+            gap = mm_unit(page.column_gap.max(0.0)),
+            columns = page.columns.max(1),
+        );
+        let odd = if doc.different_odd_even { "ODD" } else { "BOTH" };
+        let parts: [(&str, &str, &Vec<Block>); 4] = [("header", odd, &doc.header), ("header", "EVEN", &doc.even_header), ("footer", odd, &doc.footer), ("footer", "EVEN", &doc.even_footer)];
+        for (tag, apply, blocks) in parts {
+            if blocks.is_empty() || (apply == "EVEN" && !doc.different_odd_even) {
+                continue;
+            }
+            let list = self.sub_list(blocks, if tag == "header" { "TOP" } else { "BOTTOM" });
+            let id = self.id();
+            out.push_str(&format!(r#"<hp:ctrl><hp:{tag} id="{id}" applyPageType="{apply}">{list}</hp:{tag}></hp:ctrl>"#));
+        }
+        out.push_str("</hp:run>");
+        out
+    }
+
+    fn header_xml(&self) -> String {
+        let plan = &self.plan;
+        let mut out = format!(r#"{XML_HEAD}<hh:head {NS} version="1.4" secCnt="1"><hh:beginNum page="1" footnote="1" endnote="1" pic="1" tbl="1" equation="1"/><hh:refList>"#);
+        // Fonts: the same list for every language.
+        out.push_str(r#"<hh:fontfaces itemCnt="7">"#);
+        for lang in ["HANGUL", "LATIN", "HANJA", "JAPANESE", "OTHER", "SYMBOL", "USER"] {
+            out.push_str(&format!(r#"<hh:fontface lang="{lang}" fontCnt="{}">"#, plan.fonts.len()));
+            for (i, font) in plan.fonts.iter().enumerate() {
+                out.push_str(&format!(r#"<hh:font id="{i}" face="{}" type="TTF" isEmbedded="0"/>"#, esc(font)));
+            }
+            out.push_str("</hh:fontface>");
+        }
+        out.push_str("</hh:fontfaces>");
+        out.push_str(&format!(r#"<hh:borderFills itemCnt="{}">"#, plan.fills.len()));
+        for (i, fill) in plan.fills.iter().enumerate() {
+            let line = if fill.borders { "SOLID" } else { "NONE" };
+            let side = |name: &str| format!(r##"<hh:{name} type="{line}" width="0.12 mm" color="#000000"/>"##);
+            let brush = match fill.color {
+                Some(c) => format!(r##"<hc:fillBrush><hc:winBrush faceColor="{}" hatchColor="#999999" alpha="0"/></hc:fillBrush>"##, hex(c)),
+                None if i == 1 => r##"<hc:fillBrush><hc:winBrush faceColor="none" hatchColor="#999999" alpha="0"/></hc:fillBrush>"##.to_string(),
+                None => String::new(),
+            };
+            out.push_str(&format!(
+                r##"<hh:borderFill id="{}" threeD="0" shadow="0" centerLine="NONE" breakCellSeparateLine="0"><hh:slash type="NONE" Crooked="0" isCounter="0"/><hh:backSlash type="NONE" Crooked="0" isCounter="0"/>{}{}{}{}<hh:diagonal type="SOLID" width="0.1 mm" color="#000000"/>{brush}</hh:borderFill>"##,
+                i + 1,
+                side("leftBorder"),
+                side("rightBorder"),
+                side("topBorder"),
+                side("bottomBorder"),
+            ));
+        }
+        out.push_str("</hh:borderFills>");
+        out.push_str(&format!(r#"<hh:charProperties itemCnt="{}">"#, plan.chars.len()));
+        for (i, c) in plan.chars.iter().enumerate() {
+            let all = |v: &str| format!(r#"hangul="{v}" latin="{v}" hanja="{v}" japanese="{v}" other="{v}" symbol="{v}" user="{v}""#);
+            let shade = c.shade.map(hex).unwrap_or_else(|| "none".into());
+            let underline = if c.underline.is_empty() {
+                r##"<hh:underline type="NONE" shape="SOLID" color="#000000"/>"##.to_string()
+            } else {
+                let shape = match c.underline.as_str() {
+                    "double" => "DOUBLE_SLIM",
+                    "dotted" => "DOT",
+                    "dashed" => "DASH",
+                    "wavy" => "WAVE",
+                    _ => "SOLID",
+                };
+                format!(r#"<hh:underline type="BOTTOM" shape="{shape}" color="{}"/>"#, hex(c.color))
+            };
+            out.push_str(&format!(
+                r##"<hh:charPr id="{i}" height="{}" textColor="{}" shadeColor="{shade}" useFontSpace="0" useKerning="0" symMark="NONE" borderFillIDRef="2"><hh:fontRef {}/><hh:ratio {}/><hh:spacing {}/><hh:relSz {}/><hh:offset {}/>{}{}{underline}<hh:strikeout shape="{}" color="#000000"/><hh:outline type="NONE"/><hh:shadow type="NONE" color="#B2B2B2" offsetX="10" offsetY="10"/>{}{}</hh:charPr>"##,
+                c.height,
+                hex(c.color),
+                all(&c.font.to_string()),
+                all("100"),
+                all(&c.spacing.to_string()),
+                all("100"),
+                all("0"),
+                if c.italic { "<hh:italic/>" } else { "" },
+                if c.bold { "<hh:bold/>" } else { "" },
+                if c.strike { "SOLID" } else { "NONE" },
+                if c.sup { "<hh:supscript/>" } else { "" },
+                if c.sub { "<hh:subscript/>" } else { "" },
+            ));
+        }
+        out.push_str("</hh:charProperties>");
+        out.push_str(r#"<hh:tabProperties itemCnt="1"><hh:tabPr id="0" autoTabLeft="0" autoTabRight="0"/></hh:tabProperties>"#);
+        if !plan.numberings.is_empty() {
+            out.push_str(&format!(r#"<hh:numberings itemCnt="{}">"#, plan.numberings.len()));
+            for (i, def) in plan.numberings.iter().enumerate() {
+                out.push_str(&format!(r#"<hh:numbering id="{}" start="0">"#, i + 1));
+                for level in 1..=7 {
+                    out.push_str(&format!(r#"<hh:paraHead start="1" level="{level}" align="LEFT" useInstWidth="1" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="{}" charPrIDRef="4294967295" checkable="0">^{level}.</hh:paraHead>"#, number_format(&def.format)));
+                }
+                out.push_str("</hh:numbering>");
+            }
+            out.push_str("</hh:numberings>");
+        }
+        if !plan.bullets.is_empty() {
+            out.push_str(&format!(r#"<hh:bullets itemCnt="{}">"#, plan.bullets.len()));
+            for (i, def) in plan.bullets.iter().enumerate() {
+                out.push_str(&format!(
+                    r#"<hh:bullet id="{}" char="{}" useImage="0"><hh:paraHead level="0" align="LEFT" useInstWidth="0" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="DIGIT" charPrIDRef="4294967295" checkable="0"/></hh:bullet>"#,
+                    i + 1,
+                    bullet_char(&def.format)
+                ));
+            }
+            out.push_str("</hh:bullets>");
+        }
+        out.push_str(&format!(r#"<hh:paraProperties itemCnt="{}">"#, plan.paras.len()));
+        for (i, p) in plan.paras.iter().enumerate() {
+            let (head, id_ref, level) = match p.head {
+                Head::None => ("NONE", 0, 0),
+                Head::Number(id, level) => ("NUMBER", id, level),
+                Head::Bullet(id, level) => ("BULLET", id, level),
+            };
+            let align = match p.align {
+                "left" => "LEFT",
+                "right" => "RIGHT",
+                "center" => "CENTER",
+                _ => "JUSTIFY",
+            };
+            // The unit-aware branch holds HWPUNIT; the default branch the doubled legacy values.
+            let margin = |scale: i32| {
+                let v = |x: i32| x / scale;
+                format!(
+                    r#"<hh:margin><hc:intent value="{}" unit="HWPUNIT"/><hc:left value="{}" unit="HWPUNIT"/><hc:right value="{}" unit="HWPUNIT"/><hc:prev value="{}" unit="HWPUNIT"/><hc:next value="{}" unit="HWPUNIT"/></hh:margin><hh:lineSpacing type="PERCENT" value="{}" unit="HWPUNIT"/>"#,
+                    v(p.indent),
+                    v(p.left),
+                    v(p.right),
+                    v(p.prev),
+                    v(p.next),
+                    p.line
+                )
+            };
+            out.push_str(&format!(
+                r#"<hh:paraPr id="{i}" tabPrIDRef="0" condense="0" fontLineHeight="0" snapToGrid="1" suppressLineNumbers="0" checked="0"><hh:align horizontal="{align}" vertical="BASELINE"/><hh:heading type="{head}" idRef="{id_ref}" level="{level}"/><hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="KEEP_WORD" widowOrphan="0" keepWithNext="{}" keepLines="{}" pageBreakBefore="0" lineWrap="BREAK"/><hh:autoSpacing eAsianEng="0" eAsianNum="0"/><hp:switch><hp:case hp:required-namespace="{UNIT_CHAR_NS}">{}</hp:case><hp:default>{}</hp:default></hp:switch><hh:border borderFillIDRef="{}" offsetLeft="0" offsetRight="0" offsetTop="0" offsetBottom="0" connect="0" ignoreMargin="0"/></hh:paraPr>"#,
+                u8::from(p.keep_with_next),
+                u8::from(p.keep_lines),
+                margin(2),
+                margin(1),
+                p.fill
+            ));
+        }
+        out.push_str("</hh:paraProperties>");
+        out.push_str(&format!(r#"<hh:styles itemCnt="{}">"#, plan.styles.len()));
+        for (i, s) in plan.styles.iter().enumerate() {
+            out.push_str(&format!(r#"<hh:style id="{i}" type="PARA" name="{}" engName="{}" paraPrIDRef="{}" charPrIDRef="{}" nextStyleIDRef="0" langID="1042" lockForm="0"/>"#, esc(s.name), esc(s.eng), s.para, s.chars));
+        }
+        out.push_str("</hh:styles>");
+        out.push_str(r#"</hh:refList><hh:compatibleDocument targetProgram="HWP201X"><hh:layoutCompatibility/></hh:compatibleDocument><hh:docOption><hh:linkinfo path="" pageInherit="0" footnoteInherit="0"/></hh:docOption><hh:trackchageConfig flags="56"/></hh:head>"#);
+        out
+    }
+
+    fn content_hpf(&self) -> String {
+        let meta = &self.doc.meta;
+        let mut out = format!(r#"{XML_HEAD}<opf:package {NS} version="" unique-identifier="" id=""><opf:metadata>"#);
+        out.push_str(&format!("<opf:title>{}</opf:title>", esc(&meta.title)));
+        out.push_str(&format!("<opf:language>{}</opf:language>", esc(if meta.language.is_empty() { "ko" } else { &meta.language })));
+        for (name, value) in [("creator", &meta.author), ("subject", &meta.subject), ("description", &meta.description), ("keyword", &meta.keywords), ("CreatedDate", &meta.created), ("ModifiedDate", &meta.modified)] {
+            out.push_str(&format!(r#"<opf:meta name="{name}" content="text">{}</opf:meta>"#, esc(value)));
+        }
+        out.push_str(r#"</opf:metadata><opf:manifest><opf:item id="header" href="Contents/header.xml" media-type="application/xml"/>"#);
+        for pic in &self.plan.pictures {
+            out.push_str(&format!(r#"<opf:item id="image{id}" href="BinData/image{id}.{}" media-type="{}" isEmbeded="1"/>"#, pic.ext, pic.mime, id = pic.id));
+        }
+        out.push_str(r#"<opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/><opf:item id="settings" href="settings.xml" media-type="application/xml"/></opf:manifest><opf:spine><opf:itemref idref="header" linear="yes"/><opf:itemref idref="section0" linear="yes"/></opf:spine></opf:package>"#);
+        out
+    }
+}
+
+const TAB: &str = r#"<hp:tab width="4000" leader="0" type="1"/>"#;
+
+fn hwpplan_rgb(color: &str) -> Option<(u8, u8, u8)> {
+    util::rgb(&util::normalize_color(color))
+}

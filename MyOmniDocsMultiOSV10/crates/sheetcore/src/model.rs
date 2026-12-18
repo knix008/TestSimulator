@@ -1,0 +1,746 @@
+//! The workbook model.
+
+use crate::addr::Rect;
+use crate::formula::Expr;
+use crate::value::Value;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value as Json};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::sync::Arc;
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BorderSide {
+    #[serde(default)]
+    pub style: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Borders {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top: Option<BorderSide>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub right: Option<BorderSide>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bottom: Option<BorderSide>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub left: Option<BorderSide>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diag_down: Option<BorderSide>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub diag_up: Option<BorderSide>,
+}
+
+impl Borders {
+    pub fn is_empty(&self) -> bool {
+        *self == Borders::default()
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Style {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub size: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bold: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub italic: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub underline: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub strike: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub h_align: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub v_align: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub wrap: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub indent: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rotate: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub num_fmt: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub border: Option<Borders>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub locked: Option<bool>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hidden: Option<bool>,
+}
+
+impl Style {
+    pub fn to_json(&self) -> Json {
+        serde_json::to_value(self).unwrap_or(Json::Null)
+    }
+    /// Applies a patch: a field set to null removes it.
+    pub fn patched(&self, patch: &Map<String, Json>) -> Style {
+        let mut base = match self.to_json() {
+            Json::Object(m) => m,
+            _ => Map::new(),
+        };
+        for (k, v) in patch {
+            if v.is_null() {
+                base.remove(k);
+            } else if k == "border" {
+                // Borders merge side by side.
+                let mut b = base.get("border").and_then(|b| b.as_object().cloned()).unwrap_or_default();
+                if let Some(sides) = v.as_object() {
+                    for (side, val) in sides {
+                        if val.is_null() {
+                            b.remove(side);
+                        } else {
+                            b.insert(side.clone(), val.clone());
+                        }
+                    }
+                }
+                if b.is_empty() {
+                    base.remove("border");
+                } else {
+                    base.insert("border".into(), Json::Object(b));
+                }
+            } else {
+                base.insert(k.clone(), v.clone());
+            }
+        }
+        let mut s: Style = serde_json::from_value(Json::Object(base)).unwrap_or_default();
+        if s.border.as_ref().is_some_and(|b| b.is_empty()) {
+            s.border = None;
+        }
+        s
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Note {
+    #[serde(default)]
+    pub author: String,
+    #[serde(default)]
+    pub text: String,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Rule {
+    pub range: Rect,
+    #[serde(rename = "type", default)]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op: Option<String>,
+    #[serde(default)]
+    pub values: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<Style>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub colors: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rank: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub percent: Option<bool>,
+    #[serde(flatten)]
+    pub extra: Map<String, Json>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Validation {
+    pub range: Rect,
+    #[serde(rename = "type", default)]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub op: Option<String>,
+    #[serde(default)]
+    pub values: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub list: Vec<String>,
+    #[serde(default = "yes")]
+    pub allow_blank: bool,
+    #[serde(default)]
+    pub prompt: String,
+    #[serde(default)]
+    pub error: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Json>,
+}
+
+fn yes() -> bool {
+    true
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Chart {
+    #[serde(default)]
+    pub id: String,
+    #[serde(rename = "type", default)]
+    pub kind: String,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub data: String,
+    #[serde(default)]
+    pub series_in_rows: bool,
+    #[serde(default = "yes")]
+    pub headers: bool,
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+    #[serde(default)]
+    pub w: f64,
+    #[serde(default)]
+    pub h: f64,
+    #[serde(default)]
+    pub legend: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub colors: Option<Vec<String>>,
+    #[serde(flatten)]
+    pub extra: Map<String, Json>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Image {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub x: f64,
+    #[serde(default)]
+    pub y: f64,
+    #[serde(default)]
+    pub w: f64,
+    #[serde(default)]
+    pub h: f64,
+    #[serde(default)]
+    pub src: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Json>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Filter {
+    pub range: Rect,
+    /// Column offset (as text, absolute column index) → criteria.
+    #[serde(default)]
+    pub columns: BTreeMap<String, Json>,
+}
+
+/// A cell position in JSON: `{ "r", "c" }`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct At {
+    pub r: u32,
+    pub c: u32,
+}
+
+/// One sparkline: the cell it is drawn in and the data it draws (`"Sheet1!A2:E2"` or `"A2:E2"`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Sparkline {
+    pub r: u32,
+    pub c: u32,
+    #[serde(default)]
+    pub data: String,
+}
+
+fn line() -> String {
+    "line".into()
+}
+
+fn spark_color() -> String {
+    "#376092".into()
+}
+
+fn neg_color() -> String {
+    "#d00000".into()
+}
+
+/// A group of sparklines that share a type and colours.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SparkGroup {
+    /// line | column | winLoss
+    #[serde(rename = "type", default = "line")]
+    pub kind: String,
+    #[serde(default = "spark_color")]
+    pub color: String,
+    #[serde(default = "neg_color")]
+    pub negative_color: String,
+    #[serde(default = "neg_color")]
+    pub marker_color: String,
+    #[serde(default)]
+    pub markers: bool,
+    #[serde(default)]
+    pub high: bool,
+    #[serde(default)]
+    pub low: bool,
+    #[serde(default)]
+    pub first: bool,
+    #[serde(default)]
+    pub last: bool,
+    #[serde(default)]
+    pub negative: bool,
+    #[serde(default)]
+    pub items: Vec<Sparkline>,
+    #[serde(flatten)]
+    pub extra: Map<String, Json>,
+}
+
+/// A value field of a pivot table: the source field and how it is summed up.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PivotValue {
+    pub field: String,
+    /// sum | count | average | min | max
+    #[serde(default = "sum")]
+    pub func: String,
+    /// The caption; empty = "Sum of …".
+    #[serde(default)]
+    pub name: String,
+}
+
+fn sum() -> String {
+    "sum".into()
+}
+
+/// A report filter: the items shown (None = all).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PivotFilter {
+    pub field: String,
+    #[serde(default)]
+    pub items: Option<Vec<String>>,
+}
+
+/// A pivot table: a summary of a source range written into the cells from (r, c).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pivot {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    /// The source with its header row, as `Sheet1!A1:D20`.
+    pub source: String,
+    #[serde(default)]
+    pub r: u32,
+    #[serde(default)]
+    pub c: u32,
+    #[serde(default)]
+    pub rows: Vec<String>,
+    #[serde(default)]
+    pub cols: Vec<String>,
+    #[serde(default)]
+    pub values: Vec<PivotValue>,
+    #[serde(default)]
+    pub filters: Vec<PivotFilter>,
+    /// A grand total column (when there are column fields).
+    #[serde(default = "yes")]
+    pub row_totals: bool,
+    /// A grand total row.
+    #[serde(default = "yes")]
+    pub col_totals: bool,
+    /// A total under each outer row item.
+    #[serde(default = "yes")]
+    pub subtotals: bool,
+    /// The cells the table covers now (set when it is drawn).
+    #[serde(default)]
+    pub range: Option<Rect>,
+    #[serde(flatten)]
+    pub extra: Map<String, Json>,
+}
+
+/// A named set of values for some cells (what-if analysis).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Scenario {
+    pub name: String,
+    #[serde(default)]
+    pub comment: String,
+    #[serde(default)]
+    pub cells: Vec<At>,
+    #[serde(default)]
+    pub values: Vec<String>,
+}
+
+/// A what-if data table: `range` covers the formulas, the input values and the results
+/// (the results are `range` without its first row and column).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DataTable {
+    pub range: Rect,
+    #[serde(default)]
+    pub row_input: Option<At>,
+    #[serde(default)]
+    pub col_input: Option<At>,
+}
+
+impl DataTable {
+    pub fn results(&self) -> Option<Rect> {
+        if self.range.r2 > self.range.r1 && self.range.c2 > self.range.c1 {
+            Some(Rect::new(self.range.r1 + 1, self.range.c1 + 1, self.range.r2, self.range.c2))
+        } else {
+            None
+        }
+    }
+}
+
+/// A password kept as the file had it: the legacy 16-bit hash, or a salted hash.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Password {
+    /// The legacy hash, four hex digits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub algorithm: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash_value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub salt_value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spin_count: Option<u32>,
+}
+
+impl Password {
+    pub fn is_set(&self) -> bool {
+        self.hash.is_some() || self.hash_value.is_some()
+    }
+}
+
+/// A protected sheet: what may still be done on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SheetProtection {
+    #[serde(default)]
+    pub password: Password,
+    #[serde(default = "yes")]
+    pub select_locked: bool,
+    #[serde(default = "yes")]
+    pub select_unlocked: bool,
+    #[serde(default)]
+    pub format_cells: bool,
+    #[serde(default)]
+    pub format_columns: bool,
+    #[serde(default)]
+    pub format_rows: bool,
+    #[serde(default)]
+    pub insert_columns: bool,
+    #[serde(default)]
+    pub insert_rows: bool,
+    #[serde(default)]
+    pub insert_hyperlinks: bool,
+    #[serde(default)]
+    pub delete_columns: bool,
+    #[serde(default)]
+    pub delete_rows: bool,
+    #[serde(default)]
+    pub sort: bool,
+    #[serde(default)]
+    pub auto_filter: bool,
+    #[serde(default)]
+    pub pivot_tables: bool,
+    #[serde(default)]
+    pub objects: bool,
+    #[serde(default)]
+    pub scenarios: bool,
+}
+
+impl Default for SheetProtection {
+    fn default() -> Self {
+        serde_json::from_value(Json::Object(Map::new())).expect("defaults")
+    }
+}
+
+/// A protected workbook structure (sheets cannot be added, removed, moved, renamed or hidden).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookProtection {
+    #[serde(default)]
+    pub password: Password,
+    #[serde(default = "yes")]
+    pub structure: bool,
+    #[serde(default)]
+    pub windows: bool,
+}
+
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct Cell {
+    /// As typed; empty for style-only and spilled cells.
+    pub input: String,
+    pub formula: Option<Arc<Expr>>,
+    pub value: Value,
+    pub style: u32,
+    pub note: Option<Note>,
+    pub link: Option<String>,
+    /// This cell shows part of the array spilled from the anchor (row, col).
+    pub spill_from: Option<(u32, u32)>,
+    /// On an anchor: the array size it wants to spill (rows, cols), even when blocked.
+    pub spill_size: Option<(u32, u32)>,
+}
+
+impl Cell {
+    pub fn is_blank(&self) -> bool {
+        self.input.is_empty()
+            && self.formula.is_none()
+            && self.value.is_empty()
+            && self.style == 0
+            && self.note.is_none()
+            && self.link.is_none()
+            && self.spill_from.is_none()
+    }
+    /// Has content (typed or spilled).
+    pub fn has_content(&self) -> bool {
+        !self.input.is_empty() || self.spill_from.is_some()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Sheet {
+    pub name: String,
+    pub color: Option<String>,
+    pub hidden: bool,
+    pub cells: BTreeMap<(u32, u32), Cell>,
+    pub col_widths: BTreeMap<u32, f64>,
+    pub row_heights: BTreeMap<u32, f64>,
+    pub default_col_width: f64,
+    pub default_row_height: f64,
+    pub hidden_rows: BTreeSet<u32>,
+    pub hidden_cols: BTreeSet<u32>,
+    pub merges: Vec<Rect>,
+    pub freeze: (u32, u32),
+    pub filter: Option<Filter>,
+    /// Rows the filter hides (computed).
+    pub filtered_rows: BTreeSet<u32>,
+    pub conditional: Vec<Rule>,
+    pub validation: Vec<Validation>,
+    pub charts: Vec<Chart>,
+    pub images: Vec<Image>,
+    pub gridlines: bool,
+    pub zoom: f64,
+    /// Outline (grouping) levels 1‥8 of rows and columns (missing = 0).
+    pub row_levels: BTreeMap<u32, u8>,
+    pub col_levels: BTreeMap<u32, u8>,
+    /// Summary rows / columns whose group is collapsed.
+    pub collapsed_rows: BTreeSet<u32>,
+    pub collapsed_cols: BTreeSet<u32>,
+    /// Where a group's summary row / column sits: below / right of the details (default).
+    pub summary_below: bool,
+    pub summary_right: bool,
+    pub sparklines: Vec<SparkGroup>,
+    pub pivots: Vec<Pivot>,
+    pub scenarios: Vec<Scenario>,
+    pub data_tables: Vec<DataTable>,
+    pub protection: Option<SheetProtection>,
+}
+
+pub const DEFAULT_COL_WIDTH: f64 = 72.0;
+pub const DEFAULT_ROW_HEIGHT: f64 = 22.0;
+
+impl Sheet {
+    pub fn new(name: &str) -> Sheet {
+        Sheet {
+            name: name.to_string(),
+            color: None,
+            hidden: false,
+            cells: BTreeMap::new(),
+            col_widths: BTreeMap::new(),
+            row_heights: BTreeMap::new(),
+            default_col_width: DEFAULT_COL_WIDTH,
+            default_row_height: DEFAULT_ROW_HEIGHT,
+            hidden_rows: BTreeSet::new(),
+            hidden_cols: BTreeSet::new(),
+            merges: Vec::new(),
+            freeze: (0, 0),
+            filter: None,
+            filtered_rows: BTreeSet::new(),
+            conditional: Vec::new(),
+            validation: Vec::new(),
+            charts: Vec::new(),
+            images: Vec::new(),
+            gridlines: true,
+            zoom: 1.0,
+            row_levels: BTreeMap::new(),
+            col_levels: BTreeMap::new(),
+            collapsed_rows: BTreeSet::new(),
+            collapsed_cols: BTreeSet::new(),
+            summary_below: true,
+            summary_right: true,
+            sparklines: Vec::new(),
+            pivots: Vec::new(),
+            scenarios: Vec::new(),
+            data_tables: Vec::new(),
+            protection: None,
+        }
+    }
+
+    /// Whether a cell may not be changed (a protected sheet and a locked cell).
+    pub fn locked(&self, styles: &Styles, r: u32, c: u32) -> bool {
+        self.protection.is_some() && styles.get(self.get(r, c).map_or(0, |x| x.style)).locked != Some(false)
+    }
+
+    /// The data table whose results cover (r, c).
+    pub fn table_at(&self, r: u32, c: u32) -> Option<&DataTable> {
+        self.data_tables.iter().find(|t| t.results().is_some_and(|x| x.contains(r, c)))
+    }
+
+    pub fn get(&self, r: u32, c: u32) -> Option<&Cell> {
+        self.cells.get(&(r, c))
+    }
+
+    pub fn value(&self, r: u32, c: u32) -> &Value {
+        static EMPTY: Value = Value::Empty;
+        self.cells.get(&(r, c)).map(|c| &c.value).unwrap_or(&EMPTY)
+    }
+
+    pub fn cell_mut(&mut self, r: u32, c: u32) -> &mut Cell {
+        self.cells.entry((r, c)).or_default()
+    }
+
+    /// Removes the cell when nothing is left in it.
+    pub fn tidy(&mut self, r: u32, c: u32) {
+        if self.cells.get(&(r, c)).is_some_and(|c| c.is_blank()) {
+            self.cells.remove(&(r, c));
+        }
+    }
+
+    /// (rows, cols): last used row / col + 1.
+    pub fn extent(&self) -> (u32, u32) {
+        let mut rows = 0;
+        let mut cols = 0;
+        if let Some(((r, _), _)) = self.cells.iter().next_back() {
+            rows = r + 1;
+        }
+        for (_, c) in self.cells.keys() {
+            cols = cols.max(c + 1);
+        }
+        for m in &self.merges {
+            rows = rows.max(m.r2 + 1);
+            cols = cols.max(m.c2 + 1);
+        }
+        (rows, cols)
+    }
+
+    /// Cells inside a rectangle (only those that exist), in row order.
+    pub fn cells_in<'a>(&'a self, rect: Rect) -> Box<dyn Iterator<Item = (u32, u32, &'a Cell)> + 'a> {
+        let last = match self.cells.keys().next_back() {
+            Some(&(r, _)) => r,
+            None => return Box::new(std::iter::empty()),
+        };
+        if rect.r1 > last {
+            return Box::new(std::iter::empty());
+        }
+        let r2 = rect.r2.min(last);
+        if rect.cols() < 64 {
+            Box::new((rect.r1..=r2).flat_map(move |r| self.cells.range((r, rect.c1)..=(r, rect.c2)).map(|(&(r, c), cell)| (r, c, cell))))
+        } else {
+            Box::new(
+                self.cells
+                    .range((rect.r1, 0)..=(r2, u32::MAX))
+                    .filter(move |((_, c), _)| *c >= rect.c1 && *c <= rect.c2)
+                    .map(|(&(r, c), cell)| (r, c, cell)),
+            )
+        }
+    }
+
+    pub fn merge_at(&self, r: u32, c: u32) -> Option<Rect> {
+        self.merges.iter().copied().find(|m| m.contains(r, c))
+    }
+
+    pub fn col_width(&self, c: u32) -> f64 {
+        self.col_widths.get(&c).copied().unwrap_or(self.default_col_width)
+    }
+    pub fn row_height(&self, r: u32) -> f64 {
+        self.row_heights.get(&r).copied().unwrap_or(self.default_row_height)
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct DefName {
+    pub name: String,
+    /// Formula text without `=` (usually a reference such as `Sheet1!$B$2:$B$9`).
+    pub refers: String,
+    pub expr: Option<Arc<Expr>>,
+}
+
+impl DefName {
+    pub fn new(name: &str, refers: &str) -> DefName {
+        let refers = refers.trim().trim_start_matches('=').to_string();
+        let expr = crate::formula::parse(&refers).ok().map(Arc::new);
+        DefName { name: name.to_string(), refers, expr }
+    }
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Props {
+    #[serde(default)]
+    pub title: String,
+    #[serde(default)]
+    pub author: String,
+}
+
+/// Everything an undo step restores. Sheets are shared until changed (copy on write).
+#[derive(Debug, Clone, PartialEq)]
+pub struct Doc {
+    pub sheets: Vec<Arc<Sheet>>,
+    pub names: Vec<DefName>,
+    pub props: Props,
+    pub active: usize,
+    pub protection: Option<BookProtection>,
+}
+
+impl Doc {
+    pub fn sheet_index(&self, name: &str) -> Option<usize> {
+        let lower = name.to_lowercase();
+        self.sheets.iter().position(|s| s.name.to_lowercase() == lower)
+    }
+    pub fn sheet_mut(&mut self, i: usize) -> &mut Sheet {
+        Arc::make_mut(&mut self.sheets[i])
+    }
+    pub fn name(&self, name: &str) -> Option<&DefName> {
+        let lower = name.to_lowercase();
+        self.names.iter().find(|n| n.name.to_lowercase() == lower)
+    }
+}
+
+/// Book-level style table: index 0 is the default style.
+#[derive(Debug, Clone)]
+pub struct Styles {
+    pub list: Vec<Style>,
+    index: HashMap<String, u32>,
+}
+
+impl Default for Styles {
+    fn default() -> Self {
+        let mut s = Styles { list: Vec::new(), index: HashMap::new() };
+        s.add(Style::default());
+        s
+    }
+}
+
+impl Styles {
+    pub fn add(&mut self, style: Style) -> u32 {
+        let key = serde_json::to_string(&style).unwrap_or_default();
+        if let Some(&i) = self.index.get(&key) {
+            return i;
+        }
+        let i = self.list.len() as u32;
+        self.list.push(style);
+        self.index.insert(key, i);
+        i
+    }
+    pub fn find(&self, style: &Style) -> Option<u32> {
+        self.index.get(&serde_json::to_string(style).unwrap_or_default()).copied()
+    }
+    pub fn get(&self, i: u32) -> &Style {
+        self.list.get(i as usize).unwrap_or(&self.list[0])
+    }
+    pub fn num_fmt(&self, i: u32) -> &str {
+        self.get(i).num_fmt.as_deref().unwrap_or("General")
+    }
+}

@@ -1,0 +1,500 @@
+//! What the HWPX and HWP writers share: the shapes a document needs (fonts, character and
+//! paragraph shapes, border fills, styles, numbering, pictures), collected while its body is
+//! written, and the unit conversions.
+//!
+//! Character shapes are the paragraph style's look with the run's marks over it, so a file read
+//! back gives the same model (see import/hwpdoc.rs, which takes the style's look off again).
+
+use crate::model::*;
+use crate::util;
+
+/// Points → HWPUNIT (1/7200 inch).
+pub fn unit(pt: f32) -> i64 {
+    (pt * 100.0).round() as i64
+}
+
+/// Points → paragraph margin units (twice HWPUNIT).
+pub fn para_unit(pt: f32) -> i32 {
+    (pt * 200.0).round() as i32
+}
+
+/// Millimetres → HWPUNIT.
+pub fn mm_unit(mm: f32) -> i64 {
+    (mm / 25.4 * 7200.0).round() as i64
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct CharPr {
+    pub font: usize,
+    /// HWPUNIT (1000 = 10 pt).
+    pub height: i32,
+    pub bold: bool,
+    pub italic: bool,
+    /// single, double, dotted, dashed, wavy ("" none).
+    pub underline: String,
+    pub strike: bool,
+    pub sup: bool,
+    pub sub: bool,
+    pub color: (u8, u8, u8),
+    pub shade: Option<(u8, u8, u8)>,
+    /// Letter spacing, % of the size.
+    pub spacing: i8,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Head {
+    None,
+    /// Numbering definition (1-based) and level (0-based).
+    Number(usize, u8),
+    /// Bullet definition (1-based) and level.
+    Bullet(usize, u8),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ParaPr {
+    /// justify, left, right, center.
+    pub align: &'static str,
+    /// Paragraph units (200 per point).
+    pub left: i32,
+    pub right: i32,
+    pub indent: i32,
+    pub prev: i32,
+    pub next: i32,
+    /// Line spacing, %.
+    pub line: i32,
+    pub keep_with_next: bool,
+    pub keep_lines: bool,
+    pub head: Head,
+    /// Border fill (1-based; 2 = none).
+    pub fill: usize,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct FillPr {
+    pub borders: bool,
+    pub color: Option<(u8, u8, u8)>,
+}
+
+#[derive(Debug, Clone)]
+pub struct StylePr {
+    /// The model style id (p, h1…).
+    pub id: &'static str,
+    pub name: &'static str,
+    pub eng: &'static str,
+    pub para: usize,
+    pub chars: usize,
+}
+
+#[derive(Debug, Clone)]
+pub struct Picture {
+    /// 1-based.
+    pub id: usize,
+    pub ext: String,
+    pub mime: String,
+    pub bytes: Vec<u8>,
+}
+
+/// A numbering (ordered) or bullet list kind and its format.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ListDef {
+    pub format: String,
+}
+
+/// The styles written, in order: (model id, name, English name).
+pub const STYLES: [(&str, &str, &str); 14] = [
+    ("p", "바탕글", "Normal"),
+    ("h1", "개요 1", "Outline 1"),
+    ("h2", "개요 2", "Outline 2"),
+    ("h3", "개요 3", "Outline 3"),
+    ("h4", "개요 4", "Outline 4"),
+    ("h5", "개요 5", "Outline 5"),
+    ("h6", "개요 6", "Outline 6"),
+    ("title", "제목", "Title"),
+    ("subtitle", "부제목", "Subtitle"),
+    ("quote", "인용", "Quote"),
+    ("intense", "강한 인용", "Intense Quote"),
+    ("code", "코드", "Code"),
+    ("caption", "캡션", "Caption"),
+    ("nospacing", "간격 없음", "No Spacing"),
+];
+
+pub const DEFAULT_FONT: &str = "맑은 고딕";
+const CODE_FONT: &str = "D2Coding";
+
+/// The look of a style: the built-in one (as the other writers have it) with the document's
+/// changes over it.
+fn style_look(doc: &Document, id: &str) -> StyleSpec {
+    let body = if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 };
+    let s = |size: f32, color: &str, italic: bool, align: &str, before: f32, after: f32, line: f32| StyleSpec {
+        id: id.to_string(),
+        size,
+        color: color.to_string(),
+        italic: Some(italic),
+        align: align.to_string(),
+        space_before: Some(before),
+        space_after: Some(after),
+        line_height: Some(line),
+        ..Default::default()
+    };
+    let mut look = match id {
+        "h1" => s(20.0, "#1f3864", false, "", 18.0, 4.0, 1.15),
+        "h2" => s(16.0, "#2f5496", false, "", 18.0, 4.0, 1.15),
+        "h3" => s(14.0, "#1f3864", false, "", 8.0, 4.0, 1.15),
+        "h4" => s(12.0, "#2f5496", true, "", 8.0, 4.0, 1.15),
+        "h5" => s(body, "#2f5496", false, "", 8.0, 4.0, 1.15),
+        "h6" => s(body, "#595959", false, "", 8.0, 4.0, 1.15),
+        "title" => s(28.0, "", false, "", 0.0, 4.0, 1.0),
+        "subtitle" => s(14.0, "#595959", false, "", 0.0, 8.0, 1.15),
+        "quote" => s(body, "#404040", true, "center", 10.0, 8.0, 1.15),
+        "intense" => s(body, "#2f5496", true, "center", 18.0, 18.0, 1.15),
+        "code" => StyleSpec { font: CODE_FONT.into(), ..s(10.0, "", false, "", 0.0, 0.0, 1.0) },
+        "caption" => s(9.0, "#44546a", true, "", 0.0, 10.0, 1.0),
+        "nospacing" => s(body, "", false, "", 0.0, 0.0, 1.0),
+        _ => s(body, "", false, "", 0.0, 8.0, 1.15),
+    };
+    if look.font.is_empty() {
+        look.font = if doc.look.font.is_empty() { DEFAULT_FONT.to_string() } else { doc.look.font.clone() };
+    }
+    if let Some(spec) = doc.styles.iter().find(|s| s.id == id) {
+        if !spec.font.is_empty() {
+            look.font = spec.font.clone();
+        }
+        if spec.size > 0.0 {
+            look.size = spec.size;
+        }
+        if !spec.color.is_empty() {
+            look.color = spec.color.clone();
+        }
+        look.bold = spec.bold.or(look.bold);
+        look.italic = spec.italic.or(look.italic);
+        look.underline = spec.underline.or(look.underline);
+        if !spec.align.is_empty() {
+            look.align = spec.align.clone();
+        }
+        look.space_before = spec.space_before.or(look.space_before);
+        look.space_after = spec.space_after.or(look.space_after);
+        look.line_height = spec.line_height.or(look.line_height);
+    }
+    look
+}
+
+/// Whether a style indents both sides (quotes).
+fn style_indent(id: &str) -> f32 {
+    if id == "quote" || id == "intense" {
+        43.2
+    } else {
+        0.0
+    }
+}
+
+fn rgb(color: &str) -> Option<(u8, u8, u8)> {
+    util::rgb(&util::normalize_color(color))
+}
+
+fn align_name(align: &str) -> &'static str {
+    match align {
+        "center" => "center",
+        "right" => "right",
+        "justify" => "justify",
+        _ => "left",
+    }
+}
+
+pub struct Plan {
+    pub fonts: Vec<String>,
+    pub chars: Vec<CharPr>,
+    pub paras: Vec<ParaPr>,
+    /// Border fills; id = index + 1. 1: none (pages), 2: none (characters, paragraphs),
+    /// 3: grid lines (tables).
+    pub fills: Vec<FillPr>,
+    pub styles: Vec<StylePr>,
+    pub numberings: Vec<ListDef>,
+    pub bullets: Vec<ListDef>,
+    pub pictures: Vec<Picture>,
+    /// The width of the text column (HWPUNIT).
+    pub text_width: i64,
+    style_fonts: Vec<String>,
+}
+
+impl Plan {
+    pub fn new(doc: &Document) -> Self {
+        let page = &doc.page;
+        let text_width = (mm_unit(page.width) - mm_unit(page.margin_left) - mm_unit(page.margin_right)).max(7200);
+        let mut plan = Plan {
+            fonts: Vec::new(),
+            chars: Vec::new(),
+            paras: Vec::new(),
+            fills: vec![FillPr { borders: false, color: None }, FillPr { borders: false, color: None }, FillPr { borders: true, color: None }],
+            styles: Vec::new(),
+            numberings: Vec::new(),
+            bullets: Vec::new(),
+            pictures: Vec::new(),
+            text_width,
+            style_fonts: Vec::new(),
+        };
+        for (id, name, eng) in STYLES {
+            let look = style_look(doc, id);
+            let font = plan.font(&look.font);
+            let size = if look.size > 0.0 { look.size } else { 11.0 };
+            let chars = plan.char_index(CharPr {
+                font,
+                height: unit(size) as i32,
+                bold: look.bold.unwrap_or(false),
+                italic: look.italic.unwrap_or(false),
+                underline: if look.underline.unwrap_or(false) { "single".into() } else { String::new() },
+                strike: false,
+                sup: false,
+                sub: false,
+                color: rgb(&look.color).unwrap_or((0, 0, 0)),
+                shade: None,
+                spacing: 0,
+            });
+            let indent = para_unit(style_indent(id));
+            let fill = if id == "code" { plan.fill(false, Some((0xF4, 0xF4, 0xF4))) } else { 2 };
+            let para = plan.para_index(ParaPr {
+                align: align_name(&look.align),
+                left: indent,
+                right: indent,
+                indent: 0,
+                prev: para_unit(look.space_before.unwrap_or(0.0)),
+                next: para_unit(look.space_after.unwrap_or(0.0)),
+                line: line_percent(look.line_height.unwrap_or(1.15), &look.font),
+                keep_with_next: id.starts_with('h') && id.len() == 2,
+                keep_lines: false,
+                head: Head::None,
+                fill,
+            });
+            plan.styles.push(StylePr { id, name, eng, para, chars });
+            plan.style_fonts.push(look.font.clone());
+        }
+        plan
+    }
+
+    /// The style index of a model style id (unknown styles are the body text's).
+    pub fn style(&self, id: &str) -> usize {
+        self.styles.iter().position(|s| s.id == id).unwrap_or(0)
+    }
+
+    pub fn font(&mut self, name: &str) -> usize {
+        let name = name.trim().trim_matches(|c| c == '\'' || c == '"');
+        let name = if name.is_empty() { DEFAULT_FONT } else { name };
+        if let Some(i) = self.fonts.iter().position(|f| f == name) {
+            return i;
+        }
+        self.fonts.push(name.to_string());
+        self.fonts.len() - 1
+    }
+
+    fn char_index(&mut self, pr: CharPr) -> usize {
+        if let Some(i) = self.chars.iter().position(|c| *c == pr) {
+            return i;
+        }
+        self.chars.push(pr);
+        self.chars.len() - 1
+    }
+
+    fn para_index(&mut self, pr: ParaPr) -> usize {
+        if let Some(i) = self.paras.iter().position(|c| *c == pr) {
+            return i;
+        }
+        self.paras.push(pr);
+        self.paras.len() - 1
+    }
+
+    /// A border fill id (1-based).
+    pub fn fill(&mut self, borders: bool, color: Option<(u8, u8, u8)>) -> usize {
+        let pr = FillPr { borders, color };
+        if let Some(i) = self.fills.iter().skip(2).position(|f| *f == pr) {
+            return i + 3;
+        }
+        self.fills.push(pr);
+        self.fills.len()
+    }
+
+    /// The character shape of text with these marks in a paragraph of this style.
+    pub fn chars(&mut self, marks: &Marks, style: &str) -> usize {
+        let base = self.chars[self.styles[self.style(style)].chars].clone();
+        let mut pr = base;
+        pr.bold |= marks.bold;
+        pr.italic |= marks.italic;
+        if !marks.underline.is_empty() {
+            pr.underline = marks.underline.clone();
+        }
+        pr.strike |= marks.strike;
+        pr.sup |= marks.sup;
+        pr.sub |= marks.sub && !marks.sup;
+        if let Some(c) = rgb(&marks.color) {
+            pr.color = c;
+        }
+        if let Some(c) = rgb(&marks.highlight) {
+            pr.shade = Some(c);
+        }
+        if !marks.link.is_empty() {
+            if marks.color.is_empty() {
+                pr.color = (0x05, 0x63, 0xC1);
+            }
+            if marks.underline.is_empty() {
+                pr.underline = "single".into();
+            }
+        }
+        if marks.code {
+            pr.font = self.font(CODE_FONT);
+        }
+        if !marks.font.is_empty() {
+            pr.font = self.font(&marks.font);
+        }
+        if marks.size > 0.0 {
+            pr.height = unit(marks.size) as i32;
+        }
+        if marks.spacing != 0.0 {
+            let size = pr.height as f32 / 100.0;
+            pr.spacing = (marks.spacing / size.max(1.0) * 100.0).round().clamp(-50.0, 50.0) as i8;
+        }
+        self.char_index(pr)
+    }
+
+    /// The paragraph shape of a paragraph (its style's with the paragraph's own settings over it).
+    pub fn para(&mut self, p: &Paragraph) -> usize {
+        let style = self.style(&p.style);
+        let mut pr = self.paras[self.styles[style].para].clone();
+        if !p.align.is_empty() {
+            pr.align = align_name(&p.align);
+        }
+        if p.indent_left != 0.0 || p.indent_first != 0.0 {
+            // A hanging first line (negative) keeps the first line at the margin in HWP.
+            if p.indent_first < 0.0 {
+                pr.left = para_unit(p.indent_left + p.indent_first);
+            } else {
+                pr.left = para_unit(p.indent_left);
+            }
+            pr.indent = para_unit(p.indent_first);
+        }
+        if p.indent_right != 0.0 {
+            pr.right = para_unit(p.indent_right);
+        }
+        if let Some(v) = p.space_before {
+            pr.prev = para_unit(v);
+        }
+        if let Some(v) = p.space_after {
+            pr.next = para_unit(v);
+        }
+        if let Some(v) = p.line_height {
+            pr.line = line_percent(v, &self.style_fonts[style]);
+        }
+        pr.keep_with_next |= p.keep_with_next;
+        pr.keep_lines |= p.keep_lines;
+        if let Some(list) = &p.list {
+            let level = list.level.min(6);
+            let def = ListDef { format: list.format.clone() };
+            pr.head = if list.ordered {
+                let id = self.numberings.iter().position(|d| *d == def).unwrap_or_else(|| {
+                    self.numberings.push(def);
+                    self.numberings.len() - 1
+                });
+                Head::Number(id + 1, level)
+            } else {
+                let id = self.bullets.iter().position(|d| *d == def).unwrap_or_else(|| {
+                    self.bullets.push(def);
+                    self.bullets.len() - 1
+                });
+                Head::Bullet(id + 1, level)
+            };
+            if p.indent_left == 0.0 {
+                pr.left = para_unit(20.0 * f32::from(level));
+            }
+        }
+        if let Some(c) = rgb(&p.shading) {
+            pr.fill = self.fill(false, Some(c));
+        }
+        self.para_index(pr)
+    }
+
+    /// A plain paragraph shape of a style (for paragraphs that hold a table).
+    pub fn style_para(&self, style: &str) -> usize {
+        self.styles[self.style(style)].para
+    }
+
+    pub fn style_chars(&self, style: &str) -> usize {
+        self.styles[self.style(style)].chars
+    }
+
+    /// A picture's BinData id (1-based) and its shown size (HWPUNIT).
+    pub fn picture(&mut self, image: &Image) -> Option<(usize, i64, i64)> {
+        let (mime, bytes) = util::parse_data_url(&image.src)?;
+        let mime = if mime.starts_with("image/") { mime } else { util::image_mime(&bytes, "").to_string() };
+        let (w, h) = match (image.width > 0.0, image.height > 0.0, util::image_size(&bytes)) {
+            (true, true, _) => (image.width, image.height),
+            (true, false, Some((pw, ph))) if pw > 0 => (image.width, image.width * ph as f32 / pw as f32),
+            (false, true, Some((pw, ph))) if ph > 0 => (image.height * pw as f32 / ph as f32, image.height),
+            (_, _, Some((pw, ph))) => (pw as f32 * 0.75, ph as f32 * 0.75),
+            _ => (100.0, 100.0),
+        };
+        // No wider than the text column.
+        let max = self.text_width as f32 / 100.0;
+        let (w, h) = if w > max { (max, h * max / w) } else { (w, h) };
+        let id = match self.pictures.iter().position(|p| p.bytes == bytes) {
+            Some(i) => i + 1,
+            None => {
+                let ext = match util::extension_of_mime(&mime) {
+                    "jpeg" => "jpg",
+                    other => other,
+                };
+                self.pictures.push(Picture { id: self.pictures.len() + 1, ext: ext.to_string(), mime, bytes });
+                self.pictures.len()
+            }
+        };
+        Some((id, unit(w).max(1), unit(h).max(1)))
+    }
+}
+
+/// The model's line spacing (a multiple of a single line in the font) → HWP's percent of the size.
+pub fn line_percent(multiple: f32, font: &str) -> i32 {
+    ((multiple * util::word_line(font) * 100.0).round() as i32).clamp(50, 500)
+}
+
+/// The column widths of a table (HWPUNIT), filling the text column when the model has none.
+pub fn column_widths(table: &Table, columns: usize, text_width: i64) -> Vec<i64> {
+    if columns == 0 {
+        return Vec::new();
+    }
+    if table.widths.len() >= columns && table.widths.iter().take(columns).all(|w| *w > 0.0) {
+        return table.widths.iter().take(columns).map(|w| unit(*w)).collect();
+    }
+    vec![text_width / columns as i64; columns]
+}
+
+/// Bullet character of a bullet list format.
+pub fn bullet_char(format: &str) -> char {
+    match format {
+        "circle" => '○',
+        "square" => '■',
+        "dash" => '-',
+        "check" => '✓',
+        "arrow" => '➢',
+        _ => '●',
+    }
+}
+
+/// OWPML number format of an ordered list format.
+pub fn number_format(format: &str) -> &'static str {
+    match format {
+        "lower-alpha" => "LATIN_SMALL",
+        "upper-alpha" => "LATIN_CAPITAL",
+        "lower-roman" => "ROMAN_SMALL",
+        "upper-roman" => "ROMAN_CAPITAL",
+        "hangul" | "korean-hangul-formal" => "HANGUL_SYLLABLE",
+        "korean-hanja" | "cjk-ideographic" => "IDEOGRAPH",
+        "circled" => "CIRCLED_DIGIT",
+        _ => "DIGIT",
+    }
+}
+
+/// Text of the fields that are not page numbers.
+pub fn field_text(doc: &Document, field: &str) -> String {
+    super::field_text(doc, field)
+}
+
+/// The captions of a paragraph's pictures (written as caption paragraphs after it).
+pub fn image_captions(p: &Paragraph) -> Vec<&str> {
+    p.inlines.iter().filter_map(|i| if let Inline::Image(img) = i { Some(img.caption.as_str()) } else { None }).filter(|c| !c.is_empty()).collect()
+}

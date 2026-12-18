@@ -2,7 +2,7 @@
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
   "description": "Main window, popup windows (settings, about, menus, dialogs, print preview…) and document windows (user's guide)",
-  "windows": ["main", "menu", "guide", "dlg-*", "popup-*", "doc-*"],
+  "windows": ["main", "menu", "guide", "tutorial", "dlg-*", "popup-*", "doc-*"],
   "permissions": [
     "core:default",
     "core:window:allow-show",

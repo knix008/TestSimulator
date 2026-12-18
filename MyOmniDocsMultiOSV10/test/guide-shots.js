@@ -1,6 +1,9 @@
 // The user's guide pictures: `cargo xtask shots` opens the app in a headless browser, sets the
 // language, then runs each scene here and photographs the window (or the part a scene returns).
 // The pictures go to doc/images/<language>/<name>.png; the guide links them as images/<language>/….
+// The office editors' scenes and the tutorial's step pictures are in test/guide-shots-office.js.
+import { scenes as officeScenes, tutorial, tidyOffice } from './guide-shots-office.js';
+
 const app = () => globalThis.__myomnidocs;
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
@@ -11,6 +14,7 @@ const rectOf = (el, pad = 0) => {
 
 /** Closes whatever a scene left open (dialogs, menus) and leaves the editor on a document. */
 async function tidy() {
+  await tidyOffice();
   for (const button of document.querySelectorAll('.dialog-overlay [data-dialog-button="cancel"], .dialog-overlay [data-dialog-button="close"]')) button.click();
   document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   await sleep(150);
@@ -40,7 +44,7 @@ function selectWords(body) {
   document.dispatchEvent(new Event('selectionchange'));
 }
 
-export const scenes = [
+const wordScenes = [
   ['start', 'the start page', async () => {
     const a = app();
     if (!a.state.showStart) await a.showStartPage();
@@ -175,6 +179,8 @@ export const scenes = [
     return rectOf(document.querySelector('.dialog-overlay .popup'), 1);
   }],
 ];
+
+export const scenes = [...wordScenes, ...officeScenes, ...tutorial];
 
 /** Runs scene `i` (after tidying up the last one): the part of the window to photograph, or null. */
 export async function run(i) {

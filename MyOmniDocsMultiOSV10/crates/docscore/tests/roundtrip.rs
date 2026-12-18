@@ -529,11 +529,11 @@ fn sources_citations_and_the_bibliography_survive_word_and_html() {
     check(&back, "docx");
     let text = back.plain_text();
     assert!(!text.contains("CITATION"), "docx: field code as text");
-    // HTML keeps the sources in the model only through .mdoc; the citations and the list are there.
+    // HTML keeps the sources in the model only through .odocx; the citations and the list are there.
     let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
     assert!(html.contains("(Smith and Doe 12)") && html.contains("class=\"bib\""), "html");
-    let mdoc = import("a.mdoc", &export(&doc, "mdoc").unwrap()).unwrap();
-    check(&mdoc, "mdoc");
+    let odocx = import("a.odocx", &export(&doc, "odocx").unwrap()).unwrap();
+    check(&odocx, "odocx");
 }
 
 #[test]
@@ -578,29 +578,32 @@ fn json_round_trip() {
 }
 
 #[test]
-fn mdoc_round_trip_is_exact() {
+fn odocx_round_trip_is_exact() {
     let mut doc = sample();
     // The same picture twice is stored once.
     let again = doc.blocks.iter().find(|b| matches!(b, Block::Paragraph(p) if p.inlines.iter().any(|i| matches!(i, Inline::Image(_))))).cloned().unwrap();
     doc.blocks.push(again);
-    let bytes = export(&doc, "mdoc").unwrap();
-    assert_eq!(docscore::detect("renamed.bin", &bytes), docscore::Kind::Mdoc);
+    let bytes = export(&doc, "odocx").unwrap();
+    assert_eq!(docscore::detect("renamed.bin", &bytes), docscore::Kind::Odocx);
     let mut zip = docscore::util::ZipIn::open(&bytes).unwrap();
     let names = zip.names();
     assert_eq!(names[0], "mimetype", "mimetype comes first");
     assert_eq!(names.iter().filter(|n| n.starts_with("media/")).count(), 1, "{names:?}");
     assert!(!zip.text("document.json").unwrap().contains("data:image"), "pictures are files, not inline data");
-    let back = import("doc.mdoc", &bytes).unwrap();
+    let back = import("doc.odocx", &bytes).unwrap();
     assert_eq!(back, doc);
+    // Files saved before the extension became .odocx still open, by name and by contents.
+    assert_eq!(docscore::detect("old.mdoc", b"not a zip"), docscore::Kind::Odocx);
+    assert_eq!(import("old.mdoc", &bytes).unwrap(), doc);
 }
 
 #[test]
-fn mdoc_from_a_newer_version_is_refused() {
+fn odocx_from_a_newer_version_is_refused() {
     let mut zip = docscore::util::ZipOut::new();
-    zip.add("mimetype", docscore::mdoc::MIME.as_bytes(), true).unwrap();
+    zip.add("mimetype", docscore::odocx::MIME.as_bytes(), true).unwrap();
     zip.add_text("manifest.json", r#"{"app":"MyOmniDocs","format":99}"#).unwrap();
     zip.add_text("document.json", "{}").unwrap();
-    let err = import("new.mdoc", &zip.finish().unwrap()).unwrap_err();
+    let err = import("new.odocx", &zip.finish().unwrap()).unwrap_err();
     assert!(err.contains("newer"), "{err}");
 }
 

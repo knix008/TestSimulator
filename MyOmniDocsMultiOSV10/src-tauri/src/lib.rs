@@ -20,7 +20,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 
 #[derive(Default)]
 struct Shared {
-    /// Documents given on the command line ("Open with", a double-clicked .mdoc), handed to the page once.
+    /// Documents given on the command line ("Open with", a double-clicked .odocx), handed to the page once.
     startup_files: Vec<PathBuf>,
 }
 
@@ -104,7 +104,7 @@ fn reporter(app: &AppHandle, op: String) -> impl FnMut(u64, u64) {
 /// (docscore::api): templates, formats, statistics, HTML conversion…
 #[tauri::command]
 async fn core_call(method: String, args: serde_json::Value) -> Result<serde_json::Value, String> {
-    blocking(move || docscore::api::call(&method, &args)).await
+    blocking(move || omnicore::call(&method, &args)).await
 }
 
 #[derive(Serialize)]
@@ -115,7 +115,7 @@ struct OpenedDocument {
     path: PathBuf,
 }
 
-/// Reads any supported file (.mdoc, Word, Pages, OpenDocument, RTF, HTML, Markdown, text, CSV, Excel,
+/// Reads any supported file (.odocx, Word, Pages, OpenDocument, RTF, HTML, Markdown, text, CSV, Excel,
 /// PowerPoint, EPUB, pictures) into the document model, with progress for large files.
 #[tauri::command]
 async fn open_document_file(app: AppHandle, path: PathBuf, op: String) -> Result<OpenedDocument, String> {
@@ -129,7 +129,7 @@ async fn open_document_file(app: AppHandle, path: PathBuf, op: String) -> Result
     .await
 }
 
-/// Writes the document in `format` (mdoc, docx, dotx, odt, rtf, html, md, txt, epub, csv) — atomically.
+/// Writes the document in `format` (odocx, docx, dotx, odt, rtf, html, md, txt, epub, csv) — atomically.
 #[tauri::command]
 async fn save_document_file(app: AppHandle, path: PathBuf, doc: docscore::Document, format: String, op: String) -> Result<(), String> {
     blocking(move || {
@@ -318,7 +318,11 @@ fn window_drag(window: WebviewWindow, edge: Option<String>) -> Result<(), String
 /// The smallest window that still shows the whole toolbar (the page measures it).
 /// Without a system frame the limit applies to the outer size, so the invisible border is added.
 #[tauri::command]
-fn set_min_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), String> {
+fn set_min_size(window: WebviewWindow, width: f64, height: f64) -> Result<bool, String> {
+    // A new limit on a maximized window restores it (Windows): the page asks again once it is not.
+    if window.is_maximized().unwrap_or(false) {
+        return Ok(false);
+    }
     let scale = window.scale_factor().unwrap_or(1.0);
     let border = match (window.outer_size(), window.inner_size()) {
         (Ok(outer), Ok(inner)) => (f64::from(outer.width.saturating_sub(inner.width)) / scale, f64::from(outer.height.saturating_sub(inner.height)) / scale),
@@ -334,7 +338,7 @@ fn set_min_size(window: WebviewWindow, width: f64, height: f64) -> Result<(), St
             let _ = window.set_size(tauri::LogicalSize::new(logical.width.max(width), logical.height.max(height)));
         }
     }
-    Ok(())
+    Ok(true)
 }
 
 /// Called by the page once it has drawn itself: the window appears without a white flash.
@@ -344,17 +348,19 @@ fn window_ready(window: WebviewWindow) {
     let _ = window.set_focus();
 }
 
-/// The user's guide in a window of its own (label "guide"); a second call brings that window back
-/// to the front. Async: creating a window from a synchronous command deadlocks on Windows.
+/// The user's guide (label "guide") or the tutorial (doc "tutorial", label "tutorial") in a window of
+/// its own; a second call brings that window back to the front. Async: creating a window from a
+/// synchronous command deadlocks on Windows.
 #[tauri::command]
-async fn open_guide_window(app: AppHandle, title: String) -> Result<(), String> {
-    if let Some(window) = app.get_webview_window("guide") {
+async fn open_guide_window(app: AppHandle, title: String, doc: Option<String>) -> Result<(), String> {
+    let label = if doc.as_deref() == Some("tutorial") { "tutorial" } else { "guide" };
+    if let Some(window) = app.get_webview_window(label) {
         let _ = window.unminimize();
         let _ = window.show();
         let _ = window.set_focus();
         return Ok(());
     }
-    WebviewWindowBuilder::new(&app, "guide", WebviewUrl::default())
+    WebviewWindowBuilder::new(&app, label, WebviewUrl::default())
         .additional_browser_args(BROWSER_ARGS)
         .title(title)
         .decorations(false)
@@ -363,7 +369,7 @@ async fn open_guide_window(app: AppHandle, title: String) -> Result<(), String> 
         .min_inner_size(640.0, 420.0)
         .center()
         // The page reads this to show the guide instead of the editor.
-        .initialization_script("window.__MYOMNIDOCS_VIEW__ = 'guide';")
+        .initialization_script(format!("window.__MYOMNIDOCS_VIEW__ = 'guide'; window.__MYOMNIDOCS_DOC__ = '{label}';"))
         .build()
         .map(|_| ())
         .map_err(|error| error.to_string())
