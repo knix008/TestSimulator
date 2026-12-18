@@ -419,7 +419,9 @@ body.dragging-rows, body.dragging-rows * { cursor: grabbing !important; }
 .start-list { display: flex; flex-direction: column; gap: 2px; margin-bottom: 8px; }
 .start-row { display: flex; align-items: center; gap: 2px; }
 .start-link { flex: 1; display: grid; grid-template-columns: 20px auto 1fr; align-items: center; gap: 6px; padding: 5px 8px; border: 0; border-radius: 7px; background: none; cursor: pointer; text-align: left; min-width: 0; }
-.start-link.compact { grid-template-columns: 20px 1fr; }
+/* Icon, name, then the date (or address) on the same line at the right: the name gives way first. */
+.start-link.compact { grid-template-columns: 20px minmax(0, 1fr) auto; }
+.start-link.compact > small { white-space: nowrap; text-align: right; }
 .start-link .icon { color: var(--accent); }
 .start-link .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .start-link .path { font-size: 0.8em; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
