@@ -1,0 +1,27 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <!-- A flat tile with one soft gradient, a white box and a zipper down its middle. -->
+  <defs>
+    <linearGradient id="tile" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#22c3a2"/>
+      <stop offset="1" stop-color="#0f8a72"/>
+    </linearGradient>
+  </defs>
+
+  <rect id="plate" x="32" y="32" width="448" height="448" rx="104" fill="url(#tile)"/>
+
+  <!-- The box: a lid and a body -->
+  <rect id="lid" x="112" y="132" width="288" height="72" rx="20" fill="#ffffff"/>
+  <rect id="body" x="136" y="216" width="240" height="164" rx="22" fill="#ffffff" fill-opacity=".92"/>
+
+  <!-- The zipper -->
+  <g id="zipper" fill="#0f8a72">
+    <rect x="240" y="150" width="16" height="12" rx="3"/>
+    <rect x="256" y="168" width="16" height="12" rx="3"/>
+    <rect x="240" y="186" width="16" height="12" rx="3"/>
+    <rect x="256" y="222" width="16" height="12" rx="3"/>
+    <rect x="240" y="240" width="16" height="12" rx="3"/>
+    <rect x="256" y="258" width="16" height="12" rx="3"/>
+  </g>
+  <rect id="pull" x="238" y="280" width="36" height="62" rx="14" fill="#0f8a72"/>
+  <circle cx="256" cy="322" r="8" fill="#ffffff"/>
+</svg>
