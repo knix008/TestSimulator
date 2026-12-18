@@ -1819,6 +1819,8 @@ export default function App() {
       </div>
     </div>
   );
+  const forgetRecent = (p) => setSettings((s) => ({ ...s, recent: s.recent.filter((r) => r !== p) }));
+  const clearRecent = () => setSettings((s) => ({ ...s, recent: [] }));
   const recentItems = isDesktop ? [
     { separator: true },
     { head: t('toolbar.recent') },
@@ -1827,14 +1829,18 @@ export default function App() {
       render: () => {
         const icon = fileIconFor(baseName(p));
         return (
-          <button type="button" className="dropdown-item recent-item" data-recent={p} title={p} onClick={() => { setOpenMenu(null); openArchive(p); }}>
-            <span className="dropdown-icon">{icon ? <img className="menu-file-icon" src={`./file-icons/${icon}.svg`} alt="" /> : <IconFile size={16} />}</span>
-            <span className="recent-text"><span className="recent-name">{baseName(p)}</span><span className="recent-dir">{dirName(p)}</span></span>
-          </button>
+          <div className="recent-row">
+            <button type="button" className="dropdown-item recent-item" data-recent={p} title={p} onClick={() => { setOpenMenu(null); openArchive(p); }}>
+              <span className="dropdown-icon">{icon ? <img className="menu-file-icon" src={`./file-icons/${icon}.svg`} alt="" /> : <IconFile size={16} />}</span>
+              <span className="recent-text"><span className="recent-name">{baseName(p)}</span><span className="recent-dir">{dirName(p)}</span></span>
+            </button>
+            {/* The menu stays open, so several can go one after another. */}
+            <button type="button" className="recent-forget" data-recent-forget={p} title={t('toolbar.forgetRecent')} aria-label={t('toolbar.forgetRecent')} onClick={() => forgetRecent(p)}><IconX size={13} /></button>
+          </div>
         );
       },
     })) : [{ empty: t('toolbar.noRecent') }]),
-    settings.recent.length > 0 && { id: 'clearRecent', testid: 'recent-clear', icon: IconClockBack, label: t('toolbar.clearRecent'), onClick: () => setSettings((s) => ({ ...s, recent: [] })) },
+    settings.recent.length > 0 && { id: 'clearRecent', testid: 'recent-clear', icon: IconTrash, label: t('toolbar.clearRecent'), onClick: clearRecent },
   ] : [];
   const MENUS = {
     file: [
@@ -2017,6 +2023,8 @@ export default function App() {
           onOpen={openArchiveDialog}
           onBrowse={() => (folder ? openFolder(folder) : setStart(false))}
           onRecent={(p) => openArchive(p)}
+          onForgetRecent={forgetRecent}
+          onClearRecent={clearRecent}
           onPickFiles={() => fileInput.current.click()}
           onPickFolder={() => folderInput.current.click()}
           onGuide={openGuide}

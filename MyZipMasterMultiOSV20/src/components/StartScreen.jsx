@@ -8,7 +8,7 @@ import { baseName, dirName, isDesktop } from '../lib/host';
 import { fileIconFor } from '../lib/format';
 import { FILE_FACES } from '../lib/fileFaces';
 import buildInfo from '../build-info.json';
-import { IconFolderOpen, IconFolderPlus, IconPack, IconFilePlus, IconArchive, IconHelp, IconSelectAll, IconOpacity, IconSpeed } from './Icons';
+import { IconFolderOpen, IconFolderPlus, IconPack, IconFilePlus, IconArchive, IconHelp, IconSelectAll, IconOpacity, IconSpeed, IconTrash, IconX } from './Icons';
 
 // The background's normal pace on the 0-100 speed scale.
 const SPEED_NORMAL = 50;
@@ -26,7 +26,7 @@ const Action = ({ id, icon: Icon, title, hint, onClick }) => (
 // handles MyDiagram's start page has: the heading or its dots to move, the triangle of dots to resize
 // (twice quickly, or the arrange button: back to the default arrangement), Alt+arrows and
 // Alt+Shift+arrows on the handle. Whatever is done to one card, the two end up arranged again.
-export default function StartScreen({ recent, onNew, onOpen, onBrowse, onRecent, onPickFiles, onPickFolder, onGuide, showAtStart, onShowAtStart, background, onBackground, layout, onLayout }) {
+export default function StartScreen({ recent, onNew, onOpen, onBrowse, onRecent, onForgetRecent, onClearRecent, onPickFiles, onPickFolder, onGuide, showAtStart, onShowAtStart, background, onBackground, layout, onLayout }) {
   const { t } = useTranslation();
   const canvas = useRef(null);
   const engine = useRef(null);
@@ -244,14 +244,20 @@ export default function StartScreen({ recent, onNew, onOpen, onBrowse, onRecent,
             </div>
             {isDesktop && recent.length > 0 && (
               <div className="start-recent" data-testid="start-recent">
-                <div className="start-section">{t('toolbar.recent')}</div>
+                <div className="start-recent-head">
+                  <div className="start-section">{t('toolbar.recent')}</div>
+                  <button type="button" className="start-recent-clear" data-testid="start-recent-clear" title={t('toolbar.clearRecentHint')} onClick={onClearRecent}><IconTrash size={13} />{t('toolbar.clearRecent')}</button>
+                </div>
                 <div className="start-recent-list">
                 {recent.slice(0, 6).map((p) => (
-                  <button key={p} className="start-recent-row" data-start-recent={p} title={p} onClick={() => onRecent(p)}>
-                    <span className="file-icon">{fileIconFor(p) ? <img src={`./file-icons/${fileIconFor(p)}.svg`} alt="" /> : <IconArchive size={16} />}</span>
-                    <span className="start-recent-name">{baseName(p)}</span>
-                    <span className="start-recent-dir">{dirName(p)}</span>
-                  </button>
+                  <div key={p} className="start-recent-item">
+                    <button type="button" className="start-recent-row" data-start-recent={p} title={p} onClick={() => onRecent(p)}>
+                      <span className="file-icon">{fileIconFor(p) ? <img src={`./file-icons/${fileIconFor(p)}.svg`} alt="" /> : <IconArchive size={16} />}</span>
+                      <span className="start-recent-name">{baseName(p)}</span>
+                      <span className="start-recent-dir">{dirName(p)}</span>
+                    </button>
+                    <button type="button" className="recent-forget" data-start-forget={p} title={t('toolbar.forgetRecent')} aria-label={t('toolbar.forgetRecent')} onClick={() => onForgetRecent(p)}><IconX size={13} /></button>
+                  </div>
                 ))}
                 </div>
               </div>

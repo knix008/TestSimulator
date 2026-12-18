@@ -74,6 +74,25 @@ async function shootLanguage(lang) {
     await ui.until(`document.querySelectorAll('[data-testid=sources] .source-row').length === ${Object.keys(names.files).length}`);
     await ui.sleep(300);
     await ui.shot(path.join(out, 'create.png'));
+    // A Linux program's folder beside the sample files, for the AppImage picture only.
+    const app = path.join(home, 'Downloads', 'hello-app');
+    fs.mkdirSync(path.join(app, 'usr', 'bin'), { recursive: true });
+    fs.writeFileSync(path.join(app, 'usr', 'bin', 'hello'), '#!/bin/sh\necho hello\n');
+    const rows = `${by('sources')} .source-row .iconbtn`;
+    while (await ui.exists(rows)) await ui.click(rows);
+    await ui.js(`window.__zmDialogs.folder.push(${JSON.stringify(app)}); 1`);
+    await ui.click(by('add-folder'));
+    await ui.choose(by('format'), 'appimage');
+    await ui.fill(by('output'), path.join(home, 'Downloads', 'Hello.AppImage'));
+    await ui.until(`document.querySelector('[data-testid=app-program]')?.value === 'usr/bin/hello'`);
+    await ui.hover(`${by('create-dialog')} h2`);
+    await ui.sleep(300);
+    await ui.shot(path.join(out, 'appimage.png'));
+    await ui.choose(by('format'), 'zip');
+    while (await ui.exists(rows)) await ui.click(rows);
+    await ui.js(`window.__zmDialogs.open.push(${JSON.stringify(Object.keys(names.files).map((n) => path.join(work, n)))}); 1`);
+    await ui.click(by('add-files'));
+    await ui.until(`document.querySelectorAll('[data-testid=sources] .source-row').length === ${Object.keys(names.files).length}`);
     await ui.choose(by('split'), 'custom');
     await ui.choose(by('split-unit'), 'MB');
     await ui.fill(by('split-text'), '10');

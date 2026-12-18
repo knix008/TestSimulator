@@ -7,7 +7,7 @@
 Starting the program by itself shows the start screen. Double-clicking an archive opens it straight away, with no start screen. The start-screen button right of the version number on the toolbar shows it; pressing again returns to what you were doing.
 
 - **Top line** (fixed): the program's name, **Auto arrange** and **User's guide**.
-- **Get started** card: **New archive**, **Open archive**, **Browse files**, recent files and the supported formats.
+- **Get started** card: **New archive**, **Open archive**, **Browse files**, recent files and the supported formats. The x beside a recent file removes it from the list, and **Clear recent list** removes them all (in the **File** menu too). The files themselves stay.
 - **Moving background** card: choose from 20 icon cards; on one line below them set the transparency and motion speed with the drag bars or the − and + buttons. **Random at start** picks a different background at random every time the program starts, and **Auto change** switches to another one at the set interval (5 s to 1 hour) while the start screen is open. The **Start screen** tab of Settings has the same options.
 - **Bottom line** (fixed): the box for showing this screen at start, and the author.
 
@@ -64,6 +64,8 @@ Select files or folders and press **Compress** (Ctrl+N), or drop files on the wi
 | Compress with the installed WinRAR (RAR, desktop) | Offered only when WinRAR is there. The password then appears on the command line while it runs. |
 
 ## Making an AppImage
+
+![The compress dialog with AppImage chosen](images/en/appimage.png)
 
 With **AppImage** as the **Format**, a folder with a Linux program becomes a single file that runs. It can be made on Windows and on the web too.
 

@@ -22,6 +22,32 @@ $h = (Get-Process -Id ${pid}).MainWindowHandle
   spawnSync('powershell', ['-NoProfile', '-NonInteractive', '-Command', script], { encoding: 'utf8' });
 }
 
+// Ends with an empty list. The files themselves are never touched.
+export async function removeRecents(ui) {
+  const listed = (attr) => ui.js(`[...document.querySelectorAll('[${attr}]')].map((e) => e.getAttribute('${attr}'))`);
+  await ui.click(by('btn-file'));
+  await ui.waitFor(by('file-menu'));
+  const before = await listed('data-recent');
+  ok(before.length >= 4, `${before.length} recent files`);
+  await ui.click('[data-recent-forget]');
+  await ui.until(`document.querySelectorAll('[data-recent]').length === ${before.length - 1}`);
+  eq((await listed('data-recent')).join('|'), before.slice(1).join('|'), 'the first one is gone and the menu is still open');
+  await ui.click(by('menu-start'));
+  await ui.waitFor(by('start-screen'));
+  const shown = await listed('data-start-recent');
+  await ui.click('[data-start-forget]');
+  await ui.until(`document.querySelector('[data-start-recent]').dataset.startRecent !== ${JSON.stringify(shown[0])}`);
+  ok(!(await listed('data-start-recent')).includes(shown[0]) && (await ui.exists(by('start-screen'))), 'removed, not opened');
+  await ui.click(by('start-recent-clear'));
+  await ui.waitGone(by('start-recent'), 3000);
+  await ui.click(by('btn-file'));
+  await ui.waitFor(by('file-menu'));
+  eq(await ui.count('[data-recent]'), 0);
+  ok(!(await ui.exists(by('recent-clear'))), 'nothing left to clear');
+  await ui.click(by('btn-file'));
+  for (const p of before.slice(0, 2)) ok(fs.existsSync(p), `${p} is still there`);
+}
+
 export default async function suite(runCase) {
   const npm = process.platform === 'win32' ? 'npm.cmd' : 'npm';
   const built = spawnSync(process.platform === 'win32' ? 'npm run -s build:debug' : npm, process.platform === 'win32' ? [] : ['run', '-s', 'build:debug'], { cwd: root, encoding: 'utf8', shell: process.platform === 'win32', maxBuffer: 1 << 26 });
@@ -252,9 +278,13 @@ if (args.some((a) => a.startsWith('-v'))) {
         ok(b.tip, `${b.id} has no tooltip`);
       }
       const { x, y } = await ui.center(by('btn-open'));
-      await ui.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
-      await ui.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: x + 1, y });
-      await ui.waitFor('.tooltip', 3000);
+      // A window losing focus hides its tooltip, and others on this machine may take it: try again.
+      for (let i = 0; i < 4 && !(await ui.exists('.tooltip')); i += 1) {
+        await ui.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 400 });
+        await ui.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x, y });
+        await ui.sleep(700);
+      }
+      await ui.waitFor('.tooltip', 1000);
       ok((await ui.text('.tooltip')).length > 2);
       await ui.c.send('Input.dispatchMouseEvent', { type: 'mouseMoved', x: 400, y: 400 });
     });
@@ -1901,6 +1931,10 @@ if (args.some((a) => a.startsWith('-v'))) {
       await waitIdle();
       await ui.waitFor(by('status-format'));
       ok(!(await ui.exists(by('start-screen'))));
+    });
+
+    await test('desktop: recent files go one by one or all at once, from the menu and the start screen', async () => {
+      await removeRecents(ui);
     });
 
     await test(`desktop: user's guide window (F1)`, async () => {
