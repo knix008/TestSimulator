@@ -144,7 +144,7 @@ export default function PrintPage() {
     const head = setup.headerFooter ? `<header class="pp-head"><b>${esc(title)}</b><span class="grow"></span><span>${esc(date)}</span></header>` : '';
     const number = setup.pageNumbers ? `<span>${esc(t('print.pageOf', { n: i + 1, total: pages.length }))}</span>` : '';
     const foot = setup.headerFooter ? `<footer class="pp-foot"><span>MyZipMaster</span><span class="grow"></span>${number}</footer>` : number ? `<footer class="pp-foot bare"><span class="grow"></span>${number}</footer>` : '';
-    return `<div class="pp-page${setup.color === 'grey' ? ' grey' : ''}${setup.backgrounds ? '' : ' plain'}" data-page="${i + 1}" style="width:${g.width}mm;height:${g.height}mm;padding:${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm">${head}<main class="pp-body"><div class="pp-zoom guide-print" style="zoom:${g.scale};font-size:${fontPt}pt;width:${g.inner.width}mm">${pages[i] ?? ''}</div></main>${foot}</div>`;
+    return `<div class="pp-page${setup.color === 'grey' ? ' grey' : ''}${setup.backgrounds ? '' : ' plain'}" data-page="${i + 1}" style="width:${g.width}mm;height:${g.height}mm;padding:${m.top}mm ${m.right}mm ${m.bottom}mm ${m.left}mm">${head}<main class="pp-body"><div class="pp-zoom guide-print" style="zoom:${g.scale};font-size:${fontPt}pt;width:${g.inner.width}mm;--pp-img-max:${(g.inner.height * 0.55).toFixed(1)}mm">${pages[i] ?? ''}</div></main>${foot}</div>`;
   };
 
   // The preview: the page fits the area, centred.
@@ -339,7 +339,7 @@ export default function PrintPage() {
       {/* Measured, never seen: the document as wide as a page's text, to find where pages break. */}
       <div className="print-measure" ref={measure} aria-hidden="true">
         <div className="print-probe" />
-        <div className="print-flow guide-print" style={{ width: `${g.inner.width}mm`, fontSize: `${fontPt}pt` }} dangerouslySetInnerHTML={{ __html: doc.html }} />
+        <div className="print-flow guide-print" style={{ width: `${g.inner.width}mm`, fontSize: `${fontPt}pt`, '--pp-img-max': `${(g.inner.height * 0.55).toFixed(1)}mm` }} dangerouslySetInnerHTML={{ __html: doc.html }} />
       </div>
       {/* What the printer gets: only the pages. */}
       <div className="print-sheet" ref={sheet} />

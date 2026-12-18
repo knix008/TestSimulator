@@ -1225,3 +1225,13 @@ table.files { border-collapse: separate; border-spacing: 0; width: 100%; font-si
   .print-sheet .pp-page { break-after: page; page-break-after: always; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   .print-sheet .pp-page:last-child { break-after: auto; page-break-after: auto; }
 }
+/* Margins: four boxes in two columns, each label on one line beside its box. */
+.print-margins { grid-template-columns: 1fr 1fr; gap: 4px 12px; padding-left: 0; }
+.print-margin { justify-content: flex-start; gap: 6px; min-width: 0; }
+.print-margin > span:first-child { flex: 0 0 44px; white-space: nowrap; text-align: right; }
+.print-margin .stepper { flex: none; }
+.print-margin .stepper-value { width: 28px; }
+.print-margin .stepper-btn { width: 22px; }
+.print-checks { padding-left: 0; flex-direction: row; flex-wrap: wrap; gap: 6px 14px; }
+/* A picture is never taller than about half the page's text area, so it shares its page. */
+.guide-print img { max-height: var(--pp-img-max, 120mm); }
