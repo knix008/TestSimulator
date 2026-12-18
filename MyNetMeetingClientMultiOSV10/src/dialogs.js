@@ -96,9 +96,7 @@ export function preferencesView(ctx, tab = 'general') {
         ${field('user', 'pref.name', `<input type="text" data-profile-name maxlength="60" value="${h(ctx.profileName?.() ?? '')}" placeholder="${h(t('pref.namePlaceholder'))}" aria-label="${h(t('pref.name'))}" />`)}
         ${field('font', 'pref.fontSize', stepperHtml({ key: 'fontSize', value: s().fontSize, min: FONT_SIZE.min, max: FONT_SIZE.max, unit: 'px', label: t('pref.fontSize') }))}
         ${field('clock', 'pref.statusClock', sw('data-pref="statusClock"', s().statusClock, 'pref.statusClock'))}
-        ${field('leaveCall', 'pref.confirmLeave', sw('data-pref="confirmLeave"', s().confirmLeave, 'pref.confirmLeave'))}
-        ${ctx.desktop ? field('tray', 'pref.minimizeToTray', sw('data-pref="minimizeToTray"', s().minimizeToTray, 'pref.minimizeToTray')) : ''}
-        ${ctx.desktop ? `<p class="popup-hint">${icon('tray')}<span>${h(t('pref.trayNote'))}</span></p>` : ''}`;
+        ${field('leaveCall', 'pref.confirmLeave', sw('data-pref="confirmLeave"', s().confirmLeave, 'pref.confirmLeave'))}`;
     }
     if (which === 'audio') {
       return `${field('mic', 'pref.mic', `<select data-device="mic" data-icon="mic" aria-label="${h(t('pref.mic'))}"><option value="">${h(t('pref.defaultDevice'))}</option></select>`)}

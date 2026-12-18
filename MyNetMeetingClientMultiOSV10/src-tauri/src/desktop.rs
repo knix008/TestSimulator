@@ -1,46 +1,18 @@
-//! The program on a computer (Windows, macOS, Linux): the frameless window, the tray, the second start,
-//! the windows of their own and printing.
+//! The program on a computer (Windows, macOS, Linux): the frameless window, the windows of their own and
+//! printing. No tray and no single instance: any number of copies run side by side, each with its own window.
 
 use super::*;
 use crate::{helpwin, printing, winstate};
 use std::sync::atomic::AtomicBool;
-use tauri::menu::{IconMenuItem, Menu, PredefinedMenuItem, Submenu};
-use tauri::tray::{MouseButton, MouseButtonState, TrayIcon, TrayIconBuilder, TrayIconEvent};
 use tauri::{WebviewUrl, WebviewWindow, WebviewWindowBuilder};
-
-const TRAY_ID: &str = "main-tray";
-
-/// What the tray shows of the meeting (the page tells it: update_tray).
-#[derive(Clone, Default, PartialEq)]
-struct TrayInfo {
-    in_meeting: bool,
-    title: String,
-    audio: bool,
-    video: bool,
-}
-
-struct DeskState {
-    tray: Mutex<TrayInfo>,
-    tray_key: Mutex<String>,
-    shown_once: AtomicBool,
-    minimized: bool,
-}
-
-fn desk(app: &AppHandle) -> tauri::State<'_, DeskState> {
-    app.state::<DeskState>()
-}
 
 // ───────── the window
 
 #[tauri::command]
-fn frontend_ready(app: AppHandle, window: WebviewWindow) {
-    let s = desk(&app);
-    if !s.minimized || s.shown_once.load(Ordering::Relaxed) {
-        let _ = window.show();
-        winstate::after_show(&window);
-        let _ = window.set_focus();
-    }
-    s.shown_once.store(true, Ordering::Relaxed);
+fn frontend_ready(window: WebviewWindow) {
+    let _ = window.show();
+    winstate::after_show(&window);
+    let _ = window.set_focus();
 }
 
 #[tauri::command]
@@ -58,21 +30,8 @@ fn show_main(app: &AppHandle) {
 }
 
 #[tauri::command]
-fn hide_window(window: WebviewWindow) {
-    winstate::keep(&window);
-    let _ = window.hide();
-}
-
-#[tauri::command]
 fn set_language(app: AppHandle, language: String) {
     *state(&app).language.lock().unwrap() = if language.starts_with("ko") { "ko".into() } else { "en".into() };
-    refresh_tray(&app);
-}
-
-#[tauri::command]
-fn update_tray(app: AppHandle, in_meeting: bool, title: String, audio: bool, video: bool) {
-    *desk(&app).tray.lock().unwrap() = TrayInfo { in_meeting, title, audio, video };
-    refresh_tray(&app);
 }
 
 #[tauri::command]
@@ -200,158 +159,6 @@ fn set_mini(window: WebviewWindow, on: bool, width: f64, height: f64) -> Result<
     Ok(())
 }
 
-// ───────── the tray
-
-struct TrayText {
-    show: &'static str,
-    settings: &'static str,
-    new_meeting: &'static str,
-    join: &'static str,
-    mute: &'static str,
-    unmute: &'static str,
-    video_on: &'static str,
-    video_off: &'static str,
-    leave: &'static str,
-    language: &'static str,
-    guide: &'static str,
-    about: &'static str,
-    exit: &'static str,
-    idle: &'static str,
-}
-
-fn tray_text(language: &str) -> TrayText {
-    if language == "ko" {
-        TrayText { show: "창 열기", settings: "설정…", new_meeting: "새 회의", join: "참가…", mute: "음소거", unmute: "음소거 해제", video_on: "비디오 시작", video_off: "비디오 중지", leave: "회의 나가기", language: "언어", guide: "사용 설명서", about: "정보", exit: "종료", idle: "회의 중이 아님" }
-    } else {
-        TrayText { show: "Open window", settings: "Preferences…", new_meeting: "New meeting", join: "Join…", mute: "Mute", unmute: "Unmute", video_on: "Start video", video_off: "Stop video", leave: "Leave meeting", language: "Language", guide: "User's guide", about: "About", exit: "Exit", idle: "Not in a meeting" }
-    }
-}
-
-/// The tray menu's pictures (32 × 32), made from the app's icons by test/tray-icons.mjs.
-fn tray_picture(name: &str) -> Option<tauri::image::Image<'static>> {
-    let bytes: &'static [u8] = match name {
-        "meeting" => include_bytes!("../icons/tray/meeting.png"),
-        "idle" => include_bytes!("../icons/tray/idle.png"),
-        "open" => include_bytes!("../icons/tray/open.png"),
-        "settings" => include_bytes!("../icons/tray/settings.png"),
-        "newMeeting" => include_bytes!("../icons/tray/newMeeting.png"),
-        "join" => include_bytes!("../icons/tray/join.png"),
-        "mic" => include_bytes!("../icons/tray/mic.png"),
-        "micOff" => include_bytes!("../icons/tray/micOff.png"),
-        "camera" => include_bytes!("../icons/tray/camera.png"),
-        "cameraOff" => include_bytes!("../icons/tray/cameraOff.png"),
-        "leave" => include_bytes!("../icons/tray/leave.png"),
-        "language" => include_bytes!("../icons/tray/language.png"),
-        "ko" => include_bytes!("../icons/tray/ko.png"),
-        "en" => include_bytes!("../icons/tray/en.png"),
-        "check" => include_bytes!("../icons/tray/check.png"),
-        "guide" => include_bytes!("../icons/tray/guide.png"),
-        "about" => include_bytes!("../icons/tray/about.png"),
-        "exit" => include_bytes!("../icons/tray/exit.png"),
-        _ => return None,
-    };
-    tauri::image::Image::from_bytes(bytes).ok()
-}
-
-fn tray_menu(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
-    let s = state(app);
-    let language = s.language.lock().unwrap().clone();
-    let info = desk(app).tray.lock().unwrap().clone();
-    let text = tray_text(&language);
-    let item = |id: &str, label: &str, enabled: bool, picture: &str| IconMenuItem::with_id(app, id, label, enabled, tray_picture(picture), None::<&str>);
-    let separator = || PredefinedMenuItem::separator(app);
-    let status_text = if info.in_meeting { format!("MyNetMeetingClient — {}", info.title) } else { format!("MyNetMeetingClient — {}", text.idle) };
-    let status = item("status", &status_text, false, if info.in_meeting { "meeting" } else { "idle" })?;
-    let show = item("show", text.show, true, "open")?;
-    let settings = item("preferences", text.settings, true, "settings")?;
-    let new_meeting = item("newMeeting", text.new_meeting, !info.in_meeting, "newMeeting")?;
-    let join = item("join", text.join, !info.in_meeting, "join")?;
-    let mic = item("toggleAudio", if info.audio { text.mute } else { text.unmute }, info.in_meeting, if info.audio { "micOff" } else { "mic" })?;
-    let cam = item("toggleVideo", if info.video { text.video_off } else { text.video_on }, info.in_meeting, if info.video { "cameraOff" } else { "camera" })?;
-    let leave = item("leave", text.leave, info.in_meeting, "leave")?;
-    let korean = item("language:ko", "한국어", true, if language == "ko" { "check" } else { "ko" })?;
-    let english = item("language:en", "English", true, if language == "ko" { "en" } else { "check" })?;
-    let languages = Submenu::with_id_and_items(app, "language", text.language, true, &[&korean, &english])?;
-    languages.set_icon(tray_picture("language"))?;
-    let guide = item("guide", text.guide, true, "guide")?;
-    let about = item("about", text.about, true, "about")?;
-    let exit = item("exit", text.exit, true, "exit")?;
-    Menu::with_items(app, &[&status, &separator()?, &show, &settings, &separator()?, &new_meeting, &join, &mic, &cam, &leave, &separator()?, &languages, &guide, &about, &separator()?, &exit])
-}
-
-fn tray_key(app: &AppHandle) -> String {
-    let s = state(app);
-    let info = desk(app).tray.lock().unwrap().clone();
-    format!("{}|{}|{}|{}|{}", s.language.lock().unwrap(), info.in_meeting, info.title, info.audio, info.video)
-}
-
-fn refresh_tray(app: &AppHandle) {
-    let app2 = app.clone();
-    let _ = app.run_on_main_thread(move || {
-        let Some(tray) = app2.tray_by_id(TRAY_ID) else { return };
-        let key = tray_key(&app2);
-        let s = desk(&app2);
-        let changed = {
-            let mut last = s.tray_key.lock().unwrap();
-            if *last == key {
-                false
-            } else {
-                *last = key;
-                true
-            }
-        };
-        if changed {
-            if let Ok(menu) = tray_menu(&app2) {
-                let _ = tray.set_menu(Some(menu));
-            }
-            let info = s.tray.lock().unwrap().clone();
-            let tip = if info.in_meeting { format!("MyNetMeetingClient — {}", info.title) } else { "MyNetMeetingClient".to_string() };
-            let _ = tray.set_tooltip(Some(tip));
-        }
-    });
-}
-
-fn tray_action(app: &AppHandle, id: &str) {
-    match id {
-        "show" => show_main(app),
-        "preferences" | "guide" | "about" | "newMeeting" | "join" | "toggleAudio" | "toggleVideo" | "leave" => {
-            if matches!(id, "newMeeting" | "join" | "leave") {
-                show_main(app);
-            }
-            let _ = app.emit_to("main", "tray-command", json!({ "command": id }));
-        }
-        "language:ko" | "language:en" => {
-            let language = &id["language:".len()..];
-            *state(app).language.lock().unwrap() = language.to_string();
-            refresh_tray(app);
-            let _ = app.emit_to("main", "tray-command", json!({ "language": language }));
-        }
-        "exit" => {
-            show_main(app);
-            let _ = app.emit_to("main", "tray-command", json!({ "command": "exit" }));
-        }
-        _ => {}
-    }
-}
-
-fn build_tray(app: &AppHandle) -> tauri::Result<TrayIcon> {
-    *desk(app).tray_key.lock().unwrap() = tray_key(app);
-    let mut builder = TrayIconBuilder::with_id(TRAY_ID)
-        .menu(&tray_menu(app)?)
-        .show_menu_on_left_click(false)
-        .tooltip("MyNetMeetingClient")
-        .on_menu_event(|app, event| tray_action(app, event.id.as_ref()))
-        .on_tray_icon_event(|tray, event| {
-            if let TrayIconEvent::Click { button: MouseButton::Left, button_state: MouseButtonState::Up, .. } = event {
-                show_main(tray.app_handle());
-            }
-        });
-    if let Some(icon) = app.default_window_icon() {
-        builder = builder.icon(icon.clone());
-    }
-    builder.build(app)
-}
-
 // ───────── start
 
 /// WebView2 asks the user before a page uses the camera or microphone, every start. This app's own
@@ -445,24 +252,40 @@ fn install_language_script(language: Option<&str>) -> String {
     format!("window.__MYMEET_INSTALL__ = {{ language: '{language}', token: '{token}' }};")
 }
 
-pub fn run() {
-    let minimized = std::env::args().any(|a| a == "--minimized");
-    let mut builder = tauri::Builder::default();
-    // A second start shows the running one's window. A run with its own settings folder (the tests,
-    // the document pictures) stands alone: it must never reach the user's app.
-    if std::env::var_os("MYMEET_CONFIG_DIR").is_none() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, args, _cwd| {
-            show_main(app);
-            // A meeting link given to the second start (mynetmeeting://… or https://…#code) goes to the page.
-            if let Some(link) = args.iter().skip(1).find(|a| a.contains('#') || a.starts_with("mynetmeeting:")) {
-                let _ = app.emit_to("main", "tray-command", json!({ "link": link }));
+/// Holds the lock of this copy's settings folder while it runs.
+static SLOT_LOCK: std::sync::OnceLock<std::fs::File> = std::sync::OnceLock::new();
+
+/// The first settings folder no running copy holds: the usual one, else "<it>-2", "-3", … A copy started
+/// while another runs is then a participant of its own (its own name, sign-in and WebView2 profile), not the
+/// same person twice. Returns the copy's number (1 for the usual folder).
+fn claim_slot() -> u32 {
+    let base = files::config_dir();
+    for n in 1..=64u32 {
+        let dir = if n == 1 { base.clone() } else { std::path::PathBuf::from(format!("{}-{n}", base.display())) };
+        if std::fs::create_dir_all(&dir).is_err() {
+            continue;
+        }
+        let Ok(file) = std::fs::OpenOptions::new().create(true).truncate(false).write(true).open(dir.join(".running")) else { continue };
+        if file.try_lock().is_ok() {
+            let _ = SLOT_LOCK.set(file);
+            if n > 1 {
+                // Before any thread starts: config_dir() and webview_dir() follow it from here on.
+                std::env::set_var("MYMEET_CONFIG_DIR", &dir);
             }
-        }));
+            return n;
+        }
     }
-    builder
+    1
+}
+
+pub fn run() {
+    // Every start is a program of its own (a second one is a second participant, for one): no single instance.
+    // A meeting link given to a start (mynetmeeting://… or https://…#code) opens in that start's own window.
+    let slot = claim_slot();
+    let title = if slot > 1 { format!("MyNetMeetingClient ({slot})") } else { "MyNetMeetingClient".to_string() };
+    tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .manage(AppState { language: Mutex::new("en".into()), ..Default::default() })
-        .manage(DeskState { tray: Mutex::default(), tray_key: Mutex::default(), shown_once: AtomicBool::new(false), minimized })
         .setup(move |app| {
             let handle = app.handle().clone();
             let install_language = take_install_language(&files::config_dir().join(INSTALL_LANGUAGE));
@@ -476,7 +299,7 @@ pub fn run() {
                 main = main.data_directory(dir);
             }
             let window = main
-                .title("MyNetMeetingClient")
+                .title(&title)
                 .decorations(false)
                 .shadow(true)
                 .min_inner_size(960.0, 640.0)
@@ -497,20 +320,18 @@ pub fn run() {
             // The size and place it was left with (else the size above, in the middle of the screen).
             winstate::restore(&window);
             winstate::follow(&window);
-            if !minimized {
-                let unshown = window.clone();
-                std::thread::spawn(move || {
-                    std::thread::sleep(std::time::Duration::from_secs(15));
-                    if !unshown.is_visible().unwrap_or(true) {
-                        let _ = unshown.show();
-                    }
-                });
-            }
+            let unshown = window.clone();
+            std::thread::spawn(move || {
+                std::thread::sleep(std::time::Duration::from_secs(15));
+                if !unshown.is_visible().unwrap_or(true) {
+                    let _ = unshown.show();
+                }
+            });
             let held = window.clone();
             let events_handle = handle.clone();
             window.on_window_event(move |event| match event {
                 tauri::WindowEvent::CloseRequested { api, .. } => {
-                    // Alt+F4 and the taskbar's close: the page decides (leave the meeting, keep in the tray, or exit).
+                    // Alt+F4 and the taskbar's close: the page decides (in a meeting it asks first, then exits).
                     api.prevent_close();
                     let _ = events_handle.emit_to("main", "tray-command", json!({ "command": "closeWindow" }));
                 }
@@ -518,7 +339,6 @@ pub fn run() {
                 tauri::WindowEvent::Resized(_) => hold_min_size(&held),
                 _ => {}
             });
-            build_tray(&handle)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -556,9 +376,7 @@ pub fn run() {
             slides_key,
             frontend_ready,
             show_window,
-            hide_window,
             set_language,
-            update_tray,
             app_exit,
             open_url,
             window_drag,
@@ -579,21 +397,6 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
-    #[test]
-    fn tray_menu_pictures_and_words() {
-        for name in ["meeting", "idle", "open", "settings", "newMeeting", "join", "mic", "micOff", "camera", "cameraOff", "leave", "language", "ko", "en", "check", "guide", "about", "exit"] {
-            let image = super::tray_picture(name).unwrap_or_else(|| panic!("no tray picture {name}"));
-            assert_eq!((image.width(), image.height()), (32, 32), "{name}");
-            assert!(image.rgba().chunks(4).any(|p| p[3] > 0), "{name} is empty");
-        }
-        for language in ["ko", "en"] {
-            let w = super::tray_text(language);
-            for text in [w.show, w.settings, w.new_meeting, w.join, w.mute, w.unmute, w.video_on, w.video_off, w.leave, w.language, w.guide, w.about, w.exit, w.idle] {
-                assert!(!text.trim().is_empty(), "{language}");
-            }
-        }
-    }
-
     #[test]
     fn install_language_is_read_once() {
         let dir = std::env::temp_dir().join(format!("mymeet-install-language-{}", std::process::id()));

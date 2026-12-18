@@ -105,7 +105,8 @@ export const MEET_ICONS = {
   hand: '<path d="M8 13V5.5a1.5 1.5 0 0 1 3 0V11M11 10V4a1.5 1.5 0 0 1 3 0v7M14 10V5.5a1.5 1.5 0 0 1 3 0V13"/><path d="M17 9.5a1.5 1.5 0 0 1 3 0V15a7 7 0 0 1-7 7h-1a7 7 0 0 1-5.6-2.8L3.6 16a1.6 1.6 0 0 1 2.4-2.1L8 15.5"/>',
   reaction: '<circle cx="12" cy="12" r="9"/><path d="M8 14.5a4.5 4.5 0 0 0 8 0"/><path d="M9 9.5h.01M15 9.5h.01" stroke-width="2.6"/>',
   record: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.2" fill="currentColor"/>',
-  recordStop: '<circle cx="12" cy="12" r="9"/><rect x="8.5" y="8.5" width="7" height="7" rx="1" fill="currentColor"/>',
+  // While recording the record button turns into this: a plain stop square.
+  recordStop: '<rect x="5" y="5" width="14" height="14" rx="2" fill="currentColor"/>',
   leaveCall: '<path d="M3 14.5c4.8-4.6 13.2-4.6 18 0l-2.2 2.6-3.6-1.4v-2.6a10 10 0 0 0-6.4 0v2.6l-3.6 1.4z" fill="currentColor"/>',
   endCall: '<path d="M3 13.5c4.8-4.6 13.2-4.6 18 0l-2.2 2.6-3.6-1.4v-2.6a10 10 0 0 0-6.4 0v2.6l-3.6 1.4z" fill="currentColor"/><path d="M9 21l6-6M15 21l-6-6"/>',
   meetingNew: '<rect x="2.5" y="6" width="13" height="12" rx="2.5"/><path d="M15.5 10.5l6-3.5v10l-6-3.5z"/><path d="M9 9v6M6 12h6"/>',

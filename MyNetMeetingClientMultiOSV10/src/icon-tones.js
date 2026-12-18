@@ -4,7 +4,7 @@
 export const ICON_TONES = ['blue', 'sky', 'indigo', 'purple', 'pink', 'red', 'orange', 'amber', 'yellow', 'green', 'teal', 'cyan', 'slate', 'brown'];
 
 const BY_MEANING = [
-  [/trash|delete|remove|close|exit|clear|error|danger|^x$|power|stop|bad/i, 'red'],
+  [/trash|delete|remove|close|exit|clear|error|danger|^x$|power|stop|bad|^record$/i, 'red'],
   [/^(fileNew|new|add|plus|play|run|check|ok|success|start|tutorial$)/i, 'green'],
   [/magnify|fit|search|find|filter/i, 'green'],
   [/folder|open|recent|history|clock|timer/i, 'amber'],

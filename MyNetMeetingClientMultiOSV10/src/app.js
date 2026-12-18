@@ -1197,7 +1197,6 @@ const commands = {
   welcome: { glyph: 'bulb', label: 'welcome.title', enabled: () => state.showStart, run: openWelcome },
   shortcuts: { glyph: 'keyboard', label: 'action.shortcuts', run: () => D.shortcutsPopup(app, shortcutList()) },
   exit: { glyph: 'exit', label: () => (desktop ? 'action.exit' : 'action.leavePage'), run: exitApp },
-  hide: { glyph: 'tray', label: 'action.hideToTray', enabled: () => windowed, run: () => host('hide_window') },
   installApp: { glyph: 'download', label: 'action.installApp', enabled: () => !desktop && Boolean(installPrompt), run: async () => { const p = installPrompt; installPrompt = null; await p?.prompt(); renderAll(); } },
 };
 for (const id of ['home', 'team', 'docs', 'clips', 'meeting', 'schedule', 'recordings', 'servers']) {
@@ -1242,7 +1241,7 @@ function shortcutList() {
 // ───────────────────────── menus and toolbar
 
 const MENUS = {
-  meeting: ['newMeeting', 'join', 'schedule', 'shareOnly', '-', 'accountSignIn', 'accountSignUp', 'accountPassword', 'twoStep', 'accountRoom', 'ssoSignIn', '-', 'invite', 'copyLink', 'meetingInfo', '-', 'record', 'pauseRecord', 'cloudRecord', 'serverRecord', 'saveChat', 'saveTranscript', 'summary', 'ask', '-', 'leave', 'endAll', '-', 'hide', 'exit'],
+  meeting: ['newMeeting', 'join', 'schedule', 'shareOnly', '-', 'accountSignIn', 'accountSignUp', 'accountPassword', 'twoStep', 'accountRoom', 'ssoSignIn', '-', 'invite', 'copyLink', 'meetingInfo', '-', 'record', 'pauseRecord', 'cloudRecord', 'serverRecord', 'saveChat', 'saveTranscript', 'summary', 'ask', '-', 'leave', 'endAll', '-', 'exit'],
   view: ['page:home', 'page:team', 'page:docs', 'page:clips', 'page:meeting', 'page:schedule', 'page:recordings', 'page:servers', '-', ...LAYOUT_IDS.map((id) => `layout:${id}`), 'videoOrderReset', '-', 'whiteboard', 'boards', 'captions', 'pip', 'mini', 'fullscreen', '-', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', '-', 'arrange', 'foldAll', 'unfoldAll'],
   host: ['security', 'lock', 'waitingRoom', 'admitAll', 'startWebinar', 'suspend', 'videoOrderAll', 'registrants', 'dialOut', 'interp', 'sign', 'immersive', 'mediaRoute', '-', 'muteAll', 'lowerHands', 'spotlightOff', '-', 'newPoll', 'pollExport', 'survey', 'surveyResults', 'roomsSetup', 'boardAll', '-', 'cloudRecord', 'serverRecord', 'chapter', 'live', 'summary', 'attendance', '-', 'endAll'],
   tools: ['audio', 'video', 'originalSound', 'callMe', '-', 'share', 'shareRegion', 'shareVideo', 'shareCamera', 'shareFace', 'annotate', '-', 'ask', 'sign', 'chat', 'people', 'polls', 'qa', 'rooms', 'notes', 'stats', '-', 'push', 'devices', 'discover', 'preferences'],
@@ -1851,11 +1850,6 @@ function renderAll(full = false) {
   finishScreenChange(screen);
 }
 
-function updateTray() {
-  if (!windowed) return;
-  host('update_tray', { inMeeting: session.inMeeting, title: session.inMeeting ? session.title : '', audio: session.local.audio, video: session.local.video }).catch(() => {});
-}
-
 // ───────────────────────── what the buttons in the panels and pages do (data-act)
 
 const valueId = (target) => Number(target?.dataset.value ?? 0);
@@ -2281,7 +2275,6 @@ function onSession(kind, d) {
       clips.onConnection();
       if (!session.inMeeting) later('right');
       if (!state.showStart && state.settings.page === 'servers') later('center');
-      updateTray();
       break;
     case 'phase':
       if (d.joined) {
@@ -2307,7 +2300,6 @@ function onSession(kind, d) {
         if (session.phase === 'waiting') { dropStage(); root.querySelector('#view-host').innerHTML = ''; }
       }
       later('all');
-      updateTray();
       break;
     case 'people':
       later('stage', 'left', 'bar', 'status');
@@ -2337,8 +2329,8 @@ function onSession(kind, d) {
         if (Boolean(was?.on) !== Boolean(now)) later('bar');
       }
       break;
-    case 'media': later('stage'); updateTray(); break;
-    case 'local': later('stage', 'bar', 'status', 'left'); updateTray(); break;
+    case 'media': later('stage'); break;
+    case 'local': later('stage', 'bar', 'status', 'left'); break;
     case 'speaking': later('stage', 'left'); break;
     case 'chat':
       if (rightShows('chat')) { session.unread = 0; later('right'); } else later('bar', 'right');
@@ -2738,18 +2730,16 @@ function onKey(event) {
   }
 }
 
-/** The window's close button: in a meeting it asks whether to leave (a hidden window would stay in it, seen and heard); else the app goes to the tray or exits as set. */
+/** The window's close button ends the program (there is no tray to keep it in); in a meeting it asks first. */
 async function closeRequested() {
   if (session.phase !== 'idle') {
     if (findPopup('close-meeting')) return;
-    const choice = await D.choicePopup({ kind: 'close-meeting', title: t('close.title'), message: t('close.message'), glyph: 'leaveCall', closeWhen: () => session.phase === 'idle', choices: [{ id: 'cancel', label: t('action.cancel'), glyph: 'close' }, { id: 'stay', label: t('close.stay'), glyph: 'tray' }, { id: 'leave', label: t('close.leave'), glyph: 'leaveCall', danger: true, primary: true }] });
-    if (choice === 'stay') { host('hide_window').catch(() => {}); return; }
+    const choice = await D.choicePopup({ kind: 'close-meeting', title: t('close.title'), message: t('close.message'), glyph: 'leaveCall', closeWhen: () => session.phase === 'idle', choices: [{ id: 'cancel', label: t('action.cancel'), glyph: 'close' }, { id: 'leave', label: t('close.leave'), glyph: 'leaveCall', danger: true, primary: true }] });
     if (choice !== 'leave') return;
     if (session.rec) await session.stopRecording().catch(() => {});
     session.leave();
   }
-  if (state.settings.minimizeToTray !== false) host('hide_window').catch(() => {});
-  else exitApp();
+  exitApp();
 }
 
 // ───────────────────────── start-up

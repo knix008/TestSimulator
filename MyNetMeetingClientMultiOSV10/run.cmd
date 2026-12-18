@@ -1,8 +1,10 @@
 @echo off
 rem Run MyNetMeetingClient from the sources (debug build; the first run compiles everything).
-rem   run.cmd                         the desktop app (window and tray icon)
+rem   run.cmd                         the desktop app (any number can run at once)
 rem   run.cmd --test-pattern          ... sharing a test picture instead of the screen
 rem   run.cmd server [--test-pattern] the window-less server; opens the admin console in the browser
+rem The desktop app keeps its settings in %APPDATA%\MyNetMeeting-dev (MYMEET_CONFIG_DIR to change), apart from
+rem an installed copy. Each further copy started at once takes its own folder (MyNetMeeting-dev-2, -3, ...).
 rem Needs Rust (cargo). No Node.js.
 setlocal
 cd /d "%~dp0"

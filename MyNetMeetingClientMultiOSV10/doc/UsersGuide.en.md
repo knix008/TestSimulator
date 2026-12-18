@@ -348,7 +348,7 @@ When the server uses the organization's sign-in (OpenID Connect or SAML 2.0), **
 
 **Tools → Preferences** (Ctrl+,)
 
-- **General**: language, name, font size, status bar clock, confirm leaving, close to tray (closing the window in a meeting asks whether to leave it or stay in it from the tray)
+- **General**: language, name, font size, status bar clock, confirm leaving (closing the window in a meeting asks whether to leave it and close the program)
 - **Audio**: microphone and speaker with tests, noise suppression (off, low, high), echo cancellation, automatic gain, microphone volume, push to talk
 - **Video**: camera, quality (360p, 720p, 1080p), mirror, light adjustment, touch up my appearance, video filters, background blur, dim or picture (the person's own outline is found in every frame, so the head, shoulders and hands stay and only the background changes; it learns the person and the room in the first seconds and gets sharper), **avatar** (cat, bear, fox, panda, robot, bunny: a drawn character goes out instead of the camera; its head follows where your face is in the camera and its mouth moves as you speak; the camera picture never leaves the computer)
 - **Meeting**: microphone and camera on joining, layout, people per page, hide self view and people without video, captions and their language, caption translation, Enter sends, screen sharing quality and sound, notification sounds

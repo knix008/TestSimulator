@@ -61,7 +61,6 @@ export function defaultSettings(language = 'ko') {
     page: 'home',
     bottomTab: 'log',
     rightTab: 'chat',
-    minimizeToTray: true,
     statusClock: true,
     // devices and their processing (meet/media.js)
     mic: '',

@@ -1,8 +1,8 @@
 //! MyNetMeetingClient's program. The page (src/) draws everything and runs the media (WebRTC); this
 //! side does the rest: the connection to the meeting server (net.rs: TLS with the server's certificate
 //! pinned, WebSocket, reconnecting), chat files, recordings and the app's data on disk (files.rs),
-//! remote control input (input.rs) and LAN discovery. What only a computer has (the frameless window, the
-//! tray, windows of their own, printing) is in desktop.rs; mobile.rs is the program on a phone or tablet.
+//! remote control input (input.rs) and LAN discovery. What only a computer has (the frameless window,
+//! windows of their own, printing) is in desktop.rs; mobile.rs is the program on a phone or tablet.
 
 #[cfg(desktop)]
 mod desktop;

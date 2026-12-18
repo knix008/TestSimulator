@@ -88,7 +88,24 @@ pub fn start(fake_media: bool) -> Result<()> {
     if fake_media {
         cmd.env("MYMEET_FAKE_MEDIA", "1");
     }
+    // Its own settings folder: the run from the sources does not use or change the installed copy's settings
+    // and sign-ins. MYMEET_CONFIG_DIR given by the caller wins.
+    if std::env::var_os("MYMEET_CONFIG_DIR").is_none() {
+        let dir = dev_config_dir();
+        println!("Settings of this run: {}", dir.display());
+        cmd.env("MYMEET_CONFIG_DIR", dir);
+    }
     util::run(&mut cmd)
+}
+
+/// The run from the sources keeps its settings here, apart from the installed app's.
+fn dev_config_dir() -> PathBuf {
+    let base = std::env::var_os("APPDATA")
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("XDG_CONFIG_HOME").map(PathBuf::from))
+        .or_else(|| std::env::var_os("HOME").map(|h| PathBuf::from(h).join(".config")))
+        .unwrap_or_else(std::env::temp_dir);
+    base.join("MyNetMeeting-dev")
 }
 
 /// The meeting server (../MyNetMeetingServerMultiOSV10, built there) with these pages as its web client, on port 47800.
