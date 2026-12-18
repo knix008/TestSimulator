@@ -1,25 +1,59 @@
 # MyOmniDocs — User's Guide
 
-The full guide is in two languages:
+The full guide and a step-by-step tutorial are in two languages:
 
-- English: [doc/UsersGuide.en.md](doc/UsersGuide.en.md)
-- 한국어: [doc/UsersGuide.md](doc/UsersGuide.md)
+| | English | 한국어 |
+|---|---|---|
+| User's guide | [doc/UsersGuide.en.md](doc/UsersGuide.en.md) | [doc/UsersGuide.md](doc/UsersGuide.md) |
+| Tutorial | [doc/Tutorial.en.md](doc/Tutorial.en.md) | [doc/Tutorial.md](doc/Tutorial.md) |
 
-Inside the app, **Help → User's guide** (F1) shows it in a window of its own. The window has a contents list, a text size control and a language switch, and the guide can be printed from it.
+Inside the app, **Help → User guide** (F1) shows the guide in a window of its own. The window has a contents list, a text size control and a language switch, and the guide can be printed from it.
 
 ## First steps
 
-1. **Start.** The start page offers new documents, files to open, recent documents and templates. Choosing any of them moves the window in 3D to the editor.
-2. **Open a file.** Use **File → Open** (Ctrl+O) or drag a file onto the window. MyOmniDocs opens:
-   - Word (`.docx`, `.doc`), `.rtf` and OpenDocument;
-   - Pages;
-   - HTML, Markdown and text;
-   - CSV, Excel (`.xlsx`, `.xls`) and `.ods`;
-   - PowerPoint (`.pptx`, `.ppt`) and `.odp`;
-   - EPUB and pictures.
-3. **Write and format.** The format bar holds the style, the font and the size. The right panel holds everything else about the selected text, paragraph, table, picture or page.
-4. **Save.** Ctrl+S keeps the document's format. `.mdoc`, MyOmniDocs's own format, keeps everything. **File → Export** writes Word, OpenDocument, RTF, HTML, Markdown, text, EPUB or PDF.
-5. **Review.** Turn on track changes (Ctrl+Shift+E) and add comments (Ctrl+Alt+M). Accept or reject the changes in the Review panel.
+1. **Start.** The start page offers new documents of every kind, files to open, recent files and templates (documents, spreadsheets and presentations). Choosing any of them moves the window in 3D to the editor.
+2. **Open a file.** Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file opens in a tab, in the editor that fits it:
+   - documents (DOCX, DOC, HWP, HWPX, OpenDocument text, RTF, HTML, Markdown, text, EPUB) in the word processor;
+   - spreadsheets (XLSX, XLS, OpenDocument spreadsheets, CSV, TSV) in the spreadsheet editor;
+   - presentations (PPTX, PPT, OpenDocument presentations) in the presentation editor;
+   - PDF files in the PDF editor.
+3. **Make a new one.** In a document, **File → New document** (Ctrl+N), or **File → New of another kind → New spreadsheet**, **New presentation** or **New PDF**. In the other editors, **File → New document** holds the same four, and Ctrl+N makes a new file of the same kind (a new document when a PDF is open).
+4. **Save.** Ctrl+S keeps the file's format. **File → Save as…** chooses another one, and **File → Export as** writes a copy in another format, or PDF. A file read in a format MyOmniDocs cannot write back is saved in the editor's own format (`.mdoc`, `.xlsx`, `.pptx`) the first time.
+
+The menus, the toolbar and the side panels change with the editor of the active tab. **Undo**, **Copy**, **Find**, **Print…** and zoom work the same in every editor.
+
+## Documents
+
+- **Write and format.** The format bar holds the style, the font and the size. The right panel holds everything else about the selected text, paragraph, table, picture or page.
+- **Insert.** The **Insert** menu has tables, pictures, shapes, equations, symbols, links, footnotes, comments, captions and a table of contents.
+- **Review.** Turn on **Track changes** (Ctrl+Shift+E) and add a **Comment** (Ctrl+Alt+M). Accept or reject the changes in the Review panel.
+- **Save.** `.mdoc`, MyOmniDocs's own format, keeps everything. **File → Export as** writes DOCX, OpenDocument text, HWPX, HWP, RTF, a document template, HTML, Markdown, text, EPUB or PDF.
+
+## Spreadsheets
+
+- **Type and calculate.** Type into a cell; start with `=` for a formula. **Formulas → Insert function** lists every function with its description, and **AutoSum** (Alt+=) adds a sum.
+- **Format.** **Format** holds number formats, fonts, borders, alignment, merging, row height and column width, and **Conditional formatting**.
+- **Data.** **Data** has **Sort ascending**, **Sort descending**, **Custom sort…**, **Filter** (Ctrl+Shift+L), **Data validation…** and the **Name manager…**.
+- **Charts.** Select the data and choose **Insert → Chart…**.
+- **View.** **View → Freeze panes** keeps the headings in view.
+- **Save.** XLSX, OpenDocument spreadsheet, CSV or TSV; **File → Export as** also writes HTML or PDF.
+
+## Presentations
+
+- **Slides.** **Insert → New slide** (Ctrl+M) adds a slide; **New slide with layout** picks one of nine layouts.
+- **Content.** The **Insert** menu has text boxes, shapes, lines, arrows, pictures, tables, charts, links and slide numbers.
+- **Design.** **Design → Theme** changes the colors and fonts of every slide; the background, the slide size and the layout are in the same menu.
+- **Movement.** **Slide show → Transition** and **Animation** open their panels.
+- **Show.** **Slide show → Slide show from beginning** (F5) or **Slide show from current slide** (Shift+F5). Esc ends the show.
+- **Save.** PPTX, OpenDocument presentation, slide show (`.ppsx`) or presentation template (`.potx`); **File → Export as** also writes PDF.
+
+## PDF
+
+- **Read.** Scroll the pages, select and copy text, and find words with Ctrl+F. The left panel shows the pages and the bookmarks.
+- **Annotate.** The **Annotate** menu has **Highlight**, **Underline**, **Strikethrough**, **Squiggly underline**, **Sticky note**, **Text box**, **Pen**, shapes, **Stamp**, **Redact** and **Eraser**.
+- **Pages.** The **Pages** menu inserts, duplicates, deletes, rotates, moves and crops pages, and adds a watermark or page numbers.
+- **Tools.** **Merge PDFs…**, **Split PDF…**, **Extract pages…**, **Convert to editable document**, **Export as text (.txt)…** and **Export page as picture…**.
+- **New PDF** makes a PDF from pictures.
 
 ## Changing the screen change
 
@@ -48,4 +82,4 @@ There are 13 kinds:
 
 - **Help → Keyboard shortcuts** lists every shortcut.
 - Hover over any toolbar button for its name and shortcut.
-- **Settings → Reset** brings every setting back to its default.
+- **Settings → Reset to defaults** brings every setting back to its default.

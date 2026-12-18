@@ -47,6 +47,11 @@ import { applyFont, applyTheme, resolveTheme, randomThemeId, customFrom } from '
 import { loadSettings, storeSettings, ANIMATIONS, PAPERS, loadRecent, storeRecent, withRecent } from './domain/settings.js';
 import * as native from './platform/native.js';
 import { tauriApi } from './platform/tauriapi.js';
+import { sheetKind } from './sheet/sheetui.js';
+import { slideKind } from './slide/slideui.js';
+import { pdfKind, imagePage } from './pdf/pdfui.js';
+import { typeOfName } from './office/common.js';
+import { SLIDE_CSS, slideHtml, fitText, prepareShapes } from './slide/render.js';
 
 const appIconUrl = 'assets/icon-256.png';
 // buildinfo.js (written by `cargo xtask` next to index.html) carries the version from src-tauri/Cargo.toml.
@@ -87,9 +92,14 @@ let lastRange = null;
 let typingTimer = 0;
 
 const activeDoc = () => state.docs.find((doc) => doc.id === state.activeId) ?? null;
+// Word documents have a DocView (`view`); spreadsheets, presentations and PDFs an editor of their kind.
 const view = () => activeDoc()?.view ?? null;
-const onDoc = () => !state.showStart && Boolean(activeDoc());
-const isDirty = (doc) => Boolean(doc) && doc.history.at !== doc.savedSerial;
+const onDoc = () => !state.showStart && Boolean(view());
+const officeDoc = () => { const doc = activeDoc(); return !state.showStart && doc?.editor ? doc : null; };
+const onAny = () => !state.showStart && Boolean(activeDoc());
+const wordDocs = () => state.docs.filter((doc) => doc.view);
+const docEl = (doc) => doc.view?.el ?? doc.editor?.el;
+const isDirty = (doc) => Boolean(doc) && (doc.editor ? Boolean(doc.editor.dirty) : doc.history.at !== doc.savedSerial);
 const isDark = () => resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme).dark;
 const lang = () => getLanguage();
 const samePath = (a, b) => String(a).replace(/\\/g, '/').toLowerCase() === String(b).replace(/\\/g, '/').toLowerCase();
@@ -104,11 +114,11 @@ function updateSettings(patch, { quiet = false } = {}) {
   if (patch.language && patch.language !== before.language) { setLanguage(s.language); native.setBackendLanguage(s.language); loadTemplates(); }
   if ('theme' in patch || 'customTheme' in patch) applyTheme(resolveTheme(s.theme, prefersDark(), s.customTheme));
   if ('fontFamily' in patch || 'fontSize' in patch || 'fontWeight' in patch || 'fontStyle' in patch) applyFont(s);
-  if ('zoom' in patch) for (const doc of state.docs) doc.view.setZoom(s.zoom);
-  if ('view' in patch) for (const doc of state.docs) doc.view.setView(s.view);
-  if ('spellcheck' in patch) for (const doc of state.docs) { doc.view.body.spellcheck = s.spellcheck; doc.view.notes.spellcheck = s.spellcheck; }
+  if ('zoom' in patch) for (const doc of wordDocs()) doc.view.setZoom(s.zoom);
+  if ('view' in patch) for (const doc of wordDocs()) doc.view.setView(s.view);
+  if ('spellcheck' in patch) for (const doc of wordDocs()) { doc.view.body.spellcheck = s.spellcheck; doc.view.notes.spellcheck = s.spellcheck; }
   if ('showMarks' in patch) root.classList.toggle('show-marks', s.showMarks);
-  if ('tocLeader' in patch) for (const doc of state.docs) updateTocs(doc.view);
+  if ('tocLeader' in patch) for (const doc of wordDocs()) updateTocs(doc.view);
   if ('language' in patch || 'theme' in patch || 'fontSize' in patch || 'fontFamily' in patch) { renderShell(); return; }
   // The start page's cards shown or hidden: it is drawn again.
   const cardsChanged = ['startShowTransition', 'startShowBackground', 'startShowRecent', 'startRecentCount'].some((key) => key in patch && patch[key] !== before[key]);
@@ -331,8 +341,8 @@ async function addDocument(model, options) {
   const doc = makeDoc({ ...options, model, parts });
   // Citations and the bibliography in the editor's words (the saved file has the entries only).
   if (await refreshCitations(doc.view, doc)) doc.history = new History(doc.view.snapshot(null));
-  const blank = state.docs.length === 1 && !state.docs[0].path && !isDirty(state.docs[0]) && state.docs[0].history.steps.length === 1 && options.path ? state.docs[0] : null;
   state.docs.push(doc);
+  const blank = blankToReplace(doc, options);
   if (blank) removeDoc(blank);
   await activate(doc);
   return doc;
@@ -345,17 +355,37 @@ async function activate(doc) {
   state.activeId = doc?.id ?? null;
   state.object = null;
   lastRange = null;
-  for (const other of state.docs) other.view.el.hidden = other !== doc || state.showStart;
+  for (const other of state.docs) docEl(other).hidden = other !== doc || state.showStart;
+  syncBars();
   if (state.showStart && doc) await showEditor();
   else {
-    doc?.view.layout();
+    layoutDoc(doc);
     renderAll();
   }
-  if (doc && !state.showStart) requestAnimationFrame(() => { doc.view.body.focus({ preventScroll: true }); });
+  if (doc && !state.showStart) requestAnimationFrame(() => focusDoc(doc));
+}
+
+function layoutDoc(doc) {
+  if (!doc) return;
+  if (doc.view) doc.view.layout(); else doc.editor.layout?.();
+}
+
+function focusDoc(doc) {
+  if (!doc) return;
+  if (doc.view) doc.view.body.focus({ preventScroll: true }); else doc.editor.focus?.();
+}
+
+/** An untouched empty document (the first tab) is replaced by a file opened after it. */
+function blankToReplace(added, options) {
+  if (!options.path || state.docs.length !== 2) return null;
+  const first = state.docs[0];
+  if (first === added || first.path || isDirty(first)) return null;
+  if (first.view ? first.history.steps.length !== 1 : first.editor.canUndo?.()) return null;
+  return first;
 }
 
 function removeDoc(doc) {
-  doc.view.destroy();
+  if (doc.view) doc.view.destroy(); else doc.editor.destroy();
   state.docs = state.docs.filter((d) => d !== doc);
 }
 
@@ -398,13 +428,16 @@ async function pasteAsNew() {
   return newDocument(model);
 }
 
-const SAVABLE = { mdoc: 'mdoc', docx: 'docx', odt: 'odt', rtf: 'rtf', html: 'html', markdown: 'md', text: 'txt', epub: 'epub' };
+const SAVABLE = { mdoc: 'mdoc', docx: 'docx', odt: 'odt', hwpx: 'hwpx', hwp: 'hwp', rtf: 'rtf', html: 'html', markdown: 'md', text: 'txt', epub: 'epub' };
 
 /** Opens a file ({ path } or { file }): a document in a tab, or (already open) that tab. */
 async function openFile(file) {
   const open = state.docs.find((d) => d.path && !d.web && file.path && !file.file && samePath(d.path, file.path));
   if (open) { await activate(open); return open; }
   if (native.isPicture(file.path) && onDoc()) return insertPictureFile(file);
+  if (native.isPicture(file.path) && activeEditorOf('slide')) { activeEditorOf('slide').insertImage(await native.readPictureUrl(file)); return null; }
+  const type = typeOfName(file.path ?? file.file?.name);
+  if (type !== 'word') return openOfficeFile(type, file);
   const result = await busy(t('notice.opening', { name: native.baseName(file.path) }), () => native.openDocument(file));
   const ext = native.extOf(result.path);
   const format = SAVABLE[result.kind] && !(result.kind === 'docx' && ext !== 'docx') ? SAVABLE[result.kind] : null;
@@ -418,11 +451,11 @@ async function openFile(file) {
 async function openWithDialog() {
   const files = await native.chooseFiles([
     { name: t('filter.documents'), extensions: native.OPEN_EXTENSIONS },
-    { name: 'MyOmniDocs (.mdoc)', extensions: ['mdoc'] },
-    { name: 'Word', extensions: ['docx', 'docm', 'dotx', 'doc', 'rtf'] },
-    { name: 'OpenDocument / Pages', extensions: ['odt', 'ott', 'ods', 'odp', 'pages'] },
-    { name: 'Excel / PowerPoint', extensions: ['xlsx', 'xlsm', 'xls', 'pptx', 'ppsx', 'ppt'] },
-    { name: 'Markdown / HTML / Text / CSV', extensions: ['md', 'markdown', 'html', 'htm', 'xhtml', 'txt', 'text', 'csv', 'tsv', 'json'] },
+    { name: t('filter.word'), extensions: ['mdoc', 'docx', 'docm', 'dotx', 'doc', 'odt', 'ott', 'hwp', 'hwpx', 'rtf', 'pages'] },
+    { name: t('filter.sheet'), extensions: ['xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'csv', 'tsv'] },
+    { name: t('filter.slide'), extensions: ['pptx', 'pptm', 'ppsx', 'potx', 'ppt', 'odp'] },
+    { name: 'PDF', extensions: ['pdf'] },
+    { name: t('filter.text'), extensions: ['md', 'markdown', 'html', 'htm', 'xhtml', 'txt', 'text', 'json', 'epub'] },
     { name: t('filter.all'), extensions: ['*'] },
   ]);
   for (const file of files) await openFile(file).catch(showError);
@@ -460,6 +493,8 @@ const FORMAT_FILTERS = () => [
   { id: 'mdoc', name: t('format.mdoc'), extensions: ['mdoc'] },
   { id: 'docx', name: t('format.docx'), extensions: ['docx'] },
   { id: 'odt', name: t('format.odt'), extensions: ['odt'] },
+  { id: 'hwpx', name: t('format.hwpx'), extensions: ['hwpx'] },
+  { id: 'hwp', name: t('format.hwp'), extensions: ['hwp'] },
   { id: 'rtf', name: t('format.rtf'), extensions: ['rtf'] },
   { id: 'html', name: t('format.html'), extensions: ['html'] },
   { id: 'md', name: t('format.md'), extensions: ['md'] },
@@ -472,6 +507,7 @@ const stemOf = (name) => String(name).replace(/\.[^.]+$/, '');
 
 async function saveDocument(doc, { as = false, format: wanted = null, copy = false } = {}) {
   if (!doc) return false;
+  if (doc.editor) return saveOffice(doc, { as, format: wanted, copy });
   const model = await modelOf(doc);
   let format = wanted ?? (as ? state.settings.saveFormat : doc.format);
   let target = null;
@@ -512,6 +548,355 @@ async function saveAll() {
   return true;
 }
 
+// ───────────────────────── spreadsheets, presentations and PDFs
+
+// Each kind (sheet/sheetui.js, slide/slideui.js, pdf/pdfui.js) brings its commands, menus, bars,
+// panels and status; its editor draws the document. Made in boot(), when the app's API exists.
+const kinds = {};
+const panelStates = {};
+const NEW_NAMES = { word: 'doc.untitled', sheet: 'sheet.untitled', slide: 'slide.untitledDeck', pdf: 'pdf.untitled' };
+const TYPE_EXT = { word: 'mdoc', sheet: 'xlsx', slide: 'pptx', pdf: 'pdf' };
+
+const activeEditorOf = (type) => { const doc = officeDoc(); return doc && doc.type === type ? doc.editor : null; };
+const activeKind = () => kinds[officeDoc()?.type] ?? null;
+
+function panelState(type, defaults) {
+  panelStates[type] ??= { ...defaults };
+  return panelStates[type];
+}
+
+function untitledOf(type) {
+  const used = new Set(state.docs.map((d) => d.name));
+  for (let n = 1; ; n += 1) {
+    const name = `${t(NEW_NAMES[type])} ${n}`;
+    if (!used.has(name)) return name;
+  }
+}
+
+let officeTimer = 0;
+/** After a change or a move in an office editor: tabs and title now, panels and status a moment later. */
+function officeRefresh(editor, what = '') {
+  const doc = activeDoc();
+  if (!doc || doc.editor !== editor) { renderTabs(); return; }
+  renderToolbarState();
+  renderFormatState();
+  if (what === 'slides' || what === 'slide' || what === 'page') renderLeftPanel();
+  clearTimeout(officeTimer);
+  officeTimer = setTimeout(() => {
+    if (activeDoc() !== doc) return;
+    if (doc.type === 'sheet' && what === 'selection') { kinds.sheet.afterSelection?.(editor); kinds.sheet.updateStats?.(editor).then(() => renderStatus()); }
+    if (!['caret', 'mode'].includes(what)) { renderLeftPanel(); renderRightPanel(); renderBottom(); }
+    renderStatus();
+  }, what === 'caret' ? 200 : 80);
+}
+
+function officeCtx(kind) {
+  return {
+    ...kind.hooks,
+    core: native.core,
+    lang,
+    notify,
+    showError,
+    run,
+    author: authorName,
+    fromBase64: native.fromBase64,
+    writeText: (text, html) => native.clipboardWrite(text, html ?? '').catch(() => navigator.clipboard?.writeText(text)),
+    openLink: (href) => followLink(href),
+    invalidInput: (message) => alertDialog({ title: t('sheet.invalidTitle'), message: message || t('sheet.invalidMessage'), error: true }),
+    insertPictureFile: (file) => kinds.sheet.hooks.insertPicture?.(file),
+    changed: (editor) => { updateTitle(); renderTabs(); officeRefresh(editor, 'change'); },
+    refresh: (editor, what) => officeRefresh(editor, what),
+  };
+}
+
+/** A document of an office kind in a new tab (`data` is what its core made: Book, Pres or Doc). */
+async function addOfficeDocument(type, data, { name, path = null, format = null, web = false, handle = null }) {
+  const kind = kinds[type];
+  await kind.ensure?.();
+  const host = root.querySelector('#doc-host');
+  const editor = kind.create(host, officeCtx(kind), data);
+  editor.el.hidden = true;
+  const doc = { id: nextId++, type, name, path, format, web, handle, kind: type, editor, savedSerial: 0, typingDirty: false };
+  state.docs.push(doc);
+  const blank = blankToReplace(doc, { path });
+  if (blank) removeDoc(blank);
+  await activate(doc);
+  return doc;
+}
+
+const OFFICE_FORMATS = { sheet: ['xlsx', 'ods', 'csv', 'tsv'], slide: ['pptx', 'odp', 'ppsx', 'potx'], pdf: ['pdf'] };
+
+async function openOfficeFile(type, file) {
+  const name = native.baseName(file.path ?? file.file?.name);
+  const data = await busy(t('notice.opening', { name }), () => native.readBase64(file));
+  const ext = native.extOf(name);
+  const format = OFFICE_FORMATS[type].includes(ext) ? ext : null;
+  let model;
+  if (type === 'sheet') model = await native.core('sheet.open', { name, data });
+  else if (type === 'slide') model = await native.core('slide.import', { name, data });
+  else model = await openPdfData(name, data);
+  if (!model) return null;
+  const doc = await addOfficeDocument(type, model, { name, path: file.path ?? name, format, web: Boolean(file.file || file.handle), handle: file.handle ?? null });
+  remember(doc);
+  notify(format ? 'success' : 'info', format ? t('notice.opened', { name }) : t('notice.convertedOnSave', { name }));
+  return doc;
+}
+
+/** A PDF from base64; asks for the password of a locked file (null when cancelled). */
+async function openPdfData(name, data) {
+  let password;
+  for (let tries = 0; tries < 4; tries += 1) {
+    try {
+      return await native.core('pdf.open', { name, data, password });
+    } catch (error) {
+      if (!/password/i.test(String(error?.message ?? error))) throw error;
+      const v = await formDialog({ title: t('pdf.passwordTitle'), icon: 'lock', fields: [{ id: 'password', label: tries ? t('pdf.passwordWrong') : t('pdf.password'), icon: 'lock', type: 'password', value: '', autofocus: true }] });
+      if (!v) return null;
+      password = v.password;
+    }
+  }
+  return null;
+}
+
+/** A base64 file made by a command (extract, split, merge): opened in a new tab, not saved yet. */
+async function openOfficeBytes(name, data) {
+  const type = typeOfName(name);
+  if (type === 'pdf') { const model = await openPdfData(name, data); return model ? addOfficeDocument('pdf', model, { name }) : null; }
+  if (type === 'sheet') return addOfficeDocument('sheet', await native.core('sheet.open', { name, data }), { name });
+  if (type === 'slide') return addOfficeDocument('slide', await native.core('slide.import', { name, data }), { name });
+  return addDocument(await native.core('import', { name, data }), { name, format: null });
+}
+
+async function newOffice(type, { template = null } = {}) {
+  if (type === 'word') return newDocument();
+  if (type === 'sheet') {
+    const book = template ? await native.core('sheet.template', { id: template, lang: lang() }) : await native.core('sheet.new', { lang: lang() });
+    const info = template ? (state.sheetTemplates ?? []).find((x) => x.id === template) : null;
+    return addOfficeDocument('sheet', book, { name: info?.name ?? untitledOf('sheet'), format: 'xlsx' });
+  }
+  if (type === 'slide') {
+    const pres = template ? await native.core('slide.template', { id: template, lang: lang() }) : await native.core('slide.new', { lang: lang() });
+    pres.meta = { ...(pres.meta ?? {}), author: pres.meta?.author || authorName() };
+    const info = template ? (await kinds.slide.templates()).find((x) => x.id === template) : null;
+    return addOfficeDocument('slide', pres, { name: info?.name ?? untitledOf('slide'), format: 'pptx' });
+  }
+  // PDF: one made from pictures.
+  const files = await native.chooseFiles([{ name: t('filter.pictures'), extensions: ['png', 'jpg', 'jpeg'] }]);
+  if (!files.length) return null;
+  const pages = [];
+  for (const file of files) pages.push(await imagePage(await fileObject(file)));
+  const data = await native.core('pdf.fromImages', { pages });
+  const doc = await openOfficeBytes(`${untitledOf('pdf')}.pdf`, data);
+  if (doc?.editor) doc.editor.dirty = true;
+  return doc;
+}
+
+/** A chosen file as a File object (the desktop gives a path). */
+async function fileObject(file) {
+  if (file.file) return file.file;
+  const data = await native.readBase64(file);
+  const name = native.baseName(file.path);
+  return new File([native.fromBase64(data)], name, { type: native.pictureMime(name) });
+}
+
+async function choosePicture() {
+  const [file] = await native.chooseFiles([{ name: t('filter.pictures'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'] }], { multiple: false });
+  return file ? fileObject(file) : null;
+}
+
+async function chooseOfficeFiles(extensions, multiple = true) {
+  const files = await native.chooseFiles([{ name: extensions.join(', ').toUpperCase(), extensions }], { multiple });
+  const out = [];
+  for (const file of files) out.push({ name: native.baseName(file.path), data: await native.readBase64(file) });
+  return out;
+}
+
+async function saveOffice(doc, { as = false, format: wanted = null, copy = false } = {}) {
+  const kind = kinds[doc.type];
+  let format = wanted ?? (as ? null : doc.format);
+  let target = null;
+  if (!as && !wanted && doc.format) {
+    if (doc.path && !doc.web) target = { path: doc.path };
+    else if (doc.web && doc.handle) target = { handle: doc.handle, name: doc.name };
+  }
+  if (!target) {
+    format ||= kind.defaultFormat;
+    const filters = kind.formats.map((f) => ({ id: f.id, name: t(f.key, null, f.name), extensions: f.extensions }));
+    const first = filters.find((f) => f.id === format) ?? filters[0];
+    const suggested = `${stemOf(doc.name)}.${first.extensions[0]}`;
+    if (desktop) {
+      const dir = doc.path && !doc.web ? native.dirOf(doc.path) : '';
+      const path = await native.chooseSavePath(dir ? `${dir}${dir.includes('\\') ? '\\' : '/'}${suggested}` : suggested, [first, ...filters.filter((f) => f !== first)]);
+      if (!path) return false;
+      format = filters.find((f) => f.extensions.includes(native.extOf(path)))?.id ?? format;
+      target = { path };
+    } else target = { name: suggested };
+  }
+  const saved = await busy(t('notice.saving', { name: doc.name }), async () => native.writeBase64(target, await doc.editor.bytes(format), format));
+  if (!saved) return false;
+  if (copy || !OFFICE_FORMATS[doc.type].includes(format)) { notify('success', t('notice.exported', { name: saved.name })); return true; }
+  doc.path = saved.path;
+  doc.name = saved.name;
+  doc.handle = saved.handle ?? doc.handle;
+  doc.format = format;
+  doc.web = !desktop;
+  doc.editor.dirty = false;
+  remember(doc);
+  notify('success', ['csv', 'tsv'].includes(format) ? t('notice.savedLossy', { name: doc.name }) : t('notice.saved', { name: doc.name }));
+  renderAll();
+  return true;
+}
+
+/** Printing (and PDF) of a spreadsheet, a presentation or a PDF: their pages as HTML for the print window. */
+async function printOffice(doc) {
+  const kind = kinds[doc.type];
+  const e = doc.editor;
+  if (doc.type === 'sheet') {
+    const html = new TextDecoder().decode(native.fromBase64(await e.bytes('html')));
+    await openPrint({ kind: 'document', html, title: doc.name, page: { width: 297, height: 210, margins: [12, 10, 12, 10] } });
+    return;
+  }
+  const pages = await busy(t('notice.preparingPrint'), () => kind.printPages(e));
+  let width = 297; let height = 210;
+  if (doc.type === 'slide') { width = (e.pres.width / 72) * 25.4; height = (e.pres.height / 72) * 25.4; }
+  else { const p = e.doc.pages[0]; if (p) { width = (p.width / 72) * 25.4; height = (p.height / 72) * 25.4; } }
+  const css = `${SLIDE_CSS} html, body { margin: 0; background: #fff; } section { break-after: page; display: flex; align-items: center; justify-content: center; width: 100%; height: ${(height - 0.6).toFixed(2)}mm; overflow: hidden; } section:last-child { break-after: auto; } .print-slide-box, .print-pdf-page { width: 100%; max-height: 100%; position: relative; } .print-slide-box > .sp-slide { transform-origin: 0 0; } .print-pdf-page img { width: 100%; height: 100%; object-fit: contain; display: block; } .print-notes { white-space: pre-wrap; font: 11pt sans-serif; padding: 6mm; }`;
+  // The slides were drawn 1000 px wide: each scales to the page's width.
+  const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${pages.join('')}<script>0</script></body></html>`
+    .replace('<script>0</script>', '');
+  const scaled = html.replace(/<div class="sp-slide" style="width:1000px;/g, `<div class="sp-slide" style="zoom:calc(${(width / 25.4 * 96).toFixed(2)} / 1000);width:1000px;`);
+  await openPrint({ kind: 'document', html: scaled, title: doc.name, page: { width, height, margins: [0, 0, 0, 0] } });
+}
+
+/** Find (and replace) in a spreadsheet, a presentation or a PDF: the matches go to the bottom panel. */
+async function officeFind(replace = false) {
+  const doc = officeDoc();
+  if (!doc) return;
+  const kind = kinds[doc.type];
+  const fields = [
+    { id: 'query', label: t('find.find'), icon: 'search', value: state.find.query, autofocus: true },
+    ...(replace && doc.type !== 'pdf' ? [{ id: 'replace', label: t('find.replaceWith'), icon: 'replace', value: state.find.replace }] : []),
+    { id: 'caseSensitive', label: t('find.matchCase'), icon: 'caseChange', type: 'checkbox', value: state.find.caseSensitive },
+    { id: 'wholeWord', label: t('find.wholeWord'), icon: 'textTool', type: 'checkbox', value: state.find.wholeWord },
+  ];
+  const v = await formDialog({ title: t(replace ? 'cmd.replace' : 'cmd.find'), icon: replace ? 'replace' : 'search', fields });
+  if (!v?.query) return;
+  Object.assign(state.find, { query: v.query, replace: v.replace ?? state.find.replace, caseSensitive: Boolean(v.caseSensitive), wholeWord: Boolean(v.wholeWord) });
+  const opts = { caseSensitive: state.find.caseSensitive, wholeWord: state.find.wholeWord, regex: false };
+  if (replace && doc.type === 'slide') { const n = kind.replaceAll(v.query, v.replace ?? '', opts); notify('success', t('find.replaced', { n })); return; }
+  if (replace && doc.type === 'sheet') {
+    const delta = await native.core('sheet.replace', { id: doc.editor.id, query: v.query, replacement: v.replace ?? '', matchCase: opts.caseSensitive, wholeCell: opts.wholeWord });
+    doc.editor.merge?.(delta);
+    doc.editor.dirty = true;
+    notify('success', t('find.replaced', { n: delta?.count ?? delta?.cells?.length ?? 0 }));
+    officeRefresh(doc.editor, 'change');
+    return;
+  }
+  const found = await kind.find(v.query, opts);
+  notify(found.length ? 'info' : 'warning', found.length ? t('find.count', { n: found.length }) : t('find.none'));
+  updateSettings({ bottomOpen: true }, { quiet: true });
+}
+
+/** Paste from the Edit menu: the clipboard read through the OS (keys go to the editors' own paste). */
+async function officePaste() {
+  const doc = officeDoc();
+  let clip;
+  try { clip = await readClipboard(); } catch { notify('warning', t('notice.pasteKeys')); return; }
+  if (doc.type === 'sheet') await doc.editor.pasteText(clip.text, clip.html);
+  else if (doc.type === 'slide') await doc.editor.paste({ html: clip.html, text: clip.text, image: clip.picture });
+}
+
+/** The commands Undo, Copy, Find, Print, Zoom… go to the active spreadsheet, presentation or PDF. */
+function routeGenericCommands() {
+  const Z = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
+  const zoomOf = (e) => (e.type === 'pdf' ? e.zoom : e.type === 'sheet' ? e.zoom : (e.zoomPercent?.() ?? 100) / 100);
+  const stepZoom = (e, dir) => { const now = zoomOf(e); const next = dir > 0 ? Z.find((z) => z > now + 0.001) ?? 4 : [...Z].reverse().find((z) => z < now - 0.001) ?? 0.25; e.setZoom(next); renderZoom(); renderStatus(); };
+  const routes = {
+    undo: { run: (e) => e.undo(), enabled: (e) => e.canUndo() },
+    redo: { run: (e) => e.redo(), enabled: (e) => e.canRedo() },
+    cut: { run: (e) => e.copy?.(true), enabled: (e) => e.type !== 'pdf' },
+    copy: { run: (e) => e.copy?.(false) },
+    paste: { run: () => officePaste(), enabled: (e) => e.type !== 'pdf' },
+    pasteText: { run: () => officePaste(), enabled: (e) => e.type !== 'pdf' },
+    selectAll: { run: (e) => e.selectAll?.() },
+    find: { run: () => officeFind(false) },
+    replace: { run: () => officeFind(true), enabled: (e) => e.type !== 'pdf' },
+    findNext: { run: (e) => e.showFound?.(e.foundIndex + 1), enabled: (e) => e.type === 'pdf' },
+    findPrev: { run: (e) => e.showFound?.(e.foundIndex - 1), enabled: (e) => e.type === 'pdf' },
+    goToPage: { run: () => run('pdf.goToPage'), enabled: (e) => e.type === 'pdf' },
+    print: { run: () => printOffice(officeDoc()) },
+    exportPdf: { run: () => printOffice(officeDoc()) },
+    zoomIn: { run: (e) => stepZoom(e, 1) },
+    zoomOut: { run: (e) => stepZoom(e, -1) },
+    zoom100: { run: (e) => { e.setZoom(1); renderZoom(); renderStatus(); } },
+    fitWidth: { run: (e) => { if (e.type === 'pdf') e.setZoom('width'); else if (e.type === 'slide') e.setZoom(0); else e.setZoom(1); renderZoom(); } },
+    fitPage: { run: (e) => { if (e.type === 'pdf') e.setZoom('page'); else if (e.type === 'slide') e.setZoom(0); renderZoom(); } },
+  };
+  for (const [id, route] of Object.entries(routes)) {
+    const command = commands[id];
+    const wordRun = command.run;
+    const wordEnabled = command.enabled;
+    command.run = (anchor) => { const doc = officeDoc(); return doc ? route.run(doc.editor, anchor) : wordRun(anchor); };
+    command.enabled = () => { const doc = officeDoc(); if (doc) return route.enabled ? route.enabled(doc.editor) : true; return wordEnabled ? wordEnabled() : true; };
+  }
+}
+
+/** The tool bar and the format bar are the active kind's: drawn again when the kind changes. */
+function syncBars() {
+  const type = state.showStart ? state.barType : (activeDoc()?.type ?? 'word');
+  if (type === state.barType) return;
+  state.barType = type;
+  if (!root.querySelector('#toolbar')) return;
+  renderToolbar();
+  renderFormatbar();
+  root.dataset.docType = type;
+}
+
+function initKinds() {
+  const officeApp = {
+    activeEditor: activeEditorOf,
+    panelState,
+    run,
+    menuItems,
+    notify,
+    anchor: (id) => toolbarAnchor(id),
+    choosePicture,
+    chooseFile: async (extensions) => (await chooseOfficeFiles(extensions, false))[0] ?? null,
+    chooseFiles: (extensions) => chooseOfficeFiles(extensions, true),
+    chooseFolder: async () => null,
+    openBytes: (name, data) => openOfficeBytes(name, data),
+    saveBytesAs: (name, data, filters) => native.saveBytes(native.fromBase64(data), name, filters?.[0]?.name ?? 'File', native.extOf(name)),
+    saveAs: (format) => saveDocument(activeDoc(), { format, copy: true }),
+    newWordFromText: async (name, pages) => newDocument(await native.core('import', { name: 'pdf.txt', data: native.toBase64(new TextEncoder().encode(pages.join('\n\n'))) }), stemOf(name)),
+    activeName: () => activeDoc()?.name ?? '',
+    core: native.core,
+    author: authorName,
+    readText: async () => (await readClipboard().catch(() => ({ text: '' }))).text,
+    openLink: (href) => followLink(href),
+    refresh: () => renderChrome(),
+    renderPanels: (side) => { if (!side || side === 'left') renderLeftPanel(); if (!side || side === 'right') renderRightPanel(); if (!side || side === 'bottom') renderBottom(); },
+    showPanel: (side) => updateSettings({ [`${side}Open`]: true }, { quiet: true }),
+    setSelect,
+    fonts: fontList,
+  };
+  kinds.sheet = sheetKind(officeApp);
+  kinds.slide = slideKind(officeApp);
+  kinds.pdf = pdfKind(officeApp);
+  kinds.sheet.hooks.insertPicture = (file) => import('./sheet/sheetui.js').then((m) => m.insertPicture(activeEditorOf('sheet'), file));
+  for (const kind of Object.values(kinds)) Object.assign(commands, kind.commands);
+  Object.assign(commands, {
+    newWord: C('cmd.newWord', 'wordFile', () => newDocument(), { key: 'Ctrl+N' }),
+    newSheet: C('cmd.newSheet', 'sheetFile', () => newOffice('sheet')),
+    newSlide: C('cmd.newSlide', 'slideFile', () => newOffice('slide')),
+    newPdf: C('cmd.newPdf', 'pdfFile', () => newOffice('pdf')),
+    newMenu: C('cmd.new', 'fileNew', (anchor) => showMenu(menuItems(['newWord', 'newSheet', 'newSlide', 'newPdf']), anchor ?? root.querySelector('.tab-add') ?? toolbarAnchor('new'))),
+  });
+  commands.new.run = () => { const doc = officeDoc(); return doc ? newOffice(doc.type === 'pdf' ? 'word' : doc.type) : newDocument(); };
+  routeGenericCommands();
+  shortcutList = null;
+  document.head.insertAdjacentHTML('beforeend', `<style data-slide-css>${SLIDE_CSS}</style>`);
+}
+
 async function confirmClose(doc) {
   flushTyping();
   if (!isDirty(doc)) return true;
@@ -549,7 +934,7 @@ async function requestExit() {
 const SESSION_KEY = 'myomnidocs.session';
 function saveSession() {
   if (!state.settings.restoreSession) { store?.removeItem(SESSION_KEY); return; }
-  const docs = state.docs.filter((doc) => doc.path && !doc.web && !isDirty(doc)).map((doc) => ({ path: doc.path }));
+  const docs = state.docs.filter((doc) => doc.path && !doc.web && !isDirty(doc) && doc.format).map((doc) => ({ path: doc.path }));
   try { store?.setItem(SESSION_KEY, JSON.stringify({ docs, active: activeDoc()?.path ?? null })); } catch { /* full */ }
 }
 
@@ -1645,6 +2030,8 @@ const commands = {
   saveAll: C('cmd.saveAll', 'saveAll', () => saveAll(), { enabled: () => state.docs.length > 0 }),
   exportDocx: C('cmd.exportDocx', 'wordFile', () => saveDocument(activeDoc(), { format: 'docx', copy: true }), { enabled: () => Boolean(activeDoc()) }),
   exportOdt: C('cmd.exportOdt', 'wordFile', () => saveDocument(activeDoc(), { format: 'odt', copy: true }), { enabled: () => Boolean(activeDoc()) }),
+  exportHwpx: C('cmd.exportHwpx', 'wordFile', () => saveDocument(activeDoc(), { format: 'hwpx', copy: true }), { enabled: () => Boolean(view()) }),
+  exportHwp: C('cmd.exportHwp', 'wordFile', () => saveDocument(activeDoc(), { format: 'hwp', copy: true }), { enabled: () => Boolean(view()) }),
   exportRtf: C('cmd.exportRtf', 'textFile', () => saveDocument(activeDoc(), { format: 'rtf', copy: true }), { enabled: () => Boolean(activeDoc()) }),
   exportHtml: C('cmd.exportHtml', 'htmlFile', () => saveDocument(activeDoc(), { format: 'html', copy: true }), { enabled: () => Boolean(activeDoc()) }),
   exportMd: C('cmd.exportMd', 'mdFile', () => saveDocument(activeDoc(), { format: 'md', copy: true }), { enabled: () => Boolean(activeDoc()) }),
@@ -1823,6 +2210,7 @@ const commands = {
   language: C('cmd.language', 'globe', () => updateSettings({ language: lang() === 'ko' ? 'en' : 'ko' }), { key: 'Ctrl+Shift+K' }),
   // help
   userGuide: C('cmd.userGuide', 'userGuide', () => native.openGuideWindow(t('cmd.userGuide')), { key: 'F1' }),
+  tutorial: C('cmd.tutorial', 'tutorial', () => native.openGuideWindow(t('cmd.tutorial'), 'tutorial')),
   shortcuts: C('cmd.shortcuts', 'keyboard', () => openShortcuts(appApi)),
   about: C('cmd.about', 'info', () => openAbout(appApi)),
 };
@@ -1916,7 +2304,45 @@ function menuItems(ids) {
 
 const MENU_ICONS = { file: 'file', edit: 'edit', insert: 'iconInsert', format: 'font', table: 'table', review: 'trackChanges', view: 'eye', help: 'question' };
 
+/** The menu bar's menus: the word processor's, or the active kind's between File and Help. */
+function menuIcons() {
+  const kind = activeKind();
+  return kind ? { file: 'file', ...kind.menuIcons, help: 'question' } : MENU_ICONS;
+}
+
 function menus() {
+  const kind = activeKind();
+  if (kind) return officeMenus(kind);
+  return wordMenus();
+}
+
+function recentMenuItems() {
+  return state.recent.length
+    ? [...state.recent.slice(0, 15).map((item) => ({ label: native.baseName(item.path), icon: fileIcon(item.path), tip: item.path, run: () => openRecent(item.path).catch(showError) })), 'sep', { label: t('recent.clear'), icon: 'clearHistory', danger: true, run: () => { state.recent = []; storeRecent(store, []); renderAll(); } }]
+    : [{ label: t('recent.empty'), icon: 'info', disabled: true }];
+}
+
+function officeMenus(kind) {
+  const doc = officeDoc();
+  const exportItems = kind.formats.map((f) => ({ label: t(f.key, null, f.name), icon: fileIcon(`x.${f.extensions[0]}`), run: () => saveDocument(doc, { format: f.id, copy: true }).catch(showError) }));
+  const own = kind.menus(menuItems);
+  return {
+    file: [
+      { label: t('start.new'), icon: 'fileNew', items: menuItems(['newWord', 'newSheet', 'newSlide', 'newPdf']) },
+      ...menuItems(['open']),
+      { label: t('cmd.openRecent'), icon: 'recent', items: recentMenuItems() },
+      ...menuItems(['sep', 'save', 'saveAs', 'saveAll']),
+      { label: t('submenu.export'), icon: 'exportFile', items: [...exportItems, 'sep', ...menuItems(['exportPdf'])] },
+      ...menuItems(['sep', 'print', 'sep']),
+      { label: t('submenu.close'), icon: 'close', items: menuItems(['closeTab', 'closeAll', 'sep', 'home']) },
+      ...menuItems(['exit']),
+    ],
+    ...own,
+    help: menuItems(['userGuide', 'tutorial', 'shortcuts', 'sep', 'about']),
+  };
+}
+
+function wordMenus() {
   const recentItems = state.recent.length
     ? [...state.recent.slice(0, 15).map((item) => ({ label: native.baseName(item.path), icon: fileIcon(item.path), tip: item.path, run: () => openRecent(item.path).catch(showError) })), 'sep', { label: t('recent.clear'), icon: 'clearHistory', danger: true, run: () => { state.recent = []; storeRecent(store, []); renderAll(); } }]
     : [{ label: t('recent.empty'), icon: 'info', disabled: true }];
@@ -1925,11 +2351,12 @@ function menus() {
   return {
     file: [
       ...menuItems(['new']),
+      { label: t('cmd.newOther'), icon: 'fileNew', items: menuItems(['newSheet', 'newSlide', 'newPdf']) },
       { label: t('cmd.newFromTemplate'), icon: 'template', items: templateItems.length ? templateItems : [{ label: t('start.loadingTemplates'), disabled: true }] },
       ...menuItems(['pasteNew', 'sep', 'open']),
       { label: t('cmd.openRecent'), icon: 'recent', items: recentItems },
       ...menuItems(['sep', 'save', 'saveAs', 'saveAll']),
-      { label: t('submenu.export'), icon: 'exportFile', items: menuItems(['exportDocx', 'exportOdt', 'exportRtf', 'exportDotx', 'sep', 'exportHtml', 'exportMd', 'exportTxt', 'exportEpub', 'sep', 'exportPdf']) },
+      { label: t('submenu.export'), icon: 'exportFile', items: menuItems(['exportDocx', 'exportOdt', 'exportHwpx', 'exportHwp', 'exportRtf', 'exportDotx', 'sep', 'exportHtml', 'exportMd', 'exportTxt', 'exportEpub', 'sep', 'exportPdf']) },
       ...menuItems(['sep', 'print', 'docProps', 'sep']),
       { label: t('submenu.close'), icon: 'close', items: menuItems(['closeTab', 'closeAll', 'sep', 'home']) },
       ...menuItems(['exit']),
@@ -1978,7 +2405,7 @@ function menus() {
       { label: `${t('cmd.themeMenu')}…`, icon: 'palette', run: () => themeMenu() },
       ...menuItems(['language', 'sep', 'home']),
     ],
-    help: menuItems(['userGuide', 'shortcuts', 'sep', 'about']),
+    help: menuItems(['userGuide', 'tutorial', 'shortcuts', 'sep', 'about']),
   };
 }
 
@@ -1998,7 +2425,8 @@ const GRIP_DOTS = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" c
 
 function renderShell() {
   closeThemePicker();
-  const hosts = state.docs.map((doc) => doc.view.el);
+  const hosts = state.docs.map(docEl);
+  state.barType = state.showStart ? state.barType : (activeDoc()?.type ?? 'word');
   root.innerHTML = `
     <nav id="menubar" role="menubar"></nav>
     <div id="toolbar" role="toolbar"></div>
@@ -2031,7 +2459,7 @@ function renderShell() {
   renderFormatbar();
   if (state.showStart) startPageShown = false;
   renderAll();
-  for (const doc of state.docs) if (!doc.view.el.hidden) doc.view.layout();
+  for (const doc of state.docs) if (!docEl(doc).hidden) layoutDoc(doc);
 }
 
 /** Everything but the start page (which is drawn again only when it must be). */
@@ -2040,7 +2468,7 @@ function renderChrome() {
   root.classList.toggle('left-closed', !s.leftOpen || state.focusMode);
   root.classList.toggle('right-closed', !s.rightOpen || state.focusMode);
   root.classList.toggle('no-status', !s.showStatusBar);
-  root.classList.toggle('no-ruler', !s.showRuler || s.view === 'web');
+  root.classList.toggle('no-ruler', !s.showRuler || s.view === 'web' || Boolean(officeDoc()));
   root.classList.toggle('focus-mode', state.focusMode);
   root.style.setProperty('--left-width', `${s.leftWidth}px`);
   root.style.setProperty('--right-width', `${s.rightWidth}px`);
@@ -2066,7 +2494,8 @@ function renderAll() {
     root.querySelector('#start-page').hidden = !onStart;
     root.querySelector('#main-view').hidden = onStart;
   }
-  for (const doc of state.docs) doc.view.el.hidden = doc !== activeDoc() || onStart;
+  for (const doc of state.docs) docEl(doc).hidden = doc !== activeDoc() || onStart;
+  if (!onStart) syncBars();
   renderChrome();
   if (onStart) renderStartPage(); else if (!state.transitioning) stopStartPage();
   startPageShown = onStart;
@@ -2074,6 +2503,8 @@ function renderAll() {
 
 function updateTitle() {
   const doc = state.showStart ? null : activeDoc();
+  const nameBox = root.querySelector('.titlebar-doc');
+  if (nameBox && doc) nameBox.classList.toggle('dirty', isDirty(doc) || doc.typingDirty);
   native.setWindowTitle(doc ? `${isDirty(doc) || doc.typingDirty ? '● ' : ''}${doc.name} — MyOmniDocs` : `MyOmniDocs v${VERSION}`);
 }
 
@@ -2087,16 +2518,19 @@ function renderMenubar() {
   const panelButton = (id) => `<button class="titlebar-button ${commands[id].checked() ? 'active' : ''}" data-command="${id}" aria-pressed="${commands[id].checked()}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(commands[id].icon)}</button>`;
   const panels = onStart ? '' : `<div class="titlebar-panels" role="group" aria-label="${escapeHtml(t('panel.panels'))}">${['leftPanel', 'bottomPanel', 'rightPanel'].map(panelButton).join('')}</div>`;
   const open = menuKey();
-  menubar.innerHTML = brand + home + Object.keys(MENU_ICONS).map((name) => `
-    <button class="menubar-item ${open === name ? 'open' : ''}" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${escapeHtml(t(`menu.${name}`))}">${icon(MENU_ICONS[name])}<span>${escapeHtml(t(`menu.${name}`))}</span></button>`).join('')
-    + `<div class="menubar-drag" data-window-drag></div>${panels}${controls}`;
+  const icons = menuIcons();
+  const doc = onStart ? null : activeDoc();
+  const docName = doc ? `<span class="titlebar-doc ${isDirty(doc) || doc.typingDirty ? 'dirty' : ''}" data-window-drag title="${escapeHtml(doc.path ?? doc.name)}">${icon(fileIcon(doc.path ?? `${doc.name}.${TYPE_EXT[doc.type ?? 'word']}`), 'icon tiny')}<span class="titlebar-doc-name" data-window-drag>${escapeHtml(doc.name)}</span><span class="titlebar-doc-dirty" aria-hidden="true">●</span></span>` : '';
+  menubar.innerHTML = brand + home + Object.keys(icons).map((name) => `
+    <button class="menubar-item ${open === name ? 'open' : ''}" data-menu="${name}" role="menuitem" aria-haspopup="true" title="${escapeHtml(t(`menu.${name}`))}">${icon(icons[name])}<span>${escapeHtml(t(`menu.${name}`))}</span></button>`).join('')
+    + `${docName}<div class="menubar-drag" data-window-drag></div>${panels}${controls}`;
 }
 
 function openMenubarMenu(name) {
   const button = root.querySelector(`[data-menu="${name}"]`);
   if (!button) return;
   rememberRange();
-  const names = Object.keys(MENU_ICONS);
+  const names = Object.keys(menuIcons());
   showMenu(menus()[name], button, {
     key: name,
     onClose: () => root.querySelectorAll('.menubar-item.open').forEach((el) => el.classList.remove('open')),
@@ -2145,7 +2579,7 @@ function renderToolbar() {
     return toolButton(id);
   };
   toolbar.innerHTML = `<div class="toolbar-inner">
-    <div class="toolbar-left">${TOOLBAR.map((group) => `<div class="tool-group">${group.map(button).join('')}</div>`).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
+    <div class="toolbar-left">${(activeKind()?.toolbar ?? TOOLBAR).map((group) => `<div class="tool-group">${group.map(button).join('')}</div>`).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
     <span class="grow"></span>
     <div class="toolbar-right tool-group">${TOOLBAR_RIGHT.map(button).join('')}</div>
   </div>`;
@@ -2155,6 +2589,14 @@ function renderToolbar() {
 /** The format bar: paragraph style, font, size, marks, colours, alignment, lists, indents, spacing. */
 function renderFormatbar() {
   const bar = root.querySelector('#formatbar');
+  const kind = activeKind();
+  if (kind) {
+    const group = (ids) => `<div class="tool-group">${ids.map((id) => toolButton(id)).join('')}</div>`;
+    const split = (id, arrowOnly = false, mainId = null) => `<span class="split-button color-split">${toolButton(mainId ?? id)}<button class="tool-button split-arrow" data-command="${id}" data-menu-only="1" title="${escapeHtml(t(commands[id].label))}" aria-label="${escapeHtml(t(commands[id].label))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
+    kind.renderFormatbar(bar, { tip: commandTip, group, split });
+    updateMinimumWidth();
+    return;
+  }
   const fonts = fontList();
   const styleOptions = fmt.PARAGRAPH_STYLES.map((s) => `<option value="${s}" data-icon="${s.startsWith('h') ? 'heading' : s === 'p' ? 'paragraphMark' : 'styles'}">${escapeHtml(t(`style.${s}`))}</option>`).join('');
   const fontOptions = fonts.map((f) => `<option value="${escapeHtml(f)}" data-font="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join('');
@@ -2214,6 +2656,8 @@ function renderToolbarState() {
 function renderFormatState() {
   const bar = root.querySelector('#formatbar');
   if (!bar) return;
+  const kind = activeKind();
+  if (kind) { kind.formatbarState(bar); renderToolbarState(); return; }
   for (const el of bar.querySelectorAll('select, input')) el.disabled = !onDoc();
   if (!onDoc() || !lastRange) { renderToolbarState(); return; }
   const r = fmt.editableRoot(lastRange.startContainer);
@@ -2243,9 +2687,10 @@ function setSelect(select, value) {
 
 function renderZoom() {
   const input = root.querySelector('#zoom-value');
-  if (input && document.activeElement !== input) input.value = onDoc() ? `${Math.round(state.settings.zoom * 100)}%` : '—';
+  const percent = officeDoc() ? Math.round(officeDoc().editor.zoomPercent?.() ?? (officeDoc().editor.zoom ?? 1) * 100) : Math.round(state.settings.zoom * 100);
+  if (input && document.activeElement !== input) input.value = onAny() ? `${percent}%` : '—';
   const status = root.querySelector('[data-status-zoom]');
-  if (status) status.textContent = `${Math.round(state.settings.zoom * 100)}%`;
+  if (status) status.textContent = `${percent}%`;
 }
 
 /** The window can never be so narrow that toolbar buttons or menus are hidden. */
@@ -2260,9 +2705,9 @@ function updateMinimumWidth() {
     const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 30;
     const width = Math.ceil(Math.max(menusWidth, widthOf('#toolbar .toolbar-left') + widthOf('#toolbar .toolbar-right') + pad, widthOf('#formatbar .toolbar-left') + pad));
     if (Math.abs(width - state.minWidth) < 1) return;
-    state.minWidth = width;
     document.documentElement.style.setProperty('--min-width', `${width}px`);
-    native.setMinimumSize(width, 600);
+    state.minWidth = width;
+    native.setMinimumSize(width, 600).then((applied) => { if (applied === false && state.minWidth === width) state.minWidth = 0; });
   });
 }
 
@@ -2271,11 +2716,11 @@ function updateMinimumWidth() {
 function renderTabs() {
   const host = root.querySelector('#tabs');
   if (!host) return;
-  host.innerHTML = `<div class="tab-strip" role="tablist">${state.docs.map((doc) => `<div class="tab ${doc.id === state.activeId ? 'active' : ''} ${isDirty(doc) || doc.typingDirty ? 'dirty' : ''}" data-tab="${doc.id}" role="tab" aria-selected="${doc.id === state.activeId}" title="${escapeHtml(doc.path ?? doc.name)}">${icon(fileIcon(doc.path ?? `${doc.name}.mdoc`), 'icon tiny')}<span class="tab-name">${escapeHtml(doc.name)}</span><span class="tab-dirty">●</span><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('cmd.closeTab'))}" aria-label="${escapeHtml(t('cmd.closeTab'))}">${icon('close')}</button></div>`).join('')}</div>
+  host.innerHTML = `<div class="tab-strip" role="tablist">${state.docs.map((doc) => `<div class="tab ${doc.id === state.activeId ? 'active' : ''} ${isDirty(doc) || doc.typingDirty ? 'dirty' : ''}" data-tab="${doc.id}" role="tab" aria-selected="${doc.id === state.activeId}" title="${escapeHtml(doc.path ?? doc.name)}">${icon(fileIcon(doc.path ?? `${doc.name}.${TYPE_EXT[doc.type ?? 'word']}`), 'icon tiny')}<span class="tab-name">${escapeHtml(doc.name)}</span><span class="tab-dirty">●</span><button class="tab-close" data-tab-close="${doc.id}" title="${escapeHtml(t('cmd.closeTab'))}" aria-label="${escapeHtml(t('cmd.closeTab'))}">${icon('close')}</button></div>`).join('')}</div>
     <span class="tab-tools">
       <button class="tab-scroll" data-tab-scroll="-1" title="${escapeHtml(t('tip.tabsLeft'))}" aria-label="${escapeHtml(t('tip.tabsLeft'))}">${icon('chevronLeft')}</button>
       <button class="tab-scroll" data-tab-scroll="1" title="${escapeHtml(t('tip.tabsRight'))}" aria-label="${escapeHtml(t('tip.tabsRight'))}">${icon('chevronRight')}</button>
-      <button class="tab-add" data-command="new" title="${escapeHtml(commandTip('new'))}" aria-label="${escapeHtml(t('cmd.new'))}">${icon('plus')}</button>
+      <button class="tab-add" data-command="newMenu" title="${escapeHtml(t('tip.newMenu'))}" aria-label="${escapeHtml(t('cmd.new'))}">${icon('plus')}</button>
     </span>`;
   const strip = host.querySelector('.tab-strip');
   strip.addEventListener('scroll', () => updateTabScroll(host), { passive: true });
@@ -2386,6 +2831,8 @@ function revealElement(el) {
 function renderBottom() {
   const host = root.querySelector('#bottom-panel');
   if (!host || (state.showStart && !state.transitioning)) return;
+  const kind = activeKind();
+  if (kind) { const memo = rememberOfficeFocus(host); kind.renderBottom(host, state.settings.bottomOpen); restoreOfficeFocus(host, memo); return; }
   renderBottomPanel(appApi, host);
 }
 
@@ -2406,6 +2853,8 @@ function restorePanelFocus(host, memo) {
 function renderLeftPanel() {
   const host = root.querySelector('#left-panel');
   if (!host || (state.showStart && !state.transitioning)) return;
+  const kind = activeKind();
+  if (kind) { const memo = rememberOfficeFocus(host); kind.renderLeft(host, state.settings.leftOpen && !state.focusMode); restoreOfficeFocus(host, memo); return; }
   const memo = rememberPanelFocus(host);
   renderNavigator(appApi, host);
   restorePanelFocus(host, memo);
@@ -2414,6 +2863,18 @@ function renderLeftPanel() {
 function renderRightPanel() {
   const host = root.querySelector('#right-panel');
   if (!host || (state.showStart && !state.transitioning)) return;
+  const kind = activeKind();
+  if (kind) {
+    const active = document.activeElement;
+    if (active && host.contains(active) && active.matches('input[type="text"], input[type="number"], input:not([type]), textarea')) return;
+    const memo = rememberOfficeFocus(host);
+    const scroll = host.querySelector('.panel-body')?.scrollTop ?? 0;
+    kind.renderRight(host, state.settings.rightOpen && !state.focusMode);
+    const body = host.querySelector('.panel-body');
+    if (body) body.scrollTop = scroll;
+    restoreOfficeFocus(host, memo);
+    return;
+  }
   const active = document.activeElement;
   // Typing in a field of the panel: only the values change, the field keeps its text.
   if (active && host.contains(active) && active.matches('input[type="text"], input:not([type]), textarea')) { refreshInspectorValues(appApi, host); return; }
@@ -2423,6 +2884,36 @@ function renderRightPanel() {
   const body = host.querySelector('.panel-body');
   if (body) body.scrollTop = scroll;
   restorePanelFocus(host, memo);
+}
+
+function rememberOfficeFocus(host) {
+  const el = document.activeElement;
+  if (!el || !host.contains(el) || !el.dataset.f) return null;
+  return { key: el.dataset.f, start: el.selectionStart, end: el.selectionEnd };
+}
+function restoreOfficeFocus(host, memo) {
+  if (!memo) return;
+  const el = host.querySelector(`[data-f="${CSS.escape(memo.key)}"]`);
+  if (!el) return;
+  el.focus({ preventScroll: true });
+  try { if (memo.start !== null && memo.start !== undefined) el.setSelectionRange(memo.start, memo.end); } catch { /* not text */ }
+}
+
+/** Clicks in the panels of a spreadsheet, presentation or PDF: tabs, fold, actions, segments. */
+function officePanelClick(event) {
+  const kind = activeKind();
+  const target = event.target;
+  const open = target.closest('[data-panel-open]');
+  if (open) { const [side, tab] = open.dataset.panelOpen.split(':'); panelStates[officeDoc().type][side] = tab; updateSettings({ [`${side}Open`]: true }, { quiet: true }); return true; }
+  const tab = target.closest('[data-panel-tab]');
+  if (tab) { const [side, id] = tab.dataset.panelTab.split(':'); panelStates[officeDoc().type][side] = id; if (side === 'bottom' && !state.settings.bottomOpen) updateSettings({ bottomOpen: true }, { quiet: true }); else ({ left: renderLeftPanel, right: renderRightPanel, bottom: renderBottom })[side](); return true; }
+  const fold = target.closest('[data-panel-fold]');
+  if (fold) { const side = fold.dataset.panelFold; updateSettings({ [`${side}Open`]: !state.settings[`${side}Open`] }, { quiet: true }); return true; }
+  const segment = target.closest('[data-seg]');
+  if (segment) { kind.onSeg(segment.dataset.seg, segment.dataset.value); return true; }
+  const act = target.closest('[data-act]');
+  if (act) { Promise.resolve(kind.onAct(act.dataset.act)).catch(showError); return true; }
+  return false;
 }
 
 function openPanel(side, tab) {
@@ -2448,6 +2939,7 @@ function renderStatus() {
   const doc = state.showStart ? null : activeDoc();
   const v = doc?.view;
   const words = v ? countWords(v) : 0;
+  if (doc?.editor) { renderOfficeStatus(bar, doc); return; }
   const notice = state.notice ? `<span class="status-notice ${state.notice.kind}">${icon(state.notice.kind === 'error' ? 'error' : state.notice.kind === 'warning' ? 'warning' : state.notice.kind === 'success' ? 'check' : 'info')}<span>${escapeHtml(state.notice.text)}</span></span>` : '';
   const items = doc ? [
     `<button class="status-item" data-status-page data-command="goToPage" title="${escapeHtml(commandTip('goToPage'))}">${icon('pagesPanel')}<span>${escapeHtml(t('status.page', { n: v.currentPage() + 1, total: v.pages }))}</span></button>`,
@@ -2462,6 +2954,16 @@ function renderStatus() {
     <span class="status-views">${['viewPrint', 'viewWeb', 'focusMode'].map((id) => `<button class="status-item ${commands[id].checked() ? 'active' : ''}" data-command="${id}" title="${escapeHtml(commandTip(id))}" aria-label="${escapeHtml(t(commands[id].label))}">${icon(commands[id].icon)}</button>`).join('')}</span>
     <span class="stepper status-zoom"><button class="stepper-button" data-command="zoomOut" title="${escapeHtml(commandTip('zoomOut'))}" aria-label="${escapeHtml(t('cmd.zoomOut'))}">${icon('minus')}</button><button class="stepper-value status-zoom-value" data-command="zoom100" data-status-zoom title="${escapeHtml(commandTip('zoom100'))}">${Math.round(state.settings.zoom * 100)}%</button><button class="stepper-button" data-command="zoomIn" title="${escapeHtml(commandTip('zoomIn'))}" aria-label="${escapeHtml(t('cmd.zoomIn'))}">${icon('plus')}</button></span>` : '<span class="grow"></span>';
   bar.innerHTML = `${items}${notice}${right}<span class="status-grip-space"></span>`;
+}
+
+function renderOfficeStatus(bar, doc) {
+  const notice = state.notice ? `<span class="status-notice ${state.notice.kind}">${icon(state.notice.kind === 'error' ? 'error' : state.notice.kind === 'warning' ? 'warning' : state.notice.kind === 'success' ? 'check' : 'info')}<span>${escapeHtml(state.notice.text)}</span></span>` : '';
+  const kind = kinds[doc.type];
+  const fmtLabel = `<span class="status-item" title="${escapeHtml(t('tip.format'))}">${icon(fileIcon(doc.path ?? `x.${TYPE_EXT[doc.type]}`))}<span>${escapeHtml((doc.format ?? TYPE_EXT[doc.type]).toUpperCase())}</span></span>`;
+  const modified = isDirty(doc) ? `<span class="status-item modified">${icon('edit')}<span>${escapeHtml(t('status.modified'))}</span></span>` : '';
+  const percent = Math.round(doc.editor.zoomPercent?.() ?? (doc.editor.zoom ?? 1) * 100);
+  bar.innerHTML = `${kind.status(doc.editor)}${fmtLabel}${modified}${notice}<span class="grow"></span>
+    <span class="stepper status-zoom"><button class="stepper-button" data-command="zoomOut" title="${escapeHtml(commandTip('zoomOut'))}" aria-label="${escapeHtml(t('cmd.zoomOut'))}">${icon('minus')}</button><button class="stepper-value status-zoom-value" data-command="zoom100" data-status-zoom title="${escapeHtml(commandTip('zoom100'))}">${percent}%</button><button class="stepper-button" data-command="zoomIn" title="${escapeHtml(commandTip('zoomIn'))}" aria-label="${escapeHtml(t('cmd.zoomIn'))}">${icon('plus')}</button></span><span class="status-grip-space"></span>`;
 }
 
 function countWords(v) {
@@ -2479,7 +2981,73 @@ async function loadTemplates() {
     console.error(error);
     state.templates = [];
   }
+  try {
+    state.sheetTemplates = await native.core('sheet.templates', { lang: lang() });
+  } catch {
+    state.sheetTemplates = [];
+  }
+  try {
+    state.slideTemplates = await kinds.slide.templates(true);
+  } catch (error) {
+    console.error(error);
+    state.slideTemplates = [];
+  }
   if (state.showStart) renderStartPage();
+}
+
+/** Draws each presentation template's first slide into its start page tile (cached per language). */
+const slideThumbs = new Map();
+async function drawSlideThumbs(host) {
+  for (const el of host.querySelectorAll('[data-slide-thumb]')) {
+    const id = el.dataset.slideThumb;
+    const key = `${lang()}:${id}`;
+    try {
+      if (!slideThumbs.has(key)) {
+        const pres = await native.core('slide.template', { id, lang: lang() });
+        await prepareShapes({ slides: pres.slides.slice(0, 1) }).catch(() => {});
+        slideThumbs.set(key, slideHtml(pres, pres.slides[0], 132));
+      }
+      if (!el.isConnected) return;
+      el.innerHTML = slideThumbs.get(key);
+      fitText(el);
+    } catch (error) { console.error(error); }
+  }
+}
+
+/** The top-left of each spreadsheet template, drawn small: cell text, fills and bold, at its column widths. */
+const sheetThumbs = new Map();
+function sheetThumbHtml(book, width = 132, height = 74) {
+  const sheet = book.sheets[0];
+  const scale = 0.36;
+  const cells = new Map((sheet.cells ?? []).map((c) => [`${c.r}:${c.c}`, c]));
+  const colW = (c) => (sheet.colWidths?.[c] ?? sheet.defaultColWidth ?? 72) * scale;
+  const rowH = (r) => (sheet.rowHeights?.[r] ?? sheet.defaultRowHeight ?? 22) * scale;
+  const cols = []; for (let c = 0, x = 0; x < width && c < 30; x += colW(c), c += 1) cols.push(c);
+  const rows = []; for (let r = 0, y = 0; y < height && r < 40; y += rowH(r), r += 1) rows.push(r);
+  const td = (r, c) => {
+    const cell = cells.get(`${r}:${c}`);
+    const st = (cell && book.styles?.[cell.s ?? 0]) || {};
+    const text = cell ? String(cell.d ?? (typeof cell.v === 'object' && cell.v ? cell.v.e : cell.v ?? '')) : '';
+    const css = [`width:${colW(c).toFixed(1)}px`, st.fill ? `background:${st.fill}` : '', st.bold ? 'font-weight:700' : '', (cell?.dColor ?? st.color) ? `color:${cell?.dColor ?? st.color}` : '',
+      st.size ? `font-size:${Math.min(9, st.size * scale * 1.33).toFixed(1)}px` : '', cell?.k === 'n' ? 'text-align:right' : st.hAlign === 'center' ? 'text-align:center' : ''].filter(Boolean).join(';');
+    return `<td style="${css}">${escapeHtml(text)}</td>`;
+  };
+  return `<table class="sheet-thumb-grid">${rows.map((r) => `<tr style="height:${rowH(r).toFixed(1)}px">${cols.map((c) => td(r, c)).join('')}</tr>`).join('')}</table>`;
+}
+async function drawSheetThumbs(host) {
+  for (const el of host.querySelectorAll('[data-sheet-thumb]')) {
+    const id = el.dataset.sheetThumb;
+    const key = `${lang()}:${id}`;
+    try {
+      if (!sheetThumbs.has(key)) {
+        const book = await native.core('sheet.template', { id, lang: lang() });
+        native.core('sheet.close', { id: book.id }).catch(() => {});
+        sheetThumbs.set(key, sheetThumbHtml(book));
+      }
+      if (!el.isConnected) return;
+      el.innerHTML = sheetThumbs.get(key);
+    } catch (error) { console.error(error); }
+  }
 }
 
 function renderStartPage() {
@@ -2494,6 +3062,8 @@ function renderStartPage() {
     onSave: (layout) => { state.settings.startLayout = layout; storeSettings(store, state.settings); },
   });
   host.querySelector('.start-scroll').scrollTop = scrollTop;
+  drawSlideThumbs(host);
+  drawSheetThumbs(host);
   const bg = host.querySelector('.start-bg');
   startBackground?.destroy();
   if (state.settings.startShowBackground !== false) {
@@ -2541,7 +3111,7 @@ async function showEditor() {
   start.hidden = false;
   try {
     renderAll();
-    activeDoc().view.layout();
+    layoutDoc(activeDoc());
     await play(root.querySelector('#workspace'), start, main, transitionOptions());
   } finally {
     state.transitioning = false;
@@ -2549,8 +3119,8 @@ async function showEditor() {
   start.hidden = true;
   stopStartPage();
   renderAll();
-  activeDoc()?.view.layout();
-  activeDoc()?.view.body.focus({ preventScroll: true });
+  layoutDoc(activeDoc());
+  focusDoc(activeDoc());
   updateMinimumWidth();
 }
 
@@ -2592,6 +3162,11 @@ async function onStartAction(target) {
   switch (target.dataset.start) {
     case 'open': return openWithDialog();
     case 'new': return newDocument();
+    case 'new-sheet': return newOffice('sheet');
+    case 'new-slide': return newOffice('slide');
+    case 'new-pdf': return newOffice('pdf');
+    case 'slide-template': return newOffice('slide', { template: value });
+    case 'sheet-template': return newOffice('sheet', { template: value });
     case 'paste-new': return pasteAsNew();
     case 'template': return newFromTemplate(value);
     case 'open-recent': return openRecent(value);
@@ -2606,6 +3181,7 @@ async function onStartAction(target) {
     case 'exit': return run('exit');
     case 'shortcuts': return run('shortcuts');
     case 'guide': return run('userGuide');
+    case 'tutorial': return run('tutorial');
     case 'animation': updateSettings({ animation: value, backgroundKind: 'animated' }, { quiet: true }); return notify('info', t('notice.animation', { name: t(`animation.${value}`) }));
     case 'shuffle': {
       const others = ANIMATIONS.filter((kind) => kind !== state.settings.animation);
@@ -2626,7 +3202,8 @@ async function onStartAction(target) {
 
 // ───────────────────────── keys
 
-const SHORTCUTS = Object.entries(commands).filter(([, c]) => c.key && c.key !== 'Alt+F4').map(([id, c]) => [id, c.key]);
+let shortcutList = null;
+const shortcuts = () => (shortcutList ??= Object.entries(commands).filter(([, c]) => c.key && c.key !== 'Alt+F4').map(([id, c]) => [id, c.key]));
 
 function keyOf(event) {
   const parts = [];
@@ -2688,11 +3265,15 @@ function handleShortcut(event) {
     event.preventDefault();
     return true;
   }
-  const hit = SHORTCUTS.find(([, k]) => k === key);
-  if (!hit) return false;
-  const [id] = hit;
+  // Several commands share a key (Ctrl+B in the word processor, the spreadsheet, the slides): the one that is usable now.
+  const hits = shortcuts().filter(([, k]) => k === key);
+  if (!hits.length) return false;
+  const [id] = hits.find(([cid]) => commandEnabled(cid)) ?? hits[0];
   // In fields of the panels, the text keys stay the field's.
   if (event.target.closest?.('input, textarea, select') && ['undo', 'redo', 'cut', 'copy', 'paste', 'selectAll'].includes(id)) return false;
+  // The office editors take copy, cut and paste from the page's own events.
+  if (officeDoc() && ['cut', 'copy', 'paste'].includes(id)) return false;
+  if (officeDoc()?.editor.editing && ['selectAll'].includes(id)) return false;
   event.preventDefault();
   if (commandEnabled(id)) run(id);
   return true;
@@ -2719,16 +3300,17 @@ function wireEvents() {
     if (tab) { activate(state.docs.find((doc) => doc.id === Number(tab.dataset.tab))); return; }
     const menu = target.closest('[data-menu]');
     if (menu && root.querySelector('#menubar').contains(menu)) { if (menuKey() === menu.dataset.menu) closeMenu(); else openMenubarMenu(menu.dataset.menu); return; }
-    if (root.querySelector('#left-panel')?.contains(target) && navigatorClick(appApi, event)) return;
-    if (root.querySelector('#right-panel')?.contains(target) && inspectorClick(appApi, event)) return;
-    if (root.querySelector('#bottom-panel')?.contains(target) && bottomPanelClick(appApi, event)) return;
+    if (activeKind() && ['#left-panel', '#right-panel', '#bottom-panel'].some((sel) => root.querySelector(sel)?.contains(target)) && officePanelClick(event)) return;
+    if (!activeKind() && root.querySelector('#left-panel')?.contains(target) && navigatorClick(appApi, event)) return;
+    if (!activeKind() && root.querySelector('#right-panel')?.contains(target) && inspectorClick(appApi, event)) return;
+    if (!activeKind() && root.querySelector('#bottom-panel')?.contains(target) && bottomPanelClick(appApi, event)) return;
     const command = target.closest('[data-command]');
     if (command) {
       const id = command.dataset.command;
       // A split button's arrow opens its menu; the button itself applies.
       const menuAnchor = command.classList.contains('split-arrow') || ['shapes', 'symbol', 'lineSpacing'].includes(id) ? command.closest('.split-button') ?? command : null;
       if (command.dataset.plain) { run('insertTable'); return; }
-      if ((id === 'textColor' || id === 'highlight') && !command.dataset.menuOnly) {
+      if ((id === 'textColor' || id === 'highlight') && !command.dataset.menuOnly && onDoc()) {
         const last = id === 'textColor' ? state.lastColor : state.lastHighlight;
         if (last !== undefined) { edit(id, () => (id === 'textColor' ? fmt.setColor(last) : fmt.setHighlight(last))); return; }
       }
@@ -2747,7 +3329,10 @@ function wireEvents() {
     if (el.matches('[data-start-transition-ms]')) { updateSettings({ transitionMs: Number(el.value) }, { quiet: true }); previewTransition(); return; }
     if (el.matches('[data-start-transition-back]')) { updateSettings({ transitionBack: el.checked }, { quiet: true }); return; }
     if (el.matches('[data-start-interval]')) { updateSettings({ animationInterval: Number(el.value) }, { quiet: true }); scheduleBackgroundRotation(); return; }
-    if (el.id === 'zoom-value') { const n = parseFloat(el.value); if (n > 0) setZoom(n / 100); return; }
+    if (el.id === 'zoom-value') { const n = parseFloat(el.value); if (n > 0) { if (officeDoc()) { officeDoc().editor.setZoom(n / 100); renderZoom(); renderStatus(); } else setZoom(n / 100); } return; }
+    const kind = activeKind();
+    if (kind && root.querySelector('#formatbar')?.contains(el)) { kind.formatbarChange(el); return; }
+    if (kind && el.dataset.f && ['#left-panel', '#right-panel', '#bottom-panel'].some((sel) => root.querySelector(sel)?.contains(el))) { Promise.resolve(kind.onField(el.dataset.f, el.type === 'checkbox' ? String(el.checked) : el.value, el)).catch(showError); return; }
     if (el.id === 'fb-style') { edit('style', (r) => fmt.applyBlockStyle(r, el.value)); return; }
     if (el.id === 'fb-font') { const value = el.value === t('font.default') ? '' : el.value; edit('font', () => fmt.setFont(value || view().doc.look?.font || state.settings.docFont || 'Malgun Gothic')); return; }
     if (el.id === 'fb-size') { const n = parseFloat(el.value); if (n > 0) edit('fontSize', (r) => fmt.setFontSize(r, Math.min(400, n))); return; }
@@ -2760,6 +3345,7 @@ function wireEvents() {
     if (el.matches('[data-start-transition-ms]')) { state.settings.transitionMs = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value} ms`; storeSettings(store, state.settings); return; }
     if (el.matches('[data-start-speed]')) { state.settings.animationSpeed = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value}%`; storeSettings(store, state.settings); return; }
     if (el.matches('[data-start-opacity]')) { state.settings.startCardOpacity = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${el.value}%`); storeSettings(store, state.settings); return; }
+    if (activeKind()) { if (['notes', 'fnQuery', 'contents'].includes(el.dataset?.f)) activeKind().onField(el.dataset.f, el.value, el); return; }
     if (root.querySelector('#left-panel')?.contains(el)) { navigatorInput(appApi, event); return; }
     if (root.querySelector('#right-panel')?.contains(el) && el.type === 'color') inspectorChange(appApi, event);
   });
@@ -2767,6 +3353,7 @@ function wireEvents() {
     const el = event.target;
     // The line spacing field: ↑ / ↓ a tenth of a line.
     if (el.id === 'fb-line' && (event.key === 'ArrowUp' || event.key === 'ArrowDown')) { event.preventDefault(); run(event.key === 'ArrowUp' ? 'lineSpacingUp' : 'lineSpacingDown'); const r = lastRange && fmt.editableRoot(lastRange.startContainer); if (r) el.value = String(fmt.currentLineSpacing(r)); }
+    if (['sh-size', 'sl-size', 'pdf-page'].includes(el.id) && event.key === 'Enter') { event.preventDefault(); el.dispatchEvent(new Event('change', { bubbles: true })); return; }
     if ((el.id === 'zoom-value' || el.id === 'fb-size' || el.id === 'fb-line') && event.key === 'Enter') { event.preventDefault(); el.dispatchEvent(new Event('change', { bubbles: true })); editorRoot(); }
     if (el.matches?.('[data-find="query"]') && event.key === 'Enter') { event.preventDefault(); findStep(event.shiftKey ? -1 : 1); }
     if (el.matches?.('[data-find="replace"]') && event.key === 'Enter') { event.preventDefault(); replaceOne(); }
@@ -2786,7 +3373,7 @@ function wireEvents() {
   });
   root.addEventListener('pointerover', (event) => {
     const menu = event.target.closest?.('[data-menu]');
-    if (menu && menuOpen() && menuKey() && menuKey() !== menu.dataset.menu && Object.hasOwn(MENU_ICONS, menuKey())) openMenubarMenu(menu.dataset.menu);
+    if (menu && menuOpen() && menuKey() && menuKey() !== menu.dataset.menu && Object.hasOwn(menuIcons(), menuKey())) openMenubarMenu(menu.dataset.menu);
   });
   root.addEventListener('auxclick', (event) => {
     const tab = event.target.closest('[data-tab]');
@@ -2794,6 +3381,7 @@ function wireEvents() {
   });
   root.addEventListener('contextmenu', (event) => {
     if (event.target.closest('input, textarea')) return;
+    if (event.defaultPrevented && officeDoc()) return;
     const tab = event.target.closest('[data-tab]');
     event.preventDefault();
     if (tab) {
@@ -2859,7 +3447,7 @@ function wireEvents() {
   document.addEventListener('copy', (event) => onCopyObject(event, false));
   document.addEventListener('cut', (event) => onCopyObject(event, true));
   root.addEventListener('dblclick', (event) => {
-    if (event.target.closest('.tab-strip') && !event.target.closest('[data-tab]')) run('new');
+    if (event.target.closest('.tab-strip') && !event.target.closest('[data-tab]')) run('newMenu');
     const math = event.target.closest('.doc-body .math');
     if (math) insertEquation(math);
   });
@@ -2893,7 +3481,7 @@ function wireEvents() {
     }, 120);
   });
   globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (state.settings.theme === 'system') updateSettings({ theme: 'system' }, { quiet: true }); });
-  window.addEventListener('resize', () => { updateTabScroll(); renderRuler(); if (state.settings.view === 'web') view()?.layout(); });
+  window.addEventListener('resize', () => { updateTabScroll(); renderRuler(); if (!state.minWidth) updateMinimumWidth(); if (state.settings.view === 'web') view()?.layout(); });
   window.addEventListener('beforeunload', () => saveSession());
   setInterval(autoSave, 15000);
 }
@@ -2930,6 +3518,7 @@ function startSplit(event, which) {
     removeEventListener('pointerup', up);
     storeSettings(store, state.settings);
     view()?.applySize();
+    officeDoc()?.editor.layout?.();
   };
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
@@ -2953,6 +3542,7 @@ function startBottomSplit(event) {
     removeEventListener('pointerup', up);
     storeSettings(store, state.settings);
     view()?.applySize();
+    officeDoc()?.editor.layout?.();
   };
   addEventListener('pointermove', move);
   addEventListener('pointerup', up);
@@ -2972,6 +3562,7 @@ async function loadFonts() {
 
 async function boot() {
   applyTheme(resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme));
+  initKinds();
   renderShell();
   wireEvents();
   loadTemplates();
@@ -3009,7 +3600,7 @@ async function boot() {
 }
 
 // Tests drive the app through this (smoke runs in a real window).
-globalThis.__myomnidocs = { state, commands, run, openFile, newDocument, newFromTemplate, saveDocument, modelOf, activeDoc, view, edit, commit, undo, redo, flushTyping, showStartPage, showEditor, updateSettings, transitionRunning, setZoom, changeModel, setOrientation, setPaper, setMargins, closeDocument, api: appApi };
+globalThis.__myomnidocs = { state, commands, kinds, run, newOffice, openOfficeBytes, activeEditor: activeEditorOf, openFile, newDocument, newFromTemplate, saveDocument, modelOf, activeDoc, view, edit, commit, undo, redo, flushTyping, showStartPage, showEditor, updateSettings, transitionRunning, setZoom, changeModel, setOrientation, setPaper, setMargins, closeDocument, api: appApi };
 
 boot().catch((error) => {
   console.error(error);

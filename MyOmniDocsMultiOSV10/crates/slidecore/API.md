@@ -1,0 +1,163 @@
+# slidecore — the presentation core
+
+Entry point: `slidecore::api::call(method: &str, args: &serde_json::Value) -> Result<serde_json::Value, String>`.
+Runs natively in the Tauri host and inside the shared WebAssembly module (`wasm32-unknown-unknown`, no wasm-bindgen, no threads, no file system).
+Bytes cross as standard base64. Keys are camelCase. **Stateless**: the page owns the presentation JSON, edits it and keeps its own undo; the core converts.
+
+All lengths are **points** (1/72 inch). Angles are degrees clockwise. Colours are `#rrggbb` (theme colours are resolved on import; keep the
+theme slot too in `"scheme": "accent1"` so a theme change can recolour). Pictures are data URLs.
+
+## Model (`Pres`)
+
+```jsonc
+{
+  "width": 960, "height": 540,                    // 16:9 default (13.333 in × 7.5 in); 4:3 = 720 × 540
+  "theme": {
+    "id": "default", "name": "…", "dark": false,   // dark: tx1/bg1 map to lt1/dk1
+    "colors": { "dk1", "lt1", "dk2", "lt2", "accent1", … "accent6", "hlink", "folHlink" },
+    "fonts": { "major": "Malgun Gothic", "minor": "Malgun Gothic", "majorLatin": "Calibri Light", "minorLatin": "Calibri" },
+    "background": Background
+  },
+  "slides": [Slide],
+  "meta": { "title", "author", "subject", "created", "modified" },
+  "sections": [{ "name", "start": 0 }]?
+}
+```
+
+`Slide`: `{ "id": "s1", "layout": Layout, "background": Background | null (= theme), "elements": [El], "notes": "speaker notes text", "hidden": false,
+"transition": { "type": "none|fade|push|wipe|split|reveal|cover|uncover|zoom|flip|cube|morph", "dir": "l|r|u|d", "duration": 0.7, "advanceOnClick": true, "advanceAfter": null|seconds } }`
+
+`Layout` is one of `title`, `titleContent`, `section`, `twoContent`, `comparison`, `titleOnly`, `blank`, `contentCaption`, `pictureCaption`.
+
+`Background`: `{ "type": "solid", "color" } | { "type": "gradient", "stops": [{ "pos": 0..1, "color" }], "angle" } | { "type": "image", "src", "fit": "cover|stretch|tile" }`
+
+`El` (every element):
+
+```jsonc
+{
+  "id": "e3", "type": "text|shape|image|table|chart|line|group",
+  "x": 60, "y": 40, "w": 840, "h": 90, "rot": 0, "flipH": false, "flipV": false,
+  "placeholder": "title|subtitle|body|footer|slideNumber|date|null",
+  "name": "Title 1", "locked": false,
+  "fill": { "type": "none" } | { "type": "solid", "color", "alpha": 1 } | { "type": "gradient", "stops", "angle" } | { "type": "image", "src" },
+  "line": { "color", "width": 1, "dash": "solid|dash|dot|dashDot|longDash", "alpha": 1 } | null,
+  "shadow": { "color", "blur", "dx", "dy", "alpha" } | null,
+  "shape": "rect",            // shape/text: preset geometry name (OOXML prst): rect, roundRect, ellipse, triangle, rtTriangle, diamond,
+                              // parallelogram, trapezoid, pentagon, hexagon, octagon, star5, star6, star8, rightArrow, leftArrow, upArrow,
+                              // downArrow, leftRightArrow, chevron, homePlate, plus, heart, cloud, wedgeRectCallout, wedgeRoundRectCallout,
+                              // wedgeEllipseCallout, can, cube, donut, noSmoking, blockArc, moon, sun, lightningBolt, smileyFace, frame, …
+  "adj": { "adj": 16667 }?,   // preset adjust values when not the defaults
+  "text": TextBody | null,    // text boxes, shapes and placeholders
+  "src": "data:image/…", "crop": { "l", "t", "r", "b" }?,       // image (crop in fractions)
+  "table": { "rows": [[Cell]], "colWidths": [..], "rowHeights": [..], "firstRow": true, "bandRows": true, "style": "medium2-accent1" },
+  "chart": { "kind": "column|bar|line|area|pie|doughnut|scatter|radar", "title", "categories": [..], "series": [{ "name", "values": [..], "color"? }], "legend": "right|bottom|none", "stacked": false },
+  "arrow": { "head": "none|arrow|triangle|stealth|oval|diamond", "tail": "…" },   // line
+  "children": [El],           // group (child coordinates are slide coordinates)
+  "link": "https://…"?,
+  "anim": [{ "kind": "entrance|emphasis|exit", "effect": "appear|fade|fly|wipe|zoom|float|split|bounce|spin|pulse|grow", "dir": "l|r|u|d", "trigger": "click|with|after", "delay": 0, "duration": 0.5, "byParagraph": false }]
+}
+```
+
+`TextBody`: `{ "paragraphs": [Para], "vAlign": "top|middle|bottom", "insets": [l,t,r,b], "autofit": "none|shrink|resize", "wrap": true, "columns": 1, "vertical": false }`
+`Para`: `{ "align": "left|center|right|justify", "level": 0, "bullet": { "type": "none|char|number", "char": "•", "scheme": "arabicPeriod|alphaLcParenR|…", "color"? } | null, "lineSpacing": 1.0, "spaceBefore": 0, "spaceAfter": 0, "indent": 0, "runs": [Run] }`
+`Run`: `{ "text", "font", "size", "bold", "italic", "underline", "strike", "color", "highlight", "baseline": 0 (30 = superscript, -25 = subscript), "link", "caps" }` — a field (`"field": "slidenum|datetime"`) is allowed.
+Table `Cell`: `{ "text": TextBody, "fill"?, "gridSpan": 1, "rowSpan": 1, "hMerge"?: bool, "vMerge"?: bool, "borders"? }`.
+
+Placeholders inherit position and text formatting from the layout: on import, **resolve** inheritance (master → layout → slide) so every element in the
+JSON carries its final position and every run its final font/size/colour (missing = the theme's minor/major font, 18 pt body / 44 pt title).
+
+## Methods
+
+| method | args | reply |
+|---|---|---|
+| `slide.new` | `{ lang, theme?, size?: "16:9"\|"4:3"\|"16:10"\|"a4" }` | `Pres` with one title slide |
+| `slide.import` | `{ name, data }` | `Pres` (pptx, pptm, ppsx, potx, odp; ppt (binary, text and basic shapes through `cfb`) if feasible) |
+| `slide.export` | `{ pres, format }` | base64: `pptx`, `potx`, `ppsx`, `odp`, `json` |
+| `slide.themes` | `{ lang }` | `[{ id, name, colors, fonts, background }]` — at least 16 built-in themes (light and dark) |
+| `slide.applyTheme` | `{ pres, theme }` | `Pres` recoloured: elements whose colours came from the theme (`scheme`) follow the new theme |
+| `slide.layouts` | `{ width, height, theme, lang }` | `{ layout: [El] }` — the placeholders each layout gets (positions, sizes, prompt text, fonts) |
+| `slide.addSlide` | `{ pres, at, layout, lang }` | `Pres` with a new slide built from the layout |
+| `slide.templates` | `{ lang }` | `[{ id, name, category, theme }]` — at least 16 starting decks (business plan, report, lecture, portfolio, pitch, timeline, …) |
+| `slide.template` | `{ id, lang }` | `Pres` (each template 4–8 slides, with real sample content in Korean or English) |
+| `slide.outline` | `{ pres }` | `[{ slide, title, body: [string] }]` |
+| `slide.fromOutline` | `{ text, lang, theme? }` | `Pres` (one slide per top-level line, indented lines become bullets: "outline → slides") |
+| `slide.shapes` | `{}` | `[{ id, group, path }]` — every preset name the core supports with an SVG path for a 100 × 100 box (`path` uses `adj` defaults). The page draws shapes with these, so the screen equals the file |
+| `slide.shapePath` | `{ shape, w, h, adj? }` | `{ path, textRect: [x,y,w,h] }` — the SVG path for that size |
+
+## pptx fidelity
+
+Write real OOXML: `[Content_Types].xml`, `ppt/presentation.xml`, one slide master and the nine layouts with placeholders, a theme part, slides with
+`p:sp` (preset geometry, solid/gradient/picture fill, line, text body with paragraphs and runs), `p:pic` (media in `ppt/media/`), `p:graphicFrame` with
+`a:tbl` and with real `c:chart` parts (+ embedded data workbook is optional), `p:cxnSp` for lines with arrowheads, groups, notes slides, transitions
+(`p:transition`), and click animations (`p:timing`, entrance/exit/emphasis presets). The file must open without a repair prompt in the common presentation
+programs. On import read all of the above; unknown parts are skipped, never fatal. odp: the same subset through ODF draw/presentation.
+
+## Implementation notes (read these: they refine the model above)
+
+Everything above is implemented; these are the details and the additions the page must know.
+
+**Colours and themes**
+- `scheme` holds the slot plus optional OOXML transforms: `"accent1"`, `"tx1"`, `"bg1"`, `"accent1 lumMod 75000 lumOff 25000"` (also `tint`, `shade`, `alpha`).
+  `tx1/bg1/tx2/bg2` follow `theme.dark` (dark: `tx1 = lt1`, `bg1 = dk1`). `color` is always the resolved `#rrggbb`. `scheme` exists on solid fills,
+  gradient stops, lines, and on runs as `colorScheme`.
+- 20 built-in themes (`slide.themes`): default, ocean, forest, sunset, berry, mono, coral, mint, lavender, paper, nordic, vivid, sakura (light) and
+  midnight, charcoal, aurora, royal, tech, forestNight, ember (dark). Fonts: `major`/`minor` = "Malgun Gothic" (Hangul / East Asian),
+  `majorLatin`/`minorLatin` = Latin faces. Some themes have a gradient `background`.
+- `slide.applyTheme` takes a theme id or a theme object; it recolours everything with a `scheme`, swaps runs set in the old theme fonts, and recolours
+  chart series whose colour equals an old accent.
+- Imported files whose colours and fonts equal a built-in theme get that theme's `id`; otherwise `id` is `"imported"`.
+- A slide master's background becomes `theme.background`; `slide.background` is `null` unless the slide (or its layout) has its own.
+
+**Elements**
+- `El.master: true` — decoration drawn by the master/layout of an imported file (repeated on slides; also `locked: true`). Keep it on screen, do not let it
+  be selected by default; export writes it as an ordinary shape.
+- `El.custom: { w, h, path }` — free-form geometry (SVG path in its own `w × h` box, scaled to the element) when `shape` is not a preset.
+- `El.alt` — alternative text.
+- `placeholder` also takes `"picture"` (pictureCaption layout).
+- `arrow.head` is the arrowhead at the line's **end** point (x + w, y + h before flips); `arrow.tail` at its **start**. Head kinds: `none, triangle, arrow,
+  stealth, oval, diamond`.
+- Gradient `angle`: 0 = left → right, 90 = top → bottom (clockwise). `radial: true` for radial gradients.
+- Lines are `type: "line"` elements with `shape: "line"`; a horizontal line has `h: 0`.
+
+**Text**
+- `Run.text` may contain `"\n"` = line break inside the paragraph. `Run.fontEa` = East Asian face when it differs from `font`; `Run.colorScheme` (see
+  above); `Run.spacing` (pt); `Run.field`.
+- `Para.marginLeft` (pt) is the paragraph's left margin; `indent` is the first-line offset (negative = hanging, as bullets use).
+  Built-in body bullets: level n → `marginLeft = 18 + 36·n`, `indent = -18`.
+- `Bullet` adds `font`, `size` (fraction of the text size, 1 = same) and `startAt` (numbered lists).
+- `TextBody.fontScale` — the shrink factor a file carried with `autofit: "shrink"` (1 = none); multiply run sizes by it when drawing.
+
+**Tables and charts**
+- Covered cells must be present: a cell spanning 2 columns is followed by a cell with `hMerge: true`; rows spanned have `vMerge: true` cells.
+- `Table` also has `firstCol`, `lastRow`, `lastCol`, `bandCols`. Styles: `medium2-accent1…6` (`medium2-accent0` = dark), `light1-accent1…6`, `none`.
+  The style draws light cells in any theme, so table text uses `dk1` / header `lt1` (templates do this).
+- `Chart` adds `percent` (100 % stacked) and `dataLabels`; `Series.xValues` for scatter charts (then `categories` may be empty).
+
+**Animations and transitions**
+- `Anim.order` — position in the slide's sequence (all elements' animations play by order); `dir` = the side the element comes from (entrance) or goes to (exit).
+- `Transition.dir` = the side the incoming slide enters from (`push` with `dir: "d"` comes up from the bottom).
+- pptx export maps `reveal` and `morph` to `fade` and `flip`/`cube` to `zoom` (odp keeps `reveal`); these come back as the mapped type.
+
+**Other**
+- `Slide.name` (optional), `Meta.keywords`.
+- Sections are written to odp (document properties) and read from pptx and odp; they are not written to pptx.
+- `.ppt` (binary) import: slides, slide size, text with paragraphs/levels/bullets/alignment/bold/italic/underline/size/colour/font, placeholders
+  (title/subtitle/body), basic preset shapes with fill/line/rotation/flips/arrowheads, groups, PNG/JPEG pictures with crop, speaker notes.
+  Metafile pictures, tables, charts, animations and master decorations are not read.
+- `.fodp` (flat ODF) and `.json` (the model itself) are accepted by `slide.import`; `pptm` is read like pptx and exported as pptx.
+
+**Method replies beyond the table above**
+- `slide.new`: `lang` defaults to `"ko"`, `theme` is an id or a theme object, `size` defaults to `"16:9"`.
+- `slide.layouts`: `{ "title": [El], "titleContent": [El], … }` (all nine; `blank` is `[]`), element ids `"{layout}-{n}"`, prompt texts filled in
+  (`width`/`height` default to 960 × 540).
+- `slide.addSlide`: `at` defaults to the end, `layout` to `titleContent`; sections after the insertion point shift.
+- `slide.templates`: `[{ id, name, category, categoryName, theme, slides, description }]` — 16 decks: businessPlan, quarterlyReport, lecture,
+  portfolio, pitchDeck, projectTimeline, companyIntro, marketingPlan, eventInvitation, photoAlbum, research, training, productLaunch,
+  weeklyMeeting, thesisDefense, yearInReview. Categories: business, report, education, personal, event. Photo frames in templates are gradient
+  shapes saying "Insert a photo" (no bundled pictures).
+- `slide.fromOutline`: lines starting with `#` are titles too; `- ` / `* ` mark bullets; deeper indentation = deeper levels; a first slide with at
+  most one line under it becomes a title slide; a slide without bullets becomes a section slide.
+- `slide.shapes`: 187 presets, each `{ id, group, path, fill, paths, textRect, adj }`: `group` ∈ basic, rects, arrows, stars, callouts, flowchart,
+  math, action, lines; `path` = the outline to stroke, `fill` = the area to fill, `paths` = `[{ d, fill: "norm|none|lighten|lightenLess|darken|darkenLess",
+  stroke }]` for shapes with shaded parts (cube, can, bevel, …), `adj` = the default adjust values. Paths use only absolute M, L, C, Z.
+- `slide.shapePath`: `{ path, fill, paths, textRect }`; unknown shapes fall back to `rect`.

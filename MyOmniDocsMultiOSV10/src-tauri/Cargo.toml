@@ -15,6 +15,8 @@ tauri-build = { version = "2", features = [] }
 [dependencies]
 # The document core: every reader and writer, called natively.
 docscore = { path = "../crates/docscore" }
+# Routes core_call to the document, spreadsheet, presentation and PDF cores.
+omnicore = { path = "../crates/omnicore" }
 base64 = "0.22"
 arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 fontdb = "0.23"

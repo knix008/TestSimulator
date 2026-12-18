@@ -1,0 +1,1441 @@
+//! odp / fodp input: pages, text frames (lists to levels), custom shapes (draw:type → preset,
+//! or the outline itself), rectangles, ellipses, polygons and paths, pictures, tables, charts,
+//! lines, groups, backgrounds, notes and transitions. Styles resolve through their parents.
+
+use crate::geom;
+use crate::layouts::LAYOUTS;
+use crate::model::*;
+use crate::util::{self, attr, child, children, descendant, elements, parse_length, Node, Result, ZipIn};
+use std::collections::HashMap;
+
+#[derive(Clone, Debug, Default)]
+struct StyleDef {
+    parent: Option<String>,
+    props: HashMap<String, String>,
+}
+
+#[derive(Clone, Debug, Default)]
+struct ListLevel {
+    bullet: Option<Bullet>,
+    margin_left: Option<f64>,
+    indent: Option<f64>,
+}
+
+type PhBox = (String, f64, f64, f64, f64);
+
+#[derive(Default)]
+struct Styles {
+    /// (family, name) → style.
+    styles: HashMap<(String, String), StyleDef>,
+    defaults: HashMap<String, StyleDef>,
+    /// Named fills and markers: name → (kind, attributes).
+    named: HashMap<String, (String, HashMap<String, String>)>,
+    lists: HashMap<String, HashMap<u32, ListLevel>>,
+    fonts: HashMap<String, String>,
+    /// Layout name → its placeholders (kind, x, y, w, h).
+    layouts: HashMap<String, Vec<PhBox>>,
+    master_bg: HashMap<String, String>,
+}
+
+fn section(name: &str) -> &'static str {
+    match name {
+        "graphic-properties" => "g",
+        "paragraph-properties" => "p",
+        "text-properties" => "t",
+        "drawing-page-properties" => "d",
+        "table-cell-properties" => "c",
+        "table-column-properties" => "col",
+        "table-row-properties" => "row",
+        "chart-properties" => "ch",
+        _ => "x",
+    }
+}
+
+fn props_of(node: Node) -> HashMap<String, String> {
+    let mut m = HashMap::new();
+    for p in elements(node) {
+        let sec = section(p.tag_name().name());
+        for a in p.attributes() {
+            m.insert(format!("{sec}:{}", a.name()), a.value().to_string());
+        }
+    }
+    m
+}
+
+fn read_styles(st: &mut Styles, root: Node) {
+    for n in root.descendants().filter(|n| n.is_element()) {
+        match n.tag_name().name() {
+            "style" if n.parent().is_some_and(|p| matches!(p.tag_name().name(), "styles" | "automatic-styles")) => {
+                let (Some(name), Some(family)) = (attr(n, "name"), attr(n, "family")) else { continue };
+                st.styles.insert((family.into(), name.into()), StyleDef { parent: attr(n, "parent-style-name").map(String::from), props: props_of(n) });
+            }
+            "default-style" => {
+                if let Some(family) = attr(n, "family") {
+                    st.defaults.insert(family.into(), StyleDef { parent: None, props: props_of(n) });
+                }
+            }
+            "gradient" | "fill-image" | "marker" | "stroke-dash" | "hatch" => {
+                if let Some(name) = attr(n, "name") {
+                    let a = n.attributes().map(|a| (a.name().to_string(), a.value().to_string())).collect();
+                    st.named.insert(name.into(), (n.tag_name().name().into(), a));
+                }
+            }
+            "list-style" => {
+                let Some(name) = attr(n, "name") else { continue };
+                let mut levels = HashMap::new();
+                for l in elements(n) {
+                    let level: u32 = attr(l, "level").and_then(|v| v.parse().ok()).unwrap_or(1);
+                    let mut ll = ListLevel::default();
+                    if let Some(al) = descendant(l, "list-level-label-alignment") {
+                        ll.margin_left = attr(al, "margin-left").and_then(parse_length);
+                        ll.indent = attr(al, "text-indent").and_then(parse_length);
+                    } else if let Some(pr) = child(l, "list-level-properties") {
+                        let space = attr(pr, "space-before").and_then(parse_length).unwrap_or(0.0);
+                        let min = attr(pr, "min-label-width").and_then(parse_length).unwrap_or(0.0);
+                        ll.margin_left = Some(space + min);
+                        ll.indent = Some(-min);
+                    }
+                    let tp = child(l, "text-properties");
+                    let color = tp.and_then(|t| attr(t, "color")).map(util::norm_color).filter(|c| !c.is_empty());
+                    let size = tp.and_then(|t| attr(t, "font-size")).and_then(|s| s.strip_suffix('%')).and_then(|s| s.parse::<f64>().ok()).map_or(1.0, |v| v / 100.0);
+                    match l.tag_name().name() {
+                        "list-level-style-bullet" => {
+                            ll.bullet = Some(Bullet { char: attr(l, "bullet-char").unwrap_or("•").to_string(), color, size, font: tp.and_then(|t| attr(t, "font-family")).map(|f| f.trim_matches('\'').to_string()), ..Default::default() });
+                        }
+                        "list-level-style-number" => {
+                            let f = attr(l, "num-format").unwrap_or("");
+                            if f.is_empty() {
+                                ll.bullet = None;
+                            } else {
+                                let suffix = attr(l, "num-suffix").unwrap_or("");
+                                let prefix = attr(l, "num-prefix").unwrap_or("");
+                                let base = match f {
+                                    "a" => "alphaLc",
+                                    "A" => "alphaUc",
+                                    "i" => "romanLc",
+                                    "I" => "romanUc",
+                                    "①" => "circleNumDb",
+                                    "가" => "ea1JpnKor",
+                                    _ => "arabic",
+                                };
+                                let tail = if base == "circleNumDb" {
+                                    "Plain"
+                                } else if prefix == "(" {
+                                    "ParenBoth"
+                                } else if suffix == ")" {
+                                    "ParenR"
+                                } else if suffix.is_empty() {
+                                    "Plain"
+                                } else {
+                                    "Period"
+                                };
+                                ll.bullet = Some(Bullet { kind: "number".into(), char: String::new(), scheme: format!("{base}{tail}"), color, size, start_at: attr(l, "start-value").and_then(|v| v.parse().ok()).unwrap_or(1), ..Default::default() });
+                            }
+                        }
+                        _ => {}
+                    }
+                    levels.insert(level, ll);
+                }
+                st.lists.insert(name.into(), levels);
+            }
+            "font-face" => {
+                if let (Some(name), Some(fam)) = (attr(n, "name"), attr(n, "font-family")) {
+                    st.fonts.insert(name.into(), fam.trim_matches(|c| c == '\'' || c == '"').to_string());
+                }
+            }
+            "presentation-page-layout" => {
+                let Some(name) = attr(n, "name") else { continue };
+                let phs = children(n, "placeholder")
+                    .map(|p| {
+                        let g = |k: &str| attr(p, k).and_then(parse_length).unwrap_or(0.0);
+                        (attr(p, "object").unwrap_or("").to_string(), g("x"), g("y"), g("width"), g("height"))
+                    })
+                    .collect();
+                st.layouts.insert(name.into(), phs);
+            }
+            "master-page" => {
+                if let (Some(name), Some(s)) = (attr(n, "name"), attr(n, "style-name")) {
+                    st.master_bg.insert(name.into(), s.into());
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Styles {
+    /// A property through the style's parents, then the family's default.
+    fn get(&self, family: &str, name: Option<&str>, key: &str) -> Option<String> {
+        let mut current = name.map(String::from);
+        let mut guard = 0;
+        while let Some(n) = current {
+            guard += 1;
+            if guard > 32 {
+                break;
+            }
+            let Some(s) = self.styles.get(&(family.to_string(), n)) else { break };
+            if let Some(v) = s.props.get(key) {
+                return Some(v.clone());
+            }
+            current = s.parent.clone();
+        }
+        self.defaults.get(family).and_then(|d| d.props.get(key).cloned())
+    }
+
+    /// Like `get` but without the family default.
+    fn own(&self, family: &str, name: Option<&str>, key: &str) -> Option<String> {
+        let mut current = name.map(String::from);
+        let mut guard = 0;
+        while let Some(n) = current {
+            guard += 1;
+            if guard > 32 {
+                break;
+            }
+            let s = self.styles.get(&(family.to_string(), n))?;
+            if let Some(v) = s.props.get(key) {
+                return Some(v.clone());
+            }
+            current = s.parent.clone();
+        }
+        None
+    }
+
+    fn font(&self, v: &str) -> String {
+        let v = v.split(',').next().unwrap_or("").trim().trim_matches(|c| c == '\'' || c == '"');
+        self.fonts.get(v).cloned().unwrap_or_else(|| v.to_string())
+    }
+}
+
+fn len(v: Option<String>) -> Option<f64> {
+    v.as_deref().and_then(parse_length)
+}
+
+fn percent(v: &str) -> Option<f64> {
+    v.trim().strip_suffix('%').and_then(|n| n.trim().parse::<f64>().ok()).map(|v| v / 100.0)
+}
+
+struct Ctx<'a> {
+    zip: &'a mut ZipIn,
+    st: Styles,
+    theme: Theme,
+}
+
+// ───────────────────────── text
+
+/// Text properties in effect: the layers from the outermost style to the span.
+#[derive(Clone, Default)]
+struct TextLayers(Vec<(String, String)>); // (family, style name), lowest first
+
+impl Ctx<'_> {
+    fn text_prop(&self, layers: &TextLayers, key: &str) -> Option<String> {
+        for (family, name) in layers.0.iter().rev() {
+            if let Some(v) = self.st.own(family, Some(name), key) {
+                return Some(v);
+            }
+        }
+        self.st.defaults.get("graphic").and_then(|d| d.props.get(key).cloned())
+    }
+
+    fn run(&self, layers: &TextLayers, text: String) -> Run {
+        let get = |k: &str| self.text_prop(layers, &format!("t:{k}"));
+        let mut size = 18.0;
+        // Sizes may be relative to the layer below.
+        for (family, name) in &layers.0 {
+            if let Some(v) = self.st.own(family, Some(name), "t:font-size") {
+                if let Some(p) = percent(&v) {
+                    size *= p;
+                } else if let Some(l) = parse_length(&v) {
+                    size = l;
+                }
+            }
+        }
+        if layers.0.is_empty() {
+            if let Some(l) = self.st.defaults.get("graphic").and_then(|d| d.props.get("t:font-size")).and_then(|v| parse_length(v)) {
+                size = l;
+            }
+        }
+        let font = get("font-family").or_else(|| get("font-name")).map(|f| self.st.font(&f)).unwrap_or_else(|| self.theme.fonts.minor_latin.clone());
+        let ea = get("font-family-asian").or_else(|| get("font-name-asian")).map(|f| self.st.font(&f)).unwrap_or_default();
+        let pos = get("text-position").unwrap_or_default();
+        Run {
+            text,
+            font_ea: if ea.is_empty() || ea == font { String::new() } else { ea },
+            font,
+            size: util::round2(size),
+            bold: get("font-weight").is_some_and(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600)),
+            italic: get("font-style").is_some_and(|s| s == "italic" || s == "oblique"),
+            underline: get("text-underline-style").is_some_and(|s| s != "none"),
+            strike: get("text-line-through-style").is_some_and(|s| s != "none"),
+            color: get("color").map(|c| util::norm_color(&c)).filter(|c| !c.is_empty()).unwrap_or_else(|| crate::themes::text_color(&self.theme)),
+            highlight: get("background-color").map(|c| util::norm_color(&c)).filter(|c| !c.is_empty()),
+            baseline: if pos.starts_with("super") {
+                30.0
+            } else if pos.starts_with("sub") || pos.starts_with('-') {
+                -25.0
+            } else {
+                0.0
+            },
+            caps: get("text-transform").is_some_and(|t| t == "uppercase"),
+            spacing: get("letter-spacing").and_then(|v| parse_length(&v)).map_or(0.0, util::round2),
+            ..Default::default()
+        }
+    }
+
+    fn inline(&self, node: Node, layers: &TextLayers, link: Option<&str>, out: &mut Vec<Run>) {
+        for n in node.children() {
+            if n.is_text() {
+                let t = collapse(n.text().unwrap_or(""));
+                if !t.is_empty() {
+                    let mut r = self.run(layers, t);
+                    r.link = link.map(String::from);
+                    out.push(r);
+                }
+                continue;
+            }
+            if !n.is_element() {
+                continue;
+            }
+            let mut push = |text: String, field: Option<&str>| {
+                let mut r = self.run(layers, text);
+                r.link = link.map(String::from);
+                r.field = field.map(String::from);
+                out.push(r);
+            };
+            match n.tag_name().name() {
+                "span" => {
+                    let mut l = layers.clone();
+                    if let Some(s) = attr(n, "style-name") {
+                        l.0.push(("text".into(), s.into()));
+                    }
+                    self.inline(n, &l, link, out);
+                }
+                "a" => self.inline(n, layers, attr(n, "href").or(link), out),
+                "s" => push(" ".repeat(attr(n, "c").and_then(|c| c.parse().ok()).unwrap_or(1)), None),
+                "tab" => push("\t".into(), None),
+                "line-break" => push("\n".into(), None),
+                "page-number" => push(util::all_text(n), Some("slidenum")),
+                "date" | "time" => push(util::all_text(n), Some("datetime")),
+                _ => self.inline(n, layers, link, out),
+            }
+        }
+    }
+
+    /// Paragraphs of a text container (text:p, text:h, text:list).
+    fn paragraphs(&self, node: Node, base: &TextLayers, outline: bool, out: &mut Vec<Para>) {
+        self.paragraphs_in(node, base, None, 0, outline, out);
+    }
+
+    fn paragraphs_in(&self, node: Node, base: &TextLayers, list: Option<&str>, depth: u32, outline: bool, out: &mut Vec<Para>) {
+        for n in elements(node) {
+            match n.tag_name().name() {
+                "p" | "h" => out.push(self.paragraph(n, base, list, depth, outline)),
+                "list" => {
+                    let style = attr(n, "style-name").or(list);
+                    for item in elements(n).filter(|i| matches!(i.tag_name().name(), "list-item" | "list-header")) {
+                        self.paragraphs_in(item, base, style, depth + 1, outline, out);
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+
+    fn paragraph(&self, p: Node, base: &TextLayers, list: Option<&str>, depth: u32, outline: bool) -> Para {
+        let level = depth.saturating_sub(1);
+        let mut layers = base.clone();
+        // Outline frames: the outline level's presentation style.
+        if outline && depth > 1 {
+            if let Some((fam, name)) = base.0.last() {
+                if fam == "presentation" {
+                    if let Some(stem) = name.strip_suffix("outline1") {
+                        layers.0.push(("presentation".into(), format!("{stem}outline{}", level + 1)));
+                    }
+                }
+            }
+        }
+        let pstyle = attr(p, "style-name");
+        if let Some(s) = pstyle {
+            layers.0.push(("paragraph".into(), s.into()));
+        }
+        let pget = |k: &str| -> Option<String> {
+            for (family, name) in layers.0.iter().rev() {
+                if let Some(v) = self.st.own(family, Some(name), &format!("p:{k}")) {
+                    return Some(v);
+                }
+            }
+            None
+        };
+        let mut para = Para {
+            level,
+            align: match pget("text-align").as_deref() {
+                Some("center") => "center",
+                Some("end" | "right") => "right",
+                Some("justify") => "justify",
+                _ => "left",
+            }
+            .into(),
+            ..Default::default()
+        };
+        para.space_before = len(pget("margin-top")).map_or(0.0, util::round2);
+        para.space_after = len(pget("margin-bottom")).map_or(0.0, util::round2);
+        para.margin_left = len(pget("margin-left")).map_or(0.0, util::round2);
+        para.indent = len(pget("text-indent")).map_or(0.0, util::round2);
+        if let Some(lh) = pget("line-height") {
+            if let Some(p) = percent(&lh) {
+                para.line_spacing = util::round2(p);
+            }
+        }
+        if depth > 0 {
+            let lvl = list.and_then(|l| self.st.lists.get(l)).and_then(|m| m.get(&depth).or_else(|| m.get(&1)));
+            match lvl {
+                Some(l) => {
+                    para.bullet = l.bullet.clone();
+                    if let Some(m) = l.margin_left {
+                        para.margin_left = util::round2(m);
+                    }
+                    if let Some(i) = l.indent {
+                        para.indent = util::round2(i);
+                    }
+                }
+                None => para.bullet = Some(Bullet::default()),
+            }
+        }
+        let mut runs = Vec::new();
+        self.inline(p, &layers, None, &mut runs);
+        // Merge neighbours with the same formatting.
+        let mut merged: Vec<Run> = Vec::new();
+        for r in runs {
+            if let Some(last) = merged.last_mut() {
+                if last.field.is_none() && r.field.is_none() && (Run { text: String::new(), ..last.clone() }) == (Run { text: String::new(), ..r.clone() }) {
+                    last.text.push_str(&r.text);
+                    continue;
+                }
+            }
+            merged.push(r);
+        }
+        if merged.is_empty() {
+            merged.push(self.run(&layers, String::new()));
+        }
+        para.runs = merged;
+        para
+    }
+}
+
+fn collapse(t: &str) -> String {
+    let mut out = String::new();
+    let mut space = false;
+    for c in t.chars() {
+        if c == ' ' || c == '\n' || c == '\t' || c == '\r' {
+            if !space {
+                out.push(' ');
+            }
+            space = true;
+        } else {
+            out.push(c);
+            space = false;
+        }
+    }
+    out
+}
+
+// ───────────────────────── shapes
+
+#[derive(Clone, Copy, Default)]
+struct Frame {
+    x: f64,
+    y: f64,
+    w: f64,
+    h: f64,
+    rot: f64,
+}
+
+fn parse_transform(t: &str) -> (f64, f64, f64) {
+    // (rotation radians, tx, ty)
+    let (mut rot, mut tx, mut ty) = (0.0, 0.0, 0.0);
+    let mut rest = t;
+    while let Some(open) = rest.find('(') {
+        let name = rest[..open].trim().trim_start_matches(',').trim();
+        let Some(close) = rest[open..].find(')') else { break };
+        let args: Vec<&str> = rest[open + 1..open + close].split([' ', ',']).filter(|s| !s.is_empty()).collect();
+        match name {
+            "rotate" => rot = args.first().and_then(|a| a.parse::<f64>().ok()).unwrap_or(0.0),
+            "translate" => {
+                tx = args.first().and_then(|a| parse_length(a)).unwrap_or(0.0);
+                ty = args.get(1).and_then(|a| parse_length(a)).unwrap_or(0.0);
+            }
+            _ => {}
+        }
+        rest = &rest[open + close + 1..];
+    }
+    (rot, tx, ty)
+}
+
+fn frame_of(n: Node) -> Frame {
+    let g = |k: &str| attr(n, k).and_then(parse_length).unwrap_or(0.0);
+    let (w, h) = (g("width"), g("height"));
+    if let Some(t) = attr(n, "transform") {
+        let (a, tx, ty) = parse_transform(t);
+        // rotate(a) then translate: the centre of the box.
+        let th = -a;
+        let cx = tx + (w / 2.0 * th.cos() - h / 2.0 * th.sin());
+        let cy = ty + (w / 2.0 * th.sin() + h / 2.0 * th.cos());
+        return Frame { x: cx - w / 2.0, y: cy - h / 2.0, w, h, rot: th.to_degrees().rem_euclid(360.0) };
+    }
+    Frame { x: g("x"), y: g("y"), w, h, rot: 0.0 }
+}
+
+fn place(el: &mut El, f: Frame) {
+    el.x = util::round2(f.x);
+    el.y = util::round2(f.y);
+    el.w = util::round2(f.w);
+    el.h = util::round2(f.h);
+    let r = util::round2(f.rot);
+    el.rot = if (r - 360.0).abs() < 0.01 { 0.0 } else { r };
+}
+
+fn marker_kind(name: &str) -> String {
+    let n = name.to_ascii_lowercase().replace("_20_", " ");
+    if n.is_empty() {
+        "none"
+    } else if n.contains("circle") || n.contains("oval") {
+        "oval"
+    } else if n.contains("square") || n.contains("diamond") {
+        "diamond"
+    } else if n.contains("stealth") {
+        "stealth"
+    } else if n == "arrow" || n.contains("line arrow") {
+        "arrow"
+    } else {
+        "triangle"
+    }
+    .to_string()
+}
+
+impl Ctx<'_> {
+    fn gprop(&self, style: Option<&str>, key: &str) -> Option<String> {
+        self.st.get("graphic", style, &format!("g:{key}")).or_else(|| self.st.get("presentation", style, &format!("g:{key}")))
+    }
+
+    fn named_attr(&self, name: &str, key: &str) -> Option<String> {
+        self.st.named.get(name).and_then(|(_, a)| a.get(key).cloned())
+    }
+
+    fn picture_src(&mut self, href: &str) -> Option<String> {
+        let path = href.trim_start_matches("./");
+        let bytes = self.zip.bytes(path)?;
+        Some(util::data_url(&bytes, path))
+    }
+
+    /// Fill from properties (graphic, drawing-page or table-cell); `shape`: default when unset.
+    fn fill(&mut self, props: &HashMap<String, String>, shape: bool) -> Option<Fill> {
+        let get = |k: &str| props.get(k).cloned();
+        let kind = get("fill").unwrap_or_else(|| if shape && get("fill-color").is_some() { "solid".into() } else { "none".into() });
+        let alpha = get("opacity").and_then(|o| percent(&o)).unwrap_or(1.0);
+        match kind.as_str() {
+            "solid" => Some(Fill::Solid { color: get("fill-color").map(|c| util::norm_color(&c)).filter(|c| !c.is_empty()).unwrap_or_else(|| "#729fcf".into()), alpha: util::round2(alpha), scheme: None }),
+            "gradient" => {
+                let name = get("fill-gradient-name").unwrap_or_default();
+                let a = |k: &str| self.named_attr(&name, k);
+                let start = a("start-color").map(|c| util::norm_color(&c)).unwrap_or_else(|| "#ffffff".into());
+                let end = a("end-color").map(|c| util::norm_color(&c)).unwrap_or_else(|| "#000000".into());
+                let style = a("style").unwrap_or_else(|| "linear".into());
+                let odf_angle = a("angle").map(|v| parse_angle(&v)).unwrap_or(0.0);
+                let angle = util::round2((90.0 - odf_angle).rem_euclid(360.0));
+                let stops = if style == "axial" { vec![Stop::new(0.0, &end), Stop::new(0.5, &start), Stop::new(1.0, &end)] } else { vec![Stop::new(0.0, &start), Stop::new(1.0, &end)] };
+                Some(Fill::Gradient { stops, angle, radial: matches!(style.as_str(), "radial" | "ellipsoid" | "square" | "rectangular") })
+            }
+            "bitmap" => {
+                let name = get("fill-image-name").unwrap_or_default();
+                let href = self.named_attr(&name, "href")?;
+                let src = self.picture_src(&href)?;
+                let tile = get("repeat").is_some_and(|r| r == "repeat");
+                Some(Fill::Image { src, fit: Some(if tile { "tile" } else { "stretch" }.into()) })
+            }
+            "hatch" => {
+                let name = get("fill-hatch-name").unwrap_or_default();
+                Some(Fill::solid(&self.named_attr(&name, "color").map(|c| util::norm_color(&c)).unwrap_or_else(|| "#000000".into())))
+            }
+            _ => None,
+        }
+    }
+
+    fn stroke(&self, style: Option<&str>, shape: bool) -> Option<Line> {
+        let kind = self.gprop(style, "stroke").unwrap_or_else(|| if shape { "solid".into() } else { "none".into() });
+        if kind == "none" {
+            return None;
+        }
+        let dash = if kind == "dash" {
+            let name = self.gprop(style, "stroke-dash").unwrap_or_default();
+            let l = |k: &str| self.named_attr(&name, k).and_then(|v| percent(&v).or_else(|| parse_length(&v)));
+            let dots2 = self.named_attr(&name, "dots2").is_some();
+            match (l("dots1-length").unwrap_or(1.0), dots2) {
+                (d, true) if d >= 4.0 => "longDashDot",
+                (_, true) => "dashDot",
+                (d, false) if d >= 4.0 => "longDash",
+                (d, false) if d <= 1.0 => "dot",
+                _ => "dash",
+            }
+        } else {
+            "solid"
+        };
+        Some(Line {
+            color: self.gprop(style, "stroke-color").map(|c| util::norm_color(&c)).filter(|c| !c.is_empty()).unwrap_or_else(|| "#3465a4".into()),
+            width: util::round2(len(self.gprop(style, "stroke-width")).unwrap_or(0.0).max(0.75)),
+            dash: dash.into(),
+            alpha: self.gprop(style, "stroke-opacity").and_then(|o| percent(&o)).map_or(1.0, util::round2),
+            scheme: None,
+        })
+    }
+
+    fn shadow(&self, style: Option<&str>) -> Option<Shadow> {
+        if self.gprop(style, "shadow").as_deref() != Some("visible") {
+            return None;
+        }
+        Some(Shadow {
+            color: self.gprop(style, "shadow-color").map(|c| util::norm_color(&c)).unwrap_or_else(|| "#808080".into()),
+            dx: len(self.gprop(style, "shadow-offset-x")).map_or(2.0, util::round2),
+            dy: len(self.gprop(style, "shadow-offset-y")).map_or(2.0, util::round2),
+            alpha: self.gprop(style, "shadow-opacity").and_then(|o| percent(&o)).map_or(1.0, util::round2),
+            blur: len(self.gprop(style, "shadow-blur")).map_or(0.0, util::round2),
+        })
+    }
+
+    fn text_body(&self, node: Node, style: Option<&str>, pres_style: Option<&str>, outline: bool) -> TextBody {
+        let mut base = TextLayers::default();
+        if let Some(p) = pres_style {
+            base.0.push(("presentation".into(), p.into()));
+        }
+        if let Some(s) = style {
+            base.0.push(("graphic".into(), s.into()));
+        }
+        let get = |k: &str| self.gprop(style, k).or_else(|| pres_style.and_then(|p| self.st.get("presentation", Some(p), &format!("g:{k}"))));
+        let mut tb = TextBody {
+            v_align: match get("textarea-vertical-align").as_deref() {
+                Some("middle") => "middle",
+                Some("bottom") => "bottom",
+                _ => "top",
+            }
+            .into(),
+            insets: [len(get("padding-left")).unwrap_or(7.2), len(get("padding-top")).unwrap_or(3.6), len(get("padding-right")).unwrap_or(7.2), len(get("padding-bottom")).unwrap_or(3.6)].map(util::round2),
+            wrap: get("wrap-option").is_none_or(|w| w != "no-wrap"),
+            ..Default::default()
+        };
+        if get("shrink-to-fit").as_deref() == Some("true") || get("fit-to-size").as_deref() == Some("shrink-to-fit") {
+            tb.autofit = "shrink".into();
+        } else if get("auto-grow-height").as_deref() == Some("true") {
+            tb.autofit = "resize".into();
+        }
+        if self.st.get("graphic", style, "p:writing-mode").is_some_and(|w| w.starts_with("tb")) {
+            tb.vertical = true;
+        }
+        self.paragraphs(node, &base, outline, &mut tb.paragraphs);
+        tb
+    }
+
+    fn base_el(&self, n: Node, kind: &str) -> (El, Option<String>) {
+        let mut el = El::new(kind, 0.0, 0.0, 0.0, 0.0);
+        place(&mut el, frame_of(n));
+        el.name = attr(n, "name").unwrap_or("").to_string();
+        el.alt = child(n, "desc").map(util::all_text).unwrap_or_default();
+        el.link = descendant(n, "event-listener").and_then(|e| attr(e, "href")).map(String::from);
+        el.placeholder = attr(n, "class").and_then(|c| {
+            Some(match c {
+                "title" => "title",
+                "subtitle" => "subtitle",
+                "outline" | "text" | "object" | "chart" | "table" | "orgchart" => "body",
+                "graphic" => "picture",
+                "footer" => "footer",
+                "page-number" => "slideNumber",
+                "date-time" => "date",
+                _ => return None,
+            })
+        })
+        .map(String::from);
+        (el, attr(n, "style-name").map(String::from))
+    }
+
+    fn shape_common(&mut self, el: &mut El, style: Option<&str>, shape: bool) {
+        let props = collect(&|k: &str| self.gprop(style, k));
+        el.fill = self.fill(&props, shape).filter(|f| !f.is_none());
+        el.line = self.stroke(style, shape);
+        el.shadow = self.shadow(style);
+    }
+
+    fn element(&mut self, n: Node, out: &mut Vec<El>) {
+        match n.tag_name().name() {
+            "frame" => {
+                if let Some(e) = self.frame(n) {
+                    out.push(e);
+                }
+            }
+            "custom-shape" => out.push(self.custom_shape(n)),
+            "rect" | "ellipse" | "circle" => {
+                let (mut el, style) = self.base_el(n, "shape");
+                el.shape = Some(if n.tag_name().name() == "rect" {
+                    if attr(n, "corner-radius").and_then(parse_length).unwrap_or(0.0) > 0.0 {
+                        "roundRect"
+                    } else {
+                        "rect"
+                    }
+                } else {
+                    "ellipse"
+                }
+                .into());
+                self.shape_common(&mut el, style.as_deref(), true);
+                if elements(n).any(|c| matches!(c.tag_name().name(), "p" | "list")) {
+                    el.text = Some(self.text_body(n, style.as_deref(), attr(n, "presentation-style-name"), false));
+                }
+                out.push(el);
+            }
+            "polygon" | "polyline" | "path" => {
+                let (mut el, style) = self.base_el(n, "shape");
+                let vb: Vec<f64> = attr(n, "viewBox").unwrap_or("0 0 1 1").split_whitespace().filter_map(|v| v.parse().ok()).collect();
+                let (vw, vh) = (vb.get(2).copied().unwrap_or(1.0).max(1e-9), vb.get(3).copied().unwrap_or(1.0).max(1e-9));
+                let (vx, vy) = (vb.first().copied().unwrap_or(0.0), vb.get(1).copied().unwrap_or(0.0));
+                let path = if n.tag_name().name() == "path" {
+                    absolute_path(attr(n, "d").unwrap_or(""), vx, vy)
+                } else {
+                    let pts: Vec<f64> = attr(n, "points").unwrap_or("").split([' ', ',']).filter_map(|v| v.parse().ok()).collect();
+                    let mut d = String::new();
+                    for (i, p) in pts.chunks(2).filter(|c| c.len() == 2).enumerate() {
+                        d.push_str(&format!("{}{} {} ", if i == 0 { "M" } else { "L" }, util::fmt(p[0] - vx), util::fmt(p[1] - vy)));
+                    }
+                    if n.tag_name().name() == "polygon" {
+                        d.push('Z');
+                    }
+                    d.trim().to_string()
+                };
+                el.shape = Some("rect".into());
+                el.custom = Some(CustomGeom { w: vw, h: vh, path });
+                let closed = n.tag_name().name() != "polyline";
+                self.shape_common(&mut el, style.as_deref(), closed);
+                if !closed {
+                    el.fill = None;
+                }
+                out.push(el);
+            }
+            "line" | "connector" => {
+                let (mut el, style) = self.base_el(n, "line");
+                let g = |k: &str| attr(n, k).and_then(parse_length).unwrap_or(0.0);
+                let (x1, y1, x2, y2) = (g("x1"), g("y1"), g("x2"), g("y2"));
+                el.x = util::round2(x1.min(x2));
+                el.y = util::round2(y1.min(y2));
+                el.w = util::round2((x2 - x1).abs());
+                el.h = util::round2((y2 - y1).abs());
+                el.flip_h = x2 < x1;
+                el.flip_v = y2 < y1;
+                el.shape = Some(match (n.tag_name().name(), attr(n, "type")) {
+                    ("connector", Some("curve")) => "curvedConnector3",
+                    ("connector", Some("standard") | None) => "bentConnector3",
+                    _ => "line",
+                }
+                .into());
+                el.line = Some(self.stroke(style.as_deref(), true).unwrap_or_default());
+                let head = marker_kind(&self.gprop(style.as_deref(), "marker-end").unwrap_or_default());
+                let tail = marker_kind(&self.gprop(style.as_deref(), "marker-start").unwrap_or_default());
+                if head != "none" || tail != "none" {
+                    el.arrow = Some(Arrow { head, tail });
+                }
+                out.push(el);
+            }
+            "g" => {
+                let mut kids = Vec::new();
+                for c in elements(n) {
+                    self.element(c, &mut kids);
+                }
+                if kids.is_empty() {
+                    return;
+                }
+                let mut g = El::new("group", 0.0, 0.0, 0.0, 0.0);
+                g.name = attr(n, "name").unwrap_or("").to_string();
+                let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
+                for k in &kids {
+                    x0 = x0.min(k.x);
+                    y0 = y0.min(k.y);
+                    x1 = x1.max(k.x + k.w);
+                    y1 = y1.max(k.y + k.h);
+                }
+                g.x = util::round2(x0);
+                g.y = util::round2(y0);
+                g.w = util::round2(x1 - x0);
+                g.h = util::round2(y1 - y0);
+                g.children = kids;
+                out.push(g);
+            }
+            _ => {}
+        }
+    }
+
+    fn custom_shape(&mut self, n: Node) -> El {
+        let (mut el, style) = self.base_el(n, "shape");
+        let geo = child(n, "enhanced-geometry");
+        let draw_type = geo.and_then(|g| attr(g, "type")).unwrap_or("rectangle");
+        match super::preset_of(draw_type) {
+            Some(p) => {
+                // Our own modifiers come back as adjust values.
+                if let Some(m) = geo.and_then(|g| attr(g, "modifiers")) {
+                    let defaults = geom::adjust_defaults(&p);
+                    let vals: Vec<f64> = m.split_whitespace().filter_map(|v| v.parse().ok()).collect();
+                    if draw_type.starts_with("ooxml-") && vals.len() == defaults.len() {
+                        let adj: std::collections::BTreeMap<String, f64> = defaults.iter().zip(vals).filter(|((_, d), v)| (d - v).abs() > 0.5).map(|((k, _), v)| (k.clone(), v)).collect();
+                        if !adj.is_empty() {
+                            el.adj = Some(adj);
+                        }
+                    }
+                }
+                el.shape = Some(p);
+            }
+            None => {
+                el.shape = Some("rect".into());
+                // A plain outline (numbers only) is kept as it is.
+                if let Some(g) = geo {
+                    let path = attr(g, "enhanced-path").unwrap_or("");
+                    if !path.is_empty() && !path.contains('?') && !path.contains('$') {
+                        let vb: Vec<f64> = attr(g, "viewBox").unwrap_or("0 0 21600 21600").split_whitespace().filter_map(|v| v.parse().ok()).collect();
+                        let d = enhanced_to_svg(path);
+                        if !d.is_empty() {
+                            el.custom = Some(CustomGeom { w: vb.get(2).copied().unwrap_or(21600.0), h: vb.get(3).copied().unwrap_or(21600.0), path: d });
+                        }
+                    }
+                }
+            }
+        }
+        if let Some(g) = geo {
+            el.flip_h = attr(g, "mirror-horizontal") == Some("true");
+            el.flip_v = attr(g, "mirror-vertical") == Some("true");
+        }
+        self.shape_common(&mut el, style.as_deref(), true);
+        if elements(n).any(|c| matches!(c.tag_name().name(), "p" | "list" | "h")) {
+            let tb = self.text_body(n, style.as_deref(), attr(n, "presentation-style-name"), false);
+            if tb.paragraphs.iter().any(|p| p.runs.iter().any(|r| !r.text.is_empty())) {
+                el.text = Some(tb);
+            }
+        }
+        el
+    }
+
+    fn frame(&mut self, n: Node) -> Option<El> {
+        let (mut el, style) = self.base_el(n, "text");
+        let pres_style = attr(n, "presentation-style-name").map(String::from);
+        if let Some(tb) = child(n, "text-box") {
+            let outline = el.placeholder.as_deref() == Some("body");
+            el.shape = Some("rect".into());
+            el.text = Some(self.text_body(tb, style.as_deref(), pres_style.as_deref(), outline));
+            if attr(n, "placeholder") == Some("true") {
+                el.text.as_mut().unwrap().paragraphs.retain(|p| p.runs.iter().any(|r| !r.text.is_empty()));
+            }
+            if let Some(t) = &mut el.text {
+                if t.paragraphs.is_empty() {
+                    t.paragraphs.push(Para { runs: vec![self.run(&TextLayers::default(), String::new())], ..Default::default() });
+                }
+            }
+            self.shape_common(&mut el, style.as_deref(), false);
+            return Some(el);
+        }
+        if let Some(t) = child(n, "table") {
+            el.kind = "table".into();
+            el.placeholder = None;
+            el.table = Some(self.table(t));
+            return Some(el);
+        }
+        if let Some(o) = child(n, "object") {
+            let href = attr(o, "href").unwrap_or("").trim_start_matches("./").to_string();
+            if let Some(xml) = self.zip.text(&format!("{href}/content.xml")) {
+                if let Some(c) = read_chart(&xml) {
+                    el.kind = "chart".into();
+                    el.placeholder = None;
+                    el.chart = Some(c);
+                    return Some(el);
+                }
+            }
+        }
+        // Pictures (also an object's replacement picture).
+        let image = children(n, "image").next()?;
+        let href = attr(image, "href")?;
+        let src = self.picture_src(href)?;
+        el.kind = "image".into();
+        if let Some(clip) = self.gprop(style.as_deref(), "clip") {
+            if let Some((_, bytes)) = util::parse_data_url(&src) {
+                if let Some((w, h)) = super::write::image_size(&bytes) {
+                    let (w, h) = (f64::from(w) * 0.75, f64::from(h) * 0.75);
+                    let v: Vec<f64> = clip.trim_start_matches("rect(").trim_end_matches(')').split([',', ' ']).filter(|s| !s.is_empty()).filter_map(parse_length).collect();
+                    if v.len() == 4 && w > 0.0 && h > 0.0 {
+                        let c = Crop { t: util::round2(v[0] / h), r: util::round2(v[1] / w), b: util::round2(v[2] / h), l: util::round2(v[3] / w) };
+                        if c != Crop::default() {
+                            el.crop = Some(c);
+                        }
+                    }
+                }
+            }
+        }
+        el.src = Some(src);
+        el.line = self.stroke(style.as_deref(), false);
+        Some(el)
+    }
+
+    fn table(&mut self, t: Node) -> Table {
+        let mut table = Table::default();
+        let theme = self.theme.clone();
+        let template = attr(t, "template-name").unwrap_or("");
+        let ours = template == "none" || template.starts_with("medium2-accent") || template.starts_with("light1-accent");
+        table.first_row = attr(t, "use-first-row-styles") == Some("true");
+        table.band_rows = attr(t, "use-banding-rows-styles") == Some("true");
+        table.style = if ours { template.to_string() } else { "none".into() };
+        for c in t.descendants().filter(|c| c.tag_name().name() == "table-column") {
+            let w = len(self.st.get("table-column", attr(c, "style-name"), "col:column-width")).unwrap_or(72.0);
+            let rep: usize = attr(c, "number-columns-repeated").and_then(|v| v.parse().ok()).unwrap_or(1);
+            for _ in 0..rep.min(256) {
+                table.col_widths.push(util::round2(w));
+            }
+        }
+        let rows: Vec<Node> = t.descendants().filter(|r| r.tag_name().name() == "table-row").collect();
+        let ncols = table.col_widths.len().max(rows.iter().map(|r| elements(*r).count()).max().unwrap_or(0));
+        // Which origin covers each covered cell: (row, col) → horizontal or vertical.
+        let mut covered: HashMap<(usize, usize), (bool, bool)> = HashMap::new();
+        for (ri, r) in rows.iter().enumerate() {
+            table.row_heights.push(len(self.st.get("table-row", attr(*r, "style-name"), "row:row-height")).map_or(30.0, util::round2));
+            let mut row = Vec::new();
+            let mut ci = 0;
+            for c in elements(*r) {
+                let rep: usize = attr(c, "number-columns-repeated").and_then(|v| v.parse().ok()).unwrap_or(1).min(256);
+                for _ in 0..rep {
+                    if ci >= ncols.max(1) * 2 {
+                        break;
+                    }
+                    let mut cell = Cell::default();
+                    if c.tag_name().name() == "covered-table-cell" {
+                        let (h, v) = covered.get(&(ri, ci)).copied().unwrap_or((true, false));
+                        cell.h_merge = h;
+                        cell.v_merge = v;
+                        cell.text.paragraphs.push(Para { runs: vec![self.run(&TextLayers::default(), String::new())], ..Default::default() });
+                    } else {
+                        cell.grid_span = attr(c, "number-columns-spanned").and_then(|v| v.parse().ok()).unwrap_or(1);
+                        cell.row_span = attr(c, "number-rows-spanned").and_then(|v| v.parse().ok()).unwrap_or(1);
+                        for dr in 0..cell.row_span as usize {
+                            for dc in 0..cell.grid_span as usize {
+                                if dr > 0 || dc > 0 {
+                                    covered.insert((ri + dr, ci + dc), (dc > 0, dr > 0));
+                                }
+                            }
+                        }
+                        let style = attr(c, "style-name").map(String::from);
+                        let get_g = |k: &str| self.st.get("table-cell", style.as_deref(), &format!("g:{k}")).or_else(|| if k == "fill-color" { self.st.get("table-cell", style.as_deref(), "c:background-color").filter(|v| v != "transparent") } else { None });
+                        let props = collect(&get_g);
+                        let fill = self.fill(&props, false).or_else(|| self.st.get("table-cell", style.as_deref(), "c:background-color").filter(|v| v != "transparent").map(|c| Fill::solid(&util::norm_color(&c))));
+                        let mut base = TextLayers::default();
+                        if let Some(s) = &style {
+                            base.0.push(("table-cell".into(), s.clone()));
+                        }
+                        self.paragraphs(c, &base, false, &mut cell.text.paragraphs);
+                        if cell.text.paragraphs.is_empty() {
+                            cell.text.paragraphs.push(Para { runs: vec![self.run(&base, String::new())], ..Default::default() });
+                        }
+                        let pad = |k: &str, d: f64| len(self.st.get("table-cell", style.as_deref(), &format!("g:padding-{k}")).or_else(|| self.st.get("table-cell", style.as_deref(), &format!("c:padding-{k}")))).map_or(d, util::round2);
+                        cell.text.insets = [pad("left", 7.2), pad("top", 3.6), pad("right", 7.2), pad("bottom", 3.6)];
+                        cell.text.v_align = match self.st.get("table-cell", style.as_deref(), "g:textarea-vertical-align").or_else(|| self.st.get("table-cell", style.as_deref(), "c:vertical-align")).as_deref() {
+                            Some("middle") => "middle",
+                            Some("bottom") => "bottom",
+                            _ => "top",
+                        }
+                        .into();
+                        // Fills that are just our table style's are the style's.
+                        let style_color = if ours { super::write::style_fill(&table, &theme, ri, ci, rows.len(), ncols) } else { None };
+                        cell.fill = match (fill, style_color) {
+                            (Some(Fill::Solid { color, .. }), Some(sc)) if color == sc => None,
+                            (Some(Fill::None), _) => None,
+                            (f, _) => f,
+                        };
+                        // Borders written per side.
+                        let side = |k: &str| self.st.get("table-cell", style.as_deref(), &format!("c:border-{k}")).or_else(|| self.st.get("table-cell", style.as_deref(), "c:border"));
+                        if !ours {
+                            let mut b = Borders::default();
+                            let mut any = false;
+                            for (k, slot) in [("left", &mut b.l), ("top", &mut b.t), ("right", &mut b.r), ("bottom", &mut b.b)] {
+                                if let Some(v) = side(k).filter(|v| v != "none") {
+                                    any = true;
+                                    *slot = parse_border(&v);
+                                }
+                            }
+                            if any {
+                                cell.borders = Some(b);
+                            }
+                        }
+                    }
+                    row.push(cell);
+                    ci += 1;
+                }
+            }
+            table.rows.push(row);
+        }
+        table
+    }
+}
+
+const FILL_KEYS: [&str; 7] = ["fill", "fill-color", "opacity", "fill-gradient-name", "fill-image-name", "repeat", "fill-hatch-name"];
+
+/// The fill properties a getter gives.
+fn collect(get: &dyn Fn(&str) -> Option<String>) -> HashMap<String, String> {
+    FILL_KEYS.iter().filter_map(|k| get(k).map(|v| (k.to_string(), v))).collect()
+}
+
+fn parse_border(v: &str) -> Option<Line> {
+    let mut width = 0.75;
+    let mut color = "#000000".to_string();
+    for part in v.split_whitespace() {
+        if part.starts_with('#') {
+            color = util::norm_color(part);
+        } else if let Some(l) = parse_length(part) {
+            width = l;
+        }
+    }
+    Some(Line { color, width: util::round2(width), ..Default::default() })
+}
+
+fn parse_angle(v: &str) -> f64 {
+    let v = v.trim();
+    if let Some(d) = v.strip_suffix("deg") {
+        return d.parse().unwrap_or(0.0);
+    }
+    if let Some(r) = v.strip_suffix("rad") {
+        return r.parse::<f64>().unwrap_or(0.0).to_degrees();
+    }
+    v.parse::<f64>().unwrap_or(0.0) / 10.0
+}
+
+/// An SVG path with relative commands, arcs and shorthands made absolute (M L C Q Z).
+fn absolute_path(d: &str, ox: f64, oy: f64) -> String {
+    let cmds = geom::parse_svg_path(d);
+    let mut out = String::new();
+    let (mut cx, mut cy, mut sx, mut sy) = (0.0, 0.0, 0.0, 0.0);
+    let p = |x: f64, y: f64| format!("{} {}", util::fmt(x - ox), util::fmt(y - oy));
+    for (c, v) in cmds {
+        let rel = c.is_ascii_lowercase();
+        match c.to_ascii_uppercase() {
+            'M' | 'L' => {
+                for (i, pair) in v.chunks(2).filter(|c| c.len() == 2).enumerate() {
+                    let (x, y) = if rel { (cx + pair[0], cy + pair[1]) } else { (pair[0], pair[1]) };
+                    let cmd = if c.eq_ignore_ascii_case(&'M') && i == 0 { 'M' } else { 'L' };
+                    out.push_str(&format!("{cmd}{} ", p(x, y)));
+                    if cmd == 'M' {
+                        sx = x;
+                        sy = y;
+                    }
+                    cx = x;
+                    cy = y;
+                }
+            }
+            'H' => {
+                for x in &v {
+                    cx = if rel { cx + x } else { *x };
+                    out.push_str(&format!("L{} ", p(cx, cy)));
+                }
+            }
+            'V' => {
+                for y in &v {
+                    cy = if rel { cy + y } else { *y };
+                    out.push_str(&format!("L{} ", p(cx, cy)));
+                }
+            }
+            'C' => {
+                for s in v.chunks(6).filter(|c| c.len() == 6) {
+                    let a: Vec<f64> = (0..6).map(|i| if rel { if i % 2 == 0 { cx + s[i] } else { cy + s[i] } } else { s[i] }).collect();
+                    out.push_str(&format!("C{} {} {} ", p(a[0], a[1]), p(a[2], a[3]), p(a[4], a[5])));
+                    cx = a[4];
+                    cy = a[5];
+                }
+            }
+            'Q' => {
+                for s in v.chunks(4).filter(|c| c.len() == 4) {
+                    let a: Vec<f64> = (0..4).map(|i| if rel { if i % 2 == 0 { cx + s[i] } else { cy + s[i] } } else { s[i] }).collect();
+                    out.push_str(&format!("Q{} {} ", p(a[0], a[1]), p(a[2], a[3])));
+                    cx = a[2];
+                    cy = a[3];
+                }
+            }
+            'Z' => {
+                out.push_str("Z ");
+                cx = sx;
+                cy = sy;
+            }
+            // Arcs and smooth curves: straight to their end point.
+            'A' => {
+                for s in v.chunks(7).filter(|c| c.len() == 7) {
+                    let (x, y) = if rel { (cx + s[5], cy + s[6]) } else { (s[5], s[6]) };
+                    out.push_str(&format!("L{} ", p(x, y)));
+                    cx = x;
+                    cy = y;
+                }
+            }
+            'S' | 'T' => {
+                let n = if c.eq_ignore_ascii_case(&'S') { 4 } else { 2 };
+                for s in v.chunks(n).filter(|c| c.len() == n) {
+                    let (x, y) = if rel { (cx + s[n - 2], cy + s[n - 1]) } else { (s[n - 2], s[n - 1]) };
+                    out.push_str(&format!("L{} ", p(x, y)));
+                    cx = x;
+                    cy = y;
+                }
+            }
+            _ => {}
+        }
+    }
+    out.trim().to_string()
+}
+
+/// An enhanced path of plain numbers (M L C Q Z N F S) as SVG.
+fn enhanced_to_svg(path: &str) -> String {
+    let mut out = Vec::new();
+    let mut cmd = ' ';
+    let mut nums: Vec<String> = Vec::new();
+    let flush = |cmd: char, nums: &mut Vec<String>, out: &mut Vec<String>| {
+        if matches!(cmd, 'M' | 'L' | 'C' | 'Q') && !nums.is_empty() {
+            out.push(format!("{cmd}{}", nums.join(" ")));
+        }
+        nums.clear();
+    };
+    for tok in path.split_whitespace() {
+        if tok.len() == 1 && tok.chars().all(|c| c.is_ascii_alphabetic()) {
+            flush(cmd, &mut nums, &mut out);
+            cmd = tok.chars().next().unwrap_or(' ');
+            if cmd == 'Z' {
+                out.push("Z".into());
+            }
+        } else if tok.parse::<f64>().is_ok() {
+            nums.push(tok.into());
+        } else {
+            return String::new();
+        }
+    }
+    flush(cmd, &mut nums, &mut out);
+    out.join(" ")
+}
+
+fn read_chart(xml: &str) -> Option<Chart> {
+    let doc = util::parse_xml(xml).ok()?;
+    let ch = doc.descendants().find(|n| n.tag_name().name() == "chart" && n.tag_name().namespace().is_some_and(|ns| ns.contains("chart")) && attr(*n, "class").is_some())?;
+    let mut chart = Chart::default();
+    let class = attr(ch, "class").unwrap_or("chart:bar");
+    // Plot-area properties.
+    let styles: HashMap<String, HashMap<String, String>> = doc.descendants().filter(|n| n.tag_name().name() == "style").filter_map(|s| Some((attr(s, "name")?.to_string(), props_of(s)))).collect();
+    let plot = descendant(ch, "plot-area");
+    let pp = plot.and_then(|p| attr(p, "style-name")).and_then(|s| styles.get(s)).cloned().unwrap_or_default();
+    let vertical = pp.get("ch:vertical").is_some_and(|v| v == "true");
+    chart.kind = match class.trim_start_matches("chart:") {
+        "line" => "line",
+        "area" => "area",
+        "circle" => "pie",
+        "ring" => "doughnut",
+        "scatter" | "bubble" => "scatter",
+        "radar" | "filled-radar" => "radar",
+        _ => {
+            if vertical {
+                "bar"
+            } else {
+                "column"
+            }
+        }
+    }
+    .into();
+    chart.percent = pp.get("ch:percentage").is_some_and(|v| v == "true");
+    chart.stacked = chart.percent || pp.get("ch:stacked").is_some_and(|v| v == "true");
+    chart.data_labels = pp.get("ch:data-label-number").is_some_and(|v| v != "none");
+    chart.title = child(ch, "title").map(util::all_text).unwrap_or_default();
+    chart.legend = match child(ch, "legend").map(|l| attr(l, "legend-position").unwrap_or("end")) {
+        Some("end") => "right",
+        Some("start") => "left",
+        Some("top") => "top",
+        Some(_) => "bottom",
+        None => "none",
+    }
+    .into();
+    // The local table: rows of cells.
+    let table = descendant(ch, "table")?;
+    let mut rows: Vec<Vec<(String, Option<f64>)>> = Vec::new();
+    for r in table.descendants().filter(|n| n.tag_name().name() == "table-row") {
+        let mut row = Vec::new();
+        for c in elements(r) {
+            let rep: usize = attr(c, "number-columns-repeated").and_then(|v| v.parse().ok()).unwrap_or(1).min(64);
+            let v = attr(c, "value").and_then(|v| v.parse().ok());
+            let t = util::all_text(c);
+            for _ in 0..rep {
+                row.push((t.clone(), v));
+            }
+        }
+        rows.push(row);
+    }
+    if rows.is_empty() {
+        return Some(chart);
+    }
+    let col_of = |addr: &str| -> Option<usize> {
+        // "local-table.$B$2:.$B$5" → 1
+        let part = addr.split('.').nth(1)?.trim_start_matches('$');
+        let letters: String = part.chars().take_while(|c| c.is_ascii_alphabetic()).collect();
+        let mut n = 0usize;
+        for ch in letters.chars() {
+            n = n * 26 + (ch.to_ascii_uppercase() as usize - 'A' as usize + 1);
+        }
+        n.checked_sub(1)
+    };
+    let header = &rows[0];
+    let data = &rows[1..];
+    chart.categories = data.iter().map(|r| r.first().map(|c| c.0.clone()).unwrap_or_default()).collect();
+    for s in plot.into_iter().flat_map(|p| children(p, "series")) {
+        let Some(col) = attr(s, "values-cell-range-address").and_then(col_of) else { continue };
+        let mut series = Series { name: header.get(col).map(|c| c.0.clone()).unwrap_or_default(), values: data.iter().map(|r| r.get(col).and_then(|c| c.1).unwrap_or(0.0)).collect(), ..Default::default() };
+        if let Some(st) = attr(s, "style-name").and_then(|n| styles.get(n)) {
+            if !matches!(chart.kind.as_str(), "pie" | "doughnut") {
+                series.color = st.get("g:fill-color").map(|c| util::norm_color(c));
+            }
+        }
+        if chart.kind == "scatter" {
+            if let Some(xc) = child(s, "domain").and_then(|d| attr(d, "cell-range-address")).and_then(col_of) {
+                series.x_values = data.iter().map(|r| r.get(xc).and_then(|c| c.1).unwrap_or(0.0)).collect();
+            }
+        }
+        chart.series.push(series);
+    }
+    if chart.kind == "scatter" {
+        chart.categories.clear();
+    }
+    Some(chart)
+}
+
+fn transition(ctx: &Ctx, page: Node, dp: Option<&str>) -> Option<Transition> {
+    let get = |k: &str| ctx.st.get("drawing-page", dp, &format!("d:{k}"));
+    let filter = page.descendants().find(|n| n.tag_name().name() == "transitionFilter");
+    let ty = filter.and_then(|f| attr(f, "type").map(String::from)).or_else(|| get("type"));
+    let sub = filter.and_then(|f| attr(f, "subtype").map(String::from)).or_else(|| get("subtype")).unwrap_or_default();
+    let reverse = filter.and_then(|f| attr(f, "direction").map(String::from)).or_else(|| get("direction")).is_some_and(|d| d == "reverse");
+    let advance = get("transition-type");
+    let after = get("duration").and_then(|d| parse_duration(&d));
+    if ty.is_none() && after.is_none() {
+        return None;
+    }
+    let mut t = Transition { kind: "none".into(), duration: 0.75, advance_on_click: advance.as_deref() != Some("automatic"), advance_after: if advance.as_deref() == Some("manual") { None } else { after }, ..Default::default() };
+    t.duration = match get("transition-speed").as_deref() {
+        Some("fast") => 0.5,
+        Some("slow") => 1.0,
+        _ => 0.75,
+    };
+    if let Some(d) = filter.and_then(|f| attr(f, "dur")).and_then(parse_duration) {
+        t.duration = util::round2(d);
+    }
+    let from = |s: &str| match s {
+        "fromRight" => "r",
+        "fromTop" => "u",
+        "fromBottom" => "d",
+        _ => "l",
+    };
+    let (kind, dir) = match ty.as_deref().unwrap_or("") {
+        "" => ("none", String::new()),
+        "pushWipe" => ("push", from(&sub).to_string()),
+        "barWipe" => (
+            "wipe",
+            match (sub.as_str(), reverse) {
+                ("topToBottom", false) => "u",
+                ("topToBottom", true) => "d",
+                (_, true) => "r",
+                _ => "l",
+            }
+            .to_string(),
+        ),
+        "barnDoorWipe" => ("split", if sub == "horizontal" { "u" } else { "l" }.to_string()),
+        "slideWipe" => (if reverse { "uncover" } else { "cover" }, from(&sub).to_string()),
+        "irisWipe" | "zoom" => ("zoom", String::new()),
+        "fade" if sub == "fadeOverColor" => ("reveal", String::new()),
+        _ => ("fade", String::new()),
+    };
+    t.kind = kind.into();
+    t.dir = dir;
+    Some(t)
+}
+
+fn parse_duration(d: &str) -> Option<f64> {
+    let d = d.trim();
+    if let Some(rest) = d.strip_prefix("PT") {
+        // PT1H2M3.5S
+        let mut total = 0.0;
+        let mut num = String::new();
+        for c in rest.chars() {
+            match c {
+                'H' => {
+                    total += num.parse::<f64>().ok()? * 3600.0;
+                    num.clear();
+                }
+                'M' => {
+                    total += num.parse::<f64>().ok()? * 60.0;
+                    num.clear();
+                }
+                'S' => {
+                    total += num.parse::<f64>().ok()?;
+                    num.clear();
+                }
+                _ => num.push(c),
+            }
+        }
+        return Some(total);
+    }
+    d.trim_end_matches('s').parse().ok()
+}
+
+fn layout_of(st: &Styles, name: Option<&str>, els: &[El]) -> String {
+    if let Some(n) = name {
+        if LAYOUTS.contains(&n) {
+            return n.to_string();
+        }
+    }
+    let classes: Vec<String> = match name.and_then(|n| st.layouts.get(n)) {
+        Some(phs) => phs.iter().map(|p| p.0.clone()).collect(),
+        None => els.iter().filter_map(|e| e.placeholder.clone()).map(|p| if p == "body" { "outline".into() } else { p }).collect(),
+    };
+    let count = |c: &str| classes.iter().filter(|x| x.as_str() == c).count();
+    let (title, sub, outline, graphic) = (count("title"), count("subtitle"), count("outline") + count("text") + count("object"), count("graphic"));
+    match (title, sub, outline, graphic) {
+        (_, s, _, _) if s > 0 => "title",
+        (0, 0, 0, 0) => "blank",
+        (_, _, 0, g) if g > 0 => "pictureCaption",
+        (1, 0, 0, _) => "titleOnly",
+        (_, _, 1, _) => "titleContent",
+        (_, _, 2, _) => "twoContent",
+        (_, _, n, _) if n >= 3 => "comparison",
+        _ => "titleContent",
+    }
+    .to_string()
+}
+
+/// Reads the document properties; true when the file carried our theme.
+fn read_meta(xml: &str, pres: &mut Pres) -> bool {
+    let mut themed = false;
+    let Ok(doc) = util::parse_xml(xml) else { return false };
+    for n in doc.descendants().filter(|n| n.is_element()) {
+        let v = util::all_text(n).trim().to_string();
+        match n.tag_name().name() {
+            "title" => pres.meta.title = v,
+            "subject" => pres.meta.subject = v,
+            "initial-creator" => pres.meta.author = v,
+            "creator" if pres.meta.author.is_empty() => pres.meta.author = v,
+            "keyword" => pres.meta.keywords = v,
+            "creation-date" => pres.meta.created = v,
+            "date" => pres.meta.modified = v,
+            "user-defined" => match attr(n, "name") {
+                Some("MyOmniDocs.theme") => {
+                    if let Ok(t) = serde_json::from_str::<Theme>(&v) {
+                        pres.theme = t;
+                        themed = true;
+                    }
+                }
+                Some("MyOmniDocs.sections") => {
+                    if let Ok(s) = serde_json::from_str::<Vec<Section>>(&v) {
+                        pres.sections = s;
+                    }
+                }
+                _ => {}
+            },
+            _ => {}
+        }
+    }
+    themed
+}
+
+fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Option<&str>) -> Result<Pres> {
+    let content_doc = util::parse_xml(content)?;
+    let styles_doc = match styles {
+        Some(s) => Some(util::parse_xml(s)?),
+        None => None,
+    };
+    let mut st = Styles::default();
+    if let Some(d) = &styles_doc {
+        read_styles(&mut st, d.root_element());
+    }
+    read_styles(&mut st, content_doc.root_element());
+    let mut pres = Pres::default();
+    let mut themed = false;
+    if let Some(m) = meta {
+        themed = read_meta(m, &mut pres);
+    }
+    // Inline metadata of a flat document.
+    if meta.is_none() {
+        if let Some(m) = content_doc.descendants().find(|n| n.tag_name().name() == "meta" && n.parent().is_some_and(|p| p.is_root() || p.tag_name().name() == "document")) {
+            let _ = m;
+            themed = read_meta(content, &mut pres);
+        }
+    }
+    if !themed {
+        // Theme fonts from the default text.
+        if let Some(d) = st.defaults.get("graphic") {
+            if let Some(f) = d.props.get("t:font-family").or_else(|| d.props.get("t:font-name")) {
+                let f = st.font(f);
+                pres.theme.fonts.minor_latin = f.clone();
+                pres.theme.fonts.major_latin = f;
+            }
+        }
+        pres.theme.id = "imported".into();
+        pres.theme.name = "Imported".into();
+    }
+    // Page size.
+    let page_layout = st.styles.keys().find(|(f, _)| f == "page-layout").cloned();
+    let _ = page_layout;
+    let pl = [&styles_doc, &None].into_iter().flatten().chain(std::iter::once(&content_doc)).find_map(|d| d.descendants().find(|n| n.tag_name().name() == "page-layout-properties"));
+    if let Some(p) = pl {
+        if let (Some(w), Some(h)) = (attr(p, "page-width").and_then(parse_length), attr(p, "page-height").and_then(parse_length)) {
+            pres.width = util::round2(w);
+            pres.height = util::round2(h);
+        }
+    }
+    let mut ctx = Ctx { zip, st, theme: pres.theme.clone() };
+    // The master's background is the theme's.
+    let master_dp = ctx.st.master_bg.values().next().cloned();
+    if !themed {
+        if let Some(dp) = &master_dp {
+            let st_name = dp.clone();
+            let props = collect(&|k: &str| ctx.st.get("drawing-page", Some(&st_name), &format!("d:{k}")));
+            if let Some(f) = ctx.fill(&props, false) {
+                pres.theme.background = f;
+            }
+        }
+    }
+    let body = content_doc.descendants().find(|n| n.tag_name().name() == "presentation" && n.parent().is_some_and(|p| p.tag_name().name() == "body")).ok_or("no presentation body")?;
+    for page in children(body, "page") {
+        let mut slide = Slide::default();
+        let dp = attr(page, "style-name");
+        slide.name = attr(page, "name").filter(|n| !n.starts_with("page")).unwrap_or("").to_string();
+        let props = collect(&|k: &str| ctx.st.own("drawing-page", dp, &format!("d:{k}")));
+        slide.hidden = matches!(ctx.st.own("drawing-page", dp, "d:visibility").as_deref(), Some("hidden"));
+        if props.contains_key("fill") {
+            slide.background = ctx.fill(&props, false);
+        }
+        slide.transition = transition(&ctx, page, dp);
+        for n in elements(page) {
+            if n.tag_name().name() == "notes" {
+                if let Some(f) = n.descendants().find(|f| f.tag_name().name() == "frame" && attr(*f, "class") == Some("notes")) {
+                    let mut paras = Vec::new();
+                    if let Some(tb) = child(f, "text-box") {
+                        ctx.paragraphs(tb, &TextLayers::default(), false, &mut paras);
+                    }
+                    slide.notes = paras.iter().map(|p| p.plain()).collect::<Vec<_>>().join("\n").trim_end().to_string();
+                }
+                continue;
+            }
+            ctx.element(n, &mut slide.elements);
+        }
+        slide.layout = layout_of(&ctx.st, attr(page, "presentation-page-layout-name"), &slide.elements);
+        pres.slides.push(slide);
+    }
+    pres.theme = if themed { pres.theme } else { Theme { ..pres.theme } };
+    pres.assign_ids();
+    Ok(pres)
+}
+
+pub fn read(bytes: &[u8]) -> Result<Pres> {
+    let mut zip = ZipIn::open(bytes)?;
+    let content = zip.text("content.xml").ok_or("content.xml is missing")?;
+    let styles = zip.text("styles.xml");
+    let meta = zip.text("meta.xml");
+    read_document(&mut zip, &content, styles.as_deref(), meta.as_deref())
+}
+
+/// A flat (single XML) presentation.
+pub fn read_flat(text: &str) -> Result<Pres> {
+    let empty = util::ZipOut::new().finish()?;
+    let mut zip = ZipIn::open(&empty)?;
+    read_document(&mut zip, text, None, None)
+}

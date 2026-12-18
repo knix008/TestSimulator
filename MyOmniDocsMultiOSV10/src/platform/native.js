@@ -43,9 +43,9 @@ export const extOf = (path) => (/\.([^.\\/]+)$/.exec(String(path ?? ''))?.[1] ??
 export const dirOf = (path) => String(path ?? '').replace(/[\\/][^\\/]*$/, '');
 
 /** Formats the open dialog offers (the core reads every one of them). */
-export const OPEN_EXTENSIONS = ['mdoc', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'pages', 'html', 'htm', 'xhtml', 'md', 'markdown', 'txt', 'text', 'csv', 'tsv', 'xlsx', 'xlsm', 'xls', 'ods', 'pptx', 'ppsx', 'ppt', 'odp', 'epub', 'json', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];
+export const OPEN_EXTENSIONS = ['mdoc', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'pages', 'hwp', 'hwpx', 'html', 'htm', 'xhtml', 'md', 'markdown', 'txt', 'text', 'csv', 'tsv', 'xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'pptx', 'pptm', 'ppsx', 'potx', 'ppt', 'odp', 'pdf', 'epub', 'json', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];
 /** Formats a document can be saved in (the first is the default). */
-export const SAVE_FORMATS = ['mdoc', 'docx', 'odt', 'rtf', 'html', 'md', 'txt', 'epub', 'dotx'];
+export const SAVE_FORMATS = ['mdoc', 'docx', 'odt', 'hwpx', 'rtf', 'html', 'md', 'txt', 'epub', 'dotx'];
 
 /**
  * Opens a document: { doc, kind, path, name, web? }.
@@ -71,7 +71,46 @@ export async function exportBytes(doc, format) {
 const MIME = {
   mdoc: 'application/x-myomnidocs', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
   odt: 'application/vnd.oasis.opendocument.text', rtf: 'application/rtf', html: 'text/html', md: 'text/markdown', txt: 'text/plain', epub: 'application/epub+zip', pdf: 'application/pdf',
+  xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ods: 'application/vnd.oasis.opendocument.spreadsheet', csv: 'text/csv', tsv: 'text/tab-separated-values',
+  pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow', potx: 'application/vnd.openxmlformats-officedocument.presentationml.template', odp: 'application/vnd.oasis.opendocument.presentation',
+  hwpx: 'application/hwp+zip', png: 'image/png',
 };
+
+/** A file's bytes as base64: { path } on the desktop, { file | handle } in the browser. */
+export async function readBase64(file, op = 'open') {
+  if (desktop && !file.file && !file.handle) return invoke('read_base64_file', { path: file.path, op });
+  const blob = file.file ?? (await file.handle.getFile());
+  return toBase64(new Uint8Array(await blob.arrayBuffer()));
+}
+
+/**
+ * Writes base64 bytes at `target` ({ path } desktop; { handle?, name } browser), as saveDocument does.
+ * Returns { path, name, handle?, downloaded? } or null when a browser picker was cancelled.
+ */
+export async function writeBase64(target, data, format, op = 'save') {
+  if (desktop) {
+    await invoke('write_base64_file', { path: target.path, data, op });
+    return { path: target.path, name: baseName(target.path) };
+  }
+  const bytes = fromBase64(data);
+  let handle = target.handle ?? null;
+  if (!handle && globalThis.showSaveFilePicker) {
+    try {
+      handle = await globalThis.showSaveFilePicker({ suggestedName: target.name, types: [{ description: format.toUpperCase(), accept: { [MIME[format] ?? 'application/octet-stream']: [`.${format}`] } }] });
+    } catch (error) {
+      if (error?.name === 'AbortError') return null;
+      throw error;
+    }
+  }
+  if (handle) {
+    const writable = await handle.createWritable();
+    await writable.write(bytes);
+    await writable.close();
+    return { path: handle.name, name: handle.name, handle };
+  }
+  download(target.name, bytes, MIME[format]);
+  return { path: target.name, name: target.name, downloaded: true };
+}
 
 /**
  * Saves `doc` in `format` at `target` ({ path } desktop; { handle?, name } browser).
@@ -104,7 +143,23 @@ export async function saveDocument(doc, format, target, op = 'save') {
 
 /** Saves bytes (PDF, a picture) under a name the user picks (desktop) or as a download. */
 export async function saveBytes(bytes, suggested, filterName, ext) {
-  if (!desktop) { download(suggested, bytes, MIME[ext]); return suggested; }
+  if (!desktop) {
+    if (globalThis.showSaveFilePicker) {
+      let handle;
+      try {
+        handle = await globalThis.showSaveFilePicker({ suggestedName: suggested, types: [{ description: filterName, accept: { [MIME[ext] ?? 'application/octet-stream']: [`.${ext}`] } }] });
+      } catch (error) {
+        if (error?.name === 'AbortError') return null;
+        throw error;
+      }
+      const writable = await handle.createWritable();
+      await writable.write(bytes);
+      await writable.close();
+      return handle.name;
+    }
+    download(suggested, bytes, MIME[ext]);
+    return suggested;
+  }
   const path = await chooseSavePath(suggested, [{ name: filterName, extensions: [ext] }]);
   if (!path) return null;
   await invoke('write_base64_file', { path, data: toBase64(bytes), op: 'export' });
@@ -219,7 +274,8 @@ export async function onWindowResized(handler) {
 
 /** Moves the window (edge: resize from that edge), started from a pointer press. */
 export const windowDrag = (edge) => (desktop ? invoke('window_drag', { edge: edge ?? null }).catch(() => {}) : Promise.resolve());
-export const setMinimumSize = (width, height) => (desktop ? invoke('set_min_size', { width, height }).catch(() => {}) : Promise.resolve());
+/** Resolves false when the window could not take the limit now (maximized): ask again later. */
+export const setMinimumSize = (width, height) => (desktop ? invoke('set_min_size', { width, height }).catch(() => true) : Promise.resolve(true));
 export const setWindowTitle = async (title) => { if (desktop) await (await api()).win.getCurrentWindow().setTitle(title).catch(() => {}); else document.title = title; };
 export const showWindow = () => (desktop ? invoke('window_ready').catch(() => {}) : Promise.resolve());
 /** A dialog window (ui/winbridge.js) and its helpers. */
@@ -227,10 +283,10 @@ export const openDialogWindow = (options) => invoke('open_dialog_window', option
 export const fitDialogWindow = (owner, width, height) => invoke('fit_dialog_window', { owner, width, height });
 export const focusWindow = (label) => (desktop ? invoke('focus_window', { label }).catch(() => {}) : Promise.resolve());
 
-/** The user's guide in a window of its own (a second call brings it to the front). */
-export function openGuideWindow(title) {
-  if (desktop) return invoke('open_guide_window', { title });
-  const win = globalThis.open(`${location.pathname}?view=guide`, 'myomnidocs-guide', 'width=1040,height=780');
+/** The user's guide or the tutorial (doc) in a window of its own (a second call brings it to the front). */
+export function openGuideWindow(title, doc = 'guide') {
+  if (desktop) return invoke('open_guide_window', { title, doc });
+  const win = globalThis.open(`${location.pathname}?view=guide${doc === 'tutorial' ? '&doc=tutorial' : ''}`, `myomnidocs-${doc}`, 'width=1040,height=780');
   win?.focus?.();
   return Promise.resolve(Boolean(win));
 }

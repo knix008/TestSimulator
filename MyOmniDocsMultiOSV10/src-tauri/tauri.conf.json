@@ -30,8 +30,8 @@
     "publisher": "SHKWON",
     "copyright": "Copyright (c) SHKWON (knix008@naver.com)",
     "category": "Productivity",
-    "shortDescription": "Word processor and page layout",
-    "longDescription": "A word processor and page layout app in the style of Microsoft Word and Apple Pages: styles, lists, tables, pictures, shapes and text boxes, headers and footers, footnotes, comments, track changes, table of contents, page setup, columns, templates, find and replace, word count, printing and PDF. Opens Word (.docx, .doc), RTF, OpenDocument, Pages, HTML, Markdown, text, CSV, Excel, PowerPoint and EPUB files, and saves MyOmniDocs (.mdoc), Word, OpenDocument, RTF, HTML, Markdown, text and EPUB.",
+    "shortDescription": "Office suite: documents, spreadsheets, presentations and PDF",
+    "longDescription": "An office suite for Windows, macOS, Linux and the web: a word processor with styles, tables, pictures, shapes, headers and footers, footnotes, comments and tracked changes; a spreadsheet with formulas, functions, charts, sorting, filters, conditional formatting and data validation; presentations with layouts, themes, shapes, charts, transitions, animations and a slide show; and a PDF viewer and editor with annotations, page editing, merging, splitting and watermarks. Opens and saves .docx, .odt, .rtf, .hwp, .hwpx, .xlsx, .ods, .csv, .pptx, .odp, .pdf, HTML, Markdown, text and EPUB files.",
     "icon": [
       "icons/32x32.png",
       "icons/128x128.png",

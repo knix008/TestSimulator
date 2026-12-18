@@ -4,10 +4,10 @@ export default {
   // 앱
   'app.name': 'MyOmniDocs',
   'action.about': 'MyOmniDocs 정보',
-  'about.description': 'Windows, macOS, Linux 와 웹에서 쓰는 워드 프로세서: 쪽 단위 편집, 머리글·바닥글, 각주·미주, 표, 그림, 도형, 수식, 목차, 메모, 변경 내용 추적. Word(.docx), OpenDocument(.odt), RTF, HTML, Markdown, 텍스트, EPUB 를 열고 저장하며, Excel·PowerPoint·CSV 파일도 읽습니다. 자체 형식은 .mdoc 입니다.',
-  'start.tagline': '문서를 쓰고, 꾸미고, 나눕니다 — Word 와 Pages 를 한곳에서',
+  'about.description': 'Windows, macOS, Linux 와 웹에서 쓰는 통합 오피스 프로그램: 쪽 단위 편집, 머리글·바닥글, 각주·미주, 표, 그림, 도형, 수식, 목차, 메모, 변경 내용 추적을 갖춘 워드 프로세서, 수식·차트·정렬·필터·조건부 서식을 갖춘 스프레드시트, 테마·화면 전환·애니메이션·슬라이드 쇼를 갖춘 프레젠테이션, 주석·페이지 편집·합치기·나누기를 하는 PDF 편집기. 문서(.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, 텍스트, EPUB), 스프레드시트(.xlsx, .ods, CSV), 프레젠테이션(.pptx, .odp), PDF 를 열고 저장합니다. 자체 문서 형식은 .mdoc 입니다.',
+  'start.tagline': '문서, 스프레드시트, 프레젠테이션, PDF — 한곳에서 다루는 통합 오피스',
   'start.tipNew': '빈 새 문서 (Ctrl+N)',
-  'start.tipOpen': 'Word, OpenDocument, RTF, HTML, Markdown, 텍스트, Excel, PowerPoint, CSV 파일 열기 (Ctrl+O)',
+  'start.tipOpen': '문서(.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, 텍스트), 스프레드시트(.xlsx, .ods, CSV), 프레젠테이션(.pptx, .odp), PDF 파일 열기 (Ctrl+O)',
   'start.tipSettings': '문서, 파일, 모양 설정',
   'start.loadingTemplates': '서식 파일을 불러오는 중…',
   'doc.untitled': '제목 없음',
@@ -23,7 +23,7 @@ export default {
   // 명령 — 파일
   'cmd.new': '새 문서', 'cmd.newFromTemplate': '서식 파일로 새 문서', 'cmd.open': '열기…', 'cmd.openRecent': '최근 문서', 'cmd.pasteNew': '클립보드로 새 문서',
   'cmd.save': '저장', 'cmd.saveAs': '다른 이름으로 저장…', 'cmd.saveAll': '모두 저장', 'cmd.print': '인쇄…', 'cmd.closeTab': '문서 닫기', 'cmd.closeAll': '모두 닫기', 'cmd.exit': '끝내기',
-  'cmd.exportDocx': 'Word 문서 (.docx)…', 'cmd.exportDotx': 'Word 서식 파일 (.dotx)…', 'cmd.exportOdt': 'OpenDocument 텍스트 (.odt)…', 'cmd.exportRtf': '서식 있는 텍스트 (.rtf)…',
+  'cmd.exportDocx': '문서 (.docx)…', 'cmd.exportDotx': '문서 서식 파일 (.dotx)…', 'cmd.exportOdt': 'OpenDocument 텍스트 (.odt)…', 'cmd.exportRtf': '서식 있는 텍스트 (.rtf)…',
   'cmd.exportHtml': '웹 페이지 (.html)…', 'cmd.exportMd': 'Markdown (.md)…', 'cmd.exportTxt': '일반 텍스트 (.txt)…', 'cmd.exportEpub': '전자책 (.epub)…', 'cmd.exportPdf': 'PDF…',
   'cmd.docProps': '문서 속성…', 'cmd.home': '시작 화면', 'cmd.settings': '설정…',
   // 편집
@@ -55,7 +55,7 @@ export default {
   // 보기
   'cmd.viewPrint': '쪽 보기', 'cmd.viewWeb': '웹 보기', 'cmd.focusMode': '집중 모드', 'cmd.showRuler': '눈금자', 'cmd.showMarks': '편집 기호', 'cmd.leftPanel': '탐색 패널',
   'cmd.rightPanel': '속성 패널', 'cmd.statusBar': '상태 표시줄', 'cmd.zoomIn': '확대', 'cmd.zoomOut': '축소', 'cmd.zoom100': '실제 크기', 'cmd.fitWidth': '쪽 너비에 맞춤', 'cmd.fitPage': '쪽 전체',
-  'cmd.theme': '테마', 'cmd.themeMenu': '테마', 'cmd.language': '언어', 'cmd.userGuide': '사용 설명서', 'cmd.shortcuts': '바로 가기 키', 'cmd.about': 'MyOmniDocs 정보',
+  'cmd.theme': '테마', 'cmd.themeMenu': '테마', 'cmd.language': '언어', 'cmd.userGuide': '사용 설명서', 'cmd.tutorial': '튜토리얼', 'guide.printTutorialTip': '튜토리얼을 인쇄 (프린터·페이지 설정·미리 보기)', 'start.tipTutorial': '네 편집기를 차례로 따라 해 보는 튜토리얼을 별도 창으로 엽니다', 'tip.userGuide': '사용 설명서를 별도 창으로 엽니다', 'cmd.shortcuts': '바로 가기 키', 'cmd.about': 'MyOmniDocs 정보',
 
   // 문단 스타일
   'style.p': '본문', 'style.title': '제목', 'style.subtitle': '부제목', 'style.h1': '제목 1', 'style.h2': '제목 2', 'style.h3': '제목 3', 'style.h4': '제목 4',
@@ -70,9 +70,9 @@ export default {
   // 대소문자
   'case.upper': '모두 대문자', 'case.lower': '모두 소문자', 'case.title': '단어 첫 글자만 대문자', 'case.sentence': '문장 첫 글자만 대문자', 'case.toggle': '대/소문자 뒤집기',
   // 형식
-  'format.mdoc': 'MyOmniDocs 문서 (.mdoc)', 'format.docx': 'Word 문서 (.docx)', 'format.dotx': 'Word 서식 파일 (.dotx)', 'format.odt': 'OpenDocument 텍스트 (.odt)', 'format.rtf': '서식 있는 텍스트 (.rtf)',
+  'format.mdoc': 'MyOmniDocs 문서 (.mdoc)', 'format.docx': '문서 (.docx)', 'format.dotx': '문서 서식 파일 (.dotx)', 'format.odt': 'OpenDocument 텍스트 (.odt)', 'format.rtf': '서식 있는 텍스트 (.rtf)',
   'format.html': '웹 페이지 (.html)', 'format.md': 'Markdown (.md)', 'format.txt': '일반 텍스트 (.txt)', 'format.epub': '전자책 (.epub)', 'format.pdf': 'PDF (.pdf)',
-  'filter.documents': '모든 문서', 'filter.pictures': '그림', 'filter.mdoc': 'MyOmniDocs 문서', 'filter.word': 'Word 문서', 'filter.sheets': '스프레드시트', 'filter.slides': '프레젠테이션', 'filter.all': '모든 파일',
+  'filter.documents': '모든 문서', 'filter.pictures': '그림', 'filter.mdoc': 'MyOmniDocs 문서', 'filter.word': '워드 프로세서 문서', 'filter.sheets': '스프레드시트', 'filter.slides': '프레젠테이션', 'filter.all': '모든 파일',
   // 여백과 용지
   'margins.choose': '미리 정한 여백 고르기…', 'margins.normal': '보통 (2.54 cm)', 'margins.narrow': '좁게 (1.27 cm)', 'margins.moderate': '중간', 'margins.wide': '넓게', 'margins.mirrored': '제본 (왼쪽 넓게)',
   'paper.a4': 'A4 (210 × 297 mm)', 'paper.a5': 'A5 (148 × 210 mm)', 'paper.a3': 'A3 (297 × 420 mm)', 'paper.b5': 'B5 (176 × 250 mm)', 'paper.b4': 'B4 (250 × 353 mm)',
@@ -94,7 +94,7 @@ export default {
   // 대화 상자와 양식
   'form.rows': '행', 'form.cols': '열', 'form.headerRow': '첫 행을 머리글로', 'form.url': '주소 (URL)', 'form.linkText': '표시할 텍스트', 'form.target': '책갈피',
   'form.bookmarkName': '책갈피 이름', 'form.bookmarkNote': '책갈피는 이 자리를 표시합니다. 링크와 상호 참조가 이곳으로 이어질 수 있습니다.', 'form.comment': '메모', 'form.page': '쪽',
-  'form.tex': '수식 (LaTeX)', 'form.texNote': '수식은 LaTeX 로 씁니다. 예: \\frac{a}{b}, x^2, \\sqrt{x}, \\sum_{i=1}^{n}. Word 파일에서는 수식으로 남습니다.',
+  'form.tex': '수식 (LaTeX)', 'form.texNote': '수식은 LaTeX 로 씁니다. 예: \\frac{a}{b}, x^2, \\sqrt{x}, \\sum_{i=1}^{n}. .docx 로 저장해도 수식으로 남습니다.',
   'confirm.unsaved': '"{name}" 의 변경 내용을 저장할까요?', 'confirm.unsavedDetail': '저장하지 않으면 변경 내용이 사라집니다.', 'confirm.closeTitle': '문서 닫기', 'confirm.dontSave': '저장 안 함',
   'error.message': '문제가 생겼습니다.',
 

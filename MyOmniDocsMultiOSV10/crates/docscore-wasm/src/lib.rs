@@ -3,7 +3,7 @@
 //!   dc_call(ptr, len) -> ptr    run {"method": ..., "args": {...}}; the reply buffer
 //!   dc_result_len(ptr) -> len   the reply's length
 //!   dc_free(ptr, len)           give a buffer back (request or reply)
-//! The reply is JSON: {"ok": value} or {"error": "message"} (docscore::api::call_json).
+//! The reply is JSON: {"ok": value} or {"error": "message"} (omnicore::call_json).
 //! Every buffer is a boxed slice, so its capacity is exactly its length and dc_free can
 //! rebuild it from (ptr, len). src/platform/core.js is the other side.
 
@@ -45,7 +45,7 @@ pub extern "C" fn dc_result_len(ptr: *const u8) -> usize {
 pub unsafe extern "C" fn dc_call(ptr: *const u8, len: usize) -> *mut u8 {
     let input = std::slice::from_raw_parts(ptr, len);
     // The reply is JSON, never empty, so (ptr, len) always describes the whole box.
-    let reply = docscore::api::call_json(&String::from_utf8_lossy(input)).into_bytes().into_boxed_slice();
+    let reply = omnicore::call_json(&String::from_utf8_lossy(input)).into_bytes().into_boxed_slice();
     let out_len = reply.len();
     let out = leak(reply);
     LENS.with(|l| l.borrow_mut().insert(out as usize, out_len));

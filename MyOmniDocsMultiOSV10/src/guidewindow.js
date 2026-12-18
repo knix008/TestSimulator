@@ -19,6 +19,10 @@ import { tauriApi } from './platform/tauriapi.js';
 const appIconUrl = 'assets/icon-256.png';
 
 const root = document.querySelector('#app');
+// Which document this window shows: the user's guide or the tutorial.
+const docKind = (globalThis.window?.__MYOMNIDOCS_DOC__ ?? new URLSearchParams(location.search).get('doc')) === 'tutorial' ? 'tutorial' : 'guide';
+const docTitle = () => t(docKind === 'tutorial' ? 'cmd.tutorial' : 'action.userGuide');
+const docGlyph = docKind === 'tutorial' ? 'tutorial' : 'userGuide';
 const desktop = native.desktop;
 const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
 let settings = loadSettings(globalThis.localStorage);
@@ -29,21 +33,25 @@ const isDark = () => resolveTheme(settings.theme, prefersDark(), settings.custom
 
 function render() {
   root.className = 'guide-window';
+  root.dataset.doc = docKind;
   const button = (id, glyph, key) => `<button class="window-button ${id === 'close' ? 'close' : ''}" data-window="${id}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}</button>`;
   root.innerHTML = `
     <header class="guide-titlebar" data-window-drag>
       <img class="app-brand-icon" src="${appIconUrl}" alt="" data-window-drag />
       <span class="app-brand-name" data-window-drag>MyOmniDocs</span>
       <span class="guide-titlebar-sep" data-window-drag>—</span>
-      <span class="guide-titlebar-title" data-window-drag>${escapeHtml(t('action.userGuide'))}</span>
+      <span class="guide-titlebar-title" data-window-drag>${escapeHtml(docTitle())}</span>
       <span class="grow" data-window-drag></span>
       ${desktop ? `<div class="window-controls">${button('minimize', 'winMinimize', 'window.minimize')}${button('maximize', 'winMaximize', 'window.maximize')}${button('close', 'winClose', 'window.close')}</div>` : ''}
     </header>
     <div id="guide-host"></div>
-    <footer class="guide-statusbar"><span class="guide-status-text">${icon('userGuide')}<span>${escapeHtml(t('action.userGuide'))}</span></span><span class="grow"></span>
+    <footer class="guide-statusbar"><span class="guide-status-text">${icon(docGlyph)}<span>${escapeHtml(docTitle())}</span></span><span class="grow"></span>
       <div class="resize-grip in-bar ${desktop ? '' : 'static'}" ${desktop ? 'data-resize-grip' : 'aria-hidden="true"'} title="${escapeHtml(t('tip.resize'))}">${GRIP}</div></footer>`;
   guide = showGuide(root.querySelector('#guide-host'), {
-    text: (language) => helpText('guide', language),
+    text: (language) => helpText(docKind, language),
+    title: docTitle,
+    printTip: () => (docKind === 'tutorial' ? t('guide.printTutorialTip') : t('guide.printTip')),
+    glyph: docGlyph,
     settings: () => ({ ...settings, guideLanguage: settings.guideLanguage || getLanguage() }),
     update: (patch) => {
       // Only the guide's own keys: everything else belongs to the main window.
@@ -56,7 +64,7 @@ function render() {
     print: (html, title) => openPrint({ kind: 'document', html, title }),
     openLink: (href) => (/^(https?:|mailto:)/i.test(href) ? native.openExternal(href).catch(() => {}) : undefined),
   });
-  document.title = `MyOmniDocs — ${t('action.userGuide')}`;
+  document.title = `MyOmniDocs — ${docTitle()}`;
   native.setWindowTitle(document.title);
 }
 
@@ -103,6 +111,6 @@ globalThis.addEventListener('storage', (event) => {
 });
 
 applyLook();
-await loadHelp();
+await loadHelp(docKind);
 render();
 globalThis.__myomnidocsGuide = { redraw: () => guide?.redraw() };

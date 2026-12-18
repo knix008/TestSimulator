@@ -1,0 +1,850 @@
+//! HWP 5.0 binary documents (.hwp): a compound file with FileHeader, DocInfo, BodyText/SectionN
+//! and BinData streams; DocInfo and the sections are lists of tagged records, usually
+//! raw-deflate compressed.
+
+use super::hwpdoc::{self, CellAt, CharShape, Fill, Header, LineKind, Mapper, ParaOut, ParaShape, StyleDef, LANGS};
+use crate::model::*;
+use crate::util;
+use std::collections::HashMap;
+use std::io::{Cursor, Read};
+
+pub const SIGNATURE: &[u8] = b"HWP Document File";
+
+// DocInfo tags.
+const BIN_DATA: u16 = 18;
+const FACE_NAME: u16 = 19;
+const BORDER_FILL: u16 = 20;
+const CHAR_SHAPE: u16 = 21;
+const PARA_SHAPE: u16 = 25;
+const STYLE: u16 = 26;
+const ID_MAPPINGS: u16 = 17;
+
+// BodyText tags.
+const PARA_HEADER: u16 = 66;
+const PARA_TEXT: u16 = 67;
+const PARA_CHAR_SHAPE: u16 = 68;
+const CTRL_HEADER: u16 = 71;
+const LIST_HEADER: u16 = 72;
+const PAGE_DEF: u16 = 73;
+const SHAPE_COMPONENT: u16 = 76;
+const TABLE: u16 = 77;
+const SHAPE_COMPONENT_PICTURE: u16 = 85;
+
+/// A control id as the format writes it ('t','b','l',' ' → 0x74626C20).
+pub const fn ctrl_id(id: &[u8; 4]) -> u32 {
+    ((id[0] as u32) << 24) | ((id[1] as u32) << 16) | ((id[2] as u32) << 8) | id[3] as u32
+}
+
+const SECD: u32 = ctrl_id(b"secd");
+const COLD: u32 = ctrl_id(b"cold");
+const TBL: u32 = ctrl_id(b"tbl ");
+const GSO: u32 = ctrl_id(b"gso ");
+const HEAD: u32 = ctrl_id(b"head");
+const FOOT: u32 = ctrl_id(b"foot");
+const FN: u32 = ctrl_id(b"fn  ");
+const EN: u32 = ctrl_id(b"en  ");
+const HLK: u32 = ctrl_id(b"%hlk");
+const ATNO: u32 = ctrl_id(b"atno");
+
+#[derive(Debug, Clone)]
+pub struct Record {
+    pub tag: u16,
+    pub level: u16,
+    pub data: Vec<u8>,
+}
+
+/// Splits a stream into records (header: tag 10 bits, level 10 bits, size 12 bits; size 0xFFF
+/// means a 32-bit size follows). A cut-off record ends the list.
+pub fn records(data: &[u8]) -> Vec<Record> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i + 4 <= data.len() {
+        let head = u32::from_le_bytes([data[i], data[i + 1], data[i + 2], data[i + 3]]);
+        i += 4;
+        let tag = (head & 0x3FF) as u16;
+        let level = ((head >> 10) & 0x3FF) as u16;
+        let mut size = (head >> 20) as usize;
+        if size == 0xFFF {
+            let Some(b) = data.get(i..i + 4) else { break };
+            size = u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize;
+            i += 4;
+        }
+        let end = (i + size).min(data.len());
+        out.push(Record { tag, level, data: data[i..end].to_vec() });
+        i = end;
+    }
+    out
+}
+
+/// Little-endian reads that give 0 past the end (short records are common in older files).
+struct Bytes<'a>(&'a [u8]);
+
+impl Bytes<'_> {
+    fn u8(&self, at: usize) -> u8 {
+        self.0.get(at).copied().unwrap_or(0)
+    }
+    fn u16(&self, at: usize) -> u16 {
+        u16::from_le_bytes([self.u8(at), self.u8(at + 1)])
+    }
+    fn u32(&self, at: usize) -> u32 {
+        u32::from_le_bytes([self.u8(at), self.u8(at + 1), self.u8(at + 2), self.u8(at + 3)])
+    }
+    fn i32(&self, at: usize) -> i32 {
+        self.u32(at) as i32
+    }
+    fn has(&self, at: usize) -> bool {
+        at < self.0.len()
+    }
+    /// A string: u16 length, then UTF-16 units. Returns the text and the offset after it.
+    fn string(&self, at: usize) -> (String, usize) {
+        let len = usize::from(self.u16(at));
+        let units: Vec<u16> = (0..len).map(|k| self.u16(at + 2 + k * 2)).collect();
+        (String::from_utf16_lossy(&units).trim_end_matches('\0').to_string(), at + 2 + len * 2)
+    }
+}
+
+fn inflate(data: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    if flate2::read::DeflateDecoder::new(data).read_to_end(&mut out).is_ok() && !out.is_empty() {
+        return Some(out);
+    }
+    out.clear();
+    flate2::read::ZlibDecoder::new(data).read_to_end(&mut out).ok().filter(|_| !out.is_empty()).map(|_| out)
+}
+
+type Cfb<'a> = cfb::CompoundFile<Cursor<&'a [u8]>>;
+
+fn stream(cfb: &mut Cfb, name: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    cfb.open_stream(name).ok()?.read_to_end(&mut out).ok()?;
+    Some(out)
+}
+
+/// A compound file is an HWP document when its FileHeader stream starts with the signature.
+pub fn is_hwp(bytes: &[u8]) -> bool {
+    let Ok(mut cfb) = cfb::CompoundFile::open(Cursor::new(bytes)) else { return false };
+    stream(&mut cfb, "/FileHeader").is_some_and(|h| h.starts_with(SIGNATURE))
+}
+
+/// A BIN_DATA entry: where its bytes are and whether they are compressed.
+#[derive(Debug, Clone, Default)]
+struct BinItem {
+    /// Storage id (BinData/BIN%04X.ext).
+    id: u16,
+    ext: String,
+    /// 0 follow the document, 1 compressed, 2 stored.
+    compression: u8,
+    link: bool,
+}
+
+struct Ctx<'a> {
+    cfb: Cfb<'a>,
+    compressed: bool,
+    bins: Vec<BinItem>,
+    pictures: HashMap<usize, Option<(Vec<u8>, String)>>,
+    footnotes: Vec<Note>,
+    endnotes: Vec<Note>,
+    headers: Vec<(u32, u32, Vec<Block>)>,
+    page: Option<PageSetup>,
+    columns: Option<(u8, f32)>,
+}
+
+pub fn read(bytes: &[u8]) -> util::Result<Document> {
+    let mut cfb = cfb::CompoundFile::open(Cursor::new(bytes)).map_err(|e| format!("not an HWP document: {e}"))?;
+    let file_header = stream(&mut cfb, "/FileHeader").ok_or("not an HWP document: the FileHeader stream is missing")?;
+    if !file_header.starts_with(SIGNATURE) {
+        return Err("not an HWP 5.0 document (unknown file header)".into());
+    }
+    let fh = Bytes(&file_header);
+    let version = fh.u32(32);
+    let flags = fh.u32(36);
+    if version >> 24 != 5 {
+        return Err(format!("HWP version {}.{} documents are not supported (only 5.x)", version >> 24, (version >> 16) & 0xFF));
+    }
+    if flags & 0x2 != 0 {
+        return Err("this HWP document is password-protected; remove the password and open it again".into());
+    }
+    if flags & 0x4 != 0 || flags & 0x10 != 0 {
+        return Err("this HWP document is distribution-protected (read-only, encrypted) and cannot be opened".into());
+    }
+    let compressed = flags & 0x1 != 0;
+    let decode = |data: Vec<u8>| if compressed { inflate(&data).unwrap_or(data) } else { data };
+
+    let doc_info = stream(&mut cfb, "/DocInfo").map(decode).ok_or("the HWP DocInfo stream is missing")?;
+    let (header, bins) = read_doc_info(&records(&doc_info));
+    let mapper = Mapper::new(&header);
+    let mut doc = Document::new();
+    read_summary(&mut cfb, &mut doc);
+    let mut ctx = Ctx { cfb, compressed, bins, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: None, columns: None };
+
+    let mut section = 0;
+    while let Some(data) = stream(&mut ctx.cfb, &format!("/BodyText/Section{section}")) {
+        let data = if compressed { inflate(&data).unwrap_or(data) } else { data };
+        let recs = records(&data);
+        let tree = Tree::new(&recs);
+        let before = ctx.page.clone();
+        let mut blocks = Vec::new();
+        for &node in &tree.roots {
+            if recs[node].tag == PARA_HEADER {
+                blocks.extend(read_paragraph(&mut ctx, &mapper, &tree, node));
+            }
+        }
+        if section == 0 {
+            if let Some(page) = &ctx.page {
+                doc.page = page.clone();
+            }
+        } else if let Some(page) = ctx.page.clone().filter(|p| Some(p) != before.as_ref()) {
+            doc.blocks.push(Block::SectionBreak { page });
+        } else {
+            doc.blocks.push(Block::PageBreak);
+        }
+        doc.blocks.extend(blocks);
+        section += 1;
+        if section > 256 {
+            break;
+        }
+    }
+    if section == 0 {
+        return Err("the HWP document has no body text".into());
+    }
+    if let Some((columns, gap)) = ctx.columns {
+        doc.page.columns = columns;
+        doc.page.column_gap = gap;
+    }
+    for (kind, apply, blocks) in std::mem::take(&mut ctx.headers) {
+        // apply: 0 every page, 1 even pages, 2 odd pages.
+        let (every, even) = if kind == HEAD { (&mut doc.header, &mut doc.even_header) } else { (&mut doc.footer, &mut doc.even_footer) };
+        match apply {
+            1 => {
+                *even = blocks;
+                doc.different_odd_even = true;
+            }
+            2 => {
+                *every = blocks;
+                doc.different_odd_even = true;
+            }
+            _ => *every = blocks,
+        }
+    }
+    doc.footnotes = ctx.footnotes;
+    doc.endnotes = ctx.endnotes;
+    mapper.finish(&mut doc);
+    if doc.blocks.is_empty() {
+        doc.blocks.push(Block::para("p", ""));
+    }
+    Ok(doc)
+}
+
+/// Title, subject and author from the summary information property set.
+fn read_summary(cfb: &mut Cfb, doc: &mut Document) {
+    let Some(data) = stream(cfb, "/\u{5}HwpSummaryInformation") else { return };
+    let b = Bytes(&data);
+    let section = b.u32(44) as usize;
+    let count = b.u32(section + 4) as usize;
+    for k in 0..count.min(64) {
+        let id = b.u32(section + 8 + k * 8);
+        let offset = section + b.u32(section + 12 + k * 8) as usize;
+        let text = match b.u32(offset) {
+            // VT_LPWSTR: a count of UTF-16 units.
+            31 => {
+                let len = b.u32(offset + 4) as usize;
+                let units: Vec<u16> = (0..len.min(4096)).map(|i| b.u16(offset + 8 + i * 2)).collect();
+                String::from_utf16_lossy(&units)
+            }
+            30 => {
+                let len = b.u32(offset + 4) as usize;
+                data.get(offset + 8..offset + 8 + len).map(util::decode_text).unwrap_or_default()
+            }
+            _ => continue,
+        };
+        let text = text.trim_end_matches('\0').trim().to_string();
+        match id {
+            2 => doc.meta.title = text,
+            3 => doc.meta.subject = text,
+            4 => doc.meta.author = text,
+            5 => doc.meta.keywords = text,
+            6 => doc.meta.description = text,
+            _ => {}
+        }
+    }
+}
+
+fn read_doc_info(recs: &[Record]) -> (Header, Vec<BinItem>) {
+    let mut h = Header::default();
+    let mut bins = Vec::new();
+    // Fonts are listed per language in turn: the ID_MAPPINGS counts say how many each has.
+    let mut font_counts = [0usize; LANGS];
+    let mut fonts_seen = 0usize;
+    let mut fills = 0usize;
+    for rec in recs {
+        let b = Bytes(&rec.data);
+        match rec.tag {
+            ID_MAPPINGS => {
+                for (k, count) in font_counts.iter_mut().enumerate() {
+                    *count = b.i32(4 + k * 4).max(0) as usize;
+                }
+            }
+            BIN_DATA => {
+                let prop = b.u16(0);
+                let kind = prop & 0xF;
+                let mut item = BinItem { compression: ((prop >> 4) & 0x3) as u8, link: kind == 0, ..Default::default() };
+                if kind == 0 {
+                    // A linked file: absolute and relative paths, nothing stored.
+                } else {
+                    item.id = b.u16(2);
+                    if kind == 1 {
+                        item.ext = b.string(4).0.to_ascii_lowercase();
+                    }
+                }
+                bins.push(item);
+            }
+            FACE_NAME => {
+                let name = b.string(1).0;
+                let mut slot = 0;
+                let mut start = 0;
+                for (k, count) in font_counts.iter().enumerate() {
+                    if fonts_seen < start + count {
+                        slot = k;
+                        break;
+                    }
+                    start += count;
+                    slot = (k + 1).min(LANGS - 1);
+                }
+                if font_counts.iter().all(|c| *c == 0) {
+                    slot = 0;
+                }
+                h.fonts[slot].push(name);
+                fonts_seen += 1;
+            }
+            BORDER_FILL => {
+                fills += 1;
+                h.fills.insert(fills, border_fill(&b));
+            }
+            CHAR_SHAPE => h.chars.push(char_shape(&b)),
+            PARA_SHAPE => h.paras.push(para_shape(&b)),
+            STYLE => {
+                let (name, next) = b.string(0);
+                let (eng_name, next) = b.string(next);
+                let prop = b.u8(next);
+                h.styles.push(StyleDef { name, eng_name, is_char: prop & 0x7 == 1, para: usize::from(b.u16(next + 4)), chars: usize::from(b.u16(next + 6)) });
+            }
+            _ => {}
+        }
+    }
+    // Languages without fonts of their own use the Hangul list.
+    for k in 1..LANGS {
+        if h.fonts[k].is_empty() {
+            h.fonts[k] = h.fonts[0].clone();
+        }
+    }
+    (h, bins)
+}
+
+fn border_fill(b: &Bytes) -> Fill {
+    // Property (2), then left, right, top, bottom: line type (1), width (1), colour (4); diagonal.
+    let borders = (0..4).any(|k| b.u8(2 + k * 6) != 0);
+    let mut fill = Fill { borders, color: String::new() };
+    let at = 2 + 6 * 5;
+    let kind = b.u32(at);
+    if kind & 0x1 != 0 {
+        let color = b.u32(at + 4);
+        if color != 0xFFFF_FFFF {
+            fill.color = hwpdoc::colorref(color);
+        }
+    }
+    fill
+}
+
+fn char_shape(b: &Bytes) -> CharShape {
+    let mut c = CharShape::default();
+    for k in 0..LANGS {
+        c.faces[k] = usize::from(b.u16(k * 2));
+        c.spacing[k] = b.u8(21 + k) as i8;
+        c.rel_size[k] = b.u8(28 + k);
+    }
+    c.height = b.i32(42);
+    let prop = b.u32(46);
+    c.italic = prop & 0x1 != 0;
+    c.bold = prop & 0x2 != 0;
+    if (prop >> 2) & 0x3 != 0 {
+        c.underline = hwpdoc::underline_kind((prop >> 4) & 0xF).to_string();
+    }
+    c.sup = prop & (1 << 15) != 0;
+    c.sub = prop & (1 << 16) != 0;
+    c.strike = (prop >> 18) & 0x7 != 0;
+    c.color = hwpdoc::text_color(hwpdoc::colorref(b.u32(52)));
+    let shade = b.u32(60);
+    if b.has(63) && shade != 0xFFFF_FFFF && shade != 0x00FF_FFFF {
+        c.shade = hwpdoc::colorref(shade);
+    }
+    c
+}
+
+fn para_shape(b: &Bytes) -> ParaShape {
+    let prop = b.u32(0);
+    let mut p = ParaShape {
+        align: match (prop >> 2) & 0x7 {
+            1 => "left",
+            2 => "right",
+            3 => "center",
+            _ => "justify",
+        },
+        left: b.i32(4),
+        right: b.i32(8),
+        indent: b.i32(12),
+        prev: b.i32(16),
+        next: b.i32(20),
+        line: b.i32(24),
+        line_kind: match prop & 0x3 {
+            1 => LineKind::Fixed,
+            2 => LineKind::BetweenLines,
+            _ => LineKind::Percent,
+        },
+        keep_with_next: prop & (1 << 17) != 0,
+        keep_lines: prop & (1 << 18) != 0,
+        page_break_before: prop & (1 << 19) != 0,
+        head: ((prop >> 23) & 0x3) as u8,
+        level: ((prop >> 25) & 0x7) as u8,
+        border_fill: usize::from(b.u16(32)),
+    };
+    // Newer files (5.0.2.5 on) keep the line spacing kind and value at the end.
+    if b.has(53) {
+        p.line_kind = match b.u32(46) & 0x1F {
+            1 => LineKind::Fixed,
+            2 => LineKind::BetweenLines,
+            3 => LineKind::AtLeast,
+            _ => LineKind::Percent,
+        };
+        p.line = b.u32(50) as i32;
+    }
+    p
+}
+
+/// The records as a tree by their levels.
+struct Tree<'a> {
+    recs: &'a [Record],
+    children: Vec<Vec<usize>>,
+    roots: Vec<usize>,
+}
+
+impl<'a> Tree<'a> {
+    fn new(recs: &'a [Record]) -> Self {
+        let mut children = vec![Vec::new(); recs.len()];
+        let mut roots = Vec::new();
+        let mut stack: Vec<usize> = Vec::new();
+        for (i, rec) in recs.iter().enumerate() {
+            while stack.last().is_some_and(|&top| recs[top].level >= rec.level) {
+                stack.pop();
+            }
+            match stack.last() {
+                Some(&parent) => children[parent].push(i),
+                None => roots.push(i),
+            }
+            stack.push(i);
+        }
+        Tree { recs, children, roots }
+    }
+
+    fn data(&self, node: usize) -> Bytes<'_> {
+        Bytes(&self.recs[node].data)
+    }
+
+    fn tag(&self, node: usize) -> u16 {
+        self.recs[node].tag
+    }
+
+    fn kids(&self, node: usize) -> &[usize] {
+        &self.children[node]
+    }
+
+    /// Every record under a node, depth first.
+    fn descendants(&self, node: usize, out: &mut Vec<usize>) {
+        for &k in &self.children[node] {
+            out.push(k);
+            self.descendants(k, out);
+        }
+    }
+}
+
+/// Paragraph lists under a control: each LIST_HEADER starts one, the paragraphs after it
+/// (siblings) belong to it.
+fn lists(tree: &Tree, nodes: &[usize]) -> Vec<(usize, Vec<usize>)> {
+    let mut out: Vec<(usize, Vec<usize>)> = Vec::new();
+    for &n in nodes {
+        match tree.tag(n) {
+            LIST_HEADER => out.push((n, Vec::new())),
+            PARA_HEADER => {
+                if let Some(last) = out.last_mut() {
+                    last.1.push(n);
+                }
+            }
+            _ => {}
+        }
+    }
+    out
+}
+
+fn read_paragraphs(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, paras: &[usize]) -> Vec<Block> {
+    let mut out = Vec::new();
+    for &p in paras {
+        out.extend(read_paragraph(ctx, mapper, tree, p));
+    }
+    out
+}
+
+fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> Vec<Block> {
+    let head = tree.data(node);
+    let para_shape = usize::from(head.u16(8));
+    let style = usize::from(head.u8(10));
+    let breaks = head.u8(11);
+    let template = mapper.paragraph(para_shape, style);
+    let style_id = template.style.clone();
+    let mut out = ParaOut::new(template);
+    let mut lead = Vec::new();
+    if breaks & 0x04 != 0 || mapper.page_break_before(para_shape) {
+        lead.push(Block::PageBreak);
+    }
+
+    let mut text: Vec<u16> = Vec::new();
+    let mut shapes: Vec<(usize, usize)> = Vec::new();
+    let mut controls: Vec<usize> = Vec::new();
+    for &k in tree.kids(node) {
+        let d = tree.data(k);
+        match tree.tag(k) {
+            PARA_TEXT => text = (0..d.0.len() / 2).map(|i| d.u16(i * 2)).collect(),
+            PARA_CHAR_SHAPE => shapes = (0..d.0.len() / 8).map(|i| (d.u32(i * 8) as usize, d.u32(i * 8 + 4) as usize)).collect(),
+            CTRL_HEADER => controls.push(k),
+            _ => {}
+        }
+    }
+    let shape_at = |pos: usize| shapes.iter().take_while(|(start, _)| *start <= pos).last().map(|(_, id)| *id).unwrap_or(0);
+
+    let mut controls = controls.into_iter();
+    let mut link = String::new();
+    let mut run = String::new();
+    let mut run_shape = usize::MAX;
+    let flush = |out: &mut ParaOut, run: &mut String, shape: usize, link: &str| {
+        if !run.is_empty() {
+            let mut marks = mapper.marks(shape, &style_id, run);
+            marks.link = link.to_string();
+            out.text(run, &marks);
+            run.clear();
+        }
+    };
+    let mut i = 0;
+    while i < text.len() {
+        let c = text[i];
+        let shape = shape_at(i);
+        if c >= 32 {
+            if shape != run_shape {
+                flush(&mut out, &mut run, run_shape, &link);
+                run_shape = shape;
+            }
+            // Surrogate pairs come through from_utf16 below.
+            if (0xD800..0xDC00).contains(&c) && i + 1 < text.len() {
+                run.push_str(&String::from_utf16_lossy(&text[i..i + 2]));
+                i += 2;
+                continue;
+            }
+            run.push(char::from_u32(u32::from(c)).unwrap_or('\u{FFFD}'));
+            i += 1;
+            continue;
+        }
+        flush(&mut out, &mut run, run_shape, &link);
+        match c {
+            // Characters of one unit.
+            0 | 13 => i += 1,
+            10 => {
+                out.inlines.push(Inline::Break);
+                i += 1;
+            }
+            24 => {
+                run.push('-');
+                run_shape = shape;
+                i += 1;
+            }
+            30 => {
+                run.push('\u{a0}');
+                run_shape = shape;
+                i += 1;
+            }
+            31 => {
+                run.push(' ');
+                run_shape = shape;
+                i += 1;
+            }
+            25..=29 => i += 1,
+            // Inline controls (8 units).
+            9 => {
+                out.inlines.push(Inline::Tab);
+                i += 8;
+            }
+            4 => {
+                link.clear();
+                i += 8;
+            }
+            5..=8 | 19 | 20 => i += 8,
+            // Extended controls (8 units), each with a CTRL_HEADER in order.
+            _ => {
+                if let Some(ctrl) = controls.next() {
+                    control(ctx, mapper, tree, ctrl, &mut out, &mut link);
+                }
+                i += 8;
+            }
+        }
+    }
+    flush(&mut out, &mut run, run_shape, &link);
+    // Controls the text did not mention (a paragraph without PARA_TEXT keeps none).
+    for ctrl in controls {
+        let id = tree.data(ctrl).u32(0);
+        if id == SECD || id == COLD {
+            control(ctx, mapper, tree, ctrl, &mut out, &mut link);
+        }
+    }
+    lead.extend(out.finish());
+    lead
+}
+
+fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut ParaOut, link: &mut String) {
+    let d = tree.data(node);
+    let id = d.u32(0);
+    match id {
+        SECD => {
+            for &k in tree.kids(node) {
+                if tree.tag(k) == PAGE_DEF {
+                    let p = tree.data(k);
+                    let v = |at: usize| i64::from(p.u32(at));
+                    ctx.page = Some(hwpdoc::page_setup(v(0), v(4), v(8), v(12), v(16), v(20), v(24), v(28), v(32), p.u32(36) & 0x1 != 0));
+                }
+            }
+        }
+        COLD => {
+            let prop = d.u16(4);
+            let count = ((prop >> 2) & 0xFF).max(1) as u8;
+            let gap = hwpdoc::unit_mm(i64::from(d.u16(6)));
+            if ctx.columns.is_none() {
+                ctx.columns = Some((count, if gap > 0.0 { gap } else { 12.7 }));
+            }
+        }
+        TBL => out.block(Block::Table(table(ctx, mapper, tree, node))),
+        GSO => shape_object(ctx, mapper, tree, node, out),
+        HEAD | FOOT => {
+            let apply = d.u32(4) & 0x3;
+            let mut blocks = Vec::new();
+            for (_, paras) in lists(tree, tree.kids(node)) {
+                blocks.extend(read_paragraphs(ctx, mapper, tree, &paras));
+            }
+            if !ctx.headers.iter().any(|(k, a, _)| *k == id && *a == apply) {
+                ctx.headers.push((id, apply, blocks));
+            }
+        }
+        FN | EN => {
+            let mut blocks = Vec::new();
+            for (_, paras) in lists(tree, tree.kids(node)) {
+                blocks.extend(read_paragraphs(ctx, mapper, tree, &paras));
+            }
+            strip_note_number(&mut blocks);
+            let endnote = id == EN;
+            let notes = if endnote { &mut ctx.endnotes } else { &mut ctx.footnotes };
+            let note_id = format!("{}{}", if endnote { "e" } else { "" }, notes.len() + 1);
+            notes.push(Note { id: note_id.clone(), blocks });
+            out.inlines.push(Inline::Note { id: note_id, endnote });
+        }
+        // An automatic number: a page number is a field, the others (note numbers…) are dropped.
+        ATNO => {
+            if d.u32(4) & 0xF == 0 {
+                out.inlines.push(Inline::Field { field: "page".into() });
+            }
+        }
+        HLK => {
+            // Property (4), extra (1), command: "http\://example.com;1;0;0;".
+            let (command, _) = d.string(9);
+            *link = hyperlink_target(&command);
+        }
+        _ => {}
+    }
+}
+
+/// The address of a hyperlink field command (colons escaped as \:, fields split by ;).
+pub fn hyperlink_target(command: &str) -> String {
+    let mut out = String::new();
+    let mut chars = command.chars();
+    while let Some(c) = chars.next() {
+        match c {
+            '\\' => {
+                if let Some(next) = chars.next() {
+                    out.push(next);
+                }
+            }
+            ';' => break,
+            _ => out.push(c),
+        }
+    }
+    out
+}
+
+/// Note text often starts with the note's own number and a space: the model numbers notes.
+fn strip_note_number(blocks: &mut [Block]) {
+    if let Some(Block::Paragraph(p)) = blocks.first_mut() {
+        if let Some(Inline::Text(run)) = p.inlines.first_mut() {
+            if run.text.starts_with(' ') {
+                run.text = run.text.trim_start().to_string();
+            }
+        }
+    }
+}
+
+fn table(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> Table {
+    let kids = tree.kids(node).to_vec();
+    let mut rows = 0;
+    let mut border_fill = 0;
+    if let Some(&t) = kids.iter().find(|&&k| tree.tag(k) == TABLE) {
+        let d = tree.data(t);
+        rows = usize::from(d.u16(4));
+        border_fill = usize::from(d.u16(18 + rows * 2));
+    }
+    let mut cells = Vec::new();
+    let mut borders = mapper.has_borders(border_fill);
+    // A caption's list comes before the TABLE record, the cells' after it.
+    let split = kids.iter().position(|&k| tree.tag(k) == TABLE).unwrap_or(0);
+    let caption = caption_text(ctx, mapper, tree, &kids[..split]);
+    for (list, paras) in lists(tree, &kids[split..]) {
+        let d = tree.data(list);
+        let prop = d.u32(4);
+        let fill = usize::from(d.u16(32));
+        borders |= mapper.has_borders(fill);
+        cells.push(CellAt {
+            col: usize::from(d.u16(8)),
+            row: usize::from(d.u16(10)),
+            colspan: u32::from(d.u16(12)).max(1),
+            rowspan: u32::from(d.u16(14)).max(1),
+            width: i64::from(d.u32(16)),
+            shading: mapper.fill_color(fill),
+            valign: match (prop >> 5) & 0x3 {
+                1 => "middle".into(),
+                2 => "bottom".into(),
+                _ => String::new(),
+            },
+            blocks: read_paragraphs(ctx, mapper, tree, &paras),
+        });
+    }
+    let mut table = hwpdoc::table_from_cells(cells, rows, borders);
+    table.caption = caption;
+    // Property bit 2 of the table record: the first row repeats (a header row).
+    if let Some(&t) = kids.iter().find(|&&k| tree.tag(k) == TABLE) {
+        if tree.data(t).u32(0) & 0x4 != 0 && table.rows.len() > 1 {
+            table.header_rows = 1;
+        }
+    }
+    let obj = tree.data(node);
+    let prop = obj.u32(4);
+    table.align = match (prop >> 10) & 0x7 {
+        1 => "center".into(),
+        2 => "right".into(),
+        _ => String::new(),
+    };
+    table
+}
+
+/// A drawing object: pictures become images; the text of text boxes follows the paragraph.
+fn shape_object(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut ParaOut) {
+    let obj = tree.data(node);
+    let prop = obj.u32(4);
+    let inline = prop & 0x1 != 0;
+    let wrap = ((prop >> 21) & 0x7) as u8;
+    let (width, height) = (i64::from(obj.u32(16)), i64::from(obj.u32(20)));
+    let alt = obj.string(44).0;
+    let mut all = Vec::new();
+    tree.descendants(node, &mut all);
+    let pictures: Vec<usize> = all.iter().copied().filter(|&n| tree.tag(n) == SHAPE_COMPONENT_PICTURE).collect();
+    let kids = tree.kids(node).to_vec();
+    let caption = caption_text(ctx, mapper, tree, &kids);
+    for &pic in &pictures {
+        let d = tree.data(pic);
+        let bin = usize::from(d.u16(71));
+        let Some((bytes, name)) = bin_data(ctx, bin) else { continue };
+        let (w, h) = if pictures.len() == 1 { (width, height) } else { component_size(tree, &all, pic).unwrap_or((width, height)) };
+        let mut image = hwpdoc::picture(&bytes, &name, w, h, inline, wrap, &alt);
+        if let Inline::Image(img) = &mut image {
+            img.caption = caption.clone();
+        }
+        out.inlines.push(image);
+    }
+    // Text boxes: LIST_HEADER + paragraphs under the shape components.
+    for &n in &all {
+        if tree.tag(n) == SHAPE_COMPONENT {
+            for (_, paras) in lists(tree, tree.kids(n)) {
+                let blocks = read_paragraphs(ctx, mapper, tree, &paras);
+                if blocks.iter().any(|b| matches!(b, Block::Paragraph(p) if !p.plain().trim().is_empty())) {
+                    out.after.extend(blocks);
+                }
+            }
+        }
+    }
+}
+
+/// The text of a caption: the paragraphs of the lists directly under an object's control.
+fn caption_text(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, nodes: &[usize]) -> String {
+    let mut parts = Vec::new();
+    for (_, paras) in lists(tree, nodes) {
+        for block in read_paragraphs(ctx, mapper, tree, &paras) {
+            if let Block::Paragraph(p) = block {
+                parts.push(p.plain().trim().to_string());
+            }
+        }
+    }
+    parts.retain(|p| !p.is_empty());
+    parts.join(" ")
+}
+
+/// The shown size of a picture in a group: its SHAPE_COMPONENT parent's current size.
+fn component_size(tree: &Tree, all: &[usize], pic: usize) -> Option<(i64, i64)> {
+    let parent = all.iter().copied().find(|&n| tree.tag(n) == SHAPE_COMPONENT && tree.kids(n).contains(&pic))?;
+    let d = tree.data(parent);
+    // The top component repeats its control id.
+    let at = if d.u32(0) == d.u32(4) { 8 } else { 4 };
+    Some((i64::from(d.u32(at + 20)), i64::from(d.u32(at + 24))))
+}
+
+/// The bytes and a file name of a BinData item (1-based).
+fn bin_data(ctx: &mut Ctx, index: usize) -> Option<(Vec<u8>, String)> {
+    if let Some(found) = ctx.pictures.get(&index) {
+        return found.clone();
+    }
+    let found = (|| {
+        let item = ctx.bins.get(index.checked_sub(1)?)?.clone();
+        if item.link {
+            return None;
+        }
+        let id = if item.id == 0 { index as u16 } else { item.id };
+        let names = [format!("/BinData/BIN{id:04X}.{}", item.ext), format!("/BinData/BIN{id:04x}.{}", item.ext), format!("/BinData/Bin{id:04X}.{}", item.ext)];
+        let mut raw = None;
+        let mut name = String::new();
+        for n in &names {
+            if let Some(data) = stream(&mut ctx.cfb, n) {
+                raw = Some(data);
+                name = n.clone();
+                break;
+            }
+        }
+        if raw.is_none() {
+            // Any stream with this number, whatever its extension.
+            let prefix = format!("bin{id:04x}.");
+            let entry = ctx.cfb.read_storage("/BinData").ok()?.find(|e| e.name().to_ascii_lowercase().starts_with(&prefix)).map(|e| e.path().to_string_lossy().replace('\\', "/"));
+            if let Some(path) = entry {
+                raw = stream(&mut ctx.cfb, &path);
+                name = path;
+            }
+        }
+        let raw = raw?;
+        let compressed = match item.compression {
+            1 => true,
+            2 => false,
+            _ => ctx.compressed,
+        };
+        let bytes = if compressed { inflate(&raw).unwrap_or(raw) } else { raw };
+        Some((bytes, name.to_ascii_lowercase()))
+    })();
+    ctx.pictures.insert(index, found.clone());
+    found
+}

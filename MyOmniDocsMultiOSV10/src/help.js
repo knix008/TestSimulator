@@ -2,15 +2,19 @@
 // doc/images/). Both are served next to index.html (the web build copies
 // doc/ along, the desktop app has them inside), so the guide works offline in its own window.
 
-const FILES = { ko: 'doc/UsersGuide.md', en: 'doc/UsersGuide.en.md' };
-const TEXTS = { guide: {} };
+// The user's guide and the tutorial, each in Korean and English.
+const FILES = {
+  guide: { ko: 'doc/UsersGuide.md', en: 'doc/UsersGuide.en.md' },
+  tutorial: { ko: 'doc/Tutorial.md', en: 'doc/Tutorial.en.md' },
+};
+const TEXTS = { guide: {}, tutorial: {} };
 
-/** Fetches the guide in both languages (once); helpText() answers from what was fetched. */
-export async function loadHelp() {
-  await Promise.all(Object.entries(FILES).map(async ([language, file]) => {
-    if (TEXTS.guide[language] !== undefined) return;
+/** Fetches one of the documents in both languages (once); helpText() answers from what was fetched. */
+export async function loadHelp(kind = 'guide') {
+  await Promise.all(Object.entries(FILES[kind] ?? FILES.guide).map(async ([language, file]) => {
+    if (TEXTS[kind][language] !== undefined) return;
     const response = await fetch(new URL(`../${file}`, import.meta.url));
-    TEXTS.guide[language] = response.ok ? await response.text() : '';
+    TEXTS[kind][language] = response.ok ? await response.text() : '';
   }));
 }
 

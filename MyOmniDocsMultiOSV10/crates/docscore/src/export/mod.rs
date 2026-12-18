@@ -3,6 +3,9 @@
 pub mod docx;
 pub mod epub;
 pub mod html;
+pub mod hwp;
+pub mod hwpplan;
+pub mod hwpx;
 pub mod markdown;
 pub mod odf_shapes;
 pub mod odt;

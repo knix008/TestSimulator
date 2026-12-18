@@ -37,6 +37,10 @@ pub enum Kind {
     Odp,
     Epub,
     Pages,
+    /// HWP 5.0 binary document.
+    Hwp,
+    /// HWPX (OWPML) document.
+    Hwpx,
     Html,
     Markdown,
     Csv,
@@ -69,6 +73,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
             if has("ppt/") {
                 return Kind::Pptx;
             }
+            if import::hwpx::is_hwpx(&mut zip) {
+                return Kind::Hwpx;
+            }
             if has("Index/") || names.iter().any(|n| n.ends_with(".iwa")) {
                 return Kind::Pages;
             }
@@ -89,6 +96,9 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
     }
     if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
         if let Ok(cfb) = cfb::CompoundFile::open(std::io::Cursor::new(bytes)) {
+            if cfb.exists("/FileHeader") && import::hwp::is_hwp(bytes) {
+                return Kind::Hwp;
+            }
             if cfb.exists("/WordDocument") {
                 return Kind::Doc;
             }
@@ -102,6 +112,7 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
         return match ext.as_str() {
             "xls" => Kind::Xls,
             "ppt" | "pps" => Kind::Ppt,
+            "hwp" => Kind::Hwp,
             _ => Kind::Doc,
         };
     }
@@ -126,6 +137,8 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
         "odp" => Kind::Odp,
         "epub" => Kind::Epub,
         "pages" => Kind::Pages,
+        "hwp" => Kind::Hwp,
+        "hwpx" => Kind::Hwpx,
         "html" | "htm" | "xhtml" | "mht" | "mhtml" => Kind::Html,
         "md" | "markdown" | "mdown" | "mkd" => Kind::Markdown,
         "csv" => Kind::Csv,
@@ -159,6 +172,8 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
         Kind::Odp => import::odf::read_presentation(bytes)?,
         Kind::Epub => import::epub::read(bytes)?,
         Kind::Pages => import::pages::read(bytes)?,
+        Kind::Hwp => import::hwp::read(bytes)?,
+        Kind::Hwpx => import::hwpx::read(bytes)?,
         Kind::Html => import::html::read(&util::decode_text(bytes)),
         Kind::Markdown => import::markdown::read(&util::decode_text(bytes)),
         Kind::Csv => import::csv::read(&util::decode_text(bytes), None),
@@ -174,7 +189,7 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
     Ok(doc)
 }
 
-/// Writes a document: mdoc (MyOmniDocs's own), docx, odt, rtf, html, md, txt, epub, csv (tables), json (the model).
+/// Writes a document: mdoc (MyOmniDocs's own), docx, odt, rtf, hwpx, hwp, html, md, txt, epub, csv (tables), json (the model).
 pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     let numbered = export::number_captions(doc);
     let doc = numbered.as_ref();
@@ -187,6 +202,8 @@ pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
         "md" | "markdown" => Ok(export::markdown::write(doc).into_bytes()),
         "txt" | "text" => Ok(export::text::write(doc).into_bytes()),
         "epub" => export::epub::write(doc),
+        "hwpx" => export::hwpx::write(doc),
+        "hwp" => export::hwp::write(doc),
         "csv" => Ok(export::text::write_csv(doc).into_bytes()),
         "json" | "myomnidocs" => serde_json::to_vec_pretty(doc).map_err(|e| e.to_string()),
         other => Err(format!("unknown export format: {other}")),
@@ -222,6 +239,8 @@ pub fn formats() -> Vec<FormatInfo> {
         f("odt", &["odt", "ott", "fodt"], true, true),
         f("rtf", &["rtf"], true, true),
         f("pages", &["pages"], true, false),
+        f("hwp", &["hwp"], true, true),
+        f("hwpx", &["hwpx"], true, true),
         f("html", &["html", "htm", "xhtml"], true, true),
         f("md", &["md", "markdown"], true, true),
         f("txt", &["txt", "text", "log"], true, true),

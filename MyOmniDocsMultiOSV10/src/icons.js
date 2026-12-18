@@ -2,6 +2,7 @@
 // names the hue, styles.css gives each hue a shade for light and for dark themes. Every
 // command has its own picture (test/icons.test.js checks that no two commands share one).
 import { DOC_ICONS } from './icons-doc.js';
+import { OFFICE_ICONS } from './icons-office.js';
 import { toneOf } from './icon-tones.js';
 
 const base = {
@@ -361,7 +362,7 @@ const base = {
 
 /** The icon for a moving background kind (`aurora` → `animAurora`). */
 export const animationIcon = (kind) => `anim${kind[0].toUpperCase()}${kind.slice(1)}`;
-const paths = { ...base, ...DOC_ICONS };
+const paths = { ...base, ...DOC_ICONS, ...OFFICE_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
 export const hasIcon = (name) => Object.hasOwn(paths, name);

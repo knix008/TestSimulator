@@ -38,7 +38,7 @@ struct Category {
 
 fn categories() -> Vec<Category> {
     vec![
-        Category { id: "rust", title: "Rust tests", subtitle: "cargo test — crates/docscore (Word, OpenDocument, RTF, HTML, Markdown, text, EPUB, Excel, PowerPoint, CSV, .mdoc; the editor's HTML; templates), docscore-wasm, src-tauri, xtask", tint: c::magenta, run: run_rust },
+        Category { id: "rust", title: "Rust tests", subtitle: "cargo test — crates/docscore (documents: .docx, OpenDocument, RTF, HWP/HWPX, HTML, Markdown, text, EPUB, .mdoc; the editor's HTML; templates), pdfcore, omnicore, docscore-wasm, src-tauri, xtask", tint: c::magenta, run: run_rust },
         Category { id: "gui", title: "GUI · web", subtitle: "the app from its sources in a headless Edge / Chrome: start page and the 3D change, editing, tables, notes, review, page setup, panels, files", tint: c::blue, run: gui::run },
         Category { id: "desktop", title: "Desktop · Windows", subtitle: "the built app in WebView2: the same checks, files written to disk and read back in every format, the dialog windows", tint: c::orange, run: desktop::run },
     ]
@@ -159,6 +159,10 @@ fn cargo_test(args: &[&str], prefix: &str, report: Report) -> Result<()> {
 
 fn run_rust(report: Report, _: &Options) -> Result<()> {
     cargo_test(&["-p", "docscore"], "core", report)?;
+    cargo_test(&["-p", "pdfcore"], "pdf", report)?;
+    cargo_test(&["-p", "sheetcore"], "sheet", report)?;
+    cargo_test(&["-p", "slidecore"], "slide", report)?;
+    cargo_test(&["-p", "omnicore"], "router", report)?;
     cargo_test(&["-p", "docscore-wasm"], "wasm", report)?;
     cargo_test(&["-p", "myomnidocs"], "desktop", report)?;
     cargo_test(&["--manifest-path", "xtask/Cargo.toml"], "xtask", report)?;
@@ -167,6 +171,8 @@ fn run_rust(report: Report, _: &Options) -> Result<()> {
 
 /// test/checks.js, as the page runs it: names() and run(i).
 pub(crate) const CHECKS_FILE: &str = "test/checks.js";
+/// The parts checks.js loads (files in test/): the spreadsheet and presentation editors' command checks.
+pub(crate) const CHECK_PARTS: &[&str] = &["checks-sheet.js", "checks-slide.js", "checks-align.js", "align.js"];
 
 /// The fixture files (crates/docscore/tests/fixtures), as the JavaScript that gives them to the page.
 pub(crate) fn fixtures_js() -> Result<String> {

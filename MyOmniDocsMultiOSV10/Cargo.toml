@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/docscore", "crates/docscore-wasm", "src-tauri"]
+members = ["crates/docscore", "crates/docscore-wasm", "crates/pdfcore", "crates/sheetcore", "crates/slidecore", "crates/omnicore", "src-tauri"]
 exclude = ["xtask"]
 
 [workspace.package]

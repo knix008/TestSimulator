@@ -137,6 +137,15 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     // The checks, injected as a module from a blob (they load the app's modules by absolute URL).
     let source = std::fs::read_to_string(root().join(CHECKS_FILE))?;
     main.eval(&fixtures_js()?)?;
+    // checks.js loads its parts (the office editors' checks) by name: here each is a blob of its own.
+    let mut parts = serde_json::Map::new();
+    for name in super::CHECK_PARTS {
+        parts.insert((*name).to_string(), serde_json::Value::String(std::fs::read_to_string(root().join("test").join(name))?));
+    }
+    main.eval(&format!(
+        "globalThis.__checkParts = Object.fromEntries(Object.entries({}).map(([name, text]) => [name, URL.createObjectURL(new Blob([text], {{ type: 'text/javascript' }}))])); return true;",
+        serde_json::Value::Object(parts)
+    ))?;
     main.eval(&format!(
         "const url = URL.createObjectURL(new Blob([{}], {{ type: 'text/javascript' }})); globalThis.__checks = await import(url); return true;",
         serde_json::to_string(&source)?
@@ -161,6 +170,44 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         dialog.eval("document.querySelector('[data-dialog-button=\"close\"]').click(); return true;")?;
         Ok(())
     });
+    // The measuring code of the alignment checks (test/align.js), run in a window of its own.
+    let align = std::fs::read_to_string(root().join("test").join("align.js"))?.replace("export function", "function");
+    let measure = |page: &mut Page, selector: &str, bars: &str| -> Result<()> {
+        let found = page.eval(&format!("{align}\nreturn alignmentProblems({}, {{ bars: {bars} }});", lit(selector)))?;
+        match found.as_array() {
+            Some(list) if !list.is_empty() => bail!("{} out of line: {}", list.len(), list.iter().take(12).filter_map(|v| v.as_str()).collect::<Vec<_>>().join(" | ")),
+            _ => Ok(()),
+        }
+    };
+    check(report, "dialog", "Settings lines up: every tab, measured in its own window", || {
+        main.eval("globalThis.__myomnidocs.run('settings'); return true;")?;
+        let mut dialog = window_with(port, "dialog", "[data-settings-tab]", 10_000)?;
+        let tabs = dialog.eval("return [...document.querySelectorAll('[data-settings-tab]')].map((b) => b.dataset.settingsTab);")?;
+        for tab in tabs.as_array().cloned().unwrap_or_default() {
+            let tab = tab.as_str().unwrap_or_default().to_string();
+            dialog.eval(&format!("document.querySelector('[data-settings-tab={}]').click(); await new Promise((r) => setTimeout(r, 120)); return true;", lit(&tab)))?;
+            measure(&mut dialog, ".popup", "['.popup-head']").map_err(|e| anyhow::anyhow!("{tab}: {e}"))?;
+        }
+        dialog.eval("document.querySelector('[data-dialog-button=\"close\"]').click(); return true;")?;
+        Ok(())
+    });
+    for (doc, command, label) in [("guide", "userGuide", "the user's guide"), ("tutorial", "tutorial", "the tutorial")] {
+        check(report, "help", &format!("{label} opens in a window of its own; its bars line up; Print opens the print window"), || {
+            main.eval(&format!("globalThis.__myomnidocs.run({}); return true;", lit(command)))?;
+            let selector = format!("#app[data-doc=\"{doc}\"] .guide-toc-item");
+            let mut win = window_with(port, "guide", &selector, 15_000)?;
+            win.wait_for("document.querySelector('.guide-frame')?.contentDocument?.querySelector('h1')", 10_000)?;
+            measure(&mut win, ".guide-window", "['.guide-titlebar', '.guide-statusbar']")?;
+            // Print: the print window (printer, page setup, preview) opens; it is closed with Cancel, never printed.
+            win.eval("document.querySelector('[data-guide=\"print\"]').click(); return true;")?;
+            let mut print = window_with(port, "dialog", ".print-row", 15_000)?;
+            print.wait_for("document.querySelector('[data-print=\"printer\"]') && document.querySelector('[data-print=\"paper\"]') && document.querySelector('.pw-sheet .pw-page')", 15_000)?;
+            measure(&mut print, ".popup", "['.popup-head']")?;
+            print.eval("document.querySelector('[data-dialog-button=\"cancel\"]').click(); return true;")?;
+            win.eval("document.querySelector('[data-window=\"close\"]').click(); return true;")?;
+            Ok(())
+        });
+    }
     check(report, "dialog", "About shows the version", || {
         main.eval("globalThis.__myomnidocs.run('about'); return true;")?;
         let mut dialog = window_with(port, "dialog", ".about-version", 10_000)?;

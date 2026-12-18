@@ -41,6 +41,9 @@ function outlineOf(html) {
 
 /** hooks: text(language) → markdown, settings(), update(patch), dark(), openLink(href), print(html, title) */
 export function showGuide(host, hooks) {
+  // The document's name and icon: the user's guide unless the window shows another (the tutorial).
+  const docTitle = () => hooks.title?.() ?? t('action.userGuide');
+  const docGlyph = hooks.glyph ?? 'userGuide';
   let headings = [];
   const markCurrent = () => {
     const doc = host.querySelector('.guide-frame')?.contentDocument;
@@ -63,7 +66,7 @@ export function showGuide(host, hooks) {
     headings = outlineOf(page);
     const flag = (lang) => `<button type="button" class="guide-flag ${language === lang ? 'active' : ''}" data-guide-lang="${lang}" aria-pressed="${language === lang}" title="${escapeHtml(t(lang === 'ko' ? 'guide.flagKo' : 'guide.flagEn'))}" aria-label="${escapeHtml(t(lang === 'ko' ? 'guide.flagKo' : 'guide.flagEn'))}">${flagOf(lang)}</button>`;
     host.innerHTML = `<div class="viewer-bar guide-bar">
-        ${icon('userGuide')}<b class="viewer-title">${escapeHtml(t('action.userGuide'))}</b><span class="grow"></span>
+        ${icon(docGlyph)}<b class="viewer-title">${escapeHtml(docTitle())}</b><span class="grow"></span>
         <span class="guide-label">${icon('font')}<span>${escapeHtml(t('guide.textSize'))}</span></span>
         <span class="stepper"><button class="stepper-button" data-guide="smaller" title="${escapeHtml(t('guide.smaller'))}" aria-label="${escapeHtml(t('guide.smaller'))}">${icon('minus')}</button><span class="stepper-value guide-size">${s.guideSize}%</span><button class="stepper-button" data-guide="larger" title="${escapeHtml(t('guide.larger'))}" aria-label="${escapeHtml(t('guide.larger'))}">${icon('plus')}</button></span>
         <button class="small-button" data-guide="reset" title="${escapeHtml(t('guide.reset'))}">${icon('zoomReset')}<span>100%</span></button>
@@ -71,13 +74,13 @@ export function showGuide(host, hooks) {
         <span class="guide-label">${icon('globe')}<span>${escapeHtml(t('guide.language'))}</span></span>
         <span class="guide-flags" role="group" aria-label="${escapeHtml(t('guide.language'))}">${flag('ko')}${flag('en')}</span>
         <span class="tool-sep"></span>
-        <button class="small-button guide-print" data-guide="print" title="${escapeHtml(t('guide.printTip'))}">${icon('print')}<span>${escapeHtml(t('guide.print'))}</span></button>
+        <button class="small-button guide-print" data-guide="print" title="${escapeHtml(hooks.printTip?.() ?? t('guide.printTip'))}">${icon('print')}<span>${escapeHtml(t('guide.print'))}</span></button>
       </div>
       <div class="guide-body">
         <nav class="guide-toc" aria-label="${escapeHtml(t('guide.contents'))}"><h3>${icon('outline')}<span>${escapeHtml(t('guide.contents'))}</span></h3>
           <ol class="guide-toc-list">${headings.map((h, i) => `<li class="toc-level-${h.level}"><button type="button" class="guide-toc-item level-${h.level}" data-guide-heading="${i}" title="${escapeHtml(h.text)}">${h.level === 1 ? icon('userGuide') : ''}<span>${escapeHtml(h.text)}</span></button></li>`).join('')}</ol>
         </nav>
-        <iframe class="guide-frame" title="${escapeHtml(t('action.userGuide'))}" sandbox="allow-same-origin"></iframe>
+        <iframe class="guide-frame" title="${escapeHtml(docTitle())}" sandbox="allow-same-origin"></iframe>
       </div>`;
     const frame = host.querySelector('.guide-frame');
     // The frame first loads its empty initial page: only the guide itself (about:srcdoc) is wired.
@@ -107,7 +110,7 @@ export function showGuide(host, hooks) {
     const heading = event.target.closest('[data-guide-heading]')?.dataset.guideHeading;
     if (action === 'print') {
       const language = s.guideLanguage === 'en' ? 'en' : 'ko';
-      guideHtml(hooks.text(language)).then((html) => hooks.print?.(html, `${t('action.userGuide')}${language === 'en' ? ' (English)' : ' (한국어)'}`));
+      guideHtml(hooks.text(language)).then((html) => hooks.print?.(html, `${docTitle()}${language === 'en' ? ' (English)' : ' (한국어)'}`));
     } else if (action) {
       const i = GUIDE_SIZES.indexOf(s.guideSize);
       const size = action === 'reset' ? 100 : GUIDE_SIZES[Math.max(0, Math.min(GUIDE_SIZES.length - 1, (i < 0 ? 3 : i) + (action === 'larger' ? 1 : -1)))];

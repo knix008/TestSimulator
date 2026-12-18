@@ -4,10 +4,10 @@ export default {
   // app
   'app.name': 'MyOmniDocs',
   'action.about': 'About MyOmniDocs',
-  'about.description': 'A word processor for Windows, macOS, Linux and the web: paginated editing with headers, footers, footnotes, tables, pictures, shapes, equations, a table of contents, comments and tracked changes. Opens and saves Word (.docx), OpenDocument (.odt), RTF, HTML, Markdown, text and EPUB; reads Excel, PowerPoint and CSV files; its own format is .mdoc.',
-  'start.tagline': 'Write, lay out and share documents — Word, Pages and more in one place',
+  'about.description': 'A complete office suite for Windows, macOS, Linux and the web: a word processor with paginated editing, headers, footers, footnotes, tables, pictures, shapes, equations, a table of contents, comments and tracked changes; a spreadsheet with formulas, charts, sorting, filters and conditional formatting; a presentation editor with themes, transitions, animations and slide shows; and a PDF editor for annotations, pages, merging and splitting. Opens and saves documents (.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, text, EPUB), spreadsheets (.xlsx, .ods, CSV), presentations (.pptx, .odp) and PDF; its own document format is .mdoc.',
+  'start.tagline': 'Documents, spreadsheets, presentations and PDF — one office suite in one place',
   'start.tipNew': 'A new empty document (Ctrl+N)',
-  'start.tipOpen': 'Open Word, OpenDocument, RTF, HTML, Markdown, text, Excel, PowerPoint or CSV files (Ctrl+O)',
+  'start.tipOpen': 'Open documents (.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, text), spreadsheets (.xlsx, .ods, CSV), presentations (.pptx, .odp) or PDF files (Ctrl+O)',
   'start.tipSettings': 'Document, file and appearance settings',
   'start.loadingTemplates': 'Loading templates…',
   'doc.untitled': 'Untitled',
@@ -23,7 +23,7 @@ export default {
   // commands — file
   'cmd.new': 'New document', 'cmd.newFromTemplate': 'New from template', 'cmd.open': 'Open…', 'cmd.openRecent': 'Recent documents', 'cmd.pasteNew': 'New from clipboard',
   'cmd.save': 'Save', 'cmd.saveAs': 'Save as…', 'cmd.saveAll': 'Save all', 'cmd.print': 'Print…', 'cmd.closeTab': 'Close document', 'cmd.closeAll': 'Close all', 'cmd.exit': 'Exit',
-  'cmd.exportDocx': 'Word document (.docx)…', 'cmd.exportDotx': 'Word template (.dotx)…', 'cmd.exportOdt': 'OpenDocument text (.odt)…', 'cmd.exportRtf': 'Rich text (.rtf)…',
+  'cmd.exportDocx': 'Document (.docx)…', 'cmd.exportDotx': 'Document template (.dotx)…', 'cmd.exportOdt': 'OpenDocument text (.odt)…', 'cmd.exportRtf': 'Rich text (.rtf)…',
   'cmd.exportHtml': 'Web page (.html)…', 'cmd.exportMd': 'Markdown (.md)…', 'cmd.exportTxt': 'Plain text (.txt)…', 'cmd.exportEpub': 'E-book (.epub)…', 'cmd.exportPdf': 'PDF…',
   'cmd.docProps': 'Document properties…', 'cmd.home': 'Start page', 'cmd.settings': 'Settings…',
   // edit
@@ -41,8 +41,8 @@ export default {
   'insp.differentOddEven': 'Different odd & even pages',
   'settings.autoCorrect': 'AutoCorrect symbols', 'settings.autoCorrectTip': '(c) → ©, -> → →, ... → …, word--word → em dash, 1/2 → ½', 'settings.autoLists': 'Automatic lists', 'settings.autoListsTip': '"1. ", "* ", "- " or "[ ] " at the start of a paragraph starts a list', 'settings.autoLinks': 'Automatic links', 'settings.autoLinksTip': 'A web address followed by a space becomes a link', 'settings.capitalize': 'Capitalize sentences', 'settings.capitalizeTip': 'The first letter of a sentence becomes a capital',
   'settings.tab.typing': 'Typing',
-  'cmd.smallCaps': 'Small caps', 'cmd.allCaps': 'All caps', 'cmd.textColor': 'Text colour', 'cmd.highlight': 'Highlight', 'cmd.clearFormat': 'Clear formatting',
-  'cmd.fontGrow': 'Larger text', 'cmd.fontShrink': 'Smaller text', 'cmd.alignLeft': 'Align left', 'cmd.alignCenter': 'Centre', 'cmd.alignRight': 'Align right', 'cmd.alignJustify': 'Justify',
+  'cmd.smallCaps': 'Small caps', 'cmd.allCaps': 'All caps', 'cmd.textColor': 'Text color', 'cmd.highlight': 'Highlight', 'cmd.clearFormat': 'Clear formatting',
+  'cmd.fontGrow': 'Larger text', 'cmd.fontShrink': 'Smaller text', 'cmd.alignLeft': 'Align left', 'cmd.alignCenter': 'Center', 'cmd.alignRight': 'Align right', 'cmd.alignJustify': 'Justify',
   'cmd.lineSpacing': 'Line spacing', 'cmd.lineSpacingUp': 'Wider line spacing', 'cmd.lineSpacingDown': 'Narrower line spacing', 'lineSpacing.style': 'As the style', 'cmd.indent': 'Increase indent', 'cmd.outdent': 'Decrease indent', 'cmd.bullets': 'Bulleted list', 'cmd.numbering': 'Numbered list', 'cmd.checklist': 'Checklist',
   // table
   'cmd.rowAbove': 'Insert row above', 'cmd.rowBelow': 'Insert row below', 'cmd.colLeft': 'Insert column left', 'cmd.colRight': 'Insert column right',
@@ -55,7 +55,7 @@ export default {
   // view
   'cmd.viewPrint': 'Page view', 'cmd.viewWeb': 'Web view', 'cmd.focusMode': 'Focus mode', 'cmd.showRuler': 'Ruler', 'cmd.showMarks': 'Formatting marks', 'cmd.leftPanel': 'Navigator',
   'cmd.rightPanel': 'Inspector', 'cmd.statusBar': 'Status bar', 'cmd.zoomIn': 'Zoom in', 'cmd.zoomOut': 'Zoom out', 'cmd.zoom100': 'Actual size', 'cmd.fitWidth': 'Fit page width', 'cmd.fitPage': 'Whole page',
-  'cmd.theme': 'Theme', 'cmd.themeMenu': 'Theme', 'cmd.language': 'Language', 'cmd.userGuide': 'User guide', 'cmd.shortcuts': 'Keyboard shortcuts', 'cmd.about': 'About MyOmniDocs',
+  'cmd.theme': 'Theme', 'cmd.themeMenu': 'Theme', 'cmd.language': 'Language', 'cmd.userGuide': 'User guide', 'cmd.tutorial': 'Tutorial', 'guide.printTutorialTip': 'Print the tutorial (printer, page setup, preview)', 'start.tipTutorial': 'Opens the step-by-step tutorial of the four editors in a window of its own', 'tip.userGuide': "Opens the user's guide in a window of its own", 'cmd.shortcuts': 'Keyboard shortcuts', 'cmd.about': 'About MyOmniDocs',
 
   // paragraph styles
   'style.p': 'Body text', 'style.title': 'Title', 'style.subtitle': 'Subtitle', 'style.h1': 'Heading 1', 'style.h2': 'Heading 2', 'style.h3': 'Heading 3', 'style.h4': 'Heading 4',
@@ -70,9 +70,9 @@ export default {
   // case
   'case.upper': 'UPPER CASE', 'case.lower': 'lower case', 'case.title': 'Title Case', 'case.sentence': 'Sentence case', 'case.toggle': 'tOGGLE cASE',
   // formats
-  'format.mdoc': 'MyOmniDocs document (.mdoc)', 'format.docx': 'Word document (.docx)', 'format.dotx': 'Word template (.dotx)', 'format.odt': 'OpenDocument text (.odt)', 'format.rtf': 'Rich text (.rtf)',
+  'format.mdoc': 'MyOmniDocs document (.mdoc)', 'format.docx': 'Document (.docx)', 'format.dotx': 'Document template (.dotx)', 'format.odt': 'OpenDocument text (.odt)', 'format.rtf': 'Rich text (.rtf)',
   'format.html': 'Web page (.html)', 'format.md': 'Markdown (.md)', 'format.txt': 'Plain text (.txt)', 'format.epub': 'E-book (.epub)', 'format.pdf': 'PDF (.pdf)',
-  'filter.documents': 'All documents', 'filter.pictures': 'Pictures', 'filter.mdoc': 'MyOmniDocs documents', 'filter.word': 'Word documents', 'filter.sheets': 'Spreadsheets', 'filter.slides': 'Presentations', 'filter.all': 'All files',
+  'filter.documents': 'All documents', 'filter.pictures': 'Pictures', 'filter.mdoc': 'MyOmniDocs documents', 'filter.word': 'Word-processor documents', 'filter.sheets': 'Spreadsheets', 'filter.slides': 'Presentations', 'filter.all': 'All files',
   // margins and paper
   'margins.choose': 'Choose a preset…', 'margins.normal': 'Normal (2.54 cm)', 'margins.narrow': 'Narrow (1.27 cm)', 'margins.moderate': 'Moderate', 'margins.wide': 'Wide', 'margins.mirrored': 'Binding (wider left)',
   'paper.a4': 'A4 (210 × 297 mm)', 'paper.a5': 'A5 (148 × 210 mm)', 'paper.a3': 'A3 (297 × 420 mm)', 'paper.b5': 'B5 (176 × 250 mm)', 'paper.b4': 'B4 (250 × 353 mm)',
@@ -83,18 +83,18 @@ export default {
   'list.none': 'None', 'list.bullet': 'Bullets', 'list.number': 'Numbers', 'list.check': 'Checklist',
   'listFormat.disc': '● Filled circle', 'listFormat.circle': '○ Hollow circle', 'listFormat.square': '■ Square', 'listFormat.decimal': '1. 2. 3.', 'listFormat.lower-alpha': 'a. b. c.',
   'listFormat.upper-alpha': 'A. B. C.', 'listFormat.lower-roman': 'i. ii. iii.', 'listFormat.upper-roman': 'I. II. III.', 'listFormat.decimal-leading-zero': '01. 02. 03.', 'listFormat.hangul': '가. 나. 다.',
-  'tableStyle.plain': 'Plain', 'tableStyle.grid': 'Grid', 'tableStyle.striped': 'Striped rows', 'tableStyle.header': 'Header row', 'tableStyle.dark': 'Dark blue', 'tableStyle.colorful': 'Colourful', 'tableStyle.minimal': 'Minimal',
+  'tableStyle.plain': 'Plain', 'tableStyle.grid': 'Grid', 'tableStyle.striped': 'Striped rows', 'tableStyle.header': 'Header row', 'tableStyle.dark': 'Dark blue', 'tableStyle.colorful': 'Colorful', 'tableStyle.minimal': 'Minimal',
   'borders.grid': 'All borders', 'borders.horizontal': 'Horizontal lines', 'borders.outer': 'Outside border', 'borders.none': 'No borders',
   'border.none': 'None', 'border.thin': 'Thin line', 'border.thick': 'Thick line', 'border.double': 'Double line', 'border.dashed': 'Dashed line',
   'valign.top': 'Top', 'valign.middle': 'Middle', 'valign.bottom': 'Bottom',
   'wrap.inline': 'In line with text', 'wrap.left': 'Float left, text wraps', 'wrap.right': 'Float right, text wraps',
-  // colours and fonts
-  'color.none': 'None', 'color.automatic': 'Automatic (black)', 'color.custom': 'Custom colour…', 'font.default': 'Document font',
+  // colors and fonts
+  'color.none': 'None', 'color.automatic': 'Automatic (black)', 'color.custom': 'Custom color…', 'font.default': 'Document font',
 
   // dialogs and forms
   'form.rows': 'Rows', 'form.cols': 'Columns', 'form.headerRow': 'First row is a header', 'form.url': 'Address (URL)', 'form.linkText': 'Text to show', 'form.target': 'Bookmark',
   'form.bookmarkName': 'Bookmark name', 'form.bookmarkNote': 'A bookmark marks this place; links and cross-references can lead to it.', 'form.comment': 'Comment', 'form.page': 'Page',
-  'form.tex': 'Equation (LaTeX)', 'form.texNote': 'Write the equation in LaTeX, e.g. \\frac{a}{b}, x^2, \\sqrt{x}, \\sum_{i=1}^{n}. Word files keep it as an equation.',
+  'form.tex': 'Equation (LaTeX)', 'form.texNote': 'Write the equation in LaTeX, e.g. \\frac{a}{b}, x^2, \\sqrt{x}, \\sum_{i=1}^{n}. Saved .docx files keep it as an equation.',
   'confirm.unsaved': 'Save the changes to "{name}"?', 'confirm.unsavedDetail': 'If you do not save, your changes will be lost.', 'confirm.closeTitle': 'Close document', 'confirm.dontSave': 'Do not save',
   'error.message': 'Something went wrong.',
 
@@ -116,7 +116,7 @@ export default {
   // status bar and tips
   'status.words': '{n} words', 'status.page': 'Page {n} of {total}', 'status.editingPart': 'Editing: {part}', 'status.trackOn': 'Tracking', 'status.trackOff': 'Not tracking', 'status.spellOn': 'Spelling', 'status.spellOff': 'No spelling',
   'tip.foldPanel': 'Fold the panel', 'tip.tabsLeft': 'Tabs to the left', 'tip.tabsRight': 'Tabs to the right', 'tip.unfoldPanel': 'Unfold the panel', 'tip.font': 'Font', 'tip.format': 'File format', 'tip.paragraphStyle': 'Paragraph style', 'tip.tableGrid': 'Pick the table size',
-  'tip.zoom': 'Zoom (%)', 'tip.textColor': 'Text colours', 'tip.highlight': 'Highlight colours', 'tip.fontSize': 'Font size (pt)', 'tip.lineSpacing': 'Line spacing (lines)',
+  'tip.zoom': 'Zoom (%)', 'tip.textColor': 'Text colors', 'tip.highlight': 'Highlight colors', 'tip.fontSize': 'Font size (pt)', 'tip.lineSpacing': 'Line spacing (lines)',
   'drop.hint': 'Drop files to open them, or pictures to put them in the text',
   // ruler
   'ruler.marginLeft': 'Left margin', 'ruler.marginRight': 'Right margin', 'ruler.firstIndent': 'First-line indent', 'ruler.leftIndent': 'Left indent', 'ruler.rightIndent': 'Right indent',
@@ -124,12 +124,12 @@ export default {
   // inspector
   'insp.tab.format': 'Format', 'insp.tab.layout': 'Layout', 'insp.tab.document': 'Document', 'insp.tab.review': 'Review',
   'insp.placeCaret': 'Place the cursor in the text to format it.',
-  'insp.style': 'Style', 'insp.paragraphStyle': 'Paragraph style', 'insp.font': 'Font', 'insp.fontFamily': 'Typeface', 'insp.fontSize': 'Size', 'insp.color': 'Colour', 'insp.highlight': 'Highlight',
+  'insp.style': 'Style', 'insp.paragraphStyle': 'Paragraph style', 'insp.font': 'Font', 'insp.fontFamily': 'Typeface', 'insp.fontSize': 'Size', 'insp.color': 'Color', 'insp.highlight': 'Highlight',
   'insp.spacing': 'Character spacing', 'insp.paragraph': 'Paragraph', 'insp.align': 'Alignment', 'insp.lineSpacing': 'Line spacing', 'insp.spaceBefore': 'Space before', 'insp.spaceAfter': 'Space after',
   'insp.indentLeft': 'Left indent', 'insp.indentRight': 'Right indent', 'insp.indentFirst': 'First line', 'insp.shading': 'Shading', 'insp.border': 'Border',
   'insp.breakBefore': 'Start on a new page', 'insp.rtl': 'Right to left',
   'insp.list': 'List', 'insp.listKind': 'Kind', 'insp.listFormat': 'Format', 'insp.listStart': 'Start at',
-  'insp.table': 'Table', 'insp.tableStyle': 'Style', 'insp.borders': 'Borders', 'insp.tableAlign': 'Position', 'insp.headerRows': 'Header rows', 'insp.cellShading': 'Cell colour', 'insp.cellAlign': 'Cell alignment',
+  'insp.table': 'Table', 'insp.tableStyle': 'Style', 'insp.borders': 'Borders', 'insp.tableAlign': 'Position', 'insp.headerRows': 'Header rows', 'insp.cellShading': 'Cell color', 'insp.cellAlign': 'Cell alignment',
   'insp.caption': 'Caption', 'insp.picture': 'Picture', 'insp.width': 'Width', 'insp.height': 'Height', 'insp.wrap': 'Text wrap', 'insp.alt': 'Alternative text',
   'insp.naturalSize': 'Original size', 'insp.replacePicture': 'Replace picture…', 'insp.deleteObject': 'Delete',
   'insp.shape': 'Shape', 'insp.shapeKind': 'Kind', 'insp.fill': 'Fill', 'insp.stroke': 'Line', 'insp.strokeWidth': 'Line weight', 'insp.shapeText': 'Text', 'insp.equation': 'Equation',
@@ -137,7 +137,7 @@ export default {
   'insp.marginTop': 'Top', 'insp.marginBottom': 'Bottom', 'insp.marginLeft': 'Left', 'insp.marginRight': 'Right',
   'insp.columns': 'Columns', 'insp.columnCount': 'Number', 'insp.columnGap': 'Gap', 'insp.columnsNote': 'The editor shows one column; printing and the saved file use the columns.',
   'insp.headerFooter': 'Header and footer', 'insp.headerDistance': 'Header from edge', 'insp.footerDistance': 'Footer from edge', 'insp.differentFirst': 'Different first page', 'insp.startNumber': 'First page number',
-  'insp.properties': 'Properties', 'insp.look': 'Look', 'insp.bodyFont': 'Body font', 'insp.bodySize': 'Body size', 'insp.pageColor': 'Page colour', 'insp.watermark': 'Watermark',
+  'insp.properties': 'Properties', 'insp.look': 'Look', 'insp.bodyFont': 'Body font', 'insp.bodySize': 'Body size', 'insp.pageColor': 'Page color', 'insp.watermark': 'Watermark',
   'insp.watermarkHint': 'e.g. DRAFT', 'insp.pageBorder': 'Page border', 'insp.lineNumbers': 'Line numbers', 'insp.counts': 'Counts',
   'insp.trackChanges': 'Tracked changes', 'insp.author': 'Author name', 'insp.comments': 'Comments ({n})',
   'meta.title': 'Title', 'meta.author': 'Author', 'meta.subject': 'Subject', 'meta.keywords': 'Keywords', 'meta.description': 'Description', 'meta.language': 'Language',
@@ -196,7 +196,7 @@ export default {
   'problem.doubleSpace': 'Double space', 'problem.doubleSpaceTip': 'Two or more spaces between words', 'problem.emptyParagraphs': 'Empty paragraphs', 'problem.emptyParagraphsTip': 'Several empty paragraphs in a row: a page break or spacing does this better',
   'problem.emptyTable': 'Empty table', 'problem.emptyTableTip': 'A table with no text in any cell', 'history.open': 'Opened', 'history.typing': 'Typing',
   'history.edit': 'Edit', 'history.accept': 'Accept change', 'history.align': 'Alignment', 'history.caps': 'Capitals',
-  'history.case': 'Change case', 'history.color': 'Colour', 'history.comments': 'Comments', 'history.crossref': 'Cross-reference',
+  'history.case': 'Change case', 'history.color': 'Color', 'history.comments': 'Comments', 'history.crossref': 'Cross-reference',
   'history.delete': 'Delete', 'history.field': 'Field', 'history.font': 'Font', 'history.fontSize': 'Font size',
   'history.header': 'Header and footer', 'history.list': 'List', 'history.object': 'Object', 'history.reject': 'Reject change',
   'history.replaceAll': 'Replace all', 'history.reply': 'Reply', 'history.review': 'Review', 'history.rule': 'Line',
@@ -204,7 +204,7 @@ export default {
   'history.table': 'Table', 'history.wrap': 'Text wrapping', 'history.settings': 'Page setup',
   'nav.insert': 'Insert', 'insert.kind.tools': 'Tools', 'insert.kind.symbols': 'Symbols', 'insert.kind.emoji': 'Emoji',
   'insert.kind.icons': 'Icons', 'insert.kind.shapes': 'Shapes', 'insert.search': 'Search', 'insert.none': 'Nothing matches.',
-  'insert.noDocument': 'Open or create a document to insert into it.', 'insert.recent': 'Recently used', 'insert.color': 'Icon colour', 'insert.size': 'Icon size',
+  'insert.noDocument': 'Open or create a document to insert into it.', 'insert.recent': 'Recently used', 'insert.color': 'Icon color', 'insert.size': 'Icon size',
   'insert.foldAll': 'Fold all groups', 'insert.unfoldAll': 'Unfold all groups', 'insert.tools.objects': 'Objects', 'insert.tools.pages': 'Pages and contents',
   'insert.tools.links': 'Links', 'insert.tools.notes': 'Notes and comments', 'insert.tools.headerFooter': 'Header and footer', 'insert.tools.fields': 'Fields',
   'insert.symbols.common': 'Common', 'insert.symbols.quotes': 'Quotes and brackets', 'insert.symbols.currency': 'Currency', 'insert.symbols.math': 'Mathematics',
@@ -237,7 +237,7 @@ export default {
   'symbols.backspace': 'Remove last', 'symbols.clear': 'Clear', 'symbols.hint': 'A click adds a symbol to the line above; a double click inserts it at once.',
   'symbols.clearHistory': 'Clear history', 'symbols.noHistory': 'No symbols inserted yet.', 'symbols.insert': 'Insert',
   'wrap.square': 'Square (text wraps around)', 'wrap.topBottom': 'Top and bottom', 'wrap.behind': 'Behind text',
-  'wrap.front': 'In front of text', 'wrap.align.left': 'Left', 'wrap.align.center': 'Centre',
+  'wrap.front': 'In front of text', 'wrap.align.left': 'Left', 'wrap.align.center': 'Center',
   'wrap.align.right': 'Right', 'insp.picAlign': 'Position', 'insp.picX': 'From left',
   'insp.picY': 'From top', 'insp.picXTip': 'From the left of the text column (pt); or drag the picture', 'insp.picYTip': 'From the top of its paragraph (pt); or drag the picture',
   'insp.picDist': 'Distance from text', 'wrap.tableInline': 'Alone on its lines (no wrap)', 'tip.tableMove': 'Drag to move the table (click: select the whole table)', 'settings.tocLeader': 'Contents leader', 'settings.tocLeaderTip': 'What joins each entry of a table of contents, a list of figures or tables, or an index to its page number', 'tocLeader.dots': 'Dots ( ········ )', 'tocLeader.dashes': 'Dashes ( - - - - )', 'tocLeader.line': 'Line ( ______ )', 'tocLeader.none': 'None', 'figures.titleOf': 'List of {label}s', 'submenu.wrap': 'Wrap text', 'history.move': 'Move',
