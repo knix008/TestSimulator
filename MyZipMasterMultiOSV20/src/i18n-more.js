@@ -2,7 +2,16 @@
 // Merged into the main tables by i18n.js.
 
 export const koMore = {
+  error: {
+    appimage_no_program: '리눅스에서 실행할 프로그램(ELF 또는 #! 스크립트)이 없습니다.', appimage_many_programs: '프로그램이 여러 개입니다. 실행할 프로그램을 지정하세요.', appimage_program_missing: '지정한 프로그램이 안에 없습니다.',
+    appimage_arch: 'AppImage로 만들 수 없는 아키텍처의 프로그램입니다. x86_64, aarch64, armhf, i686을 지원합니다.', appimage_icon: '아이콘은 PNG, SVG, XPM 파일이어야 합니다.',
+    appimage_links: '심볼릭 링크가 든 압축 파일은 AppImage로 변환할 수 없습니다. 링크가 빠지면 프로그램이 실행되지 않기 때문입니다. 리눅스에서 푼 폴더로 만드세요.',
+  },
   create: {
+    secApp: '리눅스 앱 (AppImage)', appProgram: '실행할 프로그램', appProgramPh: '예: usr/bin/app (비우면 자동)', appChoose: '고르세요', appHasRun: '폴더에 AppRun이 있어 그대로 씁니다.',
+    appName: '앱 이름', appNamePh: '비우면 파일 이름', appIcon: '아이콘', appIconPh: 'PNG, SVG, XPM (비우면 기본 아이콘)', appIconOwn: '폴더에 든 아이콘을 씁니다', appArch: '아키텍처', appArchAuto: '자동', appArchFound: '자동 ({{arch}})',
+    appHint: '리눅스용 프로그램이 든 폴더를 실행 파일 하나로 묶습니다. AppRun, .desktop, 아이콘이 없으면 만들어 넣습니다.',
+    errNoProgram: '리눅스에서 실행할 프로그램(ELF 또는 #! 스크립트)이 없습니다.', errChooseProgram: '실행할 프로그램을 고르세요.',
     secFilter: '고르기', include: '넣을 파일', includePh: '예: *.docx; *.xlsx (비우면 전부)', dates: '수정한 날짜', newerThan: '이후', olderThan: '까지',
     pathMode: '경로 저장', path_relative: '상대 경로', path_none: '이름만', path_absolute: '전체 경로',
     pathTip_relative: '고른 폴더부터의 경로를 저장합니다', pathTip_none: '폴더 없이 파일 이름만 저장합니다', pathTip_absolute: '드라이브를 뺀 전체 경로를 저장합니다',
@@ -91,7 +100,16 @@ export const koMore = {
 };
 
 export const enMore = {
+  error: {
+    appimage_no_program: 'There is no program for Linux here (ELF or a #! script).', appimage_many_programs: 'There are several programs. Say which one to start.', appimage_program_missing: 'The program named is not among the files.',
+    appimage_arch: 'The program is for a machine AppImages cannot be made for. Supported: x86_64, aarch64, armhf, i686.', appimage_icon: 'The icon must be a PNG, SVG or XPM file.',
+    appimage_links: 'An archive with symbolic links cannot be converted to an AppImage: the program would not start without them. Make it from a folder extracted on Linux.',
+  },
   create: {
+    secApp: 'Linux application (AppImage)', appProgram: 'Program to start', appProgramPh: 'Like usr/bin/app (empty: automatic)', appChoose: 'Choose one', appHasRun: 'The folder has an AppRun, which is used as it is.',
+    appName: 'Application name', appNamePh: 'Empty: the file name', appIcon: 'Icon', appIconPh: 'PNG, SVG or XPM (empty: a default icon)', appIconOwn: 'The icon in the folder is used', appArch: 'Architecture', appArchAuto: 'Automatic', appArchFound: 'Automatic ({{arch}})',
+    appHint: 'Packs a folder with a Linux program into a single file that runs. AppRun, the .desktop file and the icon are made when missing.',
+    errNoProgram: 'There is no program for Linux here (ELF or a #! script).', errChooseProgram: 'Choose the program to start.',
     secFilter: 'Selection', include: 'Include', includePh: 'e.g. *.docx; *.xlsx (empty: everything)', dates: 'Modified', newerThan: 'from', olderThan: 'to',
     pathMode: 'Paths', path_relative: 'Relative', path_none: 'Names only', path_absolute: 'Full paths',
     pathTip_relative: 'Store paths from the chosen folders', pathTip_none: 'Store file names only, without folders', pathTip_absolute: 'Store the whole path, without the drive',

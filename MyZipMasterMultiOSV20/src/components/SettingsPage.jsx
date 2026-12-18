@@ -5,7 +5,7 @@ import { ALL_THEME_IDS, applyCustomTheme, CUSTOM_ID, loadCustomTheme, rememberTh
 import { closeThisWindow, invoke, isDesktop } from '../lib/host';
 import { IconFlagKR, IconFlagUK, IconHome, IconPack, IconPalette, IconSettings, IconTools, IconUnpack, IconX, IconOpacity, IconSpeed } from './Icons';
 import { DEFAULT_SETTINGS, loadSettings, mirrorToDisk, saveSettings } from '../lib/settings';
-import { FORMAT_NAMES, LEVELS, SIZE_UNITS, SPLIT_PRESETS } from '../lib/format';
+import { formatLabel, FORMAT_NAMES, LEVELS, SIZE_UNITS, SPLIT_PRESETS } from '../lib/format';
 import BackgroundCards from './BackgroundCards';
 import Stepper, { SIZE_STEP, SliderStepper } from './Stepper';
 import { BG_INTERVAL } from '../lib/background';
@@ -208,7 +208,7 @@ export default function SettingsPage() {
             )}
             {tab === 'compress' && (
               <>
-                {select('format', t('settings.defFormat'), FORMAT_NAMES.map((f) => [f, f.toUpperCase()]))}
+                {select('format', t('settings.defFormat'), FORMAT_NAMES.map((f) => [f, formatLabel(f)]))}
                 {select('level', t('settings.defLevel'), LEVELS.map((l) => [l, t(`level.${l}`)]))}
                 {select('split', t('settings.defSplit'), SPLIT_PRESETS.map((p) => [p.id, p.id === 'none' ? t('create.splitNone') : p.id === 'custom' ? t('create.splitCustom') : p.label]))}
                 {settings.split === 'custom' && (

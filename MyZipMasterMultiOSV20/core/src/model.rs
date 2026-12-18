@@ -265,6 +265,8 @@ pub struct InputItem {
     pub size: u64,
     pub mtime: Option<i64>,
     pub mode: Option<u32>,
+    /// Where a symbolic link points. Only formats that keep links are given any.
+    pub link: Option<String>,
 }
 
 /// The local time zone is only known outside the browser engine; there, DOS times read as UTC.

@@ -45,6 +45,10 @@ pub trait Vfs: Send + Sync {
     fn rename(&self, from: &str, to: &str) -> Result<()>;
     fn set_mtime(&self, path: &str, mtime: i64) -> Result<()>;
     fn set_mode(&self, path: &str, mode: u32) -> Result<()>;
+    /// Where a symbolic link points, with `/` between folders; `None` when it is not a link.
+    fn read_link(&self, _path: &str) -> Result<Option<String>> {
+        Ok(None)
+    }
     fn join(&self, base: &str, child: &str) -> String;
     fn parent(&self, path: &str) -> Option<String>;
     fn file_name(&self, path: &str) -> String;
@@ -161,6 +165,16 @@ impl Vfs for OsFs {
                 .map_err(|e| io_at(path, e))?;
         }
         Ok(())
+    }
+
+    fn read_link(&self, path: &str) -> Result<Option<String>> {
+        match std::fs::read_link(path) {
+            Ok(to) => {
+                let to = to.to_string_lossy().into_owned();
+                Ok(Some(if cfg!(windows) { to.replace('\\', "/") } else { to }))
+            }
+            Err(e) => Err(io_at(path, e)),
+        }
     }
 
     fn join(&self, base: &str, child: &str) -> String {

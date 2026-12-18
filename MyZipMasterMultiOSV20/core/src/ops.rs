@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::detect::{detect, Detected};
 use crate::error::{Error, Result};
 use crate::formats::zip::{self, ZipEncryption, ZipWriteOptions, ZipWriter};
+use crate::formats::appimage::{self, AppImageCheck, AppImageOptions};
 use crate::formats::{legacy, rar, readonly, sevenz, squashfs, tarfmt};
 use crate::model::*;
 use crate::tools::{output_files, OutputFile};
@@ -662,6 +663,8 @@ pub struct CreateOptions {
     pub overwrite: bool,
     /// ZIP only: a program to put in front, making it self-extracting.
     pub sfx_stub: Option<String>,
+    /// AppImage only.
+    pub app_image: AppImageOptions,
     /// Internal: write Zip64 records regardless of size.
     pub force_zip64: bool,
 }
@@ -691,6 +694,7 @@ pub fn parse_format(name: &str) -> Result<Format> {
         "xz" => Format::Xz,
         "zst" | "zstd" => Format::Zst,
         "lzma" => Format::Lzma,
+        "appimage" => Format::AppImage,
         other => return Err(Error::Invalid(format!("cannot create format {other}"))),
     })
 }
@@ -724,6 +728,8 @@ struct Filter<'a> {
     include: &'a [String],
     newer_than: Option<i64>,
     older_than: Option<i64>,
+    /// Take symbolic links as links. Otherwise they are left out.
+    links: bool,
 }
 
 impl Filter<'_> {
@@ -742,17 +748,22 @@ fn collect_filtered(fs: &Fs, path: &str, name: &str, exclude: &[String], filter:
     }
     // Links are not followed: they can loop, and the target may be anywhere.
     if meta.is_symlink {
+        if filter.links {
+            if let Some(to) = fs.read_link(path)? {
+                out.push(InputItem { source: String::new(), name: name.to_string(), is_dir: false, size: 0, mtime: meta.mtime, mode: None, link: Some(to) });
+            }
+        }
         return Ok(());
     }
     if meta.is_dir {
-        out.push(InputItem { source: path.to_string(), name: name.to_string(), is_dir: true, size: 0, mtime: meta.mtime, mode: meta.mode });
+        out.push(InputItem { source: path.to_string(), name: name.to_string(), is_dir: true, size: 0, mtime: meta.mtime, mode: meta.mode, link: None });
         let mut children = fs.read_dir(path)?;
         children.sort_by(|a, b| a.name.cmp(&b.name));
         for child in children {
             collect_filtered(fs, &fs.join(path, &child.name), &format!("{name}/{}", child.name), exclude, filter, skip, out)?;
         }
     } else if filter.keeps_file(base, name, meta.mtime) {
-        out.push(InputItem { source: path.to_string(), name: name.to_string(), is_dir: false, size: meta.size, mtime: meta.mtime, mode: meta.mode });
+        out.push(InputItem { source: path.to_string(), name: name.to_string(), is_dir: false, size: meta.size, mtime: meta.mtime, mode: meta.mode, link: None });
     }
     Ok(())
 }
@@ -780,7 +791,7 @@ pub(crate) fn gather_items(ctx: &Ctx, opts: &CreateOptions) -> Result<Vec<InputI
     // The archive must not swallow itself when the output sits inside a source folder.
     let skip = vec![opts.output.clone(), format!("{}.zmtmp", opts.output)];
     let mut items = Vec::new();
-    let filter = Filter { include: &opts.include, newer_than: opts.newer_than, older_than: opts.older_than };
+    let filter = Filter { include: &opts.include, newer_than: opts.newer_than, older_than: opts.older_than, links: is_app_image(&opts.format) };
     let filtering = opts.include.iter().any(|p| !p.trim().is_empty()) || opts.newer_than.is_some() || opts.older_than.is_some();
     let path_mode = opts.path_mode.as_deref().unwrap_or("relative");
     for s in &opts.sources {
@@ -799,7 +810,7 @@ pub(crate) fn gather_items(ctx: &Ctx, opts: &CreateOptions) -> Result<Vec<InputI
             for part in &parts[..parts.len().saturating_sub(1)] {
                 parent = if parent.is_empty() { part.to_string() } else { format!("{parent}/{part}") };
                 if !items.iter().any(|i| i.name == parent) {
-                    items.push(InputItem { source: String::new(), name: parent.clone(), is_dir: true, size: 0, mtime: None, mode: None });
+                    items.push(InputItem { source: String::new(), name: parent.clone(), is_dir: true, size: 0, mtime: None, mode: None, link: None });
                 }
             }
         }
@@ -818,7 +829,7 @@ pub(crate) fn gather_items(ctx: &Ctx, opts: &CreateOptions) -> Result<Vec<InputI
         for i in &mut items {
             i.name = format!("{root}/{}", i.name);
         }
-        items.insert(0, InputItem { source: String::new(), name: root.to_string(), is_dir: true, size: 0, mtime: None, mode: None });
+        items.insert(0, InputItem { source: String::new(), name: root.to_string(), is_dir: true, size: 0, mtime: None, mode: None, link: None });
     }
     let mut seen = std::collections::HashSet::new();
     for i in &items {
@@ -827,6 +838,21 @@ pub(crate) fn gather_items(ctx: &Ctx, opts: &CreateOptions) -> Result<Vec<InputI
         }
     }
     Ok(items)
+}
+
+fn is_app_image(format: &str) -> bool {
+    matches!(parse_format(format), Ok(Format::AppImage))
+}
+
+fn keeps_root(opts: &CreateOptions) -> bool {
+    opts.root_folder.as_deref().is_some_and(|r| !r.trim_matches('/').is_empty())
+}
+
+/// What an AppImage of these sources would start, and what it has of its own.
+pub fn app_image_check(ctx: &Ctx, opts: &CreateOptions) -> Result<AppImageCheck> {
+    let opts = CreateOptions { format: "appimage".into(), ..opts.clone() };
+    let items = gather_items(ctx, &opts)?;
+    appimage::check(ctx, items, &opts.output, keeps_root(&opts))
 }
 
 const MIN_VOLUME: u64 = 1024;
@@ -1035,6 +1061,21 @@ fn create_from_items(ctx: &Ctx, opts: &CreateOptions, items: Vec<InputItem>) -> 
                 &items,
                 &tally,
             ),
+            Format::AppImage => {
+                let p = appimage::CreateParams {
+                    options: &opts.app_image,
+                    output: &output,
+                    keep_root: keeps_root(opts),
+                    method: &opts.method,
+                    level,
+                };
+                let names = appimage::create(ctx, sink()?, &p, items.clone(), &open)?;
+                if naming == Naming::Single {
+                    // It is a program: it has to be allowed to run.
+                    fs.set_mode(&output, 0o755)?;
+                }
+                Ok(names)
+            }
             f if f.is_tar() => tarfmt::create_tar(sink()?, &fs, f, level, &items, &open),
             f => tarfmt::create_single(sink()?, f, level, &items[0], &open),
         }
@@ -1138,6 +1179,7 @@ fn work_items(fs: &Fs, dir: &str, prefix: &str, out: &mut Vec<InputItem>) -> Res
             size: c.meta.size,
             mtime: c.meta.mtime,
             mode: c.meta.mode,
+            link: None,
         });
         if c.meta.is_dir {
             work_items(fs, &full, &name, out)?;
@@ -1275,6 +1317,13 @@ pub struct ConvertOptions {
 }
 
 pub fn convert(ctx: &Ctx, opts: &ConvertOptions) -> Result<CreateReport> {
+    if is_app_image(&opts.create.format) {
+        // Extracting leaves links out, and a program without its library links does not start.
+        let info = list(ctx, &ListOptions { path: opts.path.clone(), password: opts.password.clone(), encoding: opts.encoding.clone() })?;
+        if info.entries.iter().any(|e| e.is_link) {
+            return Err(Error::Unsupported("appimage_links".into()));
+        }
+    }
     let work = WorkDir::new(ctx, &opts.create.output)?;
     let data = ctx.fs.join(&work.path, "d");
     ctx.fs.mkdirs(&data)?;

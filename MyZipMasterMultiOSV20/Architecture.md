@@ -8,7 +8,9 @@ core/          Rust 엔진 (zipmaster-core). 화면도 OS도 모릅니다.
   src/ops.rs        list / extract / test / create / modify / convert / repair
   src/tools.rs      체크섬, 파일 분할·합치기, 벤치마크
   src/extra.rs      update(추가·갱신·동기화) / find / compare / estimate / hashEntries
-  src/formats/      zip(직접 구현, PPMd 포함), sevenz, rar, tarfmt(+lzma, .Z), readonly(cab, iso),
+  runtime/appimage/ AppImage 앞에 붙는 공식 실행부(xz로 압축, 해시는 README)
+  src/formats/      appimage(AppDir 구성), squashfs(읽기), squashfs_write(쓰기),
+                    zip(직접 구현, PPMd 포함), sevenz, rar, tarfmt(+lzma, .Z), readonly(cab, iso),
                     legacy(cpio, ar/deb, rpm, lzh, arj) + legacy_codecs(LZW, LHA Huffman)
   src/bin/sfx.rs    자동 풀림 파일 앞에 붙는 프로그램
 wasm-engine/   엔진 + MemFs를 브라우저로 (wasm-bindgen)

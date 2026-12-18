@@ -1,13 +1,13 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useTranslation } from 'react-i18next';
-import { FORMATS, FORMAT_NAMES, LEVELS, SIZE_UNITS, SPLIT_PRESETS, createOptions, deleteSourcesProblem, formatSize, splitBytes, validateCreate, withFormatExt } from '../../lib/format';
+import { APP_ARCHES, formatLabel, FORMATS, FORMAT_NAMES, LEVELS, SIZE_UNITS, SPLIT_PRESETS, createOptions, deleteSourcesProblem, formatSize, splitBytes, validateCreate, withFormatExt } from '../../lib/format';
 import { baseName, invoke, isDesktop, pickFiles, pickFolder, pickSave } from '../../lib/host';
 import { IconPack, IconScale, IconX } from '../Icons';
 import { Segmented } from './MoreDialogs';
 import Stepper, { SIZE_STEP } from '../Stepper';
 
 // Create, convert and self-extract all share this form: they are the same choices.
-export default function CreateDialog({ initial, mode, canSfx, windows, onCancel, onSubmit, onAddWebFiles, onEstimate }) {
+export default function CreateDialog({ initial, mode, canSfx, windows, onCancel, onSubmit, onAddWebFiles, onEstimate, onCheckApp }) {
   const { t } = useTranslation();
   const [form, setForm] = useState(() => ({ convert: mode === 'convert', ...initial }));
   const [showPassword, setShowPassword] = useState(false);
@@ -51,6 +51,32 @@ export default function CreateDialog({ initial, mode, canSfx, windows, onCancel,
     } catch {
       setEstimate(null);
     }
+  };
+  // For an AppImage: the programs among the sources, and what the folder has of its own.
+  const appKey = spec.app && mode !== 'convert' && form.sources.length ? JSON.stringify([form.sources.map((s) => s.path), form.exclude, form.include, form.newerThan, form.olderThan, form.output]) : null;
+  useEffect(() => {
+    if (!appKey) {
+      patch({ appCheck: null });
+      return undefined;
+    }
+    let live = true;
+    const timer = setTimeout(async () => {
+      let appCheck = null;
+      try {
+        const { sources, exclude, include, newerThan, olderThan, output } = createOptions(form);
+        appCheck = await onCheckApp({ sources, exclude, include: include ?? [], newerThan, olderThan, output });
+      } catch { /* making it reports what is wrong */ }
+      if (live) setForm((f) => ({ ...f, appCheck, appProgram: appCheck?.programs.includes(f.appProgram) ? f.appProgram : '' }));
+    }, 250);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [appKey]);
+  const browseIcon = async () => {
+    const paths = await pickFiles({ multiple: false, title: t('create.appIcon') });
+    if (paths?.length) patch({ appIcon: paths[0] });
   };
   const part = splitBytes(form);
 
@@ -114,7 +140,7 @@ export default function CreateDialog({ initial, mode, canSfx, windows, onCancel,
             <label>{t('create.format')}</label>
             <div className="form-row">
               <select className="select grow" data-testid="format" value={form.format} onChange={(e) => setFormat(e.target.value)}>
-                {FORMAT_NAMES.map((f) => <option key={f} value={f}>{f.toUpperCase()}</option>)}
+                {FORMAT_NAMES.map((f) => <option key={f} value={f}>{formatLabel(f)}</option>)}
               </select>
               {spec.methods.length > 0 && (
                 <select className="select grow" data-testid="method" title={t('create.method')} value={form.method || spec.methods[0]} onChange={(e) => patch({ method: e.target.value })}>
@@ -134,6 +160,45 @@ export default function CreateDialog({ initial, mode, canSfx, windows, onCancel,
             </select>
             {!isDesktop && (form.format === 'zst' || form.format === 'tar.zst' || form.method === 'zstd') && (
               <><span /><div className="hint">{t('create.zstdHint')}</div></>
+            )}
+
+            {spec.app && (
+              <>
+                <div className="section-title">{t('create.secApp')}</div>
+                <label>{t('create.appProgram')}</label>
+                {mode === 'convert' ? (
+                  <input className="input" data-testid="app-program" placeholder={t('create.appProgramPh')} value={form.appProgram ?? ''} onChange={(e) => patch({ appProgram: e.target.value })} />
+                ) : form.appCheck?.appRun ? (
+                  <div className="hint" data-testid="app-run">{t('create.appHasRun')}</div>
+                ) : (
+                  <select className="select" data-testid="app-program" disabled={!form.appCheck?.programs.length} value={form.appProgram || form.appCheck?.program || ''} onChange={(e) => patch({ appProgram: e.target.value })}>
+                    {!(form.appProgram || form.appCheck?.program) && <option value="">{t('create.appChoose')}</option>}
+                    {(form.appCheck?.programs ?? []).map((p) => <option key={p} value={p}>{p}</option>)}
+                  </select>
+                )}
+                {!form.appCheck?.desktop && (
+                  <>
+                    <label>{t('create.appName')}</label>
+                    <input className="input" data-testid="app-name" placeholder={t('create.appNamePh')} value={form.appName ?? ''} onChange={(e) => patch({ appName: e.target.value })} />
+                  </>
+                )}
+                {isDesktop && (
+                  <>
+                    <label>{t('create.appIcon')}</label>
+                    <div className="form-row">
+                      <input className="input grow" data-testid="app-icon" placeholder={t(form.appCheck?.icon ? 'create.appIconOwn' : 'create.appIconPh')} value={form.appIcon ?? ''} onChange={(e) => patch({ appIcon: e.target.value })} />
+                      <button className="btn" data-testid="browse-app-icon" onClick={browseIcon}>{t('create.browse')}</button>
+                    </div>
+                  </>
+                )}
+                <label>{t('create.appArch')}</label>
+                <select className="select" data-testid="app-arch" value={form.appArch ?? ''} onChange={(e) => patch({ appArch: e.target.value })}>
+                  <option value="">{form.appCheck?.arch ? t('create.appArchFound', { arch: form.appCheck.arch }) : t('create.appArchAuto')}</option>
+                  {APP_ARCHES.map((a) => <option key={a} value={a}>{a}</option>)}
+                </select>
+                <span />
+                <div className="hint">{t('create.appHint')}</div>
+              </>
             )}
 
             {spec.split && (
@@ -240,8 +305,12 @@ export default function CreateDialog({ initial, mode, canSfx, windows, onCancel,
                 <textarea className="textarea" data-testid="comment" value={form.comment} onChange={(e) => patch({ comment: e.target.value })} />
               </>
             )}
-            <label>{t('create.rootFolder')}</label>
-            <input className="input" data-testid="root-folder" placeholder={t('create.rootFolderPh')} value={form.rootFolder} onChange={(e) => patch({ rootFolder: e.target.value })} />
+            {!spec.app && (
+              <>
+                <label>{t('create.rootFolder')}</label>
+                <input className="input" data-testid="root-folder" placeholder={t('create.rootFolderPh')} value={form.rootFolder} onChange={(e) => patch({ rootFolder: e.target.value })} />
+              </>
+            )}
             {mode !== 'convert' && (
               <>
                 <div className="section-title">{t('create.secFilter')}</div>
@@ -256,13 +325,17 @@ export default function CreateDialog({ initial, mode, canSfx, windows, onCancel,
                   <span className="hint">{t('create.olderThan')}</span>
                   <input className="input" type="date" data-testid="older-than" value={form.olderThan ?? ''} onChange={(e) => patch({ olderThan: e.target.value })} />
                 </div>
-                <label>{t('create.pathMode')}</label>
-                <Segmented
-                  testid="path-mode"
-                  value={form.pathMode ?? 'relative'}
-                  onChange={(pathMode) => patch({ pathMode })}
-                  options={['relative', 'none', 'absolute'].map((id) => ({ id, label: t(`create.path_${id}`), tip: t(`create.pathTip_${id}`) }))}
-                />
+                {!spec.app && (
+                  <>
+                    <label>{t('create.pathMode')}</label>
+                    <Segmented
+                      testid="path-mode"
+                      value={form.pathMode ?? 'relative'}
+                      onChange={(pathMode) => patch({ pathMode })}
+                      options={['relative', 'none', 'absolute'].map((id) => ({ id, label: t(`create.path_${id}`), tip: t(`create.pathTip_${id}`) }))}
+                    />
+                  </>
+                )}
               </>
             )}
             {form.format === 'rar' && rarTool && (

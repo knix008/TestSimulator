@@ -42,8 +42,8 @@ Select files or folders and press **Compress** (Ctrl+N), or drop files on the wi
 | Option | What it does |
 |---|---|
 | Save as | Where the archive goes. Changing the format changes the extension. |
-| Format | ZIP, 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, BZ2, XZ, ZST, LZMA. GZ, BZ2, XZ, ZST and LZMA hold one file. |
-| Method | ZIP: Deflate, Store, BZip2, LZMA, XZ, Zstandard, PPMd. 7z: LZMA2, LZMA, BZip2, Deflate, PPMd, Copy. |
+| Format | ZIP, 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, BZ2, XZ, ZST, LZMA, AppImage. GZ, BZ2, XZ, ZST and LZMA hold one file. |
+| Method | ZIP: Deflate, Store, BZip2, LZMA, XZ, Zstandard, PPMd. 7z: LZMA2, LZMA, BZip2, Deflate, PPMd, Copy. AppImage: Zstandard, Deflate. |
 | Level | Store, Fastest, Fast, Normal, High, Maximum. Zstandard has levels too (one fast level on the web). |
 | Part size | See below. |
 | Password | Must match its confirmation. 7z and RAR can encrypt the file names too. |
@@ -62,6 +62,20 @@ Select files or folders and press **Compress** (Ctrl+N), or drop files on the wi
 | Self-extracting (ZIP, desktop) | A program that unpacks itself, for this operating system. |
 | Send the originals to the trash afterwards (desktop) | Only after the new archive has been read back whole. Unavailable when names are excluded or when the archive is made inside the originals. |
 | Compress with the installed WinRAR (RAR, desktop) | Offered only when WinRAR is there. The password then appears on the command line while it runs. |
+
+## Making an AppImage
+
+With **AppImage** as the **Format**, a folder with a Linux program becomes a single file that runs. It can be made on Windows and on the web too.
+
+1. Add the one folder that holds the program with **Add folder**. What is in it becomes the top of the AppImage.
+2. Check the **Program to start**. When there is only one it is chosen for you. An `AppRun` in the folder is used as it is.
+3. Set the **Application name**, **Icon** (PNG, SVG, XPM) and **Architecture** if you need to, and press **Compress**.
+
+- `AppRun`, the `.desktop` file and the icon are made when missing.
+- Libraries the program needs are not looked for. Put them in the folder first, in `usr/lib` for instance.
+- A folder extracted on Windows may have lost its symbolic links. Make the AppImage on Linux when the program uses them.
+- After copying a file made on Windows to Linux, allow it to run: `chmod +x name`.
+- The contents of a finished AppImage cannot be edited. Change the folder and make it again.
 
 ## Splitting
 

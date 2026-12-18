@@ -216,11 +216,26 @@ export default async function (test) {
     eq(errorKey('invalid', 'single_file_only'), 'error.single_file_only');
     eq(errorKey('unsupported', 'volumes_read_only'), 'error.volumes_read_only');
     eq(errorKey('unsupported', 'other'), 'error.unsupported');
+    eq(errorKey('invalid', 'appimage_many_programs: a, b'), 'error.appimage_many_programs');
+    eq(errorKey('io', 'C:/appimage_x'), 'error.io');
+  });
+  await test('AppImage: its own choices go out, and a program is asked for', () => {
+    const form = { format: 'appimage', method: 'zstd', level: 5, sources: [{ path: '/a/app', isDir: true }], output: withFormatExt('/a/app.zip', 'appimage'), split: 'none', rootFolder: 'x', pathMode: 'none', appProgram: 'usr/bin/b', appName: ' B ', appIcon: '', appArch: '' };
+    eq(form.output, '/a/app.AppImage');
+    const o = createOptions(form);
+    eq(JSON.stringify(o.appImage), '{"program":"usr/bin/b","name":"B"}');
+    ok(!('rootFolder' in o) && !('pathMode' in o), 'the layout is fixed');
+    ok(!('appImage' in createOptions({ ...form, format: 'zip', method: 'deflate' })), 'not for other formats');
+    const found = (c) => validateCreate({ ...form, appProgram: '', appCheck: { appRun: false, programs: [], program: null, ...c } });
+    eq(found({}), 'create.errNoProgram');
+    eq(found({ programs: ['a', 'b'] }), 'create.errChooseProgram');
+    eq(found({ programs: ['a', 'b'], program: 'a' }), null);
+    eq(found({ appRun: true }), null);
   });
   await test('format table: ZIP, 7z, RAR encrypt; all split', () => {
     for (const f of ['zip', '7z', 'rar']) ok(FORMATS[f].password, f);
     for (const f of FORMAT_NAMES) ok(FORMATS[f].split, `${f} splits`);
-    eq(FORMAT_NAMES.length, 13);
+    eq(FORMAT_NAMES.length, 14);
     ok(FORMATS.zip.methods.includes('ppmd'), 'ZIP offers PPMd');
     ok(FORMATS.lzma.single, '.lzma holds one file');
   });

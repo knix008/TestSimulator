@@ -43,6 +43,7 @@ pub fn dispatch(ctx: &Ctx, op: &str, options: &str) -> Result<String> {
         "conflicts" => text(&ops::conflicts(ctx, &parse(options)?)?),
         "test" => text(&ops::test(ctx, &parse(options)?)?),
         "create" => text(&ops::create(ctx, &parse(options)?)?),
+        "appImageCheck" => text(&ops::app_image_check(ctx, &parse(options)?)?),
         "modify" => text(&ops::modify(ctx, &parse(options)?)?),
         "convert" => text(&ops::convert(ctx, &parse(options)?)?),
         "repair" => text(&ops::repair(ctx, &parse(options)?)?),

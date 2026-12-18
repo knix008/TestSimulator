@@ -15,13 +15,15 @@ WinZip, WinRAR, 7-Zip처럼 압축 파일을 **만들고, 열고, 풀고, 고치
 | GZ, BZ2, XZ, ZST, LZMA (파일 하나) | ○ | ○ | `.001…` | |
 | CAB, ISO | ○ | | | |
 | Z(compress), CPIO, AR·DEB, RPM, LZH·LHA, ARJ | ○ | | | |
-| AppImage, SquashFS (SQSH·SFS·SNAP; gzip·LZMA·XZ·LZ4·Zstandard) | ○ | | | |
+| AppImage (x86_64, aarch64, armhf, i686) | ○ | ○ (Zstandard, gzip) | `.001…` | |
+| SquashFS (SQSH·SFS·SNAP; gzip·LZMA·XZ·LZ4·Zstandard) | ○ | | | |
 
 자동 풀림 파일(ZIP 기반, 데스크톱)과 7-Zip·WinRAR의 자동 풀림 파일 읽기도 지원합니다.
 
 ## 주요 기능
 
 - **정해진 크기로 분할**: 1.44 MB부터 25 GB까지 미리 정한 크기, 또는 바이트 단위까지 직접 입력. 어느 조각을 골라도 전체를 열고, 조각이 빠지면 알려 줍니다.
+- **AppImage 만들기**: 리눅스 프로그램이 든 폴더를 실행 파일 하나로 묶습니다. `AppRun`, `.desktop`, 아이콘이 없으면 만들어 넣고, Windows와 웹에서도 만들 수 있습니다.
 - **압축 파일 탐색**: 폴더 트리, 정렬, 이름 찾기(`*`, `?`), 텍스트·그림·16진수 미리 보기.
 - **풀기**: 전체·선택, 덮어쓰기·건너뛰기·이름 바꾸기·더 새로운 것만, 경로 없이 풀기. 압축 파일 밖으로 나가는 경로와 링크는 막습니다.
 - **고치기**: 파일 추가·삭제·이름 바꾸기, 새 폴더, 설명 수정.
@@ -92,4 +94,4 @@ npm run test:long        # 4 GB를 넘는 실제 Zip64 포함
 
 ## 라이선스
 
-MIT. 포함된 라이브러리의 라이선스는 각 크레이트를 따릅니다. RAR 읽기·쓰기는 [rars](https://github.com/bitplane/rars) (Apache-2.0), 7z는 [sevenz-rust2](https://github.com/hasenbanck/sevenz-rust) (Apache-2.0)를 사용합니다.
+MIT. 포함된 라이브러리의 라이선스는 각 크레이트를 따릅니다. RAR 읽기·쓰기는 [rars](https://github.com/bitplane/rars) (Apache-2.0), 7z는 [sevenz-rust2](https://github.com/hasenbanck/sevenz-rust) (Apache-2.0)를 사용합니다. AppImage 앞에 붙는 실행부는 [type2-runtime](https://github.com/AppImage/type2-runtime) (MIT)이며, 그 안에 든 라이브러리의 라이선스는 `core/runtime/appimage/LICENSE`에 있습니다.

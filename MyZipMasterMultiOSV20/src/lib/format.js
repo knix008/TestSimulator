@@ -17,9 +17,15 @@ export const FORMATS = {
   xz: { ext: 'xz', methods: [], split: true, single: true, levels: true },
   zst: { ext: 'zst', methods: [], split: true, single: true, levels: true },
   lzma: { ext: 'lzma', methods: [], split: true, single: true, levels: true },
+  appimage: { ext: 'AppImage', label: 'AppImage', methods: ['zstd', 'deflate'], split: true, levels: true, app: true },
 };
 
 export const FORMAT_NAMES = Object.keys(FORMATS);
+
+export const formatLabel = (f) => FORMATS[f]?.label ?? String(f).toUpperCase();
+
+// The machines an AppImage can be made for.
+export const APP_ARCHES = ['x86_64', 'aarch64', 'armhf', 'i686'];
 
 // What opens: the writable ones plus the read-only ones, and the names they go by.
 export const OPENABLE_EXTENSIONS = [
@@ -163,6 +169,11 @@ export function validateCreate(form) {
     if (size < 1024) return 'create.errSplitMin';
   }
   if (form.sfx && form.split !== 'none') return 'create.errSfxSplit';
+  // What the engine found in the sources; unknown until it has looked, and it checks again itself.
+  if (spec.app && form.appCheck && !form.appCheck.appRun) {
+    if (!form.appCheck.programs.length) return 'create.errNoProgram';
+    if (!form.appProgram && !form.appCheck.program) return 'create.errChooseProgram';
+  }
   const newer = dayStart(form.newerThan);
   const older = dayStart(form.olderThan);
   if (newer != null && older != null && newer >= older) return 'create.errDates';
@@ -210,7 +221,7 @@ export function createOptions(form) {
   };
   const include = String(form.include ?? '').split(/[;\n]/).map((s) => s.trim()).filter(Boolean);
   if (include.length) o.include = include;
-  if (form.pathMode && form.pathMode !== 'relative') o.pathMode = form.pathMode;
+  if (!spec.app && form.pathMode && form.pathMode !== 'relative') o.pathMode = form.pathMode;
   // "Newer than" counts from the start of that day; "older than" up to the end of it.
   const newer = dayStart(form.newerThan);
   const older = dayStart(form.olderThan);
@@ -232,7 +243,15 @@ export function createOptions(form) {
   if (spec.recovery && Number(form.recovery) > 0) o.recoveryPercent = Number(form.recovery);
   if (spec.versions) o.rarVersion = form.rarVersion || 'rar5';
   if (form.format === 'zip') o.smartStore = form.smartStore !== false;
-  if (form.rootFolder?.trim()) o.rootFolder = form.rootFolder.trim();
+  // An AppImage's layout is fixed: its folder is the root.
+  if (!spec.app && form.rootFolder?.trim()) o.rootFolder = form.rootFolder.trim();
+  if (spec.app) {
+    o.appImage = {};
+    if (form.appProgram?.trim() && !form.appCheck?.appRun) o.appImage.program = form.appProgram.trim();
+    if (form.appName?.trim()) o.appImage.name = form.appName.trim();
+    if (form.appIcon?.trim()) o.appImage.icon = form.appIcon.trim();
+    if (form.appArch) o.appImage.arch = form.appArch;
+  }
   if (spec.sfx && form.sfx) o.sfx = true;
   if (form.format === 'rar' && form.useRarTool) o.useRarTool = true;
   return o;
@@ -244,6 +263,8 @@ export function errorKey(code, detail) {
   if (code === 'invalid' && detail === 'rar4_volume_names') return 'error.rar4_volume_names';
   if (code === 'unsupported' && detail === 'volumes_read_only') return 'error.volumes_read_only';
   if (code === 'unsupported' && detail === 'format_read_only') return 'error.format_read_only';
+  const app = String(detail ?? '').match(/^appimage_[a-z_]+/);
+  if (app && (code === 'invalid' || code === 'unsupported')) return `error.${app[0]}`;
   return `error.${code}`;
 }
 

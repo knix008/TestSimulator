@@ -648,6 +648,8 @@ pub fn estimate(ctx: &Ctx, opts: &EstimateOptions) -> Result<EstimateReport> {
         }
         ("zip", _) | ("tar.gz" | "gz", _) => "deflate",
         ("tar.bz2" | "bz2", _) => "bzip2",
+        ("appimage", "deflate") => "deflate",
+        ("appimage", _) => "zstd",
         ("tar.zst" | "zst", _) => "zstd",
         ("7z", "bzip2") => "bzip2",
         ("7z", "deflate") => "deflate",

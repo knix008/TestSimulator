@@ -654,6 +654,10 @@ export default function App() {
     testAfter: !!settings.testAfter,
     smartStore: settings.smartStore,
     sfx: false,
+    appProgram: '',
+    appName: '',
+    appIcon: '',
+    appArch: '',
   }), [settings]);
 
   const openCreate = useCallback((sources = [], mode = 'create') => {
@@ -2312,6 +2316,7 @@ export default function App() {
             onCancel={close}
             onAddWebFiles={pickWeb}
             onEstimate={(o) => run('estimate', o).promise}
+            onCheckApp={(o) => run('appImageCheck', o).promise}
             onSubmit={(form, options) => (dialog.mode === 'convert' ? submitConvert(dialog.source, form, options) : submitCreate(form, options))}
           />
         );

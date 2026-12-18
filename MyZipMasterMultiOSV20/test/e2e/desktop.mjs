@@ -586,6 +586,37 @@ if (args.some((a) => a.startsWith('-v'))) {
       });
     }
 
+    await test('desktop: AppImage: choose the program, make it, open it', async () => {
+      const app = path.join(srcDir, 'linux-app');
+      const program = Buffer.alloc(5000, 7);
+      program.set([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1]);
+      program.writeUInt16LE(3, 16);
+      program.writeUInt16LE(183, 18);
+      fs.mkdirSync(path.join(app, 'usr/bin'), { recursive: true });
+      fs.writeFileSync(path.join(app, 'usr/bin/one'), program);
+      fs.writeFileSync(path.join(app, 'usr/bin/two'), '#!/bin/sh\necho two\n');
+      const file = path.join(out, 'Mine.AppImage');
+      await compress([app], file, async () => {
+        await ui.choose(by('format'), 'appimage');
+        ok((await ui.value(by('output'))).endsWith('.AppImage'), 'the extension follows');
+        await ui.until(`document.querySelectorAll('[data-testid=app-program] option').length === 3`);
+        ok(await ui.disabled(by('create-start')), 'a program has to be chosen');
+        ok(!(await ui.exists(by('root-folder'))) && !(await ui.exists(by('path-mode'))), 'the layout is fixed');
+        eq(await ui.value(by('split')) && (await ui.exists(by('password'))), false, 'no password');
+        await ui.choose(by('app-program'), 'usr/bin/one');
+        await ui.fill(by('output'), file);
+        await ui.fill(by('app-name'), '내 앱');
+        await ui.until(`document.querySelector('[data-testid=app-arch] option').textContent.includes('aarch64')`);
+        eq(await ui.value(by('app-program')), 'usr/bin/one', 'the choice stays');
+      });
+      await closeResult();
+      await openArchive(file);
+      await ui.waitFor(ui.rowSel('AppRun'));
+      ok(await ui.exists(ui.rowSel('usr')) && (await ui.exists(ui.rowSel('내-앱.desktop'))), 'what was missing is made');
+      await closeArchive();
+      fs.rmSync(app, { recursive: true });
+    });
+
     await test('desktop: a set opens from any part, read-only', async () => {
       const parts = fs.readdirSync(out).filter((n) => /^v2\.7z\.\d+$/.test(n)).sort();
       await openArchive(path.join(out, parts[1]));

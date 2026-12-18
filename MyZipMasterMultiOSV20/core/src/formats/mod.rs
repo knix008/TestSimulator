@@ -1,9 +1,11 @@
+pub mod appimage;
 pub mod legacy;
 pub mod legacy_codecs;
 pub mod rar;
 pub mod readonly;
 pub mod sevenz;
 pub mod squashfs;
+pub mod squashfs_write;
 pub mod tarfmt;
 pub mod zip;
 pub mod zipcrypto;

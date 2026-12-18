@@ -70,8 +70,8 @@ export default function AboutPage() {
             {info?.author?.name && <><dt>{t('about.author')}</dt><dd>{info.author.name}{info.author.email ? ` · ${info.author.email}` : ''}</dd></>}
             {info?.license && <><dt>{t('about.license')}</dt><dd>{info.license}</dd></>}
             <dt className="about-section" style={{ gridColumn: '1 / -1' }}>{t('about.formats')}</dt>
-            <dt>{t('about.formatsBoth')}</dt><dd data-testid="about-formats-both">ZIP, 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, BZ2, XZ, ZST, LZMA</dd>
-            <dt>{t('about.formatsRead')}</dt><dd data-testid="about-formats-read">CAB, ISO, Z, CPIO, AR, DEB, RPM, LZH, ARJ</dd>
+            <dt>{t('about.formatsBoth')}</dt><dd data-testid="about-formats-both">ZIP, 7Z, RAR, TAR, TAR.GZ, TAR.BZ2, TAR.XZ, TAR.ZST, GZ, BZ2, XZ, ZST, LZMA, AppImage</dd>
+            <dt>{t('about.formatsRead')}</dt><dd data-testid="about-formats-read">CAB, ISO, Z, CPIO, AR, DEB, RPM, LZH, ARJ, SquashFS</dd>
             <dt>{t('about.formatsSplit')}</dt><dd data-testid="about-formats-split">.z01, .zip.001, .7z.001, .part1.rar</dd>
           </dl>
           <dl className="about-grid">

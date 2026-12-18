@@ -62,6 +62,29 @@ export default async function suite(test) {
     });
   }
 
+  await test('appimage: create, look and extract', () => {
+    fresh();
+    engine.put('/in/app/AppRun', Buffer.from('#!/bin/sh\necho hi\n'), 1600000000);
+    engine.put('/in/app/data/noise.bin', noise(400000, 3), 1600000000);
+    engine.put('/in/app/data/text.txt', Buffer.from('hello web\n'.repeat(20000)), 1600000000);
+    const c = call('appImageCheck', { output: '/o/a.AppImage', sources: [{ path: '/in/app' }] });
+    ok(c.appRun && !c.desktop);
+    eq(call('appImageCheck', { output: '/o/a.AppImage', sources: [{ path: '/in/s' }] }).programs.length, 0);
+    for (const method of ['zstd', 'deflate']) {
+      call('create', { output: `/o/${method}.AppImage`, format: 'appimage', method, level: 5, sources: [{ path: '/in/app' }] });
+      eq(call('list', { path: `/o/${method}.AppImage` }).format, 'appimage');
+      call('extract', { path: `/o/${method}.AppImage`, dest: `/ex-${method}` });
+      eq(Buffer.from(engine.read(`/ex-${method}/data/text.txt`)).toString(), 'hello web\n'.repeat(20000));
+      ok(Buffer.from(engine.read(`/ex-${method}/data/noise.bin`)).equals(noise(400000, 3)));
+      // The image behind the program, for 7-Zip.
+      const whole = fs.readFileSync(save(`app/${method}.AppImage`, `/o/${method}.AppImage`));
+      const at = Number(whole.readBigUInt64LE(0x28)) + whole.readUInt16LE(0x3a) * whole.readUInt16LE(0x3c);
+      const image = path.join(dir, 'app', `${method}.sqsh`);
+      fs.writeFileSync(image, whole.subarray(at));
+      assert7zOk(image);
+    }
+  });
+
   for (const format of ['zip', '7z', 'rar']) {
     await test(`${format}: encryption`, () => {
       fresh();
