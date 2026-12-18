@@ -6,6 +6,7 @@ pub mod ods;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod xls;
 pub mod xls_lite;
+pub mod xls_write;
 pub mod xlsx;
 
 use crate::dates;

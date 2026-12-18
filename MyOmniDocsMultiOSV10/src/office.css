@@ -110,6 +110,14 @@
 .names-row code { color: var(--muted); }
 .insp-list-row { display: grid; grid-template-columns: 16px 1fr 28px; align-items: center; gap: 8px; padding: 2px 0; font-size: 12px; }
 .insp-buttons.compact .insp-cmd { width: 30px; height: 30px; }
+.pv-dialog { max-height: 64vh; overflow: auto; padding-right: 4px; }
+.pv-dialog .row-control { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
+.pv-dialog .row-control:has(> input[type="text"]:only-child), .pv-dialog .row-control:has(> .switch-wrap) { display: flex; }
+.pv-dialog .row-control:has(> select + input) { grid-template-columns: 160px 1fr; }
+.sc-list .names-row { grid-template-columns: 1fr 1fr 28px 28px 28px; }
+.sc-actions { margin-top: 10px; }
+.pr-allow { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; }
+.pr-allow .check-row { display: flex; align-items: center; gap: 8px; font-size: 12px; }
 .chart-form { min-width: 0; }
 
 /* charts (sheet and slide) */

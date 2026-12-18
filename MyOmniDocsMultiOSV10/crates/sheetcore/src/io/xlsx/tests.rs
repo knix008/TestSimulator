@@ -540,3 +540,231 @@ fn theme_and_tint_colors() {
     assert_eq!(builtin_id("yyyy-mm-dd"), None);
     assert_eq!(width_px(width_chars(73.0)), 73.0);
 }
+
+// ───────────────────────── outline, protection, what-if, sparklines, pivots
+
+fn sheet0(wb: &mut Workbook) -> &mut crate::model::Sheet {
+    wb.doc.sheet_mut(0)
+}
+
+#[test]
+fn outline_round_trip() {
+    let mut wb = base();
+    {
+        let s = sheet0(&mut wb);
+        for r in 1..=2 {
+            s.row_levels.insert(r, 1);
+            s.hidden_rows.insert(r);
+        }
+        s.row_levels.insert(5, 2);
+        s.collapsed_rows.insert(3);
+        s.col_levels.insert(1, 1);
+        s.col_levels.insert(2, 1);
+        s.collapsed_cols.insert(3);
+        s.summary_below = false;
+        s.summary_right = true;
+    }
+    let bytes = write(&wb).unwrap();
+    let mut zip = ZipIn::open(&bytes).unwrap();
+    let x = zip.text("xl/worksheets/sheet1.xml").unwrap();
+    assert!(x.contains("outlineLevelRow=\"2\"") && x.contains("outlineLevelCol=\"1\""), "{x}");
+    assert!(x.contains("<outlinePr summaryBelow=\"0\" summaryRight=\"1\"/>"));
+    let l = read(&bytes).unwrap();
+    let s = &l.doc.sheets[0];
+    assert_eq!(s.row_levels.get(&1), Some(&1));
+    assert_eq!(s.row_levels.get(&2), Some(&1));
+    assert_eq!(s.row_levels.get(&5), Some(&2));
+    assert!(s.collapsed_rows.contains(&3));
+    assert!(s.hidden_rows.contains(&1) && s.hidden_rows.contains(&2));
+    assert_eq!(s.col_levels.get(&1), Some(&1));
+    assert_eq!(s.col_levels.get(&2), Some(&1));
+    assert!(s.collapsed_cols.contains(&3));
+    assert!(!s.summary_below && s.summary_right);
+}
+
+#[test]
+fn protection_round_trip() {
+    use crate::model::{BookProtection, Password, SheetProtection};
+    let mut wb = base();
+    let unlocked = wb.styles.add(Style { locked: Some(false), ..Default::default() });
+    wb.doc.sheet_mut(0).cell_mut(1, 1).style = unlocked;
+    let p = SheetProtection {
+        password: Password { hash: Some(crate::protect::legacy_hash("secret")), ..Default::default() },
+        format_cells: true,
+        insert_rows: true,
+        sort: true,
+        objects: true,
+        select_locked: false,
+        ..Default::default()
+    };
+    sheet0(&mut wb).protection = Some(p.clone());
+    let salted = Password {
+        algorithm: Some("SHA-512".into()),
+        hash_value: Some("aGFzaA==".into()),
+        salt_value: Some("c2FsdA==".into()),
+        spin_count: Some(100000),
+        hash: None,
+    };
+    wb.doc.protection = Some(BookProtection { password: salted.clone(), structure: true, windows: false });
+    let bytes = write(&wb).unwrap();
+    let mut zip = ZipIn::open(&bytes).unwrap();
+    let x = zip.text("xl/workbook.xml").unwrap();
+    assert!(x.find("<workbookProtection").unwrap() < x.find("<bookViews").unwrap());
+    let l = read(&bytes).unwrap();
+    let s = &l.doc.sheets[0];
+    assert_eq!(s.protection.as_ref(), Some(&p));
+    assert!(crate::protect::verify(&s.protection.as_ref().unwrap().password, "secret"));
+    let b = l.doc.protection.as_ref().unwrap();
+    assert!(b.structure && !b.windows);
+    assert_eq!(b.password, salted);
+    assert_eq!(l.styles.get(s.get(1, 1).unwrap().style).locked, Some(false));
+    assert!(!s.locked(&l.styles, 1, 1));
+    assert!(s.locked(&l.styles, 0, 0));
+    // Defaults survive too.
+    let mut wb2 = base();
+    sheet0(&mut wb2).protection = Some(SheetProtection::default());
+    let l2 = round(&wb2);
+    assert_eq!(l2.doc.sheets[0].protection, Some(SheetProtection::default()));
+    assert!(l2.doc.protection.is_none());
+}
+
+#[test]
+fn scenarios_and_data_tables_round_trip() {
+    use crate::model::{At, DataTable, Scenario};
+    let mut wb = base();
+    {
+        let s = sheet0(&mut wb);
+        s.scenarios = vec![
+            Scenario { name: "Best".into(), comment: "high <q>".into(), cells: vec![At { r: 1, c: 1 }, At { r: 2, c: 1 }], values: vec!["50".into(), "60".into()] },
+            Scenario { name: "Worst".into(), comment: String::new(), cells: vec![At { r: 1, c: 1 }], values: vec!["1".into()] },
+        ];
+        // One-variable (column) table at H1:I4, two-variable at K1:M3, row table at O1:R2.
+        s.data_tables = vec![
+            DataTable { range: Rect::new(0, 7, 3, 8), row_input: None, col_input: Some(At { r: 1, c: 1 }) },
+            DataTable { range: Rect::new(0, 10, 2, 12), row_input: Some(At { r: 1, c: 1 }), col_input: Some(At { r: 1, c: 2 }) },
+            DataTable { range: Rect::new(0, 14, 1, 17), row_input: Some(At { r: 2, c: 1 }), col_input: None },
+        ];
+        // Computed results (input stays empty).
+        for (r, c, v) in [(1, 8, 1.0), (2, 8, 2.0), (3, 8, 3.0), (1, 11, 4.0), (2, 12, 5.0), (1, 15, 6.0)] {
+            s.cell_mut(r, c).value = Value::Num(v);
+        }
+    }
+    let bytes = write(&wb).unwrap();
+    let mut zip = ZipIn::open(&bytes).unwrap();
+    let x = zip.text("xl/worksheets/sheet1.xml").unwrap();
+    assert!(x.contains("<f t=\"dataTable\" ref=\"I2:I4\" dtr=\"0\" r1=\"B2\"/>"), "{x}");
+    assert!(x.contains("<f t=\"dataTable\" ref=\"L2:M3\" dt2D=\"1\" dtr=\"1\" r1=\"B2\" r2=\"C2\"/>"));
+    assert!(x.find("<scenarios>").unwrap() > x.find("</sheetData>").unwrap());
+    let l = read(&bytes).unwrap();
+    let s = &l.doc.sheets[0];
+    assert_eq!(s.scenarios, wb.doc.sheets[0].scenarios);
+    assert_eq!(s.data_tables, wb.doc.sheets[0].data_tables);
+    assert_eq!(s.value(2, 8), &Value::Num(2.0));
+    assert_eq!(s.get(1, 8).unwrap().input, "");
+    assert!(s.get(1, 8).unwrap().formula.is_none());
+    assert_eq!(s.get(2, 8).unwrap().input, "");
+}
+
+#[test]
+fn sparklines_round_trip() {
+    use crate::model::{SparkGroup, Sparkline};
+    let mut wb = base();
+    let mut g: SparkGroup = serde_json::from_value(json!({ "type": "column", "color": "#112233", "high": true, "negative": true })).unwrap();
+    g.items = vec![Sparkline { r: 1, c: 6, data: "Sheet1!B2:C2".into() }, Sparkline { r: 2, c: 6, data: "B3:C3".into() }];
+    let mut line: SparkGroup = serde_json::from_value(json!({ "markers": true })).unwrap();
+    line.items = vec![Sparkline { r: 3, c: 6, data: "Sheet1!B2:B3".into() }];
+    let mut wl: SparkGroup = serde_json::from_value(json!({ "type": "winLoss" })).unwrap();
+    wl.items = vec![Sparkline { r: 4, c: 6, data: "Sheet1!B2:C3".into() }];
+    sheet0(&mut wb).sparklines = vec![g.clone(), line.clone(), wl.clone()];
+    let bytes = write(&wb).unwrap();
+    let mut zip = ZipIn::open(&bytes).unwrap();
+    let x = zip.text("xl/worksheets/sheet1.xml").unwrap();
+    assert!(x.contains("{05C60535-1F16-4fd2-B633-F4F36F0B64E0}") && x.contains("<xm:sqref>G2</xm:sqref>"));
+    assert!(x.trim_end().ends_with("</extLst></worksheet>"));
+    let l = read(&bytes).unwrap();
+    let got = &l.doc.sheets[0].sparklines;
+    assert_eq!(got.len(), 3);
+    assert_eq!(got[0].kind, "column");
+    assert_eq!(got[0].color, "#112233");
+    assert!(got[0].high && got[0].negative && !got[0].markers);
+    assert_eq!(got[0].items[0], g.items[0]);
+    assert_eq!(got[0].items[1].data, "Sheet1!B3:C3");
+    assert_eq!(got[1].kind, "line");
+    assert!(got[1].markers);
+    assert_eq!(got[2].kind, "winLoss");
+    assert_eq!(got[2].negative_color, wl.negative_color);
+}
+
+#[test]
+fn pivot_round_trip() {
+    use crate::model::{Pivot, PivotFilter, PivotValue};
+    let mut wb = Workbook::new("en");
+    let rows = [
+        ["Region", "Product", "Year", "Sales"],
+        ["East", "Apple", "2025", "10"],
+        ["West", "Pear", "2025", "20"],
+        ["East", "Pear", "2026", "30"],
+        ["West", "Apple", "2026", "40"],
+        ["North", "Apple", "2026", "5"],
+    ];
+    for (r, row) in rows.iter().enumerate() {
+        for (c, v) in row.iter().enumerate() {
+            wb.set_input(0, r as u32, c as u32, v).unwrap();
+        }
+    }
+    wb.doc.sheets.push(std::sync::Arc::new(crate::model::Sheet::new("Report")));
+    let p = Pivot {
+        id: "pivot1".into(),
+        name: "Sales by region".into(),
+        source: "Sheet1!A1:D6".into(),
+        r: 0,
+        c: 0,
+        rows: vec!["Region".into()],
+        cols: vec!["Product".into()],
+        values: vec![PivotValue { field: "Sales".into(), func: "sum".into(), name: "Sum of Sales".into() }, PivotValue { field: "Sales".into(), func: "count".into(), name: "Count of Sales".into() }],
+        filters: vec![PivotFilter { field: "Year".into(), items: Some(vec!["2026".into()]) }, PivotFilter { field: "Region".into(), items: Some(vec!["East".into(), "West".into()]) }],
+        row_totals: true,
+        col_totals: false,
+        subtotals: false,
+        range: Some(Rect::new(0, 0, 8, 6)),
+        extra: Default::default(),
+    };
+    wb.doc.sheet_mut(1).pivots.push(p.clone());
+    wb.doc.sheet_mut(1).cell_mut(2, 0).value = Value::Str("Region".into());
+    wb.recalc_all();
+    let bytes = write(&wb).unwrap();
+    let mut zip = ZipIn::open(&bytes).unwrap();
+    for part in [
+        "xl/pivotCache/pivotCacheDefinition1.xml",
+        "xl/pivotCache/pivotCacheRecords1.xml",
+        "xl/pivotCache/_rels/pivotCacheDefinition1.xml.rels",
+        "xl/pivotTables/pivotTable1.xml",
+        "xl/pivotTables/_rels/pivotTable1.xml.rels",
+    ] {
+        assert!(zip.has(part), "missing {part}");
+    }
+    let ct = zip.text("[Content_Types].xml").unwrap();
+    assert!(ct.contains("pivotTable+xml") && ct.contains("pivotCacheDefinition+xml") && ct.contains("pivotCacheRecords+xml"));
+    let w = zip.text("xl/workbook.xml").unwrap();
+    assert!(w.find("<pivotCaches>").unwrap() > w.find("<calcPr").unwrap());
+    let t = zip.text("xl/pivotTables/pivotTable1.xml").unwrap();
+    // The year filter is a page field: the body starts two rows down.
+    assert!(t.contains("<location ref=\"A3:G9\""), "{t}");
+    assert!(t.contains("<field x=\"-2\"/>") && t.contains("<pageField fld=\"2\" item=\"1\" hier=\"-1\"/>"));
+    let recs = zip.text("xl/pivotCache/pivotCacheRecords1.xml").unwrap();
+    assert!(recs.contains("count=\"5\"") && recs.contains("<n v=\"40\"/>"));
+    let l = read(&bytes).unwrap();
+    let got = &l.doc.sheets[1].pivots;
+    assert_eq!(got.len(), 1);
+    let g = &got[0];
+    assert_eq!(g.name, p.name);
+    assert_eq!(g.source, "Sheet1!A1:D6");
+    assert_eq!((g.r, g.c), (0, 0));
+    assert_eq!(g.range, p.range);
+    assert_eq!(g.rows, p.rows);
+    assert_eq!(g.cols, p.cols);
+    assert_eq!(g.values, p.values);
+    assert_eq!(g.filters, p.filters);
+    assert!(g.row_totals && !g.col_totals && !g.subtotals);
+    assert_eq!(l.doc.sheets[1].value(2, 0), &Value::Str("Region".into()));
+}

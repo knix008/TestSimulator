@@ -362,7 +362,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         let sheet = super::csv::sheet_from_rows(&format!("Sheet{}", k + 1), &rows, &mut styles);
         sheets.push(Arc::new(sheet));
     }
-    Ok(Loaded { doc: Doc { sheets, names: vec![], props: Props::default(), active: 0 }, styles })
+    Ok(Loaded { doc: Doc { sheets, names: vec![], props: Props::default(), active: 0, protection: None }, styles })
 }
 
 #[cfg(test)]

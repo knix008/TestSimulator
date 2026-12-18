@@ -92,7 +92,7 @@ export const DOC_ICONS = {
   history: '<path d="M3.5 12a8.5 8.5 0 1 0 2.5-6"/><path d="M3 4v4h4"/><path d="M12 8v4l3 2"/>',
   navigator: '<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 4v16"/><path d="M5.5 8h2M5.5 11h2M5.5 14h2"/>',
   docStats: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 18v-3M12 18v-6M15 18v-4"/>',
-  mdocFile: '<path d="M6 2.5h8l4.5 4.5v14a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5v-18A.5.5 0 0 1 6 2.5z"/><path d="M14 2.5V7h4.5"/><path d="M5.5 12h13v5h-13z" fill="currentColor" fill-opacity=".3"/>',
+  odocxFile: '<path d="M6 2.5h8l4.5 4.5v14a.5.5 0 0 1-.5.5H6a.5.5 0 0 1-.5-.5v-18A.5.5 0 0 1 6 2.5z"/><path d="M14 2.5V7h4.5"/><path d="M5.5 12h13v5h-13z" fill="currentColor" fill-opacity=".3"/>',
   wordFile: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M8.5 11l1.5 6 2-4.5 2 4.5 1.5-6"/>',
   sheetFile: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><path d="M9 11h6v7H9zM9 14.5h6M12 11v7"/>',
   slideFile: '<path d="M6 3h8l4 4v14H6z"/><path d="M14 3v4h4"/><rect x="8.5" y="11" width="7" height="5" rx=".5"/><path d="M12 16v2"/>',

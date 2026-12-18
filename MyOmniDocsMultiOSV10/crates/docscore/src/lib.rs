@@ -10,7 +10,7 @@ pub mod editor;
 pub mod export;
 pub mod import;
 pub mod math;
-pub mod mdoc;
+pub mod odocx;
 pub mod model;
 pub mod shapes;
 pub mod templates;
@@ -23,8 +23,8 @@ use serde::Serialize;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Kind {
-    /// MyOmniDocs's own package (mdoc.rs).
-    Mdoc,
+    /// MyOmniDocs's own package (odocx.rs).
+    Odocx,
     Docx,
     Doc,
     Odt,
@@ -60,8 +60,8 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
     if bytes.starts_with(b"PK") {
         if let Ok(mut zip) = util::ZipIn::open(bytes) {
             let names = zip.names();
-            if mdoc::is_mdoc(&mut zip) {
-                return Kind::Mdoc;
+            if odocx::is_odocx(&mut zip) {
+                return Kind::Odocx;
             }
             let has = |prefix: &str| names.iter().any(|n| n.starts_with(prefix));
             if has("word/") {
@@ -124,7 +124,7 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
         return Kind::Image;
     }
     match ext.as_str() {
-        "mdoc" => Kind::Mdoc,
+        "odocx" | "mdoc" => Kind::Odocx,
         "docx" | "docm" | "dotx" | "dotm" => Kind::Docx,
         "doc" | "dot" => Kind::Doc,
         "odt" | "ott" | "fodt" => Kind::Odt,
@@ -161,7 +161,7 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
 pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
     let kind = detect(name, bytes);
     let mut doc = match kind {
-        Kind::Mdoc => mdoc::read(bytes)?,
+        Kind::Odocx => odocx::read(bytes)?,
         Kind::Docx => import::docx::read(bytes)?,
         Kind::Doc => import::doc::read(bytes)?,
         Kind::Odt => import::odf::read_text(bytes)?,
@@ -189,12 +189,12 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
     Ok(doc)
 }
 
-/// Writes a document: mdoc (MyOmniDocs's own), docx, odt, rtf, hwpx, hwp, html, md, txt, epub, csv (tables), json (the model).
+/// Writes a document: odocx (MyOmniDocs's own), docx, odt, rtf, hwpx, hwp, html, md, txt, epub, csv (tables), json (the model).
 pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     let numbered = export::number_captions(doc);
     let doc = numbered.as_ref();
     match format {
-        "mdoc" => mdoc::write(doc),
+        "odocx" | "mdoc" => odocx::write(doc),
         "docx" | "dotx" => export::docx::write(doc, format == "dotx"),
         "odt" => export::odt::write(doc),
         "rtf" => Ok(export::rtf::write(doc).into_bytes()),
@@ -233,7 +233,7 @@ pub struct FormatInfo {
 pub fn formats() -> Vec<FormatInfo> {
     let f = |id, extensions, read, write| FormatInfo { id, extensions, read, write };
     vec![
-        f("mdoc", &["mdoc"], true, true),
+        f("odocx", &["odocx", "mdoc"], true, true),
         f("docx", &["docx", "docm", "dotx", "dotm"], true, true),
         f("doc", &["doc", "dot"], true, false),
         f("odt", &["odt", "ott", "fodt"], true, true),

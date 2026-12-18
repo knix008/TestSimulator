@@ -3,12 +3,13 @@
 use super::*;
 use crate::addr::{cell_name, Rect};
 use crate::formula::{self, Expr};
-use crate::model::{BorderSide, Borders, Rule, Sheet, Style, Validation};
+use crate::model::{BorderSide, Borders, Cell, Rule, Sheet, Style, Validation};
 use crate::util::{parse_data_url, xml_escape, ZipOut};
 use crate::value::{ErrKind, Value};
 use crate::Workbook;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
+use super::features;
 
 const DEFAULT_FONT: &str = "Arial";
 const DEFAULT_SIZE: f64 = 11.0;
@@ -787,6 +788,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let mut sheets_xml = String::new();
     let mut defined = String::new();
     let (mut n_drawing, mut n_chart, mut n_image, mut n_comments) = (0usize, 0usize, 0usize, 0usize);
+    let mut n_pivot = 0usize;
+    let mut caches: Vec<usize> = Vec::new();
     let active = wb.doc.active.min(wb.doc.sheets.len().saturating_sub(1));
 
     for (si, sheet) in wb.doc.sheets.iter().enumerate() {
@@ -805,16 +808,28 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         let _ = write!(x, "<worksheet xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_R}\">");
         // sheetPr
         let has_filter = sheet.filter.is_some();
-        if sheet.color.is_some() || has_filter {
+        let outline_pr = !sheet.summary_below || !sheet.summary_right;
+        if sheet.color.is_some() || has_filter || outline_pr {
             x.push_str("<sheetPr");
             if has_filter && sheet.filter.as_ref().is_some_and(|f| !f.columns.is_empty()) {
                 x.push_str(" filterMode=\"1\"");
             }
-            match &sheet.color {
-                Some(c) => {
-                    let _ = write!(x, "><tabColor rgb=\"{}\"/></sheetPr>", argb(c));
-                }
-                None => x.push_str("/>"),
+            let mut inner = String::new();
+            if let Some(c) = &sheet.color {
+                let _ = write!(inner, "<tabColor rgb=\"{}\"/>", argb(c));
+            }
+            if outline_pr {
+                let _ = write!(
+                    inner,
+                    "<outlinePr summaryBelow=\"{}\" summaryRight=\"{}\"/>",
+                    u8::from(sheet.summary_below),
+                    u8::from(sheet.summary_right)
+                );
+            }
+            if inner.is_empty() {
+                x.push_str("/>");
+            } else {
+                let _ = write!(x, ">{inner}</sheetPr>");
             }
         }
         let (rows, cols) = sheet.extent();
@@ -854,14 +869,19 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         } else {
             x.push_str("/></sheetViews>");
         }
+        let max_level = |m: &BTreeMap<u32, u8>| m.values().copied().max().unwrap_or(0);
+        let (lr, lc) = (max_level(&sheet.row_levels), max_level(&sheet.col_levels));
         let _ = write!(
             x,
-            "<sheetFormatPr defaultColWidth=\"{}\" defaultRowHeight=\"{}\" customHeight=\"1\"/>",
+            "<sheetFormatPr defaultColWidth=\"{}\" defaultRowHeight=\"{}\" customHeight=\"1\"{}{}/>",
             width_chars(sheet.default_col_width),
-            px_to_pt(sheet.default_row_height)
+            px_to_pt(sheet.default_row_height),
+            if lr > 0 { format!(" outlineLevelRow=\"{lr}\"") } else { String::new() },
+            if lc > 0 { format!(" outlineLevelCol=\"{lc}\"") } else { String::new() }
         );
         // cols: runs of equal width / hidden state.
-        let mut col_keys: Vec<u32> = sheet.col_widths.keys().chain(sheet.hidden_cols.iter()).copied().collect();
+        let mut col_keys: Vec<u32> =
+            sheet.col_widths.keys().chain(sheet.hidden_cols.iter()).chain(sheet.col_levels.keys()).chain(sheet.collapsed_cols.iter()).copied().collect();
         col_keys.sort_unstable();
         col_keys.dedup();
         if !col_keys.is_empty() {
@@ -871,22 +891,28 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 let c = col_keys[i];
                 let w = sheet.col_width(c);
                 let hid = sheet.hidden_cols.contains(&c);
+                let level = sheet.col_levels.get(&c).copied().unwrap_or(0);
+                let coll = sheet.collapsed_cols.contains(&c);
                 let mut j = i;
                 while j + 1 < col_keys.len()
                     && col_keys[j + 1] == col_keys[j] + 1
                     && sheet.col_width(col_keys[j + 1]) == w
                     && sheet.hidden_cols.contains(&col_keys[j + 1]) == hid
+                    && sheet.col_levels.get(&col_keys[j + 1]).copied().unwrap_or(0) == level
+                    && sheet.collapsed_cols.contains(&col_keys[j + 1]) == coll
                 {
                     j += 1;
                 }
                 let _ = write!(
                     x,
-                    "<col min=\"{}\" max=\"{}\" width=\"{}\"{}{}/>",
+                    "<col min=\"{}\" max=\"{}\" width=\"{}\"{}{}{}{}/>",
                     c + 1,
                     col_keys[j] + 1,
                     width_chars(w),
                     if sheet.col_widths.contains_key(&c) { " customWidth=\"1\"" } else { "" },
-                    if hid { " hidden=\"1\"" } else { "" }
+                    if hid { " hidden=\"1\"" } else { "" },
+                    if level > 0 { format!(" outlineLevel=\"{level}\"") } else { String::new() },
+                    if coll { " collapsed=\"1\"" } else { "" }
                 );
                 i = j + 1;
             }
@@ -897,6 +923,11 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         row_keys.extend(sheet.row_heights.keys());
         row_keys.extend(sheet.hidden_rows.iter());
         row_keys.extend(sheet.filtered_rows.iter());
+        row_keys.extend(sheet.row_levels.keys());
+        row_keys.extend(sheet.collapsed_rows.iter());
+        // Data tables: the first result cell carries the table.
+        let tables: HashMap<(u32, u32), String> = sheet.data_tables.iter().filter_map(features::data_table_f).collect();
+        row_keys.extend(tables.keys().map(|k| k.0));
         row_keys.sort_unstable();
         row_keys.dedup();
         x.push_str("<sheetData>");
@@ -908,10 +939,33 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             if sheet.hidden_rows.contains(&r) || sheet.filtered_rows.contains(&r) {
                 x.push_str(" hidden=\"1\"");
             }
+            if let Some(l) = sheet.row_levels.get(&r).filter(|l| **l > 0) {
+                let _ = write!(x, " outlineLevel=\"{l}\"");
+            }
+            if sheet.collapsed_rows.contains(&r) {
+                x.push_str(" collapsed=\"1\"");
+            }
             x.push('>');
-            for (&(_, c), cell) in sheet.cells.range((r, 0)..=(r, u32::MAX)) {
+            let mut row_cols: Vec<u32> = sheet.cells.range((r, 0)..=(r, u32::MAX)).map(|(&(_, c), _)| c).collect();
+            row_cols.extend(tables.keys().filter(|k| k.0 == r).map(|k| k.1));
+            row_cols.sort_unstable();
+            row_cols.dedup();
+            let blank = Cell::default();
+            for c in row_cols {
+                let cell = sheet.cells.get(&(r, c)).unwrap_or(&blank);
                 let a = cell_name(r, c);
                 let s = if cell.style != 0 && (cell.style as usize) < wb.styles.list.len() { format!(" s=\"{}\"", cell.style) } else { String::new() };
+                if let Some(fxml) = tables.get(&(r, c)) {
+                    let (t, v) = match &cell.value {
+                        Value::Num(n) => ("", format!("<v>{}</v>", num(*n))),
+                        Value::Str(t) => (" t=\"str\"", format!("<v>{}</v>", xml_escape(t))),
+                        Value::Bool(b) => (" t=\"b\"", format!("<v>{}</v>", u8::from(*b))),
+                        Value::Err(e) if error_ok(*e) => (" t=\"e\"", format!("<v>{}</v>", e.text())),
+                        _ => ("", String::new()),
+                    };
+                    let _ = write!(x, "<c r=\"{a}\"{s}{t}>{fxml}{v}</c>");
+                    continue;
+                }
                 if let Some(f) = &cell.formula {
                     let ftext = xml_escape(&file_formula(f));
                     let fxml = match cell.spill_size {
@@ -956,6 +1010,10 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             x.push_str("</row>");
         }
         x.push_str("</sheetData>");
+        if let Some(p) = &sheet.protection {
+            x.push_str(&features::sheet_protection_xml(p));
+        }
+        x.push_str(&features::scenarios_xml(&sheet.scenarios));
         // autoFilter
         if let Some(f) = &sheet.filter {
             let _ = write!(x, "<autoFilter ref=\"{}\"", f.range.a1());
@@ -1122,6 +1180,27 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             pkg.zip.add_text(&format!("xl/drawings/vmlDrawing{n_comments}.vml"), &vml(&notes, n_comments))?;
             let _ = write!(x, "<legacyDrawing r:id=\"{vid}\"/>");
         }
+        let ext = features::sparklines_ext(sheet);
+        if !ext.is_empty() {
+            let _ = write!(x, "<extLst>{ext}</extLst>");
+        }
+        // Pivot tables: the table part (linked from the sheet) and its cache (linked from the book).
+        for p in &sheet.pivots {
+            let Some(parts) = features::pivot_parts(&wb.doc, &sheet.name, p, n_pivot + 1) else { continue };
+            n_pivot += 1;
+            let n = n_pivot;
+            pkg.part(&format!("xl/pivotCache/pivotCacheDefinition{n}.xml"), Some(features::CT_PIVOT_DEF), &parts.def)?;
+            pkg.part(&format!("xl/pivotCache/pivotCacheRecords{n}.xml"), Some(features::CT_PIVOT_RECORDS), &parts.records)?;
+            let mut crels = Rels::default();
+            crels.add("pivotCacheRecords", &format!("pivotCacheRecords{n}.xml"), false);
+            pkg.part(&format!("xl/pivotCache/_rels/pivotCacheDefinition{n}.xml.rels"), None, &crels.xml())?;
+            pkg.part(&format!("xl/pivotTables/pivotTable{n}.xml"), Some(features::CT_PIVOT_TABLE), &parts.table)?;
+            let mut trels = Rels::default();
+            trels.add("pivotCacheDefinition", &format!("../pivotCache/pivotCacheDefinition{n}.xml"), false);
+            pkg.part(&format!("xl/pivotTables/_rels/pivotTable{n}.xml.rels"), None, &trels.xml())?;
+            rels.add("pivotTable", &format!("../pivotTables/pivotTable{n}.xml"), false);
+            caches.push(n);
+        }
         x.push_str("</worksheet>");
         pkg.part(&path, Some(CT_SHEET), &x)?;
         if !rels.0.is_empty() {
@@ -1135,13 +1214,23 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let mut w = String::from(XML_HEAD);
     let _ = write!(
         w,
-        "<workbook xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_R}\"><workbookPr/><bookViews><workbookView xWindow=\"0\" yWindow=\"0\" windowWidth=\"28800\" windowHeight=\"12300\" activeTab=\"{active}\"/></bookViews>\
-         <sheets>{sheets_xml}</sheets>"
+        "<workbook xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_R}\"><workbookPr/>{}<bookViews><workbookView xWindow=\"0\" yWindow=\"0\" windowWidth=\"28800\" windowHeight=\"12300\" activeTab=\"{active}\"/></bookViews>\
+         <sheets>{sheets_xml}</sheets>",
+        wb.doc.protection.as_ref().map(features::book_protection_xml).unwrap_or_default()
     );
     if !defined.is_empty() {
         let _ = write!(w, "<definedNames>{defined}</definedNames>");
     }
-    w.push_str("<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/></workbook>");
+    w.push_str("<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/>");
+    if !caches.is_empty() {
+        w.push_str("<pivotCaches>");
+        for n in &caches {
+            let rid = wb_rels.add("pivotCacheDefinition", &format!("pivotCache/pivotCacheDefinition{n}.xml"), false);
+            let _ = write!(w, "<pivotCache cacheId=\"{n}\" r:id=\"{rid}\"/>");
+        }
+        w.push_str("</pivotCaches>");
+    }
+    w.push_str("</workbook>");
     pkg.part("xl/workbook.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"), &w)?;
     wb_rels.add("styles", "styles.xml", false);
     wb_rels.add("sharedStrings", "sharedStrings.xml", false);

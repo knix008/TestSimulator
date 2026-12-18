@@ -559,7 +559,7 @@ const checks = [
     const a = app();
     const native = await mod('/src/platform/native.js');
     const model = await a.modelOf(a.activeDoc());
-    for (const f of ['mdoc', 'docx', 'dotx', 'odt', 'rtf', 'html', 'md', 'txt', 'epub']) {
+    for (const f of ['odocx', 'docx', 'dotx', 'odt', 'rtf', 'html', 'md', 'txt', 'epub']) {
       const bytes = await native.exportBytes(model, f);
       expect(bytes.length > 10, `${f}: empty`);
       const back = JSON.stringify(await native.core('import', { name: `t.${f}`, data: native.toBase64(bytes) }));
@@ -567,17 +567,17 @@ const checks = [
       if (!['txt'].includes(f)) expect(back.includes('A footnote'), `${f}: the footnote is lost`);
     }
   }],
-  ['files › .mdoc keeps comments, header, page setup and the table', async () => {
+  ['files › .odocx keeps comments, header, page setup and the table', async () => {
     const a = app();
     const native = await mod('/src/platform/native.js');
     expect(a.view().body.querySelector('span[data-comment]'), 'no comment before saving');
     const model = await a.modelOf(a.activeDoc());
     expect(JSON.stringify(model.comments ?? []).includes('Check this'), () => `the model has no comment: ${JSON.stringify(model.comments)}`);
-    const bytes = await native.exportBytes(model, 'mdoc');
-    const doc = await a.openFile({ file: new File([bytes], 'roundtrip.mdoc'), path: 'roundtrip.mdoc' });
+    const bytes = await native.exportBytes(model, 'odocx');
+    const doc = await a.openFile({ file: new File([bytes], 'roundtrip.odocx'), path: 'roundtrip.odocx' });
     await settle();
     const v = a.view();
-    expect(doc.name === 'roundtrip.mdoc' && doc.format === 'mdoc', 'not opened as .mdoc');
+    expect(doc.name === 'roundtrip.odocx' && doc.format === 'odocx', 'not opened as .odocx');
     expect(v.body.querySelector('span[data-comment]'), 'the comment is lost');
     expect(v.body.querySelector('table'), 'the table is lost');
     expect(v.body.querySelector('.toc'), 'the table of contents is lost');
@@ -1389,16 +1389,16 @@ const commandChecks = [
       expect(app().state.docs.length === before + 1 && textOf().includes('Clipboard words'), () => `text: ${textOf()}`);
     } finally { restore(); }
   }],
-  ['file', 'save', 'saves a new document as .mdoc', async () => {
+  ['file', 'save', 'saves a new document as .odocx', async () => {
     await exec('new');
     await setDoc();
     const save = fakeSave();
     try {
       await exec('save');
       const doc = app().activeDoc();
-      expect(save.saved[0]?.name.endsWith('.mdoc'), 'not saved as .mdoc');
-      expect(doc.format === 'mdoc' && doc.name === save.saved[0].name, () => `document ${doc.name} (${doc.format})`);
-      expect((await reimport('x.mdoc', save.bytes(save.saved[0]))).includes('Alpha beta'), 'the saved file does not read back');
+      expect(save.saved[0]?.name.endsWith('.odocx'), 'not saved as .odocx');
+      expect(doc.format === 'odocx' && doc.name === save.saved[0].name, () => `document ${doc.name} (${doc.format})`);
+      expect((await reimport('x.odocx', save.bytes(save.saved[0]))).includes('Alpha beta'), 'the saved file does not read back');
     } finally { save.restore(); }
   }, WEB],
   ['file', 'saveAs', 'saves under a new name in the chosen default format', async () => {
@@ -1410,7 +1410,7 @@ const commandChecks = [
       await exec('saveAs');
       expect(save.saved[0]?.name.endsWith('.docx') && a.activeDoc().format === 'docx', () => `saved as ${save.saved[0]?.name}`);
       expect((await reimport('x.docx', save.bytes(save.saved[0]))).includes('Alpha beta'), 'the .docx does not read back');
-    } finally { save.restore(); a.updateSettings({ saveFormat: 'mdoc' }, { quiet: true }); }
+    } finally { save.restore(); a.updateSettings({ saveFormat: 'odocx' }, { quiet: true }); }
   }, WEB],
   ['file', 'saveAll', 'saves every changed document', async () => {
     const a = app();

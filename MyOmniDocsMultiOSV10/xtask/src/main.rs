@@ -7,7 +7,7 @@
 //!   cargo xtask wasm [--force]             the Rust core for the page → public/docscore.wasm
 //!   cargo xtask web                        the web build → dist/
 //!   cargo xtask build <win|mac|linux|web|all>  installers (release/ and the project folder)
-//!   cargo xtask icons                      assets/icon.svg + assets/mdoc.svg → every icon and installer picture
+//!   cargo xtask icons                      assets/icon.svg + assets/odocx.svg → every icon and installer picture
 //!   cargo xtask shots                      the user's guide pictures → doc/images/<ko|en>/*.png
 //!   cargo xtask thumbs                     the start page's template pictures → public/templates/<ko|en>/*.png
 //!   cargo xtask clean [--all]              what builds and tests leave behind

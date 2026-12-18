@@ -41,9 +41,14 @@ The engine is **stateful**: `open`/`new` returns an `id`; every later call names
   "validation": [Validation],
   "charts": [Chart],
   "images": [{ "id": "i1", "x": 10, "y": 10, "w": 200, "h": 120, "src": "data:image/png;base64,…" }],
-  "gridlines": true, "zoom": 1
+  "gridlines": true, "zoom": 1,
+  "rowLevels": { "3": 1 }, "colLevels": {}, "collapsedRows": [], "collapsedCols": [], "summaryBelow": true, "summaryRight": true,
+  "sparklines": [SparkGroup], "sparkValues": [[[number|null]]], "pivots": [Pivot], "scenarios": [Scenario], "dataTables": [DataTable],
+  "protection": null | SheetProtection        // these are described after the op list
 }
 ```
+
+The `Book` also carries `"protection": null | { "password"?, "structure" }` (workbook structure protection).
 
 `Cell`: `{ "r", "c", "i": "=SUM(A1:A3)", "v": 6, "d": "6", "s": 3, "k": "n", "note": { "author", "text" }?, "link": "https://…"?, "cf": 2?, "cfFill"?, "bar"?, "barColor"?, "icon"?, "dColor"?, "spill"? }`
 
@@ -82,7 +87,7 @@ Rules, validations, charts and images keep any extra fields the page adds.
 | `sheet.snapshot` | `{ id }` | `Book` |
 | `sheet.apply` | `{ id, label, ops: [Op], now?, tz? }` | `Delta` — all ops are one undo step labelled `label`; if any op fails nothing changes and the call returns the error |
 | `sheet.undo` / `sheet.redo` | `{ id }` | `Delta` |
-| `sheet.save` | `{ id, format, sheet? }` | base64 (xlsx, ods, csv, tsv, html, json); csv/tsv write one sheet: `sheet`, default the active one. csv is UTF-8 with a BOM |
+| `sheet.save` | `{ id, format, sheet? }` | base64 (xlsx, xls, ods, csv, tsv, html, json); csv/tsv write one sheet: `sheet`, default the active one. csv is UTF-8 with a BOM |
 | `sheet.stats` | `{ id, sheet, ranges: [Range] }` | `{ sum, average, count, numbers, min, max }` (status bar) |
 | `sheet.evaluate` | `{ id, sheet, formula }` | `{ v, d }` |
 | `sheet.find` | `{ id, query, sheet?: n (omit = all), matchCase, wholeCell, formulas, regex }` | `[{ sheet, r, c }]` (row order within each sheet); without `formulas` the display text is searched |
@@ -91,6 +96,8 @@ Rules, validations, charts and images keep any extra fields the page adds.
 | `sheet.formatSample` | `{ value, numFmt }` | display text (the format dialog's preview) |
 | `sheet.text` | `{ id, sheet, range }` | TSV text of the range's display values (copy to the OS clipboard) |
 | `sheet.parseClipboard` | `{ text }` | `[[string]]` (TSV/CSV/HTML table → rows) |
+| `sheet.goalSeek` | `{ id, sheet, set: "B5", to: number, change: "B1" }` | `{ ok, value, result, iterations }` — the input for `change` that makes `set` reach `to` (nothing changes; the page applies `value` with `set`) |
+| `sheet.pivotFields` | `{ id, sheet, source }` | `{ fields: [name], items: [[text]] }` — the header names and each field's distinct items (the pivot dialog) |
 
 `Delta`: `{ "cells": [{ "sheet": 0, ...Cell }], "cleared": [{ "sheet", "r", "c" }], "extents": [{ "rows", "cols" }], "sheets": [Sheet]?, "charts": [{ "sheet", "charts": [Chart] }]?, "styles": [Style]?, "names": [...]?, "props"?, "active": n?, "canUndo", "canRedo", "undoLabel", "redoLabel", "count"? }`
 — `sheets` (all of them, full) is present whenever anything other than cell contents/styles changed (rows/cols inserted, widths, merges, filters, rules, sheets added …),
@@ -134,7 +141,40 @@ conditional  { sheet, index | null, rule: Rule | null }     validation { sheet, 
 gridlines    { sheet, show }    zoom { sheet, zoom }  (not an undo step)
 removeDuplicates { sheet, range, cols: [c], header }        textToColumns { sheet, range, delimiter }   (cols: sheet columns, offsets accepted; empty = all)
 props        { title?, author? }
+group        { sheet, rows?: [r1, r2], cols?: [c1, c2] }   ungroup { same }   (outline levels 1‥8; ungroup lowers by one)
+outlineCollapse { sheet, rows?|cols?: [summary line], collapsed }   outlineLevel { sheet, rows?: n, cols?: n }   (show levels ≤ n; not undo steps)
+clearOutline { sheet }   outlineSettings { sheet, summaryBelow?, summaryRight? }
+subtotal     { sheet, range, groupBy: c, func: sum|count|average|max|min|product, cols: [c], replace, pageBreaks?, summaryBelow }
+             adds "<item> Total" rows with =SUBTOTAL(n,…), a grand total, and groups the rows   removeSubtotals { sheet, range } (count = rows removed)
+sparkline    { sheet, index | null, group: SparkGroup | null }
+pivot        { sheet, index | null, pivot: Pivot | null, newSheet? }     refreshPivot { sheet, index | null (all) }
+scenario     { sheet, index | null, scenario: Scenario | null }   showScenario { sheet, index }   scenarioSummary { sheet, result: [cells] }
+dataTable    { sheet, range, rowInput?: "E1"|{r,c}, colInput?, remove? }
+protectSheet { sheet, password?, allow: {…} }   unprotectSheet { sheet, password? }
+protectBook  { password?, structure }           unprotectBook { password? }
 ```
+
+Outline: `rowLevels`/`colLevels` map line → level (1‥8), `collapsedRows`/`collapsedCols` hold the summary line of each collapsed group (after the group when
+`summaryBelow`/`summaryRight`, before it otherwise); the hidden detail lines are in `hiddenRows`/`hiddenCols`.
+
+`SparkGroup`: `{ "type": "line|column|winLoss", "color", "negColor"?, "markers"?, "high"?, "low"?, "first"?, "last"?, "negative"?, "items": [{ "r", "c", "data": "A2:F2" }] }`.
+The sheet carries the computed `sparkValues` (one array per group, one per item); the delta sends `sparkValues: [{ sheet, values }]` when they change.
+
+`Pivot`: `{ "id", "name", "source": "Sheet1!A1:D20", "r", "c", "rows": [col], "cols": [col], "values": [{ "col", "func": sum|count|average|min|max|product, "caption"? }],
+"filters": [{ "col", "items": [text] }], "subtotals": true, "grandTotals": true, "range": Range (computed) }`. Columns are offsets in the source; the
+header row names the fields. Filters on fields that are neither rows nor columns appear as page fields above the table. The cells are ordinary values;
+`refreshPivot` recomputes them from the source. A pivot refuses to overwrite other non-empty cells, its own source or another pivot.
+
+`Scenario`: `{ "name", "comment"?, "cells": [{ "r", "c", "value" }] }`. `showScenario` writes the values into the changing cells; `scenarioSummary` adds a
+"Scenario Summary" sheet after the current one with the current values and each scenario's changing and result cells.
+
+`DataTable`: `{ "range", "rowInput"?, "colInput"? }` — a what-if table: the formula(s) on the first row/column are recomputed with each input value put in
+the input cell(s). Result cells show `i: "=TABLE(row,col)"` and `"table": true`; they cannot be typed over.
+
+Protection: `protection: { "password"?: hash, "allow": { "selectLocked", "selectUnlocked", "formatCells", "formatColumns", "formatRows", "insertColumns",
+"insertRows", "insertHyperlinks", "deleteColumns", "deleteRows", "sort", "autoFilter", "pivotTables", "objects", "scenarios" } }` on a sheet, and
+`protection: { "password"?, "structure" }` on the book. Cells are locked unless their style has `locked: false`. A refused op returns `Err("protected:<what>")`
+(`cell`, `format`, `insertRows`, `structure`, `password`, `dataTable` …); the page shows its own text for `<what>`.
 
 ## Formula engine
 
@@ -166,10 +206,16 @@ At least these functions (more is better):
 - **xlsx** (also xlsm/xltx read): values, formulas (kept as text and recalculated), shared strings, styles (fonts, fills, borders, alignment, number formats), merges,
   column widths/row heights, hidden rows/cols, freeze panes, sheet tab colours, defined names, conditional formats, data validation, comments, hyperlinks,
   auto-filter, images and charts (bar/column/line/area/pie/doughnut/scatter/radar, read and write as real DrawingML charts).
+  Also outline levels, sheet and workbook protection, scenarios, sparklines (extension list), data tables and pivot tables (a pivot cache with
+  records and a pivot table part; the computed cells are written too, so a reader without pivot support still shows the table).
   A file written by `sheet.save` must open without a repair prompt in the common spreadsheet programs.
-- **ods**: values, formulas (OpenFormula ↔ A1 syntax), styles, merges, widths.
+- **ods**: values, formulas (OpenFormula ↔ A1 syntax), styles, merges, widths, outline groups, sheet and workbook protection (pivots, sparklines,
+  scenarios and data tables are saved as their cell values only).
 - **xls** (BIFF8): on the desktop, values, formulas and merges through `calamine`. In WebAssembly a small built-in reader is used instead
   (calamine pulls in browser glue imports there): values (formula results as values, no formulas), number formats, merges, widths, heights, hidden rows/cols.
+  Written by `io::xls_write` (BIFF8 in a compound file): values, formulas (about 230 functions as tokens; others are written as their value),
+  styles, number formats, colours, merges, widths, heights, hidden lines, freeze panes, outline levels and sheet protection with its password.
+  Names, notes, links, charts, images, conditional formats, validation, filters, sparklines and pivot definitions are not written.
 - **csv/tsv**: UTF-8 (with or without BOM), UTF-16 and EUC-KR/CP949 detected; quoted fields; separator sniffing for `.txt`.
 - **html**: one `<table>` per sheet, styled.
 - **json**: the engine's own lossless form (the `Book` model plus `"format": "sheetcore", "version": 1`) — for tests and the session store.

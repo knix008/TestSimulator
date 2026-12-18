@@ -343,3 +343,149 @@ fn widths_hide_autofit_clear() {
     run(&mut wb, json!({"op":"clear","sheet":0,"ranges":["A1:B1"],"what":"contents"})).unwrap();
     assert!(wb.doc.sheets[0].cells.is_empty());
 }
+
+#[test]
+fn subtotals_with_outline() {
+    let mut wb = wb_with(&[("A1", "Region"), ("B1", "Sales"), ("A2", "East"), ("B2", "10"), ("A3", "East"), ("B3", "20"), ("A4", "West"), ("B4", "5")]);
+    run(&mut wb, json!({"op":"subtotal","sheet":0,"range":"A1:B4","groupBy":0,"func":"sum","cols":[1]})).unwrap();
+    assert_eq!(input(&wb, "A4"), "East Total");
+    assert_eq!(input(&wb, "B4"), "=SUBTOTAL(9,B2:B3)");
+    assert_eq!(val(&wb, "B4"), Value::Num(30.0));
+    assert_eq!(input(&wb, "A6"), "West Total");
+    assert_eq!(input(&wb, "A7"), "Grand Total");
+    assert_eq!(val(&wb, "B7"), Value::Num(35.0));
+    let s = &wb.doc.sheets[0];
+    assert_eq!(s.row_levels.get(&1), Some(&2));
+    assert_eq!(s.row_levels.get(&3), Some(&1));
+    assert_eq!(s.row_levels.get(&6), None);
+    // Show level 2: only the totals.
+    run(&mut wb, json!({"op":"outlineLevel","sheet":0,"axis":"rows","level":2})).unwrap();
+    assert_eq!(wb.doc.sheets[0].hidden_rows.iter().copied().collect::<Vec<_>>(), vec![1, 2, 4]);
+    // Again (replace) keeps one set of totals; removing gives the data back.
+    run(&mut wb, json!({"op":"subtotal","sheet":0,"range":"A1:B7","groupBy":0,"func":"count","cols":[1]})).unwrap();
+    assert_eq!(input(&wb, "B4"), "=SUBTOTAL(3,B2:B3)");
+    assert_eq!(input(&wb, "A7"), "Grand Total");
+    let fx = run(&mut wb, json!({"op":"removeSubtotals","sheet":0,"range":"A1:B7"})).unwrap();
+    assert_eq!(fx.count, Some(3));
+    assert_eq!(input(&wb, "A4"), "West");
+    assert!(wb.doc.sheets[0].row_levels.is_empty());
+    assert!(wb.doc.sheets[0].hidden_rows.is_empty());
+}
+
+#[test]
+fn outline_moves_with_rows_and_undoes() {
+    let mut wb = wb_with(&[("A1", "1")]);
+    run(&mut wb, json!({"op":"group","sheet":0,"axis":"rows","from":2,"to":4})).unwrap();
+    run(&mut wb, json!({"op":"group","sheet":0,"axis":"cols","from":1,"to":2})).unwrap();
+    run(&mut wb, json!({"op":"insertRows","sheet":0,"at":0,"count":2})).unwrap();
+    let s = &wb.doc.sheets[0];
+    assert_eq!(s.row_levels.keys().copied().collect::<Vec<_>>(), vec![4, 5, 6]);
+    assert_eq!(s.col_levels.len(), 2);
+    run(&mut wb, json!({"op":"outlineCollapse","sheet":0,"axis":"rows","at":5,"collapsed":true})).unwrap();
+    assert!(wb.doc.sheets[0].collapsed_rows.contains(&7));
+    run(&mut wb, json!({"op":"ungroup","sheet":0,"axis":"rows","from":4,"to":6})).unwrap();
+    assert!(wb.doc.sheets[0].row_levels.is_empty() && wb.doc.sheets[0].hidden_rows.is_empty());
+    assert!(wb.undo());
+    assert_eq!(wb.doc.sheets[0].row_levels.len(), 3);
+    run(&mut wb, json!({"op":"clearOutline","sheet":0})).unwrap();
+    assert!(wb.doc.sheets[0].col_levels.is_empty());
+}
+
+#[test]
+fn protection_rules() {
+    let mut wb = wb_with(&[("A1", "1"), ("B1", "2")]);
+    run(&mut wb, json!({"op":"style","sheet":0,"ranges":["B1:B5"],"patch":{"locked":false}})).unwrap();
+    run(&mut wb, json!({"op":"protectSheet","sheet":0,"password":"","allow":{"sort":false,"formatColumns":true}})).unwrap();
+    assert!(run(&mut wb, json!({"op":"protectSheet","sheet":0})).is_err());
+    assert_eq!(run(&mut wb, json!({"op":"set","sheet":0,"r":0,"c":0,"input":"9"})).err().unwrap(), "protected:cell");
+    run(&mut wb, json!({"op":"set","sheet":0,"r":0,"c":1,"input":"9"})).unwrap();
+    run(&mut wb, json!({"op":"setMany","sheet":0,"r":1,"c":1,"rows":[["1"],["2"]]})).unwrap();
+    assert_eq!(run(&mut wb, json!({"op":"setMany","sheet":0,"r":1,"c":0,"rows":[["1","2"]]})).err().unwrap(), "protected:cell");
+    assert_eq!(run(&mut wb, json!({"op":"style","sheet":0,"ranges":["B1"],"patch":{"bold":true}})).err().unwrap(), "protected:format");
+    run(&mut wb, json!({"op":"colWidth","sheet":0,"cols":[0],"width":90})).unwrap();
+    assert_eq!(run(&mut wb, json!({"op":"rowHeight","sheet":0,"rows":[0],"height":30})).err().unwrap(), "protected:formatRows");
+    assert_eq!(run(&mut wb, json!({"op":"clear","sheet":0,"ranges":["A1:B1"]})).err().unwrap(), "protected:cell");
+    run(&mut wb, json!({"op":"clear","sheet":0,"ranges":["B1:B2"]})).unwrap();
+    assert_eq!(run(&mut wb, json!({"op":"copy","sheet":0,"from":"B1","to":{"r":0,"c":0}})).err().unwrap(), "protected:cell");
+    assert_eq!(run(&mut wb, json!({"op":"merge","sheet":0,"range":"B1:B2"})).err().unwrap(), "protected:sheet");
+    assert_eq!(run(&mut wb, json!({"op":"sort","sheet":0,"range":"B1:B3","keys":[{"col":1}]})).err().unwrap(), "protected:sort");
+    // A failed batch changes nothing.
+    assert!(run(&mut wb, json!([{"op":"set","sheet":0,"r":3,"c":1,"input":"x"},{"op":"set","sheet":0,"r":3,"c":0,"input":"x"}])).is_err());
+    assert_eq!(input(&wb, "B4"), "");
+    run(&mut wb, json!({"op":"unprotectSheet","sheet":0,"password":""})).unwrap();
+    run(&mut wb, json!({"op":"set","sheet":0,"r":0,"c":0,"input":"9"})).unwrap();
+    // Workbook structure.
+    run(&mut wb, json!({"op":"protectBook","password":"k"})).unwrap();
+    for op in [json!({"op":"addSheet"}), json!({"op":"renameSheet","sheet":0,"name":"X"}), json!({"op":"deleteSheet","sheet":0}), json!({"op":"hideSheet","sheet":0})] {
+        assert_eq!(run(&mut wb, op).err().unwrap(), "protected:book");
+    }
+    assert_eq!(run(&mut wb, json!({"op":"unprotectBook","password":"x"})).err().unwrap(), "protected:password");
+    run(&mut wb, json!({"op":"unprotectBook","password":"k"})).unwrap();
+    run(&mut wb, json!({"op":"addSheet"})).unwrap();
+}
+
+#[test]
+fn scenarios_show_and_summary() {
+    let mut wb = wb_with(&[("A1", "10"), ("B1", "=A1*2")]);
+    run(&mut wb, json!({"op":"scenario","sheet":0,"scenario":{"name":"Low","cells":[{"r":0,"c":0}],"values":["1"]}})).unwrap();
+    run(&mut wb, json!({"op":"scenario","sheet":0,"scenario":{"name":"High","cells":[{"r":0,"c":0}],"values":["50"]}})).unwrap();
+    assert!(run(&mut wb, json!({"op":"scenario","sheet":0,"scenario":{"name":"low","cells":[{"r":0,"c":0}]}})).is_err());
+    run(&mut wb, json!({"op":"showScenario","sheet":0,"index":1})).unwrap();
+    assert_eq!(val(&wb, "B1"), Value::Num(100.0));
+    run(&mut wb, json!({"op":"scenarioSummary","sheet":0,"results":"B1"})).unwrap();
+    assert_eq!(wb.doc.sheets.len(), 2);
+    assert_eq!(wb.doc.active, 1);
+    let s = &wb.doc.sheets[1];
+    assert_eq!(s.name, "Scenario Summary");
+    assert_eq!(s.value(5, 2), &Value::Num(2.0));
+    assert_eq!(s.value(5, 3), &Value::Num(100.0));
+    run(&mut wb, json!({"op":"scenario","sheet":0,"index":0,"scenario":null})).unwrap();
+    assert_eq!(wb.doc.sheets[0].scenarios.len(), 1);
+}
+
+#[test]
+fn pivot_ops_and_refresh() {
+    let mut wb = wb_with(&[("A1", "K"), ("B1", "V"), ("A2", "a"), ("B2", "1"), ("A3", "b"), ("B3", "2")]);
+    run(&mut wb, json!([{"op":"addSheet"},{"op":"pivot","sheet":1,"pivot":{"source":"Sheet1!A1:B3","r":0,"c":0,"rows":["K"],"values":[{"field":"V"}]}}])).unwrap();
+    let p = &wb.doc.sheets[1].pivots[0];
+    assert_eq!(p.id, "pivot1");
+    assert_eq!(wb.doc.sheets[1].value(3, 1), &Value::Num(3.0));
+    run(&mut wb, json!({"op":"set","sheet":0,"r":2,"c":1,"input":"5"})).unwrap();
+    assert_eq!(wb.doc.sheets[1].value(3, 1), &Value::Num(3.0));
+    run(&mut wb, json!({"op":"refreshPivot"})).unwrap();
+    assert_eq!(wb.doc.sheets[1].value(3, 1), &Value::Num(6.0));
+    // Rows inserted above the source move its range.
+    run(&mut wb, json!({"op":"insertRows","sheet":0,"at":0,"count":1})).unwrap();
+    assert_eq!(wb.doc.sheets[1].pivots[0].source, "Sheet1!A2:B4");
+    run(&mut wb, json!({"op":"pivot","sheet":1,"id":"pivot1","pivot":null})).unwrap();
+    assert!(wb.doc.sheets[1].pivots.is_empty());
+    assert_eq!(wb.doc.sheets[1].value(3, 1), &Value::Empty);
+    assert!(run(&mut wb, json!({"op":"refreshPivot"})).is_err());
+}
+
+#[test]
+fn data_table_cells_are_kept() {
+    let mut wb = wb_with(&[("E1", "1"), ("B1", "=E1+1"), ("A2", "5"), ("A3", "6")]);
+    run(&mut wb, json!({"op":"dataTable","sheet":0,"range":"A1:B3","colInput":"E1"})).unwrap();
+    assert_eq!(val(&wb, "B3"), Value::Num(7.0));
+    assert_eq!(run(&mut wb, json!({"op":"set","sheet":0,"r":1,"c":1,"input":"x"})).err().unwrap(), "protected:dataTable");
+    run(&mut wb, json!({"op":"set","sheet":0,"r":0,"c":1,"input":"=E1*3"})).unwrap();
+    assert_eq!(val(&wb, "B3"), Value::Num(18.0));
+    run(&mut wb, json!({"op":"dataTable","sheet":0,"range":"A1:B3","remove":true})).unwrap();
+    assert_eq!(val(&wb, "B3"), Value::Empty);
+}
+
+#[test]
+fn sparkline_groups() {
+    let mut wb = wb_with(&[("A1", "1"), ("B1", "3")]);
+    run(&mut wb, json!({"op":"sparkline","sheet":0,"group":{"type":"line","items":[{"r":0,"c":2,"data":"A1:B1"}]}})).unwrap();
+    run(&mut wb, json!({"op":"sparkline","sheet":0,"group":{"type":"winLoss","items":[{"r":0,"c":2,"data":"A1:B1"}]}})).unwrap();
+    assert_eq!(wb.doc.sheets[0].sparklines.len(), 1);
+    assert_eq!(wb.doc.sheets[0].sparklines[0].kind, "winLoss");
+    assert!(run(&mut wb, json!({"op":"sparkline","sheet":0,"group":{"type":"pie","items":[{"r":0,"c":2,"data":"A1:B1"}]}})).is_err());
+    run(&mut wb, json!({"op":"insertCols","sheet":0,"at":0})).unwrap();
+    let it = &wb.doc.sheets[0].sparklines[0].items[0];
+    assert_eq!((it.c, it.data.as_str()), (3, "B1:C1"));
+    run(&mut wb, json!({"op":"sparkline","sheet":0,"index":0,"group":null})).unwrap();
+    assert!(wb.doc.sheets[0].sparklines.is_empty());
+}

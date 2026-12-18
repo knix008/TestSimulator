@@ -64,7 +64,7 @@ export default function checks(h) {
     // The start page.
     // A recent file and folder, so their rows are measured too (put back as they were afterwards).
     const recent = a.state.recent;
-    a.state.recent = [{ path: 'C:/Documents/report.mdoc' }, { path: 'C:/Documents/budget.xlsx' }, ...recent];
+    a.state.recent = [{ path: 'C:/Documents/report.odocx' }, { path: 'C:/Documents/budget.xlsx' }, ...recent];
     try {
       await a.showStartPage();
       await wait();

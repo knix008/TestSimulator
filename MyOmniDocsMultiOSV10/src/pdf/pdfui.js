@@ -234,7 +234,7 @@ export function pdfKind(app) {
   async function toWord() {
     const e = ed();
     const pages = await app.core('pdf.toText', { id: e.doc.id });
-    await app.newWordFromText?.(`${baseName(app.activeName?.() ?? 'document')}.mdoc`, pages);
+    await app.newWordFromText?.(`${baseName(app.activeName?.() ?? 'document')}.odocx`, pages);
   }
 
   async function editAnnot(e, annot, fresh = false) {

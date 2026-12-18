@@ -109,7 +109,7 @@ function pane(tab, s) {
       ].join('');
     }
     case 'files': return [
-      row('mdocFile', t('settings.saveFormat'), select('saveFormat', s.saveFormat, SAVE_FORMATS.map((f) => [f, t(`format.${f}`)])), t('settings.saveFormatTip')),
+      row('odocxFile', t('settings.saveFormat'), select('saveFormat', s.saveFormat, SAVE_FORMATS.map((f) => [f, t(`format.${f}`)])), t('settings.saveFormatTip')),
       row('clock', t('settings.autosave'), select('autosaveMinutes', s.autosaveMinutes, [0, 1, 2, 5, 10, 15, 30].map((n) => [n, n ? t('settings.everyMinutes', { n }) : t('start.never')])), t('settings.autoSaveTip')),
       row('recent', t('settings.restoreSession'), toggle('restoreSession', s.restoreSession), t('settings.restoreSessionTip')),
     ].join('');

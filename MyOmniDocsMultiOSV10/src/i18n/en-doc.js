@@ -4,7 +4,7 @@ export default {
   // app
   'app.name': 'MyOmniDocs',
   'action.about': 'About MyOmniDocs',
-  'about.description': 'A complete office suite for Windows, macOS, Linux and the web: a word processor with paginated editing, headers, footers, footnotes, tables, pictures, shapes, equations, a table of contents, comments and tracked changes; a spreadsheet with formulas, charts, sorting, filters and conditional formatting; a presentation editor with themes, transitions, animations and slide shows; and a PDF editor for annotations, pages, merging and splitting. Opens and saves documents (.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, text, EPUB), spreadsheets (.xlsx, .ods, CSV), presentations (.pptx, .odp) and PDF; its own document format is .mdoc.',
+  'about.description': 'A complete office suite for Windows, macOS, Linux and the web: a word processor with paginated editing, headers, footers, footnotes, tables, pictures, shapes, equations, a table of contents, comments and tracked changes; a spreadsheet with formulas, charts, sorting, filters and conditional formatting; a presentation editor with themes, transitions, animations and slide shows; and a PDF editor for annotations, pages, merging and splitting. Opens and saves documents (.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, text, EPUB), spreadsheets (.xlsx, .ods, CSV), presentations (.pptx, .odp) and PDF; its own document format is .odocx.',
   'start.tagline': 'Documents, spreadsheets, presentations and PDF — one office suite in one place',
   'start.tipNew': 'A new empty document (Ctrl+N)',
   'start.tipOpen': 'Open documents (.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, text), spreadsheets (.xlsx, .ods, CSV), presentations (.pptx, .odp) or PDF files (Ctrl+O)',
@@ -70,9 +70,9 @@ export default {
   // case
   'case.upper': 'UPPER CASE', 'case.lower': 'lower case', 'case.title': 'Title Case', 'case.sentence': 'Sentence case', 'case.toggle': 'tOGGLE cASE',
   // formats
-  'format.mdoc': 'MyOmniDocs document (.mdoc)', 'format.docx': 'Document (.docx)', 'format.dotx': 'Document template (.dotx)', 'format.odt': 'OpenDocument text (.odt)', 'format.rtf': 'Rich text (.rtf)',
+  'format.odocx': 'MyOmniDocs document (.odocx)', 'format.docx': 'Document (.docx)', 'format.dotx': 'Document template (.dotx)', 'format.odt': 'OpenDocument text (.odt)', 'format.rtf': 'Rich text (.rtf)',
   'format.html': 'Web page (.html)', 'format.md': 'Markdown (.md)', 'format.txt': 'Plain text (.txt)', 'format.epub': 'E-book (.epub)', 'format.pdf': 'PDF (.pdf)',
-  'filter.documents': 'All documents', 'filter.pictures': 'Pictures', 'filter.mdoc': 'MyOmniDocs documents', 'filter.word': 'Word-processor documents', 'filter.sheets': 'Spreadsheets', 'filter.slides': 'Presentations', 'filter.all': 'All files',
+  'filter.documents': 'All documents', 'filter.pictures': 'Pictures', 'filter.odocx': 'MyOmniDocs documents', 'filter.word': 'Word-processor documents', 'filter.sheets': 'Spreadsheets', 'filter.slides': 'Presentations', 'filter.all': 'All files',
   // margins and paper
   'margins.choose': 'Choose a preset…', 'margins.normal': 'Normal (2.54 cm)', 'margins.narrow': 'Narrow (1.27 cm)', 'margins.moderate': 'Moderate', 'margins.wide': 'Wide', 'margins.mirrored': 'Binding (wider left)',
   'paper.a4': 'A4 (210 × 297 mm)', 'paper.a5': 'A5 (148 × 210 mm)', 'paper.a3': 'A3 (297 × 420 mm)', 'paper.b5': 'B5 (176 × 250 mm)', 'paper.b4': 'B4 (250 × 353 mm)',
@@ -100,7 +100,7 @@ export default {
 
   // notices
   'notice.opening': 'Opening {name}…', 'notice.saving': 'Saving {name}…', 'notice.savedLossy': 'Saved {name}. This format cannot keep everything (comments, tracked changes or layout may be simplified).',
-  'notice.convertedOnSave': '{name} was opened from a format MyOmniDocs cannot write back; it is saved as a .mdoc document.',
+  'notice.convertedOnSave': '{name} was opened from a format MyOmniDocs cannot write back; it is saved as a .odocx document.',
   'notice.badPicture': 'This picture could not be read.', 'notice.noBookmarks': 'The document has no bookmarks yet.', 'notice.noChanges': 'There are no tracked changes.',
   'notice.noToc': 'The document has no table of contents.', 'notice.noteInBody': 'Place the cursor in the body text to add a note.', 'notice.painter': 'Format painter: select the text to format (Esc to stop).',
   'notice.copyFailed': 'The clipboard could not be written.', 
@@ -156,7 +156,7 @@ export default {
   'settings.view': 'View at start', 'settings.zoom': 'Zoom', 'settings.smartQuotes': 'Smart quotes', 'settings.smartQuotesTip': 'Turns straight quotes into curly ones as you type',
   'settings.documentNote': 'What a new document starts with. Open documents keep their own page and font; change those in the inspector.',
   'settings.fontDefault': 'Default (Malgun Gothic / system)', 'settings.authorTip': 'Shown on comments and tracked changes, and stored as the author of new documents',
-  'settings.saveFormat': 'Save new documents as', 'settings.saveFormatTip': '.mdoc keeps everything; the other formats may simplify comments, changes and layout',
+  'settings.saveFormat': 'Save new documents as', 'settings.saveFormatTip': '.odocx keeps everything; the other formats may simplify comments, changes and layout',
   'settings.autosave': 'Auto save', 'settings.everyMinutes': 'Every {n} min',
   'settings.transition': 'Change to the editor', 'settings.transitionMs': 'Change duration',
   'transition.flip': 'Flip (card)', 'transition.flipUp': 'Flip up', 'transition.cube': 'Cube', 'transition.cubeUp': 'Cube up', 'transition.carousel': 'Carousel',

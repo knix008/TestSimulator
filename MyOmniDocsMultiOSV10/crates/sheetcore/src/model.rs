@@ -235,6 +235,240 @@ pub struct Filter {
     pub columns: BTreeMap<String, Json>,
 }
 
+/// A cell position in JSON: `{ "r", "c" }`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct At {
+    pub r: u32,
+    pub c: u32,
+}
+
+/// One sparkline: the cell it is drawn in and the data it draws (`"Sheet1!A2:E2"` or `"A2:E2"`).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Sparkline {
+    pub r: u32,
+    pub c: u32,
+    #[serde(default)]
+    pub data: String,
+}
+
+fn line() -> String {
+    "line".into()
+}
+
+fn spark_color() -> String {
+    "#376092".into()
+}
+
+fn neg_color() -> String {
+    "#d00000".into()
+}
+
+/// A group of sparklines that share a type and colours.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SparkGroup {
+    /// line | column | winLoss
+    #[serde(rename = "type", default = "line")]
+    pub kind: String,
+    #[serde(default = "spark_color")]
+    pub color: String,
+    #[serde(default = "neg_color")]
+    pub negative_color: String,
+    #[serde(default = "neg_color")]
+    pub marker_color: String,
+    #[serde(default)]
+    pub markers: bool,
+    #[serde(default)]
+    pub high: bool,
+    #[serde(default)]
+    pub low: bool,
+    #[serde(default)]
+    pub first: bool,
+    #[serde(default)]
+    pub last: bool,
+    #[serde(default)]
+    pub negative: bool,
+    #[serde(default)]
+    pub items: Vec<Sparkline>,
+    #[serde(flatten)]
+    pub extra: Map<String, Json>,
+}
+
+/// A value field of a pivot table: the source field and how it is summed up.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PivotValue {
+    pub field: String,
+    /// sum | count | average | min | max
+    #[serde(default = "sum")]
+    pub func: String,
+    /// The caption; empty = "Sum of …".
+    #[serde(default)]
+    pub name: String,
+}
+
+fn sum() -> String {
+    "sum".into()
+}
+
+/// A report filter: the items shown (None = all).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PivotFilter {
+    pub field: String,
+    #[serde(default)]
+    pub items: Option<Vec<String>>,
+}
+
+/// A pivot table: a summary of a source range written into the cells from (r, c).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Pivot {
+    #[serde(default)]
+    pub id: String,
+    #[serde(default)]
+    pub name: String,
+    /// The source with its header row, as `Sheet1!A1:D20`.
+    pub source: String,
+    #[serde(default)]
+    pub r: u32,
+    #[serde(default)]
+    pub c: u32,
+    #[serde(default)]
+    pub rows: Vec<String>,
+    #[serde(default)]
+    pub cols: Vec<String>,
+    #[serde(default)]
+    pub values: Vec<PivotValue>,
+    #[serde(default)]
+    pub filters: Vec<PivotFilter>,
+    /// A grand total column (when there are column fields).
+    #[serde(default = "yes")]
+    pub row_totals: bool,
+    /// A grand total row.
+    #[serde(default = "yes")]
+    pub col_totals: bool,
+    /// A total under each outer row item.
+    #[serde(default = "yes")]
+    pub subtotals: bool,
+    /// The cells the table covers now (set when it is drawn).
+    #[serde(default)]
+    pub range: Option<Rect>,
+    #[serde(flatten)]
+    pub extra: Map<String, Json>,
+}
+
+/// A named set of values for some cells (what-if analysis).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Scenario {
+    pub name: String,
+    #[serde(default)]
+    pub comment: String,
+    #[serde(default)]
+    pub cells: Vec<At>,
+    #[serde(default)]
+    pub values: Vec<String>,
+}
+
+/// A what-if data table: `range` covers the formulas, the input values and the results
+/// (the results are `range` without its first row and column).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DataTable {
+    pub range: Rect,
+    #[serde(default)]
+    pub row_input: Option<At>,
+    #[serde(default)]
+    pub col_input: Option<At>,
+}
+
+impl DataTable {
+    pub fn results(&self) -> Option<Rect> {
+        if self.range.r2 > self.range.r1 && self.range.c2 > self.range.c1 {
+            Some(Rect::new(self.range.r1 + 1, self.range.c1 + 1, self.range.r2, self.range.c2))
+        } else {
+            None
+        }
+    }
+}
+
+/// A password kept as the file had it: the legacy 16-bit hash, or a salted hash.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Password {
+    /// The legacy hash, four hex digits.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub algorithm: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub hash_value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub salt_value: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub spin_count: Option<u32>,
+}
+
+impl Password {
+    pub fn is_set(&self) -> bool {
+        self.hash.is_some() || self.hash_value.is_some()
+    }
+}
+
+/// A protected sheet: what may still be done on it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SheetProtection {
+    #[serde(default)]
+    pub password: Password,
+    #[serde(default = "yes")]
+    pub select_locked: bool,
+    #[serde(default = "yes")]
+    pub select_unlocked: bool,
+    #[serde(default)]
+    pub format_cells: bool,
+    #[serde(default)]
+    pub format_columns: bool,
+    #[serde(default)]
+    pub format_rows: bool,
+    #[serde(default)]
+    pub insert_columns: bool,
+    #[serde(default)]
+    pub insert_rows: bool,
+    #[serde(default)]
+    pub insert_hyperlinks: bool,
+    #[serde(default)]
+    pub delete_columns: bool,
+    #[serde(default)]
+    pub delete_rows: bool,
+    #[serde(default)]
+    pub sort: bool,
+    #[serde(default)]
+    pub auto_filter: bool,
+    #[serde(default)]
+    pub pivot_tables: bool,
+    #[serde(default)]
+    pub objects: bool,
+    #[serde(default)]
+    pub scenarios: bool,
+}
+
+impl Default for SheetProtection {
+    fn default() -> Self {
+        serde_json::from_value(Json::Object(Map::new())).expect("defaults")
+    }
+}
+
+/// A protected workbook structure (sheets cannot be added, removed, moved, renamed or hidden).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BookProtection {
+    #[serde(default)]
+    pub password: Password,
+    #[serde(default = "yes")]
+    pub structure: bool,
+    #[serde(default)]
+    pub windows: bool,
+}
+
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct Cell {
     /// As typed; empty for style-only and spilled cells.
@@ -289,6 +523,20 @@ pub struct Sheet {
     pub images: Vec<Image>,
     pub gridlines: bool,
     pub zoom: f64,
+    /// Outline (grouping) levels 1‥8 of rows and columns (missing = 0).
+    pub row_levels: BTreeMap<u32, u8>,
+    pub col_levels: BTreeMap<u32, u8>,
+    /// Summary rows / columns whose group is collapsed.
+    pub collapsed_rows: BTreeSet<u32>,
+    pub collapsed_cols: BTreeSet<u32>,
+    /// Where a group's summary row / column sits: below / right of the details (default).
+    pub summary_below: bool,
+    pub summary_right: bool,
+    pub sparklines: Vec<SparkGroup>,
+    pub pivots: Vec<Pivot>,
+    pub scenarios: Vec<Scenario>,
+    pub data_tables: Vec<DataTable>,
+    pub protection: Option<SheetProtection>,
 }
 
 pub const DEFAULT_COL_WIDTH: f64 = 72.0;
@@ -317,7 +565,28 @@ impl Sheet {
             images: Vec::new(),
             gridlines: true,
             zoom: 1.0,
+            row_levels: BTreeMap::new(),
+            col_levels: BTreeMap::new(),
+            collapsed_rows: BTreeSet::new(),
+            collapsed_cols: BTreeSet::new(),
+            summary_below: true,
+            summary_right: true,
+            sparklines: Vec::new(),
+            pivots: Vec::new(),
+            scenarios: Vec::new(),
+            data_tables: Vec::new(),
+            protection: None,
         }
+    }
+
+    /// Whether a cell may not be changed (a protected sheet and a locked cell).
+    pub fn locked(&self, styles: &Styles, r: u32, c: u32) -> bool {
+        self.protection.is_some() && styles.get(self.get(r, c).map_or(0, |x| x.style)).locked != Some(false)
+    }
+
+    /// The data table whose results cover (r, c).
+    pub fn table_at(&self, r: u32, c: u32) -> Option<&DataTable> {
+        self.data_tables.iter().find(|t| t.results().is_some_and(|x| x.contains(r, c)))
     }
 
     pub fn get(&self, r: u32, c: u32) -> Option<&Cell> {
@@ -422,6 +691,7 @@ pub struct Doc {
     pub names: Vec<DefName>,
     pub props: Props,
     pub active: usize,
+    pub protection: Option<BookProtection>,
 }
 
 impl Doc {

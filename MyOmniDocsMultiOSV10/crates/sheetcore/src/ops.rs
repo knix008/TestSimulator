@@ -5,7 +5,8 @@ use crate::calc::Key;
 use crate::eval::{compare, Ctx, V};
 use crate::formula::adjust::{adjust, adjust_ref, offset_relative, Shift};
 use crate::formula::{self, CRef, Expr, RefExpr};
-use crate::model::{Borders, BorderSide, Cell, Chart, DefName, Filter, Image, Note, Rule, Sheet, Style, Styles, Validation};
+use crate::model::{At, BookProtection, Borders, BorderSide, Cell, Chart, DataTable, DefName, Filter, Image, Note, Pivot, Rule, Scenario, Sheet, SheetProtection, SparkGroup, Style, Styles, Validation};
+use crate::{outline, pivot, protect, whatif};
 use crate::numfmt;
 use crate::value::Value;
 use crate::workbook::Workbook;
@@ -104,6 +105,14 @@ pub fn shift_all(wb: &mut Workbook, shift: &Shift) {
                 adjust_text_formula(v, home, shift);
             }
         }
+        for p in &mut sheet.pivots {
+            adjust_text_ref(&mut p.source, home, shift);
+        }
+        for g in &mut sheet.sparklines {
+            for it in &mut g.items {
+                adjust_text_ref(&mut it.data, home, shift);
+            }
+        }
     }
     let first = names.first().cloned().unwrap_or_default();
     for n in &mut wb.doc.names {
@@ -126,6 +135,19 @@ fn adjust_text_formula(v: &mut String, home: &str, shift: &Shift) {
             }
         }
     }
+}
+
+/// A range written as text (`Sheet1!A1:B5`) after a shift (left as is when deleted).
+fn adjust_text_ref(v: &mut String, home: &str, shift: &Shift) {
+    if let Ok(Expr::Ref(mut r)) = formula::parse(v.trim_start_matches('=')) {
+        if adjust_ref(&mut r, home, shift) && !r.invalid {
+            *v = formula::print_ref(&r).replace('$', "");
+        }
+    }
+}
+
+fn shift_at(a: At, home: &str, shift: &Shift) -> Option<At> {
+    shift_rect(Rect::cell(a.r, a.c), home, shift).map(|r| At { r: r.r1, c: r.c1 })
 }
 
 fn rect_ref(r: Rect) -> RefExpr {
@@ -177,6 +199,47 @@ fn shift_sheet_ranges(sheet: &mut Sheet, shift: &Shift) {
             }
             None => sheet.filter = None,
         }
+    }
+    sheet.data_tables.retain_mut(|t| match shift_rect(t.range, &home, shift) {
+        Some(x) => {
+            t.range = x;
+            t.row_input = t.row_input.and_then(|a| shift_at(a, &home, shift));
+            t.col_input = t.col_input.and_then(|a| shift_at(a, &home, shift));
+            t.row_input.is_some() || t.col_input.is_some()
+        }
+        None => false,
+    });
+    sheet.pivots.retain_mut(|p| {
+        let at = shift_at(At { r: p.r, c: p.c }, &home, shift);
+        if let Some(a) = at {
+            p.r = a.r;
+            p.c = a.c;
+            p.range = p.range.and_then(|x| shift_rect(x, &home, shift));
+        }
+        at.is_some()
+    });
+    for g in &mut sheet.sparklines {
+        g.items.retain_mut(|it| match shift_at(At { r: it.r, c: it.c }, &home, shift) {
+            Some(a) => {
+                it.r = a.r;
+                it.c = a.c;
+                true
+            }
+            None => false,
+        });
+    }
+    sheet.sparklines.retain(|g| !g.items.is_empty());
+    for sc in &mut sheet.scenarios {
+        let mut cells = Vec::new();
+        let mut values = Vec::new();
+        for (a, v) in sc.cells.iter().zip(sc.values.iter().chain(std::iter::repeat(&String::new()))) {
+            if let Some(a) = shift_at(*a, &home, shift) {
+                cells.push(a);
+                values.push(v.clone());
+            }
+        }
+        sc.cells = cells;
+        sc.values = values;
     }
     for ch in &mut sheet.charts {
         if let Ok(Expr::Ref(mut r)) = formula::parse(&ch.data) {
@@ -259,9 +322,13 @@ fn rows_cols(wb: &mut Workbook, si: usize, at: u32, n: i64, rows: bool) -> Res<(
         if rows {
             sheet.row_heights = shift_map(&sheet.row_heights, at, n);
             sheet.hidden_rows = shift_set(&sheet.hidden_rows, at, n);
+            sheet.row_levels = shift_map(&sheet.row_levels, at, n);
+            sheet.collapsed_rows = shift_set(&sheet.collapsed_rows, at, n);
         } else {
             sheet.col_widths = shift_map(&sheet.col_widths, at, n);
             sheet.hidden_cols = shift_set(&sheet.hidden_cols, at, n);
+            sheet.col_levels = shift_map(&sheet.col_levels, at, n);
+            sheet.collapsed_cols = shift_set(&sheet.collapsed_cols, at, n);
         }
         shift_sheet_ranges(sheet, &shift);
     }
@@ -1335,12 +1402,132 @@ fn upsert<T: Clone>(list: &mut Vec<T>, index: Option<usize>, item: Option<T>) ->
     Ok(())
 }
 
+/// Refuses ops a protected sheet or workbook does not allow.
+fn check_protection(wb: &Workbook, kind: &str, op: &Json) -> Res<()> {
+    if wb.doc.protection.as_ref().is_some_and(|p| p.structure) && protect::is_structure_op(kind) {
+        return Err("protected:book".into());
+    }
+    if matches!(kind, "addSheet" | "moveSheet" | "props" | "name" | "activeSheet" | "protectBook" | "unprotectBook" | "refreshPivot") && num(op, "sheet").is_none() {
+        return Ok(());
+    }
+    let Ok(si) = sheet_of(wb, op) else { return Ok(()) };
+    protect::guard(&wb.doc.sheets[si], &wb.styles, kind, op)?;
+    if kind == "copy" {
+        // The paste area (and a cut's source) must be unlocked.
+        let to_sheet = num(op, "toSheet").map(|v| v as usize).unwrap_or(si);
+        if let (Some(from), Some(to), Some(target)) = (op.get("from").and_then(rect_from_json), op.get("to"), wb.doc.sheets.get(to_sheet)) {
+            let from = clip_to_used(&wb.doc.sheets[si], from);
+            let (tr, tc) = (u(to, "r").unwrap_or(0), u(to, "c").unwrap_or(0));
+            let transpose = op.get("transpose").and_then(|v| v.as_bool()).unwrap_or(false);
+            let (h, w) = if transpose { (from.cols(), from.rows()) } else { (from.rows(), from.cols()) };
+            let area = Rect::new(tr, tc, (tr + h - 1).min(MAX_ROWS - 1), (tc + w - 1).min(MAX_COLS - 1));
+            if target.protection.is_some() {
+                if text(op, "what") == Some("formats") {
+                    if !target.protection.as_ref().is_some_and(|p| p.format_cells) {
+                        return Err("protected:format".into());
+                    }
+                } else if (area.r1..=area.r2).any(|r| (area.c1..=area.c2).any(|c| target.locked(&wb.styles, r, c))) {
+                    return Err("protected:cell".into());
+                }
+            }
+            if target.data_tables.iter().any(|t| t.results().is_some_and(|x| x.intersects(&area))) {
+                return Err("protected:dataTable".into());
+            }
+            let cut = op.get("cut").and_then(|v| v.as_bool()).unwrap_or(false);
+            if cut && wb.doc.sheets[si].protection.is_some() && wb.doc.sheets[si].cells_in(from).any(|(r, c, _)| wb.doc.sheets[si].locked(&wb.styles, r, c)) {
+                return Err("protected:cell".into());
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Automatic subtotals: a total row under each group of equal values in `groupBy`, a grand
+/// total, and an outline.
+fn subtotal(wb: &mut Workbook, si: usize, op: &Json) -> Res<()> {
+    let mut r = clip_to_used(&wb.doc.sheets[si], rect(op, "range")?);
+    let by = u(op, "groupBy")?;
+    let func = text(op, "func").unwrap_or("sum");
+    let n = outline::subtotal_number(func).ok_or_else(|| format!("invalid: no subtotal function {func}"))?;
+    let cols = list_u32(op, "cols");
+    if cols.is_empty() {
+        return Err("invalid: choose at least one column to total".into());
+    }
+    if by < r.c1 || by > r.c2 || cols.iter().any(|c| *c < r.c1 || *c > r.c2) {
+        return Err("invalid: the columns must be inside the range".into());
+    }
+    if op.get("replace").and_then(|v| v.as_bool()).unwrap_or(true) {
+        let removed = remove_subtotals(wb, si, r)?;
+        r.r2 = r.r2.saturating_sub(removed as u32).max(r.r1);
+    }
+    if r.rows() < 2 {
+        return Err("invalid: the range needs a header row and data".into());
+    }
+    let keys: Vec<String> = (r.r1 + 1..=r.r2).map(|row| wb.doc.sheets[si].value(row, by).plain_text()).collect();
+    let ko = wb.lang.starts_with("ko");
+    let plan = outline::plan_subtotals(&keys, r.r1, if ko { "요약" } else { "Total" });
+    for p in plan.iter().rev() {
+        rows_cols(wb, si, p.after + 1, 1, true)?;
+    }
+    let grand_row = r.r2 + plan.len() as u32 + 1;
+    rows_cols(wb, si, grand_row, 1, true)?;
+    let bold = |wb: &mut Workbook, row: u32| {
+        let patch: Map<String, Json> = [("bold".to_string(), Json::from(true))].into_iter().collect();
+        restyle(wb, si, &[Rect::new(row, r.c1, row, r.c2)], &|st, _, _, _| st.patched(&patch));
+    };
+    for (k, p) in plan.iter().enumerate() {
+        let k = k as u32;
+        let row = p.after + 1 + k;
+        wb.set_input(si, row, by, &p.label)?;
+        for &c in &cols {
+            wb.set_input(si, row, c, &outline::subtotal_formula(n, c, p.from + k, p.to + k))?;
+        }
+        bold(wb, row);
+    }
+    wb.set_input(si, grand_row, by, if ko { "총합계" } else { "Grand Total" })?;
+    for &c in &cols {
+        wb.set_input(si, grand_row, c, &outline::subtotal_formula(n, c, r.r1 + 1, grand_row - 1))?;
+    }
+    bold(wb, grand_row);
+    let sheet = wb.doc.sheet_mut(si);
+    sheet.summary_below = true;
+    for row in r.r1 + 1..grand_row {
+        sheet.row_levels.remove(&row);
+        sheet.collapsed_rows.remove(&row);
+    }
+    outline::group(sheet, true, r.r1 + 1, grand_row - 1)?;
+    for (k, p) in plan.iter().enumerate() {
+        let k = k as u32;
+        outline::group(sheet, true, p.from + k, p.to + k)?;
+    }
+    Ok(())
+}
+
+/// Deletes the SUBTOTAL rows of a range and its row outline; returns the rows deleted.
+fn remove_subtotals(wb: &mut Workbook, si: usize, r: Rect) -> Res<usize> {
+    let r = clip_to_used(&wb.doc.sheets[si], r);
+    let rows = outline::subtotal_rows(&wb.doc.sheets[si], r);
+    for &row in &rows {
+        rows_cols(wb, si, row, -1, true)?;
+    }
+    let last = r.r2.saturating_sub(rows.len() as u32);
+    let sheet = wb.doc.sheet_mut(si);
+    for row in r.r1..=last.max(r.r1) + 1 {
+        if sheet.row_levels.remove(&row).is_some() {
+            sheet.hidden_rows.remove(&row);
+        }
+        sheet.collapsed_rows.remove(&row);
+    }
+    Ok(rows.len())
+}
+
 /// Applies one op.
 pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
     let kind = text(op, "op").ok_or("op missing")?;
-    if !matches!(kind, "activeSheet" | "gridlines" | "zoom") {
+    if !matches!(kind, "activeSheet" | "gridlines" | "zoom" | "outlineCollapse" | "outlineLevel") {
         fx.undoable = true;
     }
+    check_protection(wb, kind, op)?;
     match kind {
         "set" => {
             let si = sheet_of(wb, op)?;
@@ -1761,6 +1948,313 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             let si = sheet_of(wb, op)?;
             let changed = text_to_columns(wb, si, op)?;
             fx.changed.extend(changed);
+        }
+        "protectSheet" => {
+            let si = sheet_of(wb, op)?;
+            if wb.doc.sheets[si].protection.is_some() {
+                return Err("invalid: the sheet is already protected".into());
+            }
+            let mut p: SheetProtection = match op.get("allow") {
+                Some(v) if v.is_object() => serde_json::from_value(v.clone()).map_err(|e| format!("bad allow: {e}"))?,
+                _ => SheetProtection::default(),
+            };
+            p.password = protect::password_of(text(op, "password").unwrap_or(""));
+            wb.doc.sheet_mut(si).protection = Some(p);
+        }
+        "unprotectSheet" => {
+            let si = sheet_of(wb, op)?;
+            let p = wb.doc.sheets[si].protection.as_ref().ok_or("invalid: the sheet is not protected")?;
+            if !protect::verify(&p.password, text(op, "password").unwrap_or("")) {
+                return Err("protected:password".into());
+            }
+            wb.doc.sheet_mut(si).protection = None;
+        }
+        "protectBook" => {
+            if wb.doc.protection.is_some() {
+                return Err("invalid: the workbook is already protected".into());
+            }
+            wb.doc.protection = Some(BookProtection {
+                password: protect::password_of(text(op, "password").unwrap_or("")),
+                structure: op.get("structure").and_then(|v| v.as_bool()).unwrap_or(true),
+                windows: op.get("windows").and_then(|v| v.as_bool()).unwrap_or(false),
+            });
+        }
+        "unprotectBook" => {
+            let p = wb.doc.protection.as_ref().ok_or("invalid: the workbook is not protected")?;
+            if !protect::verify(&p.password, text(op, "password").unwrap_or("")) {
+                return Err("protected:password".into());
+            }
+            wb.doc.protection = None;
+        }
+        "group" | "ungroup" => {
+            let si = sheet_of(wb, op)?;
+            let rows = text(op, "axis").unwrap_or("rows") != "cols";
+            let (from, to) = (u(op, "from")?, u(op, "to")?);
+            let sheet = wb.doc.sheet_mut(si);
+            if kind == "group" {
+                outline::group(sheet, rows, from, to)?;
+            } else {
+                outline::ungroup(sheet, rows, from, to)?;
+            }
+            fx.full = true;
+        }
+        "outlineCollapse" => {
+            let si = sheet_of(wb, op)?;
+            let rows = text(op, "axis").unwrap_or("rows") != "cols";
+            let collapsed = op.get("collapsed").and_then(|v| v.as_bool()).unwrap_or(true);
+            outline::collapse(wb.doc.sheet_mut(si), rows, u(op, "at")?, collapsed)?;
+            fx.full = true;
+        }
+        "outlineLevel" => {
+            let si = sheet_of(wb, op)?;
+            let rows = text(op, "axis").unwrap_or("rows") != "cols";
+            let level = u(op, "level")?.clamp(1, 8) as u8;
+            outline::show_level(wb.doc.sheet_mut(si), rows, level);
+            fx.full = true;
+        }
+        "clearOutline" => {
+            let si = sheet_of(wb, op)?;
+            let axis = text(op, "axis").unwrap_or("both");
+            let sheet = wb.doc.sheet_mut(si);
+            if axis != "cols" {
+                outline::clear(sheet, true);
+            }
+            if axis != "rows" {
+                outline::clear(sheet, false);
+            }
+            fx.full = true;
+        }
+        "outlineSettings" => {
+            let si = sheet_of(wb, op)?;
+            let sheet = wb.doc.sheet_mut(si);
+            if let Some(b) = op.get("summaryBelow").and_then(|v| v.as_bool()) {
+                sheet.summary_below = b;
+            }
+            if let Some(b) = op.get("summaryRight").and_then(|v| v.as_bool()) {
+                sheet.summary_right = b;
+            }
+        }
+        "subtotal" => {
+            let si = sheet_of(wb, op)?;
+            subtotal(wb, si, op)?;
+            fx.full = true;
+        }
+        "removeSubtotals" => {
+            let si = sheet_of(wb, op)?;
+            let n = remove_subtotals(wb, si, rect(op, "range")?)?;
+            fx.count = Some(fx.count.unwrap_or(0) + n);
+            fx.full = true;
+        }
+        "sparkline" => {
+            let si = sheet_of(wb, op)?;
+            let index = num(op, "index").map(|v| v as usize);
+            let group: Option<SparkGroup> = match op.get("group") {
+                Some(Json::Null) | None => None,
+                Some(v) => {
+                    let g: SparkGroup = serde_json::from_value(v.clone()).map_err(|e| format!("bad sparkline group: {e}"))?;
+                    if !matches!(g.kind.as_str(), "line" | "column" | "winLoss") {
+                        return Err(format!("invalid: no sparkline type {}", g.kind));
+                    }
+                    if g.items.is_empty() {
+                        return Err("invalid: a sparkline group needs at least one sparkline".into());
+                    }
+                    for it in &g.items {
+                        if pivot::resolve(&wb.doc, si, &it.data).is_none() {
+                            return Err("invalid: the data range is not valid".into());
+                        }
+                    }
+                    Some(g)
+                }
+            };
+            let sheet = wb.doc.sheet_mut(si);
+            if let Some(g) = &group {
+                // A cell keeps one sparkline: others there leave their groups.
+                for (i, other) in sheet.sparklines.iter_mut().enumerate() {
+                    if Some(i) != index {
+                        other.items.retain(|x| !g.items.iter().any(|y| (y.r, y.c) == (x.r, x.c)));
+                    }
+                }
+            }
+            upsert(&mut sheet.sparklines, index, group)?;
+            sheet.sparklines.retain(|g| !g.items.is_empty());
+        }
+        "pivot" => {
+            let si = sheet_of(wb, op)?;
+            let id = text(op, "id").unwrap_or("").to_string();
+            let idx = wb.doc.sheets[si].pivots.iter().position(|p| !id.is_empty() && p.id == id);
+            match op.get("pivot") {
+                Some(Json::Null) | None => {
+                    let i = idx.ok_or_else(|| format!("no pivot table {id}"))?;
+                    let area = wb.doc.sheets[si].pivots[i].range;
+                    fx.changed.extend(pivot::clear_area(wb, si, area));
+                    wb.doc.sheet_mut(si).pivots.remove(i);
+                }
+                Some(v) => {
+                    let mut p: Pivot = serde_json::from_value(v.clone()).map_err(|e| format!("bad pivot table: {e}"))?;
+                    if p.values.is_empty() && p.rows.is_empty() && p.cols.is_empty() {
+                        return Err("invalid: add at least one field to the pivot table".into());
+                    }
+                    for v in &mut p.values {
+                        if !matches!(v.func.as_str(), "sum" | "count" | "average" | "min" | "max" | "product" | "countNums") {
+                            return Err(format!("invalid: no summary function {}", v.func));
+                        }
+                    }
+                    let sheet = wb.doc.sheet_mut(si);
+                    if p.id.is_empty() {
+                        p.id = if id.is_empty() { (1..).map(|n| format!("pivot{n}")).find(|x| !sheet.pivots.iter().any(|q| &q.id == x)).unwrap_or_default() } else { id.clone() };
+                    }
+                    if p.name.is_empty() {
+                        p.name = format!("PivotTable{}", sheet.pivots.len() + 1);
+                    }
+                    let i = match idx {
+                        Some(i) => {
+                            p.range = sheet.pivots[i].range;
+                            sheet.pivots[i] = p;
+                            i
+                        }
+                        None => {
+                            p.range = None;
+                            sheet.pivots.push(p);
+                            sheet.pivots.len() - 1
+                        }
+                    };
+                    fx.changed.extend(pivot::draw(wb, si, i)?);
+                }
+            }
+            fx.full = true;
+        }
+        "refreshPivot" => {
+            let sheets: Vec<usize> = match num(op, "sheet") {
+                Some(_) => vec![sheet_of(wb, op)?],
+                None => (0..wb.doc.sheets.len()).collect(),
+            };
+            let id = text(op, "id");
+            let mut any = false;
+            for si in sheets {
+                for i in 0..wb.doc.sheets[si].pivots.len() {
+                    if id.is_none_or(|x| wb.doc.sheets[si].pivots[i].id == x) {
+                        fx.changed.extend(pivot::draw(wb, si, i)?);
+                        any = true;
+                    }
+                }
+            }
+            if !any {
+                return Err("invalid: there is no pivot table to refresh".into());
+            }
+            fx.full = true;
+        }
+        "scenario" => {
+            let si = sheet_of(wb, op)?;
+            let index = num(op, "index").map(|v| v as usize);
+            let sc: Option<Scenario> = match op.get("scenario") {
+                Some(Json::Null) | None => None,
+                Some(v) => {
+                    let mut sc: Scenario = serde_json::from_value(v.clone()).map_err(|e| format!("bad scenario: {e}"))?;
+                    sc.name = sc.name.trim().to_string();
+                    if sc.name.is_empty() {
+                        return Err("invalid: a scenario needs a name".into());
+                    }
+                    if sc.cells.is_empty() || sc.cells.len() > 32 {
+                        return Err("invalid: a scenario changes 1 to 32 cells".into());
+                    }
+                    let sheet = &wb.doc.sheets[si];
+                    if sheet.scenarios.iter().enumerate().any(|(i, x)| Some(i) != index && x.name.eq_ignore_ascii_case(&sc.name)) {
+                        return Err("invalid: a scenario with this name already exists".into());
+                    }
+                    while sc.values.len() < sc.cells.len() {
+                        let a = sc.cells[sc.values.len()];
+                        sc.values.push(sheet.get(a.r, a.c).map(|x| x.input.clone()).unwrap_or_default());
+                    }
+                    sc.values.truncate(sc.cells.len());
+                    Some(sc)
+                }
+            };
+            upsert(&mut wb.doc.sheet_mut(si).scenarios, index, sc)?;
+        }
+        "showScenario" => {
+            let si = sheet_of(wb, op)?;
+            let i = u(op, "index")? as usize;
+            let sc = wb.doc.sheets[si].scenarios.get(i).cloned().ok_or("no such scenario")?;
+            for (a, v) in sc.cells.iter().zip(&sc.values) {
+                if wb.doc.sheets[si].locked(&wb.styles, a.r, a.c) {
+                    return Err("protected:cell".into());
+                }
+                wb.set_input(si, a.r, a.c, v)?;
+                fx.changed.push((si, a.r, a.c));
+            }
+        }
+        "scenarioSummary" => {
+            let si = sheet_of(wb, op)?;
+            if wb.doc.sheets[si].scenarios.is_empty() {
+                return Err("invalid: there are no scenarios on this sheet".into());
+            }
+            let results: Vec<(u32, u32)> = match op.get("results") {
+                Some(Json::Array(a)) => a.iter().filter_map(|v| rect_from_json(v).map(|r| (r.r1, r.c1))).collect(),
+                Some(Json::String(t)) => whatif::parse_cells(t),
+                _ => Vec::new(),
+            };
+            let rows = whatif::scenario_summary(wb, si, &results);
+            let base = if wb.lang.starts_with("ko") { "시나리오 요약" } else { "Scenario Summary" };
+            let name = if wb.doc.sheet_index(base).is_none() { base.to_string() } else { unique_sheet_name(wb, base) };
+            let at = si + 1;
+            wb.doc.sheets.insert(at, Arc::new(Sheet::new(&name)));
+            wb.doc.active = at;
+            let bold = wb.styles.add(Style { bold: Some(true), ..Default::default() });
+            let head = wb.styles.add(Style { bold: Some(true), fill: Some("#dde7f5".into()), ..Default::default() });
+            for (r, row) in rows.iter().enumerate() {
+                for (c, v) in row.iter().enumerate() {
+                    let input = crate::io::input_for_value(v, "General");
+                    wb.set_input(at, r as u32, c as u32, &input)?;
+                    let style = if r == 0 || (r == 1 && c > 0) { head } else if c == 0 && row.len() == 1 { bold } else { 0 };
+                    let s = wb.doc.sheet_mut(at);
+                    s.cell_mut(r as u32, c as u32).style = style;
+                    s.tidy(r as u32, c as u32);
+                }
+            }
+            let s = wb.doc.sheet_mut(at);
+            s.col_widths.insert(0, 120.0);
+            s.col_widths.insert(1, 110.0);
+            fx.full = true;
+        }
+        "dataTable" => {
+            let si = sheet_of(wb, op)?;
+            let range = rect(op, "range")?;
+            if op.get("remove").and_then(|v| v.as_bool()).unwrap_or(false) {
+                let sheet = &wb.doc.sheets[si];
+                let i = sheet.data_tables.iter().position(|t| t.range.intersects(&range)).ok_or("invalid: there is no data table there")?;
+                let t = wb.doc.sheet_mut(si).data_tables.remove(i);
+                if let Some(res) = t.results() {
+                    let keys: Vec<(u32, u32)> = wb.doc.sheets[si].cells_in(res).map(|(r, c, _)| (r, c)).collect();
+                    let sheet = wb.doc.sheet_mut(si);
+                    for (r, c) in keys {
+                        if let Some(cell) = sheet.cells.get_mut(&(r, c)) {
+                            cell.value = Value::Empty;
+                        }
+                        sheet.tidy(r, c);
+                        fx.changed.push((si, r, c));
+                    }
+                }
+            } else {
+                let at = |k: &str| -> Option<At> { op.get(k).and_then(rect_from_json).map(|r| At { r: r.r1, c: r.c1 }) };
+                let t = DataTable { range, row_input: at("rowInput"), col_input: at("colInput") };
+                let res = t.results().ok_or("invalid: a data table needs at least two rows and two columns")?;
+                if t.row_input.is_none() && t.col_input.is_none() {
+                    return Err("invalid: give a row input cell, a column input cell, or both".into());
+                }
+                if [t.row_input, t.col_input].into_iter().flatten().any(|a| range.contains(a.r, a.c)) {
+                    return Err("invalid: the input cells must be outside the data table".into());
+                }
+                if wb.doc.sheets[si].data_tables.iter().any(|x| x.range.intersects(&range)) {
+                    return Err("invalid: data tables cannot overlap".into());
+                }
+                let keys: Vec<(u32, u32)> = wb.doc.sheets[si].cells_in(res).filter(|(_, _, c)| c.has_content()).map(|(r, c, _)| (r, c)).collect();
+                for (r, c) in keys {
+                    wb.set_input(si, r, c, "")?;
+                    fx.changed.push((si, r, c));
+                }
+                wb.doc.sheet_mut(si).data_tables.push(t);
+            }
+            fx.full = true;
         }
         "props" => {
             if let Some(t) = text(op, "title") {

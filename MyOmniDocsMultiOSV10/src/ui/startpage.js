@@ -23,7 +23,7 @@ export const intervalLabel = (seconds) => (!seconds ? t('start.never') : seconds
 /** The icon of a file by its extension. */
 export function fileIcon(path) {
   const ext = extOf(path);
-  if (ext === 'mdoc') return 'mdocFile';
+  if (ext === 'odocx' || ext === 'mdoc') return 'odocxFile';
   if (['docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'pages'].includes(ext)) return 'wordFile';
   if (['hwp', 'hwpx'].includes(ext)) return 'hwpFile';
   if (['xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'csv', 'tsv'].includes(ext)) return 'sheetFile';

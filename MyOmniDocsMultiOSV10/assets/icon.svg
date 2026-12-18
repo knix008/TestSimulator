@@ -109,7 +109,7 @@
     <rect x="340" y="756" width="250" height="22" rx="11" fill="#a9bcdd"/>
   </g>
 
-  <!-- the MDOCS ribbon, folded behind the page at both ends -->
+  <!-- the ODOCX ribbon, folded behind the page at both ends -->
   <g filter="url(#lift)">
     <path d="M140 560l70-14v170l-70 14 34-85z" fill="url(#bandEnd)"/>
     <path d="M884 560l-70-14v170l70 14-34-85z" fill="url(#bandEnd)"/>
@@ -119,13 +119,13 @@
   </g>
   <!-- extruded letters: the depth first, then the face -->
   <g font-family="Segoe UI Black, Arial Black, Segoe UI, Arial, Helvetica, sans-serif" font-size="124" font-weight="900" text-anchor="middle">
-    <text x="524" y="672" fill="#5d1a05">MDOCS</text>
-    <text x="522" y="670" fill="#6e2007">MDOCS</text>
-    <text x="520" y="668" fill="#7f2709">MDOCS</text>
-    <text x="518" y="666" fill="#902e0b">MDOCS</text>
-    <text x="516" y="664" fill="#a1350d">MDOCS</text>
-    <text x="514" y="662" fill="#b23c0f">MDOCS</text>
-    <text x="512" y="660" fill="url(#letters)" stroke="#ffffff" stroke-width="2">MDOCS</text>
+    <text x="524" y="672" fill="#5d1a05">ODOCX</text>
+    <text x="522" y="670" fill="#6e2007">ODOCX</text>
+    <text x="520" y="668" fill="#7f2709">ODOCX</text>
+    <text x="518" y="666" fill="#902e0b">ODOCX</text>
+    <text x="516" y="664" fill="#a1350d">ODOCX</text>
+    <text x="514" y="662" fill="#b23c0f">ODOCX</text>
+    <text x="512" y="660" fill="url(#letters)" stroke="#ffffff" stroke-width="2">ODOCX</text>
   </g>
 
   <!-- the pen, resting on the page -->

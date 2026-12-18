@@ -14,7 +14,7 @@ It edits page by page, like a desktop word processor, and starts documents from 
   - OpenDocument text (`.odt`, `.ott`, `.fodt`) and rich text (`.rtf`).
   - Web and text: `.html`, `.htm`, `.xhtml`, `.md`, `.txt`, `.json`, `.xml`.
   - `.epub` and pictures.
-- **Saves as:** its own `.mdoc` format, which keeps everything, plus `.docx`, `.dotx`, `.odt`, `.hwpx`, `.hwp`, `.rtf`, `.html`, `.md`, `.txt` and `.epub`. It also exports PDF from the print window.
+- **Saves as:** its own `.odocx` format, which keeps everything, plus `.docx`, `.dotx`, `.odt`, `.hwpx`, `.hwp`, `.rtf`, `.html`, `.md`, `.txt` and `.epub`. It also exports PDF from the print window.
 - **Editing:**
   - Styles you can change (or update from a paragraph), character and paragraph formatting, lists and checklists.
   - Tab stops (left, center, right, decimal, with leaders) set on the ruler or in a dialog.
@@ -36,7 +36,7 @@ It edits page by page, like a desktop word processor, and starts documents from 
 ### Spreadsheets
 
 - **Opens:** `.xlsx`, `.xlsm`, `.xltx`, `.xls`, `.ods`, `.csv` and `.tsv`.
-- **Saves as:** `.xlsx`, `.ods`, `.csv` and `.tsv`. It also exports `.html` (one table per sheet) and PDF from the print window. CSV and TSV hold one sheet: the active one.
+- **Saves as:** `.xlsx`, `.xls` (the 97–2003 binary format), `.ods`, `.csv` and `.tsv`. It also exports `.html` (one table per sheet) and PDF from the print window. CSV and TSV hold one sheet: the active one.
 - **Editing:**
   - Formulas with several hundred functions (math, statistics, text, date and time, lookup, logic with LET and LAMBDA, financial, engineering, information), dynamic arrays that spill, and a function list with descriptions.
   - Number formats (general, number, currency, accounting, dates, time, percent, fraction, scientific, text, and your own codes).
@@ -47,6 +47,11 @@ It edits page by page, like a desktop word processor, and starts documents from 
   - Conditional formatting: rules, color scales, data bars and icons.
   - Charts (column, bar, line, area, pie, doughnut, scatter, radar), pictures, comments and hyperlinks.
   - Freeze panes, gridlines, fill down and right, paste special, the format painter.
+  - Pivot tables: rows, columns, values (sum, count, average, minimum, maximum) and filters, on a new or an existing sheet; refresh and change them in the field panel. They are saved in `.xlsx` as real pivot tables.
+  - Sparklines (line, column, win/loss) drawn inside a cell.
+  - What-if analysis: Goal Seek, the Scenario Manager with a summary report, and one- and two-variable data tables.
+  - Grouping rows and columns (outline levels 1–8) with +/− buttons and level buttons, and Subtotal.
+  - Sheet protection (with an optional password and the actions still allowed), locked and unlocked cells, and workbook structure protection.
 - Templates on the start page.
 
 ### Presentations
@@ -102,7 +107,7 @@ Run every command from this folder. `cargo xtask` is the project's own tool, wri
 | `cargo xtask wasm [--force]` | The Rust cores for the browser → `public/docscore.wasm` |
 | `cargo xtask web` | The web build → `dist/` |
 | `cargo xtask build <win\|mac\|linux\|web\|all>` | Installers, in `release/` and copied to this folder |
-| `cargo xtask icons` | `assets/icon.svg` and `assets/mdoc.svg` → every icon size and format |
+| `cargo xtask icons` | `assets/icon.svg` and `assets/odocx.svg` → every icon size and format |
 | `cargo xtask shots` | The user's guide pictures → `doc/images/<ko\|en>/*.png` |
 | `cargo xtask thumbs` | The start page's template pictures → `public/templates/<ko\|en>/*.png` |
 | `cargo xtask test [--only rust,gui,desktop] [--skip …] [--filter text]` | Every test, with a colored summary |
@@ -126,7 +131,7 @@ The same jobs as double-clickable scripts:
 
 - **rust**: `cargo test` for each crate: docscore (every reader and writer, the editor's HTML, templates), pdfcore, sheetcore, slidecore, omnicore (the router), docscore-wasm, the desktop host and the xtask tool. Each one also checks that it builds without warnings. The fixtures in `crates/docscore/tests/fixtures` are real DOCX, DOC, RTF, ODT, XLSX, XLS, ODS, PPTX, PPT and ODP files made by desktop office programs (`scripts/make-office-fixtures.ps1`).
 - **gui**: the app runs from its sources in a headless Chromium-based browser. `test/checks.js` drives it one check at a time, and loads the spreadsheet and presentation command checks from `test/checks-sheet.js` and `test/checks-slide.js`. Every command in the menus and toolbars of every editor has a check of its own (`cmd <group> › <id>`), and a coverage check fails if a command is added without one. Another check fails if two commands of the same office editor share an icon. The rest cover editing, reviewing, layout, files, the start page, the screen change and the window.
-- **desktop** (Windows): the release app is built and started with a throw-away WebView2 profile. The same checks run inside it. Checks that drive in-page dialogs only run in the browser, because the desktop shows those dialogs as windows of their own; the desktop shows them as SKIP. Then it writes documents to disk in every word-processor format (`.mdoc`, `.docx`, `.odt`, `.rtf`, `.html`, `.md`, `.txt`, `.epub`) and reads them back, and checks the Settings and About windows. Set `MYOMNIDOCS_E2E_EXE` to test an exe that is already built.
+- **desktop** (Windows): the release app is built and started with a throw-away WebView2 profile. The same checks run inside it. Checks that drive in-page dialogs only run in the browser, because the desktop shows those dialogs as windows of their own; the desktop shows them as SKIP. Then it writes documents to disk in every word-processor format (`.odocx`, `.docx`, `.odt`, `.rtf`, `.html`, `.md`, `.txt`, `.epub`) and reads them back, and checks the Settings and About windows. Set `MYOMNIDOCS_E2E_EXE` to test an exe that is already built.
 
 ## Layout
 
@@ -150,7 +155,7 @@ The same jobs as double-clickable scripts:
 | `src/domain` | Settings and the symbol history |
 | `src/platform` | `core(method, args)`, files and windows, desktop or browser |
 | `doc` | The user's guide and the tutorial (Korean and English), with their pictures |
-| `assets` | The program icon and the `.mdoc` file icon (SVG sources and every generated size) |
+| `assets` | The program icon and the `.odocx` file icon (SVG sources and every generated size) |
 | `test` | The GUI checks, and the scenes for `shots` and `thumbs` |
 | `xtask` | The project tool: dev server, builds, icons, pictures, tests |
 

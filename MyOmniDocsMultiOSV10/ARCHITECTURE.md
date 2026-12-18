@@ -54,7 +54,7 @@ The interface talks to the cores through one call, `core(method, args)`. On the 
 | `model.rs` | `Document`: meta, page setup, blocks (paragraph, table, page break, rule, TOC), headers and footers, notes, comments, sources, look. Also the JSON the interface exchanges (camelCase). Lengths are in points and the page is in millimetres |
 | `import/` | `docx` (also docm/dotx), `doc` (DOC (97–2003) binary through cfb), `hwp` (HWP 5.0 binary), `hwpx`, `hwpdoc` (what the HWP and HWPX readers share), `rtf`, `odf` (odt/ott/odp), `html`, `markdown` (pulldown-cmark), `text`, `csv`, `sheet` (xlsx/xls/ods through calamine), `pptx`, `ppt`, `epub`, and one more ZIP-package word-processor format. `mod.rs` holds them together |
 | `export/` | `docx` (also dotx), `odt` (with `odf_shapes` for drawn shapes), `hwpx`, `hwp` (with `hwpplan`, what the two HWP writers share), `rtf`, `html`, `markdown`, `text` (also CSV of the tables), `epub` |
-| `mdoc.rs` | `.mdoc`: a ZIP holding `mimetype`, `manifest.json`, `document.json` (the model) and `media/` (pictures stored once). Lossless |
+| `odocx.rs` | `.odocx`: a ZIP holding `mimetype`, `manifest.json`, `document.json` (the model) and `media/` (pictures stored once). Lossless |
 | `editor.rs` | `toEditor` / `fromEditor`: the model to the editor's HTML parts and back (body, headers, footers, notes). The markup is what `export/html.rs` writes and `import/html.rs` reads, so styles, fields, notes, comments and tracked changes survive editing |
 | `math.rs` | Equations: LaTeX parsed into a small tree, written as MathML for the screen and as the equation markup of DOCX files |
 | `shapes.rs` | How a drawn shape looks on a page (HTML export, printing) |
@@ -70,7 +70,7 @@ The engine is stateful: `sheet.open` or `sheet.new` returns an `id`, and every l
 
 | Module | Role |
 |---|---|
-| `api.rs` | `call(method, args)`: new, open, templates, template, close, snapshot, apply, undo, save, stats, evaluate, find, replace, functions, formatSample, text, parseClipboard |
+| `api.rs` | `call(method, args)`: new, open, templates, template, close, snapshot, apply, undo, save, stats, evaluate, find, replace, functions, formatSample, text, parseClipboard, goalSeek, pivotFields |
 | `workbook.rs` | A workbook: the document, its styles, undo history and recalculation |
 | `model.rs`, `value.rs`, `addr.rs` | The workbook model, cell values and error codes, A1 addresses |
 | `ops.rs` | Editing operations (`sheet.apply`): each change is a list of ops, and the reply is the changed cells (a `Delta`) |
@@ -79,7 +79,11 @@ The engine is stateful: `sheet.open` or `sheet.new` returns an `id`, and every l
 | `calc.rs` | Dependency index and incremental recalculation, with spilling and cycle detection |
 | `numfmt.rs`, `dates.rs` | Number format codes and typed-input parsing; date serial numbers |
 | `cf.rs` | Conditional formats: which rule applies to each cell now |
-| `io/` | Files: `xlsx` (read and write), `ods` (read and write), `xls` (through calamine; in WebAssembly `xls_lite`, a small reader with no platform dependencies), `csv` (also TSV and text, with encoding and separator detection), `html` |
+| `pivot.rs` | Pivot tables: the source range, its fields and items, the layout (row, column and page fields, subtotals, totals) and drawing it into cells |
+| `whatif.rs` | What-if analysis: goal seek (secant, then bisection, on a scratch copy), data tables (`=TABLE(row,col)`, recomputed after each recalculation) and the scenario summary |
+| `outline.rs` | Row and column groups (levels 1‥8), showing and hiding a group or a level, and the Subtotal command's total rows |
+| `protect.rs` | Sheet and workbook protection: which ops a protected sheet refuses, locked cells, and the password hashes (the legacy 16-bit hash and salted SHA-256/512) |
+| `io/` | Files: `xlsx` (read and write), `ods` (read and write), `xls` (through calamine; in WebAssembly `xls_lite`, a small reader with no platform dependencies), `xls_write` (a BIFF8 writer in its own compound-file container), `csv` (also TSV and text, with encoding and separator detection), `html`. `xlsx/features.rs` reads and writes outline levels, protection, scenarios, sparklines, data tables and pivot tables (cache, records and table parts) |
 | `json.rs` | The JSON the page sees, and the lossless `json` file form |
 | `funcdoc.rs` | Function descriptions in Korean and English, for the function list |
 | `templates.rs` | The start page's spreadsheet templates, each a list of ordinary ops |
@@ -246,7 +250,7 @@ Settings live in the page's local storage, one JSON object. `domain/settings.js`
 - `wasm` builds `crates/docscore-wasm` (omnicore and the four cores) for `wasm32-unknown-unknown` with the `wasm` profile, into `public/docscore.wasm`.
 - `web` copies `index.html`, `src/`, `doc/`, `public/` and the icons to `dist/`.
 - `build` runs `cargo tauri build` with `dist/` as the frontend, then copies the installers to `release/` and to the project folder.
-- `icons` renders `assets/icon.svg` and `assets/mdoc.svg` (the file icon) to every size and format the platforms need. The `.mdoc` file association is declared in `src-tauri/tauri.conf.json`.
+- `icons` renders `assets/icon.svg` and `assets/odocx.svg` (the file icon) to every size and format the platforms need. The `.odocx` file association is declared in `src-tauri/tauri.conf.json`.
 - `shots` runs `test/guide-shots.js` in a headless Chromium-based browser, in Korean and in English, and saves each scene as a picture for the user's guide in `doc/images/<ko|en>/`.
 - `thumbs` runs `test/template-thumbs.js` the same way and saves the first page of each template in `public/templates/<ko|en>/`. The pictures are checked in.
 

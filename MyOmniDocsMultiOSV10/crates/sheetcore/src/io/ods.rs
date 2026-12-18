@@ -4,12 +4,12 @@ use super::{input_for_value, Loaded};
 use crate::addr::{col_name, Rect};
 use crate::dates;
 use crate::formula::{BinOp, CRef, Expr, RefExpr};
-use crate::model::{BorderSide, Borders, Cell, DefName, Doc, Note, Props, Sheet, Style, Styles};
+use crate::model::{BookProtection, BorderSide, Borders, Cell, DefName, Doc, Note, Password, Props, Sheet, SheetProtection, Style, Styles};
 use crate::numfmt;
 use crate::util::{attr, child, children, parse_xml, xml_escape, Node, ZipIn, ZipOut};
 use crate::value::{num_text, ErrKind, Value};
 use crate::Workbook;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -585,6 +585,16 @@ fn cell_styles(docs: &[&roxmltree::Document], formats: &HashMap<String, String>,
                 }
             }
             if let Some(cp) = child(n, "table-cell-properties") {
+                if let Some(p) = attr(cp, "cell-protect") {
+                    let hidden = p.contains("hidden");
+                    let locked = p.contains("protected");
+                    if !locked {
+                        s.locked = Some(false);
+                    }
+                    if hidden {
+                        s.hidden = Some(true);
+                    }
+                }
                 if let Some(bg) = attr(cp, "background-color") {
                     if bg != "transparent" {
                         s.fill = Some(bg.to_ascii_lowercase());
@@ -783,22 +793,48 @@ impl Reader<'_> {
         }
         let mut col = 0u32;
         let mut col_default: BTreeMap<u32, u32> = BTreeMap::new();
-        let mut rows: Vec<Node> = Vec::new();
-        fn collect<'a, 'i>(n: Node<'a, 'i>, cols: &mut Vec<Node<'a, 'i>>, rows: &mut Vec<Node<'a, 'i>>) {
+        if attr(t, "protected") == Some("true") {
+            sheet.protection = Some(SheetProtection { password: key_password(t), ..Default::default() });
+        }
+        /// Columns and rows with their outline level; collapsed groups as index ranges.
+        #[derive(Default)]
+        struct Parts<'a, 'i> {
+            cols: Vec<(Node<'a, 'i>, u8)>,
+            rows: Vec<(Node<'a, 'i>, u8)>,
+            shut_cols: Vec<(usize, usize)>,
+            shut_rows: Vec<(usize, usize)>,
+        }
+        fn collect<'a, 'i>(n: Node<'a, 'i>, p: &mut Parts<'a, 'i>, level: u8) {
             for c in n.children().filter(|c| c.is_element()) {
+                let shut = attr(c, "display") == Some("false");
                 match c.tag_name().name() {
-                    "table-column" => cols.push(c),
-                    "table-row" => rows.push(c),
-                    "table-columns" | "table-header-columns" | "table-column-group" | "table-rows" | "table-header-rows" | "table-row-group" => {
-                        collect(c, cols, rows)
+                    "table-column" => p.cols.push((c, level)),
+                    "table-row" => p.rows.push((c, level)),
+                    "table-column-group" => {
+                        let start = p.cols.len();
+                        collect(c, p, level.saturating_add(1));
+                        if shut {
+                            p.shut_cols.push((start, p.cols.len()));
+                        }
                     }
+                    "table-row-group" => {
+                        let start = p.rows.len();
+                        collect(c, p, level.saturating_add(1));
+                        if shut {
+                            p.shut_rows.push((start, p.rows.len()));
+                        }
+                    }
+                    "table-columns" | "table-header-columns" | "table-rows" | "table-header-rows" => collect(c, p, level),
                     _ => {}
                 }
             }
         }
-        let mut cols: Vec<Node> = Vec::new();
-        collect(t, &mut cols, &mut rows);
-        for c in cols {
+        let mut parts = Parts::default();
+        collect(t, &mut parts, 0);
+        let Parts { cols, rows: row_nodes, shut_cols, shut_rows } = parts;
+        let mut col_starts: Vec<u32> = Vec::new();
+        for (c, level) in cols {
+            col_starts.push(col);
             let rep: u32 = attr(c, "number-columns-repeated").and_then(|v| v.parse().ok()).unwrap_or(1);
             let width = attr(c, "style-name").and_then(|n| self.col_styles.get(n)).copied();
             let hidden = matches!(attr(c, "visibility"), Some("collapse" | "filter"));
@@ -817,12 +853,23 @@ impl Reader<'_> {
                     if dstyle != 0 {
                         col_default.insert(col + k, dstyle);
                     }
+                    if level > 0 {
+                        sheet.col_levels.insert(col + k, level.min(7));
+                    }
                 }
             }
-            col += rep;
+            col = col.saturating_add(rep);
+        }
+        col_starts.push(col);
+        for (a, b) in shut_cols {
+            if b > a {
+                sheet.collapsed_cols.insert(col_starts[b]);
+            }
         }
         let mut row = 0u32;
-        for rn in rows {
+        let mut row_starts: Vec<u32> = Vec::new();
+        for (rn, level) in row_nodes {
+            row_starts.push(row);
             let rep: u32 = attr(rn, "number-rows-repeated").and_then(|v| v.parse().ok()).unwrap_or(1);
             let height = attr(rn, "style-name").and_then(|n| self.row_styles.get(n)).copied();
             let hidden = matches!(attr(rn, "visibility"), Some("collapse" | "filter"));
@@ -839,6 +886,11 @@ impl Reader<'_> {
             if row >= crate::addr::MAX_ROWS {
                 break;
             }
+            if level > 0 {
+                for k in 0..rep.min(1000) {
+                    sheet.row_levels.insert(row + k, level.min(7));
+                }
+            }
             for k in 0..n.min(if has_content || hidden || height.is_some() { 1000 } else { 0 }) {
                 let r = row + k;
                 if let Some(h) = height {
@@ -854,6 +906,14 @@ impl Reader<'_> {
                 }
             }
             row = row.saturating_add(rep);
+        }
+        while row_starts.len() <= shut_rows.iter().map(|x| x.1).max().unwrap_or(0) {
+            row_starts.push(row);
+        }
+        for (a, b) in shut_rows {
+            if b > a {
+                sheet.collapsed_rows.insert(row_starts[b]);
+            }
         }
         sheet
     }
@@ -1085,8 +1145,65 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     if sheets.is_empty() {
         sheets.push(Sheet::new("Sheet1"));
     }
-    let doc = Doc { sheets: sheets.into_iter().map(Arc::new).collect(), names, props, active: 0 };
+    let protection = cx
+        .descendants()
+        .find(|n| n.is_element() && n.tag_name().name() == "spreadsheet")
+        .filter(|n| attr(*n, "structure-protected") == Some("true"))
+        .map(|n| BookProtection { password: key_password(n), structure: true, windows: false });
+    let doc = Doc { sheets: sheets.into_iter().map(Arc::new).collect(), names, props, active: 0, protection };
     Ok(Loaded { doc, styles })
+}
+
+/// The marker written with a legacy (16-bit) password hash.
+const LEGACY_DIGEST: &str = "urn:myomnidocs:legacy-hash";
+
+/// A protection key as a password: the legacy hash we write, or a digest kept as read.
+fn key_password(n: Node) -> Password {
+    let Some(key) = attr(n, "protection-key").filter(|k| !k.is_empty()) else { return Password::default() };
+    let alg = attr(n, "protection-key-digest-algorithm");
+    if alg == Some(LEGACY_DIGEST) || (alg.is_none() && key.len() == 4 && key.chars().all(|c| c.is_ascii_hexdigit())) {
+        Password { hash: Some(key.to_uppercase()), ..Default::default() }
+    } else {
+        Password { algorithm: Some(alg.unwrap_or("http://www.w3.org/2000/09/xmldsig#sha1").to_string()), hash_value: Some(key.to_string()), ..Default::default() }
+    }
+}
+
+/// Protection attributes for a table or the spreadsheet.
+fn key_attrs(p: &Password) -> String {
+    if let Some(h) = &p.hash {
+        format!(" table:protection-key=\"{}\" table:protection-key-digest-algorithm=\"{LEGACY_DIGEST}\"", xml_escape(h))
+    } else if let (Some(alg), Some(v)) = (&p.algorithm, &p.hash_value) {
+        format!(" table:protection-key=\"{}\" table:protection-key-digest-algorithm=\"{}\"", xml_escape(v), xml_escape(alg))
+    } else {
+        String::new()
+    }
+}
+
+/// Whether the outline group at `depth` that starts at `at` is collapsed (its summary line is marked).
+fn group_shut(levels: &BTreeMap<u32, u8>, collapsed: &BTreeSet<u32>, summary_after: bool, at: u32, depth: u8) -> bool {
+    let mut end = at;
+    while levels.get(&(end + 1)).copied().unwrap_or(0) >= depth {
+        end += 1;
+    }
+    if summary_after {
+        collapsed.contains(&(end + 1))
+    } else {
+        at > 0 && collapsed.contains(&(at - 1))
+    }
+}
+
+/// Opens / closes outline groups so `depth` becomes `level`.
+#[allow(clippy::too_many_arguments)]
+fn regroup(out: &mut String, tag: &str, depth: &mut u8, level: u8, levels: &BTreeMap<u32, u8>, collapsed: &BTreeSet<u32>, after: bool, at: u32) {
+    while *depth > level {
+        let _ = write!(out, "</table:{tag}>");
+        *depth -= 1;
+    }
+    while *depth < level {
+        *depth += 1;
+        let shut = group_shut(levels, collapsed, after, at, *depth);
+        let _ = write!(out, "<table:{tag}{}>", if shut { " table:display=\"false\"" } else { "" });
+    }
 }
 
 // ───────────────────────── writing: format codes → data styles
@@ -1537,6 +1654,12 @@ fn cell_style_xml(name: &str, s: &Style, data_style: Option<&str>) -> String {
             }
         }
     }
+    match (s.locked == Some(false), s.hidden == Some(true)) {
+        (true, false) => cp.push_str(" style:cell-protect=\"none\""),
+        (true, true) => cp.push_str(" style:cell-protect=\"formula-hidden\""),
+        (false, true) => cp.push_str(" style:cell-protect=\"hidden-and-protected\""),
+        _ => {}
+    }
     if !cp.is_empty() {
         let _ = write!(out, "<style:table-cell-properties{cp}/>");
     }
@@ -1733,9 +1856,21 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             s.color.as_ref().map(|c| format!(" table:tab-color=\"{0}\"", xml_escape(c))).unwrap_or_default()
         );
         let (rows, cols) = s.extent();
-        let rows = rows.max(s.row_heights.keys().next_back().map_or(0, |r| r + 1)).max(s.hidden_rows.iter().next_back().map_or(0, |r| r + 1)).max(1);
-        let cols = cols.max(s.col_widths.keys().next_back().map_or(0, |c| c + 1)).max(s.hidden_cols.iter().next_back().map_or(0, |c| c + 1)).max(1);
-        let _ = write!(tables, "<table:table table:name=\"{}\" table:style-name=\"{tname}\">", xml_escape(&s.name));
+        let last = |m: Option<&u32>| m.map_or(0, |r| r + 1);
+        let rows = rows
+            .max(last(s.row_heights.keys().next_back()))
+            .max(last(s.hidden_rows.iter().next_back()))
+            .max(last(s.row_levels.keys().next_back()))
+            .max(last(s.collapsed_rows.iter().next_back()))
+            .max(1);
+        let cols = cols
+            .max(last(s.col_widths.keys().next_back()))
+            .max(last(s.hidden_cols.iter().next_back()))
+            .max(last(s.col_levels.keys().next_back()))
+            .max(last(s.collapsed_cols.iter().next_back()))
+            .max(1);
+        let protect = s.protection.as_ref().map(|p| format!(" table:protected=\"true\"{}", key_attrs(&p.password))).unwrap_or_default();
+        let _ = write!(tables, "<table:table table:name=\"{}\" table:style-name=\"{tname}\"{protect}>", xml_escape(&s.name));
         let mut col_style = |w: f64, auto: &mut String| -> String {
             let key = (w * 100.0).round() as u64;
             let n = col_names.len();
@@ -1754,13 +1889,17 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         };
         // Columns, merged into runs.
         let mut c = 0;
+        let mut depth = 0u8;
+        let col_level = |c: u32| s.col_levels.get(&c).copied().unwrap_or(0);
         while c < cols {
             let w = s.col_width(c);
             let hidden = s.hidden_cols.contains(&c);
+            let level = col_level(c);
             let mut n = 1;
-            while c + n < cols && s.col_width(c + n) == w && s.hidden_cols.contains(&(c + n)) == hidden {
+            while c + n < cols && s.col_width(c + n) == w && s.hidden_cols.contains(&(c + n)) == hidden && col_level(c + n) == level {
                 n += 1;
             }
+            regroup(&mut tables, "table-column-group", &mut depth, level, &s.col_levels, &s.collapsed_cols, s.summary_right, c);
             let name = col_style(w, &mut auto);
             let _ = write!(
                 tables,
@@ -1770,12 +1909,14 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             );
             c += n;
         }
+        regroup(&mut tables, "table-column-group", &mut depth, 0, &s.col_levels, &s.collapsed_cols, s.summary_right, c);
         let covered: std::collections::HashSet<(u32, u32)> = s
             .merges
             .iter()
             .flat_map(|m| (m.r1..=m.r2).flat_map(move |r| (m.c1..=m.c2).map(move |c| (r, c))).filter(move |&(r, c)| (r, c) != (m.r1, m.c1)))
             .collect();
         for r in 0..rows {
+            regroup(&mut tables, "table-row-group", &mut depth, s.row_levels.get(&r).copied().unwrap_or(0), &s.row_levels, &s.collapsed_rows, s.summary_below, r);
             let h = s.row_height(r);
             let key = (h * 100.0).round() as u64;
             let n = row_names.len();
@@ -1897,6 +2038,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             }
             tables.push_str("</table:table-row>");
         }
+        regroup(&mut tables, "table-row-group", &mut depth, 0, &s.row_levels, &s.collapsed_rows, s.summary_below, rows);
         tables.push_str("</table:table>");
     }
     // Defined names.
@@ -1927,8 +2069,12 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
     }
     let named = if named.is_empty() { String::new() } else { format!("<table:named-expressions>{named}</table:named-expressions>") };
+    let book_protect = match &doc.protection {
+        Some(p) if p.structure => format!(" table:structure-protected=\"true\"{}", key_attrs(&p.password)),
+        _ => String::new(),
+    };
     let content = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content{NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:spreadsheet>{tables}{named}</office:spreadsheet></office:body></office:document-content>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content{NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:spreadsheet{book_protect}>{tables}{named}</office:spreadsheet></office:body></office:document-content>"
     );
     let styles = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles{NS}><office:styles><style:default-style style:family=\"table-cell\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/><style:text-properties fo:font-size=\"11pt\"/></style:default-style><style:style style:name=\"Default\" style:family=\"table-cell\"/></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties style:writing-mode=\"lr-tb\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Default\" style:page-layout-name=\"pm1\"/></office:master-styles></office:document-styles>"
@@ -2228,5 +2374,58 @@ mod tests {
         assert!((l.doc.sheets[0].col_width(2) - 30.0).abs() <= 1.0);
         assert!(l.doc.sheets[1].hidden);
         assert_eq!(l.doc.sheets[1].name, "Hidden one");
+    }
+
+    #[test]
+    fn outline_and_protection_round_trip() {
+        let mut wb = Workbook::new("en");
+        for r in 0..8 {
+            wb.set_input(0, r, 0, &format!("{}", r + 1)).unwrap();
+        }
+        let unlocked = wb.styles.add(Style { locked: Some(false), ..Default::default() });
+        let hidden = wb.styles.add(Style { hidden: Some(true), ..Default::default() });
+        {
+            let s = wb.doc.sheet_mut(0);
+            // Rows 2-5 at level 1 with rows 3-4 at level 2 (collapsed: summary row 5 is marked).
+            for r in 1..=4 {
+                s.row_levels.insert(r, 1);
+            }
+            for r in 2..=3 {
+                s.row_levels.insert(r, 2);
+                s.hidden_rows.insert(r);
+            }
+            s.collapsed_rows.insert(4);
+            s.col_levels.insert(1, 1);
+            s.col_levels.insert(2, 1);
+            s.hidden_cols.insert(1);
+            s.hidden_cols.insert(2);
+            s.collapsed_cols.insert(3);
+            s.cell_mut(0, 0).style = unlocked;
+            s.cell_mut(1, 0).style = hidden;
+            s.protection = Some(SheetProtection {
+                password: Password { hash: Some(crate::protect::legacy_hash("pw")), ..Default::default() },
+                ..Default::default()
+            });
+        }
+        wb.doc.protection = Some(BookProtection { password: Password::default(), structure: true, windows: false });
+        let bytes = write(&wb).unwrap();
+        let l = read(&bytes).unwrap();
+        let s = &l.doc.sheets[0];
+        assert_eq!(s.row_levels, wb.doc.sheets[0].row_levels);
+        assert_eq!(s.collapsed_rows, wb.doc.sheets[0].collapsed_rows);
+        assert_eq!(s.col_levels, wb.doc.sheets[0].col_levels);
+        assert_eq!(s.collapsed_cols, wb.doc.sheets[0].collapsed_cols);
+        assert!(s.hidden_rows.contains(&2) && s.hidden_rows.contains(&3));
+        let p = s.protection.as_ref().expect("protected");
+        assert!(crate::protect::verify(&p.password, "pw"));
+        assert!(!crate::protect::verify(&p.password, "nope"));
+        assert_eq!(l.styles.get(s.get(0, 0).unwrap().style).locked, Some(false));
+        assert_eq!(l.styles.get(s.get(1, 0).unwrap().style).hidden, Some(true));
+        assert!(s.locked(&l.styles, 1, 0) && !s.locked(&l.styles, 0, 0));
+        let b = l.doc.protection.as_ref().expect("book protected");
+        assert!(b.structure && !b.password.is_set());
+        // An unprotected book stays unprotected.
+        let l2 = read(&write(&Workbook::new("en")).unwrap()).unwrap();
+        assert!(l2.doc.protection.is_none() && l2.doc.sheets[0].protection.is_none());
     }
 }

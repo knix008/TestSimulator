@@ -42,7 +42,7 @@
 ;  program opens in the language of the installation. Silent and passive installs choose nothing
 ;  and write nothing, so an update keeps the user's language.
 ; After installing:
-;  4. .mdoc documents get their own icon (mdoc.ico), not the app icon.
+;  4. .odocx documents get their own icon (odocx.ico), not the app icon.
 ;  5. With a Start menu shortcut, the user's guide gets one in the same folder;
 ;     the folder is remembered (StartMenuFolder) so that the uninstaller and the
 ;     next installation find a folder the user renamed.
@@ -530,7 +530,7 @@ FunctionEnd
     Call MumWriteLanguage
   ${EndIf}
   ; 4. Document icons (Tauri registers the types with the app icon).
-  WriteRegStr SHCTX "Software\Classes\MyOmniDocs.Document\DefaultIcon" "" "$INSTDIR\mdoc.ico"
+  WriteRegStr SHCTX "Software\Classes\MyOmniDocs.Document\DefaultIcon" "" "$INSTDIR\odocx.ico"
   ; Desktop shortcut chosen on the shortcuts page (silent and passive installs: the template makes it).
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1

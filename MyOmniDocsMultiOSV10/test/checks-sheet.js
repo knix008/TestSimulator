@@ -693,6 +693,222 @@ export default function checks(h) {
       expect(!(e.book.names ?? []).length, () => JSON.stringify(e.book.names));
     }, WEB],
 
+    // ───────────── pivot tables
+    ['sheet', 'sh.pivot', 'summarizes the table in a pivot table', async () => {
+      const e = await sheetFresh([...DATA, ['Apple', '4', '1.5']]);
+      pick('A1');
+      await withDialog('sh.pivot', async (box) => {
+        await until(() => box.querySelector('[data-pv-role="1"]'), 3000, 'the field list');
+        setField(box, '[data-pv="place"]', 'here');
+        setField(box, '[data-pv="at"]', 'F1');
+        setField(box, '[data-pv-role="0"]', 'rows');
+        setField(box, '[data-pv-role="1"]', 'values');
+      });
+      const p = e.sheet.pivots?.[0];
+      expect(p && p.rows[0] === 'Name' && p.values[0].field === 'Qty', () => JSON.stringify(e.sheet.pivots));
+      expect(d('F2') === 'Apple' && cell('G2')?.v === 7 && cell('G4')?.v === 2 && cell('G5')?.v === 14, () => `F2 ${d('F2')} G2 ${d('G2')} G5 ${d('G5')}`);
+    }, WEB],
+    ['sheet', 'sh.pivotEdit', 'changes how the pivot table sums up', async () => {
+      const e = ed();
+      pick('F3');
+      expect(app().commands['sh.pivotEdit'].enabled(), 'not enabled in the pivot table');
+      await withDialog('sh.pivotEdit', (box) => setField(box, '[data-pv-func="1"]', 'max'));
+      expect(e.sheet.pivots[0].values[0].func === 'max' && cell('G2')?.v === 4 && cell('G5')?.v === 5, () => `G2 ${d('G2')} G5 ${d('G5')}`);
+    }, WEB],
+    ['sheet', 'sh.pivotRefresh', 'reads the changed source again', async () => {
+      const e = ed()?.sheet.pivots?.length ? ed() : await sheetFresh();
+      if (!e.sheet.pivots?.length) await e.apply('pivot', [{ op: 'pivot', sheet: 0, id: '', pivot: { source: 'A1:C4', r: 0, c: 5, rows: ['Name'], values: [{ field: 'Qty', func: 'sum' }] } }]);
+      await put('B3', [['50']]);
+      pick('F2');
+      await exec('sh.pivotRefresh');
+      await settle();
+      const total = e.sheet.pivots[0].range.r2;
+      expect(e.cell(total, 6)?.v >= 50, () => `total ${JSON.stringify(e.cell(total, 6))}`);
+    }],
+    ['sheet', 'sh.pivotRefreshAll', 'refreshes every pivot table of the workbook', async () => {
+      const e = ed();
+      await put('B3', [['60']]);
+      pick('A1');
+      await exec('sh.pivotRefreshAll');
+      await settle();
+      const total = e.sheet.pivots[0].range.r2;
+      expect(e.cell(total, 6)?.v >= 60, () => `total ${JSON.stringify(e.cell(total, 6))}`);
+    }],
+    ['sheet', 'sh.pivotDelete', 'deletes the pivot table and its cells', async () => {
+      const e = ed();
+      pick('F2');
+      await exec('sh.pivotDelete');
+      await settle();
+      expect(!(e.sheet.pivots ?? []).length && !d('F1') && !d('G2'), () => `pivots ${JSON.stringify(e.sheet.pivots)} F1 ${d('F1')}`);
+    }],
+
+    // ───────────── sparklines
+    ['sheet', 'sh.sparkLine', 'draws a line in a cell for each row', async () => {
+      const e = await sheetFresh([['1', '3', '2'], ['4', '-1', '5']]);
+      pick('A1:C2');
+      await withDialog('sh.sparkLine', (box) => expect(box.querySelector('[data-field="location"]').value === 'D1:D2', 'the location is not beside the data'), 'ok');
+      const g = e.sheet.sparklines?.[0];
+      expect(g?.type === 'line' && g.items.length === 2 && g.items[1].data === 'A2:C2', () => JSON.stringify(e.sheet.sparklines));
+      expect(JSON.stringify(e.sheet.sparkValues?.[0]?.[0]) === '[1,3,2]', () => JSON.stringify(e.sheet.sparkValues));
+      await put('B1', [['9']]);
+      expect(e.sheet.sparkValues[0][0][1] === 9, () => JSON.stringify(e.sheet.sparkValues));
+    }, WEB],
+    ['sheet', 'sh.sparkColumn', 'puts column sparklines in a cell', async () => {
+      const e = ed();
+      pick('A1:C1');
+      await officeExec('sh.sparkColumn', { values: { data: 'A1:C1', location: 'E1' } });
+      expect(e.sheet.sparklines.some((g) => g.type === 'column' && g.items[0].c === 4), () => JSON.stringify(e.sheet.sparklines));
+    }, WEB],
+    ['sheet', 'sh.sparkWinLoss', 'puts win/loss sparklines in a cell', async () => {
+      const e = ed();
+      await officeExec('sh.sparkWinLoss', { values: { data: 'A2:C2', location: 'E2' } });
+      expect(e.sheet.sparklines.some((g) => g.type === 'winLoss' && g.items[0].r === 1 && g.items[0].c === 4), () => JSON.stringify(e.sheet.sparklines));
+    }, WEB],
+    ['sheet', 'sh.sparkClear', 'removes the sparklines of the selection', async () => {
+      const e = ed()?.sheet.sparklines?.length ? ed() : await sheetFresh([['1', '3', '2']]);
+      if (!e.sheet.sparklines?.length) await e.apply('sparkline', [{ op: 'sparkline', sheet: 0, group: { type: 'line', items: [{ r: 0, c: 4, data: 'A1:C1' }] } }]);
+      pick('D1:E2');
+      expect(app().commands['sh.sparkClear'].enabled(), 'not enabled');
+      await exec('sh.sparkClear');
+      await settle();
+      expect(!(e.sheet.sparklines ?? []).length, () => JSON.stringify(e.sheet.sparklines));
+    }],
+
+    // ───────────── what-if analysis
+    ['sheet', 'sh.goalSeek', 'finds the input that gives the wanted result', async () => {
+      const e = await sheetFresh([['2', '=A1*5+1']]);
+      pick('B1');
+      await officeExec('sh.goalSeek', { values: { set: 'B1', to: '41', change: 'A1' } });
+      expect(Math.abs(cell('A1')?.v - 8) < 1e-9 && Math.abs(cell('B1')?.v - 41) < 1e-9, () => `A1 ${d('A1')} B1 ${d('B1')}`);
+      expect(e.undoState.canUndo, 'not undoable');
+    }, WEB],
+    ['sheet', 'sh.scenarios', 'lists the scenarios and shows one', async () => {
+      const e = await sheetFresh([['10', '=A1*2']]);
+      await e.apply('scenario', [{ op: 'scenario', sheet: 0, scenario: { name: 'Low', cells: [{ r: 0, c: 0 }], values: ['1'] } }, { op: 'scenario', sheet: 0, scenario: { name: 'High', cells: [{ r: 0, c: 0 }], values: ['50'] } }]);
+      const done = exec('sh.scenarios');
+      const box = await dialogBox();
+      expect(box.querySelectorAll('[data-sc^="show:"]').length === 2, 'the scenarios are not listed');
+      box.querySelector('[data-sc="show:1"]').click();
+      await until(() => cell('B1')?.v === 100, 3000, 'the scenario shown');
+      await until(() => !box.isConnected, 3000, 'the list closed');
+      const again = await dialogBox();
+      press(again, 'ok');
+      await done;
+      await settle();
+      expect(d('A1') === '50' && cell('B1')?.v === 100, () => `A1 ${d('A1')} B1 ${d('B1')}`);
+    }, WEB],
+    ['sheet', 'sh.dataTable', 'fills a table of results for each input value', async () => {
+      const e = await sheetFresh([['', '=E1*2'], ['1'], ['2'], ['3']]);
+      await put('E1', [['1']]);
+      pick('A1:B4');
+      await officeExec('sh.dataTable', { values: { rowInput: '', colInput: 'E1' } });
+      expect(cell('B2')?.v === 2 && cell('B4')?.v === 6 && (cell('B3')?.i ?? '').startsWith('=TABLE('), () => `B2 ${d('B2')} B4 ${d('B4')} B3 ${JSON.stringify(cell('B3'))}`);
+      expect(e.sheet.dataTables?.length === 1 && d('E1') === '1', () => JSON.stringify(e.sheet.dataTables));
+    }, WEB],
+
+    // ───────────── outline
+    ['sheet', 'sh.group', 'groups the selected rows and draws the outline bar', async () => {
+      const e = await sheetFresh();
+      e.select(1, 0);
+      e.sel.ranges = [{ r1: 1, c1: 0, r2: 2, c2: 16383 }];
+      await exec('sh.group');
+      await settle();
+      expect(e.sheet.rowLevels?.['1'] === 1 && e.sheet.rowLevels?.['2'] === 1 && e.hw > 46, () => `${JSON.stringify(e.sheet.rowLevels)} header ${e.hw}`);
+    }],
+    ['sheet', 'sh.hideDetail', 'hides the rows of the group', async () => {
+      const e = ed();
+      pick('A2');
+      await exec('sh.hideDetail');
+      await settle();
+      expect(JSON.stringify(e.sheet.hiddenRows) === '[1,2]' && JSON.stringify(e.sheet.collapsedRows) === '[3]' && e.geo.h(1) === 0, () => `${JSON.stringify(e.sheet.hiddenRows)} ${JSON.stringify(e.sheet.collapsedRows)}`);
+    }],
+    ['sheet', 'sh.showDetail', 'shows the rows of the group again (also by the outline buttons)', async () => {
+      const e = ed();
+      pick('A4');
+      await exec('sh.showDetail');
+      await settle();
+      expect(!(e.sheet.hiddenRows ?? []).length && e.geo.h(1) > 0, () => JSON.stringify(e.sheet.hiddenRows));
+      // The level button "1" hides the group, "2" shows it.
+      e.paint();
+      const one = (e.outlineHits ?? []).find((b) => b.level === 1 && b.axis === 'rows');
+      expect(one, () => `no level button: ${JSON.stringify(e.outlineHits)}`);
+      e.outlineClick({ x: one.x + 2, y: one.y + 2 });
+      await until(() => (e.sheet.hiddenRows ?? []).length === 2, 3000, 'level 1 shown');
+      e.paint();
+      const plus = e.outlineHits.find((b) => b.at === 3);
+      expect(plus && plus.collapsed === false, () => JSON.stringify(e.outlineHits));
+      e.outlineClick({ x: plus.x + 2, y: plus.y + 2 });
+      await until(() => !(e.sheet.hiddenRows ?? []).length, 3000, 'the group shown');
+    }],
+    ['sheet', 'sh.ungroup', 'ungroups the selected rows', async () => {
+      const e = ed();
+      e.select(1, 0);
+      e.sel.ranges = [{ r1: 1, c1: 0, r2: 2, c2: 16383 }];
+      await exec('sh.ungroup');
+      await settle();
+      expect(!Object.keys(e.sheet.rowLevels ?? {}).length && e.hw === 46, () => JSON.stringify(e.sheet.rowLevels));
+    }],
+    ['sheet', 'sh.clearOutline', 'removes every group of the sheet', async () => {
+      const e = ed();
+      await e.apply('group', [{ op: 'group', sheet: 0, axis: 'cols', from: 1, to: 2 }, { op: 'group', sheet: 0, axis: 'rows', from: 1, to: 3 }]);
+      expect(e.hh > 24 && app().commands['sh.clearOutline'].enabled(), 'no column outline');
+      await exec('sh.clearOutline');
+      await settle();
+      expect(!Object.keys(e.sheet.rowLevels ?? {}).length && !Object.keys(e.sheet.colLevels ?? {}).length, () => JSON.stringify([e.sheet.rowLevels, e.sheet.colLevels]));
+    }],
+    ['sheet', 'sh.subtotal', 'adds a total under each group and an outline', async () => {
+      const e = await sheetFresh([['Region', 'Sales'], ['East', '10'], ['East', '20'], ['West', '5']]);
+      pick('A1');
+      await withDialog('sh.subtotal', (box) => {
+        setField(box, '[data-st="by"]', '0');
+        expect(box.querySelector('[data-st-col="1"]').checked, 'the number column is not picked');
+      });
+      expect((cell('B4')?.i ?? '').toUpperCase().startsWith('=SUBTOTAL(9,') && cell('B4')?.v === 30 && cell('B7')?.v === 35, () => `B4 ${JSON.stringify(cell('B4'))} B7 ${d('B7')}`);
+      expect(e.sheet.rowLevels?.['1'] === 2 && e.sheet.rowLevels?.['3'] === 1, () => JSON.stringify(e.sheet.rowLevels));
+    }, WEB],
+    ['sheet', 'sh.removeSubtotals', 'removes the total rows again', async () => {
+      const e = ed()?.sheet.rowLevels && Object.keys(ed().sheet.rowLevels).length ? ed() : await sheetFresh([['Region', 'Sales'], ['East', '10'], ['East', '20'], ['West', '5']]);
+      if (!Object.keys(e.sheet.rowLevels ?? {}).length) await e.apply('subtotal', [{ op: 'subtotal', sheet: 0, range: { r1: 0, c1: 0, r2: 3, c2: 1 }, groupBy: 0, func: 'sum', cols: [1] }]);
+      pick('A1');
+      await exec('sh.removeSubtotals');
+      await settle();
+      expect(d('A4') === 'West' && !d('A5') && !Object.keys(e.sheet.rowLevels ?? {}).length, () => `A4 ${d('A4')} A5 ${d('A5')}`);
+    }],
+
+    // ───────────── protection
+    ['sheet', 'sh.lockCells', 'unlocks the selected cells (they stay editable on a protected sheet)', async () => {
+      const e = await sheetFresh();
+      pick('B2:B4');
+      expect(app().commands['sh.lockCells'].checked(), 'cells start unlocked');
+      await exec('sh.lockCells');
+      await settle();
+      expect(st('B2').locked === false && st('B4').locked === false && !app().commands['sh.lockCells'].checked(), () => JSON.stringify(st('B2')));
+      await e.apply('protect', [{ op: 'protectSheet', sheet: 0 }]);
+      expect(e.lockedAt(0, 0) === 'cell' && e.lockedAt(1, 1) === null, 'the locks do not apply');
+      expect(!(await e.apply('typing', [{ op: 'set', sheet: 0, r: 0, c: 0, input: 'x' }])) && d('A1') === 'Name', 'a locked cell changed');
+      expect(await e.apply('typing', [{ op: 'set', sheet: 0, r: 1, c: 1, input: '9' }]), 'an unlocked cell refused');
+      await e.apply('unprotect', [{ op: 'unprotectSheet', sheet: 0 }]);
+    }],
+    ['sheet', 'sh.protectSheet', 'protects the sheet with a password and unprotects it', async () => {
+      const e = await sheetFresh();
+      await withDialog('sh.protectSheet', (box) => { box.querySelector('[data-pr="password"]').value = 'pw'; box.querySelector('[data-pr="confirm"]').value = 'pw'; setField(box, '[data-pr-allow="formatColumns"]', true); });
+      expect(e.sheet.protection?.formatColumns === true && e.sheet.protection.password?.hash && app().commands['sh.protectSheet'].checked(), () => JSON.stringify(e.sheet.protection));
+      e.select(0, 0);
+      expect(e.beginEdit('edit', 'x') === false && e.mode === 'ready', 'a locked cell opened for typing');
+      expect(!(await e.apply('rows', [{ op: 'insertRows', sheet: 0, at: 1 }])), 'a row was inserted');
+      await officeExec('sh.protectSheet', { values: { password: 'pw' } });
+      expect(!e.sheet.protection && !app().commands['sh.protectSheet'].checked(), () => JSON.stringify(e.sheet.protection));
+    }, WEB],
+    ['sheet', 'sh.protectBook', 'keeps the sheets from being added, removed or renamed', async () => {
+      const e = await sheetFresh();
+      await officeExec('sh.protectBook', { values: { password: '', confirm: '' } });
+      expect(e.book.protection?.structure && app().commands['sh.protectBook'].checked(), () => JSON.stringify(e.book.protection));
+      expect(!(await e.apply('addSheet', [{ op: 'addSheet' }])) && e.book.sheets.length === 1, 'a sheet was added');
+      await exec('sh.protectBook');
+      await settle();
+      expect(!e.book.protection && (await e.apply('addSheet', [{ op: 'addSheet' }])) && e.book.sheets.length === 2, () => JSON.stringify(e.book.protection));
+    }, WEB],
+
     // ───────────── view
     ['sheet', 'sh.freeze', 'freezes the rows above and the columns left of the cell', async () => {
       const e = await sheetFresh();

@@ -10,6 +10,7 @@ use crate::value::{ErrKind, Value};
 use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
+use super::features;
 
 /// id → (type suffix, target, external).
 type RelMap = HashMap<String, (String, String, bool)>;
@@ -721,7 +722,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         .unwrap_or(0);
 
     let mut sheets: Vec<Arc<Sheet>> = Vec::new();
-    let (mut n_img, mut n_chart) = (0usize, 0usize);
+    let (mut n_img, mut n_chart, mut n_pivot) = (0usize, 0usize, 0usize);
     let sheet_nodes: Vec<Node> = child(wb_root, "sheets").map(|s| children(s, "sheet").collect()).unwrap_or_default();
     for sn in sheet_nodes {
         let name = attr(sn, "name").unwrap_or("Sheet").to_string();
@@ -740,6 +741,10 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         let rels = rels_of(&mut zip, &path);
         if let Some(pr) = child(ws, "sheetPr") {
             sheet.color = colors.of(child(pr, "tabColor"));
+            if let Some(o) = child(pr, "outlinePr") {
+                sheet.summary_below = bool_attr(o, "summaryBelow") != Some(false);
+                sheet.summary_right = bool_attr(o, "summaryRight") != Some(false);
+            }
         }
         if let Some(v) = child(ws, "sheetViews").and_then(|v| child(v, "sheetView")) {
             if bool_attr(v, "showGridLines") == Some(false) {
@@ -772,6 +777,8 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                 let max = max.min(MAX_COLS);
                 let width = attr(col, "width").and_then(|x| x.parse::<f64>().ok());
                 let hidden = bool_attr(col, "hidden") == Some(true);
+                let level = attr(col, "outlineLevel").and_then(|x| x.parse::<u8>().ok()).unwrap_or(0).min(7);
+                let collapsed = bool_attr(col, "collapsed") == Some(true);
                 // Whole-sheet column records (min 1, max 16384) set the default width instead.
                 if max - min > 1000 {
                     if let Some(w) = width {
@@ -787,6 +794,12 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                     }
                     if hidden {
                         sheet.hidden_cols.insert(c);
+                    }
+                    if level > 0 {
+                        sheet.col_levels.insert(c, level);
+                    }
+                    if collapsed {
+                        sheet.collapsed_cols.insert(c);
                     }
                 }
             }
@@ -807,6 +820,12 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                     if let Some(h) = attr(row, "ht").and_then(|v| v.parse::<f64>().ok()) {
                         sheet.row_heights.insert(r, pt_to_px(h));
                     }
+                }
+                if let Some(l) = attr(row, "outlineLevel").and_then(|v| v.parse::<u8>().ok()).filter(|l| *l > 0) {
+                    sheet.row_levels.insert(r, l.min(7));
+                }
+                if bool_attr(row, "collapsed") == Some(true) {
+                    sheet.collapsed_rows.insert(r);
                 }
                 if bool_attr(row, "hidden") == Some(true) {
                     let filtered = filter.as_ref().is_some_and(|f| !f.columns.is_empty() && r > f.range.r1 && r <= f.range.r2);
@@ -849,7 +868,11 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                     if let Some(f) = child(c, "f") {
                         let ft = attr(f, "t").unwrap_or("normal");
                         let text = f.text().unwrap_or("");
-                        if ft == "shared" {
+                        if ft == "dataTable" {
+                            if let Some(t) = features::read_data_table(f) {
+                                sheet.data_tables.push(t);
+                            }
+                        } else if ft == "shared" {
                             let si = attr(f, "si").unwrap_or("").to_string();
                             if !text.trim().is_empty() {
                                 if let Some(e) = parse_formula(text) {
@@ -886,6 +909,23 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                 }
             }
         }
+        // Data table results are written by the table, not typed.
+        for t in sheet.data_tables.clone() {
+            if let Some(res) = t.results() {
+                let keys: Vec<(u32, u32)> = sheet.cells_in(res).map(|(r, c, _)| (r, c)).collect();
+                for k in keys {
+                    if let Some(cell) = sheet.cells.get_mut(&k) {
+                        cell.input.clear();
+                        cell.formula = None;
+                    }
+                }
+            }
+        }
+        sheet.protection = child(ws, "sheetProtection").and_then(features::read_sheet_protection);
+        if let Some(sc) = child(ws, "scenarios") {
+            sheet.scenarios = features::read_scenarios(sc);
+        }
+        sheet.sparklines = features::read_sparklines(ws);
         // Array formulas: the other cells show the anchor's results.
         for (rect, ar, ac) in arrays {
             for r in rect.r1..=rect.r2 {
@@ -961,6 +1001,19 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                 _ => {}
             }
         }
+        // Pivot tables, in part order.
+        let mut pivot_parts: Vec<String> = rels.values().filter(|(k, _, e)| k == "pivotTable" && !*e).map(|(_, t, _)| t.clone()).collect();
+        pivot_parts.sort_by_key(|p| (p.len(), p.clone()));
+        for part in pivot_parts {
+            let Some(table) = zip.text(&part) else { continue };
+            let prels = rels_of(&mut zip, &part);
+            let Some(cache_path) = prels.values().find(|(k, _, _)| k == "pivotCacheDefinition").map(|(_, t, _)| t.clone()) else { continue };
+            let Some(cache) = zip.text(&cache_path) else { continue };
+            n_pivot += 1;
+            if let Some(p) = features::read_pivot(&table, &cache, n_pivot) {
+                sheet.pivots.push(p);
+            }
+        }
         sheets.push(Arc::new(sheet));
     }
     if sheets.is_empty() {
@@ -990,5 +1043,6 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         }
     }
     let active = active.min(sheets.len() - 1);
-    Ok(Loaded { doc: Doc { sheets, names, props, active }, styles })
+    let protection = child(wb_root, "workbookProtection").and_then(features::read_book_protection);
+    Ok(Loaded { doc: Doc { sheets, names, props, active, protection }, styles })
 }

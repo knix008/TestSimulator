@@ -32,7 +32,7 @@ This tutorial is hands-on practice with each of MyOmniDocs's four editors. Follo
 
 ![Saving as PDF from the preview of the print window](images/en/tutorial-doc-3.png)
 
-1. Press Ctrl+S and choose a name and a format: `.mdoc` keeps everything; `.docx` or `.hwpx` is for sharing with other programs.
+1. Press Ctrl+S and choose a name and a format: `.odocx` keeps everything; `.docx` or `.hwpx` is for sharing with other programs.
 2. Choose **File → Print…** (Ctrl+P). Check the pages in the preview on the right, and set **Page numbers** to **Bottom, center** on the left.
 3. Choose saving as PDF as the printer and press **Print**.
 

@@ -14,6 +14,7 @@ import { t, getLanguage } from '../i18n.js';
 export const SHEET_FORMATS = [
   { id: 'xlsx', name: 'Spreadsheet (.xlsx)', key: 'format.xlsx', extensions: ['xlsx'] },
   { id: 'ods', name: 'OpenDocument Spreadsheet (.ods)', key: 'format.ods', extensions: ['ods'] },
+  { id: 'xls', name: 'Spreadsheet 97-2003 (.xls)', key: 'format.xls', extensions: ['xls'] },
   { id: 'csv', name: 'CSV (.csv)', key: 'format.csv', extensions: ['csv'] },
   { id: 'tsv', name: 'TSV (.tsv)', key: 'format.tsv', extensions: ['tsv'] },
   { id: 'html', name: 'HTML (.html)', key: 'format.html', extensions: ['html'] },
@@ -220,6 +221,29 @@ export function sheetKind(app) {
     'sh.freezeCol': C('sheet.freezeCol', 'shFreezeCol', () => ed().apply('freeze', [{ op: 'freeze', sheet: S(), rows: 0, cols: 1 }])),
     'sh.unfreeze': C('sheet.unfreeze', 'shUnfreeze', () => ed().apply('freeze', [{ op: 'freeze', sheet: S(), rows: 0, cols: 0 }]), { enabled: () => has() && Boolean(ed().sheet.freeze?.rows || ed().sheet.freeze?.cols) }),
     'sh.gridlines': C('sheet.gridlines', 'grid', () => ed().apply('gridlines', [{ op: 'gridlines', sheet: S(), show: ed().sheet.gridlines === false }]), { checked: () => has() && ed().sheet.gridlines !== false }),
+    // pivot tables, sparklines, what-if analysis, outline, protection
+    'sh.pivot': C('sheet.pivot', 'shPivot', () => pivotDialog()),
+    'sh.pivotEdit': C('sheet.pivotEdit', 'shPivotEdit', () => pivotDialog(pivotAt()), { enabled: () => has() && Boolean(pivotAt()) }),
+    'sh.pivotRefresh': C('sheet.pivotRefresh', 'shPivotRefresh', () => { const p = pivotAt() ?? (ed().sheet.pivots ?? [])[0]; if (p) ed().apply('refreshPivot', [{ op: 'refreshPivot', sheet: S(), id: p.id }]); }, { enabled: () => has() && Boolean((ed().sheet.pivots ?? []).length) }),
+    'sh.pivotRefreshAll': C('sheet.pivotRefreshAll', 'shPivotRefreshAll', () => ed().apply('refreshPivot', [{ op: 'refreshPivot' }]), { enabled: () => has() && ed().book.sheets.some((s) => (s.pivots ?? []).length) }),
+    'sh.pivotDelete': C('sheet.pivotDelete', 'shPivotDelete', () => { const p = pivotAt(); if (p) ed().apply('pivotDelete', [{ op: 'pivot', sheet: S(), id: p.id, pivot: null }]); }, { enabled: () => has() && Boolean(pivotAt()) }),
+    'sh.sparkLine': C('sheet.sparkLine', 'shSparkLine', () => sparklineDialog('line')),
+    'sh.sparkColumn': C('sheet.sparkColumn', 'shSparkColumn', () => sparklineDialog('column')),
+    'sh.sparkWinLoss': C('sheet.sparkWinLoss', 'shSparkWinLoss', () => sparklineDialog('winLoss')),
+    'sh.sparkClear': C('sheet.sparkClear', 'shSparkClear', () => clearSparklines(), { enabled: () => has() && sparksIn(ed().range).length > 0 }),
+    'sh.goalSeek': C('sheet.goalSeek', 'shGoalSeek', () => goalSeekDialog()),
+    'sh.scenarios': C('sheet.scenarios', 'shScenario', () => scenarioManager()),
+    'sh.dataTable': C('sheet.dataTable', 'shDataTable', () => dataTableDialog()),
+    'sh.group': C('sheet.group', 'shGroup', () => groupLines(true)),
+    'sh.ungroup': C('sheet.ungroup', 'shUngroup', () => groupLines(false)),
+    'sh.hideDetail': C('sheet.hideDetail', 'shHideDetail', () => detail(true), { enabled: () => has() && hasOutline() }),
+    'sh.showDetail': C('sheet.showDetail', 'shShowDetail', () => detail(false), { enabled: () => has() && hasOutline() }),
+    'sh.clearOutline': C('sheet.clearOutline', 'shClearOutline', () => ed().apply('clearOutline', [{ op: 'clearOutline', sheet: S() }]), { enabled: () => has() && hasOutline() }),
+    'sh.subtotal': C('sheet.subtotal', 'shSubtotal', () => subtotalDialog()),
+    'sh.removeSubtotals': C('sheet.removeSubtotals', 'shSubtotalRemove', () => { const e = ed(); let range = e.range; if (range.r1 === range.r2) range = currentRegion(e, range.r1, range.c1); e.apply('removeSubtotals', [{ op: 'removeSubtotals', sheet: S(), range }]); }),
+    'sh.protectSheet': C('sheet.protectSheet', 'shProtectSheet', () => protectSheet(), { checked: () => has() && Boolean(ed().sheet.protection) }),
+    'sh.protectBook': C('sheet.protectBook', 'shProtectBook', () => protectBook(), { checked: () => has() && Boolean(ed().book.protection) }),
+    'sh.lockCells': C('sheet.lockCells', 'shLockCell', () => { const e = ed(); e.styleSelection('locked', { locked: e.activeStyle().locked === false ? null : false }); }, { checked: () => has() && ed().activeStyle().locked !== false }),
   };
 
   // ───────────────────────── small actions
@@ -394,6 +418,9 @@ export function sheetKind(app) {
       formRow('tableBorders', t('sheet.fmt.borderPreset'), `<select data-fc="border">${opt('', t('sheet.fmt.keepBorder'), '')}${BORDER_PRESETS.map(([id]) => opt(id, t(`sheet.border.${id}`), '')).join('')}</select>`),
       formRow('lineWeight', t('sheet.fmt.borderStyle'), `<select data-fc="borderStyle">${['thin', 'medium', 'thick', 'dashed', 'dotted', 'double', 'hair'].map((id) => opt(id, t(`sheet.line.${id}`), 'thin')).join('')}</select>`),
       formRow('lineColor', t('sheet.fmt.borderColor'), '<input type="color" data-fc="borderColor" value="#000000"/>'),
+      `<h4 class="dialog-section" ${focus === 'protection' ? 'data-focus' : ''}>${icon('shLockCell')}${escapeHtml(t('sheet.fmt.protection'))}</h4>`,
+      formRow('shLockCell', t('sheet.fmt.locked'), `<label class="switch-wrap"><input type="checkbox" data-fc="locked" ${st.locked === false ? '' : 'checked'}/><span class="switch"></span></label>`),
+      formRow('eye', t('sheet.fmt.hidden'), `<label class="switch-wrap"><input type="checkbox" data-fc="hidden" ${st.hidden ? 'checked' : ''}/><span class="switch"></span></label>`),
     ];
     const v = await bodyDialog({
       title: t('sheet.formatCells'), glyph: 'shFormatCells', width: 560, body: `<div class="fc-dialog">${formRows(rows, 140)}</div>`,
@@ -421,6 +448,8 @@ export function sheetKind(app) {
             bold: get('bold').checked || null, italic: get('italic').checked || null, underline: get('underline').checked || null, strike: get('strike').checked || null,
             color: get('color').value !== '#000000' ? get('color').value : null,
             fill: get('hasFill').checked ? get('fill').value : null,
+            locked: get('locked').checked ? null : false,
+            hidden: get('hidden').checked || null,
           },
           border: get('border').value, borderStyle: get('borderStyle').value, borderColor: get('borderColor').value,
         };
@@ -616,6 +645,325 @@ export function sheetKind(app) {
     void v;
   }
 
+  // ───────────────────────── pivot tables, sparklines, what-if, outline, protection
+
+  /** The pivot table under the active cell (or `r`, `c`). */
+  function pivotAt(r = ed()?.sel.active.r, c = ed()?.sel.active.c) {
+    const e = ed();
+    return e ? (e.sheet.pivots ?? []).find((p) => p.range && r >= p.range.r1 && r <= p.range.r2 && c >= p.range.c1 && c <= p.range.c2) ?? null : null;
+  }
+  /** Sparklines whose cells are in `range`: [{ group, gi, ii, item }]. */
+  function sparksIn(range) {
+    const out = [];
+    (ed()?.sheet.sparklines ?? []).forEach((g, gi) => g.items.forEach((item, ii) => { if (range && item.r >= range.r1 && item.r <= range.r2 && item.c >= range.c1 && item.c <= range.c2) out.push({ group: g, gi, ii, item }); }));
+    return out;
+  }
+  const hasOutline = () => Object.keys(ed().sheet.rowLevels ?? {}).length > 0 || Object.keys(ed().sheet.colLevels ?? {}).length > 0;
+  const PIVOT_FUNCS = ['sum', 'count', 'average', 'min', 'max', 'product'];
+  const SUBTOTAL_FUNCS = ['sum', 'count', 'average', 'max', 'min', 'product', 'countNums', 'stdev', 'var'];
+  const fieldsOf = (source) => app.core('sheet.pivotFields', { id: ed().id, sheet: S(), source });
+
+  async function pivotDialog(existing = null) {
+    const e = ed();
+    let range = e.range;
+    if (!existing && range.r1 === range.r2 && range.c1 === range.c2) range = currentRegion(e, range.r1, range.c1);
+    const source = existing?.source ?? `${e.quotedSheet()}!${rangeName(range)}`;
+    const roles = {}; const funcs = {}; const items = {};
+    if (existing) {
+      for (const f of existing.rows ?? []) roles[f] = 'rows';
+      for (const f of existing.cols ?? []) roles[f] = 'cols';
+      for (const f of existing.filters ?? []) { if (!roles[f.field]) roles[f.field] = 'filter'; items[f.field] = f.items?.length === 1 ? f.items[0] : ''; }
+      for (const v of existing.values ?? []) { if (!roles[v.field]) roles[v.field] = 'values'; funcs[v.field] = v.func ?? 'sum'; }
+    }
+    let info = await fieldsOf(source).catch(() => ({ fields: [], items: [] }));
+    const roleOpts = (cur) => ['', 'rows', 'cols', 'values', 'filter'].map((id) => opt(id, t(`sheet.pv.role.${id || 'none'}`), cur ?? '')).join('');
+    const fieldRows = () => (info.fields.length
+      ? info.fields.map((f, i) => formRow('tag', f, `<select data-pv-role="${i}">${roleOpts(roles[f])}</select><select data-pv-func="${i}">${PIVOT_FUNCS.map((id) => opt(id, t(`sheet.fn.${id}`), funcs[f] ?? 'sum')).join('')}</select><select data-pv-item="${i}">${opt('', t('sheet.pv.all'), items[f] ?? '')}${(info.items[i] ?? []).slice(0, 200).map((it) => opt(it, it || t('sheet.blanks'), items[f] ?? '')).join('')}</select>`)).join('')
+      : `<p class="muted">${escapeHtml(t('sheet.pv.noFields'))}</p>`);
+    const sync = (box) => box.querySelectorAll('[data-pv-role]').forEach((el) => {
+      const i = el.dataset.pvRole;
+      box.querySelector(`[data-pv-func="${i}"]`).disabled = el.value !== 'values';
+      box.querySelector(`[data-pv-item="${i}"]`).disabled = el.value !== 'filter';
+    });
+    const near = `${colName(Math.min(MAX_COLS - 1, range.c2 + 2))}${range.r1 + 1}`;
+    const v = await bodyDialog({
+      title: t(existing ? 'sheet.pivotEdit' : 'sheet.pivot'), glyph: existing ? 'shPivotEdit' : 'shPivot', width: 640,
+      body: `<div class="pv-dialog">${formRows([
+        formRow('table', t('sheet.pv.source'), `<input type="text" data-pv="source" value="${escapeHtml(source)}" spellcheck="false"/>`),
+        existing ? '' : formRow('pageAdd', t('sheet.pv.place'), `<select data-pv="place">${opt('new', t('sheet.pv.newSheet'), 'new')}${opt('here', t('sheet.pv.thisSheet'), 'new')}</select><input type="text" data-pv="at" value="${near}" spellcheck="false"/>`),
+        formRow('shSubtotal', t('sheet.pv.subtotals'), `<label class="switch-wrap"><input type="checkbox" data-pv="subtotals" ${existing?.subtotals === false ? '' : 'checked'}/><span class="switch"></span></label>`),
+        formRow('shSum', t('sheet.pv.grandTotals'), `<label class="switch-wrap"><input type="checkbox" data-pv="totals" ${existing && existing.colTotals === false ? '' : 'checked'}/><span class="switch"></span></label>`),
+      ], 150)}<h4 class="dialog-section">${icon('list')}${escapeHtml(t('sheet.pv.fields'))}</h4><div class="pv-fields form-rows" style="--label-col:150px">${fieldRows()}</div></div>`,
+      onMount: (box) => {
+        sync(box);
+        box.addEventListener('change', async (ev) => {
+          if (ev.target.matches('[data-pv="source"]')) {
+            info = await fieldsOf(ev.target.value).catch(() => ({ fields: [], items: [] }));
+            box.querySelector('.pv-fields').innerHTML = fieldRows();
+          }
+          sync(box);
+        });
+      },
+      read: (box) => {
+        const p = { source: box.querySelector('[data-pv="source"]').value.trim(), rows: [], cols: [], values: [], filters: [], subtotals: box.querySelector('[data-pv="subtotals"]').checked };
+        p.rowTotals = box.querySelector('[data-pv="totals"]').checked;
+        p.colTotals = p.rowTotals;
+        info.fields.forEach((f, i) => {
+          const role = box.querySelector(`[data-pv-role="${i}"]`)?.value;
+          if (role === 'rows' || role === 'cols') p[role].push(f);
+          if (role === 'values') p.values.push({ field: f, func: box.querySelector(`[data-pv-func="${i}"]`).value });
+          if (role === 'filter') { const item = box.querySelector(`[data-pv-item="${i}"]`).value; p.filters.push({ field: f, items: item ? [item] : null }); }
+        });
+        if (!p.values.length && !p.rows.length && !p.cols.length) { app.notify('warning', t('sheet.pv.pickField')); return null; }
+        const place = box.querySelector('[data-pv="place"]')?.value ?? 'here';
+        const at = parseRange(box.querySelector('[data-pv="at"]')?.value ?? '') ?? { r1: 0, c1: 0 };
+        return { pivot: p, place, at };
+      },
+    });
+    if (!v) return;
+    if (existing) { await e.apply('pivotEdit', [{ op: 'pivot', sheet: S(), id: existing.id, pivot: { ...existing, ...v.pivot, range: null } }]); return; }
+    if (v.place === 'new') {
+      const at = S() + 1;
+      await e.apply('pivot', [{ op: 'addSheet', at }, { op: 'pivot', sheet: at, id: '', pivot: { ...v.pivot, r: 2, c: 0 } }]);
+      if (e.sheetIndex === at) e.select(2, 0);
+    } else await e.apply('pivot', [{ op: 'pivot', sheet: S(), id: '', pivot: { ...v.pivot, r: v.at.r1, c: v.at.c1 } }]);
+  }
+
+  async function sparklineDialog(kind) {
+    const e = ed();
+    let range = e.range;
+    if (range.r1 === range.r2 && range.c1 === range.c2) range = currentRegion(e, range.r1, range.c1);
+    const next = Math.min(MAX_COLS - 1, range.c2 + 1);
+    const glyph = { line: 'shSparkLine', column: 'shSparkColumn', winLoss: 'shSparkWinLoss' }[kind];
+    const v = await formDialog({
+      title: t({ line: 'sheet.sparkLine', column: 'sheet.sparkColumn', winLoss: 'sheet.sparkWinLoss' }[kind]), icon: glyph,
+      fields: [
+        { id: 'data', label: t('sheet.spark.data'), icon: 'table', value: rangeName(range), autofocus: true },
+        { id: 'location', label: t('sheet.spark.location'), icon: 'goTo', value: rangeName({ r1: range.r1, c1: next, r2: range.r2, c2: next }) },
+      ],
+    });
+    if (!v) return;
+    const data = parseRange(v.data.split('!').pop());
+    const loc = parseRange(v.location);
+    const prefix = v.data.includes('!') ? `${v.data.slice(0, v.data.lastIndexOf('!'))}!` : '';
+    if (!data || !loc) { app.notify('warning', t('sheet.spark.bad')); return; }
+    const items = [];
+    const n = Math.max(loc.r2 - loc.r1, loc.c2 - loc.c1) + 1;
+    if (n === 1) items.push({ r: loc.r1, c: loc.c1, data: prefix + rangeName(data) });
+    else if (loc.c1 === loc.c2 && data.r2 - data.r1 + 1 === n) for (let i = 0; i < n; i += 1) items.push({ r: loc.r1 + i, c: loc.c1, data: prefix + rangeName({ ...data, r1: data.r1 + i, r2: data.r1 + i }) });
+    else if (loc.r1 === loc.r2 && data.c2 - data.c1 + 1 === n) for (let i = 0; i < n; i += 1) items.push({ r: loc.r1, c: loc.c1 + i, data: prefix + rangeName({ ...data, c1: data.c1 + i, c2: data.c1 + i }) });
+    else { app.notify('warning', t('sheet.spark.bad')); return; }
+    await e.apply('sparkline', [{ op: 'sparkline', sheet: S(), group: { type: kind, items, markers: false, high: kind !== 'winLoss', low: false, negative: kind !== 'line' } }]);
+  }
+
+  function clearSparklines() {
+    const e = ed();
+    const groups = new Map();
+    for (const h of sparksIn(e.range)) { if (!groups.has(h.gi)) groups.set(h.gi, []); groups.get(h.gi).push(h.ii); }
+    const ops = [...groups].sort((a, b) => b[0] - a[0]).map(([gi, iis]) => {
+      const g = e.sheet.sparklines[gi];
+      const left = g.items.filter((_, ii) => !iis.includes(ii));
+      return { op: 'sparkline', sheet: S(), index: gi, group: left.length ? { ...g, items: left } : null };
+    });
+    if (ops.length) e.apply('sparkClear', ops);
+  }
+
+  /** Changes one setting of the sparkline group under the active cell. */
+  function sparkSetting(patch) {
+    const e = ed();
+    const hit = sparksIn({ r1: e.sel.active.r, c1: e.sel.active.c, r2: e.sel.active.r, c2: e.sel.active.c })[0];
+    if (hit) e.apply('sparkline', [{ op: 'sparkline', sheet: S(), index: hit.gi, group: { ...hit.group, ...patch } }]);
+  }
+
+  async function goalSeekDialog() {
+    const e = ed();
+    const v = await formDialog({
+      title: t('sheet.goalSeek'), icon: 'shGoalSeek',
+      fields: [
+        { id: 'set', label: t('sheet.gs.set'), icon: 'shFunction', value: cellName(e.sel.active.r, e.sel.active.c), autofocus: true },
+        { id: 'to', label: t('sheet.gs.to'), icon: 'shGoalSeek', value: '' },
+        { id: 'change', label: t('sheet.gs.change'), icon: 'edit', value: '' },
+      ],
+    });
+    if (!v) return;
+    try {
+      const res = await app.core('sheet.goalSeek', { id: e.id, sheet: S(), set: v.set.trim(), to: v.to.trim(), change: v.change.trim() });
+      const at = parseRange(v.change.trim());
+      await e.apply('goalSeek', [{ op: 'set', sheet: S(), r: at.r1, c: at.c1, input: String(res.value) }]);
+      app.notify(res.ok ? 'success' : 'warning', t(res.ok ? 'sheet.gs.found' : 'sheet.gs.notFound', { value: fmtNumber(res.value), result: fmtNumber(res.result) }));
+    } catch (error) {
+      const message = String(error?.message ?? error);
+      app.notify('warning', message.startsWith('invalid:') ? message.slice(8).trim() : message);
+    }
+  }
+
+  /** The scenario manager: the list, then what is chosen (show, add, edit, delete, summary). */
+  async function scenarioManager() {
+    for (;;) {
+      const e = ed();
+      const list = e.sheet.scenarios ?? [];
+      let action = null;
+      await bodyDialog({
+        title: t('sheet.scenarios'), glyph: 'shScenario', width: 560, ok: t('action.close'),
+        body: `<div class="names-list sc-list">${list.length ? list.map((s, i) => `<div class="names-row"><b>${escapeHtml(s.name)}</b><code>${escapeHtml((s.cells ?? []).map((a) => cellName(a.r, a.c)).join(', '))}</code><button type="button" class="icon-button" data-sc="show:${i}" title="${escapeHtml(t('sheet.sc.show'))}" aria-label="${escapeHtml(t('sheet.sc.show'))}">${icon('eye')}</button><button type="button" class="icon-button" data-sc="edit:${i}" title="${escapeHtml(t('sheet.sc.edit'))}" aria-label="${escapeHtml(t('sheet.sc.edit'))}">${icon('edit')}</button><button type="button" class="icon-button" data-sc="delete:${i}" title="${escapeHtml(t('action.delete'))}" aria-label="${escapeHtml(t('action.delete'))}">${icon('trash')}</button></div>`).join('') : `<p class="muted">${escapeHtml(t('sheet.sc.none'))}</p>`}</div>
+          <div class="insp-buttons sc-actions"><button type="button" class="insp-button" data-sc="add">${icon('plus')}<span>${escapeHtml(t('sheet.sc.add'))}</span></button>${list.length ? `<button type="button" class="insp-button" data-sc="summary">${icon('docProps')}<span>${escapeHtml(t('sheet.sc.summary'))}</span></button>` : ''}</div>`,
+        onMount: (box) => box.addEventListener('click', (ev) => {
+          const b = ev.target.closest('[data-sc]');
+          if (!b) return;
+          action = b.dataset.sc;
+          box.closest('.popup, .dialog')?.querySelector('[data-dialog-button="ok"]')?.click();
+        }),
+        read: () => true,
+      });
+      if (!action) return;
+      const [kind, arg] = action.split(':');
+      const i = Number(arg);
+      if (kind === 'show') await e.apply('showScenario', [{ op: 'showScenario', sheet: S(), index: i }]);
+      else if (kind === 'delete') await e.apply('scenario', [{ op: 'scenario', sheet: S(), index: i, scenario: null }]);
+      else if (kind === 'summary') {
+        const r = await formDialog({ title: t('sheet.sc.summary'), icon: 'docProps', fields: [{ id: 'results', label: t('sheet.sc.results'), icon: 'shFunction', value: cellName(e.sel.active.r, e.sel.active.c), autofocus: true }] });
+        if (r) await e.apply('scenarioSummary', [{ op: 'scenarioSummary', sheet: S(), results: r.results }]);
+        return;
+      } else {
+        const cur = kind === 'edit' ? list[i] : null;
+        const cellsText = cur ? cur.cells.map((a) => cellName(a.r, a.c)).join(',') : rangeName(e.range);
+        const f = await formDialog({
+          title: t(cur ? 'sheet.sc.edit' : 'sheet.sc.add'), icon: 'shScenario',
+          fields: [
+            { id: 'name', label: t('sheet.sc.name'), icon: 'tag', value: cur?.name ?? '', autofocus: true },
+            { id: 'cells', label: t('sheet.sc.cells'), icon: 'goTo', value: cellsText },
+            { id: 'values', label: t('sheet.sc.values'), icon: 'edit', value: cur ? cur.values.join(', ') : '', placeholder: t('sheet.dv.valuesTip') },
+            { id: 'comment', label: t('sheet.sc.comment'), icon: 'comment', value: cur?.comment ?? '' },
+          ],
+        });
+        if (f) {
+          const cells = [];
+          for (const part of f.cells.split(/[,;]/)) { const g = parseRange(part.trim()); if (g) for (let r = g.r1; r <= g.r2 && cells.length < 32; r += 1) for (let c = g.c1; c <= g.c2 && cells.length < 32; c += 1) cells.push({ r, c }); }
+          const typed = f.values.split(',').map((s) => s.trim());
+          const values = cells.map((a, k) => (typed[k] ? typed[k] : e.cell(a.r, a.c)?.i ?? ''));
+          await e.apply('scenario', [{ op: 'scenario', sheet: S(), index: cur ? i : null, scenario: { name: f.name, comment: f.comment, cells, values } }]);
+        }
+      }
+    }
+  }
+
+  async function dataTableDialog() {
+    const e = ed();
+    const range = e.range;
+    const v = await formDialog({
+      title: t('sheet.dataTable'), icon: 'shDataTable', note: t('sheet.dt.note', { range: rangeName(range) }),
+      fields: [
+        { id: 'rowInput', label: t('sheet.dt.row'), icon: 'shFreezeRow', value: '', autofocus: true },
+        { id: 'colInput', label: t('sheet.dt.col'), icon: 'shFreezeCol', value: '' },
+      ],
+    });
+    if (!v) return;
+    const op = { op: 'dataTable', sheet: S(), range };
+    if (v.rowInput.trim()) op.rowInput = v.rowInput.trim();
+    if (v.colInput.trim()) op.colInput = v.colInput.trim();
+    await e.apply('dataTable', [op]);
+  }
+
+  async function groupLines(group) {
+    const e = ed();
+    // The raw selection: e.range clips whole rows / columns to the used area.
+    const range = e.sel.ranges[0];
+    let axis = range.c1 === 0 && range.c2 >= MAX_COLS - 1 ? 'rows' : range.r1 === 0 && range.r2 >= MAX_ROWS - 1 ? 'cols' : null;
+    if (!axis) {
+      const v = await formDialog({ title: t(group ? 'sheet.group' : 'sheet.ungroup'), icon: group ? 'shGroup' : 'shUngroup', fields: [{ id: 'axis', label: t('sheet.ol.what'), icon: group ? 'shGroup' : 'shUngroup', type: 'select', value: 'rows', options: [['rows', t('sheet.ol.rows')], ['cols', t('sheet.ol.cols')]] }] });
+      if (!v) return;
+      axis = v.axis;
+    }
+    const from = axis === 'rows' ? range.r1 : range.c1;
+    const to = axis === 'rows' ? range.r2 : range.c2;
+    await e.apply(group ? 'group' : 'ungroup', [{ op: group ? 'group' : 'ungroup', sheet: S(), axis, from, to }]);
+  }
+
+  /** Hides or shows the group the active cell is in (rows first, then columns). */
+  function detail(hide) {
+    const e = ed();
+    const { r, c } = e.sel.active;
+    const lv = (levels, i) => Number(levels?.[i] ?? 0);
+    const s = e.sheet;
+    const near = (levels, i) => lv(levels, i) > 0 || lv(levels, i - 1) > lv(levels, i) || lv(levels, i + 1) > lv(levels, i);
+    const axis = near(s.rowLevels, r) ? 'rows' : near(s.colLevels, c) ? 'cols' : null;
+    if (!axis) { app.notify('info', t('sheet.ol.none')); return; }
+    e.apply(hide ? 'hideDetail' : 'showDetail', [{ op: 'outlineCollapse', sheet: S(), axis, at: axis === 'rows' ? r : c, collapsed: hide }]);
+  }
+
+  async function subtotalDialog() {
+    const e = ed();
+    let range = e.range;
+    if (range.r1 === range.r2) range = currentRegion(e, range.r1, range.c1);
+    const cols = [];
+    for (let c = range.c1; c <= range.c2; c += 1) cols.push([c, e.cell(range.r1, c)?.d || `${t('sheet.column')} ${colName(c)}`]);
+    const lastNum = [...cols].reverse().find(([c]) => e.cell(range.r1 + 1, c)?.k === 'n')?.[0] ?? range.c2;
+    const v = await bodyDialog({
+      title: t('sheet.subtotal'), glyph: 'shSubtotal', width: 520,
+      body: formRows([
+        formRow('table', t('sheet.range'), `<code>${rangeName(range)}</code>`),
+        formRow('sortRows', t('sheet.st.groupBy'), `<select data-st="by">${cols.map(([c, label]) => opt(c, label, range.c1)).join('')}</select>`),
+        formRow('shFunction', t('sheet.st.func'), `<select data-st="func">${SUBTOTAL_FUNCS.map((id) => opt(id, t(`sheet.fn.${id}`), 'sum')).join('')}</select>`),
+        formRow('columns', t('sheet.st.cols'), `<span class="check-list">${cols.map(([c, label]) => `<label class="check-chip"><input type="checkbox" data-st-col="${c}" ${c === lastNum ? 'checked' : ''}/>${escapeHtml(label)}</label>`).join('')}</span>`),
+        formRow('refresh', t('sheet.st.replace'), '<label class="switch-wrap"><input type="checkbox" data-st="replace" checked/><span class="switch"></span></label>'),
+      ]),
+      read: (box) => {
+        const picked = [...box.querySelectorAll('[data-st-col]:checked')].map((el) => Number(el.dataset.stCol));
+        return picked.length ? { groupBy: Number(box.querySelector('[data-st="by"]').value), func: box.querySelector('[data-st="func"]').value, cols: picked, replace: box.querySelector('[data-st="replace"]').checked } : null;
+      },
+    });
+    if (v) await e.apply('subtotal', [{ op: 'subtotal', sheet: S(), range, ...v }]);
+  }
+
+  const ALLOW = ['selectLocked', 'selectUnlocked', 'formatCells', 'formatColumns', 'formatRows', 'insertColumns', 'insertRows', 'insertHyperlinks', 'deleteColumns', 'deleteRows', 'sort', 'autoFilter', 'pivotTables', 'objects', 'scenarios'];
+  const hasPassword = (p) => Boolean(p?.password && (p.password.hash || p.password.hashValue));
+
+  async function protectSheet() {
+    const e = ed();
+    const p = e.sheet.protection;
+    if (p) {
+      let password = '';
+      if (hasPassword(p)) {
+        const v = await formDialog({ title: t('sheet.unprotectSheet'), icon: 'shProtectSheet', fields: [{ id: 'password', label: t('sheet.pr.password'), icon: 'lock', type: 'password', value: '', autofocus: true }] });
+        if (!v) return;
+        password = v.password;
+      }
+      await e.apply('unprotectSheet', [{ op: 'unprotectSheet', sheet: S(), password }]);
+      return;
+    }
+    const v = await bodyDialog({
+      title: t('sheet.protectSheet'), glyph: 'shProtectSheet', width: 520,
+      body: `${formRows([formRow('lock', t('sheet.pr.password'), '<input type="password" data-pr="password" value="" autocomplete="new-password" autofocus/>'), formRow('lock', t('sheet.pr.confirm'), '<input type="password" data-pr="confirm" value="" autocomplete="new-password"/>')])}<h4 class="dialog-section">${icon('check')}${escapeHtml(t('sheet.pr.allow'))}</h4><div class="check-list pr-allow">${ALLOW.map((k) => `<label class="check-row"><input type="checkbox" data-pr-allow="${k}" ${k.startsWith('select') ? 'checked' : ''}/><span>${escapeHtml(t(`sheet.pr.${k}`))}</span></label>`).join('')}</div>`,
+      read: (box) => {
+        const pw = box.querySelector('[data-pr="password"]').value;
+        if (pw !== box.querySelector('[data-pr="confirm"]').value) { app.notify('warning', t('sheet.pr.mismatch')); return null; }
+        const allow = {};
+        for (const el of box.querySelectorAll('[data-pr-allow]')) allow[el.dataset.prAllow] = el.checked;
+        return { password: pw, allow };
+      },
+    });
+    if (v) await e.apply('protectSheet', [{ op: 'protectSheet', sheet: S(), password: v.password, allow: v.allow }]);
+  }
+
+  async function protectBook() {
+    const e = ed();
+    const p = e.book.protection;
+    if (p) {
+      let password = '';
+      if (hasPassword(p)) {
+        const v = await formDialog({ title: t('sheet.unprotectBook'), icon: 'shProtectBook', fields: [{ id: 'password', label: t('sheet.pr.password'), icon: 'lock', type: 'password', value: '', autofocus: true }] });
+        if (!v) return;
+        password = v.password;
+      }
+      await e.apply('unprotectBook', [{ op: 'unprotectBook', password }]);
+      return;
+    }
+    const v = await formDialog({ title: t('sheet.protectBook'), icon: 'shProtectBook', note: t('sheet.pr.bookNote'), fields: [{ id: 'password', label: t('sheet.pr.password'), icon: 'lock', type: 'password', value: '', autofocus: true }, { id: 'confirm', label: t('sheet.pr.confirm'), icon: 'lock', type: 'password', value: '' }] });
+    if (!v) return;
+    if (v.password !== v.confirm) { app.notify('warning', t('sheet.pr.mismatch')); return; }
+    await e.apply('protectBook', [{ op: 'protectBook', password: v.password, structure: true }]);
+  }
+
   // ───────────────────────── menus
 
   function menus(menuItems) {
@@ -628,7 +976,9 @@ export function sheetKind(app) {
         ...menuItems(['sep', 'sh.insertCells', 'sh.deleteCells', 'sep', 'selectAll', 'find', 'replace', 'sh.goTo', 'sep', 'settings']),
       ],
       insert: [
-        ...menuItems(['sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sep', 'sh.insertSheet', 'sep', 'sh.chart', 'sh.picture', 'sep', 'sh.comment', 'sh.link', 'sep', 'sh.insertFunction', 'sh.insertDate', 'sh.insertTime']),
+        ...menuItems(['sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sep', 'sh.insertSheet', 'sep', 'sh.pivot', 'sh.chart', 'sh.picture']),
+        { label: t('sheet.sparklines'), icon: 'shSparkLine', items: menuItems(['sh.sparkLine', 'sh.sparkColumn', 'sh.sparkWinLoss', 'sep', 'sh.sparkClear']) },
+        ...menuItems(['sep', 'sh.comment', 'sh.link', 'sep', 'sh.insertFunction', 'sh.insertDate', 'sh.insertTime']),
       ],
       format: [
         ...menuItems(['sh.formatCells', 'sep']),
@@ -643,7 +993,14 @@ export function sheetKind(app) {
         'sep', { label: t('sheet.conditional'), icon: 'shConditional', disabled: !e, run: () => app.run('sh.conditional') },
         ...menuItems(['sh.formatPainter', 'sh.clearFormats']),
       ],
-      data: menuItems(['sh.sortAsc', 'sh.sortDesc', 'sh.sortCustom', 'sep', 'sh.filter', 'sh.clearFilter', 'sep', 'sh.removeDuplicates', 'sh.textToColumns', 'sep', 'sh.validation', 'sh.clearValidation', 'sep', 'sh.names', 'sh.defineName']),
+      data: [
+        ...menuItems(['sh.sortAsc', 'sh.sortDesc', 'sh.sortCustom', 'sep', 'sh.filter', 'sh.clearFilter', 'sep', 'sh.removeDuplicates', 'sh.textToColumns', 'sep', 'sh.validation', 'sh.clearValidation', 'sep']),
+        { label: t('sheet.pivotMenu'), icon: 'shPivot', items: menuItems(['sh.pivot', 'sh.pivotEdit', 'sh.pivotRefresh', 'sh.pivotRefreshAll', 'sep', 'sh.pivotDelete']) },
+        { label: t('sheet.whatIf'), icon: 'shGoalSeek', items: menuItems(['sh.goalSeek', 'sh.scenarios', 'sh.dataTable']) },
+        { label: t('sheet.outline'), icon: 'shGroup', items: menuItems(['sh.group', 'sh.ungroup', 'sep', 'sh.hideDetail', 'sh.showDetail', 'sh.clearOutline', 'sep', 'sh.subtotal', 'sh.removeSubtotals']) },
+        { label: t('sheet.protection'), icon: 'shProtectSheet', items: menuItems(['sh.protectSheet', 'sh.protectBook', 'sep', 'sh.lockCells']) },
+        ...menuItems(['sep', 'sh.names', 'sh.defineName']),
+      ],
       formulas: [
         ...menuItems(['sh.insertFunction', 'sep', 'sh.autoSum', 'sh.autoAverage', 'sh.autoCount', 'sh.autoMax', 'sh.autoMin', 'sep']),
         ...FUNCTION_CATEGORIES.map(fnMenu),
@@ -672,6 +1029,9 @@ export function sheetKind(app) {
       items.push(...app.menuItems(['sh.clearContents']));
     }
     items.push('sep', { label: t('sheet.sort'), icon: 'sort', items: app.menuItems(['sh.sortAsc', 'sh.sortDesc', 'sh.sortCustom']) }, ...app.menuItems(['sh.filter', 'sep', 'sh.comment', 'sh.link', 'sep', 'sh.formatCells', 'sh.conditional']));
+    if (pivotAt()) items.push('sep', ...app.menuItems(['sh.pivotEdit', 'sh.pivotRefresh', 'sh.pivotDelete']));
+    if (sparksIn(e.range).length) items.push('sep', ...app.menuItems(['sh.sparkClear']));
+    if (wholeRows || wholeCols) items.push('sep', ...app.menuItems(['sh.group', 'sh.ungroup']));
     const cell = e.cell(e.sel.active.r, e.sel.active.c);
     if (cell?.link) items.push({ label: t('sheet.openLink'), icon: 'hyperlink', run: () => app.openLink(cell.link) });
     const list = (e.sheet.validation ?? []).find((v) => v.type === 'list' && v.range && e.sel.active.r >= v.range.r1 && e.sel.active.r <= v.range.r2 && e.sel.active.c >= v.range.c1 && e.sel.active.c <= v.range.c2);
@@ -795,7 +1155,58 @@ export function sheetKind(app) {
   // ───────────────────────── panels
 
   const LEFT_TABS = () => [['functions', 'shFunction', t('sheet.panel.functions')], ['names', 'tag', t('sheet.panel.names')], ['sheets', 'pagesPanel', t('sheet.panel.sheets')]];
-  const RIGHT_TABS = () => [['format', 'shFormatCells', t('sheet.panel.format')], ['object', 'chartIcon', t('sheet.panel.object')], ['sheet', 'docProps', t('sheet.panel.sheet')]];
+  const RIGHT_TABS = () => [['format', 'shFormatCells', t('sheet.panel.format')], ['object', 'chartIcon', t('sheet.panel.object')], ['analysis', 'shData', t('sheet.panel.analysis')], ['sheet', 'docProps', t('sheet.panel.sheet')]];
+
+  /** The analysis tab: the pivot table and sparkline at the active cell, outline, what-if and protection. */
+  function analysisBody(e) {
+    const s = e.sheet;
+    const out = [];
+    const p = pivotAt();
+    if (p) {
+      const cached = panelState.pvFields;
+      if (!cached || cached.source !== p.source) {
+        panelState.pvFields = { source: p.source, fields: [] };
+        fieldsOf(p.source).then((info) => { panelState.pvFields = { source: p.source, fields: info.fields }; app.renderPanels('right'); }).catch(() => {});
+      }
+      const roleOf = (f) => (p.rows.includes(f) ? 'rows' : p.cols.includes(f) ? 'cols' : p.values.some((v) => v.field === f) ? 'values' : p.filters.some((x) => x.field === f) ? 'filter' : '');
+      out.push(section('shPivot', `${t('sheet.pivotMenu')} · ${p.name || p.id}`, [
+        row('table', t('sheet.pv.source'), `<code>${escapeHtml(p.source)}</code>`),
+        ...(panelState.pvFields.fields ?? []).map((f, i) => row('tag', f, select(`pvRole:${i}`, roleOf(f), ['', 'rows', 'cols', 'values', 'filter'].map((id) => [id, t(`sheet.pv.role.${id || 'none'}`)])))),
+        ...p.values.map((v, i) => row('shSum', v.field, select(`pvFunc:${i}`, v.func ?? 'sum', PIVOT_FUNCS.map((id) => [id, t(`sheet.fn.${id}`)])))),
+        row('shSubtotal', t('sheet.pv.subtotals'), toggle('pvSubtotals', p.subtotals !== false)),
+        row('shSum', t('sheet.pv.grandTotals'), toggle('pvTotals', p.colTotals !== false)),
+        buttons([['sh.pivotEdit', 'shPivotEdit', t('sheet.pivotEdit')], ['sh.pivotRefresh', 'shPivotRefresh', t('sheet.pivotRefresh')], ['sh.pivotDelete', 'shPivotDelete', t('sheet.pivotDelete')]]),
+      ].join('')));
+    } else out.push(section('shPivot', t('sheet.pivotMenu'), buttons([['sh.pivot', 'shPivot', t('sheet.pivot')], ['sh.pivotRefreshAll', 'shPivotRefreshAll', t('sheet.pivotRefreshAll')]])));
+    const spark = sparksIn({ r1: e.sel.active.r, c1: e.sel.active.c, r2: e.sel.active.r, c2: e.sel.active.c })[0];
+    if (spark) {
+      const g = spark.group;
+      out.push(section('shSparkLine', t('sheet.sparklines'), [
+        row('shSparkLine', t('sheet.spark.type'), seg('spType', g.type ?? 'line', [['line', 'shSparkLine', t('sheet.sparkLine')], ['column', 'shSparkColumn', t('sheet.sparkColumn')], ['winLoss', 'shSparkWinLoss', t('sheet.sparkWinLoss')]])),
+        row('table', t('sheet.spark.data'), text('spData', spark.item.data)),
+        row('lineColor', t('sheet.spark.color'), color('spColor', g.color, '#376092', false)),
+        row('fillColor', t('sheet.spark.negativeColor'), color('spNegColor', g.negativeColor, '#d00000', false)),
+        ...['markers', 'high', 'low', 'first', 'last', 'negative'].map((k) => row('check', t(`sheet.spark.${k}`), toggle(`sp:${k}`, g[k]))),
+        buttons([['sh.sparkClear', 'shSparkClear', t('sheet.sparkClear')]]),
+      ].join('')));
+    } else out.push(section('shSparkLine', t('sheet.sparklines'), buttons([['sh.sparkLine', 'shSparkLine', t('sheet.sparkLine')], ['sh.sparkColumn', 'shSparkColumn', t('sheet.sparkColumn')], ['sh.sparkWinLoss', 'shSparkWinLoss', t('sheet.sparkWinLoss')]])));
+    out.push(section('shGroup', t('sheet.outline'), [
+      buttons([['sh.group', 'shGroup', t('sheet.group')], ['sh.ungroup', 'shUngroup', t('sheet.ungroup')], ['sh.hideDetail', 'shHideDetail', t('sheet.hideDetail')], ['sh.showDetail', 'shShowDetail', t('sheet.showDetail')], ['sh.subtotal', 'shSubtotal', t('sheet.subtotal')], ['sh.clearOutline', 'shClearOutline', t('sheet.clearOutline')]]),
+      row('rowBelow', t('sheet.ol.summaryBelow'), toggle('olBelow', s.summaryBelow !== false)),
+      row('colRight', t('sheet.ol.summaryRight'), toggle('olRight', s.summaryRight !== false)),
+    ].join('')));
+    const scenarios = s.scenarios ?? [];
+    out.push(section('shGoalSeek', t('sheet.whatIf'), [
+      buttons([['sh.goalSeek', 'shGoalSeek', t('sheet.goalSeek')], ['sh.scenarios', 'shScenario', t('sheet.scenarios')], ['sh.dataTable', 'shDataTable', t('sheet.dataTable')]]),
+      scenarios.map((x, i) => `<div class="insp-list-row">${icon('shScenario')}<span>${escapeHtml(x.name)}</span><button type="button" class="icon-button" data-act="scShow:${i}" title="${escapeHtml(t('sheet.sc.show'))}" aria-label="${escapeHtml(t('sheet.sc.show'))}">${icon('eye')}</button></div>`).join(''),
+    ].join('')));
+    out.push(section('shProtectSheet', t('sheet.protection'), [
+      row('shProtectSheet', t('sheet.pr.sheetState'), `<code>${escapeHtml(t(s.protection ? 'sheet.pr.on' : 'sheet.pr.off'))}</code>`),
+      row('shProtectBook', t('sheet.pr.bookState'), `<code>${escapeHtml(t(e.book.protection ? 'sheet.pr.on' : 'sheet.pr.off'))}</code>`),
+      buttons([['sh.protectSheet', 'shProtectSheet', t(s.protection ? 'sheet.unprotectSheet' : 'sheet.protectSheet')], ['sh.protectBook', 'shProtectBook', t(e.book.protection ? 'sheet.unprotectBook' : 'sheet.protectBook')], ['sh.lockCells', 'shLockCell', t('sheet.lockCells')]]),
+    ].join('')));
+    return out.join('');
+  }
 
   function renderLeft(host, open) {
     const e = ed();
@@ -877,6 +1288,8 @@ export function sheetKind(app) {
           actions([['deleteObject', 'trash', t('action.delete')]]),
         ].join(''));
       } else body = `${empty('chartIcon', t('sheet.noObject'))}${buttons([['sh.chart', 'chartIcon', t('sheet.chart')], ['sh.picture', 'picture', t('sheet.picture')]])}`;
+    } else if (tab === 'analysis') {
+      body = analysisBody(e);
     } else {
       const s = e.sheet;
       body = [
@@ -922,6 +1335,7 @@ export function sheetKind(app) {
     if (kind === 'border') { border(arg); return; }
     if (kind === 'cfDel') { e.apply('conditional', [{ op: 'conditional', sheet: S(), index: Number(arg), rule: null }]); return; }
     if (kind === 'deleteObject') { e.deleteObject(); return; }
+    if (kind === 'scShow') { e.apply('showScenario', [{ op: 'showScenario', sheet: S(), index: Number(arg) }]); return; }
     if (kind === 'cell') { const [sheet, r, c] = arg.split(':').map(Number); if (sheet !== e.sheetIndex) e.showSheet(sheet); e.select(r, c); e.focus(); return; }
     if (kind === 'clear') {
       const key = arg;
@@ -953,7 +1367,40 @@ export function sheetKind(app) {
       case 'freezeRows': case 'freezeCols': e.apply('freeze', [{ op: 'freeze', sheet: S(), rows: key === 'freezeRows' ? n : e.sheet.freeze?.rows ?? 0, cols: key === 'freezeCols' ? n : e.sheet.freeze?.cols ?? 0 }]); return;
       case 'bookTitle': e.apply('props', [{ op: 'props', title: value }]); return;
       case 'bookAuthor': e.apply('props', [{ op: 'props', author: value }]); return;
+      case 'olBelow': e.apply('outlineSettings', [{ op: 'outlineSettings', sheet: S(), summaryBelow: el.checked }]); return;
+      case 'olRight': e.apply('outlineSettings', [{ op: 'outlineSettings', sheet: S(), summaryRight: el.checked }]); return;
+      case 'spType': sparkSetting({ type: value }); return;
+      case 'spColor': sparkSetting({ color: value }); return;
+      case 'spNegColor': sparkSetting({ negativeColor: value }); return;
+      case 'spData': {
+        const hit = sparksIn({ r1: e.sel.active.r, c1: e.sel.active.c, r2: e.sel.active.r, c2: e.sel.active.c })[0];
+        if (hit) e.apply('sparkline', [{ op: 'sparkline', sheet: S(), index: hit.gi, group: { ...hit.group, items: hit.group.items.map((it, ii) => (ii === hit.ii ? { ...it, data: value.trim() } : it)) } }]);
+        return;
+      }
+      case 'pvSubtotals': case 'pvTotals': {
+        const p = pivotAt();
+        if (p) e.apply('pivotEdit', [{ op: 'pivot', sheet: S(), id: p.id, pivot: key === 'pvSubtotals' ? { ...p, subtotals: el.checked } : { ...p, rowTotals: el.checked, colTotals: el.checked } }]);
+        return;
+      }
       default: break;
+    }
+    if (key.startsWith('sp:')) { sparkSetting({ [key.slice(3)]: el.checked }); return; }
+    if (key.startsWith('pvRole:') || key.startsWith('pvFunc:')) {
+      const p = pivotAt();
+      if (!p) return;
+      const i = Number(key.split(':')[1]);
+      const next = { ...p, rows: [...p.rows], cols: [...p.cols], values: p.values.map((v) => ({ ...v })), filters: p.filters.map((f) => ({ ...f })) };
+      if (key.startsWith('pvFunc:')) { if (next.values[i]) next.values[i].func = value; } else {
+        const f = panelState.pvFields?.fields?.[i];
+        if (!f) return;
+        next.rows = next.rows.filter((x) => x !== f); next.cols = next.cols.filter((x) => x !== f);
+        next.values = next.values.filter((x) => x.field !== f); next.filters = next.filters.filter((x) => x.field !== f);
+        if (value === 'rows' || value === 'cols') next[value].push(f);
+        if (value === 'values') next.values.push({ field: f, func: 'sum', name: '' });
+        if (value === 'filter') next.filters.push({ field: f, items: null });
+      }
+      e.apply('pivotEdit', [{ op: 'pivot', sheet: S(), id: p.id, pivot: next }]);
+      return;
     }
     const obj = e.selectedObject;
     if (!obj) return;

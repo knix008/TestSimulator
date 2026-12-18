@@ -15,6 +15,8 @@ const REF_COLORS = ['#2563eb', '#dc2626', '#9333ea', '#16a34a', '#ea580c', '#089
 const ptToPx = 4 / 3;
 /** Icon-set buckets, lowest first (three buckets: red, amber, green). */
 const ICON_COLORS = ['#d64545', '#e8b931', '#3aa757', '#2f7fd8', '#7e57c2'];
+/** One outline level's width in the band beside the row headers (and its height above the columns). */
+const OUTLINE_STEP = 14;
 
 /** The geometry of one sheet at a zoom: column x and row y by prefix sums, grown on demand. */
 class Geometry {
@@ -118,6 +120,26 @@ export class SheetEditor {
   cell(r, c, sheet = this.sheetIndex) { return this.cells[sheet]?.get(cellKey(r, c)) ?? null; }
   style(cell) { return (cell && this.book.styles[cell.s ?? 0]) || this.book.styles[0] || {}; }
   mergeAt(r, c) { return (this.sheet.merges ?? []).find((m) => inRange(m, r, c)) ?? null; }
+
+  /** The outline bands: their size grows with the deepest level of grouped rows / columns. */
+  get band() {
+    const sheet = this.sheet;
+    if (this.bandCache?.sheet !== sheet) {
+      const deepest = (levels) => Math.max(0, ...Object.values(levels ?? {}).map(Number));
+      const rows = deepest(sheet.rowLevels); const cols = deepest(sheet.colLevels);
+      this.bandCache = { sheet, rows, cols, w: rows ? (rows + 1) * OUTLINE_STEP + 4 : 0, h: cols ? (cols + 1) * OUTLINE_STEP + 4 : 0 };
+    }
+    return this.bandCache;
+  }
+  get hw() { return HEADER_W + this.band.w; }
+  get hh() { return HEADER_H + this.band.h; }
+  /** Whether a cell may not be changed (a protected sheet and a locked cell, or a data table result). */
+  lockedAt(r, c) {
+    const cell = this.cell(r, c);
+    if (cell?.table) return 'dataTable';
+    if (!this.sheet.protection) return null;
+    return this.style(cell).locked === false ? null : 'cell';
+  }
 
   // ───────────────────────── the DOM
 
@@ -253,8 +275,8 @@ export class SheetEditor {
 
   updateSpacer() {
     const g = this.geo;
-    this.spacer.style.width = `${HEADER_W + g.width + 200}px`;
-    this.spacer.style.height = `${HEADER_H + g.height + 200}px`;
+    this.spacer.style.width = `${this.hw + g.width + 200}px`;
+    this.spacer.style.height = `${this.hh + g.height + 200}px`;
   }
 
   /** Near the end of the grid, more rows and columns. */
@@ -280,18 +302,18 @@ export class SheetEditor {
     const f = this.frozen();
     const sx = c !== null && c < f.cols ? 0 : this.scroller.scrollLeft;
     const sy = r !== null && r < f.rows ? 0 : this.scroller.scrollTop;
-    return { x: HEADER_W + x - sx, y: HEADER_H + y - sy };
+    return { x: this.hw + x - sx, y: this.hh + y - sy };
   }
 
   /** The cell under a viewport point. */
   hit(vx, vy) {
     const f = this.frozen();
     const g = this.geo;
-    const x = vx - HEADER_W;
-    const y = vy - HEADER_H;
+    const x = vx - this.hw;
+    const y = vy - this.hh;
     const sx = x < f.w ? x : x + this.scroller.scrollLeft;
     const sy = y < f.h ? y : y + this.scroller.scrollTop;
-    return { r: g.rowAt(Math.max(0, sy)), c: g.colAt(Math.max(0, sx)), header: vx < HEADER_W ? (vy < HEADER_H ? 'corner' : 'row') : vy < HEADER_H ? 'col' : null };
+    return { r: g.rowAt(Math.max(0, sy)), c: g.colAt(Math.max(0, sx)), header: vx < this.hw ? (vy < this.hh ? 'corner' : 'row') : vy < this.hh ? 'col' : null };
   }
 
   /** A cell's box in viewport pixels (merged cells: the whole merge). */
@@ -331,23 +353,23 @@ export class SheetEditor {
     const sl = this.scroller.scrollLeft; const st = this.scroller.scrollTop;
     // Four panes: (frozen rows × frozen cols), (frozen rows × scrolled), (scrolled × frozen), (scrolled × scrolled).
     const panes = [
-      { r0: f.rows, c0: f.cols, sx: sl, sy: st, x: HEADER_W + f.w, y: HEADER_H + f.h },
-      { r0: 0, c0: f.cols, sx: sl, sy: 0, x: HEADER_W + f.w, y: HEADER_H, rmax: f.rows },
-      { r0: f.rows, c0: 0, sx: 0, sy: st, x: HEADER_W, y: HEADER_H + f.h, cmax: f.cols },
-      { r0: 0, c0: 0, sx: 0, sy: 0, x: HEADER_W, y: HEADER_H, rmax: f.rows, cmax: f.cols },
+      { r0: f.rows, c0: f.cols, sx: sl, sy: st, x: this.hw + f.w, y: this.hh + f.h },
+      { r0: 0, c0: f.cols, sx: sl, sy: 0, x: this.hw + f.w, y: this.hh, rmax: f.rows },
+      { r0: f.rows, c0: 0, sx: 0, sy: st, x: this.hw, y: this.hh + f.h, cmax: f.cols },
+      { r0: 0, c0: 0, sx: 0, sy: 0, x: this.hw, y: this.hh, rmax: f.rows, cmax: f.cols },
     ];
     for (const pane of panes) {
       const w = (pane.cmax !== undefined ? f.w : this.viewW - pane.x);
       const h = (pane.rmax !== undefined ? f.h : this.viewH - pane.y);
       if (w <= 0 || h <= 0) continue;
-      const first = { r: pane.rmax !== undefined ? 0 : Math.max(pane.r0, g.rowAt(pane.sy + (pane.y - HEADER_H))), c: pane.cmax !== undefined ? 0 : Math.max(pane.c0, g.colAt(pane.sx + (pane.x - HEADER_W))) };
-      const last = { r: pane.rmax !== undefined ? pane.rmax - 1 : g.rowAt(pane.sy + (pane.y - HEADER_H) + h), c: pane.cmax !== undefined ? pane.cmax - 1 : g.colAt(pane.sx + (pane.x - HEADER_W) + w) };
+      const first = { r: pane.rmax !== undefined ? 0 : Math.max(pane.r0, g.rowAt(pane.sy + (pane.y - this.hh))), c: pane.cmax !== undefined ? 0 : Math.max(pane.c0, g.colAt(pane.sx + (pane.x - this.hw))) };
+      const last = { r: pane.rmax !== undefined ? pane.rmax - 1 : g.rowAt(pane.sy + (pane.y - this.hh) + h), c: pane.cmax !== undefined ? pane.cmax - 1 : g.colAt(pane.sx + (pane.x - this.hw) + w) };
       if (last.r < first.r || last.c < first.c) continue;
       ctx.save();
       ctx.beginPath();
       ctx.rect(pane.x, pane.y, w, h);
       ctx.clip();
-      this.paintCells(ctx, colors, first, last, (x, y) => ({ x: HEADER_W + x - pane.sx, y: HEADER_H + y - pane.sy }));
+      this.paintCells(ctx, colors, first, last, (x, y) => ({ x: this.hw + x - pane.sx, y: this.hh + y - pane.sy }));
       ctx.restore();
     }
     this.paintSelection(ctx, colors);
@@ -356,8 +378,8 @@ export class SheetEditor {
       ctx.strokeStyle = '#9aa3af';
       ctx.lineWidth = 1.5;
       ctx.beginPath();
-      if (f.rows) { ctx.moveTo(0, HEADER_H + f.h + 0.5); ctx.lineTo(this.viewW, HEADER_H + f.h + 0.5); }
-      if (f.cols) { ctx.moveTo(HEADER_W + f.w + 0.5, 0); ctx.lineTo(HEADER_W + f.w + 0.5, this.viewH); }
+      if (f.rows) { ctx.moveTo(0, this.hh + f.h + 0.5); ctx.lineTo(this.viewW, this.hh + f.h + 0.5); }
+      if (f.cols) { ctx.moveTo(this.hw + f.w + 0.5, 0); ctx.lineTo(this.hw + f.w + 0.5, this.viewH); }
       ctx.stroke();
     }
   }
@@ -429,6 +451,7 @@ export class SheetEditor {
         }
       }
     }
+    this.paintSparklines(ctx, first, last, at);
     // Borders.
     for (let r = first.r; r <= last.r; r += 1) {
       for (let c = first.c; c <= last.c; c += 1) {
@@ -483,6 +506,22 @@ export class SheetEditor {
         }
       }
     }
+  }
+
+  /** Sparklines: a small line, column or win/loss chart inside a cell. */
+  paintSparklines(ctx, first, last, at) {
+    const sheet = this.sheet;
+    const g = this.geo;
+    (sheet.sparklines ?? []).forEach((group, gi) => {
+      group.items.forEach((item, ii) => {
+        if (item.r < first.r || item.r > last.r || item.c < first.c || item.c > last.c) return;
+        const w = g.w(item.c); const h = g.h(item.r);
+        if (w < 6 || h < 6) return;
+        const values = sheet.sparkValues?.[gi]?.[ii] ?? [];
+        const p = at(g.x(item.c), g.y(item.r));
+        drawSparkline(ctx, group, values, p.x + 3, p.y + 3, w - 6, h - 6);
+      });
+    });
   }
 
   paintText(ctx, cell, x, y, w, h, r, c, lastCol) {
@@ -569,7 +608,7 @@ export class SheetEditor {
     const sel = this.sel;
     ctx.save();
     ctx.beginPath();
-    ctx.rect(HEADER_W, HEADER_H, this.viewW - HEADER_W, this.viewH - HEADER_H);
+    ctx.rect(this.hw, this.hh, this.viewW - this.hw, this.viewH - this.hh);
     ctx.clip();
     const boxOf = (range) => {
       const a = this.toView(g.x(range.c1), g.y(range.r1), range.r1, range.c1);
@@ -655,8 +694,8 @@ export class SheetEditor {
       for (let r = range.r1; r <= Math.min(range.r2, range.r1 + 2000); r += 1) selectedRows.add(r);
     }
     ctx.fillStyle = colors.header;
-    ctx.fillRect(0, 0, this.viewW, HEADER_H);
-    ctx.fillRect(0, 0, HEADER_W, this.viewH);
+    ctx.fillRect(0, 0, this.viewW, this.hh);
+    ctx.fillRect(0, 0, this.hw, this.viewH);
     ctx.font = `${Math.max(9, 11 * Math.min(1.3, this.zoom)).toFixed(1)}px "Segoe UI", "Malgun Gothic", sans-serif`;
     ctx.textBaseline = 'middle';
     ctx.strokeStyle = colors.grid;
@@ -666,17 +705,17 @@ export class SheetEditor {
       for (let c = from; c <= to; c += 1) {
         const w = g.w(c);
         if (!w) continue;
-        const x = HEADER_W + g.x(c) - sx;
+        const x = this.hw + g.x(c) - sx;
         if (x > this.viewW) break;
-        if (x + w < HEADER_W) continue;
-        if (selectedCols.has(c)) { ctx.fillStyle = colors.headerSel; ctx.fillRect(x, 0, w, HEADER_H); }
-        ctx.beginPath(); ctx.moveTo(Math.round(x + w) - 0.5, 0); ctx.lineTo(Math.round(x + w) - 0.5, HEADER_H); ctx.stroke();
+        if (x + w < this.hw) continue;
+        if (selectedCols.has(c)) { ctx.fillStyle = colors.headerSel; ctx.fillRect(x, this.band.h, w, HEADER_H); }
+        ctx.beginPath(); ctx.moveTo(Math.round(x + w) - 0.5, this.band.h); ctx.lineTo(Math.round(x + w) - 0.5, this.hh); ctx.stroke();
         ctx.fillStyle = selectedCols.has(c) ? colors.accent : colors.headerText;
         const name = colName(c);
-        ctx.fillText(name, x + (w - ctx.measureText(name).width) / 2, HEADER_H / 2 + 1);
+        ctx.fillText(name, x + (w - ctx.measureText(name).width) / 2, this.band.h + HEADER_H / 2 + 1);
       }
     };
-    ctx.save(); ctx.beginPath(); ctx.rect(HEADER_W + f.w, 0, this.viewW, HEADER_H); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.rect(this.hw + f.w, 0, this.viewW, this.hh); ctx.clip();
     colsOf(Math.max(f.cols, g.colAt(this.scroller.scrollLeft + f.w)), g.colAt(this.scroller.scrollLeft + this.viewW), this.scroller.scrollLeft);
     ctx.restore();
     if (f.cols) colsOf(0, f.cols - 1, 0);
@@ -685,28 +724,145 @@ export class SheetEditor {
       for (let r = from; r <= to; r += 1) {
         const h = g.h(r);
         if (!h) continue;
-        const y = HEADER_H + g.y(r) - sy;
+        const y = this.hh + g.y(r) - sy;
         if (y > this.viewH) break;
-        if (y + h < HEADER_H) continue;
-        if (selectedRows.has(r)) { ctx.fillStyle = colors.headerSel; ctx.fillRect(0, y, HEADER_W, h); }
-        ctx.beginPath(); ctx.moveTo(0, Math.round(y + h) - 0.5); ctx.lineTo(HEADER_W, Math.round(y + h) - 0.5); ctx.stroke();
+        if (y + h < this.hh) continue;
+        if (selectedRows.has(r)) { ctx.fillStyle = colors.headerSel; ctx.fillRect(this.band.w, y, HEADER_W, h); }
+        ctx.beginPath(); ctx.moveTo(this.band.w, Math.round(y + h) - 0.5); ctx.lineTo(this.hw, Math.round(y + h) - 0.5); ctx.stroke();
         ctx.fillStyle = selectedRows.has(r) ? colors.accent : colors.headerText;
         const name = String(r + 1);
-        ctx.fillText(name, HEADER_W - 6 - ctx.measureText(name).width, y + h / 2 + 1);
+        ctx.fillText(name, this.hw - 6 - ctx.measureText(name).width, y + h / 2 + 1);
       }
     };
-    ctx.save(); ctx.beginPath(); ctx.rect(0, HEADER_H + f.h, HEADER_W, this.viewH); ctx.clip();
+    ctx.save(); ctx.beginPath(); ctx.rect(0, this.hh + f.h, this.hw, this.viewH); ctx.clip();
     rowsOf(Math.max(f.rows, g.rowAt(this.scroller.scrollTop + f.h)), g.rowAt(this.scroller.scrollTop + this.viewH), this.scroller.scrollTop);
     ctx.restore();
     if (f.rows) rowsOf(0, f.rows - 1, 0);
     ctx.textBaseline = 'alphabetic';
     // The corner (select all).
     ctx.fillStyle = colors.header;
-    ctx.fillRect(0, 0, HEADER_W, HEADER_H);
+    ctx.fillRect(0, 0, this.hw, this.hh);
     ctx.fillStyle = colors.headerText;
-    ctx.beginPath(); ctx.moveTo(HEADER_W - 4, 6); ctx.lineTo(HEADER_W - 4, HEADER_H - 4); ctx.lineTo(HEADER_W - 16, HEADER_H - 4); ctx.fill();
+    ctx.beginPath(); ctx.moveTo(this.hw - 4, this.band.h + 6); ctx.lineTo(this.hw - 4, this.hh - 4); ctx.lineTo(this.hw - 16, this.hh - 4); ctx.fill();
     ctx.strokeStyle = colors.grid;
-    ctx.beginPath(); ctx.moveTo(0, HEADER_H - 0.5); ctx.lineTo(this.viewW, HEADER_H - 0.5); ctx.moveTo(HEADER_W - 0.5, 0); ctx.lineTo(HEADER_W - 0.5, this.viewH); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, this.hh - 0.5); ctx.lineTo(this.viewW, this.hh - 0.5); ctx.moveTo(this.hw - 0.5, 0); ctx.lineTo(this.hw - 0.5, this.viewH); ctx.stroke();
+    this.paintOutline(ctx, colors);
+  }
+
+  /** Runs of grouped lines per level: [{ level, a, b }] (a..b have that level or deeper). */
+  outlineRuns(rows) {
+    const levels = rows ? this.sheet.rowLevels : this.sheet.colLevels;
+    const keys = Object.keys(levels ?? {}).map(Number).sort((x, y) => x - y);
+    const runs = [];
+    const deepest = rows ? this.band.rows : this.band.cols;
+    for (let level = 1; level <= deepest; level += 1) {
+      let a = null; let prev = null;
+      for (const k of keys) {
+        if (levels[k] < level) continue;
+        if (a !== null && k === prev + 1) { prev = k; continue; }
+        if (a !== null) runs.push({ level, a, b: prev });
+        a = k; prev = k;
+      }
+      if (a !== null) runs.push({ level, a, b: prev });
+    }
+    return runs;
+  }
+
+  /** The outline bands: level buttons, a bracket per group and its show / hide button. */
+  paintOutline(ctx, colors) {
+    const band = this.band;
+    this.outlineHits = [];
+    if (!band.w && !band.h) return;
+    const g = this.geo;
+    const f = this.frozen();
+    const btn = (x, y, label, hit) => {
+      const s = 11;
+      ctx.fillStyle = colors.paper;
+      ctx.fillRect(x, y, s, s);
+      ctx.strokeStyle = colors.headerText;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(Math.round(x) + 0.5, Math.round(y) + 0.5, s - 1, s - 1);
+      ctx.fillStyle = colors.headerText;
+      if (label === '+' || label === '-') {
+        ctx.fillRect(x + 3, y + 5, s - 6, 1);
+        if (label === '+') ctx.fillRect(x + 5, y + 3, 1, s - 6);
+      } else {
+        ctx.font = '9px "Segoe UI", sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.fillText(label, x + (s - ctx.measureText(label).width) / 2, y + s / 2 + 0.5);
+        ctx.textBaseline = 'alphabetic';
+      }
+      this.outlineHits.push({ x: x - 1, y: y - 1, w: s + 2, h: s + 2, ...hit });
+    };
+    ctx.fillStyle = colors.header;
+    if (band.w) ctx.fillRect(0, 0, band.w, this.viewH);
+    if (band.h) ctx.fillRect(0, 0, this.viewW, band.h);
+    ctx.strokeStyle = colors.grid;
+    ctx.beginPath();
+    if (band.w) { ctx.moveTo(band.w - 0.5, 0); ctx.lineTo(band.w - 0.5, this.viewH); }
+    if (band.h) { ctx.moveTo(0, band.h - 0.5); ctx.lineTo(this.viewW, band.h - 0.5); }
+    ctx.stroke();
+    const sheet = this.sheet;
+    const step = OUTLINE_STEP;
+    // Rows.
+    if (band.w) {
+      const collapsed = new Set(sheet.collapsedRows ?? []);
+      const below = sheet.summaryBelow !== false;
+      ctx.save(); ctx.beginPath(); ctx.rect(0, this.hh, band.w, this.viewH); ctx.clip();
+      const top = (r) => this.toView(0, g.y(r), r, null).y;
+      for (const run of this.outlineRuns(true)) {
+        const x = 4 + (run.level - 1) * step + 5;
+        const y1 = top(run.a); const y2 = top(run.b + 1);
+        const s = below ? run.b + 1 : run.a - 1;
+        if (y2 > y1) {
+          ctx.strokeStyle = colors.headerText; ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(x + 0.5, below ? y1 + 2 : y2 - 2); ctx.lineTo(x + 0.5, below ? y2 : y1); ctx.lineTo(x + 4.5, below ? y1 + 2 : y2 - 2);
+          ctx.moveTo(x + 0.5, below ? y1 + 2 : y2 - 2); ctx.lineTo(x + 4.5, below ? y1 + 2 : y2 - 2);
+          ctx.stroke();
+        }
+        if (s >= 0 && g.h(s) > 0) {
+          const sy = top(s) + (g.h(s) - 11) / 2;
+          if (sy > this.hh - 11 && sy < this.viewH) btn(x - 5, sy, collapsed.has(s) ? '+' : '-', { axis: 'rows', at: s, collapsed: !collapsed.has(s) });
+        }
+      }
+      ctx.restore();
+      for (let level = 1; level <= band.rows + 1; level += 1) btn(4 + (level - 1) * step, this.hh - 16, String(level), { axis: 'rows', level });
+    }
+    // Columns.
+    if (band.h) {
+      const collapsed = new Set(sheet.collapsedCols ?? []);
+      const right = sheet.summaryRight !== false;
+      ctx.save(); ctx.beginPath(); ctx.rect(this.hw, 0, this.viewW, band.h); ctx.clip();
+      const left = (c) => this.toView(g.x(c), 0, null, c).x;
+      for (const run of this.outlineRuns(false)) {
+        const y = 4 + (run.level - 1) * step + 5;
+        const x1 = left(run.a); const x2 = left(run.b + 1);
+        const s = right ? run.b + 1 : run.a - 1;
+        if (x2 > x1) {
+          ctx.strokeStyle = colors.headerText; ctx.lineWidth = 1;
+          ctx.beginPath();
+          ctx.moveTo(right ? x1 + 2 : x2 - 2, y + 4.5); ctx.lineTo(right ? x1 + 2 : x2 - 2, y + 0.5); ctx.lineTo(right ? x2 : x1, y + 0.5);
+          ctx.stroke();
+        }
+        if (s >= 0 && g.w(s) > 0) {
+          const sx = left(s) + (g.w(s) - 11) / 2;
+          if (sx > this.hw - 11 && sx < this.viewW) btn(sx, y - 5, collapsed.has(s) ? '+' : '-', { axis: 'cols', at: s, collapsed: !collapsed.has(s) });
+        }
+      }
+      ctx.restore();
+      for (let level = 1; level <= band.cols + 1; level += 1) btn(this.hw - 16, 4 + (level - 1) * step, String(level), { axis: 'cols', level });
+    }
+    void f;
+  }
+
+  /** A click on an outline button: show or hide a group, or show a level. */
+  outlineClick(p) {
+    const hit = (this.outlineHits ?? []).find((b) => p.x >= b.x && p.x <= b.x + b.w && p.y >= b.y && p.y <= b.y + b.h);
+    if (!hit) return false;
+    if (hit.level) this.apply('outlineLevel', [{ op: 'outlineLevel', sheet: this.sheetIndex, axis: hit.axis, level: hit.level }]);
+    else this.apply(hit.collapsed ? 'hideDetail' : 'showDetail', [{ op: 'outlineCollapse', sheet: this.sheetIndex, axis: hit.axis, at: hit.at, collapsed: hit.collapsed }]);
+    return true;
   }
 
   // ───────────────────────── charts and pictures over the cells
@@ -718,8 +874,8 @@ export class SheetEditor {
     const items = [...(sheet.charts ?? []).map((c) => ({ kind: 'chart', obj: c })), ...(sheet.images ?? []).map((i) => ({ kind: 'image', obj: i }))];
     const ids = new Set(items.map((it) => `${it.kind}:${it.obj.id}`));
     for (const el of [...host.children]) if (!ids.has(el.dataset.obj)) el.remove();
-    host.parentElement.style.left = `${HEADER_W}px`;
-    host.parentElement.style.top = `${HEADER_H}px`;
+    host.parentElement.style.left = `${this.hw}px`;
+    host.parentElement.style.top = `${this.hh}px`;
     host.style.transform = `translate(${-this.scroller.scrollLeft}px, ${-this.scroller.scrollTop}px)`;
     for (const { kind, obj } of items) {
       const key = `${kind}:${obj.id}`;
@@ -822,8 +978,8 @@ export class SheetEditor {
     }
     const size = (st.size ?? 11) * ptToPx * this.zoom;
     s.font = `${st.italic ? 'italic ' : ''}${st.bold ? '700 ' : ''}${size}px "${st.font || 'Malgun Gothic'}", "Segoe UI", sans-serif`;
-    s.left = `${Math.max(HEADER_W, box.x)}px`;
-    s.top = `${Math.max(HEADER_H, box.y)}px`;
+    s.left = `${Math.max(this.hw, box.x)}px`;
+    s.top = `${Math.max(this.hh, box.y)}px`;
     s.minWidth = `${box.w}px`;
     s.width = `${Math.max(box.w, this.measure(this.input.value, s.font) + 16)}px`;
     s.maxWidth = `${Math.max(box.w, this.viewW - box.x - 4)}px`;
@@ -842,7 +998,9 @@ export class SheetEditor {
   beginEdit(mode, value, { focusBar = false } = {}) {
     const { r, c } = this.sel.active;
     const cell = this.cell(r, c);
-    if (cell?.spill) { this.ctx.notify('warning', t('sheet.spillEdit')); return; }
+    if (cell?.spill) { this.ctx.notify('warning', t('sheet.spillEdit')); return false; }
+    const locked = this.lockedAt(r, c);
+    if (locked) { this.ctx.notify('warning', t(`sheet.protected.${locked}`)); return false; }
     this.mode = mode;
     this.editing = { r, c };
     this.editSheet = this.sheetIndex;
@@ -853,13 +1011,14 @@ export class SheetEditor {
     this.draw();
     this.updateEditAids();
     this.ctx.refresh(this, 'mode');
+    return true;
   }
 
   onInput() {
     if (this.mode === 'ready') {
       // A key typed on a cell starts a new entry.
       const value = this.input.value;
-      this.beginEdit('enter', '');
+      if (!this.beginEdit('enter', '')) { this.input.value = ''; return; }
       this.input.value = value;
     }
     this.bar.value = this.input.value;
@@ -957,8 +1116,8 @@ export class SheetEditor {
 
   placePopup(el) {
     const box = this.cellRect(this.editing?.r ?? this.sel.active.r, this.editing?.c ?? this.sel.active.c);
-    el.style.left = `${Math.max(HEADER_W, box.x)}px`;
-    el.style.top = `${Math.max(HEADER_H, box.y) + Math.max(box.h, this.input.offsetHeight) + 2}px`;
+    el.style.left = `${Math.max(this.hw, box.x)}px`;
+    el.style.top = `${Math.max(this.hh, box.y) + Math.max(box.h, this.input.offsetHeight) + 2}px`;
   }
 
   hideComplete(keepTip = false) {
@@ -1045,7 +1204,7 @@ export class SheetEditor {
     if (key === 'Tab') { event.preventDefault(); this.move(0, event.shiftKey ? -1 : 1, { withinSelection: true }); return; }
     if (key === 'PageDown' || key === 'PageUp') {
       event.preventDefault();
-      const rows = Math.max(1, Math.floor((this.viewH - HEADER_H) / (22 * this.zoom)) - 1);
+      const rows = Math.max(1, Math.floor((this.viewH - this.hh) / (22 * this.zoom)) - 1);
       if (event.altKey) this.move(0, key === 'PageDown' ? 10 : -10); else this.move(key === 'PageDown' ? rows : -rows, 0);
       return;
     }
@@ -1283,8 +1442,8 @@ export class SheetEditor {
     const f = this.frozen();
     const x = g.x(c); const y = g.y(r);
     const w = g.w(c); const h = g.h(r);
-    const viewW = this.viewW - HEADER_W - f.w - 18;
-    const viewH = this.viewH - HEADER_H - f.h - 18;
+    const viewW = this.viewW - this.hw - f.w - 18;
+    const viewH = this.viewH - this.hh - f.h - 18;
     if (c >= f.cols) {
       if (x - f.w < this.scroller.scrollLeft) this.scroller.scrollLeft = x - f.w;
       else if (x + w - f.w > this.scroller.scrollLeft + viewW) this.scroller.scrollLeft = x + w - f.w - viewW;
@@ -1311,6 +1470,8 @@ export class SheetEditor {
     // The scroll bars are the scroll box's own.
     if (p.x > this.scroller.clientWidth || p.y > this.scroller.clientHeight) return;
     event.preventDefault();
+    if (this.outlineClick(p)) return;
+    if ((p.x < this.band.w && p.y >= this.hh) || (p.y < this.band.h && p.x >= this.hw) || (p.x < this.hw && p.y < this.hh && (p.x < this.band.w || p.y < this.band.h))) return;
     const h = this.hit(p.x, p.y);
     const g = this.geo;
     // Column / row borders in the headers: resize.
@@ -1386,9 +1547,9 @@ export class SheetEditor {
     const move = (e) => {
       const q = this.viewPoint(e);
       // Dragging past the edge scrolls.
-      if (q.y > this.viewH - 10) this.scroller.scrollTop += 20; else if (q.y < HEADER_H && header !== 'col') this.scroller.scrollTop -= 20;
-      if (q.x > this.viewW - 10) this.scroller.scrollLeft += 20; else if (q.x < HEADER_W && header !== 'row') this.scroller.scrollLeft -= 20;
-      const hh = this.hit(Math.max(HEADER_W + 1, q.x), Math.max(HEADER_H + 1, q.y));
+      if (q.y > this.viewH - 10) this.scroller.scrollTop += 20; else if (q.y < this.hh && header !== 'col') this.scroller.scrollTop -= 20;
+      if (q.x > this.viewW - 10) this.scroller.scrollLeft += 20; else if (q.x < this.hw && header !== 'row') this.scroller.scrollLeft -= 20;
+      const hh = this.hit(Math.max(this.hw + 1, q.x), Math.max(this.hh + 1, q.y));
       if (hh.r === lastHit.r && hh.c === lastHit.c) return;
       lastHit = hh;
       const a = anchor;
@@ -1418,7 +1579,7 @@ export class SheetEditor {
 
   headerBorder(p) {
     const g = this.geo;
-    if (p.y < HEADER_H && p.x > HEADER_W) {
+    if (p.y < this.hh && p.x > this.hw) {
       const h = this.hit(p.x, p.y);
       for (const c of [h.c - 1, h.c]) {
         if (c < 0) continue;
@@ -1426,7 +1587,7 @@ export class SheetEditor {
         if (Math.abs(p.x - edge) <= 4) return { kind: 'col', index: c, edge };
       }
     }
-    if (p.x < HEADER_W && p.y > HEADER_H) {
+    if (p.x < this.hw && p.y > this.hh) {
       const h = this.hit(p.x, p.y);
       for (const r of [h.r - 1, h.r]) {
         if (r < 0) continue;
@@ -1452,8 +1613,8 @@ export class SheetEditor {
     let cursor = '';
     if (border) cursor = border.kind === 'col' ? 'col-resize' : 'row-resize';
     else if (this.mode === 'ready' && this.onFillHandle(p)) cursor = 'crosshair';
-    else if (p.y < HEADER_H && p.x > HEADER_W) cursor = 's-resize';
-    else if (p.x < HEADER_W && p.y > HEADER_H) cursor = 'e-resize';
+    else if (p.y < this.hh && p.x > this.hw) cursor = 's-resize';
+    else if (p.x < this.hw && p.y > this.hh) cursor = 'e-resize';
     else cursor = 'cell';
     this.scroller.style.cursor = cursor;
     // A cell's note shows while the pointer is on it.
@@ -1511,7 +1672,7 @@ export class SheetEditor {
       const q = this.viewPoint(e);
       if (q.y > this.viewH - 10) this.scroller.scrollTop += 20;
       if (q.x > this.viewW - 10) this.scroller.scrollLeft += 20;
-      const h = this.hit(Math.max(HEADER_W + 1, q.x), Math.max(HEADER_H + 1, q.y));
+      const h = this.hit(Math.max(this.hw + 1, q.x), Math.max(this.hh + 1, q.y));
       // Down / up or right / left: whichever the pointer went further.
       const down = h.r > from.r2 ? h.r - from.r2 : h.r < from.r1 ? h.r - from.r1 : 0;
       const right = h.c > from.c2 ? h.c - from.c2 : h.c < from.c1 ? h.c - from.c1 : 0;
@@ -1577,6 +1738,7 @@ export class SheetEditor {
     } catch (error) {
       const message = String(error?.message ?? error);
       if (message.startsWith('invalid:')) this.ctx.invalidInput(message.slice(8).trim());
+      else if (message.startsWith('protected:')) this.ctx.notify('warning', t(`sheet.protected.${message.slice(10).trim()}`));
       else this.ctx.showError(error);
       return false;
     }
@@ -1630,6 +1792,8 @@ export class SheetEditor {
       if (sheet && (sheet.rows !== extent.rows || sheet.cols !== extent.cols)) { sheet.rows = extent.rows; sheet.cols = extent.cols; if (i === this.sheetIndex) structure = true; }
     }
     for (const { sheet, charts } of delta.charts ?? []) if (this.book.sheets[sheet]) this.book.sheets[sheet].charts = charts;
+    for (const { sheet, values } of delta.sparkValues ?? []) if (this.book.sheets[sheet]) this.book.sheets[sheet].sparkValues = values;
+    if ('protection' in delta) this.book.protection = delta.protection;
     if (delta.active !== undefined && delta.active !== null && delta.active !== this.sheetIndex) this.sheetIndex = Math.min(delta.active, this.book.sheets.length - 1);
     if (this.sheetIndex >= this.book.sheets.length) this.sheetIndex = this.book.sheets.length - 1;
     for (const key of ['canUndo', 'canRedo', 'undoLabel', 'redoLabel']) if (key in delta) this.undoState[key] = delta[key];
@@ -1797,6 +1961,57 @@ function ordered(a, b, axis) {
 }
 
 /** A chart or picture without what the core computes (it recomputes them). */
+/** Draws one sparkline in a box. */
+export function drawSparkline(ctx, group, values, x, y, w, h) {
+  const nums = values.map((v) => (typeof v === 'number' && Number.isFinite(v) ? v : null));
+  const present = nums.filter((v) => v !== null);
+  if (!present.length) return;
+  const kind = group.type ?? 'line';
+  const color = group.color || '#376092';
+  const neg = group.negativeColor || '#d00000';
+  const n = nums.length;
+  ctx.save();
+  ctx.beginPath(); ctx.rect(x - 1, y - 1, w + 2, h + 2); ctx.clip();
+  if (kind === 'winLoss') {
+    const bw = Math.max(1, w / n - 1);
+    nums.forEach((v, i) => {
+      if (v === null || v === 0) return;
+      ctx.fillStyle = v < 0 ? neg : color;
+      ctx.fillRect(x + i * (w / n), v > 0 ? y : y + h / 2, bw, h / 2 - 1);
+    });
+  } else {
+    let lo = Math.min(...present); let hi = Math.max(...present);
+    if (kind === 'column') { lo = Math.min(0, lo); hi = Math.max(0, hi); }
+    if (hi === lo) { hi += 1; lo -= 1; }
+    const Y = (v) => y + h - ((v - lo) / (hi - lo)) * h;
+    const iMax = nums.indexOf(Math.max(...present)); const iMin = nums.indexOf(Math.min(...present));
+    const firstI = nums.findIndex((v) => v !== null); const lastI = n - 1 - [...nums].reverse().findIndex((v) => v !== null);
+    const marked = (i) => group.markers || (group.high && i === iMax) || (group.low && i === iMin) || (group.first && i === firstI) || (group.last && i === lastI) || (group.negative && nums[i] < 0);
+    if (kind === 'column') {
+      const bw = Math.max(1, w / n - 1);
+      nums.forEach((v, i) => {
+        if (v === null) return;
+        ctx.fillStyle = (group.negative && v < 0) || ((group.high && i === iMax) || (group.low && i === iMin) || (group.first && i === firstI) || (group.last && i === lastI)) ? (v < 0 ? neg : group.markerColor || neg) : color;
+        const y0 = Y(0); const y1 = Y(v);
+        ctx.fillRect(x + i * (w / n), Math.min(y0, y1), bw, Math.max(1, Math.abs(y1 - y0)));
+      });
+    } else {
+      const X = (i) => (n === 1 ? x + w / 2 : x + (i / (n - 1)) * w);
+      ctx.strokeStyle = color; ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      let pen = false;
+      nums.forEach((v, i) => { if (v === null) { pen = false; return; } if (pen) ctx.lineTo(X(i), Y(v)); else { ctx.moveTo(X(i), Y(v)); pen = true; } });
+      ctx.stroke();
+      nums.forEach((v, i) => {
+        if (v === null || !marked(i)) return;
+        ctx.fillStyle = v < 0 && group.negative ? neg : group.markerColor || neg;
+        ctx.beginPath(); ctx.arc(X(i), Y(v), 2, 0, Math.PI * 2); ctx.fill();
+      });
+    }
+  }
+  ctx.restore();
+}
+
 export function stripComputed(obj) {
   const { categories, series, ...rest } = obj;
   void categories; void series;

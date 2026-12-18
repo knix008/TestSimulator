@@ -1,4 +1,4 @@
-//! MyOmniDocs's own file format, .mdoc: a ZIP package (like .docx and .pages) holding
+//! MyOmniDocs's own file format, .odocx: a ZIP package (like .docx and .pages) holding
 //!   mimetype        "application/x-myomnidocs" — first and stored, so the file identifies itself
 //!   manifest.json   {"app": "MyOmniDocs", "format": 1}
 //!   document.json   the document model (model::Document), every picture replaced by its path
@@ -13,8 +13,8 @@ use std::collections::HashMap;
 pub const MIME: &str = "application/x-myomnidocs";
 pub const FORMAT: u64 = 1;
 
-/// Is this a .mdoc package?
-pub fn is_mdoc(zip: &mut ZipIn) -> bool {
+/// Is this a .odocx package?
+pub fn is_odocx(zip: &mut ZipIn) -> bool {
     zip.text("mimetype").is_some_and(|m| m.trim() == MIME)
 }
 
@@ -68,8 +68,8 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
 
 pub fn read(bytes: &[u8]) -> util::Result<Document> {
     let mut zip = ZipIn::open(bytes)?;
-    if !is_mdoc(&mut zip) {
-        return Err("not a MyOmniDocs document (.mdoc)".into());
+    if !is_odocx(&mut zip) {
+        return Err("not a MyOmniDocs document (.odocx)".into());
     }
     if let Some(manifest) = zip.text("manifest.json") {
         let format = serde_json::from_str::<Value>(&manifest).ok().and_then(|m| m.get("format").and_then(Value::as_u64)).unwrap_or(FORMAT);

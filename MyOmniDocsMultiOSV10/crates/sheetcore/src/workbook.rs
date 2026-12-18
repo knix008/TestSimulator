@@ -26,6 +26,8 @@ pub struct Workbook {
     deps: Option<DepIndex>,
     /// Cells changed as a side effect (freed spill areas), for the next recalculation.
     pub pending: Vec<Key>,
+    /// A scratch copy for what-if analysis: data tables are not recomputed in it.
+    pub tables_off: bool,
 }
 
 /// Fixed "now" where no clock is available (2026-01-01 00:00).
@@ -52,7 +54,7 @@ pub fn default_sheet_name(lang: &str, n: usize) -> String {
 
 impl Workbook {
     pub fn new(lang: &str) -> Workbook {
-        let doc = Doc { sheets: vec![Arc::new(Sheet::new(&default_sheet_name(lang, 1)))], names: vec![], props: Props::default(), active: 0 };
+        let doc = Doc { sheets: vec![Arc::new(Sheet::new(&default_sheet_name(lang, 1)))], names: vec![], props: Props::default(), active: 0, protection: None };
         Workbook::from_doc(doc, Styles::default(), lang)
     }
 
@@ -69,6 +71,7 @@ impl Workbook {
             seed: 0x5DEECE66D,
             deps: None,
             pending: Vec::new(),
+            tables_off: false,
         }
     }
 
@@ -193,6 +196,18 @@ impl Workbook {
             // Rows hidden by a filter changed: subtotals must see the new set.
             self.recalc_all_inner();
         }
+        self.run_tables();
+    }
+
+    /// Recomputes data tables and what reads their results.
+    fn run_tables(&mut self) {
+        if self.tables_off || self.doc.sheets.iter().all(|s| s.data_tables.is_empty()) {
+            return;
+        }
+        let changed = crate::whatif::compute_tables(self);
+        if !changed.is_empty() {
+            self.recalc_spills(&changed);
+        }
     }
 
     fn recalc_spills(&mut self, changed: &[Key]) {
@@ -242,6 +257,7 @@ impl Workbook {
         if self.refresh_filters() {
             self.recalc_all_inner();
         }
+        self.run_tables();
     }
 
     fn recalc_all_inner(&mut self) {

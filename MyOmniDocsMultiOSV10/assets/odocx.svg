@@ -29,7 +29,7 @@
   <!-- the type band with the app's pen mark -->
   <rect x="150" y="590" width="724" height="250" rx="40" fill="url(#band)" filter="url(#shadow)"/>
   <rect x="150" y="590" width="724" height="110" rx="40" fill="#ffffff" fill-opacity="0.18"/>
-  <text x="578" y="762" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="132" font-weight="bold" fill="#ffffff" text-anchor="middle">MDOCS</text>
+  <text x="578" y="762" font-family="Segoe UI, Arial, Helvetica, sans-serif" font-size="132" font-weight="bold" fill="#ffffff" text-anchor="middle">ODOCX</text>
   <g transform="translate(250 715) rotate(40)">
     <rect x="-22" y="-80" width="44" height="140" rx="10" fill="#ffc531"/>
     <rect x="-22" y="-80" width="44" height="30" rx="10" fill="#ef5350"/>

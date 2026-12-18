@@ -406,6 +406,7 @@ fn save(wb: &Workbook, args: &Json) -> Res {
     let bytes = match format.as_str() {
         "xlsx" | "xlsm" => io::xlsx::write(wb)?,
         "ods" => io::ods::write(wb)?,
+        "xls" => io::xls_write::write(wb)?,
         "csv" => io::csv::write(wb, si, ','),
         "tsv" | "txt" => io::csv::write(wb, si, '\t'),
         "html" | "htm" => io::html::write(wb).into_bytes(),
@@ -413,6 +414,25 @@ fn save(wb: &Workbook, args: &Json) -> Res {
         other => return Err(format!("unknown format {other}")),
     };
     Ok(json!(util::b64(&bytes)))
+}
+
+/// Goal seek: the value of `change` that makes the formula in `set` equal `to` (the page
+/// then applies it with a `set` op, so it can be undone).
+fn goal_seek(wb: &Workbook, args: &Json) -> Res {
+    let si = sheet_index(wb, args)?;
+    let cell = |k: &str| -> Result<(u32, u32), String> {
+        args.get(k).and_then(rect_from_json).map(|r| (r.r1, r.c1)).ok_or_else(|| format!("invalid: {k} is not a cell"))
+    };
+    let set = cell("set")?;
+    let change = cell("change")?;
+    let to = match args.get("to") {
+        Some(Json::Number(n)) => n.as_f64(),
+        Some(Json::String(t)) => numfmt::parse_number_text(t, 2026).map(|(n, _)| n),
+        _ => None,
+    }
+    .ok_or("invalid: the target value must be a number")?;
+    let s = crate::whatif::goal_seek(wb, si, set, to, change)?;
+    Ok(json!({ "ok": s.ok, "value": crate::value::num_json(crate::value::round15(s.value)), "result": s.result.map(crate::value::num_json), "iterations": s.iterations }))
 }
 
 /// The entry point.
@@ -474,6 +494,12 @@ pub fn call(method: &str, args: &Json) -> Res {
         "sheet.formatSample" => format_sample(args),
         "sheet.text" => with_book(args, |wb| range_text(wb, args)),
         "sheet.parseClipboard" => parse_clipboard(args),
+        "sheet.goalSeek" => with_book(args, |wb| goal_seek(wb, args)),
+        "sheet.pivotFields" => with_book(args, |wb| {
+            let si = sheet_index(wb, args)?;
+            let (fields, items) = crate::pivot::fields(&wb.doc, si, arg_str(args, "source").unwrap_or(""))?;
+            Ok(json!({ "fields": fields, "items": items }))
+        }),
         _ => Err(format!("unknown method: {method}")),
     }
 }
@@ -624,5 +650,88 @@ mod tests {
         round_trip("csv", "a.csv");
         round_trip("tsv", "a.tsv");
         round_trip("html", "a.html");
+        assert_eq!(round_trip("xls", "a.xls")["i"], "=SUM(B2:B3)");
+    }
+
+    #[test]
+    fn goal_seek_and_pivot_fields() {
+        let id = new_book();
+        apply(id, json!([{ "op": "setMany", "sheet": 0, "r": 0, "c": 0, "rows": [["2", "=A1*5"]] }]));
+        let g = call("sheet.goalSeek", &json!({ "id": id, "sheet": 0, "set": "B1", "to": 40, "change": "A1" })).unwrap();
+        assert_eq!(g["ok"], true);
+        assert!((g["value"].as_f64().unwrap() - 8.0).abs() < 1e-9);
+        assert!(call("sheet.goalSeek", &json!({ "id": id, "sheet": 0, "set": "A1", "to": 40, "change": "B1" })).is_err());
+        apply(id, json!([{ "op": "setMany", "sheet": 0, "r": 3, "c": 0, "rows": [["K", "V"], ["a", "1"], ["b", "2"], ["a", "3"]] }]));
+        let f = call("sheet.pivotFields", &json!({ "id": id, "sheet": 0, "source": "A4:B7" })).unwrap();
+        assert_eq!(f["fields"], json!(["K", "V"]));
+        assert_eq!(f["items"][0], json!(["a", "b"]));
+    }
+
+    /// Every new feature saved as json, xlsx and ods and opened again.
+    #[test]
+    fn features_survive_files() {
+        let id = new_book();
+        apply(
+            id,
+            json!([
+                { "op": "setMany", "sheet": 0, "r": 0, "c": 0, "rows": [["K", "V"], ["a", "1"], ["b", "2"], ["a", "3"], ["", ""], ["", ""]] },
+                { "op": "group", "sheet": 0, "axis": "rows", "from": 1, "to": 2 },
+                { "op": "outlineCollapse", "sheet": 0, "axis": "rows", "at": 3, "collapsed": true },
+                { "op": "sparkline", "sheet": 0, "group": { "type": "column", "items": [{ "r": 0, "c": 3, "data": "B2:B4" }] } },
+                { "op": "scenario", "sheet": 0, "scenario": { "name": "Up", "cells": [{ "r": 1, "c": 1 }], "values": ["10"] } },
+                { "op": "set", "sheet": 0, "r": 8, "c": 1, "input": "=E1*2" },
+                { "op": "setMany", "sheet": 0, "r": 9, "c": 0, "rows": [["1"], ["2"]] },
+                { "op": "dataTable", "sheet": 0, "range": "A9:B11", "colInput": "E1" },
+                { "op": "set", "sheet": 0, "r": 7, "c": 1, "input": "=B10*10" },
+                { "op": "pivot", "sheet": 0, "id": "", "pivot": { "source": "Sheet1!A1:B4", "r": 0, "c": 6, "rows": ["K"], "values": [{ "field": "V", "func": "sum" }] } },
+                { "op": "style", "sheet": 0, "ranges": ["C1"], "patch": { "locked": false } },
+                { "op": "protectSheet", "sheet": 0, "password": "pw", "allow": { "formatCells": true } },
+                { "op": "protectBook", "password": "" },
+            ]),
+        );
+        let snap = call("sheet.snapshot", &json!({ "id": id })).unwrap();
+        let s = &snap["sheets"][0];
+        assert_eq!(s["rowLevels"]["1"], 1);
+        assert_eq!(s["collapsedRows"], json!([3]));
+        assert_eq!(s["hiddenRows"], json!([1, 2]));
+        assert_eq!(s["sparkValues"][0][0], json!([1, 2, 3]));
+        assert_eq!(s["pivots"][0]["range"], json!({ "r1": 0, "c1": 6, "r2": 3, "c2": 7 }));
+        let cell = |s: &Json, r: u64, c: u64| s["cells"].as_array().unwrap().iter().find(|x| x["r"] == r && x["c"] == c).cloned().unwrap_or(Json::Null);
+        assert_eq!(cell(s, 9, 1)["v"], 2);
+        assert_eq!(cell(s, 10, 1)["v"], 4);
+        assert_eq!(cell(s, 9, 1)["i"], "=TABLE(,E1)");
+        assert_eq!(cell(s, 7, 1)["v"], 20);
+        assert_eq!(cell(s, 3, 7)["v"], 6);
+        assert_eq!(snap["protection"]["structure"], true);
+        // The protected sheet refuses locked cells and allows the unlocked one.
+        let refused = call("sheet.apply", &json!({ "id": id, "ops": [{ "op": "set", "sheet": 0, "r": 0, "c": 0, "input": "x" }] }));
+        assert_eq!(refused.unwrap_err(), "protected:cell");
+        apply(id, json!([{ "op": "set", "sheet": 0, "r": 0, "c": 2, "input": "ok" }]));
+        assert_eq!(call("sheet.apply", &json!({ "id": id, "ops": [{ "op": "addSheet" }] })).unwrap_err(), "protected:book");
+        assert_eq!(call("sheet.apply", &json!({ "id": id, "ops": [{ "op": "insertRows", "sheet": 0, "at": 1 }] })).unwrap_err(), "protected:insertRows");
+        apply(id, json!([{ "op": "style", "sheet": 0, "ranges": ["A1"], "patch": { "bold": true } }]));
+        for (format, name) in [("json", "a.json"), ("xlsx", "a.xlsx"), ("ods", "a.ods")] {
+            let data = call("sheet.save", &json!({ "id": id, "format": format })).unwrap();
+            let b = call("sheet.open", &json!({ "name": name, "data": data })).unwrap();
+            let s = &b["sheets"][0];
+            assert_eq!(s["rowLevels"]["1"], 1, "{format}");
+            assert_eq!(s["hiddenRows"], json!([1, 2]), "{format}");
+            assert_eq!(s["protection"].is_object(), true, "{format}");
+            assert_eq!(b["protection"]["structure"], true, "{format}");
+            assert_eq!(cell(s, 3, 7)["v"], 6, "{format}");
+            if format != "ods" {
+                assert_eq!(s["collapsedRows"], json!([3]), "{format}");
+                assert_eq!(s["sparkValues"][0][0], json!([1, 2, 3]), "{format}");
+                assert_eq!(s["scenarios"][0]["name"], "Up", "{format}");
+                assert_eq!(s["pivots"][0]["rows"], json!(["K"]), "{format}");
+                assert_eq!(s["dataTables"][0]["colInput"], json!({ "r": 0, "c": 4 }), "{format}");
+                assert_eq!(cell(s, 10, 1)["v"], 4, "{format}");
+                assert_eq!(s["protection"]["formatCells"], true, "{format}");
+            }
+            // Unprotecting needs the password.
+            let nid = b["id"].as_u64().unwrap();
+            assert_eq!(call("sheet.apply", &json!({ "id": nid, "ops": [{ "op": "unprotectSheet", "sheet": 0, "password": "no" }] })).unwrap_err(), "protected:password");
+            apply(nid, json!([{ "op": "unprotectSheet", "sheet": 0, "password": "pw" }, { "op": "unprotectBook", "password": "" }]));
+        }
     }
 }

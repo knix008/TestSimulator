@@ -67,7 +67,7 @@ fn files_roundtrip(main: &mut Page, dir: &Path) -> Result<()> {
          await a.newDocument(); await new Promise((r) => setTimeout(r, 900));
          const v = a.view(); v.body.focus(); document.execCommand('insertText', false, 'Desktop file 한글'); a.flushTyping();
          const model = await a.modelOf(a.activeDoc()); const bad = [];
-         for (const f of ['mdoc', 'docx', 'odt', 'rtf', 'html', 'md', 'txt', 'epub']) {{
+         for (const f of ['odocx', 'docx', 'odt', 'rtf', 'html', 'md', 'txt', 'epub']) {{
            const path = {dir} + '/saved.' + f;
            await native.saveDocument(model, f, {{ path }});
            const doc = await a.openFile({{ path }});
@@ -80,7 +80,7 @@ fn files_roundtrip(main: &mut Page, dir: &Path) -> Result<()> {
     if bad.as_array().is_some_and(|a| !a.is_empty()) {
         bail!("not read back: {bad}");
     }
-    for f in ["mdoc", "docx", "odt", "rtf", "html", "md", "txt", "epub"] {
+    for f in ["odocx", "docx", "odt", "rtf", "html", "md", "txt", "epub"] {
         let path = Path::new(&dir).join(format!("saved.{f}"));
         let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         if size == 0 {

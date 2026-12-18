@@ -153,7 +153,7 @@ pub fn read(bytes: &[u8], sep: Option<char>) -> Result<Loaded, String> {
     let rows = parse_rows(&text, sep);
     let mut styles = Styles::default();
     let sheet = sheet_from_rows("Sheet1", &rows, &mut styles);
-    Ok(Loaded { doc: Doc { sheets: vec![Arc::new(sheet)], names: vec![], props: Props::default(), active: 0 }, styles })
+    Ok(Loaded { doc: Doc { sheets: vec![Arc::new(sheet)], names: vec![], props: Props::default(), active: 0, protection: None }, styles })
 }
 
 fn quote(field: &str, sep: char) -> String {

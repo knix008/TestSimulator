@@ -18,7 +18,7 @@ Inside the app, **Help → User guide** (F1) shows the guide in a window of its 
    - presentations (PPTX, PPT, OpenDocument presentations) in the presentation editor;
    - PDF files in the PDF editor.
 3. **Make a new one.** In a document, **File → New document** (Ctrl+N), or **File → New of another kind → New spreadsheet**, **New presentation** or **New PDF**. In the other editors, **File → New document** holds the same four, and Ctrl+N makes a new file of the same kind (a new document when a PDF is open).
-4. **Save.** Ctrl+S keeps the file's format. **File → Save as…** chooses another one, and **File → Export as** writes a copy in another format, or PDF. A file read in a format MyOmniDocs cannot write back is saved in the editor's own format (`.mdoc`, `.xlsx`, `.pptx`) the first time.
+4. **Save.** Ctrl+S keeps the file's format. **File → Save as…** chooses another one, and **File → Export as** writes a copy in another format, or PDF. A file read in a format MyOmniDocs cannot write back is saved in the editor's own format (`.odocx`, `.xlsx`, `.pptx`) the first time.
 
 The menus, the toolbar and the side panels change with the editor of the active tab. **Undo**, **Copy**, **Find**, **Print…** and zoom work the same in every editor.
 
@@ -27,7 +27,7 @@ The menus, the toolbar and the side panels change with the editor of the active 
 - **Write and format.** The format bar holds the style, the font and the size. The right panel holds everything else about the selected text, paragraph, table, picture or page.
 - **Insert.** The **Insert** menu has tables, pictures, shapes, equations, symbols, links, footnotes, comments, captions and a table of contents.
 - **Review.** Turn on **Track changes** (Ctrl+Shift+E) and add a **Comment** (Ctrl+Alt+M). Accept or reject the changes in the Review panel.
-- **Save.** `.mdoc`, MyOmniDocs's own format, keeps everything. **File → Export as** writes DOCX, OpenDocument text, HWPX, HWP, RTF, a document template, HTML, Markdown, text, EPUB or PDF.
+- **Save.** `.odocx`, MyOmniDocs's own format, keeps everything. **File → Export as** writes DOCX, OpenDocument text, HWPX, HWP, RTF, a document template, HTML, Markdown, text, EPUB or PDF.
 
 ## Spreadsheets
 

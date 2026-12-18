@@ -212,6 +212,8 @@ pub struct Model {
     /// Page objects in order.
     pub pages: Vec<u32>,
     pub version: (u8, u8),
+    /// The file identifier to write (the first `/ID` string); a digest of the document when `None`.
+    pub file_id: Option<Vec<u8>>,
 }
 
 impl Model {
@@ -289,8 +291,8 @@ impl Model {
         }
     }
 
-    /// Serialize the document (only objects reachable from the catalog and info dictionary).
-    pub fn write(&self) -> Vec<u8> {
+    /// Object numbers reachable from the catalog and the info dictionary.
+    pub fn live(&self) -> BTreeSet<u32> {
         let mut live = BTreeSet::new();
         let mut stack = vec![self.root];
         if let Some(i) = self.info {
@@ -304,20 +306,76 @@ impl Model {
                 collect_refs(o, &mut stack);
             }
         }
+        live
+    }
+
+    /// A stable file identifier: a digest of the catalog, the info dictionary and the object count.
+    pub fn doc_id(&self) -> Vec<u8> {
+        if let Some(id) = &self.file_id {
+            return id.clone();
+        }
+        let live = self.live();
+        let mut probe = Vec::new();
+        for id in [Some(self.root), self.info].into_iter().flatten() {
+            if let Some(o) = self.objs.get(&id) {
+                write_obj(&mut probe, o, &live, false);
+            }
+        }
+        let _ = write!(probe, "{}", live.len());
+        crate::crypto::sha256(&probe)[..16].to_vec()
+    }
+
+    /// Serialize the document (only objects reachable from the catalog and info dictionary).
+    pub fn write(&self) -> Vec<u8> {
+        self.write_with(None, false)
+    }
+
+    /// Serialize the document, encrypted when `enc` is given; `compact` packs the objects into
+    /// compressed object streams with a cross-reference stream.
+    pub fn write_with(&self, enc: Option<&crate::encrypt::Encryptor>, compact: bool) -> Vec<u8> {
+        let mut live = self.live();
+        let id = enc.map(|e| e.id.clone()).unwrap_or_else(|| self.doc_id());
+        // The encryption dictionary is written as one more object, never encrypted itself.
+        let enc_obj = enc.map(|e| {
+            let n = live.iter().next_back().copied().unwrap_or(0).max(self.next) + 1;
+            live.insert(n);
+            (n, Obj::Dict(e.dict.clone()))
+        });
+        let get = |n: u32| -> Obj {
+            if let Some((en, d)) = &enc_obj {
+                if *en == n {
+                    return d.clone();
+                }
+            }
+            let o = self.objs.get(&n).cloned().unwrap_or(Obj::Null);
+            match enc {
+                Some(e) => e.encrypt_obj(n, &o),
+                None => o,
+            }
+        };
         // Object numbers are kept so ids (annotations, pages) stay stable across save and reopen.
         let max = live.iter().next_back().copied().unwrap_or(0);
         let mut out = Vec::with_capacity(4096);
         let (maj, min) = self.version.max((1, 7));
         let _ = write!(out, "%PDF-{maj}.{min}\n%");
         out.extend_from_slice(&[0xe2, 0xe3, 0xcf, 0xd3, b'\n']);
+        let mut trailer = format!("/Root {} 0 R", self.root);
+        if let Some(i) = self.info.filter(|i| live.contains(i)) {
+            trailer += &format!(" /Info {i} 0 R");
+        }
+        if let Some((n, _)) = &enc_obj {
+            trailer += &format!(" /Encrypt {n} 0 R");
+        }
+        let hex: String = id.iter().map(|b| format!("{b:02X}")).collect();
+        trailer += &format!(" /ID [<{hex}> <{hex}>]");
+        if compact && enc.is_none() {
+            return self.write_compact(out, &live, max, &trailer);
+        }
         let mut offsets = vec![None; max as usize + 1];
-        for &id in &live {
-            offsets[id as usize] = Some(out.len());
-            let _ = writeln!(out, "{id} 0 obj");
-            match self.objs.get(&id) {
-                Some(o) => write_obj(&mut out, o, &live, true),
-                None => out.extend_from_slice(b"null"),
-            }
+        for &n in &live {
+            offsets[n as usize] = Some(out.len());
+            let _ = writeln!(out, "{n} 0 obj");
+            write_obj(&mut out, &get(n), &live, true);
             out.extend_from_slice(b"\nendobj\n");
         }
         let xref = out.len();
@@ -330,13 +388,165 @@ impl Model {
                 None => out.extend_from_slice(b"0000000000 65535 f \n"),
             }
         }
-        let _ = write!(out, "trailer\n<< /Size {} /Root {} 0 R", max + 1, self.root);
+        let _ = write!(out, "trailer\n<< /Size {} {trailer} >>\nstartxref\n{xref}\n%%EOF\n", max + 1);
+        out
+    }
+
+    /// Object streams (up to 100 objects each) and a compressed cross-reference stream.
+    fn write_compact(&self, mut out: Vec<u8>, live: &BTreeSet<u32>, max: u32, trailer: &str) -> Vec<u8> {
+        // Entry per object: (type, field2, field3).
+        let mut entries: Vec<(u8, u64, u64)> = vec![(0, 0, 0); max as usize + 3];
+        entries[0] = (0, 0, 65535);
+        let mut packed: Vec<u32> = Vec::new();
+        for &n in live {
+            match self.objs.get(&n) {
+                Some(Obj::Stream(_)) => {
+                    entries[n as usize] = (1, out.len() as u64, 0);
+                    let _ = writeln!(out, "{n} 0 obj");
+                    write_obj(&mut out, &self.objs[&n], live, true);
+                    out.extend_from_slice(b"\nendobj\n");
+                }
+                _ => packed.push(n),
+            }
+        }
+        let mut next = max + 1;
+        for chunk in packed.chunks(100) {
+            let sn = next;
+            next += 1;
+            let mut head = String::new();
+            let mut body = Vec::new();
+            for (i, &n) in chunk.iter().enumerate() {
+                head += &format!("{n} {} ", body.len());
+                write_obj(&mut body, self.objs.get(&n).unwrap_or(&Obj::Null), live, false);
+                body.push(b'\n');
+                entries[n as usize] = (2, sn as u64, i as u64);
+            }
+            let mut data = head.into_bytes();
+            let first = data.len();
+            data.extend_from_slice(&body);
+            if entries.len() <= sn as usize {
+                entries.resize(sn as usize + 1, (0, 0, 0));
+            }
+            entries[sn as usize] = (1, out.len() as u64, 0);
+            let s = flate_stream(
+                Dict::new().with("Type", name("ObjStm")).with("N", chunk.len()).with("First", first),
+                &data,
+            );
+            let _ = writeln!(out, "{sn} 0 obj");
+            write_obj(&mut out, &Obj::Stream(s), live, true);
+            out.extend_from_slice(b"\nendobj\n");
+        }
+        let xn = next;
+        if entries.len() <= xn as usize {
+            entries.resize(xn as usize + 1, (0, 0, 0));
+        }
+        entries.truncate(xn as usize + 1);
+        let xref = out.len();
+        entries[xn as usize] = (1, xref as u64, 0);
+        let mut data = Vec::new();
+        for (t, a, b) in &entries {
+            data.push(*t);
+            data.extend_from_slice(&(*a as u32).to_be_bytes());
+            data.extend_from_slice(&(*b as u16).to_be_bytes());
+        }
+        let _ = write!(
+            out,
+            "{xn} 0 obj\n<</Type /XRef /Size {} /W [1 4 2] {trailer} /Filter /FlateDecode /Length {}>>\nstream\n",
+            xn + 1,
+            deflate(&data).len()
+        );
+        out.extend_from_slice(&deflate(&data));
+        let _ = write!(out, "\nendstream\nendobj\nstartxref\n{xref}\n%%EOF\n");
+        out
+    }
+
+    /// An incremental update: `prev` (the bytes `prev_model` was read from or written as) followed by the
+    /// objects that changed or are new, a cross-reference section and a trailer pointing back.
+    pub fn write_update(&self, prev: &[u8], prev_model: &Model) -> Vec<u8> {
+        let live = self.live();
+        let mut out = prev.to_vec();
+        if !out.ends_with(b"\n") {
+            out.push(b'\n');
+        }
+        let mut written: Vec<(u32, usize)> = Vec::new();
+        for &n in &live {
+            let cur = self.objs.get(&n).unwrap_or(&Obj::Null);
+            if prev_model.objs.get(&n).is_some_and(|p| same(p, cur)) {
+                continue;
+            }
+            written.push((n, out.len()));
+            let _ = writeln!(out, "{n} 0 obj");
+            write_obj(&mut out, cur, &live, true);
+            out.extend_from_slice(b"\nendobj\n");
+        }
+        let xref = out.len();
+        out.extend_from_slice(b"xref\n0 1\n0000000000 65535 f \n");
+        let mut i = 0;
+        while i < written.len() {
+            let mut j = i;
+            while j + 1 < written.len() && written[j + 1].0 == written[j].0 + 1 {
+                j += 1;
+            }
+            let _ = writeln!(out, "{} {}", written[i].0, j - i + 1);
+            for (_, off) in &written[i..=j] {
+                let _ = writeln!(out, "{:010} 00000 n ", off);
+            }
+            i = j + 1;
+        }
+        let max = live.iter().next_back().copied().unwrap_or(0).max(prev_model.objs.keys().copied().max().unwrap_or(0));
+        let size = (max + 1).max(prev_size(prev));
+        let _ = write!(out, "trailer\n<< /Size {size} /Root {} 0 R", self.root);
         if let Some(i) = self.info.filter(|i| live.contains(i)) {
             let _ = write!(out, " /Info {i} 0 R");
         }
-        let _ = write!(out, " >>\nstartxref\n{xref}\n%%EOF\n");
+        if let Some(p) = last_startxref(prev) {
+            let _ = write!(out, " /Prev {p}");
+        }
+        let hex: String = self.doc_id().iter().map(|b| format!("{b:02X}")).collect();
+        let _ = write!(out, " /ID [<{hex}> <{hex}>] >>\nstartxref\n{xref}\n%%EOF\n");
         out
     }
+}
+
+/// Equal objects; shared stream data compares by pointer first.
+fn same(a: &Obj, b: &Obj) -> bool {
+    match (a, b) {
+        (Obj::Stream(x), Obj::Stream(y)) => x.dict == y.dict && (Arc::ptr_eq(&x.data, &y.data) || x.data == y.data),
+        _ => a == b,
+    }
+}
+
+/// The offset after the last `startxref` of a file.
+pub fn last_startxref(data: &[u8]) -> Option<usize> {
+    let pos = data.windows(9).rposition(|w| w == b"startxref")?;
+    let rest = &data[pos + 9..data.len().min(pos + 40)];
+    let s: String = rest.iter().skip_while(|c| c.is_ascii_whitespace()).take_while(|c| c.is_ascii_digit()).map(|&c| c as char).collect();
+    s.parse().ok()
+}
+
+/// The largest `/Size` named by a trailer or cross-reference stream of the file.
+fn prev_size(data: &[u8]) -> u32 {
+    let mut best = 0;
+    let mut i = 0;
+    while let Some(p) = data[i..].windows(5).position(|w| w == b"/Size") {
+        let at = i + p + 5;
+        let s: String = data[at..data.len().min(at + 16)]
+            .iter()
+            .skip_while(|c| c.is_ascii_whitespace())
+            .take_while(|c| c.is_ascii_digit())
+            .map(|&c| c as char)
+            .collect();
+        if let Ok(v) = s.parse::<u32>() {
+            best = best.max(v);
+        }
+        i = at;
+    }
+    best
+}
+
+/// Write one object without references being resolved (content streams, appearance text).
+pub fn write_direct(out: &mut Vec<u8>, o: &Obj) {
+    write_obj(out, o, &BTreeSet::new(), false);
 }
 
 pub fn collect_refs(o: &Obj, out: &mut Vec<u32>) {

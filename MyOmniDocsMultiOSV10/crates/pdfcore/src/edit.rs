@@ -9,7 +9,7 @@ use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
-fn pages_arg(m: &Model, v: &Value, key: &str) -> Result<Vec<usize>, String> {
+pub(crate) fn pages_arg(m: &Model, v: &Value, key: &str) -> Result<Vec<usize>, String> {
     let Some(a) = v.get(key) else {
         return Ok((0..m.pages.len()).collect());
     };
@@ -27,11 +27,11 @@ fn pages_arg(m: &Model, v: &Value, key: &str) -> Result<Vec<usize>, String> {
     Ok(out)
 }
 
-fn usize_arg(v: &Value, key: &str) -> Result<usize, String> {
+pub(crate) fn usize_arg(v: &Value, key: &str) -> Result<usize, String> {
     v.get(key).and_then(|x| x.as_u64()).map(|x| x as usize).ok_or_else(|| format!("{key} missing"))
 }
 
-fn f64_arg(v: &Value, key: &str, def: f64) -> f64 {
+pub(crate) fn f64_arg(v: &Value, key: &str, def: f64) -> f64 {
     v.get(key).and_then(|x| x.as_f64()).unwrap_or(def)
 }
 
@@ -161,7 +161,7 @@ pub fn empty_model() -> Model {
 }
 
 /// Unique resource name in a page's resources (inlined so shared dictionaries are not touched).
-fn add_resource(m: &mut Model, page: u32, cat: &str, prefix: &str, value: Obj) -> String {
+pub(crate) fn add_resource(m: &mut Model, page: u32, cat: &str, prefix: &str, value: Obj) -> String {
     let res = m.dict(page).and_then(|d| d.get("Resources")).map(|o| m.resolve(o).clone());
     let mut res = res.and_then(|o| o.as_dict().cloned()).unwrap_or_default();
     let mut sub = res.get(cat).map(|o| m.resolve(o).clone()).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
@@ -182,7 +182,7 @@ fn add_resource(m: &mut Model, page: u32, cat: &str, prefix: &str, value: Obj) -
 }
 
 /// Append drawing on top of a page, isolating the existing content's graphics state.
-fn overlay(m: &mut Model, page: u32, content: &str) {
+pub(crate) fn overlay(m: &mut Model, page: u32, content: &str) {
     let old = m.dict(page).and_then(|d| d.get("Contents")).cloned();
     let mut list = Vec::new();
     match old.as_ref().map(|o| (o, m.resolve(o))) {
@@ -202,7 +202,7 @@ fn overlay(m: &mut Model, page: u32, content: &str) {
     }
 }
 
-fn cm(mx: [f64; 6]) -> String {
+pub(crate) fn cm(mx: [f64; 6]) -> String {
     format!("{} {} {} {} {} {} cm", n(mx[0]), n(mx[1]), n(mx[2]), n(mx[3]), n(mx[4]), n(mx[5]))
 }
 

@@ -21,7 +21,7 @@ export const RIGHT_TABS = ['format', 'layout', 'document', 'review'];
 export const TRANSITIONS = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'random', 'none'];
 export const TRANSITION_EASES = ['smooth', 'soft', 'snappy', 'spring', 'linear'];
 export const TRANSITION_DEPTHS = ['near', 'normal', 'far'];
-export const SAVE_FORMATS = ['mdoc', 'docx', 'odt', 'rtf', 'html', 'md', 'txt'];
+export const SAVE_FORMATS = ['odocx', 'docx', 'odt', 'rtf', 'html', 'md', 'txt'];
 export const PAPERS = {
   a4: [210, 297], a5: [148, 210], a3: [297, 420], b5: [176, 250], b4: [250, 353], letter: [215.9, 279.4], legal: [215.9, 355.6], executive: [184.2, 266.7], tabloid: [279.4, 431.8],
 };
@@ -41,7 +41,7 @@ export const DEFAULTS = Object.freeze({
   paper: 'a4',
   unit: 'mm',
   author: '',
-  saveFormat: 'mdoc',
+  saveFormat: 'odocx',
   autosaveMinutes: 0,
   restoreSession: true,
   spellcheck: true,

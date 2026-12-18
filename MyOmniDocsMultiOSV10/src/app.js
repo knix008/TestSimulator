@@ -307,7 +307,7 @@ function rememberRange() {
 
 // ───────────────────────── documents
 
-function makeDoc({ name, path = null, model, parts, format = null, web = false, handle = null, kind = 'mdoc' }) {
+function makeDoc({ name, path = null, model, parts, format = null, web = false, handle = null, kind = 'odocx' }) {
   const host = root.querySelector('#doc-host');
   const v = new DocView(host, {
     settings: () => state.settings,
@@ -410,7 +410,7 @@ async function newDocument(model = null, name = null) {
   }
   doc.meta.author ||= s.author;
   doc.meta.language ||= lang();
-  return addDocument(doc, { name: name ?? untitledName(), format: 'mdoc', kind: 'mdoc' });
+  return addDocument(doc, { name: name ?? untitledName(), format: 'odocx', kind: 'odocx' });
 }
 
 async function newFromTemplate(id) {
@@ -428,7 +428,7 @@ async function pasteAsNew() {
   return newDocument(model);
 }
 
-const SAVABLE = { mdoc: 'mdoc', docx: 'docx', odt: 'odt', hwpx: 'hwpx', hwp: 'hwp', rtf: 'rtf', html: 'html', markdown: 'md', text: 'txt', epub: 'epub' };
+const SAVABLE = { odocx: 'odocx', docx: 'docx', odt: 'odt', hwpx: 'hwpx', hwp: 'hwp', rtf: 'rtf', html: 'html', markdown: 'md', text: 'txt', epub: 'epub' };
 
 /** Opens a file ({ path } or { file }): a document in a tab, or (already open) that tab. */
 async function openFile(file) {
@@ -451,7 +451,7 @@ async function openFile(file) {
 async function openWithDialog() {
   const files = await native.chooseFiles([
     { name: t('filter.documents'), extensions: native.OPEN_EXTENSIONS },
-    { name: t('filter.word'), extensions: ['mdoc', 'docx', 'docm', 'dotx', 'doc', 'odt', 'ott', 'hwp', 'hwpx', 'rtf', 'pages'] },
+    { name: t('filter.word'), extensions: ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'doc', 'odt', 'ott', 'hwp', 'hwpx', 'rtf', 'pages'] },
     { name: t('filter.sheet'), extensions: ['xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'csv', 'tsv'] },
     { name: t('filter.slide'), extensions: ['pptx', 'pptm', 'ppsx', 'potx', 'ppt', 'odp'] },
     { name: 'PDF', extensions: ['pdf'] },
@@ -490,7 +490,7 @@ async function modelOf(doc) {
 }
 
 const FORMAT_FILTERS = () => [
-  { id: 'mdoc', name: t('format.mdoc'), extensions: ['mdoc'] },
+  { id: 'odocx', name: t('format.odocx'), extensions: ['odocx'] },
   { id: 'docx', name: t('format.docx'), extensions: ['docx'] },
   { id: 'odt', name: t('format.odt'), extensions: ['odt'] },
   { id: 'hwpx', name: t('format.hwpx'), extensions: ['hwpx'] },
@@ -514,7 +514,7 @@ async function saveDocument(doc, { as = false, format: wanted = null, copy = fal
   if (!as && !wanted && doc.path && doc.format && !doc.web) target = { path: doc.path };
   else if (!as && !wanted && doc.web && doc.handle && doc.format) target = { handle: doc.handle, name: doc.name };
   if (!target) {
-    format ||= state.settings.saveFormat || 'mdoc';
+    format ||= state.settings.saveFormat || 'odocx';
     const filters = FORMAT_FILTERS();
     const first = filters.find((f) => f.id === format) ?? filters[0];
     const suggested = `${stemOf(doc.name)}.${first.extensions[0]}`;
@@ -555,7 +555,7 @@ async function saveAll() {
 const kinds = {};
 const panelStates = {};
 const NEW_NAMES = { word: 'doc.untitled', sheet: 'sheet.untitled', slide: 'slide.untitledDeck', pdf: 'pdf.untitled' };
-const TYPE_EXT = { word: 'mdoc', sheet: 'xlsx', slide: 'pptx', pdf: 'pdf' };
+const TYPE_EXT = { word: 'odocx', sheet: 'xlsx', slide: 'pptx', pdf: 'pdf' };
 
 const activeEditorOf = (type) => { const doc = officeDoc(); return doc && doc.type === type ? doc.editor : null; };
 const activeKind = () => kinds[officeDoc()?.type] ?? null;
@@ -2944,7 +2944,7 @@ function renderStatus() {
   const items = doc ? [
     `<button class="status-item" data-status-page data-command="goToPage" title="${escapeHtml(commandTip('goToPage'))}">${icon('pagesPanel')}<span>${escapeHtml(t('status.page', { n: v.currentPage() + 1, total: v.pages }))}</span></button>`,
     `<button class="status-item" data-command="wordCount" title="${escapeHtml(commandTip('wordCount'))}">${icon('wordCount')}<span>${escapeHtml(t('status.words', { n: words.toLocaleString() }))}</span></button>`,
-    `<span class="status-item" title="${escapeHtml(t('tip.format'))}">${icon(fileIcon(doc.path ?? 'x.mdoc'))}<span>${escapeHtml((doc.format ?? doc.kind ?? 'mdoc').toUpperCase())}</span></span>`,
+    `<span class="status-item" title="${escapeHtml(t('tip.format'))}">${icon(fileIcon(doc.path ?? 'x.odocx'))}<span>${escapeHtml((doc.format ?? doc.kind ?? 'odocx').toUpperCase())}</span></span>`,
     state.editingPart ? `<button class="status-item modified" data-command="closeHeader" title="${escapeHtml(t('cmd.closeHeader'))}">${icon(state.editingPart.toLowerCase().includes('header') ? 'header' : 'footer')}<span>${escapeHtml(t('status.editingPart', { part: t(`part.${state.editingPart}`) }))}</span></button>` : '',
     `<button class="status-item ${state.settings.trackChanges ? 'modified' : ''}" data-command="trackChanges" title="${escapeHtml(commandTip('trackChanges'))}">${icon('trackChanges')}<span>${escapeHtml(t(state.settings.trackChanges ? 'status.trackOn' : 'status.trackOff'))}</span></button>`,
     `<button class="status-item" data-command="spellcheck" title="${escapeHtml(commandTip('spellcheck'))}">${icon('spellcheck')}<span>${escapeHtml(t(state.settings.spellcheck ? 'status.spellOn' : 'status.spellOff'))}</span></button>`,

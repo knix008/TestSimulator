@@ -20,7 +20,7 @@ const BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreen
 
 #[derive(Default)]
 struct Shared {
-    /// Documents given on the command line ("Open with", a double-clicked .mdoc), handed to the page once.
+    /// Documents given on the command line ("Open with", a double-clicked .odocx), handed to the page once.
     startup_files: Vec<PathBuf>,
 }
 
@@ -115,7 +115,7 @@ struct OpenedDocument {
     path: PathBuf,
 }
 
-/// Reads any supported file (.mdoc, Word, Pages, OpenDocument, RTF, HTML, Markdown, text, CSV, Excel,
+/// Reads any supported file (.odocx, Word, Pages, OpenDocument, RTF, HTML, Markdown, text, CSV, Excel,
 /// PowerPoint, EPUB, pictures) into the document model, with progress for large files.
 #[tauri::command]
 async fn open_document_file(app: AppHandle, path: PathBuf, op: String) -> Result<OpenedDocument, String> {
@@ -129,7 +129,7 @@ async fn open_document_file(app: AppHandle, path: PathBuf, op: String) -> Result
     .await
 }
 
-/// Writes the document in `format` (mdoc, docx, dotx, odt, rtf, html, md, txt, epub, csv) — atomically.
+/// Writes the document in `format` (odocx, docx, dotx, odt, rtf, html, md, txt, epub, csv) — atomically.
 #[tauri::command]
 async fn save_document_file(app: AppHandle, path: PathBuf, doc: docscore::Document, format: String, op: String) -> Result<(), String> {
     blocking(move || {

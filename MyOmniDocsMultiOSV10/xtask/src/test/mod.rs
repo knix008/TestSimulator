@@ -38,7 +38,7 @@ struct Category {
 
 fn categories() -> Vec<Category> {
     vec![
-        Category { id: "rust", title: "Rust tests", subtitle: "cargo test — crates/docscore (documents: .docx, OpenDocument, RTF, HWP/HWPX, HTML, Markdown, text, EPUB, .mdoc; the editor's HTML; templates), pdfcore, omnicore, docscore-wasm, src-tauri, xtask", tint: c::magenta, run: run_rust },
+        Category { id: "rust", title: "Rust tests", subtitle: "cargo test — crates/docscore (documents: .docx, OpenDocument, RTF, HWP/HWPX, HTML, Markdown, text, EPUB, .odocx; the editor's HTML; templates), pdfcore, omnicore, docscore-wasm, src-tauri, xtask", tint: c::magenta, run: run_rust },
         Category { id: "gui", title: "GUI · web", subtitle: "the app from its sources in a headless Edge / Chrome: start page and the 3D change, editing, tables, notes, review, page setup, panels, files", tint: c::blue, run: gui::run },
         Category { id: "desktop", title: "Desktop · Windows", subtitle: "the built app in WebView2: the same checks, files written to disk and read back in every format, the dialog windows", tint: c::orange, run: desktop::run },
     ]

@@ -97,7 +97,7 @@ Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file open
 
 | Editor | Kind | Extensions |
 |---|---|---|
-| Documents | MyOmniDocs document | `.mdoc` |
+| Documents | MyOmniDocs document | `.odocx` |
 | Documents | DOCX documents and templates, DOC (97–2003) documents | `.docx`, `.docm`, `.dotx`, `.doc` |
 | Documents | OpenDocument text, rich text | `.odt`, `.ott`, `.rtf` |
 | Documents | HWP documents, HWPX documents | `.hwp` (5.0), `.hwpx` |
@@ -112,7 +112,7 @@ Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file open
 
 ### Saving and exporting
 
-- **Save** (Ctrl+S) keeps the file's format. A file whose format cannot be written back (such as `.doc`, `.xls`, `.ppt`) is saved in the editor's own format (`.mdoc`, `.xlsx`, `.pptx`) the first time.
+- **Save** (Ctrl+S) keeps the file's format. A file whose format cannot be written back (such as `.doc`, `.xls`, `.ppt`) is saved in the editor's own format (`.odocx`, `.xlsx`, `.pptx`) the first time.
 - **Save as…** (Ctrl+Shift+S) chooses one of the formats in the table below.
 - **Save all** saves every changed file.
 - **File → Export as** writes a copy in another format and leaves the open file as it is.
@@ -120,12 +120,12 @@ Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file open
 
 | Editor | Formats it saves |
 |---|---|
-| Documents | `.mdoc`, `.docx`, `.dotx`, `.odt`, `.hwpx`, `.hwp`, `.rtf`, `.html`, `.md`, `.txt`, `.epub`, PDF (from the print window) |
-| Spreadsheets | `.xlsx`, `.ods`, `.csv`, `.tsv` (one sheet), `.html`, PDF (from the print window) |
+| Documents | `.odocx`, `.docx`, `.dotx`, `.odt`, `.hwpx`, `.hwp`, `.rtf`, `.html`, `.md`, `.txt`, `.epub`, PDF (from the print window) |
+| Spreadsheets | `.xlsx`, `.xls` (97–2003), `.ods`, `.csv`, `.tsv` (one sheet), `.html`, PDF (from the print window) |
 | Presentations | `.pptx`, `.odp`, `.ppsx` (slide show), `.potx` (template), PDF (from the print window) |
 | PDF | `.pdf`, `.txt` (Export as text), page pictures (PNG), Convert to editable document |
 
-`.mdoc` is MyOmniDocs's own format. It loses nothing: styles, headers and footers, comments, footnotes, tracked changes and page setup are all kept. After installation `.mdoc` files show the MyOmniDocs icon and open in MyOmniDocs on a double-click.
+`.odocx` is MyOmniDocs's own format. It loses nothing: styles, headers and footers, comments, footnotes, tracked changes and page setup are all kept. After installation `.odocx` files show the MyOmniDocs icon and open in MyOmniDocs on a double-click. Files saved as `.mdoc` by earlier versions still open.
 
 ### Printing
 
@@ -288,7 +288,7 @@ HWP documents (`.hwp`, version 5.0) and HWPX documents (`.hwpx`) open, edit and 
 
 - **Opening** reads paragraphs and character shapes (font, size, bold, italic, underline, color), paragraph styles, alignment, indents and spacing, tables (with merged cells), pictures, and the page size and margins.
 - **Saving:** an HWP or HWPX file saved with **Save** (Ctrl+S) stays in its format. Other documents are copied with **File → Export as → HWPX document (.hwpx)…** or **HWP document (.hwp)…**.
-- In HWP files, lists are written with their bullets and numbers as text. Comments, tracked changes, footnotes and other things the format cannot hold are kept as text or left out. Save an `.mdoc` copy as well to keep everything.
+- In HWP files, lists are written with their bullets and numbers as text. Comments, tracked changes, footnotes and other things the format cannot hold are kept as text or left out. Save an `.odocx` copy as well to keep everything.
 
 ## Spreadsheets
 
@@ -302,7 +302,7 @@ Start from **New spreadsheet** or a tile of the **Spreadsheet templates** card. 
 - The cell grid. Click a column header (A, B, …) or row header (1, 2, …) to select the whole column or row; drag a header border to resize, double-click it to fit the content.
 - The **sheet tabs** below: click one to show that sheet. **+** adds a sheet (Shift+F11). Right-click a tab to delete, rename, duplicate, move, color or hide it.
 - Left panel: **Functions** (every function by category, with search; click one to insert it), **Names** (defined names), **Sheets** (the list of sheets).
-- Right panel: **Format** (number format, font, alignment, borders, conditional formatting), **Object** (the selected chart or picture), **Sheet** (sheet settings).
+- Right panel: **Format** (number format, font, alignment, borders, conditional formatting), **Object** (the selected chart or picture), **Sheet** (sheet settings), **Analysis** (pivot table fields, sparklines, outline, what-if and protection).
 - Bottom panel: **Errors** (cells showing errors such as #DIV/0!) and **Found**.
 
 ### Typing and moving
@@ -368,6 +368,20 @@ Select the data (first row: series names, first column: categories) and choose *
 - **Remove duplicates…**, **Text to columns…** (split by a delimiter).
 - **Data validation…**: list, whole number, decimal, date, time, text length or a custom formula. Cells with a list rule offer **Pick from list** in their context menu.
 - **Name manager…** (Ctrl+F3), **Define name…**.
+
+### Analysis
+
+- **Pivot tables** (**Insert → Pivot table…** or **Data → Pivot table**): pick the source range (its first row names the fields) and where the table goes (a new sheet or a cell). Give each field a role: **Rows**, **Columns**, **Values** (Sum, Count, Average, Min, Max) or **Filter** (tick the items to keep). Subtotals and grand totals can be turned off. **Edit pivot table…** opens the same dialog again, and the **Analysis** tab of the right panel changes the fields of the pivot table under the cursor. **Refresh** reads the source again after it has changed (**Refresh all** does every pivot table); **Delete pivot table** clears it. In `.xlsx` files pivot tables are saved as real pivot tables, with their values also in the cells.
+- **Sparklines** (**Insert → Sparklines**): a small line, column or win/loss chart inside a cell. Pick the data range and the location (one cell, or one cell per row or column of the data). Their type, color, negative color and markers (high, low, first, last, negative points) are on the **Analysis** tab. **Clear sparklines** removes them from the selection.
+- **What-if analysis** (**Data → What-if analysis**):
+  - **Goal seek…**: the cell with the formula, the value it should reach and the cell to change. The answer is shown before it is put in.
+  - **Scenario manager…**: save sets of values for the changing cells under a name, **Show** one to put its values in, and **Summary…** makes a report sheet with the current values, each scenario and the result cells.
+  - **Data table…**: select the table (the formula on its first row or column, the input values along the other edge) and give the row and/or column input cell. One-variable and two-variable tables are recomputed after every change, and their cells cannot be typed over.
+- **Outline** (**Data → Outline**): **Group…** and **Ungroup…** the selected rows or columns (up to 8 levels). A band left of the row headers (above the column headers) shows a bracket per group with a **−**/**+** button to hide or show it, and the level buttons **1**, **2**, … show everything up to that level. **Hide detail** and **Show detail** do the same for the group of the active cell. **Subtotal…** works on data sorted by the chosen column: at each change of its value it adds a total row (Sum, Count, Average, Max, Min or Product of the chosen columns) and a grand total, and groups the rows; **Remove subtotals** takes them out again. The summary row is below the details (and the summary column right of them) unless you change it on the **Analysis** tab.
+- **Protection** (**Data → Protection**):
+  - **Protect sheet…**: an optional password and the actions still allowed (format cells, insert or delete rows and columns, sort, filter, …). On a protected sheet only cells whose **Locked** box is cleared (**Format cells → Protection**, or **Data → Protection → Lock cell**) can be changed. The same command unprotects the sheet, asking for the password.
+  - **Protect workbook…**: blocks adding, deleting, renaming, moving and hiding sheets.
+  - Protection is saved in `.xlsx`, `.xls` and `.ods`.
 
 ### View
 

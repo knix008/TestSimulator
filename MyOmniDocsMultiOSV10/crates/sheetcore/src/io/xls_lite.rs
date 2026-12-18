@@ -359,7 +359,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     if sheets.is_empty() {
         sheets.push(Arc::new(Sheet::new("Sheet1")));
     }
-    Ok(Loaded { doc: Doc { sheets, names: vec![], props: Props::default(), active: 0 }, styles })
+    Ok(Loaded { doc: Doc { sheets, names: vec![], props: Props::default(), active: 0, protection: None }, styles })
 }
 
 #[cfg(test)]

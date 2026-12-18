@@ -4,7 +4,7 @@ export default {
   // 앱
   'app.name': 'MyOmniDocs',
   'action.about': 'MyOmniDocs 정보',
-  'about.description': 'Windows, macOS, Linux 와 웹에서 쓰는 통합 오피스 프로그램: 쪽 단위 편집, 머리글·바닥글, 각주·미주, 표, 그림, 도형, 수식, 목차, 메모, 변경 내용 추적을 갖춘 워드 프로세서, 수식·차트·정렬·필터·조건부 서식을 갖춘 스프레드시트, 테마·화면 전환·애니메이션·슬라이드 쇼를 갖춘 프레젠테이션, 주석·페이지 편집·합치기·나누기를 하는 PDF 편집기. 문서(.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, 텍스트, EPUB), 스프레드시트(.xlsx, .ods, CSV), 프레젠테이션(.pptx, .odp), PDF 를 열고 저장합니다. 자체 문서 형식은 .mdoc 입니다.',
+  'about.description': 'Windows, macOS, Linux 와 웹에서 쓰는 통합 오피스 프로그램: 쪽 단위 편집, 머리글·바닥글, 각주·미주, 표, 그림, 도형, 수식, 목차, 메모, 변경 내용 추적을 갖춘 워드 프로세서, 수식·차트·정렬·필터·조건부 서식을 갖춘 스프레드시트, 테마·화면 전환·애니메이션·슬라이드 쇼를 갖춘 프레젠테이션, 주석·페이지 편집·합치기·나누기를 하는 PDF 편집기. 문서(.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, 텍스트, EPUB), 스프레드시트(.xlsx, .ods, CSV), 프레젠테이션(.pptx, .odp), PDF 를 열고 저장합니다. 자체 문서 형식은 .odocx 입니다.',
   'start.tagline': '문서, 스프레드시트, 프레젠테이션, PDF — 한곳에서 다루는 통합 오피스',
   'start.tipNew': '빈 새 문서 (Ctrl+N)',
   'start.tipOpen': '문서(.docx, .odt, .hwp, .hwpx, RTF, HTML, Markdown, 텍스트), 스프레드시트(.xlsx, .ods, CSV), 프레젠테이션(.pptx, .odp), PDF 파일 열기 (Ctrl+O)',
@@ -70,9 +70,9 @@ export default {
   // 대소문자
   'case.upper': '모두 대문자', 'case.lower': '모두 소문자', 'case.title': '단어 첫 글자만 대문자', 'case.sentence': '문장 첫 글자만 대문자', 'case.toggle': '대/소문자 뒤집기',
   // 형식
-  'format.mdoc': 'MyOmniDocs 문서 (.mdoc)', 'format.docx': '문서 (.docx)', 'format.dotx': '문서 서식 파일 (.dotx)', 'format.odt': 'OpenDocument 텍스트 (.odt)', 'format.rtf': '서식 있는 텍스트 (.rtf)',
+  'format.odocx': 'MyOmniDocs 문서 (.odocx)', 'format.docx': '문서 (.docx)', 'format.dotx': '문서 서식 파일 (.dotx)', 'format.odt': 'OpenDocument 텍스트 (.odt)', 'format.rtf': '서식 있는 텍스트 (.rtf)',
   'format.html': '웹 페이지 (.html)', 'format.md': 'Markdown (.md)', 'format.txt': '일반 텍스트 (.txt)', 'format.epub': '전자책 (.epub)', 'format.pdf': 'PDF (.pdf)',
-  'filter.documents': '모든 문서', 'filter.pictures': '그림', 'filter.mdoc': 'MyOmniDocs 문서', 'filter.word': '워드 프로세서 문서', 'filter.sheets': '스프레드시트', 'filter.slides': '프레젠테이션', 'filter.all': '모든 파일',
+  'filter.documents': '모든 문서', 'filter.pictures': '그림', 'filter.odocx': 'MyOmniDocs 문서', 'filter.word': '워드 프로세서 문서', 'filter.sheets': '스프레드시트', 'filter.slides': '프레젠테이션', 'filter.all': '모든 파일',
   // 여백과 용지
   'margins.choose': '미리 정한 여백 고르기…', 'margins.normal': '보통 (2.54 cm)', 'margins.narrow': '좁게 (1.27 cm)', 'margins.moderate': '중간', 'margins.wide': '넓게', 'margins.mirrored': '제본 (왼쪽 넓게)',
   'paper.a4': 'A4 (210 × 297 mm)', 'paper.a5': 'A5 (148 × 210 mm)', 'paper.a3': 'A3 (297 × 420 mm)', 'paper.b5': 'B5 (176 × 250 mm)', 'paper.b4': 'B4 (250 × 353 mm)',
@@ -100,7 +100,7 @@ export default {
 
   // 알림
   'notice.opening': '{name} 을(를) 여는 중…', 'notice.saving': '{name} 을(를) 저장하는 중…', 'notice.savedLossy': '{name} 을(를) 저장했습니다. 이 형식은 모든 것을 담지 못합니다(메모, 변경 내용, 레이아웃이 단순해질 수 있음).',
-  'notice.convertedOnSave': '{name} 은(는) MyOmniDocs 가 다시 쓸 수 없는 형식이라 .mdoc 문서로 저장합니다.',
+  'notice.convertedOnSave': '{name} 은(는) MyOmniDocs 가 다시 쓸 수 없는 형식이라 .odocx 문서로 저장합니다.',
   'notice.badPicture': '그림을 읽을 수 없습니다.', 'notice.noBookmarks': '문서에 아직 책갈피가 없습니다.', 'notice.noChanges': '추적된 변경 내용이 없습니다.',
   'notice.noToc': '문서에 목차가 없습니다.', 'notice.noteInBody': '각주를 넣으려면 커서를 본문에 두세요.', 'notice.painter': '서식 복사: 서식을 입힐 텍스트를 선택하세요 (Esc 로 끝).',
   'notice.copyFailed': '클립보드에 쓰지 못했습니다.', 
@@ -156,7 +156,7 @@ export default {
   'settings.view': '시작할 때 보기', 'settings.zoom': '확대/축소', 'settings.smartQuotes': '둥근 따옴표', 'settings.smartQuotesTip': '입력하는 곧은 따옴표를 둥근 따옴표로 바꿉니다',
   'settings.documentNote': '새 문서가 처음 갖는 값입니다. 열린 문서는 자기 용지와 글꼴을 그대로 가지며, 속성 패널에서 바꿉니다.',
   'settings.fontDefault': '기본 (맑은 고딕 / 시스템)', 'settings.authorTip': '메모와 변경 내용에 표시되고, 새 문서의 작성자로 저장됩니다',
-  'settings.saveFormat': '새 문서 저장 형식', 'settings.saveFormatTip': '.mdoc 은 모든 것을 담습니다. 다른 형식은 메모, 변경 내용, 레이아웃이 단순해질 수 있습니다',
+  'settings.saveFormat': '새 문서 저장 형식', 'settings.saveFormatTip': '.odocx 는 모든 것을 담습니다. 다른 형식은 메모, 변경 내용, 레이아웃이 단순해질 수 있습니다',
   'settings.autosave': '자동 저장', 'settings.everyMinutes': '{n} 분마다',
   'settings.transition': '편집 화면으로 바뀌는 효과', 'settings.transitionMs': '바뀌는 시간',
   'transition.flip': '뒤집기 (카드)', 'transition.flipUp': '위로 뒤집기', 'transition.cube': '정육면체', 'transition.cubeUp': '정육면체 위로', 'transition.carousel': '회전목마',

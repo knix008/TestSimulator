@@ -932,6 +932,6 @@ pub(crate) mod testutil {
     pub fn empty() -> (Doc, Styles) {
         let mut s = Sheet::new("Sheet1");
         s.cells.insert((0, 0), Cell { value: Value::Num(1.0), ..Default::default() });
-        (Doc { sheets: vec![Arc::new(s)], names: vec![], props: Props::default(), active: 0 }, Styles::default())
+        (Doc { sheets: vec![Arc::new(s)], names: vec![], props: Props::default(), active: 0, protection: None }, Styles::default())
     }
 }

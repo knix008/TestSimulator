@@ -2,12 +2,14 @@
 mod annot;
 pub mod api;
 mod content;
+mod crypto;
 mod edit;
 mod geom;
 mod images;
 mod load;
 mod meta;
 mod obj;
+mod ocr;
 mod text;
 
 pub use api::call;
