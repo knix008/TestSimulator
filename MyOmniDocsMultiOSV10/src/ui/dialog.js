@@ -116,25 +116,33 @@ export async function renderAlert({ title, message, detail = '', icon: glyph = '
   });
 }
 
-/** fields: [{ id, label, icon, type ('text'|'number'|'select'|'checkbox'), value, options: [[value, label]], min, max }] → values or null. */
-export async function renderForm({ title, icon: glyph = 'edit', fields, ok = t('action.ok'), width = 480, note = '' }) {
+/**
+ * fields: [{ id, label, icon, type ('text'|'number'|'select'|'checkbox'|'textarea'|'password'|'info'), value, options: [[value, label]], min, max, rows }] → values or null.
+ * An 'info' row shows its value as text (a report line); a 'textarea' takes several lines.
+ */
+export async function renderForm({ title, icon: glyph = 'edit', fields, ok = t('action.ok'), width = 480, note = '', labelWidth = 150, maxHeight = 0 }) {
   let values = null;
   const field = (f) => {
     const control = f.type === 'select'
       ? `<select data-field="${f.id}">${f.options.map(([value, label]) => `<option value="${escapeHtml(value)}" ${String(value) === String(f.value) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`
       : f.type === 'checkbox'
         ? `<label class="switch-wrap"><input type="checkbox" data-field="${f.id}" ${f.value ? 'checked' : ''}/><span class="switch"></span></label>`
+        : f.type === 'textarea'
+          ? `<textarea data-field="${f.id}" rows="${f.rows ?? 6}" spellcheck="false" placeholder="${escapeHtml(f.placeholder ?? '')}" ${f.autofocus ? 'autofocus' : ''}>${escapeHtml(f.value ?? '')}</textarea>`
+        : f.type === 'info'
+          ? `<span class="form-info" data-field="${f.id}">${escapeHtml(f.value ?? '')}</span>`
         : `<input data-field="${f.id}" type="${f.type ?? 'text'}" value="${escapeHtml(f.value ?? '')}" ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max !== undefined ? `max="${f.max}"` : ''} ${f.step !== undefined ? `step="${f.step}"` : (f.type === 'number' ? 'step="any"' : '')} ${f.unit ? `data-unit="${escapeHtml(f.unit)}"` : ''} placeholder="${escapeHtml(f.placeholder ?? '')}" ${f.autofocus ? 'autofocus' : ''}/>`;
     return `<div class="row"><span class="row-label">${icon(f.icon ?? 'edit')}<span>${escapeHtml(f.label)}</span></span><span class="row-control">${control}</span></div>`;
   };
   const result = await openDialog({
     id: 'form', title, icon: glyph, width,
-    body: `<div class="form-rows" style="--label-col: 150px">${fields.map(field).join('')}</div>${note ? `<p class="muted form-note">${escapeHtml(note)}</p>` : ''}`,
+    body: `<div class="form-rows${maxHeight ? ' form-scroll' : ''}" style="--label-col: ${labelWidth}px${maxHeight ? `; max-height: ${maxHeight}px` : ''}">${fields.map(field).join('')}</div>${note ? `<p class="muted form-note">${escapeHtml(note)}</p>` : ''}`,
     buttons: [{ id: 'cancel', label: t('action.cancel'), icon: 'close' }, { id: 'ok', label: ok, icon: 'check', primary: true }],
     onButton: (id, box) => {
       if (id !== 'ok') return true;
       values = {};
       for (const f of fields) {
+        if (f.type === 'info') continue;
         const el = box.querySelector(`[data-field="${f.id}"]`);
         values[f.id] = f.type === 'checkbox' ? el.checked : f.type === 'number' ? Number(el.value) : el.value;
       }

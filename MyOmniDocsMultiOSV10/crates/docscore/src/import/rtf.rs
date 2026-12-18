@@ -696,6 +696,10 @@ impl Reader<'_> {
                 self.end_paragraph(false);
                 self.flow().blocks.push(Block::PageBreak);
             }
+            "column" => {
+                self.end_paragraph(false);
+                self.flow().blocks.push(Block::ColumnBreak);
+            }
             "sect" => {
                 self.end_paragraph(false);
             }

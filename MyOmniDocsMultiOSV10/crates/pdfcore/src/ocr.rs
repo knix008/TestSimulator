@@ -15,7 +15,7 @@
 //! runs in a WebAssembly build.
 
 // The page renderer wires this module into the API; until then parts are only used by the tests.
-#![cfg_attr(not(test), allow(dead_code))]
+
 
 use crate::content::{lit, n, winansi};
 use crate::obj::{flate_stream, name, nums, Dict, Obj};
@@ -25,6 +25,28 @@ use hayro::hayro_syntax::Pdf;
 use hayro::vello_cpu::color::palette::css::WHITE;
 use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use std::sync::OnceLock;
+
+mod hangul;
+mod ksx1001;
+
+/// Which script to read.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub enum Lang {
+    /// Latin text, and Korean lines too when a font with Hangul is at hand.
+    Auto,
+    Korean,
+    English,
+}
+
+impl Lang {
+    pub fn parse(s: &str) -> Lang {
+        match s {
+            "ko" | "korean" => Lang::Korean,
+            "en" | "english" | "latin" => Lang::English,
+            _ => Lang::Auto,
+        }
+    }
+}
 
 // ---------------------------------------------------------------------------------------------
 // Public types
@@ -71,13 +93,30 @@ pub fn gray_from_rgba(w: usize, h: usize, rgba: &[u8]) -> Gray {
 
 /// Recognise the text of a page image. Lines come back in reading order: blocks top to bottom,
 /// side-by-side columns left to right.
+#[cfg(test)]
 pub fn recognize(img: &Gray) -> Vec<Line> {
     if img.w < 8 || img.h < 8 || img.px.len() < img.w * img.h {
         return Vec::new();
     }
     let clf = classifier();
     let page = analyse(img);
-    read_page(&page, clf)
+    read_page(&page, clf, None, false)
+}
+
+/// Recognise text in the given language. Korean needs a font with Hangul (installed, or added with
+/// `pdf.fontAdd`) from which the prototypes are made.
+pub fn recognize_lang(img: &Gray, lang: Lang) -> Result<Vec<Line>, String> {
+    if img.w < 8 || img.h < 8 || img.px.len() < img.w * img.h {
+        return Ok(Vec::new());
+    }
+    let ko = match lang {
+        Lang::English => None,
+        Lang::Auto => hangul::model(),
+        Lang::Korean => Some(hangul::model().ok_or("reading Korean needs a font with Hangul")?),
+    };
+    let clf = classifier();
+    let page = analyse(img);
+    Ok(read_page(&page, clf, ko.as_deref(), lang == Lang::Korean))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1617,7 +1656,7 @@ struct LineWork {
     gaps: Vec<f32>,
 }
 
-fn read_page(page: &PageImage, clf: &Classifier) -> Vec<Line> {
+fn read_page(page: &PageImage, clf: &Classifier, ko: Option<&hangul::Hangul>, force_ko: bool) -> Vec<Line> {
     let comps = &page.comps;
     let mut blocks = Vec::new();
     xycut(comps, (0..comps.len()).collect(), page.hmed, &mut blocks, 0);
@@ -1699,6 +1738,8 @@ fn read_page(page: &PageImage, clf: &Classifier) -> Vec<Line> {
             words.last_mut().unwrap().push(a);
         }
         let mut read: Vec<(String, f32, f32)> = Vec::new();
+        let kl = ko.map(|k| hangul::read_line(k, &l.atoms, comps)).filter(|k| k.hangul > 0 && k.hangul * 10 >= k.chars * if force_ko { 1 } else { 3 } && (force_ko || k.hangul_d < 12.0));
+        let words = if kl.is_some() { Vec::new() } else { words };
         for wa in words {
             let mut gl = read_word(&wa, comps, m, clf);
             if gl.is_empty() {
@@ -1729,12 +1770,17 @@ fn read_page(page: &PageImage, clf: &Classifier) -> Vec<Line> {
             }
             read.push((text, x0, x1));
         }
+        if let Some(k) = &kl {
+            read = k.words.clone();
+        }
         let mut line_words = Vec::new();
         for (text, x0, x1) in read {
             let cx = 0.5 * (x0 + x1);
             let base = m.base(cx);
-            let top = base - m.cap;
-            let bot = base + m.desc;
+            let (top, bot) = match &kl {
+                Some(k) => (k.band.top, k.band.bot + 0.12 * k.band.h),
+                None => (base - m.cap, base + m.desc),
+            };
             let (ix, iy) = page.to_input(cx, 0.5 * (top + bot));
             let (w, h) = (x1 - x0, bot - top);
             line_words.push(Word {
@@ -1752,7 +1798,8 @@ fn read_page(page: &PageImage, clf: &Classifier) -> Vec<Line> {
         let x1 = l.atoms.iter().map(|a| a.x1).max().unwrap_or(0) as f32;
         let cx = 0.5 * (x0 + x1);
         let (_, by) = page.to_input(cx, m.base(cx));
-        out.push(Line { words: line_words, baseline: by as f64, size: m.em() as f64 });
+        let size = kl.as_ref().map_or(m.em(), |k| k.band.h * 1.12);
+        out.push(Line { words: line_words, baseline: by as f64, size: size as f64 });
     }
     out
 }

@@ -72,6 +72,27 @@ pub fn read(bytes: &[u8], kind: Kind) -> util::Result<Document> {
     Ok(doc)
 }
 
+/// Each sheet's cell texts, row by row (for a mail merge's data): (sheet name, rows).
+pub fn rows(bytes: &[u8], kind: Kind) -> util::Result<Vec<(String, Vec<Vec<String>>)>> {
+    let grids = match kind {
+        Kind::Xlsx => read_xlsx(bytes)?,
+        Kind::Ods => match read_ods(bytes) {
+            Ok(grids) => grids,
+            Err(_) => read_calamine(bytes, &XlsLook::default())?,
+        },
+        _ => read_calamine(bytes, &xls_look(bytes))?,
+    };
+    Ok(grids
+        .into_iter()
+        .map(|grid| {
+            let rows = grid.cells.keys().map(|(r, _)| r + 1).max().unwrap_or(0).min(MAX_ROWS);
+            let columns = grid.cells.keys().map(|(_, c)| c + 1).max().unwrap_or(0).min(MAX_COLUMNS);
+            let table = (0..rows).map(|r| (0..columns).map(|c| grid.cells.get(&(r, c)).map(|(v, _)| v.clone()).unwrap_or_default()).collect()).collect();
+            (grid.name, table)
+        })
+        .collect())
+}
+
 fn to_table(grid: &Grid) -> Table {
     let rows = grid.cells.keys().map(|(r, _)| r + 1).max().unwrap_or(0).min(MAX_ROWS);
     let columns = grid.cells.keys().map(|(_, c)| c + 1).max().unwrap_or(0).min(MAX_COLUMNS);

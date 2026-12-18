@@ -2,6 +2,7 @@
 // Input: { kind, title, categories, series: [{ name, values, color? }], legend, stacked } — the
 // spreadsheet core computes categories and series from the chart's data range.
 import { escapeHtml } from '../ui/dom.js';
+import { chartxSvg, isExtended } from './chartx.js';
 
 /** About how wide `text` draws at `fs` px: wide (Korean, Chinese, Japanese) characters count as a full em. */
 const textW = (text, fs) => [...String(text ?? '')].reduce((w, ch) => w + (ch.codePointAt(0) > 0x2e80 ? 1 : 0.62), 0) * fs;
@@ -44,6 +45,7 @@ function kindOf(kind) {
  * opts: { text: '#333', grid: '#ddd', font: 'Segoe UI', background: null|'#fff', fontSize: 12 }
  */
 export function chartSvg(chart, width, height, opts = {}) {
+  if (isExtended(chart)) return chartxSvg(chart, width, height, opts);
   const w = Math.max(60, width);
   const h = Math.max(40, height);
   const text = opts.text ?? '#404040';

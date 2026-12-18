@@ -2,7 +2,7 @@
 // draws and edits the grid; everything here turns a command into `ops` for the core.
 import { SheetEditor, stripComputed } from './sheeteditor.js';
 import { colName, cellName, rangeName, parseRange, MAX_ROWS, MAX_COLS } from './refs.js';
-import { CHART_KINDS, chartSvg } from '../office/chart.js';
+import { chartSvg } from '../office/chart.js';
 import { sidePanel, bottomPanel, bottomEmpty, section, row, num, text, select, color, toggle, seg, buttons, actions, empty } from '../office/panel.js';
 import { swatchMenu, bodyDialog, formRow, formRows, opt, fontNames } from '../office/common.js';
 import { showMenu } from '../ui/menu.js';
@@ -10,6 +10,13 @@ import { formDialog, confirmDialog } from '../ui/dialog.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
+import { tablesPart } from './tables.js';
+import { chartsPart, chxIconOf } from './chx.js';
+import { auditPart } from './audit.js';
+import { pageLayoutPart } from './pagelayout.js';
+import { windowsPart } from './windows.js';
+import { analysisPart, customLists } from './analysis.js';
+import { miscPart } from './misc.js';
 
 export const SHEET_FORMATS = [
   { id: 'xlsx', name: 'Spreadsheet (.xlsx)', key: 'format.xlsx', extensions: ['xlsx'] },
@@ -54,7 +61,7 @@ export function stepDecimals(code, dir) {
 }
 
 const BORDER_PRESETS = [['all', 'tableBorders'], ['outside', 'shBorderOutside'], ['inside', 'shBorderInside'], ['top', 'shBorderTop'], ['bottom', 'shBorderBottom'], ['left', 'shBorderLeft'], ['right', 'shBorderRight'], ['thickOutside', 'shBorderThick'], ['doubleBottom', 'shBorderDouble'], ['none', 'shBorderNone']];
-const FUNCTION_CATEGORIES = ['math', 'statistics', 'logical', 'lookup', 'text', 'date', 'financial', 'information', 'engineering'];
+const FUNCTION_CATEGORIES = ['math', 'statistics', 'logical', 'lookup', 'text', 'date', 'financial', 'information', 'engineering', 'database'];
 
 export function sheetKind(app) {
   const ed = () => app.activeEditor('sheet');
@@ -160,8 +167,8 @@ export function sheetKind(app) {
     'sh.strike': C('cmd.strike', 'strike', toggleStyle('strike'), { key: 'Ctrl+5', checked: checkedStyle('strike') }),
     'sh.fontGrow': C('cmd.fontGrow', 'fontUp', () => ed().styleSelection('fontSize', { size: Math.min(409, (ed().activeStyle().size ?? 11) + 1) }), { key: 'Ctrl+Shift+.' }),
     'sh.fontShrink': C('cmd.fontShrink', 'fontDown', () => ed().styleSelection('fontSize', { size: Math.max(1, (ed().activeStyle().size ?? 11) - 1) }), { key: 'Ctrl+Shift+,' }),
-    'sh.textColor': C('cmd.textColor', 'textColor', (anchor) => swatchMenu(anchor ?? app.anchor('sh.textColor'), (c) => { panelState.lastText = c; ed().styleSelection('color', { color: c }); }, { auto: true, current: ed().activeStyle().color })),
-    'sh.fillColor': C('sheet.fillColor', 'fillColor', (anchor) => swatchMenu(anchor ?? app.anchor('sh.fillColor'), (c) => { panelState.lastFill = c; ed().styleSelection('fill', { fill: c }); }, { none: true, current: ed().activeStyle().fill })),
+    'sh.textColor': C('cmd.textColor', 'textColor', (anchor) => swatchMenu(anchor ?? app.anchor('sh.textColor'), (c, ref) => { panelState.lastText = c; ed().styleSelection('color', { color: c, ...(ref ? { colorTheme: ref } : {}) }); }, { auto: true, current: ed().activeStyle().color, theme: misc.themeSwatches() })),
+    'sh.fillColor': C('sheet.fillColor', 'fillColor', (anchor) => swatchMenu(anchor ?? app.anchor('sh.fillColor'), (c, ref) => { panelState.lastFill = c; ed().styleSelection('fill', { fill: c, ...(ref ? { fillTheme: ref } : {}) }); }, { none: true, current: ed().activeStyle().fill, theme: misc.themeSwatches() })),
     'sh.borders': C('sheet.borders', 'tableBorders', (anchor) => showMenu([...BORDER_PRESETS.map(([id, glyph]) => ({ label: t(`sheet.border.${id}`), icon: glyph, run: () => border(id) })), 'sep', { label: `${t('sheet.borderMore')}…`, icon: 'shFormatCells', run: () => formatCellsDialog('border') }], anchor ?? app.anchor('sh.borders'))),
     'sh.alignLeft': C('cmd.alignLeft', 'alignLeft', style('align', { hAlign: 'left' }), { checked: checkedStyle('hAlign', 'left') }),
     'sh.alignCenter': C('cmd.alignCenter', 'alignCenter', style('align', { hAlign: 'center' }), { checked: checkedStyle('hAlign', 'center') }),
@@ -245,6 +252,18 @@ export function sheetKind(app) {
     'sh.protectBook': C('sheet.protectBook', 'shProtectBook', () => protectBook(), { checked: () => has() && Boolean(ed().book.protection) }),
     'sh.lockCells': C('sheet.lockCells', 'shLockCell', () => { const e = ed(); e.styleSelection('locked', { locked: e.activeStyle().locked === false ? null : false }); }, { checked: () => has() && ed().activeStyle().locked !== false }),
   };
+  const tbl = tablesPart({ app, ed, S, has, C, currentRegion, looksLikeHeader, panelState, pivotAt: () => pivotAt() });
+  Object.assign(commands, tbl.commands);
+  const chx = chartsPart({ app, ed, S, has, C, pivotAt: () => pivotAt() });
+  Object.assign(commands, chx.commands);
+  const aud = auditPart({ app, ed, S, has, C });
+  const pgl = pageLayoutPart({ app, ed, S, has, C });
+  const win = windowsPart({ app, ed, S, has, C });
+  Object.assign(commands, aud.commands, pgl.commands, win.commands);
+  const ana = analysisPart({ app, ed, S, has, C });
+  Object.assign(commands, ana.commands);
+  const misc = miscPart({ app, ed, S, has, C, panelState });
+  Object.assign(commands, misc.commands);
 
   // ───────────────────────── small actions
 
@@ -279,6 +298,9 @@ export function sheetKind(app) {
 
   function toggleFilter() {
     const e = ed();
+    // Inside a table: its own filter buttons.
+    const inTable = tbl.here();
+    if (inTable) { e.apply('filter', [{ op: 'tableUpdate', sheet: S(), table: inTable.name, patch: { filterButton: !inTable.filterButton } }]); return; }
     if (e.sheet.filter) { e.apply('filter', [{ op: 'filter', sheet: S(), range: null }]); return; }
     let range = e.range;
     if (range.r1 === range.r2) range = currentRegion(e, range.r1, range.c1);
@@ -468,7 +490,7 @@ export function sheetKind(app) {
     const header = looksLikeHeader(e, range);
     const cols = [];
     for (let c = range.c1; c <= range.c2; c += 1) cols.push([c, header && e.cell(range.r1, c)?.d ? `${colName(c)} — ${e.cell(range.r1, c).d}` : `${t('sheet.column')} ${colName(c)}`]);
-    const keyRow = (i) => formRow(i ? 'sortRows' : 'sort', i ? t('sheet.thenBy') : t('sheet.sortBy'), `<select data-sort-col="${i}">${i ? opt('', t('sheet.none'), '') : ''}${cols.map(([c, label]) => opt(c, label, i ? '' : e.sel.active.c)).join('')}</select><select data-sort-dir="${i}">${opt('asc', t('sheet.ascending'), 'asc')}${opt('desc', t('sheet.descending'), 'asc')}</select>`);
+    const keyRow = (i) => formRow(i ? 'sortRows' : 'sort', i ? t('sheet.thenBy') : t('sheet.sortBy'), `<select data-sort-col="${i}">${i ? opt('', t('sheet.none'), '') : ''}${cols.map(([c, label]) => opt(c, label, i ? '' : e.sel.active.c)).join('')}</select><select data-sort-dir="${i}">${opt('asc', t('sheet.ascending'), 'asc')}${opt('desc', t('sheet.descending'), 'asc')}${customLists().map((l, j) => opt(`list:${j}`, l.join(', '), 'asc')).join('')}</select>`);
     const v = await bodyDialog({
       title: t('sheet.sortCustom'), glyph: 'sort', width: 560,
       body: formRows([formRow('table', t('sheet.range'), `<input type="text" data-sort="range" value="${rangeName(range)}"/>`), formRow('tableHeader', t('sheet.hasHeader'), `<label class="switch-wrap"><input type="checkbox" data-sort="header" ${header ? 'checked' : ''}/><span class="switch"></span></label>`), keyRow(0), keyRow(1), keyRow(2), formRow('caseChange', t('sheet.caseSensitive'), '<label class="switch-wrap"><input type="checkbox" data-sort="case"/><span class="switch"></span></label>')]),
@@ -476,7 +498,7 @@ export function sheetKind(app) {
         range: parseRange(box.querySelector('[data-sort="range"]').value) ?? range,
         header: box.querySelector('[data-sort="header"]').checked,
         caseSensitive: box.querySelector('[data-sort="case"]').checked,
-        keys: [0, 1, 2].map((i) => ({ col: box.querySelector(`[data-sort-col="${i}"]`).value, asc: box.querySelector(`[data-sort-dir="${i}"]`).value === 'asc' })).filter((k) => k.col !== '').map((k) => ({ col: Number(k.col), asc: k.asc })),
+        keys: [0, 1, 2].map((i) => ({ col: box.querySelector(`[data-sort-col="${i}"]`).value, dir: box.querySelector(`[data-sort-dir="${i}"]`).value })).filter((k) => k.col !== '').map((k) => ({ col: Number(k.col), asc: k.dir !== 'desc', ...(k.dir.startsWith('list:') ? { custom: customLists()[Number(k.dir.slice(5))] ?? [] } : {}) })),
       }),
     });
     if (v) e.apply('sort', [{ op: 'sort', sheet: S(), range: v.range, keys: v.keys, header: v.header, caseSensitive: v.caseSensitive }]);
@@ -572,7 +594,7 @@ export function sheetKind(app) {
     };
     const v = await bodyDialog({
       title: t(existing ? 'sheet.editChart' : 'sheet.chart'), glyph: 'chartIcon', width: 600,
-      body: `<div class="chart-kinds labelled">${CHART_KINDS.map((k) => `<button type="button" class="chart-kind" data-ch-kind="${k}" title="${escapeHtml(t(`chart.${k}`))}">${icon(chartIconOf(k))}<span>${escapeHtml(t(`chart.${k}`))}</span></button>`).join('')}</div>
+      body: `<div class="chart-kinds labelled">${chx.kindButtons().map(({ k, label, glyph }) => `<button type="button" class="chart-kind" data-ch-kind="${k}" title="${escapeHtml(label)}">${icon(glyph)}<span>${escapeHtml(label)}</span></button>`).join('')}</div>
         <div class="chart-form">${formRows([
           `<input type="hidden" data-ch="type" value="${chart.type ?? chart.kind ?? 'column'}"/>`,
           formRow('table', t('sheet.chartData'), `<input type="text" data-ch="data" value="${escapeHtml(chart.data)}"/>`),
@@ -973,11 +995,12 @@ export function sheetKind(app) {
       edit: [
         ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'sh.pasteSpecial', 'sep', 'sh.fillDown', 'sh.fillRight']),
         { label: t('sheet.clear'), icon: 'clear', items: menuItems(['sh.clearAll', 'sh.clearContents', 'sh.clearFormats', 'sh.clearComments']) },
-        ...menuItems(['sep', 'sh.insertCells', 'sh.deleteCells', 'sep', 'selectAll', 'find', 'replace', 'sh.goTo', 'sep', 'settings']),
+        ...menuItems(['sep', 'sh.insertCells', 'sh.deleteCells', 'sep', 'selectAll', 'find', 'replace', 'sh.goTo', 'sh.goToSpecial', 'sep', 'settings']),
       ],
       insert: [
-        ...menuItems(['sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sep', 'sh.insertSheet', 'sep', 'sh.pivot', 'sh.chart', 'sh.picture']),
+        ...menuItems(['sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sep', 'sh.insertSheet', 'sep', 'sh.pivot', 'sh.chart', 'sh.pivotChart', 'sh.picture']),
         { label: t('sheet.sparklines'), icon: 'shSparkLine', items: menuItems(['sh.sparkLine', 'sh.sparkColumn', 'sh.sparkWinLoss', 'sep', 'sh.sparkClear']) },
+        ...tbl.insertMenu(menuItems),
         ...menuItems(['sep', 'sh.comment', 'sh.link', 'sep', 'sh.insertFunction', 'sh.insertDate', 'sh.insertTime']),
       ],
       format: [
@@ -992,11 +1015,14 @@ export function sheetKind(app) {
         { label: t('sheet.sheetMenu'), icon: 'pageRename', items: menuItems(['sh.renameSheet', 'sh.tabColor', 'sh.duplicateSheet', 'sh.moveSheetLeft', 'sh.moveSheetRight', 'sep', 'sh.hideSheet', 'sh.unhideSheet', 'sh.deleteSheet']) },
         'sep', { label: t('sheet.conditional'), icon: 'shConditional', disabled: !e, run: () => app.run('sh.conditional') },
         ...menuItems(['sh.formatPainter', 'sh.clearFormats']),
+        'sep', ...pgl.formatMenu(menuItems),
       ],
       data: [
         ...menuItems(['sh.sortAsc', 'sh.sortDesc', 'sh.sortCustom', 'sep', 'sh.filter', 'sh.clearFilter', 'sep', 'sh.removeDuplicates', 'sh.textToColumns', 'sep', 'sh.validation', 'sh.clearValidation', 'sep']),
+        ...ana.dataItems(menuItems), 'sep',
         { label: t('sheet.pivotMenu'), icon: 'shPivot', items: menuItems(['sh.pivot', 'sh.pivotEdit', 'sh.pivotRefresh', 'sh.pivotRefreshAll', 'sep', 'sh.pivotDelete']) },
-        { label: t('sheet.whatIf'), icon: 'shGoalSeek', items: menuItems(['sh.goalSeek', 'sh.scenarios', 'sh.dataTable']) },
+        { label: t('sheet.whatIf'), icon: 'shGoalSeek', items: menuItems(['sh.goalSeek', 'sh.scenarios', 'sh.dataTable', 'sep', 'sh.solver']) },
+        ana.analysisMenu(menuItems),
         { label: t('sheet.outline'), icon: 'shGroup', items: menuItems(['sh.group', 'sh.ungroup', 'sep', 'sh.hideDetail', 'sh.showDetail', 'sh.clearOutline', 'sep', 'sh.subtotal', 'sh.removeSubtotals']) },
         { label: t('sheet.protection'), icon: 'shProtectSheet', items: menuItems(['sh.protectSheet', 'sh.protectBook', 'sep', 'sh.lockCells']) },
         ...menuItems(['sep', 'sh.names', 'sh.defineName']),
@@ -1005,10 +1031,12 @@ export function sheetKind(app) {
         ...menuItems(['sh.insertFunction', 'sep', 'sh.autoSum', 'sh.autoAverage', 'sh.autoCount', 'sh.autoMax', 'sh.autoMin', 'sep']),
         ...FUNCTION_CATEGORIES.map(fnMenu),
         'sep', ...menuItems(['sh.names', 'sh.defineName']),
+        'sep', ...aud.formulasMenu(menuItems), ...menuItems(['sh.goToSpecial']),
       ],
       view: [
         { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100']) },
-        'sep', ...menuItems(['sh.freeze', 'sh.freezeRow', 'sh.freezeCol', 'sh.unfreeze', 'sep', 'sh.gridlines', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
+        'sep', ...pgl.viewMenu(menuItems), 'sep', ...win.viewMenu(menuItems),
+        'sep', ...menuItems(['sh.freeze', 'sh.freezeRow', 'sh.freezeCol', 'sh.unfreeze', 'sep', 'sh.gridlines', 'sh.showFormulas', 'sh.watchWindow', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
         { label: `${t('cmd.themeMenu')}…`, icon: 'palette', run: () => app.run('themeMenu') },
         ...menuItems(['language', 'sep', 'home']),
       ],
@@ -1030,12 +1058,16 @@ export function sheetKind(app) {
     }
     items.push('sep', { label: t('sheet.sort'), icon: 'sort', items: app.menuItems(['sh.sortAsc', 'sh.sortDesc', 'sh.sortCustom']) }, ...app.menuItems(['sh.filter', 'sep', 'sh.comment', 'sh.link', 'sep', 'sh.formatCells', 'sh.conditional']));
     if (pivotAt()) items.push('sep', ...app.menuItems(['sh.pivotEdit', 'sh.pivotRefresh', 'sh.pivotDelete']));
+    items.push(...tbl.cellMenuItems());
+    items.push(...aud.cellMenuItems());
+    items.push(...misc.cellMenuItems());
     if (sparksIn(e.range).length) items.push('sep', ...app.menuItems(['sh.sparkClear']));
     if (wholeRows || wholeCols) items.push('sep', ...app.menuItems(['sh.group', 'sh.ungroup']));
     const cell = e.cell(e.sel.active.r, e.sel.active.c);
     if (cell?.link) items.push({ label: t('sheet.openLink'), icon: 'hyperlink', run: () => app.openLink(cell.link) });
     const list = (e.sheet.validation ?? []).find((v) => v.type === 'list' && v.range && e.sel.active.r >= v.range.r1 && e.sel.active.r <= v.range.r2 && e.sel.active.c >= v.range.c1 && e.sel.active.c <= v.range.c2);
     if (list) items.unshift({ label: t('sheet.pickFromList'), icon: 'list', items: (list.list ?? []).map((value) => ({ label: value, icon: 'check', run: () => e.apply('typing', [{ op: 'set', sheet: S(), ...e.sel.active, input: value }]) })) }, 'sep');
+    items.push(...(app.extraMenu?.('sheet') ?? []));
     showMenu(items, { left: event.clientX, top: event.clientY });
   }
 
@@ -1045,18 +1077,21 @@ export function sheetKind(app) {
 
   function sheetObjectMenu(e, event) {
     const obj = e.selectedObject;
-    const items = [];
-    if (obj?.kind === 'chart') items.push(...app.menuItems(['sh.editChart']), { label: t('sheet.chartType'), icon: 'chartIcon', items: CHART_KINDS.map((k) => ({ label: t(`chart.${k}`), icon: chartIconOf(k), run: () => { const c = e.sheet.charts.find((x) => x.id === obj.id); e.apply('chart', [{ op: 'chart', sheet: S(), id: obj.id, chart: { ...stripComputed(c), type: k } }]); } })) }, 'sep');
+    const items = [...tbl.objectMenuItems(e)];
+    items.push(...chx.objectMenuItems(e));
+    items.push(...misc.objectMenuItems(e));
     items.push({ label: t('action.delete'), icon: 'trash', danger: true, run: () => e.deleteObject() });
     showMenu(items, { left: event.clientX, top: event.clientY });
   }
 
   /** The drop-down of a filter header: sort, and the values to show. */
-  async function filterMenu(e, col, anchor) {
-    const f = e.sheet.filter;
+  async function filterMenu(e, col, anchor, tableName = null) {
+    const tb = tableName ? (e.sheet.tables ?? []).find((x) => x.name === tableName) : null;
+    const f = tb ? { range: { ...tb.range, r2: tb.range.r2 - (tb.totals ? 1 : 0) }, columns: tb.filter ?? {} } : e.sheet.filter;
     if (!f) return;
+    const lastRow = tb ? f.range.r2 : Math.max(f.range.r2, e.sheet.rows - 1);
     const values = new Map();
-    for (let r = f.range.r1 + 1; r <= Math.max(f.range.r2, e.sheet.rows - 1); r += 1) { const d = e.cell(r, col)?.d ?? ''; values.set(d, (values.get(d) ?? 0) + 1); }
+    for (let r = f.range.r1 + 1; r <= lastRow; r += 1) { const d = e.cell(r, col)?.d ?? ''; values.set(d, (values.get(d) ?? 0) + 1); }
     const current = f.columns?.[col] ?? f.columns?.[String(col)];
     const shown = new Set(current?.values ?? [...values.keys()]);
     const sorted = [...values.keys()].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
@@ -1070,7 +1105,7 @@ export function sheetKind(app) {
       onMount: (box) => {
         box.addEventListener('click', (ev) => {
           const b = ev.target.closest('[data-fl="asc"], [data-fl="desc"]');
-          if (b) { e.apply('sort', [{ op: 'sort', sheet: S(), range: { ...f.range, r2: Math.max(f.range.r2, e.sheet.rows - 1) }, keys: [{ col, asc: b.dataset.fl === 'asc' }], header: true }]); box.closest('.dialog')?.querySelector('[data-dialog-button="cancel"]')?.click(); }
+          if (b) { e.apply('sort', [{ op: 'sort', sheet: S(), range: { ...f.range, r2: lastRow }, keys: [{ col, asc: b.dataset.fl === 'asc' }], header: true }]); box.closest('.dialog')?.querySelector('[data-dialog-button="cancel"]')?.click(); }
         });
         box.querySelector('[data-fl="all"]').addEventListener('change', (ev) => box.querySelectorAll('[data-fl-value]').forEach((el) => { if (!el.closest('label').hidden) el.checked = ev.target.checked; }));
         box.querySelector('[data-fl="search"]').addEventListener('input', (ev) => { const q = ev.target.value.toLowerCase(); box.querySelectorAll('[data-fl-value]').forEach((el) => { el.closest('label').hidden = q && !el.dataset.flValue.toLowerCase().includes(q); }); });
@@ -1083,7 +1118,8 @@ export function sheetKind(app) {
       },
     });
     if (!v || (v.criteria === null && !current)) return;
-    e.apply('filter', [{ op: 'filterColumn', sheet: S(), col, criteria: v.criteria }]);
+    if (tb) e.apply('filter', [{ op: 'tableFilter', sheet: S(), table: tb.name, col, criteria: v.criteria }]);
+    else e.apply('filter', [{ op: 'filterColumn', sheet: S(), col, criteria: v.criteria }]);
     void anchor;
   }
 
@@ -1155,7 +1191,7 @@ export function sheetKind(app) {
   // ───────────────────────── panels
 
   const LEFT_TABS = () => [['functions', 'shFunction', t('sheet.panel.functions')], ['names', 'tag', t('sheet.panel.names')], ['sheets', 'pagesPanel', t('sheet.panel.sheets')]];
-  const RIGHT_TABS = () => [['format', 'shFormatCells', t('sheet.panel.format')], ['object', 'chartIcon', t('sheet.panel.object')], ['analysis', 'shData', t('sheet.panel.analysis')], ['sheet', 'docProps', t('sheet.panel.sheet')]];
+  const RIGHT_TABS = () => [['format', 'shFormatCells', t('sheet.panel.format')], ['object', 'chartIcon', t('sheet.panel.object')], ['analysis', 'shData', t('sheet.panel.analysis')], ['table', 'shTblDesign', t('sheet.tbl.design')], ['sheet', 'docProps', t('sheet.panel.sheet')], ['review', 'shMiscReview', t('sheet.misc.review')]];
 
   /** The analysis tab: the pivot table and sparkline at the active cell, outline, what-if and protection. */
   function analysisBody(e) {
@@ -1196,6 +1232,7 @@ export function sheetKind(app) {
       row('colRight', t('sheet.ol.summaryRight'), toggle('olRight', s.summaryRight !== false)),
     ].join('')));
     const scenarios = s.scenarios ?? [];
+    out.push(ana.panelSections(e));
     out.push(section('shGoalSeek', t('sheet.whatIf'), [
       buttons([['sh.goalSeek', 'shGoalSeek', t('sheet.goalSeek')], ['sh.scenarios', 'shScenario', t('sheet.scenarios')], ['sh.dataTable', 'shDataTable', t('sheet.dataTable')]]),
       scenarios.map((x, i) => `<div class="insp-list-row">${icon('shScenario')}<span>${escapeHtml(x.name)}</span><button type="button" class="icon-button" data-act="scShow:${i}" title="${escapeHtml(t('sheet.sc.show'))}" aria-label="${escapeHtml(t('sheet.sc.show'))}">${icon('eye')}</button></div>`).join(''),
@@ -1268,10 +1305,12 @@ export function sheetKind(app) {
       const obj = e.selectedObject;
       const chart = obj?.kind === 'chart' ? e.sheet.charts.find((c) => c.id === obj.id) : null;
       const image = obj?.kind === 'image' ? e.sheet.images.find((c) => c.id === obj.id) : null;
-      if (chart) {
+      if (tbl.objectPanel(e, obj)) body = tbl.objectPanel(e, obj);
+      else if (misc.objectPanel(e, obj)) body = misc.objectPanel(e, obj);
+      else if (chart) {
         body = [
           section('chartIcon', t('sheet.chart'), [
-            row('chartIcon', t('sheet.chartType'), select('chartType', chart.type ?? 'column', CHART_KINDS.map((k) => [k, t(`chart.${k}`), chartIconOf(k)]), chartIconOf(chart.type ?? 'column'))),
+            chx.panelRows(chart).kindRow,
             row('textTool', t('sheet.chartTitle'), text('chartTitle', chart.title ?? '')),
             row('table', t('sheet.chartData'), text('chartData', chart.data ?? '')),
             row('list', t('sheet.chartLegend'), select('chartLegend', chart.legend ?? 'right', ['right', 'bottom', 'top', 'left', 'none'].map((id) => [id, t(`chart.legend.${id}`)]))),
@@ -1280,6 +1319,7 @@ export function sheetKind(app) {
             row('resetSize', t('insp.width'), num('objW', chart.w, 40, 5000, 1, 'px')), row('resetSize', t('insp.height'), num('objH', chart.h, 40, 5000, 1, 'px')),
             actions([['deleteObject', 'trash', t('action.delete')]]),
           ].join('')),
+          chx.panelRows(chart).section,
         ].join('');
       } else if (image) {
         body = section('picture', t('sheet.picture'), [
@@ -1288,8 +1328,12 @@ export function sheetKind(app) {
           actions([['deleteObject', 'trash', t('action.delete')]]),
         ].join(''));
       } else body = `${empty('chartIcon', t('sheet.noObject'))}${buttons([['sh.chart', 'chartIcon', t('sheet.chart')], ['sh.picture', 'picture', t('sheet.picture')]])}`;
+    } else if (tab === 'review') {
+      body = misc.panel(e);
     } else if (tab === 'analysis') {
       body = analysisBody(e);
+    } else if (tab === 'table') {
+      body = tbl.panel(e);
     } else {
       const s = e.sheet;
       body = [
@@ -1329,6 +1373,9 @@ export function sheetKind(app) {
     if (!e) return;
     const [kind, ...rest] = act.split(':');
     const arg = rest.join(':');
+    if (tbl.onAct(kind, arg)) return;
+    if (chx.onAct(kind, arg)) return;
+    if (misc.onAct(kind, arg)) return;
     if (kind === 'fn') { if (e.mode === 'ready') e.beginEdit('edit', `=${arg}(`); else { e.input.setRangeText(`${arg}(`, e.input.selectionStart, e.input.selectionEnd, 'end'); e.bar.value = e.input.value; e.input.focus(); } return; }
     if (kind === 'goto') { e.goTo(arg); return; }
     if (kind === 'sheet') { e.showSheet(Number(arg)); return; }
@@ -1348,6 +1395,9 @@ export function sheetKind(app) {
     const e = ed();
     if (!e) return;
     const n = Number(value);
+    if (tbl.onField(key, value, el)) return;
+    if (chx.onField(key, value, el)) return;
+    if (misc.onField(key, value, el)) return;
     switch (key) {
       case 'fnQuery': panelState.fnQuery = value; app.renderPanels('left'); el.ownerDocument.querySelector('[data-f="fnQuery"]')?.focus(); return;
       case 'fnCat': panelState.fnCat = value; app.renderPanels('left'); return;
@@ -1445,8 +1495,8 @@ export function sheetKind(app) {
   return {
     type: 'sheet',
     commands,
-    menuIcons: { edit: 'edit', insert: 'iconInsert', format: 'font', data: 'shData', formulas: 'shFunction', view: 'eye' },
-    menus,
+    menuIcons: { edit: 'edit', insert: 'iconInsert', format: 'font', data: 'shData', formulas: 'shFunction', review: 'shMiscReview', view: 'eye' },
+    menus: (menuItems) => misc.extendMenus(menus(menuItems), menuItems),
     toolbar,
     renderFormatbar,
     formatbarState,
@@ -1459,7 +1509,7 @@ export function sheetKind(app) {
     find,
     formats: SHEET_FORMATS,
     defaultFormat: 'xlsx',
-    hooks: { cellMenu, sheetTabMenu, sheetObjectMenu, filterMenu },
+    hooks: { cellMenu, sheetTabMenu, sheetObjectMenu, filterMenu, afterTyping: ana.afterTyping },
     create: (host, ctx, book) => new SheetEditor(host, ctx, book),
     afterSelection: (e) => {
       // The format painter: the copied formats go to the new selection.
@@ -1482,7 +1532,7 @@ export function sheetKind(app) {
 // ───────────────────────── helpers
 
 export function chartIconOf(kind) {
-  return { column: 'shChartColumn', columnStacked: 'shChartColumnStacked', bar: 'shChartBar', barStacked: 'shChartBarStacked', line: 'shChartLine', lineMarkers: 'shChartLineMarkers', area: 'shChartArea', areaStacked: 'shChartAreaStacked', pie: 'shChartPie', doughnut: 'shChartDoughnut', scatter: 'shChartScatter', radar: 'shChartRadar' }[kind] ?? 'chartIcon';
+  return { column: 'shChartColumn', columnStacked: 'shChartColumnStacked', bar: 'shChartBar', barStacked: 'shChartBarStacked', line: 'shChartLine', lineMarkers: 'shChartLineMarkers', area: 'shChartArea', areaStacked: 'shChartAreaStacked', pie: 'shChartPie', doughnut: 'shChartDoughnut', scatter: 'shChartScatter', radar: 'shChartRadar' }[kind] ?? chxIconOf(kind);
 }
 
 /** yyyy-mm-dd of the local day (toISOString would give the UTC day: yesterday or tomorrow near midnight). */

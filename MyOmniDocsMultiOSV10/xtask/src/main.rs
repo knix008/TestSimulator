@@ -13,6 +13,7 @@
 //!   cargo xtask clean [--all]              what builds and tests leave behind
 //!   cargo xtask test [--only rust,gui,desktop] [--skip …] [--filter text]  every test, with a summary
 mod cdp;
+mod fake;
 mod pictures;
 mod report;
 mod serve;

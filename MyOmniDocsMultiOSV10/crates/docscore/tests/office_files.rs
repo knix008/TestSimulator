@@ -51,7 +51,7 @@ fn word_docx() {
 
 #[test]
 fn word_doc() {
-    check_word("word.doc", false);
+    check_word("word.doc", true);
 }
 
 #[test]

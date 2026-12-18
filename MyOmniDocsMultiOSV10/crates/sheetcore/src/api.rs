@@ -404,9 +404,21 @@ fn save(wb: &Workbook, args: &Json) -> Res {
     let format = arg_str(args, "format").unwrap_or("xlsx").to_ascii_lowercase();
     let si = sheet_index(wb, args)?;
     let bytes = match format.as_str() {
-        "xlsx" | "xlsm" => io::xlsx::write(wb)?,
+        "xlsx" | "xlsm" => crate::misc::api::xlsx_with_cameras(wb, args)?,
         "ods" => io::ods::write(wb)?,
-        "xls" => io::xls_write::write(wb)?,
+        "xls" => {
+            // Pictures of the charts the page drew: [{ sheet, id, src: "data:image/png;base64,…" }].
+            let charts: Vec<io::xls_draw::ChartPicture> = args
+                .get("chartPictures")
+                .and_then(Json::as_array)
+                .map(|a| {
+                    a.iter()
+                        .filter_map(|p| Some((p.get("sheet")?.as_u64()? as usize, p.get("id")?.as_str()?.to_string(), p.get("src")?.as_str()?.to_string())))
+                        .collect()
+                })
+                .unwrap_or_default();
+            io::xls_write::write_with(wb, &charts)?
+        }
         "csv" => io::csv::write(wb, si, ','),
         "tsv" | "txt" => io::csv::write(wb, si, '\t'),
         "html" | "htm" => io::html::write(wb).into_bytes(),
@@ -495,11 +507,17 @@ pub fn call(method: &str, args: &Json) -> Res {
         "sheet.text" => with_book(args, |wb| range_text(wb, args)),
         "sheet.parseClipboard" => parse_clipboard(args),
         "sheet.goalSeek" => with_book(args, |wb| goal_seek(wb, args)),
+        "sheet.tableStyles" => Ok(crate::tables::styles_json()),
         "sheet.pivotFields" => with_book(args, |wb| {
             let si = sheet_index(wb, args)?;
             let (fields, items) = crate::pivot::fields(&wb.doc, si, arg_str(args, "source").unwrap_or(""))?;
             Ok(json!({ "fields": fields, "items": items }))
         }),
+        m if crate::audit::METHODS.contains(&m) => with_book(args, |wb| crate::audit::api(wb, m, args)),
+        m if crate::misc::api::is_book_method(m) => with_book(args, |wb| crate::misc::api::call_book(m, wb, args)),
+        m if crate::misc::api::is_free_method(m) => crate::misc::api::call_free(m, args),
+        m if crate::anaops::BOOK_METHODS.contains(&m) => with_book(args, |wb| crate::anaops::call_book(m, wb, args)),
+        m if crate::anaops::FREE_METHODS.contains(&m) => crate::anaops::call_free(m, args),
         _ => Err(format!("unknown method: {method}")),
     }
 }

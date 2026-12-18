@@ -98,6 +98,33 @@ export default function checks(h) {
     return { done, count: () => document.querySelector('.slideshow .show-count')?.textContent ?? '', text: () => document.querySelector('.slideshow .show-stage')?.textContent ?? '' };
   }
 
+  /** Runs a command with what its dialog or menu would answer (`{ values }`), as the API does; returns its result. */
+  async function run(id, arg) {
+    const command = app().commands[id];
+    expect(command, `no command ${id}`);
+    expect(!command.enabled || command.enabled(), `${id} is disabled`);
+    const out = await command.run(arg);
+    await settle();
+    return out;
+  }
+  /** The presentation saved as `format` and read back by the core (the model, not a new tab). */
+  async function reopen(e, format) {
+    const data = await e.bytes(format);
+    const back = await e.ctx.core('slide.import', { name: `check.${format}`, data });
+    expect(back?.slides?.length, `${format}: nothing read back`);
+    return back;
+  }
+  /** A new presentation with one diagram of this layout, selected. */
+  async function diagramDeck(layout) {
+    const e = await deck();
+    await run('sl.diagram', { values: { layout } });
+    expect(sel()?.type === 'diagram', 'no diagram');
+    return e;
+  }
+  const blobBase64 = (blob) => new Promise((resolve) => { const r = new FileReader(); r.onload = () => resolve(String(r.result).split(',')[1]); r.readAsDataURL(blob); });
+  // A few bytes standing for a clip (the checks look at how it is kept, not at its pictures).
+  const CLIP = btoa('\u0000\u0000\u0000\u0018ftypmp42\u0000\u0000\u0000\u0000mp42isom-clip-for-the-checks');
+
   return [
     // ───────────────────────── new presentations
     ['slide', 'newSlide', 'opens a new presentation with one title slide', async () => {
@@ -826,6 +853,457 @@ export default function checks(h) {
       expect(runsOf(el(s.id)).map((r) => r.text).join('') === 'New words', () => JSON.stringify(el(s.id).text));
       await exec('undo');
       expect(runsOf(ed().find(s.id)).map((r) => r.text).join('') === 'AlphaBeta', 'undo kept the typing');
+      await closeOffice('slide');
+    }],
+    // ───────────────────────── diagrams
+    ['slide', 'sl.diagram', 'inserts a diagram laid out by the core; it goes through .pptx, .odp and .ppt', async () => {
+      const e = await deck();
+      await run('sl.diagram', { values: { layout: 'basicProcess', colors: 'accent2', style: 'flat' } });
+      const d = sel();
+      expect(d?.type === 'diagram' && d.diagram.layout === 'basicProcess' && d.diagram.nodes.length >= 3, () => JSON.stringify(d?.diagram));
+      expect(d.children.length >= d.diagram.nodes.length, () => `${d.children.length} shapes`);
+      expect(d.children.every((c) => c.x >= d.x - 0.5 && c.y >= d.y - 0.5 && c.x + c.w <= d.x + d.w + 0.5 && c.y + c.h <= d.y + d.h + 0.5), 'a shape outside the box');
+      await until(() => e.canvas.querySelector('.sp-diagram'), 3000, 'the diagram drawn');
+      const words = d.diagram.nodes.map((n) => n.text);
+      for (const format of ['pptx', 'odp', 'ppt']) {
+        const back = await reopen(e, format);
+        const x = back.slides[0].elements.find((k) => k.type === 'diagram' || k.type === 'group');
+        expect(x, `${format}: the diagram is gone`);
+        const text = JSON.stringify(x);
+        expect(words.every((w) => text.includes(w)), () => `${format}: lost text of ${words.join(', ')}`);
+        if (format !== 'ppt') expect(x.type === 'diagram' && x.diagram.layout === 'basicProcess' && x.diagram.nodes.length === words.length, () => `${format}: ${JSON.stringify(x.diagram)}`);
+      }
+      await exec('undo');
+      expect(!ed().slide.elements.some((k) => k.type === 'diagram'), 'undo kept the diagram');
+    }],
+    ['slide', 'sl.diagram', 'the gallery lists every layout by group; a picked one goes in', async () => {
+      await deck();
+      const done = exec('sl.diagram');
+      const box = await dialogBox('office');
+      const tiles = box.querySelectorAll('[data-layout]');
+      expect(tiles.length >= 20 && box.querySelectorAll('.dg-cat').length === 7, () => `${tiles.length} layouts`);
+      box.querySelector('[data-layout="basicCycle"]').click();
+      box.querySelector('[data-dg="colors"]').value = 'colorful';
+      press(box, 'ok');
+      await done;
+      await settle();
+      expect(sel()?.diagram?.layout === 'basicCycle' && sel().diagram.colors === 'colorful', () => JSON.stringify(sel()?.diagram));
+    }, WEB],
+    ['slide', 'sl.diagramLayout', 'lays the diagram out again in another layout', async () => {
+      await diagramDeck('basicBlockList');
+      const before = sel().children.map((c) => `${Math.round(c.x)},${Math.round(c.y)}`).join(' ');
+      await run('sl.diagramLayout', { values: { layout: 'orgChart' } });
+      expect(sel().diagram.layout === 'orgChart', () => sel().diagram.layout);
+      expect(sel().children.map((c) => `${Math.round(c.x)},${Math.round(c.y)}`).join(' ') !== before, 'the shapes did not move');
+    }],
+    ['slide', 'sl.diagramColors', 'changes the colours and the style of the diagram', async () => {
+      await diagramDeck('basicBlockList');
+      const fills = () => sel().children.map((c) => JSON.stringify([c.fill, c.line])).join();
+      const before = fills();
+      await run('sl.diagramColors', { values: { colors: 'accent4', style: 'outline' } });
+      expect(sel().diagram.colors === 'accent4' && sel().diagram.style === 'outline', () => JSON.stringify(sel().diagram));
+      expect(fills() !== before, 'the colours stayed');
+    }],
+    ['slide', 'sl.diagramText', 'the text pane sets the items and their levels (tab = one level down)', async () => {
+      await diagramDeck('verticalBulletList');
+      await run('sl.diagramText', { values: { text: 'Plan\n\tGoals\n\tBudget\nDo\nCheck' } });
+      const nodes = sel().diagram.nodes;
+      expect(nodes.map((n) => `${n.level ?? 0}${n.text}`).join('|') === '0Plan|1Goals|1Budget|0Do|0Check', () => JSON.stringify(nodes));
+      expect(JSON.stringify(sel().children).includes('Budget'), 'the shapes do not show the new text');
+    }],
+    ['slide', 'sl.diagramText', 'the text pane: Tab and Shift+Tab change the line’s level', async () => {
+      await diagramDeck('basicBlockList');
+      const done = exec('sl.diagramText');
+      const box = await dialogBox('office');
+      const area = box.querySelector('[data-dg="text"]');
+      area.value = 'One\nTwo';
+      area.selectionStart = area.selectionEnd = 6;
+      area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      expect(area.value === 'One\n\tTwo', () => JSON.stringify(area.value));
+      area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', shiftKey: true, bubbles: true, cancelable: true }));
+      expect(area.value === 'One\nTwo', () => JSON.stringify(area.value));
+      area.dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true }));
+      press(box, 'ok');
+      await done;
+      await settle();
+      expect(sel().diagram.nodes.map((n) => n.level ?? 0).join() === '0,1', () => JSON.stringify(sel().diagram.nodes));
+    }, WEB],
+    ['slide', 'sl.diagramAddNode', 'adds an item after the chosen one', async () => {
+      const e = await diagramDeck('basicBlockList');
+      const n = sel().diagram.nodes.length;
+      e.diagramNode = 0;
+      await exec('sl.diagramAddNode');
+      expect(sel().diagram.nodes.length === n + 1 && e.diagramNode === 1, () => `${sel().diagram.nodes.length} items`);
+    }],
+    ['slide', 'sl.diagramDeleteNode', 'removes the chosen item', async () => {
+      const e = await diagramDeck('basicBlockList');
+      const first = sel().diagram.nodes.map((x) => x.text);
+      e.diagramNode = 0;
+      await exec('sl.diagramDeleteNode');
+      expect(sel().diagram.nodes.map((x) => x.text).join() === first.slice(1).join(), () => JSON.stringify(sel().diagram.nodes));
+    }],
+    ['slide', 'sl.diagramDemote', 'moves the item one level down', async () => {
+      const e = await diagramDeck('verticalBulletList');
+      await run('sl.diagramText', { values: { text: 'A\nB\nC' } });
+      e.diagramNode = 1;
+      await exec('sl.diagramDemote');
+      expect(sel().diagram.nodes.map((x) => x.level ?? 0).join() === '0,1,0', () => JSON.stringify(sel().diagram.nodes));
+    }],
+    ['slide', 'sl.diagramPromote', 'moves the item one level up', async () => {
+      const e = await diagramDeck('verticalBulletList');
+      await run('sl.diagramText', { values: { text: 'A\n\tB\nC' } });
+      e.diagramNode = 1;
+      await exec('sl.diagramPromote');
+      expect(sel().diagram.nodes.map((x) => x.level ?? 0).join() === '0,0,0', () => JSON.stringify(sel().diagram.nodes));
+    }],
+
+    // ───────────────────────── the master, sections, comments
+    ['slide', 'sl.masterView', 'edits the drawing behind every slide; it is saved with the file', async () => {
+      const e = await deck(2);
+      await exec('sl.masterView');
+      expect(e.masterMode && app().commands['sl.masterView'].checked(), 'not in master view');
+      const logo = shape(e, { x: 20, y: 20, w: 60, h: 30, name: 'Logo' });
+      expect(e.pres.master.elements.some((x) => x.id === logo.id) && !e.pres.slides.some((s) => s.elements.some((x) => x.id === logo.id)), 'the shape is not on the master');
+      await exec('sl.masterView');
+      expect(!e.masterMode, 'still in master view');
+      e.go(1);
+      await until(() => e.canvas.querySelector('.sp-master-layer [data-id]'), 3000, 'the master drawn behind the slide');
+      for (const format of ['pptx', 'odp']) {
+        const back = await reopen(e, format);
+        expect(JSON.stringify(back.master?.elements ?? []).includes('Alpha'), () => `${format}: master ${JSON.stringify(back.master)?.slice(0, 300)}`);
+      }
+    }],
+    ['slide', 'sl.hideMaster', 'hides the master’s drawing on this slide only', async () => {
+      const e = await deck(2);
+      e.change('test', () => { e.pres.master = { elements: [{ id: 'm1', type: 'shape', shape: 'rect', x: 0, y: 0, w: 50, h: 50, fill: { type: 'solid', color: '#ff0000' } }] }; });
+      await until(() => e.canvas.querySelector('.sp-master-layer'), 3000, 'the master layer');
+      await exec('sl.hideMaster');
+      expect(e.slide.hideMaster && !e.pres.slides[1].hideMaster, 'not hidden on this slide only');
+      await until(() => !e.canvas.querySelector('.sp-master-layer'), 3000, 'the master layer gone');
+      const back = await reopen(e, 'pptx');
+      expect(back.slides[0].hideMaster && !back.slides[1].hideMaster, () => back.slides.map((s) => s.hideMaster).join());
+    }],
+    ['slide', 'sl.addSection', 'starts a section at this slide; sections are saved', async () => {
+      const e = await deck(3);
+      e.go(1);
+      await run('sl.addSection', { values: { name: 'Part B' } });
+      expect(e.pres.sections.some((s) => s.start === 1 && s.name === 'Part B'), () => JSON.stringify(e.pres.sections));
+      for (const format of ['pptx', 'odp']) {
+        const back = await reopen(e, format);
+        expect((back.sections ?? []).some((s) => s.start === 1 && s.name === 'Part B'), () => `${format}: ${JSON.stringify(back.sections)}`);
+      }
+    }],
+    ['slide', 'sl.renameSection', 'renames the section of this slide', async () => {
+      const e = await deck(2);
+      e.go(1);
+      await run('sl.addSection', { values: { name: 'Old' } });
+      await run('sl.renameSection', { values: { name: 'New name' } });
+      expect(e.pres.sections.find((s) => s.start === 1)?.name === 'New name', () => JSON.stringify(e.pres.sections));
+    }],
+    ['slide', 'sl.removeSection', 'removes the section of this slide', async () => {
+      const e = await deck(2);
+      e.go(1);
+      await run('sl.addSection', { values: { name: 'Gone' } });
+      await exec('sl.removeSection');
+      expect(!e.pres.sections.some((s) => s.name === 'Gone'), () => JSON.stringify(e.pres.sections));
+    }],
+    ['slide', 'sl.comment', 'adds a comment with the author; a marker shows it; it is saved', async () => {
+      const e = await deck();
+      await run('sl.comment', { values: { text: 'Check the numbers' } });
+      const c = e.slide.comments?.[0];
+      expect(c?.text === 'Check the numbers' && c.author, () => JSON.stringify(e.slide.comments));
+      await until(() => e.canvas.querySelector('.sp-comment'), 3000, 'the comment marker');
+      for (const format of ['pptx', 'odp']) {
+        const back = await reopen(e, format);
+        expect(back.slides[0].comments?.[0]?.text === 'Check the numbers', () => `${format}: ${JSON.stringify(back.slides[0].comments)}`);
+      }
+    }],
+    ['slide', 'sl.deleteComments', 'removes the comments of this slide', async () => {
+      const e = await deck();
+      await run('sl.comment', { values: { text: 'One' } });
+      await run('sl.comment', { values: { text: 'Two' } });
+      expect(e.slide.comments.length === 2, () => `${e.slide.comments.length} comments`);
+      await exec('sl.deleteComments');
+      expect(!e.slide.comments.length && !e.canvas.querySelector('.sp-comment'), 'comments left');
+    }],
+
+    // ───────────────────────── sound, video, links, zooms
+    ['slide', 'sl.video', 'inserts a video clip; it is saved', async () => {
+      const e = await deck();
+      await run('sl.video', { values: { name: 'clip.mp4', data: CLIP } });
+      const v = sel();
+      expect(v?.type === 'media' && v.media.kind === 'video' && v.src.startsWith('data:video/mp4;base64,'), () => JSON.stringify(v?.media));
+      for (const format of ['pptx', 'odp']) {
+        const back = await reopen(e, format);
+        const m = back.slides[0].elements.find((x) => x.type === 'media');
+        expect(m?.media?.kind === 'video' && m.src?.includes(CLIP.slice(0, 16)), () => `${format}: ${JSON.stringify(m?.media)}`);
+      }
+    }],
+    ['slide', 'sl.audio', 'inserts a sound clip that can start by itself', async () => {
+      const e = await deck();
+      await run('sl.audio', { values: { name: 'sound.wav', data: CLIP } });
+      expect(sel()?.media?.kind === 'audio' && sel().media.mime === 'audio/wav', () => JSON.stringify(sel()?.media));
+      e.updateSelected('test', (x) => { x.media.autoplay = true; x.media.loop = true; });
+      const back = await reopen(e, 'pptx');
+      const m = back.slides[0].elements.find((x) => x.type === 'media');
+      expect(m?.media?.kind === 'audio' && m.media.autoplay && m.media.loop, () => JSON.stringify(m?.media));
+    }],
+    ['slide', 'sl.actionButton', 'inserts an action button that goes to the next slide', async () => {
+      const e = await deck(2);
+      await run('sl.actionButton', { values: { link: '#next' } });
+      expect(sel()?.shape === 'actionButtonForwardNext' && sel().link === '#next', () => JSON.stringify(sel()));
+      expect(e.jumpTarget('#next') === 1, 'it does not lead to the next slide');
+      for (const format of ['pptx', 'odp']) {
+        const back = await reopen(e, format);
+        expect(back.slides[0].elements.some((x) => x.link === '#next'), `the action is lost in .${format}`);
+      }
+    }],
+    ['slide', 'sl.zoom', 'inserts a zoom to another slide that shows its picture', async () => {
+      const e = await deck(3);
+      await run('sl.zoom', { values: { target: e.pres.slides[2].id } });
+      expect(sel()?.type === 'zoom' && sel().zoom === e.pres.slides[2].id, () => JSON.stringify(sel()));
+      await until(() => e.canvas.textContent.includes('Slide 3'), 3000, 'slide 3 in the zoom');
+      for (const format of ['pptx', 'odp']) {
+        const back = await reopen(e, format);
+        const z = back.slides[0].elements.find((x) => x.type === 'zoom');
+        expect(z && z.zoom === back.slides[2].id, () => `${format}: ${JSON.stringify(z)}`);
+      }
+    }],
+    ['slide', 'sl.summaryZoom', 'adds a summary slide with a zoom to each slide (or section)', async () => {
+      const e = await deck(3);
+      const ids = e.pres.slides.map((s) => s.id);
+      await exec('sl.summaryZoom');
+      expect(e.pres.slides.length === 4 && e.index === 0, () => `${e.pres.slides.length} slides at ${e.index}`);
+      const zooms = e.pres.slides[0].elements.filter((x) => x.type === 'zoom').map((x) => x.zoom);
+      expect(zooms.join() === ids.join(), () => zooms.join());
+    }],
+
+    // ───────────────────────── animation and the show
+    ['slide', 'sl.motionPath', 'gives the shape a motion path; it is saved', async () => {
+      const e = await deck();
+      shape(e);
+      await run('sl.motionPath', { values: { path: 'right' } });
+      const a = sel().anim?.[0];
+      expect(a?.kind === 'path' && /L\s*240/.test(a.path), () => JSON.stringify(a));
+      const back = await reopen(e, 'pptx');
+      const b = back.slides[0].elements.find((x) => x.anim?.length)?.anim?.[0];
+      expect(b?.kind === 'path' && b.path, () => JSON.stringify(b));
+    }],
+    ['slide', 'sl.animationPane', 'lists the slide’s animations in order; one moves earlier; a delay is set', async () => {
+      const e = await deck();
+      const a = shape(e, { name: 'First' });
+      e.updateSelected('test', (x) => { x.anim = [{ kind: 'entrance', effect: 'fade', trigger: 'click', duration: 0.5, delay: 0, order: 0 }]; });
+      const b = shape(e, { name: 'Second', x: 400 });
+      e.updateSelected('test', (x) => { x.anim = [{ kind: 'entrance', effect: 'fly', trigger: 'click', duration: 0.5, delay: 0, order: 1 }]; });
+      await exec('sl.animationPane');
+      const pane = await until(() => document.querySelector('.anim-pane'), 3000, 'the animation pane');
+      expect(pane.querySelectorAll('.anim-pane-item').length === 2 && pane.textContent.indexOf('First') < pane.textContent.indexOf('Second'), () => pane.textContent);
+      pane.querySelector('[data-act="animUp:1"]').click();
+      await settle();
+      expect(el(b.id).anim[0].order === 0 && el(a.id).anim[0].order === 1, 'the order did not change');
+      const delay = await until(() => document.querySelector('.anim-pane [data-f="paneDelay:0"]'), 3000, 'the delay field');
+      change(delay, '1.5');
+      await settle();
+      expect(el(b.id).anim[0].delay === 1.5, () => JSON.stringify(el(b.id).anim));
+    }],
+    ['slide', 'sl.presenterView', 'plays the show with the next slide, the notes and a timer beside it', async () => {
+      const e = await deck(2);
+      e.change('test', () => { e.pres.slides[0].notes = 'Say hello'; });
+      const done = exec('sl.presenterView');
+      const root = await until(() => document.querySelector('.slideshow.presenter'), 4000, 'the presenter view');
+      await until(() => root.querySelector('.show-next .sp-slide'), 3000, 'the next slide');
+      expect(root.querySelector('.show-notes').textContent === 'Say hello' && root.querySelector('.show-timer'), () => root.querySelector('.show-side')?.textContent);
+      key('Escape');
+      await done;
+      expect(!document.querySelector('.slideshow'), 'the show is still there');
+    }],
+    ['slide', 'sl.rehearse', 'times each slide while showing it and keeps the timings', async () => {
+      const e = await deck(2);
+      const done = exec('sl.rehearse');
+      await until(() => document.querySelector('.slideshow.rehearse .show-timer'), 4000, 'the rehearsal');
+      key('ArrowRight');
+      await until(() => document.querySelector('.slideshow .show-count')?.textContent === '2 / 2', 3000, 'the second slide');
+      key('Escape');
+      await done;
+      expect(e.pres.slides.every((s) => s.transition?.advanceAfter >= 1) && e.pres.show?.useTimings, () => JSON.stringify(e.pres.slides.map((s) => s.transition)));
+    }],
+    ['slide', 'sl.setupShow', 'sets looping and the use of timings; they are saved', async () => {
+      const e = await deck();
+      await run('sl.setupShow', { values: { loop: true, useTimings: false } });
+      expect(e.pres.show?.loop === true && e.pres.show.useTimings === false, () => JSON.stringify(e.pres.show));
+      for (const format of ['pptx', 'odp']) {
+        const back = await reopen(e, format);
+        expect(back.show?.loop === true && back.show.useTimings === false, () => `${format}: ${JSON.stringify(back.show)}`);
+      }
+    }],
+
+    // ───────────────────────── pictures, video, handouts, headers and footers
+    ['slide', 'sl.exportPictures', 'draws each slide as a PNG picture', async () => {
+      await deck(2);
+      const files = await run('sl.exportPictures', { keep: true, width: 320 });
+      expect(files?.length === 2 && files.every((f) => f.name.endsWith('.png') && f.data.startsWith('iVBOR')), () => JSON.stringify(files?.map((f) => f.name)));
+      const img = await new Promise((resolve) => { const i = new Image(); i.onload = () => resolve(i); i.onerror = () => resolve(null); i.src = `data:image/png;base64,${files[0].data}`; });
+      expect(img?.naturalWidth === 320, () => `width ${img?.naturalWidth}`);
+    }],
+    ['slide', 'sl.exportVideo', 'records the slides as a video', async () => {
+      await deck(2);
+      const out = await run('sl.exportVideo', { values: { seconds: 0.5 }, keep: true, width: 320 });
+      expect(out && (out instanceof Blob ? out.size > 100 && out.type.includes('webm') : out.length === 2), () => String(out?.size ?? out?.length));
+    }],
+    ['slide', 'sl.handouts', 'lays several slides out on each handout page', async () => {
+      await deck(5);
+      const pages = await run('sl.handouts', { values: { per: '4', lines: true }, keep: true });
+      expect(pages?.length === 2 && pages[0].split('"handout-item"').length - 1 === 4 && pages[1].split('"handout-item"').length - 1 === 1, () => `${pages?.length} pages`);
+      const three = await run('sl.handouts', { values: { per: '3', lines: true }, keep: true });
+      expect(three[0].includes('handout-lines'), 'no lines for notes with 3 a page');
+    }],
+    ['slide', 'sl.headerFooter', 'puts the date, a footer and the slide number on the slides', async () => {
+      const e = await deck(2);
+      await run('sl.headerFooter', { values: { date: true, dateText: '', number: true, footer: true, footerText: 'Company', notOnTitle: true, all: true } });
+      const kinds = (s) => s.elements.map((x) => x.placeholder).filter((p) => ['date', 'footer', 'slideNumber'].includes(p)).sort().join();
+      expect(kinds(e.pres.slides[0]) === '' && kinds(e.pres.slides[1]) === 'date,footer,slideNumber', () => `${kinds(e.pres.slides[0])} / ${kinds(e.pres.slides[1])}`);
+      e.go(1);
+      await until(() => e.canvas.textContent.includes('Company'), 3000, 'the footer drawn');
+    }],
+
+    // ───────────────────────── spelling, equations, icons, tables, charts, albums, reuse
+    ['slide', 'sl.spelling', 'turns spell checking on and off for the text being typed', async () => {
+      const e = await deck();
+      const was = Boolean(app().state.settings.spellcheck);
+      await exec('sl.spelling');
+      expect(Boolean(app().state.settings.spellcheck) === !was && app().commands['sl.spelling'].checked() === !was, 'the setting did not change');
+      const s = shape(e);
+      e.startEditing(s.id);
+      expect(e.editing.box.spellcheck === !was, 'the text box does not follow');
+      e.finishEditing();
+      await exec('sl.spelling');
+      expect(Boolean(app().state.settings.spellcheck) === was, 'not back');
+    }],
+    ['slide', 'sl.equation', 'inserts an equation from LaTeX; it is saved as an equation', async () => {
+      const e = await deck();
+      await run('sl.equation', { values: { latex: 'E = mc^2' } });
+      const m = sel();
+      expect(m?.type === 'math' && m.math.latex === 'E = mc^2' && m.math.mathml.includes('<math'), () => JSON.stringify(m?.math));
+      await until(() => e.canvas.querySelector('math'), 3000, 'the equation drawn');
+      for (const format of ['pptx', 'odp']) {
+        const back = await reopen(e, format);
+        const x = back.slides[0].elements.find((k) => k.type === 'math');
+        expect(x && x.math.latex.replace(/\s/g, '').includes('mc^2'), () => `${format}: ${JSON.stringify(x?.math)}`);
+      }
+    }],
+    ['slide', 'sl.equation', 'the equation dialog shows a preview and inserts a preset', async () => {
+      await deck();
+      const done = exec('sl.equation');
+      const box = await dialogBox('office');
+      box.querySelector('.eq-preset').click();
+      await until(() => box.querySelector('.eq-preview math'), 3000, 'the preview');
+      press(box, 'ok');
+      await done;
+      await settle();
+      expect(sel()?.type === 'math' && sel().math.latex.length > 3, () => JSON.stringify(sel()?.math));
+    }, WEB],
+    ['slide', 'sl.icons', 'inserts an icon as a picture in the theme’s colour', async () => {
+      const e = await deck();
+      await run('sl.icons', { values: { name: 'star' } });
+      const x = sel();
+      expect(x?.type === 'image' && x.src.startsWith('data:image/svg+xml;base64,'), () => JSON.stringify(x)?.slice(0, 200));
+      const svg = atob(x.src.split(',')[1]);
+      expect(svg.includes(e.pres.theme.colors.accent1), 'not in the accent colour');
+    }],
+    ['slide', 'sl.tableStyle', 'gives the table another style', async () => {
+      const e = await deck();
+      e.insert({ type: 'table', w: 300, h: 60, table: { rows: [[{ text: { paragraphs: [{ runs: [{ text: 'A' }] }] } }, { text: { paragraphs: [{ runs: [{ text: 'B' }] }] } }]], colWidths: [150, 150], rowHeights: [30], firstRow: true, style: 'medium2-accent1' } });
+      await run('sl.tableStyle', { values: { style: 'light1-accent2' } });
+      expect(sel().table.style === 'light1-accent2', () => sel().table.style);
+      const back = await reopen(e, 'pptx');
+      expect(back.slides[0].elements.find((x) => x.type === 'table')?.table.style === 'light1-accent2', 'the style is lost');
+    }],
+    ['slide', 'sl.chartData', 'edits the chart’s numbers in a data sheet', async () => {
+      await deck();
+      ed().insert({ type: 'chart', w: 400, h: 240, chart: { kind: 'column', title: 'Sales', legend: 'bottom', categories: ['Q1', 'Q2'], series: [{ name: 'S1', values: [1, 2] }] } });
+      await run('sl.chartData', { values: { data: { categories: ['Q1', 'Q2', 'Q3'], series: [{ name: 'S1', values: [3, 4, 5] }, { name: 'S2', values: [1, 1, 1] }] } } });
+      expect(sel().chart.categories.length === 3 && sel().chart.series[1].name === 'S2' && sel().chart.series[0].values[2] === 5, () => JSON.stringify(sel().chart));
+      await exec('undo');
+      expect(ed().slide.elements.find((x) => x.type === 'chart').chart.series.length === 1, 'undo kept the data');
+    }],
+    ['slide', 'sl.chartData', 'the data sheet: a cell typed in, a series added', async () => {
+      await deck();
+      ed().insert({ type: 'chart', w: 400, h: 240, chart: { kind: 'column', categories: ['Q1', 'Q2'], series: [{ name: 'S1', values: [1, 2] }] } });
+      const done = exec('sl.chartData');
+      const box = await dialogBox('office');
+      box.querySelector('[data-sheet-add="row"]').click();
+      box.querySelector('[data-v="0:1"]').value = '42';
+      press(box, 'ok');
+      await done;
+      await settle();
+      expect(sel().chart.series.length === 2 && sel().chart.series[0].values[1] === 42, () => JSON.stringify(sel().chart.series));
+    }, WEB],
+    ['slide', 'sl.photoAlbum', 'makes a title slide and a slide per picture', async () => {
+      const e = await deck();
+      const data = await blobBase64(await pngFile());
+      await run('sl.photoAlbum', { values: { files: [{ name: 'beach.png', data }, { name: 'hill.png', data }], per: '1', captions: true } });
+      expect(e.pres.slides.length === 4, () => `${e.pres.slides.length} slides`);
+      expect(e.pres.slides[2].elements.some((x) => x.type === 'image') && JSON.stringify(e.pres.slides[2]).includes('beach'), 'no picture with its caption');
+      await exec('undo');
+      expect(ed().pres.slides.length === 1, 'undo kept the album');
+    }],
+    ['slide', 'sl.reuseSlides', 'inserts chosen slides of another presentation', async () => {
+      const e = await deck(3);
+      const data = await e.bytes('pptx');
+      const now = await deck();
+      await run('sl.reuseSlides', { values: { file: { name: 'other.pptx', data }, slides: [1, 2] } });
+      expect(now.pres.slides.length === 3 && titles().join('|') === 'Slide 1|Slide 2|Slide 3', () => titles().join('|'));
+    }],
+
+    // ───────────────────────── views, grid and guides
+    ['slide', 'sl.sorterView', 'shows every slide as a picture; a click picks one', async () => {
+      const e = await deck(3);
+      await exec('sl.sorterView');
+      expect(e.view === 'sorter' && e.stage.hidden && !e.viewEl.hidden, 'not the sorter');
+      const items = e.viewEl.querySelectorAll('[data-sorter]');
+      expect(items.length === 3, () => `${items.length} slides`);
+      items[2].click();
+      await settle();
+      expect(e.index === 2, () => `at ${e.index}`);
+      await exec('sl.normalView');
+    }],
+    ['slide', 'sl.outlineView', 'shows the titles and text to type into', async () => {
+      const e = await deck(2);
+      await exec('sl.outlineView');
+      const input = await until(() => e.viewEl.querySelector('[data-ot="1"]'), 3000, 'the outline');
+      expect(input.value === 'Slide 2', () => input.value);
+      change(input, 'Renamed');
+      await settle();
+      expect(titles()[1] === 'Renamed', () => titles().join('|'));
+      await exec('sl.normalView');
+    }],
+    ['slide', 'sl.normalView', 'goes back to editing one slide', async () => {
+      const e = await deck();
+      await exec('sl.sorterView');
+      await exec('sl.normalView');
+      expect(e.view === 'normal' && !e.stage.hidden && e.viewEl.hidden && app().commands['sl.normalView'].checked(), 'not the normal view');
+    }],
+    ['slide', 'sl.grid', 'shows and hides the grid', async () => {
+      const e = await deck();
+      await exec('sl.grid');
+      expect(e.showGrid && e.overlay.querySelector('.sl-grid'), 'no grid');
+      await exec('sl.grid');
+      expect(!e.showGrid && !e.overlay.querySelector('.sl-grid'), 'the grid stayed');
+    }],
+    ['slide', 'sl.guides', 'shows and hides the drawing guides', async () => {
+      const e = await deck();
+      await run('sl.addGuide', { values: { dir: 'v' } });
+      expect(e.overlay.querySelector('.sl-drawguide.v'), 'no guide drawn');
+      await exec('sl.guides');
+      expect(!e.showGuides && !e.overlay.querySelector('.sl-drawguide'), 'the guides stayed');
+      await exec('sl.guides');
+    }],
+    ['slide', 'sl.addGuide', 'adds a guide in the middle; it is saved', async () => {
+      const e = await deck();
+      await run('sl.addGuide', { values: { dir: 'h' } });
+      expect(e.pres.guides?.length === 1 && e.pres.guides[0].dir === 'h' && Math.abs(e.pres.guides[0].pos - e.pres.height / 2) < 1, () => JSON.stringify(e.pres.guides));
+      const back = await reopen(e, 'pptx');
+      expect(back.guides?.[0]?.dir === 'h' && Math.abs(back.guides[0].pos - e.pres.height / 2) < 1, () => JSON.stringify(back.guides));
       await closeOffice('slide');
     }],
   ];

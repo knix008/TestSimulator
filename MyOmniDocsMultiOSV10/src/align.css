@@ -38,7 +38,7 @@
 .insp-row > .insp-control > .switch-wrap { justify-self: start; }
 
 /* ── settings: the tabs in a grid of equal cells (two even rows, not a ragged wrap) */
-.settings-dialog .tabs { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; }
+.settings-dialog .tabs { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
 .settings-dialog .tabs .tab { box-sizing: border-box; min-width: 0; height: 34px; overflow: hidden; }
 .settings-dialog .tabs .tab > span { overflow: hidden; text-overflow: ellipsis; }
 
@@ -104,3 +104,20 @@
 /* ── window buttons (minimize, maximize, close) fill the title bar's height, so they sit on its middle line */
 .window-controls { align-self: stretch; }
 .window-controls > .window-button { height: auto; align-self: stretch; }
+
+/* ── the drawing canvas's tool row: tools, colours and the line width are one height */
+.draw-tools .icon-button, .draw-tools .draw-color { box-sizing: border-box; width: var(--form-control); height: var(--form-control); flex: none; }
+.draw-tools .icon-select, .draw-tools select { box-sizing: border-box; height: var(--form-control); }
+
+/* ── the macro editor: the New / Delete row over the list and the name / key / scope row over the code
+   are one height, their controls on one line */
+.macro-side-tools, .macro-fields { box-sizing: border-box; height: 46px; padding-block: 0; align-content: center; }
+
+/* ── the cloud file browser: the drives, Up / Refresh and the folder path are one height */
+.cloud-drive { height: 28px; }
+.cloud-crumbs .link-button { box-sizing: border-box; display: inline-flex; align-items: center; height: 28px; }
+.cloud-path { box-sizing: border-box; height: 40px; padding-block: 0; }
+.cloud-crumbs { align-self: center; height: 28px; }
+
+/* ── a settings row with a field and its button (AI key, model): the field as high as the button */
+.settings-inline > input, .settings-inline > select { box-sizing: border-box; height: 28px; }

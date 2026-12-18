@@ -204,7 +204,8 @@ function layoutTab(app) {
     section('columns', t('insp.columns'), [
       row('columns', t('insp.columnCount'), num('columns', page.columns || 1, 1, 6, 1)),
       row('columns', t('insp.columnGap'), num('columnGap', page.columnGap ?? 12.7, 0, 100, 0.5, 'mm')),
-      (page.columns || 1) > 1 ? `<p class="insp-note">${icon('info')}<span>${escapeHtml(t('insp.columnsNote'))}</span></p>` : '',
+      // (A section after the first can go on on the page of the one before it.)
+      app.view()?.caretSection() > 0 ? row('sectionContinuous', t('insp.continuous'), toggle('sectionContinuous', Boolean(page.continuous))) : '',
     ].join('')),
     section('header', t('insp.headerFooter'), [
       row('header', t('insp.headerDistance'), num('headerDistance', page.headerDistance ?? 12.7, 0, 100, 0.5, 'mm')),
@@ -408,6 +409,7 @@ export function inspectorChange(app, event) {
       if (n >= 0) model('margins', (m) => { m.page[key] = n; }); return;
     case 'columns': if (n >= 1) model('columns', (m) => { m.page.columns = Math.round(n); }); app.renderRightPanel(); return;
     case 'startNumber': if (n >= 1) model('pageNumber', (m) => { m.page.startNumber = Math.round(n); }); return;
+    case 'sectionContinuous': model('sectionBreak', (m) => { m.page.continuous = Boolean(value); }); return;
     case 'differentFirst': model('header', (m) => { m.differentFirst = Boolean(value); }); return;
     case 'differentOddEven': model('header', (m) => { m.differentOddEven = Boolean(value); }); return;
     // document

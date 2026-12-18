@@ -1,15 +1,31 @@
 //! One entry point for every core the app calls: the desktop host (core_call) and the web build
 //! (docscore-wasm) send the same `{method, args}` requests here. The method's prefix picks the core:
-//! `pdf.*` → pdfcore, `slide.*` → slidecore, `sheet.*` → sheetcore, everything else → docscore.
+//! `pdf.*` → pdfcore (except the PDF → spreadsheet / presentation conversions in `convert`), `slide.*` → slidecore, `sheet.*` → sheetcore,
+//! `collab.*` → the co-editing text (crates/collab), `pkg.*` → macros and VBA projects in packages (`package`), everything else → docscore.
 
 use serde_json::{json, Value};
 
+mod convert;
+mod graphics;
+pub mod package;
+
 /// Runs one request.
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
+    // The word processor's charts and diagrams are written by the presentation core.
+    graphics::install();
+    // Conversions that need two cores.
+    match method {
+        "pdf.toXlsx" => return convert::to_xlsx(args),
+        "pdf.toPptx" => return convert::to_pptx(args),
+        "pkg.extras" => return package::extras(args),
+        "pkg.embed" => return package::embed(args),
+        _ => {}
+    }
     match method.split_once('.').map(|(prefix, _)| prefix) {
         Some("pdf") => pdfcore::api::call(method, args),
         Some("slide") => slidecore::api::call(method, args),
         Some("sheet") => sheetcore::api::call(method, args),
+        Some("collab") => collab::api::call(method, args),
         _ => docscore::api::call(method, args),
     }
 }

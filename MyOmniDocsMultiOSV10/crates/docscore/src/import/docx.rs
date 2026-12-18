@@ -77,8 +77,8 @@ fn toc_field_start(p: Node) -> Option<(u8, i32, String)> {
     let instr: String = events[begin + 1..].iter().take_while(|e| matches!(e, FieldEvent::Instr(_))).map(|e| if let FieldEvent::Instr(t) = e { t.as_str() } else { "" }).collect();
     let instr = instr.trim();
     let upper = instr.to_ascii_uppercase();
-    if upper.starts_with("INDEX") || upper.starts_with("BIBLIOGRAPHY") {
-        let label = if upper.starts_with("INDEX") { crate::export::INDEX } else { crate::citation::BIBLIOGRAPHY };
+    if upper.starts_with("INDEX") || upper.starts_with("BIBLIOGRAPHY") || upper.starts_with("TOA") {
+        let label = if upper.starts_with("INDEX") { crate::export::INDEX } else if upper.starts_with("TOA") { crate::export::AUTHORITIES } else { crate::citation::BIBLIOGRAPHY };
         let depth = events[begin..].iter().map(|e| match e {
             FieldEvent::Begin => 1,
             FieldEvent::End => -1,
@@ -135,6 +135,18 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
             let on = |name: &str| descendant(xml.root(), name).is_some_and(|n| attr(n, "val").is_none_or(|v| v != "0" && v != "false"));
             doc.look.hyphenate = on("autoHyphenation");
             doc.different_odd_even = on("evenAndOddHeaders");
+            // Editing restrictions (enforced ones only).
+            if let Some(n) = descendant(xml.root(), "documentProtection").filter(|n| attr(*n, "enforcement").is_some_and(|v| v == "1" || v == "true" || v == "on")) {
+                let mode = attr(n, "edit").unwrap_or("readOnly");
+                if matches!(mode, "readOnly" | "comments" | "trackedChanges" | "forms") {
+                    doc.protection = Protection {
+                        mode: mode.into(),
+                        hash: attr(n, "hashValue").or_else(|| attr(n, "hash")).unwrap_or("").into(),
+                        salt: attr(n, "saltValue").or_else(|| attr(n, "salt")).unwrap_or("").into(),
+                        spin: attr(n, "spinCount").or_else(|| attr(n, "cryptSpinCount")).and_then(|v| v.parse().ok()).unwrap_or(0),
+                    };
+                }
+            }
         }
     }
     read_numbering(&mut ctx, &format!("{base}/numbering.xml"));
@@ -174,6 +186,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
             _ => {}
         }
     }
+    doc.link_text_boxes();
     Ok(doc)
 }
 
@@ -505,6 +518,7 @@ fn page_setup(sect: Node) -> PageSetup {
     if let Some(start) = child(sect, "pgNumType").and_then(|n| attr(n, "start")).and_then(|v| v.parse().ok()) {
         page.start_number = start;
     }
+    page.continuous = child_val(sect, "type") == Some("continuous");
     page
 }
 
@@ -687,12 +701,16 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
         para.bookmark = mark.to_string();
     }
     let mut inlines = Vec::new();
-    let mut pieces: Vec<(Paragraph, bool)> = Vec::new();
+    let mut pieces: Vec<(Paragraph, Block)> = Vec::new();
     read_inlines(ctx, p, &base_marks, &mut inlines, &mut |inlines: &mut Vec<Inline>| {
-        // A page break inside the paragraph: the text so far is one paragraph, then the break.
+        // A page (or column) break inside the paragraph: the text so far is one paragraph, then the break.
+        let column = matches!(inlines.last(), Some(Inline::Field { field }) if field == COLUMN_BREAK);
+        if column {
+            inlines.pop();
+        }
         let mut first = para.clone();
         first.inlines = merge_runs(without_display_breaks(std::mem::take(inlines)));
-        pieces.push((first, true));
+        pieces.push((first, if column { Block::ColumnBreak } else { Block::PageBreak }));
     });
     let mut last = para;
     last.inlines = merge_runs(without_display_breaks(inlines));
@@ -701,9 +719,7 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
         if !piece.inlines.is_empty() {
             out.push(Block::Paragraph(piece));
         }
-        if page_break {
-            out.push(Block::PageBreak);
-        }
+        out.push(page_break);
     }
     // A drop cap's framed paragraph: kept for the next paragraph, which it starts.
     let drop_lines = ppr.and_then(|n| child(n, "framePr")).filter(|f| matches!(attr(*f, "dropCap"), Some("drop" | "margin"))).map(|f| attr(f, "lines").and_then(|v| v.parse::<u8>().ok()).unwrap_or(3));
@@ -815,7 +831,89 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
     }
 }
 
-fn field_kind(instr: &str) -> Option<String> {
+/// The words of a field instruction: quoted texts as one word, nested fields (\u{2}…\u{3}) as one.
+fn field_words(instr: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut chars = instr.chars().peekable();
+    while let Some(&c) = chars.peek() {
+        if c.is_whitespace() {
+            chars.next();
+            continue;
+        }
+        let mut word = String::new();
+        if c == '"' || c == '\u{201c}' {
+            chars.next();
+            for c in chars.by_ref() {
+                if c == '"' || c == '\u{201d}' {
+                    break;
+                }
+                word.push(c);
+            }
+        } else if c == '\u{2}' {
+            chars.next();
+            word.push('\u{2}');
+            for c in chars.by_ref() {
+                if c == '\u{3}' {
+                    break;
+                }
+                word.push(c);
+            }
+        } else {
+            while let Some(&c) = chars.peek() {
+                if c.is_whitespace() || c == '"' {
+                    break;
+                }
+                word.push(c);
+                chars.next();
+            }
+        }
+        out.push(word);
+    }
+    out
+}
+
+/// A merge field's column name: MERGEFIELD Name \* MERGEFORMAT → Name.
+fn mergefield_name(instr: &str) -> Option<String> {
+    let words = field_words(instr);
+    if !words.first()?.eq_ignore_ascii_case("MERGEFIELD") {
+        return None;
+    }
+    let name = words.get(1).filter(|w| !w.starts_with('\\'))?.trim().to_string();
+    (!name.is_empty()).then_some(name)
+}
+
+/// IF «field» op "value" "then" "else" → the if: field (only when the left side is a merge field).
+fn if_field(instr: &str) -> Option<String> {
+    let words = field_words(instr);
+    if !words.first()?.eq_ignore_ascii_case("IF") {
+        return None;
+    }
+    let field = mergefield_name(words.get(1)?.strip_prefix('\u{2}')?)?;
+    let op = words.get(2)?.clone();
+    if !matches!(op.as_str(), "=" | "<>" | "<" | ">" | "<=" | ">=") {
+        return None;
+    }
+    let value = words.get(3).cloned().unwrap_or_default();
+    let (op, value) = match (op.as_str(), value.as_str()) {
+        ("=", "") => ("empty".to_string(), String::new()),
+        ("<>", "") => ("notEmpty".to_string(), String::new()),
+        ("=", v) if v.len() > 2 && v.starts_with('*') && v.ends_with('*') && !v[1..v.len() - 1].contains(['*', '?']) => ("contains".to_string(), v[1..v.len() - 1].to_string()),
+        _ => (op, value),
+    };
+    let f = crate::merge::IfField { field, op, value, then: words.get(4).cloned().unwrap_or_default(), otherwise: words.get(5).cloned().unwrap_or_default() };
+    Some(f.code())
+}
+
+/// Marks a column break among a run's inlines until the paragraph is split there.
+const COLUMN_BREAK: &str = "\u{1}column";
+
+pub(crate) fn field_kind(instr: &str) -> Option<String> {
+    if let Some(name) = mergefield_name(instr) {
+        return Some(format!("merge:{name}"));
+    }
+    if let Some(field) = if_field(instr) {
+        return Some(field);
+    }
     let mut words = instr.split_whitespace();
     let word = words.next().unwrap_or("").to_ascii_uppercase();
     if word == "CITATION" {
@@ -833,6 +931,12 @@ fn field_kind(instr: &str) -> Option<String> {
         let entry = entry.strip_prefix('"').and_then(|e| e.split('"').next()).unwrap_or_else(|| entry.split_whitespace().next().unwrap_or(""));
         return (!entry.trim().is_empty()).then(|| format!("xe:{}", entry.trim()));
     }
+    if word == "TA" {
+        // A citation of the table of authorities: TA \l "Long citation" \c 1.
+        let long = instr.split("\\l").nth(1).and_then(|rest| rest.split('"').nth(1)).unwrap_or("").trim().to_string();
+        let category: usize = instr.split("\\c").nth(1).and_then(|rest| rest.split_whitespace().next()).and_then(|n| n.trim_matches('"').parse().ok()).unwrap_or(3);
+        return (!long.is_empty()).then(|| format!("ta:{category}:{long}"));
+    }
     if word == "SEQ" {
         // A caption number: SEQ Figure \* ARABIC.
         let label = words.next().filter(|w| !w.starts_with('\\'))?.trim_matches('"');
@@ -846,12 +950,14 @@ fn field_kind(instr: &str) -> Option<String> {
         "TITLE" => "title",
         "AUTHOR" => "author",
         "FILENAME" => "filename",
+        "MERGEREC" | "MERGESEQ" => "mergerec",
+        "NEXT" => "mergenext",
         _ => return None,
     }
     .to_string())
 }
 
-fn hyperlink_field(instr: &str) -> Option<String> {
+pub(crate) fn hyperlink_field(instr: &str) -> Option<String> {
     let rest = instr.trim().strip_prefix("HYPERLINK")?.trim();
     if let Some(anchor) = rest.strip_prefix("\\l") {
         return Some(format!("#{}", anchor.trim().trim_matches('"')));
@@ -881,9 +987,13 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
             "fldChar" => match attr(node, "fldCharType") {
                 Some("begin") => ctx.field.push((String::new(), false)),
                 Some("separate") => {
+                    // A field inside another's instruction (MERGEFIELD in IF): its result stays hidden.
+                    let nested = ctx.field.len() > 1 && ctx.field.iter().rev().skip(1).any(|(_, showing)| !showing);
                     if let Some(top) = ctx.field.last_mut() {
                         top.1 = true;
-                        if let Some(kind) = field_kind(&top.0) {
+                        if nested {
+                            top.0 = format!("\u{1}{}", top.0);
+                        } else if let Some(kind) = field_kind(&top.0) {
                             out.push(Inline::Field { field: kind });
                             // The result text that follows is Word's cached value: hide it.
                             top.0 = format!("\u{1}{}", top.0);
@@ -892,7 +1002,10 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                 }
                 Some("end") => {
                     if let Some((instr, showing)) = ctx.field.pop() {
-                        if !showing {
+                        if let Some(outer) = ctx.field.last_mut().filter(|(_, showing)| !showing) {
+                            // Kept in the outer field's instruction, marked: IF \u{2}MERGEFIELD x\u{3} = …
+                            outer.0.push_str(&format!("\u{2}{}\u{3}", instr.trim_start_matches('\u{1}').trim()));
+                        } else if !showing {
                             if let Some(kind) = field_kind(&instr) {
                                 out.push(Inline::Field { field: kind });
                             }
@@ -918,7 +1031,10 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
             "tab" | "ptab" => out.push(Inline::Tab),
             "br" | "cr" => match attr(node, "type") {
                 Some("page") => page_break(out),
-                Some("column") => out.push(Inline::Break),
+                Some("column") => {
+                    out.push(Inline::Field { field: COLUMN_BREAK.into() });
+                    page_break(out);
+                }
                 _ => out.push(Inline::Break),
             },
             "noBreakHyphen" => push_text(out, "\u{2011}", &marks),
@@ -938,7 +1054,18 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
             "AlternateContent" => {
                 // Prefer the modern drawing; fall back to VML.
                 if let Some(drawing) = child(node, "Choice").and_then(|c| descendant(c, "drawing")) {
+                    let before = out.len();
                     read_drawing(ctx, drawing, out);
+                    // A chart, diagram or drawing: its picture is the fallback's.
+                    let added = out.len() == before + 1;
+                    if let (Some(Inline::Image(image)), true) = (out.last_mut(), added) {
+                        if image.graphic.is_some() {
+                            let fallback = child(node, "Fallback").and_then(|f| descendant(f, "blip")).and_then(|b| attr(b, "embed"));
+                            if let Some(src) = fallback.and_then(|id| image_src(ctx, id)) {
+                                image.src = src;
+                            }
+                        }
+                    }
                 } else if let Some(fallback) = child(node, "Fallback") {
                     read_vml(ctx, fallback, out);
                 }
@@ -1083,6 +1210,12 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
         let align = if align.is_empty() && wrap == "square" && placed.x > 200.0 { "right" } else { align };
         placed.set_placement(wrap, if align.is_empty() { "left" } else { align });
     }
+    // A chart, diagram or drawing (a group of plain lines and outlines): kept as data.
+    if let Some(graphic) = read_graphic(ctx, holder) {
+        let src = crate::graphics::picture_for(&graphic);
+        out.push(Inline::Image(Image { src, width, height, alt, graphic: Some(graphic), ..placed }));
+        return;
+    }
     if let Some(blip) = descendant(holder, "blip") {
         if let Some(src) = attr(blip, "embed").and_then(|id| image_src(ctx, id)) {
             out.push(Inline::Image(Image { src, width, height, alt, ..placed }));
@@ -1091,6 +1224,23 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
     }
     let (wrap, align) = placed.placement();
     let place = Place::new(wrap, align, placed.x, placed.y, placed.dist);
+    let box_name = child(holder, "docPr").and_then(|d| attr(d, "name")).unwrap_or("").to_string();
+    // A text box that takes on the text of the one before it in its chain (the first holds all of it).
+    if let Some(linked) = descendant(holder, "linkedTxbx") {
+        out.push(Inline::Shape(Shape {
+            kind: "textbox".into(),
+            width,
+            height,
+            stroke: "#404040".into(),
+            stroke_width: 1.0,
+            place,
+            name: box_name,
+            next: format!("\u{0}chain:{}:{}", attr(linked, "id").unwrap_or("0"), attr(linked, "seq").and_then(|v| v.parse::<u32>().ok()).unwrap_or(1).max(1)),
+            ..Default::default()
+        }));
+        return;
+    }
+    let chain = descendant(holder, "txbx").and_then(|t| attr(t, "id")).map(|id| format!("\u{0}chain:{id}:0"));
     // A text box or shape with text (wps:txbx).
     if let Some(content) = descendant(holder, "txbxContent") {
         let blocks = read_blocks(ctx, content);
@@ -1144,8 +1294,40 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
             stroke_width,
             text,
             place,
+            name: if chain.is_some() { box_name } else { String::new() },
+            next: chain.unwrap_or_default(),
             ..Default::default()
         }));
+    }
+}
+
+/// The chart (its part), diagram (its data part) or drawing (a group of shapes) a drawing shows.
+fn read_graphic(ctx: &mut Ctx, holder: Node) -> Option<Graphic> {
+    use crate::graphics;
+    let data = descendant(holder, "graphicData")?;
+    let part = |ctx: &mut Ctx, id: Option<&str>| -> Option<String> {
+        let target = ctx.rels.get(id?)?.clone();
+        ctx.zip.text(&target)
+    };
+    let r = |n: Node, name: &str| n.attributes().find(|a| a.name() == name && a.namespace().is_some_and(|ns| ns.ends_with("/relationships"))).map(|a| a.value().to_string());
+    match attr(data, "uri")? {
+        graphics::URI_CHART => {
+            let id = child(data, "chart").and_then(|c| r(c, "id"))?;
+            let xml = part(ctx, Some(&id))?;
+            let data = (graphics::hooks()?.read_chart_xml)(&xml)?;
+            Some(Graphic { kind: "chart".into(), data })
+        }
+        graphics::URI_DIAGRAM => {
+            let id = child(data, "relIds").and_then(|c| r(c, "dm"))?;
+            let xml = part(ctx, Some(&id))?;
+            let data = (graphics::hooks()?.read_diagram)(&xml)?;
+            Some(Graphic { kind: "diagram".into(), data })
+        }
+        graphics::URI_GROUP => {
+            let data = graphics::read_drawing_docx(child(data, "wgp")?)?;
+            Some(Graphic { kind: "drawing".into(), data })
+        }
+        _ => None,
     }
 }
 

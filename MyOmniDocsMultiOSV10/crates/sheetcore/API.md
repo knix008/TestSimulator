@@ -87,7 +87,7 @@ Rules, validations, charts and images keep any extra fields the page adds.
 | `sheet.snapshot` | `{ id }` | `Book` |
 | `sheet.apply` | `{ id, label, ops: [Op], now?, tz? }` | `Delta` — all ops are one undo step labelled `label`; if any op fails nothing changes and the call returns the error |
 | `sheet.undo` / `sheet.redo` | `{ id }` | `Delta` |
-| `sheet.save` | `{ id, format, sheet? }` | base64 (xlsx, xls, ods, csv, tsv, html, json); csv/tsv write one sheet: `sheet`, default the active one. csv is UTF-8 with a BOM |
+| `sheet.save` | `{ id, format, sheet?, chartPictures? }` | base64 (xlsx, xls, ods, csv, tsv, html, json); csv/tsv write one sheet: `sheet`, default the active one. csv is UTF-8 with a BOM |
 | `sheet.stats` | `{ id, sheet, ranges: [Range] }` | `{ sum, average, count, numbers, min, max }` (status bar) |
 | `sheet.evaluate` | `{ id, sheet, formula }` | `{ v, d }` |
 | `sheet.find` | `{ id, query, sheet?: n (omit = all), matchCase, wholeCell, formulas, regex }` | `[{ sheet, r, c }]` (row order within each sheet); without `formulas` the display text is searched |
@@ -201,6 +201,33 @@ At least these functions (more is better):
 
 `sheet.functions` lists every implemented function with Korean and English descriptions.
 
+### More functions: securities, database, Bessel, complex, smoothing, grouping, regular expressions, pictures
+
+- Securities (`eval/bond.rs`): ACCRINT, ACCRINTM, AMORDEGRC, AMORLINC, COUPDAYBS, COUPDAYS, COUPDAYSNC, COUPNCD, COUPNUM, COUPPCD, DISC,
+  DURATION, INTRATE, MDURATION, ODDFPRICE, ODDFYIELD, ODDLPRICE, ODDLYIELD, PRICE, PRICEDISC, PRICEMAT, RECEIVED, YIELD, YIELDDISC, YIELDMAT.
+  Day-count bases 0 (US 30/360), 1 (actual/actual), 2 (actual/360), 3 (actual/365), 4 (European 30/360); coupon dates step back from
+  maturity by 12/frequency months and keep the end of month. Yields are solved by Newton's method with a bisection fallback.
+- Database (`eval/db.rs`, category `database`): DAVERAGE, DCOUNT, DCOUNTA, DGET, DMAX, DMIN, DPRODUCT, DSTDEV, DSTDEVP, DSUM, DVAR, DVARP.
+  The field is a heading or a column number; criteria rows are OR, cells in a row AND; plain text criteria match by prefix, `=text` exactly.
+- Engineering: BESSELK, BESSELY; IMSIN, IMCOS, IMTAN, IMCOT, IMSEC, IMCSC, IMSINH, IMCOSH, IMSECH, IMCSCH, IMLOG10, IMLOG2.
+- Statistics (`eval/ets.rs`): FORECAST.ETS, FORECAST.ETS.CONFINT, FORECAST.ETS.SEASONALITY, FORECAST.ETS.STAT — additive (AAA) triple
+  exponential smoothing; the timeline is sorted and must have a constant step; gaps are interpolated (or zero); the season length is found
+  from the autocorrelation of the detrended series (1 = none found); alpha, beta and gamma minimise the squared one-step errors. The
+  confidence interval is z × RMSE × sqrt(1 + Σ c_j²), c_j = alpha(1 + j·beta) + gamma·[j a whole number of seasons].
+- Grouping (`eval/group.rs`): GROUPBY, PIVOTBY (headers 0–3 or detected, totals and subtotals ±1/±2, sort by result column, filter array,
+  PIVOTBY's `relative_to`: 0 column totals, 1 row totals, 2 grand total; 3 and 4, the parent totals, are read as 0 and 1), PERCENTOF, TRIMRANGE
+  (also written `A1:.B9`, `A1.:B9`, `A1.:.B9`). GROUPBY accepts `field_relationship` but ignores it, and one function per call is supported. The function argument is a LAMBDA or a function name alone (`SUM`, `PERCENTOF`), which
+  evaluates to a lambda calling that function; files store such names as `_xleta.NAME`.
+- Text (`eval/more.rs`): REGEXTEST, REGEXEXTRACT (modes 0 first, 1 all, 2 groups), REGEXREPLACE (occurrence 0 all, n, −n from the end),
+  ASC, DBCS (including katakana and voiced marks), BAHTTEXT, ENCODEURL, FILTERXML (paths `/a/b`, `//b`, `*`, `..`, `@attr`, `text()`,
+  `[n]`, `[last()]`, `[@a='v']`, `[child='v']`), WEBSERVICE — always `#VALUE!`: formulas never reach the network.
+- IMAGE(source, [alt_text], [sizing], [height], [width]): `source` is an `http(s):` or `data:image/` address. The cell's value is a picture:
+  its `Cell` JSON has `"k": "img"`, `"v"`/`"d"` the alternative text and `"img": { "src", "alt", "sizing", "h", "w" }`; the grid draws the
+  picture (sizing 0 fit, 1 fill, 2 original size, 3 the given size) and shows the text until it loads. Saved files carry the alternative
+  text as the cached value.
+- Files: the newer names get the `_xlfn.` prefix in xlsx and read back; ASC, DBCS and BAHTTEXT have function numbers in xls (the
+  database functions already had theirs).
+
 ## Files
 
 - **xlsx** (also xlsm/xltx read): values, formulas (kept as text and recalculated), shared strings, styles (fonts, fills, borders, alignment, number formats), merges,
@@ -209,13 +236,235 @@ At least these functions (more is better):
   Also outline levels, sheet and workbook protection, scenarios, sparklines (extension list), data tables and pivot tables (a pivot cache with
   records and a pivot table part; the computed cells are written too, so a reader without pivot support still shows the table).
   A file written by `sheet.save` must open without a repair prompt in the common spreadsheet programs.
-- **ods**: values, formulas (OpenFormula ↔ A1 syntax), styles, merges, widths, outline groups, sheet and workbook protection (pivots, sparklines,
-  scenarios and data tables are saved as their cell values only).
-- **xls** (BIFF8): on the desktop, values, formulas and merges through `calamine`. In WebAssembly a small built-in reader is used instead
-  (calamine pulls in browser glue imports there): values (formula results as values, no formulas), number formats, merges, widths, heights, hidden rows/cols.
-  Written by `io::xls_write` (BIFF8 in a compound file): values, formulas (about 230 functions as tokens; others are written as their value),
-  styles, number formats, colours, merges, widths, heights, hidden lines, freeze panes, outline levels and sheet protection with its password.
-  Names, notes, links, charts, images, conditional formats, validation, filters, sparklines and pivot definitions are not written.
+- **ods**: values, formulas (OpenFormula ↔ A1 syntax), styles, merges, widths, outline groups, sheet and workbook protection with the allowed
+  actions (`table-protection`), pivot tables as data pilot tables (`table:data-pilot-tables`: row, column, page and data fields, functions, shown
+  items, grand totals) and scenarios as hidden scenario tables (`table:scenario`) after their sheet (`io/ods_features.rs`). Sparklines and data
+  tables have no OpenDocument form: they are saved as their cell values only.
+- **xls** (BIFF8): read and written on every platform by `io::xls_read` and `io::xls_write` (a compound file with the workbook stream; files in
+  older BIFF versions are read by the fallback readers: `calamine` on the desktop, `xls_lite` in WebAssembly). Both ways: values, formulas (decoded
+  from and encoded to their tokens, with shared and array formulas on reading; a formula the format cannot hold is written as its value), styles
+  (fonts, fills, borders, alignment, number formats, locked/hidden), the colour palette, merges, widths, heights, hidden lines, outline levels,
+  frozen panes, zoom, gridlines, tab colours, hidden sheets, defined names, cell notes, hyperlinks, conditional formats (cell-value and formula
+  rules; text, blank, duplicate, top/bottom and average rules are written as the equivalent formula rule), data validation, the auto-filter
+  (up to two conditions per column), sheet protection with its password and allowed actions, workbook protection, and pictures (PNG, JPEG).
+  `sheet.save` with format `xls` takes `chartPictures: [{ sheet, id, src }]`: pictures of the charts drawn by the page, written in the charts'
+  place (the page sends them). Not written: colour scales, data bars, icon sets, sparklines, pivot table definitions, scenarios and data table
+  definitions (their cells are written as values).
 - **csv/tsv**: UTF-8 (with or without BOM), UTF-16 and EUC-KR/CP949 detected; quoted fields; separator sniffing for `.txt`.
 - **html**: one `<table>` per sheet, styled.
 - **json**: the engine's own lossless form (the `Book` model plus `"format": "sheetcore", "version": 1`) — for tests and the session store.
+
+## Formatted tables and slicers
+
+`Sheet.tables` (each with a computed `look`) and `Sheet.slicers` (each with computed `items`) come with the sheet; `sheet.tableStyles`
+returns every built-in style (`TableStyleLight1`‥21, `TableStyleMedium1`‥28, `TableStyleDark1`‥11) with its look.
+
+- `Table`: `{ name, range, header, totals, columns: [{ name, total?, totalLabel?, formula? }], style, bandedRows, bandedCols, firstCol,
+  lastCol, filterButton, filter: { "<sheet column>": criteria } }`. `look`: `{ headerFill, headerColor, band, band2, colBand, bodyColor,
+  totalFill, border, headerBorder, totalBorder, emphasisFill }` (colours or null). `total`: none|sum|average|count|countNums|max|min|stdDev|var|custom;
+  the total row holds `=SUBTOTAL(1xx,[Col])` (109 sum, 101 average, 102 countNums, 103 count, 104 max, 105 min, 107 stdDev, 110 var).
+- `Slicer`: `{ id, name, table? | pivot? (pivot id), field, caption, x, y, w, h, columns, style, multi? }`; `items`: `[{ text, selected, has }]`.
+- Ops:
+  - `tableCreate { sheet, range, headers, style?, name? }` — without headers a header row is inserted above. Tables may not overlap each
+    other, pivot tables, merged cells or the sheet filter.
+  - `tableUpdate { sheet, table, patch: { name?, style?, bandedRows?, bandedCols?, firstCol?, lastCol?, filterButton?, header?, totals? } }` —
+    a new name is changed in every formula and slicer.
+  - `tableResize { sheet, table, range }` (same header row), `tableTotal { sheet, table, col, total, label? }`, `tableRow { sheet, table, at, n }`
+    (n > 0 inserts, n < 0 deletes table rows only), `tableFilter { sheet, table, col, criteria | null }` (criteria as `filterColumn`),
+    `tableConvert { sheet, table }` (the look goes into the cells' styles, structured references become plain ones), `tableDelete { sheet, table }`.
+  - `slicer { sheet, id, slicer | null }` (add, change, or delete — the last slicer of a field also clears its filter),
+    `slicerSelect { sheet, id, items | null }` (null: everything).
+  - `set` next to a table: right under it (no total row) or right of it, the table grows; a formula in an otherwise empty data column (or in
+    a calculated column) fills the column and becomes its `formula`. Typing in a header cell renames the column (and the references to it).
+- Formulas: `Table1[Col]`, `Table1[]`, `Table1[#All]`, `[#Data]`, `[#Headers]`, `[#Totals]`, `[#This Row]`/`[@Col]`, `[[#Headers],[Col]]`,
+  `[[A]:[C]]`, `[@[Two words]]`, a bare table name (= `Table1[]`). The page sees `[@Col]` inside the table; files get
+  `Table1[[#This Row],[Col]]` with the table name, as the format stores them. Each reference is bound to a plain range (`TableRef.bound`)
+  after every batch and on load; an unknown table or column gives `#REF!`.
+- Files: xlsx `xl/tables/tableN.xml` both ways (`tableColumns` with `totalsRowFunction`/`totalsRowLabel`/`calculatedColumnFormula`,
+  `tableStyleInfo`, `autoFilter` with the table's filter); ods `table:database-range` (range, header, filter buttons; the rest of the table as
+  `omni:table` JSON); xls a styled range with an auto-filter (when the sheet has none). Slicers are kept in the json form only: they are
+  not written to xlsx or ods.
+
+## Data analysis: Solver, analysis tools, Flash Fill, Fill Series, advanced filter, Consolidate
+
+Modules: `solver.rs` (the Solver), `analysis.rs` (the analysis tools and their distributions), `flashfill.rs` (learning text programs),
+`anaops.rs` (the ops and methods below, custom lists).
+
+- `Sheet.solver`: the sheet's Solver model, or absent. `SolverModel`: `{ objective: "B7", goal: max|min|value, value, variables: "B2:B4,D2",
+  constraints: [{ left, op: <=|>=|=|int|bin|dif, right }], nonNegative, method: auto|simplex|grg, precision, maxIterations, maxTime (s, 0 = none),
+  intTolerance (%), multistart, seed }`. `left` may be a range; `right` a number, a cell or a range of the same size.
+  - Linear models are detected by finite differences on a scratch copy (two points per variable) and solved with a two-phase simplex;
+    others with an augmented Lagrangian whose inner steps are projected gradients (Barzilai–Borwein steps, backtracking), optionally from
+    several random starts. `int`/`bin` constraints use branch and bound; `dif` (all different, n ≤ 7 per group, 5040 combinations in all) tries the permutations of 1‥n.
+  - Files: json (`solver` of the sheet) and xlsx (the hidden, sheet-local names `solver_opt`, `solver_typ`, `solver_val`, `solver_adj`,
+    `solver_num`, `solver_lhsN`, `solver_relN` (1 ≤, 2 =, 3 ≥, 4 int, 5 bin, 6 dif), `solver_rhsN`, `solver_neg`, `solver_eng`, `solver_lin`,
+    `solver_pre`, `solver_itr`, `solver_tim`, `solver_tol`, `solver_msl`, `solver_rsd`, `solver_ver`, as the spreadsheet program writes them).
+    ods and xls do not keep the model.
+- Methods:
+  - `sheet.solve { id, sheet, model? }` → `{ status: optimal|converged|infeasible|unbounded|limit, found, message, objective, original, linear,
+    iterations, cells: [{ sheet, r, c, cell, value }] }`. Nothing changes (the sheet's model is used when `model` is absent).
+  - `sheet.flashFillPreview { id, sheet, r, c }` → `{ fills: [{ r, text }] }`: what Flash Fill would write into column `c`.
+  - `sheet.setLists { lists: [[item, …], …] }`, `sheet.lists {}` → `{ lists }`: the user's custom lists (process-wide; used by autofill).
+- Ops:
+  - `solverModel { sheet, model | null }` keeps or clears the model.
+  - `solve { sheet, model?, keep = true, reports: [answer|sensitivity|limits] }` solves, keeps the model, puts the solution into the variable
+    cells (`keep`), and adds report sheets ("Answer Report 1", "Sensitivity Report 1", "Limits Report 1"; Korean names in Korean) after the sheet.
+  - `analysis { sheet, tool, params, output: newSheet|range, at?, sheetName? }` writes a tool's table (values, with bold headings, percent
+    formats and charts over the output) to a new sheet after `sheet` (named after the tool) or from the cell `at` ("D1", "Sheet2!A1").
+    `params`: `input`, `input2`, `grouped` (columns|rows), `labels`, `alpha` and per tool:
+    - `descriptive` (`summary`, `confidence` %, `kthLargest`, `kthSmallest`), `histogram` (`bins` range or automatic, `pareto`, `cumulative`,
+      `chart`), `correlation`, `covariance` (population), `regression` (`input` = Y, `input2` = X columns, `zeroConstant`, `confidence`,
+      `residuals`, `standardized`, `lineFit` = a scatter chart per X);
+    - `tTestPaired`, `tTestEqual`, `tTestUnequal` (`difference`; Welch's df rounded), `zTest` (`variance1`, `variance2`), `fTest`;
+    - `anova1`, `anova2` (without replication), `anova2rep` (`rows` per sample; the range has labels);
+    - `movingAverage` (`interval`, `stdErrors`, `chart`), `smoothing` (`damping`, forecast = (1 − damping)·actual + damping·previous);
+    - `random` (`variables`, `count`, `distribution` uniform|normal|bernoulli|binomial|poisson|patterned|discrete, `p1`, `p2`, `from`, `to`,
+      `step`, `repeatNumber`, `repeatSequence`, `values` = a value/probability range, `seed`), `sampling` (`method` periodic|random, `period`,
+      `count`, `seed`), `rank` (rank and PERCENTRANK.INC), `fourier` (2ⁿ ≤ 4096 numbers or complex texts, `inverse`; complex results as text).
+  - `flashFill { sheet, r, c }` fills the empty cells of column `c` in the block around row `r` from the examples typed in it. Programs join
+    constants and pieces of the neighbouring columns' shown text (whole, a field between separators, a run of letters or digits, an initial,
+    a prefix or suffix) with a case change; the cheapest program that reproduces every example wins. No pattern → `invalid:`.
+  - `fillSeries { sheet, range, series: rows|columns, type: linear|growth|date|autofill, unit: day|weekday|month|year, step, stop?, trend }`:
+    the leading filled cells of each line are the start; `trend` fits a line (or an exponential for growth) through them; one start cell
+    with a stop value fills as far as the stop value.
+  - `advancedFilter { sheet, range, criteria?, copyTo?, unique, clear? }`: criteria rows are ORed, cells in a row ANDed; a header that names a
+    list column takes COUNTIF-style criteria (plain text means "begins with"); a formula under a blank or unknown header is evaluated for each
+    row as written for the first data row. In place hides the other rows (`clear` shows them); `copyTo` copies the matching rows (the
+    columns named in its first row, or all of them).
+  - `consolidate { sheet, at, sources: ["Sheet1!A1:C9", …], func: sum|count|average|max|min|product|countNums|stdev|stdevp|var|varp,
+    topRow, leftColumn, links }`: by position, or by the labels of the top row / left column (merged in order of appearance); `links` writes
+    formulas such as `=SUM(Sheet1!$B$2,Sheet2!$B$3)` instead of values.
+  - Autofill (`fill`) continues a user list when every source text is one of its items.
+
+## Charts: more kinds, chart elements, pivot charts
+
+Module `chartx.rs` (what the core computes for the newer kinds and options, pivot charts); `io/xlsx/chartx.rs` and `io/ods_charts.rs`
+(files). The page draws every kind with `src/office/chartx.js`.
+
+- `Chart.type` also takes `columnPercent`, `barPercent`, `lineStacked`, `linePercent`, `areaPercent`, `combo`, `stockHLC`, `stockOHLC`,
+  `histogram`, `pareto`, `boxWhisker`, `waterfall`, `funnel`, `treemap`, `sunburst`, `bubble`, `radarFilled`, `heatmap`, `pieExploded`.
+  Stock charts take their series in the order (open,) high, low, close; a bubble chart takes series pairs (Y, size) with X from the
+  categories; treemap and sunburst take the leading text columns of `data` as the levels of the hierarchy (outermost first, blank cells
+  repeat the item above).
+- Chart options are extra fields of `Chart`, kept as they are (json saves them unchanged):
+  - `seriesOptions: [{ type?: column|line|area, secondary?, color?, marker?: bool, smooth?, trendline?: { type: linear|exponential|logarithmic|
+    polynomial|power|movingAverage, order? (2-6), period?, forward?, backward?, showEquation?, showR2?, name? }, errorBars?: { type: fixed|
+    percent|stdDev|stdErr|custom, value?, plus?, minus? (a range "D2:D9" or a list "1, 2, 3"), direction?: both|plus|minus } }]` (index = series);
+  - `dataLabels: true | { value?, category?, series?, percent?, position?: center|inside|outside|above|below, numFmt? }`;
+  - `axes: { value?, category?, secondary?: { min?, max?, major?, log? (base), reverse?, numFmt?, title?, gridlines? } }`;
+  - `binning: { mode?: auto|width|count, width?, count?, overflow?, underflow? }` (histogram, Pareto), `box: { quartiles?: inclusive|exclusive,
+    mean?, outliers? }`, `totals: [point index]` (waterfall), `fill`, `plotFill` (colours);
+  - `pivot: "<pivot id>"`: a pivot chart. The core sets `data` to the pivot table's body (series-name row through the last item row, the
+    innermost row-label column through the last data column before the grand totals) whenever the chart op runs and whenever the pivot
+    table is drawn again (refresh, field changes), and keeps `pivotSkip` (points of subtotal rows, left out of `series`).
+- Computed with `categories`/`series`: `computed: { levels?: [[text]] (treemap, sunburst), errors?: { "<series>": { plus: [n], minus: [n] } }
+  (custom error bars) }`. The chart op and the json loader drop `categories`, `series` and `computed`.
+- xlsx: classic chart parts for every kind with a classic form — percent-stacked groupings, combo charts (one chart group per type, the
+  secondary groups on axes 500000003/4), `stockChart` with high-low lines (and up-down bars for OHLC), `bubbleChart`, filled `radarChart`,
+  `surfaceChart` seen from above (heat map), `explosion` (exploded pie), `trendline`, `errBars`, `dLbls`, axis `scaling`/`majorUnit`/
+  `numFmt`/`title`/gridlines, chart and plot-area fills, markers and `smooth` — written and read back. Histogram, Pareto, box and whisker,
+  waterfall, funnel, treemap and sunburst are written as `xl/charts/chartExN.xml` (`cx:chartSpace`, content type
+  `application/vnd.ms-office.chartex+xml`, relationship `…/2014/relationships/chartEx`) inside `mc:AlternateContent` (`Requires` cx1, or
+  cx2 for funnel) whose fallback is a classic chart of the same data, and read back from either part. Every classic part also carries the
+  chart's JSON in a `c:ext` of our own, so this program restores charts exactly.
+- ods: each chart is a `draw:frame` in `table:shapes` with an embedded `Object N` (office:chart: bar, line, area, circle, ring, scatter,
+  bubble, radar, filled-radar, stock, surface classes; stacked/percentage/vertical; per-series `chart:class` and `chart:attached-axis` for
+  combos; `chart:regression-curve`, `chart:error-indicator`, data-label properties, axis scaling and titles, wall and chart fills) plus the
+  chart's JSON in `omni:chart` on the frame. Kinds without an ODF class are written as bar charts of their data.
+- xls: charts go in as pictures (`chartPictures`), so every kind is kept as it looks.
+
+## Formula auditing and page layout
+
+Modules: `audit.rs` (precedents and dependents, the steps of a formula, error checking, Go To Special, the methods below),
+`pagesetup.rs` (the page setup, cutting a sheet into pages, headers and footers, the printed pages as HTML, the setup ops),
+`pagefiles.rs` (the page setup in xlsx, ods and xls).
+
+- `Sheet` gains `page` (below), `showFormulas` (cells show their formulas; a view setting, not an undo step) and
+  `ignoredErrors: [{ r, c, kind }]`.
+- `page`: `{ landscape, paper (A4|A3|A5|B4|B5|Letter|Legal|Tabloid), margins: { left, right, top, bottom, header, footer } (inches),
+  centerH, centerV, scale (10‥400 %), fit, fitWidth, fitHeight (pages; 0 = as many as needed), pageOrder (downThenOver|overThenDown),
+  gridlines, headings, blackWhite, draft, firstPage?, headerFooter: { oddHeader, oddFooter, evenHeader, evenFooter, firstHeader, firstFooter,
+  differentOddEven, differentFirst, scaleWithDoc, alignWithMargins }, printArea: [Rect], titleRows?: [r1, r2], titleCols?: [c1, c2],
+  rowBreaks: [row], colBreaks: [col] }`. A break is the first row / column of the next page. Header and footer texts use the codes
+  `&L &C &R` (sections), `&P` (`&P+1`, `&P-1`), `&N`, `&D`, `&T`, `&F`, `&A`, `&B &I &U &S &X &Y`, `&&`; font codes are kept and skipped.
+- Ops:
+  - `pageSetup { sheet, setup }` — the fields given replace the current ones (`margins` and `headerFooter` field by field).
+  - `printArea { sheet, mode: set|add|clear, ranges }`, `printTitles { sheet, rows: [r1, r2] | null, cols: [c1, c2] | null }`.
+  - `pageBreak { sheet, mode: insert|remove|reset|move, r?, c?, axis?, from?, to? }` — insert: rows above / columns left of (r, c);
+    move: one break to another row / column (`to` 0 removes it; an automatic break moved becomes a manual one).
+  - `showFormulas { sheet, on }` (not undoable), `ignoreError { sheet, r, c, kind, ignore? }`.
+  - Inserting and deleting rows and columns moves the print area, titles, breaks and ignored errors.
+- Methods (`{ id, sheet, … }`):
+  - `sheet.trace { cells: [{ r, c }], dir: precedents|dependents }` → `[{ from: { sheet, r1, c1, r2, c2 }, to: { sheet, r, c }, error }]`: one
+    level of arrows (names resolved; ranges on other sheets included).
+  - `sheet.evalSteps { r, c }` → `{ steps: [{ text, start, end, value, ref? }], result, cell }`: before each step, the formula as it stands with
+    the part evaluated next at `start‥end` (UTF-16 units) and its value; `ref { sheet, r, c }` when that part is a cell with a formula (step in).
+  - `sheet.errorCheck` → `[{ r, c, kind }]`, kinds `error`, `inconsistent` (differs from the formulas on both sides), `omitsAdjacent` (a range
+    stops right before more numbers), `numberText`, `unlockedFormula`; ignored ones are left out.
+  - `sheet.goToSpecial { kind, types?, within?, r, c, all? }` → `[Rect]`: blanks, constants, formulas (types: numbers, text, logicals, errors),
+    errors, notes, currentRegion, lastCell, visible, conditional, validation, precedents, dependents (`all`: every level).
+  - `sheet.watch { items: [{ sheet, r, c }] }` → `[{ sheet, r, c, sheetName, cell, name, value, formula }]`.
+  - `sheet.pageLayout` → `{ pages: [{ r1, r2, c1, c2 }], areas, rowBreaks, colBreaks, autoRowBreaks, autoColBreaks, scale, paper: { width,
+    height } (mm), setup }`.
+  - `sheet.printHtml { sheets?: [index] | "all", selection?, file }` → `{ html, width, height, pages }`: one `<section class="sp">` a page at
+    the paper's size, with the header and footer, repeated titles, headings and gridlines when asked, scaled to fit.
+- Files: xlsx `pageSetup`, `pageMargins`, `printOptions`, `headerFooter`, `rowBreaks`/`colBreaks`, `ignoredErrors`, `sheetPr/pageSetUpPr
+  fitToPage`, `sheetView showFormulas` and the `_xlnm.Print_Area` / `_xlnm.Print_Titles` names (with `localSheetId`), both ways; ods page
+  layouts and master pages (paper, orientation, margins, scale, fit to pages, page order, centering, what prints, header / footer regions
+  with page, page-count, date, time, file and sheet fields, left / first pages), `table:print-ranges` and `fo:break-before="page"` on rows and
+  columns; xls the built-in Print_Area / Print_Titles names, HORIZONTALPAGEBREAKS, VERTICALPAGEBREAKS, HEADER, FOOTER, HCENTER, VCENTER,
+  the margins, SETUP, PRINTHEADERS, PRINTGRIDLINES and the fit-to-page bit of WSBOOL; json all of it.
+
+## Cell styles, themes, form controls, threaded comments, linked pictures, external data, review
+
+Module `misc/` (`mod.rs` types and helpers, `gallery.rs` built-in themes and styles, `ops.rs`, `api.rs` methods, `check.rs`
+accessibility and inspection, `import.rs` text / workbook / web tables, `ods.rs` named styles in ods), with the xlsx parts in
+`io/xlsx/misc_read.rs` and `io/xlsx/misc_write.rs`.
+
+- `Style` gains `styleName` (the named cell style the cell uses), and `colorTheme`, `fillTheme`, `fontTheme`: theme references for
+  the text colour, fill and font. A colour reference is `"index"` or `"index:tint"` (`"4:0.4"`); the index order is lt1, dk1, lt2, dk2,
+  accent1‥6, hlink, folHlink, the tint −1‥1. A font reference is `major` or `minor`. Setting a plain `color` / `fill` / `font` without its
+  reference drops the reference. `color` / `fill` / `font` always hold the resolved value.
+- `Sheet` gains `controls`, `threads`, `cameras`, `queries` and, on the first sheet only, `bookMisc` (workbook-level data; moving or
+  deleting the first sheet carries it to the new first sheet):
+  - `bookMisc: { theme?: Theme, cellStyles: [NamedStyle], props: { subject, keywords, description, category, status, company, manager } }`.
+  - `Theme { name, colors: ["#rrggbb" × 12], major, minor }`. No theme = the default theme.
+  - `NamedStyle { name, builtin?, style: Style, parts: [number|alignment|font|border|fill|protection], category? }`; `cellStyles` holds the
+    custom styles and the built-in ones that were changed.
+  - `Control { id, kind: checkbox|option|dropdown|listbox|spin|scroll|button|label|group, x, y, w, h, caption, link?, range?, group?,
+    min?, max?, step?, page?, lines?, horizontal?, value?, macro?, alt? }` (`link` and `range` are A1 references, optionally with a sheet).
+  - `Thread { id, r, c, author, time, text, resolved, replies: [{ id, author, time, text }] }`.
+  - `Camera { id, source, x, y, w, h, alt? }` (`source` like `Sheet1!A1:C5`; the page draws it).
+  - `Query { id, name, kind: text|workbook|web, source, options, r, c, rows, cols, refreshed }` (the page re-reads the source).
+  - Inserting and deleting rows and columns moves control links and ranges, camera sources, thread cells and query positions.
+- Ops:
+  - `cellStyle { sheet, ranges, name }` — applies a named style (built-in or custom) by its parts and sets `styleName` (Normal clears it).
+  - `defineCellStyle { name, style: NamedStyle | null, rename? }` — adds or changes a style (its cells follow); null deletes a custom style
+    (its cells go back to Normal) or resets a changed built-in one. Normal cannot be deleted.
+  - `theme { theme: Theme | null }` — sets the theme; every themed colour and font of the workbook is resolved again.
+  - `control`, `camera`, `thread`, `query` `{ sheet, id, <kind>: object | null }` — add or replace by id; null deletes.
+  - `notesToThreads { sheet, time? }` — every note of the sheet becomes a thread (author and text kept).
+  - `bookProps { props }` — `title` and `author` go to the document properties, the others to `bookMisc.props`.
+  - `inspectRemove { what: [comments|hiddenRowsCols|hiddenSheets|props|hiddenNames|externalLinks|controls|personal] }` — hidden rows,
+    columns and sheets are deleted, external formulas become values, queries are dropped.
+- Methods:
+  - `sheet.cellStyles { id }` → `{ styles: [NamedStyle + modified] }` (the gallery with the workbook's theme, then the custom styles).
+  - `sheet.themes { id }` → `{ themes: [Theme], current, custom }`.
+  - `sheet.accessibility { id }` → `{ issues: [{ kind: altText|merged|sheetName|contrast|tableHeader|blankRows, sheet, sheetName, ref, detail }] }`.
+  - `sheet.inspect { id }` → `{ sections: [{ id, count, items }] }` (ids as in `inspectRemove`).
+  - `sheet.parseText { data (base64), encoding (auto|utf-8|euc-kr|utf-16le|…), mode: delimited|fixed, delimiters, qualifier, merge, breaks,
+    startRow, types: [general|text|skip|date:YMD|date:DMY|date:MDY], limit? }` → `{ rows, columns, encoding, total }`.
+  - `sheet.peekWorkbook { data, name }` → `{ sheets: [{ name, rows, cols, used }], names }`.
+  - `sheet.readRange { data, name, sheet, range }` → `{ rows, sheet, range }` (a range or a defined name; values as inputs).
+  - `sheet.htmlTables { html | data, index? }` → `{ tables: [{ rows, size: [rows, cols], caption }] }` (200 rows each; all of table `index`).
+  - `sheet.save` for xlsx takes `cameraPictures: [{ sheet, id, src }]` (PNG data URLs) to store linked pictures as pictures.
+- Files:
+  - xlsx: `cellStyleXfs` / `cellStyles` (builtinId, customBuiltin, the apply flags of the parts) and the xfId of cell formats, both ways;
+    `theme1.xml` (colours and fonts) both ways, theme colours and tints and the font scheme in fonts and fills; threaded comments
+    (`threadedComments`, `persons`) with a note of the same text for readers without them, both ways; form controls as VML ClientData
+    shapes (FmlaLink, FmlaRange, FmlaMacro, Checked, Sel, Val, Min, Max, Inc, Page, Horiz, DropLines), both ways; linked pictures as
+    pictures named `LinkedPicture <source>` (read back as linked pictures); alternative text (`descr`) of pictures and charts; the extra
+    document properties in `core.xml` and `app.xml`. Queries are not written to xlsx (their data is).
+  - ods: named cell styles (`style:display-name`, `style:parent-style-name` of the automatic styles), both ways.
+  - json: all of it.
+- The desktop host has a `fetch_web_page { url }` command (base64 of the page) for web import.

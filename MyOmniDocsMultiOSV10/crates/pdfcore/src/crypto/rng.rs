@@ -42,11 +42,6 @@ impl Rng {
         r
     }
 
-    /// Mixes more entropy into the state.
-    pub fn reseed(&mut self, extra: &[u8]) {
-        self.update(extra);
-    }
-
     fn update(&mut self, data: &[u8]) {
         self.k = hmac(&self.k, &[&self.v, &[0], data]);
         self.v = hmac(&self.k, &[&self.v]);

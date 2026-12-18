@@ -1,7 +1,7 @@
 // The sheet editor's command checks (loaded by test/checks.js, which passes its helpers).
 // Each check: [group, command id, what it shows, async fn, opts?] like checks.js's command table.
 export default function checks(h) {
-  const { app, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fakeOpen, pngFile, closeOffice, WEB } = h;
+  const { app, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fakeOpen, fakeSave, pngFile, closeOffice, WEB, DESKTOP } = h;
 
   const ed = () => app().activeEditor('sheet');
   const DATA = [['Name', 'Qty', 'Price'], ['Apple', '3', '1.5'], ['Banana', '5', '0.5'], ['Cherry', '2', '4']];
@@ -77,6 +77,28 @@ export default function checks(h) {
     if (el.type === 'checkbox') el.checked = Boolean(value); else el.value = String(value);
     el.dispatchEvent(new Event(el.tagName === 'SELECT' || el.type === 'checkbox' ? 'change' : 'input', { bubbles: true }));
   };
+  /**
+   * Desktop: a dialog of `kind` opens in a window of its own; it is answered as its OK button would
+   * (the "dialog-result" event to this window) and closed. The browser answers the in-page dialog.
+   */
+  async function answerWindow(kind, result) {
+    const tauri = globalThis.__TAURI__;
+    const win = await until(async () => (await tauri.webviewWindow.getAllWebviewWindows()).find((w) => w.label.startsWith(`dlg-${kind}-`)), 6000, `the ${kind} window`);
+    const id = win.label.slice(`dlg-${kind}-`.length);
+    await tauri.event.emitTo('main', 'dialog-result', { id, result });
+    await win.destroy().catch(() => {});
+    await until(async () => !(await tauri.webviewWindow.getAllWebviewWindows()).some((w) => w.label === win.label), 4000, `the ${kind} window closed`);
+  }
+  /** Runs a command whose form dialog gets `values` (in the page in the browser, a window of its own on the desktop). */
+  async function formAnswer(id, values) {
+    if (!DESKTOP) { await officeExec(id, { values }); return; }
+    const command = app().commands[id];
+    expect(command && (!command.enabled || command.enabled()), `${id} is disabled`);
+    const done = Promise.resolve(command.run());
+    await answerWindow('form', values);
+    await done;
+    await settle();
+  }
   const localDate = () => { const n = new Date(); return `${n.getFullYear()}-${String(n.getMonth() + 1).padStart(2, '0')}-${String(n.getDate()).padStart(2, '0')}`; };
 
   return [
@@ -707,14 +729,14 @@ export default function checks(h) {
       const p = e.sheet.pivots?.[0];
       expect(p && p.rows[0] === 'Name' && p.values[0].field === 'Qty', () => JSON.stringify(e.sheet.pivots));
       expect(d('F2') === 'Apple' && cell('G2')?.v === 7 && cell('G4')?.v === 2 && cell('G5')?.v === 14, () => `F2 ${d('F2')} G2 ${d('G2')} G5 ${d('G5')}`);
-    }, WEB],
+    }],
     ['sheet', 'sh.pivotEdit', 'changes how the pivot table sums up', async () => {
       const e = ed();
       pick('F3');
       expect(app().commands['sh.pivotEdit'].enabled(), 'not enabled in the pivot table');
       await withDialog('sh.pivotEdit', (box) => setField(box, '[data-pv-func="1"]', 'max'));
       expect(e.sheet.pivots[0].values[0].func === 'max' && cell('G2')?.v === 4 && cell('G5')?.v === 5, () => `G2 ${d('G2')} G5 ${d('G5')}`);
-    }, WEB],
+    }],
     ['sheet', 'sh.pivotRefresh', 'reads the changed source again', async () => {
       const e = ed()?.sheet.pivots?.length ? ed() : await sheetFresh();
       if (!e.sheet.pivots?.length) await e.apply('pivot', [{ op: 'pivot', sheet: 0, id: '', pivot: { source: 'A1:C4', r: 0, c: 5, rows: ['Name'], values: [{ field: 'Qty', func: 'sum' }] } }]);
@@ -746,24 +768,25 @@ export default function checks(h) {
     ['sheet', 'sh.sparkLine', 'draws a line in a cell for each row', async () => {
       const e = await sheetFresh([['1', '3', '2'], ['4', '-1', '5']]);
       pick('A1:C2');
-      await withDialog('sh.sparkLine', (box) => expect(box.querySelector('[data-field="location"]').value === 'D1:D2', 'the location is not beside the data'), 'ok');
+      if (DESKTOP) await formAnswer('sh.sparkLine', { data: 'A1:C2', location: 'D1:D2' });
+      else await withDialog('sh.sparkLine', (box) => expect(box.querySelector('[data-field="location"]').value === 'D1:D2', 'the location is not beside the data'), 'ok');
       const g = e.sheet.sparklines?.[0];
       expect(g?.type === 'line' && g.items.length === 2 && g.items[1].data === 'A2:C2', () => JSON.stringify(e.sheet.sparklines));
       expect(JSON.stringify(e.sheet.sparkValues?.[0]?.[0]) === '[1,3,2]', () => JSON.stringify(e.sheet.sparkValues));
       await put('B1', [['9']]);
       expect(e.sheet.sparkValues[0][0][1] === 9, () => JSON.stringify(e.sheet.sparkValues));
-    }, WEB],
+    }],
     ['sheet', 'sh.sparkColumn', 'puts column sparklines in a cell', async () => {
       const e = ed();
       pick('A1:C1');
-      await officeExec('sh.sparkColumn', { values: { data: 'A1:C1', location: 'E1' } });
+      await formAnswer('sh.sparkColumn', { data: 'A1:C1', location: 'E1' });
       expect(e.sheet.sparklines.some((g) => g.type === 'column' && g.items[0].c === 4), () => JSON.stringify(e.sheet.sparklines));
-    }, WEB],
+    }],
     ['sheet', 'sh.sparkWinLoss', 'puts win/loss sparklines in a cell', async () => {
       const e = ed();
-      await officeExec('sh.sparkWinLoss', { values: { data: 'A2:C2', location: 'E2' } });
+      await formAnswer('sh.sparkWinLoss', { data: 'A2:C2', location: 'E2' });
       expect(e.sheet.sparklines.some((g) => g.type === 'winLoss' && g.items[0].r === 1 && g.items[0].c === 4), () => JSON.stringify(e.sheet.sparklines));
-    }, WEB],
+    }],
     ['sheet', 'sh.sparkClear', 'removes the sparklines of the selection', async () => {
       const e = ed()?.sheet.sparklines?.length ? ed() : await sheetFresh([['1', '3', '2']]);
       if (!e.sheet.sparklines?.length) await e.apply('sparkline', [{ op: 'sparkline', sheet: 0, group: { type: 'line', items: [{ r: 0, c: 4, data: 'A1:C1' }] } }]);
@@ -778,10 +801,10 @@ export default function checks(h) {
     ['sheet', 'sh.goalSeek', 'finds the input that gives the wanted result', async () => {
       const e = await sheetFresh([['2', '=A1*5+1']]);
       pick('B1');
-      await officeExec('sh.goalSeek', { values: { set: 'B1', to: '41', change: 'A1' } });
+      await formAnswer('sh.goalSeek', { set: 'B1', to: '41', change: 'A1' });
       expect(Math.abs(cell('A1')?.v - 8) < 1e-9 && Math.abs(cell('B1')?.v - 41) < 1e-9, () => `A1 ${d('A1')} B1 ${d('B1')}`);
       expect(e.undoState.canUndo, 'not undoable');
-    }, WEB],
+    }],
     ['sheet', 'sh.scenarios', 'lists the scenarios and shows one', async () => {
       const e = await sheetFresh([['10', '=A1*2']]);
       await e.apply('scenario', [{ op: 'scenario', sheet: 0, scenario: { name: 'Low', cells: [{ r: 0, c: 0 }], values: ['1'] } }, { op: 'scenario', sheet: 0, scenario: { name: 'High', cells: [{ r: 0, c: 0 }], values: ['50'] } }]);
@@ -796,15 +819,15 @@ export default function checks(h) {
       await done;
       await settle();
       expect(d('A1') === '50' && cell('B1')?.v === 100, () => `A1 ${d('A1')} B1 ${d('B1')}`);
-    }, WEB],
+    }],
     ['sheet', 'sh.dataTable', 'fills a table of results for each input value', async () => {
       const e = await sheetFresh([['', '=E1*2'], ['1'], ['2'], ['3']]);
       await put('E1', [['1']]);
       pick('A1:B4');
-      await officeExec('sh.dataTable', { values: { rowInput: '', colInput: 'E1' } });
+      await formAnswer('sh.dataTable', { rowInput: '', colInput: 'E1' });
       expect(cell('B2')?.v === 2 && cell('B4')?.v === 6 && (cell('B3')?.i ?? '').startsWith('=TABLE('), () => `B2 ${d('B2')} B4 ${d('B4')} B3 ${JSON.stringify(cell('B3'))}`);
       expect(e.sheet.dataTables?.length === 1 && d('E1') === '1', () => JSON.stringify(e.sheet.dataTables));
-    }, WEB],
+    }],
 
     // ───────────── outline
     ['sheet', 'sh.group', 'groups the selected rows and draws the outline bar', async () => {
@@ -865,7 +888,7 @@ export default function checks(h) {
       });
       expect((cell('B4')?.i ?? '').toUpperCase().startsWith('=SUBTOTAL(9,') && cell('B4')?.v === 30 && cell('B7')?.v === 35, () => `B4 ${JSON.stringify(cell('B4'))} B7 ${d('B7')}`);
       expect(e.sheet.rowLevels?.['1'] === 2 && e.sheet.rowLevels?.['3'] === 1, () => JSON.stringify(e.sheet.rowLevels));
-    }, WEB],
+    }],
     ['sheet', 'sh.removeSubtotals', 'removes the total rows again', async () => {
       const e = ed()?.sheet.rowLevels && Object.keys(ed().sheet.rowLevels).length ? ed() : await sheetFresh([['Region', 'Sales'], ['East', '10'], ['East', '20'], ['West', '5']]);
       if (!Object.keys(e.sheet.rowLevels ?? {}).length) await e.apply('subtotal', [{ op: 'subtotal', sheet: 0, range: { r1: 0, c1: 0, r2: 3, c2: 1 }, groupBy: 0, func: 'sum', cols: [1] }]);
@@ -896,18 +919,84 @@ export default function checks(h) {
       e.select(0, 0);
       expect(e.beginEdit('edit', 'x') === false && e.mode === 'ready', 'a locked cell opened for typing');
       expect(!(await e.apply('rows', [{ op: 'insertRows', sheet: 0, at: 1 }])), 'a row was inserted');
-      await officeExec('sh.protectSheet', { values: { password: 'pw' } });
+      await formAnswer('sh.protectSheet', { password: 'pw' });
       expect(!e.sheet.protection && !app().commands['sh.protectSheet'].checked(), () => JSON.stringify(e.sheet.protection));
-    }, WEB],
+    }],
     ['sheet', 'sh.protectBook', 'keeps the sheets from being added, removed or renamed', async () => {
       const e = await sheetFresh();
-      await officeExec('sh.protectBook', { values: { password: '', confirm: '' } });
+      await formAnswer('sh.protectBook', { password: '', confirm: '' });
       expect(e.book.protection?.structure && app().commands['sh.protectBook'].checked(), () => JSON.stringify(e.book.protection));
       expect(!(await e.apply('addSheet', [{ op: 'addSheet' }])) && e.book.sheets.length === 1, 'a sheet was added');
       await exec('sh.protectBook');
       await settle();
       expect(!e.book.protection && (await e.apply('addSheet', [{ op: 'addSheet' }])) && e.book.sheets.length === 2, () => JSON.stringify(e.book.protection));
-    }, WEB],
+    }],
+
+    // ───────────── files
+    ['sheet', 'save', 'saves an opened .xls workbook as .xls again', async () => {
+      const e = await sheetFresh([['Name', 'Qty'], ['Apple', '3'], ['Sum', '=SUM(B2:B2)']]);
+      const native = await h.mod('/src/platform/native.js');
+      const data = await e.bytes('xls');
+      const xls = native.fromBase64(data);
+      await closeOffice('sheet');
+      const a = app();
+      let doc;
+      let read;
+      let save = null;
+      if (DESKTOP) {
+        // A real file in the temp folder: Save writes it in place, with no dialog.
+        const dir = (await globalThis.__TAURI__.path.tempDir()).replace(/[\\/]$/, '');
+        const path = `${dir}${dir.includes('\\') ? '\\' : '/'}myomnidocs-check-${Date.now()}.xls`;
+        await native.writeBase64({ path }, data, 'xls');
+        doc = await a.openFile({ path });
+        read = async () => native.readBase64({ path });
+      } else {
+        doc = await a.openFile({ file: new File([xls], 'book.xls'), path: 'book.xls' });
+        save = fakeSave();
+        read = async () => native.toBase64(save.bytes(save.saved[0]));
+      }
+      try {
+        await settle();
+        expect(doc?.type === 'sheet' && doc.format === 'xls', () => `opened as ${doc?.type} in ${doc?.format}`);
+        const e2 = ed();
+        await e2.apply('test', [{ op: 'set', sheet: 0, r: 1, c: 1, input: '7' }]);
+        await a.saveDocument(doc);
+        if (save) expect(save.saved.length === 1 && save.saved[0].name.endsWith('.xls'), () => `written as ${save.saved.map((f) => f.name).join(', ')}`);
+        expect(doc.format === 'xls' && doc.name.endsWith('.xls') && !e2.dirty, () => `${doc.name} ${doc.format} dirty ${e2.dirty}`);
+        const back = await native.core('sheet.open', { name: 'back.xls', data: await read() });
+        const cells = back.sheets[0].cells;
+        const at = (r, c) => cells.find((x) => x.r === r && x.c === c);
+        // The formula comes back as a formula and recalculates.
+        expect(at(1, 1)?.v === 7 && at(2, 1)?.v === 7 && at(2, 1)?.i === '=SUM(B2:B2)', () => `B2 ${JSON.stringify(at(1, 1))} B3 ${JSON.stringify(at(2, 1))}`);
+        await native.core('sheet.close', { id: back.id });
+      } finally {
+        save?.restore();
+        await closeOffice('sheet');
+      }
+    }],
+
+    ['sheet', 'save', 'keeps notes, links, rules, validation and charts (as pictures) in .xls', async () => {
+      const e = await sheetFresh([['Fruit', 'Qty'], ['Apple', '3'], ['Pear', '5']]);
+      await e.apply('test', [
+        { op: 'comment', sheet: 0, r: 1, c: 0, note: { author: 'Kim', text: '메모' } },
+        { op: 'link', sheet: 0, r: 2, c: 0, url: 'https://example.com/' },
+        { op: 'conditional', sheet: 0, index: null, rule: { range: { r1: 1, c1: 1, r2: 2, c2: 1 }, type: 'cellIs', op: 'greater', values: ['4'], style: { fill: '#ffc7ce' } } },
+        { op: 'validation', sheet: 0, index: null, rule: { range: { r1: 1, c1: 0, r2: 5, c2: 0 }, type: 'list', list: ['Apple', 'Pear'], allowBlank: true } },
+        { op: 'chart', sheet: 0, id: 'c1', chart: { id: 'c1', type: 'column', title: 'Qty', data: 'A1:B3', headers: true, x: 200, y: 20, w: 320, h: 200 } },
+      ]);
+      const native = await h.mod('/src/platform/native.js');
+      const back = await native.core('sheet.open', { name: 'back.xls', data: await e.bytes('xls') });
+      try {
+        const s = back.sheets[0];
+        const at = (r, c) => s.cells.find((x) => x.r === r && x.c === c);
+        expect(at(1, 0)?.note?.text === '메모' && at(2, 0)?.link === 'https://example.com/', () => `${JSON.stringify(at(1, 0))} ${JSON.stringify(at(2, 0))}`);
+        expect(s.conditional?.length === 1 && s.validation?.[0]?.list?.join() === 'Apple,Pear', () => `${JSON.stringify(s.conditional)} ${JSON.stringify(s.validation)}`);
+        expect(s.images?.length === 1 && s.images[0].src.startsWith('data:image/png') && Math.abs(s.images[0].w - 320) < 3, () => JSON.stringify((s.images ?? []).map((i) => [i.x, i.y, i.w, i.h])));
+      } finally {
+        await native.core('sheet.close', { id: back.id });
+        await closeOffice('sheet');
+      }
+    }],
 
     // ───────────── view
     ['sheet', 'sh.freeze', 'freezes the rows above and the columns left of the cell', async () => {

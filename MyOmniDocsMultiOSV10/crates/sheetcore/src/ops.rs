@@ -113,6 +113,7 @@ pub fn shift_all(wb: &mut Workbook, shift: &Shift) {
                 adjust_text_ref(&mut it.data, home, shift);
             }
         }
+        crate::misc::shift_refs(sheet, home, shift);
     }
     let first = names.first().cloned().unwrap_or_default();
     for n in &mut wb.doc.names {
@@ -209,6 +210,17 @@ fn shift_sheet_ranges(sheet: &mut Sheet, shift: &Shift) {
         }
         None => false,
     });
+    sheet.tables.retain_mut(|t| match shift_rect(t.range, &home, shift) {
+        Some(x) => {
+            let dc = x.c1 as i64 - t.range.c1 as i64;
+            if dc != 0 {
+                t.filter = t.filter.iter().map(|(k, v)| (((k.parse::<i64>().unwrap_or(0)) + dc).to_string(), v.clone())).collect();
+            }
+            t.range = x;
+            true
+        }
+        None => false,
+    });
     sheet.pivots.retain_mut(|p| {
         let at = shift_at(At { r: p.r, c: p.c }, &home, shift);
         if let Some(a) = at {
@@ -241,6 +253,7 @@ fn shift_sheet_ranges(sheet: &mut Sheet, shift: &Shift) {
         sc.cells = cells;
         sc.values = values;
     }
+    crate::pagesetup::shift(sheet, &|r| shift_rect(r, &home, shift));
     for ch in &mut sheet.charts {
         if let Ok(Expr::Ref(mut r)) = formula::parse(&ch.data) {
             adjust_ref(&mut r, &home, shift);
@@ -337,7 +350,7 @@ fn rows_cols(wb: &mut Workbook, si: usize, at: u32, n: i64, rows: bool) -> Res<(
 }
 
 /// Inserts or deletes cells inside a rectangle, shifting the rest of the band.
-fn shift_cells(wb: &mut Workbook, si: usize, r: Rect, dir: &str) -> Res<()> {
+pub(crate) fn shift_cells(wb: &mut Workbook, si: usize, r: Rect, dir: &str) -> Res<()> {
     let name = wb.doc.sheets[si].name.clone();
     let shift = match dir {
         "down" => Shift::CellsDown { sheet: name.clone(), c1: r.c1, c2: r.c2, at: r.r1, n: r.rows() },
@@ -510,7 +523,7 @@ fn invalid(v: &Validation) -> String {
 
 // ───────────────────────── styles
 
-fn restyle(wb: &mut Workbook, si: usize, ranges: &[Rect], f: &dyn Fn(&Style, u32, u32, &Rect) -> Style) -> Vec<Key> {
+pub(crate) fn restyle(wb: &mut Workbook, si: usize, ranges: &[Rect], f: &dyn Fn(&Style, u32, u32, &Rect) -> Style) -> Vec<Key> {
     let mut changed = Vec::new();
     let mut cache: HashMap<(u32, u8), u32> = HashMap::new();
     for r in ranges {
@@ -709,7 +722,7 @@ fn sort(wb: &mut Workbook, si: usize, op: &Json) -> Res<Vec<Key>> {
 }
 
 /// One filter criterion against a cell.
-fn criterion_holds(crit: &Json, v: &Value, display: &str) -> bool {
+pub(crate) fn criterion_holds(crit: &Json, v: &Value, display: &str) -> bool {
     if let Some(vals) = crit.get("values").and_then(|x| x.as_array()) {
         let d = display.to_lowercase();
         return vals.iter().any(|x| match x {
@@ -769,7 +782,7 @@ fn criterion_holds(crit: &Json, v: &Value, display: &str) -> bool {
 
 /// Rows a sheet's filter hides.
 pub fn filtered_rows(sheet: &Sheet, styles: &Styles) -> BTreeSet<u32> {
-    let mut out = BTreeSet::new();
+    let mut out: BTreeSet<u32> = crate::tables::filtered_rows(sheet, styles).into_iter().collect();
     let Some(f) = &sheet.filter else { return out };
     if f.columns.is_empty() {
         return out;
@@ -892,6 +905,8 @@ enum Series {
     Copy,
     List(u8, i64, i64, String),
     Numbered(String, i64, i64, String, usize),
+    /// A user list: items, index of the last source item, step.
+    User(Vec<String>, i64, i64),
 }
 
 fn detect_series(cells: &[Option<Cell>], fmt: &[&str]) -> Series {
@@ -922,6 +937,9 @@ fn detect_series(cells: &[Option<Cell>], fmt: &[&str]) -> Series {
         return Series::Linear(a + b * (n as f64 - 1.0), b);
     }
     let texts: Vec<String> = vals.iter().map(|c| c.unwrap().value.plain_text()).collect();
+    if let Some((items, last, step)) = crate::anaops::user_series(&texts) {
+        return Series::User(items, last, step);
+    }
     if let Some(items) = texts.iter().map(|t| list_item(t)).collect::<Option<Vec<_>>>() {
         let list = items[0].0;
         if items.iter().all(|x| x.0 == list) {
@@ -1009,6 +1027,10 @@ fn fill(wb: &mut Workbook, si: usize, from: Rect, to: Rect) -> Res<Vec<Key>> {
                     let v = last + step * steps;
                     let digits = if v < 0 { v.to_string() } else { format!("{:0w$}", v, w = if p.is_empty() { 1 } else { *w }) };
                     format!("{p}{digits}{s}")
+                }
+                (Series::User(items, last, step), _) => {
+                    let steps = if k > 0 { k } else { k - (len - 1) };
+                    items[(last + step * steps).rem_euclid(items.len() as i64) as usize].clone()
                 }
                 (Series::Copy, Some(cell)) => cell.input.clone(),
             };
@@ -1524,7 +1546,7 @@ fn remove_subtotals(wb: &mut Workbook, si: usize, r: Rect) -> Res<usize> {
 /// Applies one op.
 pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
     let kind = text(op, "op").ok_or("op missing")?;
-    if !matches!(kind, "activeSheet" | "gridlines" | "zoom" | "outlineCollapse" | "outlineLevel") {
+    if !matches!(kind, "activeSheet" | "gridlines" | "zoom" | "outlineCollapse" | "outlineLevel" | "showFormulas") {
         fx.undoable = true;
     }
     check_protection(wb, kind, op)?;
@@ -1537,8 +1559,10 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
                 return Err("outside the sheet".into());
             }
             validate(wb, si, r, c, input)?;
+            let grew = crate::tables::auto_expand(wb, si, r, c, input);
             wb.set_input(si, r, c, input)?;
             fx.changed.push((si, r, c));
+            crate::tables::after_set(wb, si, r, c, input, grew, fx)?;
         }
         "setMany" => {
             let si = sheet_of(wb, op)?;
@@ -1852,8 +1876,7 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
                 Some(Json::Null) | None => None,
                 Some(v) => {
                     let mut c: Chart = serde_json::from_value(v.clone()).map_err(|e| format!("bad chart: {e}"))?;
-                    c.extra.remove("categories");
-                    c.extra.remove("series");
+                    crate::chartx::strip_computed(&mut c);
                     if c.id.is_empty() {
                         c.id = id.clone();
                     }
@@ -1866,6 +1889,9 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
                 return Err(format!("no chart {id}"));
             }
             upsert(&mut sheet.charts, idx, chart)?;
+            if let Some(ci) = wb.doc.sheets[si].charts.iter().position(|c| c.id == id) {
+                crate::chartx::sync_chart(wb, si, ci);
+            }
         }
         "image" => {
             let si = sheet_of(wb, op)?;
@@ -2256,6 +2282,7 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             }
             fx.full = true;
         }
+        k if k.starts_with("table") || k.starts_with("slicer") => crate::tables::apply_op(wb, k, op, fx)?,
         "props" => {
             if let Some(t) = text(op, "title") {
                 wb.doc.props.title = t.to_string();
@@ -2264,6 +2291,12 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
                 wb.doc.props.author = a.to_string();
             }
         }
+        k if crate::pagesetup::OPS.contains(&k) => {
+            let si = sheet_of(wb, op)?;
+            crate::pagesetup::apply_op(wb.doc.sheet_mut(si), k, op)?;
+        }
+        k if crate::misc::handles(k) => crate::misc::apply_op(wb, k, op, fx)?,
+        k if crate::anaops::handles(k) => crate::anaops::apply_op(wb, k, op, fx)?,
         other => return Err(format!("unknown op: {other}")),
     }
     Ok(())
@@ -2274,13 +2307,14 @@ pub fn apply(wb: &mut Workbook, ops: &[Json]) -> Res<Effects> {
     let before = wb.doc.clone();
     let mut fx = Effects::default();
     for op in ops {
-        if let Err(e) = apply_op(wb, op, &mut fx) {
+        if let Err(e) = apply_op(wb, op, &mut fx).and_then(|_| crate::tables::after_batch(wb, &before, &mut fx)) {
             wb.doc = before;
             wb.invalidate();
             wb.pending.clear();
             return Err(e);
         }
     }
+    crate::misc::keep_book_on_first(&mut wb.doc, crate::misc::book(&before).cloned());
     if fx.full {
         wb.recalc_all();
     } else {

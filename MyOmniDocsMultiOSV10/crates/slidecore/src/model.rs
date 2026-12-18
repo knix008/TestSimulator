@@ -36,12 +36,118 @@ pub struct Pres {
     pub meta: Meta,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sections: Vec<Section>,
+    /// The slide master's own elements (drawn behind every slide that does not hide them).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub master: Option<Master>,
+    /// How the slide show runs (loop, rehearsed timings).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub show: Option<ShowSettings>,
+    /// Drawing guides (editor only): `dir` "h" (a horizontal line at `pos` points from the top) or "v".
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub guides: Vec<Guide>,
 }
 
 impl Default for Pres {
     fn default() -> Self {
-        Pres { width: 960.0, height: 540.0, theme: Theme::default(), slides: Vec::new(), meta: Meta::default(), sections: Vec::new() }
+        Pres { width: 960.0, height: 540.0, theme: Theme::default(), slides: Vec::new(), meta: Meta::default(), sections: Vec::new(), master: None, show: None, guides: Vec::new() }
     }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Master {
+    pub elements: Vec<El>,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ShowSettings {
+    /// Start again after the last slide (until Esc).
+    #[serde(rename = "loop")]
+    pub looping: bool,
+    /// Slides advance after their `advanceAfter` times.
+    pub use_timings: bool,
+}
+
+impl Default for ShowSettings {
+    fn default() -> Self {
+        ShowSettings { looping: false, use_timings: true }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Guide {
+    pub dir: String,
+    pub pos: f64,
+}
+
+/// A comment on a slide, pinned at (x, y) points.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Comment {
+    pub id: String,
+    pub author: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub initials: String,
+    pub text: String,
+    /// ISO 8601 date and time.
+    pub date: String,
+    pub x: f64,
+    pub y: f64,
+}
+
+/// A diagram graphic: an outline of nodes (text and level) laid out by `layout` (see `diagram.rs`).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Diagram {
+    pub layout: String,
+    /// Colour set: "accent1"…"accent6", "colorful", "dark", "light".
+    pub colors: String,
+    /// Look: "flat", "subtle", "intense", "outline", "gradient".
+    pub style: String,
+    pub nodes: Vec<DiagramNode>,
+}
+
+impl Default for Diagram {
+    fn default() -> Self {
+        Diagram { layout: "basicBlockList".into(), colors: "accent1".into(), style: "flat".into(), nodes: Vec::new() }
+    }
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct DiagramNode {
+    pub text: String,
+    pub level: u32,
+}
+
+/// Sound or video on a slide; the clip itself is the element's `src` (a data URL).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MediaInfo {
+    /// "audio" or "video".
+    pub kind: String,
+    pub mime: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub autoplay: bool,
+    #[serde(rename = "loop", skip_serializing_if = "is_false")]
+    pub looping: bool,
+    /// A picture shown while the clip is not playing (data URL).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub poster: Option<String>,
+}
+
+/// An equation: LaTeX, with its MathML for the screen.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MathObj {
+    pub latex: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub mathml: String,
+    pub size: f64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -317,11 +423,16 @@ pub struct Slide {
     pub transition: Option<Transition>,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub name: String,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub comments: Vec<Comment>,
+    /// The master's elements are not drawn on this slide.
+    #[serde(skip_serializing_if = "is_false")]
+    pub hide_master: bool,
 }
 
 impl Default for Slide {
     fn default() -> Self {
-        Slide { id: String::new(), layout: "blank".into(), background: None, elements: Vec::new(), notes: String::new(), hidden: false, transition: None, name: String::new() }
+        Slide { id: String::new(), layout: "blank".into(), background: None, elements: Vec::new(), notes: String::new(), hidden: false, transition: None, name: String::new(), comments: Vec::new(), hide_master: false }
     }
 }
 
@@ -372,11 +483,14 @@ pub struct Anim {
     pub by_paragraph: bool,
     /// Position in the slide's sequence (all elements' animations play by this order).
     pub order: u32,
+    /// Motion path (effect "path"): SVG path data (M, L, C, Z) in points, relative to the element's place.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub path: String,
 }
 
 impl Default for Anim {
     fn default() -> Self {
-        Anim { kind: "entrance".into(), effect: "fade".into(), dir: String::new(), trigger: "click".into(), delay: 0.0, duration: 0.5, by_paragraph: false, order: 0 }
+        Anim { kind: "entrance".into(), effect: "fade".into(), dir: String::new(), trigger: "click".into(), delay: 0.0, duration: 0.5, by_paragraph: false, order: 0, path: String::new() }
     }
 }
 
@@ -438,6 +552,18 @@ pub struct El {
     /// Alternative text.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub alt: String,
+    /// type "diagram": the outline and its look; `children` hold the shapes laid out from it.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub diagram: Option<Diagram>,
+    /// type "media": sound or video (`src` is the clip).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub media: Option<MediaInfo>,
+    /// type "math": an equation.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub math: Option<MathObj>,
+    /// type "zoom": the id of the slide it shows (and goes to in the show).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<String>,
 }
 
 impl Default for El {
@@ -472,6 +598,10 @@ impl Default for El {
             link: None,
             anim: Vec::new(),
             alt: String::new(),
+            diagram: None,
+            media: None,
+            math: None,
+            zoom: None,
         }
     }
 }
@@ -804,6 +934,25 @@ impl Pres {
                             el_n += 1;
                             let id = format!("e{el_n}");
                             if !seen.contains(&format!("el:{id}")) && used_els.insert(id.clone()) {
+                                e.id = id;
+                                break;
+                            }
+                        }
+                    }
+                });
+            }
+        }
+        // The master's elements: ids of their own ("m1", …).
+        if let Some(m) = &mut self.master {
+            let mut used = std::collections::HashSet::new();
+            let mut n = 0;
+            for e in &mut m.elements {
+                e.walk_mut(&mut |e| {
+                    if e.id.is_empty() || !used.insert(e.id.clone()) {
+                        loop {
+                            n += 1;
+                            let id = format!("m{n}");
+                            if used.insert(id.clone()) {
                                 e.id = id;
                                 break;
                             }

@@ -13,12 +13,15 @@ import { appInfo } from '../platform/native.js';
 import { runInWindow, useWindows } from './winbridge.js';
 import { intervalLabel } from './startpage.js';
 import { ANIMATION_KINDS } from './background.js';
+import { EXTRA_TABS, EXTRA_NUMERIC, extraPane, extraClick } from '../extras/settingspanes.js';
 
 // The app icon, served next to index.html (assets/).
 const appIcon = 'assets/icon-256.png';
 
 const TABS = [
   ['general', 'gear'], ['typing', 'spellcheck'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['document', 'docProps'], ['files', 'save'], ['start', 'home'], ['transition', 'layers'],
+  // The extras: AI connection, macros, cloud drives, co-editing.
+  ...EXTRA_TABS,
 ];
 
 // Fonts offered for new documents ('' = the platform's default Korean/Latin sans-serif).
@@ -140,11 +143,11 @@ function pane(tab, s) {
       row('clock', t('start.bgInterval'), select('animationInterval', s.animationInterval, ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]))),
       row('dice', t('start.bgRandom'), toggle('animationRandom', s.animationRandom)),
     ].join('');
-    default: return '';
+    default: return extraPane(tab, s);
   }
 }
 
-const NUMERIC = new Set(['fontSize', 'docFontSize', 'autosaveMinutes', 'zoomPercent', 'transitionMs', 'startRecentCount', 'animationSpeed', 'startCardOpacity', 'animationInterval']);
+const NUMERIC = new Set(['fontSize', 'docFontSize', 'autosaveMinutes', 'zoomPercent', 'transitionMs', 'startRecentCount', 'animationSpeed', 'startCardOpacity', 'animationInterval', ...EXTRA_NUMERIC]);
 
 /** The Settings window always has this size, whatever the tab, the language or the text size (every tab fits it without scrolling). */
 export const SETTINGS_SIZE = { width: 880, height: 560 };
@@ -197,6 +200,8 @@ export async function renderSettings(app, first = 'general') {
         if (event.target.closest('[data-transition-preview]')) preview(box);
         const speed = event.target.closest('[data-pick-speed]');
         if (speed) { app.updateSettings({ transitionMs: Number(speed.dataset.pickSpeed) }, { quiet: true }); draw(box); preview(box); return; }
+        // The extras' tabs: AI connection, macros, cloud drives.
+        extraClick(event, box, app, () => draw(box)).catch((error) => app.notify?.('error', String(error?.message ?? error)));
       });
       const apply = (event) => {
         const el = event.target;

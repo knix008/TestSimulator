@@ -265,11 +265,13 @@ fn cms_fixture_pss_sha384() {
 }
 
 #[test]
-fn cms_fixture_ec_is_unsupported() {
+fn cms_fixture_ec_p256() {
     let r = cms_verify(fixture!("ec.p7s"), &[fixture!("content.bin")]);
     assert!(r.digest_ok);
-    assert!(!r.signature_ok);
-    assert_eq!(r.error.as_deref(), Some("unsupported algorithm"));
+    assert!(r.signature_ok, "{r:?}");
+    assert_eq!(r.error, None);
+    let r = cms_verify(fixture!("ec.p7s"), &[b"other content"]);
+    assert!(!r.digest_ok);
     let signer = r.signer.unwrap();
     assert_eq!(signer.subject, "EC Signer");
     assert_eq!(signer.key_bits, 256);
@@ -280,4 +282,41 @@ fn cms_garbage_reports_error() {
     let r = cms_verify(b"\x30\x03\x02\x01", &[]);
     assert!(!r.signature_ok && !r.digest_ok);
     assert!(r.error.is_some());
+}
+
+/// An elliptic-curve (P-256) authority issuing an RSA certificate: the path is followed and checked.
+#[test]
+fn ecdsa_issuer_in_a_chain() {
+    use p256::ecdsa::{signature::Signer, Signature, SigningKey};
+    let sk = SigningKey::from_bytes(&[9u8; 32].into()).unwrap();
+    let point = sk.verifying_key().to_encoded_point(false);
+    let spki = der::seq(&[
+        &der::seq(&[&der::oid(oids::EC_PUBLIC_KEY), &der::oid("1.2.840.10045.3.1.7")]),
+        &der::bit_string(point.as_bytes()),
+    ]);
+    let name = der::seq(&[&der::set_of(&[&der::seq(&[&der::oid(oids::CN), &der::utf8("EC Root")])])]);
+    let alg = der::seq(&[&der::oid("1.2.840.10045.4.3.2")]);
+    let validity = der::seq(&[&der::time(NOW - 86_400), &der::time(NOW + 86_400 * 3650)]);
+    let ext = der::seq(&[&der::oid("2.5.29.19"), &der::boolean(true), &der::octets(&der::seq(&[&der::boolean(true)]))]);
+    let tbs = der::seq(&[&der::tlv(der::ctx(0), &der::small_int(2)), &der::small_int(1), &alg, &name, &validity, &name, &spki, &der::tlv(der::ctx(3), &der::seq(&[&ext]))]);
+    let sig: Signature = sk.sign(&tbs);
+    let root = der::seq(&[&tbs, &alg, &der::bit_string(sig.to_der().as_bytes())]);
+    assert!(cert_signed_by(&root, &root), "the root verifies itself");
+
+    // A leaf whose issuer name is the root's, signed by the root's key.
+    let leaf_id = identity();
+    let leaf = x509::parse_cert(&leaf_id.cert).unwrap();
+    let ltbs = der::seq(&[&der::tlv(der::ctx(0), &der::small_int(2)), &der::small_int(2), &alg, &name, &validity, leaf.subject.raw, leaf.spki.raw]);
+    let lsig: Signature = sk.sign(&ltbs);
+    let leaf_cert = der::seq(&[&ltbs, &alg, &der::bit_string(lsig.to_der().as_bytes())]);
+    assert!(cert_signed_by(&leaf_cert, &root));
+    let c = check_chain(&leaf_cert, &[], &[(root.clone(), "system")], Some(NOW));
+    assert!(c.trusted, "{c:?}");
+    assert_eq!(c.source, "system");
+    assert_eq!(c.path.len(), 2);
+    // Another key does not verify it.
+    let other = SigningKey::from_bytes(&[3u8; 32].into()).unwrap();
+    let bad: Signature = other.sign(&ltbs);
+    let forged = der::seq(&[&ltbs, &alg, &der::bit_string(bad.to_der().as_bytes())]);
+    assert!(!check_chain(&forged, &[], &[(root, "system")], Some(NOW)).trusted);
 }

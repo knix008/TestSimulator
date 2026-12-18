@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/docscore", "crates/docscore-wasm", "crates/pdfcore", "crates/sheetcore", "crates/slidecore", "crates/omnicore", "src-tauri"]
+members = ["crates/docscore", "crates/docscore-wasm", "crates/pdfcore", "crates/sheetcore", "crates/slidecore", "crates/omnicore", "crates/collab", "src-tauri"]
 exclude = ["xtask"]
 
 [workspace.package]
@@ -26,3 +26,37 @@ opt-level = 3
 
 [profile.dev.package.rsa]
 opt-level = 3
+
+# The PDF renderer in debug builds and tests (text recognition renders whole pages of glyphs).
+[profile.dev.package.hayro]
+opt-level = 2
+
+[profile.dev.package.hayro-interpret]
+opt-level = 2
+
+[profile.dev.package.hayro-syntax]
+opt-level = 2
+
+[profile.dev.package.hayro-font]
+opt-level = 2
+
+[profile.dev.package.vello_cpu]
+opt-level = 2
+
+[profile.dev.package.vello_common]
+opt-level = 2
+
+[profile.dev.package.skrifa]
+opt-level = 2
+
+[profile.dev.package.read-fonts]
+opt-level = 2
+
+[profile.dev.package.fearless_simd]
+opt-level = 2
+
+[profile.dev.package.kurbo]
+opt-level = 2
+
+[profile.dev.package.miniz_oxide]
+opt-level = 2

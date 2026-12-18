@@ -39,6 +39,11 @@ fn is_volatile(e: &Expr) -> bool {
 /// Static precedents of a formula on sheet `home`.
 pub fn precedents(doc: &Doc, home: usize, e: &Expr, depth: u32, out: &mut Vec<(usize, Rect)>) {
     e.walk(&mut |x| match x {
+        Expr::Table(t) => {
+            if let Some(b) = &t.bound {
+                precedents(doc, home, &Expr::Ref(b.clone()), depth, out);
+            }
+        }
         Expr::Ref(r) | Expr::Spill(r) => {
             if r.invalid {
                 return;

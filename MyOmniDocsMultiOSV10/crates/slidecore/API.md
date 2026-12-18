@@ -20,12 +20,16 @@ theme slot too in `"scheme": "accent1"` so a theme change can recolour). Picture
   },
   "slides": [Slide],
   "meta": { "title", "author", "subject", "created", "modified" },
-  "sections": [{ "name", "start": 0 }]?
+  "sections": [{ "name", "start": 0 }]?,
+  "master": { "elements": [El] }?,                 // the drawing behind every slide (master view); ids "m1"…
+  "show": { "loop": false, "useTimings": true }?, // set up show
+  "guides": [{ "dir": "h|v", "pos": pt }]?        // drawing guides
 }
 ```
 
 `Slide`: `{ "id": "s1", "layout": Layout, "background": Background | null (= theme), "elements": [El], "notes": "speaker notes text", "hidden": false,
-"transition": { "type": "none|fade|push|wipe|split|reveal|cover|uncover|zoom|flip|cube|morph", "dir": "l|r|u|d", "duration": 0.7, "advanceOnClick": true, "advanceAfter": null|seconds } }`
+"transition": { "type": "none|fade|push|wipe|split|reveal|cover|uncover|zoom|flip|cube|morph", "dir": "l|r|u|d", "duration": 0.7, "advanceOnClick": true, "advanceAfter": null|seconds },
+"hideMaster": false, "comments": [{ "id", "author", "initials", "text", "date": "2026-12-18T10:00:00", "x", "y" }] }`
 
 `Layout` is one of `title`, `titleContent`, `section`, `twoContent`, `comparison`, `titleOnly`, `blank`, `contentCaption`, `pictureCaption`.
 
@@ -35,7 +39,7 @@ theme slot too in `"scheme": "accent1"` so a theme change can recolour). Picture
 
 ```jsonc
 {
-  "id": "e3", "type": "text|shape|image|table|chart|line|group",
+  "id": "e3", "type": "text|shape|image|table|chart|line|group|diagram|media|math|zoom",
   "x": 60, "y": 40, "w": 840, "h": 90, "rot": 0, "flipH": false, "flipV": false,
   "placeholder": "title|subtitle|body|footer|slideNumber|date|null",
   "name": "Title 1", "locked": false,
@@ -53,8 +57,12 @@ theme slot too in `"scheme": "accent1"` so a theme change can recolour). Picture
   "chart": { "kind": "column|bar|line|area|pie|doughnut|scatter|radar", "title", "categories": [..], "series": [{ "name", "values": [..], "color"? }], "legend": "right|bottom|none", "stacked": false },
   "arrow": { "head": "none|arrow|triangle|stealth|oval|diamond", "tail": "…" },   // line
   "children": [El],           // group (child coordinates are slide coordinates)
-  "link": "https://…"?,
-  "anim": [{ "kind": "entrance|emphasis|exit", "effect": "appear|fade|fly|wipe|zoom|float|split|bounce|spin|pulse|grow", "dir": "l|r|u|d", "trigger": "click|with|after", "delay": 0, "duration": 0.5, "byParagraph": false }]
+  "link": "https://…" | "#next|#prev|#first|#last|#end" | "#slide=<slide id>"?,   // the "#…" links jump inside the show
+  "diagram": { "layout", "colors", "style", "nodes": [{ "text", "level": 0 }] },   // diagram: `children` are its laid-out shapes
+  "media": { "kind": "video|audio", "mime", "autoplay": false, "loop": false, "poster"?: "data:image/…" },  // media: `src` = the clip's data URL
+  "math": { "latex", "mathml", "size": 28, "color"? },                             // math: an equation
+  "zoom": "<slide id>",                                                             // zoom: a picture of that slide, a jump in the show
+  "anim": [{ "kind": "entrance|emphasis|exit|path", "effect": "appear|fade|fly|wipe|zoom|float|split|bounce|spin|pulse|grow|path", "dir": "l|r|u|d", "trigger": "click|with|after", "delay": 0, "duration": 0.5, "byParagraph": false, "path"?: "M0 0 L240 0" }]
 }
 ```
 
@@ -72,7 +80,7 @@ JSON carries its final position and every run its final font/size/colour (missin
 |---|---|---|
 | `slide.new` | `{ lang, theme?, size?: "16:9"\|"4:3"\|"16:10"\|"a4" }` | `Pres` with one title slide |
 | `slide.import` | `{ name, data }` | `Pres` (pptx, pptm, ppsx, potx, odp; ppt (binary, text and basic shapes through `cfb`) if feasible) |
-| `slide.export` | `{ pres, format }` | base64: `pptx`, `potx`, `ppsx`, `odp`, `json` |
+| `slide.export` | `{ pres, format }` | base64: `pptx`, `potx`, `ppsx`, `odp`, `ppt`, `json` |
 | `slide.themes` | `{ lang }` | `[{ id, name, colors, fonts, background }]` — at least 16 built-in themes (light and dark) |
 | `slide.applyTheme` | `{ pres, theme }` | `Pres` recoloured: elements whose colours came from the theme (`scheme`) follow the new theme |
 | `slide.layouts` | `{ width, height, theme, lang }` | `{ layout: [El] }` — the placeholders each layout gets (positions, sizes, prompt text, fonts) |
@@ -83,6 +91,12 @@ JSON carries its final position and every run its final font/size/colour (missin
 | `slide.fromOutline` | `{ text, lang, theme? }` | `Pres` (one slide per top-level line, indented lines become bullets: "outline → slides") |
 | `slide.shapes` | `{}` | `[{ id, group, path }]` — every preset name the core supports with an SVG path for a 100 × 100 box (`path` uses `adj` defaults). The page draws shapes with these, so the screen equals the file |
 | `slide.shapePath` | `{ shape, w, h, adj? }` | `{ path, textRect: [x,y,w,h] }` — the SVG path for that size |
+| `slide.diagramLayouts` | `{}` | `{ layouts: [{ id, category }], colors: [..], styles: [..] }` — 27 layouts in 7 groups (list, process, cycle, hierarchy, relationship, matrix, pyramid) |
+| `slide.diagramSample` | `{ layout, lang }` | `Diagram` with sample items for that layout |
+| `slide.layoutDiagram` | `{ diagram, x, y, w, h, theme, id? }` | `[El]` — the diagram's shapes laid out in the box (ids `"{id}-{n}"`); the page stores them as the element's `children` |
+| `slide.diagramText` | `{ diagram }` | the items as text: one line each, a tab per level (the text pane) |
+| `slide.diagramFromText` | `{ text }` | `[{ text, level }]` from that text |
+| `slide.pack` | `{ files: [{ name, data }] }` | base64 ZIP of the files (slides exported as pictures) |
 
 ## pptx fidelity
 
@@ -136,15 +150,34 @@ Everything above is implemented; these are the details and the additions the pag
 **Animations and transitions**
 - `Anim.order` — position in the slide's sequence (all elements' animations play by order); `dir` = the side the element comes from (entrance) or goes to (exit).
 - `Transition.dir` = the side the incoming slide enters from (`push` with `dir: "d"` comes up from the bottom).
-- pptx export maps `reveal` and `morph` to `fade` and `flip`/`cube` to `zoom` (odp keeps `reveal`); these come back as the mapped type.
+- pptx export maps `reveal` to `fade` and `flip`/`cube` to `zoom` (odp keeps `reveal`); these come back as the mapped type. `morph` is written as a real morph (with a fade for older readers) and comes back as `morph`.
 
 **Other**
 - `Slide.name` (optional), `Meta.keywords`.
-- Sections are written to odp (document properties) and read from pptx and odp; they are not written to pptx.
+- Sections are written to and read from pptx (`p14:sectionLst`) and odp (document properties).
 - `.ppt` (binary) import: slides, slide size, text with paragraphs/levels/bullets/alignment/bold/italic/underline/size/colour/font, placeholders
   (title/subtitle/body), basic preset shapes with fill/line/rotation/flips/arrowheads, groups, PNG/JPEG pictures with crop, speaker notes.
   Metafile pictures, tables, charts, animations and master decorations are not read.
 - `.fodp` (flat ODF) and `.json` (the model itself) are accepted by `slide.import`; `pptm` is read like pptx and exported as pptx.
+- `.ppt` (binary) export (`ppt_write.rs`): a compound file with its document, current-user and pictures streams: slides, the master's
+  drawing, text with formatting, preset shapes, lines, groups, pictures, tables and diagrams as groups of shapes, notes, hidden slides, hyperlinks
+  and the "#…" jumps as interactive actions, motion paths and the other animations, transitions. Opening a .ppt and saving keeps .ppt.
+
+**Diagrams, media, equations, zooms, the master, comments (pptx and odp)**
+- Diagrams (`diagram.rs` lays them out; `pptx/diagram.rs` writes them): pptx gets real diagram parts (data model, layout, quick style, colours,
+  drawing) with layout ids `urn:myomnidocs:diagram/layout/<layout>`; on import the data model gives the items back and the drawing part gives
+  the shapes (foreign layout ids map to the nearest layout, or the diagram becomes a group). odp writes a `draw:g` with the diagram kept in the
+  document's extras (meta `MyOmniDocs.extras`, keyed by `xml:id`); other programs see the group.
+- Media: pptx writes `p:pic` with a video / audio file link plus the embedded clip (`p14:media`) and a poster (a 1×1 picture when none);
+  odp writes `draw:plugin` in a frame with the clip in the package. `autoplay`/`loop` survive both.
+- Equations: pptx writes OMML inside `mc:AlternateContent` (fallback: the LaTeX as text); odp writes a formula object (MathML). Import turns
+  both into `math` with LaTeX recovered from the formula.
+- Zooms: pptx writes a shape that links to the slide (with its own extension marking it a zoom); odp keeps it in the extras.
+- Links: `#next`… become `ppaction://hlinkshowjump?jump=…` / `ppaction://hlinksldjump` (pptx) and `presentation:action` / `#PageName` (odp).
+- Master: pptx writes `Pres.master.elements` on the slide master and reads the first master's drawing back into it (`showMasterSp="0"` =
+  `hideMaster`); odp uses the master page and `background-objects-visible`.
+- Comments: pptx `p:cmLst` with `commentAuthors.xml`; odp `officeooo:annotation`. Set up show: pptx `presProps` `showPr`; odp
+  `presentation:settings`. Guides: pptx `viewProps`; odp extras. Morph: pptx `p159:morph` (fade fallback); odp extras.
 
 **Method replies beyond the table above**
 - `slide.new`: `lang` defaults to `"ko"`, `theme` is an id or a theme object, `size` defaults to `"16:9"`.

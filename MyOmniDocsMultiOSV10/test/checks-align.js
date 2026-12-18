@@ -36,6 +36,48 @@ export default function checks(h) {
         out.push(...alignmentProblems(side).map((p) => `${label} ${value ?? ''}: ${p}`));
       }
     }
+    // The assistant panel (AI · participants and chat · named versions), every tab; the AI tab both
+    // before and after a model server is set up (its action buttons).
+    const ex = a.extras;
+    const { aiUrl, aiModel } = a.state.settings;
+    try {
+      for (const [tab, setUp] of [['ai', false], ['ai', true], ['people', false], ['versions', false]]) {
+        a.updateSettings(setUp ? { aiUrl: 'http://127.0.0.1:9/', aiModel: 'align-model' } : { aiUrl, aiModel: '' }, { quiet: true });
+        ex.openAssist(tab);
+        await wait();
+        await until(() => !document.querySelector('#assist-panel')?.hidden, 3000, 'the assistant panel');
+        out.push(...alignmentProblems('#assist-panel').map((p) => `${label} assistant ${tab}: ${p}`));
+      }
+    } finally {
+      ex.openAssist(null);
+      a.updateSettings({ aiUrl, aiModel }, { quiet: true });
+    }
+    return out;
+  }
+
+  /** The macro editor and the cloud drive's file browser (windows of their own on the desktop). */
+  async function extrasWindows(language) {
+    await ready();
+    const a = app();
+    a.updateSettings({ language }, { quiet: true });
+    await wait();
+    const out = [];
+    const editorDone = exec('macro.editor');
+    await until(() => document.querySelector('.dialog-overlay .macro-editor'), 4000, 'the macro editor');
+    await wait();
+    out.push(...alignmentProblems('.dialog-overlay .popup', { bars: ['.dialog-overlay .popup-head'] }).map((p) => `${language} macro editor: ${p}`));
+    document.querySelector('.dialog-overlay [data-dialog="macroEditor"] [data-dialog-button="close"]')?.click();
+    await editorDone;
+    const drives = a.state.settings.cloudDrives;
+    a.updateSettings({ cloudDrives: [{ id: 'align', kind: 'webdav', name: 'Align drive', url: 'http://127.0.0.1:9/dav', user: 'u' }] }, { quiet: true });
+    try {
+      const cloudDone = exec('cloud.open');
+      await until(() => document.querySelector('.dialog-overlay .cloud-browser'), 4000, 'the cloud browser');
+      await wait();
+      out.push(...alignmentProblems('.dialog-overlay .popup', { bars: ['.dialog-overlay .popup-head'] }).map((p) => `${language} cloud browser: ${p}`));
+      document.querySelector('.dialog-overlay [data-dialog="cloud"] [data-dialog-button="cancel"]')?.click();
+      await cloudDone;
+    } finally { a.updateSettings({ cloudDrives: drives }, { quiet: true }); }
     return out;
   }
 
@@ -99,6 +141,121 @@ export default function checks(h) {
   }
 
 
+  /** The word processor's tool windows: the drawing canvas, forms with lists and reports, the styles
+   *  gallery, read mode and the immersive reader. */
+  async function wordWindows(language) {
+    await ready();
+    const a = app();
+    a.updateSettings({ language }, { quiet: true });
+    await closeOffice();
+    await exec(NEW.word);
+    await h.setDoc('<h1>Heading</h1><p>The cat sat on the mat. The dog ran far away.</p>');
+    await a.word.mailTypeList({ text: 'Name\tCity\nAlex Kim\tSeoul\nSam Lee\tBusan' });
+    await wait();
+    const out = [];
+    const popup = async (label, id, open, button = 'cancel') => {
+      const done = open();
+      const box = await until(() => document.querySelector(`.dialog-overlay .popup${id ? `[data-dialog="${id}"]` : ''}`), 4000, label);
+      await wait();
+      out.push(...alignmentProblems('.dialog-overlay .popup', { bars: ['.dialog-overlay .popup-head'] }).map((p) => `${language} ${label}: ${p}`));
+      box.querySelector(`[data-dialog-button="${button}"]`)?.click();
+      await done;
+    };
+    await popup('drawing canvas', 'drawing', () => exec('drawingCanvas'));
+    await popup('recipients', 'form', () => exec('mailEditList'));
+    await popup('envelopes', 'form', () => exec('envelopes'));
+    await popup('chart data', 'form', () => exec('insertChart'));
+    await popup('readability', 'form', () => exec('readability'));
+    await popup('advanced find', 'form', () => exec('findAdvanced'));
+    await exec('stylesGallery');
+    await wait();
+    out.push(...alignmentProblems('.style-gallery').map((p) => `${language} styles gallery: ${p}`));
+    a.word.closeGallery();
+    for (const id of ['readMode', 'immersiveReader']) {
+      await exec(id);
+      await wait();
+      out.push(...alignmentProblems('.read-layer .read-bar', { bars: ['.read-layer .read-bar'] }).map((p) => `${language} ${id}: ${p}`));
+      a.word.closeLayer();
+    }
+    await a.word.mailRemoveData(true);
+    return out;
+  }
+
+  /** The spreadsheet's auditing and page layout windows: page setup, header and footer, print titles, the
+   *  steps of a formula, error checking, Go To Special and the watch window. */
+  async function sheetAuditWindows(language) {
+    await ready();
+    const a = app();
+    a.updateSettings({ language }, { quiet: true });
+    await closeOffice('sheet');
+    await a.newOffice('sheet');
+    const e = await until(() => a.activeEditor('sheet'), 6000, 'the sheet editor');
+    await e.apply('test', [{ op: 'setMany', sheet: 0, r: 0, c: 0, rows: [['1', "'42"], ['2', ''], ['=SUM(A1:A2)', '']] }]);
+    e.select(2, 0);
+    await wait();
+    const out = [];
+    for (const id of ['sh.pageSetup', 'sh.headerFooter', 'sh.printTitles', 'sh.evaluateFormula', 'sh.errorChecking', 'sh.goToSpecial']) {
+      const done = exec(id);
+      const box = await until(() => document.querySelector('.dialog-overlay .popup'), 4000, id);
+      await wait();
+      out.push(...alignmentProblems('.dialog-overlay .popup', { bars: ['.dialog-overlay .popup-head'] }).map((p) => `${language} ${id}: ${p}`));
+      box.querySelector('[data-dialog-button="cancel"]').click();
+      await done;
+      await until(() => !document.querySelector('.dialog-overlay .popup'), 3000, `${id} closed`);
+    }
+    await exec('sh.addWatch');
+    await until(() => e.body.querySelector('.sheet-watch tbody tr'), 3000, 'the watch window');
+    await wait();
+    out.push(...alignmentProblems('.sheet-watch').map((p) => `${language} watch window: ${p}`));
+    await exec('sh.watchWindow');
+    await closeOffice('sheet');
+    return out;
+  }
+
+  /** The spreadsheet's styles, themes, controls, comments and data windows, and the Review panel with
+   *  comments, issues and queries in it. */
+  async function sheetMiscWindows(language) {
+    await ready();
+    const a = app();
+    a.updateSettings({ language }, { quiet: true });
+    await closeOffice('sheet');
+    await a.newOffice('sheet');
+    const e = await until(() => a.activeEditor('sheet'), 6000, 'the sheet editor');
+    await e.apply('test', [{ op: 'setMany', sheet: 0, r: 0, c: 0, rows: [['Name', 'Qty'], ['Apple', '3'], ['Pear', '5']] },
+      { op: 'comment', sheet: 0, r: 2, c: 0, note: { author: 'Kim', text: 'note' } },
+      { op: 'merge', sheet: 0, range: { r1: 4, c1: 0, r2: 4, c2: 1 } },
+      { op: 'defineCellStyle', name: 'Mine', style: { name: 'Mine', style: { fill: '#ffcc00' } } },
+      { op: 'thread', sheet: 0, id: 't1', thread: { id: 't1', r: 1, c: 1, author: 'Kim', time: '2026-01-02T03:04:05', text: 'First', resolved: false, replies: [{ id: 'r1', author: 'Lee', time: '2026-01-02T04:04:05', text: 'Reply' }] } },
+      { op: 'query', sheet: 0, id: 'q1', query: { id: 'q1', name: 'fruit.csv', kind: 'text', source: 'fruit.csv', options: {}, r: 0, c: 0, rows: 3, cols: 2, refreshed: '' } }]);
+    e.select(0, 0);
+    await wait();
+    const out = [];
+    const csv = btoa('Name;Qty\nApple;3\n');
+    const popup = async (id, before) => {
+      globalThis.__miscFiles = id === 'sh.importText' ? [{ name: 'a.csv', data: csv }] : id === 'sh.importWorkbook' ? [{ name: 'b.csv', data: csv }] : [];
+      await before?.();
+      const done = exec(id);
+      const box = await until(() => document.querySelector('.dialog-overlay .popup'), 4000, id);
+      await wait();
+      if (id === 'sh.importText') await until(() => box.querySelector('.misc-table'), 3000, 'the import preview');
+      out.push(...alignmentProblems('.dialog-overlay .popup', { bars: ['.dialog-overlay .popup-head'] }).map((p) => `${language} ${id}: ${p}`));
+      box.querySelector('[data-dialog-button="cancel"]').click();
+      await done;
+      await until(() => !document.querySelector('.dialog-overlay .popup'), 3000, `${id} closed`);
+    };
+    for (const id of ['sh.cellStyles', 'sh.newCellStyle', 'sh.modifyCellStyle', 'sh.deleteCellStyle', 'sh.themes', 'sh.themeColors', 'sh.themeFonts', 'sh.importText', 'sh.importWorkbook', 'sh.importWeb', 'sh.inspect', 'sh.docProps']) await popup(id);
+    await exec('sh.ctlScroll');
+    await popup('sh.formatControl');
+    await popup('sh.altText');
+    const panel = async (label) => { await wait(); out.push(...alignmentProblems('#right-panel').map((p) => `${language} ${label}: ${p}`)); };
+    await panel('control panel');
+    e.selectObject(null);
+    await exec('sh.checkAccessibility');
+    await panel('review panel');
+    await closeOffice('sheet');
+    return out;
+  }
+
   /** The user's guide or the tutorial window (its own page), in a frame of the window's size. */
   async function guideWindow(language, doc) {
     await ready();
@@ -131,6 +288,22 @@ export default function checks(h) {
       const guideLanguage = app().state.settings.guideLanguage;
       try { report(await guideWindow(language, doc)); } finally { app().updateSettings({ language: keep, guideLanguage }, { quiet: true }); }
     }, WEB])),
+    ...['ko', 'en'].map((language) => [`layout › alignment: the word processor's tool windows line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
+      keep ??= app().state.settings.language;
+      try { report(await wordWindows(language)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
+    }, WEB]),
+    ...['ko', 'en'].map((language) => [`layout › alignment: the spreadsheet's auditing and page layout windows line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
+      keep ??= app().state.settings.language;
+      try { report(await sheetAuditWindows(language)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
+    }, WEB]),
+    ...['ko', 'en'].map((language) => [`layout › alignment: the spreadsheet's styles, controls, comments and data windows line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
+      keep ??= app().state.settings.language;
+      try { report(await sheetMiscWindows(language)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
+    }, WEB]),
+    ...['ko', 'en'].map((language) => [`layout › alignment: the macro editor and the cloud file browser line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
+      keep ??= app().state.settings.language;
+      try { report(await extrasWindows(language)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
+    }, WEB]),
     ['layout › alignment: start page, settings, about and print windows line up (한국어)', async () => {
       try { report(await windows('ko')); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
     }, WEB],

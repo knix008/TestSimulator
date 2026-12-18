@@ -6,12 +6,20 @@ pub mod der;
 mod cms;
 mod pkcs12;
 mod rng;
+mod tsp;
 mod x509;
 
-pub use cms::{cms_sign, cms_verify, SigCheck};
+pub use cms::{cms_build, cms_verify};
+#[cfg(test)]
+pub use cms::cms_sign;
 pub use pkcs12::{p12_read, p12_write};
 pub use rng::Rng;
-pub use x509::{cert_info, cert_signed_by, create_self_signed, CertInfo};
+pub use tsp::{certs_from_file, check_chain, ts_check, ts_request, ts_respond, ts_token};
+pub use x509::{cert_info, create_cert};
+#[cfg(test)]
+pub use x509::create_self_signed;
+#[cfg(test)]
+pub use x509::cert_signed_by;
 
 use rsa::{BigUint, Pkcs1v15Sign, Pss, RsaPublicKey};
 use sha1::Sha1;
@@ -245,6 +253,66 @@ fn pss_params(params: Option<der::Tlv>) -> Result<(Hash, usize), String> {
         }
     }
     Ok((hash, salt))
+}
+
+/// A public key that can check signatures.
+pub(crate) enum PubKey {
+    Rsa(RsaPublicKey),
+    P256(p256::ecdsa::VerifyingKey),
+    P384(p384::ecdsa::VerifyingKey),
+}
+
+const ECDSA_SHA1: &str = "1.2.840.10045.4.1";
+const ECDSA_SHA224: &str = "1.2.840.10045.4.3.1";
+const ECDSA_SHA256: &str = "1.2.840.10045.4.3.2";
+const ECDSA_SHA384: &str = "1.2.840.10045.4.3.3";
+const ECDSA_SHA512: &str = "1.2.840.10045.4.3.4";
+
+/// The key of a SubjectPublicKeyInfo (RSA, or EC on P-256 / P-384).
+pub(crate) fn spki_key(spki: &der::Tlv) -> Result<PubKey, String> {
+    if let Ok(k) = spki_rsa(spki) {
+        return Ok(PubKey::Rsa(k));
+    }
+    let mut r = spki.reader();
+    let alg = r.expect(der::SEQUENCE)?;
+    let mut a = alg.reader();
+    if a.expect(der::OID)?.oid()? != oids::EC_PUBLIC_KEY {
+        return Err("unsupported algorithm".into());
+    }
+    let curve = a.expect(der::OID)?.oid()?;
+    let point = r.expect(der::BIT_STRING)?.bits()?;
+    match curve.as_str() {
+        "1.2.840.10045.3.1.7" => p256::ecdsa::VerifyingKey::from_sec1_bytes(point).map(PubKey::P256).map_err(|e| e.to_string()),
+        "1.3.132.0.34" => p384::ecdsa::VerifyingKey::from_sec1_bytes(point).map(PubKey::P384).map_err(|e| e.to_string()),
+        _ => Err("unsupported curve".into()),
+    }
+}
+
+/// Checks `sig` over `data` with any supported key. For plain key algorithm identifiers (RSA, EC) the
+/// digest is `digest_hash`.
+pub(crate) fn verify_any(key: &PubKey, sig_alg: &der::Tlv, digest_hash: Hash, data: &[&[u8]], sig: &[u8]) -> Result<bool, String> {
+    use p256::ecdsa::signature::hazmat::PrehashVerifier;
+    match key {
+        PubKey::Rsa(k) => verify_signature(k, sig_alg, digest_hash, data, sig),
+        _ => {
+            let oid = sig_alg.reader().expect(der::OID)?.oid()?;
+            let h = match oid.as_str() {
+                ECDSA_SHA1 => Hash::Sha1,
+                ECDSA_SHA224 => Hash::Sha224,
+                ECDSA_SHA256 => Hash::Sha256,
+                ECDSA_SHA384 => Hash::Sha384,
+                ECDSA_SHA512 => Hash::Sha512,
+                oids::EC_PUBLIC_KEY => digest_hash,
+                _ => return Err("unsupported algorithm".into()),
+            };
+            let hashed = h.digest(data);
+            Ok(match key {
+                PubKey::P256(k) => p256::ecdsa::Signature::from_der(sig).is_ok_and(|s| k.verify_prehash(&hashed, &s).is_ok()),
+                PubKey::P384(k) => p384::ecdsa::Signature::from_der(sig).is_ok_and(|s| k.verify_prehash(&hashed, &s).is_ok()),
+                PubKey::Rsa(_) => false,
+            })
+        }
+    }
 }
 
 /// Upper-case hex of bytes.

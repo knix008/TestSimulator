@@ -19,7 +19,7 @@ Coordinates sent to the page are **points with the origin at the page's top-left
 | `pdf.open` | `{ name, data, password? }` | `Doc` — `Err("password")` when a password is needed or wrong; `Err("invalid PDF")`, `Err("unsupported encryption")` |
 | `pdf.close` | `{ id }` | `null` |
 | `pdf.info` | `{ id }` | `Doc` |
-| `pdf.render` | `{ id, page, scale, annots? }` | `{ png: base64, width, height }` — `scale` 1 = 72 dpi (the page passes zoom × devicePixelRatio). `annots` defaults to `true`. White background. The bitmap is capped at 12000 px a side / 60 Mpx (scale is reduced to fit). |
+| `pdf.render` | `{ id, page, scale, annots?, noText? }` | `{ png: base64, width, height }` — `scale` 1 = 72 dpi (the page passes zoom × devicePixelRatio). `annots` defaults to `true`; with `false`, signed signature fields and placed pictures (`image` annotations) are still drawn, as they belong to the page's look. `noText` leaves the text out (used for slide backgrounds). White background. The bitmap is capped at 12000 px a side / 60 Mpx (scale is reduced to fit). |
 | `pdf.thumb` | `{ id, page, width }` | `{ png, width, height }` (annotations drawn) |
 | `pdf.text` | `{ id, page }` | `{ items: [{ str, x, y, w, h, size, dir: "ltr" \| "ttb" }] }` — one item per run of text on one line, in content order |
 | `pdf.search` | `{ id, query, matchCase, wholeWord }` | `[{ page, rects: [[x,y,w,h]], snippet }]` — one entry per match, one rect per line the match touches |
@@ -32,12 +32,37 @@ Coordinates sent to the page are **points with the origin at the page's top-left
 | `pdf.fromImages` | `{ pages: [{ data: base64, kind: "jpeg" \| "png", width, height }] }` | base64 PDF, one image per page filling it, page size in points = `width`×`height` (defaults to the pixel size). JPEG is embedded as is; PNG is decoded and Flate-compressed, alpha becomes a soft mask. |
 | `pdf.toText` | `{ id }` | `[string]` — each page's text; runs on the same baseline are joined with a space, lines with `\n` |
 | `pdf.outline` | `{ id }` | `[{ title, page, children }]` (`page` is `null` when the target is unknown or was deleted) |
+| `pdf.save` | `{ id, protect?, compact?, pdfa?, seed? }` | base64 of the file to write. Without options it equals `pdf.bytes`. `protect`: `{ userPassword, ownerPassword, method: "aes256" \| "aes128", permissions: { print, copy, edit, annotate } }` or `{ keep: true }` (the password the file was opened with); AES-256 is revision 6 of the standard security handler, AES-128 revision 4; an empty owner password gets a random one. `compact` writes object streams and a cross-reference stream. `pdfa` writes a PDF/A-2B style file (XMP identification, an sRGB output intent, a file identifier); it cannot be combined with `protect`. `seed`: base64 entropy for keys and IVs (the page passes random bytes; the native host adds its own). |
+| `pdf.protection` | `{ id }` | `{ password, permissions }` of a file that was opened encrypted (so the editor can save it protected again), else `null` |
+| `pdf.fields` | `{ id }` | `[Field]` — the form's fields |
+| `pdf.images` | `{ id, page }` | `[{ name, rect: [x,y,w,h], width, height }]` — pictures drawn by the page's content (`name` is the resource name used by `replaceImage` / `removeImage`) |
+| `pdf.certCreate` | `{ name, organization?, email?, days?: 1825, password, seed?, time?, bits?: 2048, authority?, issuerP12?, issuerPassword? }` | `{ p12: base64, cert: base64 DER, info: CertInfo }` — an RSA certificate and key as a password-protected PKCS #12 file (AES-256-CBC, PBKDF2-SHA256): self-signed, or issued by the certificate in `issuerP12` (the issuer's certificate is put in the file too). `authority` makes a certificate authority (basic constraints CA, key usage certificate signing). |
+| `pdf.certFile` | `{ data }` | `[{ der: base64, info: CertInfo }]` — the certificates in a `.cer` / `.crt` file (DER or PEM, several PEM blocks allowed) |
+| `pdf.timestampReply` | `{ request, p12, password, time?, serial? }` | base64 RFC 3161 time-stamp response to `request`, signed with the PKCS #12 identity (a small time-stamp authority; the tests use it) |
+| `pdf.fontAdd` | `{ data, text? }` | `{ faces: [postscriptName] }` — a TrueType / OpenType font file (`.ttf`, `.otf`, `.ttc`, every face) for the text the core writes. With `text`, only faces that have all its characters are kept (`faces` is then empty when none has). `Err` when the file is no font. |
+| `pdf.fontStatus` | `{ text }` | `{ available }` — whether some font (added, from the host, or the computer's own on the desktop) has every character of `text` |
+| `pdf.archiveCheck` | `{ id, converted?: false }` | `[{ code, detail, count }]` — what breaks the PDF/A-2b rules the core can check (empty when nothing does); `converted` checks the document as `pdf.save` with `pdfa` would write it. Codes: `metadata`, `infoMismatch`, `outputIntent`, `fontNotEmbedded`, `javascript`, `forbiddenAction`, `embeddedFiles`, `optionalContent`, `externalStream`, `lzw`, `postscript`, `interpolate`, `alternates`, `transfer`, `blendMode`, `annotationFlags`, `annotationAppearance`, `deviceCmyk`. |
+| `pdf.certInfo` | `{ p12, password }` | `CertInfo` — `Err("password")` when the password is wrong. Reads PKCS #12 files from other programs too (3DES / RC2 / AES encryption, RSA keys). |
+| `pdf.sign` | `{ id, p12, password, field? \| page + rect, reason?, location?, contact?, image?, showText?: true, time?, tzOffset?, seed?, embedChain?: true, timestampUrl? }` | `Doc` — signs as an incremental update (the old file stays a prefix of the new one): a detached CMS signature (SHA-256 with RSA, signing-certificate attribute) in a `/Sig` dictionary with `/ByteRange`, `/SubFilter /ETSI.CAdES.detached`. Signs an empty signature field by name, or makes a new one at `rect` on `page`. The visible appearance shows "Digitally signed by …", the date (in `tzOffset` minutes east of UTC), reason and location, beside `image` (PNG, e.g. a drawn signature) when given. `embedChain` writes the certificate chain to the document security store (`/DSS /Certs`) for long-term checking. `timestampUrl` asks that RFC 3161 time-stamp authority (through the host's time-stamp client — the desktop app; elsewhere `Err("time stamps need the desktop app")`) for a token over the signature value and puts it in the signature as an unsigned attribute. |
+| `pdf.signatures` | `{ id, trusted?: [base64 DER] }` | `[Signature]` — every signature checked; certificates in `trusted`, and the host's system roots (desktop), are trust anchors |
+| `pdf.ocr` | `{ id, page, force?, dpi?: 300, lang?: "auto" \| "ko" \| "en" }` | `{ skipped, words: [{ text, x, y, w, h, baseline, size }] }` (view space). A page that already has text is skipped unless `force`. Latin letters, digits and punctuation, and Korean (the 2,350 Hangul syllables of KS X 1001) — Korean is read with prototypes drawn from fonts that have Hangul (a sans and a serif face when there are both) (`Err` with `lang: "ko"` when there is none; `auto` then reads Latin only). `auto` reads each line both ways and keeps the Korean reading when it matches well. Put the words into the file with the `textLayer` op. |
+| `pdf.compare` | `{ id, data, password? }` | `{ same, words, otherWords, pages, otherPages, changes: [{ kind: "added" \| "removed" \| "changed", page, rects, text, otherPage, otherRects, otherText }] }` — a word-by-word comparison of the two texts (page and rects of both sides) |
+| `pdf.tables` | `{ id }` | `[{ page, rows: [[cell]] }]` — each page's text in rows and columns (cells split where the gap is wider than about a letter; columns by their left edges) |
 
-`Doc`: `{ "id", "name", "pages": [{ "width", "height", "rotation" }], "meta": { "title", "author", "subject", "keywords", "creator", "producer", "created", "modified" }, "outline": [...], "encrypted": false, "version": "1.7" }`
+The router (omnicore) adds two methods that need a second core:
+
+| method | args | reply |
+| --- | --- | --- |
+| `pdf.toXlsx` | `{ id, lang? }` | base64 `.xlsx`: one sheet per page (`Page 1`… / `페이지 1`…), `pdf.tables` rows as cells, columns fitted |
+| `pdf.toPptx` | `{ id, background?: true, lang? }` | base64 `.pptx`: one slide per page (slide size = first page; other sizes fitted and centred), each text run a text box where it stood, and the page drawn without its text as the background picture |
+
+`Doc`: `{ "id", "name", "pages": [{ "width", "height", "rotation" }], "meta": { "title", "author", "subject", "keywords", "creator", "producer", "created", "modified" }, "outline": [...], "encrypted": false, "permissions": null, "fields": 0, "signatures": 0, "version": "1.7" }`
 
 - `width`/`height` are after rotation and crop. `rotation` is 0, 90, 180 or 270.
 - `meta` values are always strings (`""` when absent). Dates are ISO 8601: `"2024-01-02T03:04:05+09:00"`.
-- `encrypted: true` means the file was encrypted when opened. The open document is kept **decrypted**: `pdf.bytes` and every derived file are plain PDFs without the password.
+- `encrypted: true` means the file was encrypted when opened. The open document is kept **decrypted**: `pdf.bytes` and every derived file are plain PDFs without the password; `pdf.save` with `protect` writes it encrypted. `permissions` (`{ print, copy, edit, annotate }`) are those of an encrypted file.
+- `fields` counts the form's fields (push buttons not counted); `signatures` counts signed signature fields.
+- When a file asks other programs to rebuild field appearances (`/NeedAppearances`), they are built on open, so every reader shows the values.
 
 ### Text items
 
@@ -49,7 +74,7 @@ and `wholeWord` requires non-alphanumeric neighbours. `snippet` is the match wit
 ### `Annot`
 
 ```text
-{ "id", "page", "type": "highlight|underline|strikeout|squiggly|text|freeText|ink|square|circle|line|arrow|stamp|link",
+{ "id", "page", "type": "highlight|underline|strikeout|squiggly|text|freeText|ink|square|circle|line|arrow|stamp|image|link",
   "rect": [x,y,w,h], "quads"?: [[x,y,w,h]], "color": "#rrggbb", "opacity", "contents", "author",
   "points"?: [[[x,y], ...], ...], "width"?, "fontSize"?, "uri"?, "dest"? }
 ```
@@ -62,6 +87,7 @@ and `wholeWord` requires non-alphanumeric neighbours. `snippet` is the match wit
   - `freeText`: `rect`, `contents`, `fontSize` (default 12); `color` is the text colour.
   - `stamp`: `rect`; `contents` is the label (drawn upper-case, default "STAMP").
   - `link`: `rect` plus `uri` or `dest` (page index). Links have no appearance (invisible, as usual).
+  - `image`: `rect` plus `image` (base64 PNG or JPEG) — a picture such as a hand-drawn signature or initials (a `/Stamp` with `/Name /Picture`). `updateAnnot` without `image` keeps the picture.
 - Defaults: `color` per type (highlight `#ffeb3b`), `opacity` 1, `width` 2 for ink/shapes/lines, 1 otherwise.
 - Written as real annotation dictionaries (`/Subtype`, `/Rect`, `/QuadPoints`, `/InkList`, `/L`, `/LE`, `/BS`, `/C`, `/CA`, `/DA`, `/T`, `/Contents`, `/NM`) with
   appearance streams that stay upright on rotated pages. Highlights use the Multiply blend mode so text stays readable.
@@ -90,16 +116,75 @@ pageNumbers { format: "{n} / {total}", position?: "bottomCenter", size?: 10, sta
             (position: topLeft|topCenter|topRight|bottomLeft|bottomCenter|bottomRight; {total} = page count + start - 1)
 crop        { pages?: [n], box: [x,y,w,h] }           (box in each page's current view space; becomes the crop box)
 redact      { page, rects: [[x,y,w,h]] }              (solid black boxes drawn over the content)
+headerFooter { header?: [left, center, right], footer?: [left, center, right], size?: 9, color?, margin?: 24, start?: 1, date?, pages?: [n],
+               bates?: { prefix, suffix, start, digits } }
+            (placeholders {n} {total} {date} {title} {bates}; Bates numbers count on across the pages given)
+setFields   { values: { name: value } }               (text: string; check box: true/false or the on-state; radio: the export value; list: string or [string])
+resetFields { names?: [name] }                        (back to each field's default value)
+addField    { type: text|checkbox|radio|combo|list|signature, name?, page, rect, options?: [string], value?, multiline?, fontSize?, exportValue?, readOnly?, required?, maxLen? }
+            (radio buttons with the same name are one field with several widgets; a name in use is refused for other types)
+updateField { name, newName?, readOnly?, required?, multiline?, fontSize?, options?, maxLen? }
+removeField { name }
+flatten     { names?: [name] }                        (field appearances drawn into the pages and the fields removed; signature fields stay)
+editText    { page, old, new, x?, y? }                (`old` is found in the line nearest to x, y — across several runs; it is rewritten in the first run's
+                                                       font when that font can encode the letters, otherwise the runs are blanked and `new` drawn over
+                                                       them with the standard font or, for other scripts, an embedded font)
+addImage    { page, rect, data, kind: png|jpeg }      replaceImage { page, name, data, kind }      removeImage { page, name }
+textLayer   { page, words: [{ text, x, y, w, h, baseline?, size? }] }   (invisible text, rendering mode 3, each word stretched to its box)
+optimize    { quality?: 75, maxSide?: 2000, images?: true, dedupe?: true, stripMetadata?: false }
+            (pictures re-encoded as JPEG when that is smaller, downsampled to maxSide pixels; uncompressed streams Flate-compressed; identical streams merged)
 ```
+
+`Field`: `{ name, type: text|checkbox|radio|combo|list|signature, value, defaultValue, readOnly, required, fontSize, color, align, widgets: [{ id, page, rect, on? }],
+multiline?, password?, maxLen?, options?: [{ value, label }], multiSelect?, signed? }` — `on` is a check box's or radio button's on-state (export value).
+Field values are written with new appearance streams (text with the standard sans font, or an embedded font for other scripts; comb, multi-line and choice fields included).
+
+`CertInfo`: `{ subject, organization, email, issuer, issuerOrg, serial, notBefore, notAfter, selfSigned, keyBits }`.
+
+### Fonts for new text
+
+Text the core writes (edited text, headers and footers, Bates numbers, watermarks, page numbers, field values, free text and stamp
+annotations, signature appearances, the OCR text layer) uses the standard sans font with WinAnsi encoding when every character is in it. Otherwise
+the core embeds a font: a TrueType font as a subset (`glyf`/`loca` cut to the glyphs used, original glyph ids kept, composite glyphs followed)
+in a `Type0` / `CIDFontType2` font with `Identity-H` encoding, `CIDToGIDMap /Identity`, widths and a `ToUnicode` map, so the text draws and stays
+searchable; a CFF-flavoured OpenType font is embedded whole (`FontFile3 /OpenType`). Later text on the same page reuses and grows the same font.
+The font comes from, in order: fonts added with `pdf.fontAdd`, the host's provider (`pdfcore::host::set_font_provider`), and natively the
+computer's font folders (Windows, macOS, Linux; only table headers are read until a face is chosen). Weight, italic and sans / serif / mono are
+matched where the request has them.
+
+### Host services (`pdfcore::host`)
+
+A native host can hand the core what WebAssembly cannot reach: `set_font_provider(f)` (a query → font bytes and face index), `set_system_roots(f)`
+(DER certificates of the operating system's trust store, read once when first needed) and `set_timestamp_client(f)` (POST an RFC 3161 request to a
+URL and return the reply). The desktop app registers the last two (`src-tauri/src/pdfhost.rs`).
+
+`Signature`: `{ field, page, rect, name, reason, location, contact, signingTime, subFilter, valid, digestOk, signatureOk, coversWholeDocument,
+modifiedAfter, digestAlgorithm, selfSigned, trusted, trustSource, trustProblem, path, signerCert, ltv, timestamp, certValidAtSigning, signer: CertInfo,
+chain: [CertInfo], error }` — `valid` means the bytes covered by `/ByteRange` hash to the signed digest and the signature verifies with the signer's key
+(RSA PKCS #1 v1.5 or PSS, ECDSA P-256 / P-384; SHA-1/256/384/512). `trusted`: valid, and a chain of certificates (from the signature, the document
+security store and the time stamp) leads to a trust anchor, each certificate signed by the next and valid at the signing time (the time stamp's
+when there is one); `trustSource` is `"list"` (the `trusted` argument) or `"system"`; `trustProblem` says why not; `path` names the chain.
+`signerCert` is the signer's certificate (base64 DER). `ltv`: the signer's certificate is in the document security store. `timestamp`:
+`{ time, authority, valid, error }` of an RFC 3161 token in the signature (checked against the signature value), or `null`.
+`modifiedAfter`: the file was changed after signing (incremental updates after the signed range).
+
+Editing a signed file (`pdf.edit`) appends an incremental update, so earlier signatures stay valid and report `modifiedAfter`.
 
 ## Limits
 
-- Text drawn by the core (free text and stamp appearances, watermarks, page numbers) uses the standard sans font with WinAnsi encoding: characters outside
-  Latin-1 (e.g. Hangul) are drawn as `?`. Annotation `/Contents` always keeps the full Unicode text.
+- Text in other scripts needs a font with its characters: when none is found (no font added in the browser), characters the standard font lacks
+  are drawn as `?`; annotation `/Contents` and field values always keep the full Unicode text, and such a field sets `/NeedAppearances`.
+  Right-to-left and complex shaping (Arabic, Indic scripts) is not done: glyphs are placed one per character.
+- Text recognition reads Latin script and printed Korean (the 2,350 common Hangul syllables); not Hanja, other scripts or handwriting.
+- `editText` works within one line of text.
+- Signature trust: no revocation checking (CRL / OCSP); the document security store gets certificates only.
+- PDF/A: `pdfa` aims at PDF/A-2b; the checks cover what is listed for `pdf.archiveCheck` (not every clause of the standard), and standard fonts are
+  replaced by metric-matched fonts of the computer (desktop) — in a browser with no fonts added they stay unembedded.
 - Files whose CJK fonts are not embedded render without those glyphs (no CJK fallback font is bundled); their text is still extracted when the file maps it to Unicode.
 - `redact` only covers the area: the text underneath is still in the file and still extracted.
-- Saved files are rewritten in full (classic cross-reference table, no object streams); object numbers are kept.
-- Encryption is read (RC4 40/128, AES-128, AES-256) but never written.
+- Saved files are rewritten in full (classic cross-reference table, or object streams with `compact`), except signed files, which get incremental updates;
+  object numbers are kept.
+- Encryption is read (RC4 40/128, AES-128, AES-256) and written (AES-128 and AES-256).
 
 Tests build their own PDFs (`tests/common/mod.rs`) instead of relying on files outside the crate.
 `PDFCORE_SMOKE="a.pdf;b.pdf" cargo test --release --test smoke -- --nocapture` runs a read-only check over real files.

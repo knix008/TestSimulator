@@ -128,6 +128,7 @@ fn blocks(doc: &Document, list: &[Block], out: &mut String) {
                 }
                 out.push('\n');
             }
+            Block::ColumnBreak => {}
             Block::PageBreak | Block::SectionBreak { .. } => {
                 counter.next(None);
                 previous_list = false;

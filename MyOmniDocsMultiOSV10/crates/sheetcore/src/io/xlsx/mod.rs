@@ -1,7 +1,9 @@
 //! xlsx (the OOXML spreadsheet format): reading and writing.
 
+mod chartx;
 mod features;
 mod read;
+mod tables;
 mod write;
 
 #[cfg(test)]

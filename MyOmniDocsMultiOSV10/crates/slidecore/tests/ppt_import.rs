@@ -143,7 +143,8 @@ fn legacy_binary_slides_import() {
     assert!(paras[0].runs[0].bold);
     assert_eq!(paras[1].runs[0].size, 20.0);
     let ellipse = s.elements.iter().find(|e| e.shape.as_deref() == Some("ellipse")).unwrap();
-    assert_eq!(ellipse.rot, 30.0);
+    // Stored as 30 with one flip: the binary format turns the angle the other way.
+    assert_eq!(ellipse.rot, 330.0);
     assert!(ellipse.flip_h);
     assert_eq!(ellipse.fill, Some(Fill::solid("#ff0000")));
     let line = s.elements.iter().find(|e| e.kind == "line").unwrap();

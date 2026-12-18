@@ -6,7 +6,14 @@ use crate::value::num_text;
 
 pub fn print(e: &Expr) -> String {
     let mut out = String::new();
-    write(e, &mut out);
+    write(e, &mut out, false);
+    out
+}
+
+/// The text files store: structured references in their long form with the table name.
+pub fn print_file(e: &Expr) -> String {
+    let mut out = String::new();
+    write(e, &mut out, true);
     out
 }
 
@@ -69,7 +76,7 @@ fn string_lit(s: &str, out: &mut String) {
     out.push('"');
 }
 
-fn write(e: &Expr, out: &mut String) {
+fn write(e: &Expr, out: &mut String, file: bool) {
     match e {
         Expr::Num(n) => out.push_str(&num_text(*n)),
         Expr::Str(s) => string_lit(s, out),
@@ -86,35 +93,35 @@ fn write(e: &Expr, out: &mut String) {
         Expr::Func(name, args) => {
             out.push_str(name);
             out.push('(');
-            write_args(args, out);
+            write_args(args, out, file);
             out.push(')');
         }
         Expr::Call(callee, args) => {
-            write(callee, out);
+            write(callee, out, file);
             out.push('(');
-            write_args(args, out);
+            write_args(args, out, file);
             out.push(')');
         }
         Expr::Neg(x) => {
             out.push('-');
-            write(x, out);
+            write(x, out, file);
         }
         Expr::Plus(x) => {
             out.push('+');
-            write(x, out);
+            write(x, out, file);
         }
         Expr::Percent(x) => {
-            write(x, out);
+            write(x, out, file);
             out.push('%');
         }
         Expr::Bin(op, a, b) => {
-            write(a, out);
+            write(a, out, file);
             out.push_str(op.text());
-            write(b, out);
+            write(b, out, file);
         }
         Expr::Paren(x) => {
             out.push('(');
-            write(x, out);
+            write(x, out, file);
             out.push(')');
         }
         Expr::Array(rows) => {
@@ -127,20 +134,21 @@ fn write(e: &Expr, out: &mut String) {
                     if j > 0 {
                         out.push(',');
                     }
-                    write(item, out);
+                    write(item, out, file);
                 }
             }
             out.push('}');
         }
         Expr::Missing => {}
+        Expr::Table(t) => out.push_str(&super::structured::print_table_ref(t, file)),
     }
 }
 
-fn write_args(args: &[Expr], out: &mut String) {
+fn write_args(args: &[Expr], out: &mut String, file: bool) {
     for (i, a) in args.iter().enumerate() {
         if i > 0 {
             out.push(',');
         }
-        write(a, out);
+        write(a, out, file);
     }
 }

@@ -1,0 +1,86 @@
+/* The word processor's further tools (wordtools.js): form rows that take several lines or report a
+   value, the column break, citation marks, merge fields, outline view, split and side-by-side views,
+   read mode, the immersive reader, the styles gallery and the drawing canvas. */
+
+/* ── forms: a textarea row, a value shown as text, a long list that scrolls */
+.form-rows .row:has(textarea) { align-items: start; padding-block: 6px; }
+.form-rows .row:has(textarea) .row-label { padding-top: 6px; }
+.form-rows textarea { min-height: 72px; resize: vertical; font: 13px/1.45 ui-monospace, Consolas, 'D2Coding', monospace; white-space: pre; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--input, var(--surface)); color: var(--text); }
+.form-rows .form-info { flex: 1; min-width: 0; white-space: normal; line-height: 1.4; padding: 4px 0; color: var(--text); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.form-rows.form-scroll { overflow-y: auto; overflow-x: hidden; padding-right: 4px; }
+
+/* ── the column break: a dashed line labelled when formatting marks show */
+.doc-body hr.column-break { border: 0; border-top: 1px dashed #b9a0d0; margin: 0; height: 0; position: relative; visibility: hidden; }
+#app.show-marks .doc-body hr.column-break { visibility: visible; }
+.doc-body hr.column-break::after { content: attr(data-label); position: absolute; left: 50%; top: -8px; transform: translateX(-50%); padding: 0 6px; background: var(--page-color, #fff); color: #9a7fb5; font: 9px/16px system-ui, sans-serif; display: none; }
+#app.show-marks .doc-body hr.column-break::after { display: block; }
+
+/* ── a citation mark (table of authorities): nothing on the page; a TA tag with formatting marks */
+.doc-zoom .field[data-field^="ta:"] { display: none; }
+#app.show-marks .doc-zoom .field[data-field^="ta:"] { display: inline; font: 9px/1 system-ui, sans-serif; color: #7a8089; border: 1px dotted #9aa0a6; border-radius: 2px; padding: 0 2px; margin: 0 1px; vertical-align: super; }
+#app.show-marks .doc-zoom .field[data-field^="ta:"]::before { content: 'TA ' attr(data-field); }
+
+/* ── merge fields: «Name» in a soft frame; while previewing, the record's text only lightly marked */
+.doc-body .field[data-field^="merge:"], .doc-body .field[data-field^="if:"], .doc-body .field[data-field="mergerec"], .doc-body .field[data-field="mergenext"] { background: color-mix(in srgb, var(--accent, #2f6fde) 12%, transparent); color: inherit; }
+#app.merge-previewing .doc-body .field[data-field^="merge:"], #app.merge-previewing .doc-body .field[data-field^="if:"], #app.merge-previewing .doc-body .field[data-field="mergerec"] { background: color-mix(in srgb, #ffd54f 30%, transparent); }
+#app.merge-previewing .doc-body .field[data-field="mergenext"] { display: none; }
+
+/* ── a protected document: the caret shows it cannot type */
+#app.doc-protected .doc-body[contenteditable="false"] { cursor: default; caret-color: transparent; }
+
+/* ── outline view: each paragraph under its heading (indents set by wordtools.js), a mark before each */
+#app.outline-view .doc-body > * { position: relative; }
+#app.outline-view .doc-body > h1::before, #app.outline-view .doc-body > h2::before, #app.outline-view .doc-body > h3::before,
+#app.outline-view .doc-body > h4::before, #app.outline-view .doc-body > h5::before, #app.outline-view .doc-body > h6::before { content: '⊕'; position: absolute; left: -18px; font-size: 13px; font-weight: 400; color: var(--muted, #888); }
+#app.outline-view .doc-body > p::before, #app.outline-view .doc-body > ul::before, #app.outline-view .doc-body > ol::before, #app.outline-view .doc-body > table::before { content: '○'; position: absolute; left: -16px; font-size: 9px; line-height: 2; color: var(--muted, #888); }
+
+/* ── split window (the same document below) and side by side (another document on the right) */
+#app.split-view #doc-host { flex-direction: column; }
+#app.split-view #doc-host > .doc-scroll:not([hidden]), #app.split-view #doc-host > .doc-mirror { flex: 1 1 50%; min-height: 0; }
+#app.side-by-side #doc-host > .doc-scroll:not([hidden]), #app.side-by-side #doc-host > .doc-mirror { flex: 1 1 50%; min-width: 0; }
+.doc-mirror { display: flex; flex-direction: column; border-top: 3px solid var(--border); min-width: 0; min-height: 0; background: var(--bg); }
+#app.side-by-side .doc-mirror { border-top: 0; border-left: 3px solid var(--border); }
+.doc-mirror .mirror-head { display: flex; align-items: center; gap: 8px; height: 30px; padding: 0 6px 0 10px; flex: none; background: var(--toolbar, var(--panel)); border-bottom: 1px solid var(--border); font-size: 12px; color: var(--muted); }
+.doc-mirror .mirror-head .icon-button { width: 26px; height: 26px; }
+.doc-mirror .mirror-title { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-mirror .mirror-scroll { flex: 1; }
+.doc-mirror .mirror-scroll * { pointer-events: none; }
+.doc-mirror .mirror-scroll { pointer-events: auto; }
+
+/* ── read mode and the immersive reader: layers over the window */
+.read-layer { position: fixed; inset: 0; z-index: 900; display: flex; flex-direction: column; background: var(--bg); color: var(--text); }
+.read-layer .read-bar { display: flex; align-items: center; gap: 6px; height: 40px; padding: 0 10px 0 14px; flex: none; background: var(--toolbar, var(--panel)); border-bottom: 1px solid var(--border); }
+.read-layer .read-bar .icon-button { width: 30px; height: 30px; }
+.read-layer .read-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 50vw; }
+.read-layer .read-count { min-width: 64px; text-align: center; font-variant-numeric: tabular-nums; color: var(--muted); }
+.read-mode .read-pages { flex: 1; min-height: 0; margin: 24px 40px; column-width: 34em; column-gap: 56px; column-fill: auto; height: calc(100% - 48px); overflow-x: hidden; overflow-y: hidden; font-size: calc(12pt * var(--read-scale, 1)); line-height: 1.6; background: var(--page-color, #fffefa); color: #1f1f1f; padding: 32px 40px; box-sizing: border-box; border-radius: 6px; box-shadow: 0 1px 6px rgba(0, 0, 0, 0.12); }
+.read-mode .read-pages img { max-width: 100%; height: auto !important; }
+.read-mode .read-pages table { break-inside: avoid; }
+.immersive-reader .imm-scroll { flex: 1; overflow: auto; display: flex; justify-content: center; }
+.immersive-reader .imm-text { max-width: 40em; width: 100%; padding: 40px 32px 30vh; font-size: calc(14pt * var(--imm-size, 1.4) / 1.4 * 1.4); line-height: 1.9; font-family: 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif; }
+.immersive-reader.wide-spacing .imm-text { letter-spacing: 0.08em; word-spacing: 0.3em; line-height: 2.3; }
+.immersive-reader[data-theme="light"] .imm-scroll { background: #ffffff; color: #1f1f1f; }
+.immersive-reader[data-theme="sepia"] .imm-scroll { background: #f4ecd8; color: #4b3a26; }
+.immersive-reader[data-theme="dark"] .imm-scroll { background: #1e1e1e; color: #e8e8e8; }
+.immersive-reader[data-theme="dark"] .imm-text h1, .immersive-reader[data-theme="dark"] .imm-text h2, .immersive-reader[data-theme="dark"] .imm-text h3 { color: #9cc3ff; }
+.immersive-reader.line-focus .imm-text > *:not(.imm-current), .immersive-reader.line-focus .imm-text li:not(.imm-current) { opacity: 0.22; }
+.immersive-reader .imm-current { background: color-mix(in srgb, var(--accent, #2f6fde) 10%, transparent); border-radius: 4px; }
+.immersive-reader .imm-text img { max-width: 100%; height: auto !important; }
+
+/* ── the styles gallery */
+.style-gallery { position: fixed; z-index: 950; width: 560px; max-width: calc(100vw - 16px); height: auto; border-radius: 10px; box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22); }
+.style-gallery .sg-head { display: flex; align-items: center; gap: 8px; padding: 8px 12px; border-bottom: 1px solid var(--border); }
+.style-gallery .sg-grid { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; padding: 10px; max-height: 60vh; overflow: auto; }
+.style-gallery .sg-card { height: 64px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px; background: #ffffff; cursor: pointer; overflow: hidden; text-align: left; display: flex; align-items: center; }
+.style-gallery .sg-card.active, .style-gallery .sg-card:hover { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent) inset; }
+.style-gallery .sg-sample { width: 100%; pointer-events: none; font-size: 9pt; --doc-font: 'Segoe UI', 'Malgun Gothic', sans-serif; }
+.style-gallery .sg-sample > * { margin: 0 !important; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; transform-origin: left center; }
+.style-gallery .sg-sample .title { font-size: 18pt; } .style-gallery .sg-sample h1 { font-size: 15pt; } .style-gallery .sg-sample h2 { font-size: 13pt; }
+
+/* ── the drawing canvas */
+.draw-tools { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; flex-wrap: wrap; }
+.draw-tools .icon-button.active { background: color-mix(in srgb, var(--accent) 18%, transparent); color: var(--accent); }
+.draw-sep { width: 1px; height: 22px; background: var(--border); margin: 0 4px; }
+.draw-color { border-radius: 50%; border: 0; padding: 4px; background-clip: content-box !important; box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 5px var(--border); cursor: pointer; }
+.draw-color.active { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--surface); }
+.draw-canvas { display: block; width: 100%; aspect-ratio: 700 / 420; border: 1px solid var(--border); border-radius: 4px; background: #ffffff; cursor: crosshair; touch-action: none; }

@@ -544,6 +544,11 @@ fn prev_size(data: &[u8]) -> u32 {
     best
 }
 
+/// Write one object with its references as written (to compare objects).
+pub fn write_keyed(out: &mut Vec<u8>, o: &Obj, live: &BTreeSet<u32>) {
+    write_obj(out, o, live, true);
+}
+
 /// Write one object without references being resolved (content streams, appearance text).
 pub fn write_direct(out: &mut Vec<u8>, o: &Obj) {
     write_obj(out, o, &BTreeSet::new(), false);

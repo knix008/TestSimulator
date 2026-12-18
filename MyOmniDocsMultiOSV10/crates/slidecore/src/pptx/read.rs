@@ -1,7 +1,7 @@
 //! pptx / pptm / ppsx / potx input. Placeholder inheritance (master → layout → slide) is resolved:
 //! every element carries its final position, and every run its final font, size and colour.
 
-use super::{anim, chart};
+use super::{anim, chart, diagram};
 use crate::geom;
 use crate::model::*;
 use crate::util::{self, attr, attr_f, child, children, descendant, elements, Node, Rel, Result, ZipIn};
@@ -881,9 +881,59 @@ fn nv_info(node: Node, ctx: &Ctx) -> (String, u32, String, Option<String>, bool)
     let name = c.and_then(|c| attr(c, "name")).unwrap_or("").to_string();
     let id = c.and_then(|c| attr(c, "id")).and_then(|v| v.parse().ok()).unwrap_or(0);
     let descr = c.and_then(|c| attr(c, "descr")).unwrap_or("").to_string();
-    let link = c.and_then(|c| child(c, "hlinkClick")).and_then(|h| util::attr_ns(h, "relationships", "id")).and_then(|id| ctx.rels.get(id)).filter(|r| r.external).map(|r| r.target.clone());
+    let link = c.and_then(|c| child(c, "hlinkClick")).and_then(|h| link_of(h, ctx));
     let hidden = c.and_then(|c| attr(c, "hidden")).is_some_and(|v| v == "1" || v == "true");
     (name, id, descr, link, hidden)
+}
+
+/// A link: a web address, or a place in the show ("#next", "#part=<slide part>" until slides have ids).
+fn link_of(h: Node, ctx: &Ctx) -> Option<String> {
+    let action = attr(h, "action").unwrap_or("");
+    if let Some(j) = action.strip_prefix("ppaction://hlinkshowjump?jump=") {
+        return Some(
+            match j {
+                "nextslide" => "#next",
+                "previousslide" => "#prev",
+                "firstslide" => "#first",
+                "lastslide" => "#last",
+                "endshow" => "#end",
+                _ => return None,
+            }
+            .to_string(),
+        );
+    }
+    let r = util::attr_ns(h, "relationships", "id").and_then(|id| ctx.rels.get(id))?;
+    if action.starts_with("ppaction://hlinksldjump") || (!r.external && r.kind == "slide") {
+        return Some(format!("#part={}", r.target));
+    }
+    r.external.then(|| r.target.clone())
+}
+
+/// Our own marker in a shape's extension list (`urn:myomnidocs:slide`).
+fn own_ext<'a, 'i>(node: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
+    let nv = elements(node).find(|n| n.tag_name().name().starts_with("nv"))?;
+    let ext_lst = child(nv, "nvPr").and_then(|p| child(p, "extLst"))?;
+    children(ext_lst, "ext").filter(|e| attr(*e, "uri") == Some("urn:myomnidocs:slide")).find_map(|e| child(e, name))
+}
+
+fn clip_mime(name: &str) -> &'static str {
+    match name.rsplit('.').next().unwrap_or("").to_ascii_lowercase().as_str() {
+        "mp4" | "m4v" => "video/mp4",
+        "webm" => "video/webm",
+        "ogv" => "video/ogg",
+        "mov" => "video/quicktime",
+        "avi" => "video/x-msvideo",
+        "wmv" => "video/x-ms-wmv",
+        "mp3" => "audio/mpeg",
+        "wav" => "audio/wav",
+        "ogg" | "oga" => "audio/ogg",
+        "m4a" => "audio/mp4",
+        "weba" => "audio/webm",
+        "flac" => "audio/flac",
+        "wma" => "audio/x-ms-wma",
+        "mid" | "midi" => "audio/midi",
+        _ => "application/octet-stream",
+    }
 }
 
 fn ph_name(kind: &str) -> Option<&'static str> {
@@ -981,6 +1031,26 @@ fn read_sp(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>) -> Option<El> {
     } else if ph.is_some() {
         el.text = Some(TextBody::default());
     }
+    // An equation (a formula paragraph).
+    if let Some(m) = child(node, "txBody").and_then(|b| descendant(b, "oMath")) {
+        let latex = docscore::math::omml_to_tex(m);
+        let rpr = m.descendants().find(|n| n.tag_name().name() == "rPr" && attr(*n, "sz").is_some());
+        let size = rpr.and_then(|r| attr_f(r, "sz")).map_or(28.0, |v| v / 100.0);
+        let color = rpr.and_then(|r| descendant(r, "srgbClr")).and_then(|c| attr(c, "val")).map(|v| format!("#{}", v.to_ascii_lowercase())).unwrap_or_default();
+        el.kind = "math".into();
+        el.text = None;
+        el.fill = None;
+        el.line = None;
+        el.math = Some(MathObj { mathml: docscore::math::to_mathml(&latex, true), latex, size, color });
+    }
+    // A zoom (ours): the slide it goes to.
+    if own_ext(node, "zoom").is_some() {
+        if let Some(target) = el.link.take().filter(|l| l.starts_with("#part=")) {
+            el.kind = "zoom".into();
+            el.zoom = Some(target);
+            el.text = None;
+        }
+    }
     Some(el)
 }
 
@@ -1007,6 +1077,24 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
     el.link = link;
     el.placeholder = ph.as_ref().and_then(|p| ph_name(&p.kind)).map(String::from);
     el.src = Some(util::data_url(&bytes, &target));
+    // Sound or video: the clip (the picture is its poster).
+    let nv_pr = elements(node).find(|n| n.tag_name().name() == "nvPicPr").and_then(|n| child(n, "nvPr"));
+    if let Some(file) = nv_pr.and_then(|p| elements(p).find(|n| matches!(n.tag_name().name(), "videoFile" | "audioFile" | "wavAudioFile" | "quickTimeFile"))) {
+        let kind = if matches!(file.tag_name().name(), "videoFile" | "quickTimeFile") { "video" } else { "audio" };
+        let embed = nv_pr.and_then(|p| p.descendants().find(|n| n.tag_name().name() == "media")).and_then(|m| util::attr_ns(m, "relationships", "embed"));
+        let rel = embed.or_else(|| util::attr_ns(file, "relationships", "link")).or_else(|| util::attr_ns(file, "relationships", "embed")).and_then(|id| ctx.rels.get(id)).filter(|r| !r.external).cloned();
+        if let Some(clip) = rel.as_ref().and_then(|r| ctx.zip.bytes(&r.target)) {
+            let own = own_ext(node, "media");
+            let mime = own.and_then(|o| attr(o, "mime")).map(String::from).unwrap_or_else(|| clip_mime(&rel.as_ref().map(|r| r.target.clone()).unwrap_or_default()).to_string());
+            let flag = |k: &str| own.and_then(|o| attr(o, k)).is_some_and(|v| v == "1" || v == "true");
+            // (Our stand-in picture when the clip had none.)
+            let poster = el.src.take().filter(|p| !p.ends_with("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="));
+            el.kind = "media".into();
+            el.src = Some(format!("data:{mime};base64,{}", util::b64_encode(&clip)));
+            el.media = Some(MediaInfo { kind: kind.into(), mime, autoplay: flag("autoplay"), looping: flag("loop"), poster });
+            return Some(el);
+        }
+    }
     if let Some(r) = child(blip_fill, "srcRect") {
         let f = |k: &str| util::round2(attr_f(r, k).unwrap_or(0.0) / 100_000.0);
         let c = Crop { l: f("l"), t: f("t"), r: f("r"), b: f("b") };
@@ -1057,6 +1145,11 @@ fn read_frame(ctx: &mut Ctx, node: Node) -> Option<El> {
         el.chart = Some(chart);
         return Some(el);
     }
+    if uri.ends_with("/diagram") {
+        if let Some(d) = read_diagram(ctx, data, &el) {
+            return Some(d);
+        }
+    }
     // Diagrams, OLE objects and other frames: their fallback picture when there is one.
     if let Some(pic) = descendant(node, "pic") {
         if let Some(mut p) = read_pic(ctx, pic) {
@@ -1068,6 +1161,53 @@ fn read_frame(ctx: &mut Ctx, node: Node) -> Option<El> {
         }
     }
     None
+}
+
+/// A diagram: its outline (data part) and the shapes as laid out (drawing part, relative to the frame).
+fn read_diagram(ctx: &mut Ctx, data: Node, frame: &El) -> Option<El> {
+    let ids = child(data, "relIds")?;
+    let dm = util::attr_ns(ids, "relationships", "dm").and_then(|id| ctx.rels.get(id)).map(|r| r.target.clone());
+    let data_xml = dm.as_ref().and_then(|p| ctx.zip.text(p));
+    let outline = data_xml.as_deref().and_then(diagram::read_data);
+    // The drawing: named by the data part, else the slide's only drawing relationship.
+    let drawing_rel = data_xml.as_deref().and_then(|x| {
+        let doc = util::parse_xml(x).ok()?;
+        let ext = doc.descendants().find(|n| n.tag_name().name() == "dataModelExt")?;
+        attr(ext, "relId").map(String::from)
+    });
+    let drawing = drawing_rel.and_then(|id| ctx.rels.get(&id).map(|r| r.target.clone())).or_else(|| {
+        let all: Vec<&Rel> = ctx.rels.values().filter(|r| r.kind == "diagramDrawing").collect();
+        (all.len() == 1).then(|| all[0].target.clone())
+    });
+    let mut kids = Vec::new();
+    if let Some(path) = drawing {
+        if let Some(xml) = ctx.zip.text(&path) {
+            if let Ok(doc) = util::parse_xml(&xml) {
+                if let Some(tree) = descendant(doc.root_element(), "spTree") {
+                    let saved = std::mem::replace(&mut ctx.rels, util::relationships(ctx.zip, &path));
+                    for n in elements(tree) {
+                        read_node(ctx, n, None, &mut kids);
+                    }
+                    ctx.rels = saved;
+                }
+            }
+        }
+    }
+    if outline.is_none() && kids.is_empty() {
+        return None;
+    }
+    for k in &mut kids {
+        k.walk_mut(&mut |e| {
+            e.x = util::round2(e.x + frame.x);
+            e.y = util::round2(e.y + frame.y);
+            e.id.clear();
+        });
+    }
+    let mut el = frame.clone();
+    el.kind = if outline.is_some() { "diagram".into() } else { "group".into() };
+    el.diagram = outline;
+    el.children = kids;
+    Some(el)
 }
 
 fn table_style_name(ctx: &mut Ctx, id: &str) -> String {
@@ -1500,9 +1640,24 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
             if let Some(bg) = child(part.root, "cSld").and_then(|c| background(&mut ctx, c)) {
                 pres.theme.background = bg;
             }
+            // The master's own drawing (behind the slides that show it).
+            let mut d = decorations(&mut ctx, part.root);
+            for e in &mut d {
+                e.walk_mut(&mut |e| {
+                    e.master = false;
+                    e.locked = false;
+                    e.id.clear();
+                });
+                fix_group_boxes(e);
+            }
+            if !d.is_empty() {
+                pres.master = Some(Master { elements: d });
+            }
         }
     }
 
+    let authors = read_authors(&mut zip, &pres_rels);
+    let mut slide_paths: Vec<String> = Vec::new();
     for (i, (_, path)) in slide_list.iter().enumerate() {
         let Some(text) = zip.text(path) else { continue };
         let Ok(doc) = util::parse_xml(&text) else { continue };
@@ -1535,8 +1690,11 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         }
         // Master and layout decorations.
         let show_master = |n: Node| !matches!(attr(n, "showMasterSp"), Some("0" | "false"));
+        // The first master's drawing is the presentation's (drawn behind); another master's is copied.
+        let own_master = master_path.is_some() && master_path == first_master.as_ref();
+        slide.hide_master = own_master && pres.master.is_some() && (!show_master(root) || layout.is_some_and(|l| !show_master(l.root)));
         if show_master(root) {
-            if let (Some(m), true) = (master, layout.is_none_or(|l| show_master(l.root))) {
+            if let (Some(m), true, false) = (master, layout.is_none_or(|l| show_master(l.root)), own_master) {
                 ctx.rels = m.rels.clone();
                 let mut d = decorations(&mut ctx, m.root);
                 slide.elements.append(&mut d);
@@ -1580,7 +1738,7 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         }
         // Animations.
         if let Some(timing) = child(root, "timing") {
-            for (spid, a) in anim::read(timing) {
+            for (spid, a) in anim::read(timing, (pres.width, pres.height)) {
                 let target = format!("sp{spid}");
                 for e in &mut slide.elements {
                     e.walk_mut(&mut |e| {
@@ -1594,8 +1752,95 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         for e in &mut slide.elements {
             e.walk_mut(&mut |e| e.id.clear());
         }
+        // Comments.
+        if let Some(cp) = rels.values().find(|r| r.kind == "comments" && !r.external).map(|r| r.target.clone()) {
+            if let Some(xml) = ctx.zip.text(&cp) {
+                slide.comments = read_comments(&xml, &authors);
+            }
+        }
+        slide_paths.push(path.clone());
         pres.slides.push(slide);
     }
     pres.assign_ids();
+    // Links to slides: from their parts to their ids.
+    let ids: HashMap<String, String> = slide_paths.iter().cloned().zip(pres.slides.iter().map(|s| s.id.clone())).collect();
+    let fix = |v: &mut Option<String>| {
+        if let Some(part) = v.as_deref().and_then(|l| l.strip_prefix("#part=")) {
+            *v = ids.get(part).map(|id| format!("#slide={id}"));
+        }
+    };
+    let mut fix_el = |e: &mut El| {
+        fix(&mut e.link);
+        fix(&mut e.zoom);
+        if let Some(z) = e.zoom.take() {
+            e.zoom = z.strip_prefix("#slide=").map(String::from);
+        }
+        if e.kind == "zoom" && e.zoom.is_none() {
+            e.kind = "shape".into();
+        }
+    };
+    for slide in &mut pres.slides {
+        for e in &mut slide.elements {
+            e.walk_mut(&mut fix_el);
+        }
+    }
+    if let Some(m) = &mut pres.master {
+        for e in &mut m.elements {
+            e.walk_mut(&mut fix_el);
+        }
+    }
+    // How the show runs, and the editor's guides.
+    if let Some(xml) = util::rel_of_kind(&pres_rels, "presProps").and_then(|p| zip.text(&p)) {
+        if let Ok(doc) = util::parse_xml(&xml) {
+            if let Some(sp) = descendant(doc.root_element(), "showPr") {
+                let on = |k: &str, d: bool| attr(sp, k).map_or(d, |v| v == "1" || v == "true");
+                let show = ShowSettings { looping: on("loop", false), use_timings: on("useTimings", true) };
+                if show != ShowSettings::default() {
+                    pres.show = Some(show);
+                }
+            }
+        }
+    }
+    if let Some(xml) = util::rel_of_kind(&pres_rels, "viewProps").and_then(|p| zip.text(&p)) {
+        if let Ok(doc) = util::parse_xml(&xml) {
+            if let Some(sv) = descendant(doc.root_element(), "slideViewPr") {
+                for g in sv.descendants().filter(|n| n.tag_name().name() == "guide") {
+                    let dir = if attr(g, "orient") == Some("horz") { "h" } else { "v" };
+                    pres.guides.push(Guide { dir: dir.into(), pos: util::round2(attr_f(g, "pos").unwrap_or(0.0) / 8.0) });
+                }
+            }
+        }
+    }
     Ok(pres)
+}
+
+/// The people who wrote comments: id → (name, initials).
+fn read_authors(zip: &mut ZipIn, pres_rels: &HashMap<String, Rel>) -> HashMap<String, (String, String)> {
+    let mut out = HashMap::new();
+    for r in pres_rels.values().filter(|r| matches!(r.kind.as_str(), "commentAuthors" | "authors")) {
+        let Some(xml) = zip.text(&r.target) else { continue };
+        let Ok(doc) = util::parse_xml(&xml) else { continue };
+        for a in doc.descendants().filter(|n| matches!(n.tag_name().name(), "cmAuthor" | "author")) {
+            if let Some(id) = attr(a, "id") {
+                out.insert(id.to_string(), (attr(a, "name").unwrap_or("").to_string(), attr(a, "initials").unwrap_or("").to_string()));
+            }
+        }
+    }
+    out
+}
+
+fn read_comments(xml: &str, authors: &HashMap<String, (String, String)>) -> Vec<Comment> {
+    let Ok(doc) = util::parse_xml(xml) else { return Vec::new() };
+    let mut out = Vec::new();
+    for (i, cm) in doc.root_element().children().filter(|n| n.tag_name().name() == "cm").enumerate() {
+        let (author, initials) = attr(cm, "authorId").and_then(|a| authors.get(a)).cloned().unwrap_or_default();
+        let text = match child(cm, "text") {
+            Some(t) => util::all_text(t),
+            None => cm.descendants().filter(|n| n.tag_name().name() == "p").map(|p| p.descendants().filter(|n| n.tag_name().name() == "t").map(util::all_text).collect::<String>()).collect::<Vec<_>>().join("\n"),
+        };
+        let pos = descendant(cm, "pos");
+        let at = |k: &str| pos.and_then(|p| attr_f(p, k)).map_or(0.0, |v| util::round2(v / 8.0));
+        out.push(Comment { id: format!("c{}", i + 1), author, initials, text, date: attr(cm, "dt").or_else(|| attr(cm, "created")).unwrap_or("").to_string(), x: at("x"), y: at("y") });
+    }
+    out
 }

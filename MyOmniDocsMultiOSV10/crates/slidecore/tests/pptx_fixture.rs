@@ -195,10 +195,11 @@ fn hand_written_pptx_inherits_from_layout_and_master() {
     assert_eq!(cx.line.as_ref().unwrap().dash, "dash");
     assert_eq!(cx.arrow.as_ref().unwrap().head, "triangle");
 
-    // Master decoration, marked and kept out of the slide's own shapes.
-    let band = s.elements.iter().find(|e| e.master).unwrap();
+    // The master's decoration: the presentation's master drawing, not copied onto the slides.
+    let band = &p.master.as_ref().unwrap().elements[0];
     assert_eq!(band.fill.as_ref().and_then(|f| f.main_color()), Some("#00aa00"));
-    assert!(s.elements.iter().filter(|e| e.master).all(|e| e.placeholder.is_none()));
+    assert!(p.master.as_ref().unwrap().elements.iter().all(|e| e.placeholder.is_none() && !e.master));
+    assert!(!s.hide_master);
 
     // Slide 2: hidden, own background, unknown geometry still a shape.
     let s2 = &p.slides[1];

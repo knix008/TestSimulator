@@ -10,6 +10,8 @@ use crate::Workbook;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use super::features;
+#[path = "misc_write.rs"]
+mod misc_write;
 
 const DEFAULT_FONT: &str = "Arial";
 const DEFAULT_SIZE: f64 = 11.0;
@@ -34,6 +36,10 @@ const FUTURE: &[&str] = &[
     "WEIBULL.DIST", "BETA.DIST", "BETA.INV", "BINOM.INV", "CONFIDENCE.NORM", "CONFIDENCE.T", "ERF.PRECISE", "ERFC.PRECISE",
     "STDEVA", "IMAGE", "VALUETOTEXT", "ARRAYTOTEXT", "TOCOL", "TOROW", "WRAPROWS", "WRAPCOLS", "EXPAND", "MAP", "REDUCE",
     "SCAN", "MAKEARRAY", "BYROW", "BYCOL", "ISOMITTED", "DAYS360",
+    // fork A: grouping, regular expressions, smoothing forecasts, web and complex functions.
+    "GROUPBY", "PIVOTBY", "PERCENTOF", "TRIMRANGE", "REGEXTEST", "REGEXEXTRACT", "REGEXREPLACE", "FORECAST.ETS",
+    "FORECAST.ETS.CONFINT", "FORECAST.ETS.SEASONALITY", "FORECAST.ETS.STAT", "ENCODEURL", "FILTERXML", "WEBSERVICE", "IMCOSH",
+    "IMCOT", "IMCSC", "IMCSCH", "IMSEC", "IMSECH", "IMSINH", "IMTAN",
 ];
 const FUTURE_WS: &[&str] = &["FILTER", "SORT"];
 
@@ -63,16 +69,19 @@ pub(crate) fn file_formula(e: &Expr) -> String {
             }
         }
     });
-    if !params.is_empty() {
-        e.walk_mut(&mut |x| {
-            if let Expr::Name(n) = x {
-                if params.contains(&n.to_lowercase()) {
-                    *n = format!("_xlpm.{n}");
-                }
+    e.walk_mut(&mut |x| {
+        if let Expr::Name(n) = x {
+            if params.contains(&n.to_lowercase()) {
+                *n = format!("_xlpm.{n}");
+            } else if crate::eval::is_function(&n.to_ascii_uppercase()) {
+                // A function name passed as a value (GROUPBY(…, SUM)).
+                let up = n.to_ascii_uppercase();
+                let pre = if FUTURE.contains(&up.as_str()) && up != "DAYS360" { "_xlfn." } else { "" };
+                *n = format!("_xleta.{pre}{up}");
             }
-        });
-    }
-    formula::print(&e)
+        }
+    });
+    formula::print_file(&e)
 }
 
 fn argb(color: &str) -> String {
@@ -103,6 +112,9 @@ struct StyleTable {
     borders: Vec<String>,
     xfs: Vec<String>,
     dxfs: Vec<String>,
+    /// Named styles (misc_write): their formats and names; Normal (0) is implicit.
+    style_xfs: Vec<String>,
+    cell_styles: Vec<String>,
 }
 
 fn intern(list: &mut Vec<String>, item: String) -> usize {
@@ -163,13 +175,15 @@ fn font_parts(s: &Style, dxf: bool) -> String {
     if !dxf {
         let _ = write!(f, "<sz val=\"{}\"/>", num(s.size.unwrap_or(DEFAULT_SIZE)));
     }
-    if let Some(c) = &s.color {
+    if let Some(t) = s.color_theme.as_deref().filter(|_| s.color.is_some()).and_then(misc_write::color_attrs) {
+        let _ = write!(f, "<color {t}/>");
+    } else if let Some(c) = &s.color {
         let _ = write!(f, "<color rgb=\"{}\"/>", argb(c));
     } else if !dxf {
         f.push_str("<color theme=\"1\"/>");
     }
     if !dxf {
-        let _ = write!(f, "<name val=\"{}\"/><family val=\"2\"/>", xml_escape(s.font.as_deref().unwrap_or(DEFAULT_FONT)));
+        let _ = write!(f, "<name val=\"{}\"/><family val=\"2\"/>{}", xml_escape(s.font.as_deref().unwrap_or(DEFAULT_FONT)), misc_write::font_scheme(s));
     }
     f
 }
@@ -187,6 +201,8 @@ impl StyleTable {
             borders: vec!["<border><left/><right/><top/><bottom/><diagonal/></border>".into()],
             xfs: Vec::new(),
             dxfs: Vec::new(),
+            style_xfs: Vec::new(),
+            cell_styles: Vec::new(),
         }
     }
 
@@ -209,7 +225,7 @@ impl StyleTable {
         let fill = match &s.fill {
             Some(c) => intern(
                 &mut self.fills,
-                format!("<fill><patternFill patternType=\"solid\"><fgColor rgb=\"{}\"/><bgColor indexed=\"64\"/></patternFill></fill>", argb(c)),
+                format!("<fill><patternFill patternType=\"solid\">{}<bgColor indexed=\"64\"/></patternFill></fill>", misc_write::fill_fg(s, &argb(c))),
             ),
             None => 0,
         };
@@ -326,9 +342,19 @@ impl StyleTable {
         let _ = write!(x, "<fonts count=\"{}\">{}</fonts>", self.fonts.len(), self.fonts.concat());
         let _ = write!(x, "<fills count=\"{}\">{}</fills>", self.fills.len(), self.fills.concat());
         let _ = write!(x, "<borders count=\"{}\">{}</borders>", self.borders.len(), self.borders.concat());
-        x.push_str("<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>");
+        let _ = write!(
+            x,
+            "<cellStyleXfs count=\"{}\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/>{}</cellStyleXfs>",
+            1 + self.style_xfs.len(),
+            self.style_xfs.concat()
+        );
         let _ = write!(x, "<cellXfs count=\"{}\">{}</cellXfs>", self.xfs.len(), self.xfs.concat());
-        x.push_str("<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles>");
+        let _ = write!(
+            x,
+            "<cellStyles count=\"{}\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/>{}</cellStyles>",
+            1 + self.cell_styles.len(),
+            self.cell_styles.concat()
+        );
         let _ = write!(x, "<dxfs count=\"{}\">{}</dxfs>", self.dxfs.len(), self.dxfs.concat());
         x.push_str("<tableStyles count=\"0\" defaultTableStyle=\"TableStyleMedium2\" defaultPivotStyle=\"PivotStyleLight16\"/>");
         x.push_str("</styleSheet>");
@@ -783,11 +809,13 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     for s in &wb.styles.list {
         st.add_xf(s);
     }
+    misc_write::named_styles(&mut st, wb);
     let mut sst = Strings::default();
     let mut wb_rels = Rels::default();
     let mut sheets_xml = String::new();
     let mut defined = String::new();
     let (mut n_drawing, mut n_chart, mut n_image, mut n_comments) = (0usize, 0usize, 0usize, 0usize);
+    let mut n_table = 0usize;
     let mut n_pivot = 0usize;
     let mut caches: Vec<usize> = Vec::new();
     let active = wb.doc.active.min(wb.doc.sheets.len().saturating_sub(1));
@@ -809,7 +837,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         // sheetPr
         let has_filter = sheet.filter.is_some();
         let outline_pr = !sheet.summary_below || !sheet.summary_right;
-        if sheet.color.is_some() || has_filter || outline_pr {
+        if sheet.color.is_some() || has_filter || outline_pr || sheet.page.fit {
             x.push_str("<sheetPr");
             if has_filter && sheet.filter.as_ref().is_some_and(|f| !f.columns.is_empty()) {
                 x.push_str(" filterMode=\"1\"");
@@ -826,6 +854,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     u8::from(sheet.summary_right)
                 );
             }
+            inner.push_str(crate::pagefiles::xlsx_sheet_pr(sheet));
             if inner.is_empty() {
                 x.push_str("/>");
             } else {
@@ -842,6 +871,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
         if !sheet.gridlines {
             x.push_str(" showGridLines=\"0\"");
+        }
+        if sheet.show_formulas {
+            x.push_str(" showFormulas=\"1\"");
         }
         let zoom = (sheet.zoom * 100.0).round() as i64;
         if zoom != 100 && zoom > 0 {
@@ -958,7 +990,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 if let Some(fxml) = tables.get(&(r, c)) {
                     let (t, v) = match &cell.value {
                         Value::Num(n) => ("", format!("<v>{}</v>", num(*n))),
-                        Value::Str(t) => (" t=\"str\"", format!("<v>{}</v>", xml_escape(t))),
+                        Value::Str(t) => (" t=\"str\"", format!("<v>{}</v>", xml_escape(&crate::value::display_text(t)))),
                         Value::Bool(b) => (" t=\"b\"", format!("<v>{}</v>", u8::from(*b))),
                         Value::Err(e) if error_ok(*e) => (" t=\"e\"", format!("<v>{}</v>", e.text())),
                         _ => ("", String::new()),
@@ -976,7 +1008,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     };
                     let (t, v) = match &cell.value {
                         Value::Num(n) => ("", format!("<v>{}</v>", num(*n))),
-                        Value::Str(t) => (" t=\"str\"", format!("<v>{}</v>", xml_escape(t))),
+                        Value::Str(t) => (" t=\"str\"", format!("<v>{}</v>", xml_escape(&crate::value::display_text(t)))),
                         Value::Bool(b) => (" t=\"b\"", format!("<v>{}</v>", u8::from(*b))),
                         Value::Err(e) if error_ok(*e) => (" t=\"e\"", format!("<v>{}</v>", e.text())),
                         _ => ("", String::new()),
@@ -1056,6 +1088,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 xml_escape(&abs_ref(&sheet.name, &f.range))
             );
         }
+        if let Some(m) = &sheet.solver {
+            defined.push_str(&crate::solver::xlsx_names(&sheet.name, si, m));
+        }
         if !sheet.merges.is_empty() {
             let _ = write!(x, "<mergeCells count=\"{}\">", sheet.merges.len());
             for m in &sheet.merges {
@@ -1087,7 +1122,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             }
             x.push_str("</hyperlinks>");
         }
-        x.push_str("<pageMargins left=\"0.7\" right=\"0.7\" top=\"0.75\" bottom=\"0.75\" header=\"0.3\" footer=\"0.3\"/>");
+        x.push_str(&crate::pagefiles::xlsx_page_xml(sheet));
+        defined.push_str(&crate::pagefiles::xlsx_names(si, sheet));
         // Drawing: pictures and charts.
         let images: Vec<(&crate::model::Image, String, Vec<u8>)> = sheet
             .images
@@ -1120,12 +1156,13 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 let e = |v: f64| (v * EMU_PER_PX).round() as i64;
                 let _ = write!(
                     d,
-                    "<xdr:twoCellAnchor editAs=\"oneCell\">{}<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{shape_id}\" name=\"{}\"/>\
+                    "<xdr:twoCellAnchor editAs=\"oneCell\">{}<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{shape_id}\" name=\"{}\"{}/>\
                      <xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"{rid}\"/>\
                      <a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm>\
                      <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>",
                     anchor_xml(sheet, im.x, im.y, im.w, im.h),
                     xml_escape(if im.id.is_empty() { "Picture" } else { &im.id }),
+                    misc_write::descr(&im.extra),
                     e(im.x),
                     e(im.y),
                     e(im.w),
@@ -1137,16 +1174,32 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 shape_id += 1;
                 let series = chart_series(sheet, chart, &wb.styles);
                 let cpath = format!("xl/charts/chart{n_chart}.xml");
-                pkg.part(&cpath, Some(CT_CHART), &chart_xml(chart, &series, &sheet.name))?;
+                let classic = if super::chartx::extended(chart) { super::chartx::classic_xml(sheet, &wb.styles, chart, &series, &sheet.name) } else { chart_xml(chart, &series, &sheet.name) };
+                pkg.part(&cpath, Some(CT_CHART), &classic)?;
                 let rid = drels.add("chart", &format!("../charts/chart{n_chart}.xml"), false);
+                if crate::chartx::is_chartex(&chart.kind) {
+                    // The newer chart part, with the classic one as the fallback.
+                    let xpath = format!("xl/charts/chartEx{n_chart}.xml");
+                    pkg.part(&xpath, Some(super::chartx::CT_CHARTEX), &super::chartx::chartex_xml(sheet, &wb.styles, chart, &series, &sheet.name))?;
+                    let xrid = drels.add(super::chartx::REL_CHARTEX, &format!("../charts/chartEx{n_chart}.xml"), false);
+                    let name = if chart.id.is_empty() { "Chart" } else { &chart.id };
+                    let _ = write!(
+                        d,
+                        "<xdr:twoCellAnchor>{}{}<xdr:clientData/></xdr:twoCellAnchor>",
+                        anchor_xml(sheet, chart.x, chart.y, chart.w.max(50.0), chart.h.max(50.0)),
+                        super::chartx::chartex_frame(&chart.kind, shape_id, name, &xrid, &rid)
+                    );
+                    continue;
+                }
                 let _ = write!(
                     d,
-                    "<xdr:twoCellAnchor>{}<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"{shape_id}\" name=\"{}\"/><xdr:cNvGraphicFramePr/>\
+                    "<xdr:twoCellAnchor>{}<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"{shape_id}\" name=\"{}\"{}/><xdr:cNvGraphicFramePr/>\
                      </xdr:nvGraphicFramePr><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm><a:graphic>\
                      <a:graphicData uri=\"{NS_C}\"><c:chart xmlns:c=\"{NS_C}\" r:id=\"{rid}\"/></a:graphicData></a:graphic></xdr:graphicFrame>\
                      <xdr:clientData/></xdr:twoCellAnchor>",
                     anchor_xml(sheet, chart.x, chart.y, chart.w.max(50.0), chart.h.max(50.0)),
-                    xml_escape(if chart.id.is_empty() { "Chart" } else { &chart.id })
+                    xml_escape(if chart.id.is_empty() { "Chart" } else { &chart.id }),
+                    misc_write::descr(&chart.extra)
                 );
             }
             d.push_str("</xdr:wsDr>");
@@ -1156,10 +1209,16 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             }
         }
         // Notes: comments part + legacy shapes so they show.
-        let notes: Vec<(u32, u32, &crate::model::Note)> =
+        // Threaded comments also get a legacy note; form controls are legacy shapes too.
+        let thread_notes = misc_write::thread_notes(sheet);
+        let mut notes: Vec<(u32, u32, &crate::model::Note)> =
             sheet.cells.iter().filter_map(|(&(r, c), cell)| cell.note.as_ref().map(|n| (r, c, n))).collect();
-        if !notes.is_empty() {
+        notes.extend(thread_notes.iter().map(|(r, c, n)| (*r, *c, n)));
+        notes.sort_by_key(|(r, c, _)| (*r, *c));
+        if !notes.is_empty() || !sheet.misc.controls.is_empty() {
             n_comments += 1;
+        }
+        if !notes.is_empty() {
             let mut authors: Vec<String> = Vec::new();
             let mut list = String::new();
             for (r, c, n) in &notes {
@@ -1175,10 +1234,29 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             let cx = format!("{XML_HEAD}<comments xmlns=\"{NS_MAIN}\"><authors>{auth}</authors><commentList>{list}</commentList></comments>");
             pkg.part(&format!("xl/comments{n_comments}.xml"), Some(CT_COMMENTS), &cx)?;
             rels.add("comments", &format!("../comments{n_comments}.xml"), false);
+        }
+        if !notes.is_empty() || !sheet.misc.controls.is_empty() {
             let vid = rels.add("vmlDrawing", &format!("../drawings/vmlDrawing{n_comments}.vml"), false);
             pkg.defaults.insert("vml".into(), "application/vnd.openxmlformats-officedocument.vmlDrawing".into());
-            pkg.zip.add_text(&format!("xl/drawings/vmlDrawing{n_comments}.vml"), &vml(&notes, n_comments))?;
+            let mut v = vml(&notes, n_comments);
+            v.insert_str(v.len() - "</xml>".len(), &misc_write::control_shapes(sheet, n_comments, notes.len()));
+            pkg.zip.add_text(&format!("xl/drawings/vmlDrawing{n_comments}.vml"), &v)?;
             let _ = write!(x, "<legacyDrawing r:id=\"{vid}\"/>");
+        }
+        misc_write::threaded_part(&mut pkg, &mut rels, sheet, si + 1)?;
+        // Formatted tables: one part each, listed in <tableParts>.
+        if !sheet.tables.is_empty() {
+            let mut ids = Vec::new();
+            for t in &sheet.tables {
+                n_table += 1;
+                pkg.part(&format!("xl/tables/table{n_table}.xml"), Some(super::tables::CT_TABLE), &super::tables::table_xml(t, n_table))?;
+                ids.push(rels.add("table", &format!("../tables/table{n_table}.xml"), false));
+            }
+            let _ = write!(x, "<tableParts count=\"{}\">", ids.len());
+            for id in ids {
+                let _ = write!(x, "<tablePart r:id=\"{id}\"/>");
+            }
+            x.push_str("</tableParts>");
         }
         let ext = features::sparklines_ext(sheet);
         if !ext.is_empty() {
@@ -1233,6 +1311,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     w.push_str("</workbook>");
     pkg.part("xl/workbook.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"), &w)?;
     wb_rels.add("styles", "styles.xml", false);
+    pkg.part("xl/theme/theme1.xml", Some(misc_write::CT_THEME), &misc_write::theme_xml(&crate::misc::theme(&wb.doc)))?;
+    wb_rels.add("theme", "theme/theme1.xml", false);
+    misc_write::persons_part(&mut pkg, &mut wb_rels, wb)?;
     wb_rels.add("sharedStrings", "sharedStrings.xml", false);
     pkg.part("xl/_rels/workbook.xml.rels", None, &wb_rels.xml())?;
     pkg.part("xl/styles.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"), &st.xml())?;
@@ -1240,13 +1321,15 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let core = format!(
         "{XML_HEAD}<cp:coreProperties xmlns:cp=\"http://schemas.openxmlformats.org/package/2006/metadata/core-properties\" \
          xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\" xmlns:dcmitype=\"http://purl.org/dc/dcmitype/\" \
-         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>{}</dc:title><dc:creator>{}</dc:creator></cp:coreProperties>",
+         xmlns:xsi=\"http://www.w3.org/2001/XMLSchema-instance\"><dc:title>{}</dc:title><dc:creator>{}</dc:creator>{}</cp:coreProperties>",
         xml_escape(&wb.doc.props.title),
-        xml_escape(&wb.doc.props.author)
+        xml_escape(&wb.doc.props.author),
+        misc_write::core_extra(wb)
     );
     pkg.part("docProps/core.xml", Some("application/vnd.openxmlformats-package.core-properties+xml"), &core)?;
     let app = format!(
-        "{XML_HEAD}<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>MyOmniDocs</Application></Properties>"
+        "{XML_HEAD}<Properties xmlns=\"http://schemas.openxmlformats.org/officeDocument/2006/extended-properties\"><Application>MyOmniDocs</Application>{}</Properties>",
+        misc_write::app_extra(wb)
     );
     pkg.part("docProps/app.xml", Some("application/vnd.openxmlformats-officedocument.extended-properties+xml"), &app)?;
     let mut root = Rels::default();

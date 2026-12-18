@@ -40,10 +40,18 @@ fn to_value<T: serde::Serialize>(value: T) -> Result<Value, String> {
 /// - `templates {lang}` → list;  `template {id, lang}` → document
 /// - `formats` → list;  `new` → an empty document
 /// - `citations {sources, style, fields, source?}` → citation texts, bibliography, a new tag
+/// - `import {name, data, password}`: an encrypted file opens with its password
+/// - mail merge: `mergeData {name, data, sheet?}` → fields, records, sheets; `merge {doc}` → the merged
+///   document; `mergeEach {doc}` → {docs, names}; `mergeLayouts` → envelope and label sizes;
+///   `envelope {id, returnAddress, lines, mailMerge}`, `labels {id, lines, mailMerge}` → documents
+/// - `compare` / `combine {original, revised, author, date}` → a document with tracked changes
+/// - `protect {protection, mode, password}` → protection; `checkProtection {protection, password}` → bool
+/// - `readability {doc}`, `accessibility {doc}`, `inspect {doc}`, `clean {doc, parts}`
+/// - `qrCode {text, level}`, `barcode {text, kind}` → SVG
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     match method {
         "detect" => to_value(crate::detect(arg_str(args, "name")?, &arg_bytes(args)?)),
-        "import" => to_value(crate::import(arg_str(args, "name")?, &arg_bytes(args)?)?),
+        "import" => to_value(crate::import_with_password(arg_str(args, "name")?, &arg_bytes(args)?, args.get("password").and_then(Value::as_str).unwrap_or(""))?),
         "export" => {
             let bytes = crate::export(&arg_doc(args)?, arg_str(args, "format")?)?;
             Ok(Value::String(b64().encode(bytes)))
@@ -91,6 +99,67 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let doc = crate::import::markdown::read(arg_str(args, "text")?);
             Ok(Value::String(crate::export::html::write(&crate::export::number_captions(&doc), false)))
         }
+        "mergeData" => to_value(crate::merge::read_data(arg_str(args, "name")?, &arg_bytes(args)?, args.get("sheet").and_then(Value::as_str).filter(|s| !s.is_empty()))?),
+        "merge" => to_value(crate::merge::merge(&arg_doc(args)?)?),
+        "mergeEach" => {
+            let doc = arg_doc(args)?;
+            Ok(json!({ "docs": crate::merge::merge_each(&doc)?, "names": crate::merge::record_names(&doc) }))
+        }
+        "mergeValues" => {
+            // The preview of the record at `position` among the records that take part:
+            // { active: [record indices], record, values: { field code: text } }.
+            let mm: model::MailMerge = serde_json::from_value(args.get("mailMerge").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            let active = crate::merge::active_records(&mm);
+            let position = (args.get("position").and_then(Value::as_u64).unwrap_or(0) as usize).min(active.len().saturating_sub(1));
+            let record = active.get(position).copied();
+            let fields: Vec<String> = serde_json::from_value(args.get("fields").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            let values: serde_json::Map<String, Value> = fields
+                .into_iter()
+                .map(|f| {
+                    let text = record.map(|r| crate::merge::preview(&mm, r, &f)).unwrap_or_default();
+                    (f, Value::String(text))
+                })
+                .collect();
+            Ok(json!({ "active": active, "position": position, "record": record, "values": values }))
+        }
+        "mergeLayouts" => {
+            let envelopes: Vec<Value> = crate::merge::ENVELOPES.iter().map(|(id, w, h)| json!({ "id": id, "width": w, "height": h })).collect();
+            let labels: Vec<Value> = crate::merge::LABEL_SHEETS.iter().map(|s| json!({ "id": s.id, "paper": [s.paper.0, s.paper.1], "columns": s.columns, "rows": s.rows, "label": [s.label.0, s.label.1] })).collect();
+            Ok(json!({ "envelopes": envelopes, "labels": labels }))
+        }
+        "envelope" | "labels" => {
+            let lines: Vec<Vec<String>> = serde_json::from_value(args.get("lines").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            let mm: model::MailMerge = serde_json::from_value(args.get("mailMerge").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            let id = arg_str(args, "id")?;
+            to_value(if method == "envelope" { crate::merge::envelope(id, args.get("returnAddress").and_then(Value::as_str).unwrap_or(""), &lines, mm) } else { crate::merge::labels(id, &lines, mm) })
+        }
+        "compare" | "combine" => {
+            let doc = |name: &str| -> Result<Document, String> { serde_json::from_value(args.get(name).cloned().ok_or(format!("missing argument: {name}"))?).map_err(|e| format!("bad document: {e}")) };
+            let (original, revised) = (doc("original")?, doc("revised")?);
+            let author = args.get("author").and_then(Value::as_str).unwrap_or("");
+            let date = args.get("date").and_then(Value::as_str).unwrap_or("");
+            to_value(if method == "compare" { crate::compare::compare(&original, &revised, author, date) } else { crate::compare::combine(&original, &revised, author, date) })
+        }
+        "protect" => {
+            let current: model::Protection = serde_json::from_value(args.get("protection").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            to_value(crate::crypt::protect(&current, args.get("mode").and_then(Value::as_str).unwrap_or(""), args.get("password").and_then(Value::as_str).unwrap_or(""))?)
+        }
+        "checkProtection" => {
+            let current: model::Protection = serde_json::from_value(args.get("protection").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            Ok(json!(crate::crypt::check_protection(&current, args.get("password").and_then(Value::as_str).unwrap_or(""))))
+        }
+        "readability" => to_value(crate::inspect::readability(&arg_doc(args)?)),
+        "accessibility" => to_value(crate::inspect::accessibility(&arg_doc(args)?)),
+        "inspect" => to_value(crate::inspect::inspect(&arg_doc(args)?)),
+        "clean" => {
+            let parts: Vec<String> = serde_json::from_value(args.get("parts").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            to_value(crate::inspect::clean(arg_doc(args)?, &parts))
+        }
+        "qrCode" => {
+            let level = args.get("level").and_then(Value::as_str).and_then(|l| l.chars().next()).unwrap_or('M');
+            crate::codes::qr_svg(arg_str(args, "text")?, level).map(Value::String).ok_or_else(|| "TEXT_TOO_LONG".to_string())
+        }
+        "barcode" => crate::codes::barcode_svg(arg_str(args, "text")?, args.get("kind").and_then(Value::as_str).unwrap_or("code128")).map(Value::String).ok_or_else(|| "BAD_BARCODE_TEXT".to_string()),
         other => Err(format!("unknown method: {other}")),
     }
 }

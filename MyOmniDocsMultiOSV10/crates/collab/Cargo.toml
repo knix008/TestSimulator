@@ -1,0 +1,18 @@
+[package]
+name = "collab"
+description = "MyOmniDocs co-editing: a sequence CRDT for the word processor's text, and the session server that orders every editor's changes"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[features]
+# The session server (WebSocket over TCP): the desktop host and the test tool use it; the web build does not.
+server = ["dep:tungstenite"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"], optional = true }
+
+[dev-dependencies]
+tungstenite = { version = "0.24", default-features = false, features = ["handshake"] }

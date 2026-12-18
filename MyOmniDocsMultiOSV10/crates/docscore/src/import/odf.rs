@@ -17,6 +17,7 @@ struct OdfStyle {
     space_after: Option<f32>,
     line_height: Option<f32>,
     break_before: bool,
+    column_before: bool,
     shading: String,
     border: String,
     list_style: Option<String>,
@@ -30,6 +31,8 @@ struct ListLevel {
 }
 
 struct Ctx {
+    /// The paragraph read last starts a new column.
+    column_break: bool,
     zip: ZipIn,
     styles: HashMap<String, OdfStyle>,
     lists: HashMap<String, HashMap<u8, ListLevel>>,
@@ -84,7 +87,7 @@ impl Ctx {
 fn load(bytes: &[u8]) -> util::Result<(Ctx, String)> {
     let mut zip = ZipIn::open(bytes)?;
     let content = zip.text("content.xml").ok_or("content.xml is missing")?;
-    let mut ctx = Ctx { zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, open_comment: None, graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0) };
+    let mut ctx = Ctx { column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, open_comment: None, graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0) };
     if let Some(styles) = ctx.zip.text("styles.xml") {
         if let Ok(xml) = util::parse_xml(&styles) {
             read_styles(&mut ctx, xml.root_element());
@@ -130,6 +133,7 @@ pub fn read_text(bytes: &[u8]) -> util::Result<Document> {
     }
     let blocks = read_blocks(&mut ctx, text, None);
     ctx.doc.blocks = blocks;
+    ctx.doc.keep_chain_names();
     Ok(ctx.doc)
 }
 
@@ -270,6 +274,7 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
             def.space_after = attr(para, "margin-bottom").and_then(util::parse_length).map(tenth);
             def.line_height = attr(para, "line-height").and_then(|v| v.strip_suffix('%')).and_then(|v| v.parse::<f32>().ok()).map(|p| p / 100.0);
             def.break_before = attr(para, "break-before") == Some("page");
+            def.column_before = attr(para, "break-before") == Some("column");
             def.shading = util::normalize_color(attr(para, "background-color").unwrap_or(""));
             def.border = attr(para, "border").or_else(|| attr(para, "border-bottom")).filter(|b| *b != "none").unwrap_or("").to_string();
         }
@@ -365,6 +370,7 @@ fn style(ctx: &Ctx, name: &str) -> OdfStyle {
             out.list_style = def.list_style.clone();
         }
         out.break_before |= def.break_before;
+        out.column_before |= def.column_before;
         if out.border.is_empty() {
             out.border = def.border.clone();
         }
@@ -390,6 +396,12 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
         match node.tag_name().name() {
             "p" | "h" => {
                 let mut para = paragraph(ctx, node);
+                if std::mem::take(&mut ctx.column_break) {
+                    blocks.push(Block::ColumnBreak);
+                    if para.inlines.is_empty() {
+                        continue;
+                    }
+                }
                 let joins = ctx.line_joins.take();
                 // Tables the text goes around (in frames anchored in this paragraph) come before it; a
                 // paragraph that only held them goes.
@@ -501,6 +513,7 @@ fn paragraph(ctx: &mut Ctx, node: Node) -> Paragraph {
         para.line_height = def.line_height;
     }
     para.page_break_before = def.break_before;
+    ctx.column_break = def.column_before;
     para.shading = def.shading;
     para.border = def.border;
     let mut inlines = Vec::new();
@@ -568,6 +581,37 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             "tab" => out.push(Inline::Tab),
             "line-break" => out.push(Inline::Break),
             "page-number" => out.push(Inline::Field { field: "page".into() }),
+            "database-display" => {
+                if let Some(name) = attr(node, "column-name").filter(|n| !n.is_empty()) {
+                    out.push(Inline::Field { field: format!("merge:{name}") });
+                }
+            }
+            "database-next" => out.push(Inline::Field { field: "mergenext".into() }),
+            "database-row-number" => out.push(Inline::Field { field: "mergerec".into() }),
+            "conditional-text" => {
+                // ooow:[.Field] == "value": a merge condition; anything else shows its current text.
+                let condition = attr(node, "condition").unwrap_or("");
+                let parsed = condition.split_once("[.").and_then(|(_, rest)| rest.split_once(']')).map(|(field, rest)| {
+                    let rest = rest.trim();
+                    let op = ["==", "!=", "<=", ">=", "<", ">"].into_iter().find(|o| rest.starts_with(o)).unwrap_or("==");
+                    let value = rest[op.len()..].trim().trim_matches('"').to_string();
+                    let op = match op {
+                        "==" => "=",
+                        "!=" => "<>",
+                        other => other,
+                    };
+                    let (op, value) = match (op, value.is_empty()) {
+                        ("=", true) => ("empty", String::new()),
+                        ("<>", true) => ("notEmpty", String::new()),
+                        (op, _) => (op, value),
+                    };
+                    crate::merge::IfField { field: field.to_string(), op: op.into(), value, then: attr(node, "string-value-if-true").unwrap_or("").into(), otherwise: attr(node, "string-value-if-false").unwrap_or("").into() }
+                });
+                match parsed {
+                    Some(f) => out.push(Inline::Field { field: f.code() }),
+                    None => out.push(Inline::text(&node.text().unwrap_or("").to_string())),
+                }
+            }
             "page-count" => out.push(Inline::Field { field: "pages".into() }),
             "date" => out.push(Inline::Field { field: "date".into() }),
             "time" => out.push(Inline::Field { field: "time".into() }),
@@ -613,6 +657,11 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                     push_text(out, &removed, &m);
                 }
             }
+            "frame" | "g" if graphic_object(ctx, node).is_some() => {
+                if let Some(inline) = graphic_object(ctx, node) {
+                    out.push(inline);
+                }
+            }
             "frame" => {
                 if let Some(inline) = child(node, "object").and_then(|object| formula(ctx, node, object)) {
                     out.push(inline);
@@ -642,7 +691,7 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                             table.align = place.align.clone();
                         }
                         ctx.floating.push(table);
-                    } else if !kids.is_empty() && kids.iter().all(plain) {
+                    } else if kids.iter().all(plain) {
                         out.push(text_box_shape(ctx, node, &kids));
                     } else {
                         read_inlines(ctx, text_box, marks, out);
@@ -654,6 +703,72 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             _ => read_inlines(ctx, node, marks, out),
         }
     }
+}
+
+/// A chart, diagram or drawing kept as data: a frame or group with MyOmniDocs's data, a frame with a
+/// chart object, or a group of plain lines, paths and outlines.
+fn graphic_object(ctx: &mut Ctx, node: Node) -> Option<Inline> {
+    use crate::graphics;
+    let group = node.tag_name().name() == "g";
+    let graphic = match graphics::read_odf_data(node) {
+        Some(g) => g,
+        None if group => Graphic { kind: "drawing".into(), data: graphics::read_drawing_odf(node)? },
+        None => {
+            let href = attr(child(node, "object")?, "href")?;
+            let path = href.trim_start_matches("./").trim_end_matches('/');
+            let xml = ctx.zip.text(&format!("{path}/content.xml"))?;
+            if !xml.contains("chart:chart") {
+                return None;
+            }
+            Graphic { kind: "chart".into(), data: (graphics::hooks()?.read_chart_object)(&xml)? }
+        }
+    };
+    let mut image = match child(node, "image").and_then(|image| picture(ctx, node, image)) {
+        Some(Inline::Image(image)) => image,
+        _ => {
+            let len = |name: &str| attr(node, name).and_then(util::parse_length).map(tenth);
+            let mut image = Image { alt: child(node, "desc").and_then(|d| d.text()).unwrap_or("").to_string(), ..Default::default() };
+            image.width = len("width").unwrap_or(0.0);
+            image.height = len("height").unwrap_or(0.0);
+            if group {
+                let own = |name: &str| node.attribute((graphics::NS_OMD, name)).and_then(|v| v.parse::<f32>().ok());
+                let (_, b) = graphics::strokes(&graphic.data);
+                image.width = own("width").unwrap_or((b[2] - b[0]) as f32);
+                image.height = own("height").unwrap_or((b[3] - b[1]) as f32);
+            }
+            let place = place_of(ctx, node);
+            image.set_placement(&place.wrap, &place.align);
+            if !place.is_inline() {
+                // A group's members carry its offset.
+                let first = node.children().find(|n| n.is_element());
+                let at = |name: &str| first.and_then(|f| attr(f, name).or_else(|| attr(f, &format!("{name}1")))).and_then(util::parse_length).map(tenth);
+                image.x = if group { at("x").unwrap_or(0.0) } else { place.x };
+                image.y = if group { at("y").unwrap_or(0.0) } else { place.y };
+                image.dist = place.dist;
+                if group {
+                    // (The first member's offset includes its own place in the drawing.)
+                    let (list, b) = graphics::strokes(&graphic.data);
+                    if let Some(s) = list.first() {
+                        let sx = image.width as f64 / (b[2] - b[0]).max(1.0);
+                        let sy = image.height as f64 / (b[3] - b[1]).max(1.0);
+                        let mx = s.points.iter().map(|p| p.0).fold(f64::MAX, f64::min);
+                        let my = s.points.iter().map(|p| p.1).fold(f64::MAX, f64::min);
+                        image.x = tenth(image.x - ((mx - b[0]) * sx) as f32);
+                        image.y = tenth(image.y - ((my - b[1]) * sy) as f32);
+                    }
+                    if !matches!(place.wrap.as_str(), "behind" | "front") {
+                        image.x = 0.0;
+                    }
+                }
+            }
+            image
+        }
+    };
+    if image.src.is_empty() {
+        image.src = graphics::picture_for(&graphic);
+    }
+    image.graphic = Some(graphic);
+    Some(Inline::Image(image))
 }
 
 fn picture(ctx: &mut Ctx, frame: Node, image: Node) -> Option<Inline> {
@@ -807,7 +922,7 @@ fn in_name_order<'a, 'i>(parent: Node<'a, 'i>) -> Vec<Node<'a, 'i>> {
 
 /// The number in the name MyOmniDocs gives an object ("Shape 12", "Equation 3 (display)").
 fn object_number(node: Node) -> Option<u32> {
-    if !matches!(node.tag_name().name(), "frame" | "custom-shape" | "line" | "rect" | "ellipse") {
+    if !matches!(node.tag_name().name(), "frame" | "g" | "custom-shape" | "line" | "rect" | "ellipse") {
         return None;
     }
     let name = attr(node, "name")?;
@@ -870,7 +985,10 @@ fn plain_text(paragraphs: &[Node]) -> String {
 fn text_box_shape(ctx: &Ctx, frame: Node, paragraphs: &[Node]) -> Inline {
     let len = |name: &str| attr(frame, name).and_then(util::parse_length).map(tenth).unwrap_or(0.0);
     let (fill, stroke, stroke_width) = fill_and_line(ctx, frame, true);
-    Inline::Shape(Shape { kind: "textbox".into(), width: len("width"), height: len("height"), fill, stroke, stroke_width, text: plain_text(paragraphs), float: String::new(), place: place_of(ctx, frame) })
+    // Linked text boxes: the frame's name and the name of the frame its text runs on into.
+    let next = child(frame, "text-box").and_then(|t| attr(t, "chain-next-name")).unwrap_or("").to_string();
+    let name = attr(frame, "name").unwrap_or("").to_string();
+    Inline::Shape(Shape { kind: "textbox".into(), width: len("width"), height: len("height"), fill, stroke, stroke_width, text: plain_text(paragraphs), float: String::new(), place: place_of(ctx, frame), name, next, ..Default::default() })
 }
 
 /// A drawn shape: its kind from its geometry.
@@ -900,7 +1018,7 @@ fn drawn_shape(ctx: &Ctx, node: Node) -> Inline {
             (kind, len("width"), len("height"))
         }
     };
-    Inline::Shape(Shape { kind: kind.into(), width, height, fill, stroke, stroke_width, text: plain_text(&paragraphs), float: String::new(), place: place_of(ctx, node) })
+    Inline::Shape(Shape { kind: kind.into(), width, height, fill, stroke, stroke_width, text: plain_text(&paragraphs), float: String::new(), place: place_of(ctx, node), ..Default::default() })
 }
 
 fn read_table(ctx: &mut Ctx, node: Node) -> Table {

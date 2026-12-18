@@ -1,6 +1,7 @@
 //! Recursive-descent parser: text (without the leading `=`) → [`Expr`].
 
 use super::lexer::{lex, Tok};
+use super::structured::parse_spec;
 use super::{BinOp, CRef, Expr, RefExpr};
 use crate::addr::{col_index, MAX_ROWS};
 use crate::value::ErrKind;
@@ -288,6 +289,7 @@ impl Parser {
                 }
             }
             Tok::LBrace => self.array(),
+            Tok::Struct(inner) => Ok(Expr::Table(Box::new(parse_spec(None, &inner)?))),
             Tok::Quoted(name) => {
                 if !matches!(self.next(), Some(Tok::Bang)) {
                     return Err("expected ! after sheet name".into());
@@ -303,6 +305,10 @@ impl Parser {
                 if matches!(self.peek(), Some(Tok::Bang)) {
                     self.pos += 1;
                     return self.after_sheet(s);
+                }
+                if let Some(Tok::Struct(inner)) = self.peek().cloned() {
+                    self.pos += 1;
+                    return Ok(Expr::Table(Box::new(parse_spec(Some(s), &inner)?)));
                 }
                 self.reference(None, &s)
             }
@@ -350,7 +356,38 @@ impl Parser {
         Some(end)
     }
 
+    /// `A1:.B9`, `A1.:B9`, `A1.:.B9`: a range without its empty trailing / leading / outer cells,
+    /// read as TRIMRANGE(range, mode, mode).
+    fn trimmed_range(&mut self, sheet: &Option<String>, s: &str) -> Option<Result<Expr, String>> {
+        if !matches!(self.peek(), Some(Tok::Colon)) {
+            return None;
+        }
+        let start = s.strip_suffix('.').filter(|t| !t.is_empty());
+        let end = match self.peek_at(1) {
+            Some(Tok::Ident(e)) => e.strip_prefix('.').filter(|t| !t.is_empty()).map(String::from),
+            _ => None,
+        };
+        let mode = u8::from(start.is_some()) + 2 * u8::from(end.is_some());
+        if mode == 0 {
+            return None;
+        }
+        if let Some(e) = end {
+            self.toks[self.pos + 1] = Tok::Ident(e);
+        }
+        Some(match self.reference(sheet.clone(), start.unwrap_or(s)) {
+            Ok(r @ Expr::Ref(RefExpr { b: Some(_), .. })) => {
+                let m = Expr::Num(mode.into());
+                Ok(Expr::Func("TRIMRANGE".into(), vec![r, m.clone(), m]))
+            }
+            Ok(_) => Err("bad trimmed range".into()),
+            Err(e) => Err(e),
+        })
+    }
+
     fn reference(&mut self, sheet: Option<String>, s: &str) -> Result<Expr, String> {
+        if let Some(r) = self.trimmed_range(&sheet, s) {
+            return r;
+        }
         if let Some(a) = cell_pattern(s) {
             let b = self.range_end(&sheet, cell_pattern);
             return Ok(Expr::Ref(RefExpr { sheet, a, b, invalid: false }));

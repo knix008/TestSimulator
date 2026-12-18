@@ -4,9 +4,11 @@ pub mod adjust;
 mod lexer;
 mod parser;
 mod print;
+pub mod structured;
 
 pub use parser::parse;
-pub use print::{print, print_ref, sheet_prefix as print_sheet_prefix};
+pub use print::{print, print_file, print_ref, sheet_prefix as print_sheet_prefix};
+pub use structured::{TableArea, TableRef};
 
 use crate::value::ErrKind;
 
@@ -91,6 +93,8 @@ pub enum Expr {
     Array(Vec<Vec<Expr>>),
     /// An omitted argument (`IF(A1,,2)`).
     Missing,
+    /// A structured reference to a formatted table.
+    Table(Box<TableRef>),
 }
 
 impl Expr {
@@ -98,6 +102,11 @@ impl Expr {
     pub fn refs_mut(&mut self, f: &mut dyn FnMut(&mut RefExpr)) {
         match self {
             Expr::Ref(r) | Expr::Spill(r) => f(r),
+            Expr::Table(t) => {
+                if let Some(r) = &mut t.bound {
+                    f(r)
+                }
+            }
             Expr::Func(_, args) => args.iter_mut().for_each(|a| a.refs_mut(f)),
             Expr::Call(callee, args) => {
                 callee.refs_mut(f);
@@ -117,6 +126,11 @@ impl Expr {
         match self {
             Expr::Ref(r) => f(r, false),
             Expr::Spill(r) => f(r, true),
+            Expr::Table(t) => {
+                if let Some(r) = &t.bound {
+                    f(r, false)
+                }
+            }
             Expr::Func(_, args) => args.iter().for_each(|a| a.refs(f)),
             Expr::Call(callee, args) => {
                 callee.refs(f);

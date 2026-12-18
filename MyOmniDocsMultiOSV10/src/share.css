@@ -1,0 +1,146 @@
+/* The extras: the message bar, the assistant panel (AI · participants and chat · named versions),
+   the macro editor, the cloud file browser, the Cloud card, the quick-access macro buttons and the
+   co-editing presence marks. */
+
+/* ── the message bar (macros of an opened file) */
+#message-bar { flex: none; display: flex; flex-direction: column; background: color-mix(in srgb, #f5c400 16%, var(--panel)); border-bottom: 1px solid var(--border); }
+#message-bar[hidden] { display: none; }
+#message-bar .message-row { display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 6px 3px 12px; }
+#message-bar .message-row + .message-row { border-top: 1px solid var(--border); }
+#message-bar .message-row > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#message-bar .small-button { height: 26px; }
+#message-bar .window-button { width: 28px; height: 26px; }
+
+/* ── the document row: the editors and the assistant panel beside them */
+#doc-row { flex: 1; display: flex; min-height: 0; min-width: 0; }
+#doc-row > #doc-host { flex: 1; }
+#assist-panel { flex: none; width: 320px; border-left: 1px solid var(--border); background: var(--panel); }
+#assist-panel[hidden] { display: none; }
+#assist-panel > .panel-title { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
+#assist-panel > .panel-title > .panel-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+#assist-panel .tab-badge { position: absolute; top: -2px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: #fff; font-size: 10px; line-height: 14px; text-align: center; }
+.assist-body { display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+.assist-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 12px; text-align: center; color: var(--muted); }
+.assist-empty > .icon { width: 32px; height: 32px; }
+.assist-empty p { margin: 0; }
+.assist-ai, .assist-people, .assist-versions { display: flex; flex-direction: column; gap: 8px; min-height: 0; }
+.assist-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.assist-server { display: inline-flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); }
+.assist-server > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assist-prompt { width: 100%; min-height: 64px; resize: vertical; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface, var(--bg)); }
+.assist-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 4px; }
+.assist-actions .small-button { justify-content: flex-start; height: 28px; min-width: 0; }
+.assist-actions .small-button > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.assist-choice { display: inline-flex; align-items: center; gap: 6px; flex: 1; min-width: 0; }
+.assist-choice select { flex: 1; min-width: 0; }
+.assist-title { font-weight: 600; padding-top: 4px; border-top: 1px solid var(--border); }
+.assist-busy { color: var(--accent); font-weight: 400; }
+.assist-answer { flex: 1 1 auto; min-height: 80px; max-height: 46vh; overflow: auto; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface, var(--bg)); white-space: pre-wrap; user-select: text; -webkit-user-select: text; line-height: 1.45; }
+.assist-answer .link-button { padding: 0 2px; }
+.assist-error { display: flex; gap: 6px; margin: 0; color: var(--danger); }
+.assist-buttons { display: flex; flex-wrap: wrap; gap: 4px; }
+.assist-buttons .small-button { height: 28px; }
+.assist-head { display: flex; align-items: center; gap: 6px; font-weight: 600; margin-top: 4px; }
+.assist-session { display: flex; flex-direction: column; gap: 6px; padding: 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface, var(--bg)); }
+.assist-session code { user-select: text; -webkit-user-select: text; word-break: break-all; }
+.peer-list, .chat-list, .version-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.peer { display: flex; align-items: center; gap: 8px; min-height: 26px; padding: 0 4px; }
+.peer-dot { width: 10px; height: 10px; border-radius: 50%; flex: none; }
+.chat-list { min-height: 90px; max-height: 32vh; overflow: auto; padding: 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--surface, var(--bg)); }
+.chat-line { display: flex; gap: 6px; user-select: text; -webkit-user-select: text; }
+.chat-name { font-weight: 600; flex: none; }
+.chat-text { min-width: 0; overflow-wrap: anywhere; }
+.chat-form { display: flex; gap: 4px; }
+.chat-form input { flex: 1; min-width: 0; height: 28px; }
+.chat-form .small-button { height: 28px; }
+.version-row { display: flex; flex-direction: column; gap: 4px; padding: 6px; border: 1px solid var(--border); border-radius: 6px; }
+.version-text { display: flex; flex-direction: column; min-width: 0; }
+.version-text b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.version-buttons { display: flex; gap: 4px; }
+.version-buttons .small-button { height: 26px; }
+
+/* ── co-editing: where the others are */
+#presence-layer { position: fixed; inset: 0; pointer-events: none; z-index: 40; }
+.presence-mark { position: fixed; border: 2px solid var(--peer, #e5484d); border-radius: 2px; box-sizing: border-box; }
+.presence-mark.caret { width: 2px; border-width: 0 0 0 2px; }
+.presence-name { position: absolute; left: -2px; top: -16px; padding: 0 4px; border-radius: 3px; background: var(--peer, #e5484d); color: #fff; font-size: 10px; line-height: 15px; white-space: nowrap; }
+
+/* ── quick-access macro buttons on the tool bar */
+.qat-group { display: inline-flex; align-items: center; }
+
+/* ── the macro editor */
+.macro-editor-dialog .popup-body { padding: 0; overflow: hidden; display: flex; }
+.macro-editor { flex: 1; display: grid; grid-template-columns: 220px minmax(0, 1fr); min-height: 0; height: 100%; }
+.macro-side { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid var(--border); background: var(--panel); }
+.macro-side-tools { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 8px; border-bottom: 1px solid var(--border); }
+.macro-side-tools .small-button { height: 28px; justify-content: center; }
+.macro-list { list-style: none; margin: 0; padding: 4px; overflow: auto; flex: 1; }
+.macro-item { display: flex; align-items: center; gap: 6px; width: 100%; height: 28px; padding: 0 8px; border: 0; border-radius: 6px; background: none; cursor: pointer; text-align: left; }
+.macro-item:hover { background: var(--hover); }
+.macro-item.active { background: var(--soft-accent, var(--hover)); box-shadow: inset 2px 0 0 var(--accent); }
+.macro-item > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.macro-item kbd { font-size: 0.8em; color: var(--muted); }
+.macro-empty { padding: 8px; }
+.macro-main { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.macro-fields { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1.2fr) minmax(0, 1fr) auto; gap: 6px; padding: 8px; border-bottom: 1px solid var(--border); align-items: center; }
+.macro-field { display: flex; align-items: center; gap: 6px; min-width: 0; height: 28px; }
+.macro-field input[type="text"], .macro-field select { flex: 1; min-width: 0; height: 28px; }
+.macro-toolbar { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); }
+.macro-toolbar .small-button { height: 28px; }
+.macro-status { color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.macro-code { flex: 1; display: flex; min-height: 0; font: 13px/20px Consolas, "Cascadia Mono", "D2Coding", monospace; background: var(--surface, var(--bg)); }
+.macro-gutter { flex: none; width: 44px; overflow: hidden; padding: 6px 6px 6px 0; text-align: right; color: var(--muted); border-right: 1px solid var(--border); user-select: none; }
+.macro-gutter .gl { height: 20px; }
+.macro-gutter .gl-run { color: #fff; background: var(--accent); }
+.macro-gutter .gl-error { color: #fff; background: var(--danger); }
+.macro-area { position: relative; flex: 1; min-width: 0; }
+.macro-highlight, .macro-text { position: absolute; inset: 0; margin: 0; padding: 6px 8px; font: inherit; white-space: pre; overflow: auto; tab-size: 2; border: 0; }
+.macro-highlight { pointer-events: none; color: var(--text); scrollbar-width: none; }
+.macro-highlight::-webkit-scrollbar { display: none; }
+.macro-text { resize: none; background: transparent; color: transparent; caret-color: var(--text); outline: none; }
+.macro-highlight .ml { min-height: 20px; }
+.macro-highlight .ml-run { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.macro-highlight .ml-error { background: color-mix(in srgb, var(--danger) 22%, transparent); }
+.macro-highlight .tk-comment { color: #6a9955; font-style: italic; }
+.macro-highlight .tk-string { color: #c2410c; }
+.macro-highlight .tk-number { color: #0e7490; }
+.macro-highlight .tk-keyword { color: #7c3aed; font-weight: 600; }
+.macro-highlight .tk-model { color: #2563eb; }
+.macro-output { flex: none; height: 96px; overflow: auto; padding: 6px 8px; border-top: 1px solid var(--border); font: 12px/18px Consolas, "Cascadia Mono", monospace; white-space: pre-wrap; user-select: text; -webkit-user-select: text; }
+.macro-output .error { color: var(--danger); }
+
+/* ── the cloud file browser */
+.cloud-dialog .popup-body { padding: 0; overflow: hidden; display: flex; }
+.cloud-browser { flex: 1; display: grid; grid-template-columns: 200px minmax(0, 1fr); min-height: 0; height: 100%; }
+.cloud-drives { list-style: none; margin: 0; padding: 6px; overflow: auto; border-right: 1px solid var(--border); background: var(--panel); }
+.cloud-drive, .cloud-item { display: flex; align-items: center; gap: 8px; width: 100%; height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: none; cursor: pointer; text-align: left; }
+.cloud-drive > span, .cloud-item > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cloud-drive:hover, .cloud-item:hover { background: var(--hover); }
+.cloud-drive.active, .cloud-item.active { background: var(--soft-accent, var(--hover)); box-shadow: inset 2px 0 0 var(--accent); }
+.cloud-files { display: flex; flex-direction: column; min-width: 0; min-height: 0; }
+.cloud-path { display: flex; align-items: center; gap: 4px; padding: 6px 8px; border-bottom: 1px solid var(--border); min-width: 0; }
+.cloud-path .small-button { height: 28px; }
+.cloud-crumbs { display: inline-flex; align-items: center; gap: 2px; min-width: 0; overflow: hidden; white-space: nowrap; }
+.cloud-list { list-style: none; margin: 0; padding: 4px; overflow: auto; flex: 1; }
+.cloud-none, .cloud-error { padding: 10px; display: flex; gap: 6px; }
+.cloud-error { color: var(--danger); }
+.cloud-name { display: flex; align-items: center; gap: 6px; padding: 8px; border-top: 1px solid var(--border); }
+.cloud-name input { flex: 1; min-width: 0; height: 28px; }
+
+/* ── the start page's Cloud card and Settings → Cloud */
+.cloud-card { display: flex; flex-direction: column; gap: 8px; }
+.cloud-card-drives { display: flex; flex-wrap: wrap; gap: 4px; }
+.cloud-card-drives .small-button { height: 28px; }
+.cloud-card-recent { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+.cloud-recent { display: flex; align-items: center; gap: 8px; width: 100%; height: 28px; padding: 0 6px; border: 0; border-radius: 6px; background: none; cursor: pointer; text-align: left; }
+.cloud-recent:hover { background: var(--hover); }
+.cloud-recent > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cloud-card-note { margin: 0; }
+.cloud-settings-list { display: flex; flex-direction: column; gap: 2px; max-height: 220px; overflow: auto; }
+.cloud-settings-url { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); flex: 1; }
+.cloud-settings-empty { margin: 6px 0; }
+.settings-inline { display: inline-flex; align-items: center; gap: 6px; min-width: 0; width: 100%; }
+.settings-inline > input, .settings-inline > select { flex: 1; min-width: 0; }
+.settings-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.settings-status.ok { color: var(--success, #2f9e44); }
+.settings-status.error { color: var(--danger); }

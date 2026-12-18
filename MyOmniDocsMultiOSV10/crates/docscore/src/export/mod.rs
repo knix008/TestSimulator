@@ -1,5 +1,6 @@
 //! Exporters: each writes the document model in one file format.
 
+pub mod doc;
 pub mod docx;
 pub mod epub;
 pub mod html;
@@ -40,6 +41,9 @@ pub fn toc_entries(doc: &Document, levels: u8, label: &str) -> Vec<(u8, String, 
     if label == crate::citation::BIBLIOGRAPHY {
         return crate::citation::document_bibliography(doc).into_iter().map(|text| (1, text, String::new())).collect();
     }
+    if label == AUTHORITIES {
+        return authorities(doc);
+    }
     let mut out = Vec::new();
     for (index, p) in doc.paragraphs().into_iter().enumerate() {
         if p.caption_label() == Some(label) {
@@ -54,6 +58,48 @@ pub fn toc_entries(doc: &Document, levels: u8, label: &str) -> Vec<(u8, String, 
 
 /// The label of a table of contents block that is an index.
 pub const INDEX: &str = ":index";
+
+/// The label of a table of contents block that is a table of authorities (the citations marked
+/// with `ta:<category>:<citation>` fields, by category).
+pub const AUTHORITIES: &str = ":authorities";
+
+/// The categories of a table of authorities (1–7), in the document's language.
+pub fn authority_category(doc: &Document, n: usize) -> String {
+    const EN: [&str; 7] = ["Cases", "Statutes", "Other Authorities", "Rules", "Treatises", "Regulations", "Constitutional Provisions"];
+    const KO: [&str; 7] = ["판례", "법령", "기타 근거", "규칙", "논문", "규정", "헌법 조항"];
+    let names = if doc.meta.language.starts_with("ko") || (doc.meta.language.is_empty() && doc.plain_text().chars().any(|c| ('\u{AC00}'..='\u{D7A3}').contains(&c))) { KO } else { EN };
+    names.get(n.wrapping_sub(1)).map(|s| s.to_string()).unwrap_or_else(|| format!("{n}"))
+}
+
+/// A citation field of a table of authorities: `ta:<category>:<citation>` → (category, citation).
+pub fn authority_entry(field: &str) -> Option<(usize, String)> {
+    let rest = field.strip_prefix("ta:")?;
+    let (category, citation) = rest.split_once(':')?;
+    let citation = citation.trim();
+    (!citation.is_empty()).then(|| (category.trim().parse().unwrap_or(3), citation.to_string()))
+}
+
+/// The table of authorities: each category (level 1) with its citations (level 2), alphabetical.
+pub fn authorities(doc: &Document) -> Vec<(u8, String, String)> {
+    let mut found: std::collections::BTreeMap<usize, std::collections::BTreeMap<String, (String, String)>> = std::collections::BTreeMap::new();
+    for (index, p) in doc.paragraphs().into_iter().enumerate() {
+        for inline in &p.inlines {
+            if let Inline::Field { field } = inline {
+                if let Some((category, citation)) = authority_entry(field) {
+                    found.entry(category).or_default().entry(citation.to_lowercase()).or_insert_with(|| (citation.clone(), heading_id(p, index)));
+                }
+            }
+        }
+    }
+    let mut out = Vec::new();
+    for (category, citations) in found {
+        out.push((1, authority_category(doc, category), String::new()));
+        for (citation, id) in citations.into_values() {
+            out.push((2, citation, id));
+        }
+    }
+    out
+}
 
 /// An index entry field: `xe:Main` or `xe:Main:Sub` → (main, sub).
 pub fn index_entry(field: &str) -> Option<(String, String)> {
@@ -147,7 +193,7 @@ pub fn heading_id(p: &Paragraph, index: usize) -> String {
 }
 
 /// Counts list items so each item knows its number (per level; a non-list paragraph ends the list).
-#[derive(Default)]
+#[derive(Default, Clone)]
 pub struct ListCounter {
     counts: Vec<u32>,
     formats: Vec<(bool, String)>,
@@ -187,6 +233,7 @@ pub fn field_text(doc: &Document, field: &str) -> String {
         "pages" => "1".into(),
         _ if seq_label(field).is_some() => seq_number(field),
         _ if field.starts_with("cite:") => crate::citation::field_citation(doc, field),
+        _ if crate::merge::is_merge_field(field) => crate::merge::field_label(field).unwrap_or_default(),
         _ => String::new(),
     }
 }

@@ -2,7 +2,10 @@
 // watermark) and, over them, the text that flows from page to page. The text is one editable
 // element (the body) plus one for the notes; a block that would cross the bottom margin starts on
 // the next page (its top margin grows: the pushes, kept in a style sheet of their own so they never
-// reach the saved HTML). Headers and footers are edited in place (double-click on one).
+// reach the saved HTML). In a section of columns the blocks are as wide as a column and one that
+// does not fit goes to the top of the next column (its top margin below zero, its side margins put
+// it in its column); a column break starts the next column, and above a continuous section break
+// the columns end even. Headers and footers are edited in place (double-click on one).
 //
 //   .doc-scroll > .doc-zoom > .page-stack > .sheets (paper) + .flow (.doc-body, .doc-notes)
 //
@@ -356,14 +359,42 @@ export class DocView {
     this.flow.style.left = `${flowLeft}px`;
     this.flow.style.top = `${flowTop}px`;
     this.flow.style.width = `${flowRight - flowLeft}px`;
-    let rules = '';
+    // Columns: each section's column count, width and gap (px); a continuous section goes on on the
+    // page of the one before it.
+    const setups = this.sectionSetups();
+    const flowW = flowRight - flowLeft;
+    const cols = setups.map((s, i) => {
+      const n = Math.max(1, Math.min(6, Math.round(Number(s?.columns) || 1)));
+      const area = geo[i].width - geo[i].left - geo[i].right;
+      const gap = Math.max(0, Number(s?.columnGap ?? 12.7)) * MM;
+      return { n, gap, w: n > 1 ? Math.max(24, (area - gap * (n - 1)) / n) : area };
+    });
+    const continuous = setups.map((s, i) => i > 0 && Boolean(s?.continuous));
+    let sectRules = '';
+    const pushes = new Map();
+    let count = 0;
+    const keyOf = (el) => {
+      let key = el.getAttribute('data-push');
+      if (!key) { count += 1; key = `${this.pushKey}${count}`; el.setAttribute('data-push', key); }
+      return key;
+    };
+    const setPush = (el, props) => { const key = keyOf(el); pushes.set(key, { ...(pushes.get(key) ?? {}), ...props }); };
+    const px = (v) => `${Math.round(v * 100) / 100}px !important;`;
+    const flush = () => {
+      let css = sectRules;
+      for (const [key, s] of pushes) {
+        css += `[data-push="${key}"] { ${s.mt !== undefined ? `margin-top: ${px(s.mt)} ` : ''}${s.ml !== undefined ? `margin-left: ${px(s.ml)} ` : ''}${s.mr !== undefined ? `margin-right: ${px(s.mr)} ` : ''}${s.w !== undefined ? `width: ${px(s.w)} max-width: ${px(s.w)} ` : ''}}\n`;
+      }
+      this.pushStyle.textContent = css;
+    };
+    const multiSection = cols.some((c) => c.n > 1);
     if (geo.length > 1) {
       let section = 0;
       let n = 0;
       const own = [];
       for (const el of this.body.children) {
         const g = geo[section];
-        if (g.inset.left > 0.01 || g.inset.right > 0.01) {
+        if ((g.inset.left > 0.01 || g.inset.right > 0.01) && cols[section].n < 2) {
           const cs = getComputedStyle(el);
           own.push([el, (parseFloat(cs.marginLeft) || 0) + g.inset.left, (parseFloat(cs.marginRight) || 0) + g.inset.right]);
         }
@@ -373,12 +404,36 @@ export class DocView {
         n += 1;
         const key = `${this.pushKey}s${n}`;
         el.setAttribute('data-sect', key);
-        rules += `[data-sect="${key}"] { margin-left: ${left}px !important; margin-right: ${right}px !important; }\n`;
+        sectRules += `[data-sect="${key}"] { margin-left: ${left}px !important; margin-right: ${right}px !important; }\n`;
       }
-      this.pushStyle.textContent = rules;
+      this.pushStyle.textContent = sectRules;
     }
     this.layoutTabs([this.body, this.notes]);
-    // The pages, one after another: a page break or a new section starts a new page.
+    const list = this.blocks().filter((el) => el.isConnected && el.offsetParent !== null);
+    const sectionOfBlock = (el) => (this.body.contains(el) ? this.sectionOf(el) : geo.length - 1);
+    // A block in a section of columns: as wide as a column, in column `c`.
+    const base = new Map();
+    const inColumns = (el, section) => cols[section].n > 1 && this.body.contains(el);
+    const placeColumn = (el, section, c) => {
+      const { w, gap } = cols[section];
+      const x = geo[section].inset.left + c * (w + gap);
+      const b = base.get(el);
+      if (el.tagName === 'TABLE') setPush(el, { ml: x, mr: flowW - x - w, w });
+      else setPush(el, { ml: b.ml + x, mr: b.mr + (flowW - x - w) });
+    };
+    if (multiSection) {
+      for (const el of list) {
+        const section = sectionOfBlock(el);
+        if (!inColumns(el, section)) continue;
+        const cs = getComputedStyle(el);
+        base.set(el, { ml: parseFloat(cs.marginLeft) || 0, mr: parseFloat(cs.marginRight) || 0, mt: parseFloat(cs.marginTop) || 0, mb: parseFloat(cs.marginBottom) || 0 });
+      }
+      for (const el of base.keys()) placeColumn(el, sectionOfBlock(el), 0);
+      flush();
+    }
+    // The pages, one after another: a page break or a new section starts a new page (a continuous
+    // section goes on below the one before it); in a section of columns a block that does not fit
+    // goes to the top of the next column, after the last one to the next page.
     const boxes = [{ top: 0, p: geo[0], section: 0 }];
     const addPage = (section) => {
       const prev = boxes[boxes.length - 1];
@@ -387,20 +442,94 @@ export class DocView {
     };
     const contentTop = (page) => boxes[page].top + boxes[page].p.top;
     const contentBottom = (page) => boxes[page].top + boxes[page].p.height - boxes[page].p.bottom;
+    // Moves a block to `target` (its top margin grows, or shrinks below zero to go up a column).
+    const moveTo = (el, top, target) => {
+      const own = base.get(el)?.mt ?? (parseFloat(getComputedStyle(el).marginTop) || 0);
+      const prev = el.previousElementSibling;
+      const prevMargin = prev ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0;
+      let margin = (target >= top ? Math.max(own, prevMargin) : own) + (target - top);
+      setPush(el, { mt: margin });
+      flush();
+      // Margins can collapse in ways the sum above misses: measure and correct.
+      for (let k = 0; k < 3; k += 1) {
+        const now = flowTop + topIn(el, this.flow);
+        if (Math.abs(now - target) <= 0.5) break;
+        margin += target - now;
+        setPush(el, { mt: margin });
+        flush();
+      }
+    };
+    // Spreads the blocks first…end of a section's last page over its columns evenly (above a continuous
+    // section break): the shortest column height that holds them all.
+    const balance = (first, end, section, colTop) => {
+      const { n } = cols[section];
+      const items = list.slice(first, end);
+      if (n < 2 || items.length < 2) return null;
+      const adv = items.map((el, k) => {
+        const b = base.get(el) ?? { mt: 0, mb: 0 };
+        const next = items[k + 1] ? base.get(items[k + 1])?.mt ?? 0 : 0;
+        return el.offsetHeight + Math.max(b.mb, next);
+      });
+      // (A column break still starts a column.)
+      const forced = items.map((el, k) => k > 0 && items[k - 1].matches('hr.column-break'));
+      const fits = (limit) => {
+        let c = 0;
+        let y = 0;
+        const at = [];
+        for (let k = 0; k < items.length; k += 1) {
+          if ((y > 0 && y + items[k].offsetHeight > limit + 0.5) || forced[k]) { c += 1; y = 0; if (c >= n) return null; }
+          at.push(c);
+          y += adv[k];
+        }
+        return at;
+      };
+      let lo = Math.max(...items.map((el) => el.offsetHeight));
+      let hi = adv.reduce((a, v) => a + v, 0);
+      if (!fits(hi)) return null;
+      while (hi - lo > 1) { const mid = (lo + hi) / 2; if (fits(mid)) hi = mid; else lo = mid; }
+      const at = fits(hi);
+      if (!at) return null;
+      let bottom = colTop;
+      // (The first keeps its place; the others flow, and each column's first goes up to its top.)
+      items.forEach((el, k) => {
+        placeColumn(el, section, at[k]);
+        if (k > 0) pushes.get(el.getAttribute('data-push')).mt = undefined;
+      });
+      flush();
+      items.forEach((el, k) => { if (k > 0 && at[k] !== at[k - 1]) moveTo(el, flowTop + topIn(el, this.flow), colTop); });
+      for (const el of items) bottom = Math.max(bottom, flowTop + topIn(el, this.flow) + el.offsetHeight);
+      return bottom;
+    };
     let cur = 0;
-    let count = 0;
+    let curSection = 0;
+    let col = 0;
+    let colTop = contentTop(0);
+    let pageFirst = 0;
+    let sectionBottom = colTop;
     let forceNext = false;
+    let forceColumn = false;
     let last = 0;
-    const list = this.blocks().filter((el) => el.isConnected && el.offsetParent !== null);
     // "Keep with next" (and every heading): the block goes to the next page with the one after it.
     const keeps = (el) => el.style?.breakAfter === 'avoid' || /^H[1-6]$/.test(el.tagName);
     for (let i = 0; i < list.length; i += 1) {
       const el = list[i];
-      const section = this.body.contains(el) ? this.sectionOf(el) : geo.length - 1;
+      const section = sectionOfBlock(el);
+      const multi = inColumns(el, section);
+      // A continuous section after a section of columns: those columns end even.
+      if (section !== curSection && continuous[section] && cols[curSection].n > 1) {
+        const bottom = balance(pageFirst, i, curSection, colTop);
+        if (bottom !== null) sectionBottom = bottom;
+      }
       let top = flowTop + topIn(el, this.flow);
       const height = el.offsetHeight;
       // A block that ran over the end of a page: the text goes on on the pages after it.
-      while (top >= boxes[cur].top + boxes[cur].p.height + PAGE_GAP / 2) cur = cur + 1 < boxes.length ? cur + 1 : addPage(boxes[cur].section);
+      while (top >= boxes[cur].top + boxes[cur].p.height + PAGE_GAP / 2) {
+        cur = cur + 1 < boxes.length ? cur + 1 : addPage(boxes[cur].section);
+        col = 0;
+        colTop = contentTop(cur);
+        sectionBottom = colTop;
+        pageFirst = i;
+      }
       const contentHeight = boxes[cur].p.height - boxes[cur].p.top - boxes[cur].p.bottom;
       let span = height;
       if (keeps(el)) {
@@ -410,36 +539,38 @@ export class DocView {
         if (span > contentHeight) span = height;
       }
       const breakBefore = forceNext || el.style?.breakBefore === 'page' || el.style?.pageBreakBefore === 'always';
+      const newPage = () => { cur = addPage(section); col = 0; colTop = contentTop(cur); sectionBottom = colTop; pageFirst = i; return colTop; };
+      // The next column, or the next page after the last.
+      const nextColumn = () => { if (col + 1 < cols[section].n) { col += 1; return colTop; } return newPage(); };
       let target = null;
-      if (section !== boxes[cur].section) { cur = addPage(section); target = contentTop(cur); }
-      else if (breakBefore && top > contentTop(cur) + 1) { cur = addPage(section); target = contentTop(cur); }
-      else if (top > contentBottom(cur) - 0.5) { cur = addPage(section); target = contentTop(cur); }
-      else if (top + span > contentBottom(cur) + 0.5 && span <= contentHeight && top > contentTop(cur) + 1) { cur = addPage(section); target = contentTop(cur); }
+      if (section !== curSection) {
+        curSection = section;
+        col = 0;
+        pageFirst = i;
+        if (continuous[section]) {
+          // Below the tallest column of the section before (on this page while there is room).
+          const startAt = Math.max(top, sectionBottom);
+          colTop = startAt;
+          if (startAt > contentBottom(cur) - 0.5) target = newPage();
+          else if (startAt > top + 0.5) target = startAt;
+        } else target = newPage();
+      } else if (breakBefore && top > contentTop(cur) + 1) target = newPage();
+      else if (multi && forceColumn) target = nextColumn();
+      else if (top > contentBottom(cur) - 0.5) target = multi ? nextColumn() : newPage();
+      else if (top + span > contentBottom(cur) + 0.5 && span <= contentHeight && top > colTop + 1) target = multi ? nextColumn() : newPage();
+      if (multi && col > 0) placeColumn(el, section, col);
       if (target !== null && Math.abs(target - top) > 0.5) {
-        const own = parseFloat(getComputedStyle(el).marginTop) || 0;
-        const prev = el.previousElementSibling;
-        const prevMargin = prev ? parseFloat(getComputedStyle(prev).marginBottom) || 0 : 0;
-        let margin = Math.max(own, prevMargin) + (target - top);
-        count += 1;
-        const key = `${this.pushKey}${count}`;
-        el.setAttribute('data-push', key);
-        rules += `[data-push="${key}"] { margin-top: ${margin}px !important; }\n`;
-        this.pushStyle.textContent = rules;
-        // Margins can collapse in ways the sum above misses: measure once and correct.
-        const now = flowTop + topIn(el, this.flow);
-        if (Math.abs(now - target) > 0.5) {
-          margin += target - now;
-          rules = rules.replace(new RegExp(`\\[data-push="${key}"\\] \\{ margin-top: [^p]+px`), `[data-push="${key}"] { margin-top: ${margin}px`);
-          this.pushStyle.textContent = rules;
-        }
+        moveTo(el, top, target);
         top = target;
-      }
+      } else if (multi && col > 0) flush();
       last = Math.max(last, top + height);
+      sectionBottom = Math.max(sectionBottom, top + height);
       forceNext = el.tagName === 'HR' && el.classList.contains('page-break') && !el.classList.contains('section-break');
-      // A section break at the very end: the new section has a page of its own.
-      if (el.matches?.('hr.section-break') && i === list.length - 1) addPage(section + 1);
+      forceColumn = el.tagName === 'HR' && el.classList.contains('column-break');
+      // A section break at the very end: the new section has a page of its own (unless it goes on).
+      if (el.matches?.('hr.section-break') && i === list.length - 1 && !continuous[section + 1]) addPage(section + 1);
     }
-    last = Math.max(last, flowTop + this.flow.offsetHeight);
+    last = Math.max(last, flowTop + (multiSection ? 0 : this.flow.offsetHeight));
     while (last > boxes[boxes.length - 1].top + boxes[boxes.length - 1].p.height) addPage(boxes[boxes.length - 1].section);
     if (forceNext) addPage(boxes[boxes.length - 1].section);
     this.boxes = boxes;

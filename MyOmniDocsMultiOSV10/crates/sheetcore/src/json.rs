@@ -35,6 +35,14 @@ pub fn cell_json(styles: &Styles, si: Option<usize>, r: u32, c: u32, cell: Optio
         m.insert("s".into(), json!(cell.style));
     }
     m.insert("k".into(), json!(cell.value.kind()));
+    if let crate::value::Value::Str(s) = &cell.value {
+        if let Some(img) = crate::value::image_parts(s) {
+            // IMAGE(): the page draws the picture; the value reads as its alternative text.
+            m.insert("v".into(), json!(img.alt));
+            m.insert("k".into(), json!("img"));
+            m.insert("img".into(), json!({ "src": img.src, "alt": img.alt, "sizing": img.sizing, "h": img.height, "w": img.width }));
+        }
+    }
     if let Some(n) = &cell.note {
         m.insert("note".into(), json!({ "author": n.author, "text": n.text }));
     }
@@ -64,8 +72,9 @@ pub fn cell_json(styles: &Styles, si: Option<usize>, r: u32, c: u32, cell: Optio
 fn chart_json(sheet: &Sheet, styles: &Styles, ch: &Chart) -> Json {
     let mut v = serde_json::to_value(ch).unwrap_or(Json::Null);
     let series = crate::io::xlsx::chart_series(sheet, ch, styles);
-    let cats: Vec<String> = series.first().map(|s| s.cats.clone()).unwrap_or_default();
     if let Json::Object(m) = &mut v {
+        let series = crate::chartx::decorate(sheet, styles, ch, series, m);
+        let cats: Vec<String> = series.first().map(|s| s.cats.clone()).unwrap_or_default();
         m.insert("categories".into(), json!(cats));
         m.insert(
             "series".into(),
@@ -121,6 +130,15 @@ pub fn sheet_meta(sheet: &Sheet, styles: &Styles) -> Map<String, Json> {
     m.insert("scenarios".into(), serde_json::to_value(&sheet.scenarios).unwrap_or(Json::Null));
     m.insert("dataTables".into(), serde_json::to_value(&sheet.data_tables).unwrap_or(Json::Null));
     m.insert("protection".into(), serde_json::to_value(&sheet.protection).unwrap_or(Json::Null));
+    sheet.misc.write_meta(&mut m);
+    m.insert("page".into(), serde_json::to_value(&sheet.page).unwrap_or(Json::Null));
+    m.insert("showFormulas".into(), json!(sheet.show_formulas));
+    m.insert("ignoredErrors".into(), serde_json::to_value(&sheet.ignored_errors).unwrap_or(Json::Null));
+    if let Some(sv) = &sheet.solver {
+        m.insert("solver".into(), serde_json::to_value(sv).unwrap_or(Json::Null));
+    }
+    m.insert("tables".into(), crate::tables::tables_json(sheet));
+    m.insert("slicers".into(), serde_json::to_value(&sheet.slicers).unwrap_or(Json::Null));
     m
 }
 
@@ -195,6 +213,7 @@ pub fn sheet_json(wb: &Workbook, doc: &Doc, si: usize) -> Json {
     let cf = cf::compute(doc, &wb.styles, si, wb.now());
     let mut m = sheet_meta(sheet, &wb.styles);
     m.insert("sparkValues".into(), spark_values(doc, si));
+    m.insert("slicers".into(), crate::tables::slicers_json(doc, &wb.styles, si));
     m.insert("cells".into(), Json::Array(sheet_cells(sheet, &wb.styles, &cf, None)));
     Json::Object(m)
 }
@@ -413,8 +432,7 @@ pub fn load(bytes: &[u8], lang: &str) -> Result<Workbook, String> {
         sh.validation = sj.get("validation").and_then(|x| serde_json::from_value::<Vec<Validation>>(x.clone()).ok()).unwrap_or_default();
         sh.charts = sj.get("charts").and_then(|x| serde_json::from_value::<Vec<Chart>>(x.clone()).ok()).unwrap_or_default();
         for ch in &mut sh.charts {
-            ch.extra.remove("categories");
-            ch.extra.remove("series");
+            crate::chartx::strip_computed(ch);
         }
         sh.images = sj.get("images").and_then(|x| serde_json::from_value::<Vec<Image>>(x.clone()).ok()).unwrap_or_default();
         let levels = |k: &str| -> BTreeMap<u32, u8> {
@@ -433,7 +451,20 @@ pub fn load(bytes: &[u8], lang: &str) -> Result<Workbook, String> {
         sh.pivots = list(sj, "pivots");
         sh.scenarios = list(sj, "scenarios");
         sh.data_tables = list(sj, "dataTables");
+        sh.tables = list(sj, "tables");
+        for t in &mut sh.tables {
+            t.extra.remove("look");
+        }
+        sh.slicers = list(sj, "slicers");
+        for s in &mut sh.slicers {
+            s.extra.remove("items");
+        }
         sh.protection = sj.get("protection").and_then(|p| serde_json::from_value(p.clone()).ok());
+        sh.misc = crate::misc::SheetMisc::from_sheet_json(sj);
+        sh.page = sj.get("page").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
+        sh.show_formulas = sj.get("showFormulas").and_then(|x| x.as_bool()).unwrap_or(false);
+        sh.ignored_errors = sj.get("ignoredErrors").and_then(|x| serde_json::from_value(x.clone()).ok()).unwrap_or_default();
+        sh.solver = sj.get("solver").and_then(|x| serde_json::from_value(x.clone()).ok());
         sh.gridlines = sj.get("gridlines").and_then(|x| x.as_bool()).unwrap_or(true);
         sh.zoom = sj.get("zoom").and_then(|x| x.as_f64()).unwrap_or(1.0);
         sheets.push(Arc::new(sh));

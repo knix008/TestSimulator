@@ -5,6 +5,8 @@ import { slideHtml, elementHtml, fitText, slideTitle, plainText, onShapesReady }
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
 
 const HISTORY_LIMIT = 200;
+/** The grid's spacing (points): half a centimetre. */
+export const GRID = 72 / 2.54 / 2;
 const HANDLES = [['nw', -1, -1], ['n', 0, -1], ['ne', 1, -1], ['e', 1, 0], ['se', 1, 1], ['s', 0, 1], ['sw', -1, 1], ['w', -1, 0]];
 let uid = 0;
 export const newId = (prefix = 'e') => `${prefix}${Date.now().toString(36)}${(uid += 1).toString(36)}`;
@@ -38,14 +40,20 @@ export class SlideEditor {
     this.zoom = 0; // 0 = fit
     this.tool = null; // drawing tool: { type: 'shape', shape } | { type: 'text' } | { type: 'line', arrow }
     this.clipboard = null;
+    this.masterMode = false; // editing the master's drawing (shown behind every slide)
+    this.view = 'normal'; // 'normal' | 'sorter' (all slides as pictures) | 'outline' (titles and text)
+    this.showGrid = false;
+    this.showGuides = false;
+    this.diagramNode = -1; // the node of the selected diagram last clicked (-1: the last one)
     this.el = document.createElement('div');
     this.el.className = 'slide-editor office-editor';
-    this.el.innerHTML = `<div class="slide-stage" tabindex="0"><div class="slide-frame"><div class="slide-canvas"></div><div class="slide-overlay"></div></div></div>`;
+    this.el.innerHTML = `<div class="slide-stage" tabindex="0"><div class="slide-frame"><div class="slide-canvas"></div><div class="slide-overlay"></div></div></div><div class="slide-view" hidden></div>`;
     host.append(this.el);
     this.stage = this.el.querySelector('.slide-stage');
     this.frame = this.el.querySelector('.slide-frame');
     this.canvas = this.el.querySelector('.slide-canvas');
     this.overlay = this.el.querySelector('.slide-overlay');
+    this.viewEl = this.el.querySelector('.slide-view');
     this.wire();
     this.resizeObserver = new ResizeObserver(() => requestAnimationFrame(() => this.layout()));
     this.resizeObserver.observe(this.stage);
@@ -54,7 +62,42 @@ export class SlideEditor {
     this.layout();
   }
 
-  get slide() { return this.pres.slides[this.index]; }
+  get slide() { return this.masterMode ? this.masterSlide() : this.pres.slides[this.index]; }
+
+  /** The master's drawing as a slide (its elements are the presentation's `master.elements`). */
+  masterSlide() {
+    if (!this.pres.master) this.pres.master = { elements: [] };
+    const ed = this;
+    return {
+      id: 'master', layout: 'blank', hideMaster: true, comments: [], notes: '',
+      get elements() { return ed.pres.master.elements; },
+      set elements(v) { ed.pres.master.elements = v; },
+    };
+  }
+
+  /** Master view on or off: insert and edit the drawing behind every slide. */
+  setMasterMode(on) {
+    if (this.editing) this.finishEditing();
+    this.masterMode = Boolean(on);
+    if (this.masterMode && this.view !== 'normal') this.setView('normal');
+    this.selection = [];
+    this.el.classList.toggle('master-mode', this.masterMode);
+    this.render();
+    this.ctx.refresh(this, 'slides');
+  }
+
+  /** Normal, slide sorter or outline view. */
+  setView(view) {
+    if (this.editing) this.finishEditing();
+    this.view = ['sorter', 'outline'].includes(view) ? view : 'normal';
+    if (this.view !== 'normal') this.masterMode = false;
+    this.el.classList.toggle('master-mode', this.masterMode);
+    this.stage.hidden = this.view !== 'normal';
+    this.viewEl.hidden = this.view === 'normal';
+    this.viewEl.className = `slide-view ${this.view}`;
+    if (this.view === 'normal') this.layout(); else this.renderView();
+    this.ctx.refresh(this, 'slides');
+  }
   get theme() { return this.pres.theme; }
   get scale() { return this.px / this.pres.width; }
   get selected() { return this.selection.map((id) => this.find(id)).filter(Boolean); }
@@ -87,13 +130,59 @@ export class SlideEditor {
   }
 
   render() {
+    if (this.view !== 'normal') { this.renderView(); return; }
     if (!this.slide) { this.canvas.innerHTML = ''; this.overlay.innerHTML = ''; return; }
     if (this.editing) this.finishEditing();
-    this.canvas.innerHTML = slideHtml(this.pres, this.slide, this.px, { editable: true, placeholders: true, lang: this.ctx.lang() });
+    this.canvas.innerHTML = slideHtml(this.pres, this.slide, this.px, { editable: true, placeholders: true, lang: this.ctx.lang(), comments: !this.masterMode, master: this.masterMode });
     this.canvas.querySelectorAll('.sp-field[data-field="slidenum"]').forEach((el) => { el.textContent = String(this.index + 1); });
     fitText(this.canvas);
     this.frame.classList.toggle('hidden-slide', Boolean(this.slide.hidden));
     this.drawSelection();
+  }
+
+  /** The slide sorter (every slide as a picture, dragged to reorder) or the outline (titles and text, typed into). */
+  renderView() {
+    const v = this.viewEl;
+    if (this.view === 'sorter') {
+      const w = 220;
+      const sections = this.pres.sections ?? [];
+      v.innerHTML = `<div class="sorter-grid">${this.pres.slides.map((s, i) => {
+        const sec = sections.find((x) => x.start === i);
+        return `${sec ? `<div class="sorter-section">${escapeHtml(sec.name)}</div>` : ''}<div class="sorter-item ${i === this.index ? 'active' : ''} ${s.hidden ? 'hidden-slide' : ''}" data-sorter="${i}" draggable="true"><div class="sorter-box">${slideHtml(this.pres, s, w, { number: i + 1 })}</div><span class="sorter-num">${i + 1}</span>${s.transition && s.transition.type !== 'none' ? '<span class="sorter-tr"></span>' : ''}</div>`;
+      }).join('')}</div>`;
+      v.querySelectorAll('.sorter-box .sp-slide').forEach((x) => fitText(x));
+      return;
+    }
+    if (this.view === 'outline') {
+      const bodyOf = (s) => s.elements.find((el) => el.placeholder === 'body' || el.placeholder === 'subtitle');
+      v.innerHTML = `<div class="outline-view">${this.pres.slides.map((s, i) => {
+        const title = s.elements.find((el) => el.placeholder === 'title');
+        const body = bodyOf(s);
+        const lines = (body?.text?.paragraphs ?? []).map((p) => `${'\t'.repeat(p.level ?? 0)}${(p.runs ?? []).map((r) => r.text ?? '').join('')}`).join('\n');
+        return `<div class="outline-item ${i === this.index ? 'active' : ''}" data-outline="${i}"><span class="outline-num">${i + 1}</span><div class="outline-fields"><input type="text" class="outline-title" data-ot="${i}" value="${escapeHtml(title ? plainText(title.text) : '')}" ${title ? '' : 'disabled'}/>${body ? `<textarea class="outline-body" data-ob="${i}" rows="${Math.max(1, lines.split('\n').length)}">${escapeHtml(lines)}</textarea>` : ''}</div></div>`;
+      }).join('')}</div>`;
+      const spell = Boolean(this.ctx.spellcheck?.());
+      v.querySelectorAll('input, textarea').forEach((x) => { x.spellcheck = spell; });
+    }
+  }
+
+  /** Typed in the outline view: the slide's title or body text. */
+  setOutlineText(index, which, value) {
+    const s = this.pres.slides[index];
+    if (!s) return;
+    const el = which === 'title' ? s.elements.find((x) => x.placeholder === 'title') : s.elements.find((x) => x.placeholder === 'body' || x.placeholder === 'subtitle');
+    if (!el) return;
+    this.change('outline', () => {
+      const old = el.text?.paragraphs ?? [];
+      const base = old[0] ?? { runs: [{ text: '' }] };
+      const run0 = { ...(base.runs?.[0] ?? {}) };
+      const lines = which === 'title' ? [value.replace(/\n/g, ' ')] : value.replace(/\r/g, '').split('\n');
+      el.text = { ...(el.text ?? {}), paragraphs: lines.map((line, k) => {
+        const level = which === 'title' ? 0 : (/^\t*/.exec(line)?.[0].length ?? 0);
+        const like = old.find((p) => (p.level ?? 0) === level) ?? old[k] ?? base;
+        return { ...like, level: level || undefined, runs: [{ ...(like.runs?.[0] ?? run0), text: line.replace(/^\t+/, '') }] };
+      }) };
+    }, { render: false, merge: true });
   }
 
   /** Redraws one element (after a property change) without rebuilding the slide. */
@@ -116,6 +205,8 @@ export class SlideEditor {
       const line = el.type === 'line';
       html += `<div class="sl-sel ${this.editing?.id === el.id ? 'editing' : ''} ${el.locked ? 'locked' : ''}" data-sel="${escapeHtml(el.id)}" style="left:${el.x * s}px;top:${el.y * s}px;width:${Math.max(1, el.w * s)}px;height:${Math.max(1, el.h * s)}px;${transform}">${single && !line ? `${HANDLES.map(([h]) => `<span class="sl-handle h-${h}" data-handle="${h}"></span>`).join('')}<span class="sl-rotate" data-handle="rot"></span>` : ''}${single && line ? `<span class="sl-handle h-p1" data-handle="p1" style="left:${el.flipH ? '100%' : '0'};top:${el.flipV ? '100%' : '0'}"></span><span class="sl-handle h-p2" data-handle="p2" style="left:${el.flipH ? '0' : '100%'};top:${el.flipV ? '0' : '100%'}"></span>` : ''}</div>`;
     }
+    if (this.showGrid) html += `<div class="sl-grid" style="background-size:${GRID * s}px ${GRID * s}px"></div>`;
+    if (this.showGuides) html += (this.pres.guides ?? []).map((g, i) => `<div class="sl-drawguide ${g.dir === 'h' ? 'h' : 'v'}" data-guide="${i}" style="${g.dir === 'h' ? `top:${g.pos * s}px` : `left:${g.pos * s}px`}" title="${Math.round((g.pos / 72) * 254) / 100} cm"></div>`).join('');
     if (this.guides?.length) html += this.guides.map((g) => (g.v !== undefined ? `<div class="sl-guide v" style="left:${g.v * s}px"></div>` : `<div class="sl-guide h" style="top:${g.h * s}px"></div>`)).join('');
     if (this.marquee) { const m = this.marquee; html += `<div class="sl-marquee" style="left:${m.x * s}px;top:${m.y * s}px;width:${m.w * s}px;height:${m.h * s}px"></div>`; }
     this.overlay.innerHTML = html;
@@ -463,7 +554,7 @@ export class SlideEditor {
     box.querySelector('.sp-placeholder')?.remove();
     box.querySelectorAll('.sp-para').forEach((p, i) => { p.dataset.pi = String(i); });
     box.contentEditable = 'true';
-    box.spellcheck = false;
+    box.spellcheck = Boolean(this.ctx.spellcheck?.());
     node.classList.add('editing');
     this.editing = { id, cell, box, before: this.snapshot() };
     this.selection = [id];
@@ -618,10 +709,55 @@ export class SlideEditor {
     this.stage.addEventListener('paste', (event) => this.onPaste(event));
     this.stage.addEventListener('click', (event) => {
       const link = event.target.closest('.sp-link');
-      if (link && (event.ctrlKey || event.metaKey)) { event.preventDefault(); this.ctx.openLink?.(link.dataset.link); }
+      const go = (href) => { const at = this.jumpTarget(href); if (at !== null) this.go(at); else this.ctx.openLink?.(href); };
+      if (link && (event.ctrlKey || event.metaKey)) { event.preventDefault(); go(link.dataset.link); }
       else if (link) event.preventDefault();
+      else if (event.ctrlKey || event.metaKey) {
+        const hit = this.hitElement(event);
+        const href = hit?.type === 'zoom' ? `#slide=${hit.zoom}` : hit?.link;
+        if (href) { event.preventDefault(); go(href); }
+      }
     });
     document.addEventListener('selectionchange', this.onSelectionChange = () => { if (this.editing) this.ctx.refresh(this, 'caret'); });
+    // The slide sorter: a click picks a slide, a double click opens it, a drag moves it.
+    let from = -1;
+    const v = this.viewEl;
+    v.addEventListener('click', (event) => {
+      const item = event.target.closest('[data-sorter]');
+      if (!item) return;
+      this.index = Number(item.dataset.sorter);
+      v.querySelectorAll('.sorter-item').forEach((x) => x.classList.toggle('active', x === item));
+      this.ctx.refresh(this, 'slide');
+    });
+    v.addEventListener('dblclick', (event) => { const item = event.target.closest('[data-sorter]'); if (item) { this.index = Number(item.dataset.sorter); this.setView('normal'); } });
+    v.addEventListener('dragstart', (event) => { from = Number(event.target.closest('[data-sorter]')?.dataset.sorter ?? -1); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; });
+    v.addEventListener('dragover', (event) => { if (from >= 0) event.preventDefault(); });
+    v.addEventListener('drop', (event) => { event.preventDefault(); const over = event.target.closest('[data-sorter]'); if (from >= 0 && over) this.moveSlide(from, Number(over.dataset.sorter)); from = -1; });
+    v.addEventListener('keydown', (event) => {
+      if (this.view !== 'sorter') return;
+      if (event.key === 'Delete') { event.preventDefault(); this.deleteSlides([this.index]); }
+      else if (event.key === 'Enter') { event.preventDefault(); this.setView('normal'); }
+    });
+    // The outline view: typing changes the slide's title or text.
+    v.addEventListener('input', (event) => {
+      const t = event.target;
+      if (t.dataset.ot !== undefined) this.setOutlineText(Number(t.dataset.ot), 'title', t.value);
+      else if (t.dataset.ob !== undefined) { this.setOutlineText(Number(t.dataset.ob), 'body', t.value); t.rows = Math.max(1, t.value.split('\n').length); }
+    });
+    v.addEventListener('focusin', (event) => {
+      const item = event.target.closest('[data-outline]');
+      if (item && Number(item.dataset.outline) !== this.index) { this.index = Number(item.dataset.outline); v.querySelectorAll('.outline-item').forEach((x) => x.classList.toggle('active', x === item)); this.ctx.refresh(this, 'slide'); }
+    });
+    v.addEventListener('keydown', (event) => {
+      if (event.key !== 'Tab' || event.target.dataset.ob === undefined) return;
+      // Tab and Shift+Tab: the line's level.
+      event.preventDefault();
+      const t = event.target;
+      const start = t.value.lastIndexOf('\n', t.selectionStart - 1) + 1;
+      if (event.shiftKey) { if (t.value[start] === '\t') { t.setRangeText('', start, start + 1, 'end'); } }
+      else t.setRangeText('\t', start, start, 'end');
+      t.dispatchEvent(new Event('input', { bubbles: true }));
+    });
   }
 
   async onPaste(event) {
@@ -665,7 +801,12 @@ export class SlideEditor {
     if (this.tool) { this.drawTool(event, p); return; }
     const handle = event.target.closest('[data-handle]');
     if (handle) { event.preventDefault(); this.dragHandle(event, handle.dataset.handle); return; }
+    const guide = event.target.closest('[data-guide]');
+    if (guide) { event.preventDefault(); this.dragGuide(event, Number(guide.dataset.guide)); return; }
+    const comment = event.target.closest('.sp-comment');
+    if (comment) { event.preventDefault(); this.ctx.showComment?.(this, Number(comment.dataset.comment)); return; }
     const hit = this.hitElement(event);
+    if (hit?.type === 'diagram') this.diagramNode = this.nodeAt(hit, event);
     if (this.editing) this.finishEditing();
     if (!hit) {
       if (!event.shiftKey && !event.ctrlKey) this.select([]);
@@ -687,8 +828,44 @@ export class SlideEditor {
       return;
     }
     if (hit.type === 'chart') { this.ctx.editChart?.(this, hit); return; }
+    if (hit.type === 'diagram') { this.ctx.editDiagram?.(this, hit); return; }
+    if (hit.type === 'math') { this.ctx.editMath?.(this, hit); return; }
+    if (hit.type === 'zoom' || hit.type === 'media') return;
     if (hit.type === 'image') { this.ctx.pictureMenu?.(this, hit, event); return; }
     this.startEditing(hit.id, null, { x: event.clientX, y: event.clientY });
+  }
+
+  /** The diagram node under the pointer (by the text of the shape clicked), else -1. */
+  nodeAt(diagram, event) {
+    const node = event.target.closest?.('.sp-el');
+    const shape = node && node.dataset.id !== diagram.id ? diagram.children?.find((c) => c.id === node.dataset.id) : null;
+    const text = shape ? plainText(shape.text).split('\n')[0].trim() : '';
+    return text ? (diagram.diagram?.nodes ?? []).findIndex((n) => n.text.trim() === text) : -1;
+  }
+
+  /** A drawing guide dragged along; dragged off the slide it goes away. */
+  dragGuide(event, i) {
+    const before = this.snapshot();
+    const g = this.pres.guides?.[i];
+    if (!g) return;
+    pointerDrag(event, {
+      threshold: 0,
+      move: (dx, dy, e) => {
+        const p = this.point(e);
+        g.pos = Math.round((g.dir === 'h' ? p.y : p.x) * 4) / 4;
+        this.drawSelection();
+      },
+      end: (e, moved) => {
+        if (!moved) return;
+        const max = g.dir === 'h' ? this.pres.height : this.pres.width;
+        if (g.pos < 0 || g.pos > max) this.pres.guides.splice(i, 1);
+        this.undoStack.push({ label: 'guide', state: before, time: Date.now() });
+        this.redoStack = [];
+        this.dirty = true;
+        this.drawSelection();
+        this.ctx.changed(this);
+      },
+    });
   }
 
   dragMarquee(event, start) {
@@ -709,6 +886,11 @@ export class SlideEditor {
   /** Snap lines: slide edges and centre, other elements' edges and centres. */
   snapTargets(exclude) {
     const xs = [0, this.pres.width / 2, this.pres.width]; const ys = [0, this.pres.height / 2, this.pres.height];
+    if (this.showGuides) for (const g of this.pres.guides ?? []) (g.dir === 'h' ? ys : xs).push(g.pos);
+    if (this.showGrid) {
+      for (let x = GRID; x < this.pres.width; x += GRID) xs.push(x);
+      for (let y = GRID; y < this.pres.height; y += GRID) ys.push(y);
+    }
     for (const el of this.slide.elements) {
       if (exclude.has(el.id)) continue;
       xs.push(el.x, el.x + el.w / 2, el.x + el.w); ys.push(el.y, el.y + el.h / 2, el.y + el.h);
@@ -804,7 +986,7 @@ export class SlideEditor {
           const cy = start.y + start.h / 2 + cxl * Math.sin(a) + cyl * Math.cos(a);
           if (e.altKey) { w = Math.max(4, start.w + 2 * fx * lx); h = Math.max(4, start.h + 2 * fy * ly); Object.assign(el, { x: start.x + start.w / 2 - w / 2, y: start.y + start.h / 2 - h / 2, w, h }); }
           else Object.assign(el, { x: cx - w / 2, y: cy - h / 2, w, h });
-          if (el.type === 'group') scaleChildren(el, start);
+          if (el.type === 'group' || el.type === 'diagram') scaleChildren(el, start);
         }
         const n = node();
         if (n) {
@@ -822,6 +1004,8 @@ export class SlideEditor {
         this.render();
         this.ctx.changed(this);
         this.ctx.refresh(this, 'selection');
+        // A diagram is laid out again in its new box (text sizes follow).
+        if (el.type === 'diagram' && handle !== 'rot') this.ctx.relayoutDiagram?.(this, el);
       },
     });
   }
@@ -967,7 +1151,10 @@ export class SlideEditor {
     if (opts.wholeWord) re = new RegExp(`\\b(?:${re.source})\\b`, re.flags);
     let count = 0;
     const fix = (body) => { for (const p of body?.paragraphs ?? []) for (const r of p.runs ?? []) if (r.text) r.text = r.text.replace(re, () => { count += 1; return replacement; }); };
-    this.change('replace', () => this.pres.slides.forEach((slide) => walk(slide.elements, (el) => { fix(el.text); el.table?.rows.forEach((row) => row.forEach((cell) => fix(cell.text))); })));
+    this.change('replace', () => this.pres.slides.forEach((slide) => {
+      walk(slide.elements, (el) => { fix(el.text); el.table?.rows.forEach((row) => row.forEach((cell) => fix(cell.text))); if (el.diagram) for (const n of el.diagram.nodes ?? []) n.text = n.text.replace(re, () => { count += 1; return replacement; }); });
+      if (slide.notes) slide.notes = slide.notes.replace(re, () => { count += 1; return replacement; });
+    }));
     this.ctx.refresh(this, 'slides');
     return count;
   }
@@ -983,6 +1170,18 @@ export class SlideEditor {
   }
 
   outline() { return this.pres.slides.map((s, i) => ({ index: i, title: slideTitle(s), hidden: s.hidden })); }
+
+  /** The slide index a link inside the presentation goes to ("#next", "#slide=ID", …), else null. */
+  jumpTarget(href, from = this.index) {
+    const n = this.pres.slides.length;
+    if (href === '#next') return Math.min(n - 1, from + 1);
+    if (href === '#prev') return Math.max(0, from - 1);
+    if (href === '#first') return 0;
+    if (href === '#last') return n - 1;
+    const id = /^#slide=(.+)$/.exec(href ?? '')?.[1];
+    if (id) { const i = this.pres.slides.findIndex((s) => s.id === id); return i >= 0 ? i : null; }
+    return null;
+  }
 
   destroy() {
     this.resizeObserver.disconnect();

@@ -2,6 +2,11 @@
 //! and the helpers every function uses.
 
 pub mod criteria;
+mod bond;
+mod db;
+mod ets;
+mod group;
+mod more;
 mod date;
 mod eng;
 mod fin;
@@ -191,7 +196,7 @@ pub fn to_str(v: &V) -> Result<String, ErrKind> {
         V::Num(n) => Ok(num_text(*n)),
         V::Bool(b) => Ok(if *b { "TRUE" } else { "FALSE" }.into()),
         V::Empty => Ok(String::new()),
-        V::Str(s) => Ok(s.clone()),
+        V::Str(s) => Ok(crate::value::display_text(s).into_owned()),
         V::Err(e) => Err(*e),
         V::Arr(a) => to_str(a.data.first().unwrap_or(&V::Empty)),
         V::Ref(_) | V::Lambda(_) => Err(ErrKind::Value),
@@ -621,6 +626,11 @@ impl<'a> Ctx<'a> {
                 Ok(r) => V::Ref(r),
                 Err(e) => V::Err(e),
             },
+            Expr::Table(t) => match t.bound.as_ref().map(|r| self.ref_of(r)) {
+                Some(Ok(r)) => V::Ref(r),
+                Some(Err(e)) => V::Err(e),
+                None => V::Err(ErrKind::Ref),
+            },
             Expr::Spill(r) => match self.ref_of(r) {
                 Ok(anchor) => {
                     let Some(s) = self.doc.sheets.get(anchor.sheet) else { return V::Err(ErrKind::Ref) };
@@ -648,7 +658,7 @@ impl<'a> Ctx<'a> {
                         Some(x) => self.eval(&x.clone()),
                         None => V::Err(ErrKind::Name),
                     },
-                    None => V::Err(ErrKind::Name),
+                    None => eta_lambda(n),
                 }
             }
             Expr::Func(name, args) => {
@@ -823,7 +833,7 @@ pub fn stats_percentile(data: &[f64], k: f64) -> f64 {
 /// Every function name the engine knows.
 pub fn function_names() -> Vec<&'static str> {
     let mut v: Vec<&'static str> = Vec::new();
-    for list in [math::NAMES, stats::NAMES, logic::NAMES, lookup::NAMES, text::NAMES, date::NAMES, fin::NAMES, info::NAMES, eng::NAMES] {
+    for list in [math::NAMES, stats::NAMES, logic::NAMES, lookup::NAMES, text::NAMES, date::NAMES, fin::NAMES, info::NAMES, eng::NAMES, bond::NAMES, db::NAMES, ets::NAMES, group::NAMES, more::NAMES] {
         v.extend_from_slice(list);
     }
     v.sort_unstable();
@@ -833,6 +843,18 @@ pub fn function_names() -> Vec<&'static str> {
 
 pub fn is_function(name: &str) -> bool {
     function_names().binary_search(&name).is_ok()
+}
+
+/// A function name written alone (`GROUPBY(A:A, B:B, SUM)`) is a lambda calling that function:
+/// two parameters for PERCENTOF, one for the rest.
+fn eta_lambda(name: &str) -> V {
+    let up = name.to_ascii_uppercase();
+    if !is_function(&up) {
+        return V::Err(ErrKind::Name);
+    }
+    let params: Vec<String> = if up == "PERCENTOF" { vec!["_eta1".into(), "_eta2".into()] } else { vec!["_eta1".into()] };
+    let body = Expr::Func(up, params.iter().map(|p| Expr::Name(p.clone())).collect());
+    V::Lambda(Rc::new(Lambda { params, body, captured: Vec::new() }))
 }
 
 /// Dispatches a function call.
@@ -845,7 +867,12 @@ pub fn call(ctx: &Ctx, name: &str, args: &[Expr]) -> V {
         .or_else(|| date::call(ctx, name, args))
         .or_else(|| fin::call(ctx, name, args))
         .or_else(|| info::call(ctx, name, args))
-        .or_else(|| eng::call(ctx, name, args));
+        .or_else(|| eng::call(ctx, name, args))
+        .or_else(|| bond::call(ctx, name, args))
+        .or_else(|| db::call(ctx, name, args))
+        .or_else(|| ets::call(ctx, name, args))
+        .or_else(|| group::call(ctx, name, args))
+        .or_else(|| more::call(ctx, name, args));
     r.unwrap_or(V::Err(ErrKind::Name))
 }
 

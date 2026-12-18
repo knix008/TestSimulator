@@ -3,6 +3,7 @@
 import { SlideEditor, newId, shiftLevel, addTableRow, addTableCol, deleteTableRow, deleteTableCol, darker, linePoints, lineFromPoints, walk } from './slideeditor.js';
 import { slideHtml, setShapes, setShapeSource, onShapesReady, prepareShapes, shapeList, shapePath, slideTitle, plainText, fitText } from './render.js';
 import { runSlideshow } from './slideshow.js';
+import { slideMore } from './slidemore.js';
 import { CHART_KINDS, chartSvg } from '../office/chart.js';
 import { sidePanel, bottomPanel, bottomEmpty, section, row, num, text, area, select, color, toggle, seg, buttons, actions, empty } from '../office/panel.js';
 import { swatchMenu, bodyDialog, formRow, formRows, opt, fontNames } from '../office/common.js';
@@ -18,6 +19,7 @@ export const SLIDE_FORMATS = [
   { id: 'odp', name: 'OpenDocument Presentation (.odp)', key: 'format.odp', extensions: ['odp'] },
   { id: 'ppsx', name: 'Slide Show (.ppsx)', key: 'format.ppsx', extensions: ['ppsx'] },
   { id: 'potx', name: 'Presentation Template (.potx)', key: 'format.potx', extensions: ['potx'] },
+  { id: 'ppt', name: 'Presentation 97-2003 (.ppt)', key: 'format.ppt', extensions: ['ppt'] },
 ];
 
 const LAYOUTS = ['title', 'titleContent', 'section', 'twoContent', 'comparison', 'titleOnly', 'blank', 'contentCaption', 'pictureCaption'];
@@ -155,6 +157,9 @@ export function slideKind(app) {
     'sl.delete': C('action.delete', 'trash', () => ed().deleteSelected(), { enabled: hasSel }),
     'sl.editText': C('slide.editText', 'edit', () => ed().startEditing(ed().selection[0]), { enabled: () => hasSel() && ['text', 'shape'].includes(ed().selected[0]?.type) }),
   };
+  // Diagrams, the master, sections, comments, clips, zooms, the show's tools, exports and views (slidemore.js).
+  const more = slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartDialog });
+  Object.assign(commands, more.commands);
 
   // ───────────────────────── helpers that run commands
 
@@ -296,8 +301,14 @@ export function slideKind(app) {
   async function linkDialog() {
     const e = ed();
     const current = e.selected[0]?.link ?? '';
-    const v = await formDialog({ title: t('slide.link'), icon: 'link', fields: [{ id: 'url', label: t('link.address'), icon: 'link', value: current, placeholder: 'https://', autofocus: true }] });
+    const places = more.placesIn(e);
+    const inside = places.some(([value]) => value && value === current);
+    const v = await formDialog({ title: t('slide.link'), icon: 'link', fields: [
+      { id: 'place', label: t('slide.linkPlace'), icon: 'pagesPanel', type: 'select', value: inside ? current : '', options: places },
+      { id: 'url', label: t('slide.linkAddress'), icon: 'link', value: inside ? '' : current, placeholder: 'https://', autofocus: true },
+    ] });
     if (!v) return;
+    if (v.place) v.url = v.place;
     if (e.editing) { e.editing.box.focus(); document.execCommand('createLink', false, v.url); e.editing.box.querySelectorAll('a[href]').forEach((a) => { a.dataset.link = a.getAttribute('href'); a.classList.add('sp-link'); }); return; }
     e.updateSelected('link', (el) => { el.link = v.url || undefined; for (const p of el.text?.paragraphs ?? []) for (const r of p.runs) { if (v.url) r.link = v.url; else delete r.link; } });
   }
@@ -385,7 +396,7 @@ export function slideKind(app) {
       insert: [
         ...menuItems(['sl.newSlide']),
         { label: t('slide.newSlideLayout'), icon: 'slLayoutContent', items: LAYOUTS.map((id) => ({ label: t(`slide.layout.${id}`), icon: LAYOUT_ICONS[id], disabled: !has(), run: () => ed().addSlide(id) })) },
-        ...menuItems(['sl.duplicateSlide', 'sl.fromOutline', 'sep', 'sl.textBox', 'sl.drawText', 'sl.shape', 'sl.line', 'sl.arrow', 'sep', 'sl.picture', 'sl.table', 'sl.chart', 'sep', 'sl.link', 'sl.symbol', 'sl.slideNumber', 'sl.date']),
+        ...menuItems(['sl.duplicateSlide', 'sl.fromOutline', 'sl.reuseSlides', 'sep', 'sl.textBox', 'sl.drawText', 'sl.shape', 'sl.line', 'sl.arrow', 'sep', 'sl.picture', 'sl.photoAlbum', 'sl.icons', 'sl.table', 'sl.chart', 'sl.diagram', 'sl.equation', 'sep', 'sl.video', 'sl.audio', 'sep', 'sl.link', 'sl.actionButton', 'sl.zoom', 'sl.summaryZoom', 'sep', 'sl.comment', 'sl.symbol', 'sl.headerFooter', 'sl.slideNumber', 'sl.date']),
       ],
       format: [
         { label: t('submenu.font'), icon: 'font', items: menuItems(['sl.bold', 'sl.italic', 'sl.underline', 'sl.strike', 'sl.superscript', 'sl.subscript', 'sep', 'sl.fontGrow', 'sl.fontShrink', 'sep', 'sl.textColor', 'sl.highlight']) },
@@ -393,12 +404,20 @@ export function slideKind(app) {
         { label: t('slide.shapeFormat'), icon: 'slShapes', items: menuItems(['sl.fill', 'sl.outline', 'sl.outlineWidth', 'sl.shadow', 'sl.changeShape']) },
         { label: t('slide.arrange'), icon: 'bringFront', items: menuItems(['sl.bringFront', 'sl.bringForward', 'sl.sendBackward', 'sl.sendBack', 'sep', 'sl.group', 'sl.ungroup', 'sep', 'sl.rotateRight', 'sl.rotateLeft', 'sl.flipH', 'sl.flipV', 'sep', 'sl.lock']) },
         { label: t('slide.alignObjects'), icon: 'slAlignCenter', items: menuItems(['sl.alignObjLeft', 'sl.alignObjCenter', 'sl.alignObjRight', 'sep', 'sl.alignObjTop', 'sl.alignObjMiddle', 'sl.alignObjBottom', 'sep', 'sl.distributeH', 'sl.distributeV']) },
+        { label: t('slide.diagram'), icon: 'slDiagram', items: menuItems(['sl.diagramLayout', 'sl.diagramColors', 'sl.diagramText', 'sep', 'sl.diagramAddNode', 'sl.diagramDeleteNode', 'sl.diagramPromote', 'sl.diagramDemote']) },
+        ...menuItems(['sl.tableStyle', 'sl.chartData']),
       ],
-      design: menuItems(['sl.theme', 'sl.background', 'sl.size', 'sep', 'sl.layout', 'sl.resetSlide']),
-      slides: menuItems(['sl.newSlide', 'sl.duplicateSlide', 'sl.deleteSlide', 'sl.hideSlide', 'sep', 'sl.moveUp', 'sl.moveDown', 'sep', 'sl.transition', 'sl.animation', 'sep', 'sl.showStart', 'sl.showCurrent']),
+      design: menuItems(['sl.theme', 'sl.background', 'sl.size', 'sep', 'sl.layout', 'sl.resetSlide', 'sep', 'sl.masterView', 'sl.hideMaster', 'sl.headerFooter']),
+      slides: [
+        ...menuItems(['sl.newSlide', 'sl.duplicateSlide', 'sl.deleteSlide', 'sl.hideSlide', 'sep', 'sl.moveUp', 'sl.moveDown', 'sep']),
+        { label: t('slide.sections'), icon: 'slSectionAdd', items: menuItems(['sl.addSection', 'sl.renameSection', 'sl.removeSection']) },
+        ...menuItems(['sep', 'sl.transition', 'sl.animation', 'sl.motionPath', 'sl.animationPane', 'sep', 'sl.showStart', 'sl.showCurrent', 'sl.presenterView', 'sl.rehearse', 'sl.setupShow', 'sep', 'sl.exportPictures', 'sl.exportVideo', 'sl.handouts']),
+      ],
+      review: menuItems(['sl.spelling', 'sep', 'sl.comment', 'sl.deleteComments']),
       view: [
+        ...menuItems(['sl.normalView', 'sl.sorterView', 'sl.outlineView', 'sl.masterView', 'sep']),
         { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'sep', 'fitPage']) },
-        'sep', ...menuItems(['sl.notes', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
+        'sep', ...menuItems(['sl.grid', 'sl.guides', 'sl.addGuide', 'sep', 'sl.notes', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
         { label: `${t('cmd.themeMenu')}…`, icon: 'palette', run: () => app.run('themeMenu') },
         ...menuItems(['language', 'sep', 'home']),
       ],
@@ -423,18 +442,21 @@ export function slideKind(app) {
           { label: t('cmd.colDelete'), icon: 'colDelete', run: () => e.change('table', () => deleteTableCol(hit, c)) },
         ] }, 'sep');
       }
-      if (hit.type === 'chart') items.push({ label: t('slide.editChart'), icon: 'chartIcon', run: () => chartDialog(hit) }, 'sep');
+      if (hit.type === 'chart') items.push({ label: t('slide.editChart'), icon: 'chartIcon', run: () => chartDialog(hit) }, ...app.menuItems(['sl.chartData']), 'sep');
+      if (hit.type === 'table') items.push(...app.menuItems(['sl.tableStyle']), 'sep');
+      if (hit.type === 'diagram') items.push({ label: t('slide.diagram'), icon: 'slDiagram', items: app.menuItems(['sl.diagramText', 'sl.diagramLayout', 'sl.diagramColors', 'sep', 'sl.diagramAddNode', 'sl.diagramDeleteNode', 'sl.diagramPromote', 'sl.diagramDemote']) }, 'sep');
       items.push(
         { label: t('slide.arrange'), icon: 'bringFront', items: app.menuItems(['sl.bringFront', 'sl.bringForward', 'sl.sendBackward', 'sl.sendBack']) },
         { label: t('slide.alignObjects'), icon: 'slAlignCenter', items: app.menuItems(['sl.alignObjLeft', 'sl.alignObjCenter', 'sl.alignObjRight', 'sep', 'sl.alignObjTop', 'sl.alignObjMiddle', 'sl.alignObjBottom', 'sep', 'sl.distributeH', 'sl.distributeV']) },
-        ...app.menuItems(['sl.group', 'sl.ungroup', 'sep', 'sl.link', 'sl.animation', 'sl.lock']),
+        ...app.menuItems(['sl.group', 'sl.ungroup', 'sep', 'sl.link', 'sl.animation', 'sl.motionPath', 'sl.comment', 'sl.lock']),
       );
       if (hit.link) items.push({ label: t('slide.openLink'), icon: 'hyperlink', run: () => app.openLink(hit.link) });
     } else {
       items = [...app.menuItems(['paste', 'sep', 'sl.newSlide', 'sl.duplicateSlide', 'sl.deleteSlide', 'sl.hideSlide', 'sep']),
         { label: t('slide.layout'), icon: 'slLayoutContent', items: LAYOUTS.map((id) => ({ label: t(`slide.layout.${id}`), icon: LAYOUT_ICONS[id], checked: e.slide.layout === id ? true : undefined, run: () => changeLayout(id) })) },
-        ...app.menuItems(['sl.resetSlide', 'sl.background', 'sl.transition'])];
+        ...app.menuItems(['sl.resetSlide', 'sl.background', 'sl.transition', 'sep', 'sl.comment', 'sl.hideMaster', 'sep', 'sl.grid', 'sl.guides', 'sl.addGuide'])];
     }
+    items.push(...(app.extraMenu?.('slide') ?? []));
     showMenu(items, { left: event.clientX, top: event.clientY });
   }
 
@@ -443,7 +465,7 @@ export function slideKind(app) {
     if (index !== e.index) e.go(index);
     showMenu([...app.menuItems(['sl.newSlide', 'sl.duplicateSlide', 'sl.deleteSlide', 'sl.hideSlide', 'sep', 'sl.moveUp', 'sl.moveDown', 'sep']),
       { label: t('slide.layout'), icon: 'slLayoutContent', items: LAYOUTS.map((id) => ({ label: t(`slide.layout.${id}`), icon: LAYOUT_ICONS[id], run: () => changeLayout(id) })) },
-      ...app.menuItems(['sl.background', 'sl.transition', 'sep', 'sl.showCurrent'])], { left: event.clientX, top: event.clientY });
+      ...app.menuItems(['sl.background', 'sl.transition', 'sep', 'sl.addSection', 'sl.renameSection', 'sl.removeSection', 'sep', 'sl.showCurrent'])], { left: event.clientX, top: event.clientY });
   }
 
   const toolbar = [
@@ -452,7 +474,8 @@ export function slideKind(app) {
     ['cut', 'copy', 'paste'],
     ['sl.newSlide', 'sl.layout', 'sl.theme'],
     ['sl.textBox', 'sl.shape', 'sl.picture', 'sl.table', 'sl.chart'],
-    ['sl.showStart', 'find'],
+    ['sl.diagram', 'sl.video', 'sl.comment'],
+    ['sl.showStart', 'sl.presenterView', 'find'],
     ['zoom'],
   ];
 
@@ -502,7 +525,7 @@ export function slideKind(app) {
   // ───────────────────────── panels
 
   const LEFT_TABS = () => [['slides', 'pagesPanel', t('slide.panel.slides')], ['outline', 'slOutline', t('slide.panel.outline')]];
-  const RIGHT_TABS = () => [['format', 'slShapes', t('slide.panel.format')], ['slide', 'slBackground', t('slide.panel.slide')], ['transition', 'slTransition', t('slide.panel.transition')], ['animation', 'slAnimation', t('slide.panel.animation')]];
+  const RIGHT_TABS = () => [['format', 'slShapes', t('slide.panel.format')], ['slide', 'slBackground', t('slide.panel.slide')], ['transition', 'slTransition', t('slide.panel.transition')], ['animation', 'slAnimation', t('slide.panel.animation')], ['comments', 'slComment', t('slide.panel.comments'), ed()?.slide?.comments?.length || 0]];
   let thumbWidth = 168;
 
   function renderLeft(host, open) {
@@ -511,7 +534,8 @@ export function slideKind(app) {
     let body = '';
     if (!e) body = empty('info', t('bottom.noDocument'));
     else if (tab === 'slides') {
-      body = `<div class="slide-thumbs" data-thumbs>${e.pres.slides.map((s, i) => `<div class="slide-thumb ${i === e.index ? 'active' : ''} ${s.hidden ? 'hidden-slide' : ''}" data-act="slide:${i}" data-thumb="${i}" draggable="true" title="${escapeHtml(slideTitle(s) || t('slide.untitled'))}"><span class="thumb-num">${i + 1}${s.transition && s.transition.type !== 'none' ? `<span class="thumb-tr">${icon('slTransition')}</span>` : ''}</span><div class="thumb-box">${slideHtml(e.pres, s, thumbWidth).replace(/<span class="sp-field" data-field="slidenum">#<\/span>/g, String(i + 1))}</div></div>`).join('')}<button type="button" class="slide-thumb-add" data-act="addSlide" title="${escapeHtml(t('slide.newSlide'))}">${icon('plus')}</button></div>`;
+      const heads = new Map((e.pres.sections ?? []).map((sec) => [sec.start, sec.name]));
+      body = `<div class="slide-thumbs" data-thumbs>${e.pres.slides.map((s, i) => `${heads.has(i) ? `<div class="slide-section-head" data-act="section:${i}">${icon('slSectionAdd')}<span>${escapeHtml(heads.get(i))}</span></div>` : ''}<div class="slide-thumb ${i === e.index ? 'active' : ''} ${s.hidden ? 'hidden-slide' : ''}" data-act="slide:${i}" data-thumb="${i}" draggable="true" title="${escapeHtml(slideTitle(s) || t('slide.untitled'))}"><span class="thumb-num">${i + 1}${s.transition && s.transition.type !== 'none' ? `<span class="thumb-tr">${icon('slTransition')}</span>` : ''}</span><div class="thumb-box">${slideHtml(e.pres, s, thumbWidth).replace(/<span class="sp-field" data-field="slidenum">#<\/span>/g, String(i + 1))}</div></div>`).join('')}<button type="button" class="slide-thumb-add" data-act="addSlide" title="${escapeHtml(t('slide.newSlide'))}">${icon('plus')}</button></div>`;
     } else {
       body = `<div class="slide-outline">${e.pres.slides.map((s, i) => {
         const title = slideTitle(s);
@@ -592,6 +616,8 @@ export function slideKind(app) {
             el.text ? row('columns', t('slide.columns'), num('columns', el.text.columns ?? 1, 1, 6, 1)) : '',
           ].join('')));
         }
+        const extra = more.formatSection(el);
+        if (extra) parts.push(extra);
         if (el.type === 'image') parts.push(section('picture', t('slide.picture'), [row('opacity', t('slide.cropLeft'), num('cropL', Math.round((el.crop?.l ?? 0) * 100), 0, 90, 1, '%')), row('opacity', t('slide.cropTop'), num('cropT', Math.round((el.crop?.t ?? 0) * 100), 0, 90, 1, '%')), row('opacity', t('slide.cropRight'), num('cropR', Math.round((el.crop?.r ?? 0) * 100), 0, 90, 1, '%')), row('opacity', t('slide.cropBottom'), num('cropB', Math.round((el.crop?.b ?? 0) * 100), 0, 90, 1, '%')), actions([['replacePicture', 'picture', t('slide.replacePicture')], ['resetPicture', 'refresh', t('slide.resetPicture')]])].join('')));
         if (el.type === 'table') parts.push(section('table', t('slide.table'), [row('tableHeader', t('slide.headerRow'), toggle('firstRow', el.table.firstRow !== false)), row('table', t('slide.bandRows'), toggle('bandRows', el.table.bandRows !== false)), actions([['tableAddRow', 'rowBelow', t('cmd.rowBelow')], ['tableAddCol', 'colRight', t('cmd.colRight')], ['tableDelRow', 'rowDelete', t('cmd.rowDelete')], ['tableDelCol', 'colDelete', t('cmd.colDelete')]])].join('')));
         if (el.type === 'chart') parts.push(section('chartIcon', t('slide.chart'), [row('chartIcon', t('sheet.chartType'), select('chartKind', el.chart.kind ?? 'column', CHART_KINDS.map((k) => [k, t(`chart.${k}`), chartIconOf(k)]), chartIconOf(el.chart.kind))), row('textTool', t('sheet.chartTitle'), text('chartTitle', el.chart.title ?? '')), row('list', t('sheet.chartLegend'), select('chartLegend', el.chart.legend ?? 'bottom', ['right', 'bottom', 'top', 'left', 'none'].map((id) => [id, t(`chart.legend.${id}`)]))), actions([['editChart', 'edit', t('slide.editChart')]])].join('')));
@@ -616,6 +642,7 @@ export function slideKind(app) {
           row('user', t('doc.author'), text('presAuthor', e.pres.meta?.author ?? '')),
           row('slHide', t('slide.hideSlide'), toggle('hidden', Boolean(s.hidden))),
         ].join('')),
+        more.slideTabExtra(e),
       ].join('');
       if (!themes.length) ensureThemes().then((list) => { if (list.length) app.renderPanels('right'); });
     } else if (tab === 'transition') {
@@ -630,8 +657,11 @@ export function slideKind(app) {
           actions([['trAll', 'pagesPanel', t('slide.applyAll')], ['trPreview', 'slPlay', t('slide.preview')]]),
         ].join('')) : '',
       ].join('');
+    } else if (tab === 'comments') {
+      body = more.commentsTab(e);
     } else {
-      if (!el) body = empty('slAnimation', t('slide.selectForAnimation'));
+      const pane = section('slAnimPane', t('slide.animationPane'), more.animationPane(e));
+      if (!el) body = `${empty('slAnimation', t('slide.selectForAnimation'))}${pane}`;
       else {
         const list = el.anim ?? [];
         body = [
@@ -641,7 +671,8 @@ export function slideKind(app) {
             ${num(`animDuration:${i}`, a.duration ?? 0.5, 0.1, 10, 0.1, 's')}
             ${['fly', 'wipe'].includes(a.effect) ? select(`animDir:${i}`, a.dir ?? 'd', ['l', 'r', 'u', 'd'].map((d) => [d, t(`slide.dir.${d}`)])) : ''}
             <button type="button" class="icon-button" data-act="animDel:${i}" title="${escapeHtml(t('action.delete'))}" aria-label="${escapeHtml(t('action.delete'))}">${icon('trash')}</button></div>`).join('') : `<div class="insp-note">${escapeHtml(t('slide.noAnimation'))}</div>`),
-          actions([['animPreview', 'slPlay', t('slide.preview')]]),
+          actions([['animPreview', 'slPlay', t('slide.preview')], ['sl.motionPath', 'slMotionPath', t('slide.motionPath')]]),
+          pane,
         ].join('');
       }
     }
@@ -653,7 +684,7 @@ export function slideKind(app) {
     const tab = panelState.bottom;
     let body;
     if (!e) body = bottomEmpty(t('bottom.noDocument'));
-    else if (tab === 'notes') body = `<textarea class="slide-notes" data-f="notes" placeholder="${escapeHtml(t('slide.notesPlaceholder'))}" spellcheck="false">${escapeHtml(e.slide?.notes ?? '')}</textarea>`;
+    else if (tab === 'notes') body = `<textarea class="slide-notes" data-f="notes" placeholder="${escapeHtml(t('slide.notesPlaceholder'))}" spellcheck="${app.spellcheck?.() ? 'true' : 'false'}">${escapeHtml(e.slide?.notes ?? '')}</textarea>`;
     else body = (panelState.found ?? []).length ? `<ol class="bottom-list">${panelState.found.slice(0, 1000).map((f) => `<li><button class="bottom-item" data-act="found:${f.slide}:${escapeHtml(f.id ?? '')}">${icon(f.notes ? 'slNotes' : 'search')}<span class="bottom-num">${f.slide + 1}</span><span>${escapeHtml(f.text)}</span></button></li>`).join('')}</ol>` : bottomEmpty(t('bottom.noResults'));
     host.innerHTML = bottomPanel({ open, tabs: [['notes', 'slNotes', t('slide.panel.notes')], ['found', 'search', t('sheet.panel.found'), (panelState.found ?? []).length]], tab, body });
   }
@@ -688,7 +719,7 @@ export function slideKind(app) {
       case 'tableDelCol': e.updateSelected('table', (x) => x.table && deleteTableCol(x, x.table.rows[0].length - 1)); return;
       case 'anim': { const [animKind, effect] = arg.split(':'); e.updateSelected('animation', (x) => { x.anim = [...(x.anim ?? []), { kind: animKind, effect, trigger: 'click', duration: 0.5, delay: 0, dir: effect === 'fly' ? 'd' : effect === 'wipe' ? 'l' : undefined }]; }); app.renderPanels('right'); return; }
       case 'animDel': e.updateSelected('animation', (x) => { x.anim?.splice(Number(arg), 1); if (!x.anim?.length) delete x.anim; }); app.renderPanels('right'); return;
-      default: if (commands[act]) app.run(act);
+      default: if (await more.onAct(kind, arg, e)) return; if (commands[act]) app.run(act);
     }
   }
 
@@ -697,6 +728,7 @@ export function slideKind(app) {
     if (!e) return;
     const n = Number(value);
     const checked = Boolean(elInput?.checked);
+    if (more.onField(key, value, elInput, e)) return;
     if (key === 'notes') { e.change('notes', () => { e.slide.notes = value; }, { render: false, merge: true }); return; }
     if (key === 'presTitle' || key === 'presAuthor') { e.change('props', () => { e.pres.meta = { ...(e.pres.meta ?? {}), [key === 'presTitle' ? 'title' : 'author']: value }; }, { render: false, merge: true }); return; }
     if (key === 'hidden') { e.setSlide('hideSlide', { hidden: checked }); return; }
@@ -763,6 +795,9 @@ export function slideKind(app) {
     if (e.selection.length) items.push(`<span class="status-item">${icon('pointer')}<span>${escapeHtml(t('slide.selected', { n: e.selection.length }))}</span></span>`);
     if (e.editing) items.push(`<span class="status-item modified">${icon('edit')}<span>${escapeHtml(t('slide.editingText'))}</span></span>`);
     if (e.slide?.hidden) items.push(`<span class="status-item">${icon('slHide')}<span>${escapeHtml(t('slide.hidden'))}</span></span>`);
+    if (e.masterMode) items.push(`<button class="status-item modified" data-command="sl.masterView" title="${escapeHtml(t('slide.closeMaster'))}">${icon('slMaster')}<span>${escapeHtml(t('slide.masterEditing'))}</span></button>`);
+    else if (e.view !== 'normal') items.push(`<button class="status-item" data-command="sl.normalView" title="${escapeHtml(t('slide.normalView'))}">${icon(e.view === 'sorter' ? 'slSorter' : 'slOutlineView')}<span>${escapeHtml(t(e.view === 'sorter' ? 'slide.sorterView' : 'slide.outlineView'))}</span></button>`);
+    if (e.slide?.comments?.length) items.push(`<span class="status-item">${icon('slComment')}<span>${e.slide.comments.length}</span></span>`);
     return items.join('');
   }
 
@@ -788,8 +823,8 @@ export function slideKind(app) {
   return {
     type: 'slide',
     commands,
-    menuIcons: { edit: 'edit', insert: 'iconInsert', format: 'font', design: 'palette', slides: 'slPlay', view: 'eye' },
-    menuOrder: ['file', 'edit', 'insert', 'format', 'design', 'slides', 'view', 'help'],
+    menuIcons: { edit: 'edit', insert: 'iconInsert', format: 'font', design: 'palette', slides: 'slPlay', review: 'trackChanges', view: 'eye' },
+    menuOrder: ['file', 'edit', 'insert', 'format', 'design', 'slides', 'review', 'view', 'help'],
     menus,
     toolbar,
     renderFormatbar,
@@ -804,7 +839,8 @@ export function slideKind(app) {
     printPages,
     formats: SLIDE_FORMATS,
     defaultFormat: 'pptx',
-    hooks: { contextMenu, editChart: (e, el) => chartDialog(el), pictureMenu: () => {} },
+    hooks: { contextMenu, editChart: (e, el) => chartDialog(el), pictureMenu: () => {}, ...more.hooks },
+    handoutPages: (e, per, lines) => more.handoutPages(e, per, lines),
     ensure: ensureShapes,
     templates: async (reload = false) => { if (reload || !templates.length || templatesLang !== getLanguage()) { templatesLang = getLanguage(); templates = await app.core('slide.templates', { lang: templatesLang }).catch(() => []); } return templates; },
     create: (host, ctx, pres) => new SlideEditor(host, ctx, pres),

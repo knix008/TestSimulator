@@ -11,14 +11,20 @@ pub struct Target<'a> {
     pub anim: &'a Anim,
     pub paragraphs: usize,
     pub has_text: bool,
+    /// The slide's size in points (motion paths are fractions of it).
+    pub slide: (f64, f64),
 }
 
 fn preset(kind: &str, effect: &str) -> (u32, &'static str) {
     let class = match kind {
         "emphasis" => "emph",
         "exit" => "exit",
+        "path" => "path",
         _ => "entr",
     };
+    if class == "path" {
+        return (0, "path");
+    }
     let id = match (class, effect) {
         ("emph", "spin") => 8,
         ("emph", "grow") => 6,
@@ -90,8 +96,86 @@ fn filter_effect(ids: &mut Ids, tgt: &str, dur: i64, transition: &str, filter: &
     format!(r#"<p:animEffect transition="{transition}" filter="{filter}"><p:cBhvr><p:cTn id="{}" dur="{dur}"/>{tgt}</p:cBhvr></p:animEffect>"#, ids.next())
 }
 
+/// A motion path in points (relative to the element) as OOXML's path in fractions of the slide.
+pub fn path_to_ooxml(path: &str, slide: (f64, f64)) -> String {
+    let mut out = Vec::new();
+    let mut nums: Vec<f64> = Vec::new();
+    let mut cmd = ' ';
+    let flush = |cmd: char, nums: &mut Vec<f64>, out: &mut Vec<String>| {
+        if cmd == ' ' {
+            return;
+        }
+        let mut s = cmd.to_string();
+        for (i, v) in nums.iter().enumerate() {
+            let k = if i % 2 == 0 { slide.0 } else { slide.1 };
+            let _ = write!(s, " {}", crate::util::fmt(v / k.max(1.0)));
+        }
+        out.push(s);
+        nums.clear();
+    };
+    let mut token = String::new();
+    for ch in path.chars().chain(std::iter::once(' ')) {
+        if ch.is_ascii_alphabetic() && ch != 'e' && ch != 'E' || ch.is_whitespace() || ch == ',' || (ch == '-' && !token.is_empty() && !token.ends_with(['e', 'E'])) {
+            if let Ok(v) = token.parse::<f64>() {
+                nums.push(v);
+            }
+            token.clear();
+            if ch.is_ascii_alphabetic() {
+                flush(cmd, &mut nums, &mut out);
+                cmd = ch.to_ascii_uppercase();
+            }
+            if ch == '-' {
+                token.push(ch);
+            }
+        } else {
+            token.push(ch);
+        }
+    }
+    flush(cmd, &mut nums, &mut out);
+    let mut s = out.into_iter().filter(|c| !c.starts_with('Z')).collect::<Vec<_>>().join(" ");
+    s.push_str(" E");
+    s
+}
+
+/// OOXML's motion path back to points relative to the element.
+pub fn path_from_ooxml(path: &str, slide: (f64, f64)) -> String {
+    let mut out = String::new();
+    let mut i = 0;
+    for tok in path.split(|c: char| c.is_whitespace() || c == ',').filter(|t| !t.is_empty()) {
+        if let Some(c) = tok.chars().next().filter(|c| c.is_ascii_alphabetic()) {
+            if c == 'E' || c == 'e' {
+                break;
+            }
+            if !out.is_empty() {
+                out.push(' ');
+            }
+            out.push(c.to_ascii_uppercase());
+            i = 0;
+            let rest = &tok[1..];
+            if let Ok(v) = rest.parse::<f64>() {
+                let _ = write!(out, "{}", crate::util::fmt(v * slide.0));
+                i = 1;
+            }
+            continue;
+        }
+        if let Ok(v) = tok.parse::<f64>() {
+            let k = if i % 2 == 0 { slide.0 } else { slide.1 };
+            let _ = write!(out, " {}", crate::util::fmt(v * k));
+            i += 1;
+        }
+    }
+    out
+}
+
 /// The behaviours of one effect.
-fn behaviours(ids: &mut Ids, a: &Anim, tgt: &str, dur: i64) -> String {
+fn behaviours(ids: &mut Ids, a: &Anim, tgt: &str, dur: i64, slide: (f64, f64)) -> String {
+    if a.kind == "path" {
+        return format!(
+            r#"<p:animMotion origin="layout" path="{}" pathEditMode="relative" ptsTypes=""><p:cBhvr><p:cTn id="{}" dur="{dur}" fill="hold"/>{tgt}<p:attrNameLst><p:attrName>ppt_x</p:attrName><p:attrName>ppt_y</p:attrName></p:attrNameLst></p:cBhvr></p:animMotion>"#,
+            path_to_ooxml(if a.path.is_empty() { "M0 0 L100 0" } else { &a.path }, slide),
+            ids.next()
+        );
+    }
     let exit = a.kind == "exit";
     let io = if exit { "out" } else { "in" };
     let mut s = String::new();
@@ -171,6 +255,7 @@ fn behaviours(ids: &mut Ids, a: &Anim, tgt: &str, dur: i64) -> String {
 }
 
 struct Effect<'a> {
+    slide: (f64, f64),
     spid: u32,
     anim: &'a Anim,
     para: Option<usize>,
@@ -190,10 +275,10 @@ pub fn write(targets: &[Target]) -> String {
     for t in list {
         if t.anim.by_paragraph && t.paragraphs > 1 && t.has_text {
             for p in 0..t.paragraphs {
-                effects.push(Effect { spid: t.spid, anim: t.anim, para: Some(p), trigger: if p == 0 { &t.anim.trigger } else { "click" }, has_text: true });
+                effects.push(Effect { slide: t.slide, spid: t.spid, anim: t.anim, para: Some(p), trigger: if p == 0 { &t.anim.trigger } else { "click" }, has_text: true });
             }
         } else {
-            effects.push(Effect { spid: t.spid, anim: t.anim, para: None, trigger: &t.anim.trigger, has_text: t.has_text });
+            effects.push(Effect { slide: t.slide, spid: t.spid, anim: t.anim, para: None, trigger: &t.anim.trigger, has_text: t.has_text });
         }
     }
     // Click groups → sequential steps → parallel effects.
@@ -241,7 +326,7 @@ pub fn write(targets: &[Target]) -> String {
                 let _ = write!(
                     seq,
                     r#"<p:par><p:cTn id="{effect_id}" presetID="{preset_id}" presetClass="{class}" presetSubtype="{sub}" fill="hold"{grp} nodeType="{node}"><p:stCondLst><p:cond delay="{delay}"/></p:stCondLst><p:childTnLst>{}</p:childTnLst></p:cTn></p:par>"#,
-                    behaviours(&mut ids, e.anim, &tgt, dur.max(1))
+                    behaviours(&mut ids, e.anim, &tgt, dur.max(1), e.slide)
                 );
                 if e.has_text && !builds.iter().any(|b| b.0 == e.spid) {
                     builds.push((e.spid, e.para.is_some()));
@@ -294,15 +379,15 @@ fn effect_name(class: &str, id: u32, node: Node) -> &'static str {
     }
 }
 
-/// Reads the main sequence: (shape id, animation) in play order.
-pub fn read(timing: Node) -> Vec<(String, Anim)> {
+/// Reads the main sequence: (shape id, animation) in play order. `slide` is the slide's size (motion paths).
+pub fn read(timing: Node, slide: (f64, f64)) -> Vec<(String, Anim)> {
     let mut out = Vec::new();
     let Some(main) = timing.descendants().find(|n| n.tag_name().name() == "cTn" && attr(*n, "nodeType") == Some("mainSeq")) else { return out };
     let mut order = 0;
     let mut seen_para: HashMap<String, usize> = HashMap::new();
     for ctn in main.descendants().filter(|n| n.tag_name().name() == "cTn" && attr(*n, "presetClass").is_some()) {
         let class = attr(ctn, "presetClass").unwrap_or("entr");
-        if !matches!(class, "entr" | "exit" | "emph") {
+        if !matches!(class, "entr" | "exit" | "emph" | "path") {
             continue;
         }
         let Some(spid) = descendant(ctn, "spTgt").and_then(|t| attr(t, "spid")) else { continue };
@@ -338,11 +423,14 @@ pub fn read(timing: Node) -> Vec<(String, Anim)> {
         let kind = match class {
             "exit" => "exit",
             "emph" => "emphasis",
+            "path" => "path",
             _ => "entrance",
         };
+        let path = if class == "path" { descendant(ctn, "animMotion").and_then(|m| attr(m, "path")).map(|p| path_from_ooxml(p, slide)).unwrap_or_default() } else { String::new() };
+        let effect = if class == "path" { "path" } else { effect };
         out.push((
             spid.to_string(),
-            Anim { kind: kind.into(), effect: effect.into(), dir: dir.into(), trigger: trigger.into(), delay, duration: if duration > 0.0 { duration } else { 0.5 }, by_paragraph: false, order },
+            Anim { kind: kind.into(), effect: effect.into(), dir: dir.into(), trigger: trigger.into(), delay, duration: if duration > 0.0 { duration } else { 0.5 }, by_paragraph: false, order, path },
         ));
         order += 1;
     }

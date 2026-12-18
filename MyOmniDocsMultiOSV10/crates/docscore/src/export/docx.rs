@@ -1,11 +1,12 @@
 //! Word (.docx / .dotx): WordprocessingML that Word, LibreOffice, Pages and Google Docs open.
 
 use super::ListCounter;
+use crate::graphics;
 use crate::model::*;
 use crate::util::{self, xml_escape as esc, ZipOut};
 use std::collections::HashMap;
 
-const NS: &str = r#"xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" mc:Ignorable="w14 wp14""#;
+const NS: &str = r#"xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" mc:Ignorable="w14 wp14""#;
 
 /// One part being written (document, header, footnotes…): its relationships.
 #[derive(Default)]
@@ -29,8 +30,10 @@ impl Part {
             out.push_str(&format!(r#"<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}" Target="{target}"/>"#));
         }
         for (id, kind, target, external) in &self.rels {
+            // A kind is a short name of the standard set, or a whole type URI.
+            let kind = if kind.starts_with("http") { kind.clone() } else { format!("http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}") };
             out.push_str(&format!(
-                r#"<Relationship Id="{id}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/{kind}" Target="{}"{}/>"#,
+                r#"<Relationship Id="{id}" Type="{kind}" Target="{}"{}/>"#,
                 esc(target),
                 if *external { r#" TargetMode="External""# } else { "" }
             ));
@@ -54,6 +57,12 @@ struct Writer<'a> {
     paragraph_index: usize,
     /// Comments that are open (started, not yet ended) in the current part.
     open_comment: Option<String>,
+    /// Linked text boxes by name: (chain id, place in the chain, the chain's whole text for the first).
+    box_links: HashMap<String, (usize, usize, String)>,
+    /// Chart, diagram and workbook parts: (path in the package, bytes, content type if not by extension).
+    files: Vec<(String, Vec<u8>, Option<&'static str>)>,
+    charts: u32,
+    diagrams: u32,
 }
 
 /// A list instance: its levels' formats.
@@ -76,7 +85,29 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
         bookmark_id: 100_000,
         paragraph_index: 0,
         open_comment: None,
+        box_links: HashMap::new(),
+        files: Vec::new(),
+        charts: 0,
+        diagrams: 0,
     };
+    // Linked text boxes: the first box of a chain holds all of its text, the others link to it.
+    {
+        let mut texts: HashMap<String, String> = HashMap::new();
+        let mut copy = doc.clone();
+        copy.for_each_inline_mut(&mut |i| {
+            if let Inline::Shape(s) = i {
+                if !s.name.is_empty() {
+                    texts.insert(s.name.clone(), s.text.clone());
+                }
+            }
+        });
+        for (k, chain) in doc.text_box_chains().iter().enumerate() {
+            let text = chain.iter().filter_map(|n| texts.get(n)).map(|t| t.trim()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ");
+            for (seq, name) in chain.iter().enumerate() {
+                w.box_links.insert(name.clone(), (k + 1, seq, if seq == 0 { text.clone() } else { String::new() }));
+            }
+        }
+    }
     for (index, note) in doc.footnotes.iter().enumerate() {
         w.footnote_ids.insert(note.id.clone(), index as u32 + 1);
     }
@@ -179,6 +210,9 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
     for (name, bytes) in &w.media {
         zip.add(&format!("word/media/{name}"), bytes, false)?;
     }
+    for (name, bytes, _) in &w.files {
+        zip.add(name, bytes, false)?;
+    }
     zip.finish()
 }
 
@@ -197,6 +231,14 @@ fn content_types(w: &Writer, parts: &[(String, String, Part)], template: bool) -
             other => return_mime(other),
         };
         out.push_str(&format!(r#"<Default Extension="{ext}" ContentType="{mime}"/>"#));
+    }
+    if w.files.iter().any(|(name, ..)| name.ends_with(".xlsx")) {
+        out.push_str(&format!(r#"<Default Extension="xlsx" ContentType="{}"/>"#, graphics::CT_XLSX));
+    }
+    for (name, _, kind) in &w.files {
+        if let Some(kind) = kind {
+            out.push_str(&format!(r#"<Override PartName="/{name}" ContentType="{kind}"/>"#));
+        }
     }
     out.push_str(&format!(r#"<Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.{main}+xml"/>"#));
     for (part, kind) in [("styles", "styles"), ("settings", "settings"), ("numbering", "numbering")] {
@@ -256,11 +298,22 @@ fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool) -> String {
     let endnote_pr = if endnotes { r#"<w:endnotePr><w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr>"# } else { "" };
     // In the order of Word's schema (it refuses settings out of order).
     format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/>{}<w:defaultTabStop w:val="720"/>{}{}<w:characterSpacingControl w:val="doNotCompress"/>{footnote_pr}{endnote_pr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>"#,
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/>{}{}<w:defaultTabStop w:val="720"/>{}{}<w:characterSpacingControl w:val="doNotCompress"/>{footnote_pr}{endnote_pr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>"#,
         if doc.look.page_color.is_empty() { "" } else { "<w:displayBackgroundShape/>" },
+        protection_xml(&doc.protection),
         if doc.look.hyphenate { "<w:autoHyphenation/>" } else { "" },
         if doc.different_odd_even { "<w:evenAndOddHeaders/>" } else { "" },
     )
+}
+
+/// Editing restrictions: tracked changes on, and the protection with its password hash.
+fn protection_xml(p: &Protection) -> String {
+    if p.is_off() {
+        return String::new();
+    }
+    let track = if p.mode == "trackedChanges" { "<w:trackRevisions/>" } else { "" };
+    let hash = if p.hash.is_empty() { String::new() } else { format!(r#" w:algorithmName="SHA-512" w:hashValue="{}" w:saltValue="{}" w:spinCount="{}""#, esc(&p.hash), esc(&p.salt), p.spin) };
+    format!(r#"{track}<w:documentProtection w:edit="{}" w:enforcement="1"{hash}/>"#, esc(&p.mode))
 }
 
 pub(crate) fn styles_xml(doc: &Document) -> String {
@@ -341,7 +394,10 @@ fn section_xml(page: &PageSetup, doc: &Document, references: &str, last: bool) -
     let orient = if page.landscape() { r#" w:orient="landscape""# } else { "" };
     let mut out = String::from("<w:sectPr>");
     out.push_str(references);
-    if !last {
+    // How the section starts: on the same page as the one before (continuous) or a new one.
+    if page.continuous {
+        out.push_str(r#"<w:type w:val="continuous"/>"#);
+    } else if !last {
         out.push_str(r#"<w:type w:val="nextPage"/>"#);
     }
     out.push_str(&format!(r#"<w:pgSz w:w="{}" w:h="{}"{orient}/>"#, twips(page.width), twips(page.height)));
@@ -437,6 +493,11 @@ impl Writer<'_> {
                     previous_list = false;
                     out.push_str(r#"<w:p><w:r><w:br w:type="page"/></w:r></w:p>"#);
                 }
+                Block::ColumnBreak => {
+                    counter.next(None);
+                    previous_list = false;
+                    out.push_str(r#"<w:p><w:r><w:br w:type="column"/></w:r></w:p>"#);
+                }
                 Block::SectionBreak { page } => {
                     counter.next(None);
                     previous_list = false;
@@ -464,6 +525,10 @@ impl Writer<'_> {
         }
         if label == crate::citation::BIBLIOGRAPHY {
             self.index_field(out, &entries, "BIBLIOGRAPHY", "Bibliography");
+            return;
+        }
+        if label == super::AUTHORITIES {
+            self.index_field(out, &entries, r#"TOA \h \c "1" \p"#, "TableofAuthorities");
             return;
         }
         // A table of figures is a TOC field over the captions of one label, outside a content control.
@@ -706,6 +771,17 @@ impl Writer<'_> {
                             }
                             continue;
                         }
+                        other if crate::merge::is_merge_field(other) => {
+                            out.push_str(&merge_field_xml(other));
+                            continue;
+                        }
+                        other if other.starts_with("ta:") => {
+                            // A citation of the table of authorities: a TA field, no text of its own.
+                            if let Some((category, citation)) = super::authority_entry(other) {
+                                out.push_str(&format!(r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> TA \l "{}" \c {} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#, esc(&citation.replace('"', "")), category));
+                            }
+                            continue;
+                        }
                         other => match super::seq_label(other) {
                             Some(label) => {
                                 // A caption number: Word counts it again when fields are updated.
@@ -874,7 +950,74 @@ impl Writer<'_> {
         Some(name)
     }
 
+    /// A picture; a chart, diagram or drawing kept with it goes in as the object itself, the
+    /// picture as the fallback for programs that cannot show the object.
     fn image(&mut self, part: &mut Part, image: &Image) -> String {
+        let Some((requires, object)) = self.graphic(part, image) else { return self.picture(part, image) };
+        let picture = if image.src.is_empty() { String::new() } else { self.picture(part, image) };
+        if picture.is_empty() {
+            return object;
+        }
+        format!(r#"<mc:AlternateContent><mc:Choice Requires="{requires}">{object}</mc:Choice><mc:Fallback>{picture}</mc:Fallback></mc:AlternateContent>"#)
+    }
+
+    /// The chart (with its data as an embedded workbook), diagram (its five parts) or drawing (a
+    /// group of shapes) of a picture, and the namespace prefix a program needs to show it.
+    fn graphic(&mut self, part: &mut Part, image: &Image) -> Option<(&'static str, String)> {
+        let g = image.graphic.as_ref()?;
+        let (w, h) = image_extent(image);
+        const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
+        let (requires, graphic, name) = match g.kind.as_str() {
+            "drawing" => ("wpg", graphics::drawing_docx(&g.data, w, h), "Drawing"),
+            "chart" => {
+                let hooks = graphics::hooks()?;
+                let mut xml = (hooks.chart_xml)(&g.data)?;
+                self.charts += 1;
+                let n = self.charts;
+                if let Some(book) = (hooks.chart_workbook)(&g.data) {
+                    if let Some(at) = xml.rfind("</c:chartSpace>") {
+                        xml.insert_str(at, r#"<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData>"#);
+                        self.files.push((format!("word/embeddings/chart{n}-data.xlsx"), book, None));
+                        let rels = format!(
+                            r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="{}" Target="../embeddings/chart{n}-data.xlsx"/></Relationships>"#,
+                            graphics::REL_PACKAGE
+                        );
+                        self.files.push((format!("word/charts/_rels/chart{n}.xml.rels"), rels.into_bytes(), None));
+                    }
+                }
+                self.files.push((format!("word/charts/chart{n}.xml"), xml.into_bytes(), Some(graphics::CT_CHART)));
+                let id = part.rel(graphics::REL_CHART, &format!("charts/chart{n}.xml"), false);
+                ("c", format!(r#"<a:graphic xmlns:a="{A}"><a:graphicData uri="{0}"><c:chart xmlns:c="{0}" r:id="{id}"/></a:graphicData></a:graphic>"#, graphics::URI_CHART), "Chart")
+            }
+            "diagram" => {
+                let hooks = graphics::hooks()?;
+                let n = self.diagrams + 1;
+                let parts = (hooks.diagram_parts)(&g.data, w as f64 / 12700.0, h as f64 / 12700.0, "\u{1}drawing-rel", n * 16)?;
+                self.diagrams = n;
+                let names = ["data", "layout", "quickStyle", "colors", "drawing"];
+                let kinds = [graphics::REL_DGM_DATA, graphics::REL_DGM_LAYOUT, graphics::REL_DGM_STYLE, graphics::REL_DGM_COLORS, graphics::REL_DGM_DRAWING];
+                let ids: Vec<String> = (0..5).map(|i| part.rel(kinds[i], &format!("diagrams/{}{n}.xml", names[i]), false)).collect();
+                for (i, xml) in parts.into_iter().enumerate() {
+                    let xml = if i == 0 { xml.replace("\u{1}drawing-rel", &ids[4]) } else { xml };
+                    self.files.push((format!("word/diagrams/{}{n}.xml", names[i]), xml.into_bytes(), Some(graphics::CT_DGM[i])));
+                }
+                (
+                    "dgm",
+                    format!(r#"<a:graphic xmlns:a="{A}"><a:graphicData uri="{0}"><dgm:relIds xmlns:dgm="{0}" r:dm="{1}" r:lo="{2}" r:qs="{3}" r:cs="{4}"/></a:graphicData></a:graphic>"#, graphics::URI_DIAGRAM, ids[0], ids[1], ids[2], ids[3]),
+                    "Diagram",
+                )
+            }
+            _ => return None,
+        };
+        let id = self.drawing_id;
+        self.drawing_id += 1;
+        let doc_pr = format!(r#"<wp:docPr id="{id}" name="{name} {id}" descr="{}"/><wp:cNvGraphicFramePr/>"#, esc(&image.alt));
+        let (wrap, align) = image.placement();
+        let place = Place::new(wrap, align, image.x, image.y, image.dist);
+        Some((requires, placed_drawing(id, w, h, &doc_pr, &graphic, &place)))
+    }
+
+    fn picture(&mut self, part: &mut Part, image: &Image) -> String {
         let Some(name) = self.media_name(&image.src) else {
             // Linked (not embedded) picture: an external relationship.
             if image.src.is_empty() {
@@ -946,14 +1089,21 @@ impl Writer<'_> {
         };
         // The text as MyOmniDocs (and the OpenDocument file) has it: single lines, no space around them
         // (Word's 1.15 lines put a second line out of a small shape).
-        let text: String = shape.text.split('\n').map(|line| format!(r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, esc(line))).collect();
+        let link = if shape.kind == "textbox" { self.box_links.get(&shape.name).cloned() } else { None };
+        let own_text = link.as_ref().map(|l| l.2.clone()).unwrap_or_else(|| shape.text.clone());
+        let text: String = own_text.split('\n').map(|line| format!(r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, esc(line))).collect();
         // A shape whose preset keeps its text in a narrow middle (diamond, triangle, star, ...) goes
         // as its own outline with a text area the shape's full width: Word clips the text to the
         // preset's area ("iamon"), where the OpenDocument reader lets a word run past it.
         let drawn = drawn_outline(&shape.kind, h);
         let name = drawn.as_ref().map_or("Shape", |d| d.0);
         let geometry = drawn.map_or_else(|| format!(r#"<a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>"#), |d| d.1);
-        let doc_pr = format!(r#"<wp:docPr id="{id}" name="{name} {id}"/><wp:cNvGraphicFramePr/>"#);
+        let doc_pr = if link.is_some() { format!(r#"<wp:docPr id="{id}" name="{}"/><wp:cNvGraphicFramePr/>"#, esc(&shape.name)) } else { format!(r#"<wp:docPr id="{id}" name="{name} {id}"/><wp:cNvGraphicFramePr/>"#) };
+        let content = match &link {
+            Some((chain, 0, _)) => format!(r#"<wps:txbx id="{chain}"><w:txbxContent>{text}</w:txbxContent></wps:txbx>"#),
+            Some((chain, seq, _)) => format!(r#"<wps:linkedTxbx id="{chain}" seq="{seq}"/>"#),
+            None => format!(r#"<wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx>"#),
+        };
         // A text box is a rectangle marked as one (as Word marks its own).
         let txbox = if shape.kind == "textbox" { r#" txBox="1""# } else { "" };
         // Word's own margins (7.2pt a side) leave a word no room in a small shape: Word breaks it and
@@ -961,7 +1111,7 @@ impl Writer<'_> {
         // (Not wrap="none": Word shrinks an in-line shape to such text.)
         let body = if shape.kind == "textbox" { r#"<wps:bodyPr lIns="38100" tIns="38100" rIns="38100" bIns="38100" anchor="ctr"><a:noAutofit/></wps:bodyPr>"# } else { r#"<wps:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"><a:noAutofit/></wps:bodyPr>"# };
         let graphic = format!(
-            r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr{txbox}/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>{geometry}{fill}{line}</wps:spPr><wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx>{body}</wps:wsp></a:graphicData></a:graphic>"#
+            r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.microsoft.com/office/word/2010/wordprocessingShape"><wps:wsp><wps:cNvSpPr{txbox}/><wps:spPr><a:xfrm><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>{geometry}{fill}{line}</wps:spPr>{content}{body}</wps:wsp></a:graphicData></a:graphic>"#
         );
         // An older shape with only a left / right float: square on that side.
         let place = if shape.place.is_inline() && (shape.float == "left" || shape.float == "right") { Place::new("square", &shape.float, 0.0, 0.0, 6.0) } else { shape.place.clone() };
@@ -1163,6 +1313,39 @@ impl Writer<'_> {
         out.push_str("</w:numbering>");
         out
     }
+}
+
+/// A merge field as a word processor keeps it: MERGEFIELD, MERGEREC, NEXT, or IF with a MERGEFIELD inside.
+fn merge_field_xml(field: &str) -> String {
+    let quote = |name: &str| if name.contains(' ') { format!("\"{}\"", name.replace('"', "")) } else { name.to_string() };
+    let complex = |instr: &str, result: &str| {
+        format!(
+            r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> {} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">{}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#,
+            esc(instr),
+            esc(result)
+        )
+    };
+    if let Some(name) = field.strip_prefix("merge:") {
+        return complex(&format!(r#"MERGEFIELD {} \* MERGEFORMAT"#, quote(name)), &format!("«{name}»"));
+    }
+    if field == "mergerec" {
+        return complex("MERGEREC", "«#»");
+    }
+    if field == "mergenext" {
+        return r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> NEXT </w:instrText></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#.to_string();
+    }
+    let Some(f) = crate::merge::IfField::parse(field) else { return String::new() };
+    let (op, value) = f.word_parts();
+    let q = |s: &str| format!("\"{}\"", s.replace('"', "'"));
+    format!(
+        r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> IF </w:instrText></w:r>{}<w:r><w:instrText xml:space="preserve"> {} {} {} {} </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">{}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#,
+        complex(&format!(r#"MERGEFIELD {}"#, quote(&f.field)), &format!("«{}»", f.field)),
+        esc(op.as_str()),
+        esc(&q(&value)),
+        esc(&q(&f.then)),
+        esc(&q(&f.otherwise)),
+        esc(&f.then)
+    )
 }
 
 fn grid_span(span: u32) -> String {

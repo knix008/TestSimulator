@@ -42,7 +42,7 @@ fn jpeg_info(d: &[u8]) -> Option<Jpeg> {
     None
 }
 
-fn image_object(m: &mut Model, data: &[u8], kind: &str) -> Result<(u32, u32, u32), String> {
+pub(crate) fn image_object(m: &mut Model, data: &[u8], kind: &str) -> Result<(u32, u32, u32), String> {
     let is_png = kind == "png" || data.starts_with(b"\x89PNG");
     if !is_png {
         let j = jpeg_info(data).ok_or("not a JPEG image")?;

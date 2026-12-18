@@ -163,6 +163,8 @@ export function startPageHtml(app) {
     card('slideTemplates', 'slideFile', t('start.slideTemplates'), slideTemplatesBody(app), { extra: `<span class="start-card-note">${(app.state.slideTemplates ?? []).length}</span>` }),
     settings.startShowBackground === false ? '' : card('background', 'sparkles', t('start.background'), backgroundBody(settings)),
     settings.startShowTransition === false ? '' : card('transition', 'layers', t('start.transitionCard'), transitionBody(settings)),
+    // Cloud drives (extras/cloud.js): the drives and the files opened from them lately.
+    ...(app.extraStartCards?.(card) ?? []),
   ];
   return `
     <canvas class="start-bg" aria-hidden="true"></canvas>

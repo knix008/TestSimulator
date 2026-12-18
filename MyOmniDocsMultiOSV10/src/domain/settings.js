@@ -21,7 +21,7 @@ export const RIGHT_TABS = ['format', 'layout', 'document', 'review'];
 export const TRANSITIONS = ['flip', 'flipUp', 'cube', 'cubeUp', 'carousel', 'door', 'swing', 'page', 'fold', 'zoom', 'tilt', 'spin', 'slide', 'random', 'none'];
 export const TRANSITION_EASES = ['smooth', 'soft', 'snappy', 'spring', 'linear'];
 export const TRANSITION_DEPTHS = ['near', 'normal', 'far'];
-export const SAVE_FORMATS = ['odocx', 'docx', 'odt', 'rtf', 'html', 'md', 'txt'];
+export const SAVE_FORMATS = ['odocx', 'docx', 'doc', 'odt', 'rtf', 'html', 'md', 'txt'];
 export const PAPERS = {
   a4: [210, 297], a5: [148, 210], a3: [297, 420], b5: [176, 250], b4: [250, 353], letter: [215.9, 279.4], legal: [215.9, 355.6], executive: [184.2, 266.7], tabloid: [279.4, 431.8],
 };
@@ -92,6 +92,20 @@ export const DEFAULTS = Object.freeze({
   // the user's guide window
   guideLanguage: '',
   guideSize: 100,
+  // the AI assistant: a local model server (its own chat API) or a server with the common chat-completions API
+  aiKind: 'local',
+  aiUrl: 'http://localhost:11434',
+  aiModel: '',
+  // macros in opened files: disable all · ask (message bar) · run those from trusted folders
+  macroTrust: 'ask',
+  macroTrustedFolders: '',
+  // cloud drives (WebDAV, a synced folder) and the files opened from them lately
+  cloudDrives: [],
+  cloudRecent: [],
+  // co-editing: the name others see, the interface the session listens on, its port (0 = any free one)
+  collabName: '',
+  collabInterface: 'local',
+  collabPort: 0,
 });
 
 const number = (value, fallback, min, max) => {
@@ -163,6 +177,17 @@ export function normalizeSettings(raw) {
     animationInterval: oneOf(Number(r.animationInterval), ANIMATION_INTERVALS, d.animationInterval),
     guideLanguage: oneOf(r.guideLanguage, ['', 'ko', 'en'], d.guideLanguage),
     guideSize: number(r.guideSize, d.guideSize, 50, 250),
+    // The extras: AI connection, macro trust, cloud drives, co-editing.
+    aiKind: oneOf(r.aiKind, ['local', 'compatible'], d.aiKind),
+    aiUrl: text(r.aiUrl, d.aiUrl) || d.aiUrl,
+    aiModel: text(r.aiModel, d.aiModel),
+    macroTrust: oneOf(r.macroTrust, ['disable', 'ask', 'trusted'], d.macroTrust),
+    macroTrustedFolders: text(r.macroTrustedFolders, d.macroTrustedFolders),
+    cloudDrives: Array.isArray(r.cloudDrives) ? r.cloudDrives.filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && ['webdav', 'local'].includes(x.kind)).map((x) => ({ id: x.id, kind: x.kind, name: String(x.name ?? ''), url: String(x.url ?? ''), user: String(x.user ?? ''), path: String(x.path ?? '') })).slice(0, 32) : [],
+    cloudRecent: Array.isArray(r.cloudRecent) ? r.cloudRecent.filter((x) => x && typeof x === 'object' && typeof x.driveId === 'string' && typeof x.path === 'string').map((x) => ({ driveId: x.driveId, path: x.path, name: String(x.name ?? ''), at: Number(x.at) || 0 })).slice(0, 12) : [],
+    collabName: text(r.collabName, d.collabName),
+    collabInterface: oneOf(r.collabInterface, ['local', 'lan'], d.collabInterface),
+    collabPort: number(r.collabPort, d.collabPort, 0, 65535),
   };
 }
 

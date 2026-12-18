@@ -20,7 +20,7 @@ fn border_css(side: &BorderSide) -> String {
     format!("{w} {kind} {}", side.color.as_deref().unwrap_or("#000000"))
 }
 
-fn style_css(s: &Style, value: &Value) -> String {
+pub(crate) fn style_css(s: &Style, value: &Value) -> String {
     let mut css = Vec::new();
     if let Some(f) = &s.font {
         css.push(format!("font-family:'{}'", f.replace('\'', "")));

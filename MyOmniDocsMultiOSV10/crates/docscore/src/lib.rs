@@ -6,10 +6,16 @@
 
 pub mod api;
 pub mod citation;
+pub mod codes;
+pub mod compare;
+pub mod crypt;
 pub mod editor;
 pub mod export;
+pub mod graphics;
 pub mod import;
+pub mod inspect;
 pub mod math;
+pub mod merge;
 pub mod odocx;
 pub mod model;
 pub mod shapes;
@@ -96,6 +102,15 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
     }
     if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]) {
         if let Ok(cfb) = cfb::CompoundFile::open(std::io::Cursor::new(bytes)) {
+            if cfb.exists("/EncryptionInfo") && cfb.exists("/EncryptedPackage") {
+                // A password-protected package: its kind shows once it is open (named by its extension).
+                return match ext.as_str() {
+                    "odocx" | "mdoc" => Kind::Odocx,
+                    "xlsx" | "xlsm" => Kind::Xlsx,
+                    "pptx" => Kind::Pptx,
+                    _ => Kind::Docx,
+                };
+            }
             if cfb.exists("/FileHeader") && import::hwp::is_hwp(bytes) {
                 return Kind::Hwp;
             }
@@ -159,6 +174,22 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
 
 /// Reads a file of any supported kind.
 pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
+    import_with_password(name, bytes, "")
+}
+
+/// Reads a file, opening a password-protected one with `password` (crypt::NEED_PASSWORD without one,
+/// crypt::WRONG_PASSWORD when it does not fit).
+pub fn import_with_password(name: &str, bytes: &[u8], password: &str) -> util::Result<Document> {
+    if crypt::is_encrypted(bytes) {
+        if password.is_empty() {
+            return Err(crypt::NEED_PASSWORD.into());
+        }
+        let plain = crypt::decrypt(bytes, password)?;
+        let mut doc = import_with_password(name, &plain, "")?;
+        // Saved again with the same password unless it is changed.
+        doc.password = password.to_string();
+        return Ok(doc);
+    }
     let kind = detect(name, bytes);
     let mut doc = match kind {
         Kind::Odocx => odocx::read(bytes)?,
@@ -172,6 +203,7 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
         Kind::Odp => import::odf::read_presentation(bytes)?,
         Kind::Epub => import::epub::read(bytes)?,
         Kind::Pages => import::pages::read(bytes)?,
+        Kind::Hwp if import::hwp3::is_hwp3(bytes) => import::hwp3::read(bytes)?,
         Kind::Hwp => import::hwp::read(bytes)?,
         Kind::Hwpx => import::hwpx::read(bytes)?,
         Kind::Html => import::html::read(&util::decode_text(bytes)),
@@ -191,6 +223,15 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
 
 /// Writes a document: odocx (MyOmniDocs's own), docx, odt, rtf, hwpx, hwp, html, md, txt, epub, csv (tables), json (the model).
 pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
+    let bytes = export_plain(doc, format)?;
+    // A password encrypts the packages that can hold one.
+    if !doc.password.is_empty() && matches!(format, "docx" | "dotx" | "odocx" | "mdoc") {
+        return crypt::encrypt(&bytes, &doc.password);
+    }
+    Ok(bytes)
+}
+
+fn export_plain(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     let numbered = export::number_captions(doc);
     let doc = numbered.as_ref();
     match format {
@@ -204,6 +245,7 @@ pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
         "epub" => export::epub::write(doc),
         "hwpx" => export::hwpx::write(doc),
         "hwp" => export::hwp::write(doc),
+        "doc" | "dot" => export::doc::write(doc),
         "csv" => Ok(export::text::write_csv(doc).into_bytes()),
         "json" | "myomnidocs" => serde_json::to_vec_pretty(doc).map_err(|e| e.to_string()),
         other => Err(format!("unknown export format: {other}")),
@@ -235,7 +277,7 @@ pub fn formats() -> Vec<FormatInfo> {
     vec![
         f("odocx", &["odocx", "mdoc"], true, true),
         f("docx", &["docx", "docm", "dotx", "dotm"], true, true),
-        f("doc", &["doc", "dot"], true, false),
+        f("doc", &["doc", "dot"], true, true),
         f("odt", &["odt", "ott", "fodt"], true, true),
         f("rtf", &["rtf"], true, true),
         f("pages", &["pages"], true, false),

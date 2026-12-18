@@ -1,12 +1,12 @@
 //! Annotations: read them as JSON, write them as real annotation dictionaries with appearance streams.
 
-use crate::content::{color_hex, font_dict, lit, n, parse_color, rgb_op, winansi, width, wrap};
+use crate::content::{color_hex, n, parse_color, rgb_op};
 use crate::geom::View;
 use crate::obj::{decode_text, flate_stream, name, nums, text, Dict, Model, Obj};
 use crate::text::r2;
 use serde_json::{json, Value};
 
-const TYPES: [(&str, &str); 13] = [
+const TYPES: [(&str, &str); 14] = [
     ("highlight", "Highlight"),
     ("underline", "Underline"),
     ("strikeout", "StrikeOut"),
@@ -19,6 +19,7 @@ const TYPES: [(&str, &str); 13] = [
     ("line", "Line"),
     ("arrow", "Line"),
     ("stamp", "Stamp"),
+    ("image", "Stamp"),
     ("link", "Link"),
 ];
 
@@ -170,6 +171,9 @@ pub fn read(m: &Model, pi: usize) -> Vec<Value> {
         let Some(d) = m.dict(a) else { continue };
         let Some(sub) = d.name("Subtype") else { continue };
         let Some(&(mut ty, _)) = TYPES.iter().find(|(_, s)| s.as_bytes() == sub) else { continue };
+        if ty == "stamp" && d.name("Name") == Some(b"Picture".as_slice()) {
+            ty = "image";
+        }
         if ty == "line" {
             let le = m.rarray(d.get("LE")).map(|a| a.iter().any(|x| matches!(m.resolve(x), Obj::Name(n) if n != b"None")));
             if le == Some(true) {
@@ -437,17 +441,20 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
             }
         }
         "freeText" => {
-            let lines = wrap(contents, fs, bw - 4.0, false);
-            c += &format!("0 0 {} {} re W n\nBT\n/Helv {} Tf\n{}\n", n(bw), n(bh), n(fs), rgb_op(color, false));
+            let mut fw = crate::fonts::Writer::new(false);
+            let mut names = crate::fonts::FormFonts::default();
+            let lines = crate::fonts::wrap(contents, fs, bw - 4.0, &mut |s| fw.shape(m, s).w);
+            c += &format!("0 0 {} {} re W n\nBT\n{}\n", n(bw), n(bh), rgb_op(color, false));
             c += &format!("2 {} Td\n{} TL\n", n(bh - 2.0 - fs * 0.85), n(fs * 1.2));
             for (i, l) in lines.iter().enumerate() {
                 if i > 0 {
                     c += "T*\n";
                 }
-                c += &format!("{} Tj\n", lit(l));
+                let s = fw.shape(m, l);
+                c += &format!("/{} {} Tf {} Tj\n", names.name(s.font), n(fs), s.show());
             }
             c += "ET\n";
-            res.set("Font", Dict::new().with("Helv", font_dict(false)));
+            res.set("Font", names.dict());
         }
         "ink" => {
             c += &format!("{} {} w 1 J 1 j\n", rgb_op(color, true), n(lw));
@@ -499,15 +506,42 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
                 );
             }
         }
+        "image" => {
+            // A picture (a hand-drawn or typed signature, initials, a scanned seal): the new picture,
+            // or the one the annotation already shows.
+            let img = match v.get("image").and_then(|i| i.as_str()).filter(|s| !s.is_empty()) {
+                Some(s) => {
+                    use base64::Engine as _;
+                    let s = s.find(";base64,").map(|i| &s[i + 8..]).unwrap_or(s);
+                    let data = base64::engine::general_purpose::STANDARD.decode(s.trim()).map_err(|e| format!("annot.image: {e}"))?;
+                    crate::images::image_object(m, &data, "")?.0
+                }
+                None => base
+                    .as_ref()
+                    .and_then(|b| b.get("AP"))
+                    .and_then(|ap| m.rdict(ap))
+                    .and_then(|ap| ap.get("N"))
+                    .and_then(|o| o.as_ref_id())
+                    .and_then(|s| m.dict(s))
+                    .and_then(|sd| sd.get("Resources").and_then(|r| m.rdict(r)))
+                    .and_then(|r| r.get("XObject").and_then(|x| m.rdict(x)))
+                    .and_then(|x| x.get("Im0"))
+                    .and_then(|o| o.as_ref_id())
+                    .ok_or("annot.image missing")?,
+            };
+            c += &format!("q {} 0 0 {} 0 0 cm /Im0 Do Q\n", n(bw), n(bh));
+            res.set("XObject", Dict::new().with("Im0", Obj::Ref(img)));
+        }
         "stamp" => {
             let label = if contents.trim().is_empty() { "STAMP".to_string() } else { contents.trim().to_uppercase() };
-            let enc = winansi(&label);
-            let tw = width(&enc, true).max(1.0);
+            let mut fw = crate::fonts::Writer::new(true);
+            let shaped = fw.shape(m, &label);
+            let tw = shaped.w.max(1.0);
             let size = (bh * 0.55).min((bw - 16.0).max(4.0) * 1000.0 / tw).max(4.0);
             let x = (bw - tw * size / 1000.0) / 2.0;
             let y = (bh - size * 0.7) / 2.0;
             c += &format!(
-                "{} 2.5 w\n2 2 {} {} re S\nBT /HelvB {} Tf {} {} {} Td {} Tj ET\n",
+                "{} 2.5 w\n2 2 {} {} re S\nBT /F1 {} Tf {} {} {} Td {} Tj ET\n",
                 rgb_op(color, true),
                 n(bw - 4.0),
                 n(bh - 4.0),
@@ -515,9 +549,9 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
                 rgb_op(color, false),
                 n(x),
                 n(y),
-                lit(&enc)
+                shaped.show()
             );
-            res.set("Font", Dict::new().with("HelvB", font_dict(true)));
+            res.set("Font", Dict::new().with("F1", Obj::Ref(shaped.font)));
         }
         _ => {}
     }
@@ -579,6 +613,9 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
             let (cx, cy) = view.to_user(p[1].0, p[1].1);
             d.set("L", nums(&[a, b, cx, cy]));
             d.set("LE", Obj::Array(vec![name("None"), name(if ty == "arrow" { "OpenArrow" } else { "None" })]));
+        }
+        "image" => {
+            d.set("Name", name("Picture"));
         }
         "text" => {
             d.set("Name", name("Comment"));

@@ -140,7 +140,7 @@ impl Value {
         match self {
             Value::Empty => String::new(),
             Value::Num(n) => num_text(*n),
-            Value::Str(s) => s.clone(),
+            Value::Str(s) => display_text(s).into_owned(),
             Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
             Value::Err(e) => e.text().into(),
         }
@@ -190,4 +190,51 @@ pub fn num_text(n: f64) -> String {
     }
     let s = format!("{}", r);
     s
+}
+
+// ── IMAGE(): a picture held in a text value.
+// The text starts with a private-use mark, then the fields joined by U+001F:
+// source, alternative text, sizing (0 fit, 1 fill, 2 original, 3 custom), height, width.
+
+/// The first character of a picture value.
+pub const IMAGE_MARK: char = '\u{F8FF}';
+
+/// A picture value's parts.
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImageParts {
+    pub src: String,
+    pub alt: String,
+    pub sizing: u8,
+    pub height: Option<f64>,
+    pub width: Option<f64>,
+}
+
+/// Builds the text of a picture value.
+pub fn image_value(src: &str, alt: &str, sizing: u8, height: Option<f64>, width: Option<f64>) -> String {
+    let n = |v: Option<f64>| v.map(num_text).unwrap_or_default();
+    format!("{IMAGE_MARK}{src}\u{1f}{alt}\u{1f}{sizing}\u{1f}{}\u{1f}{}", n(height), n(width))
+}
+
+/// Reads a picture value; None for ordinary text.
+pub fn image_parts(s: &str) -> Option<ImageParts> {
+    let body = s.strip_prefix(IMAGE_MARK)?;
+    let f: Vec<&str> = body.split('\u{1f}').collect();
+    if f.len() != 5 {
+        return None;
+    }
+    Some(ImageParts {
+        src: f[0].to_string(),
+        alt: f[1].to_string(),
+        sizing: f[2].parse().unwrap_or(0),
+        height: f[3].parse().ok(),
+        width: f[4].parse().ok(),
+    })
+}
+
+/// The text to show or save for a value's text: a picture value gives its alternative text.
+pub fn display_text(s: &str) -> std::borrow::Cow<'_, str> {
+    match image_parts(s) {
+        Some(p) => std::borrow::Cow::Owned(p.alt),
+        None => std::borrow::Cow::Borrowed(s),
+    }
 }

@@ -14,6 +14,8 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     spin("starting a headless browser…");
     let server = serve::start(Site::Sources { tests: true }, 0)?;
     let (_browser, mut page) = Browser::launch(1500, 950)?;
+    // The PDF checks write Korean text: the page may read the computer's fonts, as a user allows it to.
+    let _ = page.send("Browser.grantPermissions", serde_json::json!({ "permissions": ["localFonts"] }));
     page.send("Page.addScriptToEvaluateOnNewDocument", serde_json::json!({ "source": "globalThis.__myomnidocsErrors = []; addEventListener('error', (e) => globalThis.__myomnidocsErrors.push(String(e.message)));" }))?;
     let start = std::time::Instant::now();
     match page.goto_app(&server.url) {
@@ -24,6 +26,8 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         }
     }
     page.eval(&fixtures_js()?)?;
+    // The stand-ins for an AI model server and a WebDAV drive (fake.rs) live on the same test server.
+    page.eval(&format!("globalThis.__fakeServer = {}; return true;", crate::cdp::lit(&server.url)))?;
     page.eval(&format!("globalThis.__checks = await import(new URL('/{CHECKS_FILE}', location.origin).href); return true;"))?;
     run_page_checks(&mut page, options.filter.as_deref(), report, "GUI")?;
     // The user's guide opens in its own view, from the same sources.

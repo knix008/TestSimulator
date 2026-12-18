@@ -218,6 +218,8 @@ struct Ctx<'a> {
     zip: &'a mut ZipIn,
     st: Styles,
     theme: Theme,
+    /// Our own properties of objects, by xml:id (see the writer).
+    extras: serde_json::Value,
 }
 
 // ───────────────────────── text
@@ -637,7 +639,24 @@ impl Ctx<'_> {
         place(&mut el, frame_of(n));
         el.name = attr(n, "name").unwrap_or("").to_string();
         el.alt = child(n, "desc").map(util::all_text).unwrap_or_default();
-        el.link = descendant(n, "event-listener").and_then(|e| attr(e, "href")).map(String::from);
+        el.link = descendant(n, "event-listener").and_then(|e| {
+            Some(
+                match attr(e, "action") {
+                    Some("next-page") => "#next".to_string(),
+                    Some("previous-page") => "#prev".to_string(),
+                    Some("first-page") => "#first".to_string(),
+                    Some("last-page") => "#last".to_string(),
+                    Some("stop") => "#end".to_string(),
+                    _ => {
+                        let href = attr(e, "href")?;
+                        match href.strip_prefix('#') {
+                            Some(page) => format!("#page={page}"),
+                            None => href.to_string(),
+                        }
+                    }
+                },
+            )
+        });
         el.placeholder = attr(n, "class").and_then(|c| {
             Some(match c {
                 "title" => "title",
@@ -662,6 +681,39 @@ impl Ctx<'_> {
     }
 
     fn element(&mut self, n: Node, out: &mut Vec<El>) {
+        let before = out.len();
+        self.element_inner(n, out);
+        let Some(x) = attr(n, "id").and_then(|id| self.extras.get("objects").and_then(|o| o.get(id))).cloned() else { return };
+        let Some(el) = out.get_mut(before) else { return };
+        if let Some(d) = x.get("diagram").and_then(|d| serde_json::from_value::<Diagram>(d.clone()).ok()) {
+            if el.kind == "group" {
+                el.kind = "diagram".into();
+                el.diagram = Some(d);
+            }
+        }
+        if x.get("zoom").is_some() {
+            if let Some(target) = el.link.take() {
+                el.kind = "zoom".into();
+                el.zoom = Some(target);
+                el.text = None;
+            }
+        }
+        if let (Some(m), Some(info)) = (x.get("media"), el.media.as_mut()) {
+            info.autoplay = m.get("autoplay").and_then(|v| v.as_bool()).unwrap_or(false);
+            info.looping = m.get("loop").and_then(|v| v.as_bool()).unwrap_or(info.looping);
+            if let Some(k) = m.get("kind").and_then(|v| v.as_str()).filter(|k| !k.is_empty()) {
+                info.kind = k.to_string();
+            }
+        }
+        if let (Some(m), Some(math)) = (x.get("math"), el.math.as_mut()) {
+            if let Some(v) = m.get("size").and_then(|v| v.as_f64()) {
+                math.size = v;
+            }
+            math.color = m.get("color").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        }
+    }
+
+    fn element_inner(&mut self, n: Node, out: &mut Vec<El>) {
         match n.tag_name().name() {
             "frame" => {
                 if let Some(e) = self.frame(n) {
@@ -838,9 +890,40 @@ impl Ctx<'_> {
             el.table = Some(self.table(t));
             return Some(el);
         }
+        if let Some(pl) = child(n, "plugin") {
+            let href = attr(pl, "href").unwrap_or("").trim_start_matches("./").to_string();
+            if let Some(bytes) = self.zip.bytes(&href) {
+                let param = |k: &str| children(pl, "param").find(|p| attr(*p, "name") == Some(k)).and_then(|p| attr(p, "value")).map(String::from);
+                let mime = attr(pl, "mime-type").map(String::from).or_else(|| param("MediaMimeType")).unwrap_or_else(|| "video/mp4".into());
+                let poster = children(n, "image").next().and_then(|i| attr(i, "href")).and_then(|h| self.picture_src(h));
+                el.kind = "media".into();
+                el.placeholder = None;
+                el.text = None;
+                el.src = Some(format!("data:{mime};base64,{}", util::b64_encode(&bytes)));
+                el.media = Some(MediaInfo { kind: if mime.starts_with("audio") { "audio".into() } else { "video".into() }, mime, autoplay: false, looping: param("Loop").is_some_and(|v| v == "true"), poster });
+                return Some(el);
+            }
+        }
         if let Some(o) = child(n, "object") {
             let href = attr(o, "href").unwrap_or("").trim_start_matches("./").to_string();
+            let inline = child(o, "math");
+            if let Some(m) = inline {
+                let latex = docscore::math::mathml_to_tex(m);
+                el.kind = "math".into();
+                el.placeholder = None;
+                el.math = Some(MathObj { mathml: docscore::math::to_mathml(&latex, true), latex, size: 28.0, color: String::new() });
+                return Some(el);
+            }
             if let Some(xml) = self.zip.text(&format!("{href}/content.xml")) {
+                if let Ok(doc) = util::parse_xml(&xml) {
+                    if doc.root_element().tag_name().name() == "math" {
+                        let latex = docscore::math::mathml_to_tex(doc.root_element());
+                        el.kind = "math".into();
+                        el.placeholder = None;
+                        el.math = Some(MathObj { mathml: docscore::math::to_mathml(&latex, true), latex, size: 28.0, color: String::new() });
+                        return Some(el);
+                    }
+                }
                 if let Some(c) = read_chart(&xml) {
                     el.kind = "chart".into();
                     el.placeholder = None;
@@ -1109,7 +1192,8 @@ fn enhanced_to_svg(path: &str) -> String {
     out.join(" ")
 }
 
-fn read_chart(xml: &str) -> Option<Chart> {
+/// A chart from the content.xml of an OpenDocument chart object.
+pub fn read_chart(xml: &str) -> Option<Chart> {
     let doc = util::parse_xml(xml).ok()?;
     let ch = doc.descendants().find(|n| n.tag_name().name() == "chart" && n.tag_name().namespace().is_some_and(|ns| ns.contains("chart")) && attr(*n, "class").is_some())?;
     let mut chart = Chart::default();
@@ -1303,7 +1387,7 @@ fn layout_of(st: &Styles, name: Option<&str>, els: &[El]) -> String {
 }
 
 /// Reads the document properties; true when the file carried our theme.
-fn read_meta(xml: &str, pres: &mut Pres) -> bool {
+fn read_meta(xml: &str, pres: &mut Pres, extras: &mut serde_json::Value) -> bool {
     let mut themed = false;
     let Ok(doc) = util::parse_xml(xml) else { return false };
     for n in doc.descendants().filter(|n| n.is_element()) {
@@ -1321,6 +1405,11 @@ fn read_meta(xml: &str, pres: &mut Pres) -> bool {
                     if let Ok(t) = serde_json::from_str::<Theme>(&v) {
                         pres.theme = t;
                         themed = true;
+                    }
+                }
+                Some("MyOmniDocs.extras") => {
+                    if let Ok(v) = serde_json::from_str::<serde_json::Value>(&v) {
+                        *extras = v;
                     }
                 }
                 Some("MyOmniDocs.sections") => {
@@ -1349,14 +1438,15 @@ fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Opt
     read_styles(&mut st, content_doc.root_element());
     let mut pres = Pres::default();
     let mut themed = false;
+    let mut extras = serde_json::Value::Null;
     if let Some(m) = meta {
-        themed = read_meta(m, &mut pres);
+        themed = read_meta(m, &mut pres, &mut extras);
     }
     // Inline metadata of a flat document.
     if meta.is_none() {
         if let Some(m) = content_doc.descendants().find(|n| n.tag_name().name() == "meta" && n.parent().is_some_and(|p| p.is_root() || p.tag_name().name() == "document")) {
             let _ = m;
-            themed = read_meta(content, &mut pres);
+            themed = read_meta(content, &mut pres, &mut extras);
         }
     }
     if !themed {
@@ -1381,7 +1471,7 @@ fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Opt
             pres.height = util::round2(h);
         }
     }
-    let mut ctx = Ctx { zip, st, theme: pres.theme.clone() };
+    let mut ctx = Ctx { zip, st, theme: pres.theme.clone(), extras };
     // The master's background is the theme's.
     let master_dp = ctx.st.master_bg.values().next().cloned();
     if !themed {
@@ -1394,6 +1484,7 @@ fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Opt
         }
     }
     let body = content_doc.descendants().find(|n| n.tag_name().name() == "presentation" && n.parent().is_some_and(|p| p.tag_name().name() == "body")).ok_or("no presentation body")?;
+    let mut page_names: Vec<String> = Vec::new();
     for page in children(body, "page") {
         let mut slide = Slide::default();
         let dp = attr(page, "style-name");
@@ -1404,7 +1495,27 @@ fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Opt
             slide.background = ctx.fill(&props, false);
         }
         slide.transition = transition(&ctx, page, dp);
+        slide.hide_master = matches!(ctx.st.own("drawing-page", dp, "d:background-objects-visible").as_deref(), Some("false"));
+        let index = pres.slides.len();
+        if ctx.extras.get("morph").and_then(|m| m.as_array()).is_some_and(|m| m.iter().any(|v| v.as_u64() == Some(index as u64))) {
+            if let Some(t) = &mut slide.transition {
+                t.kind = "morph".into();
+            }
+        }
         for n in elements(page) {
+            if n.tag_name().name() == "annotation" {
+                let f = frame_of(n);
+                slide.comments.push(Comment {
+                    id: format!("c{}", slide.comments.len() + 1),
+                    author: child(n, "creator").map(util::all_text).unwrap_or_default(),
+                    initials: String::new(),
+                    text: children(n, "p").map(util::all_text).collect::<Vec<_>>().join("\n"),
+                    date: child(n, "date").map(util::all_text).unwrap_or_default(),
+                    x: util::round2(f.x),
+                    y: util::round2(f.y),
+                });
+                continue;
+            }
             if n.tag_name().name() == "notes" {
                 if let Some(f) = n.descendants().find(|f| f.tag_name().name() == "frame" && attr(*f, "class") == Some("notes")) {
                     let mut paras = Vec::new();
@@ -1418,10 +1529,58 @@ fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Opt
             ctx.element(n, &mut slide.elements);
         }
         slide.layout = layout_of(&ctx.st, attr(page, "presentation-page-layout-name"), &slide.elements);
+        page_names.push(attr(page, "name").unwrap_or("").to_string());
         pres.slides.push(slide);
+    }
+    // The master page's own drawing.
+    if let Some(mp) = styles_doc.as_ref().and_then(|d| d.descendants().find(|n| n.tag_name().name() == "master-page")) {
+        let mut els = Vec::new();
+        for n in elements(mp) {
+            if !matches!(n.tag_name().name(), "notes") && attr(n, "class").is_none() {
+                ctx.element(n, &mut els);
+            }
+        }
+        if !els.is_empty() {
+            pres.master = Some(Master { elements: els });
+        }
+    }
+    // How the show runs; the guides.
+    if let Some(set) = children(body, "settings").next() {
+        let show = ShowSettings { looping: attr(set, "endless") == Some("true"), use_timings: attr(set, "force-manual") != Some("true") };
+        if show != ShowSettings::default() {
+            pres.show = Some(show);
+        }
+    }
+    if let Some(g) = ctx.extras.get("guides").and_then(|g| serde_json::from_value::<Vec<Guide>>(g.clone()).ok()) {
+        pres.guides = g;
     }
     pres.theme = if themed { pres.theme } else { Theme { ..pres.theme } };
     pres.assign_ids();
+    // Links to pages: by their names to the slides' ids.
+    let ids: HashMap<String, String> = page_names.iter().cloned().zip(pres.slides.iter().map(|s| s.id.clone())).collect();
+    let mut fix = |e: &mut El| {
+        for v in [&mut e.link, &mut e.zoom] {
+            if let Some(name) = v.as_deref().and_then(|l| l.strip_prefix("#page=")) {
+                *v = ids.get(name).map(|id| format!("#slide={id}"));
+            }
+        }
+        if let Some(z) = e.zoom.take() {
+            e.zoom = z.strip_prefix("#slide=").map(String::from);
+        }
+        if e.kind == "zoom" && e.zoom.is_none() {
+            e.kind = "shape".into();
+        }
+    };
+    for s in &mut pres.slides {
+        for e in &mut s.elements {
+            e.walk_mut(&mut fix);
+        }
+    }
+    if let Some(m) = &mut pres.master {
+        for e in &mut m.elements {
+            e.walk_mut(&mut fix);
+        }
+    }
     Ok(pres)
 }
 

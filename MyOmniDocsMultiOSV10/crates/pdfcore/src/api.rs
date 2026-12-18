@@ -2,7 +2,7 @@
 
 use crate::obj::Model;
 use crate::text::{self, Item};
-use crate::{annot, edit, images, load, meta};
+use crate::{annot, compare, cstream, edit, encrypt, forms, images, load, meta, ocr, optimize, sign};
 use base64::Engine as _;
 use hayro::hayro_interpret::{InterpreterSettings, RenderContent};
 use hayro::hayro_syntax::page::{Page, Rotation};
@@ -19,6 +19,9 @@ struct Doc {
     pdf: Arc<Pdf>,
     model: Model,
     encrypted: bool,
+    /// The password the file was opened with and what its protection allowed (kept for saving it protected again).
+    password: String,
+    perms: Option<encrypt::Perms>,
     /// Bumped on every edit.
     generation: u64,
     /// Text runs per page, filled on demand and dropped on every edit.
@@ -72,6 +75,7 @@ fn parse(data: Vec<u8>, password: &str) -> Result<(Pdf, Model, bool), String> {
     })?;
     let mut model = load::load(&pdf)?;
     annot::normalize(&mut model);
+    forms::fix_needed_appearances(&mut model);
     if encrypted {
         let plain = model.write();
         let pdf = Pdf::new(plain).map_err(load_error)?;
@@ -111,6 +115,9 @@ fn doc_json(id: u32, d: &Doc) -> Value {
         "meta": meta::read(&d.model),
         "outline": meta::outline(&d.model),
         "encrypted": d.encrypted,
+        "permissions": d.perms.map(|p| json!({ "print": p.print, "copy": p.copy, "edit": p.edit, "annotate": p.annotate })),
+        "fields": forms::fields(&d.model).iter().filter(|f| f.kind != "push").count(),
+        "signatures": forms::fields(&d.model).iter().filter(|f| f.kind == "signature" && d.model.dict(f.obj).is_some_and(|x| x.contains("V"))).count(),
         "version": format!("{maj}.{min}"),
     })
 }
@@ -132,6 +139,48 @@ fn with_doc<T>(args: &Value, f: impl FnOnce(u32, &mut Doc) -> Result<T, String>)
     let mut reg = REG.lock().map_err(|_| "registry poisoned")?;
     let d = reg.docs.get_mut(&id).ok_or_else(|| format!("no document {id}"))?;
     f(id, d)
+}
+
+/// Render a page to a pixmap (white background), keeping the bitmap within sane bounds.
+fn render_pixmap(pdf: &Pdf, page: usize, scale: f64, annots: bool) -> Result<hayro::vello_cpu::Pixmap, String> {
+    let p = pdf.pages().get(page).ok_or_else(|| format!("page {page} out of range"))?;
+    let (w, h) = p.render_dimensions();
+    let mut s = scale.max(0.01);
+    s = s.min(12000.0 / w.max(h) as f64);
+    let area = w as f64 * h as f64 * s * s;
+    if area > 60e6 {
+        s *= (60e6 / area).sqrt();
+    }
+    let mut content = RenderContent::PAGE;
+    if annots {
+        content |= RenderContent::ANNOTATIONS;
+    }
+    let settings = InterpreterSettings { render_content: content, ..Default::default() };
+    let cache = RenderCache::new();
+    Ok(hayro::render(p, &cache, &settings, &RenderSettings::default(), &PixmapSettings { x_scale: s as f32, y_scale: s as f32, bg_color: WHITE }))
+}
+
+/// A copy of the document reduced to one page whose drawing is changed by `f`, for special renders.
+fn single_page(m: &Model, page: usize, f: impl FnOnce(&mut Model, u32)) -> Result<Pdf, String> {
+    let mut c = m.clone();
+    edit::keep(&mut c, &[page])?;
+    let p = c.pages[0];
+    f(&mut c, p);
+    Pdf::new(c.write()).map_err(load_error)
+}
+
+/// The page with its signature fields drawn (other annotations are drawn by the page itself).
+fn signed_widgets(m: &Model, page: usize) -> Vec<u32> {
+    let Some(&p) = m.pages.get(page) else { return Vec::new() };
+    let on_page: Vec<u32> = m.dict(p).and_then(|d| m.rarray(d.get("Annots"))).map(|a| a.iter().filter_map(|o| o.as_ref_id()).collect()).unwrap_or_default();
+    forms::fields(m)
+        .into_iter()
+        .filter(|f| f.kind == "signature")
+        .flat_map(|f| f.widgets)
+        .filter(|w| on_page.contains(w) && m.dict(*w).is_some_and(|d| d.contains("AP")))
+        // Pictures put on the page (a drawn signature, initials) are part of the page's look too.
+        .chain(on_page.iter().copied().filter(|&a| m.dict(a).is_some_and(|d| d.name("Subtype") == Some(b"Stamp".as_slice()) && d.name("Name") == Some(b"Picture".as_slice()))))
+        .collect()
 }
 
 fn render_png(pdf: &Pdf, page: usize, scale: f64, annots: bool) -> Result<Value, String> {
@@ -210,8 +259,18 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let data = decode_b64(args.get("data").and_then(|v| v.as_str()).ok_or("data missing")?)?;
             let password = args.get("password").and_then(|v| v.as_str()).unwrap_or("");
             let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let perms = if is_encrypted(&data) { encrypt::permissions_of(&data) } else { None };
             let (pdf, model, encrypted) = parse(data, password)?;
-            let doc = Doc { name, pdf: Arc::new(pdf), model, encrypted, generation: 0, text: HashMap::new() };
+            let doc = Doc {
+                name,
+                pdf: Arc::new(pdf),
+                model,
+                encrypted,
+                password: password.to_string(),
+                perms,
+                generation: 0,
+                text: HashMap::new(),
+            };
             let mut reg = REG.lock().map_err(|_| "registry poisoned")?;
             let id = reg.next;
             reg.next += 1;
@@ -230,7 +289,40 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let page = page_arg(args, &pdf)?;
             let scale = args.get("scale").and_then(|v| v.as_f64()).unwrap_or(1.0);
             let annots = args.get("annots").and_then(|v| v.as_bool()).unwrap_or(true);
-            render_png(&pdf, page, scale, annots)
+            let no_text = args.get("noText").and_then(|v| v.as_bool()).unwrap_or(false);
+            // Signature appearances and placed pictures belong to the page picture even when annotations are drawn by the page.
+            let special = with_doc(args, |_, d| {
+                if no_text {
+                    return single_page(&d.model, page, |m, p| {
+                        if let Ok(c) = cstream::page_content(m, p) {
+                            let mut insts = cstream::parse(&c);
+                            let mut k = 0;
+                            while k < insts.len() {
+                                if insts[k].op == "BT" {
+                                    insts.insert(k + 1, cstream::Inst { args: vec![crate::obj::Obj::Int(3)], op: "Tr".into(), raw: None });
+                                }
+                                k += 1;
+                            }
+                            cstream::set_page_content(m, p, &cstream::serialize(&insts));
+                        }
+                    })
+                    .map(Some);
+                }
+                let sigs = if annots { Vec::new() } else { signed_widgets(&d.model, page) };
+                if sigs.is_empty() {
+                    return Ok(None);
+                }
+                single_page(&d.model, page, |m, p| {
+                    for w in sigs {
+                        forms::stamp_appearance(m, p, w);
+                    }
+                })
+                .map(Some)
+            })?;
+            match special {
+                Some(one) => render_png(&one, 0, scale, annots),
+                None => render_png(&pdf, page, scale, annots),
+            }
         }
         "pdf.thumb" => {
             let pdf = pdf_of(args)?;
@@ -277,7 +369,13 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             for (i, op) in ops.iter().enumerate() {
                 edit::apply(&mut m, op, &load_model).map_err(|e| format!("op {i}: {e}"))?;
             }
-            let pdf = Pdf::new(m.write()).map_err(load_error)?;
+            // A signed document is changed by appending, so its signatures keep covering what was signed.
+            let bytes = if sign::has_signatures(&d.model) && !d.encrypted {
+                m.write_update(d.pdf.data().as_ref(), &d.model)
+            } else {
+                m.write()
+            };
+            let pdf = Pdf::new(bytes).map_err(load_error)?;
             d.pdf = Arc::new(pdf);
             d.model = m;
             d.generation += 1;
@@ -285,6 +383,14 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             Ok(doc_json(id, d))
         }),
         "pdf.bytes" => with_doc(args, |_, d| Ok(json!(b64().encode(d.pdf.data().as_ref())))),
+        // The protection the file was opened with (the password typed and the permissions), so the
+        // editor can keep it when the file is saved again.
+        "pdf.protection" => with_doc(args, |_, d| {
+            Ok(match d.perms.filter(|_| d.encrypted) {
+                Some(p) => json!({ "password": d.password, "permissions": { "print": p.print, "copy": p.copy, "edit": p.edit, "annotate": p.annotate } }),
+                None => Value::Null,
+            })
+        }),
         "pdf.extract" => with_doc(args, |_, d| {
             let pages: Vec<usize> = args
                 .get("pages")
@@ -335,6 +441,136 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             Ok(write_b64(&images::from_images(pages)?))
         }
         "pdf.outline" => with_doc(args, |_, d| Ok(json!(meta::outline(&d.model)))),
+        "pdf.fields" => with_doc(args, |_, d| Ok(json!(forms::read(&d.model)))),
+        "pdf.images" => with_doc(args, |_, d| {
+            let p = args.get("page").and_then(|v| v.as_u64()).ok_or("page missing")? as usize;
+            Ok(json!(cstream::images(&d.model, p)?))
+        }),
+        "pdf.fontAdd" => {
+            let data = decode_b64(args.get("data").and_then(|v| v.as_str()).ok_or("data missing")?)?;
+            let needed = args.get("text").and_then(|v| v.as_str()).filter(|s| !s.is_empty());
+            Ok(json!({ "faces": crate::fonts::register(data, needed)? }))
+        }
+        "pdf.fontStatus" => {
+            let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("가");
+            Ok(json!({ "available": crate::fonts::available(text) }))
+        }
+        "pdf.certCreate" => sign::cert_create(args),
+        "pdf.certInfo" => sign::cert_info(args),
+        "pdf.signatures" => {
+            let trusted: Vec<Vec<u8>> = args.get("trusted").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).filter_map(|s| decode_b64(s).ok()).collect()).unwrap_or_default();
+            with_doc(args, |_, d| Ok(json!(sign::verify(&d.model, d.pdf.data().as_ref(), &trusted))))
+        }
+        "pdf.certFile" => sign::cert_file(args),
+        "pdf.archiveCheck" => with_doc(args, |_, d| {
+            // As the document is, or (converted) as Save as PDF/A would write it.
+            let mut m = d.model.clone();
+            if args.get("converted").and_then(|v| v.as_bool()).unwrap_or(false) {
+                optimize::archival(&mut m);
+            }
+            Ok(json!(crate::pdfa::check(&m)))
+        }),
+        "pdf.timestampReply" => sign::timestamp_reply(args),
+        "pdf.sign" => with_doc(args, |id, d| {
+            let signed = sign::sign(&d.model, d.pdf.data().as_ref(), args)?;
+            let pdf = Pdf::new(signed).map_err(load_error)?;
+            let mut model = load::load(&pdf)?;
+            annot::normalize(&mut model);
+            d.pdf = Arc::new(pdf);
+            d.model = model;
+            d.generation += 1;
+            d.text.clear();
+            Ok(doc_json(id, d))
+        }),
+        "pdf.save" => with_doc(args, |_, d| save(d, args)),
+        "pdf.ocr" => {
+            let id = id_arg(args)?;
+            let (pdf, has_text) = {
+                let pdf = pdf_of(args)?;
+                let page = page_arg(args, &pdf)?;
+                let items = page_items(id, Some(vec![page]))?;
+                (pdf, items[0].iter().any(|i| i.chars.iter().any(|c| c.c.is_alphanumeric())))
+            };
+            let page = page_arg(args, &pdf)?;
+            if has_text && !args.get("force").and_then(|v| v.as_bool()).unwrap_or(false) {
+                return Ok(json!({ "skipped": true, "words": [] }));
+            }
+            let dpi = args.get("dpi").and_then(|v| v.as_f64()).unwrap_or(300.0).clamp(100.0, 600.0);
+            let s = dpi / 72.0;
+            let pix = render_pixmap(&pdf, page, s, false)?;
+            let (pw, ph) = (pix.width() as usize, pix.height() as usize);
+            let (w, _) = pdf.pages()[page].render_dimensions();
+            let k = w as f64 / pw as f64;
+            let gray = ocr::gray_from_rgba(pw, ph, pix.data_as_u8_slice());
+            let lang = ocr::Lang::parse(args.get("lang").and_then(|v| v.as_str()).unwrap_or("auto"));
+            let mut words = Vec::new();
+            for line in ocr::recognize_lang(&gray, lang)? {
+                for wd in &line.words {
+                    words.push(json!({
+                        "text": wd.text, "x": text::r2(wd.x * k), "y": text::r2(wd.y * k), "w": text::r2(wd.w * k), "h": text::r2(wd.h * k),
+                        "baseline": text::r2(line.baseline * k), "size": text::r2(line.size * k),
+                    }));
+                }
+            }
+            let _ = ph;
+            Ok(json!({ "skipped": false, "words": words }))
+        }
+        "pdf.compare" => {
+            let id = id_arg(args)?;
+            let other = decode_b64(args.get("data").and_then(|v| v.as_str()).ok_or("data missing")?)?;
+            let password = args.get("password").and_then(|v| v.as_str()).unwrap_or("");
+            let theirs = Pdf::new_with_password(other, password).map_err(load_error)?;
+            let mine = page_items(id, None)?;
+            let their_items: Vec<Arc<Vec<Item>>> = theirs.pages().iter().map(|p| Arc::new(text::items(&text::page_glyphs(p)))).collect();
+            let mut out = compare::compare(&compare::words(&mine), &compare::words(&their_items));
+            out["pages"] = json!(mine.len());
+            out["otherPages"] = json!(their_items.len());
+            Ok(out)
+        }
+        "pdf.tables" => {
+            let id = id_arg(args)?;
+            let pages = page_items(id, None)?;
+            Ok(json!(pages.iter().enumerate().map(|(p, items)| json!({ "page": p, "rows": compare::table(items) })).collect::<Vec<_>>()))
+        }
         _ => Err(format!("unknown method: {method}")),
     }
+}
+
+/// `pdf.save { id, protect?, compact?, pdfa?, seed? }`: the file to write to disk. Without options it is
+/// the document as it is (`pdf.bytes`).
+fn save(d: &Doc, args: &Value) -> Result<Value, String> {
+    let protect = args.get("protect").filter(|p| p.is_object());
+    let compact = args.get("compact").and_then(|v| v.as_bool()).unwrap_or(false);
+    let pdfa = args.get("pdfa").and_then(|v| v.as_bool()).unwrap_or(false);
+    if protect.is_none() && !compact && !pdfa {
+        return Ok(json!(b64().encode(d.pdf.data().as_ref())));
+    }
+    if protect.is_some() && pdfa {
+        return Err("an archival file cannot be password protected".into());
+    }
+    let mut m = d.model.clone();
+    if pdfa {
+        optimize::archival(&mut m);
+    }
+    let enc = match protect {
+        Some(p) => {
+            let keep = p.get("keep").and_then(|v| v.as_bool()).unwrap_or(false);
+            let s = |k: &str| p.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+            let (user, owner, perms) = if keep {
+                (d.password.clone(), String::new(), d.perms.unwrap_or(encrypt::Perms::from_p(-1)))
+            } else {
+                (s("userPassword"), s("ownerPassword"), encrypt::Perms::from_json(p.get("permissions")))
+            };
+            if user.is_empty() && owner.is_empty() && !keep {
+                return Err("a password is needed".into());
+            }
+            let seed = args.get("seed").and_then(|v| v.as_str()).map(decode_b64).transpose()?.unwrap_or_default();
+            let mut seed = seed;
+            seed.extend_from_slice(&sign::now(args).to_le_bytes());
+            let aes256 = p.get("method").and_then(|v| v.as_str()).unwrap_or("aes256") != "aes128";
+            Some(encrypt::Encryptor::new(&user, &owner, perms, aes256, m.doc_id(), &seed))
+        }
+        None => None,
+    };
+    Ok(json!(b64().encode(m.write_with(enc.as_ref(), compact && enc.is_none()))))
 }

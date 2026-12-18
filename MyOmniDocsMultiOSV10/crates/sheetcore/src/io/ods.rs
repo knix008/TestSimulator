@@ -193,6 +193,11 @@ fn of_expr(e: &Expr, out: &mut String) {
         Expr::Bool(b) => out.push_str(if *b { "TRUE()" } else { "FALSE()" }),
         Expr::Err(k) => out.push_str(k.text()),
         Expr::Ref(r) => of_ref(r, out),
+        // The format has no structured references: the range they stand for.
+        Expr::Table(t) => match &t.bound {
+            Some(r) => of_ref(r, out),
+            None => out.push_str("#REF!"),
+        },
         Expr::Spill(r) => {
             of_ref(r, out);
             out.push('#');
@@ -794,7 +799,9 @@ impl Reader<'_> {
         let mut col = 0u32;
         let mut col_default: BTreeMap<u32, u32> = BTreeMap::new();
         if attr(t, "protected") == Some("true") {
-            sheet.protection = Some(SheetProtection { password: key_password(t), ..Default::default() });
+            let mut p = SheetProtection { password: key_password(t), ..Default::default() };
+            super::ods_features::read_protection(t, &mut p);
+            sheet.protection = Some(p);
         }
         /// Columns and rows with their outline level; collapsed groups as index ranges.
         #[derive(Default)]
@@ -1034,7 +1041,7 @@ impl Reader<'_> {
 }
 
 /// "$Sheet1.$A$1:.$B$2" → "Sheet1!$A$1:$B$2" (A1 text).
-fn range_address_to_a1(addr: &str) -> String {
+pub(crate) fn range_address_to_a1(addr: &str) -> String {
     of_ref_to_a1(addr.trim())
 }
 
@@ -1060,7 +1067,8 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             }
         }
     }
-    let cell_styles = cell_styles(&docs, &formats, &fonts);
+    let mut cell_styles = cell_styles(&docs, &formats, &fonts);
+    let own_styles = crate::misc::ods::mark_named(&docs, &mut cell_styles);
     let mut col_styles = HashMap::new();
     let mut row_styles = HashMap::new();
     let mut table_styles = HashMap::new();
@@ -1090,14 +1098,27 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     }
     let mut styles = Styles::default();
     let mut reader = Reader { cell_styles, col_styles, row_styles, table_styles, styles: &mut styles, style_ids: HashMap::new() };
-    let mut sheets = Vec::new();
+    let mut sheets: Vec<Sheet> = Vec::new();
     let mut names = Vec::new();
     for t in cx.descendants().filter(|n| n.is_element() && n.tag_name().name() == "table") {
         if t.ancestors().skip(1).any(|a| a.tag_name().name() == "table") {
             continue;
         }
-        sheets.push(reader.table(t));
+        // A scenario table belongs to the sheet before it.
+        if child(t, "scenario").is_some() {
+            let values = reader.table(t);
+            if let (Some(last), Some(sc)) = (sheets.last_mut(), super::ods_features::read_scenario(t, &values)) {
+                last.scenarios.push(sc);
+            }
+            continue;
+        }
+        let mut sheet = reader.table(t);
+        crate::pagefiles::ods_read_table(t, &docs, &mut sheet);
+        super::ods_charts::read_shapes(&mut zip, t, &mut sheet);
+        sheets.push(sheet);
     }
+    super::ods_features::read_pivots(cx.root_element(), &mut sheets);
+    super::ods_tables::read_database_ranges(cx.root_element(), &mut sheets);
     for ne in cx.descendants().filter(|n| n.is_element() && n.tag_name().name() == "named-expressions") {
         for n in ne.children().filter(|n| n.is_element()) {
             let Some(name) = attr(n, "name") else { continue };
@@ -1150,6 +1171,11 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         .find(|n| n.is_element() && n.tag_name().name() == "spreadsheet")
         .filter(|n| attr(*n, "structure-protected") == Some("true"))
         .map(|n| BookProtection { password: key_password(n), structure: true, windows: false });
+    if !own_styles.is_empty() {
+        if let Some(first) = sheets.first_mut() {
+            first.misc.book.get_or_insert_with(Default::default).cell_styles = own_styles;
+        }
+    }
     let doc = Doc { sheets: sheets.into_iter().map(Arc::new).collect(), names, props, active: 0, protection };
     Ok(Loaded { doc, styles })
 }
@@ -1721,6 +1747,8 @@ const NS: &str = concat!(
     " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\"",
     " xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\"",
     " xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"",
+    " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"",
+    " xmlns:omni=\"urn:myomnidocs:xmlns:spreadsheet:1.0\"",
     " office:version=\"1.3\""
 );
 
@@ -1841,17 +1869,29 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             }
             _ => None,
         };
-        auto.push_str(&cell_style_xml(&format!("ce{i}"), st, ds.as_deref()));
+        auto.push_str(&crate::misc::ods::with_parent(cell_style_xml(&format!("ce{i}"), st, ds.as_deref()), st));
     }
     // Column / row / table styles.
     let mut col_names: HashMap<u64, String> = HashMap::new();
     let mut row_names: HashMap<u64, String> = HashMap::new();
     let mut tables = String::new();
+    let mut chart_objects: Vec<(String, String)> = Vec::new();
+    // Table names in use (scenario tables need names of their own).
+    let mut taken: std::collections::HashSet<String> = doc.sheets.iter().map(|s| s.name.to_lowercase()).collect();
+    let (mut page_layouts, mut masters) = (String::new(), String::new());
     for (si, s) in doc.sheets.iter().enumerate() {
         let tname = format!("ta{si}");
+        let master = if s.page.is_default() {
+            "Default".to_string()
+        } else {
+            let (l, m) = crate::pagefiles::ods_page_style(si, s);
+            page_layouts.push_str(&l);
+            masters.push_str(&m);
+            format!("Mp{si}")
+        };
         let _ = write!(
             auto,
-            "<style:style style:name=\"{tname}\" style:family=\"table\" style:master-page-name=\"Default\"><style:table-properties table:display=\"{}\"{}/></style:style>",
+            "<style:style style:name=\"{tname}\" style:family=\"table\" style:master-page-name=\"{master}\"><style:table-properties table:display=\"{}\"{}/></style:style>",
             !s.hidden,
             s.color.as_ref().map(|c| format!(" table:tab-color=\"{0}\"", xml_escape(c))).unwrap_or_default()
         );
@@ -1862,17 +1902,24 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             .max(last(s.hidden_rows.iter().next_back()))
             .max(last(s.row_levels.keys().next_back()))
             .max(last(s.collapsed_rows.iter().next_back()))
+            .max(last(s.page.row_breaks.iter().next_back()))
             .max(1);
         let cols = cols
             .max(last(s.col_widths.keys().next_back()))
             .max(last(s.hidden_cols.iter().next_back()))
             .max(last(s.col_levels.keys().next_back()))
             .max(last(s.collapsed_cols.iter().next_back()))
+            .max(last(s.page.col_breaks.iter().next_back()))
             .max(1);
         let protect = s.protection.as_ref().map(|p| format!(" table:protected=\"true\"{}", key_attrs(&p.password))).unwrap_or_default();
-        let _ = write!(tables, "<table:table table:name=\"{}\" table:style-name=\"{tname}\"{protect}>", xml_escape(&s.name));
-        let mut col_style = |w: f64, auto: &mut String| -> String {
-            let key = (w * 100.0).round() as u64;
+        let print_ranges = crate::pagefiles::ods_print_ranges(s).map(|r| format!(" table:print-ranges=\"{}\"", xml_escape(&r))).unwrap_or_default();
+        let _ = write!(tables, "<table:table table:name=\"{}\" table:style-name=\"{tname}\"{protect}{print_ranges}>", xml_escape(&s.name));
+        if let Some(p) = &s.protection {
+            tables.push_str(&super::ods_features::protection_xml(p));
+        }
+        tables.push_str(&super::ods_charts::shapes_xml(wb, si, &mut chart_objects));
+        let mut col_style = |w: f64, brk: bool, auto: &mut String| -> String {
+            let key = (w * 100.0).round() as u64 * 2 + u64::from(brk);
             let n = col_names.len();
             col_names
                 .entry(key)
@@ -1880,7 +1927,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     let name = format!("co{n}");
                     let _ = write!(
                         auto,
-                        "<style:style style:name=\"{name}\" style:family=\"table-column\"><style:table-column-properties fo:break-before=\"auto\" style:column-width=\"{}\"/></style:style>",
+                        "<style:style style:name=\"{name}\" style:family=\"table-column\"><style:table-column-properties fo:break-before=\"{}\" style:column-width=\"{}\"/></style:style>",
+                        if brk { "page" } else { "auto" },
                         px_to_in(w)
                     );
                     name
@@ -1896,11 +1944,12 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             let hidden = s.hidden_cols.contains(&c);
             let level = col_level(c);
             let mut n = 1;
-            while c + n < cols && s.col_width(c + n) == w && s.hidden_cols.contains(&(c + n)) == hidden && col_level(c + n) == level {
+            let brk = s.page.col_breaks.contains(&c);
+            while c + n < cols && s.col_width(c + n) == w && s.hidden_cols.contains(&(c + n)) == hidden && col_level(c + n) == level && !s.page.col_breaks.contains(&(c + n)) {
                 n += 1;
             }
             regroup(&mut tables, "table-column-group", &mut depth, level, &s.col_levels, &s.collapsed_cols, s.summary_right, c);
-            let name = col_style(w, &mut auto);
+            let name = col_style(w, brk, &mut auto);
             let _ = write!(
                 tables,
                 "<table:table-column table:style-name=\"{name}\"{}{} table:default-cell-style-name=\"Default\"/>",
@@ -1918,7 +1967,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         for r in 0..rows {
             regroup(&mut tables, "table-row-group", &mut depth, s.row_levels.get(&r).copied().unwrap_or(0), &s.row_levels, &s.collapsed_rows, s.summary_below, r);
             let h = s.row_height(r);
-            let key = (h * 100.0).round() as u64;
+            let brk = s.page.row_breaks.contains(&r);
+            let key = (h * 100.0).round() as u64 * 4 + u64::from(brk) * 2 + u64::from(!s.row_heights.contains_key(&r));
             let n = row_names.len();
             let rname = row_names
                 .entry(key)
@@ -1926,8 +1976,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     let name = format!("ro{n}");
                     let _ = write!(
                         auto,
-                        "<style:style style:name=\"{name}\" style:family=\"table-row\"><style:table-row-properties style:row-height=\"{}\" fo:break-before=\"auto\" style:use-optimal-row-height=\"{}\"/></style:style>",
+                        "<style:style style:name=\"{name}\" style:family=\"table-row\"><style:table-row-properties style:row-height=\"{}\" fo:break-before=\"{}\" style:use-optimal-row-height=\"{}\"/></style:style>",
                         px_to_in(h),
+                        if brk { "page" } else { "auto" },
                         !s.row_heights.contains_key(&r)
                     );
                     name
@@ -2013,7 +2064,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     tables.push_str(&note_xml(n));
                 }
                 let display = match &cell.value {
-                    Value::Str(s) => s.clone(),
+                    Value::Str(s) => crate::value::display_text(s).into_owned(),
                     _ => wb.display(si, r, c),
                 };
                 if !display.is_empty() || cell.link.is_some() {
@@ -2040,7 +2091,15 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
         regroup(&mut tables, "table-row-group", &mut depth, 0, &s.row_levels, &s.collapsed_rows, s.summary_below, rows);
         tables.push_str("</table:table>");
+        for sc in &s.scenarios {
+            tables.push_str(&super::ods_features::scenario_table(s, sc, &mut taken));
+        }
     }
+    if doc.sheets.iter().any(|s| !s.scenarios.is_empty()) {
+        auto.push_str(&super::ods_features::scenario_style_xml());
+    }
+    let pivots = super::ods_features::pivots_xml(doc);
+    let dbranges = super::ods_tables::database_ranges_xml(&doc.sheets);
     // Defined names.
     let mut named = String::new();
     for n in &doc.names {
@@ -2074,10 +2133,11 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         _ => String::new(),
     };
     let content = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content{NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:spreadsheet{book_protect}>{tables}{named}</office:spreadsheet></office:body></office:document-content>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content{NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:spreadsheet{book_protect}>{tables}{named}{dbranges}{pivots}</office:spreadsheet></office:body></office:document-content>"
     );
+    let named_styles = crate::misc::ods::named_xml(wb, &|n, s| cell_style_xml(n, s, None));
     let styles = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles{NS}><office:styles><style:default-style style:family=\"table-cell\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/><style:text-properties fo:font-size=\"11pt\"/></style:default-style><style:style style:name=\"Default\" style:family=\"table-cell\"/></office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties style:writing-mode=\"lr-tb\"/></style:page-layout></office:automatic-styles><office:master-styles><style:master-page style:name=\"Default\" style:page-layout-name=\"pm1\"/></office:master-styles></office:document-styles>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles{NS}><office:styles><style:default-style style:family=\"table-cell\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/><style:text-properties fo:font-size=\"11pt\"/></style:default-style><style:style style:name=\"Default\" style:family=\"table-cell\"/>{named_styles}</office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties style:writing-mode=\"lr-tb\"/></style:page-layout>{page_layouts}</office:automatic-styles><office:master-styles><style:master-page style:name=\"Default\" style:page-layout-name=\"pm1\"/>{masters}</office:master-styles></office:document-styles>"
     );
     let mut meta = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-meta{NS}><office:meta><meta:generator>MyOmniDocs</meta:generator>");
     if !doc.props.title.is_empty() {
@@ -2117,11 +2177,14 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let manifest = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"application/vnd.oasis.opendocument.spreadsheet\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"settings.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>";
     let mut zip = ZipOut::new();
     zip.add("mimetype", b"application/vnd.oasis.opendocument.spreadsheet", true)?;
-    zip.add_text("META-INF/manifest.xml", manifest)?;
+    zip.add_text("META-INF/manifest.xml", &super::ods_charts::manifest_with(manifest, &chart_objects))?;
     zip.add_text("content.xml", &content)?;
     zip.add_text("styles.xml", &styles)?;
     zip.add_text("meta.xml", &meta)?;
     zip.add_text("settings.xml", &settings)?;
+    for (path, text) in &chart_objects {
+        zip.add_text(path, text)?;
+    }
     zip.finish()
 }
 
@@ -2427,5 +2490,53 @@ mod tests {
         // An unprotected book stays unprotected.
         let l2 = read(&write(&Workbook::new("en")).unwrap()).unwrap();
         assert!(l2.doc.protection.is_none() && l2.doc.sheets[0].protection.is_none());
+    }
+    #[test]
+    fn pivots_scenarios_and_allowed_actions_round_trip() {
+        use crate::model::{At, Pivot, PivotFilter, PivotValue, Scenario};
+        let mut wb = Workbook::new("en");
+        let rows = [["Region", "Year", "Product", "Sales"], ["East", "2026", "A", "10"], ["West", "2026", "B", "20"], ["East", "2025", "B", "5"], ["North", "2026", "A", "7"]];
+        for (r, row) in rows.iter().enumerate() {
+            for (c, v) in row.iter().enumerate() {
+                wb.set_input(0, r as u32, c as u32, v).unwrap();
+            }
+        }
+        wb.set_input(0, 10, 0, "100").unwrap();
+        let p = Pivot {
+            id: "pivot7".into(),
+            name: "Sales by region".into(),
+            source: "Sheet1!A1:D5".into(),
+            r: 0,
+            c: 6,
+            rows: vec!["Region".into(), "Product".into()],
+            cols: vec![],
+            values: vec![PivotValue { field: "Sales".into(), func: "sum".into(), name: "Sum of Sales".into() }, PivotValue { field: "Sales".into(), func: "max".into(), name: String::new() }],
+            filters: vec![PivotFilter { field: "Year".into(), items: Some(vec!["2026".into()]) }, PivotFilter { field: "Region".into(), items: Some(vec!["East".into(), "West".into()]) }],
+            row_totals: false,
+            col_totals: true,
+            subtotals: true,
+            range: Some(Rect::new(0, 6, 9, 8)),
+            extra: Default::default(),
+        };
+        let sc1 = Scenario { name: "Best".into(), comment: "high & mighty".into(), cells: vec![At { r: 10, c: 0 }, At { r: 1, c: 3 }], values: vec!["150".into(), "x <y>".into()] };
+        let sc2 = Scenario { name: "Sheet1".into(), comment: String::new(), cells: vec![At { r: 10, c: 0 }], values: vec!["1.5".into()] };
+        {
+            let s = wb.doc.sheet_mut(0);
+            s.pivots.push(p.clone());
+            s.scenarios = vec![sc1.clone(), sc2.clone()];
+            s.protection = Some(SheetProtection { select_locked: false, insert_rows: true, delete_columns: true, sort: true, pivot_tables: true, format_cells: true, ..Default::default() });
+        }
+        let bytes = write(&wb).unwrap();
+        let content = ZipIn::open(&bytes).unwrap().text("content.xml").unwrap();
+        assert!(content.contains("<table:data-pilot-tables>") && content.contains("table:orientation=\"page\"") && content.contains("table:selected-page=\"2026\""));
+        assert!(content.contains("<table:scenario ") && content.contains("table-protection"));
+        let l = read(&bytes).unwrap();
+        assert_eq!(l.doc.sheets.len(), 1, "scenario tables are not sheets");
+        let s = &l.doc.sheets[0];
+        assert_eq!(s.pivots, vec![p]);
+        assert_eq!(s.scenarios, vec![sc1, sc2]);
+        let pr = s.protection.as_ref().unwrap();
+        assert!(!pr.select_locked && pr.select_unlocked && pr.insert_rows && !pr.insert_columns && pr.delete_columns && pr.sort && pr.pivot_tables && pr.format_cells && !pr.objects);
+        assert_eq!(s.get(10, 0).unwrap().value, Value::Num(100.0));
     }
 }

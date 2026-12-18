@@ -22,9 +22,11 @@ export function pickColor(done, initial = '#2f5496') {
 }
 
 /** A menu of colour swatches; `none` adds "No colour" (null), `auto` adds "Automatic". */
-export function swatchMenu(anchor, apply, { none = false, auto = false, current = null } = {}) {
+export function swatchMenu(anchor, apply, { none = false, auto = false, current = null, theme = null } = {}) {
   const items = SWATCHES.map((color) => ({ label: color, flag: `<span class="menu-swatch" style="background:${color}"></span>`, checked: current === color ? true : undefined, run: () => apply(color) }));
   const first = [];
+  // `theme`: { label, items: [{ label, color, ref }] } — theme colours, applied as apply(color, ref).
+  if (theme?.items?.length) first.push({ label: theme.label, icon: 'palette', items: theme.items.map((x) => ({ label: x.label, flag: `<span class="menu-swatch" style="background:${x.color}"></span>`, run: () => apply(x.color, x.ref) })) });
   if (auto) first.push({ label: t('color.automatic'), icon: 'clear', run: () => apply(null) });
   if (none) first.push({ label: t('color.none'), icon: 'clear', run: () => apply(null) });
   showMenu([...first, ...(first.length ? ['sep'] : []), ...items, 'sep', { label: t('color.custom'), icon: 'palette', run: () => pickColor(apply, current ?? '#2f5496') }], anchor);

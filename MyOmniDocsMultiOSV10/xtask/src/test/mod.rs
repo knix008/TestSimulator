@@ -163,6 +163,7 @@ fn run_rust(report: Report, _: &Options) -> Result<()> {
     cargo_test(&["-p", "sheetcore"], "sheet", report)?;
     cargo_test(&["-p", "slidecore"], "slide", report)?;
     cargo_test(&["-p", "omnicore"], "router", report)?;
+    cargo_test(&["-p", "collab", "--features", "server"], "collab", report)?;
     cargo_test(&["-p", "docscore-wasm"], "wasm", report)?;
     cargo_test(&["-p", "myomnidocs"], "desktop", report)?;
     cargo_test(&["--manifest-path", "xtask/Cargo.toml"], "xtask", report)?;
@@ -172,7 +173,7 @@ fn run_rust(report: Report, _: &Options) -> Result<()> {
 /// test/checks.js, as the page runs it: names() and run(i).
 pub(crate) const CHECKS_FILE: &str = "test/checks.js";
 /// The parts checks.js loads (files in test/): the spreadsheet and presentation editors' command checks.
-pub(crate) const CHECK_PARTS: &[&str] = &["checks-sheet.js", "checks-slide.js", "checks-align.js", "align.js"];
+pub(crate) const CHECK_PARTS: &[&str] = &["checks-sheet.js", "checks-sheet-tbl.js", "checks-sheet-fn.js", "checks-sheet-chx.js", "checks-sheet-ana.js", "checks-sheet-aud.js", "checks-sheet-misc.js", "checks-slide.js", "checks-word.js", "checks-share.js", "checks-align.js", "align.js"];
 
 /// The fixture files (crates/docscore/tests/fixtures), as the JavaScript that gives them to the page.
 pub(crate) fn fixtures_js() -> Result<String> {

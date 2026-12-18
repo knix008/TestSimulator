@@ -284,7 +284,7 @@ pub fn format(v: &Value, code: &str) -> Formatted {
     match v {
         Value::Empty => Formatted { text: String::new(), color: None },
         Value::Num(n) => format_number(*n, code),
-        Value::Str(s) => format_text(s, code),
+        Value::Str(s) => format_text(&crate::value::display_text(s), code),
         Value::Bool(b) => Formatted { text: if *b { "TRUE" } else { "FALSE" }.into(), color: None },
         Value::Err(e) => Formatted { text: e.text().into(), color: None },
     }

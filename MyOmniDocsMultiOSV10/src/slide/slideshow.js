@@ -1,8 +1,32 @@
 // The slide show: full screen, one slide at a time, with transitions and click animations.
 // Keys: → ↓ Space Enter N PageDown next · ← ↑ Backspace P PageUp previous · Home End · number + Enter go to
-// · B black · W white · Esc end. A click goes on, a right click goes back.
+// · B black · W white · Esc end. A click goes on, a right click goes back. Links and zooms go to their slides;
+// sound and video play. Options: presenter (notes, the next slide and a timer beside the slide), rehearse
+// (times each slide: onTimings gets them at the end), the presentation's show settings (loop, timings).
 import { slideHtml, fitText } from './render.js';
 import { escapeHtml } from '../ui/dom.js';
+
+/** Points along an SVG path (motion paths), `n` + 1 of them. */
+function pathPoints(d, n = 40) {
+  const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+  const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+  path.setAttribute('d', d || 'M0 0');
+  svg.append(path);
+  svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
+  document.body.append(svg);
+  let out = [];
+  try {
+    const len = path.getTotalLength();
+    out = Array.from({ length: n + 1 }, (_, i) => { const p = path.getPointAtLength((len * i) / n); return [p.x, p.y]; });
+  } catch { out = [[0, 0]]; }
+  svg.remove();
+  return out;
+}
+
+/** A motion path's keyframes: the element moves along the path (points; `scale` px per point). */
+export function motionFrames(d, scale) {
+  return pathPoints(d).map(([x, y]) => ({ transform: `translate(${x * scale}px, ${y * scale}px)` }));
+}
 
 const EFFECT_KEYFRAMES = {
   appear: [{ opacity: 0 }, { opacity: 1 }],
@@ -26,7 +50,8 @@ function wipeFrames(dir = 'l') {
   return [{ clipPath: from }, { clipPath: 'inset(0 0 0 0)' }];
 }
 
-function animFrames(a) {
+function animFrames(a, scale = 1) {
+  if (a.kind === 'path' || a.effect === 'path') return motionFrames(a.path, scale);
   let frames = a.effect === 'fly' ? flyFrames(a.dir) : a.effect === 'wipe' ? wipeFrames(a.dir) : EFFECT_KEYFRAMES[a.effect] ?? EFFECT_KEYFRAMES.fade;
   if (a.kind === 'exit') frames = [...frames].reverse();
   return frames;
@@ -47,23 +72,32 @@ function transitionFrames(tr) {
     case 'zoom': return { in: [{ opacity: 0, transform: 'scale(0.6)' }, { opacity: 1, transform: 'scale(1)' }] };
     case 'flip': return { in: [{ transform: 'perspective(1600px) rotateY(90deg)' }, { transform: 'perspective(1600px) rotateY(0deg)' }], out: [{ transform: 'perspective(1600px) rotateY(0deg)' }, { transform: 'perspective(1600px) rotateY(-90deg)' }], sequential: true };
     case 'cube': return { in: [{ transform: 'perspective(1600px) translateX(50%) rotateY(-90deg) translateX(50%)' }, { transform: 'none' }], out: [{ transform: 'none' }, { transform: 'perspective(1600px) translateX(-50%) rotateY(90deg) translateX(-50%)' }] };
-    case 'morph': return { in: [{ opacity: 0, filter: 'blur(6px)' }, { opacity: 1, filter: 'blur(0)' }] };
+    case 'morph': return { morph: true };
     default: return null;
   }
 }
 
 /** Starts the show at `start`. `labels` holds the on-screen texts. Returns a promise that ends with the show. */
-export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
+export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = false, rehearse = false, onTimings } = {}) {
   const slides = pres.slides.map((s, i) => ({ s, i })).filter(({ s, i }) => !s.hidden || i === start);
   let pos = Math.max(0, slides.findIndex(({ i }) => i === start));
+  const settings = pres.show ?? {};
+  const useTimings = !rehearse && settings.useTimings !== false;
+  // Rehearsing: the seconds spent on each slide (by slide index).
+  const timings = new Map();
+  let shownAt = performance.now();
+  const began = performance.now();
   let step = 0; // animations already played on this slide
   let blank = null;
   let typed = '';
   let timer = 0;
   const root = document.createElement('div');
-  root.className = 'slideshow';
+  root.className = `slideshow${presenter ? ' presenter' : ''}${rehearse ? ' rehearse' : ''}`;
   root.tabIndex = 0;
-  root.innerHTML = `<div class="show-stage"></div><div class="show-hud"><button type="button" data-show="prev" aria-label="${escapeHtml(labels.prev ?? 'Previous')}">‹</button><span class="show-count"></span><button type="button" data-show="next" aria-label="${escapeHtml(labels.next ?? 'Next')}">›</button><button type="button" data-show="end" aria-label="${escapeHtml(labels.end ?? 'End')}">✕</button></div><div class="show-blank"></div>`;
+  const side = presenter || rehearse
+    ? `<div class="show-side"><div class="show-timer" data-show-timer>0:00</div>${presenter ? `<div class="show-next-label">${escapeHtml(labels.nextSlide ?? 'Next slide')}</div><div class="show-next"></div><div class="show-notes-label">${escapeHtml(labels.notes ?? 'Notes')}</div><div class="show-notes"></div>` : ''}</div>`
+    : '';
+  root.innerHTML = `${side}<div class="show-stage"></div><div class="show-hud"><button type="button" data-show="prev" aria-label="${escapeHtml(labels.prev ?? 'Previous')}">‹</button><span class="show-count"></span><button type="button" data-show="next" aria-label="${escapeHtml(labels.next ?? 'Next')}">›</button><button type="button" data-show="end" aria-label="${escapeHtml(labels.end ?? 'End')}">✕</button></div><div class="show-blank"></div>`;
   document.body.append(root);
   const stage = root.querySelector('.show-stage');
   const count = root.querySelector('.show-count');
@@ -71,8 +105,27 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
   root.requestFullscreen?.().catch(() => {});
 
   const size = () => {
-    const k = Math.min(innerWidth / pres.width, innerHeight / pres.height);
+    // The presenter's view leaves room for its side column.
+    const room = presenter ? innerWidth * 0.64 : innerWidth;
+    const k = Math.min(room / pres.width, innerHeight / pres.height) * (presenter ? 0.92 : 1);
     return { w: pres.width * k, h: pres.height * k };
+  };
+  const timerEl = root.querySelector('[data-show-timer]');
+  const clock = (ms) => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+  const ticker = timerEl ? setInterval(() => { timerEl.textContent = rehearse ? `${clock(performance.now() - shownAt)} · ${clock(performance.now() - began)}` : clock(performance.now() - began); }, 250) : 0;
+  const drawSide = () => {
+    if (!presenter) return;
+    const nextEntry = slides[pos + 1];
+    const box = root.querySelector('.show-next');
+    const width = Math.max(120, innerWidth * 0.3);
+    box.innerHTML = nextEntry ? slideHtml(pres, nextEntry.s, width, { number: nextEntry.i + 1 }) : `<div class="show-next-end">${escapeHtml(labels.ended ?? '')}</div>`;
+    root.querySelector('.show-notes').textContent = slides[pos]?.s.notes ?? '';
+  };
+  /** Leaving a slide: its clips stop; rehearsing, its time is kept. */
+  const leave = () => {
+    stage.querySelectorAll('video, audio').forEach((m) => { try { m.pause(); } catch { /* gone */ } });
+    if (rehearse && slides[pos]) timings.set(slides[pos].i, (timings.get(slides[pos].i) ?? 0) + (performance.now() - shownAt) / 1000);
+    shownAt = performance.now();
   };
 
   const steps = (slide) => {
@@ -98,7 +151,7 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
     const { w } = size();
     const div = document.createElement('div');
     div.className = 'show-slide';
-    div.innerHTML = slideHtml(pres, entry.s, w).replace(/<span class="sp-field" data-field="slidenum">#<\/span>/g, String(entry.i + 1));
+    div.innerHTML = slideHtml(pres, entry.s, w, { play: true, number: entry.i + 1 });
     // Entrance-animated elements start hidden.
     const animated = [...div.querySelectorAll('[data-anim]')];
     let index = 0;
@@ -113,6 +166,8 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
 
   const show = async (next, { animate = true, atEnd = false } = {}) => {
     clearTimeout(timer);
+    leave();
+    const fromEntry = slides[pos];
     const prevEl = stage.querySelector('.show-slide:last-child');
     pos = Math.max(0, Math.min(slides.length - 1, next));
     const entry = slides[pos];
@@ -124,9 +179,11 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
     stage.append(el);
     fitText(el);
     count.textContent = `${pos + 1} / ${slides.length}`;
+    drawSide();
     const tr = entry.s.transition;
     const frames = animate && prevEl && tr ? transitionFrames(tr) : null;
-    if (frames) {
+    if (frames?.morph) await morph(prevEl, el, fromEntry?.s, entry.s, (tr.duration ?? 1) * 1000);
+    else if (frames) {
       const duration = (tr.duration ?? 0.7) * 1000;
       if (frames.under) { stage.insertBefore(el, prevEl); }
       const anims = [];
@@ -138,6 +195,8 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
       await Promise.all(anims.map((a) => a.finished.catch(() => {})));
     }
     stage.querySelectorAll('.show-slide').forEach((s) => { if (s !== el) s.remove(); });
+    // Clips set to start by themselves do.
+    el.querySelectorAll('[data-autoplay]').forEach((m) => { m.play?.()?.catch?.(() => {}); });
     if (atEnd) { while (step < steps(entry.s).length) play(false); }
     else playAuto();
     scheduleAdvance();
@@ -156,9 +215,11 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
       const begin = (a.trigger === 'after' ? delay : 0) + (a.delay ?? 0) * 1000;
       if (a.kind === 'entrance') node.style.visibility = '';
       if (animate) {
-        const anim = node.animate(animFrames(a), { duration, delay: begin, easing: 'ease-out', fill: 'backwards' });
+        const path = a.kind === 'path' || a.effect === 'path';
+        const anim = node.animate(animFrames(a, size().w / pres.width), { duration, delay: begin, easing: path ? 'ease-in-out' : 'ease-out', fill: path ? 'forwards' : 'backwards' });
         if (a.kind === 'exit') anim.finished.then(() => { node.style.visibility = 'hidden'; }).catch(() => {});
       } else if (a.kind === 'exit') node.style.visibility = 'hidden';
+      else if (a.kind === 'path' || a.effect === 'path') { const f = animFrames(a, size().w / pres.width); node.style.transform = f[f.length - 1]?.transform ?? ''; }
       delay = Math.max(delay, begin + duration);
     }
     step += 1;
@@ -173,14 +234,43 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
 
   const scheduleAdvance = () => {
     const after = slides[pos].s.transition?.advanceAfter;
-    if (after > 0) timer = setTimeout(() => next(), after * 1000);
+    if (useTimings && after > 0) timer = setTimeout(() => next(), after * 1000);
   };
 
   const next = () => {
     if (blank) { setBlank(null); return; }
     if (play()) return;
-    if (pos >= slides.length - 1) { showEnd(); return; }
+    if (pos >= slides.length - 1) {
+      // A looping show starts again (until Esc).
+      if (settings.loop && !rehearse) { show(0); return; }
+      showEnd();
+      return;
+    }
     show(pos + 1);
+  };
+
+  /** Goes to a slide by its index in the presentation (links, zooms). */
+  const jump = (href) => {
+    const n = slides.length;
+    let at = null;
+    if (href === '#next') { next(); return true; }
+    if (href === '#prev') { prev(); return true; }
+    if (href === '#first') at = 0;
+    else if (href === '#last') at = n - 1;
+    else if (href === '#end') { end(); return true; }
+    else {
+      const id = /^#slide=(.+)$/.exec(href ?? '')?.[1];
+      if (!id) return false;
+      const i = pres.slides.findIndex((s) => s.id === id);
+      at = slides.findIndex((e) => e.i === i);
+      if (at < 0) { // a hidden slide is shown when linked to
+        if (i < 0) return true;
+        slides.splice(pos + 1, 0, { s: pres.slides[i], i });
+        at = pos + 1;
+      }
+    }
+    show(at);
+    return true;
   };
 
   const prev = () => {
@@ -220,6 +310,10 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
   let resolveEnd;
   const done = new Promise((resolve) => { resolveEnd = resolve; });
   const end = () => {
+    if (!root.isConnected) return;
+    leave();
+    clearInterval(ticker);
+    if (rehearse) onTimings?.(timings);
     clearTimeout(timer);
     clearTimeout(pointerTimer);
     window.removeEventListener('keydown', onKey, true);
@@ -236,8 +330,19 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
   root.addEventListener('click', (event) => {
     const button = event.target.closest('[data-show]');
     if (button) { ({ prev, next, end })[button.dataset.show](); return; }
+    if (event.target.closest('.show-side, video, audio')) return;
     const link = event.target.closest('.sp-link');
-    if (link) { event.preventDefault(); window.open(link.dataset.link, '_blank', 'noopener'); return; }
+    if (link) { event.preventDefault(); if (!jump(link.dataset.link)) window.open(link.dataset.link, '_blank', 'noopener'); return; }
+    // An element that links (an action button, a zoom) acts on its link.
+    const node = event.target.closest('.sp-el[data-id]');
+    if (node) {
+      const id = node.dataset.id;
+      let el = null;
+      const find = (list) => { for (const x of list ?? []) { if (x.id === id) el = x; else find(x.children); } };
+      find(slides[pos]?.s.elements);
+      const href = el?.type === 'zoom' ? `#slide=${el.zoom}` : el?.link;
+      if (href) { if (!jump(href)) window.open(href, '_blank', 'noopener'); return; }
+    }
     next();
   });
   let pointerTimer = 0;
@@ -250,4 +355,39 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd } = {}) {
   root.focus();
   show(pos, { animate: false });
   return done;
+}
+
+/** Morph: what both slides have (by name, else by kind and text) moves and resizes from its old place to its new. */
+async function morph(prevEl, el, fromSlide, toSlide, duration) {
+  const key = (x) => x.name ? `n:${x.name}` : `${x.type}:${x.shape ?? ''}:${(x.text?.paragraphs ?? []).map((p) => (p.runs ?? []).map((r) => r.text).join('')).join('|')}`;
+  const before = new Map();
+  for (const x of fromSlide?.elements ?? []) if (!before.has(key(x))) before.set(key(x), x);
+  const scale = el.querySelector('.sp-slide')?.getBoundingClientRect().width / (el.querySelector('.sp-slide')?.offsetWidth || 1) || 1;
+  void scale;
+  const anims = [];
+  const matched = new Set();
+  for (const x of toSlide?.elements ?? []) {
+    const old = before.get(key(x));
+    const node = el.querySelector(`.sp-el[data-id="${CSS.escape(x.id ?? '')}"]`);
+    if (!node) continue;
+    if (!old || matched.has(old)) { anims.push(node.animate([{ opacity: 0 }, { opacity: 1 }], { duration, easing: 'ease-in-out' })); continue; }
+    matched.add(old);
+    const k = node.offsetWidth / Math.max(1, x.w);
+    const dx = (old.x - x.x) * k; const dy = (old.y - x.y) * k;
+    const sx = Math.max(0.01, old.w / Math.max(1, x.w)); const sy = Math.max(0.01, old.h / Math.max(1, x.h));
+    const from = `translate(${dx + ((old.w - x.w) * k) / 2}px, ${dy + ((old.h - x.h) * k) / 2}px) scale(${sx}, ${sy}) rotate(${(old.rot ?? 0) - (x.rot ?? 0)}deg)`;
+    const base = node.style.transform || '';
+    anims.push(node.animate([{ transform: `${from} ${base}` }, { transform: base || 'none' }], { duration, easing: 'ease-in-out' }));
+  }
+  // What the old slide had alone fades away above the new one.
+  prevEl.querySelectorAll('.sp-slide > .sp-el').forEach((n) => {
+    const x = (fromSlide?.elements ?? []).find((e) => e.id === n.dataset.id);
+    if (x && matched.has(x)) n.style.visibility = 'hidden';
+  });
+  prevEl.style.background = 'transparent';
+  const bg = prevEl.querySelector('.sp-slide');
+  if (bg) bg.style.background = 'transparent';
+  el.parentElement?.append(prevEl);
+  anims.push(prevEl.animate([{ opacity: 1 }, { opacity: 0 }], { duration: duration * 0.6, easing: 'ease-in', fill: 'forwards' }));
+  await Promise.all(anims.map((a) => a.finished.catch(() => {})));
 }

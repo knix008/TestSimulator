@@ -2,6 +2,7 @@
 import extra from './en-extra.js';
 import doc from './en-doc.js';
 import office from './en-office.js';
+import share from './en-share.js';
 
 const base = {
   // menus
@@ -140,4 +141,4 @@ const base = {
   'tour.done.title': 'All done', 'tour.done.text': "Now try it yourself. Help › User's guide (F1) and the tutorial document have the details; Help › Keyboard shortcuts lists every key.",
 };
 
-export default { ...base, ...extra, ...doc, ...office };
+export default { ...base, ...extra, ...doc, ...office, ...share };

@@ -193,7 +193,12 @@ impl Builder {
             return;
         }
         // Editor markup first.
-        if class_has(&element, "page-break") || style.iter().any(|(k, v)| (k == "page-break-before" || k == "break-before") && (v == "always" || v == "page") && name == "br") {
+        if class_has(&element, "column-break") {
+            self.flush();
+            self.blocks.push(Block::ColumnBreak);
+            return;
+        }
+        if class_has(&element, "page-break") || class_has(&element, "section-break") || style.iter().any(|(k, v)| (k == "page-break-before" || k == "break-before") && (v == "always" || v == "page") && name == "br") {
             self.flush();
             let section = element.value().attr("data-section").and_then(|v| serde_json::from_str::<crate::model::PageSetup>(v).ok());
             self.blocks.push(match section {
@@ -474,6 +479,8 @@ impl Builder {
                 text: v.attr("data-text").map(String::from).unwrap_or_else(|| element.text().collect()),
                 float: v.attr("data-float").unwrap_or("").into(),
                 place: place_of(&element),
+                name: v.attr("data-name").unwrap_or("").into(),
+                next: v.attr("data-next").unwrap_or("").into(),
             };
             let p = self.open(tpl);
             p.inlines.push(Inline::Shape(shape));
@@ -538,6 +545,16 @@ impl Builder {
             image.float.clear();
         }
         image.caption = v.attr("data-caption").unwrap_or("").to_string();
+        // A chart, diagram or drawing kept as data (written by MyOmniDocs).
+        if let (Some(kind), Some(data)) = (v.attr("data-graphic"), v.attr("data-graphic-data")) {
+            if let Ok(data) = serde_json::from_str(data) {
+                let graphic = Graphic { kind: kind.to_string(), data };
+                if image.src.is_empty() {
+                    image.src = crate::graphics::picture_for(&graphic);
+                }
+                image.graphic = Some(graphic);
+            }
+        }
         image.width = util::round2(image.width);
         image.height = util::round2(image.height);
         if image.src.starts_with("data:") {

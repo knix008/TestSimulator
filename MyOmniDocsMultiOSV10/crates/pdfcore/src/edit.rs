@@ -1,7 +1,7 @@
 //! Page operations on the [`Model`].
 
 use crate::annot;
-use crate::content::{font_dict, lit, n, parse_color, rgb_op, width, winansi};
+use crate::content::{n, parse_color, rgb_op};
 use crate::geom::View;
 use crate::meta;
 use crate::obj::{collect_refs, flate_stream, name, nums, Dict, Model, Obj, Stream};
@@ -215,15 +215,15 @@ fn watermark(m: &mut Model, v: &Value) -> Result<(), String> {
     let color = v.get("color").and_then(|c| c.as_str()).and_then(parse_color).unwrap_or([0.6, 0.6, 0.6]);
     let opacity = f64_arg(v, "opacity", 0.3).clamp(0.0, 1.0);
     let angle = f64_arg(v, "angle", 45.0).to_radians();
-    let font = m.add(font_dict(true));
+    let mut fonts = crate::fonts::Writer::new(true);
+    let shaped = fonts.shape(m, &txt);
     let gs = m.add(Dict::new().with("Type", name("ExtGState")).with("ca", opacity).with("CA", opacity));
-    let enc = winansi(&txt);
-    let tw = width(&enc, true) * size / 1000.0;
+    let tw = shaped.width(size);
     for pi in pages_arg(m, v, "pages")? {
         let page = m.pages[pi];
         let view = View::of(m, page);
         let (vw, vh) = view.size();
-        let f = add_resource(m, page, "Font", "OmniF", Obj::Ref(font));
+        let f = crate::fonts::page_font(m, page, shaped.font);
         let g = add_resource(m, page, "ExtGState", "OmniGS", Obj::Ref(gs));
         let (c, s) = (angle.cos(), angle.sin());
         let content = format!(
@@ -239,7 +239,7 @@ fn watermark(m: &mut Model, v: &Value) -> Result<(), String> {
             n(vh / 2.0),
             n(-tw / 2.0),
             n(-size * 0.35),
-            lit(&enc)
+            shaped.show()
         );
         overlay(m, page, &content);
     }
@@ -253,15 +253,15 @@ fn page_numbers(m: &mut Model, v: &Value) -> Result<(), String> {
     let start = v.get("start").and_then(|s| s.as_i64()).unwrap_or(1);
     let color = v.get("color").and_then(|c| c.as_str()).and_then(parse_color).unwrap_or([0.0; 3]);
     let margin = f64_arg(v, "margin", 24.0);
-    let font = m.add(font_dict(false));
+    let mut fonts = crate::fonts::Writer::new(false);
     let total = m.pages.len() as i64 + start - 1;
     for pi in pages_arg(m, v, "pages")? {
         let page = m.pages[pi];
         let view = View::of(m, page);
         let (vw, vh) = view.size();
         let label = format.replace("{n}", &(pi as i64 + start).to_string()).replace("{total}", &total.to_string());
-        let enc = winansi(&label);
-        let tw = width(&enc, false) * size / 1000.0;
+        let shaped = fonts.shape(m, &label);
+        let tw = shaped.width(size);
         let lower = pos.to_ascii_lowercase();
         let x = if lower.ends_with("left") {
             margin
@@ -271,7 +271,7 @@ fn page_numbers(m: &mut Model, v: &Value) -> Result<(), String> {
             (vw - tw) / 2.0
         };
         let y = if lower.starts_with("top") { vh - margin - size * 0.75 } else { margin };
-        let f = add_resource(m, page, "Font", "OmniF", Obj::Ref(font));
+        let f = crate::fonts::page_font(m, page, shaped.font);
         let content = format!(
             "q {} {} BT /{f} {} Tf {} {} Td {} Tj ET Q\n",
             cm(view.up_matrix()),
@@ -279,9 +279,71 @@ fn page_numbers(m: &mut Model, v: &Value) -> Result<(), String> {
             n(size),
             n(x),
             n(y),
-            lit(&enc)
+            shaped.show()
         );
         overlay(m, page, &content);
+    }
+    Ok(())
+}
+
+/// Headers and footers (left, centre, right on each), with page numbers, the date, the title and
+/// Bates numbers: `{n}`, `{total}`, `{date}`, `{title}`, `{bates}`.
+fn header_footer(m: &mut Model, v: &Value) -> Result<(), String> {
+    let three = |k: &str| -> [String; 3] {
+        let a = v.get(k).and_then(|x| x.as_array());
+        let at = |i: usize| a.and_then(|a| a.get(i)).and_then(|x| x.as_str()).unwrap_or("").to_string();
+        [at(0), at(1), at(2)]
+    };
+    let header = three("header");
+    let footer = three("footer");
+    if header.iter().chain(footer.iter()).all(|s| s.trim().is_empty()) {
+        return Err("headerFooter: no text".into());
+    }
+    let size = f64_arg(v, "size", 10.0).max(1.0);
+    let color = v.get("color").and_then(|c| c.as_str()).and_then(parse_color).unwrap_or([0.0; 3]);
+    let margin = f64_arg(v, "margin", 24.0);
+    let start = v.get("start").and_then(|s| s.as_i64()).unwrap_or(1);
+    let date = v.get("date").and_then(|s| s.as_str()).unwrap_or("").to_string();
+    let title = meta::read(m)["title"].as_str().unwrap_or("").to_string();
+    let bates = v.get("bates");
+    let bprefix = bates.and_then(|b| b.get("prefix")).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let bsuffix = bates.and_then(|b| b.get("suffix")).and_then(|x| x.as_str()).unwrap_or("").to_string();
+    let bstart = bates.and_then(|b| b.get("start")).and_then(|x| x.as_i64()).unwrap_or(1);
+    let bdigits = bates.and_then(|b| b.get("digits")).and_then(|x| x.as_u64()).unwrap_or(6).min(12) as usize;
+    let mut fonts = crate::fonts::Writer::new(false);
+    let pages = pages_arg(m, v, "pages")?;
+    let total = m.pages.len() as i64 + start - 1;
+    for (k, &pi) in pages.iter().enumerate() {
+        let page = m.pages[pi];
+        let view = View::of(m, page);
+        let (vw, vh) = view.size();
+        let fill = |s: &str| {
+            s.replace("{n}", &(pi as i64 + start).to_string())
+                .replace("{total}", &total.to_string())
+                .replace("{date}", &date)
+                .replace("{title}", &title)
+                .replace("{bates}", &format!("{bprefix}{:0bdigits$}{bsuffix}", bstart + k as i64))
+        };
+        let mut c = format!("q {} {} BT\n", cm(view.up_matrix()), rgb_op(color, false));
+        for (texts, top) in [(&header, true), (&footer, false)] {
+            for (i, t) in texts.iter().enumerate() {
+                if t.trim().is_empty() {
+                    continue;
+                }
+                let shaped = fonts.shape(m, &fill(t));
+                let tw = shaped.width(size);
+                let f = crate::fonts::page_font(m, page, shaped.font);
+                let x = match i {
+                    0 => margin,
+                    1 => (vw - tw) / 2.0,
+                    _ => vw - margin - tw,
+                };
+                let y = if top { vh - margin - size * 0.75 } else { margin };
+                c += &format!("/{f} {} Tf 1 0 0 1 {} {} Tm {} Tj\n", n(size), n(x), n(y), shaped.show());
+            }
+        }
+        c += "ET Q\n";
+        overlay(m, page, &c);
     }
     Ok(())
 }
@@ -417,6 +479,21 @@ pub fn apply(m: &mut Model, op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, St
         "pageNumbers" => page_numbers(m, op)?,
         "crop" => crop(m, op)?,
         "redact" => redact(m, op)?,
+        "headerFooter" => header_footer(m, op)?,
+        "setFields" => crate::forms::set_fields(m, op)?,
+        "resetFields" => crate::forms::reset_fields(m, op)?,
+        "flatten" => crate::forms::flatten(m, op)?,
+        "addField" => {
+            crate::forms::add_field(m, op)?;
+        }
+        "removeField" => crate::forms::remove_field(m, op)?,
+        "updateField" => crate::forms::update_field(m, op)?,
+        "editText" => crate::cstream::edit_text(m, op)?,
+        "addImage" => crate::cstream::add_image(m, op)?,
+        "replaceImage" => crate::cstream::replace_image(m, op)?,
+        "removeImage" => crate::cstream::remove_image(m, op)?,
+        "optimize" => crate::optimize::optimize(m, op)?,
+        "textLayer" => crate::ocr_layer::text_layer(m, op)?,
         other => return Err(format!("unknown op: {other}")),
     }
     Ok(())

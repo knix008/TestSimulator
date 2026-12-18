@@ -3,10 +3,18 @@
 //! MyOmniDocs's desktop program. The documents themselves are handled by the Rust core
 //! (crates/docscore): every reader and writer runs here natively; the page (src/) is the editor.
 //! The web build runs the same core as WebAssembly.
+pub mod ai;
+pub mod cloud;
+pub mod collab_host;
 pub mod files;
 pub mod fonts;
 pub mod i18n;
+mod pdfhost;
+mod webfetch;
 pub mod printing;
+pub mod secrets;
+pub mod share;
+pub mod versions;
 pub mod window_state;
 
 use serde::Serialize;
@@ -551,6 +559,7 @@ fn quit_app(app: AppHandle) {
 }
 
 pub fn run() {
+    pdfhost::install();
     let startup = files::document_files(std::env::args().skip(1));
     let app = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
@@ -602,6 +611,7 @@ pub fn run() {
             let handle = app.handle().clone();
             main.on_window_event(move |event| {
                 if let tauri::WindowEvent::Destroyed = event {
+                    collab_host::collab_stop();
                     handle.exit(0);
                 }
             });
@@ -641,7 +651,30 @@ pub fn run() {
             show_menu_window,
             hide_menu_window,
             focus_window,
-            quit_app
+            quit_app,
+            webfetch::fetch_web_page,
+            collab_host::collab_interfaces,
+            collab_host::collab_start,
+            collab_host::collab_status,
+            collab_host::collab_stop,
+            ai::ai_models,
+            ai::ai_chat,
+            ai::ai_cancel,
+            cloud::cloud_list,
+            cloud::cloud_read,
+            cloud::cloud_write,
+            cloud::cloud_mkdir,
+            cloud::cloud_test,
+            cloud::cloud_local_list,
+            secrets::secret_set,
+            secrets::secret_has,
+            share::share_email,
+            share::share_reveal,
+            share::share_temp_path,
+            versions::versions_list,
+            versions::versions_add,
+            versions::versions_read,
+            versions::versions_delete
         ])
         .build(tauri::generate_context!())
         .expect("error while building MyOmniDocs");

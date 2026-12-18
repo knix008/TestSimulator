@@ -319,7 +319,7 @@ fn is_last_of_feb(y: i64, m: i64, d: i64) -> bool {
 }
 
 /// 30/360 day count. `eu`: European method. `yearfrac`: the US variant YEARFRAC uses.
-fn days360(s: f64, e: f64, eu: bool, yearfrac: bool) -> i64 {
+pub(crate) fn days360(s: f64, e: f64, eu: bool, yearfrac: bool) -> i64 {
     let (sy, sm, mut sd) = dates::ymd(s);
     let (ey, em, mut ed) = dates::ymd(e);
     if eu {
@@ -452,7 +452,7 @@ fn workday(s: f64, days: i64, wk: &[bool; 7], hol: &[f64]) -> R<f64> {
     Ok(d)
 }
 
-fn yearfrac(s: f64, e: f64, basis: i64) -> R<f64> {
+pub(crate) fn yearfrac(s: f64, e: f64, basis: i64) -> R<f64> {
     let (s, e) = if s <= e { (s, e) } else { (e, s) };
     let days = e - s;
     Ok(match basis {

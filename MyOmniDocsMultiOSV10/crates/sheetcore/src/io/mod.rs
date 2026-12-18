@@ -3,10 +3,15 @@
 pub mod csv;
 pub mod html;
 pub mod ods;
+mod ods_charts;
+mod ods_features;
+mod ods_tables;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod xls;
 pub mod xls_lite;
 pub mod xls_write;
+pub mod xls_draw;
+pub mod xls_read;
 pub mod xlsx;
 
 use crate::dates;
@@ -68,6 +73,10 @@ pub fn input_for_value(v: &Value, num_fmt: &str) -> String {
 
 /// Reads a BIFF8 workbook with the best reader the target has.
 pub fn read_xls(bytes: &[u8]) -> Result<Loaded, String> {
+    // The full reader first; files it cannot read (older BIFF versions, damaged streams) go to the fallback.
+    if let Ok(loaded) = xls_read::read(bytes) {
+        return Ok(loaded);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
         xls::read(bytes)

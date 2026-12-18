@@ -2,11 +2,13 @@
 //! themes, layouts, templates and preset shape geometry. See API.md.
 
 pub mod api;
+pub mod diagram;
 pub mod geom;
 pub mod layouts;
 pub mod model;
 pub mod odp;
 pub mod ppt;
+pub mod ppt_write;
 pub mod pptx;
 pub mod templates;
 pub mod themes;
@@ -43,13 +45,14 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Pres> {
     Ok(pres)
 }
 
-/// Writes a presentation: pptx, potx, ppsx, pptm, odp, json.
+/// Writes a presentation: pptx, potx, ppsx, pptm, odp, ppt, json.
 pub fn export(pres: &Pres, format: &str) -> util::Result<Vec<u8>> {
     match format.to_ascii_lowercase().trim_start_matches('.') {
         "pptx" | "pptm" => pptx::write(pres, pptx::Variant::Pptx),
         "potx" => pptx::write(pres, pptx::Variant::Potx),
         "ppsx" => pptx::write(pres, pptx::Variant::Ppsx),
         "odp" => odp::write(pres),
+        "ppt" => ppt_write::write(pres),
         "json" => serde_json::to_vec(pres).map_err(|e| e.to_string()),
         other => Err(format!("unknown export format: {other}")),
     }

@@ -13,6 +13,8 @@ pub enum Tok {
     Err(ErrKind),
     /// `#` right after a reference (spill).
     Hash,
+    /// `[…]` of a structured reference: the text between the outer brackets.
+    Struct(String),
     Op(&'static str),
     LParen,
     RParen,
@@ -205,6 +207,34 @@ pub fn lex(text: &str) -> Result<Vec<Tok>, String> {
             '!' => {
                 out.push(Tok::Bang);
                 i += 1;
+            }
+            '[' => {
+                let mut depth = 0;
+                let mut s = String::new();
+                i += 1;
+                loop {
+                    let Some(&ch) = chars.get(i) else { return Err("unterminated [".into()) };
+                    if ch == '\'' {
+                        s.push(ch);
+                        if let Some(&n) = chars.get(i + 1) {
+                            s.push(n);
+                        }
+                        i += 2;
+                        continue;
+                    }
+                    if ch == '[' {
+                        depth += 1;
+                    } else if ch == ']' {
+                        if depth == 0 {
+                            i += 1;
+                            break;
+                        }
+                        depth -= 1;
+                    }
+                    s.push(ch);
+                    i += 1;
+                }
+                out.push(Tok::Struct(s));
             }
             '@' => {
                 // Implicit intersection marker: ignored.

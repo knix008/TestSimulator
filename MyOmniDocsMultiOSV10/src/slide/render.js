@@ -153,8 +153,12 @@ export function textHtml(body, scale, theme, { placeholder = '' } = {}) {
   return empty && placeholder ? `${paras}<div class="sp-placeholder" contenteditable="false">${escapeHtml(placeholder)}</div>` : paras;
 }
 
+/** Today's date for a date field (the language of the page). */
+export const todayText = () => new Date().toLocaleDateString(document.documentElement.lang === 'ko' ? 'ko-KR' : 'en-US', { year: 'numeric', month: 'long', day: 'numeric' });
+
 function runHtml(r, scale, theme) {
   if (r.field === 'slidenum') return `<span class="sp-field" data-field="slidenum">#</span>`;
+  if (r.field === 'datetime') return `<span class="sp-field" data-field="datetime"${r.size ? ` style="font-size:${r.size * scale}px"` : ''}>${escapeHtml(todayText())}</span>`;
   const style = [
     r.font || r.fontEa ? `font-family:${[r.font, r.fontEa, theme?.fonts?.minorLatin ?? 'Segoe UI', theme?.fonts?.minor].filter(Boolean).map(fontName).join(', ')}, sans-serif` : '',
     r.spacing ? `letter-spacing:${r.spacing * scale}px` : '',
@@ -180,7 +184,33 @@ export function elementHtml(el, scale, theme, opts = {}) {
   const id = escapeHtml(el.id ?? '');
   const shadow = el.shadow ? `filter:drop-shadow(${(el.shadow.dx ?? 3) * scale}px ${(el.shadow.dy ?? 3) * scale}px ${(el.shadow.blur ?? 4) * scale}px ${alphaColor(el.shadow.color ?? '#000000', el.shadow.alpha ?? 0.35)});` : '';
   const anim = opts.animIndex !== undefined ? ` data-anim="${opts.animIndex}"` : '';
-  if (el.type === 'group') return `<div class="sp-el sp-group" data-id="${id}" style="${box}">${(el.children ?? []).map((c) => elementHtml({ ...c, x: c.x - el.x, y: c.y - el.y }, scale, theme, {})).join('')}</div>`;
+  if (el.type === 'group' || el.type === 'diagram') return `<div class="sp-el sp-${el.type}" data-id="${id}"${el.type === 'diagram' ? anim : ''} style="${box}">${(el.children ?? []).map((c) => elementHtml({ ...c, x: c.x - el.x, y: c.y - el.y }, scale, theme, {})).join('')}</div>`;
+  if (el.type === 'media') {
+    const m = el.media ?? {};
+    const video = m.kind !== 'audio';
+    // In the show the clip plays; elsewhere its poster (or a sign of what it is) stands in.
+    if (opts.play) {
+      const flags = `${m.autoplay ? ' data-autoplay="1"' : ''}${m.loop ? ' loop' : ''}`;
+      const inner = video
+        ? `<video class="sp-clip" src="${escapeHtml(el.src ?? '')}" ${m.poster ? `poster="${escapeHtml(m.poster)}"` : ''} controls playsinline preload="auto"${flags}></video>`
+        : `<audio class="sp-clip" src="${escapeHtml(el.src ?? '')}" controls preload="auto"${flags}></audio>`;
+      return `<div class="sp-el sp-media" data-id="${id}"${anim} style="${box}">${inner}</div>`;
+    }
+    const face = m.poster ? `<img src="${escapeHtml(m.poster)}" alt="" draggable="false">` : '';
+    const sign = `<svg class="sp-media-sign" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10" fill="rgba(0,0,0,.55)"/>${video ? '<path d="M10 8v8l6-4z" fill="#fff"/>' : '<path d="M7 10h3l4-3v10l-4-3H7z" fill="#fff"/>'}</svg>`;
+    return `<div class="sp-el sp-media ${video ? 'video' : 'audio'} ${m.poster ? 'has-poster' : ''}" data-id="${id}"${anim} style="${box}">${face}${sign}</div>`;
+  }
+  if (el.type === 'math') {
+    const m = el.math ?? {};
+    return `<div class="sp-el sp-math" data-id="${id}"${anim} style="${box}font-size:${(m.size || 28) * scale}px;color:${css(m.color || textColor(theme))}">${m.mathml || escapeHtml(m.latex ?? '')}</div>`;
+  }
+  if (el.type === 'zoom') {
+    // The slide it goes to, drawn small (not inside another zoom).
+    const target = opts.pres?.slides?.find((s) => s.id === el.zoom);
+    const inner = target && !opts.inZoom ? slideHtml(opts.pres, target, w, { inZoom: true, number: opts.pres.slides.indexOf(target) + 1 }) : '';
+    const frame = el.line ? `outline:${Math.max(1, (el.line.width ?? 1) * scale)}px solid ${el.line.color ?? '#000'};` : '';
+    return `<div class="sp-el sp-zoom" data-id="${id}"${anim} data-zoom="${escapeHtml(el.zoom ?? '')}" style="${box}${shadow}${frame}">${inner}</div>`;
+  }
   if (el.type === 'image') {
     const c = el.crop ?? {};
     const cw = 1 - (c.l ?? 0) - (c.r ?? 0); const ch = 1 - (c.t ?? 0) - (c.b ?? 0);
@@ -314,17 +344,26 @@ function tableHtml(el, scale, theme) {
   return `<table class="sp-tbl">${cols}<tbody>${rows}</tbody></table>`;
 }
 
-/** The whole slide as HTML of the given width in px. */
+/** The whole slide as HTML of the given width in px. opts: editable, placeholders, lang (the editor), play (the
+ *  show: clips play), number (the slide's number for its fields), comments (markers, the editor), master (the
+ *  master view: this is the master's drawing). */
 export function slideHtml(pres, slide, widthPx, opts = {}) {
   const scale = widthPx / pres.width;
   const theme = pres.theme;
   let animIndex = 0;
+  const own = { ...opts, pres };
   const els = (slide.elements ?? []).map((el) => {
-    const html = elementHtml(el, scale, theme, { ...opts, animIndex: el.anim?.length ? animIndex : undefined });
+    const html = elementHtml(el, scale, theme, { ...own, animIndex: el.anim?.length ? animIndex : undefined });
     if (el.anim?.length) animIndex += 1;
     return html;
   }).join('');
-  return `<div class="sp-slide" style="width:${widthPx}px;height:${(pres.height * scale)}px;background:${backgroundCss(slide.background, theme)};font-family:${fontStack(theme, 'minor')}">${els}</div>`;
+  // The master's drawing, behind the slide's own (unless the slide hides it).
+  const master = !opts.master && !slide.hideMaster && pres.master?.elements?.length
+    ? `<div class="sp-master-layer">${pres.master.elements.map((el) => elementHtml(el, scale, theme, { pres, inZoom: opts.inZoom })).join('')}</div>` : '';
+  const notes = opts.comments ? (slide.comments ?? []).map((c, i) => `<div class="sp-comment" data-comment="${i}" style="left:${(c.x ?? 0) * scale}px;top:${(c.y ?? 0) * scale}px" title="${escapeHtml(`${c.author ?? ''}: ${c.text ?? ''}`)}">${i + 1}</div>`).join('') : '';
+  let html = `<div class="sp-slide" style="width:${widthPx}px;height:${(pres.height * scale)}px;background:${backgroundCss(slide.background, theme)};font-family:${fontStack(theme, 'minor')}">${master}${els}${notes}</div>`;
+  if (opts.number) html = html.replace(/<span class="sp-field" data-field="slidenum">#<\/span>/g, `<span class="sp-field" data-field="slidenum">${opts.number}</span>`);
+  return html;
 }
 
 /** Text of a slide (titles in lists, search). */
@@ -367,4 +406,15 @@ export const SLIDE_CSS = `
 .sp-tbl td { vertical-align: middle; overflow: hidden; }
 .sp-link { color: inherit; text-decoration: underline; }
 .sp-field { font: inherit; }
+.sp-master-layer { position: absolute; inset: 0; pointer-events: none; }
+.sp-media { overflow: hidden; background: #1b1b1b; border-radius: 2px; }
+.sp-media.audio:not(.has-poster) { background: transparent; }
+.sp-media img, .sp-media video { display: block; width: 100%; height: 100%; object-fit: contain; }
+.sp-media audio { position: absolute; left: 0; right: 0; bottom: 0; width: 100%; }
+.sp-media-sign { position: absolute; left: 50%; top: 50%; width: min(48px, 60%); height: min(48px, 60%); transform: translate(-50%, -50%); pointer-events: none; }
+.sp-math { display: flex; align-items: center; justify-content: center; white-space: nowrap; }
+.sp-math math { font-size: 1em; }
+.sp-zoom { overflow: hidden; cursor: pointer; }
+.sp-zoom > .sp-slide { pointer-events: none; }
+.sp-comment { position: absolute; z-index: 5; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 9px 9px 9px 2px; background: #f2c744; color: #3a2c00; font: 600 11px/18px sans-serif; text-align: center; box-shadow: 0 1px 3px rgba(0,0,0,.35); cursor: pointer; }
 `;

@@ -45,7 +45,7 @@ export const dirOf = (path) => String(path ?? '').replace(/[\\/][^\\/]*$/, '');
 /** Formats the open dialog offers (the core reads every one of them). */
 export const OPEN_EXTENSIONS = ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'pages', 'hwp', 'hwpx', 'html', 'htm', 'xhtml', 'md', 'markdown', 'txt', 'text', 'csv', 'tsv', 'xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'pptx', 'pptm', 'ppsx', 'potx', 'ppt', 'odp', 'pdf', 'epub', 'json', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];
 /** Formats a document can be saved in (the first is the default). */
-export const SAVE_FORMATS = ['odocx', 'docx', 'odt', 'hwpx', 'rtf', 'html', 'md', 'txt', 'epub', 'dotx'];
+export const SAVE_FORMATS = ['odocx', 'docx', 'doc', 'odt', 'hwpx', 'rtf', 'html', 'md', 'txt', 'epub', 'dotx'];
 
 /**
  * Opens a document: { doc, kind, path, name, web? }.
@@ -69,7 +69,7 @@ export async function exportBytes(doc, format) {
 }
 
 const MIME = {
-  odocx: 'application/x-myomnidocs', mdoc: 'application/x-myomnidocs', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template',
+  odocx: 'application/x-myomnidocs', mdoc: 'application/x-myomnidocs', docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', dotx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.template', doc: 'application/msword',
   odt: 'application/vnd.oasis.opendocument.text', rtf: 'application/rtf', html: 'text/html', md: 'text/markdown', txt: 'text/plain', epub: 'application/epub+zip', pdf: 'application/pdf',
   xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ods: 'application/vnd.oasis.opendocument.spreadsheet', csv: 'text/csv', tsv: 'text/tab-separated-values',
   pptx: 'application/vnd.openxmlformats-officedocument.presentationml.presentation', ppsx: 'application/vnd.openxmlformats-officedocument.presentationml.slideshow', potx: 'application/vnd.openxmlformats-officedocument.presentationml.template', odp: 'application/vnd.oasis.opendocument.presentation',
@@ -199,6 +199,15 @@ export async function chooseFiles(filters, { multiple = true, accept } = {}) {
 }
 
 /** The path chosen in a Save dialog (desktop only; null when cancelled). */
+/** A folder the user picks (desktop): its path, or null. Tests answer through globalThis.__myomnidocsFolder. */
+export async function chooseFolder() {
+  if (typeof globalThis.__myomnidocsFolder === 'string') return globalThis.__myomnidocsFolder;
+  if (!desktop) return null;
+  const { dialog } = await api();
+  const result = await dialog.open({ multiple: false, directory: true });
+  return typeof result === 'string' ? result : null;
+}
+
 export async function chooseSavePath(suggested, filters) {
   if (!desktop) return null;
   const { dialog } = await api();

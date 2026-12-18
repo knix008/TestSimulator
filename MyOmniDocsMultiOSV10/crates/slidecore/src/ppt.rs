@@ -13,6 +13,7 @@ const SLIDE_ATOM: u16 = 0x03EF;
 const NOTES: u16 = 0x03F0;
 const ENVIRONMENT: u16 = 0x03F2;
 const SLIDE_PERSIST_ATOM: u16 = 0x03F3;
+const SLIDE_SHOW_INFO: u16 = 0x03F9;
 const MAIN_MASTER: u16 = 0x03F8;
 const PP_DRAWING_GROUP: u16 = 0x040B;
 const PP_DRAWING: u16 = 0x040C;
@@ -112,6 +113,8 @@ struct Ctx {
     blips: Vec<Option<String>>,
     fonts: Vec<String>,
     scheme: Vec<String>,
+    /// Reading the slide master: placeholders are skipped.
+    master: bool,
 }
 
 pub fn read(bytes: &[u8]) -> Result<Pres> {
@@ -172,7 +175,7 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
             pres.height = mu(h);
         }
     }
-    let mut ctx = Ctx { pictures, blips: Vec::new(), fonts: Vec::new(), scheme: Vec::new() };
+    let mut ctx = Ctx { pictures, blips: Vec::new(), fonts: Vec::new(), scheme: Vec::new(), master: false };
     if let Some(env) = find(&dkids, ENVIRONMENT) {
         if let Some(fc) = find(&kids(&env), FONT_COLLECTION) {
             ctx.fonts = kids(&fc).iter().filter(|r| r.kind == FONT_ENTITY).map(|r| utf16z(&r.data[..r.data.len().min(64)])).collect();
@@ -213,14 +216,36 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         }
     }
     // Master colour scheme (default for slides that follow the master).
-    if let Some(master) = top.iter().find(|r| r.kind == MAIN_MASTER) {
+    let master = top.iter().find(|r| r.kind == MAIN_MASTER).copied();
+    if let Some(master) = &master {
         ctx.scheme = scheme_of(master);
     }
-    if let Some(s) = ctx.scheme.get(1) {
-        pres.theme.colors.dk1 = s.clone();
+    if let (Some(bg), Some(text)) = (ctx.scheme.first(), ctx.scheme.get(1)) {
+        // Background and text: a dark background means a dark theme (text on dk1).
+        let dark = util::luminance(bg) < util::luminance(text);
+        let c = &mut pres.theme.colors;
+        (c.lt1, c.dk1) = if dark { (text.clone(), bg.clone()) } else { (bg.clone(), text.clone()) };
+        pres.theme.dark = dark;
     }
-    if let Some(s) = ctx.scheme.first() {
-        pres.theme.colors.lt1 = s.clone();
+    if ctx.scheme.len() >= 8 {
+        let c = &mut pres.theme.colors;
+        c.dk2 = ctx.scheme[2].clone();
+        c.accent1 = ctx.scheme[4].clone();
+        c.accent2 = ctx.scheme[5].clone();
+        c.hlink = ctx.scheme[6].clone();
+        c.fol_hlink = ctx.scheme[7].clone();
+    }
+    // The master's background and its own shapes (placeholders aside).
+    if let Some(master) = &master {
+        ctx.master = true;
+        let m = read_slide(&ctx, master, &[]);
+        ctx.master = false;
+        if let Some(bg) = m.background {
+            pres.theme.background = bg;
+        }
+        if !m.elements.is_empty() {
+            pres.master = Some(Master { elements: m.elements });
+        }
     }
     pres.theme.id = "imported".into();
     pres.theme.name = "Imported".into();
@@ -361,6 +386,16 @@ fn read_opt(r: &Rec) -> Props {
     p
 }
 
+/// A picture (or tiled texture) fill from the picture store.
+fn picture_fill(ctx: &Ctx, p: &Props) -> Option<Fill> {
+    let kind = p.get(0x0180)?;
+    if !matches!(kind, 2 | 3) {
+        return None;
+    }
+    let url = ctx.blips.get(p.get(0x0186)?.checked_sub(1)? as usize)?.clone()?;
+    Some(Fill::Image { src: url, fit: Some(if kind == 2 { "tile" } else { "stretch" }.into()) })
+}
+
 fn color(ctx: &Ctx, v: u32) -> String {
     let (r, g, b, flags) = (v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF, v >> 24);
     if flags & 0x08 != 0 {
@@ -372,57 +407,121 @@ fn color(ctx: &Ctx, v: u32) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
+/// Shape types of the drawing records and our preset names (the writer uses the same table).
+pub(crate) const SHAPE_TYPES: &[(u16, &str)] = &[
+    (1, "rect"),
+    (2, "roundRect"),
+    (3, "ellipse"),
+    (4, "diamond"),
+    (5, "triangle"),
+    (6, "rtTriangle"),
+    (7, "parallelogram"),
+    (8, "trapezoid"),
+    (9, "hexagon"),
+    (10, "octagon"),
+    (11, "plus"),
+    (12, "star5"),
+    (13, "rightArrow"),
+    (15, "homePlate"),
+    (16, "cube"),
+    (19, "arc"),
+    (21, "plaque"),
+    (22, "can"),
+    (23, "donut"),
+    (53, "ribbon"),
+    (54, "ribbon2"),
+    (55, "chevron"),
+    (56, "pentagon"),
+    (57, "noSmoking"),
+    (58, "star8"),
+    (59, "star16"),
+    (60, "star32"),
+    (61, "wedgeRectCallout"),
+    (62, "wedgeRoundRectCallout"),
+    (63, "wedgeEllipseCallout"),
+    (64, "wave"),
+    (65, "foldedCorner"),
+    (66, "leftArrow"),
+    (67, "downArrow"),
+    (68, "upArrow"),
+    (69, "leftRightArrow"),
+    (70, "upDownArrow"),
+    (71, "irregularSeal1"),
+    (72, "irregularSeal2"),
+    (73, "lightningBolt"),
+    (74, "heart"),
+    (76, "quadArrow"),
+    (84, "bevel"),
+    (85, "leftBracket"),
+    (86, "rightBracket"),
+    (87, "leftBrace"),
+    (88, "rightBrace"),
+    (89, "leftUpArrow"),
+    (90, "bentUpArrow"),
+    (91, "bentArrow"),
+    (92, "star24"),
+    (93, "stripedRightArrow"),
+    (94, "notchedRightArrow"),
+    (95, "blockArc"),
+    (96, "smileyFace"),
+    (97, "verticalScroll"),
+    (98, "horizontalScroll"),
+    (99, "circularArrow"),
+    (101, "uturnArrow"),
+    (102, "curvedRightArrow"),
+    (103, "curvedLeftArrow"),
+    (104, "curvedUpArrow"),
+    (105, "curvedDownArrow"),
+    (106, "cloudCallout"),
+    (107, "ellipseRibbon"),
+    (108, "ellipseRibbon2"),
+    (109, "flowChartProcess"),
+    (110, "flowChartDecision"),
+    (111, "flowChartInputOutput"),
+    (112, "flowChartPredefinedProcess"),
+    (113, "flowChartInternalStorage"),
+    (114, "flowChartDocument"),
+    (115, "flowChartMultidocument"),
+    (116, "flowChartTerminator"),
+    (117, "flowChartPreparation"),
+    (118, "flowChartManualInput"),
+    (119, "flowChartManualOperation"),
+    (120, "flowChartConnector"),
+    (121, "flowChartPunchedCard"),
+    (122, "flowChartPunchedTape"),
+    (123, "flowChartSummingJunction"),
+    (124, "flowChartOr"),
+    (125, "flowChartCollate"),
+    (126, "flowChartSort"),
+    (127, "flowChartExtract"),
+    (128, "flowChartMerge"),
+    (129, "flowChartOfflineStorage"),
+    (130, "flowChartOnlineStorage"),
+    (131, "flowChartMagneticTape"),
+    (132, "flowChartMagneticDisk"),
+    (133, "flowChartMagneticDrum"),
+    (134, "flowChartDisplay"),
+    (135, "flowChartDelay"),
+    (176, "flowChartAlternateProcess"),
+    (177, "flowChartOffpageConnector"),
+    (183, "sun"),
+    (184, "moon"),
+    (185, "bracketPair"),
+    (186, "bracePair"),
+    (187, "star4"),
+    (188, "doubleWave"),
+];
+
 fn shape_name(spt: u16) -> Option<&'static str> {
-    Some(match spt {
-        1 | 202 | 75 => "rect",
-        2 => "roundRect",
-        3 => "ellipse",
-        4 => "diamond",
-        5 => "triangle",
-        6 => "rtTriangle",
-        7 => "parallelogram",
-        8 => "trapezoid",
-        9 => "hexagon",
-        10 => "octagon",
-        11 => "plus",
-        12 => "star5",
-        13 => "rightArrow",
-        15 => "homePlate",
-        16 => "cube",
-        21 => "plaque",
-        22 => "can",
-        23 => "donut",
-        55 => "chevron",
-        56 => "pentagon",
-        58 => "star8",
-        59 => "star16",
-        60 => "star32",
-        61 => "wedgeRectCallout",
-        62 => "wedgeRoundRectCallout",
-        63 => "wedgeEllipseCallout",
-        64 => "wave",
-        65 => "foldedCorner",
-        66 => "leftArrow",
-        67 => "downArrow",
-        68 => "upArrow",
-        69 => "leftRightArrow",
-        70 => "upDownArrow",
-        73 => "lightningBolt",
-        74 => "heart",
-        84 => "bevel",
-        92 => "star24",
-        96 => "smileyFace",
-        109 => "flowChartProcess",
-        110 => "flowChartDecision",
-        111 => "flowChartInputOutput",
-        114 => "flowChartDocument",
-        116 => "flowChartTerminator",
-        120 => "flowChartConnector",
-        183 => "sun",
-        184 => "moon",
-        187 => "star4",
-        _ => return None,
-    })
+    if matches!(spt, 202 | 75) {
+        return Some("rect"); // text box, picture frame
+    }
+    SHAPE_TYPES.iter().find(|s| s.0 == spt).map(|s| s.1)
+}
+
+/// The shape type of a preset name (`None` when the drawing records have no such shape).
+pub(crate) fn shape_type(name: &str) -> Option<u16> {
+    SHAPE_TYPES.iter().find(|s| s.1 == name).map(|s| s.0)
 }
 
 #[derive(Default)]
@@ -441,10 +540,17 @@ fn read_slide(ctx: &Ctx, slide: &Rec, outline: &[Outline]) -> Slide {
     let ctx = if scheme.is_empty() {
         ctx
     } else {
-        local = Ctx { pictures: Vec::new(), blips: ctx.blips.clone(), fonts: ctx.fonts.clone(), scheme };
+        local = Ctx { pictures: Vec::new(), blips: ctx.blips.clone(), fonts: ctx.fonts.clone(), scheme, master: ctx.master };
         &local
     };
+    let mut follow_background = false;
     if let Some(atom) = find(&sk, SLIDE_ATOM) {
+        // Slide flags: the master's objects and background.
+        if atom.data.len() >= 22 {
+            let flags = u16le(atom.data, 20);
+            out.hide_master = flags & 0x1 == 0;
+            follow_background = flags & 0x4 != 0;
+        }
         // Layout geometry → our layouts.
         out.layout = match u32le(atom.data, 0) {
             0 => "title",
@@ -461,18 +567,23 @@ fn read_slide(ctx: &Ctx, slide: &Rec, outline: &[Outline]) -> Slide {
             for g in kids(&dg).iter().filter(|r| r.kind == SP_GROUP) {
                 read_group(ctx, g, outline, None, &mut out.elements);
             }
-            // The background shape.
-            if let Some(bg) = kids(&dg).iter().find(|r| r.kind == SP) {
+            // The background shape (unless the slide follows the master's).
+            if let Some(bg) = kids(&dg).iter().find(|r| r.kind == SP).filter(|_| !follow_background) {
                 if let Some(o) = find(&kids(bg), OPT) {
                     let p = read_opt(&o);
                     if p.flag(0x01BF, 4) != Some(false) {
-                        if let Some(c) = p.get(0x0181) {
+                        if let Some(f) = picture_fill(ctx, &p) {
+                            out.background = Some(f);
+                        } else if let Some(c) = p.get(0x0181) {
                             out.background = Some(Fill::solid(&color(ctx, c)));
                         }
                     }
                 }
             }
         }
+    }
+    if let Some(info) = find(&sk, SLIDE_SHOW_INFO) {
+        read_show_info(&info, &mut out);
     }
     let has = |k: &str| out.elements.iter().any(|e| e.placeholder.as_deref() == Some(k));
     if out.layout == "blank" && has("title") {
@@ -491,7 +602,8 @@ fn read_group(ctx: &Ctx, group: &Rec, outline: &[Outline], map: Option<[f64; 8]>
                 // The group's own shape: its coordinate system.
                 let sk = kids(r);
                 let own = find(&sk, GROUP_SHAPE).map(|g| [i32le(g.data, 0) as f64, i32le(g.data, 4) as f64, i32le(g.data, 8) as f64, i32le(g.data, 12) as f64]);
-                let anchor = anchor_of(&sk, map);
+                let rot = find(&sk, OPT).and_then(|o| read_opt(&o).get(0x0004)).map_or(0.0, |r| (r as i32) as f64 / 65536.0);
+                let anchor = anchor_of(&sk, map).map(|a| unturn(a.0, a.1, a.2, a.3, rot));
                 if let (Some(o), Some(a)) = (own, anchor) {
                     child_map = Some([o[0], o[1], o[2] - o[0], o[3] - o[1], a.0, a.1, a.2, a.3]);
                 }
@@ -515,6 +627,18 @@ fn read_group(ctx: &Ctx, group: &Rec, outline: &[Outline], map: Option<[f64; 8]>
             }
             _ => {}
         }
+    }
+}
+
+/// Between 45° and 135° (and 225°–315°) the anchor holds the box turned by 90° about its centre:
+/// the box before rotation.
+fn unturn(x: f64, y: f64, w: f64, h: f64, rot: f64) -> (f64, f64, f64, f64) {
+    let r = rot.rem_euclid(360.0);
+    if (45.0..135.0).contains(&r) || (225.0..315.0).contains(&r) {
+        let (cx, cy) = (x + w / 2.0, y + h / 2.0);
+        (util::round2(cx - h / 2.0), util::round2(cy - w / 2.0), h, w)
+    } else {
+        (x, y, w, h)
     }
 }
 
@@ -549,14 +673,20 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
     el.flip_h = flags & 0x40 != 0;
     el.flip_v = flags & 0x80 != 0;
     if let Some(r) = props.get(0x0004) {
-        el.rot = util::round2((r as i32) as f64 / 65536.0);
+        // With exactly one flip the stored angle turns the other way.
+        let rot = (r as i32) as f64 / 65536.0;
+        el.rot = util::round2(if el.flip_h != el.flip_v { (-rot).rem_euclid(360.0) } else { rot });
     }
+    (el.x, el.y, el.w, el.h) = unturn(el.x, el.y, el.w, el.h, el.rot);
     // Placeholders.
     let mut ph_type = None;
     if let Some(cd) = find(&sk, CLIENT_DATA) {
         if let Some(p) = find(&kids(&cd), PLACEHOLDER_ATOM) {
             ph_type = Some(p.data.get(4).copied().unwrap_or(0));
         }
+    }
+    if ctx.master && ph_type.is_some() {
+        return None;
     }
     // Text.
     let mut text = None;
@@ -608,7 +738,9 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
     // Fill.
     let filled = props.flag(0x01BF, 4).unwrap_or(!is_line && spt != 202 && ph_type.is_none() && text.is_none());
     if !is_line {
-        el.fill = Some(if filled {
+        el.fill = Some(if let Some(f) = picture_fill(ctx, &props).filter(|_| filled) {
+            f
+        } else if filled {
             let c = props.get(0x0181).map(|c| color(ctx, c)).unwrap_or_else(|| ctx.scheme.get(4).cloned().unwrap_or_else(|| "#4472c4".into()));
             let alpha = props.get(0x0182).map(|a| a as f64 / 65536.0).unwrap_or(1.0);
             Fill::Solid { color: c, alpha: util::round2(alpha), scheme: None }
@@ -623,9 +755,9 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
         let width = props.get(0x01CB).map(|w| util::round2(w as f64 / 12700.0)).unwrap_or(0.75);
         let dash = match props.get(0x01CE).unwrap_or(0) {
             1 | 6 => "dash",
-            2..=5 => "dot",
-            7 | 8 => "dashDot",
-            9 | 10 => "longDash",
+            2 | 5 => "dot",
+            3 | 4 | 8 => "dashDot",
+            7 | 9 | 10 => "longDash",
             _ => "solid",
         };
         el.line = Some(Line { color: c, width, dash: dash.into(), ..Default::default() });
@@ -664,6 +796,52 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
         return None; // invisible
     }
     Some(el)
+}
+
+/// SlideShowSlideInfoAtom: hidden slides, the transition and automatic advance.
+fn read_show_info(info: &Rec, out: &mut Slide) {
+    let d = info.data;
+    if d.len() < 13 {
+        return;
+    }
+    let flags = u16le(d, 10);
+    out.hidden = flags & 0x4 != 0;
+    let kind = match d[9] {
+        0 => "none",
+        4 => "cover",
+        6 | 5 | 23 => "fade",
+        7 => "uncover",
+        10 => "wipe",
+        11 => "zoom",
+        13 => "split",
+        20 => "push",
+        _ => "fade",
+    };
+    let auto = flags & 0x400 != 0;
+    if kind == "none" && !auto {
+        return;
+    }
+    let dir = if matches!(kind, "cover" | "uncover" | "wipe" | "push") {
+        match d[8] {
+            1 => "u",
+            2 => "r",
+            3 => "d",
+            _ => "l",
+        }
+    } else {
+        ""
+    };
+    out.transition = Some(Transition {
+        kind: kind.into(),
+        dir: dir.into(),
+        duration: match d[12] {
+            0 => 1.0,
+            1 => 0.75,
+            _ => 0.5,
+        },
+        advance_on_click: flags & 0x1 != 0,
+        advance_after: auto.then(|| util::round2(i32le(d, 0).max(0) as f64 / 1000.0)),
+    });
 }
 
 fn parse_style(d: &[u8], t: &mut Text) {
@@ -768,9 +946,19 @@ fn char_style(ctx: &Ctx, d: &[u8]) -> CharStyle {
         i += 2;
     }
     if m & 0x40000 != 0 {
-        s.color = Some(color(ctx, u32le(d, i)));
+        s.color = Some(index_color(ctx, u32le(d, i)));
     }
     s
+}
+
+/// A text colour (ColorIndexStruct): index 0xFE means the RGB value, 0–7 a scheme slot.
+fn index_color(ctx: &Ctx, v: u32) -> String {
+    let index = (v >> 24) as usize;
+    if index < 8 {
+        return ctx.scheme.get(index).cloned().unwrap_or_else(|| "#000000".into());
+    }
+    let (r, g, b) = (v & 0xFF, (v >> 8) & 0xFF, (v >> 16) & 0xFF);
+    format!("#{r:02x}{g:02x}{b:02x}")
 }
 
 struct ParaStyle {

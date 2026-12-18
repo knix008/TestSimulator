@@ -7,6 +7,7 @@ pub mod epub;
 pub mod html;
 pub mod hwp;
 pub mod hwpdoc;
+pub mod hwp3;
 pub mod hwpx;
 pub mod markdown;
 pub mod odf;

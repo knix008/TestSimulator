@@ -3,7 +3,7 @@
 use crate::obj::{fmt_num, name, Dict};
 
 /// Advance widths (1/1000 em) of the standard sans font for ASCII 32..=126.
-const SANS_W: [u16; 95] = [
+pub(crate) const SANS_W: [u16; 95] = [
     278, 278, 355, 556, 556, 889, 667, 191, 333, 333, 389, 584, 278, 333, 278, 278, 556, 556, 556, 556, 556, 556,
     556, 556, 556, 556, 278, 278, 584, 584, 584, 556, 1015, 667, 667, 722, 722, 667, 611, 778, 722, 278, 500, 667,
     556, 833, 722, 778, 667, 778, 722, 667, 611, 722, 667, 944, 667, 667, 611, 278, 278, 278, 469, 556, 333, 556,
@@ -108,24 +108,4 @@ pub fn rgb_op(c: [f64; 3], stroke: bool) -> String {
 
 pub fn n(v: f64) -> String {
     fmt_num(v)
-}
-
-/// Greedy word wrap by measured width (font units * size / 1000).
-pub fn wrap(text: &str, size: f64, max_w: f64, bold: bool) -> Vec<Vec<u8>> {
-    let mut lines = Vec::new();
-    for para in text.split('\n') {
-        let mut line: Vec<u8> = Vec::new();
-        for word in para.split(' ') {
-            let w = winansi(word);
-            let candidate = if line.is_empty() { w.clone() } else { [line.clone(), vec![b' '], w.clone()].concat() };
-            if width(&candidate, bold) * size / 1000.0 <= max_w || line.is_empty() {
-                line = candidate;
-            } else {
-                lines.push(std::mem::take(&mut line));
-                line = w;
-            }
-        }
-        lines.push(line);
-    }
-    lines
 }

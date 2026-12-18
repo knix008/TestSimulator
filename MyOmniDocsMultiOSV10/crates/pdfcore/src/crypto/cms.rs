@@ -2,13 +2,17 @@
 
 use super::der;
 use super::x509::{cert_info, parse_cert, sign_sha256, CertInfo};
-use super::{oids, sha256, spki_rsa, verify_signature, Hash, Identity};
+use super::{oids, sha256, spki_key, verify_any, Hash, Identity};
 use serde::Serialize;
 
 const ATTR_CONTENT_TYPE: &str = "1.2.840.113549.1.9.3";
 const ATTR_MESSAGE_DIGEST: &str = "1.2.840.113549.1.9.4";
 const ATTR_SIGNING_TIME: &str = "1.2.840.113549.1.9.5";
 const ATTR_SIGNING_CERT_V2: &str = "1.2.840.113549.1.9.16.2.47";
+/// Unsigned attribute: an RFC 3161 time-stamp token over the signature value.
+pub const ATTR_TIMESTAMP: &str = "1.2.840.113549.1.9.16.2.14";
+/// Content type of a time-stamp token's content.
+pub const CT_TSTINFO: &str = "1.2.840.113549.1.9.16.1.4";
 
 /// Result of checking one CMS signature.
 #[derive(Clone, Debug, Default, Serialize)]
@@ -26,14 +30,39 @@ pub struct SigCheck {
     /// e.g. "SHA-256".
     pub digest_algorithm: String,
     pub error: Option<String>,
+    /// All certificates carried in the signature (DER), the signer's first when found.
+    #[serde(skip)]
+    pub certs: Vec<Vec<u8>>,
+    /// The signer's certificate (DER).
+    #[serde(skip)]
+    pub signer_der: Option<Vec<u8>>,
+    /// The signature value (what a time stamp covers).
+    #[serde(skip)]
+    pub signature_value: Vec<u8>,
+    /// A time-stamp token in the unsigned attributes.
+    #[serde(skip)]
+    pub timestamp_token: Option<Vec<u8>>,
+    /// The encapsulated content (a time-stamp token's TSTInfo).
+    #[serde(skip)]
+    pub econtent: Option<Vec<u8>>,
 }
+
+/// Time stamper: given the signature value, returns a time-stamp token (a CMS ContentInfo).
+pub type Stamper<'a> = &'a dyn Fn(&[u8]) -> Result<Vec<u8>, String>;
 
 fn attribute(oid: &str, value: &[u8]) -> Vec<u8> {
     der::seq(&[&der::oid(oid), &der::set_of(&[value])])
 }
 
 /// Detached CMS SignedData over content whose SHA-256 is `content_digest`.
+#[cfg(test)]
 pub fn cms_sign(content_digest: &[u8; 32], id: &Identity, signing_time_unix: Option<i64>) -> Result<Vec<u8>, String> {
+    cms_build(content_digest, id, signing_time_unix, None, None)
+}
+
+/// CMS SignedData. With `econtent` (type, bytes) the content is carried inside (time-stamp tokens);
+/// with `stamp` a time-stamp token over the signature value is added as an unsigned attribute.
+pub fn cms_build(content_digest: &[u8; 32], id: &Identity, signing_time_unix: Option<i64>, econtent: Option<(&str, &[u8])>, stamp: Option<Stamper>) -> Result<Vec<u8>, String> {
     let cert = parse_cert(&id.cert)?;
     let sha256_alg = der::alg(oids::SHA256, Some(&der::null()));
 
@@ -44,7 +73,8 @@ pub fn cms_sign(content_digest: &[u8; 32], id: &Identity, signing_time_unix: Opt
     let signing_cert = der::seq(&[&der::seq(&[&ess_cert_id])]);
 
     // The signing time attribute is left out when the time is carried elsewhere (the signature dictionary).
-    let mut attrs = vec![attribute(ATTR_CONTENT_TYPE, &der::oid(oids::DATA))];
+    let content_type = econtent.map_or(oids::DATA, |e| e.0);
+    let mut attrs = vec![attribute(ATTR_CONTENT_TYPE, &der::oid(content_type))];
     if let Some(t) = signing_time_unix {
         attrs.push(attribute(ATTR_SIGNING_TIME, &der::time(t)));
     }
@@ -55,6 +85,13 @@ pub fn cms_sign(content_digest: &[u8; 32], id: &Identity, signing_time_unix: Opt
     let mut signed_attrs = attr_set;
     signed_attrs[0] = der::ctx(0);
 
+    let unsigned = match stamp {
+        Some(f) => {
+            let token = f(&signature)?;
+            der::tlv(der::ctx(1), &attribute(ATTR_TIMESTAMP, &token))
+        }
+        None => Vec::new(),
+    };
     let signer_info = der::seq(&[
         &der::small_int(1),
         &der::seq(&[cert.issuer.raw, cert.serial.raw]),
@@ -62,15 +99,20 @@ pub fn cms_sign(content_digest: &[u8; 32], id: &Identity, signing_time_unix: Opt
         &signed_attrs,
         &der::alg(oids::RSA, Some(&der::null())),
         &der::octets(&signature),
+        &unsigned,
     ]);
+    let encap = match econtent {
+        Some((oid, bytes)) => der::seq(&[&der::oid(oid), &der::tlv(der::ctx(0), &der::octets(bytes))]),
+        None => der::seq(&[&der::oid(oids::DATA)]),
+    };
     let mut certs: Vec<u8> = id.cert.clone();
     for c in &id.chain {
         certs.extend_from_slice(c);
     }
     let signed_data = der::seq(&[
-        &der::small_int(1),
+        &der::small_int(if econtent.is_some() { 3 } else { 1 }),
         &der::set_of(&[&sha256_alg]),
-        &der::seq(&[&der::oid(oids::DATA)]),
+        &encap,
         &der::tlv(der::ctx(0), &certs),
         &der::set_of(&[&signer_info]),
     ]);
@@ -81,7 +123,17 @@ pub fn cms_sign(content_digest: &[u8; 32], id: &Identity, signing_time_unix: Opt
 /// Accepts BER encodings and trailing zero padding.
 pub fn cms_verify(cms: &[u8], signed_parts: &[&[u8]]) -> SigCheck {
     let mut out = SigCheck::default();
-    if let Err(e) = verify_into(cms, signed_parts, &mut out) {
+    if let Err(e) = verify_into(cms, signed_parts, false, &mut out) {
+        out.signature_ok = false;
+        out.error = Some(e);
+    }
+    out
+}
+
+/// Checks a CMS SignedData that carries its content (a time-stamp token).
+pub fn cms_verify_enveloped(cms: &[u8]) -> SigCheck {
+    let mut out = SigCheck::default();
+    if let Err(e) = verify_into(cms, &[], true, &mut out) {
         out.signature_ok = false;
         out.error = Some(e);
     }
@@ -99,7 +151,7 @@ fn hash_by_len(len: usize) -> Option<Hash> {
     })
 }
 
-fn verify_into(cms: &[u8], parts: &[&[u8]], out: &mut SigCheck) -> Result<(), String> {
+fn verify_into(cms: &[u8], parts: &[&[u8]], enveloped: bool, out: &mut SigCheck) -> Result<(), String> {
     let ci = der::parse_one(cms)?.expect(der::SEQUENCE)?;
     let mut r = ci.reader();
     if r.expect(der::OID)?.oid()? != oids::SIGNED_DATA {
@@ -190,8 +242,10 @@ fn verify_into(cms: &[u8], parts: &[&[u8]], out: &mut SigCheck) -> Result<(), St
         None => parts.to_vec(),
     };
     // With encapsulated content, that content must be the digest (or a copy) of the parts.
+    out.econtent = econtent.clone();
     let econtent_ok = match &econtent {
         None => true,
+        Some(_) if enveloped => true,
         Some(e) => match hash_by_len(e.len()) {
             Some(h) if e.len() != parts.iter().map(|p| p.len()).sum::<usize>() => h.digest(parts) == *e,
             _ => parts.concat() == *e,
@@ -199,9 +253,27 @@ fn verify_into(cms: &[u8], parts: &[&[u8]], out: &mut SigCheck) -> Result<(), St
     };
 
     let key = match signer_idx {
-        Some(i) => Some(spki_rsa(&parsed[i].1.spki)),
+        Some(i) => Some(spki_key(&parsed[i].1.spki)),
         None => None,
     };
+    out.signature_value = signature.clone();
+    if let Some(i) = signer_idx {
+        out.signer_der = Some(parsed[i].0.to_vec());
+        out.certs.push(parsed[i].0.to_vec());
+    }
+    out.certs.extend(order.iter().map(|&j| parsed[j].0.to_vec()));
+    // Unsigned attributes: a time stamp.
+    if let Ok(Some(ua)) = sir.optional(der::ctx(1)) {
+        let mut ar = ua.reader();
+        while let Ok(a) = ar.expect(der::SEQUENCE) {
+            let mut a_r = a.reader();
+            if a_r.expect(der::OID).and_then(|o| o.oid()).as_deref() == Ok(ATTR_TIMESTAMP) {
+                if let Ok(v) = a_r.expect(der::SET).and_then(|s| s.reader().next()) {
+                    out.timestamp_token = Some(v.raw.to_vec());
+                }
+            }
+        }
+    }
 
     match signed_attrs {
         Some(attrs) => {
@@ -225,14 +297,14 @@ fn verify_into(cms: &[u8], parts: &[&[u8]], out: &mut SigCheck) -> Result<(), St
             match key {
                 None => return Err("signer certificate not found".into()),
                 Some(Err(e)) => return Err(e),
-                Some(Ok(k)) => out.signature_ok = verify_signature(&k, &sig_alg, hash, &[&set], &signature)?,
+                Some(Ok(k)) => out.signature_ok = verify_any(&k, &sig_alg, hash, &[&set], &signature)?,
             }
         }
         None => match key {
             None => return Err("signer certificate not found".into()),
             Some(Err(e)) => return Err(e),
             Some(Ok(k)) => {
-                out.signature_ok = verify_signature(&k, &sig_alg, hash, &content, &signature)?;
+                out.signature_ok = verify_any(&k, &sig_alg, hash, &content, &signature)?;
                 out.digest_ok = econtent_ok && out.signature_ok;
             }
         },

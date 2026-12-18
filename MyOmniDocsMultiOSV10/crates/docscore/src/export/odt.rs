@@ -1,11 +1,14 @@
 //! OpenDocument text (.odt) for LibreOffice, OpenOffice, Google Docs and Pages.
 
 use super::ListCounter;
+use crate::graphics;
 use crate::model::*;
 use crate::util::{self, xml_escape as esc, ZipOut};
 use std::collections::HashMap;
 
-const NS: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" office:version="1.3""#;
+const NS: &str = r#"xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:style="urn:oasis:names:tc:opendocument:xmlns:style:1.0" xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0" xmlns:table="urn:oasis:names:tc:opendocument:xmlns:table:1.0" xmlns:draw="urn:oasis:names:tc:opendocument:xmlns:drawing:1.0" xmlns:fo="urn:oasis:names:tc:opendocument:xmlns:xsl-fo-compatible:1.0" xmlns:xlink="http://www.w3.org/1999/xlink" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:meta="urn:oasis:names:tc:opendocument:xmlns:meta:1.0" xmlns:number="urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0" xmlns:svg="urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0" xmlns:omd="urn:myomnidocs:graphic" office:version="1.3""#;
+/// The media type of an embedded formula object.
+const FORMULA: &str = "application/vnd.oasis.opendocument.formula";
 
 #[derive(Default)]
 struct Writer {
@@ -22,8 +25,8 @@ struct Writer {
     /// Graphic styles of frames and shapes (by their properties).
     graphic_styles: Vec<String>,
     graphic_by_key: HashMap<String, String>,
-    /// Embedded formula objects: (name, MathML content.xml).
-    objects: Vec<(String, String)>,
+    /// Embedded formula and chart objects: (name, content.xml, media type).
+    objects: Vec<(String, String, &'static str)>,
     /// Frames holding tables the text goes around: anchored at the start of the next paragraph.
     pending: String,
     /// How deep in table cells the paragraphs being written are.
@@ -75,7 +78,7 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
     let tracked = if w.changes.is_empty() { String::new() } else { format!("<text:tracked-changes>{}</text:tracked-changes>", w.changes.join("")) };
     let automatic = format!("{}{}{}{}{}", w.para_styles.join(""), w.text_styles.join(""), w.list_styles.join(""), w.table_styles.join(""), w.graphic_styles.join(""));
     let content = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content {NS}><office:automatic-styles><style:style style:name="PageBreak" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="page"/></style:style>{automatic}</office:automatic-styles><office:body><office:text>{tracked}{body}</office:text></office:body></office:document-content>"#
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content {NS}><office:automatic-styles><style:style style:name="PageBreak" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="page"/></style:style><style:style style:name="ColumnBreak" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="column"/></style:style>{automatic}</office:automatic-styles><office:body><office:text>{tracked}{body}</office:text></office:body></office:document-content>"#
     );
     let mut zip = ZipOut::new();
     zip.add("mimetype", b"application/vnd.oasis.opendocument.text", true)?;
@@ -84,8 +87,11 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         let mime = util::image_mime(bytes, name);
         manifest.push_str(&format!(r#"<manifest:file-entry manifest:full-path="Pictures/{name}" manifest:media-type="{mime}"/>"#));
     }
-    for (name, _) in &w.objects {
-        manifest.push_str(&format!(r#"<manifest:file-entry manifest:full-path="{name}/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.formula"/><manifest:file-entry manifest:full-path="{name}/content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="{name}/settings.xml" manifest:media-type="text/xml"/>"#));
+    for (name, _, kind) in &w.objects {
+        manifest.push_str(&format!(r#"<manifest:file-entry manifest:full-path="{name}/" manifest:version="1.3" manifest:media-type="{kind}"/><manifest:file-entry manifest:full-path="{name}/content.xml" manifest:media-type="text/xml"/>"#));
+        if *kind == FORMULA {
+            manifest.push_str(&format!(r#"<manifest:file-entry manifest:full-path="{name}/settings.xml" manifest:media-type="text/xml"/>"#));
+        }
     }
     manifest.push_str("</manifest:manifest>");
     zip.add_text("META-INF/manifest.xml", &manifest)?;
@@ -101,9 +107,11 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         zip.add(&format!("Pictures/{name}"), bytes, false)?;
     }
     let settings = formula_settings(w.font_size);
-    for (name, math) in &w.objects {
-        zip.add_text(&format!("{name}/content.xml"), math)?;
-        zip.add_text(&format!("{name}/settings.xml"), &settings)?;
+    for (name, content, kind) in &w.objects {
+        zip.add_text(&format!("{name}/content.xml"), content)?;
+        if *kind == FORMULA {
+            zip.add_text(&format!("{name}/settings.xml"), &settings)?;
+        }
     }
     zip.finish()
 }
@@ -371,6 +379,7 @@ impl Writer {
                 Block::Paragraph(p) => self.paragraph(doc, out, p),
                 Block::Table(t) => self.table(doc, out, t),
                 Block::PageBreak | Block::SectionBreak { .. } => out.push_str(r#"<text:p text:style-name="PageBreak"/>"#),
+                Block::ColumnBreak => out.push_str(r#"<text:p text:style-name="ColumnBreak"/>"#),
                 Block::Rule => {
                     let name = self.para_style(&Paragraph { border: "0.5pt solid #808080".into(), ..Default::default() });
                     out.push_str(&format!(r#"<text:p text:style-name="{name}"/>"#));
@@ -598,6 +607,10 @@ impl Writer {
                     out.push_str(&piece);
                 }
                 Inline::Image(image) => {
+                    if let Some(xml) = self.graphic(image) {
+                        out.push_str(&xml);
+                        continue;
+                    }
                     let Some(name) = self.picture(&image.src) else { continue };
                     self.frames += 1;
                     let (wrap, align) = image.placement();
@@ -626,6 +639,24 @@ impl Writer {
                         if *endnote { "endnote" } else { "footnote" },
                         esc(id)
                     ));
+                }
+                Inline::Field { field } if field.starts_with("merge:") => {
+                    let name = &field[6..];
+                    out.push_str(&format!(r#"<text:database-display text:table-name="" text:table-type="table" text:database-name="" text:column-name="{}">«{}»</text:database-display>"#, esc(name), esc(name)));
+                }
+                Inline::Field { field } if field == "mergenext" => out.push_str(r#"<text:database-next text:table-name="" text:table-type="table" text:database-name=""/>"#),
+                Inline::Field { field } if field == "mergerec" => out.push_str(r#"<text:database-row-number text:table-name="" text:table-type="table" text:database-name="" style:num-format="1">1</text:database-row-number>"#),
+                Inline::Field { field } if field.starts_with("if:") => {
+                    if let Some(f) = crate::merge::IfField::parse(field) {
+                        let (op, value) = f.word_parts();
+                        let op = match op.as_str() {
+                            "=" => "==",
+                            "<>" => "!=",
+                            other => other,
+                        };
+                        let condition = format!("ooow:[.{}] {op} \"{}\"", f.field, value.replace('"', ""));
+                        out.push_str(&format!(r#"<text:conditional-text text:condition="{}" text:string-value-if-true="{}" text:string-value-if-false="{}" text:current-value="true">{}</text:conditional-text>"#, esc(&condition), esc(&f.then), esc(&f.otherwise), esc(&f.then)));
+                    }
                 }
                 Inline::Field { field } => out.push_str(match field.as_str() {
                     "page" => r#"<text:page-number text:select-page="current">1</text:page-number>"#,
@@ -662,6 +693,71 @@ impl Writer {
     /// Where a frame or shape sits: its graphic style and anchor (and its offset when it is placed by
     /// one) as attributes. `extra`: more graphic properties (fill, line). `equation`: an equation in
     /// line sits on the middle of the text; on its own lines it is anchored at its place in the text.
+    /// A chart (an embedded chart object, its picture as the replacement), a diagram (its picture)
+    /// or a drawing (a drawing group), with its data in MyOmniDocs's own attributes.
+    fn graphic(&mut self, image: &Image) -> Option<String> {
+        let g = image.graphic.as_ref()?;
+        let (wrap, align) = image.placement();
+        let place = Place::new(wrap, align, image.x, image.y, image.dist);
+        let w = if image.width > 0.0 { image.width } else { 200.0 };
+        let h = if image.height > 0.0 { image.height } else { 150.0 };
+        if g.kind == "drawing" {
+            self.frames += 1;
+            let z = self.frames;
+            // The group has no position of its own: its members carry the offset.
+            let at = self.placed(&place, "", "");
+            let at = at.split(" svg:").next().unwrap_or("").to_string();
+            let dx = if matches!(place.wrap.as_str(), "behind" | "front") { place.x } else { 0.0 };
+            let dy = if place.is_inline() { 0.0 } else { place.y };
+            let attrs = format!(r#" draw:name="Image {z}"{at} draw:z-index="{z}""#);
+            let mut styler = |s: &graphics::Stroke| self.stroke_style(s);
+            return Some(graphics::drawing_odf(&g.data, (w as f64, h as f64), (dx as f64, dy as f64), &attrs, &mut styler));
+        }
+        let object = match g.kind.as_str() {
+            "chart" => graphics::hooks().and_then(|hk| (hk.chart_object)(&g.data, w as f64, h as f64)),
+            _ => None,
+        };
+        let picture = self.picture(&image.src);
+        if object.is_none() && picture.is_none() {
+            return None;
+        }
+        self.frames += 1;
+        let z = self.frames;
+        let at = self.placed(&place, "", "Graphics");
+        let mut inner = String::new();
+        if let Some(content) = object {
+            let name = format!("Object {}", self.objects.len() + 1);
+            inner.push_str(&format!(r#"<draw:object xlink:href="./{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#));
+            self.objects.push((name, content, "application/vnd.oasis.opendocument.chart"));
+        }
+        if let Some(p) = picture {
+            inner.push_str(&format!(r#"<draw:image xlink:href="Pictures/{p}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#));
+        }
+        Some(format!(
+            r#"<draw:frame draw:name="Image {z}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{z}" omd:graphic="{}" omd:data="{}">{inner}<svg:desc>{}</svg:desc></draw:frame>"#,
+            esc(&g.kind),
+            esc(&g.data.to_string()),
+            esc(&image.alt)
+        ))
+    }
+
+    /// The graphic style of a drawing's stroke.
+    fn stroke_style(&mut self, s: &graphics::Stroke) -> String {
+        let props = format!(
+            r#" draw:stroke="solid" svg:stroke-color="{}" svg:stroke-width="{}pt" svg:stroke-linecap="round" draw:stroke-linejoin="round" draw:fill="none""#,
+            esc(&s.color),
+            util::round2(s.width as f32)
+        );
+        let key = format!("stroke|{props}");
+        if let Some(name) = self.graphic_by_key.get(&key) {
+            return name.clone();
+        }
+        let name = format!("fr{}", self.graphic_styles.len() + 1);
+        self.graphic_styles.push(format!(r#"<style:style style:name="{name}" style:family="graphic"><style:graphic-properties{props}/></style:style>"#));
+        self.graphic_by_key.insert(key, name.clone());
+        name
+    }
+
     fn placed(&mut self, place: &Place, extra: &str, family: &str) -> String {
         let equation = family == "Formula";
         let dist = util::round2(place.dist.max(0.0));
@@ -720,7 +816,7 @@ impl Writer {
         let n = self.objects.len() + 1;
         let name = format!("Object {n}");
         let display = place.wrap == "topBottom" || !mark.is_empty();
-        self.objects.push((name.clone(), format!(r#"<?xml version="1.0" encoding="UTF-8"?>{}"#, crate::math::to_odf_mathml(tex, display, self.font_size))));
+        self.objects.push((name.clone(), format!(r#"<?xml version="1.0" encoding="UTF-8"?>{}"#, crate::math::to_odf_mathml(tex, display, self.font_size)), FORMULA));
         let floating = matches!(place.wrap.as_str(), "square" | "behind" | "front");
         // No size: the formula is laid out at its own size (a size given here stretches it to fit).
         let in_line = Place::default();
@@ -741,7 +837,7 @@ impl Writer {
     }
 
     /// A shape: a drawn shape (a text box is a text frame, a line a line), placed as it is.
-    fn shape(&mut self, _doc: &Document, shape: &Shape) -> String {
+    fn shape(&mut self, doc: &Document, shape: &Shape) -> String {
         self.frames += 1;
         let z = self.frames;
         let w = util::round2(shape.width.max(12.0));
@@ -752,7 +848,22 @@ impl Writer {
         let lined = !shape.stroke.is_empty() && shape.stroke_width > 0.0;
         let stroke = if lined { format!(r#" draw:stroke="solid" svg:stroke-color="{}" svg:stroke-width="{}pt""#, esc(&shape.stroke), util::round2(shape.stroke_width)) } else { r#" draw:stroke="none""#.to_string() };
         let center = self.para_style(&Paragraph { style: "p".into(), align: "center".into(), space_before: Some(0.0), space_after: Some(0.0), line_height: Some(1.0), ..Default::default() });
-        let text: String = shape.text.split('\n').map(|line| format!(r#"<text:p text:style-name="{center}">{}</text:p>"#, spaces(&esc(line)))).collect();
+        // Linked text boxes: the first of a chain holds the chain's text, which runs on into the next.
+        let chain = if shape.kind == "textbox" && !shape.name.is_empty() { doc.text_box_chains().into_iter().find(|c| c.contains(&shape.name)) } else { None };
+        let own_text = match &chain {
+            Some(c) if c[0] == shape.name => {
+                let mut texts: Vec<(String, String)> = Vec::new();
+                doc.clone().for_each_inline_mut(&mut |i| {
+                    if let Inline::Shape(s) = i {
+                        texts.push((s.name.clone(), s.text.clone()));
+                    }
+                });
+                c.iter().filter_map(|n| texts.iter().find(|(m, _)| m == n)).map(|(_, t)| t.trim().to_string()).filter(|t| !t.is_empty()).collect::<Vec<_>>().join(" ")
+            }
+            Some(_) => String::new(),
+            None => shape.text.clone(),
+        };
+        let text: String = own_text.split('\n').map(|line| format!(r#"<text:p text:style-name="{center}">{}</text:p>"#, spaces(&esc(line)))).collect();
         match shape.kind.as_str() {
             "textbox" => {
                 // A text frame: its fill and border are a frame's.
@@ -762,7 +873,11 @@ impl Writer {
                 // Word's 3pt margins at the sides; none above and below, where LibreOffice would cut
                 // a last line that Word still shows (its lines are as tall as Word's, see settings.xml).
                 let at = self.placed(&place, &format!(r#"{fill}{stroke}{background}{border} fo:padding-left="3pt" fo:padding-right="3pt" fo:padding-top="0pt" fo:padding-bottom="0pt" draw:textarea-vertical-align="middle""#), "Frame");
-                format!(r#"<draw:frame draw:name="Text box {z}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{z}"><draw:text-box>{text}</draw:text-box></draw:frame>"#)
+                let (name, next) = match &chain {
+                    Some(_) => (esc(&shape.name), if shape.next.is_empty() { String::new() } else { format!(r#" draw:chain-next-name="{}""#, esc(&shape.next)) }),
+                    None => (format!("Text box {z}"), String::new()),
+                };
+                format!(r#"<draw:frame draw:name="{name}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{z}"><draw:text-box{next}>{text}</draw:text-box></draw:frame>"#)
             }
             "line" => {
                 // A line has no frame: its ends say where it is.

@@ -274,6 +274,9 @@ pub fn guard(sheet: &Sheet, styles: &Styles, kind: &str, op: &Json) -> Result<()
         "scenario" => allow(p.scenarios, "scenarios"),
         "insertCells" | "deleteCells" | "merge" | "unmerge" | "validation" | "dataTable" | "group" | "ungroup" | "subtotal"
         | "removeSubtotals" | "clearOutline" | "outlineSettings" => Err(refuse("sheet")),
+        "tableFilter" | "slicerSelect" => allow(p.auto_filter, "filter"),
+        "slicer" => allow(p.objects, "objects"),
+        "tableCreate" | "tableUpdate" | "tableResize" | "tableTotal" | "tableRow" | "tableConvert" | "tableDelete" => Err(refuse("sheet")),
         _ => Ok(()),
     }
 }

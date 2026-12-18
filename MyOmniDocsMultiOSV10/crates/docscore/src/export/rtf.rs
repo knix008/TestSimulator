@@ -190,6 +190,10 @@ fn blocks(doc: &Document, tables: &mut Tables, out: &mut String, list: &[Block],
                 counter.next(None);
                 out.push_str("\\page\n");
             }
+            Block::ColumnBreak => {
+                counter.next(None);
+                out.push_str("\\column\n");
+            }
             Block::Rule => {
                 counter.next(None);
                 out.push_str("\\pard\\plain\\brdrb\\brdrs\\brdrw10\\brsp20 \\par\n");

@@ -28,7 +28,9 @@ impl Rels {
         let mut s = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="{}">"#, super::PKG_REL);
         for (id, kind, target, external) in &self.items {
             let mode = if *external { r#" TargetMode="External""# } else { "" };
-            let _ = write!(s, r#"<Relationship Id="{id}" Type="{}/{kind}" Target="{}"{mode}/>"#, super::REL, esc(target));
+            // A kind is a name in the standard set, or a whole relationship type URI.
+            let t = if kind.contains("://") { kind.clone() } else { format!("{}/{kind}", super::REL) };
+            let _ = write!(s, r#"<Relationship Id="{id}" Type="{t}" Target="{}"{mode}/>"#, esc(target));
         }
         s.push_str("</Relationships>");
         s

@@ -4,7 +4,9 @@
 //! their cached results; a formula that cannot be expressed in the format keeps only
 //! its value), fonts, fills, borders, alignment, number formats, cell protection,
 //! merges, column widths, row heights, hidden rows and columns, outline levels,
-//! frozen panes, zoom, gridlines, and sheet / workbook protection.
+//! frozen panes, zoom, gridlines, and sheet / workbook protection; `feat` adds defined names,
+//! the auto-filter, conditional formats, data validation, hyperlinks, tab colours and the
+//! actions a protected sheet allows, and `xls_draw` pictures, notes and chart pictures.
 
 use crate::addr::Rect;
 use crate::formula::{BinOp, CRef, Expr, RefExpr};
@@ -12,6 +14,8 @@ use crate::model::{BorderSide, Sheet, Style, Styles};
 use crate::value::{ErrKind, Value};
 use crate::workbook::Workbook;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
+
+mod feat;
 
 const XLS_ROWS: u32 = 65_536;
 const XLS_COLS: u32 = 256;
@@ -230,7 +234,7 @@ pub(crate) fn compound_file(stream: &[u8]) -> Vec<u8> {
 
 // ───────────────────────── colours
 
-const DEFAULT_PALETTE: [u32; 56] = [
+pub(crate) const DEFAULT_PALETTE: [u32; 56] = [
     0x000000, 0xFFFFFF, 0xFF0000, 0x00FF00, 0x0000FF, 0xFFFF00, 0xFF00FF, 0x00FFFF, 0x800000, 0x008000, 0x000080, 0x808000, 0x800080, 0x008080,
     0xC0C0C0, 0x808080, 0x9999FF, 0x993366, 0xFFFFCC, 0xCCFFFF, 0x660066, 0xFF8080, 0x0066CC, 0xCCCCFF, 0x000080, 0xFF00FF, 0xFFFF00, 0x00FFFF,
     0x800080, 0x800000, 0x008080, 0x0000FF, 0x00CCFF, 0xCCFFFF, 0xCCFFCC, 0xFFFF99, 0x99CCFF, 0xFF99CC, 0xCC99FF, 0xFFCC99, 0x3366FF, 0x33CCCC,
@@ -562,7 +566,7 @@ impl Sst {
 // ───────────────────────── formulas
 
 /// Built-in function numbers: (name, index, fixed argument count or -1 for a variable count).
-const FUNCS: &[(&str, u16, i8)] = &[
+pub(crate) const FUNCS: &[(&str, u16, i8)] = &[
     ("COUNT", 0, -1), ("IF", 1, -1), ("ISNA", 2, 1), ("ISERROR", 3, 1), ("SUM", 4, -1), ("AVERAGE", 5, -1), ("MIN", 6, -1),
     ("MAX", 7, -1), ("ROW", 8, -1), ("COLUMN", 9, -1), ("NA", 10, 0), ("NPV", 11, -1), ("STDEV", 12, -1), ("DOLLAR", 13, -1),
     ("FIXED", 14, -1), ("SIN", 15, 1), ("COS", 16, 1), ("TAN", 17, 1), ("ATAN", 18, 1), ("PI", 19, 0), ("SQRT", 20, 1),
@@ -601,6 +605,7 @@ const FUNCS: &[(&str, u16, i8)] = &[
     ("SUBTOTAL", 344, -1), ("SUMIF", 345, -1), ("COUNTIF", 346, 2), ("COUNTBLANK", 347, 1), ("ISPMT", 350, 4), ("DATEDIF", 351, 3),
     ("ROMAN", 354, -1), ("HYPERLINK", 359, -1), ("AVERAGEA", 361, -1), ("MAXA", 362, -1), ("MINA", 363, -1), ("STDEVPA", 364, -1),
     ("VARPA", 365, -1), ("STDEVA", 366, -1), ("VARA", 367, -1),
+    ("ASC", 214, 1), ("DBCS", 215, 1), ("BAHTTEXT", 368, 1),
 ];
 
 fn err_code(e: ErrKind) -> u8 {
@@ -636,7 +641,11 @@ impl Externs {
 
 struct Enc<'a> {
     names: &'a [String],
+    /// The defined names, in NAME record order (a tName token holds the 1-based index).
+    defined: &'a [String],
     ext: &'a mut Externs,
+    /// References without a sheet get this sheet as 3-D references (defined names must use them).
+    force3d: Option<u16>,
     out: Vec<u8>,
 }
 
@@ -661,7 +670,7 @@ impl Enc<'_> {
                 let si = self.names.iter().position(|n| n.eq_ignore_ascii_case(name))?;
                 Some(self.ext.get(si as u16))
             }
-            None => None,
+            None => self.force3d.map(|s| self.ext.get(s)),
         };
         let a = r.a;
         let area = r.b.is_some() || a.row.is_none() || a.col.is_none();
@@ -737,6 +746,7 @@ impl Enc<'_> {
                 w8(&mut self.out, err_code(*k));
             }
             Expr::Ref(r) => self.reference(r, in_args)?,
+            Expr::Table(t) => self.reference(t.bound.as_ref()?, in_args)?,
             Expr::Missing => w8(&mut self.out, 0x16),
             Expr::Paren(x) => {
                 self.expr(x, in_args)?;
@@ -791,17 +801,29 @@ impl Enc<'_> {
                     w16(&mut self.out, idx);
                 }
             }
-            Expr::Spill(_) | Expr::Name(_) | Expr::Call(..) | Expr::Array(_) => return None,
+            Expr::Name(n) => {
+                let i = self.defined.iter().position(|d| d.eq_ignore_ascii_case(n))?;
+                w8(&mut self.out, 0x23 | if in_args { 0x20 } else { 0x40 });
+                w16(&mut self.out, i as u16 + 1);
+                w16(&mut self.out, 0);
+            }
+            Expr::Spill(_) | Expr::Call(..) | Expr::Array(_) => return None,
         }
         Some(())
     }
 }
 
 /// The formula's tokens, or None when the format cannot hold it.
-fn encode_formula(e: &Expr, names: &[String], ext: &mut Externs) -> Option<Vec<u8>> {
+fn encode_formula(e: &Expr, names: &[String], defined: &[String], ext: &mut Externs) -> Option<Vec<u8>> {
+    encode_with(e, names, defined, ext, None, false)
+}
+
+/// `force3d`: the sheet for references without one (defined names); `top_ref`: the result is a reference
+/// (defined names, list sources) rather than a value.
+fn encode_with(e: &Expr, names: &[String], defined: &[String], ext: &mut Externs, force3d: Option<u16>, top_ref: bool) -> Option<Vec<u8>> {
     let mark = ext.sheets.len();
-    let mut enc = Enc { names, ext, out: Vec::new() };
-    let ok = enc.expr(e, false).is_some() && enc.out.len() <= 1800;
+    let mut enc = Enc { names, defined, ext, force3d, out: Vec::new() };
+    let ok = enc.expr(e, top_ref).is_some() && enc.out.len() <= 1800;
     let out = enc.out;
     if !ok {
         // Sheets referenced only by a formula that was not written are not listed.
@@ -849,12 +871,17 @@ fn hash_of(p: &crate::model::Password) -> u16 {
 }
 
 struct SheetCtx<'a> {
+    doc: &'a crate::model::Doc,
+    si: usize,
+    charts: &'a [super::xls_draw::ChartPicture],
     names: &'a [String],
+    defined: &'a [String],
     xf_count: usize,
     active: bool,
+    tab_color: Option<u16>,
 }
 
-fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs) -> Vec<u8> {
+fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs, pal: &mut Palette) -> Vec<u8> {
     let mut out = Vec::new();
     bof(&mut out, 0x0010);
     // Calculation settings.
@@ -864,8 +891,8 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs) -
     u16_rec(&mut out, 0x0011, 0); // ITERATION
     rec(&mut out, 0x0010, &0.001f64.to_le_bytes()); // DELTA
     u16_rec(&mut out, 0x005F, 1); // SAVERECALC
-    u16_rec(&mut out, 0x002A, 0); // PRINTHEADERS
-    u16_rec(&mut out, 0x002B, 0); // PRINTGRIDLINES
+    u16_rec(&mut out, 0x002A, u16::from(sheet.page.headings)); // PRINTHEADERS
+    u16_rec(&mut out, 0x002B, u16::from(sheet.page.gridlines)); // PRINTGRIDLINES
     u16_rec(&mut out, 0x0082, 1); // GRIDSET
     // Outline gutters.
     let row_lv = sheet.row_levels.values().copied().max().unwrap_or(0).min(7) as u16;
@@ -887,7 +914,11 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs) -
     if sheet.summary_right {
         wsbool |= 0x80;
     }
-    u16_rec(&mut out, 0x0081, wsbool);
+    u16_rec(&mut out, 0x0081, wsbool | crate::pagefiles::xls_fit_flag(sheet));
+    // Page breaks, header, footer, centering, margins and SETUP (PRINTHEADERS / PRINTGRIDLINES went above).
+    for (id, b) in crate::pagefiles::xls_records(sheet).into_iter().skip(2) {
+        rec(&mut out, id, &b);
+    }
     // Protection.
     if let Some(p) = &sheet.protection {
         u16_rec(&mut out, 0x0012, 1);
@@ -904,6 +935,7 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs) -
     cols.extend(sheet.hidden_cols.iter().copied());
     cols.extend(sheet.col_levels.keys().copied());
     cols.extend(sheet.collapsed_cols.iter().copied());
+    let cols_max = cols.iter().copied().filter(|&c| c < XLS_COLS).max();
     for c in cols.into_iter().filter(|&c| c < XLS_COLS) {
         let mut d = Vec::new();
         w16(&mut d, c as u16);
@@ -925,6 +957,19 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs) -
         w16(&mut d, 0);
         rec(&mut out, 0x007D, &d);
     }
+    // The columns after the last listed one at the exact default width (DEFCOLWIDTH is in whole characters).
+    let next = cols_max.map_or(0, |c| c + 1);
+    if next < XLS_COLS {
+        let mut d = Vec::new();
+        w16(&mut d, next as u16);
+        w16(&mut d, (XLS_COLS - 1) as u16);
+        w16(&mut d, px_to_width(sheet.default_col_width));
+        w16(&mut d, XF_BASE);
+        w16(&mut d, 0);
+        w16(&mut d, 0);
+        rec(&mut out, 0x007D, &d);
+    }
+    feat::auto_filter(&mut out, sheet);
     // Dimensions.
     let cells: Vec<(&(u32, u32), &crate::model::Cell)> = sheet.cells.iter().filter(|((r, c), _)| *r < XLS_ROWS && *c < XLS_COLS).collect();
     let (mut r1, mut r2, mut c1, mut c2) = (u32::MAX, 0u32, u32::MAX, 0u32);
@@ -952,6 +997,7 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs) -
     let mut rows: BTreeSet<u32> = by_row.keys().copied().collect();
     rows.extend(sheet.row_heights.keys().copied());
     rows.extend(sheet.hidden_rows.iter().copied());
+    rows.extend(sheet.filtered_rows.iter().copied());
     rows.extend(sheet.row_levels.keys().copied());
     rows.extend(sheet.collapsed_rows.iter().copied());
     let rows: Vec<u32> = rows.into_iter().filter(|&r| r < XLS_ROWS).collect();
@@ -976,7 +1022,7 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs) -
             if sheet.collapsed_rows.contains(&r) {
                 f |= 0x10;
             }
-            if sheet.hidden_rows.contains(&r) {
+            if sheet.hidden_rows.contains(&r) || sheet.filtered_rows.contains(&r) {
                 f |= 0x20;
             }
             if sheet.row_heights.contains_key(&r) {
@@ -993,6 +1039,10 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs) -
         }
         i = j;
     }
+    // Pictures, notes and charts, then the notes' NOTE records.
+    let objects = super::xls_draw::sheet_objects(cx.doc, cx.si, cx.charts);
+    out.extend_from_slice(&objects.drawing);
+    out.extend_from_slice(&objects.notes);
     // Window.
     let mut grbit: u16 = 0x0004 | 0x0010 | 0x0020 | 0x0080;
     if sheet.gridlines {
@@ -1043,6 +1093,12 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs) -
         }
         rec(&mut out, 0x00E5, &d);
     }
+    let fx = feat::Fx { names: cx.names, defined: cx.defined };
+    feat::conditional(&mut out, sheet, &fx, ext, pal);
+    feat::links(&mut out, sheet);
+    feat::validation(&mut out, sheet, &fx, ext);
+    feat::tab_color(&mut out, cx.tab_color);
+    feat::allowed_actions(&mut out, sheet);
     rec(&mut out, 0x000A, &[]);
     out
 }
@@ -1088,7 +1144,7 @@ fn write_value(out: &mut Vec<u8>, r: u32, c: u32, xf: u16, v: &Value, sst: &mut 
 fn write_cell(out: &mut Vec<u8>, r: u32, c: u32, cell: &crate::model::Cell, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs) {
     let xf = xf_of(cell.style, cx.xf_count);
     let tokens = match (&cell.formula, cell.spill_from) {
-        (Some(f), None) => encode_formula(f, cx.names, ext),
+        (Some(f), None) => encode_formula(f, cx.names, cx.defined, ext),
         _ => None,
     };
     let Some(tokens) = tokens else {
@@ -1105,7 +1161,7 @@ fn write_cell(out: &mut Vec<u8>, r: u32, c: u32, cell: &crate::model::Cell, cx: 
         Value::Num(_) => d.extend_from_slice(&[2, 0, 0x24, 0, 0, 0, 0xFF, 0xFF]),
         Value::Str(s) if !s.is_empty() => {
             d.extend_from_slice(&[0, 0, 0, 0, 0, 0, 0xFF, 0xFF]);
-            text = Some(s.chars().take(32767).collect());
+            text = Some(crate::value::display_text(s).chars().take(32767).collect());
         }
         Value::Str(_) | Value::Empty => d.extend_from_slice(&[3, 0, 0, 0, 0, 0, 0xFF, 0xFF]),
         Value::Bool(b) => d.extend_from_slice(&[1, 0, *b as u8, 0, 0, 0, 0xFF, 0xFF]),
@@ -1127,6 +1183,17 @@ fn write_cell(out: &mut Vec<u8>, r: u32, c: u32, cell: &crate::model::Cell, cx: 
 
 /// Writes the workbook as a BIFF8 .xls file.
 pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
+    write_with(wb, &[])
+}
+
+/// Writes the workbook; `charts` holds pictures of charts made by the page, written in the charts' place.
+pub fn write_with(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Result<Vec<u8>, String> {
+    if wb.doc.sheets.iter().any(|s| !s.tables.is_empty()) {
+        // Tables become plain ranges with their look and an auto-filter.
+        let mut flat = Workbook::from_doc(wb.doc.clone(), wb.styles.clone(), &wb.lang);
+        crate::tables::flatten_for_export(&mut flat);
+        return write_with(&flat, charts);
+    }
     let doc = &wb.doc;
     if doc.sheets.is_empty() {
         return Err("no sheets".into());
@@ -1136,13 +1203,15 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let names: Vec<String> = doc.sheets.iter().map(|s| s.name.chars().take(31).collect()).collect();
     let mut sst = Sst::default();
     let mut ext = Externs::default();
+    let defined: Vec<String> = doc.names.iter().map(|n| n.name.clone()).collect();
+    let tab_colors: Vec<Option<u16>> = doc.sheets.iter().map(|s| s.color.as_deref().and_then(|c| pal.index(c))).collect();
     let sheet_streams: Vec<Vec<u8>> = doc
         .sheets
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            let cx = SheetCtx { names: &names, xf_count: tables.xfs.len(), active: i == doc.active };
-            write_sheet(s, &cx, &mut sst, &mut ext)
+            let cx = SheetCtx { doc, si: i, charts, names: &names, defined: &defined, xf_count: tables.xfs.len(), active: i == doc.active, tab_color: tab_colors[i] };
+            write_sheet(s, &cx, &mut sst, &mut ext, &mut pal)
         })
         .collect();
 
@@ -1249,6 +1318,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     w16(&mut d, 1);
     w16(&mut d, 82);
     rec(&mut g, 0x008C, &d); // COUNTRY
+    // The names' formulas may add sheets to EXTERNSHEET, so they are made before it is written.
+    let name_recs = feat::names(doc, &feat::Fx { names: &names, defined: &defined }, &mut ext);
     if !ext.sheets.is_empty() {
         let mut d = Vec::new();
         w16(&mut d, doc.sheets.len() as u16);
@@ -1263,6 +1334,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
         rec(&mut g, 0x0017, &d); // EXTERNSHEET
     }
+    g.extend_from_slice(&name_recs);
+    g.extend_from_slice(&super::xls_draw::globals(doc, charts));
     sst.write(&mut g);
     rec(&mut g, 0x000A, &[]);
     // Sheet offsets.

@@ -40,6 +40,9 @@ function outlineOf(html) {
 }
 
 /** hooks: text(language) → markdown, settings(), update(patch), dark(), openLink(href), print(html, title) */
+/** Where the app leaves the headings of a section to show (the guide window reads it). */
+export const JUMP_KEY = 'myomnidocs.guideJump';
+
 export function showGuide(host, hooks) {
   // The document's name and icon: the user's guide unless the window shows another (the tutorial).
   const docTitle = () => hooks.title?.() ?? t('action.userGuide');
@@ -99,10 +102,24 @@ export function showGuide(host, hooks) {
       });
       doc.addEventListener('scroll', markCurrent, { passive: true });
       markCurrent();
+      jump();
     };
     frame.addEventListener('load', onLoad);
     frame.srcdoc = page;
   };
+  // A section asked for by the app (Macro reference): the first heading with one of the texts.
+  const jump = () => {
+    let wanted = null;
+    try { wanted = JSON.parse(globalThis.localStorage?.getItem(JUMP_KEY) ?? 'null'); } catch { /* none */ }
+    const doc = host.querySelector('.guide-frame')?.contentDocument;
+    if (!Array.isArray(wanted) || !doc?.body) return;
+    const target = [...doc.querySelectorAll('h1, h2, h3')].find((h) => wanted.includes(h.textContent.trim()));
+    if (!target) return;
+    globalThis.localStorage?.removeItem(JUMP_KEY);
+    target.scrollIntoView({ block: 'start' });
+    markCurrent();
+  };
+  globalThis.addEventListener?.('storage', (event) => { if (event.key === JUMP_KEY && event.newValue) jump(); });
   host.onclick = (event) => {
     const s = hooks.settings();
     const action = event.target.closest('[data-guide]')?.dataset.guide;

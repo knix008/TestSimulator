@@ -5,15 +5,85 @@
 export const FIND_HIGHLIGHT = 'myomnidocs-find';
 export const FIND_CURRENT = 'myomnidocs-find-current';
 
-function pattern(query, { caseSensitive = false, wholeWord = false, regex = false }) {
+// Special characters typed as ^ codes (as word processors take them): ^t tab, ^l line break,
+// ^s non-breaking space, ^~ non-breaking hyphen, ^- optional hyphen, ^+ em dash, ^= en dash,
+// ^# any digit, ^$ any letter, ^? any character, ^w white space, ^^ the caret itself.
+const SPECIALS = { t: '\\t', l: '\\n', s: '\\u00a0', '~': '\\u2011', '-': '\\u00ad', '+': '\\u2014', '=': '\\u2013', '#': '\\p{N}', $: '\\p{L}', '?': '[^]', w: '[\\s\\u00a0]+', '^': '\\^', p: '\\n', m: '\\f', n: '\\f' };
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\/]/g, '\\$&');
+
+/** Plain text with ^ codes → a regular expression source. */
+export function specialSource(query) {
+  let out = '';
+  for (let i = 0; i < query.length; i += 1) {
+    const c = query[i];
+    if (c === '^' && i + 1 < query.length && SPECIALS[query[i + 1]] !== undefined) { out += SPECIALS[query[i + 1]]; i += 1; } else out += escapeRe(c);
+  }
+  return out;
+}
+
+/**
+ * Wildcards → a regular expression source: ? one character, * any run, @ one or more of the one
+ * before, {n,m} (or {n;m}) n to m of it, [abc] [a-z] [!abc] one of (not of) them, < and > the start
+ * and end of a word, ( ) a group (\1 in the replacement), \x the character x itself; ^ codes too.
+ */
+export function wildcardSource(query) {
+  let out = '';
+  for (let i = 0; i < query.length; i += 1) {
+    const c = query[i];
+    if (c === '\\' && i + 1 < query.length) { out += escapeRe(query[i + 1]); i += 1; }
+    else if (c === '^' && i + 1 < query.length && SPECIALS[query[i + 1]] !== undefined) { out += SPECIALS[query[i + 1]]; i += 1; }
+    else if (c === '?') out += '[^]';
+    else if (c === '*') out += '[^]*?';
+    else if (c === '@') out += '+';
+    else if (c === '<') out += '(?<![\\p{L}\\p{N}_])(?=[\\p{L}\\p{N}_])';
+    else if (c === '>') out += '(?<=[\\p{L}\\p{N}_])(?![\\p{L}\\p{N}_])';
+    else if (c === '(' || c === ')') out += c;
+    else if (c === '{') {
+      const end = query.indexOf('}', i);
+      if (end < 0) { out += '\\{'; continue; }
+      out += `{${query.slice(i + 1, end).replace(';', ',')}}`;
+      i = end;
+    } else if (c === '[') {
+      const end = query.indexOf(']', i + 1);
+      if (end < 0) { out += '\\['; continue; }
+      const inner = query.slice(i + 1, end);
+      out += inner.startsWith('!') ? `[^${inner.slice(1).replace(/[\\\]^]/g, '\\$&')}]` : `[${inner.replace(/[\\\]^]/g, '\\$&')}]`;
+      i = end;
+    } else out += escapeRe(c);
+  }
+  return out;
+}
+
+/** The regular expression source a search uses. */
+export function patternSource(query, { wholeWord = false, regex = false, wildcards = false } = {}) {
+  let source = regex ? query : wildcards ? wildcardSource(query) : specialSource(query);
+  if (wholeWord && !wildcards) source = `(?<![\\p{L}\\p{N}_])(?:${source})(?![\\p{L}\\p{N}_])`;
+  return source;
+}
+
+function pattern(query, options = {}) {
   if (!query) return null;
-  let source = regex ? query : query.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-  if (wholeWord) source = `(?<![\\p{L}\\p{N}_])(?:${source})(?![\\p{L}\\p{N}_])`;
   try {
-    return new RegExp(source, `gu${caseSensitive ? '' : 'i'}`);
+    return new RegExp(patternSource(query, options), `gu${options.caseSensitive ? '' : 'i'}`);
   } catch {
     return null;
   }
+}
+
+/** A replacement typed with ^ codes (and, with wildcards, \1 groups) → the text String.replace takes. */
+export function replacementText(text, { regex = false, wildcards = false } = {}) {
+  if (regex) return text;
+  const CODES = { '&': '$&', t: '\t', s: '\u00a0', '+': '\u2014', '=': '\u2013', '^': '^' };
+  let out = '';
+  for (let i = 0; i < text.length; i += 1) {
+    const c = text[i];
+    const next = text[i + 1];
+    if (c === '^' && next !== undefined && CODES[next] !== undefined) { out += CODES[next]; i += 1; }
+    else if (wildcards && c === '\\' && /\d/.test(next ?? '')) { out += `$${next}`; i += 1; }
+    else if (c === '$') out += '$$';
+    else out += c;
+  }
+  return out;
 }
 
 /** The text of each paragraph with its text nodes, so a match can cross formatting. */
@@ -84,11 +154,9 @@ export function selectMatch(range) {
 }
 
 /** Replaces one match (the text takes the formatting of its first character). */
-export function replaceRange(range, text, { regex = false, query = '', caseSensitive = false } = {}) {
+export function replaceRange(range, text, { regex = false, wildcards = false, query = '', caseSensitive = false } = {}) {
   let replacement = text;
-  if (regex) {
-    try { replacement = range.toString().replace(new RegExp(query, caseSensitive ? 'u' : 'iu'), text); } catch { /* the plain text */ }
-  }
+  try { replacement = range.toString().replace(new RegExp(patternSource(query, { regex, wildcards }), caseSensitive ? 'u' : 'iu'), replacementText(text, { regex, wildcards })); } catch { /* the plain text */ }
   range.deleteContents();
   const node = document.createTextNode(replacement);
   range.insertNode(node);

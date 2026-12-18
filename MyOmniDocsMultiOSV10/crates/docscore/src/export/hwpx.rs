@@ -121,6 +121,8 @@ impl Writer<'_> {
                     }
                 }
                 Block::PageBreak | Block::SectionBreak { .. } => page_break = true,
+                // No column break in the format's simple paragraphs: the text goes on.
+                Block::ColumnBreak => {}
                 Block::Rule => {
                     out.push(self.empty_para("p", page_break));
                     page_break = false;

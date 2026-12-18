@@ -6,6 +6,7 @@
 use super::{fixtures_js, run_page_checks, Options, Report, CHECKS_FILE};
 use crate::cdp::{self, lit, Page};
 use crate::report::TestResult;
+use crate::serve::{self, Site};
 use crate::spinner::spin;
 use crate::util::{self, root};
 use anyhow::{bail, Result};
@@ -25,6 +26,56 @@ impl Drop for App {
         cdp::sleep(400);
         let _ = std::fs::remove_dir_all(&self.1);
     }
+}
+
+/// Two pages connected through the app's session server: the app hosts a document (on 127.0.0.1
+/// only), a headless browser opens the session's link and joins, then each side types and the other
+/// must show it; ending the session stops the server.
+fn co_editing(main: &mut Page, _port: u16) -> Result<()> {
+    let session = main.eval(
+        "const a = globalThis.__myomnidocs; await a.commands.newWord.run(); await new Promise((r) => setTimeout(r, 300)); \
+         a.edit('test', () => { a.view().body.innerHTML = '<p>Shared start</p>'; }); \
+         const s = await a.extras.collab.startSession({ ask: false }); return { address: s.address, code: s.code };",
+    )?;
+    let address = session["address"].as_str().unwrap_or_default().to_string();
+    let code = session["code"].as_str().unwrap_or_default().to_string();
+    if !address.starts_with("127.0.0.1:") {
+        bail!("the session listens on {address}, not on this computer only");
+    }
+    let result = (|| -> Result<()> {
+        let (_browser, mut web) = cdp::Browser::launch(1200, 800)?;
+        web.goto_app(&format!("http://{address}/?join={code}&host={address}"))?;
+        // The link asks to join (address and code filled in): OK.
+        web.wait_for("document.querySelector('.dialog-overlay .popup[data-dialog=\"form\"] [data-field=\"code\"]')?.value", 10_000)?;
+        web.eval("document.querySelector('.dialog-overlay .popup[data-dialog=\"form\"] [data-dialog-button=\"ok\"]').click(); return true;")?;
+        // Joined: the shared copy is in place (the document is marked once the session's text is attached).
+        web.wait_for("globalThis.__myomnidocs.extras.collab.S.session?.doc?.collab === true && globalThis.__myomnidocs.view()?.body.textContent.includes('Shared start')", 15_000)?;
+        main.wait_for("globalThis.__myomnidocs.extras.collab.S.session?.peers.length === 2", 8_000)?;
+        // The browser types: the app shows it.
+        let typed = web.eval("const v = globalThis.__myomnidocs.view(); v.body.focus(); const r = document.createRange(); r.selectNodeContents(v.body.lastElementChild); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); const ok = document.execCommand('insertText', false, ' from the browser'); return { ok, editable: v.body.isContentEditable, focus: document.hasFocus(), active: document.activeElement?.className ?? '', overlay: Boolean(document.querySelector('.dialog-overlay')), html: v.body.innerHTML.slice(0, 200) };")?;
+        const STATE: &str = "const a = globalThis.__myomnidocs; const s = a.extras.collab.S; return { text: a.view()?.body.textContent ?? null, status: s.status, seq: s.session?.seq ?? null, doc: a.activeDoc()?.name ?? null, sessionDoc: s.session?.doc?.name ?? null };";
+        if let Err(e) = main.wait_for("globalThis.__myomnidocs.view()?.body.textContent.includes('Shared start from the browser')", 10_000) {
+            bail!("{e:#}; the app: {}; the browser: {}; typing: {typed}", main.eval(STATE).unwrap_or_default(), web.eval(STATE).unwrap_or_default());
+        }
+        // The app types: the browser shows it.
+        main.eval("const v = globalThis.__myomnidocs.view(); v.body.focus(); const r = document.createRange(); r.selectNodeContents(v.body.lastElementChild); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); document.execCommand('insertText', false, ' and the app'); return true;")?;
+        web.wait_for("globalThis.__myomnidocs.view()?.body.textContent.includes('from the browser and the app')", 10_000)?;
+        let a = main.eval("return globalThis.__myomnidocs.view().body.textContent;")?;
+        let b = web.eval("return globalThis.__myomnidocs.view().body.textContent;")?;
+        if a != b {
+            bail!("the two copies differ: {a} / {b}");
+        }
+        // The host ends the session: the browser is told, the server stops.
+        main.eval("await globalThis.__myomnidocs.extras.collab.leaveSession(); return true;")?;
+        web.wait_for("!globalThis.__myomnidocs.extras.collab.S.session", 8_000)?;
+        Ok(())
+    })();
+    let _ = main.eval("await globalThis.__myomnidocs.extras.collab.leaveSession(); return true;");
+    result?;
+    if std::net::TcpStream::connect_timeout(&address.parse()?, std::time::Duration::from_millis(500)).is_ok() {
+        bail!("the session server still listens after the session ended");
+    }
+    Ok(())
 }
 
 /// The page of the window whose view is `view` ("main", "dialog", "menu", "guide") and that shows
@@ -67,7 +118,7 @@ fn files_roundtrip(main: &mut Page, dir: &Path) -> Result<()> {
          await a.newDocument(); await new Promise((r) => setTimeout(r, 900));
          const v = a.view(); v.body.focus(); document.execCommand('insertText', false, 'Desktop file 한글'); a.flushTyping();
          const model = await a.modelOf(a.activeDoc()); const bad = [];
-         for (const f of ['odocx', 'docx', 'odt', 'rtf', 'html', 'md', 'txt', 'epub']) {{
+         for (const f of ['odocx', 'docx', 'doc', 'odt', 'rtf', 'html', 'md', 'txt', 'epub']) {{
            const path = {dir} + '/saved.' + f;
            await native.saveDocument(model, f, {{ path }});
            const doc = await a.openFile({{ path }});
@@ -80,7 +131,7 @@ fn files_roundtrip(main: &mut Page, dir: &Path) -> Result<()> {
     if bad.as_array().is_some_and(|a| !a.is_empty()) {
         bail!("not read back: {bad}");
     }
-    for f in ["odocx", "docx", "odt", "rtf", "html", "md", "txt", "epub"] {
+    for f in ["odocx", "docx", "doc", "odt", "rtf", "html", "md", "txt", "epub"] {
         let path = Path::new(&dir).join(format!("saved.{f}"));
         let size = std::fs::metadata(&path).map(|m| m.len()).unwrap_or(0);
         if size == 0 {
@@ -118,6 +169,8 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     let profile = util::temp_dir("myomnidocs-desktop")?;
     let child = util::command(&exe.to_string_lossy())
         .env("WEBVIEW2_USER_DATA_FOLDER", &profile)
+        // The app's own settings, secrets and versions in the throw-away profile (never the user's credential store).
+        .env("MYOMNIDOCS_CONFIG_DIR", profile.join("config"))
         .env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", format!("--remote-debugging-port={port}"))
         .stdout(Stdio::null())
         .stderr(Stdio::null())
@@ -150,17 +203,21 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         "const url = URL.createObjectURL(new Blob([{}], {{ type: 'text/javascript' }})); globalThis.__checks = await import(url); return true;",
         serde_json::to_string(&source)?
     ))?;
+    // The stand-ins for an AI model server and a WebDAV drive (fake.rs), on a test server of 127.0.0.1.
+    let fakes = serve::start(Site::Sources { tests: true }, 0)?;
+    main.eval(&format!("globalThis.__fakeServer = {}; return true;", lit(&fakes.url)))?;
     run_page_checks(&mut main, options.filter.as_deref(), report, "Desktop")?;
-    if options.filter.as_deref().is_some_and(|f| !"files dialog".contains(f)) {
+    if options.filter.as_deref().is_some_and(|f| !"files dialog co-editing".contains(f)) {
         return Ok(());
     }
+    check(report, "co-editing", "a browser joins the app's session from its link; typing on either side reaches the other", || co_editing(&mut main, port));
     let dir = profile.join("files");
     std::fs::create_dir_all(&dir)?;
     check(report, "files", "every format is written to disk and read back from it", || files_roundtrip(&mut main, &dir));
     check(report, "dialog", "Settings opens in a window of its own, fixed size, every tab fits", || {
         main.eval("globalThis.__myomnidocs.run('settings'); return true;")?;
         let mut dialog = window_with(port, "dialog", "[data-settings-tab]", 10_000)?;
-        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 8", 8_000)?;
+        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 12", 8_000)?;
         let overflow = dialog.eval(
             "const out = []; for (const b of document.querySelectorAll('[data-settings-tab]')) { b.click(); await new Promise((r) => setTimeout(r, 80)); const p = document.querySelector('.settings-pane'); if (p.scrollHeight > p.clientHeight + 1) out.push(b.dataset.settingsTab); } return out;",
         )?;

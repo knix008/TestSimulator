@@ -1202,7 +1202,8 @@ const BASE = '<h1>Heading one</h1><p>Alpha beta gamma delta.</p><p>Second paragr
 /** The active document (a new one when there is none) with `html` as its body, the caret at its start. */
 async function setDoc(html = BASE) {
   const a = app();
-  if (!a.activeDoc() || a.state.showStart) await fresh();
+  // (A spreadsheet, presentation or PDF in front: a new word-processing document.)
+  if (!a.activeDoc() || a.state.showStart || !a.view()) await fresh();
   const v = a.view();
   v.body.focus();
   caretAt(v.body.firstElementChild ?? v.body, 0);
@@ -1684,7 +1685,7 @@ const commandChecks = [
   ['edit', 'settings', 'opens the settings with every tab', async () => {
     const done = exec('settings');
     const box = await dialogBox('settings');
-    expect(box.querySelectorAll('[data-settings-tab]').length === 8, 'not 8 tabs');
+    expect(box.querySelectorAll('[data-settings-tab]').length === 12, 'not 12 tabs');
     for (const tab of box.querySelectorAll('[data-settings-tab]')) { tab.click(); await sleep(30); expect(box.querySelector('.settings-pane').children.length, `${tab.dataset.settingsTab} is empty`); }
     press(box, 'close');
     await done;
@@ -1723,6 +1724,36 @@ const commandChecks = [
     expect(v.caretSection() === 1 && v.pageSize().width > v.pageSize().height, 'page size is not that of the caret section');
     await setDoc();
     a.setOrientation(false);
+  }],
+  ['insert', 'sectionBreakContinuous', 'a continuous section of two columns: same page, a column break, columns ending even', async () => {
+    const a = app();
+    const words = (n) => Array.from({ length: n }, (_, i) => `word${i}`).join(' ');
+    const v = await setDoc(`<p>Title across the page</p><p>${words(60)}</p><p>Second</p><hr class="column-break"><p>Right column</p><p>${words(40)}</p><p>Last of the columns</p><p>Below the columns</p>`);
+    caretAt(v.body.querySelector('p'), -1);
+    await exec('sectionBreakContinuous');
+    // The section after the break has two columns, and the one after it goes on on the same page.
+    caretAt([...v.body.querySelectorAll('p')].find((p) => p.textContent === 'Last of the columns'), -1);
+    await exec('sectionBreakContinuous');
+    caretAt(v.body.querySelectorAll('p')[1], 0);
+    a.changeModel('columns', (m) => { m.page.columns = 2; m.page.columnGap = 10; });
+    await settle();
+    v.layout();
+    const hr = v.body.querySelector('hr.section-break');
+    expect(hr && !hr.classList.contains('page-break'), 'not a continuous break');
+    expect(v.pages === 1, () => `${v.pages} pages`);
+    const ps = [...v.body.querySelectorAll('p')];
+    const box = (text) => ps.find((p) => p.textContent.startsWith(text)).getBoundingClientRect();
+    const [title, first, right, after] = [box('Title'), box('word0'), box('Right column'), box('Below')];
+    expect(first.top > title.bottom - 1, 'the columns start above the title');
+    expect(first.width < title.width * 0.6, () => `a column is ${Math.round(first.width)} of ${Math.round(title.width)} px`);
+    expect(right.left > first.right && Math.abs(right.top - first.top) < 2, () => `the column break did not start the right column: ${Math.round(right.left)}/${Math.round(right.top)} vs ${Math.round(first.right)}/${Math.round(first.top)}`);
+    const lastLeft = box('Second');
+    const lastRight = box('Last of the columns');
+    expect(Math.abs(lastLeft.bottom - lastRight.bottom) < 120, () => `the columns do not end even: ${Math.round(lastLeft.bottom)} / ${Math.round(lastRight.bottom)}`);
+    expect(after.top >= Math.max(lastLeft.bottom, lastRight.bottom) - 1 && after.width > first.width * 1.5, 'the section after the columns is not below them, across the page');
+    const model = await a.modelOf(a.activeDoc());
+    expect(JSON.stringify(model).includes('"continuous":true') && JSON.stringify(model).includes('"columns":2'), 'not in the model');
+    await setDoc();
   }],
   ['format', 'modifyStyle', 'changes the look of every paragraph of a style', async () => {
     const a = app();
@@ -2948,15 +2979,483 @@ const pdfChecks = [
     expect(!list.length, () => JSON.stringify(list));
     await closeOffice();
   }],
+  ...pdfFormChecks(),
 ];
+
+/** Forms, signatures, protection, recognition, conversion, pictures, links and page tools of the PDF editor. */
+function pdfFormChecks() {
+  const core = async (method, args) => (await mod('/src/platform/native.js')).core(method, args);
+  const fields = async () => core('pdf.fields', { id: pdfEd().doc.id });
+  const field = async (name) => (await fields()).find((f) => f.name === name);
+  /** Certificates go to memory, never to the app's storage. */
+  const memoryCerts = () => { const m = new Map(); globalThis.__pdfCertStore = { getItem: (k) => m.get(k) ?? null, setItem: (k, v) => { m.set(k, String(v)); } }; };
+  const certs = async () => (await mod('/src/pdf/pdfui.js')).loadCerts();
+  /** A font for Korean: the computer's (desktop), or one the page may read (browser). */
+  const koreanFont = async () => {
+    if ((await core('pdf.fontStatus', { text: '한글 漢字' })).available) return;
+    const e = pdfEd() ?? await pdfFresh();
+    expect(await e.ctx.needFont(e, '한글漢字'), 'no font for Korean');
+  };
+  /** A font file of the computer's with Hangul, as a chosen file would be (browser). */
+  async function localKoreanFontFile() {
+    expect(typeof globalThis.queryLocalFonts === 'function', 'the browser cannot read local fonts');
+    const list = (await globalThis.queryLocalFonts()).filter((f) => /gothic|batang|gulim|dotum|myeongjo|[^\x00-\x7f]/i.test(`${f.family} ${f.fullName}`));
+    for (const f of list) {
+      const blob = await f.blob();
+      const b = new Uint8Array(await blob.arrayBuffer());
+      let s = ''; for (let k = 0; k < b.length; k += 0x8000) s += String.fromCharCode(...b.subarray(k, k + 0x8000));
+      const faces = (await core('pdf.fontAdd', { data: btoa(s), text: '한글' }).catch(() => ({ faces: [] }))).faces;
+      if (faces.length) return new File([b], `${f.postscriptName}.ttf`, { type: 'font/ttf' });
+    }
+    throw new Error('no font with Hangul among the local fonts');
+  }
+  const pngB64 = async () => { const b = new Uint8Array(await (await pngFile()).arrayBuffer()); return btoa(String.fromCharCode(...b)); };
+  const control = (name) => until(() => pdfEd().pagesEl.querySelector(`.pdf-field[data-field-name="${CSS.escape(name)}"]`), 4000, `the control of ${name}`);
+  /** A form with one field of each kind, made by the editor's tools. */
+  async function formPdf() {
+    const e = await pdfFresh();
+    await e.placeBox('textField', 0, [72, 300, 180, 22]);
+    await e.placeBox('checkBox', 0, [72, 340, 14, 14]);
+    await e.placeBox('dropDown', 0, [72, 370, 140, 22]);
+    return e;
+  }
+  /** A signed copy of the open PDF (a quick key made in memory). */
+  async function signedPdf() {
+    const e = await pdfFresh();
+    const c = await core('pdf.certCreate', { name: 'Check Signer', password: 'pw', bits: 1024, seed: btoa('check'), time: Math.floor(Date.now() / 1000) });
+    await e.sign({ p12: c.p12, password: 'pw', page: 0, rect: [300, 600, 200, 60], reason: 'Check' });
+    return e;
+  }
+  return [
+    ['pdf', 'pdf.tool.textField', 'draws a text field that takes typing', async () => {
+      const e = await pdfFresh();
+      await exec('pdf.tool.textField');
+      expect(e.tool === 'textField', () => `tool ${e.tool}`);
+      await e.placeBox('textField', 0, [72, 300, 180, 22]);
+      const f = (await fields())[0];
+      expect(f?.type === 'text', () => JSON.stringify(f));
+      e.setTool('select');
+      const el = await control(f.name);
+      el.value = 'Typed value';
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      await until(async () => (await field(f.name))?.value === 'Typed value', 4000, 'the value in the file');
+    }],
+    ['pdf', 'pdf.tool.checkBox', 'draws a check box that ticks', async () => {
+      const e = await pdfFresh();
+      await exec('pdf.tool.checkBox');
+      await e.placeBox('checkBox', 0, [72, 340, 14, 14]);
+      const f = (await fields()).find((x) => x.type === 'checkbox');
+      expect(f, 'no check box');
+      e.setTool('select');
+      (await control(f.name)).click();
+      await until(async () => (await field(f.name))?.value === 'Yes', 4000, 'the box ticked');
+    }],
+    ['pdf', 'pdf.tool.radioButton', 'draws radio buttons of one group', async () => {
+      const e = await pdfFresh();
+      await exec('pdf.tool.radioButton');
+      await e.placeBox('radioButton', 0, [72, 340, 14, 14]);
+      await e.placeBox('radioButton', 0, [100, 340, 14, 14]);
+      const list = (await fields()).filter((x) => x.type === 'radio');
+      expect(list.length === 1 && list[0].widgets.length === 2, () => JSON.stringify(list));
+      e.setTool('select');
+    }],
+    ['pdf', 'pdf.tool.dropDown', 'draws a drop-down list with choices', async () => {
+      const e = await pdfFresh();
+      await exec('pdf.tool.dropDown');
+      await e.placeBox('dropDown', 0, [72, 370, 140, 22]);
+      const f = (await fields()).find((x) => x.type === 'combo');
+      expect(f?.options.length === 3, () => JSON.stringify(f));
+      e.setTool('select');
+      const el = await control(f.name);
+      el.value = f.options[1].value;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      await until(async () => (await field(f.name))?.value === f.options[1].value, 4000, 'the choice in the file');
+    }],
+    ['pdf', 'pdf.tool.listBox', 'draws a list box', async () => {
+      const e = await pdfFresh();
+      await exec('pdf.tool.listBox');
+      await e.placeBox('listBox', 0, [72, 400, 140, 60]);
+      expect((await fields()).some((x) => x.type === 'list'), 'no list box');
+      e.setTool('select');
+    }],
+    ['pdf', 'pdf.tool.signatureField', 'draws an empty signature field', async () => {
+      const e = await pdfFresh();
+      await exec('pdf.tool.signatureField');
+      await e.placeBox('signatureField', 0, [300, 600, 180, 50]);
+      const f = (await fields()).find((x) => x.type === 'signature');
+      expect(f && !f.signed, () => JSON.stringify(f));
+      e.setTool('select');
+      expect(await control(f.name), 'no signature box on the page');
+    }],
+    ['pdf', 'pdf.highlightFields', 'tints the form fields on and off', async () => {
+      const e = await formPdf();
+      const on = e.showFields;
+      await exec('pdf.highlightFields');
+      expect(e.showFields === !on && e.el.classList.contains('pdf-show-fields') === !on, 'not toggled');
+      await exec('pdf.highlightFields');
+      expect(e.showFields === on, 'not back');
+    }],
+    ['pdf', 'pdf.fieldProps', 'renames a field and makes it required', async () => {
+      const e = await formPdf();
+      e.selectedField = (await fields()).find((x) => x.type === 'text').name;
+      await officeExec('pdf.fieldProps', { values: { name: 'Full name', required: true } });
+      const f = await field('Full name');
+      expect(f?.required === true, () => JSON.stringify(f));
+    }, WEB],
+    ['pdf', 'pdf.resetForm', 'empties every field', async () => {
+      const e = await formPdf();
+      const name = (await fields()).find((x) => x.type === 'text').name;
+      await e.setFieldValues({ [name]: 'Something' });
+      await exec('pdf.resetForm');
+      expect((await field(name)).value === '', 'not emptied');
+    }],
+    ['pdf', 'pdf.deleteField', 'removes the selected field', async () => {
+      const e = await formPdf();
+      const name = (await fields())[0].name;
+      e.selectedField = name;
+      await exec('pdf.deleteField');
+      expect(!(await field(name)), 'still there');
+    }],
+    ['pdf', 'pdf.flattenForm', 'makes the values part of the page', async () => {
+      const e = await formPdf();
+      const name = (await fields()).find((x) => x.type === 'text').name;
+      await e.setFieldValues({ [name]: 'Flat value' });
+      await officeExec('pdf.flattenForm', { values: true });
+      expect(!(await fields()).length, 'fields left');
+      expect((await pdfText())[0].includes('Flat value'), 'value not on the page');
+    }, WEB],
+    ['pdf', 'pdf.createCertificate', 'makes a certificate kept with its password', async () => {
+      memoryCerts();
+      await pdfFresh();
+      await officeExec('pdf.createCertificate', { values: { name: 'Check Signer', organization: 'Checks', password: 'pw', password2: 'pw' } });
+      const list = await certs();
+      expect(list.length === 1 && list[0].name === 'Check Signer' && list[0].info.selfSigned, () => JSON.stringify(list.map((c) => c.info)));
+    }, WEB],
+    ['pdf', 'pdf.certificates', 'lists the certificates', async () => {
+      const done = exec('pdf.certificates');
+      const box = await dialogBox('certs');
+      expect(box.querySelector('.pdf-cert-row')?.textContent.includes('Check Signer'), 'not listed');
+      press(box, 'ok');
+      await done;
+    }, WEB],
+    ['pdf', 'pdf.importCertificate', 'adds a .p12 file with its password', async () => {
+      const [first] = await certs();
+      const bytes = Uint8Array.from(atob(first.p12), (c) => c.charCodeAt(0));
+      fakeOpen([new File([bytes], 'mine.p12', { type: 'application/x-pkcs12' })]);
+      const done = exec('pdf.importCertificate');
+      const box = await dialogBox('form');
+      fill(box, { password: 'pw' });
+      press(box, 'ok');
+      await done;
+      expect((await certs()).length === 2, 'not imported');
+    }, WEB],
+    ['pdf', 'pdf.sign', 'signs where a box is drawn', async () => {
+      const e = await pdfFresh();
+      await exec('pdf.sign');
+      expect(e.tool === 'sign', () => `tool ${e.tool}`);
+      const done = e.placeBox('sign', 0, [300, 600, 200, 60]);
+      const box = await dialogBox('office');
+      fill(box, { password: 'pw' });
+      press(box, 'ok');
+      await done;
+      await until(() => pdfEd().doc.signatures === 1, 6000, 'the signature');
+      const sigs = await core('pdf.signatures', { id: pdfEd().doc.id });
+      expect(sigs[0].valid && sigs[0].signer.subject === 'Check Signer', () => JSON.stringify(sigs[0]));
+      delete globalThis.__pdfCertStore;
+    }, WEB],
+    ['pdf', 'pdf.signatures', 'checks the signatures in the panel', async () => {
+      await signedPdf();
+      await exec('pdf.signatures');
+      const ok = await tr('pdf.sig.valid');
+      await until(() => document.querySelector('#left-panel')?.textContent.includes(ok), 8000, 'the signature checked');
+    }],
+    ['pdf', 'pdf.signHere', 'puts a typed signature on the page', async () => {
+      const e = await pdfFresh();
+      const done = exec('pdf.signHere');
+      const box = await dialogBox('office');
+      fill(box, { mode: 'type', name: 'Jane Roe' });
+      press(box, 'ok');
+      await done;
+      expect(e.tool === 'place' && e.pending?.kind === 'picture', 'nothing to place');
+      await e.placeBox('place', 0, [100, 100, 150, 50]);
+      const list = await core('pdf.annots', { id: e.doc.id, page: 0 });
+      expect(list.some((a) => a.type === 'image'), () => JSON.stringify(list));
+    }, WEB],
+    ['pdf', 'pdf.protect', 'saves with a password', async () => {
+      const e = await pdfFresh();
+      await officeExec('pdf.protect', { values: { userPassword: 'secret', ownerPassword: 'boss', copy: false } });
+      expect(e.protection?.userPassword === 'secret', 'no protection');
+      const data = await e.bytes('pdf');
+      let refused = '';
+      try { await core('pdf.open', { name: 'p.pdf', data }); } catch (error) { refused = String(error?.message ?? error); }
+      expect(/password/.test(refused), () => `opened without a password (${refused})`);
+      const doc = await core('pdf.open', { name: 'p.pdf', data, password: 'secret' });
+      expect(doc.permissions?.copy === false, () => JSON.stringify(doc.permissions));
+      await core('pdf.close', { id: doc.id });
+    }, WEB],
+    ['pdf', 'pdf.removeProtection', 'saves without the password again', async () => {
+      const e = pdfEd() ?? await pdfFresh();
+      e.protection ??= { userPassword: 'secret', ownerPassword: '', method: 'aes256', permissions: { print: true, copy: true, edit: true, annotate: true } };
+      await exec('pdf.removeProtection');
+      const doc = await core('pdf.open', { name: 'p.pdf', data: await e.bytes('pdf') });
+      expect(!doc.encrypted, 'still encrypted');
+      await core('pdf.close', { id: doc.id });
+    }],
+    ['pdf', 'pdf.ocr', 'makes the text of a scanned page searchable', async () => {
+      await closeOffice('pdf');
+      const src = await core('pdf.open', { name: 's.pdf', data: textPdf(['Recognized words here']) });
+      const png = await core('pdf.render', { id: src.id, page: 0, scale: 300 / 72 });
+      const scan = await core('pdf.fromImages', { pages: [{ data: png.png, kind: 'png', width: 595, height: 842 }] });
+      await core('pdf.close', { id: src.id });
+      await app().openOfficeBytes('scan.pdf', scan);
+      await until(() => pdfEd()?.pagesEl.querySelector('.pdf-img[src]'), 8000, 'the scan drawn');
+      expect(!(await pdfText())[0].trim(), 'the scan has text already');
+      await officeExec('pdf.ocr', { values: { pages: 'all' } });
+      const text = (await pdfText())[0];
+      expect(/Recognized\s+words\s+here/.test(text), () => `read "${text}"`);
+    }, WEB],
+    ['pdf', 'pdf.toExcel', 'opens the text as a spreadsheet', async () => {
+      await pdfFresh();
+      await exec('pdf.toExcel');
+      await until(() => app().activeEditor('sheet'), 8000, 'the spreadsheet');
+      await closeOffice('sheet');
+    }],
+    ['pdf', 'pdf.toPowerPoint', 'opens the pages as slides', async () => {
+      await pdfFresh();
+      await officeExec('pdf.toPowerPoint', { values: { background: true } });
+      const s = await until(() => app().activeEditor('slide'), 8000, 'the presentation');
+      expect(s.pres.slides.length === 3, () => `${s.pres.slides.length} slides`);
+      await closeOffice('slide');
+    }, WEB],
+    ['pdf', 'pdf.tool.editText', 'changes a line of the page text', async () => {
+      const e = await pdfFresh();
+      await exec('pdf.tool.editText');
+      expect(e.tool === 'editText', () => `tool ${e.tool}`);
+      const items = await until(() => e.texts.get(0), 5000, 'the page text');
+      const k = items.findIndex((it) => it.str.includes('Alpha page one'));
+      expect(k >= 0, () => JSON.stringify(items.map((i) => i.str)));
+      await e.editTextAt(0, k, 'Omega page one');
+      const text = await pdfText();
+      expect(text[0].includes('Omega page one') && !text[0].includes('Alpha page one'), () => JSON.stringify(text));
+      e.setTool('select');
+    }],
+    ['pdf', 'pdf.addImage', 'places a picture on the page', async () => {
+      const e = await pdfFresh();
+      fakeOpen([await pngFile()]);
+      await exec('pdf.addImage');
+      expect(e.pending?.kind === 'image', 'no picture to place');
+      await e.placeBox('place', 0, [100, 100, 80, 60]);
+      const list = await core('pdf.images', { id: e.doc.id, page: 0 });
+      expect(list.length === 1, () => JSON.stringify(list));
+    }, WEB],
+    ['pdf', 'pdf.tool.editImage', 'picks a picture of the page', async () => {
+      const e = await pdfFresh();
+      await e.edit('addImage', [{ op: 'addImage', page: 0, rect: [100, 100, 80, 60], data: await pngB64(), kind: 'png' }]);
+      await exec('pdf.tool.editImage');
+      await e.pickImage({ page: 0, x: 130, y: 120 });
+      expect(e.selectedImage?.name, 'no picture picked');
+    }],
+    ['pdf', 'pdf.replaceImage', 'puts another picture in its place', async () => {
+      const e = pdfEd();
+      if (!e.selectedImage) await e.pickImage({ page: 0, x: 130, y: 120 });
+      fakeOpen([await pngFile()]);
+      await exec('pdf.replaceImage');
+      expect(e.undoStack.at(-1)?.label === 'replaceImage', 'not replaced');
+      expect((await core('pdf.images', { id: e.doc.id, page: 0 })).length === 1, 'pictures changed in number');
+    }, WEB],
+    ['pdf', 'pdf.deleteImage', 'removes the picked picture', async () => {
+      const e = await pdfFresh();
+      await e.edit('addImage', [{ op: 'addImage', page: 0, rect: [100, 100, 80, 60], data: await pngB64(), kind: 'png' }]);
+      e.setTool('editImage');
+      await e.pickImage({ page: 0, x: 130, y: 120 });
+      await exec('pdf.deleteImage');
+      expect(!(await core('pdf.images', { id: e.doc.id, page: 0 })).length, 'still there');
+      e.setTool('select');
+    }],
+    ['pdf', 'pdf.tool.link', 'draws a link to a web address', async () => {
+      const e = await pdfFresh();
+      await exec('pdf.tool.link');
+      expect(e.tool === 'link', () => `tool ${e.tool}`);
+      const done = e.placeBox('link', 0, [72, 72, 120, 20]);
+      const box = await dialogBox('form');
+      fill(box, { target: 'url', uri: 'https://example.com/check' });
+      press(box, 'ok');
+      await done;
+      const list = await core('pdf.annots', { id: e.doc.id, page: 0 });
+      expect(list.some((a) => a.type === 'link' && a.uri === 'https://example.com/check'), () => JSON.stringify(list));
+      e.setTool('select');
+    }, WEB],
+    ['pdf', 'pdf.headerFooter', 'puts a header and footer on every page', async () => {
+      await pdfFresh();
+      await officeExec('pdf.headerFooter', { values: { hc: 'Quarterly report', fc: 'Page {n} of {total}' } });
+      const text = await pdfText();
+      expect(text[1].includes('Quarterly report') && text[1].includes('Page 2 of 3'), () => JSON.stringify(text));
+    }, WEB],
+    ['pdf', 'pdf.bates', 'numbers the pages with a Bates number', async () => {
+      await pdfFresh();
+      await officeExec('pdf.bates', { values: { prefix: 'CASE-', start: 7, digits: 4 } });
+      const text = await pdfText();
+      expect(text[0].includes('CASE-0007') && text[2].includes('CASE-0009'), () => JSON.stringify(text));
+    }, WEB],
+    ['pdf', 'pdf.compare', 'lists and marks the differences with another PDF', async () => {
+      const e = await pdfFresh();
+      const other = Uint8Array.from(atob(textPdf(['Alpha page two\nbeta gamma', 'Second page delta\nalpha again', 'Third page omega'])), (c) => c.charCodeAt(0));
+      fakeOpen([new File([other], 'other.pdf', { type: 'application/pdf' })]);
+      await exec('pdf.compare');
+      await until(() => e.changes, 6000, 'the comparison');
+      expect(e.changes.changes.length === 1 && e.changes.changes[0].otherText === 'two', () => JSON.stringify(e.changes.changes));
+      await until(() => e.pagesEl.querySelector('.pdf-change'), 4000, 'the difference marked');
+    }, WEB],
+    ['pdf', 'pdf.optimize', 'makes the file smaller', async () => {
+      const e = await pdfFresh();
+      await officeExec('pdf.optimize', { values: { quality: 60, compact: true } });
+      expect(e.compact === true && e.undoStack.at(-1)?.label === 'optimize', 'not optimized');
+      const doc = await core('pdf.open', { name: 'o.pdf', data: await e.bytes('pdf') });
+      expect(doc.pages.length === 3, 'pages lost');
+      await core('pdf.close', { id: doc.id });
+    }, WEB],
+    ['pdf', 'pdf.saveArchive', 'writes a PDF/A copy', async () => {
+      await pdfFresh();
+      const save = fakeSave();
+      try {
+        await exec('pdf.saveArchive');
+        const file = await until(() => save.saved[0], 6000, 'the saved file');
+        const text = new TextDecoder('latin1').decode(save.bytes(file));
+        expect(file.name.endsWith('.pdf') && text.includes('pdfaid:part') && text.includes('/OutputIntents'), file.name);
+      } finally { save.restore(); }
+      await closeOffice();
+    }, WEB],
+    ['pdf', 'pdf.saveArchive', 'the PDF/A copy keeps the rules checked (no dialog)', async () => {
+      const e = await pdfFresh();
+      const before = await core('pdf.archiveCheck', { id: e.doc.id });
+      expect(['metadata', 'outputIntent', 'fontNotEmbedded'].every((c) => before.some((i) => i.code === c)), () => JSON.stringify(before));
+      // The copy: on the desktop the computer's fonts stand in for the standard ones; a browser may have none.
+      const after = await core('pdf.archiveCheck', { id: e.doc.id, converted: true });
+      const left = after.filter((i) => DESKTOP || i.code !== 'fontNotEmbedded');
+      expect(!left.length, () => JSON.stringify(after));
+    }],
+    ['pdf', 'pdf.checkArchive', 'lists what breaks the PDF/A rules', async () => {
+      await pdfFresh();
+      const done = exec('pdf.checkArchive');
+      const box = await dialogBox('pdfa');
+      const want = await tr('pdf.pdfa.outputIntent');
+      expect(box.querySelectorAll('.pdf-pdfa-row').length >= 2 && box.textContent.includes(want), () => box.textContent);
+      press(box, 'ok');
+      await done;
+    }, WEB],
+    ['pdf', 'pdf.checkArchive', 'a PDF/A copy passes the check (no dialog)', async () => {
+      const e = await pdfFresh();
+      await koreanFont();
+      // Korean text drawn with an embedded font, then the PDF/A copy checked as a file of its own.
+      await e.edit('headerFooter', [{ op: 'headerFooter', header: ['', '보관 문서', ''], footer: ['', '', ''], size: 10 }]);
+      const copy = await core('pdf.open', { name: 'a.pdf', data: await core('pdf.save', { id: e.doc.id, pdfa: true }) });
+      try {
+        const issues = await core('pdf.archiveCheck', { id: copy.id });
+        expect(!issues.filter((i) => DESKTOP || i.code !== 'fontNotEmbedded').length, () => JSON.stringify(issues));
+        expect((await core('pdf.toText', { id: copy.id }))[0].includes('보관 문서'), 'the Korean text is not in the copy');
+      } finally { await core('pdf.close', { id: copy.id }); }
+    }],
+    ['pdf', 'pdf.addFont', 'adds a font file for text in other scripts', async () => {
+      await pdfFresh();
+      const file = await localKoreanFontFile();
+      fakeOpen([file]);
+      await exec('pdf.addFont');
+      expect(app().state.notice?.kind === 'success', () => JSON.stringify(app().state.notice));
+      expect((await core('pdf.fontStatus', { text: '한글 글꼴' })).available, 'no font for Korean');
+    }, WEB],
+    ['pdf', 'pdf.addFont', 'Korean text is written with an embedded font and stays searchable (no dialog)', async () => {
+      const e = await pdfFresh();
+      await koreanFont();
+      await e.edit('headerFooter', [{ op: 'headerFooter', header: ['', '분기 보고서 漢字', ''], footer: ['', '쪽 {n} / {total}', ''], size: 10 }]);
+      await e.edit('watermark', [{ op: 'watermark', text: '대외비', size: 60, color: '#c00000', opacity: 0.25, angle: 45, pages: [0] }]);
+      const text = await pdfText();
+      expect(text[1].includes('분기 보고서 漢字') && text[1].includes('쪽 2 / 3') && text[0].includes('대외비'), () => JSON.stringify(text));
+      // A text box, a stamp and a form value in Korean draw with the same font.
+      await e.addAnnot({ page: 0, type: 'freeText', rect: [72, 400, 220, 30], contents: '메모 상자', fontSize: 14, color: '#000000' });
+      const raw = new TextDecoder('latin1').decode(Uint8Array.from(atob(await core('pdf.bytes', { id: e.doc.id })), (c) => c.charCodeAt(0)));
+      expect(/\/Subtype\s*\/Type0/.test(raw) && /\/Identity-H/.test(raw) && /\/FontFile[23]/.test(raw), 'no embedded Type0 font');
+    }],
+    ['pdf', 'pdf.tool.editText', 'changes a line to Korean, keeping the rest of the page', async () => {
+      const e = await pdfFresh();
+      await koreanFont();
+      e.setTool('editText');
+      const items = await until(() => e.texts.get(0), 5000, 'the page text');
+      const k = items.findIndex((it) => it.str.includes('Alpha page one'));
+      expect(k >= 0, () => JSON.stringify(items.map((i) => i.str)));
+      await e.editTextAt(0, k, '알파 페이지 하나');
+      const text = await pdfText();
+      expect(text[0].includes('알파 페이지 하나') && !text[0].includes('Alpha page one'), () => JSON.stringify(text));
+      e.setTool('select');
+    }],
+    ['pdf', 'pdf.ocr', 'reads Korean on a scanned page (no dialog)', async () => {
+      const lines = ['오늘 회의는 오후 3시에 열립니다', '문의 사항은 담당 부서로 연락해 주세요'];
+      await koreanFont();
+      await closeOffice('pdf');
+      const src = await core('pdf.open', { name: 's.pdf', data: textPdf(['']) });
+      const ops = lines.map((l, i) => ({ op: 'addAnnot', annot: { id: `k${i}`, page: 0, type: 'freeText', rect: [72, 300 + i * 34, 460, 30], contents: l, fontSize: 14, color: '#000000' } }));
+      await core('pdf.edit', { id: src.id, ops });
+      const png = await core('pdf.render', { id: src.id, page: 0, scale: 300 / 72 });
+      const scan = await core('pdf.fromImages', { pages: [{ data: png.png, kind: 'png', width: 595, height: 842 }] });
+      await core('pdf.close', { id: src.id });
+      await app().openOfficeBytes('scan-ko.pdf', scan);
+      const e = await until(() => pdfEd(), 5000, 'the PDF editor');
+      await until(() => e.pagesEl.querySelector('.pdf-img[src]'), 8000, 'the scan drawn');
+      const r = await e.recognize([0], null, 'ko');
+      expect(r.done === 1, () => JSON.stringify(r));
+      const got = (await pdfText())[0].replace(/\s+/g, ' ');
+      const want = lines.join(' ');
+      let same = 0;
+      for (const c of want.replace(/\s/g, '')) if (got.includes(c)) same += 1;
+      expect(lines.every((l) => got.includes(l)) || same / want.replace(/\s/g, '').length > 0.95, () => `read "${got}"`);
+      await closeOffice('pdf');
+    }],
+    ['pdf', 'pdf.trustedCerts', 'adds a certificate file to the trusted list', async () => {
+      memoryCerts();
+      await pdfFresh();
+      const c = await core('pdf.certCreate', { name: 'Trusted Root', password: 'pw', bits: 1024, seed: btoa('trust'), time: Math.floor(Date.now() / 1000), authority: true });
+      fakeOpen([new File([Uint8Array.from(atob(c.cert), (x) => x.charCodeAt(0))], 'root.cer', { type: 'application/pkix-cert' })]);
+      const done = exec('pdf.trustedCerts');
+      const box = await dialogBox('trusted');
+      press(box, 'add');
+      await done;
+      const list = (await mod('/src/pdf/pdfui.js')).loadTrusted();
+      expect(list.length === 1 && list[0].info?.subject === 'Trusted Root', () => JSON.stringify(list));
+      delete globalThis.__pdfCertStore;
+    }, WEB],
+    ['pdf', 'pdf.trustedCerts', 'a signature from a trusted issuer shows as trusted, with its chain in the file (no dialog)', async () => {
+      memoryCerts();
+      const e = await pdfFresh();
+      const now = Math.floor(Date.now() / 1000);
+      const root = await core('pdf.certCreate', { name: 'Check Root', password: 'pw', bits: 1024, seed: btoa('root'), time: now, authority: true });
+      const user = await core('pdf.certCreate', { name: 'Check Person', password: 'pw', bits: 1024, seed: btoa('person'), time: now, issuerP12: root.p12, issuerPassword: 'pw' });
+      await e.sign({ p12: user.p12, password: 'pw', page: 0, rect: [300, 600, 200, 60], reason: '승인' });
+      const plain = await core('pdf.signatures', { id: e.doc.id });
+      expect(plain[0].valid && !plain[0].trusted && plain[0].ltv, () => JSON.stringify(plain[0]));
+      globalThis.__pdfCertStore.setItem('myomnidocs.pdf.trusted', JSON.stringify([{ id: 'r', der: root.cert, info: root.info }]));
+      await exec('pdf.signatures');
+      const ok = await tr('pdf.sig.trustedList');
+      await until(() => document.querySelector('#left-panel')?.textContent.includes(ok), 8000, 'the signature shown as trusted');
+      delete globalThis.__pdfCertStore;
+    }],
+    ['pdf', 'pdf.sign', 'asks the time-stamp server when one is given (no dialog)', async () => {
+      const e = await pdfFresh();
+      const c = await core('pdf.certCreate', { name: 'Stamp Signer', password: 'pw', bits: 1024, seed: btoa('stamp'), time: Math.floor(Date.now() / 1000) });
+      // Nothing answers on port 9: the signing fails with the time stamp named, and the file stays unsigned.
+      let error = '';
+      try { await e.sign({ p12: c.p12, password: 'pw', page: 0, rect: [300, 600, 200, 60], timestampUrl: 'http://127.0.0.1:9/' }); } catch (err) { error = String(err?.message ?? err); }
+      expect(/time.?stamp/i.test(error), () => `error: ${error}`);
+      expect(!pdfEd().doc.signatures, 'signed anyway');
+    }],
+  ];
+}
 
 // The office editors' commands join the table above. The spreadsheet's and the presentation's checks
 // live in files of their own (test/checks-sheet.js, checks-slide.js): each exports a function that
 // takes these helpers and returns its checks. The desktop runner hands them over as blobs.
 const partUrl = (name) => globalThis.__checkParts?.[name] ?? new URL(`./${name}`, import.meta.url).href;
-const helpers = { partUrl, textPdf, app, mod, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fill, withForm, menuItem, menuPick, fakeSave, fakeOpen, fakeClipboard, catchClipboardWrites, pngFile, closeOffice, tr, WEB, DESKTOP };
+const helpers = { partUrl, textPdf, app, mod, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fill, withForm, menuItem, menuPick, fakeSave, fakeOpen, fakeClipboard, catchClipboardWrites, pngFile, closeOffice, tr, WEB, DESKTOP, setDoc, caretAt, selectText, fresh, reimport };
 commandChecks.push(...pdfChecks);
-for (const name of ['checks-sheet.js', 'checks-slide.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
+for (const name of ['checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-slide.js', 'checks-word.js', 'checks-share.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
 // Checks of the whole window (alignment) run after the commands' checks.
 const layoutChecks = (await import(partUrl('checks-align.js'))).default(helpers);
 
@@ -2975,11 +3474,16 @@ const coverageCheck = ['commands › every command of the app has a check above'
 const iconCheck = ['commands › no two commands of an office editor share an icon', async () => {
   const byIcon = new Map();
   for (const [id, command] of Object.entries(app().commands)) {
-    const editor = id.match(/^(sh|sl|pdf)\./)?.[1];
-    if (!editor || !command.icon || command.sameAs) continue;
-    const key = `${editor}:${command.icon}`;
-    if (!byIcon.has(key)) byIcon.set(key, []);
-    byIcon.get(key).push(id);
+    // The extras (macros, AI, co-editing, cloud, sharing) are in every editor's menus: their icons are
+    // checked against each editor's and against each other.
+    const shared = /^(macro|ai|collab|cloud|share)\./.test(id);
+    const editors = shared ? ['sh', 'sl', 'pdf', 'extras'] : [id.match(/^(sh|sl|pdf)\./)?.[1]].filter(Boolean);
+    if (!editors.length || !command.icon || command.sameAs) continue;
+    for (const editor of editors) {
+      const key = `${editor}:${command.icon}`;
+      if (!byIcon.has(key)) byIcon.set(key, []);
+      byIcon.get(key).push(id);
+    }
   }
   const shared = [...byIcon].filter(([, ids]) => ids.length > 1).map(([icon, ids]) => `${icon}: ${ids.join(' ')}`);
   expect(!shared.length, () => `${shared.length} shared: ${shared.join(' · ')}`);

@@ -7,6 +7,8 @@ use crate::value::{num_text, ErrKind};
 pub const NAMES: &[&str] = &[
     "BESSELI",
     "BESSELJ",
+    "BESSELK",
+    "BESSELY",
     "BIN2DEC",
     "BIN2HEX",
     "BIN2OCT",
@@ -33,15 +35,27 @@ pub const NAMES: &[&str] = &[
     "IMAGINARY",
     "IMARGUMENT",
     "IMCONJUGATE",
+    "IMCOS",
+    "IMCOSH",
+    "IMCOT",
+    "IMCSC",
+    "IMCSCH",
     "IMDIV",
     "IMEXP",
     "IMLN",
+    "IMLOG10",
+    "IMLOG2",
     "IMPOWER",
     "IMPRODUCT",
     "IMREAL",
+    "IMSEC",
+    "IMSECH",
+    "IMSIN",
+    "IMSINH",
     "IMSQRT",
     "IMSUB",
     "IMSUM",
+    "IMTAN",
     "OCT2BIN",
     "OCT2DEC",
     "OCT2HEX",
@@ -201,6 +215,38 @@ pub fn call(ctx: &Ctx, name: &str, args: &[Expr]) -> Option<V> {
                         return Err(ErrKind::Num);
                     }
                     Ok(bessel(x, n as i32, modified))
+                })())
+            })
+        }
+        "BESSELK" | "BESSELY" => {
+            if wrong(args, 2, 2) {
+                return bad();
+            }
+            let k = name == "BESSELK";
+            ctx.lift_args(args, &|a| {
+                V::from_result((|| {
+                    let x = to_num(&a[0])?;
+                    let n = to_num(&a[1])?.trunc();
+                    if n < 0.0 || x <= 0.0 {
+                        return Err(ErrKind::Num);
+                    }
+                    let r = if k { bessel_k(x, n as i32) } else { bessel_y(x, n as i32) };
+                    if r.is_finite() {
+                        Ok(r)
+                    } else {
+                        Err(ErrKind::Num)
+                    }
+                })())
+            })
+        }
+        "IMSIN" | "IMCOS" | "IMTAN" | "IMCOT" | "IMSEC" | "IMCSC" | "IMSINH" | "IMCOSH" | "IMSECH" | "IMCSCH" | "IMLOG10" | "IMLOG2" => {
+            if wrong(args, 1, 1) {
+                return bad();
+            }
+            ctx.lift_args(args, &|a| {
+                str_result((|| {
+                    let (z, j) = complex_arg(&a[0])?;
+                    Ok(fmt_complex(im_func(name, z)?, j))
                 })())
             })
         }
@@ -515,6 +561,126 @@ fn bessel(x: f64, n: i32, modified: bool) -> f64 {
     sum
 }
 
+/// Bessel function of the second kind Y_n (polynomial approximations for
+/// Y0 and Y1, then upward recurrence).
+fn bessel_y(x: f64, n: i32) -> f64 {
+    let y0 = || {
+        if x < 8.0 {
+            let y = x * x;
+            let a = -2957821389.0 + y * (7062834065.0 + y * (-512359803.6 + y * (10879881.29 + y * (-86327.92757 + y * 228.4622733))));
+            let b = 40076544269.0 + y * (745249964.8 + y * (7189466.438 + y * (47447.26470 + y * (226.1030244 + y))));
+            a / b + 0.636619772 * bessel(x, 0, false) * x.ln()
+        } else {
+            let z = 8.0 / x;
+            let y = z * z;
+            let xx = x - 0.785398164;
+            let a = 1.0 + y * (-0.1098628627e-2 + y * (0.2734510407e-4 + y * (-0.2073370639e-5 + y * 0.2093887211e-6)));
+            let b = -0.1562499995e-1 + y * (0.1430488765e-3 + y * (-0.6911147651e-5 + y * (0.7621095161e-6 + y * -0.934945152e-7)));
+            (0.636619772 / x).sqrt() * (xx.sin() * a + z * xx.cos() * b)
+        }
+    };
+    let y1 = || {
+        if x < 8.0 {
+            let y = x * x;
+            let a = x * (-0.4900604943e13 + y * (0.1275274390e13 + y * (-0.5153438139e11 + y * (0.7349264551e9 + y * (-0.4237922726e7 + y * 0.8511937935e4)))));
+            let b = 0.2499580570e14 + y * (0.4244419664e12 + y * (0.3733650367e10 + y * (0.2245904002e8 + y * (0.1020426050e6 + y * (0.3549632885e3 + y)))));
+            a / b + 0.636619772 * (bessel(x, 1, false) * x.ln() - 1.0 / x)
+        } else {
+            let z = 8.0 / x;
+            let y = z * z;
+            let xx = x - 2.356194491;
+            let a = 1.0 + y * (0.183105e-2 + y * (-0.3516396496e-4 + y * (0.2457520174e-5 + y * -0.240337019e-6)));
+            let b = 0.04687499995 + y * (-0.2002690873e-3 + y * (0.8449199096e-5 + y * (-0.88228987e-6 + y * 0.105787412e-6)));
+            (0.636619772 / x).sqrt() * (xx.sin() * a + z * xx.cos() * b)
+        }
+    };
+    match n {
+        0 => y0(),
+        1 => y1(),
+        _ => {
+            let tox = 2.0 / x;
+            let (mut bym, mut by) = (y0(), y1());
+            for j in 1..n {
+                let byp = j as f64 * tox * by - bym;
+                bym = by;
+                by = byp;
+            }
+            by
+        }
+    }
+}
+
+/// Modified Bessel function of the second kind K_n (polynomial
+/// approximations for K0 and K1, then upward recurrence).
+fn bessel_k(x: f64, n: i32) -> f64 {
+    let k0 = || {
+        if x <= 2.0 {
+            let y = x * x / 4.0;
+            -(x / 2.0).ln() * bessel(x, 0, true) + (-0.57721566 + y * (0.42278420 + y * (0.23069756 + y * (0.3488590e-1 + y * (0.262698e-2 + y * (0.10750e-3 + y * 0.74e-5))))))
+        } else {
+            let y = 2.0 / x;
+            (-x).exp() / x.sqrt() * (1.25331414 + y * (-0.7832358e-1 + y * (0.2189568e-1 + y * (-0.1062446e-1 + y * (0.587872e-2 + y * (-0.251540e-2 + y * 0.53208e-3))))))
+        }
+    };
+    let k1 = || {
+        if x <= 2.0 {
+            let y = x * x / 4.0;
+            (x / 2.0).ln() * bessel(x, 1, true) + (1.0 / x) * (1.0 + y * (0.15443144 + y * (-0.67278579 + y * (-0.18156897 + y * (-0.1919402e-1 + y * (-0.110404e-2 + y * -0.4686e-4))))))
+        } else {
+            let y = 2.0 / x;
+            (-x).exp() / x.sqrt() * (1.25331414 + y * (0.23498619 + y * (-0.3655620e-1 + y * (0.1504268e-1 + y * (-0.780353e-2 + y * (0.325614e-2 + y * -0.68245e-3))))))
+        }
+    };
+    match n {
+        0 => k0(),
+        1 => k1(),
+        _ => {
+            let tox = 2.0 / x;
+            let (mut bkm, mut bk) = (k0(), k1());
+            for j in 1..n {
+                let bkp = bkm + j as f64 * tox * bk;
+                bkm = bk;
+                bk = bkp;
+            }
+            bk
+        }
+    }
+}
+
+/// Complex trigonometric, hyperbolic and logarithm functions.
+fn im_func(name: &str, z: C) -> R<C> {
+    let (a, b) = (z.re, z.im);
+    let sin = C { re: a.sin() * b.cosh(), im: a.cos() * b.sinh() };
+    let cos = C { re: a.cos() * b.cosh(), im: -a.sin() * b.sinh() };
+    let sinh = C { re: a.sinh() * b.cos(), im: a.cosh() * b.sin() };
+    let cosh = C { re: a.cosh() * b.cos(), im: a.sinh() * b.sin() };
+    let one = C { re: 1.0, im: 0.0 };
+    let r = match name {
+        "IMSIN" => sin,
+        "IMCOS" => cos,
+        "IMTAN" => sin.div(cos)?,
+        "IMCOT" => cos.div(sin)?,
+        "IMSEC" => one.div(cos)?,
+        "IMCSC" => one.div(sin)?,
+        "IMSINH" => sinh,
+        "IMCOSH" => cosh,
+        "IMSECH" => one.div(cosh)?,
+        "IMCSCH" => one.div(sinh)?,
+        _ => {
+            if a == 0.0 && b == 0.0 {
+                return Err(ErrKind::Num);
+            }
+            let base = if name == "IMLOG10" { std::f64::consts::LN_10 } else { std::f64::consts::LN_2 };
+            C { re: a.hypot(b).ln() / base, im: b.atan2(a) / base }
+        }
+    };
+    if r.re.is_finite() && r.im.is_finite() {
+        Ok(r)
+    } else {
+        Err(ErrKind::Num)
+    }
+}
+
 // ───────────────────────── complex numbers
 
 #[derive(Clone, Copy, Debug)]
@@ -524,6 +690,13 @@ struct C {
 }
 
 impl C {
+    fn div(self, o: C) -> R<C> {
+        let d = o.re * o.re + o.im * o.im;
+        if d == 0.0 {
+            return Err(ErrKind::Num);
+        }
+        Ok(C { re: (self.re * o.re + self.im * o.im) / d, im: (self.im * o.re - self.re * o.im) / d })
+    }
     fn mul(self, o: C) -> C {
         C { re: self.re * o.re - self.im * o.im, im: self.re * o.im + self.im * o.re }
     }
@@ -972,6 +1145,58 @@ mod tests {
         near(&wb, "=ERFC.PRECISE(0)", 1.0);
         near(&wb, "=BESSELJ(1.9,2)", 0.329925728);
         near(&wb, "=BESSELI(1.5,1)", 0.981666428);
+    }
+
+    fn near7(wb: &crate::workbook::Workbook, f: &str, want: f64) {
+        match eval(wb, f) {
+            Value::Num(x) => assert!((x - want).abs() <= 1e-6 * want.abs().max(1.0), "{f}: {x} != {want}"),
+            other => panic!("{f}: {other:?}"),
+        }
+    }
+
+    #[test]
+    fn bessel_second_kind() {
+        let wb = doc(&[]);
+        near7(&wb, "=BESSELK(1.5,1)", 0.277387804);
+        near7(&wb, "=BESSELY(2.5,1)", 0.145918138);
+        near7(&wb, "=BESSELK(1,0)", 0.421024438);
+        near7(&wb, "=BESSELK(3,2)", 0.061510458);
+        near7(&wb, "=BESSELY(1,0)", 0.088256964);
+        near7(&wb, "=BESSELY(10,2)", -0.005868083);
+        assert_eq!(eval(&wb, "=BESSELK(0,1)"), Value::Err(ErrKind::Num));
+        assert_eq!(eval(&wb, "=BESSELY(1,-1)"), Value::Err(ErrKind::Num));
+    }
+
+    #[test]
+    fn complex_trig_and_log() {
+        let wb = doc(&[]);
+        // sin(4+3i) = -7.61923172032141 - 6.548120040911i
+        near(&wb, "=IMREAL(IMSIN(\"4+3i\"))", -7.61923172032141);
+        near(&wb, "=IMAGINARY(IMSIN(\"4+3i\"))", -6.548120040911);
+        near(&wb, "=IMREAL(IMCOS(\"1+i\"))", 0.833730025131149);
+        near(&wb, "=IMAGINARY(IMCOS(\"1+i\"))", -0.988897705762865);
+        near(&wb, "=IMREAL(IMTAN(\"4+3i\"))", 0.00490825806749606);
+        near(&wb, "=IMAGINARY(IMTAN(\"4+3i\"))", 1.00070953606723);
+        near(&wb, "=IMREAL(IMCOT(\"4+3i\"))", 0.0049011823943045);
+        near(&wb, "=IMAGINARY(IMCOT(\"4+3i\"))", -0.999266927805902);
+        near(&wb, "=IMREAL(IMSEC(\"4+3i\"))", -0.0652940278579471);
+        near(&wb, "=IMAGINARY(IMSEC(\"4+3i\"))", -0.0752249603027732);
+        near(&wb, "=IMREAL(IMCSC(\"4+3i\"))", -0.0754898329158637);
+        near(&wb, "=IMAGINARY(IMCSC(\"4+3i\"))", 0.0648774713706355);
+        near(&wb, "=IMREAL(IMSINH(\"4+3i\"))", -27.0168132580039);
+        near(&wb, "=IMAGINARY(IMSINH(\"4+3i\"))", 3.85373803791938);
+        near(&wb, "=IMREAL(IMCOSH(\"4+3i\"))", -27.0349456030742);
+        near(&wb, "=IMAGINARY(IMCOSH(\"4+3i\"))", 3.85115333481178);
+        near(&wb, "=IMREAL(IMSECH(\"4+3i\"))", -0.0362534969158689);
+        near(&wb, "=IMAGINARY(IMSECH(\"4+3i\"))", -0.00516434460775318);
+        near(&wb, "=IMREAL(IMCSCH(\"4+3i\"))", -0.036275889628626);
+        near(&wb, "=IMAGINARY(IMCSCH(\"4+3i\"))", -0.0051744731840194);
+        near(&wb, "=IMREAL(IMLOG10(\"3+4i\"))", 0.698970004336019);
+        near(&wb, "=IMAGINARY(IMLOG10(\"3+4i\"))", 0.402719196273373);
+        near(&wb, "=IMREAL(IMLOG2(\"3+4i\"))", 2.32192809488736);
+        near(&wb, "=IMAGINARY(IMLOG2(\"3+4i\"))", 1.33780421245098);
+        s(&wb, "=IMSIN(\"0\")", "0");
+        assert_eq!(eval(&wb, "=IMLOG2(\"0\")"), Value::Err(ErrKind::Num));
     }
 
     #[test]

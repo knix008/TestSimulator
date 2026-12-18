@@ -20,7 +20,16 @@ struct Styles {
     named: BTreeMap<String, String>,
     pictures: Vec<(String, Vec<u8>)>,
     picture_by_src: HashMap<String, String>,
-    objects: Vec<String>,
+    /// Embedded objects: (media type, content.xml).
+    objects: Vec<(&'static str, String)>,
+    /// Sound and video clips (Media/…).
+    clips: Vec<(String, String, Vec<u8>)>,
+    /// Automatic style names start with this (the master page's styles live in styles.xml).
+    tag: &'static str,
+    /// Slide ids → page names (links to slides).
+    pages: HashMap<String, String>,
+    /// Our own properties of objects ODF has no form for, by their xml:id.
+    extras: BTreeMap<String, serde_json::Value>,
 }
 
 impl Styles {
@@ -32,7 +41,7 @@ impl Styles {
         }
         let c = self.counters.entry(prefix).or_insert(0);
         *c += 1;
-        let name = format!("{prefix}{c}");
+        let name = format!("{}{prefix}{c}", self.tag);
         let _ = write!(self.auto, r#"<style:style style:name="{name}" style:family="{family}">{body}</style:style>"#);
         self.names.insert(key, name.clone());
         name
@@ -485,8 +494,19 @@ fn desc(el: &El) -> String {
     s
 }
 
-fn events(el: &El) -> String {
-    match el.link.as_deref().filter(|l| !l.is_empty()) {
+fn events(st: &Styles, el: &El) -> String {
+    let link = el.zoom.as_ref().map(|z| format!("#slide={z}")).or_else(|| el.link.clone());
+    let action = |a: &str| format!(r#"<office:event-listeners><presentation:event-listener script:event-name="dom:click" presentation:action="{a}"/></office:event-listeners>"#);
+    match link.as_deref().filter(|l| !l.is_empty()) {
+        Some("#next") => action("next-page"),
+        Some("#prev") => action("previous-page"),
+        Some("#first") => action("first-page"),
+        Some("#last") => action("last-page"),
+        Some("#end") => action("stop"),
+        Some(l) if l.starts_with("#slide=") => match st.pages.get(&l["#slide=".len()..]) {
+            Some(page) => format!(r##"<office:event-listeners><presentation:event-listener script:event-name="dom:click" presentation:action="show" xlink:href="#{}" xlink:type="simple"/></office:event-listeners>"##, esc(page)),
+            None => String::new(),
+        },
         Some(l) => format!(r#"<office:event-listeners><presentation:event-listener script:event-name="dom:click" presentation:action="show" xlink:href="{}" xlink:type="simple"/></office:event-listeners>"#, esc(l)),
         None => String::new(),
     }
@@ -589,7 +609,7 @@ fn text_frame(st: &mut Styles, el: &El) -> String {
         frame_geometry(el),
         presentation_class(el),
         paragraphs(st, &body),
-        events(el),
+        events(st, el),
         desc(el)
     )
 }
@@ -597,7 +617,7 @@ fn text_frame(st: &mut Styles, el: &El) -> String {
 fn custom_shape(st: &mut Styles, el: &El) -> String {
     let gs = graphic_style(st, el);
     let text = el.text.as_ref().map(|t| paragraphs(st, t)).unwrap_or_default();
-    format!(r#"<draw:custom-shape draw:style-name="{gs}"{}{}{}>{}{}{text}{}</draw:custom-shape>"#, name_attr(el), frame_geometry(el), presentation_class(el), events(el), desc(el), enhanced_geometry(el))
+    format!(r#"<draw:custom-shape draw:style-name="{gs}"{}{}{}>{}{}{text}{}</draw:custom-shape>"#, name_attr(el), frame_geometry(el), presentation_class(el), events(st, el), desc(el), enhanced_geometry(el))
 }
 
 fn picture(st: &mut Styles, el: &El) -> String {
@@ -608,7 +628,7 @@ fn picture(st: &mut Styles, el: &El) -> String {
         name_attr(el),
         frame_geometry(el),
         presentation_class(el),
-        events(el),
+        events(st, el),
         desc(el)
     )
 }
@@ -735,7 +755,8 @@ fn table(st: &mut Styles, el: &El, theme: &Theme) -> String {
     s
 }
 
-fn chart_object(c: &Chart, theme: &Theme, w: f64, h: f64) -> String {
+/// A chart as the content.xml of an OpenDocument chart object (`w` × `h` pt).
+pub fn chart_object(c: &Chart, theme: &Theme, w: f64, h: f64) -> String {
     let class = match c.kind.as_str() {
         "line" => "chart:line",
         "area" => "chart:area",
@@ -855,7 +876,7 @@ fn chart_object(c: &Chart, theme: &Theme, w: f64, h: f64) -> String {
 
 fn chart(st: &mut Styles, el: &El, theme: &Theme) -> String {
     let c = el.chart.clone().unwrap_or_default();
-    st.objects.push(chart_object(&c, theme, el.w, el.h));
+    st.objects.push(("application/vnd.oasis.opendocument.chart", chart_object(&c, theme, el.w, el.h)));
     let n = st.objects.len();
     format!(
         r#"<draw:frame draw:style-name="{}"{}{}><draw:object xlink:href="./Object {n}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>{}</draw:frame>"#,
@@ -866,8 +887,87 @@ fn chart(st: &mut Styles, el: &El, theme: &Theme) -> String {
     )
 }
 
+/// Marks an element with an xml:id and keeps our properties of it (read back by this program).
+fn extra(st: &mut Styles, value: serde_json::Value) -> String {
+    let id = format!("mo{}", st.extras.len() + 1);
+    st.extras.insert(id.clone(), value);
+    format!(r#" xml:id="{id}""#)
+}
+
+fn first_tag_with(xml: String, attrs: &str) -> String {
+    match xml.find(|c: char| c == ' ' || c == '>') {
+        Some(i) if xml.starts_with('<') => format!("{}{attrs}{}", &xml[..i], &xml[i..]),
+        _ => xml,
+    }
+}
+
+/// Sound or video: a plug-in frame with the clip, and its poster picture.
+fn media(st: &mut Styles, el: &El) -> String {
+    let info = el.media.clone().unwrap_or_default();
+    let Some((mime, bytes)) = el.src.as_deref().and_then(util::parse_data_url) else { return custom_shape(st, &El { kind: "shape".into(), src: None, ..el.clone() }) };
+    let mime = if info.mime.is_empty() { mime } else { info.mime.clone() };
+    let ext = mime.rsplit('/').next().unwrap_or("bin").replace("mpeg", "mp3").replace("x-", "");
+    let path = format!("Media/clip{}.{ext}", st.clips.len() + 1);
+    st.clips.push((path.clone(), mime.clone(), bytes));
+    let gs = st.style("gr", "graphic", r#"<style:graphic-properties draw:fill="none" draw:stroke="none"/>"#);
+    let poster = info.poster.as_deref().and_then(|p| st.picture(p)).map(|p| format!(r#"<draw:image xlink:href="{p}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><text:p/></draw:image>"#)).unwrap_or_default();
+    let x = extra(st, serde_json::json!({ "media": { "kind": info.kind, "autoplay": info.autoplay, "loop": info.looping } }));
+    format!(
+        r#"<draw:frame draw:style-name="{gs}"{}{}{x}><draw:plugin xlink:href="{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="{}"><draw:param draw:name="Loop" draw:value="{}"/><draw:param draw:name="MediaMimeType" draw:value="{}"/></draw:plugin>{poster}{}</draw:frame>"#,
+        name_attr(el),
+        frame_geometry(el),
+        esc(&mime),
+        info.looping,
+        esc(&mime),
+        desc(el)
+    )
+}
+
+/// An equation: an embedded formula object.
+fn math(st: &mut Styles, el: &El) -> String {
+    let m = el.math.clone().unwrap_or_default();
+    let size = if m.size > 0.0 { m.size } else { 28.0 };
+    let mathml = docscore::math::to_odf_mathml(&m.latex, true, size as f32);
+    st.objects.push(("application/vnd.oasis.opendocument.formula", format!(r#"<?xml version="1.0" encoding="UTF-8"?>{mathml}"#)));
+    let n = st.objects.len();
+    let gs = st.style("gr", "graphic", r#"<style:graphic-properties draw:fill="none" draw:stroke="none"/>"#);
+    let x = extra(st, serde_json::json!({ "math": { "size": size, "color": m.color } }));
+    format!(
+        r#"<draw:frame draw:style-name="{gs}"{}{}{x}><draw:object xlink:href="./Object {n}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>{}</draw:frame>"#,
+        name_attr(el),
+        frame_geometry(&El { rot: 0.0, ..el.clone() }),
+        desc(el)
+    )
+}
+
 fn element(st: &mut Styles, el: &El, theme: &Theme) -> String {
     match el.kind.as_str() {
+        "media" => media(st, el),
+        "math" => math(st, el),
+        "zoom" => {
+            let mut z = el.clone();
+            z.kind = "shape".into();
+            z.shape = Some("rect".into());
+            if z.fill.is_none() {
+                z.fill = Some(Fill::solid(&theme.colors.lt2));
+            }
+            if z.line.is_none() {
+                z.line = Some(Line { color: theme.colors.accent1.clone(), width: 1.5, ..Default::default() });
+            }
+            let x = extra(st, serde_json::json!({ "zoom": true }));
+            first_tag_with(custom_shape(st, &z), &x)
+        }
+        "diagram" => {
+            if el.children.is_empty() {
+                return String::new();
+            }
+            let inner: String = el.children.iter().map(|c| element(st, c, theme)).collect();
+            let x = match &el.diagram {
+                Some(d) => extra(st, serde_json::json!({ "diagram": d })),
+                None => String::new(),
+            };
+            format!("<draw:g{}{x}>{inner}</draw:g>", name_attr(el))
+        }
         "image" => picture(st, el),
         "table" => table(st, el, theme),
         "chart" => chart(st, el, theme),
@@ -928,7 +1028,7 @@ fn transition_attrs(t: &Transition) -> String {
 }
 
 fn page_style(st: &mut Styles, slide: &Slide) -> String {
-    let mut p = String::from(r#"<style:drawing-page-properties presentation:background-visible="true" presentation:background-objects-visible="true""#);
+    let mut p = format!(r#"<style:drawing-page-properties presentation:background-visible="true" presentation:background-objects-visible="{}""#, !slide.hide_master);
     if let Some(bg) = &slide.background {
         p.push_str(r#" draw:background-size="full""#);
         p.push_str(&fill_attrs(st, Some(bg)));
@@ -980,7 +1080,7 @@ fn page_layouts(pres: &Pres) -> String {
     s
 }
 
-fn meta_xml(pres: &Pres) -> String {
+fn meta_xml(pres: &Pres, extras: &BTreeMap<String, serde_json::Value>) -> String {
     let m = &pres.meta;
     let mut s = format!(r#"<?xml version="1.0" encoding="UTF-8"?><office:document-meta {NS} office:version="1.3"><office:meta><meta:generator>MyOmniDocs</meta:generator>"#);
     if !m.title.is_empty() {
@@ -1010,6 +1110,12 @@ fn meta_xml(pres: &Pres) -> String {
             let _ = write!(s, r#"<meta:user-defined meta:name="MyOmniDocs.sections">{}</meta:user-defined>"#, esc(&sec));
         }
     }
+    // Our own properties: objects (by xml:id), guides, morph transitions.
+    let morph: Vec<usize> = pres.slides.iter().enumerate().filter(|(_, s)| s.transition.as_ref().is_some_and(|t| t.kind == "morph")).map(|(i, _)| i).collect();
+    if !extras.is_empty() || !pres.guides.is_empty() || !morph.is_empty() {
+        let v = serde_json::json!({ "objects": extras, "guides": pres.guides, "morph": morph });
+        let _ = write!(s, r#"<meta:user-defined meta:name="MyOmniDocs.extras">{}</meta:user-defined>"#, esc(&v.to_string()));
+    }
     s.push_str("</office:meta></office:document-meta>");
     s
 }
@@ -1017,21 +1123,50 @@ fn meta_xml(pres: &Pres) -> String {
 pub fn write(pres: &Pres) -> Result<Vec<u8>> {
     let mut st = Styles::default();
     let theme = &pres.theme;
+    let page_name = |i: usize, s: &Slide| if s.name.is_empty() { format!("page{}", i + 1) } else { s.name.clone() };
+    st.pages = pres.slides.iter().enumerate().map(|(i, s)| (s.id.clone(), page_name(i, s))).collect();
     let mut pages = String::new();
     for (i, slide) in pres.slides.iter().enumerate() {
         let dp = page_style(&mut st, slide);
-        let name = if slide.name.is_empty() { format!("page{}", i + 1) } else { slide.name.clone() };
+        let name = page_name(i, slide);
         let _ = write!(pages, r#"<draw:page draw:name="{}" draw:style-name="{dp}" draw:master-page-name="Default" presentation:presentation-page-layout-name="{}">"#, esc(&name), esc(&slide.layout));
         for el in &slide.elements {
             pages.push_str(&element(&mut st, el, theme));
+        }
+        for c in &slide.comments {
+            let _ = write!(
+                pages,
+                r#"<officeooo:annotation svg:x="{}" svg:y="{}" svg:width="0.4cm" svg:height="0.4cm"><dc:creator>{}</dc:creator><dc:date>{}</dc:date>{}</officeooo:annotation>"#,
+                cm(c.x),
+                cm(c.y),
+                esc(&c.author),
+                esc(&c.date),
+                c.text.split('\n').map(|l| format!("<text:p>{}</text:p>", esc(l))).collect::<String>()
+            );
         }
         if !slide.notes.trim().is_empty() {
             pages.push_str(&notes(&mut st, pres, i, &slide.notes));
         }
         pages.push_str("</draw:page>");
     }
+    let settings = match &pres.show {
+        Some(show) => format!(r#"<presentation:settings presentation:endless="{}" presentation:pause="PT0S"{}/>"#, show.looping, if show.use_timings { "" } else { r#" presentation:force-manual="true""# }),
+        None => String::new(),
+    };
+    // The master page's own drawing: its styles go to styles.xml (named apart from the content's).
+    let mut ms = Styles { tag: "M", pictures: std::mem::take(&mut st.pictures), picture_by_src: std::mem::take(&mut st.picture_by_src), named: std::mem::take(&mut st.named), pages: st.pages.clone(), ..Default::default() };
+    ms.objects = std::mem::take(&mut st.objects);
+    ms.clips = std::mem::take(&mut st.clips);
+    ms.extras = std::mem::take(&mut st.extras);
+    let master_items: String = pres.master.iter().flat_map(|m| m.elements.iter()).map(|e| element(&mut ms, e, theme)).collect();
+    st.pictures = std::mem::take(&mut ms.pictures);
+    st.picture_by_src = std::mem::take(&mut ms.picture_by_src);
+    st.named = std::mem::take(&mut ms.named);
+    st.objects = std::mem::take(&mut ms.objects);
+    st.clips = std::mem::take(&mut ms.clips);
+    st.extras = std::mem::take(&mut ms.extras);
     let content = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content {NS} xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0" office:version="1.3"><office:automatic-styles>{}</office:automatic-styles><office:body><office:presentation>{pages}</office:presentation></office:body></office:document-content>"#,
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content {NS} xmlns:script="urn:oasis:names:tc:opendocument:xmlns:script:1.0" xmlns:officeooo="http://openoffice.org/2009/office" xmlns:math="http://www.w3.org/1998/Math/MathML" office:version="1.3"><office:automatic-styles>{}</office:automatic-styles><office:body><office:presentation>{pages}{settings}</office:presentation></office:body></office:document-content>"#,
         st.auto
     );
     // styles.xml: defaults, named styles, page layout, master page with the theme's background.
@@ -1047,7 +1182,7 @@ pub fn write(pres: &Pres) -> Result<Vec<u8>> {
     }
     let text = themes::text_color(theme);
     let styles = format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles {NS} office:version="1.3"><office:styles><style:default-style style:family="graphic"><style:graphic-properties svg:stroke-color="{}" draw:fill-color="{}"/><style:text-properties fo:font-family="{}" style:font-family-asian="{}" fo:font-size="18pt" style:font-size-asian="18pt" fo:color="{text}" fo:language="en" fo:country="US" style:language-asian="ko" style:country-asian="KR"/></style:default-style>{}{}</office:styles><office:automatic-styles><style:page-layout style:name="PM1"><style:page-layout-properties fo:margin-top="0cm" fo:margin-bottom="0cm" fo:margin-left="0cm" fo:margin-right="0cm" fo:page-width="{}" fo:page-height="{}" style:print-orientation="{}"/></style:page-layout><style:style style:name="Mdp1" style:family="drawing-page"><style:drawing-page-properties draw:background-size="full"{master_bg}/></style:style></office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="PM1" draw:style-name="Mdp1"/></office:master-styles></office:document-styles>"#,
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles {NS} office:version="1.3"><office:styles><style:default-style style:family="graphic"><style:graphic-properties svg:stroke-color="{}" draw:fill-color="{}"/><style:text-properties fo:font-family="{}" style:font-family-asian="{}" fo:font-size="18pt" style:font-size-asian="18pt" fo:color="{text}" fo:language="en" fo:country="US" style:language-asian="ko" style:country-asian="KR"/></style:default-style>{}{}</office:styles><office:automatic-styles><style:page-layout style:name="PM1"><style:page-layout-properties fo:margin-top="0cm" fo:margin-bottom="0cm" fo:margin-left="0cm" fo:margin-right="0cm" fo:page-width="{}" fo:page-height="{}" style:print-orientation="{}"/></style:page-layout><style:style style:name="Mdp1" style:family="drawing-page"><style:drawing-page-properties draw:background-size="full"{master_bg}/></style:style>{}</office:automatic-styles><office:master-styles><style:master-page style:name="Default" style:page-layout-name="PM1" draw:style-name="Mdp1">{master_items}</style:master-page></office:master-styles></office:document-styles>"#,
         util::norm_color(&theme.colors.accent1),
         util::norm_color(&theme.colors.accent1),
         esc(&quote_font(&theme.fonts.minor_latin)),
@@ -1056,14 +1191,18 @@ pub fn write(pres: &Pres) -> Result<Vec<u8>> {
         page_layouts(pres),
         cm(pres.width),
         cm(pres.height),
-        if pres.width >= pres.height { "landscape" } else { "portrait" }
+        if pres.width >= pres.height { "landscape" } else { "portrait" },
+        ms.auto
     );
     let mut manifest = String::from(r#"<?xml version="1.0" encoding="UTF-8"?><manifest:manifest xmlns:manifest="urn:oasis:names:tc:opendocument:xmlns:manifest:1.0" manifest:version="1.3"><manifest:file-entry manifest:full-path="/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.presentation"/><manifest:file-entry manifest:full-path="content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="styles.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="meta.xml" manifest:media-type="text/xml"/>"#);
     for (path, bytes) in &st.pictures {
         let _ = write!(manifest, r#"<manifest:file-entry manifest:full-path="{path}" manifest:media-type="{}"/>"#, util::image_mime(bytes, path));
     }
-    for i in 0..st.objects.len() {
-        let _ = write!(manifest, r#"<manifest:file-entry manifest:full-path="Object {n}/" manifest:version="1.3" manifest:media-type="application/vnd.oasis.opendocument.chart"/><manifest:file-entry manifest:full-path="Object {n}/content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="Object {n}/styles.xml" manifest:media-type="text/xml"/>"#, n = i + 1);
+    for (i, (kind, _)) in st.objects.iter().enumerate() {
+        let _ = write!(manifest, r#"<manifest:file-entry manifest:full-path="Object {n}/" manifest:version="1.3" manifest:media-type="{kind}"/><manifest:file-entry manifest:full-path="Object {n}/content.xml" manifest:media-type="text/xml"/><manifest:file-entry manifest:full-path="Object {n}/styles.xml" manifest:media-type="text/xml"/>"#, n = i + 1);
+    }
+    for (path, mime, _) in &st.clips {
+        let _ = write!(manifest, r#"<manifest:file-entry manifest:full-path="{path}" manifest:media-type="{}"/>"#, esc(mime));
     }
     manifest.push_str("</manifest:manifest>");
 
@@ -1071,8 +1210,11 @@ pub fn write(pres: &Pres) -> Result<Vec<u8>> {
     zip.add("mimetype", b"application/vnd.oasis.opendocument.presentation", true)?;
     zip.text("content.xml", &content)?;
     zip.text("styles.xml", &styles)?;
-    zip.text("meta.xml", &meta_xml(pres))?;
-    for (i, obj) in st.objects.iter().enumerate() {
+    zip.text("meta.xml", &meta_xml(pres, &st.extras))?;
+    for (path, _, bytes) in &st.clips {
+        zip.add(path, bytes, true)?;
+    }
+    for (i, (_, obj)) in st.objects.iter().enumerate() {
         zip.text(&format!("Object {}/content.xml", i + 1), obj)?;
         zip.text(&format!("Object {}/styles.xml", i + 1), &format!(r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles {NS} office:version="1.3"><office:styles/></office:document-styles>"#))?;
     }

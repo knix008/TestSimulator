@@ -10,6 +10,9 @@ import { renderSymbols } from './ui/symbolwindow.js';
 import { renderEquation } from './ui/equationwindow.js';
 import { renderTabs } from './ui/tabswindow.js';
 import { renderSources } from './ui/sourceswindow.js';
+import { renderDrawing } from './ui/wordwindows.js';
+import { renderMacroEditor } from './extras/macroeditor.js';
+import { renderCloudBrowser } from './extras/cloud.js';
 import { setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { loadSettings, normalizeSettings } from './domain/settings.js';
@@ -41,6 +44,8 @@ const app = {
   },
   notify: (kind, text) => callMain('notify', kind, text),
   version: () => spec.params?.version ?? '',
+  // A command of the extras run in the main window (Settings → Macros: the macro editor).
+  extrasRun: (id) => callMain('extrasRun', id),
 };
 
 let sent = false;
@@ -78,6 +83,10 @@ async function main() {
     symbols: () => renderSymbols(),
     tabs: () => renderTabs(p),
     sources: () => renderSources(p),
+    drawing: () => renderDrawing(p),
+    // The extras: the macro editor (stays open) and the cloud drive's file browser.
+    macroEditor: () => renderMacroEditor(p),
+    cloud: () => renderCloudBrowser(p),
     // Stays open: Insert sends the TeX to the main window; the main window sends the next one to edit.
     equation: () => renderEquation(p, {
       insert: (tex, editing) => callMain('insertEquationTex', tex, editing),

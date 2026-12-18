@@ -102,7 +102,12 @@ fn sources_json() -> String {
 }
 
 fn respond(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8], head: bool) {
-    let header = format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\nConnection: close\r\n\r\n", body.len());
+    respond_with(stream, status, kind, body, head, &[]);
+}
+
+fn respond_with(stream: &mut TcpStream, status: &str, kind: &str, body: &[u8], head: bool, extra: &[(String, String)]) {
+    let extra: String = extra.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
+    let header = format!("HTTP/1.1 {status}\r\nContent-Type: {kind}\r\nContent-Length: {}\r\nCache-Control: no-store\r\nAccess-Control-Allow-Origin: *\r\n{extra}Connection: close\r\n\r\n", body.len());
     let mut all = header.into_bytes();
     if !head {
         all.extend_from_slice(body);
@@ -126,13 +131,18 @@ fn handle(mut stream: TcpStream, site: &Site) {
     if reader.read_line(&mut first).is_err() {
         return;
     }
-    // The rest of the request head (no request here has a body that matters).
+    // The rest of the request head; a body only matters to the test fakes (fake.rs).
+    let mut headers: Vec<(String, String)> = Vec::new();
     loop {
         let mut line = String::new();
         match reader.read_line(&mut line) {
             Ok(0) | Err(_) => break,
             Ok(_) if line == "\r\n" || line == "\n" => break,
-            Ok(_) => {}
+            Ok(_) => {
+                if let Some((k, v)) = line.split_once(':') {
+                    headers.push((k.trim().to_string(), v.trim().to_string()));
+                }
+            }
         }
     }
     let mut parts = first.split_whitespace();
@@ -143,6 +153,20 @@ fn handle(mut stream: TcpStream, site: &Site) {
         respond(&mut stream, "400 Bad Request", "text/plain", b"bad path", head);
         return;
     };
+    if let Site::Sources { tests: true } = site {
+        let path = rel.to_string_lossy().replace('\\', "/");
+        if path.starts_with("__fake/") {
+            let length = headers.iter().find(|(k, _)| k.eq_ignore_ascii_case("content-length")).and_then(|(_, v)| v.parse::<usize>().ok()).unwrap_or(0);
+            let mut body = vec![0u8; length.min(64 * 1024 * 1024)];
+            if std::io::Read::read_exact(&mut reader, &mut body).is_err() {
+                return;
+            }
+            if let Some(a) = crate::fake::handle(method, &path, &headers, &body) {
+                respond_with(&mut stream, a.status, a.kind, &a.body, head, &a.headers);
+                return;
+            }
+        }
+    }
     let rel = if rel.as_os_str().is_empty() { PathBuf::from("index.html") } else { rel };
     let rel_str = rel.to_string_lossy().replace('\\', "/");
     if rel_str == "buildinfo.js" {

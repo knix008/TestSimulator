@@ -34,6 +34,64 @@ pub struct Document {
     pub sources: Vec<Source>,
     /// apa, mla, chicago or ieee (empty = apa).
     pub citation_style: String,
+    /// A mail merge: its data and settings (None: not a merge document).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub mail_merge: Option<MailMerge>,
+    /// Restrict editing: what may be changed, and the password hash that lifts it.
+    #[serde(skip_serializing_if = "Protection::is_off")]
+    pub protection: Protection,
+    /// The password the next save encrypts the file with (docx). Read from the page, never written.
+    #[serde(skip_serializing)]
+    pub password: String,
+}
+
+/// A mail merge's data source and settings (merge.rs).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MailMerge {
+    /// letters, envelopes, labels, directory.
+    pub kind: String,
+    /// Where the data came from (a file name; empty = typed in the app).
+    pub source: String,
+    /// The column names (the merge fields).
+    pub fields: Vec<String>,
+    /// The records: one value per field.
+    pub records: Vec<Vec<String>>,
+    /// Records left out by hand (0-based).
+    pub excluded: Vec<usize>,
+    /// Records kept only when every rule holds.
+    pub filters: Vec<MergeFilter>,
+    /// The record shown when previewing (0-based).
+    pub current: usize,
+    /// Labels: the sheet's id (merge::LABEL_SHEETS). Envelopes: the envelope's id (merge::ENVELOPES).
+    pub layout: String,
+}
+
+/// One rule of a mail merge's filter: field, operator (=, <>, <, >, <=, >=, contains, empty, notEmpty), value.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct MergeFilter {
+    pub field: String,
+    pub op: String,
+    pub value: String,
+}
+
+/// Restrict editing (a word processor's document protection).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Protection {
+    /// "" (off), readOnly, comments, trackedChanges, forms.
+    pub mode: String,
+    /// The password's hash and salt (base64; SHA-512 with `spin` rounds, as docx keeps it). Empty: no password.
+    pub hash: String,
+    pub salt: String,
+    pub spin: u32,
+}
+
+impl Protection {
+    pub fn is_off(&self) -> bool {
+        self.mode.is_empty()
+    }
 }
 
 /// A source for citations and the bibliography (a book, an article, a web page…).
@@ -195,6 +253,10 @@ pub struct PageSetup {
     pub column_gap: f32,
     /// First page number.
     pub start_number: u32,
+    /// The section starts on the same page, below the section before it (a continuous section
+    /// break; the columns above it end even).
+    #[serde(skip_serializing_if = "is_false")]
+    pub continuous: bool,
 }
 
 impl Default for PageSetup {
@@ -217,6 +279,7 @@ impl PageSetup {
             columns: 1,
             column_gap: 12.7,
             start_number: 1,
+            continuous: false,
         }
     }
 
@@ -253,6 +316,8 @@ pub enum Block {
     PageBreak,
     /// A section break that starts a new page with other page settings is kept as a page break plus the setup.
     SectionBreak { page: PageSetup },
+    /// The text after it starts in the next column (in a page of several columns).
+    ColumnBreak,
     Rule,
     /// Table of contents built from the headings (levels 1..=levels); with a label, a table of
     /// figures: the captions numbered with that label (Figure, Table…); with the label ":index",
@@ -481,6 +546,23 @@ pub struct Image {
     pub y: f32,
     /// The space between the picture and the text around it (pt).
     pub dist: f32,
+    /// A chart, diagram or drawing this picture shows, kept so it can be edited again (the
+    /// picture is how it looks; formats that can hold the object get the object).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub graphic: Option<Graphic>,
+}
+
+/// An object kept as data (see `crate::graphics`).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Graphic {
+    /// chart, diagram or drawing.
+    pub kind: String,
+    /// chart: { kind, title, categories, series: [{ name, values, color? }], legend, stacked, percent, dataLabels };
+    /// diagram: { layout, colors, style, nodes: [{ text, level }] };
+    /// drawing: { box: [x0, y0, x1, y1], strokes: [{ tool (pen, line, arrow, rect, ellipse), color, width,
+    /// points: [{ x, y }] }] } in the drawing's own units (scaled to the picture's size).
+    pub data: serde_json::Value,
 }
 
 impl Image {
@@ -574,6 +656,11 @@ pub struct Shape {
     /// How the text goes around it (in line by default).
     #[serde(skip_serializing_if = "Place::is_inline")]
     pub place: Place,
+    /// Linked text boxes: this box's name, and the name of the box its text goes on in.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub next: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -791,6 +878,151 @@ impl Document {
     }
 }
 
+/// Every inline of these blocks (also in table cells), in order.
+pub fn for_each_inline_mut(blocks: &mut [Block], f: &mut dyn FnMut(&mut Inline)) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => p.inlines.iter_mut().for_each(&mut *f),
+            Block::Table(table) => {
+                for row in &mut table.rows {
+                    for cell in &mut row.cells {
+                        for_each_inline_mut(&mut cell.blocks, f);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+impl Document {
+    /// Every inline of the body, headers, footers and notes.
+    pub fn for_each_inline_mut(&mut self, f: &mut dyn FnMut(&mut Inline)) {
+        for blocks in [&mut self.blocks, &mut self.header, &mut self.footer, &mut self.first_header, &mut self.first_footer, &mut self.even_header, &mut self.even_footer] {
+            for_each_inline_mut(blocks, f);
+        }
+        for note in self.footnotes.iter_mut().chain(self.endnotes.iter_mut()) {
+            for_each_inline_mut(&mut note.blocks, f);
+        }
+    }
+
+    /// Linked text boxes read from a file: each box marked with `next` = "\u{0}chain:<chain>:<order>"
+    /// gets a name and the name of the box after it in its chain (the first box keeps the text).
+    pub fn link_text_boxes(&mut self) {
+        let mut found: Vec<(String, u32)> = Vec::new();
+        let mut used: Vec<String> = Vec::new();
+        self.for_each_inline_mut(&mut |i| {
+            if let Inline::Shape(s) = i {
+                if !s.name.is_empty() {
+                    used.push(s.name.clone());
+                }
+                if let Some(rest) = s.next.strip_prefix("\u{0}chain:") {
+                    let (chain, order) = rest.rsplit_once(':').unwrap_or((rest, "0"));
+                    found.push((chain.to_string(), order.parse().unwrap_or(0)));
+                }
+            }
+        });
+        if found.is_empty() {
+            return;
+        }
+        // Names, then each box's next in its chain.
+        let mut names: Vec<String> = Vec::new();
+        let mut n = 0;
+        let mut k = 0;
+        self.for_each_inline_mut(&mut |i| {
+            if let Inline::Shape(s) = i {
+                if s.next.starts_with("\u{0}chain:") {
+                    if s.name.is_empty() || names.contains(&s.name) {
+                        loop {
+                            n += 1;
+                            let name = format!("TextBox{n}");
+                            if !used.contains(&name) && !names.contains(&name) {
+                                s.name = name;
+                                break;
+                            }
+                        }
+                    }
+                    names.push(s.name.clone());
+                    k += 1;
+                }
+            }
+        });
+        let next_of = |index: usize| -> String {
+            let (chain, order) = &found[index];
+            found
+                .iter()
+                .enumerate()
+                .filter(|(_, (c, o))| c == chain && o > order)
+                .min_by_key(|(_, (_, o))| *o)
+                .map(|(j, _)| names[j].clone())
+                .unwrap_or_default()
+        };
+        let nexts: Vec<String> = (0..k).map(next_of).collect();
+        let mut index = 0;
+        self.for_each_inline_mut(&mut |i| {
+            if let Inline::Shape(s) = i {
+                if s.next.starts_with("\u{0}chain:") {
+                    s.next = nexts[index].clone();
+                    index += 1;
+                }
+            }
+        });
+    }
+
+    /// Text box names that no chain uses are dropped (a reader names every box).
+    pub fn keep_chain_names(&mut self) {
+        let mut linked: Vec<String> = Vec::new();
+        self.for_each_inline_mut(&mut |i| {
+            if let Inline::Shape(s) = i {
+                if !s.next.is_empty() {
+                    linked.push(s.name.clone());
+                    linked.push(s.next.clone());
+                }
+            }
+        });
+        self.for_each_inline_mut(&mut |i| {
+            if let Inline::Shape(s) = i {
+                if !linked.contains(&s.name) {
+                    s.name.clear();
+                }
+            }
+        });
+    }
+
+    /// The chains of linked text boxes: for each box that starts one, the names in order.
+    pub fn text_box_chains(&self) -> Vec<Vec<String>> {
+        let mut boxes: Vec<(String, String)> = Vec::new();
+        let mut copy = self.clone();
+        copy.for_each_inline_mut(&mut |i| {
+            if let Inline::Shape(s) = i {
+                if s.kind == "textbox" && !s.name.is_empty() {
+                    boxes.push((s.name.clone(), s.next.clone()));
+                }
+            }
+        });
+        let targets: Vec<&str> = boxes.iter().map(|(_, n)| n.as_str()).filter(|n| !n.is_empty()).collect();
+        let mut out = Vec::new();
+        for (name, next) in &boxes {
+            if next.is_empty() || targets.contains(&name.as_str()) {
+                continue;
+            }
+            let mut chain = vec![name.clone()];
+            let mut at = next.clone();
+            while let Some((n, after)) = boxes.iter().find(|(n, _)| *n == at) {
+                if chain.contains(n) {
+                    break;
+                }
+                chain.push(n.clone());
+                at = after.clone();
+            }
+            if chain.len() > 1 {
+                out.push(chain);
+            }
+        }
+        out
+    }
+}
+
 pub fn collect_paragraphs<'a>(blocks: &'a [Block], out: &mut Vec<&'a Paragraph>) {
     for block in blocks {
         match block {
@@ -830,7 +1062,7 @@ fn plain_blocks(blocks: &[Block], out: &mut String) {
                 }
             }
             Block::PageBreak | Block::SectionBreak { .. } => out.push('\u{c}'),
-            Block::Rule | Block::Toc { .. } => {}
+            Block::Rule | Block::Toc { .. } | Block::ColumnBreak => {}
         }
     }
 }

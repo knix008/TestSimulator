@@ -484,7 +484,7 @@ fn worksheet_element_order() {
         order,
         vec![
             "sheetPr", "dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData", "autoFilter", "mergeCells", "conditionalFormatting",
-            "dataValidations", "hyperlinks", "pageMargins", "drawing", "legacyDrawing"
+            "dataValidations", "hyperlinks", "pageMargins", "pageSetup", "drawing", "legacyDrawing"
         ]
     );
 }

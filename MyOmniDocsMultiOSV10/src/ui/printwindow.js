@@ -282,6 +282,18 @@ async function runJob(html, o, printers) {
   }
 }
 
+/** Desktop: writes `content` straight to a PDF file with the saved print options (sharing as PDF; no window, no printer). */
+export async function printToPdfFile(content, path) {
+  const o = loadPrintOptions();
+  o.kind = content.kind === 'drawing' ? 'drawing' : 'document';
+  o.title = content.title ?? '';
+  o.docPage = content.page && Number(content.page.width) > 0 ? content.page : null;
+  o.copies = 1;
+  const unmount = mountJob(jobHtml(content, o), o);
+  await nextFrame();
+  try { await native.invokeCommand('print_pages_to_pdf', { job: jobOf(o, ''), path }); } finally { setTimeout(unmount, 1500); }
+}
+
 const printError = (error) => {
   const text = String(error?.message ?? error ?? '');
   return t(`print.error.${text}`) !== `print.error.${text}` ? t(`print.error.${text}`) : t('print.error.other', { message: text });
@@ -482,6 +494,8 @@ export async function renderPrint(content) {
         native.invokeCommand('list_printers').then((list) => {
           printers = { printers: [], defaultPrinter: '', filePrinters: [], ...list };
           if (o.printer && o.printer !== DIALOG && !printers.printers.includes(o.printer)) o.printer = '';
+          // Asked for a PDF (mail merge → PDF): a printer that writes PDF files, when there is one.
+          if (content.pdf && printers.filePrinters.length) o.printer = printers.filePrinters.find((p) => /pdf/i.test(p)) ?? printers.filePrinters[0];
           redrawSetup(box);
         }).catch(() => {});
       }

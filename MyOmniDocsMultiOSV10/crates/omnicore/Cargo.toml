@@ -10,4 +10,11 @@ docscore = { path = "../docscore" }
 pdfcore = { path = "../pdfcore" }
 slidecore = { path = "../slidecore" }
 sheetcore = { path = "../sheetcore" }
+# Co-editing: the word processor's shared text (collab.*); the session server stays in the desktop host.
+collab = { path = "../collab" }
 serde_json = "1"
+# The word processor's chart parts (read with the presentation core's reader).
+roxmltree = "0.21"
+# Macros and kept VBA projects in a package (pkg.*).
+zip = { version = "2.6", default-features = false, features = ["deflate"] }
+base64 = "0.22"

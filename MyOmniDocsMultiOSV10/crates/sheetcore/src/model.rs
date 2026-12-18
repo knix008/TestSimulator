@@ -77,6 +77,16 @@ pub struct Style {
     pub locked: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub hidden: Option<bool>,
+    /// The named cell style the cell was given (misc.rs); None = Normal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style_name: Option<String>,
+    /// Theme references ("index:tint" / "major" | "minor") that `color`, `fill` and `font` follow.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color_theme: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub fill_theme: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub font_theme: Option<String>,
 }
 
 impl Style {
@@ -111,6 +121,12 @@ impl Style {
                 }
             } else {
                 base.insert(k.clone(), v.clone());
+            }
+        }
+        // A plain colour / fill / font replaces the theme reference it came from.
+        for (plain, themed) in [("color", "colorTheme"), ("fill", "fillTheme"), ("font", "fontTheme")] {
+            if patch.contains_key(plain) && !patch.contains_key(themed) {
+                base.remove(themed);
             }
         }
         let mut s: Style = serde_json::from_value(Json::Object(base)).unwrap_or_default();
@@ -380,6 +396,116 @@ pub struct DataTable {
     pub col_input: Option<At>,
 }
 
+fn yes_t() -> bool {
+    true
+}
+
+fn medium2() -> String {
+    "TableStyleMedium2".into()
+}
+
+/// A column of a formatted table.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TableColumn {
+    /// The header text (unique in the table).
+    pub name: String,
+    /// The total row's function: none|sum|average|count|countNums|max|min|stdDev|var|custom.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total: Option<String>,
+    /// The total row's label (in a column without a function).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub total_label: Option<String>,
+    /// A calculated column's formula (with `=`), filled into every data row.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub formula: Option<String>,
+}
+
+/// A formatted table: `range` covers the header row, the data and the total row.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Table {
+    pub name: String,
+    pub range: Rect,
+    #[serde(default = "yes_t")]
+    pub header: bool,
+    #[serde(default)]
+    pub totals: bool,
+    #[serde(default)]
+    pub columns: Vec<TableColumn>,
+    #[serde(default = "medium2")]
+    pub style: String,
+    #[serde(default = "yes_t")]
+    pub banded_rows: bool,
+    #[serde(default)]
+    pub banded_cols: bool,
+    #[serde(default)]
+    pub first_col: bool,
+    #[serde(default)]
+    pub last_col: bool,
+    #[serde(default = "yes_t")]
+    pub filter_button: bool,
+    /// Filter criteria by sheet column (as the sheet filter's `columns`).
+    #[serde(default)]
+    pub filter: BTreeMap<String, Json>,
+    #[serde(flatten)]
+    pub extra: Map<String, Json>,
+}
+
+impl Default for Table {
+    fn default() -> Self {
+        serde_json::from_value(serde_json::json!({ "name": "Table1", "range": { "r1": 0, "c1": 0, "r2": 0, "c2": 0 } })).expect("defaults")
+    }
+}
+
+impl Table {
+    /// The data rows (without header and total rows); None when there are none.
+    pub fn data(&self) -> Option<Rect> {
+        let r1 = self.range.r1 + self.header as u32;
+        let r2 = self.range.r2 as i64 - self.totals as i64;
+        (r2 >= r1 as i64).then(|| Rect::new(r1, self.range.c1, r2 as u32, self.range.c2))
+    }
+    pub fn header_row(&self) -> Option<u32> {
+        self.header.then_some(self.range.r1)
+    }
+    pub fn totals_row(&self) -> Option<u32> {
+        self.totals.then_some(self.range.r2)
+    }
+    /// The sheet column of a table column, by name (case-insensitive).
+    pub fn col_of(&self, name: &str) -> Option<u32> {
+        self.columns.iter().position(|c| c.name.eq_ignore_ascii_case(name)).map(|i| self.range.c1 + i as u32)
+    }
+}
+
+/// A slicer: a floating box of item buttons for a table column or a pivot field.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Slicer {
+    pub id: String,
+    pub name: String,
+    /// The table's name (for a table slicer).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub table: Option<String>,
+    /// The pivot table's id (for a pivot slicer).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pivot: Option<String>,
+    /// The table column or the pivot field (the source's header text).
+    pub field: String,
+    #[serde(default)]
+    pub caption: String,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    /// Button columns.
+    #[serde(default)]
+    pub columns: u32,
+    #[serde(default)]
+    pub style: String,
+    #[serde(flatten)]
+    pub extra: Map<String, Json>,
+}
+
 impl DataTable {
     pub fn results(&self) -> Option<Rect> {
         if self.range.r2 > self.range.r1 && self.range.c2 > self.range.c1 {
@@ -537,6 +663,21 @@ pub struct Sheet {
     pub scenarios: Vec<Scenario>,
     pub data_tables: Vec<DataTable>,
     pub protection: Option<SheetProtection>,
+    /// Formatted tables (list objects); their names are unique in the workbook.
+    pub tables: Vec<Table>,
+    /// Slicers: item buttons that filter a table column or a pivot field.
+    pub slicers: Vec<Slicer>,
+    /// Form controls, threaded comments, linked pictures, queries (and, on sheet 0, the
+    /// workbook's theme, cell styles and properties): see misc.rs.
+    pub misc: crate::misc::SheetMisc,
+    /// Page setup, print area, print titles and manual page breaks.
+    pub page: crate::pagesetup::PageSetup,
+    /// Cells show their formulas instead of their values.
+    pub show_formulas: bool,
+    /// Error-checking results the user chose to ignore.
+    pub ignored_errors: Vec<crate::audit::IgnoredError>,
+    /// The Solver model of this sheet.
+    pub solver: Option<crate::solver::SolverModel>,
 }
 
 pub const DEFAULT_COL_WIDTH: f64 = 72.0;
@@ -576,6 +717,13 @@ impl Sheet {
             scenarios: Vec::new(),
             data_tables: Vec::new(),
             protection: None,
+            tables: Vec::new(),
+            slicers: Vec::new(),
+            misc: Default::default(),
+            page: Default::default(),
+            show_formulas: false,
+            ignored_errors: Vec::new(),
+            solver: None,
         }
     }
 

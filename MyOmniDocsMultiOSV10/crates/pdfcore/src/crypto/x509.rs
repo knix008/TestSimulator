@@ -1,7 +1,7 @@
 //! X.509 certificates: self-signed creation, field extraction, signature checks.
 
 use super::der::{self, Tlv};
-use super::{hex, oids, sha1, spki_bits, spki_rsa, verify_signature, Hash, Identity, Rng};
+use super::{hex, oids, sha1, spki_bits, Hash, Identity, Rng};
 use rand_core::RngCore;
 use rsa::traits::PublicKeyParts;
 use rsa::{Pkcs1v15Sign, RsaPrivateKey};
@@ -181,11 +181,11 @@ pub fn cert_info(der_bytes: &[u8]) -> Result<CertInfo, String> {
 /// True when `issuer`'s public key verifies the signature on `cert`.
 pub fn cert_signed_by(cert: &[u8], issuer: &[u8]) -> bool {
     let (Ok(c), Ok(i)) = (parse_cert(cert), parse_cert(issuer)) else { return false };
-    let Ok(key) = spki_rsa(&i.spki) else { return false };
+    let Ok(key) = super::spki_key(&i.spki) else { return false };
     let Ok(alg_oid) = c.sig_alg.reader().expect(der::OID).and_then(|o| o.oid()) else { return false };
     // For plain rsaEncryption (rare in certificates) SHA-256 is assumed.
     let h = Hash::from_oid(&alg_oid).unwrap_or(Hash::Sha256);
-    verify_signature(&key, &c.sig_alg, h, &[c.tbs.raw], c.signature).unwrap_or(false)
+    super::verify_any(&key, &c.sig_alg, h, &[c.tbs.raw], c.signature).unwrap_or(false)
 }
 
 // ---------------------------------------------------------------- creation
@@ -214,6 +214,7 @@ pub(crate) fn sign_sha256(key: &RsaPrivateKey, data: &[u8]) -> Result<Vec<u8>, S
     key.sign(Pkcs1v15Sign::new::<Sha256>(), &hashed).map_err(|e| format!("RSA signature: {e}"))
 }
 
+#[cfg(test)]
 pub fn create_self_signed(
     cn: &str,
     org: &str,
@@ -222,6 +223,23 @@ pub fn create_self_signed(
     now_unix: i64,
     bits: usize,
     rng: &mut Rng,
+) -> Result<Identity, String> {
+    create_cert(cn, org, email, valid_days, now_unix, bits, rng, None, false)
+}
+
+/// A new key and certificate, signed by itself or by `issuer`; `ca` makes a certificate that may
+/// issue others.
+#[allow(clippy::too_many_arguments)]
+pub fn create_cert(
+    cn: &str,
+    org: &str,
+    email: &str,
+    valid_days: u32,
+    now_unix: i64,
+    bits: usize,
+    rng: &mut Rng,
+    issuer: Option<&Identity>,
+    ca: bool,
 ) -> Result<Identity, String> {
     if !(1024..=8192).contains(&bits) {
         return Err("key size must be between 1024 and 8192 bits".into());
@@ -247,9 +265,10 @@ pub fn create_self_signed(
     let ski = key_id(&der::parse_one(&spki)?);
 
     let mut exts = vec![
-        extension(EXT_BASIC_CONSTRAINTS, true, &der::seq(&[])),
-        // digitalSignature (bit 0) + nonRepudiation (bit 1): 6 unused bits.
-        extension(EXT_KEY_USAGE, true, &[der::BIT_STRING, 2, 6, 0xC0]),
+        extension(EXT_BASIC_CONSTRAINTS, true, &if ca { der::seq(&[&der::boolean(true)]) } else { der::seq(&[]) }),
+        // digitalSignature (bit 0) + nonRepudiation (bit 1): 6 unused bits; a CA also signs
+        // certificates and revocation lists (bits 5, 6).
+        extension(EXT_KEY_USAGE, true, &if ca { vec![der::BIT_STRING, 2, 1, 0xC6] } else { vec![der::BIT_STRING, 2, 6, 0xC0] }),
         extension(EXT_EXT_KEY_USAGE, false, &der::seq(&[&der::oid(EKU_DOCUMENT_SIGNING), &der::oid(EKU_EMAIL_PROTECTION)])),
         extension(EXT_SUBJECT_KEY_ID, false, &der::octets(&ski)),
     ];
@@ -259,17 +278,20 @@ pub fn create_self_signed(
     let ext_list = der::seq(&exts.iter().map(|v| v.as_slice()).collect::<Vec<_>>());
 
     let sig_alg = der::alg(oids::SHA256_RSA, Some(&der::null()));
+    let issuer_cert = issuer.map(|i| parse_cert(&i.cert)).transpose()?;
+    let issuer_name = issuer_cert.as_ref().map_or(name.clone(), |c| c.subject.raw.to_vec());
     let tbs = der::seq(&[
         &der::tlv(der::ctx(0), &der::small_int(2)),
         &der::uint(&serial),
         &sig_alg,
-        &name,
+        &issuer_name,
         &validity,
         &name,
         &spki,
         &der::tlv(der::ctx(3), &ext_list),
     ]);
-    let signature = sign_sha256(&key, &tbs)?;
+    let signature = sign_sha256(issuer.map_or(&key, |i| &i.key), &tbs)?;
     let cert = der::seq(&[&tbs, &sig_alg, &der::bit_string(&signature)]);
-    Ok(Identity { cert, chain: Vec::new(), key })
+    let chain = issuer.map(|i| std::iter::once(i.cert.clone()).chain(i.chain.iter().cloned()).collect()).unwrap_or_default();
+    Ok(Identity { cert, chain, key })
 }

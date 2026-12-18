@@ -485,6 +485,7 @@ pub fn draw(wb: &mut Workbook, si: usize, idx: usize) -> Result<Vec<Key>, String
         changed.push((si, rr, cc));
     }
     wb.doc.sheet_mut(si).pivots[idx].range = Some(area);
+    crate::chartx::sync_pivot(wb, si, idx);
     Ok(changed)
 }
 

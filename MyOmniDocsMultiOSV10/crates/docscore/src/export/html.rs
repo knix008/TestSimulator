@@ -34,6 +34,8 @@ table.horizontal td, table.horizontal th { border-bottom: 1px solid #8c8c8c; }
 table.outer { border: 1px solid #8c8c8c; }
 td > p:last-child, th > p:last-child { margin-bottom: 0; }
 hr.page-break { border: 0; border-top: 1px dashed #bbb; margin: 18pt 0; }
+hr.section-break:not(.page-break), hr.column-break { border: 0; margin: 0; height: 0; }
+hr.column-break { break-after: column; }
 img { max-width: 100%; }
 .shape { box-sizing: border-box; vertical-align: bottom; overflow: hidden; padding: 2pt 4pt; font-size: 10pt; line-height: 1.2; text-align: center; }
 .shape:not([data-shape="textbox"]):not([data-shape="line"]) { display: inline-flex !important; align-items: center; justify-content: center; }
@@ -45,7 +47,7 @@ img { max-width: 100%; }
 ins[data-author] { color: #2e7d32; } del[data-author] { color: #c62828; }
 span[data-comment] { background: #fff2b3; }
 ul.task-list { list-style: none; padding-left: 1.2em; }
-@media print { body { max-width: none; margin: 0; } hr.page-break { break-after: page; border: 0; margin: 0; } }
+@media print { body { max-width: none; margin: 0; } hr.page-break { break-after: page; border: 0; margin: 0; } .columns.fill { column-fill: auto; } }
 "#;
 
 pub struct Ctx<'a> {
@@ -62,12 +64,72 @@ impl<'a> Ctx<'a> {
     pub fn notes(doc: &'a Document) -> Self {
         Ctx { doc, paragraph_index: usize::MAX / 2 }
     }
+
+    /// Whether the section after the break whose (ending) section has `page` starts on the same page.
+    fn next_continuous(&self, page: &PageSetup) -> bool {
+        let mut found = false;
+        for block in &self.doc.blocks {
+            if let Block::SectionBreak { page: p } = block {
+                if found {
+                    return p.continuous;
+                }
+                found = std::ptr::eq(p, page);
+            }
+        }
+        found && self.doc.page.continuous
+    }
+}
+
+/// Where the section breaks are in a body's markup: (start of the <hr, its end).
+fn section_breaks(body: &str) -> Vec<(usize, usize)> {
+    let mut out = Vec::new();
+    let mut from = 0;
+    while let Some(at) = body[from..].find("section-break\" data-section=").map(|i| i + from) {
+        let start = body[..at].rfind("<hr").unwrap_or(at);
+        let end = body[at..].find('>').map(|e| at + e + 1).unwrap_or(body.len());
+        out.push((start, end));
+        from = end;
+    }
+    out
+}
+
+/// The sections that have columns in a column box (CSS columns: a column break ends a column; above a
+/// continuous section break the columns end even, as the editor lays them out).
+fn in_columns(doc: &Document, body: &str) -> String {
+    let sections: Vec<&PageSetup> = doc.blocks.iter().filter_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).chain(std::iter::once(&doc.page)).collect();
+    if sections.iter().all(|p| p.columns < 2) {
+        return body.to_string();
+    }
+    let mut out = String::with_capacity(body.len() + 128);
+    let mut at = 0;
+    let breaks = section_breaks(body);
+    for (i, page) in sections.iter().enumerate() {
+        let (end, next) = breaks.get(i).map(|&(s, e)| (s, e)).unwrap_or((body.len(), body.len()));
+        let part = &body[at.min(end)..end];
+        if page.columns > 1 && !part.trim().is_empty() {
+            let balance = sections.get(i + 1).is_some_and(|p| p.continuous);
+            out.push_str(&format!(
+                "<div class=\"columns{}\" style=\"column-count:{};column-gap:{}mm\">{part}</div>",
+                if balance { "" } else { " fill" },
+                page.columns,
+                util::round2(page.column_gap)
+            ));
+        } else {
+            out.push_str(part);
+        }
+        out.push_str(&body[end..next]);
+        at = next;
+    }
+    out
 }
 
 /// `standalone`: a whole page with <head>, styles and footnotes; else the body markup only.
 pub fn write(doc: &Document, standalone: bool) -> String {
     let mut ctx = Ctx { doc, paragraph_index: 0 };
     let mut body = blocks(&mut ctx, &doc.blocks);
+    if standalone {
+        body = in_columns(doc, &body);
+    }
     if !doc.footnotes.is_empty() || !doc.endnotes.is_empty() {
         body.push_str("<section class=\"footnotes\">");
         for (notes, endnote) in [(&doc.footnotes, false), (&doc.endnotes, true)] {
@@ -129,16 +191,13 @@ pub fn write(doc: &Document, standalone: bool) -> String {
             css.push_str(&format!("#section-{i} ~ * {{ page: s{i}; }}"));
         }
         let mut marked = String::with_capacity(body.len() + 32 * sections.len());
-        let mut rest = body.as_str();
-        let mut i = 0;
-        const MARK: &str = "<hr class=\"page-break section-break\"";
-        while let Some(at) = rest.find(MARK) {
-            i += 1;
-            marked.push_str(&rest[..at + MARK.len()]);
-            marked.push_str(&format!(" id=\"section-{i}\""));
-            rest = &rest[at + MARK.len()..];
+        let mut at = 0;
+        for (i, (start, _)) in section_breaks(&body).into_iter().enumerate() {
+            marked.push_str(&body[at..start + 3]);
+            marked.push_str(&format!(" id=\"section-{}\"", i + 1));
+            at = start + 3;
         }
-        marked.push_str(rest);
+        marked.push_str(&body[at..]);
         body = marked;
     }
     let header = if doc.header.is_empty() { String::new() } else { format!("<header class=\"doc-header\">{}</header>", blocks(&mut Ctx { doc, paragraph_index: usize::MAX / 4 }, &doc.header)) };
@@ -227,11 +286,14 @@ fn block_html(ctx: &mut Ctx, block: &Block) -> String {
         Block::Paragraph(p) => paragraph(ctx, p, false),
         Block::Table(t) => table(ctx, t),
         Block::PageBreak => "<hr class=\"page-break\">".into(),
+        // (The setup is the section's that ends here; a continuous break starts no page.)
         Block::SectionBreak { page } => format!(
-            "<hr class=\"page-break section-break\" data-section=\"{}\">",
+            "<hr class=\"{}section-break\" data-section=\"{}\">",
+            if ctx.next_continuous(page) { "" } else { "page-break " },
             html_escape(&serde_json::to_string(page).unwrap_or_default())
         ),
         Block::Rule => "<hr>".into(),
+        Block::ColumnBreak => "<hr class=\"column-break\">".into(),
         Block::Toc { levels, label } => {
             let label_attr = if label.is_empty() { String::new() } else { format!(" data-label=\"{}\"", html_escape(label)) };
             let mut out = format!("<div class=\"toc\" data-toc=\"1\" data-levels=\"{levels}\"{label_attr}>");
@@ -432,7 +494,10 @@ pub fn image_html(image: &Image) -> String {
         }
         data.push_str(&format!(" data-x=\"{}\" data-y=\"{}\" data-dist=\"{}\"", util::round2(image.x), util::round2(image.y), util::round2(image.dist)));
     }
-    let caption = if image.caption.is_empty() { String::new() } else { format!(" data-caption=\"{}\"", html_escape(&image.caption)) };
+    let mut caption = if image.caption.is_empty() { String::new() } else { format!(" data-caption=\"{}\"", html_escape(&image.caption)) };
+    if let Some(g) = &image.graphic {
+        caption.push_str(&format!(" data-graphic=\"{}\" data-graphic-data=\"{}\"", html_escape(&g.kind), html_escape(&g.data.to_string())));
+    }
     format!("<img src=\"{}\" alt=\"{}\" style=\"{style}\"{data}{caption}>", html_escape(&image.src), html_escape(&image.alt))
 }
 
@@ -479,8 +544,10 @@ pub fn shape_html(shape: &Shape) -> String {
     let (place_style, place_data) = place_html(&shape.place);
     let stroke = if shape.stroke.is_empty() { "#404040" } else { shape.stroke.as_str() };
     let outline = crate::shapes::background(&shape.kind, shape.width, shape.height, &shape.fill, stroke, shape.stroke_width);
+    // Linked text boxes: the box's name and the box its text goes on in.
+    let link = [("data-name", &shape.name), ("data-next", &shape.next)].iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!(" {k}=\"{}\"", html_escape(v))).collect::<String>();
     format!(
-        "<span class=\"shape\" data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\" data-fill=\"{}\" data-stroke=\"{}\" data-sw=\"{}\" data-float=\"{}\"{place_data} style=\"display:inline-block;width:{}pt;height:{}pt;background:{};border:{}pt solid {};{}{place_style}\">{}</span>",
+        "<span class=\"shape\" data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\" data-fill=\"{}\" data-stroke=\"{}\" data-sw=\"{}\" data-float=\"{}\"{place_data}{link} style=\"display:inline-block;width:{}pt;height:{}pt;background:{};border:{}pt solid {};{}{place_style}\">{}</span>",
         html_escape(&shape.kind),
         shape.width,
         shape.height,

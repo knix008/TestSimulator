@@ -2,7 +2,7 @@
 //! shapes, pictures, tables, charts, lines, groups, notes, transitions and animations.
 
 use super::dml::{self, Media, Rels, TextCtx};
-use super::{anim, chart, Variant, NS_A, NS_P, NS_R};
+use super::{anim, chart, diagram, Variant, NS_A, NS_P, NS_R};
 use crate::layouts;
 use crate::model::*;
 use crate::util::{self, esc, pt_to_emu, Result, ZipOut};
@@ -51,6 +51,37 @@ struct Package {
     media: Media,
     charts: Vec<String>,
     table_styles: BTreeMap<String, String>,
+    diagrams: Vec<diagram::Parts>,
+    /// Sound and video clips (ppt/media/mediaN.ext).
+    clips: Vec<(String, Vec<u8>)>,
+    /// Comment parts and the people who wrote them (name, initials).
+    comments: Vec<String>,
+    authors: Vec<(String, String)>,
+    /// Slide ids in order (links to slides).
+    slide_ids: Vec<String>,
+}
+
+/// A 1×1 dark picture: the poster frame of a clip without one.
+const BLANK_POSTER: &str = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
+const NS_P14: &str = "http://schemas.microsoft.com/office/powerpoint/2010/main";
+const OWN_EXT: &str = "urn:myomnidocs:slide";
+
+/// The show action of a link inside the presentation ("#next", "#slide=ID", …).
+fn internal_jump(link: &str, out: &mut SlideOut, pkg: &Package) -> Option<String> {
+    let jump = |j: &str| Some(format!(r#"<a:hlinkClick r:id="" action="ppaction://hlinkshowjump?jump={j}"/>"#));
+    match link {
+        "#next" => jump("nextslide"),
+        "#prev" => jump("previousslide"),
+        "#first" => jump("firstslide"),
+        "#last" => jump("lastslide"),
+        "#end" => jump("endshow"),
+        _ => {
+            let id = link.strip_prefix("#slide=")?;
+            let n = pkg.slide_ids.iter().position(|s| s == id)? + 1;
+            let rid = out.rels.add("slide", &format!("../slides/slide{n}.xml"), false);
+            Some(format!(r#"<a:hlinkClick r:id="{rid}" action="ppaction://hlinksldjump"/>"#))
+        }
+    }
 }
 
 struct SlideOut<'a> {
@@ -68,13 +99,20 @@ impl SlideOut<'_> {
     }
 }
 
-fn nv_props(id: u32, el: &El, default_name: &str, out: &mut SlideOut) -> String {
+fn nv_props(id: u32, el: &El, default_name: &str, out: &mut SlideOut, pkg: &Package) -> String {
     let name = if el.name.is_empty() { format!("{default_name} {}", id - 1) } else { el.name.clone() };
     let mut s = format!(r#"<p:cNvPr id="{id}" name="{}""#, esc(&name));
     if !el.alt.is_empty() {
         let _ = write!(s, r#" descr="{}""#, esc(&el.alt));
     }
-    match el.link.as_deref().filter(|l| !l.is_empty()) {
+    let link = el.zoom.as_ref().map(|z| format!("#slide={z}")).or_else(|| el.link.clone());
+    match link.as_deref().filter(|l| !l.is_empty()) {
+        Some(link) if link.starts_with('#') => match internal_jump(link, out, pkg) {
+            Some(h) => {
+                let _ = write!(s, ">{h}</p:cNvPr>");
+            }
+            None => s.push_str("/>"),
+        },
         Some(link) => {
             let rid = out.rels.add("hyperlink", link, true);
             let _ = write!(s, r#"><a:hlinkClick r:id="{rid}"/></p:cNvPr>"#);
@@ -88,7 +126,7 @@ fn shape_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg: 
     let id = out.id();
     out.spids.push((el.id.clone(), id, el.text.as_ref().map_or(0, |t| t.paragraphs.len()), el.text.is_some()));
     let mut s = String::from("<p:sp><p:nvSpPr>");
-    s.push_str(&nv_props(id, el, if el.kind == "text" { "TextBox" } else { "Shape" }, out));
+    s.push_str(&nv_props(id, el, if el.kind == "text" { "TextBox" } else { "Shape" }, out, pkg));
     let txbox = el.kind == "text" && ph.is_none();
     s.push_str(if txbox { r#"<p:cNvSpPr txBox="1"/>"# } else if ph.is_some() { r#"<p:cNvSpPr><a:spLocks noGrp="1"/></p:cNvSpPr>"# } else { "<p:cNvSpPr/>" });
     match ph {
@@ -125,7 +163,7 @@ fn picture_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg
     out.spids.push((el.id.clone(), id, 0, false));
     let rid = out.rels.add("image", &format!("../media/{}", part.rsplit('/').next().unwrap_or("")), false);
     let mut s = String::from("<p:pic><p:nvPicPr>");
-    s.push_str(&nv_props(id, el, "Picture", out));
+    s.push_str(&nv_props(id, el, "Picture", out, pkg));
     s.push_str(r#"<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr>"#);
     match ph {
         Some((t, idx)) => {
@@ -156,11 +194,11 @@ fn picture_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg
     s
 }
 
-fn line_xml(el: &El, out: &mut SlideOut) -> String {
+fn line_xml(el: &El, out: &mut SlideOut, pkg: &Package) -> String {
     let id = out.id();
     out.spids.push((el.id.clone(), id, 0, false));
     let mut s = String::from("<p:cxnSp><p:nvCxnSpPr>");
-    s.push_str(&nv_props(id, el, "Connector", out));
+    s.push_str(&nv_props(id, el, "Connector", out, pkg));
     s.push_str("<p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr>");
     s.push_str(&dml::xfrm("a:xfrm", el));
     let shape = el.shape.as_deref().filter(|s| s.contains("Connector") || *s == "line").unwrap_or("line");
@@ -177,9 +215,9 @@ fn line_xml(el: &El, out: &mut SlideOut) -> String {
     s
 }
 
-fn frame_head(el: &El, id: u32, default_name: &str, out: &mut SlideOut) -> String {
+fn frame_head(el: &El, id: u32, default_name: &str, out: &mut SlideOut, pkg: &Package) -> String {
     let mut s = String::from("<p:graphicFrame><p:nvGraphicFramePr>");
-    s.push_str(&nv_props(id, el, default_name, out));
+    s.push_str(&nv_props(id, el, default_name, out, pkg));
     s.push_str(r#"<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp="1"/></p:cNvGraphicFramePr><p:nvPr/></p:nvGraphicFramePr>"#);
     let _ = write!(s, r#"<p:xfrm><a:off x="{}" y="{}"/><a:ext cx="{}" cy="{}"/></p:xfrm>"#, pt_to_emu(el.x), pt_to_emu(el.y), pt_to_emu(el.w), pt_to_emu(el.h));
     s
@@ -192,7 +230,7 @@ fn chart_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     pkg.charts.push(chart::write(&c, &out.pres.theme));
     let n = pkg.charts.len();
     let rid = out.rels.add("chart", &format!("../charts/chart{n}.xml"), false);
-    let mut s = frame_head(el, id, "Chart", out);
+    let mut s = frame_head(el, id, "Chart", out, pkg);
     let _ = write!(s, r#"<a:graphic><a:graphicData uri="{}"><c:chart xmlns:c="{}" r:id="{rid}"/></a:graphicData></a:graphic></p:graphicFrame>"#, super::NS_C, super::NS_C);
     s
 }
@@ -270,7 +308,7 @@ fn table_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     }
     let (style_id, style_name) = table_style_id(if t.style.is_empty() { "medium2-accent1" } else { &t.style });
     pkg.table_styles.entry(style_id.clone()).or_insert_with(|| table_style_def(&style_id, &style_name));
-    let mut s = frame_head(el, id, "Table", out);
+    let mut s = frame_head(el, id, "Table", out, pkg);
     let flag = |b: bool, n: &str| if b { format!(r#" {n}="1""#) } else { String::new() };
     let _ = write!(
         s,
@@ -359,7 +397,7 @@ fn group_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
         y1 = y1.max(c.y + c.h);
     }
     let mut s = String::from("<p:grpSp><p:nvGrpSpPr>");
-    s.push_str(&nv_props(id, el, "Group", out));
+    s.push_str(&nv_props(id, el, "Group", out, pkg));
     let (ox, oy, cx, cy) = (pt_to_emu(x0), pt_to_emu(y0), pt_to_emu(x1 - x0), pt_to_emu(y1 - y0));
     let _ = write!(s, r#"<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr><p:grpSpPr><a:xfrm><a:off x="{ox}" y="{oy}"/><a:ext cx="{cx}" cy="{cy}"/><a:chOff x="{ox}" y="{oy}"/><a:chExt cx="{cx}" cy="{cy}"/></a:xfrm></p:grpSpPr>"#);
     for c in &el.children {
@@ -369,12 +407,152 @@ fn group_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     s
 }
 
+/// A diagram: a frame pointing at its data, layout, style, colour and drawing parts.
+fn diagram_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
+    if el.diagram.is_none() {
+        return group_xml(el, out, pkg);
+    }
+    let id = out.id();
+    out.spids.push((el.id.clone(), id, 0, false));
+    let n = pkg.diagrams.len() + 1;
+    let dm = out.rels.add("diagramData", &format!("../diagrams/data{n}.xml"), false);
+    let lo = out.rels.add("diagramLayout", &format!("../diagrams/layout{n}.xml"), false);
+    let qs = out.rels.add("diagramQuickStyle", &format!("../diagrams/quickStyle{n}.xml"), false);
+    let cs = out.rels.add("diagramColors", &format!("../diagrams/colors{n}.xml"), false);
+    let dr = out.rels.add(diagram::REL_DRAWING, &format!("../diagrams/drawing{n}.xml"), false);
+    pkg.diagrams.push(diagram::write(el, &out.pres.theme, &dr, n as u32 * 16));
+    let mut s = frame_head(el, id, "Diagram", out, pkg);
+    let _ = write!(s, r#"<a:graphic><a:graphicData uri="{}"><dgm:relIds xmlns:dgm="{}" r:dm="{dm}" r:lo="{lo}" r:qs="{qs}" r:cs="{cs}"/></a:graphicData></a:graphic></p:graphicFrame>"#, diagram::NS_DGM, diagram::NS_DGM);
+    s
+}
+
+/// The file extension of a clip's type.
+fn clip_extension(mime: &str, kind: &str) -> &'static str {
+    match mime {
+        "video/mp4" => "mp4",
+        "video/webm" => "webm",
+        "video/ogg" => "ogv",
+        "video/quicktime" => "mov",
+        "video/x-msvideo" => "avi",
+        "video/x-ms-wmv" => "wmv",
+        "audio/mpeg" | "audio/mp3" => "mp3",
+        "audio/wav" | "audio/x-wav" | "audio/wave" => "wav",
+        "audio/ogg" => "ogg",
+        "audio/mp4" | "audio/x-m4a" | "audio/aac" => "m4a",
+        "audio/webm" => "weba",
+        "audio/flac" => "flac",
+        "audio/x-ms-wma" => "wma",
+        _ if kind == "audio" => "mp3",
+        _ => "mp4",
+    }
+}
+
+/// Sound or video: a picture (the poster) that plays its clip.
+fn media_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
+    let info = el.media.clone().unwrap_or_default();
+    let Some((mime, bytes)) = el.src.as_deref().and_then(util::parse_data_url) else {
+        return shape_xml(&El { kind: "shape".into(), src: None, media: None, ..el.clone() }, None, out, pkg);
+    };
+    let kind = if info.kind == "audio" || mime.starts_with("audio/") { "audio" } else { "video" };
+    let mime = if info.mime.is_empty() { mime } else { info.mime.clone() };
+    let name = format!("ppt/media/media{}.{}", pkg.clips.len() + 1, clip_extension(&mime, kind));
+    let file = name.rsplit('/').next().unwrap_or("").to_string();
+    pkg.clips.push((name, bytes));
+    let link = out.rels.add(kind, &format!("../media/{file}"), false);
+    let embed = out.rels.add("http://schemas.microsoft.com/office/2007/relationships/media", &format!("../media/{file}"), false);
+    let poster = info.poster.clone().unwrap_or_else(|| BLANK_POSTER.to_string());
+    let part = pkg.media.add(&poster).or_else(|| pkg.media.add(BLANK_POSTER)).unwrap_or_default();
+    let rid = out.rels.add("image", &format!("../media/{}", part.rsplit('/').next().unwrap_or("")), false);
+    let id = out.id();
+    out.spids.push((el.id.clone(), id, 0, false));
+    let mut s = String::from("<p:pic><p:nvPicPr>");
+    let mut named = el.clone();
+    named.link = None;
+    let nv = nv_props(id, &named, if kind == "audio" { "Audio" } else { "Video" }, out, pkg);
+    // Clicking the picture plays the clip.
+    s.push_str(&nv.replacen("/>", r#"><a:hlinkClick r:id="" action="ppaction://media"/></p:cNvPr>"#, 1));
+    let _ = write!(
+        s,
+        r#"<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr><a:{kind}File r:link="{link}"/><p:extLst><p:ext uri="{{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}}"><p14:media xmlns:p14="{NS_P14}" r:embed="{embed}"/></p:ext><p:ext uri="{OWN_EXT}"><o:media xmlns:o="{OWN_EXT}" mime="{}" autoplay="{}" loop="{}"/></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>"#,
+        esc(&mime),
+        info.autoplay as u8,
+        info.looping as u8
+    );
+    s.push_str(&dml::xfrm("a:xfrm", el));
+    s.push_str(r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#);
+    s
+}
+
+/// An equation: the formula (other programs edit it) with its TeX as plain text for older readers.
+fn math_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
+    let m = el.math.clone().unwrap_or_default();
+    let size = if m.size > 0.0 { m.size } else { 28.0 };
+    let color = if m.color.is_empty() { out.pres.theme.colors.dk1.clone() } else { m.color.clone() };
+    let mut plain = el.clone();
+    plain.kind = "text".into();
+    plain.math = None;
+    let mut p = layouts::plain_para(&out.pres.theme, &m.latex, size, false, "center");
+    if let Some(r) = p.runs.first_mut() {
+        r.color = color.clone();
+    }
+    plain.text = Some(TextBody { v_align: "middle".into(), paragraphs: vec![p], ..Default::default() });
+    let fallback = shape_xml(&plain, None, out, pkg);
+    // The formula's runs carry the slide's text properties.
+    let mut omml = docscore::math::to_omml(&m.latex);
+    let props = format!(r#"<a:rPr lang="en-US" i="1" sz="{}"><a:solidFill><a:srgbClr val="{}"/></a:solidFill></a:rPr>"#, (size * 100.0).round() as i64, util::ooxml_color(&color));
+    while let Some(a) = omml.find("<w:rPr>") {
+        let Some(b) = omml[a..].find("</w:rPr>") else { break };
+        omml.replace_range(a..a + b + "</w:rPr>".len(), &props);
+    }
+    let para = format!(r#"<a:p><a:pPr algn="ctr"/><a14:m><m:oMathPara xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math"><m:oMathParaPr><m:jc m:val="centerGroup"/></m:oMathParaPr><m:oMath>{omml}</m:oMath></m:oMathPara></a14:m><a:endParaRPr lang="en-US"/></a:p>"#);
+    // The rich branch: the same shape with the formula as its paragraph.
+    let choice = match (fallback.find("<p:txBody>"), fallback.rfind("</p:txBody>")) {
+        (Some(a), Some(b)) => {
+            let head = &fallback[a..b];
+            let body_start = head.find("<a:p>").or_else(|| head.find("<a:p ")).map(|i| a + i).unwrap_or(b);
+            format!("{}{para}{}", &fallback[..body_start], &fallback[b..])
+        }
+        _ => fallback.clone(),
+    };
+    format!(
+        r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:a14="http://schemas.microsoft.com/office/drawing/2010/main" Requires="a14">{choice}</mc:Choice><mc:Fallback>{fallback}</mc:Fallback></mc:AlternateContent>"#
+    )
+}
+
+/// A zoom: a framed box that goes to its slide in the show.
+fn zoom_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
+    let target = el.zoom.clone().unwrap_or_default();
+    let n = pkg.slide_ids.iter().position(|s| *s == target).map_or(0, |i| i + 1);
+    let mut z = el.clone();
+    z.kind = "shape".into();
+    if z.shape.is_none() {
+        z.shape = Some("rect".into());
+    }
+    if z.fill.is_none() {
+        z.fill = Some(Fill::solid(&out.pres.theme.colors.lt2));
+    }
+    if z.line.is_none() {
+        z.line = Some(Line { color: out.pres.theme.colors.accent1.clone(), width: 1.5, ..Default::default() });
+    }
+    let mut p = layouts::plain_para(&out.pres.theme, &format!("{n}"), 20.0, false, "center");
+    if let Some(r) = p.runs.first_mut() {
+        r.color = out.pres.theme.colors.dk2.clone();
+    }
+    z.text = Some(TextBody { v_align: "middle".into(), paragraphs: vec![p], ..Default::default() });
+    let s = shape_xml(&z, None, out, pkg);
+    s.replacen("<p:nvPr/>", &format!(r#"<p:nvPr><p:extLst><p:ext uri="{OWN_EXT}"><o:zoom xmlns:o="{OWN_EXT}"/></p:ext></p:extLst></p:nvPr>"#), 1)
+}
+
 fn element_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg: &mut Package) -> String {
     match el.kind.as_str() {
+        "diagram" => diagram_xml(el, out, pkg),
+        "media" => media_xml(el, out, pkg),
+        "math" => math_xml(el, out, pkg),
+        "zoom" => zoom_xml(el, out, pkg),
         "image" => picture_xml(el, ph, out, pkg),
         "table" => table_xml(el, out, pkg),
         "chart" => chart_xml(el, out, pkg),
-        "line" => line_xml(el, out),
+        "line" => line_xml(el, out, pkg),
         "group" => group_xml(el, out, pkg),
         _ => shape_xml(el, ph, out, pkg),
     }
@@ -391,6 +569,12 @@ fn tree_head() -> &'static str {
 fn transition_xml(t: &Transition) -> String {
     if t.kind.is_empty() || t.kind == "none" && t.advance_after.is_none() && t.advance_on_click {
         return String::new();
+    }
+    if t.kind == "morph" {
+        // Morph for readers that know it, a fade for the rest.
+        let fade = transition_xml(&Transition { kind: "fade".into(), ..t.clone() });
+        let morph = fade.replace("<p:fade/>", r#"<p159:morph option="byObject"/>"#);
+        return format!(r#"<mc:AlternateContent xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006"><mc:Choice xmlns:p159="http://schemas.microsoft.com/office/powerpoint/2015/09/main" Requires="p159">{morph}</mc:Choice><mc:Fallback>{fade}</mc:Fallback></mc:AlternateContent>"#);
     }
     let spd = if t.duration <= 0.5 {
         "fast"
@@ -423,7 +607,7 @@ fn transition_xml(t: &Transition) -> String {
     };
     match t.kind.as_str() {
         "none" => {}
-        "fade" | "reveal" | "morph" => s.push_str("<p:fade/>"),
+        "fade" | "reveal" => s.push_str("<p:fade/>"),
         "push" => {
             let _ = write!(s, r#"<p:push dir="{}"/>"#, toward(&t.dir));
         }
@@ -452,7 +636,7 @@ fn transition_xml(t: &Transition) -> String {
 fn slide_xml(pres: &Pres, slide: &Slide, layout_index: usize, notes_n: Option<usize>, pkg: &mut Package) -> (String, String) {
     let mut out = SlideOut { pres, rels: Rels::default(), next_id: 1, fields: 0, spids: Vec::new() };
     out.rels.add("slideLayout", &format!("../slideLayouts/slideLayout{}.xml", layout_index + 1), false);
-    let mut s = format!(r#"{XML_HEAD}<p:sld {}{}><p:cSld>"#, ns(), if slide.hidden { r#" show="0""# } else { "" });
+    let mut s = format!(r#"{XML_HEAD}<p:sld {}{}{}><p:cSld>"#, ns(), if slide.hidden { r#" show="0""# } else { "" }, if slide.hide_master { r#" showMasterSp="0""# } else { "" });
     if let Some(bg) = &slide.background {
         s.push_str(&background_xml(bg, &mut out.rels, &mut pkg.media));
     }
@@ -478,7 +662,7 @@ fn slide_xml(pres: &Pres, slide: &Slide, layout_index: usize, notes_n: Option<us
         el.walk(&mut |e| {
             if let Some((_, spid, paras, has_text)) = out.spids.iter().find(|s| s.0 == e.id) {
                 for a in &e.anim {
-                    targets.push(anim::Target { spid: *spid, anim: a, paragraphs: *paras, has_text: *has_text });
+                    targets.push(anim::Target { spid: *spid, anim: a, paragraphs: *paras, has_text: *has_text, slide: (pres.width, pres.height) });
                 }
             }
         });
@@ -488,7 +672,30 @@ fn slide_xml(pres: &Pres, slide: &Slide, layout_index: usize, notes_n: Option<us
     if let Some(n) = notes_n {
         out.rels.add("notesSlide", &format!("../notesSlides/notesSlide{n}.xml"), false);
     }
+    if !slide.comments.is_empty() {
+        pkg.comments.push(comments_xml(&slide.comments, &mut pkg.authors));
+        out.rels.add("comments", &format!("../comments/comment{}.xml", pkg.comments.len()), false);
+    }
     (s, out.rels.xml())
+}
+
+/// A slide's comments (positions in eighths of a point) and their authors' entries.
+fn comments_xml(list: &[Comment], authors: &mut Vec<(String, String)>) -> String {
+    let mut s = format!(r#"{XML_HEAD}<p:cmLst {}>"#, ns());
+    for (i, c) in list.iter().enumerate() {
+        let initials = if c.initials.is_empty() { c.author.chars().filter(|c| !c.is_whitespace()).take(2).collect() } else { c.initials.clone() };
+        let a = match authors.iter().position(|a| a.0 == c.author) {
+            Some(a) => a,
+            None => {
+                authors.push((c.author.clone(), initials));
+                authors.len() - 1
+            }
+        };
+        let dt = if c.date.len() >= 19 { c.date[..19].to_string() } else { "2000-01-01T00:00:00".into() };
+        let _ = write!(s, r#"<p:cm authorId="{a}" dt="{}" idx="{}"><p:pos x="{}" y="{}"/><p:text>{}</p:text></p:cm>"#, esc(&dt), i + 1, (c.x * 8.0).round() as i64, (c.y * 8.0).round() as i64, esc(&c.text));
+    }
+    s.push_str("</p:cmLst>");
+    s
 }
 
 // ───────────────────────── theme, master, layouts
@@ -610,16 +817,25 @@ fn footer_shapes(pres: &Pres, start_id: u32) -> String {
     s
 }
 
-fn master_xml(pres: &Pres, rels: &mut Rels, media: &mut Media) -> String {
+fn master_xml(pres: &Pres, pkg: &mut Package) -> (String, String) {
     let theme = &pres.theme;
+    let mut out = SlideOut { pres, rels: Rels::default(), next_id: 20, fields: 0, spids: Vec::new() };
+    for i in 0..9 {
+        out.rels.add("slideLayout", &format!("../slideLayouts/slideLayout{}.xml", i + 1), false);
+    }
+    out.rels.add("theme", "../theme/theme1.xml", false);
     let mut s = format!(r#"{XML_HEAD}<p:sldMaster {}><p:cSld>"#, ns());
-    s.push_str(&background_xml(&theme.background, rels, media));
+    s.push_str(&background_xml(&theme.background, &mut out.rels, &mut pkg.media));
     s.push_str("<p:spTree>");
     s.push_str(tree_head());
     let phs = layouts::placeholders("titleContent", pres.width, pres.height, theme, "en", true);
     s.push_str(&ph_shape(2, "Title Placeholder 1", (Some("title"), 0), &phs[0], "Click to edit the title style"));
     s.push_str(&ph_shape(3, "Text Placeholder 2", (Some("body"), 1), &phs[1], "Click to edit the text styles"));
     s.push_str(&footer_shapes(pres, 4));
+    // The master's own drawing, behind every slide that shows it.
+    for el in pres.master.iter().flat_map(|m| m.elements.iter()) {
+        s.push_str(&element_xml(el, None, &mut out, pkg));
+    }
     s.push_str("</p:spTree></p:cSld>");
     s.push_str(clr_map(theme.dark));
     s.push_str("<p:sldLayoutIdLst>");
@@ -635,7 +851,7 @@ fn master_xml(pres: &Pres, rels: &mut Rels, media: &mut Media) -> String {
     s.push_str("</p:bodyStyle><p:otherStyle><a:defPPr><a:defRPr lang=\"en-US\"/></a:defPPr>");
     s.push_str(&default_levels(18.0));
     s.push_str("</p:otherStyle></p:txStyles></p:sldMaster>");
-    s
+    (s, out.rels.xml())
 }
 
 fn layout_xml(pres: &Pres, layout: &str, ooxml_type: &str) -> String {
@@ -761,12 +977,69 @@ fn presentation_xml(pres: &Pres, has_notes: bool, slide_rel_start: usize, notes_
     let _ = write!(s, r#"<p:sldSz cx="{}" cy="{}"/><p:notesSz cx="6858000" cy="9144000"/>"#, pt_to_emu(pres.width.max(72.0)), pt_to_emu(pres.height.max(72.0)));
     s.push_str(r#"<p:defaultTextStyle><a:defPPr><a:defRPr lang="en-US"/></a:defPPr>"#);
     s.push_str(&default_levels(18.0));
-    s.push_str("</p:defaultTextStyle></p:presentation>");
+    s.push_str("</p:defaultTextStyle>");
+    // Sections.
+    let mut secs: Vec<&Section> = pres.sections.iter().filter(|x| x.start < pres.slides.len()).collect();
+    secs.sort_by_key(|x| x.start);
+    secs.dedup_by_key(|x| x.start);
+    if !secs.is_empty() {
+        let _ = write!(s, r#"<p:extLst><p:ext uri="{{521415D9-36F7-43E2-AB2F-B90AF26B5E84}}"><p14:sectionLst xmlns:p14="{NS_P14}">"#);
+        // Slides before the first section belong to an unnamed one.
+        let mut list: Vec<(String, usize)> = secs.iter().map(|x| (x.name.clone(), x.start)).collect();
+        if list[0].1 > 0 {
+            list.insert(0, (String::new(), 0));
+        }
+        for (k, (name, start)) in list.iter().enumerate() {
+            let end = list.get(k + 1).map_or(pres.slides.len(), |n| n.1);
+            let _ = write!(s, r#"<p14:section name="{}" id="{{5EC71000-0000-4000-8000-{:012X}}}"><p14:sldIdLst>"#, esc(name), k + 1);
+            for i in *start..end {
+                let _ = write!(s, r#"<p14:sldId id="{}"/>"#, 256 + i);
+            }
+            s.push_str("</p14:sldIdLst></p14:section>");
+        }
+        s.push_str("</p14:sectionLst></p:ext></p:extLst>");
+    }
+    s.push_str("</p:presentation>");
     s
 }
 
+/// How the show runs.
+fn pres_props_xml(pres: &Pres) -> String {
+    match &pres.show {
+        Some(show) => format!(
+            r#"{XML_HEAD}<p:presentationPr {}><p:showPr{}{}><p:present/><p:sldAll/></p:showPr></p:presentationPr>"#,
+            ns(),
+            if show.looping { r#" loop="1""# } else { "" },
+            if show.use_timings { "" } else { r#" useTimings="0""# }
+        ),
+        None => format!(r#"{XML_HEAD}<p:presentationPr {}/>"#, ns()),
+    }
+}
+
+/// The editor's view: the drawing guides (in eighths of a point).
+fn view_props_xml(pres: &Pres) -> String {
+    let mut guides = String::new();
+    if !pres.guides.is_empty() {
+        guides.push_str(r#"<p:slideViewPr><p:cSldViewPr><p:cViewPr varScale="1"><p:scale><a:sx n="100" d="100"/><a:sy n="100" d="100"/></p:scale><p:origin x="0" y="0"/></p:cViewPr><p:guideLst>"#);
+        for g in &pres.guides {
+            let _ = write!(guides, r#"<p:guide{} pos="{}"/>"#, if g.dir == "h" { r#" orient="horz""# } else { "" }, (g.pos * 8.0).round() as i64);
+        }
+        guides.push_str("</p:guideLst></p:cSldViewPr></p:slideViewPr>");
+    }
+    format!(r#"{XML_HEAD}<p:viewPr {}><p:normalViewPr><p:restoredLeft sz="15620"/><p:restoredTop sz="94660"/></p:normalViewPr>{guides}<p:gridSpacing cx="76200" cy="76200"/></p:viewPr>"#, ns())
+}
+
 pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
-    let mut pkg = Package { media: Media::default(), charts: Vec::new(), table_styles: BTreeMap::new() };
+    let mut pkg = Package {
+        media: Media::default(),
+        charts: Vec::new(),
+        table_styles: BTreeMap::new(),
+        diagrams: Vec::new(),
+        clips: Vec::new(),
+        comments: Vec::new(),
+        authors: Vec::new(),
+        slide_ids: pres.slides.iter().map(|s| s.id.clone()).collect(),
+    };
     let mut zip = ZipOut::new();
     let n = pres.slides.len();
     let has_notes = pres.slides.iter().any(|s| !s.notes.trim().is_empty());
@@ -786,12 +1059,7 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
     }
 
     // Master and layouts.
-    let mut master_rels = Rels::default();
-    for i in 0..9 {
-        master_rels.add("slideLayout", &format!("../slideLayouts/slideLayout{}.xml", i + 1), false);
-    }
-    master_rels.add("theme", "../theme/theme1.xml", false);
-    let master = master_xml(pres, &mut master_rels, &mut pkg.media);
+    let (master, master_rels) = master_xml(pres, &mut pkg);
 
     // presentation.xml.rels: master, slides, notes master, props, theme, table styles.
     let mut pres_rels = Rels::default();
@@ -810,6 +1078,9 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
     pres_rels.add("viewProps", "viewProps.xml", false);
     pres_rels.add("theme", "theme/theme1.xml", false);
     pres_rels.add("tableStyles", "tableStyles.xml", false);
+    if !pkg.authors.is_empty() {
+        pres_rels.add("commentAuthors", "commentAuthors.xml", false);
+    }
 
     // Content types.
     let main = match variant {
@@ -818,7 +1089,7 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
         Variant::Ppsx => "application/vnd.openxmlformats-officedocument.presentationml.slideshow.main+xml",
     };
     let mut ct = format!(r#"{XML_HEAD}<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/>"#);
-    let mut exts: Vec<&str> = pkg.media.files.iter().map(|(name, _)| name.rsplit('.').next().unwrap_or("bin")).collect();
+    let mut exts: Vec<&str> = pkg.media.files.iter().chain(pkg.clips.iter()).map(|(name, _)| name.rsplit('.').next().unwrap_or("bin")).collect();
     exts.sort_unstable();
     exts.dedup();
     for ext in exts {
@@ -832,6 +1103,19 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
             "tiff" => "image/tiff",
             "wmf" => "image/x-wmf",
             "emf" => "image/x-emf",
+            "mp4" => "video/mp4",
+            "webm" => "video/webm",
+            "ogv" => "video/ogg",
+            "mov" => "video/quicktime",
+            "avi" => "video/x-msvideo",
+            "wmv" => "video/x-ms-wmv",
+            "mp3" => "audio/mpeg",
+            "wav" => "audio/wav",
+            "ogg" => "audio/ogg",
+            "m4a" => "audio/mp4",
+            "weba" => "audio/webm",
+            "flac" => "audio/flac",
+            "wma" => "audio/x-ms-wma",
             _ => "application/octet-stream",
         };
         let _ = write!(ct, r#"<Default Extension="{ext}" ContentType="{mime}"/>"#);
@@ -862,6 +1146,20 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
     for i in 0..pkg.charts.len() {
         over(&mut ct, &format!("ppt/charts/chart{}.xml", i + 1), "application/vnd.openxmlformats-officedocument.drawingml.chart+xml");
     }
+    let dml_ct = "application/vnd.openxmlformats-officedocument.drawingml";
+    for i in 1..=pkg.diagrams.len() {
+        over(&mut ct, &format!("ppt/diagrams/data{i}.xml"), &format!("{dml_ct}.diagramData+xml"));
+        over(&mut ct, &format!("ppt/diagrams/layout{i}.xml"), &format!("{dml_ct}.diagramLayout+xml"));
+        over(&mut ct, &format!("ppt/diagrams/quickStyle{i}.xml"), &format!("{dml_ct}.diagramStyle+xml"));
+        over(&mut ct, &format!("ppt/diagrams/colors{i}.xml"), &format!("{dml_ct}.diagramColors+xml"));
+        over(&mut ct, &format!("ppt/diagrams/drawing{i}.xml"), "application/vnd.ms-office.drawingml.diagramDrawing+xml");
+    }
+    for i in 1..=pkg.comments.len() {
+        over(&mut ct, &format!("ppt/comments/comment{i}.xml"), &format!("{pml}.comments+xml"));
+    }
+    if !pkg.authors.is_empty() {
+        over(&mut ct, "ppt/commentAuthors.xml", &format!("{pml}.commentAuthors+xml"));
+    }
     over(&mut ct, "docProps/core.xml", "application/vnd.openxmlformats-package.core-properties+xml");
     over(&mut ct, "docProps/app.xml", "application/vnd.openxmlformats-officedocument.extended-properties+xml");
     ct.push_str("</Types>");
@@ -880,11 +1178,8 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
     zip.text("docProps/app.xml", &app_xml(pres))?;
     zip.text("ppt/presentation.xml", &presentation_xml(pres, has_notes, slide_rel_start, notes_rel))?;
     zip.text("ppt/_rels/presentation.xml.rels", &pres_rels.xml())?;
-    zip.text("ppt/presProps.xml", &format!(r#"{XML_HEAD}<p:presentationPr {}/>"#, ns()))?;
-    zip.text(
-        "ppt/viewProps.xml",
-        &format!(r#"{XML_HEAD}<p:viewPr {}><p:normalViewPr><p:restoredLeft sz="15620"/><p:restoredTop sz="94660"/></p:normalViewPr><p:gridSpacing cx="76200" cy="76200"/></p:viewPr>"#, ns()),
-    )?;
+    zip.text("ppt/presProps.xml", &pres_props_xml(pres))?;
+    zip.text("ppt/viewProps.xml", &view_props_xml(pres))?;
     let mut ts = format!(r#"{XML_HEAD}<a:tblStyleLst xmlns:a="{NS_A}" def="{{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}}">"#);
     for def in pkg.table_styles.values() {
         ts.push_str(def);
@@ -893,7 +1188,7 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
     zip.text("ppt/tableStyles.xml", &ts)?;
     zip.text("ppt/theme/theme1.xml", &theme_xml(&pres.theme))?;
     zip.text("ppt/slideMasters/slideMaster1.xml", &master)?;
-    zip.text("ppt/slideMasters/_rels/slideMaster1.xml.rels", &master_rels.xml())?;
+    zip.text("ppt/slideMasters/_rels/slideMaster1.xml.rels", &master_rels)?;
     for (i, (layout, t)) in super::LAYOUT_TYPES.iter().enumerate() {
         zip.text(&format!("ppt/slideLayouts/slideLayout{}.xml", i + 1), &layout_xml(pres, layout, t))?;
         let mut r = Rels::default();
@@ -923,7 +1218,27 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
     for (i, c) in pkg.charts.iter().enumerate() {
         zip.text(&format!("ppt/charts/chart{}.xml", i + 1), c)?;
     }
-    for (name, bytes) in &pkg.media.files {
+    for (i, d) in pkg.diagrams.iter().enumerate() {
+        let n = i + 1;
+        zip.text(&format!("ppt/diagrams/data{n}.xml"), &d.data)?;
+        zip.text(&format!("ppt/diagrams/layout{n}.xml"), &d.layout)?;
+        zip.text(&format!("ppt/diagrams/quickStyle{n}.xml"), &d.style)?;
+        zip.text(&format!("ppt/diagrams/colors{n}.xml"), &d.colors)?;
+        zip.text(&format!("ppt/diagrams/drawing{n}.xml"), &d.drawing)?;
+    }
+    for (i, c) in pkg.comments.iter().enumerate() {
+        zip.text(&format!("ppt/comments/comment{}.xml", i + 1), c)?;
+    }
+    if !pkg.authors.is_empty() {
+        let mut a = format!(r#"{XML_HEAD}<p:cmAuthorLst {}>"#, ns());
+        for (i, (name, initials)) in pkg.authors.iter().enumerate() {
+            let last = pkg.comments.len();
+            let _ = write!(a, r#"<p:cmAuthor id="{i}" name="{}" initials="{}" lastIdx="{last}" clrIdx="{}"/>"#, esc(name), esc(initials), i % 8);
+        }
+        a.push_str("</p:cmAuthorLst>");
+        zip.text("ppt/commentAuthors.xml", &a)?;
+    }
+    for (name, bytes) in pkg.media.files.iter().chain(pkg.clips.iter()) {
         zip.add(name, bytes, true)?;
     }
     zip.finish()

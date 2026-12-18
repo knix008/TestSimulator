@@ -11,6 +11,8 @@ use serde_json::json;
 use std::collections::HashMap;
 use std::sync::Arc;
 use super::features;
+#[path = "misc_read.rs"]
+mod misc_read;
 
 /// id → (type suffix, target, external).
 type RelMap = HashMap<String, (String, String, bool)>;
@@ -191,6 +193,7 @@ fn read_styles(zip: &mut ZipIn, styles: &mut Styles, colors: &Colors) -> StyleSh
     let fills: Vec<Node> = child(root, "fills").map(|f| children(f, "fill").collect()).unwrap_or_default();
     let borders: Vec<Node> = child(root, "borders").map(|f| children(f, "border").collect()).unwrap_or_default();
     let base_font = fonts.first().copied();
+    let style_names = misc_read::style_names(root);
     out.xf_map.clear();
     out.xf_fmt.clear();
     if let Some(xfs) = child(root, "cellXfs") {
@@ -243,6 +246,7 @@ fn read_styles(zip: &mut ZipIn, styles: &mut Styles, colors: &Colors) -> StyleSh
                     s.hidden = Some(true);
                 }
             }
+            misc_read::xf_refs(&mut s, xf, &fonts, &fills, &style_names);
             out.xf_fmt.push(code);
             out.xf_map.push(styles.add(s));
         }
@@ -316,7 +320,7 @@ fn unescape_x(s: &str) -> String {
 }
 
 fn parse_formula(text: &str) -> Option<formula::Expr> {
-    let t = text.replace("_xlpm.", "").replace("_xlfn._xlws.", "").replace("_xlfn.", "");
+    let t = text.replace("_xlpm.", "").replace("_xleta.", "").replace("_xlfn._xlws.", "").replace("_xlfn.", "");
     formula::parse(t.trim_start_matches('=')).ok()
 }
 
@@ -626,7 +630,7 @@ fn read_chart(zip: &mut ZipIn, path: &str, id: String, bx: (f64, f64, f64, f64))
         },
         None => "none",
     };
-    Some(Chart {
+    let mut chart = Chart {
         id,
         kind: kind.into(),
         title,
@@ -640,7 +644,9 @@ fn read_chart(zip: &mut ZipIn, path: &str, id: String, bx: (f64, f64, f64, f64))
         legend: legend.into(),
         colors: if colors.is_empty() { None } else { Some(colors) },
         extra: Default::default(),
-    })
+    };
+    super::chartx::enrich(root, &mut chart);
+    Some(chart)
 }
 
 fn read_drawing(zip: &mut ZipIn, path: &str, sheet: &mut Sheet, n_img: &mut usize, n_chart: &mut usize) {
@@ -666,12 +672,28 @@ fn read_drawing(zip: &mut ZipIn, path: &str, sheet: &mut Sheet, n_img: &mut usiz
                 src: crate::util::data_url(&bytes),
                 extra: Default::default(),
             });
-        } else if let Some(ch) = a.descendants().find(|n| n.tag_name().name() == "chart") {
-            let Some((_, target, _)) = rel_attr(ch).and_then(|id| rels.get(id)) else { continue };
+        } else if a.descendants().any(|n| n.tag_name().name() == "chart") {
+            // A newer chart comes as alternate content with a classic fallback: the fallback wins when it carries
+            // this program's own copy of the chart.
+            let targets: Vec<String> = a.descendants().filter(|n| n.tag_name().name() == "chart").filter_map(|ch| rel_attr(ch).and_then(|id| rels.get(id)).map(|t| t.1.clone())).collect();
+            if targets.is_empty() {
+                continue;
+            }
             *n_chart += 1;
-            let target = target.clone();
-            if let Some(c) = read_chart(zip, &target, format!("c{n_chart}"), bx) {
-                sheet.charts.push(c);
+            let mut found: Vec<(bool, Chart)> = Vec::new();
+            for target in &targets {
+                let Some(text) = zip.text(target) else { continue };
+                if super::chartx::is_chartex_part(&text) {
+                    if let Some(c) = super::chartx::read_chartex(&text, format!("c{n_chart}"), bx) {
+                        found.push((false, c));
+                    }
+                } else if let Some(c) = read_chart(zip, target, format!("c{n_chart}"), bx) {
+                    found.push((text.contains("<omni:chart>"), c));
+                }
+            }
+            let pick = found.iter().position(|f| f.0).unwrap_or(0);
+            if pick < found.len() {
+                sheet.charts.push(found.swap_remove(pick).1);
             }
         }
     }
@@ -922,6 +944,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             }
         }
         sheet.protection = child(ws, "sheetProtection").and_then(features::read_sheet_protection);
+        crate::pagefiles::xlsx_read(ws, &mut sheet);
         if let Some(sc) = child(ws, "scenarios") {
             sheet.scenarios = features::read_scenarios(sc);
         }
@@ -1001,6 +1024,14 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                 _ => {}
             }
         }
+        // Formatted tables.
+        let mut table_parts: Vec<String> = rels.values().filter(|(k, _, e)| k == "table" && !*e).map(|(_, t, _)| t.clone()).collect();
+        table_parts.sort_by_key(|p| (p.len(), p.clone()));
+        for part in table_parts {
+            if let Some(t) = zip.text(&part).and_then(|x| super::tables::read_table(&x)) {
+                sheet.tables.push(t);
+            }
+        }
         // Pivot tables, in part order.
         let mut pivot_parts: Vec<String> = rels.values().filter(|(k, _, e)| k == "pivotTable" && !*e).map(|(_, t, _)| t.clone()).collect();
         pivot_parts.sort_by_key(|p| (p.len(), p.clone()));
@@ -1020,14 +1051,33 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         sheets.push(Arc::new(Sheet::new("Sheet1")));
     }
     let mut names = Vec::new();
+    let mut solver_names: Vec<(usize, String, String)> = Vec::new();
     if let Some(dn) = child(wb_root, "definedNames") {
         for d in children(dn, "definedName") {
             let Some(name) = attr(d, "name") else { continue };
-            if name.starts_with("_xlnm.") || bool_attr(d, "hidden") == Some(true) {
+            if name.to_ascii_lowercase().starts_with("solver_") {
+                if let Some(i) = attr(d, "localSheetId").and_then(|v| v.parse::<usize>().ok()).filter(|&i| i < sheets.len()) {
+                    solver_names.push((i, name.to_ascii_lowercase(), d.text().unwrap_or("").to_string()));
+                }
+                continue;
+            }
+            if name.starts_with("_xlnm.") {
+                let local = attr(d, "localSheetId").and_then(|v| v.parse::<usize>().ok()).filter(|&i| i < sheets.len());
+                crate::pagesetup::apply_name(&mut sheets, local, name, d.text().unwrap_or(""));
+                continue;
+            }
+            if bool_attr(d, "hidden") == Some(true) {
                 continue;
             }
             let refers = d.text().unwrap_or("").replace("_xlfn.", "");
             names.push(DefName::new(name, &refers));
+        }
+    }
+    for (i, sheet) in sheets.iter_mut().enumerate() {
+        let own: Vec<(String, String)> = solver_names.iter().filter(|n| n.0 == i).map(|n| (n.1.clone(), n.2.clone())).collect();
+        if !own.is_empty() {
+            let name = sheet.name.clone();
+            Arc::make_mut(sheet).solver = crate::solver::from_xlsx_names(&name, &own);
         }
     }
     let mut props = Props::default();
@@ -1042,6 +1092,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             }
         }
     }
+    misc_read::extras(&mut zip, wb_root, &wb_rels, &colors, &mut sheets);
     let active = active.min(sheets.len() - 1);
     let protection = child(wb_root, "workbookProtection").and_then(features::read_book_protection);
     Ok(Loaded { doc: Doc { sheets, names, props, active, protection }, styles })

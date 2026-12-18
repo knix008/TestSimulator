@@ -47,7 +47,7 @@ pub fn is_number(value: &str) -> bool {
     !v.is_empty() && v.parse::<f64>().is_ok()
 }
 
-fn guess_separator(text: &str) -> char {
+pub fn guess_separator(text: &str) -> char {
     let sample: String = text.lines().take(10).collect::<Vec<_>>().join("\n");
     [',', '\t', ';', '|']
         .into_iter()

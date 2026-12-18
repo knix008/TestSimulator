@@ -42,6 +42,8 @@ The interface talks to the cores through one call, `core(method, args)`. On the 
 | `pdf.*` | `pdfcore::api::call` |
 | `slide.*` | `slidecore::api::call` |
 | `sheet.*` | `sheetcore::api::call` |
+| `collab.*` | the co-editing text of `crates/collab` (word processor sessions) |
+| `pkg.extras` / `pkg.embed` | `package.rs`: the macros part (`myomnidocs/macros.json`) and a kept VBA project of a ZIP package |
 | anything else (no prefix, or an unknown one) | `docscore::api::call` |
 
 `call_json(request)` takes `{"method", "args"}` as JSON text and answers `{"ok": value}` or `{"error": "message"}`. The WebAssembly module uses it. The desktop host calls `call` directly.
@@ -54,13 +56,21 @@ The interface talks to the cores through one call, `core(method, args)`. On the 
 | `model.rs` | `Document`: meta, page setup, blocks (paragraph, table, page break, rule, TOC), headers and footers, notes, comments, sources, look. Also the JSON the interface exchanges (camelCase). Lengths are in points and the page is in millimetres |
 | `import/` | `docx` (also docm/dotx), `doc` (DOC (97–2003) binary through cfb), `hwp` (HWP 5.0 binary), `hwpx`, `hwpdoc` (what the HWP and HWPX readers share), `rtf`, `odf` (odt/ott/odp), `html`, `markdown` (pulldown-cmark), `text`, `csv`, `sheet` (xlsx/xls/ods through calamine), `pptx`, `ppt`, `epub`, and one more ZIP-package word-processor format. `mod.rs` holds them together |
 | `export/` | `docx` (also dotx), `odt` (with `odf_shapes` for drawn shapes), `hwpx`, `hwp` (with `hwpplan`, what the two HWP writers share), `rtf`, `html`, `markdown`, `text` (also CSV of the tables), `epub` |
+| `export/doc.rs` | DOC (97–2003) binary writer: a compound file with the WordDocument stream (FIB, text, piece table), the table stream (character and paragraph properties, style sheet, fonts, section table) and the summary information. Tables, pictures, lists, headers and footers, notes, fields and comments (with their authors and ranges) are written |
+| `graphics.rs` | Charts, diagrams and drawings kept as data on their picture (`Image.graphic`: `{kind, data}`). A drawing (pen strokes, lines, arrows, rectangles, ellipses) is written here: in `.docx` as a group of shapes (`wpg:wgp`, inside `mc:AlternateContent` with the picture as the fallback), in `.odt` as a drawing group, and read back from both. Charts and diagrams are written by the presentation core through `Hooks` that omnicore installs (docscore cannot depend on slidecore): a chart becomes a chart part (`c:chartSpace` with its data as an embedded workbook) in `.docx` and a chart object in `.odt`; a diagram becomes the five diagram parts (data, layout, quick style, colours, drawing) in `.docx`. MyOmniDocs's own attributes (`omd:graphic`, `omd:data`) keep the data exactly in `.odt` |
+| `import/hwp3.rs` | HWP 3.x binary reader (the older HWP format): paragraphs, character shapes, tables and pictures |
+| `crypt.rs` | Password encryption of `.docx` and `.odocx` (agile encryption with AES-256 and SHA-512 in a compound file); `PASSWORD_REQUIRED` and `PASSWORD_WRONG` errors |
+| `merge.rs` | Mail merge: the data (CSV, typed lists, spreadsheets through `import/sheet`), filters and left-out records, merge, IF, record number and next record fields; one document of all records or one a record; envelopes and label sheets |
+| `compare.rs` | Compare (word by word, the differences as tracked changes) and combine |
+| `inspect.rs` | The document inspector, the accessibility checker and readability statistics |
+| `codes.rs` | QR codes (all versions, error levels L–H), Code 128 and EAN-13, drawn as PNG |
 | `odocx.rs` | `.odocx`: a ZIP holding `mimetype`, `manifest.json`, `document.json` (the model) and `media/` (pictures stored once). Lossless |
 | `editor.rs` | `toEditor` / `fromEditor`: the model to the editor's HTML parts and back (body, headers, footers, notes). The markup is what `export/html.rs` writes and `import/html.rs` reads, so styles, fields, notes, comments and tracked changes survive editing |
 | `math.rs` | Equations: LaTeX parsed into a small tree, written as MathML for the screen and as the equation markup of DOCX files |
 | `shapes.rs` | How a drawn shape looks on a page (HTML export, printing) |
 | `citation.rs` | Sources, citations and the bibliography (APA, MLA, Chicago, IEEE) |
 | `templates.rs` | The start page's document templates, as models |
-| `api.rs` | `call(method, json)`: detect, import, export, fromHtml, toHtml, toEditor, fromEditor, stats, templates, template, formats, new, version, citations, texToMathml, markdownToHtml |
+| `api.rs` | `call(method, json)`: detect, import, export, fromHtml, toHtml, toEditor, fromEditor, stats, templates, template, formats, new, version, citations, texToMathml, markdownToHtml, mergeData, merge, mergeEach, mergeValues, mergeLayouts, envelope, labels, compare, combine, protect, checkProtection, readability, accessibility, inspect, clean, qrCode, barcode |
 
 docscore can also read spreadsheets and presentations into a document. The app does not use that path for opening files: it sends `.xlsx`, `.pptx` and the rest to their own editors (see "How app.js hosts the editors").
 
@@ -76,17 +86,29 @@ The engine is stateful: `sheet.open` or `sheet.new` returns an `id`, and every l
 | `ops.rs` | Editing operations (`sheet.apply`): each change is a list of ops, and the reply is the changed cells (a `Delta`) |
 | `formula/` | The formula language: `lexer`, `parser` (text → expression), `print` (expression → text), `adjust` (references moved when rows, columns, cells or sheets change) |
 | `eval/` | The evaluator and its functions: `math`, `stats`, `text`, `date`, `logic` (with LET and LAMBDA), `lookup` (with the dynamic-array functions), `fin`, `eng`, `info`, `criteria` |
+| `eval/bond.rs`, `eval/db.rs`, `eval/ets.rs`, `eval/group.rs`, `eval/more.rs` | Securities (coupons, prices, yields, durations, odd periods, French depreciation); database D-functions; exponential-smoothing forecasts (AAA, parameters fitted by least squares); GROUPBY, PIVOTBY, PERCENTOF, TRIMRANGE and function names passed as lambdas; regular expressions, full/half-width text, BAHTTEXT, ENCODEURL, FILTERXML, WEBSERVICE (always `#VALUE!`) and IMAGE (a picture value: `value::image_value`, shown by the page, written to files as its alternative text) |
 | `calc.rs` | Dependency index and incremental recalculation, with spilling and cycle detection |
 | `numfmt.rs`, `dates.rs` | Number format codes and typed-input parsing; date serial numbers |
 | `cf.rs` | Conditional formats: which rule applies to each cell now |
 | `pivot.rs` | Pivot tables: the source range, its fields and items, the layout (row, column and page fields, subtotals, totals) and drawing it into cells |
 | `whatif.rs` | What-if analysis: goal seek (secant, then bisection, on a scratch copy), data tables (`=TABLE(row,col)`, recomputed after each recalculation) and the scenario summary |
 | `outline.rs` | Row and column groups (levels 1‥8), showing and hiding a group or a level, and the Subtotal command's total rows |
+| `tables.rs` | Formatted tables and slicers: binding structured references (`formula/structured.rs` parses `Table1[[#Headers],[Col]]`, `[@Col]` …; each reference is bound to a plain range that evaluation, dependencies, row and column shifts and the xls/ods writers use), the 60 built-in styles as looks the page paints, header and total rows, calculated columns, growing as the user types, renames that follow into formulas, convert to range, table filters, and slicer items and selection (a table column filter, or a pivot filter followed by a redraw). `io/xlsx/tables.rs` writes and reads `xl/tables/tableN.xml`; `io/ods_tables.rs` writes and reads `table:database-ranges` |
 | `protect.rs` | Sheet and workbook protection: which ops a protected sheet refuses, locked cells, and the password hashes (the legacy 16-bit hash and salted SHA-256/512) |
-| `io/` | Files: `xlsx` (read and write), `ods` (read and write), `xls` (through calamine; in WebAssembly `xls_lite`, a small reader with no platform dependencies), `xls_write` (a BIFF8 writer in its own compound-file container), `csv` (also TSV and text, with encoding and separator detection), `html`. `xlsx/features.rs` reads and writes outline levels, protection, scenarios, sparklines, data tables and pivot tables (cache, records and table parts) |
+| `io/` | Files: `xlsx` (read and write), `ods` (read and write), `xls_read` (the BIFF8 reader on every platform: cells, formula tokens, styles, layout, names, notes, links, rules, validation, filters, protection), `xls` (calamine) and `xls_lite` (fallbacks for older BIFF versions), `xls_write` (a BIFF8 writer in its own compound-file container; `xls_write/feat.rs` writes names, filters, rules, validation, links, tab colours and allowed actions), `xls_draw` (pictures, notes and charts as pictures in the drawing layer, both ways), `csv` (also TSV and text, with encoding and separator detection), `html`. `xlsx/features.rs` reads and writes outline levels, protection, scenarios, sparklines, data tables and pivot tables (cache, records and table parts); `ods_features.rs` does the same for ods: data pilot tables, scenario tables and the allowed actions of a protected sheet |
 | `json.rs` | The JSON the page sees, and the lossless `json` file form |
+| `chartx.rs` | Charts beyond the basic kinds: what the page needs computed from the cells (treemap and sunburst levels from the leading text columns, values of custom error bars, under `computed`), and pivot charts (a chart with `pivot` follows its pivot table: its data range is set from the table's layout after every redraw, subtotal rows left out). `io/xlsx/chartx.rs` writes and reads the extended classic chart parts (combo with a secondary axis, stock, bubble, filled radar, contour, percent-stacked, trendlines, error bars, data labels, axis options, fills) and the newer `cx:chartSpace` parts with a classic fallback; `io/ods_charts.rs` writes and reads chart objects in ods |
 | `funcdoc.rs` | Function descriptions in Korean and English, for the function list |
 | `templates.rs` | The start page's spreadsheet templates, each a list of ordinary ops |
+| `solver.rs`, `analysis.rs`, `flashfill.rs`, `anaops.rs` | Data analysis. `solver.rs`: the Solver (a model kept per sheet; linearity found by finite differences on a scratch copy, then a two-phase simplex, or an augmented Lagrangian with projected-gradient steps and multistart; branch and bound for integer and binary cells; permutations for all-different groups; answer, sensitivity and limits reports; the xlsx `solver_*` names). `analysis.rs`: the analysis tools (descriptive statistics, histogram, correlation, covariance, regression, t/z/F tests, ANOVA, moving average, exponential smoothing, random numbers, sampling, rank and percentile, FFT) with their own t, F and normal distributions. `flashfill.rs`: Flash Fill programs (constants and pieces of neighbouring columns, cheapest first). `anaops.rs`: the ops `solverModel`, `solve`, `analysis`, `flashFill`, `fillSeries`, `advancedFilter`, `consolidate`, the methods `sheet.solve`, `sheet.flashFillPreview`, `sheet.setLists`, and the custom lists autofill uses |
+
+### Formula auditing and page layout (sheetcore)
+
+| Module | Role |
+|---|---|
+| `audit.rs` | Formula auditing: one level of precedents or dependents as arrows (names, ranges and other sheets resolved), the steps of a formula (the innermost part that is ready is evaluated next, and the formula is shown with its value in place; cells with formulas can be stepped into), error checking (errors, inconsistent formulas, ranges that stop before adjacent numbers, numbers stored as text, unlocked formula cells; ignored errors kept per sheet), Go To Special and the watch window's values. The methods `sheet.trace`, `sheet.evalSteps`, `sheet.errorCheck`, `sheet.goToSpecial`, `sheet.watch`, `sheet.printHtml`, `sheet.pageLayout` |
+| `pagesetup.rs` | The page setup kept per sheet (paper, orientation, margins, centering, scale or fit to pages, page order, what prints, headers and footers, print area, print titles, manual breaks). It cuts the print area into pages (automatic breaks from the paper and scale, manual breaks, page order), expands the header and footer codes, and writes the printed pages as HTML the print window and the page layout view show. The ops `pageSetup`, `printArea`, `printTitles`, `pageBreak`, `showFormulas`, `ignoreError`; inserting and deleting rows and columns moves what they keep |
+| `pagefiles.rs` | The page setup in files: xlsx (page setup, margins, print options, header and footer, breaks, ignored errors, the print area and titles names), ods (page layouts and master pages, print ranges, breaks before rows and columns) and xls (the print names and the page records). The xlsx, ods and xls readers and writers call it at one place each |
 
 ## slidecore (crates/slidecore)
 
@@ -94,12 +116,14 @@ slidecore is stateless: the page owns the presentation JSON (`Pres`) and its und
 
 | Module | Role |
 |---|---|
-| `api.rs` | `call(method, args)`: new, import, export, themes, applyTheme, layouts, addSlide, templates, template, outline, fromOutline, shapes, shapePath |
+| `api.rs` | `call(method, args)`: new, import, export, themes, applyTheme, layouts, addSlide, templates, template, outline, fromOutline, shapes, shapePath, diagramLayouts, diagramSample, layoutDiagram, diagramText, diagramFromText, pack |
 | `lib.rs` | `import(name, bytes)`: picks the reader from the bytes (binary, ZIP package, JSON, flat XML) |
-| `model.rs` | `Pres`: slides, elements (shapes, text, pictures, tables, charts, lines, groups), notes, transitions, animations. Every struct reads leniently, so the page may send partial objects |
-| `pptx/` | PPTX files (also pptm, ppsx, potx): `read` (placeholder inheritance resolved, so every element has its final position and font), `write`, `dml` (colors, fills, lines, text bodies), `chart`, `anim` |
+| `model.rs` | `Pres`: slides, elements (shapes, text, pictures, tables, charts, lines, groups, diagrams, sound and video, equations, zooms), the master's drawing, sections, comments, guides, show settings, notes, transitions, animations (with motion paths). Every struct reads leniently, so the page may send partial objects |
+| `pptx/` | PPTX files (also pptm, ppsx, potx): `read` (placeholder inheritance resolved, so every element has its final position and font), `write`, `dml` (colors, fills, lines, text bodies), `chart`, `anim` (also motion paths), `diagram` (the diagram parts: data model, layout, style, colours, drawing) |
 | `odp/` | OpenDocument presentations: `read` (also flat `.fodp`) and `write` |
 | `ppt.rs` | PPT (97–2003) binary presentations through cfb: slides, text, basic shapes, pictures and notes |
+| `ppt_write.rs` | Writes PPT (97–2003): the compound file with its document, current-user and pictures streams; slides, master drawing, text, shapes, groups, pictures, notes, links and actions, animations, transitions |
+| `diagram.rs` | The diagram layouts (27 in 7 groups): sample items, the text pane's text, and the layout of the items into shapes in a box, in the theme's colours |
 | `geom/` | The preset shape geometries (`presets.txt`), evaluated into SVG paths, so the screen draws what the file stores |
 | `layouts.rs`, `themes.rs`, `templates.rs` | The nine slide layouts, the built-in themes, the starter decks in Korean and English |
 
@@ -109,10 +133,23 @@ pdfcore is stateful: `pdf.open` returns an `id`. Rendering is pure Rust (the `ha
 
 | Module | Role |
 |---|---|
-| `api.rs` | `call(method, args)`: open, close, info, render, thumb, text, search, annots, edit, bytes, extract, merge, split, fromImages, toText, outline |
+| `api.rs` | `call(method, args)`: open, close, info, render, thumb, text, search, annots, edit, bytes, save, extract, merge, split, fromImages, toText, outline, fields, images, certCreate, certInfo, certFile, timestampReply, sign, signatures, ocr, compare, tables, fontAdd, fontStatus, archiveCheck |
 | `load.rs` | The editable model, built from a parsed (and, if needed, decrypted) file |
-| `obj.rs` | A small mutable PDF object model and its writer |
-| `edit.rs` | The ops of `pdf.edit`, applied all or nothing: add, update and remove annotations, insert blank pages or pages from a PDF, duplicate, delete, reorder, rotate, crop, redact, watermark, page numbers, document properties |
+| `obj.rs` | A small mutable PDF object model and its writers: the whole file (classic cross-reference table, or object streams with a cross-reference stream), encrypted, or an incremental update appended to the old bytes |
+| `edit.rs` | The ops of `pdf.edit`, applied all or nothing: add, update and remove annotations, insert blank pages or pages from a PDF, duplicate, delete, reorder, rotate, crop, redact, watermark, page numbers, headers and footers with Bates numbers, document properties, and the ops of the modules below |
+| `forms.rs` | Interactive forms: fields read as JSON, filled with new appearance streams, reset, flattened into the page, designed (added, changed, removed) |
+| `sign.rs` | Certificates (`certCreate` self-signed or issued by another, `certInfo`, `certFile`), signing as an incremental update with a detached CMS signature, a visible appearance, the certificate chain in the document security store and an optional RFC 3161 time stamp, and checking every signature (integrity, time stamp, the path to a trusted certificate) |
+| `crypto/` | Pure Rust: DER, X.509 certificates, PKCS #12 read and write, CMS signed data (sign and verify; RSA and ECDSA P-256 / P-384), RFC 3161 time stamps (`tsp.rs`: request, token check, a small authority for tests) and certificate path checking to trust anchors, a deterministic random generator fed by the caller's entropy (WebAssembly has no system random source here) |
+| `sfnt.rs` | TrueType / OpenType reader (collections too: cmap, metrics, names, style) and the subsetter: `glyf`/`loca` cut to the glyphs used with the original glyph ids, composite glyphs followed |
+| `fonts.rs` | Fonts for the text the core writes: the standard sans font when WinAnsi has every character, otherwise a `Type0` / `Identity-H` font embedded as a subset with widths and `ToUnicode`, grown as more text comes; where fonts come from (added, host provider, system), word wrapping |
+| `sysfonts.rs` | Native only: the computer's font folders indexed from table headers; a face chosen by coverage, weight, italic, style and (for stand-ins) the widths it must match |
+| `host.rs` | What a native host may hand over: a font provider, the system's trusted root certificates, a time-stamp client |
+| `pdfa.rs` | The PDF/A-2b checks (`archiveCheck`) and the fixes Save as PDF/A applies: forbidden actions and entries removed, annotation flags and appearances, missing fonts embedded (metric-matched stand-ins), XMP metadata |
+| `encrypt.rs` | The standard security handler for writing: AES-256 (revision 6) and AES-128 (revision 4), permissions |
+| `cstream.rs` | Content streams parsed into instructions and written back: the pictures a page draws (list, add, replace, remove) and editing a run of text in its own font |
+| `ocr.rs`, `ocr/`, `ocr_layer.rs` | Text recognition for scanned pages: Latin glyph shapes learned at first use from the bundled standard fonts; Korean (`ocr/hangul.rs`, the 2,350 KS X 1001 syllables in `ocr/ksx1001.rs`) learned from fonts with Hangul (a gothic and a myeongjo face when both are at hand), lines split into syllable cells by dynamic programming; auto, Korean or English per call; and the invisible text layer it adds |
+| `compare.rs` | Word-by-word comparison of two documents, and a page's text laid out in rows and columns (for spreadsheets) |
+| `optimize.rs` | Smaller files: pictures re-encoded and downsampled, streams compressed, duplicates merged; the archival (PDF/A-2B style) metadata and output intent |
 | `annot.rs` | Annotations read as JSON and written as real annotation dictionaries with appearance streams |
 | `text.rs` | Text with positions, for selection and search |
 | `content.rs` | Writing content streams: the standard sans font, colors, text encoding |
@@ -120,9 +157,15 @@ pdfcore is stateful: `pdf.open` returns an `id`. Rendering is pure Rust (the `ha
 | `meta.rs` | The document information and the outline (bookmarks) |
 | `images.rs` | A PDF built from pictures, one per page |
 
+omnicore adds `pdf.toXlsx` and `pdf.toPptx`: they read with pdfcore (`pdf.tables`, `pdf.text`, `pdf.render` without text) and write with sheetcore or slidecore, so the cores stay independent of each other. In the same way `graphics.rs` installs docscore's chart and diagram hooks (on the first call): slidecore's chart part and diagram writers and readers (`slidecore::pptx::parts`), its OpenDocument chart object (`slidecore::odp::chart_object`, `read_chart`) and sheetcore's xlsx writer for a chart's embedded data.
+
 ## docscore-wasm (crates/docscore-wasm)
 
 It exposes `omnicore::call_json` to the browser through a small ABI: `dc_alloc`, `dc_call`, `dc_result_len` and `dc_free`, with JSON in and JSON out. So all four cores are in one module, `public/docscore.wasm`. zip and cfb pull in `getrandom` and `web-time` built for wasm-bindgen, which leaves placeholder imports in the module. `src/platform/core.js` satisfies them with stubs (`stubImports`), so no JavaScript glue is generated. sheetcore reads `.xls` with its own small reader there, because calamine would pull in more of that glue.
+
+## collab (crates/collab)
+
+Co-editing. `rga.rs` is a replicated text sequence (each character has an id; inserts name the character they follow, deletes leave tombstones), so every copy that applies the same operations, in any order the server allows, ends with the same text. `wdoc.rs` is a word-processor document as blocks of those sequences with block attributes; `api.rs` exposes it to omnicore as `collab.*` (`wordOpen`, `wordLocal`, `wordApply`, `wordState`, …). With the `server` feature, `server.rs` is the session server the desktop host runs: one tokio task, HTTP for the page (a browser joins at `http://host:port/?join=CODE`) and a WebSocket at `/collab`. A client says `hello` with the session code (or the owner's token); the server answers `welcome` with the latest snapshot and every operation since, numbers each operation it relays (`seq`), keeps the chat and the participants, and answers `denied` to a wrong code. `tests/` holds the convergence tests (random concurrent edits on several copies) and the server tests (two WebSocket clients through a real server on 127.0.0.1).
 
 ## The desktop host (src-tauri)
 
@@ -133,8 +176,14 @@ It exposes `omnicore::call_json` to the browser through a small ABI: `dc_alloc`,
 - file reads and writes as text or base64, whose writes are atomic (`files.rs`);
 - the clipboard, with HTML and pictures;
 - `system_fonts` (`fonts.rs`);
+- the PDF core's desktop services (`pdfhost.rs`): the operating system's trusted root certificates for signature checking and an HTTP client for RFC 3161 time stamps;
 - printing (`printing.rs`): on Windows, WebView2 prints straight to the chosen printer or to a PDF file; elsewhere the system print dialog is used;
 - window state (`window_state.rs`, which keeps the place and size per monitor);
+- the co-editing host (`collab_host.rs`): `collab_start` binds the session server to 127.0.0.1 or the chosen LAN address, with the session code, only when the user starts a session; `collab_stop` ends it; `collab_status`, `collab_interfaces`;
+- AI requests (`ai.rs`): `ai_models` and `ai_chat` to a local model server (`/api/tags`, `/api/chat`, NDJSON) or a chat-completions server (`/v1/models`, `/v1/chat/completions`, SSE), the answer streamed to the page by event; the key comes from the credential store;
+- the credential store (`secrets.rs`: the system's store on Windows, an encrypted file elsewhere) for the AI key and drive passwords;
+- WebDAV (`cloud.rs`: PROPFIND, GET, PUT with `If-Match`, MKCOL; a 412 answer is reported as a conflict) and local synced folders;
+- named versions (`versions.rs`, kept under the settings folder) and sharing (`share.rs`: a temporary copy, then the system's mail program with the attachment where there is one, else the folder is shown). With `MYOMNIDOCS_CONFIG_DIR` set (the tests) nothing is started outside the app;
 - the dialog, menu and guide windows;
 - `quit_app`.
 
@@ -154,9 +203,11 @@ How the windows work:
   - all rendering of the chrome.
 
   In the word processor, `edit(label, fn)` wraps every change. It saves the selection, runs the change, then records an undo step.
+- **wordtools.js** adds the word processor's further tools to the command table (`wordTools(ctx)` returns `{commands, menus, api}`): mail merge (the data lives in `model.mailMerge`; the preview asks docscore's `mergeValues` for each field's text), passwords and restricted editing (`api.blocks(label)` refuses an `edit()` that the protection does not allow), compare and combine, the inspector, accessibility and readability reports, the date and time, objects, signature lines, QR and bar codes, charts (drawn by `office/chart.js`), diagrams (the presentation editor's layouts drawn by `slide/slidemore.js`), the drawing canvas (`ui/wordwindows.js`), charts, diagrams and drawings kept editable (`data-graphic` and `data-graphic-data` on the picture; Edit chart, diagram or drawing or a double click opens their dialog filled in; a chart or diagram read from a file without its picture is drawn when the document is shown), linked text boxes (`data-name` / `data-next`, the text flowed after each change and when the document is shown), merge to PDF without a print window (desktop: the print view's pages written by the host; browser: `htmlPages` lays the merged HTML out in a hidden frame, cuts it into pages between lines, draws each with SVG `foreignObject` and `pdf.fromImages` makes the PDF), the table of authorities (`ta:` fields), advanced find and go to, the outline view, split and side-by-side views, read mode, the immersive reader, the zoom dialog, the styles gallery, document themes, versions (kept at each save in IndexedDB) and recovery (unsaved documents kept every minute). `wordtools.css` holds their styles.
 - **editor/docview.js** draws one open document:
   - The paper sheets sit behind a single contenteditable flow (the body, then the notes).
   - A block that would cross a page's bottom margin is pushed to the next page. The push is a margin rule in a style sheet of its own, so it never reaches the saved HTML.
+  - Sections with columns: their blocks get a column's width and side margins that put them in their column; a block that does not fit goes to the top of the next column (a top margin below zero), after the last column to the next page. A column break starts the next column; above a continuous section break (`PageSetup.continuous`) the columns of the last page are balanced, and the next section goes on below them. The HTML export prints the same with CSS columns.
   - Headers and footers are separate editable parts, edited in place.
   - Zoom is a CSS scale.
 - **editor/format.js** holds character and paragraph formatting, styles, lists and inserting. Lists are rearranged in the DOM, not with the browser's list commands, which nest lists inside paragraphs and cannot take a checklist apart. **tables.js** handles rows and columns, merge and split, sort and Tab. **review.js** handles tracked changes (`beforeinput` while tracking) and comments. **find.js** is find and replace, shown with the CSS Highlight API. **history.js** is undo: snapshots of the editor's parts and settings, with typing grouped by pauses. The other modules handle AutoFormat, the clipboard, tab stops, drawn shapes, how objects sit in the text and move, table resizing, changed styles and read aloud.
@@ -188,6 +239,28 @@ How the windows work:
 | `sheeteditor.js` | One open workbook. The cells are drawn on a canvas (only what is in view); a native scroll box gives the scroll bars; a textarea over the active cell takes the typing (also Korean composition); the formula bar mirrors it. Every change is an ops list sent to `sheet.apply`, and the reply is merged in |
 | `sheetui.js` | The commands (`sh.*`), menus, toolbars, panels and dialogs. It turns each command into ops for the core |
 | `refs.js` | A1 references: column letters, cell and range names, for what the page shows and selects (formulas are parsed by the core) |
+| `tables.js` | Formatted tables and slicers: their commands, the Table Design tab, the style gallery, how tables are painted under the cells (bands, header and total rows, filter buttons) and the slicer objects (item buttons, multi-select, clear) |
+| `cellimage.js` | Pictures in cells (IMAGE): each source loaded once and cached, the sheets repainted when it arrives, drawn fit, filled, at natural size or at a given size |
+| `chx.js` | Chart elements and the extra chart kinds: the kind gallery and icons, series options (type, secondary axis, colour, markers, smoothing — mixed types make a combo chart), trendlines, error bars, data labels, axes, chart options (fills, bins, quartiles, waterfall totals), pivot charts, the chart's context menu and the Chart elements section of the Object panel |
+| `analysis.js` | Data analysis: the Solver dialog (constraint rows) and its results, the Data → Analysis tools' forms, Flash Fill (Ctrl+E, and a hint after typing next to data), Fill Series, custom lists (kept in the page's storage, sent to the core, offered in Sort), the advanced filter, Consolidate, and the Solver part of the Analysis panel |
+
+### Auditing, page layout and windows (src/sheet)
+
+| Module | Role |
+|---|---|
+| `audit.js` | Trace precedents and dependents (arrows drawn over the cells; an icon for other sheets that opens a list to jump to), show formulas (Ctrl+`), the Evaluate Formula dialog (evaluate, step in, step out), error checking (green triangles, the error checking dialog, ignore), the watch window (a floating panel updated after every change) and Go To Special |
+| `pagelayout.js` | Page setup and Header/Footer dialogs, print area, print titles and manual breaks, the page break preview (pages outside the print area greyed, page numbers, automatic breaks dashed and manual ones solid, breaks moved by dragging) and the page layout view (the pages from `sheet.printHtml`, with rulers, margins and headers and footers typed into in place) |
+| `windows.js` | Split window (two or four panes that scroll on their own; the bars are dragged, and dragged to the edge to remove) and New Window (another tab on the same workbook in the core; every change is sent to all its views) |
+
+The editor calls the parts through `SheetEditor.hooks` (`cells`, `over`, `down`, `wheel`, `hover`), and `axes()` gives the frozen and split panes the same layout.
+
+### Styles, themes, controls, comments and data (src/sheet)
+
+| Module | Role |
+|---|---|
+| `misc.js` | Cell styles (the gallery, new, modify, delete), document themes (the theme gallery, theme colours and fonts, the theme rows of the colour menus), form controls (inserted next to the selection, drawn as live HTML controls over the cells that write their linked cells; the Format Control dialog), threaded comments (purple cell marks, the hover tip, the Comments section of the Review panel, notes converted), linked pictures (a canvas drawing of the source range, redrawn when its cells change, sent as PNG pictures when saving xlsx), Get Data (the text import wizard with its preview, another workbook's range, a web page's tables; refresh), the accessibility checker, the workbook inspector and document properties. The core part is `crates/sheetcore/src/misc/` |
+
+The desktop host's `webfetch.rs` (`fetch_web_page`) reads a web page for the web import; the browser build uses `fetch`, which only works for pages that allow it.
 
 ### The presentation editor (src/slide)
 
@@ -195,21 +268,23 @@ How the windows work:
 |---|---|
 | `slideeditor.js` | One slide on a stage, with elements that can be selected, moved, resized, rotated and typed into. It owns the `Pres` JSON and its undo |
 | `slideui.js` | The commands (`sl.*`), menus, toolbars, panels and dialogs: layouts, themes, transitions, animations, shapes, charts |
+| `slidemore.js` | More `sl.*` commands and their panels: diagrams and the text pane, the master view, sections, comments, sound and video, action buttons, zooms, motion paths and the animation pane, the presenter view, rehearsed timings, set up show, pictures and video of the slides, handouts, header and footer, equations, icons, table styles, the chart data sheet, photo albums, reused slides, the sorter and outline views, grid and guides. A command run with `{ values }` takes them instead of opening its dialog or menu |
 | `render.js` | Slides to HTML. The editor, the thumbnails, the slide show and printing all draw a slide with it, so they look the same. Shapes use the paths from `slide.shapes` |
-| `slideshow.js` | The slide show: full screen, transitions and click animations, keys to go on, back, to a slide, black or white |
+| `slideshow.js` | The slide show: full screen, transitions (morph moves matching shapes) and click animations with motion paths, keys to go on, back, to a slide, black or white; links and zooms jump; clips play; the presenter view (timer, next slide, notes), rehearsal and timed advance |
 
 ### The PDF editor (src/pdf)
 
 | Module | Role |
 |---|---|
-| `pdfeditor.js` | Pages drawn by pdfcore as PNG, a text layer for selecting and copying, and an annotation layer. Undo keeps the document's bytes before each change and opens them again |
-| `pdfui.js` | The commands (`pdf.*`), menus, toolbars, panels and dialogs: annotation tools, pages, merge, split, extract, export |
+| `pdfeditor.js` | Pages drawn by pdfcore as PNG, a text layer for selecting and copying, an annotation layer, and the form's fields as HTML controls over the page. Tools that draw a box add form fields, links, pictures and signatures; the text tool edits a run in place. Undo keeps the document's bytes before each change and opens them again; saving goes through `pdf.save` with the password protection and compact form chosen |
+| `pdfui.js` | The commands (`pdf.*`), menus, toolbars, panels and dialogs: annotation tools, pages, forms (design, fill, reset, flatten), signatures (handwritten pictures, digital signatures, certificates kept in the app's storage as PKCS #12, the Signatures panel), password protection, text recognition, headers, footers and Bates numbers, comparison (the Differences panel), file size, PDF/A, merge, split, extract, conversion to documents, spreadsheets and presentations |
 
 ### Shared by the office editors (src/office)
 
 | Module | Role |
 |---|---|
 | `chart.js` | Charts as SVG, for a chart over the cells and a chart on a slide |
+| `chartx.js` | The extended chart renderer `chart.js` hands over to when a chart has a newer kind or option: combo charts with a secondary axis, stock, histogram (automatic, width or count bins, overflow and underflow), Pareto, box and whisker, waterfall, funnel, squarified treemap, sunburst, bubble, filled radar, heat map, 100 % stacked kinds and the exploded pie; trendlines (least squares, with equation and R²), error bars, data labels, axis options and fills |
 | `common.js` | Color menus, font lists, dialogs with custom bodies, and `typeOfName`, which picks the editor from a file name |
 | `panel.js` | The side and bottom panels, with the same look as the word processor's navigator and inspector |
 
@@ -238,6 +313,16 @@ These are the word processor's.
 | Field | `span.field[data-field]` (page, pages, date, time, title, author, file) |
 | Table of contents | `div.toc[data-toc][data-levels]` |
 
+### The extras (src/extras)
+
+Macros, co-editing, the AI assistant, cloud drives, versions and sharing, added to every editor through small hooks in `app.js` (`initExtras(host, C)` fills `host.js`'s `H` with what they need of the app and adds their commands to the command table).
+
+- **macros.js**: where macros are kept (the user's in local storage, the document's in `doc.macros`, written into packages by `pkg.embed`), the security (`adoptExtras` after a file is opened: macros off until enabled, unless the file is in a trusted folder; the message bar), the recorder (commands through `run()`, typing through `onInput`, spreadsheet changes by wrapping the editor's `apply`), the object model (`API`, one function per call) and running. **sandbox.js** is the source of the dedicated Worker a macro runs in: network, storage and worker APIs are removed, the macro's code is wrapped in an async function whose parameters shadow them, and every object-model call is a message to the page (which can pause before each one for Step and can stop the worker).
+- **macroeditor.js**: the editor (highlighting, gutter, Run/Step/Continue/Stop, output). On the desktop it is a dialog window that asks the main window through **bridge.js** (`call`/`handle` over window events).
+- **collab.js** + **wordsync.js**: a session's client. The word processor maps its blocks to collab's sequences (`wordsync.js` turns the DOM into atoms and back); spreadsheets send their `apply` operations, presentations a diff of objects, PDFs their edits. The owner's copy is the reference: late joiners get its snapshot and the operations since; presence (carets, cells, objects, pages) is drawn over the document.
+- **ai.js**: the actions (`ACTIONS`: what each one reads, asks and how its answer goes in), streaming from the host (desktop) or straight from the page (browser), the panel's AI tab, and `insertAnswer` (one undo step).
+- **cloud.js**: drives, the browser of a drive's folders, open and save with ETags (a conflict asks Overwrite / Save a copy), the start page's Cloud card. **versions.js**, **share.js**, **settingspanes.js** (the four Settings tabs).
+
 ## Settings and files
 
 Settings live in the page's local storage, one JSON object. `domain/settings.js` defines it and checks every value as it is loaded: unknown values fall back to their defaults. The desktop app keeps its WebView2 profile in the app data folder.
@@ -258,6 +343,6 @@ Settings live in the page's local storage, one JSON object. `domain/settings.js`
 
 `cargo xtask test` (in `xtask/src/test/`: `mod.rs`, `gui.rs`, `desktop.rs`) runs three categories:
 
-- **rust**: `cargo test -p` for docscore, pdfcore, sheetcore, slidecore, omnicore, docscore-wasm and the desktop host, then xtask. The output is streamed and parsed per test. Each crate is also checked for a build without warnings. The crates' tests are in `crates/*/tests/` (and in-module unit tests); the reader fixtures are in `crates/docscore/tests/fixtures` and `crates/sheetcore/tests/fixtures`.
-- **gui**: a headless Chromium-based browser over the DevTools protocol (`xtask/src/cdp.rs`) loads the app from `src/`, after the WebAssembly module is built when its sources changed. The fixture files are handed to the page as base64. `test/checks.js` runs one check at a time. It loads its parts, `test/checks-sheet.js` and `test/checks-slide.js`, which take its helpers and return the spreadsheet and presentation command checks; the PDF command checks are in `checks.js` itself. Each check uses the app's own API (`globalThis.__myomnidocs`) and real DOM events, and console errors count as failures. The last two checks fail when a command has no check, or when two commands of one office editor share an icon.
+- **rust**: `cargo test -p` for docscore, pdfcore, sheetcore, slidecore, omnicore, collab (with its `server` feature), docscore-wasm and the desktop host, then xtask. The output is streamed and parsed per test. Each crate is also checked for a build without warnings. The crates' tests are in `crates/*/tests/` (and in-module unit tests); the reader fixtures are in `crates/docscore/tests/fixtures` and `crates/sheetcore/tests/fixtures`.
+- **gui**: a headless Chromium-based browser over the DevTools protocol (`xtask/src/cdp.rs`) loads the app from `src/`, after the WebAssembly module is built when its sources changed. The fixture files are handed to the page as base64. `test/checks.js` runs one check at a time. It loads its parts (`test/checks-sheet*.js`, `test/checks-slide.js`, `test/checks-word.js`, `test/checks-share.js`), which take its helpers and return command checks; `checks-share.js` covers the extras against stand-ins that the test's web server answers under `/__fake/` (`xtask/src/fake.rs`: a model server in both APIs and a WebDAV drive), so nothing leaves the computer; the PDF command checks are in `checks.js` itself. Each check uses the app's own API (`globalThis.__myomnidocs`) and real DOM events, and console errors count as failures. The last two checks fail when a command has no check, or when two commands of one office editor share an icon.
 - **desktop**: `cargo tauri build --no-bundle`, then the release exe is started with a temporary WebView2 profile (`WEBVIEW2_USER_DATA_FOLDER`) and a DevTools port. Nothing of the user's own installation is touched. The same `checks.js` runs inside it, injected as a blob module; its parts are handed over as blobs too. Then come checks only the desktop has: documents written to disk and read back in every word-processor format, and the Settings and About dialog windows.

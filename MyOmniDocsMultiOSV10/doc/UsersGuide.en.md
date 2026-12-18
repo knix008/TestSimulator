@@ -112,7 +112,7 @@ Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file open
 
 ### Saving and exporting
 
-- **Save** (Ctrl+S) keeps the file's format. A file whose format cannot be written back (such as `.doc`, `.xls`, `.ppt`) is saved in the editor's own format (`.odocx`, `.xlsx`, `.pptx`) the first time.
+- **Save** (Ctrl+S) keeps the file's format. A file whose format cannot be written back (such as `.doc`, `.xlsm`, `.ppt`) is saved in the editor's own format (`.odocx`, `.xlsx`, `.pptx`) the first time.
 - **Save as…** (Ctrl+Shift+S) chooses one of the formats in the table below.
 - **Save all** saves every changed file.
 - **File → Export as** writes a copy in another format and leaves the open file as it is.
@@ -124,6 +124,8 @@ Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file open
 | Spreadsheets | `.xlsx`, `.xls` (97–2003), `.ods`, `.csv`, `.tsv` (one sheet), `.html`, PDF (from the print window) |
 | Presentations | `.pptx`, `.odp`, `.ppsx` (slide show), `.potx` (template), PDF (from the print window) |
 | PDF | `.pdf`, `.txt` (Export as text), page pictures (PNG), Convert to editable document |
+
+A spreadsheet saved as `.xls` (the 97–2003 format) keeps its values, formulas, formatting, names, notes, links, conditional formatting, validation, filters, grouping, protection and pictures; charts are saved as pictures of the chart. Color scales, data bars, icon sets, sparklines and pivot table definitions have no place in that format (their cells keep their values): save as `.xlsx` to keep them.
 
 `.odocx` is MyOmniDocs's own format. It loses nothing: styles, headers and footers, comments, footnotes, tracked changes and page setup are all kept. After installation `.odocx` files show the MyOmniDocs icon and open in MyOmniDocs on a double-click. Files saved as `.mdoc` by earlier versions still open.
 
@@ -209,7 +211,8 @@ The **Insert** tab of the left panel (the star button) gathers the things to ins
 | Item | What it does |
 |---|---|
 | Page break (Ctrl+Enter) | Starts what follows on a new page |
-| Section break (next page) | Starts a new section on a new page; each section has its own paper, orientation and margins |
+| Section break (next page) | Starts a new section on a new page; each section has its own paper, orientation, margins and columns |
+| Section break (continuous) | Starts a new section on the same page, below the one before; columns above it end even. **Starts on the same page** in the right panel's **Layout** tab changes it too |
 | Horizontal line | A line between paragraphs |
 | Table | Pick rows × columns on the grid, or type them in **Table…** (see "Tables") |
 | Picture | From a file, by dragging or by pasting |
@@ -282,9 +285,54 @@ Change it in **Format → Page setup** or on the **Layout** tab of the right pan
 
 **File → Document properties…** holds the title, subtitle, author, company, keywords and description. They go into fields and exported files.
 
+### Mailings (mail merge)
+
+The **Mailings** menu makes letters, envelopes and labels for a list of recipients.
+
+1. **Choose recipients**: **Use an existing list…** reads a spreadsheet (`.xlsx`, `.ods`, `.xls`) or a CSV file (the first row holds the field names); **Type a new list…** takes lines of values separated by tabs or commas.
+2. **Insert merge field…** puts a field such as «Name» at the caret. **Rule: If… Then… Else…** writes one text or another by a field's value (for example "local" when City = Seoul). **Rule: Record number** and **Rule: Next record** are fields too (Next record puts several records on one page, as on labels).
+3. **Edit recipient list…** leaves records out by hand or by rules (=, ≠, <, >, contains, empty…).
+4. **Preview results** shows the record's values in place of the «names»; **First, Previous, Next, Last record** move through them.
+5. **Finish: edit individual documents** makes a new document (a section a record); **Finish: save each as a file…** writes one file a record, named after it; **Finish: to PDF…** writes the merged letters straight to a PDF file, without the print window (each letter on a new page); **Finish: print…** opens the print window with the merged letters.
+
+**Envelopes…** and **Labels…** start a new document of the chosen envelope size or label sheet, with the address fields and the same data. Merge fields are saved in `.docx` files as merge fields, and the recipients stay with the document in `.odocx`.
+
+### Protection, passwords and versions
+
+- **File → Protect → Encrypt with password…** encrypts the `.docx` or `.odocx` file when it is saved; opening it asks for the password. Leave the password empty to remove it.
+- **Restrict editing…** allows only reading, only comments, only tracked changes or only filling in forms, optionally with a password. **Stop protection…** asks for that password.
+- **Inspect document…** finds comments, tracked changes, document properties, hidden text and headers and footers, and removes the kinds you choose.
+- **File → Versions → Versions…** lists the copies kept at each save; one opens as a new document or replaces the current one. Unsaved documents are kept aside every minute; after a crash, **Recover unsaved documents…** opens them again.
+
+### More review tools
+
+- **Compare documents…** opens another version and makes a new document with the differences as tracked changes. **Combine documents…** adds another copy's revisions to this one.
+- **Check accessibility** lists pictures without alternative text, skipped heading levels, tables without a header row, empty headings and links without text. **Readability statistics** counts words, sentences and syllables and gives a reading ease score and grade.
+
+### More to insert
+
+**Column break** (Ctrl+Shift+Enter), **Date and time…** (as text or a field that updates), **Object…** (a file embedded in the document or linked to it), **Text from file…**, **Signature line…**, **QR code…**, **Bar code…** (Code 128 or EAN-13), **Chart…** (typed data drawn as a column, bar, line, pie or other chart), **Diagram…** (the lists, processes, cycles, hierarchies and other layouts of the presentation editor, from lines of text indented with tabs) and **Drawing canvas…** (pencil, lines, arrows, rectangles and ellipses).
+
+Charts, diagrams and drawings stay editable. Double-click one, or use the right-click menu or **Insert → Charts and graphics → Edit chart, diagram or drawing…**: its window opens filled in (a chart's data sheet, a diagram's text pane, layout and colours, a drawing's strokes). `.docx` keeps them as a real chart (its data as an embedded workbook), a diagram and a group of shapes, `.odt` as a chart object and a drawing group, and they come back as charts, diagrams and drawings.
+
+**Columns**: the number of columns and the gap in the right panel's **Layout** tab show on screen as they print. A **Column break** goes on in the next column; when the last column is full the text goes on on the next page.
+
+**Link text boxes**: select a text box, choose **Link to the next text box…** and pick the box that the text runs on into. Text that does not fit flows into the next box after each change and when the document opens. The links are kept in `.docx` and `.odt` too.
+
+**Table of authorities**: select a citation and choose **Mark citation…** (Alt+Shift+I) with its category (cases, statutes, rules…). **Table of authorities** (Insert → Table of authorities) lists the marked citations by category with their page numbers; it is saved in `.docx` files as a field.
+
+### Advanced find, go to and other views
+
+- **Edit → Advanced find and replace…** (Ctrl+Alt+H) searches with **wildcards** (`?` one character, `*` any text, `<` `>` word start and end, `[a-c]`, `{2,3}`, `( )` groups with `\1` in the replacement), regular expressions or plain text with special characters: `^p` paragraph, `^t` tab, `^#` digit, `^$` letter, `^?` any character, `^w` white space. The find panel also has a **Use wildcards** switch.
+- **Go to…** (Ctrl+Alt+G) jumps to a page, section, heading, table, picture, bookmark or comment.
+- **View → Outline view** indents paragraphs under their headings; **Promote** (Alt+Shift+Left), **Demote** (Alt+Shift+Right), **Demote to body text** and **Show level…** shape it.
+- **Split window** shows the document again in a second pane; **View side by side…** puts another open document beside this one, scrolling together.
+- **Read mode** shows the text in columns over the whole window; **Immersive reader** has large text, page colours, line spacing and line focus. Esc closes both.
+- **Zoom…** sets the zoom to a number or a preset. **Format → Styles gallery** shows the styles as cards; **Document theme…** gives headings and text a colour set and fonts of their own.
+
 ## HWP and HWPX documents
 
-HWP documents (`.hwp`, version 5.0) and HWPX documents (`.hwpx`) open, edit and save in the document editor.
+HWP documents (`.hwp`, version 5.0, and the older HWP 3.x files) and HWPX documents (`.hwpx`) open, edit and save in the document editor. The `.doc` (97–2003) binary format opens and saves as well: **Save** keeps an opened `.doc` file in its format, and **File → Export as → Document 97–2003 (.doc)…** writes a copy.
 
 - **Opening** reads paragraphs and character shapes (font, size, bold, italic, underline, color), paragraph styles, alignment, indents and spacing, tables (with merged cells), pictures, and the page size and margins.
 - **Saving:** an HWP or HWPX file saved with **Save** (Ctrl+S) stays in its format. Other documents are copied with **File → Export as → HWPX document (.hwpx)…** or **HWP document (.hwp)…**.
@@ -322,10 +370,23 @@ A formula starts with `=`. As you type a function name, the matching functions a
 
 - While typing a formula, click or drag over cells to insert their address. F4 cycles `A1` → `$A$1` → `A$1` → `$A1`.
 - Refer to another sheet as `Sheet2!A1`. Make names with **Define name…** and use them in formulas (**Name manager…** Ctrl+F3).
-- There are 435 functions: math and trigonometry, statistical, logical, lookup and reference, text, date and time, financial, information, engineering. The **Formulas** menu lists them by category, and **Insert function** (Shift+F3) opens a window to search for one.
+- There are 504 functions: math and trigonometry, statistical, logical, lookup and reference, text, date and time, financial, information, engineering. The **Formulas** menu lists them by category, and **Insert function** (Shift+F3) opens a window to search for one.
 - **AutoSum** (Alt+=) finds the numbers above or to the left and inserts `=SUM(…)`. The same menu has **Average**, **Count numbers**, **Maximum** and **Minimum**.
 - Dynamic array functions (FILTER, SORT, UNIQUE, SEQUENCE …) spill their results into the cells next to them.
 - A formula that goes wrong shows an error such as `#NAME?`, `#REF!` or `#DIV/0!`, and the cell is listed under **Errors** in the bottom panel.
+
+### More functions: securities, database, forecasting, grouping, regular expressions, pictures in cells
+
+On top of the functions above you can use these. Find them with a description in the **Insert function** window (Shift+F3); they are also listed as you type a name.
+
+- **Securities (financial)**: PRICE, YIELD, DURATION, MDURATION, ACCRINT, ACCRINTM, the six COUP… functions, DISC, INTRATE, RECEIVED, PRICEDISC, PRICEMAT, YIELDDISC, YIELDMAT, ODDFPRICE, ODDFYIELD, ODDLPRICE and ODDLYIELD for bonds with an odd first or last period, and the French depreciation functions AMORDEGRC and AMORLINC. The day-count basis is 0 (US 30/360), 1 (actual/actual), 2 (actual/360), 3 (actual/365) or 4 (European 30/360).
+- **Database** (a new category): DSUM, DAVERAGE, DCOUNT, DCOUNTA, DGET, DMAX, DMIN, DPRODUCT, DSTDEV, DSTDEVP, DVAR, DVARP. Give a table whose first row holds headings, and a criteria range with headings and conditions under them. Conditions on one row must all hold (AND); any row may hold (OR). `Apple` finds values that start with "Apple"; `=Apple` finds exactly "Apple".
+- **Forecasting**: FORECAST.ETS, FORECAST.ETS.CONFINT, FORECAST.ETS.SEASONALITY, FORECAST.ETS.STAT. They find the trend and the seasonal cycle of a time series (additive triple exponential smoothing), forecast future values, and report the confidence interval, the fitted coefficients (alpha, beta, gamma) and error statistics.
+- **Grouping**: `=GROUPBY(A2:A100,C2:C100,SUM)` spills a table that adds column C for each value of column A; `=PIVOTBY(A2:A100,B2:B100,C2:C100,AVERAGE)` spills a summary split by rows and columns. Write a function name alone such as `SUM`, or a `LAMBDA(x, MAX(x)-MIN(x))`. There are arguments for totals and subtotals, sorting and filtering, and `PERCENTOF` gives each group's share of the whole. TRIMRANGE cuts the empty outer rows and columns off a range; a dot does the same: `A1:.B9` (trailing), `A1.:B9` (leading), `A1.:.B9` (both).
+- **Text**: REGEXTEST, REGEXEXTRACT and REGEXREPLACE (test, extract and replace with regular expressions), ASC and DBCS (full-width ↔ half-width), BAHTTEXT, ENCODEURL and FILTERXML (values picked from XML by a path).
+- **Engineering**: BESSELK, BESSELY and the complex trigonometric, hyperbolic and logarithm functions IMSIN, IMCOS, IMTAN, IMCOT, IMSEC, IMCSC, IMSINH, IMCOSH, IMSECH, IMCSCH, IMLOG10, IMLOG2.
+- **Pictures in cells**: `=IMAGE("https://…/logo.png", "Company logo")` draws the picture inside the cell. The third argument is the sizing: 0 fit in the cell (keeping proportions), 1 fill the cell, 2 original size, 3 the given height and width. While the picture loads, and in other programs, the cell shows the alternative text. `data:image/…` addresses work too.
+- WEBSERVICE always gives `#VALUE!`: formulas in this program never go on the internet.
 
 ### Formatting
 
@@ -361,6 +422,33 @@ Select the data (first row: series names, first column: categories) and choose *
 - Set the data range, Chart title, Legend (right, bottom, top, left, none) and **Series in rows**.
 - Click a chart to show its handles; drag to move and resize it. Change it on the **Object** tab of the right panel or from its context menu (**Edit chart…**, chart type, delete). The chart follows its data.
 
+### More charts and chart elements
+
+The chart window also offers these kinds, each with its own picture:
+
+- 100% stacked column, bar, line and area, stacked line, exploded pie, filled radar.
+- **Combo**: pick column, line or area for each series, and put series on the **secondary axis** (a value axis on the right).
+- **Stock**: high-low-close, or open-high-low-close (columns in that order).
+- **Histogram** and **Pareto**: the values counted in bins (automatic, bin width, number of bins, overflow and underflow bins). Pareto sorts the bars from the largest and draws the cumulative % on the secondary axis; when the first column is text it uses the values per category.
+- **Box and whisker**: quartiles (inclusive or exclusive median), mean markers, outlier points; one box per category of the first column.
+- **Waterfall**: increases and decreases build on each other; the points you pick are drawn as total bars.
+- **Funnel**, **Treemap**, **Sunburst**: treemap and sunburst take the leading text columns as the levels of the hierarchy (outermost first); a blank cell repeats the item above.
+- **Bubble**: series come in pairs of columns (Y value, bubble size); X values come from the first column.
+- **Heat map (contour)**: the size of each value as a colour band.
+
+Select a chart and use **Chart elements** in its context menu, or the **Chart elements** section of the **Object** tab:
+
+- **Series options…**: type, secondary axis, colour, markers and smooth lines per series. Mixed types or the secondary axis make a combo chart.
+- **Trendline…**: linear, exponential, logarithmic, polynomial (order 2-6), power, moving average; forecast forward and backward, show the equation and the R-squared value.
+- **Error bars…**: fixed value, percentage, standard deviation, standard error, custom (positive and negative values as a range or a list of numbers); both, plus or minus.
+- **Data labels…**: value, category name, series name, percentage, position, number format.
+- **Axes…**: minimum, maximum, major unit, logarithmic scale, values in reverse order, number format, axis title and gridlines of the value, category and secondary value axes.
+- **Chart options…**: legend position, chart area and plot area fill, and, by kind, the bins, quartiles or waterfall total points.
+
+**Pivot chart**: select a cell in a pivot table and choose **Insert → Pivot chart**. The chart draws the pivot table and follows it when you refresh it or change its fields; subtotal rows are left out.
+
+Saving: `.xlsx` keeps real charts (histogram, Pareto, box and whisker, waterfall, funnel, treemap and sunburst in the newer chart form, with an ordinary chart beside it for programs that do not know that form). `.ods` keeps charts too; kinds the format has no form for are written as bar charts. This program restores every chart exactly from both. `.xls` keeps a picture of each chart.
+
 ### Data
 
 - **Sort ascending**, **Sort descending**, **Custom sort…** (several columns, a header row).
@@ -383,9 +471,130 @@ Select the data (first row: series names, first column: categories) and choose *
   - **Protect workbook…**: blocks adding, deleting, renaming, moving and hiding sheets.
   - Protection is saved in `.xlsx`, `.xls` and `.ods`.
 
+### Tables and slicers
+
+- **Format as table** (**Insert → Table → Format as table…**, Ctrl+T): select the data (one cell is enough: the block around it is taken) and say whether its first row holds the headers; without headers a header row is added above. The table gets a name (`Table1`, …), a style, banded rows and filter buttons in its header.
+- The **Table Design** tab of the right panel (and **Insert → Table**, or a right click in the table) changes the name, the style (a gallery of light, medium and dark styles, or no style), and the options: **Header row**, **Total row**, **Banded rows**, **Banded columns**, **First column**, **Last column** and **Filter buttons**. **Resize table…** gives it a new range (the header row stays put), **Convert to range** keeps its look but makes it ordinary cells, and **Delete table** clears it.
+- The table grows by itself when you type in the row right under it or the column right of it (undo takes the typing and the growth back). **Insert table rows** and **Delete table rows** change only the table's own cells.
+- A formula typed into an empty table column fills the whole column (a calculated column), and new rows get it too.
+- **Total row**: each column can show Sum, Average, Count, Count numbers, Max, Min, Standard deviation or Variance (**Total of this column…**), or a label. The totals count only the rows the filter shows.
+- Formulas can name the table and its columns: `Table1[Qty]` (the data of a column), `Table1[#All]`, `Table1[#Headers]`, `Table1[#Totals]`, `Table1[[#Headers],[Qty]]`, `Table1[[Qty]:[Price]]`, and `[@Qty]` (this row's value) inside the table. They follow when the table or a column is renamed, and when rows are added.
+- **Slicers** (**Insert → Slicers → Insert slicer…**, with the cell in a table or a pivot table): one box of buttons per chosen column or field. Click a button to show only that item; Ctrl+click (or **Multi-select**) picks several; **Clear slicer filter** shows everything again. A table's slicer filters the table, a pivot table's slicer changes the pivot table's filter and refreshes it. Slicers move and resize like charts, and their caption, style and button columns are on the **Object** tab.
+- Files: `.xlsx` keeps tables as real tables (with the total row, calculated columns, the style and the filter); `.ods` keeps them as database ranges; `.xls` keeps the look and an auto-filter on the range. Slicers are kept in our own `.json` workbook only.
+
+### Data analysis
+
+- **Solver** (**Data → What-if analysis → Solver…**, or **Solver** on the right panel's **Analysis** tab):
+  - Make the **objective** cell as large as possible (**Max**), as small as possible (**Min**) or equal to a value (**Value of**) by changing the **variable cells** (such as `B2:B4`).
+  - **Add** constraints: a cell (or range), a relation (`<=`, `=`, `>=`, `int` (integer), `bin` (0 or 1), `dif` (all different, 1‥n)) and a value (a number, a cell or a range of the same size).
+  - Choose **Make unconstrained variables non-negative**, the **method** (Automatic, Simplex LP, GRG nonlinear), the precision, iterations, maximum time, integer optimality, **Use multistart** and the random seed. Automatic checks whether the model is linear and then uses Simplex LP.
+  - **Solve** shows the **Solver Results**: keep the solution or restore the original values, and tick the **Answer**, **Sensitivity** and **Limits** reports to get report sheets after the sheet.
+  - The model is saved with the sheet (`.xlsx` and `.json`); Solver models in `.xlsx` files from other spreadsheet programs are read too.
+- **Data analysis** (**Data → Data Analysis**): choose the input range, **Labels in the first row**, and the output (a **New sheet**, or an **Output range** starting at a cell).
+  - **Descriptive Statistics**: mean, standard error, median, mode, standard deviation, variance, kurtosis, skewness, range, minimum, maximum, sum, count, k-th largest and smallest, confidence level.
+  - **Histogram**: frequencies per bin (automatic bins when the bin range is empty), **Pareto** (sorted), **Cumulative percentage**, **Chart output**.
+  - **Correlation**, **Covariance**: the matrix between the columns (or rows).
+  - **Regression**: Y and X input ranges (several X columns). Multiple R, R Square, standard error, the ANOVA table, coefficients with standard errors, t, p-values and confidence intervals, **Residuals**, **Standardized residuals** and **Line fit plots**.
+  - **t-Test** (paired, equal variances, unequal variances), **z-Test** (known variances), **F-Test**.
+  - **ANOVA**: single factor, two-factor without replication, two-factor with replication (rows per sample).
+  - **Moving Average** (interval, standard errors, chart), **Exponential Smoothing** (damping factor, standard errors, chart).
+  - **Random Number Generation**: uniform, normal, Bernoulli, binomial, Poisson, patterned and discrete (a value and probability range). With a random seed the same numbers come again.
+  - **Sampling** (periodic or random), **Rank and Percentile**, **Fourier Analysis** (2, 4, 8, … 4096 numbers or complex numbers; inverse).
+- **Flash Fill** (Ctrl+E, **Data → Flash Fill**): type the result you want for one or two rows in the column next to your data, then press Ctrl+E there to fill the rest. It learns splitting and joining names, parts of e-mail addresses, parts of dates and numbers, case changes and initials. After you type an example, the status bar says when Flash Fill can help.
+- **Fill Series…** (**Data**): direction (rows, columns), type (linear, growth, date, AutoFill), date unit (day, weekday, month, year), step value, stop value and **Trend** (a line or an exponential fitted through the first values).
+- **Custom Lists…** (**Data**): one list per line, items separated by commas. Autofill continues them (`Low` → `Medium`, `High`), and **Custom sort** offers them as orders.
+- **Advanced Filter…** (**Data**): a list range and a criteria range (its first row repeats list headers; conditions in one row must all hold (AND), rows are alternatives (OR)). Under an empty header you can write a formula condition such as `=C2>AVERAGE($C$2:$C$20)`, written for the first data row. **Filter the list in place** hides the other rows (**Show all rows** brings them back); **Copy to another location** writes the matching rows at **Copy to** (only the columns whose headers you put in its first row, if any). **Unique records only** drops duplicates.
+- **Consolidate…** (**Data**): combines source ranges (one per line, on any sheet) with sum, count, average, max, min, product, count numbers, standard deviation or variance, by position or, with **Labels in the top row** and **Labels in the left column**, by matching labels. **Create links to the source data** writes formulas that point at the sources instead of values, so the result follows them.
+
 ### View
 
 **Freeze panes** (above and left of the selected cell), **Freeze top row**, **Freeze first column**, **Unfreeze panes**, **Gridlines**, zoom (Ctrl+wheel). Cells with a comment (**Insert → Comment**) show a red triangle in the top-right corner; hover to read it. **Hyperlink** (Ctrl+K) adds a link.
+
+### Formula auditing
+
+In **Formulas → Formula auditing**. The same commands are also on the cell's right-click menu.
+
+- **Trace precedents**, **Trace dependents**: blue arrows come from the cells the selected formula uses (or go to the formulas that use the cell). Ranges get a border, and an arrow from an error is red. Click again to go one level further. Cells on other sheets show as a sheet icon: click it for a list of those cells and pick one to go there. **Remove arrows** clears them.
+- **Show formulas** (Ctrl+`): cells show their formulas instead of their results. Press again to go back.
+- **Evaluate formula…**: the part of the formula that is worked out next is underlined. Each **Evaluate** replaces it with its value. When the underlined part is a cell with a formula, **Step in** shows that formula and **Step out** comes back. At the end, **Restart** shows it again.
+- **Error checking…**: finds error values, formulas unlike the ones around them, formulas that leave out adjacent numbers, numbers stored as text and unlocked formula cells, one at a time (**Previous**, **Next**, **Ignore error**, **Edit in formula bar**). Such cells show a green triangle in the top-left corner, turned on and off with **Mark errors in cells**. Ignored errors are saved in the file.
+- **Watch window**: a floating window with the sheet, name, cell, value and formula of the cells you watch, updated after every change. **Add watch** adds the active cell or range; double-click a line to go to the cell.
+- **Go to special…** (also in **Edit**): selects blanks, constants, formulas (numbers, text, logicals, errors), errors, notes, the current region, the last cell, visible cells only, conditional formats, data validation, precedents and dependents (**All levels**). With a range selected, it looks only inside it.
+
+### Page layout and printing
+
+In **Format → Page layout**. The print window cuts the pages as set here, and all of it is saved in `.xlsx`, `.ods`, `.xls` and `.json`.
+
+- **Set print area**, **Add to print area** (separate areas print on separate pages), **Clear print area**.
+- **Print titles…**: rows (e.g. `$1:$2`) and columns (e.g. `$A:$A`) repeated on every page.
+- **Page setup…**:
+  - **Page**: orientation (portrait, landscape), paper (A4, A3, A5, B4, B5, Letter, Legal, Tabloid), scaling (10–400 % of normal size, or fit to pages wide × tall), first page number.
+  - **Margins**: top, bottom, left, right, header, footer (cm), center horizontally and vertically.
+  - **Sheet**: print area, rows and columns to repeat, gridlines, row and column headings, black and white, draft, page order (down then over, over then down).
+- **Header/Footer…**: the header and the footer each have a left, center and right section. Buttons insert the page number (`&P`), number of pages (`&N`), date (`&D`), time (`&T`), file name (`&F`) and sheet name (`&A`). With **Different first page** and **Different odd and even pages**, those headers and footers are typed separately.
+- **Landscape**: switches the orientation at once.
+- **Insert page break** (above and left of the selected cell), **Remove page break**, **Reset all page breaks**.
+- Three views, chosen in **View**:
+  - **Normal**.
+  - **Page break preview**: what does not print is grey, and each page shows a large page number. Automatic breaks are blue dashed lines, breaks you put in are solid. Drag a line to move it (it becomes a manual break), or out of the printed area to remove it.
+  - **Page layout**: the printed pages with rulers and margins. Click a header or footer section to type in it.
+
+### Windows
+
+In **View**.
+
+- **Split**: splits the window into two or four panes above and left of the active cell. The panes scroll on their own; drag a split bar to move it, or to the edge to remove it. Click again to remove the split. Unfreeze panes first if they are frozen.
+- **New window**: opens the same workbook again in a new tab (`name:2`). A change in one shows at once in the other, so the two tabs can show different sheets or places.
+
+### Cell styles and themes
+
+- **Format → Cell styles → Cell styles…** opens the gallery: Normal; Good, Bad and Neutral; Calculation, Check Cell, Explanatory Text, Input, Linked Cell, Note, Output and Warning Text; Heading 1–4, Title and Total; the accent styles (20 %, 40 %, 60 % and the full accent colour for Accent 1–6); and the number styles Comma, Comma [0], Currency, Currency [0] and Percent. Click one and **OK** to apply it to the selection. A cell remembers its style.
+- **New cell style…** makes a named style from the active cell's look. Tick what the style includes (number format, alignment, font, border, fill, protection). It appears under **Custom**.
+- **Modify cell style…** takes the active cell's look into a style (or renames a custom style); every cell with that style changes with it. A changed built-in style is marked *modified*.
+- **Delete cell style…** removes a custom style (its cells go back to Normal) or resets a changed built-in style.
+- **Format → Themes → Themes…** picks a document theme: twelve colours (two text, two background, six accents, two hyperlink colours) and a heading and a body font. **Theme colors…** and **Theme fonts…** edit them.
+- The text colour and fill colour menus have a **Theme colors** submenu: each accent in five lighter and darker shades. A colour picked there follows the theme, so changing the theme recolours those cells and the themed cell styles.
+- Saved in `.xlsx` (the cell styles and the theme part), in `.ods` (named cell styles) and in `.json`.
+
+### Form controls
+
+**Insert → Form controls**: check box, option button, drop-down list, list box, spin button, scroll bar and button.
+
+- A new control sits next to the selection and is linked to a cell two columns to the right. For a drop-down list or a list box, select the list's range first: it becomes the input range.
+- The controls work in the sheet: ticking a check box writes TRUE or FALSE in the linked cell, an option button writes its number in its group (1, 2, …), a list writes the number of the picked item, and the spin button and scroll bar write their value. Formulas can use the linked cell.
+- To select a control without using it, Ctrl+click it or click its edge; then drag it to move or resize it. **Format control…** (also on its right-click menu and in the Object panel) sets the caption, cell link, input range, drop-down lines, group, minimum, maximum, step, page change, direction and alternative text. A button also has a **Macro** field; the name is kept with the file so the macro tools can run it.
+- Saved in `.xlsx` as the classic form controls and in `.json`.
+
+### Comments and notes
+
+- **Notes** (**Insert → Comment**) stay as before: a red corner and a yellow tip.
+- **Review → New comment…** (Ctrl+Alt+M) starts a threaded comment with your name (from Settings) and the time. A purple mark shows on the cell, and hovering shows the conversation.
+- **Reply to comment…**, **Edit comment…**, **Resolve comment** (again to reopen) and **Delete comment** work on the comment of the active cell.
+- **Show comments** opens the **Review** panel on the right: every comment of the sheet with its replies, and buttons to go to the cell, reply, resolve, edit and delete (also a single reply).
+- **Convert notes to comments** turns every note of the sheet into a threaded comment.
+- Saved in `.xlsx` as threaded comments with a person list (programs that only read notes see a note with the text) and in `.json`.
+
+### Linked pictures
+
+- **Insert → Linked picture** puts a live picture of the selected range on the sheet. It shows the cells as they are now and redraws whenever they change. Change the **Source range** in the Object panel.
+- **Insert → Paste as linked picture** does the same with the range you copied, at the active cell.
+- Saved in `.json` as a linked picture, and in `.xlsx` as a picture of the range (it no longer follows the cells there).
+
+### Getting data
+
+In **Data → Get data**.
+
+- **From text/CSV…**: pick a file, then set the encoding (or let it detect), delimited (tab, comma, semicolon, space, another character; consecutive delimiters as one; the text qualifier) or fixed width (column breaks such as `10, 25`), the first row, and the type of each column (general, text, three date orders, or skip). The preview follows each change.
+- **From workbook…**: pick a workbook (`.xlsx`, `.xls`, `.ods`, `.csv`, `.json`), a sheet and a range or name. **Keep linked** keeps the source so it can be refreshed.
+- **From web…**: type the address and **Load**, then pick one of the page's tables. The desktop app loads any page; in the browser, only pages that allow other sites to read them.
+- **Refresh** reloads the query under the active cell, **Refresh all** every query. The desktop app reads the files again from where they were; the browser asks you to pick them again. **Queries and connections** lists them in the Review panel, where each can be refreshed or removed.
+- The queries are kept in `.json`; `.xlsx` keeps only the data.
+
+### Accessibility, inspection and properties
+
+- **Review → Check accessibility** lists, in the Review panel: pictures, charts, controls and linked pictures without alternative text, merged cells, default sheet names (`Sheet1`), text whose colour is hard to read on its fill, tables without a header row and blank rows used for spacing. Each line says how to fix it; click it to go there. **Alternative text…** sets the text of the selected object.
+- **Review → Inspect workbook…** counts comments and notes, hidden rows and columns, hidden sheets, document properties, hidden names, external links and data, form controls and personal information (authors). Tick what to remove and press **Remove checked**; undo brings it back.
+- **Review → Document properties…** edits the title, author, subject, keywords, comments, category, status, company and manager, saved in `.xlsx` and `.json`.
 
 ## Presentations
 
@@ -450,6 +659,51 @@ Moving the mouse briefly shows ‹ › ✕ buttons and the slide number at the b
 
 The print window prints one slide a page, or slides with their notes.
 
+### Diagrams
+
+- **Insert → Diagram** opens a gallery of 27 layouts in seven groups: List, Process, Cycle, Hierarchy, Relationship, Matrix and Pyramid. Pick one, its colors and its style. The diagram goes in with sample items.
+- Double-click a diagram, or **Format → Diagram → Diagram text pane**, to edit its items as text: one line per item. **Tab** moves a line one level down, **Shift+Tab** one level up.
+- Click an item in the diagram, then **Add node**, **Delete node**, **Promote node** or **Demote node**. **Diagram layout** and **Diagram colors and style** lay it out again; the right panel has the same choices. Resizing a diagram lays it out in the new box.
+- A diagram is saved as a real diagram in PPTX and as a group of shapes in ODP and PPT.
+
+### The slide master, sections and comments
+
+- **Design → Slide master view** edits the drawing that sits behind every slide (a logo, a band, a footer). Close it with the same command or the status bar. **Hide master graphics** leaves it off the current slide.
+- **Slides → Sections**: **Add section** starts a section at the current slide; **Rename section** and **Remove section**. The section names show in the thumbnails and the slide sorter.
+- **Review → New comment** puts a comment marker on the slide with your name (from Settings); the **Comments** tab of the right panel lists them. **Delete comments on this slide** removes them.
+
+### Media, links and zooms
+
+- **Insert → Video** and **Audio** embed a clip. In the right panel set **Start automatically**, **Loop until stopped** and a **Poster frame**. The clip plays in the slide show.
+- **Hyperlink** (Ctrl+K) links to a web page or to a **Place in this presentation** (next, previous, first, last slide, end show, or a given slide). Ctrl+click follows a link while editing.
+- **Action button** adds a button that goes to the next, previous, first or last slide, or ends the show.
+- **Slide zoom** inserts a picture of another slide; in the show a click on it goes there. **Summary zoom** adds a first slide with a zoom to each section (or each slide).
+
+### More objects
+
+- **Equation**: type LaTeX (presets help); a preview shows the result. Double-click an equation to change it.
+- **Icons**: about fifty pictures, drawn in the theme's accent color.
+- **Table style** and **Edit chart data** (a data sheet with series and categories) for the selected table or chart.
+- **Photo album**: choose pictures; you get a title slide and one, two or four pictures per slide, with captions.
+- **Reuse slides**: pick slides of another presentation to insert after the current one, with or without their look.
+- **Header and footer**: the date (today or fixed), a footer text and the slide number, on all slides or this one, not on the title slide if you wish.
+
+### Views, grid and guides
+
+- **View → Normal view**, **Slide sorter** (every slide as a picture; drag to reorder, Delete removes, Enter or double-click opens one) and **Outline view** (type titles and text; Tab and Shift+Tab change the level).
+- **Gridlines** shows a grid; **Guides** shows the drawing guides and **Add guide** adds a horizontal or vertical one. Objects snap to the grid and guides. Drag a guide off the slide to remove it.
+
+### Motion paths, the animation pane and the show
+
+- **Slides → Motion path** moves the selected object along a line, arc, circle, zigzag or wave in the show.
+- **Animation pane** lists every animation of the slide in order: change when it starts, its delay and duration, and move it earlier or later.
+- **Presenter view** (Alt+F5): the slide, with the next slide, your notes and a timer beside it.
+- **Rehearse timings** times each slide while you rehearse; the times become each slide's **Advance after**. **Set up slide show** chooses looping until Esc and whether to use the timings.
+- **Export slides as pictures** saves a PNG for each slide in a ZIP file; **Export as video** records the slides as a WebM video.
+- **Print handouts** prints 1, 2, 3, 4, 6 or 9 slides a page (with lines for notes at 3 a page).
+- **Review → Check spelling while typing** follows the spelling setting; find and replace also covers diagrams and notes.
+- **Save as** also offers **Presentation 97-2003 (.ppt)**; a PPT file you open is saved as PPT again.
+
 ## PDF
 
 ![The PDF editor: pages on the left, an annotated page, the selected annotation on the right](images/en/pdf.png)
@@ -460,7 +714,7 @@ Opening a PDF file opens the PDF editor. The engine draws each page as a picture
 
 - **View → Go to**: First page (Ctrl+Home), Previous page, Next page, Last page (Ctrl+End), **Go to page…** (Ctrl+G). Typing a number in the page box of the format bar works too.
 - **Fit width**, **Fit page**, zoom from 50 % to 400 %.
-- Left panel: **Pages** (thumbnails; drag them to reorder, Ctrl- or Shift+click to pick several), **Bookmarks** (the PDF's outline), **Annotations** (every annotation; click one to go there).
+- Left panel: **Pages** (thumbnails; drag them to reorder, Ctrl- or Shift+click to pick several), **Bookmarks** (the PDF's outline), **Annotations** (every annotation; click one to go there), **Form fields** and **Signatures**. The bottom panel has **Search results** and **Differences** (after comparing).
 - Right panel: **Properties** (title, author, subject, keywords, page size, whether it was encrypted) and **Annotation** (the selected annotation's comment, color, opacity and author).
 - Find (Ctrl+F) searches the PDF's text; **Find next** (F3) and **Find previous** (Shift+F3) step through the matches.
 
@@ -479,6 +733,7 @@ Pick a tool on the format bar or in the **Annotate** menu and use it on the page
 | Pen | Draw freely |
 | Rectangle, Ellipse, Line, Arrow | Drag to draw |
 | Stamp | Choose Approved, Rejected, Draft, Confidential, Final, Reviewed, Void or Urgent and stamp it |
+| Link | Drag a box and choose a web address or a page |
 | Redact | Covers the dragged area with a black box and removes what is under it |
 | Eraser | Removes the annotation you click |
 
@@ -505,6 +760,209 @@ The **Pages** menu (also the context menu of the page thumbnails):
 - **Export as text (.txt)…**, **Export page as picture…** (PNG).
 - **Document properties…** edits the title, author, subject and keywords.
 
+### Editing text, pictures and links
+
+- **Edit → Edit text**: click a line of the page's text and type over it; Enter writes it into the page (Esc cancels). The line may be made of several pieces of text. It keeps its font when the font has the letters; otherwise it is drawn again with a font that has them, embedded in the file.
+
+### Korean and other scripts
+
+When anything the editor writes into a PDF (edited text, headers and footers, Bates numbers, watermarks, page numbers, form values, text boxes, stamps, signatures) has characters such as Hangul or Hanja, the letters used are taken from a font that has them and embedded in the file. Every PDF reader then shows them, and they can be searched and copied.
+
+- The desktop app uses the fonts installed on the computer.
+- In the browser the page reads the computer's fonts when you allow it. Otherwise it asks you to choose a font file (`.ttf`, `.otf`, `.ttc`). **Tools → Add font…** adds one in advance; the browser remembers fonts you choose.
+- **Edit → Add picture…**: choose a picture, then click on the page (or drag a box) to place it.
+- **Edit → Select picture**: click a picture of the page; then **Replace picture…** or **Delete picture** (also in its context menu).
+- **Annotate → Link**: drag a box over the page and choose a web address or a page of this document. Choose the link with the select tool and **Edit annotation…** to change it.
+
+### Forms
+
+A PDF with form fields shows them as boxes you can type in, tick and choose from. Values are saved in the file with their look, so every PDF program shows them.
+
+- **Forms → Highlight fields** tints the fields so they are easy to find. The left panel's **Form fields** tab lists them; click one to go there.
+- **Forms → Clear form** empties every field. **Flatten form…** makes the values part of the pages and removes the fields (signature fields stay).
+- To design a form, pick **Text field**, **Check box**, **Radio button**, **Drop-down list**, **List box** or **Signature field** in the **Forms** menu and drag a box on the page (a click makes one of the usual size). Radio buttons drawn one after another belong to one group.
+- **Field properties…** (also in a field's context menu) changes the name, whether it is required or read-only, several lines, maximum length, font size and the choices of a list. **Delete field** removes it.
+
+### Signatures
+
+- **Forms → Add handwritten signature…**: draw your signature with the mouse or a pen, or type your name, then click on the page to place it. It is a picture on the page; move it with the select tool.
+- **Forms → Sign digitally…**: drag a box where the signature should appear (or click an empty signature field), choose the certificate, type its password, and give a reason and location. The signature seals the file as it is: changes made later are added after it, and checking shows them.
+- **Create certificate…** makes a self-signed certificate (name, organization, email, years of validity) protected by a password; **Import certificate…** adds a `.p12` or `.pfx` file. **Certificates…** lists them, saves one as a `.p12` file or deletes it. Certificates are kept in the app.
+- **Check signatures** opens the left panel's **Signatures** tab: for each signature, whether the document is unchanged since signing, was changed afterwards, or was altered; who signed and when; the reason and the location; the time stamp; and whether the signer is trusted. A self-signed certificate proves the file did not change, not who the signer is: the panel says so.
+- **Trust**: a signature whose certificate leads to a certificate you trust is shown as "Confirmed by a trusted certificate". **Forms → Trusted certificates…** adds certificates from certificate files (`.cer`, `.crt`, `.pem`) or from a signed PDF, and removes them; **Trust this certificate** in the Signatures panel adds a signature's certificate directly. The desktop app also uses the root certificates your operating system trusts. Revocation (CRL, OCSP) is not checked.
+- **Time stamps and long-term checking**: a digital signature puts its certificate chain into the file, so it can be checked later. In the desktop app, turn on **Get a time stamp** in the signing dialog and enter a time-stamp server address (RFC 3161): that server then vouches for the signing time (off by default; the address is remembered).
+
+### Password protection
+
+- **Tools → Password protection…**: a password to open the file and/or a password for permissions, the encryption (AES-256 or AES-128) and what readers may do (print, copy text, change, comment and fill in forms). It is applied when you save.
+- **Remove password protection** saves the file without a password again. A file opened with a password keeps it when saved, until you remove it.
+
+### Text recognition, comparison and file size
+
+- **Tools → Recognize text (OCR)…** reads scanned pages (this page or all of them) and puts an invisible text layer on them, so you can search, select and copy their text. Pages that already have text are left alone. **Language** is automatic (Korean and English), Korean or English. It reads Hangul (the 2,350 common syllables), Latin letters, digits and punctuation; not Hanja or handwriting. Reading Korean needs a font with Hangul (in the browser, see "Korean and other scripts" above).
+- **Compare with another PDF…** compares the texts word by word. The bottom panel's **Differences** tab lists what was added, removed or changed, and the differences are marked on the pages.
+- **Reduce file size…** compresses pictures again (quality and largest side), compresses the rest and stores repeated content once; **Compact structure** also writes the file in a smaller form.
+- **Save as PDF/A (archive)…** saves a PDF/A-2b copy for long-term archiving: missing fonts are embedded, things the standard does not allow (JavaScript, attached files…) are removed, and a color profile and XMP metadata are added. If anything is left that breaks the rules, you are told.
+- **Check PDF/A rules…** lists which PDF/A rules the document breaks (metadata, color profile, fonts not embedded, JavaScript, attached files, blend modes, annotation settings and more) and whether Save as PDF/A fixes each.
+
+### Headers, footers and conversion
+
+- **Pages → Header and footer…** writes text at the left, center and right of the top and bottom of the pages, with `{n}` (page number), `{total}`, `{date}` and `{title}`.
+- **Pages → Bates numbering…** stamps numbers such as `DOC-000001` with a prefix, start number, digits and suffix where you choose.
+- **Tools → Convert to spreadsheet (.xlsx)** opens the text as a spreadsheet, one sheet per page, with tables in rows and columns. **Convert to presentation (.pptx)…** opens one slide per page, the text as editable text boxes and, if you want, the pictures and drawings as the background.
+
+## The AI assistant
+
+The assistant works with a model server you choose; nothing is sent anywhere until you set one up.
+
+**Tools → AI assistant → AI connection…** (Settings → **AI connection**):
+
+- **Server kind**: a *local model server* (its own chat API; the address is `http://localhost:11434` by default) or a *chat-completions compatible server* (the address usually ends in `/v1`).
+- **Address**, **key** (only if the server needs one: the desktop app keeps it in the system's credential store, the browser in this browser's storage) and **model** (**Load models** lists what the server offers).
+- **Test connection** asks the server for its models and says how many it found.
+
+**Tools → AI assistant → AI assistant panel** (Ctrl+Shift+A) opens the panel on the right. Type a request in its box, then press an action. The answer streams into a preview; nothing changes until you press its button (**Insert at caret**, **Replace selection**, **Put formula in cell**, **Add slides**, …) — one Undo (Ctrl+Z) takes the whole change back. **Copy**, **Discard** and **Stop** do what they say. If no server is set up, the panel says so and offers a button to the settings.
+
+| Editor | Actions (also on the right-click menu → AI assistant) |
+|---|---|
+| Documents | Write or continue (at the caret), Rewrite selection, Make shorter, Make longer, Change tone, Fix spelling and grammar, Summarize, Translate selection, Table from text, Generate document |
+| Spreadsheets | Explain formula (of the active cell), Write formula (into the active cell), Analyse range and suggest chart, Fill by example (fills the empty cells of the selection's last column), Generate document |
+| Presentations | Slides from topic, Slides from document outline (of the open document), Rewrite slide text, Write speaker notes, Generate document |
+| PDF | Summarize PDF, Ask about this PDF (answers cite pages as **[p. 3]** — click one to go there), Translate page, Generate document |
+
+On the desktop the app sends the requests itself; in the browser the page asks the server directly, so the server must allow requests from the page.
+
+## Macros
+
+Macros are small scripts that do what you would do by hand. They are written in JavaScript and run in a sandbox: a macro cannot reach the network, files or this computer's storage — only the documents, through the calls listed in the [Macro reference](#macro-reference).
+
+**Tools → Macros**:
+
+- **Record macro** starts the recorder; the menu item is ticked while it records. Typing, commands and spreadsheet cells you set are written down as calls. Choose **Record macro** again to stop: give the macro a name and choose where to keep it — **This app (all documents)** (kept for you, in this app) or **This document** (saved with the file).
+- **Run macro…** lists the macros you can run (yours and the document's) and runs the one you pick.
+- **Macro editor** (Alt+F11) — on the desktop a window of its own. The list of macros is on the left; the code (with colours and line numbers) on the right. **Run** (F5), **Step** (F10: stops before each call — the line is highlighted; press Step again to go on), **Continue**, **Stop** (Shift+F5), **Save** (Ctrl+S). What the macro prints (`print(…)`) shows under the code; an error names its line and marks it in red.
+- **Assign macro to key or button…** gives a macro a shortcut key (such as `Ctrl+Shift+M`; a key a command already uses is refused) and/or a button on the toolbar's quick-access group. Macros also appear at the end of the Macros menu.
+- In a spreadsheet, a **form button** (Insert → Form controls → Button; Format control… → Macro) runs the macro with that name when pressed.
+
+### Where macros are kept
+
+- A macro kept *in this document* is saved inside the file: in `.odocx`, `.docx`, `.docm`, `.xlsx`, `.xlsm`, `.pptx`, `.pptm`, `.odt`, `.ods`, `.odp` and `.hwpx` files (as a part of the package other programs ignore).
+- Files from other programs can hold a VBA project (`.docm`, `.xlsm`, `.pptm`). It cannot run here; a message bar says so. Saving again as a macro-enabled file (`.docm`, `.xlsm`, `.pptm`) keeps the project unchanged; other formats leave it out.
+
+### Security
+
+Macros in a file you open are **off** until you allow them: the message bar over the document says how many there are, with **Enable** and **Macro settings**. **Tools → Macros → Enable macros of this document** does the same. Settings → **Macros**:
+
+| Setting | What it does |
+|---|---|
+| Disable all (never run) | Macros of opened files never run (Enable is not offered). |
+| Ask on the message bar | The message bar asks each time (the default). |
+| Run those from trusted folders; ask for others | Files in the folders listed (one per line) run their macros at once; others ask. |
+
+Your own macros (kept for all documents) always run.
+
+### Macro reference
+
+Every call returns a promise: write `await` before it. `print(…)` (or `console.log(…)`) writes to the editor's output. Cells are named as in formulas (`A1`, `B2:C5`, `Sheet2!A1`); paragraphs, slides and PDF pages count from 0.
+
+| Call | What it does |
+|---|---|
+| `app.run(id)` | Runs a command by its id (as in the menus), e.g. `app.run("bold")`. |
+| `app.msgBox(message, title?)` | Shows a message and waits for OK. |
+| `app.inputBox(prompt, value?)` | Asks for a text; returns it, or `null` when cancelled. |
+| `app.confirm(message)` | Asks Yes / No; returns `true` for Yes. |
+| `app.notify(message)` | Shows a short notice. |
+| `app.editorType()` | `"word"`, `"sheet"`, `"slide"` or `"pdf"`. |
+| `app.documentName()` | The name of the active document. |
+| `app.newDocument(type?)` | Opens a new document (`"word"`, `"sheet"`, `"slide"`). |
+| `app.wait(ms)` | Waits (at most 10 seconds). |
+| `doc.getText()` | The document's text. |
+| `doc.paragraphs()` | Every paragraph: `{ index, text, style }`. |
+| `doc.paragraphCount()` | How many paragraphs. |
+| `doc.getParagraph(i)` | The text of paragraph `i`. |
+| `doc.setParagraph(i, text)` | Puts `text` in paragraph `i`. |
+| `doc.setStyle(i, style)` | `"p"`, `"h1"` … `"h6"`, `"blockquote"` or `"pre"`. |
+| `doc.addParagraph(text, style?)` | Adds a paragraph at the end. |
+| `doc.deleteParagraph(i)` | Deletes paragraph `i`. |
+| `doc.replaceAll(find, replacement)` | Replaces every occurrence; returns how many. |
+| `selection.getText()` | The selected text. |
+| `selection.insertText(text)` | Types `text` at the caret. |
+| `selection.insertParagraph()` | Starts a new paragraph at the caret. |
+| `selection.selectParagraph(i)` | Selects paragraph `i`. |
+| `selection.format({ bold, italic, underline, strike, color, highlight })` | Formats the selection. |
+| `sheet.getValue(ref)` | A cell's value. |
+| `sheet.getFormula(ref)` | A cell's formula (or its value). |
+| `sheet.setValue(ref, value)` | Sets a cell. |
+| `sheet.setFormula(ref, formula)` | Sets a formula (`"=SUM(A1:A3)"`). |
+| `sheet.getValues(range)` | The values of a range, row by row. |
+| `sheet.setValues(range, rows)` | Sets a range from rows of values. |
+| `sheet.format(range, { bold, italic, underline, strike, color, fill, numFmt, align, fontSize, font, wrap })` | Formats cells. |
+| `sheet.select(ref)` | Moves the active cell. |
+| `sheet.selection()` | The selected range, as `"A1:B3"`. |
+| `sheet.sheetNames()` | The sheets' names. |
+| `sheet.activate(nameOrIndex)` | Shows a sheet. |
+| `sheet.apply(label, ops)` | Applies the spreadsheet's own changes (what the recorder writes for other edits). |
+| `slides.count()` | How many slides. |
+| `slides.current()` | The current slide's number. |
+| `slides.go(i)` | Shows slide `i`. |
+| `slides.add(layout?)` | Adds a slide after the current one; returns its number. |
+| `slides.getTitle(i)` / `slides.setTitle(i, text)` | A slide's title. |
+| `slides.elements(i)` | The slide's objects: `{ id, kind, placeholder, text, x, y, w, h }`. |
+| `slides.setText(i, id, text)` | Puts text in an object. |
+| `slides.addTextBox(i, text, { x, y, w, h }?)` | Adds a text box; returns its id. |
+| `slides.deleteElement(i, id)` | Deletes an object. |
+| `slides.getNotes(i)` / `slides.setNotes(i, text)` | Speaker notes. |
+| `pdf.pageCount()` | How many pages. |
+| `pdf.pageText(i)` | The text of page `i`. |
+| `pdf.annotations(i?)` | The annotations (of page `i`). |
+| `pdf.addNote(page, x, y, text)` | Adds a note; returns its id. |
+| `pdf.addHighlight(page, [x, y, w, h], color?)` | Adds a highlight; returns its id. |
+| `pdf.removeAnnotation(page, id)` | Removes an annotation. |
+| `pdf.goToPage(i)` | Shows page `i`. |
+
+Each change a call makes is one Undo step.
+
+```js
+// Number the rows of the selection's first column.
+const names = await sheet.sheetNames();
+for (let r = 1; r <= 10; r += 1) await sheet.setValue(`A${r}`, r);
+await app.msgBox(`Done in ${names[0]}`);
+```
+
+## Co-editing on your network
+
+Several people can edit one document at the same time over the local network — no cloud service is involved.
+
+- **Tools → Co-editing → Start co-editing session…** (desktop app): choose your name, the network (**this computer only** or **local network**), the session code and, if you want, a port. The app starts a small server that listens only on that network, only while the session lasts, and lets in only those who give the code.
+- **Join co-editing session…**: enter the host's address (such as `192.168.0.10:47800`), the code and your name. A copy of the app on another computer joins this way; so does a browser: open the session's link (`http://address/?join=CODE`) — it asks to join at once.
+- **Participants and chat** (the panel's People tab) lists who is in the session and where each one is, with a chat. Each participant's caret and selection show in their colour.
+- The host's copy is the reference: everyone who joins gets the document as it is now, changes reach everyone as they are typed, and someone who drops off joins again and gets the document as it is then. **Leave session** leaves; for the host it ends the session for everyone and stops the server.
+- Documents are synchronised character by character; spreadsheets cell by cell; presentations object by object; PDF edits (annotations, pages) as they are made.
+
+### Named versions
+
+**Tools → Co-editing → Save named version…** keeps the document as it is now under a name. **Named versions panel** lists them; **Restore** puts one back (one Undo step — in a session, for everyone) and **Delete** removes one. The desktop app keeps versions in its settings folder, the browser in its own storage.
+
+## Cloud drives
+
+**File → Cloud drives** opens and saves documents on a WebDAV drive (many storage services and NAS boxes offer one) or on a synced folder of this computer.
+
+- **Cloud drives…** (Settings → **Cloud drives**) adds a WebDAV drive (address, user name, password) or, on the desktop, a local synced folder. The password is kept in the system's credential store (in the browser, in this browser's storage). **Test** checks the drive.
+- **Open from cloud…** browses the drive's folders and opens the file you pick. The tab remembers where it came from: **Save** (Ctrl+S) writes it back.
+- **Save to cloud…** picks a folder and a name (**New folder** makes one).
+- If someone else changed the file on the drive since you opened it, saving does not overwrite it silently: choose **Overwrite** or **Save a copy**.
+- The start page's **Cloud drives** card lists the drives and the files opened from them lately.
+
+In the browser the drive must allow requests from the page.
+
+## Sharing
+
+**File → Share** (also Tools → Share):
+
+- **Share link…** starts a co-editing session (desktop app) and copies its link; whoever opens it on the network joins the document.
+- **Send by e-mail** attaches the document (in its format, as it is now) to a new message of the system's mail program. Where the system has no such program the file is saved and shown in its folder, ready to attach. In the browser the file is downloaded.
+- **Send as PDF** does the same with a PDF of the document. In the browser the print window opens: choose *Save as PDF*.
+
 ## Settings
 
 ![The settings window](images/en/settings.png)
@@ -521,6 +979,10 @@ The **Pages** menu (also the context menu of the page thumbnails):
 | Files | Default save format, autosave interval, reopen last documents |
 | Start page | Show the start page, number of recent files, moving background and its speed, card opacity, which cards to show |
 | Screen change | The kind with its preview, duration, speed curve, depth, also when going back |
+| AI connection | The model server: its kind, address, key and model; Test connection |
+| Macros | Macro security (disable all, ask, trusted folders only) and the trusted folders |
+| Cloud drives | WebDAV drives and synced folders: add, test, remove |
+| Co-editing | Your name, the network a session listens on, its port |
 
 The palette button on the toolbar picks a theme directly. The flag button or Ctrl+Shift+K switches the language (한국어, English) and redraws everything at once. **Reset to defaults** puts every setting back (recent files and open documents stay).
 
@@ -592,6 +1054,7 @@ The palette button on the toolbar picks a theme directly. The flag button or Ctr
 | Ctrl+K | Hyperlink |
 | Ctrl+Shift+L | Filter |
 | Ctrl+F3 | Name manager |
+| Ctrl+E | Flash Fill |
 | Shift+F11 | New sheet |
 
 ### Presentations
@@ -600,6 +1063,7 @@ The palette button on the toolbar picks a theme directly. The flag button or Ctr
 |---|---|
 | Ctrl+M | New slide |
 | F5 / Shift+F5 | Slide show from beginning / from current slide |
+| Alt+F5 | Presenter view |
 | Ctrl+D | Duplicate |
 | Ctrl+B / Ctrl+I / Ctrl+U | Bold / Italic / Underline |
 | Ctrl+] / Ctrl+[ | Larger text / Smaller text |

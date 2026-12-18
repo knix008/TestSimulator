@@ -1,15 +1,28 @@
 //! MyOmniDocs PDF core. See API.md.
 mod annot;
 pub mod api;
+mod compare;
 mod content;
 mod crypto;
+mod cstream;
 mod edit;
+mod encrypt;
+pub mod fonts;
+mod forms;
 mod geom;
+pub mod host;
 mod images;
 mod load;
 mod meta;
 mod obj;
 mod ocr;
+mod ocr_layer;
+mod optimize;
+mod pdfa;
+mod sfnt;
+mod sign;
+#[cfg(not(target_arch = "wasm32"))]
+mod sysfonts;
 mod text;
 
 pub use api::call;

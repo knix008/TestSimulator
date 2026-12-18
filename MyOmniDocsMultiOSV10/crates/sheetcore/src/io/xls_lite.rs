@@ -11,13 +11,13 @@ use std::sync::Arc;
 
 const END: u32 = 0xFFFF_FFFA;
 
-fn u16_at(b: &[u8], i: usize) -> u16 {
+pub(crate) fn u16_at(b: &[u8], i: usize) -> u16 {
     b.get(i..i + 2).map(|x| u16::from_le_bytes([x[0], x[1]])).unwrap_or(0)
 }
-fn u32_at(b: &[u8], i: usize) -> u32 {
+pub(crate) fn u32_at(b: &[u8], i: usize) -> u32 {
     b.get(i..i + 4).map(|x| u32::from_le_bytes([x[0], x[1], x[2], x[3]])).unwrap_or(0)
 }
-fn f64_at(b: &[u8], i: usize) -> f64 {
+pub(crate) fn f64_at(b: &[u8], i: usize) -> f64 {
     b.get(i..i + 8).map(|x| f64::from_le_bytes(x.try_into().unwrap_or([0; 8]))).unwrap_or(0.0)
 }
 fn u32s(b: &[u8]) -> Vec<u32> {
@@ -36,7 +36,7 @@ fn chain(start: u32, table: &[u32]) -> Vec<u32> {
 }
 
 /// Reads one stream out of a compound file.
-fn cfb_stream(data: &[u8], names: &[&str]) -> Result<Vec<u8>, String> {
+pub(crate) fn cfb_stream(data: &[u8], names: &[&str]) -> Result<Vec<u8>, String> {
     if data.len() < 512 || data[..8] != [0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1] {
         return Err("not a compound file".into());
     }
@@ -92,10 +92,10 @@ fn cfb_stream(data: &[u8], names: &[&str]) -> Result<Vec<u8>, String> {
 }
 
 /// Record data split at CONTINUE boundaries, read as one string source.
-struct Segs<'a> {
-    segs: Vec<&'a [u8]>,
-    seg: usize,
-    pos: usize,
+pub(crate) struct Segs<'a> {
+    pub(crate) segs: Vec<&'a [u8]>,
+    pub(crate) seg: usize,
+    pub(crate) pos: usize,
 }
 
 impl Segs<'_> {
@@ -111,10 +111,10 @@ impl Segs<'_> {
             false
         }
     }
-    fn at_end(&self) -> bool {
+    pub(crate) fn at_end(&self) -> bool {
         self.left() == 0 && self.seg + 1 >= self.segs.len()
     }
-    fn bytes(&mut self, mut n: usize) -> Vec<u8> {
+    pub(crate) fn bytes(&mut self, mut n: usize) -> Vec<u8> {
         let mut out = Vec::with_capacity(n);
         while n > 0 {
             if self.left() == 0 && !self.next_seg() {
@@ -132,7 +132,7 @@ impl Segs<'_> {
     }
     /// An XLUnicodeRichExtendedString; character data that runs into the next segment
     /// starts there with a fresh flags byte.
-    fn string(&mut self) -> String {
+    pub(crate) fn string(&mut self) -> String {
         let cch = self.u16() as usize;
         let flags = self.bytes(1).first().copied().unwrap_or(0);
         let runs = if flags & 8 != 0 { self.u16() as usize } else { 0 };
@@ -164,7 +164,7 @@ impl Segs<'_> {
 }
 
 /// An XLUnicodeString inside one record (`long`: 16-bit length).
-fn unicode_string(b: &[u8], at: usize, long: bool) -> String {
+pub(crate) fn unicode_string(b: &[u8], at: usize, long: bool) -> String {
     let (cch, mut i) = if long { (u16_at(b, at) as usize, at + 2) } else { (b.get(at).copied().unwrap_or(0) as usize, at + 1) };
     let flags = b.get(i).copied().unwrap_or(0);
     i += 1;
@@ -176,7 +176,7 @@ fn unicode_string(b: &[u8], at: usize, long: bool) -> String {
     }
 }
 
-fn rk(v: u32) -> f64 {
+pub(crate) fn rk(v: u32) -> f64 {
     let n = if v & 2 != 0 { ((v as i32) >> 2) as f64 } else { f64::from_bits(((v & 0xFFFF_FFFC) as u64) << 32) };
     if v & 1 != 0 {
         n / 100.0
@@ -185,7 +185,7 @@ fn rk(v: u32) -> f64 {
     }
 }
 
-fn err_of(code: u8) -> ErrKind {
+pub(crate) fn err_of(code: u8) -> ErrKind {
     match code {
         0x00 => ErrKind::Null,
         0x07 => ErrKind::Div0,
@@ -197,7 +197,7 @@ fn err_of(code: u8) -> ErrKind {
     }
 }
 
-fn records(stream: &[u8]) -> Vec<(usize, u16, &[u8])> {
+pub(crate) fn records(stream: &[u8]) -> Vec<(usize, u16, &[u8])> {
     let mut out = Vec::new();
     let mut i = 0;
     while i + 4 <= stream.len() {

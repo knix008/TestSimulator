@@ -1,7 +1,7 @@
 //! The JSON entry point (see API.md).
 
 use crate::model::*;
-use crate::{geom, layouts, templates, themes, util};
+use crate::{diagram, geom, layouts, templates, themes, util};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -124,6 +124,46 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let h = args.get("h").and_then(Value::as_f64).unwrap_or(100.0);
             let g = geom::preset_or_rect(shape, w, h, &adj_arg(args));
             Ok(json!({ "path": g.outline(), "fill": g.fill_path(), "paths": g.paths, "textRect": g.text_rect }))
+        }
+        "slide.diagramLayouts" => {
+            let list: Vec<Value> = diagram::LAYOUTS.iter().map(|(id, cat)| json!({ "id": id, "category": cat })).collect();
+            Ok(json!({ "layouts": list, "colors": diagram::COLORS, "styles": diagram::STYLES }))
+        }
+        "slide.diagramSample" => {
+            let layout = match s(args, "layout") {
+                "" => "basicBlockList",
+                l => l,
+            };
+            to_json(&diagram::sample(layout, lang(args)))
+        }
+        "slide.layoutDiagram" => {
+            let d: Diagram = serde_json::from_value(args.get("diagram").cloned().unwrap_or(Value::Null)).map_err(|e| format!("bad diagram: {e}"))?;
+            let theme = theme_arg(args, "theme", lang(args))?.unwrap_or_else(themes::default_theme);
+            let num = |k: &str, d: f64| args.get(k).and_then(Value::as_f64).unwrap_or(d);
+            let mut els = diagram::layout(&d, num("x", 0.0), num("y", 0.0), num("w", 480.0), num("h", 300.0), &theme);
+            let prefix = match s(args, "id") {
+                "" => "dg",
+                p => p,
+            };
+            for (i, e) in els.iter_mut().enumerate() {
+                e.id = format!("{prefix}-{}", i + 1);
+            }
+            to_json(&els)
+        }
+        "slide.diagramText" => {
+            let d: Diagram = serde_json::from_value(args.get("diagram").cloned().unwrap_or(Value::Null)).map_err(|e| format!("bad diagram: {e}"))?;
+            Ok(Value::String(diagram::to_text(&d)))
+        }
+        "slide.diagramFromText" => to_json(&diagram::from_text(s(args, "text"))),
+        "slide.pack" => {
+            // Files (name + base64) into one ZIP (base64): pictures of the slides.
+            let mut zip = util::ZipOut::new();
+            for f in args.get("files").and_then(Value::as_array).into_iter().flatten() {
+                let name = f.get("name").and_then(Value::as_str).unwrap_or("file");
+                let data = util::b64_decode(f.get("data").and_then(Value::as_str).unwrap_or(""))?;
+                zip.add(name, &data, true)?;
+            }
+            Ok(Value::String(util::b64_encode(&zip.finish()?)))
         }
         _ => Err(format!("unknown method: {method}")),
     }

@@ -53,7 +53,7 @@ function find(app) {
   }).join('');
   return `<div class="nav-find">
     <label class="nav-field">${icon('search')}<input type="text" data-find="query" value="${escapeHtml(f.query)}" placeholder="${escapeHtml(t('find.placeholder'))}" aria-label="${escapeHtml(t('find.placeholder'))}" spellcheck="false"/></label>
-    <div class="nav-find-tools">${toggle('caseSensitive', 'caseChange', t('find.case'))}${toggle('wholeWord', 'textTool', t('find.word'))}${toggle('regex', 'symbol', t('find.regex'))}
+    <div class="nav-find-tools">${toggle('caseSensitive', 'caseChange', t('find.case'))}${toggle('wholeWord', 'textTool', t('find.word'))}${toggle('regex', 'symbol', t('find.regex'))}${toggle('wildcards', 'findSpecial', t('find.wildcards'))}
       <span class="grow"></span><span class="nav-count">${f.query ? escapeHtml(t('find.count', { n: f.matches.length, i: f.index + 1 })) : ''}</span>
       <button class="icon-button" data-find-step="-1" title="${escapeHtml(t('cmd.findPrev'))} (Shift+F3)" aria-label="${escapeHtml(t('cmd.findPrev'))}">${icon('chevronUp')}</button>
       <button class="icon-button" data-find-step="1" title="${escapeHtml(t('cmd.findNext'))} (F3)" aria-label="${escapeHtml(t('cmd.findNext'))}">${icon('chevronDown')}</button></div>
@@ -104,7 +104,16 @@ export function navigatorClick(app, event) {
   const page = target.closest('[data-nav-page]');
   if (page) { app.view().scrollToPage(Number(page.dataset.navPage)); return true; }
   const toggle = target.closest('[data-find-toggle]');
-  if (toggle) { const f = app.state.find; f[toggle.dataset.findToggle] = !f[toggle.dataset.findToggle]; app.runFind(false); return true; }
+  if (toggle) {
+    const f = app.state.find;
+    const key = toggle.dataset.findToggle;
+    f[key] = !f[key];
+    // Wildcards and regular expressions are two ways of one thing: one at a time.
+    if (f[key] && key === 'wildcards') f.regex = false;
+    if (f[key] && key === 'regex') f.wildcards = false;
+    app.runFind(false);
+    return true;
+  }
   const step = target.closest('[data-find-step]');
   if (step) { app.findStep(Number(step.dataset.findStep)); return true; }
   const action = target.closest('[data-find-action]');

@@ -2,12 +2,19 @@
 
 mod anim;
 mod chart;
+mod diagram;
 mod dml;
 mod read;
 mod write;
 
 pub use read::read;
 pub use write::write;
+
+/// Chart and diagram parts on their own (the word processor writes them into its documents too).
+pub mod parts {
+    pub use super::chart::{read as read_chart, write as write_chart};
+    pub use super::diagram::{read_data as read_diagram, write as write_diagram, Parts as DiagramParts, NS_DGM, REL_DRAWING};
+}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Variant {

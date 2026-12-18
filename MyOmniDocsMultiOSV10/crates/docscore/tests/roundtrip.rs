@@ -182,6 +182,26 @@ fn rtf_twice_is_stable() {
 }
 
 #[test]
+fn doc_round_trip() {
+    let back = round("doc", "a.doc");
+    check_common("doc", &back, true);
+    assert_eq!(back.meta.title, "Round Trip");
+    assert_eq!(back.meta.author, "Tester");
+    let p = find(&back, "inserted");
+    assert_eq!(run_with(p, "inserted").marks.ins.as_ref().map(|c| (c.author.as_str(), c.date.as_str())), Some(("Lee", "2024-01-01T00:00:00Z")), "doc tracked insert");
+    let done = find(&back, "done task");
+    assert_eq!(done.list.as_ref().and_then(|l| l.checked), Some(true), "doc task");
+}
+
+#[test]
+fn doc_twice_is_stable() {
+    let once = round("doc", "a.doc");
+    let twice = import("a.doc", &export(&once, "doc").unwrap()).unwrap();
+    assert_eq!(once.blocks.len(), twice.blocks.len());
+    assert_eq!(once.plain_text(), twice.plain_text());
+}
+
+#[test]
 fn html_round_trip() {
     let back = round("html", "a.html");
     check_common("html", &back, true);

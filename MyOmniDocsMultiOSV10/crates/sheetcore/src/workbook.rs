@@ -98,7 +98,8 @@ impl Workbook {
         let (input_text, formula, value) = if input.is_empty() {
             (String::new(), None, Value::Empty)
         } else if let Some(body) = input.strip_prefix('=').filter(|b| !b.trim().is_empty()) {
-            let e = formula::parse(body).map_err(|e| format!("formula: {e}"))?;
+            let mut e = formula::parse(body).map_err(|e| format!("formula: {e}"))?;
+            crate::tables::bind_expr(&self.doc, sheet, r, c, &mut e);
             let text = format!("={}", formula::print(&e));
             (text, Some(Arc::new(e)), Value::Empty)
         } else if let Some(rest) = input.strip_prefix('\'') {
@@ -252,6 +253,7 @@ impl Workbook {
     }
 
     pub fn recalc_all(&mut self) {
+        crate::tables::rebind(self);
         self.refresh_filters();
         self.recalc_all_inner();
         if self.refresh_filters() {
@@ -284,7 +286,7 @@ impl Workbook {
     pub fn refresh_filters(&mut self) -> bool {
         let mut any = false;
         for i in 0..self.doc.sheets.len() {
-            if self.doc.sheets[i].filter.is_some() {
+            if self.doc.sheets[i].filter.is_some() || self.doc.sheets[i].tables.iter().any(|t| !t.filter.is_empty()) {
                 let rows = crate::ops::filtered_rows(&self.doc.sheets[i], &self.styles);
                 if rows != self.doc.sheets[i].filtered_rows {
                     self.doc.sheet_mut(i).filtered_rows = rows;
