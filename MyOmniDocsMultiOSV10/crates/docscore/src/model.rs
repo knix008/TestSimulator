@@ -1,0 +1,918 @@
+//! The document model every importer produces and every exporter reads.
+//!
+//! It is also the JSON the editor exchanges with the core (camelCase fields).
+//! Lengths are points (1/72 inch) unless the name says otherwise; the page is in millimetres.
+//! A document is a list of blocks; a block is a paragraph, a table, a page break,
+//! a horizontal rule or a table of contents. Paragraph text is a list of inlines
+//! (text runs with marks, pictures, breaks, tabs, footnote references, fields).
+
+use serde::{Deserialize, Serialize};
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Document {
+    pub meta: Meta,
+    pub page: PageSetup,
+    pub blocks: Vec<Block>,
+    /// Header and footer of every page (the first page may have its own).
+    pub header: Vec<Block>,
+    pub footer: Vec<Block>,
+    pub first_header: Vec<Block>,
+    pub first_footer: Vec<Block>,
+    pub different_first: bool,
+    /// Even pages have a header and footer of their own (header / footer are then the odd pages').
+    pub even_header: Vec<Block>,
+    pub even_footer: Vec<Block>,
+    pub different_odd_even: bool,
+    pub footnotes: Vec<Note>,
+    pub endnotes: Vec<Note>,
+    pub comments: Vec<Comment>,
+    pub look: Look,
+    /// Changes to the paragraph styles (Modify style): what differs from the built-in look.
+    pub styles: Vec<StyleSpec>,
+    /// The sources citations point at (citation.rs).
+    pub sources: Vec<Source>,
+    /// apa, mla, chicago or ieee (empty = apa).
+    pub citation_style: String,
+}
+
+/// A source for citations and the bibliography (a book, an article, a web page…).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Source {
+    /// The name citations use ("Smi20"), unique in the document.
+    pub tag: String,
+    /// book, article, website, report, other.
+    pub kind: String,
+    /// Authors separated by ";", each "Last, First" or "First Last".
+    pub author: String,
+    pub title: String,
+    pub year: String,
+    pub publisher: String,
+    pub city: String,
+    /// The journal, magazine or web site the article or page is in.
+    pub journal: String,
+    pub volume: String,
+    pub issue: String,
+    pub pages: String,
+    pub url: String,
+}
+
+/// A paragraph style as changed by the user. Empty / None fields keep the built-in look.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct StyleSpec {
+    /// p (Normal), h1…h6, title, subtitle, quote, intense, code, caption, nospacing.
+    pub id: String,
+    pub font: String,
+    /// Points (0 = the style's own).
+    pub size: f32,
+    /// #rrggbb.
+    pub color: String,
+    pub bold: Option<bool>,
+    pub italic: Option<bool>,
+    pub underline: Option<bool>,
+    /// left, center, right, justify.
+    pub align: String,
+    pub space_before: Option<f32>,
+    pub space_after: Option<f32>,
+    pub line_height: Option<f32>,
+}
+
+impl StyleSpec {
+    /// The styles that can be changed, with their Word style ids.
+    pub const WORD_IDS: [(&'static str, &'static str); 14] = [
+        ("p", "Normal"),
+        ("h1", "Heading1"),
+        ("h2", "Heading2"),
+        ("h3", "Heading3"),
+        ("h4", "Heading4"),
+        ("h5", "Heading5"),
+        ("h6", "Heading6"),
+        ("title", "Title"),
+        ("subtitle", "Subtitle"),
+        ("quote", "Quote"),
+        ("intense", "IntenseQuote"),
+        ("code", "Code"),
+        ("caption", "Caption"),
+        ("nospacing", "NoSpacing"),
+    ];
+
+    pub fn word_id(id: &str) -> Option<&'static str> {
+        Self::WORD_IDS.iter().find(|(own, _)| *own == id).map(|(_, word)| *word)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.font.is_empty()
+            && self.size <= 0.0
+            && self.color.is_empty()
+            && self.bold.is_none()
+            && self.italic.is_none()
+            && self.underline.is_none()
+            && self.align.is_empty()
+            && self.space_before.is_none()
+            && self.space_after.is_none()
+            && self.line_height.is_none()
+    }
+
+    /// The CSS selector of the style's paragraphs in a page (the editor's markup).
+    pub fn selector(id: &str) -> String {
+        match id {
+            "p" => "p:not([class]), li".into(),
+            "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => id.into(),
+            other => format!("p.{other}"),
+        }
+    }
+
+    /// The CSS declarations of the changes.
+    pub fn css(&self) -> String {
+        let mut out = String::new();
+        if !self.font.is_empty() {
+            out.push_str(&format!("font-family: '{}', sans-serif; ", self.font.replace(['\'', '"', ';', '{', '}'], "")));
+            // Its lines as Word sets them in its font (util::word_line).
+            out.push_str(&format!("--font-line: {}; ", crate::util::word_line(&self.font)));
+        }
+        if self.size > 0.0 {
+            out.push_str(&format!("font-size: {}pt; ", self.size));
+        }
+        if !self.color.is_empty() && self.color.starts_with('#') && self.color[1..].chars().all(|c| c.is_ascii_hexdigit()) {
+            out.push_str(&format!("color: {}; ", self.color));
+        }
+        if let Some(on) = self.bold {
+            out.push_str(if on { "font-weight: bold; " } else { "font-weight: normal; " });
+        }
+        if let Some(on) = self.italic {
+            out.push_str(if on { "font-style: italic; " } else { "font-style: normal; " });
+        }
+        if let Some(on) = self.underline {
+            out.push_str(if on { "text-decoration: underline; " } else { "text-decoration: none; " });
+        }
+        if matches!(self.align.as_str(), "left" | "center" | "right" | "justify") {
+            out.push_str(&format!("text-align: {}; ", self.align));
+        }
+        if let Some(v) = self.space_before {
+            out.push_str(&format!("margin-top: {v}pt; "));
+        }
+        if let Some(v) = self.space_after {
+            out.push_str(&format!("margin-bottom: {v}pt; "));
+        }
+        if let Some(v) = self.line_height {
+            // Each block's line height is --lines × --line (export/html.rs).
+            out.push_str(&format!("--lines: {v}; "));
+        }
+        out.trim_end().to_string()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Meta {
+    pub title: String,
+    pub subject: String,
+    pub author: String,
+    pub keywords: String,
+    pub description: String,
+    pub created: String,
+    pub modified: String,
+    pub language: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PageSetup {
+    /// Paper size in millimetres, as laid out (landscape = width > height).
+    pub width: f32,
+    pub height: f32,
+    pub margin_top: f32,
+    pub margin_bottom: f32,
+    pub margin_left: f32,
+    pub margin_right: f32,
+    /// Distance of the header / footer from the paper edge (mm).
+    pub header_distance: f32,
+    pub footer_distance: f32,
+    pub columns: u8,
+    /// Gap between columns (mm).
+    pub column_gap: f32,
+    /// First page number.
+    pub start_number: u32,
+}
+
+impl Default for PageSetup {
+    fn default() -> Self {
+        PageSetup::a4()
+    }
+}
+
+impl PageSetup {
+    pub fn a4() -> Self {
+        PageSetup {
+            width: 210.0,
+            height: 297.0,
+            margin_top: 25.4,
+            margin_bottom: 25.4,
+            margin_left: 25.4,
+            margin_right: 25.4,
+            header_distance: 12.7,
+            footer_distance: 12.7,
+            columns: 1,
+            column_gap: 12.7,
+            start_number: 1,
+        }
+    }
+
+    pub fn landscape(&self) -> bool {
+        self.width > self.height
+    }
+}
+
+/// Page-wide look (Word's Design tab, Pages' document setup).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Look {
+    /// Background colour of the pages (#rrggbb, empty = white).
+    pub page_color: String,
+    /// Diagonal watermark text (empty = none).
+    pub watermark: String,
+    /// Border around every page (CSS-like "1pt solid #000", empty = none).
+    pub page_border: String,
+    /// Body font and size of the Normal style.
+    pub font: String,
+    pub font_size: f32,
+    /// Theme name used by the editor (colours of headings etc.).
+    pub theme: String,
+    pub line_numbers: bool,
+    /// Words broken at line ends with a hyphen (automatic hyphenation).
+    pub hyphenate: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Block {
+    Paragraph(Paragraph),
+    Table(Table),
+    PageBreak,
+    /// A section break that starts a new page with other page settings is kept as a page break plus the setup.
+    SectionBreak { page: PageSetup },
+    Rule,
+    /// Table of contents built from the headings (levels 1..=levels); with a label, a table of
+    /// figures: the captions numbered with that label (Figure, Table…); with the label ":index",
+    /// the index (the entries marked with `xe:` fields).
+    Toc {
+        levels: u8,
+        #[serde(default, skip_serializing_if = "String::is_empty")]
+        label: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Paragraph {
+    /// p, h1…h6, title, subtitle, quote, code, caption, intense (intense quote), nospacing.
+    pub style: String,
+    /// left, center, right, justify (empty = start).
+    pub align: String,
+    pub indent_left: f32,
+    pub indent_right: f32,
+    /// First-line indent; negative = hanging.
+    pub indent_first: f32,
+    /// Spacing before / after (pt); None = the style's.
+    pub space_before: Option<f32>,
+    pub space_after: Option<f32>,
+    /// Line spacing as a multiple of single (1.0, 1.15, 1.5, 2.0 …).
+    pub line_height: Option<f32>,
+    pub list: Option<ListInfo>,
+    /// Background colour (#rrggbb).
+    pub shading: String,
+    /// Border (CSS-like shorthand "1pt solid #000").
+    pub border: String,
+    pub page_break_before: bool,
+    /// On the same page as the paragraph after it (headings are, always).
+    pub keep_with_next: bool,
+    /// All its lines on one page.
+    pub keep_lines: bool,
+    /// A drop cap: the first letter as tall as this many lines (0 = none).
+    pub drop_cap: u8,
+    pub rtl: bool,
+    /// Bookmark name placed at the start of the paragraph.
+    pub bookmark: String,
+    /// Tab stops of its own (none: every 36 pt).
+    pub tabs: Vec<TabStop>,
+    pub inlines: Vec<Inline>,
+}
+
+/// A tab stop: where the text after a tab lines up.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TabStop {
+    /// From the left edge of the text area (pt).
+    pub pos: f32,
+    /// left, center, right, decimal.
+    pub kind: String,
+    /// The fill up to the stop: "" (none), dot, hyphen, underscore.
+    pub leader: String,
+}
+
+impl TabStop {
+    /// The editor's form of a paragraph's tab stops: "72:left,216.5:right:dot".
+    pub fn list_to_attr(tabs: &[TabStop]) -> String {
+        tabs.iter()
+            .map(|t| {
+                let pos = (t.pos * 10.0).round() / 10.0;
+                let kind = if t.kind.is_empty() { "left" } else { t.kind.as_str() };
+                if t.leader.is_empty() { format!("{pos}:{kind}") } else { format!("{pos}:{kind}:{}", t.leader) }
+            })
+            .collect::<Vec<_>>()
+            .join(",")
+    }
+
+    /// Reads list_to_attr's form back (bad entries are left out), sorted by position.
+    pub fn list_from_attr(value: &str) -> Vec<TabStop> {
+        let mut out: Vec<TabStop> = value
+            .split(',')
+            .filter_map(|item| {
+                let mut parts = item.trim().split(':');
+                let pos: f32 = parts.next()?.trim().parse().ok()?;
+                let kind = match parts.next().unwrap_or("left").trim() {
+                    k @ ("left" | "center" | "right" | "decimal") => k.to_string(),
+                    _ => "left".to_string(),
+                };
+                let leader = match parts.next().unwrap_or("").trim() {
+                    l @ ("dot" | "hyphen" | "underscore") => l.to_string(),
+                    _ => String::new(),
+                };
+                (pos.is_finite() && pos >= 0.0).then_some(TabStop { pos, kind, leader })
+            })
+            .collect();
+        out.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+        out
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ListInfo {
+    pub ordered: bool,
+    /// 0-based nesting level.
+    pub level: u8,
+    /// decimal, lower-alpha, upper-alpha, lower-roman, upper-roman, decimal-leading-zero,
+    /// hangul, korean-hanja… for ordered; disc, circle, square, check, dash, arrow for bullets.
+    pub format: String,
+    pub start: u32,
+    /// Task list item: Some(checked).
+    pub checked: Option<bool>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "type", rename_all = "camelCase")]
+pub enum Inline {
+    Text(TextRun),
+    Image(Image),
+    /// Line break inside the paragraph (Shift+Enter).
+    Break,
+    Tab,
+    /// Reference to doc.footnotes (or doc.endnotes when `endnote`).
+    Note { id: String, endnote: bool },
+    /// page, pages, date, time, title, author, filename.
+    Field { field: String },
+    /// An equation as TeX-like text (shown with MathML in the editor).
+    Equation {
+        tex: String,
+        /// How the text goes around it (in line by default).
+        #[serde(default, skip_serializing_if = "Place::is_inline")]
+        place: Place,
+    },
+    /// A shape or text box drawn as SVG (Pages' shapes, Word's shapes).
+    Shape(Shape),
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TextRun {
+    pub text: String,
+    #[serde(flatten)]
+    pub marks: Marks,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Marks {
+    #[serde(skip_serializing_if = "is_false")]
+    pub bold: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub italic: bool,
+    /// Underline style: single, double, dotted, dashed, wavy (empty = none).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub underline: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub strike: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub sup: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub sub: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub small_caps: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub caps: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub code: bool,
+    /// #rrggbb
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color: String,
+    /// #rrggbb
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub highlight: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub font: String,
+    /// pt (0 = the paragraph style's)
+    #[serde(skip_serializing_if = "is_zero")]
+    pub size: f32,
+    /// Letter spacing (pt).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub spacing: f32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub link: String,
+    /// Comment id this text is attached to.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub comment: String,
+    /// Tracked change: inserted / deleted by (author|date).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ins: Option<Change>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub del: Option<Change>,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+fn is_zero(value: &f32) -> bool {
+    *value == 0.0
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Change {
+    pub author: String,
+    pub date: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Image {
+    /// data: URL (image/png, image/jpeg, image/gif, image/svg+xml, image/webp, image/bmp).
+    pub src: String,
+    /// Shown size (pt); 0 = natural.
+    pub width: f32,
+    pub height: f32,
+    pub alt: String,
+    /// "" (in line with text), left, right (text wraps around). Kept for older files: `wrap` and
+    /// `align` say more (see `placement`).
+    pub float: String,
+    /// Caption shown under the picture (empty = none).
+    pub caption: String,
+    /// How text goes around the picture: "" (in line, or as `float` says), square, topBottom,
+    /// behind (behind the text), front (in front of the text).
+    pub wrap: String,
+    /// left, center, right: where a square or top-and-bottom picture sits in the text column.
+    pub align: String,
+    /// Behind / in front of the text: the offset (pt) from the left of the text column and the top of
+    /// the paragraph the picture is anchored in.
+    pub x: f32,
+    pub y: f32,
+    /// The space between the picture and the text around it (pt).
+    pub dist: f32,
+}
+
+impl Image {
+    /// The picture's placement: (wrap, align) with wrap one of inline, square, topBottom, behind,
+    /// front, and align left / center / right ("" for inline).
+    pub fn placement(&self) -> (&str, &str) {
+        let align = |fallback: &'static str| -> &str {
+            match self.align.as_str() {
+                "left" | "center" | "right" => self.align.as_str(),
+                _ => match self.float.as_str() {
+                    "left" | "right" => self.float.as_str(),
+                    _ => fallback,
+                },
+            }
+        };
+        match self.wrap.as_str() {
+            "square" => ("square", if self.align == "right" || (self.align.is_empty() && self.float == "right") { "right" } else { "left" }),
+            "topBottom" => ("topBottom", align("left")),
+            "behind" => ("behind", ""),
+            "front" => ("front", ""),
+            _ => match self.float.as_str() {
+                "left" | "right" => ("square", self.float.as_str()),
+                _ => ("inline", ""),
+            },
+        }
+    }
+
+    /// Sets the placement (and the older `float` to match it).
+    pub fn set_placement(&mut self, wrap: &str, align: &str) {
+        self.wrap = match wrap {
+            "square" | "topBottom" | "behind" | "front" => wrap.to_string(),
+            _ => String::new(),
+        };
+        self.align = match align {
+            "left" | "center" | "right" if !self.wrap.is_empty() => align.to_string(),
+            _ => String::new(),
+        };
+        self.float = if self.wrap == "square" { if self.align == "right" { "right".into() } else { "left".into() } } else { String::new() };
+    }
+}
+
+/// Where a shape or an equation sits in the text: the same choices as a picture's (`Image::wrap` …).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Place {
+    /// "" (in line), square, topBottom, behind, front.
+    pub wrap: String,
+    /// left, center, right (square: left / right; top and bottom: all three).
+    pub align: String,
+    /// Behind / in front of the text: the offset (pt) from its paragraph.
+    pub x: f32,
+    pub y: f32,
+    /// The space between it and the text around it (pt).
+    pub dist: f32,
+}
+
+impl Place {
+    pub fn is_inline(&self) -> bool {
+        !matches!(self.wrap.as_str(), "square" | "topBottom" | "behind" | "front")
+    }
+
+    /// A placement with only the values that mean something for its wrap.
+    pub fn new(wrap: &str, align: &str, x: f32, y: f32, dist: f32) -> Place {
+        let wrap = match wrap {
+            "square" | "topBottom" | "behind" | "front" => wrap,
+            _ => return Place::default(),
+        };
+        let align = match (wrap, align) {
+            ("square", "right") => "right",
+            ("square", _) => "left",
+            ("topBottom", "left" | "center" | "right") => align,
+            ("topBottom", _) => "left",
+            _ => "",
+        };
+        Place { wrap: wrap.into(), align: align.into(), x, y, dist }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Shape {
+    /// rect, roundrect, ellipse, triangle, diamond, arrow, star, callout, line, textbox …
+    pub kind: String,
+    pub width: f32,
+    pub height: f32,
+    pub fill: String,
+    pub stroke: String,
+    pub stroke_width: f32,
+    pub text: String,
+    pub float: String,
+    /// How the text goes around it (in line by default).
+    #[serde(skip_serializing_if = "Place::is_inline")]
+    pub place: Place,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Table {
+    pub rows: Vec<Row>,
+    /// Column widths (pt); empty = equal.
+    pub widths: Vec<f32>,
+    /// grid (all borders), none, horizontal (rows only), outer.
+    pub borders: String,
+    /// left, center, right.
+    pub align: String,
+    /// "" (alone on its lines) or square (the text goes around it, on the side away from `align`).
+    pub wrap: String,
+    /// The space between a square table and the text around it (pt).
+    pub dist: f32,
+    /// Named look: plain, grid, striped, header, dark, colorful …
+    pub style: String,
+    /// The first row repeats on each page (and is a header row).
+    pub header_rows: u32,
+    pub caption: String,
+}
+
+impl Table {
+    /// The cells laid out on the grid: each row has one slot per column, the cell in the
+    /// slot where it starts and None where a merged cell covers it.
+    pub fn grid(&self) -> Vec<Vec<Option<&Cell>>> {
+        let mut covered: Vec<usize> = Vec::new();
+        let mut out = Vec::new();
+        for row in &self.rows {
+            let mut line: Vec<Option<&Cell>> = Vec::new();
+            let mut cells = row.cells.iter();
+            let mut column = 0;
+            loop {
+                if covered.get(column).copied().unwrap_or(0) > 0 {
+                    covered[column] -= 1;
+                    line.push(None);
+                    column += 1;
+                    continue;
+                }
+                let Some(cell) = cells.next() else { break };
+                let span = cell.colspan.max(1) as usize;
+                for k in 0..span {
+                    if covered.len() <= column + k {
+                        covered.resize(column + k + 1, 0);
+                    }
+                    covered[column + k] = cell.rowspan.max(1) as usize - 1;
+                    line.push(if k == 0 { Some(cell) } else { None });
+                }
+                column += span;
+            }
+            // Slots still covered at the end of the row.
+            while column < covered.len() && covered[column] > 0 {
+                covered[column] -= 1;
+                line.push(None);
+                column += 1;
+            }
+            out.push(line);
+        }
+        let columns = out.iter().map(|l| l.len()).max().unwrap_or(0);
+        for line in &mut out {
+            line.resize(columns, None);
+        }
+        out
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Row {
+    pub cells: Vec<Cell>,
+    /// Minimum height (pt, 0 = auto).
+    pub height: f32,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Cell {
+    pub blocks: Vec<Block>,
+    pub colspan: u32,
+    pub rowspan: u32,
+    pub shading: String,
+    /// top, middle, bottom
+    pub valign: String,
+}
+
+impl Default for Cell {
+    fn default() -> Self {
+        Cell { blocks: Vec::new(), colspan: 1, rowspan: 1, shading: String::new(), valign: String::new() }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Note {
+    pub id: String,
+    pub blocks: Vec<Block>,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Comment {
+    pub id: String,
+    pub author: String,
+    pub date: String,
+    pub text: String,
+    pub done: bool,
+    /// Replies (same shape, no nesting below one level).
+    pub replies: Vec<Comment>,
+}
+
+// ───────────────────────── helpers used by importers and exporters
+
+impl Paragraph {
+    pub fn styled(style: &str, inlines: Vec<Inline>) -> Self {
+        Paragraph { style: style.into(), inlines, ..Default::default() }
+    }
+
+    pub fn text(style: &str, text: &str) -> Self {
+        Paragraph::styled(style, if text.is_empty() { Vec::new() } else { vec![Inline::text(text)] })
+    }
+
+    /// The plain text of the paragraph (tabs as \t, breaks as \n).
+    pub fn plain(&self) -> String {
+        let mut out = String::new();
+        for inline in &self.inlines {
+            match inline {
+                Inline::Text(run) if run.marks.del.is_none() => out.push_str(&run.text),
+                Inline::Tab => out.push('\t'),
+                Inline::Break => out.push('\n'),
+                Inline::Shape(shape) => out.push_str(&shape.text),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// The label of a numbered caption ("Figure" for one with a `seq:Figure` field).
+    pub fn caption_label(&self) -> Option<&str> {
+        self.inlines.iter().find_map(|i| match i {
+            Inline::Field { field } => crate::export::seq_label(field),
+            _ => None,
+        })
+    }
+
+    /// The index entries marked in the paragraph (`xe:Main` or `xe:Main:Sub` fields).
+    pub fn index_entries(&self) -> Vec<(String, String)> {
+        self.inlines
+            .iter()
+            .filter_map(|i| match i {
+                Inline::Field { field } => crate::export::index_entry(field),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// The text with the caption numbers in it (`seq:Figure:3` → 3).
+    pub fn plain_with_numbers(&self) -> String {
+        let mut out = String::new();
+        for inline in &self.inlines {
+            match inline {
+                Inline::Text(run) if run.marks.del.is_none() => out.push_str(&run.text),
+                Inline::Tab => out.push('\t'),
+                Inline::Field { field } if crate::export::seq_label(field).is_some() => out.push_str(&crate::export::seq_number(field)),
+                _ => {}
+            }
+        }
+        out
+    }
+
+    /// Heading level 1..=6 (title counts as 0 = not a heading).
+    pub fn heading_level(&self) -> Option<u8> {
+        let style = self.style.as_bytes();
+        if style.len() == 2 && style[0] == b'h' && (b'1'..=b'6').contains(&style[1]) {
+            Some(style[1] - b'0')
+        } else {
+            None
+        }
+    }
+}
+
+impl Inline {
+    pub fn text(text: &str) -> Self {
+        Inline::Text(TextRun { text: text.into(), marks: Marks::default() })
+    }
+
+    pub fn marked(text: &str, marks: Marks) -> Self {
+        Inline::Text(TextRun { text: text.into(), marks })
+    }
+}
+
+impl Block {
+    pub fn para(style: &str, text: &str) -> Self {
+        Block::Paragraph(Paragraph::text(style, text))
+    }
+}
+
+impl Document {
+    pub fn new() -> Self {
+        Document { look: Look { font: String::new(), font_size: 11.0, ..Default::default() }, ..Default::default() }
+    }
+
+    /// Every paragraph of the body, tables included (document order).
+    pub fn paragraphs(&self) -> Vec<&Paragraph> {
+        let mut out = Vec::new();
+        collect_paragraphs(&self.blocks, &mut out);
+        out
+    }
+
+    /// The document as plain text (paragraphs on lines, table cells separated by tabs).
+    pub fn plain_text(&self) -> String {
+        let mut out = String::new();
+        plain_blocks(&self.blocks, &mut out);
+        out
+    }
+}
+
+pub fn collect_paragraphs<'a>(blocks: &'a [Block], out: &mut Vec<&'a Paragraph>) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => out.push(p),
+            Block::Table(table) => {
+                for row in &table.rows {
+                    for cell in &row.cells {
+                        collect_paragraphs(&cell.blocks, out);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+fn plain_blocks(blocks: &[Block], out: &mut String) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => {
+                out.push_str(&p.plain());
+                out.push('\n');
+            }
+            Block::Table(table) => {
+                for row in &table.rows {
+                    let cells: Vec<String> = row
+                        .cells
+                        .iter()
+                        .map(|cell| {
+                            let mut text = String::new();
+                            plain_blocks(&cell.blocks, &mut text);
+                            text.trim_end().replace('\n', " ")
+                        })
+                        .collect();
+                    out.push_str(&cells.join("\t"));
+                    out.push('\n');
+                }
+            }
+            Block::PageBreak | Block::SectionBreak { .. } => out.push('\u{c}'),
+            Block::Rule | Block::Toc { .. } => {}
+        }
+    }
+}
+
+/// Word, character and paragraph counts (Word's statistics dialog).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct Stats {
+    pub words: usize,
+    pub characters: usize,
+    pub characters_no_spaces: usize,
+    pub paragraphs: usize,
+    pub sentences: usize,
+    pub tables: usize,
+    pub images: usize,
+    pub headings: usize,
+    /// Minutes to read at 230 words a minute (rounded up).
+    pub reading_minutes: usize,
+}
+
+pub fn stats(doc: &Document) -> Stats {
+    let mut stats = Stats::default();
+    count_blocks(&doc.blocks, &mut stats);
+    stats.reading_minutes = stats.words.div_ceil(230);
+    stats
+}
+
+fn count_blocks(blocks: &[Block], stats: &mut Stats) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => {
+                let text = p.plain();
+                if !text.trim().is_empty() {
+                    stats.paragraphs += 1;
+                }
+                if p.heading_level().is_some() {
+                    stats.headings += 1;
+                }
+                count_text(&text, stats);
+                stats.images += p.inlines.iter().filter(|i| matches!(i, Inline::Image(_))).count();
+            }
+            Block::Table(table) => {
+                stats.tables += 1;
+                for row in &table.rows {
+                    for cell in &row.cells {
+                        count_blocks(&cell.blocks, stats);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+}
+
+/// Words are runs of letters/digits separated by spaces or punctuation; each CJK ideograph
+/// or kana counts as a word (as Word does), Hangul words are space separated.
+pub fn count_text(text: &str, stats: &mut Stats) {
+    let mut in_word = false;
+    for c in text.chars() {
+        if c == '\n' {
+            in_word = false;
+            continue;
+        }
+        stats.characters += 1;
+        if !c.is_whitespace() {
+            stats.characters_no_spaces += 1;
+        }
+        if is_ideograph(c) {
+            stats.words += 1;
+            in_word = false;
+        } else if c.is_whitespace() {
+            in_word = false;
+        } else if !in_word {
+            stats.words += 1;
+            in_word = true;
+        }
+        if matches!(c, '.' | '!' | '?' | '。' | '？' | '！') {
+            stats.sentences += 1;
+        }
+    }
+}
+
+fn is_ideograph(c: char) -> bool {
+    matches!(c as u32, 0x3040..=0x30FF | 0x3400..=0x4DBF | 0x4E00..=0x9FFF | 0xF900..=0xFAFF)
+}

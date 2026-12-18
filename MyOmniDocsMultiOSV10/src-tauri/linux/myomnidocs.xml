@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="application/x-myomnidocs">
+    <comment>MyOmniDocs Document</comment>
+    <comment xml:lang="ko">MyOmniDocs 문서</comment>
+    <icon name="application-x-myomnidocs"/>
+    <glob pattern="*.mdoc"/>
+    <magic priority="60">
+      <match type="string" offset="30" value="mimetypeapplication/x-myomnidocs"/>
+    </magic>
+  </mime-type>
+</mime-info>

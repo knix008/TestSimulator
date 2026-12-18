@@ -1,0 +1,40 @@
+# Build output
+target/
+dist/
+src-tauri/target/
+src-tauri/gen/
+crates/*/target/
+xtask/target/
+# The Rust core as WebAssembly (cargo xtask wasm; made by web, start, serve and test)
+public/docscore.wasm
+
+# Installers (cargo xtask build win / mac / linux / web / all, build-*.cmd / build-*.sh).
+# They are collected in release/ and copied to this folder.
+release/
+/MyOmniDocs-*.exe
+/MyOmniDocs-*.msi
+/MyOmniDocs-*.dmg
+/MyOmniDocs-*.deb
+/MyOmniDocs-*.rpm
+/MyOmniDocs-*.AppImage
+/MyOmniDocs-*.app/
+/MyOmniDocs-*.tar.gz
+/MyOmniDocs-*.sig
+/MyOmniDocs-Web-*.zip
+# Mobile icon sets `cargo tauri icon` writes (the desktop app does not use them)
+src-tauri/icons/android/
+src-tauri/icons/ios/
+
+# Test runs (cargo xtask test)
+test-results/
+*.log
+*.tmp
+
+# Editors and OS files
+.vscode/*
+!.vscode/extensions.json
+.idea/
+*.swp
+.DS_Store
+Thumbs.db
+desktop.ini
