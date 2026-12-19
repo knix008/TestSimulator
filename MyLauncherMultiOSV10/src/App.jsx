@@ -4,9 +4,9 @@
 //   ┌ left panel ─┬ centre ─────────────────────────────┬ properties ┐
 //   │ views       │ 모든 프로그램 / 새 프로그램 / 설치됨 /  │ the chosen │
 //   │ repositories│ 업데이트 / 즐겨찾기 / 작업               │ program    │
-//   ├─────────────┴─────────────────────────────────────┴────────────┤
-//   │ jobs + live log                                                 │
-//   └ status bar ─────────────────────────────────────────────────────┘
+//   │             ├─────────────────────────────────────┤            │
+//   │             │ jobs + live log                     │            │
+//   └ status bar ─┴─────────────────────────────────────┴────────────┘
 //
 // State comes from the service (core/api.js); the window long-polls events.poll and reloads what changed
 // (apps · sources · jobs) and shows notices (new programs, updates, finished jobs, a step that needs the user).
@@ -17,13 +17,17 @@ import {
   quitApp, requestAttention, setWindowTitle, syncWindowMinWidth,
 } from './lib/backend';
 import { applyTheme, nextThemeId, setCustomThemes } from './themes';
+import { writePopupCache } from './lib/popup-cache';
+import { keepStart, readStart } from './lib/start-cache';
+import { iconsOf, putIcons } from './components/AppIcon';
 import { MenuBar } from './components/MenuBar';
 import { Icon } from './components/Icons';
 import { Toolbar } from './components/Toolbar';
 import { StatusBar } from './components/StatusBar';
 import { Sidebar } from './components/Sidebar';
 import { PanelRail } from './components/PanelRail';
-import { Catalog, Installed, Updates } from './components/AppViews';
+import { AppList } from './components/AppViews';
+import { LAYOUTS, viewLayout, layoutPatch } from './components/ViewOptions';
 import { PropertiesPanel } from './components/PropertiesPanel';
 import { JobsPanel } from './components/JobsPanel';
 import { JobProgress } from './components/JobProgress';
@@ -117,6 +121,20 @@ export default function App() {
     setJobs(list);
   }).catch(() => {}), [toast, showProgress]);
 
+  // The last start's contents at once; the service's answer replaces them as soon as it is there.
+  const loadedRef = useRef(false); loadedRef.current = loaded;
+  useEffect(() => {
+    let alive = true;
+    readStart().then((c) => {
+      if (!alive || !c || loadedRef.current) return;
+      putIcons(c.icons);
+      setSources((now) => (now.length ? now : c.sources));
+      setApps((now) => (now.length ? now : c.apps));
+    });
+    return () => { alive = false; };
+  }, []);
+  useEffect(() => { if (loaded) keepStart(() => ({ apps, sources, icons: iconsOf(apps) })); }, [loaded, apps, sources]);
+
   useEffect(() => {
     let alive = true;
     (async () => {
@@ -152,7 +170,8 @@ export default function App() {
           if (types.has('apps') || types.has('jobs') || types.has('installed') || types.has('uninstalled')) { loadAppsSoon(); loadDetailSoon(); }
           if (types.has('sources') || types.has('apps')) loadSources();
           if (types.has('jobs')) loadJobs();
-          if (types.has('checked') || types.has('sources')) loadStatus();
+          if (types.has('checked') || types.has('sources') || types.has('inventory')) loadStatus();
+          if (types.has('inventory')) loadAppsSoon();
           for (const e of r.events) {
             if (e.type === 'new-apps') toast({ level: 'info', icon: 'sparkle', text: t('t_new_apps', { n: e.names.length, names: e.names.slice(0, 4).join(', ') + (e.names.length > 4 ? ' …' : '') }), actions: [{ label: t('t_view'), icon: 'eye', action: 'view:new' }], sticky: true });
             if (e.type === 'updates') toast({ level: 'info', icon: 'update', text: t('t_updates', { n: e.names.length, names: e.names.slice(0, 4).join(', ') + (e.names.length > 4 ? ' …' : '') }), actions: [{ label: t('t_view'), icon: 'eye', action: 'view:updates' }], sticky: true });
@@ -179,6 +198,20 @@ export default function App() {
     if (patch.askGuide === true) resetGuideAsk();
   }), [loadStatus]);
 
+  useEffect(() => { if (settings && info) writePopupCache(settings, info); }, [settings, info]);
+
+  // A popup window that could not be made: the same content as a dialog in this window.
+  useEffect(() => {
+    const on = (e) => {
+      const { kind, tab } = e.detail;
+      if (kind === 'progress') setProgressJob(tab);
+      else if (kind === 'settings' || kind === 'about') setDialog({ kind, tab });
+      else if (kind === 'help') setDialog({ kind: 'message', level: 'error', text: t('popup_failed') });
+    };
+    window.addEventListener('popup:failed', on);
+    return () => window.removeEventListener('popup:failed', on);
+  }, []);
+
   // Closing with a running job: the job stops with the window.
   useEffect(() => onCloseRequest(() => {
     if (jobsRef.current.some(ACTIVE)) setDialog({ kind: 'quit' });
@@ -194,6 +227,14 @@ export default function App() {
     call('session.save', patch).catch(() => {});
     if (broadcast) sendSettingsPatch(patch);
   }, []);
+
+  // A change in the open settings dialog (web): shown, not saved.
+  const previewSettings = (patch) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+    if (patch.customThemes !== undefined) setCustomThemes(patch.customThemes);
+    if (patch.theme) applyTheme(patch.theme);
+    if (patch.language) setLanguage(patch.language);
+  };
 
   const select = useCallback((app) => {
     if (!app) return;
@@ -346,14 +387,14 @@ export default function App() {
       { id: 'view:favorites', label: t('v_favorites'), icon: 'star', checked: view === 'favorites' },
       { id: 'view:jobs', label: t('v_jobs'), icon: 'hammer', checked: view === 'jobs' },
       { sep: true },
-      { id: 'layout:grid', label: t('layout_grid'), icon: 'grid', checked: s.layout !== 'list' },
-      { id: 'layout:list', label: t('layout_list'), icon: 'list', checked: s.layout === 'list' },
+      // How this view is shown (ViewOptions).
+      ...LAYOUTS.map((l) => ({ id: `layout:${l.id}`, label: t(l.label), icon: l.icon, checked: viewLayout(s, view).id === l.id })),
       { sep: true },
-      { id: 'toggle:toolbarVisible', label: t('toolbar'), icon: 'toolbar', checked: s.toolbarVisible !== false },
+      { id: 'toggle:toolbarVisible', label: t('toolbar'), icon: 'toolBar', checked: s.toolbarVisible !== false },
       { id: 'toggle:statusBarVisible', label: t('statusbar'), icon: 'statusbar', checked: s.statusBarVisible !== false },
       { id: 'panel:left', label: t('panel_left'), icon: 'panelLeft', checked: panels.left.open },
-      { id: 'panel:right', label: t('panel_right'), icon: 'panelRight', checked: panels.right.open },
       { id: 'panel:bottom', label: t('panel_bottom'), icon: 'panelBottom', checked: panels.bottom.open },
+      { id: 'panel:right', label: t('panel_right'), icon: 'panelRight', checked: panels.right.open },
       { sep: true },
       { id: 'toggle:showUnsupported', label: t('show_unsupported'), icon: 'windows', checked: !!s.showUnsupported },
       { id: 'toggle:showHidden', label: t('show_hidden'), icon: 'eyeOff', checked: !!s.showHidden },
@@ -373,7 +414,7 @@ export default function App() {
     if (id.startsWith('view:')) setStartOpen(false);
     if (id.startsWith('view:')) { saveSettings({ view: id.slice(5) }, { broadcast: false }); if (id === 'view:jobs' && s.bottomCollapsed) saveSettings({ bottomCollapsed: false }, { broadcast: false }); return; }
     if (id.startsWith('theme:')) { saveSettings({ theme: id.slice(6) }); return; }
-    if (id.startsWith('layout:')) { saveSettings({ layout: id.slice(7) }, { broadcast: false }); return; }
+    if (id.startsWith('layout:')) { saveSettings(layoutPatch(s, view, id.slice(7)), { broadcast: false }); return; }
     if (id.startsWith('toggle:')) { const k = id.slice(7); const cur = k.endsWith('Visible') ? s[k] !== false : !!s[k]; saveSettings({ [k]: !cur }, { broadcast: false }); return; }
     if (id.startsWith('openUrl:')) { openExternal(id.slice(8)); return; }
     if (id.startsWith('settings:')) { if (!openPopup('settings', id.slice(9))) setDialog({ kind: 'settings', tab: id.slice(9) }); return; }
@@ -472,6 +513,9 @@ export default function App() {
   if (!settings) return <div className="boot">MyLauncher…</div>;
 
   const titles = { catalog: t('v_catalog'), new: t('v_new'), favorites: t('v_favorites'), jobs: t('v_jobs') };
+  // Until the installed programs have been read nothing may claim "not installed".
+  const inv = status && status.inventory;
+  const reading = !loaded && !apps.length ? t('inv_reading') : !inv || inv.ready ? '' : inv.error ? t('inv_failed') : t('inv_reading');
   const empty = view === 'new' ? t('new_empty') : !sources.length ? t('sb_no_sources') : query || s.kindFilter !== 'all' ? t('c_empty_filter') : loaded ? t('c_empty') : '…';
   const sourceName = s.sourceFilter ? (sources.find((x) => x.id === s.sourceFilter) || {}).repo : '';
 
@@ -493,13 +537,14 @@ export default function App() {
               </>
             )}
           <div className="center">
-            {view === 'installed'
-              ? <Installed apps={shown} selected={selectedId} onAction={onAction} menuFor={appMenu} tileSize={s.tileSize || 100} refreshing={refreshing} />
-              : view === 'updates'
-                ? <Updates apps={shown} selected={selectedId} onAction={onAction} menuFor={appMenu} refreshing={refreshing} />
-                : <Catalog apps={shown} layout={s.layout} selected={selectedId} onAction={onAction} menuFor={appMenu} emptyText={empty} refreshing={refreshing}
-                    title={`${titles[view] || t('v_catalog')}${sourceName ? ` — ${sourceName}` : ''}`}
-                    extra={view === 'new' && shown.length ? <button className="btn small-btn" onClick={() => onAction('markAllSeen')}><Icon name="check" size={13} /><span>{t('mark_all_seen')}</span></button> : null} />}
+            <AppList view={view} apps={shown} selected={selectedId} onAction={onAction} menuFor={appMenu} refreshing={refreshing} settings={s} onSetting={(p) => saveSettings(p, { broadcast: false })}
+              title={view === 'installed' || view === 'updates' ? titles[view] || t(`v_${view}`) : `${titles[view] || t('v_catalog')}${sourceName ? ` — ${sourceName}` : ''}`}
+              emptyIcon={{ installed: 'installed', updates: 'check' }[view]} hint={view === 'installed' ? t('installed_hint') : ''}
+              emptyText={view === 'installed' ? reading || t('installed_empty') : view === 'updates' ? reading || t('updates_empty') : empty}
+              extra={view === 'updates' && shown.length ? <button className="btn primary small-btn" title={t('update_all')} onClick={() => onAction('updateAll')}><Icon name="update" size={13} /><span className="vh-label">{t('update_all')}</span></button>
+                : view === 'new' && shown.length ? <button className="btn small-btn" title={t('mark_all_seen')} onClick={() => onAction('markAllSeen')}><Icon name="check" size={13} /><span className="vh-label">{t('mark_all_seen')}</span></button> : null} />
+            <JobsPanel jobs={jobs} jobId={jobPick || (jobs[0] && jobs[0].id) || ''} onPick={setJobPick} collapsed={!!s.bottomCollapsed} height={s.bottomHeight || 210}
+              onAction={onAction} onResize={(h) => setSettings((prev) => ({ ...prev, bottomHeight: h }))} onResizeEnd={(h) => call('session.save', { bottomHeight: h }).catch(() => {})} />
           </div>
           {s.propsCollapsed
             ? <PanelRail side="right" icon="properties" title={t('panel_right')} onExpand={() => onAction('panel:right')} />
@@ -510,10 +555,8 @@ export default function App() {
               </>
             )}
         </div>
-        <JobsPanel jobs={jobs} jobId={jobPick || (jobs[0] && jobs[0].id) || ''} onPick={setJobPick} collapsed={!!s.bottomCollapsed} height={s.bottomHeight || 210}
-          onAction={onAction} onResize={(h) => setSettings((prev) => ({ ...prev, bottomHeight: h }))} />
         {startOpen && (
-          <StartPage settings={s} apps={apps} sources={sources} onAction={onAction} menuFor={appMenu} onSettings={(p) => saveSettings(p, { broadcast: false })}
+          <StartPage settings={s} apps={apps} reading={reading} fresh={loaded && !refreshing && !(inv && inv.stale && !inv.error)} sources={sources} onAction={onAction} menuFor={appMenu} onSettings={(p) => saveSettings(p, { broadcast: false })}
             onScreen={(p) => saveSettings({ startScreen: { ...(s.startScreen || {}), ...p } }, { broadcast: false })} />
         )}
         <Toasts toasts={toasts} onDismiss={(id) => setToasts((prev) => prev.filter((x) => x.id !== id))} onAction={onAction} />
@@ -540,7 +583,7 @@ export default function App() {
       {dialog && dialog.kind === 'quit' && (
         <ConfirmDialog title={t('exit')} danger text={t('quit_busy')} okLabel={t('exit')} onCancel={() => setDialog(null)} onOk={() => { setDialog(null); replyClose(true); }} />
       )}
-      {dialog && dialog.kind === 'settings' && <SettingsDialog settings={s} info={info} initialTab={dialog.tab || ''} onChange={(p) => saveSettings(p)} onClose={() => setDialog(null)} />}
+      {dialog && dialog.kind === 'settings' && <SettingsDialog settings={s} info={info} initialTab={dialog.tab || ''} onPreview={previewSettings} onSave={(p) => saveSettings(p)} onClose={() => setDialog(null)} />}
       {dialog && dialog.kind === 'about' && <AboutDialog info={info} onClose={() => setDialog(null)} />}
       {progressJob && <JobProgress key={progressJob} jobId={progressJob} onClose={() => setProgressJob('')} />}
     </div>

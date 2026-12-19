@@ -14,32 +14,115 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
-const { spawn } = require('child_process');
-const { IS_WIN, IS_MAC, OS_KEY, runSync, runStream, slug, normName, isFile, isDir, exists, dirSize, checkCancel, which } = require('./util');
+const { spawn, execFile } = require('child_process');
+const { IS_WIN, IS_MAC, OS_KEY, runSync, runStream, slug, normName, isFile, isDir, exists, dirSize, checkCancel, which, readJson, writeJsonAtomic } = require('./util');
 const { runElevated } = require('./tools');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-// ── Windows: the Uninstall registry ──────────────────────
+// ── What is installed on this computer ───────────────────
+// One inventory for every program, read in the background (never blocking the service) and kept:
+//   Windows  the Uninstall keys through reg.exe (`reg export`, three side by side; it starts far faster than PowerShell)
+//   Linux    the package lists of dpkg / rpm, each in one call
+//   macOS    nothing to read: findInstalled looks for the .app itself
+// A read that fails or runs out of time changes nothing: the last good list stays. "Could not look" must never
+// turn into "not installed".
 
-const PS_UNINSTALL = `
-$ErrorActionPreference = 'SilentlyContinue'
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-$roots = @('HKCU:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall','HKLM:\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall')
-$out = foreach ($r in $roots) { Get-ChildItem $r | ForEach-Object { $p = Get-ItemProperty $_.PSPath; if ($p.DisplayName) { [pscustomobject]@{ key = $_.Name; name = $p.DisplayName; version = $p.DisplayVersion; publisher = $p.Publisher; location = $p.InstallLocation; icon = $p.DisplayIcon; uninstall = $p.UninstallString; quiet = $p.QuietUninstallString; date = $p.InstallDate } } } }
-@($out) | ConvertTo-Json -Compress -Depth 2
-`;
+const UNINSTALL_KEYS = ['HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall', 'HKLM\\Software\\WOW6432Node\\Microsoft\\Windows\\CurrentVersion\\Uninstall'];
+const VALUES = { displayname: 'name', displayversion: 'version', publisher: 'publisher', installlocation: 'location', displayicon: 'icon', uninstallstring: 'uninstall', quietuninstallstring: 'quiet', installdate: 'date' };
 
-let regCache = { at: 0, list: [] };
-function windowsInstalled({ fresh = false } = {}) {
-  if (!IS_WIN) return [];
-  if (!fresh && Date.now() - regCache.at < 4000) return regCache.list;
-  const r = runSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', PS_UNINSTALL], { timeout: 30000 });
-  let list = [];
-  try { const j = JSON.parse(r.stdout.trim() || '[]'); list = Array.isArray(j) ? j : [j]; } catch { list = []; }
-  regCache = { at: Date.now(), list: list.filter(Boolean) };
-  return regCache.list;
+/** The text of a `reg export` file → the entries with a DisplayName (only the direct sub-keys of `root`). */
+function parseRegFile(text, root = '') {
+  const depth = root ? root.split('\\').length + 1 : 0;
+  const list = [];
+  let cur = null;
+  for (const line of String(text).replace(/\\\r?\n\s*/g, '').split(/\r?\n/)) {   // hex values go on over several lines
+    if (line[0] === '[') { const key = line.slice(1, line.lastIndexOf(']')); cur = !depth || key.split('\\').length === depth ? { key } : null; if (cur) list.push(cur); continue; }
+    const m = cur && /^"([^"\\]+)"=(?:"(.*)"|dword:([0-9a-f]+)|hex\(2\):([0-9a-f,]*))\s*$/i.exec(line);
+    const field = m && VALUES[m[1].toLowerCase()];
+    if (!field) continue;
+    let v = '';
+    if (m[2] != null) v = m[2].replace(/\\(["\\])/g, '$1');
+    else if (m[3]) v = String(parseInt(m[3], 16) || '');
+    else if (m[4]) v = Buffer.from(m[4].replace(/,/g, ''), 'hex').toString('utf16le').replace(/\0+$/, '').replace(/%([^%]+)%/g, (all, n) => process.env[n] || all);   // REG_EXPAND_SZ
+    cur[field] = v.trim();
+  }
+  return list.filter((e) => e.name);
 }
+
+/** Runs a command without blocking; rejects when it fails or takes longer than `timeout`. */
+function capture(cmd, args, { timeout = 120000, okCodes = [0], ...opts } = {}) {
+  return new Promise((resolve, reject) => {
+    execFile(cmd, args, { encoding: 'utf8', windowsHide: true, timeout, maxBuffer: 64 * 1024 * 1024, ...opts }, (err, stdout) => {
+      if (err && !(typeof err.code === 'number' && okCodes.includes(err.code))) reject(err); else resolve(stdout || '');
+    });
+  });
+}
+
+async function readInventory() {
+  if (IS_WIN) {
+    // `reg export` writes a UTF-16 file in one go. (`reg query` prints line by line through a console: half a
+    // second became minutes on a busy computer.)
+    const dir = await fs.promises.mkdtemp(path.join(os.tmpdir(), 'mylauncher-reg-'));
+    let list;
+    try {
+      const parts = await Promise.all(UNINSTALL_KEYS.map(async (k, i) => {
+        const file = path.join(dir, `${i}.reg`);
+        await capture('reg.exe', ['export', k, file, '/y'], { okCodes: [0, 1] });   // 1: there is no such key
+        return parseRegFile(await fs.promises.readFile(file, 'utf16le').catch((err) => { if (err.code === 'ENOENT') return ''; throw err; }), k);
+      }));
+      list = parts.flat();
+    } finally { fs.promises.rm(dir, { recursive: true, force: true }).catch(() => {}); }
+    if (!list.length) throw new Error('The list of installed programs came back empty');
+    return list;
+  }
+  if (IS_MAC) return [];
+  const list = [];
+  if (which('dpkg-query')) {
+    const out = await capture('dpkg-query', ['-W', '-f', '${Status}\t${Package}\t${Version}\n'], { okCodes: [0, 1] });
+    for (const l of out.split('\n')) { const [st, pkg, version] = l.split('\t'); if (/install ok installed/.test(st || '') && pkg) list.push({ method: 'deb', pkg, version: version || '' }); }
+  }
+  if (which('rpm')) {
+    const out = await capture('rpm', ['-qa', '--qf', '%{NAME}\t%{VERSION}\n']).catch((err) => { if (list.length) return ''; throw err; });
+    for (const l of out.split('\n')) { const [pkg, version] = l.split('\t'); if (pkg) list.push({ method: 'rpm', pkg, version: version || '' }); }
+  }
+  return list;
+}
+
+const inventory = { at: 0, tried: 0, list: [], error: '', kept: false };
+let reading = null;
+let keptIn = '';   // the file with the last good list
+/** The list of the last run answers until this run has read its own (that takes seconds). */
+function rememberIn(file) {
+  keptIn = file;
+  if (inventory.at) return;
+  const last = readJson(file, null);
+  if (last && last.os === OS_KEY && Array.isArray(last.list)) { inventory.list = last.list; inventory.kept = true; }
+}
+function keepInventory(list) {
+  if (!keptIn || (inventory.kept && JSON.stringify(list) === JSON.stringify(inventory.list))) return;
+  try { writeJsonAtomic(keptIn, { os: OS_KEY, list }); } catch { /* the next start reads it again */ }
+}
+/**
+ * Reads the inventory again. Resolves to true when it is current, false when it could not be read (the last
+ * good list stays). `maxAge`: a list younger than this (ms) is good enough (and a failure that recent is not
+ * tried again: a computer too busy to answer is not asked over and over).
+ */
+async function refreshInstalled({ maxAge = 0 } = {}) {
+  if (inventory.at && maxAge && Date.now() - inventory.at < maxAge) return true;
+  if (inventory.error && maxAge && Date.now() - inventory.tried < maxAge) return false;
+  if (reading && !maxAge) await reading;   // one that started earlier may have missed what was just installed
+  if (!reading) {
+    reading = readInventory()
+      .then((list) => { keepInventory(list); inventory.list = list; inventory.kept = true; inventory.at = Date.now(); inventory.error = ''; return true; })
+      .catch((err) => { inventory.error = err.message || String(err); return false; })
+      .finally(() => { inventory.tried = Date.now(); reading = null; });
+  }
+  return reading;
+}
+/** { ready, stale, at, error }: ready is false until there is a list; stale: it is the one of the last run. */
+const inventoryState = () => ({ ready: inventory.at > 0 || inventory.kept, stale: !inventory.at, at: inventory.at, error: inventory.error });
+const windowsInstalled = () => (IS_WIN ? inventory.list : []);
 
 /** The exe of a registry entry: DisplayIcon ("C:\\…\\app.exe,0") or a .exe in InstallLocation. */
 function exeOfEntry(e, hints = []) {
@@ -65,7 +148,13 @@ function exeOfEntry(e, hints = []) {
   return '';
 }
 
-/** When a file was last written (ms), or 0. The program file's time is when it was installed. */
+/** The uninstaller's file. The installer writes it while installing; the program file keeps the time of its build. */
+function uninstallerOf(e) {
+  const m = /^\s*(?:"([^"]+\.exe)"|(.+?\.exe)(?=\s|$))/i.exec(String(e.uninstall || ''));
+  const p = m ? m[1] || m[2] : '';
+  return /msiexec(\.exe)?$/i.test(p) ? '' : p;
+}
+/** When a file was last written (ms), or 0. */
 function mtimeOf(p) { try { return p ? fs.statSync(p).mtimeMs : 0; } catch { return 0; } }
 /** Windows InstallDate (YYYYMMDD) → ms at the end of that day, or 0. */
 function installDate(d) {
@@ -77,15 +166,21 @@ function installDate(d) {
 
 function namesOf(app) {
   const m = app.meta || {};
-  return [m.productName, m.displayName, m.name, m.mainBinary, app.path ? app.path.split('/').pop() : ''].filter(Boolean);
+  const folder = app.path ? app.path.split('/').pop() : '';
+  const names = [m.productName, m.displayName, m.name, m.mainBinary, folder];
+  // A project that states no product name (a Cargo workspace …) is usually installed under its folder's name
+  // without the platform and version at the end: MyDeskSearchMultiOSV10 → MyDeskSearch.
+  if (!m.productName) { const base = folder.replace(/[-_ ]?(mu\w{1,4}os|win(dows)?|linux|mac(os)?)?[-_ ]?v?\d{1,3}$/i, ''); if (base.length >= 4) names.push(base); }
+  return names.filter(Boolean);
 }
 
 /**
  * The installation of an app on this machine, or null:
  * { method, version, location, exe, uninstall, quietUninstall, key, name, pkg }.
+ * Answers from the inventory (refreshInstalled).
  * `recorded`: what MyLauncher wrote when it installed the app (portable folder, deb package, .app path).
  */
-function findInstalled(app, recorded, { fresh = false } = {}) {
+function findInstalled(app, recorded) {
   if (recorded && recorded.method === 'portable') {
     if (recorded.exe && exists(recorded.exe)) return { ...recorded };
     if (recorded.location && isDir(recorded.location)) return { ...recorded };
@@ -93,12 +188,12 @@ function findInstalled(app, recorded, { fresh = false } = {}) {
   }
   if (IS_WIN) {
     const wanted = new Set(namesOf(app).map(normName).filter((n) => n.length >= 3));
-    const list = windowsInstalled({ fresh });
+    const list = windowsInstalled();
     let e = recorded && recorded.key ? list.find((x) => x.key === recorded.key) : null;
     if (!e) e = list.find((x) => wanted.has(normName(x.name)));
     if (!e) return null;
     const exe = exeOfEntry(e, namesOf(app));
-    return { method: 'installer', name: e.name, version: e.version || '', installedAt: mtimeOf(exe) || installDate(e.date), location: String(e.location || '').replace(/"/g, '').replace(/[\\/]+$/, ''), exe, uninstall: e.uninstall || '', quietUninstall: e.quiet || '', key: e.key, publisher: e.publisher || '' };
+    return { method: 'installer', name: e.name, version: e.version || '', installedAt: Math.max(mtimeOf(exe), mtimeOf(uninstallerOf(e))) || installDate(e.date), location: String(e.location || '').replace(/"/g, '').replace(/[\\/]+$/, ''), exe, uninstall: e.uninstall || '', quietUninstall: e.quiet || '', key: e.key, publisher: e.publisher || '' };
   }
   if (IS_MAC) {
     const cands = [];
@@ -116,25 +211,24 @@ function findInstalled(app, recorded, { fresh = false } = {}) {
   const pkgs = [];
   if (recorded && recorded.pkg) pkgs.push(recorded.pkg);
   for (const n of namesOf(app)) pkgs.push(slug(n).toLowerCase());
-  for (const pkg of [...new Set(pkgs)]) {
-    if (which('dpkg-query')) {
-      const r = runSync('dpkg-query', ['-W', '-f', '${Status}\t${Version}', pkg], { timeout: 5000 });
-      if (r.code === 0 && /install ok installed/.test(r.stdout)) {
-        const files = runSync('dpkg', ['-L', pkg], { timeout: 5000 }).stdout.split('\n');
-        const exe = files.find((f) => /^\/usr\/bin\//.test(f) && isFile(f)) || '';
-        return { method: 'deb', pkg, version: r.stdout.split('\t')[1] || '', exe, location: exe ? path.dirname(exe) : '', installedAt: mtimeOf(`/var/lib/dpkg/info/${pkg}.list`) || mtimeOf(exe) };
-      }
-    }
-    if (which('rpm')) {
-      const r = runSync('rpm', ['-q', '--qf', '%{VERSION}', pkg], { timeout: 5000 });
-      if (r.code === 0) {
-        const files = runSync('rpm', ['-ql', pkg], { timeout: 5000 }).stdout.split('\n');
-        const exe = files.find((f) => /^\/usr\/bin\//.test(f) && isFile(f)) || '';
-        return { method: 'rpm', pkg, version: r.stdout.trim(), exe, location: exe ? path.dirname(exe) : '', installedAt: mtimeOf(exe) };
-      }
-    }
+  for (const pkg of new Set(pkgs)) {
+    const hit = inventory.list.find((x) => x.pkg === pkg);
+    if (!hit) continue;
+    const exe = packageExe(hit);
+    return { ...hit, exe, location: exe ? path.dirname(exe) : '', installedAt: (hit.method === 'deb' && mtimeOf(`/var/lib/dpkg/info/${pkg}.list`)) || mtimeOf(exe) };
   }
   return null;
+}
+
+const packageExes = new Map();
+function packageExe({ method, pkg, version }) {
+  const key = `${method}:${pkg}:${version}`;
+  if (!packageExes.has(key)) {
+    const r = method === 'deb' ? runSync('dpkg', ['-L', pkg], { timeout: 5000 }) : runSync('rpm', ['-ql', pkg], { timeout: 5000 });
+    if (r.code !== 0) return '';
+    packageExes.set(key, r.stdout.split('\n').find((f) => /^\/usr\/bin\//.test(f) && isFile(f)) || '');
+  }
+  return packageExes.get(key);
 }
 
 // ── Artifacts ────────────────────────────────────────────
@@ -393,7 +487,7 @@ async function uninstall(app, inst, { silent = false, log, progress, signal }) {
     log(`$ ${line}`);
     const code = await runStream(line, [], { shell: true, onLine: log, signal });
     log(`Uninstaller exited with ${code}`);
-    const gone = await waitFor(() => !windowsInstalled({ fresh: true }).some((e) => e.key === inst.key), { timeoutMs: silent ? 600000 : 3600000, signal });
+    const gone = await waitFor(async () => (await refreshInstalled()) && !windowsInstalled().some((e) => e.key === inst.key), { timeoutMs: silent ? 600000 : 3600000, signal });
     if (!gone) throw new Error('The program is still installed (the uninstaller was cancelled?)');
     return true;
   }
@@ -497,6 +591,6 @@ function removeDataPaths(paths, log = () => {}) {
 }
 
 module.exports = {
-  windowsInstalled, findInstalled, findArtifacts, runInstaller, installPortable, uninstall, launch,
+  windowsInstalled, refreshInstalled, rememberIn, inventoryState, parseRegFile, namesOf, findInstalled, findArtifacts, runInstaller, installPortable, uninstall, launch,
   suggestDataPaths, isSafeDataPath, describeDataPaths, removeDataPaths, waitFor, globToRe, typeOf, exeOfEntry,
 };

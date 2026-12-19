@@ -15,7 +15,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Icon } from './Icons';
 
-export function ContextMenu({ x, y, items, onPick, onAction, onClose, anchorEl, above = false, className = '', rows: fixedRows = 0 }) {
+export function ContextMenu({ x, y, items, onPick, onAction, onClose, anchorEl, above = false, className = '', rows: fixedRows = 0, onMouseEnter, onMouseLeave }) {
   const ref = useRef(null);
   const [pos, setPos] = useState({ left: x, top: y });
   const [rows, setRows] = useState(0);   // > 0: the items are laid out in columns of this many rows
@@ -89,7 +89,7 @@ export function ContextMenu({ x, y, items, onPick, onAction, onClose, anchorEl, 
 
   return (
     <div className={`ctx-menu ${className} ${rows ? 'columns' : ''} ${dense ? `dense${dense}` : ''}`} ref={ref}
-      style={rows ? { ...pos, gridTemplateRows: `repeat(${rows}, auto)`, ...(maxH ? { maxHeight: maxH, overflowY: 'auto' } : {}) } : pos} role="menu" onContextMenu={(e) => e.preventDefault()}>
+      style={rows ? { ...pos, gridTemplateRows: `repeat(${rows}, auto)`, ...(maxH ? { maxHeight: maxH, overflowY: 'auto' } : {}) } : pos} role="menu" onMouseEnter={onMouseEnter} onMouseLeave={onMouseLeave} onContextMenu={(e) => e.preventDefault()}>
       {items.map((it, i) => it.sep
         ? <div className="ctx-sep" key={`sep${i}`} />
         : it.spacer ? <div className="ctx-spacer" key={`sp${i}`} aria-hidden="true" />

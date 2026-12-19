@@ -29,6 +29,7 @@ const CATEGORY = {
   'pipeline.test.mjs': 'Pipeline',
   'server.test.mjs': 'Server / API',
   'gui.test.mjs': 'GUI (web)',
+  'gui-layout.test.mjs': 'GUI layout',
   'ui.test.mjs': 'UI code',
   'jsx-imports.test.mjs': 'UI code',
 };

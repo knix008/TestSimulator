@@ -10,8 +10,8 @@ export function PanelRail({ side, icon, title, onExpand }) {
   return (
     <div className={`panel-rail ${side}`} role="button" tabIndex={0} title={`${title} — ${t('panel_expand')}`} data-rail={side}
       onClick={onExpand} onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onExpand(); } }}>
-      <span className="panel-rail-btn" aria-label={t('panel_expand')}><Icon name={side === 'left' ? 'panelLeft' : 'panelRight'} size={15} /></span>
-      <Icon name={icon} size={15} className="panel-rail-icon" />
+      <span className="panel-rail-btn" aria-label={t('panel_expand')}><Icon name={side === 'left' ? 'panelLeft' : 'panelRight'} size={20} /></span>
+      <Icon name={icon} size={17} className="panel-rail-icon" />
       <span className="panel-rail-title">{title}</span>
     </div>
   );
@@ -23,7 +23,7 @@ export function CollapseButton({ side, collapsed = false, onClick }) {
   // The same picture as the panel's toggle on the title bar (MenuBar PanelToggles).
   const name = side === 'left' ? 'panelLeft' : side === 'right' ? 'panelRight' : 'panelBottom';
   const label = t(collapsed ? 'panel_expand' : 'panel_collapse');
-  return <button type="button" className="icon-btn panel-collapse" data-collapse={side} title={label} aria-label={label} onClick={onClick}><Icon name={name} size={15} /></button>;
+  return <button type="button" className="icon-btn panel-collapse" data-collapse={side} title={label} aria-label={label} onClick={onClick}><Icon name={name} size={side === 'bottom' ? 18 : 20} /></button>;
 }
 
 export default PanelRail;

@@ -1,14 +1,18 @@
-// Settings (a window of its own on the desktop, fixed size; a dialog on the web). Tabs:
+// Settings (a window of its own on the desktop; a dialog on the web), as tall as the open tab needs.
+// Nothing is saved before 확인: the changes are a draft, of which the look (theme, language, start background) is
+// shown at once everywhere. 취소, X and Esc put it back. 기본값으로 fills the draft with the defaults, so 취소 undoes
+// that too. Installing tools and the repositories are actions: they happen at once. Tabs:
 //   일반       language, work folder, folder for copied programs, keep sources, GitHub token
 //   업데이트    check at start, interval (− n 분 +), defaults for new programs, quiet automatic updates, notices
 //   빌드 도구    automatic tool installation, managed-first; every tool with its state (MyLauncher / system /
 //              missing / too old), version and location, and Install / Reinstall / Delete (a job; its progress
-//              shows in the row)
+//              shows in the row); install all that are missing, or reinstall them all
 //   저장소      the registered repositories: scan again, remove, add
 //   테마       40 themes as cards (dark / light)
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t, useLanguage, getLanguage, locale } from '../lib/i18n';
-import { call, pickFolder, isDesktop, openPopup } from '../lib/backend';
+import { call, pickFolder, isDesktop, openPopup, fitWindowHeight } from '../lib/backend';
+import { SETTINGS_DEFAULTS, PREVIEW_KEYS } from '../lib/settings-defaults';
 import { StartScreenControls, StartScreenReset } from '../components/StartScreenControls';
 import { THEMES, allThemes, themeById, baseColorsOf, setCustomThemes, CUSTOM_COLOR_KEYS } from '../themes';
 import { Icon, Flag } from '../components/Icons';
@@ -75,16 +79,28 @@ function ToolsTab({ settings, onChange, info }) {
     }, 1200);
     return () => clearInterval(id);
   }, [active.length, load]);
-  const install = async (id) => { setError(''); try { await call('tools.install', { id }); setJobs((await call('jobs.list')).filter((j) => j.toolId)); } catch (err) { setError(err.message); } };
+  const install = async (list, reinstall = false) => {
+    setError('');
+    try {
+      for (const tl of list) await call('tools.install', { id: tl.id, reinstall: reinstall && !absent(tl) });
+      setJobs((await call('jobs.list')).filter((j) => j.toolId));
+    } catch (err) { setError(err.message); }
+  };
   const remove = async (id) => { setError(''); try { await call('tools.remove', { id }); load(true); } catch (err) { setError(err.message); } };
   const lastJob = (id) => jobs.find((j) => j.toolId === id);
+  const absent = (tl) => tl.status === 'missing' || tl.status === 'outdated';
+  const idle = (tools || []).filter((tl) => !active.some((j) => j.toolId === tl.id));
+  const missing = idle.filter(absent);
+  // "All" leaves a tool of the user's own (Node.js, Go … of the system) alone; its row offers MyLauncher's copy.
+  const again = idle.filter((tl) => absent(tl) || tl.status === 'managed' || !tl.portable);
+  const [asking, setAsking] = useState(false);
   const lang = getLanguage();
   return (
     <div className="settings-tools">
       <fieldset className="settings-group">
         <legend>{t('set_tools')}</legend>
         <Check checked={settings.autoInstallTools !== false} onChange={(v) => onChange({ autoInstallTools: v })} label={t('set_auto_tools')} />
-        <Check checked={settings.preferManagedTools !== false} onChange={(v) => { onChange({ preferManagedTools: v }); setTimeout(() => load(true), 300); }} label={t('set_prefer_managed')} />
+        <Check checked={settings.preferManagedTools !== false} onChange={(v) => onChange({ preferManagedTools: v })} label={t('set_prefer_managed')} />
         <div className="row tools-dir">
           <span className="muted">{t('set_tools_dir')}</span>
           <span className="mono ellipsis selectable" title={info && info.toolsDir}>{info && info.toolsDir}</span>
@@ -92,6 +108,15 @@ function ToolsTab({ settings, onChange, info }) {
           <span className="spacer" />
           {info && isDesktop && <button className="btn small-btn" onClick={() => call('os.reveal', { path: info.toolsDir })}><Icon name="folderOpen" size={13} /></button>}
           <button className="btn small-btn" onClick={() => load(true)}><Icon name="refresh" size={13} />{t('set_tools_refresh')}</button>
+        </div>
+        <div className="row tools-all">
+          {asking
+            ? <><span className="tools-ask">{t('tool_all_ask', { names: again.map((x) => x.label).join(', ') })}</span>
+              <button className="btn small-btn primary" data-act="reinstall-all-yes" onClick={() => { setAsking(false); install(again, true); }}><Icon name="update" size={13} />{t('tool_reinstall')}</button>
+              <button className="btn small-btn" onClick={() => setAsking(false)}><Icon name="close" size={13} />{t('cancel')}</button></>
+            : <><span className="muted small tools-ask">{t('tool_all_hint')}</span>
+              <button className="btn small-btn" data-act="install-missing" disabled={!missing.length} onClick={() => install(missing)}><Icon name="download" size={13} />{t('tool_install_missing', { n: missing.length })}</button>
+              <button className="btn small-btn" data-act="reinstall-all" disabled={!again.length} onClick={() => setAsking(true)}><Icon name="update" size={13} />{t('tool_reinstall_all')}</button></>}
         </div>
       </fieldset>
       {error && <p className="danger small">{error}</p>}
@@ -111,15 +136,16 @@ function ToolsTab({ settings, onChange, info }) {
                   </td>
                   <td><span className={`tool-status ${STATUS_CLASS[tl.status] || ''}`}>{running ? t('tool_installing') : t(`tool_${tl.status}`)}</span></td>
                   <td className="mono small">{tl.version || ''}</td>
-                  <td className="mono small ellipsis tool-path" title={running ? (j.progress && j.progress.text) || '' : tl.path}>
-                    {running ? <span className="row"><span className="inst-spinner" />{(j.progress && j.progress.text) || t(`st_${j.stage || 'download'}`)}</span> : (tl.path || '')}
+                  <td className="mono small tool-path" title={running ? (j.progress && j.progress.text) || '' : tl.path}>
+                    {running ? <span className="row"><span className="inst-spinner" />{(j.progress && j.progress.text) || t(`st_${j.stage || 'download'}`)}</span> : <div className="tool-path-text">{tl.path || ''}</div>}
                     {!running && j && j.status === 'failed' && <div className="danger small ellipsis" title={j.error}>{j.error}</div>}
                   </td>
                   <td><div className="tool-actions">
                     {running
                       ? <button className="btn small-btn" onClick={() => call('jobs.cancel', { id: j.id })}><Icon name="stop" size={13} />{t('cancel')}</button>
-                      // A tool the system already has is installed here only where MyLauncher can keep its own copy.
-                      : (tl.portable || tl.status === 'missing' || tl.status === 'outdated') && <button className={`btn small-btn ${tl.status === 'missing' || tl.status === 'outdated' ? 'primary' : ''}`} onClick={() => install(tl.id)}><Icon name="download" size={13} />{tl.status === 'managed' ? t('tool_reinstall') : t('tool_install')}</button>}
+                      : absent(tl)
+                        ? <button className="btn small-btn primary" onClick={() => install([tl])}><Icon name="download" size={13} />{t('tool_install')}</button>
+                        : <button className="btn small-btn" title={t(tl.status === 'managed' ? 'tool_re_managed' : tl.portable ? 'tool_re_own' : 'tool_re_system')} onClick={() => install([tl], true)}><Icon name="update" size={13} />{t('tool_reinstall')}</button>}
                     {tl.portable && (tl.status === 'managed' || tl.managedInstalled) && !running && <button className="btn small-btn" onClick={() => remove(tl.id)}><Icon name="trash" size={13} />{t('tool_remove')}</button>}
                   </div></td>
                 </tr>
@@ -274,18 +300,71 @@ function ThemeTab({ theme, customThemes, onChange }) {
   );
 }
 
-export function SettingsDialog({ settings, onChange, onClose, info, embedded = false, initialTab = '' }) {
+const pick = (o, keys) => Object.fromEntries(keys.filter((k) => k in o).map((k) => [k, o[k]]));
+
+/**
+ * The draft of the settings. onPreview(patch) shows a change without saving it, onSave(patch) keeps it.
+ * `before` remembers what the previewed values were, for 취소.
+ */
+function useDraft({ settings, onPreview, onSave }) {
+  const [draft, setDraft] = useState({});
+  const now = useRef({}), before = useRef({}), saved = useRef(settings);
+  saved.current = settings;
+  const change = (patch) => {
+    const look = pick(patch, PREVIEW_KEYS);
+    for (const k of Object.keys(look)) if (!(k in before.current)) before.current[k] = saved.current[k];
+    now.current = { ...now.current, ...patch };
+    setDraft(now.current);
+    if (Object.keys(look).length) onPreview(look);
+  };
+  const clear = () => { now.current = {}; before.current = {}; setDraft({}); };
+  const save = () => { const d = now.current; clear(); if (Object.keys(d).length) onSave(d); };
+  const discard = () => { const b = before.current; clear(); if (Object.keys(b).length) onPreview(b, true); };
+  return { values: { ...settings, ...draft }, change, save, discard };
+}
+
+/** In a window of its own: the window as tall as the tab (within the screen). On the web the dialog does that by CSS. */
+function useFitHeight(embedded, page, content) {
+  useLayoutEffect(() => {
+    if (!embedded) return undefined;
+    const fit = () => { if (page.current && content.current && page.current.clientHeight) fitWindowHeight(window.innerHeight - page.current.clientHeight + content.current.offsetHeight); };
+    fit();
+    const ro = new ResizeObserver(fit);
+    ro.observe(content.current);
+    return () => ro.disconnect();
+  }, [embedded]);
+}
+
+export function SettingsDialog({ settings, onPreview, onSave, onClose, info, embedded = false, initialTab = '' }) {
   useLanguage();
+  const { values: s, change: onChange, save, discard } = useDraft({ settings, onPreview, onSave });
+  const page = useRef(null), content = useRef(null);
+  useFitHeight(embedded, page, content);
+  const ok = () => { save(); onClose(); };
+  const cancel = () => { discard(); onClose(); };
+  const last = useRef(null); last.current = { cancel, discard };
+  useEffect(() => {
+    if (!embedded) return undefined;
+    const key = (e) => { if (e.key === 'Escape') last.current.cancel(); };
+    const hiding = () => last.current.discard();   // closed by the system (Alt+F4, the task bar)
+    window.addEventListener('keydown', key);
+    window.addEventListener('popup:hiding', hiding);
+    return () => { window.removeEventListener('keydown', key); window.removeEventListener('popup:hiding', hiding); };
+  }, [embedded]);
   const [tab, setTab] = useState(initialTab && TABS.some((x) => x[0] === initialTab.split(':')[0]) ? initialTab.split(':')[0] : 'general');
   useEffect(() => { const id = (initialTab || '').split(':')[0]; if (id && TABS.some((x) => x[0] === id)) setTab(id); }, [initialTab]);
-  const s = settings;
   return (
-    <Dialog title={t('settings_title')} icon="settings" className="settings" onClose={onClose} width={1000} embedded={embedded}
-      footer={!embedded ? <button className="btn primary" onClick={onClose}><Icon name="close" size={14} />{t('close')}</button> : null}>
+    <Dialog title={t('settings_title')} icon="settings" className="settings" onClose={cancel} width={900} embedded={embedded}
+      footer={<>
+        <button className="btn" data-act="settings-defaults" title={t('set_defaults_tip')} onClick={() => onChange(structuredClone(SETTINGS_DEFAULTS))}><Icon name="reset" size={14} />{t('set_defaults')}</button>
+        <span className="spacer" />
+        <button className="btn primary" data-act="settings-ok" onClick={ok}><Icon name="check" size={14} />{t('ok')}</button>
+        <button className="btn" data-act="settings-cancel" onClick={cancel}><Icon name="close" size={14} />{t('cancel')}</button>
+      </>}>
       <div className="settings-tabs">
         {TABS.map(([id, icon, label]) => <button key={id} className={`settings-tab ${tab === id ? 'active' : ''}`} data-tab={id} onClick={() => setTab(id)}><Icon name={icon} size={14} /> {t(label)}</button>)}
       </div>
-      <div className="settings-page">
+      <div className="settings-page" ref={page}><div ref={content}>
         {tab === 'general' && (
           <div className="settings-col">
             <fieldset className="settings-group">
@@ -353,7 +432,7 @@ export function SettingsDialog({ settings, onChange, onClose, info, embedded = f
         {tab === 'tools' && <ToolsTab settings={s} onChange={onChange} info={info} />}
         {tab === 'sources' && <SourcesTab />}
         {tab === 'theme' && <ThemeTab theme={s.theme} customThemes={s.customThemes} onChange={onChange} />}
-      </div>
+      </div></div>
     </Dialog>
   );
 }

@@ -2,20 +2,21 @@
 //   menu bar  — app icon, name and version on the left, then the menus (파일 · 편집 · 프로그램 · 보기 ·
 //               도움말, each with an icon), the panel toggles and, on the desktop, minimize / maximize /
 //               close on the right. The icon, name and the empty stretch drag the frameless window
-//               (double-click maximizes). On the desktop a menu is a native OS menu (it may reach beyond
-//               the window); on the web the in-page ContextMenu.
+//               (double-click maximizes).
+// A menu opens when the pointer rests on its title and closes when the pointer leaves; a click pins it open.
+// It is the in-page ContextMenu on every host: a native OS menu holds the mouse while it is up, so moving on
+// to the next title could not open the next menu.
 // AppControls — theme picker (split button: the main part cycles, the caret lists them all, dark and
 // light side by side), language toggle (the flag of the language you switch TO), Settings and About —
 // at the right end of the icon toolbar, or here when the toolbar is hidden.
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { t, useLanguage, getLanguage } from '../lib/i18n';
 import { allThemes, themeById, nextThemeId } from '../themes';
-import { isDesktop, windowControl, onMaximized, syncWindowMinWidth, nativeMenus, popupNativeMenu, windowDropdowns, openDropdown } from '../lib/backend';
+import { isDesktop, windowControl, onMaximized, syncWindowMinWidth, windowDropdowns, openDropdown } from '../lib/backend';
 import { ThemeList, themeListSize } from './ThemeList';
 import { Icon, Flag } from './Icons';
 import { ContextMenu } from './ContextMenu';
 import { Widest } from './Widest';
-import { withMenuIcons } from '../lib/menuicons';
 import buildInfo from '../build-info.json';
 
 function WindowButtons() {
@@ -23,25 +24,25 @@ function WindowButtons() {
   useEffect(() => onMaximized(setMax), []);
   return (
     <span className="win-buttons">
-      <button className="win-btn" title={t('win_minimize')} aria-label={t('win_minimize')} onClick={() => windowControl('minimize')}>
+      <button data-win="minimize" className="win-btn" title={t('win_minimize')} aria-label={t('win_minimize')} onClick={() => windowControl('minimize')}>
         <svg width="10" height="10" viewBox="0 0 10 10"><path d="M0 5.5h10" stroke="currentColor" strokeWidth="1" /></svg>
       </button>
-      <button className="win-btn" title={max ? t('win_restore') : t('win_maximize')} aria-label={max ? t('win_restore') : t('win_maximize')} onClick={() => windowControl('maximize')}>
+      <button data-win="maximize" className="win-btn" title={max ? t('win_restore') : t('win_maximize')} aria-label={max ? t('win_restore') : t('win_maximize')} onClick={() => windowControl('maximize')}>
         {max
           ? <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1"><path d="M2.5 2.5V.5h7v7h-2" /><rect x=".5" y="2.5" width="7" height="7" /></svg>
           : <svg width="10" height="10" viewBox="0 0 10 10" fill="none" stroke="currentColor" strokeWidth="1"><rect x=".5" y=".5" width="9" height="9" /></svg>}
       </button>
-      <button className="win-btn win-close" title={t('win_close')} aria-label={t('win_close')} onClick={() => windowControl('close')}>
+      <button data-win="close" className="win-btn win-close" title={t('win_close')} aria-label={t('win_close')} onClick={() => windowControl('close')}>
         <svg width="10" height="10" viewBox="0 0 10 10" stroke="currentColor" strokeWidth="1.1"><path d="M.5.5l9 9M9.5.5l-9 9" /></svg>
       </button>
     </span>
   );
 }
 
-// Left, right and bottom panels: collapse / expand, just left of the window's minimize button.
+// Left, bottom and right panels (in that order): collapse / expand, just left of the window's minimize button.
 function PanelToggles({ panels, onAction }) {
   useLanguage();
-  const items = [['left', 'panelLeft', 'panel_left'], ['right', 'panelRight', 'panel_right'], ['bottom', 'panelBottom', 'panel_bottom']];
+  const items = [['left', 'panelLeft', 'panel_left'], ['bottom', 'panelBottom', 'panel_bottom'], ['right', 'panelRight', 'panel_right']];
   return (
     <span className="panel-toggles">
       {items.map(([id, icon, label]) => {
@@ -125,28 +126,28 @@ export function AppControls({ onAction, theme, compact = false }) {
   );
 }
 
+const HOVER_OPEN_MS = 90;     // passing over the bar on the way to somewhere else opens nothing
+const HOVER_CLOSE_MS = 280;   // time to reach the menu from its title
+
 // menus: [{ id, labelKey, icon, items: () => [...] }]
 export function MenuBar({ menus, onAction, theme, controls = false, panels = null, startOpen = false }) {
   useLanguage();
   useLayoutEffect(() => { syncWindowMinWidth(); });
   const [open, setOpen] = useState(null);
   const onDouble = (e) => { if (isDesktop && !e.target.closest('button, select, input')) windowControl('maximize'); };
-  const openMenu = async (m, el) => {
-    if (nativeMenus) {
-      if (open) return;
-      setOpen({ id: m.id, el, native: true });
-      const r = el.getBoundingClientRect();
-      try {
-        const id = await popupNativeMenu(await withMenuIcons(m.items()), { x: r.left, y: r.bottom });
-        setOpen(null);
-        if (id) onAction(id);
-        return;
-      } catch { setOpen(null); }
-    }
-    setOpen(open && open.id === m.id ? null : { id: m.id, el });
+  // { id, el, pinned }: opened by the pointer (closes when it leaves the title and the menu) or by a click (stays).
+  const timer = useRef(0);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const later = (fn, ms) => { clearTimeout(timer.current); timer.current = setTimeout(fn, ms); };
+  const keepOpen = () => clearTimeout(timer.current);
+  const close = () => { keepOpen(); setOpen(null); };
+  const clickMenu = (m, el) => { keepOpen(); setOpen(open && open.id === m.id && open.pinned ? null : { id: m.id, el, pinned: true }); };
+  const hoverMenu = (m, el) => {
+    if (open) { keepOpen(); if (open.id !== m.id) setOpen({ id: m.id, el, pinned: open.pinned }); return; }
+    later(() => setOpen({ id: m.id, el, pinned: false }), HOVER_OPEN_MS);
   };
-  const hoverMenu = (m, el) => { if (open && !open.native && open.id !== m.id) setOpen({ id: m.id, el }); };
-  const current = open && !open.native ? menus.find((m) => m.id === open.id) : null;
+  const leaveMenu = () => { if (!open) keepOpen(); else if (!open.pinned) later(() => setOpen(null), HOVER_CLOSE_MS); };
+  const current = open ? menus.find((m) => m.id === open.id) : null;
   return (
     <div className="toolbar menubar" onDoubleClick={onDouble}>
       <span className="tb-brand" data-tauri-drag-region>
@@ -160,8 +161,8 @@ export function MenuBar({ menus, onAction, theme, controls = false, panels = nul
       <span className="menus">
         {menus.map((m) => (
           <button key={m.id} className={`menu-btn ${open && open.id === m.id ? 'open' : ''}`} data-menu={m.id}
-            onMouseDown={(e) => { e.preventDefault(); openMenu(m, e.currentTarget); }}
-            onMouseEnter={(e) => hoverMenu(m, e.currentTarget)}>
+            onMouseDown={(e) => { e.preventDefault(); if (e.button === 0) clickMenu(m, e.currentTarget); }}
+            onMouseEnter={(e) => hoverMenu(m, e.currentTarget)} onMouseLeave={leaveMenu} aria-haspopup="menu" aria-expanded={open && open.id === m.id ? 'true' : 'false'}>
             {m.icon && <Icon name={m.icon} size={14} className="menu-icon" />}<Widest k={m.labelKey} className="menu-title" />
           </button>
         ))}
@@ -171,8 +172,8 @@ export function MenuBar({ menus, onAction, theme, controls = false, panels = nul
       <PanelToggles panels={panels} onAction={onAction} />
       {isDesktop && <WindowButtons />}
       {current && (
-        <ContextMenu anchorEl={open.el} x={0} y={0} items={current.items()} className="menu-drop" onClose={() => setOpen(null)}
-          onPick={(id) => { setOpen(null); onAction(id); }} onAction={onAction} />
+        <ContextMenu anchorEl={open.el} x={0} y={0} items={current.items()} className="menu-drop" onClose={close} onMouseEnter={keepOpen} onMouseLeave={leaveMenu}
+          onPick={(id) => { close(); onAction(id); }} onAction={onAction} />
       )}
     </div>
   );

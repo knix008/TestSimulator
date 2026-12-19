@@ -18,7 +18,7 @@ MyLauncher fetches programs from GitHub repositories, **sets up their build tool
 
 ## The start screen
 
-MyLauncher opens on the start screen: the ways to begin, what is new (new programs and updates), the installed programs for a quick start, the repositories, and the moving background. Its cards can be moved (the handle) and resized (the corner). **Start** on the menu bar shows and hides it; the check box at the top decides whether it shows at start.
+MyLauncher opens on the start screen: the ways to begin, what is new (new programs and updates), the installed programs for a quick start, the repositories, and the moving background. Each card takes a whole row by default; cards can be moved (the handle with four lines) and resized (the corner). **Start** on the menu bar shows and hides it; the check box at the top decides whether it shows at start. It opens with what it showed last time and looks for changes in the background (**Checking for changes…** at the top).
 
 ![The start screen](images/start.png)
 *Figure: the start screen and its question about the guide*

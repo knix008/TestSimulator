@@ -77,5 +77,23 @@ export function startIsStill(rates) {
   return START_SPEED_CHANNELS.every((channel) => !(rates[channel.id] > 0));
 }
 
-/** The background of a new installation (the session key startScreen). */
-export const START_SCREEN_DEFAULTS = { scene: 'repo', transparency: 80, motion: 100, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100 };
+/** Another scene than `current`: at random, or the next one of the list (`order` 'next'). */
+export function otherScene(current, order = 'random', random = Math.random) {
+  const now = startSceneId(current);
+  if (order === 'next') return START_SCENE_IDS[(START_SCENE_IDS.indexOf(now) + 1) % START_SCENE_IDS.length];
+  const others = START_SCENE_IDS.filter((id) => id !== now);
+  return others[Math.floor(random() * others.length) % others.length];
+}
+
+/** The seconds between two automatic changes. */
+export const SCENE_EVERY = { min: 5, max: 3600, def: 60 };
+export function sceneEvery(value) {
+  const n = Math.round(Number(value));
+  return n > 0 ? Math.max(SCENE_EVERY.min, Math.min(SCENE_EVERY.max, n)) : SCENE_EVERY.def;
+}
+
+/**
+ * The background of a new installation (the session key startScreen). random: another scene each time the start
+ * screen opens; auto: another one `every` seconds while it is open, in `order` (random · next).
+ */
+export const START_SCREEN_DEFAULTS = { scene: 'repo', transparency: 80, motion: 100, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100, random: false, auto: false, every: 60, order: 'random' };

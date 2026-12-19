@@ -4,6 +4,9 @@ import React, { useEffect, useState } from 'react';
 import { call } from '../lib/backend';
 
 const cache = new Map();        // iconKey → data URL
+/** For lib/start-cache.js: the icons of `apps` loaded so far, and putting kept ones back. */
+export const iconsOf = (apps) => apps.map((a) => `${a.id}:${a.iconKey}`).filter((k) => cache.has(k)).map((k) => [k, cache.get(k)]);
+export const putIcons = (list) => { for (const [k, url] of list) if (!cache.has(k)) cache.set(k, url); };
 const pending = new Map();      // id → [resolve]
 let timer = 0;
 

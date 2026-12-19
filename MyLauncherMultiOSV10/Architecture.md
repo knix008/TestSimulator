@@ -24,7 +24,7 @@ MyLauncherMultiOSV10/
 │  ├ PopupWindow.jsx    별도 창(설정 · 정보), settings:patch 로 창 간 동기화
 │  ├ components/        MenuBar · Toolbar · Sidebar · AppViews(카탈로그 · 설치됨 · 업데이트) · PropertiesPanel · JobsPanel · StatusBar · AppIcon · ContextMenu · PanelRail · Icons
 │  ├ dialogs/           Dialogs(저장소 추가 · 제거 확인 · 정보 · 알림) · SettingsDialog(일반 · 업데이트 · 빌드 도구 · 저장소 · 테마)
-│  ├ lib/               backend(전송 스위치) · tauri-host(창 · 메뉴 · 팝업) · i18n · menuicons
+│  ├ lib/               backend(전송 스위치) · tauri-host(창 · 메뉴 · 팝업) · i18n · iconcolors · start-cache(지난 화면을 먼저 보여 줌, IndexedDB) · print-pages(설명서를 쪽으로 나눔) · settings-defaults
 │  ├ themes.js          40 테마 (MyEditor 와 같음)
 │  └ styles-base.css · styles.css   MyEditor 공용 크롬 + MyLauncher 화면
 ├ scripts/              dev(빈 포트) · free-port · generate-icons · sync-tauri-icons · stage-tauri-sidecar · platform-build · build-info · clean
@@ -37,7 +37,7 @@ MyLauncherMultiOSV10/
 2. head 가 바뀌면 `git/trees/<sha>?recursive=1` 로 트리 전체를 한 번에 받습니다(이 저장소 기준 약 5만 항목, 17 MB, 잘리지 않음).
 3. `discoverProjects` — 표지 파일: `src-tauri/tauri.conf.json` · `package.json` · `*.sln`/`*.csproj` · `Cargo.toml` · `go.mod` · `CMakeLists.txt` · `pyproject.toml`. 깊이 3까지, `node_modules` · `dist` · `target` · `tests` · `samples` · `sidecar` … 아래는 제외. **가장 위 폴더가 프로젝트**이고 그 안의 표지는 그 프로젝트의 일부입니다. 저장소 루트는 자기 프로그램(Tauri · 솔루션 · Cargo …)이 있거나 다른 프로젝트가 없을 때만 프로젝트입니다(모노레포 루트의 package.json 은 도구용).
 4. 앱 id 는 `<source>/<folder>` 입니다. 처음 보는 id 는 **새 프로그램**(`isNew`, 첫 스캔은 제외)이 되고 `new-apps` 이벤트로 알립니다. 사라진 폴더는 `removed`(설치돼 있으면 남김).
-5. 폴더의 **트리 SHA** 가 앱의 버전 지문입니다. 설치할 때의 트리 SHA 와 지금 것이 다르면 업데이트입니다(MyLauncher 밖에서 설치된 앱은 버전 비교).
+5. 폴더의 **트리 SHA** 가 앱의 버전 지문입니다. 판정에는 문서 · 영상 · 시험을 뺀 부분의 해시 `codeSha` 를 씁니다(detect.js `programParts`): 설치할 때와 다르면 업데이트입니다. MyLauncher 밖에서 설치된 앱은 버전을 비교하고, 같으면 설치 시각(실행 파일 · 제거 프로그램 중 새 것)과 프로그램 부분의 마지막 커밋 시각을 비교합니다(manager.js `repoChange`). 설치 목록은 비동기로 읽고(osinstall.js `refreshInstalled`), 읽지 못하면 마지막으로 읽은 목록을 유지합니다.
 6. `enrich` — 표지 파일 내용(raw, 요청 한도 없음)으로 이름 · 버전 · identifier · 지원 OS 를 읽고, 아이콘(assets/icon.svg, src-tauri/icons/128x128.png …)을 data URL 로 저장합니다. 둘 다 blob SHA 가 바뀐 것만 다시 받습니다. 목록 API 는 아이콘을 싣지 않고 `iconKey` 만 주며, 렌더러가 `apps.icons` 로 받아 캐시합니다.
 
 ## 2. 설치 파이프라인 (작업)
@@ -55,7 +55,8 @@ verify  설치 목록에서 다시 찾아(최대 45초) 기록: 방법 · 위치
 
 ## 3. 설치 감지와 소유
 
-- Windows: Uninstall 레지스트리(HKCU, HKLM 64/32비트)를 PowerShell 한 번으로 읽고(4초 캐시) 이름으로 맞춥니다. 실행 파일은 DisplayIcon → InstallLocation 의 exe → 제거 프로그램 옆 exe 순.
+- 설치 목록은 뒤에서 읽고, 마지막 목록을 `inventory.json` 에 남깁니다. 다음 실행은 새 목록을 읽을 때까지 그것으로 답합니다(`inventoryState().stale`).
+- Windows: Uninstall 레지스트리(HKCU, HKLM 64/32비트)를 `reg export` 로 한꺼번에 읽고(`reg query` 는 줄마다 콘솔을 거쳐, 바쁜 컴퓨터에서 몇 분이 걸립니다) 이름으로 맞춥니다. 실행 파일은 DisplayIcon → InstallLocation 의 exe → 제거 프로그램 옆 exe 순.
 - macOS: `/Applications/<이름>.app`, `~/Applications`. Linux: 설치 때 기록한 패키지 이름(dpkg/rpm) 또는 앱 이름의 패키지.
 - **한 설치 항목은 한 앱의 것**: 같은 제품명을 가진 여러 폴더(MyEditor V10 / V20)가 하나의 설치를 가리키면, MyLauncher 가 기록한 앱 → 설치된 버전과 버전이 같은 앱 → 폴더 번호가 큰 앱(…MultiOS…V30) → 최근에 바뀐 앱 순으로 하나만 갖습니다(`manager.detectAll`).
 

@@ -4,7 +4,7 @@
 // settings folder (by default <tmp>/mylauncher-help-media, kept between runs: the first run registers
 // knix008/TestSimulator, which takes about 30 s). A headless Edge / Chrome drives the page through the
 // DevTools protocol, in both languages. Each picture is the whole window or one element (a dialog, a panel).
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -52,11 +52,29 @@ if (!sources.length) {
   console.log('[help-media] scanning the repository again (no programs yet)…');
   for (const s of sources) await api('sources.scan', { id: s.id });
 }
+// The installed programs and when they last changed are read in the background: the pictures show the result.
+await api('apps.refresh');
+// On a busy computer that reading can run out of time, so it is asked for again until it worked.
+let inventory = {};
+for (let turn = 0; turn < 5; turn++) {
+  for (let i = 0; i < 300; i++) {
+    const st = await api('status.get');
+    inventory = st.inventory;
+    if (!st.refreshing && inventory.ready && !inventory.stale) break;
+    if (!st.refreshing && inventory.error) break;
+    await sleep(1000);
+  }
+  if (inventory.ready && !inventory.stale && !inventory.error) break;
+  console.log(`[help-media] the installed programs were not read (${inventory.error || 'no answer'}), trying again…`);
+  await api('apps.refresh');
+  await sleep(1000);
+}
+if (!inventory.ready || inventory.stale || inventory.error) { console.error('[help-media] the installed programs could not be read — no pictures were taken'); server.kill(); process.exit(1); }
 if (!(await api('apps.list')).length) { console.error('[help-media] the repository gave no programs:', JSON.stringify((await api('sources.list')).map((s) => s.lastError))); process.exit(1); }
 
 const devPort = await freePort(9440);
 const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mla-help-browser-'));
-const browser = spawn(browserPath(), ['--headless=new', `--remote-debugging-port=${devPort}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`, '--hide-scrollbars', '--force-device-scale-factor=1', 'about:blank'], { stdio: 'ignore' });
+const browser = spawn(browserPath(), ['--headless=new', `--remote-debugging-port=${devPort}`, `--user-data-dir=${profile}`, `--window-size=${W},${H}`, '--hide-scrollbars', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', '--force-device-scale-factor=1', 'about:blank'], { stdio: 'ignore' });
 let page;
 for (let i = 0; i < 60 && !page; i++) {
   try { page = (await (await fetch(`http://127.0.0.1:${devPort}/json`)).json()).find((p) => p.type === 'page'); } catch { /* starting */ }
@@ -75,12 +93,20 @@ const js = async (expression) => {
 };
 await cdp('Page.enable');
 await cdp('Runtime.enable');
+await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });   // focus, blur and lazy pictures as in a window in use
 await cdp('Emulation.setDeviceMetricsOverride', { width: W, height: H, deviceScaleFactor: 1, mobile: false });
 
 async function load(url, wait = 3500) {
   await cdp('Page.navigate', { url });
   await sleep(wait);
 }
+// Ends everything this script started, also when a picture fails (a browser left behind keeps its renderers busy).
+function stop() {
+  try { cdp('Browser.close'); ws.close(); } catch { /* gone */ }
+  if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(browser.pid), '/T', '/F'], { stdio: 'ignore' }); else browser.kill();
+  server.kill();
+}
+process.on('uncaughtException', (err) => { console.error(err); stop(); process.exit(1); });
 const click = (sel) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error('no ' + ${JSON.stringify(sel)}); el.click(); return true; })()`);
 const mouseDown = (sel) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return true; })()`);
 async function rectOf(sel, pad = 8) {
@@ -94,7 +120,9 @@ async function shot(name, sel = null, pad = 8) {
   if (only && !only.has(name)) return;
   const params = { format: 'png' };
   if (sel) params.clip = await rectOf(sel, pad);
-  const r = await cdp('Page.captureScreenshot', params);
+  let r = await cdp('Page.captureScreenshot', params);
+  for (let i = 0; i < 4 && !r.result; i++) { await sleep(1500); r = await cdp('Page.captureScreenshot', params); }   // a busy computer: the page had no frame yet
+  if (!r.result) throw new Error(`${name}: ${JSON.stringify(r.error)}`);
   fs.writeFileSync(path.join(outDir, `${name}.png`), Buffer.from(r.result.data, 'base64'));
   console.log(`[help-media] ${path.relative(root, path.join(outDir, `${name}.png`))}`);
 }
@@ -105,13 +133,16 @@ const featured = pick(/^MyEditorMultiOSV20$/);
 const installed = apps.find((a) => a.installed && a.iconKey) || apps.find((a) => a.installed) || featured;
 const buildable = apps.find((a) => a.kind === 'rust' && a.supported) || apps.find((a) => a.kind === 'go') || featured;
 
+// Opened once before the pictures, so the first one has the programs' icons too.
+await load(base, 9000);
+
 for (const lang of langs) {
   outDir = path.join(root, 'src', 'help', 'images', lang);
   fs.mkdirSync(outDir, { recursive: true });
   const T = lang === 'ko'
     ? { news: '새 프로그램 2개: MyLauncher, MyNewTool', view: '보기', themeName: '내 테마 1' }
     : { news: '2 new programs: MyLauncher, MyNewTool', view: 'Show', themeName: 'My theme 1' };
-  await api('session.save', { language: lang, theme: 'midnight', view: 'catalog', layout: 'grid', kindFilter: 'all', sourceFilter: '', showStartOnLaunch: true, askGuide: true, selected: featured.id, sidebarCollapsed: false, propsCollapsed: false, bottomCollapsed: false, bottomHeight: 190, customThemes: [], startScreen: { scene: 'repo', transparency: 80, motion: 100, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100 } });
+  await api('session.save', { language: lang, theme: 'midnight', view: 'catalog', viewLayouts: {}, viewSizes: {}, kindFilter: 'all', sourceFilter: '', showStartOnLaunch: true, askGuide: true, selected: featured.id, sidebarCollapsed: false, propsCollapsed: false, bottomCollapsed: false, bottomHeight: 190, customThemes: [], startScreen: { scene: 'repo', transparency: 80, motion: 100, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100 } });
 
   // Start screen (with its question about the guide)
   await load(base, 6000);
@@ -138,16 +169,17 @@ for (const lang of langs) {
   await sleep(300);
 
   // List view
-  await js("window.__mla.action('layout:list')");
+  await js("window.__mla.action('layout:details')");
   await sleep(800);
   await shot('catalog-list');
-  await js("window.__mla.action('layout:grid')");
+  await js("window.__mla.action('layout:tiles')");
   await sleep(400);
 
   // A notice about new programs
   await js(`window.__mla.toast({ level: 'info', icon: 'sparkle', text: ${JSON.stringify(T.news)}, actions: [{ label: ${JSON.stringify(T.view)}, action: 'view:new' }], sticky: true })`);
   await sleep(500);
   await shot('new-apps', '.toasts .toast:last-child', 10);
+  await js("document.querySelectorAll('.toasts .toast button:last-of-type').forEach((b) => b.click())");
 
   // Installed and Updates
   await js("window.__mla.action('view:installed')");
@@ -203,7 +235,8 @@ for (const lang of langs) {
   await sleep(300);
   await shot('settings-updates', '.dlg.settings', 6);
   await click('[data-tab=tools]');
-  await sleep(4500);
+  for (let i = 0; i < 60 && !(await js("document.querySelectorAll('tr[data-tool]').length")); i++) await sleep(500);
+  await sleep(300);
   await shot('settings-tools', '.dlg.settings', 6);
   await click('[data-tab=sources]');
   await sleep(800);
@@ -214,9 +247,14 @@ for (const lang of langs) {
   await sleep(600);
   await shot('settings-theme', '.dlg.settings', 6);
   await api('session.save', { customThemes: [], theme: 'midnight' });
+
+  // The print window of the guide (a browser window of its own on the web)
+  await load(`${base}?popup=print&tab=${lang}.02`, 2000);
+  for (let i = 0; i < 60 && !(await js("(() => { const v = document.querySelector('.pr-view'); return v && v.shadowRoot ? v.shadowRoot.querySelectorAll('.sheet').length : 0; })()")); i++) await sleep(500);
+  await js("document.querySelectorAll('.pr-bar .icon-btn')[1].click()");
+  await sleep(1200);
+  await shot('print-window');
 }
 
-ws.close();
-browser.kill();
-server.kill();
+stop();
 setTimeout(() => { try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* still locked */ } process.exit(0); }, 800);

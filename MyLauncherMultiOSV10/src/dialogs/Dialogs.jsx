@@ -29,7 +29,7 @@ export function Dialog({ title, icon, onClose, children, footer, className = '',
       <div className={`dlg-title ${embedded ? 'drag-region' : ''}`} onMouseDown={drag} data-tauri-drag-region={embedded ? true : undefined}>
         {icon && <span className="dlg-title-icon"><Icon name={icon} size={16} /></span>}
         <span className="dlg-title-text" data-tauri-drag-region={embedded ? true : undefined}>{title}</span>
-        <button className="dlg-x" aria-label={t('close')} title={t('close')} onClick={() => (embedded ? windowControl('close') : onClose && onClose())}><Icon name="close" size={16} /></button>
+        <button className="dlg-x" aria-label={t('close')} title={t('close')} onClick={() => (onClose ? onClose() : embedded && windowControl('close'))}><Icon name="close" size={16} /></button>
       </div>
       <div className="dlg-body">{children}</div>
       {footer && <div className="dlg-footer">{footer}</div>}

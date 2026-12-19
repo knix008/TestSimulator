@@ -1,5 +1,5 @@
 // A headless Edge / Chrome driven through the DevTools protocol, for the GUI tests.
-import { spawn } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -20,7 +20,7 @@ export async function openBrowser({ width = 1400, height = 900 } = {}) {
   if (!exe) throw new Error('No Edge / Chrome');
   const port = await freePort(9700);
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), 'mla-test-browser-'));
-  const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${width},${height}`, '--hide-scrollbars', '--force-device-scale-factor=1', 'about:blank'], { stdio: 'ignore' });
+  const proc = spawn(exe, ['--headless=new', `--remote-debugging-port=${port}`, `--user-data-dir=${profile}`, `--window-size=${width},${height}`, '--hide-scrollbars', '--disable-backgrounding-occluded-windows', '--disable-renderer-backgrounding', '--disable-features=CalculateNativeWinOcclusion', '--force-device-scale-factor=1', 'about:blank'], { stdio: 'ignore' });
   let target;
   for (let i = 0; i < 80 && !target; i++) {
     try { target = (await (await fetch(`http://127.0.0.1:${port}/json`)).json()).find((p) => p.type === 'page'); } catch { /* starting */ }
@@ -40,6 +40,7 @@ export async function openBrowser({ width = 1400, height = 900 } = {}) {
   const cdp = (method, params = {}) => new Promise((r) => { const n = ++seq; pending.set(n, r); ws.send(JSON.stringify({ id: n, method, params })); });
   await cdp('Page.enable');
   await cdp('Runtime.enable');
+  await cdp('Emulation.setFocusEmulationEnabled', { enabled: true });   // focus, blur and lazy pictures as in a window in use
   await cdp('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
 
   const js = async (expression) => {
@@ -50,6 +51,11 @@ export async function openBrowser({ width = 1400, height = 900 } = {}) {
   const b = {
     errors,
     js,
+    /** Requests to `pattern` wait until release(). */
+    hold: (pattern) => cdp('Fetch.enable', { patterns: [{ urlPattern: pattern }] }),
+    release: () => cdp('Fetch.disable'),
+    /** `source` runs in every page opened from now on, before its own scripts; call the result to stop that. */
+    async inject(source) { const r = await cdp('Page.addScriptToEvaluateOnNewDocument', { source }); return () => cdp('Page.removeScriptToEvaluateOnNewDocument', { identifier: r.result.identifier }); },
     /** A PNG of the page, or of one element (selector), written to `file`. */
     async shot(file, sel = null) {
       const params = { format: 'png' };
@@ -62,7 +68,8 @@ export async function openBrowser({ width = 1400, height = 900 } = {}) {
     },
     /** The page's viewport (a window of that size). */
     async size(w, h = height) { await cdp('Emulation.setDeviceMetricsOverride', { width: w, height: h, deviceScaleFactor: 1, mobile: false }); await sleep(250); },
-    async goto(url, wait = 2500) { await cdp('Page.navigate', { url }); await sleep(wait); },
+    // In front: a window the page opened (About, the guide) leaves it hidden, and a hidden page loads no lazy pictures.
+    async goto(url, wait = 2500) { await cdp('Page.bringToFront'); await cdp('Page.navigate', { url }); await sleep(wait); },
     /** Waits until the expression is truthy (polls). */
     async until(expression, timeout = 8000, what = expression) {
       const end = Date.now() + timeout;
@@ -74,6 +81,11 @@ export async function openBrowser({ width = 1400, height = 900 } = {}) {
       }
     },
     click: (sel) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error('no element ' + ${JSON.stringify(sel)}); el.click(); return true; })()`),
+    /** Moves the real pointer (no button) over the element; with no selector, away to the lower right. */
+    async hover(sel) {
+      const p = sel ? await js(`(() => { const r = document.querySelector(${JSON.stringify(sel)}).getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; })()`) : { x: 700, y: 500 };
+      await cdp('Input.dispatchMouseEvent', { type: 'mouseMoved', x: p.x, y: p.y });
+    },
     mouseDown: (sel) => js(`(() => { const el = document.querySelector(${JSON.stringify(sel)}); if (!el) throw new Error('no element ' + ${JSON.stringify(sel)}); el.dispatchEvent(new MouseEvent('mousedown', { bubbles: true })); return true; })()`),
     key: (key) => js(`document.dispatchEvent(new KeyboardEvent('keydown', { key: ${JSON.stringify(key)}, bubbles: true })) || true`),
     count: (sel) => js(`document.querySelectorAll(${JSON.stringify(sel)}).length`),
@@ -93,7 +105,14 @@ export async function openBrowser({ width = 1400, height = 900 } = {}) {
       }
       return out;
     })()`),
-    async close() { try { ws.close(); } catch { /* gone */ } proc.kill(); await sleep(300); try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ } },
+    async close() {
+      // Ended through the protocol: killing the first process leaves its renderers running on Windows.
+      const gone = new Promise((r) => { proc.once('exit', r); });
+      cdp('Browser.close');
+      await Promise.race([gone, sleep(5000)]);
+      try { ws.close(); } catch { /* gone */ }
+      if (process.platform === 'win32' && proc.exitCode === null) spawnSync('taskkill', ['/pid', String(proc.pid), '/T', '/F'], { stdio: 'ignore', timeout: 10000 }); else proc.kill();
+      await sleep(300); try { fs.rmSync(profile, { recursive: true, force: true }); } catch { /* locked */ } },
   };
   return b;
 }

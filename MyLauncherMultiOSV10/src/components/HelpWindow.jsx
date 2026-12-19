@@ -3,11 +3,11 @@
 //   top bar   the guide's language (only this window), its type size (− n px +, kept in localStorage), print
 //   left      search, the chapters, the sections of the open chapter
 //   right     the illustrated chapter, previous / next (Alt+← / Alt+→)
-// Printing puts the contents and every chapter (pictures included, one chapter per page) into a hidden frame.
+// 인쇄 (Ctrl+P) opens the print window (PrintWindow.jsx) for the guide in this window's language.
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { t, useLanguage, setLanguage } from '../lib/i18n';
 import { Dialog } from '../dialogs/Dialogs';
-import { openExternal } from '../lib/backend';
+import { openExternal, openPopup } from '../lib/backend';
 import { helpChapters, helpChapter, helpHtml, searchHelp } from '../help';
 import { Icon, Flag } from './Icons';
 import { SizeGrip } from './StatusBar';
@@ -17,39 +17,6 @@ const FONT_MIN = 11;
 const FONT_MAX = 24;
 const FONT_DEFAULT = 15;
 const storedFont = () => { const n = Number(typeof localStorage !== 'undefined' && localStorage.getItem(FONT_KEY)); return n >= FONT_MIN && n <= FONT_MAX ? n : FONT_DEFAULT; };
-
-const PRINT_CSS = `
-  body { font: 11pt/1.6 'Segoe UI', 'Noto Sans KR', 'Malgun Gothic', sans-serif; color: #1c2530; margin: 0; }
-  h1 { font-size: 20pt; border-bottom: 2px solid #1565c0; padding-bottom: 4px; }
-  h2 { font-size: 14pt; border-bottom: 1px solid #ccd; padding-bottom: 2px; margin-top: 1.4em; }
-  h3 { font-size: 12pt; }
-  img { max-width: 100%; border: 1px solid #ccd; border-radius: 6px; page-break-inside: avoid; }
-  table { border-collapse: collapse; } th, td { border: 1px solid #bbc; padding: 3px 8px; text-align: left; vertical-align: top; }
-  code, kbd { font-family: Consolas, monospace; font-size: 9.5pt; background: #f0f2f5; padding: 0 4px; border-radius: 3px; }
-  section.chapter { page-break-before: always; }
-  ol.toc li { margin: 4px 0; }
-  p > em:only-child { display: block; color: #667; font-size: 9.5pt; }
-  @page { margin: 16mm 14mm; }
-`;
-
-function printAll(title, chapters) {
-  const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
-  const body = `<h1>${esc(title)}</h1><ol class="toc">${chapters.map((c) => `<li>${esc(c.title)}</li>`).join('')}</ol>`
-    + chapters.map((c) => `<section class="chapter">${helpHtml(c).replace(/ loading="lazy"/g, '')}</section>`).join('');
-  const frame = document.createElement('iframe');
-  frame.style.cssText = 'position:fixed;right:0;bottom:0;width:0;height:0;border:0;';
-  document.body.appendChild(frame);
-  const doc = frame.contentDocument;
-  doc.open();
-  doc.write(`<!doctype html><html><head><meta charset="utf-8"><base href="${document.baseURI}"><title>${esc(title)}</title><style>${PRINT_CSS}</style></head><body>${body}</body></html>`);
-  doc.close();
-  const imgs = [...doc.images];
-  Promise.all(imgs.map((im) => (im.complete ? 0 : new Promise((r) => { im.onload = r; im.onerror = r; })))).then(() => {
-    frame.contentWindow.focus();
-    frame.contentWindow.print();
-    setTimeout(() => frame.remove(), 1000);
-  });
-}
 
 function markMatches(root, word) {
   if (!root || !word) return;
@@ -116,8 +83,10 @@ export function HelpWindow({ initialId = '', onClose }) {
     if (file.endsWith('.md')) open(helpChapter(lang, file).id);
   };
 
+  const print = () => openPopup('print', `${lang}.${chapter.id}`);
   useEffect(() => {
     const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'p') { e.preventDefault(); print(); return; }
       if (e.altKey && e.key === 'ArrowLeft' && index > 0) { e.preventDefault(); open(CHAPTERS[index - 1].id); }
       else if (e.altKey && e.key === 'ArrowRight' && index < CHAPTERS.length - 1) { e.preventDefault(); open(CHAPTERS[index + 1].id); }
     };
@@ -143,7 +112,7 @@ export function HelpWindow({ initialId = '', onClose }) {
         </span>
         <button type="button" className="btn small-btn" disabled={fontSize === FONT_DEFAULT} onClick={() => changeFont(FONT_DEFAULT)}><Icon name="refresh" size={13} />{t('help_font_reset')}</button>
         <span className="spacer" />
-        <button type="button" className="btn small-btn help-print" onClick={() => printAll(`MyLauncher — ${t('help_title')}`, CHAPTERS)}><Icon name="print" size={14} />{t('help_print')}</button>
+        <button type="button" className="btn small-btn help-print" title={`${t('help_print')} (Ctrl+P)`} onClick={print}><Icon name="print" size={14} />{t('help_print')}</button>
       </div>
       <div className="help-layout">
         <nav className="help-nav">

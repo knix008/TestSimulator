@@ -1,16 +1,17 @@
-// The bottom panel: the jobs (queued · running · finished) on the left, the log of the chosen one on the right,
+// The bottom panel, between the two side panels: the jobs (queued · running · finished) on the left, the log of the chosen one on the right,
 // followed live (long poll of jobs.log). The splitter above it sets its height; folded it keeps only its header.
 import React, { useEffect, useRef, useState } from 'react';
-import { t, useLanguage, locale, jobTitle } from '../lib/i18n';
+import { t, useLanguage, jobTitle } from '../lib/i18n';
 import { call, writeClipboard } from '../lib/backend';
 import { Icon } from './Icons';
 import { lineKind } from '../lib/logline';
 import { CollapseButton } from './PanelRail';
 
 const STATUS_ICON = { queued: 'clock', running: 'refresh', done: 'check', failed: 'warning', cancelled: 'stop' };
-const hms = (ms) => (ms ? new Date(ms).toLocaleTimeString(locale()) : '');
+// 24-hour HH:MM:SS: every time is equally wide, so the log's times and texts stand in columns.
+const hms = (ms) => (ms ? new Date(ms).toTimeString().slice(0, 8) : '');
 
-export function JobsPanel({ jobs, jobId, onPick, collapsed, height, onAction, onResize }) {
+export function JobsPanel({ jobs, jobId, onPick, collapsed, height, onAction, onResize, onResizeEnd }) {
   useLanguage();
   const [lines, setLines] = useState([]);
   const [follow, setFollow] = useState(true);
@@ -43,8 +44,9 @@ export function JobsPanel({ jobs, jobId, onPick, collapsed, height, onAction, on
     const y0 = e.clientY;
     const h0 = height;
     document.body.classList.add('dragging-y');
-    const move = (ev) => onResize(Math.max(90, Math.min(window.innerHeight - 240, h0 - (ev.clientY - y0))));
-    const up = () => { document.body.classList.remove('dragging-y'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
+    let last = h0;
+    const move = (ev) => { last = Math.max(90, Math.min(window.innerHeight - 240, h0 - (ev.clientY - y0))); onResize(last); };
+    const up = () => { if (onResizeEnd) onResizeEnd(last); document.body.classList.remove('dragging-y'); window.removeEventListener('mousemove', move); window.removeEventListener('mouseup', up); };
     window.addEventListener('mousemove', move);
     window.addEventListener('mouseup', up);
   };
@@ -97,7 +99,7 @@ export function JobsPanel({ jobs, jobId, onPick, collapsed, height, onAction, on
             )}
             <pre className="log-out selectable" ref={outRef} onScroll={(e) => { const el = e.currentTarget; const atEnd = el.scrollHeight - el.scrollTop - el.clientHeight < 8; if (atEnd !== follow) setFollow(atEnd); }}>
               {!job && <span className="muted">{t('j_select')}</span>}
-              {lines.map((l) => <div key={l.n} className={`log-line ${l.stream === 'err' ? 'log-error' : ''} ${/^\$ /.test(l.text) ? 'log-cmd' : ''} ${/^(✔|──)/.test(l.text) ? 'log-ok' : ''}`}><span className="log-time">{hms(l.t)}</span>{l.text}</div>)}
+              {lines.map((l) => <div key={l.n} className={`log-line ${l.stream === 'err' ? 'log-error' : ''} ${/^\$ /.test(l.text) ? 'log-cmd' : ''} ${/^(✔|──)/.test(l.text) ? 'log-ok' : ''}`}><span className="log-time">{hms(l.t)}</span><span className="log-text">{l.text}</span></div>)}
             </pre>
           </div>
         </div>

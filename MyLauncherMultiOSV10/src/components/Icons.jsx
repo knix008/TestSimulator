@@ -1,6 +1,7 @@
 // Inline 16px stroke icons (no icon font, works offline in every host) and
 // the file-type icons of the folder tree.
 import React from 'react';
+import { iconColor } from '../lib/iconcolors';
 
 const base = { width: 16, height: 16, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 2, strokeLinecap: 'round', strokeLinejoin: 'round' };
 
@@ -58,6 +59,8 @@ const paths = {
   filePlus: <>{doc}{docCorner}<path d="M12 11v6M9 14h6" /></>,
   fileSave: <><path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" /><path d="M17 21v-8H7v8M7 3v5h8" /></>,
   saveAll: <><path d="M17 20H6a2 2 0 0 1-2-2V7" /><path d="M20 17H9a2 2 0 0 1-2-2V4a1 1 0 0 1 1-1h8l4 4v9a1 1 0 0 1-1 1z" /><path d="M15 3v4h4M11 17v-5h5v5" /></>,
+  shuffle: <><path d="M16 3h5v5" /><path d="M4 20L21 3" /><path d="M21 16v5h-5" /><path d="M15 15l6 6" /><path d="M4 4l5 5" /></>,
+  reset: <><path d="M3 12a9 9 0 1 0 3-6.7L3 8" /><path d="M3 3v5h5" /></>,
   undo: <><path d="M9 14L4 9l5-5" /><path d="M4 9h11a5 5 0 0 1 0 10h-3" /></>,
   redo: <><path d="M15 14l5-5-5-5" /><path d="M20 9H9a5 5 0 0 0 0 10h3" /></>,
   cut: <><circle cx="6" cy="6" r="3" /><circle cx="6" cy="18" r="3" /><path d="M20 4L8.1 15.9M14.5 14.5L20 20M8.1 8.1L12 12" /></>,
@@ -147,7 +150,7 @@ const paths = {
   activeLine: <><path d="M5 5h14M5 19h14" /><rect x="3" y="9" width="18" height="6" rx="1" /></>,
   foldGutter: <><path d="M3 6h5M3 12h5M3 18h5" /><path d="M12 6h9M12 18h9" /><path d="M13 10l3 3 3-3" /></>,
   splitView: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M12 4v16M6 9h3M6 12h3M15 9h3M15 12h3" /></>,
-  toolbar: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M7 6.5h.01M10 6.5h.01M13 6.5h.01" /></>,
+  toolBar: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M7 6.5h.01M10 6.5h.01M13 6.5h.01" /></>,
   statusbar: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 15h18M7 17.5h4M14 17.5h3" /></>,
   zoomReset: <><circle cx="11" cy="11" r="7" /><path d="M21 21l-4.3-4.3" /><text x="11" y="13.8" textAnchor="middle" fontSize="7.5" fontWeight="700" fill="currentColor" stroke="none">1:1</text></>,
   // status-bar pickers
@@ -185,6 +188,8 @@ const paths = {
   quote: <><path d="M10 11H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6a4 4 0 0 1-4 4" /><path d="M19 11h-4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h3a1 1 0 0 1 1 1v6a4 4 0 0 1-4 4" /></>,
   table: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 10h18M3 15h18M9 4v16M15 4v16" /></>,
   // ── MyLauncher ──
+  layoutTiles: <><rect x="3" y="4" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><path d="M14 6h7M14 9h4M14 16h7M14 19h4" /></>,
+  layoutDetails: <><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14.5h18M9 4v16" /></>,
   stopFill: <><rect x="5" y="5" width="14" height="14" rx="2.5" fill="currentColor" stroke="none" /></>,
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" /></>,
   moon: <><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></>,
@@ -302,7 +307,7 @@ export function LangIcon({ name, size = 16, className = '' }) {
 
 export function Icon({ name, size = 16, className = '', style }) {
   return (
-    <svg {...base} width={size} height={size} className={`icon icon-${name} ${className}`} style={style} aria-hidden="true">
+    <svg {...base} width={size} height={size} className={`icon icon-${name} ${className}`} style={{ '--ic': iconColor(name), ...style }} aria-hidden="true">
       {paths[name] || paths.file}
     </svg>
   );

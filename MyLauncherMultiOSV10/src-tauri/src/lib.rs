@@ -3,6 +3,8 @@
 // The window, its popups and the native dialogs live here. GitHub, builds,
 // installers and the update scheduler stay in the Node service this process
 // starts (host/desktop.js), the same code the web version serves.
+mod printing;
+
 use serde::Serialize;
 use serde_json::Value;
 use std::fs;
@@ -377,7 +379,7 @@ pub fn run() {
     tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_opener::init())
-        .invoke_handler(tauri::generate_handler![host_info, close_ack, confirm_close])
+        .invoke_handler(tauri::generate_handler![host_info, close_ack, confirm_close, printing::print_list, printing::print_page, printing::print_pdf])
         .setup(|app| {
             if let Err(err) = boot(app) {
                 let _ = app.dialog().message(&err).title(APP_TITLE).blocking_show();

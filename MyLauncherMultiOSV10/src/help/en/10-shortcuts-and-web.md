@@ -13,6 +13,21 @@
 | <kbd>Delete</kbd> | Uninstall the chosen program |
 | <kbd>Ctrl</kbd>+<kbd>Z</kbd> / <kbd>Ctrl</kbd>+<kbd>Y</kbd> | Undo / redo a program setting |
 | <kbd>Alt</kbd>+<kbd>←</kbd> / <kbd>Alt</kbd>+<kbd>→</kbd> | (Guide) previous / next chapter |
+| <kbd>Ctrl</kbd>+<kbd>P</kbd> | (Guide) open the print window · (print window) print |
+
+## Printing the guide
+
+**Print the guide** in the guide's window opens the print window.
+
+![The print window](images/print-window.png)
+*Figure: the print window*
+
+- **Printer**: printer, copies, colour / greys, both sides
+- **Page**: paper (A3 · A4 · A5 · B5 · Letter · Legal), direction, text size, the four margins
+- **What to print**: language, pages (`1-3, 5`), header, page numbers, contents page, pictures, chapters
+- **Preview**: the very pages that are printed; pages left out are faint. <kbd>Ctrl</kbd>+wheel zooms
+
+On Windows it prints straight to the chosen printer and can save a PDF. On Linux, macOS and the web, **Print** opens the system's print dialog, where the printer and the copies are chosen.
 
 ## Web version
 

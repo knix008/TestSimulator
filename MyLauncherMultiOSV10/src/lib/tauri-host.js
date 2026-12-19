@@ -1,23 +1,22 @@
 // Desktop host when the page runs inside the Tauri shell. The Node service
-// (host/desktop.js) answers core API calls over HTTP; window chrome, native
-// menus, popups (settings, about) and dialogs stay here.
+// (host/desktop.js) answers core API calls over HTTP; window chrome,
+// popups (settings, about) and dialogs stay here.
 import { invoke } from '@tauri-apps/api/core';
 import { emit, listen } from '@tauri-apps/api/event';
-import { LogicalPosition, LogicalSize } from '@tauri-apps/api/dpi';
-import { Image } from '@tauri-apps/api/image';
-import { IconMenuItem, Menu, MenuItem, PredefinedMenuItem } from '@tauri-apps/api/menu';
+import { LogicalPosition, LogicalSize, PhysicalPosition } from '@tauri-apps/api/dpi';
 import { availableMonitors, getCurrentWindow, UserAttentionType } from '@tauri-apps/api/window';
 import { WebviewWindow } from '@tauri-apps/api/webviewWindow';
-import { open } from '@tauri-apps/plugin-dialog';
+import { open, save } from '@tauri-apps/plugin-dialog';
 import { openUrl } from '@tauri-apps/plugin-opener';
-import { placeDropdown } from './dropdown-place.js';
+import { placeDropdown, popupBox } from './dropdown-place.js';
 
-// Fixed sizes: every settings tab fits without a scroll bar.
+// The settings window follows the height of its tab (fitWindowHeight); this is its first size.
 const POPUPS = {
-  settings: { width: 1040, height: 780 },
+  settings: { width: 900, height: 500 },
   about: { width: 600, height: 360 },
-  progress: { width: 560, height: 470 },
-  help: { width: 1180, height: 820, resizable: true },   // the user's guide   // the progress of a job (install · update · build tools …)
+  progress: { width: 560, height: 470 },   // the progress of a job (install · update · build tools …)
+  help: { width: 1180, height: 820, resizable: true },   // the user's guide
+  print: { width: 1180, height: 860, resizable: true },   // printing the guide: printer · page · preview
 };
 const POPUP_LABELS = Object.keys(POPUPS);
 
@@ -59,6 +58,17 @@ export async function pickFolder(defaultPath, title) {
   return picked || null;
 }
 
+// The commands answer errors as text.
+const printing = (p) => p.catch((err) => { throw new Error(typeof err === 'string' ? err : err.message); });
+export function listPrinters() { return printing(invoke('print_list')); }
+export function printPage(job) { return printing(invoke('print_page', { job })); }
+export async function savePdf(job, name, title) {
+  const path = await save({ title, defaultPath: name, filters: [{ name: 'PDF', extensions: ['pdf'] }] });
+  if (!path) return false;
+  await printing(invoke('print_pdf', { job, path }));
+  return true;
+}
+
 export async function windowControl(action) {
   const win = getCurrentWindow();
   if (action === 'minimize') await win.minimize();
@@ -91,6 +101,26 @@ export function setWindowSize(w, h) {
   win.isMaximized().then((max) => {
     if (!max) return win.setSize(new LogicalSize(Math.max(1, Math.round(w)), Math.max(1, Math.round(h))));
   }).catch(() => {});
+}
+
+let fitted = 0;
+let fitting = Promise.resolve();
+export function fitWindowHeight(h) {
+  const want = Math.ceil(h);
+  if (Math.abs(want - fitted) < 2) return;
+  fitted = want;
+  fitting = fitting.then(async () => {
+    if (want !== fitted) return;   // a newer height is waiting
+    const win = getCurrentWindow();
+    const [factor, pos, size, mons] = [await win.scaleFactor(), await win.outerPosition(), await win.innerSize(), await availableMonitors()];
+    const cx = pos.x + size.width / 2, cy = pos.y + 10;
+    const mon = mons.find((m) => cx >= m.position.x && cx < m.position.x + m.size.width && cy >= m.position.y && cy < m.position.y + m.size.height) || mons[0];
+    const area = (mon && (mon.workArea || mon)) || null;
+    const height = area ? Math.min(want, Math.floor(area.size.height / factor)) : want;
+    await win.setSize(new LogicalSize(size.width / factor, height));
+    const over = area ? pos.y + height * factor - (area.position.y + area.size.height) : 0;
+    if (over > 0) await win.setPosition(new PhysicalPosition(pos.x, Math.round(Math.max(area.position.y, pos.y - over))));
+  }).catch(() => { fitted = 0; });
 }
 
 export function setMinContentWidth(w) {
@@ -162,94 +192,81 @@ export async function replyClose(allow) {
   try { await invoke('confirm_close'); } catch { try { await getCurrentWindow().destroy(); } catch { /* already closing */ } }
 }
 
-function pngBytes(b64) {
-  const bin = atob(b64);
-  const out = new Uint8Array(bin.length);
-  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
-  return out;
-}
-
-const IS_WINDOWS = /Windows/i.test(navigator.userAgent || '');
-
-function accelerator(shortcut) {
-  if (!shortcut) return undefined;
-  const s = String(shortcut).replace(/^Ctrl\+/, 'CmdOrCtrl+');
-  return /^[ -~]+$/.test(s) ? s : undefined;
-}
-
-/** A native OS menu (it may reach beyond the window). The check mark of a chosen item is at the right end. */
-export async function popupMenu(items, pos) {
-  let picked = null;
-  const built = [];
-  for (const it of items || []) {
-    if (it.sep) { built.push(await PredefinedMenuItem.new({ item: 'Separator' })); continue; }
-    if (it.header) { built.push(await MenuItem.new({ text: String(it.header), enabled: false })); continue; }
-    const label = `${it.label}${it.meta ? `  (${it.meta})` : ''}`;
-    const action = () => { picked = it.id; };
-    let text = label;
-    let shortcut = accelerator(it.shortcut);
-    if (it.checked) {
-      if (IS_WINDOWS) { text = `${label}\t${it.shortcut ? `${it.shortcut}    ` : ''}✓`; shortcut = undefined; }
-      else text = `${label}    ✓`;
-    }
-    const base = { text, enabled: !it.disabled, accelerator: shortcut, action };
-    let icon;
-    if (it.png) { try { icon = await Image.fromBytes(pngBytes(it.png)); } catch { icon = undefined; } }
-    built.push(icon ? await IconMenuItem.new({ ...base, icon }) : await MenuItem.new(base));
-  }
-  const menu = await Menu.new({ items: built });
-  await menu.popup(new LogicalPosition(Math.round((pos && pos.x) || 0), Math.round((pos && pos.y) || 0)), getCurrentWindow());
-  return picked;
-}
-
+/**
+ * Over the middle of the main window, always inside the work area of its screen. Everything in device pixels:
+ * the screens may have different scale factors, so logical coordinates of one mean nothing on another.
+ */
 async function placePopup(win, spec) {
   const main = await WebviewWindow.getByLabel('main');
-  if (!main) return;
-  const factor = await main.scaleFactor();
+  const mons = await availableMonitors();
+  if (!main || !mons.length) return;
+  const minimized = await main.isMinimized();
   const pos = await main.outerPosition();
   const size = await main.outerSize();
-  const x = pos.x / factor + (size.width / factor - spec.width) / 2;
-  const y = pos.y / factor + Math.max(40, (size.height / factor - spec.height) / 2);
-  await win.setPosition(new LogicalPosition(Math.round(x), Math.round(y)));
+  const cx = pos.x + size.width / 2, cy = pos.y + size.height / 2;
+  const on = (m) => cx >= m.position.x && cx < m.position.x + m.size.width && cy >= m.position.y && cy < m.position.y + m.size.height;
+  const found = minimized ? null : mons.find(on);
+  const mon = found || mons[0];
+  const box = popupBox(spec, found ? { x: pos.x, y: pos.y, width: size.width, height: size.height } : null, mon);
+  await win.setPosition(new PhysicalPosition(box.x, box.y));
+  if (box.width < spec.width || box.height < spec.height) await win.setSize(new LogicalSize(box.width, box.height));
 }
 
-async function openPopupWindow(kind, tab, { warm = false } = {}) {
+// The window opens even when placing it fails; when it cannot be made at all the main page shows the same
+// content as a dialog (popup:failed).
+const opening = new Map();
+function openPopupWindow(kind, tab, opts) {
+  const before = opening.get(kind) || Promise.resolve();
+  const p = before.catch(() => {}).then(() => showPopup(kind, tab, opts)).finally(() => { if (opening.get(kind) === p) opening.delete(kind); });
+  opening.set(kind, p);   // a second click while the window is being made waits for it instead of making another
+  return p;
+}
+
+async function showPopup(kind, tab, { warm = false } = {}) {
   const spec = POPUPS[kind];
   if (!spec) return;
-  const existing = await WebviewWindow.getByLabel(kind);
-  if (existing) {
-    if (warm) return;
+  let win = await WebviewWindow.getByLabel(kind);
+  if (win && warm) return;
+  if (win) {
     if (tab) await emit('settings:patch', { settingsTab: tab, popupKind: kind, __from: 'host' });
-    try { await placePopup(existing, spec); } catch { /* keep where it was */ }
-    await existing.show();
-    await existing.setFocus();
-    return;
-  }
-  const q = new URLSearchParams({ popup: kind });
-  if (tab && !warm) q.set('tab', tab);
-  const win = new WebviewWindow(kind, {
-    url: `/?${q}`, title: 'MyLauncher', width: spec.width, height: spec.height, resizable: !!spec.resizable, maximizable: !!spec.resizable, minimizable: true,
-    decorations: false, shadow: true, parent: 'main', visible: false, focus: false,
-  });
-  win.once('tauri://created', async () => {
-    try { await placePopup(win, spec); } catch { /* centered */ }
-    if (!warm) { await win.show(); await win.setFocus(); }
+  } else {
+    const q = new URLSearchParams({ popup: kind });
+    if (tab && !warm) q.set('tab', tab);
+    win = new WebviewWindow(kind, {
+      url: `/?${q}`, title: 'MyLauncher', width: spec.width, height: spec.height, resizable: !!spec.resizable, maximizable: !!spec.resizable, minimizable: true,
+      decorations: false, shadow: true, parent: 'main', visible: false, focus: false,
+    });
     // No close listener here: one registered by THIS page would outlive a reload of the main page and leave
     // the popup unable to close. A popup that hides instead of closing does it itself (keepOnClose).
-  });
+    await new Promise((resolve, reject) => {
+      win.once('tauri://created', resolve);
+      win.once('tauri://error', (e) => reject(new Error(String((e && e.payload) || 'window'))));
+    });
+  }
+  // A settings window that was open before has the height of its tab.
+  let now = spec;
+  if (kind === 'settings') { try { const f = await win.scaleFactor(), q = await win.innerSize(); now = { ...spec, height: Math.round(q.height / f) }; } catch { /* the first size */ } }
+  try { await placePopup(win, now); } catch { /* centred, or where it was */ }
+  if (warm) return;
+  if (await win.isMinimized().catch(() => false)) await win.unminimize();
+  await win.show();
+  await win.setFocus().catch(() => {});
 }
 
 /** In a popup page: closing only hides this window (the settings window comes back at once). */
 export function keepOnClose() {
   const win = getCurrentWindow();
   let un = () => {};
-  win.onCloseRequested(async (event) => { event.preventDefault(); await win.hide(); }).then((off) => { un = off; }).catch(() => {});
+  win.onCloseRequested(async (event) => { event.preventDefault(); window.dispatchEvent(new Event('popup:hiding')); await win.hide(); }).then((off) => { un = off; }).catch(() => {});
   return () => un();
 }
 
 export function openPopup(kind, tab) {
   if (!POPUPS[kind]) return false;
-  openPopupWindow(kind, tab || '').catch(() => {});
+  openPopupWindow(kind, tab || '').catch((err) => {
+    console.error(`popup ${kind}`, err);
+    window.dispatchEvent(new CustomEvent('popup:failed', { detail: { kind, tab: tab || '' } }));
+  });
   return true;
 }
 

@@ -49,7 +49,7 @@ export function PropertiesPanel({ detail, app, width, onAction, onSettings }) {
   const [newPath, setNewPath] = useState('');
   const head = (
     <div className="sb-head">
-      <span className="panel-title"><Icon name="properties" size={14} /> {t('panel_right')}</span>
+      <span className="panel-title"><Icon name="properties" size={16} />{t('panel_right')}</span>
       <span className="spacer" />
       <CollapseButton side="right" onClick={() => onAction('panel:right')} />
     </div>
@@ -138,12 +138,12 @@ export function PropertiesPanel({ detail, app, width, onAction, onSettings }) {
               <div key={p.path} className={`path-item ${p.exists ? '' : 'absent'} ${p.safe ? '' : 'unsafe'}`} title={p.path}>
                 <Icon name={p.safe ? 'folder' : 'shield'} size={14} />
                 <span className="ellipsis mono">{p.path}</span>
-                <span className="muted small">{!p.safe ? t('p_unsafe') : p.exists ? size(p.size) || t('p_exists') : t('p_missing')}</span>
+                <span className="muted small path-size">{!p.safe ? t('p_unsafe') : p.exists ? size(p.size) || t('p_exists') : t('p_missing')}</span>
                 {custom.includes(p.path) && <button className="icon-btn" title={t('remove')} onClick={() => onSettings({ dataPaths: custom.filter((x) => x !== p.path) })}><Icon name="close" size={12} /></button>}
               </div>
             ))}
           </div>
-          <div className="row">
+          <div className="row path-add">
             <input type="text" className="mono" value={newPath} placeholder={t('p_path_ph')} onChange={(e) => setNewPath(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter' && newPath.trim()) { onSettings({ dataPaths: [...custom, newPath.trim()] }); setNewPath(''); } }} />
             <button className="btn small-btn" disabled={!newPath.trim()} onClick={() => { onSettings({ dataPaths: [...custom, newPath.trim()] }); setNewPath(''); }}><Icon name="plus" size={13} />{t('add')}</button>
           </div>

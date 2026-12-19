@@ -6,6 +6,7 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import zlib from 'node:zlib';
+import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
@@ -346,4 +347,99 @@ test('log colours: red only for errors, cargo / npm progress on stderr is not', 
   assert.equal(lineKind('✔ Finished', 'out'), 'ok');
   assert.equal(lineKind('■ Cancelled', 'err'), 'warn');
   assert.equal(lineKind('added 78 packages in 11s', 'out'), 'plain');
+});
+
+test('popupBox: over the main window, inside the work area of its screen, whatever the scale factors', async () => {
+  const { popupBox } = await import('../src/lib/dropdown-place.js');
+  const screen = (x, y, width, height, scaleFactor = 1) => ({ position: { x, y }, size: { width, height }, scaleFactor, workArea: { position: { x, y }, size: { width, height: height - 48 } } });
+  const about = { width: 600, height: 360 };
+  assert.deepEqual(popupBox(about, { x: 100, y: 100, width: 1400, height: 800 }, screen(0, 0, 1920, 1080)), { x: 500, y: 320, width: 600, height: 360 });
+  // A 150 % screen to the right of a 100 % one.
+  const right = popupBox(about, { x: 1920, y: 0, width: 2880, height: 1620 }, screen(1920, 0, 2880, 1620, 1.5));
+  assert.deepEqual(right, { x: 1920 + (2880 - 900) / 2, y: (1620 - 540) / 2, width: 600, height: 360 });
+  // The main window hangs over the left edge / its place is unknown (minimized): still fully on the screen.
+  assert.equal(popupBox(about, { x: -900, y: 0, width: 1000, height: 600 }, screen(0, 0, 1920, 1080)).x, 0);
+  assert.equal(popupBox(about, null, screen(0, 0, 1920, 1080)).x, 660);
+  const small = popupBox({ width: 1040, height: 780 }, null, screen(0, 0, 1366, 768));
+  assert.deepEqual([small.y, small.height], [0, 720]);   // never taller than the work area
+});
+
+test('a tool is reinstalled: the old folder comes back when that fails', async () => {
+  const { replacingDir } = require('../core/tools');
+  const dir = path.join(tmp('tool'), 'rust');
+  const put = (text) => { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, 'a'), text); };
+  put('old');
+  await assert.rejects(replacingDir(dir, async () => { put('half'); throw new Error('offline'); }), /offline/);
+  assert.equal(fs.readFileSync(path.join(dir, 'a'), 'utf8'), 'old');
+  assert.equal(fs.existsSync(`${dir}.old`), false);
+  await replacingDir(dir, async () => { assert.equal(fs.existsSync(dir), false); put('new'); });
+  assert.equal(fs.readFileSync(path.join(dir, 'a'), 'utf8'), 'new');
+});
+
+test('reinstall goes through every Linux package manager; tool jobs pass it on', async () => {
+  const { LINUX_PM, createTools, TOOLS_BY_ID } = require('../core/tools');
+  assert.deepEqual(LINUX_PM['apt-get'].reinstall(['git']), [['install', '--reinstall', '-y', 'git']]);
+  assert.deepEqual(LINUX_PM.dnf.reinstall(['git']).map((a) => a[0]), ['reinstall', 'install']);
+  assert.ok(!LINUX_PM.pacman.reinstall(['git'])[0].includes('--needed'));
+  assert.ok(LINUX_PM.zypper.reinstall(['git'])[0].includes('--force'));
+  const tools = createTools({ toolsDir: tmp('tools') });
+  const real = TOOLS_BY_ID.go.install;
+  let seen = null;
+  TOOLS_BY_ID.go.install = async (ctx) => { seen = ctx.reinstall; throw new Error('stop here'); };
+  try { await assert.rejects(tools.install('go', { reinstall: true }), /stop here/); } finally { TOOLS_BY_ID.go.install = real; }
+  assert.equal(seen, true);
+});
+
+test('the tool list is made in the background and is the same as the direct one', async () => {
+  const { createTools } = require('../core/tools');
+  const tools = createTools({ toolsDir: tmp('tools') });
+  let ticks = 0;
+  const timer = setInterval(() => { ticks++; }, 20);
+  const list = await tools.listAsync({ refresh: true });
+  clearInterval(timer);
+  assert.ok(ticks > 2, `the service kept running (${ticks})`);
+  assert.deepEqual(list.map((x) => [x.id, x.status]), tools.list({ refresh: true }).map((x) => [x.id, x.status]));
+});
+
+test('settings window: the defaults it puts back are the ones of a new installation', async () => {
+  const { SETTINGS_DEFAULTS } = await import('../src/lib/settings-defaults.js');
+  const { START_SCREEN_DEFAULTS } = await import('../src/lib/startscenes.js');
+  const { DEFAULTS } = require('../core/store.js');
+  for (const [k, v] of Object.entries(SETTINGS_DEFAULTS)) assert.deepEqual(v, DEFAULTS[k], k);
+  assert.deepEqual(START_SCREEN_DEFAULTS, DEFAULTS.startScreen);
+});
+
+test('start screen: another background at random or in turn, and an interval within range', async () => {
+  const { START_SCENE_IDS, otherScene, sceneEvery } = await import('../src/lib/startscenes.js');
+  for (const r of [0, 0.5, 0.999]) assert.notEqual(otherScene('repo', 'random', () => r), 'repo');
+  let id = START_SCENE_IDS[0];
+  const seen = new Set();
+  for (let i = 0; i < START_SCENE_IDS.length; i++) { seen.add(id); id = otherScene(id, 'next'); }
+  assert.equal(seen.size, START_SCENE_IDS.length);
+  assert.equal(id, START_SCENE_IDS[0]);
+  assert.deepEqual([undefined, 0, 1, 90, 99999].map(sceneEvery), [60, 60, 5, 90, 3600]);
+});
+
+test('printing: page ranges and paper sizes', async () => {
+  const { pageRange, paperSize } = await import('../src/lib/print-pages.js');
+  assert.deepEqual(pageRange('', 3), [1, 2, 3]);
+  assert.deepEqual(pageRange('1-3, 5, 3', 9), [1, 2, 3, 5]);
+  assert.deepEqual(pageRange('8-', 9), [8, 9]);
+  assert.deepEqual(pageRange('-2', 9), [1, 2]);
+  for (const bad of ['a', '3-1', '0', '-', '1,,2', '12']) assert.equal(pageRange(bad, 9), null, bad);
+  assert.deepEqual(paperSize({ paper: 'A4', landscape: true }), { width: 297, height: 210 });
+});
+
+test('installed programs: the list of the last run answers until this run has read its own', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mla-test-inv-'));
+  const file = path.join(dir, 'inventory.json');
+  const { OS_KEY } = require('../core/util.js');
+  const run = (code) => JSON.parse(spawnSync(process.execPath, ['-e', `const o=require(${JSON.stringify(require.resolve('../core/osinstall.js'))});o.rememberIn(${JSON.stringify(file)});${code}`], { encoding: 'utf8' }).stdout);
+  assert.equal(run('console.log(JSON.stringify(o.inventoryState()))').ready, false, 'nothing kept yet');
+  fs.writeFileSync(file, JSON.stringify({ os: OS_KEY, list: [{ key: 'K', name: 'Alpha' }] }));
+  const s = run('console.log(JSON.stringify(o.inventoryState()))');
+  assert.deepEqual([s.ready, s.stale], [true, true]);
+  fs.writeFileSync(file, JSON.stringify({ os: 'other', list: [{}] }));
+  assert.equal(run('console.log(JSON.stringify(o.inventoryState()))').ready, false, 'of another system');
+  fs.rmSync(dir, { recursive: true, force: true });
 });

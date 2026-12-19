@@ -53,6 +53,8 @@ export function windowControl(action) {
 
 export function onMaximized(cb) { return tauriHost ? tauri.onMaximized(cb) : () => {}; }
 export async function getWindowSize() { return tauriHost ? tauri.getWindowSize() : [window.outerWidth, window.outerHeight]; }
+/** A popup window: as tall as `h` logical pixels, kept on its screen. */
+export function fitWindowHeight(h) { if (tauriHost) tauri.fitWindowHeight(h); }
 export function setWindowSize(w, h) { if (tauriHost) tauri.setWindowSize(w, h); }
 export function requestAttention() { if (tauriHost) tauri.requestAttention(); }
 
@@ -89,25 +91,26 @@ export function startDesktop() { if (tauriHost) tauri.startTracking(); }
 export function onCloseRequest(cb) { return tauriHost ? tauri.onCloseRequest(cb) : () => {}; }
 export function replyClose(allow) { if (tauriHost) tauri.replyClose(allow); }
 
-/** The menu bar's dropdowns as native OS menus (desktop only — they may reach beyond the window). */
-export const nativeMenus = tauriHost && !(typeof window !== 'undefined' && window.__MLA_SMOKE__);
-export function popupNativeMenu(items, pos) {
-  const plain = items.map((it) => (it.sep ? { sep: true } : it.header ? { header: it.header } : { id: it.id, label: it.label, checked: it.checked, disabled: !!it.disabled, shortcut: it.shortcut || '', meta: it.meta || '', png: it.png || '' }));
-  return tauri.popupMenu(plain, pos);
-}
-
 /** Settings / about in a window of their own (desktop). false: the caller shows the dialog in the page. */
 export function openPopup(kind, tab) {
   if (tauriHost && !window.__MLA_SMOKE__) return tauri.openPopup(kind, tab);
   // The web version: the user's guide and About open as browser windows of their own (same page, ?popup=…).
-  if (kind === 'help' || kind === 'about') {
+  if (kind === 'help' || kind === 'about' || kind === 'print') {
     const url = new URL(window.location.href);
     url.search = `?popup=${kind}${tab ? `&tab=${encodeURIComponent(tab)}` : ''}`;
-    const size = kind === 'help' ? 'width=1180,height=820' : 'width=600,height=520';
+    const size = { help: 'width=1180,height=820', print: 'width=1180,height=860', about: 'width=600,height=520' }[kind];
     return !!window.open(url.toString(), `mylauncher-${kind}`, `popup,${size}`);
   }
   return false;
 }
+// Printing (components/PrintWindow.jsx): the desktop on Windows prints to the job's printer; elsewhere the
+// system's print dialog opens.
+export function listPrinters() { return tauriHost ? tauri.listPrinters() : Promise.resolve({ printers: [], defaultPrinter: '' }); }
+export async function printSheets(job) {
+  if (tauriHost) await tauri.printPage(job); else window.print();
+}
+/** false: no file was chosen. */
+export function savePdf(job, name, title) { return tauri.savePdf(job, name, title); }
 export function warmPopups() { if (tauriHost) tauri.warmPopups(); }
 
 // Settings changed in one window reach the others (desktop: Tauri events; web: a BroadcastChannel between tabs / popups).

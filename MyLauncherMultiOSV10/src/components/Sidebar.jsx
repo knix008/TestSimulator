@@ -22,7 +22,7 @@ export function Sidebar({ view, counts, sources, sourceFilter, onAction, width }
   return (
     <div className="sidebar" style={{ width }}>
       <div className="sb-head">
-        <span className="panel-title"><Icon name="layers" size={14} /> {t('sb_views')}</span>
+        <span className="panel-title"><Icon name="layers" size={16} />{t('sb_views')}</span>
         <span className="spacer" />
         <CollapseButton side="left" onClick={() => onAction('panel:left')} />
       </div>
@@ -40,7 +40,7 @@ export function Sidebar({ view, counts, sources, sourceFilter, onAction, width }
           })}
         </nav>
         <div className="sb-section">
-          <span>{t('sb_sources')}</span>
+          <Icon name="github" size={16} /><span>{t('sb_sources')}</span>
           <span className="spacer" />
           <button className="icon-btn" title={t('sb_add_source')} onClick={() => onAction('addSource')}><Icon name="plus" size={14} /></button>
         </div>

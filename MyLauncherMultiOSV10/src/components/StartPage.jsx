@@ -11,6 +11,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { t, useLanguage } from '../lib/i18n';
 import { StartBackground } from '../lib/startbg';
+import { otherScene, sceneEvery } from '../lib/startscenes';
 import { startBoard } from '../lib/startboard';
 import buildInfo from '../build-info.json';
 import { Icon } from './Icons';
@@ -29,7 +30,7 @@ const BEGIN = [
 ];
 
 const GRIP = (<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2" /><circle cx="14" cy="20" r="2" /><circle cx="20" cy="14" r="2" /><circle cx="8" cy="20" r="2" /><circle cx="14" cy="14" r="2" /><circle cx="20" cy="8" r="2" /></svg>);
-const HANDLE = (<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true"><circle cx="9" cy="6" r="1.6" /><circle cx="15" cy="6" r="1.6" /><circle cx="9" cy="12" r="1.6" /><circle cx="15" cy="12" r="1.6" /><circle cx="9" cy="18" r="1.6" /><circle cx="15" cy="18" r="1.6" /></svg>);
+const HANDLE = (<svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">{[4, 9, 14, 19].map((y) => <rect key={y} x="3" y={y - 1} width="18" height="2" rx="1" />)}</svg>);   // four lines
 
 function Card({ id, icon, title, extra, children }) {
   return (
@@ -65,14 +66,20 @@ let askedThisRun = false;
 /** Settings › 시작 화면 turned the question back on: ask again the next time the start screen opens. */
 export function resetGuideAsk() { askedThisRun = false; }
 
-export function StartPage({ settings, apps, sources, onAction, onSettings, onScreen, menuFor }) {
+export function StartPage({ settings, apps, sources, reading = '', fresh: current = true, onAction, onSettings, onScreen, menuFor }) {
   useLanguage();
   const host = useRef(null);
   const bg = useRef(null);
   const boardRef = useRef(null);
   const board = useRef(null);
   const screenRef = useRef(screenOf(settings));
-  screenRef.current = screenOf(settings);
+  const screen = screenOf(settings);
+  // "At random each time it opens": the scene is picked before the first frame and saved right after it.
+  const opening = useRef(undefined);
+  if (opening.current === undefined) opening.current = screen.random ? otherScene(screen.scene) : '';
+  screenRef.current = opening.current ? { ...screen, scene: opening.current } : screen;
+  const setScreen = useRef(onScreen);
+  setScreen.current = onScreen;
   const saveLayout = useRef(onSettings);
   saveLayout.current = onSettings;
   const [ask, setAsk] = useState(() => settings.askGuide !== false && !askedThisRun);
@@ -85,7 +92,14 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
     picture.show();
     return () => { picture.hide(); bg.current = null; };
   }, []);
+  useEffect(() => { if (opening.current) { setScreen.current({ scene: opening.current }); opening.current = ''; } }, []);
   useEffect(() => { bg.current?.refresh(); }, [settings.startScreen]);
+  // By itself every n seconds, counted from the last change; not while the window is hidden.
+  useEffect(() => {
+    if (!screen.auto) return undefined;
+    const id = setInterval(() => { if (!document.hidden) setScreen.current({ scene: otherScene(screenRef.current.scene, screenRef.current.order) }); }, sceneEvery(screen.every) * 1000);
+    return () => clearInterval(id);
+  }, [screen.auto, screen.every, screen.scene]);
   useEffect(() => {
     const reduced = typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches;
     board.current = startBoard(boardRef.current, { saved: settings.startLayout, reduced, onSave: (startLayout) => saveLayout.current?.({ startLayout }) });
@@ -102,6 +116,7 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
       <div className="start-scroll">
         <div className="start">
           <div className="start-tools">
+            {!current && <span className="start-btn start-live" role="status"><span className="inst-spinner" /><span>{t('start_checking')}</span></span>}
             <label className="start-btn check" title={t('start_show_always')}>
               <input type="checkbox" checked={settings.showStartOnLaunch !== false} onChange={(e) => onSettings({ showStartOnLaunch: e.target.checked })} />
               <span>{t('start_show_always')}</span>
@@ -136,7 +151,7 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
               </div>
             </Card>
             <Card id="news" icon="sparkle" title={t('start_news')} extra={<span className="start-card-note">{fresh.length + updates.length}</span>}>
-              {!fresh.length && !updates.length && <p className="start-muted">{t('start_no_news')}</p>}
+              {!fresh.length && !updates.length && <p className="start-muted">{reading || t('start_no_news')}</p>}
               <ul className="news-list">
                 {updates.map((a) => (
                   <li key={`u${a.id}`} className="news-row">
@@ -159,7 +174,7 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
               </ul>
             </Card>
             <Card id="installed" icon="installed" title={t('start_installed')} extra={<span className="start-card-note">{apps.filter((a) => a.installed).length}</span>}>
-              {!installed.length && <p className="start-muted">{t(sources.length ? 'start_no_installed' : 'start_no_installed_src')}</p>}
+              {!installed.length && <p className="start-muted">{reading || t(sources.length ? 'start_no_installed' : 'start_no_installed_src')}</p>}
               <div className="quick-grid">
                 {installed.map((a) => (
                   <button key={a.id} type="button" className="quick-tile" title={appTooltip(a)} onClick={() => onAction({ id: 'showApp', app: a })} onDoubleClick={() => onAction({ id: 'launch', app: a })} onContextMenu={(e) => openMenu(e, a)}>
@@ -169,8 +184,8 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
               </div>
             </Card>
             <Card id="sources" icon="github" title={t('start_sources')} extra={<button type="button" className="start-btn start-card-btn" title={t('start_source_settings_tip')} onClick={() => onAction('settings:sources')}><Icon name="settings" size={13} /><span>{t('start_source_settings')}</span></button>}>
-              {!sources.length && <p className="start-muted">{t('start_no_sources')}</p>}
-              {!sources.length && <button type="button" className="btn primary small-btn" onClick={() => onAction('addSource')}><Icon name="github" size={13} />{t('add_source')}</button>}
+              {!sources.length && <p className="start-muted">{reading || t('start_no_sources')}</p>}
+              {!sources.length && !reading && <button type="button" className="btn primary small-btn" onClick={() => onAction('addSource')}><Icon name="github" size={13} />{t('add_source')}</button>}
               <ul className="news-list">
                 {sources.map((s) => (
                   <li key={s.id} className="news-row">
@@ -183,7 +198,7 @@ export function StartPage({ settings, apps, sources, onAction, onSettings, onScr
               </ul>
             </Card>
             <Card id="scenes" icon="fileImage" title={t('start_background')} extra={<StartScreenReset onScreen={onScreen} />}>
-              <StartScreenControls settings={settings} onScreen={onScreen} reset={false} />
+              <StartScreenControls settings={opening.current ? { ...settings, startScreen: screenRef.current } : settings} onScreen={onScreen} reset={false} />
             </Card>
           </div>
           <footer className="start-foot">

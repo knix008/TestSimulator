@@ -1,5 +1,5 @@
 // Icon toolbar under the menu bar: repository · check | install · update · build · run · uninstall · cancel |
-// undo / redo | the search box, the kind filter and sort (icon dropdowns), grid / list — then the app controls
+// undo / redo | the search box, the kind filter and sort (icon dropdowns), the next way to show the view — then the app controls
 // (theme, language, settings, about) at the right. Every button has an icon and a label; when the window is
 // narrow the labels go (a container query in styles.css) but the icons stay. Hidden with 보기 › 도구 모음.
 import React, { useLayoutEffect, useState } from 'react';
@@ -9,6 +9,7 @@ import { Icon } from './Icons';
 import { ContextMenu } from './ContextMenu';
 import { AppControls } from './MenuBar';
 import { Widest } from './Widest';
+import { LAYOUTS, viewLayout, layoutPatch } from './ViewOptions';
 
 export const KIND_ICON = { tauri: 'kindTauri', electron: 'kindElectron', npm: 'kindNode', node: 'kindNode', dotnet: 'kindDotnet', rust: 'kindRust', go: 'kindGo', cmake: 'kindCmake', python: 'kindPython', custom: 'hammer' };
 const KINDS = ['tauri', 'electron', 'npm', 'dotnet', 'rust', 'go', 'cmake', 'python', 'node'];
@@ -44,6 +45,9 @@ export function Toolbar({ onAction, settings, state, onSetting, counts }) {
   const busy = !!(a && a.job);
   const kindOptions = [{ id: 'all', label: t('kind_all'), icon: 'layers', meta: String(counts.all || 0) }, ...KINDS.filter((k) => counts[k]).map((k) => ({ id: k, label: KIND_NAMES[k], icon: KIND_ICON[k], meta: String(counts[k]) }))];
   const sortOptions = [{ id: 'name', label: t('sort_name'), icon: 'sortAsc' }, { id: 'updated', label: t('sort_updated'), icon: 'clock' }, { id: 'kind', label: t('sort_kind'), icon: 'layers' }];
+  // The button shows the view the next way (large icons → tiles → list → details).
+  const view = settings.view || 'catalog';
+  const next = LAYOUTS[(LAYOUTS.indexOf(viewLayout(settings, view)) + 1) % LAYOUTS.length];
   return (
     <div className="icon-toolbar">
       {btn('addSource', 'github', 'tb_add', 'tip_add')}
@@ -68,8 +72,8 @@ export function Toolbar({ onAction, settings, state, onSetting, counts }) {
       </span>
       <IconSelect icon="layers" value={settings.kindFilter} options={kindOptions} title={t('tip_kind')} onChange={(v) => onSetting({ kindFilter: v })} width={140} />
       <IconSelect icon="sortAsc" value={settings.sort} options={sortOptions} title={t('tip_sort')} onChange={(v) => onSetting({ sort: v })} width={128} />
-      <button className="tool-btn" title={t('tip_layout')} aria-label={t('tip_layout')} onMouseDown={(e) => e.preventDefault()} onClick={() => onSetting({ layout: settings.layout === 'grid' ? 'list' : 'grid' })}>
-        <Icon name={settings.layout === 'grid' ? 'list' : 'grid'} size={17} />
+      <button className="tool-btn" title={t('tip_layout')} aria-label={t('tip_layout')} onMouseDown={(e) => e.preventDefault()} onClick={() => onSetting(layoutPatch(settings, view, next.id))}>
+        <Icon name={next.icon} size={17} />
       </button>
       <span className="tb-spacer" />
       <AppControls onAction={onAction} theme={settings.theme} compact />

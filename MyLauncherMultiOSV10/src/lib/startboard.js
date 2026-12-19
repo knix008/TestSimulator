@@ -4,7 +4,8 @@
 import { autoArrange, cardsOf, COLS, GAP, layoutValue, compact, place, ROW, rowsFor } from './startlayout.js';
 
 // The title card (hero) is not on the board: it stays on top and cannot be moved or resized.
-export const START_CARD_SPAN = { begin: 1, news: 2, installed: 2, sources: 1, scenes: 3 };   // MyLauncher's cards (columns each spans)
+// MyLauncher's cards: by default each takes a whole row (the user can make one narrower by its corner).
+export const START_CARD_SPAN = { begin: COLS, news: COLS, installed: COLS, sources: COLS, scenes: COLS };
 
 /** Starts the board in `host` (a .start-board). onSave(saved layout). Returns { arrange, destroy }. */
 export function startBoard(host, { saved, onSave, reduced = false }) {

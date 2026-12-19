@@ -9,14 +9,27 @@ MyLauncher checks every repository at the interval in **Settings › Updates** (
 
 - When a repository did not change, a check sends GitHub one short question.
 - When it did, the file list is read again for **new programs** and **changed programs**.
-- A program whose folder differs from the one installed has an **update**. Programs installed outside MyLauncher are compared by version number.
+- A program MyLauncher installed has an **update** when the program files in its folder differ from the ones installed.
+- A program installed another way is compared by version number; with the same number, by when it was installed and when it last changed in the repository. A change within 15 minutes after the installation counts as the one installed.
+- Changes to documents (`.md`, `doc`), videos and tests only are no update.
 
 ## The Updates view
 
 ![Updates](images/updates.png)
 *Figure: programs with updates*
 
-Every row shows installed version → repository version, when it changed, its automatic update and an **Update** button. **Update all** goes through them one after another.
+The buttons in the head choose how the programs are shown.
+
+| Way | Shows |
+|---|---|
+| Large icons | Icon and name only |
+| Tiles | Icon, name, versions, the update button |
+| List | One per row with versions, date and automatic update (default) |
+| Details | A table with columns |
+
+The **slider** next to them (or − / +) changes the size; each way remembers its own.
+
+Every row of the list shows installed version → repository version, when it changed, its automatic update and an **Update** button. **Update all** goes through them one after another.
 
 ## Automatic update
 

@@ -51,6 +51,8 @@ const tauriApp = (name, version) => ({
   [`${name}/src-tauri/Cargo.toml`]: '[package]\nname = "x"\n',
 });
 
+osi.refreshInstalled = async () => true;   // the tests never read this computer's programs
+
 function setup() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mla-test-mgr-'));
   const store = createStore(dir);
@@ -196,7 +198,7 @@ test('installed from elsewhere: a folder changed after the installation is an up
     // Gamma's folder changed after the installation, Delta's before it.
     const g = gh;
     const orig = g.lastCommitFor;
-    g.lastCommitFor = async (_o, _r, _b, sub) => ({ sha: 'x', date: sub === 'Gamma' ? '2026-11-20T00:00:00Z' : '2026-11-01T00:00:00Z', message: '' });
+    g.lastCommitFor = async (_o, _r, _b, sub) => ({ sha: 'x', date: sub.startsWith('Gamma') ? '2026-11-20T00:00:00Z' : '2026-11-01T00:00:00Z', message: '' });
     await manager.addSource({ url: 'me/mono' });
     manager.refresh();
     await new Promise((r) => setTimeout(r, 400));
@@ -206,4 +208,60 @@ test('installed from elsewhere: a folder changed after the installation is an up
     assert.equal(by.Delta.state, 'latest');
     g.lastCommitFor = orig;
   } finally { osi.findInstalled = realFind; }
+});
+
+test('documents, videos and tests pushed after the installation are no update; a program file is', async () => {
+  const repo = fakeRepo({ 'package.json': '{}', ...tauriApp('Gamma', '1.0.0'), 'Gamma/README.md': 'a', 'Gamma/Tutorial.mp4': 'a', 'Gamma/test/a.test.js': 'a' });
+  const realFind = osi.findInstalled;
+  const orig = gh.lastCommitFor;
+  const at = Date.parse('2026-11-10T00:00:00Z');
+  osi.findInstalled = (a) => (a.path === 'Gamma' ? { method: 'installer', key: 'K', version: '1.0.0', location: 'C:/Gamma', installedAt: at } : null);
+  const dates = { Gamma: '2026-11-20', 'Gamma/README.md': '2026-11-20', 'Gamma/src-tauri': '2026-11-01', 'Gamma/package.json': '2026-11-01' };
+  gh.lastCommitFor = async (_o, _r, _b, sub) => ({ sha: 'x', date: `${dates[sub]}T00:00:00Z`, message: '' });
+  try {
+    const { manager } = setup();
+    const { id } = await manager.addSource({ url: 'me/mono' });
+    const state = () => manager.listApps().find((a) => a.path === 'Gamma').compare;
+    const check = async () => { manager.refresh(); while (manager.status().refreshing) await new Promise((r) => setTimeout(r, 20)); };
+    await check();
+    assert.equal(state().state, 'latest');
+    assert.equal(state().changedAt, Date.parse('2026-11-01T00:00:00Z'));   // the program's change, not the document's
+    repo.push({ 'Gamma/src-tauri/Cargo.toml': '[package]\nname = "y"\n' });
+    dates['Gamma/src-tauri'] = '2026-11-21';
+    await check();
+    assert.equal(state().state, 'update');
+    assert.ok(id);
+  } finally { osi.findInstalled = realFind; gh.lastCommitFor = orig; }
+});
+
+test('a program MyLauncher built stays up to date when only its documents change', async () => {
+  const repo = fakeRepo({ 'package.json': '{}', ...tauriApp('Gamma', '1.0.0'), 'Gamma/README.md': 'a' });
+  const realFind = osi.findInstalled;
+  osi.findInstalled = (a) => (a.path === 'Gamma' ? { method: 'installer', key: 'K', version: '1.0.0', location: 'C:/Gamma', installedAt: Date.now() } : null);
+  try {
+    const { manager, store } = setup();
+    const src = await manager.addSource({ url: 'me/mono' });
+    const app = () => manager.listApps().find((a) => a.path === 'Gamma');
+    const rec = store.registry().apps[app().id];
+    rec.installed = { method: 'installer', key: 'K', treeSha: rec.treeSha, codeSha: rec.codeSha, at: Date.now() };
+    repo.push({ 'Gamma/README.md': 'b' });
+    await manager.scanSource(src.id);
+    assert.equal(app().compare.by, 'commit');
+    assert.equal(app().compare.state, 'latest');
+    repo.push({ 'Gamma/src-tauri/Cargo.toml': '[package]\nname = "y"\n' });
+    await manager.scanSource(src.id);
+    assert.equal(app().compare.state, 'update');
+  } finally { osi.findInstalled = realFind; }
+});
+
+test('the list of installed programs: registry text is read, a product without a name is found by its folder', () => {
+  const root = 'HKEY_CURRENT_USER\\Software\\Uninstall';
+  const list = osi.parseRegFile(['Windows Registry Editor Version 5.00', '', `[${root}]`, '', `[${root}\\{1}]`, '"DisplayName"="한글 프로그램"', '"DisplayVersion"="1.2.3"', '"EstimatedSize"=dword:00000010', '"UninstallString"="\\"C:\\\\Apps\\\\a b\\\\un.exe\\" /S"',
+    '"InstallLocation"=hex(2):25,00,4d,00,4c,00,41,00,5f,00,\\', '  54,00,25,00,5c,00,78,00,00,00', '', `[${root}\\{1}\\Sub]`, '"DisplayName"="Inner"', '', `[${root}\\{2}]`, '"Publisher"="Nobody"', ''].join('\r\n'), root);
+  assert.deepEqual(list, [{ key: `${root}\\{1}`, name: '한글 프로그램', version: '1.2.3', uninstall: '"C:\\Apps\\a b\\un.exe" /S', location: '%MLA_T%\\x' }]);
+  const names = (path, meta = {}) => osi.namesOf({ path, meta });
+  assert.ok(names('MyDeskSearchMultiOSV10', { name: 'x' }).includes('MyDeskSearch'));
+  assert.ok(names('a/MyToolMutlOSV20').includes('MyTool'));
+  assert.ok(names('FileToolWinV10').includes('FileTool'));
+  assert.ok(!names('MyHomeMultiOSV10', { productName: 'MyHomeMaker' }).includes('MyHome'));
 });

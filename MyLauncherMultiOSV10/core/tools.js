@@ -3,6 +3,8 @@
 //   install — download and set up a managed copy (portable archives where the vendor offers one),
 //             or run the vendor's installer / the system package manager (asks for administrator
 //             rights: that is the user's step)
+//   reinstall — the same with { reinstall: true }: a managed copy is made anew (the old one comes back when
+//             that fails), the system's packages go through the package manager's / vendor's repair
 //   env     — the PATH entries and variables a build gets for the managed copy
 // The settings window (빌드 도구 tab) shows this list and installs / removes tools; a build asks
 // for the tools of its recipe first and installs the missing ones when 자동 설치 is on.
@@ -11,6 +13,7 @@
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { Worker, isMainThread, parentPort, workerData } = require('worker_threads');
 const { IS_WIN, IS_MAC, OS_KEY, ARCH, which, runSync, runStream, download, httpJson, isFile, isDir, exists, childEnv, checkCancel, humanSize, dirSize, removeWithProgress } = require('./util');
 const { extractAny, extractZip } = require('./archive');
 
@@ -68,12 +71,18 @@ async function runElevated(exe, args, { log, signal }) {
   return runStream(sudo, [exe, ...args], { onLine: log, signal });
 }
 
+// install / reinstall arguments of each package manager. `dnf reinstall` refuses packages that are not there,
+// so `install` follows it.
+const LINUX_PM = {
+  'apt-get': { install: (pk) => ['install', '-y', ...pk], reinstall: (pk) => [['install', '--reinstall', '-y', ...pk]] },
+  dnf: { install: (pk) => ['install', '-y', ...pk], reinstall: (pk) => [['reinstall', '-y', ...pk], ['install', '-y', ...pk]] },
+  pacman: { install: (pk) => ['-S', '--needed', '--noconfirm', ...pk], reinstall: (pk) => [['-S', '--noconfirm', ...pk]] },
+  zypper: { install: (pk) => ['--non-interactive', 'install', ...pk], reinstall: (pk) => [['--non-interactive', 'install', '--force', ...pk]] },
+};
 /** Linux: the system package manager (apt / dnf / pacman / zypper), with a password prompt. */
 function linuxPm() {
-  if (which('apt-get')) return { pm: 'apt-get', install: (pk) => ['install', '-y', ...pk] };
-  if (which('dnf')) return { pm: 'dnf', install: (pk) => ['install', '-y', ...pk] };
-  if (which('pacman')) return { pm: 'pacman', install: (pk) => ['-S', '--needed', '--noconfirm', ...pk] };
-  if (which('zypper')) return { pm: 'zypper', install: (pk) => ['--non-interactive', 'install', ...pk] };
+  if (which('apt-get')) return { pm: 'apt-get', ...LINUX_PM['apt-get'] };
+  for (const pm of ['dnf', 'pacman', 'zypper']) if (which(pm)) return { pm, ...LINUX_PM[pm] };
   return null;
 }
 
@@ -82,7 +91,8 @@ async function linuxInstall(pkgs, ctx) {
   if (!pm) throw new Error('No supported package manager (apt, dnf, pacman, zypper) was found. Install the packages yourself.');
   const list = pkgs[pm.pm] || pkgs.default || [];
   if (pm.pm === 'apt-get') await runElevated('apt-get', ['update'], ctx).catch(() => {});
-  const code = await runElevated(pm.pm, pm.install(list), ctx);
+  let code = 0;
+  for (const args of ctx.reinstall ? pm.reinstall(list) : [pm.install(list)]) code = await runElevated(pm.pm, args, ctx);
   if (code !== 0) throw new Error(`${pm.pm} failed (exit ${code})`);
 }
 
@@ -93,6 +103,26 @@ async function githubLatestAsset(repo, match, token) {
   const asset = (rel.assets || []).find((a) => match.test(a.name));
   if (!asset) throw new Error(`No ${match} asset in the latest ${repo} release`);
   return { url: asset.browser_download_url, name: asset.name, version: String(rel.tag_name || '').replace(/^v/, '') };
+}
+
+/**
+ * Runs `work` with the folder `dir` out of the way (an installer that only adds to a folder then starts clean).
+ * The old folder is deleted when it succeeds and comes back when it fails or is cancelled.
+ */
+async function replacingDir(dir, work) {
+  if (!exists(dir)) return work();
+  const old = `${dir}.old`;
+  fs.rmSync(old, { recursive: true, force: true });
+  try { fs.renameSync(dir, old); } catch (err) { throw new Error(`${dir} is in use. Close the programs that use it and try again. (${err.code || err.message})`); }
+  try {
+    const r = await work();
+    fs.rm(old, { recursive: true, force: true }, () => {});
+    return r;
+  } catch (err) {
+    fs.rmSync(dir, { recursive: true, force: true });
+    fs.renameSync(old, dir);
+    throw err;
+  }
 }
 
 /** Downloads `url` to the tools cache and unpacks it into `dest` (replacing it). */
@@ -151,7 +181,7 @@ const TOOLS = [
     },
   },
   {
-    id: 'rust', label: 'Rust (rustup)', os: ['win', 'linux', 'mac'], portable: true,
+    id: 'rust', label: 'Rust (rustup)', os: ['win', 'linux', 'mac'], portable: true, inPlace: true,
     hint: { ko: 'Tauri · Rust 프로젝트 (stable 툴체인).', en: 'Tauri and Rust projects (stable toolchain).' },
     bins: (ctx) => [path.join(managedDir(ctx, 'rust'), 'cargo', 'bin')],
     env: (ctx) => ({ CARGO_HOME: path.join(managedDir(ctx, 'rust'), 'cargo'), RUSTUP_HOME: path.join(managedDir(ctx, 'rust'), 'rustup') }),
@@ -184,6 +214,14 @@ const TOOLS = [
       return { path: p, version: firstLine(v.stdout) };
     },
     async install(ctx) {
+      const found = ctx.reinstall && TOOLS_BY_ID.msvc.detect();
+      const setup = path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Microsoft Visual Studio', 'Installer', 'setup.exe');
+      if (found && isFile(setup)) {
+        ctx.progress(-1, 'Visual Studio Installer (repair) — confirm the administrator prompt');
+        const code = await runElevated(setup, ['repair', '--installPath', `"${found.path}"`, '--passive', '--norestart'], ctx);
+        if (code !== 0 && code !== 3010) throw new Error(`The Visual Studio Installer ended with ${code}`);
+        return;
+      }
       const file = path.join(ctx.toolsDir, '.downloads', 'vs_BuildTools.exe');
       await download('https://aka.ms/vs/17/release/vs_BuildTools.exe', file, { signal: ctx.signal, onProgress: (g, t) => ctx.progress(t ? g / t : 0, `vs_BuildTools ${humanSize(g)}`) });
       ctx.progress(-1, 'Visual Studio Installer — confirm the administrator prompt');
@@ -211,11 +249,13 @@ const TOOLS = [
       const file = path.join(ctx.toolsDir, '.downloads', 'MicrosoftEdgeWebview2Setup.exe');
       await download('https://go.microsoft.com/fwlink/p/?LinkId=2124703', file, { signal: ctx.signal, onProgress: (g, t) => ctx.progress(t ? g / t : 0, `WebView2 ${humanSize(g)}`) });
       const code = await runStream(file, ['/silent', '/install'], { onLine: ctx.log, signal: ctx.signal });
+      // Over an installation that is already current the setup ends with an error code and changes nothing.
+      if (code !== 0 && ctx.reinstall && TOOLS_BY_ID.webview2.detect()) { ctx.log(`(setup ended with ${code}: the installed runtime is current)`); return; }
       if (code !== 0) throw new Error(`WebView2 setup ended with ${code}`);
     },
   },
   {
-    id: 'dotnet', label: '.NET SDK', os: ['win', 'linux', 'mac'], portable: true,
+    id: 'dotnet', label: '.NET SDK', os: ['win', 'linux', 'mac'], portable: true, inPlace: true,
     hint: { ko: '.NET (C# · WinForms · WPF) 프로젝트.', en: '.NET (C#, WinForms, WPF) projects.' },
     bins: (ctx) => [managedDir(ctx, 'dotnet')],
     env: (ctx) => ({ DOTNET_ROOT: managedDir(ctx, 'dotnet'), DOTNET_CLI_TELEMETRY_OPTOUT: '1', DOTNET_NOLOGO: '1' }),
@@ -232,15 +272,18 @@ const TOOLS = [
       return String(version).split(', ').some((v) => Number(v.split('.')[0]) >= Number(need));
     },
     async install(ctx) {
-      const channel = ctx.need ? `${ctx.need}.0` : 'LTS';
+      const channels = ctx.majors && ctx.majors.length ? ctx.majors.map((m) => `${m}.0`) : [ctx.need ? `${ctx.need}.0` : 'LTS'];
       const dir = managedDir(ctx, 'dotnet');
       const script = path.join(ctx.toolsDir, '.downloads', IS_WIN ? 'dotnet-install.ps1' : 'dotnet-install.sh');
       await download(`https://dot.net/v1/${path.basename(script)}`, script, { signal: ctx.signal });
-      ctx.progress(-1, `.NET SDK ${channel}`);
-      const code = IS_WIN
-        ? await runStream('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Channel', channel, '-InstallDir', dir], { onLine: ctx.log, signal: ctx.signal })
-        : await runStream('bash', [script, '--channel', channel, '--install-dir', dir], { onLine: ctx.log, signal: ctx.signal });
-      if (code !== 0) throw new Error(`dotnet-install failed (exit ${code})`);
+      for (const channel of channels) {
+        checkCancel(ctx.signal);
+        ctx.progress(-1, `.NET SDK ${channel}`);
+        const code = IS_WIN
+          ? await runStream('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', script, '-Channel', channel, '-InstallDir', dir], { onLine: ctx.log, signal: ctx.signal })
+          : await runStream('bash', [script, '--channel', channel, '--install-dir', dir], { onLine: ctx.log, signal: ctx.signal });
+        if (code !== 0) throw new Error(`dotnet-install failed (exit ${code})`);
+      }
     },
   },
   {
@@ -332,12 +375,24 @@ const TOOLS = [
 
 const TOOLS_BY_ID = Object.fromEntries(TOOLS.map((t) => [t.id, t]));
 
+const CLT_DIR = '/Library/Developer/CommandLineTools';
 async function xcodeInstall(ctx) {
+  // Reinstalling: macOS offers the installer only while the tools are missing, so the old folder steps aside.
+  if (ctx.reinstall && isDir(CLT_DIR)) {
+    const old = `${CLT_DIR}.old`;
+    if (await runElevated('mv', [CLT_DIR, old], ctx) !== 0) throw new Error('The Command Line Tools could not be moved aside');
+    try { await xcodeInstall({ ...ctx, reinstall: false, wait: CLT_DIR }); } catch (err) {
+      await runElevated('mv', [old, CLT_DIR], ctx).catch(() => {});
+      throw err;
+    }
+    await runElevated('rm', ['-rf', old], ctx).catch(() => {});
+    return;
+  }
   await runStream('xcode-select', ['--install'], { onLine: ctx.log, signal: ctx.signal });
   ctx.progress(-1, 'Finish the Command Line Tools installer window');
   for (let i = 0; i < 720; i++) {   // up to an hour
     checkCancel(ctx.signal);
-    if (runSync('xcode-select', ['-p'], { timeout: 5000 }).code === 0) return;
+    if (runSync('xcode-select', ['-p'], { timeout: 5000 }).code === 0 && (!ctx.wait || isFile(`${ctx.wait}/usr/bin/clang`))) return;
     await new Promise((r) => setTimeout(r, 5000));
   }
   throw new Error('The Command Line Tools were not installed');
@@ -385,13 +440,29 @@ function createTools({ toolsDir, getSettings = () => ({}) }) {
     return cache.map((t) => ({ ...t, busy: busy.has(t.id) }));
   }
 
+  // The same list without holding up the service: a worker runs the version commands of every tool (seconds in all).
+  let listing = null;
+  function listAsync({ refresh = false } = {}) {
+    if (cache && !refresh) return Promise.resolve(list());
+    if (!listing) {
+      listing = new Promise((resolve, reject) => {
+        const { preferManagedTools } = getSettings();
+        const w = new Worker(__filename, { workerData: { listTools: { toolsDir, settings: { preferManagedTools } } } });
+        w.once('message', resolve);
+        w.once('error', reject);
+        w.once('exit', () => reject(new Error('The tool check stopped')));
+      }).then((r) => { cache = r; }, () => { list({ refresh: true }); }).finally(() => { listing = null; });
+    }
+    return listing.then(() => list());
+  }
+
   function status(id, need) {
     const tool = TOOLS_BY_ID[id];
     if (!tool) return { id, status: 'unsupported' };
     return detectOne(tool, need);
   }
 
-  /** Installs a tool; ctx: { log, progress, signal, need }. */
+  /** Installs a tool; ctx: { log, progress, signal, need, reinstall }. */
   async function install(id, ctx = {}) {
     const tool = TOOLS_BY_ID[id];
     if (!tool) throw new Error(`Unknown tool: ${id}`);
@@ -401,9 +472,14 @@ function createTools({ toolsDir, getSettings = () => ({}) }) {
     const dir = tool.portable ? managedDir(c, id) : '';
     const existed = !!dir && exists(dir);
     try {
-      c.log(`── ${tool.label}: installing`);
+      c.log(`── ${tool.label}: ${c.reinstall ? 'reinstalling' : 'installing'}`);
       try {
-        await tool.install(c);
+        if (c.reinstall && tool.inPlace) {
+          // Every SDK that was there comes back, not only the default one.
+          const m = id === 'dotnet' && tool.managedExe(c);
+          if (m) c.majors = [...new Set(tool.version(m).split(', ').map((v) => Number(v.split('.')[0])).filter(Boolean))];
+          await replacingDir(dir, () => tool.install(c));
+        } else await tool.install(c);
       } catch (err) {
         // Cancelled: the partial download, the half-unpacked folder and a tool folder this install created go.
         if ((c.signal && c.signal.cancelled) || (err && err.code === 'ECANCELLED')) {
@@ -458,7 +534,13 @@ function createTools({ toolsDir, getSettings = () => ({}) }) {
 
   function usage() { return { dir: toolsDir, size: dirSize(toolsDir) }; }
 
-  return { list, status, install, remove, buildEnv, gitExe, usage, ids: TOOLS.map((t) => t.id), dotnetMajor };
+  return { list, listAsync, status, install, remove, buildEnv, gitExe, usage, ids: TOOLS.map((t) => t.id), dotnetMajor };
 }
 
-module.exports = { createTools, TOOLS, TOOLS_BY_ID, dotnetMajor, systemPath, runElevated, linuxInstall };
+// In the worker of listAsync().
+if (!isMainThread && workerData && workerData.listTools) {
+  const { toolsDir, settings } = workerData.listTools;
+  parentPort.postMessage(createTools({ toolsDir, getSettings: () => settings }).list());
+}
+
+module.exports = { createTools, TOOLS, TOOLS_BY_ID, LINUX_PM, dotnetMajor, systemPath, runElevated, linuxInstall, replacingDir };

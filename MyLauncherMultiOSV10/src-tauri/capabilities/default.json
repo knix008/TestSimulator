@@ -21,6 +21,7 @@
     "core:window:allow-unmaximize",
     "core:window:allow-toggle-maximize",
     "core:window:allow-is-maximized",
+    "core:window:allow-is-minimized",
     "core:window:allow-set-fullscreen",
     "core:window:allow-is-fullscreen",
     "core:window:allow-set-size",
@@ -48,6 +49,9 @@
     "opener:default",
     "allow-host-info",
     "allow-close-ack",
-    "allow-confirm-close"
+    "allow-confirm-close",
+    "allow-print-list",
+    "allow-print-page",
+    "allow-print-pdf"
   ]
 }

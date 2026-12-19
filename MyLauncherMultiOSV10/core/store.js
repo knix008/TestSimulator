@@ -19,7 +19,9 @@ const DEFAULTS = {
   windowBounds: null,
   // view
   view: 'catalog',            // catalog · installed · updates · jobs (left panel)
-  layout: 'grid',             // grid · list (catalog)
+  layout: 'grid',             // grid · list: the choice of older versions, until a view has its own in viewLayouts
+  viewLayouts: {},            // how each view is shown: { catalog: 'icons' | 'tiles' | 'list' | 'details', installed: …, … }
+  viewSizes: {},              // the icon size of each view and way: { catalog: { tiles: 44 }, … }
   sort: 'name',               // name · updated · kind
   kindFilter: 'all',
   showUnsupported: false,
@@ -36,13 +38,12 @@ const DEFAULTS = {
   bottomVisible: true,
   bottomCollapsed: false,
   bottomHeight: 210,
-  tileSize: 100,              // installed view: tile width in px
   selected: '',
   // start screen (as MyEditor)
   showStartOnLaunch: true,
   askGuide: true,             // the start screen asks once per run whether to open the user's guide
   startLayout: null,          // the start cards (src/lib/startlayout.js): null = the default arrangement
-  startScreen: { scene: 'repo', transparency: 80, motion: 100, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100 },
+  startScreen: { scene: 'repo', transparency: 80, motion: 100, cameraSpeed: 100, objectSpeed: 100, skySpeed: 100, random: false, auto: false, every: 60, order: 'random' },
   // updates
   checkOnStart: true,
   checkInterval: 60,          // minutes between update checks (0 = never)

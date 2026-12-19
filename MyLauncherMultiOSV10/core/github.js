@@ -154,7 +154,7 @@ async function feedHead(owner, repo, ref, sub = '', { timeout = 30000 } = {}) {
   try {
     const res = await fetch(url, { headers: { 'user-agent': USER_AGENT, accept: 'application/atom+xml' }, signal: ctl.signal });
     if (res.status === 404) return null;
-    if (!res.ok) { const e = new Error(`HTTP ${res.status} ${url}`); e.status = res.status; throw e; }
+    if (!res.ok) { const e = new Error(`HTTP ${res.status} ${url}`); e.status = res.status; if (res.status === 429) e.code = 'ERATELIMIT'; throw e; }
     const xml = await res.text();
     const entry = /<entry>([\s\S]*?)<\/entry>/.exec(xml);
     if (!entry) return null;

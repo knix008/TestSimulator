@@ -1,11 +1,8 @@
-// The centre of the window.
-//   Catalog    every program (or the new ones / favourites) as cards in a grid or rows of a list: icon, name,
-//              kind, repository version, status badges (새 프로그램 · 설치됨 · 업데이트 · 진행 중 …) and the
-//              progress of a running job.
-//   Installed  the installed programs gathered as tiles; double-click runs one, right-click is its menu.
-//   Updates    the programs with a newer version, each with its button, and 모두 업데이트.
-// A click selects (the properties panel shows it); double-click runs an installed program; the context menu
-// comes from App (menuFor).
+// The centre of the window: the programs of the chosen view — all, new, installed, updates, favourites, jobs —
+// as large icons, tiles, rows or a table, at the size of the slider (ViewOptions). Every view has all four ways
+// and remembers its own. The Updates view adds the version step, the automatic update and 모두 업데이트.
+// A click selects (the properties panel shows it); double-click or Enter runs an installed program; the context
+// menu comes from App (menuFor).
 import React, { useState } from 'react';
 import { t, useLanguage, locale } from '../lib/i18n';
 import { Icon } from './Icons';
@@ -13,14 +10,7 @@ import { AppIcon } from './AppIcon';
 import { ContextMenu } from './ContextMenu';
 import { KIND_ICON } from './Toolbar';
 import { appTooltip } from '../lib/apptip';
-
-const ago = (ms) => {
-  if (!ms) return '';
-  const d = Math.round((Date.now() - ms) / 60000);
-  if (d < 60) return `${d}m`;
-  if (d < 48 * 60) return `${Math.round(d / 60)}h`;
-  return new Date(ms).toLocaleDateString(locale());
-};
+import { ViewOptions, viewLayout, viewSize } from './ViewOptions';
 
 export function Badges({ app, short = false }) {
   const b = [];
@@ -67,132 +57,128 @@ export function RefreshButton({ onAction, refreshing }) {
   );
 }
 
-export function Catalog({ apps, layout, selected, onAction, menuFor, emptyText, title, extra, refreshing }) {
+/** The installed version → the repository's, as one line. */
+function VersionStep({ app }) {
+  return <>{app.installed && app.installed.version ? `v${app.installed.version}` : '—'} → {app.version ? `v${app.version}` : (app.treeSha || '').slice(0, 7)}</>;
+}
+
+/** What one would do next with the program: update, run or install it. */
+function NextButton({ app, small, onAction }) {
+  const [id, icon, label] = app.update ? ['update', 'update', 'update'] : app.installed ? ['launch', 'play', 'launch'] : ['install', 'packageDown', 'install'];
+  const off = id === 'launch' ? false : !!app.job || !app.supported || (id === 'install' && !app.buildable);
+  return (
+    <button className={`btn ${id === 'update' ? 'primary' : ''} ${small ? 'small-btn' : ''}`} disabled={off} onDoubleClick={(e) => e.stopPropagation()}
+      onClick={(e) => { e.stopPropagation(); onAction({ id, app }); }}><Icon name={icon} size={small ? 13 : 14} />{t(label)}</button>
+  );
+}
+
+function Kind({ app, size = 12 }) {
+  return <><Icon name={KIND_ICON[app.kind] || 'package'} size={size} /><span>{app.kindLabel || app.kind}</span></>;
+}
+
+const changedOn = (a) => { const at = (a.compare && a.compare.changedAt) || a.changedAt; return at ? new Date(at).toLocaleDateString(locale()) : ''; };
+const autoText = (a) => t(a.settings.autoUpdate === 'auto' ? 'au_auto' : a.settings.autoUpdate === 'off' ? 'au_off' : 'au_notify');
+
+export function AppList({ view, apps, selected, title, emptyText, emptyIcon = 'package', hint = '', extra, settings, onSetting, onAction, menuFor, refreshing }) {
   useLanguage();
   const [openMenu, menuEl] = useMenu(menuFor, onAction);
-  const pick = (app) => onAction({ id: 'select', app });
-  const dbl = (app) => onAction({ id: app.installed ? 'launch' : 'select', app });
+  const layout = viewLayout(settings, view).id;
+  const size = viewSize(settings, view);
+  const updates = view === 'updates';
+  const run = (a) => onAction({ id: a.installed ? 'launch' : 'select', app: a });
+  const item = (a, cls) => ({
+    'data-app': a.id, title: appTooltip(a), tabIndex: 0, className: `${cls} ${selected === a.id ? 'selected' : ''} ${!a.supported ? 'dim' : ''}`,
+    onClick: () => onAction({ id: 'select', app: a }), onDoubleClick: () => run(a), onContextMenu: (e) => openMenu(e, a),
+    onKeyDown: (e) => { if (e.key === 'Enter' && e.target === e.currentTarget) run(a); },
+  });
+
+  const icons = () => (
+    <div className="tile-grid" style={{ '--tile': `${size + 24}px` }}>
+      {apps.map((a) => (
+        <div key={a.id} {...item(a, 'app-tile')}>
+          <span className="tile-icon"><AppIcon app={a} size={size} />{a.update && !updates && <span className="tile-dot update" title={t('badge_update')} />}</span>
+          <span className="tile-name">{a.name}</span>
+          {view === 'installed' && <span className="tile-ver">{a.installed && a.installed.version ? `v${a.installed.version}` : ''}</span>}
+          {view === 'installed' && a.compare && <span className={`tile-cmp cmp-${a.compare.state}`}>{t(`cmp_${a.compare.state}`)}</span>}
+          <JobBar job={a.job} />
+        </div>
+      ))}
+    </div>
+  );
+
+  const tiles = () => (
+    <div className="card-grid" style={{ '--tile': `${size + 206}px` }}>
+      {apps.map((a) => (
+        <div key={a.id} {...item(a, 'app-card')}>
+          <AppIcon app={a} size={size} />
+          <div className="card-main">
+            <div className="card-name ellipsis">{a.name}</div>
+            <div className="card-meta">{updates ? <VersionStep app={a} /> : <><Kind app={a} />{a.version && <span className="muted">v{a.version}</span>}</>}</div>
+            {!updates && <div className="card-path ellipsis">{a.path || '/'}</div>}
+            {updates ? <NextButton app={a} small onAction={onAction} /> : <Badges app={a} short />}
+          </div>
+          {a.settings && a.settings.favorite && <Icon name="star" size={13} className="card-fav" />}
+          <JobBar job={a.job} />
+        </div>
+      ))}
+    </div>
+  );
+
+  const rows = () => (
+    <div className="row-list">
+      {apps.map((a) => (
+        <div key={a.id} {...item(a, 'app-row')}>
+          <AppIcon app={a} size={size} />
+          <div className="row-main">
+            <div className="card-name">{a.name}</div>
+            {updates
+              ? <div className="muted small"><VersionStep app={a} />{changedOn(a) ? ` · ${changedOn(a)}` : ''} · {a.path}</div>
+              : <div className="muted small">{a.kindLabel || a.kind}{a.version ? ` · v${a.version}` : ''} · {a.path || '/'}</div>}
+          </div>
+          {updates ? <span className="pill row-auto">{autoText(a)}</span> : <Badges app={a} short />}
+          <NextButton app={a} onAction={onAction} />
+          <JobBar job={a.job} />
+        </div>
+      ))}
+    </div>
+  );
+
+  // [class, heading, cell]
+  const name = ['c-name', 'col_name', (a) => <><span className="ellipsis">{a.name}</span><JobBar job={a.job} /></>];
+  const have = ['c-ver c-have', 'col_installed', (a) => (a.installed ? (a.installed.version ? `v${a.installed.version}` : '✓') : '')];
+  const repo = ['c-ver', 'col_version', (a) => (a.version ? `v${a.version}` : (a.treeSha || '').slice(0, 7))];
+  const folder = ['c-path', 'col_path', (a) => a.path || '/'];
+  const act = ['c-act', '', (a) => <NextButton app={a} small onAction={onAction} />];
+  const columns = updates
+    ? [name, have, repo, ['c-date', 'col_changed', changedOn], ['c-auto', 'p_auto_update', autoText], folder, act]
+    : [name, ['c-kind', 'col_kind', (a) => <span className="card-meta"><Kind app={a} size={13} /></span>], have, repo, ['c-status', 'col_status', (a) => <Badges app={{ ...a, installed: null }} />], folder, act];
+  const table = () => (
+    <div className="list-wrap">
+      <table className="app-table">
+        <thead><tr><th className="c-icon" style={{ width: size + 16 }} />{columns.map(([cls, label]) => <th key={cls} className={cls}>{label ? t(label) : ''}</th>)}</tr></thead>
+        <tbody>
+          {apps.map((a) => (
+            <tr key={a.id} {...item(a, '')}>
+              <td className="c-icon"><AppIcon app={a} size={size} /></td>
+              {columns.map(([cls, , cell]) => <td key={cls} className={cls}>{cell(a)}</td>)}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+
   return (
-    <div className="view">
+    <div className="view" data-shown={layout}>
       <div className="view-head">
-        <span className="view-title">{title}</span>
+        <span className="view-title" title={hint || undefined}>{title}</span>
         <span className="view-count">{t('c_count', { n: apps.length })}</span>
         <span className="spacer" />
+        <ViewOptions settings={settings} view={view} onSetting={onSetting} />
         {extra}
         <RefreshButton onAction={onAction} refreshing={refreshing} />
       </div>
-      {!apps.length && <div className="view-empty"><Icon name="package" size={40} /><p>{emptyText}</p></div>}
-      {apps.length > 0 && layout === 'grid' && (
-        <div className="card-grid" role="listbox">
-          {apps.map((a) => (
-            <div key={a.id} role="option" aria-selected={selected === a.id} data-app={a.id} tabIndex={0} title={appTooltip(a)}
-              className={`app-card ${selected === a.id ? 'selected' : ''} ${!a.supported ? 'dim' : ''}`}
-              onClick={() => pick(a)} onDoubleClick={() => dbl(a)} onContextMenu={(e) => openMenu(e, a)}
-              onKeyDown={(e) => { if (e.key === 'Enter') dbl(a); }}>
-              <AppIcon app={a} size={44} />
-              <div className="card-main">
-                <div className="card-name ellipsis">{a.name}</div>
-                <div className="card-meta">
-                  <Icon name={KIND_ICON[a.kind] || 'package'} size={12} />
-                  <span>{a.kindLabel || a.kind}</span>
-                  {a.version && <span className="muted">v{a.version}</span>}
-                </div>
-                <div className="card-path ellipsis">{a.path || '/'}</div>
-                <Badges app={a} short />
-              </div>
-              {a.settings && a.settings.favorite && <Icon name="star" size={13} className="card-fav" />}
-              <JobBar job={a.job} />
-            </div>
-          ))}
-        </div>
-      )}
-      {apps.length > 0 && layout === 'list' && (
-        <div className="list-wrap">
-          <table className="app-table">
-            <thead><tr><th className="c-icon" /><th>{t('col_name')}</th><th>{t('col_kind')}</th><th>{t('col_version')}</th><th>{t('col_installed')}</th><th>{t('col_status')}</th><th>{t('col_path')}</th></tr></thead>
-            <tbody>
-              {apps.map((a) => (
-                <tr key={a.id} data-app={a.id} title={appTooltip(a)} className={`${selected === a.id ? 'selected' : ''} ${!a.supported ? 'dim' : ''}`} onClick={() => pick(a)} onDoubleClick={() => dbl(a)} onContextMenu={(e) => openMenu(e, a)}>
-                  <td className="c-icon"><AppIcon app={a} size={22} /></td>
-                  <td className="c-name"><span className="ellipsis">{a.name}</span>{a.job && <JobBar job={a.job} />}</td>
-                  <td className="c-kind"><Icon name={KIND_ICON[a.kind] || 'package'} size={13} /> {a.kindLabel || a.kind}</td>
-                  <td className="c-ver">{a.version ? `v${a.version}` : ''}</td>
-                  <td className="c-ver">{a.installed ? (a.installed.version ? `v${a.installed.version}` : '✓') : ''}</td>
-                  <td className="c-status"><Badges app={{ ...a, installed: null }} /></td>
-                  <td className="c-path ellipsis">{a.path || '/'}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-      {menuEl}
-    </div>
-  );
-}
-
-export function Installed({ apps, selected, onAction, menuFor, tileSize = 100, refreshing }) {
-  useLanguage();
-  const [openMenu, menuEl] = useMenu(menuFor, onAction);
-  return (
-    <div className="view">
-      <div className="view-head">
-        <span className="view-title">{t('v_installed')}</span>
-        <span className="view-count">{t('c_count', { n: apps.length })}</span>
-        <span className="spacer" />
-        <span className="muted small">{t('installed_hint')}</span>
-        <RefreshButton onAction={onAction} refreshing={refreshing} />
-      </div>
-      {!apps.length && <div className="view-empty"><Icon name="installed" size={40} /><p>{t('installed_empty')}</p></div>}
-      <div className="tile-grid" style={{ '--tile': `${tileSize}px` }}>
-        {apps.map((a) => (
-          <div key={a.id} data-app={a.id} tabIndex={0} title={appTooltip(a)}
-            className={`app-tile ${selected === a.id ? 'selected' : ''}`}
-            onClick={() => onAction({ id: 'select', app: a })} onDoubleClick={() => onAction({ id: 'launch', app: a })} onContextMenu={(e) => openMenu(e, a)}
-            onKeyDown={(e) => { if (e.key === 'Enter') onAction({ id: 'launch', app: a }); }}>
-            <span className="tile-icon"><AppIcon app={a} size={Math.round(tileSize * 0.52)} />{a.update && <span className="tile-dot update" title={t('badge_update')} />}</span>
-            <span className="tile-name">{a.name}</span>
-            <span className="tile-ver">{a.installed && a.installed.version ? `v${a.installed.version}` : ''}</span>
-            {a.compare && <span className={`tile-cmp cmp-${a.compare.state}`}>{t(`cmp_${a.compare.state}`)}</span>}
-            <JobBar job={a.job} />
-          </div>
-        ))}
-      </div>
-      {menuEl}
-    </div>
-  );
-}
-
-export function Updates({ apps, selected, onAction, menuFor, refreshing }) {
-  useLanguage();
-  const [openMenu, menuEl] = useMenu(menuFor, onAction);
-  return (
-    <div className="view">
-      <div className="view-head">
-        <span className="view-title">{t('v_updates')}</span>
-        <span className="view-count">{t('c_count', { n: apps.length })}</span>
-        <span className="spacer" />
-        {apps.length > 0 && <button className="btn primary small-btn" onClick={() => onAction('updateAll')}><Icon name="update" size={14} />{t('update_all')}</button>}
-        <RefreshButton onAction={onAction} refreshing={refreshing} />
-      </div>
-      {!apps.length && <div className="view-empty"><Icon name="check" size={40} /><p>{t('updates_empty')}</p></div>}
-      <div className="update-list">
-        {apps.map((a) => (
-          <div key={a.id} data-app={a.id} title={appTooltip(a)} className={`update-row ${selected === a.id ? 'selected' : ''}`} onClick={() => onAction({ id: 'select', app: a })} onContextMenu={(e) => openMenu(e, a)}>
-            <AppIcon app={a} size={36} />
-            <div className="update-main">
-              <div className="card-name">{a.name}</div>
-              <div className="muted small">
-                {a.installed && a.installed.version ? `v${a.installed.version}` : '—'} → {a.version ? `v${a.version}` : (a.treeSha || '').slice(0, 7)}
-                {a.changedAt ? ` · ${ago(a.changedAt)}` : ''} · {a.path}
-              </div>
-              <JobBar job={a.job} />
-            </div>
-            <span className="pill">{a.settings.autoUpdate === 'auto' ? t('au_auto') : a.settings.autoUpdate === 'off' ? t('au_off') : t('au_notify')}</span>
-            <button className="btn primary" disabled={!!a.job || !a.supported} onClick={(e) => { e.stopPropagation(); onAction({ id: 'update', app: a }); }}><Icon name="update" size={14} /> {t('update')}</button>
-          </div>
-        ))}
-      </div>
+      {!apps.length ? <div className="view-empty"><Icon name={emptyIcon} size={40} /><p>{emptyText}</p></div> : { icons, tiles, list: rows, details: table }[layout]()}
       {menuEl}
     </div>
   );

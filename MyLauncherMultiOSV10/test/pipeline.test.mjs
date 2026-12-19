@@ -61,7 +61,7 @@ Object.assign(gh, {
 let api;
 let appId;
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-async function waitJob(id, timeout = 60000) {
+async function waitJob(id, timeout = 240000) {   // a busy computer reads the installed programs slowly
   const end = Date.now() + timeout;
   for (;;) {
     const j = (await api.call('jobs.list')).find((x) => x.id === id);

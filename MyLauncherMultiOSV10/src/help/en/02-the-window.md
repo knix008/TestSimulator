@@ -1,6 +1,6 @@
 # The window
 
-From top to bottom: **menu bar → toolbar → left panel · list · properties panel → jobs panel → status bar**.
+From top to bottom: **menu bar → toolbar → left panel · centre (the list, the jobs panel under it) · properties panel → status bar**.
 
 ![The parts of the window](images/main-window.png)
 *Figure: the MyLauncher window*
@@ -9,18 +9,20 @@ From top to bottom: **menu bar → toolbar → left panel · list · properties 
 
 The window has no OS title bar: the top row is the title bar. Drag the name or an empty part to move the window; double-click an empty part to maximise it. **Start** (the house) shows the start screen.
 
+**Pointing at a menu opens it**; it closes when the pointer leaves. A click keeps it open.
+
 | Menu | Contains |
 |---|---|
 | File | Add repository, refresh, mark new programs as seen, settings, build tools, exit |
 | Edit | Undo, redo (program settings) |
 | Program | Install · update · build · run · uninstall · cancel of the chosen program, folders, favourite · hide |
-| View | The views, grid / list, toolbar · status bar · panels, programs for other OSes · hidden ones |
+| View | The views, how they are shown (large icons · tiles · list · details), toolbar · status bar · panels, programs for other OSes · hidden ones |
 | Help | User's guide (<kbd>F1</kbd>), GitHub, about |
 
 ![The Program menu](images/menu-app.png)
 *Figure: the Program menu*
 
-The three panel buttons at the right fold the left, right and bottom panels; then minimise · maximise · close.
+The three panel buttons at the right fold the left, bottom and right panels, in that order; then minimise · maximise · close.
 
 ## Toolbar
 
@@ -32,7 +34,7 @@ The three panel buttons at the right fold the left, right and bottom panels; the
 | Build | Build without installing |
 | Run · Uninstall · Cancel | Run or uninstall the installed program, cancel the running job |
 | Undo · Redo | Program settings |
-| Search · kind · sort · grid/list | Filter and lay out the list |
+| Search · kind · sort · how it is shown | Filter and lay out the list |
 | Theme · language · settings · about | At the right end |
 
 In a narrower window the labels of the less used buttons go first, then all of them; the icons always stay.
@@ -48,17 +50,28 @@ At the top the **views**: All programs · New programs · Installed · Updates �
 
 ## The list
 
-The programs of the view as cards (grid) or a table (list): icon, name, kind (Tauri · Electron · .NET …), repository version, folder and badges (new · installed · update · running · failed · not for this OS).
+The programs of the view with their icon, name, kind (Tauri · Electron · .NET …), version, folder and badges (new · installed · update · running · failed · not for this OS).
 
-![List view](images/catalog-list.png)
-*Figure: the list view*
+The title row of **every view** has four ways to show them and a size slider.
+
+| Way | Shows |
+|---|---|
+| Large icons | Icon and name, 48 to 256 px |
+| Tiles | Name, kind, version, folder and badges beside the icon |
+| List | One per row, with a button for the next step (install · update · run) |
+| Details | A table: installed version, repository version, status, folder |
+
+The slider or the − / + at its ends change the icon size. Each view remembers its own way, and each way its own size.
+
+![Details](images/catalog-list.png)
+*Figure: details*
 
 - A click picks a program (shown in the properties panel); an installed one **runs with a double-click**.
 - A right-click opens the Program menu.
 
 ## Properties and jobs panels
 
-The **properties panel** at the right is the chosen program's state and settings — [Install · build · run](04-install-build-run.md). The **jobs panel** at the bottom shows the jobs and their live log — [Progress window and jobs](05-progress-and-jobs.md). Both fold from their header or from the panel buttons on the menu bar.
+The **properties panel** at the right is the chosen program's state and settings — [Install · build · run](04-install-build-run.md). The **jobs panel** under the list, between the two side panels, shows the jobs and their live log — [Progress window and jobs](05-progress-and-jobs.md). Both fold from their header or from the panel buttons on the menu bar.
 
 ## Status bar
 

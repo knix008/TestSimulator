@@ -14,6 +14,7 @@
 // the installer / program appears afterwards.
 'use strict';
 
+const crypto = require('crypto');
 const path = require('path');
 
 const MAX_DEPTH = 3;
@@ -46,6 +47,19 @@ const ICONS = [
   'assets/icon.svg', 'public/icon.svg', 'src-tauri/icons/128x128.png', 'src-tauri/icons/icon.png', 'build/icons/png/128x128.png',
   'assets/icon.png', 'build/icon.png', 'icon.png', 'icon.svg', 'resources/icon.png', 'Resources/icon.png', 'src/assets/icon.png', 'app.ico', 'icon.ico', 'Assets/icon.ico', 'assets/icon.ico',
 ];
+
+// What lies in a project folder without being part of the program: its documents, tutorial videos, tests and
+// their results. A commit that only touches these is no update of the program.
+const BESIDE_DIR = /^(docs?|tests?|__tests__|e2e|specs?|test-results|coverage|screenshots?|\.github|\.vscode|\.idea)$/i;
+const BESIDE_FILE = /(\.(md|markdown|mp4|webm|mov|log)|^\.(gitignore|gitattributes|editorconfig|prettierrc.*|eslintrc.*)|^test\.(cmd|sh|ps1|bat))$/i;
+
+/** The parts of a project folder that make the program, and one hash over them: { parts: [names], codeSha }. */
+function programParts(list) {
+  let own = list.filter((c) => !(c.dir ? BESIDE_DIR : BESIDE_FILE).test(c.name));
+  if (!own.length) own = list;
+  own.sort((a, b) => (a.dir === b.dir ? (a.name < b.name ? -1 : 1) : a.dir ? -1 : 1));
+  return { parts: own.map((c) => c.name), codeSha: crypto.createHash('sha1').update(own.map((c) => `${c.name} ${c.sha}`).join('\n')).digest('hex') };
+}
 
 /**
  * entries: GitHub tree entries [{ path, type, sha }]. Returns
@@ -99,6 +113,13 @@ function discoverProjects(entries) {
     }
     chosen.push(dir);
   }
+  const children = new Map();   // folder → what lies directly in it
+  for (const e of entries) {
+    const at = e.path.lastIndexOf('/');
+    const dir = at < 0 ? '' : e.path.slice(0, at);
+    if (!children.has(dir)) children.set(dir, []);
+    children.get(dir).push({ name: e.path.slice(at + 1), dir: e.type === 'tree', sha: e.sha });
+  }
   const files = new Set(blobs.map((e) => e.path));
   const blobSha = new Map(blobs.map((e) => [e.path, e.sha]));
   return chosen.map((dir) => {
@@ -112,6 +133,7 @@ function discoverProjects(entries) {
       kind,
       markers: rec.markers,
       treeSha: dir ? trees.get(dir) || '' : '',
+      ...programParts(children.get(dir) || []),
       icon: iconRel ? { path: pre + iconRel, sha: blobSha.get(pre + iconRel) } : null,
       hasLock: has('package-lock.json'),
       hasYarnLock: has('yarn.lock'),

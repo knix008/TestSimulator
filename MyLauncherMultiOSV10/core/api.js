@@ -78,8 +78,8 @@ function createApi({ name = 'web', version = '', buildInfo = null, configDir, de
     'jobs.cancel': async ({ id }) => jobs.cancel(id),
     'jobs.clear': async () => jobs.clearFinished(),
 
-    'tools.list': async ({ refresh } = {}) => tools.list({ refresh: !!refresh }),
-    'tools.install': async ({ id }) => manager.installToolJob(id),
+    'tools.list': async ({ refresh } = {}) => tools.listAsync({ refresh: !!refresh }),
+    'tools.install': async ({ id, reinstall }) => manager.installToolJob(id, { reinstall: !!reinstall }),
     'tools.remove': async ({ id }) => { const r = tools.remove(id); events.emit('tools', {}); return r; },
     'tools.usage': async () => tools.usage(),
 

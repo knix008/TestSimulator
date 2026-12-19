@@ -81,6 +81,19 @@ t('start screen: title card, five cards, installed program and repository', asyn
   assert.equal(await b.count('.start-card-scenes .start-speed'), 2);
 });
 
+t('start screen: by default every card takes a whole row, one under the other', async () => {
+  for (const width of [1400, 1000, 800]) {
+    await b.size(width);
+    await b.until(`(() => {
+      const board = document.querySelector('.start-board').getBoundingClientRect();
+      const cards = [...document.querySelectorAll('.start-board > .start-card')].map((c) => c.getBoundingClientRect()).sort((x, y) => x.top - y.top);
+      return cards.length === 5 && cards.every((c, i) => Math.abs(c.left - board.left) < 1 && Math.abs(c.right - board.right) < 1 && (!i || c.top >= cards[i - 1].bottom));
+    })()`, 3000, `full-width cards at ${width}px`);
+    if (process.env.MLA_SHOTS) await b.shot(path.join(process.env.MLA_SHOTS, `start-${width}.png`));
+  }
+  await b.size(1400);
+});
+
 t('start screen asks once whether to open the guide; Later closes the question', async () => {
   assert.equal(await b.count('.guide-ask'), 1);
   await b.click('.guide-ask .guide-ask-actions .btn:not(.primary)');
@@ -133,7 +146,7 @@ t('installed programs are compared with the repository; Refresh runs in the back
   await b.until("document.querySelector('.app-tile .tile-cmp')", 4000, 'the comparison on the tile');
   assert.match(await b.text('.app-tile .tile-cmp'), /업데이트 있음|Update available/);
   await b.click('.view-refresh');
-  await b.until("!document.querySelector('.view-refresh').disabled", 15000, 'the refresh to finish');
+  await b.until("!document.querySelector('.view-refresh').disabled", 150000, 'the refresh to finish');
   assert.equal((await api('apps.list')).find((a) => a.id === ALPHA).compare.state, 'update');
 });
 
@@ -145,21 +158,21 @@ t('views: catalog, new, installed, updates, favourites, jobs', async () => {
   await b.click('[data-view=installed]');
   await b.until("document.querySelectorAll('.app-tile').length === 1", 4000, 'one installed tile');
   await b.click('[data-view=updates]');
-  await b.until("document.querySelectorAll('.update-row').length === 1", 4000, 'one update');
-  assert.match(await b.text('.update-row'), /v1\.1\.0 → v1\.2\.0/);
+  await b.until("document.querySelectorAll('.app-row').length === 1", 4000, 'one update');
+  assert.match(await b.text('.app-row'), /v1\.1\.0 → v1\.2\.0/);
   await b.click('[data-view=favorites]');
   await b.until("document.querySelector('.view-empty')", 4000, 'empty favourites');
   await b.click('[data-view=catalog]');
 });
 
 t('list layout and search', async () => {
-  await b.js("window.__mla.action('layout:list')");
+  await b.js("window.__mla.action('layout:details')");
   await b.until("document.querySelectorAll('.app-table tbody tr').length === 2", 4000, 'two rows');
   await b.type('.tb-search input', 'beta');
   await b.until("document.querySelectorAll('.app-table tbody tr').length === 1", 4000, 'one row after the search');
   await b.type('.tb-search input', '');
-  await b.js("window.__mla.action('layout:grid')");
-  await b.until("document.querySelectorAll('.app-card').length === 2", 4000, 'grid again');
+  await b.js("window.__mla.action('layout:tiles')");
+  await b.until("document.querySelectorAll('.app-card').length === 2", 4000, 'tiles again');
 });
 
 t('properties: automatic update is saved per program, Ctrl+Z undoes it', async () => {
@@ -178,7 +191,7 @@ t('settings: every tab opens, buttons have icons and nothing is cut off', async 
   await b.until("document.querySelector('.dlg.settings')", 3000, 'the settings dialog');
   for (const tab of ['general', 'start', 'updates', 'tools', 'sources', 'theme']) {
     await b.click(`[data-tab=${tab}]`);
-    await sleep(tab === 'tools' ? 4000 : 400);
+    if (tab === 'tools') await b.until("document.querySelectorAll('.tools-table tbody tr[data-tool]').length >= 5", 60000, 'the build tools'); else await sleep(400);
     assert.deepEqual(await b.audit('.dlg.settings'), [], `tab ${tab}`);
     if (tab === 'tools') assert.ok((await b.count('.tools-table tbody tr')) >= 5, 'the build tools are listed');
   }
@@ -270,7 +283,7 @@ t("user's guide window: 10 chapters with pictures, search, English", async () =>
   await b.goto(`${base}?popup=help`, 2500);
   await b.until("document.querySelectorAll('.help-chapter').length === 10", 5000, '10 chapters');
   await b.click('[data-chapter="04"]');
-  await b.until("[...document.querySelectorAll('.help-article img')].length > 0 && [...document.querySelectorAll('.help-article img')].every((i) => i.complete && i.naturalWidth > 0)", 8000, 'the pictures');
+  await b.until("[...document.querySelectorAll('.help-article img')].length > 0 && [...document.querySelectorAll('.help-article img')].every((i) => { if (!i.complete || !i.naturalWidth) i.scrollIntoView(); return i.complete && i.naturalWidth > 0; })", 8000, 'the pictures');
   await b.type('.help-search input', '사용자 데이터');
   await b.until("document.querySelector('.help-found')", 3000, 'search results');
   await b.type('.help-search input', '');

@@ -31,7 +31,12 @@ Building needs tools. MyLauncher **downloads and installs the missing ones itsel
 
 ## Managing
 
-- **Install / Reinstall**: the download shows its size and percentage in the progress window.
+- **Install**: installs a missing tool; the download shows its size and percentage in the progress window. **Install missing** installs every one that is missing.
+- **Reinstall**: for a tool that does not work.
+  - A *MyLauncher* tool is downloaded again and replaced. When that fails or is cancelled, the previous one comes back.
+  - A *System* tool MyLauncher can download itself (Node.js · Rust · Go …) stays as it is; a copy goes into the tools folder.
+  - The others (Visual C++ Build Tools · WebView2 · Linux packages · macOS Command Line Tools) are reinstalled (repaired) by their installer or the package manager.
+- **Reinstall all**: after one question, one after another. System tools you installed yourself (Node.js, Go …) are left out.
 - **Delete**: removes only what MyLauncher downloaded; system tools are left alone.
 - **Check again**: after installing a tool elsewhere. On Windows the PATH an installer changed is read again too.
 - **Download and install missing build tools automatically**: on, the first step of a build installs what is missing; off, the build stops and names them.
