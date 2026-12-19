@@ -6,10 +6,13 @@
 //! merges, column widths, row heights, hidden rows and columns, outline levels,
 //! frozen panes, zoom, gridlines, and sheet / workbook protection; `feat` adds defined names,
 //! the auto-filter, conditional formats, data validation, hyperlinks, tab colours and the
-//! actions a protected sheet allows, and `xls_draw` pictures, notes and chart pictures.
+//! actions a protected sheet allows; `xls_draw` the objects over the cells; `shapes` shapes and
+//! pictures; `controls` form controls; `chart` the charts;
+//! `cf12` colour scales, data bars and icon sets; `pivot` the pivot tables and their caches. What the format has no
+//! records for goes into a stream of its own (`xls_extras`).
 
 use super::xls_cfb::{self, Stream};
-use super::xls_draw::ChartForm;
+use super::xls_draw::{hold_of, Area, ChartForm, Object, Place, Plan};
 use crate::addr::Rect;
 use crate::formula::{BinOp, CRef, Expr, RefExpr};
 use crate::model::{BorderSide, Sheet, Style, Styles};
@@ -18,6 +21,8 @@ use crate::workbook::Workbook;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 mod cf12;
+pub(crate) mod controls;
+pub(crate) mod shapes;
 pub(crate) mod chart;
 mod chart_records;
 mod feat;
@@ -666,6 +671,13 @@ impl Enc<'_> {
                     w16(&mut self.out, idx);
                 }
             }
+            // A name in the formula of a pivot table (see pivot/calc.rs): its place in the list after the formula.
+            Expr::Name(n) if self.defined.is_empty() && n.to_lowercase().starts_with("pvx_") => {
+                let i: u32 = n[4..].trim_end_matches('_').parse().ok()?;
+                w8(&mut self.out, 0x18);
+                w8(&mut self.out, 0x1D);
+                w32(&mut self.out, i);
+            }
             Expr::Name(n) => {
                 let i = self.defined.iter().position(|d| d.eq_ignore_ascii_case(n))?;
                 w8(&mut self.out, 0x23 | if in_args { 0x20 } else { 0x40 });
@@ -1055,11 +1067,17 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
 }
 
 /// Writes the workbook; `charts` holds pictures of charts made by the page, used for the kinds the format lacks.
+pub fn write_with(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Result<Vec<u8>, String> {
+    write_drawn(wb, charts, &[])
+}
+
+/// The same with the pictures the page drew of the linked ranges (`cameras`), by sheet and id.
 ///
 /// The compound file holds the workbook stream, the pivot caches, the document properties and, when the workbook
 /// has parts the format cannot say, a stream of our own with those parts (see `xls_extras`).
-pub fn write_with(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Result<Vec<u8>, String> {
+pub fn write_drawn(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[super::xls_draw::ChartPicture]) -> Result<Vec<u8>, String> {
     let threads = super::ods_extras::with_thread_notes(wb);
+    let threads = crate::shapes::float_cell_pictures(threads.as_deref().unwrap_or(&wb.doc.sheets)).or(threads);
     let book = if threads.is_some() || wb.doc.sheets.iter().any(|s| !s.tables.is_empty()) {
         // Tables become plain ranges with their look and an auto-filter, threaded comments also notes.
         let mut flat = Workbook::from_doc(wb.doc.clone(), wb.styles.clone(), &wb.lang);
@@ -1067,9 +1085,9 @@ pub fn write_with(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Re
             flat.doc.sheets = sheets;
         }
         crate::tables::flatten_for_export(&mut flat);
-        biff(&flat, charts)?
+        biff(&flat, charts, cameras)?
     } else {
-        biff(wb, charts)?
+        biff(wb, charts, cameras)?
     };
     let mut streams = vec![Stream::root("Workbook", &book.stream)];
     let caches = book.caches.streams();
@@ -1114,7 +1132,39 @@ fn chart_forms<'a>(wb: &Workbook, charts: &'a [super::xls_draw::ChartPicture], t
     out
 }
 
-fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Result<Book, String> {
+/// The objects over the cells of every sheet, in the order they are drawn: pictures and shapes, charts, linked
+/// pictures, form controls, notes.
+fn drawings(wb: &Workbook, forms: Vec<Vec<ChartForm>>, cameras: &[super::xls_draw::ChartPicture], fx: &feat::Fx, tables: &mut StyleTables, ext: &mut Externs, pal: &mut Palette) -> Plan {
+    let mut cx = shapes::Cx { wb, fx, tables, ext, pal, plan: Plan::default(), last: 0 };
+    for (si, (sheet, forms)) in wb.doc.sheets.iter().zip(forms).enumerate() {
+        cx.last = 0;
+        let mut list = cx.shapes(si);
+        for (c, form) in sheet.charts.iter().zip(forms) {
+            let anchor = c.extra.get("anchor").and_then(|a| a.as_str()).filter(|a| *a != "twoCell").unwrap_or("");
+            let place = Place::Cells(Area { x: c.x, y: c.y, w: c.w, h: c.h }, hold_of(anchor));
+            let mut o = match form {
+                ChartForm::Records(r) => Object::chart(r, cx.id(), place),
+                ChartForm::Picture(src) => match cx.plan.picture(src) {
+                    Some(pib) => Object::picture(pib, cx.id(), place),
+                    None => continue,
+                },
+                ChartForm::Nothing => continue,
+            };
+            o.props.text(0x0381, c.extra.get("alt").and_then(|a| a.as_str()).unwrap_or(""));
+            list.push(o);
+        }
+        for cam in &sheet.misc.cameras {
+            let src = cameras.iter().find(|p| p.0 == si && p.1 == cam.id);
+            list.extend(src.and_then(|p| cx.camera(cam, &p.2)));
+        }
+        list.extend(cx.controls(si));
+        let next = cx.id();
+        cx.plan.sheet(sheet, list, next);
+    }
+    cx.plan
+}
+
+fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[super::xls_draw::ChartPicture]) -> Result<Book, String> {
     let doc = &wb.doc;
     if doc.sheets.is_empty() {
         return Err("no sheets".into());
@@ -1127,8 +1177,8 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Result<Book,
     let defined: Vec<String> = doc.names.iter().map(|n| n.name.clone()).collect();
     let tab_colors: Vec<Option<u16>> = doc.sheets.iter().map(|s| s.color.as_deref().and_then(|c| pal.index(c))).collect();
     let forms = chart_forms(wb, charts, &mut tables, &mut ext, &mut pal);
-    let plan = super::xls_draw::plan(doc, &forms);
-    let caches = pivot::caches(doc, &wb.styles);
+    let plan = drawings(wb, forms, cameras, &feat::Fx { names: &names, defined: &defined }, &mut tables, &mut ext, &mut pal);
+    let caches = pivot::caches(doc, &wb.styles, &mut tables.formats);
     let ko = wb.lang == "ko";
     let sheet_streams: Vec<Vec<u8>> = doc
         .sheets

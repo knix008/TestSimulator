@@ -684,14 +684,33 @@ export class PdfEditor {
     this.ctx.refresh(this, 'selection');
   }
 
-  /** Signs with a certificate (pdf.sign args); the signed file is an addition to the old one. */
-  async sign(args) {
+  /**
+   * Signs with a certificate (pdf.sign args); the signed file is an addition to the old one.
+   * fetchStamp(request): gets a time stamp in the web build; finish(id): adds to the signed file.
+   */
+  async sign(args, { fetchStamp, finish } = {}) {
     const before = await this.ctx.core('pdf.bytes', { id: this.doc.id });
-    const doc = await this.ctx.core('pdf.sign', { id: this.doc.id, time: Math.floor(Date.now() / 1000), tzOffset: -new Date().getTimezoneOffset(), seed: randomB64(), ...args });
+    const request = { id: this.doc.id, time: Math.floor(Date.now() / 1000), tzOffset: -new Date().getTimezoneOffset(), seed: randomB64(), ...args };
+    // The web build asks the time-stamp server itself: the core says what to send, then signs with the answer.
+    const ask = request.timestampAsk ? await this.ctx.core('pdf.sign', request) : null;
+    let doc = ask ? await this.ctx.core('pdf.sign', { ...request, timestampAsk: undefined, timestampReply: await fetchStamp(ask.timestampRequest) }) : await this.ctx.core('pdf.sign', request);
+    // The certificates and their status go into the file too, when there are any to keep.
+    if (finish) doc = (await finish(this.doc.id).catch(() => null))?.doc ?? doc;
     this.undoStack.push({ label: 'sign', bytes: before });
     this.redoStack = [];
     this.afterChange(doc, null);
     return doc;
+  }
+
+  /** Adds what the signatures' checks rest on to the file, so that they can be checked later without a network. */
+  async keepValidation(add) {
+    const before = await this.ctx.core('pdf.bytes', { id: this.doc.id });
+    const out = await add(this.doc.id);
+    if (!out.added) return 0;
+    this.undoStack.push({ label: 'ltv', bytes: before });
+    this.redoStack = [];
+    this.afterChange(out.doc, null);
+    return out.added;
   }
 
   /** Text recognition on `pages`: an invisible text layer where a page is only a picture. */

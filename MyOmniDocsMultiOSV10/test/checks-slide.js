@@ -466,7 +466,7 @@ export default function checks(h) {
       await drag(e, [100, 300], [400, 300]);
       const line = sel();
       expect(line?.type === 'line' && line.arrow?.head === 'triangle', () => JSON.stringify(line));
-      expect(e.canvas.querySelector(`.sp-el[data-id="${line.id}"] line[marker-end]`), 'no arrowhead drawn');
+      expect(e.canvas.querySelector(`.sp-el[data-id="${line.id}"] [marker-end]`), 'no arrowhead drawn');
     }],
     ['slide', 'sl.picture', 'puts the chosen picture on the slide', async () => {
       const e = await deck();

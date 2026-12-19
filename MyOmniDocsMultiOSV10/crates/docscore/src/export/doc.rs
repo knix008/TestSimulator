@@ -32,6 +32,8 @@ pub mod sprm {
     pub const C_FBOLD: u16 = 0x0835;
     pub const C_FITALIC: u16 = 0x0836;
     pub const C_FSTRIKE: u16 = 0x0837;
+    pub const C_FOUTLINE: u16 = 0x0838;
+    pub const C_FSHADOW: u16 = 0x0839;
     pub const C_FSMALLCAPS: u16 = 0x083A;
     pub const C_FCAPS: u16 = 0x083B;
     pub const C_KUL: u16 = 0x2A3E;
@@ -88,6 +90,7 @@ pub mod sprm {
     pub const S_DYA_HDR_BOTTOM: u16 = 0xB018;
     pub const S_PGN_START97: u16 = 0x501C;
     pub const S_BORIENTATION: u16 = 0x301D;
+    pub const S_TEXT_FLOW: u16 = 0x5033;
     pub const S_XA_PAGE: u16 = 0xB01F;
     pub const S_YA_PAGE: u16 = 0xB020;
     pub const S_DXA_LEFT: u16 = 0xB021;
@@ -341,6 +344,15 @@ impl Writer<'_> {
         if m.strike {
             g.b(sprm::C_FSTRIKE, 1);
         }
+        if !m.effect.is_empty() {
+            let effect = crate::effects::Effect::parse(&m.effect);
+            if effect.outline.is_some() {
+                g.b(sprm::C_FOUTLINE, 1);
+            }
+            if effect.shadow.is_some() {
+                g.b(sprm::C_FSHADOW, 1);
+            }
+        }
         if m.small_caps {
             g.b(sprm::C_FSMALLCAPS, 1);
         }
@@ -436,6 +448,9 @@ impl Writer<'_> {
             // A multiple of single lines: 240 is one line.
             let line = (v / 1.15 * 240.0 * 1.15).round().clamp(60.0, 3000.0) as u16;
             g.d(sprm::P_DYA_LINE, u32::from(line) | (1 << 16));
+        } else if let Some(v) = crate::pagestyle::exact_line(&self.doc.page).filter(|_| p.space_before == Some(0.0)) {
+            // An exact height: negative twips.
+            g.d(sprm::P_DYA_LINE, u32::from(-twips(v) as u16));
         }
         if p.keep_with_next || p.heading_level().is_some() {
             g.b(sprm::P_FKEEP_FOLLOW, 1);
@@ -884,6 +899,9 @@ fn sepx(page: &PageSetup, doc: &Document, section_index: usize) -> Vec<u8> {
     g.w(sprm::S_XA_PAGE, mm_twips(page.width)).w(sprm::S_YA_PAGE, mm_twips(page.height));
     if page.landscape() {
         g.b(sprm::S_BORIENTATION, 2);
+    }
+    if page.vertical {
+        g.w(sprm::S_TEXT_FLOW, 1);
     }
     g.w(sprm::S_DXA_LEFT, mm_twips(page.margin_left)).w(sprm::S_DXA_RIGHT, mm_twips(page.margin_right));
     g.w(sprm::S_DYA_TOP, mm_twips(page.margin_top)).w(sprm::S_DYA_BOTTOM, mm_twips(page.margin_bottom));

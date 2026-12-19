@@ -34,7 +34,7 @@ pub fn boxes(page: &PageSetup) -> Option<Boxes> {
 pub fn css(page: &PageSetup) -> String {
     let mut out = String::new();
     if page.vertical {
-        out.push_str("body { writing-mode: vertical-rl; text-orientation: mixed; max-width: none; } p { margin: 0; margin-block-end: 8pt; } .tcy { text-combine-upright: all; } img { max-height: 100%; } ");
+        out.push_str("body { writing-mode: vertical-rl; text-orientation: mixed; max-width: none; } p { margin: 0; margin-block-end: 8pt; } li > p, td > p, th > p { margin-block: 0; } .tcy { text-combine-upright: all; } img:not([data-wrap=\"behind\"], [data-wrap=\"front\"]) { max-height: 100%; } ");
     }
     if let Some(b) = boxes(page) {
         let every = ":is(p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, dt, dd, div)";
@@ -84,6 +84,49 @@ fn logical_margins(html: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// A style sheet's margins (and list indents) in the direction of the writing; the page's own (body, html) stay.
+pub fn logical_sheet(css: &str) -> String {
+    let mut out = String::with_capacity(css.len() + 256);
+    let mut rest = css;
+    while let Some(open) = rest.find('{') {
+        let close = rest[open..].find('}').map_or(rest.len(), |at| open + at);
+        let inner = &rest[open + 1..close];
+        let selector = rest[..open].rsplit(['}', '{', ';']).next().unwrap_or_default().trim();
+        // (A rule that holds rules, or the page's own.)
+        if inner.contains('{') || ["body", "html"].contains(&selector) {
+            let to = if inner.contains('{') { open + 1 } else { close };
+            out.push_str(&rest[..to]);
+            rest = &rest[to..];
+            continue;
+        }
+        out.push_str(&rest[..=open]);
+        out.push_str(&inner.split(';').map(logical_declaration).collect::<Vec<_>>().join(";"));
+        rest = &rest[close..];
+    }
+    out.push_str(rest);
+    out
+}
+
+fn logical_declaration(text: &str) -> String {
+    let Some((name, value)) = text.split_once(':') else { return text.to_string() };
+    let side = match name.trim() {
+        "margin" if !value.contains('(') && !value.contains('!') => {
+            let v: Vec<&str> = value.split_whitespace().collect();
+            let Some(&top) = v.first() else { return text.to_string() };
+            let right = v.get(1).copied().unwrap_or(top);
+            return format!(" margin-block: {top} {}; margin-inline: {} {right}", v.get(2).unwrap_or(&top), v.get(3).unwrap_or(&right));
+        }
+        "margin-top" => "margin-block-start",
+        "margin-bottom" => "margin-block-end",
+        "margin-left" => "margin-inline-start",
+        "margin-right" => "margin-inline-end",
+        "padding-left" => "padding-inline-start",
+        "padding-right" => "padding-inline-end",
+        _ => return text.to_string(),
+    };
+    format!(" {side}:{value}")
 }
 
 /// Where the tag at the start of `text` ends (quoted values may hold ">").
@@ -377,6 +420,10 @@ pub fn restore(doc: &mut Document) {
         p.space_before = None;
         p.space_after = None;
         p.line_height = None;
+        if p.x.line().is_some_and(|(exact, pt)| exact && (pt - b.pitch).abs() < 0.6) {
+            p.x.line_rule.clear();
+            p.x.line_pt = 0.0;
+        }
         if near(p.indent_first, b.along) {
             p.indent_first = 0.0;
         }
@@ -420,6 +467,10 @@ mod tests {
         let page = PageSetup { vertical: true, ..PageSetup::a4() };
         assert_eq!(body(&page, "<p style=\"margin-left:3pt;\">a > b</p>".into()), "<p style=\"margin-inline-start:3pt;\">a > b</p>");
         assert!(css(&page).contains("vertical-rl"));
+        assert_eq!(
+            logical_sheet("body { margin: 0 auto; } .q { margin: 10pt 36pt; text-align: center; } @media print { hr { margin: 0; } } ul { margin: 0 0 8pt; padding-left: 24pt }"),
+            "body { margin: 0 auto; } .q { margin-block: 10pt 10pt; margin-inline: 36pt 36pt; text-align: center; } @media print { hr { margin-block: 0 0; margin-inline: 0 0; } } ul { margin-block: 0 8pt; margin-inline: 0 0; padding-inline-start: 24pt }"
+        );
         assert_eq!(read_meta("myomnidocs-page", &serde_json::to_string(&page).unwrap()), Some(page));
     }
 

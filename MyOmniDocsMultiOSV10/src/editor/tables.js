@@ -2,6 +2,7 @@
 // shading, header rows and sorting. Everything works on the table that holds the caret, through a
 // grid that knows which cell covers which slot (merged cells cover several).
 import { selectionRange } from './format.js';
+import { tableStyle } from './tablestyles.js';
 import { setTablePlacement, tablePlacementOf } from './placement.js';
 
 export const TABLE_STYLES = ['plain', 'grid', 'striped', 'header', 'dark', 'colorful', 'minimal'];
@@ -311,6 +312,8 @@ export function setTableStyle(root, style) {
   const at = caretCell(root);
   if (!at) return false;
   at.table.dataset.style = style;
+  const borders = tableStyle(style)?.borders;
+  if (borders) { at.table.dataset.borders = borders; at.table.className = borders; }
   return true;
 }
 

@@ -374,7 +374,7 @@ export default function checks(h) {
       const image = await until(() => e.sheet.images?.[0], 4000, 'the picture');
       expect(image.w === 40 && image.h === 30 && image.src.startsWith('data:image/png'), () => JSON.stringify({ ...image, src: image.src.slice(0, 30) }));
       expect(Math.abs(image.x - e.geo.x(1)) < 2 && Math.abs(image.y - e.geo.y(1)) < 2, () => `at ${image.x},${image.y}`);
-      await until(() => e.el.querySelector('.sheet-image img, .sheet-image'), 3000, 'the picture shown');
+      await until(() => e.el.querySelector('.sp-image img'), 3000, 'the picture shown');
       // A picture pasted from the clipboard goes in the same way.
       pick('D6');
       const data = new DataTransfer();
@@ -976,7 +976,32 @@ export default function checks(h) {
       }
     }],
 
-    ['sheet', 'save', 'keeps notes, links, rules, validation and charts (as pictures) in .xls', async () => {
+    ['sheet', 'save', 'keeps shapes, form controls and linked pictures in .xls and .ods', async () => {
+      const e = await sheetFresh([['Fruit', 'Qty'], ['Apple', '3'], ['Pear', '5']]);
+      await e.apply('test', [
+        { op: 'shapes', sheet: 0, set: [
+          { id: 's1', type: 'shape', shape: 'roundRect', x: 200, y: 20, w: 90, h: 40, fill: { type: 'solid', color: '#4472c4' }, text: { paragraphs: [{ runs: [{ text: 'Box', size: 11 }] }] } },
+          { id: 's2', type: 'shape', shape: 'ellipse', x: 360, y: 20, w: 60, h: 40, fill: { type: 'solid', color: '#ed7d31' } },
+          { id: 's3', type: 'line', shape: 'straightConnector1', x: 290, y: 40, w: 70, h: 0, line: { color: '#333333', width: 1.5 }, conn: { start: { id: 's1', site: 3 }, end: { id: 's2', site: 1 } } },
+        ] },
+        { op: 'control', sheet: 0, id: 'k1', control: { id: 'k1', kind: 'checkbox', x: 20, y: 120, w: 90, h: 20, caption: 'Done', link: '$D$1' } },
+        { op: 'camera', sheet: 0, id: 'm1', camera: { id: 'm1', source: 'Sheet1!A1:B3', x: 300, y: 120, w: 140, h: 60 } },
+      ]);
+      const native = await h.mod('/src/platform/native.js');
+      try {
+        for (const format of ['xls', 'ods']) {
+          const back = await native.core('sheet.open', { name: `back.${format}`, data: await e.bytes(format) });
+          const s = back.sheets[0];
+          const got = [s.shapes?.map((x) => x.shape).join(), s.controls?.map((x) => x.caption).join(), s.cameras?.map((x) => x.source.replace('Sheet1!', '')).join(), s.images?.length ?? 0].join(' ');
+          await native.core('sheet.close', { id: back.id });
+          expect(got === 'roundRect,ellipse,straightConnector1 Done A1:B3 0', () => `${format}: ${got}`);
+        }
+      } finally {
+        await closeOffice('sheet');
+      }
+    }],
+
+    ['sheet', 'save', 'keeps notes, links, rules, validation and charts in .xls', async () => {
       const e = await sheetFresh([['Fruit', 'Qty'], ['Apple', '3'], ['Pear', '5']]);
       await e.apply('test', [
         { op: 'comment', sheet: 0, r: 1, c: 0, note: { author: 'Kim', text: '메모' } },
@@ -984,6 +1009,8 @@ export default function checks(h) {
         { op: 'conditional', sheet: 0, index: null, rule: { range: { r1: 1, c1: 1, r2: 2, c2: 1 }, type: 'cellIs', op: 'greater', values: ['4'], style: { fill: '#ffc7ce' } } },
         { op: 'validation', sheet: 0, index: null, rule: { range: { r1: 1, c1: 0, r2: 5, c2: 0 }, type: 'list', list: ['Apple', 'Pear'], allowBlank: true } },
         { op: 'chart', sheet: 0, id: 'c1', chart: { id: 'c1', type: 'column', title: 'Qty', data: 'A1:B3', headers: true, x: 200, y: 20, w: 320, h: 200 } },
+        { op: 'chart', sheet: 0, id: 'c2', chart: { id: 'c2', type: 'funnel', title: 'Steps', data: 'A1:B3', headers: true, x: 200, y: 240, w: 320, h: 200 } },
+        { op: 'conditional', sheet: 0, index: null, rule: { range: { r1: 1, c1: 1, r2: 2, c2: 1 }, type: 'dataBar', color: '#638ec6' } },
       ]);
       const native = await h.mod('/src/platform/native.js');
       const back = await native.core('sheet.open', { name: 'back.xls', data: await e.bytes('xls') });
@@ -991,8 +1018,9 @@ export default function checks(h) {
         const s = back.sheets[0];
         const at = (r, c) => s.cells.find((x) => x.r === r && x.c === c);
         expect(at(1, 0)?.note?.text === '메모' && at(2, 0)?.link === 'https://example.com/', () => `${JSON.stringify(at(1, 0))} ${JSON.stringify(at(2, 0))}`);
-        expect(s.conditional?.length === 1 && s.validation?.[0]?.list?.join() === 'Apple,Pear', () => `${JSON.stringify(s.conditional)} ${JSON.stringify(s.validation)}`);
-        expect(s.images?.length === 1 && s.images[0].src.startsWith('data:image/png') && Math.abs(s.images[0].w - 320) < 3, () => JSON.stringify((s.images ?? []).map((i) => [i.x, i.y, i.w, i.h])));
+        expect(s.conditional?.map((x) => x.type).sort().join() === 'cellIs,dataBar' && s.validation?.[0]?.list?.join() === 'Apple,Pear', () => `${JSON.stringify(s.conditional)} ${JSON.stringify(s.validation)}`);
+        const charts = (s.charts ?? []).map((c) => [c.type ?? c.kind, c.title, c.data, Math.round(c.w)].join());
+        expect(charts.sort().join(' ') === 'column,Qty,A1:B3,320 funnel,Steps,A1:B3,320' && !s.images?.length, () => `${charts.join(' ')} images ${s.images?.length}`);
       } finally {
         await native.core('sheet.close', { id: back.id });
         await closeOffice('sheet');

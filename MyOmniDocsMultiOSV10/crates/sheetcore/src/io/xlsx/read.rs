@@ -17,9 +17,9 @@ mod misc_read;
 mod links_read;
 
 /// id → (type suffix, target, external).
-type RelMap = HashMap<String, (String, String, bool)>;
+pub(super) type RelMap = HashMap<String, (String, String, bool)>;
 
-fn rels_of(zip: &mut ZipIn, part: &str) -> RelMap {
+pub(super) fn rels_of(zip: &mut ZipIn, part: &str) -> RelMap {
     let (dir, file) = part.rsplit_once('/').unwrap_or(("", part));
     let rels_path = if dir.is_empty() { format!("_rels/{file}.rels") } else { format!("{dir}/_rels/{file}.rels") };
     let mut map = HashMap::new();
@@ -35,7 +35,7 @@ fn rels_of(zip: &mut ZipIn, part: &str) -> RelMap {
     map
 }
 
-fn rel_attr<'a>(node: Node<'a, '_>) -> Option<&'a str> {
+pub(super) fn rel_attr<'a>(node: Node<'a, '_>) -> Option<&'a str> {
     node.attributes().find(|a| a.name() == "id" && a.namespace().is_some_and(|ns| ns.contains("relationships"))).map(|a| a.value())
 }
 
@@ -175,10 +175,12 @@ struct StyleSheet {
     /// xf index → number format code.
     xf_fmt: Vec<String>,
     dxfs: Vec<Style>,
+    /// The workbook's own number formats.
+    fmts: HashMap<u32, String>,
 }
 
 fn read_styles(zip: &mut ZipIn, styles: &mut Styles, colors: &Colors) -> StyleSheet {
-    let mut out = StyleSheet { xf_map: vec![0], xf_fmt: vec!["General".into()], dxfs: Vec::new() };
+    let mut out = StyleSheet { xf_map: vec![0], xf_fmt: vec!["General".into()], dxfs: Vec::new(), fmts: HashMap::new() };
     let Some(text) = zip.text("xl/styles.xml") else { return out };
     let Ok(xml) = parse_xml(&text) else { return out };
     let root = xml.root_element();
@@ -190,6 +192,7 @@ fn read_styles(zip: &mut ZipIn, styles: &mut Styles, colors: &Colors) -> StyleSh
             }
         }
     }
+    out.fmts = fmts.clone();
     let fmt_code = |id: u32| -> String { fmts.get(&id).cloned().or_else(|| builtin_format(id).map(String::from)).unwrap_or_else(|| "General".into()) };
     let fonts: Vec<Node> = child(root, "fonts").map(|f| children(f, "font").collect()).unwrap_or_default();
     let fills: Vec<Node> = child(root, "fills").map(|f| children(f, "fill").collect()).unwrap_or_default();
@@ -714,6 +717,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     let mut styles = Styles::default();
     let ss = read_styles(&mut zip, &mut styles, &colors);
     let strings = shared_strings(&mut zip);
+    let cell_pictures = super::cellpics::read(&mut zip, &wb_rels);
     let date1904 = child(wb_root, "workbookPr").and_then(|p| bool_attr(p, "date1904")).unwrap_or(false);
     let active: usize = child(wb_root, "bookViews")
         .and_then(|b| child(b, "workbookView"))
@@ -742,6 +746,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         let rels = rels_of(&mut zip, &path);
         if let Some(pr) = child(ws, "sheetPr") {
             sheet.color = colors.of(child(pr, "tabColor"));
+            sheet.misc.code_name = attr(pr, "codeName").map(String::from);
             if let Some(o) = child(pr, "outlinePr") {
                 sheet.summary_below = bool_attr(o, "summaryBelow") != Some(false);
                 sheet.summary_right = bool_attr(o, "summaryRight") != Some(false);
@@ -858,6 +863,9 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                         "d" => iso_serial(v_text.trim()).map(Value::Num).unwrap_or(Value::Str(v_text.to_string())),
                         _ => v_text.trim().parse::<f64>().map(Value::Num).unwrap_or(Value::Empty),
                     };
+                    if let Some(p) = attr(c, "vm").and_then(|v| v.parse::<usize>().ok()).and_then(|v| cell_pictures.get(&v.wrapping_sub(1))) {
+                        value = Value::Str(p.clone());
+                    }
                     if date1904 {
                         if let Value::Num(n) = value {
                             if crate::numfmt::is_date_format(&fmt) {
@@ -1021,7 +1029,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             let Some(cache_path) = prels.values().find(|(k, _, _)| k == "pivotCacheDefinition").map(|(_, t, _)| t.clone()) else { continue };
             let Some(cache) = zip.text(&cache_path) else { continue };
             n_pivot += 1;
-            if let Some(p) = features::read_pivot(&table, &cache, n_pivot) {
+            if let Some(p) = pivot_read::read_with(&table, &cache, n_pivot, &|id| ss.fmts.get(&id).cloned().or_else(|| builtin_format(id).map(String::from))) {
                 sheet.pivots.push(p);
             }
         }
@@ -1050,7 +1058,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                 continue;
             }
             let refers = d.text().unwrap_or("").replace("_xlfn.", "");
-            if name.starts_with("Slicer_") && refers == "#N/A" {
+            if (name.starts_with("Slicer_") || name.starts_with("NativeTimeline_")) && refers == "#N/A" {
                 continue; // a slicer cache's placeholder
             }
             names.push(DefName::new(name, &refers));
@@ -1078,6 +1086,9 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     super::drawing::read_all(bytes, &mut zip, &drawings, &mut sheets);
     misc_read::extras(&mut zip, wb_root, &wb_rels, &colors, &mut sheets);
     links_read::read_links(&mut zip, wb_root, &wb_rels, &mut sheets);
+    if let (Some(code), Some(first)) = (child(wb_root, "workbookPr").and_then(|p| attr(p, "codeName")), sheets.first_mut()) {
+        Arc::make_mut(first).misc.book.get_or_insert_with(Default::default).code_name = Some(code.to_string());
+    }
     let active = active.min(sheets.len() - 1);
     let protection = child(wb_root, "workbookProtection").and_then(features::read_book_protection);
     Ok(Loaded { doc: Doc { sheets, names, props, active, protection }, styles })

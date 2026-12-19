@@ -217,7 +217,7 @@ impl Builder {
             self.flush();
             let section = element.value().attr("data-section").and_then(|v| serde_json::from_str::<crate::model::PageSetup>(v).ok());
             self.blocks.push(match section {
-                Some(page) => Block::SectionBreak { page },
+                Some(page) => Block::SectionBreak { page: crate::editor::with_own(page) },
                 None => Block::PageBreak,
             });
             return;
@@ -260,6 +260,8 @@ impl Builder {
                     .iter()
                     .find(|(k, _)| k == "list-style-type" || k == "list-style")
                     .map(|(_, v)| v.split_whitespace().next().unwrap_or("").to_string())
+                    .filter(|_| element.value().attr("data-lf").is_none())
+                    .or_else(|| element.value().attr("data-lf").map(String::from))
                     .or_else(|| element.value().attr("type").map(|t| match t {
                         "a" => "lower-alpha".into(),
                         "A" => "upper-alpha".into(),
@@ -361,7 +363,15 @@ impl Builder {
         let para_style = inner.style.clone();
         p.style = para_style;
         p.align = inner.align.clone();
-        apply_spacing(p, style);
+        let own_borders = element.value().attr("data-pb").is_some();
+        let spacing: Vec<(String, String)> = style.iter().filter(|(k, _)| !(own_borders && k.starts_with("padding"))).cloned().collect();
+        apply_spacing(p, &spacing);
+        if p.x.read_css(style, &|name| element.value().attr(name).map(String::from)) {
+            p.border.clear();
+        }
+        if p.x.line().is_some() {
+            p.line_height = None;
+        }
         // "h-<n>" is the anchor the HTML writer makes up for a heading without a bookmark: not a bookmark.
         if let Some(id) = element.value().attr("id").filter(|id| !is_generated_id(id)) {
             p.bookmark = id.to_string();
@@ -393,6 +403,10 @@ impl Builder {
             "b" | "strong" => m.bold = true,
             "i" | "em" | "cite" | "dfn" | "var" => m.italic = true,
             "u" => m.underline = "single".into(),
+            "s" | "strike" if v.attr("data-double").is_some() => {
+                m.strike = true;
+                m.x.double_strike = true;
+            }
             "s" | "strike" => m.strike = true,
             "sup" if !class_has(&element, "fn-ref") => {
                 m.sup = true;
@@ -458,6 +472,19 @@ impl Builder {
             _ => {}
         }
         apply_marks(m, style);
+        m.x.read_css(style);
+        if m.x.line_color == "#000000" && m.underline.is_empty() {
+            m.x.line_color.clear();
+        }
+        if style.iter().any(|(k, _)| k == "--eo") {
+            m.font = tpl.marks.font.clone();
+        }
+        m.x.hidden |= v.attr("data-hidden").is_some();
+        for (dst, name) in [(&mut m.x.lang, "data-lang"), (&mut m.x.style, "data-cs")] {
+            if let Some(value) = v.attr(name) {
+                *dst = value.to_string();
+            }
+        }
         if let Some(effect) = v.attr("data-fx") {
             m.effect = crate::effects::Effect::parse(effect).text();
         }
@@ -506,6 +533,7 @@ impl Builder {
                 place: place_of(&element),
                 name: v.attr("data-name").unwrap_or("").into(),
                 next: v.attr("data-next").unwrap_or("").into(),
+                fx: crate::objx::ImageX::read(v.attr("data-ix")),
             };
             let p = self.open(tpl);
             p.inlines.push(Inline::Shape(shape));
@@ -599,6 +627,7 @@ impl Builder {
         } else {
             image.float.clear();
         }
+        image.fx = crate::objx::ImageX::read(v.attr("data-ix"));
         image.caption = v.attr("data-caption").unwrap_or("").to_string();
         // A chart, diagram or drawing kept as data (written by MyOmniDocs).
         if let (Some(kind), Some(data)) = (v.attr("data-graphic"), v.attr("data-graphic-data")) {
@@ -628,6 +657,7 @@ impl Builder {
         if let Some(borders) = v.attr("data-borders") {
             table.borders = borders.to_string();
         }
+        table.x = crate::objx::TableX::read(v.attr("data-tx"));
         if let Some(style) = v.attr("data-style") {
             table.style = style.to_string();
         }
@@ -676,6 +706,7 @@ impl Builder {
                     rowspan: cv.attr("rowspan").and_then(|v| v.parse().ok()).unwrap_or(1).max(1),
                     ..Default::default()
                 };
+                cell.x = crate::objx::CellX::read(cv.attr("data-cx"));
                 let pairs = style_pairs(cv.attr("style").unwrap_or(""));
                 for (k, value) in &pairs {
                     match k.as_str() {
@@ -759,8 +790,10 @@ fn collect_rows<'a>(element: ElementRef<'a>, rows: &mut Vec<(ElementRef<'a>, boo
     }
 }
 
-fn style_from_class(class: &str) -> Option<&'static str> {
+fn style_from_class(class: &str) -> Option<&str> {
     Some(match class {
+        // A style of the user's own.
+        own if own.starts_with("u-") => own,
         "title" | "MsoTitle" => "title",
         "subtitle" | "MsoSubtitle" => "subtitle",
         "quote" | "MsoQuote" => "quote",
@@ -881,6 +914,8 @@ fn apply_marks(m: &mut Marks, style: &[(String, String)]) {
 fn apply_paragraph_style(tpl: &mut Tpl, style: &[(String, String)]) {
     for (k, v) in style {
         match k.as_str() {
+            // (The last line too: distributed.)
+            "text-align-last" if v == "justify" => tpl.align = "distribute".into(),
             "text-align" => {
                 tpl.align = match v.to_ascii_lowercase().as_str() {
                     "center" => "center",

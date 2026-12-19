@@ -1,4 +1,4 @@
-// The Settings tabs of the extras: AI connection, Macros (trust), Cloud drives, Co-editing. Drawn by
+// The Settings tabs of the extras: AI connection, Macros (trust), Cloud drives, Co-editing, Dictation, PDF. Drawn by
 // ui/appdialogs.js (in the settings window on the desktop, over the page in the browser); simple
 // values are `data-setting` controls the dialog applies itself, the buttons are handled here.
 import { escapeHtml } from '../ui/dom.js';
@@ -6,9 +6,10 @@ import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import * as native from '../platform/native.js';
 import { listModels, setKey, hasKey } from './ai.js';
+import { packsOf, packsHtml, packsClick } from './packs.js';
 import { drives, addDrive, removeDrive, testDrive } from './cloud.js';
 
-export const EXTRA_TABS = [['ai', 'aiConnect'], ['macros', 'macroTrust'], ['cloud', 'cloudDrive'], ['collab', 'collabPeople']];
+export const EXTRA_TABS = [['ai', 'aiConnect'], ['macros', 'macroTrust'], ['cloud', 'cloudDrive'], ['collab', 'collabPeople'], ['dictation', 'dictation'], ['pdf', 'pdfSigCheck']];
 
 const row = (glyph, label, control, tip = '') => `<div class="row" ${tip ? `title="${escapeHtml(tip)}"` : ''}><span class="row-label">${icon(glyph)}<span>${escapeHtml(label)}</span></span><span class="row-control">${control}</span></div>`;
 const select = (key, value, options) => `<select data-setting="${key}">${options.map(([v, label]) => `<option value="${escapeHtml(v)}" ${String(v) === String(value) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`;
@@ -53,16 +54,36 @@ export function extraPane(tab, s) {
       `<p class="settings-note">${icon('lock')}<span>${escapeHtml(t('collab.securityNote'))}</span></p>`,
     ].join('');
   }
+  const toggle = (key) => `<label class="switch-wrap"><input type="checkbox" data-setting="${key}" ${s[key] ? 'checked' : ''}/><span class="switch"></span></label>`;
+  if (tab === 'pdf') {
+    return [
+      row('globe', t('pdf.set.revocation'), toggle('pdfRevocation'), t('pdf.set.revocationTip')),
+      row('pdfKeepValidation', t('pdf.set.keep'), toggle('pdfKeepValidation'), t('pdf.set.keepTip')),
+      `<p class="settings-note">${icon('info')}<span>${escapeHtml(t(native.desktop ? 'pdf.set.note' : 'pdf.set.noteWeb'))}</span></p>`,
+    ].join('');
+  }
+  if (tab === 'dictation') {
+    return [
+      row('dictationLanguage', t('dictation.language'), select('dictationLanguage', s.dictationLanguage, [['auto', t('dictation.auto')], ['ko', t('dictation.korean')], ['en', t('dictation.english')]])),
+      row('packSpeechBase', t('dictation.model'), select('dictationModel', s.dictationModel, [['', t('dictation.modelAuto')], ...packsOf('speech').map((p) => [p.id, t(p.name)])]), t('dictation.modelTip')),
+      row('symbol', t('dictation.marks'), toggle('dictationMarks'), t('dictation.marksTip')),
+      row('eye', t('dictation.live'), toggle('dictationLive'), t('dictation.liveTip')),
+      row('recent', t('dictation.pause'), select('dictationPause', s.dictationPause, [[500, t('dictation.pause.short')], [700, t('dictation.pause.normal')], [1200, t('dictation.pause.long')]])),
+      packsHtml('speech'),
+      `<p class="settings-note">${icon('lock')}<span>${escapeHtml(t('dictation.settingsNote'))}</span></p>`,
+    ].join('');
+  }
   return '';
 }
 
-export const EXTRA_NUMERIC = ['collabPort'];
+export const EXTRA_NUMERIC = ['collabPort', 'dictationPause'];
 
 let refresh = null;
 
 /** A click in one of these tabs: true when it was theirs. `redraw` draws the tab again. */
 export async function extraClick(event, box, app, redraw) {
   refresh = redraw;
+  if (await packsClick(event, (kind, text) => app.notify?.(kind, text))) return true;
   const status = (text, kind = '') => { ui.status = text; ui.statusKind = kind; const el = box.querySelector('[data-ai-status]'); if (el) { el.textContent = text; el.className = `settings-status ${kind}`; } };
   const provider = () => ({ kind: app.settings().aiKind, url: app.settings().aiUrl, model: app.settings().aiModel });
   const ai = event.target.closest('[data-ai]')?.dataset.ai;

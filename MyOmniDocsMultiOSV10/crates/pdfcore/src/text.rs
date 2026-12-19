@@ -89,7 +89,8 @@ impl<'a> Device<'a> for TextDevice {
     fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {}
     fn pop_clip(&mut self) {}
     fn pop_transparency_group(&mut self) {}
-    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
+        let outlined = matches!(mode, DrawMode::Stroke(_));
         let vertical = run.writing_mode() == WritingMode::Vertical;
         for g in run.glyphs() {
             let text = match g.as_unicode() {
@@ -122,6 +123,10 @@ impl<'a> Device<'a> for TextDevice {
             } else {
                 (o.x, o.y, adv_units / 1000.0 * blen)
             };
+            // Letters filled and outlined (bolder) are drawn twice in one place: they are one text.
+            if outlined && self.glyphs.iter().rev().take(1024).any(|p| p.text == text && (p.ox - gx).abs() < 0.01 && (p.oy - gy).abs() < 0.01) {
+                continue;
+            }
             self.glyphs.push(Glyph { text, ox: gx, oy: gy, dx, dy, size, adv, vertical });
         }
     }

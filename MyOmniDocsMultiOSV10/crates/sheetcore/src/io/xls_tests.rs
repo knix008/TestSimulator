@@ -43,7 +43,7 @@ fn whole(wb: &Workbook) -> Workbook {
 // ───────────────────────── the record stream
 
 /// Walks the workbook stream and checks what every reader relies on.
-fn check_structure(bytes: &[u8]) {
+pub(crate) fn check_structure(bytes: &[u8]) {
     let stream = cfb_stream(bytes, &["Workbook"]).unwrap();
     // The records fill the stream exactly, none longer than the limit.
     let mut at = 0;
@@ -350,6 +350,24 @@ fn pivot_tables_come_back_from_the_records() {
     }
 }
 
+/// A table over cells that are not there, or with a broken name, stays the cells it shows.
+#[test]
+fn pivot_tables_that_cannot_be_worked_out_stay_cells() {
+    let mut wb = sales();
+    run(&mut wb, json!([{ "op": "pivot", "sheet": 0, "id": "p1", "pivot": { "id": "p1", "source": "Sheet1!A1:D5", "r": 0, "c": 6, "rows": ["Region"], "values": [{ "field": "Sales", "func": "sum" }] } }]));
+    let mut bytes = xls_write::write(&wb).unwrap();
+    let pivots = |bytes: &[u8]| xls_read::read_plain(bytes).unwrap().doc.sheets[0].pivots.len();
+    assert_eq!(pivots(&bytes), 1);
+    // The column is called differently in the cache than on the sheet.
+    let name = b"\x06\x00\x00Region";
+    let stream = cfb_stream(&bytes, &["0001"]).unwrap();
+    let at = stream.windows(name.len()).position(|w| w == name).unwrap();
+    let record = &stream[at - 18..at + name.len()];
+    let i = bytes.windows(record.len()).position(|w| w == record).expect("the record");
+    bytes[i + 18 + 3] = b'L';
+    assert_eq!(pivots(&bytes), 0);
+}
+
 #[test]
 fn a_pivot_cache_holds_every_record() {
     let mut wb = Workbook::new("en");
@@ -450,14 +468,19 @@ fn lost(a: &Workbook, b: &Workbook) -> Vec<String> {
         }
         let (cx, cy) = (x["cells"].as_array().unwrap(), y["cells"].as_array().unwrap());
         let key = |c: &Json| (c["r"].as_u64(), c["c"].as_u64());
+        let there: std::collections::HashMap<_, &Json> = cy.iter().map(|d| (key(d), d)).collect();
         for c in cx {
-            let Some(d) = cy.iter().find(|d| key(d) == key(c)) else {
+            let Some(d) = there.get(&key(c)) else {
                 out.push(format!("sheet {si}: no cell {c}"));
                 continue;
             };
-            let (mut c2, mut d2) = (c.clone(), d.clone());
+            let (mut c2, mut d2) = (c.clone(), (*d).clone());
             c2["s"] = look(&a, c);
             d2["s"] = look(&b, d);
+            // Which rule applies now is worked out on opening; the rules themselves are compared with the sheet.
+            for x in [&mut c2, &mut d2] {
+                x.as_object_mut().unwrap().remove("cf");
+            }
             if c2 != d2 {
                 out.push(format!("sheet {si}: {c2} → {d2}"));
             }
@@ -540,12 +563,15 @@ fn a_file_changed_elsewhere_is_read_as_it_is() {
     let stream = cfb_stream(&bytes, &["Workbook"]).unwrap();
     let own = cfb_stream(&bytes, &[super::xls_extras::STREAM]).unwrap();
     let cache = cfb_stream(&bytes, &["0001"]).unwrap();
+    let others: Vec<(String, Vec<u8>)> = (2..9).filter_map(|i| cfb_stream(&bytes, &[&format!("{i:04X}")]).ok().map(|s| (format!("{i:04X}"), s))).collect();
     let file = |workbook: &[u8], cache: &[u8], own: &[u8]| {
-        super::xls_cfb::write(&[
+        let mut streams = vec![
             super::xls_cfb::Stream::root("Workbook", workbook),
             super::xls_cfb::Stream { storage: Some("_SX_DB_CUR"), name: "0001".into(), data: cache },
             super::xls_cfb::Stream::root(super::xls_extras::STREAM, own),
-        ])
+        ];
+        streams.extend(others.iter().map(|(n, d)| super::xls_cfb::Stream { storage: Some("_SX_DB_CUR"), name: n.clone(), data: d }));
+        super::xls_cfb::write(&streams)
     };
     let read = |b: &[u8]| xls_read::read(b).unwrap().doc.sheets[0].clone();
     // The same streams in a new file (another program copied it): everything is there.
@@ -603,6 +629,7 @@ fn reads_files_of_other_programs() {
     for f in files {
         let name = f.file_name().unwrap().to_string_lossy().to_string();
         let bytes = std::fs::read(&f).unwrap();
+        let start = std::time::Instant::now();
         let l = match xls_read::read(&bytes) {
             Ok(l) => l,
             Err(e) => {
@@ -617,6 +644,18 @@ fn reads_files_of_other_programs() {
             for p in &s.pivots {
                 println!("{name}: sheet {si} pivot {}", serde_json::to_string(p).unwrap());
             }
+            for o in &s.shapes {
+                println!("{name}: sheet {si} shape {}", serde_json::to_string(o).unwrap());
+            }
+            for o in &s.images {
+                println!("{name}: sheet {si} image {} {} {} {} {} {:?}", o.id, o.x, o.y, o.w, o.h, o.extra);
+            }
+            for o in &s.misc.controls {
+                println!("{name}: sheet {si} control {}", serde_json::to_string(o).unwrap());
+            }
+            for o in &s.misc.cameras {
+                println!("{name}: sheet {si} camera {}", serde_json::to_string(o).unwrap());
+            }
             for r in &s.conditional {
                 println!("{name}: sheet {si} rule {}", serde_json::to_string(r).unwrap());
             }
@@ -624,10 +663,18 @@ fn reads_files_of_other_programs() {
         let wb = l.into_workbook("en");
         let again = xls_write::write(&wb).unwrap();
         check_structure(&again);
+        // The records alone have as many objects as before (linked pictures need the page's picture of them).
+        for (si, (a, b)) in wb.doc.sheets.iter().zip(&xls_read::read_plain(&again).unwrap().doc.sheets).enumerate() {
+            let n = |s: &crate::model::Sheet| (s.shapes.len(), s.images.len(), s.misc.controls.len());
+            if n(a) != n(b) {
+                println!("{name}: OBJECTS of sheet {si}: {:?} → {:?}", n(a), n(b));
+            }
+        }
         let back = xls_read::read(&again).unwrap().into_workbook("en");
         let l = lost(&wb, &back);
         if !l.is_empty() {
             println!("{name}: LOST {}", l[..l.len().min(4)].join(" / "));
         }
+        println!("{name}: TIME {} ms, {} cells", start.elapsed().as_millis(), wb.doc.sheets.iter().map(|s| s.cells.len()).sum::<usize>());
     }
 }

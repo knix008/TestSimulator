@@ -135,6 +135,25 @@ pub struct StyleSpec {
     pub space_before: Option<f32>,
     pub space_after: Option<f32>,
     pub line_height: Option<f32>,
+    /// A style of the user's own: its name (empty: a built-in one, changed), the style it builds on
+    /// (an id, "p"), "para" or "char", and the style of the paragraph after it (empty: its own).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub base: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub next: String,
+    /// Indents (pt), and the background and border of its paragraphs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub indent_left: Option<f32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub indent_first: Option<f32>,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub shading: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub border: String,
 }
 
 impl StyleSpec {
@@ -156,6 +175,17 @@ impl StyleSpec {
         ("nospacing", "NoSpacing"),
     ];
 
+    /// A style of the user's own (its id: "u-…").
+    pub fn is_own(&self) -> bool {
+        self.id.starts_with("u-") && !self.name.is_empty()
+    }
+
+    /// The id a user's style of this name gets.
+    pub fn own_id(name: &str) -> String {
+        let id: String = name.trim().chars().map(|c| if c.is_alphanumeric() { c.to_lowercase().next().unwrap_or(c) } else { '-' }).collect();
+        format!("u-{id}")
+    }
+
     pub fn word_id(id: &str) -> Option<&'static str> {
         Self::WORD_IDS.iter().find(|(own, _)| *own == id).map(|(_, word)| *word)
     }
@@ -171,6 +201,11 @@ impl StyleSpec {
             && self.space_before.is_none()
             && self.space_after.is_none()
             && self.line_height.is_none()
+            && self.name.is_empty()
+            && self.indent_left.is_none()
+            && self.indent_first.is_none()
+            && self.shading.is_empty()
+            && self.border.is_empty()
     }
 
     /// The CSS selector of the style's paragraphs in a page (the editor's markup).
@@ -178,6 +213,7 @@ impl StyleSpec {
         match id {
             "p" => "p:not([class]), li".into(),
             "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => id.into(),
+            other if other.starts_with("u-") => format!(":is(p.{other}, [data-cs='{other}'])"),
             other => format!("p.{other}"),
         }
     }
@@ -218,6 +254,18 @@ impl StyleSpec {
             // Each block's line height is --lines × --line (export/html.rs).
             out.push_str(&format!("--lines: {v}; "));
         }
+        if let Some(v) = self.indent_left {
+            out.push_str(&format!("margin-left: {v}pt; "));
+        }
+        if let Some(v) = self.indent_first {
+            out.push_str(&format!("text-indent: {v}pt; "));
+        }
+        if !crate::util::normalize_color(&self.shading).is_empty() {
+            out.push_str(&format!("background-color: {}; ", crate::util::normalize_color(&self.shading)));
+        }
+        if let Some((w, style, color)) = crate::cellborders::parts(&self.border) {
+            out.push_str(&format!("border: {w}pt {style} {color}; {}", if self.kind == "char" { "" } else { "padding: 2pt 4pt; " }));
+        }
         out.trim_end().to_string()
     }
 }
@@ -233,6 +281,15 @@ pub struct Meta {
     pub created: String,
     pub modified: String,
     pub language: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub company: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub manager: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub category: String,
+    /// Properties of the user's own: [name, value] each.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom: Vec<[String; 2]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -266,6 +323,9 @@ pub struct PageSetup {
     /// Manuscript paper: one letter a box (None: plain paper). See pagestyle.rs.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub manuscript: Option<Manuscript>,
+    /// Gutter, page numbers, borders, line numbers, columns of their own widths … (pagex.rs).
+    #[serde(skip_serializing_if = "crate::pagex::PageX::is_empty")]
+    pub x: crate::pagex::PageX,
 }
 
 /// Manuscript paper: the text area divided into `cols` boxes a line and `rows` lines.
@@ -336,6 +396,7 @@ impl PageSetup {
             continuous: false,
             vertical: false,
             manuscript: None,
+            x: Default::default(),
         }
     }
 
@@ -362,6 +423,9 @@ pub struct Look {
     pub line_numbers: bool,
     /// Words broken at line ends with a hyphen (automatic hyphenation).
     pub hyphenate: bool,
+    /// Heading numbers, the watermark's look, the master page … (pagex.rs).
+    #[serde(skip_serializing_if = "crate::pagex::LookX::is_empty")]
+    pub x: crate::pagex::LookX,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
@@ -436,6 +500,9 @@ pub struct Paragraph {
     pub bookmark: String,
     /// Tab stops of its own (none: every 36 pt).
     pub tabs: Vec<TabStop>,
+    /// Exact line spacing, borders side by side, the outline level … (fmtx.rs).
+    #[serde(skip_serializing_if = "crate::fmtx::ParaX::is_empty")]
+    pub x: crate::fmtx::ParaX,
     pub inlines: Vec<Inline>,
 }
 
@@ -595,6 +662,9 @@ pub struct Marks {
     /// The content control (form field) the text is in.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub control: Option<Box<Control>>,
+    /// The width of the letters, emphasis marks, a frame round them … (fmtx.rs).
+    #[serde(skip_serializing_if = "crate::fmtx::CharX::is_empty")]
+    pub x: crate::fmtx::CharX,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -641,6 +711,9 @@ pub struct Image {
     /// picture is how it looks; formats that can hold the object get the object).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub graphic: Option<Graphic>,
+    /// Cropped, turned, brighter, with an outline … (objx.rs).
+    #[serde(skip_serializing_if = "crate::objx::ImageX::is_empty")]
+    pub fx: crate::objx::ImageX,
 }
 
 /// An object kept as data (see `crate::graphics`).
@@ -752,6 +825,9 @@ pub struct Shape {
     pub name: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub next: String,
+    /// Turned, with a shadow, see-through (objx.rs).
+    #[serde(skip_serializing_if = "crate::objx::ImageX::is_empty")]
+    pub fx: crate::objx::ImageX,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -773,6 +849,9 @@ pub struct Table {
     /// The first row repeats on each page (and is a header row).
     pub header_rows: u32,
     pub caption: String,
+    /// Cell margins and spacing, unbroken rows … (objx.rs).
+    #[serde(skip_serializing_if = "crate::objx::TableX::is_empty")]
+    pub x: crate::objx::TableX,
 }
 
 impl Table {
@@ -840,11 +919,14 @@ pub struct Cell {
     /// "none" (no line) or "0.5pt solid #000000". Empty: none of its own.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub borders: Vec<String>,
+    /// Margins of its own, diagonal lines, the direction of its text (objx.rs).
+    #[serde(skip_serializing_if = "crate::objx::CellX::is_empty")]
+    pub x: crate::objx::CellX,
 }
 
 impl Default for Cell {
     fn default() -> Self {
-        Cell { blocks: Vec::new(), colspan: 1, rowspan: 1, shading: String::new(), valign: String::new(), borders: Vec::new() }
+        Cell { blocks: Vec::new(), colspan: 1, rowspan: 1, shading: String::new(), valign: String::new(), borders: Vec::new(), x: Default::default() }
     }
 }
 
@@ -868,6 +950,13 @@ pub struct Comment {
 }
 
 // ───────────────────────── helpers used by importers and exporters
+
+impl Document {
+    /// The setups of the document's sections, in order (the last is the document's own).
+    pub fn sections(&self) -> Vec<&PageSetup> {
+        self.blocks.iter().filter_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).chain(std::iter::once(&self.page)).collect()
+    }
+}
 
 impl Paragraph {
     pub fn styled(style: &str, inlines: Vec<Inline>) -> Self {

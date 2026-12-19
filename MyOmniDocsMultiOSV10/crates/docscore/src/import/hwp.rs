@@ -15,6 +15,8 @@ const BIN_DATA: u16 = 18;
 const FACE_NAME: u16 = 19;
 const BORDER_FILL: u16 = 20;
 const CHAR_SHAPE: u16 = 21;
+const NUMBERING: u16 = 23;
+const BULLET: u16 = 24;
 const PARA_SHAPE: u16 = 25;
 const STYLE: u16 = 26;
 const ID_MAPPINGS: u16 = 17;
@@ -26,6 +28,7 @@ const PARA_CHAR_SHAPE: u16 = 68;
 const CTRL_HEADER: u16 = 71;
 const LIST_HEADER: u16 = 72;
 const PAGE_DEF: u16 = 73;
+const PAGE_BORDER_FILL: u16 = 75;
 const SHAPE_COMPONENT: u16 = 76;
 const TABLE: u16 = 77;
 const SHAPE_COMPONENT_PICTURE: u16 = 85;
@@ -45,7 +48,11 @@ const FN: u32 = ctrl_id(b"fn  ");
 const EN: u32 = ctrl_id(b"en  ");
 const HLK: u32 = ctrl_id(b"%hlk");
 const ATNO: u32 = ctrl_id(b"atno");
+const NWNO: u32 = ctrl_id(b"nwno");
+const PGHD: u32 = ctrl_id(b"pghd");
+const PGNP: u32 = ctrl_id(b"pgnp");
 const CLK: u32 = ctrl_id(b"%clk");
+const FORMULA: u32 = ctrl_id(b"%for");
 const TCPS: u32 = ctrl_id(b"tcps");
 const TDUT: u32 = ctrl_id(b"tdut");
 
@@ -148,8 +155,17 @@ struct Ctx<'a> {
     footnotes: Vec<Note>,
     endnotes: Vec<Note>,
     headers: Vec<(u32, u32, Vec<Block>)>,
-    page: Option<PageSetup>,
-    columns: Option<(u8, f32)>,
+    /// The setup of the section being read, and the section's text that is done (above new columns).
+    page: PageSetup,
+    done: Vec<hwpdoc::SectionRead>,
+    /// The paragraph being read is the section's first; new columns start at the one being read.
+    first: bool,
+    new_columns: Option<PageSetup>,
+    /// The page's border fill: id, the room outside it, from the text; the numbering of the headings.
+    fill: (usize, i64, bool),
+    outline: usize,
+    /// Where the page number stands of its own (1 to 10) and what is beside it.
+    page_number: Option<(usize, String)>,
     /// The ids of the content controls read so far.
     controls: Vec<String>,
 }
@@ -180,30 +196,53 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     let mapper = Mapper::new(&header);
     let mut doc = Document::new();
     read_summary(&mut cfb, &mut doc);
-    let mut ctx = Ctx { cfb, compressed, bins, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: None, columns: None, controls: Vec::new() };
+    let mut ctx = Ctx { cfb, compressed, bins, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: PageSetup::a4(), done: Vec::new(), first: true, new_columns: None, fill: (0, 0, false), outline: 0, page_number: None, controls: Vec::new() };
 
     let mut section = 0;
+    let mut sections = Vec::new();
     while let Some(data) = stream(&mut ctx.cfb, &format!("/BodyText/Section{section}")) {
         let data = if compressed { inflate(&data).unwrap_or(data) } else { data };
         let recs = records(&data);
         let tree = Tree::new(&recs);
-        let before = ctx.page.clone();
+        ctx.first = true;
+        ctx.page.continuous = false;
+        (ctx.page.x.restart, ctx.page.start_number) = (false, 1);
         let mut blocks = Vec::new();
-        for &node in &tree.roots {
-            if recs[node].tag == PARA_HEADER {
-                blocks.extend(read_paragraph(&mut ctx, &mapper, &tree, node));
+        for &node in tree.roots.iter().filter(|n| recs[**n].tag == PARA_HEADER) {
+            let read = read_paragraph(&mut ctx, &mapper, &tree, node);
+            if let Some(page) = ctx.new_columns.take() {
+                let page = std::mem::replace(&mut ctx.page, page);
+                ctx.done.push(hwpdoc::SectionRead { page, blocks: std::mem::take(&mut blocks) });
+            }
+            blocks.extend(read);
+            ctx.first = false;
+        }
+        let (fill, space, inside) = ctx.fill;
+        let from = sections.len();
+        sections.append(&mut ctx.done);
+        sections.push(hwpdoc::SectionRead { page: ctx.page.clone(), blocks });
+        let mut own = crate::pagex::SectionParts::default();
+        for (kind, apply, blocks) in std::mem::take(&mut ctx.headers) {
+            // apply: 0 every page, 1 even pages, 2 odd pages.
+            doc.different_odd_even |= apply != 0;
+            let name = match (kind == HEAD, apply == 1) {
+                (true, false) => "header",
+                (true, true) => "evenHeader",
+                (false, false) => "footer",
+                (false, true) => "evenFooter",
+            };
+            if let Some(slot) = own.slot(name) {
+                *slot = Some(blocks);
             }
         }
-        if section == 0 {
-            if let Some(page) = &ctx.page {
-                doc.page = page.clone();
-            }
-        } else if let Some(page) = ctx.page.clone().filter(|p| Some(p) != before.as_ref()) {
-            doc.blocks.push(Block::SectionBreak { page });
-        } else {
-            doc.blocks.push(Block::PageBreak);
+        if let Some((place, side)) = ctx.page_number.take() {
+            let name = ["", "TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT", "TOP_OUTSIDE", "BOTTOM_OUTSIDE", "TOP_LEFT", "BOTTOM_LEFT"].get(place).copied().unwrap_or("");
+            hwpdoc::page_number(&mut own, name, &side);
         }
-        doc.blocks.extend(blocks);
+        sections[from].page.x.own = Some(Box::new(own));
+        for s in &mut sections[from..] {
+            hwpdoc::page_fill(&mapper, &mut doc, &mut s.page, fill, space, inside);
+        }
         section += 1;
         if section > 256 {
             break;
@@ -212,24 +251,9 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     if section == 0 {
         return Err("the HWP document has no body text".into());
     }
-    if let Some((columns, gap)) = ctx.columns {
-        doc.page.columns = columns;
-        doc.page.column_gap = gap;
-    }
-    for (kind, apply, blocks) in std::mem::take(&mut ctx.headers) {
-        // apply: 0 every page, 1 even pages, 2 odd pages.
-        let (every, even) = if kind == HEAD { (&mut doc.header, &mut doc.even_header) } else { (&mut doc.footer, &mut doc.even_footer) };
-        match apply {
-            1 => {
-                *even = blocks;
-                doc.different_odd_even = true;
-            }
-            2 => {
-                *every = blocks;
-                doc.different_odd_even = true;
-            }
-            _ => *every = blocks,
-        }
+    hwpdoc::join_sections(&mut doc, sections);
+    if let Some(levels) = header.numberings.get(&ctx.outline).filter(|_| header.paras.iter().any(|p| p.head == 1)) {
+        doc.look.x.outline = hwpdoc::outline_of(levels);
     }
     doc.footnotes = ctx.footnotes;
     doc.endnotes = ctx.endnotes;
@@ -325,6 +349,27 @@ fn read_doc_info(recs: &[Record]) -> (Header, Vec<BinItem>) {
                 fills += 1;
                 h.fills.insert(fills, border_fill(&b));
             }
+            NUMBERING => {
+                let mut levels = Vec::new();
+                let mut at = 0;
+                for k in 0..7 {
+                    let format = crate::hwpfields::number_of_code((b.u32(at) >> 5) & 0xF);
+                    let (text, next) = b.string(at + 12);
+                    levels.push(crate::pagex::NumLevel { format: crate::hwpfields::level_format(format, &text, k), text: text.replace('^', "%"), start: 0 });
+                    at = next;
+                }
+                at += 2;
+                for (k, l) in levels.iter_mut().enumerate().filter(|_| b.has(at)) {
+                    l.start = Some(b.u32(at + k * 4)).filter(|s| *s > 1 && *s < 10000).unwrap_or(0);
+                }
+                let id = h.numberings.len() + 1;
+                h.numberings.insert(id, levels);
+            }
+            BULLET => {
+                let sign = char::from_u32(u32::from(b.u16(12))).unwrap_or('●');
+                let id = h.bullets.len() + 1;
+                h.bullets.insert(id, hwpdoc::bullet_format(&sign.to_string()));
+            }
             CHAR_SHAPE => h.chars.push(char_shape(&b)),
             PARA_SHAPE => h.paras.push(para_shape(&b)),
             STYLE => {
@@ -356,7 +401,12 @@ fn border_fill(b: &Bytes) -> Fill {
         }
     };
     let sides = [2, 1, 3, 0].map(side).to_vec();
-    let mut fill = Fill { borders, color: String::new(), sides };
+    let line = match b.u8(26) {
+        0 => String::new(),
+        kind => crate::cellborders::line(util::mm_to_pt(crate::hwpfields::WIDTHS[usize::from(b.u8(27)).min(15)]), crate::hwpfields::line_of_number(kind), &hwpdoc::colorref(b.u32(28))),
+    };
+    let diagonals = [5, 2].map(|bit| if (b.u16(0) >> bit) & 7 != 0 { line.clone() } else { String::new() });
+    let mut fill = Fill { borders, color: String::new(), sides, diagonals };
     let at = 2 + 6 * 5;
     let kind = b.u32(at);
     if kind & 0x1 != 0 {
@@ -374,17 +424,23 @@ fn char_shape(b: &Bytes) -> CharShape {
         c.faces[k] = usize::from(b.u16(k * 2));
         c.spacing[k] = b.u8(21 + k) as i8;
         c.rel_size[k] = b.u8(28 + k);
+        c.scale[k] = b.u8(14 + k);
+        c.offset[k] = b.u8(35 + k) as i8;
     }
+    c.border_fill = usize::from(b.u16(68));
     c.height = b.i32(42);
     let prop = b.u32(46);
     c.italic = prop & 0x1 != 0;
     c.bold = prop & 0x2 != 0;
     if (prop >> 2) & 0x3 != 0 {
         c.underline = hwpdoc::underline_kind((prop >> 4) & 0xF).to_string();
+        c.line_color = hwpdoc::text_color(hwpdoc::colorref(b.u32(56)));
     }
     c.sup = prop & (1 << 15) != 0;
     c.sub = prop & (1 << 16) != 0;
     c.strike = (prop >> 18) & 0x7 != 0;
+    c.double_strike = c.strike && (7..=10).contains(&((prop >> 26) & 0xF));
+    c.emphasis = crate::hwpfields::mark_of_number(((prop >> 21) & 0xF) as u8);
     c.outline = (prop >> 8) & 0x7 != 0;
     if (prop >> 11) & 0x3 != 0 {
         c.shadow = Some((hwpdoc::colorref(b.u32(64)), i32::from(b.u8(50) as i8), i32::from(b.u8(51) as i8)));
@@ -404,6 +460,7 @@ fn para_shape(b: &Bytes) -> ParaShape {
             1 => "left",
             2 => "right",
             3 => "center",
+            4 | 5 => "distribute",
             _ => "justify",
         },
         left: b.i32(4),
@@ -422,7 +479,13 @@ fn para_shape(b: &Bytes) -> ParaShape {
         page_break_before: prop & (1 << 19) != 0,
         head: ((prop >> 23) & 0x3) as u8,
         level: ((prop >> 25) & 0x7) as u8,
+        head_id: usize::from(b.u16(30)),
         border_fill: usize::from(b.u16(32)),
+        pad: i32::from(b.u16(34) as i16).max(0),
+        widows: prop & (1 << 16) != 0,
+        letters: prop & (1 << 7) != 0,
+        valign: ((prop >> 20) & 0x3) as u8,
+        no_line_numbers: false,
     };
     // Newer files (5.0.2.5 on) keep the line spacing kind and value at the end.
     if b.has(53) {
@@ -601,6 +664,7 @@ fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> V
                     let marks = mapper.marks(shape, &style_id, "");
                     out.end_field(&mut ctx.controls, &marks);
                 }
+                out.end_calc();
                 link.clear();
                 i += 8;
             }
@@ -651,20 +715,55 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
                 if tree.tag(k) == PAGE_DEF {
                     let p = tree.data(k);
                     let v = |at: usize| i64::from(p.u32(at));
-                    ctx.page = Some(hwpdoc::page_setup(v(0), v(4), v(8), v(12), v(16), v(20), v(24), v(28), v(32), p.u32(36) & 0x1 != 0));
-                    if let Some(page) = &mut ctx.page {
-                        page.vertical = (d.u32(4) >> 16) & 0x7 == 1;
-                    }
+                    let page = hwpdoc::page_setup(v(0), v(4), v(8), v(12), v(16), v(20), v(24), v(28), v(32), p.u32(36) & 0x1 != 0);
+                    ctx.page = PageSetup { vertical: (d.u32(4) >> 16) & 0x7 == 1, columns: ctx.page.columns, column_gap: ctx.page.column_gap, ..page };
+                    ctx.page.x.facing = (p.u32(36) >> 1) & 3 == 1;
+                    ctx.page.x.gutter_top = (p.u32(36) >> 1) & 3 == 2;
                 }
+            }
+            ctx.page.x.starts_on = ["", "odd", "even", ""][(d.u32(4) >> 20) as usize & 3].into();
+            ctx.page.x.title_page = d.u32(4) & 3 != 0;
+            let start = u32::from(d.u16(20));
+            (ctx.page.start_number, ctx.page.x.restart) = (start.max(1), start > 0);
+            ctx.outline = usize::from(d.u16(18));
+            if let Some(&k) = tree.kids(node).iter().find(|&&k| tree.tag(k) == PAGE_BORDER_FILL) {
+                let f = tree.data(k);
+                ctx.fill = (usize::from(f.u16(12)), i64::from(f.u16(4)), f.u32(0) & 1 == 0);
             }
         }
         COLD => {
             let prop = d.u16(4);
             let count = ((prop >> 2) & 0xFF).max(1) as u8;
-            let gap = hwpdoc::unit_mm(i64::from(d.u16(6)));
-            if ctx.columns.is_none() {
-                ctx.columns = Some((count, if gap > 0.0 { gap } else { 12.7 }));
+            let alike = prop & 0x1000 != 0 || count == 1;
+            let gap = if alike { hwpdoc::unit_mm(i64::from(d.u16(6))) } else { 0.0 };
+            // (Widths of their own: each column's width and the gap after it, in a share of the text's
+            // width in some files; those add up to 32768.)
+            let mut own: Vec<[f32; 2]> = if alike { Vec::new() } else { (0..usize::from(count)).map(|k| [f32::from(d.u16(8 + k * 4)), f32::from(d.u16(10 + k * 4))]).collect() };
+            let line = if alike { 10 } else { 8 + usize::from(count) * 4 };
+            let sum: f32 = own.iter().flatten().sum();
+            let text = ctx.page.width - ctx.page.margin_left - ctx.page.margin_right - ctx.page.x.gutter;
+            let shares = (sum - 32768.0).abs() < 8.0 && (hwpdoc::unit_mm(sum as i64) - text).abs() > 2.0;
+            for v in own.iter_mut().flatten() {
+                *v = if shares { crate::util::round2(*v / sum * text) } else { hwpdoc::unit_mm(*v as i64) };
             }
+            let mut page = ctx.page.clone();
+            page.columns = count;
+            page.column_gap = if gap > 0.0 { gap } else { own.first().map(|c| c[1]).filter(|g| *g > 0.0).unwrap_or(12.7) };
+            page.column_line = count > 1 && d.u8(line) != 0;
+            page.x.columns = own;
+            if ctx.first {
+                ctx.page = page;
+            } else {
+                (page.continuous, page.x.title_page, page.x.restart) = (true, false, false);
+                ctx.new_columns = Some(page);
+            }
+        }
+        NWNO if d.u32(4) & 0xF == 0 => out.inlines.push(Inline::Field { field: format!("newnum:page:{}", d.u16(8)) }),
+        PGHD => out.inlines.push(Inline::Field { field: crate::export::hwpplan::hidden_names(d.u32(4) & 0x3F) }),
+        PGNP => {
+            ctx.page.x.number_format = hwpdoc::page_format(crate::hwpfields::number_of_code(d.u32(4) & 0xFF));
+            let side = char::from_u32(u32::from(d.u16(10))).filter(|c| *c > ' ').map(String::from).unwrap_or_default();
+            ctx.page_number = Some(((d.u32(4) >> 8) as usize & 0xF, side));
         }
         TBL => out.block(Block::Table(table(ctx, mapper, tree, node))),
         GSO => shape_object(ctx, mapper, tree, node, out),
@@ -693,6 +792,8 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
         // An automatic number: a page number is a field, the others (note numbers…) are dropped.
         ATNO => {
             if d.u32(4) & 0xF == 0 {
+                let format = hwpdoc::page_format(crate::hwpfields::number_of_code((d.u32(4) >> 4) & 0xFF));
+                ctx.page.x.number_format = format;
                 out.inlines.push(Inline::Field { field: "page".into() });
             }
         }
@@ -700,7 +801,11 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
             let (command, _) = d.string(9);
             let mut control = crate::hwpfields::read_click(&command, "");
             control.lock_edit = d.u32(4) & 1 == 0;
-            out.field = Some((control, out.inlines.len()));
+            out.field = Some((control, crate::wordml::open(&mut out.inlines)));
+        }
+        FORMULA => {
+            let (command, _) = d.string(9);
+            out.begin_calc(&command, None);
         }
         HLK => {
             // Property (4), extra (1), command: "http\://example.com;1;0;0;".
@@ -772,6 +877,18 @@ fn table(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> Table {
                 2 => "bottom".into(),
                 _ => String::new(),
             },
+            x: {
+                let m = |at: usize| i64::from(d.u16(at));
+                let [diagonal_down, diagonal_up] = mapper.diagonals(fill);
+                crate::objx::CellX {
+                    margins: if prop & (1 << 16) != 0 { hwpdoc::margins([m(24), m(26), m(28), m(30)]) } else { Vec::new() },
+                    diagonal_down,
+                    diagonal_up,
+                    direction: if prop & 7 != 0 { "down".into() } else { String::new() },
+                    no_wrap: (prop >> 3) & 3 == 1,
+                    ..Default::default()
+                }
+            },
             blocks: read_paragraphs(ctx, mapper, tree, &paras),
         });
     }
@@ -782,6 +899,11 @@ fn table(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> Table {
         if tree.data(t).u32(0) & 0x4 != 0 && table.rows.len() > 1 {
             table.header_rows = 1;
         }
+        let t = tree.data(t);
+        let m = |at: usize| i64::from(t.u16(at));
+        table.x.keep_rows = t.u32(0) & 3 == 1;
+        table.x.spacing = crate::util::round2(t.u16(8) as f32 / hwpdoc::UNIT_PT);
+        table.x.margins = hwpdoc::margins([m(10), m(12), m(14), m(16)]);
     }
     let obj = tree.data(node);
     let prop = obj.u32(4);
@@ -814,6 +936,23 @@ fn shape_object(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &
         let mut image = hwpdoc::picture(&bytes, &name, w, h, inline, wrap, &alt);
         if let Inline::Image(img) = &mut image {
             img.caption = caption.clone();
+            let part = [44, 48, 52, 56].map(|at| i64::from(d.i32(at)));
+            let dims = if d.has(89) { (i64::from(d.i32(82)), i64::from(d.i32(86))) } else { (0, 0) };
+            img.fx = crate::objx::ImageX {
+                crop: hwpdoc::crop(&bytes, dims, part),
+                brightness: f32::from(d.u8(68) as i8).clamp(-100.0, 100.0),
+                contrast: f32::from(d.u8(69) as i8).clamp(-100.0, 100.0),
+                transparency: (f32::from(d.u8(73)) / 2.55).round(),
+                tone: ["", "gray", "black"].get(usize::from(d.u8(70))).copied().unwrap_or("").into(),
+                ..Default::default()
+            };
+            if let Some(&parent) = all.iter().find(|&&n| tree.tag(n) == SHAPE_COMPONENT && tree.kids(n).contains(&pic)) {
+                let s = tree.data(parent);
+                let at = if s.u32(0) == s.u32(4) { 8 } else { 4 };
+                img.fx.flip_h = s.u32(at + 28) & 1 != 0;
+                img.fx.flip_v = s.u32(at + 28) & 2 != 0;
+                img.fx.rotate = f32::from(s.u16(at + 32) as i16).rem_euclid(360.0);
+            }
         }
         out.inlines.push(image);
     }

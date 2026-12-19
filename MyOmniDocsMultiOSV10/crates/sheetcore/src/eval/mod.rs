@@ -873,7 +873,8 @@ pub fn call(ctx: &Ctx, name: &str, args: &[Expr]) -> V {
         .or_else(|| ets::call(ctx, name, args))
         .or_else(|| group::call(ctx, name, args))
         .or_else(|| more::call(ctx, name, args));
-    r.unwrap_or(V::Err(ErrKind::Name))
+    // The functions of the workbook's macros come last.
+    r.or_else(|| crate::udf::call(ctx, name, args)).unwrap_or(V::Err(ErrKind::Name))
 }
 
 /// Checks an argument count; returns the error value when wrong.

@@ -408,7 +408,7 @@ fn color(ctx: &Ctx, v: u32) -> String {
 }
 
 /// Shape types of the drawing records and our preset names (the writer uses the same table).
-pub(crate) const SHAPE_TYPES: &[(u16, &str)] = &[
+pub const SHAPE_TYPES: &[(u16, &str)] = &[
     (1, "rect"),
     (2, "roundRect"),
     (3, "ellipse"),

@@ -52,6 +52,10 @@ function pane(tab, s) {
     // Spelling, and what AutoCorrect / AutoFormat does as you type (editor/autoformat.js).
     case 'typing': return [
       row('spellcheck', t('cmd.spellcheck'), toggle('spellcheck', s.spellcheck)),
+      row('spelling', t('settings.spellEngine'), select('spellEngine', s.spellEngine, [['app', t('settings.spellEngine.app')], ['system', t('settings.spellEngine.system')]]), t('settings.spellEngineTip')),
+      row('globe', t('settings.spellLanguages'), select('spellLanguages', s.spellLanguages, ['both', 'ko', 'en'].map((id) => [id, t(`settings.spellLanguages.${id}`)]))),
+      row('smallCaps', t('settings.spellCapitals'), toggle('spellCapitals', s.spellCapitals)),
+      row('spellAdd', t('settings.userWords'), `<textarea data-setting="userWords" rows="2" spellcheck="false" placeholder="${escapeHtml(t('settings.userWordsHint'))}" aria-label="${escapeHtml(t('settings.userWords'))}">${escapeHtml(s.userWords)}</textarea>`),
       row('notes', t('settings.smartQuotes'), toggle('smartQuotes', s.smartQuotes), t('settings.smartQuotesTip')),
       row('symbol', t('settings.autoCorrect'), toggle('autoCorrect', s.autoCorrect), t('settings.autoCorrectTip')),
       row('listNumber', t('settings.autoLists'), toggle('autoLists', s.autoLists), t('settings.autoListsTip')),
@@ -138,7 +142,7 @@ function pane(tab, s) {
       row('sparkles', t('settings.startShowBackground'), toggle('startShowBackground', s.startShowBackground)),
       row('play', t('settings.backgroundMoves'), select('backgroundKind', s.backgroundKind, [['animated', t('settings.bgAnimated')], ['still', t('settings.bgStatic')]])),
       row('sparkles', t('settings.animation'), select('animation', s.animation, ANIMATION_KINDS.map((kind) => [kind, t(`animation.${kind}`)]))),
-      row('speed', t('settings.animationSpeed'), range('animationSpeed', s.animationSpeed, 0, 300, 10, '%')),
+      row('speed', t('settings.animationSpeed'), range('animationSpeed', s.animationSpeed, 0, 100, 10, '%')),
       row('opacity', t('start.cardOpacity'), range('startCardOpacity', s.startCardOpacity, 20, 100, 5, '%')),
       row('clock', t('start.bgInterval'), select('animationInterval', s.animationInterval, ANIMATION_INTERVALS.map((n) => [n, intervalLabel(n)]))),
       row('dice', t('start.bgRandom'), toggle('animationRandom', s.animationRandom)),
@@ -150,7 +154,7 @@ function pane(tab, s) {
 const NUMERIC = new Set(['fontSize', 'docFontSize', 'autosaveMinutes', 'zoomPercent', 'transitionMs', 'startRecentCount', 'animationSpeed', 'startCardOpacity', 'animationInterval', ...EXTRA_NUMERIC]);
 
 /** The Settings window always has this size, whatever the tab, the language or the text size (every tab fits it without scrolling). */
-export const SETTINGS_SIZE = { width: 880, height: 560 };
+export const SETTINGS_SIZE = { width: 880, height: 596 };
 
 export function openSettings(app, first = 'general') {
   if (useWindows()) return runInWindow('settings', { tab: first }, { title: t('action.settings'), ...SETTINGS_SIZE, fixed: true });

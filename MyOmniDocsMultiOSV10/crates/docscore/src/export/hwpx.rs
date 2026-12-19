@@ -38,21 +38,47 @@ struct Writer<'d> {
     next_id: u64,
     footnotes: u32,
     endnotes: u32,
+    sections: usize,
+    /// How the page numbers of the section being written read.
+    page_format: &'static str,
+}
+
+/// The columns of a section from here on.
+fn columns_xml(page: &PageSetup) -> String {
+    let n = page.columns.max(1);
+    let line = if page.column_line && n > 1 { r##"<hp:colLine type="SOLID" width="0.12 mm" color="#000000"/>"## } else { "" };
+    if page.x.columns.len() == usize::from(n) && n > 1 {
+        let each: String = page.x.columns.iter().map(|c| format!(r#"<hp:colSz width="{}" gap="{}"/>"#, mm_unit(c[0]), mm_unit(c[1]))).collect();
+        return format!(r#"<hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="{n}" sameSz="0" sameGap="0">{line}{each}</hp:colPr>"#);
+    }
+    format!(r#"<hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="{n}" sameSz="1" sameGap="{}">{line}</hp:colPr>"#, mm_unit(page.column_gap.max(0.0)))
 }
 
 pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
-    let mut w = Writer { doc, plan: Plan::new(doc), next_id: 1, footnotes: 0, endnotes: 0 };
-    let mut paras = w.blocks(&doc.blocks);
-    if paras.is_empty() {
-        paras.push(w.empty_para("p", false));
+    let mut w = Writer { doc, plan: Plan::new(doc), next_id: 1, footnotes: 0, endnotes: 0, sections: 1, page_format: "DIGIT" };
+    let mut sections = Vec::new();
+    for (index, s) in hwpplan::sections(doc).iter().enumerate() {
+        let mut section = format!("{XML_HEAD}<hs:sec {NS}>");
+        w.plan.set_width(s.page);
+        for (k, (page, blocks)) in s.parts.iter().enumerate() {
+            let mut paras = w.blocks(blocks);
+            if paras.is_empty() {
+                paras.push(w.empty_para("p", false));
+            }
+            let run = if k == 0 {
+                w.section_run(page, index == 0)
+            } else {
+                format!(r#"<hp:run charPrIDRef="{}"><hp:ctrl>{}</hp:ctrl></hp:run>"#, w.plan.style_chars("p"), columns_xml(page))
+            };
+            paras[0].runs.insert_str(0, &run);
+            for p in &paras {
+                section.push_str(&format!("<hp:p {}>{}</hp:p>", p.attrs, p.runs));
+            }
+        }
+        section.push_str("</hs:sec>");
+        sections.push(section);
     }
-    let section_run = w.section_run();
-    paras[0].runs.insert_str(0, &section_run);
-    let mut section = format!("{XML_HEAD}<hs:sec {NS}>");
-    for p in &paras {
-        section.push_str(&format!("<hp:p {}>{}</hp:p>", p.attrs, p.runs));
-    }
-    section.push_str("</hs:sec>");
+    w.sections = sections.len();
     let header = w.header_xml();
 
     let mut zip = ZipOut::new();
@@ -62,7 +88,9 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         &format!(r#"{XML_HEAD}<hv:HCFVersion xmlns:hv="http://www.hancom.co.kr/hwpml/2011/version" tagetApplication="WORDPROCESSOR" major="5" minor="1" micro="0" buildNumber="1" os="1" xmlVersion="1.4" application="MyOmniDocs" appVersion="{}"/>"#, crate::api::VERSION),
     )?;
     zip.add_text("Contents/header.xml", &header)?;
-    zip.add_text("Contents/section0.xml", &section)?;
+    for (i, section) in sections.iter().enumerate() {
+        zip.add_text(&format!("Contents/section{i}.xml"), section)?;
+    }
     for pic in &w.plan.pictures {
         zip.add(&format!("BinData/image{}.{}", pic.id, pic.ext), &pic.bytes, false)?;
     }
@@ -232,7 +260,30 @@ impl Writer<'_> {
                 }
                 Inline::Field { field } if field == "page" => {
                     close(&mut runs, &mut current);
-                    runs.push_str(&format!(r#"<hp:run charPrIDRef="{last_chars}"><hp:ctrl><hp:autoNum num="1" numType="PAGE"><hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar="" supscript="0"/></hp:autoNum></hp:ctrl></hp:run>"#));
+                    runs.push_str(&format!(r#"<hp:run charPrIDRef="{last_chars}"><hp:ctrl><hp:autoNum num="1" numType="PAGE"><hp:autoNumFormat type="{}" userChar="" prefixChar="" suffixChar="" supscript="0"/></hp:autoNum></hp:ctrl></hp:run>"#, self.page_format));
+                }
+                Inline::Field { field } if hwpplan::page_mark(field).is_some() => {
+                    close(&mut runs, &mut current);
+                    let mark = match hwpplan::page_mark(field) {
+                        Some(hwpplan::PageMark::Number(n)) => format!(r#"<hp:newNum num="{n}" numType="PAGE"/>"#),
+                        Some(hwpplan::PageMark::Hide(bits)) => {
+                            let on = |bit: u32| u8::from(bits & bit != 0);
+                            format!(r#"<hp:pageHiding hideHeader="{}" hideFooter="{}" hideMasterPage="{}" hideBorder="{}" hideFill="{}" hidePageNum="{}"/>"#, on(1), on(2), on(4), on(8), on(16), on(32))
+                        }
+                        None => String::new(),
+                    };
+                    runs.push_str(&format!(r#"<hp:run charPrIDRef="{last_chars}"><hp:ctrl>{mark}</hp:ctrl></hp:run>"#));
+                }
+                Inline::Field { field } if field.starts_with("calc:") => {
+                    close(&mut runs, &mut current);
+                    let Some((shown, format, _)) = super::calc_parts(field) else { continue };
+                    let id = self.id() % 2_147_483_647;
+                    runs.push_str(&format!(
+                        r#"<hp:run charPrIDRef="{last_chars}"><hp:ctrl><hp:fieldBegin id="{id}" type="FORMULA" name="" editable="0" dirty="0" zorder="-1" fieldid="627469685" metaTag=""><hp:parameters cnt="3" name=""><hp:integerParam name="Prop">8</hp:integerParam><hp:stringParam name="Command" xml:space="preserve">{}</hp:stringParam><hp:stringParam name="NumberFormat" xml:space="preserve">{}</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl><hp:t>{}</hp:t></hp:run><hp:run charPrIDRef="{last_chars}"><hp:ctrl><hp:fieldEnd beginIDRef="{id}" fieldid="627469685"/></hp:ctrl><hp:t/></hp:run>"#,
+                        esc(&crate::tablecalc::command(field).unwrap_or_default()),
+                        esc(format),
+                        esc(shown)
+                    ));
                 }
                 Inline::Field { field } => {
                     let text = hwpplan::field_text(self.doc, field);
@@ -253,11 +304,24 @@ impl Writer<'_> {
     }
 
     fn sub_list(&mut self, blocks: &[Block], valign: &str) -> String {
+        self.sub_list_in(blocks, valign, &Default::default())
+    }
+
+    fn sub_list_in(&mut self, blocks: &[Block], valign: &str, x: &crate::objx::CellX) -> String {
         let mut paras = self.blocks(blocks);
         if paras.is_empty() {
             paras.push(self.empty_para("p", false));
         }
-        let mut out = format!(r#"<hp:subList id="" {SUB_LIST} vertAlign="{valign}">"#);
+        let mut list = SUB_LIST.to_string();
+        match x.direction.as_str() {
+            "down" | "up" => list = list.replace("HORIZONTAL", "VERTICAL"),
+            "vertical" => list = list.replace("HORIZONTAL", "VERTICALALL"),
+            _ => {}
+        }
+        if x.no_wrap {
+            list = list.replace("\"BREAK\"", "\"SQUEEZE\"");
+        }
+        let mut out = format!(r#"<hp:subList id="" {list} vertAlign="{valign}">"#);
         for p in paras {
             out.push_str(&format!("<hp:p {}>{}</hp:p>", p.attrs, p.runs));
         }
@@ -310,9 +374,13 @@ impl Writer<'_> {
             _ => "LEFT",
         };
         let mut out = format!(
-            r#"<hp:tbl id="{id}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="CELL" repeatHeader="{}" rowCnt="{rows}" colCnt="{cols}" cellSpacing="0" borderFillIDRef="{table_fill}" noAdjust="0"><hp:sz width="{total_width}" widthRelTo="ABSOLUTE" height="{total_height}" heightRelTo="ABSOLUTE" protect="0"/><hp:pos treatAsChar="0" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="{align}" vertOffset="0" horzOffset="0"/><hp:outMargin left="283" right="283" top="283" bottom="283"/><hp:inMargin left="510" right="510" top="141" bottom="141"/>"#,
-            u8::from(header_rows)
+            r#"<hp:tbl id="{id}" zOrder="0" numberingType="TABLE" textWrap="TOP_AND_BOTTOM" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" pageBreak="{}" repeatHeader="{}" rowCnt="{rows}" colCnt="{cols}" cellSpacing="{}" borderFillIDRef="{table_fill}" noAdjust="0"><hp:sz width="{total_width}" widthRelTo="ABSOLUTE" height="{total_height}" heightRelTo="ABSOLUTE" protect="0"/><hp:pos treatAsChar="0" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="{align}" vertOffset="0" horzOffset="0"/><hp:outMargin left="283" right="283" top="283" bottom="283"/>"#,
+            if table.x.keep_rows { "TABLE" } else { "CELL" },
+            u8::from(header_rows),
+            hwpplan::unit(table.x.spacing)
         );
+        let ([l, r, t, b], _) = hwpplan::cell_margin(&[], &table.x.margins);
+        out.push_str(&format!(r#"<hp:inMargin left="{l}" right="{r}" top="{t}" bottom="{b}"/>"#));
         for (r, line) in grid.iter().enumerate() {
             out.push_str("<hp:tr>");
             for (c, slot) in line.iter().enumerate() {
@@ -321,8 +389,9 @@ impl Writer<'_> {
                 let rowspan = (cell.rowspan.max(1) as usize).min(rows - r);
                 let width: i64 = widths[c..c + colspan].iter().sum();
                 let height: i64 = heights.get(r..r + rowspan).map(|h| h.iter().sum()).unwrap_or(1000);
+                let diagonals = [cell.x.diagonal_down.clone(), cell.x.diagonal_up.clone()];
                 let fill = match hwpplan_rgb(&cell.shading) {
-                    color if color.is_some() || cell.borders.iter().any(|b| !b.is_empty()) => self.plan.fill_sides(borders, color, &cell.borders),
+                    color if color.is_some() || cell.borders.iter().chain(&diagonals).any(|b| !b.is_empty()) => self.plan.fill_all(hwpplan::FillPr { borders, color, sides: cell.borders.clone(), diagonals }),
                     _ => table_fill,
                 };
                 let valign = match cell.valign.as_str() {
@@ -330,10 +399,12 @@ impl Writer<'_> {
                     "bottom" => "BOTTOM",
                     _ => "TOP",
                 };
-                let list = self.sub_list(&cell.blocks, valign);
+                let list = self.sub_list_in(&cell.blocks, valign, &cell.x);
+                let ([ml, mr, mt, mb], own) = hwpplan::cell_margin(&cell.x.margins, &table.x.margins);
+                let own = u8::from(own);
                 let header = u8::from(header_rows && r == 0);
                 out.push_str(&format!(
-                    r#"<hp:tc name="" header="{header}" hasMargin="0" protect="0" editable="0" dirty="0" borderFillIDRef="{fill}">{list}<hp:cellAddr colAddr="{c}" rowAddr="{r}"/><hp:cellSpan colSpan="{colspan}" rowSpan="{rowspan}"/><hp:cellSz width="{width}" height="{height}"/><hp:cellMargin left="510" right="510" top="141" bottom="141"/></hp:tc>"#
+                    r#"<hp:tc name="" header="{header}" hasMargin="{own}" protect="0" editable="0" dirty="0" borderFillIDRef="{fill}">{list}<hp:cellAddr colAddr="{c}" rowAddr="{r}"/><hp:cellSpan colSpan="{colspan}" rowSpan="{rowspan}"/><hp:cellSz width="{width}" height="{height}"/><hp:cellMargin left="{ml}" right="{mr}" top="{mt}" bottom="{mb}"/></hp:tc>"#
                 ));
             }
             out.push_str("</hp:tr>");
@@ -361,18 +432,33 @@ impl Writer<'_> {
         };
         let (x, y) = if matches!(wrap, "behind" | "front") { (hwpplan::unit(image.x), hwpplan::unit(image.y)) } else { (0, 0) };
         let margin = hwpplan::unit(image.dist);
+        let fx = &image.fx;
+        let ([dw, dh], [cl, ct, cr, cb]) = hwpplan::clip(fx, w, h);
+        let effect = match fx.tone.as_str() {
+            "gray" | "sepia" => "GRAY_SCALE",
+            "black" => "BLACK_WHITE",
+            _ => "REAL_PIC",
+        };
+        let (sin, cos) = fx.rotate.to_radians().sin_cos();
         let comment = if image.alt.is_empty() { String::new() } else { format!("<hp:shapeComment>{}</hp:shapeComment>", esc(&image.alt)) };
         Some(format!(
-            r#"<hp:pic id="{id}" zOrder="{id}" numberingType="PICTURE" textWrap="{text_wrap}" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="{inst}" reverse="0"><hp:offset x="0" y="0"/><hp:orgSz width="{w}" height="{h}"/><hp:curSz width="{w}" height="{h}"/><hp:flip horizontal="0" vertical="0"/><hp:rotationInfo angle="0" centerX="{cx}" centerY="{cy}" rotateimage="1"/><hp:renderingInfo><hc:transMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:scaMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:rotMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/></hp:renderingInfo><hp:imgRect><hc:pt0 x="0" y="0"/><hc:pt1 x="{w}" y="0"/><hc:pt2 x="{w}" y="{h}"/><hc:pt3 x="0" y="{h}"/></hp:imgRect><hp:imgClip left="0" right="{w}" top="0" bottom="{h}"/><hp:inMargin left="0" right="0" top="0" bottom="0"/><hp:imgDim dimwidth="{w}" dimheight="{h}"/><hc:img binaryItemIDRef="image{bin}" bright="0" contrast="0" effect="REAL_PIC" alpha="0"/><hp:effects/><hp:sz width="{w}" widthRelTo="ABSOLUTE" height="{h}" heightRelTo="ABSOLUTE" protect="0"/><hp:pos treatAsChar="{treat}" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="{horz}" vertOffset="{y}" horzOffset="{x}"/><hp:outMargin left="{margin}" right="{margin}" top="{margin}" bottom="{margin}"/>{comment}</hp:pic>"#,
+            r#"<hp:pic id="{id}" zOrder="{id}" numberingType="PICTURE" textWrap="{text_wrap}" textFlow="BOTH_SIDES" lock="0" dropcapstyle="None" href="" groupLevel="0" instid="{inst}" reverse="0"><hp:offset x="0" y="0"/><hp:orgSz width="{w}" height="{h}"/><hp:curSz width="{w}" height="{h}"/><hp:flip horizontal="{flip_h}" vertical="{flip_v}"/><hp:rotationInfo angle="{angle}" centerX="{cx}" centerY="{cy}" rotateimage="1"/><hp:renderingInfo><hc:transMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:scaMatrix e1="1" e2="0" e3="0" e4="0" e5="1" e6="0"/><hc:rotMatrix e1="{cos}" e2="{minus}" e3="0" e4="{sin}" e5="{cos}" e6="0"/></hp:renderingInfo><hp:imgRect><hc:pt0 x="0" y="0"/><hc:pt1 x="{w}" y="0"/><hc:pt2 x="{w}" y="{h}"/><hc:pt3 x="0" y="{h}"/></hp:imgRect><hp:imgClip left="{cl}" right="{cr}" top="{ct}" bottom="{cb}"/><hp:inMargin left="0" right="0" top="0" bottom="0"/><hp:imgDim dimwidth="{dw}" dimheight="{dh}"/><hc:img binaryItemIDRef="image{bin}" bright="{}" contrast="{}" effect="{effect}" alpha="{}"/><hp:effects/><hp:sz width="{w}" widthRelTo="ABSOLUTE" height="{h}" heightRelTo="ABSOLUTE" protect="0"/><hp:pos treatAsChar="{treat}" affectLSpacing="0" flowWithText="1" allowOverlap="0" holdAnchorAndSO="0" vertRelTo="PARA" horzRelTo="COLUMN" vertAlign="TOP" horzAlign="{horz}" vertOffset="{y}" horzOffset="{x}"/><hp:outMargin left="{margin}" right="{margin}" top="{margin}" bottom="{margin}"/>{comment}</hp:pic>"#,
+            fx.brightness.round(),
+            fx.contrast.round(),
+            fx.transparency.round(),
+            flip_h = u8::from(fx.flip_h),
+            flip_v = u8::from(fx.flip_v),
+            angle = fx.rotate.round(),
+            minus = -sin,
             cx = w / 2,
             cy = h / 2
         ))
     }
 
     /// The run of the first paragraph: section properties, columns, headers and footers.
-    fn section_run(&mut self) -> String {
+    fn section_run(&mut self, page: &PageSetup, first: bool) -> String {
         let doc = self.doc;
-        let page = &doc.page;
+        let x = &page.x;
         let (paper_w, paper_h) = (mm_unit(page.width.min(page.height)), mm_unit(page.width.max(page.height)));
         let landscape = if page.landscape() { "NARROWLY" } else { "WIDELY" };
         // HWP measures the text's top from the header area: top margin = header distance.
@@ -387,15 +473,47 @@ impl Writer<'_> {
         let (top, header) = split(page.margin_top, page.header_distance);
         let (bottom, footer) = split(page.margin_bottom, page.footer_distance);
         let (left, right) = (mm_unit(page.margin_left), mm_unit(page.margin_right));
-        let hide_first = u8::from(doc.different_first && doc.first_header.is_empty());
-        let hide_first_footer = u8::from(doc.different_first && doc.first_footer.is_empty());
+        let own = if first { doc.different_first } else { x.title_page };
+        let part = |name: &str, usual: &Vec<Block>| if first { usual.is_empty() } else { x.own.as_deref().and_then(|o| o.get(name)).is_none_or(Vec::is_empty) };
+        let hide_first = u8::from(own && part("firstHeader", &doc.first_header));
+        let hide_first_footer = u8::from(own && part("firstFooter", &doc.first_footer));
+        // The page's border and colour.
+        let sides = if x.has_borders() { x.borders.iter().map(|b| if b.is_empty() { "none".to_string() } else { b.clone() }).collect() } else if doc.look.page_border.is_empty() { Vec::new() } else { vec![doc.look.page_border.clone(); 4] };
+        let color = hwpplan_rgb(&doc.look.page_color);
+        let page_fill = if sides.is_empty() && color.is_none() { 1 } else { self.plan.fill_sides(false, color, &sides) };
+        let space = if x.border_space > 0.0 { hwpplan::unit(x.border_space) } else if sides.is_empty() { 1417 } else { 2400 };
+        let lines = x.lines.clone().or_else(|| doc.look.line_numbers.then(|| crate::pagex::LineNumbers { restart: "page".into(), ..Default::default() }));
+        let (show_lines, line_shape) = match &lines {
+            Some(l) => (
+                1,
+                format!(
+                    r#"<hp:lineNumberShape restartType="{}" countBy="{}" distance="{}" startNumber="{}"/>"#,
+                    match l.restart.as_str() {
+                        "page" => 1,
+                        "section" => 2,
+                        _ => 0,
+                    },
+                    l.step.max(1),
+                    hwpplan::unit(l.distance),
+                    l.start.max(1)
+                ),
+            ),
+            None => (0, r#"<hp:lineNumberShape restartType="0" countBy="0" distance="0" startNumber="0"/>"#.to_string()),
+        };
+        let starts = match x.starts_on.as_str() {
+            "odd" => "ODD",
+            "even" => "EVEN",
+            _ => "BOTH",
+        };
+        let gutter_type = if x.gutter_top { "TOP_BOTTOM" } else if x.facing { "LEFT_RIGHT" } else { "LEFT_ONLY" };
+        let outline = if self.plan.outline.is_empty() { 0 } else { 1 };
         let note_pr = |place: &str, length: i64| {
             format!(r##"<hp:autoNumFormat type="DIGIT" userChar="" prefixChar="" suffixChar=")" supscript="0"/><hp:noteLine length="{length}" type="SOLID" width="0.12 mm" color="#000000"/><hp:noteSpacing betweenNotes="283" belowLine="567" aboveLine="850"/><hp:numbering type="CONTINUOUS" newNum="1"/><hp:placement place="{place}" beneathText="0"/>"##)
         };
-        let border_fill = |kind: &str| format!(r#"<hp:pageBorderFill type="{kind}" borderFillIDRef="1" textBorder="PAPER" headerInside="0" footerInside="0" fillArea="PAPER"><hp:offset left="1417" right="1417" top="1417" bottom="1417"/></hp:pageBorderFill>"#);
-        let start = if page.start_number > 1 { page.start_number } else { 0 };
+        let border_fill = |kind: &str| format!(r#"<hp:pageBorderFill type="{kind}" borderFillIDRef="{page_fill}" textBorder="{}" headerInside="0" footerInside="0" fillArea="PAPER"><hp:offset left="{space}" right="{space}" top="{space}" bottom="{space}"/></hp:pageBorderFill>"#, if x.border_text { "CONTENT" } else { "PAPER" });
+        let start = if page.start_number > 1 || (x.restart && !first) { page.start_number.max(1) } else { 0 };
         let mut out = format!(
-            r#"<hp:run charPrIDRef="{chars}"><hp:secPr id="" textDirection="{direction}" spaceColumns="{gap}" tabStop="8000" tabStopVal="4000" tabStopUnit="HWPUNIT" outlineShapeIDRef="0" memoShapeIDRef="0" textVerticalWidthHead="0" masterPageCnt="0"><hp:grid lineGrid="0" charGrid="0" wonggojiFormat="0"/><hp:startNum pageStartsOn="BOTH" page="{start}" pic="0" tbl="0" equation="0"/><hp:visibility hideFirstHeader="{hide_first}" hideFirstFooter="{hide_first_footer}" hideFirstMasterPage="0" border="SHOW_ALL" fill="SHOW_ALL" hideFirstPageNum="0" hideFirstEmptyLine="0" showLineNumber="0"/><hp:lineNumberShape restartType="0" countBy="0" distance="0" startNumber="0"/><hp:pagePr landscape="{landscape}" width="{paper_w}" height="{paper_h}" gutterType="LEFT_ONLY"><hp:margin header="{header}" footer="{footer}" gutter="0" left="{left}" right="{right}" top="{top}" bottom="{bottom}"/></hp:pagePr><hp:footNotePr>{}</hp:footNotePr><hp:endNotePr>{}</hp:endNotePr>{}{}{}</hp:secPr><hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="{columns}" sameSz="1" sameGap="{gap}"/></hp:ctrl>"#,
+            r#"<hp:run charPrIDRef="{chars}"><hp:secPr id="" textDirection="{direction}" spaceColumns="{gap}" tabStop="8000" tabStopVal="4000" tabStopUnit="HWPUNIT" outlineShapeIDRef="{outline}" memoShapeIDRef="0" textVerticalWidthHead="0" masterPageCnt="0"><hp:grid lineGrid="0" charGrid="0" wonggojiFormat="0"/><hp:startNum pageStartsOn="{starts}" page="{start}" pic="0" tbl="0" equation="0"/><hp:visibility hideFirstHeader="{hide_first}" hideFirstFooter="{hide_first_footer}" hideFirstMasterPage="0" border="SHOW_ALL" fill="SHOW_ALL" hideFirstPageNum="0" hideFirstEmptyLine="0" showLineNumber="{show_lines}"/>{line_shape}<hp:pagePr landscape="{landscape}" width="{paper_w}" height="{paper_h}" gutterType="{gutter_type}"><hp:margin header="{header}" footer="{footer}" gutter="{gutter}" left="{left}" right="{right}" top="{top}" bottom="{bottom}"/></hp:pagePr><hp:footNotePr>{}</hp:footNotePr><hp:endNotePr>{}</hp:endNotePr>{}{}{}</hp:secPr><hp:ctrl>{columns}</hp:ctrl>"#,
             note_pr("EACH_COLUMN", -1),
             note_pr("END_OF_DOCUMENT", 14692344),
             border_fill("BOTH"),
@@ -404,14 +522,13 @@ impl Writer<'_> {
             chars = self.plan.style_chars("p"),
             direction = if page.vertical { "VERTICAL" } else { "HORIZONTAL" },
             gap = mm_unit(page.column_gap.max(0.0)),
-            columns = page.columns.max(1),
+            columns = columns_xml(page),
+            gutter = mm_unit(x.gutter),
         );
-        let odd = if doc.different_odd_even { "ODD" } else { "BOTH" };
-        let parts: [(&str, &str, &Vec<Block>); 4] = [("header", odd, &doc.header), ("header", "EVEN", &doc.even_header), ("footer", odd, &doc.footer), ("footer", "EVEN", &doc.even_footer)];
-        for (tag, apply, blocks) in parts {
-            if blocks.is_empty() || (apply == "EVEN" && !doc.different_odd_even) {
-                continue;
-            }
+        self.page_format = crate::hwpfields::number_name(&x.number_format);
+        for (footer, apply, blocks) in hwpplan::section_bands(doc, page, first) {
+            let tag = if footer { "footer" } else { "header" };
+            let apply = ["BOTH", "EVEN", "ODD"][apply as usize];
             let list = self.sub_list(blocks, if tag == "header" { "TOP" } else { "BOTTOM" });
             let id = self.id();
             out.push_str(&format!(r#"<hp:ctrl><hp:{tag} id="{id}" applyPageType="{apply}">{list}</hp:{tag}></hp:ctrl>"#));
@@ -422,7 +539,7 @@ impl Writer<'_> {
 
     fn header_xml(&self) -> String {
         let plan = &self.plan;
-        let mut out = format!(r#"{XML_HEAD}<hh:head {NS} version="1.4" secCnt="1"><hh:beginNum page="1" footnote="1" endnote="1" pic="1" tbl="1" equation="1"/><hh:refList>"#);
+        let mut out = format!(r#"{XML_HEAD}<hh:head {NS} version="1.4" secCnt="{}"><hh:beginNum page="1" footnote="1" endnote="1" pic="1" tbl="1" equation="1"/><hh:refList>"#, self.sections);
         // Fonts: the same list for every language.
         out.push_str(r#"<hh:fontfaces itemCnt="7">"#);
         for lang in ["HANGUL", "LATIN", "HANJA", "JAPANESE", "OTHER", "SYMBOL", "USER"] {
@@ -452,13 +569,21 @@ impl Writer<'_> {
                 None if i == 1 => r##"<hc:fillBrush><hc:winBrush faceColor="none" hatchColor="#999999" alpha="0"/></hc:fillBrush>"##.to_string(),
                 None => String::new(),
             };
+            let [down, up] = fill.diagonals.each_ref().map(|d| crate::cellborders::parts(d));
+            let (dw, dstyle, dcolor) = down.clone().or_else(|| up.clone()).unwrap_or((0.3, "solid", "#000000".into()));
+            let on = |d: bool| if d { "CENTER" } else { "NONE" };
             out.push_str(&format!(
-                r##"<hh:borderFill id="{}" threeD="0" shadow="0" centerLine="NONE" breakCellSeparateLine="0"><hh:slash type="NONE" Crooked="0" isCounter="0"/><hh:backSlash type="NONE" Crooked="0" isCounter="0"/>{}{}{}{}<hh:diagonal type="SOLID" width="0.1 mm" color="#000000"/>{brush}</hh:borderFill>"##,
+                r##"<hh:borderFill id="{}" threeD="0" shadow="0" centerLine="NONE" breakCellSeparateLine="0"><hh:slash type="{}" Crooked="0" isCounter="0"/><hh:backSlash type="{}" Crooked="0" isCounter="0"/>{}{}{}{}<hh:diagonal type="{}" width="{} mm" color="{}"/>{brush}</hh:borderFill>"##,
                 i + 1,
+                on(up.is_some()),
+                on(down.is_some()),
                 side("leftBorder"),
                 side("rightBorder"),
                 side("topBorder"),
                 side("bottomBorder"),
+                crate::hwpfields::line_name(dstyle),
+                crate::hwpfields::WIDTHS[crate::hwpfields::width_number(dw)],
+                dcolor.to_uppercase(),
             ));
         }
         out.push_str("</hh:borderFills>");
@@ -476,20 +601,22 @@ impl Writer<'_> {
                     "wavy" => "WAVE",
                     _ => "SOLID",
                 };
-                format!(r#"<hh:underline type="BOTTOM" shape="{shape}" color="{}"/>"#, hex(c.color))
+                format!(r#"<hh:underline type="BOTTOM" shape="{shape}" color="{}"/>"#, hex(c.line.unwrap_or(c.color)))
             };
             out.push_str(&format!(
-                r##"<hh:charPr id="{i}" height="{}" textColor="{}" shadeColor="{shade}" useFontSpace="0" useKerning="0" symMark="NONE" borderFillIDRef="2"><hh:fontRef {}/><hh:ratio {}/><hh:spacing {}/><hh:relSz {}/><hh:offset {}/>{}{}{underline}<hh:strikeout shape="{}" color="#000000"/><hh:outline type="{}"/>{}{}{}</hh:charPr>"##,
+                r##"<hh:charPr id="{i}" height="{}" textColor="{}" shadeColor="{shade}" useFontSpace="0" useKerning="0" symMark="{}" borderFillIDRef="{}"><hh:fontRef {}/><hh:ratio {}/><hh:spacing {}/><hh:relSz {}/><hh:offset {}/>{}{}{underline}<hh:strikeout shape="{}" color="#000000"/><hh:outline type="{}"/>{}{}{}</hh:charPr>"##,
                 c.height,
                 hex(c.color),
-                all(&c.font.to_string()),
-                all("100"),
+                crate::hwpfields::MARKS[usize::from(c.mark)],
+                c.fill,
+                all(&c.font.to_string()).replace(&format!(r#"latin="{}""#, c.font), &format!(r#"latin="{}""#, c.latin)),
+                all(&c.scale.to_string()),
                 all(&c.spacing.to_string()),
                 all("100"),
-                all("0"),
+                all(&c.offset.to_string()),
                 if c.italic { "<hh:italic/>" } else { "" },
                 if c.bold { "<hh:bold/>" } else { "" },
-                if c.strike { "SOLID" } else { "NONE" },
+                if c.double_strike { "DOUBLE_SLIM" } else if c.strike { "SOLID" } else { "NONE" },
                 if c.outline { "SOLID" } else { "NONE" },
                 match c.shadow {
                     Some((color, x, y)) => format!(r#"<hh:shadow type="DROP" color="{}" offsetX="{x}" offsetY="{y}"/>"#, hex(color)),
@@ -501,12 +628,21 @@ impl Writer<'_> {
         }
         out.push_str("</hh:charProperties>");
         out.push_str(r#"<hh:tabProperties itemCnt="1"><hh:tabPr id="0" autoTabLeft="0" autoTabRight="0"/></hh:tabProperties>"#);
-        if !plan.numberings.is_empty() {
-            out.push_str(&format!(r#"<hh:numberings itemCnt="{}">"#, plan.numberings.len()));
+        if !plan.numberings.is_empty() || !plan.outline.is_empty() {
+            out.push_str(&format!(r#"<hh:numberings itemCnt="{}">"#, plan.numberings.len() + usize::from(!plan.outline.is_empty())));
+            if !plan.outline.is_empty() {
+                out.push_str(r#"<hh:numbering id="1" start="0">"#);
+                for k in 0..7 {
+                    let l = plan.outline.get(k).cloned().unwrap_or_default();
+                    out.push_str(&format!(r#"<hh:paraHead start="{}" level="{}" align="LEFT" useInstWidth="1" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="{}" charPrIDRef="4294967295" checkable="0">{}</hh:paraHead>"#, l.start.max(1), k + 1, number_format(&l.format), esc(&crate::hwpfields::level_text(&l.text))));
+                }
+                out.push_str("</hh:numbering>");
+            }
             for (i, def) in plan.numberings.iter().enumerate() {
-                out.push_str(&format!(r#"<hh:numbering id="{}" start="0">"#, i + 1));
+                out.push_str(&format!(r#"<hh:numbering id="{}" start="0">"#, i + 1 + usize::from(!plan.outline.is_empty())));
                 for level in 1..=7 {
-                    out.push_str(&format!(r#"<hh:paraHead start="1" level="{level}" align="LEFT" useInstWidth="1" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="{}" charPrIDRef="4294967295" checkable="0">^{level}.</hh:paraHead>"#, number_format(&def.format)));
+                    let text = crate::pagex::list_parts(&def.format).1.map_or_else(|| format!("^{level}."), crate::hwpfields::level_text);
+                    out.push_str(&format!(r#"<hh:paraHead start="1" level="{level}" align="LEFT" useInstWidth="1" autoIndent="1" widthAdjust="0" textOffsetType="PERCENT" textOffset="50" numFormat="{}" charPrIDRef="4294967295" checkable="0">{}</hh:paraHead>"#, number_format(&def.format), esc(&text)));
                 }
                 out.push_str("</hh:numbering>");
             }
@@ -529,11 +665,13 @@ impl Writer<'_> {
                 Head::None => ("NONE", 0, 0),
                 Head::Number(id, level) => ("NUMBER", id, level),
                 Head::Bullet(id, level) => ("BULLET", id, level),
+                Head::Outline(level) => ("OUTLINE", 0, level),
             };
             let align = match p.align {
                 "left" => "LEFT",
                 "right" => "RIGHT",
                 "center" => "CENTER",
+                "distribute" => "DISTRIBUTE",
                 _ => "JUSTIFY",
             };
             // The unit-aware branch holds HWPUNIT; the default branch the doubled legacy values.
@@ -546,17 +684,22 @@ impl Writer<'_> {
                     v(p.right),
                     v(p.prev),
                     v(p.next),
-                    if p.fixed { "FIXED" } else { "PERCENT" },
-                    if p.fixed { v(p.line) } else { p.line }
+                    if p.fixed { "FIXED" } else if p.at_least { "AT_LEAST" } else { "PERCENT" },
+                    if p.fixed || p.at_least { v(p.line) } else { p.line }
                 )
             };
             out.push_str(&format!(
-                r#"<hh:paraPr id="{i}" tabPrIDRef="0" condense="0" fontLineHeight="0" snapToGrid="1" suppressLineNumbers="0" checked="0"><hh:align horizontal="{align}" vertical="BASELINE"/><hh:heading type="{head}" idRef="{id_ref}" level="{level}"/><hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="KEEP_WORD" widowOrphan="0" keepWithNext="{}" keepLines="{}" pageBreakBefore="0" lineWrap="BREAK"/><hh:autoSpacing eAsianEng="0" eAsianNum="0"/><hp:switch><hp:case hp:required-namespace="{UNIT_CHAR_NS}">{}</hp:case><hp:default>{}</hp:default></hp:switch><hh:border borderFillIDRef="{}" offsetLeft="0" offsetRight="0" offsetTop="0" offsetBottom="0" connect="0" ignoreMargin="0"/></hh:paraPr>"#,
+                r#"<hh:paraPr id="{i}" tabPrIDRef="0" condense="0" fontLineHeight="0" snapToGrid="1" suppressLineNumbers="{}" checked="0"><hh:align horizontal="{align}" vertical="{}"/><hh:heading type="{head}" idRef="{id_ref}" level="{level}"/><hh:breakSetting breakLatinWord="KEEP_WORD" breakNonLatinWord="{}" widowOrphan="{}" keepWithNext="{}" keepLines="{}" pageBreakBefore="0" lineWrap="BREAK"/><hh:autoSpacing eAsianEng="0" eAsianNum="0"/><hp:switch><hp:case hp:required-namespace="{UNIT_CHAR_NS}">{}</hp:case><hp:default>{}</hp:default></hp:switch><hh:border borderFillIDRef="{}" offsetLeft="{pad}" offsetRight="{pad}" offsetTop="{pad}" offsetBottom="{pad}" connect="0" ignoreMargin="0"/></hh:paraPr>"#,
+                u8::from(p.no_line_numbers),
+                ["BASELINE", "TOP", "CENTER", "BOTTOM"][usize::from(p.valign)],
+                if p.letters == Some(true) { "BREAK_WORD" } else { "KEEP_WORD" },
+                u8::from(p.widows),
                 u8::from(p.keep_with_next),
                 u8::from(p.keep_lines),
                 margin(2),
                 margin(1),
-                p.fill
+                p.fill,
+                pad = p.pad
             ));
         }
         out.push_str("</hh:paraProperties>");
@@ -581,7 +724,14 @@ impl Writer<'_> {
         for pic in &self.plan.pictures {
             out.push_str(&format!(r#"<opf:item id="image{id}" href="BinData/image{id}.{}" media-type="{}" isEmbeded="1"/>"#, pic.ext, pic.mime, id = pic.id));
         }
-        out.push_str(r#"<opf:item id="section0" href="Contents/section0.xml" media-type="application/xml"/><opf:item id="settings" href="settings.xml" media-type="application/xml"/></opf:manifest><opf:spine><opf:itemref idref="header" linear="yes"/><opf:itemref idref="section0" linear="yes"/></opf:spine></opf:package>"#);
+        for i in 0..self.sections {
+            out.push_str(&format!(r#"<opf:item id="section{i}" href="Contents/section{i}.xml" media-type="application/xml"/>"#));
+        }
+        out.push_str(r#"<opf:item id="settings" href="settings.xml" media-type="application/xml"/></opf:manifest><opf:spine><opf:itemref idref="header" linear="yes"/>"#);
+        for i in 0..self.sections {
+            out.push_str(&format!(r#"<opf:itemref idref="section{i}" linear="yes"/>"#));
+        }
+        out.push_str("</opf:spine></opf:package>");
         out
     }
 }

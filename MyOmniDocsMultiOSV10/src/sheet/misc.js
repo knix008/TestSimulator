@@ -832,7 +832,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
     for (const [key, items] of Object.entries(m)) {
       if (key === 'view') {
         out.review = [
-          ...menuItems(['sh.newThread', 'sh.replyThread', 'sh.editThread', 'sh.resolveThread', 'sh.deleteThread', 'sep', 'sh.showComments', 'sh.notesToThreads', 'sep', 'sh.checkAccessibility', 'sh.altText', 'sep', 'sh.inspect', 'sh.docProps']),
+          ...menuItems(['spelling', 'sep', 'sh.newThread', 'sh.replyThread', 'sh.editThread', 'sh.resolveThread', 'sh.deleteThread', 'sep', 'sh.showComments', 'sh.notesToThreads', 'sep', 'sh.checkAccessibility', 'sh.altText', 'sep', 'sh.inspect', 'sh.docProps']),
         ];
       }
       if (key === 'format') out[key] = [...items, 'sep', stylesMenu, themesMenu];

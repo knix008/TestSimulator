@@ -23,8 +23,12 @@ import { styleSheetOf } from './styles.js';
 import { wordLine, fitTextLines } from './format.js';
 import { paintShape, paintShapes } from './shapes.js';
 import { flowLayout } from './flowlayout.js';
-import { releaseLines, unwrap, FRAG } from './fragments.js';
+import { keepSelection, releaseLines, unwrap, FRAG } from './fragments.js';
 import { wirePointer } from './pointer.js';
+import { settlePrompts } from './controls.js';
+import { groupOf, objectX, placeByPage, refreshLook, turnOf } from './picturelook.js';
+import { BOXED, boxLetters, dressStack, gridSvg, releaseVertical, unbox, verticalMargins, verticalPages } from './papers.js';
+import { lockParts, unlockCopy, partMarks } from './master.js';
 
 export const MM = 96 / 25.4;
 export const PT = 96 / 72;
@@ -151,6 +155,7 @@ export class DocView {
     this.parts = { header: parts.header || '', footer: parts.footer || '', firstHeader: parts.firstHeader || '', firstFooter: parts.firstFooter || '', evenHeader: parts.evenHeader || '', evenFooter: parts.evenFooter || '' };
     this.prepare(this.body);
     this.prepare(this.notes);
+    this.lockParts();
     this.renumberNotes();
     this.applyLook();
     this.layout();
@@ -161,6 +166,13 @@ export class DocView {
     for (const el of root.querySelectorAll('.toc, .field, .math, .shape, sup.fn-ref')) el.contentEditable = 'false';
     for (const box of root.querySelectorAll('li > input[type="checkbox"]')) { box.disabled = false; box.contentEditable = 'false'; }
     for (const a of root.querySelectorAll('a[href]')) a.title = a.getAttribute('href');
+    this.hooks.prepared?.(root, this);
+    if (root === this.body) this.lockParts();
+  }
+
+  /** A master document's linked texts: locked, folded, named (editor/master.js). */
+  lockParts() {
+    lockParts(this.body, this.notes, { all: Boolean(this.hooks.whole) });
   }
 
   /** The editor's HTML for the core (fromEditor): without the screen's helpers. */
@@ -198,6 +210,7 @@ export class DocView {
     this.body.innerHTML = step.body;
     this.notes.innerHTML = step.notes;
     markCells(this.body, null);
+    this.lockParts();
     this.parts = { header: step.header, footer: step.footer, firstHeader: step.firstHeader, firstFooter: step.firstFooter, evenHeader: step.evenHeader ?? '', evenFooter: step.evenFooter ?? '' };
     Object.assign(this.doc, JSON.parse(step.settings));
     this.selectObject(null);
@@ -304,6 +317,7 @@ export class DocView {
     this.stack.style.transform = `scale(${this.zoom})`;
     this.zoomBox.style.width = `${width * this.zoom}px`;
     this.zoomBox.style.height = `${height * this.zoom}px`;
+    placeByPage(this);
     if (this.object) this.placeFrame();
   }
 
@@ -329,10 +343,11 @@ export class DocView {
 
   /** Takes the layout's spans out of the text (before a command changes it); the next layout puts them back. */
   releaseParts() {
-    if (this.composing || !this.flow.querySelector(`[${FRAG}]`)) return;
+    if (this.composing || !this.flow.querySelector(`[${FRAG}], [${BOXED}]`)) return;
     // (The browser would scroll to where the caret is without them: the layout puts the view back.)
     this.keptScroll ??= this.el.scrollTop;
     releaseLines(this);
+    unboxText(this);
     this.queueLayout();
   }
 
@@ -340,7 +355,7 @@ export class DocView {
   layout() {
     if (!this.doc) return;
     // While a letter is being composed (Korean, Japanese, Chinese) the text's nodes are left alone.
-    if (this.composing && this.flow.querySelector(`[${FRAG}]`)) { this.layoutAfterComposing = true; return; }
+    if (this.composing && this.flow.querySelector(`[${FRAG}], [${BOXED}]`)) { this.layoutAfterComposing = true; return; }
     // Lines as tall as Word makes them in the fonts of each paragraph's text.
     fitTextLines(this.el);
     // Stars, hearts …: their outline drawn behind their text.
@@ -350,6 +365,10 @@ export class DocView {
     this.areas = null;
     for (const el of this.flow.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
     this.pushStyle.textContent = '';
+    // Manuscript paper and vertical writing (editor/papers.js).
+    const paper = dressStack(this);
+    const vertical = this.stack.classList.contains('vertical');
+    if (!vertical) releaseVertical(this);
     if (this.view === 'web') {
       releaseLines(this);
       this.under.innerHTML = '';
@@ -366,6 +385,8 @@ export class DocView {
       this.hooks.onLayout?.({ pages: 1 });
       return;
     }
+    if (paper) boxLetters(this, [this.body, this.notes], paper, vertical);
+    if (vertical) { this.layoutVertical(); return; }
     // Sections side by side: the widest paper sets the stack's width; the flow spans every
     // section's text area and each section's blocks are brought in to their own margins.
     const geo = this.sectionSetups().map(geometry);
@@ -394,8 +415,8 @@ export class DocView {
     const { boxes, regions, split, decor, areas } = flowLayout(this, { geo, cols, continuous, flowTop, flowWidth: flowRight - flowLeft, pageGap: PAGE_GAP });
     this.split = split;
     this.areas = areas;
-    this.drawUnder(decor, regions, cols, flowLeft, flowTop);
     this.boxes = boxes;
+    this.drawUnder(decor, regions, cols, flowLeft, flowTop);
     const pages = boxes.length;
     const changed = pages !== this.pages;
     this.pages = pages;
@@ -409,6 +430,27 @@ export class DocView {
       this.keptScroll = undefined;
       this.revealCaret();
     }
+  }
+
+  /** A vertical text on its pages: columns one under another (papers.js); all sections on the document's paper. */
+  layoutVertical() {
+    releaseLines(this);
+    this.under.innerHTML = '';
+    const p = geometry(this.doc.page);
+    this.sectionGeometry = this.sectionSetups().map(() => p);
+    this.stackWidth = p.width;
+    this.flowTop = p.top;
+    this.pushStyle.textContent = verticalMargins(this);
+    const pages = verticalPages(this, p, PAGE_GAP);
+    this.boxes = Array.from({ length: pages }, (_, i) => ({ top: i * (p.height + PAGE_GAP), p, section: 0 }));
+    const changed = pages !== this.pages;
+    this.pages = pages;
+    this.drawSheets();
+    this.layoutTabs([this.sheets]);
+    this.applySize();
+    if (changed || this.lastLayoutPages === undefined) this.hooks.onLayout?.({ pages });
+    this.lastLayoutPages = pages;
+    if (this.keptScroll !== undefined) { this.el.scrollTop = this.keptScroll; this.keptScroll = undefined; this.revealCaret(); }
   }
 
   /** Scrolls as little as it takes to see the caret's line (while the text has the focus). */
@@ -438,7 +480,7 @@ export class DocView {
       const x0 = this.sectionGeometry[r.section].inset.left;
       for (let c = 1; c < n; c += 1) out.push(`<div class="column-line" style="left:${px(x0 + c * (w + gap) - gap / 2)};top:${px(r.top)};height:${px(r.bottom - r.top)}"></div>`);
     }
-    const html = out.join('');
+    const html = out.join('') + (this.hooks.whole ? '' : partMarks(this, flowLeft));
     if (html || this.under.firstChild) this.under.innerHTML = html;
     this.under.querySelectorAll('.part-head').forEach((box, i) => {
       const { table, head, widths } = heads[i];
@@ -484,6 +526,7 @@ export class DocView {
 
   /** Where an element of the text is, in the page stack. */
   yOf(el) {
+    if (this.stack.classList.contains('vertical')) return (el.getBoundingClientRect().top - this.stack.getBoundingClientRect().top) / this.zoom;
     return (this.flowTop ?? this.pageSize().top) + topIn(el, this.flow);
   }
 
@@ -517,6 +560,7 @@ export class DocView {
     const start = doc.page?.startNumber || 1;
     const editing = this.editingPart;
     const sheets = [];
+    const paper = gridSvg(doc.page);
     for (let i = 0; i < this.pages; i += 1) {
       const box = this.boxes?.[i] ?? { top: 0, p: this.pageSize() };
       const p = box.p;
@@ -525,7 +569,7 @@ export class DocView {
       const fill = (html) => html.replace(/(<span[^>]*data-field="(\w+)"[^>]*>)[\s\S]*?(<\/span>)/g, (m, open, field, close) => `${open}${escapeHtml(fieldText(field, { page: start + i, pages: this.pages + start - 1, doc, name }))}${close}`);
       const border = look.pageBorder ? `<div class="sheet-border" style="border:${escapeHtml(look.pageBorder)}"></div>` : '';
       const watermark = look.watermark ? `<div class="sheet-watermark"><span>${escapeHtml(look.watermark)}</span></div>` : '';
-      sheets.push(`<section class="sheet" data-page="${i}" style="top:${box.top}px;height:${p.height}px;left:${p.x ?? 0}px;width:${p.width}px">${border}${watermark}
+      sheets.push(`<section class="sheet" data-page="${i}" style="top:${box.top}px;height:${p.height}px;left:${p.x ?? 0}px;width:${p.width}px">${border}${watermark}${paper ? `<div class="ms-paper" style="left:${p.left}px;top:${p.top}px">${paper}</div>` : ''}
         <div class="sheet-part sheet-header ${this.parts[headerPart] ? '' : 'empty'}" data-part="${headerPart}" data-sheet="${i}" style="top:${p.header}px;left:${p.left}px;width:${p.width - p.left - p.right}px">${fill(this.parts[headerPart])}</div>
         <div class="sheet-part sheet-footer ${this.parts[footerPart] ? '' : 'empty'}" data-part="${footerPart}" data-sheet="${i}" style="bottom:${p.footer}px;left:${p.left}px;width:${p.width - p.left - p.right}px">${fill(this.parts[footerPart])}</div>
         <span class="sheet-number">${start + i}</span></section>`);
@@ -686,7 +730,11 @@ export class DocView {
     const rect = el.getBoundingClientRect();
     const stack = this.stack.getBoundingClientRect();
     const z = this.zoom;
-    Object.assign(this.frame.style, { left: `${(rect.left - stack.left) / z}px`, top: `${(rect.top - stack.top) / z}px`, width: `${rect.width / z}px`, height: `${rect.height / z}px` });
+    // A turned object: the frame turns with it, about the same middle.
+    const turn = turnOf(el);
+    const [w, h] = turn ? [el.offsetWidth, el.offsetHeight] : [rect.width / z, rect.height / z];
+    Object.assign(this.frame.style, { left: `${((rect.left + rect.right) / 2 - stack.left) / z - w / 2}px`, top: `${((rect.top + rect.bottom) / 2 - stack.top) / z - h / 2}px`, width: `${w}px`, height: `${h}px`, rotate: turn ? `${turn}deg` : '' });
+    this.hooks.onFrame?.(el);
     this.frame.classList.toggle('small', rect.width < 30 || rect.height < 30);
   }
 
@@ -703,14 +751,16 @@ export class DocView {
     event.stopPropagation();
     const rect = el.getBoundingClientRect();
     const z = this.zoom;
-    const w0 = rect.width / z;
-    const h0 = rect.height / z;
+    // A turned one is sized along its own sides.
+    const turn = (turnOf(el) * Math.PI) / 180;
+    const w0 = turn ? el.offsetWidth : rect.width / z;
+    const h0 = turn ? el.offsetHeight : rect.height / z;
     const x0 = event.clientX;
     const y0 = event.clientY;
     const start = placementOf(el);
     const free = movable(el);
     const corner = handle.length === 2;
-    const picture = el.tagName === 'IMG';
+    const picture = el.tagName === 'IMG' && !objectX(el).unlocked;
     const east = handle.includes('e');
     const west = handle.includes('w');
     const south = handle.includes('s');
@@ -719,8 +769,9 @@ export class DocView {
     document.documentElement.classList.add('resizing-object');
     document.documentElement.dataset.resize = handle;
     const move = (e) => {
-      const dx = (e.clientX - x0) / z;
-      const dy = (e.clientY - y0) / z;
+      const [sx, sy] = [(e.clientX - x0) / z, (e.clientY - y0) / z];
+      const dx = sx * Math.cos(turn) + sy * Math.sin(turn);
+      const dy = sy * Math.cos(turn) - sx * Math.sin(turn);
       if (!moved && Math.hypot(dx, dy) * z < 2) return;
       moved = true;
       const twice = e.altKey && free ? 2 : 1;
@@ -737,13 +788,17 @@ export class DocView {
       if (el.classList.contains('shape')) { el.dataset.w = (w / PT).toFixed(1); el.dataset.h = (h / PT).toFixed(1); paintShape(el); }
       if (free) {
         // The side held still stays put (from the centre: the centre stays).
-        const x = start.x + (twice === 2 ? (w0 - w) / 2 : west ? w0 - w : 0) / PT;
-        const y = start.y + (twice === 2 ? (h0 - h) / 2 : north ? h0 - h : 0) / PT;
+        // (Its middle goes half as far as it grows, along its own sides.)
+        const mx = twice === 2 || !(east || west) ? 0 : ((w - w0) / 2) * (west ? -1 : 1);
+        const my = twice === 2 || !(south || north) ? 0 : ((h - h0) / 2) * (north ? -1 : 1);
+        const x = start.x + ((w0 - w) / 2 + mx * Math.cos(turn) - my * Math.sin(turn)) / PT;
+        const y = start.y + ((h0 - h) / 2 + mx * Math.sin(turn) + my * Math.cos(turn)) / PT;
         el.dataset.x = String(Math.round(x * 100) / 100);
         el.dataset.y = String(Math.round(y * 100) / 100);
         el.style.left = `${el.dataset.x}pt`;
         el.style.top = `${el.dataset.y}pt`;
       }
+      if (turn) refreshLook(el);
       this.placeFrame();
     };
     const up = () => {
@@ -766,6 +821,7 @@ export class DocView {
    */
   textWidth(el) {
     const p = this.pageSize();
+    if (this.stack.classList.contains('vertical')) return p.height - p.top - p.bottom;
     let width = p.width - p.left - p.right - (p.inset?.left ?? 0) - (p.inset?.right ?? 0);
     const holder = el?.parentElement;
     if (holder && holder !== this.body && holder !== this.notes) {
@@ -815,11 +871,13 @@ export class DocView {
   nudgeObject(dx, dy) {
     const el = this.object;
     if (!movable(el)) return false;
-    const at = placementOf(el);
-    el.dataset.x = String(Math.round((at.x + dx) * 100) / 100);
-    el.dataset.y = String(Math.round((at.y + dy) * 100) / 100);
-    el.style.left = `${el.dataset.x}pt`;
-    el.style.top = `${el.dataset.y}pt`;
+    for (const one of groupOf(el).filter(movable)) {
+      const at = placementOf(one);
+      one.dataset.x = String(Math.round((at.x + dx) * 100) / 100);
+      one.dataset.y = String(Math.round((at.y + dy) * 100) / 100);
+      one.style.left = `${one.dataset.x}pt`;
+      one.style.top = `${one.dataset.y}pt`;
+    }
     this.placeFrame();
     return true;
   }
@@ -872,6 +930,13 @@ export class DocView {
           getSelection().removeAllRanges();
           getSelection().addRange(range);
         });
+        return;
+      }
+      // A linked document's text is changed in its own file: here it is only selected and copied.
+      if (event.target.closest?.('.doc-body > [data-sub], .doc-notes > [data-sub]')) {
+        this.finishPartEdit();
+        markCells(this.body, null);
+        this.selectObject(null);
         return;
       }
       // A table's column or row border: drag it to resize.
@@ -929,7 +994,7 @@ export class DocView {
     this.stack.addEventListener('pointermove', (event) => {
       if (event.buttons || event.target.closest('.table-move-handle')) return;
       const table = event.target.closest?.('table');
-      if (table && this.body.contains(table) && !table.closest('.toc') && table.parentElement?.closest('table') == null) { this.showTableHandle(table); return; }
+      if (table && this.body.contains(table) && !table.closest('.toc, [data-sub]') && table.parentElement?.closest('table') == null) { this.showTableHandle(table); return; }
       if (this.handleTable && !this.near(this.handleTable, event, 24)) this.showTableHandle(null);
     });
     this.el.addEventListener('pointerleave', () => this.showTableHandle(null));
@@ -952,7 +1017,8 @@ export class DocView {
     // A tick in a check list.
     this.body.addEventListener('click', (event) => {
       const box = event.target.closest?.('li > input[type="checkbox"]');
-      if (box) {
+      if (box?.closest('[data-sub]')) event.preventDefault();
+      else if (box) {
         const li = box.closest('li');
         li.dataset.checked = String(box.checked);
         if (box.checked) box.setAttribute('checked', ''); else box.removeAttribute('checked');
@@ -1005,6 +1071,12 @@ export class DocView {
   }
 }
 
+/** Takes the boxes' spans (manuscript paper) out of the text, the caret where it was. */
+function unboxText(view) {
+  const blocks = new Set([...view.flow.querySelectorAll(`[${BOXED}]`)].map((el) => el.closest('p, h1, h2, h3, h4, h5, h6, li, dt, dd, blockquote') ?? el.parentElement));
+  for (const el of blocks) keepSelection(view, el, () => { unbox(el); el.normalize(); });
+}
+
 /** The document's settings (everything but its text): kept in the undo steps. */
 export function settingsOf(doc) {
   if (!doc) return {};
@@ -1027,8 +1099,8 @@ export function topIn(el, container) {
 /** The HTML of an editable root without what the layout put in it (the undo history's steps). */
 function plainHtml(root) {
   let from = root;
-  if (root.querySelector(`[${FRAG}]`)) { from = root.cloneNode(true); unwrap(from); }
-  return from.innerHTML.replace(/ data-push="[^"]*"/g, '');
+  if (root.querySelector(`[${FRAG}], [${BOXED}], .ctl[data-active]`)) { from = root.cloneNode(true); unwrap(from); unbox(from); settlePrompts(from); }
+  return from.innerHTML.replace(/ data-push="[^"]*"/g, '').replaceAll('class="ctl ctl-focus"', 'class="ctl"');
 }
 
 /** The HTML of an editable root without the screen's helpers (pushes, selection marks, editable flags). */
@@ -1036,6 +1108,10 @@ export function cleanHtml(root) {
   const copy = root.cloneNode(true);
   for (const el of copy.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
   unwrap(copy);
+  unlockCopy(copy);
+  unbox(copy);
+  settlePrompts(copy);
+  for (const el of copy.querySelectorAll('.ctl')) { el.classList.remove('ctl-focus'); el.removeAttribute('tabindex'); }
   for (const el of copy.querySelectorAll('span[data-tab]')) { el.removeAttribute('style'); el.removeAttribute('data-leader'); }
   for (const el of copy.querySelectorAll('[contenteditable]')) el.removeAttribute('contenteditable');
   for (const el of copy.querySelectorAll('.object-selected')) el.classList.remove('object-selected');

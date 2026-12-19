@@ -226,7 +226,7 @@ fn graphic_style(st: &mut Styles, el: &El) -> String {
 }
 
 /// Pixel size of PNG, JPEG and GIF pictures.
-pub(crate) fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
+pub fn image_size(bytes: &[u8]) -> Option<(u32, u32)> {
     let be32 = |i: usize| bytes.get(i..i + 4).map(|b| u32::from_be_bytes([b[0], b[1], b[2], b[3]]));
     if bytes.starts_with(&[0x89, b'P', b'N', b'G']) {
         return Some((be32(16)?, be32(20)?));

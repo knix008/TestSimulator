@@ -321,7 +321,7 @@ export default {
   'pdf.pdfa.annotationAppearance': '모양이 없는 주석', 'pdf.pdfa.deviceCmyk': '색 프로필 없이 CMYK 색을 씀',
   'pdf.addFont': '글꼴 추가…', 'pdf.font.needed': '"{chars}" 같은 글자를 PDF에 쓰려면 그 글자가 들어 있는 글꼴이 필요합니다. 글꼴 파일(.ttf, .otf, .ttc)을 고르세요.',
   'pdf.font.choose': '글꼴 파일 고르기', 'pdf.font.added': '글꼴을 추가했습니다: {name}', 'pdf.font.bad': '읽을 수 있는 TrueType·OpenType 글꼴이 아닙니다.',
-  'pdf.ocr.lang': '언어', 'pdf.ocr.auto': '자동(한국어·영어)', 'pdf.ocr.korean': '한국어', 'pdf.ocr.english': '영어',
+  'pdf.ocr.lang': '언어', 'pdf.ocr.auto': '자동(한글·한자·영어)', 'pdf.ocr.hanja': '한국어(한글·한자)', 'pdf.ocr.korean': '한국어(한글만)', 'pdf.ocr.english': '영어',
   'pdf.trustedCerts': '신뢰하는 인증서…', 'pdf.trust.none': '신뢰 목록에 인증서가 없습니다', 'pdf.trust.issuer': '발급: {name}',
   'pdf.trust.add': '파일에서 추가', 'pdf.trust.added': '신뢰하는 인증서 {n}개를 추가했습니다.', 'pdf.trust.noneFound': '파일에서 인증서를 찾지 못했습니다.',
   'pdf.trust.note': '여기 있는 인증서나 그 인증서가 발급한 인증서로 한 서명은 신뢰할 수 있는 서명으로 표시됩니다. 인증서 파일(.cer, .crt, .pem)이나 서명된 PDF에서 추가할 수 있습니다.',

@@ -1,0 +1,417 @@
+//! Macros on a document, in the style of the well-known examples.
+
+use docscore::model::{Block, Document, Inline};
+use serde_json::Value as Json;
+use std::collections::VecDeque;
+use std::rc::Rc;
+use vba::lang::compiler::{compile, Source};
+use vba::project::ModuleKind;
+use vba::run::vm::{Machine, Status};
+use vbahost::word::WordHost;
+
+struct Bench {
+    host: WordHost,
+    answers: VecDeque<Json>,
+    asked: Vec<Json>,
+    output: String,
+}
+
+impl Bench {
+    fn new(paras: &[&str]) -> Bench {
+        vba::run::set_lang("en");
+        let mut host = WordHost::new();
+        host.user = "Kim".into();
+        host.load(Document { blocks: paras.iter().map(|p| Block::para("p", p)).collect(), ..Default::default() });
+        Bench { host, answers: VecDeque::new(), asked: Vec::new(), output: String::new() }
+    }
+    fn go(&mut self, body: &str) -> Result<(), String> {
+        let code = format!("Sub Test()\n{body}\nEnd Sub\n");
+        let program = compile(&[Source { name: "Module1".into(), kind: ModuleKind::Module, source: code }], 1252, &self.host);
+        assert!(program.errors.is_empty(), "{:?}", program.errors);
+        let mut m = Machine::new(Rc::new(program));
+        m.start(&mut self.host, "Test", Vec::new()).map_err(|e| e.message)?;
+        loop {
+            match m.run(&mut self.host, 1_000_000) {
+                Status::Done(_) => break,
+                Status::More => {}
+                Status::Ask(q) => {
+                    self.asked.push(q);
+                    let a = self.answers.pop_front().unwrap_or(Json::Null);
+                    m.answer(&mut self.host, a);
+                }
+                Status::Failed(f) => return Err(format!("{} (line {})", f.message, f.line)),
+                Status::Paused { .. } => unreachable!(),
+            }
+        }
+        self.output = m.output.replace("\r\n", "\n");
+        Ok(())
+    }
+    fn run(&mut self, body: &str) -> Document {
+        self.go(body).unwrap_or_else(|e| panic!("{e}\n{body}"));
+        self.host.document()
+    }
+    fn out(&mut self, body: &str) -> Vec<String> {
+        self.run(body);
+        self.output.trim_end().split('\n').map(String::from).collect()
+    }
+}
+
+fn lines(d: &Document) -> Vec<String> {
+    fn walk(b: &[Block], out: &mut Vec<String>) {
+        for b in b {
+            match b {
+                Block::Paragraph(p) => out.push(p.plain()),
+                Block::Table(t) => t.rows.iter().for_each(|r| out.push(format!("|{}|", r.cells.iter().map(|c| { let mut o = Vec::new(); walk(&c.blocks, &mut o); o.join("/") }).collect::<Vec<_>>().join("|")))),
+                Block::PageBreak => out.push("---".into()),
+                Block::SectionBreak { .. } => out.push("===".into()),
+                _ => out.push("?".into()),
+            }
+        }
+    }
+    let mut out = Vec::new();
+    walk(&d.blocks, &mut out);
+    out
+}
+fn para(d: &Document, i: usize) -> &docscore::model::Paragraph {
+    d.paragraphs()[i]
+}
+
+#[test]
+fn typing_with_the_selection() {
+    let mut b = Bench::new(&[""]);
+    let d = b.run(
+        r#"
+    Selection.Style = ActiveDocument.Styles("Heading 1")
+    Selection.TypeText Text:="Report"
+    Selection.TypeParagraph
+    Selection.Font.Bold = True
+    Selection.TypeText "Bold"
+    Selection.Font.Bold = False
+    Selection.TypeText " plain"
+    Selection.TypeParagraph
+    Selection.ParagraphFormat.Alignment = wdAlignParagraphCenter
+    Selection.Font.Size = 14
+    Selection.TypeText "Centered"
+    Selection.HomeKey Unit:=wdStory
+    Selection.MoveDown Unit:=wdLine, Count:=1
+    Selection.EndKey Unit:=wdLine, Extend:=wdExtend
+    Debug.Print Selection.Text
+    Selection.Collapse wdCollapseEnd
+    Selection.TypeBackspace"#,
+    );
+    assert_eq!(b.output, "Bold plain\n");
+    assert_eq!(lines(&d), ["Report", "Bold plai", "Centered"]);
+    assert_eq!((para(&d, 0).style.as_str(), para(&d, 1).style.as_str()), ("h1", "p"));
+    let runs: Vec<(String, bool)> = para(&d, 1).inlines.iter().map(|i| if let Inline::Text(r) = i { (r.text.clone(), r.marks.bold) } else { panic!() }).collect();
+    assert_eq!(runs, [("Bold".into(), true), (" plai".into(), false)]);
+    assert_eq!(para(&d, 2).align, "center");
+    assert!(matches!(&para(&d, 2).inlines[0], Inline::Text(r) if r.marks.size == 14.0));
+}
+
+#[test]
+fn ranges_and_paragraphs() {
+    let mut b = Bench::new(&["First line here.", "Second one. It has two sentences.", "Third"]);
+    let out = b.out(
+        r#"
+    Dim p As Paragraph, r As Range, n As Integer
+    Debug.Print ActiveDocument.Paragraphs.Count, ActiveDocument.Words.Count, ActiveDocument.Sentences.Count
+    For Each p In ActiveDocument.Paragraphs
+        n = n + Len(p.Range.Text)
+    Next
+    Debug.Print n; ActiveDocument.Content.End
+    Set r = ActiveDocument.Paragraphs(2).Range
+    r.MoveEnd wdCharacter, -1
+    r.Font.Italic = True
+    r.InsertAfter " Added."
+    Debug.Print r.Text
+    Set r = ActiveDocument.Range(Start:=0, End:=5)
+    r.Text = "1st"
+    Debug.Print r.Start & "-" & r.End, ActiveDocument.Paragraphs(1).Range.Text = "1st line here." & vbCr
+    ActiveDocument.Paragraphs(1).Range.InsertParagraphAfter
+    ActiveDocument.Paragraphs(2).Range.InsertBefore "New"
+    ActiveDocument.Content.InsertAfter vbCr & "Last"
+    ActiveDocument.Paragraphs(1).Range.Words(1).Bold = True
+    Debug.Print ActiveDocument.Paragraphs(3).Range.Words(2).Text & "|"
+    Debug.Print ActiveDocument.Paragraphs.Last.Range.Text"#,
+    );
+    assert_eq!(out[0].split_whitespace().collect::<Vec<_>>(), ["3", "16", "4"]);
+    assert_eq!(out[1].split_whitespace().collect::<Vec<_>>(), ["57", "57"]);
+    assert_eq!(out[2], "Second one. It has two sentences. Added.");
+    assert!(out[3].starts_with("0-3") && out[3].ends_with("True"), "{}", out[3]);
+    assert_eq!(out[4], "one|");
+    assert_eq!(out[5].trim_end(), "Last");
+    assert_eq!(lines(&b.host.document()), ["1st line here.", "New", "Second one. It has two sentences. Added.", "Third", "Last"]);
+}
+
+#[test]
+fn finding_and_replacing() {
+    let mut b = Bench::new(&["The cat sat. A cat ran.", "Date: 2024-01-05 and 2023-12-31", "CAT Cat cat"]);
+    let d = b.run(
+        r#"
+    Dim n As Integer
+    With ActiveDocument.Content.Find
+        .ClearFormatting
+        .Text = "cat"
+        .Replacement.ClearFormatting
+        .Replacement.Text = "dog"
+        .Replacement.Font.Bold = True
+        .MatchCase = True
+        .Wrap = wdFindContinue
+        .Execute Replace:=wdReplaceAll
+    End With
+    With ActiveDocument.Content.Find
+        .Text = "([0-9]{4})-([0-9]{2})-([0-9]{2})"
+        .Replacement.Text = "\3.\2.\1"
+        .MatchWildcards = True
+        .Execute Replace:=wdReplaceAll
+    End With
+    Selection.HomeKey wdStory
+    With Selection.Find
+        .Text = "dog"
+        Do While .Execute
+            n = n + 1
+            Selection.Range.HighlightColorIndex = wdYellow
+            If n > 20 Then Exit Do
+        Loop
+    End With
+    Debug.Print n
+    Dim r As Range
+    Set r = ActiveDocument.Content
+    r.Find.Execute FindText:="CAT", ReplaceWith:="pig", Replace:=wdReplaceOne
+    Debug.Print r.Find.Found, r.Text
+    Debug.Print ActiveDocument.Content.Find.Execute("zebra")"#,
+    );
+    assert_eq!(lines(&d), ["The dog sat. A dog ran.", "Date: 05.01.2024 and 31.12.2023", "PIG Cat dog"]);
+    assert_eq!(b.output.lines().next(), Some(" 3 "));
+    assert!(b.output.contains("False"));
+    assert!(matches!(&para(&d, 0).inlines[1], Inline::Text(r) if r.marks.bold && r.marks.highlight == "#ffff00" && r.text == "dog"));
+}
+
+#[test]
+fn tables() {
+    let mut b = Bench::new(&["Before", "After"]);
+    let d = b.run(
+        r#"
+    Dim t As Table, i As Integer, j As Integer, c As Cell
+    Dim r As Range
+    Set r = ActiveDocument.Paragraphs(2).Range
+    r.Collapse wdCollapseStart
+    Set t = ActiveDocument.Tables.Add(Range:=r, NumRows:=3, NumColumns:=3)
+    For i = 1 To 3
+        For j = 1 To 3
+            t.Cell(i, j).Range.Text = i & "," & j
+        Next j
+    Next i
+    t.Borders.Enable = True
+    t.Rows(1).Range.Font.Bold = True
+    t.Rows(1).Shading.BackgroundPatternColor = RGB(200, 220, 255)
+    t.Rows(1).HeadingFormat = True
+    t.Columns(1).Width = 60
+    t.Rows.Add
+    t.Cell(4, 1).Range.Text = "new"
+    t.Columns.Add
+    t.Cell(1, 4).Range.InsertAfter "col"
+    Debug.Print t.Rows.Count; t.Columns.Count; ActiveDocument.Tables.Count
+    Debug.Print Left(t.Cell(2, 2).Range.Text, Len(t.Cell(2, 2).Range.Text) - 2)
+    t.Cell(3, 1).Merge t.Cell(3, 2)
+    t.Rows(2).Delete
+    For Each c In t.Range.Cells
+        i = i + 1
+    Next
+    Debug.Print i
+    Debug.Print t.Range.Information(wdWithInTable); ActiveDocument.Paragraphs(1).Range.Information(wdWithInTable)"#,
+    );
+    assert_eq!(lines(&d), ["Before", "|1,1|1,2|1,3|col|", "|3,1/3,2|3,3||", "|new||||", "After"]);
+    assert_eq!(b.output.lines().collect::<Vec<_>>(), [" 4  4  1 ", "2,2", " 15 ", "TrueFalse"]);
+    let Block::Table(t) = &d.blocks[1] else { panic!() };
+    assert_eq!((t.borders.as_str(), t.header_rows, t.rows[0].cells[0].shading.as_str(), t.rows[1].cells[0].colspan), ("grid", 1, "#c8dcff", 2));
+    assert!(matches!(&para(&d, 1).inlines[0], Inline::Text(r) if r.marks.bold));
+}
+
+#[test]
+fn text_to_table_and_sorting() {
+    let mut b = Bench::new(&["Pen\t30", "Ink\t4", "Cap\t12"]);
+    let d = b.run(
+        r#"
+    Dim t As Table
+    Set t = ActiveDocument.Content.ConvertToTable(Separator:=wdSeparateByTabs)
+    t.Sort ExcludeHeader:=False, FieldNumber:=2, SortFieldType:=wdSortFieldNumeric, SortOrder:=wdSortOrderDescending
+    Debug.Print t.Cell(1, 1).Range.Text
+    t.Cell(1, 1).Split NumRows:=1, NumColumns:=2
+    t.Cell(2, 1).Split 2, 1
+    Debug.Print t.Rows.Count; t.Columns.Count"#,
+    );
+    assert_eq!(lines(&d)[..4], ["|Pen||30|", "|Cap|12|", "||", "|Ink|4|"]);
+    assert!(b.output.ends_with(" 4  3 \n"), "{:?}", b.output);
+    let d = b.run("ActiveDocument.Tables(1).Delete\nActiveDocument.Content.Text = \"b\" & vbCr & \"C\" & vbCr & \"a\"\nActiveDocument.Content.Sort");
+    assert_eq!(lines(&d), ["a", "b", "C"]);
+}
+
+#[test]
+fn bookmarks_headers_and_pages() {
+    let mut b = Bench::new(&["Dear , welcome.", "Body"]);
+    let d = b.run(
+        r#"
+    ActiveDocument.Bookmarks.Add Name:="who", Range:=ActiveDocument.Range(5, 5)
+    Dim r As Range
+    Set r = ActiveDocument.Bookmarks("who").Range
+    r.Text = "Ms Lee"
+    ActiveDocument.Bookmarks.Add "who", r
+    ActiveDocument.Range(0, 0).InsertBefore "* "
+    Debug.Print ActiveDocument.Bookmarks("who").Range.Text; ActiveDocument.Bookmarks.Exists("nobody")
+    With ActiveDocument.PageSetup
+        .TopMargin = InchesToPoints(1)
+        .Orientation = wdOrientLandscape
+    End With
+    ActiveDocument.Sections(1).Headers(wdHeaderFooterPrimary).Range.Text = "Title line"
+    ActiveDocument.Sections(1).Footers(wdHeaderFooterPrimary).PageNumbers.Add wdAlignPageNumberCenter
+    Selection.EndKey wdStory
+    Selection.InsertBreak Type:=wdPageBreak
+    Selection.TypeText "Next page"
+    Selection.InsertBreak wdSectionBreakNextPage
+    Selection.TypeText "Section two"
+    Debug.Print ActiveDocument.Sections.Count
+    ActiveDocument.Sections(2).PageSetup.Orientation = wdOrientPortrait
+    ActiveDocument.Footnotes.Add ActiveDocument.Paragraphs(1).Range, , "A note"
+    Debug.Print ActiveDocument.Footnotes(1).Range.Text
+    ActiveDocument.Comments.Add ActiveDocument.Range(2, 6), "Check"
+    ActiveDocument.Hyperlinks.Add Anchor:=ActiveDocument.Paragraphs(2).Range, Address:="https://example.com", TextToDisplay:="Link"
+    Debug.Print ActiveDocument.Hyperlinks(1).Address"#,
+    );
+    assert_eq!(b.output, "Ms LeeFalse\n 2 \nA note\nhttps://example.com\n");
+    assert_eq!(lines(&d), ["* Dear Ms Lee, welcome.", "Link", "---", "Next page", "===", "Section two"]);
+    let Block::SectionBreak { page } = &d.blocks[4] else { panic!() };
+    assert!(page.landscape() && !d.page.landscape());
+    let fields: Vec<String> = para(&d, 0).inlines.iter().filter_map(|i| if let Inline::Field { field } = i { Some(field.clone()) } else { None }).collect();
+    assert_eq!(fields, ["bm:who", "bme:who"]);
+    assert_eq!((d.footnotes.len(), d.comments[0].text.as_str(), d.comments[0].author.as_str()), (1, "Check", "Kim"));
+    assert!(matches!(&d.footer[0], Block::Paragraph(p) if p.align == "center" && matches!(&p.inlines[0], Inline::Field { field } if field == "page")));
+    assert!(matches!(&d.header[0], Block::Paragraph(p) if p.plain() == "Title line"));
+    // A second run finds the bookmark again in the file's form.
+    b.host.load(d);
+    b.run("ActiveDocument.Bookmarks(\"who\").Select\nSelection.TypeText \"Mr Park\"");
+    assert_eq!(lines(&b.host.document())[0], "* Dear Mr Park, welcome.");
+}
+
+#[test]
+fn styles_lists_and_formats() {
+    let mut b = Bench::new(&["One", "Two", "Three", "Four"]);
+    let d = b.run(
+        r#"
+    Dim p As Paragraph
+    ActiveDocument.Styles("Normal").Font.Name = "Arial"
+    ActiveDocument.Styles(wdStyleHeading1).Font.Color = wdColorRed
+    ActiveDocument.Paragraphs(1).Style = wdStyleHeading1
+    Debug.Print ActiveDocument.Paragraphs(1).Style, ActiveDocument.Paragraphs(1).OutlineLevel, ActiveDocument.Paragraphs(1).Range.Font.Color = vbRed
+    ActiveDocument.Range(ActiveDocument.Paragraphs(2).Range.Start, ActiveDocument.Paragraphs(3).Range.End).ListFormat.ApplyNumberDefault
+    Debug.Print ActiveDocument.Paragraphs(3).Range.ListFormat.ListString
+    With ActiveDocument.Paragraphs(4)
+        .SpaceBefore = 6
+        .LineSpacingRule = wdLineSpaceDouble
+        .LeftIndent = CentimetersToPoints(1)
+        .TabStops.Add Position:=100, Alignment:=wdAlignTabRight, Leader:=wdTabLeaderDots
+        .Shading.BackgroundPatternColor = wdColorYellow
+        .Borders.Enable = True
+    End With
+    Dim s As Style
+    Set s = ActiveDocument.Styles.Add("My Look", wdStyleTypeParagraph)
+    s.Font.Size = 20
+    s.ParagraphFormat.Alignment = wdAlignParagraphRight
+    ActiveDocument.Paragraphs(2).Range.ListFormat.RemoveNumbers
+    ActiveDocument.Paragraphs(2).Style = "My Look"
+    Debug.Print ActiveDocument.Content.Font.Size"#,
+    );
+    let out: Vec<&str> = b.output.lines().collect();
+    assert_eq!(out[0].split_whitespace().collect::<Vec<_>>(), ["Heading", "1", "1", "True"]);
+    assert_eq!((out[1], out[2].trim()), ("2.", "9999999"));
+    assert_eq!(d.styles.len(), 3);
+    let own = d.styles.iter().find(|s| s.id == "u-my-look").unwrap();
+    assert_eq!((own.name.as_str(), own.size, own.align.as_str()), ("My Look", 20.0, "right"));
+    let p = para(&d, 3);
+    assert_eq!((p.space_before, p.line_height, p.tabs[0].leader.as_str(), p.shading.as_str(), p.border.is_empty()), (Some(6.0), Some(2.0), "dot", "#ffff00", false));
+    assert!(para(&d, 2).list.as_ref().is_some_and(|l| l.ordered));
+    assert_eq!((para(&d, 1).style.as_str(), para(&d, 1).list.is_none()), ("u-my-look", true));
+    let d = b.run(
+        r#"
+    With ActiveDocument.Paragraphs(1)
+        .LineSpacingRule = wdLineSpaceExactly
+        .LineSpacing = 18
+        Debug.Print .LineSpacing; .LineSpacingRule; .Style
+        .Borders(wdBorderBottom).LineStyle = wdLineStyleSingle
+    End With
+    ActiveDocument.Paragraphs(1).Range.Font.Hidden = False
+    ActiveDocument.Paragraphs(1).Range.Font.Position = 3
+    ActiveDocument.CustomDocumentProperties.Add Name:="Client", LinkToContent:=False, Type:=msoPropertyTypeString, Value:="ACME"
+    Debug.Print ActiveDocument.CustomDocumentProperties("client").Value; ActiveDocument.Paragraphs(2).Alignment
+    ActiveDocument.Styles("My Look").Delete
+    Debug.Print wdNoSuchThing"#.replace("\n    Debug.Print wdNoSuchThing", "").as_str(),
+    );
+    assert_eq!(b.output, " 18  4 Heading 1\nACME 2 \n");
+    let p = para(&d, 0);
+    assert_eq!((p.x.line(), p.x.borders.iter().map(String::is_empty).collect::<Vec<_>>()), (Some((true, 18.0)), vec![true, true, false, true]));
+    assert_eq!((para(&d, 1).style.as_str(), d.meta.custom[0][1].as_str()), ("p", "ACME"));
+    assert!(b.go("Debug.Print wdNoSuchThing").unwrap_err().contains("wdNoSuchThing"));
+}
+
+#[test]
+fn headers_of_sections() {
+    let mut b = Bench::new(&["One", "Two"]);
+    let d = b.run(
+        r#"
+    ActiveDocument.Sections(1).Headers(1).Range.Text = "First"
+    ActiveDocument.Paragraphs(2).Range.InsertBreak wdSectionBreakNextPage
+    With ActiveDocument.Sections(2).Headers(wdHeaderFooterPrimary)
+        Debug.Print .LinkToPrevious; .Range.Text
+        .LinkToPrevious = False
+        .Range.Text = "Second"
+        .PageNumbers.RestartNumberingAtSection = True
+        .PageNumbers.StartingNumber = 5
+    End With
+    Debug.Print ActiveDocument.Sections(1).Headers(1).Range.Text; ActiveDocument.Sections(2).Headers(1).LinkToPrevious"#,
+    );
+    assert_eq!(b.output, "TrueFirst\nFirst\rFalse\n");
+    let own = d.page.x.own.as_ref().unwrap().header.as_ref().unwrap();
+    assert!(matches!(&own[0], Block::Paragraph(p) if p.plain() == "Second"));
+    assert!(matches!(&d.header[0], Block::Paragraph(p) if p.plain() == "First") && d.page.x.restart && d.page.start_number == 5);
+}
+
+#[test]
+fn errors_and_questions() {
+    let mut b = Bench::new(&["x"]);
+    assert!(b.go("ActiveDocument.Tables(1).Delete").unwrap_err().contains("line 2"));
+    assert!(b.go("Documents.Open \"c:\\a.docx\"").is_err());
+    assert!(b.go("Application.Quit").is_err());
+    b.answers.push_back(Json::from("typed"));
+    let d = b.run("ActiveDocument.Content.InsertAfter InputBox(\"Name?\")\nActiveDocument.Save\nActiveDocument.Protect wdAllowOnlyReading");
+    assert_eq!(lines(&d), ["xtyped"]);
+    assert_eq!(b.asked[1]["kind"], "saveBook");
+    assert!(b.go("ActiveDocument.Content.Text = \"no\"").unwrap_err().contains("protected"));
+    b.run("ActiveDocument.Unprotect\nActiveDocument.TrackRevisions = True\nActiveDocument.Range(0, 1).Delete\nActiveDocument.Content.InsertAfter \"!\"");
+    let d = b.host.document();
+    assert_eq!(lines(&d), ["typed!"]);
+    assert!(para(&d, 0).inlines.iter().any(|i| matches!(i, Inline::Text(r) if r.marks.del.is_some())));
+    assert_eq!(lines(&b.run("ActiveDocument.AcceptAllRevisions")), ["typed!"]);
+}
+
+#[test]
+fn form_fields_and_shapes() {
+    let mut b = Bench::new(&["Name: ", "End"]);
+    let d = b.run(
+        r#"
+    Dim cc As ContentControl
+    Set cc = ActiveDocument.ContentControls.Add(wdContentControlText, ActiveDocument.Range(6, 6))
+    cc.Tag = "name"
+    Debug.Print cc.ShowingPlaceholderText
+    ActiveDocument.SelectContentControlsByTag("name")(1).Range.Text = "Ann"
+    Debug.Print ActiveDocument.ContentControls(1).Range.Text; ActiveDocument.ContentControls(1).ShowingPlaceholderText
+    Dim s As Shape
+    Set s = ActiveDocument.Shapes.AddTextbox(msoTextOrientationHorizontal, 100, 120, 200, 50)
+    s.TextFrame.TextRange.Text = "Box"
+    s.Fill.ForeColor.RGB = RGB(255, 0, 0)
+    Debug.Print ActiveDocument.Shapes.Count; s.Left
+    ActiveDocument.Fields.Add ActiveDocument.Paragraphs(2).Range.Characters(1), wdFieldPage
+    Debug.Print ActiveDocument.Fields.Count"#,
+    );
+    assert_eq!(b.output, "True\nAnnFalse\n 1  100 \n 1 \n");
+    assert!(d.paragraphs().iter().flat_map(|p| &p.inlines).any(|i| matches!(i, Inline::Shape(s) if s.text == "Box" && s.fill == "#ff0000")));
+}

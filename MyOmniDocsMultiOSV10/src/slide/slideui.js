@@ -4,6 +4,9 @@ import { SlideEditor, newId, shiftLevel, addTableRow, addTableCol, deleteTableRo
 import { slideHtml, setShapes, setShapeSource, onShapesReady, prepareShapes, shapeList, shapePath, slideTitle, plainText, fitText } from './render.js';
 import { runSlideshow } from './slideshow.js';
 import { slideMore } from './slidemore.js';
+import { drawingPart } from './drawing.js';
+import { cropPicture } from './crop.js';
+import { openSymbols } from '../ui/symbolwindow.js';
 import { CHART_KINDS, chartSvg } from '../office/chart.js';
 import { sidePanel, bottomPanel, bottomEmpty, section, row, num, text, area, select, color, toggle, seg, buttons, actions, empty } from '../office/panel.js';
 import { swatchMenu, bodyDialog, formRow, formRows, opt, fontNames } from '../office/common.js';
@@ -158,8 +161,11 @@ export function slideKind(app) {
     'sl.editText': C('slide.editText', 'edit', () => ed().startEditing(ed().selection[0]), { enabled: () => hasSel() && ['text', 'shape'].includes(ed().selected[0]?.type) }),
   };
   // Diagrams, the master, sections, comments, clips, zooms, the show's tools, exports and views (slidemore.js).
-  const more = slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartDialog });
+  const more = slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartDialog, keepInk: (e, inks) => draw.keepInk(e, inks) });
   Object.assign(commands, more.commands);
+  // Connectors, ink, decorative text, picture tools, captions (drawing.js; the spreadsheet has them too).
+  const draw = drawingPart(app, { ed, has, hasSel, C, shapeMenu: (anchor, apply) => shapeMenu(anchor, apply) });
+  Object.assign(commands, draw.commands);
 
   // ───────────────────────── helpers that run commands
 
@@ -168,8 +174,11 @@ export function slideKind(app) {
     if (!e) return;
     if (e.editing) e.finishEditing();
     await prepareShapes(e.pres);
-    const at = await runSlideshow(e.pres, start, { labels: { prev: t('slide.prevSlide'), next: t('slide.nextSlide'), end: t('slide.endShow'), ended: t('slide.showEnded') } });
-    if (app.activeEditor('slide') === e) e.go(at);
+    let inks = null;
+    const at = await runSlideshow(e.pres, start, { onInk: (m) => { inks = m; }, labels: { prev: t('slide.prevSlide'), next: t('slide.nextSlide'), end: t('slide.endShow'), ended: t('slide.showEnded') } });
+    if (app.activeEditor('slide') !== e) return;
+    e.go(at);
+    if (inks) await draw.keepInk(e, inks);
   }
 
   function layoutMenu(apply, anchor) {
@@ -237,9 +246,18 @@ export function slideKind(app) {
 
   function symbolMenu(anchor) {
     const symbols = ['©', '®', '™', '°', '±', '×', '÷', '≠', '≤', '≥', '∞', '√', '∑', 'π', 'Ω', 'µ', '€', '£', '¥', '₩', '→', '←', '↑', '↓', '↔', '⇒', '♥', '★', '☆', '✓', '✗', '•', '…', '※', '§', '¶'];
-    showMenu(symbols.map((s) => ({ label: s, icon: 'symbol', run: () => typeText(s) })), anchor);
+    showMenu([...symbols.map((s) => ({ label: s, icon: 'symbol', run: () => typeText(s) })), 'sep', { label: t('draw.moreSymbols'), icon: 'symbol', run: () => moreSymbols() }], anchor);
   }
 
+  /** The whole symbol window; the place in the text is kept while it is open. */
+  async function moreSymbols() {
+    const e = ed();
+    const range = e.editing && getSelection()?.rangeCount ? getSelection().getRangeAt(0).cloneRange() : null;
+    const picked = await openSymbols();
+    if (!picked) return;
+    if (e.editing && range) { e.editing.box.focus(); const s = getSelection(); s.removeAllRanges(); s.addRange(range); }
+    typeText(picked);
+  }
   function typeText(textValue) {
     const e = ed();
     if (e.editing) { e.editing.box.focus(); document.execCommand('insertText', false, textValue); return; }
@@ -396,12 +414,14 @@ export function slideKind(app) {
       insert: [
         ...menuItems(['sl.newSlide']),
         { label: t('slide.newSlideLayout'), icon: 'slLayoutContent', items: LAYOUTS.map((id) => ({ label: t(`slide.layout.${id}`), icon: LAYOUT_ICONS[id], disabled: !has(), run: () => ed().addSlide(id) })) },
-        ...menuItems(['sl.duplicateSlide', 'sl.fromOutline', 'sl.reuseSlides', 'sep', 'sl.textBox', 'sl.drawText', 'sl.shape', 'sl.line', 'sl.arrow', 'sep', 'sl.picture', 'sl.photoAlbum', 'sl.icons', 'sl.table', 'sl.chart', 'sl.diagram', 'sl.equation', 'sep', 'sl.video', 'sl.audio', 'sep', 'sl.link', 'sl.actionButton', 'sl.zoom', 'sl.summaryZoom', 'sep', 'sl.comment', 'sl.symbol', 'sl.headerFooter', 'sl.slideNumber', 'sl.date']),
+        ...menuItems(['sl.duplicateSlide', 'sl.fromOutline', 'sl.reuseSlides', 'sep', 'sl.textBox', 'sl.drawText', 'sl.shape', 'sl.line', 'sl.arrow', 'sl.connector', 'sl.ink', 'sl.wordArt', 'sep', 'sl.picture', 'sl.photoAlbum', 'sl.icons', 'sl.table', 'sl.chart', 'sl.diagram', 'sl.equation', 'sep', 'sl.video', 'sl.audio', 'sep', 'sl.link', 'sl.actionButton', 'sl.zoom', 'sl.summaryZoom', 'sep', 'sl.comment', 'sl.symbol', 'sl.headerFooter', 'sl.slideNumber', 'sl.date']),
       ],
       format: [
-        { label: t('submenu.font'), icon: 'font', items: menuItems(['sl.bold', 'sl.italic', 'sl.underline', 'sl.strike', 'sl.superscript', 'sl.subscript', 'sep', 'sl.fontGrow', 'sl.fontShrink', 'sep', 'sl.textColor', 'sl.highlight']) },
+        { label: t('submenu.font'), icon: 'font', items: menuItems(['sl.bold', 'sl.italic', 'sl.underline', 'sl.strike', 'sl.superscript', 'sl.subscript', 'sep', 'sl.fontGrow', 'sl.fontShrink', 'sep', 'sl.textColor', 'sl.highlight', 'sl.textEffects']) },
         { label: t('submenu.paragraph'), icon: 'paragraphMark', items: menuItems(['sl.alignLeft', 'sl.alignCenter', 'sl.alignRight', 'sl.alignJustify', 'sep', 'sl.bullets', 'sl.numbering', 'sl.bulletMenu', 'sl.indentMore', 'sl.indentLess', 'sl.lineSpacing', 'sep', 'sl.valign', 'sl.textDirection']) },
-        { label: t('slide.shapeFormat'), icon: 'slShapes', items: menuItems(['sl.fill', 'sl.outline', 'sl.outlineWidth', 'sl.shadow', 'sl.changeShape']) },
+        { label: t('slide.shapeFormat'), icon: 'slShapes', items: menuItems(['sl.fill', 'sl.outline', 'sl.outlineWidth', 'sl.shadow', 'sl.changeShape', 'sep', 'sl.altText']) },
+        { label: t('slide.picture'), icon: 'picture', items: menuItems(['sl.cropPicture', 'sl.cutShape', 'sl.pictureLook']) },
+        { label: t('draw.clip'), icon: 'drCaptions', items: menuItems(['sl.trimClip', 'sl.captions']) },
         { label: t('slide.arrange'), icon: 'bringFront', items: menuItems(['sl.bringFront', 'sl.bringForward', 'sl.sendBackward', 'sl.sendBack', 'sep', 'sl.group', 'sl.ungroup', 'sep', 'sl.rotateRight', 'sl.rotateLeft', 'sl.flipH', 'sl.flipV', 'sep', 'sl.lock']) },
         { label: t('slide.alignObjects'), icon: 'slAlignCenter', items: menuItems(['sl.alignObjLeft', 'sl.alignObjCenter', 'sl.alignObjRight', 'sep', 'sl.alignObjTop', 'sl.alignObjMiddle', 'sl.alignObjBottom', 'sep', 'sl.distributeH', 'sl.distributeV']) },
         { label: t('slide.diagram'), icon: 'slDiagram', items: menuItems(['sl.diagramLayout', 'sl.diagramColors', 'sl.diagramText', 'sep', 'sl.diagramAddNode', 'sl.diagramDeleteNode', 'sl.diagramPromote', 'sl.diagramDemote']) },
@@ -411,9 +431,9 @@ export function slideKind(app) {
       slides: [
         ...menuItems(['sl.newSlide', 'sl.duplicateSlide', 'sl.deleteSlide', 'sl.hideSlide', 'sep', 'sl.moveUp', 'sl.moveDown', 'sep']),
         { label: t('slide.sections'), icon: 'slSectionAdd', items: menuItems(['sl.addSection', 'sl.renameSection', 'sl.removeSection']) },
-        ...menuItems(['sep', 'sl.transition', 'sl.animation', 'sl.motionPath', 'sl.animationPane', 'sep', 'sl.showStart', 'sl.showCurrent', 'sl.presenterView', 'sl.rehearse', 'sl.setupShow', 'sep', 'sl.exportPictures', 'sl.exportVideo', 'sl.handouts']),
+        ...menuItems(['sep', 'sl.transition', 'sl.animation', 'sl.motionPath', 'sl.animationPane', 'sl.animationPainter', 'sep', 'sl.showStart', 'sl.showCurrent', 'sl.presenterView', 'sl.rehearse', 'sl.setupShow', 'sep', 'sl.exportPictures', 'sl.exportVideo', 'sl.handouts']),
       ],
-      review: menuItems(['sl.spelling', 'sep', 'sl.comment', 'sl.deleteComments']),
+      review: menuItems(['spelling', 'sl.spelling', 'sep', 'hanja', 'hanjaToHangul', 'sep', 'sl.comment', 'sl.deleteComments']),
       view: [
         ...menuItems(['sl.normalView', 'sl.sorterView', 'sl.outlineView', 'sl.masterView', 'sep']),
         { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'sep', 'fitPage']) },
@@ -448,7 +468,7 @@ export function slideKind(app) {
       items.push(
         { label: t('slide.arrange'), icon: 'bringFront', items: app.menuItems(['sl.bringFront', 'sl.bringForward', 'sl.sendBackward', 'sl.sendBack']) },
         { label: t('slide.alignObjects'), icon: 'slAlignCenter', items: app.menuItems(['sl.alignObjLeft', 'sl.alignObjCenter', 'sl.alignObjRight', 'sep', 'sl.alignObjTop', 'sl.alignObjMiddle', 'sl.alignObjBottom', 'sep', 'sl.distributeH', 'sl.distributeV']) },
-        ...app.menuItems(['sl.group', 'sl.ungroup', 'sep', 'sl.link', 'sl.animation', 'sl.motionPath', 'sl.comment', 'sl.lock']),
+        ...app.menuItems(['sl.group', 'sl.ungroup', 'sep', ...draw.menuIds(hit), 'sl.altText', 'sep', 'sl.link', 'sl.animation', 'sl.motionPath', ...(hit.anim?.length ? ['sl.animationPainter'] : []), 'sl.comment', 'sl.lock']),
       );
       if (hit.link) items.push({ label: t('slide.openLink'), icon: 'hyperlink', run: () => app.openLink(hit.link) });
     } else {
@@ -457,7 +477,19 @@ export function slideKind(app) {
         ...app.menuItems(['sl.resetSlide', 'sl.background', 'sl.transition', 'sep', 'sl.comment', 'sl.hideMaster', 'sep', 'sl.grid', 'sl.guides', 'sl.addGuide'])];
     }
     items.push(...(app.extraMenu?.('slide') ?? []));
-    showMenu(items, { left: event.clientX, top: event.clientY });
+    openAt(e, event, items);
+  }
+
+  /** Shows a context menu; over a marked word its corrections come first. */
+  function openAt(e, event, items) {
+    const at = { left: event.clientX, top: event.clientY };
+    const fixes = app.spellingMenu?.(event, (range, text) => e.correct(range, text));
+    if (fixes) fixes.then((list) => showMenu([...list, ...items], at)); else showMenu(items, at);
+  }
+  /** Right click while typing in a shape. */
+  function editingMenu(e, event) {
+    event.preventDefault();
+    openAt(e, event, app.menuItems(['cut', 'copy', 'paste', 'sep', 'sl.bold', 'sl.italic', 'sl.underline', 'sep', 'sl.link', 'sl.symbol']));
   }
 
   function thumbMenu(index, event) {
@@ -475,7 +507,7 @@ export function slideKind(app) {
     ['sl.newSlide', 'sl.layout', 'sl.theme'],
     ['sl.textBox', 'sl.shape', 'sl.picture', 'sl.table', 'sl.chart'],
     ['sl.diagram', 'sl.video', 'sl.comment'],
-    ['sl.showStart', 'sl.presenterView', 'find'],
+    ['sl.showStart', 'sl.presenterView', 'find', 'dictation'],
     ['zoom'],
   ];
 
@@ -570,6 +602,60 @@ export function slideKind(app) {
     });
   }
 
+  /** The format tab for an element (the spreadsheet shows it too: sheet/shapes.js). */
+  function formatBody(e, el) {
+    const st = e.textState();
+    const fonts = fontNames(app);
+    const parts = [];
+    parts.push(section('position', t('slide.sizePos'), [
+      row('position', 'X', num('x', round(el.x), -5000, 10000, 1, 'pt')), row('position', 'Y', num('y', round(el.y), -5000, 10000, 1, 'pt')),
+      row('resetSize', t('insp.width'), num('w', round(el.w), 1, 10000, 1, 'pt')), row('resetSize', t('insp.height'), num('h', round(el.h), 1, 10000, 1, 'pt')),
+      row('rotateRight', t('slide.rotation'), num('rot', el.rot ?? 0, 0, 359, 1, '°')),
+      buttons([['sl.rotateLeft', 'rotateLeft', t('slide.rotateLeft')], ['sl.rotateRight', 'rotateRight', t('slide.rotateRight')], ['sl.flipH', 'flipH', t('slide.flipH')], ['sl.flipV', 'flipV', t('slide.flipV')]], { compact: true }),
+    ].join('')));
+    if (el.type === 'shape' || el.type === 'text') {
+      const fill = el.fill ?? { type: 'none' };
+      parts.push(section('fillColor', t('slide.fill'), [
+        row('fillColor', t('slide.fillType'), select('fillType', fill.type ?? 'none', [['none', t('slide.fill.none')], ['solid', t('slide.fill.solid')], ['gradient', t('slide.fill.gradient')]], 'fillColor')),
+        fill.type === 'solid' ? row('fillColor', t('slide.color'), color('fillColor', fill.color, '#4472c4')) + row('opacity', t('slide.transparency'), num('fillAlpha', Math.round((1 - (fill.alpha ?? 1)) * 100), 0, 100, 5, '%')) : '',
+        fill.type === 'gradient' ? row('fillColor', t('slide.color1'), color('grad1', fill.stops?.[0]?.color, '#4472c4')) + row('fillColor', t('slide.color2'), color('grad2', fill.stops?.[1]?.color, '#1f3864')) + row('rotateRight', t('slide.angle'), num('gradAngle', fill.angle ?? 90, 0, 359, 15, '°')) : '',
+        el.type === 'shape' ? row('slShapes', t('slide.shapeKind'), `<button type="button" class="insp-shape" data-act="changeShape"><svg viewBox="-4 -4 108 108"><path d="${escapeHtml(shapePath(el.shape))}" fill="none" stroke="currentColor" stroke-width="6" vector-effect="non-scaling-stroke"/></svg><span>${escapeHtml(t(`shape.${el.shape}`, null, el.shape ?? 'rect'))}</span></button>`) : '',
+      ].join('')));
+    }
+    if (['shape', 'text', 'image', 'line'].includes(el.type)) {
+      const line = el.line;
+      parts.push(section('slOutlineColor', t(el.type === 'line' ? 'slide.lineFormat' : 'slide.outlineColor'), [
+        row('slOutlineColor', t('slide.color'), color('lineColor', line?.color, '#404040')),
+        row('lineWeight', t('slide.lineWidth'), num('lineWidth', line?.width ?? 0, 0, 50, 0.25, 'pt')),
+        row('linePattern', t('slide.dash'), select('lineDash', line?.dash ?? 'solid', DASH.map((d) => [d, t(`slide.dash.${d}`)]), 'linePattern')),
+        el.type === 'line' ? row('slArrow', t('slide.arrowStart'), select('arrowTail', el.arrow?.tail ?? 'none', ARROWS.map((a) => [a, t(`slide.arrowKind.${a}`)]), 'slArrow')) + row('slArrow', t('slide.arrowEnd'), select('arrowHead', el.arrow?.head ?? 'none', ARROWS.map((a) => [a, t(`slide.arrowKind.${a}`)]), 'slArrow')) : '',
+        row('shadow', t('slide.shadow'), toggle('shadow', Boolean(el.shadow))),
+      ].join('')));
+    }
+    if (el.text || el.type === 'table') {
+      parts.push(section('font', t('slide.text'), [
+        row('font', t('sheet.fmt.fontName'), select('font', st.font || 'Malgun Gothic', [...new Set([st.font || 'Malgun Gothic', ...fonts])].map((f) => [f, f]), 'font')),
+        row('fontUp', t('sheet.fmt.size'), num('size', st.size ?? 18, 1, 400, 1, 'pt')),
+        buttons([['sl.bold', 'bold', t('cmd.bold')], ['sl.italic', 'italic', t('cmd.italic')], ['sl.underline', 'underline', t('cmd.underline')], ['sl.strike', 'strike', t('cmd.strike')]], { compact: true }),
+        row('textColor', t('slide.textColor'), color('textColor', st.color, '#000000')),
+        buttons([['sl.textEffects', 'textEffects', t('draw.textEffects')]]),
+        row('alignLeft', t('sheet.fmt.hAlign'), seg('align', st.align ?? 'left', [['left', 'alignLeft', t('cmd.alignLeft')], ['center', 'alignCenter', t('cmd.alignCenter')], ['right', 'alignRight', t('cmd.alignRight')], ['justify', 'alignJustify', t('cmd.alignJustify')]])),
+        el.text ? row('valignMiddle', t('sheet.fmt.vAlign'), seg('vAlign', el.text.vAlign ?? 'top', [['top', 'valignTop', t('sheet.v.top')], ['middle', 'valignMiddle', t('sheet.v.middle')], ['bottom', 'valignBottom', t('sheet.v.bottom')]])) : '',
+        el.text ? row('autoSize', t('slide.autofit'), select('autofit', el.text.autofit ?? 'none', [['none', t('slide.autofit.none')], ['shrink', t('slide.autofit.shrink')], ['resize', t('slide.autofit.resize')]], 'autoSize')) : '',
+        el.text ? row('textDirection', t('slide.vertical'), toggle('vertical', Boolean(el.text.vertical))) : '',
+        el.text ? row('columns', t('slide.columns'), num('columns', el.text.columns ?? 1, 1, 6, 1)) : '',
+      ].join('')));
+    }
+    const extra = more.formatSection(el);
+    if (extra) parts.push(extra);
+    const own = draw.formatSection(el);
+    if (own) parts.push(own);
+    if (el.type === 'table') parts.push(section('table', t('slide.table'), [row('tableHeader', t('slide.headerRow'), toggle('firstRow', el.table.firstRow !== false)), row('table', t('slide.bandRows'), toggle('bandRows', el.table.bandRows !== false)), actions([['tableAddRow', 'rowBelow', t('cmd.rowBelow')], ['tableAddCol', 'colRight', t('cmd.colRight')], ['tableDelRow', 'rowDelete', t('cmd.rowDelete')], ['tableDelCol', 'colDelete', t('cmd.colDelete')]])].join('')));
+    if (el.type === 'chart') parts.push(section('chartIcon', t('slide.chart'), [row('chartIcon', t('sheet.chartType'), select('chartKind', el.chart.kind ?? 'column', CHART_KINDS.map((k) => [k, t(`chart.${k}`), chartIconOf(k)]), chartIconOf(el.chart.kind))), row('textTool', t('sheet.chartTitle'), text('chartTitle', el.chart.title ?? '')), row('list', t('sheet.chartLegend'), select('chartLegend', el.chart.legend ?? 'bottom', ['right', 'bottom', 'top', 'left', 'none'].map((id) => [id, t(`chart.legend.${id}`)]))), actions([['editChart', 'edit', t('slide.editChart')]])].join('')));
+    parts.push(section('link', t('slide.more'), [row('tag', t('slide.name'), text('name', el.name ?? '')), draw.altRow(el), row('link', t('slide.link'), text('link', el.link ?? '')), row('lock', t('slide.lock'), toggle('locked', Boolean(el.locked))), actions([['sl.duplicate', 'duplicate', t('slide.duplicate')], ['sl.delete', 'trash', t('action.delete')]])].join('')));
+    return parts.join('');
+  }
+
   function renderRight(host, open) {
     const e = ed();
     let tab = panelState.right;
@@ -577,57 +663,8 @@ export function slideKind(app) {
     const el = e?.selected[0];
     if (!e) body = empty('info', t('bottom.noDocument'));
     else if (tab === 'format') {
-      if (!el) body = `${empty('slShapes', t('slide.noSelection'))}${buttons([['sl.textBox', 'slTextBox', t('slide.textBox')], ['sl.shape', 'slShapes', t('slide.shape')], ['sl.picture', 'picture', t('slide.picture')], ['sl.table', 'table', t('slide.table')], ['sl.chart', 'chartIcon', t('slide.chart')]])}`;
-      else {
-        const st = e.textState();
-        const fonts = fontNames(app);
-        const parts = [];
-        parts.push(section('position', t('slide.sizePos'), [
-          row('position', 'X', num('x', round(el.x), -5000, 10000, 1, 'pt')), row('position', 'Y', num('y', round(el.y), -5000, 10000, 1, 'pt')),
-          row('resetSize', t('insp.width'), num('w', round(el.w), 1, 10000, 1, 'pt')), row('resetSize', t('insp.height'), num('h', round(el.h), 1, 10000, 1, 'pt')),
-          row('rotateRight', t('slide.rotation'), num('rot', el.rot ?? 0, 0, 359, 1, '°')),
-          buttons([['sl.rotateLeft', 'rotateLeft', t('slide.rotateLeft')], ['sl.rotateRight', 'rotateRight', t('slide.rotateRight')], ['sl.flipH', 'flipH', t('slide.flipH')], ['sl.flipV', 'flipV', t('slide.flipV')]], { compact: true }),
-        ].join('')));
-        if (el.type === 'shape' || el.type === 'text') {
-          const fill = el.fill ?? { type: 'none' };
-          parts.push(section('fillColor', t('slide.fill'), [
-            row('fillColor', t('slide.fillType'), select('fillType', fill.type ?? 'none', [['none', t('slide.fill.none')], ['solid', t('slide.fill.solid')], ['gradient', t('slide.fill.gradient')]], 'fillColor')),
-            fill.type === 'solid' ? row('fillColor', t('slide.color'), color('fillColor', fill.color, '#4472c4')) + row('opacity', t('slide.transparency'), num('fillAlpha', Math.round((1 - (fill.alpha ?? 1)) * 100), 0, 100, 5, '%')) : '',
-            fill.type === 'gradient' ? row('fillColor', t('slide.color1'), color('grad1', fill.stops?.[0]?.color, '#4472c4')) + row('fillColor', t('slide.color2'), color('grad2', fill.stops?.[1]?.color, '#1f3864')) + row('rotateRight', t('slide.angle'), num('gradAngle', fill.angle ?? 90, 0, 359, 15, '°')) : '',
-            el.type === 'shape' ? row('slShapes', t('slide.shapeKind'), `<button type="button" class="insp-shape" data-act="changeShape"><svg viewBox="-4 -4 108 108"><path d="${escapeHtml(shapePath(el.shape))}" fill="none" stroke="currentColor" stroke-width="6" vector-effect="non-scaling-stroke"/></svg><span>${escapeHtml(t(`shape.${el.shape}`, null, el.shape ?? 'rect'))}</span></button>`) : '',
-          ].join('')));
-        }
-        if (['shape', 'text', 'image', 'line'].includes(el.type)) {
-          const line = el.line;
-          parts.push(section('slOutlineColor', t(el.type === 'line' ? 'slide.lineFormat' : 'slide.outlineColor'), [
-            row('slOutlineColor', t('slide.color'), color('lineColor', line?.color, '#404040')),
-            row('lineWeight', t('slide.lineWidth'), num('lineWidth', line?.width ?? 0, 0, 50, 0.25, 'pt')),
-            row('linePattern', t('slide.dash'), select('lineDash', line?.dash ?? 'solid', DASH.map((d) => [d, t(`slide.dash.${d}`)]), 'linePattern')),
-            el.type === 'line' ? row('slArrow', t('slide.arrowStart'), select('arrowTail', el.arrow?.tail ?? 'none', ARROWS.map((a) => [a, t(`slide.arrowKind.${a}`)]), 'slArrow')) + row('slArrow', t('slide.arrowEnd'), select('arrowHead', el.arrow?.head ?? 'none', ARROWS.map((a) => [a, t(`slide.arrowKind.${a}`)]), 'slArrow')) : '',
-            row('shadow', t('slide.shadow'), toggle('shadow', Boolean(el.shadow))),
-          ].join('')));
-        }
-        if (el.text || el.type === 'table') {
-          parts.push(section('font', t('slide.text'), [
-            row('font', t('sheet.fmt.fontName'), select('font', st.font || 'Malgun Gothic', [...new Set([st.font || 'Malgun Gothic', ...fonts])].map((f) => [f, f]), 'font')),
-            row('fontUp', t('sheet.fmt.size'), num('size', st.size ?? 18, 1, 400, 1, 'pt')),
-            buttons([['sl.bold', 'bold', t('cmd.bold')], ['sl.italic', 'italic', t('cmd.italic')], ['sl.underline', 'underline', t('cmd.underline')], ['sl.strike', 'strike', t('cmd.strike')]], { compact: true }),
-            row('textColor', t('slide.textColor'), color('textColor', st.color, '#000000')),
-            row('alignLeft', t('sheet.fmt.hAlign'), seg('align', st.align ?? 'left', [['left', 'alignLeft', t('cmd.alignLeft')], ['center', 'alignCenter', t('cmd.alignCenter')], ['right', 'alignRight', t('cmd.alignRight')], ['justify', 'alignJustify', t('cmd.alignJustify')]])),
-            el.text ? row('valignMiddle', t('sheet.fmt.vAlign'), seg('vAlign', el.text.vAlign ?? 'top', [['top', 'valignTop', t('sheet.v.top')], ['middle', 'valignMiddle', t('sheet.v.middle')], ['bottom', 'valignBottom', t('sheet.v.bottom')]])) : '',
-            el.text ? row('autoSize', t('slide.autofit'), select('autofit', el.text.autofit ?? 'none', [['none', t('slide.autofit.none')], ['shrink', t('slide.autofit.shrink')], ['resize', t('slide.autofit.resize')]], 'autoSize')) : '',
-            el.text ? row('textDirection', t('slide.vertical'), toggle('vertical', Boolean(el.text.vertical))) : '',
-            el.text ? row('columns', t('slide.columns'), num('columns', el.text.columns ?? 1, 1, 6, 1)) : '',
-          ].join('')));
-        }
-        const extra = more.formatSection(el);
-        if (extra) parts.push(extra);
-        if (el.type === 'image') parts.push(section('picture', t('slide.picture'), [row('opacity', t('slide.cropLeft'), num('cropL', Math.round((el.crop?.l ?? 0) * 100), 0, 90, 1, '%')), row('opacity', t('slide.cropTop'), num('cropT', Math.round((el.crop?.t ?? 0) * 100), 0, 90, 1, '%')), row('opacity', t('slide.cropRight'), num('cropR', Math.round((el.crop?.r ?? 0) * 100), 0, 90, 1, '%')), row('opacity', t('slide.cropBottom'), num('cropB', Math.round((el.crop?.b ?? 0) * 100), 0, 90, 1, '%')), actions([['replacePicture', 'picture', t('slide.replacePicture')], ['resetPicture', 'refresh', t('slide.resetPicture')]])].join('')));
-        if (el.type === 'table') parts.push(section('table', t('slide.table'), [row('tableHeader', t('slide.headerRow'), toggle('firstRow', el.table.firstRow !== false)), row('table', t('slide.bandRows'), toggle('bandRows', el.table.bandRows !== false)), actions([['tableAddRow', 'rowBelow', t('cmd.rowBelow')], ['tableAddCol', 'colRight', t('cmd.colRight')], ['tableDelRow', 'rowDelete', t('cmd.rowDelete')], ['tableDelCol', 'colDelete', t('cmd.colDelete')]])].join('')));
-        if (el.type === 'chart') parts.push(section('chartIcon', t('slide.chart'), [row('chartIcon', t('sheet.chartType'), select('chartKind', el.chart.kind ?? 'column', CHART_KINDS.map((k) => [k, t(`chart.${k}`), chartIconOf(k)]), chartIconOf(el.chart.kind))), row('textTool', t('sheet.chartTitle'), text('chartTitle', el.chart.title ?? '')), row('list', t('sheet.chartLegend'), select('chartLegend', el.chart.legend ?? 'bottom', ['right', 'bottom', 'top', 'left', 'none'].map((id) => [id, t(`chart.legend.${id}`)]))), actions([['editChart', 'edit', t('slide.editChart')]])].join('')));
-        parts.push(section('link', t('slide.more'), [row('tag', t('slide.name'), text('name', el.name ?? '')), row('link', t('slide.link'), text('link', el.link ?? '')), row('lock', t('slide.lock'), toggle('locked', Boolean(el.locked))), actions([['sl.duplicate', 'duplicate', t('slide.duplicate')], ['sl.delete', 'trash', t('action.delete')]])].join('')));
-        body = parts.join('');
-      }
+      if (!el) body = `${empty('slShapes', t('slide.noSelection'))}${buttons([['sl.textBox', 'slTextBox', t('slide.textBox')], ['sl.shape', 'slShapes', t('slide.shape')], ['sl.connector', 'drConnector', t('draw.connector')], ['sl.wordArt', 'wordArt', t('draw.wordArt')], ['sl.picture', 'picture', t('slide.picture')], ['sl.table', 'table', t('slide.table')], ['sl.chart', 'chartIcon', t('slide.chart')]])}`;
+      else body = formatBody(e, el);
     } else if (tab === 'slide') {
       const s = e.slide;
       const bg = s.background ?? e.pres.theme?.background ?? { type: 'solid', color: '#ffffff' };
@@ -716,7 +753,8 @@ export function slideKind(app) {
       case 'changeShape': app.run('sl.changeShape'); return;
       case 'editChart': if (el) chartDialog(el); return;
       case 'replacePicture': { const file = await app.choosePicture(); if (file) { const src = await dataUrl(file); e.updateSelected('picture', (x) => { x.src = src; }); } return; }
-      case 'resetPicture': e.updateSelected('picture', (x) => { delete x.crop; x.rot = 0; }); return;
+      case 'resetPicture': e.updateSelected('picture', (x) => { for (const k of ['crop', 'bright', 'contrast', 'opacity', 'shape', 'line', 'shadow']) delete x[k]; x.rot = 0; x.flipH = false; x.flipV = false; }); return;
+      case 'clear': clearColor(arg); return;
       case 'tableAddRow': e.updateSelected('table', (x) => x.table && addTableRow(x, x.table.rows.length)); return;
       case 'tableAddCol': e.updateSelected('table', (x) => x.table && addTableCol(x, x.table.rows[0].length)); return;
       case 'tableDelRow': e.updateSelected('table', (x) => x.table && deleteTableRow(x, x.table.rows.length - 1)); return;
@@ -727,12 +765,21 @@ export function slideKind(app) {
     }
   }
 
+  /** The × beside a colour: no colour. */
+  function clearColor(key) {
+    const e = ed();
+    if (key === 'textColor') e.formatText('color', null);
+    else if (key === 'bgColor') e.setSlide('background', { background: null });
+    else e.updateSelected(key, (x) => { if (key === 'fillColor') x.fill = { type: 'none' }; else if (key === 'lineColor') x.line = null; });
+    app.renderPanels('right');
+  }
+
   function onField(key, value, elInput) {
     const e = ed();
     if (!e) return;
     const n = Number(value);
     const checked = Boolean(elInput?.checked);
-    if (more.onField(key, value, elInput, e)) return;
+    if (more.onField(key, value, elInput, e) || draw.onField(key, value, elInput, e)) return;
     if (key === 'notes') { e.change('notes', () => { e.slide.notes = value; }, { render: false, merge: true }); return; }
     if (key === 'presTitle' || key === 'presAuthor') { e.change('props', () => { e.pres.meta = { ...(e.pres.meta ?? {}), [key === 'presTitle' ? 'title' : 'author']: value }; }, { render: false, merge: true }); return; }
     if (key === 'hidden') { e.setSlide('hideSlide', { hidden: checked }); return; }
@@ -837,13 +884,15 @@ export function slideKind(app) {
     renderLeft, renderRight, renderBottom,
     leftTabs: LEFT_TABS, rightTabs: RIGHT_TABS,
     onAct, onField, onSeg,
+    formatBody, shapeMenu, typeText, clearColor,
+    drawIds: draw.menuIds,
     status,
     find,
     replaceAll,
     printPages,
     formats: SLIDE_FORMATS,
     defaultFormat: 'pptx',
-    hooks: { contextMenu, editChart: (e, el) => chartDialog(el), pictureMenu: () => {}, ...more.hooks },
+    hooks: { contextMenu, editingMenu, editChart: (e, el) => chartDialog(el), pictureMenu: (e, el) => cropPicture(e, el), ...more.hooks, ...draw.hooks },
     handoutPages: (e, per, lines) => more.handoutPages(e, per, lines),
     ensure: ensureShapes,
     templates: async (reload = false) => { if (reload || !templates.length || templatesLang !== getLanguage()) { templatesLang = getLanguage(); templates = await app.core('slide.templates', { lang: templatesLang }).catch(() => []); } return templates; },

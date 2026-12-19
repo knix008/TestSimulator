@@ -1,0 +1,202 @@
+// Signatures of PDF files: revocation (a small authority answers from this page's own server, rightly
+// and wrongly), the data kept in the file, the setting that turns the questions off, and time stamps
+// fetched by the page; and text recognition of Hanja. Authorities and keys are made by the core for each run; nothing goes outside.
+// Loaded by test/checks.js; each check: [group, command id, what it shows, async fn, opts?].
+export default function checks(h) {
+  const { app, mod, expect, until, exec, dialogBox, press, fill, closeOffice, textPdf, tr, WEB } = h;
+  const core = async (method, args) => (await mod('/src/platform/native.js')).core(method, args);
+  const ed = () => app().activeEditor('pdf');
+  const now = () => Math.floor(Date.now() / 1000);
+  const DAY = 86400;
+  const at = (name) => `${location.origin}/__fake/keep/get/${name}`;
+  const serve = (name, b64) => real(`/__fake/keep/set/${name}`, { method: 'POST', body: Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)) });
+  const real = globalThis.fetch.bind(globalThis);
+  const panel = () => document.querySelector('#left-panel');
+  const has = async (key, params) => { const text = (await mod('/src/i18n.js')).t(key, params); await until(() => panel()?.textContent.includes(text), 8000, `"${text}" in the panel: ${panel()?.textContent.slice(0, 900)}`); };
+  const lacks = async (key) => { const text = await tr(key); expect(!panel().textContent.includes(text), () => `"${text}" is in the panel`); };
+
+  let made;
+  const authorities = () => (made ??= (async () => {
+    const make = (name, by, more) => core('pdf.certCreate', { name, password: 'pw', bits: 1024, days: 3650, seed: btoa(name), time: now() - 100 * DAY, ...(by ? { issuerP12: by.p12, issuerPassword: 'pw' } : {}), ...more });
+    const root = await make('Panel Root', null, { authority: true });
+    const signer = await make('Panel Signer', root, { ocspUrls: [at('ocsp')], crlUrls: [at('crl')] });
+    const abroad = await make('Panel Abroad', root, { ocspUrls: ['http://127.0.0.1:9/ocsp'] });
+    const clock = await make('Panel Clock', root, { crlUrls: [at('crl')] });
+    return { root, signer, abroad, clock };
+  })());
+
+  /**
+   * Runs fn(a, asked) with a signed file open and authorities that answer: how(url) gives more fields
+   * for the OCSP answer and the list. The answers travel through the server, as from a real one.
+   */
+  async function withAuthority(fn, { how = {}, who = 'signer', settings = {} } = {}) {
+    const a = await authorities();
+    const before = { pdfRevocation: app().state.settings.pdfRevocation, pdfKeepValidation: app().state.settings.pdfKeepValidation };
+    const kept = new Map([['myomnidocs.pdf.trusted', JSON.stringify([{ id: 'r', der: a.root.cert, info: a.root.info }])]]);
+    globalThis.__pdfCertStore = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => { kept.set(k, String(v)); } };
+    const asked = [];
+    const answer = { ...how };
+    const base = () => ({ p12: a.root.p12, password: 'pw', time: now() });
+    globalThis.fetch = async (url, options) => {
+      const u = String(url);
+      if (u.startsWith(at('ocsp'))) {
+        asked.push('ocsp');
+        if (answer.silent) return real(at('nobody'));
+        await serve('ocsp', await core('pdf.ocspReply', { ...base(), request: decodeURIComponent(u.slice(at('ocsp').length + 1)), ...answer.ocsp }));
+      } else if (u.startsWith(at('crl'))) {
+        asked.push('crl');
+        if (answer.silent) return real(at('nobody'));
+        await serve('crl', await core('pdf.crlCreate', { ...base(), ...answer.crl }));
+      } else if (u.startsWith(at('tsa'))) {
+        asked.push('tsa');
+        const bytes = new Uint8Array(await new Response(options.body).arrayBuffer());
+        await serve('tsa', await core('pdf.timestampReply', { request: btoa(String.fromCharCode(...bytes)), p12: a.clock.p12, password: 'pw', time: now() }));
+      }
+      return real(url, options);
+    };
+    try {
+      app().updateSettings({ pdfRevocation: true, ...settings }, { quiet: true });
+      await core('pdf.revocationClear', {});
+      await closeOffice('pdf');
+      await app().openOfficeBytes('signed.pdf', textPdf(['Signed page']));
+      await until(() => ed(), 5000, 'the PDF editor');
+      if (who) await ed().sign({ p12: a[who].p12, password: 'pw', page: 0, rect: [300, 600, 200, 60], reason: 'Check' });
+      await fn(a, asked, answer);
+    } finally {
+      globalThis.fetch = real;
+      delete globalThis.__pdfCertStore;
+      app().updateSettings(before, { quiet: true });
+      await core('pdf.revocationClear', {});
+    }
+  }
+  const revoked = (a, reason = 1) => ({ revoked: [{ serial: a.signer.info.serial, time: now() - 10 * DAY, reason }] });
+
+  return [
+    ['pdf', 'pdf.signatures', 'asks the authority about revocation and shows its answer', () => withAuthority(async (_a, asked) => {
+      await exec('pdf.signatures');
+      await has('pdf.rev.status.good');
+      await has('pdf.rev.source', { kind: await tr('pdf.rev.kind.ocsp'), origin: await tr('pdf.rev.origin.network') });
+      expect(asked.includes('ocsp'), () => `asked: ${asked}`);
+      expect(panel().querySelector('.pdf-rev-list li.good'), 'no entry for the certificate');
+    }), WEB],
+    ['pdf', 'pdf.signatures', 'a revoked certificate makes the signature bad, with the reason', async () => {
+      const a = await authorities();
+      await withAuthority(async () => {
+        await exec('pdf.signatures');
+        await has('pdf.sig.revoked');
+        await has('pdf.rev.reason.keyCompromise');
+        expect(panel().querySelector('.pdf-sig-state.bad') && panel().querySelector('.pdf-sig-rev.bad'), 'not marked as bad');
+      }, { how: { ocsp: revoked(a) } });
+    }, WEB],
+    ['pdf', 'pdf.signatures', 'answers out of date, wrongly signed or missing never count as good', async () => {
+      const cases = [
+        [{ ocsp: { time: now() - 60 * DAY }, crl: { time: now() - 60 * DAY } }, 'expired'],
+        [{ ocsp: { badSignature: true }, crl: { badSignature: true } }, 'badSignature'],
+        [{ ocsp: { wrongNonce: true }, crl: { badSignature: true } }, 'badNonce'],
+        [{ silent: true }, 'network'],
+      ];
+      for (const [how, code] of cases) {
+        await withAuthority(async () => {
+          await exec('pdf.signatures');
+          await has(`pdf.rev.why.${code}`);
+          await has('pdf.rev.status.unknown');
+          await lacks('pdf.rev.status.good');
+        }, { how });
+      }
+    }, WEB],
+    ['pdf', 'pdf.signatures', 'an authority the page cannot reach is named, not taken as good', () => withAuthority(async () => {
+      await exec('pdf.signatures');
+      await has('pdf.rev.net.crossOrigin');
+      await has('pdf.rev.status.unknown');
+      await lacks('pdf.rev.status.good');
+    }, { who: 'abroad' }), WEB],
+    ['pdf', 'pdf.signatures', 'asks nobody when the setting is off', () => withAuthority(async (_a, asked) => {
+      await exec('pdf.signatures');
+      await has('pdf.rev.why.networkOff');
+      await has('pdf.rev.status.unknown');
+      expect(!asked.length, () => `asked: ${asked}`);
+    }, { settings: { pdfRevocation: false } }), WEB],
+    ['pdf', 'pdf.checkAgain', 'asks again after an answer was remembered', () => withAuthority(async (a, asked, answer) => {
+      await exec('pdf.signatures');
+      await has('pdf.rev.status.good');
+      answer.ocsp = revoked(a, 4);
+      const n = asked.length;
+      await exec('pdf.signatures');
+      await has('pdf.rev.status.good');
+      expect(asked.length === n, 'a remembered answer was asked for again');
+      await exec('pdf.checkAgain');
+      await has('pdf.sig.revoked');
+      await has('pdf.rev.reason.superseded');
+    }), WEB],
+    ['pdf', 'pdf.keepValidation', 'the answers go into the file and serve without a network; one undo step', () => withAuthority(async (_a, asked) => {
+      const steps = ed().undoStack.length;
+      await exec('pdf.keepValidation');
+      await has('pdf.rev.status.good');
+      await has('pdf.sig.ltvFull');
+      expect(ed().undoStack.length === steps + 1, () => `${ed().undoStack.length - steps} undo steps`);
+      app().updateSettings({ pdfRevocation: false }, { quiet: true });
+      const n = asked.length;
+      await exec('pdf.checkAgain');
+      await has('pdf.rev.origin.document');
+      await has('pdf.rev.status.good');
+      expect(asked.length === n, 'asked although the setting is off');
+      const list = await core('pdf.signatures', { id: ed().doc.id });
+      expect(list[0].valid && list.length === 1, () => JSON.stringify(list));
+    }), WEB],
+    ['pdf', 'pdf.sign', 'the dialog stamps the time through the page and keeps the validation data', () => withAuthority(async (a, asked) => {
+      globalThis.__pdfCertStore.setItem('myomnidocs.pdf.certificates', JSON.stringify([{ id: 'c', name: 'Panel Signer', p12: a.signer.p12, info: a.signer.info }]));
+      const sign = async (url) => {
+        const done = ed().placeBox('sign', 0, [300, 600, 200, 60]);
+        const box = await dialogBox('office');
+        fill(box, { password: 'pw', timestamp: true, timestampUrl: url, keep: true });
+        press(box, 'ok');
+        await done;
+      };
+      // Nobody answers the page there: a message says so and nothing is signed.
+      await sign('http://127.0.0.1:9/tsa');
+      const refused = await tr('pdf.sign.timestampBlocked');
+      await until(() => document.body.textContent.includes(refused), 4000, 'the message about the refused server');
+      expect(!ed().doc.signatures, 'signed without the time stamp');
+      await sign(at('tsa'));
+      await until(() => ed().doc.signatures === 1, 8000, 'the signature');
+      expect(asked.includes('tsa'), 'the time-stamp server was not asked');
+      await has('pdf.sig.timestampTrusted');
+      await has('pdf.rev.status.good');
+      await has('pdf.sig.ltvFull');
+    }, { who: null }), WEB],
+    ['pdf', 'pdf.ocr', 'reads Hanja beside Hangul on a scanned page, without a font', async () => {
+      const lines = ['大韓民國의 主權은 國民에게 있고,', '계약(契約)과 損害賠償의 責任'];
+      const canvas = Object.assign(document.createElement('canvas'), { width: 1600, height: 700 });
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 1600, 700);
+      g.fillStyle = '#000'; g.font = '60px "Batang", "Noto Serif CJK KR", serif';
+      lines.forEach((l, i) => g.fillText(l, 80, 200 + i * 120));
+      const png = canvas.toDataURL('image/png').split(',')[1];
+      await closeOffice('pdf');
+      await app().openOfficeBytes('hanja.pdf', await core('pdf.fromImages', { pages: [{ data: png, kind: 'png', width: 384, height: 168 }] }));
+      await until(() => ed(), 5000, 'the PDF editor');
+      const done = exec('pdf.ocr');
+      const box = await dialogBox('form');
+      expect([...box.querySelector('[data-field="lang"]').options].map((o) => o.value).join() === 'auto,hanja,ko,en', 'not the four choices');
+      fill(box, { lang: 'hanja' });
+      press(box, 'ok');
+      await done;
+      const found = await core('pdf.search', { id: ed().doc.id, query: '損害賠償', matchCase: false, wholeWord: false });
+      const got = (await core('pdf.toText', { id: ed().doc.id }))[0].replace(/\s+/g, ' ');
+      expect(found.length === 1 && got.includes('大韓民國'), () => `read "${got}"`);
+      await closeOffice('pdf');
+    }, WEB],
+    ['pdf', 'settings', 'PDF signatures: the two switches are kept', async () => {
+      const done = exec('settings');
+      const box = await dialogBox('settings');
+      (await until(() => box.querySelector('[data-settings-tab="pdf"]'), 2000, 'the tab')).click();
+      const el = await until(() => box.querySelector('[data-setting="pdfRevocation"]'), 2000, 'the switch');
+      expect(el.checked && box.querySelector('[data-setting="pdfKeepValidation"]').checked, 'not on at first');
+      el.click();
+      await until(() => app().state.settings.pdfRevocation === false, 2000, 'the choice kept');
+      app().updateSettings({ pdfRevocation: true }, { quiet: true });
+      press(box, 'ok');
+      await done;
+    }, WEB],
+  ];
+}

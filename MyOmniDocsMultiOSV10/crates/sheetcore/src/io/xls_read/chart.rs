@@ -375,7 +375,19 @@ pub(super) fn read(recs: &[Rec], cx: &ChartCx) -> Option<(usize, Chart)> {
             range = Some(range.map_or(r, |a| join(a, r)));
         }
     }
-    let (tab, range) = (tab?, range?);
+    let (tab, mut range) = (tab?, range?);
+    let in_rows = in_rows.unwrap_or(false);
+    let categories = own.iter().any(|(_, s)| cx.cells(links(s)[2].as_ref()).is_some());
+    if categories && !headers {
+        // Categories but no cells for the names: the page has both or neither, so the line before the values
+        // gives the names.
+        headers = true;
+        if in_rows {
+            range.c1 = range.c1.saturating_sub(1);
+        } else {
+            range.r1 = range.r1.saturating_sub(1);
+        }
+    }
 
     let combo = groups.len() > 1 && own.iter().any(|(_, s)| !std::ptr::eq(group_at(s).1, first));
     let hi_lo = first.all(0x101C).any(|l| l.word(0) == 1);
@@ -523,7 +535,7 @@ pub(super) fn read(recs: &[Rec], cx: &ChartCx) -> Option<(usize, Chart)> {
             kind: kind.into(),
             title: title(chart, 1),
             data: range.a1(),
-            series_in_rows: in_rows.unwrap_or(false),
+            series_in_rows: in_rows,
             headers,
             x: 0.0,
             y: 0.0,

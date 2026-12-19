@@ -5,6 +5,7 @@
 
 import { SheetEditor } from './sheeteditor.js';
 import { rangeName, parseRange, colIndex, colName } from './refs.js';
+import { withObjects } from './printobjects.js';
 import { bodyDialog, formRow, formRows, opt } from '../office/common.js';
 import { formDialog } from '../ui/dialog.js';
 import { escapeHtml } from '../ui/dom.js';
@@ -207,7 +208,7 @@ function pageLayoutView(e) {
   p.loading = true;
   const sheet = e.sheetIndex;
   Promise.all([
-    e.ctx.core('sheet.printHtml', { id: e.id, sheet, file: e.ctx.docName?.() ?? '' }),
+    withObjects(e, { sheet, file: e.ctx.docName?.() ?? '' }),
     e.ctx.core('sheet.pageLayout', { id: e.id, sheet }),
   ]).then(([print, layout]) => {
     p.key = key;

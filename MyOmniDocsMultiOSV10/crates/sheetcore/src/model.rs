@@ -314,12 +314,25 @@ pub struct SparkGroup {
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct PivotValue {
     pub field: String,
-    /// sum | count | average | min | max
+    /// sum | count | average | min | max | product | countNums | stdDev | stdDevp | var | varp
     #[serde(default = "sum")]
     pub func: String,
     /// The caption; empty = "Sum of …".
     #[serde(default)]
     pub name: String,
+    /// How the values are shown; empty = as they are. grand | row | col | parentRow | parentCol | parent | pctOf |
+    /// diff | pctDiff | running | pctRunning | rankAsc | rankDesc | index.
+    #[serde(default, rename = "showAs", skip_serializing_if = "String::is_empty")]
+    pub show_as: String,
+    /// The row or column field that `show_as` compares along.
+    #[serde(default, rename = "baseField", skip_serializing_if = "String::is_empty")]
+    pub base_field: String,
+    /// The item compared with; `@previous` and `@next` are the neighbours.
+    #[serde(default, rename = "baseItem", skip_serializing_if = "String::is_empty")]
+    pub base_item: String,
+    /// The number format; empty = the source column's.
+    #[serde(default, rename = "numFmt", skip_serializing_if = "String::is_empty")]
+    pub num_fmt: String,
 }
 
 fn sum() -> String {
@@ -332,6 +345,133 @@ pub struct PivotFilter {
     pub field: String,
     #[serde(default)]
     pub items: Option<Vec<String>>,
+    /// First and last day (date serials) that a timeline leaves.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub days: Option<[f64; 2]>,
+}
+
+/// A condition on an item's label or value. Operators: equals | notEquals | greater | greaterEqual | less |
+/// lessEqual | between | notBetween, and for labels also beginsWith | notBeginsWith | endsWith | notEndsWith |
+/// contains | notContains.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PivotTest {
+    pub op: String,
+    #[serde(default)]
+    pub a: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub b: String,
+    /// The value field (its place among the values) a value filter looks at.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub by: usize,
+}
+
+/// The first or last items of a field by a value.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PivotTop {
+    pub n: f64,
+    /// items | percent | sum
+    #[serde(default)]
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub bottom: bool,
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub by: usize,
+}
+
+fn is_zero(n: &usize) -> bool {
+    *n == 0
+}
+
+fn is_false(b: &bool) -> bool {
+    !*b
+}
+
+/// How one field of a pivot table is sorted, filtered, totalled and folded.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PivotField {
+    pub field: String,
+    /// The name shown instead of the field's own.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub caption: String,
+    /// asc | desc | manual (by `order`); empty = ascending.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sort: String,
+    /// Sort by this value field instead of the labels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sort_by: Option<usize>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub order: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub label: Option<PivotTest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub value: Option<PivotTest>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub top: Option<PivotTop>,
+    /// Subtotal functions: None = the table's setting with each value's own function, empty = none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtotals: Option<Vec<String>>,
+    /// Items whose details are folded away.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub collapsed: Vec<String>,
+}
+
+/// Items of a manual group.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PivotGroupItem {
+    pub name: String,
+    pub items: Vec<String>,
+}
+
+/// A field made by grouping the items of another one. With the name of its base it takes the base's place.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PivotGroup {
+    pub name: String,
+    /// The field that is grouped.
+    pub field: String,
+    /// number | seconds | minutes | hours | days | months | quarters | years | items
+    pub by: String,
+    /// Where the groups start and end (None: at the smallest and largest value).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub start: Option<f64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub end: Option<f64>,
+    /// The width of number groups, or the days of day groups.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub step: Option<f64>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<PivotGroupItem>,
+}
+
+/// A calculated field (a formula over the sums of fields), or a calculated item of a field (a formula over its items).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PivotCalc {
+    pub name: String,
+    pub formula: String,
+    /// The field of a calculated item; empty for a calculated field.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub field: String,
+}
+
+/// The pivot style: `PivotStyleLight16` … and what it marks.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PivotStyle {
+    pub name: String,
+    #[serde(default = "yes")]
+    pub row_headers: bool,
+    #[serde(default = "yes")]
+    pub col_headers: bool,
+    #[serde(default)]
+    pub row_stripes: bool,
+    #[serde(default)]
+    pub col_stripes: bool,
+}
+
+impl Default for PivotStyle {
+    fn default() -> Self {
+        PivotStyle { name: String::new(), row_headers: true, col_headers: true, row_stripes: false, col_stripes: false }
+    }
 }
 
 /// A pivot table: a summary of a source range written into the cells from (r, c).
@@ -365,6 +505,38 @@ pub struct Pivot {
     /// A total under each outer row item.
     #[serde(default = "yes")]
     pub subtotals: bool,
+    /// compact | outline; empty = tabular.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub form: String,
+    /// Outer labels on every row (tabular and outline).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub repeat_labels: bool,
+    /// Totals on the group's own row (compact and outline).
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub subtotals_top: bool,
+    /// An empty row after each outer item.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub blank_rows: bool,
+    /// Several values stand below each other instead of side by side.
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub values_on_rows: bool,
+    /// The place of the values among the fields of their axis (None: after them).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub values_at: Option<usize>,
+    /// What empty cells and cells with an error show.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub empty_text: String,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub error_text: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub style: Option<PivotStyle>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub fields: Vec<PivotField>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub groups: Vec<PivotGroup>,
+    /// Calculated fields and items.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub calc: Vec<PivotCalc>,
     /// The cells the table covers now (set when it is drawn).
     #[serde(default)]
     pub range: Option<Rect>,
@@ -477,6 +649,13 @@ impl Table {
     }
 }
 
+/// The settings of a timeline.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Timeline {
+    /// years | quarters | months | days
+    pub level: String,
+}
+
 /// A slicer: a floating box of item buttons for a table column or a pivot field.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -489,6 +668,12 @@ pub struct Slicer {
     /// The pivot table's id (for a pivot slicer).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub pivot: Option<String>,
+    /// More pivot tables that a pivot slicer filters.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub more: Vec<String>,
+    /// A timeline: the slicer chooses a span of days of a date field.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub timeline: Option<Timeline>,
     /// The table column or the pivot field (the source's header text).
     pub field: String,
     #[serde(default)]

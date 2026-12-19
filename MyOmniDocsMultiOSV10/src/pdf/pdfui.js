@@ -8,6 +8,7 @@ import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 import { desktop } from '../platform/native.js';
+import { checkSignatures, keepValidation, revocationSummary, revocationDetails, fetchTimestamp } from './revocation.js';
 
 export const PDF_FORMATS = [
   { id: 'pdf', name: 'PDF (.pdf)', key: 'format.pdf', extensions: ['pdf'] },
@@ -27,7 +28,7 @@ function saveCerts(list) { certStore().setItem(CERT_KEY, JSON.stringify(list)); 
 const TRUST_KEY = 'myomnidocs.pdf.trusted';
 export function loadTrusted() { try { return JSON.parse(certStore().getItem(TRUST_KEY) ?? '[]'); } catch { return []; } }
 function saveTrusted(list) { certStore().setItem(TRUST_KEY, JSON.stringify(list)); }
-/** The time-stamp server last used for signing (desktop). */
+/** The time-stamp server last used for signing. */
 const TSA_KEY = 'myomnidocs.pdf.timestampServer';
 /** Fonts chosen in the browser are kept here, so they need not be chosen again. */
 const FONT_CACHE = 'myomnidocs-fonts';
@@ -105,6 +106,8 @@ export function pdfKind(app) {
     'pdf.signHere': C('pdf.signHere', 'pdfSignHere', () => signHereDialog()),
     'pdf.sign': C('pdf.sign', 'pdfSign', () => startSign()),
     'pdf.signatures': C('pdf.signatures', 'pdfSigCheck', () => showSignatures()),
+    'pdf.checkAgain': C('pdf.checkAgain', 'pdfCheckAgain', () => checkAgain()),
+    'pdf.keepValidation': C('pdf.keepValidation', 'pdfKeepValidation', () => keepValidationData()),
     'pdf.certificates': C('pdf.certificates', 'pdfCerts', () => certificatesDialog(), { enabled: () => true }),
     'pdf.createCertificate': C('pdf.createCertificate', 'pdfCertNew', () => createCertificate(), { enabled: () => true }),
     'pdf.importCertificate': C('pdf.importCertificate', 'pdfCertImport', () => importCertificate(), { enabled: () => true }),
@@ -560,9 +563,10 @@ export function pdfKind(app) {
         formRow('comment', t('pdf.sign.reason'), `<input type="text" data-field="reason" value="${escapeHtml(t('pdf.sign.defaultReason'))}"/>`),
         formRow('home', t('pdf.sign.location'), '<input type="text" data-field="location" value=""/>'),
         formRow('pdfSignHere', t('pdf.sign.showName'), '<label class="switch-wrap"><input type="checkbox" data-field="showName" checked/><span class="switch"></span></label>'),
-        desktop ? formRow('clock', t('pdf.sign.timestamp'), '<label class="switch-wrap"><input type="checkbox" data-field="timestamp"/><span class="switch"></span></label>') : '',
-        desktop ? formRow('globe', t('pdf.sign.timestampServer'), `<input type="text" data-field="timestampUrl" placeholder="https://" value="${escapeHtml(certStore().getItem(TSA_KEY) ?? '')}"/>`) : '',
-      ]) + `<p class="muted form-note">${escapeHtml(t('pdf.sign.note'))}</p>`,
+        formRow('clock', t('pdf.sign.timestamp'), '<label class="switch-wrap"><input type="checkbox" data-field="timestamp"/><span class="switch"></span></label>'),
+        formRow('globe', t('pdf.sign.timestampServer'), `<input type="text" data-field="timestampUrl" placeholder="https://" value="${escapeHtml(certStore().getItem(TSA_KEY) ?? '')}"/>`),
+        formRow('pdfKeepValidation', t('pdf.sign.keepValidation'), `<label class="switch-wrap"><input type="checkbox" data-field="keep" ${app.settings().pdfKeepValidation ? 'checked' : ''}/><span class="switch"></span></label>`),
+      ]) + `<p class="muted form-note">${escapeHtml(t('pdf.sign.note'))}${desktop ? '' : ` ${escapeHtml(t('pdf.sign.timestampWebNote'))}`}</p>`,
       onMount: (box) => box.querySelector('[data-field="password"]')?.focus(),
       read: (box) => Object.fromEntries([...box.querySelectorAll('[data-field]')].map((el) => [el.dataset.field, el.type === 'checkbox' ? el.checked : el.value])),
     });
@@ -575,16 +579,20 @@ export function pdfKind(app) {
       const url = String(v.timestampUrl ?? '').trim();
       if (!/^https?:\/\//i.test(url)) { app.notify('warning', t('pdf.sign.timestampNeedsServer')); return; }
       certStore().setItem(TSA_KEY, url);
-      args.timestampUrl = url;
+      if (desktop) args.timestampUrl = url; else args.timestampAsk = true;
     }
     // The signature's box shows the signer, reason and place: a font for them when they are in other scripts.
     const foreign = foreignText([cert.name, v.reason, v.location]);
     if (foreign) await needFont(e, foreign);
     try {
-      await e.sign(args);
+      const network = app.settings().pdfRevocation;
+      await e.sign(args, {
+        fetchStamp: (request) => fetchTimestamp(String(v.timestampUrl).trim(), request).catch((error) => { throw Object.assign(error, { timestamp: true }); }),
+        finish: v.keep ? (id) => keepValidation(app.core, id, { trusted: loadTrusted().map((c) => c.der), network }) : null,
+      });
     } catch (error) {
       if (/password/i.test(String(error?.message ?? error))) { app.notify('warning', t('pdf.cert.wrongPassword')); return; }
-      if (/time.?stamp/i.test(String(error?.message ?? error))) { app.notify('error', t('pdf.sign.timestampFailed', { error: String(error?.message ?? error) })); return; }
+      if (error?.timestamp || /time.?stamp/i.test(String(error?.message ?? error))) { app.notify('error', t('pdf.sign.timestampFailed', { error: String(error?.message ?? error) })); return; }
       e.ctx.showError?.(error);
       return;
     }
@@ -603,7 +611,8 @@ export function pdfKind(app) {
 
   function showSignatures() {
     const e = ed();
-    if (e) e.sigs = null;
+    // A check still running is about the file as it was: its result is dropped.
+    if (e) { e.sigs = null; e.sigsLoading = false; e.sigsRun = (e.sigsRun ?? 0) + 1; }
     panelState.left = 'sigs';
     app.showPanel('left');
     app.renderPanels('left');
@@ -702,13 +711,10 @@ export function pdfKind(app) {
     const e = ed();
     const v = await formDialog({ title: t('pdf.ocr'), icon: 'pdfOcr', note: t('pdf.ocr.note'), fields: [
       { id: 'pages', label: t('pdf.pages'), icon: 'pagesPanel', type: 'select', value: 'all', options: [['all', t('pdf.allPages')], ['current', t('pdf.ocr.current')]] },
-      { id: 'lang', label: t('pdf.ocr.lang'), icon: 'globe', type: 'select', value: 'auto', options: [['auto', t('pdf.ocr.auto')], ['ko', t('pdf.ocr.korean')], ['en', t('pdf.ocr.english')]] },
+      { id: 'lang', label: t('pdf.ocr.lang'), icon: 'globe', type: 'select', value: 'auto', options: [['auto', t('pdf.ocr.auto')], ['hanja', t('pdf.ocr.hanja')], ['ko', t('pdf.ocr.korean')], ['en', t('pdf.ocr.english')]] },
     ] });
     if (!v) return;
     const pages = v.pages === 'current' ? [e.page] : [...Array(e.pageCount).keys()];
-    // Korean is read with the help of a font that has Hangul.
-    if (v.lang === 'ko' && !(await needFont(e, '가한글'))) return;
-    if (v.lang === 'auto' && !(await fontReady('가한글'))) await (savedFonts('가한글').then((ok) => ok || localFonts('가한글')));
     let r;
     try {
       r = await e.recognize(pages, (n, total) => app.notify('info', t('pdf.ocr.working', { n: n + 1, total })), v.lang ?? 'auto');
@@ -909,7 +915,7 @@ export function pdfKind(app) {
       annotate: [
         ...menuItems(['pdf.tool.select', 'pdf.tool.hand', 'sep', 'pdf.tool.highlight', 'pdf.tool.underline', 'pdf.tool.strikeout', 'pdf.tool.squiggly', 'sep', 'pdf.tool.note', 'pdf.tool.freeText', 'pdf.tool.ink', 'sep', 'pdf.tool.square', 'pdf.tool.circle', 'pdf.tool.line', 'pdf.tool.arrow', 'pdf.tool.stamp', 'sep', 'pdf.tool.link', 'sep', 'pdf.tool.redact', 'pdf.tool.eraser', 'sep', 'pdf.toolColor', 'pdf.strokeWidth']),
       ],
-      forms: menuItems(['pdf.highlightFields', 'sep', 'pdf.tool.textField', 'pdf.tool.checkBox', 'pdf.tool.radioButton', 'pdf.tool.dropDown', 'pdf.tool.listBox', 'pdf.tool.signatureField', 'sep', 'pdf.fieldProps', 'pdf.deleteField', 'pdf.resetForm', 'pdf.flattenForm', 'sep', 'pdf.signHere', 'pdf.sign', 'pdf.signatures', 'sep', 'pdf.certificates', 'pdf.createCertificate', 'pdf.importCertificate', 'pdf.trustedCerts']),
+      forms: menuItems(['pdf.highlightFields', 'sep', 'pdf.tool.textField', 'pdf.tool.checkBox', 'pdf.tool.radioButton', 'pdf.tool.dropDown', 'pdf.tool.listBox', 'pdf.tool.signatureField', 'sep', 'pdf.fieldProps', 'pdf.deleteField', 'pdf.resetForm', 'pdf.flattenForm', 'sep', 'pdf.signHere', 'pdf.sign', 'pdf.signatures', 'pdf.checkAgain', 'pdf.keepValidation', 'sep', 'pdf.certificates', 'pdf.createCertificate', 'pdf.importCertificate', 'pdf.trustedCerts']),
       pages: menuItems(['pdf.insertBlank', 'pdf.insertPdf', 'pdf.insertImages', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.rotate180', 'sep', 'pdf.movePageUp', 'pdf.movePageDown', 'sep', 'pdf.crop', 'pdf.watermark', 'pdf.pageNumbers', 'pdf.headerFooter', 'pdf.bates']),
       tools: menuItems(['pdf.merge', 'pdf.split', 'pdf.extract', 'sep', 'pdf.compare', 'pdf.ocr', 'pdf.optimize', 'sep', 'pdf.protect', 'pdf.removeProtection', 'sep', 'pdf.toWord', 'pdf.toSheet', 'pdf.toSlides', 'pdf.exportText', 'pdf.exportImage', 'pdf.saveArchive', 'pdf.checkArchive', 'sep', 'pdf.addFont', 'pdf.properties']),
       view: [
@@ -1014,30 +1020,57 @@ export function pdfKind(app) {
     if (!e.sigs) {
       if (!e.sigsLoading) {
         e.sigsLoading = true;
-        app.core('pdf.signatures', { id: e.doc.id, trusted: loadTrusted().map((c) => c.der) }).then((list) => { e.sigs = list; }).catch(() => { e.sigs = []; }).finally(() => { e.sigsLoading = false; app.renderPanels('left'); });
+        const id = e.doc.id;
+        const run = e.sigsRun;
+        // What is known at once is shown while the authorities are still being asked.
+        const show = (list) => { if (e.sigsRun !== run) return; e.sigs = list; app.renderPanels('left'); };
+        checkSignatures(app.core, id, { trusted: loadTrusted().map((c) => c.der), network: app.settings().pdfRevocation, early: show })
+          .catch(() => []).then((list) => { if (e.sigsRun === run) e.sigsLoading = false; show(list); });
       }
       return empty('pdfSigCheck', t('pdf.sig.checking'));
     }
     if (!e.sigs.length) return empty('pdfSigCheck', t('pdf.sig.none')) + buttons([['pdf.sign', 'pdfSign', t('pdf.sign')], ['pdf.signHere', 'pdfSignHere', t('pdf.signHere')]], { compact: true });
+    const mark = { good: 'check', warn: 'warning', bad: 'error', none: 'info' };
+    const revRow = (label, r) => row(mark[r.state], label, `<span class="pdf-sig-rev ${r.state}">${escapeHtml(r.text)}</span>`);
     return e.sigs.map((s, i) => {
-      const state = !s.valid ? 'bad' : s.modifiedAfter ? 'changed' : 'good';
-      const status = { good: t('pdf.sig.valid'), changed: t('pdf.sig.validChanged'), bad: t('pdf.sig.invalid') }[state];
+      const rev = revocationSummary(s.revocation, e.sigsLoading);
+      const stampRev = s.timestamp?.revocation?.certs?.length ? revocationSummary(s.timestamp.revocation, e.sigsLoading) : null;
+      const state = !s.valid || rev.state === 'bad' ? 'bad' : s.modifiedAfter ? 'changed' : 'good';
+      const status = { good: t('pdf.sig.valid'), changed: t('pdf.sig.validChanged'), bad: t(s.valid ? 'pdf.sig.revoked' : 'pdf.sig.invalid') }[state];
       const trust = s.trusted ? t(s.trustSource === 'system' ? 'pdf.sig.trustedSystem' : 'pdf.sig.trustedList') : s.selfSigned ? t('pdf.sig.selfSigned') : t('pdf.sig.untrusted');
       const stamp = s.timestamp ? (s.timestamp.valid ? `${(s.timestamp.time ?? '').replace('T', ' ').slice(0, 19)}${s.timestamp.authority ? ` · ${s.timestamp.authority}` : ''}` : t('pdf.sig.timestampBad')) : '';
       return section(state === 'bad' ? 'warning' : 'pdfSigCheck', s.signer?.subject || s.name || t('pdf.sig.unknown'), [
         row(state === 'bad' ? 'error' : 'check', t('pdf.sig.status'), `<span class="pdf-sig-state ${state}">${escapeHtml(status)}</span>`),
         row('info', t('pdf.sig.trust'), `<span class="pdf-sig-trust">${escapeHtml(trust)}</span>`),
         row('clock', t('pdf.sig.time'), `<code>${escapeHtml((s.signingTime ?? '').replace('T', ' ').slice(0, 19) || '—')}</code>`),
+        revRow(t('pdf.rev'), rev),
+        s.revocation?.certs?.length ? `<ul class="pdf-rev-list">${revocationDetails(s.revocation)}</ul>` : '',
         stamp ? row(s.timestamp.valid ? 'pdfTimestamp' : 'warning', t('pdf.sig.timestamp'), `<span class="pdf-sig-stamp">${escapeHtml(stamp)}</span>`) : '',
+        s.timestamp?.valid ? row(s.timestamp.trusted ? 'check' : 'info', t('pdf.sig.timestampTrust'), `<span>${escapeHtml(t(s.timestamp.trusted ? 'pdf.sig.timestampTrusted' : 'pdf.sig.timestampUntrusted'))}</span>`) : '',
+        stampRev ? `${revRow(t('pdf.rev.timestamp'), stampRev)}<ul class="pdf-rev-list">${revocationDetails(s.timestamp.revocation)}</ul>` : '',
         !s.trusted && s.trustProblem && !s.selfSigned ? row('info', t('pdf.sig.trustWhy'), `<span>${escapeHtml(s.trustProblem)}</span>`) : '',
-        s.ltv ? row('pdfCerts', t('pdf.sig.ltv'), `<span>${escapeHtml(t('pdf.sig.ltvYes'))}</span>`) : '',
+        s.ltv || s.revocation?.embedded ? row('pdfCerts', t('pdf.sig.ltv'), `<span>${escapeHtml(t(s.revocation?.embedded ? 'pdf.sig.ltvFull' : 'pdf.sig.ltvYes'))}</span>`) : '',
         s.reason ? row('comment', t('pdf.sign.reason'), `<span>${escapeHtml(s.reason)}</span>`) : '',
         s.location ? row('home', t('pdf.sign.location'), `<span>${escapeHtml(s.location)}</span>`) : '',
         row('pagesPanel', t('pdf.page'), `<code>${s.page >= 0 ? s.page + 1 : '—'}</code>`),
         s.error ? row('warning', t('pdf.sig.error'), `<span>${escapeHtml(s.error)}</span>`) : '',
         actions([[`sig:${i}`, 'goTo', t('pdf.sig.show')], ...(!s.trusted && s.signerCert && s.valid ? [[`trustSig:${i}`, 'pdfTrust', t('pdf.sig.trustThis')]] : [])]),
       ].join(''), `pdf-sig ${state}`);
-    }).join('');
+    }).join('') + buttons([['pdf.checkAgain', 'pdfCheckAgain', t('pdf.checkAgain')], ['pdf.keepValidation', 'pdfKeepValidation', t('pdf.keepValidation')]], { compact: true });
+  }
+
+  /** Asks the authorities again. */
+  async function checkAgain() {
+    await app.core('pdf.revocationClear', {});
+    showSignatures();
+  }
+
+  async function keepValidationData() {
+    const e = ed();
+    app.notify('info', t('pdf.sig.checking'));
+    const added = await e.keepValidation((id) => keepValidation(app.core, id, { trusted: loadTrusted().map((c) => c.der), network: app.settings().pdfRevocation }));
+    app.notify(added ? 'success' : 'info', t(added ? 'pdf.keepValidation.done' : 'pdf.keepValidation.nothing', { n: added }));
+    showSignatures();
   }
 
   async function loadThumbs(host, e) {

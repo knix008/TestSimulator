@@ -2,6 +2,7 @@
 
 use super::{merge_runs, push_text, style_from_name};
 use crate::model::*;
+use crate::rtfx::{self, Line, Place};
 use crate::util;
 use std::collections::HashMap;
 
@@ -51,6 +52,13 @@ struct State {
     in_table: bool,
     list_level: Option<u8>,
     shading: String,
+    x: crate::fmtx::ParaX,
+    /// Its border lines, and the one the words that come are about.
+    lines: [Line; 4],
+    place: Place,
+    letters_line: Line,
+    /// The font that comes is the one of East Asian letters.
+    east: bool,
 }
 
 #[derive(Default)]
@@ -120,6 +128,12 @@ struct Reader<'a> {
     atn_initials: String,
     atn_ref: String,
     note_is_endnote: bool,
+    /// The setup every section starts from, and the lines round the pages of the one being read.
+    usual_page: Option<PageSetup>,
+    page_lines: [Line; 4],
+    facing: bool,
+    /// The last \\sl and whether it is a multiple of the line.
+    line: i32,
 }
 
 pub fn read(text: &str) -> util::Result<Document> {
@@ -155,6 +169,10 @@ pub fn read(text: &str) -> util::Result<Document> {
         atn_initials: String::new(),
         atn_ref: String::new(),
         note_is_endnote: false,
+        usual_page: None,
+        page_lines: Default::default(),
+        facing: false,
+        line: 0,
     };
     reader.run();
     reader.end_paragraph(false);
@@ -162,6 +180,16 @@ pub fn read(text: &str) -> util::Result<Document> {
     let mut doc = reader.doc;
     let flow = reader.flows.remove(0);
     doc.blocks = flow.blocks;
+    // (Some programs end the last section too.)
+    if let Some(Block::SectionBreak { page }) = doc.blocks.last() {
+        doc.page = page.clone();
+        doc.blocks.pop();
+    }
+    crate::pagex::settle(&mut doc);
+    doc.different_odd_even = reader.facing && !(doc.even_header.is_empty() && doc.even_footer.is_empty());
+    if !doc.different_odd_even {
+        (doc.even_header, doc.even_footer) = Default::default();
+    }
     if doc.blocks.is_empty() {
         doc.blocks.push(Block::para("p", ""));
     }
@@ -206,6 +234,16 @@ fn normalize(doc: &mut Document) {
                     let styled = p.style != "p";
                     for inline in &mut p.inlines {
                         if let Inline::Text(run) = inline {
+                            // (Some programs name both fonts on every run: the one it needs stays.)
+                            let m = &mut run.marks;
+                            if !m.x.asian_font.is_empty() {
+                                let east = run.text.chars().any(|c| c >= '\u{1100}');
+                                if east && !run.text.chars().any(|c| c.is_ascii_alphanumeric()) {
+                                    m.font = std::mem::take(&mut m.x.asian_font);
+                                } else if !east || m.x.asian_font == m.font {
+                                    m.x.asian_font.clear();
+                                }
+                            }
                             if size > 0.0 && (run.marks.size - size).abs() < 0.01 {
                                 run.marks.size = 0.0;
                             }
@@ -244,7 +282,7 @@ fn normalize(doc: &mut Document) {
             }
         }
     }
-    strip(&mut doc.blocks, body);
+    crate::ownstyles::for_each_story(doc, &mut |blocks| strip(blocks, body));
 }
 
 fn codepage(cp: i32) -> &'static encoding_rs::Encoding {
@@ -427,11 +465,9 @@ impl Reader<'_> {
             Dest::Header(kind) => {
                 self.end_paragraph(false);
                 let flow = self.flows.pop().unwrap_or_default();
-                match kind {
-                    0 => self.doc.header = flow.blocks,
-                    1 => self.doc.footer = flow.blocks,
-                    2 => self.doc.first_header = flow.blocks,
-                    _ => self.doc.first_footer = flow.blocks,
+                let name = ["header", "footer", "firstHeader", "firstFooter", "evenHeader", "evenFooter"][usize::from(*kind).min(5)];
+                if let Some(slot) = self.doc.page.x.own.get_or_insert_with(Default::default).slot(name) {
+                    *slot = Some(flow.blocks);
                 }
             }
             _ => {}
@@ -502,7 +538,59 @@ impl Reader<'_> {
         let n = param.unwrap_or(1);
         let on = param != Some(0);
         let s = &mut self.state;
+        // Borders: a word that says where, then the ones that say how.
+        if let Some(place) = rtfx::place(word) {
+            s.place = place;
+            match place {
+                Place::Letters => s.letters_line = Line::default(),
+                Place::Paragraph(k) => s.lines[k] = Line::default(),
+                Place::Page(k) => self.page_lines[k] = Line::default(),
+                _ => {}
+            }
+            return;
+        }
+        if word.starts_with("br") {
+            let colors = &self.colors;
+            match s.place {
+                Place::None => {}
+                Place::Letters => {
+                    if s.letters_line.word(word, n, colors) {
+                        s.marks.x.border = s.letters_line.css();
+                        return;
+                    }
+                }
+                Place::Paragraph(k) => {
+                    if s.lines[k].word(word, n, colors) {
+                        return;
+                    }
+                }
+                Place::Box => {
+                    if s.lines.iter_mut().fold(false, |done, l| l.word(word, n, colors) || done) {
+                        return;
+                    }
+                }
+                Place::Page(k) => {
+                    if self.page_lines[k].word(word, n, colors) {
+                        rtfx::set_page(&mut self.doc.page, &self.page_lines);
+                        return;
+                    }
+                }
+            }
+        }
+        if rtfx::letters_word(&mut s.marks.x, word, param, &self.colors) || rtfx::paragraph_word(&mut s.x, word, param) {
+            return;
+        }
+        if matches!(s.dest, Dest::Text) && rtfx::section_word(&mut self.doc.page, word, n) {
+            return;
+        }
         match word {
+            "loch" | "hich" => s.east = false,
+            "dbch" => s.east = true,
+            "af" if s.east => {
+                if let Some((name, _)) = self.fonts.get(&n) {
+                    s.marks.x.asian_font = name.clone();
+                }
+            }
             // Destinations.
             "fonttbl" => s.dest = Dest::FontTable,
             "colortbl" => s.dest = Dest::ColorTable,
@@ -535,6 +623,8 @@ impl Reader<'_> {
                 let kind = match word {
                     "headerf" => 2,
                     "footerf" => 3,
+                    "headerl" => 4,
+                    "footerl" => 5,
                     w if w.starts_with("footer") => 1,
                     _ => 0,
                 };
@@ -542,7 +632,15 @@ impl Reader<'_> {
                 self.state.dest = Dest::Header(kind);
                 self.flows.push(Flow::default());
             }
-            "titlepg" => self.doc.different_first = true,
+            "sectd" => {
+                let usual = self.usual_page.get_or_insert_with(|| self.doc.page.clone()).clone();
+                // (Headers may come before \\sectd.)
+                let own = self.doc.page.x.own.take();
+                self.doc.page = usual;
+                self.doc.page.x.own = own;
+                self.page_lines = Default::default();
+            }
+            "facingp" => self.facing = true,
             "ftnalt" if s.dest == Dest::Footnote => self.note_is_endnote = true,
             "revtbl" => s.dest = Dest::RevTable,
             "atrfstart" => {
@@ -590,15 +688,6 @@ impl Reader<'_> {
             | "fftype" | "ffname" | "pgdsctbl" | "objdata" | "panose" => s.dest = Dest::Skip,
             // Document.
             "ansicpg" => self.encoding = codepage(n),
-            "paperw" => self.doc.page.width = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
-            "paperh" => self.doc.page.height = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
-            "margl" => self.doc.page.margin_left = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
-            "margr" => self.doc.page.margin_right = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
-            "margt" => self.doc.page.margin_top = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
-            "margb" => self.doc.page.margin_bottom = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
-            "cols" => self.doc.page.columns = n.clamp(1, 6) as u8,
-            "colsx" => self.doc.page.column_gap = util::round2(util::pt_to_mm(util::twips_to_pt(n.max(0) as f32))),
-            "linebetcol" => self.doc.page.column_line = true,
             "uc" => s.uc = n.max(0) as usize,
             "u" => {
                 let code = if n < 0 { n + 65536 } else { n } as u32;
@@ -639,7 +728,10 @@ impl Reader<'_> {
             "uldash" => s.marks.underline = "dashed".into(),
             "ulwave" => s.marks.underline = "wavy".into(),
             "ulnone" => s.marks.underline.clear(),
-            "strike" | "striked" => s.marks.strike = on,
+            "strike" => s.marks.strike = on,
+            "striked" => (s.marks.strike, s.marks.x.double_strike) = (on, on),
+            "outl" if on && !s.marks.effect.contains("outline") => s.marks.effect = crate::effects::joined(&s.marks.effect, "outline:#000000:0.5"),
+            "shad" if on && !s.marks.effect.contains("shadow") => s.marks.effect = crate::effects::joined(&s.marks.effect, "shadow:#808080:1:1:1"),
             "super" => {
                 s.marks.sup = on;
                 s.marks.sub = false;
@@ -671,17 +763,30 @@ impl Reader<'_> {
                 s.in_table = false;
                 s.list_level = None;
                 s.shading.clear();
+                (s.x, s.lines, s.place) = Default::default();
             }
             "ql" => s.align.clear(),
             "qc" => s.align = "center".into(),
             "qr" => s.align = "right".into(),
-            "qj" | "qd" => s.align = "justify".into(),
+            "qj" => s.align = "justify".into(),
+            "qd" => s.align = "distribute".into(),
             "li" => s.indent_left = util::twips_to_pt(n as f32),
             "ri" => s.indent_right = util::twips_to_pt(n as f32),
             "fi" => s.indent_first = util::twips_to_pt(n as f32),
             "sb" => s.space_before = Some(util::twips_to_pt(n as f32)),
             "sa" => s.space_after = Some(util::twips_to_pt(n as f32)),
-            "sl" => s.line_height = if n > 0 { Some(util::round2(n as f32 / 240.0)) } else { None },
+            "sl" => {
+                self.line = n;
+                let s = &mut self.state;
+                (s.x.line_rule, s.x.line_pt, s.line_height) = Default::default();
+                if n < 0 {
+                    (s.x.line_rule, s.x.line_pt) = ("exact".into(), util::twips_to_pt(-n as f32));
+                } else if n > 0 {
+                    s.line_height = Some(util::round2(n as f32 / 240.0));
+                }
+            }
+            // (At least that much, unless a multiple of the line.)
+            "slmult" if n == 0 && self.line > 0 => (s.x.line_rule, s.x.line_pt, s.line_height) = ("atLeast".into(), util::twips_to_pt(self.line as f32), None),
             "ilvl" => s.list_level = Some(n.clamp(0, 8) as u8),
             "ls" => {
                 if s.list_level.is_none() {
@@ -704,6 +809,10 @@ impl Reader<'_> {
             }
             "sect" => {
                 self.end_paragraph(false);
+                self.end_table();
+                let page = self.doc.page.clone();
+                self.doc.page.x.own = None;
+                self.flow().blocks.push(Block::SectionBreak { page });
             }
             "emdash" => self.text_str("—"),
             "endash" => self.text_str("–"),
@@ -897,9 +1006,14 @@ impl Reader<'_> {
             shading: s.shading.clone(),
             ..Default::default()
         };
+        p.x = s.x.clone();
+        rtfx::set_paragraph(&mut p, &s.lines);
         if let Some(name) = self.styles.get(&s.style) {
             if let Some(mapped) = style_from_name(name) {
                 p.style = mapped.into();
+                if p.heading_level().is_some() {
+                    p.x.outline = 0;
+                }
                 p.space_before = None;
                 p.space_after = None;
             }

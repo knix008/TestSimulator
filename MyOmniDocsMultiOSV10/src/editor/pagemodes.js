@@ -181,7 +181,7 @@ export function pageModes(ctx) {
       if (event.button !== 0) return;
       event.preventDefault();
       try { layer.el.setPointerCapture(event.pointerId); } catch { /* a test's pointer */ }
-      from = { x: event.clientX, y: event.clientY, table: tableAt(event), erase: pen.tool === 'erase' || event.shiftKey && pen.tool !== 'draw' };
+      from = { x: event.clientX, y: event.clientY, table: tableAt(event), erase: pen.tool === 'erase' };
     });
     layer.el.addEventListener('pointermove', (event) => {
       if (!from) return;

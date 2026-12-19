@@ -41,6 +41,12 @@ pub fn cell_json(styles: &Styles, si: Option<usize>, r: u32, c: u32, cell: Optio
             m.insert("v".into(), json!(img.alt));
             m.insert("k".into(), json!("img"));
             m.insert("img".into(), json!({ "src": img.src, "alt": img.alt, "sizing": img.sizing, "h": img.height, "w": img.width }));
+            if cell.formula.is_none() {
+                // A picture put in the cell: there is nothing typed to show.
+                m.remove("i");
+                m.insert("d".into(), json!(img.alt));
+                m["img"]["cell"] = json!(true);
+            }
         }
     }
     if let Some(n) = &cell.note {
@@ -485,6 +491,9 @@ pub fn load(bytes: &[u8], lang: &str) -> Result<Workbook, String> {
             let table_cell = c.get("table").and_then(|x| x.as_bool()).unwrap_or(false);
             if let Some(i) = c.get("i").and_then(|x| x.as_str()).filter(|_| !table_cell) {
                 inputs.push((si, r, col, i.to_string()));
+            } else if let Some(p) = c.get("img").filter(|p| p.get("cell").is_some()) {
+                let (t, n) = (|k: &str| p.get(k).and_then(|x| x.as_str()).unwrap_or(""), |k: &str| p.get(k).and_then(|x| x.as_f64()));
+                inputs.push((si, r, col, crate::value::image_value(t("src"), t("alt"), n("sizing").unwrap_or(0.0) as u8, n("h"), n("w"))));
             }
             sh.tidy(r, col);
         }

@@ -1,5 +1,5 @@
-// The extras joined to the app: macros, real-time co-editing, the AI assistant, cloud drives and
-// sharing. app.js calls initExtras(host) once (after the kinds exist) and then the small hooks below:
+// The extras joined to the app: macros, real-time co-editing, the AI assistant, cloud drives,
+// sharing and dictation. app.js calls initExtras(host) once (after the kinds exist) and then the small hooks below:
 // commands for the command table, the Tools menu, File-menu entries, right-click entries for every
 // editor, the start page's Cloud card, the message bar, the assistant panel, and what happens when a
 // file is opened or saved.
@@ -10,6 +10,8 @@ import * as collab from './collab.js';
 import * as cloud from './cloud.js';
 import * as versions from './versions.js';
 import * as share from './share.js';
+import * as dictation from './dictation.js';
+import * as packs from './packs.js';
 import { serveToolWindows, handle } from './bridge.js';
 import { renderMacroEditor } from './macroeditor.js';
 import { runInWindow, useWindows } from '../ui/winbridge.js';
@@ -138,6 +140,7 @@ function commandTable(C) {
     'cloud.open': C('cmd.cloud.open', 'cloudOpen', () => cloud.openFromCloud()),
     'cloud.save': C('cmd.cloud.save', 'cloudSave', () => cloud.saveToCloud(H.activeDoc(), { as: true }), { enabled: has }),
     'cloud.drives': C('cmd.cloud.drives', 'cloudSettings', () => H.openSettings('cloud')),
+    ...dictation.commands(C),
     // sharing
     'share.link': C('cmd.share.link', 'shareLink', () => share.shareLink(), { enabled: has }),
     'share.email': C('cmd.share.email', 'shareEmail', () => share.shareEmail(), { enabled: has }),
@@ -159,6 +162,7 @@ export function toolsMenu() {
   return [
     { label: t('submenu.ai'), icon: 'aiPanel', items: H.menuItems(['ai.panel', 'sep', ...AI_BY_EDITOR[type], 'sep', 'ai.settings']) },
     'sep',
+    ...(type === 'pdf' ? [] : [{ label: t('submenu.dictation'), icon: 'dictation', items: H.menuItems(['dictation', 'dictation.file', 'sep', 'dictation.settings']) }]),
     { label: t('submenu.macros'), icon: 'macroRun', items: [
       ...H.menuItems(['macro.record', 'macro.run', 'macro.editor', 'sep', 'macro.assign', 'macro.enable', 'macro.security', 'sep', 'macro.reference']),
       ...(qat.length ? ['sep', ...qat.slice(0, 12).map((m) => ({ label: m.name, icon: m.scope === 'document' ? 'macroDocument' : 'macroEditor', key: m.key || undefined, run: () => macros.runMacro(m) }))] : []),
@@ -179,7 +183,7 @@ export function fileMenuItems() {
 /** The right-click menu of an editor gets the AI actions of that editor. */
 export function contextItems(type) {
   if (!AI_BY_EDITOR[type]) return [];
-  return ['sep', { label: t('submenu.ai'), icon: 'aiPanel', items: H.menuItems(['ai.panel', 'sep', ...AI_BY_EDITOR[type].filter((id) => id !== 'ai.generateDoc')]) }];
+  return ['sep', { label: t('submenu.ai'), icon: 'aiPanel', items: H.menuItems(['ai.panel', 'sep', ...AI_BY_EDITOR[type].filter((id) => id !== 'ai.generateDoc')]) }, ...(type === 'pdf' ? [] : H.menuItems(['dictation']))];
 }
 
 // ───────────────────────── dialogs
@@ -268,6 +272,7 @@ export function editorCreated(doc) {
 export function render() {
   macros.updateBar();
   renderAssist();
+  dictation.render();
 }
 
 /** The start page's Cloud card body. */
@@ -312,7 +317,7 @@ export function input(event) {
 }
 
 /** For the tests and the tool windows. */
-export const api = { macros, ai: aiMod, collab, cloud, versions, share, openAssist, assistOpen, renderAssist, docBytes, extOf, openBytes: (name, data) => H.openBytesAs(name, data), renderToolbar: () => H.renderToolbar() };
+export const api = { macros, ai: aiMod, collab, cloud, versions, share, dictation, packs, openAssist, assistOpen, renderAssist, docBytes, extOf, openBytes: (name, data) => H.openBytesAs(name, data), renderToolbar: () => H.renderToolbar() };
 
 export function initExtras(host, C) {
   Object.assign(H, host, { openAssist, renderAssist, assistOpen });

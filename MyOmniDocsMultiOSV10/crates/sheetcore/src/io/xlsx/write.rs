@@ -17,7 +17,7 @@ mod links_write;
 
 const DEFAULT_FONT: &str = "Arial";
 const DEFAULT_SIZE: f64 = 11.0;
-const XML_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
+pub(super) const XML_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
 const CT_SHEET: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 const CT_DRAWING: &str = "application/vnd.openxmlformats-officedocument.drawing+xml";
@@ -394,14 +394,14 @@ impl Strings {
 
 /// Relationship list of one part.
 #[derive(Default)]
-struct Rels(Vec<(String, String, bool)>, Vec<(String, String, String, bool)>);
+pub(super) struct Rels(Vec<(String, String, bool)>, Vec<(String, String, String, bool)>);
 
 impl Rels {
-    fn add(&mut self, kind: &str, target: &str, external: bool) -> String {
+    pub(super) fn add(&mut self, kind: &str, target: &str, external: bool) -> String {
         self.0.push((kind.to_string(), target.to_string(), external));
         format!("rId{}", self.0.len())
     }
-    fn xml(&self) -> String {
+    pub(super) fn xml(&self) -> String {
         let mut x = String::from(XML_HEAD);
         let _ = write!(x, "<Relationships xmlns=\"{NS_PKG_REL}\">");
         // Those with an id of their own (shapes), then the numbered ones.
@@ -419,14 +419,14 @@ impl Rels {
     }
 }
 
-struct Package {
-    zip: ZipOut,
+pub(super) struct Package {
+    pub(super) zip: ZipOut,
     overrides: Vec<(String, String)>,
-    defaults: BTreeMap<String, String>,
+    pub(super) defaults: BTreeMap<String, String>,
 }
 
 impl Package {
-    fn part(&mut self, name: &str, ctype: Option<&str>, text: &str) -> Result<(), String> {
+    pub(super) fn part(&mut self, name: &str, ctype: Option<&str>, text: &str) -> Result<(), String> {
         if let Some(ct) = ctype {
             self.overrides.push((format!("/{name}"), ct.to_string()));
         }
@@ -788,15 +788,27 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     misc_write::named_styles(&mut st, wb);
     let mut sst = Strings::default();
     let mut wb_rels = Rels::default();
+    let mut pics = super::cellpics::CellPics::default();
     let mut sheets_xml = String::new();
     let mut defined = String::new();
     let (mut n_drawing, mut n_chart, mut n_comments) = (0usize, 0usize, 0usize);
     let mut n_table = 0usize;
     let mut n_pivot = 0usize;
-    let mut caches: Vec<usize> = Vec::new();
     let slicers = links_write::plan(&wb.doc);
+    // The caches of the pivot tables (linked from the book); every table names its own.
+    let (pivot_plan, caches) = pivot_write::plan(&wb.doc, &wb.styles, &|si, pi| links_write::pivot_fields(&slicers, si, pi));
+    let mut cache_defs: Vec<String> = Vec::new();
+    for (i, c) in caches.iter().enumerate() {
+        let n = i + 1;
+        let (def, records) = pivot_write::cache_parts(c, &wb.doc, n);
+        pkg.part(&format!("xl/pivotCache/pivotCacheDefinition{n}.xml"), Some(features::CT_PIVOT_DEF), &def)?;
+        pkg.part(&format!("xl/pivotCache/pivotCacheRecords{n}.xml"), Some(features::CT_PIVOT_RECORDS), &records)?;
+        let mut crels = Rels::default();
+        crels.add("pivotCacheRecords", &format!("pivotCacheRecords{n}.xml"), false);
+        pkg.part(&format!("xl/pivotCache/_rels/pivotCacheDefinition{n}.xml.rels"), None, &crels.xml())?;
+        cache_defs.push(def);
+    }
     let mut n_slicer = 0usize;
-    let mut pivots_out: Vec<links_write::PivotOut> = Vec::new();
     let mut connections = links_write::Connections::default();
     let active = wb.doc.active.min(wb.doc.sheets.len().saturating_sub(1));
 
@@ -817,8 +829,11 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         // sheetPr
         let has_filter = sheet.filter.is_some();
         let outline_pr = !sheet.summary_below || !sheet.summary_right;
-        if sheet.color.is_some() || has_filter || outline_pr || sheet.page.fit {
+        if sheet.color.is_some() || has_filter || outline_pr || sheet.page.fit || sheet.misc.code_name.is_some() {
             x.push_str("<sheetPr");
+            if let Some(code) = &sheet.misc.code_name {
+                let _ = write!(x, " codeName=\"{}\"", xml_escape(code));
+            }
             if has_filter && sheet.filter.as_ref().is_some_and(|f| !f.columns.is_empty()) {
                 x.push_str(" filterMode=\"1\"");
             }
@@ -1004,7 +1019,11 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                         let _ = write!(x, "<c r=\"{a}\"{s}><v>{}</v></c>", num(*n));
                     }
                     Value::Str(t) => {
-                        let i = sst.add(t);
+                        if let Some(vm) = crate::value::image_parts(t).and_then(|p| pics.add(&p)) {
+                            let _ = write!(x, "<c r=\"{a}\"{s} t=\"e\" vm=\"{vm}\"><v>#VALUE!</v></c>");
+                            continue;
+                        }
+                        let i = sst.add(&crate::value::display_text(t));
                         let _ = write!(x, "<c r=\"{a}\"{s} t=\"s\"><v>{i}</v></c>");
                     }
                     Value::Bool(b) => {
@@ -1225,22 +1244,23 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
         // Pivot tables: the table part (linked from the sheet) and its cache (linked from the book).
         defined.push_str(&connections.sheet(&mut pkg, &mut rels, si, sheet)?);
-        for (pi, p) in sheet.pivots.iter().enumerate() {
-            let Some(parts) = features::pivot_parts(&wb.doc, &sheet.name, p, n_pivot + 1, &links_write::pivot_fields(&slicers, si, pi)) else { continue };
+        for t in pivot_plan.iter().filter(|t| t.sheet == si) {
+            let p = &sheet.pivots[t.index];
+            let cache = &caches[t.cache - 1];
             n_pivot += 1;
-            let n = n_pivot;
-            pkg.part(&format!("xl/pivotCache/pivotCacheDefinition{n}.xml"), Some(features::CT_PIVOT_DEF), &parts.def)?;
-            pkg.part(&format!("xl/pivotCache/pivotCacheRecords{n}.xml"), Some(features::CT_PIVOT_RECORDS), &parts.records)?;
-            let mut crels = Rels::default();
-            crels.add("pivotCacheRecords", &format!("pivotCacheRecords{n}.xml"), false);
-            pkg.part(&format!("xl/pivotCache/_rels/pivotCacheDefinition{n}.xml.rels"), None, &crels.xml())?;
-            pkg.part(&format!("xl/pivotTables/pivotTable{n}.xml"), Some(features::CT_PIVOT_TABLE), &parts.table)?;
+            let (n, c) = (n_pivot, t.cache);
+            let mut formats: HashMap<u32, String> = HashMap::new();
+            let table = pivot_write::table_xml(cache, p, c, &t.name, wb.lang.starts_with("ko"), &mut |code| {
+                let id = st.fmt_id(code);
+                formats.insert(id, code.to_string());
+                id
+            });
+            let table = pivot_write::with_own(table, &cache_defs[c - 1], n, p, &|id| formats.get(&id).cloned());
+            pkg.part(&format!("xl/pivotTables/pivotTable{n}.xml"), Some(features::CT_PIVOT_TABLE), &table)?;
             let mut trels = Rels::default();
-            trels.add("pivotCacheDefinition", &format!("../pivotCache/pivotCacheDefinition{n}.xml"), false);
+            trels.add("pivotCacheDefinition", &format!("../pivotCache/pivotCacheDefinition{c}.xml"), false);
             pkg.part(&format!("xl/pivotTables/_rels/pivotTable{n}.xml.rels"), None, &trels.xml())?;
             rels.add("pivotTable", &format!("../pivotTables/pivotTable{n}.xml"), false);
-            caches.push(n);
-            pivots_out.push(links_write::PivotOut { sheet: si, index: pi, cache: n, name: parts.name, items: parts.slicer_items });
         }
         x.push_str("</worksheet>");
         pkg.part(&path, Some(CT_SHEET), &x)?;
@@ -1249,17 +1269,19 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
     }
 
-    let (slicer_names, wb_ext) = links_write::cache_parts(&mut pkg, &mut wb_rels, &slicers, &pivots_out)?;
+    let (slicer_names, wb_ext) = links_write::cache_parts(&mut pkg, &mut wb_rels, &wb.doc, &slicers, &pivot_plan, &caches)?;
     defined.push_str(&slicer_names);
     connections.finish(&mut pkg, &mut wb_rels)?;
+    pics.finish(&mut pkg, &mut wb_rels)?;
     for n in &wb.doc.names {
         let _ = write!(defined, "<definedName name=\"{}\">{}</definedName>", xml_escape(&n.name), xml_escape(&n.refers));
     }
     let mut w = String::from(XML_HEAD);
     let _ = write!(
         w,
-        "<workbook xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_R}\"><workbookPr/>{}<bookViews><workbookView xWindow=\"0\" yWindow=\"0\" windowWidth=\"28800\" windowHeight=\"12300\" activeTab=\"{active}\"/></bookViews>\
+        "<workbook xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_R}\"><workbookPr{}/>{}<bookViews><workbookView xWindow=\"0\" yWindow=\"0\" windowWidth=\"28800\" windowHeight=\"12300\" activeTab=\"{active}\"/></bookViews>\
          <sheets>{sheets_xml}</sheets>",
+        crate::misc::book(&wb.doc).and_then(|b| b.code_name.as_ref()).map(|c| format!(" codeName=\"{}\"", xml_escape(c))).unwrap_or_default(),
         wb.doc.protection.as_ref().map(features::book_protection_xml).unwrap_or_default()
     );
     if !defined.is_empty() {
@@ -1268,7 +1290,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     w.push_str("<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/>");
     if !caches.is_empty() {
         w.push_str("<pivotCaches>");
-        for n in &caches {
+        for n in 1..=caches.len() {
             let rid = wb_rels.add("pivotCacheDefinition", &format!("pivotCache/pivotCacheDefinition{n}.xml"), false);
             let _ = write!(w, "<pivotCache cacheId=\"{n}\" r:id=\"{rid}\"/>");
         }

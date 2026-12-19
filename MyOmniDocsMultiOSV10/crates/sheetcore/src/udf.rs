@@ -1,0 +1,48 @@
+//! Functions the workbook's macros define: the macro host installs a function here, and a formula
+//! with a name no built-in function has asks it.
+
+use crate::eval::{Ctx, V};
+use crate::formula::Expr;
+use std::cell::Cell;
+use std::sync::OnceLock;
+
+/// What the macro host gives.
+pub struct Hook {
+    /// Calls a function of a workbook's macros (its name in upper case); None: there is none.
+    pub call: fn(book: u32, ctx: &Ctx, name: &str, args: &[Expr]) -> Option<V>,
+    /// Whether a function is worked out again at every calculation.
+    pub volatile: fn(book: u32, name: &str) -> bool,
+}
+
+static HOOK: OnceLock<Hook> = OnceLock::new();
+
+thread_local! {
+    /// The workbook being calculated on this thread.
+    static BOOK: Cell<u32> = const { Cell::new(0) };
+}
+
+pub fn install(hook: Hook) {
+    let _ = HOOK.set(hook);
+}
+
+/// Remembers the workbook being calculated until it is dropped.
+pub struct Scope(u32);
+
+pub fn enter(book: u32) -> Scope {
+    Scope(BOOK.replace(book))
+}
+
+impl Drop for Scope {
+    fn drop(&mut self) {
+        BOOK.set(self.0);
+    }
+}
+
+pub fn call(ctx: &Ctx, name: &str, args: &[Expr]) -> Option<V> {
+    let book = BOOK.get();
+    (HOOK.get()?.call)(book, ctx, name, args)
+}
+
+pub fn is_volatile(name: &str) -> bool {
+    HOOK.get().is_some_and(|h| (h.volatile)(BOOK.get(), name))
+}

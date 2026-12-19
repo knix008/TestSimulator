@@ -9,6 +9,7 @@
 use crate::addr::Rect;
 use crate::io::xlsx::Series;
 use crate::model::{Chart, Sheet, Styles};
+use crate::pivot::layout::{Level, LineKind};
 use crate::pivot::{self, Kind};
 use crate::value::Value;
 use crate::workbook::Workbook;
@@ -98,6 +99,80 @@ fn numbers(sheet: &Sheet, spec: &str) -> Vec<Json> {
     spec.split([',', ';']).map(|t| t.trim().parse::<f64>().map(|n| json!(n)).unwrap_or(Json::Null)).collect()
 }
 
+/// Series set one by one (macros do that), under `seriesRefs`: `[{ name?, nameRef?, cats?, values }]` with the
+/// ranges of the chart's own sheet. None: the series come from the chart's data range.
+pub(crate) fn own_series(sheet: &Sheet, ch: &Chart, styles: &Styles) -> Option<Vec<Series>> {
+    let list = ch.extra.get("seriesRefs")?.as_array().filter(|l| !l.is_empty())?;
+    let rect = |o: &Json, k: &str| o.get(k).and_then(Json::as_str).and_then(Rect::parse);
+    let cells = |r: Rect| (r.r1..=r.r2).flat_map(move |row| (r.c1..=r.c2).map(move |c| (row, c))).take(100_000);
+    let shown = |r: u32, c: u32| sheet.get(r, c).map_or(String::new(), |x| crate::numfmt::format(&x.value, styles.num_fmt(x.style)).text);
+    let mut out = Vec::new();
+    for (i, o) in list.iter().enumerate() {
+        let Some(val_ref) = rect(o, "values") else { continue };
+        let vals: Vec<Option<f64>> = cells(val_ref).map(|(r, c)| if let Value::Num(n) = sheet.value(r, c) { Some(*n) } else { None }).collect();
+        let cat_ref = rect(o, "cats");
+        let mut cats: Vec<String> = cat_ref.map(|r| cells(r).map(|(r, c)| shown(r, c)).collect()).unwrap_or_default();
+        for n in cats.len()..vals.len() {
+            cats.push(if cat_ref.is_some() { String::new() } else { (n + 1).to_string() });
+        }
+        let name_ref = rect(o, "nameRef");
+        let name = match (name_ref, o.get("name").and_then(Json::as_str)) {
+            (Some(r), _) => shown(r.r1, r.c1),
+            (None, Some(t)) => t.to_string(),
+            _ => format!("Series {}", i + 1),
+        };
+        let cat_nums = cat_ref.map(|r| cells(r).map(|(r, c)| sheet.value(r, c).as_num()).collect());
+        out.push(Series { name, name_ref, cat_ref, cats, cat_nums, val_ref, vals });
+    }
+    Some(out)
+}
+
+/// A chart's series written out one by one, as `seriesRefs` has them.
+pub fn series_refs(sheet: &Sheet, ch: &Chart, styles: &Styles) -> Vec<Json> {
+    if let Some(l) = ch.extra.get("seriesRefs").and_then(Json::as_array).filter(|l| !l.is_empty()) {
+        return l.clone();
+    }
+    crate::io::xlsx::chart_series(sheet, ch, styles)
+        .iter()
+        .map(|s| {
+            let mut o = json!({ "values": s.val_ref.a1() });
+            match s.name_ref {
+                Some(r) => o["nameRef"] = json!(r.a1()),
+                None => o["name"] = json!(s.name),
+            }
+            if let Some(r) = s.cat_ref {
+                o["cats"] = json!(r.a1());
+            }
+            o
+        })
+        .collect()
+}
+
+/// The names and values of a chart's series as they are drawn.
+pub fn series_values(sheet: &Sheet, ch: &Chart, styles: &Styles) -> Vec<(String, Vec<String>, Vec<Option<f64>>)> {
+    crate::io::xlsx::chart_series(sheet, ch, styles).into_iter().map(|s| (s.name, s.cats, s.vals)).collect()
+}
+
+/// Keeps `seriesRefs` on their cells when rows or columns come or go.
+pub(crate) fn shift_own_series(ch: &mut Chart, shift: &dyn Fn(Rect) -> Option<Rect>) {
+    let Some(list) = ch.extra.get_mut("seriesRefs").and_then(Json::as_array_mut) else { return };
+    list.retain_mut(|o| {
+        for k in ["nameRef", "cats", "values"] {
+            let Some(r) = o.get(k).and_then(Json::as_str).and_then(Rect::parse) else { continue };
+            match shift(r) {
+                Some(x) => o[k] = json!(x.a1()),
+                None if k == "values" => return false,
+                None => {
+                    if let Some(m) = o.as_object_mut() {
+                        m.remove(k);
+                    }
+                }
+            }
+        }
+        true
+    });
+}
+
 /// Adjusts a chart's series for the page and fills `computed` in the chart JSON `m`.
 pub(crate) fn decorate(sheet: &Sheet, styles: &Styles, ch: &Chart, series: Vec<Series>, m: &mut Map<String, Json>) -> Vec<Series> {
     let mut series = series;
@@ -109,6 +184,12 @@ pub(crate) fn decorate(sheet: &Sheet, styles: &Styles, ch: &Chart, series: Vec<S
             let keep = |i: &usize| !skip.contains(i);
             s.cats = s.cats.iter().enumerate().filter(|(i, _)| keep(i)).map(|(_, v)| v.clone()).collect();
             s.vals = s.vals.iter().enumerate().filter(|(i, _)| keep(i)).map(|(_, v)| *v).collect();
+        }
+    }
+    if let Some(cats) = ch.extra.get("pivotCats").and_then(|v| v.as_array()) {
+        let cats: Vec<String> = cats.iter().filter_map(|v| v.as_str().map(str::to_string)).collect();
+        for s in series.iter_mut().filter(|s| s.vals.len() == cats.len()) {
+            s.cats = cats.clone();
         }
     }
     if matches!(ch.kind.as_str(), "treemap" | "sunburst") {
@@ -145,49 +226,82 @@ pub fn strip_computed(ch: &mut Chart) {
 
 // ───────────────────────── pivot charts
 
-/// The data range of a pivot chart: the series-name row through the last body row, the innermost row-label column
-/// through the last data column before the grand totals; plus the points to leave out (subtotal rows and the
-/// row-field header row under column headers).
-fn pivot_range(wb: &Workbook, si: usize, pi: usize) -> Option<(Rect, Vec<usize>)> {
+/// What a pivot chart shows: its range, the points to leave out, and (when the columns or the labels are not simply
+/// side by side) the series and category names one by one.
+struct PivotPlot {
+    rect: Rect,
+    skip: Vec<usize>,
+    series: Vec<Json>,
+    cats: Vec<String>,
+}
+
+/// Totals, blank rows and the rows of outer items stay out of a pivot chart; folded items stay in.
+fn pivot_plot(wb: &Workbook, si: usize, pi: usize) -> Option<PivotPlot> {
     let p = wb.doc.sheets[si].pivots.get(pi)?;
     let lay = pivot::layout(&wb.doc, si, p, wb.lang.starts_with("ko")).ok()?;
-    let label_cols = p.rows.len().max(1) as u32;
-    let has_cols = !p.cols.is_empty();
-    let data_rows: Vec<u32> = {
-        let mut v: Vec<u32> = lay.cells.iter().filter(|c| c.3 == Kind::Data).map(|c| c.0).collect();
-        v.dedup();
-        v
-    };
-    let (first, last) = match (data_rows.first(), data_rows.last()) {
-        (Some(a), Some(b)) => (*a, *b),
-        _ => {
-            // No row fields: the grand total row is the only one.
-            let t = lay.cells.iter().find(|c| c.3 == Kind::Total).map(|c| c.0)?;
-            (t, t)
+    let pick = |lines: &[pivot::layout::Line]| -> Vec<u32> {
+        let of = |f: &dyn Fn(&pivot::layout::Line) -> bool| -> Vec<u32> { lines.iter().enumerate().filter(|(_, l)| f(l)).map(|(i, _)| i as u32).collect() };
+        let v = of(&|l| l.kind == LineKind::Item);
+        // Without fields the grand total is all there is.
+        if v.is_empty() {
+            of(&|l| l.data)
+        } else {
+            v
         }
     };
-    let name_row = first.checked_sub(1 + u32::from(has_cols))?;
-    let totals = if has_cols && p.row_totals { p.values.len() as u32 } else { 0 };
-    let data_n = lay.cols.saturating_sub(label_cols + totals).max(1);
-    let rect = Rect::new(p.r + name_row, p.c + label_cols - 1, p.r + last, p.c + label_cols - 1 + data_n);
-    let body_first = name_row + 1;
-    let skip: Vec<usize> = (body_first..=last).filter(|r| !data_rows.is_empty() && !data_rows.contains(r)).map(|r| (r - body_first) as usize).collect();
-    Some((rect, skip))
+    let (rows, cols) = (pick(&lay.row_lines), pick(&lay.col_lines));
+    let (first, last) = (*rows.first()?, *rows.last()?);
+    let (left, right) = (*cols.first()?, *cols.last()?);
+    let has_cols = !p.cols.is_empty();
+    let label = lay.first_col - 1;
+    // Series names stand in one row above the first point only in a plain table.
+    let names = if has_cols { lay.col_levels.len() as u32 } else { 1 };
+    let odd = left != 0 || right - left + 1 != cols.len() as u32 || first != 0 || names > 1;
+    let top = if odd { lay.first_row - 1 } else { lay.first_row - 1 - u32::from(has_cols) };
+    let rect = Rect::new(p.r + top, p.c + label, p.r + lay.first_row + last, p.c + lay.first_col + right);
+    let body = top + 1;
+    let skip: Vec<usize> = (body..=lay.first_row + last).filter(|r| *r < lay.first_row || !rows.contains(&(*r - lay.first_row))).map(|r| (r - body) as usize).collect();
+    let mut series = Vec::new();
+    for c in cols.iter().filter(|_| odd) {
+        // The labels above the column: the nearest one to the left at every depth.
+        let heads: Vec<u32> = if has_cols { (lay.head..lay.head + names).collect() } else { vec![lay.first_row - 1] };
+        let above = |r: u32| lay.cells.iter().filter(|x| x.r == r && x.c >= lay.first_col && x.c <= lay.first_col + c).max_by_key(|x| x.c).map(|x| pivot::item_text(&x.v));
+        let name: Vec<String> = heads.into_iter().filter_map(above).filter(|t| !t.is_empty()).collect();
+        let x = p.c + lay.first_col + c;
+        series.push(json!({ "name": name.join(" - "), "cats": Rect::new(p.r + body, p.c + label, rect.r2, p.c + label).a1(), "values": Rect::new(p.r + body, x, rect.r2, x).a1() }));
+    }
+    // The innermost label alone does not say which row it is when the values stand below each other.
+    let mut cats = Vec::new();
+    if lay.row_levels.contains(&Level::Values) && lay.row_levels.len() > 1 {
+        let mut now: Vec<String> = vec![String::new(); lay.row_levels.len()];
+        for (i, _) in lay.row_lines.iter().enumerate() {
+            for x in lay.cells.iter().filter(|x| x.r == lay.first_row + i as u32 && x.kind == Kind::Label) {
+                now[x.level] = pivot::item_text(&x.v);
+                now[x.level + 1..].iter_mut().for_each(String::clear);
+            }
+            if rows.contains(&(i as u32)) {
+                cats.push(now.iter().filter(|t| !t.is_empty()).cloned().collect::<Vec<_>>().join(" - "));
+            }
+        }
+    }
+    Some(PivotPlot { rect, skip, series, cats })
 }
 
 /// Points chart `ci` of sheet `si` at its pivot table again (when the chart has one).
 pub fn sync_chart(wb: &mut Workbook, si: usize, ci: usize) {
     let Some(pid) = wb.doc.sheets[si].charts.get(ci).and_then(|c| c.extra.get("pivot")).and_then(|v| v.as_str()).map(str::to_string) else { return };
     let Some(pi) = wb.doc.sheets[si].pivots.iter().position(|p| p.id == pid) else { return };
-    let Some((rect, skip)) = pivot_range(wb, si, pi) else { return };
+    let Some(plot) = pivot_plot(wb, si, pi) else { return };
     let ch = &mut wb.doc.sheet_mut(si).charts[ci];
-    ch.data = rect.a1();
+    ch.data = plot.rect.a1();
     ch.headers = true;
     ch.series_in_rows = false;
-    if skip.is_empty() {
-        ch.extra.remove("pivotSkip");
-    } else {
-        ch.extra.insert("pivotSkip".into(), json!(skip));
+    for (key, value) in [("pivotSkip", json!(plot.skip)), ("seriesRefs", json!(plot.series)), ("pivotCats", json!(plot.cats))] {
+        if value.as_array().is_some_and(|a| a.is_empty()) {
+            ch.extra.remove(key);
+        } else {
+            ch.extra.insert(key.into(), value);
+        }
     }
 }
 
@@ -255,7 +369,7 @@ mod tests {
             r: 0,
             c: 5,
             rows: vec!["Region".into()],
-            values: vec![PivotValue { field: "Sales".into(), func: "sum".into(), name: String::new() }],
+            values: vec![PivotValue { field: "Sales".into(), func: "sum".into(), name: String::new(), ..Default::default() }],
             row_totals: true,
             col_totals: true,
             subtotals: true,

@@ -13,17 +13,26 @@ pub mod editor;
 pub mod cellborders;
 pub mod effects;
 pub mod export;
+pub mod fmtx;
 pub mod graphics;
 pub mod hwpfields;
 pub mod import;
 pub mod inspect;
+pub mod marks;
 pub mod master;
 pub mod math;
 pub mod merge;
 pub mod odocx;
+pub mod objx;
+pub mod odfx;
+mod rtfx;
+pub mod ownstyles;
 pub mod pagestyle;
+pub mod pagex;
 pub mod model;
 pub mod shapes;
+pub mod tablecalc;
+pub mod tablestyle;
 pub mod templates;
 pub mod util;
 pub mod wordml;
@@ -222,6 +231,10 @@ pub fn import_with_password(name: &str, bytes: &[u8], password: &str) -> util::R
     };
     // Manuscript paper written as a grid in the headers is manuscript paper again.
     pagestyle::restore(&mut doc);
+    // Captions right over or under tables are the tables' own.
+    if matches!(kind, Kind::Odt | Kind::Hwpx | Kind::Hwp | Kind::Doc | Kind::Rtf) {
+        tablestyle::fold_captions(&mut doc.blocks);
+    }
     if doc.meta.title.is_empty() {
         let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
         doc.meta.title = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(stem).to_string();
@@ -245,15 +258,28 @@ fn export_plain(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     // Manuscript paper, for the formats of other programs: its boxes as a drawing behind the text.
     let paper = if matches!(format, "docx" | "dotx" | "odt" | "odm" | "rtf" | "doc" | "dot" | "hwp" | "hwpx") { pagestyle::prepared(doc) } else { None };
     let doc = paper.as_ref().unwrap_or(doc);
+    // Captions of tables as paragraphs, and the tables' styles in their cells, where a format has neither.
+    let captions = if matches!(format, "docx" | "dotx" | "odt" | "odm" | "rtf" | "doc" | "dot" | "hwp" | "hwpx") { tablestyle::lifted(doc) } else { std::borrow::Cow::Borrowed(doc) };
+    let looks = match format {
+        "odt" | "odm" => tablestyle::painted(&captions),
+        "rtf" | "doc" | "dot" | "hwp" | "hwpx" => tablestyle::flattened(&captions),
+        _ => std::borrow::Cow::Borrowed(captions.as_ref()),
+    };
+    let doc = looks.as_ref();
     match format {
         "odocx" | "mdoc" => return odocx::write(doc),
-        "odt" | "odm" => return export::odt::write(doc, format == "odm"),
+        "odt" | "odm" => return export::odt::write(ownstyles::flattened(doc).as_ref().unwrap_or(doc), format == "odm"),
         "docx" | "dotx" if master::is_master(doc) => return export::docx::write(&master::links_only(doc), format == "dotx"),
         _ => {}
     }
     // The other formats have no links: the linked documents' text as the document's own.
     let whole = master::flattened(doc);
     let doc = whole.as_ref();
+    // Styles of the user's own: on the text itself, where the format does not keep them.
+    let styled = if matches!(format, "docx" | "dotx" | "html" | "htm" | "epub" | "json" | "myomnidocs") { None } else { ownstyles::flattened(doc) };
+    let doc = styled.as_ref().unwrap_or(doc);
+    let plain = if matches!(format, "rtf" | "md" | "markdown" | "txt" | "text" | "doc" | "dot" | "csv") { effects::in_plain_text(doc) } else { None };
+    let doc = plain.as_ref().unwrap_or(doc);
     match format {
         "docx" | "dotx" => export::docx::write(doc, format == "dotx"),
         "rtf" => Ok(export::rtf::write(doc).into_bytes()),

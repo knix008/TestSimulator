@@ -22,8 +22,17 @@ struct Ctx<'m> {
     footnotes: Vec<Note>,
     endnotes: Vec<Note>,
     headers: Vec<(bool, String, Vec<Block>)>,
-    page: Option<PageSetup>,
-    columns: Option<(u8, f32)>,
+    /// The setup of the section being read, and the section's text that is done (above new columns).
+    page: PageSetup,
+    done: Vec<hwpdoc::SectionRead>,
+    /// The paragraph being read is the section's first; new columns start at the one being read.
+    first: bool,
+    new_columns: Option<PageSetup>,
+    /// The page's border fill: id, the room outside it, from the text; the numbering of the headings.
+    fill: (usize, i64, bool),
+    outline: usize,
+    /// Where the page number stands of its own ("BOTTOM_CENTER"), with what is beside it.
+    page_number: Option<(String, String)>,
     /// The ids of the content controls read so far.
     controls: Vec<String>,
 }
@@ -73,40 +82,52 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     }
 
     let mapper = Mapper::new(&header);
-    let mut ctx = Ctx { zip, mapper: &mapper, items, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: None, columns: None, controls: Vec::new() };
-    for (index, path) in spine.iter().enumerate() {
+    let mut ctx = Ctx { zip, mapper: &mapper, items, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: PageSetup::a4(), done: Vec::new(), first: true, new_columns: None, fill: (0, 0, false), outline: 0, page_number: None, controls: Vec::new() };
+    let mut sections = Vec::new();
+    for path in &spine {
         let Some(text) = ctx.zip.text(path) else { continue };
         let xml = util::parse_xml(&text)?;
-        let before = ctx.page.clone();
-        let blocks = read_paragraphs(&mut ctx, xml.root_element());
-        if index == 0 {
-            if let Some(page) = &ctx.page {
-                doc.page = page.clone();
+        ctx.first = true;
+        ctx.page.continuous = false;
+        (ctx.page.x.restart, ctx.page.start_number) = (false, 1);
+        let mut blocks = Vec::new();
+        for p in children(xml.root_element(), "p") {
+            let read = read_paragraph(&mut ctx, p);
+            if let Some(page) = ctx.new_columns.take() {
+                let page = std::mem::replace(&mut ctx.page, page);
+                ctx.done.push(hwpdoc::SectionRead { page, blocks: std::mem::take(&mut blocks) });
             }
-        } else if let Some(page) = ctx.page.clone().filter(|p| Some(p) != before.as_ref()) {
-            doc.blocks.push(Block::SectionBreak { page });
-        } else {
-            doc.blocks.push(Block::PageBreak);
+            blocks.extend(read);
+            ctx.first = false;
         }
-        doc.blocks.extend(blocks);
-    }
-    if let Some((columns, gap)) = ctx.columns {
-        doc.page.columns = columns;
-        doc.page.column_gap = gap;
-    }
-    for (is_header, apply, blocks) in std::mem::take(&mut ctx.headers) {
-        let (every, even) = if is_header { (&mut doc.header, &mut doc.even_header) } else { (&mut doc.footer, &mut doc.even_footer) };
-        match apply.as_str() {
-            "EVEN" => {
-                *even = blocks;
-                doc.different_odd_even = true;
+        let (fill, space, inside) = ctx.fill;
+        let from = sections.len();
+        sections.append(&mut ctx.done);
+        sections.push(hwpdoc::SectionRead { page: ctx.page.clone(), blocks });
+        let mut own = crate::pagex::SectionParts::default();
+        for (is_header, apply, blocks) in std::mem::take(&mut ctx.headers) {
+            doc.different_odd_even |= apply != "BOTH";
+            let name = match (is_header, apply == "EVEN") {
+                (true, false) => "header",
+                (true, true) => "evenHeader",
+                (false, false) => "footer",
+                (false, true) => "evenFooter",
+            };
+            if let Some(slot) = own.slot(name) {
+                *slot = Some(blocks);
             }
-            "ODD" => {
-                *every = blocks;
-                doc.different_odd_even = true;
-            }
-            _ => *every = blocks,
         }
+        if let Some((place, side)) = ctx.page_number.take() {
+            hwpdoc::page_number(&mut own, &place, &side);
+        }
+        sections[from].page.x.own = Some(Box::new(own));
+        for s in &mut sections[from..] {
+            hwpdoc::page_fill(&mapper, &mut doc, &mut s.page, fill, space, inside);
+        }
+    }
+    hwpdoc::join_sections(&mut doc, sections);
+    if let Some(levels) = header.numberings.get(&ctx.outline).filter(|_| header.paras.iter().any(|p| p.head == 1)) {
+        doc.look.x.outline = hwpdoc::outline_of(levels);
     }
     doc.footnotes = std::mem::take(&mut ctx.footnotes);
     doc.endnotes = std::mem::take(&mut ctx.endnotes);
@@ -194,7 +215,20 @@ fn read_header(root: Node) -> Header {
                 Some(b) => crate::cellborders::line(attr(b, "width").and_then(util::parse_length).unwrap_or(0.34), crate::hwpfields::line_of_name(attr(b, "type").unwrap_or("")), attr(b, "color").unwrap_or("")),
             })
             .collect();
-        h.fills.insert(id, Fill { borders, sides, color: color(brush.and_then(|b| attr(b, "faceColor"))) });
+        // (The line of both diagonals is one.)
+        let cross = child(fill, "diagonal").map(|b| crate::cellborders::line(attr(b, "width").and_then(util::parse_length).unwrap_or(0.34), crate::hwpfields::line_of_name(attr(b, "type").unwrap_or("")), attr(b, "color").unwrap_or(""))).unwrap_or_default();
+        let diagonals = ["backSlash", "slash"].map(|n| if child(fill, n).is_some_and(|d| attr(d, "type").is_some_and(|t| t != "NONE")) { cross.clone() } else { String::new() });
+        h.fills.insert(id, Fill { diagonals, borders, sides, color: color(brush.and_then(|b| attr(b, "faceColor"))) });
+    }
+    for n in root.descendants().filter(|n| n.tag_name().name() == "numbering") {
+        let levels = children(n, "paraHead")
+            .enumerate()
+            .map(|(k, l)| crate::pagex::NumLevel { format: crate::hwpfields::level_format(crate::hwpfields::number_of_name(attr(l, "numFormat").unwrap_or("")), l.text().unwrap_or(""), k), text: l.text().unwrap_or("").replace('^', "%"), start: Some(num::<u32>(l, "start")).filter(|s| *s > 1).unwrap_or(0) })
+            .collect();
+        h.numberings.insert(num(n, "id"), levels);
+    }
+    for n in root.descendants().filter(|n| n.tag_name().name() == "bullet") {
+        h.bullets.insert(num(n, "id"), hwpdoc::bullet_format(attr(n, "char").unwrap_or("")));
     }
     for pr in root.descendants().filter(|n| n.tag_name().name() == "charPr") {
         let id: usize = num(pr, "id");
@@ -230,6 +264,15 @@ fn char_pr(pr: Node) -> CharShape {
     };
     per_lang("fontRef", &mut |k, v| c.faces[k] = v.max(0) as usize);
     per_lang("relSz", &mut |k, v| c.rel_size[k] = v.clamp(1, 250) as u8);
+    per_lang("ratio", &mut |k, v| c.scale[k] = v.clamp(1, 250) as u8);
+    per_lang("offset", &mut |k, v| c.offset[k] = v.clamp(-100, 100) as i8);
+    c.border_fill = num(pr, "borderFillIDRef");
+    c.emphasis = match attr(pr, "symMark").unwrap_or("NONE") {
+        "NONE" => "",
+        "RING_ABOVE" | "TILDE" => "open-circle",
+        "DOT_MIDDLE" => "sesame",
+        _ => "dot",
+    };
     per_lang("spacing", &mut |k, v| c.spacing[k] = v.clamp(-50, 50) as i8);
     c.color = hwpdoc::text_color(color(attr(pr, "textColor")));
     let shade = color(attr(pr, "shadeColor"));
@@ -241,9 +284,11 @@ fn char_pr(pr: Node) -> CharShape {
     if let Some(u) = child(pr, "underline") {
         if attr(u, "type").is_some_and(|t| t != "NONE") {
             c.underline = hwpdoc::underline_kind_name(attr(u, "shape").unwrap_or("SOLID")).to_string();
+            c.line_color = hwpdoc::text_color(color(attr(u, "color")));
         }
     }
     c.strike = child(pr, "strikeout").is_some_and(|s| attr(s, "shape").is_some_and(|v| v != "NONE" && v != "3D"));
+    c.double_strike = c.strike && child(pr, "strikeout").and_then(|s| attr(s, "shape")).is_some_and(|v| v.starts_with("DOUBLE"));
     c.sup = child(pr, "supscript").is_some() || child(pr, "superscript").is_some();
     c.sub = child(pr, "subscript").is_some();
     c.outline = child(pr, "outline").is_some_and(|o| attr(o, "type").is_some_and(|t| t != "NONE"));
@@ -275,9 +320,17 @@ fn para_pr(pr: Node) -> ParaShape {
             "LEFT" => "left",
             "RIGHT" => "right",
             "CENTER" => "center",
+            "DISTRIBUTE" | "DISTRIBUTE_SPACE" => "distribute",
             _ => "justify",
         };
+        p.valign = match attr(align, "vertical").unwrap_or("BASELINE") {
+            "TOP" => 1,
+            "CENTER" => 2,
+            "BOTTOM" => 3,
+            _ => 0,
+        };
     }
+    p.no_line_numbers = on(pr, "suppressLineNumbers");
     if let Some(heading) = child(pr, "heading") {
         p.head = match attr(heading, "type").unwrap_or("NONE") {
             "OUTLINE" => 1,
@@ -286,10 +339,13 @@ fn para_pr(pr: Node) -> ParaShape {
             _ => 0,
         };
         p.level = num(heading, "level");
+        p.head_id = num(heading, "idRef");
     }
     if let Some(b) = child(pr, "breakSetting") {
         p.keep_with_next = on(b, "keepWithNext");
         p.keep_lines = on(b, "keepLines");
+        p.widows = on(b, "widowOrphan");
+        p.letters = attr(b, "breakNonLatinWord") == Some("BREAK_WORD");
         p.page_break_before = on(b, "pageBreakBefore");
     }
     if let Some((margin, scale)) = para_part(pr, "margin") {
@@ -312,6 +368,7 @@ fn para_pr(pr: Node) -> ParaShape {
     }
     if let Some(border) = child(pr, "border") {
         p.border_fill = num(border, "borderFillIDRef");
+        p.pad = num(border, "offsetLeft");
     }
     p
 }
@@ -438,10 +495,38 @@ fn section(ctx: &mut Ctx, sec: Node) {
         let m = |name: &str| margin.map(|n| num::<i64>(n, name)).unwrap_or(0);
         // landscape="NARROWLY" lays the paper on its side ("WIDELY" is upright).
         let landscape = attr(page, "landscape") == Some("NARROWLY");
-        let gutter = if attr(page, "gutterType") == Some("TOP_BOTTOM") { 0 } else { m("gutter") };
-        ctx.page = Some(hwpdoc::page_setup(num(page, "width"), num(page, "height"), m("left"), m("right"), m("top"), m("bottom"), m("header"), m("footer"), gutter, landscape));
-        if let Some(page) = &mut ctx.page {
-            page.vertical = attr(sec, "textDirection").is_some_and(|d| d.starts_with("VERTICAL"));
+        let gutter = m("gutter");
+        ctx.page = PageSetup { columns: ctx.page.columns, column_gap: ctx.page.column_gap, ..hwpdoc::page_setup(num(page, "width"), num(page, "height"), m("left"), m("right"), m("top"), m("bottom"), m("header"), m("footer"), gutter, landscape) };
+        ctx.page.vertical = attr(sec, "textDirection").is_some_and(|d| d.starts_with("VERTICAL"));
+        ctx.page.x.gutter_top = attr(page, "gutterType") == Some("TOP_BOTTOM");
+        ctx.page.x.facing = attr(page, "gutterType") == Some("LEFT_RIGHT");
+        ctx.outline = num(sec, "outlineShapeIDRef");
+        if let Some(start) = child(sec, "startNum") {
+            let n: u32 = num(start, "page");
+            (ctx.page.start_number, ctx.page.x.restart) = (n.max(1), n > 0);
+            ctx.page.x.starts_on = match attr(start, "pageStartsOn") {
+                Some("ODD") => "odd",
+                Some("EVEN") => "even",
+                _ => "",
+            }
+            .into();
+        }
+        if let Some(v) = child(sec, "visibility") {
+            ctx.page.x.title_page = on(v, "hideFirstHeader") || on(v, "hideFirstFooter");
+            if on(v, "showLineNumber") {
+                let shape = child(sec, "lineNumberShape");
+                let n = |name: &str| shape.map_or(0, |s| num::<u32>(s, name));
+                ctx.page.x.lines = Some(crate::pagex::LineNumbers {
+                    step: Some(n("countBy")).filter(|v| *v > 1).unwrap_or(0),
+                    start: Some(n("startNumber")).filter(|v| *v > 1).unwrap_or(0),
+                    restart: ["", "page", "section"][n("restartType").min(2) as usize].into(),
+                    distance: util::round2(n("distance") as f32 / hwpdoc::UNIT_PT),
+                });
+            }
+        }
+        if let Some(fill) = children(sec, "pageBorderFill").next() {
+            let space = child(fill, "offset").map_or(0, |o| num(o, "left"));
+            ctx.fill = (num(fill, "borderFillIDRef"), space, attr(fill, "textBorder") == Some("CONTENT"));
         }
     }
 }
@@ -449,11 +534,28 @@ fn section(ctx: &mut Ctx, sec: Node) {
 fn control(ctx: &mut Ctx, c: Node, out: &mut ParaOut, link: &mut String) {
     match c.tag_name().name() {
         "colPr" => {
-            if ctx.columns.is_none() {
-                let count: u8 = num(c, "colCount");
-                let gap: i64 = num(c, "sameGap");
-                ctx.columns = Some((count.max(1), if gap > 0 { hwpdoc::unit_mm(gap) } else { 12.7 }));
+            let gap: i64 = num(c, "sameGap");
+            let own: Vec<[f32; 2]> = if attr(c, "sameSz") == Some("0") { children(c, "colSz").map(|s| [hwpdoc::unit_mm(num(s, "width")), hwpdoc::unit_mm(num(s, "gap"))]).collect() } else { Vec::new() };
+            let mut page = ctx.page.clone();
+            page.columns = num::<u8>(c, "colCount").max(1);
+            page.column_gap = if gap > 0 { hwpdoc::unit_mm(gap) } else { own.first().map(|c| c[1]).filter(|g| *g > 0.0).unwrap_or(12.7) };
+            page.column_line = child(c, "colLine").is_some_and(|l| attr(l, "type").is_some_and(|t| t != "NONE"));
+            page.x.columns = own;
+            if ctx.first {
+                ctx.page = page;
+            } else {
+                (page.continuous, page.x.title_page, page.x.restart) = (true, false, false);
+                ctx.new_columns = Some(page);
             }
+        }
+        "newNum" if attr(c, "numType") == Some("PAGE") => out.inlines.push(Inline::Field { field: format!("newnum:page:{}", num::<u32>(c, "num")) }),
+        "pageHiding" => {
+            let bits = [("hideHeader", 1), ("hideFooter", 2), ("hideMasterPage", 4), ("hideBorder", 8), ("hideFill", 16), ("hidePageNum", 32)].iter().filter(|(n, _)| on(c, n)).map(|(_, b)| b).sum();
+            out.inlines.push(Inline::Field { field: crate::export::hwpplan::hidden_names(bits) });
+        }
+        "pageNum" => {
+            ctx.page.x.number_format = hwpdoc::page_format(crate::hwpfields::number_of_name(attr(c, "formatType").unwrap_or("DIGIT")));
+            ctx.page_number = Some((attr(c, "pos").unwrap_or("").to_string(), attr(c, "sideChar").unwrap_or("").to_string()));
         }
         name @ ("header" | "footer") => {
             let apply = attr(c, "applyPageType").unwrap_or("BOTH").to_string();
@@ -481,6 +583,10 @@ fn control(ctx: &mut Ctx, c: Node, out: &mut ParaOut, link: &mut String) {
         }
         "autoNum" => {
             if attr(c, "numType") == Some("PAGE") {
+                if let Some(f) = child(c, "autoNumFormat").and_then(|f| attr(f, "type")) {
+                    let format = hwpdoc::page_format(crate::hwpfields::number_of_name(f));
+                    ctx.page.x.number_format = format;
+                }
                 out.inlines.push(Inline::Field { field: "page".into() });
             }
         }
@@ -492,14 +598,21 @@ fn control(ctx: &mut Ctx, c: Node, out: &mut ParaOut, link: &mut String) {
                     control.prompt = param("Direction").trim().to_string();
                 }
                 control.lock_edit = attr(c, "editable") == Some("0");
-                out.field = Some((control, out.inlines.len()));
+                out.field = Some((control, crate::wordml::open(&mut out.inlines)));
+            }
+            if attr(c, "type") == Some("FORMULA") {
+                let param = |name: &str| c.descendants().find(|n| n.tag_name().name() == "stringParam" && attr(*n, "name") == Some(name)).map(|n| n.text().unwrap_or(""));
+                out.begin_calc(param("Command").unwrap_or(""), param("NumberFormat"));
             }
             if attr(c, "type") == Some("HYPERLINK") {
                 let param = |name: &str| c.descendants().find(|n| n.tag_name().name() == "stringParam" && attr(*n, "name") == Some(name)).and_then(|n| n.text()).map(str::to_string);
                 *link = param("Path").filter(|p| !p.is_empty()).or_else(|| param("Command").map(|c| super::hwp::hyperlink_target(&c))).unwrap_or_default();
             }
         }
-        "fieldEnd" => link.clear(),
+        "fieldEnd" => {
+            out.end_calc();
+            link.clear();
+        }
         _ => {}
     }
 }
@@ -529,12 +642,35 @@ fn table(ctx: &mut Ctx, tbl: Node) -> Table {
                     "BOTTOM" => "bottom".into(),
                     _ => String::new(),
                 },
+                x: {
+                    let list = child(tc, "subList");
+                    let m = |name: &str| child(tc, "cellMargin").map_or(0, |n| num::<i64>(n, name));
+                    let [diagonal_down, diagonal_up] = ctx.mapper.diagonals(fill);
+                    crate::objx::CellX {
+                        margins: if on(tc, "hasMargin") { hwpdoc::margins([m("left"), m("right"), m("top"), m("bottom")]) } else { Vec::new() },
+                        diagonal_down,
+                        diagonal_up,
+                        direction: match list.and_then(|l| attr(l, "textDirection")) {
+                            Some("VERTICAL") => "down",
+                            Some("VERTICALALL") => "vertical",
+                            _ => "",
+                        }
+                        .into(),
+                        no_wrap: list.and_then(|l| attr(l, "lineWrap")) == Some("SQUEEZE"),
+                        ..Default::default()
+                    }
+                },
                 blocks: sub_list(ctx, tc),
             });
         }
     }
     let mut table = hwpdoc::table_from_cells(cells, rows, borders);
     table.caption = caption_text(ctx, tbl);
+    if let Some(m) = child(tbl, "inMargin") {
+        table.x.margins = hwpdoc::margins([num(m, "left"), num(m, "right"), num(m, "top"), num(m, "bottom")]);
+    }
+    table.x.keep_rows = attr(tbl, "pageBreak") == Some("TABLE");
+    table.x.spacing = util::round2(num::<i64>(tbl, "cellSpacing") as f32 / hwpdoc::UNIT_PT);
     if on(tbl, "repeatHeader") && table.rows.len() > 1 && children(tbl, "tr").next().is_some_and(|tr| children(tr, "tc").any(|tc| on(tc, "header"))) {
         table.header_rows = 1;
     }
@@ -568,6 +704,25 @@ fn picture(ctx: &mut Ctx, pic: Node, out: &mut ParaOut) {
     let mut image = hwpdoc::picture(&bytes, &name, w, h, inline, wrap, alt);
     if let Inline::Image(img) = &mut image {
         img.caption = caption_text(ctx, pic);
+        let n = |node: Option<Node>, name: &str| node.map_or(0, |n| num::<i64>(n, name));
+        let (flip, turn, clip, dim) = (child(pic, "flip"), child(pic, "rotationInfo"), child(pic, "imgClip"), child(pic, "imgDim"));
+        let part = [n(clip, "left"), n(clip, "top"), n(clip, "right"), n(clip, "bottom")];
+        img.fx = crate::objx::ImageX {
+            crop: hwpdoc::crop(&bytes, (n(dim, "dimwidth"), n(dim, "dimheight")), part),
+            rotate: n(turn, "angle").rem_euclid(360) as f32,
+            flip_h: n(flip, "horizontal") == 1,
+            flip_v: n(flip, "vertical") == 1,
+            brightness: num::<f32>(child(pic, "img").unwrap_or(pic), "bright").clamp(-100.0, 100.0),
+            contrast: num::<f32>(child(pic, "img").unwrap_or(pic), "contrast").clamp(-100.0, 100.0),
+            transparency: num::<f32>(child(pic, "img").unwrap_or(pic), "alpha").clamp(0.0, 100.0),
+            tone: match child(pic, "img").and_then(|i| attr(i, "effect")) {
+                Some("GRAY_SCALE") => "gray",
+                Some("BLACK_WHITE") => "black",
+                _ => "",
+            }
+            .into(),
+            ..Default::default()
+        };
     }
     out.inlines.push(image);
 }

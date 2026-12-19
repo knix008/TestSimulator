@@ -55,16 +55,8 @@ pub fn write(doc: &Document) -> String {
     let size = if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 };
     blocks(doc, &mut tables, &mut body, &doc.blocks, false, size);
     let mut header = String::new();
-    if !doc.header.is_empty() {
-        header.push_str("{\\header ");
-        blocks(doc, &mut tables, &mut header, &doc.header, false, size);
-        header.push('}');
-    }
-    if !doc.footer.is_empty() {
-        header.push_str("{\\footer ");
-        blocks(doc, &mut tables, &mut header, &doc.footer, false, size);
-        header.push('}');
-    }
+    let first = doc.blocks.iter().find_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).unwrap_or(&doc.page);
+    section(doc, &mut tables, &mut header, first, true, size);
     let mut out = String::from("{\\rtf1\\ansi\\ansicpg1252\\deff0\\uc1\n{\\fonttbl");
     for (i, font) in tables.fonts.iter().enumerate() {
         out.push_str(&format!("{{\\f{i}\\fnil\\fcharset{} {};}}", if i == 0 { 129 } else { 0 }, encode(font)));
@@ -95,9 +87,9 @@ pub fn write(doc: &Document) -> String {
     let m = &doc.meta;
     out.push_str(&format!("{{\\info{{\\title {}}}{{\\author {}}}{{\\subject {}}}{{\\keywords {}}}}}\n", encode(&m.title), encode(&m.author), encode(&m.subject), encode(&m.keywords)));
     let tw = |mm: f32| util::mm_to_twips(mm);
-    let p = &doc.page;
+    let p = first;
     out.push_str(&format!(
-        "\\paperw{}\\paperh{}\\margl{}\\margr{}\\margt{}\\margb{}{}\\ftnbj\\fet0\\cols{}\\colsx{}{}\\fs{}\n",
+        "\\paperw{}\\paperh{}\\margl{}\\margr{}\\margt{}\\margb{}{}\\ftnbj\\fet0{}{}{}\\fs{}\n",
         tw(p.width),
         tw(p.height),
         tw(p.margin_left),
@@ -105,9 +97,9 @@ pub fn write(doc: &Document) -> String {
         tw(p.margin_top),
         tw(p.margin_bottom),
         if p.landscape() { "\\landscape" } else { "" },
-        p.columns.max(1),
-        tw(p.column_gap),
-        if p.column_line { "\\linebetcol" } else { "" },
+        if p.x.gutter_top { "\\gutterprl" } else { "" },
+        if p.x.facing { "\\margmirror" } else { "" },
+        if doc.different_odd_even { "\\facingp" } else { "" },
         (size * 2.0).round()
     ));
     out.push_str(&header);
@@ -188,9 +180,16 @@ fn blocks(doc: &Document, tables: &mut Tables, out: &mut String, list: &[Block],
                 counter.next(None);
                 table(doc, tables, out, t, size);
             }
-            Block::PageBreak | Block::SectionBreak { .. } => {
+            Block::PageBreak => {
                 counter.next(None);
                 out.push_str("\\page\n");
+            }
+            Block::SectionBreak { page } => {
+                counter.next(None);
+                // The section ends here: what stands after it are the next one's properties.
+                out.push_str("\\sect\n");
+                let next = doc.blocks.iter().skip_while(|b| !matches!(b, Block::SectionBreak { page: p } if std::ptr::eq(p, page))).skip(1).find_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).unwrap_or(&doc.page);
+                section(doc, tables, out, next, false, size);
             }
             Block::SubDoc(_) | Block::SubDocEnd => {}
             Block::ColumnBreak => {
@@ -221,6 +220,31 @@ fn blocks(doc: &Document, tables: &mut Tables, out: &mut String, list: &[Block],
     }
 }
 
+/// A section's setup with its headers and footers (the first one's are the document's).
+fn section(doc: &Document, tables: &mut Tables, out: &mut String, page: &PageSetup, first: bool, size: f32) {
+    let title = if first { doc.different_first } else { page.x.title_page };
+    out.push_str("\\sectd");
+    out.push_str(&crate::rtfx::section(page, first, &doc.look.page_border, doc.look.line_numbers, title, &mut |c| tables.color(c)));
+    out.push('\n');
+    let own = page.x.own.as_deref();
+    for (name, usual) in [("header", &doc.header), ("footer", &doc.footer), ("firstHeader", &doc.first_header), ("firstFooter", &doc.first_footer), ("evenHeader", &doc.even_header), ("evenFooter", &doc.even_footer)] {
+        let list = if first { Some(usual).filter(|b| !b.is_empty()) } else { own.and_then(|o| o.get(name)) };
+        let (Some(list), true) = (list, (title || !name.starts_with("first")) && (doc.different_odd_even || !name.starts_with("even"))) else { continue };
+        let word = match name {
+            "header" if doc.different_odd_even => "headerr",
+            "footer" if doc.different_odd_even => "footerr",
+            "firstHeader" => "headerf",
+            "firstFooter" => "footerf",
+            "evenHeader" => "headerl",
+            "evenFooter" => "footerl",
+            other => other,
+        };
+        out.push_str(&format!("{{\\{word} "));
+        blocks(doc, tables, out, list, false, size);
+        out.push('}');
+    }
+}
+
 fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragraph, number: u32, in_table: bool, size: f32) {
     out.push_str(&format!("\\pard\\plain\\s{}{}", style_number(&p.style), if in_table { "\\intbl" } else { "" }));
     out.push_str(style_look(&p.style));
@@ -231,6 +255,7 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
         "center" => out.push_str("\\qc"),
         "right" => out.push_str("\\qr"),
         "justify" => out.push_str("\\qj"),
+        "distribute" => out.push_str("\\qd"),
         _ => {}
     }
     let mut left = p.indent_left;
@@ -254,8 +279,12 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
     if let Some(v) = p.space_after {
         out.push_str(&format!("\\sa{}", util::pt_to_twips(v)));
     }
-    if let Some(v) = p.line_height {
+    if let Some((exact, v)) = p.x.line() {
+        out.push_str(&format!("\\sl{}{}\\slmult0", if exact { "-" } else { "" }, util::pt_to_twips(v)));
+    } else if let Some(v) = p.line_height {
         out.push_str(&format!("\\sl{}\\slmult1", (v * 240.0).round()));
+    } else if let Some(v) = crate::pagestyle::exact_line(&doc.page).filter(|_| p.space_before == Some(0.0)) {
+        out.push_str(&format!("\\sl-{}\\slmult0", util::pt_to_twips(v)));
     }
     if !p.shading.is_empty() {
         out.push_str(&format!("\\cbpat{}", tables.color(&p.shading)));
@@ -263,6 +292,7 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
     if p.page_break_before {
         out.push_str("\\pagebb");
     }
+    out.push_str(&crate::rtfx::paragraph(p, &mut |c| tables.color(c)));
     out.push(' ');
     if let Some(list) = &p.list {
         let marker = util::list_marker(&list.format, list.ordered, number);
@@ -355,6 +385,10 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
                     out.push_str("}}");
                 }
             }
+            Inline::Field { field } if crate::marks::is_mark(field) => {
+                let (word, name) = if let Some(n) = crate::marks::begins(field) { ("bkmkstart", n) } else { ("bkmkend", &field[4..]) };
+                out.push_str(&format!("{{\\*\\{word} {}}}", encode(name)));
+            }
             Inline::Field { field } => {
                 let instr = match field.as_str() {
                     "page" => "PAGE",
@@ -443,6 +477,15 @@ fn run_rtf(tables: &mut Tables, run: &TextRun) -> String {
     if m.strike {
         codes.push_str("\\strike");
     }
+    if !m.effect.is_empty() {
+        let effect = crate::effects::Effect::parse(&m.effect);
+        if effect.outline.is_some() {
+            codes.push_str("\\outl");
+        }
+        if effect.shadow.is_some() {
+            codes.push_str("\\shad");
+        }
+    }
     if m.sup {
         codes.push_str("\\super");
     }
@@ -465,7 +508,12 @@ fn run_rtf(tables: &mut Tables, run: &TextRun) -> String {
         let c = tables.color(&m.highlight);
         codes.push_str(&format!("\\highlight{c}\\chcbpat{c}"));
     }
-    if !m.font.is_empty() {
+    codes.push_str(&crate::rtfx::letters(&m.x, &mut |c| tables.color(c)));
+    if !m.x.asian_font.is_empty() && m.x.asian_font != m.font {
+        // Two fonts: the one of East Asian letters, then the others'.
+        let (asian, latin) = (tables.font(&m.x.asian_font), tables.font(&m.font));
+        codes.push_str(&format!("\\dbch\\af{asian}\\loch\\f{latin}"));
+    } else if !m.font.is_empty() {
         codes.push_str(&format!("\\f{}", tables.font(&m.font)));
     } else if m.code {
         codes.push_str("\\f1");

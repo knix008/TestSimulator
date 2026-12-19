@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Dictation writes what you say into the document. The sound is processed on this Mac only. / 말한 내용을 문서에 글로 씁니다. 소리는 이 컴퓨터에서만 처리합니다.</string>
+</dict>
+</plist>

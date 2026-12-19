@@ -15,6 +15,8 @@ import * as review from '../editor/review.js';
 import { PAPERS } from '../domain/settings.js';
 import { PT } from '../editor/docview.js';
 import { SHAPE_KINDS, paintShape } from '../editor/shapes.js';
+import { ALL_TABLE_STYLES } from '../editor/tablestyles.js';
+import { styleName } from './tablewindows.js';
 import { WRAPS, WRAP_ICONS, placementOf, setPlacement, isObject, tablePlacementOf } from '../editor/placement.js';
 
 const TABS = [['format', 'formatShape'], ['layout', 'pageSetup'], ['document', 'docProps'], ['review', 'trackChanges']];
@@ -104,16 +106,20 @@ function objectSection(app, el) {
   return '';
 }
 
-function tableSection(at) {
+/** What the rows of the table, picture and review tools are made with (wordobjects.js). */
+const kit = { row, num, text, select, color, toggle, seg, buttons };
+
+function tableSection(app, at) {
   const table = at.table;
   return section('table', t('insp.table'), [
-    row('styles', t('insp.tableStyle'), select('tableStyle', table.dataset.style || 'plain', tables.TABLE_STYLES.map((s) => [s, t(`tableStyle.${s}`)]), 'table')),
+    row('styles', t('insp.tableStyle'), select('tableStyle', table.dataset.style || 'plain', ALL_TABLE_STYLES.map((s) => [s, styleName(s)]), 'table')),
     row('tableBorders', t('insp.borders'), select('tableBorders', table.dataset.borders || 'grid', tables.TABLE_BORDERS.map((b) => [b, t(`borders.${b}`)]), 'tableBorders')),
     row('imageWrap', t('insp.wrap'), seg('tableWrap', tablePlacementOf(table).wrap, [['inline', 'table', t('wrap.tableInline')], ['square', 'imageWrap', t('wrap.square')]])),
     row('alignCenter', t('insp.tableAlign'), seg('tableAlign', tables.tableAlign(table), [['left', 'textAlignLeft', t('cmd.alignLeft')], ['center', 'textAlignCenter', t('cmd.alignCenter')], ['right', 'textAlignRight', t('cmd.alignRight')]])),
     row('tableHeader', t('insp.headerRows'), num('headerRows', tables.headerRows(table), 0, Math.max(1, table.rows.length), 1)),
     row('cellShading', t('insp.cellShading'), color('cellShading', fmt.rgbToHex(at.cell.style.backgroundColor))),
     row('valignMiddle', t('insp.cellAlign'), seg('cellAlign', at.cell.style.verticalAlign || 'top', [['top', 'valignTop', t('valign.top')], ['middle', 'valignMiddle', t('valign.middle')], ['bottom', 'valignBottom', t('valign.bottom')]])),
+    app.objects().tableRows(at, kit),
     row('textTool', t('insp.caption'), text('tableCaption', table.querySelector('caption')?.textContent ?? '')),
     buttons([['rowAbove', 'rowAbove', t('cmd.rowAbove')], ['rowBelow', 'rowBelow', t('cmd.rowBelow')], ['colLeft', 'colLeft', t('cmd.colLeft')], ['colRight', 'colRight', t('cmd.colRight')], ['deleteRow', 'rowDelete', t('cmd.deleteRow')], ['deleteCol', 'colDelete', t('cmd.deleteCol')], ['mergeCells', 'mergeCells', t('cmd.mergeCells')], ['mergeRight', 'mergeCells', t('cmd.mergeRight')], ['splitCell', 'splitCell', t('cmd.splitCell')], ['sortAsc', 'sortRows', t('cmd.sortAsc')], ['deleteTable', 'tableDelete', t('cmd.deleteTable')]]),
   ].join(''));
@@ -165,7 +171,7 @@ function formatTab(app) {
     buttons([['outdent', 'indentLess', t('cmd.outdent')], ['indent', 'indentMore', t('cmd.indent')]]),
   ].join('')));
   const at = tables.caretCell(root);
-  if (at) parts.push(tableSection(at));
+  if (at) parts.push(tableSection(app, at));
   return parts.join('');
 }
 
@@ -204,6 +210,7 @@ function layoutTab(app) {
     section('columns', t('insp.columns'), [
       row('columns', t('insp.columnCount'), num('columns', page.columns || 1, 1, 6, 1)),
       row('columns', t('insp.columnGap'), num('columnGap', page.columnGap ?? 12.7, 0, 100, 0.5, 'mm')),
+      row('columnLine', t('insp.columnLine'), toggle('columnLine', Boolean(page.columnLine))),
       // (A section after the first can go on on the page of the one before it.)
       app.view()?.caretSection() > 0 ? row('sectionContinuous', t('insp.continuous'), toggle('sectionContinuous', Boolean(page.continuous))) : '',
     ].join('')),
@@ -323,6 +330,7 @@ export function inspectorChange(app, event) {
   const object = app.selectedObject();
   const model = (label, fn) => app.changeModel(label, fn);
   const text = (label, fn) => withSelection(app, () => app.edit(label, fn));
+  if (app.objects().panelChange(key, value, object, event)) return;
   switch (key) {
     // object
     case 'imgWrap': case 'imgX': case 'imgY': case 'imgDist': {
@@ -409,6 +417,7 @@ export function inspectorChange(app, event) {
       if (n >= 0) model('margins', (m) => { m.page[key] = n; }); return;
     case 'columns': if (n >= 1) model('columns', (m) => { m.page.columns = Math.round(n); }); app.renderRightPanel(); return;
     case 'startNumber': if (n >= 1) model('pageNumber', (m) => { m.page.startNumber = Math.round(n); }); return;
+    case 'columnLine': model('columns', (m) => { m.page.columnLine = Boolean(value); }); return;
     case 'sectionContinuous': model('sectionBreak', (m) => { m.page.continuous = Boolean(value); }); return;
     case 'differentFirst': model('header', (m) => { m.differentFirst = Boolean(value); }); return;
     case 'differentOddEven': model('header', (m) => { m.differentOddEven = Boolean(value); }); return;
@@ -448,6 +457,7 @@ export function inspectorClick(app, event) {
     const value = segButton.dataset.value;
     const object = app.selectedObject();
     const text = (label, fn) => withSelection(app, () => app.edit(label, fn));
+    if (withSelection(app, () => app.objects().panelClick(key, value, object))) return true;
     if (key === 'align') text('align', (r) => fmt.setAlign(r, value));
     else if (key === 'orientation') app.setOrientation(value === 'landscape');
     else if (key === 'tableAlign') text('table', (r) => tables.setTableAlign(r, value));

@@ -658,6 +658,40 @@ fn ocr_reads_korean() {
 }
 
 #[test]
+fn ocr_reads_hanja_beside_hangul() {
+    if call("pdf.fontStatus", json!({ "text": "한글 漢字 權繼" }))["available"] != true {
+        return;
+    }
+    let lines = ["大韓民國의 主權은 國民에게 있고, 모든 權力은", "계약(契約) 제12조 損害賠償의 責任을 진다.", "歷史와 傳統을 繼承하여 世界平和에 이바지함"];
+    let (src, _) = open(&ocr_source());
+    for (i, l) in lines.iter().enumerate() {
+        edit(src, json!([{ "op": "addAnnot", "annot": { "id": format!("h{i}"), "page": 0, "type": "freeText", "rect": [72, 300 + i * 34, 480, 30], "contents": l, "fontSize": 14, "color": "#000000" } }]));
+    }
+    let png = call("pdf.render", json!({ "id": src, "page": 0, "scale": 300.0 / 72.0 }));
+    let scan = unb64(&call("pdf.fromImages", json!({ "pages": [{ "data": png["png"], "kind": "png", "width": 612, "height": 792 }] })));
+    for lang in ["auto", "hanja"] {
+        let (id, _) = open(&scan);
+        let r = call("pdf.ocr", json!({ "id": id, "page": 0, "lang": lang }));
+        edit(id, json!([{ "op": "textLayer", "page": 0, "words": r["words"] }]));
+        let text = texts(id)[0].split_whitespace().collect::<Vec<_>>().join(" ");
+        for w in ["大韓民國의", "契約", "損害賠償의", "歷史와", "世界平和에"] {
+            assert!(text.contains(w), "{lang}: {w} not in {text}");
+        }
+        assert_eq!(call("pdf.search", json!({ "id": id, "query": "損害賠償" })).as_array().unwrap().len(), 1);
+        // The text layer survives saving, and needs no font of the computer.
+        let saved = unb64(&call("pdf.save", json!({ "id": id })));
+        let (again, _) = open(&saved);
+        assert!(texts(again)[0].contains("繼承"), "{}", texts(again)[0]);
+        assert!(saved.len() < scan.len() + 30_000, "{} bytes more", saved.len() - scan.len());
+    }
+    // Without Hanja the other characters are still read.
+    let (id, _) = open(&scan);
+    let r = call("pdf.ocr", json!({ "id": id, "page": 0, "lang": "ko" }));
+    let text: String = r["words"].as_array().unwrap().iter().map(|w| w["text"].as_str().unwrap()).collect::<Vec<_>>().join(" ");
+    assert!(text.contains("이바지함") && !text.chars().any(|c| ('\u{4e00}'..='\u{9fff}').contains(&c)), "{text}");
+}
+
+#[test]
 fn trust_timestamps_and_ltv() {
     let mk = |args: Value| call("pdf.certCreate", args);
     let root = mk(json!({ "name": "Test Root Authority", "authority": true, "days": 3650, "password": "ca", "seed": b64(b"root"), "time": 1_760_000_000 }));

@@ -70,7 +70,7 @@
     },
     "linux": {
       "deb": {
-        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0"],
+        "depends": ["libwebkit2gtk-4.1-0", "libgtk-3-0", "libasound2"],
         "files": {
           "/usr/share/mime/packages/myomnidocs.xml": "linux/myomnidocs.xml",
           "/usr/share/icons/hicolor/256x256/mimetypes/application-x-myomnidocs.png": "icons/odocx.png"
@@ -79,7 +79,7 @@
         "postRemoveScript": "linux/postrm.sh"
       },
       "rpm": {
-        "depends": ["webkit2gtk4.1", "gtk3"],
+        "depends": ["webkit2gtk4.1", "gtk3", "alsa-lib"],
         "files": {
           "/usr/share/mime/packages/myomnidocs.xml": "linux/myomnidocs.xml",
           "/usr/share/icons/hicolor/256x256/mimetypes/application-x-myomnidocs.png": "icons/odocx.png"

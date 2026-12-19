@@ -166,6 +166,36 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .flow-under > .part-head { overflow: visible; }
 .flow-under > .column-line { width: 0; border-left: 0.5pt solid #000; }
 .web-view .flow-under { display: none; }
+/* Master documents: the marks of the linked files (editor/master.js) and the list of them. */
+.flow-under > .sub-line { width: 2px; background: var(--accent); opacity: .55; border-radius: 1px; }
+.flow-under > .sub-tab { box-sizing: border-box; width: max-content; padding: 2px 6px; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, #fff); color: #33415c; font: 10px/13px system-ui, sans-serif; overflow-wrap: anywhere; pointer-events: auto; cursor: pointer; }
+.page-stack .doc-body > hr.subdoc, .page-stack .doc-body > hr.subdoc-end { display: none; border: 0; margin: 0; height: 0; }
+.page-stack .doc-body > hr.subdoc[data-bar], .web-view .page-stack .doc-body > hr.subdoc { display: block; position: relative; box-sizing: border-box; height: 24px; margin: 4px 0; overflow: hidden; border-left: 3px solid var(--accent); background: color-mix(in srgb, var(--accent) 10%, #fff); cursor: pointer; user-select: none; }
+.page-stack .doc-body > hr.subdoc::before { content: attr(data-label); display: block; padding: 0 8px; color: #33415c; font: 12px/24px system-ui, sans-serif; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.page-stack .doc-body > hr.subdoc[data-state] { border-left-color: #c0392b; background: #fdecea; }
+.page-stack .doc-body > hr.subdoc[data-state]::before { color: #8e2418; }
+.page-stack .doc-body > hr.subdoc[data-picked] { box-shadow: inset 0 0 0 1px var(--accent); }
+.page-stack .doc-body > [data-sub-hidden], .page-stack .doc-notes > [data-sub-hidden], .pdf-pages .doc-body > hr.subdoc, .pdf-pages .doc-body > hr.subdoc-end { display: none !important; }
+.page-stack .doc-body > p[data-sub-gap]:has(> br:only-child) { margin: 0; font-size: 1px; line-height: 6px; min-height: 6px; }
+.web-view .doc-body > [data-sub] { box-shadow: -10px 0 0 -8px var(--accent); }
+.master-panel { display: flex; flex-direction: column; gap: 4px; }
+.master-tools { display: grid; grid-template-columns: repeat(5, 1fr); gap: 2px; padding: 6px 6px 4px; border-bottom: 1px solid var(--border); justify-items: center; }
+.master-list { list-style: none; margin: 0; padding: 2px 0; }
+.master-row { display: grid; grid-template-columns: 24px minmax(0, 1fr) 28px 24px; align-items: center; gap: 2px; padding: 2px 6px 2px 4px; }
+.master-row > .icon-button { width: 24px; height: 24px; padding: 4px; }
+.master-row:hover { background: var(--hover); }
+.master-row.current { background: color-mix(in srgb, var(--accent) 14%, transparent); box-shadow: inset 3px 0 0 var(--accent); }
+.master-name { display: flex; align-items: center; gap: 6px; min-width: 0; height: 24px; padding: 0 4px; border: 0; background: none; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.master-name > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.master-name > .icon { flex: none; width: 16px; height: 16px; }
+.master-page { text-align: right; color: var(--muted); font-size: 0.9em; }
+.master-row:is(.missing, .cycle, .unreadable) .master-name { color: var(--danger); }
+.master-lost { display: flex; align-items: center; gap: 6px; margin: 2px 8px; color: var(--danger); }
+.master-lost .icon { flex: none; width: 16px; height: 16px; }
+/* Pages laid out of sight to be written as a PDF (editor/pdfpages.js): without the marks of the screen. */
+.pdf-pages { position: fixed; left: -40000px; top: 0; width: 1200px; height: 800px; display: flex; pointer-events: none; }
+.pdf-pages :is(.field, .math, span[data-comment]) { background: none !important; border-bottom: 0 !important; }
+.pdf-pages .sheet-part.empty { display: none; }
 /* A tab in the text: as wide as the layout makes it (editor/tabs.js), with its stop's leader. Not the
    document tab strip's .tab. */
 .doc-zoom span.tab[data-tab] { display: inline-block; vertical-align: baseline; width: 0; height: auto; max-width: none; margin: 0; padding: 0; gap: 0; border: 0; border-radius: 0; box-shadow: none; background: none no-repeat; color: inherit; font-weight: inherit; cursor: text; white-space: pre; overflow: hidden; transition: none; }
@@ -241,18 +271,10 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .doc-body table[data-borders="thick"] td, .doc-body table[data-borders="thick"] th { border: 1px solid #8c8c8c; }
 .doc-body table[data-borders="thick"] { border: 2px solid #404040; }
 .doc-body th { font-weight: 600; text-align: left; }
-.doc-body caption { caption-side: top; font-size: 9pt; color: #44546a; font-style: italic; text-align: left; padding-bottom: 3pt; }
+.doc-body caption { font-size: 9pt; color: #44546a; font-style: italic; text-align: left; padding-block: 3pt; }
+.doc-body table[style*="--cm"] > * > tr > *, .sheet-part table[style*="--cm"] > * > tr > * { padding: var(--cm); }
 .doc-body td > p:last-child, .doc-body th > p:last-child { margin-bottom: 0; }
-.doc-body table[data-style="dark"] tr:first-child > * { background: #1f3864; color: #fff; font-weight: 600; }
-.doc-body table[data-style="dark"] tr:nth-child(even) > * { background: #dae3f3; }
-.doc-body table[data-style="colorful"] tr:first-child > * { background: #c55a11; color: #fff; font-weight: 600; }
-.doc-body table[data-style="colorful"] tr:nth-child(even) > * { background: #fbe5d6; }
-.doc-body table[data-style="colorful"] td:first-child { font-weight: 600; }
-.doc-body table[data-style="grid"] td, .doc-body table[data-style="grid"] th { border: 1px solid #8c8c8c; }
-.doc-body table[data-style="grid"] tr:first-child > * { background: #f2f2f2; font-weight: 600; }
-.doc-body table[data-style="striped"] tr:nth-child(even) > * { background: #f2f2f2; }
-.doc-body table[data-style="header"] tr:first-child > * { font-weight: 600; border-bottom: 2px solid #404040; }
-.doc-body table[data-style="minimal"] td, .doc-body table[data-style="minimal"] th { border-left: 0; border-right: 0; }
+/* (The table styles' rules come from editor/tablestyles.js.) */
 .doc-body td.cell-selected, .doc-body th.cell-selected { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 22%, transparent); }
 /* While cells are chosen with the mouse, no text selection shows over them. */
 html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { user-select: none; }
@@ -279,6 +301,8 @@ html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { use
 .doc-body .toc[data-label=":bibliography"] .bib { padding-left: 2.5em; text-indent: -2.5em; margin: 0 0 6pt; }
 /* An index entry mark: nothing on the page; with formatting marks on, a small XE tag (as Word). */
 .doc-zoom .field[data-field^="xe:"] { display: none; }
+/* Where a bookmark begins and ends: nothing to see, but a place links go to. */
+.doc-zoom .field[data-field^="bm:"], .doc-zoom .field[data-field^="bme:"] { display: inline; font-size: 0; padding: 0; margin: 0; border: 0; background: none; }
 #app.show-marks .doc-zoom .field[data-field^="xe:"] { display: inline; font: 9px/1 system-ui, sans-serif; color: #7a8089; border: 1px dotted #9aa0a6; border-radius: 2px; padding: 0 2px; margin: 0 1px; vertical-align: super; }
 #app.show-marks .doc-zoom .field[data-field^="xe:"]::before { content: 'XE ' attr(data-field); }
 .doc-body .toc:hover { background: color-mix(in srgb, var(--accent) 5%, transparent); }

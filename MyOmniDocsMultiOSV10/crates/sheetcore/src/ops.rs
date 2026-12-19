@@ -264,6 +264,7 @@ fn shift_sheet_ranges(sheet: &mut Sheet, shift: &Shift) {
                 ch.data = formula::print_ref(&r).replace('$', "");
             }
         }
+        crate::chartx::shift_own_series(ch, &|r| shift_rect(r, &home, shift));
     }
 }
 
@@ -1576,6 +1577,19 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             fx.changed.push((si, r, c));
             crate::tables::after_set(wb, si, r, c, input, grew, fx)?;
         }
+        "cellImage" => {
+            let si = sheet_of(wb, op)?;
+            let (r, c) = (u(op, "r")?, u(op, "c")?);
+            if r >= MAX_ROWS || c >= MAX_COLS {
+                return Err("outside the sheet".into());
+            }
+            let src = text(op, "src").filter(|s| !s.is_empty()).ok_or("src missing")?;
+            let size = |k: &str| op.get(k).and_then(|v| v.as_f64()).filter(|v| *v > 0.0);
+            let sizing = op.get("sizing").and_then(|v| v.as_u64()).unwrap_or(0).min(3) as u8;
+            let alt = text(op, "alt").unwrap_or("").replace('\u{1f}', " ");
+            wb.set_input(si, r, c, &crate::value::image_value(src, &alt, sizing, size("h"), size("w")))?;
+            fx.changed.push((si, r, c));
+        }
         "setMany" => {
             let si = sheet_of(wb, op)?;
             let (r0, c0) = (u(op, "r")?, u(op, "c")?);
@@ -1900,6 +1914,13 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             if chart.is_none() && idx.is_none() {
                 return Err(format!("no chart {id}"));
             }
+            // A new data range replaces series that were set one by one.
+            let mut chart = chart;
+            if let (Some(c), Some(old)) = (&mut chart, idx.map(|i| &sheet.charts[i])) {
+                if c.data != old.data && c.extra.get("seriesRefs") == old.extra.get("seriesRefs") {
+                    c.extra.remove("seriesRefs");
+                }
+            }
             upsert(&mut sheet.charts, idx, chart)?;
             if let Some(ci) = wb.doc.sheets[si].charts.iter().position(|c| c.id == id) {
                 crate::chartx::sync_chart(wb, si, ci);
@@ -2136,15 +2157,12 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
                     if p.values.is_empty() && p.rows.is_empty() && p.cols.is_empty() {
                         return Err("invalid: add at least one field to the pivot table".into());
                     }
-                    for v in &mut p.values {
-                        if !matches!(v.func.as_str(), "sum" | "count" | "average" | "min" | "max" | "product" | "countNums") {
-                            return Err(format!("invalid: no summary function {}", v.func));
-                        }
+                    pivot::edit::check(&wb.doc, si, &p)?;
+                    if p.id.is_empty() {
+                        // Slicers and charts name a table by its id, from other sheets too.
+                        p.id = if id.is_empty() { (1..).map(|n| format!("pivot{n}")).find(|x| !wb.doc.sheets.iter().any(|s| s.pivots.iter().any(|q| &q.id == x))).unwrap_or_default() } else { id.clone() };
                     }
                     let sheet = wb.doc.sheet_mut(si);
-                    if p.id.is_empty() {
-                        p.id = if id.is_empty() { (1..).map(|n| format!("pivot{n}")).find(|x| !sheet.pivots.iter().any(|q| &q.id == x)).unwrap_or_default() } else { id.clone() };
-                    }
                     if p.name.is_empty() {
                         p.name = format!("PivotTable{}", sheet.pivots.len() + 1);
                     }
@@ -2164,6 +2182,10 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
                 }
             }
             fx.full = true;
+        }
+        k if pivot::edit::OPS.contains(&k) => {
+            let si = sheet_of(wb, op)?;
+            pivot::edit::run(wb, si, k, op, fx)?;
         }
         "refreshPivot" => {
             let sheets: Vec<usize> = match num(op, "sheet") {

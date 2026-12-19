@@ -2,6 +2,8 @@
 
 use super::{merge_runs, push_text, style_from_name};
 use crate::model::*;
+use crate::odfx;
+use crate::pagex::SectionParts;
 use crate::util::{self, attr, child, Node, ZipIn};
 use std::collections::HashMap;
 
@@ -9,8 +11,17 @@ use std::collections::HashMap;
 struct OdfStyle {
     /// A ruby style that puts the small text below.
     ruby_under: bool,
-    /// A cell style: shading, vertical alignment, borders (top, right, bottom, left).
-    cell: Option<(String, String, Vec<String>)>,
+    /// A cell style: shading, vertical alignment, borders (top, right, bottom, left), and the rest.
+    cell: Option<(String, String, Vec<String>, crate::objx::CellX)>,
+    /// A table style's finer look, and the finer look of a paragraph (its x, border and align).
+    table: crate::objx::TableX,
+    para: Paragraph,
+    /// The first number of the page this style starts; a section's finer setup; a row's height.
+    page_number: Option<u32>,
+    section: Option<PageSetup>,
+    shares: Vec<[f32; 3]>,
+    row_height: f32,
+    keep_rows: bool,
     parent: Option<String>,
     display: String,
     marks: Marks,
@@ -94,6 +105,8 @@ struct ListLevel {
 
 struct Ctx {
     flow: Flow,
+    /// The watermark met in a header.
+    watermark: Option<(String, crate::pagex::Watermark)>,
     /// The paragraph read last starts a new column.
     column_break: bool,
     zip: ZipIn,
@@ -152,10 +165,15 @@ impl Ctx {
 fn load(bytes: &[u8]) -> util::Result<(Ctx, String)> {
     let mut zip = ZipIn::open(bytes)?;
     let content = zip.text("content.xml").ok_or("content.xml is missing")?;
-    let mut ctx = Ctx { flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, open_comment: None, graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new() };
+    let mut ctx = Ctx { watermark: None, flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, open_comment: None, graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new() };
     if let Some(styles) = ctx.zip.text("styles.xml") {
         if let Ok(xml) = util::parse_xml(&styles) {
             read_styles(&mut ctx, xml.root_element());
+            odfx::read_look(xml.root_element(), &mut ctx.doc.look);
+            let picture = xml.descendants().find(|n| n.tag_name().name() == "background-image" && n.ancestors().any(|a| a.tag_name().name() == "page-layout")).and_then(|b| attr(b, "href"));
+            if let Some(bytes) = picture.and_then(|href| ctx.zip.bytes(href)) {
+                ctx.doc.look.x.picture = util::data_url(&bytes, &picture.unwrap_or("").to_ascii_lowercase());
+            }
             read_pages(&mut ctx, xml.root_element());
         }
     }
@@ -169,6 +187,7 @@ fn load(bytes: &[u8]) -> util::Result<(Ctx, String)> {
                     "initial-creator" | "creator" if ctx.doc.meta.author.is_empty() => ctx.doc.meta.author = value,
                     "keyword" => ctx.doc.meta.keywords = value,
                     "description" => ctx.doc.meta.description = value,
+                    "user-defined" => odfx::read_meta_field(&mut ctx.doc.meta, node, value),
                     "creation-date" => ctx.doc.meta.created = value,
                     "date" => ctx.doc.meta.modified = value,
                     _ => {}
@@ -200,7 +219,12 @@ pub fn read_text(bytes: &[u8]) -> util::Result<Document> {
     let blocks = read_blocks(&mut ctx, text, None);
     ctx.doc.blocks = blocks;
     ctx.doc.page = ctx.flow.page.clone();
+    if let Some((text, look)) = ctx.watermark.take().filter(|_| ctx.doc.look.watermark.is_empty()) {
+        ctx.doc.look.watermark = text;
+        ctx.doc.look.x.watermark = Some(look).filter(|l| *l != crate::pagex::Watermark::default());
+    }
     ctx.doc.keep_chain_names();
+    crate::pagex::settle(&mut ctx.doc);
     Ok(ctx.doc)
 }
 
@@ -252,16 +276,20 @@ fn read_pages(ctx: &mut Ctx, root: Node) {
     let layouts: HashMap<&str, Node> = root.descendants().filter(|n| n.tag_name().name() == "page-layout").filter_map(|n| Some((attr(n, "name")?, n))).collect();
     let masters: Vec<Node> = root.descendants().filter(|n| n.tag_name().name() == "master-page").collect();
     for master in &masters {
-        let page = match attr(*master, "page-layout-name").and_then(|l| layouts.get(l)) {
+        let mut page = match attr(*master, "page-layout-name").and_then(|l| layouts.get(l)) {
             Some(layout) => page_setup(*layout, child(*master, "header").is_some(), child(*master, "footer").is_some()),
             None => PageSetup::a4(),
         };
+        let (own, first) = read_bands(ctx, *master);
+        page.x.own = Some(Box::new(own));
+        page.x.title_page = first;
         ctx.flow.masters.insert(attr(*master, "name").unwrap_or("").to_string(), page);
     }
     match masters.iter().find(|m| attr(**m, "name") == Some("Standard")).or_else(|| masters.first()) {
         Some(master) => {
             ctx.doc.page = ctx.flow.masters.get(attr(*master, "name").unwrap_or("")).cloned().unwrap_or_default();
-            read_bands(ctx, *master);
+            let shown = |name: &str| child(*master, name).is_some_and(|n| attr(n, "display") != Some("false"));
+            ctx.doc.different_odd_even = shown("header-left") || shown("footer-left");
         }
         None => {
             if let Some(layout) = root.descendants().find(|n| n.tag_name().name() == "page-layout") {
@@ -271,23 +299,24 @@ fn read_pages(ctx: &mut Ctx, root: Node) {
     }
 }
 
-/// A master page's headers and footers: all pages', the first one's own, the even pages' own.
-fn read_bands(ctx: &mut Ctx, master: Node) {
+/// A master page's headers and footers: all pages', the first one's own, the even pages' own; and whether
+/// the first page has its own.
+fn read_bands(ctx: &mut Ctx, master: Node) -> (SectionParts, bool) {
     let shown = |name: &str| child(master, name).filter(|n| attr(*n, "display") != Some("false"));
     let mut read = |name: &str| {
         let blocks = shown(name).map(|n| read_blocks(ctx, n, None)).unwrap_or_default();
         // (An empty line alone is no header.)
         if blocks.iter().all(|b| matches!(b, Block::Paragraph(p) if p.inlines.is_empty())) { Vec::new() } else { blocks }
     };
-    let (header, footer) = (read("header"), read("footer"));
-    let (first_header, first_footer) = (read("header-first"), read("footer-first"));
-    let (even_header, even_footer) = (read("header-left"), read("footer-left"));
-    let doc = &mut ctx.doc;
-    (doc.header, doc.footer) = (header, footer);
-    (doc.first_header, doc.first_footer) = (first_header, first_footer);
-    (doc.even_header, doc.even_footer) = (even_header, even_footer);
-    doc.different_first = shown("header-first").is_some() || shown("footer-first").is_some();
-    doc.different_odd_even = shown("header-left").is_some() || shown("footer-left").is_some();
+    let parts = SectionParts {
+        header: Some(read("header")),
+        footer: Some(read("footer")),
+        first_header: Some(read("header-first")),
+        first_footer: Some(read("footer-first")),
+        even_header: Some(read("header-left")),
+        even_footer: Some(read("footer-left")),
+    };
+    (parts, shown("header-first").is_some() || shown("footer-first").is_some())
 }
 
 fn read_columns(columns: Node) -> Columns {
@@ -336,7 +365,16 @@ fn page_setup(layout: Node, header: bool, footer: bool) -> PageSetup {
         *distance = *margin;
         *margin = util::round2(*margin + height);
     }
+    page.x.facing = attr(layout, "page-usage") == Some("mirrored");
+    odfx::read_page(&mut page, props);
+    // (One border round every page is the look's.)
+    if odfx::own(props, "x").is_none() && page.x.borders.len() == 4 && page.x.borders.iter().all(|b| *b == page.x.borders[0]) && !page.x.borders[0].is_empty() && odfx::own(layout.document().root_element(), "look").is_some() {
+        page.x.borders.clear();
+    }
     if let Some(c) = child(props, "columns").map(read_columns) {
+        if page.x.columns.is_empty() {
+            page.x.columns = odfx::columns_on(&child(props, "columns").map(odfx::column_shares).unwrap_or_default(), &page);
+        }
         page.columns = c.count;
         if c.count > 1 {
             page.column_gap = c.gap;
@@ -409,6 +447,7 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
                 }
                 e.text()
             });
+            odfx::read_char(text, m);
         }
         def.ruby_under = child(style, "ruby-properties").and_then(|r| attr(r, "ruby-position")) == Some("below");
         if let Some(cell) = child(style, "table-cell-properties") {
@@ -422,10 +461,23 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
                 "bottom" => "bottom",
                 _ => "",
             };
-            def.cell = Some((util::normalize_color(attr(cell, "background-color").unwrap_or("")), valign.to_string(), ["border-top", "border-right", "border-bottom", "border-left"].map(side).to_vec()));
+            def.cell = Some((util::normalize_color(attr(cell, "background-color").unwrap_or("")), valign.to_string(), ["border-top", "border-right", "border-bottom", "border-left"].map(side).to_vec(), odfx::read_cell(cell)));
+        }
+        if let Some(row) = child(style, "table-row-properties") {
+            def.row_height = attr(row, "min-row-height").or_else(|| attr(row, "row-height")).and_then(util::parse_length).map(tenth).unwrap_or(0.0);
+            def.keep_rows = attr(row, "keep-together") == Some("always");
+        }
+        if let Some(section) = child(style, "section-properties") {
+            if odfx::own(section, "x").is_some() {
+                let mut page = PageSetup::a4();
+                odfx::read_page(&mut page, section);
+                def.section = Some(page);
+            }
+            def.shares = child(section, "columns").map(odfx::column_shares).unwrap_or_default();
         }
         // A table's place in the text column (its own family: no paragraph properties).
         if let Some(table) = child(style, "table-properties") {
+            def.table = odfx::ridden(table).unwrap_or_default();
             def.align = match attr(table, "align").unwrap_or("") {
                 "center" => "center",
                 "right" => "right",
@@ -450,7 +502,12 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
             def.break_before = attr(para, "break-before") == Some("page");
             def.column_before = attr(para, "break-before") == Some("column");
             def.shading = util::normalize_color(attr(para, "background-color").unwrap_or(""));
-            def.border = attr(para, "border").or_else(|| attr(para, "border-bottom")).filter(|b| *b != "none").unwrap_or("").to_string();
+            let mut p = Paragraph { align: std::mem::take(&mut def.align), border: attr(para, "border").filter(|b| *b != "none").unwrap_or("").to_string(), ..Default::default() };
+            odfx::read_para(para, &mut p);
+            def.align = p.align.clone();
+            def.border = p.border.clone();
+            def.para = p;
+            def.page_number = attr(para, "page-number").and_then(|v| v.parse().ok());
         }
         ctx.styles.insert(name.to_string(), def);
     }
@@ -462,29 +519,12 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
             let entry = match level.tag_name().name() {
                 "list-level-style-number" => ListLevel {
                     ordered: true,
-                    format: match attr(level, "num-format").unwrap_or("1") {
-                        "a" => "lower-alpha",
-                        "A" => "upper-alpha",
-                        "i" => "lower-roman",
-                        "I" => "upper-roman",
-                        "가" | "ㄱ" => "hangul",
-                        "①" => "circled",
-                        _ => "decimal",
-                    }
-                    .into(),
+                    format: odfx::level_format(level, usize::from(index), true),
                     start: attr(level, "start-value").and_then(|v| v.parse().ok()).unwrap_or(1),
                 },
                 "list-level-style-bullet" => ListLevel {
                     ordered: false,
-                    format: match attr(level, "bullet-char").unwrap_or("•") {
-                        "◦" | "○" | "o" => "circle",
-                        "▪" | "■" => "square",
-                        "–" | "-" => "dash",
-                        "➢" | "►" | "→" => "arrow",
-                        "✓" | "✔" => "check",
-                        _ => "disc",
-                    }
-                    .into(),
+                    format: odfx::level_format(level, usize::from(index), false),
                     start: 1,
                 },
                 _ => continue,
@@ -545,9 +585,13 @@ fn style(ctx: &Ctx, name: &str) -> OdfStyle {
         }
         out.break_before |= def.break_before;
         out.column_before |= def.column_before;
-        if out.border.is_empty() {
+        if out.border.is_empty() && !out.para.x.has_borders() {
             out.border = def.border.clone();
+            out.para.x.borders = def.para.x.borders.clone();
         }
+        let mut x = def.marks.x.clone();
+        x.overlay(&out.marks.x);
+        out.marks.x = x;
         parent = def.parent.clone();
     }
     out
@@ -618,7 +662,7 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
                         continue;
                     }
                 }
-                if empty && !para.border.is_empty() && para.style == "p" && para.list.is_none() {
+                if empty && (!para.border.is_empty() || para.x.borders.iter().any(|b| !b.is_empty())) && para.style == "p" && para.list.is_none() {
                     blocks.push(Block::Rule);
                     continue;
                 }
@@ -694,6 +738,13 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
                 if c.count > 1 {
                     page.column_gap = c.gap;
                 }
+                let def = ctx.styles.get(attr(node, "style-name").unwrap_or("")).cloned().unwrap_or_default();
+                if let Some(own) = def.section {
+                    page.x = crate::pagex::PageX { own: page.x.own.take(), ..own.x };
+                    page.start_number = own.start_number;
+                } else if c.count > 1 {
+                    page.x.columns = odfx::columns_on(&def.shares, &page);
+                }
                 blocks.extend(ctx.flow.change(page));
                 // Its first line's page is the section's now, not one more.
                 let style = first.filter(|_| !continuous).and_then(|n| attr(n, "style-name")).unwrap_or("").to_string();
@@ -735,7 +786,11 @@ fn page_started(ctx: &Ctx, p: Node) -> Option<PageSetup> {
     for _ in 0..10 {
         let def = at?;
         if let Some(name) = &def.master_page {
-            return ctx.flow.masters.get(name).cloned();
+            let mut page = ctx.flow.masters.get(name).cloned()?;
+            if let Some(n) = def.page_number.filter(|n| *n > 0) {
+                (page.start_number, page.x.restart) = (n, true);
+            }
+            return Some(page);
         }
         at = def.parent.as_ref().and_then(|p| ctx.styles.get(p));
     }
@@ -747,7 +802,7 @@ fn paragraph(ctx: &mut Ctx, node: Node) -> Paragraph {
     let def = style(ctx, style_name);
     let mut para = Paragraph { style: "p".into(), ..Default::default() };
     let mut base = Marks::default();
-    if node.tag_name().name() == "h" {
+    if node.tag_name().name() == "h" && odfx::own(node, "text").is_none() {
         let level: u8 = attr(node, "outline-level").and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 6);
         para.style = format!("h{level}");
     } else if let Some(mapped) = style_from_name(&def.display) {
@@ -771,6 +826,10 @@ fn paragraph(ctx: &mut Ctx, node: Node) -> Paragraph {
     ctx.column_break = def.column_before;
     para.shading = def.shading;
     para.border = def.border;
+    para.x = def.para.x;
+    if para.x.line().is_some() {
+        para.line_height = None;
+    }
     let mut inlines = Vec::new();
     ctx.display_line = None;
     read_inlines(ctx, node, &base, &mut inlines);
@@ -790,6 +849,7 @@ fn paragraph(ctx: &mut Ctx, node: Node) -> Paragraph {
             ctx.line_joins = Some((line.before, line.after));
         }
     }
+    crate::marks::settle(&mut para);
     para
 }
 
@@ -828,7 +888,12 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 if !s.effect.is_empty() {
                     m.effect = s.effect.clone();
                 }
+                m.x.overlay(&s.x);
                 let own = |name: &str| node.attribute((crate::graphics::NS_OMD, name));
+                if let Some(field) = own("field") {
+                    out.push(Inline::Field { field: field.into() });
+                    continue;
+                }
                 if let Some(text) = own("text") {
                     // Enclosed or stacked letters (export/odt.rs): the look of the span inside.
                     let mut inner = Vec::new();
@@ -855,7 +920,7 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 push_text(out, &word, &Marks { ruby: above, ruby_under: under, ..look });
             }
             "content-control" => {
-                let from = out.len();
+                let from = crate::wordml::open(out);
                 read_inlines(ctx, node, marks, out);
                 let control = node.attribute((crate::graphics::NS_OMD, "control")).and_then(|c| serde_json::from_str::<Control>(c).ok()).unwrap_or_else(|| {
                     let on = |name: &str| attr(node, name) == Some("true");
@@ -971,6 +1036,10 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                     push_text(out, &removed, &m);
                 }
             }
+            "custom-shape" if attr(node, "name").is_some_and(|n| n.starts_with(odfx::WATERMARK)) => {
+                let style = attr(node, "style-name").unwrap_or("").to_string();
+                ctx.watermark = Some(odfx::read_watermark(node, &|name| graphic(ctx, &style, name)));
+            }
             "frame" | "g" if graphic_object(ctx, node).is_some() => {
                 if let Some(inline) = graphic_object(ctx, node) {
                     out.push(inline);
@@ -1013,7 +1082,13 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 }
             }
             "custom-shape" | "line" | "rect" | "ellipse" => out.push(drawn_shape(ctx, node)),
-            "soft-page-break" | "bookmark" | "bookmark-start" | "bookmark-end" | "reference-mark" => {}
+            "bookmark" | "bookmark-start" | "bookmark-end" => {
+                if let Some(name) = attr(node, "name").filter(|n| !n.is_empty() && !n.starts_with('_')) {
+                    let tag = node.tag_name().name();
+                    out.extend([("bm", "bookmark-end"), ("bme", "bookmark-start")].iter().filter(|(_, not)| *not != tag).map(|(k, _)| Inline::Field { field: format!("{k}:{name}") }));
+                }
+            }
+            "soft-page-break" | "reference-mark" => {}
             _ => read_inlines(ctx, node, marks, out),
         }
     }
@@ -1078,6 +1153,7 @@ fn graphic_object(ctx: &mut Ctx, node: Node) -> Option<Inline> {
             image
         }
     };
+    image.fx = odfx::ridden(node).unwrap_or_default();
     if image.src.is_empty() {
         image.src = graphics::picture_for(&graphic);
     }
@@ -1114,6 +1190,9 @@ fn picture(ctx: &mut Ctx, frame: Node, image: Node) -> Option<Inline> {
         image.y = place.y;
         image.dist = place.dist;
     }
+    let natural = util::parse_data_url(&image.src).and_then(|(_, b)| util::image_size(&b)).or(Some((1, 1)));
+    let style = attr(frame, "style-name").unwrap_or("");
+    image.fx = odfx::read_object(frame, &|name| graphic(ctx, style, name), natural);
     Some(Inline::Image(image))
 }
 
@@ -1302,7 +1381,7 @@ fn text_box_shape(ctx: &Ctx, frame: Node, paragraphs: &[Node]) -> Inline {
     // Linked text boxes: the frame's name and the name of the frame its text runs on into.
     let next = child(frame, "text-box").and_then(|t| attr(t, "chain-next-name")).unwrap_or("").to_string();
     let name = attr(frame, "name").unwrap_or("").to_string();
-    Inline::Shape(Shape { kind: "textbox".into(), width: len("width"), height: len("height"), fill, stroke, stroke_width, text: plain_text(paragraphs), float: String::new(), place: place_of(ctx, frame), name, next, ..Default::default() })
+    Inline::Shape(Shape { kind: "textbox".into(), width: len("width"), height: len("height"), fill, stroke, stroke_width, text: plain_text(paragraphs), float: String::new(), place: place_of(ctx, frame), name, next, fx: odfx::read_object(frame, &|_| None, None), ..Default::default() })
 }
 
 /// A drawn shape: its kind from its geometry.
@@ -1332,12 +1411,14 @@ fn drawn_shape(ctx: &Ctx, node: Node) -> Inline {
             (kind, len("width"), len("height"))
         }
     };
-    Inline::Shape(Shape { kind: kind.into(), width, height, fill, stroke, stroke_width, text: plain_text(&paragraphs), float: String::new(), place: place_of(ctx, node), ..Default::default() })
+    Inline::Shape(Shape { kind: kind.into(), width, height, fill, stroke, stroke_width, text: plain_text(&paragraphs), float: String::new(), place: place_of(ctx, node), fx: odfx::read_object(node, &|_| None, None), ..Default::default() })
 }
 
 fn read_table(ctx: &mut Ctx, node: Node) -> Table {
     let mut table = Table { borders: "grid".into(), ..Default::default() };
     table.align = ctx.styles.get(attr(node, "style-name").unwrap_or("")).map(|s| s.align.clone()).unwrap_or_default();
+    table.style = attr(node, "template-name").filter(|n| crate::tablestyle::get(n).is_some()).unwrap_or("").into();
+    table.x = ctx.styles.get(attr(node, "style-name").unwrap_or("")).map(|s| s.table.clone()).unwrap_or_default();
     let mut rows = Vec::new();
     fn collect<'a, 'i>(node: Node<'a, 'i>, rows: &mut Vec<(Node<'a, 'i>, bool)>, header: bool) {
         for n in node.children().filter(|n| n.is_element()) {
@@ -1377,23 +1458,33 @@ fn read_table(ctx: &mut Ctx, node: Node) -> Table {
             table.header_rows += 1;
         }
         let mut row = Row::default();
+        if let Some(def) = ctx.styles.get(attr(tr, "style-name").unwrap_or("")) {
+            row.height = def.row_height;
+            table.x.keep_rows |= def.keep_rows;
+        }
         for tc in tr.children().filter(|n| n.is_element() && n.tag_name().name() == "table-cell") {
             let repeat: usize = attr(tc, "number-columns-repeated").and_then(|v| v.parse().ok()).unwrap_or(1).min(64);
             let look = ctx.styles.get(attr(tc, "style-name").unwrap_or("")).and_then(|s| s.cell.clone()).unwrap_or_default();
-            let cell = Cell {
+            let mut cell = Cell {
                 colspan: attr(tc, "number-columns-spanned").and_then(|v| v.parse().ok()).unwrap_or(1),
                 rowspan: attr(tc, "number-rows-spanned").and_then(|v| v.parse().ok()).unwrap_or(1),
                 blocks: read_blocks(ctx, tc, None),
                 shading: look.0,
                 valign: look.1,
                 borders: look.2,
+                x: look.3,
+                ..Default::default()
             };
+            if let Some(formula) = crate::tablecalc::from_odf(tc) {
+                crate::tablecalc::into_cell(&mut cell.blocks, &formula);
+            }
             for _ in 0..repeat {
                 row.cells.push(cell.clone());
             }
         }
         table.rows.push(row);
     }
+    crate::tablestyle::unflatten_table(&mut table);
     crate::cellborders::from_cells(&mut table);
     table
 }

@@ -1,6 +1,9 @@
 // Slides to HTML: the editor, the thumbnails, the slide show and printing all draw a slide with
 // these functions, so they look the same. Lengths in the model are points; `scale` is px per pt.
 import { chartSvg } from '../office/chart.js';
+import { wordArtPng, parseEffect, textEffectCss } from '../ui/wordart.js';
+import { inkPng } from '../ui/ink.js';
+import { connectorPath } from './connect.js';
 import { escapeHtml } from '../ui/dom.js';
 
 /** Preset shape outlines for a 100 × 100 box (from the core's `slide.shapes`, set once). */
@@ -170,10 +173,45 @@ function runHtml(r, scale, theme) {
     r.highlight ? `background:${r.highlight}` : '',
     r.baseline ? `vertical-align:${r.baseline > 0 ? 'super' : 'sub'};font-size:${(r.size ?? 18) * scale * 0.7}px` : '',
     r.caps ? 'text-transform:uppercase' : '',
+    r.effect ? effectCss(r.effect, scale) : '',
   ].filter(Boolean).join(';');
   const textPart = escapeHtml(r.text ?? '').replace(/\n/g, '<br>').replace(/\v/g, '<br>');
-  const inner = `<span class="sp-run" ${style ? `style="${style}"` : ''} ${r.font ? `data-font="${escapeHtml(r.font)}"` : ''} ${r.size ? `data-size="${r.size}"` : ''}>${textPart}</span>`;
+  const inner = `<span class="sp-run" ${style ? `style="${style}"` : ''} ${r.font ? `data-font="${escapeHtml(r.font)}"` : ''} ${r.size ? `data-size="${r.size}"` : ''}${r.effect ? ` data-fx="${escapeHtml(r.effect)}"` : ''}>${textPart}</span>`;
   return r.link ? `<a class="sp-link" href="${escapeHtml(r.link)}" data-link="${escapeHtml(r.link)}">${inner}</a>` : inner;
+}
+
+/** The CSS of letter effects ("outline:…;shadow:…;glow:…") at a scale (px a point). */
+export function effectCss(text, scale) {
+  const fx = parseEffect(text);
+  const k = scale * 0.75; // textEffectCss writes pt (4/3 px)
+  if (fx.outline) fx.outline.width *= k;
+  if (fx.shadow) for (const key of ['dx', 'dy', 'blur']) fx.shadow[key] *= k;
+  if (fx.glow) fx.glow.radius *= k;
+  return Object.entries(textEffectCss(fx)).filter(([, v]) => v).map(([key, v]) => `${key}:${v}`).join(';');
+}
+
+// Pictures of decorative text and of ink are made once for each content (and size step).
+const PICTURES = new Map();
+function pictureOf(kind, data, pxPerPt, draw) {
+  const step = Math.min(6, Math.max(2, Math.ceil(pxPerPt * (globalThis.devicePixelRatio || 1))));
+  const key = `${kind}|${step}|${JSON.stringify(data)}`;
+  let png = PICTURES.get(key);
+  if (png === undefined) {
+    try { png = draw(step); } catch { png = ''; }
+    if (PICTURES.size > 300) PICTURES.delete(PICTURES.keys().next().value);
+    PICTURES.set(key, png);
+  }
+  return png;
+}
+
+/** Brightness and contrast (-1 to 1) as an SVG filter: { def, use }; '' for none. */
+function lightFilter(el) {
+  const b = el.bright ?? 0; const c = el.contrast ?? 0;
+  if (!b && !c) return null;
+  const slope = c < 0 ? 1 + c : 1 / Math.max(0.02, 1 - c);
+  const id = `lum${Math.round(b * 100)}_${Math.round(c * 100)}`.replace(/-/g, 'm');
+  const func = ['R', 'G', 'B'].map((x) => `<feFunc${x} type="linear" slope="${slope.toFixed(4)}" intercept="${(0.5 - 0.5 * slope + b).toFixed(4)}"/>`).join('');
+  return { def: `<svg width="0" height="0" style="position:absolute"><filter id="${id}" color-interpolation-filters="sRGB"><feComponentTransfer>${func}</feComponentTransfer></filter></svg>`, use: `filter:url(#${id});` };
 }
 
 /** One element as HTML, positioned on the slide (px = pt × scale). */
@@ -213,12 +251,33 @@ export function elementHtml(el, scale, theme, opts = {}) {
   }
   if (el.type === 'image') {
     const c = el.crop ?? {};
-    const cw = 1 - (c.l ?? 0) - (c.r ?? 0); const ch = 1 - (c.t ?? 0) - (c.b ?? 0);
-    const img = cw < 0.999 || ch < 0.999
-      ? `<img src="${escapeHtml(el.src ?? '')}" alt="" draggable="false" style="position:absolute;width:${w / cw}px;height:${h / ch}px;left:${-(c.l ?? 0) * (w / cw)}px;top:${-(c.t ?? 0) * (h / ch)}px">`
-      : `<img src="${escapeHtml(el.src ?? '')}" alt="" draggable="false">`;
-    const line = el.line ? `outline:${(el.line.width ?? 1) * scale}px solid ${el.line.color};outline-offset:-${(el.line.width ?? 1) * scale / 2}px;` : '';
-    return `<div class="sp-el sp-image" data-id="${id}"${anim} style="${box}${shadow}${line}">${img}</div>`;
+    const cw = Math.max(0.01, 1 - (c.l ?? 0) - (c.r ?? 0)); const ch = Math.max(0.01, 1 - (c.t ?? 0) - (c.b ?? 0));
+    const light = lightFilter(el);
+    const look = `${light?.use ?? ''}${(el.opacity ?? 1) < 1 ? `opacity:${el.opacity};` : ''}`;
+    const alt = escapeHtml(el.alt ?? '');
+    const cropped = Math.abs(cw - 1) > 0.001 || Math.abs(ch - 1) > 0.001;
+    let img = cropped
+      ? `<img src="${escapeHtml(el.src ?? '')}" alt="${alt}" draggable="false" style="position:absolute;width:${w / cw}px;height:${h / ch}px;left:${-(c.l ?? 0) * (w / cw)}px;top:${-(c.t ?? 0) * (h / ch)}px;${look}">`
+      : `<img src="${escapeHtml(el.src ?? '')}" alt="${alt}" draggable="false"${look ? ` style="${look}"` : ''}>`;
+    const strokeW = el.line ? Math.max(0.5, (el.line.width ?? 1) * scale) : 0;
+    const dash = DASHES[el.line?.dash] ? ` stroke-dasharray="${DASHES[el.line.dash].split(' ').map((n) => Number(n) * strokeW).join(' ')}"` : '';
+    let line = '';
+    if (el.shape && el.shape !== 'rect') {
+      // Cut to a shape (an ellipse, a rounded rectangle).
+      const sized = sizedShape(el);
+      const d = sized?.path ?? shapePath(el.shape);
+      const [vw, vh] = sized ? [Math.round(el.w * 4) / 4, Math.round(el.h * 4) / 4] : [100, 100];
+      const cut = `cut${id.replace(/[^\w-]/g, '')}`;
+      img = `<svg width="0" height="0" style="position:absolute"><clipPath id="${cut}" clipPathUnits="objectBoundingBox"><path transform="scale(${1 / vw} ${1 / vh})" d="${d}"/></clipPath></svg><div class="sp-cut" style="clip-path:url(#${cut})">${img}</div>`;
+      if (el.line) line = `<svg class="sp-shape" viewBox="0 0 ${vw} ${vh}" preserveAspectRatio="none"><path d="${d}" fill="none" stroke="${el.line.color ?? '#000000'}" stroke-width="${strokeW}" vector-effect="non-scaling-stroke"${dash}/></svg>`;
+    } else if (el.line) line = `<svg class="sp-shape" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="none" stroke="${el.line.color ?? '#000000'}" stroke-width="${strokeW}"${dash}/></svg>`;
+    return `<div class="sp-el sp-image${cropped && !line ? ' cut' : ''}" data-id="${id}"${el.alt ? ` title="${alt}"` : ''}${anim} style="${box}${shadow}">${light?.def ?? ''}${cropped && !el.shape ? `<div class="sp-cut">${img}</div>` : img}${line}</div>`;
+  }
+  if (el.type === 'wordart') return `<div class="sp-el sp-art" data-id="${id}"${el.alt ? ` title="${escapeHtml(el.alt)}"` : ''}${anim} style="${box}"><img src="${pictureOf('art', el.art, scale, (k) => wordArtPng(el.art, k).png)}" alt="${escapeHtml(el.alt || el.art?.text || '')}" draggable="false"></div>`;
+  if (el.type === 'ink') {
+    const b = el.ink?.box;
+    const src = b?.length === 4 ? pictureOf('ink', el.ink, (el.w / Math.max(1, b[2] - b[0])) * scale, (k) => inkPng(el.ink.strokes ?? [], b, k)) : '';
+    return `<div class="sp-el sp-ink" data-id="${id}"${el.alt ? ` title="${escapeHtml(el.alt)}"` : ''}${anim} style="${box}"><img src="${src}" alt="${escapeHtml(el.alt ?? '')}" draggable="false"></div>`;
   }
   if (el.type === 'table') return `<div class="sp-el sp-table" data-id="${id}"${anim} style="${box}">${tableHtml(el, scale, theme)}</div>`;
   if (el.type === 'chart') {
@@ -233,7 +292,7 @@ export function elementHtml(el, scale, theme, opts = {}) {
     const head = el.arrow?.head && el.arrow.head !== 'none';
     const tail = el.arrow?.tail && el.arrow.tail !== 'none';
     const marker = (name, kind) => `<marker id="${name}" viewBox="0 0 10 10" refX="${kind === 'oval' ? 5 : 8}" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse">${kind === 'oval' ? '<circle cx="5" cy="5" r="4"' : kind === 'diamond' ? '<path d="M0 5L5 0L10 5L5 10Z"' : kind === 'arrow' ? '<path d="M0 0L10 5L0 10" fill="none" stroke-width="1.6"' : '<path d="M0 0L10 5L0 10Z"'} fill="${kind === 'arrow' ? 'none' : color}" stroke="${color}"/></marker>`;
-    return `<div class="sp-el sp-line" data-id="${id}"${anim} style="${box}"><svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" overflow="visible"><defs>${head ? marker(`${mid}h`, el.arrow.head) : ''}${tail ? marker(`${mid}t`, el.arrow.tail) : ''}</defs><line x1="0" y1="0" x2="${el.w * scale}" y2="${el.h * scale}" stroke="${color}" stroke-width="${strokeW}" ${dash} ${head ? `marker-end="url(#${mid}h)"` : ''} ${tail ? `marker-start="url(#${mid}t)"` : ''}/></svg></div>`;
+    return `<div class="sp-el sp-line" data-id="${id}"${anim} style="${box}"><svg width="100%" height="100%" viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" overflow="visible"><path class="sp-grab" d="${connectorPath(el, el.w * scale, el.h * scale)}"/><defs>${head ? marker(`${mid}h`, el.arrow.head) : ''}${tail ? marker(`${mid}t`, el.arrow.tail) : ''}</defs><path d="${connectorPath(el, el.w * scale, el.h * scale)}" fill="none" stroke-linejoin="round" stroke="${color}" stroke-width="${strokeW}" ${dash} ${head ? `marker-end="url(#${mid}h)"` : ''} ${tail ? `marker-start="url(#${mid}t)"` : ''}/></svg></div>`;
   }
   // Shapes and text boxes: an outline (SVG, preset geometry) under the text. A flipped shape does not mirror its
   // text: a horizontal flip leaves it readable, a vertical one turns it upside down (as presentation files do).
@@ -399,7 +458,9 @@ export const SLIDE_CSS = `
 .sp-para[data-bullet]::before { content: attr(data-bullet); position: absolute; left: var(--bullet-indent, 0); color: var(--bullet-color, inherit); font-family: var(--bullet-font, inherit); font-size: var(--bullet-size, 1em); text-indent: 0; }
 .sp-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8c8c8c; pointer-events: none; font-size: 0.9em; text-align: center; padding: 4px; }
 .sp-text[data-valign="top"] .sp-placeholder { align-items: flex-start; justify-content: flex-start; }
-.sp-image { overflow: hidden; }
+.sp-cut { position: absolute; inset: 0; overflow: hidden; }
+.sp-art img, .sp-ink img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; -webkit-user-drag: none; }
+.sp-grab { fill: none; stroke: transparent; stroke-width: 10px; pointer-events: stroke; }
 .sp-image img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; -webkit-user-drag: none; }
 .sp-line svg, .sp-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .sp-tbl { width: 100%; height: 100%; border-collapse: collapse; table-layout: fixed; }

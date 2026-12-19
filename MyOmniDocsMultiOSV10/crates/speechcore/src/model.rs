@@ -1,5 +1,5 @@
-//! The speech model: reading its file, and the network itself (an audio encoder and a text decoder of
-//! the Whisper family, MIT licence).
+//! The speech model: reading its file, and the network itself (an audio encoder and a text decoder;
+//! the weights are openly published under the MIT licence).
 //!
 //! The file holds the sizes, the mel filter bank, the vocabulary and the weights (plain, half precision
 //! or packed in blocks of 5 or 8 bits). Weights are kept as 8-bit numbers, so the memory needed is a

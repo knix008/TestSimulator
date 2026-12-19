@@ -119,4 +119,50 @@ export function wirePointer(view) {
     addEventListener('mousemove', move);
     addEventListener('mouseup', up);
   });
+  // Up and down from one column into another: the same place across, in the line next in the text.
+  view.body.addEventListener('keydown', (event) => {
+    if (!view.areas || !/^Arrow(Up|Down)$/.test(event.key) || event.ctrlKey || event.altKey || event.metaKey || event.isComposing || event.defaultPrevented) return;
+    const sel = getSelection();
+    const y = view.caretY();
+    if (y === null || !sel.rangeCount || (!event.shiftKey && !sel.isCollapsed)) return;
+    const rect = caretRect(sel);
+    const z = view.zoom || 1;
+    const x = (rect.left - view.stack.getBoundingClientRect().left) / z - (parseFloat(view.flow.style.left) || 0);
+    const { areas } = view;
+    const here = areas.findIndex((a) => a.el.contains(sel.focusNode) && y >= a.y - 1 && y <= a.y + a.h + 1 && x >= a.x - 4 && x <= a.x + a.w + 4);
+    if (here < 0 || areas[here].el.tagName === 'TABLE') return;
+    const down = event.key === 'ArrowDown';
+    const from = areas[here];
+    const line = rect.height / z;
+    if (down ? y + line * 1.7 < from.y + from.h : y - line * 0.7 > from.y) return;
+    const step = down ? 1 : -1;
+    let next = here + step;
+    while (areas[next] && areas[next].el.tagName === 'HR') next += step;
+    const to = areas[next];
+    if (!to || Math.abs(to.x - from.x) < 1) return;
+    const stack = view.stack.getBoundingClientRect();
+    const at = placeAt(view, stack.left + ((parseFloat(view.flow.style.left) || 0) + to.x + Math.min(to.w - 1, Math.max(1, x - from.x))) * z, stack.top + (down ? to.y + line * 0.6 : to.y + to.h - line * 0.6) * z);
+    if (!at) return;
+    event.preventDefault();
+    if (event.shiftKey) sel.extend(...at); else sel.collapse(...at);
+    view.revealCaret();
+  });
+}
+
+/** The caret's line as it is drawn (the letter after it, else the one before it). */
+function caretRect(sel) {
+  const { focusNode: node, focusOffset: at } = sel;
+  const range = document.createRange();
+  range.setStart(node, at);
+  range.collapse(true);
+  const [own] = range.getClientRects();
+  if (own?.height) return own;
+  if (node.nodeType === 3 && node.length) {
+    const i = Math.min(at, node.length - 1);
+    range.setStart(node, i);
+    range.setEnd(node, i + 1);
+    const [r] = range.getClientRects();
+    if (r) return r;
+  }
+  return (node.nodeType === 1 ? node.childNodes[Math.min(at, node.childNodes.length - 1)] ?? node : node.parentElement).getBoundingClientRect?.() ?? node.parentElement.getBoundingClientRect();
 }

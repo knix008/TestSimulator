@@ -646,6 +646,8 @@ impl<'a> Reader<'a> {
                     }
                 }
                 sprm::C_RGFTC0 => m.font = self.font(u16_of(v)),
+                sprm::C_FOUTLINE if on(v, false) && !m.effect.contains("outline") => m.effect = crate::effects::joined(&m.effect, "outline:#000000:0.5"),
+                sprm::C_FSHADOW if on(v, false) && !m.effect.contains("shadow") => m.effect = crate::effects::joined(&m.effect, "shadow:#808080:1:1:1"),
                 sprm::C_DXA_SPACE => m.spacing = pt(i32::from(i16_of(v))),
                 sprm::C_FSPEC => c.special = on(v, c.special),
                 sprm::C_FDATA => c.data = on(v, c.data),
@@ -1280,6 +1282,7 @@ fn page_setup(grp: &[u8]) -> (PageSetup, bool) {
         let n = i32::from(i16_of(v));
         let u = i32::from(u16_of(v));
         match code {
+            sprm::S_TEXT_FLOW => page.vertical = u == 1,
             sprm::S_XA_PAGE => page.width = mm(u),
             sprm::S_YA_PAGE => page.height = mm(u),
             sprm::S_DXA_LEFT => page.margin_left = mm(u),

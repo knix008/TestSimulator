@@ -1,0 +1,33 @@
+/* Dictation: the bar between the document and the bottom panel, and the list of files downloaded on
+   demand (Settings). */
+#dictation-bar { flex: none; container-type: inline-size; padding: 6px 10px 8px; border-top: 1px solid var(--border); background: var(--panel); }
+#dictation-bar[hidden] { display: none; }
+.dictation-row { display: flex; align-items: center; gap: 6px; min-width: 0; }
+.dictation-row > .small-button { height: 28px; flex: none; min-width: 112px; justify-content: center; }
+.dictation-row > .small-button.on { border-color: var(--danger); color: var(--danger); }
+.dictation-row > .icon-select, .dictation-row > select { flex: 1 1 90px; min-width: 0; max-width: 260px; height: 28px; }
+.dictation-row > .tool-button { flex: none; width: 28px; height: 28px; }
+.dictation-row > .tool-button:first-of-type { margin-left: auto; }
+.dictation-level { flex: 0 1 110px; min-width: 36px; height: 10px; border: 1px solid var(--border); border-radius: 5px; overflow: hidden; background: var(--surface, var(--bg)); }
+.dictation-level > i { display: block; height: 100%; width: 100%; transform-origin: left; transform: scaleX(var(--level, 0)); background: var(--muted); transition: transform 90ms linear; }
+.dictation-level.speaking > i { background: #2e9e5b; }
+.dictation-text { margin-top: 6px; height: 3em; overflow: auto; line-height: 1.5; color: var(--muted); user-select: text; -webkit-user-select: text; white-space: pre-line; }
+.dictation-text.live { color: var(--text); font-style: italic; }
+.dictation-text.done { color: var(--text); }
+.dictation-text.error { color: var(--danger); }
+@container (max-width: 520px) {
+  .dictation-row > .small-button { min-width: 28px; width: 28px; padding: 0; }
+  .dictation-row > .small-button > span { display: none; }
+}
+
+.pack-list { display: grid; grid-template-columns: 20px minmax(0, 1fr) 170px 104px 104px; column-gap: 8px; margin-top: 8px; border: 1px solid var(--border); border-radius: 6px; }
+.pack-row { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; align-items: center; min-height: 40px; padding: 2px 10px; }
+.pack-row + .pack-row { border-top: 1px solid var(--border); }
+.pack-name { display: flex; flex-direction: column; min-width: 0; line-height: 1.35; }
+.pack-name > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pack-name small { color: var(--muted); }
+.pack-state { display: flex; align-items: center; gap: 6px; min-width: 0; color: var(--muted); font-size: 0.9em; }
+.pack-state > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pack-state.here { color: #2e9e5b; }
+.pack-state progress { flex: 1; min-width: 0; height: 8px; accent-color: var(--accent); }
+.pack-row .small-button { height: 26px; width: 100%; justify-content: center; }

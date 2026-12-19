@@ -2,6 +2,7 @@
 mod annot;
 pub mod api;
 mod compare;
+mod compose;
 mod content;
 mod crypto;
 mod cstream;

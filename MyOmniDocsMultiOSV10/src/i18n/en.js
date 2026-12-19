@@ -3,6 +3,11 @@ import extra from './en-extra.js';
 import doc from './en-doc.js';
 import office from './en-office.js';
 import share from './en-share.js';
+import speech from './en-speech.js';
+import plus from './en-plus.js';
+import objects from './en-objects.js';
+import spell from './en-spell.js';
+import draw from './en-draw.js';
 
 const base = {
   // menus
@@ -141,4 +146,4 @@ const base = {
   'tour.done.title': 'All done', 'tour.done.text': "Now try it yourself. Help › User's guide (F1) and the tutorial document have the details; Help › Keyboard shortcuts lists every key.",
 };
 
-export default { ...base, ...extra, ...doc, ...office, ...share };
+export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...spell, ...draw };

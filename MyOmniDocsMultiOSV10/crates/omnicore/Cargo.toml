@@ -12,6 +12,8 @@ slidecore = { path = "../slidecore" }
 sheetcore = { path = "../sheetcore" }
 # Co-editing: the word processor's shared text (collab.*); the session server stays in the desktop host.
 collab = { path = "../collab" }
+# Spelling (spell.*), shared by every editor.
+spellcore = { path = "../spellcore" }
 serde_json = "1"
 # The word processor's chart parts (read with the presentation core's reader).
 roxmltree = "0.21"

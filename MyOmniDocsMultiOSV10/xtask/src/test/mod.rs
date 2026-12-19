@@ -49,8 +49,12 @@ pub(crate) fn tail(text: &str, n: usize) -> String {
     lines[lines.len().saturating_sub(n)..].join("\n")
 }
 
-/// The Rust core as WebAssembly (the page needs it), built when its sources changed.
+/// The Rust core as WebAssembly (the page needs it), built when its sources changed. With KEEP_WASM set the
+/// last build is used as it is (while the core is being edited).
 pub(crate) fn wasm(report: Report) -> bool {
+    if std::env::var_os("KEEP_WASM").is_some() && root().join("public").join("docscore.wasm").exists() {
+        return true;
+    }
     spin("building the Rust core as WebAssembly (when changed)…");
     let start = Instant::now();
     match web::wasm_quiet() {
@@ -162,6 +166,7 @@ fn run_rust(report: Report, _: &Options) -> Result<()> {
     cargo_test(&["-p", "pdfcore"], "pdf", report)?;
     cargo_test(&["-p", "sheetcore"], "sheet", report)?;
     cargo_test(&["-p", "slidecore"], "slide", report)?;
+    cargo_test(&["-p", "spellcore"], "spell", report)?;
     cargo_test(&["-p", "omnicore"], "router", report)?;
     cargo_test(&["-p", "collab", "--features", "server"], "collab", report)?;
     cargo_test(&["-p", "docscore-wasm"], "wasm", report)?;
@@ -173,7 +178,7 @@ fn run_rust(report: Report, _: &Options) -> Result<()> {
 /// test/checks.js, as the page runs it: names() and run(i).
 pub(crate) const CHECKS_FILE: &str = "test/checks.js";
 /// The parts checks.js loads (files in test/): the spreadsheet and presentation editors' command checks.
-pub(crate) const CHECK_PARTS: &[&str] = &["checks-sheet.js", "checks-sheet-tbl.js", "checks-sheet-fn.js", "checks-sheet-chx.js", "checks-sheet-ana.js", "checks-sheet-aud.js", "checks-sheet-misc.js", "checks-slide.js", "checks-word.js", "checks-share.js", "checks-align.js", "align.js"];
+pub(crate) const CHECK_PARTS: &[&str] = &["checks-sheet.js", "checks-sheet-tbl.js", "checks-sheet-fn.js", "checks-sheet-chx.js", "checks-sheet-ana.js", "checks-sheet-aud.js", "checks-sheet-misc.js", "checks-sheet-shp.js", "checks-slide.js", "checks-slide-draw.js", "checks-spell.js", "checks-word.js", "checks-wordplus.js", "checks-wordtable.js", "checks-share.js", "checks-dictation.js", "checks-pdfsig.js", "checks-flow.js", "checks-align.js", "align.js"];
 
 /// The fixture files (crates/docscore/tests/fixtures), as the JavaScript that gives them to the page.
 pub(crate) fn fixtures_js() -> Result<String> {

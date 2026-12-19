@@ -199,7 +199,7 @@ fn any_locked(sheet: &Sheet, styles: &Styles, r: Rect, existing_only: bool) -> b
 pub fn guard(sheet: &Sheet, styles: &Styles, kind: &str, op: &Json) -> Result<(), String> {
     let num = |k: &str| op.get(k).and_then(|v| v.as_f64()).map(|v| v.max(0.0) as u32);
     // A data table's results cannot be typed over.
-    if matches!(kind, "set" | "setMany") {
+    if matches!(kind, "set" | "setMany" | "cellImage") {
         if let (Some(r), Some(c)) = (num("r"), num("c")) {
             let (h, w) = match op.get("rows").and_then(|v| v.as_array()) {
                 Some(rows) => (rows.len() as u32, rows.iter().filter_map(|x| x.as_array()).map(|x| x.len() as u32).max().unwrap_or(0)),
@@ -217,7 +217,7 @@ pub fn guard(sheet: &Sheet, styles: &Styles, kind: &str, op: &Json) -> Result<()
     let p: &SheetProtection = p;
     let allow = |ok: bool, what: &str| if ok { Ok(()) } else { Err(refuse(what)) };
     match kind {
-        "set" => {
+        "set" | "cellImage" => {
             let (r, c) = (num("r").unwrap_or(0), num("c").unwrap_or(0));
             allow(!sheet.locked(styles, r, c), "cell")
         }

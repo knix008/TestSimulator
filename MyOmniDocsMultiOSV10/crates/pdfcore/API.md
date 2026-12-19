@@ -36,16 +36,21 @@ Coordinates sent to the page are **points with the origin at the page's top-left
 | `pdf.protection` | `{ id }` | `{ password, permissions }` of a file that was opened encrypted (so the editor can save it protected again), else `null` |
 | `pdf.fields` | `{ id }` | `[Field]` — the form's fields |
 | `pdf.images` | `{ id, page }` | `[{ name, rect: [x,y,w,h], width, height }]` — pictures drawn by the page's content (`name` is the resource name used by `replaceImage` / `removeImage`) |
-| `pdf.certCreate` | `{ name, organization?, email?, days?: 1825, password, seed?, time?, bits?: 2048, authority?, issuerP12?, issuerPassword? }` | `{ p12: base64, cert: base64 DER, info: CertInfo }` — an RSA certificate and key as a password-protected PKCS #12 file (AES-256-CBC, PBKDF2-SHA256): self-signed, or issued by the certificate in `issuerP12` (the issuer's certificate is put in the file too). `authority` makes a certificate authority (basic constraints CA, key usage certificate signing). |
+| `pdf.certCreate` | `{ name, organization?, email?, days?: 1825, password, seed?, time?, bits?: 2048, authority?, issuerP12?, issuerPassword?, ocspUrls?, crlUrls?, issuerUrls?, ocspSigning? }` | `{ p12: base64, cert: base64 DER, info: CertInfo }` — an RSA certificate and key as a password-protected PKCS #12 file (AES-256-CBC, PBKDF2-SHA256): self-signed, or issued by the certificate in `issuerP12` (the issuer's certificate is put in the file too). `authority` makes a certificate authority (basic constraints CA, key usage certificate signing). The `…Urls` lists name where its revocation is asked and its issuer fetched; `ocspSigning` makes an OCSP responder's certificate. |
 | `pdf.certFile` | `{ data }` | `[{ der: base64, info: CertInfo }]` — the certificates in a `.cer` / `.crt` file (DER or PEM, several PEM blocks allowed) |
 | `pdf.timestampReply` | `{ request, p12, password, time?, serial? }` | base64 RFC 3161 time-stamp response to `request`, signed with the PKCS #12 identity (a small time-stamp authority; the tests use it) |
 | `pdf.fontAdd` | `{ data, text? }` | `{ faces: [postscriptName] }` — a TrueType / OpenType font file (`.ttf`, `.otf`, `.ttc`, every face) for the text the core writes. With `text`, only faces that have all its characters are kept (`faces` is then empty when none has). `Err` when the file is no font. |
 | `pdf.fontStatus` | `{ text }` | `{ available }` — whether some font (added, from the host, or the computer's own on the desktop) has every character of `text` |
 | `pdf.archiveCheck` | `{ id, converted?: false }` | `[{ code, detail, count }]` — what breaks the PDF/A-2b rules the core can check (empty when nothing does); `converted` checks the document as `pdf.save` with `pdfa` would write it. Codes: `metadata`, `infoMismatch`, `outputIntent`, `fontNotEmbedded`, `javascript`, `forbiddenAction`, `embeddedFiles`, `optionalContent`, `externalStream`, `lzw`, `postscript`, `interpolate`, `alternates`, `transfer`, `blendMode`, `annotationFlags`, `annotationAppearance`, `deviceCmyk`. |
 | `pdf.certInfo` | `{ p12, password }` | `CertInfo` — `Err("password")` when the password is wrong. Reads PKCS #12 files from other programs too (3DES / RC2 / AES encryption, RSA keys). |
-| `pdf.sign` | `{ id, p12, password, field? \| page + rect, reason?, location?, contact?, image?, showText?: true, time?, tzOffset?, seed?, embedChain?: true, timestampUrl? }` | `Doc` — signs as an incremental update (the old file stays a prefix of the new one): a detached CMS signature (SHA-256 with RSA, signing-certificate attribute) in a `/Sig` dictionary with `/ByteRange`, `/SubFilter /ETSI.CAdES.detached`. Signs an empty signature field by name, or makes a new one at `rect` on `page`. The visible appearance shows "Digitally signed by …", the date (in `tzOffset` minutes east of UTC), reason and location, beside `image` (PNG, e.g. a drawn signature) when given. `embedChain` writes the certificate chain to the document security store (`/DSS /Certs`) for long-term checking. `timestampUrl` asks that RFC 3161 time-stamp authority (through the host's time-stamp client — the desktop app; elsewhere `Err("time stamps need the desktop app")`) for a token over the signature value and puts it in the signature as an unsigned attribute. |
-| `pdf.signatures` | `{ id, trusted?: [base64 DER] }` | `[Signature]` — every signature checked; certificates in `trusted`, and the host's system roots (desktop), are trust anchors |
-| `pdf.ocr` | `{ id, page, force?, dpi?: 300, lang?: "auto" \| "ko" \| "en" }` | `{ skipped, words: [{ text, x, y, w, h, baseline, size }] }` (view space). A page that already has text is skipped unless `force`. Latin letters, digits and punctuation, and Korean (the 2,350 Hangul syllables of KS X 1001) — Korean is read with prototypes drawn from fonts that have Hangul (a sans and a serif face when there are both) (`Err` with `lang: "ko"` when there is none; `auto` then reads Latin only). `auto` reads each line both ways and keeps the Korean reading when it matches well. Put the words into the file with the `textLayer` op. |
+| `pdf.sign` | `{ id, p12, password, field? \| page + rect, reason?, location?, contact?, image?, showText?: true, time?, tzOffset?, seed?, embedChain?: true, timestampUrl? }` | `Doc` — signs as an incremental update (the old file stays a prefix of the new one): a detached CMS signature (SHA-256 with RSA, signing-certificate attribute) in a `/Sig` dictionary with `/ByteRange`, `/SubFilter /ETSI.CAdES.detached`. Signs an empty signature field by name, or makes a new one at `rect` on `page`. The visible appearance shows "Digitally signed by …", the date (in `tzOffset` minutes east of UTC), reason and location, beside `image` (PNG, e.g. a drawn signature) when given. `embedChain` writes the certificate chain to the document security store (`/DSS /Certs`) for long-term checking. `timestampAsk: true` signs nothing and returns `{ timestampRequest }` (base64) for hosts that fetch themselves (the web build): sign again with the same arguments, the same `time` and `seed`, and the server's answer in `timestampReply`. `timestampUrl` asks that RFC 3161 time-stamp authority (through the host's time-stamp client — the desktop app; elsewhere `Err("time stamps need the desktop app")`) for a token over the signature value and puts it in the signature as an unsigned attribute. |
+| `pdf.signatures` | `{ id, trusted?: [base64 DER], network?, time?, seed? }` | `[Signature]` — every signature checked; certificates in `trusted`, and the host's system roots (desktop), are trust anchors. With `network`, `revocation.needs` names what the host should fetch (see *Revocation*); `seed` feeds the nonces |
+| `pdf.revocationAdd` | `{ kind, url, about, request?, data? \| error?, time }` | `null` — a fetched answer (base64), or why there is none; remembered for the session until it runs out |
+| `pdf.revocationClear` | `{}` | `null` — forgets every fetched answer |
+| `pdf.ltvAdd` | `{ id, trusted?, network?, time? }` | `{ added, doc }` — puts the certificates, OCSP answers and revocation lists the checks rest on into the document security store (`/DSS` with `/VRI` per signature) as an incremental update; `added` counts the new ones |
+| `pdf.ocspReply` | `{ request, p12, password, time?, next?, revoked?: [{ serial, time, reason? }], unknown?: [serial], wrongNonce?, badSignature? }` | base64 OCSP answer (a small responder; the tests use it) |
+| `pdf.crlCreate` | `{ p12, password, time?, next?, revoked?, number?, badSignature? }` | base64 revocation list signed by the authority in `p12` (for the tests) |
+| `pdf.ocr` | `{ id, page, force?, dpi?: 300, lang?: "auto" \| "hanja" \| "ko" \| "en" }` | `{ skipped, words: [{ text, x, y, w, h, baseline, size }] }` (view space). A page that already has text is skipped unless `force`. Latin letters, digits and punctuation, and Korean (the 2,350 Hangul syllables of KS X 1001 and, with `hanja` and `auto`, its 4,622 Hanja; `ko` is Hangul only), with a model in the crate: no font is needed. `auto` reads each line both ways and keeps the Korean reading when it matches well. Put the words into the file with the `textLayer` op. |
 | `pdf.compare` | `{ id, data, password? }` | `{ same, words, otherWords, pages, otherPages, changes: [{ kind: "added" \| "removed" \| "changed", page, rects, text, otherPage, otherRects, otherText }] }` — a word-by-word comparison of the two texts (page and rects of both sides) |
 | `pdf.tables` | `{ id }` | `[{ page, rows: [[cell]] }]` — each page's text in rows and columns (cells split where the gap is wider than about a letter; columns by their left edges) |
 
@@ -55,6 +60,15 @@ The router (omnicore) adds two methods that need a second core:
 | --- | --- | --- |
 | `pdf.toXlsx` | `{ id, lang? }` | base64 `.xlsx`: one sheet per page (`Page 1`… / `페이지 1`…), `pdf.tables` rows as cells, columns fitted |
 | `pdf.toPptx` | `{ id, background?: true, lang? }` | base64 `.pptx`: one slide per page (slide size = first page; other sizes fitted and centred), each text run a text box where it stood, and the page drawn without its text as the background picture |
+
+### Pages laid out elsewhere
+
+| Method | Arguments | Result |
+| --- | --- | --- |
+| `pdf.compose` | `{ pages, fonts, images?, outline?, meta?, lang? }` | base64 PDF: real text where each word was laid out, in embedded subsets of the fonts named, with lines, boxes, pictures, links and bookmarks |
+| `pdf.fontCover` | `{ faces, text }` | `{ missing }`: the characters of `text` none of the faces (`pdf.fontAdd` names) has |
+
+The word processor's browser mail merge uses them. The operations of a page (`text`, `rect`, `line`, `ellipse`, `image`) are listed at the top of `src/compose.rs`. Lengths are points and y goes down.
 
 `Doc`: `{ "id", "name", "pages": [{ "width", "height", "rotation" }], "meta": { "title", "author", "subject", "keywords", "creator", "producer", "created", "modified" }, "outline": [...], "encrypted": false, "permissions": null, "fields": 0, "signatures": 0, "version": "1.7" }`
 
@@ -130,7 +144,7 @@ editText    { page, old, new, x?, y? }                (`old` is found in the lin
                                                        font when that font can encode the letters, otherwise the runs are blanked and `new` drawn over
                                                        them with the standard font or, for other scripts, an embedded font)
 addImage    { page, rect, data, kind: png|jpeg }      replaceImage { page, name, data, kind }      removeImage { page, name }
-textLayer   { page, words: [{ text, x, y, w, h, baseline?, size? }] }   (invisible text, rendering mode 3, each word stretched to its box)
+textLayer   { page, words: [{ text, x, y, w, h, baseline?, size? }] }   (invisible text, rendering mode 3, each word stretched to its box; other scripts use a font without shapes)
 optimize    { quality?: 75, maxSide?: 2000, images?: true, dedupe?: true, stripMetadata?: false }
             (pictures re-encoded as JPEG when that is smaller, downsampled to maxSide pixels; uncompressed streams Flate-compressed; identical streams merged)
 ```
@@ -167,6 +181,17 @@ when there is one); `trustSource` is `"list"` (the `trusted` argument) or `"syst
 `signerCert` is the signer's certificate (base64 DER). `ltv`: the signer's certificate is in the document security store. `timestamp`:
 `{ time, authority, valid, error }` of an RFC 3161 token in the signature (checked against the signature value), or `null`.
 `modifiedAfter`: the file was changed after signing (incremental updates after the signed range).
+`timestamp` also has `trusted`, `trustProblem` and its own `revocation`.
+
+*Revocation*: `revocation` is `{ status, certs, needs, embedded }`. `status` is `good`, `revoked`, `revokedLater` (a valid time stamp shows that
+the signature is older), `unknown` or `none` (nothing to check). An answer counts only when it is about that certificate, signed by its issuer or a responder
+the issuer entitled, within its validity and not for another nonce; whatever is missing or wrong leaves `unknown`, never `good`. `certs` has for each
+certificate of the path below the anchor `{ subject, serial, role: signer|issuer|timestamp|timestampIssuer, status, problems: [{ code, detail, url }], kind: ocsp|crl, origin:
+signature|document|network, by, thisUpdate, nextUpdate, revokedAt, reason }`. Evidence is taken from the signature (adbe-revocationInfoArchival and the CMS
+revocation values), the document security store, and what the host handed in. The core never opens a connection: `needs` lists `{ kind: ocsp|crl|issuer,
+url, about, request? }`; the host fetches each (`request` is the OCSP question) and returns the same object with `data` or `error` through
+`pdf.revocationAdd`, then calls `pdf.signatures` again until `needs` is empty. `embedded`: the file alone holds everything needed. Addresses are asked only
+when the path leads to a trust anchor.
 
 Editing a signed file (`pdf.edit`) appends an incremental update, so earlier signatures stay valid and report `modifiedAfter`.
 
@@ -175,9 +200,9 @@ Editing a signed file (`pdf.edit`) appends an incremental update, so earlier sig
 - Text in other scripts needs a font with its characters: when none is found (no font added in the browser), characters the standard font lacks
   are drawn as `?`; annotation `/Contents` and field values always keep the full Unicode text, and such a field sets `/NeedAppearances`.
   Right-to-left and complex shaping (Arabic, Indic scripts) is not done: glyphs are placed one per character.
-- Text recognition reads Latin script and printed Korean (the 2,350 common Hangul syllables); not Hanja, other scripts or handwriting.
+- Text recognition reads Latin script, Hangul (2,350 syllables) and Hanja (4,622 characters, traditional forms); not simplified characters, other scripts, brush styles or handwriting.
 - `editText` works within one line of text.
-- Signature trust: no revocation checking (CRL / OCSP); the document security store gets certificates only.
+- Revocation lists: full lists only (a delta or partial list counts as no answer).
 - PDF/A: `pdfa` aims at PDF/A-2b; the checks cover what is listed for `pdf.archiveCheck` (not every clause of the standard), and standard fonts are
   replaced by metric-matched fonts of the computer (desktop) — in a browser with no fonts added they stay unembedded.
 - Files whose CJK fonts are not embedded render without those glyphs (no CJK fallback font is bundled); their text is still extracted when the file maps it to Unicode.

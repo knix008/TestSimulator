@@ -3,6 +3,8 @@
 // the text or in front of it (placed by an offset from its paragraph, and dragged with the mouse).
 // The picture carries data-wrap, data-align, data-x, data-y, data-dist (pt) and the matching CSS —
 // the same that docscore's placement_style writes, so the document, Word and HTML files agree.
+import { refreshLook, groupOf } from './picturelook.js';
+
 export const WRAPS = ['inline', 'square', 'topBottom', 'behind', 'front'];
 export const WRAP_ICONS = { inline: 'imageInline', square: 'imageWrap', topBottom: 'alignCenter', behind: 'layers', front: 'layers' };
 export const DEFAULT_DIST = 6;
@@ -74,6 +76,8 @@ export function setPlacement(el, change) {
     el.dataset.y = String(round(next.y));
     el.dataset.dist = String(round(next.dist));
   }
+  // A turned picture's room, and its place in the order (picturelook.js).
+  if (el.dataset.ix) refreshLook(el);
   return next;
 }
 
@@ -124,7 +128,8 @@ export function setTablePlacement(table, change) {
  */
 export function dragPicture(event, el, zoom, onDone, onMove) {
   event.preventDefault();
-  const start = placementOf(el);
+  // (The objects of its group go with it.)
+  const all = groupOf(el).filter(movable).map((one) => ({ one, start: placementOf(one) }));
   const x0 = event.clientX;
   const y0 = event.clientY;
   let moved = false;
@@ -133,10 +138,12 @@ export function dragPicture(event, el, zoom, onDone, onMove) {
     const dy = (e.clientY - y0) / zoom * 0.75;
     if (!moved && Math.hypot(e.clientX - x0, e.clientY - y0) < 3) return;
     moved = true;
-    el.style.left = `${round(start.x + dx)}pt`;
-    el.style.top = `${round(start.y + dy)}pt`;
-    el.dataset.x = String(round(start.x + dx));
-    el.dataset.y = String(round(start.y + dy));
+    for (const { one, start } of all) {
+      one.style.left = `${round(start.x + dx)}pt`;
+      one.style.top = `${round(start.y + dy)}pt`;
+      one.dataset.x = String(round(start.x + dx));
+      one.dataset.y = String(round(start.y + dy));
+    }
     onMove?.();
   };
   const up = () => {

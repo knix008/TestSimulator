@@ -43,6 +43,18 @@ pub struct CharPr {
     pub outline: bool,
     /// A shadow: colour and offsets (% of the size).
     pub shadow: Option<((u8, u8, u8), i8, i8)>,
+    /// The font of Latin letters (`font`: of Hangul and the rest).
+    pub latin: usize,
+    /// The width of the letters (%), and how far they stand below the line (% of the size).
+    pub scale: u8,
+    pub offset: i8,
+    /// The mark over each letter (hwpfields.rs).
+    pub mark: u8,
+    pub double_strike: bool,
+    /// The colour of the underline when it is not the letters'.
+    pub line: Option<(u8, u8, u8)>,
+    /// Border fill (1-based; 2 = none).
+    pub fill: usize,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -52,6 +64,8 @@ pub enum Head {
     Number(usize, u8),
     /// Bullet definition (1-based) and level.
     Bullet(usize, u8),
+    /// A heading's number (Plan::outline): its level.
+    Outline(u8),
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -70,12 +84,23 @@ pub struct ParaPr {
     pub keep_with_next: bool,
     pub keep_lines: bool,
     pub head: Head,
-    /// Border fill (1-based; 2 = none).
+    /// Border fill (1-based; 2 = none), and the room inside its lines (HWPUNIT).
     pub fill: usize,
+    pub pad: i32,
+    pub at_least: bool,
+    /// No single lines at the end or the start of a page.
+    pub widows: bool,
+    /// Korean breaks at the line end: None as usual, Some(true) between any letters.
+    pub letters: Option<bool>,
+    /// 0 base line, 1 top, 2 middle, 3 bottom.
+    pub valign: u8,
+    pub no_line_numbers: bool,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct FillPr {
+    /// Lines from corner to corner: from the top left, from the bottom left ("" none).
+    pub diagonals: [String; 2],
     /// The cell's own sides (top, right, bottom, left; cellborders.rs), over `borders`.
     pub sides: Vec<String>,
     pub borders: bool,
@@ -203,6 +228,7 @@ fn align_name(align: &str) -> &'static str {
         "center" => "center",
         "right" => "right",
         "justify" => "justify",
+        "distribute" => "distribute",
         _ => "left",
     }
 }
@@ -217,6 +243,8 @@ pub struct Plan {
     pub styles: Vec<StylePr>,
     pub numberings: Vec<ListDef>,
     pub bullets: Vec<ListDef>,
+    /// The numbers of the headings (empty: none).
+    pub outline: Vec<crate::pagex::NumLevel>,
     pub pictures: Vec<Picture>,
     /// The width of the text column (HWPUNIT).
     pub text_width: i64,
@@ -237,9 +265,11 @@ impl Plan {
             styles: Vec::new(),
             numberings: Vec::new(),
             bullets: Vec::new(),
+            outline: doc.look.x.outline.iter().take(7).cloned().collect(),
             pictures: Vec::new(),
             text_width,
             style_fonts: Vec::new(),
+            exact_line: crate::pagestyle::exact_line(&doc.page),
         };
         for (id, name, eng) in STYLES {
             let look = style_look(doc, id);
@@ -257,6 +287,15 @@ impl Plan {
                 color: rgb(&look.color).unwrap_or((0, 0, 0)),
                 shade: None,
                 spacing: 0,
+                outline: false,
+                shadow: None,
+                latin: font,
+                scale: 100,
+                offset: 0,
+                mark: 0,
+                double_strike: false,
+                line: None,
+                fill: 2,
             });
             let indent = para_unit(style_indent(id));
             let fill = if id == "code" { plan.fill(false, Some((0xF4, 0xF4, 0xF4))) } else { 2 };
@@ -269,14 +308,29 @@ impl Plan {
                 next: para_unit(look.space_after.unwrap_or(0.0)),
                 line: line_percent(look.line_height.unwrap_or(1.15), &look.font),
                 keep_with_next: id.starts_with('h') && id.len() == 2,
+                fixed: false,
                 keep_lines: false,
-                head: Head::None,
+                head: match id.strip_prefix('h').and_then(|n| n.parse::<u8>().ok()) {
+                    Some(n) if plan.outline.get(usize::from(n) - 1).is_some_and(|l| !l.text.is_empty()) => Head::Outline(n - 1),
+                    _ => Head::None,
+                },
                 fill,
+                pad: 0,
+                at_least: false,
+                widows: true,
+                letters: None,
+                valign: 0,
+                no_line_numbers: false,
             });
             plan.styles.push(StylePr { id, name, eng, para, chars });
             plan.style_fonts.push(look.font.clone());
         }
         plan
+    }
+
+    /// The text column of the section written next.
+    pub fn set_width(&mut self, page: &PageSetup) {
+        self.text_width = (mm_unit(page.width) - mm_unit(page.margin_left) - mm_unit(page.margin_right)).max(7200);
     }
 
     /// The style index of a model style id (unknown styles are the body text's).
@@ -317,7 +371,13 @@ impl Plan {
 
     /// The same with borders of the cell's own.
     pub fn fill_sides(&mut self, borders: bool, color: Option<(u8, u8, u8)>, sides: &[String]) -> usize {
-        let pr = FillPr { borders, color, sides: if sides.iter().all(String::is_empty) { Vec::new() } else { sides.to_vec() } };
+        self.fill_all(FillPr { borders, color, sides: sides.to_vec(), ..Default::default() })
+    }
+
+    pub fn fill_all(&mut self, mut pr: FillPr) -> usize {
+        if pr.sides.iter().all(String::is_empty) {
+            pr.sides.clear();
+        }
         if let Some(i) = self.fills.iter().skip(2).position(|f| *f == pr) {
             return i + 3;
         }
@@ -353,9 +413,15 @@ impl Plan {
         }
         if marks.code {
             pr.font = self.font(CODE_FONT);
+            pr.latin = pr.font;
         }
         if !marks.font.is_empty() {
             pr.font = self.font(&marks.font);
+            pr.latin = pr.font;
+        }
+        let x = &marks.x;
+        if !x.asian_font.is_empty() {
+            pr.font = self.font(&x.asian_font);
         }
         if marks.size > 0.0 {
             pr.height = unit(marks.size) as i32;
@@ -366,6 +432,18 @@ impl Plan {
         }
         if marks.control.as_ref().is_some_and(|c| c.empty) && marks.color.is_empty() {
             pr.color = (0x80, 0x80, 0x80);
+        }
+        if x.scale > 0.0 {
+            pr.scale = x.scale.round().clamp(50.0, 200.0) as u8;
+        }
+        if x.rise != 0.0 {
+            pr.offset = (-x.rise / (pr.height as f32 / 100.0).max(1.0) * 100.0).round().clamp(-100.0, 100.0) as i8;
+        }
+        pr.mark = crate::hwpfields::mark_number(&x.emphasis);
+        pr.double_strike = marks.strike && x.double_strike;
+        pr.line = rgb(&x.line_color);
+        if crate::cellborders::parts(&x.border).is_some() {
+            pr.fill = self.fill_sides(false, None, &vec![x.border.clone(); 4]);
         }
         let effect = crate::effects::Effect::parse(&marks.effect);
         pr.outline = effect.outline.is_some();
@@ -401,7 +479,10 @@ impl Plan {
         if let Some(v) = p.space_after {
             pr.next = para_unit(v);
         }
-        if let Some(v) = p.line_height {
+        if let Some((exact, v)) = p.x.line() {
+            pr.line = para_unit(v);
+            (pr.fixed, pr.at_least) = (exact, !exact);
+        } else if let Some(v) = p.line_height {
             pr.line = line_percent(v, &self.style_fonts[style]);
         } else if let Some(v) = self.exact_line.filter(|_| p.space_before == Some(0.0)) {
             pr.line = para_unit(v);
@@ -417,7 +498,7 @@ impl Plan {
                     self.numberings.push(def);
                     self.numberings.len() - 1
                 });
-                Head::Number(id + 1, level)
+                Head::Number(id + 1 + usize::from(!self.outline.is_empty()), level)
             } else {
                 let id = self.bullets.iter().position(|d| *d == def).unwrap_or_else(|| {
                     self.bullets.push(def);
@@ -429,9 +510,27 @@ impl Plan {
                 pr.left = para_unit(20.0 * f32::from(level));
             }
         }
-        if let Some(c) = rgb(&p.shading) {
-            pr.fill = self.fill(false, Some(c));
+        let color = rgb(&p.shading);
+        let sides = if p.x.has_borders() { p.x.borders.iter().map(|b| if b.is_empty() { "none".to_string() } else { b.clone() }).collect() } else if crate::cellborders::parts(&p.border).is_some() { vec![p.border.clone(); 4] } else { Vec::new() };
+        if color.is_some() || !sides.is_empty() {
+            pr.fill = self.fill_sides(false, color.or(self.fills[pr.fill - 1].color), &sides);
         }
+        if !sides.is_empty() {
+            pr.pad = unit(if p.x.padding > 0.0 { p.x.padding } else { 4.0 }) as i32;
+        }
+        pr.widows = !p.x.widows;
+        pr.letters = match p.x.breaks.as_str() {
+            "word" => Some(false),
+            "letter" => Some(true),
+            _ => None,
+        };
+        pr.valign = match p.x.valign.as_str() {
+            "top" => 1,
+            "center" => 2,
+            "bottom" => 3,
+            _ => 0,
+        };
+        pr.no_line_numbers = p.x.no_line_numbers;
         self.para_index(pr)
     }
 
@@ -491,6 +590,9 @@ pub fn column_widths(table: &Table, columns: usize, text_width: i64) -> Vec<i64>
 
 /// Bullet character of a bullet list format.
 pub fn bullet_char(format: &str) -> char {
+    if let ("bullet", Some(text)) = crate::pagex::list_parts(format) {
+        return text.chars().next().unwrap_or('●');
+    }
     match format {
         "circle" => '○',
         "square" => '■',
@@ -503,16 +605,92 @@ pub fn bullet_char(format: &str) -> char {
 
 /// OWPML number format of an ordered list format.
 pub fn number_format(format: &str) -> &'static str {
-    match format {
-        "lower-alpha" => "LATIN_SMALL",
-        "upper-alpha" => "LATIN_CAPITAL",
-        "lower-roman" => "ROMAN_SMALL",
-        "upper-roman" => "ROMAN_CAPITAL",
-        "hangul" | "korean-hangul-formal" => "HANGUL_SYLLABLE",
-        "korean-hanja" | "cjk-ideographic" => "IDEOGRAPH",
-        "circled" => "CIRCLED_DIGIT",
-        _ => "DIGIT",
+    crate::hwpfields::number_name(crate::pagex::list_parts(format).0)
+}
+
+/// A section: its setup and its parts one below another, each with the columns it has.
+pub struct Section<'d> {
+    pub page: &'d PageSetup,
+    pub parts: Vec<(&'d PageSetup, &'d [Block])>,
+}
+
+/// The document's sections: a continuous section goes on in the one before it, with columns of its own.
+pub fn sections<'d>(doc: &'d Document) -> Vec<Section<'d>> {
+    let mut out: Vec<Section> = Vec::new();
+    let mut add = |page: &'d PageSetup, blocks: &'d [Block]| match out.last_mut() {
+        Some(last) if page.continuous => last.parts.push((page, blocks)),
+        _ => out.push(Section { page, parts: vec![(page, blocks)] }),
+    };
+    let mut from = 0;
+    for (i, block) in doc.blocks.iter().enumerate() {
+        if let Block::SectionBreak { page } = block {
+            add(page, &doc.blocks[from..i]);
+            from = i + 1;
+        }
     }
+    add(&doc.page, &doc.blocks[from..]);
+    out
+}
+
+/// The header and footer controls of a section: (footer, pages: 0 all, 1 even, 2 odd, blocks). The first
+/// section's are the document's; a later one has only its own (the others go on).
+pub fn section_bands<'d>(doc: &'d Document, page: &'d PageSetup, first: bool) -> Vec<(bool, u32, &'d [Block])> {
+    let odd = if doc.different_odd_even { 2 } else { 0 };
+    let own = page.x.own.as_deref();
+    // A page number carries its format itself: where the format changes, a header or footer with one that
+    // goes on from the section before is written again.
+    let pages: Vec<&PageSetup> = doc.blocks.iter().filter_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).chain(std::iter::once(&doc.page)).collect();
+    let at = pages.iter().position(|p| std::ptr::eq(*p, page)).unwrap_or(0);
+    let changed = at > 0 && pages[at - 1].x.number_format != page.x.number_format;
+    let numbered = |blocks: &[Block]| blocks.iter().any(|b| matches!(b, Block::Paragraph(p) if p.inlines.iter().any(|i| matches!(i, Inline::Field { field } if field == "page"))));
+    let before = |name: &str, usual: &'d Vec<Block>| pages[..at].iter().rev().find_map(|p| p.x.own.as_deref().and_then(|o| o.get(name))).unwrap_or(usual);
+    [("header", false, odd, &doc.header), ("evenHeader", false, 1, &doc.even_header), ("footer", true, odd, &doc.footer), ("evenFooter", true, 1, &doc.even_footer)]
+        .into_iter()
+        .filter(|(_, _, apply, _)| *apply != 1 || doc.different_odd_even)
+        .filter_map(|(name, footer, apply, blocks)| {
+            let blocks = if first { Some(blocks).filter(|b| !b.is_empty()) } else { own.and_then(|o| o.get(name)).or_else(|| Some(before(name, blocks)).filter(|b| changed && numbered(b))) }?;
+            Some((footer, apply, blocks.as_slice()))
+        })
+        .collect()
+}
+
+/// What `newnum:page:7` and `hide:header,footer` ask for: the new number, or the bits of what is hidden
+/// (1 header, 2 footer, 4 master page, 8 border, 16 background, 32 page number).
+pub enum PageMark {
+    Number(u32),
+    Hide(u32),
+}
+
+pub fn page_mark(field: &str) -> Option<PageMark> {
+    if let Some(n) = field.strip_prefix("newnum:page:") {
+        return n.parse().ok().map(PageMark::Number);
+    }
+    let list = field.strip_prefix("hide:")?;
+    let bits = [("header", 1), ("footer", 2), ("master", 4), ("border", 8), ("background", 16), ("page", 32)];
+    Some(PageMark::Hide(bits.iter().filter(|(n, _)| list.split(',').any(|p| p == *n)).map(|(_, b)| b).sum()))
+}
+pub fn hidden_names(bits: u32) -> String {
+    let names = [("header", 1), ("footer", 2), ("page", 32), ("border", 8), ("master", 4), ("background", 16)];
+    format!("hide:{}", names.iter().filter(|(_, b)| bits & b != 0).map(|(n, _)| *n).collect::<Vec<_>>().join(","))
+}
+
+/// The room in a cell (left, right, top, bottom; HWPUNIT) and whether it is its own.
+pub fn cell_margin(own: &[f32], table: &[f32]) -> ([i64; 4], bool) {
+    let m = |v: &[f32]| [unit(v[3]), unit(v[1]), unit(v[0]), unit(v[2])];
+    if own.len() == 4 {
+        (m(own), true)
+    } else if table.len() == 4 {
+        (m(table), false)
+    } else {
+        ([510, 510, 141, 141], false)
+    }
+}
+
+/// A picture cut to what is shown of it: the whole picture's size and the shown part's left, top, right and bottom (HWPUNIT).
+pub fn clip(fx: &crate::objx::ImageX, w: i64, h: i64) -> ([i64; 2], [i64; 4]) {
+    let Some([t, r, b, l]) = fx.cut() else { return ([w, h], [0, 0, w, h]) };
+    let (fw, fh) = (w as f32 / (1.0 - l - r), h as f32 / (1.0 - t - b));
+    ([fw.round() as i64, fh.round() as i64], [(fw * l).round() as i64, (fh * t).round() as i64, (fw * (1.0 - r)).round() as i64, (fh * (1.0 - b)).round() as i64])
 }
 
 /// Text of the fields that are not page numbers.

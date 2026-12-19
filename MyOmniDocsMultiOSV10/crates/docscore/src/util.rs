@@ -627,6 +627,21 @@ pub fn alpha(n: u32) -> String {
 
 /// The marker text of a list item (number formats, bullets).
 pub fn list_marker(format: &str, ordered: bool, n: u32) -> String {
+    // A number with text of its own round it, or a bullet of the user's own (pagex::list_parts).
+    if let (base, Some(text)) = crate::pagex::list_parts(format) {
+        return if ordered {
+            let own = text.rfind('%').and_then(|at| text[at + 1..].chars().next()).and_then(|c| c.to_digit(10)).unwrap_or(1).max(1) as usize - 1;
+            let mut counts = vec![1; own + 1];
+            counts[own] = n.max(1);
+            crate::pagex::marker(text, own, &counts, |_| base)
+        } else {
+            text.to_string()
+        };
+    }
+    if ordered && !matches!(format, "lower-alpha" | "upper-alpha" | "lower-roman" | "upper-roman" | "decimal-leading-zero" | "hangul" | "circled" | "decimal" | "") {
+        let text = crate::pagex::number(format, n);
+        return if format.starts_with("circled") || format == "none" || text.is_empty() { text } else { format!("{text}.") };
+    }
     if !ordered {
         return match format {
             "circle" => "◦",

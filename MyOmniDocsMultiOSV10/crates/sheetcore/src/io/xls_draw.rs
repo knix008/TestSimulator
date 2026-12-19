@@ -1,15 +1,19 @@
-//! Drawing objects of BIFF8 workbooks: pictures, cell notes and charts (written as pictures of the chart).
+//! Drawing objects of BIFF8 workbooks: pictures, shapes, form controls, cell notes and charts (the kinds BIFF8 lacks
+//! as pictures of the chart).
 //!
-//! Writing: `globals` gives the MSODRAWINGGROUP record(s) of the workbook globals, `sheet_objects` the
-//! MSODRAWING / OBJ / TXO records of a sheet (after its cells) and its NOTE records.
-//! Reading: `read_blips` collects the pictures of the globals, `read_sheet_objects` puts a sheet's pictures and notes back.
+//! Writing: a `Plan` holds the objects of every sheet (`xls_write/shapes.rs` and `xls_write/controls.rs` make those of
+//! shapes and form controls); `globals` gives the MSODRAWINGGROUP record(s) of the workbook globals, `sheet_objects`
+//! the MSODRAWING / OBJ / TXO records of a sheet (after its cells) and its NOTE records.
+//! Reading: `read_blips` collects the pictures of the globals; `xls_read/objects.rs` reads the sheets' drawings.
 //!
 //! The drawing layer is the Office Drawing binary form: records with an 8-byte header (version and instance,
 //! type, length); a version of 0xF marks a container. A sheet's drawing is one logical stream split over its
 //! MSODRAWING records, one shape each, each followed by the shape's OBJ record (and, for a note, its TXO).
 
-use crate::model::{Doc, Image, Note, Sheet};
-use crate::util::{b64, unb64};
+use crate::model::{Doc, Note, Sheet};
+use crate::shapes::{Axis, Grid};
+use crate::util::unb64;
+use std::collections::HashMap;
 
 /// One record of a BIFF stream: (offset, record type, data).
 pub(crate) type Rec<'a> = (usize, u16, &'a [u8]);
@@ -79,7 +83,7 @@ fn art(out: &mut Vec<u8>, ver: u16, inst: u16, kind: u16, len: usize) {
     w32(out, len as u32);
 }
 
-// ───────────────────────── the plan: which shapes each sheet has
+// ───────────────────────── the plan: which objects each sheet has
 
 /// A picture's bytes and its kind.
 struct Pic {
@@ -87,83 +91,258 @@ struct Pic {
     data: Vec<u8>,
 }
 
-/// The rectangle of a shape in px, from the sheet's top-left corner.
-#[derive(Clone, Copy)]
-struct Area {
-    x: f64,
-    y: f64,
-    w: f64,
-    h: f64,
+/// The rectangle of an object in px, from the sheet's top-left corner.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Area {
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
 }
 
-enum Shape {
-    /// A chart: its substream follows the shape's OBJ record.
-    Chart { records: Vec<u8>, area: Area },
-    /// A picture: its 1-based index in the drawing group's picture store.
-    Picture { pib: u32, area: Area },
-    Note { r: u32, c: u32, note: Note, area: Area },
+/// How an object follows the cells (the first field of its anchor).
+pub(crate) fn hold_of(anchor: &str) -> u16 {
+    match anchor {
+        "" => 0,
+        "absolute" => 3,
+        _ => 2,
+    }
 }
 
+/// Properties of a shape: simple values, and longer ones whose data follows the list.
+#[derive(Default, Clone)]
+pub(crate) struct Props(Vec<(u16, u32, Vec<u8>)>);
+
+impl Props {
+    pub fn of(list: &[(u16, u32)]) -> Props {
+        Props(list.iter().map(|&(id, v)| (id, v, Vec::new())).collect())
+    }
+    pub fn set(&mut self, id: u16, v: u32) {
+        self.0.retain(|p| p.0 & 0x3FFF != id & 0x3FFF);
+        self.0.push((id, v, Vec::new()));
+    }
+    pub fn data(&mut self, id: u16, d: Vec<u8>) {
+        self.0.retain(|p| p.0 & 0x3FFF != id & 0x3FFF);
+        self.0.push((id | 0xC000, d.len() as u32, d));
+    }
+    pub fn text(&mut self, id: u16, s: &str) {
+        if !s.is_empty() {
+            self.data(id, s.encode_utf16().chain([0]).flat_map(|u| u.to_le_bytes()).collect());
+        }
+    }
+    fn write(&self, out: &mut Vec<u8>) {
+        let mut list: Vec<_> = self.0.iter().collect();
+        list.sort_by_key(|p| p.0 & 0x3FFF);
+        art(out, 3, list.len() as u16, 0xF00B, list.iter().map(|p| 6 + p.2.len()).sum());
+        for (id, v, _) in &list {
+            w16(out, *id);
+            w32(out, *v);
+        }
+        for (_, _, d) in list {
+            out.extend_from_slice(d);
+        }
+    }
+}
+
+/// Where an object stands.
+pub(crate) enum Place {
+    /// Over the cells; the number says how it follows them (`hold_of`).
+    Cells(Area, u16),
+    /// In a group, in the group's own units: left, top, right, bottom.
+    Group([i32; 4]),
+}
+
+/// An object of a sheet: its shape and the records that belong to it.
+pub(crate) struct Object {
+    pub spt: u16,
+    /// Shape flags beyond those every shape has (mirrored).
+    pub flags: u32,
+    pub props: Props,
+    pub place: Place,
+    /// The object type and the flags of its OBJ record.
+    pub ot: u16,
+    pub grbit: u16,
+    pub id: u16,
+    /// The OBJ record after its common part.
+    pub data: Vec<u8>,
+    /// TXO and its CONTINUE records.
+    pub text: Option<Vec<u8>>,
+    /// A chart's substream.
+    pub after: Vec<u8>,
+    /// The NOTE record's cell and author.
+    pub note: Option<(u16, u16, String)>,
+    /// A group's units and what is in it.
+    pub group: Option<([i32; 4], Vec<Object>)>,
+    /// The id connectors know it by, and what it connects: (id, side) at its start and end.
+    pub key: String,
+    /// The places on its outline that stand for its top, left, bottom and right.
+    pub sites: [u32; 4],
+    pub conn: [Option<(String, u32)>; 2],
+}
+
+/// The usual OBJ flags: locked, printed and two the programs always set.
+pub(crate) const OBJ_USUAL: u16 = 0x6011;
+/// The end of an OBJ record.
+pub(crate) const OBJ_END: [u8; 4] = [0; 4];
+
+impl Object {
+    pub fn new(spt: u16, ot: u16, id: u16, place: Place) -> Object {
+        Object {
+            spt,
+            flags: 0,
+            props: Props::default(),
+            place,
+            ot,
+            grbit: OBJ_USUAL,
+            id,
+            data: OBJ_END.to_vec(),
+            text: None,
+            after: Vec::new(),
+            note: None,
+            group: None,
+            key: String::new(),
+            sites: [0, 1, 2, 3],
+            conn: [None, None],
+        }
+    }
+    /// A picture: `pib` is its place in the workbook's picture store.
+    pub fn picture(pib: u32, id: u16, place: Place) -> Object {
+        let mut o = Object::new(75, 8, id, place);
+        o.props = Props::of(&[(0x4104, pib), (0x00BF, 0x0001_0000), (0x03BF, 0x0008_0000)]);
+        // Its clipboard format (unspecified) and flags.
+        o.data = picture_data(1, None);
+        o
+    }
+    pub fn chart(records: Vec<u8>, id: u16, place: Place) -> Object {
+        let mut o = Object::new(201, 5, id, place);
+        o.props = Props::of(&[
+            (0x007F, 0x0104_0104), // no rotation, locked against grouping
+            (0x00BF, 0x0008_0008),
+            (0x0181, 0x0800_004E),
+            (0x0183, 0x0800_004D),
+            (0x01BF, 0x0011_0010),
+            (0x01C0, 0x0800_004D),
+            (0x01FF, 0x0008_0008),
+            (0x023F, 0x0002_0000),
+            (0x03BF, 0x0008_0000),
+        ]);
+        o.after = records;
+        o
+    }
+    fn note(r: u32, c: u32, note: &Note, id: u16, area: Area) -> Object {
+        let mut o = Object::new(202, 0x19, id, Place::Cells(area, 2));
+        o.grbit = 0x4011;
+        o.props = Props::of(&[
+            (0x0080, 0),
+            (0x008B, 2),
+            (0x00BF, 0x0008_0008),
+            (0x0158, 0),
+            (0x0181, 0x0800_0050),
+            (0x0183, 0x0800_0050),
+            (0x01BF, 0x0010_0010),
+            (0x023F, 0x0003_0003),
+            (0x03BF, 0x0002_0002), // hidden until the cell is pointed at
+        ]);
+        let mut d = Vec::new();
+        w16(&mut d, 0x0D); // note data
+        w16(&mut d, 0x16);
+        d.extend_from_slice(&uid(format!("{r}:{c}:{}", note.text).as_bytes()));
+        w16(&mut d, 0);
+        w32(&mut d, 0);
+        w32(&mut d, 0);
+        o.data = d;
+        o.text = Some(txo(&note.text, &[(0, 0)], 0x0212, 0, 0, None));
+        o.note = Some((r as u16, c as u16, note.author.clone()));
+        o
+    }
+    /// How many shapes it is.
+    pub fn count(&self) -> usize {
+        1 + self.group.as_ref().map_or(0, |g| g.1.iter().map(Object::count).sum())
+    }
+}
+
+/// The OBJ sub-records of a picture; `source` (tokens) is the range a linked picture shows.
+pub(crate) fn picture_data(flags: u16, source: Option<&[u8]>) -> Vec<u8> {
+    let mut d = Vec::new();
+    for v in [0x07, 2, 0xFFFF, 0x08, 2, flags] {
+        w16(&mut d, v);
+    }
+    if let Some(t) = source {
+        let f = obj_formula(t);
+        w16(&mut d, 0x09);
+        w16(&mut d, f.len() as u16);
+        d.extend_from_slice(&f);
+    }
+    d.extend_from_slice(&OBJ_END);
+    d
+}
+
+/// A formula in an OBJ or TXO record: its size, then the tokens, filled up to an even length.
+pub(crate) fn obj_formula(tokens: &[u8]) -> Vec<u8> {
+    let mut d = Vec::new();
+    w16(&mut d, (6 + tokens.len()).next_multiple_of(2) as u16);
+    w16(&mut d, tokens.len() as u16);
+    w32(&mut d, 0);
+    d.extend_from_slice(tokens);
+    if d.len() % 2 == 1 {
+        d.push(0);
+    }
+    d
+}
+
+#[derive(Default)]
 pub(crate) struct Plan {
     /// The pictures of the whole workbook, in store order.
     pics: Vec<Pic>,
-    /// Per sheet, its shapes.
-    sheets: Vec<Vec<Shape>>,
-}
-
-fn picture_of(src: &str) -> Option<Pic> {
-    let head = src.get(..40).unwrap_or(src).to_ascii_lowercase();
-    let png = if head.starts_with("data:image/png") {
-        true
-    } else if head.starts_with("data:image/jpeg") || head.starts_with("data:image/jpg") {
-        false
-    } else {
-        return None;
-    };
-    let data = unb64(src).ok()?;
-    (!data.is_empty()).then_some(Pic { png, data })
+    /// Per sheet, its objects.
+    sheets: Vec<Vec<Object>>,
 }
 
 /// Shapes beyond this many per sheet are left out (the shape ids of a drawing stay in a few clusters).
 const MAX_SHAPES: usize = 8000;
 
-/// The shapes of every sheet; `charts` says how each chart of each sheet is written.
-pub(crate) fn plan(doc: &Doc, charts: &[Vec<ChartForm>]) -> Plan {
-    let mut pics = Vec::new();
-    let mut sheets = Vec::new();
-    for (si, sheet) in doc.sheets.iter().enumerate() {
-        let mut shapes = Vec::new();
-        let mut add_picture = |shapes: &mut Vec<Shape>, src: &str, area: Area| {
-            if let Some(p) = picture_of(src) {
-                pics.push(p);
-                shapes.push(Shape::Picture { pib: pics.len() as u32, area });
-            }
+impl Plan {
+    /// Puts a PNG or JPEG data URL into the picture store; gives its 1-based place. The same picture is kept once.
+    pub fn picture(&mut self, src: &str) -> Option<u32> {
+        let head = src.get(..40).unwrap_or(src).to_ascii_lowercase();
+        let png = if head.starts_with("data:image/png") {
+            true
+        } else if head.starts_with("data:image/jpeg") || head.starts_with("data:image/jpg") {
+            false
+        } else {
+            return None;
         };
-        for img in &sheet.images {
-            add_picture(&mut shapes, &img.src, Area { x: img.x, y: img.y, w: img.w, h: img.h });
+        let data = unb64(src).ok().filter(|d| !d.is_empty())?;
+        if let Some(i) = self.pics.iter().position(|p| p.data == data) {
+            return Some(i as u32 + 1);
         }
-        for (chart, form) in sheet.charts.iter().zip(charts.get(si).map_or(&[][..], |v| v)) {
-            let area = Area { x: chart.x, y: chart.y, w: chart.w, h: chart.h };
-            match form {
-                ChartForm::Records(r) => shapes.push(Shape::Chart { records: r.clone(), area }),
-                ChartForm::Picture(src) => add_picture(&mut shapes, src, area),
-                ChartForm::Nothing => {}
-            }
-        }
+        self.pics.push(Pic { png, data });
+        Some(self.pics.len() as u32)
+    }
+
+    /// Adds the next sheet: its objects, then the notes of its cells.
+    pub fn sheet(&mut self, sheet: &Sheet, mut objects: Vec<Object>, mut next_id: u16) {
+        let mut left = MAX_SHAPES;
+        objects.retain(|o| {
+            let n = o.count();
+            let fits = n <= left;
+            left -= if fits { n } else { 0 };
+            fits
+        });
         for (&(r, c), cell) in &sheet.cells {
             let Some(note) = &cell.note else { continue };
-            if r >= XLS_ROWS || c >= XLS_COLS {
+            if r >= XLS_ROWS || c >= XLS_COLS || left == 0 {
                 continue;
             }
+            left -= 1;
             // The box stands right of the cell, a little above it, like the spreadsheet programs put it.
             let x = col_left(sheet, c + 1) + 15.0;
             let y = (row_top(sheet, r) - 10.0).max(0.0);
-            shapes.push(Shape::Note { r, c, note: note.clone(), area: Area { x, y, w: 144.0, h: 79.0 } });
+            objects.push(Object::note(r, c, note, next_id, Area { x, y, w: 144.0, h: 79.0 }));
+            next_id = next_id.wrapping_add(1);
         }
-        shapes.truncate(MAX_SHAPES);
-        sheets.push(shapes);
+        self.sheets.push(objects);
     }
-    Plan { pics, sheets }
 }
 
 fn col_left(sheet: &Sheet, c: u32) -> f64 {
@@ -176,40 +355,30 @@ fn row_top(sheet: &Sheet, r: u32) -> f64 {
     explicit + (r as f64 - count) * sheet.default_row_height
 }
 
-/// The cell and the offset in it (col offset in 1/1024 of the column, row offset in 1/256 of the row) at px (x, y).
-fn anchor_point(sheet: &Sheet, x: f64, y: f64) -> (u16, u16, u16, u16) {
-    let mut c = 0u32;
-    let mut left = 0.0;
-    while c < XLS_COLS - 1 && left + sheet.col_width(c) <= x {
-        left += sheet.col_width(c);
-        c += 1;
-    }
-    let cw = sheet.col_width(c).max(1.0);
-    let dx = (((x - left) / cw) * 1024.0).round().clamp(0.0, 1023.0) as u16;
-    let mut r = 0u32;
-    let mut top = 0.0;
-    while r < XLS_ROWS - 1 && top + sheet.row_height(r) <= y {
-        top += sheet.row_height(r);
-        r += 1;
-    }
-    let rh = sheet.row_height(r).max(1.0);
-    let dy = (((y - top) / rh) * 256.0).round().clamp(0.0, 255.0) as u16;
-    (c as u16, dx, r as u16, dy)
+/// The cell and the offset in it (column offset in 1/1024 of the column, row offset in 1/256 of the row) at px (x, y).
+fn anchor_point(grid: &Grid, x: f64, y: f64) -> [u16; 4] {
+    let at = |axis: &Axis, px: f64, last: u32, parts: f64| {
+        let (mut i, mut off) = axis.locate(px.max(0.0));
+        if i > last {
+            (i, off) = (last, f64::MAX);
+        }
+        (i as u16, (off / axis.size(i).max(1.0) * parts).round().clamp(0.0, parts - 1.0) as u16)
+    };
+    let ((c, dx), (r, dy)) = (at(grid.cols(), x, XLS_COLS - 1, 1024.0), at(grid.rows(), y, XLS_ROWS - 1, 256.0));
+    [c, dx, r, dy]
 }
 
-fn client_anchor(out: &mut Vec<u8>, sheet: &Sheet, a: Area) {
-    let (c1, dx1, r1, dy1) = anchor_point(sheet, a.x.max(0.0), a.y.max(0.0));
-    let (c2, dx2, r2, dy2) = anchor_point(sheet, (a.x + a.w.max(1.0)).max(0.0), (a.y + a.h.max(1.0)).max(0.0));
+fn client_anchor(out: &mut Vec<u8>, grid: &Grid, a: &Area, hold: u16) {
     art(out, 0, 0, 0xF010, 18);
-    w16(out, 2); // moves with the cells, keeps its size
-    for v in [c1, dx1, r1, dy1, c2, dx2, r2, dy2] {
+    w16(out, hold);
+    for v in anchor_point(grid, a.x, a.y).into_iter().chain(anchor_point(grid, a.x + a.w.max(0.0), a.y + a.h.max(0.0))) {
         w16(out, v);
     }
 }
 
 // ───────────────────────── writing
 
-/// The shape ids of drawing `dg` (1-based): one cluster of 1024 per 1024 shapes, numbered after the earlier drawings.
+/// The shape ids of the drawings: clusters of 1024, numbered after the earlier drawings.
 struct Ids {
     /// (drawing id, first shape id, shape count with the group shape).
     drawings: Vec<(u32, u32, u32)>,
@@ -219,12 +388,12 @@ fn ids(plan: &Plan) -> Ids {
     let mut drawings = Vec::new();
     let mut cluster = 1u32;
     let mut dg = 0u32;
-    for shapes in &plan.sheets {
-        if shapes.is_empty() {
+    for objects in &plan.sheets {
+        if objects.is_empty() {
             continue;
         }
         dg += 1;
-        let count = shapes.len() as u32 + 1;
+        let count = objects.iter().map(Object::count).sum::<usize>() as u32 + 1;
         drawings.push((dg, cluster * 1024, count));
         cluster += count.div_ceil(1024);
     }
@@ -319,195 +488,194 @@ pub(crate) fn globals(plan: &Plan) -> Vec<u8> {
     out
 }
 
-fn fopt(props: &[(u16, u32)]) -> Vec<u8> {
-    let mut out = Vec::new();
-    art(&mut out, 3, props.len() as u16, 0xF00B, props.len() * 6);
-    for (id, v) in props {
-        w16(&mut out, *id);
-        w32(&mut out, *v);
+/// Drawing records with the places where other records come between them: (offset, records).
+#[derive(Default)]
+struct Art {
+    bytes: Vec<u8>,
+    cuts: Vec<(usize, Vec<u8>)>,
+}
+
+impl Art {
+    /// What is inside becomes a container record.
+    fn wrapped(self, kind: u16, inst: u16) -> Art {
+        let mut out = Art::default();
+        art(&mut out.bytes, 0xF, inst, kind, self.bytes.len());
+        out.add(self);
+        out
     }
-    out
+    fn add(&mut self, other: Art) {
+        let at = self.bytes.len();
+        self.bytes.extend_from_slice(&other.bytes);
+        self.cuts.extend(other.cuts.into_iter().map(|(i, r)| (at + i, r)));
+    }
+}
+
+/// What is given out while the objects of a sheet are written.
+struct Out<'a> {
+    grid: Grid,
+    next: u32,
+    ids: HashMap<&'a str, (u32, [u32; 4])>,
+    /// Connectors: shape id and what is at its ends.
+    conns: Vec<(u32, &'a [Option<(String, u32)>; 2])>,
+    notes: Vec<u8>,
+}
+
+fn group_units(out: &mut Vec<u8>, units: &[i32; 4]) {
+    art(out, 1, 0, 0xF009, 16);
+    for v in units {
+        w32(out, *v as u32);
+    }
+}
+
+/// An object's shape (a group with everything in it).
+fn object<'a>(o: &'a Object, cx: &mut Out<'a>) -> Art {
+    let spid = cx.next;
+    cx.next += 1;
+    if !o.key.is_empty() {
+        cx.ids.insert(&o.key, (spid, o.sites));
+    }
+    if o.conn.iter().any(Option::is_some) {
+        cx.conns.push((spid, &o.conn));
+    }
+    let mut sp = Art::default();
+    let b = &mut sp.bytes;
+    if let Some((units, _)) = &o.group {
+        group_units(b, units);
+    }
+    art(b, 2, o.spt, 0xF00A, 8);
+    w32(b, spid);
+    w32(b, o.flags | 0x200 | if o.group.is_some() { 1 } else { 0x800 } | if matches!(o.place, Place::Group(_)) { 2 } else { 0 });
+    o.props.write(b);
+    match &o.place {
+        Place::Cells(area, hold) => client_anchor(b, &cx.grid, area, *hold),
+        Place::Group(at) => {
+            art(b, 0, 0, 0xF00F, 16);
+            for v in at {
+                w32(b, *v as u32);
+            }
+        }
+    }
+    art(b, 0, 0, 0xF011, 0);
+    let mut obj = Vec::new();
+    for v in [0x15, 0x12, o.ot, o.id, o.grbit] {
+        w16(&mut obj, v);
+    }
+    obj.extend_from_slice(&[0; 12]);
+    obj.extend_from_slice(&o.data);
+    let mut records = Vec::new();
+    rec(&mut records, OBJ, &obj);
+    records.extend_from_slice(&o.after);
+    sp.cuts.push((sp.bytes.len(), records));
+    if let Some(t) = &o.text {
+        art(&mut sp.bytes, 0, 0, 0xF00D, 0);
+        sp.cuts.push((sp.bytes.len(), t.clone()));
+    }
+    if let Some((r, c, author)) = &o.note {
+        let mut d = Vec::new();
+        for v in [*r, *c, 0, o.id] {
+            w16(&mut d, v);
+        }
+        let author: Vec<u16> = author.encode_utf16().take(255).collect();
+        w16(&mut d, author.len() as u16);
+        d.push(1);
+        for u in author {
+            w16(&mut d, u);
+        }
+        d.push(0);
+        rec(&mut cx.notes, NOTE, &d);
+    }
+    let sp = sp.wrapped(0xF004, 0);
+    let Some((_, inside)) = &o.group else { return sp };
+    let mut all = sp;
+    for c in inside {
+        all.add(object(c, cx));
+    }
+    all.wrapped(0xF003, 0)
 }
 
 /// The drawing and note records of sheet `si`.
 pub(crate) fn sheet_objects(doc: &Doc, si: usize, plan: &Plan) -> SheetObjects {
-    let ids = ids(plan);
-    let mut objects = SheetObjects::default();
-    let Some(shapes) = plan.sheets.get(si).filter(|s| !s.is_empty()) else { return objects };
-    let sheet = &doc.sheets[si];
+    let Some(objects) = plan.sheets.get(si).filter(|s| !s.is_empty()) else { return SheetObjects::default() };
     let dg_index = plan.sheets[..si].iter().filter(|s| !s.is_empty()).count();
-    let (dg, first, count) = ids.drawings[dg_index];
-    // Each shape: the part of the stream before its OBJ, and (for notes) the text box part after it.
-    struct Part {
-        main: Vec<u8>,
-        textbox: bool,
+    let (dg, first, count) = ids(plan).drawings[dg_index];
+    let mut cx = Out { grid: Grid::of(&doc.sheets[si]), next: first + 1, ids: HashMap::new(), conns: Vec::new(), notes: Vec::new() };
+    // The sheet's own group with everything in it.
+    let mut own = Art::default();
+    group_units(&mut own.bytes, &[0; 4]);
+    art(&mut own.bytes, 2, 0, 0xF00A, 8);
+    w32(&mut own.bytes, first);
+    w32(&mut own.bytes, 0x0005);
+    let mut all = own.wrapped(0xF004, 0);
+    for o in objects {
+        all.add(object(o, &mut cx));
     }
-    let mut parts = Vec::new();
-    for (k, shape) in shapes.iter().enumerate() {
-        let spid = first + 1 + k as u32;
-        let mut body = Vec::new();
-        let textbox;
-        match shape {
-            Shape::Picture { pib, area } => {
-                textbox = false;
-                art(&mut body, 2, 75, 0xF00A, 8);
-                w32(&mut body, spid);
-                w32(&mut body, 0x0A00);
-                body.extend_from_slice(&fopt(&[(0x4104, *pib), (0x00BF, 0x0001_0000), (0x03BF, 0x0008_0000)]));
-                client_anchor(&mut body, sheet, *area);
-            }
-            Shape::Chart { area, .. } => {
-                textbox = false;
-                art(&mut body, 2, 201, 0xF00A, 8);
-                w32(&mut body, spid);
-                w32(&mut body, 0x0A00);
-                body.extend_from_slice(&fopt(&[
-                    (0x007F, 0x0104_0104), // no rotation, locked against grouping
-                    (0x00BF, 0x0008_0008),
-                    (0x0181, 0x0800_004E),
-                    (0x0183, 0x0800_004D),
-                    (0x01BF, 0x0011_0010),
-                    (0x01C0, 0x0800_004D),
-                    (0x01FF, 0x0008_0008),
-                    (0x023F, 0x0002_0000),
-                    (0x03BF, 0x0008_0000),
-                ]));
-                client_anchor(&mut body, sheet, *area);
-            }
-            Shape::Note { area, .. } => {
-                textbox = true;
-                art(&mut body, 2, 202, 0xF00A, 8);
-                w32(&mut body, spid);
-                w32(&mut body, 0x0A00);
-                body.extend_from_slice(&fopt(&[
-                    (0x0080, 0),
-                    (0x008B, 2),
-                    (0x00BF, 0x0008_0008),
-                    (0x0158, 0),
-                    (0x0181, 0x0800_0050),
-                    (0x0183, 0x0800_0050),
-                    (0x01BF, 0x0010_0010),
-                    (0x023F, 0x0003_0003),
-                    (0x03BF, 0x0002_0002), // hidden until the cell is pointed at
-                ]));
-                client_anchor(&mut body, sheet, *area);
-            }
+    let mut dgc = Art::default();
+    art(&mut dgc.bytes, 0, dg as u16, 0xF008, 8);
+    w32(&mut dgc.bytes, count);
+    w32(&mut dgc.bytes, first + count - 1);
+    dgc.add(all.wrapped(0xF003, 0));
+    // What the connectors hold on to.
+    let mut rules = Art::default();
+    let mut n = 0u16;
+    for (spid, ends) in &cx.conns {
+        let end = |e: &Option<(String, u32)>| e.as_ref().and_then(|(id, side)| cx.ids.get(id.as_str()).map(|s| (s.0, s.1[*side as usize & 3])));
+        let (a, b) = (end(&ends[0]), end(&ends[1]));
+        if a.is_none() && b.is_none() {
+            continue;
         }
-        art(&mut body, 0, 0, 0xF011, 0);
-        let sp_len = body.len() + if textbox { 8 } else { 0 };
-        let mut main = Vec::new();
-        art(&mut main, 0xF, 0, 0xF004, sp_len);
-        main.extend_from_slice(&body);
-        parts.push(Part { main, textbox });
-    }
-    // The group shape and the containers around everything.
-    let mut group = Vec::new();
-    let mut gbody = Vec::new();
-    art(&mut gbody, 1, 0, 0xF009, 16);
-    gbody.extend_from_slice(&[0; 16]);
-    art(&mut gbody, 2, 0, 0xF00A, 8);
-    w32(&mut gbody, first);
-    w32(&mut gbody, 0x0005);
-    art(&mut group, 0xF, 0, 0xF004, gbody.len());
-    group.extend_from_slice(&gbody);
-    let spgr_len = group.len() + parts.iter().map(|p| p.main.len() + if p.textbox { 8 } else { 0 }).sum::<usize>();
-    let mut head = Vec::new();
-    art(&mut head, 0xF, 0, 0xF002, 16 + 8 + spgr_len);
-    art(&mut head, 0, dg as u16, 0xF008, 8);
-    w32(&mut head, count);
-    w32(&mut head, first + count - 1);
-    art(&mut head, 0xF, 0, 0xF003, spgr_len);
-    head.extend_from_slice(&group);
-    let out = &mut objects.drawing;
-    for (k, (shape, part)) in shapes.iter().zip(parts).enumerate() {
-        let obj_id = (k + 1) as u16;
-        let mut data = if k == 0 { std::mem::take(&mut head) } else { Vec::new() };
-        data.extend_from_slice(&part.main);
-        rec(out, MSODRAWING, &data);
-        let mut obj = Vec::new();
-        match shape {
-            Shape::Picture { .. } => {
-                w16(&mut obj, 0x15);
-                w16(&mut obj, 0x12);
-                w16(&mut obj, 8);
-                w16(&mut obj, obj_id);
-                w16(&mut obj, 0x6011);
-                obj.extend_from_slice(&[0; 12]);
-                w16(&mut obj, 0x07); // clipboard format: unspecified
-                w16(&mut obj, 2);
-                w16(&mut obj, 0xFFFF);
-                w16(&mut obj, 0x08); // picture flags: automatic
-                w16(&mut obj, 2);
-                w16(&mut obj, 0x0001);
-                w32(&mut obj, 0);
-                rec(out, OBJ, &obj);
-            }
-            Shape::Chart { records, .. } => {
-                w16(&mut obj, 0x15);
-                w16(&mut obj, 0x12);
-                w16(&mut obj, 5);
-                w16(&mut obj, obj_id);
-                w16(&mut obj, 0x6011);
-                obj.extend_from_slice(&[0; 12]);
-                w32(&mut obj, 0);
-                rec(out, OBJ, &obj);
-                out.extend_from_slice(records);
-            }
-            Shape::Note { r, c, note, .. } => {
-                w16(&mut obj, 0x15);
-                w16(&mut obj, 0x12);
-                w16(&mut obj, 0x19);
-                w16(&mut obj, obj_id);
-                w16(&mut obj, 0x4011);
-                obj.extend_from_slice(&[0; 12]);
-                w16(&mut obj, 0x0D); // note data
-                w16(&mut obj, 0x16);
-                obj.extend_from_slice(&uid(format!("{r}:{c}:{}", note.text).as_bytes()));
-                w16(&mut obj, 0);
-                w32(&mut obj, 0);
-                w32(&mut obj, 0);
-                rec(out, OBJ, &obj);
-                // The text box part of the shape, then the text.
-                let mut tb = Vec::new();
-                art(&mut tb, 0, 0, 0xF00D, 0);
-                rec(out, MSODRAWING, &tb);
-                write_txo(out, &note.text);
-                // NOTE record.
-                let n = &mut objects.notes;
-                let mut d = Vec::new();
-                w16(&mut d, *r as u16);
-                w16(&mut d, *c as u16);
-                w16(&mut d, 0);
-                w16(&mut d, obj_id);
-                let author: Vec<u16> = note.author.encode_utf16().take(255).collect();
-                w16(&mut d, author.len() as u16);
-                d.push(1);
-                for u in &author {
-                    w16(&mut d, *u);
-                }
-                d.push(0);
-                rec(n, NOTE, &d);
-            }
+        n += 1;
+        art(&mut rules.bytes, 1, 0, 0xF012, 24);
+        for v in [n as u32 * 2, a.map_or(0, |x| x.0), b.map_or(0, |x| x.0), *spid, a.map_or(u32::MAX, |x| x.1), b.map_or(u32::MAX, |x| x.1)] {
+            w32(&mut rules.bytes, v);
         }
     }
-    objects
+    if n > 0 {
+        dgc.add(rules.wrapped(0xF005, n));
+    }
+    let Art { bytes, cuts } = dgc.wrapped(0xF002, 0);
+    let mut drawing = Vec::new();
+    let mut at = 0;
+    for (to, records) in cuts {
+        rec(&mut drawing, MSODRAWING, &bytes[at..to]);
+        drawing.extend_from_slice(&records);
+        at = to;
+    }
+    if at < bytes.len() {
+        rec(&mut drawing, MSODRAWING, &bytes[at..]);
+    }
+    SheetObjects { drawing, notes: cx.notes }
 }
 
-/// A TXO record and its text and formatting runs in CONTINUE records.
-fn write_txo(out: &mut Vec<u8>, text: &str) {
+/// A TXO record with its text and formatting runs (from which character on, font) in CONTINUE records. `look` holds
+/// the alignment flags, `turn` the direction of the text, `empty` the font when there is none; `link` are the tokens
+/// of the cell the text comes from.
+pub(crate) fn txo(text: &str, runs: &[(usize, u16)], look: u16, turn: u16, empty: u16, link: Option<&[u8]>) -> Vec<u8> {
     let units: Vec<u16> = text.replace("\r\n", "\n").encode_utf16().take(32767).collect();
+    let mut f = Vec::new();
+    if !units.is_empty() {
+        for &(ich, font) in runs.iter().filter(|r| r.0 < units.len()).take(1020) {
+            w16(&mut f, ich as u16);
+            w16(&mut f, font);
+            w32(&mut f, 0);
+        }
+        w16(&mut f, units.len() as u16);
+        f.extend_from_slice(&[0; 6]);
+    }
     let mut d = Vec::new();
-    w16(&mut d, 0x0212); // left, top, locked text
-    w16(&mut d, 0);
+    w16(&mut d, look);
+    w16(&mut d, turn);
     d.extend_from_slice(&[0; 6]);
     w16(&mut d, units.len() as u16);
-    w16(&mut d, if units.is_empty() { 0 } else { 16 });
-    w32(&mut d, 0);
-    w16(out, TXO);
-    w16(out, d.len() as u16);
-    out.extend_from_slice(&d);
+    w16(&mut d, f.len() as u16);
+    w16(&mut d, empty);
+    match link {
+        Some(t) => d.extend_from_slice(&obj_formula(t)),
+        None => w16(&mut d, 0),
+    }
+    let mut out = Vec::new();
+    rec(&mut out, TXO, &d);
     if units.is_empty() {
-        return;
+        return out;
     }
     // Each text CONTINUE starts with its own flag byte: 1 = 16-bit characters.
     for chunk in units.chunks((MAX_REC - 1) / 2) {
@@ -515,19 +683,10 @@ fn write_txo(out: &mut Vec<u8>, text: &str) {
         for u in chunk {
             w16(&mut c, *u);
         }
-        w16(out, CONTINUE);
-        w16(out, c.len() as u16);
-        out.extend_from_slice(&c);
+        rec(&mut out, CONTINUE, &c);
     }
-    let mut runs = Vec::new();
-    for ich in [0u16, units.len() as u16] {
-        w16(&mut runs, ich);
-        w16(&mut runs, 0);
-        w32(&mut runs, 0);
-    }
-    w16(out, CONTINUE);
-    w16(out, runs.len() as u16);
-    out.extend_from_slice(&runs);
+    rec(&mut out, CONTINUE, &f);
+    out
 }
 
 // ───────────────────────── reading
@@ -540,7 +699,7 @@ pub(crate) struct Blip {
 }
 
 /// Walks the Office Drawing records of `b`, calling `f(kind, inst, body)` for each atom (containers are entered).
-fn walk(b: &[u8], f: &mut dyn FnMut(u16, u16, &[u8])) {
+pub(crate) fn walk(b: &[u8], f: &mut dyn FnMut(u16, u16, &[u8])) {
     let mut i = 0;
     while i + 8 <= b.len() {
         let vi = u16_at(b, i);
@@ -598,159 +757,11 @@ pub(crate) fn read_blips(globals: &[Rec]) -> Vec<Blip> {
     out
 }
 
-/// One shape of a sheet drawing as read.
-#[derive(Default)]
-struct ReadShape {
-    group: bool,
-    /// Has an OBJ record.
-    client: bool,
-    pib: u32,
-    anchor: Option<[u16; 8]>,
-}
-
-fn anchor_px(sheet: &Sheet, a: [u16; 8]) -> (f64, f64, f64, f64) {
-    let x_of = |c: u16, dx: u16| col_left(sheet, c as u32) + sheet.col_width(c as u32) * (dx.min(1024) as f64 / 1024.0);
-    let y_of = |r: u16, dy: u16| row_top(sheet, r as u32) + sheet.row_height(r as u32) * (dy.min(256) as f64 / 256.0);
-    let (x1, y1, x2, y2) = (x_of(a[0], a[1]), y_of(a[2], a[3]), x_of(a[4], a[5]), y_of(a[6], a[7]));
-    (x1.round(), y1.round(), (x2 - x1).max(1.0).round(), (y2 - y1).max(1.0).round())
-}
-
-/// Reads the pictures and notes of a sheet into `sheet`; gives the charts back: their place in px and the records
-/// of their substreams. `recs` are the sheet's records between its BOF and its EOF.
-pub(crate) fn read_sheet_objects<'a, 'r>(recs: &'r [Rec<'a>], blips: &[Blip], sheet: &mut Sheet) -> Vec<([f64; 4], &'r [Rec<'a>])> {
-    let mut stream = Vec::new();
-    let mut texts: std::collections::HashMap<u16, String> = std::collections::HashMap::new();
-    let mut notes: Vec<(u32, u32, u16, String)> = Vec::new();
-    let mut last_obj: Option<u16> = None;
-    // The OBJ records in order: whether each is a chart, and the records of the chart.
-    let mut objects: Vec<(bool, Option<&'r [Rec<'a>]>)> = Vec::new();
-    let mut k = 0;
-    while k < recs.len() {
-        let (_, t, d) = recs[k];
-        k += 1;
-        match t {
-            0x0809 => {
-                // A chart in the sheet has its own records up to its EOF.
-                let start = k;
-                while k < recs.len() && recs[k].1 != 0x000A {
-                    k += 1;
-                }
-                if let Some(o) = objects.last_mut().filter(|o| o.0 && o.1.is_none()) {
-                    o.1 = Some(&recs[start..k]);
-                }
-                k += 1;
-            }
-            MSODRAWING => {
-                stream.extend_from_slice(d);
-                while k < recs.len() && recs[k].1 == CONTINUE {
-                    stream.extend_from_slice(recs[k].2);
-                    k += 1;
-                }
-            }
-            OBJ => {
-                // The first sub-record is the common data: type, then id.
-                last_obj = (u16_at(d, 0) == 0x15).then(|| u16_at(d, 6));
-                objects.push((u16_at(d, 0) == 0x15 && u16_at(d, 4) == 5, None));
-            }
-            TXO => {
-                let cch = u16_at(d, 10) as usize;
-                let mut units: Vec<u16> = Vec::with_capacity(cch);
-                while units.len() < cch && k < recs.len() && recs[k].1 == CONTINUE {
-                    let c = recs[k].2;
-                    k += 1;
-                    let Some((&flag, rest)) = c.split_first() else { continue };
-                    if flag & 1 != 0 {
-                        units.extend(rest.chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])));
-                    } else {
-                        units.extend(rest.iter().map(|&b| b as u16));
-                    }
-                }
-                units.truncate(cch);
-                // The formatting runs.
-                while k < recs.len() && recs[k].1 == CONTINUE {
-                    k += 1;
-                }
-                if let Some(id) = last_obj {
-                    texts.insert(id, String::from_utf16_lossy(&units).replace('\r', ""));
-                }
-            }
-            NOTE => {
-                let (r, c, id) = (u16_at(d, 0) as u32, u16_at(d, 2) as u32, u16_at(d, 6));
-                let n = u16_at(d, 8) as usize;
-                let author = if d.get(10).copied().unwrap_or(0) & 1 != 0 {
-                    let units: Vec<u16> = d.get(11..11 + n * 2).unwrap_or(&[]).chunks_exact(2).map(|p| u16::from_le_bytes([p[0], p[1]])).collect();
-                    String::from_utf16_lossy(&units)
-                } else {
-                    d.get(11..11 + n).unwrap_or(&[]).iter().map(|&b| b as char).collect()
-                };
-                notes.push((r, c, id, author));
-            }
-            _ => {}
-        }
-    }
-    // Pictures: every shape with a picture reference and an anchor.
-    let mut shapes: Vec<ReadShape> = Vec::new();
-    walk(&stream, &mut |kind, _inst, body| match kind {
-        0xF004 => shapes.push(ReadShape::default()),
-        0xF00A => {
-            if let Some(s) = shapes.last_mut() {
-                s.group = u32_at(body, 4) & 0x1 != 0;
-            }
-        }
-        0xF00B => {
-            if let Some(s) = shapes.last_mut() {
-                for p in body.chunks_exact(6) {
-                    if u16_at(p, 0) & 0x3FFF == 0x0104 {
-                        s.pib = u32_at(p, 2);
-                    }
-                }
-            }
-        }
-        0xF011 => {
-            if let Some(s) = shapes.last_mut() {
-                s.client = true;
-            }
-        }
-        0xF010 if body.len() >= 18 => {
-            if let Some(s) = shapes.last_mut() {
-                let mut a = [0u16; 8];
-                for (i, v) in a.iter_mut().enumerate() {
-                    *v = u16_at(body, 2 + i * 2);
-                }
-                s.anchor = Some(a);
-            }
-        }
-        _ => {}
-    });
-    let mut n = sheet.images.len();
-    let mut objects = objects.into_iter();
-    let mut charts = Vec::new();
-    for s in shapes {
-        let object = if s.client { objects.next() } else { None };
-        if let (Some((true, Some(recs))), Some(a)) = (object, s.anchor) {
-            let (x, y, w, h) = anchor_px(sheet, a);
-            charts.push(([x, y, w, h], recs));
-            continue;
-        }
-        let (Some(a), false) = (s.anchor, s.group) else { continue };
-        let Some(blip) = (s.pib as usize).checked_sub(1).and_then(|i| blips.get(i)) else { continue };
-        if blip.mime.is_empty() {
-            continue;
-        }
-        let (x, y, w, h) = anchor_px(sheet, a);
-        n += 1;
-        sheet.images.push(Image { id: format!("i{n}"), x, y, w, h, src: format!("data:{};base64,{}", blip.mime, b64(&blip.data)), extra: Default::default() });
-    }
-    for (r, c, id, author) in notes {
-        let text = texts.get(&id).cloned().unwrap_or_default();
-        sheet.cell_mut(r, c).note = Some(Note { author, text });
-    }
-    charts
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::model::Image;
+    use crate::util::b64;
     use crate::workbook::Workbook;
     use std::sync::Arc;
 
@@ -831,35 +842,8 @@ mod tests {
         wb
     }
 
-    fn read_back(bytes: &[u8]) -> Vec<Sheet> {
-        let stream = crate::io::xls_lite::cfb_stream(bytes, &["Workbook", "Book"]).unwrap();
-        let recs = crate::io::xls_lite::records(&stream);
-        let eof = recs.iter().position(|r| r.1 == 0x000A).unwrap();
-        let blips = read_blips(&recs[..=eof]);
-        let mut out = Vec::new();
-        let mut i = eof + 1;
-        while i < recs.len() {
-            assert_eq!(recs[i].1, 0x0809);
-            let start = i + 1;
-            let mut depth = 0;
-            loop {
-                i += 1;
-                match recs[i].1 {
-                    0x0809 => depth += 1,
-                    0x000A if depth == 0 => break,
-                    0x000A => depth -= 1,
-                    _ => {}
-                }
-            }
-            let mut sheet = Sheet::new("x");
-            if out.is_empty() {
-                sheet.col_widths.insert(1, 120.0);
-            }
-            read_sheet_objects(&recs[start..i], &blips, &mut sheet);
-            out.push(sheet);
-            i += 1;
-        }
-        out
+    fn read_back(bytes: &[u8]) -> Vec<Arc<Sheet>> {
+        crate::io::xls_read::read_plain(bytes).unwrap().doc.sheets
     }
 
     #[test]
@@ -912,7 +896,8 @@ mod tests {
     #[test]
     fn no_objects_no_records() {
         let wb = Workbook::new("en");
-        let p = plan(&wb.doc, &[]);
+        let mut p = Plan::default();
+        p.sheet(&wb.doc.sheets[0], Vec::new(), 1);
         assert!(globals(&p).is_empty());
         let o = sheet_objects(&wb.doc, 0, &p);
         assert!(o.drawing.is_empty() && o.notes.is_empty());

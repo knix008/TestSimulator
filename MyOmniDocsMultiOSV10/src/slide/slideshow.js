@@ -1,9 +1,14 @@
 // The slide show: full screen, one slide at a time, with transitions and click animations.
+// Tools (showtools.js): laser, pen, highlighter, eraser, hidden pointer, a closer look; touch and pen input.
+// What was written is handed to onInk(Map: slide index → strokes) at the end. Clips play their kept part with
+// captions (clip.js).
 // Keys: → ↓ Space Enter N PageDown next · ← ↑ Backspace P PageUp previous · Home End · number + Enter go to
 // · B black · W white · Esc end. A click goes on, a right click goes back. Links and zooms go to their slides;
 // sound and video play. Options: presenter (notes, the next slide and a timer beside the slide), rehearse
 // (times each slide: onTimings gets them at the end), the presentation's show settings (loop, timings).
 import { slideHtml, fitText } from './render.js';
+import { showTools } from './showtools.js';
+import { wireClips, firstTrack } from './clip.js';
 import { escapeHtml } from '../ui/dom.js';
 
 /** Points along an SVG path (motion paths), `n` + 1 of them. */
@@ -78,7 +83,7 @@ function transitionFrames(tr) {
 }
 
 /** Starts the show at `start`. `labels` holds the on-screen texts. Returns a promise that ends with the show. */
-export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = false, rehearse = false, onTimings } = {}) {
+export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = false, rehearse = false, onTimings, onInk } = {}) {
   const slides = pres.slides.map((s, i) => ({ s, i })).filter(({ s, i }) => !s.hidden || i === start);
   let pos = Math.max(0, slides.findIndex(({ i }) => i === start));
   const settings = pres.show ?? {};
@@ -103,6 +108,17 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = 
   const count = root.querySelector('.show-count');
   const blankEl = root.querySelector('.show-blank');
   root.requestFullscreen?.().catch(() => {});
+
+  // Captions: the track chosen once holds for the whole show (null: the one in the page's language).
+  let track = null;
+  let clips = { tracks: [], redraw() {} };
+  const trackNow = () => track ?? firstTrack(clips.langs ?? [], document.documentElement.lang || 'en');
+  const tools = showTools({
+    root, stage, width: pres.width,
+    slide: () => (stage.querySelector('.show-slide') ? slides[pos]?.i ?? null : null),
+    next: () => next(), prev: () => prev(), blank: (c) => setBlank(blank ? null : c),
+    captions: { list: () => clips.tracks, choice: () => (clips.tracks.length ? trackNow() : -1), choose: (i) => { track = i; clips.redraw(); } },
+  });
 
   const size = () => {
     // The presenter's view leaves room for its side column.
@@ -164,11 +180,12 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = 
     return div;
   };
 
+  const lastSlide = () => [...stage.querySelectorAll('.show-slide')].pop() ?? null;
   const show = async (next, { animate = true, atEnd = false } = {}) => {
     clearTimeout(timer);
     leave();
     const fromEntry = slides[pos];
-    const prevEl = stage.querySelector('.show-slide:last-child');
+    const prevEl = lastSlide();
     pos = Math.max(0, Math.min(slides.length - 1, next));
     const entry = slides[pos];
     const box = size();
@@ -178,6 +195,8 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = 
     step = 0;
     stage.append(el);
     fitText(el);
+    clips = { ...wireClips(el, entry.s.elements, trackNow), langs: (entry.s.elements ?? []).find((x) => x.media?.captions?.length)?.media.captions ?? [] };
+    tools.slideShown();
     count.textContent = `${pos + 1} / ${slides.length}`;
     drawSide();
     const tr = entry.s.transition;
@@ -195,6 +214,7 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = 
       await Promise.all(anims.map((a) => a.finished.catch(() => {})));
     }
     stage.querySelectorAll('.show-slide').forEach((s) => { if (s !== el) s.remove(); });
+    tools.redraw();
     // Clips set to start by themselves do.
     el.querySelectorAll('[data-autoplay]').forEach((m) => { m.play?.()?.catch?.(() => {}); });
     if (atEnd) { while (step < steps(entry.s).length) play(false); }
@@ -206,7 +226,7 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = 
     const entry = slides[pos];
     const list = steps(entry.s);
     if (step >= list.length) return false;
-    const nodes = [...stage.querySelectorAll('.show-slide:last-child [data-anim]')];
+    const nodes = [...(lastSlide()?.querySelectorAll('[data-anim]') ?? [])];
     let delay = 0;
     for (const { index, a } of list[step]) {
       const node = nodes[index];
@@ -282,6 +302,8 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = 
   const showEnd = () => {
     if (stage.querySelector('.show-end')) { end(); return; }
     stage.innerHTML = `<div class="show-end">${escapeHtml(labels.ended ?? 'End of slide show. Click to exit.')}</div>`;
+    tools.emptied();
+    tools.slideShown();
     count.textContent = '';
   };
 
@@ -295,6 +317,8 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = 
     const k = event.key;
     event.preventDefault();
     event.stopPropagation();
+    if (['Control', 'Shift', 'Alt', 'Meta'].includes(k)) return;
+    if (tools.key(event)) return;
     if (/^\d$/.test(k)) { typed += k; return; }
     if (k === 'Enter' && typed) { const n = Number(typed) - 1; typed = ''; const at = slides.findIndex(({ i }) => i === n); if (at >= 0) show(at, { animate: false }); return; }
     typed = '';
@@ -304,7 +328,7 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = 
     else if (k === 'End') show(slides.length - 1, { animate: false });
     else if (k === 'b' || k === 'B' || k === '.') setBlank(blank ? null : '#000');
     else if (k === 'w' || k === 'W' || k === ',') setBlank(blank ? null : '#fff');
-    else if (k === 'Escape') end();
+    else if (k === 'Escape') { if (!tools.back()) end(); }
   };
 
   let resolveEnd;
@@ -320,17 +344,22 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = 
     window.removeEventListener('resize', onResize);
     document.removeEventListener('fullscreenchange', onFullscreen);
     if (document.fullscreenElement) document.exitFullscreen?.().catch(() => {});
+    tools.close();
     root.remove();
+    if (tools.strokes.size && !rehearse) onInk?.(tools.strokes);
     onEnd?.(slides[pos]?.i ?? start);
     resolveEnd(slides[pos]?.i ?? start);
   };
-  const onResize = () => { if (!stage.querySelector('.show-end')) { const played = step; stage.innerHTML = ''; show(pos, { animate: false }); while (step < played) play(false); } };
+  const onResize = () => { if (!stage.querySelector('.show-end')) { const played = step; stage.innerHTML = ''; tools.emptied(); show(pos, { animate: false }); while (step < played) play(false); } };
   const onFullscreen = () => { if (!document.fullscreenElement && root.isConnected && root.dataset.wasFull) end(); else if (document.fullscreenElement) root.dataset.wasFull = '1'; };
 
   root.addEventListener('click', (event) => {
     const button = event.target.closest('[data-show]');
     if (button) { ({ prev, next, end })[button.dataset.show](); return; }
-    if (event.target.closest('.show-side, video, audio')) return;
+    if (event.target.closest('.show-hud, .show-side')) return;
+    if (blank) { setBlank(null); return; }
+    if (tools.takesClick(event)) return;
+    if (event.target.closest('video, audio')) return;
     const link = event.target.closest('.sp-link');
     if (link) { event.preventDefault(); if (!jump(link.dataset.link)) window.open(link.dataset.link, '_blank', 'noopener'); return; }
     // An element that links (an action button, a zoom) acts on its link.
@@ -347,8 +376,8 @@ export function runSlideshow(pres, start = 0, { labels = {}, onEnd, presenter = 
   });
   let pointerTimer = 0;
   root.addEventListener('pointermove', () => { root.classList.add('pointer'); clearTimeout(pointerTimer); pointerTimer = setTimeout(() => root.classList.remove('pointer'), 2000); });
-  root.addEventListener('contextmenu', (event) => { event.preventDefault(); prev(); });
-  root.addEventListener('wheel', (event) => { if (event.deltaY > 0) next(); else prev(); }, { passive: true });
+  root.addEventListener('contextmenu', (event) => { event.preventDefault(); if (!tools.back()) prev(); });
+  root.addEventListener('wheel', (event) => { if (event.target.closest('.show-notes')) return; event.preventDefault(); if (tools.wheel(event)) return; if (event.deltaY > 0) next(); else prev(); }, { passive: false });
   window.addEventListener('keydown', onKey, true);
   window.addEventListener('resize', onResize);
   document.addEventListener('fullscreenchange', onFullscreen);

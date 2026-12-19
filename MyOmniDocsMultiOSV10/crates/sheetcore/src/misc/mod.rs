@@ -200,6 +200,9 @@ pub struct BookMisc {
     /// company, manager.
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
     pub props: BTreeMap<String, String>,
+    /// The name of the workbook's module in a macro project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_name: Option<String>,
 }
 
 impl BookMisc {
@@ -221,6 +224,9 @@ pub struct SheetMisc {
     pub queries: Vec<Query>,
     #[serde(default, rename = "bookMisc", skip_serializing_if = "Option::is_none")]
     pub book: Option<BookMisc>,
+    /// The name of the sheet's module in a macro project.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub code_name: Option<String>,
 }
 
 impl SheetMisc {
@@ -233,7 +239,7 @@ impl SheetMisc {
     /// Reads them back from a sheet's JSON (unknown keys are ignored).
     pub fn from_sheet_json(sj: &Json) -> SheetMisc {
         let mut m = Map::new();
-        for k in ["controls", "threads", "cameras", "queries", "bookMisc"] {
+        for k in ["controls", "threads", "cameras", "queries", "bookMisc", "codeName"] {
             if let Some(v) = sj.get(k) {
                 m.insert(k.into(), v.clone());
             }

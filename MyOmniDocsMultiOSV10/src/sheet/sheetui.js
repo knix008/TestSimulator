@@ -17,6 +17,7 @@ import { pageLayoutPart } from './pagelayout.js';
 import { windowsPart } from './windows.js';
 import { analysisPart, customLists } from './analysis.js';
 import { miscPart } from './misc.js';
+import { shapesPart } from './shapes.js';
 
 export const SHEET_FORMATS = [
   { id: 'xlsx', name: 'Spreadsheet (.xlsx)', key: 'format.xlsx', extensions: ['xlsx'] },
@@ -264,6 +265,9 @@ export function sheetKind(app) {
   Object.assign(commands, ana.commands);
   const misc = miscPart({ app, ed, S, has, C, panelState });
   Object.assign(commands, misc.commands);
+  const shp = shapesPart({ app, ed, S, has, C, panelState });
+  Object.assign(commands, shp.commands);
+  shp.share(commands);
 
   // ───────────────────────── small actions
 
@@ -1001,10 +1005,11 @@ export function sheetKind(app) {
       edit: [
         ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'sh.pasteSpecial', 'sep', 'sh.fillDown', 'sh.fillRight']),
         { label: t('sheet.clear'), icon: 'clear', items: menuItems(['sh.clearAll', 'sh.clearContents', 'sh.clearFormats', 'sh.clearComments']) },
-        ...menuItems(['sep', 'sh.insertCells', 'sh.deleteCells', 'sep', 'selectAll', 'find', 'replace', 'sh.goTo', 'sh.goToSpecial', 'sep', 'settings']),
+        ...menuItems(['sep', 'sh.insertCells', 'sh.deleteCells', 'sep', 'selectAll', 'find', 'replace', 'sh.goTo', 'sh.goToSpecial', 'sep', 'hanja', 'hanjaToHangul', 'sep', 'settings']),
       ],
       insert: [
         ...menuItems(['sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sep', 'sh.insertSheet', 'sep', 'sh.pivot', 'sh.chart', 'sh.pivotChart', 'sh.picture']),
+        ...shp.insertItems(menuItems),
         { label: t('sheet.sparklines'), icon: 'shSparkLine', items: menuItems(['sh.sparkLine', 'sh.sparkColumn', 'sh.sparkWinLoss', 'sep', 'sh.sparkClear']) },
         ...tbl.insertMenu(menuItems),
         ...menuItems(['sep', 'sh.comment', 'sh.link', 'sep', 'sh.insertFunction', 'sh.insertDate', 'sh.insertTime']),
@@ -1019,6 +1024,7 @@ export function sheetKind(app) {
         'sep',
         { label: t('sheet.rowsCols'), icon: 'shRowHeight', items: menuItems(['sh.rowHeight', 'sh.autoFitRows', 'sh.hideRows', 'sh.unhideRows', 'sep', 'sh.colWidth', 'sh.autoFitCols', 'sh.hideCols', 'sh.unhideCols']) },
         { label: t('sheet.sheetMenu'), icon: 'pageRename', items: menuItems(['sh.renameSheet', 'sh.tabColor', 'sh.duplicateSheet', 'sh.moveSheetLeft', 'sh.moveSheetRight', 'sep', 'sh.hideSheet', 'sh.unhideSheet', 'sh.deleteSheet']) },
+        'sep', ...shp.formatItems(menuItems),
         'sep', { label: t('sheet.conditional'), icon: 'shConditional', disabled: !e, run: () => app.run('sh.conditional') },
         ...menuItems(['sh.formatPainter', 'sh.clearFormats']),
         'sep', ...pgl.formatMenu(menuItems),
@@ -1067,6 +1073,7 @@ export function sheetKind(app) {
     items.push(...tbl.cellMenuItems());
     items.push(...aud.cellMenuItems());
     items.push(...misc.cellMenuItems());
+    items.push(...app.menuItems(shp.cellMenuItems()));
     if (sparksIn(e.range).length) items.push('sep', ...app.menuItems(['sh.sparkClear']));
     if (wholeRows || wholeCols) items.push('sep', ...app.menuItems(['sh.group', 'sh.ungroup']));
     const cell = e.cell(e.sel.active.r, e.sel.active.c);
@@ -1136,8 +1143,8 @@ export function sheetKind(app) {
     ['undo', 'redo'],
     ['cut', 'copy', 'paste', 'sh.formatPainter'],
     ['sh.insertFunction', 'sh.autoSum', 'sh.sortAsc', 'sh.sortDesc', 'sh.filter'],
-    ['sh.chart', 'sh.picture', 'sh.comment', 'sh.link'],
-    ['sh.insertRowAbove', 'sh.insertColLeft', 'sh.freeze', 'find'],
+    ['sh.chart', 'sh.picture', 'sh.shape', 'sh.comment', 'sh.link'],
+    ['sh.insertRowAbove', 'sh.insertColLeft', 'sh.freeze', 'find', 'dictation'],
     ['zoom'],
   ];
 
@@ -1172,7 +1179,7 @@ export function sheetKind(app) {
     const e = ed();
     for (const el of host.querySelectorAll('select, input')) el.disabled = !e;
     if (!e) return;
-    const st = e.activeStyle();
+    const st = { ...e.activeStyle(), ...(shp.formatbarState() ?? {}) };
     app.setSelect(host.querySelector('#sh-font'), st.font ?? 'Malgun Gothic');
     const size = host.querySelector('#sh-size');
     if (size && document.activeElement !== size) size.value = String(st.size ?? 11);
@@ -1182,6 +1189,7 @@ export function sheetKind(app) {
   function formatbarChange(el) {
     const e = ed();
     if (!e) return false;
+    if (shp.formatbarChange(el.id, el.value)) return true;
     if (el.id === 'sh-font') { e.styleSelection('font', { font: el.value }); e.focus(); return true; }
     if (el.id === 'sh-size') { const n = parseFloat(el.value); if (n > 0) e.styleSelection('fontSize', { size: Math.min(409, n) }); e.focus(); return true; }
     if (el.id === 'sh-numfmt') {
@@ -1310,8 +1318,9 @@ export function sheetKind(app) {
     } else if (tab === 'object') {
       const obj = e.selectedObject;
       const chart = obj?.kind === 'chart' ? e.sheet.charts.find((c) => c.id === obj.id) : null;
-      const image = obj?.kind === 'image' ? e.sheet.images.find((c) => c.id === obj.id) : null;
-      if (tbl.objectPanel(e, obj)) body = tbl.objectPanel(e, obj);
+      const shape = shp.objectPanel(e);
+      if (shape) body = shape;
+      else if (tbl.objectPanel(e, obj)) body = tbl.objectPanel(e, obj);
       else if (misc.objectPanel(e, obj)) body = misc.objectPanel(e, obj);
       else if (chart) {
         body = [
@@ -1327,13 +1336,7 @@ export function sheetKind(app) {
           ].join('')),
           chx.panelRows(chart).section,
         ].join('');
-      } else if (image) {
-        body = section('picture', t('sheet.picture'), [
-          row('position', 'X', num('objX', image.x, 0, 100000, 1, 'px')), row('position', 'Y', num('objY', image.y, 0, 100000, 1, 'px')),
-          row('resetSize', t('insp.width'), num('objW', image.w, 8, 5000, 1, 'px')), row('resetSize', t('insp.height'), num('objH', image.h, 8, 5000, 1, 'px')),
-          actions([['deleteObject', 'trash', t('action.delete')]]),
-        ].join(''));
-      } else body = `${empty('chartIcon', t('sheet.noObject'))}${buttons([['sh.chart', 'chartIcon', t('sheet.chart')], ['sh.picture', 'picture', t('sheet.picture')]])}`;
+      } else body = shp.emptyPanel();
     } else if (tab === 'review') {
       body = misc.panel(e);
     } else if (tab === 'analysis') {
@@ -1370,7 +1373,7 @@ export function sheetKind(app) {
     let body;
     if (!e) body = bottomEmpty(t('bottom.noDocument'));
     else if (tab === 'problems') body = errors.length ? `<ol class="bottom-list">${errors.slice(0, 500).map((c) => `<li><button class="bottom-item" data-act="cell:${c.sheet}:${c.r}:${c.c}">${icon('error')}<span class="bottom-num">${escapeHtml(e.book.sheets[c.sheet]?.name ?? '')}!${cellName(c.r, c.c)}</span><span class="bottom-text"><b>${escapeHtml(c.d ?? '')}</b> ${escapeHtml(c.i ?? '')}</span></button></li>`).join('')}</ol>` : bottomEmpty(t('sheet.noErrors'));
-    else body = (panelState.found ?? []).length ? `<ol class="bottom-list">${panelState.found.slice(0, 1000).map((c) => `<li><button class="bottom-item" data-act="cell:${c.sheet}:${c.r}:${c.c}">${icon('search')}<span class="bottom-num">${escapeHtml(e.book.sheets[c.sheet]?.name ?? '')}!${cellName(c.r, c.c)}</span><span class="bottom-text">${escapeHtml(e.cell(c.r, c.c, c.sheet)?.d ?? '')}</span></button></li>`).join('')}</ol>` : bottomEmpty(t('sheet.noFound'));
+    else body = (panelState.found ?? []).length ? `<ol class="bottom-list">${panelState.found.slice(0, 1000).map((c) => (c.shape ? `<li><button class="bottom-item" data-act="shapeFound:${c.sheet}:${escapeHtml(c.shape)}">${icon('slShapes')}<span class="bottom-num">${escapeHtml(e.book.sheets[c.sheet]?.name ?? '')}</span><span class="bottom-text">${escapeHtml(c.text)}</span></button></li>` : `<li><button class="bottom-item" data-act="cell:${c.sheet}:${c.r}:${c.c}">${icon('search')}<span class="bottom-num">${escapeHtml(e.book.sheets[c.sheet]?.name ?? '')}!${cellName(c.r, c.c)}</span><span class="bottom-text">${escapeHtml(e.cell(c.r, c.c, c.sheet)?.d ?? '')}</span></button></li>`)).join('')}</ol>` : bottomEmpty(t('sheet.noFound'));
     host.innerHTML = bottomPanel({ open, tabs: [['problems', 'problems', t('sheet.panel.errors'), errors.length], ['found', 'search', t('sheet.panel.found'), (panelState.found ?? []).length]], tab, body });
   }
 
@@ -1379,6 +1382,8 @@ export function sheetKind(app) {
     if (!e) return;
     const [kind, ...rest] = act.split(':');
     const arg = rest.join(':');
+    if (kind === 'shapeFound') { const [sheet, id] = arg.split(/:(.*)/s); shp.showFound(Number(sheet), id); return; }
+    if (shp.onAct(act)) return;
     if (tbl.onAct(kind, arg)) return;
     if (chx.onAct(kind, arg)) return;
     if (misc.onAct(kind, arg)) return;
@@ -1401,6 +1406,7 @@ export function sheetKind(app) {
     const e = ed();
     if (!e) return;
     const n = Number(value);
+    if (shp.onField(key, value, el)) return;
     if (tbl.onField(key, value, el)) return;
     if (chx.onField(key, value, el)) return;
     if (misc.onField(key, value, el)) return;
@@ -1461,7 +1467,8 @@ export function sheetKind(app) {
     }
     const obj = e.selectedObject;
     if (!obj) return;
-    const list = obj.kind === 'chart' ? e.sheet.charts : e.sheet.images;
+    if (obj.kind !== 'chart') return;
+    const list = e.sheet.charts;
     const current = list.find((x) => x.id === obj.id);
     if (!current) return;
     const patch = { chartType: { type: value }, chartTitle: { title: value }, chartData: { data: value }, chartLegend: { legend: value }, chartRows: { seriesInRows: el.checked }, objX: { x: n }, objY: { y: n }, objW: { w: n }, objH: { h: n } }[key];
@@ -1476,6 +1483,7 @@ export function sheetKind(app) {
     items.push(`<span class="status-item" title="${escapeHtml(t('sheet.selection'))}">${icon('table')}<span>${escapeHtml(info.name)}</span></span>`);
     items.push(`<span class="status-item" title="${escapeHtml(t('sheet.panel.sheet'))}">${icon('csvFile')}<span>${escapeHtml(e.sheet.name)} (${e.sheetIndex + 1}/${e.book.sheets.length})</span></span>`);
     if (e.mode !== 'ready') items.push(`<span class="status-item modified">${icon('edit')}<span>${escapeHtml(t(e.mode === 'enter' ? 'sheet.modeEnter' : 'sheet.modeEdit'))}</span></span>`);
+    items.push(shp.status());
     const stats = panelState.stats;
     if (stats && stats.count > 1) {
       if (stats.numbers) items.push(`<span class="status-item">${icon('shAverage')}<span>${escapeHtml(t('sheet.stat.average'))}: ${fmtNumber(stats.average)}</span></span>`, `<span class="status-item">${icon('shSum')}<span>${escapeHtml(t('sheet.stat.sum'))}: ${fmtNumber(stats.sum)}</span></span>`);
@@ -1496,6 +1504,7 @@ export function sheetKind(app) {
     const e = ed();
     if (!e || !query) { panelState.found = []; return []; }
     panelState.found = await app.core('sheet.find', { id: e.id, query, matchCase: opts.caseSensitive, wholeCell: opts.wholeWord, regex: opts.regex, formulas: false }).catch(() => []);
+    panelState.found = [...panelState.found, ...shp.find(query, opts)];
     return panelState.found;
   }
 
@@ -1516,7 +1525,9 @@ export function sheetKind(app) {
     find,
     formats: SHEET_FORMATS,
     defaultFormat: 'xlsx',
-    hooks: { cellMenu, sheetTabMenu, sheetObjectMenu, filterMenu, afterTyping: ana.afterTyping },
+    replaceInShapes: shp.replaceAll,
+    ensure: shp.ensure,
+    hooks: { cellMenu, sheetTabMenu, sheetObjectMenu, filterMenu, afterTyping: ana.afterTyping, shapeHooks: () => shp.hooks() },
     create: (host, ctx, book) => new SheetEditor(host, ctx, book),
     afterSelection: (e) => {
       // The format painter: the copied formats go to the new selection.
@@ -1586,6 +1597,8 @@ export async function insertPicture(e, file) {
   const scale = Math.min(1, 480 / size[0], 360 / size[1]);
   const g = e.geo;
   const id = `i${Date.now().toString(36)}`;
-  await e.apply('picture', [{ op: 'image', sheet: e.sheetIndex, id, image: { id, x: Math.round(g.x(e.sel.active.c) / e.zoom), y: Math.round(g.y(e.sel.active.r) / e.zoom), w: Math.round(size[0] * scale), h: Math.round(size[1] * scale), src } }]);
+  // Over the shapes that are there.
+  const z = (e.sheet.shapes ?? []).length ? { z: Math.max(0, ...[...e.sheet.shapes, ...(e.sheet.images ?? [])].map((x) => x.z ?? 0)) + 1 } : {};
+  await e.apply('picture', [{ op: 'image', sheet: e.sheetIndex, id, image: { id, x: Math.round(g.x(e.sel.active.c) / e.zoom), y: Math.round(g.y(e.sel.active.r) / e.zoom), w: Math.round(size[0] * scale), h: Math.round(size[1] * scale), src, ...z } }]);
   e.selectObject({ kind: 'image', id });
 }

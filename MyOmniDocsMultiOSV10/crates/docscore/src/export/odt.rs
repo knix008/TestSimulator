@@ -3,6 +3,8 @@
 use super::ListCounter;
 use crate::graphics;
 use crate::model::*;
+use crate::odfx;
+use crate::pagex::{SectionParts, PARTS};
 use crate::util::{self, xml_escape as esc, ZipOut};
 use std::collections::HashMap;
 
@@ -24,7 +26,11 @@ struct Writer {
     tables: u32,
     /// Graphic styles of frames and shapes (by their properties).
     graphic_styles: Vec<String>,
+    /// The graphic styles of the styles file.
+    style_graphics: Vec<String>,
     graphic_by_key: HashMap<String, String>,
+    /// The next object is placed by the page: its place in the style's words, across and down (pt).
+    by_page: Option<(String, f32, f32)>,
     /// Embedded formula and chart objects: (name, content.xml, media type).
     objects: Vec<(String, String, &'static str)>,
     /// Frames holding tables the text goes around: anchored at the start of the next paragraph.
@@ -38,12 +44,27 @@ struct Writer {
     /// text:changed-region elements (tracked insertions and deletions).
     changes: Vec<String>,
     /// The page layouts of sections on paper of their own, after the first ("pm1").
-    page_layouts: Vec<PageSetup>,
+    page_layouts: Vec<Master>,
+    /// The section being written has no line numbers (others have).
+    uncounted: bool,
+    /// The first page number of the next paragraph's page (a number started anew).
+    next_number: Option<u32>,
+    /// The watermark's shape (its style is written), for every header.
+    watermark: String,
     /// The master page the next paragraph starts (a new page with that page's setup).
     next_page: Option<String>,
     /// Section styles, and how many sections are written.
     section_styles: Vec<String>,
     sections: u32,
+}
+
+/// A section's page: its setup, its headers and footers, and the two as XML.
+struct Master {
+    page: PageSetup,
+    parts: SectionParts,
+    first: bool,
+    header: String,
+    footer: String,
 }
 
 /// The space above and below a paragraph of a style of styles.xml (pt).
@@ -78,38 +99,24 @@ fn parent_style(style: &str) -> &'static str {
 /// `master`: a master document file (.odm), not a text document.
 pub fn write(doc: &Document, master: bool) -> util::Result<Vec<u8>> {
     let mut w = Writer { exact_line: crate::pagestyle::exact_line(&doc.page), font_size: if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 }, ..Default::default() };
+    if !doc.look.watermark.is_empty() {
+        let (style, shape) = odfx::watermark(&doc.look.watermark, &doc.look.x.watermark.clone().unwrap_or_default());
+        w.watermark = shape;
+        // (In the styles file: its headers are there.)
+        w.style_graphics.push(style);
+    }
     let mut body = String::new();
     w.body(doc, &mut body);
-    let mut header = String::new();
-    w.blocks(doc, &mut header, &doc.header);
-    let mut footer = String::new();
-    w.blocks(doc, &mut footer, &doc.footer);
-    // The first page's and the even pages' own (ODF calls the even ones left).
-    const EMPTY: &str = r#"<text:p text:style-name="Standard"/>"#;
-    let mut other = |on: bool, blocks: &[Block], tag: &str| {
-        if !on {
-            return String::new();
-        }
-        let mut xml = String::new();
-        w.blocks(doc, &mut xml, blocks);
-        format!("<style:{tag}>{}</style:{tag}>", if xml.is_empty() { EMPTY } else { &xml })
-    };
-    let left_header = other(doc.different_odd_even, &doc.even_header, "header-left");
-    let first_header = other(doc.different_first, &doc.first_header, "header-first");
-    let left_footer = other(doc.different_odd_even, &doc.even_footer, "footer-left");
-    let first_footer = other(doc.different_first, &doc.first_footer, "footer-first");
-    let own = |xml: &str, others: String, tag: &str| {
-        if xml.is_empty() && others.is_empty() {
-            return String::new();
-        }
-        format!("<style:{tag}>{}</style:{tag}>{others}", if xml.is_empty() { EMPTY } else { xml })
-    };
-    let header = own(&header, left_header + &first_header, "header");
-    let footer = own(&footer, left_footer + &first_footer, "footer");
+    let picture = w.picture(&doc.look.x.picture).map(|name| odfx::background(&doc.look.x, &format!("Pictures/{name}"))).unwrap_or_default();
 
     let tracked = if w.changes.is_empty() { String::new() } else { format!("<text:tracked-changes>{}</text:tracked-changes>", w.changes.join("")) };
     let kind = if master { "application/vnd.oasis.opendocument.text-master" } else { "application/vnd.oasis.opendocument.text" };
     let automatic = format!("{}{}{}{}{}{}", w.section_styles.join(""), w.para_styles.join(""), w.text_styles.join(""), w.list_styles.join(""), w.table_styles.join(""), w.graphic_styles.join(""));
+    // The headers and footers are in the styles file: what they look like has to be there too.
+    let mut banded = w.style_graphics.join("");
+    if w.page_layouts.iter().any(|m| !m.header.is_empty() || !m.footer.is_empty()) {
+        banded.push_str(&format!("{}{}{}{}{}", w.para_styles.iter().filter(|s| !s.contains("style:master-page-name")).map(String::as_str).collect::<String>(), w.text_styles.join(""), w.list_styles.join(""), w.table_styles.join(""), w.graphic_styles.join("")));
+    }
     let content = format!(
         r#"<?xml version="1.0" encoding="UTF-8"?><office:document-content {NS}><office:automatic-styles><style:style style:name="PageBreak" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="page"/></style:style><style:style style:name="ColumnBreak" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:break-before="column"/></style:style>{automatic}</office:automatic-styles><office:body><office:text>{tracked}{body}</office:text></office:body></office:document-content>"#
     );
@@ -129,7 +136,7 @@ pub fn write(doc: &Document, master: bool) -> util::Result<Vec<u8>> {
     manifest.push_str("</manifest:manifest>");
     zip.add_text("META-INF/manifest.xml", &manifest)?;
     zip.add_text("content.xml", &content)?;
-    zip.add_text("styles.xml", &styles_xml(doc, &header, &footer, &w.page_layouts))?;
+    zip.add_text("styles.xml", &styles_xml(doc, &w.page_layouts, &picture, &banded))?;
     zip.add_text("meta.xml", &meta_xml(doc))?;
     // Lines as Word sets them: an East Asian font's line (Malgun Gothic, the default) is about a third
     // taller in Word than its plain font height, which LibreOffice uses unless told. And objects
@@ -170,17 +177,18 @@ fn formula_settings(size: f32) -> String {
 fn meta_xml(doc: &Document) -> String {
     let m = &doc.meta;
     format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-meta {NS}><office:meta><meta:generator>MyOmniDocs</meta:generator><dc:title>{}</dc:title><dc:subject>{}</dc:subject><meta:initial-creator>{}</meta:initial-creator><dc:creator>{}</dc:creator><meta:keyword>{}</meta:keyword><dc:description>{}</dc:description></office:meta></office:document-meta>"#,
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-meta {NS}><office:meta><meta:generator>MyOmniDocs</meta:generator><dc:title>{}</dc:title><dc:subject>{}</dc:subject><meta:initial-creator>{}</meta:initial-creator><dc:creator>{}</dc:creator><meta:keyword>{}</meta:keyword><dc:description>{}</dc:description>{}</office:meta></office:document-meta>"#,
         esc(&m.title),
         esc(&m.subject),
         esc(&m.author),
         esc(&m.author),
         esc(&m.keywords),
-        esc(&m.description)
+        esc(&m.description),
+        odfx::meta_fields(m)
     )
 }
 
-fn styles_xml(doc: &Document, header: &str, footer: &str, pages: &[PageSetup]) -> String {
+fn styles_xml(doc: &Document, pages: &[Master], picture: &str, graphics: &str) -> String {
     let font = if doc.look.font.is_empty() { "Malgun Gothic" } else { doc.look.font.as_str() };
     let size = if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 };
     let heading = |n: u8, size: u32, color: &str| {
@@ -199,8 +207,10 @@ fn styles_xml(doc: &Document, header: &str, footer: &str, pages: &[PageSetup]) -
     styles.push_str(&heading(5, 11, "#2f5496"));
     styles.push_str(&heading(6, 11, "#595959"));
     styles.push_str(r##"<style:style style:name="Title" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Standard"><style:text-properties fo:font-size="28pt"/></style:style><style:style style:name="Subtitle" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Standard"><style:text-properties fo:font-size="15pt" fo:color="#595959"/></style:style><style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="36pt" fo:margin-right="36pt" fo:text-align="center"/><style:text-properties fo:font-style="italic" fo:color="#404040"/></style:style><style:style style:name="Intense_20_Quote" style:display-name="Intense Quote" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="54pt" fo:margin-right="54pt" fo:text-align="center" fo:border-top="0.5pt solid #2f5496" fo:border-bottom="0.5pt solid #2f5496" fo:padding="6pt"/><style:text-properties fo:font-style="italic" fo:color="#2f5496"/></style:style><style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-bottom="0pt" fo:background-color="#f4f4f4"/><style:text-properties style:font-name="Consolas" fo:font-family="Consolas" fo:font-size="10pt"/></style:style><style:style style:name="Caption" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-size="9pt" fo:font-style="italic" fo:color="#44546a"/></style:style><style:style style:name="No_20_Spacing" style:display-name="No Spacing" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-bottom="0pt"/></style:style><style:style style:name="Header" style:family="paragraph" style:parent-style-name="Standard"/><style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:line-height="100%"/></style:style><style:style style:name="Footer" style:family="paragraph" style:parent-style-name="Standard"/>"##);
+    styles.push_str(&odfx::document_styles(doc));
     let border = if doc.look.page_border.is_empty() { String::new() } else { format!(r#" fo:border="{}" fo:padding="12pt""#, esc(&doc.look.page_border)) };
-    let background = if doc.look.page_color.is_empty() { String::new() } else { format!(r#" fo:background-color="{}""#, doc.look.page_color) };
+    let background = odfx::page_colours(&doc.look);
+    let notes = odfx::note_line(&doc.look.x);
     // The header stands `header_distance` from the paper's edge and reaches down to the text: its
     // height and the space under it make up the rest of the margin. Without one, the margin is the text's.
     let band = |edge: &str, margin: f32, distance: f32, present: bool| {
@@ -214,11 +224,14 @@ fn styles_xml(doc: &Document, header: &str, footer: &str, pages: &[PageSetup]) -
         (util::round2(distance), format!(r#"<style:{edge}-style><style:header-footer-properties fo:min-height="{height}mm" fo:margin-{side}="{}mm"/></style:{edge}-style>"#, util::round2(space)))
     };
     let writing = if doc.page.vertical { r#" style:writing-mode="tb-rl""# } else { "" };
-    let layout_of = |name: &str, p: &PageSetup, columns: &str| {
-        let (top, header_style) = band("header", p.margin_top, p.header_distance, !header.is_empty());
-        let (bottom, footer_style) = band("footer", p.margin_bottom, p.footer_distance, !footer.is_empty());
+    let layout_of = |name: &str, m: &Master, columns: &str| {
+        let p = &m.page;
+        let (top, header_style) = band("header", p.margin_top, p.header_distance, !m.header.is_empty());
+        let (bottom, footer_style) = band("footer", p.margin_bottom, p.footer_distance, !m.footer.is_empty());
+        let border = if p.x.has_borders() { "" } else { border.as_str() };
+        let (facing, own) = (odfx::layout_attrs(p), odfx::layout_props(p));
         format!(
-            r#"<style:page-layout style:name="{name}"><style:page-layout-properties fo:page-width="{}mm" fo:page-height="{}mm" style:print-orientation="{}" fo:margin-top="{}mm" fo:margin-bottom="{}mm" fo:margin-left="{}mm" fo:margin-right="{}mm"{writing}{border}{background}>{columns}</style:page-layout-properties>{header_style}{footer_style}</style:page-layout>"#,
+            r#"<style:page-layout style:name="{name}"{facing}><style:page-layout-properties fo:page-width="{}mm" fo:page-height="{}mm" style:print-orientation="{}" fo:margin-top="{}mm" fo:margin-bottom="{}mm" fo:margin-left="{}mm" fo:margin-right="{}mm"{writing}{border}{background}{own}>{picture}{columns}{notes}</style:page-layout-properties>{header_style}{footer_style}</style:page-layout>"#,
             p.width,
             p.height,
             if p.landscape() { "landscape" } else { "portrait" },
@@ -229,17 +242,18 @@ fn styles_xml(doc: &Document, header: &str, footer: &str, pages: &[PageSetup]) -
         )
     };
     // One section: the page's own columns. Several: each has columns of its own (Writer::body).
-    let first = first_section(doc);
-    let columns = if first.is_none() && doc.page.columns > 1 { columns_xml(&doc.page) } else { String::new() };
-    let mut layout = layout_of("pm1", first.unwrap_or(&doc.page), &columns);
-    let mut masters = format!(r#"<style:master-page style:name="Standard" style:page-layout-name="pm1">{header}{footer}</style:master-page>"#);
-    for (i, page) in pages.iter().enumerate() {
-        let n = i + 2;
-        layout.push_str(&layout_of(&format!("pm{n}"), page, ""));
-        masters.push_str(&format!(r#"<style:master-page style:name="Section{n}" style:display-name="Section {n}" style:page-layout-name="pm{n}">{header}{footer}</style:master-page>"#));
+    let columns = if section_runs(doc).len() == 1 && doc.page.columns > 1 { columns_xml(&doc.page) } else { String::new() };
+    let mut layout = String::new();
+    let mut masters = String::new();
+    for (i, m) in pages.iter().enumerate() {
+        let n = i + 1;
+        layout.push_str(&layout_of(&format!("pm{n}"), m, if i == 0 { &columns } else { "" }));
+        let name = if i == 0 { r#"style:name="Standard""#.to_string() } else { format!(r#"style:name="Section{n}" style:display-name="Section {n}""#) };
+        masters.push_str(&format!(r#"<style:master-page {name} style:page-layout-name="pm{n}">{}{}</style:master-page>"#, m.header, m.footer));
     }
     format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles {NS}><office:font-face-decls><style:font-face style:name="{f}" svg:font-family="'{f}'"/><style:font-face style:name="Consolas" svg:font-family="Consolas"/></office:font-face-decls><office:styles>{styles}</office:styles><office:automatic-styles>{layout}</office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>"#,
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles {NS}{look}><office:font-face-decls><style:font-face style:name="{f}" svg:font-family="'{f}'"/><style:font-face style:name="Consolas" svg:font-family="Consolas"/></office:font-face-decls><office:styles>{styles}</office:styles><office:automatic-styles>{graphics}{layout}</office:automatic-styles><office:master-styles>{masters}</office:master-styles></office:document-styles>"#,
+        look = odfx::look_rider(doc),
         f = esc(font)
     )
 }
@@ -248,13 +262,17 @@ fn styles_xml(doc: &Document, header: &str, footer: &str, pages: &[PageSetup]) -
 fn columns_xml(p: &PageSetup) -> String {
     let n = p.columns.max(1);
     let line = if p.column_line && n > 1 { r##"<style:column-sep style:width="0.5pt" style:color="#000000" style:height="100%" style:style="solid"/>"## } else { "" };
+    let own = odfx::own_columns(p);
+    if !own.is_empty() {
+        return format!(r#"<style:columns fo:column-count="{n}">{line}{own}</style:columns>"#);
+    }
     format!(r#"<style:columns fo:column-count="{n}" fo:column-gap="{}mm">{line}</style:columns>"#, if n > 1 { util::round2(p.column_gap) } else { 0.0 })
 }
 
 /// The same paper and margins (the columns are the section's, not the page's).
 fn same_paper(a: &PageSetup, b: &PageSetup) -> bool {
     let key = |p: &PageSetup| [p.width, p.height, p.margin_top, p.margin_bottom, p.margin_left, p.margin_right, p.header_distance, p.footer_distance].map(|v| (v * 10.0).round() as i32);
-    key(a) == key(b)
+    key(a) == key(b) && odfx::page_rider(a) == odfx::page_rider(b)
 }
 
 /// The body's sections: (first block, block after the last, page setup). The breaks inside linked
@@ -279,43 +297,55 @@ fn section_runs(doc: &Document) -> Vec<(usize, usize, &PageSetup)> {
     runs
 }
 
-/// The page setup of the first section, when there are several.
-fn first_section(doc: &Document) -> Option<&PageSetup> {
-    let runs = section_runs(doc);
-    (runs.len() > 1).then(|| runs[0].2)
-}
-
 impl Writer {
     /// The body: its sections one after another. A section on a new page starts a page with its own
     /// setup (a master page); one that goes on on the same page, and every one with columns, is a
     /// text section.
     fn body(&mut self, doc: &Document, out: &mut String) {
         let runs = section_runs(doc);
+        let lines = runs.iter().any(|r| r.2.x.lines.is_some());
+        let mut parts = SectionParts {
+            header: Some(doc.header.clone()),
+            footer: Some(doc.footer.clone()),
+            first_header: Some(doc.first_header.clone()),
+            first_footer: Some(doc.first_footer.clone()),
+            even_header: Some(doc.even_header.clone()),
+            even_footer: Some(doc.even_footer.clone()),
+        };
+        self.master(doc, runs[0].2, &parts, doc.different_first);
+        if runs[0].2.start_number > 1 && matches!(doc.blocks.first(), Some(Block::Paragraph(p)) if p.list.is_none()) {
+            (self.next_page, self.next_number) = (Some("Standard".into()), Some(runs[0].2.start_number));
+        }
         if runs.len() == 1 {
             self.blocks(doc, out, &doc.blocks);
             return;
         }
+        // The setup of the pages the text is on now.
+        let mut under = runs[0].2;
         for (i, &(from, to, page)) in runs.iter().enumerate() {
             let part = &doc.blocks[from..to];
+            self.uncounted = lines && page.x.lines.is_none();
+            if let Some(mut own) = page.x.own.as_deref().cloned().filter(|_| i > 0) {
+                for (name, ..) in PARTS {
+                    if let (Some(slot), Some(now)) = (own.slot(name), parts.slot(name)) {
+                        if slot.is_some() {
+                            *now = slot.take();
+                        }
+                    }
+                }
+            }
             if i > 0 && !page.continuous {
-                let name = if same_paper(page, runs[0].2) {
-                    "Standard".to_string()
-                } else {
-                    let found = self.page_layouts.iter().position(|p| same_paper(p, page));
-                    let k = found.unwrap_or_else(|| {
-                        self.page_layouts.push(page.clone());
-                        self.page_layouts.len() - 1
-                    });
-                    format!("Section{}", k + 2)
-                };
-                self.next_page = Some(name);
+                under = page;
+                let k = self.master(doc, page, &parts, page.x.title_page);
+                self.next_page = Some(if k == 0 { "Standard".into() } else { format!("Section{}", k + 1) });
+                self.next_number = page.x.restart.then_some(page.start_number.max(1));
                 // (A list, a table … cannot start a page here: an empty line does, as at a page break.)
                 if !matches!(part.first(), Some(Block::Paragraph(p)) if p.list.is_none()) {
                     self.paragraph(doc, out, &Paragraph::styled("p", Vec::new()));
                 }
             }
             let before = i.checked_sub(1).map(|k| runs[k].2);
-            let own = page.columns > 1 || (page.continuous && before.is_some_and(|b| b.columns < 2));
+            let own = page.columns > 1 || (page.continuous && (before.is_some_and(|b| b.columns < 2) || odfx::page_rider(page) != odfx::page_rider(under)));
             if !own {
                 self.blocks(doc, out, part);
                 continue;
@@ -325,8 +355,9 @@ impl Writer {
             self.sections += 1;
             let n = self.sections;
             self.section_styles.push(format!(
-                r#"<style:style style:name="Sect{n}" style:family="section"><style:section-properties text:dont-balance-text-columns="{}" fo:background-color="transparent">{}</style:section-properties></style:style>"#,
+                r#"<style:style style:name="Sect{n}" style:family="section"><style:section-properties text:dont-balance-text-columns="{}" fo:background-color="transparent"{}>{}</style:section-properties></style:style>"#,
                 !even,
+                odfx::page_rider(page),
                 columns_xml(page)
             ));
             out.push_str(&format!(r#"<text:section text:style-name="Sect{n}" text:name="Section {n}" omd:section="1">"#));
@@ -337,6 +368,40 @@ impl Writer {
             }
             out.push_str("</text:section>");
         }
+    }
+
+    /// The number of the page (master page and layout) with this setup and these headers and footers.
+    fn master(&mut self, doc: &Document, page: &PageSetup, parts: &SectionParts, first: bool) -> usize {
+        if let Some(k) = self.page_layouts.iter().position(|m| same_paper(&m.page, page) && m.parts == *parts && m.first == first) {
+            return k;
+        }
+        // The first page's and the even pages' own (ODF calls the even ones left).
+        let mut bands = |names: [&str; 3], tag: &str| {
+            let shown = [true, doc.different_odd_even, first];
+            let xml: Vec<String> = names
+                .iter()
+                .zip(shown)
+                .map(|(name, on)| {
+                    let mut xml = String::new();
+                    if on {
+                        self.blocks(doc, &mut xml, parts.get(name).map_or(&[], |b| b.as_slice()));
+                        if tag == "header" && !self.watermark.is_empty() {
+                            xml.push_str(&format!(r#"<text:p text:style-name="Standard">{}</text:p>"#, self.watermark));
+                        }
+                    }
+                    xml
+                })
+                .collect();
+            if xml[0].is_empty() && !shown[1] && !shown[2] {
+                return String::new();
+            }
+            let whole = |k: usize, tag: String| if shown[k] { format!("<style:{tag}>{}</style:{tag}>", if xml[k].is_empty() { r#"<text:p text:style-name="Standard"/>"# } else { &xml[k] }) } else { String::new() };
+            whole(0, tag.into()) + &whole(1, format!("{tag}-left")) + &whole(2, format!("{tag}-first"))
+        };
+        let header = bands(["header", "evenHeader", "firstHeader"], "header");
+        let footer = bands(["footer", "evenFooter", "firstFooter"], "footer");
+        self.page_layouts.push(Master { page: page.clone(), parts: parts.clone(), first, header, footer });
+        self.page_layouts.len() - 1
     }
 
     /// A linked document: a protected section that names the file, with its text as read last.
@@ -380,7 +445,7 @@ impl Writer {
                 "wavy" => ("wave", "single"),
                 _ => ("solid", "single"),
             };
-            props.push_str(&format!(r#" style:text-underline-style="{style}" style:text-underline-type="{kind}" style:text-underline-width="auto" style:text-underline-color="font-color""#));
+            props.push_str(&format!(r#" style:text-underline-style="{style}" style:text-underline-type="{kind}" style:text-underline-width="auto" style:text-underline-color="{}""#, if m.x.line_color.is_empty() { "font-color" } else { &m.x.line_color }));
         }
         if m.strike {
             props.push_str(r#" style:text-line-through-style="solid""#);
@@ -416,7 +481,9 @@ impl Writer {
             props.push_str(&format!(r#" fo:background-color="{}""#, m.highlight));
         }
         if !m.font.is_empty() {
-            props.push_str(&format!(r#" style:font-name="{f}" fo:font-family="'{f}'" style:font-family-asian="'{f}'""#, f = esc(&m.font)));
+            props.push_str(&format!(r#" style:font-name="{f}" fo:font-family="'{f}'" style:font-family-asian="'{}'""#, esc(if m.x.asian_font.is_empty() { &m.font } else { &m.x.asian_font }), f = esc(&m.font)));
+        } else if !m.x.asian_font.is_empty() {
+            props.push_str(&format!(r#" style:font-family-asian="'{}'""#, esc(&m.x.asian_font)));
         } else if m.code {
             props.push_str(r#" fo:font-family="Consolas" style:font-family-asian="D2Coding""#);
         }
@@ -426,6 +493,7 @@ impl Writer {
         if m.spacing != 0.0 {
             props.push_str(&format!(r#" fo:letter-spacing="{}pt""#, util::round2(m.spacing)));
         }
+        props.push_str(&odfx::char_props(m, self.font_size));
         if props.is_empty() {
             return None;
         }
@@ -445,7 +513,7 @@ impl Writer {
             other => other,
         };
         let mut props = String::new();
-        if !p.align.is_empty() {
+        if !p.align.is_empty() && p.align != "distribute" {
             props.push_str(&format!(r#" fo:text-align="{}""#, if p.align == "left" { "start" } else if p.align == "right" { "end" } else { &p.align }));
         }
         if p.indent_left != 0.0 {
@@ -462,15 +530,15 @@ impl Writer {
             let (above, below) = inherited_spacing(parent);
             props.push_str(&format!(r#" fo:margin-top="{}pt" fo:margin-bottom="{}pt""#, util::round2(p.space_before.unwrap_or(above)), util::round2(p.space_after.unwrap_or(below))));
         }
-        if let Some(v) = p.line_height {
+        if let Some(v) = p.line_height.filter(|_| p.x.line().is_none()) {
             props.push_str(&format!(r#" fo:line-height="{}%""#, (v * 100.0).round()));
         } else if let Some(v) = self.exact_line.filter(|_| p.space_before == Some(0.0)) {
-            props.push_str(&format!(r#" fo:line-height="{}pt""#, util::round2(v)));
+            props.push_str(&format!(r#" fo:line-height="{}pt" omd:grid="1""#, util::round2(v)));
         }
         if !p.shading.is_empty() {
             props.push_str(&format!(r#" fo:background-color="{}""#, p.shading));
         }
-        if !p.border.is_empty() {
+        if !p.border.is_empty() && !p.x.has_borders() {
             props.push_str(&format!(r#" fo:border="{}" fo:padding="3pt""#, esc(&p.border)));
         }
         if p.page_break_before {
@@ -482,7 +550,11 @@ impl Writer {
         if p.rtl {
             props.push_str(r#" style:writing-mode="rl-tb""#);
         }
+        props.push_str(&odfx::para_props(p, self.uncounted));
         let page = if self.in_cell == 0 { self.next_page.take() } else { None };
+        if let Some(n) = self.next_number.take_if(|_| page.is_some()) {
+            props.push_str(&format!(r#" style:page-number="{n}""#));
+        }
         if props.is_empty() && page.is_none() {
             return parent.to_string();
         }
@@ -497,38 +569,22 @@ impl Writer {
         name
     }
 
-    fn list_style(&mut self, ordered: bool, format: &str) -> String {
+    /// A list style; `levels`: (counts, format) of the levels the list has.
+    fn list_style(&mut self, levels: &[Option<(bool, String)>], start: u32) -> String {
         let name = format!("L{}", self.list_styles.len() + 1);
-        let mut levels = String::new();
-        for level in 1..=10u32 {
-            let indent = 18 * level;
+        let ordered = levels.first().cloned().flatten().is_some_and(|l| l.0);
+        let mut out = String::new();
+        for level in 0..10usize {
+            let indent = 18 * (level + 1);
             let props = format!(r#"<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" fo:text-indent="-18pt" fo:margin-left="{indent}pt"/></style:list-level-properties>"#);
-            if ordered {
-                let num = match (level, format) {
-                    (1, "lower-alpha") => "a",
-                    (1, "upper-alpha") => "A",
-                    (1, "lower-roman") => "i",
-                    (1, "upper-roman") => "I",
-                    (1, "hangul") => "가",
-                    (1, "circled") => "①",
-                    (1, _) => "1",
-                    (l, _) => ["1", "a", "i"][((l - 1) % 3) as usize],
-                };
-                levels.push_str(&format!(r#"<text:list-level-style-number text:level="{level}" style:num-suffix="." style:num-format="{num}">{props}</text:list-level-style-number>"#));
-            } else {
-                let bullet = match (level, format) {
-                    (1, "circle") => "◦",
-                    (1, "square") => "▪",
-                    (1, "dash") => "–",
-                    (1, "arrow") => "➢",
-                    (1, "check") => "✓",
-                    (1, _) => "•",
-                    (l, _) => ["•", "◦", "▪"][((l - 1) % 3) as usize],
-                };
-                levels.push_str(&format!(r#"<text:list-level-style-bullet text:level="{level}" text:bullet-char="{bullet}">{props}</text:list-level-style-bullet>"#));
-            }
+            let (counts, format) = match levels.get(level).cloned().flatten() {
+                Some(own) => own,
+                None if ordered => (true, ["decimal", "lower-alpha", "lower-roman"][level % 3].to_string()),
+                None => (false, ["disc", "circle", "square"][level % 3].to_string()),
+            };
+            out.push_str(&odfx::list_level(level, counts, &format, if level == 0 { start } else { 1 }, &props));
         }
-        self.list_styles.push(format!(r#"<text:list-style style:name="{name}">{levels}</text:list-style>"#));
+        self.list_styles.push(format!(r#"<text:list-style style:name="{name}">{out}</text:list-style>"#));
         name
     }
 
@@ -605,7 +661,17 @@ impl Writer {
             Block::Paragraph(p) => p.list.clone().unwrap_or_default(),
             _ => return,
         };
-        let style = self.list_style(first.ordered, &first.format);
+        let mut levels: Vec<Option<(bool, String)>> = Vec::new();
+        for l in items.iter().filter_map(|b| if let Block::Paragraph(p) = b { p.list.as_ref() } else { None }) {
+            let k = usize::from(l.level);
+            if levels.len() <= k {
+                levels.resize(k + 1, None);
+            }
+            if levels[k].is_none() && !l.format.is_empty() {
+                levels[k] = Some((l.ordered, l.format.clone()));
+            }
+        }
+        let style = self.list_style(&levels, first.start);
         let mut counter = ListCounter::default();
         let mut depth = 0usize;
         out.push_str(&format!(r#"<text:list text:style-name="{style}">"#));
@@ -654,9 +720,15 @@ impl Writer {
         }
         let style = self.para_style(p);
         let pending = std::mem::take(&mut self.pending);
-        let content = format!("{pending}{}", self.inlines(doc, &p.inlines));
+        let mut content = format!("{pending}{}", self.inlines(doc, &p.inlines));
+        if !p.bookmark.is_empty() {
+            let name = esc(&p.bookmark);
+            content = format!(r#"<text:bookmark-start text:name="{name}"/>{content}<text:bookmark-end text:name="{name}"/>"#);
+        }
         if let Some(level) = p.heading_level() {
             out.push_str(&format!(r#"<text:h text:style-name="{style}" text:outline-level="{level}">{content}</text:h>"#));
+        } else if p.x.outline > 0 {
+            out.push_str(&format!(r#"<text:h text:style-name="{style}" text:outline-level="{}" omd:text="1">{content}</text:h>"#, p.x.outline));
         } else {
             out.push_str(&format!(r#"<text:p text:style-name="{style}">{content}</text:p>"#));
         }
@@ -841,7 +913,9 @@ impl Writer {
                     let place = Place::new(wrap, align, image.x, image.y, image.dist);
                     let w = if image.width > 0.0 { image.width } else { 200.0 };
                     let h = if image.height > 0.0 { image.height } else { 150.0 };
-                    let at = self.placed(&place, "", "Graphics");
+                    let natural = util::parse_data_url(&image.src).and_then(|(_, b)| util::image_size(&b));
+                    self.by_page = odfx::by_page(&image.fx, &place);
+                    let at = self.placed(&place, &odfx::image_props(&image.fx, natural), "Graphics") + &odfx::object_attrs(&image.fx);
                     out.push_str(&format!(
                         // (Numbered names keep the order of objects at one place in the text, for reading back.)
                         r#"<draw:frame draw:name="Image {}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{}"><draw:image xlink:href="Pictures/{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>{}</svg:desc></draw:frame>"#,
@@ -882,6 +956,14 @@ impl Writer {
                         out.push_str(&format!(r#"<text:conditional-text text:condition="{}" text:string-value-if-true="{}" text:string-value-if-false="{}" text:current-value="true">{}</text:conditional-text>"#, esc(&condition), esc(&f.then), esc(&f.otherwise), esc(&f.then)));
                     }
                 }
+                Inline::Field { field } if crate::marks::is_mark(field) => {
+                    let (word, name) = if let Some(n) = crate::marks::begins(field) { ("start", n) } else { ("end", &field[4..]) };
+                    out.push_str(&format!(r#"<text:bookmark-{word} text:name="{}"/>"#, esc(name)));
+                }
+                Inline::Field { field } if !matches!(field.as_str(), "page" | "pages" | "date" | "time" | "title" | "author" | "filename") => {
+                    // (No element of its own: what it shows, and what it is for reading back.)
+                    out.push_str(&format!(r#"<text:span omd:field="{}">{}</text:span>"#, esc(field), spaces(&esc(&super::field_text(doc, field)))));
+                }
                 Inline::Field { field } => out.push_str(match field.as_str() {
                     "page" => r#"<text:page-number text:select-page="current">1</text:page-number>"#,
                     "pages" => "<text:page-count>1</text:page-count>",
@@ -908,6 +990,9 @@ impl Writer {
                 }
             }
         }
+        if field.is_some() {
+            out.push_str("</loext:content-control>");
+        }
         if let Some(name) = open.take() {
             out.push_str(&format!(r#"<office:annotation-end office:name="{}"/>"#, esc(&name)));
         }
@@ -933,9 +1018,14 @@ impl Writer {
             let at = at.split(" svg:").next().unwrap_or("").to_string();
             let dx = if matches!(place.wrap.as_str(), "behind" | "front") { place.x } else { 0.0 };
             let dy = if place.is_inline() { 0.0 } else { place.y };
-            let attrs = format!(r#" draw:name="Image {z}"{at} draw:z-index="{z}""#);
+            let attrs = format!(r#" draw:name="Image {z}"{at} draw:z-index="{z}"{}"#, odfx::object_attrs(&image.fx));
             let mut styler = |s: &graphics::Stroke| self.stroke_style(s);
-            return Some(graphics::drawing_odf(&g.data, (w as f64, h as f64), (dx as f64, dy as f64), &attrs, &mut styler));
+            let group = graphics::drawing_odf(&g.data, (w as f64, h as f64), (dx as f64, dy as f64), &attrs, &mut styler);
+            // What the picture shows comes first in its group.
+            return Some(match group.split_once('>') {
+                Some((open, rest)) if !image.alt.is_empty() && !open.ends_with('/') => format!("{open}><svg:desc>{}</svg:desc>{rest}", esc(&image.alt)),
+                _ => group,
+            });
         }
         let object = match g.kind.as_str() {
             "chart" => graphics::hooks().and_then(|hk| (hk.chart_object)(&g.data, w as f64, h as f64)),
@@ -947,7 +1037,7 @@ impl Writer {
         }
         self.frames += 1;
         let z = self.frames;
-        let at = self.placed(&place, "", "Graphics");
+        let at = self.placed(&place, "", "Graphics") + &odfx::object_attrs(&image.fx);
         let mut inner = String::new();
         if let Some(content) = object {
             let name = format!("Object {}", self.objects.len() + 1);
@@ -1006,11 +1096,14 @@ impl Writer {
                 ("char", format!(r#" style:wrap="none" style:horizontal-pos="{align}" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph"{margins}"#))
             }
             "behind" | "front" => {
-                offset = format!(r#" svg:x="{}pt" svg:y="{}pt""#, util::round2(place.x), util::round2(place.y));
+                let by_page = self.by_page.take();
+                let (x, y) = by_page.as_ref().map_or((place.x, place.y), |b| (b.1, b.2));
+                let by = by_page.map_or_else(|| r#"style:horizontal-pos="from-left" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph""#.to_string(), |b| b.0);
+                offset = format!(r#" svg:x="{}pt" svg:y="{}pt""#, util::round2(x), util::round2(y));
                 (
                     "char",
                     format!(
-                        r#" style:wrap="run-through" style:run-through="{}" style:horizontal-pos="from-left" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph"{margins}"#,
+                        r#" style:wrap="run-through" style:run-through="{}" {by}{margins}"#,
                         if place.wrap == "behind" { "background" } else { "foreground" }
                     ),
                 )
@@ -1071,6 +1164,8 @@ impl Writer {
         let place = if shape.place.is_inline() && (shape.float == "left" || shape.float == "right") { Place::new("square", &shape.float, 0.0, 0.0, 6.0) } else { shape.place.clone() };
         let fill = if shape.fill.is_empty() { r#" draw:fill="none""#.to_string() } else { format!(r#" draw:fill="solid" draw:fill-color="{}""#, esc(&shape.fill)) };
         let lined = !shape.stroke.is_empty() && shape.stroke_width > 0.0;
+        let turned = odfx::object_attrs(&shape.fx);
+        self.by_page = odfx::by_page(&shape.fx, &place);
         let stroke = if lined { format!(r#" draw:stroke="solid" svg:stroke-color="{}" svg:stroke-width="{}pt""#, esc(&shape.stroke), util::round2(shape.stroke_width)) } else { r#" draw:stroke="none""#.to_string() };
         let center = self.para_style(&Paragraph { style: "p".into(), align: "center".into(), space_before: Some(0.0), space_after: Some(0.0), line_height: Some(1.0), ..Default::default() });
         // Linked text boxes: the first of a chain holds the chain's text, which runs on into the next.
@@ -1102,7 +1197,7 @@ impl Writer {
                     Some(_) => (esc(&shape.name), if shape.next.is_empty() { String::new() } else { format!(r#" draw:chain-next-name="{}""#, esc(&shape.next)) }),
                     None => (format!("Text box {z}"), String::new()),
                 };
-                format!(r#"<draw:frame draw:name="{name}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{z}"><draw:text-box{next}>{text}</draw:text-box></draw:frame>"#)
+                format!(r#"<draw:frame draw:name="{name}"{at}{turned} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{z}"><draw:text-box{next}>{text}</draw:text-box></draw:frame>"#)
             }
             "line" => {
                 // A line has no frame: its ends say where it is.
@@ -1110,7 +1205,7 @@ impl Writer {
                 let at = at.split(" svg:").next().unwrap_or(&at).to_string();
                 let (x, y) = if place.is_inline() { (0.0, 0.0) } else { (util::round2(place.x), util::round2(place.y)) };
                 let (w, h) = (util::round2(shape.width.max(0.0)), util::round2(shape.height.max(0.0)));
-                format!(r#"<draw:line draw:name="Line {z}"{at} svg:x1="{x}pt" svg:y1="{y}pt" svg:x2="{}pt" svg:y2="{}pt" draw:z-index="{z}">{text}</draw:line>"#, util::round2(x + w), util::round2(y + h))
+                format!(r#"<draw:line draw:name="Line {z}"{at}{turned} svg:x1="{x}pt" svg:y1="{y}pt" svg:x2="{}pt" svg:y2="{}pt" draw:z-index="{z}">{text}</draw:line>"#, util::round2(x + w), util::round2(y + h))
             }
             kind => {
                 let geometry = match kind {
@@ -1131,7 +1226,7 @@ impl Writer {
                 // run it out of the shape on one line).
                 let at = self.placed(&place, &format!(r#"{fill}{stroke} draw:textarea-vertical-align="middle" draw:auto-grow-height="false" draw:auto-grow-width="false" fo:wrap-option="wrap" fo:padding-top="0pt" fo:padding-bottom="0pt" fo:padding-left="0pt" fo:padding-right="0pt""#), "");
                 format!(
-                    r#"<draw:custom-shape draw:name="Shape {z}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{z}">{text}{}</draw:custom-shape>"#,
+                    r#"<draw:custom-shape draw:name="Shape {z}"{at}{turned} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{z}">{text}{}</draw:custom-shape>"#,
                     // The outline itself with the preset's name: some readers draw only the outline.
                     // (The shapes MyOmniDocs draws its own way go with its outline.)
                     crate::shapes::odf_geometry(kind)
@@ -1167,7 +1262,7 @@ impl Writer {
             "right" => "right",
             _ => "left",
         };
-        self.table_styles.push(format!(r#"<style:style style:name="{name}" style:family="table"><style:table-properties style:width="{}pt" table:align="{align}"/></style:style>"#, util::round2(total)));
+        self.table_styles.push(format!(r#"<style:style style:name="{name}" style:family="table"><style:table-properties style:width="{}pt" table:align="{align}"{}/></style:style>"#, util::round2(total), odfx::table_props(&t.x)));
         for (c, w) in widths.iter().enumerate() {
             self.table_styles.push(format!(r#"<style:style style:name="{name}.C{c}" style:family="table-column"><style:table-column-properties style:column-width="{}pt"/></style:style>"#, util::round2(*w)));
         }
@@ -1175,7 +1270,7 @@ impl Writer {
             "none" => "none",
             _ => "0.5pt solid #808080",
         };
-        out.push_str(&format!(r#"<table:table table:name="{name}" table:style-name="{name}">"#));
+        out.push_str(&format!(r#"<table:table table:name="{name}" table:style-name="{name}"{}>"#, if t.style.is_empty() { String::new() } else { format!(r#" table:template-name="{}""#, esc(&t.style)) }));
         for c in 0..columns {
             out.push_str(&format!(r#"<table:table-column table:style-name="{name}.C{c}"/>"#));
         }
@@ -1186,7 +1281,13 @@ impl Writer {
             if header && row_index == 0 {
                 out.push_str("<table:table-header-rows>");
             }
-            out.push_str("<table:table-row>");
+            if t.x.keep_rows || row.height > 0.0 {
+                let height = if row.height > 0.0 { format!(r#" style:min-row-height="{}pt""#, util::round2(row.height)) } else { String::new() };
+                self.table_styles.push(format!(r#"<style:style style:name="{name}.R{row_index}" style:family="table-row"><style:table-row-properties{height} fo:keep-together="{}"/></style:style>"#, if t.x.keep_rows { "always" } else { "auto" }));
+                out.push_str(&format!(r#"<table:table-row table:style-name="{name}.R{row_index}">"#));
+            } else {
+                out.push_str("<table:table-row>");
+            }
             let mut column = 0;
             let mut cells = row.cells.iter();
             while column < columns {
@@ -1218,9 +1319,10 @@ impl Writer {
                     "bottom" => r#" style:vertical-align="bottom""#,
                     _ => "",
                 };
-                self.table_styles.push(format!(r#"<style:style style:name="{style}" style:family="table-cell"><style:table-cell-properties fo:padding="2pt"{lines}{background}{valign}/></style:style>"#));
+                self.table_styles.push(format!(r#"<style:style style:name="{style}" style:family="table-cell"><style:table-cell-properties{}{lines}{background}{valign}/></style:style>"#, odfx::cell_props(&cell.x, &t.x)));
                 let span = cell.colspan.max(1).min((columns - column) as u32);
-                let mut attrs = format!(r#" table:style-name="{style}" office:value-type="string""#);
+                let value = crate::tablecalc::odf_attrs(cell, (row_index, column), (t.rows.len(), columns)).unwrap_or_else(|| r#" office:value-type="string""#.into());
+                let mut attrs = format!(r#" table:style-name="{style}"{value}"#);
                 if span > 1 {
                     attrs.push_str(&format!(r#" table:number-columns-spanned="{span}""#));
                 }

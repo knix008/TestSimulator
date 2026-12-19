@@ -1,0 +1,42 @@
+// The word processor's table, picture and review tools, put together for app.js: the commands, the
+// menus' command ids, the rows of the right panel, the items of the context menu and what a document
+// needs when it is opened (tabletools.js, picturetools.js, reviewtools.js).
+import * as fmt from './editor/format.js';
+import { tableTools } from './tabletools.js';
+
+export function wordObjects(base) {
+  /** A dialog, with the text's selection as it was when the dialog closes. */
+  async function keeping(open) {
+    base.rememberRange();
+    const range = base.lastRange()?.cloneRange() ?? null;
+    const result = await open();
+    const view = base.view();
+    const root = range?.startContainer.isConnected && view?.el.contains(range.startContainer) ? fmt.editableRoot(range.startContainer) ?? view.body : null;
+    if (root) {
+      root.focus({ preventScroll: true });
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(range);
+      base.rememberRange();
+    }
+    return result;
+  }
+  const ctx = { ...base, keeping };
+  const table = tableTools(ctx);
+  const parts = [table];
+
+  return {
+    commands: Object.assign({}, ...parts.map((p) => p.commands)),
+    menus: { table: table.menus },
+    api: {
+      ...Object.assign({}, ...parts.map((p) => p.api)),
+      prepare: (root, doc) => { for (const p of parts) p.prepare?.(root, doc); },
+      wireView: (view) => { for (const p of parts) p.wireView?.(view); },
+      doubleClick: (target) => parts.some((p) => p.doubleClick?.(target)),
+      contextItems: (target) => parts.flatMap((p) => p.contextItems?.(target) ?? []),
+      tableRows: (at, kit) => table.panelRows(at, kit),
+      panelClick: (key, value, object) => parts.some((p) => p.panelClick?.(key, value, object)),
+      panelChange: (key, value, object, event) => parts.some((p) => p.panelChange?.(key, value, object, event)),
+    },
+  };
+}

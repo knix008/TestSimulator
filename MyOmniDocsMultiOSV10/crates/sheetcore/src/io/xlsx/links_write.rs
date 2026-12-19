@@ -4,11 +4,18 @@
 use super::*;
 use crate::misc::Query;
 use crate::model::{Doc, Slicer};
-use serde_json::Value as Json;
+use serde_json::{json, Value as Json};
 
 const NS_X14: &str = "http://schemas.microsoft.com/office/spreadsheetml/2009/9/main";
 const NS_X15: &str = "http://schemas.microsoft.com/office/spreadsheetml/2010/11/main";
 const NS_SLE: &str = "http://schemas.microsoft.com/office/drawing/2010/slicer";
+const NS_TSLE: &str = "http://schemas.microsoft.com/office/drawing/2012/timeslicer";
+const CT_TIMELINE: &str = "application/vnd.ms-excel.timeline+xml";
+const CT_TIMELINE_CACHE: &str = "application/vnd.ms-excel.timelineCache+xml";
+const REL_TIMELINE: &str = "http://schemas.microsoft.com/office/2011/relationships/timeline";
+const REL_TIMELINE_CACHE: &str = "http://schemas.microsoft.com/office/2011/relationships/timelineCache";
+/// The extension for connections to pivot tables on other caches, which the cache part has no room for.
+pub(super) const MORE_EXT: &str = "{6B1E7C52-3D0A-4F7B-9C1E-0D0C5A11B003}";
 const NS_MC: &str = "http://schemas.openxmlformats.org/markup-compatibility/2006";
 const CT_SLICER: &str = "application/vnd.ms-excel.slicer+xml";
 const CT_SLICER_CACHE: &str = "application/vnd.ms-excel.slicerCache+xml";
@@ -22,8 +29,8 @@ const QUERY_EXT: &str = "{6B1E7C52-3D0A-4F7B-9C1E-0D0C5A11B001}";
 enum Source {
     /// Table id and column number (from 1), as the table part has them.
     Table { id: usize, column: usize },
-    /// The pivot table's sheet and place in its list.
-    Pivot { sheet: usize, index: usize },
+    /// The pivot tables: (sheet, place in its list). The first one's cache is the slicer's.
+    Pivot(Vec<(usize, usize)>),
 }
 
 /// A slicer ready to be written: its unique name, its cache's name and what it filters.
@@ -33,15 +40,6 @@ pub(super) struct Planned<'a> {
     cache: String,
     source: Source,
     slicer: &'a Slicer,
-}
-
-/// A written pivot table: cache number and item texts of the slicer fields.
-pub(super) struct PivotOut {
-    pub sheet: usize,
-    pub index: usize,
-    pub cache: usize,
-    pub name: String,
-    pub items: Vec<(String, Vec<(String, bool)>)>,
 }
 
 fn unique(taken: &mut Vec<String>, want: &str, gap: &str) -> String {
@@ -72,14 +70,16 @@ pub(super) fn plan(doc: &Doc) -> Vec<Planned<'_>> {
                 let t = &doc.sheets[tsi].tables[ti];
                 let Some(c) = t.col_of(&s.field) else { continue };
                 Source::Table { id: first_id[tsi] + ti, column: (c - t.range.c1) as usize + 1 }
-            } else if let Some((sheet, index)) = s.pivot.as_deref().and_then(|p| crate::pivot::locate(doc, si, p)) {
-                Source::Pivot { sheet, index }
             } else {
-                continue;
+                let list = crate::tables::slicer_pivots(doc, si, s);
+                if list.is_empty() {
+                    continue;
+                }
+                Source::Pivot(list)
             };
             let name = unique(&mut names, if s.name.is_empty() { &s.field } else { &s.name }, " ");
             let safe: String = name.chars().map(|c| if c.is_alphanumeric() || c == '_' { c } else { '_' }).collect();
-            out.push(Planned { sheet: si, cache: unique(&mut caches, &format!("Slicer_{safe}"), ""), name, source, slicer: s });
+            out.push(Planned { sheet: si, cache: unique(&mut caches, &format!("{}_{safe}", if s.timeline.is_some() { "NativeTimeline" } else { "Slicer" }), ""), name, source, slicer: s });
         }
     }
     out
@@ -87,7 +87,7 @@ pub(super) fn plan(doc: &Doc) -> Vec<Planned<'_>> {
 
 /// The fields of a pivot table that slicers show (their items go into the pivot cache).
 pub(super) fn pivot_fields(plan: &[Planned], sheet: usize, index: usize) -> Vec<String> {
-    plan.iter().filter(|p| matches!(p.source, Source::Pivot { sheet: s, index: i } if s == sheet && i == index)).map(|p| p.slicer.field.clone()).collect()
+    plan.iter().filter(|p| matches!(&p.source, Source::Pivot(l) if l.contains(&(sheet, index)))).map(|p| p.slicer.field.clone()).collect()
 }
 
 pub(super) fn any(plan: &[Planned], sheet: usize) -> bool {
@@ -101,17 +101,20 @@ pub(super) fn frames(plan: &[Planned], si: usize, sheet: &Sheet, shape_id: &mut 
         *shape_id += 1;
         let s = p.slicer;
         let name = xml_escape(&p.name);
+        let timeline = s.timeline.is_some();
+        let (uri, tag) = if timeline { (NS_TSLE, "timeslicer") } else { (NS_SLE, "slicer") };
         let (ns, req) = match p.source {
+            _ if timeline => ("xmlns:tsle=\"http://schemas.microsoft.com/office/drawing/2012/timeslicer\"", "tsle"),
             Source::Table { .. } => ("xmlns:sle15=\"http://schemas.microsoft.com/office/drawing/2012/slicer\"", "sle15"),
-            Source::Pivot { .. } => ("xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"", "a14"),
+            Source::Pivot(_) => ("xmlns:a14=\"http://schemas.microsoft.com/office/drawing/2010/main\"", "a14"),
         };
         let e = |v: f64| (v * EMU_PER_PX).round() as i64;
         let _ = write!(
             d,
             "<xdr:twoCellAnchor editAs=\"oneCell\">{}<mc:AlternateContent xmlns:mc=\"{NS_MC}\"><mc:Choice {ns} Requires=\"{req}\"><xdr:graphicFrame macro=\"\">\
              <xdr:nvGraphicFramePr><xdr:cNvPr id=\"{shape_id}\" name=\"{name}\"/><xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>\
-             <xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm><a:graphic><a:graphicData uri=\"{NS_SLE}\">\
-             <sle:slicer xmlns:sle=\"{NS_SLE}\" name=\"{name}\"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice>\
+             <xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm><a:graphic><a:graphicData uri=\"{uri}\">\
+             <sle:{tag} xmlns:sle=\"{uri}\" name=\"{name}\"/></a:graphicData></a:graphic></xdr:graphicFrame></mc:Choice>\
              <mc:Fallback><xdr:sp macro=\"\" textlink=\"\"><xdr:nvSpPr><xdr:cNvPr id=\"0\" name=\"\"/><xdr:cNvSpPr><a:spLocks noTextEdit=\"1\"/></xdr:cNvSpPr></xdr:nvSpPr>\
              <xdr:spPr><a:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm><a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>\
              <a:solidFill><a:prstClr val=\"white\"/></a:solidFill><a:ln w=\"1\"><a:solidFill><a:prstClr val=\"green\"/></a:solidFill></a:ln></xdr:spPr>\
@@ -131,7 +134,7 @@ pub(super) fn frames(plan: &[Planned], si: usize, sheet: &Sheet, shape_id: &mut 
 pub(super) fn sheet_parts(pkg: &mut Package, rels: &mut Rels, plan: &[Planned], si: usize, n_part: &mut usize) -> Result<String, String> {
     let mut ext = String::new();
     for (pivot, uri) in [(true, "{A8765BA9-456A-4dab-B4F3-ACF838C121DE}"), (false, "{3A4CF648-6AED-40f4-86FF-DC5316D8AED3}")] {
-        let list: Vec<&Planned> = plan.iter().filter(|p| p.sheet == si && matches!(p.source, Source::Pivot { .. }) == pivot).collect();
+        let list: Vec<&Planned> = plan.iter().filter(|p| p.sheet == si && p.slicer.timeline.is_none() && matches!(p.source, Source::Pivot(_)) == pivot).collect();
         if list.is_empty() {
             continue;
         }
@@ -153,47 +156,108 @@ pub(super) fn sheet_parts(pkg: &mut Package, rels: &mut Rels, plan: &[Planned], 
         let id = rels.add(REL_SLICER, &format!("../slicers/slicer{n_part}.xml"), false);
         let _ = write!(ext, "<ext uri=\"{uri}\" xmlns:x14=\"{NS_X14}\"><x14:slicerList><x14:slicer r:id=\"{id}\"/></x14:slicerList></ext>");
     }
+    let list: Vec<&Planned> = plan.iter().filter(|p| p.sheet == si && p.slicer.timeline.is_some()).collect();
+    if !list.is_empty() {
+        let mut x = format!("{XML_HEAD}<timelines xmlns=\"{NS_X15}\" xmlns:mc=\"{NS_MC}\" xmlns:x=\"{NS_MAIN}\" mc:Ignorable=\"x\">");
+        for p in list {
+            let s = p.slicer;
+            let level = match s.timeline.as_ref().map(|t| t.level.as_str()) {
+                Some("years") => 0,
+                Some("quarters") => 1,
+                Some("days") => 3,
+                _ => 2,
+            };
+            let _ = write!(x, "<timeline name=\"{}\" cache=\"{}\" caption=\"{}\" level=\"{level}\" selectionLevel=\"{level}\"", xml_escape(&p.name), xml_escape(&p.cache), xml_escape(if s.caption.is_empty() { &s.field } else { &s.caption }));
+            if !s.style.is_empty() {
+                let _ = write!(x, " style=\"{}\"", xml_escape(&s.style.replace("SlicerStyle", "TimeSlicerStyle")));
+            }
+            x.push_str("/>");
+        }
+        x.push_str("</timelines>");
+        // One part per sheet, numbered by the sheet.
+        let n = si + 1;
+        pkg.part(&format!("xl/timelines/timeline{n}.xml"), Some(CT_TIMELINE), &x)?;
+        let id = rels.add(REL_TIMELINE, &format!("../timelines/timeline{n}.xml"), false);
+        let _ = write!(ext, "<ext uri=\"{{7E03D99C-DC04-49d9-9315-930204A7B6E9}}\" xmlns:x15=\"{NS_X15}\"><x15:timelineRefs><x15:timelineRef r:id=\"{id}\"/></x15:timelineRefs></ext>");
+    }
     Ok(ext)
 }
 
-/// The slicer caches; returns (defined names, workbook extensions).
-pub(super) fn cache_parts(pkg: &mut Package, wb_rels: &mut Rels, plan: &[Planned], pivots: &[PivotOut]) -> Result<(String, String), String> {
-    let (mut names, mut table_refs, mut pivot_refs) = (String::new(), String::new(), String::new());
-    for (i, p) in plan.iter().enumerate() {
-        let mut x = format!(
-            "{XML_HEAD}<slicerCacheDefinition xmlns=\"{NS_X14}\" xmlns:mc=\"{NS_MC}\" xmlns:x=\"{NS_MAIN}\" mc:Ignorable=\"x\" name=\"{}\" sourceName=\"{}\">",
-            xml_escape(&p.cache),
-            xml_escape(&p.slicer.field)
-        );
-        match p.source {
+/// The slicer and timeline caches; returns (defined names, workbook extensions).
+pub(super) fn cache_parts(pkg: &mut Package, wb_rels: &mut Rels, doc: &Doc, plan: &[Planned], tables: &[super::pivot_write::PlannedPivot], caches: &[crate::pivot::cache::Cache]) -> Result<(String, String), String> {
+    let (mut names, mut table_refs, mut pivot_refs, mut time_refs) = (String::new(), String::new(), String::new(), String::new());
+    let (mut n, mut n_time) = (0, 0);
+    for p in plan {
+        let timeline = p.slicer.timeline.is_some();
+        let head = format!("xmlns:mc=\"{NS_MC}\" xmlns:x=\"{NS_MAIN}\" mc:Ignorable=\"x\" name=\"{}\" sourceName=\"{}\"", xml_escape(&p.cache), xml_escape(&p.slicer.field));
+        // The connected pivot tables: those on the first one's cache, and the others in an extension.
+        let (mut views, mut more, mut cache) = (String::new(), String::new(), None);
+        if let Source::Pivot(list) = &p.source {
+            let mut others = Vec::new();
+            for (sheet, index) in list {
+                let Some(t) = tables.iter().find(|t| (t.sheet, t.index) == (*sheet, *index)) else { continue };
+                if *cache.get_or_insert(t.cache) == t.cache {
+                    let _ = write!(views, "<pivotTable tabId=\"{}\" name=\"{}\"/>", sheet + 1, xml_escape(&t.name));
+                } else {
+                    others.push(json!([sheet + 1, t.name]));
+                }
+            }
+            if !others.is_empty() {
+                more = format!("<x:ext uri=\"{MORE_EXT}\" xmlns:omni=\"{}\"><omni:more>{}</omni:more></x:ext>", super::pivot_write::NS_OMNI, xml_escape(&Json::Array(others).to_string()));
+            }
+        }
+        if timeline {
+            let Some(c) = cache else { continue };
+            let Source::Pivot(list) = &p.source else { continue };
+            let pv = &doc.sheets[list[0].0].pivots[list[0].1];
+            let day = |n: f64| format!("{}T00:00:00", crate::pivot::data::iso(n));
+            let bounds = crate::tables::days_of(doc, list[0].0, pv, &p.slicer.field).unwrap_or((1.0, 1.0));
+            let chosen = pv.filters.iter().find(|f| f.field.eq_ignore_ascii_case(&p.slicer.field)).and_then(|f| f.days);
+            let year = |n: f64| crate::dates::ymd(n).0;
+            let at = |y: i64| crate::dates::serial(y, 1, 1).unwrap_or(1.0);
+            let mut x = format!("{XML_HEAD}<timelineCacheDefinition xmlns=\"{NS_X15}\" {head}><pivotTables>{views}</pivotTables><state minimalRefreshVersion=\"6\" lastRefreshVersion=\"6\" pivotCacheId=\"{c}\" filterType=\"{}\">", if chosen.is_some() { "dateBetween" } else { "unknown" });
+            if let Some([a, b]) = chosen {
+                let _ = write!(x, "<selection startDate=\"{}\" endDate=\"{}\"/>", day(a), day(b));
+            }
+            let _ = write!(x, "<bounds startDate=\"{}\" endDate=\"{}\"/></state>", day(at(year(bounds.0))), day(at(year(bounds.1) + 1)));
+            if !more.is_empty() {
+                let _ = write!(x, "<extLst>{more}</extLst>");
+            }
+            x.push_str("</timelineCacheDefinition>");
+            n_time += 1;
+            pkg.part(&format!("xl/timelineCaches/timelineCache{n_time}.xml"), Some(CT_TIMELINE_CACHE), &x)?;
+            let id = wb_rels.add(REL_TIMELINE_CACHE, &format!("timelineCaches/timelineCache{n_time}.xml"), false);
+            let _ = write!(time_refs, "<x15:timelineCacheRef r:id=\"{id}\"/>");
+            let _ = write!(names, "<definedName name=\"{}\">#N/A</definedName>", xml_escape(&p.cache));
+            continue;
+        }
+        let mut x = format!("{XML_HEAD}<slicerCacheDefinition xmlns=\"{NS_X14}\" {head}>");
+        match &p.source {
             Source::Table { id, column } => {
                 let _ = write!(
                     x,
                     "<extLst><x:ext uri=\"{{2F2917AC-EB37-4324-AD4E-5DD8C200BD13}}\" xmlns:x15=\"{NS_X15}\"><x15:tableSlicerCache tableId=\"{id}\" column=\"{column}\"/></x:ext></extLst>"
                 );
             }
-            Source::Pivot { sheet, index } => {
-                let none = Vec::new();
-                let out = pivots.iter().find(|o| o.sheet == sheet && o.index == index);
-                let items = out.and_then(|o| o.items.iter().find(|(f, _)| f.eq_ignore_ascii_case(&p.slicer.field))).map(|x| &x.1).unwrap_or(&none);
-                if let Some(out) = out {
-                    let _ = write!(
-                        x,
-                        "<pivotTables><pivotTable tabId=\"{}\" name=\"{}\"/></pivotTables><data><tabular pivotCacheId=\"{}\"><items count=\"{}\">",
-                        sheet + 1,
-                        xml_escape(&out.name),
-                        out.cache,
-                        items.len()
-                    );
-                    for (k, (_, on)) in items.iter().enumerate() {
-                        let _ = write!(x, "<i x=\"{k}\"{}/>", if *on { " s=\"1\"" } else { "" });
+            Source::Pivot(list) => {
+                if let Some(c) = cache {
+                    let pv = &doc.sheets[list[0].0].pivots[list[0].1];
+                    let shown = pv.filters.iter().find(|f| f.field.eq_ignore_ascii_case(&p.slicer.field)).and_then(|f| f.items.as_ref());
+                    let field = caches[c - 1].find(&p.slicer.field).map(|f| &caches[c - 1].fields[f]);
+                    let items = field.map(|f| f.items.as_slice()).unwrap_or_default();
+                    let _ = write!(x, "<pivotTables>{views}</pivotTables><data><tabular pivotCacheId=\"{c}\"><items count=\"{}\">", items.len());
+                    for (k, i) in items.iter().enumerate() {
+                        let _ = write!(x, "<i x=\"{k}\"{}/>", if shown.is_none_or(|l| l.contains(&i.text)) { " s=\"1\"" } else { "" });
                     }
                     x.push_str("</items></tabular></data>");
+                }
+                if !more.is_empty() {
+                    let _ = write!(x, "<extLst>{more}</extLst>");
                 }
             }
         }
         x.push_str("</slicerCacheDefinition>");
-        let n = i + 1;
+        n += 1;
         pkg.part(&format!("xl/slicerCaches/slicerCache{n}.xml"), Some(CT_SLICER_CACHE), &x)?;
         let id = wb_rels.add(REL_SLICER_CACHE, &format!("slicerCaches/slicerCache{n}.xml"), false);
         let refs = if matches!(p.source, Source::Table { .. }) { &mut table_refs } else { &mut pivot_refs };
@@ -206,6 +270,9 @@ pub(super) fn cache_parts(pkg: &mut Package, wb_rels: &mut Rels, plan: &[Planned
     }
     if !table_refs.is_empty() {
         let _ = write!(ext, "<ext uri=\"{{46BE6895-7355-4a93-B00E-2C351335B9C9}}\" xmlns:x15=\"{NS_X15}\"><x15:slicerCaches xmlns:x14=\"{NS_X14}\">{table_refs}</x15:slicerCaches></ext>");
+    }
+    if !time_refs.is_empty() {
+        let _ = write!(ext, "<ext uri=\"{{D0CA8CA8-9F24-4464-BF8E-62219DCF47F9}}\" xmlns:x15=\"{NS_X15}\"><x15:timelineCacheRefs>{time_refs}</x15:timelineCacheRefs></ext>");
     }
     Ok((names, ext))
 }

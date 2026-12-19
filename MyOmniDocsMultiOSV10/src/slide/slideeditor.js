@@ -1,7 +1,10 @@
 // The presentation editor: one slide on a stage, elements that can be selected, moved, resized,
 // rotated and typed into. The page owns the presentation JSON (`Pres`, see crates/slidecore/API.md)
 // and its undo; the core only converts files and builds slides from layouts and templates.
-import { slideHtml, elementHtml, fitText, slideTitle, plainText, onShapesReady } from './render.js';
+import { slideHtml, elementHtml, fitText, slideTitle, plainText, onShapesReady, effectCss } from './render.js';
+import { lineEnds, isElbow, nearestSite, sitesOf, canHold, reroute, followShapes, releaseGone } from './connect.js';
+import { editRuns } from '../ui/spell.js';
+import { eraseStrokes, inkBar, inkBox, inkData, inkState, inkSurface } from '../ui/ink.js';
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
 
 const HISTORY_LIMIT = 200;
@@ -16,6 +19,37 @@ const rad = (deg) => (deg * Math.PI) / 180;
 /** Every element in a slide, groups opened (for search and ids). */
 export function walk(elements, fn) {
   for (const el of elements ?? []) { fn(el); if (el.children) walk(el.children, fn); }
+}
+
+/** Copies of elements with new ids; connectors among them hold on to the copies (others let go). */
+export function freshCopies(list, { dx = 0, dy = 0, id = newId } = {}) {
+  const copies = clone(list);
+  const ids = new Map();
+  walk(copies, (el) => { const next = id(el); ids.set(el.id, next); el.id = next; el.x += dx; el.y += dy; });
+  walk(copies, (el) => {
+    if (!el.conn) return;
+    for (const k of ['start', 'end']) if (el.conn[k]) { if (ids.has(el.conn[k].id)) el.conn[k].id = ids.get(el.conn[k].id); else delete el.conn[k]; }
+    if (!el.conn.start && !el.conn.end) delete el.conn;
+  });
+  return copies;
+}
+
+/** A group's members as they stand on the page (the group's own turn and flips passed on to them). */
+export function ungrouped(g) {
+  const list = g.children ?? [];
+  const cx = g.x + g.w / 2; const cy = g.y + g.h / 2;
+  if (!g.rot && !g.flipH && !g.flipV) return list;
+  for (const c of list) {
+    let mx = c.x + c.w / 2 - cx; let my = c.y + c.h / 2 - cy;
+    let rot = c.rot ?? 0;
+    if (g.flipH) { mx = -mx; c.flipH = !c.flipH; rot = -rot; }
+    if (g.flipV) { my = -my; c.flipV = !c.flipV; rot = -rot; }
+    const a = rad(g.rot ?? 0);
+    const x = cx + mx * Math.cos(a) - my * Math.sin(a) - c.w / 2; const y = cy + mx * Math.sin(a) + my * Math.cos(a) - c.h / 2;
+    moveBy(c, x - c.x, y - c.y);
+    c.rot = (((rot + (g.rot ?? 0)) % 360) + 360) % 360;
+  }
+  return list;
 }
 
 /** The bounding box (points) of elements, rotation ignored. */
@@ -185,12 +219,15 @@ export class SlideEditor {
     }, { render: false, merge: true });
   }
 
+  /** The element as it is drawn (the sheet's layer puts a cell's text in). */
+  shown(el) { return el; }
+
   /** Redraws one element (after a property change) without rebuilding the slide. */
   renderElement(el) {
     const node = this.canvas.querySelector(`.sp-el[data-id="${CSS.escape(el.id)}"]`);
     if (!node) { this.render(); return; }
     const tmp = document.createElement('div');
-    tmp.innerHTML = elementHtml(el, this.scale, this.theme, { editable: true, placeholders: true, lang: this.ctx.lang() });
+    tmp.innerHTML = elementHtml(this.shown(el), this.scale, this.theme, { editable: true, placeholders: true, lang: this.ctx.lang() });
     node.replaceWith(tmp.firstElementChild);
     fitText(this.canvas);
   }
@@ -203,13 +240,13 @@ export class SlideEditor {
       const transform = el.rot ? `transform:rotate(${el.rot}deg)` : '';
       const single = items.length === 1 && !el.locked;
       const line = el.type === 'line';
-      html += `<div class="sl-sel ${this.editing?.id === el.id ? 'editing' : ''} ${el.locked ? 'locked' : ''}" data-sel="${escapeHtml(el.id)}" style="left:${el.x * s}px;top:${el.y * s}px;width:${Math.max(1, el.w * s)}px;height:${Math.max(1, el.h * s)}px;${transform}">${single && !line ? `${HANDLES.map(([h]) => `<span class="sl-handle h-${h}" data-handle="${h}"></span>`).join('')}<span class="sl-rotate" data-handle="rot"></span>` : ''}${single && line ? `<span class="sl-handle h-p1" data-handle="p1" style="left:${el.flipH ? '100%' : '0'};top:${el.flipV ? '100%' : '0'}"></span><span class="sl-handle h-p2" data-handle="p2" style="left:${el.flipH ? '0' : '100%'};top:${el.flipV ? '0' : '100%'}"></span>` : ''}</div>`;
+      html += `<div class="sl-sel ${this.editing?.id === el.id ? 'editing' : ''} ${el.locked ? 'locked' : ''}" data-sel="${escapeHtml(el.id)}" style="left:${el.x * s}px;top:${el.y * s}px;width:${Math.max(1, el.w * s)}px;height:${Math.max(1, el.h * s)}px;${transform}">${single && !line ? `${HANDLES.map(([h]) => `<span class="sl-handle h-${h}" data-handle="${h}"></span>`).join('')}<span class="sl-rotate" data-handle="rot"></span>` : ''}${single && line ? `<span class="sl-handle h-p1" data-handle="p1" style="left:${el.flipH ? '100%' : '0'};top:${el.flipV ? '100%' : '0'}"></span><span class="sl-handle h-p2" data-handle="p2" style="left:${el.flipH ? '0' : '100%'};top:${el.flipV ? '0' : '100%'}"></span>${/Connector[345]$/.test(el.shape ?? '') ? `<span class="sl-handle h-bend" data-handle="bend" style="${bendStyle(el)}"></span>` : ''}` : ''}</div>`;
     }
     if (this.showGrid) html += `<div class="sl-grid" style="background-size:${GRID * s}px ${GRID * s}px"></div>`;
     if (this.showGuides) html += (this.pres.guides ?? []).map((g, i) => `<div class="sl-drawguide ${g.dir === 'h' ? 'h' : 'v'}" data-guide="${i}" style="${g.dir === 'h' ? `top:${g.pos * s}px` : `left:${g.pos * s}px`}" title="${Math.round((g.pos / 72) * 254) / 100} cm"></div>`).join('');
     if (this.guides?.length) html += this.guides.map((g) => (g.v !== undefined ? `<div class="sl-guide v" style="left:${g.v * s}px"></div>` : `<div class="sl-guide h" style="top:${g.h * s}px"></div>`)).join('');
     if (this.marquee) { const m = this.marquee; html += `<div class="sl-marquee" style="left:${m.x * s}px;top:${m.y * s}px;width:${m.w * s}px;height:${m.h * s}px"></div>`; }
-    this.overlay.innerHTML = html;
+    this.overlay.innerHTML = html + marksHtml(this.siteMarks, s);
   }
 
   // ───────────────────────── history
@@ -219,7 +256,9 @@ export class SlideEditor {
   /** Changes the presentation: `mutate` edits it in place; the old state goes on the undo stack. */
   change(label, mutate, { render = true, merge = false } = {}) {
     const before = this.snapshot();
+    const held = this.holders();
     const result = mutate();
+    this.followHolders(held);
     const last = this.undoStack[this.undoStack.length - 1];
     if (merge && last?.label === label && Date.now() - last.time < 800) last.time = Date.now();
     else {
@@ -231,6 +270,26 @@ export class SlideEditor {
     if (render) this.render();
     this.ctx.changed(this);
     return result;
+  }
+
+  /** Where the shapes are that connectors of this slide hold on to: id → place (null: no connector is glued). */
+  holders() {
+    const list = this.slide?.elements ?? [];
+    const ids = new Set();
+    walk(list, (el) => { if (el.conn) { ids.add(el.conn.start?.id); ids.add(el.conn.end?.id); } });
+    if (!ids.size) return null;
+    const places = new Map();
+    walk(list, (el) => { if (ids.has(el.id)) places.set(el.id, JSON.stringify([el.x, el.y, el.w, el.h, el.rot ?? 0])); });
+    return places;
+  }
+  /** Connectors follow the shapes that moved, and let go of the ones that are gone. */
+  followHolders(before) {
+    if (!before) return;
+    const list = this.slide?.elements ?? [];
+    const moved = new Set(); const here = new Set();
+    walk(list, (el) => { if (before.has(el.id)) { here.add(el.id); if (before.get(el.id) !== JSON.stringify([el.x, el.y, el.w, el.h, el.rot ?? 0])) moved.add(el.id); } });
+    if (moved.size) followShapes(list, moved);
+    if (here.size < before.size) releaseGone(list);
   }
 
   restore(state) {
@@ -334,7 +393,7 @@ export class SlideEditor {
     this.change('duplicateSlide', () => {
       const copy = clone(this.pres.slides[index]);
       copy.id = newId('s');
-      walk(copy.elements, (el) => { el.id = newId(); });
+      copy.elements = freshCopies(copy.elements);
       this.pres.slides.splice(index + 1, 0, copy);
       this.shiftSections(index + 1, 1);
       this.index = index + 1;
@@ -421,7 +480,7 @@ export class SlideEditor {
   duplicateSelected(offset = 12) {
     const items = this.selected;
     if (!items.length) return;
-    const copies = items.map((el) => { const c = clone(el); c.id = newId(); walk(c.children, (k) => { k.id = newId(); k.x += offset; k.y += offset; }); c.x += offset; c.y += offset; return c; });
+    const copies = freshCopies(items, { dx: offset, dy: offset });
     this.change('duplicate', () => { this.slide.elements.push(...copies); });
     this.select(copies.map((c) => c.id));
   }
@@ -443,7 +502,8 @@ export class SlideEditor {
     let items = marker ? JSON.parse(decodeURIComponent(marker[1])) : null;
     if (!items && this.clipboard && !data.text && !data.image) items = this.clipboard;
     if (items) {
-      const copies = items.map((el) => { const c = clone(el); c.id = newId(); walk(c.children, (k) => { k.id = newId(); }); if (this.find(el.id)) { c.x += 12; c.y += 12; } return c; });
+      const d = items.some((el) => this.find(el.id)) ? 12 : 0;
+      const copies = freshCopies(items, { dx: d, dy: d });
       this.change('paste', () => { this.slide.elements.push(...copies); });
       this.select(copies.map((c) => c.id));
       return true;
@@ -533,7 +593,7 @@ export class SlideEditor {
     this.change('ungroup', () => {
       for (const g of groups) {
         const at = this.slide.elements.indexOf(g);
-        this.slide.elements.splice(at, 1, ...g.children);
+        this.slide.elements.splice(at, 1, ...ungrouped(g));
         ids.push(...g.children.map((c) => c.id));
       }
     });
@@ -554,7 +614,7 @@ export class SlideEditor {
     box.querySelector('.sp-placeholder')?.remove();
     box.querySelectorAll('.sp-para').forEach((p, i) => { p.dataset.pi = String(i); });
     box.contentEditable = 'true';
-    box.spellcheck = Boolean(this.ctx.spellcheck?.());
+    box.spellcheck = Boolean(this.ctx.systemSpelling?.());
     node.classList.add('editing');
     this.editing = { id, cell, box, before: this.snapshot() };
     this.selection = [id];
@@ -608,6 +668,20 @@ export class SlideEditor {
       const exec = { bold: 'bold', italic: 'italic', underline: 'underline', strike: 'strikeThrough', baseline: value > 0 ? 'superscript' : 'subscript' }[prop];
       if (exec) { document.execCommand(exec); return; }
       if (prop === 'color') { document.execCommand('foreColor', false, value); return; }
+      if (prop === 'effect') {
+        const range = sel.getRangeAt(0);
+        if (range.collapsed) return;
+        const span = document.createElement('span');
+        span.className = 'sp-run';
+        span.dataset.fx = value ?? '';
+        span.style.cssText = value ? effectCss(value, this.scale) : 'text-shadow:none;-webkit-text-stroke:0';
+        span.append(range.extractContents());
+        span.querySelectorAll('[data-fx]').forEach((n) => { delete n.dataset.fx; n.style.textShadow = ''; n.style.webkitTextStroke = ''; n.style.paintOrder = ''; });
+        range.insertNode(span);
+        sel.removeAllRanges();
+        const after = document.createRange(); after.selectNodeContents(span); sel.addRange(after);
+        return;
+      }
       if (prop === 'highlight') { document.execCommand('hiliteColor', false, value ?? 'transparent'); return; }
       if (prop === 'font') { document.execCommand('fontName', false, value); return; }
       if (prop === 'size' || prop === 'sizeStep') {
@@ -687,7 +761,7 @@ export class SlideEditor {
     const el = this.selected.find((e) => e.text) ?? this.selected[0];
     const p = el?.text?.paragraphs?.[0];
     const r = p?.runs?.find((x) => x.text) ?? p?.runs?.[0] ?? {};
-    return { font: r.font ?? (el?.placeholder === 'title' ? this.theme?.fonts?.major : this.theme?.fonts?.minor) ?? '', size: r.size ?? 18, bold: Boolean(r.bold), italic: Boolean(r.italic), underline: Boolean(r.underline), strike: Boolean(r.strike), baseline: r.baseline ?? 0, align: p?.align ?? 'left', bullet: p?.bullet?.type ?? 'none', color: r.color };
+    return { font: r.font ?? (el?.placeholder === 'title' ? this.theme?.fonts?.major : this.theme?.fonts?.minor) ?? '', size: r.size ?? 18, bold: Boolean(r.bold), italic: Boolean(r.italic), underline: Boolean(r.underline), strike: Boolean(r.strike), baseline: r.baseline ?? 0, align: p?.align ?? 'left', bullet: p?.bullet?.type ?? 'none', color: r.color, effect: r.effect };
   }
 
   // ───────────────────────── pointer and keys
@@ -696,7 +770,8 @@ export class SlideEditor {
     this.stage.addEventListener('pointerdown', (event) => this.onPointerDown(event));
     this.stage.addEventListener('dblclick', (event) => this.onDoubleClick(event));
     this.stage.addEventListener('contextmenu', (event) => {
-      if (this.editing && this.editing.box.contains(event.target)) return;
+      // While typing: the corrections of a marked word, else the system's own menu.
+      if (this.editing && this.editing.box.contains(event.target)) { this.ctx.editingMenu?.(this, event); return; }
       event.preventDefault();
       const hit = this.hitElement(event);
       if (hit && !this.selection.includes(hit.id)) this.select(hit.id);
@@ -793,8 +868,24 @@ export class SlideEditor {
     return sel ? this.find(sel.dataset.sel) : null;
   }
 
+  /** The animation painter: the next elements clicked get these animations (Ctrl goes on, Escape ends). */
+  setAnimPainter(anim) {
+    this.animPainter = anim;
+    this.stage.classList.toggle('painting', Boolean(anim));
+    this.ctx.refresh(this, 'mode');
+    if (anim) this.focus();
+  }
+
   onPointerDown(event) {
     if (event.button !== 0) return;
+    if (this.animPainter) {
+      event.preventDefault();
+      const to = this.hitElement(event);
+      if (to) this.change('animationPainter', () => { to.anim = clone(this.animPainter).map(({ order: _order, ...a }) => a); });
+      if (to) this.select(to.id);
+      if (!event.ctrlKey) this.setAnimPainter(null);
+      return;
+    }
     if (this.editing && this.editing.box.contains(event.target)) return;
     this.stage.focus({ preventScroll: true });
     const p = this.point(event);
@@ -830,6 +921,8 @@ export class SlideEditor {
     if (hit.type === 'chart') { this.ctx.editChart?.(this, hit); return; }
     if (hit.type === 'diagram') { this.ctx.editDiagram?.(this, hit); return; }
     if (hit.type === 'math') { this.ctx.editMath?.(this, hit); return; }
+    if (hit.type === 'wordart') { this.ctx.editArt?.(this, hit); return; }
+    if (hit.type === 'ink') return;
     if (hit.type === 'zoom' || hit.type === 'media') return;
     if (hit.type === 'image') { this.ctx.pictureMenu?.(this, hit, event); return; }
     this.startEditing(hit.id, null, { x: event.clientX, y: event.clientY });
@@ -902,6 +995,8 @@ export class SlideEditor {
     const items = this.selected.filter((el) => !el.locked);
     if (!items.length) return;
     const starts = items.map((el) => clone(el));
+    const movedIds = new Set();
+    walk(items, (el) => movedIds.add(el.id));
     const box0 = boundsOf(items);
     const targets = this.snapTargets(new Set(items.map((el) => el.id)));
     const before = this.snapshot();
@@ -928,16 +1023,20 @@ export class SlideEditor {
           const node = this.canvas.querySelector(`.sp-el[data-id="${CSS.escape(el.id)}"]`);
           if (node) { node.style.left = `${el.x * this.scale}px`; node.style.top = `${el.y * this.scale}px`; }
         }
+        // Connectors stay with the shapes; one dragged away itself lets go of what stayed behind.
+        for (const el of items) {
+          if (!el.conn) continue;
+          for (const k of ['start', 'end']) if (el.conn[k] && !movedIds.has(el.conn[k].id)) delete el.conn[k];
+          if (!el.conn.start && !el.conn.end) delete el.conn;
+        }
+        for (const el of followShapes(this.slide.elements, movedIds)) if (!movedIds.has(el.id)) this.renderElement(el);
         this.drawSelection();
       },
       end: (e, moved) => {
         this.guides = [];
         if (!moved) { this.drawSelection(); return; }
-        if (duplicated) {
-          // Ctrl+drag leaves a copy where the elements were.
-          const copies = starts.map((s) => { const c = clone(s); c.id = newId(); walk(c.children, (k) => { k.id = newId(); }); return c; });
-          this.slide.elements.push(...copies);
-        }
+        // Ctrl+drag leaves a copy where the elements were.
+        if (duplicated) this.slide.elements.push(...freshCopies(starts));
         this.undoStack.push({ label: duplicated ? 'duplicate' : 'move', state: before, time: Date.now() });
         this.redoStack = [];
         this.dirty = true;
@@ -967,11 +1066,23 @@ export class SlideEditor {
           if (e.shiftKey) angle = Math.round(angle / 15) * 15;
           el.rot = ((Math.round(angle) % 360) + 360) % 360;
         } else if (handle === 'p1' || handle === 'p2') {
-          // Line ends: the two points are the box corners (flips say which corners).
-          const pts = linePoints(start);
+          // Line ends: near a shape's side they hold on to it (Alt: they do not).
+          const pts = lineEnds(start);
           const p = this.point(e);
-          if (handle === 'p1') pts[0] = [p.x, p.y]; else pts[1] = [p.x, p.y];
-          Object.assign(el, lineFromPoints(pts));
+          const i = handle === 'p1' ? 0 : 1;
+          const site = e.altKey ? null : nearestSite(this.slide.elements, [p.x, p.y], 10 / s, el.id);
+          pts[i] = site?.at ?? [p.x, p.y];
+          if (e.shiftKey && !site) { const o = pts[1 - i]; if (Math.abs(p.x - o[0]) > Math.abs(p.y - o[1])) pts[i][1] = o[1]; else pts[i][0] = o[0]; }
+          el.conn = { ...(start.conn ?? {}) };
+          const end = i ? 'end' : 'start';
+          if (site) el.conn[end] = { id: site.id, site: site.site }; else delete el.conn[end];
+          reroute(el, (id) => this.find(id), pts);
+          if (!el.conn.start && !el.conn.end) delete el.conn;
+          this.siteMarks = this.sitesNear(p, el.id);
+        } else if (handle === 'bend') {
+          const a = rad(start.rot ?? 0);
+          const lx = ((dx / s) * Math.cos(a) + (dy / s) * Math.sin(a)) * (start.flipH ? -1 : 1);
+          el.adj = { ...(start.adj ?? {}), adj1: Math.round((start.adj?.adj1 ?? 50000) + (lx / Math.max(1, start.w)) * 100000) };
         } else {
           const [, fx, fy] = HANDLES.find(([h]) => h === handle);
           const a = rad(start.rot ?? 0);
@@ -988,16 +1099,18 @@ export class SlideEditor {
           else Object.assign(el, { x: cx - w / 2, y: cy - h / 2, w, h });
           if (el.type === 'group' || el.type === 'diagram') scaleChildren(el, start);
         }
+        if (el.type !== 'line') { const ids = new Set(); walk([el], (x) => ids.add(x.id)); for (const c of followShapes(this.slide.elements, ids)) this.renderElement(c); }
         const n = node();
         if (n) {
           const tmp = document.createElement('div');
-          tmp.innerHTML = elementHtml(el, s, this.theme, { editable: true, placeholders: true, lang: this.ctx.lang() });
+          tmp.innerHTML = elementHtml(this.shown(el), s, this.theme, { editable: true, placeholders: true, lang: this.ctx.lang() });
           n.replaceWith(tmp.firstElementChild);
         }
         this.drawSelection();
       },
       end: (e, moved) => {
-        if (!moved) return;
+        this.siteMarks = null;
+        if (!moved) { this.drawSelection(); return; }
         this.undoStack.push({ label: handle === 'rot' ? 'rotate' : 'resize', state: before, time: Date.now() });
         this.redoStack = [];
         this.dirty = true;
@@ -1014,9 +1127,19 @@ export class SlideEditor {
   drawTool(event, start) {
     event.preventDefault();
     const tool = this.tool;
+    const line = tool.type === 'line';
     const ghost = document.createElement('div');
-    ghost.className = 'sl-marquee draw';
+    ghost.className = line ? 'sl-ghost' : 'sl-marquee draw';
     this.overlay.append(ghost);
+    const theme = this.theme?.colors ?? {};
+    // A line drawn from or to a shape's side holds on to it.
+    const from = line ? nearestSite(this.slide.elements, [start.x, start.y], 10 / this.scale) : null;
+    let to = null;
+    const drawn = (p) => {
+      const el = { id: 'ghost', type: 'line', ...(tool.shape ? { shape: tool.shape } : {}), ...lineFromPoints([from?.at ?? [start.x, start.y], to?.at ?? p]), line: { color: theme.accent1 ?? '#4472c4', width: 2 }, arrow: tool.arrow ? { head: 'triangle', tail: tool.arrow === 'both' || tool.arrow === 'double' ? 'triangle' : 'none' } : undefined };
+      if (from || to) el.conn = { ...(from ? { start: { id: from.id, site: from.site } } : {}), ...(to ? { end: { id: to.id, site: to.site } } : {}) };
+      return reroute(el, (id) => this.find(id), [from?.at ?? [start.x, start.y], to?.at ?? p]);
+    };
     let end = start;
     pointerDrag(event, {
       threshold: 0,
@@ -1024,6 +1147,12 @@ export class SlideEditor {
         end = this.point(e);
         if (e.shiftKey && tool.type !== 'line') { const d = Math.max(Math.abs(end.x - start.x), Math.abs(end.y - start.y)); end = { x: start.x + Math.sign(end.x - start.x || 1) * d, y: start.y + Math.sign(end.y - start.y || 1) * d }; }
         const s = this.scale;
+        if (line) {
+          to = e.altKey ? null : nearestSite(this.slide.elements, [end.x, end.y], 10 / s, from?.id);
+          if (e.shiftKey && !to) { if (Math.abs(end.x - start.x) > Math.abs(end.y - start.y)) end = { x: end.x, y: start.y }; else end = { x: start.x, y: end.y }; }
+          ghost.innerHTML = elementHtml(drawn([end.x, end.y]), s, this.theme) + marksHtml(this.sitesNear(end), s);
+          return;
+        }
         Object.assign(ghost.style, { left: `${Math.min(start.x, end.x) * s}px`, top: `${Math.min(start.y, end.y) * s}px`, width: `${Math.abs(end.x - start.x) * s}px`, height: `${Math.abs(end.y - start.y) * s}px` });
       },
       end: (e, moved) => {
@@ -1031,10 +1160,9 @@ export class SlideEditor {
         const keep = e.ctrlKey;
         if (!keep) this.tool = null;
         this.stage.classList.toggle('drawing', Boolean(this.tool));
-        const theme = this.theme?.colors ?? {};
-        if (tool.type === 'line') {
-          const pts = moved ? [[start.x, start.y], [end.x, end.y]] : [[start.x, start.y], [start.x + 160, start.y]];
-          this.insert({ type: 'line', ...lineFromPoints(pts), line: { color: theme.accent1 ?? '#4472c4', width: 2 }, arrow: tool.arrow ? { head: 'triangle', tail: tool.arrow === 'double' ? 'triangle' : 'none' } : undefined }, { label: 'line' });
+        if (line) {
+          const { id: _ghost, ...el } = drawn(moved ? [end.x, end.y] : [start.x + 160, start.y + (tool.shape && isElbow(tool) ? 60 : 0)]);
+          this.insert(el, { label: 'line' });
           return;
         }
         let x = Math.min(start.x, end.x); let y = Math.min(start.y, end.y);
@@ -1049,7 +1177,85 @@ export class SlideEditor {
     });
   }
 
+  /** The sides of the shapes near a point (shown while a line is drawn). */
+  sitesNear(p, not = '') {
+    const r = 40 / this.scale;
+    return (this.slide?.elements ?? []).filter((el) => el.id !== not && canHold(el) && p.x >= el.x - r && p.x <= el.x + el.w + r && p.y >= el.y - r && p.y <= el.y + el.h + r).flatMap((el) => sitesOf(el));
+  }
+
+  // ───────────────────────── ink
+
+  /** Drawing by hand on or off: a surface over the page takes the pen, a finger or the mouse. */
+  setInk(on) {
+    if (!on) {
+      if (!this.ink) return;
+      this.ink.surface.close();
+      this.ink.bar.close();
+      this.ink = null;
+      this.el.classList.remove('inking');
+      this.focus();
+      this.ctx.refresh(this, 'mode');
+      return;
+    }
+    if (this.ink) return;
+    if (this.editing) this.finishEditing();
+    this.tool = null;
+    this.select([]);
+    this.inkState ??= inkState();
+    const s = () => this.scale;
+    const host = this.inkHost();
+    const origin = () => { const a = this.frame.getBoundingClientRect(); const b = host.getBoundingClientRect(); return [a.left - b.left, a.top - b.top]; };
+    const surface = inkSurface(host, {
+      tool: () => this.inkState,
+      toPoint: (event) => this.point(event),
+      toScreen: (p) => { const [x, y] = origin(); return { x: x + p.x * s(), y: y + p.y * s() }; },
+      scale: s,
+      onStroke: (stroke) => this.addStroke(stroke),
+      onErase: (at, radius) => this.eraseInk(at, radius / s()),
+      onDone: () => { if (this.ink?.erasing) { this.ink.erasing = false; this.ctx.changed(this); } },
+    });
+    const bar = inkBar(this.inkBarHost(), { state: this.inkState, onChange: () => {}, onDone: () => this.setInk(false) });
+    this.ink = { surface, bar, id: null };
+    this.el.classList.add('inking');
+    this.ctx.refresh(this, 'mode');
+  }
+  inkHost() { return this.frame; }
+  inkBarHost() { return this.el; }
+
+  /** A stroke goes into the drawing begun in this turn of drawing (strokes written together stay together). */
+  addStroke(stroke) {
+    const now = Date.now();
+    const last = this.ink && now - (this.ink.time ?? 0) < 1500 ? this.find(this.ink.id) : null;
+    const apart = last && (() => { const b = inkBox([stroke]); const m = 24; return !b || b[0] > last.x + last.w + m || b[2] < last.x - m || b[1] > last.y + last.h + m || b[3] < last.y - m; })();
+    const strokes = last && !apart ? [...strokesOnPage(last), stroke] : [stroke];
+    const data = inkData(strokes);
+    const [x, y, x1, y1] = data.box;
+    const look = { x, y, w: x1 - x, h: y1 - y, ink: { box: data.box, strokes: data.strokes } };
+    if (last && !apart) this.change('ink', () => Object.assign(this.find(last.id), look), { merge: true });
+    else {
+      const id = newId('k');
+      this.change('ink', () => { this.slide.elements.push({ id, type: 'ink', rot: 0, ...look }); });
+      if (this.ink) this.ink.id = id;
+    }
+    if (this.ink) this.ink.time = Date.now();
+  }
+  eraseInk(at, radius) {
+    for (const el of [...this.slide.elements]) {
+      if (el.type !== 'ink' || el.locked) continue;
+      const rest = eraseStrokes(strokesOnPage(el), at, radius, this.inkState?.erase);
+      if (!rest) continue;
+      this.change('erase', () => {
+        if (!rest.length) { this.slide.elements = this.slide.elements.filter((x) => x.id !== el.id); return; }
+        const data = inkData(rest);
+        const [x, y, x1, y1] = data.box;
+        Object.assign(this.find(el.id), { x, y, w: x1 - x, h: y1 - y, rot: 0, flipH: false, flipV: false, ink: { box: data.box, strokes: data.strokes } });
+      }, { merge: true });
+      if (this.ink) this.ink.time = 0;
+    }
+  }
+
   setTool(tool) {
+    if (this.ink) this.setInk(false);
     if (this.editing) this.finishEditing();
     this.tool = tool;
     this.stage.classList.toggle('drawing', Boolean(tool));
@@ -1077,9 +1283,10 @@ export class SlideEditor {
       }
       return;
     }
+    if (this.ink && event.key === 'Escape') { event.preventDefault(); this.setInk(false); return; }
     if (event.target !== this.stage) return;
     const mod = event.ctrlKey || event.metaKey;
-    if (event.key === 'Escape') { if (this.tool) this.setTool(null); else this.select([]); event.preventDefault(); return; }
+    if (event.key === 'Escape') { if (this.animPainter) this.setAnimPainter(null); else if (this.tool) this.setTool(null); else this.select([]); event.preventDefault(); return; }
     if ((event.key === 'Delete' || event.key === 'Backspace') && this.selection.length) { event.preventDefault(); this.deleteSelected(); return; }
     if (event.key.startsWith('Arrow') && this.selection.length) {
       event.preventDefault();
@@ -1159,6 +1366,33 @@ export class SlideEditor {
     return count;
   }
 
+  /** Writes a correction over a piece of text on the slide (a Range in one paragraph). */
+  correct(range, text) {
+    const para = range.startContainer.parentElement?.closest('.sp-para');
+    if (!para) return;
+    if (this.editing?.box.contains(para)) {
+      range.deleteContents();
+      range.insertNode(document.createTextNode(text));
+      para.normalize();
+      this.editing.box.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      return;
+    }
+    const before = document.createRange();
+    before.setStart(para, 0);
+    before.setEnd(range.startContainer, range.startOffset);
+    const at = before.toString().length;
+    const len = range.toString().length;
+    const cell = para.closest('td[data-r]');
+    const id = para.closest('.sp-el[data-id]')?.dataset.id;
+    const index = [...para.parentElement.querySelectorAll(':scope > .sp-para')].indexOf(para);
+    this.change('spelling', () => {
+      const el = this.find(id);
+      const body = cell ? el?.table?.rows[Number(cell.dataset.r)]?.[Number(cell.dataset.c)]?.text : el?.text;
+      const runs = body?.paragraphs?.[index]?.runs;
+      if (runs) editRuns(runs, { at, len, to: text });
+    });
+  }
+
   async bytes(format) {
     if (this.editing) this.finishEditing();
     return this.ctx.core('slide.export', { pres: this.pres, format });
@@ -1184,6 +1418,7 @@ export class SlideEditor {
   }
 
   destroy() {
+    this.setInk(false);
     this.resizeObserver.disconnect();
     this.offShapes?.();
     document.removeEventListener('selectionchange', this.onSelectionChange);
@@ -1192,6 +1427,29 @@ export class SlideEditor {
 }
 
 // ───────────────────────── helpers
+
+/** Where the handle of a connector's first bend is in its box. */
+function bendStyle(el) {
+  const a1 = (el.adj?.adj1 ?? 50000) / 1000;
+  const y = el.shape.endsWith('3') ? 50 : (el.adj?.adj2 ?? 50000) / 2000;
+  return `left:${el.flipH ? 100 - a1 : a1}%;top:${el.flipV ? 100 - y : y}%`;
+}
+
+/** Round marks on the sides lines can hold on to. */
+const marksHtml = (marks, s) => (marks ?? []).map(([x, y]) => `<i class="sl-site" style="left:${x * s}px;top:${y * s}px"></i>`).join('');
+
+/** The strokes of an ink element where they lie on the page. */
+export function strokesOnPage(el) {
+  const b = el.ink?.box;
+  if (!b) return [];
+  const kx = el.w / Math.max(0.01, b[2] - b[0]); const ky = el.h / Math.max(0.01, b[3] - b[1]);
+  const a = rad(el.rot ?? 0); const cx = el.x + el.w / 2; const cy = el.y + el.h / 2;
+  return (el.ink.strokes ?? []).map((s) => ({ ...s, width: s.width * Math.sqrt(kx * ky), points: s.points.map((p) => {
+    let x = (p.x - b[0]) * kx - el.w / 2; let y = (p.y - b[1]) * ky - el.h / 2;
+    if (el.flipH) x = -x; if (el.flipV) y = -y;
+    return { ...p, x: cx + x * Math.cos(a) - y * Math.sin(a), y: cy + x * Math.sin(a) + y * Math.cos(a) };
+  }) }));
+}
 
 function moveBy(el, dx, dy) {
   el.x += dx; el.y += dy;
@@ -1213,11 +1471,7 @@ function scaleChildren(group, start) {
 }
 
 /** The two end points of a line element. */
-export function linePoints(el) {
-  const x1 = el.flipH ? el.x + el.w : el.x; const y1 = el.flipV ? el.y + el.h : el.y;
-  const x2 = el.flipH ? el.x : el.x + el.w; const y2 = el.flipV ? el.y : el.y + el.h;
-  return [[x1, y1], [x2, y2]];
-}
+export const linePoints = (el) => lineEnds(el);
 
 export function lineFromPoints([[x1, y1], [x2, y2]]) {
   return { x: Math.min(x1, x2), y: Math.min(y1, y2), w: Math.max(0.01, Math.abs(x2 - x1)), h: Math.max(0.01, Math.abs(y2 - y1)), flipH: x2 < x1, flipV: y2 < y1 };
@@ -1344,6 +1598,7 @@ function collectRuns(node, fmt, out, scale) {
       if (st.textDecoration === 'none') { f.underline = false; f.strike = false; }
       if (st.color) f.color = toHex(st.color);
       if (st.backgroundColor) f.highlight = st.backgroundColor === 'transparent' ? undefined : toHex(st.backgroundColor);
+      if (child.dataset.fx !== undefined) f.effect = child.dataset.fx || undefined;
       if (child.dataset.size) f.size = Number(child.dataset.size);
       else if (st.fontSize && /px$/.test(st.fontSize) && !st.verticalAlign) f.size = Math.round((parseFloat(st.fontSize) / scale) * 2) / 2;
       if (st.fontFamily) f.font = st.fontFamily.split(',')[0].replace(/["']/g, '').trim();

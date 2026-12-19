@@ -3,6 +3,11 @@ import extra from './ko-extra.js';
 import doc from './ko-doc.js';
 import office from './ko-office.js';
 import share from './ko-share.js';
+import speech from './ko-speech.js';
+import plus from './ko-plus.js';
+import objects from './ko-objects.js';
+import spell from './ko-spell.js';
+import draw from './ko-draw.js';
 
 const base = {
   // menus
@@ -141,4 +146,4 @@ const base = {
   'tour.done.title': '끝났습니다', 'tour.done.text': '이제 직접 써 보세요. 더 자세한 내용은 도움말 › 사용 설명서(F1)와 튜토리얼 문서에 있습니다. 바로 가기 키 목록은 도움말 › 바로 가기 키에서 볼 수 있습니다.',
 };
 
-export default { ...base, ...extra, ...doc, ...office, ...share };
+export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...spell, ...draw };

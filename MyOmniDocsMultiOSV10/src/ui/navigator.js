@@ -2,9 +2,10 @@
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
+import { masterPanel, masterPanelClick } from './masterpanel.js';
 import { insertPanelHtml, insertPanelClick, insertPanelInput } from './insertpanel.js';
 
-const TABS = [['outline', 'outline'], ['pages', 'pagesPanel'], ['find', 'search'], ['insert', 'iconInsert']];
+const TABS = [['outline', 'outline'], ['master', 'masterDoc'], ['pages', 'pagesPanel'], ['find', 'search'], ['insert', 'iconInsert']];
 
 function head(app, tab) {
   return `<div class="panel-title side-title">${icon('navigator')}<span class="panel-name">${escapeHtml(t('panel.navigator'))}</span>
@@ -72,7 +73,7 @@ export function renderNavigator(app, host) {
     host.innerHTML = `<div class="panel-rail-thin"><button class="icon-button panel-fold" data-nav-open="${tab}" title="${escapeHtml(t('tip.unfoldPanel'))}" aria-label="${escapeHtml(t('tip.unfoldPanel'))}">${icon('navigator')}</button><span class="rail-sep" aria-hidden="true"></span>${TABS.map(([id, glyph]) => `<button class="icon-button" data-nav-open="${id}" title="${escapeHtml(t(`nav.${id}`))}" aria-label="${escapeHtml(t(`nav.${id}`))}">${icon(glyph)}</button>`).join('')}</div>`;
     return;
   }
-  const body = tab === 'insert' ? insertPanelHtml(app) : !app.onDoc() ? '' : tab === 'pages' ? pages(app) : tab === 'find' ? find(app) : outline(app);
+  const body = tab === 'insert' ? insertPanelHtml(app) : !app.onDoc() ? '' : tab === 'master' ? masterPanel(app) : tab === 'pages' ? pages(app) : tab === 'find' ? find(app) : outline(app);
   host.innerHTML = `${head(app, tab)}<div class="panel-body">${body}</div>`;
 }
 
@@ -84,6 +85,7 @@ export function navigatorClick(app, event) {
   if (open) { app.updateSettings({ leftOpen: true, leftTab: open.dataset.navOpen }, { quiet: true }); return true; }
   if (target.closest('[data-nav-fold]')) { app.updateSettings({ leftOpen: false }, { quiet: true }); return true; }
   if (target.closest('.insert-panel') && insertPanelClick(app, target)) return true;
+  if (target.closest('.master-panel')) return masterPanelClick(app, target);
   const heading = target.closest('[data-nav-heading]');
   if (heading) {
     const v = app.view();

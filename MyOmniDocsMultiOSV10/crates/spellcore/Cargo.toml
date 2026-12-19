@@ -1,0 +1,14 @@
+[package]
+name = "spellcore"
+description = "MyOmniDocs spelling: Korean (stems, particles, endings and a table of common mistakes) and English, shared by every editor"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+base64 = "0.22"
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }
+# English: affix rules and suggestions (MPL-2.0). Korean has its own engine (src/ko.rs).
+spellbook = "0.4"

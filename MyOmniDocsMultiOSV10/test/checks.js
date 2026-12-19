@@ -106,6 +106,11 @@ const checks = [
     await until(() => document.querySelectorAll('.template-tile').length >= 20, 8000, 'the templates');
     for (const card of ['actions', 'recent', 'templates']) expect(document.querySelector(`.start-card-${card}, [data-card="${card}"]`), `no ${card} card`);
   }],
+  ['start page › the background speed goes from 0 to 100', async () => {
+    const el = document.querySelector('#start-page [data-start-speed]');
+    expect(el.min === '0' && el.max === '100', () => `${el.min}–${el.max}`);
+    expect(Number(el.value) <= 100, () => el.value);
+  }],
   ['start page › New turns the window in 3D to the editor', async () => {
     const a = app();
     a.updateSettings({ transition: 'flip', transitionMs: 500 }, { quiet: true });
@@ -1685,7 +1690,7 @@ const commandChecks = [
   ['edit', 'settings', 'opens the settings with every tab', async () => {
     const done = exec('settings');
     const box = await dialogBox('settings');
-    expect(box.querySelectorAll('[data-settings-tab]').length === 12, 'not 12 tabs');
+    expect(box.querySelectorAll('[data-settings-tab]').length === 14, 'not 14 tabs');
     for (const tab of box.querySelectorAll('[data-settings-tab]')) { tab.click(); await sleep(30); expect(box.querySelector('.settings-pane').children.length, `${tab.dataset.settingsTab} is empty`); }
     press(box, 'close');
     await done;
@@ -2549,7 +2554,9 @@ const commandChecks = [
   }],
   ['review', 'spellcheck', 'turns the spelling check on and off', async () => {
     await viewToggle('spellcheck', 'spellcheck');
-    expect(app().view().body.spellcheck === app().state.settings.spellcheck, 'the editor does not follow');
+    // (The app's own checker marks the text, or the system's: the setting says which; checks-spell.js has the rest.)
+    const s = app().state.settings;
+    expect(app().view().body.spellcheck === (s.spellcheck && s.spellEngine === 'system'), 'the editor does not follow');
   }],
   ['review', 'wordCount', 'shows the counts of the document', async () => {
     await setDoc('<p>one two three four five</p>');
@@ -3455,7 +3462,7 @@ function pdfFormChecks() {
 const partUrl = (name) => globalThis.__checkParts?.[name] ?? new URL(`./${name}`, import.meta.url).href;
 const helpers = { partUrl, textPdf, app, mod, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fill, withForm, menuItem, menuPick, fakeSave, fakeOpen, fakeClipboard, catchClipboardWrites, pngFile, closeOffice, tr, WEB, DESKTOP, setDoc, caretAt, selectText, fresh, reimport };
 commandChecks.push(...pdfChecks);
-for (const name of ['checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-slide.js', 'checks-word.js', 'checks-share.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
+for (const name of ['checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-shp.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-flow.js', 'checks-share.js', 'checks-dictation.js', 'checks-pdfsig.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
 // Checks of the whole window (alignment) run after the commands' checks.
 const layoutChecks = (await import(partUrl('checks-align.js'))).default(helpers);
 
@@ -3476,7 +3483,7 @@ const iconCheck = ['commands › no two commands of an office editor share an ic
   for (const [id, command] of Object.entries(app().commands)) {
     // The extras (macros, AI, co-editing, cloud, sharing) are in every editor's menus: their icons are
     // checked against each editor's and against each other.
-    const shared = /^(macro|ai|collab|cloud|share)\./.test(id);
+    const shared = /^(macro|ai|collab|cloud|share|dictation)(\.|$)/.test(id);
     const editors = shared ? ['sh', 'sl', 'pdf', 'extras'] : [id.match(/^(sh|sl|pdf)\./)?.[1]].filter(Boolean);
     if (!editors.length || !command.icon || command.sameAs) continue;
     for (const editor of editors) {

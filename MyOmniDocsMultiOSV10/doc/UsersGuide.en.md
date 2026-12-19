@@ -99,7 +99,7 @@ Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file open
 |---|---|---|
 | Documents | MyOmniDocs document | `.odocx` |
 | Documents | DOCX documents and templates, DOC (97–2003) documents | `.docx`, `.docm`, `.dotx`, `.doc` |
-| Documents | OpenDocument text, rich text | `.odt`, `.ott`, `.rtf` |
+| Documents | OpenDocument text, rich text | `.odt`, `.ott`, `.odm` (master document), `.rtf` |
 | Documents | HWP documents, HWPX documents | `.hwp` (5.0), `.hwpx` |
 | Documents | Web, Markdown, text | `.html`, `.htm`, `.md`, `.txt` |
 | Documents | E-books | `.epub` |
@@ -120,12 +120,12 @@ Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file open
 
 | Editor | Formats it saves |
 |---|---|
-| Documents | `.odocx`, `.docx`, `.dotx`, `.odt`, `.hwpx`, `.hwp`, `.rtf`, `.html`, `.md`, `.txt`, `.epub`, PDF (from the print window) |
+| Documents | `.odocx`, `.docx`, `.dotx`, `.odt`, `.odm` (master document), `.hwpx`, `.hwp`, `.rtf`, `.html`, `.md`, `.txt`, `.epub`, PDF (from the print window) |
 | Spreadsheets | `.xlsx`, `.xls` (97–2003), `.ods`, `.csv`, `.tsv` (one sheet), `.html`, PDF (from the print window) |
 | Presentations | `.pptx`, `.odp`, `.ppsx` (slide show), `.potx` (template), PDF (from the print window) |
 | PDF | `.pdf`, `.txt` (Export as text), page pictures (PNG), Convert to editable document |
 
-A spreadsheet saved as `.xls` (the 97–2003 format) keeps its values, formulas, formatting, names, notes, links, conditional formatting, validation, filters, grouping, protection and pictures; charts are saved as pictures of the chart. Color scales, data bars, icon sets, sparklines and pivot table definitions have no place in that format (their cells keep their values): save as `.xlsx` to keep them.
+A spreadsheet saved as `.xls` (the 97–2003 format) keeps its values, formulas, formatting, names, notes, links, conditional formatting (color scales, data bars and icon sets too), validation, filters, grouping, protection, pictures, shapes, text boxes, lines, groups, form controls, linked pictures, charts and pivot tables. Chart kinds that format does not have (histogram, Pareto, box and whisker, waterfall, funnel, treemap, sunburst) show as pictures in other programs. What the format has no place for, such as sparklines, slicers, queries and scenarios, is kept in a separate part of the file and comes back when this program opens it. Other programs do not show those, and they do not come back from a file that was changed and saved in another program.
 
 `.odocx` is MyOmniDocs's own format. It loses nothing: styles, headers and footers, comments, footnotes, tracked changes and page setup are all kept. After installation `.odocx` files show the MyOmniDocs icon and open in MyOmniDocs on a double-click. Files saved as `.mdoc` by earlier versions still open.
 
@@ -280,10 +280,20 @@ Change it in **Format → Page setup** or on the **Layout** tab of the right pan
 
 - **Track changes** (Ctrl+Shift+E): typed text is underlined and colored, deleted text is struck through, with the author and time (the author name is in **Settings → New documents**). Accept or reject them one by one or all at once. The **Review** tab of the right panel lists them.
 - **Comment** (Ctrl+Alt+M) attaches a remark to the selected text; reply to it and mark it resolved.
-- **Check spelling** (F7) uses the system dictionary. **Word count…** (Ctrl+Shift+G) shows pages, words, characters, paragraphs and lines.
+- **Check spelling while typing** (F7) and **Spelling…** (Ctrl+F7): see [Spelling](#spelling) below. **Word count…** (Ctrl+Shift+G) shows pages, words, characters, paragraphs and lines.
 - **Read aloud** (Ctrl+Alt+Space) reads the selection, or from the paragraph with the caret onwards, with the system voice, highlighting each word. Press it again or Esc to stop.
 
 **File → Document properties…** holds the title, subtitle, author, company, keywords and description. They go into fields and exported files.
+
+### Spelling
+
+Korean and English are checked with dictionaries that come with the program. No internet is needed, and it works the same in documents, spreadsheets and presentations.
+
+- With **Review → Check spelling while typing** (F7) on, mistakes get a wavy line. Right-click a marked word for corrections, **Ignore all** and **Add to dictionary**.
+- **Review → Spelling…** (Ctrl+F7) shows the mistakes one after another with their sentence and the reason. Press **Change**, **Change all**, **Ignore**, **Ignore all** or **Add to dictionary**; **Back** takes back the last decision. Everything is applied at the end, so one Undo takes it all back.
+- In a spreadsheet it goes through the text cells of every sheet (not the formulas) and the texts in shapes; in a presentation through the texts, tables, diagrams and notes of every slide.
+- Korean words are taken apart into stems, particles and endings, and common mistakes (되/돼, 안/않, 할께, 몇일) and some spacing (할수 있다, 하면 안된다) are found. Mistakes that only the meaning shows are not found, and technical or new words may be marked although they are right: add those to the dictionary.
+- **Settings → Typing** has the languages, whether words in capitals are checked, and your own dictionary. With **Checked by** set to **The system’s checker** the system draws the wavy lines; the Spelling dialog works all the same.
 
 ### Mailings (mail merge)
 
@@ -293,7 +303,7 @@ The **Mailings** menu makes letters, envelopes and labels for a list of recipien
 2. **Insert merge field…** puts a field such as «Name» at the caret. **Rule: If… Then… Else…** writes one text or another by a field's value (for example "local" when City = Seoul). **Rule: Record number** and **Rule: Next record** are fields too (Next record puts several records on one page, as on labels).
 3. **Edit recipient list…** leaves records out by hand or by rules (=, ≠, <, >, contains, empty…).
 4. **Preview results** shows the record's values in place of the «names»; **First, Previous, Next, Last record** move through them.
-5. **Finish: edit individual documents** makes a new document (a section a record); **Finish: save each as a file…** writes one file a record, named after it; **Finish: to PDF…** writes the merged letters straight to a PDF file, without the print window (each letter on a new page); **Finish: print…** opens the print window with the merged letters.
+5. **Finish: edit individual documents** makes a new document (a section a record); **Finish: save each as a file…** writes one file a record, named after it; **Finish: to PDF…** writes the merged letters straight to a PDF file, without the print window (each letter on a new page; the text in the PDF is real text with its fonts embedded, so it can be selected, searched and copied — in a browser, allow the page to read the fonts of the computer when asked; a browser that cannot asks for a font file); **Finish: print…** opens the print window with the merged letters.
 
 **Envelopes…** and **Labels…** start a new document of the chosen envelope size or label sheet, with the address fields and the same data. Merge fields are saved in `.docx` files as merge fields, and the recipients stay with the document in `.odocx`.
 
@@ -315,11 +325,81 @@ The **Mailings** menu makes letters, envelopes and labels for a list of recipien
 
 Charts, diagrams and drawings stay editable. Double-click one, or use the right-click menu or **Insert → Charts and graphics → Edit chart, diagram or drawing…**: its window opens filled in (a chart's data sheet, a diagram's text pane, layout and colours, a drawing's strokes). `.docx` keeps them as a real chart (its data as an embedded workbook), a diagram and a group of shapes, `.odt` as a chart object and a drawing group, and they come back as charts, diagrams and drawings.
 
-**Columns**: the number of columns and the gap in the right panel's **Layout** tab show on screen as they print. A **Column break** goes on in the next column; when the last column is full the text goes on on the next page.
+**Columns**: the number of columns and the gap in the right panel's **Layout** tab show on screen as they print. **Line between** draws a line between the columns. To mix one column and several on a page, divide the text with a **Section break (continuous)** and set the number of columns for each section; `.docx` and `.odt` keep this too. A **Column break** goes on in the next column; when the last column is full the text goes on on the next page.
+
+A long paragraph does not move as a whole: it is split between two lines and goes on in the next column or on the next page (at least two lines stay together). A table is split between two rows, and its heading row is shown again at the top of the next page. The caret, selections, comments and tracked changes work in a split paragraph as in any other. To keep a paragraph in one piece, switch on **Keep lines together** in the right panel.
 
 **Link text boxes**: select a text box, choose **Link to the next text box…** and pick the box that the text runs on into. Text that does not fit flows into the next box after each change and when the document opens. The links are kept in `.docx` and `.odt` too.
 
 **Table of authorities**: select a citation and choose **Mark citation…** (Alt+Shift+I) with its category (cases, statutes, rules…). **Table of authorities** (Insert → Table of authorities) lists the marked citations by category with their page numbers; it is saved in `.docx` files as a field.
+
+### Hanja, ruby text, synonyms
+
+These are in the **Edit** menu, and under **Hanja and synonyms** in the right-button menu.
+
+- **Convert to Hanja…** (F9) writes the word at the caret, or the selected text, in Chinese characters. The window lists the candidates with their meanings; in a longer text each word is chosen by itself. The result goes in as `漢字`, `漢字(한자)`, `한자(漢字)`, or as ruby text (the Hangul over the Hanja). Add a word the dictionary lacks under **My word**; from then on it comes first.
+- **Convert to Hangul** (Alt+F9) reads Hanja back as Hangul. F9 on Hanja does the same. Of `학교(學校)`, only the Hangul stays.
+- Both also work in spreadsheet cells (**Edit** menu) and in the text of presentations (**Review** menu).
+- **Thesaurus…** (Shift+F7) shows synonyms and opposites of English and Korean words by meaning. Choose one and press **Replace** to change the word in the text (its capitals stay). Double-click a word to look that one up. The Hanja dictionary and the thesaurus come with the program and need no internet.
+- **Ruby text…** (Insert menu) puts a small note over or under the selected word. For a Hanja word the reading is filled in. Double-click to change it; an empty note takes it away.
+- **Enclosed characters…** (Insert menu) puts letters in a circle, square, triangle or diamond, hollow or filled, or prints letters over one another.
+
+### Decorative text and text effects
+
+- **Insert → Decorative text…** inserts decorated text as an object. Start from 12 styles and 28 shapes, and change the font, size, spacing, fill (solid or gradient), outline, shadow, glow, reflection and how far the text bends. Double-click it later to open the window with everything filled in. Resize and place it like a picture.
+- **Format → Font → Text effects…** gives the selected text an outline, a shadow or a glow. The first tile, plain text, takes the effects off.
+
+### Quick parts and cover pages
+
+- **Insert → Quick parts → Save selection as quick part…** keeps the selection (text, tables, pictures, formatting) under a name and a category.
+- **Insert quick part…** opens the gallery, where you also rename and delete parts. Or type a part's name in the text and press **Alt+I**.
+- **Export quick parts…** and **Import quick parts…** move them to another computer in a file.
+- **Insert → Cover page → Insert cover page…** puts one of 8 designs before the text. Title, subtitle, author and date are fields: click them and type. Changing the design keeps what you typed. **Remove cover page** removes only the cover.
+
+### Form fields
+
+**Insert → Form fields** has text, formatted text, check box, drop-down list, combo box and date fields. An empty field shows a grey prompt, which goes away when you type.
+
+- A click turns a check box on and off. A click on a drop-down lists its items; a click on a date opens a date window.
+- **Field properties…** sets the name, tag, prompt, items and date format, and locks a field against deleting or changing.
+- **Tab** and **Shift+Tab** in a field go to the next and the previous one.
+- **Fill in fields only** locks the text, so that only the fields take input. Turn it on and save before you hand out a form. Choose it again to unlock.
+
+### Drawing a table, ink
+
+- **Table → Draw table**: drag a box to make a table of that size, then draw a line in it to split the cells there. The bar at the top sets the line's style, width and colour.
+- **Table → Table eraser**: drag over a line between cells to join them. With **Shift**, the cells stay and only the line is hidden. End with Esc or **Done**.
+- **Insert → Draw with pen** writes on the page with a pen and a highlighter, by mouse, touch or pen; a pen's pressure changes the width. The eraser takes whole strokes, or only the part it touches. Ink is kept as a drawing over the text.
+
+### Manuscript paper and vertical writing
+
+Both are under **Format → Page setup**.
+
+- **Manuscript paper…** turns the page into Korean manuscript paper of 200, 400 or 1000 squares, or your own number. Each letter has its square, figures and small Latin letters share one in pairs, and a paragraph starts one square in. Choose the colour of the grid, and let the margins be set so the boxes are square. It can be vertical, too.
+- **Vertical writing** sets the whole document from the top down, with lines from right to left. Hangul and Hanja stand upright; Latin letters and figures lie on their side.
+
+Everything in these sections prints, and goes into a PDF, as it looks on screen, and `.odocx` keeps all of it. `.docx` and `.odt` get their own ruby text, content controls or form fields, text effects, drawing objects and writing direction. `.hwpx` and `.hwp` keep ruby text, overlapped letters, click-here fields, manuscript paper and vertical writing; decorative text and ink become pictures there.
+
+### Master documents
+
+A long text such as a book or a report can be kept in several files and put together in one **master document** that links them. Page numbers, headings and the table of contents, footnote numbers, cross-references, find, printing and PDF run over all the linked text.
+
+The commands are under **Insert → Master document** and in the **Master document** tab of the left panel. The tab lists the linked files in order; each row has an arrow that folds it, its page number and a button that opens the file.
+
+- **Link files…** shows the text of the chosen files (`.odocx`, `.docx`, `.odt` and others) after the caret's paragraph. The file's name stands in the margin, and a line runs along the linked text.
+- **New sub-document…** moves the text under the heading at the caret to a new file and links it in its place. Without a heading it makes a new file and links it.
+- **Open sub-document**: linked text cannot be changed in the master document. Open the file with this command or a double-click on its name, change it and save it; the master document shows the new text at once.
+- **Fold or unfold sub-document**, **Fold or unfold all**: the text becomes one line. Folded text is still saved and printed, but the page numbers and the contents on screen leave it out.
+- **Move sub-document up / down** changes the order.
+- **Read sub-documents again** reads files that were changed elsewhere. They are read by themselves when the document opens.
+- **Find the file…** links a file that cannot be found again.
+- **Unlink and keep the text…** takes the link away and makes the text part of this document.
+
+When a file is not found, a red bar and a warning in the list say so, and the text read last stays. A sub-document that leads back to the master document is marked and not read. Sub-documents can have sub-documents of their own.
+
+`.odocx`, `.odt` and `.odm` keep the links together with the text read last. `.docx` keeps the links only, so the program asks before saving while a file is missing. Other formats get the whole text. The links are written from the master document's folder, so the folder can be moved as a whole.
+
+A browser cannot read folders and finds the files by name: open the sub-documents first, or choose them with **Find the file…**.
 
 ### Advanced find, go to and other views
 
@@ -447,7 +527,7 @@ Select a chart and use **Chart elements** in its context menu, or the **Chart el
 
 **Pivot chart**: select a cell in a pivot table and choose **Insert → Pivot chart**. The chart draws the pivot table and follows it when you refresh it or change its fields; subtotal rows are left out.
 
-Saving: `.xlsx` keeps real charts (histogram, Pareto, box and whisker, waterfall, funnel, treemap and sunburst in the newer chart form, with an ordinary chart beside it for programs that do not know that form). `.ods` keeps charts too; kinds the format has no form for are written as bar charts. This program restores every chart exactly from both. `.xls` keeps a picture of each chart.
+Saving: `.xlsx` keeps real charts (histogram, Pareto, box and whisker, waterfall, funnel, treemap and sunburst in the newer chart form, with an ordinary chart beside it for programs that do not know that form). `.ods` keeps charts too; kinds the format has no form for are written as bar charts. This program restores every chart exactly from both. `.xls` keeps real charts as well; only the newer chart kinds, which it has no form for, show as pictures in other programs.
 
 ### Data
 
@@ -563,7 +643,23 @@ In **View**.
 - A new control sits next to the selection and is linked to a cell two columns to the right. For a drop-down list or a list box, select the list's range first: it becomes the input range.
 - The controls work in the sheet: ticking a check box writes TRUE or FALSE in the linked cell, an option button writes its number in its group (1, 2, …), a list writes the number of the picked item, and the spin button and scroll bar write their value. Formulas can use the linked cell.
 - To select a control without using it, Ctrl+click it or click its edge; then drag it to move or resize it. **Format control…** (also on its right-click menu and in the Object panel) sets the caption, cell link, input range, drop-down lines, group, minimum, maximum, step, page change, direction and alternative text. A button also has a **Macro** field; the name is kept with the file so the macro tools can run it.
-- Saved in `.xlsx` as the classic form controls and in `.json`.
+- Saved in `.xlsx` and `.xls` as the classic form controls, and in `.ods` and `.json` for this program. In `.xls` the macro of a button comes back only in this program.
+
+### Shapes, WordArt and drawing
+
+Draw on a sheet from **Insert → Shapes and drawing** or the shape button of the toolbar. There are the 187 shapes of the presentation editor, text boxes, lines, arrows, diagrams, icons, equations and WordArt.
+
+- Choose a shape and drag on the sheet. Double-click a shape to type in it. With a shape selected, Bold, the text size, the text color, the fill color and the alignment buttons act on the shape, not on the cell.
+- **Connector…** joins two shapes. Near a shape its points appear and the line sticks to them; when the shape moves, the line follows.
+- Under **Format** there are **Shape format** (fill, outline, shadow, change shape), **Arrange** (order, group, rotate, flip, lock) and **Align objects** (align and distribute). The **Object** tab on the right sets the size and position in numbers.
+- With **Select objects** on, a frame drawn over the cells selects everything in it. With **Snap to cells** on, moving and sizing stop at the edges of cells.
+- **Placement** says whether an object moves and sizes when rows and columns are added or resized, only moves, or stays.
+- **Link text to a cell…** (for example `A1`) makes the shape show that cell's content and follow it.
+- **Draw with a pen** writes over the cells with a pen, a highlighter and an eraser. The mouse, a finger and a pen all work; a pen's pressure sets the width.
+- With a picture selected there are **Crop**, **Crop to shape…** and **Brightness, contrast, transparency…**. An outline gives it a border.
+- **Picture in a cell…** puts a picture inside a cell: it is sorted and resized with the cell. **Move picture into/out of the cell** changes a floating picture into one in a cell and back.
+- Find and Replace also look in shapes. Objects are printed and exported to PDF; turn **Print** off in the Object tab to leave one out.
+- They are saved in `.xlsx`, `.ods`, `.xls` and `.json`. Other programs show a diagram as a group of shapes and ink as shapes, and a picture in a cell of an `.xls` file as a picture over the cell. Inserting or deleting only some cells does not move objects.
 
 ### Comments and notes
 
@@ -578,7 +674,7 @@ In **View**.
 
 - **Insert → Linked picture** puts a live picture of the selected range on the sheet. It shows the cells as they are now and redraws whenever they change. Change the **Source range** in the Object panel.
 - **Insert → Paste as linked picture** does the same with the range you copied, at the active cell.
-- Saved in `.json` as a linked picture, and in `.xlsx` as a picture of the range (it no longer follows the cells there).
+- Saved in `.xlsx`, `.xls` and `.ods` as a picture of the range, which other programs show; this program opens it as a linked picture again. `.json` keeps it as a linked picture too.
 
 ### Getting data
 
@@ -620,6 +716,11 @@ Start from **New presentation** or a tile of the **Presentation templates** card
 - **Insert**: Text box, Draw text box, Shape (187 shapes: lines, rectangles, basic shapes, arrows, equation shapes, flowchart, stars, callouts, action buttons …), Line, Arrow, Picture, Table, Chart, Hyperlink, Symbol, Slide number, Date.
 - Click an object to show its handles. While dragging, guides appear at the other objects' edges and the slide's center. The round handle on top rotates; the arrow keys nudge. Drag over empty space or Shift+click to select several.
 - Text: double-click to edit. Bold, italic, underline, strikethrough, superscript and subscript, Larger text (Ctrl+]) and Smaller text (Ctrl+[), text color, highlight, alignment (Ctrl+L/E/R/J), bulleted and numbered lists, indent, line spacing, Align text (top, middle, bottom), Vertical text.
+- **Connector…** joins two shapes with a straight, elbow or curved line. When a shape moves, the line follows.
+- **Draw with a pen** writes on the slide with a pen, a highlighter and an eraser (mouse, finger or pen).
+- **WordArt…** inserts decorative text as an object; **Format → Font → Text effects…** gives the selected text an outline, a shadow and a glow.
+- **Format → Picture**: **Crop** (drag the handles, drag the picture to choose what shows), **Crop to shape…**, **Brightness, contrast, transparency…**.
+- **Alt text…** describes an object for someone who cannot see it.
 - **Format → Shape format**: Shape fill, Shape outline, Outline weight, Shadow, Change shape.
 - **Format → Arrange**: Bring to front (Ctrl+Shift+]), Bring forward, Send backward, Send to back (Ctrl+Shift+[), Group and Ungroup, rotate by 90°, flip, Lock. **Format → Align**: left, center, right, top, middle, bottom; Distribute horizontally and vertically.
 - **Duplicate** (Ctrl+D), **Delete** (Delete).
@@ -638,6 +739,7 @@ Start from **New presentation** or a tile of the **Presentation templates** card
 
 - **Transition** tab: None, Fade, Push, Wipe, Split, Reveal, Cover, Uncover, Zoom, Flip, Cube, Morph. Under **Timing** set the Direction, Duration, **On mouse click** and **Advance after**. **Apply to all slides** and **Preview** are there too.
 - **Animation** tab: select an object and add an effect. Entrance, emphasis and exit effects (Appear, Fade, Fly, Wipe, Zoom, Float, Split, Bounce, Spin, Pulse, Grow), when it starts (On click, With previous, After previous), duration and delay. Reorder them in the **Animation order** list.
+- **Animation painter**: select an object with an animation, press it and click another object to give it the same animation. Hold Ctrl to click several; Esc ends it.
 
 ### The slide show
 
@@ -657,6 +759,23 @@ Start from **New presentation** or a tile of the **Presentation templates** card
 
 Moving the mouse briefly shows ‹ › ✕ buttons and the slide number at the bottom. After the last slide the show says "End of slide show. Click to exit."
 
+#### Tools in the show
+
+Choose them with the buttons of the bar at the bottom or with keys.
+
+| Tool | Key | What it does |
+|---|---|---|
+| Arrow pointer | Ctrl+A | The usual pointer again |
+| Laser pointer | Ctrl+L | Points with a red dot |
+| Pen, Highlighter | Ctrl+P, Ctrl+I | Write on the slide, in a color you choose |
+| Eraser | Ctrl+E | Removes the strokes it touches. **E** removes all ink on this slide |
+| Hide the pointer | Ctrl+H | Hides it. With Ctrl+U it only hides when it rests |
+| Zoom into a part | Z, + / − | Click the part to see it twice as large. Drag to move about; Z or Esc goes back |
+| Captions | C | Changes or turns off the captions of video and audio |
+
+- Touch: tap to go on, swipe to change slides, spread two fingers to zoom. A pen writes as soon as it touches.
+- If there is ink, the show asks at the end whether to keep it on the slides. Kept ink becomes objects you can edit or delete.
+
 The print window prints one slide a page, or slides with their notes.
 
 ### Diagrams
@@ -675,6 +794,8 @@ The print window prints one slide a page, or slides with their notes.
 ### Media, links and zooms
 
 - **Insert → Video** and **Audio** embed a clip. In the right panel set **Start automatically**, **Loop until stopped** and a **Poster frame**. The clip plays in the slide show.
+- **Format → Video and audio → Trim…** sets where the clip starts and ends. The file is not cut, so you can take it back at any time.
+- **Captions…**: write a caption track, or read one from a file (`.vtt`, `.srt`). There can be a track for each language; the show starts with the one in the language of the screen. They are saved in `.pptx` and `.odp`.
 - **Hyperlink** (Ctrl+K) links to a web page or to a **Place in this presentation** (next, previous, first, last slide, end show, or a given slide). Ctrl+click follows a link while editing.
 - **Action button** adds a button that goes to the next, previous, first or last slide, or ends the show.
 - **Slide zoom** inserts a picture of another slide; in the show a click on it goes there. **Summary zoom** adds a first slide with a zoom to each section (or each slide).
@@ -701,7 +822,7 @@ The print window prints one slide a page, or slides with their notes.
 - **Rehearse timings** times each slide while you rehearse; the times become each slide's **Advance after**. **Set up slide show** chooses looping until Esc and whether to use the timings.
 - **Export slides as pictures** saves a PNG for each slide in a ZIP file; **Export as video** records the slides as a WebM video.
 - **Print handouts** prints 1, 2, 3, 4, 6 or 9 slides a page (with lines for notes at 3 a page).
-- **Review → Check spelling while typing** follows the spelling setting; find and replace also covers diagrams and notes.
+- **Review → Check spelling while typing** and **Spelling…** work as in documents (see [Spelling](#spelling)); find and replace also covers diagrams and notes.
 - **Save as** also offers **Presentation 97-2003 (.ppt)**; a PPT file you open is saved as PPT again.
 
 ## PDF
@@ -790,7 +911,10 @@ A PDF with form fields shows them as boxes you can type in, tick and choose from
 - **Create certificate…** makes a self-signed certificate (name, organization, email, years of validity) protected by a password; **Import certificate…** adds a `.p12` or `.pfx` file. **Certificates…** lists them, saves one as a `.p12` file or deletes it. Certificates are kept in the app.
 - **Check signatures** opens the left panel's **Signatures** tab: for each signature, whether the document is unchanged since signing, was changed afterwards, or was altered; who signed and when; the reason and the location; the time stamp; and whether the signer is trusted. A self-signed certificate proves the file did not change, not who the signer is: the panel says so.
 - **Trust**: a signature whose certificate leads to a certificate you trust is shown as "Confirmed by a trusted certificate". **Forms → Trusted certificates…** adds certificates from certificate files (`.cer`, `.crt`, `.pem`) or from a signed PDF, and removes them; **Trust this certificate** in the Signatures panel adds a signature's certificate directly. The desktop app also uses the root certificates your operating system trusts. Revocation (CRL, OCSP) is not checked.
-- **Time stamps and long-term checking**: a digital signature puts its certificate chain into the file, so it can be checked later. In the desktop app, turn on **Get a time stamp** in the signing dialog and enter a time-stamp server address (RFC 3161): that server then vouches for the signing time (off by default; the address is remembered).
+- **Time stamps and long-term checking**: a digital signature puts its certificate chain into the file, so it can be checked later. Turn on **Get a time stamp** in the signing dialog and enter a time-stamp server address (RFC 3161): that server then vouches for the signing time (off by default; the address is remembered). In a browser only servers that permit requests from other sites can be used; if one does not, you are told so and nothing is signed. **Keep validation data** (on by default) also puts the certificates and the answers about their revocation into the file.
+- **Revocation**: the **Revocation** row of the Signatures tab shows whether the signer's and the issuers' certificates were withdrawn. What the file and the signature hold is used first; if that is not enough, the authorities named in the certificates (OCSP, revocation lists) are asked, and their answers' signatures and dates are checked. The result is **Not revoked**, **Revoked** (the signature is shown in red), **Revoked after signing** (when a time stamp proves the time of signing) or **Cannot be checked**. A missing or wrong answer always counts as "cannot be checked", with the reason. Only certificates that lead to a trusted authority are asked about.
+- **Check signatures again** forgets remembered answers and asks again. **Keep validation data** adds the certificates and answers to a file that is already signed, so that it can be checked later without the internet (save to keep them).
+- To ask nobody, turn it off in **Settings → PDF signatures**. An authority learns only a certificate's serial number, nothing of the document. Many authorities do not take requests from web pages, so the browser version relies on what the file holds and says what could not be checked.
 
 ### Password protection
 
@@ -799,7 +923,7 @@ A PDF with form fields shows them as boxes you can type in, tick and choose from
 
 ### Text recognition, comparison and file size
 
-- **Tools → Recognize text (OCR)…** reads scanned pages (this page or all of them) and puts an invisible text layer on them, so you can search, select and copy their text. Pages that already have text are left alone. **Language** is automatic (Korean and English), Korean or English. It reads Hangul (the 2,350 common syllables), Latin letters, digits and punctuation; not Hanja or handwriting. Reading Korean needs a font with Hangul (in the browser, see "Korean and other scripts" above).
+- **Tools → Recognize text (OCR)…** reads scanned pages (this page or all of them) and puts an invisible text layer on them, so you can search, select and copy their text. Pages that already have text are left alone. **Language** is automatic (Hangul, Hanja and English), Korean (Hangul and Hanja), Korean (Hangul only) or English. It reads Hangul (the 2,350 common syllables), Hanja (4,622 Chinese characters in their traditional forms), Latin letters, digits and punctuation, also mixed in one line. For documents without Hanja, **Hangul only** is the surest. Recognition runs on this computer and needs no font. Handwriting, brush styles and simplified characters are not read, and characters that look almost the same (勺 and 勻, 刀 and 刃) may be mixed up.
 - **Compare with another PDF…** compares the texts word by word. The bottom panel's **Differences** tab lists what was added, removed or changed, and the differences are marked on the pages.
 - **Reduce file size…** compresses pictures again (quality and largest side), compresses the rest and stores repeated content once; **Compact structure** also writes the file in a smaller form.
 - **Save as PDF/A (archive)…** saves a PDF/A-2b copy for long-term archiving: missing fonts are embedded, things the standard does not allow (JavaScript, attached files…) are removed, and a color profile and XMP metadata are added. If anything is left that breaks the rules, you are told.
@@ -831,6 +955,17 @@ The assistant works with a model server you choose; nothing is sent anywhere unt
 | PDF | Summarize PDF, Ask about this PDF (answers cite pages as **[p. 3]** — click one to go there), Translate page, Generate document |
 
 On the desktop the app sends the requests itself; in the browser the page asks the server directly, so the server must allow requests from the page.
+
+## Dictation
+
+Writes down what you say: in documents, spreadsheet cells, the text of presentations and the speaker notes. Recognition runs on this computer; the sound is not sent anywhere.
+
+- **Start and stop**: the microphone button in the toolbar or **Tools → Dictation** (Ctrl+Alt+R). The first time you are asked whether to download a speech model, with its size and licence. The dictation bar shows the microphone, the language (automatic, Korean, English), the input level and the text being recognized while you speak.
+- **Where it goes**: the text is inserted at the caret. Each phrase is one undo step.
+- **Spoken punctuation and line breaks**: say "period", "comma", "question mark", "exclamation mark", "new line" or "new paragraph"; in Korean "마침표", "쉼표", "물음표", "느낌표", "새 줄", "새 문단". Turn it off with **Spoken punctuation** in Settings.
+- **Dictate a sound file…** writes down a recording.
+- **Models**: **Settings → Dictation** downloads models, checks them (checksum) and deletes them; you can also choose a file you downloaded yourself. Larger models are more accurate and slower. The largest one is for the desktop app only.
+- Numbers may be written as words or digits, and noise or several people talking at once cause more errors. In a browser the text follows your speech with some delay.
 
 ## Macros
 
@@ -982,6 +1117,8 @@ In the browser the drive must allow requests from the page.
 | AI connection | The model server: its kind, address, key and model; Test connection |
 | Macros | Macro security (disable all, ask, trusted folders only) and the trusted folders |
 | Cloud drives | WebDAV drives and synced folders: add, test, remove |
+| Dictation | Download, check and delete speech models; language, microphone, spoken punctuation, showing the text being recognized, the pause that ends a phrase |
+| PDF signatures | Whether to ask online about revoked certificates, and whether to keep validation data when signing |
 | Co-editing | Your name, the network a session listens on, its port |
 
 The palette button on the toolbar picks a theme directly. The flag button or Ctrl+Shift+K switches the language (한국어, English) and redraws everything at once. **Reset to defaults** puts every setting back (recent files and open documents stay).
@@ -1029,7 +1166,7 @@ The palette button on the toolbar picks a theme directly. The flag button or Ctr
 | Alt+Shift+X | Mark index entry |
 | Alt+Shift+D / Alt+Shift+T | Date / Time field |
 | Ctrl+Shift+E | Track changes |
-| F7 | Check spelling |
+| F7 / Ctrl+F7 | Check spelling while typing / the Spelling dialog |
 | Ctrl+Shift+G | Word count |
 | Ctrl+Alt+Space | Read aloud (again to stop) |
 | Ctrl+Alt+= / Ctrl+Alt+- / Ctrl+0 | Zoom in / Zoom out / Actual size |
@@ -1087,6 +1224,7 @@ The keys inside the slide show are listed under "The slide show" above.
 
 - **A file will not open**: password-protected DOCX, XLSX and PPTX files and damaged files cannot be opened; the notice says why. A password-protected PDF asks for its password.
 - **Fonts look different**: when a file's font is not on this computer, a similar font is shown. The original font name is kept when saving.
-- **The layout differs a little in another program**: paragraphs, character formatting, tables, pictures, headers and footers, footnotes, comments and tracked changes are written in the DOCX format's own way. Features MyOmniDocs does not have, such as macros and form controls, are kept as text or left out when reading. Macros in XLSX files and videos in PPTX files are also dropped on saving.
-- **XLS and PPT (97–2003) files**: values, formulas, text and basic shapes are read. They are saved as XLSX or PPTX.
+- **The layout differs a little in another program**: paragraphs, character formatting, tables, pictures, headers and footers, footnotes, comments and tracked changes are written in the DOCX format's own way. Features MyOmniDocs does not have, such as macros and form controls, are kept as text or left out when reading. Macros in XLSX files are also dropped on saving.
+- **XLS (97–2003) files**: values, formulas, formatting, shapes, form controls, charts, pivot tables and conditional formatting are read and written. In other programs an equation shows as its source text, and the text of a shape has one alignment. Charts that refer only to deleted ranges or to cells of other files, and pivot tables of other programs that use grouping, calculated fields, values under one another or values shown as a percentage or a difference, do not open as objects you can edit (the pivot table's cells keep their values).
+- **PPT (97–2003) files**: text and basic shapes are read.
 - **To start again from the default settings**: press **Reset to defaults** at the bottom of the settings window.

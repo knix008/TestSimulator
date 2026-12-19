@@ -10,6 +10,7 @@ import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { paintCellImage } from './cellimage.js';
 import { miscObjects, miscList, miscSig, miscObjectBody, paintThreadMarks, threadTip, cameraPictures } from './misc.js';
+import { ShapeLayer } from './shapelayer.js';
 import { paintTableFills, paintTableLines, tableFilterHit, tableTextAt, slicerHtml, slicerClick, slicerPlain } from './tables.js';
 
 const HEADER_W = 46;
@@ -190,6 +191,8 @@ export class SheetEditor {
     this.tip = this.el.querySelector('.sheet-tip');
     this.body = this.el.querySelector('.sheet-body');
     this.wire();
+    // Shapes and pictures: their own layer over the cells.
+    this.shapes = new ShapeLayer(this, this.ctx.shapeHooks?.(this));
     this.renderTabs();
     this.refreshSize();
     this.syncBar();
@@ -204,6 +207,12 @@ export class SheetEditor {
       this.placeObjects();
     }, { passive: true });
     this.scroller.addEventListener('pointerdown', (e) => this.onPointerDown(e));
+    // The wheel over a chart or a shape scrolls the cells under it.
+    this.objects.parentElement.addEventListener('wheel', (e) => {
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); this.setZoom(Math.round((this.zoom + (e.deltaY < 0 ? 0.1 : -0.1)) * 10) / 10); return; }
+      const k = e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? this.viewH : 1;
+      this.scroller.scrollBy((e.shiftKey ? e.deltaY : e.deltaX) * k, e.shiftKey ? 0 : e.deltaY * k);
+    }, { passive: false });
     this.scroller.addEventListener('pointermove', (e) => this.onHover(e));
     this.scroller.addEventListener('dblclick', (e) => this.onDoubleClick(e));
     this.scroller.addEventListener('contextmenu', (e) => this.onContextMenu(e));
@@ -908,9 +917,9 @@ export class SheetEditor {
     const host = this.objects;
     const g = this.geo;
     const sheet = this.sheet;
-    const items = [...(sheet.charts ?? []).map((c) => ({ kind: 'chart', obj: c })), ...(sheet.images ?? []).map((i) => ({ kind: 'image', obj: i })), ...(sheet.slicers ?? []).map((s) => ({ kind: 'slicer', obj: s })), ...miscObjects(sheet)];
+    const items = [...(sheet.charts ?? []).map((c) => ({ kind: 'chart', obj: c })), ...(sheet.slicers ?? []).map((s) => ({ kind: 'slicer', obj: s })), ...miscObjects(sheet)];
     const ids = new Set(items.map((it) => `${it.kind}:${it.obj.id}`));
-    for (const el of [...host.children]) if (!ids.has(el.dataset.obj)) el.remove();
+    for (const el of [...host.children]) if (!ids.has(el.dataset.obj) && el !== this.shapes?.el) el.remove();
     host.parentElement.style.left = `${this.hw}px`;
     host.parentElement.style.top = `${this.hh}px`;
     const ax = this.axes();
@@ -941,13 +950,18 @@ export class SheetEditor {
         if (kind === 'chart') body.innerHTML = chartSvg({ ...obj, kind: obj.type ?? obj.kind }, obj.w * z, obj.h * z, { background: '#ffffff' });
         else if (kind === 'slicer') body.innerHTML = slicerHtml(obj);
         else if (kind === 'control' || kind === 'camera') miscObjectBody(this, kind, obj, body);
-        else body.innerHTML = `<img src="${escapeHtml(obj.src)}" alt="" draggable="false">`;
       }
     }
+    this.shapes?.sync();
     void g;
   }
 
+  /** Whether the keyboard and the format commands are the selected shapes'. */
+  get onShapes() { return Boolean(this.shapes?.active) && ['shape', 'image'].includes(this.selectedObject?.kind); }
+
   selectObject(obj) {
+    if (obj?.kind === 'shape' || obj?.kind === 'image') { this.shapes.select(obj.id); this.placeObjects(); return; }
+    this.shapes?.drop();
     this.selectedObject = obj;
     this.placeObjects();
     this.ctx.refresh(this, 'object');
@@ -960,7 +974,7 @@ export class SheetEditor {
     event.stopPropagation();
     this.commitEdit(0, 0, { stay: true });
     this.selectObject({ kind, id });
-    const list = miscList(this.sheet, kind) ?? (kind === 'chart' ? this.sheet.charts : kind === 'slicer' ? this.sheet.slicers : this.sheet.images);
+    const list = miscList(this.sheet, kind) ?? (kind === 'chart' ? this.sheet.charts : this.sheet.slicers);
     const obj = list.find((o) => o.id === id);
     if (!obj) return;
     const handle = event.target.dataset.handle ?? null;
@@ -1000,6 +1014,7 @@ export class SheetEditor {
   cellInput(r, c) {
     const cell = this.cell(r, c);
     if (!cell || cell.spill) return cell?.spill ? '' : '';
+    if (cell.img?.cell) return cell.img.alt ?? ''; // a picture in the cell: its description
     if (cell.i !== undefined) return cell.i;
     if (cell.v === null || cell.v === undefined) return '';
     return typeof cell.v === 'object' ? cell.v.e : String(cell.v);
@@ -1110,8 +1125,13 @@ export class SheetEditor {
       const rows = [];
       for (let r = range.r1; r <= range.r2; r += 1) rows.push(new Array(range.c2 - range.c1 + 1).fill(value));
       ops.push({ op: 'setMany', sheet, r: range.r1, c: range.c1, rows });
-    } else ops.push({ op: 'set', sheet, r: target.r, c: target.c, input: value });
-    const ok = await this.apply('typing', ops);
+    } else {
+      // A picture in the cell stays when its description is left as it was; a new one describes it.
+      const img = this.cell(target.r, target.c, sheet)?.img;
+      if (img?.cell && value && !value.startsWith('=')) ops.push({ op: 'cellImage', sheet, r: target.r, c: target.c, src: img.src, alt: value, sizing: img.sizing, h: img.h, w: img.w });
+      else if (!(img?.cell && value === (img.alt ?? ''))) ops.push({ op: 'set', sheet, r: target.r, c: target.c, input: value });
+    }
+    const ok = !ops.length || await this.apply('typing', ops);
     if (!ok) { this.beginEdit('edit', value); return false; }
     if (!array) this.ctx.afterTyping?.(this, target.r, target.c, value);
     if (!stay) this.move(dr, dc, { withinSelection: sel.ranges.length === 1 && (sel.ranges[0].r1 !== sel.ranges[0].r2 || sel.ranges[0].c1 !== sel.ranges[0].c2) });
@@ -1339,6 +1359,7 @@ export class SheetEditor {
   }
 
   afterSelect() {
+    this.shapes?.drop();
     if (this.selectedObject) { this.selectedObject = null; this.placeObjects(); }
     this.scrollIntoView(this.sel.active.r, this.sel.active.c);
     this.syncBar();
@@ -1428,6 +1449,7 @@ export class SheetEditor {
   }
 
   selectAll() {
+    if (this.onShapes || this.shapes?.editing) { this.shapes.selectAll(); return; }
     const sel = this.sel;
     sel.ranges = [{ r1: 0, c1: 0, r2: MAX_ROWS - 1, c2: MAX_COLS - 1 }];
     this.syncBar();
@@ -1514,6 +1536,7 @@ export class SheetEditor {
     const p = this.viewPoint(event);
     // The scroll bars are the scroll box's own.
     if (p.x > this.scroller.clientWidth || p.y > this.scroller.clientHeight) return;
+    this.shapes?.drop();
     event.preventDefault();
     if (SheetEditor.hooks.down.some((fn) => fn(this, event, p))) return;
     if (this.outlineClick(p)) return;
@@ -1783,6 +1806,7 @@ export class SheetEditor {
 
   /** Sends ops to the core as one undo step; merges the reply. Returns false when the core refused. */
   async apply(label, ops) {
+    if (this.shapes?.waiting) await this.shapes.flush();
     try {
       const now = Date.now();
       const delta = await this.ctx.core('sheet.apply', { id: this.id, label, ops, now, tz: -new Date().getTimezoneOffset() });
@@ -1801,6 +1825,7 @@ export class SheetEditor {
   }
 
   async undo() {
+    await this.shapes?.settled();
     if (this.mode !== 'ready') { this.cancelEdit(); return; }
     if (!this.undoState.canUndo) return;
     const delta = await this.ctx.core('sheet.undo', { id: this.id });
@@ -1811,6 +1836,7 @@ export class SheetEditor {
   }
 
   async redo() {
+    await this.shapes?.settled();
     if (!this.undoState.canRedo) return;
     const delta = await this.ctx.core('sheet.redo', { id: this.id });
     this.merge(delta);
@@ -1867,6 +1893,11 @@ export class SheetEditor {
       if (sheet && (sheet.rows !== extent.rows || sheet.cols !== extent.cols)) { sheet.rows = extent.rows; sheet.cols = extent.cols; if (i === this.sheetIndex) structure = true; }
     }
     for (const { sheet, charts } of delta.charts ?? []) if (this.book.sheets[sheet]) this.book.sheets[sheet].charts = charts;
+    for (const { sheet, images, shapes } of delta.objects ?? []) {
+      const s = this.book.sheets[sheet];
+      if (s && images) s.images = images;
+      if (s && shapes) s.shapes = shapes;
+    }
     for (const { sheet, values } of delta.sparkValues ?? []) if (this.book.sheets[sheet]) this.book.sheets[sheet].sparkValues = values;
     if ('protection' in delta) this.book.protection = delta.protection;
     if (delta.active !== undefined && delta.active !== null && delta.active !== this.sheetIndex) this.sheetIndex = Math.min(delta.active, this.book.sheets.length - 1);
@@ -1925,6 +1956,7 @@ export class SheetEditor {
   deleteObject() {
     const obj = this.selectedObject;
     if (!obj) return;
+    if (this.onShapes) { this.shapes.deleteSelected(); return; }
     this.selectedObject = null;
     this.apply(obj.kind === 'chart' ? 'deleteChart' : obj.kind === 'slicer' ? 'slicerDelete' : 'deletePicture', [{ op: obj.kind, sheet: this.sheetIndex, id: obj.id, [obj.kind]: null }]);
   }
@@ -1946,6 +1978,7 @@ export class SheetEditor {
   }
 
   copy(cut = false) {
+    if (this.onShapes || this.shapes?.editing) { this.shapes.copy(cut); return; }
     // From a menu: the clipboard event is made by the browser's own command.
     this.focus();
     this.input.value = '';
@@ -1963,6 +1996,7 @@ export class SheetEditor {
   }
 
   async pasteText(text, html = '', what = 'all', transpose = false) {
+    if (html.includes('<!--myomnidocs-slide:') && await this.shapes.paste({ text, html })) return;
     const range = this.range;
     const at = { r: range.r1, c: range.c1 };
     // Our own copy: formulas and formats come along (cut: they move).
@@ -2013,11 +2047,12 @@ export class SheetEditor {
 
   async bytes(format) {
     if (this.mode !== 'ready') await this.commitEdit(0, 0, { stay: true });
+    await this.shapes?.settled();
     // Base64, like the other editors' bytes(): the app writes it with native.writeBase64.
-    // The .xls format keeps charts as pictures: the page draws each one.
+    // The .xls format has no form for the newer chart kinds: the page draws the pictures that stand for them.
     const chartPictures = format === 'xls' ? await this.chartPictures() : undefined;
-    // Linked pictures go into .xlsx as pictures of their ranges.
-    const cameras = format === 'xlsx' || format === 'xlsm' ? cameraPictures(this) : {};
+    // Linked pictures go into the file as pictures of their ranges, for other programs.
+    const cameras = ['xlsx', 'xlsm', 'ods', 'xls'].includes(format) ? cameraPictures(this) : {};
     return this.ctx.core('sheet.save', { id: this.id, format, ...(chartPictures?.length ? { chartPictures } : {}), ...cameras });
   }
 
@@ -2052,6 +2087,7 @@ export class SheetEditor {
 
   destroy() {
     this.resizeObserver?.disconnect();
+    this.shapes?.destroy();
     clearTimeout(this.antsTimer);
     const views = VIEWS.get(this.id);
     views?.delete(this);

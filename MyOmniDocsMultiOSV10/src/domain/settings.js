@@ -13,7 +13,7 @@ export const ANIMATIONS = [
 /** Units for page sizes and margins in the dialogs. */
 export const UNITS = ['mm', 'cm', 'in', 'pt'];
 export const TOC_LEADERS = ['dots', 'dashes', 'line', 'none'];
-export const LEFT_TABS = ['outline', 'pages', 'find', 'insert'];
+export const LEFT_TABS = ['outline', 'master', 'pages', 'find', 'insert'];
 export const BOTTOM_TABS = ['history', 'comments', 'problems', 'stats'];
 export const RIGHT_TABS = ['format', 'layout', 'document', 'review'];
 /** The 3D transitions between the start page and the editor (ui/transition.js). */
@@ -45,6 +45,11 @@ export const DEFAULTS = Object.freeze({
   autosaveMinutes: 0,
   restoreSession: true,
   spellcheck: true,
+  // Spelling (ui/spell.js): the app's checker or the system's, the languages, words in capitals, the user's dictionary (one word a line).
+  spellEngine: 'app',
+  spellLanguages: 'both',
+  spellCapitals: false,
+  userWords: '',
   smartQuotes: false,
   // What joins a table of contents entry to its page number: dots, dashes, a line or nothing.
   tocLeader: 'dots',
@@ -102,6 +107,16 @@ export const DEFAULTS = Object.freeze({
   // cloud drives (WebDAV, a synced folder) and the files opened from them lately
   cloudDrives: [],
   cloudRecent: [],
+  // PDF signatures: ask the authorities whether a certificate was revoked; keep their answers in a file signed here
+  pdfRevocation: true,
+  pdfKeepValidation: true,
+  // dictation: the speech model ('' = the best one downloaded), what is spoken, the microphone
+  dictationModel: '',
+  dictationLanguage: 'auto',
+  dictationMarks: true,
+  dictationLive: true,
+  dictationPause: 700,
+  dictationDevice: '',
   // co-editing: the name others see, the interface the session listens on, its port (0 = any free one)
   collabName: '',
   collabInterface: 'local',
@@ -136,6 +151,10 @@ export function normalizeSettings(raw) {
     autosaveMinutes: number(r.autosaveMinutes, d.autosaveMinutes, 0, 60),
     restoreSession: bool(r.restoreSession, d.restoreSession),
     spellcheck: bool(r.spellcheck, d.spellcheck),
+    spellEngine: oneOf(r.spellEngine, ['app', 'system'], d.spellEngine),
+    spellLanguages: oneOf(r.spellLanguages, ['both', 'ko', 'en'], d.spellLanguages),
+    spellCapitals: bool(r.spellCapitals, d.spellCapitals),
+    userWords: text(r.userWords, d.userWords),
     smartQuotes: bool(r.smartQuotes, d.smartQuotes),
     tocLeader: oneOf(r.tocLeader, TOC_LEADERS, d.tocLeader),
     autoCorrect: bool(r.autoCorrect, d.autoCorrect),
@@ -172,7 +191,7 @@ export function normalizeSettings(raw) {
     startShowTransition: bool(r.startShowTransition, d.startShowTransition),
     backgroundKind: oneOf(r.backgroundKind, ['animated', 'still'], d.backgroundKind),
     animation: oneOf(r.animation, ANIMATIONS, d.animation),
-    animationSpeed: number(r.animationSpeed, d.animationSpeed, 0, 300),
+    animationSpeed: number(r.animationSpeed, d.animationSpeed, 0, 100),
     animationRandom: bool(r.animationRandom, d.animationRandom),
     animationInterval: oneOf(Number(r.animationInterval), ANIMATION_INTERVALS, d.animationInterval),
     guideLanguage: oneOf(r.guideLanguage, ['', 'ko', 'en'], d.guideLanguage),
@@ -185,6 +204,14 @@ export function normalizeSettings(raw) {
     macroTrustedFolders: text(r.macroTrustedFolders, d.macroTrustedFolders),
     cloudDrives: Array.isArray(r.cloudDrives) ? r.cloudDrives.filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && ['webdav', 'local'].includes(x.kind)).map((x) => ({ id: x.id, kind: x.kind, name: String(x.name ?? ''), url: String(x.url ?? ''), user: String(x.user ?? ''), path: String(x.path ?? '') })).slice(0, 32) : [],
     cloudRecent: Array.isArray(r.cloudRecent) ? r.cloudRecent.filter((x) => x && typeof x === 'object' && typeof x.driveId === 'string' && typeof x.path === 'string').map((x) => ({ driveId: x.driveId, path: x.path, name: String(x.name ?? ''), at: Number(x.at) || 0 })).slice(0, 12) : [],
+    pdfRevocation: bool(r.pdfRevocation, d.pdfRevocation),
+    pdfKeepValidation: bool(r.pdfKeepValidation, d.pdfKeepValidation),
+    dictationModel: text(r.dictationModel, d.dictationModel),
+    dictationLanguage: oneOf(r.dictationLanguage, ['auto', 'ko', 'en'], d.dictationLanguage),
+    dictationMarks: bool(r.dictationMarks, d.dictationMarks),
+    dictationLive: bool(r.dictationLive, d.dictationLive),
+    dictationPause: number(r.dictationPause, d.dictationPause, 200, 3000),
+    dictationDevice: text(r.dictationDevice, d.dictationDevice),
     collabName: text(r.collabName, d.collabName),
     collabInterface: oneOf(r.collabInterface, ['local', 'lan'], d.collabInterface),
     collabPort: number(r.collabPort, d.collabPort, 0, 65535),

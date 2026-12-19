@@ -162,6 +162,8 @@ export function printStyle(o) {
   if (o.kind === 'document' && o.differentFirst) {
     rules.push(`@page :first { ${['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'].map((b) => `@${b} { content: none; }`).join(' ')} }`);
   }
+  // A cover page fills the paper (src/editor/paged.js coverOnPaper); no running titles on it.
+  if (o.kind === 'document') rules.push(`@page cover { margin: 0; ${['top-left', 'top-center', 'top-right', 'bottom-left', 'bottom-center', 'bottom-right'].map((b) => `@${b} { content: none; }`).join(' ')} }`);
   return `${rules.join(' ')} ${o.background ? 'html, body, * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }' : ''}`;
 }
 

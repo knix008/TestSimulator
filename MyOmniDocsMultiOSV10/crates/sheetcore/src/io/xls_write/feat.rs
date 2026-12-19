@@ -44,7 +44,7 @@ fn value_expr(v: &str) -> Option<Expr> {
     }
 }
 
-fn tokens(fx: &Fx, ext: &mut Externs, v: &str, top_ref: bool) -> Option<Vec<u8>> {
+pub(super) fn tokens(fx: &Fx, ext: &mut Externs, v: &str, top_ref: bool) -> Option<Vec<u8>> {
     let e = value_expr(v)?;
     encode_with(&e, fx.names, fx.defined, ext, None, top_ref)
 }
@@ -414,7 +414,31 @@ pub(super) fn conditional_base(out: &mut Vec<u8>, rule: &Rule, range: &Rect, id:
 const STD_LINK: [u8; 16] = [0xD0, 0xC9, 0xEA, 0x79, 0xF9, 0xBA, 0xCE, 0x11, 0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B];
 const URL_MONIKER: [u8; 16] = [0xE0, 0xC9, 0xEA, 0x79, 0xF9, 0xBA, 0xCE, 0x11, 0x8C, 0x82, 0x00, 0xAA, 0x00, 0x4B, 0xA9, 0x0B];
 
-/// HLINK records for the cells with a link: a URL, or a place in the workbook (`#Sheet2!A1`).
+/// A hyperlink as cells and shapes keep it: a URL, or a place in the workbook (`#Sheet2!A1`).
+pub(super) fn hyperlink(url: &str) -> Vec<u8> {
+    let mut d = STD_LINK.to_vec();
+    w32(&mut d, 2);
+    let z = |s: &str| {
+        let mut u = utf16(s);
+        u.push(0);
+        u
+    };
+    if let Some(place) = url.strip_prefix('#') {
+        w32(&mut d, 0x08); // a location only
+        let u = z(place);
+        w32(&mut d, u.len() as u32);
+        u.iter().for_each(|&x| w16(&mut d, x));
+    } else {
+        w32(&mut d, 0x03); // a moniker, absolute
+        d.extend_from_slice(&URL_MONIKER);
+        let u = z(url);
+        w32(&mut d, (u.len() * 2) as u32);
+        u.iter().for_each(|&x| w16(&mut d, x));
+    }
+    d
+}
+
+/// HLINK records for the cells with a link.
 pub(super) fn links(out: &mut Vec<u8>, sheet: &Sheet) {
     for (&(r, c), cell) in &sheet.cells {
         let Some(url) = cell.link.as_deref().filter(|u| !u.is_empty()) else { continue };
@@ -423,25 +447,7 @@ pub(super) fn links(out: &mut Vec<u8>, sheet: &Sheet) {
         }
         let mut d = Vec::new();
         ref8(&mut d, &Rect::new(r, c, r, c));
-        d.extend_from_slice(&STD_LINK);
-        w32(&mut d, 2);
-        let z = |s: &str| {
-            let mut u = utf16(s);
-            u.push(0);
-            u
-        };
-        if let Some(place) = url.strip_prefix('#') {
-            w32(&mut d, 0x08); // a location only
-            let u = z(place);
-            w32(&mut d, u.len() as u32);
-            u.iter().for_each(|&x| w16(&mut d, x));
-        } else {
-            w32(&mut d, 0x03); // a moniker, absolute
-            d.extend_from_slice(&URL_MONIKER);
-            let u = z(url);
-            w32(&mut d, (u.len() * 2) as u32);
-            u.iter().for_each(|&x| w16(&mut d, x));
-        }
+        d.extend_from_slice(&hyperlink(url));
         rec(out, 0x01B8, &d);
     }
 }

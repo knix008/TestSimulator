@@ -1,7 +1,7 @@
 //! One entry point for every core the app calls: the desktop host (core_call) and the web build
 //! (docscore-wasm) send the same `{method, args}` requests here. The method's prefix picks the core:
 //! `pdf.*` → pdfcore (except the PDF → spreadsheet / presentation conversions in `convert`), `slide.*` → slidecore, `sheet.*` → sheetcore,
-//! `collab.*` → the co-editing text (crates/collab), `pkg.*` → macros and VBA projects in packages (`package`), everything else → docscore.
+//! `collab.*` → the co-editing text (crates/collab), `spell.*` → spelling (crates/spellcore), `pkg.*` → macros and VBA projects in packages (`package`), everything else → docscore.
 
 use serde_json::{json, Value};
 
@@ -26,6 +26,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         Some("slide") => slidecore::api::call(method, args),
         Some("sheet") => sheetcore::api::call(method, args),
         Some("collab") => collab::api::call(method, args),
+        Some("spell") => spellcore::api::call(method, args),
         _ => docscore::api::call(method, args),
     }
 }

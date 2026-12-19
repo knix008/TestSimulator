@@ -1117,9 +1117,10 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         crate::pagefiles::ods_read_table(t, &docs, &mut sheet);
         super::ods_shapes::read(&mut zip, &mut drawings, t, &mut sheet);
         super::ods_extras::read_extras(t, &mut sheet);
+        crate::misc::api::settle_cameras(&mut sheet);
         sheets.push(sheet);
     }
-    super::ods_features::read_pivots(cx.root_element(), &mut sheets);
+    super::ods_pivot::read_pivots(cx.root_element(), &mut sheets);
     super::ods_extras::pivot_extras(cx.root_element(), &mut sheets);
     super::ods_tables::read_database_ranges(cx.root_element(), &mut sheets);
     for ne in cx.descendants().filter(|n| n.is_element() && n.tag_name().name() == "named-expressions") {
@@ -1753,6 +1754,7 @@ const NS: &str = concat!(
     " xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\"",
     " xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"",
     " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"",
+    " xmlns:tableooo=\"http://openoffice.org/2009/table\"",
     " xmlns:omni=\"urn:myomnidocs:xmlns:spreadsheet:1.0\"",
     " office:version=\"1.3\""
 );
@@ -2095,6 +2097,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     tables.push_str(&note_xml(n));
                 }
                 tables.push_str(over);
+                if let Some(p) = cell.formula.is_none().then(|| super::ods_shapes::cell_picture(s, &cell.value, r, c, merge, &mut drawing)).flatten() {
+                    tables.push_str(&p);
+                }
                 let display = match &cell.value {
                     Value::Str(s) => crate::value::display_text(s).into_owned(),
                     _ => wb.display(si, r, c),
@@ -2132,7 +2137,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     }
     let drawing = drawing.finish();
     auto.push_str(&drawing.auto);
-    let pivots = super::ods_features::pivots_xml(doc);
+    let pivots = super::ods_pivot::pivots_xml(doc);
     let dbranges = super::ods_tables::database_ranges_xml(&doc.sheets);
     // Defined names.
     let mut named = String::new();
@@ -2552,13 +2557,13 @@ mod tests {
             c: 6,
             rows: vec!["Region".into(), "Product".into()],
             cols: vec![],
-            values: vec![PivotValue { field: "Sales".into(), func: "sum".into(), name: "Sum of Sales".into() }, PivotValue { field: "Sales".into(), func: "max".into(), name: String::new() }],
-            filters: vec![PivotFilter { field: "Year".into(), items: Some(vec!["2026".into()]) }, PivotFilter { field: "Region".into(), items: Some(vec!["East".into(), "West".into()]) }],
+            values: vec![PivotValue { field: "Sales".into(), func: "sum".into(), name: "Sum of Sales".into(), ..Default::default() }, PivotValue { field: "Sales".into(), func: "max".into(), name: String::new(), ..Default::default() }],
+            filters: vec![PivotFilter { field: "Year".into(), items: Some(vec!["2026".into()]), ..Default::default() }, PivotFilter { field: "Region".into(), items: Some(vec!["East".into(), "West".into()]), ..Default::default() }],
             row_totals: false,
             col_totals: true,
             subtotals: true,
             range: Some(Rect::new(0, 6, 9, 8)),
-            extra: Default::default(),
+            ..Default::default()
         };
         let sc1 = Scenario { name: "Best".into(), comment: "high & mighty".into(), cells: vec![At { r: 10, c: 0 }, At { r: 1, c: 3 }], values: vec!["150".into(), "x <y>".into()] };
         let sc2 = Scenario { name: "Sheet1".into(), comment: String::new(), cells: vec![At { r: 10, c: 0 }], values: vec!["1.5".into()] };

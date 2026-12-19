@@ -92,6 +92,76 @@ pub fn overlapped(shape: &str, spread: bool, letters: &str, marks: Marks) -> Mar
     Marks { enclose: shape.to_string(), stack: shape.is_empty() || (!spread && letters.chars().count() > 1), ..marks }
 }
 
+/// The number formats: ours, the package format's name; the binary format's number is the place in the list.
+const NUMBERS: [(&str, &str); 17] = [
+    ("decimal", "DIGIT"),
+    ("circled", "CIRCLED_DIGIT"),
+    ("upper-roman", "ROMAN_CAPITAL"),
+    ("lower-roman", "ROMAN_SMALL"),
+    ("upper-alpha", "LATIN_CAPITAL"),
+    ("lower-alpha", "LATIN_SMALL"),
+    ("circled-alpha", "CIRCLED_LATIN_CAPITAL"),
+    ("circled-alpha", "CIRCLED_LATIN_SMALL"),
+    ("hangul", "HANGUL_SYLLABLE"),
+    ("circled-hangul", "CIRCLED_HANGUL_SYLLABLE"),
+    ("hangul-jamo", "HANGUL_JAMO"),
+    ("circled-hangul", "CIRCLED_HANGUL_JAMO"),
+    ("korean-digital", "HANGUL_PHONETIC"),
+    ("hanja", "IDEOGRAPH"),
+    ("hanja", "CIRCLED_IDEOGRAPH"),
+    ("heavenly-stem", "DECAGON_CIRCLE"),
+    ("heavenly-stem-hanja", "DECAGON_CIRCLE_HANJA"),
+];
+
+pub fn number_code(format: &str) -> u32 {
+    let format = match format {
+        "circled-alpha" => return 7,
+        "korean-hangul-formal" => "hangul",
+        "korean-hanja" | "cjk-ideographic" => "hanja",
+        other => other,
+    };
+    NUMBERS.iter().position(|(own, _)| *own == format).unwrap_or(0) as u32
+}
+pub fn number_name(format: &str) -> &'static str {
+    NUMBERS[number_code(format) as usize].1
+}
+pub fn number_of_code(code: u32) -> &'static str {
+    NUMBERS.get(code as usize).map_or("decimal", |(own, _)| *own)
+}
+pub fn number_of_name(name: &str) -> &'static str {
+    NUMBERS.iter().find(|(_, n)| *n == name).map_or("decimal", |(own, _)| *own)
+}
+
+/// A level's text in these formats ("^1.^2)") and ours ("%1.%2)").
+pub fn level_text(text: &str) -> String {
+    text.replace('^', "").replace('%', "^")
+}
+/// A level read from a file: its format with the text round the number where that is not the usual one.
+pub fn level_format(format: &str, text: &str, level: usize) -> String {
+    let text = text.replace('%', "").replace('^', "%");
+    let n = level + 1;
+    if text.is_empty() || text == format!("%{n}.") || text == format!("%{n}") { format.to_string() } else { format!("{format}:{text}") }
+}
+
+/// The marks over letters: the binary format's numbers and the package format's names.
+pub fn mark_number(emphasis: &str) -> u8 {
+    match emphasis {
+        "" => 0,
+        "open-dot" | "open-circle" => 2,
+        "sesame" => 5,
+        _ => 1,
+    }
+}
+pub const MARKS: [&str; 7] = ["NONE", "DOT_ABOVE", "RING_ABOVE", "CARON", "TILDE", "DOT_MIDDLE", "COLON"];
+pub fn mark_of_number(n: u8) -> &'static str {
+    match n {
+        0 => "",
+        2 => "open-circle",
+        5 => "sesame",
+        _ => "dot",
+    }
+}
+
 /// Border widths (mm) by number.
 pub const WIDTHS: [f32; 16] = [0.1, 0.12, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5, 0.6, 0.7, 1.0, 1.5, 2.0, 3.0, 4.0, 5.0];
 

@@ -295,7 +295,7 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     check(report, "dialog", "Settings opens in a window of its own, fixed size, every tab fits", || {
         main.eval("globalThis.__myomnidocs.run('settings'); return true;")?;
         let mut dialog = window_with(port, "dialog", "[data-settings-tab]", 10_000)?;
-        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 12", 8_000)?;
+        dialog.wait_for("document.querySelectorAll('[data-settings-tab]').length === 14", 8_000)?;
         let overflow = dialog.eval(
             "const out = []; for (const b of document.querySelectorAll('[data-settings-tab]')) { b.click(); await new Promise((r) => setTimeout(r, 80)); const p = document.querySelector('.settings-pane'); if (p.scrollHeight > p.clientHeight + 1) out.push(b.dataset.settingsTab); } return out;",
         )?;
@@ -348,6 +348,15 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         let mut dialog = window_with(port, "dialog", ".about-version", 10_000)?;
         dialog.wait_for("document.querySelector('.about-version')?.textContent.startsWith('v')", 8_000)?;
         dialog.eval("document.querySelector('[data-dialog-button=\"ok\"]').click(); return true;")?;
+        Ok(())
+    });
+    check(report, "dialog", "Spelling opens in a window of its own with suggestions, lines up and writes the corrections", || {
+        main.eval("const a = globalThis.__myomnidocs; await a.newDocument(); a.edit('test', () => { a.view().body.innerHTML = '<p>The documnet. 이렇게 하면 안되요.</p>'; }); setTimeout(() => a.run('spelling'), 50); return true;")?;
+        let mut dialog = window_with(port, "dialog", ".spell-context mark", 20_000)?;
+        dialog.wait_for("[...document.querySelectorAll('.spell-word')].some((b) => b.textContent === 'document')", 10_000)?;
+        measure(&mut dialog, ".popup", "['.popup-head']")?;
+        dialog.eval("document.querySelector('[data-spell=\"change\"]').click(); await new Promise((r) => setTimeout(r, 400)); document.querySelector('[data-spell=\"change\"]')?.click(); return true;").ok();
+        main.wait_for("globalThis.__myomnidocs.view().body.textContent.includes('The document. 이렇게 하면 안 돼요.')", 8_000)?;
         Ok(())
     });
     Ok(())

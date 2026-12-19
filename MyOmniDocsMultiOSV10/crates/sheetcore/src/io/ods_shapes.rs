@@ -105,6 +105,27 @@ pub(crate) fn place(wb: &Workbook, si: usize, sheet: &Sheet, writer: &mut Drawin
     out
 }
 
+/// A picture placed in a cell: a frame of the cell's size with our mark.
+pub(crate) fn cell_picture(sheet: &Sheet, v: &crate::value::Value, r: u32, c: u32, merge: Option<&crate::addr::Rect>, writer: &mut DrawingWriter) -> Option<String> {
+    let crate::value::Value::Str(t) = v else { return None };
+    let p = crate::value::image_parts(t)?;
+    let path = writer.picture(&p.src)?;
+    let grid = Grid::of(sheet);
+    let (r2, c2) = merge.map_or((r, c), |m| (m.r2, m.c2));
+    let (w, h) = (grid.cols().start(c2 + 1) - grid.cols().start(c), grid.rows().start(r2 + 1) - grid.rows().start(r));
+    let own = serde_json::json!({ "sizing": p.sizing, "h": p.height, "w": p.width });
+    Some(format!(
+        "<draw:frame omni:cellPicture=\"{}\" table:end-cell-address=\"{}.{}\" svg:x=\"0in\" svg:y=\"0in\" svg:width=\"{}\" svg:height=\"{}\"><draw:image xlink:href=\"{}\" xlink:type=\"simple\" xlink:show=\"embed\" xlink:actuate=\"onLoad\"/><svg:title>{}</svg:title></draw:frame>",
+        xml_escape(&own.to_string()),
+        xml_escape(&quote_sheet(&sheet.name)),
+        crate::addr::cell_name(r2, c2),
+        inches(w),
+        inches(h),
+        xml_escape(&path),
+        xml_escape(&p.alt)
+    ))
+}
+
 const DRAWN: [&str; 14] = ["frame", "custom-shape", "g", "line", "connector", "rect", "ellipse", "circle", "polygon", "polyline", "path", "measure", "regular-polygon", "caption"];
 
 fn drawn(n: Node) -> bool {
@@ -148,6 +169,18 @@ pub(crate) fn read(zip: &mut ZipIn, reader: &mut Option<DrawingReader>, table: N
             continue;
         }
         let Some(reader) = reader.as_mut() else { continue };
+        if let Some(own) = n.attributes().find(|a| a.name() == "cellPicture" && a.namespace() == Some(OMNI_NS)) {
+            let v: Json = serde_json::from_str(own.value()).unwrap_or_default();
+            let src = children(n, "image").next().and_then(|i| attr(i, "href")).and_then(|p| reader.data_url(p));
+            if let (Some((r, c)), Some(src)) = (cell, src) {
+                let alt = children(n, "title").next().and_then(|t| t.text()).unwrap_or("");
+                let t = crate::value::image_value(&src, alt, v["sizing"].as_u64().unwrap_or(0) as u8, v["h"].as_f64(), v["w"].as_f64());
+                let cell = sheet.cell_mut(r, c);
+                cell.input = t.clone();
+                cell.value = crate::value::Value::Str(t);
+            }
+            continue;
+        }
         let mut own = |name: &str| {
             let text = n.attributes().find(|a| a.name() == name && a.namespace() == Some(OMNI_NS))?.value();
             let mut v: Json = serde_json::from_str(text).ok()?;

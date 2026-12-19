@@ -223,3 +223,39 @@ fn objects_are_printed_on_their_pages() {
     wb.doc.sheet_mut(0).page.draft = true;
     assert!(!crate::pagesetup::print_html(&wb, &[0], "f", None, &over).contains("FAR"), "a draft leaves them out");
 }
+
+/// A picture in a cell stays in its cell in every format that has them.
+#[test]
+fn pictures_in_cells() {
+    let mut wb = Workbook::new("en");
+    crate::ops::apply(&mut wb, json!([
+        { "op": "cellImage", "sheet": 0, "r": 1, "c": 1, "src": PNG, "alt": "a dot & more" },
+        { "op": "cellImage", "sheet": 0, "r": 3, "c": 1, "src": PNG },
+        { "op": "set", "sheet": 0, "r": 4, "c": 1, "input": "text" }
+    ]).as_array().unwrap()).unwrap();
+    let want = |r: u32| crate::value::image_parts(&wb.doc.sheets[0].get(r, 1).unwrap().input).unwrap();
+    assert_eq!(want(1).alt, "a dot & more");
+    let check = |doc: &crate::model::Doc, name: &str| {
+        for r in [1, 3] {
+            let cell = doc.sheets[0].get(r, 1).unwrap_or_else(|| panic!("{name}: no cell"));
+            let got = crate::value::image_parts(&cell.input).unwrap_or_else(|| panic!("{name}: {:?}", cell.value));
+            assert_eq!(got, want(r), "{name}");
+        }
+        assert_eq!(doc.sheets[0].value(4, 1), &crate::value::Value::Str("text".into()), "{name}");
+        assert!(doc.sheets[0].images.is_empty(), "{name}");
+    };
+    let bytes = io::xlsx::write(&wb).unwrap();
+    let zip = crate::util::ZipIn::open(&bytes).unwrap();
+    for p in ["xl/metadata.xml", "xl/richData/richValueRel.xml", "xl/richData/_rels/richValueRel.xml.rels", "xl/media/cellImage1.png"] {
+        assert!(zip.has(p), "{p}");
+    }
+    check(&io::xlsx::read(&bytes).unwrap().doc, "xlsx");
+    check(&io::ods::read(&io::ods::write(&wb).unwrap()).unwrap().doc, "ods");
+    check(&crate::json::load(&crate::json::save(&wb), "en").unwrap().doc, "json");
+    // The older format has no pictures in cells: other programs find it over the cell, this one in it.
+    let bytes = io::xls_write::write(&wb).unwrap();
+    check(&io::xls_read::read(&bytes).unwrap().doc, "xls");
+    let old = io::xls_read::read_plain(&bytes).unwrap().doc;
+    assert_eq!(old.sheets[0].images.len(), 2);
+    assert!(old.sheets[0].get(1, 1).is_none_or(|c| c.value.is_empty()));
+}

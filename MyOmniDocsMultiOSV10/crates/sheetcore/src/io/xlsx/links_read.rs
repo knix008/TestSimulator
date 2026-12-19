@@ -8,7 +8,8 @@ use crate::model::Slicer;
 struct Cache {
     field: String,
     table: Option<(String, String)>,
-    pivot: Option<(String, String)>,
+    /// The connected pivot tables: (sheet id, name).
+    pivots: Vec<(String, String)>,
 }
 
 fn parts_of(rels: &RelMap, kind: &str) -> Vec<String> {
@@ -25,7 +26,7 @@ fn find<'a, 'i>(n: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
 fn frames(zip: &mut ZipIn, path: &str, sheet: &Sheet) -> Vec<(String, (f64, f64, f64, f64))> {
     let Some(text) = zip.text(path) else { return Vec::new() };
     let Ok(xml) = parse_xml(&text) else { return Vec::new() };
-    let list = xml.root_element().children().filter(|a| a.is_element()).filter_map(|a| Some((attr(find(a, "slicer")?, "name")?.to_string(), anchor_box(sheet, a)))).collect();
+    let list = xml.root_element().children().filter(|a| a.is_element()).filter_map(|a| Some((attr(find(a, "slicer").or_else(|| find(a, "timeslicer"))?, "name")?.to_string(), anchor_box(sheet, a)))).collect();
     list
 }
 
@@ -41,7 +42,7 @@ pub(super) fn read_links(zip: &mut ZipIn, wb_root: Node, wb_rels: &RelMap, sheet
 
 fn read_slicers(zip: &mut ZipIn, wb_rels: &RelMap, nodes: &[(String, String)], rels: &[RelMap], sheets: &mut [Arc<Sheet>]) {
     let mut caches: HashMap<String, Cache> = HashMap::new();
-    for part in parts_of(wb_rels, "slicerCache") {
+    for part in parts_of(wb_rels, "slicerCache").into_iter().chain(parts_of(wb_rels, "timelineCache")) {
         let Some(text) = zip.text(&part) else { continue };
         let Ok(xml) = parse_xml(&text) else { continue };
         let root = xml.root_element();
@@ -50,7 +51,13 @@ fn read_slicers(zip: &mut ZipIn, wb_rels: &RelMap, nodes: &[(String, String)], r
         let cache = Cache {
             field: attr(root, "sourceName").unwrap_or("").to_string(),
             table: find(root, "tableSlicerCache").and_then(|n| pair(n, "tableId", "column")),
-            pivot: find(root, "pivotTable").and_then(|n| pair(n, "tabId", "name")),
+            pivots: {
+                let mut v: Vec<(String, String)> = root.descendants().filter(|n| n.is_element() && n.tag_name().name() == "pivotTable").filter_map(|n| pair(n, "tabId", "name")).collect();
+                // Connections to tables on other caches.
+                let more: Vec<(u64, String)> = find(root, "more").and_then(|n| n.text()).and_then(|t| serde_json::from_str(t).ok()).unwrap_or_default();
+                v.extend(more.into_iter().map(|(tab, name)| (tab.to_string(), name)));
+                v
+            },
         };
         caches.insert(name.to_string(), cache);
     }
@@ -75,10 +82,10 @@ fn read_slicers(zip: &mut ZipIn, wb_rels: &RelMap, nodes: &[(String, String)], r
         for d in parts_of(r, "drawing") {
             boxes.extend(frames(zip, &d, &sheets[si]));
         }
-        for part in parts_of(r, "slicer") {
+        for part in parts_of(r, "slicer").into_iter().chain(parts_of(r, "timeline")) {
             let Some(text) = zip.text(&part) else { continue };
             let Ok(xml) = parse_xml(&text) else { continue };
-            for s in children(xml.root_element(), "slicer") {
+            for s in children(xml.root_element(), "slicer").chain(children(xml.root_element(), "timeline")) {
                 let Some(name) = attr(s, "name") else { continue };
                 let Some(cache) = attr(s, "cache").and_then(|c| caches.get(c)) else { continue };
                 let mut out = Slicer { name: name.to_string(), field: cache.field.clone(), ..Default::default() };
@@ -88,18 +95,30 @@ fn read_slicers(zip: &mut ZipIn, wb_rels: &RelMap, nodes: &[(String, String)], r
                     if let Some(c) = cols.get(col) {
                         out.field = c.clone();
                     }
-                } else if let Some((tab, pname)) = &cache.pivot {
-                    let home = nodes.iter().position(|(id, _)| id == tab).and_then(|i| sheets.get(i));
-                    let Some(pid) = home.and_then(|s| s.pivots.iter().find(|p| &p.name == pname)).map(|p| p.id.clone()) else { continue };
-                    out.pivot = Some(pid);
                 } else {
-                    continue;
+                    let id_of = |(tab, pname): &(String, String)| {
+                        let home = nodes.iter().position(|(id, _)| id == tab).and_then(|i| sheets.get(i))?;
+                        home.pivots.iter().find(|p| &p.name == pname).map(|p| p.id.clone())
+                    };
+                    let mut ids = cache.pivots.iter().filter_map(id_of);
+                    let Some(pid) = ids.next() else { continue };
+                    out.pivot = Some(pid);
+                    out.more = ids.collect();
                 }
                 n += 1;
                 out.id = format!("slicer{n}");
                 out.caption = attr(s, "caption").unwrap_or("").to_string();
                 out.columns = attr(s, "columnCount").and_then(|v| v.parse().ok()).unwrap_or(1);
-                out.style = attr(s, "style").unwrap_or("").to_string();
+                out.style = attr(s, "style").unwrap_or("").replace("TimeSlicerStyle", "SlicerStyle");
+                if s.tag_name().name() == "timeline" {
+                    let level = match attr(s, "level") {
+                        Some("0") => "years",
+                        Some("1") => "quarters",
+                        Some("3") => "days",
+                        _ => "months",
+                    };
+                    out.timeline = Some(crate::model::Timeline { level: level.into() });
+                }
                 (out.x, out.y, out.w, out.h) = boxes.iter().find(|(b, _)| b == name).map(|b| b.1).unwrap_or((20.0, 20.0, 160.0, 220.0));
                 Arc::make_mut(&mut sheets[si]).slicers.push(out);
             }

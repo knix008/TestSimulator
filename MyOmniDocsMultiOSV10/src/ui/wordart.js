@@ -1,4 +1,4 @@
-// Decorative text (WordArt): drawn from data, so it can be edited again in every editor.
+// Decorative text: drawn from data, so it can be edited again in every editor.
 //
 // How to use it (word processor, spreadsheet, presentation):
 //   import { WARPS, ART_PRESETS, artFromPreset, normalizeArt, wordArtPng } from '../ui/wordart.js';

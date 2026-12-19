@@ -59,6 +59,11 @@ fn with_book<T>(args: &Json, f: impl FnOnce(&mut Workbook) -> Result<T, String>)
     f(wb)
 }
 
+/// Works on an open workbook (the macro host uses it; what it changes is its own business to report).
+pub fn with_workbook<T>(id: u32, f: impl FnOnce(&mut Workbook) -> T) -> Option<T> {
+    BOOKS.lock().ok()?.books.get_mut(&id).map(f)
+}
+
 /// What a file is, from its bytes first and its name second.
 fn detect(name: &str, bytes: &[u8]) -> &'static str {
     let ext = util::extension(name);
@@ -257,8 +262,22 @@ impl Search {
 }
 
 /// The text a search looks at: the formula (when asked) or the shown text.
+/// The parts of a picture value.
+fn text_image(v: &Value) -> Option<crate::value::ImageParts> {
+    match v {
+        Value::Str(s) => crate::value::image_parts(s),
+        _ => None,
+    }
+}
+
 fn search_text(wb: &Workbook, si: usize, r: u32, c: u32, formulas: bool) -> Option<String> {
     let cell = wb.doc.sheets[si].get(r, c)?;
+    if cell.formula.is_none() {
+        // A picture in the cell is found by its alternative text.
+        if let Some(p) = text_image(&cell.value) {
+            return Some(p.alt).filter(|a| !a.is_empty());
+        }
+    }
     if formulas && !cell.input.is_empty() {
         return Some(cell.input.clone());
     }
@@ -284,6 +303,17 @@ fn find(wb: &Workbook, args: &Json) -> Res {
                 }
             }
         }
+    }
+    Ok(Json::Array(out))
+}
+
+/// The texts typed into cells (no formulas, numbers or spilled results), row by row: for the spelling check.
+fn texts(wb: &Workbook) -> Res {
+    let mut out = Vec::new();
+    for (si, sheet) in wb.doc.sheets.iter().enumerate() {
+        let mut cells: Vec<_> = sheet.cells.iter().filter(|(_, c)| c.formula.is_none() && c.spill_from.is_none() && matches!(c.value, Value::Str(_)) && text_image(&c.value).is_none() && !c.input.starts_with('\'')).collect();
+        cells.sort_by_key(|(at, _)| **at);
+        out.extend(cells.into_iter().map(|(&(r, c), cell)| json!({ "sheet": si, "r": r, "c": c, "text": cell.input })));
     }
     Ok(Json::Array(out))
 }
@@ -317,6 +347,14 @@ fn replace(wb: &mut Workbook, args: &Json) -> Res {
         }
         let Some(shown) = search_text(wb, si, r, c, search.formulas) else { continue };
         if !search.hits(&shown) {
+            continue;
+        }
+        if let Some(p) = text_image(&cell.value).filter(|_| !is_formula) {
+            let (alt, n) = search.replace(&p.alt, with);
+            if n > 0 && alt != p.alt {
+                count += n;
+                ops_list.push(json!({ "op": "cellImage", "sheet": si, "r": r, "c": c, "src": p.src, "alt": alt, "sizing": p.sizing, "h": p.height, "w": p.width }));
+            }
             continue;
         }
         // Replace inside what the user typed.
@@ -405,7 +443,7 @@ fn save(wb: &Workbook, args: &Json) -> Res {
     let si = sheet_index(wb, args)?;
     let bytes = match format.as_str() {
         "xlsx" | "xlsm" => crate::misc::api::xlsx_with_cameras(wb, args)?,
-        "ods" => io::ods::write(wb)?,
+        "ods" => crate::misc::api::ods_with_cameras(wb, args)?,
         "xls" => {
             // Pictures of the charts the page drew: [{ sheet, id, src: "data:image/png;base64,…" }].
             let charts: Vec<io::xls_draw::ChartPicture> = args
@@ -417,7 +455,7 @@ fn save(wb: &Workbook, args: &Json) -> Res {
                         .collect()
                 })
                 .unwrap_or_default();
-            io::xls_write::write_with(wb, &charts)?
+            io::xls_write::write_drawn(wb, &charts, &crate::misc::api::camera_pictures(args))?
         }
         "csv" => io::csv::write(wb, si, ','),
         "tsv" | "txt" => io::csv::write(wb, si, '\t'),
@@ -493,6 +531,7 @@ pub fn call(method: &str, args: &Json) -> Res {
         }),
         "sheet.find" => with_book(args, |wb| find(wb, args)),
         "sheet.replace" => with_book(args, |wb| replace(wb, args)),
+        "sheet.texts" => with_book(args, |wb| texts(wb)),
         "sheet.functions" => functions(args),
         "sheet.templates" => Ok(crate::templates::list(&lang(args))),
         "sheet.template" => {
@@ -510,9 +549,17 @@ pub fn call(method: &str, args: &Json) -> Res {
         "sheet.tableStyles" => Ok(crate::tables::styles_json()),
         "sheet.pivotFields" => with_book(args, |wb| {
             let si = sheet_index(wb, args)?;
-            let (fields, items) = crate::pivot::fields(&wb.doc, si, arg_str(args, "source").unwrap_or(""))?;
-            Ok(json!({ "fields": fields, "items": items }))
+            crate::pivot::edit::fields_json(wb, si, args)
         }),
+        "sheet.pivotCell" => with_book(args, |wb| {
+            let si = sheet_index(wb, args)?;
+            crate::pivot::edit::cell_json(wb, si, args)
+        }),
+        "sheet.pivotFolds" => with_book(args, |wb| {
+            let si = sheet_index(wb, args)?;
+            Ok(crate::pivot::edit::folds_json(wb, si))
+        }),
+        "sheet.pivotStyles" => Ok(["Light", "Medium", "Dark"].iter().flat_map(|k| (1..=crate::pivot::look::COUNT).map(move |n| crate::pivot::look::swatch(&format!("PivotStyle{k}{n}")))).collect()),
         m if crate::audit::METHODS.contains(&m) => with_book(args, |wb| crate::audit::api(wb, m, args)),
         m if crate::misc::api::is_book_method(m) => with_book(args, |wb| crate::misc::api::call_book(m, wb, args)),
         m if crate::misc::api::is_free_method(m) => crate::misc::api::call_free(m, args),
@@ -599,6 +646,8 @@ mod tests {
         assert_eq!(cell(&d, 1, 0)["v"], "Pineberry");
         let t = call("sheet.text", &json!({ "id": id, "sheet": 0, "range": "A1:B2" })).unwrap();
         assert_eq!(t, "berry\t1\r\nPineberry\t2");
+        let texts = call("sheet.texts", &json!({ "id": id })).unwrap();
+        assert_eq!(texts, json!([{ "sheet": 0, "r": 0, "c": 0, "text": "berry" }, { "sheet": 0, "r": 1, "c": 0, "text": "Pineberry" }, { "sheet": 0, "r": 2, "c": 0, "text": "pear" }, { "sheet": 0, "r": 2, "c": 1, "text": "x" }]));
     }
 
     #[test]

@@ -7,9 +7,11 @@ mod ods_charts;
 mod ods_shapes;
 mod ods_extras;
 mod ods_features;
+mod ods_pivot;
 mod ods_tables;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod xls;
+mod xls_adjust;
 mod xls_cfb;
 mod xls_extras;
 mod xls_props;
@@ -20,6 +22,8 @@ pub mod xls_read;
 pub mod xlsx;
 #[cfg(test)]
 pub(crate) mod keeps_tests;
+#[cfg(test)]
+mod pivot_tests;
 #[cfg(test)]
 mod xls_tests;
 

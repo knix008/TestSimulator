@@ -1,0 +1,654 @@
+//! The finer formatting an office word processor has beyond bold, size and alignment: the width of
+//! letters (장평), raised text, emphasis marks, a frame round letters, two fonts for two scripts; exact
+//! line spacing, borders side by side, outline levels. What each is, its CSS in the editor's markup and
+//! its WordprocessingML. Pages, sections and multi-level numbers: pagex.rs.
+
+use crate::cellborders;
+use crate::model::Paragraph;
+use crate::util::{self, attr, child, child_val, html_escape, on_off, round2, xml_escape as esc, Node};
+use serde::{Deserialize, Serialize};
+
+pub(crate) fn no(v: &bool) -> bool {
+    !*v
+}
+pub(crate) fn zero(v: &f32) -> bool {
+    *v == 0.0
+}
+pub(crate) fn none_u8(v: &u8) -> bool {
+    *v == 0
+}
+pub(crate) fn none_u32(v: &u32) -> bool {
+    *v == 0
+}
+
+// ───────────────────────── letters
+
+/// What a run of text has beyond `Marks`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CharX {
+    /// The width of the letters in % of their own (0: 100).
+    #[serde(skip_serializing_if = "zero")]
+    pub scale: f32,
+    /// Raised above the line (lowered: negative), pt.
+    #[serde(skip_serializing_if = "zero")]
+    pub rise: f32,
+    /// A mark over every letter: dot, circle, sesame, open-dot, open-circle, under-dot.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub emphasis: String,
+    /// The colour of the underline (#rrggbb).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub line_color: String,
+    /// Struck through twice.
+    #[serde(skip_serializing_if = "no")]
+    pub double_strike: bool,
+    /// Not shown and not printed.
+    #[serde(skip_serializing_if = "no")]
+    pub hidden: bool,
+    /// A frame round the letters ("0.5pt solid #000000").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub border: String,
+    /// The font of East Asian letters when it is not the one of the others.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub asian_font: String,
+    /// The language of the text (ko-KR, en-US …); zxx: none, its spelling is not checked.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub lang: String,
+    /// OpenType features as CSS writes them: `"onum" 1, "liga" 0`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub features: String,
+    /// A character style of the document (StyleSpec of kind "char").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub style: String,
+}
+
+/// The CSS of it all for a page (the editor's editor.css has the same).
+pub const CSS: &str = r#"
+[style*="--cb"] { border: var(--cb); padding: 0 1pt; }
+[style*="--cw"] { display: inline-block; white-space: pre; }
+[data-hidden] { display: none; }
+li[data-marker]::marker { content: attr(data-marker) "  "; }
+:is(h1, h2, h3, h4, h5, h6)[data-hnum]::before { content: attr(data-hnum) " "; }
+[data-ix] { max-width: none; }
+table[style*="--cm"] > tbody > tr > :is(td, th) { padding: var(--cm); }
+@media print { .field[data-field^="hide:"], .field[data-field^="newnum:"] { display: none; } }
+"#;
+
+/// The letters narrowed or widened (장평) in a page without the editor's script: each piece between
+/// spaces in a box of its own, scaled.
+pub fn scaled(text: &str, scale: f32) -> String {
+    format!("<span style=\"display:inline-block;transform:scaleX({});transform-origin:0 50%\">{text}</span>", round2(scale / 100.0))
+}
+
+/// The OpenType features that can be set, with what Word calls them.
+const FEATURES: [(&str, &str, &str); 9] = [
+    ("liga", "ligatures", "standard"),
+    ("dlig", "ligatures", "discretional"),
+    ("onum", "numForm", "oldStyle"),
+    ("lnum", "numForm", "lining"),
+    ("pnum", "numSpacing", "proportional"),
+    ("tnum", "numSpacing", "tabular"),
+    ("calt", "cntxtAlts", "1"),
+    ("ss01", "stylisticSets", "1"),
+    ("ss02", "stylisticSets", "2"),
+];
+
+/// Only letters, digits, spaces and a few signs: what may stand in a CSS value or a name.
+pub(crate) fn plain(text: &str) -> String {
+    text.chars().filter(|c| c.is_alphanumeric() || matches!(c, ' ' | '-' | '_' | '.' | '#' | '%')).collect()
+}
+
+/// `"onum" 1, "liga" 0` with known features only.
+pub fn features(text: &str) -> String {
+    text.split(',')
+        .filter_map(|part| {
+            let mut words = part.split_whitespace();
+            let tag = words.next()?.trim_matches(['"', '\'']);
+            let on = !matches!(words.next(), Some("0" | "off"));
+            FEATURES.iter().any(|f| f.0 == tag).then(|| format!("\"{tag}\" {}", u8::from(on)))
+        })
+        .collect::<Vec<_>>()
+        .join(", ")
+}
+
+impl CharX {
+    pub fn is_empty(&self) -> bool {
+        *self == CharX::default()
+    }
+
+    /// The style and the attributes of the run's span.
+    pub fn html(&self, font: &str) -> (String, String) {
+        let mut css = String::new();
+        let mut attrs = String::new();
+        if self.scale > 0.0 && self.scale != 100.0 {
+            css.push_str(&format!("--cw:{};", round2(self.scale)));
+        }
+        if self.rise != 0.0 {
+            css.push_str(&format!("vertical-align:{}pt;", round2(self.rise)));
+        }
+        if let Some(mark) = emphasis_css(&self.emphasis) {
+            css.push_str(&format!("text-emphasis:{mark};"));
+            if self.emphasis == "under-dot" {
+                css.push_str("text-emphasis-position:under right;");
+            }
+        }
+        if let Some((w, style, color)) = cellborders::parts(&self.border) {
+            css.push_str(&format!("--cb:{}pt {style} {color};", round2(w)));
+        }
+        if !self.asian_font.is_empty() {
+            let asian = plain(&self.asian_font);
+            css.push_str(&format!("--ea:'{asian}';"));
+            css.push_str(&if font.is_empty() { format!("font-family:'Segoe UI','{asian}';--eo:1;") } else { format!("font-family:'{}','{asian}';", plain(font)) });
+        }
+        let features = features(&self.features);
+        if !features.is_empty() {
+            css.push_str(&format!("font-feature-settings:{};", features.replace('"', "'")));
+        }
+        if self.hidden {
+            attrs.push_str(" data-hidden=\"1\"");
+        }
+        if !self.lang.is_empty() {
+            attrs.push_str(&format!(" data-lang=\"{0}\" lang=\"{0}\"", html_escape(&self.lang)));
+            if self.lang == "zxx" {
+                attrs.push_str(" spellcheck=\"false\"");
+            }
+        }
+        if !self.style.is_empty() {
+            attrs.push_str(&format!(" data-cs=\"{}\"", html_escape(&self.style)));
+        }
+        (css, attrs)
+    }
+
+    /// Reads what `html` writes: a style's pairs.
+    pub fn read_css(&mut self, style: &[(String, String)]) {
+        for (k, v) in style {
+            match k.as_str() {
+                "--cw" => self.scale = v.trim().parse::<f32>().ok().filter(|s| (10.0..=600.0).contains(s) && *s != 100.0).unwrap_or(0.0),
+                "vertical-align" => {
+                    if let Some(pt) = util::parse_length(v).filter(|_| !v.trim_end().ends_with('%')) {
+                        self.rise = round2(pt);
+                    }
+                }
+                "text-emphasis" | "-webkit-text-emphasis" | "text-emphasis-style" => self.emphasis = emphasis_of(v, &self.emphasis),
+                "text-emphasis-position" if v.contains("under") && !self.emphasis.is_empty() => self.emphasis = "under-dot".into(),
+                "--cb" => self.border = cellborders::parts(v).map(|(w, s, c)| cellborders::line(w, s, &c)).unwrap_or_default(),
+                "--ea" => self.asian_font = v.trim().trim_matches(['"', '\'']).to_string(),
+                "font-feature-settings" => self.features = features(v),
+                "text-decoration-color" => self.line_color = util::normalize_color(v),
+                _ => {}
+            }
+        }
+    }
+
+    /// The run properties of a Word file.
+    pub fn rpr(&self) -> String {
+        let mut out = String::new();
+        if self.lang == "zxx" {
+            out.push_str("<w:noProof/>");
+        } else if !self.lang.is_empty() {
+            let name = if ["ko", "ja", "zh"].iter().any(|l| self.lang.starts_with(l)) { "eastAsia" } else { "val" };
+            out.push_str(&format!(r#"<w:lang w:{name}="{}"/>"#, esc(&self.lang)));
+        }
+        if self.hidden {
+            out.push_str("<w:vanish/>");
+        }
+        if self.scale > 0.0 && self.scale != 100.0 {
+            out.push_str(&format!(r#"<w:w w:val="{}"/>"#, self.scale.round()));
+        }
+        if self.rise != 0.0 {
+            out.push_str(&format!(r#"<w:position w:val="{}"/>"#, (self.rise * 2.0).round()));
+        }
+        if !self.border.is_empty() {
+            out.push_str(&border_xml("bdr", &self.border, 0));
+        }
+        let em = match self.emphasis.as_str() {
+            "dot" | "open-dot" => "dot",
+            "circle" | "open-circle" => "circle",
+            "sesame" => "comma",
+            "under-dot" => "underDot",
+            _ => "",
+        };
+        if !em.is_empty() {
+            out.push_str(&format!(r#"<w:em w:val="{em}"/>"#));
+        }
+        out
+    }
+
+    /// The properties Word added later (after all the others).
+    pub fn rpr_w14(&self) -> String {
+        let mut out = String::new();
+        let list = features(&self.features);
+        let state = |tag: &str| list.split(", ").find_map(|p| p.strip_prefix(&format!("\"{tag}\" "))).map(|v| v == "1");
+        match (state("liga"), state("dlig")) {
+            (Some(false), _) => out.push_str(r#"<w14:ligatures w14:val="none"/>"#),
+            (Some(true), Some(true)) => out.push_str(r#"<w14:ligatures w14:val="standardDiscretional"/>"#),
+            (_, Some(true)) => out.push_str(r#"<w14:ligatures w14:val="discretional"/>"#),
+            (Some(true), _) => out.push_str(r#"<w14:ligatures w14:val="standard"/>"#),
+            _ => {}
+        }
+        for (tag, element, value) in FEATURES.iter().filter(|f| f.1.starts_with("num")) {
+            if state(tag) == Some(true) && !out.contains(element) {
+                out.push_str(&format!(r#"<w14:{element} w14:val="{value}"/>"#));
+            }
+        }
+        let sets: String = FEATURES.iter().filter(|f| f.1 == "stylisticSets" && state(f.0) == Some(true)).map(|f| format!(r#"<w14:styleSet w14:id="{}"/>"#, f.2)).collect();
+        if !sets.is_empty() {
+            out.push_str(&format!("<w14:stylisticSets>{sets}</w14:stylisticSets>"));
+        }
+        match state("calt") {
+            Some(true) => out.push_str("<w14:cntxtAlts/>"),
+            Some(false) => out.push_str(r#"<w14:cntxtAlts w14:val="0"/>"#),
+            None => {}
+        }
+        out
+    }
+
+    pub fn read_rpr(&mut self, rpr: Node) {
+        if on_off(rpr, "noProof") == Some(true) {
+            self.lang = "zxx".into();
+        }
+        if let Some(v) = on_off(rpr, "vanish") {
+            self.hidden = v;
+        }
+        if let Some(v) = on_off(rpr, "dstrike") {
+            self.double_strike = v;
+        }
+        if let Some(v) = child_val(rpr, "w").and_then(|v| v.trim_end_matches('%').parse::<f32>().ok()) {
+            self.scale = if v == 100.0 { 0.0 } else { v };
+        }
+        if let Some(v) = child_val(rpr, "position").and_then(|v| v.parse::<f32>().ok()) {
+            self.rise = v / 2.0;
+        }
+        if let Some(b) = child(rpr, "bdr") {
+            self.border = border_of(b);
+        }
+        if let Some(em) = child_val(rpr, "em") {
+            self.emphasis = match em {
+                "dot" => "dot",
+                "circle" => "circle",
+                "comma" => "sesame",
+                "underDot" => "under-dot",
+                _ => "",
+            }
+            .into();
+        }
+        if let Some(c) = child(rpr, "u").and_then(|u| attr(u, "color")) {
+            self.line_color = util::normalize_color(c);
+        }
+        if let Some(fonts) = child(rpr, "rFonts") {
+            let latin = attr(fonts, "ascii").or_else(|| attr(fonts, "hAnsi"));
+            match (latin, attr(fonts, "eastAsia")) {
+                (Some(latin), Some(asian)) => self.asian_font = if latin == asian { String::new() } else { asian.to_string() },
+                (None, Some(asian)) => self.asian_font = asian.to_string(),
+                _ => {}
+            }
+        }
+        let mut list: Vec<String> = Vec::new();
+        for node in rpr.children().filter(|n| n.is_element()) {
+            let value = attr(node, "val").unwrap_or("1");
+            match node.tag_name().name() {
+                "ligatures" => {
+                    let v = value.to_ascii_lowercase();
+                    if v == "none" {
+                        list.push("\"liga\" 0".into());
+                    }
+                    if v.contains("standard") || v == "all" {
+                        list.push("\"liga\" 1".into());
+                    }
+                    if v.contains("discretional") || v == "all" {
+                        list.push("\"dlig\" 1".into());
+                    }
+                }
+                name @ ("numForm" | "numSpacing") => {
+                    if let Some((tag, ..)) = FEATURES.iter().find(|(_, e, v)| *e == name && *v == value) {
+                        list.push(format!("\"{tag}\" 1"));
+                    }
+                }
+                "cntxtAlts" => list.push(format!("\"calt\" {}", u8::from(value != "0" && value != "false"))),
+                "stylisticSets" => {
+                    for set in node.children().filter(|n| n.is_element()) {
+                        if let Some(id @ ("1" | "2")) = attr(set, "id") {
+                            list.push(format!("\"ss0{id}\" 1"));
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+        if !list.is_empty() {
+            self.features = list.join(", ");
+        }
+    }
+
+    /// `top` over this one: what `top` sets wins.
+    pub fn overlay(&mut self, top: &CharX) {
+        if top.scale > 0.0 {
+            self.scale = top.scale;
+        }
+        if top.rise != 0.0 {
+            self.rise = top.rise;
+        }
+        self.double_strike |= top.double_strike;
+        self.hidden |= top.hidden;
+        for (dst, src) in [
+            (&mut self.emphasis, &top.emphasis),
+            (&mut self.line_color, &top.line_color),
+            (&mut self.border, &top.border),
+            (&mut self.asian_font, &top.asian_font),
+            (&mut self.lang, &top.lang),
+            (&mut self.features, &top.features),
+            (&mut self.style, &top.style),
+        ] {
+            if !src.is_empty() {
+                *dst = src.clone();
+            }
+        }
+    }
+}
+
+fn emphasis_css(name: &str) -> Option<&'static str> {
+    Some(match name {
+        "dot" | "under-dot" => "filled dot",
+        "circle" => "filled circle",
+        "sesame" => "filled sesame",
+        "open-dot" => "open dot",
+        "open-circle" => "open circle",
+        _ => return None,
+    })
+}
+
+fn emphasis_of(css: &str, before: &str) -> String {
+    let shape = ["dot", "circle", "sesame"].into_iter().find(|s| css.split_whitespace().any(|w| w == *s));
+    match (shape, css.contains("open")) {
+        (Some("sesame"), _) => "sesame".into(),
+        (Some(s), true) => format!("open-{s}"),
+        (Some("dot"), false) if before == "under-dot" => "under-dot".into(),
+        (Some(s), false) => s.into(),
+        _ => String::new(),
+    }
+}
+
+/// A border element: `<w:top w:val="single" …/>` from "1pt solid #ff0000" ("none": no line).
+pub fn border_xml(name: &str, css: &str, space: u32) -> String {
+    let Some((w, style, color)) = cellborders::parts(css) else { return format!(r#"<w:{name} w:val="nil"/>"#) };
+    let val = match style {
+        "dashed" => "dashed",
+        "dotted" => "dotted",
+        "double" => "double",
+        _ => "single",
+    };
+    // (A double line's size is one of its lines': a third of the whole.)
+    let width = if style == "double" { w / 3.0 } else { w };
+    format!(r#"<w:{name} w:val="{val}" w:sz="{}" w:space="{space}" w:color="{}"/>"#, ((width * 8.0).round() as u32).clamp(2, 96), util::ooxml_color(&color))
+}
+
+/// A border element as CSS ("": none).
+pub fn border_of(node: Node) -> String {
+    let style = match attr(node, "val").unwrap_or("nil") {
+        "nil" | "none" => return String::new(),
+        "dashed" | "dashSmallGap" | "dotDash" | "dotDotDash" => "dashed",
+        "dotted" => "dotted",
+        "double" | "triple" => "double",
+        _ => "solid",
+    };
+    let size = attr(node, "sz").and_then(|v| v.parse::<f32>().ok()).unwrap_or(4.0) / 8.0;
+    cellborders::line(if style == "double" { size * 3.0 } else { size }, style, attr(node, "color").unwrap_or(""))
+}
+
+/// A CSS border as the model keeps it ("": no line).
+pub(crate) fn css_line(v: &str) -> String {
+    if v.contains("none") || v.contains("hidden") || v.trim().is_empty() {
+        return String::new();
+    }
+    cellborders::parts(&v.replace(", ", ",")).map(|(w, s, c)| cellborders::line(w, s, &c)).unwrap_or_default()
+}
+
+// ───────────────────────── paragraphs
+
+/// What a paragraph has beyond `Paragraph`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct ParaX {
+    /// Line spacing in points: exact, atLeast ("": a multiple, Paragraph::line_height).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub line_rule: String,
+    #[serde(skip_serializing_if = "zero")]
+    pub line_pt: f32,
+    /// Borders side by side (top, right, bottom, left; "" none): instead of Paragraph::border.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub borders: Vec<String>,
+    /// The room between the border and the text (pt; 0: the usual).
+    #[serde(skip_serializing_if = "zero")]
+    pub padding: f32,
+    /// The level in the outline of a paragraph that is no heading (1–9; 0: text).
+    #[serde(skip_serializing_if = "none_u8")]
+    pub outline: u8,
+    /// No line numbers beside it, not counted either.
+    #[serde(skip_serializing_if = "no")]
+    pub no_line_numbers: bool,
+    /// Its words are not broken at the line ends.
+    #[serde(skip_serializing_if = "no")]
+    pub no_hyphens: bool,
+    /// A single line may stand alone at the end or the start of a page.
+    #[serde(skip_serializing_if = "no")]
+    pub widows: bool,
+    /// No space between paragraphs of one style.
+    #[serde(skip_serializing_if = "no")]
+    pub contextual: bool,
+    /// Where Korean breaks at the line end: word (between words), letter (anywhere).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub breaks: String,
+    /// Letters of different sizes on a line: top, center, bottom ("": on the base line).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub valign: String,
+}
+
+const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
+
+impl ParaX {
+    pub fn is_empty(&self) -> bool {
+        *self == ParaX::default()
+    }
+
+    fn flags(&self) -> String {
+        [(self.no_line_numbers, "nolines"), (self.no_hyphens, "nohyphens"), (self.widows, "widows"), (self.contextual, "contextual")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(" ")
+    }
+
+    pub fn has_borders(&self) -> bool {
+        self.borders.iter().any(|b| cellborders::parts(b).is_some())
+    }
+
+    /// Whether the line spacing is in points: (exact?, pt).
+    pub fn line(&self) -> Option<(bool, f32)> {
+        (self.line_pt > 0.0 && matches!(self.line_rule.as_str(), "exact" | "atLeast")).then_some((self.line_rule == "exact", self.line_pt))
+    }
+
+    /// The paragraph's style and attributes.
+    pub fn html(&self) -> (String, String) {
+        let mut css = String::new();
+        let mut attrs = String::new();
+        match self.line() {
+            Some((true, pt)) => css.push_str(&format!("--lx:exact;line-height:{}pt;", round2(pt))),
+            Some((false, pt)) => css.push_str(&format!("--lx:atLeast;line-height:max({}pt, 1em * var(--line, 1.15));", round2(pt))),
+            None => {}
+        }
+        if self.has_borders() {
+            let pad = if self.padding > 0.0 { self.padding } else { 4.0 };
+            for (side, border) in SIDES.iter().zip(&self.borders) {
+                if let Some((w, style, color)) = cellborders::parts(border) {
+                    css.push_str(&format!("border-{side}:{}pt {style} {color};padding-{side}:{}pt;", round2(w), round2(pad)));
+                }
+            }
+            attrs.push_str(&format!(" data-pb=\"{}\"", round2(self.padding)));
+        } else if self.padding > 0.0 {
+            css.push_str(&format!("padding:{}pt;", round2(self.padding)));
+            attrs.push_str(&format!(" data-pad=\"{}\"", round2(self.padding)));
+        }
+        match self.breaks.as_str() {
+            "word" => css.push_str("word-break:keep-all;"),
+            "letter" => css.push_str("word-break:break-all;"),
+            _ => {}
+        }
+        if matches!(self.valign.as_str(), "top" | "center" | "bottom") {
+            css.push_str(&format!("--ta:{};", self.valign));
+        }
+        if (1..=9).contains(&self.outline) {
+            attrs.push_str(&format!(" data-ol=\"{}\"", self.outline));
+        }
+        let flags = self.flags();
+        if !flags.is_empty() {
+            attrs.push_str(&format!(" data-px=\"{flags}\""));
+        }
+        (css, attrs)
+    }
+
+    /// Reads what `html` writes. Returns whether the borders are side by side (Paragraph::border is then none).
+    pub fn read_css(&mut self, style: &[(String, String)], attr: &dyn Fn(&str) -> Option<String>) -> bool {
+        let own = attr("data-pb");
+        for (k, v) in style {
+            match k.as_str() {
+                "--lx" => self.line_rule = if v.trim() == "exact" { "exact".into() } else { "atLeast".into() },
+                "line-height" => {
+                    let value = v.trim().strip_prefix("max(").and_then(|r| r.split(',').next()).unwrap_or(v).trim();
+                    if value.ends_with("pt") || value.ends_with("px") {
+                        self.line_pt = util::parse_length(value).map(round2).unwrap_or(0.0);
+                    }
+                }
+                "word-break" => {
+                    self.breaks = match v.as_str() {
+                        "keep-all" => "word",
+                        "break-all" => "letter",
+                        _ => "",
+                    }
+                    .into()
+                }
+                "--ta" => self.valign = v.trim().into(),
+                "border-top" | "border-right" | "border-bottom" | "border-left" if own.is_some() => {
+                    self.borders.resize(4, String::new());
+                    let side = SIDES.iter().position(|s| k.ends_with(s)).unwrap_or(0);
+                    self.borders[side] = css_line(v);
+                }
+                // (The browser joins four equal sides.)
+                "border" if own.is_some() => self.borders = vec![css_line(v); 4],
+                _ => {}
+            }
+        }
+        if self.line().is_none() {
+            self.line_rule.clear();
+            self.line_pt = 0.0;
+        }
+        if !self.has_borders() {
+            self.borders.clear();
+        }
+        self.padding = own.clone().or_else(|| attr("data-pad")).and_then(|p| p.parse().ok()).unwrap_or(0.0);
+        self.outline = attr("data-ol").and_then(|v| v.parse().ok()).filter(|n| (1..=9).contains(n)).unwrap_or(0);
+        let flags = attr("data-px").unwrap_or_default();
+        let has = |n: &str| flags.split_whitespace().any(|f| f == n);
+        self.no_line_numbers = has("nolines");
+        self.no_hyphens = has("nohyphens");
+        self.widows = has("widows");
+        self.contextual = has("contextual");
+        own.is_some()
+    }
+
+    /// The paragraph properties of a Word file (the line spacing is written with the others).
+    pub fn ppr(&self) -> String {
+        let mut out = String::new();
+        if self.widows {
+            out.push_str(r#"<w:widowControl w:val="0"/>"#);
+        }
+        if self.no_line_numbers {
+            out.push_str("<w:suppressLineNumbers/>");
+        }
+        if self.has_borders() {
+            let pad = if self.padding > 0.0 { self.padding } else { 4.0 }.round().clamp(0.0, 31.0) as u32;
+            let side = |i: usize, name: &str| self.borders.get(i).filter(|b| cellborders::parts(b).is_some()).map(|b| border_xml(name, b, pad)).unwrap_or_default();
+            out.push_str(&format!("<w:pBdr>{}{}{}{}</w:pBdr>", side(0, "top"), side(3, "left"), side(2, "bottom"), side(1, "right")));
+        }
+        if self.no_hyphens {
+            out.push_str("<w:suppressAutoHyphens/>");
+        }
+        match self.breaks.as_str() {
+            "letter" => out.push_str(r#"<w:wordWrap w:val="0"/>"#),
+            "word" => out.push_str("<w:wordWrap/>"),
+            _ => {}
+        }
+        if self.contextual {
+            out.push_str("<w:contextualSpacing/>");
+        }
+        if matches!(self.valign.as_str(), "top" | "center" | "bottom") {
+            out.push_str(&format!(r#"<w:textAlignment w:val="{}"/>"#, self.valign));
+        }
+        if (1..=9).contains(&self.outline) {
+            out.push_str(&format!(r#"<w:outlineLvl w:val="{}"/>"#, self.outline - 1));
+        }
+        out
+    }
+
+    pub fn read_ppr(&mut self, ppr: Node) {
+        self.widows = on_off(ppr, "widowControl") == Some(false);
+        self.no_line_numbers = on_off(ppr, "suppressLineNumbers") == Some(true);
+        self.no_hyphens = on_off(ppr, "suppressAutoHyphens") == Some(true);
+        self.contextual = on_off(ppr, "contextualSpacing") == Some(true);
+        self.breaks = match on_off(ppr, "wordWrap") {
+            Some(false) => "letter".into(),
+            Some(true) => "word".into(),
+            None => String::new(),
+        };
+        self.valign = child_val(ppr, "textAlignment").filter(|v| matches!(*v, "top" | "center" | "bottom")).unwrap_or("").into();
+        self.outline = child_val(ppr, "outlineLvl").and_then(|v| v.parse::<u8>().ok()).filter(|n| *n < 9).map_or(0, |n| n + 1);
+        if let Some(spacing) = child(ppr, "spacing") {
+            if let (Some(rule @ ("exact" | "atLeast")), Some(line)) = (attr(spacing, "lineRule"), attr(spacing, "line").and_then(|v| v.parse::<f32>().ok())) {
+                self.line_rule = rule.into();
+                self.line_pt = round2(util::twips_to_pt(line));
+            }
+        }
+    }
+}
+
+/// A paragraph's borders in a Word file: one line all round (Paragraph::border) or side by side.
+pub fn read_paragraph_borders(p: &mut Paragraph, bdr: Node) {
+    let sides: Vec<String> = SIDES.iter().map(|n| child(bdr, n).map(border_of).unwrap_or_default()).collect();
+    set_borders(p, sides, SIDES.iter().find_map(|n| child(bdr, n)).and_then(|n| attr(n, "space")).and_then(|v| v.parse::<f32>().ok()).unwrap_or(4.0));
+}
+
+/// Four sides (top, right, bottom, left) as the paragraph keeps them; `space`: the room inside (pt).
+pub fn set_borders(p: &mut Paragraph, sides: Vec<String>, space: f32) {
+    if sides.len() != 4 || sides.iter().all(String::is_empty) {
+        return;
+    }
+    let usual = (space - 4.0).abs() < 0.5;
+    if usual && sides.iter().all(|s| *s == sides[0]) {
+        p.border = sides[0].clone();
+    } else {
+        p.x.borders = sides;
+        p.x.padding = if usual { 0.0 } else { round2(space) };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn pairs(css: &str) -> Vec<(String, String)> {
+        css.split(';').filter_map(|p| p.split_once(':')).map(|(k, v)| (k.to_string(), v.to_string())).collect()
+    }
+
+    #[test]
+    fn letters_survive_their_css() {
+        let x = CharX { scale: 80.0, rise: 3.0, emphasis: "under-dot".into(), border: "0.5pt solid #ff0000".into(), asian_font: "Batang".into(), features: r#""onum" 1"#.into(), ..Default::default() };
+        let mut back = CharX::default();
+        back.read_css(&pairs(&x.html("Arial").0));
+        assert_eq!(back, x);
+    }
+
+    #[test]
+    fn paragraphs_survive_their_css() {
+        let x = ParaX { line_rule: "exact".into(), line_pt: 18.0, borders: vec!["1pt solid #ff0000".into(), String::new(), "3pt double #000000".into(), String::new()], breaks: "letter".into(), valign: "center".into(), outline: 2, widows: true, ..Default::default() };
+        let (css, attrs) = x.html();
+        let mut back = ParaX::default();
+        let own = back.read_css(&pairs(&css), &|name| attrs.split(&format!("{name}=\"")).nth(1).and_then(|r| r.split('"').next()).map(String::from));
+        assert!(own);
+        assert_eq!(back, x);
+    }
+}

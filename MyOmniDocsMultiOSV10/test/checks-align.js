@@ -256,6 +256,56 @@ export default function checks(h) {
     return out;
   }
 
+  /** The writing tools' dialogs (decorative text, Hanja, quick parts, cover pages, fields, manuscript paper …) and drawing bars. */
+  async function writingWindows(language) {
+    await ready();
+    const a = app();
+    a.updateSettings({ language }, { quiet: true });
+    const kept = localStorage.getItem('myomnidocs.quickparts');
+    const parts = await h.mod('/src/domain/quickparts.js');
+    const out = [];
+    try {
+      parts.savePart({ name: 'Greeting', category: 'Mail', html: '<p>Hello</p>' });
+      await exec('new');
+      await h.setDoc('<p>학교 happy 漢字</p><p>x</p>');
+      const p = () => a.view().body.querySelector('p');
+      const popup = async (id, at) => {
+        a.view().selectObject(null);
+        if (at) h.selectText(p(), at); else h.caretAt(p(), -1);
+        const done = exec(id);
+        const box = await until(() => document.querySelector('.dialog-overlay .popup'), 6000, id);
+        await wait();
+        if (id === 'thesaurus') await until(() => box.querySelector('[data-word]'), 8000, 'the synonyms');
+        // (Windows of two columns: each column by itself.)
+        const areas = id === 'wordArt' ? '.art-side, .art-form, .popup-head, .popup-foot' : ['quickParts', 'coverPage'].includes(id) ? '.sym-nav, .gallery-edit, .popup-head, .popup-foot' : '.popup';
+        out.push(...alignmentProblems(areas.split(', ').map((s) => `.dialog-overlay ${s}`).join(', '), { bars: ['.dialog-overlay .popup-head'] }).map((x) => `${language} ${id}: ${x}`));
+        // Nothing in a row reaches over its edge.
+        for (const row of box.querySelectorAll('.row-control, .gallery-edit, .thes-head')) if (row.scrollWidth > row.clientWidth + 1) out.push(`${language} ${id}: a row is ${row.scrollWidth - row.clientWidth}px too wide: ${row.textContent.trim().slice(0, 30) || row.parentElement.textContent.trim().slice(0, 30)}`);
+        box.querySelector('[data-dialog-button="cancel"]').click();
+        await done;
+        await until(() => !document.querySelector('.dialog-overlay .popup'), 3000, `${id} closed`);
+      };
+      for (const [id, at] of [['wordArt'], ['textEffects', 'happy'], ['hanja', '학교'], ['rubyText', '漢字'], ['encloseChars', 'happy'], ['quickPartNew', 'happy'], ['quickParts'], ['coverPage'], ['thesaurus', 'happy'], ['controlDrop'], ['controlCombo'], ['manuscript']]) await popup(id, at);
+      h.caretAt(p(), -1);
+      const el = await a.plus.insertControl('date');
+      h.caretAt(el, 0);
+      const done = exec('controlProps');
+      const box = await until(() => document.querySelector('.dialog-overlay .popup'), 4000, 'controlProps');
+      await wait();
+      out.push(...alignmentProblems('.dialog-overlay .popup', { bars: ['.dialog-overlay .popup-head'] }).map((x) => `${language} controlProps: ${x}`));
+      box.querySelector('[data-dialog-button="cancel"]').click();
+      await done;
+      for (const [id, bar] of [['inkMode', '.ink-bar'], ['drawTable', '.table-bar']]) {
+        await exec(id);
+        await wait();
+        if (!document.querySelector(`.mode-bar${bar}`)) out.push(`${id}: no bar`);
+        out.push(...alignmentProblems('.mode-bar', { bars: ['.mode-bar'] }).map((x) => `${language} ${id}: ${x}`));
+        a.plus.modes.stop();
+      }
+    } finally { if (kept === null) localStorage.removeItem('myomnidocs.quickparts'); else localStorage.setItem('myomnidocs.quickparts', kept); }
+    return out;
+  }
+
   /** The user's guide or the tutorial window (its own page), in a frame of the window's size. */
   async function guideWindow(language, doc) {
     await ready();
@@ -299,6 +349,10 @@ export default function checks(h) {
     ...['ko', 'en'].map((language) => [`layout › alignment: the spreadsheet's styles, controls, comments and data windows line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
       keep ??= app().state.settings.language;
       try { report(await sheetMiscWindows(language)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
+    }, WEB]),
+    ...['ko', 'en'].map((language) => [`layout › alignment: the writing tools' windows and drawing bars line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
+      keep ??= app().state.settings.language;
+      try { report(await writingWindows(language)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
     }, WEB]),
     ...['ko', 'en'].map((language) => [`layout › alignment: the macro editor and the cloud file browser line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
       keep ??= app().state.settings.language;

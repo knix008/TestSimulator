@@ -50,6 +50,31 @@ struct Ctx {
     /// A drop cap just read (Word keeps it in a framed paragraph of its own): its letter and lines,
     /// for the paragraph that follows.
     drop_cap: Option<(Vec<Inline>, u8)>,
+    /// The styles of the document's own (Word's id → the one kept here) and what they look like.
+    own_styles: HashMap<String, StyleSpec>,
+    /// The numbering of the headings.
+    outline: Option<String>,
+    /// The watermark found in a header.
+    watermark: Option<(String, crate::pagex::Watermark)>,
+    /// The languages of text that says nothing of its own.
+    languages: (String, String),
+    /// The open bookmarks (id, name), and those that begin before the paragraph that comes.
+    bookmarks: Vec<(String, String)>,
+    marks_before: Vec<Inline>,
+}
+
+/// The empty field where a bookmark begins or ends (marks.rs).
+fn bookmark(ctx: &mut Ctx, node: Node) -> Option<Inline> {
+    let id = attr(node, "id").unwrap_or("");
+    let field = if node.tag_name().name() == "bookmarkStart" {
+        let name = attr(node, "name").filter(|n| !n.is_empty() && !n.starts_with('_'))?;
+        ctx.bookmarks.push((id.to_string(), name.to_string()));
+        format!("bm:{name}")
+    } else {
+        let at = ctx.bookmarks.iter().position(|b| b.0 == id)?;
+        format!("bme:{}", ctx.bookmarks.remove(at).1)
+    };
+    Some(Inline::Field { field })
 }
 
 /// The field characters and instructions of a paragraph, in order.
@@ -134,6 +159,12 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         default_style: String::new(),
         toc_depth: 0,
         drop_cap: None,
+        own_styles: HashMap::new(),
+        outline: None,
+        watermark: None,
+        languages: Default::default(),
+        bookmarks: Vec::new(),
+        marks_before: Vec::new(),
     };
     if let Some(xml) = ctx.zip.text(&format!("{base}/glossary/document.xml")) {
         ctx.prompts = crate::wordml::read_glossary(&xml);
@@ -141,11 +172,17 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     read_styles(&mut ctx, &mut doc, &format!("{base}/styles.xml"));
     read_sources(&mut ctx, &mut doc);
     // Settings the document keeps: automatic hyphenation.
+    let (mut shows_background, mut facing, mut gutter_top) = (false, false, false);
+    let mut notes = crate::pagex::NoteLook::default();
     if let Some(xml) = ctx.zip.text(&format!("{base}/settings.xml")) {
         if let Ok(xml) = util::parse_xml(&xml) {
             let on = |name: &str| descendant(xml.root(), name).is_some_and(|n| attr(n, "val").is_none_or(|v| v != "0" && v != "false"));
             doc.look.hyphenate = on("autoHyphenation");
             doc.different_odd_even = on("evenAndOddHeaders");
+            shows_background = on("displayBackgroundShape");
+            facing = on("mirrorMargins");
+            gutter_top = on("gutterAtTop");
+            read_note_looks(xml.root_element(), &mut notes);
             // Editing restrictions (enforced ones only).
             if let Some(n) = descendant(xml.root(), "documentProtection").filter(|n| attr(*n, "enforcement").is_some_and(|v| v == "1" || v == "true" || v == "on")) {
                 let mode = attr(n, "edit").unwrap_or("readOnly");
@@ -161,6 +198,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         }
     }
     read_numbering(&mut ctx, &format!("{base}/numbering.xml"));
+    read_outline(&mut ctx, &mut doc);
     read_core(&mut ctx.zip, &mut doc);
 
     let text = ctx.zip.text(&main).ok_or("the document part is missing")?;
@@ -168,22 +206,45 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     let body = descendant(xml.root(), "body").ok_or("the document has no body")?;
     doc.blocks = read_blocks(&mut ctx, body);
     if let Some(sect) = child(body, "sectPr") {
-        doc.page = page_setup(sect);
-        doc.different_first = child(sect, "titlePg").is_some_and(|n| attr(n, "val") != Some("0"));
-        for (kind, target) in [("header", 0), ("footer", 1)] {
-            for reference in children(sect, &format!("{kind}Reference")) {
-                let which = attr(reference, "type").unwrap_or("default");
-                let Some(path) = attr(reference, "id").and_then(|id| rels.get(id)).cloned() else { continue };
-                let blocks = read_part(&mut ctx, &path);
-                match (target, which) {
-                    (0, "default") => doc.header = blocks,
-                    (0, "first") => doc.first_header = blocks,
-                    (1, "default") => doc.footer = blocks,
-                    (1, "first") => doc.first_footer = blocks,
-                    (0, "even") => doc.even_header = blocks,
-                    (1, "even") => doc.even_footer = blocks,
-                    _ => {}
+        doc.page = page_setup(&mut ctx, sect);
+    }
+    settle_sections(&mut ctx, &mut doc);
+    for block in &mut doc.blocks {
+        if let Block::SectionBreak { page } = block {
+            page.x.facing = facing;
+            page.x.gutter_top = gutter_top;
+        }
+    }
+    doc.page.x.facing = facing;
+    doc.page.x.gutter_top = gutter_top;
+    if let Some((text, look)) = ctx.watermark.take() {
+        doc.look.watermark = text;
+        doc.look.x.watermark = (look != crate::pagex::Watermark::default()).then_some(look);
+    }
+    if notes != Default::default() {
+        doc.look.x.notes = Some(notes);
+    }
+    // The colour, colours or picture behind the pages (Word shows them only where the settings say so).
+    if let Some(back) = child(xml.root_element(), "background").filter(|_| shows_background) {
+        doc.look.page_color = util::normalize_color(attr(back, "color").unwrap_or(""));
+        if let Some(fill) = descendant(back, "fill") {
+            if let Some(src) = attr(fill, "id").and_then(|id| image_src(&mut ctx, id)) {
+                doc.look.x.picture = src;
+                doc.look.x.picture_fit = if attr(fill, "type") == Some("tile") { "tile".into() } else { String::new() };
+                if doc.look.page_color == "#ffffff" {
+                    doc.look.page_color.clear();
                 }
+            } else if attr(fill, "type").is_some_and(|t| t.starts_with("gradient")) {
+                doc.look.x.page_color2 = util::normalize_color(attr(fill, "color2").unwrap_or("").split(' ').next().unwrap_or(""));
+            }
+        }
+    }
+    // What the format has no place for, kept by MyOmniDocs (LookX::kept).
+    for k in 1..9 {
+        let Some(text) = ctx.zip.text(&format!("customXml/item{k}.xml")) else { continue };
+        if text.contains("urn:myomnidocs:look") {
+            if let Some(json) = util::parse_xml(&text).ok().and_then(|x| x.root_element().text().map(String::from)) {
+                doc.look.x.take_kept(&json);
             }
         }
     }
@@ -198,7 +259,93 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         }
     }
     doc.link_text_boxes();
+    let sheet = ctx.zip.text(&format!("{base}/styles.xml")).unwrap_or_default();
+    crate::tablestyle::after_docx(&mut doc, &sheet);
     Ok(doc)
+}
+
+/// How notes are numbered (the settings).
+fn read_note_looks(settings: Node, look: &mut crate::pagex::NoteLook) {
+    let read = |name: &str| {
+        let pr = child(settings, name)?;
+        Some((
+            child_val(pr, "numFmt").map(crate::pagex::own_format).unwrap_or("").to_string(),
+            child_val(pr, "numStart").and_then(|v| v.parse().ok()).filter(|n| *n > 1).unwrap_or(0),
+            if child_val(pr, "numRestart") == Some("eachSect") { "section".to_string() } else { String::new() },
+        ))
+    };
+    if let Some((format, start, restart)) = read("footnotePr") {
+        look.foot_format = if format == "decimal" { String::new() } else { format };
+        look.foot_start = start;
+        look.foot_restart = restart;
+    }
+    if let Some((format, start, _)) = read("endnotePr") {
+        look.end_format = if format == "lower-roman" { String::new() } else { format };
+        look.end_start = start;
+    }
+}
+
+/// The numbers of the headings: the numbering the heading styles name, or whose levels name them.
+fn read_outline(ctx: &mut Ctx, doc: &mut Document) {
+    let named = ctx.styles.iter().filter(|(_, s)| matches!(style_from_name(&s.name), Some("h1" | "h2"))).filter_map(|(_, s)| Some((style_from_name(&s.name)?, s.num.clone()?.0))).min();
+    let Some((_, id)) = named else { return };
+    let Some(levels) = ctx.numbering.get(&id) else { return };
+    let mut list: Vec<crate::pagex::NumLevel> = (0..6u8)
+        .map(|k| {
+            let l = levels.get(&k).cloned().unwrap_or_default();
+            let none = l.format == "none" || l.format == "bullet";
+            crate::pagex::NumLevel { format: crate::pagex::own_format(&l.format).into(), text: if none { String::new() } else { l.text }, start: if l.start > 1 { l.start } else { 0 } }
+        })
+        .collect();
+    while list.last().is_some_and(|l| l.text.is_empty()) {
+        list.pop();
+    }
+    if !list.is_empty() {
+        doc.look.x.outline = list;
+        ctx.outline = Some(id);
+    }
+}
+
+/// The sections' headers and footers: the first section's are the document's; a section that has the
+/// same as the one before it has none of its own. Borders and line numbers alike in all: the document's.
+fn settle_sections(ctx: &mut Ctx, doc: &mut Document) {
+    let Document { blocks, page, .. } = doc;
+    let mut pages: Vec<&mut PageSetup> = blocks.iter_mut().filter_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).chain(std::iter::once(page)).collect();
+    // Files MyOmniDocs wrote before sections had their own: the document's stood at the last section only.
+    let older = ctx.zip.text("docProps/app.xml").is_some_and(|t| t.contains("<Application>MyOmniDocs<") && !t.contains("<AppVersion>"));
+    if older && pages.len() > 1 && pages[..pages.len() - 1].iter().all(|p| p.x.own.is_none()) {
+        let last = pages.len() - 1;
+        pages[0].x.own = pages[last].x.own.take();
+        pages[0].x.title_page = std::mem::take(&mut pages[last].x.title_page);
+    }
+    crate::pagex::settle(doc);
+}
+
+/// A watermark (a word as a picture, centred in a header).
+fn read_watermark(p: Node) -> Option<(String, crate::pagex::Watermark)> {
+    let path = p.descendants().find(|n| n.tag_name().name() == "textpath" && attr(*n, "string").is_some())?;
+    let shape = path.parent()?;
+    let style: HashMap<&str, &str> = attr(shape, "style").unwrap_or("").split(';').filter_map(|s| s.split_once(':')).map(|(k, v)| (k.trim(), v.trim())).collect();
+    let turn: f32 = style.get("rotation").and_then(|v| v.trim_end_matches("fd").parse::<f32>().ok().map(|n| if v.ends_with("fd") { n / 65536.0 } else { n })).unwrap_or(0.0);
+    let strength = child(shape, "fill").and_then(|f| attr(f, "opacity")).and_then(|v| match v.strip_suffix('f') {
+        Some(n) => n.parse::<f32>().ok().map(|n| n / 655.36),
+        None => v.parse::<f32>().ok().map(|n| n * 100.0),
+    });
+    let height = style.get("height").and_then(|v| util::parse_length(v)).unwrap_or(0.0);
+    let color = attr(shape, "fillcolor").map(|c| util::normalize_color(c.split(' ').next().unwrap_or(""))).filter(|c| !c.is_empty());
+    let usual = crate::pagex::Watermark::default();
+    let angle = if turn > 180.0 { turn - 360.0 } else { turn };
+    Some((
+        attr(path, "string")?.to_string(),
+        crate::pagex::Watermark {
+            color: color.unwrap_or(usual.color),
+            // (The size MyOmniDocs and Word give one that sets none.)
+            size: if (height - 117.0).abs() < 0.5 { 0.0 } else { util::round2(height) },
+            // (Word's own turn is 315°: shown as the usual one here.)
+            angle: if (angle + 45.0).abs() < 0.5 { usual.angle } else { angle },
+            strength: strength.map_or(usual.strength, |s| s.round() as u32),
+        },
+    ))
 }
 
 fn main_part(zip: &mut ZipIn) -> String {
@@ -229,6 +376,18 @@ fn rel_type_targets(zip: &mut ZipIn, rels_path: &str, base: &str) -> Vec<(String
 }
 
 fn read_core(zip: &mut ZipIn, doc: &mut Document) {
+    if let Some(text) = zip.text("docProps/app.xml") {
+        if let Ok(xml) = util::parse_xml(&text) {
+            let value = |name: &str| child(xml.root_element(), name).and_then(|n| n.text()).unwrap_or("").trim().to_string();
+            doc.meta.company = value("Company");
+            doc.meta.manager = value("Manager");
+        }
+    }
+    if let Some(text) = zip.text("docProps/custom.xml") {
+        if let Ok(xml) = util::parse_xml(&text) {
+            doc.meta.custom = children(xml.root_element(), "property").filter_map(|p| Some([attr(p, "name")?.to_string(), p.children().find(|n| n.is_element())?.text().unwrap_or("").to_string()])).collect();
+        }
+    }
     let Some(text) = zip.text("docProps/core.xml") else { return };
     let Ok(xml) = util::parse_xml(&text) else { return };
     for node in xml.descendants().filter(|n| n.is_element()) {
@@ -242,6 +401,7 @@ fn read_core(zip: &mut ZipIn, doc: &mut Document) {
             "created" => doc.meta.created = value,
             "modified" => doc.meta.modified = value,
             "language" => doc.meta.language = value,
+            "category" => doc.meta.category = value,
             _ => {}
         }
     }
@@ -256,6 +416,9 @@ fn read_styles(ctx: &mut Ctx, doc: &mut Document, path: &str) {
     if let Some(defaults) = descendant(xml.root(), "rPrDefault") {
         if let Some(rpr) = descendant(defaults, "rPr") {
             let marks = run_marks(rpr, &Marks::default());
+            if let Some(lang) = child(rpr, "lang") {
+                ctx.languages = (attr(lang, "val").unwrap_or("").into(), attr(lang, "eastAsia").unwrap_or("").into());
+            }
             doc.look.font = marks.font;
             if marks.size > 0.0 {
                 doc.look.font_size = marks.size;
@@ -293,6 +456,78 @@ fn read_styles(ctx: &mut Ctx, doc: &mut Document, path: &str) {
         }
         ctx.styles.insert(id.to_string(), def);
     }
+    // The styles of the document's own.
+    for style in xml.descendants().filter(|n| n.tag_name().name() == "style" && attr(*n, "customStyle").is_some_and(|v| v == "1" || v == "true")) {
+        let Some(id) = attr(style, "styleId") else { continue };
+        if let Some(spec) = own_style(ctx, id, style) {
+            ctx.own_styles.insert(id.to_string(), spec.clone());
+            doc.styles.push(spec);
+        }
+    }
+}
+
+/// A style of the document's own as it looks with all it builds on (None: a built-in one under its own
+/// name, a heading, a table style).
+fn own_style(ctx: &Ctx, id: &str, node: Node) -> Option<StyleSpec> {
+    let style = resolved_style(ctx, id);
+    let char = match style.kind.as_str() {
+        "character" => true,
+        "paragraph" => false,
+        _ => return None,
+    };
+    if style_from_name(&style.name).or_else(|| style_from_name(id)).is_some() || (!char && style.outline.is_some_and(|l| l < 6)) || style.num.is_some() {
+        return None;
+    }
+    let own_id = |id: &str| StyleSpec::WORD_IDS.iter().find(|(_, w)| *w == id).map(|(o, _)| o.to_string()).unwrap_or_else(|| format!("u-{}", class_name(id)));
+    let m = &style.marks;
+    let mut spec = StyleSpec {
+        id: format!("u-{}", class_name(id)),
+        name: style.name.clone(),
+        base: child_val(node, "basedOn").map(own_id).unwrap_or_default(),
+        next: child_val(node, "next").map(own_id).unwrap_or_default(),
+        kind: if char { "char".into() } else { String::new() },
+        font: m.font.clone(),
+        size: m.size,
+        color: m.color.clone(),
+        bold: m.bold.then_some(true),
+        italic: m.italic.then_some(true),
+        underline: (!m.underline.is_empty()).then_some(true),
+        align: style.align.clone().filter(|a| a != "left").unwrap_or_default(),
+        space_before: style.space_before,
+        space_after: style.space_after,
+        line_height: style.line_height,
+        ..Default::default()
+    };
+    if char {
+        spec.shading = m.highlight.clone();
+        spec.border = m.x.border.clone();
+    }
+    if let Some(ppr) = child(node, "pPr") {
+        if let Some(ind) = child(ppr, "ind") {
+            let tw = |names: &[&str]| names.iter().find_map(|n| attr(ind, n)).and_then(|v| v.parse::<f32>().ok()).map(util::twips_to_pt);
+            spec.indent_left = tw(&["left", "start"]).filter(|v| *v != 0.0);
+            spec.indent_first = Some(tw(&["firstLine"]).unwrap_or(0.0) - tw(&["hanging"]).unwrap_or(0.0)).filter(|v| *v != 0.0);
+        }
+        spec.shading = child(ppr, "shd").map(|s| util::normalize_color(attr(s, "fill").unwrap_or(""))).unwrap_or_default();
+        spec.border = child(ppr, "pBdr").and_then(|b| child(b, "top")).map(crate::fmtx::border_of).unwrap_or_default();
+    }
+    Some(spec)
+}
+
+/// A style's id as it can stand in a class name.
+fn class_name(id: &str) -> String {
+    id.chars().map(|c| if c.is_alphanumeric() || c == '-' || c == '_' { c } else { '-' }).collect()
+}
+
+/// What a style gives its text beyond what StyleSpec holds.
+fn beyond(m: &Marks) -> Marks {
+    Marks { font: String::new(), size: 0.0, color: String::new(), bold: false, italic: false, underline: String::new(), highlight: String::new(), ..m.clone() }
+}
+
+/// Whether the text takes something away that its style gives (bold off in a bold style): the style
+/// then goes on the text itself, which can say so.
+fn takes_away(node: Node) -> bool {
+    node.descendants().filter(|n| n.tag_name().name() == "rPr").any(|r| on_off(r, "b") == Some(false) || on_off(r, "i") == Some(false) || child_val(r, "u") == Some("none"))
 }
 
 fn read_numbering(ctx: &mut Ctx, path: &str) {
@@ -390,6 +625,7 @@ fn overlay(base: &Marks, top: &Marks) -> Marks {
     if top.spacing != 0.0 {
         m.spacing = top.spacing;
     }
+    m.x.overlay(&top.x);
     m
 }
 
@@ -397,7 +633,8 @@ fn align_of(value: &str) -> String {
     match value {
         "center" => "center",
         "right" | "end" => "right",
-        "both" | "distribute" | "lowKashida" | "mediumKashida" | "highKashida" | "thaiDistribute" => "justify",
+        "distribute" | "thaiDistribute" => "distribute",
+        "both" | "lowKashida" | "mediumKashida" | "highKashida" => "justify",
         _ => "left",
     }
     .into()
@@ -412,8 +649,16 @@ fn line_height(spacing: Node) -> Option<f32> {
     }
 }
 
-fn number_format(format: &str, text: &str) -> (bool, String) {
+/// Whether a level counts, and its format here: with the text round the number or the bullet of its own
+/// where it has one (pagex::list_parts).
+fn number_format(format: &str, text: &str, level: u8) -> (bool, String) {
     let ordered = format != "bullet" && format != "none";
+    if ordered {
+        let own = crate::pagex::own_format(format);
+        let n = level + 1;
+        let usual = text.is_empty() || text == format!("%{n}.") || (own.starts_with("circled") && text == format!("%{n}"));
+        return (true, if usual { own.to_string() } else { format!("{own}:{text}") });
+    }
     let f = match format {
         "bullet" => match text.trim() {
             "o" | "◦" | "○" => "circle",
@@ -421,16 +666,14 @@ fn number_format(format: &str, text: &str) -> (bool, String) {
             "–" | "-" | "—" => "dash",
             "Ø" | "➢" | "►" | "→" | "\u{F0D8}" => "arrow",
             "ü" | "✓" | "✔" | "\u{F0FC}" => "check",
-            _ => "disc",
+            "•" | "●" | "·" | "\u{F0B7}" | "\u{F06C}" | "" => "disc",
+            // Any other sign is a bullet of the document's own (a symbol font's as the letter it shows).
+            other => {
+                let sign: String = other.chars().take(2).filter_map(|c| if (0xE000..0xF900).contains(&(c as u32)) { symbol_char(c as u32) } else { Some(c) }).collect();
+                return (false, format!("bullet:{sign}"));
+            }
         },
-        "lowerLetter" => "lower-alpha",
-        "upperLetter" => "upper-alpha",
-        "lowerRoman" => "lower-roman",
-        "upperRoman" => "upper-roman",
-        "decimalZero" => "decimal-leading-zero",
-        "ganada" | "chosung" | "koreanCounting" | "koreanDigital" | "koreanLegal" => "hangul",
-        "decimalEnclosedCircle" | "decimalEnclosedCircleChinese" => "circled",
-        _ => "decimal",
+        _ => "disc",
     };
     (ordered, f.into())
 }
@@ -499,7 +742,25 @@ fn read_comments(ctx: &mut Ctx, path: &str) -> Vec<Comment> {
         .collect()
 }
 
-fn page_setup(sect: Node) -> PageSetup {
+/// A section's setup, with the headers and footers it names.
+fn page_setup(ctx: &mut Ctx, sect: Node) -> PageSetup {
+    let mut page = plain_setup(sect);
+    crate::pagex::read_section(&mut page, sect);
+    page.x.title_page = on_off(sect, "titlePg").unwrap_or(false);
+    let mut own = crate::pagex::SectionParts::default();
+    for (name, kind, which) in crate::pagex::PARTS {
+        let reference = sect.children().filter(|n| n.tag_name().name() == format!("{kind}Reference")).find(|r| attr(*r, "type").unwrap_or("default") == which);
+        let Some(path) = reference.and_then(|r| attr(r, "id")).and_then(|id| ctx.rels.get(id)).cloned() else { continue };
+        let blocks = read_part(ctx, &path);
+        if let Some(slot) = own.slot(name) {
+            *slot = Some(blocks);
+        }
+    }
+    page.x.own = (!own.is_empty()).then(|| Box::new(own));
+    page
+}
+
+fn plain_setup(sect: Node) -> PageSetup {
     let mut page = PageSetup::a4();
     let tw = |node: Option<Node>, name: &str| node.and_then(|n| attr(n, name)).and_then(|v| v.parse::<f32>().ok()).map(|v| util::pt_to_mm(util::twips_to_pt(v)));
     let size = child(sect, "pgSz");
@@ -578,12 +839,37 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
                         blocks.push(Block::SubDocEnd);
                     }
                 }
+                // A watermark's paragraph: the mark is the document's, the paragraph only holds it.
+                if descendant(node, "textpath").is_some() {
+                    if let Some(found) = read_watermark(node) {
+                        ctx.watermark = Some(found);
+                        if !node.descendants().any(|n| n.tag_name().name() == "t") {
+                            continue;
+                        }
+                    }
+                }
                 if child(node, "subDoc").is_some() && !node.children().any(|n| n.tag_name().name() == "r") {
                     continue;
                 }
                 read_paragraph(ctx, node, &mut blocks)
             }
             "tbl" => blocks.push(Block::Table(read_table(ctx, node))),
+            "bookmarkStart" => {
+                if let Some(mark) = bookmark(ctx, node) {
+                    ctx.marks_before.push(mark);
+                }
+            }
+            "bookmarkEnd" => {
+                if let Some(mark) = bookmark(ctx, node) {
+                    match blocks.last_mut() {
+                        Some(Block::Paragraph(p)) => {
+                            p.inlines.push(mark);
+                            crate::marks::settle(p);
+                        }
+                        _ => ctx.marks_before.push(mark),
+                    }
+                }
+            }
             "sdt" => {
                 let gallery = descendant(node, "docPartGallery").and_then(|n| attr(n, "val")).unwrap_or("");
                 if gallery.contains("Table of Contents") {
@@ -630,16 +916,21 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
         para.style = mapped.into();
     } else if let Some(level) = style.outline.filter(|l| *l < 6) {
         para.style = format!("h{}", level + 1);
+    } else if let Some(own) = ctx.own_styles.get(&style_id).filter(|_| !takes_away(p)) {
+        // A style of the document's own.
+        para.style = own.id.clone();
+        base_marks = beyond(&style.marks);
     } else if style.has_marks {
-        // A custom style: its look goes on the text.
+        // Another style: its look goes on the text.
         base_marks = style.marks.clone();
     }
+    let own = para.style.starts_with("u-");
     if let Some(align) = &style.align {
-        if align != "left" {
+        if align != "left" && !own {
             para.align = align.clone();
         }
     }
-    if !para.style.starts_with('h') && para.style != "title" && para.style != "subtitle" {
+    if !own && !para.style.starts_with('h') && para.style != "title" && para.style != "subtitle" {
         para.space_before = style.space_before;
         para.space_after = style.space_after;
         para.line_height = style.line_height;
@@ -648,7 +939,7 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
     if let Some(ppr) = ppr {
         if let Some(jc) = child_val(ppr, "jc") {
             let a = align_of(jc);
-            para.align = if a == "left" { String::new() } else { a };
+            para.align = if a == "left" && !(own && style.align.as_ref().is_some_and(|s| s != "left")) { String::new() } else { a };
         }
         if let Some(ind) = child(ppr, "ind") {
             let tw = |names: &[&str]| names.iter().find_map(|n| attr(ind, n)).and_then(|v| v.parse::<f32>().ok()).map(util::twips_to_pt);
@@ -663,7 +954,9 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
             if let Some(v) = attr(spacing, "after").and_then(|v| v.parse::<f32>().ok()) {
                 para.space_after = Some(util::twips_to_pt(v));
             }
-            if let Some(v) = line_height(spacing) {
+            if matches!(attr(spacing, "lineRule"), Some("exact" | "atLeast")) {
+                para.line_height = None;
+            } else if let Some(v) = line_height(spacing) {
                 para.line_height = Some(v);
             }
         }
@@ -703,12 +996,12 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
         if let Some(shd) = child(ppr, "shd") {
             para.shading = util::normalize_color(attr(shd, "fill").unwrap_or(""));
         }
+        para.x.read_ppr(ppr);
+        if para.style.starts_with('h') {
+            para.x.outline = 0;
+        }
         if let Some(bdr) = child(ppr, "pBdr") {
-            if let Some(side) = bdr.children().find(|n| n.is_element() && attr(*n, "val").is_some_and(|v| v != "none" && v != "nil")) {
-                let size = attr(side, "sz").and_then(|v| v.parse::<f32>().ok()).unwrap_or(4.0) / 8.0;
-                let color = util::normalize_color(attr(side, "color").unwrap_or(""));
-                para.border = format!("{}pt solid {}", util::round2(size.max(0.5)), if color.is_empty() { "#000000".into() } else { color });
-            }
+            crate::fmtx::read_paragraph_borders(&mut para, bdr);
         }
         para.page_break_before = on_off(ppr, "pageBreakBefore").unwrap_or(false);
         para.keep_with_next = on_off(ppr, "keepNext").unwrap_or(false);
@@ -719,14 +1012,15 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
             let _ = rpr;
         }
         if let Some(sect) = child(ppr, "sectPr") {
-            mid_section = Some(page_setup(sect));
+            mid_section = Some(page_setup(ctx, sect));
         }
     }
-    if let Some((id, level)) = num {
+    // (The headings' own numbers are the document's: look.x.outline.)
+    if let Some((id, level)) = num.filter(|(id, _)| !(para.style.starts_with('h') && ctx.outline.as_ref() == Some(id))) {
         if let Some(levels) = ctx.numbering.get(&id) {
             let lvl = levels.get(&level).cloned().unwrap_or_default();
             if lvl.format != "none" {
-                let (ordered, format) = number_format(&lvl.format, &lvl.text);
+                let (ordered, format) = number_format(&lvl.format, &lvl.text, level);
                 para.list = Some(ListInfo { ordered, level, format, start: lvl.start.max(1), checked: None });
                 // The list's own indent is drawn by the list.
                 para.indent_left = 0.0;
@@ -734,11 +1028,8 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
             }
         }
     }
-    // Bookmarks.
-    if let Some(mark) = children(p, "bookmarkStart").find_map(|b| attr(b, "name").filter(|n| !n.starts_with('_'))) {
-        para.bookmark = mark.to_string();
-    }
-    let mut inlines = Vec::new();
+    // (A bookmark that begins between two paragraphs is in the next one.)
+    let mut inlines: Vec<Inline> = std::mem::take(&mut ctx.marks_before);
     let mut pieces: Vec<(Paragraph, Block)> = Vec::new();
     read_inlines(ctx, p, &base_marks, &mut inlines, &mut |inlines: &mut Vec<Inline>| {
         // A page (or column) break inside the paragraph: the text so far is one paragraph, then the break.
@@ -752,6 +1043,7 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
     });
     let mut last = para;
     last.inlines = merge_runs(without_display_breaks(inlines));
+    crate::marks::settle(&mut last);
     let had_break = !pieces.is_empty();
     for (piece, page_break) in pieces {
         if !piece.inlines.is_empty() {
@@ -785,7 +1077,7 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
     // A task list item: the box character written at its start.
     super::take_task_box(&mut last);
     let empty = last.inlines.is_empty();
-    if empty && !last.border.is_empty() && last.style == "p" && last.list.is_none() && mid_section.is_none() {
+    if empty && (!last.border.is_empty() || last.x.has_borders()) && last.style == "p" && last.list.is_none() && mid_section.is_none() {
         // An empty paragraph with only a border: a horizontal line.
         out.push(Block::Rule);
     } else if !(empty && (had_break || mid_section.is_some())) {
@@ -800,6 +1092,7 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
     for node in parent.children().filter(|n| n.is_element()) {
         match node.tag_name().name() {
             "r" => read_run(ctx, node, marks, out, page_break),
+            "bookmarkStart" | "bookmarkEnd" => out.extend(bookmark(ctx, node)),
             "hyperlink" => {
                 let mut m = marks.clone();
                 m.link = match (attr(node, "id"), attr(node, "anchor")) {
@@ -822,11 +1115,12 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             "smartTag" | "customXml" | "dir" | "bdo" => read_inlines(ctx, node, marks, out, page_break),
             "sdt" => {
                 if let Some(content) = child(node, "sdtContent") {
-                    let from = out.len();
+                    let from = crate::wordml::open(out);
                     read_inlines(ctx, content, marks, out, page_break);
                     if let Some(c) = child(node, "sdtPr").and_then(|pr| crate::wordml::read_control(pr, &ctx.prompts)) {
-                        let from = from.min(out.len());
                         crate::wordml::apply_control(c, out, from, &mut ctx.controls, marks);
+                    } else {
+                        crate::wordml::close(out, from);
                     }
                 }
             }
@@ -957,6 +1251,15 @@ pub(crate) fn field_kind(instr: &str) -> Option<String> {
     if let Some(field) = if_field(instr) {
         return Some(field);
     }
+    // A table formula: =SUM(ABOVE) \# "#,##0".
+    if let Some(formula) = instr.trim().strip_prefix('=') {
+        let (formula, switches) = formula.split_once('\\').map_or((formula, ""), |(f, s)| (f, s));
+        let format = switches.strip_prefix('#').map(|s| s.trim().trim_matches('"').split("\\*").next().unwrap_or("").trim_end_matches(['"', ' ']).replace('|', "")).unwrap_or_default();
+        return Some(format!("calc:|{format}|={}", formula.trim()));
+    }
+    if let Some(own) = instr.trim().strip_prefix("PRIVATE myomnidocs:") {
+        return Some(own.trim().to_string());
+    }
     let mut words = instr.split_whitespace();
     let word = words.next().unwrap_or("").to_ascii_uppercase();
     if word == "CITATION" {
@@ -1014,11 +1317,21 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
     if let Some(rpr) = rpr {
         if let Some(char_style) = child_val(rpr, "rStyle") {
             let style = resolved_style(ctx, char_style);
-            if style.has_marks && !style.name.eq_ignore_ascii_case("hyperlink") {
+            if let Some(own) = ctx.own_styles.get(char_style).filter(|s| s.kind == "char" && !takes_away(r)) {
+                let mut more = beyond(&style.marks);
+                more.x.border.clear();
+                more.x.style = own.id.clone();
+                marks = overlay(&marks, &more);
+            } else if style.has_marks && !style.name.eq_ignore_ascii_case("hyperlink") {
                 marks = overlay(&marks, &style.marks);
             }
         }
         marks = run_marks(rpr, &marks);
+        // A language that is not the document's.
+        if let Some(lang) = child(rpr, "lang").filter(|_| marks.x.lang.is_empty()) {
+            let other = |name: &str, usual: &str| attr(lang, name).filter(|v| !v.is_empty() && !usual.is_empty() && *v != usual && *v != "en-US" && *v != "ko-KR").map(String::from);
+            marks.x.lang = other("eastAsia", &ctx.languages.1).or_else(|| other("val", &ctx.languages.0)).unwrap_or_default();
+        }
     }
     if let Some(id) = ctx.comments.last() {
         marks.comment = id.clone();
@@ -1031,7 +1344,7 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                 Some("begin") => {
                     ctx.field.push((String::new(), false));
                     if let Some(ff) = child(node, "ffData") {
-                        ctx.form = Some((crate::wordml::read_form_field(ff), crate::wordml::form_choice(ff), out.len()));
+                        ctx.form = Some((crate::wordml::read_form_field(ff), crate::wordml::form_choice(ff), crate::wordml::open(out)));
                     }
                 }
                 Some("separate") => {
@@ -1055,6 +1368,7 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                             if let Some((c, choice, from)) = ctx.form.take() {
                                 let from = from.min(out.len());
                                 if !choice.is_empty() {
+                                    crate::wordml::close(out, from);
                                     out.truncate(from);
                                     push_text(out, &choice, &marks);
                                 }
@@ -1078,6 +1392,14 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                 }
                 _ => {}
             },
+            // A table formula's field keeps the result it shows.
+            "t" if !in_instruction && ctx.field.last().is_some_and(|(i, _)| i.starts_with('\u{1}') && i.trim_start_matches('\u{1}').trim_start().starts_with('=')) => {
+                if let Some(Inline::Field { field }) = out.last_mut() {
+                    if let Some((shown, rest)) = field.strip_prefix("calc:").and_then(|f| f.split_once('|')) {
+                        *field = format!("calc:{shown}{}|{rest}", node.text().unwrap_or("").replace('|', ""));
+                    }
+                }
+            }
             "instrText" => {
                 if let Some(top) = ctx.field.last_mut() {
                     top.0.push_str(node.text().unwrap_or(""));
@@ -1102,13 +1424,14 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                 _ => out.push(Inline::Break),
             },
             "ruby" => {
-                let from = out.len();
+                let from = crate::wordml::open(out);
                 for r in child(node, "rubyBase").into_iter().flat_map(|b| children(b, "r")) {
                     read_run(ctx, r, &marks, out, page_break);
                 }
                 let above: String = child(node, "rt").into_iter().flat_map(|t| t.descendants()).filter(|n| n.tag_name().name() == "t").filter_map(|n| n.text()).collect();
                 let under = child(node, "rubyPr").is_some_and(|p| child_val(p, "dirty") == Some("0"));
                 // The whole word as one run.
+                crate::wordml::close(out, from);
                 let word: String = out.drain(from.min(out.len())..).filter_map(|i| if let Inline::Text(t) = i { Some(t) } else { None }).fold(String::new(), |mut w, t| { marks = t.marks; w.push_str(&t.text); w });
                 push_text(out, &word, &Marks { ruby: above, ruby_under: under, ..marks.clone() });
             }
@@ -1175,7 +1498,7 @@ pub(crate) fn run_marks(rpr: Node, base: &Marks) -> Marks {
     if let Some(v) = on_off(rpr, "i") {
         m.italic = v;
     }
-    if let Some(v) = on_off(rpr, "strike").or_else(|| on_off(rpr, "dstrike")) {
+    if let Some(v) = on_off(rpr, "strike").filter(|s| *s).or_else(|| on_off(rpr, "dstrike")).or_else(|| on_off(rpr, "strike")) {
         m.strike = v;
     }
     if let Some(v) = on_off(rpr, "smallCaps") {
@@ -1234,6 +1557,13 @@ pub(crate) fn run_marks(rpr: Node, base: &Marks) -> Marks {
             m.code = true;
             m.font.clear();
         }
+    }
+    m.x.read_rpr(rpr);
+    if m.x.asian_font == m.font {
+        m.x.asian_font.clear();
+    }
+    if m.underline.is_empty() {
+        m.x.line_color.clear();
     }
     let effect = crate::wordml::read_effect(rpr);
     if !effect.is_empty() {
@@ -1297,7 +1627,12 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
     }
     if let Some(blip) = descendant(holder, "blip") {
         if let Some(src) = attr(blip, "embed").and_then(|id| image_src(ctx, id)) {
-            out.push(Inline::Image(Image { src, width, height, alt, ..placed }));
+            let mut fx = crate::objx::ImageX::read_drawing(holder);
+            fx.read_positions(holder);
+            if let Some(original) = fx.read_own(holder) {
+                fx.original = image_src(ctx, &original).unwrap_or_default();
+            }
+            out.push(Inline::Image(Image { src, width, height, alt, fx, ..placed }));
         }
         return;
     }
@@ -1373,6 +1708,15 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
             stroke_width,
             text,
             place,
+            fx: {
+                let mut fx = crate::objx::ImageX::default();
+                if let Some(sp) = sp_pr {
+                    fx.read_sp(sp);
+                }
+                fx.read_positions(holder);
+                fx.read_own(holder);
+                fx
+            },
             name: if chain.is_some() { box_name } else { String::new() },
             next: chain.unwrap_or_default(),
             ..Default::default()
@@ -1466,6 +1810,7 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
             table.align = if right { "right".into() } else { "left".into() };
             table.dist = util::round2(if right { twips("leftFromText") } else { twips("rightFromText") }.max(0.0));
         }
+        table.x.read_tblpr(pr);
         if let Some(style) = child_val(pr, "tblStyle") {
             table.style = style.to_string();
         }
@@ -1473,11 +1818,13 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
             let sides: Vec<&str> = borders.children().filter(|n| n.is_element()).map(|n| attr(n, "val").unwrap_or("none")).collect();
             if !sides.is_empty() && sides.iter().all(|v| *v == "none" || *v == "nil") {
                 table.borders = "none".into();
+            } else {
+                (table.borders, table.x.line) = crate::tablestyle::read_borders(borders);
             }
         } else if child_val(pr, "tblStyle").is_none() && !cells_have_borders(tbl) {
             table.borders = "none".into();
         }
-        if child_val(pr, "tblStyle").is_some_and(|s| s.to_ascii_lowercase().contains("grid")) {
+        if child(pr, "tblBorders").is_none() && child_val(pr, "tblStyle").is_some_and(|s| s.to_ascii_lowercase().contains("grid")) {
             table.borders = "grid".into();
         }
         if let Some(caption) = child_val(pr, "tblCaption") {
@@ -1504,6 +1851,7 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
             if let Some(h) = child(pr, "trHeight").and_then(|n| attr(n, "val")).and_then(|v| v.parse::<f32>().ok()) {
                 row.height = util::round2(util::twips_to_pt(h));
             }
+            table.x.keep_rows |= on_off(pr, "cantSplit").unwrap_or(false);
             if on_off(pr, "tblHeader").unwrap_or(false) && table.rows.len() as u32 == table.header_rows {
                 table.header_rows += 1;
             }
@@ -1553,6 +1901,7 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
             last_start = start;
             next_real = end;
             if let Some(pr) = pr {
+                cell.x = crate::objx::CellX::read_tcpr(pr);
                 if let Some(fill) = child(pr, "shd").and_then(|s| attr(s, "fill")) {
                     cell.shading = util::normalize_color(fill);
                 }

@@ -162,7 +162,7 @@ export function inkSurface(host, { tool, toPoint, toScreen, scale = () => 1, onS
     const s = tool();
     // The eraser end of a pen erases with any tool.
     const erasing = s.tool === 'eraser' || (event.buttons & 32) !== 0;
-    if (erasing) { current = { id: event.pointerId, erasing }; onErase?.(toPoint(event), radius()); return; }
+    if (erasing) { const at = toPoint(event); current = { id: event.pointerId, erasing, at }; onErase?.(at, radius()); return; }
     current = { id: event.pointerId, stroke: { tool: s.tool, color: s.tool === 'highlighter' ? s.highlight ?? s.color : s.color, width: s.tool === 'highlighter' ? s.highlightWidth ?? s.width : s.width, points: [pointOf(event)] } };
     show();
   };
@@ -171,7 +171,14 @@ export function inkSurface(host, { tool, toPoint, toScreen, scale = () => 1, onS
     event.preventDefault();
     const list = event.getCoalescedEvents?.() ?? [];
     for (const e of list.length ? list : [event]) {
-      if (current.erasing) { onErase?.(toPoint(e), radius()); continue; }
+      if (current.erasing) {
+        // A quick move leaves gaps between the events: the way between them is erased too.
+        const [a, b] = [current.at, toPoint(e)];
+        const n = Math.max(1, Math.min(400, Math.ceil(Math.hypot(b.x - a.x, b.y - a.y) / radius())));
+        for (let i = 1; i <= n; i += 1) onErase?.({ ...b, x: a.x + ((b.x - a.x) * i) / n, y: a.y + ((b.y - a.y) * i) / n }, radius());
+        current.at = b;
+        continue;
+      }
       const p = pointOf(e);
       const last = current.stroke.points[current.stroke.points.length - 1];
       if (Math.hypot(p.x - last.x, p.y - last.y) * scale() >= 0.7) current.stroke.points.push(p);

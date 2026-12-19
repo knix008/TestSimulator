@@ -24,7 +24,7 @@ export const intervalLabel = (seconds) => (!seconds ? t('start.never') : seconds
 export function fileIcon(path) {
   const ext = extOf(path);
   if (ext === 'odocx' || ext === 'mdoc') return 'odocxFile';
-  if (['docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'pages'].includes(ext)) return 'wordFile';
+  if (['docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'odm', 'pages'].includes(ext)) return 'wordFile';
   if (['hwp', 'hwpx'].includes(ext)) return 'hwpFile';
   if (['xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'csv', 'tsv'].includes(ext)) return 'sheetFile';
   if (['pptx', 'pptm', 'ppsx', 'potx', 'ppt', 'odp'].includes(ext)) return 'slideFile';
@@ -112,7 +112,7 @@ function backgroundBody(settings) {
     <div class="start-controls">
       <button class="start-btn" data-start="shuffle" title="${escapeHtml(t('action.shuffleBackground'))}">${icon('dice')}<span>${escapeHtml(t('action.shuffleBackground'))}</span></button>
       <button class="start-btn" data-start="still" title="${escapeHtml(t('start.stillTip'))}">${icon(settings.backgroundKind === 'animated' ? 'pause' : 'play')}<span>${escapeHtml(t(settings.backgroundKind === 'animated' ? 'start.still' : 'start.move'))}</span></button>
-      <label class="start-speed" title="${escapeHtml(t('settings.animationSpeed'))}">${icon('speed')}<span>${escapeHtml(t('settings.animationSpeed'))}</span><input type="range" min="0" max="300" step="10" value="${settings.animationSpeed}" data-start-speed /><output>${settings.animationSpeed}%</output></label>
+      <label class="start-speed" title="${escapeHtml(t('settings.animationSpeed'))}">${icon('speed')}<span>${escapeHtml(t('settings.animationSpeed'))}</span><input type="range" min="0" max="100" step="10" value="${settings.animationSpeed}" data-start-speed /><output>${settings.animationSpeed}%</output></label>
       <label class="start-speed" title="${escapeHtml(t('start.cardOpacity'))}">${icon('opacity')}<span>${escapeHtml(t('start.cardOpacity'))}</span><input type="range" min="20" max="100" step="5" value="${settings.startCardOpacity}" data-start-opacity /><output>${settings.startCardOpacity}%</output></label>
       <label class="start-check" title="${escapeHtml(t('start.bgRandomTip'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${escapeHtml(t('start.bgRandom'))}</span></label>
       <label class="start-interval" title="${escapeHtml(t('start.bgIntervalTip'))}">${icon('clock')}<span>${escapeHtml(t('start.bgInterval'))}</span><select data-start-interval data-icon="clock" aria-label="${escapeHtml(t('start.bgInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${escapeHtml(intervalLabel(n))}</option>`).join('')}</select></label>

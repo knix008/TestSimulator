@@ -18,9 +18,15 @@ use crate::model::*;
 /// The headings of the body (level, text, anchor id) for tables of contents.
 pub fn headings(doc: &Document, levels: u8) -> Vec<(u8, String, String)> {
     let mut out = Vec::new();
+    let numbers = crate::pagex::heading_numbers(doc);
     for (index, p) in doc.paragraphs().into_iter().enumerate() {
-        if let Some(level) = p.heading_level().filter(|l| *l <= levels) {
-            let text = p.plain().trim().to_string();
+        // (A paragraph given an outline level is in the contents like a heading.)
+        let outline = (p.x.outline > 0).then_some(p.x.outline);
+        if let Some(level) = p.heading_level().or(outline).filter(|l| *l <= levels) {
+            let mut text = p.plain().trim().to_string();
+            if let Some(number) = numbers.get(index).filter(|n| !n.is_empty() && !text.is_empty()) {
+                text = format!("{number} {text}");
+            }
             if !text.is_empty() {
                 out.push((level, text, heading_id(p, index)));
             }
@@ -221,6 +227,22 @@ impl ListCounter {
         self.counts[level] += 1;
         self.counts[level]
     }
+
+    /// The marker of the item `next` just counted: with the numbers of the levels above where its text asks for them.
+    pub fn marker(&self, list: &ListInfo) -> String {
+        let level = usize::from(list.level);
+        let n = self.counts.get(level).copied().unwrap_or(1);
+        match crate::pagex::list_parts(&list.format) {
+            (_, Some(text)) if list.ordered && self.formats.len() > level => crate::pagex::marker(text, level, &self.counts, |k| crate::pagex::list_parts(&self.formats[k].1).0),
+            _ => crate::util::list_marker(&list.format, list.ordered, n),
+        }
+    }
+}
+
+/// A table formula as a field: `calc:<what it shows>|<number format>|<formula>` → the three.
+pub fn calc_parts(field: &str) -> Option<(&str, &str, &str)> {
+    let mut parts = field.strip_prefix("calc:")?.splitn(3, '|');
+    Some((parts.next()?, parts.next()?, parts.next()?))
 }
 
 /// Text of a field outside a paginated view.
@@ -232,6 +254,7 @@ pub fn field_text(doc: &Document, field: &str) -> String {
         "page" => "1".into(),
         "pages" => "1".into(),
         _ if seq_label(field).is_some() => seq_number(field),
+        _ if field.starts_with("calc:") => calc_parts(field).map(|(shown, ..)| shown.to_string()).unwrap_or_default(),
         _ if field.starts_with("cite:") => crate::citation::field_citation(doc, field),
         _ if crate::merge::is_merge_field(field) => crate::merge::field_label(field).unwrap_or_default(),
         _ => String::new(),

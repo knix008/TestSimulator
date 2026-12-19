@@ -20,6 +20,24 @@ pub struct EditorParts {
     pub even_footer: String,
     /// `<div class="note" data-note-body="id" [data-endnote="1"]>…</div>` for every note.
     pub notes: String,
+    /// The last section's own headers and footers, by name (the other sections' are on their breaks).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub own: std::collections::BTreeMap<String, String>,
+}
+
+/// A section's setup with its own headers and footers read from the editor's markup.
+pub fn with_own(mut page: crate::model::PageSetup) -> crate::model::PageSetup {
+    let html = std::mem::take(&mut page.x.own_html);
+    if !html.is_empty() {
+        let mut own = page.x.own.take().unwrap_or_default();
+        for (name, text) in &html {
+            if let Some(slot) = own.slot(name) {
+                *slot = Some(blocks_of(text));
+            }
+        }
+        page.x.own = (!own.is_empty()).then_some(own);
+    }
+    page
 }
 
 fn part(doc: &Document, blocks: &[Block]) -> String {
@@ -52,6 +70,7 @@ pub fn to_editor(doc: &Document) -> EditorParts {
         even_header: part(doc, &doc.even_header),
         even_footer: part(doc, &doc.even_footer),
         notes,
+        own: html::own_parts(doc, &doc.page),
     }
 }
 
@@ -79,6 +98,9 @@ pub fn from_editor(mut base: Document, parts: &EditorParts) -> Document {
     base.first_footer = blocks_of(&parts.first_footer);
     base.even_header = blocks_of(&parts.even_header);
     base.even_footer = blocks_of(&parts.even_footer);
+    base.page.x.own = None;
+    base.page.x.own_html = parts.own.clone();
+    base.page = with_own(base.page);
     base
 }
 

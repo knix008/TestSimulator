@@ -11,8 +11,8 @@ pub const CHUNK: usize = 1 << 20;
 
 /// Extensions the app opens from the command line ("Open with", a double-click): its own .odocx
 /// documents and every format the core reads (docscore::import).
-pub const DOCUMENT_EXTENSIONS: [&str; 29] = [
-    "odocx", "mdoc", "docx", "dotx", "docm", "doc", "rtf", "odt", "ott", "html", "htm", "xhtml", "md", "markdown", "txt", "text", "csv", "tsv",
+pub const DOCUMENT_EXTENSIONS: [&str; 30] = [
+    "odocx", "mdoc", "docx", "dotx", "docm", "doc", "rtf", "odt", "ott", "odm", "html", "htm", "xhtml", "md", "markdown", "txt", "text", "csv", "tsv",
     "xlsx", "xlsm", "xls", "ods", "pptx", "ppsx", "ppt", "odp", "epub", "pages", "json",
 ];
 

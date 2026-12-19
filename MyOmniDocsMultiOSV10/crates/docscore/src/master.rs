@@ -120,7 +120,28 @@ fn used(blocks: &[Block]) -> (HashSet<String>, HashSet<String>) {
     (notes, comments)
 }
 
+/// The page setup of the text from `at` on: that of the next section break outside the links (the document's own at the end).
+fn setup_after(doc: &Document, mut at: usize) -> &PageSetup {
+    while at < doc.blocks.len() {
+        match &doc.blocks[at] {
+            Block::SectionBreak { page } => return page,
+            Block::SubDoc(_) => {
+                let end = region_end(&doc.blocks, at);
+                // (The break a linked document with sections starts with closes the section before it.)
+                if let Some(Block::SectionBreak { page }) = doc.blocks[at + 1..end].iter().find(|b| !matches!(b, Block::SubDoc(_))) {
+                    return page;
+                }
+                at = end;
+            }
+            _ => at += 1,
+        }
+    }
+    &doc.page
+}
+
 /// The document with the links only: the text of the linked files left out, with its notes and comments.
+/// The break a linked document with sections starts with belongs to the text before it: it stays,
+/// before the link, when that text's page setup is not the one of the text after the link.
 pub fn links_only(doc: &Document) -> Document {
     let mut out = doc.clone();
     out.blocks = Vec::new();
@@ -129,6 +150,11 @@ pub fn links_only(doc: &Document) -> Document {
     while at < doc.blocks.len() {
         if matches!(doc.blocks[at], Block::SubDoc(_)) {
             let end = region_end(&doc.blocks, at);
+            if let Some(Block::SectionBreak { page }) = doc.blocks[at + 1..end].iter().find(|b| !matches!(b, Block::SubDoc(_))) {
+                if page != setup_after(doc, end) && !matches!(out.blocks.last(), None | Some(Block::SectionBreak { .. })) {
+                    out.blocks.push(Block::SectionBreak { page: page.clone() });
+                }
+            }
             out.blocks.push(doc.blocks[at].clone());
             out.blocks.push(Block::SubDocEnd);
             gone.extend(doc.blocks[at + 1..end].iter().cloned());
@@ -357,6 +383,27 @@ mod tests {
         assert_eq!(page.columns, 1);
         let Block::SectionBreak { page } = &ready.blocks[2] else { panic!() };
         assert_eq!(page.columns, 2);
+    }
+
+    #[test]
+    fn the_setup_before_a_linked_document_with_sections_stays_in_a_file_of_links() {
+        let mut sub = Document::new();
+        sub.page.columns = 2;
+        sub.blocks = vec![Block::para("p", "x")];
+        let wide = PageSetup { width: 297.0, height: 210.0, ..PageSetup::a4() };
+        let ready = part(sub, &Taken::default(), Some(&wide), false);
+        let mut doc = Document::new();
+        doc.blocks = vec![Block::para("p", "before"), Block::SubDoc(SubDoc::new("one.docx"))];
+        doc.blocks.extend(ready.blocks);
+        doc.blocks.extend([Block::SubDocEnd, Block::para("p", "after")]);
+        let links = links_only(&doc);
+        assert_eq!(text(&links), ["before", "§", "[one.docx", "]", "after"]);
+        assert!(matches!(&links.blocks[1], Block::SectionBreak { page } if page.width == 297.0));
+        let back = crate::import("a.docx", &crate::export(&doc, "docx").unwrap()).unwrap();
+        assert!(back.blocks.iter().any(|b| matches!(b, Block::SectionBreak { page } if (page.width - 297.0).abs() < 0.2)), "{:?}", back.blocks);
+        // The same setup before and after the link: no break is needed.
+        doc.page = wide;
+        assert_eq!(text(&links_only(&doc)), ["before", "[one.docx", "]", "after"]);
     }
 
     #[test]

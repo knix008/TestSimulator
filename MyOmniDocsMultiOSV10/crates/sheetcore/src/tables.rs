@@ -327,14 +327,14 @@ pub struct Look {
     pub emphasis_fill: Option<String>,
 }
 
-const ACCENTS: [u32; 7] = [0x000000, 0x4472c4, 0xed7d31, 0xa5a5a5, 0xffc000, 0x5b9bd5, 0x70ad47];
+pub(crate) const ACCENTS: [u32; 7] = [0x000000, 0x4472c4, 0xed7d31, 0xa5a5a5, 0xffc000, 0x5b9bd5, 0x70ad47];
 
-fn hex(c: u32) -> String {
+pub(crate) fn hex(c: u32) -> String {
     format!("#{c:06x}")
 }
 
 /// The colour mixed with white (`f` = 0 keeps it, 1 is white).
-fn tint(c: u32, f: f64) -> String {
+pub(crate) fn tint(c: u32, f: f64) -> String {
     let ch = |s: u32| {
         let v = ((c >> s) & 0xFF) as f64;
         (v + (255.0 - v) * f).round() as u32
@@ -343,7 +343,7 @@ fn tint(c: u32, f: f64) -> String {
 }
 
 /// The colour mixed with black.
-fn shade(c: u32, f: f64) -> String {
+pub(crate) fn shade(c: u32, f: f64) -> String {
     let ch = |s: u32| ((((c >> s) & 0xFF) as f64) * (1.0 - f)).round() as u32;
     hex(ch(16) << 16 | ch(8) << 8 | ch(0))
 }
@@ -943,11 +943,15 @@ pub fn slicer_items(doc: &Doc, styles: &crate::model::Styles, home: usize, s: &S
             .collect();
     }
     if let Some(pid) = &s.pivot {
-        let Some(p) = doc.sheets.get(home).and_then(|sh| sh.pivots.iter().find(|p| &p.id == pid)).or_else(|| doc.sheets.iter().flat_map(|sh| sh.pivots.iter()).find(|p| &p.id == pid)) else { return Vec::new() };
-        let Ok((fields, items)) = crate::pivot::fields(doc, home, &p.source) else { return Vec::new() };
-        let Some(fi) = fields.iter().position(|f| f.eq_ignore_ascii_case(&s.field)) else { return Vec::new() };
+        let Some((psi, pi)) = crate::pivot::locate(doc, home, pid) else { return Vec::new() };
+        if s.timeline.is_some() {
+            return Vec::new();
+        }
+        let p = &doc.sheets[psi].pivots[pi];
+        let Ok(d) = crate::pivot::data::Data::new(doc, psi, p) else { return Vec::new() };
+        let Ok(col) = d.find(&s.field) else { return Vec::new() };
         let chosen = p.filters.iter().find(|f| f.field.eq_ignore_ascii_case(&s.field)).and_then(|f| f.items.clone());
-        return items[fi].iter().map(|it| (it.clone(), chosen.as_ref().is_none_or(|ch| ch.iter().any(|x| x == it)), true)).collect();
+        return d.items(col).iter().map(crate::pivot::item_text).map(|it| (it.clone(), chosen.as_ref().is_none_or(|ch| ch.iter().any(|x| *x == it)), true)).collect();
     }
     Vec::new()
 }
@@ -986,27 +990,88 @@ pub fn slicer_select(wb: &mut Workbook, si: usize, id: &str, items: Option<Vec<S
         }
         return Ok(());
     }
-    if let Some(pid) = &s.pivot {
-        let (psi, pi) = crate::pivot::locate(&wb.doc, si, pid).ok_or("invalid: the slicer's pivot table is gone")?;
-        {
-            let p = &mut wb.doc.sheet_mut(psi).pivots[pi];
-            match p.filters.iter_mut().find(|f| f.field.eq_ignore_ascii_case(&s.field)) {
-                Some(f) => f.items = items,
-                None => {
-                    // Only the slicer filters this field: the pivot table gets no filter row for it.
-                    let list = p.extra.entry("slicerFields").or_insert_with(|| json!([]));
-                    if let Some(a) = list.as_array_mut().filter(|a| !a.iter().any(|x| x.as_str() == Some(&s.field))) {
-                        a.push(json!(s.field));
-                    }
-                    p.filters.push(crate::model::PivotFilter { field: s.field.clone(), items });
-                }
-            }
-            p.filters.retain(|f| f.items.is_some() || p.rows.contains(&f.field) || p.cols.contains(&f.field));
-        }
-        crate::pivot::draw(wb, psi, pi)?;
-        return Ok(());
+    if s.pivot.is_some() {
+        return pivot_select(wb, si, &s, Some(items), None);
     }
     Err("invalid: the slicer has no source".into())
+}
+
+/// The pivot tables a slicer filters: (sheet, place).
+pub fn slicer_pivots(doc: &Doc, home: usize, s: &Slicer) -> Vec<(usize, usize)> {
+    let mut v: Vec<(usize, usize)> = s.pivot.iter().chain(&s.more).filter_map(|id| crate::pivot::locate(doc, home, id)).collect();
+    let mut seen = std::collections::HashSet::new();
+    v.retain(|x| seen.insert(*x));
+    v
+}
+
+/// Filters a slicer's pivot tables: the items shown, or the days of a timeline (`Some(None)`: all).
+fn pivot_select(wb: &mut Workbook, si: usize, s: &Slicer, items: Option<Option<Vec<String>>>, days: Option<Option<[f64; 2]>>) -> Res<()> {
+    let targets = slicer_pivots(&wb.doc, si, s);
+    if targets.is_empty() {
+        return Err("invalid: the slicer's pivot table is gone".into());
+    }
+    let many = targets.len() > 1;
+    for (psi, pi) in targets {
+        let mut p = wb.doc.sheets[psi].pivots[pi].clone();
+        let Ok(d) = crate::pivot::data::Data::new(&wb.doc, psi, &p) else { continue };
+        // A connected table without the field stays as it is.
+        let Ok(col) = d.find(&s.field) else { continue };
+        let i = p.filters.iter().position(|f| f.field.eq_ignore_ascii_case(&s.field)).unwrap_or_else(|| {
+            // Only the slicer filters this field: the pivot table gets no filter row for it.
+            let list = p.extra.entry("slicerFields").or_insert_with(|| json!([]));
+            if let Some(a) = list.as_array_mut().filter(|a| !a.iter().any(|x| x.as_str() == Some(&s.field))) {
+                a.push(json!(s.field));
+            }
+            p.filters.push(crate::model::PivotFilter { field: s.field.clone(), ..Default::default() });
+            p.filters.len() - 1
+        });
+        if let Some(list) = &items {
+            // Another connected table may have other items: one that shows all it has is not filtered.
+            let have: Vec<String> = d.items(col).iter().map(crate::pivot::item_text).collect();
+            p.filters[i].items = list.clone().filter(|l| !many || !have.iter().all(|h| l.contains(h)));
+        }
+        if let Some(d) = days {
+            p.filters[i].days = d;
+        }
+        p.filters.retain(|f| f.items.is_some() || f.days.is_some() || p.rows.contains(&f.field) || p.cols.contains(&f.field));
+        if p == wb.doc.sheets[psi].pivots[pi] {
+            continue;
+        }
+        wb.doc.sheet_mut(psi).pivots[pi] = p;
+        crate::pivot::draw(wb, psi, pi)?;
+    }
+    Ok(())
+}
+
+/// What the page needs to draw a timeline: the days there are and the days chosen.
+fn timeline_json(doc: &Doc, si: usize, s: &Slicer) -> Json {
+    let (mut lo, mut hi, mut chosen) = (f64::INFINITY, f64::NEG_INFINITY, None);
+    for (psi, pi) in slicer_pivots(doc, si, s) {
+        let p = &doc.sheets[psi].pivots[pi];
+        if let Some((a, b)) = days_of(doc, psi, p, &s.field) {
+            (lo, hi) = (lo.min(a), hi.max(b));
+        }
+        chosen = chosen.or(p.filters.iter().find(|f| f.field.eq_ignore_ascii_case(&s.field)).and_then(|f| f.days));
+    }
+    if lo > hi {
+        return json!({ "days": null });
+    }
+    json!({ "min": crate::pivot::data::iso(lo), "max": crate::pivot::data::iso(hi), "days": chosen.map(|d| d.map(crate::pivot::data::iso)) })
+}
+
+/// The first and last day in a source field of a pivot table.
+pub fn days_of(doc: &Doc, home: usize, p: &crate::model::Pivot, field: &str) -> Option<(f64, f64)> {
+    let src = crate::pivot::source(doc, home, &p.source).ok()?;
+    let c = src.fields.iter().position(|f| f.eq_ignore_ascii_case(field))?;
+    src.records.iter().filter_map(|r| r[c].as_num()).map(f64::floor).fold(None, |m, n| Some(m.map_or((n, n), |(a, b): (f64, f64)| (a.min(n), b.max(n)))))
+}
+
+/// A day given as a serial number or as `2025-03-01`.
+fn day(v: &Json) -> Option<f64> {
+    v.as_f64().or_else(|| {
+        let mut p = v.as_str()?.splitn(3, '-').map(|x| x.parse::<i64>().ok());
+        crate::dates::serial(p.next()??, p.next()??, p.next()??)
+    })
 }
 
 /// The JSON the page gets for a sheet's tables (with the looks it paints from).
@@ -1032,6 +1097,13 @@ pub fn slicers_json(doc: &Doc, styles: &crate::model::Styles, si: usize) -> Json
             .iter()
             .map(|s| {
                 let mut v = serde_json::to_value(s).unwrap_or(Json::Null);
+                if s.timeline.is_some() {
+                    v["span"] = timeline_json(doc, si, s);
+                }
+                let by = s.pivot.as_deref().and_then(|id| crate::pivot::locate(doc, si, id)).and_then(|(psi, pi)| doc.sheets[psi].pivots[pi].groups.iter().find(|g| g.name.eq_ignore_ascii_case(&s.field))).map(|g| g.by.clone());
+                if let Some(by) = by {
+                    v["by"] = json!(by);
+                }
                 v["items"] = Json::Array(slicer_items(doc, styles, si, s).into_iter().map(|(t, sel, has)| json!({ "text": t, "selected": sel, "has": has })).collect());
                 v
             })
@@ -1189,15 +1261,19 @@ pub fn apply_op(wb: &mut Workbook, kind: &str, op: &Json, fx: &mut crate::ops::E
                     let i = idx.ok_or_else(|| format!("no slicer {id}"))?;
                     let s = wb.doc.sheets[si].slicers[i].clone();
                     // Taking the last slicer of a field away also takes its filter away.
-                    let shared = wb.doc.sheets.iter().flat_map(|sh| sh.slicers.iter()).filter(|o| o.field == s.field && o.table == s.table && o.pivot == s.pivot).count() > 1;
-                    if !shared {
+                    let shared = wb.doc.sheets.iter().flat_map(|sh| sh.slicers.iter()).filter(|o| o.field == s.field && o.table == s.table && o.pivot == s.pivot && o.timeline.is_none()).count() > 1;
+                    if s.timeline.is_some() {
+                        let _ = pivot_select(wb, si, &s, None, Some(None));
+                    } else if !shared {
                         let _ = slicer_select(wb, si, &s.id, None);
                     }
                     wb.doc.sheet_mut(si).slicers.remove(i);
                 }
                 Some(v) => {
                     let mut s: Slicer = serde_json::from_value(v.clone()).map_err(|e| format!("bad slicer: {e}"))?;
-                    s.extra.remove("items");
+                    for k in ["items", "span", "by"] {
+                        s.extra.remove(k);
+                    }
                     if s.table.is_none() && s.pivot.is_none() {
                         return Err("invalid: a slicer needs a table or a pivot table".into());
                     }
@@ -1205,6 +1281,26 @@ pub fn apply_op(wb: &mut Workbook, kind: &str, op: &Json, fx: &mut crate::ops::E
                         let (tsi, ti) = find(&wb.doc, tn).ok_or("invalid: no such table")?;
                         if wb.doc.sheets[tsi].tables[ti].col_of(&s.field).is_none() {
                             return Err("invalid: no such column".into());
+                        }
+                    }
+                    if s.timeline.is_some() {
+                        let (psi, pi) = slicer_pivots(&wb.doc, si, &s).first().copied().ok_or("invalid: a timeline needs a pivot table")?;
+                        days_of(&wb.doc, psi, &wb.doc.sheets[psi].pivots[pi], &s.field).ok_or("invalid: a timeline needs a field with dates")?;
+                    }
+                    // Tables that are connected or let go follow the slicer's filter.
+                    let old = idx.map(|i| wb.doc.sheets[si].slicers[i].clone()).filter(|o| s.pivot.is_some() && (o.more != s.more || o.pivot != s.pivot));
+                    if let Some(o) = old {
+                        let (was, now) = (slicer_pivots(&wb.doc, si, &o), slicer_pivots(&wb.doc, si, &s));
+                        let chosen = was.first().and_then(|(a, b)| wb.doc.sheets[*a].pivots[*b].filters.iter().find(|f| f.field.eq_ignore_ascii_case(&s.field)).cloned()).unwrap_or_default();
+                        let changed: Vec<(usize, usize, bool)> = was.iter().filter(|x| !now.contains(x)).map(|x| (x.0, x.1, false)).chain(now.iter().filter(|x| !was.contains(x)).map(|x| (x.0, x.1, true))).collect();
+                        for (psi, pi, on) in changed {
+                            let one = Slicer { pivot: Some(wb.doc.sheets[psi].pivots[pi].id.clone()), more: Vec::new(), ..s.clone() };
+                            let (items, days) = if on { (chosen.items.clone(), chosen.days) } else { (None, None) };
+                            if s.timeline.is_some() {
+                                pivot_select(wb, psi, &one, None, Some(days))?;
+                            } else {
+                                pivot_select(wb, psi, &one, Some(items), None)?;
+                            }
                         }
                     }
                     let sheet = wb.doc.sheet_mut(si);
@@ -1226,6 +1322,16 @@ pub fn apply_op(wb: &mut Workbook, kind: &str, op: &Json, fx: &mut crate::ops::E
         }
         "slicerSelect" => {
             let id = op.get("id").and_then(Json::as_str).unwrap_or("");
+            if let Some(s) = wb.doc.sheets[si].slicers.iter().find(|x| x.id == id && x.timeline.is_some()).cloned() {
+                let days = match op.get("days") {
+                    Some(Json::Array(a)) if a.len() == 2 => {
+                        let (a, b) = (day(&a[0]).ok_or("bad days")?, day(&a[1]).ok_or("bad days")?);
+                        Some([a.min(b), a.max(b)])
+                    }
+                    _ => None,
+                };
+                return pivot_select(wb, si, &s, None, Some(days));
+            }
             let items = match op.get("items") {
                 None | Some(Json::Null) => None,
                 Some(Json::Array(a)) => Some(a.iter().map(|x| x.as_str().map(str::to_string).unwrap_or_else(|| x.to_string())).collect()),

@@ -18,6 +18,7 @@ const FACE_NAME: u16 = 19;
 const BORDER_FILL: u16 = 20;
 const CHAR_SHAPE: u16 = 21;
 const TAB_DEF: u16 = 22;
+const NUMBERING: u16 = 23;
 const PARA_SHAPE: u16 = 25;
 const STYLE: u16 = 26;
 const COMPATIBLE_DOCUMENT: u16 = 30;
@@ -127,26 +128,36 @@ struct Writer<'d> {
     footnotes: u32,
     endnotes: u32,
     instance: u32,
+    /// How the page numbers of the section being written read (hwpfields.rs).
+    page_format: u32,
 }
 
 pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
-    let mut w = Writer { doc, plan: Plan::new(doc), footnotes: 0, endnotes: 0, instance: 0 };
-    let mut paras = w.blocks(&doc.blocks);
-    if paras.is_empty() {
-        paras.push(w.empty("p", false));
+    let mut w = Writer { doc, plan: Plan::new(doc), footnotes: 0, endnotes: 0, instance: 0, page_format: 0 };
+    let mut bodies = Vec::new();
+    for (index, s) in hwpplan::sections(doc).iter().enumerate() {
+        w.plan.set_width(s.page);
+        let mut all = Vec::new();
+        for (part, (page, blocks)) in s.parts.iter().enumerate() {
+            let mut paras = w.blocks(blocks);
+            if paras.is_empty() {
+                paras.push(w.empty("p", false));
+            }
+            let ctrls = if part == 0 { w.section_controls(page, index == 0) } else { vec![w.columns(page)] };
+            for (k, ctrl) in ctrls.into_iter().enumerate() {
+                paras[0].pieces.insert(k, ctrl);
+            }
+            all.extend(paras);
+        }
+        let mut body = Vec::new();
+        let mut recs = Recs::new();
+        w.emit(&mut recs, &all, 0, true);
+        for (tag, level, data) in &recs {
+            record(&mut body, *tag, *level, data);
+        }
+        bodies.push(body);
     }
-    let section_ctrls = w.section_controls();
-    let first = &mut paras[0];
-    for (k, ctrl) in section_ctrls.into_iter().enumerate() {
-        first.pieces.insert(k, ctrl);
-    }
-    let mut body = Vec::new();
-    let mut recs = Recs::new();
-    w.emit(&mut recs, &paras, 0, true);
-    for (tag, level, data) in &recs {
-        record(&mut body, *tag, *level, data);
-    }
-    let info = w.doc_info();
+    let info = w.doc_info(bodies.len());
 
     let mut header = Buf::default();
     header.0.extend_from_slice(SIGNATURE);
@@ -162,7 +173,9 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
     put(&mut cfb, "/FileHeader", &header.0)?;
     put(&mut cfb, "/DocInfo", &deflate(&info)?)?;
     cfb.create_storage("/BodyText").map_err(|e| e.to_string())?;
-    put(&mut cfb, "/BodyText/Section0", &deflate(&body)?)?;
+    for (i, body) in bodies.iter().enumerate() {
+        put(&mut cfb, &format!("/BodyText/Section{i}"), &deflate(body)?)?;
+    }
     if !w.plan.pictures.is_empty() {
         cfb.create_storage("/BinData").map_err(|e| e.to_string())?;
         for pic in &w.plan.pictures {
@@ -332,8 +345,30 @@ impl Writer<'_> {
                 }
                 Inline::Field { field } if field == "page" => {
                     let mut b = Buf::default();
-                    b.u32(ctrl_id(b"atno")).u32(0).u16(1).u16(0).u16(0).u16(0);
+                    b.u32(ctrl_id(b"atno")).u32(self.page_format << 4).u16(1).u16(0).u16(0).u16(0);
                     spec.pieces.push(Piece::Ctrl(18, ctrl_id(b"atno"), vec![(CTRL_HEADER, 0, b.take())], last));
+                }
+                Inline::Field { field } if hwpplan::page_mark(field).is_some() => {
+                    let mut b = Buf::default();
+                    let id = match hwpplan::page_mark(field) {
+                        Some(hwpplan::PageMark::Number(n)) => {
+                            b.u32(ctrl_id(b"nwno")).u32(0).u16(n.min(65535) as u16);
+                            ctrl_id(b"nwno")
+                        }
+                        Some(hwpplan::PageMark::Hide(bits)) => {
+                            b.u32(ctrl_id(b"pghd")).u32(bits);
+                            ctrl_id(b"pghd")
+                        }
+                        None => continue,
+                    };
+                    spec.pieces.push(Piece::Ctrl(21, id, vec![(CTRL_HEADER, 0, b.take())], last));
+                }
+                Inline::Field { field } if field.starts_with("calc:") => {
+                    let mut b = Buf::default();
+                    b.u32(ctrl_id(b"%for")).u32(0).u8(0).string(&crate::tablecalc::command(field).unwrap_or_default()).u32(self.next_instance()).u32(0);
+                    spec.pieces.push(Piece::Ctrl(3, ctrl_id(b"%for"), vec![(CTRL_HEADER, 0, b.take())], last));
+                    spec.pieces.push(Piece::Text(hwpplan::field_text(self.doc, field), last));
+                    spec.pieces.push(Piece::FieldEnd(ctrl_id(b"%for"), last));
                 }
                 Inline::Field { field } => spec.pieces.push(Piece::Text(hwpplan::field_text(self.doc, field), last)),
                 Inline::Equation { tex, .. } => spec.pieces.push(Piece::Text(tex.clone(), last)),
@@ -478,7 +513,9 @@ impl Writer<'_> {
         let mut out: Recs = vec![(CTRL_HEADER, 0, self.object(b"tbl ", prop, (widths.iter().sum(), heights.iter().sum()), 283, (0, 0), ""))];
         let mut t = Buf::default();
         let repeat = if table.header_rows > 0 && rows > 1 { 0x4 } else { 0 };
-        t.u32(0x0400_0002 | repeat).u16(rows as u16).u16(cols as u16).u16(0).u16(510).u16(510).u16(141).u16(141);
+        let ([l, r, top, b], _) = hwpplan::cell_margin(&[], &table.x.margins);
+        let split = if table.x.keep_rows { 1 } else { 2 };
+        t.u32(0x0400_0000 | split | repeat).u16(rows as u16).u16(cols as u16).u16(hwpplan::unit(table.x.spacing) as u16).u16(l as u16).u16(r as u16).u16(top as u16).u16(b as u16);
         for line in &grid {
             t.u16(line.iter().filter(|c| c.is_some()).count() as u16);
         }
@@ -491,8 +528,9 @@ impl Writer<'_> {
                 let rowspan = (cell.rowspan.max(1) as usize).min(rows - r);
                 let width: i64 = widths[c..c + colspan].iter().sum();
                 let height: i64 = heights.get(r..r + rowspan).map(|h| h.iter().sum()).unwrap_or(1000);
+                let diagonals = [cell.x.diagonal_down.clone(), cell.x.diagonal_up.clone()];
                 let fill = match util::rgb(&util::normalize_color(&cell.shading)) {
-                    color if color.is_some() || cell.borders.iter().any(|b| !b.is_empty()) => self.plan.fill_sides(borders, color, &cell.borders) as u16,
+                    color if color.is_some() || cell.borders.iter().chain(&diagonals).any(|b| !b.is_empty()) => self.plan.fill_all(hwpplan::FillPr { borders, color, sides: cell.borders.clone(), diagonals }) as u16,
                     _ => table_fill,
                 };
                 let valign = match cell.valign.as_str() {
@@ -501,7 +539,9 @@ impl Writer<'_> {
                     _ => 0,
                 };
                 let mut h = Buf::default();
-                h.u16(1).u16(0).u32(valign << 5).u16(c as u16).u16(r as u16).u16(colspan as u16).u16(rowspan as u16).u32(width as u32).u32(height as u32).u16(510).u16(510).u16(141).u16(141).u16(fill).u32(width as u32).zeros(9);
+                let ([ml, mr, mt, mb], own) = hwpplan::cell_margin(&cell.x.margins, &table.x.margins);
+                let turned = u32::from(!cell.x.direction.is_empty()) | (u32::from(cell.x.no_wrap) << 3);
+                h.u16(1).u16(0).u32(valign << 5 | turned | (u32::from(own) << 16)).u16(c as u16).u16(r as u16).u16(colspan as u16).u16(rowspan as u16).u32(width as u32).u32(height as u32).u16(ml as u16).u16(mr as u16).u16(mt as u16).u16(mb as u16).u16(fill).u32(width as u32).zeros(9);
                 out.extend(self.list_recs(&cell.blocks, h.take()));
             }
         }
@@ -529,10 +569,19 @@ impl Writer<'_> {
         let margin = hwpplan::unit(image.dist) as i16;
         let mut out: Recs = vec![(CTRL_HEADER, 0, self.object(b"gso ", prop, (w, h), margin, offset, &image.alt))];
         let (w32, h32) = (w as i32, h as i32);
+        let fx = &image.fx;
+        let ([dw, dh], [cl, ct, cr, cb]) = hwpplan::clip(fx, w, h);
+        let effect = match fx.tone.as_str() {
+            "gray" | "sepia" => 1,
+            "black" => 2,
+            _ => 0,
+        };
         let pic = ctrl_id(b"$pic");
         let mut s = Buf::default();
-        s.u32(pic).u32(pic).i32(0).i32(0).u16(0).u16(1).i32(w32).i32(h32).i32(w32).i32(h32).u32(0x2408_0000).u16(0).i32(w32 / 2).i32(h32 / 2).u16(1);
-        for matrix in [[1.0, 0.0, 0.0, 0.0, 1.0, 0.0]; 3] {
+        s.u32(pic).u32(pic).i32(0).i32(0).u16(0).u16(1).i32(w32).i32(h32).i32(w32).i32(h32).u32(0x2408_0000 | u32::from(fx.flip_h) | (u32::from(fx.flip_v) << 1)).u16(fx.rotate.round() as u16).i32(w32 / 2).i32(h32 / 2).u16(1);
+        let (sin, cos) = f64::from(fx.rotate).to_radians().sin_cos();
+        let same = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
+        for matrix in [same, same, [cos, -sin, 0.0, sin, cos, 0.0]] {
             for v in matrix {
                 s.f64(v);
             }
@@ -543,7 +592,8 @@ impl Writer<'_> {
         for (x, y) in [(0, 0), (w32, 0), (w32, h32), (0, h32)] {
             p.i32(x).i32(y);
         }
-        p.i32(0).i32(0).i32(w32).i32(h32).zeros(8).u8(0).u8(0).u8(0).u16(bin as u16).u8(0).u32(0).u32(0).i32(w32).i32(h32).u8(0);
+        p.i32(cl as i32).i32(ct as i32).i32(cr as i32).i32(cb as i32).zeros(8);
+        p.u8(fx.brightness.round() as i8 as u8).u8(fx.contrast.round() as i8 as u8).u8(effect).u16(bin as u16).u8((fx.transparency * 2.55).round() as u8).u32(0).u32(0).i32(dw as i32).i32(dh as i32).u8(0);
         out.push((SHAPE_COMPONENT_PICTURE, 2, p.take()));
         Some(out)
     }
@@ -579,13 +629,32 @@ impl Writer<'_> {
     }
 
     /// The controls the first paragraph starts with: section and columns, headers and footers.
-    fn section_controls(&mut self) -> Vec<Piece> {
+    fn section_controls(&mut self, page: &PageSetup, first: bool) -> Vec<Piece> {
         let doc = self.doc;
-        let page = &doc.page;
+        let x = &page.x;
+        self.page_format = crate::hwpfields::number_code(&x.number_format);
+        // The page's border and colour.
+        let sides = if x.has_borders() { x.borders.iter().map(|b| if b.is_empty() { "none".to_string() } else { b.clone() }).collect() } else if doc.look.page_border.is_empty() { Vec::new() } else { vec![doc.look.page_border.clone(); 4] };
+        let color = util::rgb(&util::normalize_color(&doc.look.page_color));
+        let page_fill = if sides.is_empty() && color.is_none() { 1 } else { self.plan.fill_sides(false, color, &sides) };
+        let space = if x.border_space > 0.0 { hwpplan::unit(x.border_space) } else if sides.is_empty() { 1417 } else { 2400 } as u16;
+        // (Bits 20 and 21: the section starts on an odd or even page.)
+        let starts = match x.starts_on.as_str() {
+            "odd" => 1u32 << 20,
+            "even" => 2 << 20,
+            _ => 0,
+        };
+        let start = if page.start_number > 1 || (x.restart && !first) { page.start_number.max(1) } else { 0 } as u16;
+        // (A first page without header or footer.)
+        let title = if first { doc.different_first } else { x.title_page };
+        let own = x.own.as_deref();
+        let none = |name: &str, usual: &[Block]| title && crate::pagex::blank(if first { usual } else { own.and_then(|o| o.get(name)).map_or(&[], |b| b) });
+        let hidden = u32::from(none("firstHeader", &doc.first_header)) | u32::from(none("firstFooter", &doc.first_footer)) << 1;
+        let outline = u16::from(!self.plan.outline.is_empty());
         let chars = self.plan.style_chars("p");
         let gap = mm_unit(page.column_gap.max(0.0)) as u16;
         let mut sec = Buf::default();
-        sec.u32(ctrl_id(b"secd")).u32(u32::from(page.vertical) << 16).u16(gap).u16(0).u16(0).u32(8000).zeros(20);
+        sec.u32(ctrl_id(b"secd")).u32(u32::from(page.vertical) << 16 | starts | hidden).u16(gap).u16(0).u16(0).u32(8000).u16(outline).u16(start).zeros(16);
         let mut recs: Recs = vec![(CTRL_HEADER, 0, sec.take())];
         let split = |margin: f32, distance: f32| {
             let (margin, distance) = (mm_unit(margin), mm_unit(distance));
@@ -599,26 +668,22 @@ impl Writer<'_> {
         let (bottom, footer) = split(page.margin_bottom, page.footer_distance);
         let mut def = Buf::default();
         def.u32(mm_unit(page.width.min(page.height)) as u32).u32(mm_unit(page.width.max(page.height)) as u32);
-        for v in [mm_unit(page.margin_left), mm_unit(page.margin_right), top, bottom, header, footer, 0] {
+        for v in [mm_unit(page.margin_left), mm_unit(page.margin_right), top, bottom, header, footer, mm_unit(x.gutter)] {
             def.u32(v as u32);
         }
-        def.u32(u32::from(page.landscape()));
+        def.u32(u32::from(page.landscape()) | if x.gutter_top { 2 << 1 } else if x.facing { 1 << 1 } else { 0 });
         recs.push((PAGE_DEF, 1, def.take()));
         recs.push((FOOTNOTE_SHAPE, 1, vec![0, 0, 0, 0, 0, 0, 0, 0, 0x29, 0, 1, 0, 0xFF, 0xFF, 0x52, 0x03, 0, 0, 0x37, 0x02, 0x1B, 0x01, 1, 1, 0, 0, 0, 0]));
         recs.push((FOOTNOTE_SHAPE, 1, vec![0, 0, 0, 0, 0, 0, 0, 0, 0x29, 0, 1, 0, 0xF8, 0x2F, 0x52, 0x03, 0, 0, 0x37, 0x02, 0x1B, 0x01, 1, 1, 0, 0, 0, 0]));
         for _ in 0..3 {
-            recs.push((PAGE_BORDER_FILL, 1, vec![1, 0, 0, 0, 0x89, 0x05, 0x89, 0x05, 0x89, 0x05, 0x89, 0x05, 1, 0]));
+            let mut b = Buf::default();
+            b.u32(u32::from(!x.border_text)).u16(space).u16(space).u16(space).u16(space).u16(page_fill as u16);
+            recs.push((PAGE_BORDER_FILL, 1, b.take()));
         }
         let mut out = vec![Piece::Ctrl(2, ctrl_id(b"secd"), recs, chars)];
-        let mut col = Buf::default();
-        col.u32(ctrl_id(b"cold")).u16((u16::from(page.columns.max(1)) << 2) | 0x1000).u16(gap).zeros(8);
-        out.push(Piece::Ctrl(2, ctrl_id(b"cold"), vec![(CTRL_HEADER, 0, col.take())], chars));
-        let odd = if doc.different_odd_even { 2 } else { 0 };
-        let parts: [(&[u8; 4], u32, &Vec<Block>, i64); 4] = [(b"head", odd, &doc.header, header), (b"head", 1, &doc.even_header, header), (b"foot", odd, &doc.footer, footer), (b"foot", 1, &doc.even_footer, footer)];
-        for (id, apply, blocks, height) in parts {
-            if blocks.is_empty() || (apply == 1 && !doc.different_odd_even) {
-                continue;
-            }
+        out.push(self.columns(page));
+        for (is_footer, apply, blocks) in hwpplan::section_bands(doc, page, first) {
+            let (id, height) = if is_footer { (b"foot", footer) } else { (b"head", header) };
             let mut head = Buf::default();
             head.u32(ctrl_id(id)).u32(apply).u32(0);
             let mut recs: Recs = vec![(CTRL_HEADER, 0, head.take())];
@@ -631,14 +696,33 @@ impl Writer<'_> {
         out
     }
 
-    fn doc_info(&self) -> Vec<u8> {
+    /// The columns from here on.
+    fn columns(&mut self, page: &PageSetup) -> Piece {
+        let n = u16::from(page.columns.max(1));
+        let own = page.x.columns.len() == usize::from(n) && n > 1;
+        let mut col = Buf::default();
+        col.u32(ctrl_id(b"cold")).u16((n << 2) | if own { 0 } else { 0x1000 });
+        if own {
+            col.u16(0);
+            for c in &page.x.columns {
+                col.u16(mm_unit(c[0]) as u16).u16(mm_unit(c[1]) as u16);
+            }
+        } else {
+            col.u16(mm_unit(page.column_gap.max(0.0)) as u16).u16(0);
+        }
+        // The line between them: kind, width, colour.
+        col.u8(u8::from(page.column_line && n > 1)).u8(1).u32(0);
+        Piece::Ctrl(2, ctrl_id(b"cold"), vec![(CTRL_HEADER, 0, col.take())], self.plan.style_chars("p"))
+    }
+
+    fn doc_info(&self, sections: usize) -> Vec<u8> {
         let plan = &self.plan;
         let mut out = Vec::new();
         let mut b = Buf::default();
-        b.u16(1).u16(1).u16(1).u16(1).u16(1).u16(1).u16(1).u32(0).u32(0).u32(0);
+        b.u16(sections as u16).u16(1).u16(1).u16(1).u16(1).u16(1).u16(1).u32(0).u32(0).u32(0);
         record(&mut out, DOCUMENT_PROPERTIES, 0, &b.take());
         let fonts = plan.fonts.len() as i32;
-        let counts = [plan.pictures.len() as i32, fonts, fonts, fonts, fonts, fonts, fonts, fonts, plan.fills.len() as i32, plan.chars.len() as i32, 1, 0, 0, plan.paras.len() as i32, plan.styles.len() as i32, 0, 0, 0];
+        let counts = [plan.pictures.len() as i32, fonts, fonts, fonts, fonts, fonts, fonts, fonts, plan.fills.len() as i32, plan.chars.len() as i32, 1, i32::from(!plan.outline.is_empty()), 0, plan.paras.len() as i32, plan.styles.len() as i32, 0, 0, 0];
         for c in counts {
             b.i32(c);
         }
@@ -654,7 +738,9 @@ impl Writer<'_> {
             }
         }
         for fill in &plan.fills {
-            b.u16(0);
+            let [down, up] = fill.diagonals.each_ref().map(|d| crate::cellborders::parts(d));
+            // (The shapes of the two diagonals: 2 is a line through the middle.)
+            b.u16(if up.is_some() { 2 << 2 } else { 0 } | if down.is_some() { 2 << 5 } else { 0 });
             for side in [crate::cellborders::LEFT, crate::cellborders::RIGHT, crate::cellborders::TOP, crate::cellborders::BOTTOM] {
                 match fill.sides.get(side).filter(|s| !s.is_empty()) {
                     None => b.u8(u8::from(fill.borders)).u8(1).u32(0),
@@ -664,7 +750,10 @@ impl Writer<'_> {
                     },
                 };
             }
-            b.u8(1).u8(0).u32(0);
+            match down.or(up) {
+                Some((w, style, color)) => b.u8(crate::hwpfields::line_number(style)).u8(crate::hwpfields::width_number(w) as u8).u32(util::rgb(&color).map_or(0, colorref)),
+                None => b.u8(1).u8(0).u32(0),
+            };
             match fill.color {
                 Some(c) => {
                     b.u32(1).u32(colorref(c)).u32(0x0099_9999).i32(-1).u32(1).u8(0);
@@ -676,13 +765,13 @@ impl Writer<'_> {
             record(&mut out, BORDER_FILL, 1, &b.take());
         }
         for c in &plan.chars {
-            for _ in 0..7 {
-                b.u16(c.font as u16);
+            for slot in 0..7 {
+                b.u16(if slot == 1 { c.latin } else { c.font } as u16);
             }
-            b.0.extend_from_slice(&[100; 7]);
+            b.0.extend_from_slice(&[c.scale; 7]);
             b.0.extend(std::iter::repeat_n(c.spacing as u8, 7));
             b.0.extend_from_slice(&[100; 7]);
-            b.zeros(7);
+            b.0.extend_from_slice(&[c.offset as u8; 7]);
             let mut prop = 0u32;
             if c.italic {
                 prop |= 1;
@@ -709,6 +798,10 @@ impl Writer<'_> {
             if c.strike {
                 prop |= 1 << 18;
             }
+            prop |= u32::from(c.mark) << 21;
+            if c.double_strike {
+                prop |= 7 << 26;
+            }
             if c.outline {
                 prop |= 1 << 8;
             }
@@ -719,20 +812,36 @@ impl Writer<'_> {
                 }
                 None => (0x00B2_B2B2, 10, 10),
             };
-            b.i32(c.height).u32(prop).u8(dx).u8(dy).u32(colorref(c.color)).u32(colorref(c.color)).u32(c.shade.map(colorref).unwrap_or(0xFFFF_FFFF)).u32(shadow).u16(2).u32(0);
+            b.i32(c.height).u32(prop).u8(dx).u8(dy).u32(colorref(c.color)).u32(colorref(c.line.unwrap_or(c.color))).u32(c.shade.map(colorref).unwrap_or(0xFFFF_FFFF)).u32(shadow).u16(c.fill as u16).u32(0);
             record(&mut out, CHAR_SHAPE, 1, &b.take());
         }
         b.u32(0).i32(0);
         record(&mut out, TAB_DEF, 1, &b.take());
+        if !plan.outline.is_empty() {
+            for k in 0..7 {
+                let l = plan.outline.get(k).cloned().unwrap_or_default();
+                // Left, as wide as it is, indented by itself; the number's format.
+                b.u32(0xC | (crate::hwpfields::number_code(&l.format) << 5)).u16(0).u16(50).u32(u32::MAX).string(&crate::hwpfields::level_text(&l.text));
+            }
+            b.u16(0);
+            for k in 0..7 {
+                b.u32(plan.outline.get(k).map_or(1, |l| l.start.max(1)));
+            }
+            record(&mut out, NUMBERING, 1, &b.take());
+        }
         for p in &plan.paras {
             let align: u32 = match p.align {
                 "left" => 1,
                 "right" => 2,
                 "center" => 3,
+                "distribute" => 4,
                 _ => 0,
             };
-            let prop = 0x180 | u32::from(p.fixed) | (align << 2) | (u32::from(p.keep_with_next) << 17) | (u32::from(p.keep_lines) << 18);
-            b.u32(prop).i32(p.left).i32(p.right).i32(p.indent).i32(p.prev).i32(p.next).i32(p.line).u16(0).u16(0).u16(p.fill as u16).zeros(8).u32(0).u32(u32::from(p.fixed)).u32(p.line as u32).u32(0);
+            let outline = if let hwpplan::Head::Outline(level) = p.head { (1 << 23) | (u32::from(level) << 25) } else { 0 };
+            let letters = if p.letters == Some(false) { 0 } else { 0x80 };
+            let kind = if p.fixed { 1 } else if p.at_least { 3 } else { 0 };
+            let prop = 0x100 | letters | outline | (u32::from(p.widows) << 16) | (u32::from(p.valign) << 20) | if p.at_least { 0 } else { kind } | (align << 2) | (u32::from(p.keep_with_next) << 17) | (u32::from(p.keep_lines) << 18);
+            b.u32(prop).i32(p.left).i32(p.right).i32(p.indent).i32(p.prev).i32(p.next).i32(p.line).u16(0).u16(0).u16(p.fill as u16).u16(p.pad as u16).u16(p.pad as u16).u16(p.pad as u16).u16(p.pad as u16).u32(0).u32(kind).u32(p.line as u32).u32(0);
             record(&mut out, PARA_SHAPE, 1, &b.take());
         }
         for s in &plan.styles {

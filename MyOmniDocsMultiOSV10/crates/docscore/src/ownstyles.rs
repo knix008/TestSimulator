@@ -1,0 +1,108 @@
+//! Styles of the user's own (StyleSpec with a name, ids "u-…"): put onto the text itself for the file
+//! formats and programs that do not keep them.
+
+use crate::model::*;
+
+fn spec<'a>(styles: &'a [StyleSpec], id: &str) -> Option<&'a StyleSpec> {
+    styles.iter().find(|s| s.id == id && s.is_own())
+}
+
+/// The style's letters on a run (what the run sets itself stays).
+fn on_run(s: &StyleSpec, m: &mut Marks) {
+    if m.font.is_empty() {
+        m.font = s.font.clone();
+    }
+    if m.size <= 0.0 {
+        m.size = s.size;
+    }
+    if m.color.is_empty() {
+        m.color = s.color.clone();
+    }
+    m.bold |= s.bold == Some(true);
+    m.italic |= s.italic == Some(true);
+    if s.underline == Some(true) && m.underline.is_empty() {
+        m.underline = "single".into();
+    }
+    if s.kind == "char" && m.highlight.is_empty() {
+        m.highlight = s.shading.clone();
+    }
+}
+
+fn on_paragraph(styles: &[StyleSpec], p: &mut Paragraph) {
+    if let Some(s) = spec(styles, &p.style) {
+        if p.align.is_empty() {
+            p.align = s.align.clone();
+        }
+        p.space_before = p.space_before.or(s.space_before);
+        p.space_after = p.space_after.or(s.space_after);
+        if p.x.line().is_none() {
+            p.line_height = p.line_height.or(s.line_height);
+        }
+        if p.indent_left == 0.0 {
+            p.indent_left = s.indent_left.unwrap_or(0.0);
+        }
+        if p.indent_first == 0.0 {
+            p.indent_first = s.indent_first.unwrap_or(0.0);
+        }
+        if p.shading.is_empty() {
+            p.shading = s.shading.clone();
+        }
+        if p.border.is_empty() && !p.x.has_borders() {
+            p.border = s.border.clone();
+        }
+        for inline in &mut p.inlines {
+            if let Inline::Text(run) = inline {
+                on_run(s, &mut run.marks);
+            }
+        }
+        p.style = "p".into();
+    }
+    for inline in &mut p.inlines {
+        if let Inline::Text(run) = inline {
+            if let Some(s) = spec(styles, &run.marks.x.style) {
+                on_run(s, &mut run.marks);
+            }
+            run.marks.x.style.clear();
+        }
+    }
+}
+
+fn walk(styles: &[StyleSpec], blocks: &mut [Block]) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => on_paragraph(styles, p),
+            Block::Table(t) => t.rows.iter_mut().flat_map(|r| &mut r.cells).for_each(|c| walk(styles, &mut c.blocks)),
+            _ => {}
+        }
+    }
+}
+
+/// The document with its own styles on the text (None: it has none).
+pub fn flattened(doc: &Document) -> Option<Document> {
+    if !doc.styles.iter().any(StyleSpec::is_own) {
+        return None;
+    }
+    let mut out = doc.clone();
+    let styles = std::mem::take(&mut out.styles);
+    for_each_story(&mut out, &mut |blocks| walk(&styles, blocks));
+    out.styles = styles.into_iter().filter(|s| !s.is_own()).collect();
+    Some(out)
+}
+
+/// Runs `change` on every list of blocks of the document: the text, headers, footers, notes.
+pub fn for_each_story(out: &mut Document, change: &mut dyn FnMut(&mut Vec<Block>)) {
+    for list in [&mut out.blocks, &mut out.header, &mut out.footer, &mut out.first_header, &mut out.first_footer, &mut out.even_header, &mut out.even_footer] {
+        change(list);
+    }
+    for note in out.footnotes.iter_mut().chain(&mut out.endnotes) {
+        change(&mut note.blocks);
+    }
+    let pages = out.blocks.iter_mut().filter_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).chain(std::iter::once(&mut out.page));
+    for own in pages.filter_map(|p| p.x.own.as_mut()) {
+        for (name, ..) in crate::pagex::PARTS {
+            if let Some(Some(list)) = own.slot(name) {
+                change(list);
+            }
+        }
+    }
+}

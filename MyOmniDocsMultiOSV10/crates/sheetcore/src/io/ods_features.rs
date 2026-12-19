@@ -1,11 +1,10 @@
-//! OpenDocument forms of pivot tables (data pilot tables), scenarios (scenario tables) and the
+//! OpenDocument forms of scenarios (scenario tables) and the
 //! actions a protected sheet still allows. Used by `ods.rs` when it writes and reads.
 
 use super::ods::range_address_to_a1;
 use crate::addr::{cell_name, Rect};
-use crate::model::{At, Doc, Pivot, PivotFilter, PivotValue, Scenario, Sheet, SheetProtection};
-use crate::pivot;
-use crate::util::{attr, child, children, xml_escape, Node};
+use crate::model::{At, Scenario, Sheet, SheetProtection};
+use crate::util::{attr, child, xml_escape, Node};
 use crate::value::{num_text, Value};
 use std::collections::HashSet;
 use std::fmt::Write as _;
@@ -26,7 +25,7 @@ pub(crate) fn of_range(sheet: &str, r: Rect) -> String {
 }
 
 /// A sheet name as it appears before "!" in a reference (quoted only when needed).
-fn a1_sheet(name: &str) -> String {
+pub(crate) fn a1_sheet(name: &str) -> String {
     if !name.is_empty() && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.') && !name.chars().next().is_some_and(|c| c.is_ascii_digit()) {
         name.to_string()
     } else {
@@ -48,7 +47,7 @@ pub(crate) fn read_range(addr: &str) -> Option<(Option<String>, Rect)> {
     Some((sheet, Rect::parse(&cells.replace('$', ""))?))
 }
 
-fn yes_no(b: bool) -> &'static str {
+pub(crate) fn yes_no(b: bool) -> &'static str {
     if b {
         "true"
     } else {
@@ -202,200 +201,4 @@ pub(crate) fn read_scenario(table: Node, values: &Sheet) -> Option<Scenario> {
         }
     }
     Some(Scenario { name, comment: attr(sc, "comment").unwrap_or("").to_string(), cells, values: vals })
-}
-
-// ───────────────────────── pivot tables
-
-fn func_of(f: &str) -> &'static str {
-    match f {
-        "count" => "count",
-        "average" => "average",
-        "min" => "min",
-        "max" => "max",
-        "product" => "product",
-        _ => "sum",
-    }
-}
-
-fn func_from(f: &str) -> String {
-    match f {
-        "count" | "countnums" => "count",
-        "average" => "average",
-        "min" => "min",
-        "max" => "max",
-        "product" => "product",
-        _ => "sum",
-    }
-    .into()
-}
-
-/// `<table:data-pilot-tables>` for every pivot table of the workbook (empty when there are none).
-pub(crate) fn pivots_xml(doc: &Doc) -> String {
-    let mut x = String::new();
-    for (si, sheet) in doc.sheets.iter().enumerate() {
-        for p in &sheet.pivots {
-            let Some((src_si, src)) = pivot::resolve(doc, si, &p.source) else { continue };
-            let (fields, items) = pivot::fields(doc, si, &p.source).unwrap_or_default();
-            let all_items = |f: &str| -> Vec<String> {
-                fields.iter().position(|x| x.eq_ignore_ascii_case(f)).and_then(|i| items.get(i).cloned()).unwrap_or_default()
-            };
-            let target = p.range.unwrap_or(Rect::new(p.r, p.c, p.r, p.c));
-            let grand = match (p.row_totals, p.col_totals) {
-                (true, true) => "both",
-                (true, false) => "row",
-                (false, true) => "column",
-                (false, false) => "none",
-            };
-            let _ = write!(
-                x,
-                "<table:data-pilot-table table:name=\"{}\" table:target-range-address=\"{}\" table:grand-total=\"{grand}\" table:application-data=\"\" omni:id=\"{}\" omni:subtotals=\"{}\"><table:source-cell-range table:cell-range-address=\"{}\"/>",
-                xml_escape(&p.name),
-                xml_escape(&of_range(&sheet.name, target)),
-                xml_escape(&p.id),
-                yes_no(p.subtotals),
-                xml_escape(&of_range(&doc.sheets[src_si].name, src))
-            );
-            let filter_of = |f: &str| p.filters.iter().find(|x| x.field.eq_ignore_ascii_case(f));
-            let members = |f: &str| -> String {
-                let Some(shown) = filter_of(f).and_then(|x| x.items.as_ref()) else { return String::new() };
-                let mut list = all_items(f);
-                for s in shown {
-                    if !list.contains(s) {
-                        list.push(s.clone());
-                    }
-                }
-                let mut m = String::from("<table:data-pilot-members>");
-                for it in &list {
-                    let _ = write!(m, "<table:data-pilot-member table:name=\"{}\" table:display=\"{}\"/>", xml_escape(it), yes_no(shown.contains(it)));
-                }
-                m.push_str("</table:data-pilot-members>");
-                m
-            };
-            let level = |f: &str, sub: bool| -> String {
-                let subs = if sub { "<table:data-pilot-subtotals><table:data-pilot-subtotal table:function=\"auto\"/></table:data-pilot-subtotals>" } else { "" };
-                format!("<table:data-pilot-level table:show-empty=\"false\">{subs}{}</table:data-pilot-level>", members(f))
-            };
-            for (i, f) in p.rows.iter().enumerate() {
-                // Only the outer row fields carry subtotals.
-                let sub = p.subtotals && i + 1 < p.rows.len();
-                let _ = write!(x, "<table:data-pilot-field table:source-field-name=\"{}\" table:orientation=\"row\" table:function=\"auto\">{}</table:data-pilot-field>", xml_escape(f), level(f, sub));
-            }
-            for f in &p.cols {
-                let _ = write!(x, "<table:data-pilot-field table:source-field-name=\"{}\" table:orientation=\"column\" table:function=\"auto\">{}</table:data-pilot-field>", xml_escape(f), level(f, false));
-            }
-            for f in &p.filters {
-                let on_axis = p.rows.iter().chain(&p.cols).any(|a| a.eq_ignore_ascii_case(&f.field));
-                if on_axis {
-                    continue;
-                }
-                let selected = match &f.items {
-                    Some(v) if v.len() == 1 => format!(" table:selected-page=\"{}\"", xml_escape(&v[0])),
-                    _ => String::new(),
-                };
-                let _ = write!(
-                    x,
-                    "<table:data-pilot-field table:source-field-name=\"{}\" table:orientation=\"page\" table:function=\"auto\"{selected}>{}</table:data-pilot-field>",
-                    xml_escape(&f.field),
-                    level(&f.field, false)
-                );
-            }
-            for v in &p.values {
-                let caption = if v.name.is_empty() { String::new() } else { format!(" omni:caption=\"{}\"", xml_escape(&v.name)) };
-                let _ = write!(
-                    x,
-                    "<table:data-pilot-field table:source-field-name=\"{}\" table:orientation=\"data\" table:function=\"{}\"{caption}/>",
-                    xml_escape(&v.field),
-                    func_of(&v.func)
-                );
-            }
-            if p.values.len() > 1 {
-                x.push_str("<table:data-pilot-field table:source-field-name=\"\" table:is-data-layout-field=\"true\" table:orientation=\"column\"/>");
-            }
-            x.push_str("</table:data-pilot-table>");
-        }
-    }
-    if x.is_empty() {
-        x
-    } else {
-        format!("<table:data-pilot-tables>{x}</table:data-pilot-tables>")
-    }
-}
-
-/// Reads the data pilot tables into the pivots of the sheets they are on.
-pub(crate) fn read_pivots(root: Node, sheets: &mut [Sheet]) {
-    let Some(list) = root.descendants().find(|n| n.is_element() && n.tag_name().name() == "data-pilot-tables") else { return };
-    let mut n = 0;
-    for t in children(list, "data-pilot-table") {
-        let Some((Some(host), target)) = attr(t, "target-range-address").and_then(read_range) else { continue };
-        let Some(si) = sheets.iter().position(|s| s.name == host) else { continue };
-        let Some((src_sheet, src)) = child(t, "source-cell-range").and_then(|s| attr(s, "cell-range-address")).and_then(read_range) else { continue };
-        let source = match src_sheet {
-            Some(s) => format!("{}!{}", a1_sheet(&s), src.a1()),
-            None => src.a1(),
-        };
-        n += 1;
-        let mut p = Pivot {
-            id: attr(t, "id").filter(|v| !v.is_empty()).map(str::to_string).unwrap_or_else(|| format!("pivot{n}")),
-            name: attr(t, "name").unwrap_or("").to_string(),
-            source,
-            r: target.r1,
-            c: target.c1,
-            range: Some(target),
-            ..Default::default()
-        };
-        let grand = attr(t, "grand-total").unwrap_or("both");
-        p.row_totals = matches!(grand, "both" | "row");
-        p.col_totals = matches!(grand, "both" | "column");
-        let mut any_sub = false;
-        let mut page = Vec::new();
-        let mut axis_filters = Vec::new();
-        for f in children(t, "data-pilot-field") {
-            if attr(f, "is-data-layout-field") == Some("true") {
-                continue;
-            }
-            let name = attr(f, "source-field-name").unwrap_or("").to_string();
-            let lvl = child(f, "data-pilot-level");
-            if lvl.and_then(|l| child(l, "data-pilot-subtotals")).is_some_and(|s| children(s, "data-pilot-subtotal").next().is_some()) {
-                any_sub = true;
-            }
-            let members: Vec<(String, bool)> = lvl
-                .and_then(|l| child(l, "data-pilot-members"))
-                .map(|m| children(m, "data-pilot-member").map(|x| (attr(x, "name").unwrap_or("").to_string(), attr(x, "display") != Some("false"))).collect())
-                .unwrap_or_default();
-            let shown = if members.iter().any(|m| !m.1) { Some(members.iter().filter(|m| m.1).map(|m| m.0.clone()).collect::<Vec<_>>()) } else { None };
-            match attr(f, "orientation") {
-                Some("row") => {
-                    p.rows.push(name.clone());
-                    if let Some(items) = shown {
-                        axis_filters.push(PivotFilter { field: name, items: Some(items) });
-                    }
-                }
-                Some("column") => {
-                    p.cols.push(name.clone());
-                    if let Some(items) = shown {
-                        axis_filters.push(PivotFilter { field: name, items: Some(items) });
-                    }
-                }
-                Some("page") => {
-                    let items = match attr(f, "selected-page") {
-                        Some(sel) => Some(vec![sel.to_string()]),
-                        None => shown,
-                    };
-                    page.push(PivotFilter { field: name, items });
-                }
-                Some("data") => p.values.push(PivotValue {
-                    field: name,
-                    func: func_from(attr(f, "function").unwrap_or("sum")),
-                    name: attr(f, "caption").unwrap_or("").to_string(),
-                }),
-                _ => {}
-            }
-        }
-        p.filters = page.into_iter().chain(axis_filters).collect();
-        p.subtotals = match attr(t, "subtotals") {
-            Some(v) => v == "true",
-            None => any_sub || p.rows.len() < 2,
-        };
-        sheets[si].pivots.push(p);
-    }
 }

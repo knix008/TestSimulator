@@ -2,7 +2,7 @@
 //! enclosed in a shape or over one another, text effects (outline, shadow, glow) and content controls
 //! (form fields). The page's side of each is src/wordplus.css, with the same rules as `CSS` here.
 
-use crate::model::{Control, Marks};
+use crate::model::{Control, Document, Inline, Marks};
 use crate::util::{self, html_escape};
 
 pub const CSS: &str = r#"
@@ -11,15 +11,15 @@ pub const CSS: &str = r#"
 .ruby[data-under] { display: inline-grid; justify-items: center; }
 .ruby[data-under]::before { content: none; }
 .ruby[data-under]::after { content: attr(data-ruby); font-size: .5em; line-height: 1.15; letter-spacing: 0; white-space: nowrap; }
-.enclose { display: inline-flex; align-items: center; justify-content: center; position: relative; box-sizing: border-box; width: 1.3em; height: 1.3em; vertical-align: -.28em; text-indent: 0; letter-spacing: 0; line-height: 1; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+.enclose { display: inline-flex; align-items: center; justify-content: center; position: relative; box-sizing: border-box; width: 1.3em; height: 1.3em; vertical-align: middle; top: -.1em; text-indent: 0; letter-spacing: 0; line-height: 1; white-space: nowrap; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 .enclose > .ov { font-size: .78em; position: relative; z-index: 1; }
 .enclose[data-n="2"] > .ov { font-size: .58em; } .enclose[data-n="3"] > .ov { font-size: .42em; } .enclose[data-n="4"] > .ov { font-size: .32em; }
 .enclose[data-enclose^="circle"] { border: .05em solid currentColor; border-radius: 50%; }
 .enclose[data-enclose^="square"] { border: .05em solid currentColor; }
 .enclose[data-enclose^="diamond"]::before { content: ''; position: absolute; inset: 15%; border: .05em solid currentColor; transform: rotate(45deg); }
-.enclose[data-enclose^="triangle"]::before { content: '\25B3'; position: absolute; inset: 0; display: grid; place-items: center; font-size: 1.45em; line-height: 1; }
-.enclose[data-enclose="triangleFill"]::before { content: '\25B2'; }
-.enclose[data-enclose^="triangle"] > .ov { transform: translateY(.22em) scale(.8); }
+.enclose[data-enclose^="triangle"]::before { content: ''; position: absolute; inset: 0; background: currentColor; -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M50 7L96 92H4z' fill='none' stroke='%23000' stroke-width='4'/%3E%3C/svg%3E") center / 100% 100% no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M50 7L96 92H4z' fill='none' stroke='%23000' stroke-width='4'/%3E%3C/svg%3E") center / 100% 100% no-repeat; }
+.enclose[data-enclose="triangleFill"]::before { -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M50 7L96 92H4z' fill='%23000' stroke='%23000' stroke-width='4'/%3E%3C/svg%3E"); mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'%3E%3Cpath d='M50 7L96 92H4z' fill='%23000' stroke='%23000' stroke-width='4'/%3E%3C/svg%3E"); }
+.enclose[data-enclose^="triangle"] > .ov { transform: translateY(.2em) scale(.8); }
 .enclose[data-enclose^="diamond"] > .ov { transform: scale(.85); }
 .enclose[data-enclose="circleFill"], .enclose[data-enclose="squareFill"], .enclose[data-enclose="diamondFill"]::before { background: currentColor; }
 .enclose[data-enclose$="Fill"] > .ov { -webkit-text-fill-color: #fff; }
@@ -27,6 +27,8 @@ pub const CSS: &str = r#"
 .enclose[data-stack]:not([data-enclose=""]) > .ov { font-size: .78em; }
 .enclose[data-stack] > .ov > .ov { position: absolute; inset: 0; display: grid; place-items: center; }
 .ctl[data-empty] { color: #808080; }
+.ctl[data-empty][data-ctl*='"tag":"cover-'] { color: inherit; opacity: .8; }
+img[data-wrap="behind"][style*="width"], img[data-wrap="front"][style*="width"] { max-width: none; }
 "#;
 
 /// The enclosing shapes (Marks::enclose).
@@ -176,6 +178,35 @@ pub fn plain_enclosed(m: &Marks, text: &str) -> String {
         _ => '\u{20E4}',
     };
     if text.chars().count() == 1 { format!("{text}{combining}") } else { format!("({text})") }
+}
+
+/// Two effects' texts as one.
+pub fn joined(a: &str, b: &str) -> String {
+    if a.is_empty() { b.to_string() } else { format!("{a};{b}") }
+}
+
+/// For formats without notes over words or letters in a shape: their words with the note behind
+/// them, "漢字(한자)", and the one character (or "(…)") that stands for enclosed letters.
+pub fn in_plain_text(doc: &Document) -> Option<Document> {
+    let has = |m: &Marks| !m.ruby.is_empty() || !m.enclose.is_empty() || m.stack;
+    let mut out = doc.clone();
+    let mut changed = false;
+    out.for_each_inline_mut(&mut |i| {
+        if let Inline::Text(t) = i {
+            if has(&t.marks) {
+                changed = true;
+                t.text = plain_enclosed(&t.marks, &t.text);
+                let ruby = std::mem::take(&mut t.marks.ruby);
+                if !ruby.is_empty() {
+                    t.text = format!("{}({ruby})", t.text);
+                }
+                t.marks.enclose.clear();
+                t.marks.ruby_under = false;
+                t.marks.stack = false;
+            }
+        }
+    });
+    changed.then_some(out)
 }
 
 /// What a content control shows for its value: a check box's mark.

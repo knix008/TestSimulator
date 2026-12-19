@@ -29,6 +29,7 @@ pub mod analysis;
 pub mod anaops;
 pub mod flashfill;
 pub mod tables;
+pub mod udf;
 pub mod templates;
 pub mod util;
 pub mod value;

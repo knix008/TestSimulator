@@ -90,6 +90,8 @@ pub enum Op {
     Special(Special, Shape, &'static str),
     Blocked(Rc<str>),
     Native(Rc<str>),
+    /// A constant of the app nobody knows.
+    NoConstant(Rc<str>),
     New(Rc<str>),
     Bin(BinOp, bool),
     /// A text against a Variant: both as texts.
@@ -841,6 +843,11 @@ impl<'a, 'h> Compiler<'a, 'h> {
             Expr::Name(n, s) => {
                 let mut f = self.find(n)?;
                 if let Found::Nothing = f {
+                    // `xlSomething` that is not in the lists: better an error than an empty value.
+                    if ["xl", "wd", "pp", "mso", "fm"].iter().any(|p| n.strip_prefix(p).is_some_and(|r| r.starts_with(|c: char| c.is_ascii_uppercase() || c.is_ascii_digit()))) {
+                        self.code.push(Op::NoConstant(Rc::from(n.as_str())));
+                        return Ok(true);
+                    }
                     f = self.implicit(n, *s)?;
                 }
                 self.use_name(f, n, &[], false, discard)

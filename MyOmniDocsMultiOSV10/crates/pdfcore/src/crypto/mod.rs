@@ -18,8 +18,6 @@ pub use rng::Rng;
 pub use tsp::{certs_from_file, check_chain, ts_check, ts_request, ts_respond, ts_token, ChainCheck};
 pub use x509::{cert_info, create_cert_with};
 #[cfg(test)]
-pub use x509::create_cert;
-#[cfg(test)]
 pub use x509::create_self_signed;
 #[cfg(test)]
 pub use x509::cert_signed_by;

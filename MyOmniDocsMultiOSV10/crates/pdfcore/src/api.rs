@@ -452,6 +452,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let pages = args.get("pages").and_then(|v| v.as_array()).ok_or("pages missing")?;
             Ok(write_b64(&images::from_images(pages)?))
         }
+        "pdf.compose" => Ok(write_b64(&crate::compose::compose(args)?)),
         "pdf.outline" => with_doc(args, |_, d| Ok(json!(meta::outline(&d.model)))),
         "pdf.fields" => with_doc(args, |_, d| Ok(json!(forms::read(&d.model)))),
         "pdf.images" => with_doc(args, |_, d| {
@@ -466,6 +467,10 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "pdf.fontStatus" => {
             let text = args.get("text").and_then(|v| v.as_str()).unwrap_or("가");
             Ok(json!({ "available": crate::fonts::available(text) }))
+        }
+        "pdf.fontCover" => {
+            let faces: Vec<&str> = args.get("faces").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).collect()).unwrap_or_default();
+            Ok(json!({ "missing": crate::fonts::uncovered(&faces, args.get("text").and_then(|v| v.as_str()).unwrap_or("")) }))
         }
         "pdf.certCreate" => sign::cert_create(args),
         "pdf.certInfo" => sign::cert_info(args),

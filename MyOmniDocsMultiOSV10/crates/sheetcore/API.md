@@ -132,6 +132,9 @@ fill         { sheet, from: Range, to: Range }      `to` is the whole target inc
              "N월", "N분기", Q1‥Q4, "Item 1"→"Item 2"; other text is copied
 copy         { sheet, from: Range, toSheet, to: {r,c}, what: all|values|formats|formulas|noBorders|widths, transpose, cut, skipBlanks }
 addSheet     { at, name? }   deleteSheet { sheet }   renameSheet { sheet, name }   moveSheet { from, to }
+shapes       { sheet, set?: [Shape], remove?: [id], order?: [id] }   shapes over the cells (one undo step): new or changed ones, the ones gone, what lies over what
+image        { sheet, id, image | null }   a floating picture; crop, shape, bright, contrast, opacity, rot, flipH, flipV, line and shadow as on a slide
+cellImage    { sheet, r, c, src, alt, sizing?, h?, w? }   a picture in a cell; sizing 0 fit, 1 fill, 2 natural size, 3 h × w
 copySheet    { sheet, at }   sheetColor { sheet, color|null }   hideSheet { sheet, hidden }   activeSheet { sheet } (not an undo step)
 name         { name, ref | null }
 chart        { sheet, id, chart: Chart | null }      image { sheet, id, image | null }
@@ -159,6 +162,11 @@ Outline: `rowLevels`/`colLevels` map line → level (1‥8), `collapsedRows`/`co
 
 `SparkGroup`: `{ "type": "line|column|winLoss", "color", "negColor"?, "markers"?, "high"?, "low"?, "first"?, "last"?, "negative"?, "items": [{ "r", "c", "data": "A2:F2" }] }`.
 The sheet carries the computed `sparkValues` (one array per group, one per item); the delta sends `sparkValues: [{ sheet, values }]` when they change.
+
+`Shape` (`sheet.shapes`): an element of a slide (`El` in crates/slidecore/API.md, in points from the sheet's top-left corner) with, on a sheet,
+`"anchor"`: `""` (moves and sizes with the cells) | `"oneCell"` (moves) | `"absolute"`, `"textLink"?`: `"=Sheet1!$A$1"` (its text is that cell's), `"z"` (what
+lies over what, with the pictures), `"noPrint"?`, `"unlocked"?` (may be changed on a protected sheet). `sheet.texts { id }` → `[{ sheet, r, c, text }]`, the typed
+texts of every sheet (for the spelling check). A cell with a picture has `k: "img"` and `img: { src, alt, sizing, h, w, cell: true }`.
 
 `Pivot`: `{ "id", "name", "source": "Sheet1!A1:D20", "r", "c", "rows": [col], "cols": [col], "values": [{ "col", "func": sum|count|average|min|max|product, "caption"? }],
 "filters": [{ "col", "items": [text] }], "subtotals": true, "grandTotals": true, "range": Range (computed) }`. Columns are offsets in the source; the
@@ -247,9 +255,18 @@ At least these functions (more is better):
   frozen panes, zoom, gridlines, tab colours, hidden sheets, defined names, cell notes, hyperlinks, conditional formats (cell-value and formula
   rules; text, blank, duplicate, top/bottom and average rules are written as the equivalent formula rule), data validation, the auto-filter
   (up to two conditions per column), sheet protection with its password and allowed actions, workbook protection, and pictures (PNG, JPEG).
-  `sheet.save` with format `xls` takes `chartPictures: [{ sheet, id, src }]`: pictures of the charts drawn by the page, written in the charts'
-  place (the page sends them). Not written: colour scales, data bars, icon sets, sparklines, pivot table definitions, scenarios and data table
-  definitions (their cells are written as values).
+  Shapes are drawing shapes (`xls_write/shapes.rs`, `xls_read/objects.rs`, `xls_read/outline.rs`, adjust values `xls_adjust.rs`): presets by
+  their shape type, other outlines, ink and diagrams as paths, text boxes with a font per run (one alignment for the whole text), groups,
+  connectors with what they hold on to, decorative text, text linked to a cell; equations go in as their source text. Form controls are
+  the format's own (`xls_write/controls.rs`): link, range, numbers, groups of option buttons; the macro of a button is read, not written.
+  Charts are chart substreams in the sheet's drawing (`xls_write/chart.rs`, `xls_read/chart.rs`), pivot tables SXVIEW records with their cache
+  in the `_SX_DB_CUR` storage (`pivot.rs`), colour scales, data bars and icon sets CF12 records, with CFEX for what the older rules lack
+  (`cf12.rs`). `sheet.save` with format `xls` takes `chartPictures: [{ sheet, id, src }]`: pictures drawn by the page, used only for the chart
+  kinds BIFF8 does not have, and `cameraPictures` (see below) for linked pictures, written as pictures of their range. Everything else of the model (sparklines, slicers, queries, scenarios, data tables, newer charts, ...) goes
+  into the stream `OmniSheetParts` (`xls_extras.rs`), which other programs ignore. It is put back on reading only while the SHA-256 of the
+  workbook and cache streams is the one it was saved with. Left as cells on reading: pivot tables with grouped or
+  calculated fields on an axis, values under one another or shown as a part of something else; left out:
+  charts whose series name no cells of the workbook.
 - **csv/tsv**: UTF-8 (with or without BOM), UTF-16 and EUC-KR/CP949 detected; quoted fields; separator sniffing for `.txt`.
 - **html**: one `<table>` per sheet, styled.
 - **json**: the engine's own lossless form (the `Book` model plus `"format": "sheetcore", "version": 1`) — for tests and the session store.
@@ -282,8 +299,9 @@ returns every built-in style (`TableStyleLight1`‥21, `TableStyleMedium1`‥28,
   after every batch and on load; an unknown table or column gives `#REF!`.
 - Files: xlsx `xl/tables/tableN.xml` both ways (`tableColumns` with `totalsRowFunction`/`totalsRowLabel`/`calculatedColumnFormula`,
   `tableStyleInfo`, `autoFilter` with the table's filter); ods `table:database-range` (range, header, filter buttons; the rest of the table as
-  `omni:table` JSON); xls a styled range with an auto-filter (when the sheet has none). Slicers are kept in the json form only: they are
-  not written to xlsx or ods.
+  `omni:table` JSON); xls a styled range with an auto-filter (when the sheet has none). Slicers: xlsx real
+  slicers and slicer caches (of tables and of pivot tables); ods in an attribute of our own (other programs do not show them); xls in
+  the stream `OmniSheetParts`.
 
 ## Data analysis: Solver, analysis tools, Flash Fill, Fill Series, advanced filter, Consolidate
 
@@ -371,7 +389,7 @@ Module `chartx.rs` (what the core computes for the newer kinds and options, pivo
   bubble, radar, filled-radar, stock, surface classes; stacked/percentage/vertical; per-series `chart:class` and `chart:attached-axis` for
   combos; `chart:regression-curve`, `chart:error-indicator`, data-label properties, axis scaling and titles, wall and chart fills) plus the
   chart's JSON in `omni:chart` on the frame. Kinds without an ODF class are written as bar charts of their data.
-- xls: charts go in as pictures (`chartPictures`), so every kind is kept as it looks.
+- xls: real charts for the kinds BIFF8 has; the newer ones go in as pictures (`chartPictures`) and come back as charts from `OmniSheetParts`.
 
 ## Formula auditing and page layout
 
@@ -406,7 +424,7 @@ Modules: `audit.rs` (precedents and dependents, the steps of a formula, error ch
   - `sheet.watch { items: [{ sheet, r, c }] }` → `[{ sheet, r, c, sheetName, cell, name, value, formula }]`.
   - `sheet.pageLayout` → `{ pages: [{ r1, r2, c1, c2 }], areas, rowBreaks, colBreaks, autoRowBreaks, autoColBreaks, scale, paper: { width,
     height } (mm), setup }`.
-  - `sheet.printHtml { sheets?: [index] | "all", selection?, file }` → `{ html, width, height, pages }`: one `<section class="sp">` a page at
+  - `sheet.printHtml { sheets?: [index] | "all", selection?, file, objects?: [{ sheet, x, y, w, h, html }] }` → `{ html, width, height, pages }`: one `<section class="sp">` a page at
     the paper's size, with the header and footer, repeated titles, headings and gridlines when asked, scaled to fit.
 - Files: xlsx `pageSetup`, `pageMargins`, `printOptions`, `headerFooter`, `rowBreaks`/`colBreaks`, `ignoredErrors`, `sheetPr/pageSetUpPr
   fitToPage`, `sheetView showFormulas` and the `_xlnm.Print_Area` / `_xlnm.Print_Titles` names (with `localSheetId`), both ways; ods page
@@ -457,7 +475,8 @@ accessibility and inspection, `import.rs` text / workbook / web tables, `ods.rs`
   - `sheet.peekWorkbook { data, name }` → `{ sheets: [{ name, rows, cols, used }], names }`.
   - `sheet.readRange { data, name, sheet, range }` → `{ rows, sheet, range }` (a range or a defined name; values as inputs).
   - `sheet.htmlTables { html | data, index? }` → `{ tables: [{ rows, size: [rows, cols], caption }] }` (200 rows each; all of table `index`).
-  - `sheet.save` for xlsx takes `cameraPictures: [{ sheet, id, src }]` (PNG data URLs) to store linked pictures as pictures.
+  - `sheet.save` for xlsx, ods and xls takes `cameraPictures: [{ sheet, id, src }]` (PNG data URLs) to store linked pictures as pictures
+    for other programs; they are read back as linked pictures, once.
 - Files:
   - xlsx: `cellStyleXfs` / `cellStyles` (builtinId, customBuiltin, the apply flags of the parts) and the xfId of cell formats, both ways;
     `theme1.xml` (colours and fonts) both ways, theme colours and tints and the font scheme in fonts and fills; threaded comments

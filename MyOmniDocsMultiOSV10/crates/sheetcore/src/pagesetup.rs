@@ -681,6 +681,11 @@ fn page_table(wb: &Workbook, si: usize, sheet: &Sheet, page: &Page, ps: &PageSet
             let css = crate::io::html::style_css(&style, &value);
             let text = if sheet.show_formulas && cell.is_some_and(|x| x.formula.is_some()) {
                 html_escape(&cell.map(|x| x.input.clone()).unwrap_or_default())
+            } else if let Some(p) = match &value {
+                Value::Str(s) => crate::value::image_parts(s).filter(|p| !p.src.is_empty()),
+                _ => None,
+            } {
+                picture_html(sheet, r, c, &p)
             } else {
                 html_escape(&wb.display(si, r, c)).replace('\n', "<br>")
             };
@@ -690,6 +695,20 @@ fn page_table(wb: &Workbook, si: usize, sheet: &Sheet, page: &Page, ps: &PageSet
     }
     out.push_str("</table>");
     (out, w, h)
+}
+
+/// A picture in a cell, as the screen shows it: fitted, stretched, in its own or a given size.
+fn picture_html(sheet: &Sheet, r: u32, c: u32, p: &crate::value::ImageParts) -> String {
+    let m = sheet.merge_at(r, c).unwrap_or(Rect::new(r, c, r, c));
+    let w: f64 = (m.c1..=m.c2).filter(|c| !sheet.hidden_cols.contains(c)).map(|c| sheet.col_width(c)).sum();
+    let h: f64 = (m.r1..=m.r2).filter(|r| !sheet.hidden_rows.contains(r)).map(|r| sheet.row_height(r)).sum();
+    let size = match p.sizing {
+        1 => "width:100%;height:100%;object-fit:fill".to_string(),
+        2 => "width:100%;height:100%;object-fit:none".to_string(),
+        3 => format!("margin:auto;width:{};height:{}", p.width.map_or("auto".into(), |v| format!("{v}px")), p.height.map_or("auto".into(), |v| format!("{v}px"))),
+        _ => "width:100%;height:100%;object-fit:contain".to_string(),
+    };
+    format!("<span style=\"display:flex;align-items:center;width:{:.1}px;height:{:.1}px;overflow:hidden;margin:0 auto\"><img src=\"{}\" alt=\"{}\" style=\"{size}\"></span>", (w - 10.0).max(1.0), (h - 3.0).max(1.0), html_escape(&p.src), html_escape(&p.alt))
 }
 
 /// The text of a print area or title reference for a defined name (`Sheet1!$A$1:$D$20`).

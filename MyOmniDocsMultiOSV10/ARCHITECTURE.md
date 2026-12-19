@@ -43,6 +43,7 @@ The interface talks to the cores through one call, `core(method, args)`. On the 
 | `slide.*` | `slidecore::api::call` |
 | `sheet.*` | `sheetcore::api::call` |
 | `collab.*` | the co-editing text of `crates/collab` (word processor sessions) |
+| `spell.*` | `spellcore::api::call` (spelling, `crates/spellcore`) |
 | `pkg.extras` / `pkg.embed` | `package.rs`: the macros part (`myomnidocs/macros.json`) and a kept VBA project of a ZIP package |
 | anything else (no prefix, or an unknown one) | `docscore::api::call` |
 
@@ -147,7 +148,8 @@ pdfcore is stateful: `pdf.open` returns an `id`. Rendering is pure Rust (the `ha
 | `pdfa.rs` | The PDF/A-2b checks (`archiveCheck`) and the fixes Save as PDF/A applies: forbidden actions and entries removed, annotation flags and appearances, missing fonts embedded (metric-matched stand-ins), XMP metadata |
 | `encrypt.rs` | The standard security handler for writing: AES-256 (revision 6) and AES-128 (revision 4), permissions |
 | `cstream.rs` | Content streams parsed into instructions and written back: the pictures a page draws (list, add, replace, remove) and editing a run of text in its own font |
-| `ocr.rs`, `ocr/`, `ocr_layer.rs` | Text recognition for scanned pages: Latin glyph shapes learned at first use from the bundled standard fonts; Korean (`ocr/hangul.rs`, the 2,350 KS X 1001 syllables in `ocr/ksx1001.rs`) learned from fonts with Hangul (a gothic and a myeongjo face when both are at hand), lines split into syllable cells by dynamic programming; auto, Korean or English per call; and the invisible text layer it adds |
+| `ocr.rs`, `ocr/`, `ocr_layer.rs` | Text recognition for scanned pages: Latin glyph shapes learned at first use from the bundled standard fonts; Korean (`ocr/hangul.rs`): Hangul and Hanja by stroke directions, a discriminant map and nearest prototypes (`ocr/cjk.bin`, 2.6 MB, made from OFL fonts by the ignored tests in `ocr/trainer.rs`, which also measure accuracy), lines split into cells by dynamic programming; auto, Korean with or without Hanja, or English per call; and the invisible text layer it adds (a font without shapes, so none of the computer's is needed) |
+| `crypto/revocation.rs`, `revoke.rs` | OCSP and revocation lists: reading, checking and (for the tests) making them; which evidence counts for each certificate of a signature, what is still to be asked (`needs`, fetched by the host), and the validation data put into the file |
 | `compare.rs` | Word-by-word comparison of two documents, and a page's text laid out in rows and columns (for spreadsheets) |
 | `optimize.rs` | Smaller files: pictures re-encoded and downsampled, streams compressed, duplicates merged; the archival (PDF/A-2B style) metadata and output intent |
 | `annot.rs` | Annotations read as JSON and written as real annotation dictionaries with appearance streams |
@@ -162,6 +164,19 @@ omnicore adds `pdf.toXlsx` and `pdf.toPptx`: they read with pdfcore (`pdf.tables
 ## docscore-wasm (crates/docscore-wasm)
 
 It exposes `omnicore::call_json` to the browser through a small ABI: `dc_alloc`, `dc_call`, `dc_result_len` and `dc_free`, with JSON in and JSON out. So all four cores are in one module, `public/docscore.wasm`. zip and cfb pull in `getrandom` and `web-time` built for wasm-bindgen, which leaves placeholder imports in the module. `src/platform/core.js` satisfies them with stubs (`stubImports`), so no JavaScript glue is generated. sheetcore reads `.xls` with its own small reader there, because calamine would pull in more of that glue.
+
+## spellcore (crates/spellcore)
+
+Spelling for every editor, stateless apart from the dictionaries it holds. `spell.load {lang, aff, dic}` takes a dictionary (gzip, base64), `spell.loaded` says which are in, `spell.check {texts, user, ignore, langs, skipUpper}` answers `[[{at, len, word, kind, write?}]]` (places in UTF-16 units), `spell.suggest {word, user}` gives corrections.
+
+- English uses the `spellbook` crate. Korean has its own engine (`ko.rs`): the stems and the endings of the dictionary in compact tables over jamo (about 39 MB for both languages), so a word is right when a stem and allowed endings make it.
+- `rules.rs` holds the mistakes that a dictionary cannot see or explains better: 되/돼, 안/않, 할께, 몇일, spacing around 수, 것 and the like, and words judged with their neighbours. Each says why (`kind`, the texts `spelling.why.*`).
+- `tests/rates.rs` measures the rates over word lists in `tests/data` (wrong and right words in both languages, words that were not looked at while writing the rules, and the user's guides as running text) and fails when they get worse.
+- `src/ui/spell.js` loads the dictionaries from `public/spell` when they are first needed, marks mistakes with the highlight registry (nothing is written into the document) and gathers what the dialog (`src/ui/spellwindow.js`) goes through. `src/spelling.js` knows the texts of each kind of document and how a correction is written back. Where the engine has no highlight registry, or the setting says so, the system's checker marks the text instead.
+
+## speechcore and speech-wasm (crates/speechcore, crates/speech-wasm)
+
+Dictation's recogniser: an encoder-decoder speech model (the file format and weights of openly published MIT-licensed models, quantized) run by own code. `model.rs` reads the weights, makes the spectrogram and runs the layers, `session.rs` cuts the sound into phrases at the pauses, `math.rs` holds the matrix products (gemm with threads natively, an own SIMD kernel in WebAssembly), `text.rs` turns spoken punctuation and line commands into characters. `speech-wasm` wraps it for a worker as `public/speech.wasm`. The models are not shipped: `src/extras/packs.js` lists address, size, SHA-256 and licence, and downloads one when the user agrees (desktop: `src-tauri/src/packs.rs`, into the app's local data; browser: IndexedDB).
 
 ## collab (crates/collab)
 
@@ -204,6 +219,11 @@ How the windows work:
 
   In the word processor, `edit(label, fn)` wraps every change. It saves the selection, runs the change, then records an undo step.
 - **wordtools.js** adds the word processor's further tools to the command table (`wordTools(ctx)` returns `{commands, menus, api}`): mail merge (the data lives in `model.mailMerge`; the preview asks docscore's `mergeValues` for each field's text), passwords and restricted editing (`api.blocks(label)` refuses an `edit()` that the protection does not allow), compare and combine, the inspector, accessibility and readability reports, the date and time, objects, signature lines, QR and bar codes, charts (drawn by `office/chart.js`), diagrams (the presentation editor's layouts drawn by `slide/slidemore.js`), the drawing canvas (`ui/wordwindows.js`), charts, diagrams and drawings kept editable (`data-graphic` and `data-graphic-data` on the picture; Edit chart, diagram or drawing or a double click opens their dialog filled in; a chart or diagram read from a file without its picture is drawn when the document is shown), linked text boxes (`data-name` / `data-next`, the text flowed after each change and when the document is shown), merge to PDF without a print window (desktop: the print view's pages written by the host; browser: `htmlPages` lays the merged HTML out in a hidden frame, cuts it into pages between lines, draws each with SVG `foreignObject` and `pdf.fromImages` makes the PDF), the table of authorities (`ta:` fields), advanced find and go to, the outline view, split and side-by-side views, read mode, the immersive reader, the zoom dialog, the styles gallery, document themes, versions (kept at each save in IndexedDB) and recovery (unsaved documents kept every minute). `wordtools.css` holds their styles.
+- **wordplus.js** adds the writing tools the same way (`wordPlus(ctx)` returns `{commands, menus, api}`); its texts are `i18n/*-plus.js`, its icons `icons-plus.js`, its styles `wordplus.css`, its checks `test/checks-wordplus.js`. What it puts in the text is plain markup the core reads and writes (docscore `effects.rs`): `.ruby[data-ruby]`, `.enclose[data-enclose]`, `[data-fx]` (outline, shadow, glow), `.ctl[data-ctl]` (form fields), and `img[data-graphic]` for decorative text and ink. The parts:
+  - `ui/wordart.js` draws decorative text from its data (28 warps) and `ui/ink.js` is the stroke engine; the spreadsheet and the presentation editor use both. `ui/wordartwindow.js` and `ui/pluswindows.js` are the dialogs.
+  - `domain/hanja.js`, `domain/thesaurus.js` read the word lists in `public/lexicon` (made by `scripts/lexicon.py`; sources and licences in `public/lexicon/NOTICE.txt`) when first used. `texthost.js` gives Hanja conversion the text of a spreadsheet's cells or a presentation's text boxes. `domain/quickparts.js` keeps quick parts in local storage, `domain/covers.js` draws the cover pages.
+  - `editor/controls.js` is how form fields behave, `editor/pagemodes.js` the modes that lay a surface over the pages (draw table, eraser, ink), `editor/tabledraw.js` the table work behind it.
+  - `editor/papers.js` lays out manuscript paper (each letter in its box, by screen-only `[data-ms]` spans that `cleanHtml` drops) and vertical writing (CSS columns, one a page). `editor/paged.js` cuts such a document into one element a page for printing; the core's `pagestyle.rs` writes the boxes and logical margins of the exported HTML. `editor/pdfplus.js` writes all of this into the PDFs made in the page (`pdfpages.js`).
 - **editor/docview.js** draws one open document:
   - The paper sheets sit behind a single contenteditable flow (the body, then the notes).
   - A block that would cross a page's bottom margin is pushed to the next page. The push is a margin rule in a style sheet of its own, so it never reaches the saved HTML.
@@ -240,6 +260,9 @@ How the windows work:
 | `sheetui.js` | The commands (`sh.*`), menus, toolbars, panels and dialogs. It turns each command into ops for the core |
 | `refs.js` | A1 references: column letters, cell and range names, for what the page shows and selects (formulas are parsed by the core) |
 | `tables.js` | Formatted tables and slicers: their commands, the Table Design tab, the style gallery, how tables are painted under the cells (bands, header and total rows, filter buttons) and the slicer objects (item buttons, multi-select, clear) |
+| `shapes.js` | Shapes on a sheet: the commands `sh.*` for shapes, text boxes, lines, connectors, diagrams, icons, equations, ink, decorative text and pictures. They are the presentation editor's own (`slide/slideui.js`, through a proxy of the app object) under the sheet's names, plus what only a sheet has: how an object sits on the cells, text linked to a cell, snapping to cells, pictures in cells |
+| `shapelayer.js` | The layer over the cells that holds the shapes: a slide editor whose slide is the sheet. Its changes go to the core as `shapes` and `image` ops, so undo is the workbook's |
+| `printobjects.js` | What lies over the cells, as HTML for `sheet.printHtml` |
 | `cellimage.js` | Pictures in cells (IMAGE): each source loaded once and cached, the sheets repainted when it arrives, drawn fit, filled, at natural size or at a given size |
 | `chx.js` | Chart elements and the extra chart kinds: the kind gallery and icons, series options (type, secondary axis, colour, markers, smoothing — mixed types make a combo chart), trendlines, error bars, data labels, axes, chart options (fills, bins, quartiles, waterfall totals), pivot charts, the chart's context menu and the Chart elements section of the Object panel |
 | `analysis.js` | Data analysis: the Solver dialog (constraint rows) and its results, the Data → Analysis tools' forms, Flash Fill (Ctrl+E, and a hint after typing next to data), Fill Series, custom lists (kept in the page's storage, sent to the core, offered in Sort), the advanced filter, Consolidate, and the Solver part of the Analysis panel |
@@ -269,6 +292,10 @@ The desktop host's `webfetch.rs` (`fetch_web_page`) reads a web page for the web
 | `slideeditor.js` | One slide on a stage, with elements that can be selected, moved, resized, rotated and typed into. It owns the `Pres` JSON and its undo |
 | `slideui.js` | The commands (`sl.*`), menus, toolbars, panels and dialogs: layouts, themes, transitions, animations, shapes, charts |
 | `slidemore.js` | More `sl.*` commands and their panels: diagrams and the text pane, the master view, sections, comments, sound and video, action buttons, zooms, motion paths and the animation pane, the presenter view, rehearsed timings, set up show, pictures and video of the slides, handouts, header and footer, equations, icons, table styles, the chart data sheet, photo albums, reused slides, the sorter and outline views, grid and guides. A command run with `{ values }` takes them instead of opening its dialog or menu |
+| `connect.js` | Connectors: the points of a shape, routes, and how they follow the shapes they join |
+| `crop.js`, `clip.js`, `vtt.js` | Cropping on the slide; playing the kept part of a clip with its captions; WebVTT and SRT |
+| `drawing.js` | The commands for connectors, ink, decorative text, text effects, pictures, the animation painter, captions and trimming (also used on sheets) |
+| `showtools.js` | The slide show's pointer, laser, pen, highlighter, eraser, zoom, and touch and pen input |
 | `render.js` | Slides to HTML. The editor, the thumbnails, the slide show and printing all draw a slide with it, so they look the same. Shapes use the paths from `slide.shapes` |
 | `slideshow.js` | The slide show: full screen, transitions (morph moves matching shapes) and click animations with motion paths, keys to go on, back, to a slide, black or white; links and zooms jump; clips play; the presenter view (timer, next slide, notes), rehearsal and timed advance |
 

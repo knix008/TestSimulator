@@ -28,7 +28,7 @@ fn is_volatile(e: &Expr) -> bool {
     let mut v = false;
     e.walk(&mut |x| {
         if let Expr::Func(n, _) = x {
-            if VOLATILE.contains(&n.as_str()) {
+            if VOLATILE.contains(&n.as_str()) || crate::udf::is_volatile(n) {
                 v = true;
             }
         }

@@ -48,16 +48,23 @@ pub fn call_free(m: &str, args: &Json) -> Result<Json, String> {
     }
 }
 
-/// xlsx with the linked pictures the page drew (`cameraPictures`: [{ sheet, id, src }]),
-/// written as pictures named "LinkedPicture <source>" so the link reads back.
-pub fn xlsx_with_cameras(wb: &Workbook, args: &Json) -> Result<Vec<u8>, String> {
-    let pics: Vec<(usize, String, String)> = args
-        .get("cameraPictures")
+/// What the pictures that stand for linked pictures are called, before the range: so the link reads back.
+pub const LINKED_PICTURE: &str = "LinkedPicture ";
+
+/// The pictures the page drew of the linked ranges (`cameraPictures`: [{ sheet, id, src }]).
+pub fn camera_pictures(args: &Json) -> Vec<(usize, String, String)> {
+    args.get("cameraPictures")
         .and_then(Json::as_array)
         .map(|a| a.iter().filter_map(|p| Some((p.get("sheet")?.as_u64()? as usize, p.get("id")?.as_str()?.to_string(), p.get("src")?.as_str()?.to_string()))).collect())
-        .unwrap_or_default();
+        .unwrap_or_default()
+}
+
+/// A copy of the workbook where those pictures are ordinary pictures called "LinkedPicture <source>" (None: there
+/// are none).
+fn with_camera_pictures(wb: &Workbook, args: &Json) -> Option<Workbook> {
+    let pics = camera_pictures(args);
     if pics.is_empty() || wb.doc.sheets.iter().all(|s| s.misc.cameras.is_empty()) {
-        return crate::io::xlsx::write(wb);
+        return None;
     }
     let mut doc = wb.doc.clone();
     for (si, id, src) in pics {
@@ -66,8 +73,37 @@ pub fn xlsx_with_cameras(wb: &Workbook, args: &Json) -> Result<Vec<u8>, String> 
         if let Some(a) = &cam.alt {
             extra.insert("alt".into(), json!(a));
         }
-        doc.sheet_mut(si).images.push(crate::model::Image { id: format!("LinkedPicture {}", cam.source), x: cam.x, y: cam.y, w: cam.w, h: cam.h, src, extra });
+        doc.sheet_mut(si).images.push(crate::model::Image { id: format!("{LINKED_PICTURE}{}", cam.source), x: cam.x, y: cam.y, w: cam.w, h: cam.h, src, extra });
     }
-    let tmp = Workbook::from_doc(doc, wb.styles.clone(), &wb.lang);
-    crate::io::xlsx::write(&tmp)
+    Some(Workbook::from_doc(doc, wb.styles.clone(), &wb.lang))
+}
+
+/// xlsx with the linked pictures the page drew.
+pub fn xlsx_with_cameras(wb: &Workbook, args: &Json) -> Result<Vec<u8>, String> {
+    crate::io::xlsx::write(with_camera_pictures(wb, args).as_ref().unwrap_or(wb))
+}
+
+/// ods with the linked pictures the page drew.
+pub fn ods_with_cameras(wb: &Workbook, args: &Json) -> Result<Vec<u8>, String> {
+    crate::io::ods::write(with_camera_pictures(wb, args).as_ref().unwrap_or(wb))
+}
+
+/// Pictures read from a file that stand for linked pictures: those the sheet has (by its own description) are
+/// dropped, the others become linked pictures again.
+pub(crate) fn settle_cameras(sheet: &mut Sheet) {
+    let known = sheet.misc.cameras.len();
+    for im in std::mem::take(&mut sheet.images) {
+        let text = |k: &str| im.extra.get(k).and_then(Json::as_str).map(String::from);
+        let source = text("name").into_iter().chain([im.id.clone()]).find_map(|n| n.strip_prefix(LINKED_PICTURE).map(String::from));
+        let Some(source) = source else {
+            sheet.images.push(im);
+            continue;
+        };
+        if sheet.misc.cameras[..known].iter().any(|c| c.source == source) {
+            continue;
+        }
+        let taken: Vec<String> = sheet.misc.cameras.iter().map(|c| c.id.clone()).collect();
+        let refs: Vec<&str> = taken.iter().map(|s| s.as_str()).collect();
+        sheet.misc.cameras.push(Camera { id: new_id("m", &refs), source, x: im.x, y: im.y, w: im.w, h: im.h, alt: text("alt") });
+    }
 }

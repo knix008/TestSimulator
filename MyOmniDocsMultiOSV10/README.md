@@ -106,7 +106,7 @@ It edits page by page, like a desktop word processor, and starts documents from 
 - **Forms:** fill in text fields, check boxes, radio buttons, drop-down and list boxes; clear or flatten the form. Design forms: draw text fields, check boxes, radio buttons, drop-down lists, list boxes and signature fields, and set their properties.
 - **Signing:** put a drawn or typed signature on the page; sign digitally with a certificate you create (self-signed, kept in the app with a password) or import (`.p12`, `.pfx`), in a box you draw or in a signature field; check every signature in the Signatures panel (unchanged, changed after signing, or broken; who signed and when; trusted or not). Trust comes from your list of trusted certificates (added from `.cer`/`.crt`/`.pem` files, a signed PDF or a checked signature) and, in the desktop app, the operating system's trusted root certificates. Signing embeds the certificate chain for long-term checking and, in the desktop app, can add an RFC 3161 time stamp from a server you enter (off by default); time stamps in signatures are checked.
 - **Pages:** insert blank pages, pages from another PDF or pictures; duplicate, delete, rotate, move and crop; add a watermark, page numbers, headers and footers or Bates numbers.
-- **Tools:** text recognition (OCR) that makes scanned pages searchable, in Korean and English (automatic or chosen), comparing two PDFs (differences listed and marked on the page), reducing the file size, merge PDFs, split a PDF, extract pages, document properties. **New PDF** makes one from pictures.
+- **Tools:** text recognition (OCR) that makes scanned pages searchable, in Korean (Hangul and Hanja) and English (automatic or chosen), comparing two PDFs (differences listed and marked on the page), reducing the file size, merge PDFs, split a PDF, extract pages, document properties. **New PDF** makes one from pictures.
 
 ### Everywhere
 
@@ -129,7 +129,7 @@ The user's guide is [USERSGUIDE.md](USERSGUIDE.md). The full text is [doc/UsersG
 - The platform's WebView:
   - Windows: WebView2. It comes with Windows 11.
   - macOS: WebKit. Nothing to install.
-  - Linux: `libwebkit2gtk-4.1-dev` and the other Tauri prerequisites.
+  - Linux: `libwebkit2gtk-4.1-dev` and the other Tauri prerequisites, and `libasound2-dev` (the microphone for dictation).
 - The browser tests, `shots` and `thumbs` need a headless Chromium-based browser installed.
 
 ## Commands
@@ -176,12 +176,14 @@ The same jobs as double-clickable scripts:
 | `crates/docscore` | The document model, every document importer and exporter (with HWP and HWPX), templates, the editor bridge |
 | `crates/sheetcore` | The workbook model, the formula engine, number formats, editing operations with undo, spreadsheet files ([API.md](crates/sheetcore/API.md)) |
 | `crates/slidecore` | The presentation model, presentation files, themes, layouts, templates, preset shape geometry ([API.md](crates/slidecore/API.md)) |
-| `crates/pdfcore` | PDF rendering, text, search, annotations, page editing, forms, signatures and trust, time stamps, font embedding and subsetting, PDF/A checks, encryption, text recognition (Latin and Korean), comparison, merge and split ([API.md](crates/pdfcore/API.md)) |
+| `crates/pdfcore` | PDF rendering, text, search, annotations, page editing, forms, signatures and trust, time stamps, font embedding and subsetting, PDF/A checks, encryption, text recognition (Latin, Hangul and Hanja), revocation checks, comparison, merge and split ([API.md](crates/pdfcore/API.md)) |
+| `crates/spellcore` | Spelling for every editor, Korean and English (dictionaries and their licences in `public/spell`) |
 | `crates/omnicore` | One `{method, args}` entry point that routes each call to the right core; macros and VBA projects in packages (`pkg.*`) |
+| `crates/speechcore`, `crates/speech-wasm` | Dictation: the speech recogniser, for the desktop app and (as `public/speech.wasm`) for the browser |
 | `crates/collab` | Co-editing: the text sequence that converges (word processor), the session's document copy and, with the `server` feature, the session server |
 | `crates/docscore-wasm` | omnicore for the browser (a JSON ABI) → `public/docscore.wasm` |
 | `src-tauri` | The desktop app: windows, files, fonts, printing, clipboard, window state; the co-editing host, AI requests, WebDAV, the credential store, versions, sharing |
-| `src/extras` | Macros (recorder, editor, sandbox), co-editing, the AI assistant, cloud drives, versions and sharing |
+| `src/extras` | Macros (recorder, editor, sandbox), co-editing, the AI assistant, dictation, files downloaded on demand, cloud drives, versions and sharing |
 | `src` | The interface (plain JavaScript modules, no bundler): `app.js` and the shell |
 | `src/editor` | The word processor: pages, formatting, tables, review, find, undo |
 | `src/sheet` | The spreadsheet editor and its commands |

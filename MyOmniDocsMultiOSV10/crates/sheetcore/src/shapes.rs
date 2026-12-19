@@ -48,6 +48,46 @@ fn r2(v: f64) -> f64 {
     (v * 100.0).round() / 100.0
 }
 
+/// Pictures in cells as pictures over them, for a format that has none in cells. None when there are none.
+pub fn float_cell_pictures(sheets: &[std::sync::Arc<Sheet>]) -> Option<Vec<std::sync::Arc<Sheet>>> {
+    use crate::value::{image_parts, Value};
+    let picture = |c: &crate::model::Cell| match &c.value {
+        Value::Str(t) if c.formula.is_none() => image_parts(t).filter(|p| p.src.starts_with("data:")),
+        _ => None,
+    };
+    if !sheets.iter().any(|s| s.cells.values().any(|c| picture(c).is_some())) {
+        return None;
+    }
+    let one = |s: &std::sync::Arc<Sheet>| {
+        let mut s = (**s).clone();
+        let grid = Grid::of(&s);
+        let found: Vec<_> = s.cells.iter().filter_map(|(at, c)| Some((*at, picture(c)?))).collect();
+        for ((r, c), p) in found {
+            let m = s.merges.iter().find(|m| m.r1 == r && m.c1 == c).copied();
+            let (r2, c2) = m.map_or((r, c), |m| (m.r2, m.c2));
+            let (x, y) = (grid.cols().start(c), grid.rows().start(r));
+            let (w, h) = (grid.cols().start(c2 + 1) - x, grid.rows().start(r2 + 1) - y);
+            // Fitted into the cell, in its middle.
+            let (w, h) = ((w - 2.0).max(1.0), (h - 2.0).max(1.0));
+            let size = crate::util::parse_data_url(&p.src).and_then(|(_, b)| slidecore::odp::image_size(&b)).filter(|s| p.sizing != 1 && s.0 > 0 && s.1 > 0);
+            let (iw, ih) = size.map_or((w, h), |(iw, ih)| {
+                let k = (w / iw as f64).min(h / ih as f64);
+                (iw as f64 * k, ih as f64 * k)
+            });
+            let mut extra = serde_json::Map::new();
+            extra.insert("alt".into(), json!(p.alt));
+            let n = s.images.len() + 1;
+            s.images.push(Image { id: format!("cell{n}"), src: p.src, x: self::r2(x + 1.0 + (w - iw) / 2.0), y: self::r2(y + 1.0 + (h - ih) / 2.0), w: self::r2(iw), h: self::r2(ih), extra });
+            if let Some(cell) = s.cells.get_mut(&(r, c)) {
+                cell.input.clear();
+                cell.value = Value::Empty;
+            }
+        }
+        std::sync::Arc::new(s)
+    };
+    Some(sheets.iter().map(one).collect())
+}
+
 // ───────────────────────── pictures as elements
 
 /// A picture of the sheet as an element (its adjustments are in `extra` under the element's names).

@@ -2,7 +2,9 @@
 //! while a test runs): an AI model server under /__fake/ai/ (the local model server's API and the
 //! common chat-completions API, both streaming) and a WebDAV drive under /__fake/dav/ (user "u",
 //! password "p", kept in memory). The answer of the AI server depends on the `[task:…]` marker the
-//! app writes into its system message, so each action gets an answer it can insert.
+//! app writes into its system message, so each action gets an answer it can insert. Under /__fake/keep/
+//! a check puts bytes of its own (POST set/<name>) that any request to get/<name> is answered with:
+//! a file to download, a certificate authority's answer.
 use std::collections::BTreeMap;
 use std::sync::Mutex;
 
@@ -27,7 +29,24 @@ pub fn handle(method: &str, path: &str, headers: &[(String, String)], body: &[u8
         let rest = path.strip_prefix("__fake/dav").unwrap_or("");
         return Some(dav(method, if rest.is_empty() { "/" } else { rest }, headers, body));
     }
-    None
+    path.strip_prefix("__fake/keep/").map(|rest| keep(method, rest, body))
+}
+
+/// Bytes a check left (`set/<name>`) and takes again (`get/<name>`, by any method).
+fn keep(method: &str, path: &str, body: &[u8]) -> Answer {
+    static KEPT: Mutex<BTreeMap<String, Vec<u8>>> = Mutex::new(BTreeMap::new());
+    let mut kept = KEPT.lock().unwrap_or_else(|p| p.into_inner());
+    let Some((what, name)) = path.split_once('/') else { return answer("404 Not Found", "text/plain", "missing") };
+    // A request that goes on after the name (an address with the question in it) gets the same answer.
+    let name = name.split('/').next().unwrap_or(name);
+    match what {
+        "set" if method == "POST" => {
+            kept.insert(name.into(), body.to_vec());
+            answer("200 OK", "text/plain", "kept")
+        }
+        "get" => kept.get(name).map_or_else(|| answer("404 Not Found", "text/plain", "missing"), |b| answer("200 OK", "application/octet-stream", b.clone())),
+        _ => answer("404 Not Found", "text/plain", "missing"),
+    }
 }
 
 // ───────────────────────── the AI model server
@@ -201,6 +220,13 @@ fn dav(method: &str, path: &str, headers: &[(String, String)], body: &[u8]) -> A
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn kept_bytes_come_back() {
+        assert!(handle("GET", "__fake/keep/get/a", &[], b"").unwrap().status.starts_with("404"));
+        assert!(handle("POST", "__fake/keep/set/a", &[], b"xyz").unwrap().status.starts_with("200"));
+        assert_eq!(handle("POST", "__fake/keep/get/a/more", &[], b"").unwrap().body, b"xyz");
+    }
 
     fn auth() -> Vec<(String, String)> {
         vec![("Authorization".into(), "Basic dTpw".into())]

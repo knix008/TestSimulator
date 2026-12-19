@@ -10,10 +10,13 @@ pub mod files;
 pub mod fonts;
 pub mod i18n;
 mod pdfhost;
+mod pkifetch;
 mod webfetch;
+pub mod packs;
 pub mod printing;
 pub mod secrets;
 pub mod share;
+pub mod speech;
 pub mod versions;
 pub mod window_state;
 
@@ -653,6 +656,7 @@ pub fn run() {
             focus_window,
             quit_app,
             webfetch::fetch_web_page,
+            pkifetch::pki_fetch,
             collab_host::collab_interfaces,
             collab_host::collab_start,
             collab_host::collab_status,
@@ -674,7 +678,19 @@ pub fn run() {
             versions::versions_list,
             versions::versions_add,
             versions::versions_read,
-            versions::versions_delete
+            versions::versions_delete,
+            packs::pack_list,
+            packs::pack_download,
+            packs::pack_cancel,
+            packs::pack_import,
+            packs::pack_verify,
+            packs::pack_delete,
+            speech::speech_devices,
+            speech::speech_start,
+            speech::speech_push,
+            speech::speech_finish,
+            speech::speech_stop,
+            speech::speech_release
         ])
         .build(tauri::generate_context!())
         .expect("error while building MyOmniDocs");

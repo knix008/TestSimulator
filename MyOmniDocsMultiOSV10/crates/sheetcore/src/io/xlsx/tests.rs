@@ -721,13 +721,13 @@ fn pivot_round_trip() {
         c: 0,
         rows: vec!["Region".into()],
         cols: vec!["Product".into()],
-        values: vec![PivotValue { field: "Sales".into(), func: "sum".into(), name: "Sum of Sales".into() }, PivotValue { field: "Sales".into(), func: "count".into(), name: "Count of Sales".into() }],
-        filters: vec![PivotFilter { field: "Year".into(), items: Some(vec!["2026".into()]) }, PivotFilter { field: "Region".into(), items: Some(vec!["East".into(), "West".into()]) }],
+        values: vec![PivotValue { field: "Sales".into(), func: "sum".into(), name: "Sum of Sales".into(), ..Default::default() }, PivotValue { field: "Sales".into(), func: "count".into(), name: "Count of Sales".into(), ..Default::default() }],
+        filters: vec![PivotFilter { field: "Year".into(), items: Some(vec!["2026".into()]), ..Default::default() }, PivotFilter { field: "Region".into(), items: Some(vec!["East".into(), "West".into()]), ..Default::default() }],
         row_totals: true,
         col_totals: false,
         subtotals: false,
         range: Some(Rect::new(0, 0, 8, 6)),
-        extra: Default::default(),
+        ..Default::default()
     };
     wb.doc.sheet_mut(1).pivots.push(p.clone());
     wb.doc.sheet_mut(1).cell_mut(2, 0).value = Value::Str("Region".into());

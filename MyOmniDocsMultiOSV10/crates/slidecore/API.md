@@ -39,7 +39,7 @@ theme slot too in `"scheme": "accent1"` so a theme change can recolour). Picture
 
 ```jsonc
 {
-  "id": "e3", "type": "text|shape|image|table|chart|line|group|diagram|media|math|zoom",
+  "id": "e3", "type": "text|shape|image|table|chart|line|group|diagram|media|math|zoom|ink|wordart",
   "x": 60, "y": 40, "w": 840, "h": 90, "rot": 0, "flipH": false, "flipV": false,
   "placeholder": "title|subtitle|body|footer|slideNumber|date|null",
   "name": "Title 1", "locked": false,
@@ -53,13 +53,17 @@ theme slot too in `"scheme": "accent1"` so a theme change can recolour). Picture
   "adj": { "adj": 16667 }?,   // preset adjust values when not the defaults
   "text": TextBody | null,    // text boxes, shapes and placeholders
   "src": "data:image/…", "crop": { "l", "t", "r", "b" }?,       // image (crop in fractions)
+  "bright": 0.2?, "contrast": -0.2?, "opacity": 0.5?, "alt": "…"?,   // image (−1..1, 0..1; with "shape": cut to it); alt: any element
   "table": { "rows": [[Cell]], "colWidths": [..], "rowHeights": [..], "firstRow": true, "bandRows": true, "style": "medium2-accent1" },
   "chart": { "kind": "column|bar|line|area|pie|doughnut|scatter|radar", "title", "categories": [..], "series": [{ "name", "values": [..], "color"? }], "legend": "right|bottom|none", "stacked": false },
   "arrow": { "head": "none|arrow|triangle|stealth|oval|diamond", "tail": "…" },   // line
+  "conn": { "start": { "id", "site" }?, "end": { "id", "site" }? }?,   // line: a connector, glued to connection sites of shapes
+  "ink": { "box": [x0, y0, x1, y1], "strokes": [{ "tool": "pen|highlighter", "color", "width", "points": [{ "x", "y", "p"? }] }] },   // ink
+  "art": { "text", "warp", "font", … },                         // wordart (src/ui/wordart.js normalizeArt)
   "children": [El],           // group (child coordinates are slide coordinates)
   "link": "https://…" | "#next|#prev|#first|#last|#end" | "#slide=<slide id>"?,   // the "#…" links jump inside the show
   "diagram": { "layout", "colors", "style", "nodes": [{ "text", "level": 0 }] },   // diagram: `children` are its laid-out shapes
-  "media": { "kind": "video|audio", "mime", "autoplay": false, "loop": false, "poster"?: "data:image/…" },  // media: `src` = the clip's data URL
+  "media": { "kind": "video|audio", "mime", "autoplay": false, "loop": false, "poster"?: "data:image/…", "trimStart"?: s, "trimEnd"?: s, "duration"?: s, "captions"?: [{ "label", "lang", "vtt" }] },  // media: `src` = the clip's data URL
   "math": { "latex", "mathml", "size": 28, "color"? },                             // math: an equation
   "zoom": "<slide id>",                                                             // zoom: a picture of that slide, a jump in the show
   "anim": [{ "kind": "entrance|emphasis|exit|path", "effect": "appear|fade|fly|wipe|zoom|float|split|bounce|spin|pulse|grow|path", "dir": "l|r|u|d", "trigger": "click|with|after", "delay": 0, "duration": 0.5, "byParagraph": false, "path"?: "M0 0 L240 0" }]

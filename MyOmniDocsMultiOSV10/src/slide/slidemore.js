@@ -5,6 +5,7 @@
 // A dialog command run with `{ values }` (the checks, scripts) takes them instead of asking.
 import { slideHtml, SLIDE_CSS, todayText, plainText, slideTitle, fitText, prepareShapes } from './render.js';
 import { runSlideshow } from './slideshow.js';
+import { trimPlayer } from './clip.js';
 import { newId, walk } from './slideeditor.js';
 import { section, row, select, toggle, num, actions, empty } from '../office/panel.js';
 import { bodyDialog, formRow, formRows, opt } from '../office/common.js';
@@ -102,7 +103,7 @@ export async function slidesVideo(pres, { seconds = 3, width = 1280, fps = 30 } 
   return new Blob(chunks, { type: 'video/webm' });
 }
 
-export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartDialog }) {
+export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartDialog, keepInk }) {
   const lang = () => getLanguage();
   const sel = () => ed()?.selected[0];
   const isDiagram = () => hasSel() && sel()?.type === 'diagram';
@@ -351,8 +352,11 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
     const e = ed();
     if (e.editing) e.finishEditing();
     await prepareShapes(e.pres);
-    const at = await runSlideshow(e.pres, e.index, { labels: labels(), presenter: true });
-    if (ed() === e) e.go(at);
+    let inks = null;
+    const at = await runSlideshow(e.pres, e.index, { labels: labels(), presenter: true, onInk: (m) => { inks = m; } });
+    if (ed() !== e) return;
+    e.go(at);
+    if (inks) await keepInk(e, inks);
   }
   async function rehearse() {
     const e = ed();
@@ -778,6 +782,7 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
       case 'mediaPlay': {
         const node = document.createElement(el?.media?.kind === 'audio' ? 'audio' : 'video');
         node.src = el?.src ?? '';
+        trimPlayer(node, el?.media);
         node.play?.()?.catch?.(() => {});
         setTimeout(() => node.pause?.(), 4000);
         return true;

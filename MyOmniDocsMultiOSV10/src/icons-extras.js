@@ -81,6 +81,23 @@ export const EXTRA_ICONS = {
   cloudFolderNew: '<path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M12 10.5v5M9.5 13h5"/>',
   cloudConflict: `${cloud}<path d="M12 10v3.5M12 15.6v.2"/>`,
 
+  // ── dictation and the files downloaded on demand
+  dictation: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M8.5 21h7"/>',
+  dictationStop: '<rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/>',
+  dictationMic: '<rect x="4" y="9" width="5" height="6" rx="1"/><path d="M9 9l5-4v14l-5-4"/><path d="M17 8l4 8M21 8l-4 8"/>',
+  dictationLanguage: '<rect x="9" y="3" width="6" height="11" rx="3"/><path d="M4 6h2M4 10h2M18 6h2M18 10h2M8 18c2.5 2 5.5 2 8 0"/>',
+  dictationFile: '<path d="M5 3h9l5 5v13H5z"/><path d="M14 3v5h5"/><path d="M8.5 14v2M11 12v6M13.5 13v4M16 14.5v1"/>',
+  dictationSettings: '<rect x="4" y="3" width="5" height="9" rx="2.5"/><path d="M2 10a4.5 4.5 0 0 0 9 0M6.5 14.5V18"/><circle cx="17" cy="16" r="2.5"/><path d="M17 11.5v2M17 18.5v2M12.5 16h2M19.5 16h2"/>',
+  packSpeechBase: '<path d="M6 10v4M10 7v10M14 9v6M18 11v2"/>',
+  packSpeechSmall: '<path d="M4 10v4M8 6v12M12 8v8M16 4v16M20 9v6"/>',
+  packSpeechLarge: '<path d="M3 11v2M6 8v8M9 4v16M12 9v6M15 5v14M18 7v10M21 10v4"/>',
+  packDownload: '<path d="M12 3v11M8 10l4 4 4-4"/><path d="M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/>',
+  packVerify: '<path d="M4 4h10M4 9h7M4 14h5"/><path d="M11 16l3.5 3.5L21 12"/>',
+
+  // ── checked signatures
+  pdfCheckAgain: '<path d="M5 12a7 7 0 0 1 12-4.9L19 9M19 4v5h-5M19 12a7 7 0 0 1-12 4.9L5 15M5 20v-5h5"/><path d="M9.5 12l2 2 3.5-3.5"/>',
+  pdfKeepValidation: '<path d="M5 3h9l5 5v5"/><path d="M5 3v18h6"/><path d="M14 3v5h5"/><circle cx="17" cy="16.5" r="2.5"/><path d="M15.5 18.5V22l1.5-1 1.5 1v-3.5"/>',
+
   // ── sharing
   shareLink: '<path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1 1"/><path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1-1"/>',
   shareEmail: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 7l9 6 9-6"/>',

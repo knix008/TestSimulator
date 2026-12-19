@@ -23,6 +23,9 @@ import { chartSvg, CHART_KINDS } from './office/chart.js';
 import { slidePng } from './slide/slidemore.js';
 import { setShapes, setShapeSource, shapeList, prepareShapes } from './slide/render.js';
 import { openPrint, printToPdfFile } from './ui/printwindow.js';
+import { documentPdf } from './editor/pdfpages.js';
+import { keepFont } from './editor/pdffonts.js';
+import { masterTools } from './mastertools.js';
 import { speak, blocksFrom } from './editor/readaloud.js';
 import { setSpec, specOf } from './editor/styles.js';
 
@@ -163,82 +166,6 @@ export async function chartPng(chart, width = 560, height = 340) {
 
 /** The chart kind the dialog lists for a chart's data (its kind and whether it is stacked). */
 const chartKindOf = (chart) => (chart?.stacked && !/Stacked$/.test(chart.kind ?? '') && ['column', 'bar', 'area'].includes(chart.kind) ? `${chart.kind}Stacked` : chart?.kind ?? 'column');
-
-/**
- * A document's HTML as PDF pages without printing (the browser has no print-to-file): laid out at the
- * printable width in a hidden frame, cut into pages between lines (and at page breaks), each page drawn
- * (SVG foreignObject on a canvas) on a sheet of paper. page: { width, height, margins: [t, r, b, l] } (mm).
- * → [{ data (PNG, base64), kind, width, height (pt) }] for pdf.fromImages.
- */
-export async function htmlPages(html, page, scale = 2) {
-  const MM = 96 / 25.4;
-  const [mt, mr, mb, ml] = page.margins;
-  const areaW = Math.max(50, Math.round((page.width - ml - mr) * MM));
-  const areaH = Math.max(50, Math.round((page.height - mt - mb) * MM));
-  const frame = document.createElement('iframe');
-  frame.setAttribute('aria-hidden', 'true');
-  frame.tabIndex = -1;
-  frame.style.cssText = `position:fixed;left:-20000px;top:0;width:${areaW}px;height:${areaH}px;border:0;visibility:hidden;`;
-  document.body.appendChild(frame);
-  try {
-    const d = frame.contentDocument;
-    d.open();
-    d.write(html.replace(/<\/head>/i, '<style>html, body { margin: 0 !important; padding: 0 !important; max-width: none !important; background: #fff; } hr.page-break { border: 0; margin: 0; height: 0; }</style></head>'));
-    d.close();
-    await Promise.all([...d.images].map((img) => (img.complete ? null : new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; }))));
-    await new Promise((resolve) => frame.contentWindow.requestAnimationFrame(() => setTimeout(resolve, 30)));
-    const body = d.body;
-    const total = Math.ceil(Math.max(body.scrollHeight, body.getBoundingClientRect().height, 1));
-    // Where a page may end: under a line of text or a block; where it must: at a page break.
-    const ends = new Set();
-    const range = d.createRange();
-    const walker = d.createTreeWalker(body, NodeFilter.SHOW_TEXT);
-    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
-      if (!node.textContent.trim()) continue;
-      range.selectNodeContents(node);
-      for (const r of range.getClientRects()) ends.add(Math.ceil(r.bottom));
-    }
-    for (const el of body.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li, tr, pre, img, table, hr, div')) ends.add(Math.ceil(el.getBoundingClientRect().bottom));
-    const sorted = [...ends].filter((y) => y > 0).sort((a, b) => a - b);
-    const forced = [...body.querySelectorAll('hr.page-break, .page-break')].map((el) => Math.floor(el.getBoundingClientRect().top)).sort((a, b) => a - b);
-    const cuts = [];
-    let top = 0;
-    while (top < total - 1 && cuts.length < 2000) {
-      const limit = top + areaH;
-      const brk = forced.find((y) => y > top + 1 && y <= limit);
-      let end;
-      if (brk !== undefined) end = brk;
-      else if (limit >= total) end = total;
-      else end = sorted.filter((y) => y > top + areaH * 0.25 && y <= limit).pop() ?? limit;
-      cuts.push([top, end]);
-      top = end;
-      // (After a page break the next page starts below it.)
-      if (brk !== undefined) top = Math.max(top, Math.ceil(body.querySelectorAll('hr.page-break, .page-break')[forced.indexOf(brk)]?.getBoundingClientRect().bottom ?? top));
-    }
-    const css = [...d.querySelectorAll('style')].map((s) => s.textContent).join('\n');
-    const markup = new XMLSerializer().serializeToString(body);
-    const pages = [];
-    for (const [y0, y1] of cuts) {
-      const h = Math.max(1, y1 - y0);
-      const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${areaW}" height="${h}"><foreignObject x="0" y="${-y0}" width="${areaW}" height="${total}"><div xmlns="http://www.w3.org/1999/xhtml"><style>${css.replace(/</g, '&lt;')}</style>${markup}</div></foreignObject></svg>`;
-      const img = new Image();
-      img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-      await img.decode();
-      const canvas = document.createElement('canvas');
-      canvas.width = Math.round(page.width * MM * scale);
-      canvas.height = Math.round(page.height * MM * scale);
-      const g = canvas.getContext('2d');
-      g.fillStyle = '#ffffff';
-      g.fillRect(0, 0, canvas.width, canvas.height);
-      g.scale(scale, scale);
-      g.drawImage(img, ml * MM, mt * MM, areaW, h);
-      pages.push({ data: canvas.toDataURL('image/png').split(',')[1], kind: 'png', width: (page.width * 72) / 25.4, height: (page.height * 72) / 25.4 });
-    }
-    return pages;
-  } finally {
-    frame.remove();
-  }
-}
 
 /** A small key-value store (IndexedDB) for versions and recovered documents. */
 function store(name) {
@@ -490,6 +417,8 @@ export function wordTools(ctx) {
     const full = new TextDecoder().decode(native.fromBase64(await core('export', { doc: model, format: 'html' })));
     const html = full.replace(/<\/head>/i, '<style data-print-doc>body { max-width: none !important; margin: 0 !important; padding: 0 !important; } hr.page-break { break-after: page; border: 0; margin: 0; }</style></head>');
     const pg = model.page ?? {};
+    const paged = await ctx.pagedContent?.(full, model, title);
+    if (paged) return paged;
     const page = { width: pg.width || 210, height: pg.height || 297, margins: [pg.marginTop ?? 25.4, pg.marginRight ?? 25.4, pg.marginBottom ?? 25.4, pg.marginLeft ?? 25.4] };
     return { kind: 'document', html, title, page };
   }
@@ -497,26 +426,35 @@ export function wordTools(ctx) {
   async function printModel(model, title, pdf = false) {
     return openPrint({ ...(await printContent(model, title)), pdf });
   }
+  /** No font of the computer can be read here: the user may give a font file (kept for the next PDF). */
+  async function choosePdfFont(chars) {
+    const yes = await confirmDialog({ title: t('cmd.mailFinishPdf'), message: t('merge.pdfFont', { chars: [...chars].slice(0, 12).join('') }), icon: 'pdfFont', yes: t('pdf.font.choose') });
+    if (yes !== 'yes') return false;
+    const [file] = await native.chooseFiles([{ name: 'TTF · OTF · TTC', extensions: ['ttf', 'otf', 'ttc'] }], { multiple: false });
+    if (!file) return false;
+    return keepFont(native.baseName(file.path ?? file.name ?? file.file?.name ?? 'font'), native.fromBase64(await native.readBase64(file)));
+  }
+
   /**
    * Finish → Merge to PDF: the merged letters written straight to a PDF file, no print window. On the
-   * desktop the print view's pages (as Share as PDF writes them); in the browser pages drawn here and
-   * put together by the PDF core. values { path } (desktop: where; asked otherwise), { bytesOnly }
+   * desktop the print view's pages (as Share as PDF writes them); in the browser the editor's own pages,
+   * their text written as text with its fonts embedded (editor/pdfpages.js). values { path } (desktop: where; asked otherwise), { bytesOnly }
    * (browser: give the bytes back, save nothing). → the path (desktop) or the PDF's bytes, null when cancelled.
    */
   async function mailFinishPdf(values = null) {
     const r = await mergedDocument();
     if (!r) return null;
     const name = `${stem(r.d.name) || 'merge'}.pdf`;
-    const content = await printContent(r.merged, name);
     if (native.desktop) {
+      const content = await printContent(r.merged, name);
       const path = values?.path ?? await native.chooseSavePdf(name);
       if (!path) return null;
       await printToPdfFile(content, path);
       ctx.notify('success', t('merge.pdfWritten', { name: native.baseName(path) }));
       return path;
     }
-    const pages = await htmlPages(content.html, content.page);
-    const bytes = native.fromBase64(await core('pdf.fromImages', { pages }));
+    const made = await ctx.busy(t('merge.pdfMaking'), () => documentPdf(r.merged, { core, settings: ctx.state.settings, name, refresh: (v) => ctx.updateTocs(v), ask: values?.bytesOnly ? null : choosePdfFont }));
+    const bytes = native.fromBase64(made.data);
     if (values?.bytesOnly) return bytes;
     const saved = await native.saveBytes(bytes, name, 'PDF', 'pdf');
     if (!saved) return null;
@@ -614,7 +552,7 @@ export function wordTools(ctx) {
     const mode = protection();
     if (!mode || mode === 'trackedChanges' || ['protect', 'test'].includes(label)) return false;
     if (mode === 'comments' && ['comment', 'comments'].includes(label)) return false;
-    if (mode === 'forms' && label === 'check') return false;
+    if (mode === 'forms' && ['check', 'control'].includes(label)) return false;
     ctx.notify('warning', t('protect.blocked'));
     return true;
   }
@@ -623,7 +561,7 @@ export function wordTools(ctx) {
     if (!d?.view) return;
     const mode = protection(d);
     const locked = ['readOnly', 'comments', 'forms'].includes(mode);
-    for (const el of [d.view.body, d.view.notes]) el.contentEditable = locked ? 'false' : 'true';
+    for (const el of [d.view.body, d.view.notes]) { el.contentEditable = locked ? 'false' : 'true'; ctx.plus?.().prepare(el, d); }
     if (d === doc()) {
       ctx.root.classList.toggle('doc-protected', Boolean(mode));
       if (mode === 'trackedChanges' && !ctx.state.settings.trackChanges) ctx.updateSettings({ trackChanges: true }, { quiet: true });
@@ -937,6 +875,9 @@ export function wordTools(ctx) {
     if (!kind) { ctx.notify('info', t('graphic.select')); return false; }
     if (kind === 'chart') return insertChart(values, img);
     if (kind === 'diagram') return smartArt(values, img);
+    if (kind === 'wordart') return ctx.plus().wordArt(values, img);
+    // (Ink on the page: drawn on with the pen.)
+    if (kind === 'drawing' && ctx.plus?.().inkOf(img)) return ctx.plus().modes.start('ink');
     if (kind === 'drawing') return drawingCanvas(values, img);
     return false;
   }
@@ -949,7 +890,7 @@ export function wordTools(ctx) {
       if (!g?.data) continue;
       img.dataset.drawing = '1';
       try {
-        img.src = g.kind === 'chart' ? await chartPng(g.data) : g.kind === 'diagram' ? await diagramPng(g.data) : '';
+        img.src = g.kind === 'chart' ? await chartPng(g.data) : g.kind === 'diagram' ? await diagramPng(g.data) : g.kind === 'wordart' ? ctx.plus?.().drawArt(img) ?? '' : '';
       } catch { /* left without a picture */ }
       delete img.dataset.drawing;
     }
@@ -1578,6 +1519,7 @@ export function wordTools(ctx) {
     if (d?.view) for (const hr of d.view.body.querySelectorAll('hr.column-break:not([data-label])')) hr.dataset.label = t('mark.columnBreak');
     if (mirror) drawMirror();
     if (outlineOn()) outlineIndents(d?.view);
+    master.hooks.activated(d);
     if (d?.view) {
       drawGraphics(d.view);
       if (chains(d.view).length) flowChains(d.view);
@@ -1590,10 +1532,14 @@ export function wordTools(ctx) {
 
   // ── the commands
 
+  // Master documents and their linked files (mastertools.js).
+  const master = masterTools(ctx);
+
   const D = { enabled: has };
   const dataOn = { enabled: hasData };
   const previewing = () => Boolean(doc()?.mergePreview);
   const commands = {
+    ...master.commands,
     // file
     exportDoc: C('cmd.exportDoc', 'docLegacy', () => ctx.saveDocument(doc(), { format: 'doc', copy: true }), { enabled: () => Boolean(ctx.view()) }),
     encryptDoc: C('cmd.encryptDoc', 'fileLock', () => encryptDoc(), { enabled: () => Boolean(ctx.view()), checked: () => Boolean(doc()?.password) }),
@@ -1662,6 +1608,7 @@ export function wordTools(ctx) {
   };
 
   const menus = {
+    master: master.menu,
     file: ['exportDoc'],
     protect: ['encryptDoc', 'restrictEditing', 'stopProtection', 'sep', 'inspectDoc', 'checkAccessibility'],
     history: ['versions', 'recoverDocs'],
@@ -1671,13 +1618,14 @@ export function wordTools(ctx) {
     textBoxes: ['linkTextBox', 'unlinkTextBox'],
     authorities: ['markCitation', 'tableOfAuthorities'],
     mailings: ['mailFromFile', 'mailTypeList', 'mailEditList', 'mailRemoveData', 'sep', 'mailInsertField', 'mailIfField', 'mailRecordField', 'mailNextRecordField', 'sep', 'mailPreview', 'mailFirst', 'mailPrev', 'mailNext', 'mailLast', 'sep', 'mailFinishDoc', 'mailFinishFiles', 'mailFinishPdf', 'mailFinishPrint', 'sep', 'envelopes', 'labels'],
-    review: ['compareDocs', 'combineDocs', 'sep', 'restrictEditing', 'stopProtection', 'sep', 'checkAccessibility', 'readability'],
+    review: ['compareDocs', 'combineDocs', 'sep', 'restrictEditing', 'stopProtection', 'fillMode', 'sep', 'checkAccessibility', 'readability'],
     format: ['stylesGallery', 'docTheme'],
     view: ['viewOutline', 'readMode', 'immersiveReader', 'sep', 'splitView', 'sideBySide', 'zoomDialog'],
     outline: ['outlinePromote', 'outlineDemote', 'outlineBody', 'outlineLevels'],
   };
 
   const api = {
+    master: master.api, masterHooks: master.hooks,
     mailFromFile, mailTypeList, mailEditList, mailInsertField, mailIfField, mailPreview, showRecord, mailFinishDoc, mailFinishFiles, mailFinishPdf, mailFinishPrint, mailRemoveData, envelopes, labels, refreshPreview, insertMergeCode,
     encryptDoc, openEncrypted, restrictEditing, stopProtection, applyProtection, blocks, compareDocs, inspectDoc, checkAccessibility, readability,
     columnBreak, dateTime, insertObject, openEmbedded, textFromFile, signatureLine, qrCode, barcode, insertChart, smartArt, drawingCanvas, editGraphic, drawGraphics, linkTextBox, unlinkTextBox, flowChains, markCitation, tableOfAuthorities, authoritiesHtml,

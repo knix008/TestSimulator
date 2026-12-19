@@ -1,8 +1,11 @@
 //! xlsx (the OOXML spreadsheet format): reading and writing.
 
 mod chartx;
+mod cellpics;
 mod drawing;
 mod features;
+mod pivot_read;
+mod pivot_write;
 mod read;
 mod tables;
 mod write;
@@ -11,6 +14,7 @@ mod write;
 mod tests;
 
 pub use read::read;
+pub(crate) use pivot_write::{plan as pivot_plan, own_json as pivot_own_json, sign as pivot_sign};
 pub use write::write;
 
 use crate::addr::Rect;
@@ -163,6 +167,9 @@ fn cell_text(sheet: &Sheet, r: u32, c: u32, styles: &crate::model::Styles) -> St
 
 /// Series of a chart from its data range.
 pub(crate) fn chart_series(sheet: &Sheet, chart: &Chart, styles: &crate::model::Styles) -> Vec<Series> {
+    if let Some(own) = crate::chartx::own_series(sheet, chart, styles) {
+        return own;
+    }
     let Some(rect) = Rect::parse(&chart.data) else { return Vec::new() };
     let headers = chart.headers;
     let rows = chart.series_in_rows;
@@ -247,4 +254,19 @@ pub(crate) fn abs_ref(sheet: &str, r: &Rect) -> String {
     } else {
         format!("{q}!{a}:{b}")
     }
+}
+
+/// What the definition of a pivot table says by itself, without the extension of this program.
+#[cfg(test)]
+pub(crate) fn plain_pivot(wb: &crate::Workbook, si: usize, pi: usize) -> Option<crate::model::Pivot> {
+    let (plan, caches) = pivot_write::plan(&wb.doc, &wb.styles, &|_, _| Vec::new());
+    let t = plan.iter().find(|t| (t.sheet, t.index) == (si, pi))?;
+    let c = &caches[t.cache - 1];
+    let mut codes = std::collections::HashMap::new();
+    let table = pivot_write::table_xml(c, &wb.doc.sheets[si].pivots[pi], t.cache, &t.name, false, &mut |f| {
+        let id = 200 + codes.len() as u32;
+        codes.insert(id, f.to_string());
+        id
+    });
+    pivot_read::read_with(&table, &pivot_write::cache_parts(c, &wb.doc, t.cache).0, 1, &|id| codes.get(&id).cloned())
 }

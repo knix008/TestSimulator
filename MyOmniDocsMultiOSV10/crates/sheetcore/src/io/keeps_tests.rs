@@ -13,6 +13,24 @@ fn wb_from(rows: &[&[&str]]) -> Workbook {
     wb
 }
 
+/// Pivot tables with every setting, and a timeline and a slicer on two of them.
+const PIVOTS: &str = r##"[
+        { "op": "addSheet", "at": 2 },
+        { "op": "pivot", "sheet": 2, "id": "", "pivot": { "name": "All", "source": "Sheet1!A1:D5", "r": 2, "c": 0, "rows": ["Region2", "Region"], "cols": ["Product"], "form": "outline", "subtotalsTop": true, "blankRows": true, "emptyText": "-", "errorText": "?", "valuesOnRows": true,
+            "values": [{ "field": "Sales", "func": "average", "name": "Mean", "numFmt": "0.0" }, { "field": "Sales", "showAs": "pctDiff", "baseField": "Region", "baseItem": "@previous" }, { "field": "Half" }],
+            "filters": [{ "field": "Region", "items": ["East", "West"] }],
+            "groups": [{ "name": "Region2", "field": "Region", "by": "items", "groups": [{ "name": "Both", "items": ["East", "West"] }] }, { "name": "Year", "field": "Year", "by": "number", "start": 2020.0, "end": 2030.0, "step": 5.0 }],
+            "calc": [{ "name": "Half", "formula": "=Sales/2" }, { "name": "Mix", "formula": "=Apple+Pear", "field": "Product" }],
+            "style": { "name": "PivotStyleMedium4", "rowHeaders": true, "colHeaders": true, "rowStripes": true, "colStripes": false },
+            "fields": [{ "field": "Region", "caption": "Where", "sort": "desc", "sortBy": 0, "top": { "n": 2.0, "kind": "items", "by": 0 } }, { "field": "Product", "label": { "op": "notContains", "a": "zz" } }, { "field": "Region2", "subtotals": ["max", "min"] }] } },
+        { "op": "pivot", "sheet": 2, "id": "", "pivot": { "name": "Days", "source": "Sheet1!F1:G4", "r": 2, "c": 9, "rows": ["When"], "values": [{ "field": "N" }], "filters": [] } },
+        { "op": "pivot", "sheet": 2, "id": "", "pivot": { "name": "Days too", "source": "Sheet1!F1:G4", "r": 2, "c": 14, "cols": ["When"], "values": [{ "field": "N", "func": "count" }], "filters": [], "form": "compact" } },
+        { "op": "slicer", "sheet": 2, "id": "s3", "slicer": { "id": "s3", "name": "N", "caption": "N", "pivot": "pivot3", "more": ["pivot4"], "field": "N", "x": 700, "y": 200, "w": 150, "h": 130, "columns": 1, "style": "SlicerStyleLight1" } },
+        { "op": "slicerSelect", "sheet": 2, "id": "s3", "items": ["1", "2"] },
+        { "op": "slicer", "sheet": 2, "id": "t1", "slicer": { "id": "t1", "name": "Time", "caption": "When?", "pivot": "pivot3", "more": ["pivot4"], "field": "When", "timeline": { "level": "months" }, "x": 700, "y": 20, "w": 320, "h": 130, "columns": 1, "style": "TimeSlicerStyleLight2" } },
+        { "op": "slicerSelect", "sheet": 2, "id": "t1", "days": ["2026-01-01", "2026-06-30"] }
+    ]"##;
+
 /// A workbook with a formatted table, a pivot table, slicers on both, queries and the other extras.
 pub(crate) fn rich() -> Workbook {
     let mut wb = wb_from(&[
@@ -22,6 +40,10 @@ pub(crate) fn rich() -> Workbook {
         &["East", "Pear", "2026", "30"],
         &["West", "Apple", "2026", "40"],
     ]);
+    for (i, (d, n)) in [("When", "N"), ("2026-01-05", "1"), ("2026-03-09", "2"), ("2026-08-01", "3")].iter().enumerate() {
+        wb.set_input(0, i as u32, 5, d).unwrap();
+        wb.set_input(0, i as u32, 6, n).unwrap();
+    }
     let ops = json!([
         { "op": "tableCreate", "sheet": 0, "range": { "r1": 0, "c1": 0, "r2": 4, "c2": 3 }, "name": "Sales1", "headers": true },
         { "op": "addSheet", "at": 1 },
@@ -36,7 +58,8 @@ pub(crate) fn rich() -> Workbook {
         { "op": "thread", "sheet": 0, "id": "t1", "thread": { "id": "t1", "r": 2, "c": 1, "author": "Kim", "time": "2026-12-19T10:00:00", "text": "why?", "replies": [{ "id": "t2", "author": "Lee", "time": "2026-12-19T11:00:00", "text": "because" }] } },
         { "op": "control", "sheet": 0, "id": "k1", "control": { "id": "k1", "kind": "checkbox", "x": 10, "y": 200, "w": 90, "h": 22, "caption": "On", "link": "Sheet1!$F$1", "value": 1 } }
     ]);
-    for op in ops.as_array().unwrap() {
+    let pivots: Json = serde_json::from_str(PIVOTS).unwrap();
+    for op in ops.as_array().unwrap().iter().chain(pivots.as_array().unwrap()) {
         if let Err(e) = crate::ops::apply(&mut wb, std::slice::from_ref(op)) {
             panic!("{op}: {e}");
         }

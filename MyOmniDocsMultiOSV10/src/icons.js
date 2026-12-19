@@ -3,6 +3,9 @@
 // command has its own picture (test/icons.test.js checks that no two commands share one).
 import { DOC_ICONS } from './icons-doc.js';
 import { OFFICE_ICONS } from './icons-office.js';
+import { PLUS_ICONS } from './icons-plus.js';
+import { OBJECT_ICONS } from './icons-objects.js';
+import { DRAW_ICONS } from './icons-draw.js';
 import { EXTRA_ICONS } from './icons-extras.js';
 import { toneOf } from './icon-tones.js';
 
@@ -363,7 +366,7 @@ const base = {
 
 /** The icon for a moving background kind (`aurora` → `animAurora`). */
 export const animationIcon = (kind) => `anim${kind[0].toUpperCase()}${kind.slice(1)}`;
-const paths = { ...base, ...DOC_ICONS, ...OFFICE_ICONS, ...EXTRA_ICONS };
+const paths = { ...base, ...DOC_ICONS, ...OFFICE_ICONS, ...EXTRA_ICONS, ...PLUS_ICONS, ...OBJECT_ICONS, ...DRAW_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
 export const hasIcon = (name) => Object.hasOwn(paths, name);

@@ -8,8 +8,8 @@
 //! (l / I / 1, O / 0, S / 5 …, letter case from height, paired ticks into a double quote).
 //!
 //! The classifier is built at first use from glyphs of the standard fonts (sans, serif, mono; regular,
-//! bold, italic, bold italic) rendered by the PDF renderer, so no model file ships. Only Latin text
-//! is read: no CJK font is bundled, so Hangul and other scripts cannot be trained.
+//! bold, italic, bold italic) rendered by the PDF renderer, so no model file ships for it. Korean
+//! (Hangul and Hanja) is read by `ocr/hangul.rs` with a small model of its own.
 //!
 //! Everything here is single threaded and needs no file system, clock or OS randomness, so it also
 //! runs in a WebAssembly build.
@@ -27,13 +27,17 @@ use hayro::{PixmapSettings, RenderCache, RenderSettings};
 use std::sync::OnceLock;
 
 mod hangul;
+#[cfg(test)]
 mod ksx1001;
 
 /// Which script to read.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Lang {
-    /// Latin text, and Korean lines too when a font with Hangul is at hand.
+    /// Latin text and Korean lines, with Hangul and Hanja.
     Auto,
+    /// Korean with Hangul and Hanja.
+    Hanja,
+    /// Korean without Hanja.
     Korean,
     English,
 }
@@ -41,6 +45,7 @@ pub enum Lang {
 impl Lang {
     pub fn parse(s: &str) -> Lang {
         match s {
+            "hanja" => Lang::Hanja,
             "ko" | "korean" => Lang::Korean,
             "en" | "english" | "latin" => Lang::English,
             _ => Lang::Auto,
@@ -100,23 +105,21 @@ pub fn recognize(img: &Gray) -> Vec<Line> {
     }
     let clf = classifier();
     let page = analyse(img);
-    read_page(&page, clf, None, false)
+    read_page(&page, clf, None)
 }
 
-/// Recognise text in the given language. Korean needs a font with Hangul (installed, or added with
-/// `pdf.fontAdd`) from which the prototypes are made.
+/// Recognise text in the given language.
 pub fn recognize_lang(img: &Gray, lang: Lang) -> Result<Vec<Line>, String> {
     if img.w < 8 || img.h < 8 || img.px.len() < img.w * img.h {
         return Ok(Vec::new());
     }
     let ko = match lang {
         Lang::English => None,
-        Lang::Auto => hangul::model(),
-        Lang::Korean => Some(hangul::model().ok_or("reading Korean needs a font with Hangul")?),
+        _ => Some(Korean { model: hangul::model().ok_or("the Korean model cannot be read")?, hanja: lang != Lang::Korean, force: lang != Lang::Auto }),
     };
     let clf = classifier();
     let page = analyse(img);
-    Ok(read_page(&page, clf, ko.as_deref(), lang == Lang::Korean))
+    Ok(read_page(&page, clf, ko))
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -1656,7 +1659,19 @@ struct LineWork {
     gaps: Vec<f32>,
 }
 
-fn read_page(page: &PageImage, clf: &Classifier, ko: Option<&hangul::Hangul>, force_ko: bool) -> Vec<Line> {
+/// How Korean is read.
+#[derive(Clone, Copy)]
+struct Korean {
+    model: &'static hangul::Model,
+    hanja: bool,
+    /// The page is said to be Korean: a line needs less to be read so.
+    force: bool,
+}
+
+/// The mean distance of characters above which a line is not taken for Korean.
+const NOT_KOREAN: f32 = 420.0;
+
+fn read_page(page: &PageImage, clf: &Classifier, ko: Option<Korean>) -> Vec<Line> {
     let comps = &page.comps;
     let mut blocks = Vec::new();
     xycut(comps, (0..comps.len()).collect(), page.hmed, &mut blocks, 0);
@@ -1738,7 +1753,7 @@ fn read_page(page: &PageImage, clf: &Classifier, ko: Option<&hangul::Hangul>, fo
             words.last_mut().unwrap().push(a);
         }
         let mut read: Vec<(String, f32, f32)> = Vec::new();
-        let kl = ko.map(|k| hangul::read_line(k, &l.atoms, comps)).filter(|k| k.hangul > 0 && k.hangul * 10 >= k.chars * if force_ko { 1 } else { 3 } && (force_ko || k.hangul_d < 12.0));
+        let kl = ko.and_then(|o| Some(hangul::read_line(o.model, &l.atoms, comps, o.hanja)).filter(|k| k.hangul > 0 && k.hangul * 10 >= k.chars * if o.force { 1 } else { 3 } && (o.force || k.hangul_d < NOT_KOREAN)));
         let words = if kl.is_some() { Vec::new() } else { words };
         for wa in words {
             let mut gl = read_word(&wa, comps, m, clf);

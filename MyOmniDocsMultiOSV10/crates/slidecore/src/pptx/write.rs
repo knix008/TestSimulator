@@ -164,7 +164,7 @@ fn conn_xml(el: &El) -> String {
 }
 
 /// Connection sites by our sides (top, left, bottom, right) for outlines with more than four sites.
-pub(super) fn side_sites(shape: &str) -> [u32; 4] {
+pub fn side_sites(shape: &str) -> [u32; 4] {
     match shape {
         "ellipse" | "flowChartConnector" => [0, 2, 4, 6],
         "triangle" | "flowChartExtract" => [0, 1, 3, 5],

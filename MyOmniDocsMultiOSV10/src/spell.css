@@ -1,0 +1,24 @@
+/* Spelling: the wavy line under mistakes and the Spelling dialog (ui/spellwindow.js). */
+::highlight(myomnidocs-spell) { text-decoration: underline wavy #e03131; text-decoration-thickness: 1px; text-underline-offset: 2px; text-decoration-skip-ink: none; }
+.spelling-dialog .popup-body { display: flex; }
+.spell-layout { display: grid; grid-template-columns: minmax(0, 1fr) 176px; gap: 14px; flex: 1; min-height: 0; }
+.spell-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }
+.spell-main p { margin: 0; }
+/* The rows on the left keep the step of the buttons on the right (28 px and 8 px between), so the two line up. */
+.spell-place, .spell-why, .spell-to { flex: none; box-sizing: border-box; height: 28px; }
+.spell-place { display: flex; align-items: center; gap: 6px; color: var(--muted); }
+.spell-place > span { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.spell-context { flex: none; box-sizing: border-box; height: 64px; overflow: auto; padding: 4px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--chart); line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; user-select: text; }
+.spell-context mark { background: none; color: #e03131; font-weight: 700; text-decoration: underline wavy #e03131; text-decoration-thickness: 1px; text-underline-offset: 3px; }
+.spell-why { display: flex; align-items: center; gap: 6px; font-size: 0.92em; color: var(--muted); }
+.spell-why .icon, .spell-place .icon, .spell-to .icon { width: 16px; height: 16px; flex: none; }
+.spell-to { display: grid; grid-template-columns: 16px auto minmax(0, 1fr); align-items: center; gap: 6px 8px; }
+.spell-to input { box-sizing: border-box; height: 28px; }
+.spell-list { flex: 1; min-height: 90px; overflow: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px; display: flex; flex-direction: column; gap: 1px; }
+.spell-list p { padding: 8px; }
+.spell-word { flex: none; text-align: left; padding: 5px 10px; border: 0; border-radius: 6px; background: none; color: inherit; font: inherit; cursor: pointer; }
+.spell-word:hover { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.spell-word.on { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+.spell-actions { display: flex; flex-direction: column; gap: 8px; }
+.spell-actions .button:last-child { margin-top: auto; }
+.spell-actions .button { box-sizing: border-box; height: 28px; width: 100%; justify-content: flex-start; }

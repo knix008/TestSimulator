@@ -1,0 +1,24 @@
+/* The word processor's table, picture and review tools (wordobjects.js). */
+
+/* ── the gallery of table styles */
+.objects-dialog .popup-body { display: flex; flex-direction: column; min-height: 0; }
+.tbl-gallery { display: grid; grid-template-rows: auto minmax(0, 1fr) auto; gap: 10px; flex: 1; min-height: 0; }
+.tbl-filters { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; }
+.tbl-parts { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+.tbl-filter, .tbl-part { display: flex; align-items: center; justify-content: center; gap: 5px; box-sizing: border-box; height: 30px; min-width: 0; padding: 0 4px; border: 1px solid var(--border); border-radius: 7px; background: var(--surface); color: var(--text); font: inherit; font-size: 12px; cursor: pointer; }
+.tbl-filter > i { width: 11px; height: 11px; border-radius: 3px; flex: none; }
+.tbl-filter > span, .tbl-part > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbl-part .icon { flex: none; width: 17px; height: 17px; }
+.tbl-filter.on, .tbl-part.on, .tbl-tile.on { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--surface)); }
+.tbl-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-auto-rows: 112px; gap: 8px; overflow: auto; align-content: start; padding: 2px; scrollbar-gutter: stable; }
+.tbl-tile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 7px; min-width: 0; box-sizing: border-box; padding: 8px; border: 1px solid var(--border); border-radius: 9px; background: var(--surface); color: var(--text); font: inherit; font-size: 11.5px; cursor: pointer; }
+.tbl-tile:hover, .tbl-filter:hover, .tbl-part:hover { border-color: var(--accent); }
+.tbl-tile > span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tbl-sample { display: table; border-collapse: collapse; width: 128px; background: #fff; color: #333; pointer-events: none; }
+.tbl-sample td { height: 13px; padding: 0 4px; line-height: 0; }
+.tbl-sample[data-borders="grid"] td { border: 1px solid #8c8c8c; }
+.tbl-sample[data-borders="horizontal"] td { border-bottom: 1px solid #8c8c8c; }
+.tbl-sample[data-borders="outer"] { border: 1px solid #8c8c8c; }
+.tbl-sample i { display: block; height: 2px; background: currentColor; opacity: 0.75; }
+.insp-look { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.insp-look .segment { padding: 3px 0; }

@@ -192,6 +192,7 @@ impl Workbook {
 
     /// Recalculates what depends on `changed` cells.
     pub fn recalc(&mut self, changed: &[Key]) {
+        let _book = crate::udf::enter(self.id);
         self.recalc_spills(changed);
         if self.refresh_filters() {
             // Rows hidden by a filter changed: subtotals must see the new set.
@@ -253,6 +254,7 @@ impl Workbook {
     }
 
     pub fn recalc_all(&mut self) {
+        let _book = crate::udf::enter(self.id);
         crate::tables::rebind(self);
         self.refresh_filters();
         self.recalc_all_inner();
@@ -302,6 +304,7 @@ impl Workbook {
 
     /// Evaluates a formula (with or without "=") on a sheet without storing it: (value, display).
     pub fn evaluate(&self, sheet: usize, text: &str) -> (Value, String) {
+        let _book = crate::udf::enter(self.id);
         let body = text.trim().strip_prefix('=').unwrap_or(text.trim());
         match formula::parse(body) {
             Ok(e) => {

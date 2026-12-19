@@ -262,6 +262,25 @@ impl Writer {
     }
 }
 
+/// The registered face with this PostScript name.
+pub(crate) fn named(ps_name: &str) -> Option<Arc<Face>> {
+    FACES.lock().ok()?.iter().find(|f| f.ps_name == ps_name).cloned()
+}
+
+/// The characters of `s` none of these registered faces has (each once).
+pub(crate) fn uncovered(faces: &[&str], s: &str) -> String {
+    let faces: Vec<Arc<Face>> = faces.iter().filter_map(|f| named(f)).collect();
+    let missing: BTreeSet<char> = s.chars().filter(|c| !c.is_whitespace() && !c.is_control() && !faces.iter().any(|f| f.gid(*c) != 0)).collect();
+    missing.into_iter().collect()
+}
+
+/// Embeds a face with exactly these glyphs; returns the font object.
+pub(crate) fn embed(m: &mut Model, face: &Face, need: &BTreeMap<u16, char>) -> u32 {
+    let font = new_embedded(m, face);
+    grow(m, font, face, need);
+    font
+}
+
 fn face_key(face: &Face) -> String {
     format!("{}|{}|{}", face.ps_name, face.weight, face.italic as u8)
 }
@@ -410,7 +429,7 @@ fn grow(m: &mut Model, font: u32, face: &Face, need: &BTreeMap<u16, char>) {
     }
 }
 
-fn to_unicode(map: &BTreeMap<u16, char>) -> String {
+pub(crate) fn to_unicode(map: &BTreeMap<u16, char>) -> String {
     let mut s = String::from(
         "/CIDInit /ProcSet findresource begin\n12 dict begin\nbegincmap\n/CIDSystemInfo << /Registry (Adobe) /Ordering (UCS) /Supplement 0 >> def\n/CMapName /Adobe-Identity-UCS def\n/CMapType 2 def\n1 begincodespacerange\n<0000> <FFFF>\nendcodespacerange\n",
     );

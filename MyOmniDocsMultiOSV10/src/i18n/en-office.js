@@ -376,7 +376,7 @@ export default {
   'pdf.pdfa.annotationAppearance': 'Annotations without an appearance', 'pdf.pdfa.deviceCmyk': 'CMYK colors without a color profile',
   'pdf.addFont': 'Add font…', 'pdf.font.needed': 'Writing characters such as "{chars}" into the PDF needs a font that has them. Choose a font file (.ttf, .otf, .ttc).',
   'pdf.font.choose': 'Choose font file', 'pdf.font.added': 'Font added: {name}', 'pdf.font.bad': 'This is not a TrueType or OpenType font that can be read.',
-  'pdf.ocr.lang': 'Language', 'pdf.ocr.auto': 'Automatic (Korean, English)', 'pdf.ocr.korean': 'Korean', 'pdf.ocr.english': 'English',
+  'pdf.ocr.lang': 'Language', 'pdf.ocr.auto': 'Automatic (Hangul, Hanja, English)', 'pdf.ocr.hanja': 'Korean (Hangul and Hanja)', 'pdf.ocr.korean': 'Korean (Hangul only)', 'pdf.ocr.english': 'English',
   'pdf.trustedCerts': 'Trusted certificates…', 'pdf.trust.none': 'No certificates in the trusted list', 'pdf.trust.issuer': 'Issued by {name}',
   'pdf.trust.add': 'Add from file', 'pdf.trust.added': 'Added {n} trusted certificates.', 'pdf.trust.noneFound': 'No certificates were found in the file.',
   'pdf.trust.note': 'Signatures made with these certificates, or with certificates they issued, are shown as trusted. Add them from certificate files (.cer, .crt, .pem) or from a signed PDF.',

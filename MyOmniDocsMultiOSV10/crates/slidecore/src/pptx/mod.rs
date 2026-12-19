@@ -10,7 +10,7 @@ mod write;
 
 pub use read::{read, DrawingReader};
 pub(crate) use dml::effect_parts;
-pub use write::{write, write_drawing, Drawing};
+pub use write::{side_sites, write, write_drawing, Drawing};
 
 /// Chart and diagram parts on their own (the word processor writes them into its documents too).
 pub mod parts {

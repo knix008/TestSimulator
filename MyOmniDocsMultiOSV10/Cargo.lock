@@ -3473,6 +3473,7 @@ dependencies = [
  "serde_json",
  "sheetcore",
  "slidecore",
+ "spellcore",
  "zip 2.6.1",
 ]
 
@@ -4880,6 +4881,27 @@ dependencies = [
 ]
 
 [[package]]
+name = "spellbook"
+version = "0.4.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0d204abcbdf8e88729306a8d0ca01a79d8a49969fe1f84696909d6dbc4321c1a"
+dependencies = [
+ "foldhash",
+ "hashbrown 0.17.2",
+]
+
+[[package]]
+name = "spellcore"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "flate2",
+ "serde",
+ "serde_json",
+ "spellbook",
+]
+
+[[package]]
 name = "spin"
 version = "0.9.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -5823,6 +5845,21 @@ dependencies = [
  "rust_decimal",
  "serde_json",
  "sha1",
+]
+
+[[package]]
+name = "vbahost"
+version = "1.0.0"
+dependencies = [
+ "base64 0.22.1",
+ "cfb 0.14.0",
+ "docscore",
+ "flate2",
+ "serde",
+ "serde_json",
+ "sheetcore",
+ "slidecore",
+ "vba",
 ]
 
 [[package]]

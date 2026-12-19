@@ -6,11 +6,16 @@
 import { drawInWindow, renderAlert, renderConfirm, renderForm } from './ui/dialog.js';
 import { renderAbout, renderSettings, renderShortcuts } from './ui/appdialogs.js';
 import { renderPrint } from './ui/printwindow.js';
+import { renderSpelling } from './ui/spellwindow.js';
+import { useSettings as spellSettings } from './ui/spell.js';
 import { renderSymbols } from './ui/symbolwindow.js';
 import { renderEquation } from './ui/equationwindow.js';
 import { renderTabs } from './ui/tabswindow.js';
 import { renderSources } from './ui/sourceswindow.js';
 import { renderDrawing } from './ui/wordwindows.js';
+import { renderWordArt, renderTextEffects } from './ui/wordartwindow.js';
+import { renderHanja, renderThesaurus, renderGallery, renderEnclose } from './ui/pluswindows.js';
+import { renderTableStyles } from './ui/tablewindows.js';
 import { renderMacroEditor } from './extras/macroeditor.js';
 import { renderCloudBrowser } from './extras/cloud.js';
 import { setLanguage } from './i18n.js';
@@ -81,9 +86,17 @@ async function main() {
     shortcuts: () => renderShortcuts(p),
     print: () => renderPrint(p),
     symbols: () => renderSymbols(),
+    spelling: () => { spellSettings(() => settings); return renderSpelling(p); },
     tabs: () => renderTabs(p),
     sources: () => renderSources(p),
     drawing: () => renderDrawing(p),
+    wordart: () => renderWordArt(p),
+    texteffects: () => renderTextEffects(p),
+    hanja: () => renderHanja(p),
+    thesaurus: () => renderThesaurus(p),
+    gallery: () => renderGallery(p),
+    enclose: () => renderEnclose(p),
+    tablestyles: () => renderTableStyles(p),
     // The extras: the macro editor (stays open) and the cloud drive's file browser.
     macroEditor: () => renderMacroEditor(p),
     cloud: () => renderCloudBrowser(p),

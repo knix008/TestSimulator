@@ -202,14 +202,9 @@ fn only_font(rpr: &str) -> &str {
     rpr.find("<w:rFonts").and_then(|a| rpr[a..].find("/>").map(|z| &rpr[a..a + z + 2])).unwrap_or("")
 }
 
-/// Enclosed or stacked letters: the one character that is them, or an EQ field (its instruction draws them).
+/// Enclosed or stacked letters: an EQ field (its instruction draws them).
 pub fn enclosed(m: &Marks, letters: &str, rpr: &str) -> String {
     let pr = if rpr.is_empty() { String::new() } else { format!("<w:rPr>{rpr}</w:rPr>") };
-    if !m.stack {
-        if let Some(c) = effects::unicode_enclosed(letters, &m.enclose) {
-            return format!(r#"<w:r>{pr}<w:t xml:space="preserve">{c}</w:t></w:r>"#);
-        }
-    }
     let mut items: Vec<String> = shape_sign(&m.enclose).map(|c| c.to_string()).into_iter().collect();
     if m.stack {
         items.extend(letters.chars().filter(|c| !c.is_whitespace()).map(|c| c.to_string()));
@@ -466,6 +461,8 @@ pub fn form_choice(ff: Node) -> String {
 
 /// Puts the control on the text read into `list` from `from` on; a control without text shows its prompt.
 pub fn apply_control(mut c: Control, list: &mut Vec<Inline>, from: usize, seen: &mut Vec<String>, marks: &Marks) {
+    close(list, from);
+    let from = from.min(list.len());
     let mut n = 1000 + seen.len();
     while c.id.is_empty() || seen.contains(&c.id) {
         n += 1;
@@ -475,6 +472,7 @@ pub fn apply_control(mut c: Control, list: &mut Vec<Inline>, from: usize, seen: 
     let run = |text: String, c: Control| Inline::Text(TextRun { text, marks: Marks { control: Some(Box::new(c)), ..marks.clone() } });
     let shown: String = list[from..].iter().filter_map(|i| if let Inline::Text(t) = i { Some(t.text.as_str()) } else { None }).collect();
     if c.kind == "checkbox" {
+        c.checked |= shown.contains(['☒', '☑', '✓', '✔']);
         list.truncate(from);
         list.push(run(effects::check_mark(c.checked).to_string(), c));
         return;
@@ -499,6 +497,23 @@ pub fn apply_control(mut c: Control, list: &mut Vec<Inline>, from: usize, seen: 
             }
             t.marks.control = Some(Box::new(c.clone()));
         }
+    }
+}
+
+/// A run of no text that text read next is not joined with: where a control or a ruby's word starts.
+fn fence() -> Inline {
+    Inline::Text(TextRun { text: String::new(), marks: Marks { spacing: 0.0001, ..Default::default() } })
+}
+
+/// Starts a range (a control, the word under a ruby): where it starts. `close` or `apply_control` ends it.
+pub fn open(list: &mut Vec<Inline>) -> usize {
+    list.push(fence());
+    list.len() - 1
+}
+
+pub fn close(list: &mut Vec<Inline>, from: usize) {
+    if list.get(from) == Some(&fence()) {
+        list.remove(from);
     }
 }
 
@@ -620,7 +635,6 @@ mod tests {
     #[test]
     fn eq_fields_read_back() {
         let m = Marks { enclose: "circle".into(), ..Default::default() };
-        assert!(enclosed(&m, "12", "").contains('⑫'));
         let xml = enclosed(&m, "주", "");
         assert!(xml.contains(r"eq \o\ac(○,주)"), "{xml}");
         assert_eq!(read_enclosed(r" eq \o\ac(○,주) "), Some(("circle".into(), false, "주".into())));

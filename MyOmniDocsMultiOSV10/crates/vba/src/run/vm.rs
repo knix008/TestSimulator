@@ -87,6 +87,10 @@ pub trait Host {
     fn put_global(&mut self, name: &str, args: Args, value: Value, set: bool) -> Run<()>;
     /// `name` is empty for the default member.
     fn call(&mut self, obj: &HostRef, name: &str, args: Args, access: Access) -> Run<Outcome>;
+    /// Whether a member is given an object as it is, although the statement has no `Set`.
+    fn takes_object(&self, _obj: &HostRef, _name: &str) -> bool {
+        false
+    }
     fn put(&mut self, obj: &HostRef, name: &str, args: Args, value: Value, set: bool) -> Run<()>;
     /// How many items For Each goes through.
     fn count(&mut self, obj: &HostRef) -> Run<usize>;
@@ -98,6 +102,22 @@ pub trait Host {
     /// A procedure started by `Outcome::Run` with a token ended: its result and its parameters.
     fn finished(&mut self, token: u64, result: Value, params: Vec<Value>) -> Run<Outcome>;
     fn events(&mut self) -> Vec<Event>;
+}
+
+/// Sets a member of a host object; where the member is an object itself (`x.TextRange = "a"`,
+/// `doc.Properties("Title") = "a"`), that object's default member takes the value.
+fn host_put(host: &mut dyn Host, h: &HostRef, name: &str, a: Args, v: Value, set: bool) -> Run<()> {
+    if set || name.is_empty() || matches!(v, Value::Object(_)) {
+        return host.put(h, name, a, v, set);
+    }
+    let e = match host.put(h, name, a.clone(), v.clone(), false) {
+        Err(e) if e.number == 438 => e,
+        r => return r,
+    };
+    match host.call(h, name, a, Access::Get) {
+        Ok(Outcome::Done(Value::Object(Some(Obj::Host(inner))))) => host.put(&inner, "", Args::default(), v, false).map_err(|_| e),
+        _ => Err(e),
+    }
 }
 
 /// Something that can be assigned to.
@@ -380,6 +400,12 @@ impl Machine {
         self.err = ErrState::default();
         self.fatal = None;
         self.prints.clear();
+        // The documents' modules hear events from the start.
+        for m in 0..self.program.modules.len() {
+            if self.program.modules[m].kind == ModuleKind::Document {
+                let _ = self.owner(host, m);
+            }
+        }
         let Some((m, p)) = self.find(name) else {
             if let Some(e) = self.program.modules.iter().find_map(|m| m.error.clone()) {
                 return Err(compile_failure(&e, ""));
@@ -520,6 +546,20 @@ impl Machine {
             Value::Object(Some(o)) => o.builtin_call("", Args::default()),
             Value::Object(None) => Err(RtError::new(91)),
             v => Ok(v),
+        }
+    }
+
+    /// Whether the value on the stack (`down` from the top) goes to a host's member that takes an
+    /// object without `Set` (a chart series' Values).
+    fn object_wanted(&self, host: &dyn Host, down: usize, name: &str) -> bool {
+        let Some(at) = self.stack.len().checked_sub(down + 1) else { return false };
+        let held = |i: &Item| match i {
+            Item::V(v) => Some(v.clone()),
+            Item::P(p) => read(p).ok(),
+        };
+        match (self.stack.get(at).and_then(held), self.stack.get(at + 1).and_then(held)) {
+            (Some(Value::Object(Some(Obj::Host(_)))), Some(Value::Object(Some(Obj::Host(h))))) => host.takes_object(&h, name),
+            _ => false,
         }
     }
 
@@ -920,7 +960,7 @@ impl Machine {
                 match &i.host {
                     Some(h) => {
                         let a = self.values(args, &names)?;
-                        host.put(h, name, a, v, set)?;
+                        host_put(host, h, name, a, v, set)?;
                         self.after_put(host)
                     }
                     None => Err(RtError::no_member(&m.name, name)),
@@ -928,7 +968,7 @@ impl Machine {
             }
             Obj::Host(h) => {
                 let a = self.values(args, &names)?;
-                host.put(h, name, a, v, set)?;
+                host_put(host, h, name, a, v, set)?;
                 self.after_put(host)
             }
             Obj::Err => {
@@ -1372,7 +1412,7 @@ impl Machine {
                 return self.member(host, base, name, args, shape.names.clone(), access);
             }
             Op::PutMember(name, shape, set) => {
-                if !*set && !self.settle(host, shape.count as usize + 1)? {
+                if !*set && !self.object_wanted(host, shape.count as usize + 1, name) && !self.settle(host, shape.count as usize + 1)? {
                     return Ok(Flow::Next);
                 }
                 let args = self.pop_items(shape.count)?;
@@ -1459,6 +1499,7 @@ impl Machine {
             Op::Special(s, shape, params) => return self.special(host, *s, shape, params),
             Op::Blocked(what) => return Err(RtError::blocked(what)),
             Op::Native(what) => return Err(RtError::with(453, format!("{}: {what}", super::error::message(453)))),
+            Op::NoConstant(n) => return Err(RtError::say(5, &format!("The constant {n} is not known here."), &format!("여기서는 {n} 상수를 알 수 없습니다."))),
             Op::New(class) => {
                 let before = self.frames.len();
                 let v = self.create(host, class)?;

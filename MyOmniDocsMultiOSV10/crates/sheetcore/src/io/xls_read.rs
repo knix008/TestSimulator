@@ -1,6 +1,8 @@
 //! The BIFF8 (.xls) reader used on every platform: values, formulas (decoded from their tokens), styles, sheet
 //! layout (widths, heights, hidden lines, outline, frozen panes, zoom, gridlines, tab colour), merges, defined names,
-//! hyperlinks, conditional formats, data validation, the auto-filter, sheet and workbook protection, pictures and notes.
+//! hyperlinks, conditional formats, data validation, the auto-filter, sheet and workbook protection, pictures, shapes,
+//! form controls, notes (`objects`), charts, pivot tables
+//! and, from the stream `xls_extras` keeps, what the format has no records for.
 //! Files in older BIFF versions are left to the fallback readers.
 
 use super::xls_draw;
@@ -18,11 +20,11 @@ use std::sync::Arc;
 
 mod cf12;
 mod chart;
+mod objects;
+mod outline;
 mod pivot;
 
 type Rec<'a> = (usize, u16, &'a [u8]);
-/// A chart in a sheet: its place in px and its records.
-type ChartRecs<'a, 'r> = ([f64; 4], &'r [Rec<'a>]);
 
 /// The bound kind of a sheet that is one chart.
 const CHART_SHEET: u8 = 2;
@@ -235,9 +237,15 @@ pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
         let mut sheet = Sheet::new(name);
         sheet.hidden = *hidden;
         let part = start.map_or(&[][..], |s| &recs[s + 1..sheet_end(&recs, s)]);
-        for (at, recs) in read_sheet(part, &mut sheet, &fx, &mut st, &mut styles, &sst, shift, &blips) {
-            if let Some((tab, chart)) = chart::read(recs, &chart_cx) {
-                charts.push(ReadChart { home: Some(sheets.len()), at, tab, chart });
+        for c in read_sheet(part, &mut sheet, &fx, &mut st, &mut styles, &sst, shift, &blips) {
+            if let Some((tab, mut chart)) = chart::read(c.recs, &chart_cx) {
+                if !c.anchor.is_empty() {
+                    chart.extra.insert("anchor".into(), json!(c.anchor));
+                }
+                if !c.alt.is_empty() {
+                    chart.extra.insert("alt".into(), json!(c.alt));
+                }
+                charts.push(ReadChart { home: Some(sheets.len()), at: c.at, tab, chart });
             }
         }
         parts.push(part);
@@ -293,7 +301,7 @@ pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
     });
     let sheets = sheets.into_iter().map(Arc::new).collect();
     let mut doc = Doc { sheets, names, props: super::xls_props::read(bytes), active, protection };
-    pivot::read(bytes, &recs[..globals_end.min(recs.len())], &parts, &name_recs, &fx, &mut doc);
+    pivot::read(bytes, &recs[..globals_end.min(recs.len())], &parts, &name_recs, &fx, &formats, &mut doc);
     Ok(Loaded { doc, styles })
 }
 
@@ -519,7 +527,7 @@ fn read_sheet<'a, 'r>(
     sst: &[String],
     shift: f64,
     blips: &[xls_draw::Blip],
-) -> Vec<ChartRecs<'a, 'r>> {
+) -> Vec<objects::ChartAt<'a, 'r>> {
     let body: Vec<Rec> = {
         let mut out = Vec::new();
         let mut depth = 0;
@@ -820,7 +828,7 @@ fn read_sheet<'a, 'r>(
         sheet.protection = Some(p);
     }
     sheet.conditional = rules.finish();
-    xls_draw::read_sheet_objects(part, blips, sheet)
+    objects::read(part, &objects::ObjCx { fx, fonts: st.fonts, pal: st.pal, blips }, sheet)
 }
 
 fn ref8_at(d: &[u8], at: usize) -> Rect {
@@ -834,10 +842,10 @@ fn utf16_at(d: &[u8], at: usize, units: usize) -> String {
     String::from_utf16_lossy(&v)
 }
 
-fn link_record(sheet: &mut Sheet, d: &[u8]) {
-    let range = ref8_at(d, 0);
-    let flags = u32_at(d, 28);
-    let mut p = 32;
+/// Where a hyperlink object (its class id, version, flags and parts) leads.
+fn link_target(d: &[u8]) -> Option<String> {
+    let flags = u32_at(d, 20);
+    let mut p = 24;
     let counted = |p: &mut usize| -> String {
         let n = u32_at(d, *p) as usize;
         let s = utf16_at(d, *p + 4, n);
@@ -877,12 +885,17 @@ fn link_record(sheet: &mut Sheet, d: &[u8]) {
     if flags & 0x08 != 0 && p < d.len() {
         loc = counted(&mut p);
     }
-    let link = match (url.is_empty(), loc.is_empty()) {
-        (false, true) => url,
-        (false, false) => format!("{url}#{loc}"),
-        (true, false) => format!("#{loc}"),
-        (true, true) => return,
-    };
+    match (url.is_empty(), loc.is_empty()) {
+        (false, true) => Some(url),
+        (false, false) => Some(format!("{url}#{loc}")),
+        (true, false) => Some(format!("#{loc}")),
+        (true, true) => None,
+    }
+}
+
+fn link_record(sheet: &mut Sheet, d: &[u8]) {
+    let range = ref8_at(d, 0);
+    let Some(link) = link_target(d.get(8..).unwrap_or(&[])) else { return };
     for r in range.r1..=range.r2.min(range.r1 + 10_000) {
         for c in range.c1..=range.c2 {
             sheet.cell_mut(r, c).link = Some(link.clone());
@@ -1282,6 +1295,12 @@ fn decode(rgce: &[u8], rgcb: &[u8], base: (u32, u32), fx: &Fctx) -> Option<Strin
                 let s = chars_at(rgce, p + 2, cch, wide);
                 p += 2 + if wide { cch * 2 } else { cch };
                 st.push((format!("\"{}\"", s.replace('"', "\"\"")), ATOM));
+            }
+            0x18 if rgce.get(p) == Some(&0x1D) => {
+                // A name of a pivot table's formula: its place in the list that follows the formula.
+                let i = u16_at(rgce, p + 1);
+                p += 5;
+                st.push((format!("pvx_{i}_"), ATOM));
             }
             0x19 => {
                 let kind = *rgce.get(p)?;
