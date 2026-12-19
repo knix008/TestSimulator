@@ -8,6 +8,7 @@ import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
 import { annotSvg, SIZABLE } from './annotsvg.js';
 import { textSelection } from './pdfselect.js';
 import { frameSvg, gripAt, pullFrame, pressShape, shapeKey, dropShapes } from './pdfshapes.js';
+import { drawMedia } from './pdfmedia.js';
 
 export { annotSvg };
 /** Pages this far from the view keep their picture; farther ones give it back. */
@@ -430,6 +431,7 @@ export class PdfEditor {
     svg.setAttribute('width', p.width * s);
     svg.setAttribute('height', p.height * s);
     svg.setAttribute('viewBox', `0 0 ${p.width} ${p.height}`);
+    drawMedia(this, i);
     const found = this.found.filter((f) => f.page === i);
     svg.innerHTML = (this.annots.get(i) ?? []).filter(onPage).map((a) => annotSvg(a, a.id === this.selectedAnnot?.id)).join('')
       + found.map((f) => f.rects.map((r) => `<rect class="pdf-found ${this.found[this.foundIndex] === f ? 'current' : ''}" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}"/>`).join('')).join('')

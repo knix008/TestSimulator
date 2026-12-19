@@ -1,4 +1,4 @@
-//! Word (.docx / .dotx): WordprocessingML that Word, LibreOffice, Pages and Google Docs open.
+//! DOCX (.docx / .dotx): WordprocessingML that other word processors open.
 
 #[path = "docx_object.rs"]
 mod object;
@@ -358,11 +358,11 @@ fn core_xml(doc: &Document) -> String {
 }
 
 fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool) -> String {
-    // The separator notes are named only when their part exists: Word calls the file damaged otherwise.
+    // The separator notes are named only when their part exists: the DOCX layout calls the file damaged otherwise.
     let look = doc.look.x.notes.clone().unwrap_or_default();
     let footnote_pr = if footnotes { format!(r#"<w:footnotePr>{}{}<w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>"#, if look.foot_place == "end" { r#"<w:pos w:val="docEnd"/>"# } else { "" }, note_pr(&look.foot_format, look.foot_start, &look.foot_restart)) } else { String::new() };
     let endnote_pr = if endnotes { format!(r#"<w:endnotePr>{}<w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr>"#, note_pr(&look.end_format, look.end_start, "")) } else { String::new() };
-    // In the order of Word's schema (it refuses settings out of order).
+    // In the order of the DOCX layout's schema (it refuses settings out of order).
     format!(
         r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/>{}{}{}{}<w:defaultTabStop w:val="720"/>{}{}<w:characterSpacingControl w:val="doNotCompress"/>{footnote_pr}{endnote_pr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>{}</w:settings>"#,
         if doc.look.page_color.is_empty() && doc.look.x.picture.is_empty() { "" } else { "<w:displayBackgroundShape/>" },
@@ -693,7 +693,7 @@ impl Writer<'_> {
     }
 
     fn paragraph(&mut self, out: &mut String, part: &mut Part, p: &Paragraph, num_id: usize) {
-        // A drop cap is written as Word writes it: the letter in a framed paragraph of its own, then the rest.
+        // A drop cap is written as the DOCX layout writes it: the letter in a framed paragraph of its own, then the rest.
         if p.drop_cap > 0 {
             if let Some(Inline::Text(first)) = p.inlines.first() {
                 if let Some(letter) = first.text.chars().next() {
@@ -981,27 +981,27 @@ impl Writer<'_> {
                     out.push_str(&format!(r#"<w:fldSimple w:instr=" {} "><w:r><w:t>{}</w:t></w:r></w:fldSimple>"#, esc(instr), esc(&super::field_text(self.doc, field))));
                 }
                 Inline::Equation { tex, place } => {
-                    // A real Word equation; the exact TeX rides along in a comment for reading back.
+                    // A real DOCX equation; the exact TeX rides along in a comment for reading back.
                     use base64::Engine;
                     let keep = base64::engine::general_purpose::STANDARD.encode(tex.as_bytes());
                     // (And its script, letter size and colour, when it has them.)
                     let more = place.fx.as_ref().map(|f| base64::engine::general_purpose::STANDARD.encode(serde_json::to_string(f).unwrap_or_default())).map(|d| format!("<!--myomnidocs-eq:{d}-->")).unwrap_or_default();
                     let math = format!(r#"<m:oMath><!--myomnidocs-tex:{keep}-->{more}{}</m:oMath>"#, crate::math::to_omml(tex));
                     match place.wrap.as_str() {
-                        // On its own lines: Word's display equation, aligned as it is.
+                        // On its own lines: the DOCX layout's display equation, aligned as it is.
                         "topBottom" => {
                             let jc = match place.align.as_str() {
                                 "left" => "left",
                                 "right" => "right",
                                 _ => "center",
                             };
-                            // Word shows an equation as a display equation only alone on its line: line breaks
+                            // The DOCX layout shows an equation as a display equation only alone on its line: line breaks
                             // set it off from the text before and after it (MyOmniDocs drops them when reading).
                             let before = if index > 0 { DISPLAY_BREAK } else { "" };
                             let after = if index + 1 < list.len() { DISPLAY_BREAK } else { "" };
                             out.push_str(&format!(r#"{before}<m:oMathPara><m:oMathParaPr><m:jc m:val="{jc}"/></m:oMathParaPr>{math}</m:oMathPara>{after}"#));
                         }
-                        // An equation is text in Word: to float it goes into a text box of its own.
+                        // An equation is text in the DOCX layout: to float it goes into a text box of its own.
                         "square" | "behind" | "front" => {
                             let xml = self.equation_box(tex, place, &math);
                             out.push_str(&format!("<w:r>{xml}</w:r>"));
@@ -1104,7 +1104,7 @@ impl Writer<'_> {
         }
         let deleted = m.del.is_some();
         let mut xml = String::new();
-        // Keep tabs and line breaks in the text as Word elements.
+        // Keep tabs and line breaks in the text as DOCX elements.
         let mut piece = String::new();
         let flush = |xml: &mut String, piece: &mut String| {
             if !piece.is_empty() {
@@ -1276,7 +1276,7 @@ impl Writer<'_> {
     fn equation_box(&mut self, tex: &str, place: &Place, math: &str) -> String {
         let id = self.drawing_id;
         self.drawing_id += 1;
-        // The box's size until Word fits it to the equation (spAutoFit): about one line, as wide as the TeX.
+        // The box's size until the DOCX layout fits it to the equation (spAutoFit): about one line, as wide as the TeX.
         let tall = tex.contains("\\frac") || tex.contains("\\begin") || tex.contains("\\sum") || tex.contains("\\int");
         let w = util::pt_to_emu((tex.chars().count() as f32 * 6.0).clamp(24.0, 420.0));
         let h = util::pt_to_emu(if tall { 40.0 } else { 22.0 });
@@ -1315,7 +1315,7 @@ impl Writer<'_> {
             format!(r#"<a:ln w="{}"><a:solidFill><a:srgbClr val="{}"/></a:solidFill></a:ln>"#, util::pt_to_emu(shape.stroke_width), util::ooxml_color(&shape.stroke))
         };
         // The text as MyOmniDocs (and the OpenDocument file) has it: single lines, no space around them
-        // (Word's 1.15 lines put a second line out of a small shape).
+        // (the DOCX layout's 1.15 lines put a second line out of a small shape).
         let link = if shape.kind == "textbox" { self.box_links.get(&shape.name).cloned() } else { None };
         let own_text = link.as_ref().map(|l| l.2.clone()).unwrap_or_else(|| shape.text.clone());
         let text: String = own_text.split('\n').map(|line| format!(r#"<w:p><w:pPr><w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/></w:pPr><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, esc(line))).collect();
@@ -1331,9 +1331,9 @@ impl Writer<'_> {
             Some((chain, seq, _)) => format!(r#"<wps:linkedTxbx id="{chain}" seq="{seq}"/>"#),
             None => format!(r#"<wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx>"#),
         };
-        // A text box is a rectangle marked as one (as Word marks its own).
+        // A text box is a rectangle marked as one (as the DOCX layout marks its own).
         let txbox = if shape.kind == "textbox" { r#" txBox="1""# } else { "" };
-        // Word's own margins (7.2pt a side) leave a word no room in a small shape: Word breaks it and
+        // The DOCX layout's own margins (7.2pt a side) leave a word no room in a small shape: the DOCX layout breaks it and
         // pushes lines out. A text box has a frame's 3pt padding; a drawn shape none, its words whole.
         // (Not wrap="none": Word shrinks an in-line shape to such text.)
         let body = if shape.kind == "textbox" { r#"<wps:bodyPr lIns="38100" tIns="38100" rIns="38100" bIns="38100" anchor="ctr"><a:noAutofit/></wps:bodyPr>"# } else { r#"<wps:bodyPr wrap="square" lIns="0" tIns="0" rIns="0" bIns="0" anchor="ctr"><a:noAutofit/></wps:bodyPr>"# };
@@ -1667,13 +1667,13 @@ fn image_extent(image: &Image) -> (i64, i64) {
 
 // ───────────────────────── the user's style changes in styles.xml
 
-/// The order of a paragraph's properties in Word's schema.
+/// The order of a paragraph's properties in the DOCX layout's schema.
 const PPR_ORDER: &[&str] = &[
     "pStyle", "keepNext", "keepLines", "pageBreakBefore", "framePr", "widowControl", "numPr", "suppressLineNumbers", "pBdr", "shd", "tabs", "suppressAutoHyphens", "kinsoku", "wordWrap",
     "overflowPunct", "topLinePunct", "autoSpaceDE", "autoSpaceDN", "bidi", "adjustRightInd", "snapToGrid", "spacing", "ind", "contextualSpacing", "mirrorIndents", "suppressOverlap", "jc",
     "textDirection", "textAlignment", "textboxTightWrap", "outlineLvl", "divId", "cnfStyle", "rPr", "sectPr", "pPrChange",
 ];
-/// The order of a run's properties in Word's schema.
+/// The order of a run's properties in the DOCX layout's schema.
 const RPR_ORDER: &[&str] = &[
     "rStyle", "rFonts", "b", "bCs", "i", "iCs", "caps", "smallCaps", "strike", "dstrike", "outline", "shadow", "emboss", "imprint", "noProof", "snapToGrid", "vanish", "webHidden", "color",
     "spacing", "w", "kern", "position", "sz", "szCs", "highlight", "u", "effect", "bdr", "shd", "fitText", "vertAlign", "rtl", "cs", "em", "lang", "eastAsianLayout", "specVanish", "oMath",
@@ -1830,9 +1830,9 @@ fn merge_style(element: &str, spec: &StyleSpec) -> Option<String> {
     Some(format!("{start_tag}{before}{}{}{after}</w:style>", join("pPr", &ppr), join("rPr", &rpr)))
 }
 
-// ───────────────────────── the sources (Word's bibliography part)
+// ───────────────────────── the sources (the DOCX layout's bibliography part)
 
-/// Word's source types for ours.
+/// The DOCX layout's source types for ours.
 const SOURCE_TYPES: [(&str, &str); 5] = [("book", "Book"), ("article", "JournalArticle"), ("website", "InternetSite"), ("report", "Report"), ("other", "Misc")];
 
 pub(crate) fn source_type(kind: &str) -> &'static str {
@@ -1848,7 +1848,7 @@ pub(crate) fn source_kind(word: &str) -> &'static str {
     }, |(own, _)| *own)
 }
 
-/// customXml/item1.xml: the document's sources in Word's bibliography schema.
+/// customXml/item1.xml: the document's sources in the DOCX layout's bibliography schema.
 fn sources_xml(doc: &Document) -> String {
     let style = match crate::citation::style_of(doc) {
         "mla" => r#"SelectedStyle="\MLASeventhEditionOfficeOnline.xsl" StyleName="MLA" Version="7""#,
@@ -1879,10 +1879,10 @@ fn sources_xml(doc: &Document) -> String {
     out
 }
 
-/// The shapes written as their own outline: (Word's name for it, which import/docx.rs reads back,
+/// The shapes written as their own outline: (the DOCX layout's name for it, which import/docx.rs reads back,
 /// and the a:custGeom). Outline and text area are the OpenDocument ones (export/odf_shapes.rs, on a
 /// 21600 grid): Word clips a shape's text to its preset's area, narrow in these shapes ("diam"),
-/// and draws its own heart and cloud unlike LibreOffice.
+/// and draws its own heart and cloud unlike the ODF suite.
 fn drawn_outline(kind: &str, h: i64) -> Option<(&'static str, String)> {
     // The other outlined shapes: MyOmniDocs's own outline, named by its kind, the text over all of it.
     if let Some((name, _, _)) = crate::shapes::PRESETS.iter().find(|(k, _, _)| *k == kind) {

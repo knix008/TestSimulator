@@ -247,7 +247,7 @@ pub fn table(mapper: &Mapper, raw: RawTable, host: &Host, pictures: &HashMap<Str
     let p = &mut table.x.place;
     *p = TablePlace { as_char: place.as_char, z: place.z, hold: place.hold, leads: place.leads, ..Default::default() };
     if place.as_char {
-        (p.above, p.below, p.gap) = (round2(host.above.max(0.0)), round2(host.below.max(0.0)), round2(host.gap.max(0.0)));
+        (p.above, p.below, p.gap) = (round2(host.above.max(0.0)), round2(host.below.max(0.0)), round2(host.gap));
         p.y = pt(place.y);
         table.align = if matches!(host.align.as_str(), "center" | "right") { host.align.clone() } else { String::new() };
         table.x.indent = round2(host.left.max(0.0));

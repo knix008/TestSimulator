@@ -59,7 +59,15 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
                 "" => "pptx",
                 f => f,
             };
-            Ok(Value::String(util::b64_encode(&crate::export(&pres, format)?)))
+            let pictures: crate::ppt_write::Pictures = args.get("pictures").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
+            Ok(Value::String(util::b64_encode(&crate::export_with(&pres, format, &pictures)?)))
+        }
+        // A picture's subject without its background: bytes as base64, one a pixel but for the colours.
+        "slide.cutout" => {
+            let size = |k: &str| args.get(k).and_then(Value::as_u64).filter(|n| *n <= 8192).unwrap_or(0) as usize;
+            let part = |k: &str| util::b64_decode(s(args, k));
+            let mask = crate::cutout::subject(size("w"), size("h"), &part("rgba")?, &part("guess")?, &part("marks")?).ok_or("the picture is not whole")?;
+            Ok(Value::String(util::b64_encode(&mask)))
         }
         // Effects, motion paths and transitions, and the pattern fills.
         "slide.effects" => {

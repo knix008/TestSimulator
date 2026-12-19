@@ -84,8 +84,10 @@ pub fn slide_info(slide: &Slide) -> Option<Vec<u8>> {
         k => k,
     };
     let list = || TRANSITIONS.iter().filter(|r| r.0 == kind);
+    let spec = crate::effects::catalogue().transitions.iter().find(|x| x.id == kind);
+    let usual = |v: &str| spec.is_some_and(|s| s.opts.first().or(s.dirs.first()).is_some_and(|d| d == v));
     // A crossfade stands in for what the format lacks.
-    let r = list().find(|r| !r.1.is_empty() && (r.1 == t.option || r.1 == t.dir)).or_else(|| list().next()).copied().unwrap_or(("fade", "", 23, 0));
+    let r = list().find(|r| !r.1.is_empty() && (r.1 == t.option || r.1 == t.dir)).or_else(|| list().find(|r| usual(r.1))).or_else(|| list().next()).copied().unwrap_or(("fade", "", 23, 0));
     let after = t.advance_after.filter(|a| *a >= 0.0);
     let flags = u16::from(t.advance_on_click) | u16::from(slide.hidden) << 2 | if after.is_some() { 0x400 } else { 0 };
     let speed = if t.duration >= 1.0 {
@@ -117,11 +119,14 @@ pub fn read_slide_info(d: &[u8], out: &mut Slide) {
     if kind == "none" && !auto {
         return;
     }
-    let is_dir = crate::effects::catalogue().transitions.iter().any(|t| t.id == kind && t.dirs.iter().any(|v| v == way));
+    let spec = crate::effects::catalogue().transitions.iter().find(|t| t.id == kind);
+    let is_dir = spec.is_some_and(|t| t.dirs.iter().any(|v| v == way));
+    // (The usual option says nothing.)
+    let usual = spec.and_then(|t| t.opts.first()).is_some_and(|v| v == way);
     out.transition = Some(Transition {
         kind: kind.into(),
         dir: if is_dir { way.into() } else { String::new() },
-        option: if is_dir { String::new() } else { way.into() },
+        option: if is_dir || usual { String::new() } else { way.into() },
         duration: match d[12] {
             0 => 1.0,
             1 => 0.75,
@@ -181,9 +186,11 @@ const EFFECTS: &[(&str, &str, u8, u8)] = &[
 /// The data of an AnimationInfoAtom for a shape's first entrance; what the format has no effect
 /// for simply appears.
 pub fn effect_info(el: &El) -> Option<Vec<u8>> {
-    let a = el.anim.iter().find(|a| a.kind == "entrance" && a.on_click.is_empty())?;
+    let a = el.anim.iter().find(|a| a.kind == "entrance" && a.on_click.is_empty() && a.paras.is_none()).or_else(|| el.anim.iter().find(|a| a.kind == "entrance" && a.on_click.is_empty()))?;
     let list = || EFFECTS.iter().filter(|r| r.0 == a.effect);
-    let r = list().find(|r| r.1 == a.dir || r.1 == a.option).or_else(|| list().next()).copied().unwrap_or(EFFECTS[0]);
+    let spec = crate::effects::effect("entrance", &a.effect);
+    let usual = |v: &str| spec.is_some_and(|s| s.opts.first().or(s.dirs.first()).is_some_and(|d| d == v));
+    let r = list().find(|r| !r.1.is_empty() && (r.1 == a.dir || r.1 == a.option)).or_else(|| list().find(|r| usual(r.1))).or_else(|| list().next()).copied().unwrap_or(EFFECTS[0]);
     let auto = a.trigger != "click";
     // Automatic, played, hidden until then.
     let flags = u32::from(auto) << 2 | 1 << 8 | 1 << 12;
@@ -194,7 +201,8 @@ pub fn effect_info(el: &El) -> Option<Vec<u8>> {
     d.extend(((a.delay.max(0.0) * 1000.0) as i32).to_le_bytes());
     d.extend((a.order.min(30_000) as u16 + 1).to_le_bytes());
     d.extend([1, 0]);
-    d.push(if a.by_paragraph { 2 } else { 1 });
+    // All at once, or by paragraphs down to a level.
+    d.push(if a.by_paragraph || a.paras.is_some() { (if a.by_level == 0 { 5 } else { a.by_level.min(5) } + 1) as u8 } else { 1 });
     d.extend([r.2, r.3]);
     d.push(match a.after.as_str() {
         "dim" => 1,
@@ -229,11 +237,12 @@ pub fn read_effect(d: &[u8]) -> Option<Anim> {
     Some(Anim {
         effect: r.0.into(),
         dir: if is_dir { r.1.into() } else { String::new() },
-        option: if is_dir { String::new() } else { r.1.into() },
+        option: if is_dir || fx.opts.first().is_some_and(|v| v == r.1) { String::new() } else { r.1.into() },
         trigger: if flags & 4 != 0 { "after" } else { "click" }.into(),
         delay: f64::from(u32le(d, 12) as i32).max(0.0) / 1000.0,
         duration: fx.dur,
         by_paragraph: d[20] >= 2,
+        by_level: if (2..6).contains(&d[20]) { u32::from(d[20]) - 1 } else { 0 },
         order: u32::from(u16le(d, 16)).saturating_sub(1),
         after: after.into(),
         after_color: if after == "dim" && d[3] == 0xFE { format!("#{:02x}{:02x}{:02x}", d[0], d[1], d[2]) } else { String::new() },
@@ -340,13 +349,15 @@ mod tests {
             s.transition = None;
             read_slide_info(&d, &mut s);
             let t = s.transition.unwrap();
-            assert_eq!((t.kind.as_str(), format!("{}{}", t.dir, t.option)), (r.0, r.1.to_string()));
+            let usual = crate::effects::catalogue().transitions.iter().find(|x| x.id == r.0).and_then(|x| x.opts.first()).is_some_and(|v| v == r.1);
+            assert_eq!((t.kind.as_str(), format!("{}{}", t.dir, t.option)), (r.0, if usual { String::new() } else { r.1.to_string() }));
         }
         for r in EFFECTS {
             let mut e = El::new("shape", 0.0, 0.0, 1.0, 1.0);
             e.anim.push(Anim { effect: r.0.into(), option: r.1.into(), trigger: "after".into(), order: 3, ..Default::default() });
             let a = read_effect(&effect_info(&e).unwrap()).unwrap();
-            assert_eq!((a.effect.as_str(), format!("{}{}", a.dir, a.option), a.order, a.trigger.as_str()), (r.0, r.1.to_string(), 3, "after"));
+            let usual = crate::effects::effect("entrance", r.0).and_then(|x| x.opts.first()).is_some_and(|v| v == r.1);
+            assert_eq!((a.effect.as_str(), format!("{}{}", a.dir, a.option), a.order, a.trigger.as_str()), (r.0, if usual { String::new() } else { r.1.to_string() }, 3, "after"));
         }
         let s = ShowSettings { kind: "kiosk".into(), custom: "Short".into(), looping: true, ..Default::default() };
         assert_eq!(read_show_settings(&show_settings(&s)), Some(s));

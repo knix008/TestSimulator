@@ -132,7 +132,7 @@ struct SlideOut<'a> {
     rels: Rels,
     next_id: u32,
     fields: u32,
-    spids: Vec<(String, u32, usize, bool)>, // element id, shape id, paragraphs, has text
+    spids: Vec<(String, u32, bool)>, // element id, shape id, has text
 }
 
 impl SlideOut<'_> {
@@ -248,7 +248,7 @@ pub fn side_sites(shape: &str) -> [u32; 4] {
 }
 
 /// Puts the shape ids of glued connector ends in place (an end whose shape is gone comes off).
-fn glue(mut xml: String, els: &[El], spids: &[(String, u32, usize, bool)]) -> String {
+fn glue(mut xml: String, els: &[El], spids: &[(String, u32, bool)]) -> String {
     while let Some(a) = xml.find(r#"Cxn id="@"#) {
         let start = xml[..a].rfind('<').unwrap_or(a);
         let Some(len) = xml[start..].find("/>") else { break };
@@ -274,7 +274,7 @@ fn glue(mut xml: String, els: &[El], spids: &[(String, u32, usize, bool)]) -> St
 
 fn shape_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg: &mut Package) -> String {
     let id = out.id();
-    out.spids.push((el.id.clone(), id, el.text.as_ref().map_or(0, |t| t.paragraphs.len()), el.text.is_some()));
+    out.spids.push((el.id.clone(), id, el.text.is_some()));
     let mut s = String::from("<p:sp><p:nvSpPr>");
     s.push_str(&nv_props(id, el, if el.kind == "text" { "TextBox" } else { "Shape" }, out, pkg));
     let txbox = el.kind == "text" && ph.is_none();
@@ -298,7 +298,7 @@ fn shape_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg: 
         }
         None => s.push_str("<a:noFill/>"),
     }
-    s.push_str(&dml::line(el.line.as_ref(), None));
+    s.push_str(&dml::line(el.line.as_ref(), el.arrow.as_ref()));
     s.push_str(&effects3::write(el));
     s.push_str("</p:spPr>");
     let body = el.text.clone().unwrap_or_else(|| TextBody { v_align: "middle".into(), ..Default::default() });
@@ -314,7 +314,7 @@ fn picture_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg
         return shape_xml(&El { kind: "shape".into(), src: None, ..el.clone() }, ph, out, pkg);
     };
     let id = out.id();
-    out.spids.push((el.id.clone(), id, 0, false));
+    out.spids.push((el.id.clone(), id, false));
     let rid = out.rels.add("image", &format!("../media/{}", part.rsplit('/').next().unwrap_or("")), false);
     let mut s = String::from("<p:pic><p:nvPicPr>");
     s.push_str(&nv_props(id, el, "Picture", out, pkg));
@@ -387,7 +387,7 @@ fn wordart_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
 
 fn line_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     let id = out.id();
-    out.spids.push((el.id.clone(), id, 0, false));
+    out.spids.push((el.id.clone(), id, false));
     let mut s = String::from("<p:cxnSp><p:nvCxnSpPr>");
     s.push_str(&nv_props(id, el, "Connector", out, pkg));
     s.push_str(&conn_xml(el));
@@ -398,8 +398,7 @@ fn line_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     geo_el.shape = Some(shape.into());
     geo_el.custom = None;
     s.push_str(&dml::geometry(&geo_el, "line"));
-    let line = el.line.clone().unwrap_or_default();
-    s.push_str(&dml::line(Some(&line), Some(&el.arrow.clone().unwrap_or_default())));
+    s.push_str(&dml::line(el.line.as_ref(), Some(&el.arrow.clone().unwrap_or_default())));
     s.push_str(&effects3::write(el));
     s.push_str("</p:spPr></p:cxnSp>");
     s
@@ -415,7 +414,7 @@ fn frame_head(el: &El, id: u32, default_name: &str, out: &mut SlideOut, pkg: &mu
 
 fn chart_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     let id = out.id();
-    out.spids.push((el.id.clone(), id, 0, false));
+    out.spids.push((el.id.clone(), id, false));
     let c = el.chart.clone().unwrap_or_default();
     let mut book = None;
     if let (Some(books), Some(bytes)) = (&mut pkg.books, chart::workbook(&c)) {
@@ -500,7 +499,7 @@ fn table_style_def(id: &str, name: &str) -> String {
 
 fn table_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     let id = out.id();
-    out.spids.push((el.id.clone(), id, 0, false));
+    out.spids.push((el.id.clone(), id, false));
     let t = el.table.clone().unwrap_or_default();
     // Covered cells are listed (hMerge), so a row has one cell per grid column.
     let cols = t.rows.iter().map(|r| r.len()).max().unwrap_or(1).max(t.col_widths.len()).max(1);
@@ -591,7 +590,7 @@ fn group_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
         return String::new();
     }
     let id = out.id();
-    out.spids.push((el.id.clone(), id, 0, false));
+    out.spids.push((el.id.clone(), id, false));
     // Children are in slide coordinates: the group's child space is its own box.
     let (mut x0, mut y0, mut x1, mut y1) = (f64::MAX, f64::MAX, f64::MIN, f64::MIN);
     for c in &el.children {
@@ -617,7 +616,7 @@ fn diagram_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
         return group_xml(el, out, pkg);
     }
     let id = out.id();
-    out.spids.push((el.id.clone(), id, 0, false));
+    out.spids.push((el.id.clone(), id, false));
     let n = pkg.diagrams.len() + 1;
     let dm = out.rels.add("diagramData", &format!("../diagrams/data{n}.xml"), false);
     let lo = out.rels.add("diagramLayout", &format!("../diagrams/layout{n}.xml"), false);
@@ -677,7 +676,7 @@ fn media_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     let part = pkg.media.add(&poster).or_else(|| pkg.media.add(BLANK_POSTER)).unwrap_or_default();
     let rid = out.rels.add("image", &format!("../media/{}", part.rsplit('/').next().unwrap_or("")), false);
     let id = out.id();
-    out.spids.push((el.id.clone(), id, 0, false));
+    out.spids.push((el.id.clone(), id, false));
     let mut s = String::from("<p:pic><p:nvPicPr>");
     let named = El { link: None, link_tip: String::new(), hover: None, click_sound: None, ..el.clone() };
     let nv = nv_props(id, &named, if kind == "audio" { "Audio" } else { "Video" }, out, pkg);
@@ -729,7 +728,7 @@ fn online_xml(el: &El, url: &str, info: &MediaInfo, out: &mut SlideOut, pkg: &mu
     let part = pkg.media.add(&poster).or_else(|| pkg.media.add(BLANK_POSTER)).unwrap_or_default();
     let rid = out.rels.add("image", &format!("../media/{}", part.rsplit('/').next().unwrap_or("")), false);
     let id = out.id();
-    out.spids.push((el.id.clone(), id, 0, false));
+    out.spids.push((el.id.clone(), id, false));
     let mut s = String::from("<p:pic><p:nvPicPr>");
     s.push_str(&nv_props(id, el, "Video", out, pkg));
     let _ = write!(s, r#"<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr><a:videoFile r:link="{link}"/></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>"#);
@@ -753,15 +752,16 @@ fn object_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     let part = pkg.media.add(&poster).or_else(|| pkg.media.add(BLANK_POSTER)).unwrap_or_default();
     let img = out.rels.add("image", &format!("../media/{}", part.rsplit('/').next().unwrap_or("")), false);
     let id = out.id();
-    out.spids.push((el.id.clone(), id, 0, false));
+    out.spids.push((el.id.clone(), id, false));
     let mut s = frame_head(el, id, "Object", out, pkg);
     let _ = write!(
         s,
-        r#"<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/presentationml/2006/ole"><p:oleObj name="{}" showAsIcon="1" r:id="{rid}" imgW="{}" imgH="{}" progId="{prog}"><p:embed/><p:pic><p:nvPicPr><p:cNvPr id="0" name=""/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="{img}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic></p:oleObj></a:graphicData></a:graphic></p:graphicFrame>"#,
+        r#"<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/presentationml/2006/ole"><p:oleObj name="{}" showAsIcon="1" r:id="{rid}" imgW="{}" imgH="{}" progId="{prog}"><p:embed/><p:pic><p:nvPicPr><p:cNvPr id="0" name=""/><p:cNvPicPr/><p:nvPr/></p:nvPicPr><p:blipFill><a:blip r:embed="{img}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>{}<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>{}</p:spPr></p:pic></p:oleObj></a:graphicData></a:graphic></p:graphicFrame>"#,
         esc(&el.file),
         pt_to_emu(el.w),
         pt_to_emu(el.h),
-        dml::xfrm("a:xfrm", el)
+        dml::xfrm("a:xfrm", el),
+        el.line.as_ref().map(|l| dml::line(Some(l), None)).unwrap_or_default()
     );
     s
 }
@@ -879,6 +879,7 @@ fn slide_xml(pres: &Pres, slide: &Slide, layout_index: usize, notes_n: Option<us
     s.push_str(tree_head());
     let phs = deck::find(pres, &slide.layout).map_or_else(|| layout_phs(&slide.layout), def_phs);
     let mut used: Vec<bool> = vec![false; phs.len()];
+    let mut extra = 0;
     let mut titled = phs.iter().any(|p| p.0 == "title");
     for el in &slide.elements {
         let ph = el.placeholder.as_deref().and_then(|kind| {
@@ -888,6 +889,16 @@ fn slide_xml(pres: &Pres, slide: &Slide, layout_index: usize, notes_n: Option<us
         });
         // A title on a layout without one is a title still.
         let ph = ph.or_else(|| (el.placeholder.as_deref() == Some("title") && !std::mem::replace(&mut titled, true)).then_some((Some("title"), 0)));
+        // So does any other text the layout has no place for.
+        let ph = ph.or_else(|| {
+            let kind = match el.placeholder.as_deref()? {
+                "body" => Some("body"),
+                "subtitle" => Some("subTitle"),
+                _ => return None,
+            };
+            extra += 1;
+            Some((kind, 100 + extra))
+        });
         s.push_str(&element_xml(el, ph, &mut out, pkg));
     }
     s.push_str("</p:spTree>");
@@ -905,14 +916,14 @@ fn slide_xml(pres: &Pres, slide: &Slide, layout_index: usize, notes_n: Option<us
     }
     let mut targets = Vec::new();
     let mut clips = Vec::new();
-    let spid_of = |out: &SlideOut, id: &str| out.spids.iter().find(|s| s.0 == id).map(|s| (s.1, s.2, s.3));
+    let spid_of = |out: &SlideOut, id: &str| out.spids.iter().find(|s| s.0 == id).map(|s| (s.1, s.2));
     for e in all {
-        let Some((spid, paragraphs, has_text)) = spid_of(&out, &e.id) else { continue };
+        let Some((spid, has_text)) = spid_of(&out, &e.id) else { continue };
         for a in &e.anim {
             let sound = a.sound.as_ref().and_then(|x| Some((pkg.sound(x, &mut out.rels)?, x.name.clone())));
             let chart = e.chart.as_ref().map(|c| (c.series.len(), c.categories.len()));
             let on_click = if a.on_click.is_empty() { None } else { spid_of(&out, &a.on_click).map(|s| s.0) };
-            targets.push(anim::Target { spid, anim: a, paragraphs, has_text, slide: (pres.width, pres.height), chart, sound, on_click });
+            targets.push(anim::Target { spid, anim: a, lines: e.text.as_ref().map(crate::builds::lines).unwrap_or_default(), has_text, slide: (pres.width, pres.height), chart, sound, on_click });
         }
         if let (Some(info), "media") = (&e.media, e.kind.as_str()) {
             clips.push(anim::Clip { spid, video: info.kind == "video", info });
@@ -1089,7 +1100,7 @@ fn footer_shapes(pres: &Pres, start_id: u32) -> String {
 }
 
 /// The text style of one level, from a paragraph that has it.
-fn style_level(p: &Para, theme: &Theme, major: bool) -> String {
+fn style_level(p: &Para, theme: &Theme, major: bool, ctx: &mut dml::TextCtx) -> String {
     let n = p.level.min(8) + 1;
     let r = p.runs.first().cloned().unwrap_or_default();
     let algn = match p.align.as_str() {
@@ -1104,13 +1115,21 @@ fn style_level(p: &Para, theme: &Theme, major: bool) -> String {
     let (lt, ea) = if major { (&f.major_latin, &f.major) } else { (&f.minor_latin, &f.minor) };
     let ea_name = if r.font_ea.is_empty() { &r.font } else { &r.font_ea };
     let spc = if p.line_exact > 0.0 { format!(r#"<a:spcPts val="{}"/>"#, (p.line_exact * 100.0).round()) } else { format!(r#"<a:spcPct val="{}"/>"#, (p.line_spacing * 100_000.0).round()) };
+    // What the letters have besides size, weight, colour and face.
+    let mut more = dml::run_props("x", &Run { link: None, field: None, text: String::new(), ..r.clone() }, ctx);
+    let part = |from: &str, to: &str| more.find(from).and_then(|i| more[i..].find(to).map(|k| more[i..i + k + to.len()].to_string())).unwrap_or_default();
+    let effects = part("<a:effectLst>", "</a:effectLst>");
+    let under = part("<a:uFill>", "</a:uFill>");
+    let outline = part("<a:ln ", "</a:ln>");
+    more.truncate(more.find('>').unwrap_or(0));
+    let more: String = [" u=\"", " strike=\"", " baseline=\"", " cap=\"", " spc=\""].iter().filter_map(|k| more.find(k).and_then(|i| more[i + k.len()..].find('"').map(|e| more[i..i + k.len() + e + 1].to_string()))).collect();
     format!(
-        r#"<a:lvl{n}pPr marL="{}" indent="{}" algn="{algn}" defTabSz="914400" rtl="0" eaLnBrk="1" latinLnBrk="0" hangingPunct="1"><a:lnSpc>{spc}</a:lnSpc><a:spcBef><a:spcPts val="{}"/></a:spcBef><a:spcAft><a:spcPts val="{}"/></a:spcAft>{}<a:defRPr sz="{}" b="{}" i="{}" kern="1200">{}<a:latin typeface="{}"/><a:ea typeface="{}"/><a:cs typeface="+{}-cs"/></a:defRPr></a:lvl{n}pPr>"#,
+        r#"<a:lvl{n}pPr marL="{}" indent="{}" algn="{algn}" defTabSz="914400" rtl="0" eaLnBrk="1" latinLnBrk="0" hangingPunct="1"><a:lnSpc>{spc}</a:lnSpc><a:spcBef><a:spcPts val="{}"/></a:spcBef><a:spcAft><a:spcPts val="{}"/></a:spcAft>{}<a:defRPr sz="{}" b="{}" i="{}" kern="1200"{more}>{outline}{}{effects}{under}<a:latin typeface="{}"/><a:ea typeface="{}"/><a:cs typeface="+{}-cs"/></a:defRPr></a:lvl{n}pPr>"#,
         pt_to_emu(p.margin_left.max(0.0)),
         pt_to_emu(p.indent),
         (p.space_before.max(0.0) * 100.0).round(),
         (p.space_after.max(0.0) * 100.0).round(),
-        dml::bullet_xml(&p.bullet),
+        dml::bullets_and_tabs(p, ctx),
         (r.size.max(1.0) * 100.0).round(),
         r.bold as u8,
         r.italic as u8,
@@ -1145,17 +1164,29 @@ fn own_placeholder(el: &El, ph: (Option<&str>, u32), theme: &Theme, out: &mut Sl
     if el.line.is_some() {
         s.push_str(&dml::line(el.line.as_ref(), None));
     }
+    s.push_str(&effects3::write(el));
     s.push_str("</p:spPr>");
     let body = el.text.clone().unwrap_or_default();
+    let mut ctx = TextCtx { rels: &mut out.rels, field_n: &mut out.fields, media: Some(&mut pkg.media), slides: &pkg.slide_ids };
     let major = el.placeholder.as_deref() == Some("title");
     let _ = write!(s, "<p:txBody>{}<a:lstStyle>", dml::body_pr(&body));
     for p in level_paras(&body) {
-        s.push_str(&style_level(p, theme, major));
+        s.push_str(&style_level(p, theme, major, &mut ctx));
     }
     s.push_str("</a:lstStyle>");
+    let fields = body.paragraphs.iter().any(|p| p.runs.iter().any(|r| r.field.is_some()));
     for p in &body.paragraphs {
         let _ = write!(s, r#"<a:p><a:pPr lvl="{}"/>"#, p.level.min(8));
-        for r in p.runs.iter().filter(|r| !r.text.is_empty()) {
+        // The first run has the look of its level; the others say how they differ.
+        let first = level_paras(&body).iter().find(|q| q.level == p.level).and_then(|q| q.runs.first().cloned());
+        for r in p.runs.iter().filter(|r| !r.text.is_empty() || r.field.is_some()) {
+            let alike = first.as_ref().is_some_and(|f| Run { text: String::new(), field: None, link: None, ..f.clone() } == Run { text: String::new(), field: None, link: None, ..r.clone() });
+            if fields || !alike {
+                let x = dml::run_xml(r, &mut ctx);
+                // (Looks that are the level's own are not said again: they follow the master when it changes.)
+                s.push_str(&if alike { plain_props(&x) } else { x });
+                continue;
+            }
             let lang = if util::has_hangul(&r.text) { "ko-KR" } else { "en-US" };
             if el.placeholder.as_deref() == Some("slideNumber") {
                 s.push_str(r#"<a:fld id="{B6F15528-21DE-4FAA-801E-634DDDAF4B2B}" type="slidenum"><a:rPr lang="en-US"/><a:t>‹#›</a:t></a:fld>"#);
@@ -1170,6 +1201,12 @@ fn own_placeholder(el: &El, ph: (Option<&str>, u32), theme: &Theme, out: &mut Sl
     }
     s.push_str("</p:txBody></p:sp>");
     s
+}
+
+/// A run without the looks it says itself.
+fn plain_props(run: &str) -> String {
+    let (Some(a), Some(b)) = (run.find("<a:rPr "), run.find("</a:rPr>")) else { return run.to_string() };
+    format!(r#"{}<a:rPr lang="en-US"/>{}"#, &run[..a], &run[b + 8..])
 }
 
 /// Where a master is in the package: its theme's number, its first layout's number and how many it has.
@@ -1200,17 +1237,19 @@ fn master_xml(pres: &Pres, master: Option<&Master>, theme: &Theme, at: Place, pk
         let phs = layouts::placeholders("titleContent", pres.width, pres.height, theme, "en", true);
         s.push_str(&ph_shape(2, "Title Placeholder 1", (Some("title"), 0), &phs[0], "Click to edit the title style"));
         s.push_str(&ph_shape(3, "Text Placeholder 2", (Some("body"), 1), &phs[1], "Click to edit the text styles"));
-        s.push_str(&footer_shapes(pres, 4));
-    } else {
-        for (kind, ph) in [("title", ("title", 0)), ("body", ("body", 1)), ("date", ("dt", 2)), ("footer", ("ftr", 3)), ("slideNumber", ("sldNum", 4))] {
-            if let Some(e) = own(kind) {
-                s.push_str(&own_placeholder(e, (Some(ph.0), ph.1), theme, &mut out, pkg));
-            }
+        if ["date", "footer", "slideNumber"].iter().all(|k| own(k).is_none()) {
+            s.push_str(&footer_shapes(pres, 4));
         }
     }
-    // The master's own drawing, behind every slide that shows it.
-    for el in els.iter().filter(|e| e.placeholder.is_none()) {
-        s.push_str(&element_xml(el, None, &mut out, pkg));
+    // The master's placeholders and its own drawing (behind every slide that shows it), in their order.
+    let known = [("title", "title", 0), ("body", "body", 1), ("date", "dt", 2), ("footer", "ftr", 3), ("slideNumber", "sldNum", 4)];
+    let mut used = [false; 5];
+    for el in els {
+        let at = el.placeholder.as_deref().and_then(|k| known.iter().position(|p| p.0 == k)).filter(|i| !std::mem::replace(&mut used[*i], true));
+        match at {
+            Some(i) => s.push_str(&own_placeholder(el, (Some(known[i].1), known[i].2), theme, &mut out, pkg)),
+            None => s.push_str(&element_xml(el, None, &mut out, pkg)),
+        }
     }
     s.push_str("</p:spTree></p:cSld>");
     s = glue(s, els, &out.spids);
@@ -1220,15 +1259,16 @@ fn master_xml(pres: &Pres, master: Option<&Master>, theme: &Theme, at: Place, pk
         let _ = write!(s, r#"<p:sldLayoutId id="{}" r:id="rId{}"/>"#, at.id + i as u64, i + 1);
     }
     s.push_str("</p:sldLayoutIdLst><p:txStyles><p:titleStyle>");
+    let mut ctx = TextCtx { rels: &mut out.rels, field_n: &mut out.fields, media: Some(&mut pkg.media), slides: &pkg.slide_ids };
     match title.and_then(|e| e.text.as_ref()).and_then(|t| t.paragraphs.first()) {
-        Some(p) => s.push_str(&style_level(p, theme, true)),
+        Some(p) => s.push_str(&style_level(p, theme, true, &mut ctx)),
         None => s.push_str(&level_style(1, 44.0, false, true)),
     }
     s.push_str("</p:titleStyle><p:bodyStyle>");
     let levels = body.and_then(|e| e.text.as_ref()).map(level_paras).unwrap_or_default();
     for n in 1..=9 {
         match levels.iter().find(|p| p.level + 1 == n) {
-            Some(p) => s.push_str(&style_level(p, theme, false)),
+            Some(p) => s.push_str(&style_level(p, theme, false, &mut ctx)),
             None => s.push_str(&level_style(n, layouts::body_size(n - 1), true, false)),
         }
     }
@@ -1342,6 +1382,8 @@ fn page_master_xml(pres: &Pres, handout: bool, theme_no: usize, pkg: &mut Packag
     let tag = if handout { "handoutMaster" } else { "notesMaster" };
     let mut s = format!(r#"{XML_HEAD}<p:{tag} {}><p:cSld>"#, ns());
     match m.as_ref().and_then(|m| m.background.as_ref()) {
+        // (Its colour as it is: notes pages had a theme of their own, which is the slides' here.)
+        Some(Fill::Solid { color, alpha, .. }) => s.push_str(&background_xml(&Fill::Solid { color: color.clone(), alpha: *alpha, scheme: None }, &mut out.rels, &mut pkg.media)),
         Some(bg) => s.push_str(&background_xml(bg, &mut out.rels, &mut pkg.media)),
         None => s.push_str(r#"<p:bg><p:bgRef idx="1001"><a:schemeClr val="bg1"/></p:bgRef></p:bg>"#),
     }

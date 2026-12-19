@@ -5,6 +5,7 @@
 
 use serde_json::{json, Value};
 
+mod chartfile;
 mod convert;
 mod finished;
 mod graphics;
@@ -18,6 +19,7 @@ mod repair;
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     // The word processor's charts and diagrams are written by the presentation core.
     graphics::install();
+    chartfile::install();
     // Conversions that need two cores.
     match method {
         "pdf.toXlsx" => return convert::to_xlsx(args),

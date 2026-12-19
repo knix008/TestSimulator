@@ -67,6 +67,21 @@ export default function checks(h) {
       await run('sl.shapeEffects', { values: { shadow: 'none', glow: null, soft: 0, reflection: null, bevel: null, turn: null } });
       expect(!sel().effects && !sel().shadow, () => JSON.stringify(sel().effects));
     }],
+    [G, 'sl.shapeEffects', 'a blurred reflection is drawn under the shape, in pictures of the slide too, and kept', async () => {
+      const e = await deck(); await shape(e, { x: 100, y: 60, w: 200, h: 100, fill: { type: 'solid', color: '#c00000' } });
+      await run('sl.shapeEffects', { values: { reflection: { alpha: 0.9, size: 0.9, gap: 0 } } });
+      await field('fx:mBlur', '8');
+      const mirror = node(e).querySelector('img.sp-mirror');
+      expect(mirror?.style.filter.includes('blur(') && !node(e).getAttribute('style').includes('box-reflect'), () => node(e).getAttribute('style'));
+      await field('fx:mBlur', '14');
+      expect(node(e).querySelector('img.sp-mirror').style.filter !== mirror.style.filter, 'the old blur stays');
+      await field('fx:mBlur', '8');
+      const { slidePng } = await h.mod('/src/slide/picture.js');
+      const png = await slidePng(e.pres, e.slide, 1, e.pres.width);
+      const under = await pixel(png, 200 / e.pres.width, 175 / e.pres.height); const far = await pixel(png, 200 / e.pres.width, 320 / e.pres.height);
+      expect(under[0] - under[1] > 60 && Math.abs(far[0] - far[1]) < 12, () => JSON.stringify([[...under], [...far]]));
+      await same((p) => near(el0(p, 'shape').effects?.reflection?.blur ?? 0, 8, 0.1) || el0(p, 'shape').effects, 'the blur', ['pptx', 'odp']);
+    }],
     [G, 'sl.recolor', 'a picture in grey, two colours and black and white', async () => {
       const e = await picture(paint((g, w, hh) => { g.fillStyle = '#ff0000'; g.fillRect(0, 0, w / 2, hh); g.fillStyle = '#0000ff'; g.fillRect(w / 2, 0, w, hh); }));
       await run('sl.recolor', { values: { to: 'gray' } });
@@ -94,6 +109,22 @@ export default function checks(h) {
       expect((await pixel(out, 0.03, 0.05))[3] === 0 && (await pixel(out, 0.97, 0.95))[3] === 0, 'the sky stays');
       expect((await pixel(out, 0.5, 0.25))[3] === 255 && (await pixel(out, 0.5, 0.5))[3] === 255, 'the subject is cut');
       await same((p) => el0(p, 'image').src.length === out.length || [el0(p, 'image').src.length, out.length], 'the picture', ['pptx']);
+    }],
+    [G, 'sl.removeBackground', 'the brush: a mark takes a part of the subject away, another keeps a piece of the background', async () => {
+      const e = await picture(paint((g, w, hh) => { g.fillStyle = '#a0d0ff'; g.fillRect(0, 0, w, hh); g.fillStyle = '#c02020'; g.beginPath(); g.arc(50, 60, 25, 0, 7); g.arc(150, 60, 25, 0, 7); g.fill(); }));
+      const was = sel().src;
+      await inDialog('sl.removeBackground', async (box) => {
+        const img = box.querySelector('.cutout-view img'); await until(() => img.src.startsWith('data:') && img.clientWidth > 20, 5000, 'the preview'); await settle();
+        const pad = box.querySelector('.cutout-view canvas'); const r = pad.getBoundingClientRect();
+        const stroke = (points) => { const ev = (type, [x, y]) => new PointerEvent(type, { clientX: r.left + x * r.width, clientY: r.top + y * r.height, bubbles: true, cancelable: true, pointerId: 1, button: 0, buttons: type === 'pointerup' ? 0 : 1 }); pad.dispatchEvent(ev('pointerdown', points[0])); for (const p of points.slice(1)) window.dispatchEvent(ev('pointermove', p)); window.dispatchEvent(ev('pointerup', points.at(-1))); };
+        box.querySelector('[data-brush="remove"]').click(); stroke([[0.68, 0.5], [0.82, 0.5]]);
+        box.querySelector('[data-brush="keep"]').click(); stroke([[0.5, 0.1], [0.5, 0.1]]);
+        await settle();
+      });
+      await until(() => sel().src !== was, 8000, 'the new picture');
+      const out = sel().src; const a = async (x, y) => (await pixel(out, x, y))[3];
+      const seen = [await a(0.25, 0.5), await a(0.75, 0.5), await a(0.5, 0.1), await a(0.5, 0.9)];
+      expect(seen.join() === '255,0,255,0', () => seen.join());
     }],
     [G, 'sl.compressPictures', 'makes a fine picture as fine as it shows, without the cropped part', async () => {
       const e = await picture(paint((g, w, hh) => { for (let i = 0; i < 4000; i += 1) { g.fillStyle = `hsl(${(i * 37) % 360} 70% ${30 + (i % 40)}%)`; g.fillRect((i * 97) % w, (i * 61) % hh, 40, 30); } }, 2000, 1200), { crop: { l: 0.5 } });

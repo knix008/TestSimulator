@@ -22,7 +22,7 @@ const fontOf = (cs, plain) => `${cs.fontStyle}|${cs.fontWeight}|${cs.fontSize}|$
 
 // (A space that does not break — a page has every second one of a row as such — is as wide as any.)
 /** Measures the letters `wanted` ([font key, letter]) all in one go. */
-function measure(host, wanted) {
+function measure(host, wanted, zoom) {
   const probe = document.createElement('div');
   probe.style.cssText = 'position:absolute;left:0;top:0;visibility:hidden;white-space:pre;letter-spacing:0;word-spacing:0;line-height:1;font-kerning:none;';
   const spans = wanted.map(([key, letter]) => {
@@ -35,7 +35,8 @@ function measure(host, wanted) {
     return span;
   });
   host.append(probe);
-  const scale = host.getBoundingClientRect().width / (host.offsetWidth || 1) || 1;
+  // (Before its first layout the page has no width: the zoom tells the same.)
+  const scale = host.offsetWidth ? host.getBoundingClientRect().width / host.offsetWidth || 1 : zoom || 1;
   const found = spans.map((s) => s.getBoundingClientRect().width / 16 / scale);
   probe.remove();
   canvas ??= document.createElement('canvas').getContext('2d');
@@ -53,7 +54,7 @@ function measure(host, wanted) {
 export function trueWidths(view, roots, scope) {
   if (view.doc?.page?.vertical || view.doc?.page?.manuscript) { clear(view, roots); return; }
   // (Nothing can be measured while the page is not shown: it is laid out again when it is.)
-  if (!view.stack.offsetWidth) return;
+  if (!view.stack.getClientRects().length) return;
   const plain = Boolean(view.doc?.look?.x?.halfSpaces);
   const texts = new Map();
   for (const root of roots) {
@@ -70,7 +71,7 @@ export function trueWidths(view, roots, scope) {
   // Fonts not met yet: a few letters tell whether they are set so.
   const fresh = [...new Set(work.map((w) => w.font))].filter((f) => !tables.has(f));
   for (const f of fresh) tables.set(f, new Map());
-  if (fresh.length) measure(view.stack, fresh.flatMap((f) => ['가', '0', 'n', 'A', '\u00a0'].map((c) => [f, c])));
+  if (fresh.length) measure(view.stack, fresh.flatMap((f) => ['가', '0', 'n', 'A', '\u00a0'].map((c) => [f, c])), view.zoom);
   for (const f of fresh) if ([...tables.get(f).values()].every((d) => Math.abs(d) < 0.03)) tables.get(f).even = true;
   const missing = new Map();
   for (const w of work) {
@@ -78,7 +79,7 @@ export function trueWidths(view, roots, scope) {
     if (table.even) continue;
     for (const c of new Set([...w.text].map(kind))) if (!table.has(c) && !/[\n\r\t\u200b]/.test(c)) missing.set(`${w.font}\n${c}`, [w.font, c]);
   }
-  if (missing.size) measure(view.stack, [...missing.values()]);
+  if (missing.size) measure(view.stack, [...missing.values()], view.zoom);
   const marked = new Map();
   for (const w of work) {
     const table = tables.get(w.font);

@@ -145,7 +145,8 @@ export default {
   'final.refused': 'This document is marked as final. Press "Edit anyway" to change it.',
   'final.on': 'Marked as final. Saving keeps the mark in the file.',
   'final.off': 'The mark is gone.',
-  'password.note': 'From the next save the file is locked with the password. Empty takes it away. Without the password the file cannot be opened.',
+  'password.note': 'From the next save the file is locked with the password. Empty takes it away. Without the password the file cannot be opened. The older .ppt has a weaker lock than .pptx.',
+  'encrypt.savedWeak': '{name} is locked with the password. The lock of this older format is weaker than that of .pptx: save secrets as .pptx.',
   'repair.name': '{name} (repaired)',
   'repair.working': 'Repairing {name}…',
   'repair.failed': 'Nothing could be got back from "{name}".',
@@ -218,4 +219,7 @@ export default {
   'settings.offlineAppTip': 'Keeps the app\'s files in the browser so that it opens without a connection',
   'settings.updateUrl': 'Address for update checks',
   'settings.updateUrlTip': 'An address that answers { version, url, notes }; it is asked only when you run Check for updates',
+  'progress.opening': 'Opening the file',
+  'progress.seconds': '{n} s',
+  'progress.cancelled': 'Opening was cancelled',
 };

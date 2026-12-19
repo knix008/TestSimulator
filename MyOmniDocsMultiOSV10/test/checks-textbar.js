@@ -47,7 +47,7 @@ export default function checks(h) {
     const names = [...box.querySelectorAll('.menu-item')].map((b) => b.querySelector('.menu-label').textContent);
     expect(new Set(names).size === names.length, () => `twice: ${names.filter((n, i) => names.indexOf(n) !== i)}`);
     expect(box.getBoundingClientRect().width < 420, () => `the menu is ${box.getBoundingClientRect().width} px wide`);
-    buttons.at(-1).focus();
+    buttons.at(-1).dispatchEvent(new PointerEvent('pointerover', { bubbles: true }));
     expect(box.querySelector('.menu-caption span').textContent === buttons.at(-1).querySelector('.menu-label').textContent, 'the name of the button is not shown');
     const of = (id) => buttons.find((b) => b.querySelector('.menu-label').textContent === translate(app().commands[id].label)) ?? null;
     of.all = (has, not) => {
@@ -221,9 +221,33 @@ export default function checks(h) {
       let button = measure(await press(page.parentElement, 200, 260));
       button.all(['selectAll', 'pdf.tool.note', 'pdf.rotateRight', 'pdf.deletePage'], ['copy', 'cut', 'pdf.replaceImage']);
       await esc();
-      const thumb = await until(() => document.querySelector('[data-thumb]'), 5000, 'the thumbnails');
+      // (A check before this one may have left another tab of the panel, or the panel shut.)
+      app().updateSettings({ leftOpen: true }, { quiet: true });
+      const shown = (selector) => { const el = document.querySelector(`#left-panel ${selector}`); return el?.getClientRects().length ? el : null; };
+      (await until(() => shown('[data-panel-tab="left:thumbs"]'), 8000, 'the left panel open')).click();
+      const thumb = await until(() => shown('[data-thumb]'), 8000, 'the thumbnails');
       button = measure(await press(thumb));
       button.all(['pdf.insertBlank', 'pdf.deletePage', 'pdf.extract'], ['pdf.tool.note', 'copy']);
+      await esc();
+      await closeOffice('pdf');
+    }, WEB],
+    ['pdf', 'pdf.tool.editShape', 'a drawing of the page: its colours, line, turn and delete; beside it the commands of the page', async () => {
+      await ready();
+      await closeOffice('pdf');
+      const drawing = '0.8 0 0 rg 100 702 60 40 re f 0 0 0.8 RG 5 w 300 692 m 400 742 l S';
+      await app().openOfficeBytes('check.pdf', btoa(atob(textPdf(['X'])).replace(/<< \/Length \d+ >>\nstream\n[\s\S]*?\nendstream/, () => `<< /Length ${drawing.length} >>\nstream\n${drawing}\nendstream`)));
+      const e = await until(() => app().activeEditor('pdf'), 5000, 'the PDF editor');
+      const page = async () => (await until(() => e.pagesEl?.querySelector('.pdf-img[src]'), 8000, 'the page drawn')).parentElement;
+      await page();
+      e.setTool('editShape');
+      await settle();
+      let button = measure(await press(await page(), 130 * e.scale, 120 * e.scale));
+      expect(e.shapes?.list.length === 1, 'the drawing under the pointer is not picked');
+      button.all(['pdf.shapeFill', 'pdf.shapeLine', 'pdf.shapeWidth', 'pdf.turnShape', 'pdf.deleteShape'], ['copy', 'cut', 'pdf.replaceImage', 'pdf.deletePage']);
+      button('pdf.deleteShape').click();
+      await until(() => !e.shapes && e.undoStack.length === 1, 5000, 'the drawing gone');
+      button = measure(await press(await page(), 130 * e.scale, 120 * e.scale));
+      button.all(['selectAll', 'pdf.tool.select'], ['pdf.shapeFill', 'pdf.deleteShape']);
       await esc();
       await closeOffice('pdf');
     }, WEB],

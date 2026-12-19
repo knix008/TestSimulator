@@ -162,6 +162,85 @@ fn check(report: Report, group: &str, name: &str, f: impl FnOnce() -> Result<()>
     });
 }
 
+/// Runs a command whose form is a window of its own, fills it in there and presses OK.
+fn form_in_window(main: &mut Page, port: u16, command: &str, field: &str, values: &str) -> Result<()> {
+    main.eval(&format!("globalThis.__formDone = false; Promise.resolve(globalThis.__myomnidocs.run({})).catch((e) => {{ globalThis.__formError = String(e); }}).finally(() => {{ globalThis.__formDone = true; }}); return true;", lit(command)))?;
+    let mut dialog = window_with(port, "dialog", &format!("[data-field=\"{field}\"]"), 10_000)?;
+    dialog.eval(&format!(
+        "const values = {values}; for (const [name, value] of Object.entries(values)) {{ const el = document.querySelector(`[data-field=\"${{name}}\"]`); if (!el) throw new Error(`no field ${{name}}`); if (el.type === 'checkbox') el.checked = value; else el.value = value; for (const type of ['input', 'change']) el.dispatchEvent(new Event(type, {{ bubbles: true }})); }} document.querySelector('[data-dialog-button=\"ok\"]').click(); return true;"
+    ))?;
+    main.wait_for("globalThis.__formDone", 8_000)
+}
+
+/// The interface at another size: the main window, a menu's window and a dialog's window.
+fn interface_size(main: &mut Page, port: u16) -> Result<()> {
+    main.eval("const a = globalThis.__myomnidocs; await a.newDocument(); await new Promise((r) => setTimeout(r, 1200)); return true;")?;
+    let look = "const p = document.querySelector('.page-stack .sheet').getBoundingClientRect().width * devicePixelRatio; const cut = [...document.querySelectorAll('#menubar button, #toolbar button, #formatbar button, #statusbar button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.right > innerWidth + 0.5 || r.bottom > innerHeight + 0.5); }).length; return { ratio: devicePixelRatio, paper: p, cut };";
+    let usual = main.eval(look)?;
+    let n = |v: &serde_json::Value, k: &str| v[k].as_f64().unwrap_or(0.0);
+    let result = (|| -> Result<()> {
+        for percent in [125u32, 150, 200] {
+            main.eval(&format!("globalThis.__myomnidocs.updateSettings({{ uiZoom: {percent} }}, {{ quiet: true }}); await new Promise((r) => setTimeout(r, 900)); return true;"))?;
+            let now = main.eval(look)?;
+            if (n(&now, "ratio") / n(&usual, "ratio") - f64::from(percent) / 100.0).abs() > 0.02 || (n(&now, "paper") - n(&usual, "paper")).abs() > 3.0 || n(&now, "cut") > 0.0 {
+                bail!("{percent} %: {now}, at 100 % {usual}");
+            }
+            main.eval("document.querySelector('#menubar [data-menu]').click(); return true;")?;
+            let mut menu = window_with(port, "menu", ".popup-menu", 8_000)?;
+            cdp::sleep(400);
+            let fits = menu.eval("const r = document.querySelector('.popup-menu').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth + 1 && r.bottom <= innerHeight + 1;")?;
+            if fits.as_bool() != Some(true) {
+                bail!("{percent} %: the menu is cut off in its window");
+            }
+            main.eval("document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); return true;")?;
+            main.eval("globalThis.__myomnidocs.run('settings'); return true;")?;
+            let mut dialog = window_with(port, "dialog", "[data-settings-tab]", 10_000)?;
+            cdp::sleep(600);
+            let cut = dialog.eval("return [...document.querySelectorAll('.popup button')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && !b.closest('.settings-page') && (r.right > innerWidth + 1 || r.bottom > innerHeight + 1); }).length;")?;
+            dialog.eval("document.querySelector('[data-dialog-button=\"close\"]').click(); return true;")?;
+            if cut.as_u64() != Some(0) {
+                bail!("{percent} %: {cut} buttons of the settings window are cut off");
+            }
+            cdp::sleep(400);
+        }
+        Ok(())
+    })();
+    let _ = main.eval("globalThis.__myomnidocs.updateSettings({ uiZoom: 100 }, { quiet: true }); await new Promise((r) => setTimeout(r, 600)); return true;");
+    result
+}
+
+/// "Double-clicked files: in a tab of the running window": a second start gives its file over and ends.
+fn file_to_tab(main: &mut Page, exe: &Path, profile: &Path, port: u16) -> Result<()> {
+    let file = profile.join("handed over.md");
+    std::fs::write(&file, "# Handed over\n")?;
+    main.eval("globalThis.__myomnidocs.updateSettings({ openIn: 'tab' }, { quiet: true }); await new Promise((r) => setTimeout(r, 500)); return true;")?;
+    let mut second = util::command(&exe.to_string_lossy())
+        .arg(&file)
+        .env("WEBVIEW2_USER_DATA_FOLDER", profile)
+        .env("MYOMNIDOCS_CONFIG_DIR", profile.join("config"))
+        .env("WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS", format!("--remote-debugging-port={port}"))
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()?;
+    let mut ended = false;
+    for _ in 0..50 {
+        ended = second.try_wait()?.is_some();
+        if ended {
+            break;
+        }
+        cdp::sleep(200);
+    }
+    if !ended {
+        let _ = second.kill();
+    }
+    let shown = main.wait_for("globalThis.__myomnidocs.state.docs.some((d) => d.name === 'handed over.md')", 8_000);
+    main.eval("globalThis.__myomnidocs.updateSettings({ openIn: 'window' }, { quiet: true }); return true;")?;
+    if !ended {
+        bail!("the second start did not end");
+    }
+    shown
+}
+
 fn files_roundtrip(main: &mut Page, dir: &Path) -> Result<()> {
     let dir = dir.to_string_lossy().replace('\\', "/");
     let body = format!(
@@ -353,6 +432,21 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
             Ok(())
         });
     }
+    check(report, "dialog", "The interface at 125, 150 and 200 %: main window, menu and settings windows whole, paper as large as before", || interface_size(&mut main, port));
+    check(report, "files", "A double-clicked file goes to a tab of the running window, if that is the setting", || file_to_tab(&mut main, &exe, &profile, port));
+    check(report, "dialog", "Table rows and cells: their windows are filled in and change the table", || {
+        main.eval("const a = globalThis.__myomnidocs; await a.newDocument(); a.edit('test', () => { a.view().body.innerHTML = '<table><tbody><tr><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></tbody></table><p>x</p>'; }); globalThis.__caret = () => { const v = a.view(); v.body.focus(); getSelection().collapse(v.body.querySelector('td').firstChild, 1); }; globalThis.__caret(); await new Promise((r) => setTimeout(r, 400)); return true;")?;
+        form_in_window(&mut main, port, "tableRowsCols", "count", "{ what: 'below', count: '2' }")?;
+        main.wait_for("globalThis.__myomnidocs.view().body.querySelectorAll('tr').length === 4", 4_000)?;
+        main.eval("globalThis.__caret(); await new Promise((r) => setTimeout(r, 300)); return true;")?;
+        form_in_window(&mut main, port, "cellsDelete", "what", "{ what: 'text' }")?;
+        main.wait_for("globalThis.__myomnidocs.view().body.querySelector('td').textContent.trim() === ''", 4_000)
+    });
+    check(report, "dialog", "A link on a slide: its window is filled in and the shape has it", || {
+        main.eval("const a = globalThis.__myomnidocs; await a.newOffice('slide'); const e = a.activeEditor('slide'); globalThis.__shape = e.insert({ type: 'shape', shape: 'rect', x: 100, y: 100, w: 200, h: 100, text: { paragraphs: [{ runs: [{ text: 'Alpha', size: 18 }] }] } }).id; await new Promise((r) => setTimeout(r, 400)); return true;")?;
+        form_in_window(&mut main, port, "sl.link", "tip", "{ place: '#next', tip: 'On' }")?;
+        main.wait_for("(() => { const x = globalThis.__myomnidocs.activeEditor('slide').find(globalThis.__shape); return x.link === '#next' && x.linkTip === 'On'; })()", 4_000)
+    });
     check(report, "dialog", "About shows the version", || {
         main.eval("globalThis.__myomnidocs.run('about'); return true;")?;
         let mut dialog = window_with(port, "dialog", ".about-version", 10_000)?;

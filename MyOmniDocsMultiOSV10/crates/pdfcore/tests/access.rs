@@ -180,3 +180,26 @@ fn addresses_become_links_and_notes_become_drawing() {
     edit(id, json!([{ "op": "flattenAnnots" }]));
     assert_eq!(call("pdf.annots", json!({ "id": id, "page": 0 })).as_array().unwrap().len(), 2, "links stay, the square is drawn");
 }
+
+/// Elliptic-curve certificates: a file locked for two of them and one RSA one, and signed with one.
+#[test]
+fn protected_and_signed_with_elliptic_curves() {
+    let keys = [include_bytes!("fixtures/ec256.p12").as_slice(), include_bytes!("fixtures/ec384.p12")];
+    let public = |p: &[u8]| call("pdf.recipients", json!({ "data": b64(p), "password": "test" }))[0].clone();
+    let (id, _) = open(&sample(1, false));
+    let words = call("pdf.toText", json!({ "id": id }));
+    let certs: Vec<Value> = keys.iter().map(|k| { let c = public(k); assert_eq!(c["usable"], true); c["certificate"].clone() }).collect();
+    let out = save(id, json!({ "protect": { "recipients": [{ "certificates": certs }] } }));
+    for k in keys {
+        let doc = call("pdf.open", json!({ "name": "p.pdf", "data": b64(&out), "certificate": { "p12": b64(k), "password": "test" } }));
+        assert_eq!(call("pdf.toText", json!({ "id": doc["id"] })), words);
+    }
+    let other = include_bytes!("fixtures/ec.p12");
+    assert!(pdfcore::call("pdf.open", &json!({ "name": "p.pdf", "data": b64(&out), "certificate": { "p12": b64(other), "password": "test" } })).is_err());
+    for k in keys {
+        let (id, _) = open(&sample(1, false));
+        call("pdf.sign", json!({ "id": id, "p12": b64(k), "password": "test", "page": 0, "rect": [300, 600, 180, 50], "time": 1_800_000_000 }));
+        let s = call("pdf.signatures", json!({ "id": id }));
+        assert_eq!(s[0]["valid"], true, "{s}");
+    }
+}

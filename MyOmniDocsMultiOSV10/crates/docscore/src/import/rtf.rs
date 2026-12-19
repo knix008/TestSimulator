@@ -1,4 +1,4 @@
-//! Rich Text Format (.rtf): WordPad, TextEdit, Word, LibreOffice and clipboard RTF.
+//! Rich Text Format (.rtf): files and the clipboard.
 
 #[path = "rtf_object.rs"]
 mod object;

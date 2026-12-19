@@ -24,6 +24,7 @@ import { nextStyle, styleSheetOf } from './styles.js';
 import { wordLine, fitTextLines, spacesSheet, standIns, standInSheet } from './format.js';
 import { FIT, fitSpaces } from './linespaces.js';
 import { EVEN, evenRuns } from './runlines.js';
+import { JOIN, LIFT, joinBorders } from './joinborders.js';
 import { trueWidths, WIDTH } from './truewidths.js';
 import { trimCells } from './celltrim.js';
 import { standInParts } from './tableflow.js';
@@ -68,6 +69,9 @@ export function fieldText(field, { page = 1, pages = 1, doc = null, name = '' } 
 export { FIELDS };
 
 let pushStyleId = 0;
+
+// (Browsers of the Chromium family pass ::selection on to the elements inside from version 131.)
+document.documentElement.classList.toggle('selection-inherits', Number(/Chrome\/(\d+)/.exec(navigator.userAgent)?.[1] ?? 0) >= 131);
 
 /** A page setup (mm, the core's model) in px. */
 export function geometry(page = {}) {
@@ -209,7 +213,7 @@ export class DocView {
   /**
    * Which header or footer page `index` (0-based) shows: 'header' / 'footer', or the first page's own
    * ('firstHeader'…), or with odd and even pages different, the even pages' own ('evenHeader'…) —
-   * even by the page's printed number, as in Word.
+   * even by the page's printed number, as in the DOCX layout.
    */
   partFor(index, kind) {
     const info = (this.info ?? pageInfo(this))[index];
@@ -272,7 +276,7 @@ export class DocView {
     const size = look.fontSize || this.hooks.settings?.().docFontSize || 11;
     this.stack.style.setProperty('--doc-font', font ? `'${font.replace(/'/g, '')}', ${standIns(font) || 'var(--doc-fallback)'}` : 'var(--doc-fallback)');
     this.stack.style.setProperty('--doc-size', `${size}pt`);
-    // Lines as Word sets them in this font (a third taller in an East Asian one): format.js WORD_LINES.
+    // Lines as the DOCX layout sets them in this font (a third taller in an East Asian one): format.js WORD_LINES.
     this.stack.style.setProperty('--font-line', String(wordLine(font)));
     this.stack.style.setProperty('--page-color', (look.x?.backgroundPages !== 'first' && look.pageColor) || '#ffffff');
     // Hyphenation follows the language of the document (the browser's dictionaries).
@@ -424,6 +428,9 @@ export class DocView {
     if (!this.doc) return;
     // While a letter is being composed (Korean, Japanese, Chinese) the text's nodes are left alone.
     if (this.composing && this.flow.querySelector(`[${FRAG}], [${BOXED}], [${SCALED}]`)) { this.layoutAfterComposing = true; return; }
+    // What the last layout moved stands as it was again, or the borders and margins measured here would be the split tables' ones.
+    for (const el of this.flow.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
+    this.pushStyle.textContent = '';
     // The numbers of headings and lists, and letters narrower or wider than their font.
     numberAll(this.body, this.doc.look?.x?.outline);
     leadLists(this.stack, this.body, this.doc.look?.x?.listsInText);
@@ -435,9 +442,10 @@ export class DocView {
     if (this.spaceSheet.textContent !== spaces) this.spaceSheet.textContent = spaces;
     trueWidths(this, [this.body, this.notes], scope);
     for (const root of [this.body, this.notes]) scaleLetters(this, root);
-    // Lines as tall as Word makes them in the fonts of each paragraph's text.
+    // Lines as tall as the DOCX layout makes them in the fonts of each paragraph's text.
     fitTextLines(this.el);
     evenRuns(this.el);
+    for (const root of [this.body, this.notes]) joinBorders(root);
     for (const root of [this.body, this.notes]) trimCells(root);
     // Spaces that may get narrower, paragraphs on one line.
     fitSpaces(this, scope);
@@ -448,8 +456,6 @@ export class DocView {
     this.notesWrap.hidden = !this.notes.children.length;
     this.split = [];
     this.areas = null;
-    for (const el of this.flow.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
-    this.pushStyle.textContent = '';
     markColumns(this.flow);
     // Manuscript paper and vertical writing (editor/papers.js).
     const paper = dressStack(this);
@@ -823,7 +829,7 @@ export class DocView {
 
   /**
    * A picture behind the text under the pointer: the text above it takes the clicks, so it is
-   * picked where no letter covers it (or anywhere on it once it is selected), as in Word.
+   * picked where no letter covers it (or anywhere on it once it is selected), as in the DOCX layout.
    */
   behindAt(event) {
     const x = event.clientX;
@@ -1270,6 +1276,7 @@ export function cleanHtml(root) {
   for (const el of copy.querySelectorAll('[data-trim]')) el.removeAttribute('data-trim');
   for (const el of copy.querySelectorAll(`[${FIT}]`)) el.removeAttribute(FIT);
   for (const el of copy.querySelectorAll(`[${EVEN}]`)) el.removeAttribute(EVEN);
+  for (const el of copy.querySelectorAll(`[${JOIN}], [${LIFT}]`)) { el.removeAttribute(JOIN); el.removeAttribute(LIFT); }
   for (const el of copy.querySelectorAll(`[${WIDTH}]`)) el.removeAttribute(WIDTH);
   for (const el of copy.querySelectorAll('[data-lead]')) el.removeAttribute('data-lead');
   unwrap(copy);

@@ -9,6 +9,7 @@ use crate::obj::{decode_text, name, text, Dict, Model, Obj};
 use hayro::hayro_syntax::Pdf;
 use serde_json::{json, Value};
 use std::collections::{BTreeMap, HashMap};
+use std::sync::{Arc, LazyLock, Mutex};
 
 fn str_of(m: &Model, d: &Dict, k: &str) -> String {
     d.get(k).and_then(|o| m.resolve(o).as_str_bytes()).map(decode_text).unwrap_or_default()
@@ -84,6 +85,11 @@ fn mcid(m: &Model, page: u32, i: &Inst) -> Option<i64> {
 /// `pdf.tags { id }`: the structure as `[{ id, type, page, text, alt, lang, children }]`, `null` when the
 /// document has none.
 pub fn read(m: &Model) -> Value {
+    read_tree(m, true)
+}
+
+/// The structure, with or without the words of its elements (the pages are read for these).
+fn read_tree(m: &Model, with_words: bool) -> Value {
     let Some(root) = struct_root(m) else { return Value::Null };
     let pages: HashMap<u32, usize> = m.pages.iter().enumerate().map(|(i, p)| (*p, i)).collect();
     let mut texts: HashMap<usize, HashMap<i64, String>> = HashMap::new();
@@ -92,6 +98,7 @@ pub fn read(m: &Model) -> Value {
         m: &'a Model,
         root: u32,
         pages: HashMap<u32, usize>,
+        with_words: bool,
     }
     fn elem(c: &Ctx, id: u32, page: Option<usize>, texts: &mut HashMap<usize, HashMap<i64, String>>, budget: &mut i32, depth: u32) -> Option<Value> {
         *budget -= 1;
@@ -104,7 +111,7 @@ pub fn read(m: &Model) -> Value {
         let mut words = String::new();
         for k in kids(c.m, d) {
             let mut piece = |n: i64, p: Option<usize>| {
-                let Some(p) = p else { return };
+                let Some(p) = p.filter(|_| c.with_words) else { return };
                 let t = texts.entry(p).or_insert_with(|| marked_text(c.m, c.m.pages[p]));
                 if let Some(t) = t.get(&n).filter(|_| words.len() < 400) {
                     if !words.is_empty() {
@@ -138,7 +145,7 @@ pub fn read(m: &Model) -> Value {
         }
         Some(v)
     }
-    let c = Ctx { m, root, pages };
+    let c = Ctx { m, root, pages, with_words };
     let list: Vec<Value> = m.dict(root).map(|d| kids(m, d)).unwrap_or_default().iter().filter_map(|k| k.as_ref_id()).filter_map(|k| elem(&c, k, None, &mut texts, &mut budget, 0)).collect();
     json!(list)
 }
@@ -217,30 +224,136 @@ fn push_kid(m: &mut Model, id: u32, k: Obj) {
 /// `autoTag { lang? }`: structure for the whole document made from how the pages look: headings, paragraphs,
 /// lists, tables, pictures, links and form fields, in reading order; the rest is marked as decoration.
 pub fn auto(m: &mut Model, v: &Value) -> Result<(), String> {
-    let pdf = Pdf::new(m.write()).map_err(|_| "invalid PDF")?;
-    // Sizes of the letters tell headings from text.
-    let mut scenes: Vec<Scene> = Vec::new();
-    let mut sizes: BTreeMap<i64, usize> = BTreeMap::new();
-    for (i, p) in pdf.pages().iter().enumerate() {
-        let mut s = layout::scan(p, false);
-        layout::name_fonts(&mut s, m, m.pages[i]);
-        for l in s.letters.iter().filter(|l| !l.text.trim().is_empty()) {
-            *sizes.entry((l.size * 2.0).round() as i64).or_default() += 1;
+    let mut t = Tagger::new(m)?;
+    while !t.step(m, usize::MAX)? {}
+    set_language(m, v);
+    Ok(())
+}
+
+fn set_language(m: &mut Model, v: &Value) {
+    let lang = v.get("lang").and_then(|x| x.as_str()).unwrap_or("");
+    if language(m).is_empty() && !lang.is_empty() {
+        set_document(m, &json!({ "lang": lang }));
+    }
+}
+
+/// The work of [`auto`] a few pages at a time: first every page is read, then every page is tagged.
+struct Tagger {
+    pdf: Pdf,
+    scenes: Vec<Scene>,
+    /// Sizes of the letters tell headings from text.
+    sizes: BTreeMap<i64, usize>,
+    heads: Vec<i64>,
+    root: u32,
+    doc: u32,
+    level: usize,
+    mk: Maker,
+    tagged: usize,
+}
+
+impl Tagger {
+    fn new(m: &Model) -> Result<Tagger, String> {
+        let pdf = Pdf::new(m.write()).map_err(|_| "invalid PDF")?;
+        Ok(Tagger { pdf, scenes: Vec::new(), sizes: BTreeMap::new(), heads: Vec::new(), root: 0, doc: 0, level: 0, mk: Maker { parent_tree: Vec::new(), next_key: 0 }, tagged: 0 })
+    }
+
+    /// Works on `count` pages more; `true` when all is done.
+    fn step(&mut self, m: &mut Model, count: usize) -> Result<bool, String> {
+        let pages = self.pdf.pages();
+        for i in (self.scenes.len()..pages.len()).take(count) {
+            let mut s = layout::scan(&pages[i], false);
+            layout::name_fonts(&mut s, m, m.pages[i]);
+            for l in s.letters.iter().filter(|l| !l.text.trim().is_empty()) {
+                *self.sizes.entry((l.size * 2.0).round() as i64).or_default() += 1;
+            }
+            self.scenes.push(s);
+            if self.scenes.len() == pages.len() {
+                return Ok(false);
+            }
         }
-        scenes.push(s);
+        if self.scenes.len() < pages.len() {
+            return Ok(false);
+        }
+        if self.root == 0 {
+            let body = self.sizes.iter().max_by_key(|x| x.1).map_or(20, |x| *x.0);
+            let total: usize = self.sizes.values().sum();
+            self.heads = self.sizes.iter().filter(|(k, n)| **k as f64 > body as f64 * 1.14 + 0.8 && **n * 4 < total.max(8)).map(|x| *x.0).rev().collect();
+            self.heads.truncate(6);
+            self.root = m.add(Dict::new().with("Type", name("StructTreeRoot")).with("K", Obj::Array(vec![])));
+            self.doc = add_elem(m, self.root, "Document");
+        }
+        for _ in 0..count {
+            let Some(s) = self.scenes.get_mut(self.tagged) else { break };
+            let mut s = std::mem::take(s);
+            tag_page(m, self.tagged, &mut s, self.doc, &self.heads, &mut self.level, &mut self.mk)?;
+            self.tagged += 1;
+        }
+        if self.tagged < self.scenes.len() {
+            return Ok(false);
+        }
+        hang(m, self.root, &mut self.mk);
+        Ok(true)
     }
-    let body = sizes.iter().max_by_key(|x| x.1).map_or(20, |x| *x.0);
-    let total: usize = sizes.values().sum();
-    let mut heads: Vec<i64> = sizes.iter().filter(|(k, n)| **k as f64 > body as f64 * 1.14 + 0.8 && **n * 4 < total.max(8)).map(|x| *x.0).rev().collect();
-    heads.truncate(6);
-    let root = m.add(Dict::new().with("Type", name("StructTreeRoot")).with("K", Obj::Array(vec![])));
-    let doc = add_elem(m, root, "Document");
-    let mut mk = Maker { parent_tree: Vec::new(), next_key: 0 };
-    let mut level = 0usize;
-    for (pi, mut s) in scenes.into_iter().enumerate() {
-        tag_page(m, pi, &mut s, doc, &heads, &mut level, &mut mk)?;
+}
+
+/// A document being tagged: its own copy of the model, until the edit that takes it over.
+struct Job {
+    id: u32,
+    doc: u32,
+    edits: u64,
+    model: Model,
+    tagger: Tagger,
+    done: bool,
+}
+
+static JOBS: LazyLock<Mutex<(u32, Vec<Job>)>> = LazyLock::new(|| Mutex::new((0, Vec::new())));
+
+/// `pdf.tagStart { id }`: `{ job, done, total }`. One job at a time is kept.
+pub fn job_start(doc: u32, edits: u64, m: Arc<Model>) -> Result<Value, String> {
+    let model = (*m).clone();
+    let tagger = Tagger::new(&model)?;
+    let total = tagger.pdf.pages().len() * 2;
+    let mut jobs = JOBS.lock().map_err(|_| "jobs poisoned")?;
+    jobs.0 += 1;
+    let id = jobs.0;
+    jobs.1.clear();
+    jobs.1.push(Job { id, doc, edits, model, tagger, done: false });
+    Ok(json!({ "job": id, "done": 0, "total": total }))
+}
+
+/// `pdf.tagStep { job, count }`: some pages more (every page is gone through twice), `{ done, total, ready }`.
+pub fn job_step(args: &Value) -> Result<Value, String> {
+    let id = args.get("job").and_then(|v| v.as_u64()).ok_or("job missing")? as u32;
+    let count = args.get("count").and_then(|v| v.as_u64()).unwrap_or(8).clamp(1, 1000) as usize;
+    let mut jobs = JOBS.lock().map_err(|_| "jobs poisoned")?;
+    let j = jobs.1.iter_mut().find(|j| j.id == id).ok_or("no such job")?;
+    if !j.done {
+        j.done = j.tagger.step(&mut j.model, count)?;
     }
-    let nums: Vec<Obj> = mk.parent_tree.into_iter().flat_map(|(k, o)| [Obj::Int(k), o]).collect();
+    Ok(json!({ "done": j.tagger.scenes.len() + j.tagger.tagged, "total": j.tagger.pdf.pages().len() * 2, "ready": j.done }))
+}
+
+/// `pdf.tagDrop { job }`: stopped, the document stays as it is.
+pub fn job_drop(args: &Value) -> Result<Value, String> {
+    let id = args.get("job").and_then(|v| v.as_u64()).ok_or("job missing")? as u32;
+    JOBS.lock().map_err(|_| "jobs poisoned")?.1.retain(|j| j.id != id);
+    Ok(Value::Null)
+}
+
+/// The tagged model of a finished job, for an edit of the document it was made from.
+pub fn job_take(id: u64, doc: u32, edits: u64) -> Result<Model, String> {
+    let mut jobs = JOBS.lock().map_err(|_| "jobs poisoned")?;
+    let i = jobs.1.iter().position(|j| j.id as u64 == id && j.done).ok_or("no such job")?;
+    let j = jobs.1.remove(i);
+    if j.doc != doc || j.edits != edits {
+        return Err("the document was changed meanwhile".into());
+    }
+    Ok(j.model)
+}
+
+/// The finished structure in the document.
+fn hang(m: &mut Model, root: u32, mk: &mut Maker) {
+    let nums: Vec<Obj> = std::mem::take(&mut mk.parent_tree).into_iter().flat_map(|(k, o)| [Obj::Int(k), o]).collect();
     let tree = m.add(Dict::new().with("Nums", nums));
     if let Some(d) = m.dict_mut(root) {
         d.set("ParentTree", Obj::Ref(tree));
@@ -251,11 +364,6 @@ pub fn auto(m: &mut Model, v: &Value) -> Result<(), String> {
         c.set("StructTreeRoot", Obj::Ref(root));
         c.set("MarkInfo", Dict::new().with("Marked", true));
     }
-    let lang = v.get("lang").and_then(|x| x.as_str()).unwrap_or("").to_string();
-    if language(m).is_empty() && !lang.is_empty() {
-        set_document(m, &json!({ "lang": lang }));
-    }
-    Ok(())
 }
 
 fn tag_page(m: &mut Model, pi: usize, s: &mut Scene, doc: u32, heads: &[i64], level: &mut usize, mk: &mut Maker) -> Result<(), String> {
@@ -290,6 +398,7 @@ fn tag_page(m: &mut Model, pi: usize, s: &mut Scene, doc: u32, heads: &[i64], le
     let (shows, pics) = cstream::walk(m, page, &insts);
     let blocks = layout::blocks(s, &[], &|_, _| false);
 
+    let before = m.dict(doc).map_or(0, |d| kids(m, d).len());
     // The structure in reading order; which element every letter belongs to.
     let mut owner: HashMap<usize, u32> = HashMap::new();
     let mut figures: Vec<([f64; 4], u32)> = Vec::new();
@@ -345,8 +454,13 @@ fn tag_page(m: &mut Model, pi: usize, s: &mut Scene, doc: u32, heads: &[i64], le
     }
 
     // Every instruction that paints, with the element it belongs to (`None`: decoration).
+    let mut rows: HashMap<i64, Vec<usize>> = HashMap::new();
+    for (i, l) in s.letters.iter().enumerate() {
+        rows.entry(l.y.floor() as i64).or_default().push(i);
+    }
     let near = |x: f64, y: f64| -> Option<usize> {
-        s.letters.iter().enumerate().filter(|(_, l)| (l.y - y).abs() < 1.0 && (l.x - x).abs() < l.size.max(2.0)).min_by(|a, b| (a.1.x - x).abs().total_cmp(&(b.1.x - x).abs())).map(|x| x.0)
+        let at = y.floor() as i64;
+        (at - 1..=at + 1).filter_map(|k| rows.get(&k)).flatten().map(|&i| (i, &s.letters[i])).filter(|(_, l)| (l.y - y).abs() < 1.0 && (l.x - x).abs() < l.size.max(2.0)).min_by(|a, b| (a.1.x - x).abs().total_cmp(&(b.1.x - x).abs())).map(|x| x.0)
     };
     let inside = |x: f64, y: f64| figures.iter().find(|f| x >= f.0[0] - 1.0 && x <= f.0[2] + 1.0 && y >= f.0[1] - 1.0 && y <= f.0[3] + 1.0).map(|f| f.1);
     let mut of: HashMap<usize, u32> = HashMap::new();
@@ -474,7 +588,7 @@ fn tag_page(m: &mut Model, pi: usize, s: &mut Scene, doc: u32, heads: &[i64], le
         }
     }
     // Elements nothing came to (words only in drawings inside drawings) go.
-    prune(m, doc, 0);
+    prune_from(m, doc, before);
     Ok(())
 }
 
@@ -522,6 +636,16 @@ fn tag_table(m: &mut Model, s: &Scene, t: &layout::Table, parent: u32, page: u32
     }
 }
 
+/// The same for what stands in `doc` from the place `from` on (what this page brought).
+fn prune_from(m: &mut Model, doc: u32, from: usize) {
+    let new: Vec<Obj> = m.dict(doc).map(|d| kids(m, d)).unwrap_or_default().into_iter().skip(from).collect();
+    let left: Vec<Obj> = new.into_iter().filter(|k| !matches!(k, Obj::Ref(r) if !prune(m, *r, 1))).collect();
+    if let Some(Obj::Array(a)) = m.dict_mut(doc).and_then(|d| d.get_mut("K")) {
+        a.truncate(from);
+        a.extend(left);
+    }
+}
+
 fn prune(m: &mut Model, id: u32, depth: u32) -> bool {
     if depth > 8 {
         return true;
@@ -544,12 +668,44 @@ fn prune(m: &mut Model, id: u32, depth: u32) -> bool {
 
 // ───────────────────────── check
 
-/// `pdf.accessCheck { id }`: the points looked at, `[{ code, ok, count, pages }]`.
-pub fn check(m: &Model, pdf: &Pdf) -> Value {
+/// Whether a page may be a picture only: it has one (itself or in a form), and no words are easily found.
+fn may_be_scan(m: &Model, i: usize) -> bool {
+    fn pictures(m: &Model, d: &Dict, depth: u32) -> bool {
+        let list = d.get("Resources").and_then(|o| m.rdict(o)).and_then(|r| r.get("XObject")).and_then(|o| m.rdict(o));
+        depth < 4 && list.is_some_and(|x| x.0.iter().filter_map(|x| m.rdict(&x.1)).any(|x| if x.is_type("Subtype", "Form") { pictures(m, x, depth + 1) } else { true }))
+    }
+    let Some(&p) = m.pages.get(i) else { return false };
+    let Ok(c) = cstream::page_content(m, p) else { return true };
+    let inline = c.windows(2).any(|w| w == b"BI");
+    // (Resources of a page may stand higher in the tree: then the page is read.)
+    if !inline && m.dict(p).is_some_and(|d| d.contains("Resources") && !pictures(m, d, 0)) {
+        return false;
+    }
+    !cstream::walk(m, p, &cstream::parse(&c)).0.iter().any(|w| w.text.chars().any(|c| !c.is_whitespace() && c != '\u{fffd}'))
+}
+
+/// `pdf.accessScan { id, pages }`: those of the pages that are only pictures (the slow part of the check).
+pub fn scans(m: &Model, pdf: &Pdf, pages: &[usize]) -> Vec<usize> {
+    pages
+        .iter()
+        .copied()
+        .filter(|&i| may_be_scan(m, i))
+        .filter(|&i| {
+            pdf.pages().get(i).is_some_and(|p| {
+                let s = layout::scan(p, false);
+                s.letters.iter().all(|l| l.text.trim().is_empty()) && s.pictures.iter().any(|r| (r.0[2] - r.0[0]) * (r.0[3] - r.0[1]) > s.w * s.h * 0.4)
+            })
+        })
+        .collect()
+}
+
+/// `pdf.accessCheck { id, scans? }`: the points looked at, `[{ code, ok, count, pages }]`. `scans` is what
+/// `pdf.accessScan` found, when that was asked before.
+pub fn check(m: &Model, scans: Vec<usize>) -> Value {
     let mut out = Vec::new();
     let mut put = |code: &str, count: usize, pages: Vec<usize>| out.push(json!({ "code": code, "ok": count == 0, "count": count, "pages": pages.into_iter().take(200).collect::<Vec<_>>() }));
     let cat = m.catalog().cloned().unwrap_or_default();
-    let tags = read(m);
+    let tags = read_tree(m, false);
     let marked = cat.get("MarkInfo").and_then(|o| m.rdict(o)).is_some_and(|d| matches!(d.get("Marked"), Some(Obj::Bool(true))));
     put("tagged", usize::from(tags.is_null() || !marked), vec![]);
     let title = crate::meta::read(m)["title"].as_str().unwrap_or("").trim().is_empty();
@@ -560,16 +716,6 @@ pub fn check(m: &Model, pdf: &Pdf) -> Value {
     let long = m.pages.len() > 20 && crate::outline::read(m).is_empty();
     put("bookmarks", usize::from(long), vec![]);
     // Pages that are only pictures.
-    let scans: Vec<usize> = pdf
-        .pages()
-        .iter()
-        .enumerate()
-        .filter(|(_, p)| {
-            let s = layout::scan(p, false);
-            s.letters.iter().all(|l| l.text.trim().is_empty()) && s.pictures.iter().any(|r| (r.0[2] - r.0[0]) * (r.0[3] - r.0[1]) > s.w * s.h * 0.4)
-        })
-        .map(|x| x.0)
-        .collect();
     put("scanned", scans.len(), scans);
     // Walk the structure.
     #[derive(Default)]
@@ -578,6 +724,9 @@ pub fn check(m: &Model, pdf: &Pdf) -> Value {
         tables: Vec<usize>,
         heads: Vec<(usize, usize)>,
     }
+    fn has_head(v: &Value) -> bool {
+        v["children"].as_array().into_iter().flatten().any(|e| e["type"] == "TH" || has_head(e))
+    }
     fn walk(v: &Value, s: &mut Seen) {
         for e in v.as_array().into_iter().flatten() {
             let t = e["type"].as_str().unwrap_or("");
@@ -585,7 +734,7 @@ pub fn check(m: &Model, pdf: &Pdf) -> Value {
             if matches!(t, "Figure" | "Formula") && e["alt"].is_null() && e["actual"].is_null() {
                 s.figures.push(p);
             }
-            if t == "Table" && !e.to_string().contains("\"type\":\"TH\"") {
+            if t == "Table" && !has_head(e) {
                 let first = e["children"].as_array().and_then(|c| c.first()).and_then(|r| r["children"].as_array()).and_then(|c| c.first()).and_then(|c| c["page"].as_u64());
                 s.tables.push(first.map_or(p, |x| x as usize));
             }
@@ -655,13 +804,11 @@ pub fn check(m: &Model, pdf: &Pdf) -> Value {
 
 /// `fixAccess { lang, title? }`: everything that needs no judgement.
 pub fn fix(m: &mut Model, v: &Value) -> Result<(), String> {
-    if read(m).is_null() || v.get("retag").and_then(|x| x.as_bool()).unwrap_or(false) {
+    // (With `job` the model was tagged before: see `job_take`.)
+    if v.get("job").is_none() && (read_tree(m, false).is_null() || v.get("retag").and_then(|x| x.as_bool()).unwrap_or(false)) {
         auto(m, v)?;
     }
-    let lang = v.get("lang").and_then(|x| x.as_str()).unwrap_or("");
-    if language(m).is_empty() && !lang.is_empty() {
-        set_document(m, &json!({ "lang": lang }));
-    }
+    set_language(m, v);
     if crate::meta::read(m)["title"].as_str().unwrap_or("").trim().is_empty() {
         if let Some(t) = v.get("title").and_then(|x| x.as_str()).filter(|t| !t.trim().is_empty()) {
             crate::meta::set(m, &json!({ "title": t }));

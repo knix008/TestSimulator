@@ -27,13 +27,14 @@ const PIECES = /[\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7
 
 /** Draws the scaled letters of `root` (the body, the notes, a header). */
 export function scaleLetters(view, root) {
-  if (!root.querySelector('[style*="--cw"]')) return;
+  // (Letters have no width while the page is not shown: it is laid out again when it is.)
+  if (!view.stack.getClientRects().length || !root.querySelector('[style*="--cw"]')) return;
   const blocks = new Set([...root.querySelectorAll('[style*="--cw"]')].map((el) => (el.matches(BLOCK) && !el.querySelector(BLOCK) ? el : el.closest(BLOCK) ?? root)));
   const boxes = [];
   const half = Boolean(view.doc?.look?.x?.halfSpaces);
   // Everything is read first and written after: styles read between writes are worked out anew each time.
   const look = (block) => { const cs = getComputedStyle(block); return `${cs.fontFamily}|${cs.fontSize}|${cs.wordBreak}`; };
-  const text = (block) => `${block.querySelectorAll(`[${SCALED}]`).length}|${[...block.querySelectorAll(`:not([${SCALED}]):not([data-frag])`)].map((x) => `${x.tagName}${x.getAttribute('style') ?? ''}`).join()}|${block.textContent}`;
+  const text = (block) => `${block.querySelectorAll(`[${SCALED}]`).length}|${[...block.querySelectorAll(`:not([${SCALED}]):not([data-frag])`)].map((x) => `${x.tagName}${x.getAttribute('style') ?? ''}${x.dataset.lw ?? ''}`).join()}|${block.dataset.lw ?? ''}|${block.textContent}`;
   const looks = new Map([...blocks].map((block) => [block, look(block)]));
   const changed = [...blocks].filter((block) => done.get(block) !== `${looks.get(block)}|${text(block)}`);
   if (!changed.length) return;

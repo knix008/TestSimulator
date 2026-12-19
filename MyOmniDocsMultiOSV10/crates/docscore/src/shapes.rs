@@ -43,7 +43,7 @@ pub const OUTLINES: &[(&str, &str)] = &[
     ("delay", "M 0 0 L 10800 0 C 16765 0 21600 4835 21600 10800 C 21600 16765 16765 21600 10800 21600 L 0 21600 Z"),
 ];
 
-/// The kinds written as their own outline in OpenDocument and Word files, with the name each
+/// The kinds written as their own outline in OpenDocument and DOCX files, with the name each
 /// program knows that shape by (draw:type, a:prstGeom prst): a file keeps the outline MyOmniDocs draws,
 /// and a shape of that name read from another program's file becomes the kind.
 pub const PRESETS: &[(&str, &str, &str)] = &[

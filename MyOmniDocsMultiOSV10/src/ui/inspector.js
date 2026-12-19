@@ -64,7 +64,7 @@ function withSelection(app, fn) {
 
 // ───────────────────────── format
 
-/** How the text goes around a picture, shape or equation, as in Word's layout options. */
+/** How the text goes around a picture, shape or equation, as in the DOCX layout options. */
 function placementRows(el) {
   const place = placementOf(el);
   const aligns = place.wrap === 'square' ? ['left', 'right'] : ['left', 'center', 'right'];

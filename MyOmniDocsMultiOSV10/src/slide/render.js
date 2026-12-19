@@ -5,7 +5,7 @@ import { chartColors, rendered } from './chartdata.js';
 import { wordArtPng, parseEffect, textEffectCss } from '../ui/wordart.js';
 import { inkPng } from '../ui/ink.js';
 import { connectorPath } from './connect.js';
-import { boxEffects, diagonalCss, lightFilter } from './boxfx.js';
+import { boxEffects, diagonalCss, lightFilter, withMirror } from './boxfx.js';
 import { behind, fillCssBackground, layoutTabs, lineCss, svgFillDef, themeOf } from './look.js';
 import { escapeHtml } from '../ui/dom.js';
 
@@ -249,7 +249,8 @@ export function embedUrl(address) {
 }
 
 /** One element as HTML, positioned on the slide (px = pt × scale). */
-export function elementHtml(el, scale, theme, opts = {}) {
+export const elementHtml = (el, scale, theme, opts = {}) => withMirror(drawn(el, scale, theme, opts), el, scale, SLIDE_CSS);
+function drawn(el, scale, theme, opts) {
   const x = el.x * scale; const y = el.y * scale; const w = Math.max(1, el.w * scale); const h = Math.max(1, el.h * scale);
   const fx = boxEffects(el, scale, el.type === 'image');
   const transform = [fx.turn, el.rot ? `rotate(${el.rot}deg)` : '', el.flipH ? 'scaleX(-1)' : '', el.flipV ? 'scaleY(-1)' : ''].filter(Boolean).join(' ');

@@ -638,5 +638,85 @@ End Sub` });
         expect(film && native.fromBase64(files.get(film)).length > 1000, () => [...files.keys()].join());
       } finally { Object.assign(disk, was); }
     }],
+    ['macros', 'macro.editor', 'a form is designed: controls put, moved and sized, properties, a handler behind a button, shown and kept in the file', async () => {
+      await opened('sheet', { Module1: 'Sub Nothing_()\nEnd Sub' });
+      const doc = app().activeDoc();
+      const e = app().activeEditor('sheet');
+      await allow();
+      const done = exec('macro.editor');
+      const box = await until(() => document.querySelector('.dialog-overlay [data-dialog="macroEditor"]'), 4000, 'the macro editor');
+      const d = () => box.designer;
+      const fire = (el, type, x, y, more = {}) => el.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 1, button: 0, clientX: x, clientY: y, ...more }));
+      const drag = async (el, x, y, dx, dy) => { fire(el, 'pointerdown', x, y); fire(document.body, 'pointermove', x + dx, y + dy); fire(document.body, 'pointerup', x + dx, y + dy); await settle(); };
+      const put = async (kind, x, y, w, h) => {
+        box.querySelector(`[data-vd="tool:${kind}"]`).click();
+        const n = d().design.length;
+        const r = d().body.getBoundingClientRect();
+        await drag(document.elementFromPoint(r.left + x, r.top + y), r.left + x, r.top + y, w, h);
+        await until(() => d().design.length > n && d().drawing.controls.size >= d().design.length - 1, 3000, `the new ${kind}`);
+        return d().main;
+      };
+      const type = async (key, text) => { const i = box.querySelector(`[data-vp="${key}"]`); i.value = text; i.dispatchEvent(new Event('change', { bubbles: true })); await settle(); await until(() => d().past.length, 2000, 'the change'); };
+      try {
+        await until(() => box.vba.info, 4000, 'the project');
+        box.querySelector('[data-me="vbaForm"]').click();
+        await until(() => d()?.design.length && !box.querySelector('.vba-design').hidden && box.vba.now?.was === 'UserForm1', 5000, 'the designer');
+        // Everything in rows and columns: the tools, the properties.
+        const at = (sel) => [...box.querySelectorAll(sel)].map((el) => el.getBoundingClientRect());
+        expect(new Set(at('.vd-tools > button').map((r) => Math.round(r.left))).size === 2 && new Set(at('.vd-grid > *').map((r) => Math.round(r.left))).size <= 2, 'the tools or the properties are not in columns');
+        const b = await put('CommandButton', 16, 16, 96, 24);
+        expect(b.name === 'CommandButton1' && b.props.left === 12 && b.props.width === 72 && b.props.height === 18, () => JSON.stringify(b));
+        // Moved by the mouse, sized by its handle, taken back.
+        const r = d().element(b.id).getBoundingClientRect();
+        await drag(d().element(b.id), r.left + 9, r.top + 9, 40, 24);
+        await until(() => d().one(b.id).props.left === 42, 2000, 'the move');
+        const h = box.querySelector('[data-vd-handle="se"]').getBoundingClientRect();
+        await drag(box.querySelector('[data-vd-handle="se"]'), h.left + 3, h.top + 3, 16, 8);
+        await until(() => d().one(b.id).props.width === 84, 2000, 'the size');
+        await d().undo();
+        expect(d().one(b.id).props.width === 72 && d().one(b.id).props.left === 42, 'Undo takes back one step');
+        await type('caption', 'Say');
+        await type('(name)', 'cmdSay');
+        expect(d().element(b.id).textContent.includes('Say'), 'the caption is not drawn');
+        const f = await put('Frame', 16, 80, 160, 80);
+        await put('TextBox', 30, 100, 96, 24);
+        expect(d().main.parent === f.id, 'a control put on a frame lies in it');
+        await put('MultiPage', 190, 80, 110, 90);
+        expect(d().pages(d().main.id).length === 2, 'two pages');
+        // Copied, lined up, deleted.
+        d().select(b.id);
+        d().copy();
+        await d().paste();
+        d().select(b.id, true);
+        await d().arrange('left');
+        expect(d().design.filter((c) => c.kind === 'CommandButton').every((c) => c.props.left === d().one(b.id).props.left), 'the left edges');
+        d().select(d().design.at(-1).id);
+        await d().remove();
+        // The code behind.
+        d().element(b.id).dispatchEvent(new MouseEvent('dblclick', { bubbles: true }));
+        await until(() => !box.querySelector('.macro-code').hidden, 3000, 'the code');
+        const text = box.querySelector('.macro-text');
+        expect(text.value.includes('Private Sub cmdSay_Click()'), () => text.value);
+        text.value = text.value.replace('cmdSay_Click()\n', 'cmdSay_Click()\n    Range("A1").Value = TextBox1.Text & "!"\n    Unload Me');
+        text.dispatchEvent(new Event('input', { bubbles: true }));
+        box.querySelector('[data-me="design"]').click();
+        await until(() => !box.querySelector('.vba-design').hidden, 3000, 'the form again');
+        box.querySelector('[data-me="run"]').click();
+        const form = await until(() => document.querySelector('body > .vba-form[data-vba-form="UserForm1"], .vba-form[data-vba-form="UserForm1"]'), 8000, 'the form shown');
+        const field = form.querySelector('[data-name="TextBox1"] input');
+        field.focus();
+        field.value = 'Hi'; field.dispatchEvent(new Event('input', { bubbles: true }));
+        form.querySelector('[data-name="cmdSay"] button').click();
+        await until(() => value(e, 0, 0) === 'Hi!', 6000, 'what the button does');
+        await idle();
+        const info = await ex().vba.info(doc);
+        const design = info.forms.UserForm1.design;
+        expect(design.length === 7 && design.find((c) => c.name === 'cmdSay').props.caption === 'Say', () => JSON.stringify(design.map((c) => c.name)));
+      } finally {
+        if (document.querySelector('.vba-form[data-vba-form="UserForm1"]')) ex().macros.stopMacro();
+        press(box, 'close');
+        await done;
+      }
+    }],
   ];
 }

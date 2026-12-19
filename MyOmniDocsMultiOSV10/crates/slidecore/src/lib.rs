@@ -2,9 +2,13 @@
 //! themes, layouts, templates and preset shape geometry. See API.md.
 
 pub mod api;
+pub mod builds;
+mod chartpic;
+pub mod cutout;
 pub mod deck;
 pub mod diagram;
 pub mod effects;
+pub mod embed;
 pub mod geom;
 pub mod ink;
 pub mod keep;
@@ -13,6 +17,9 @@ pub mod model;
 pub mod odp;
 pub mod patterns;
 pub mod ppt;
+mod ppt95;
+mod ppt_draw;
+mod ppt_text;
 mod ppt_show;
 pub mod ppt_write;
 pub mod pptx;
@@ -68,6 +75,11 @@ fn kept(pres: &Pres, file: Vec<u8>) -> util::Result<Vec<u8>> {
 
 /// Writes a presentation: pptx, potx, ppsx (and their macro forms), odp, otp, fodp, ppt, pps, pot, json.
 pub fn export(pres: &Pres, format: &str) -> util::Result<Vec<u8>> {
+    export_with(pres, format, &ppt_write::Pictures::new())
+}
+
+/// The same; `pictures` (PNG data URLs by element id) stand for what the legacy format cannot hold.
+pub fn export_with(pres: &Pres, format: &str, pictures: &ppt_write::Pictures) -> util::Result<Vec<u8>> {
     match format.to_ascii_lowercase().trim_start_matches('.') {
         "pptx" | "pptm" => pptx::write(pres, pptx::Variant::Pptx),
         "potx" => pptx::write(pres, pptx::Variant::Potx),
@@ -78,7 +90,7 @@ pub fn export(pres: &Pres, format: &str) -> util::Result<Vec<u8>> {
         "otp" => kept(pres, odp::write_template(pres)?),
         "fodp" => kept(pres, odp::write_flat(pres)?),
         // Templates and shows of the legacy format differ from presentations by their name only.
-        "ppt" | "pps" | "pot" => kept(pres, ppt_write::write(pres)?),
+        "ppt" | "pps" | "pot" => kept(pres, ppt_write::write_with(pres, pictures)?),
         "json" => serde_json::to_vec(pres).map_err(|e| e.to_string()),
         other => Err(format!("unknown export format: {other}")),
     }

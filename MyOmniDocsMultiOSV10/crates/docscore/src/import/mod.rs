@@ -53,7 +53,7 @@ pub fn merge_runs(inlines: Vec<Inline>) -> Vec<Inline> {
     out
 }
 
-/// Paragraph style id from a style name used by Word, LibreOffice, Pages and HTML.
+/// Paragraph style id from a style name used by other word processors and HTML.
 /// A task list item written as a list item that starts with a box character (Word, RTF, ODF).
 /// The box may be a run of its own (another font) with the space in the next run.
 pub fn take_task_box(p: &mut crate::model::Paragraph) {

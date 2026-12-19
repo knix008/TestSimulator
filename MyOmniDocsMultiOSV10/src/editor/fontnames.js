@@ -29,10 +29,16 @@ export const plainKind = (name) => KINDS.find(([re]) => re.test(name))?.[1] ?? '
 const ROUND = [203, 500, 656, 503, 750, 769, 289, 312, 312, 500, 500, 269, 500, 269, 312, 500, 500, 500, 500, 500, 500, 500, 500, 500, 500, 269, 269, 500, 500, 500, 429, 777, 660, 601, 640, 679, 625, 582, 703, 679, 257, 394, 644, 578, 781, 691, 714, 574, 687, 652, 496, 625, 675, 664, 933, 710, 671, 597, 320, 312, 320, 363, 500, 324, 507, 542, 484, 507, 523, 390, 515, 554, 250, 265, 523, 250, 796, 550, 511, 539, 539, 402, 410, 339, 539, 539, 722, 488, 511, 453, 292, 203, 292, 500];
 const BOOK = [0, 416, 833, 0, 0, 0, 0, 500, 500, 500, 833, 291, 833, 291, 333, 583, 583, 583, 583, 583, 583, 583, 583, 583, 583, 333, 0, 833, 833, 833, 500, 1000, 750, 666, 666, 708, 666, 625, 708, 0, 375, 0, 750, 625, 916, 750, 708, 625, 0, 666, 625, 750, 750, 708, 0, 0, 666, 0, 500, 0, 500, 0, 500, 0, 500, 541, 500, 541, 541, 375, 541, 541, 291, 291, 541, 291, 833, 541, 541, 541, 541, 416, 500, 375, 541, 541, 791, 583, 583, 458, 0, 0, 0, 791];
 const WIDTHS = { 휴먼명조: ROUND, 한컴바탕: BOOK };
+// (The old text faces of .hwp files: their figures are half as wide as a syllable.)
+const some = (figure, signs) => Array.from({ length: 94 }, (_, i) => { const c = String.fromCharCode(i + 33); return /[0-9]/.test(c) ? figure : signs[c] ?? 0; });
+const HALF = some(500, { '(': 392, ')': 375, '.': 244, '<': 727, '~': 500, A: 795, B: 708 });
+// (Syllables a little narrower than their size; it also stands in for the other one where that is missing.)
+const SLIM = some(552, { '(': 320, ')': 320, '.': 316, '<': 543, '>': 543, A: 707, B: 606 });
+const FACES = [[/^(한양|신명 )/, HALF], [/^(함초롬바탕|KoPub(World)? ?바탕체)/, SLIM]];
 /** How wide a letter of the font is (ems), where the font is not here and this is known; else 0. */
 export function widthOf(name, letter) {
-  const table = WIDTHS[name];
+  const table = WIDTHS[name] ?? FACES.find(([re]) => re.test(name))?.[1];
   if (!table) return 0;
-  if (/[가-힣]/.test(letter)) return 1;
+  if (/[가-힣]/.test(letter)) return table === SLIM ? 0.97 : 1;
   return (table[letter.codePointAt(0) - 33] ?? 0) / 1000;
 }

@@ -650,6 +650,7 @@ fn para_shape(b: &Bytes) -> ParaShape {
         latin_letters: (prop >> 5) & 3 == 2,
         valign: ((prop >> 20) & 0x3) as u8,
         no_line_numbers: false,
+        joined: prop & (1 << 28) != 0,
         tight: ((prop >> 9) & 0x7F) as u8,
         one_line: b.has(45) && b.u32(42) & 3 == 1,
         tab: usize::from(b.u16(28)),

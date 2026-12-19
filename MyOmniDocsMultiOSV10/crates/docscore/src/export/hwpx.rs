@@ -740,7 +740,7 @@ impl Writer<'_> {
                 )
             };
             out.push_str(&format!(
-                r#"<hh:paraPr id="{i}" tabPrIDRef="{}" condense="{}" fontLineHeight="0" snapToGrid="1" suppressLineNumbers="{}" checked="0"><hh:align horizontal="{align}" vertical="{}"/><hh:heading type="{head}" idRef="{id_ref}" level="{level}"/><hh:breakSetting breakLatinWord="{}" breakNonLatinWord="{}" widowOrphan="{}" keepWithNext="{}" keepLines="{}" pageBreakBefore="0" lineWrap="{}"/><hh:autoSpacing eAsianEng="0" eAsianNum="0"/><hp:switch><hp:case hp:required-namespace="{UNIT_CHAR_NS}">{}</hp:case><hp:default>{}</hp:default></hp:switch><hh:border borderFillIDRef="{}" offsetLeft="{pad}" offsetRight="{pad}" offsetTop="{pad}" offsetBottom="{pad}" connect="0" ignoreMargin="0"/></hh:paraPr>"#,
+                r#"<hh:paraPr id="{i}" tabPrIDRef="{}" condense="{}" fontLineHeight="0" snapToGrid="1" suppressLineNumbers="{}" checked="0"><hh:align horizontal="{align}" vertical="{}"/><hh:heading type="{head}" idRef="{id_ref}" level="{level}"/><hh:breakSetting breakLatinWord="{}" breakNonLatinWord="{}" widowOrphan="{}" keepWithNext="{}" keepLines="{}" pageBreakBefore="0" lineWrap="{}"/><hh:autoSpacing eAsianEng="0" eAsianNum="0"/><hp:switch><hp:case hp:required-namespace="{UNIT_CHAR_NS}">{}</hp:case><hp:default>{}</hp:default></hp:switch><hh:border borderFillIDRef="{}" offsetLeft="{pad}" offsetRight="{pad}" offsetTop="{pad}" offsetBottom="{pad}" connect="{}" ignoreMargin="0"/></hh:paraPr>"#,
                 p.tab,
                 p.tight,
                 u8::from(p.no_line_numbers),
@@ -755,6 +755,7 @@ impl Writer<'_> {
                 margin(2),
                 margin(1),
                 p.fill,
+                u8::from(p.joined),
                 pad = p.pad
             ));
         }

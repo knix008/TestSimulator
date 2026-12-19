@@ -7,6 +7,7 @@ export function watch() {
   let was = null; // { left, right } at the last look
   let wide = null; // what was open before the window became narrow
   const look = () => {
+    if (!H.root.querySelector('#menubar')) return; // (the window is not drawn yet: again when it is)
     const s = H.settings();
     if (!narrow.matches) {
       const back = was && wide;
@@ -23,7 +24,7 @@ export function watch() {
       H.updateSettings({ leftOpen: now.left, rightOpen: now.right }, { quiet: true });
     } else was = now;
   };
-  new MutationObserver(look).observe(H.root, { attributes: true, attributeFilter: ['class'] });
+  new MutationObserver(look).observe(H.root, { attributes: true, attributeFilter: ['class'], childList: true });
   narrow.addEventListener('change', look);
   look();
 }

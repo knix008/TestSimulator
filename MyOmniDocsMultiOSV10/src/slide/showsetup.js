@@ -5,6 +5,7 @@ import { runSlideshow } from './slideshow.js';
 import { prepareShapes, slideTitle } from './render.js';
 import { clipLength } from './sounds.js';
 import { toUrl } from './picture.js';
+import { objectFile, opensHere } from './insertplus.js';
 import { newId } from './slideeditor.js';
 import { section, row, select, toggle, actions } from '../office/panel.js';
 import { bodyDialog, formRow, formRows, opt } from '../office/common.js';
@@ -62,6 +63,9 @@ export class SlideRecorder {
 export function showPart(app, { ed, has, C, keepInk }) {
   const shows = () => ed()?.pres.customShows ?? [];
 
+  // A file on a slide: what this program reads opens in a tab, all else can only be saved.
+  const onObject = Object.assign((el, how) => objectFile(app, el, how === 'save'), { opens: opensHere });
+
   /** Runs a show and puts the editor where it ended; its ink is asked about. */
   async function play(start, opts = {}) {
     const e = ed();
@@ -70,7 +74,7 @@ export function showPart(app, { ed, has, C, keepInk }) {
     if (e.masterMode) e.setMasterMode(false);
     await prepareShapes(e.pres);
     let inks = null;
-    const at = await runSlideshow(e.pres, start, { openLink: app.openLink, ...opts, onInk: (m) => { inks = m; } });
+    const at = await runSlideshow(e.pres, start, { openLink: app.openLink, onObject, ...opts, onInk: (m) => { inks = m; } });
     if (app.activeEditor('slide') !== e) return at;
     e.go(at);
     if (inks) await keepInk(e, inks);

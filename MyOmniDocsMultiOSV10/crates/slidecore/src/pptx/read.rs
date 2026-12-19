@@ -129,7 +129,7 @@ fn fill_spec(node: Node, rels: &HashMap<String, Rel>, zip: &mut ZipIn) -> Option
             let id = descendant(node, "blip").and_then(|b| util::attr_ns(b, "relationships", "embed").or_else(|| attr(b, "embed")))?;
             let target = rels.get(id)?.target.clone();
             let bytes = zip.bytes(&target)?;
-            FillSpec::Image(util::data_url(&bytes, &target), child(node, "tile").is_some())
+            FillSpec::Image(util::picture_url(&bytes, &target), child(node, "tile").is_some())
         }
         "pattFill" => {
             let c = |k: &str, d: &str| child(node, k).and_then(color_in).unwrap_or(ColorSpec { base: Base::Rgb(d.into()), mods: vec![] });
@@ -722,7 +722,8 @@ impl<'a, 'd, 'i> Ctx<'a, 'd, 'i> {
                 _ => "",
             }
             .into(),
-            column_gap: util::round2(bp.gap.unwrap_or(0.0)),
+            // (A gap between columns that are not there says nothing.)
+            column_gap: util::round2(bp.gap.filter(|_| bp.cols.unwrap_or(1) > 1).unwrap_or(0.0)),
             columns: bp.cols.unwrap_or(1),
             ..Default::default()
         };
@@ -815,11 +816,11 @@ impl<'a, 'd, 'i> Ctx<'a, 'd, 'i> {
                     size: util::round2(props.bu_size.unwrap_or(1.0)),
                     ..Default::default()
                 }),
-                Some(BulletP::Auto(scheme, start)) => Some(Bullet { kind: "number".into(), char: String::new(), scheme: scheme.clone(), start_at: *start, color: self.bullet_color(&props), size: util::round2(props.bu_size.unwrap_or(1.0)), ..Default::default() }),
+                Some(BulletP::Auto(scheme, start)) => Some(Bullet { kind: "number".into(), scheme: scheme.clone(), start_at: *start, color: self.bullet_color(&props), size: util::round2(props.bu_size.unwrap_or(1.0)), ..Default::default() }),
                 Some(BulletP::Blip(id)) => {
                     // (The picture itself comes in `common_props`.)
                     let src = self.rels.get(id).map(|r| r.target.clone()).unwrap_or_default();
-                    Some(Bullet { kind: "picture".into(), src, size: util::round2(props.bu_size.unwrap_or(1.0)), ..Default::default() })
+                    Some(Bullet { kind: "picture".into(), char: "•".into(), src, size: util::round2(props.bu_size.unwrap_or(1.0)), ..Default::default() })
                 }
                 _ => None,
             };
@@ -944,7 +945,7 @@ fn common_props(ctx: &mut Ctx, node: Node, el: &mut El) {
     let cells = el.table.iter_mut().flat_map(|t| &mut t.rows).flatten().map(|c| &mut c.text);
     for b in el.text.iter_mut().chain(cells).flat_map(|t| &mut t.paragraphs).filter_map(|p| p.bullet.as_mut()).filter(|b| b.kind == "picture" && !b.src.starts_with("data:")) {
         match ctx.zip.bytes(&b.src) {
-            Some(bytes) => b.src = util::data_url(&bytes, &b.src),
+            Some(bytes) => b.src = util::picture_url(&bytes, &b.src),
             None => *b = Bullet::char("•"),
         }
     }
@@ -1100,7 +1101,7 @@ fn read_ink_part(ctx: &mut Ctx, node: Node) -> Option<El> {
     let f = xfrm_of(node)?;
     let ink = crate::ink::from_inkml(&xml, f.w, f.h)?;
     let (name, spid, descr, _) = nv_info(node, ctx);
-    Some(El { id: format!("sp{spid}"), name, alt: descr, rot: util::round2(f.rot), ink: Some(ink), ..El::new("ink", util::round2(f.x), util::round2(f.y), util::round2(f.w), util::round2(f.h)) })
+    Some(El { id: format!("sp{spid}"), name, alt: descr, rot: util::round2(f.rot), ink: Some(ink), ..El::new("ink", f.x, f.y, f.w, f.h) })
 }
 
 /// The shapes a connector is glued to ("sp" + shape id; the side when the site is one of the four).
@@ -1184,7 +1185,7 @@ fn read_sp(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>) -> Option<El> {
     let prst = sp_pr.and_then(|s| child(s, "prstGeom")).and_then(|p| attr(p, "prst")).unwrap_or("");
     let is_line = is_cxn || matches!(prst, "line" | "straightConnector1" | "lineInv") || prst.starts_with("bentConnector") || prst.starts_with("curvedConnector");
     let txbox = elements(node).find(|n| n.tag_name().name() == "nvSpPr").and_then(|n| child(n, "cNvSpPr")).and_then(|c| attr(c, "txBox")).is_some_and(|v| v == "1");
-    let mut el = El::new(if is_line { "line" } else if txbox || ph.is_some() { "text" } else { "shape" }, util::round2(frame.x), util::round2(frame.y), util::round2(frame.w), util::round2(frame.h));
+    let mut el = El::new(if is_line { "line" } else if txbox || ph.is_some() { "text" } else { "shape" }, frame.x, frame.y, frame.w, frame.h);
     el.rot = util::round2(frame.rot);
     el.flip_h = frame.flip_h;
     el.flip_v = frame.flip_v;
@@ -1230,10 +1231,10 @@ fn read_sp(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>) -> Option<El> {
         None if refs.line_idx > 0 => refs.line.clone().map(|c| Line { color: c.color, width: util::round2(style_width), alpha: util::round2(c.alpha), scheme: c.scheme, ..Default::default() }),
         None => None,
     };
+    el.arrow = arrow_of(ln);
     if is_line {
-        el.arrow = arrow_of(ln);
         el.conn = conn_of(node);
-        if el.line.is_none() {
+        if el.line.is_none() && ln.is_none() {
             el.line = Some(Line::default());
         }
     }
@@ -1310,7 +1311,7 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
     let rid = util::attr_ns(blip, "relationships", "embed").or_else(|| util::attr_ns(blip, "relationships", "link"))?;
     let target = ctx.rels.get(rid)?.target.clone();
     let bytes = ctx.zip.bytes(&target)?;
-    let mut el = El::new("image", util::round2(frame.x), util::round2(frame.y), util::round2(frame.w), util::round2(frame.h));
+    let mut el = El::new("image", frame.x, frame.y, frame.w, frame.h);
     el.id = format!("sp{spid}");
     el.rot = util::round2(frame.rot);
     el.flip_h = frame.flip_h;
@@ -1319,7 +1320,7 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
     el.alt = descr;
     el.link = link;
     el.placeholder = ph.as_ref().and_then(|p| ph_name(&p.kind)).map(String::from);
-    el.src = Some(util::data_url(&bytes, &target));
+    el.src = Some(util::picture_url(&bytes, &target));
     el.locked = own_data(node).get("locked").is_some();
     // Adjustments.
     let recolor = effects3::read_recolor(blip, &|n| color_spec(n).map(|c| ctx.resolve(&c, None).color));
@@ -1416,7 +1417,7 @@ fn read_frame(ctx: &mut Ctx, node: Node) -> Option<El> {
     let frame = xfrm_of(node).unwrap_or_default();
     let data = descendant(node, "graphicData")?;
     let uri = attr(data, "uri").unwrap_or("");
-    let mut el = El::new("shape", util::round2(frame.x), util::round2(frame.y), util::round2(frame.w), util::round2(frame.h));
+    let mut el = El::new("shape", frame.x, frame.y, frame.w, frame.h);
     el.id = format!("sp{spid}");
     el.name = name;
     el.alt = descr;
@@ -1454,7 +1455,9 @@ fn read_frame(ctx: &mut Ctx, node: Node) -> Option<El> {
                 _ => None,
             };
             if let Some((name, data)) = file {
-                let poster = descendant(node, "pic").and_then(|p| read_pic(ctx, p)).and_then(|p| p.src);
+                let picture = descendant(node, "pic").and_then(|p| read_pic(ctx, p));
+                el.line = picture.as_ref().and_then(|p| p.line.clone());
+                let poster = picture.and_then(|p| p.src);
                 el.kind = "object".into();
                 el.src = Some(format!("data:application/octet-stream;base64,{}", util::b64_encode(&data)));
                 el.file = name;
@@ -1511,8 +1514,8 @@ fn read_diagram(ctx: &mut Ctx, data: Node, frame: &El) -> Option<El> {
     }
     for k in &mut kids {
         k.walk_mut(&mut |e| {
-            e.x = util::round2(e.x + frame.x);
-            e.y = util::round2(e.y + frame.y);
+            e.x += frame.x;
+            e.y += frame.y;
             e.id.clear();
         });
     }
@@ -1652,10 +1655,10 @@ fn map_into_group(el: &mut El, gx: &Frame, ch_off: (f64, f64), ch_ext: (f64, f64
             cy = gcy + dx * a.sin() + dy * a.cos();
             e.rot = (e.rot + gx.rot).rem_euclid(360.0);
         }
-        e.x = util::round2(cx - w / 2.0);
-        e.y = util::round2(cy - h / 2.0);
-        e.w = util::round2(w);
-        e.h = util::round2(h);
+        e.x = cx - w / 2.0;
+        e.y = cy - h / 2.0;
+        e.w = w;
+        e.h = h;
         e.rot = util::round2(e.rot);
         // Text inside scaled groups keeps its size (as the presentation program shows it).
     });
@@ -1698,10 +1701,10 @@ fn read_group(ctx: &mut Ctx, node: Node, outer_fill: Option<&Fill>) -> Option<El
         map_into_group(c, &frame, ch_off, ch_ext);
     }
     let (x0, y0, x1, y1) = bbox(&group.children)?;
-    group.x = util::round2(x0);
-    group.y = util::round2(y0);
-    group.w = util::round2(x1 - x0);
-    group.h = util::round2(y1 - y0);
+    group.x = x0;
+    group.y = y0;
+    group.w = x1 - x0;
+    group.h = y1 - y0;
     group.id = format!("sp{spid}");
     group.name = name;
     group.alt = descr;
@@ -1715,17 +1718,27 @@ fn read_group(ctx: &mut Ctx, node: Node, outer_fill: Option<&Fill>) -> Option<El
     Some(group)
 }
 
-/// Nested groups: recompute their boxes from their children (after the outer mapping).
+/// Nested groups: recompute their boxes from their children (after the outer mapping). Places are
+/// rounded only now: groups with small units of their own lose their shapes otherwise.
 fn fix_group_boxes(el: &mut El) {
+    boxes(el);
+    el.walk_mut(&mut |e| {
+        for v in [&mut e.x, &mut e.y, &mut e.w, &mut e.h] {
+            *v = util::round2(*v);
+        }
+    });
+}
+
+fn boxes(el: &mut El) {
     for c in &mut el.children {
-        fix_group_boxes(c);
+        boxes(c);
     }
     if el.kind == "group" {
         if let Some((x0, y0, x1, y1)) = bbox(&el.children) {
-            el.x = util::round2(x0);
-            el.y = util::round2(y0);
-            el.w = util::round2(x1 - x0);
-            el.h = util::round2(y1 - y0);
+            el.x = x0;
+            el.y = y0;
+            el.w = x1 - x0;
+            el.h = y1 - y0;
             el.rot = 0.0;
             el.flip_h = false;
             el.flip_v = false;
@@ -2159,7 +2172,15 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         let timing = child(root, "timing").or_else(|| elements(root).filter(|n| n.tag_name().name() == "AlternateContent").find_map(|n| descendant(n, "timing")));
         let mut clicked = false;
         if let Some(timing) = timing {
-            let t = anim::read(timing, (pres.width, pres.height), &mut |id| ctx.sound(id));
+            let mut lines: HashMap<String, Vec<(u32, u32)>> = HashMap::new();
+            for e in &slide.elements {
+                e.walk(&mut |e| {
+                    if let Some(t) = &e.text {
+                        lines.insert(e.id.trim_start_matches("sp").to_string(), crate::builds::lines(t));
+                    }
+                });
+            }
+            let t = anim::read(timing, (pres.width, pres.height), &|id| lines.get(id).cloned().unwrap_or_default(), &mut |id| ctx.sound(id));
             for e in &mut slide.elements {
                 e.walk_mut(&mut |e| {
                     let is = |id: &str| e.id.strip_prefix("sp") == Some(id);

@@ -1,6 +1,6 @@
 //! Equations: the TeX (LaTeX math) an equation is written in, parsed into a small tree and written
 //! as MathML (what the editor, the preview and HTML files show: every webview draws it natively) and
-//! as OMML (Word's equations). Word's OMML is read back into TeX as well.
+//! as OMML (the DOCX layout's equations). The DOCX layout's OMML is read back into TeX as well.
 //!
 //! The TeX understood is the everyday part of LaTeX math: letters, numbers, operators, `^` and `_`,
 //! `\frac`, `\sqrt[n]{}`, `\binom`, Greek letters, relations, arrows, big operators (`\sum`, `\int` …)
@@ -682,7 +682,7 @@ fn run(text: &str, upright: bool) -> String {
     format!("<m:r>{props}<w:rPr><w:rFonts w:ascii=\"Cambria Math\" w:hAnsi=\"Cambria Math\"/></w:rPr><m:t xml:space=\"preserve\">{}</m:t></m:r>", esc(text))
 }
 
-/// The equation as Word's OMML (the inside of an m:oMath).
+/// The equation as the DOCX layout's OMML (the inside of an m:oMath).
 pub fn to_omml(tex: &str) -> String {
     let mut out = String::new();
     write_omml(&parse(tex), &mut out);
@@ -700,7 +700,7 @@ fn write_omml(node: &Node, out: &mut String) {
         Node::Row(items) => {
             let mut i = 0;
             while i < items.len() {
-                // A big operator takes what follows it as its body (Word's n-ary).
+                // A big operator takes what follows it as its body (the DOCX layout's n-ary).
                 if let Node::Scripts { base, sub, sup } = &items[i] {
                     if let Node::Op { text, large: true, limits } = &**base {
                         let body = items.get(i + 1).cloned().unwrap_or(Node::Row(Vec::new()));
@@ -870,7 +870,7 @@ fn nary(symbol: &str, limits: bool, sub: Option<&Node>, sup: Option<&Node>, body
 
 // ───────────────────────── OMML back to TeX
 
-/// TeX for one character met in Word's equation text.
+/// TeX for one character met in the DOCX layout's equation text.
 fn tex_of_char(c: char) -> Option<String> {
     for name in [
         "alpha", "beta", "gamma", "delta", "epsilon", "varepsilon", "zeta", "eta", "theta", "vartheta", "iota", "kappa", "lambda", "mu", "nu", "xi",
@@ -935,7 +935,7 @@ fn delim_tex(s: &str, open: bool) -> String {
     }
 }
 
-/// Word's OMML (the children of an m:oMath, as a roxmltree node) back into TeX.
+/// The DOCX layout's OMML (the children of an m:oMath, as a roxmltree node) back into TeX.
 pub fn omml_to_tex(node: roxmltree::Node) -> String {
     let mut out = String::new();
     for child in node.children().filter(|n| n.is_element()) {
@@ -1073,12 +1073,12 @@ fn matrix_rows(m: roxmltree::Node) -> String {
 // ───────────────────────── MathML for OpenDocument formulas
 
 /// The equation as an OpenDocument formula's MathML: the MathML with the TeX kept as an annotation
-/// (read back as it was typed; LibreOffice keeps the MathML and writes its own annotation instead).
-/// `size` (pt, 0 = the office suite's own): set in Cambria Math at that size, as Word sets equations.
+/// (read back as it was typed; the ODF suite keeps the MathML and writes its own annotation instead).
+/// `size` (pt, 0 = the office suite's own): set in Cambria Math at that size, as the DOCX layout sets equations.
 pub fn to_odf_mathml(tex: &str, display: bool, size: f32) -> String {
     let mut inner = String::new();
     write_mathml(&parse(tex), &mut inner);
-    // As office suites read it: a function name of several letters is upright anyway (LibreOffice
+    // As office suites read it: a function name of several letters is upright anyway (the ODF suite
     // makes its limits upright too when told so), and a fraction without a bar is a stack (it draws
     // the bar).
     let mut inner = stacks_for_unbarred_fractions(&inner.replace(r#"<mi mathvariant="normal" movablelimits="true">"#, r#"<mi movablelimits="true">"#));
@@ -1189,7 +1189,7 @@ fn mml_children(node: roxmltree::Node) -> String {
             let from = usize::from(open_fence);
             let to = kids.len() - usize::from(close_fence);
             let mut inner = kids[from..to].to_vec();
-            // (A row of one thing between the brackets is that thing: LibreOffice writes one.)
+            // (A row of one thing between the brackets is that thing: the ODF suite writes one.)
             while inner.len() == 1 && inner[0].tag_name().name() == "mrow" && mml_kids(inner[0]).len() == 1 {
                 inner = mml_kids(inner[0]);
             }
@@ -1405,7 +1405,7 @@ mod tests {
             let odf = to_odf_mathml(tex, false, 11.0);
             let doc = roxmltree::Document::parse(&odf).unwrap();
             assert_eq!(mathml_to_tex(doc.root_element()), tex);
-            // Without it (LibreOffice writes its own annotation): the same equation from the MathML.
+            // Without it (the ODF suite writes its own annotation): the same equation from the MathML.
             let bare = odf.replace(&odf[odf.find("<annotation").unwrap()..odf.find("</semantics>").unwrap()], "");
             let doc = roxmltree::Document::parse(&bare).unwrap();
             let back = mathml_to_tex(doc.root_element());

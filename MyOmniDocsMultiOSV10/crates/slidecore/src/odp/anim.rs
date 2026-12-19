@@ -1,6 +1,7 @@
 //! Effects of OpenDocument pages: anim:par, anim:seq and the smil attributes.
 
 use super::smil::smil_filter;
+use crate::builds;
 use crate::effects::{self, Place};
 use crate::model::*;
 use crate::pptx::anim::{path_from_ooxml, path_to_ooxml};
@@ -79,12 +80,19 @@ fn sequence(list: &[(&El, &Anim)], size: (f64, f64), begin: &str) -> String {
     let mut groups: Vec<Vec<Vec<Step>>> = Vec::new();
     let mut kinds: Vec<&str> = Vec::new();
     for (el, a) in list {
-        // An effect by paragraphs is one step for each.
-        let n = el.text.as_ref().map_or(0, |t| t.paragraphs.len());
-        let targets: Vec<String> = if a.by_paragraph && n > 1 { (0..n).map(|p| format!("{}p{p}", el.id)).collect() } else { vec![el.id.clone()] };
-        for target in targets {
+        // An effect by paragraphs is one step for each; the ones that come together start with the first.
+        let lines = el.text.as_ref().map(builds::lines).unwrap_or_default();
+        let targets: Vec<(String, &str)> = match builds::steps(a, &lines) {
+            Some(steps) => steps
+                .into_iter()
+                .flat_map(|([from, to], trigger)| lines.iter().map(|l| l.0).filter(move |n| (from..=to).contains(n)).enumerate().map(move |(i, n)| (n, if i == 0 { trigger } else { "with" })))
+                .map(|(n, trigger)| (format!("{}p{n}", el.id), trigger))
+                .collect(),
+            None => vec![(el.id.clone(), a.trigger.as_str())],
+        };
+        for (target, trigger) in targets {
             let step = Step { a, target: esc(&target) };
-            match (a.trigger.as_str(), groups.last_mut()) {
+            match (trigger, groups.last_mut()) {
                 ("with", Some(g)) => g.last_mut().unwrap().push(step),
                 ("after", Some(g)) => g.push(vec![step]),
                 (kind, _) => {
@@ -324,14 +332,14 @@ fn time(v: Option<&str>) -> Option<f64> {
     v.trim_end_matches('s').parse().ok()
 }
 
-/// The page's effects by the ids their shapes have in the file; `owner`: paragraph id → its shape's.
-pub fn read(page: Node, size: (f64, f64), owner: &HashMap<String, String>) -> Vec<(String, Anim)> {
+/// The page's effects by the ids their shapes have in the file; `owner`: paragraph id → its shape's and
+/// its number; `lines`: the paragraphs with text of a shape (see `builds`).
+pub fn read(page: Node, size: (f64, f64), owner: &HashMap<String, (String, u32)>, lines: &dyn Fn(&str) -> Vec<(u32, u32)>) -> Vec<(String, Anim)> {
     let mut out: Vec<(String, Anim)> = Vec::new();
-    let mut whole = std::collections::HashSet::new();
     for seq in page.descendants().filter(|n| n.tag_name().name() == "seq") {
         let click = if attr(seq, "node-type") == Some("interactive-sequence") {
             let id = seq.descendants().filter_map(|n| attr(n, "begin")).find_map(|b| b.strip_suffix(".click")).unwrap_or("");
-            owner.get(id).map_or(id, String::as_str).to_string()
+            owner.get(id).map_or(id, |o| o.0.as_str()).to_string()
         } else {
             String::new()
         };
@@ -340,18 +348,15 @@ pub fn read(page: Node, size: (f64, f64), owner: &HashMap<String, String>) -> Ve
             a.on_click.clone_from(&click);
             a.order = out.len() as u32;
             match owner.get(target) {
-                // Paragraph by paragraph: one effect of the shape.
-                Some(shape) => {
-                    if whole.insert(format!("{shape}|{}|{}|{}|{}", a.kind, a.effect, a.dir, a.option)) {
-                        a.by_paragraph = true;
-                        out.push((shape.clone(), a));
-                    }
+                Some((shape, n)) => {
+                    a.paras = Some([*n, *n]);
+                    out.push((shape.clone(), a));
                 }
                 None => out.push((target.to_string(), a)),
             }
         }
     }
-    out
+    builds::gather(out, lines)
 }
 
 fn read_effect<'a>(n: Node<'a, '_>, size: (f64, f64)) -> Option<(&'a str, Anim)> {

@@ -102,6 +102,8 @@ pub struct ParaPr {
     /// 0 base line, 1 top, 2 middle, 3 bottom.
     pub valign: u8,
     pub no_line_numbers: bool,
+    /// One box with the paragraphs beside it.
+    pub joined: bool,
     pub tight: u8,
     pub one_line: bool,
     /// The tab definition (0: none of its own).
@@ -421,6 +423,7 @@ impl Plan {
                 latin_anywhere: false,
                 valign: 0,
                 no_line_numbers: false,
+                joined: false,
                 tight: 0,
                 one_line: false,
             });
@@ -721,6 +724,7 @@ impl Plan {
             _ => 0,
         };
         pr.no_line_numbers = p.x.no_line_numbers;
+        pr.joined = !sides.is_empty() && !p.x.apart;
         (pr.tight, pr.one_line) = (p.x.tight.min(75), p.x.one_line);
         self.para_index(pr)
     }

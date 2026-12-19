@@ -1,4 +1,5 @@
-// Pictures changed pixel by pixel: the background taken away, and made no finer than they show.
+// Pictures changed pixel by pixel: the background taken away (the boundary and the marks of the brush:
+// crates/slidecore/src/cutout.rs), and made no finer than they show.
 import { loadImage } from './picture.js';
 
 async function canvasOf(src, most = 0) {
@@ -29,12 +30,44 @@ function mainColors(list, k = 4) {
   return set;
 }
 
+const toB64 = (bytes) => { let s = ''; for (let i = 0; i < bytes.length; i += 32768) s += String.fromCharCode(...bytes.subarray(i, i + 32768)); return btoa(s); };
+const fromB64 = (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
+/** The brush's strokes as bytes: 1 keep, 2 remove. */
+function paintMarks(marks, w, h) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d', { willReadFrequently: true });
+  drawMarks(g, marks, w, h, ['#ff0000', '#0000ff']);
+  const { data } = g.getImageData(0, 0, w, h);
+  return Uint8Array.from({ length: w * h }, (_, i) => (data[i * 4 + 3] < 128 ? 0 : data[i * 4] > data[i * 4 + 2] ? 1 : 2));
+}
+export function drawMarks(g, marks, w, h, colors) {
+  g.lineCap = 'round'; g.lineJoin = 'round';
+  for (const m of marks) {
+    g.strokeStyle = colors[m.keep ? 0 : 1]; g.lineWidth = Math.max(1.5, m.r * 2 * w); g.beginPath();
+    m.points.forEach(([x, y], i) => g[i ? 'lineTo' : 'moveTo'](x * w, y * h));
+    // A tap: a line without length would not be drawn.
+    g.lineTo(m.points.at(-1)[0] * w + 0.01, m.points.at(-1)[1] * h);
+    g.stroke();
+  }
+}
+/** Background that hangs together with the picture's edge or a mark to remove (the rest is inside the subject). */
+function outside(mask, brush, w, h) {
+  const out = new Uint8Array(w * h); const queue = new Int32Array(w * h); let end = 0;
+  const put = (i) => { if (!mask[i] && !out[i]) { out[i] = 1; queue[end] = i; end += 1; } };
+  for (let x = 0; x < w; x += 1) { put(x); put((h - 1) * w + x); }
+  for (let y = 0; y < h; y += 1) { put(y * w); put(y * w + w - 1); }
+  for (let i = 0; i < brush.length; i += 1) if (brush[i] === 2) put(i);
+  for (let at = 0; at < end; at += 1) { const i = queue[at]; const x = i % w; if (x > 0) put(i - 1); if (x < w - 1) put(i + 1); if (i >= w) put(i - w); if (i < w * (h - 1)) put(i + w); }
+  return out;
+}
+
 /**
  * The picture without its background: what has the colours of the edges and hangs together with them goes.
  * near: how near a colour must be (0 … 100); soft: how far the new edge fades (px); holes: the same colours
- * inside the subject go too; most: a smaller picture for the preview.
+ * inside the subject go too; most: a smaller picture for the preview; marks: the brush's strokes
+ * [{ keep, r, points: [[x, y]] }] (places and size as parts of the picture's width and height);
+ * core: the call that finds the exact boundary (without it the colours alone decide).
  */
-export async function withoutBackground(src, { near = 18, soft = 1, holes = false, most = 0 } = {}) {
+export async function withoutBackground(src, { near = 18, soft = 1, holes = false, most = 0, marks = [], core = null } = {}) {
   const made = await canvasOf(src, most);
   if (!made) return src;
   const { canvas, g } = made; const { width: w, height: h } = canvas;
@@ -70,6 +103,14 @@ export async function withoutBackground(src, { near = 18, soft = 1, holes = fals
       for (const j of [x > 0 ? i - 1 : -1, x < w - 1 ? i + 1 : -1, i - w, i + w < out.length ? i + w : -1]) if (j >= 0 && !out[j] && !seen[j]) { seen[j] = 1; stack.push(j); }
     }
     if (size < least) for (const i of part) out[i] = 1;
+  }
+  if (core && w * h <= 4e6) {
+    const brush = marks.length ? paintMarks(marks, w, h) : new Uint8Array(w * h);
+    // Where the brush says keep, the guess starts from there too.
+    const guess = Uint8Array.from(out, (v, i) => (brush[i] ? Number(brush[i] === 1) : v ? 0 : 1));
+    const mask = fromB64(await core('slide.cutout', { w, h, rgba: toB64(new Uint8Array(data.buffer)), guess: toB64(guess), marks: toB64(brush) }));
+    const open = holes ? null : outside(mask, brush, w, h);
+    for (let i = 0; i < out.length; i += 1) out[i] = mask[i] || (open && !open[i]) ? 0 : 1;
   }
   const layer = () => { const c = document.createElement('canvas'); c.width = w; c.height = h; return [c, c.getContext('2d')]; };
   const [mask, m] = layer(); const shape = m.createImageData(w, h);

@@ -160,7 +160,7 @@ pub struct StyleSpec {
 }
 
 impl StyleSpec {
-    /// The styles that can be changed, with their Word style ids.
+    /// The styles that can be changed, with their DOCX style ids.
     pub const WORD_IDS: [(&'static str, &'static str); 14] = [
         ("p", "Normal"),
         ("h1", "Heading1"),
@@ -257,7 +257,7 @@ impl StyleSpec {
         let mut out = String::new();
         if !self.font.is_empty() {
             out.push_str(&format!("font-family: '{}', sans-serif; ", self.font.replace(['\'', '"', ';', '{', '}'], "")));
-            // Its lines as Word sets them in its font (util::word_line).
+            // Its lines as the DOCX layout sets them in its font (util::word_line).
             out.push_str(&format!("--font-line: {}; ", crate::util::word_line(&self.font)));
         }
         if self.size > 0.0 {
@@ -451,7 +451,7 @@ impl PageSetup {
     }
 }
 
-/// Page-wide look (Word's Design tab, Pages' document setup).
+/// Page-wide look.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Look {
@@ -633,7 +633,7 @@ pub enum Inline {
         #[serde(default, skip_serializing_if = "Place::is_plain")]
         place: Place,
     },
-    /// A shape or text box drawn as SVG (Pages' shapes, Word's shapes).
+    /// A shape or text box drawn as SVG.
     Shape(Shape),
 }
 
@@ -1328,7 +1328,7 @@ fn plain_blocks(blocks: &[Block], out: &mut String) {
     }
 }
 
-/// Word, character and paragraph counts (Word's statistics dialog).
+/// Word, character and paragraph counts (the DOCX layout's statistics dialog).
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct Stats {
@@ -1379,7 +1379,7 @@ fn count_blocks(blocks: &[Block], stats: &mut Stats) {
 }
 
 /// Words are runs of letters/digits separated by spaces or punctuation; each CJK ideograph
-/// or kana counts as a word (as Word does), Hangul words are space separated.
+/// or kana counts as a word (as the DOCX layout does), Hangul words are space separated.
 pub fn count_text(text: &str, stats: &mut Stats) {
     let mut in_word = false;
     for c in text.chars() {

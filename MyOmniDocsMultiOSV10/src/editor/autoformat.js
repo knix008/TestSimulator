@@ -1,4 +1,4 @@
-// AutoCorrect and AutoFormat as you type (as in Word and Pages). After each typed character:
+// AutoCorrect and AutoFormat as you type. After each typed character:
 //  · symbols: (c) © (r) ® (tm) ™ ... … -> → <- ← => ⇒ <=> ⇔ != ≠ +- ± 1/2 ½ 1/4 ¼ 3/4 ¾
 //  · dashes: "word--word" becomes an em dash, " -- " an en dash
 //  · smart quotes: ' and " become ‘ ’ and “ ” (opening after a space or bracket, else closing)

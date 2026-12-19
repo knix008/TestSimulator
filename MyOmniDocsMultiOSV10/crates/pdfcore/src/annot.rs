@@ -68,7 +68,7 @@ fn annot_refs(m: &Model, page: u32) -> Vec<u32> {
         .unwrap_or_default()
 }
 
-fn annot_id(m: &Model, id: u32) -> String {
+pub(crate) fn annot_id(m: &Model, id: u32) -> String {
     m.dict(id)
         .and_then(|d| d.get("NM"))
         .and_then(|o| m.resolve(o).as_str_bytes())
@@ -98,7 +98,7 @@ pub fn drawn(m: &Model, id: u32) -> bool {
     }
     let sub = d.name("Subtype").unwrap_or_default();
     let look = d.get("AP").and_then(|o| m.rdict(o)).and_then(|ap| ap.get("N")).is_some_and(|o| !matches!(m.resolve(o), Obj::Null));
-    look && sub != b"Link" && sub != b"Redact" && !UNLISTED.contains(&sub)
+    look && sub != b"Link" && sub != b"Redact" && (sub == b"Screen" || !UNLISTED.contains(&sub))
 }
 
 fn str_of(m: &Model, d: &Dict, k: &str) -> String {

@@ -10,6 +10,8 @@ import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { call, on } from './bridge.js';
 import { VbaModules, highlightVba, localsHtml, proceduresOf } from './vbaeditor.js';
+import { FormDesigner, pictureForForm } from './vbadesign.js';
+import * as native from '../platform/native.js';
 
 const KEYWORDS = new Set(['await', 'async', 'break', 'case', 'catch', 'class', 'const', 'continue', 'default', 'delete', 'do', 'else', 'false', 'finally', 'for', 'function', 'if', 'in', 'instanceof', 'let', 'new', 'null', 'of', 'return', 'switch', 'this', 'throw', 'true', 'try', 'typeof', 'undefined', 'var', 'void', 'while']);
 const MODEL = new Set(['app', 'doc', 'selection', 'sheet', 'slides', 'pdf', 'print', 'console']);
@@ -83,6 +85,7 @@ export async function renderMacroEditor(params = {}) {
       <div class="macro-side-head">${icon('macroVba')}<span class="grow">${escapeHtml(t('macro.vba.project'))}</span>
         <button type="button" class="icon-button small" data-me="vbaModule" title="${escapeHtml(t('macro.vba.newModule'))}" aria-label="${escapeHtml(t('macro.vba.newModule'))}">${icon('vbaModuleAdd')}</button>
         <button type="button" class="icon-button small" data-me="vbaClass" title="${escapeHtml(t('macro.vba.newClass'))}" aria-label="${escapeHtml(t('macro.vba.newClass'))}">${icon('vbaClassAdd')}</button>
+        <button type="button" class="icon-button small" data-me="vbaForm" title="${escapeHtml(t('macro.vba.newForm'))}" aria-label="${escapeHtml(t('macro.vba.newForm'))}">${icon('vbaFormAdd')}</button>
         <button type="button" class="icon-button small" data-me="vbaDelete" title="${escapeHtml(t('macro.vba.deleteModule'))}" aria-label="${escapeHtml(t('macro.vba.deleteModule'))}">${icon('vbaModuleDelete')}</button>
       </div>
       <ul class="macro-list" data-ml="vba"></ul>
@@ -105,6 +108,7 @@ export async function renderMacroEditor(params = {}) {
         <button type="button" class="small-button" data-me="step" title="${escapeHtml(t('macro.step'))} (F10)">${icon('macroStep')}<span>${escapeHtml(t('macro.step'))}</span></button>
         <button type="button" class="small-button" data-me="continue" title="${escapeHtml(t('macro.continue'))}">${icon('macroContinue')}<span>${escapeHtml(t('macro.continue'))}</span></button>
         <button type="button" class="small-button" data-me="stop" title="${escapeHtml(t('macro.stop'))} (Shift+F5)">${icon('macroStop')}<span>${escapeHtml(t('macro.stop'))}</span></button>
+        <button type="button" class="small-button" data-me="design" aria-pressed="false" title="${escapeHtml(t('macro.form.designTip'))} (F7)" hidden>${icon('vbaForm')}<span>${escapeHtml(t('macro.form.design'))}</span></button>
         <span class="grow"></span>
         <span class="macro-status" role="status"></span>
       </div>
@@ -115,6 +119,7 @@ export async function renderMacroEditor(params = {}) {
           <textarea class="macro-text" data-mf="code" spellcheck="false" autocomplete="off" aria-label="${escapeHtml(t('macro.code'))}"></textarea>
         </div>
       </div>
+      <div class="vba-design" hidden></div>
       <div class="macro-below">
         <div class="macro-output" role="log" aria-label="${escapeHtml(t('macro.output'))}"></div>
         <div class="macro-locals" aria-label="${escapeHtml(t('macro.vba.variables'))}" hidden></div>
@@ -188,7 +193,7 @@ export async function renderMacroEditor(params = {}) {
         $('[data-me="run"]').disabled = run.running;
         $('[data-me="step"]').disabled = run.running && !run.paused;
         $('[data-me="save"]').disabled = run.running;
-        for (const id of ['vbaModule', 'vbaClass']) $(`[data-me="${id}"]`).disabled = run.running || !['word', 'sheet', 'slide'].includes(state.type) || (Boolean(vba.info) && !vba.open);
+        for (const id of ['vbaModule', 'vbaClass', 'vbaForm']) $(`[data-me="${id}"]`).disabled = run.running || !['word', 'sheet', 'slide'].includes(state.type) || (Boolean(vba.info) && !vba.open);
         $('[data-me="vbaDelete"]').disabled = run.running || !inVba || !vba.removable;
         const locals = run.running && run.paused ? run.locals ?? [] : [];
         $('.macro-locals').hidden = !locals.length;
@@ -201,7 +206,30 @@ export async function renderMacroEditor(params = {}) {
         $('[data-ml="macros"]').innerHTML = listHtml();
         $('[data-ml="vba"]').innerHTML = vba.info ? vba.html(inVba) : `<li class="muted macro-empty">${escapeHtml(t('macro.vba.none'))}</li>`;
       };
-      drawList(); fields(); status();
+      // ── the form designer takes the place of the code
+      let designer = null;
+      let designing = false;
+      const kindsOf = async () => { designer ??= new FormDesigner($('.vba-design'), {
+        kinds: await call('vba.formKinds'),
+        draw: (name, design) => call('vba.formDraw', name, design),
+        changed: (design) => { vba.now.design = structuredClone(design); vba.dirty = true; $('.macro-kind').textContent = t('macro.vba.formControls', { n: design.length - 1 }); result = null; $('.macro-status').textContent = statusText(); $('.macro-status').classList.remove('error'); },
+        code: (control, event) => { const line = vba.handler(control, event); designing = false; fields(); drawList(); view(); goTo(line); },
+        renamed: (was, name) => { vba.rename(was, name); text.value = vba.now.code; drawList(); },
+        picture: async () => { const [file] = await native.chooseFiles([{ name: t('filter.pictures'), extensions: ['jpg', 'jpeg', 'gif', 'bmp', 'png', 'webp', 'svg'] }], { multiple: false }); return file ? pictureForForm(file.file ?? new File([native.fromBase64(await native.readBase64(file))], native.baseName(file.path), { type: native.pictureMime(native.baseName(file.path)) })) : null; },
+        failed: (error) => failed(error),
+      }); box.designer = designer; return designer; };
+      /** Shows the form or its code. */
+      const view = async () => {
+        const design = inVba ? vba.design : null;
+        $('[data-me="design"]').hidden = !design;
+        $('[data-me="design"]').setAttribute('aria-pressed', String(Boolean(design) && designing));
+        const on = Boolean(design) && designing;
+        $('.vba-design').hidden = !on;
+        $('.macro-code').hidden = on;
+        if (!on) return;
+        try { const d = await kindsOf(); await d.show(vba.now.name, design); d.canvas.focus({ preventScroll: true }); } catch (error) { designing = false; $('.vba-design').hidden = true; $('.macro-code').hidden = false; failed(error); }
+      };
+      drawList(); fields(); status(); view();
 
       const collect = () => ({ ...draft, name: $('[data-mf="name"]').value.trim() || t('macro.untitled'), scope: $('[data-mf="scope"]').value, key: normalizeKey($('[data-mf="key"]').value), qat: $('[data-mf="qat"]').checked, code: text.value });
       const failed = (error) => { result = { ok: false, error: String(error?.message ?? error) }; status(); };
@@ -212,7 +240,7 @@ export async function renderMacroEditor(params = {}) {
           result = null;
           if (vba.at < 0) vba.at = 0;
           state = await call('macro.list');
-          drawList(); fields(); status();
+          drawList(); fields(); status(); await view();
           return true;
         } catch (error) { failed(error); return false; }
       };
@@ -220,7 +248,8 @@ export async function renderMacroEditor(params = {}) {
       /** Shows a module of the project. */
       const showModule = (i, line = 0) => {
         inVba = true; vba.at = i;
-        drawList(); fields(); status();
+        designing = vba.now?.kind === 'form' && !line;
+        drawList(); fields(); status(); view();
         if (line) goTo(line);
       };
       const addModule = async (kind) => {
@@ -229,12 +258,14 @@ export async function renderMacroEditor(params = {}) {
         } catch (error) { failed(error); return; }
         vba.add(kind);
         result = null;
+        if (kind === 'form') vba.now.design = await call('vba.formNew', vba.now.name);
         showModule(vba.at);
         await saveVba();
-        goTo(kind === 'class' ? 2 : 4);
+        if (kind !== 'form') goTo(kind === 'class' ? 2 : 4);
       };
       const startVba = async (step) => {
-        const name = vba.target(caretLine());
+        // A form is shown for a try.
+        const name = vba.now?.kind === 'form' ? `${vba.now.name}.Show` : vba.target(caretLine());
         if (!name) { failed(t('macro.vba.noTarget')); return; }
         if (!(await keepCaret(saveVba))) return;
         result = null;
@@ -269,7 +300,7 @@ export async function renderMacroEditor(params = {}) {
         paint();
       });
       for (const name of ['keyup', 'click']) text.addEventListener(name, () => { if (inVba) procs(); });
-      $('[data-vf="name"]').addEventListener('change', (event) => { if (vba.now) { vba.now.name = event.target.value.trim() || vba.now.name; event.target.value = vba.now.name; vba.dirty = true; drawList(); } });
+      $('[data-vf="name"]').addEventListener('change', (event) => { if (vba.now) { vba.now.name = event.target.value.trim() || vba.now.name; event.target.value = vba.now.name; if (vba.now.kind === 'form') vba.now.design = structuredClone(vba.design ?? vba.now.design); vba.dirty = true; drawList(); } });
       $('[data-vf="proc"]').addEventListener('change', (event) => goTo(Number(event.target.value) || 1));
       gutter.addEventListener('click', (event) => {
         const line = event.target.closest('.gl');
@@ -287,6 +318,7 @@ export async function renderMacroEditor(params = {}) {
       box.addEventListener('keydown', (event) => {
         if (event.key === 'F5' && !event.shiftKey) { event.preventDefault(); if (run.running && run.paused) call('macro.continue'); else start(false); }
         if (event.key === 'F5' && event.shiftKey) { event.preventDefault(); call('macro.stop'); }
+        if (event.key === 'F7' && inVba && vba.design) { event.preventDefault(); $('[data-me="design"]').click(); }
         if (event.key === 'F10') { event.preventDefault(); start(true); }
         if (event.key.toLowerCase() === 's' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); save(); }
       });
@@ -296,6 +328,7 @@ export async function renderMacroEditor(params = {}) {
         if (item) {
           if (dirty && (await confirmDialog({ title: t('macro.unsavedTitle'), message: t('macro.unsaved'), yes: t('macro.save'), no: t('confirm.dontSave'), icon: 'macroSave' })) === 'yes') await save();
           inVba = false;
+          designing = false; view();
           draft = { ...(state.macros.find((m) => m.id === item.dataset.macroId) ?? draft) };
           dirty = false; result = null;
           drawList(); fields(); status();
@@ -309,11 +342,13 @@ export async function renderMacroEditor(params = {}) {
           return;
         }
         const proc = event.target.closest('[data-vba-line]');
-        if (proc) { goTo(Number(proc.dataset.vbaLine)); procs(); return; }
+        if (proc) { if (designing) { designing = false; view(); } goTo(Number(proc.dataset.vbaLine)); procs(); return; }
         const act = event.target.closest('[data-me]')?.dataset.me;
         if (!act) return;
         if (act === 'vbaModule') { await addModule('module'); return; }
         if (act === 'vbaClass') { await addModule('class'); return; }
+        if (act === 'vbaForm') { await addModule('form'); return; }
+        if (act === 'design') { designing = !designing; view(); if (!designing) text.focus(); return; }
         if (act === 'vbaDelete') {
           if ((await confirmDialog({ title: t('macro.vba.deleteModule'), message: t('macro.vba.deleteConfirm', { name: vba.now.name }), yes: t('macro.delete'), danger: true, icon: 'vbaModuleDelete' })) !== 'yes') return;
           vba.remove();
@@ -328,7 +363,7 @@ export async function renderMacroEditor(params = {}) {
           if (vba.list.length) showModule(Math.max(0, vba.list.findIndex((m) => m.kind === 'module')));
           return;
         }
-        if (act === 'new') { inVba = false; draft = { id: '', name: t('macro.untitled'), code: `// ${t('macro.newComment')}\nawait app.msgBox(${JSON.stringify(t('macro.hello'))});\n`, scope: 'app', key: '', qat: false }; dirty = true; result = null; drawList(); fields(); status(); text.focus(); }
+        if (act === 'new') { inVba = false; view(); draft = { id: '', name: t('macro.untitled'), code: `// ${t('macro.newComment')}\nawait app.msgBox(${JSON.stringify(t('macro.hello'))});\n`, scope: 'app', key: '', qat: false }; dirty = true; result = null; drawList(); fields(); status(); text.focus(); }
         if (act === 'delete' && inVba) { if (vba.removable) $('[data-me="vbaDelete"]').click(); return; }
         if (act === 'delete' && draft.id) {
           if ((await confirmDialog({ title: t('macro.delete'), message: t('macro.deleteConfirm', { name: draft.name }), yes: t('macro.delete'), danger: true, icon: 'macroDelete' })) !== 'yes') return;

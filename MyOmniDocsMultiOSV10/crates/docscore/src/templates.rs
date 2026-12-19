@@ -1,4 +1,4 @@
-//! Document templates (the start page's template chooser, like Word's and Pages'): each is
+//! Document templates (the start page's template chooser, like other word processors'): each is
 //! written as editor markup and read through the HTML importer, in Korean or English.
 
 use crate::import::html;

@@ -391,7 +391,15 @@ fn control(c: &mut Control, d: &[u8], raw: &mut Raw) -> Res<()> {
             set_int(c, "liststyle", b.get(17, 1)?);
             set_int(c, "showdropbuttonwhen", b.get(18, 1)?);
             set_int(c, "dropbuttonstyle", b.get(20, 1)?);
-            set_int(c, "multiselect", b.get(21, 1)?);
+            // (On check boxes, option and toggle buttons the same entry is TripleState.)
+            let several = b.get(21, 1)?;
+            if matches!(c.kind, Kind::CheckBox | Kind::OptionButton | Kind::ToggleButton) {
+                if let Some(v) = several {
+                    c.set("triplestate", Value::Bool(v != 0));
+                }
+            } else {
+                set_int(c, "multiselect", several);
+            }
             let value = b.get(22, 4)?;
             let caption = b.get(23, 4)?;
             set_int(c, "pictureposition", b.get(24, 4)?);

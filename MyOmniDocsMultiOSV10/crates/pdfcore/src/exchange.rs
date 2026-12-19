@@ -301,13 +301,17 @@ fn note_xml(m: &Model, page: usize, obj: u32, a: &Value) -> String {
         }
         o += "</inklist>";
     }
+    // A stamp is its picture: without it other programs show an empty frame.
+    if sub == "Stamp" {
+        o += &crate::looks::write(m, d);
+    }
     o + &format!("</{tag}>\n")
 }
 
 /// A note of a file: page, dictionary, the note it answers.
 type Note = (usize, Dict, Option<String>);
 
-fn note_dict(x: &Node) -> Option<Note> {
+fn note_dict(x: &Node, from: &mut Model) -> Option<Note> {
     let sub = KINDS.iter().find(|l| x.tag.eq_ignore_ascii_case(l.0))?.1;
     let list = |s: &str| -> Vec<f64> { s.split([',', ';', ' ', '\n', '\t']).filter_map(|t| t.trim().parse().ok()).collect() };
     let rect = list(x.attr("rect")?);
@@ -315,6 +319,9 @@ fn note_dict(x: &Node) -> Option<Note> {
         return None;
     }
     let mut d = Dict::new().with("Type", name("Annot")).with("Subtype", name(sub)).with("Rect", nums(&rect));
+    if let Some(ap) = crate::looks::read(from, x, [rect[0], rect[1], rect[2], rect[3]]) {
+        d.set("AP", ap);
+    }
     for (k, key) in [("color", "C"), ("interior-color", "IC")] {
         if let Some(c) = x.attr(k).and_then(parse_color) {
             d.set(key, nums(&c));
@@ -395,7 +402,7 @@ fn note_dict(x: &Node) -> Option<Note> {
 pub struct Data {
     values: Vec<(String, Value)>,
     notes: Vec<Note>,
-    /// The objects the notes of an FDF file refer to.
+    /// The objects the notes refer to.
     from: Model,
     /// Rows of a table of values (one form each).
     rows: usize,
@@ -496,7 +503,7 @@ pub fn read(bytes: &[u8], row: usize) -> Result<Data, String> {
             out.values = x.kids.iter().filter(|k| k.kids.is_empty()).map(|k| (k.tag.clone(), json!(k.text))).collect();
         }
         if let Some(a) = x.kid("annots") {
-            out.notes = a.kids.iter().filter_map(note_dict).collect();
+            out.notes = a.kids.iter().filter_map(|k| note_dict(k, &mut out.from)).collect();
         }
         return Ok(out);
     }

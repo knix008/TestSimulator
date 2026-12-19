@@ -36,6 +36,33 @@ function surface(fx, scale) {
   return { def: `<svg width="0" height="0" style="position:absolute"><filter id="${id}" x="-5%" y="-5%" width="110%" height="110%" color-interpolation-filters="sRGB">${body}</filter></svg>`, css: `url(#${id})` };
 }
 
+/** How far (px) the reflection is blurred; 0 when it is none or too little to see (the page's own mirror does then). */
+export function mirrorBlur(el, scale) { const px = (el.effects?.reflection?.blur ?? 0) * scale; return px >= 1 ? px : 0; }
+
+const mirrors = new Map();
+/** The element's HTML with a blurred mirror under it: the same drawing once more as a picture (`css`: what drawn slides need). */
+export function withMirror(html, el, scale, css) {
+  const blur = mirrorBlur(el, scale);
+  if (!blur || !html) return html;
+  const key = `${JSON.stringify(el.effects.reflection)}${scale}${html}`;
+  const known = mirrors.get(key);
+  if (known) return known;
+  const m = el.effects.reflection; const size = Math.max(0.02, Math.min(1, m.size ?? 0.35));
+  const w = Math.max(1, el.w * scale); const h = Math.max(1, el.h * scale); const pad = Math.ceil(blur * 2 + (el.line?.width ?? 0) * scale);
+  const node = new DOMParser().parseFromString(html, 'text/html').body.firstElementChild;
+  node.style.cssText += `;left:${pad}px;top:${pad}px;transform:none`;
+  for (const n of [node, ...node.querySelectorAll('[data-id]')]) n.removeAttribute('data-id');
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${r2(w + pad * 2)}" height="${r2(h + pad * 2)}"><foreignObject width="100%" height="100%"><div xmlns="http://www.w3.org/1999/xhtml" class="sp-slide" style="width:100%;height:100%"><style>${css.replace(/</g, '&lt;')}</style>${new XMLSerializer().serializeToString(node)}</div></foreignObject></svg>`;
+  // Upside down: the fade is written as it falls on the drawing the right way up.
+  const fade = `linear-gradient(transparent ${r2(((pad + h * (1 - size)) / (h + pad * 2)) * 100)}%,rgba(0,0,0,${m.alpha ?? 0.5}) ${r2(((pad + h) / (h + pad * 2)) * 100)}%)`;
+  const look = `position:absolute;left:${-pad}px;top:${r2(h - pad + (m.gap ?? 0) * scale)}px;width:${r2(w + pad * 2)}px;height:${r2(h + pad * 2)}px;max-width:none;object-fit:fill;transform:scaleY(-1);filter:blur(${r2(blur / 2)}px);-webkit-mask-image:${fade};mask-image:${fade};pointer-events:none`;
+  const at = html.lastIndexOf('</div>');
+  const out = `${html.slice(0, at).replace(/style="/, 'style="overflow:visible;')}<img class="sp-mirror" alt="" aria-hidden="true" draggable="false" src="data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}" style="${look}">${html.slice(at)}`;
+  if (mirrors.size > 60) mirrors.clear();
+  mirrors.set(key, out);
+  return out;
+}
+
 /**
  * { def, surface, box, turn }: `def` goes into the element, `surface` is a filter for its outline or picture,
  * `box` CSS for the whole element, `turn` what its transform begins with. `whole`: no text, all on the box.
@@ -49,7 +76,7 @@ export function boxEffects(el, scale, whole = false) {
   if (s) filters.push(`drop-shadow(${(s.dx ?? 3) * scale}px ${(s.dy ?? 3) * scale}px ${(s.blur ?? 4) * scale}px ${alphaOf(s.color ?? '#000000', s.alpha ?? 0.35)})`);
   let box = filters.length ? `filter:${filters.join(' ')};` : '';
   const m = fx.reflection;
-  if (m) {
+  if (m && !mirrorBlur(el, scale)) {
     const size = Math.max(0.02, Math.min(1, m.size ?? 0.35));
     box += `-webkit-box-reflect:below ${r2((m.gap ?? 0) * scale)}px linear-gradient(transparent ${Math.round((1 - size) * 100)}%,rgba(0,0,0,${m.alpha ?? 0.5}));`;
   }

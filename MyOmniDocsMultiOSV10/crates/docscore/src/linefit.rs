@@ -59,7 +59,7 @@ fn word_line(font: &str, hangul: bool) -> f32 {
     if hangul && !util::east_asian_font(font) { line.max(util::hangul_fallback_line(font)) } else { line }
 }
 
-/// The document with lines as Word measures them (None: it has none measured by the letters).
+/// The document with lines as the DOCX layout measures them (None: it has none measured by the letters).
 pub fn word_lines(doc: &Document) -> Option<Document> {
     let of_styles = doc.styles.iter().any(|s| by_letters(&s.line_rule));
     if !of_styles && !doc.paragraphs().iter().any(|p| by_letters(&p.x.line_rule)) {
@@ -93,7 +93,7 @@ pub fn word_lines(doc: &Document) -> Option<Document> {
     let each = |p: &mut Paragraph| {
         let style = looks.iter().find(|l| l.0 == p.style);
         let own = by_letters(&p.x.line_rule);
-        // (A spacing of its own in Word's way stays.)
+        // (A spacing of its own in the DOCX layout's way stays.)
         if !own && (p.line_height.is_some() || p.x.line().is_some() || style.is_none_or(|s| s.1 != "em")) {
             return;
         }

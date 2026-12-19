@@ -119,7 +119,7 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .ruler-indent.first { top: 1px; border-top: 7px solid var(--accent); }
 .ruler-indent.left, .ruler-indent.right { bottom: 1px; border-bottom: 7px solid var(--accent); }
 .ruler-indent:hover, .ruler-indent.dragging { filter: drop-shadow(0 0 2px var(--accent)); }
-/* Tab stops (Word's glyphs: └ left, ┴ center, ┘ right, ┴· decimal) and the kind a click adds. */
+/* Tab stops (the DOCX layout's glyphs: └ left, ┴ center, ┘ right, ┴· decimal) and the kind a click adds. */
 .ruler-tab, .ruler-tabkind span { position: absolute; width: 8px; height: 7px; color: var(--text); border: 0 solid currentColor; }
 .ruler-tab { bottom: 2px; cursor: ew-resize; }
 .ruler-tab::before, .ruler-tabkind span::before { content: ''; position: absolute; }
@@ -202,20 +202,20 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .pdf-pages .sheet-part.empty { display: none; }
 /* A tab in the text: as wide as the layout makes it (editor/tabs.js), with its stop's leader. Not the
    document tab strip's .tab. */
-.doc-zoom span.tab[data-tab] { display: inline-block; vertical-align: baseline; width: 0; height: auto; max-width: none; margin: 0; padding: 0; gap: 0; border: 0; border-radius: 0; box-shadow: none; background: none no-repeat; color: inherit; font-weight: inherit; cursor: text; white-space: pre; overflow: hidden; transition: none; }
+.doc-zoom span.tab[data-tab] { display: inline-block; vertical-align: baseline; width: 0; block-size: 0.85em; max-width: none; margin: 0; padding: 0; gap: 0; border: 0; border-radius: 0; box-shadow: none; background: none no-repeat; color: inherit; font-weight: inherit; cursor: text; white-space: pre; overflow: hidden; transition: none; }
 .doc-zoom span.tab[data-leader="dot"] { background-image: radial-gradient(circle, currentColor 0.7px, transparent 1px); background-size: 4px 4px; background-repeat: repeat-x; background-position: 0 calc(100% - 0.3em); }
 .doc-zoom span.tab[data-leader="hyphen"] { background-image: linear-gradient(90deg, currentColor 55%, transparent 0); background-size: 6px 1px; background-repeat: repeat-x; background-position: 0 calc(100% - 0.5em); }
 .doc-zoom span.tab[data-leader="underscore"] { background-image: linear-gradient(currentColor, currentColor); background-size: 100% 1px; background-repeat: no-repeat; background-position: 0 calc(100% - 0.2em); }
 .doc-body, .doc-notes { outline: none; font-family: var(--doc-font); font-size: var(--doc-size, 11pt); --lines: 1.15; line-height: calc(var(--lines) * var(--line, 1.15)); color: #1f1f1f; caret-color: #000; overflow-wrap: break-word; tab-size: 4; }
-/* Line heights are Word's: line spacing × the font's single line (--line, format.js WORD_LINES):
+/* Line heights are the DOCX layout's: line spacing × the font's single line (--line, format.js WORD_LINES):
    the paragraph's text fonts' (--text-line, format.js fitTextLines), else its style's or the document's
-   (--font-line). Line spacing is --lines (Word's multiple), worked out by each block, so text in it
+   (--font-line). Line spacing is --lines (the DOCX layout's multiple), worked out by each block, so text in it
    keeps the block's line rather than the document's. */
 @property --text-line { syntax: '*'; inherits: false; }
 .doc-body, .doc-notes, .sheet-part, .doc-body *, .doc-notes *, .sheet-part * { --line: var(--text-line, var(--font-line, 1.15)); }
 :is(.doc-body, .doc-notes, .sheet-part) :is(p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, dt, dd, figcaption) { line-height: var(--em, calc(var(--lines, 1.15) * var(--line, 1.15))); }
 :is(.doc-body, .doc-notes, .sheet-part) [style*="--text-font"] { font-family: var(--text-font), var(--doc-fallback, sans-serif); }
-/* A run in a font of its own sets its own lines (--run-line, its font's): a line is as tall as its tallest font, as Word sets each line. */
+/* A run in a font of its own sets its own lines (--run-line, its font's): a line is as tall as its tallest font, as the DOCX layout sets each line. */
 :is(.doc-body, .doc-notes, .sheet-part) [style*="--run-line"] { line-height: var(--em, calc(var(--lines, 1.15) * var(--run-line))); }
 /* Lines measured by the letters (--em: so many times their size, or their size and so much more; the core's linefit.rs): letters of each
    size set their own, and a paragraph whose text all has sizes of its own (--text-size, format.js) is no taller than the smallest of them. */
@@ -229,7 +229,10 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 :is(.doc-body, .doc-notes) :is([data-px~="oneline"], [data-cx*='"squeeze":true'] > :is(p, h1, h2, h3, h4, h5, h6)) { white-space: nowrap; }
 .doc-notes { --lines: 1; }
 .doc-body { min-height: 1.4em; }
-.doc-body ::selection, .doc-notes ::selection, .sheet-part ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+/* The colour of selected text. Where it is inherited (.selection-inherits, editor/docview.js) it is set once:
+   set for every element, it is worked out for every letter box of a long document, over and over. */
+:is(.doc-body, .doc-notes, .sheet-part)::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
+html:not(.selection-inherits) :is(.doc-body, .doc-notes, .sheet-part) ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
 #app.painting .doc-body { cursor: copy; }
 .web-view .flow { max-width: 900px; }
 
@@ -338,7 +341,7 @@ html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { use
 .doc-body .toc.index .l1 { font-weight: 400; }
 ::highlight(read-aloud) { background: color-mix(in srgb, var(--accent, #2f6fde) 28%, transparent); color: inherit; }
 .doc-body .toc[data-label=":bibliography"] .bib { padding-left: 2.5em; text-indent: -2.5em; margin: 0 0 6pt; }
-/* An index entry mark: nothing on the page; with formatting marks on, a small XE tag (as Word). */
+/* An index entry mark: nothing on the page; with formatting marks on, a small XE tag (as the DOCX layout). */
 .doc-zoom .field[data-field^="xe:"] { display: none; }
 /* Where a bookmark begins and ends: nothing to see, but a place links go to. */
 .doc-zoom .field[data-field^="bm:"], .doc-zoom .field[data-field^="bme:"] { display: inline; font-size: 0; padding: 0; margin: 0; border: 0; background: none; }
@@ -358,7 +361,7 @@ html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { use
 .doc-body .shape { display: inline-block; vertical-align: bottom; box-sizing: border-box; border-style: solid; overflow: hidden; padding: 2pt 4pt; font-size: 10pt; text-align: center; cursor: pointer; }
 .doc-body .shape[data-shape="textbox"] { text-align: left; cursor: text; }
 .doc-body .shape { line-height: 1.2; }
-/* A shape's text sits in its middle, as Word and LibreOffice put it (a text box's starts at the top).
+/* A shape's text sits in its middle, as other office suites put it (a text box's starts at the top).
    Stars, hearts … draw their outline as a picture behind the text (editor/shapes.js). */
 .doc-body .shape:not([data-shape="textbox"]):not([data-shape="line"]):not(.drawn) { display: inline-flex !important; align-items: center; justify-content: center; }
 .doc-body .shape[data-shape="line"]:not(.drawn) { height: 0 !important; border-width: 0 0 1pt !important; padding: 0; }
@@ -370,15 +373,22 @@ html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { use
 .film-stage .film-cannot { color: #fff; margin: 24px; text-align: center; }
 [data-away]:not(.object-selected) { visibility: hidden !important; }
 .shape.drawn > .bx { cursor: text; outline: none; }
+/* What is written in a box looks like the document's text, not like the paragraph the box hangs on. */
+.shape.drawn > .bx { font: normal normal var(--doc-size, 11pt) var(--doc-font); line-height: inherit; letter-spacing: normal; word-spacing: normal; }
 .shape.drawn:not([data-shape="textbox"]) > .bx > .bt:not(:focus) { cursor: move; }
 .shape.drawn > .bx > *, .bx > .bt > * { flex: none; margin-top: 0; }
 .shape.drawn > .bx > :last-child, .bx > .bt > :last-child { margin-bottom: 0; }
-.shape.drawn > .bx > .bt { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: inherit; outline: none; cursor: text; }
+.shape.drawn > .bx > .bt { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: flex-start; outline: none; cursor: text; }
+/* (What the box says of its text's place does not come down by "inherit": an <object> keeps it.) */
+.shape.drawn > .bx:is([style*="justify-content:safe center"], [style*="justify-content: safe center"], [style*="justify-content:center"], [style*="justify-content: center"]) > .bt { justify-content: safe center; }
+.shape.drawn > .bx:is([style*="justify-content:safe flex-end"], [style*="justify-content: safe flex-end"], [style*="justify-content:flex-end"], [style*="justify-content: flex-end"]) > .bt { justify-content: safe flex-end; }
 /* A caption beside its object: the object at the other side of their frame. */
 .shape.drawn > .bx.beside > :not(.caption, .bt), .bx.beside > .bt > :not(.caption) { position: absolute; top: 0; left: var(--at, 0); margin: 0; }
 .doc-body sup.fn-ref a { color: inherit; text-decoration: none; }
 /* Distributed: every letter apart, the last line too; shared out (나눔): only the words. */
 :is(.doc-body, .doc-notes, .sheet-part) [style*="text-align-last: justify"], :is(.doc-body, .doc-notes, .sheet-part) [style*="text-align-last:justify"] { text-justify: inter-character; }
+/* A space that does not break: some headline fonts draw a box for it, so it comes from a plain font (format.js standIns). */
+@font-face { font-family: 'OmniBlank'; src: local('Malgun Gothic'), local('MalgunGothic'), local('Apple SD Gothic Neo'), local('Noto Sans KR'), local('Arial'); unicode-range: U+00A0; }
 .doc-body sup.fn-ref { cursor: pointer; font-size: 0.7em; vertical-align: super; line-height: 0; }
 /* A mark in raised text is raised once. */
 .doc-body sup sup.fn-ref, .doc-body sup.fn-ref sup { font-size: 1em; vertical-align: baseline; }
@@ -739,10 +749,17 @@ html.moving-object .object-bar { visibility: hidden; }
 /* Pictures placed behind or in front of the text sit by an offset from their paragraph (editor/placement.js). */
 .doc-body, .doc-notes { isolation: isolate; }
 .doc-body :is(p, li, h1, h2, h3, h4, h5, h6, td, th):has([data-wrap="behind"], [data-wrap="front"]) { position: relative; }
+/* Cells measured from letter to letter (celltrim.js) count no space under their last paragraph either. */
+.page-stack table[data-tx*='"tight":true'] > tbody > tr > td > :is(p, h1, h2, h3, h4, h5, h6):last-child { margin-bottom: 0 !important; }
+/* Paragraphs of the same borders one under the other make one box (editor/joinborders.js). */
+:is(.doc-body, .doc-notes) [data-join~="up"] { border-top: 0 !important; padding-top: 0 !important; }
+:is(.doc-body, .doc-notes) [data-join~="down"] { border-bottom: 0 !important; padding-bottom: 0 !important; }
 /* A paragraph with nothing but such pictures still has its line. */
 .page-stack :is(.doc-body, .doc-notes) :is(p, h1, h2, h3, h4, h5, h6):not(:has(br)):has([data-wrap="behind"], [data-wrap="front"], [data-wrap="square"], .field:is([data-field^="hide:"], [data-field^="newnum:"], [data-field^="part:"]))::after { content: '\200b'; }
 /* Lines lower than their letters, in cells: the letters begin where the line does and hang out below it (styles.js: those of styles). */
 .page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:"]:not(#_, [style*="--em:0."]) { top: auto; }
+/* A drawing that stands in a line: the space between lines goes by the letters, and comes after it. */
+.page-stack.lead-lists .shape.drawn:not([data-wrap]) { margin-bottom: calc(max(0, var(--em) - 1) * 1em); }
 .page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:0."] { position: relative; top: calc((1 - var(--em)) * 0.5em); }
 .page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:0.01;"] { height: 0; }
 /* Over a picture, a shape or an equation the pointer is a move arrow (it can be dragged); in a text

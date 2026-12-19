@@ -53,10 +53,10 @@ struct Ctx {
     default_style: String,
     /// Inside a TOC field that runs over several paragraphs: fields still open.
     toc_depth: i32,
-    /// A drop cap just read (Word keeps it in a framed paragraph of its own): its letter and lines,
+    /// A drop cap just read (the DOCX layout keeps it in a framed paragraph of its own): its letter and lines,
     /// for the paragraph that follows.
     drop_cap: Option<(Vec<Inline>, u8)>,
-    /// The styles of the document's own (Word's id → the one kept here) and what they look like.
+    /// The styles of the document's own (the DOCX layout's id → the one kept here) and what they look like.
     own_styles: HashMap<String, StyleSpec>,
     /// The numbering of the headings.
     outline: Option<String>,
@@ -253,7 +253,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     if notes != Default::default() {
         doc.look.x.notes = Some(notes);
     }
-    // The colour, colours or picture behind the pages (Word shows them only where the settings say so).
+    // The colour, colours or picture behind the pages (the DOCX layout shows them only where the settings say so).
     if let Some(back) = child(xml.root_element(), "background").filter(|_| shows_background) {
         doc.look.page_color = util::normalize_color(attr(back, "color").unwrap_or(""));
         if let Some(fill) = descendant(back, "fill") {
@@ -374,9 +374,9 @@ fn read_watermark(p: Node) -> Option<(String, crate::pagex::Watermark)> {
         attr(path, "string")?.to_string(),
         crate::pagex::Watermark {
             color: color.unwrap_or(usual.color),
-            // (The size MyOmniDocs and Word give one that sets none.)
+            // (The size MyOmniDocs and the DOCX layout give one that sets none.)
             size: if (height - 117.0).abs() < 0.5 { 0.0 } else { util::round2(height) },
-            // (Word's own turn is 315°: shown as the usual one here.)
+            // (the DOCX layout's own turn is 315°: shown as the usual one here.)
             angle: if (angle + 45.0).abs() < 0.5 { usual.angle } else { angle },
             strength: strength.map_or(usual.strength, |s| s.round() as u32),
         },
@@ -752,7 +752,7 @@ fn read_notes(ctx: &mut Ctx, path: &str, tag: &str) -> Vec<Note> {
         }
         let Some(id) = attr(note, "id") else { continue };
         let mut blocks = read_blocks(ctx, note);
-        // Drop the reference mark Word repeats at the start of the note.
+        // Drop the reference mark the DOCX layout repeats at the start of the note.
         if let Some(Block::Paragraph(p)) = blocks.first_mut() {
             p.inlines.retain(|i| !matches!(i, Inline::Note { .. }));
             if let Some(Inline::Text(run)) = p.inlines.first_mut() {
@@ -863,7 +863,7 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
                         ctx.toc_depth = after;
                         continue;
                     }
-                    // The field ends here; what follows its end (Word puts the next page
+                    // The field ends here; what follows its end (the DOCX layout puts the next page
                     // break and heading there) is read, the entry before it is not.
                     ctx.field = vec![("\u{1}TOC".to_string(), true); ctx.toc_depth as usize];
                     ctx.toc_depth = 0;
@@ -1191,7 +1191,7 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             }
             "commentRangeStart" | "commentRangeEnd" => comment_range(ctx, node),
             "oMath" | "oMathPara" => {
-                // Written by MyOmniDocs: the TeX kept in a comment; from Word: rebuilt from the OMML.
+                // Written by MyOmniDocs: the TeX kept in a comment; from the DOCX layout: rebuilt from the OMML.
                 let kept = node.descendants().find(|n| n.is_comment() && n.text().is_some_and(|t| t.starts_with("myomnidocs-tex:"))).and_then(|n| {
                     use base64::Engine;
                     let data = n.text()?.trim_start_matches("myomnidocs-tex:");
@@ -1202,14 +1202,14 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                     crate::math::omml_to_tex(math)
                 });
                 if !tex.is_empty() {
-                    // A display equation (m:oMathPara) stands on its own lines, aligned as Word has it.
+                    // A display equation (m:oMathPara) stands on its own lines, aligned as the DOCX layout has it.
                     let more = node.descendants().find_map(|n| n.text().filter(|_| n.is_comment())?.strip_prefix("myomnidocs-eq:")).and_then(|d| {
                         use base64::Engine;
                         serde_json::from_slice(&base64::engine::general_purpose::STANDARD.decode(d.trim()).ok()?).ok()
                     });
                     let mut place = if node.tag_name().name() == "oMathPara" {
                         let jc = descendant(node, "oMathParaPr").and_then(|pr| child(pr, "jc")).and_then(|j| attr(j, "val")).unwrap_or("center");
-                        Place::new("topBottom", match jc { "left" => "left", "right" => "right", _ => "center" }, 0.0, 0.0, 6.0) // Word has no distance: the editor's default
+                        Place::new("topBottom", match jc { "left" => "left", "right" => "right", _ => "center" }, 0.0, 0.0, 6.0) // The DOCX layout has no distance: the editor's default
                     } else {
                         Place::default()
                     };
@@ -1422,7 +1422,7 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                             top.0 = format!("\u{1}{}", top.0);
                         } else if let Some(kind) = field_kind(&top.0) {
                             out.push(Inline::Field { field: kind });
-                            // The result text that follows is Word's cached value: hide it.
+                            // The result text that follows is the DOCX layout's cached value: hide it.
                             top.0 = format!("\u{1}{}", top.0);
                         }
                     }
@@ -1782,10 +1782,10 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
                 let c = color(child(ln, "solidFill"));
                 (if c.is_empty() { "#000000".to_string() } else { c }, width)
             }
-            // No line given: Word's own (dark blue-grey, 1pt).
+            // No line given: the DOCX layout's own (dark blue-grey, 1pt).
             None => ("#404040".to_string(), 1.0),
         };
-        // Word's preset shapes under MyOmniDocs's names (what export/docx.rs writes for each).
+        // The DOCX layout's preset shapes under MyOmniDocs's names (what export/docx.rs writes for each).
         let text_box = descendant(holder, "cNvSpPr").and_then(|n| attr(n, "txBox")).is_some_and(|v| v == "1" || v == "true");
         let kind = match geometry {
             "rect" if text_box => "textbox",
@@ -1877,7 +1877,7 @@ fn read_vml(ctx: &mut Ctx, node: Node, out: &mut Vec<Inline>) {
 
 // ───────────────────────── tables
 
-/// A table without borders of its own may still draw them cell by cell (Word does this for tables
+/// A table without borders of its own may still draw them cell by cell (the DOCX layout does this for tables
 /// it made from RTF or HTML): a visible side on any cell of the table's own rows counts.
 fn cells_have_borders(tbl: Node) -> bool {
     children(tbl, "tr")
@@ -1898,7 +1898,7 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
                 table.align = a;
             }
         }
-        // A floating table (Word's "Around" text wrapping): the text goes around it, on the side away from it.
+        // A floating table (the DOCX layout's "Around" text wrapping): the text goes around it, on the side away from it.
         if let Some(float) = child(pr, "tblpPr") {
             let twips = |name: &str| attr(float, name).and_then(|v| v.parse::<f32>().ok()).map(util::twips_to_pt).unwrap_or(0.0);
             let right = attr(float, "tblpXSpec") == Some("right") || (attr(float, "tblpXSpec").is_none() && attr(float, "horzAnchor") == Some("margin") && twips("tblpX") > 200.0);
@@ -1927,7 +1927,7 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
             table.caption = caption.to_string();
         }
     }
-    // Grid columns narrower than a point are slivers (Word makes them from RTF and HTML
+    // Grid columns narrower than a point are slivers (the DOCX layout makes them from RTF and HTML
     // tables whose cell edges almost line up): they do not count as columns.
     let real: Vec<bool> = table.widths.iter().map(|w| *w >= 1.0).collect();
     // Real columns before each grid column.
@@ -2080,7 +2080,7 @@ fn style_looks(text: &str) -> HashMap<&'static str, StyleSpec> {
 }
 
 /// What a document's built-in styles change from MyOmniDocs's own (as it writes them): the styles of
-/// a document made in Word, or changed with Modify style.
+/// a document made in the DOCX layout, or changed with Modify style.
 fn changed_styles(text: &str) -> Vec<StyleSpec> {
     let base = style_looks(&crate::export::docx::styles_xml(&Document::default()));
     let own = style_looks(text);
@@ -2120,7 +2120,7 @@ fn changed_styles(text: &str) -> Vec<StyleSpec> {
     out
 }
 
-// ───────────────────────── the sources (customXml, Word's bibliography part)
+// ───────────────────────── the sources (customXml, the DOCX layout's bibliography part)
 
 fn read_sources(ctx: &mut Ctx, doc: &mut Document) {
     let names: Vec<String> = ctx.zip.names().into_iter().filter(|n| n.starts_with("customXml/item") && n.ends_with(".xml") && !n.contains("Props")).collect();

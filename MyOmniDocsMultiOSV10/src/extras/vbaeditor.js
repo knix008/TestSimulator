@@ -54,19 +54,38 @@ export class VbaModules {
   get open() { return Boolean(this.info?.open); }
   get macros() { return this.list.filter((m) => m.kind !== 'class' && m.kind !== 'form').flatMap((m) => proceduresOf(m.code).filter(startable).map((p) => ({ ...p, module: m.name }))); }
 
-  /** A new module or class with a name that is free. */
+  /** A new module, class or form with a name that is free. */
   add(kind) {
-    const base = kind === 'class' ? 'Class' : 'Module';
+    const base = { class: 'Class', form: 'UserForm' }[kind] ?? 'Module';
     let n = 1;
     while (this.list.some((m) => m.name.toLowerCase() === `${base}${n}`.toLowerCase())) n += 1;
-    this.list.push({ name: `${base}${n}`, was: '', kind, code: kind === 'class' ? 'Option Explicit\n' : `Option Explicit\n\nSub Macro${n}()\n    MsgBox ${JSON.stringify(t('macro.hello'))}\nEnd Sub`, lines: 0 });
+    this.list.push({ name: `${base}${n}`, was: '', kind, code: kind !== 'module' ? 'Option Explicit\n' : `Option Explicit\n\nSub Macro${n}()\n    MsgBox ${JSON.stringify(t('macro.hello'))}\nEnd Sub`, lines: 0 });
     this.at = this.list.length - 1;
     this.dirty = true;
   }
-  /** Document modules and forms belong to the file. */
-  get removable() { return ['module', 'class'].includes(this.now?.kind); }
+  /** Document modules belong to the file. */
+  get removable() { return ['module', 'class', 'form'].includes(this.now?.kind); }
+
+  /** The design of the form shown: as the designer left it, else as the project has it. */
+  get design() { const m = this.now; return m?.kind === 'form' ? m.design ?? this.info?.forms?.[m.was]?.design ?? null : null; }
+  /** The handler of a control's event, made when there is none; → the line to go to. */
+  handler(control, event, args = '') {
+    const m = this.now;
+    const name = `${control}_${event}`;
+    const there = proceduresOf(m.code).find((p) => p.name.toLowerCase() === name.toLowerCase());
+    if (there) return there.line + 1;
+    const code = m.code.replace(/\n+$/, '');
+    m.code = `${code}${code ? '\n\n' : ''}Private Sub ${name}(${args})\n\nEnd Sub`;
+    this.dirty = true;
+    return m.code.split('\n').length - 1;
+  }
+  /** A control got another name: so do its handlers. */
+  rename(was, name) {
+    this.now.code = this.now.code.replace(new RegExp(`^(\\s*(?:private\\s+|public\\s+)?sub\\s+)${was}(?=_)`, 'gimu'), `$1${name}`);
+    this.dirty = true;
+  }
   remove() { this.list.splice(this.at, 1); this.at = Math.min(this.at, this.list.length - 1); this.dirty = true; }
-  edited() { return this.list.map(({ name, was, kind, code }) => ({ name, was, kind, code })); }
+  edited() { return this.list.map(({ name, was, kind, code, design }) => ({ name, was, kind, code, ...(design ? { design } : {}) })); }
 
   toggleBreak(line) {
     const set = this.breaks.get(this.now.name) ?? new Set();

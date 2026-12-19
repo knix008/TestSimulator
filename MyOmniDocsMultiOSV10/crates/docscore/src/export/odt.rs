@@ -1,4 +1,4 @@
-//! OpenDocument text (.odt) for LibreOffice, OpenOffice, Google Docs and Pages.
+//! OpenDocument text (.odt) for other office suites.
 
 #[path = "odt_object.rs"]
 mod object;
@@ -118,9 +118,9 @@ pub fn write(doc: &Document, master: bool) -> util::Result<Vec<u8>> {
     zip.add_text("content.xml", &content)?;
     zip.add_text("styles.xml", &styles_xml(doc, &w.page_layouts, &picture, &banded).replacen("</office:styles>", &format!("{}</office:styles>", w.definitions_xml()), 1))?;
     zip.add_text("meta.xml", &meta_xml(doc))?;
-    // Lines as Word sets them: an East Asian font's line (Malgun Gothic, the default) is about a third
-    // taller in Word than its plain font height, which LibreOffice uses unless told. And objects
-    // placed as today's LibreOffice places them: a file without the setting gets the former way,
+    // Lines as the DOCX layout sets them: an East Asian font's line (Malgun Gothic, the default) is about a third
+    // taller in the DOCX layout than its plain font height, which the ODF suite uses unless told. And objects
+    // placed as today's office suites place them: a file without the setting gets the former way,
     // which puts a float on a paragraph above the space after the paragraph before it.
     zip.add_text("settings.xml", r#"<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings"><config:config-item config:name="MsWordCompGridMetrics" config:type="boolean">true</config:config-item><config:config-item config:name="UseFormerObjectPositioning" config:type="boolean">false</config:config-item></config:config-item-set></office:settings></office:document-settings>"#)?;
     for (name, bytes) in &w.pictures {
@@ -136,8 +136,8 @@ pub fn write(doc: &Document, master: bool) -> util::Result<Vec<u8>> {
     zip.finish()
 }
 
-/// A formula's own settings, as Word sets equations: Cambria Math (variables in italic) at the size of
-/// the text, no margins. LibreOffice takes its formula fonts only from here (not from the MathML), and
+/// A formula's own settings, as the DOCX layout sets equations: Cambria Math (variables in italic) at the size of
+/// the text, no margins. The ODF suite takes its formula fonts only from here (not from the MathML), and
 /// only with the ooo namespace declared.
 fn formula_settings(size: f32) -> String {
     let font = "Cambria Math";
@@ -495,7 +495,7 @@ impl Writer {
     }
 
     fn para_style(&mut self, p: &Paragraph) -> String {
-        // Text in a table cell: no space after, single lines (as in a Word table).
+        // Text in a table cell: no space after, single lines (as in a DOCX table).
         let parent = self.named.name(&p.style).unwrap_or_else(|| "Standard".into());
         let parent = if parent == "Standard" && self.in_cell > 0 { "Table_20_Contents".to_string() } else { parent };
         let mut props = String::new();
@@ -511,7 +511,7 @@ impl Writer {
         if p.indent_first != 0.0 {
             props.push_str(&format!(r#" fo:text-indent="{}pt""#, util::round2(p.indent_first)));
         }
-        // Both or neither: given one, LibreOffice takes the other from the default style, not the parent.
+        // Both or neither: given one, the ODF suite takes the other from the default style, not the parent.
         if p.space_before.is_some() || p.space_after.is_some() {
             let (above, below) = self.named.spacing(&parent);
             props.push_str(&format!(r#" fo:margin-top="{}pt" fo:margin-bottom="{}pt""#, util::round2(p.space_before.unwrap_or(above)), util::round2(p.space_after.unwrap_or(below))));
@@ -726,9 +726,9 @@ impl Writer {
         }
     }
 
-    /// A paragraph with display equations, as Word shows it: each equation alone on its line, aligned as
+    /// A paragraph with display equations, as the DOCX layout shows it: each equation alone on its line, aligned as
     /// it is. A line can only be aligned on its own as a paragraph, so the pieces are paragraphs with
-    /// no space between them (Word and LibreOffice both make an equation alone in its paragraph a
+    /// no space between them (other office suites make an equation alone in its paragraph a
     /// display equation); the equation's name says which pieces are one paragraph, for reading back.
     fn equation_lines(&mut self, doc: &Document, out: &mut String, p: &Paragraph) {
         enum Piece<'a> {
@@ -1075,7 +1075,7 @@ impl Writer {
         let (anchor, props) = match place.wrap.as_str() {
             "square" => {
                 offset = format!(r#" svg:y="{}pt""#, util::round2(place.y));
-                // No distance on the side of the column edge: Word puts it on the edge.
+                // No distance on the side of the column edge: the DOCX layout puts it on the edge.
                 let margins = if align == "right" { margins.replace(&format!(r#"fo:margin-right="{dist}pt""#), r#"fo:margin-right="0pt""#) } else { margins.replace(&format!(r#"fo:margin-left="{dist}pt""#), r#"fo:margin-left="0pt""#) };
                 ("char", format!(r#" style:wrap="parallel" style:number-wrapped-paragraphs="no-limit" style:horizontal-pos="{}" style:horizontal-rel="paragraph" style:vertical-pos="from-top" style:vertical-rel="paragraph"{margins}"#, if align == "right" { "right" } else { "left" }))
             }
@@ -1101,7 +1101,7 @@ impl Writer {
             _ => ("as-char", r#" style:vertical-pos="top" style:vertical-rel="baseline""#.to_string()),
         };
         let key = format!("{family}|{props}{extra}");
-        // A frame's kind is its parent style: LibreOffice reads a text frame without one as a drawing (and drops a table in it).
+        // A frame's kind is its parent style: the ODF suite reads a text frame without one as a drawing (and drops a table in it).
         let parent = if family.is_empty() { String::new() } else { format!(r#" style:parent-style-name="{family}""#) };
         let name = match self.graphic_by_key.get(&key) {
             Some(name) => name.clone(),
@@ -1138,7 +1138,7 @@ impl Writer {
         if !floating {
             return formula;
         }
-        // An equation is text, as in Word: to float it goes into a text frame of its own, as large as
+        // An equation is text, as in the DOCX layout: to float it goes into a text frame of its own, as large as
         // it is (Word reading the file puts any formula frame in the line).
         let at = self.placed(place, r#" draw:fill="none" fo:border="none" fo:padding="0pt""#, "Frame");
         let line = self.para_style(&Paragraph { style: "p".into(), space_before: Some(0.0), space_after: Some(0.0), line_height: Some(1.0), ..Default::default() });
@@ -1181,8 +1181,8 @@ impl Writer {
                 let background = if shape.fill.is_empty() { String::new() } else { format!(r#" fo:background-color="{}""#, esc(&shape.fill)) };
                 let border = if lined { format!(r#" fo:border="{}pt solid {}""#, util::round2(shape.stroke_width), esc(&shape.stroke)) } else { r#" fo:border="none""#.to_string() };
                 // (The border is also given as a drawn line, for readers that draw frames that way.)
-                // Word's 3pt margins at the sides; none above and below, where LibreOffice would cut
-                // a last line that Word still shows (its lines are as tall as Word's, see settings.xml).
+                // The DOCX layout's 3pt margins at the sides; none above and below, where the ODF suite would cut
+                // a last line that the DOCX layout still shows (its lines are as tall as the DOCX layout's, see settings.xml).
                 let at = self.placed(&place, &format!(r#"{fill}{stroke}{background}{border} fo:padding-left="3pt" fo:padding-right="3pt" fo:padding-top="0pt" fo:padding-bottom="0pt" draw:textarea-vertical-align="middle""#), "Frame");
                 let (name, next) = match &chain {
                     Some(_) => (esc(&shape.name), if shape.next.is_empty() { String::new() } else { format!(r#" draw:chain-next-name="{}""#, esc(&shape.next)) }),
@@ -1212,8 +1212,8 @@ impl Writer {
                     "cloud" => "cloud",
                     _ => "rectangle",
                 };
-                // The shape keeps its size (LibreOffice otherwise shrinks a shape with text to its text),
-                // and a long text wraps in it, with no padding, as Word wraps it (LibreOffice would
+                // The shape keeps its size (the ODF suite otherwise shrinks a shape with text to its text),
+                // and a long text wraps in it, with no padding, as the DOCX layout wraps it (the ODF suite would
                 // run it out of the shape on one line).
                 let at = self.placed(&place, &format!(r#"{fill}{stroke} draw:textarea-vertical-align="middle" draw:auto-grow-height="false" draw:auto-grow-width="false" fo:wrap-option="wrap" fo:padding-top="0pt" fo:padding-bottom="0pt" fo:padding-left="0pt" fo:padding-right="0pt""#), "");
                 format!(
@@ -1356,7 +1356,7 @@ impl Writer {
     }
 }
 
-/// The start of a content control: LibreOffice's own element, the control itself riding along.
+/// The start of a content control: the ODF suite's own element, the control itself riding along.
 fn control_open(c: &Control) -> String {
     let mut a = String::new();
     if c.empty {

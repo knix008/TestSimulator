@@ -526,6 +526,7 @@ fn para_pr(pr: Node, physical: Option<bool>) -> ParaShape {
     if let Some(border) = child(pr, "border") {
         p.border_fill = num(border, "borderFillIDRef");
         p.pad = num(border, "offsetLeft");
+        p.joined = on(border, "connect");
     }
     p
 }
@@ -586,8 +587,9 @@ fn read_paragraph(ctx: &mut Ctx, p: Node) -> Vec<Block> {
                     // (The line a table stands in is as high as the table: the first at least that high.)
                     let height = child(node, "sz").map_or(0, |s| num::<i64>(s, "height"));
                     let lines = child(p, "linesegarray").into_iter().flat_map(|a| children(a, "lineseg")).map(|l| (num::<i64>(l, "vertsize"), num::<i64>(l, "spacing"))).collect::<Vec<_>>();
-                    let gap = lines.iter().find(|l| l.0 + 2 >= height).or(lines.first()).map_or(0, |l| l.1);
-                    let host = ctx.mapper.host(para_shape, gap as f32 / hwpdoc::UNIT_PT);
+                    let gap = lines.iter().find(|l| l.0 + 2 >= height).or(lines.first()).map(|l| l.1 as f32 / hwpdoc::UNIT_PT);
+                    let gap = gap.unwrap_or_else(|| ctx.mapper.usual_gap(para_shape));
+                    let host = ctx.mapper.host(para_shape, gap);
                     let table = table(ctx, node, &host);
                     out.table(table);
                 }

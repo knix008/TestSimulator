@@ -4,6 +4,7 @@ import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 import { escapeHtml } from '../ui/dom.js';
 import { formDialog, confirmDialog } from './pdfdialog.js';
+import { openProgress, Cancelled } from '../ui/progress.js';
 import { section, row, text, select, buttons, empty } from '../office/panel.js';
 
 const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(2)} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString('en-US')} KB`);
@@ -232,20 +233,73 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
   // ── accessibility
 
   async function readAccess(e) {
-    if (e.access?.count === (e.editCount ?? 0) || e.accessReading) return;
-    e.accessReading = true;
     const count = e.editCount ?? 0;
-    const checks = await app.core('pdf.accessCheck', { id: e.doc.id }).catch(() => []);
-    const tags = await app.core('pdf.tags', { id: e.doc.id }).catch(() => ({ tags: null, lang: '' }));
-    e.accessReading = false;
-    e.access = { count, checks, ...tags };
-    app.renderPanels('right');
+    if (e.access?.count === count || e.accessReading || e.accessStopped === count) return;
+    const work = { done: 0, stop: false };
+    e.accessReading = work;
+    // Long files take a while: how far it is stands in the panel, with a button to stop.
+    const checks = await scanAccess(e, async (done) => {
+      work.done = done;
+      const bar = document.querySelector('#right-panel .pdf-access-bar');
+      if (bar) { bar.firstElementChild.style.width = `${Math.round(done * 100)}%`; bar.setAttribute('aria-valuenow', String(Math.round(done * 100))); }
+      await new Promise((r) => { setTimeout(r); });
+      return !work.stop && (e.editCount ?? 0) === count;
+    }).catch(() => []);
+    const tags = checks && await app.core('pdf.tags', { id: e.doc.id }).catch(() => ({ tags: null, lang: '' }));
+    e.accessReading = null;
+    if (checks) e.access = { count, checks, ...tags };
+    else if (work.stop) e.accessStopped = count;
+    if (ed() === e) app.renderPanels('right');
+  }
+  /** The check, a few pages at a time; `step` gets how far it is (0 to 1) and stops it by answering `false`. */
+  async function scanAccess(e, step) {
+    const scans = [];
+    for (let from = 0, count = 2; from < e.pageCount;) {
+      const started = performance.now();
+      const pages = Array.from({ length: Math.min(count, e.pageCount - from) }, (_, k) => from + k);
+      scans.push(...await app.core('pdf.accessScan', { id: e.doc.id, pages }));
+      from += pages.length;
+      count = nextCount(count, performance.now() - started);
+      if (await step(from / e.pageCount) === false) return null;
+    }
+    return app.core('pdf.accessCheck', { id: e.doc.id, scans });
+  }
+  /** Pages for the next step, so that a step takes about a tenth of a second. */
+  const nextCount = (count, ms) => (ms < 120 ? Math.min(64, count * 2) : Math.max(1, count >> 1));
+  /** The same for other commands, with the window that says how far it is. */
+  async function accessList(e) {
+    const progress = openProgress({ title: t('pdf.access'), glyph: 'pdfAccess', large: true });
+    try { return await scanAccess(e, async (done) => { progress.set(done, t('pdf.access.checking')); await progress.step(); return true; }); } finally { progress.close(); }
+  }
+  /** The document tagged step by step; the number of the finished job, `null` when it was stopped. */
+  async function tagAll(e) {
+    const progress = openProgress({ title: t('pdf.accessFix').replace(/…$/, ''), glyph: 'pdfAccessFix', large: true });
+    let job = null;
+    try {
+      const s = await progress.run(() => app.core('pdf.tagStart', { id: e.doc.id }), (late) => app.core('pdf.tagDrop', { job: late.job }));
+      job = s.job;
+      for (let now = s, count = 2; !now.ready;) {
+        const started = performance.now();
+        now = await progress.run(() => app.core('pdf.tagStep', { job, count }));
+        count = nextCount(count, performance.now() - started - 30);
+        progress.set(now.done / Math.max(1, now.total), t('pdf.progress.pages', { n: Math.ceil(now.done / 2), total: now.total / 2 }));
+      }
+      return job;
+    } catch (error) {
+      if (job !== null) await app.core('pdf.tagDrop', { job }).catch(() => {});
+      if (error instanceof Cancelled) return null;
+      throw error;
+    } finally { progress.close(); }
   }
   const tagAt = (list, id) => { for (const x of list ?? []) { if (x.id === id) return x; const y = tagAt(x.children, id); if (y) return y; } return null; };
   function renderAccess(e) {
     readAccess(e);
     const a = e.access;
-    if (!a) return empty('pdfAccess', t('pdf.access.checking'));
+    if (!a && e.accessReading) {
+      const at = Math.round(e.accessReading.done * 100);
+      return `${empty('pdfAccess', t('pdf.access.checking'))}<div class="pdf-access-work"><div class="pdf-access-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${at}" aria-label="${escapeHtml(t('pdf.access.checking'))}"><i style="width:${at}%"></i></div><button type="button" class="button" data-act="accessStop">${icon('close')}<span>${escapeHtml(t('action.cancel'))}</span></button></div>`;
+    }
+    if (!a) return `${empty('pdfAccess', t('pdf.access.stopped'))}<div class="pdf-access-work"><button type="button" class="button" data-act="accessAgain">${icon('pdfAccess')}<span>${escapeHtml(t('pdf.access.again'))}</span></button></div>`;
     const bad = a.checks.filter((c) => !c.ok);
     const line = (c) => `<button type="button" class="nav-item pdf-check ${c.ok ? 'good' : 'bad'}" data-act="checkPage:${c.pages?.[0] ?? -1}">${icon(c.ok ? 'check' : 'warning')}<span>${escapeHtml(t(`pdf.access.${c.code}`, null, c.code))}</span><span class="nav-meta">${c.ok ? '' : c.count}</span></button>`;
     let left = 1500;
@@ -274,7 +328,13 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
       { id: 'retag', label: t('pdf.accessFix.retag'), icon: 'tag', type: 'checkbox', value: false },
     ] });
     if (!v) return;
-    await e.edit('access', [{ op: 'fixAccess', lang: v.lang, title: v.title.trim(), retag: v.retag }]);
+    const tagged = Boolean((e.access?.count === (e.editCount ?? 0) ? e.access : await app.core('pdf.tags', { id: e.doc.id })).tags);
+    const op = { op: 'fixAccess', lang: v.lang, title: v.title.trim(), retag: v.retag };
+    if (v.retag || !tagged) {
+      op.job = await tagAll(e);
+      if (op.job === null) return;
+    }
+    await e.edit('access', [op]);
     show('right', 'access');
   }
 
@@ -391,6 +451,8 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
       return true;
     }
     if (kind === 'tag') { panelState.tag = Number(rest[0]); const x = tagAt(e.access?.tags, panelState.tag); if (x && !none(x.page) && x.page !== e.page) e.go(x.page); app.renderPanels('right'); return true; }
+    if (kind === 'accessStop') { if (e.accessReading) e.accessReading.stop = true; return true; }
+    if (kind === 'accessAgain') { e.accessStopped = null; app.renderPanels('right'); return true; }
     if (kind === 'checkPage') { if (Number(rest[0]) >= 0) e.go(Number(rest[0])); return true; }
     const run = /^file(Save|Open|Drop)$/.test(kind) ? fileAct : /^layer(Show|Edit|Drop)$/.test(kind) ? layerAct : null;
     if (run) run(kind, Number(rest[0])).catch((error) => e.ctx.showError?.(error));
@@ -428,6 +490,6 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
       'pdf.toSheet': C('pdf.toSheet', 'sheetFile', toSheet),
       'pdf.toSlides': C('pdf.toSlides', 'slideFile', toSlides),
     },
-    renderOutline, renderParts, renderAccess, act, field, archiveLevel,
+    renderOutline, renderParts, renderAccess, accessList, act, field, archiveLevel,
   };
 }

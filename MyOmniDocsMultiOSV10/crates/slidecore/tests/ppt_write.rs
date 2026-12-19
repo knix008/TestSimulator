@@ -295,14 +295,15 @@ fn other_objects_are_written() {
     let p = slidecore::import_native("o.ppt", &bytes).unwrap();
     let s = &p.slides[0];
     let texts: Vec<String> = s.elements.iter().flat_map(|e| std::iter::once(e.plain_text()).chain(e.children.iter().map(|c| c.plain_text()))).collect();
-    for want in ["H1", "b", "Sales", "One", "Two", "Lone", "E = mc^2", "▶ Audio", "Slide 1"] {
+    for want in ["Sales", "One", "Two", "Lone", "E = mc^2", "▶ Audio", "Slide 1"] {
         assert!(texts.iter().any(|t| t == want), "{want} missing from {texts:?}");
     }
-    let table = s.elements.iter().find(|e| e.kind == "group" && e.children.iter().any(|c| c.plain_text() == "H1")).unwrap();
-    assert_eq!(table.children.len(), 4);
-    assert_eq!(table.children[0].fill, Some(Fill::solid(&pres.theme.colors.accent1)));
-    assert_eq!(table.children[0].text.as_ref().unwrap().paragraphs[0].runs[0].color, "#ffffff");
-    assert!(near(table.children[3].x, 250.0) && near(table.children[3].y, 100.0));
+    // The table comes back as one, with the look its style gave it.
+    let t = s.elements.iter().find_map(|e| e.table.as_ref()).unwrap();
+    assert_eq!((t.rows.len(), &t.col_widths, &t.row_heights), (2, &vec![200.0, 200.0], &vec![50.0, 50.0]));
+    assert_eq!(t.rows[0][0].fill, Some(Fill::solid(&pres.theme.colors.accent1)));
+    assert_eq!(t.rows[0][0].text.paragraphs[0].runs[0].color, "#ffffff");
+    assert_eq!((t.rows[0][1].plain(), t.rows[1][1].plain()), ("H2".to_string(), "b".to_string()));
     // The video's poster is a picture; the SVG became an empty frame.
     assert_eq!(s.elements.iter().filter(|e| e.kind == "image").count(), 1);
     assert!(s.elements.iter().any(|e| near(e.x, 800.0) && near(e.y, 150.0) && e.fill == Some(Fill::None)));

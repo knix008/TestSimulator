@@ -25,8 +25,10 @@ const HEAD_MAX = 400;
 
 /** The room the line above the footnotes of a page takes (px): above it, and below it. */
 const NOTE_GAP = [8, 6, 4];
-/** A footnote taller than this part of the page stands at the end of the document. */
+/** A footnote taller than this part of the page goes on on the next pages; where it cannot be divided it stands at the end of the document. */
 const NOTE_MAX = 0.6;
+/** The room (px) the rest of a long footnote leaves the text of a page it goes on on. */
+const NOTE_TEXT = 72;
 
 const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 const px = (v) => `${Math.round(v * 100) / 100}px`;
@@ -277,6 +279,46 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   if (anyColumns) paragraphsInItems(view);
   view.layoutTabs([view.body, view.notes]);
 
+  const range = document.createRange();
+  const textRects = (el) => {
+    const list = [];
+    const take = (rects) => { for (const r of rects) if (r.height > 0.5 * z) list.push(toStack(r)); };
+    if (!el.querySelector('img, .shape, .math')) { range.selectNodeContents(el); take(range.getClientRects()); return list; }
+    const walk = (node) => {
+      for (const child of node.childNodes) {
+        if (child.nodeType === 3) { range.selectNodeContents(child); take(range.getClientRects()); } else if (child.nodeType === 1) {
+          if (child.matches('img, .shape, .math')) {
+            const cs = getComputedStyle(child);
+            if (cs.position !== 'absolute' && cs.float === 'none') take([child.getBoundingClientRect()]);
+          } else if (child.childNodes.length) walk(child);
+          else take(child.getClientRects());
+        }
+      }
+    };
+    walk(el);
+    return list;
+  };
+  /**
+   * Where a footnote may be divided: its lines, [{ top, bottom, child, first (of its paragraph) }]. A list,
+   * a table or a paragraph with something beside its text stays whole. (Measured once, before it is placed.)
+   */
+  const noteLines = (el) => {
+    const note = notes.get(el);
+    if (note.lines) return note.lines;
+    note.lines = [];
+    for (const child of el.children) {
+      const own = rectOf(child);
+      if (!own) continue;
+      const whole = !child.matches('p, h1, h2, h3, h4, h5, h6') || [...child.querySelectorAll('[style*="float"]')].length || child.hasAttribute('data-drop-cap');
+      const lines = whole ? [own] : linesOf(own, textRects(child));
+      (lines.length ? lines : [own]).forEach((l, i) => note.lines.push({ top: l.top, bottom: l.bottom, child, first: i === 0 }));
+    }
+    const moved = (rectOf(el)?.top ?? note.zero) - note.zero;
+    note.lines.forEach((l) => { l.top -= moved; l.bottom -= moved; });
+    note.lines.forEach((l, i) => { if (i + 1 < note.lines.length) l.bottom = note.lines[i + 1].top; });
+    return note.lines;
+  };
+
   // ── footnotes at the foot of the page their mark stands on: out of the text, as wide as its area
   const notes = new Map();
   const noteLine = { css: '', width: 0, room: 0 };
@@ -305,7 +347,8 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
         note.zero = r?.top ?? 0;
         note.h = (r ? r.bottom - r.top : 0) + gaps[2];
         const g = geo[note.section];
-        if (note.h > (g.height - g.top - g.bottom) * NOTE_MAX) { notes.delete(el); rules.delete(el); el.removeAttribute('data-push'); }
+        note.gap = gaps[2];
+        if (note.h > (g.height - g.top - g.bottom) * NOTE_MAX && (anyColumns || noteLines(el).length < 2)) { notes.delete(el); rules.delete(el); el.removeAttribute('data-push'); }
       }
       if (notes.size === view.notes.children.length) set(rule, { display: 'none' });
       write();
@@ -337,25 +380,6 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   }
   if (!items.length) { releaseLines(view); return { boxes: [{ top: 0, p: geo[0], section: 0, number: setups[0]?.startNumber || 1 }], regions: [], split: [], decor: [], areas: null, used: new Map() }; }
   const floats = [...view.flow.querySelectorAll('[style*="float"]')].filter((el) => getComputedStyle(el).float !== 'none').map(rectOf).filter(Boolean);
-  const range = document.createRange();
-  const textRects = (el) => {
-    const list = [];
-    const take = (rects) => { for (const r of rects) if (r.height > 0.5 * z) list.push(toStack(r)); };
-    if (!el.querySelector('img, .shape, .math')) { range.selectNodeContents(el); take(range.getClientRects()); return list; }
-    const walk = (node) => {
-      for (const child of node.childNodes) {
-        if (child.nodeType === 3) { range.selectNodeContents(child); take(range.getClientRects()); } else if (child.nodeType === 1) {
-          if (child.matches('img, .shape, .math')) {
-            const cs = getComputedStyle(child);
-            if (cs.position !== 'absolute' && cs.float === 'none') take([child.getBoundingClientRect()]);
-          } else if (child.childNodes.length) walk(child);
-          else take(child.getClientRects());
-        }
-      }
-    };
-    walk(el);
-    return list;
-  };
   /** Where an item may be cut, measured when it is first needed: { units, ok[i]: before unit i }. */
   const unitsOf = (item) => {
     if (item.cut) return item.cut;
@@ -386,7 +410,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   const gapsOf = (item) => {
     if (item.gaps) return item.gaps;
     item.gaps = { top: inLine.get(item.el)?.top ?? 0, bottom: 0 };
-    if (item.kind !== 'text' || inLine.has(item.el) || !/\d/.test(getComputedStyle(item.el).getPropertyValue('--em'))) return item.gaps;
+    if (item.kind !== 'text' || inLine.has(item.el) || !/\d/.test(getComputedStyle(/^(OL|UL|LI)$/.test(item.el.tagName) ? item.el.querySelector('p') ?? item.el : item.el).getPropertyValue('--em'))) return item.gaps;
     const walker = document.createTreeWalker(item.el, NodeFilter.SHOW_TEXT, (n) => (n.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
     const half = (node) => { const cs = getComputedStyle(node?.parentElement ?? item.el); return Math.max(0, ((parseFloat(cs.lineHeight) || 0) - parseFloat(cs.fontSize)) / 2); };
     const first = walker.nextNode();
@@ -433,6 +457,69 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   const kept = new Map();
   let assumed = null;
   const called = (item, from, to) => (calls.get(item) ?? []).filter((c) => c.unit >= from && c.unit < to);
+  // The footnotes that go on on another page: el → its parts [{ page, from, to, h }], and what is still to be placed.
+  const noteParts = new Map();
+  let carry = [];
+  let textDone = false;
+  /** How high the lines `from` … `to` of a note are (the last part with the space after the note). */
+  const notePart = (el, from, to) => { const lines = noteLines(el); const { zero, h } = notes.get(el); return (to < lines.length ? lines[to].top : zero + h) - (from ? lines[from].top : zero); };
+  /** How many lines of a note from `from` fit in `room`; never one line alone at either end. */
+  const noteFit = (el, from, room) => {
+    const lines = noteLines(el);
+    let to = from;
+    while (to < lines.length && notePart(el, from, to + 1) - (to + 1 === lines.length ? notes.get(el).gap : 0) <= room + EPS) to += 1;
+    if (to < lines.length && lines.length - to < WIDOW) to = lines.length - WIDOW;
+    return to - from >= Math.min(WIDOW, lines.length - from) ? to - from : 0;
+  };
+  /** The rest of a footnote at the foot of a page that was just begun. */
+  const goOn = (page) => {
+    if (!carry.length) return;
+    const full = footOf(page) - contentTop(page);
+    let room = full - noteLine.room - (textDone ? 0 : Math.min(NOTE_TEXT, full / 3));
+    let used = 0;
+    while (carry.length) {
+      const [{ el, from }] = carry;
+      const lines = noteLines(el);
+      const n = noteFit(el, from, room) || (used ? 0 : 1);
+      if (!n) break;
+      const h = notePart(el, from, from + n);
+      noteParts.get(el).push({ page, from, to: from + n, h });
+      used += h;
+      room -= h;
+      if (from + n < lines.length) { carry[0].from = from + n; break; }
+      carry.shift();
+    }
+    kept.set(page, noteLine.room + used);
+  };
+  /** The notes called by units `from` … `to` of an item were placed with it: what is under them is `left` px. */
+  const keepNotes = (item, from, to, page, left) => {
+    const list = called(item, from, to);
+    if (!list.length) return;
+    if (assumed) return;
+    if (carry.length) { for (const c of list) { noteParts.set(c.el, []); carry.push({ el: c.el, from: 0 }); } return; }
+    const whole = noteRoom(item, from, to, page);
+    const before = kept.get(page) ?? 0;
+    const last = list[list.length - 1];
+    const n = whole > left + EPS ? noteFit(last.el, 0, left - (whole - last.h)) : 0;
+    if (!n || n >= noteLines(last.el).length) { kept.set(page, before + whole); return; }
+    noteParts.set(last.el, [{ page, from: 0, to: n, h: notePart(last.el, 0, n) }]);
+    carry.push({ el: last.el, from: n });
+    // (The text goes on on the next page: nothing stands between the mark's line and the notes.)
+    kept.set(page, before + Math.max(left, 0));
+  };
+  /**
+   * The room the notes called by units `from` … `to` need where `left` px are free under their text: all of
+   * it, or (the last one goes on on the next page) what there is. Infinity: the note before has not ended.
+   */
+  const noteNeed = (item, from, to, page, left) => {
+    const whole = noteRoom(item, from, to, page);
+    if (!whole || whole <= left + EPS) return whole && carry.length ? Infinity : whole;
+    if (carry.length) return Infinity;
+    const list = called(item, from, to);
+    const last = list[list.length - 1];
+    const n = noteFit(last.el, 0, left - (whole - last.h));
+    return n && n < noteLines(last.el).length ? Math.max(0, left) : whole;
+  };
   /** The room (px) the notes called by units `from` … `to` of an item take at the foot of page `page`. */
   const noteRoom = (item, from, to, page) => {
     if (assumed || !calls.has(item)) return 0;
@@ -447,7 +534,16 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     if (!units.length || inLine.get(item.el)?.whole || (cols[item.section].uneven && !force && !pliable(item))) return 0;
     const start = topOfUnit(item, from);
     let fit = 0;
-    const fill = () => { while (from + fit < units.length && units[from + fit].bottom - start + noteRoom(item, from, from + fit + 1, page) <= room + EPS) fit += 1; };
+    const fill = () => {
+      while (from + fit < units.length) {
+        const text = units[from + fit].bottom - start;
+        const need = noteNeed(item, from, from + fit + 1, page, room - text);
+        if (text + need > room + EPS) break;
+        fit += 1;
+        // (A note that goes on takes the rest of the page.)
+        if (need && need < noteRoom(item, from, from + fit, page) - EPS) break;
+      }
+    };
     fill();
     if (from + fit < units.length && finer(item, from + fit)) fill();
     const keep = item.kind === 'text' && !item.el.matches('[data-px~="widows"]') ? WIDOW : 1;
@@ -469,6 +565,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     const odd = x?.startsOn === 'odd' ? 1 : x?.startsOn === 'even' ? 0 : null;
     if (odd !== null && (prev.number + 1) % 2 !== odd) push({ p: prev.p, section: prev.section, blank: true });
     push(x?.restart ? { number: setups[section].startNumber || 1 } : {});
+    goOn(boxes.length - 1);
     return boxes.length - 1;
   };
   // "The page number starts again here": by the piece that holds the mark.
@@ -479,7 +576,15 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   const contentBottom = (page) => footOf(page) - ((assumed ?? kept).get(page) ?? 0);
   // What tables that stand on a page keep free of text: [{ top, bottom }] by page.
   let bands = new Map();
-  const bandUnder = (page, y) => (bands.get(page) ?? []).find((b) => b.bottom > y + EPS && b.top < contentBottom(page));
+  // (Of the column the text stands in: a table in the right one leaves the left one free.)
+  let walker = null;
+  const inWay = (b) => {
+    const c = cols[items[walker?.i]?.section];
+    if (!c || c.n < 2) return true;
+    const left = geo[items[walker.i].section].inset.left + c.xs[walker.col];
+    return b.right > left + 2 && b.left < left + c.ws[walker.col] - 2;
+  };
+  const bandUnder = (page, y) => (bands.get(page) ?? []).find((b) => b.bottom > y + EPS && b.top < contentBottom(page) && inWay(b));
   /** `y`, or the first place under the tables that stand there. */
   const clear = (page, y) => { for (let b = bandUnder(page, y); b && b.top <= y + EPS; b = bandUnder(page, y)) y = b.bottom; return y; };
   const endAt = (page, y) => Math.min(contentBottom(page), bandUnder(page, y)?.top ?? Infinity);
@@ -501,7 +606,8 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     const last = items[j];
     let before = 0;
     for (let k = i; k < j; k += 1) before += noteRoom(items[k], 0, Infinity, page);
-    const height = last.bottom - items[i].top + before + noteRoom(last, 0, Infinity, page);
+    const text = last.bottom - items[i].top + before;
+    const height = text + noteNeed(last, 0, Infinity, page, room - text);
     if (height <= room) return height;
     const n = cut(last, 0, room - before - (last.top - items[i].top), false, page);
     return n ? unitsOf(last).units[n - 1].bottom - items[i].top + before + noteRoom(last, 0, n, page) : height;
@@ -512,13 +618,17 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
    * no new page starts (making the columns even): false when they do not fit so.
    */
   const run = (s, end, out, limit = null) => {
+    walker = s;
     const bottomNow = (y) => (limit === null ? endAt(s.cur, y) : Math.min(endAt(s.cur, y), s.colTop + limit));
     while (s.i < end) {
       const item = items[s.i];
       const { section } = item;
       const multi = cols[section].n > 1;
       const gaps = gapsOf(item);
-      const height = item.bottom - item.top - gaps.bottom + noteRoom(item, 0, Infinity, s.cur);
+      // (The space of a line comes after it, here half of it stands over the letters: that half less what the
+      // first line of the page left out is no room the last line needs.)
+      const under = () => (limit === null && gaps.bottom ? Math.max(0, 2 * gaps.bottom - (s.lifted ?? gaps.bottom)) : gaps.bottom);
+      const height = (room) => { const text = item.bottom - item.top - under(); return text + noteNeed(item, 0, Infinity, s.cur, room - text); };
       let failed = false;
       const newPage = () => {
         if (limit !== null) { failed = true; return s.colTop; }
@@ -553,7 +663,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
             else { s.colTop = y; s.deep = y; check = { i: s.i, from: 0, colTop: y, cur: s.cur }; }
           } else y = newPage();
         } else if (s.forcePage || (breaks(item) && y > contentTop(s.cur) + 1)) y = newPage(); // (Two page breaks in a row leave an empty page.)
-        else if (multi && s.forceColumn) y = next();
+        else if (s.forceColumn) y = next(); // (Where there is one column it is a page break.)
         // (A page break under a full page stays on it: on the next one it would leave that page empty.)
         else if (stays) y = Math.max(y, s.colTop);
         else if (y > contentBottom(s.cur) - EPS || (limit !== null && y > bottomNow(y) - EPS)) y = next();
@@ -563,7 +673,8 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
           const room = bottomNow(y) - y;
           const full = footOf(s.cur) - contentTop(s.cur);
           const group = together(s.i, room, s.cur);
-          if (group ? group > room + EPS && group <= full : height > room + EPS && !cut(item, 0, room + gaps.bottom, false, s.cur) && (height <= full || unitsOf(item).units.length)) y = next(y);
+          const own = group ? 0 : height(room);
+          if (group ? group > room + EPS && group <= full : own > room + EPS && !cut(item, 0, room + under(), false, s.cur) && (own <= full || calls.has(item) || unitsOf(item).units.length)) y = next(y);
           if (y === was || y <= s.colTop + 1) break;
         }
         if (failed) return false;
@@ -576,15 +687,16 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
         const at = y + (s.from ? unitsOf(item).headHeight : 0) - (y <= s.colTop + 1 ? gaps.top : 0);
         const start = topOfUnit(item, s.from);
         const rest = item.bottom - start;
-        const room = bottomNow(y) - at + gaps.bottom;
-        const long = rest + noteRoom(item, s.from, Infinity, s.cur) > room + EPS;
+        if (y <= s.colTop + 1) s.lifted = gaps.top;
+        const room = bottomNow(y) - at + under();
+        const long = rest + noteNeed(item, s.from, Infinity, s.cur, room - rest) > room + EPS;
         const n = long ? cut(item, s.from, room, limit === null && y <= s.colTop + 1, s.cur) : 0;
         if (limit !== null && !n && long) return false;
         const h = n ? unitsOf(item).units[s.from + n - 1].bottom - start : rest;
         out[s.i].parts.push({ from: s.from, y: at, h, page: s.cur, col: s.col, colTop: s.colTop });
         s.deep = Math.max(s.deep, at + h);
         s.end = at + h;
-        if (calls.has(item)) kept.set(s.cur, (kept.get(s.cur) ?? 0) + noteRoom(item, s.from, n ? s.from + n : Infinity, s.cur));
+        if (calls.has(item)) keepNotes(item, s.from, n ? s.from + n : Infinity, s.cur, room - h);
         if (!n) break;
         s.from += n;
         y = next(at + h);
@@ -626,18 +738,23 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     state.end = best.end;
   };
 
-  /** The notes of every page: page → [note elements]. */
+  /** The notes of every page: page → [{ el, h, from }] (first the rest of those that began before it). */
   const notesOn = () => {
     const out = new Map();
     items.forEach((item, i) => {
       if (!calls.has(item)) return;
       const { parts } = places[i];
-      for (const [k, part] of parts.entries()) for (const c of called(item, part.from, parts[k + 1]?.from ?? Infinity)) { if (!out.has(part.page)) out.set(part.page, []); out.get(part.page).push(c.el); }
+      for (const [k, part] of parts.entries()) for (const c of called(item, part.from, parts[k + 1]?.from ?? Infinity)) { if (noteParts.has(c.el)) continue; if (!out.has(part.page)) out.set(part.page, []); out.get(part.page).push({ el: c.el, h: c.h, from: 0 }); }
     });
+    for (const [el, parts] of noteParts) parts.forEach((p) => { if (p.from === 0 && parts.length > 1) { if (!out.has(p.page)) out.set(p.page, []); out.get(p.page).push({ el, ...p }); } });
+    const rest = new Map();
+    for (const [el, parts] of noteParts) for (const p of parts) if (p.from || parts.length === 1) { if (!rest.has(p.page)) rest.set(p.page, []); rest.get(p.page).push({ el, ...p }); }
+    for (const [page, list] of rest) out.set(page, [...list, ...(out.get(page) ?? [])]);
     return out;
   };
   if (anyColumns && notes.size) assumed = new Map();
   let pageNotes;
+  let restPages = 0;
   /** Where the standing tables are after a pass. → whether the text must be placed again round them. */
   const stand = () => {
     if (!standing.size) return false;
@@ -648,7 +765,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
       Object.assign(t, standsAt(el, t, { geo: geo[t.section], box: boxes[t.now], para: t.para }));
       if (t.over) continue;
       if (!bands.has(t.now)) bands.set(t.now, []);
-      bands.get(t.now).push({ top: t.top - t.above, bottom: t.top + t.height + t.below });
+      bands.get(t.now).push({ top: t.top - t.above, bottom: t.top + t.height + t.below, left: t.left, right: t.left + t.width });
     }
     for (const list of bands.values()) list.sort((a, b) => a.top - b.top);
     return bands.size > 0 && JSON.stringify([...bands]) !== before;
@@ -662,20 +779,26 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
       if (end < items.length && continuous[items[end].section]) balance(section, end);
       from = end;
     }
+    textDone = true;
+    while (carry.length) { addPage(boxes[boxes.length - 1].section); restPages += 1; }
     pageNotes = notesOn();
     let more = stand() && pass < 4;
     if (!assumed && !more) break;
     if (!assumed) kept.clear();
-    if (assumed) for (const [page, list] of pageNotes) { const h = noteLine.room + list.reduce((sum, el) => sum + notes.get(el).h, 0); if (h > (assumed.get(page) ?? 0) + EPS) { assumed.set(page, h); more = true; } }
+    if (assumed) for (const [page, list] of pageNotes) { const h = noteLine.room + list.reduce((sum, n) => sum + n.h, 0); if (h > (assumed.get(page) ?? 0) + EPS) { assumed.set(page, h); more = true; } }
     if (!more || pass === 8) break;
     // Once more, with the room these notes need kept free.
     boxes.length = 1;
+    noteParts.clear();
+    carry = [];
+    textDone = false;
+    restPages = 0;
     if (setups[0]?.startNumber) boxes[0].number = setups[0].startNumber;
     Object.assign(state, { i: 0, from: 0, cur: 0, section: 0, col: 0, colTop: contentTop(0), end: null, deep: contentTop(0), forcePage: false, forceColumn: false, resume: undefined });
     check = { i: 0, from: 0, colTop: state.colTop, cur: 0 };
   }
   while (state.deep > boxes[boxes.length - 1].top + boxes[boxes.length - 1].p.height) addPage(boxes[boxes.length - 1].section);
-  if (state.forcePage) addPage(boxes[boxes.length - 1].section);
+  if (state.forcePage && !restPages) addPage(boxes[boxes.length - 1].section);
 
   // ── a page the text does not fill: in its middle or at its foot
   if (setups.some((s) => s.x?.valign)) {
@@ -714,16 +837,44 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   const noteAreas = [];
   const notePages = new Map();
   for (const [page, list] of pageNotes) {
-    let y = footOf(page) - noteLine.room - list.reduce((sum, el) => sum + notes.get(el).h, 0);
-    const { left, width } = notes.get(list[0]);
+    let y = footOf(page) - noteLine.room - list.reduce((sum, n) => sum + n.h, 0);
+    const { left, width } = notes.get(list[0].el);
     if (noteLine.css) decor.push({ page, x: left, y: y + noteLine.above, w: width * noteLine.width, h: 1, back: '', top: noteLine.css });
     y += noteLine.room;
-    for (const el of list) {
+    for (const { el, h, from } of list) {
       const note = notes.get(el);
-      set(el, { top: y - note.zero });
-      notePages.set(el.dataset.noteBody, page);
-      noteAreas.push({ el, part: 0, x: note.left, y, w: note.width, h: note.h });
-      y += note.h;
+      const parts = noteParts.get(el);
+      if (from === 0) { set(el, { top: y - note.zero }); notePages.set(el.dataset.noteBody, page); }
+      noteAreas.push({ el, part: 0, x: note.left, y, w: note.width, h });
+      if (parts) parts.find((p) => p.page === page).y = y;
+      y += h;
+    }
+  }
+  // A note that goes on: a paragraph that is cut keeps its lines out of the room between the pages (as the
+  // text's do), one that starts a page is moved there.
+  for (const [el, parts] of noteParts) {
+    if (parts.length < 2) continue;
+    const lines = noteLines(el);
+    const { zero } = notes.get(el);
+    let moved = parts[0].y - zero;
+    const shapes = new Map();
+    parts.slice(1).forEach((part, k) => {
+      const line = lines[part.from];
+      const end = parts[k].y + parts[k].h;
+      const cs = getComputedStyle(line.child);
+      const more = part.y - line.top - moved;
+      if (line.first) set(line.child, { 'margin-top': (parseFloat(cs.marginTop) || 0) + more });
+      else {
+        const start = lines.findIndex((l) => l.child === line.child);
+        const known = shapes.get(line.child) ?? { top: lines[start].top + moved + (parseFloat(cs.borderTopWidth) || 0) + (parseFloat(cs.paddingTop) || 0), bands: [] };
+        known.bands.push([end + 1 - known.top, part.y - known.top]);
+        shapes.set(line.child, known);
+      }
+      moved += more;
+    });
+    for (const [child, { bands }] of shapes) {
+      const path = ['0 0', ...bands.flatMap(([a, b]) => [`0 ${px(a)}`, `100% ${px(a)}`, `100% ${px(b)}`, `0 ${px(b)}`])].join(', ');
+      set(child, { display: 'flow-root' }, `content: ''; float: left; width: ${bandWidth(child)}; height: ${px(bands[bands.length - 1][1])}; margin: 0; padding: 0; pointer-events: none; shape-outside: polygon(${path});`);
     }
   }
   const moves = new Map();
@@ -809,10 +960,13 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
             continue;
           }
           const [pl, pr] = padded(cell, widest(me[3], c ? read(grid[r][c - 1])?.[1] : outer[3]).w, widest(me[1], right < columns ? read(grid[r][right])?.[3] : outer[1]).w, c === 0);
+          // (The line a later page begins with is taken from the room over the text: the row stays as high as it was.)
+          const top = starts.has(r) ? widest(me[0], r ? read(grid[r - 1][c])?.[2] : outer[0]) : null;
           const text = [
+            ...(r && top?.w ? [`padding-top: ${px(Math.max(0, (parseFloat(getComputedStyle(cell).paddingTop) || 0) - top.w))} !important;`] : []),
             `padding-left: ${px(pl)} !important;`,
             `padding-right: ${px(pr)} !important;`,
-            `border-top: ${starts.has(r) ? line(widest(me[0], r ? read(grid[r - 1][c])?.[2] : outer[0])) : '0 none'} !important;`,
+            `border-top: ${top ? line(top) : '0 none'} !important;`,
             `border-right: ${line(widest(me[1], right < columns ? read(grid[r][right])?.[3] : outer[1]))} !important;`,
             `border-bottom: ${line(widest(me[2], under < rows.length ? read(grid[under][c])?.[0] : outer[2]))} !important;`,
             `border-left: ${c === 0 ? line(widest(me[3], outer[3])) : '0 none'} !important;`,

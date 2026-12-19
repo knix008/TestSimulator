@@ -1,6 +1,7 @@
 //! Comparing the text of two documents word by word, and finding tables in a page's text.
 
 use crate::text::{r2, union, Item};
+use hayro::vello_cpu::Pixmap;
 use serde_json::{json, Value};
 
 /// A word with where it is.
@@ -245,4 +246,92 @@ pub fn table(items: &[Item]) -> Vec<Vec<String>> {
             out
         })
         .collect()
+}
+
+/// Two drawn pages side by side: the boxes (in points) where they look different, and how much of the page
+/// that is. A point counts when its colour is outside what stands around it in the other picture, so letters
+/// drawn a hair further do not.
+pub fn look(a: &Pixmap, b: &Pixmap, size: (f32, f32), other: (f32, f32), tolerance: u8) -> Result<Value, String> {
+    const CELL: usize = 8;
+    let (aw, ah, bw, bh) = (a.width() as usize, a.height() as usize, b.width() as usize, b.height() as usize);
+    let (da, db) = (a.data_as_u8_slice(), b.data_as_u8_slice());
+    let (w, h) = (aw.max(bw), ah.max(bh));
+    let at = |d: &[u8], dw: usize, dh: usize, x: usize, y: usize| -> [u8; 3] {
+        if x < dw && y < dh {
+            let i = (y * dw + x) * 4;
+            [d[i], d[i + 1], d[i + 2]]
+        } else {
+            [255; 3]
+        }
+    };
+    let near = |p: [u8; 3], q: [u8; 3]| p.iter().zip(q).all(|(x, y)| x.abs_diff(y) <= tolerance);
+    let lone = |p: [u8; 3], d: &[u8], dw: usize, dh: usize, x: usize, y: usize| {
+        let (mut lo, mut hi) = ([255u8; 3], [0u8; 3]);
+        for q in (y.saturating_sub(1)..=y + 1).flat_map(|v| (x.saturating_sub(1)..=x + 1).map(move |u| (u, v))).map(|(u, v)| at(d, dw, dh, u, v)) {
+            for k in 0..3 {
+                lo[k] = lo[k].min(q[k]);
+                hi[k] = hi[k].max(q[k]);
+            }
+        }
+        (0..3).any(|k| p[k] < lo[k].saturating_sub(tolerance) || p[k] > hi[k].saturating_add(tolerance))
+    };
+    let (cw, ch) = (w.div_ceil(CELL), h.div_ceil(CELL));
+    let mut cells = vec![0u32; cw * ch];
+    let mut count = 0usize;
+    for y in 0..h {
+        for x in 0..w {
+            let (p, q) = (at(da, aw, ah, x, y), at(db, bw, bh, x, y));
+            if !near(p, q) && (lone(p, db, bw, bh, x, y) || lone(q, da, aw, ah, x, y)) {
+                cells[y / CELL * cw + x / CELL] += 1;
+                count += 1;
+            }
+        }
+    }
+    // Cells that touch, or stand one cell apart, are one place.
+    let on = |x: usize, y: usize| cells[y * cw + x] > 1;
+    let mut seen = vec![false; cw * ch];
+    let mut boxes: Vec<[usize; 4]> = Vec::new();
+    for start in 0..cw * ch {
+        if seen[start] || !on(start % cw, start / cw) {
+            continue;
+        }
+        seen[start] = true;
+        let mut todo = vec![start];
+        let mut r = [cw, ch, 0, 0];
+        while let Some(i) = todo.pop() {
+            let (x, y) = (i % cw, i / cw);
+            r = [r[0].min(x), r[1].min(y), r[2].max(x + 1), r[3].max(y + 1)];
+            for v in y.saturating_sub(1)..(y + 2).min(ch) {
+                for u in x.saturating_sub(2)..(x + 3).min(cw) {
+                    if !seen[v * cw + u] && on(u, v) {
+                        seen[v * cw + u] = true;
+                        todo.push(v * cw + u);
+                    }
+                }
+            }
+        }
+        boxes.push(r);
+    }
+    // Boxes that overlap become one.
+    let mut i = 0;
+    while i < boxes.len() && boxes.len() < 4000 {
+        let a = boxes[i];
+        match (0..boxes.len()).find(|&j| j != i && boxes[j][0] < a[2] && a[0] < boxes[j][2] && boxes[j][1] < a[3] && a[1] < boxes[j][3]) {
+            Some(j) => {
+                let b = boxes[j];
+                boxes[i] = [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])];
+                boxes.swap_remove(j);
+                i = 0;
+            }
+            None => i += 1,
+        }
+    }
+    boxes.sort_by_key(|b| (b[1], b[0]));
+    let k = f64::from(size.0) / aw.max(1) as f64 * CELL as f64;
+    let rects: Vec<[f64; 4]> = boxes.iter().take(400).map(|b| [b[0] as f64 * k, b[1] as f64 * k, (b[2] - b[0]) as f64 * k, (b[3] - b[1]) as f64 * k].map(r2)).collect();
+    let mut out = json!({ "rects": rects, "share": r2(count as f64 * 100.0 / (w * h).max(1) as f64) });
+    if (size.0 - other.0).abs() > 1.0 || (size.1 - other.1).abs() > 1.0 {
+        out["sizes"] = json!([[size.0, size.1], [other.0, other.1]]);
+    }
+    Ok(out)
 }

@@ -415,7 +415,7 @@ export default function checks(h) {
       keep ??= app().state.settings.language;
       try { report(await extrasWindows(language)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
     }, WEB]),
-    ['layout › alignment: start page, settings, about and print windows line up (한국어)', async () => {
+    ['layout › alignment: start page, settings, about and print windows line up (Korean)', async () => {
       try { report(await windows('ko')); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
     }, WEB],
     ['layout › alignment: start page, settings, about and print windows line up (English)', async () => {

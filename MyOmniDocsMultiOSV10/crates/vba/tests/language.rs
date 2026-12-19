@@ -445,12 +445,6 @@ fn types_by_first_letter() {
 }
 
 #[test]
-fn pictures_by_name_are_refused() {
-    assert_eq!(sub("Debug.Print LoadPicture(\"\") Is Nothing"), "True\n");
-    assert_eq!(fails("Sub Main()\nSet p = LoadPicture(\"C:\\a.bmp\")\nEnd Sub").number, 70);
-}
-
-#[test]
 fn a_member_of_with_as_the_argument() {
     let src = "Type P\nx As Long\nEnd Type\nSub Twice(ByRef n As Long)\nn = n * 2\nEnd Sub\nSub Main()\nDim v As P, c As New Collection\nv.x = 4\nWith v\nTwice .x\nIf .x = 8 Then Twice .x\nDebug.Print .x\nEnd With\nc _\n  .Add 5\nDebug.Print c(1)\nEnd Sub";
     assert_eq!(module(src), " 16 \n 5 \n");

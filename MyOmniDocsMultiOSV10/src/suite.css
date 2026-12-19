@@ -30,6 +30,10 @@ html.is-web #app { max-width: 100vw; }
   #toolbar .toolbar-right { padding-left: 0; border-left: 0; }
 }
 
+/* On the desktop the title row holds the window's own buttons too: there the name, which the tab has as well, goes sooner. */
+@media (max-width: 1310px) { html:not(.is-web) #menubar .titlebar-doc { display: none; } }
+@media (max-width: 1000px) { html:not(.is-web) .app-brand-name { display: none; } html:not(.is-web) .app-brand { padding-right: 6px; } }
+
 /* Panels over the page. */
 @media (max-width: 900px) {
   #app:not(.focus-mode) #editor-grid,

@@ -256,6 +256,22 @@ export default function checks(h) {
         same(at().join(), `0,${n}`, `where the text stands with ${n} breaks`);
       }
     }],
+    ['tableflow', 'columnBreak', 'a column break in text of one column begins a new page', async () => {
+      const view = await page('<p>one</p><hr class="column-break"><p>two</p>');
+      same(view.boxes.length, 2, 'pages');
+      same(lines().map((l) => l.page), [0, 1], 'where the text stands');
+    }],
+    ['tableflow', 'insertTable', 'a line with a tab is as high as one without; paragraphs with the same borders make one box', async () => {
+      const line = (text) => `<p style="--em:1.2;--text-size:10pt;margin:0"><span style="font-size:10pt">${text}</span></p>`;
+      await page(`${line('plain')}${line('with<span class="tab" data-tab="1">\t</span>a tab')}<p>x</p>`);
+      const [a, b] = $$('p').map((p) => p.getBoundingClientRect().height / v().zoom);
+      near(b, a, 'the line with a tab', 0.5);
+      const box = (text, px = '') => `<p data-pb="4"${px && ` data-px="${px}"`} style="border:1pt solid #ff0000;padding:4pt">${text}</p>`;
+      await page(`${box('first')}${box('second')}${box('third', 'apart')}<p>x</p>`);
+      same($$('p').slice(0, 3).map((p) => p.dataset.join ?? ''), ['down', 'up', ''], 'which go on');
+      const shown = (p, side) => parseFloat(getComputedStyle(p)[`border${side}Width`]) > 0;
+      same($$('p').slice(0, 3).map((p) => [shown(p, 'Top'), shown(p, 'Bottom')]), [[true, false], [false, true], [true, true]], 'lines over and under');
+    }],
     ['tableflow', 'pageBreak', 'a page break under a full page leaves no empty page behind', async () => {
       // As many lines as a page takes, and one over or under it: the text after the break starts the very next page.
       await page(paras(90, 'line'));
@@ -299,6 +315,29 @@ export default function checks(h) {
       expect(table.top >= text.bottom - 1, 'under the text');
       same(getComputedStyle(note.querySelector('table')).borderCollapse, 'collapse');
       view.notes.replaceChildren();
+    }],
+    ['tableflow', 'footnote', 'a long footnote goes on at the foot of the next pages, and the text with it', async () => {
+      await page(`${paras(8, 'before')}<p>mark<sup class="fn-ref" data-note="long">1</sup> here</p>${paras(30, 'after')}`);
+      const view = v();
+      const note = document.createElement('div');
+      note.className = 'note';
+      note.dataset.noteBody = 'long';
+      note.dataset.label = '1';
+      note.innerHTML = `<p>${words(600)}</p><p>${words(900, 3)}</p>`;
+      view.notes.replaceChildren(note);
+      view.layout();
+      const all = lines(note);
+      const pages = [...new Set(all.map((l) => l.page))];
+      expect(pages.length >= 2, () => `pages of the note: ${pages}`);
+      expect(all.some((l) => l.page === lines().find((x) => x.text.startsWith('mark')).page), 'it begins on the page of its mark');
+      for (const l of all) { const b = view.boxes[l.page]; expect(l.top >= b.top + b.p.top - 3 && l.bottom <= b.top + b.p.height - b.p.bottom + 3, () => `a line in the margin: ${JSON.stringify(l)}`); }
+      for (const n of pages) expect(Math.max(0, ...lines().filter((l) => l.page === n).map((l) => l.bottom)) <= Math.min(...all.filter((l) => l.page === n).map((l) => l.top)), () => `text over the note on page ${n}`);
+      expect(lines().some((l) => l.page === pages[1]), 'the text goes on over the rest of the note');
+      const before = view.boxes.length;
+      view.layout();
+      same(view.boxes.length, before, 'as many pages when it is laid out again');
+      view.notes.replaceChildren();
+      view.layout();
     }],
     ['tableflow', 'cellBorders', 'an area of cells of a table divided over pages is drawn piece by piece, each page its own part of it', async () => {
       const zones = [{ at: [2, 0, 59, 0], borders: ['1pt solid #ff0000', '', '1pt solid #ff0000', ''], color: '#ffe0e0', x: { diagonalDown: '1pt solid #0000ff' } }];

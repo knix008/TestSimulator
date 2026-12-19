@@ -480,7 +480,8 @@ pub fn delta(wb: &Workbook, before: &Doc, styles_before: usize, count: Option<us
 // ───────────────────────── lossless json file
 
 pub fn save(wb: &Workbook) -> Vec<u8> {
-    let mut b = book(wb);
+    // A file has its cells whole, also when the answer to the page goes packed.
+    let mut b = crate::packed::answering(false, || book(wb));
     if let Json::Object(m) = &mut b {
         m.insert("format".into(), json!("sheetcore"));
         m.insert("version".into(), json!(1));

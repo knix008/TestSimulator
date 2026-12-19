@@ -197,7 +197,7 @@ pub fn write(doc: &Document, standalone: bool) -> String {
     head.push_str(&crate::pagestyle::meta(&doc.page));
     let mut css = format!("{CSS}{}{}{}", crate::effects::CSS, crate::fmtx::CSS, crate::tablestyle::sheet(doc));
     css.push_str(&crate::pagestyle::css(&doc.page));
-    // Lines as Word sets them in the document's font (util::word_line).
+    // Lines as the DOCX layout sets them in the document's font (util::word_line).
     css.push_str(&format!("body {{ --font-line: {}; }}", util::word_line(&doc.look.font)));
     if !doc.look.font.is_empty() {
         css.push_str(&format!("body {{ font-family: '{}', sans-serif; }}", doc.look.font.replace('\'', "")));
@@ -404,7 +404,7 @@ pub fn own_parts(doc: &Document, page: &PageSetup) -> std::collections::BTreeMap
     out
 }
 
-/// The single line of a paragraph whose text has fonts of its own, as Word sets each line: its
+/// The single line of a paragraph whose text has fonts of its own, as the DOCX layout sets each line: its
 /// tallest font's (util::word_line), the style's or document's too where text has none
 /// (var(--font-line)), and an East Asian font's for Hangul in a Latin one. None: no fonts of its own.
 /// With it the font of all of its text, if one (the paragraph's own lines are then in that font
@@ -412,7 +412,7 @@ pub fn own_parts(doc: &Document, page: &PageSetup) -> std::collections::BTreeMap
 /// paragraph (src/editor/format.js textLine).
 fn text_line(p: &Paragraph) -> Option<(String, Option<String>)> {
     // Each run in a font of its own sets its lines (--run-line, run_html), so a line is as tall as
-    // its tallest font, as Word sets each line. The paragraph's own line (its strut) is then the
+    // its tallest font, as the DOCX layout sets each line. The paragraph's own line (its strut) is then the
     // lowest of them, in that font, where all its text has fonts of its own; text in the style's
     // font keeps the style's line (no --text-line).
     let mut lowest: Option<(f32, &str)> = None;
@@ -449,7 +449,7 @@ fn text_size(p: &Paragraph) -> Option<f32> {
     if least > 0.0 && least.is_finite() { Some(least) } else { Some(p.x.mark_size).filter(|s| blank && *s > 0.0) }
 }
 
-/// Word's single line of a run in a font of its own (ems): the font's, or the East Asian font's
+/// The DOCX layout's single line of a run in a font of its own (ems): the font's, or the East Asian font's
 /// that Hangul falls back to where the font has none.
 pub fn run_line(run: &TextRun) -> f32 {
     let mut unit = util::word_line(&run.marks.font);
@@ -495,7 +495,7 @@ pub fn paragraph_style(p: &Paragraph) -> String {
     if let Some(v) = crate::linefit::css(&p.x.line_rule, p.line_height, 0.0).filter(|_| p.x.line_rule == "em") {
         style.push_str(&format!("--em:{v};"));
     } else if let Some(v) = p.line_height {
-        // m of Word's lines in the font (--line, see util::word_line).
+        // m of the DOCX layout's lines in the font (--line, see util::word_line).
         // --lines too: the runs in fonts of their own take their lines from it.
         // (--em: not its style's.)
         style.push_str(&format!("--lines:{0};line-height:calc({0} * var(--line, 1.15));--em:initial;", util::round2(v)));
@@ -922,7 +922,7 @@ fn table(ctx: &mut Ctx, t: &Table) -> String {
             _ => String::new(),
         }
     };
-    // Set column widths are exact (as in Word): a fixed layout as wide as the columns together.
+    // Set column widths are exact (as in the DOCX layout): a fixed layout as wide as the columns together.
     if !t.widths.is_empty() {
         style.push_str(&format!("width:{}pt;table-layout:fixed;", util::round2(t.widths.iter().sum())));
     }

@@ -94,7 +94,7 @@ fn counted(n: u32, digits: &str, units: &str) -> String {
     if out.is_empty() { n.to_string() } else { out }
 }
 
-/// Word's names of the number formats (the first with a name is the one read back).
+/// The DOCX layout's names of the number formats (the first with a name is the one read back).
 const WORD_FORMATS: [(&str, &str); 17] = [
     ("decimal", "decimal"),
     ("lower-alpha", "lowerLetter"),
@@ -315,7 +315,7 @@ pub struct SectionParts {
     pub even_footer: Option<Vec<Block>>,
 }
 
-/// The parts by name, with the kind and type of a Word reference.
+/// The parts by name, with the kind and type of a DOCX reference.
 pub const PARTS: [(&str, &str, &str); 6] =
     [("header", "header", "default"), ("footer", "footer", "default"), ("firstHeader", "header", "first"), ("firstFooter", "footer", "first"), ("evenHeader", "header", "even"), ("evenFooter", "footer", "even")];
 
@@ -581,7 +581,7 @@ pub fn cols_xml(page: &PageSetup) -> String {
     format!(r#"<w:cols{sep} w:num="{n}" w:space="{}"/>"#, twips(page.column_gap))
 }
 
-/// Reads what Word keeps of a section beyond the usual.
+/// Reads what the DOCX layout keeps of a section beyond the usual.
 pub fn read_section(page: &mut PageSetup, sect: Node) {
     let mm = |v: f32| util::round2(util::pt_to_mm(util::twips_to_pt(v)));
     let num = |n: Option<Node>, name: &str| n.and_then(|n| attr(n, name)).and_then(|v| v.parse::<f32>().ok());

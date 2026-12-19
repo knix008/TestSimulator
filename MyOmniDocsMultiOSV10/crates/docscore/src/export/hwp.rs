@@ -315,6 +315,10 @@ impl Writer<'_> {
                     let mut spec = self.empty("p", page_break);
                     if place.as_char {
                         spec.para = self.plan.para(&host, Head::None);
+                        // (The space under the line is told in percent of these letters.)
+                        if host.x.has_mark() {
+                            spec.style_chars = self.plan.mark_chars(&host);
+                        }
                         if !host.inlines.is_empty() {
                             spec.pieces = self.paragraph(&host, false, Head::None).pieces;
                         }
@@ -661,7 +665,7 @@ impl Writer<'_> {
             let height = self.plan.chars.get(p.style_chars).map(|c| c.height).unwrap_or(1000);
             let line = self.plan.paras.get(p.para).map(|s| s.line).unwrap_or(160);
             let mut seg = Buf::default();
-            seg.u32(0).i32(0).i32(height).i32(height).i32(height * 85 / 100).i32(height * (line - 100).max(0) / 100).i32(0).i32(self.plan.text_width as i32).u32(0x0006_0000);
+            seg.u32(0).i32(0).i32(height).i32(height).i32(height * 85 / 100).i32(height * (line - 100) / 100).i32(0).i32(self.plan.text_width as i32).u32(0x0006_0000);
             out.push((PARA_LINE_SEG, level + 1, seg.take()));
             if !ranges.is_empty() {
                 let mut b = Buf::default();
@@ -973,7 +977,7 @@ impl Writer<'_> {
                 Some(true) => 0x80 | 2 << 5,
             };
             let kind = if p.fixed { 1 } else if p.between { 2 } else if p.at_least { 3 } else { 0 };
-            let prop = 0x100 | u32::from(p.tight) << 9 | letters | outline | (u32::from(p.widows) << 16) | (u32::from(p.valign) << 20) | if p.at_least { 0 } else { kind } | (align << 2) | (u32::from(p.keep_with_next) << 17) | (u32::from(p.keep_lines) << 18);
+            let prop = 0x100 | u32::from(p.tight) << 9 | letters | outline | (u32::from(p.widows) << 16) | (u32::from(p.valign) << 20) | if p.at_least { 0 } else { kind } | (align << 2) | (u32::from(p.keep_with_next) << 17) | (u32::from(p.keep_lines) << 18) | (u32::from(p.joined) << 28);
             b.u32(prop).i32(p.left).i32(p.right).i32(p.indent).i32(p.prev).i32(p.next).i32(p.line).u16(p.tab as u16).u16(id as u16).u16(p.fill as u16).u16(p.pad as u16).u16(p.pad as u16).u16(p.pad as u16).u16(p.pad as u16).u32(u32::from(p.one_line)).u32(kind).u32(p.line as u32).u32(0);
             record(&mut out, PARA_SHAPE, 1, &b.take());
         }

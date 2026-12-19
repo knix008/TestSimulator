@@ -691,7 +691,8 @@ mod tests {
         apply(&id, json!([{ "op": "changes", "on": false }, { "op": "addSheet", "name": "Data", "at": 0 }, { "op": "setMany", "sheet": 0, "r": 0, "c": 0, "rows": [["5", "=A1*2"]] }, { "op": "style", "sheet": 0, "ranges": ["A1"], "patch": { "bold": true } }]));
         apply(&id, json!([{ "op": "set", "sheet": 1, "r": 4, "c": 0, "input": "=Data!B1+1" }, { "op": "name", "name": "Rate", "ref": "Data!$A$1" }, { "op": "changes", "on": true }]));
         apply(&id, json!([{ "op": "set", "sheet": 0, "r": 0, "c": 0, "input": "6" }]));
-        apply(&id, json!([{ "op": "deleteSheet", "sheet": 0 }]));
+        // The page asks for packed answers; what is kept of the sheet is whole all the same.
+        call("sheet.apply", &json!({ "id": id, "ops": [{ "op": "deleteSheet", "sheet": 0 }], "author": "Kim", "now": 1, "packed": true })).unwrap();
         apply(&id, json!([{ "op": "changes", "macros": [{ "name": "Module1", "what": "changed" }], "author": "Lee", "time": 5 }]));
         assert_eq!(list(&id).last().unwrap()["new"], "Module1");
         // It stays in a file too.

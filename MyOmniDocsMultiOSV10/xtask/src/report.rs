@@ -4,8 +4,12 @@
 //!   live line   Elapsed · # · Result · Time · Group · Test          (as each test finishes)
 //!   results     Result · Group · Test · Time · Bar                    (per category: failures first, then slowest)
 //!   summary     Category · Pass · Fail · Skip · Total · Rate · Pass bar · Time   (a box)
+//!   failed      # · Category · Group · Test and, under it, the reason
+//!
+//! The columns take the width of the terminal (term.rs); colours are on unless NO_COLOR is set.
 use serde::Serialize;
-use std::io::{IsTerminal, Write};
+use crate::term::columns;
+use std::io::Write;
 use std::sync::Mutex;
 
 #[derive(Clone, Debug, Serialize)]
@@ -29,7 +33,7 @@ impl TestResult {
 }
 
 fn colour_on() -> bool {
-    (std::io::stdout().is_terminal() || std::env::var_os("FORCE_COLOR").is_some()) && std::env::var_os("NO_COLOR").is_none()
+    std::env::var_os("NO_COLOR").is_none()
 }
 
 pub fn paint(code: &str, text: &str) -> String {
@@ -195,20 +199,19 @@ fn badge(r: &TestResult) -> String {
     }
 }
 
-pub const GROUP_WIDTH: usize = 24;
+/// The width of the Group column (a little less in a narrow terminal).
+fn group_width() -> usize {
+    if columns() < 110 { 16 } else { 24 }
+}
 const LIVE_FIXED: usize = 2 + 9 + 2 + 4 + 2 + 6 + 2 + 9 + 2 + 2;
 
-fn columns() -> usize {
-    std::env::var("COLUMNS").ok().and_then(|c| c.parse().ok()).unwrap_or(160)
-}
-
 pub fn live_header() {
-    line(&c::gray(&format!("  {:>9}  {:>4}  {:<6}  {:>9}  {}  Test", "Elapsed", "#", "Result", "Time", fit("Group", GROUP_WIDTH))));
+    line(&c::gray(&format!("  {:>9}  {:>4}  {:<6}  {:>9}  {}  Test", "Elapsed", "#", "Result", "Time", fit("Group", group_width()))));
 }
 
 /// One finished test, as it finishes.
 pub fn live_row(r: &TestResult, count: usize, elapsed_ms: f64, tint: Tint) {
-    let name_width = 30.max(columns().saturating_sub(LIVE_FIXED + GROUP_WIDTH));
+    let name_width = 24.max(columns().saturating_sub(LIVE_FIXED + group_width()));
     let skip_note = match &r.skipped {
         Some(s) if !s.is_empty() => format!(" — {s}"),
         _ => String::new(),
@@ -225,15 +228,17 @@ pub fn live_row(r: &TestResult, count: usize, elapsed_ms: f64, tint: Tint) {
         Col { text: "  ".into(), wrap: None, blank: 2, colour: None },
         Col { text: tc(&format!("{:>9}", format_ms(r.ms))), wrap: None, blank: 9, colour: None },
         Col { text: "  ".into(), wrap: None, blank: 2, colour: None },
-        Col { text: r.group.clone(), wrap: Some(GROUP_WIDTH), blank: 0, colour: Some(&c::cyan) },
+        Col { text: r.group.clone(), wrap: Some(group_width()), blank: 0, colour: Some(&c::cyan) },
         Col { text: "  ".into(), wrap: None, blank: 2, colour: None },
         Col { text: format!("{}{skip_note}", r.name), wrap: Some(name_width), blank: 0, colour: Some(name_colour) },
     ]);
     if !r.ok {
         if let Some(reason) = &r.reason {
-            let joined = reason.lines().take(8).collect::<Vec<_>>().join(" | ");
-            for part in wrap(&joined, 40.max(columns().saturating_sub(10))) {
-                line(&format!("        {}", c::red(part.trim_end())));
+            // Under the name, in its column.
+            for text in reason.lines().map(str::trim).filter(|l| !l.is_empty()).take(8) {
+                for part in wrap(text, name_width) {
+                    line(&format!("{}{}", " ".repeat(LIVE_FIXED + group_width()), c::yellow(part.trim_end())));
+                }
             }
         }
     }
@@ -262,23 +267,25 @@ pub fn category_footer(results: &[TestResult], ms: f64) {
 
 /// Every test of a category: failures first, then slowest first, with a time bar.
 pub fn results_table(title: &str, results: &[TestResult], ms: f64, tint: Tint) {
-    let width = results.iter().map(|r| cells(&r.name)).max().unwrap_or(30).clamp(30, 70);
+    let bars = if columns() < 110 { 0 } else { 16 };
+    let most = columns().saturating_sub(3 + 6 + 2 + group_width() + 2 + 2 + 9 + 2 + bars).max(24);
+    let width = results.iter().map(|r| cells(&r.name)).max().unwrap_or(30).clamp(24, most);
     let failed = results.iter().any(|r| !r.ok);
     line("");
     line(&format!("{} {} {}", if failed { c::inverse_red(" FAIL ") } else { c::inverse_green(" PASS ") }, c::bold(&tint(title)), c::gray(&format!("({} tests · {})", results.len(), format_ms(ms)))));
-    line(&c::gray(&format!("   {:<6}  {}  {}  {:>9}  Bar", "Result", fit("Group", GROUP_WIDTH), fit("Test", width), "Time")));
+    line(&c::gray(&format!("   {:<6}  {}  {}  {:>9}  {}", "Result", fit("Group", group_width()), fit("Test", width), "Time", if bars > 0 { "Bar" } else { "" })));
     let mut sorted: Vec<&TestResult> = results.iter().collect();
     sorted.sort_by(|a, b| a.ok.cmp(&b.ok).then(a.skipped.is_some().cmp(&b.skipped.is_some())).then(b.ms.partial_cmp(&a.ms).unwrap_or(std::cmp::Ordering::Equal)));
     let slowest = sorted.iter().map(|r| r.ms).fold(1.0, f64::max);
     for r in sorted {
         let tc = time_colour(r.ms);
         let name_colour: &dyn Fn(&str) -> String = if r.skipped.is_some() { &c::gray } else if r.ok { &|x: &str| x.to_string() } else { &c::red };
-        let bar = "█".repeat(((r.ms / slowest) * 16.0).round().max(1.0) as usize);
+        let bar = if bars > 0 { "█".repeat(((r.ms / slowest) * bars as f64).round().max(1.0) as usize) } else { String::new() };
         rows(vec![
             Col { text: "   ".into(), wrap: None, blank: 3, colour: None },
             Col { text: badge(r), wrap: None, blank: 6, colour: None },
             Col { text: "  ".into(), wrap: None, blank: 2, colour: None },
-            Col { text: r.group.clone(), wrap: Some(GROUP_WIDTH), blank: 0, colour: Some(&c::cyan) },
+            Col { text: r.group.clone(), wrap: Some(group_width()), blank: 0, colour: Some(&c::cyan) },
             Col { text: "  ".into(), wrap: None, blank: 2, colour: None },
             Col { text: r.name.clone(), wrap: Some(width), blank: 0, colour: Some(name_colour) },
             Col { text: "  ".into(), wrap: None, blank: 2, colour: None },
@@ -303,13 +310,45 @@ pub struct Category<'a> {
     pub ms: f64,
 }
 
-/// The summary box; returns the totals.
+/// The summary box; returns the totals. Without the pass bar where the terminal is too narrow for it.
 pub fn summary_table(categories: &[Category], total_ms: f64) -> Counts {
     let b = |t: &str| c::bold(&c::blue(t));
+    let bars = columns() >= 121;
+    let title = if columns() >= 98 { 28 } else { 20 };
+    let mut widths = vec![title, 6, 6, 6, 6, 7];
+    if bars {
+        widths.push(20);
+    }
+    widths.push(10);
+    let rule = |left: &str, mid: &str, right: &str| line(&b(&format!("{left}{}{right}", widths.iter().map(|w| "─".repeat(w + 2)).collect::<Vec<_>>().join(mid))));
+    let row = |parts: Vec<String>| line(&format!("{0} {1} {0}", b("│"), parts.join(&format!(" {} ", b("│")))));
+    let cells_of = |name: String, k: &Counts, all: usize, time: String, strong: bool| {
+        let heavy = |t: String| if strong { c::bold(&t) } else { t };
+        let ran = k.passed + k.failed;
+        let rate = format!("{:>7}", if ran > 0 { format!("{:.1}%", k.passed as f64 / ran as f64 * 100.0) } else { "—".into() });
+        let mut parts = vec![
+            name,
+            c::green(&heavy(format!("{:>6}", k.passed))),
+            if k.failed > 0 { c::red(&heavy(format!("{:>6}", k.failed))) } else { c::gray(&heavy(format!("{:>6}", k.failed))) },
+            c::gray(&heavy(format!("{:>6}", k.skipped))),
+            heavy(format!("{all:>6}")),
+            if k.failed > 0 { c::red(&heavy(rate)) } else { c::green(&heavy(rate)) },
+        ];
+        if bars {
+            parts.push(pass_bar(k.passed, ran));
+        }
+        parts.push(time);
+        parts
+    };
     line("");
-    line(&b("┌──────────────────────────────┬────────┬────────┬────────┬────────┬─────────┬──────────────────────┬────────────┐"));
-    line(&format!("{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}", b("│"), c::bold(" Category                     "), b("│"), c::bold("  Pass  "), b("│"), c::bold("  Fail  "), b("│"), c::bold("  Skip  "), b("│"), c::bold("  Total "), b("│"), c::bold("  Rate   "), b("│"), c::bold(" Pass bar             "), b("│"), c::bold("    Time    "), b("│")));
-    line(&b("├──────────────────────────────┼────────┼────────┼────────┼────────┼─────────┼──────────────────────┼────────────┤"));
+    rule("┌", "┬", "┐");
+    let mut head = vec![fit("Category", title), format!("{:>6}", "Pass"), format!("{:>6}", "Fail"), format!("{:>6}", "Skip"), format!("{:>6}", "Total"), format!("{:>7}", "Rate")];
+    if bars {
+        head.push(fit("Pass bar", 20));
+    }
+    head.push(format!("{:>10}", "Time"));
+    row(head.iter().map(|h| c::bold(h)).collect());
+    rule("├", "┼", "┤");
     let mut t = Counts { passed: 0, failed: 0, skipped: 0 };
     let mut total = 0;
     for cat in categories {
@@ -318,43 +357,47 @@ pub fn summary_table(categories: &[Category], total_ms: f64) -> Counts {
         t.failed += k.failed;
         t.skipped += k.skipped;
         total += cat.results.len();
-        let rate = if k.passed + k.failed > 0 { format!("{:.1}%", k.passed as f64 / (k.passed + k.failed) as f64 * 100.0) } else { "—".into() };
-        let bad = format!("{:>6}", k.failed);
         let per = cat.ms / cat.results.len().max(1) as f64;
-        line(&format!(
-            "{} {} {} {} {} {} {} {} {} {:>6} {} {} {} {} {} {} {}",
-            b("│"), (cat.tint)(&fit(cat.title, 28)), b("│"), c::green(&format!("{:>6}", k.passed)), b("│"), if k.failed > 0 { c::red(&bad) } else { c::gray(&bad) }, b("│"), c::gray(&format!("{:>6}", k.skipped)), b("│"), cat.results.len(), b("│"),
-            if k.failed > 0 { c::red(&format!("{rate:>7}")) } else { c::green(&format!("{rate:>7}")) }, b("│"), pass_bar(k.passed, k.passed + k.failed), b("│"), time_colour(per)(&format!("{:>10}", format_ms(cat.ms))), b("│")
-        ));
+        row(cells_of((cat.tint)(&fit(cat.title, title)), &k, cat.results.len(), time_colour(per)(&format!("{:>10}", format_ms(cat.ms))), false));
     }
-    line(&b("├──────────────────────────────┼────────┼────────┼────────┼────────┼─────────┼──────────────────────┼────────────┤"));
-    let rate = if t.passed + t.failed > 0 { format!("{:.1}%", t.passed as f64 / (t.passed + t.failed) as f64 * 100.0) } else { "—".into() };
-    let bad = c::bold(&format!("{:>6}", t.failed));
-    line(&format!(
-        "{} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {} {}",
-        b("│"), c::bold(&fit("Total", 28)), b("│"), c::green(&c::bold(&format!("{:>6}", t.passed))), b("│"), if t.failed > 0 { c::red(&bad) } else { c::gray(&bad) }, b("│"), c::gray(&c::bold(&format!("{:>6}", t.skipped))), b("│"), c::bold(&format!("{total:>6}")), b("│"),
-        if t.failed > 0 { c::red(&c::bold(&format!("{rate:>7}"))) } else { c::green(&c::bold(&format!("{rate:>7}"))) }, b("│"), pass_bar(t.passed, t.passed + t.failed), b("│"), c::bold(&format!("{:>10}", format_ms(total_ms))), b("│")
-    ));
-    line(&b("└──────────────────────────────┴────────┴────────┴────────┴────────┴─────────┴──────────────────────┴────────────┘"));
+    rule("├", "┼", "┤");
+    row(cells_of(c::bold(&fit("Total", title)), &t, total, c::bold(&format!("{:>10}", format_ms(total_ms))), true));
+    rule("└", "┴", "┘");
     line("");
     if t.failed > 0 {
-        line(&format!("{} {}", c::inverse_red(&c::bold(&format!(" ✖ {} failed ", t.failed))), c::red("Failed tests (first line of the reason):")));
-        for cat in categories {
-            for r in cat.results.iter().filter(|r| !r.ok) {
-                let group = if r.group.is_empty() { String::new() } else { format!("{} › ", r.group) };
-                line(&c::red(&format!("   • [{}] {group}{}", cat.id, r.name)));
-                if let Some(reason) = r.reason.as_deref().and_then(|x| x.lines().map(str::trim).find(|l| !l.is_empty())) {
-                    for part in wrap(reason, 60.max(columns().saturating_sub(8))) {
-                        line(&c::gray(&format!("       {}", part.trim_end())));
-                    }
-                }
-            }
-        }
+        failed_table(categories, t.failed);
     } else {
         let skipped = if t.skipped > 0 { format!(", {} skipped", t.skipped) } else { String::new() };
         line(&c::inverse_green(&c::bold(&format!(" ✔ All tests passed ({}{skipped}) ", t.passed))));
     }
     t
+}
+
+/// The failed tests in columns, the first line of the reason under each name.
+fn failed_table(categories: &[Category], failed: usize) {
+    line(&format!("{} {}", c::inverse_red(&c::bold(&format!(" ✖ {failed} failed "))), c::red("Failed tests and the first line of the reason")));
+    let lead = 3 + 3 + 2 + 8 + 2 + group_width() + 2;
+    let width = columns().saturating_sub(lead).max(24);
+    line(&c::gray(&format!("   {:>3}  {:<8}  {}  Test", "#", "Category", fit("Group", group_width()))));
+    let mut n = 0;
+    for cat in categories {
+        for r in cat.results.iter().filter(|r| !r.ok) {
+            n += 1;
+            rows(vec![
+                Col { text: format!("   {}  ", c::red(&format!("{n:>3}"))), wrap: None, blank: 8, colour: None },
+                Col { text: (cat.tint)(&format!("{:<8}", cat.id)), wrap: None, blank: 8, colour: None },
+                Col { text: "  ".into(), wrap: None, blank: 2, colour: None },
+                Col { text: r.group.clone(), wrap: Some(group_width()), blank: 0, colour: Some(&c::cyan) },
+                Col { text: "  ".into(), wrap: None, blank: 2, colour: None },
+                Col { text: r.name.clone(), wrap: Some(width), blank: 0, colour: Some(&c::red) },
+            ]);
+            if let Some(reason) = r.reason.as_deref().and_then(|x| x.lines().map(str::trim).find(|l| !l.is_empty())) {
+                for part in wrap(reason, width) {
+                    line(&format!("{}{}", " ".repeat(lead), c::yellow(part.trim_end())));
+                }
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -368,5 +411,26 @@ mod tests {
         assert_eq!(fit("abcdef", 4), "abc…");
         assert_eq!(wrap("one two three", 7), vec!["one two", "three  "]);
         assert_eq!(format_ms(1500.0), "1.50 s");
+    }
+
+    /// Every line of the report fits the terminal, and the columns of the box stand under each other.
+    #[test]
+    fn the_report_lines_up() {
+        let mut results = vec![TestResult::pass("cmd sheet", "sh.sum: adds the numbers above", 12.0), TestResult::pass("a group with a rather long name of its own", &"a long name that goes on ".repeat(12), 6200.0)];
+        results.push(TestResult::fail("cmd word", "bold: makes the text bold", 340.0, "timed out waiting for the bold text\nand a second line of the reason"));
+        live_header();
+        for (i, r) in results.iter().enumerate() {
+            live_row(r, i + 1, 1000.0 * i as f64, c::blue);
+        }
+        results_table("GUI · web", &results, 6552.0, c::blue);
+        summary_table(&[Category { id: "gui", title: "GUI · web", tint: c::blue, results: &results, ms: 6552.0 }, Category { id: "desktop", title: "Desktop · Windows", tint: c::orange, results: &results[..2], ms: 712.0 }], 7264.0);
+        let lines = TRANSCRIPT.lock().unwrap().clone();
+        for l in &lines {
+            assert!(cells(l) <= columns(), "{} cells in {}: {l}", cells(l), columns());
+        }
+        let edges = |l: &str| l.char_indices().filter(|(_, ch)| "│┌┬┐├┼┤└┴┘".contains(*ch)).map(|(at, _)| cells(&l[..at])).collect::<Vec<_>>();
+        let box_lines: Vec<_> = lines.iter().filter(|l| l.starts_with(['│', '┌', '├', '└'])).map(|l| edges(l)).collect();
+        assert!(box_lines.len() == 8 && box_lines.iter().all(|e| *e == box_lines[0]), "{box_lines:?}");
+        assert!(lines.iter().all(|l| l.is_ascii() || !l.chars().any(|c| ('가'..='힣').contains(&c))));
     }
 }

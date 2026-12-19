@@ -332,7 +332,7 @@ export default function checks(h) {
       try { await core('pkg.unlock', { data, password: 'q' }); } catch { refused = true; }
       expect(refused, 'another password opens it');
     }],
-    ['app', 'app.password', 'an older presentation cannot hold the password: saving it says so', async () => {
+    ['app', 'app.password', 'an older presentation is locked too; saving it says that the lock is weaker', async () => {
       const pres = await core('slide.import', { name: 'p.pptx', data: await deck('Old plan') });
       const doc = await open('p.ppt', await core('slide.export', { pres, format: 'ppt' }));
       doc.format = 'ppt'; // as a file opened from the disk has it
@@ -341,7 +341,12 @@ export default function checks(h) {
       try {
         await exec('save');
         expect(save.saved[0]?.name.endsWith('.ppt'), () => JSON.stringify(save.saved.map((f) => f.name)));
-        expect(app().state.notice?.kind === 'warning' && app().state.notice.text.includes('p.ppt'), () => JSON.stringify(app().state.notice));
+        expect(app().state.notice?.kind === 'warning' && app().state.notice.text.includes('p.ppt') && app().state.notice.text.includes('.pptx'), () => JSON.stringify(app().state.notice));
+        const bytes = save.saved[0].data ?? btoa(String.fromCharCode(...save.bytes(save.saved[0])));
+        let refused = false;
+        try { await core('pkg.unlock', { data: bytes, password: 'q' }); } catch { refused = true; }
+        expect(refused, 'another password opens it');
+        expect(JSON.stringify(await core('slide.import', { name: 'p.ppt', data: await core('pkg.unlock', { data: bytes, password: 'p' }) })).includes('Old plan'), 'it does not open');
       } finally { save.restore(); }
       await done(doc);
     }, WEB],
@@ -776,6 +781,139 @@ export default function checks(h) {
       for (const [k, v] of Object.entries(set)) expect(JSON.stringify(back[k]) === JSON.stringify(v), () => `${k}: ${JSON.stringify(back[k])}`);
       const mended = normalizeSettings({ quickAccess: 'x', shortcuts: 3, pinned: {}, folders: null, updateUrl: 5 });
       expect(Array.isArray(mended.quickAccess) && Array.isArray(mended.pinned) && Array.isArray(mended.folders) && typeof mended.shortcuts === 'object' && typeof mended.updateUrl === 'string', () => JSON.stringify(mended).slice(0, 200));
+    }],
+    // ───────────────────────── the interface's size, high contrast, large files
+    ['app', 'settings', 'the interface at 100, 125, 150 and 200 %: nothing cut off, all level, documents keep their size', async () => {
+      const { alignmentProblems } = await import('/test/align.js');
+      const frame = document.createElement('iframe');
+      frame.id = 'ui-frame';
+      const size = (z) => { frame.style.cssText = `position:fixed;left:0;top:0;z-index:9999;border:0;background:#fff;width:${1920 / z}px;height:${1040 / z}px;zoom:${z};`; };
+      const kept = localStorage.getItem('myomnidocs.settings');
+      const wrong = [];
+      globalThis.__myomnidocsFrame = size;
+      try {
+        size(1);
+        frame.src = '/index.html';
+        document.body.append(frame);
+        const win = frame.contentWindow;
+        await until(() => win.__myomnidocsBooted, 20000, 'the app in a frame');
+        const a = win.__myomnidocs;
+        a.updateSettings({ uiZoom: 100, zoom: 1 }, { quiet: true });
+        await a.newDocument();
+        await until(() => !a.transitionRunning(), 4000, 'the editor');
+        const d = win.document;
+        // Screen pixels: those of the page inside times the frame's zoom.
+        const paper = (z) => d.querySelector('.page-stack .sheet').getBoundingClientRect().width * z;
+        const bar = (z) => d.querySelector('#toolbar [data-command="save"]').getBoundingClientRect().width * z;
+        const usual = { paper: paper(1), bar: bar(1) };
+        for (const percent of [100, 125, 150, 200]) {
+          const z = percent / 100;
+          a.updateSettings({ uiZoom: percent }, { quiet: true });
+          await sleep(350);
+          const width = win.innerWidth;
+          if (Math.abs(width - 1920 / z) > 1.5) wrong.push(`${percent} %: the page is ${width} wide inside`);
+          if (Math.abs(paper(z) - usual.paper) > 2) wrong.push(`${percent} %: the paper is ${Math.round(paper(z))} and not ${Math.round(usual.paper)} wide`);
+          if (Math.abs(bar(z) / usual.bar - z) > 0.06) wrong.push(`${percent} %: a tool bar button is ${bar(z) / usual.bar} times as wide`);
+          if (d.querySelector('[data-status-zoom]')?.textContent !== '100%') wrong.push(`${percent} %: the document's zoom says ${d.querySelector('[data-status-zoom]')?.textContent}`);
+          const cut = (what, sel) => { for (const b of d.querySelectorAll(sel)) { const r = b.getBoundingClientRect(); if (r.width && (r.right > width + 0.5 || r.left < -0.5 || r.bottom > win.innerHeight + 0.5)) wrong.push(`${percent} % ${what}: ${b.dataset.command ?? b.dataset.menu ?? b.className}`); } };
+          cut('bars', '#menubar button, #toolbar button, #formatbar button, #formatbar input, #statusbar button');
+          wrong.push(...alignmentProblems('#toolbar, #formatbar', { doc: d, bars: ['#menubar', '#statusbar'] }).map((p) => `${percent} %: ${p}`));
+          // A menu, and the strip of the text commands.
+          d.querySelector('#menubar [data-menu]').click();
+          await sleep(120);
+          if (!d.querySelector('.popup-menu')) wrong.push(`${percent} %: no menu`);
+          cut('menu', '.popup-menu');
+          d.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          const p = a.view().body.querySelector('p');
+          p.textContent = 'some words';
+          win.getSelection().selectAllChildren(p);
+          const at = p.getBoundingClientRect();
+          p.dispatchEvent(new win.MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: at.left + 20, clientY: at.top + 5 }));
+          await sleep(120);
+          const menu = d.querySelector('.popup-menu');
+          if (!menu) wrong.push(`${percent} %: no strip`); else { cut('strip', '.popup-menu, .popup-menu button'); wrong.push(...alignmentProblems('.popup-menu', { doc: d }).map((x) => `${percent} %: ${x}`)); }
+          d.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          await sleep(60);
+          a.run('settings');
+          await sleep(300);
+          if (!d.querySelector('[data-settings-tab]')) wrong.push(`${percent} %: no settings window`);
+          cut('settings', '.popup-foot button, [data-settings-tab]');
+          wrong.push(...alignmentProblems('.settings-page', { doc: d }).map((x) => `${percent} %: ${x}`));
+          d.activeElement.dispatchEvent(new win.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+          await sleep(150);
+        }
+        expect(!wrong.length, () => `${wrong.length}: ${wrong.slice(0, 8).join(' · ')}`);
+      } finally {
+        delete globalThis.__myomnidocsFrame;
+        frame.remove();
+        if (kept === null) localStorage.removeItem('myomnidocs.settings'); else localStorage.setItem('myomnidocs.settings', kept);
+      }
+    }, WEB],
+    ['app', 'themeMenu', 'the two high-contrast themes: text, lines and buttons stand out by 7 to 1 or more', async () => {
+      const { CONTRAST_THEMES, THEMES, contrast } = await mod('/src/themes.js');
+      expect(CONTRAST_THEMES.length === 2 && CONTRAST_THEMES.some((x) => x.dark) && CONTRAST_THEMES.some((x) => !x.dark) && CONTRAST_THEMES.every((x) => THEMES.includes(x)), 'not one dark and one light');
+      for (const { id, colors: c } of CONTRAST_THEMES) {
+        for (const ground of [c.bg, c.surface]) for (const k of ['text', 'muted', 'accent', 'border']) expect(contrast(c[k], ground) >= (k === 'text' ? 15 : 7), () => `${id}: ${k} ${c[k]} on ${ground} is ${contrast(c[k], ground).toFixed(1)}`);
+      }
+    }],
+    ['app', 'open', 'opening a file can be cancelled; the window with the button goes away', async () => {
+      await setDoc('<p>Stays</p>');
+      const { Cancelled, openProgress } = await mod('/src/ui/progress.js');
+      const progress = openProgress({ title: 'Opening', detail: 'big.xlsx' });
+      let late = null;
+      let end;
+      const job = progress.run(() => new Promise((r) => { end = r; }), (r) => { late = r; }).then(() => null, (e) => e);
+      await sleep(20);
+      document.querySelector('.progress-cancel').click();
+      expect((await job) instanceof Cancelled, 'not cancelled');
+      end('too late');
+      await sleep(20);
+      expect(late === 'too late', 'the late result was not handed back');
+      progress.close();
+      const docs = app().state.docs.length;
+      const opening = app().openFile({ file: new File([new Uint8Array(1_200_000).fill(49)], 'long.csv'), path: 'long.csv' });
+      await until(() => document.querySelector('.progress-cancel'), 1000, 'the window');
+      document.querySelector('.progress-cancel').click();
+      expect((await opening) === null && app().state.docs.length === docs && !document.querySelector('.progress-layer'), 'it was opened all the same, or the window stayed');
+    }, WEB],
+    ['app', 'open', 'the cells of a big sheet, sent as one text, are those sent one by one', async () => {
+      const name = 'cells.csv';
+      const data = csv([['Name', 'Value', 'Day', 'Share', 'Sum'], ['가나다', '1234.5', '2026-01-02', '12%', '=B2*2'], ['"a ""b"""', '-0.1', '', 'TRUE', '=1/0'], ['007x', '1e300', '10:30', '0', '="t"&A2']]);
+      const book = await core('sheet.open', { name, data });
+      const { core: plain } = await mod('/src/platform/core.js').then((m) => ({ core: m.wasmCall }));
+      const other = await plain('sheet.open', { name, data });
+      const same = (x) => JSON.stringify(x.sheets[0].cells.map((c) => Object.fromEntries(Object.entries(c).sort())));
+      expect(other.sheets[0].cells.length >= 17 && same(book) === same(other), () => `${same(book)}\n${same(other)}`);
+    }, WEB],
+    ['app', 'open', 'a long document: the pages are laid out once, and typed letters stand where they belong meanwhile', async () => {
+      await setDoc(Array.from({ length: 1600 }, (_, i) => `<p>${i} one two three four five six seven eight nine ten</p>`).join(''));
+      const v = app().view();
+      await settle();
+      let laid = 0;
+      const was = v.layoutPages;
+      v.layoutPages = function count() { laid += 1; return was.call(this); };
+      try {
+        v.layoutIfNeeded();
+        expect(laid === 0, 'laid out again for nothing');
+        const p = v.body.children[700];
+        caretAt(p, -1);
+        for (const letter of 'typed') {
+          document.execCommand('insertText', false, letter);
+          const range = document.createRange();
+          const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+          let last = null;
+          for (let n = walker.nextNode(); n; n = walker.nextNode()) if (n.data.length) last = n;
+          range.setStart(last, last.length - 1); range.setEnd(last, last.length);
+          const r = range.getBoundingClientRect();
+          const q = p.getBoundingClientRect();
+          expect(r.width > 0 && r.top >= q.top - 2 && r.bottom <= q.bottom + 2, () => `"${letter}" stands at ${r.top}–${r.bottom}, its paragraph at ${q.top}–${q.bottom}`);
+          await sleep(30);
+        }
+        expect(p.textContent.endsWith('tentyped'), p.textContent);
+        v.layoutIfNeeded();
+        expect(laid > 0, 'not laid out after typing');
+        await until(() => /\d/.test(document.querySelector('#statusbar [data-command="wordCount"]')?.textContent ?? ''), 4000, 'the number of words');
+      } finally { delete v.layoutPages; }
     }],
   ];
 }

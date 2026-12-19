@@ -1,7 +1,7 @@
 [package]
 name = "myomnidocs"
 version = "1.0.0"
-description = "Word processor and page layout (Word and Pages style)"
+description = "Word processor and page layout"
 authors = ["SHKWON <knix008@naver.com>"]
 edition = "2021"
 

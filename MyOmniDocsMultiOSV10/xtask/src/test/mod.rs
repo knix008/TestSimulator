@@ -13,6 +13,7 @@
 mod desktop;
 mod gui;
 
+use crate::english::english;
 use crate::report::{self, c, line, TestResult, Tint};
 use crate::spinner::{spin, stop};
 use crate::util::{self, root};
@@ -254,20 +255,37 @@ pub fn main(args: &[String]) -> Result<()> {
     let options = Options { filter: list("filter").and_then(|v| v.into_iter().next()) };
     std::fs::create_dir_all(root().join("test-results"))?;
 
+    crate::term::prepare();
     let total = Instant::now();
     line("");
     line(&format!("{} {}", c::inverse_blue(&c::bold(" MyOmniDocs tests ")), c::gray(&util::iso_now())));
     line(&c::gray(&format!("  categories: {}   (cargo xtask test --only rust,gui · --skip desktop · --filter name)", selected.join(", "))));
 
     let mut done: Vec<(&Category, Vec<TestResult>, f64)> = Vec::new();
+    let mut originals = Vec::new();
     for cat in all.iter().filter(|c| selected.contains(&c.id)) {
         line("");
-        line(&format!("{} {} {}", (cat.tint)("▌"), c::bold(&(cat.tint)(cat.title)), c::gray(&format!("— {}", cat.subtitle))));
+        line(&format!("{} {}", (cat.tint)("▌"), c::bold(&(cat.tint)(cat.title))));
+        for part in report::wrap(cat.subtitle, crate::term::columns().saturating_sub(2)) {
+            line(&c::gray(&format!("  {}", part.trim_end())));
+        }
         report::live_header();
         let mut results: Vec<TestResult> = Vec::new();
+        let mut original: std::collections::HashMap<usize, String> = Default::default();
         let start = Instant::now();
         {
-            let mut push = |r: TestResult| {
+            let mut push = |mut r: TestResult| {
+                // Shown in English; results.json keeps a reason's own words.
+                if r.name.chars().any(|c| !c.is_ascii()) {
+                    r.name = english(&r.name);
+                }
+                if let Some(reason) = r.reason.take() {
+                    let shown = english(&reason);
+                    if shown != reason {
+                        original.insert(results.len(), reason);
+                    }
+                    r.reason = Some(shown);
+                }
                 results.push(r.clone());
                 report::live_row(&r, results.len(), start.elapsed().as_secs_f64() * 1000.0, cat.tint);
             };
@@ -279,10 +297,12 @@ pub fn main(args: &[String]) -> Result<()> {
         let ms = start.elapsed().as_secs_f64() * 1000.0;
         report::category_footer(&results, ms);
         done.push((cat, results, ms));
+        originals.push(original);
     }
     stop();
     line("");
-    line(&c::bold(&c::blue(&format!("{} Results (by category · failures first · slowest first) {}", "━".repeat(4), "━".repeat(60)))));
+    let heading = " Results (by category · failures first · slowest first) ";
+    line(&c::bold(&c::blue(&format!("━━━━{heading}{}", "━".repeat(crate::term::columns().min(140).saturating_sub(4 + heading.chars().count()))))));
     for (cat, results, ms) in &done {
         report::results_table(cat.title, results, *ms, cat.tint);
     }
@@ -292,9 +312,9 @@ pub fn main(args: &[String]) -> Result<()> {
         "date": util::iso_now(),
         "selected": selected,
         "passed": totals.passed, "failed": totals.failed, "skipped": totals.skipped,
-        "categories": done.iter().map(|(cat, results, ms)| {
+        "categories": done.iter().zip(&originals).map(|((cat, results, ms), original)| {
             let k = report::counts(results);
-            serde_json::json!({ "id": cat.id, "title": cat.title, "ms": ms.round(), "passed": k.passed, "failed": k.failed, "results": results })
+            serde_json::json!({ "id": cat.id, "title": cat.title, "ms": ms.round(), "passed": k.passed, "failed": k.failed, "results": results, "originalReasons": original })
         }).collect::<Vec<_>>(),
     });
     std::fs::write(root().join("test-results").join("results.json"), serde_json::to_string_pretty(&json)?)?;

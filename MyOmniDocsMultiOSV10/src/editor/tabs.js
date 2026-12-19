@@ -1,5 +1,5 @@
 // Tab stops. A paragraph's own stops are in its data-tabs attribute ("72:left,216:right:dot",
-// positions in points from the left edge of the text area, as in Word); without them a tab goes to
+// positions in points from the left edge of the text area, as in the DOCX layout); without them a tab goes to
 // the next multiple of 36 pt. A tab in the text is <span class="tab" data-tab="1">\t</span>; the
 // layout gives each one the width that brings the text after it to its stop: left (the text starts
 // there), center, right (it ends there) or decimal (its decimal point is there), with a leader
@@ -8,7 +8,7 @@ import { PT } from './docview.js';
 
 export const KINDS = ['left', 'center', 'right', 'decimal'];
 export const LEADERS = ['', 'dot', 'hyphen', 'underscore'];
-/** Word's default: a stop every half inch. */
+/** The DOCX layout's default: a stop every half inch. */
 export const DEFAULT_STOP = 36;
 
 const BLOCK = 'p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, figcaption, div.caption, td, th';
@@ -92,6 +92,10 @@ export function layoutTabs(root, originOf, z = 1) {
     const origin = originOf(block);
     // No stop stands past the end of the line: the text would go on to the next one.
     const cs = getComputedStyle(block);
+    // (A centered line is laid out from the left like any other, and centered afterwards.)
+    const own = block.getAttribute('style');
+    const shifted = /center|right|end/.test(cs.textAlign);
+    if (shifted) block.style.setProperty('text-align', 'left', 'important');
     const end = (block.getBoundingClientRect().right - origin) / z - (parseFloat(cs.paddingRight) || 0) - (parseFloat(cs.borderRightWidth) || 0) - 0.4;
     for (let i = 0; i < list.length; i += 1) {
       const span = list[i];
@@ -114,5 +118,6 @@ export function layoutTabs(root, originOf, z = 1) {
       span.style.width = `${Math.max(0, width)}px`;
       if (stop.leader && width > 4) span.setAttribute('data-leader', stop.leader);
     }
+    if (shifted) { if (own === null) block.removeAttribute('style'); else block.setAttribute('style', own); }
   }
 }

@@ -1,4 +1,4 @@
-//! OpenDocument text (.odt) and presentations (.odp): LibreOffice, Google Docs exports, Pages exports.
+//! OpenDocument text (.odt) and presentations (.odp): from any office suite.
 
 #[path = "odt_object.rs"]
 mod object;
@@ -1033,7 +1033,7 @@ fn paragraph(ctx: &mut Ctx, node: Node) -> Paragraph {
     // (The spacing of text in table cells is the cell style's, not the paragraph's own.)
     if (para.style == "p" || para.style.starts_with("u-")) && style_name != "Table_20_Contents" {
         // A space the styles it comes from give anyway is none of its own (both are written out,
-        // as LibreOffice needs them).
+        // as the ODF suite needs them).
         let anyway = inherited_spacing(ctx, style_name);
         let (mut before, mut after) = (def.space_before, def.space_after);
         let mut usual = anyway;
@@ -1280,7 +1280,7 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                     let tables: Vec<Node> = kids.iter().copied().filter(|n| n.tag_name().name() == "table").collect();
                     let plain = |n: &Node| matches!(n.tag_name().name(), "p" | "h") && !n.descendants().any(|d| matches!(d.tag_name().name(), "frame" | "custom-shape" | "line" | "note"));
                     if let Some(equation) = boxed_formula(ctx, node, &kids) {
-                        // An equation the text goes around: in a text frame of its own, as Word has it.
+                        // An equation the text goes around: in a text frame of its own, as the DOCX layout has it.
                         out.push(equation);
                     } else if tables.len() == 1 && kids.iter().all(|n| n.tag_name().name() == "table" || (plain(n) && n.descendants().all(|d| d.text().is_none_or(|t| t.trim().is_empty())))) {
                         // A table in a frame the text goes around.
@@ -1472,7 +1472,7 @@ fn place_of(ctx: &Ctx, frame: Node) -> Place {
         _ => "left",
     };
     let len = |name: &str| attr(frame, name).or_else(|| attr(frame, &format!("{name}1"))).and_then(util::parse_length).map(tenth).unwrap_or(0.0);
-    // (The largest margin: MyOmniDocs and Word put no distance on the column edge's side.)
+    // (The largest margin: MyOmniDocs and the DOCX layout put no distance on the column edge's side.)
     let dist = ["margin-left", "margin-right", "margin-top", "margin-bottom"].iter().filter_map(|m| g(m).and_then(|v| util::parse_length(&v))).map(tenth).fold(None, |a: Option<f32>, v| Some(a.map_or(v, |a| a.max(v)))).unwrap_or(0.0);
     Place::new(wrap, align, len("x"), len("y"), dist)
 }
@@ -1661,7 +1661,7 @@ fn read_table(ctx: &mut Ctx, node: Node) -> Table {
         }
     }
     collect(node, &mut rows, false);
-    // The column widths, as Word's grid gives them.
+    // The column widths, as the DOCX layout's grid gives them.
     fn columns<'a, 'i>(node: Node<'a, 'i>, out: &mut Vec<Node<'a, 'i>>) {
         for n in node.children().filter(|n| n.is_element()) {
             match n.tag_name().name() {

@@ -112,12 +112,15 @@ function openPanel(items, rect, depth, side) {
   // The name (and key) of the button under the pointer or with the keyboard.
   const caption = panel.querySelector('.menu-caption');
   if (caption) {
-    panel.addEventListener('focusin', (event) => {
+    const name = (event) => {
       const button = event.target.closest('.menu-tool');
       const item = button && itemAt(items, button.dataset.index);
       caption.firstElementChild.textContent = item?.label ?? '';
       caption.lastElementChild.textContent = item?.key ? keyLabel(item.key) : '';
-    });
+    };
+    // (Both: no focus event comes while the window itself has no focus.)
+    panel.addEventListener('focusin', name);
+    panel.addEventListener('pointerover', name);
   }
   let hoverTimer = 0;
   panel.addEventListener('pointerover', (event) => {

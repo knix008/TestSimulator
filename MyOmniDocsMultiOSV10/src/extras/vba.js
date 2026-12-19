@@ -13,7 +13,8 @@ import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { formDialog, confirmDialog } from '../ui/dialog.js';
 import { inputBox, messageBox } from './vbaboxes.js';
-import { closeForms, showForms, waitFor } from './vbaforms.js';
+import { closeForms, pictureOfForm, showForms, waitFor } from './vbaforms.js';
+import { openPrint } from '../ui/printwindow.js';
 import { disk, docAsks, docOf, granted, keyOf, nameOf, newGrants, othersOf } from './vbadocs.js';
 import * as later from './vbalater.js';
 import { layoutOf, placeOf } from './vbalayout.js';
@@ -105,6 +106,9 @@ export async function saveModules(doc, modules) {
   await load(doc);
   return info(doc);
 }
+
+/** What the form designer asks the core. */
+export const formCall = (method, args) => core(method, args);
 
 /** Compiles the project for running; nothing of it runs by this. */
 export async function load(doc) {
@@ -522,6 +526,10 @@ const asks = {
       }
     } finally { waitFor(null); shield(true); }
   },
+  /** PrintForm: the form as it stands goes to the app's print window, where the user decides. */
+  printForm: async (q) => { const picture = pictureOfForm(q.id); if (!picture) return false; await openPrint({ kind: 'drawing', ...picture, title: run.doc.name }); return true; },
+  putText: async (q) => { await native.clipboardWrite(String(q.text ?? '')).catch(() => {}); return true; },
+  getText: async () => { try { return await navigator.clipboard.readText(); } catch { return null; } },
   openName: async (q) => {
     const files = await picker.choose([{ name: q.title || t('filter.all'), extensions: extensions(q.filter) }], { multiple: Boolean(q.many) });
     for (const f of files) { run.files.set(f.path, f); granted(run, 'read', f.path); } // reading them needs no second question

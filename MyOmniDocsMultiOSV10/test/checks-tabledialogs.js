@@ -119,7 +119,7 @@ export default function checks(h) {
       at(1, 0);
       await tools().tableRowsCols({ what: 'deleteRows', count: 2 });
       same(texts(), [['a', 'b', 'c'], ['d', 'e', 'f'], ['g', 'h', 'i']]);
-    }],
+    }, WEB], // (The desktop's dialog window: xtask/src/test/desktop.rs.)
     ['tabledialogs', 'cellsDelete', 'the chosen cells are emptied; whole rows can go with their cells', async () => {
       await page(grid(ABC));
       choose([0, 0], [1, 1]);
@@ -132,7 +132,7 @@ export default function checks(h) {
       choose([0, 0], [1, 2]);
       await tools().cellsDelete({ what: 'cells' });
       same(texts(), [['g', 'h', 'i']]);
-    }],
+    }, WEB], // (The desktop's dialog window: xtask/src/test/desktop.rs.)
     ['tabledialogs', 'splitCells', 'the chosen cells merged first, then split into rows alike', async () => {
       await page(grid(ABC));
       choose([0, 0], [1, 1]);

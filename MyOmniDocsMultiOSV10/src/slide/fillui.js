@@ -4,12 +4,13 @@
 import { section, row, num, select, color, actions, buttons } from '../office/panel.js';
 import { bodyDialog, formRow, formRows, opt, swatchMenu } from '../office/common.js';
 import { showMenu } from '../ui/menu.js';
-import { escapeHtml } from '../ui/dom.js';
+import { escapeHtml, pointerDrag } from '../ui/dom.js';
+import { icon } from '../icons.js';
 import { withoutColor } from '../editor/pictureops.js';
 import { fillCssBackground, patternIds, patternUrl } from './look.js';
 import { BEVEL_KINDS } from './boxfx.js';
 import { TEXTURES, textureUrl } from './textures.js';
-import { smaller, withoutBackground } from './pixels.js';
+import { drawMarks, smaller, withoutBackground } from './pixels.js';
 import { t } from '../i18n.js';
 
 const clone = (v) => (v === undefined ? undefined : JSON.parse(JSON.stringify(v)));
@@ -138,7 +139,7 @@ export function fillPart(app, { ed, has, hasSel, C, panelState, cells }) {
     out.push(row('slSoftEdge', t('slide.fx2.soft'), num('fx:soft', fx.soft ?? 0, 0, 100, 1, 'pt')));
     const m = fx.reflection; const mirror = named(REFLECTIONS, m);
     out.push(row('slReflection', t('slide.fx2.reflection'), select('fx:reflection', mirror, choices(Object.keys(REFLECTIONS), 'slide.mirror', mirror))));
-    if (m) out.push(row('sizeHeight', t('slide.fx2.size'), num('fx:mSize', Math.round((m.size ?? 0.35) * 100), 1, 100, 5, '%')), clear(num('fx:mAlpha', pct(m.alpha ?? 0.5), 0, 100, 5, '%')), row('sizeWidth', t('slide.fx2.distance'), num('fx:mGap', m.gap ?? 0, 0, 100, 1, 'pt')));
+    if (m) out.push(row('sizeHeight', t('slide.fx2.size'), num('fx:mSize', Math.round((m.size ?? 0.35) * 100), 1, 100, 5, '%')), clear(num('fx:mAlpha', pct(m.alpha ?? 0.5), 0, 100, 5, '%')), row('sizeWidth', t('slide.fx2.distance'), num('fx:mGap', m.gap ?? 0, 0, 100, 1, 'pt')), row('slSoftEdge', t('slide.fx2.blur'), num('fx:mBlur', m.blur ?? 0, 0, 50, 0.5, 'pt')));
     const b = fx.bevel;
     out.push(row('slBevel', t('slide.fx2.bevel'), select('fx:bevel', b?.kind ?? 'none', choices(['none', ...BEVEL_KINDS], 'slide.bevel'))));
     if (b) out.push(row('sizeWidth', t('insp.width'), num('fx:bevelW', b.w ?? 6, 0, 100, 1, 'pt')), row('sizeHeight', t('insp.height'), num('fx:bevelH', b.h ?? 6, 0, 100, 1, 'pt')));
@@ -167,6 +168,7 @@ export function fillPart(app, { ed, has, hasSel, C, panelState, cells }) {
       case 'mSize': part('reflection', { size: clamp(n / 100, 0.01, 1) }); return;
       case 'mAlpha': part('reflection', { alpha: clamp(1 - n / 100, 0, 1) }); return;
       case 'mGap': part('reflection', { gap: clamp(n, 0, 100) }); return;
+      case 'mBlur': part('reflection', { blur: clamp(n, 0, 50) }); return;
       case 'bevel': setFx('bevel', value === 'none' ? null : { w: 6, h: 6, ...(fx.bevel ?? {}), kind: value }); break;
       case 'bevelW': part('bevel', { w: clamp(n, 0, 100) }); return;
       case 'bevelH': part('bevel', { h: clamp(n, 0, 100) }); return;
@@ -231,20 +233,38 @@ export function fillPart(app, { ed, has, hasSel, C, panelState, cells }) {
     const el = ed().selected.find((x) => x.type === 'image'); if (!el?.src) return;
     const v = given(arg) ?? await bodyDialog({
       title: t('slide.removeBackground'), glyph: 'slCutOut', width: 520,
-      body: `<div class="cutout-view"><img alt=""></div>${formRows([
+      body: `<div class="cutout-view"><span><img alt="" draggable="false"><canvas></canvas></span></div>${formRows([
+        formRow('slCutOut', t('slide.cutout.brush'), `<span class="cutout-brush">${[['keep', 'plus'], ['remove', 'minus']].map(([k, glyph]) => `<button type="button" class="button" data-brush="${k}" aria-pressed="false">${icon(glyph)}<span>${escapeHtml(t(`slide.cutout.${k}`))}</span></button>`).join('')}<button type="button" class="button" data-brush-back>${icon('undo')}<span>${escapeHtml(t('slide.cutout.back'))}</span></button></span>`),
+        formRow('zoomIn', t('slide.cutout.size'), '<input type="range" data-c="size" min="1" max="12" value="4"/>'),
         formRow('slCutOut', t('slide.cutout.near'), '<input type="range" data-c="near" min="2" max="60" value="18"/>'),
         formRow('slSoftEdge', t('slide.cutout.soft'), '<input type="range" data-c="soft" min="0" max="6" step="0.5" value="1"/>'),
         formRow('fillColor', t('slide.cutout.holes'), '<label class="switch-wrap"><input type="checkbox" data-c="holes"/><span class="switch"></span></label>'),
       ])}<p class="insp-note">${escapeHtml(t('slide.cutout.note'))}</p>`,
       onMount: (box) => {
         const q = (k) => box.querySelector(`[data-c="${k}"]`); let timer = 0;
-        box.cutout = () => ({ near: Number(q('near').value), soft: Number(q('soft').value), holes: q('holes').checked });
-        const show = () => { clearTimeout(timer); timer = setTimeout(async () => { const src = await withoutBackground(el.src, { ...box.cutout(), most: 640 }); box.querySelector('.cutout-view img').src = src; }, 60); };
-        box.addEventListener('input', show); show();
+        box.cutout = () => ({ near: Number(q('near').value), soft: Number(q('soft').value), holes: q('holes').checked, marks });
+        const marks = []; let brush = ''; let turn = 0;
+        const img = box.querySelector('.cutout-view img'); const pad = box.querySelector('.cutout-view canvas');
+        const draw = () => { pad.width = img.clientWidth || 1; pad.height = img.clientHeight || 1; drawMarks(pad.getContext('2d'), marks, pad.width, pad.height, ['rgba(34,160,80,.55)', 'rgba(210,50,50,.55)']); };
+        img.addEventListener('load', draw);
+        const show = () => { clearTimeout(timer); timer = setTimeout(async () => { turn += 1; const mine = turn; const src = await withoutBackground(el.src, { ...box.cutout(), core: app.core, most: 480 }); if (mine === turn) img.src = src; }, 60); };
+        box.addEventListener('input', (event) => { if (event.target.dataset.c !== 'size') show(); }); show();
+        box.addEventListener('click', (event) => {
+          const b = event.target.closest('[data-brush]');
+          if (b) { brush = brush === b.dataset.brush ? '' : b.dataset.brush; box.querySelectorAll('[data-brush]').forEach((x) => { x.classList.toggle('active', x.dataset.brush === brush); x.setAttribute('aria-pressed', String(x.dataset.brush === brush)); }); pad.classList.toggle('on', Boolean(brush)); }
+          if (event.target.closest('[data-brush-back]') && marks.pop()) { draw(); show(); }
+        });
+        pad.addEventListener('pointerdown', (event) => {
+          if (!brush) return;
+          event.preventDefault(); event.stopPropagation();
+          const r = pad.getBoundingClientRect(); const at = (x, y) => [(x - r.left) / r.width, (y - r.top) / r.height];
+          const stroke = { keep: brush === 'keep', r: Number(q('size').value) / 200, points: [at(event.clientX, event.clientY)] }; marks.push(stroke); draw();
+          pointerDrag(event, { threshold: 0, move: (dx, dy, ev) => { stroke.points.push(at(ev.clientX, ev.clientY)); draw(); }, end: () => show() });
+        });
       },
       read: (box) => box.cutout(),
     });
-    if (v) await pixels('removeBackground', (src) => withoutBackground(src, v));
+    if (v) await pixels('removeBackground', (src) => withoutBackground(src, { ...v, core: app.core }));
   }
   async function compress(arg) {
     const e = ed(); const pics = [];

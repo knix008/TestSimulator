@@ -16,8 +16,9 @@ export function fitSpaces(view, scope) {
   const blocks = [...view.flow.querySelectorAll(PLACES)];
   for (const el of view.flow.querySelectorAll(`[${FIT}]`)) if (!el.matches(PLACES)) el.removeAttribute(FIT);
   if (!blocks.length) { if (view.fitSheet.textContent) view.fitSheet.textContent = ''; return; }
-  const key = (el) => `${el.clientWidth}|${el.dataset.tight}|${el.dataset.px}|${el.textContent}`;
-  const changed = blocks.filter((el) => { const k = key(el); if (known.get(el) === k && el.hasAttribute(FIT)) return false; known.set(el, k); return true; });
+  // (One that kept its spaces is looked at again when its height changed: its font came late, or its letters changed.)
+  const key = (el) => `${el.clientWidth}|${el.dataset.tight}|${el.dataset.px}|${el.getAttribute(FIT) === '0' ? el.clientHeight : ''}|${el.textContent}`;
+  const changed = blocks.filter((el) => known.get(el) !== key(el) || !el.hasAttribute(FIT));
   if (changed.length) {
     // As they are without it, all measured in one go.
     for (const el of changed) el.setAttribute(FIT, '');
@@ -32,6 +33,8 @@ export function fitSpaces(view, scope) {
       return inside > (parseFloat(cs.lineHeight) || parseFloat(cs.fontSize) * 1.5) * 1.6 ? String(Math.min(75, Math.max(0, Math.round(Number(el.dataset.tight)) || 0))) : '0';
     });
     changed.forEach((el, i) => el.setAttribute(FIT, found[i]));
+    const keys = changed.map(key);
+    changed.forEach((el, i) => known.set(el, keys[i]));
   }
   const used = [...new Set(blocks.map((el) => el.getAttribute(FIT)))].filter((v) => v && v !== '0').sort();
   const rules = used.map((v) => `${scope} [${FIT}="${v}"] { ${v[0] === 's' ? `letter-spacing: -${v.slice(1)}px` : `--sp: ${Number(v) / 100}`}; }`).join('\n');

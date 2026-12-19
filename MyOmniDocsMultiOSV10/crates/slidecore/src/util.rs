@@ -252,7 +252,7 @@ pub fn image_mime(bytes: &[u8], name: &str) -> &'static str {
         "image/webp"
     } else if bytes.starts_with(&[0x49, 0x49, 0x2A, 0]) || bytes.starts_with(&[0x4D, 0x4D, 0, 0x2A]) {
         "image/tiff"
-    } else if bytes.starts_with(&[0xD7, 0xCD, 0xC6, 0x9A]) || name.ends_with(".wmf") {
+    } else if bytes.starts_with(&[0xD7, 0xCD, 0xC6, 0x9A]) || bytes.starts_with(&[1, 0, 9, 0]) || name.ends_with(".wmf") {
         "image/x-wmf"
     } else if (bytes.len() > 44 && &bytes[40..44] == b" EMF") || name.ends_with(".emf") {
         "image/x-emf"
@@ -273,6 +273,36 @@ pub fn parse_data_url(url: &str) -> Option<(String, Vec<u8>)> {
     let (head, data) = rest.split_once(',')?;
     let mime = head.split(';').next().unwrap_or("application/octet-stream").to_string();
     let bytes = if head.ends_with(";base64") { base64::engine::general_purpose::STANDARD.decode(data.trim()).ok()? } else { percent_decode(data).into_bytes() };
+    Some((mime, bytes))
+}
+
+const CARRIED: &str = "<!--file:";
+
+/// A picture as a data URL a page can show: recorded drawings (WMF, EMF) become SVG that carries the
+/// file itself along (see `picture_file`), old bitmaps become PNG.
+pub fn picture_url(bytes: &[u8], name: &str) -> String {
+    match docscore::picconv::shown(bytes, name) {
+        Some((mut made, as_name)) if as_name.ends_with(".svg") => {
+            made.extend_from_slice(format!("{CARRIED}{}-->", docscore::util::packed_url(bytes, name)).as_bytes());
+            data_url(&made, &as_name)
+        }
+        Some((made, as_name)) => data_url(&made, &as_name),
+        None => data_url(bytes, name),
+    }
+}
+
+/// The picture file to write for a data URL: the one a shown drawing carries, else its own bytes.
+pub fn picture_file(url: &str) -> Option<(String, Vec<u8>)> {
+    let (mime, bytes) = parse_data_url(url)?;
+    if mime == "image/svg+xml" {
+        let mark = CARRIED.as_bytes();
+        if let Some(at) = bytes.windows(mark.len()).rposition(|w| w == mark) {
+            let rest = String::from_utf8_lossy(&bytes[at + mark.len()..]);
+            if let Some((_, file)) = rest.split_once("-->").and_then(|(u, _)| docscore::util::parse_data_url(u)) {
+                return Some((image_mime(&file, "").to_string(), file));
+            }
+        }
+    }
     Some((mime, bytes))
 }
 

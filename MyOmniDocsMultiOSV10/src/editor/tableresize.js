@@ -2,7 +2,7 @@
 // columns beside it; a row's border inside the table sets that row's height. The table's own outer
 // border (its right edge, its bottom edge, or the corner between them) sizes the whole table: every
 // column, or every row, grows or shrinks in proportion, so the cells keep their shares. The sizes go into <col style="width:…pt">
-// and <tr style="height:…pt">, which the document keeps (and Word, ODT and HTML files carry).
+// and <tr style="height:…pt">, which the document keeps (and the DOCX layout, ODT and HTML files carry).
 const EDGE = 4; // how near a border the pointer must be (screen pixels)
 const MIN_COL = 14; // pt
 const MIN_ROW = 10; // pt
@@ -45,7 +45,7 @@ export function tableEdgeAt(event, root) {
 /** The rows' heights (pt) as drawn now. */
 const rowHeights = (table, zoom) => rowsOf(table).map((row) => row.getBoundingClientRect().height / zoom / PT);
 
-/** Set column widths are exact (as in Word): a fixed layout as wide as the columns together. */
+/** Set column widths are exact (as in the DOCX layout): a fixed layout as wide as the columns together. */
 function setTableWidth(table, widths) {
   table.style.width = `${widths.reduce((a, b) => a + b, 0).toFixed(1)}pt`;
   table.style.tableLayout = 'fixed';

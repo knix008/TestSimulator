@@ -275,6 +275,9 @@ fn documents(p: &Project) -> Vec<(String, bool)> {
     list.iter().enumerate().map(|(i, m)| (m.name.clone(), i == main)).collect()
 }
 
+/// The module with the macros that show a form for a try.
+const SHOWS: &str = "~shows";
+
 fn load(args: &Json) -> Res {
     let p = project(args)?;
     let id = text(args, "id")?.to_string();
@@ -302,6 +305,10 @@ fn load(args: &Json) -> Res {
             h.app.home().watch_undo();
         }
     }
+    // The editor shows a form for a try: a macro of its own for each, which no list names.
+    let mut sources = sources;
+    let shows: String = designs.iter().map(|(n, _)| format!("Sub Show_{n}()\r\n    {n}.Show\r\nEnd Sub\r\n")).collect();
+    sources.push(Source { name: SHOWS.into(), kind: ModuleKind::Module, source: shows });
     let program = on!(&mut app, h => {
         h.set_designs(designs);
         compile(&sources, p.code_page, &**h)
@@ -309,7 +316,7 @@ fn load(args: &Json) -> Res {
     let hidden = p.protection.locked;
     let mut handlers: HashSet<String> = HashSet::new();
     let mut procs = Vec::new();
-    for m in &program.modules {
+    for m in program.modules.iter().filter(|m| &*m.name != SHOWS) {
         handlers.extend(m.members.keys().filter(|k| k.contains('_')).cloned());
         for x in &m.procs {
             let kind = match x.kind { ProcKind::Sub => "sub", ProcKind::Function => "function", _ => "property" };
@@ -325,7 +332,7 @@ fn load(args: &Json) -> Res {
     }
     let errors: Vec<Json> = program.errors.iter().map(|e| json!({ "module": e.module, "line": e.line, "message": e.text() })).collect();
     let keys = keys(&p);
-    let macros: Vec<Json> = Machine::macros(&program).into_iter().map(|(m, n, l)| {
+    let macros: Vec<Json> = Machine::macros(&program).into_iter().filter(|m| *m.0 != *SHOWS).map(|(m, n, l)| {
         let mut x = json!({ "module": m, "name": n, "line": l });
         if let Some(k) = keys.get(&n.to_lowercase()) {
             x["key"] = json!(k);
@@ -606,6 +613,8 @@ impl Session {
     /// Makes the macro or the handlers of an event ready; false: nothing is to run.
     fn ready(&mut self, args: &Json) -> Result<bool, Failure> {
         if let Some(name) = args["macro"].as_str() {
+            let form = name.strip_suffix(".Show").map(|f| format!("{SHOWS}.Show_{f}")).filter(|n| self.machine.find(n).is_some());
+            let name = form.as_deref().unwrap_or(name);
             let list = args["args"].as_array().map(|a| a.iter().map(value_of).collect()).unwrap_or_default();
             return on!(&mut self.app, h => self.machine.start(&mut **h, name, list)).map(|()| true);
         }

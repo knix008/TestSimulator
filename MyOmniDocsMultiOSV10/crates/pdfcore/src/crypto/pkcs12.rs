@@ -3,7 +3,7 @@
 
 use super::der::{self, Tlv};
 use super::x509::parse_cert;
-use super::{oids, sha1, spki_rsa, Hash, Identity, Rng};
+use super::{oids, sha1, spki_key, Hash, Identity, PrivKey, Rng};
 use cbc::cipher::block_padding::Pkcs7;
 use cbc::cipher::{BlockCipher, BlockDecryptMut, BlockEncryptMut, InnerIvInit, KeyInit, KeyIvInit};
 use hmac::{Hmac, Mac};
@@ -304,13 +304,21 @@ fn read_safe_contents(data: &[u8], password: &str, out: &mut Bags, depth: usize)
     Ok(())
 }
 
-/// RSA private key from PKCS#8 PrivateKeyInfo.
-fn parse_pkcs8(der_bytes: &[u8]) -> Result<RsaPrivateKey, String> {
+/// Private key from PKCS#8 PrivateKeyInfo.
+fn parse_pkcs8(der_bytes: &[u8]) -> Result<PrivKey, String> {
     let pki = der::parse_one(der_bytes).map_err(|_| PASSWORD.to_string())?;
     let mut r = pki.reader();
     r.expect(der::INTEGER)?;
     let alg = r.expect(der::SEQUENCE)?;
-    let oid = alg.reader().expect(der::OID)?.oid()?;
+    let mut ar = alg.reader();
+    let oid = ar.expect(der::OID)?.oid()?;
+    if oid == oids::EC_PUBLIC_KEY {
+        let curve = ar.next()?.oid().map_err(|_| "unsupported key")?;
+        let pk = r.expect(der::OCTET_STRING)?.octets()?;
+        let mut k = der::parse_one(&pk)?.expect(der::SEQUENCE)?.reader();
+        k.expect(der::INTEGER)?;
+        return PrivKey::ec(&curve, &k.expect(der::OCTET_STRING)?.octets()?);
+    }
     if oid != oids::RSA && oid != oids::RSA_PSS {
         return Err("unsupported key".into());
     }
@@ -330,7 +338,7 @@ fn parse_pkcs8(der_bytes: &[u8]) -> Result<RsaPrivateKey, String> {
     let mut key = RsaPrivateKey::from_components(n, e, d, vec![p, q]).map_err(|e| format!("RSA key: {e}"))?;
     key.validate().map_err(|e| format!("RSA key: {e}"))?;
     key.precompute().map_err(|e| format!("RSA key: {e}"))?;
-    Ok(key)
+    Ok(PrivKey::Rsa(Box::new(key)))
 }
 
 pub fn p12_read(data: &[u8], password: &str) -> Result<Identity, String> {
@@ -400,7 +408,7 @@ pub fn p12_read(data: &[u8], password: &str) -> Result<Identity, String> {
     }
 
     let mut unsupported = false;
-    let mut found: Option<(Option<Vec<u8>>, RsaPrivateKey)> = None;
+    let mut found: Option<(Option<Vec<u8>>, PrivKey)> = None;
     for (lkid, k) in &bags.keys {
         match parse_pkcs8(k) {
             Ok(key) => {
@@ -414,10 +422,8 @@ pub fn p12_read(data: &[u8], password: &str) -> Result<Identity, String> {
     let Some((lkid, key)) = found else {
         return Err(if unsupported { "unsupported key".into() } else { "no private key".into() });
     };
-    let n = key.n().to_bytes_be();
-    let matches_key = |c: &[u8]| -> bool {
-        parse_cert(c).ok().and_then(|pc| spki_rsa(&pc.spki).ok()).is_some_and(|pk| pk.n().to_bytes_be() == n)
-    };
+    let public = key.public();
+    let matches_key = |c: &[u8]| -> bool { parse_cert(c).ok().and_then(|pc| spki_key(&pc.spki).ok()).is_some_and(|k| k.bytes() == public) };
     let idx = bags
         .certs
         .iter()
@@ -432,7 +438,7 @@ pub fn p12_read(data: &[u8], password: &str) -> Result<Identity, String> {
 // ---------------------------------------------------------------- writing
 
 /// PKCS#8 PrivateKeyInfo of an RSA key.
-fn pkcs8(key: &RsaPrivateKey) -> Vec<u8> {
+pub(super) fn pkcs8(key: &RsaPrivateKey) -> Vec<u8> {
     let mut k = key.clone();
     let _ = k.precompute();
     let primes = k.primes();
@@ -529,7 +535,7 @@ pub(crate) fn p12_write_with(
     let certs_ci = der::seq(&[&der::oid(oids::ENCRYPTED_DATA), &der::tlv(der::ctx(0), &encrypted_data)]);
 
     // Key: shrouded key bag in plain SafeContents.
-    let (kalg, kct) = pbes2_encrypt(&pkcs8(&id.key), password, prf, aes_bits, rng);
+    let (kalg, kct) = pbes2_encrypt(&id.key.pkcs8(), password, prf, aes_bits, rng);
     let epki = der::seq(&[&kalg, &der::octets(&kct)]);
     let key_sc = der::seq(&[&safe_bag(BAG_SHROUDED_KEY, &epki, Some(&attrs))]);
     let key_ci = data_content_info(&key_sc);

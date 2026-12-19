@@ -1,8 +1,8 @@
-// Where a picture, a shape or an equation sits in the text, as in Word's layout options: in line with the text, square (text
+// Where a picture, a shape or an equation sits in the text, as in the DOCX layout options: in line with the text, square (text
 // wraps around it, left or right), top and bottom (alone on its lines, left / centre / right), behind
 // the text or in front of it (placed by an offset from its paragraph, and dragged with the mouse).
 // The picture carries data-wrap, data-align, data-x, data-y, data-dist (pt) and the matching CSS —
-// the same that docscore's placement_style writes, so the document, Word and HTML files agree.
+// the same that docscore's placement_style writes, so the document, the DOCX layout and HTML files agree.
 import { refreshLook, groupOf } from './picturelook.js';
 import { tableX, setTableX, reframe } from './tablelook.js';
 

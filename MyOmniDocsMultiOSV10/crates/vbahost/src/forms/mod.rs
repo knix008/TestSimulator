@@ -881,10 +881,12 @@ impl<H: Host> FormHost<H> {
             "move" => self.move_to(f, id, a),
             "dropdown" if kind == Kind::ComboBox => self.deed(f, id, name),
             "copy" | "cut" | "paste" if matches!(kind, Kind::TextBox | Kind::ComboBox) => {
+                let Outcome::Done(words) = self.control_member(f, id, "seltext", Args::default())? else { return nothing() };
                 if name == "cut" {
                     self.control_put(f, id, kind, "seltext", Args::default(), Value::str(""))?;
                 }
-                self.deed(f, id, name)
+                self.do_it(f, json!({ "control": id, "do": name, "text": plain(&words) }));
+                nothing()
             }
             "undoaction" | "redoaction" if matches!(kind, Kind::Frame | Kind::Page) => self.deed(f, id, name.trim_end_matches("action")),
             "canundo" | "canredo" | "canpaste" => boolean(true),

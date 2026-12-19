@@ -30,6 +30,19 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
     page.eval(&format!("globalThis.__fakeServer = {}; return true;", crate::cdp::lit(&server.url)))?;
     page.eval(&format!("globalThis.__checks = await import(new URL('/{CHECKS_FILE}', location.origin).href); return true;"))?;
     run_page_checks(&mut page, options.filter.as_deref(), report, "GUI")?;
+    // A narrow window: the app starts there too, with both side panels closed.
+    let start = std::time::Instant::now();
+    let narrow = page
+        .send("Emulation.setDeviceMetricsOverride", serde_json::json!({ "width": 860, "height": 900, "deviceScaleFactor": 1, "mobile": false }))
+        .and_then(|_| page.goto_app(&server.url))
+        .and_then(|_| page.eval("const e = globalThis.__myomnidocsErrors; const s = __myomnidocs.state.settings; return [e.length ? e.join(' | ') : '', Boolean(s.leftOpen && s.rightOpen)];"))
+        .and_then(|v| if v[0] == "" && v[1] == false { Ok(()) } else { Err(anyhow::anyhow!("errors: {}; both panels open: {}", v[0], v[1])) });
+    let ms = start.elapsed().as_secs_f64() * 1000.0;
+    report(match narrow {
+        Ok(()) => TestResult::pass("start", "the app starts in a narrow window without an error", ms),
+        Err(e) => TestResult::fail("start", "the app starts in a narrow window without an error", ms, &format!("{e:#}")),
+    });
+    let _ = page.send("Emulation.clearDeviceMetricsOverride", serde_json::json!({}));
     // The user's guide opens in its own view, from the same sources.
     let start = std::time::Instant::now();
     let guide = page.send("Page.navigate", serde_json::json!({ "url": format!("{}?view=guide", server.url) })).and_then(|_| page.wait_for("document.querySelector('.guide-toc-list li') && document.querySelector('.guide-frame')?.contentDocument?.querySelector('h1')", 15_000));

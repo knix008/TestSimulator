@@ -283,7 +283,7 @@ fn part(c: &Control, old: Option<&Control>) -> Res<Vec<u8>> {
             b.opt(17, 1, set(c, "liststyle"));
             b.opt(18, 1, set(c, "showdropbuttonwhen").or((c.kind == Kind::ComboBox).then_some(2)));
             b.opt(20, 1, set(c, "dropbuttonstyle"));
-            b.opt(21, 1, set(c, "multiselect"));
+            b.opt(21, 1, set(c, "multiselect").or(c.on("triplestate").then_some(1)));
             b.text(22, &value);
             b.text(23, &caption);
             b.opt(24, 4, set(c, "pictureposition"));

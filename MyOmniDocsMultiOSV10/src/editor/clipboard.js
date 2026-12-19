@@ -3,7 +3,7 @@
 // for a picture, a PNG of it (Word, Paint and image editors paste that). Pasting reads what is there —
 // through the page (navigator.clipboard), or on the desktop through the OS (it never asks for
 // permission there) — and chooses: the HTML when it has content of its own, else the picture, else
-// the text. Word puts a picture of copied text next to its HTML: the HTML wins, so text stays text.
+// the text. The DOCX layout puts a picture of copied text next to its HTML: the HTML wins, so text stays text.
 import * as native from '../platform/native.js';
 
 const blob = (text, type) => new Blob([text], { type });

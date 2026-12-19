@@ -6,6 +6,7 @@
 // goes back. Links, hovers and zooms go to their slides; a zoom can come back.
 // What plays and how comes from the presentation's show settings: whole / range / custom show, speaker,
 // window or kiosk, loop, timings, without narration or animations.
+// A file on a slide is opened or saved only after asking (onObject(element, 'open' | 'save')).
 // Options: presenter (presenter.js), rehearse (times each slide: onTimings gets them at the end),
 // recorder ({ slide(i), leave(i), again(i), pause(on), end() }), custom (a custom show's name).
 import { slideHtml, fitText, prepareShapes, slideTitle } from './render.js';
@@ -18,6 +19,7 @@ import { behind } from './look.js';
 import { showTools } from './showtools.js';
 import { presenterSide } from './presenter.js';
 import { firstTrack } from './clip.js';
+import { openDialog } from '../ui/dialog.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
@@ -43,7 +45,7 @@ export function showSlides(pres, start = null, { custom = null } = {}) {
 const KEYS = [['→ ↓ Space Enter N', 'slide.nextSlide'], ['← ↑ Backspace P', 'slide.prevSlide'], ['1 2 3 … Enter', 'show.goTo'], ['Home / End', 'show.firstLast'], ['G', 'show.allSlides'], ['B / W', 'show.blackWhite'], ['Ctrl + P I L E A', 'show.toolKeys'], ['E', 'show.clear'], ['Ctrl + H / U', 'show.pointerKeys'], ['Z  +  −', 'show.zoom'], ['C', 'draw.captions'], ['T', 'show.pause'], ['Esc', 'slide.endShow']];
 
 /** Starts the show at `start` (null: the beginning). Returns a promise that ends with the show. */
-export function runSlideshow(presentation, start = 0, { onEnd, presenter = false, rehearse = false, onTimings, onInk, recorder = null, custom = null, openLink = null } = {}) {
+export function runSlideshow(presentation, start = 0, { onEnd, presenter = false, rehearse = false, onTimings, onInk, recorder = null, custom = null, openLink = null, onObject = null } = {}) {
   let pres = presentation;
   const settings = pres.show ?? {};
   let slides = showSlides(pres, start, { custom });
@@ -274,6 +276,22 @@ export function runSlideshow(presentation, start = 0, { onEnd, presenter = false
   };
   const follow = (href) => { if (jump(href)) return; if (openLink) openLink(href); else window.open(href, '_blank', 'noopener'); };
 
+  /** A file on the slide was clicked: what to do with it is asked first; it never starts by itself. */
+  async function askObject(el) {
+    const name = el.file || el.name || t('slide.object');
+    const can = onObject.opens?.(el);
+    const answer = await openDialog({
+      id: 'showObject', title: t('slide.object'), icon: 'slObject', width: 440,
+      body: `<p class="dialog-note"><b>${escapeHtml(name)}</b></p><p class="dialog-note">${escapeHtml(t(can ? 'show.objectAsk' : 'show.objectSaveAsk'))}</p>`,
+      buttons: [{ id: 'cancel', label: t('action.cancel'), icon: 'close' }, { id: 'save', label: t('slide.saveObject'), icon: 'slObjectSave', primary: !can }, ...(can ? [{ id: 'open', label: t('slide.openObject'), icon: 'slObjectOpen', primary: true }] : [])],
+      // (Over the full screen, where the page itself is not seen.)
+      onMount: (box) => root.append(box.closest('.dialog-overlay') ?? box),
+    });
+    root.focus();
+    if (answer === 'save') await onObject(el, 'save');
+    if (answer === 'open') { end(); await onObject(el, 'open'); }
+  }
+
   const prev = () => {
     if (blank) { setBlank(null); return; }
     if (ended) { show(pos, { animate: false, atEnd: true }); return; }
@@ -459,6 +477,8 @@ export function runSlideshow(presentation, start = 0, { onEnd, presenter = false
       return;
     }
     if (acts?.link) { follow(acts.link); return; }
+    const file = kiosk || !onObject ? null : elementAt(event.target, (x) => x.type === 'object' && x.src);
+    if (file) { askObject(file); return; }
     if (acts?.clickSound || kiosk) return;
     next(true);
   });

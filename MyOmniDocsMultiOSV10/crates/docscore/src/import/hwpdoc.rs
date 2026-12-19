@@ -130,6 +130,8 @@ pub struct ParaShape {
     pub latin_letters: bool,
     pub valign: u8,
     pub no_line_numbers: bool,
+    /// Its borders make one box with those of the paragraphs beside it that have the same.
+    pub joined: bool,
     /// Percent of a space that may go; all on one line.
     pub tight: u8,
     pub one_line: bool,
@@ -163,6 +165,7 @@ impl Default for ParaShape {
             one_line: false,
             valign: 0,
             no_line_numbers: false,
+            joined: false,
             tab: 0,
         }
     }
@@ -753,6 +756,7 @@ impl<'h> Mapper<'h> {
             if fill.borders {
                 let sides = fill.sides.iter().map(|s| if s == "none" { String::new() } else { s.clone() }).collect();
                 crate::fmtx::set_borders(&mut p, sides, ps.pad as f32 / UNIT_PT);
+                p.x.apart = !ps.joined;
             }
             if !fill.color.is_empty() && fill.color != "#ffffff" {
                 p.shading = fill.color.clone();
@@ -779,6 +783,11 @@ impl<'h> Mapper<'h> {
     /// The colour of a cell: white is one too (it covers what lies under the table).
     pub fn cell_color(&self, id: usize) -> String {
         self.h.fills.get(&id).map(|f| f.color.clone()).unwrap_or_default()
+    }
+
+    /// The space under a table's line where the file does not say it (letters of 10 pt).
+    pub fn usual_gap(&self, para_shape: usize) -> f32 {
+        self.line_height(&self.para_shape(para_shape)).map_or(0.0, |l| (l - 1.0) * 10.0)
     }
 
     /// What the paragraph of a table gives to it.

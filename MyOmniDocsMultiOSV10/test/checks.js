@@ -316,7 +316,7 @@ const checks = [
     await settle();
     const field = document.querySelector('#fb-line');
     expect(field && !field.disabled, 'no line spacing field in the format bar');
-    // No spacing of its own: 1.15 of Word's lines in the document's font (Malgun Gothic: 1.73 em).
+    // No spacing of its own: 1.15 of the DOCX layout's lines in the document's font (Malgun Gothic: 1.73 em).
     const cs = getComputedStyle(p);
     const unit = parseFloat(cs.getPropertyValue('--line'));
     const font = getComputedStyle(v.body).fontFamily.split(',')[0];
@@ -354,7 +354,7 @@ const checks = [
     a.view().layout();
     const cs = getComputedStyle(p);
     // All of it in Calibri: Calibri's line (1.22 em), not the document font's; Hangul in it falls
-    // back to an East Asian font's (1.3 em), as in Word.
+    // back to an East Asian font's (1.3 em), as in the DOCX layout.
     // Each run sets its own lines (--run-line), so a line is as tall as its tallest run.
     const unit = /[가-힣]/.test(p.textContent) ? 1.3 : 1.22;
     const tallest = Math.max(...[...p.querySelectorAll('[style*="--run-line"]')].map((el) => parseFloat(getComputedStyle(el).lineHeight)), parseFloat(cs.lineHeight));
@@ -366,7 +366,7 @@ const checks = [
     const a = app();
     const fmt = await mod('/src/editor/format.js');
     const v = a.view();
-    // A line in Arial and a line in Malgun Gothic in one paragraph: Word sets each line to its own
+    // A line in Arial and a line in Malgun Gothic in one paragraph: the DOCX layout sets each line to its own
     // font (1.15 em and 1.73 em), not both to the taller.
     const p = document.createElement('p');
     p.innerHTML = '<span style="font-family:Arial">Arial line</span><br><span style="font-family:\'Malgun Gothic\'">Malgun line</span>';
@@ -383,9 +383,9 @@ const checks = [
     one.remove();
     p.remove();
     v.layout();
-    // A font Word cannot find: Cambria's line, as Word sets it.
+    // A font the DOCX layout cannot find: Cambria's line, as the DOCX layout sets it.
     expect(fmt.wordLine('No Such Font Here') === fmt.MISSING_FONT_LINE, () => `missing font ${fmt.wordLine('No Such Font Here')}`);
-    // A font on this computer that the table lacks: measured as Word works it out.
+    // A font on this computer that the table lacks: measured as the DOCX layout works it out.
     for (const font of ['Leelawadee UI', 'Nirmala UI', 'Javanese Text']) {
       const m = fmt.measuredFont(font.toLowerCase());
       if (m) expect(m.line > 0.9 && m.line < 2.6 && fmt.wordLine(font) === m.line, () => `${font}: ${JSON.stringify(m)}`);
@@ -1665,7 +1665,7 @@ const commandChecks = [
       v.selectObject(img);
       await exec('cut');
       expect(!v.body.querySelector('img'), 'cut left the picture');
-      // Paste brings it back from the HTML (Word puts a picture next to its HTML: the HTML wins).
+      // Paste brings it back from the HTML (the DOCX layout puts a picture next to its HTML: the HTML wins).
       const restore = fakeClipboard('', item['text/html'], 'data:image/png;base64,AAAA');
       try { caretAt(v.body.querySelector('p'), -1); await exec('paste'); } finally { restore(); }
       await until(() => v.body.querySelector('img'), 3000, 'the pasted picture');
@@ -2052,7 +2052,7 @@ const commandChecks = [
     await menuPick(await tr('shape.ellipse'));
     const ellipse = v.body.querySelector('.shape[data-shape="ellipse"]');
     expect(ellipse, 'no ellipse');
-    // In front of the text, selected, its handles shown (as Word puts a new shape).
+    // In front of the text, selected, its handles shown (as the DOCX layout puts a new shape).
     expect(ellipse.dataset.wrap === 'front' && v.object === ellipse && !v.frame.hidden, () => `new shape: wrap ${ellipse.dataset.wrap}, selected ${v.object === ellipse}`);
     // A heart: its outline drawn all the way round behind its text (not a box, not clipped), in
     // the theme's colours with a line that reads on the paper.

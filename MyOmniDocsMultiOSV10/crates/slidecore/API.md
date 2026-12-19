@@ -66,7 +66,7 @@ theme slot too in `"scheme": "accent1"` so a theme change can recolour). Picture
   "media": { "kind": "video|audio", "mime", "autoplay": false, "loop": false, "poster"?: "data:image/…", "trimStart"?: s, "trimEnd"?: s, "duration"?: s, "captions"?: [{ "label", "lang", "vtt" }] },  // media: `src` = the clip's data URL
   "math": { "latex", "mathml", "size": 28, "color"? },                             // math: an equation
   "zoom": "<slide id>",                                                             // zoom: a picture of that slide, a jump in the show
-  "anim": [{ "kind": "entrance|emphasis|exit|path", "effect": "appear|fade|fly|wipe|zoom|float|split|bounce|spin|pulse|grow|path", "dir": "l|r|u|d", "trigger": "click|with|after", "delay": 0, "duration": 0.5, "byParagraph": false, "path"?: "M0 0 L240 0" }]
+  "anim": [{ "kind": "entrance|emphasis|exit|path", "effect": "appear|fade|fly|wipe|zoom|float|split|bounce|spin|pulse|grow|path", "dir": "l|r|u|d", "trigger": "click|with|after", "delay": 0, "duration": 0.5, "byParagraph": false, "byLevel"?: 1 (a deeper paragraph comes with the one before it), "paras"?: [first, last] (only these paragraphs), "path"?: "M0 0 L240 0" }]
 }
 ```
 
@@ -84,7 +84,7 @@ JSON carries its final position and every run its final font/size/colour (missin
 |---|---|---|
 | `slide.new` | `{ lang, theme?, size?: "16:9"\|"4:3"\|"16:10"\|"a4" }` | `Pres` with one title slide |
 | `slide.import` | `{ name, data }` | `Pres` (pptx, pptm, ppsx, ppsm, potx, potm, odp, otp, fodp, ppt, pps, pot) |
-| `slide.export` | `{ pres, format }` | base64: `pptx`, `potx`, `ppsx`, `odp`, `otp`, `fodp`, `ppt`, `pps`, `pot`, `json` |
+| `slide.export` | `{ pres, format, pictures? }` (`pictures`: element id → PNG data URL, what the legacy format cannot hold) | base64: `pptx`, `potx`, `ppsx`, `odp`, `otp`, `fodp`, `ppt`, `pps`, `pot`, `json` |
 | `slide.themes` | `{ lang }` | `[{ id, name, colors, fonts, background }]` — at least 16 built-in themes (light and dark) |
 | `slide.applyTheme` | `{ pres, theme }` | `Pres` recoloured: elements whose colours came from the theme (`scheme`) follow the new theme |
 | `slide.effects` | `{}` | every transition, entrance, exit, emphasis and motion path with its groups and options, and `patterns` |
@@ -95,6 +95,7 @@ JSON carries its final position and every run its final font/size/colour (missin
 | `slide.addSlide` | `{ pres, at, layout, lang }` | `Pres` with a new slide built from the layout |
 | `slide.templates` | `{ lang }` | `[{ id, name, category, theme }]` — at least 16 starting decks (business plan, report, lecture, portfolio, pitch, timeline, …) |
 | `slide.template` | `{ id, lang }` | `Pres` (each template 4–8 slides, with real sample content in Korean or English) |
+| `slide.cutout` | `{ w, h, rgba, guess, marks }` (base64; `guess` and `marks` one byte per pixel) | base64: the mask, 255 = keep |
 | `slide.outline` | `{ pres }` | `[{ slide, title, body: [string] }]` |
 | `slide.fromOutline` | `{ text, lang, theme? }` | `Pres` (one slide per top-level line, indented lines become bullets: "outline → slides") |
 | `slide.shapes` | `{}` | `[{ id, group, path }]` — every preset name the core supports with an SVG path for a 100 × 100 box (`path` uses `adj` defaults). The page draws shapes with these, so the screen equals the file |
@@ -166,6 +167,7 @@ Everything above is implemented; these are the details and the additions the pag
 - `.ppt` (binary) import: slides, slide size, text with paragraphs/levels/bullets/alignment/bold/italic/underline/size/colour/font, placeholders
   (title/subtitle/body), basic preset shapes with fill/line/rotation/flips/arrowheads, groups, PNG/JPEG pictures with crop, speaker notes.
   Metafile pictures, tables, charts and master decorations of foreign files are not read; our own files come back whole (see *Keeping everything*).
+- `.ppt` covers the 97–2003 format; a file of the 1995 format is read too (text, boxes, lines, pictures), older ones are refused.
 - `.fodp` (flat ODF) and `.json` (the model itself) are accepted by `slide.import`; `pptm` is read like pptx and exported as pptx.
 - `.ppt` (binary) export (`ppt_write.rs`): a compound file with its document, current-user and pictures streams: slides, the master's
   drawing, text with formatting, preset shapes, lines, groups, pictures, tables and diagrams as groups of shapes, notes, hidden slides, hyperlinks

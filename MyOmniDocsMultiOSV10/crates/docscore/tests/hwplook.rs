@@ -229,7 +229,7 @@ fn lines_by_the_letters_and_empty_lines_survive() {
     let out = docscore::editor::from_editor(doc.clone(), &typed);
     let Inline::Text(run) = &find(&out, "typed").inlines[0] else { panic!() };
     assert_eq!((run.marks.size, find(&out, "typed").x.mark_size), (3.0, 0.0));
-    // In Word's way: the nearest multiple of the font's line, and the paragraph mark's size.
+    // In the DOCX layout's way: the nearest multiple of the font's line, and the paragraph mark's size.
     let word = docscore::import("a.docx", &docscore::export(&doc, "docx").unwrap()).unwrap();
     let s = word.styles.iter().find(|s| s.id == "p").unwrap();
     assert_eq!((s.line_height, s.line_rule.as_str()), (Some((1.6 / docscore::util::word_line(&doc.look.font) * 100.0).round() / 100.0), ""));

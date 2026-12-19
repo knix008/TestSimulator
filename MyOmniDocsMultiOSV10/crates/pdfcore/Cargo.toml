@@ -27,9 +27,9 @@ rc2 = { version = "0.8", default-features = false }
 jpeg-encoder = "0.6"
 # Searching with a pattern.
 regex-lite = "0.1"
-# Elliptic-curve certificates (common for certification authorities): verification only.
-p256 = { version = "0.13", default-features = false, features = ["ecdsa"] }
-p384 = { version = "0.13", default-features = false, features = ["ecdsa"] }
+# Elliptic-curve certificates: signatures, and files protected for their holders.
+p256 = { version = "0.13", default-features = false, features = ["ecdsa", "ecdh"] }
+p384 = { version = "0.13", default-features = false, features = ["ecdsa", "ecdh"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 getrandom = "0.3"

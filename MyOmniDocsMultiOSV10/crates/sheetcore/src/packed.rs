@@ -159,7 +159,7 @@ mod tests {
         call("sheet.apply", json!({ "id": id, "ops": [
             { "op": "setMany", "sheet": 0, "r": 0, "c": 0, "rows": [["1", "2.50", "text", "=A1+1", "a\tb", "two\nlines"], ["", "", "", "", "", ""], ["2026-01-02", "10%", "TRUE", "=1/0", "'007", "=\"x\"&A1"], ["가나다", "=SEQUENCE(3)", "", "1e300", "-0.1", "0.1"]] },
             { "op": "style", "sheet": 0, "ranges": ["A2:C2"], "patch": { "bold": true } },
-            { "op": "note", "sheet": 0, "r": 0, "c": 2, "note": { "author": "a", "text": "n" } },
+            { "op": "comment", "sheet": 0, "r": 0, "c": 2, "note": { "author": "a", "text": "n" } },
         ] }));
         let full = call("sheet.snapshot", json!({ "id": id }));
         let small = call("sheet.snapshot", json!({ "id": id, "packed": true }));

@@ -43,7 +43,7 @@ Coordinates sent to the page are **points with the origin at the page's top-left
 | `pdf.fontStatus` | `{ text }` | `{ available }` — whether some font (added, from the host, or the computer's own on the desktop) has every character of `text` |
 | `pdf.archiveCheck` | `{ id, converted?: false, level?: "2b" }` | `[{ code, detail, count }]` — what breaks the rules of the level that the core can check (empty when nothing does); `converted` checks the document as `pdf.save` with `pdfa` would write it. Codes: `metadata`, `infoMismatch`, `outputIntent`, `fontNotEmbedded`, `javascript`, `forbiddenAction`, `embeddedFiles`, `optionalContent`, `externalStream`, `lzw`, `postscript`, `interpolate`, `alternates`, `transfer`, `blendMode`, `annotationFlags`, `annotationAppearance`, `deviceCmyk`. |
 | `pdf.certInfo` | `{ p12, password }` | `CertInfo` — `Err("password")` when the password is wrong. Reads PKCS #12 files from other programs too (3DES / RC2 / AES encryption, RSA keys). |
-| `pdf.sign` | `{ id, p12, password, field? \| page + rect, reason?, location?, contact?, image?, showText?: true, time?, tzOffset?, seed?, embedChain?: true, timestampUrl? }` | `Doc` — signs as an incremental update (the old file stays a prefix of the new one): a detached CMS signature (SHA-256 with RSA, signing-certificate attribute) in a `/Sig` dictionary with `/ByteRange`, `/SubFilter /ETSI.CAdES.detached`. Signs an empty signature field by name, or makes a new one at `rect` on `page`. The visible appearance shows "Digitally signed by …", the date (in `tzOffset` minutes east of UTC), reason and location, beside `image` (PNG, e.g. a drawn signature) when given. `embedChain` writes the certificate chain to the document security store (`/DSS /Certs`) for long-term checking. `timestampAsk: true` signs nothing and returns `{ timestampRequest }` (base64) for hosts that fetch themselves (the web build): sign again with the same arguments, the same `time` and `seed`, and the server's answer in `timestampReply`. `timestampUrl` asks that RFC 3161 time-stamp authority (through the host's time-stamp client — the desktop app; elsewhere `Err("time stamps need the desktop app")`) for a token over the signature value and puts it in the signature as an unsigned attribute. |
+| `pdf.sign` | `{ id, p12, password, field? \| page + rect, reason?, location?, contact?, image?, showText?: true, time?, tzOffset?, seed?, embedChain?: true, timestampUrl? }` | `Doc` — signs as an incremental update (the old file stays a prefix of the new one): a detached CMS signature (SHA-256 with RSA or ECDSA, by the key; signing-certificate attribute) in a `/Sig` dictionary with `/ByteRange`, `/SubFilter /ETSI.CAdES.detached`. Signs an empty signature field by name, or makes a new one at `rect` on `page`. The visible appearance shows "Digitally signed by …", the date (in `tzOffset` minutes east of UTC), reason and location, beside `image` (PNG, e.g. a drawn signature) when given. `embedChain` writes the certificate chain to the document security store (`/DSS /Certs`) for long-term checking. `timestampAsk: true` signs nothing and returns `{ timestampRequest }` (base64) for hosts that fetch themselves (the web build): sign again with the same arguments, the same `time` and `seed`, and the server's answer in `timestampReply`. `timestampUrl` asks that RFC 3161 time-stamp authority (through the host's time-stamp client — the desktop app; elsewhere `Err("time stamps need the desktop app")`) for a token over the signature value and puts it in the signature as an unsigned attribute. |
 | `pdf.signatures` | `{ id, trusted?: [base64 DER], network?, time?, seed? }` | `[Signature]` — every signature checked; certificates in `trusted`, and the host's system roots (desktop), are trust anchors. With `network`, `revocation.needs` names what the host should fetch (see *Revocation*); `seed` feeds the nonces |
 | `pdf.revocationAdd` | `{ kind, url, about, request?, data? \| error?, time }` | `null` — a fetched answer (base64), or why there is none; remembered for the session until it runs out |
 | `pdf.revocationClear` | `{}` | `null` — forgets every fetched answer |
@@ -52,6 +52,7 @@ Coordinates sent to the page are **points with the origin at the page's top-left
 | `pdf.crlCreate` | `{ p12, password, time?, next?, revoked?, number?, badSignature? }` | base64 revocation list signed by the authority in `p12` (for the tests) |
 | `pdf.ocr` | `{ id, page, force?, dpi?: 300, lang?: "auto" \| "hanja" \| "ko" \| "en" }` | `{ skipped, words: [{ text, x, y, w, h, baseline, size }] }` (view space). A page that already has text is skipped unless `force`. Latin letters, digits and punctuation, and Korean (the 2,350 Hangul syllables of KS X 1001 and, with `hanja` and `auto`, its 4,622 Hanja; `ko` is Hangul only), with a model in the crate: no font is needed. `auto` reads each line both ways and keeps the Korean reading when it matches well. Put the words into the file with the `textLayer` op. |
 | `pdf.compare` | `{ id, data, password? }` | `{ same, words, otherWords, pages, otherPages, changes: [{ kind: "added" \| "removed" \| "changed", page, rects, text, otherPage, otherRects, otherText }] }` — a word-by-word comparison of the two texts (page and rects of both sides) |
+| `pdf.compareLook` | `{ id, other, page, scale?, tolerance? }` | `{ rects, share, sizes? }` — page `page` of two open documents drawn and compared: the boxes that look different and how much of the page that is (%) |
 | `pdf.tables` | `{ id }` | `[{ page, rows: [[cell]] }]` — each page's text in rows and columns (cells split where the gap is wider than about a letter; columns by their left edges) |
 
 The router (omnicore) adds three methods that need a second core:
@@ -75,25 +76,34 @@ The router (omnicore) adds three methods that need a second core:
 | `pdf.dataExport` | `{ id, what: "fields" \| "notes", format: "fdf" \| "xfdf" \| "json" \| "csv" \| "txt", pages?, ids? }` | base64 file |
 | `pdf.dataRead`, `pdf.dataCollect` | `{ id, data, row? }`, `{ files: [{ name, data }] }` | what a data file holds for this document; a table of many filled forms `{ csv, rows, fields }` |
 | `pdf.detectFields` | `{ id, pages? }` | places that look like fields, each usable as an `addField` op |
-| `pdf.paragraphs` | `{ id, page }` | `[{ rect, lines, baseline, pitch, align, indent, runs }]` for `setText` |
+| `pdf.paragraphs` | `{ id, page }` | `[{ rect, lines, baseline, pitch, align, indent, col: [x0, x1], cell, runs }]` for `setText` (`cell`: in a table; each run has its `spacing` between letters) |
+| `pdf.shapes` | `{ id, page, at?: [x, y], near?, rect?, keys?, back? }` | `[{ key, rect, kind: area\|line\|blend, fill, stroke, width }]` — the drawings of the page's content, the topmost first: at a point, in a box, or by key |
 | `pdf.pictures`, `pdf.picture` | `{ id, pages? }`, `{ id, page, name }` | the pictures of pages; one as a file `{ data, kind }` |
 | `pdf.recipients` | `{ data, password? }` | `[{ certificate, info, usable }]`: certificates a file can be protected for |
 | `pdf.tags`, `pdf.accessCheck` | `{ id }` | `{ tags: [{ id, type, page, text, alt, lang, children }] \| null, lang }`; `[{ code, ok, count, pages }]` |
+| `pdf.accessScan` | `{ id, pages }` | those of the pages that are only pictures: the slow part of the check, to be given to `pdf.accessCheck` as `scans` (which looks itself when it is missing) |
+| `pdf.tagStart`, `pdf.tagStep`, `pdf.tagDrop` | `{ id }`, `{ job, count }`, `{ job }` | tagging a few pages at a time: `{ job, done, total }`, `{ done, total, ready }`; then `fixAccess` or `autoTag` with `job` (the first operation of the edit; refused when the document changed meanwhile). One job at a time |
+| `pdf.media` | `{ id }` | `[{ index, page, annot, rect, kind: sound\|film\|model, name, mime, size, outside? }]`: sound, movie, screen, rich media and 3D annotations |
+| `pdf.mediaFile` | `{ id, index }` | `{ name, mime, data }` (sound streams as WAV); refused for files outside the document |
 | `pdf.sizes` | `{ id }` | bytes `{ total, pictures, fonts, content, forms, attached, rest, pictureCount }` |
 | `pdf.artifacts`, `pdf.sanitizeScan` | `{ id }` | how many pages carry watermarks, backgrounds, headers and footers; what the file carries besides its pages |
 | `pdf.impose` | `{ id, mode: "nup" \| "booklet" \| "poster", … }` | base64 of a new file |
 | `pdf.splitPlan` | `{ id, by: "pages" \| "size" \| "outline", every?, bytes?, level? }` | `[{ from, to, name }]` |
-| `pdf.toHtml`, `pdf.pieces` | `{ id, pages?, pictures?, heads?, breaks? }` | the pages as one HTML page; as paragraphs, tables and pictures with their places |
+| `pdf.toHtml`, `pdf.pieces` | `{ id, pages?, pictures?, heads?, breaks?, nested? }` | the pages as one HTML page; as paragraphs, tables and pictures with their places (`nested`: a table in a cell comes as `tables` of that cell, `above` telling how many of its paragraphs stand before it; otherwise it follows the outer one) |
 | `pdf.fontsWanted` | `{}` | `{ text }`: characters drawn lately that no font had |
 
 `pdf.open` also takes `certificate: { p12, password }` (`Err("certificate")` when one is needed); `pdf.save` takes
-`protect: { recipients: [{ certificates: [base64 DER], permissions? }] }` (AES-256, RSA certificates) and `pdfa` as a level:
+`protect: { recipients: [{ certificates: [base64 DER], permissions? }] }` (AES-256; certificates with RSA keys, or P-256 / P-384 by key agreement) and `pdfa` as a level:
 `"2b"` (also `true`), `"2u"`, `"3b"`, `"3u"`, and with tags in the document `"2a"`, `"3a"` and `"ua"` (accessible file).
 
 ### More operations
 
 ```text
-setText      { page, rect, runs | text, align?, pitch?, indent?, baseline?, erase? }   (adds text, or sets a paragraph anew in its box)
+setText      { page, rect, runs | text, align?, pitch?, indent?, baseline?, erase?, flow? }   (adds text, or sets a paragraph anew in its box)
+             (a run may have `spacing`; `flow: { last, col }`, the baseline of its last line before and its column, moves what is below along; the reply's `notes`
+              then hold `{ op: "flow", moved, over }`, `over` the points the column is longer than its room)
+editShapes   { page, keys, from?, rect?, angle?, fill?, stroke?, width?, remove? }   (drawings from `pdf.shapes`: moved and sized from the box `from` to `rect`, turned,
+             recoloured ("none" takes a color away) or removed; new keys in the reply's `notes`)
 autoLinks    { pages? }                    flattenAnnots { pages?, ids? }
 setOutline   { items }                     setLabels { ranges }          setView { layout?, mode?, page?, zoom?, showTitle?, … }
 attachFile   { name, data, description?, annot? }                        removeAttachment { index }
@@ -257,8 +267,9 @@ Editing a signed file (`pdf.edit`) appends an incremental update, so earlier sig
   replaced by metric-matched fonts of the computer (desktop) — in a browser with no fonts added they stay unembedded.
 - Fonts that are not embedded are replaced by fonts of the computer or added ones; without any, `pdf.fontsWanted` names the missing characters.
 - A page whose drawing cannot be taken apart under a redacted area becomes a picture of itself without that area.
-- Protection for certificates needs RSA keys.
+- Protection for certificates needs RSA keys or elliptic-curve keys on P-256 or P-384 (not P-521, Curve25519).
 - `autoTag` reads structure from the look of the pages; texts for pictures have to be written by a person.
+- XFDF carries the look of stamps (`<appearance>`); looks over 24 MB as XML are left out. Sounds and films are handed out as they are, never converted; 3D models are not drawn (their poster is).
 - Saved files are rewritten in full (classic cross-reference table, or object streams with `compact`), except signed files, which get incremental updates;
   object numbers are kept.
 - Encryption is read (RC4 40/128, AES-128, AES-256) and written (AES-128 and AES-256).

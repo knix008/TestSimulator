@@ -210,7 +210,7 @@ fn html_round_trip() {
 
 #[test]
 fn table_sizes_survive_the_editor() {
-    // Column widths and row heights dragged with the mouse go through the editor HTML and Word.
+    // Column widths and row heights dragged with the mouse go through the editor HTML and the DOCX layout.
     let html = r#"<table><colgroup><col style="width:120pt"><col style="width:60pt"></colgroup><tr style="height:40pt"><td>a</td><td>b</td></tr><tr><td>c</td><td>d</td></tr></table>"#;
     let doc = docscore::from_html(html);
     let t = first_table(&doc);
@@ -286,7 +286,7 @@ fn equations_survive_the_editor_and_word() {
     std::io::Read::read_to_string(&mut archive.by_name("word/document.xml").unwrap(), &mut xml).unwrap();
     assert!(xml.contains("<m:f>") && xml.contains("<m:rad>") && xml.contains("<m:nary>") && xml.contains("<m:m>"), "no OMML structures");
     assert_eq!(equations(&import("a.docx", &bytes).unwrap()), texes, "docx");
-    // (An equation made in Word, with no TeX alongside, is read from its OMML: math.rs's own tests.)
+    // (An equation made in the DOCX layout, with no TeX alongside, is read from its OMML: math.rs's own tests.)
     let html = String::from_utf8(export(&doc, "html").unwrap()).unwrap();
     assert_eq!(equations(&docscore::from_html(&html)), texes, "html");
 }
@@ -340,7 +340,7 @@ fn odd_and_even_headers_survive_the_editor_and_word() {
     check(&docscore::editor::from_editor(doc.clone(), &parts), "editor");
     let bytes = export(&doc, "docx").unwrap();
     check(&import("a.docx", &bytes).unwrap(), "docx");
-    // The settings in the order Word's schema asks for.
+    // The settings in the order the DOCX layout's schema asks for.
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
     let mut settings = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("word/settings.xml").unwrap(), &mut settings).unwrap();
@@ -421,7 +421,7 @@ fn changed_styles_survive_word_and_html() {
     assert_eq!((got.size, got.color.to_lowercase(), got.italic, got.align.as_str(), got.space_before), (24.0, "#c00000".to_string(), Some(true), "center", Some(6.0)), "h1: {got:?}");
     let got = find("p");
     assert_eq!((got.font.as_str(), got.bold, got.line_height), ("Georgia", Some(true), Some(1.5)), "normal: {got:?}");
-    // Word's schema order inside the changed style.
+    // The DOCX layout's schema order inside the changed style.
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(&bytes)).unwrap();
     let mut styles = String::new();
     std::io::Read::read_to_string(&mut archive.by_name("word/styles.xml").unwrap(), &mut styles).unwrap();
@@ -700,7 +700,7 @@ fn floating_equations_survive_word() {
             assert_eq!(import(&format!("b.{format}"), &export(&back, format).unwrap()).unwrap().blocks[0], back.blocks[0], "{format} {wrap}: not stable");
         }
     }
-    // A display equation from Word itself (no MyOmniDocs comment) is read as an equation on its own lines.
+    // A display equation from the DOCX layout itself (no MyOmniDocs comment) is read as an equation on its own lines.
     let mut doc = Document::default();
     doc.blocks.push(Block::Paragraph(Paragraph { inlines: vec![Inline::Equation { tex: "x".into(), place: Place::new("topBottom", "center", 0.0, 0.0, 0.0) }], ..Default::default() }));
     let xml = String::from_utf8(docscore::util::ZipIn::open(&export(&doc, "docx").unwrap()).unwrap().bytes("word/document.xml").unwrap()).unwrap();
@@ -788,9 +788,9 @@ fn odt_keeps_shapes_pictures_and_tables_placed() {
     // Saved again, the same.
     assert_eq!(import("b.odt", &export(&back, "odt").unwrap()).unwrap().blocks, back.blocks);
 
-    // What LibreOffice and Word need to show it as MyOmniDocs does (each was seen to go wrong without it).
+    // What other office suites need to show it as MyOmniDocs does (each was seen to go wrong without it).
     let content = docscore::util::ZipIn::open(&bytes).unwrap().text("content.xml").unwrap();
-    // A text frame (a text box, a table the text goes around) is a Frame: without it LibreOffice reads a
+    // A text frame (a text box, a table the text goes around) is a Frame: without it the ODF suite reads a
     // drawing and drops the table in it; a picture is a Graphics.
     for name in ["Text box", "Table frame"] {
         let at = content.find(&format!(r#"draw:name="{name}"#)).unwrap_or_else(|| panic!("no {name}"));
@@ -798,11 +798,11 @@ fn odt_keeps_shapes_pictures_and_tables_placed() {
         assert!(content.contains(&format!(r#"style:name="{style}" style:family="graphic" style:parent-style-name="Frame""#)), "{name}: not a frame");
     }
     assert!(content.contains(r#"style:parent-style-name="Graphics""#));
-    // A drawn shape keeps its size (LibreOffice shrinks it to its text) and carries its outline (Word
+    // A drawn shape keeps its size (the ODF suite shrinks it to its text) and carries its outline (the DOCX layout
     // reading OpenDocument draws a preset only from its outline).
     assert!(content.contains(r#"draw:auto-grow-height="false" draw:auto-grow-width="false""#));
     assert!(content.contains(r#"draw:type="star5""#) && content.contains("draw:enhanced-path=\"M 10797 0"), "no star outline");
-    // Text in a table cell: no space after (as in a Word table).
+    // Text in a table cell: no space after (as in a DOCX table).
     assert!(content.contains(r#"style:parent-style-name="Table_20_Contents""#) || content.contains(r#"<text:p text:style-name="Table_20_Contents">"#), "cells without the table text style");
 }
 
@@ -821,12 +821,12 @@ fn odt_equations_are_laid_out_as_word_does() {
     let frame = &content[content.find(r#"draw:name="Equation 1"#).unwrap()..];
     let frame = &frame[..frame.find('>').unwrap()];
     assert!(!frame.contains("svg:width") && !frame.contains("svg:height"), "{frame}");
-    // Alone on its line, as Word makes a display equation: a paragraph of its own, aligned, with no
+    // Alone on its line, as the DOCX layout makes a display equation: a paragraph of its own, aligned, with no
     // space around it; its name says the text before and after it is the same paragraph.
     assert!(frame.contains(r#"draw:name="Equation 1 (display, text before and after)""#) && frame.contains(r#"text:anchor-type="as-char""#), "{frame}");
     assert!(content.contains(r#"fo:text-align="center" fo:margin-top="0pt" fo:margin-bottom="0pt""#), "{content}");
     assert!(content.contains("before</text:p><text:p") && content.contains("</draw:frame></text:p><text:p"), "{content}");
-    // Set in Cambria Math at the size of the text, as Word sets equations.
+    // Set in Cambria Math at the size of the text, as the DOCX layout sets equations.
     let math = zip.text("Object 1/content.xml").unwrap();
     assert!(math.contains(r#"<mstyle mathsize="11pt" fontfamily="Cambria Math">"#), "{math}");
     assert!(content.contains(r#"style:parent-style-name="Formula""#));
@@ -898,10 +898,10 @@ fn odt_equations_float_in_frames_and_keep_their_tex() {
     let bytes = export(&doc, "odt").unwrap();
     let mut zip = docscore::util::ZipIn::open(&bytes).unwrap();
     let content = zip.text("content.xml").unwrap();
-    // As Word has it: a text frame of its own, the formula in its line.
+    // As the DOCX layout has it: a text frame of its own, the formula in its line.
     assert!(content.contains(r#"<draw:frame draw:name="Equation box 1""#) && content.contains(r#"<draw:text-box fo:min-height="1pt" fo:min-width="1pt">"#), "{content}");
     assert_eq!(content.matches(r#"text:anchor-type="as-char""#).count(), 3, "{content}");
-    // LibreOffice takes formula fonts only from the formula's settings, with the ooo namespace declared.
+    // The ODF suite takes formula fonts only from the formula's settings, with the ooo namespace declared.
     let settings = zip.text("Object 1/settings.xml").unwrap();
     assert!(settings.contains(r#"xmlns:ooo="http://openoffice.org/2004/office""#) && settings.contains(r#"config:name="FontNameVariables" config:type="string">Cambria Math"#) && settings.contains(r#"config:name="BaseFontHeight" config:type="short">11"#), "{settings}");
     assert!(zip.text("META-INF/manifest.xml").unwrap().contains(r#"manifest:full-path="Object 1/settings.xml""#));
@@ -943,7 +943,7 @@ fn odt_keeps_objects_in_order_names_and_widths() {
     let bytes = export(&doc, "odt").unwrap();
     let content = docscore::util::ZipIn::open(&bytes).unwrap().text("content.xml").unwrap();
     // Anchored at their place in the text; a cloud's outline written out; no distance on the column
-    // edge's side; both margins given (LibreOffice otherwise takes the other one from the default style).
+    // edge's side; both margins given (the ODF suite otherwise takes the other one from the default style).
     assert!(!content.contains(r#"text:anchor-type="paragraph""#), "{content}");
     assert!(content.contains(r#"draw:type="cloud" draw:enhanced-path="M "#), "{content}");
     assert!(content.contains(r#"fo:margin-left="0pt" fo:margin-right="6pt""#), "{content}");
@@ -963,10 +963,10 @@ fn odt_keeps_objects_in_order_names_and_widths() {
 }
 
 #[test]
-fn shapes_keep_whole_words_in_word_and_libreoffice() {
+fn shapes_keep_whole_words_in_other_suites() {
     // Word clips a shape's text to the preset's text area and breaks words at its own margins
     // ("diam", "hexago"): the narrow ones go as their own outline, the text without margins.
-    // LibreOffice runs a long text out of a shape on one line unless told to wrap it.
+    // The ODF suite runs a long text out of a shape on one line unless told to wrap it.
     let kinds = ["star", "arrow", "hexagon", "heart", "cloud", "callout", "diamond", "triangle", "roundrect", "rect", "ellipse"];
     let shapes: Vec<Inline> = kinds
         .iter()
@@ -986,7 +986,7 @@ fn shapes_keep_whole_words_in_word_and_libreoffice() {
     assert!(xml.contains(r#"<w:spacing w:before="0" w:after="0" w:line="240" w:lineRule="auto"/><w:jc w:val="center"/>"#));
     let back = import("a.docx", &bytes).unwrap();
     assert_eq!(back.blocks, doc.blocks);
-    // Lines 1.15 apart in Word too, as in the editor and the OpenDocument file.
+    // Lines 1.15 apart in the DOCX layout too, as in the editor and the OpenDocument file.
     let styles = String::from_utf8(docscore::util::ZipIn::open(&bytes).unwrap().bytes("word/styles.xml").unwrap()).unwrap();
     assert!(styles.contains(r#"<w:pPrDefault><w:pPr><w:spacing w:after="160" w:line="276" w:lineRule="auto"/>"#));
 
@@ -998,7 +998,7 @@ fn shapes_keep_whole_words_in_word_and_libreoffice() {
     assert_eq!(content.matches(r#"draw:auto-grow-width="false" fo:wrap-option="wrap" fo:padding-top="0pt" fo:padding-bottom="0pt" fo:padding-left="0pt" fo:padding-right="0pt""#).count(), shape_styles, "every drawn shape wraps its text");
     assert!(content.contains(r#"draw:type="diamond""#) && !content.contains("5400 5400 16200 16200"), "the diamond's text area is its full width");
     assert!(content.contains(r#"fo:padding-left="3pt" fo:padding-right="3pt" fo:padding-top="0pt" fo:padding-bottom="0pt""#), "a text box's two lines fit");
-    // Word's line heights and today's object positions in LibreOffice.
+    // The DOCX layout's line heights and today's object positions in the ODF suite.
     let settings = String::from_utf8(zip.bytes("settings.xml").unwrap()).unwrap();
     assert!(settings.contains(r#"config:name="MsWordCompGridMetrics" config:type="boolean">true<"#));
     assert!(settings.contains(r#"config:name="UseFormerObjectPositioning" config:type="boolean">false<"#));
@@ -1009,7 +1009,7 @@ fn shapes_keep_whole_words_in_word_and_libreoffice() {
 #[test]
 fn every_shape_kind_survives_word_and_opendocument_files() {
     // The shapes MyOmniDocs draws its own way go as their own outline, named so they come back as
-    // themselves, in a Word file and an OpenDocument file alike (placed in front of the text too).
+    // themselves, in a DOCX file and an OpenDocument file alike (placed in front of the text too).
     let shapes: Vec<Inline> = docscore::shapes::PRESETS
         .iter()
         .enumerate()
@@ -1037,7 +1037,7 @@ fn every_shape_kind_survives_word_and_opendocument_files() {
 
 #[test]
 fn html_lines_are_as_tall_as_words_in_their_fonts() {
-    // The editor and the web page set a line as Word does: line spacing × the font's single line.
+    // The editor and the web page set a line as the DOCX layout does: line spacing × the font's single line.
     let run = |text: &str, font: &str| Inline::Text(TextRun { text: text.into(), marks: Marks { font: font.into(), ..Default::default() }, ..Default::default() });
     let para = |inlines: Vec<Inline>, line_height: Option<f32>| Block::Paragraph(Paragraph { style: "p".into(), inlines, line_height, ..Default::default() });
     let doc = Document {
@@ -1055,7 +1055,7 @@ fn html_lines_are_as_tall_as_words_in_their_fonts() {
     assert!(html.contains("body { --font-line: 1.73; }"), "the default font, Malgun Gothic");
     assert!(html.contains("--lines:1.5;line-height:calc(1.5 * var(--line, 1.15));"), "a paragraph's own spacing, also for its runs");
     // Each run in a font of its own has that font's line, so each line is as tall as its tallest
-    // font (Word sets each line); the paragraph's own line is its lowest font's, in that font.
+    // font (the DOCX layout sets each line); the paragraph's own line is its lowest font's, in that font.
     assert!(html.contains("[style*=\"--run-line\"] { line-height: var(--em, calc(var(--lines, 1.15) * var(--run-line))); }"));
     assert!(html.contains("--text-line:1.22;--text-font:'Calibri';"), "a paragraph all in Calibri has its lines in it");
     assert!(html.contains("font-family:'Calibri';--run-line:1.22;"), "a run in Calibri");

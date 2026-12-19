@@ -2,6 +2,7 @@
 // what is hidden in it, and taking slides over from another version.
 import { slideHtml, plainText } from './render.js';
 import { PROPS, accessIssues, contrast, hiddenThings, inkOf, isHex, slideChanges, solidOf } from './reviewcheck.js';
+import { partChanges, takeParts } from './mergeparts.js';
 import { newId, walk } from './slideeditor.js';
 import { section, actions, empty } from '../office/panel.js';
 import { bodyDialog, formRow, formRows, opt, SLIDE_EXT } from '../office/common.js';
@@ -155,19 +156,37 @@ export function reviewPart(app, { ed, has, C, panelState }) {
     // Both written and read the same way: only what differs in them shows, not how a file says it.
     const plain = async (pres) => app.core('slide.import', { name: 'a.pptx', data: await app.core('slide.export', { pres, format: 'pptx' }) });
     if (e.editing) e.finishEditing();
-    const list = slideChanges(await plain(e.pres), await plain(other));
+    const [own, their] = [await plain(e.pres), await plain(other)];
+    const list = slideChanges(own, their);
+    // Object by object, where writing and reading left the objects as they were in both versions.
+    for (const c of list) {
+      const whole = c.kind === 'changed' && own.slides[c.mine].elements.length === e.pres.slides[c.mine].elements.length && their.slides[c.theirs].elements.length === other.slides[c.theirs].elements.length;
+      c.parts = whole ? partChanges(own.slides[c.mine], their.slides[c.theirs]) : [];
+    }
+    const label = (x) => (x ? x.name || plainText(x.text).trim().slice(0, 24) || t(`slide.type.${x.type}`, null, x.type) : t('slide.merge.slide'));
+    const partsHtml = (c, i) => (c.parts.length ? `<div class="merge-parts">${[...new Set(c.parts.map((p) => p.key.split(':')[0]))].map((of) => { const its = c.parts.filter((p) => p.key.split(':')[0] === of); return `<b title="${escapeHtml(label(its[0].el))}">${escapeHtml(label(its[0].el))}</b><span>${its.map((p) => `<label><input type="checkbox" data-part="${i}|${escapeHtml(p.key)}" checked/>${escapeHtml(t(`slide.merge.part.${p.part}`))}</label>`).join('')}</span>`; }).join('')}</div>` : '');
     if (!list.length) { app.notify('info', t('slide.mergeSame')); return; }
     const pic = (pres, i) => (i === null ? '<span class="merge-none">—</span>' : `<span class="reuse-box">${slideHtml(pres, pres.slides[i], 200, { number: i + 1 })}</span>`);
     const v = given(arg)?.take ?? await bodyDialog({
       title: t('slide.merge'), glyph: 'slMerge', width: 660,
-      body: `<p class="dialog-note">${escapeHtml(t('slide.mergeHelp', { name: file.name }))}</p><div class="merge-list"><b>${escapeHtml(t('slide.merge.what'))}</b><b>${escapeHtml(t('slide.merge.mine'))}</b><b>${escapeHtml(t('slide.merge.theirs'))}</b>${list.map((c, i) => `<label class="merge-take"><input type="checkbox" data-take="${i}" ${c.kind === 'removed' ? '' : 'checked'}/><span>${escapeHtml(t('slide.ex.slideN', { n: (c.mine ?? c.theirs) + 1 }))}<br/>${escapeHtml(t(`slide.merge.${c.kind}`))}</span></label>${pic(e.pres, c.mine)}${pic(other, c.theirs)}`).join('')}</div>`,
+      body: `<p class="dialog-note">${escapeHtml(t('slide.mergeHelp', { name: file.name }))}</p><div class="merge-list"><b>${escapeHtml(t('slide.merge.what'))}</b><b>${escapeHtml(t('slide.merge.mine'))}</b><b>${escapeHtml(t('slide.merge.theirs'))}</b>${list.map((c, i) => `<label class="merge-take"><input type="checkbox" data-take="${i}" ${c.kind === 'removed' ? '' : 'checked'}/><span>${escapeHtml(t('slide.ex.slideN', { n: (c.mine ?? c.theirs) + 1 }))}<br/>${escapeHtml(t(`slide.merge.${c.kind}`))}</span></label>${pic(e.pres, c.mine)}${pic(other, c.theirs)}${partsHtml(c, i)}`).join('')}</div>`,
       ok: t('slide.merge.take'),
-      read: (box) => [...box.querySelectorAll('[data-take]:checked')].map((x) => Number(x.dataset.take)),
+      // A slide's own box ticks all its parts; with some of them only those are taken.
+      onMount: (box) => box.addEventListener('change', (event) => {
+        const { take, part } = event.target.dataset ?? {};
+        if (take !== undefined) box.querySelectorAll(`[data-part^="${take}|"]`).forEach((x) => { x.checked = event.target.checked; });
+        if (part) { const i = part.split('|')[0]; const all = [...box.querySelectorAll(`[data-part^="${i}|"]`)]; const on = all.filter((x) => x.checked).length; const head = box.querySelector(`[data-take="${i}"]`); head.checked = on === all.length; head.indeterminate = on > 0 && on < all.length; }
+      }),
+      read: (box) => [...box.querySelectorAll('[data-take]')].flatMap((x) => (x.checked ? [Number(x.dataset.take)] : [...box.querySelectorAll(`[data-part^="${x.dataset.take}|"]:checked`)].map((p) => p.dataset.part))),
     });
     if (!v?.length) return;
     const next = clone(e.pres); const gone = new Set(); const extra = [];
     const bring = (i, id) => { const s = clone(other.slides[i]); s.id = id ?? newId('s'); return s; };
+    const some = new Map();
+    for (const k of v) if (typeof k === 'string') { const [i, key] = k.split('|'); const c = list[i]; some.set(c, [...(some.get(c) ?? []), ...c.parts.filter((p) => p.key === key)]); }
+    for (const [c, parts] of some) takeParts(next.slides[c.mine], other.slides[c.theirs], parts);
     for (const k of v) {
+      if (typeof k === 'string') continue;
       const c = list[k];
       if (c.kind === 'changed') next.slides[c.mine] = bring(c.theirs, next.slides[c.mine].id);
       else if (c.kind === 'removed') gone.add(c.mine); else extra.push(c.theirs);

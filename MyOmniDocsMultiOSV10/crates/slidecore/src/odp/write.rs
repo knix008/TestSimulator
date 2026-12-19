@@ -55,7 +55,7 @@ impl Styles {
         if let Some(p) = self.picture_by_src.get(src) {
             return Some(p.clone());
         }
-        let (mime, bytes) = util::parse_data_url(src)?;
+        let (mime, bytes) = util::picture_file(src)?;
         let mime = if mime == "application/octet-stream" { util::image_mime(&bytes, "").to_string() } else { mime };
         let name = format!("Pictures/image{}.{}", self.pictures.len() + 1, util::extension_of_mime(&mime));
         self.pictures.push((name.clone(), bytes));
@@ -1208,7 +1208,7 @@ fn element(st: &mut Styles, el: &El, theme: &Theme) -> String {
         }
     }
     let xml = first_tag_with(xml, &attrs);
-    if !el.anim.iter().any(|a| a.by_paragraph) {
+    if !el.anim.iter().any(|a| a.by_paragraph || a.paras.is_some()) {
         return xml;
     }
     // Effects name the paragraphs they bring.

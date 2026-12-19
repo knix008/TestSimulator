@@ -3,7 +3,7 @@
 //! when it holds. Nothing is fetched; the host brings the bytes.
 
 use super::der::{self, Tlv};
-use super::x509::{cert_signed_by, display_name, key_id, parse_cert, sign_sha256, Cert};
+use super::x509::{cert_signed_by, display_name, key_id, parse_cert, Cert};
 use super::{oids, sha1, sha256, spki_key, verify_any, Hash, Identity};
 use std::collections::HashMap;
 
@@ -599,18 +599,18 @@ pub fn ocsp_respond(req: &[u8], id: &Identity, a: &Answer) -> Result<Vec<u8>, St
         None => Vec::new(),
     };
     let data = der::seq(&[&responder, &gtime(a.now), &der::seq(&refs(&singles)), &ext]);
-    let mut sig = sign_sha256(&id.key, &data)?;
+    let mut sig = id.key.sign(&data)?;
     if a.bad_signature {
         sig[10] ^= 0x55;
     }
     let certs = der::tlv(der::ctx(0), &der::seq(&[&id.cert]));
-    Ok(full_response(&der::seq(&[&data, &der::alg(oids::SHA256_RSA, Some(&der::null())), &der::bit_string(&sig), &certs])))
+    Ok(full_response(&der::seq(&[&data, &id.key.sig_alg(false), &der::bit_string(&sig), &certs])))
 }
 
 /// A revocation list signed by `id`.
 pub fn crl_create(id: &Identity, a: &Answer, number: u64) -> Result<Vec<u8>, String> {
     let me = parse_cert(&id.cert)?;
-    let alg = der::alg(oids::SHA256_RSA, Some(&der::null()));
+    let alg = id.key.sig_alg(false);
     let mut entries: Vec<_> = a.revoked.iter().collect();
     entries.sort();
     let mut list = Vec::new();
@@ -627,7 +627,7 @@ pub fn crl_create(id: &Identity, a: &Answer, number: u64) -> Result<Vec<u8>, Str
     ]);
     let next = a.next.map(|n| der::time(a.now + n)).unwrap_or_default();
     let tbs = der::seq(&[&der::small_int(1), &alg, me.subject.raw, &der::time(a.now), &next, &list, &der::tlv(der::ctx(0), &exts)]);
-    let mut sig = sign_sha256(&id.key, &tbs)?;
+    let mut sig = id.key.sign(&tbs)?;
     if a.bad_signature {
         sig[10] ^= 0x55;
     }

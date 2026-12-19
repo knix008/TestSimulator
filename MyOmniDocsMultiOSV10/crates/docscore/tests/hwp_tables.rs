@@ -285,3 +285,27 @@ fn lines_of_no_height_and_letters_of_numbers_come_back() {
         assert!(back.look.x.lists_in_text, "{format}");
     }
 }
+
+#[test]
+fn boxes_of_paragraphs_and_lines_drawn_together_come_back() {
+    // Borders that go on over the next paragraph, and a paragraph with a box of its own.
+    let boxed = |text: &str, apart: bool| {
+        let mut p = Paragraph::text("p", text);
+        p.x.borders = vec!["1pt solid #ff0000".to_string(); 4];
+        p.x.apart = apart;
+        p
+    };
+    let doc = Document { blocks: vec![Block::Paragraph(boxed("one", false)), Block::Paragraph(boxed("two", false)), Block::Paragraph(boxed("own", true))], ..Default::default() };
+    let again = docscore::from_html(&docscore::to_html(&doc));
+    for (name, back) in [("html", again), ("hwp", through(&doc, "hwp")), ("hwpx", through(&doc, "hwpx"))] {
+        let seen: Vec<_> = back.paragraphs().iter().filter(|p| !p.plain().is_empty()).map(|p| (!p.border.is_empty() || p.x.has_borders(), p.x.apart)).collect();
+        assert_eq!(seen, [(true, false), (true, false), (true, true)], "{name}");
+    }
+    // A table in its line whose line is lower than the table: what follows stands that much higher.
+    let mut t = Table { rows: vec![Row { cells: vec![cell("a")], height: 40.0, ..Default::default() }], widths: vec![60.0], ..Default::default() };
+    t.x.place = TablePlace { as_char: true, gap: -6.0, ..Default::default() };
+    for format in ["hwp", "hwpx"] {
+        let gap = table(&through(&doc_of(t.clone()), format)).x.place.gap;
+        assert!((gap + 6.0).abs() < 0.1, "{format}: {gap}");
+    }
+}

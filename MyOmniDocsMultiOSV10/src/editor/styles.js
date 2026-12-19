@@ -43,7 +43,7 @@ const safeFont = (v) => String(v).replace(/['";{}\\]/g, '');
 /** The CSS declarations of a changed style. */
 export function cssOf(spec) {
   const out = [];
-  // (Its lines as Word sets them in its font.)
+  // (Its lines as the DOCX layout sets them in its font.)
   if (spec.font) out.push(`font-family: '${safeFont(spec.font)}', ${standIns(spec.font) || 'var(--doc-fallback, sans-serif)'}`, `--font-line: ${wordLine(spec.font)}`);
   if (spec.size > 0) out.push(`font-size: ${spec.size}pt`);
   if (hex(spec.color)) out.push(`color: ${spec.color}`);
@@ -53,7 +53,7 @@ export function cssOf(spec) {
   if (['left', 'center', 'right', 'justify'].includes(spec.align)) out.push(`text-align: ${spec.align}`);
   if (spec.spaceBefore != null) out.push(`margin-top: ${spec.spaceBefore}pt`);
   if (spec.spaceAfter != null) out.push(`margin-bottom: ${spec.spaceAfter}pt`);
-  // m of Word's lines in the font: each block's line height is --lines × --line (editor.css).
+  // m of the DOCX layout's lines in the font: each block's line height is --lines × --line (editor.css).
   // (Or so many times the letter size: --em.)
   if (spec.lineHeight != null) out.push(...(spec.lineRule === 'em' ? [`--em: ${spec.lineHeight}`] : [`--lines: ${spec.lineHeight}`, '--em: initial']));
   if (spec.indentLeft != null) out.push(`margin-left: ${spec.indentLeft}pt`);
@@ -124,7 +124,7 @@ export function specFromBlock(block, id) {
   const own = ownStyle(block);
   const pt = (px) => Math.round((parseFloat(px) * 72 / 96) * 10) / 10;
   const family = cs.fontFamily.split(',')[0].trim().replace(/^['"]|['"]$/g, '');
-  // As a multiple of Word's line in the font (what Word and the core call line spacing).
+  // As a multiple of the DOCX layout's line in the font (what the DOCX layout and the core call line spacing).
   const lineHeight = lineSpacingOf(block);
   return {
     id,

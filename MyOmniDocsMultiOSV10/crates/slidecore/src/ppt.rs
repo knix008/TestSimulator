@@ -1,11 +1,14 @@
-//! Legacy binary presentations (.ppt): slides, text with basic formatting, basic shapes,
-//! PNG/JPEG pictures and notes. Anything else is skipped.
+//! Legacy binary presentations (.ppt): slides with their masters and text styles, text with its
+//! formatting (see `ppt_text`), shapes, free-form outlines and tables (`ppt_draw`), pictures
+//! (recorded drawings are shown as SVG), embedded files and charts (`embed`), and notes.
 
 use crate::model::*;
-use crate::ppt_show;
+use crate::ppt_text::{self, Cf, Pf, Ruler, Styles};
 use crate::util::{self, Result};
+use crate::{embed, ppt_draw, ppt_show};
 use std::collections::HashMap;
 use std::io::Read;
+use std::rc::Rc;
 
 const DOCUMENT: u16 = 0x03E8;
 const DOCUMENT_ATOM: u16 = 0x03E9;
@@ -24,6 +27,10 @@ const PLACEHOLDER_ATOM: u16 = 0x0BC3;
 const OUTLINE_TEXT_REF: u16 = 0x0F9E;
 const TEXT_HEADER: u16 = 0x0F9F;
 const TEXT_CHARS: u16 = 0x0FA0;
+const TEXT_MASTER_STYLE: u16 = 0x0FA3;
+const TEXT_CF_DEFAULT: u16 = 0x0FA4;
+const TEXT_PF_DEFAULT: u16 = 0x0FA5;
+const TEXT_RULER: u16 = 0x0FA6;
 const STYLE_TEXT_PROP: u16 = 0x0FA1;
 const TEXT_BYTES: u16 = 0x0FA8;
 const FONT_ENTITY: u16 = 0x0FB7;
@@ -42,12 +49,22 @@ const INTERACTIVE_INFO_ATOM: u16 = 0x0FF3;
 const ANIMATION_INFO: u16 = 0x1014;
 const USER_EDIT: u16 = 0x0FF5;
 const PERSIST_DIRECTORY: u16 = 0x1772;
+const EX_OBJ_REF: u16 = 0x0BC1;
+const EX_OLE_OBJ: u16 = 0x0FC3;
+const EX_OLE_EMBED: u16 = 0x0FCC;
+const EX_OLE_STORAGE: u16 = 0x1011;
+const PROG_TAGS: u16 = 0x1388;
+const PROG_BINARY_TAG: u16 = 0x138A;
+const BINARY_TAG_DATA: u16 = 0x138B;
+const STYLE_TEXT_PROP9: u16 = 0x0FAC;
 
 const SP_GROUP: u16 = 0xF003;
 const SP: u16 = 0xF004;
 const FBSE: u16 = 0xF007;
 const FSP: u16 = 0xF00A;
 const OPT: u16 = 0xF00B;
+const TERTIARY_OPT: u16 = 0xF122;
+const DGG_CONTAINER: u16 = 0xF000;
 const CLIENT_TEXTBOX: u16 = 0xF00D;
 const CHILD_ANCHOR: u16 = 0xF00F;
 const CLIENT_ANCHOR: u16 = 0xF010;
@@ -95,16 +112,16 @@ fn find<'a>(list: &[Rec<'a>], kind: u16) -> Option<Rec<'a>> {
     list.iter().find(|r| r.kind == kind).copied()
 }
 
-fn u16le(d: &[u8], i: usize) -> u16 {
+pub(crate) fn u16le(d: &[u8], i: usize) -> u16 {
     d.get(i..i.saturating_add(2)).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
 }
-fn u32le(d: &[u8], i: usize) -> u32 {
+pub(crate) fn u32le(d: &[u8], i: usize) -> u32 {
     d.get(i..i.saturating_add(4)).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
-fn i32le(d: &[u8], i: usize) -> i32 {
+pub(crate) fn i32le(d: &[u8], i: usize) -> i32 {
     u32le(d, i) as i32
 }
-fn i16le(d: &[u8], i: usize) -> i16 {
+pub(crate) fn i16le(d: &[u8], i: usize) -> i16 {
     u16le(d, i) as i16
 }
 
@@ -115,21 +132,51 @@ fn stream(cfb: &mut cfb::CompoundFile<std::io::Cursor<&[u8]>>, name: &str) -> Op
     Some(data)
 }
 
+/// Unpacks a compressed part (up to a size no honest file has).
+fn unzlib(d: &[u8]) -> Option<Vec<u8>> {
+    let mut out = Vec::new();
+    flate2::read::ZlibDecoder::new(d).take(400 << 20).read_to_end(&mut out).ok()?;
+    Some(out)
+}
+
 /// Master units (1/576 inch) to points.
 fn mu(v: f64) -> f64 {
     util::round2(v / 8.0)
 }
 
+#[derive(Clone)]
 struct Ctx {
-    pictures: Vec<u8>,
+    pictures: Rc<Vec<u8>>,
     /// Blip store: picture index (1-based) → data URL.
-    blips: Vec<Option<String>>,
-    fonts: Vec<String>,
+    blips: Rc<Vec<Option<String>>>,
+    fonts: Rc<Vec<String>>,
     scheme: Vec<String>,
-    /// Reading the slide master: placeholders are skipped.
+    /// Reading a master: its placeholders are skipped.
     master: bool,
     /// Where links go, by their numbers.
-    links: HashMap<u32, String>,
+    links: Rc<HashMap<u32, String>>,
+    /// The text styles of the slide's master, and its placeholders' properties by shape id.
+    styles: Rc<Styles>,
+    holders: Rc<HashMap<u32, Props>>,
+    /// What shapes look like that do not say.
+    defaults: Rc<Props>,
+    /// Embedded objects by their numbers.
+    objects: Rc<HashMap<u32, Object>>,
+}
+
+/// An embedded object: the program's name for its kind, and its storage.
+struct Object {
+    prog: String,
+    data: Vec<u8>,
+}
+
+/// A master of the file: a main master, or a title master (a slide that names its main master).
+struct Main {
+    id: u32,
+    parent: u32,
+    ctx: Ctx,
+    drawn: Slide,
+    with_parent: bool,
 }
 
 pub fn read(bytes: &[u8]) -> Result<Pres> {
@@ -137,6 +184,9 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
     // The record stream is the root stream named "… Document".
     let main = cfb.read_root_storage().filter(|e| e.is_stream() && e.name().ends_with(" Document")).map(|e| e.path().to_string_lossy().replace('\\', "/")).next();
     let doc = main.and_then(|name| stream(&mut cfb, &name)).ok_or("the presentation stream is missing")?;
+    if crate::ppt95::is(&doc) {
+        return crate::ppt95::read(&doc);
+    }
     let pictures = stream(&mut cfb, "/Pictures").unwrap_or_default();
     let current = stream(&mut cfb, "/Current User").unwrap_or_default();
 
@@ -190,20 +240,42 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
             pres.height = mu(h);
         }
     }
-    let mut ctx = Ctx { pictures, blips: Vec::new(), fonts: Vec::new(), scheme: Vec::new(), master: false, links: HashMap::new() };
-    read_links(&mut ctx, &dkids);
+    let object = |id: u32| persist.get(&id).and_then(|o| rec_at(&doc, *o));
+    let mut ctx = Ctx {
+        pictures: Rc::new(pictures),
+        blips: Rc::default(),
+        fonts: Rc::default(),
+        scheme: Vec::new(),
+        master: false,
+        links: Rc::new(read_links(&dkids)),
+        styles: Rc::default(),
+        holders: Rc::default(),
+        defaults: Rc::default(),
+        objects: Rc::new(read_objects(&dkids, &object)),
+    };
+    let mut styles = Styles::default();
     if let Some(env) = find(&dkids, ENVIRONMENT) {
         if let Some(fc) = find(&kids(&env), FONT_COLLECTION) {
-            ctx.fonts = kids(&fc).iter().filter(|r| r.kind == FONT_ENTITY).map(|r| utf16z(&r.data[..r.data.len().min(64)])).collect();
+            ctx.fonts = Rc::new(kids(&fc).iter().filter(|r| r.kind == FONT_ENTITY).map(|r| utf16z(&r.data[..r.data.len().min(64)])).collect());
+        }
+        let parts = kids(&env);
+        let cf = find(&parts, TEXT_CF_DEFAULT).map(|r| Cf::read(r.data, &mut 0)).unwrap_or_default();
+        let pf = find(&parts, TEXT_PF_DEFAULT).map(|r| Pf::read(r.data, &mut 2)).unwrap_or_default();
+        styles.set_default(pf, cf);
+        for r in parts.iter().filter(|r| r.kind == TEXT_MASTER_STYLE) {
+            styles.add(u32::from(r.inst), r.data);
         }
     }
     if let Some(g) = find(&dkids, PP_DRAWING_GROUP) {
         read_blip_store(&mut ctx, &g);
+        let opt = find(&kids(&g), DGG_CONTAINER).and_then(|d| find(&kids(&d), OPT));
+        ctx.defaults = Rc::new(opt.map(|o| read_opt(&o)).unwrap_or_default());
     }
 
     // The slide list: persist references plus the outline texts of each slide.
     let mut slide_refs: Vec<(u32, Vec<Outline>)> = Vec::new();
     let mut notes_refs: HashMap<u32, u32> = HashMap::new();
+    let mut master_refs: Vec<(u32, u32)> = Vec::new();
     for list in dkids.iter().filter(|r| r.kind == SLIDE_LIST_WITH_TEXT) {
         if list.inst == 0 {
             let mut kind = 4;
@@ -213,7 +285,7 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
                     TEXT_HEADER => kind = u32le(r.data, 0),
                     TEXT_CHARS | TEXT_BYTES => {
                         if let Some(s) = slide_refs.last_mut() {
-                            s.1.push(Outline { kind, text: atom_text(&r), style: Vec::new() });
+                            s.1.push(Outline { kind, text: atom_text(&r), ..Default::default() });
                         }
                     }
                     STYLE_TEXT_PROP => {
@@ -221,9 +293,16 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
                             o.style = r.data.to_vec();
                         }
                     }
+                    TEXT_RULER => {
+                        if let Some(o) = slide_refs.last_mut().and_then(|s| s.1.last_mut()) {
+                            o.ruler = r.data.to_vec();
+                        }
+                    }
                     _ => {}
                 }
             }
+        } else if list.inst == 1 {
+            master_refs.extend(kids(list).iter().filter(|r| r.kind == SLIDE_PERSIST_ATOM).map(|r| (u32le(r.data, 0), u32le(r.data, 12))));
         } else if list.inst == 2 {
             for r in kids(list).iter().filter(|r| r.kind == SLIDE_PERSIST_ATOM) {
                 // The notes' slide id sits at offset 12 of the atom.
@@ -231,36 +310,58 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
             }
         }
     }
-    // Master colour scheme (default for slides that follow the master).
-    let master = top.iter().find(|r| r.kind == MAIN_MASTER).copied();
-    if let Some(master) = &master {
-        ctx.scheme = scheme_of(master);
+    // The masters with their colours, text styles and placeholders.
+    let mut found: Vec<(u32, Rec)> = master_refs.iter().filter_map(|(p, id)| object(*p).filter(|r| matches!(r.kind, MAIN_MASTER | SLIDE)).map(|r| (*id, r))).collect();
+    if !found.iter().any(|f| f.1.kind == MAIN_MASTER) {
+        found.extend(top.iter().find(|r| r.kind == MAIN_MASTER).map(|r| (0x8000_0000, *r)));
     }
-    if let (Some(bg), Some(text)) = (ctx.scheme.first(), ctx.scheme.get(1)) {
-        // Background and text: a dark background means a dark theme (text on dk1).
-        let dark = util::luminance(bg) < util::luminance(text);
-        let c = &mut pres.theme.colors;
-        (c.lt1, c.dk1) = if dark { (text.clone(), bg.clone()) } else { (bg.clone(), text.clone()) };
-        pres.theme.dark = dark;
+    found.sort_by_key(|f| f.1.kind != MAIN_MASTER);
+    let mut mains: Vec<Main> = Vec::new();
+    for (id, r) in &found {
+        let parts = kids(r);
+        let atom = find(&parts, SLIDE_ATOM);
+        let (parent, flags) = atom.map_or((0, 0), |a| (u32le(a.data, 12), u16le(a.data, 20)));
+        let up = mains.iter().find(|m| m.id == parent && r.kind == SLIDE).map(|m| m.ctx.clone());
+        let mut c = up.clone().unwrap_or_else(|| ctx.clone());
+        let scheme = scheme_of(r);
+        if !scheme.is_empty() {
+            c.scheme = scheme;
+        }
+        if up.is_none() {
+            let mut own = styles.clone();
+            for s in parts.iter().filter(|s| s.kind == TEXT_MASTER_STYLE) {
+                own.add(u32::from(s.inst), s.data);
+            }
+            c.styles = Rc::new(own);
+        }
+        let mut holders = (*c.holders).clone();
+        master_holders(r, &mut holders);
+        c.holders = Rc::new(holders);
+        c.master = true;
+        let mut drawn = read_slide(&c, r, &[]);
+        if flags & 0x4 != 0 && up.is_some() {
+            drawn.background = None;
+        }
+        c.master = false;
+        mains.push(Main { id: *id, parent: if up.is_some() { parent } else { 0 }, ctx: c, drawn, with_parent: flags & 0x1 != 0 });
     }
-    if ctx.scheme.len() >= 8 {
-        let c = &mut pres.theme.colors;
-        c.dk2 = ctx.scheme[2].clone();
-        c.accent1 = ctx.scheme[4].clone();
-        c.accent2 = ctx.scheme[5].clone();
-        c.hlink = ctx.scheme[6].clone();
-        c.fol_hlink = ctx.scheme[7].clone();
+    if let Some(m) = mains.first() {
+        ctx = m.ctx.clone();
+    } else {
+        ctx.styles = Rc::new(styles);
     }
+    theme_colors(&mut pres.theme, &ctx.scheme);
     // The master's background and its own shapes (placeholders aside).
-    if let Some(master) = &master {
-        ctx.master = true;
-        let m = read_slide(&ctx, master, &[]);
-        ctx.master = false;
-        if let Some(bg) = m.background {
+    pres.theme.fonts = fonts_of(&ctx, &pres.theme.fonts);
+    if !ctx.scheme.is_empty() {
+        pres.theme.background = Fill::solid(&ctx.scheme[0]);
+    }
+    if let Some(m) = mains.first_mut() {
+        if let Some(bg) = m.drawn.background.take() {
             pres.theme.background = bg;
         }
-        if !m.elements.is_empty() {
-            pres.master = Some(Master { elements: m.elements, ..Default::default() });
+        if !m.drawn.elements.is_empty() {
+            pres.master = Some(Master { elements: std::mem::take(&mut m.drawn.elements), ..Default::default() });
         }
     }
     pres.theme.id = "imported".into();
@@ -284,7 +385,12 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
     }
     for (pref, outline) in &slide_refs {
         let Some(r) = persist.get(pref).and_then(|o| rec_at(&doc, *o)).filter(|r| r.kind == SLIDE) else { continue };
-        let mut slide = read_slide(&ctx, &r, outline);
+        let master_id = find(&kids(&r), SLIDE_ATOM).map_or(0, |a| u32le(a.data, 12));
+        let main = mains.iter().position(|m| m.id == master_id).unwrap_or(0);
+        let mut slide = read_slide(mains.get(main).map_or(&ctx, |m| &m.ctx), &r, outline);
+        if main > 0 {
+            slide.layout = own_layout(&mut pres, &mains, main, &slide.layout);
+        }
         // The slide id lives in the persist atom; notes are keyed by it.
         let id = dkids
             .iter()
@@ -313,7 +419,8 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
 }
 
 /// The addresses and slides that links go to.
-fn read_links(ctx: &mut Ctx, doc: &[Rec]) {
+fn read_links(doc: &[Rec]) -> HashMap<u32, String> {
+    let mut links = HashMap::new();
     for link in find(doc, EX_OBJ_LIST).iter().flat_map(kids).filter(|r| r.kind == EX_HYPERLINK) {
         let parts = kids(&link);
         let Some(id) = find(&parts, EX_HYPERLINK_ATOM).map(|a| u32le(a.data, 0)) else { continue };
@@ -326,8 +433,103 @@ fn read_links(ctx: &mut Ctx, doc: &[Rec]) {
             (None, Some(p)) => format!("#slide=p{}", p.split(',').next().unwrap_or_default().trim()),
             _ => continue,
         };
-        ctx.links.insert(id, to);
+        links.insert(id, to);
     }
+    links
+}
+
+/// The embedded objects of the document (`object` finds a persist object).
+fn read_objects<'a>(doc: &[Rec<'a>], object: &dyn Fn(u32) -> Option<Rec<'a>>) -> HashMap<u32, Object> {
+    let mut out = HashMap::new();
+    for e in find(doc, EX_OBJ_LIST).iter().flat_map(kids).filter(|r| r.kind == EX_OLE_EMBED) {
+        let parts = kids(&e);
+        let Some(a) = find(&parts, EX_OLE_OBJ) else { continue };
+        let Some(store) = object(u32le(a.data, 16)).filter(|r| r.kind == EX_OLE_STORAGE) else { continue };
+        let data = if store.inst == 1 { unzlib(store.data.get(4..).unwrap_or(&[])).unwrap_or_default() } else { store.data.to_vec() };
+        let prog = parts.iter().find(|r| r.kind == CSTRING && r.inst == 2).map(|r| utf16z(r.data)).unwrap_or_default();
+        out.insert(u32le(a.data, 8), Object { prog, data });
+    }
+    out
+}
+
+/// The properties of a master's placeholders by shape id: what their slides' placeholders take over.
+fn master_holders(master: &Rec, out: &mut HashMap<u32, Props>) {
+    fn walk(r: &Rec, out: &mut HashMap<u32, Props>) {
+        for k in kids(r) {
+            if k.kind == SP {
+                let parts = kids(&k);
+                if let (Some(f), Some(o)) = (find(&parts, FSP), find(&parts, OPT)) {
+                    out.insert(u32le(f.data, 0), read_opt(&o));
+                }
+            } else if k.ver == 0x0F {
+                walk(&k, out);
+            }
+        }
+    }
+    if let Some(d) = find(&kids(master), PP_DRAWING) {
+        walk(&d, out);
+    }
+}
+
+/// A theme's colours from the eight of a scheme.
+fn theme_colors(theme: &mut Theme, scheme: &[String]) {
+    let c = &mut theme.colors;
+    if let (Some(bg), Some(text)) = (scheme.first(), scheme.get(1)) {
+        // Background and text: a dark background means a dark theme (text on dk1).
+        theme.dark = util::luminance(bg) < util::luminance(text);
+        (c.lt1, c.dk1) = if theme.dark { (text.clone(), bg.clone()) } else { (bg.clone(), text.clone()) };
+    }
+    if scheme.len() >= 8 {
+        c.dk2 = scheme[2].clone();
+        c.accent1 = scheme[4].clone();
+        c.accent2 = scheme[5].clone();
+        c.hlink = scheme[6].clone();
+        c.fol_hlink = scheme[7].clone();
+    }
+}
+
+/// The faces of titles and of text, as the master's styles name them.
+fn fonts_of(ctx: &Ctx, usual: &ThemeFonts) -> ThemeFonts {
+    let face = |kind: u32, ea: bool, or: &str| {
+        let c = ctx.styles.level(kind, 0).1;
+        (if ea { c.ea } else { c.font }).and_then(|f| ctx.fonts.get(usize::from(f))).filter(|f| !f.is_empty()).cloned().unwrap_or_else(|| or.to_string())
+    };
+    ThemeFonts { major: face(0, true, &usual.major), minor: face(1, true, &usual.minor), major_latin: face(0, false, &usual.major_latin), minor_latin: face(1, false, &usual.minor_latin) }
+}
+
+/// A layout for the slides of a further master (made when the first of them comes).
+fn own_layout(pres: &mut Pres, mains: &[Main], at: usize, base: &str) -> String {
+    let m = &mains[at];
+    let home = if m.parent != 0 { mains.iter().position(|x| x.id == m.parent).unwrap_or(0) } else { at };
+    let id = format!("{base}-m{}", at + 1);
+    if pres.layouts.iter().any(|l| l.id == id) {
+        return id;
+    }
+    if pres.layouts.is_empty() {
+        pres.layouts = crate::deck::built_in(pres.width, pres.height, &pres.theme, "en");
+    }
+    let master = if home > 0 { format!("master{}", home + 1) } else { String::new() };
+    if home > 0 && !pres.masters.iter().any(|x| x.id == master) {
+        let h = &mains[home];
+        let mut theme = pres.theme.clone();
+        theme_colors(&mut theme, &h.ctx.scheme);
+        theme.fonts = fonts_of(&h.ctx, &theme.fonts);
+        theme.background = h.drawn.background.clone().or_else(|| h.ctx.scheme.first().map(|c| Fill::solid(c))).unwrap_or_default();
+        pres.masters.push(Master { id: master.clone(), name: format!("Master {}", pres.masters.len() + 2), theme: Some(theme), elements: h.drawn.elements.clone() });
+    }
+    let theme = pres.masters.iter().find(|x| x.id == master).and_then(|x| x.theme.clone()).unwrap_or_else(|| pres.theme.clone());
+    let mut elements = crate::layouts::placeholders(base, pres.width, pres.height, &theme, "en", true);
+    let mut def = LayoutDef { id: id.clone(), name: crate::deck::name_of(base, "en").into(), base: base.into(), master, ..Default::default() };
+    if m.parent != 0 {
+        // A title master: a layout with a drawing of its own.
+        def.name = "Title Master".into();
+        def.hide_master = !m.with_parent;
+        def.background = m.drawn.background.clone();
+        elements.extend(m.drawn.elements.iter().cloned());
+    }
+    def.elements = elements;
+    pres.layouts.push(def);
+    id
 }
 
 /// What a click (or pointing, when `over`) does.
@@ -337,10 +539,12 @@ fn read_action(ctx: &Ctx, list: &[Rec], over: bool) -> Option<String> {
 }
 
 /// A slide's outline text (title, body) as the slide list carries it.
+#[derive(Default)]
 struct Outline {
     kind: u32,
     text: String,
     style: Vec<u8>,
+    ruler: Vec<u8>,
 }
 
 fn utf16z(d: &[u8]) -> String {
@@ -368,7 +572,7 @@ fn scheme_of(container: &Rec) -> Vec<String> {
 
 /// The blip store: FBSE entries in order define the picture indices.
 fn read_blip_store(ctx: &mut Ctx, group: &Rec) {
-    fn walk(ctx: &mut Ctx, r: &Rec) {
+    fn walk(pictures: &[u8], r: &Rec, out: &mut Vec<Option<String>>) {
         for k in kids(r) {
             if k.kind == FBSE {
                 let blip = if k.data.len() > 44 {
@@ -380,31 +584,47 @@ fn read_blip_store(ctx: &mut Ctx, group: &Rec) {
                 };
                 let blip = blip.or_else(|| {
                     let off = u32le(k.data, 28) as usize;
-                    rec_at(&ctx.pictures, off).and_then(|b| blip_url(&b))
+                    rec_at(pictures, off).and_then(|b| blip_url(&b))
                 });
-                ctx.blips.push(blip);
+                out.push(blip);
             } else if k.ver == 0x0F {
-                walk(ctx, &k);
+                walk(pictures, &k, out);
             }
         }
     }
-    walk(ctx, group);
+    let mut list = Vec::new();
+    walk(&ctx.pictures, group, &mut list);
+    ctx.blips = Rc::new(list);
 }
 
+/// A stored picture as a data URL: pixels as they are, recorded drawings as SVG.
 fn blip_url(b: &Rec) -> Option<String> {
-    let (name, two) = match b.kind {
-        0xF01D | 0xF02A => ("picture.jpg", matches!(b.inst, 0x46B | 0x6E3 | 0x6E5)),
-        0xF01E => ("picture.png", b.inst == 0x6E1),
-        _ => return None,
-    };
-    let skip = if two { 33 } else { 17 };
-    let data = b.data.get(skip..)?;
-    Some(util::data_url(data, name))
+    // (A second picture id comes with the odd kinds.)
+    let ids = if b.inst & 1 == 1 { 32 } else { 16 };
+    match b.kind {
+        0xF01D | 0xF02A => Some(util::data_url(b.data.get(ids + 1..)?, "picture.jpg")),
+        0xF01E => Some(util::data_url(b.data.get(ids + 1..)?, "picture.png")),
+        0xF01F => Some(util::picture_url(&docscore::picconv::bitmap_file(b.data.get(ids + 1..)?)?, "picture.bmp")),
+        0xF029 => Some(util::picture_url(b.data.get(ids + 1..)?, "picture.tif")),
+        // Recorded drawings, packed as a rule: a 34-byte header comes first. 
+        0xF01A..=0xF01C => {
+            let head = b.data.get(ids..ids + 34)?;
+            let raw = b.data.get(ids + 34..)?;
+            let plain = if head[32] == 0 { unzlib(raw)? } else { raw.to_vec() };
+            match b.kind {
+                0xF01A => Some(util::picture_url(&plain, "picture.emf")),
+                0xF01B => Some(util::picture_url(&plain, "picture.wmf")),
+                _ => None,
+            }
+        }
+        _ => None,
+    }
 }
 
 #[derive(Default, Clone)]
 struct Props {
     map: HashMap<u16, u32>,
+    data: HashMap<u16, Vec<u8>>,
 }
 
 impl Props {
@@ -420,17 +640,48 @@ impl Props {
             None
         }
     }
+    /// These properties, and where they say nothing, the others (the packed booleans one by one).
+    fn over(mut self, base: &Props) -> Props {
+        for (id, v) in &base.map {
+            let at = self.map.entry(*id).or_insert(*v);
+            if id & 0x3F == 0x3F {
+                let missing = (*v >> 16) & !(*at >> 16);
+                *at |= missing << 16 | (*v & missing);
+            }
+        }
+        for (id, d) in &base.data {
+            self.data.entry(*id).or_insert_with(|| d.clone());
+        }
+        self
+    }
+    fn text(&self, id: u16) -> String {
+        self.data.get(&id).map(|d| utf16z(d)).unwrap_or_default()
+    }
 }
 
 fn read_opt(r: &Rec) -> Props {
     let mut p = Props::default();
+    let mut tail = r.inst as usize * 6;
     for k in 0..r.inst as usize {
         let i = k * 6;
         if i + 6 > r.data.len() {
             break;
         }
-        let id = u16le(r.data, i) & 0x3FFF;
-        p.map.insert(id, u32le(r.data, i + 2));
+        let (id, v) = (u16le(r.data, i), u32le(r.data, i + 2));
+        if id & 0x8000 != 0 && v > 0 {
+            let rest = r.data.get(tail..).unwrap_or(&[]);
+            let mut len = v as usize;
+            // Some arrays do not count their own 6-byte header.
+            if matches!(id & 0x3FFF, 0x0145 | 0x0146) && rest.len() >= 6 {
+                let size = if u16le(rest, 4) == 0xFFF0 { 4 } else { usize::from(u16le(rest, 4)) };
+                if usize::from(u16le(rest, 0)) * size == len {
+                    len += 6;
+                }
+            }
+            p.data.insert(id & 0x3FFF, rest[..len.min(rest.len())].to_vec());
+            tail += len;
+        }
+        p.map.insert(id & 0x3FFF, v);
     }
     p
 }
@@ -592,12 +843,15 @@ pub(crate) fn shape_type(name: &str) -> Option<u16> {
     SHAPE_TYPES.iter().find(|s| s.1 == name).map(|s| s.0)
 }
 
+/// A text as its records say it: the characters, and the formatting of paragraphs and runs.
 #[derive(Default)]
 struct Text {
     kind: u32,
     text: String,
-    paras: Vec<(u32, u16, Vec<u8>)>,
-    chars: Vec<(u32, Vec<u8>)>,
+    paras: Vec<(u32, u16, Pf)>,
+    chars: Vec<(u32, Cf)>,
+    ruler: Ruler,
+    numbers: Vec<Option<ppt_text::Number>>,
 }
 
 fn read_slide(ctx: &Ctx, slide: &Rec, outline: &[Outline]) -> Slide {
@@ -608,7 +862,7 @@ fn read_slide(ctx: &Ctx, slide: &Rec, outline: &[Outline]) -> Slide {
     let ctx = if scheme.is_empty() {
         ctx
     } else {
-        local = Ctx { pictures: Vec::new(), blips: ctx.blips.clone(), fonts: ctx.fonts.clone(), scheme, master: ctx.master, links: ctx.links.clone() };
+        local = Ctx { scheme, ..ctx.clone() };
         &local
     };
     let mut follow_background = false;
@@ -687,11 +941,19 @@ fn read_group(ctx: &Ctx, group: &Rec, outline: &[Outline], map: Option<[f64; 8]>
                 let data = find(&own, CLIENT_DATA).map(|c| kids(&c)).unwrap_or_default();
                 read_group(ctx, r, outline, child_map, &mut children);
                 if !children.is_empty() {
-                    let mut g = El::new("group", 0.0, 0.0, 0.0, 0.0);
+                    let more = find(&own, TERTIARY_OPT).map(|o| read_opt(&o)).unwrap_or_default();
+                    let table = more.get(0x039F).filter(|v| v & 3 != 0).and_then(|_| ppt_draw::table_of(&children));
+                    let mut g = El::new(if table.is_some() { "table" } else { "group" }, 0.0, 0.0, 0.0, 0.0);
                     let (x0, y0) = children.iter().fold((f64::MAX, f64::MAX), |a, c| (a.0.min(c.x), a.1.min(c.y)));
                     let (x1, y1) = children.iter().fold((f64::MIN, f64::MIN), |a, c| (a.0.max(c.x + c.w), a.1.max(c.y + c.h)));
                     (g.x, g.y, g.w, g.h) = (x0, y0, x1 - x0, y1 - y0);
-                    g.children = children;
+                    if table.is_some() {
+                        g.table = table;
+                    } else {
+                        g.children = children;
+                    }
+                    let props = find(&own, OPT).map(|o| read_opt(&o)).unwrap_or_default();
+                    (g.name, g.alt) = (props.text(0x0380), props.text(0x0381));
                     read_client(ctx, &data, &mut g);
                     out.push(g);
                 }
@@ -772,6 +1034,29 @@ fn link_text(body: &mut TextBody, from: usize, to: usize, link: &str) {
     }
 }
 
+fn line_of(ctx: &Ctx, props: &Props) -> Option<Line> {
+    let c = props.get(0x01C0).map(|c| color(ctx, c)).unwrap_or_else(|| ctx.scheme.get(1).cloned().unwrap_or_else(|| "#000000".into()));
+    let width = props.get(0x01CB).map(|w| util::round2(w as f64 / 12700.0)).unwrap_or(0.75);
+    let dash = match props.get(0x01CE).unwrap_or(0) {
+        1 | 6 => "dash",
+        2 | 5 => "dot",
+        3 | 4 | 8 => "dashDot",
+        7 | 9 | 10 => "longDash",
+        _ => "solid",
+    };
+    let alpha = props.get(0x01C1).map_or(1.0, |a| util::round2(f64::from(a) / 65536.0));
+    Some(Line { color: c, width, alpha, dash: dash.into(), ..Default::default() })
+}
+
+fn shadow_of(ctx: &Ctx, props: &Props) -> Option<Shadow> {
+    if props.flag(0x023F, 1) != Some(true) {
+        return None;
+    }
+    let far = |id: u16| util::round2(f64::from(props.get(id).map_or(25400, |v| v as i32)) / 12700.0);
+    let alpha = util::round2(props.get(0x0204).map_or(1.0, |a| f64::from(a) / 65536.0));
+    Some(Shadow { color: props.get(0x0201).map_or_else(|| "#808080".into(), |c| color(ctx, c)), blur: 0.0, dx: far(0x0205), dy: far(0x0206), alpha })
+}
+
 /// A shape's effect and links.
 fn read_client(ctx: &Ctx, parts: &[Rec], el: &mut El) {
     el.link = read_action(ctx, parts, false);
@@ -789,8 +1074,16 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
     }
     let spt = fsp.inst;
     let (x, y, w, h) = anchor_of(&sk, map)?;
-    let props = find(&sk, OPT).map(|o| read_opt(&o)).unwrap_or_default();
+    let mut props = find(&sk, OPT).map(|o| read_opt(&o)).unwrap_or_default();
+    // A placeholder looks like the master's one; what other shapes do not say, the file's defaults do.
+    let held = props.get(0x0301).filter(|_| flags & 0x20 != 0).and_then(|id| ctx.holders.get(&id));
+    if let Some(base) = held {
+        props = props.over(base);
+    }
+    let own = props.clone();
+    props = props.over(&ctx.defaults);
     let mut el = El::new("shape", x, y, w, h);
+    (el.name, el.alt) = (own.text(0x0380), own.text(0x0381));
     el.flip_h = flags & 0x40 != 0;
     el.flip_v = flags & 0x80 != 0;
     if let Some(r) = props.get(0x0004) {
@@ -811,6 +1104,7 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
     if ctx.master && ph_type.is_some() {
         return None;
     }
+    let object = find(&sk, CLIENT_DATA).and_then(|cd| find(&kids(&cd), EX_OBJ_REF)).and_then(|r| ctx.objects.get(&u32le(r.data, 0)));
     // Text.
     let mut text = None;
     if let Some(tb) = find(&sk, CLIENT_TEXTBOX) {
@@ -824,10 +1118,26 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
                         t.kind = o.kind;
                         t.text = o.text.clone();
                         parse_style(&o.style, &mut t);
+                        if !o.ruler.is_empty() {
+                            t.ruler = Ruler::read(&o.ruler);
+                        }
                     }
                 }
                 STYLE_TEXT_PROP => parse_style(r.data, &mut t),
+                TEXT_RULER => t.ruler = Ruler::read(r.data),
                 _ => {}
+            }
+        }
+        // Automatic numbers: in the shape's tag of the version that brought them.
+        for tags in find(&sk, CLIENT_DATA).iter().flat_map(kids).filter(|r| r.kind == PROG_TAGS) {
+            for tag in kids(&tags).iter().filter(|r| r.kind == PROG_BINARY_TAG) {
+                let parts = kids(tag);
+                if find(&parts, CSTRING).is_some_and(|n| utf16z(n.data) == "___PPT9") {
+                    let blob = find(&parts, BINARY_TAG_DATA).map(|b| records(b.data)).unwrap_or_default();
+                    if let Some(s) = find(&blob, STYLE_TEXT_PROP9) {
+                        t.numbers = ppt_text::numbers(s.data);
+                    }
+                }
             }
         }
         text = Some(t);
@@ -842,6 +1152,17 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
             if c != Crop::default() {
                 el.crop = Some(c);
             }
+            if props.flag(0x01FF, 3) == Some(true) {
+                el.line = line_of(ctx, &props);
+            }
+            el.shadow = shadow_of(ctx, &props);
+            if let Some(c) = props.get(0x0108).map(|c| f64::from(c as i32) / 65536.0).filter(|c| *c != 1.0) {
+                el.contrast = util::round2(if c < 1.0 { c - 1.0 } else { 1.0 - 1.0 / c });
+            }
+            el.bright = util::round2(props.get(0x0109).map_or(0.0, |b| f64::from(b as i32) / 32768.0));
+            if let Some(o) = object {
+                embed::put(&mut el, &o.prog, &o.data);
+            }
             return Some(el);
         }
     }
@@ -852,6 +1173,11 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
         el.shape = Some("line".into());
     } else {
         el.shape = Some(shape_name(spt).unwrap_or("rect").into());
+        // A free-form outline (also of shapes this program has no name for).
+        if let Some(v) = own.data.get(&0x0145).filter(|_| spt == 0 || shape_name(spt).is_none()) {
+            let side = |id: u16, d: i32| f64::from(own.get(id).map_or(d, |v| v as i32));
+            el.custom = ppt_draw::outline(v, own.data.get(&0x0146), [side(0x0140, 0), side(0x0141, 0), side(0x0142, 21600), side(0x0143, 21600)]);
+        }
         if spt == 2 {
             if let Some(a) = props.get(0x0147) {
                 el.adj = Some([("adj".to_string(), (a as f64 / 21600.0 * 100000.0).round())].into_iter().collect());
@@ -859,7 +1185,7 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
         }
     }
     // Fill.
-    let filled = props.flag(0x01BF, 4).unwrap_or(!is_line && spt != 202 && ph_type.is_none() && text.is_none());
+    let filled = props.flag(0x01BF, 4).unwrap_or(!is_line && spt != 202 && ph_type.is_none() && text.is_none()) && (spt != 0 || el.custom.as_ref().is_none_or(|c| c.path.contains('Z')));
     if !is_line {
         el.fill = Some(if let Some(f) = picture_fill(ctx, &props).filter(|_| filled) {
             f
@@ -874,16 +1200,7 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
     // Line.
     let lined = props.flag(0x01FF, 3).unwrap_or(is_line || (spt != 202 && ph_type.is_none() && text.is_none()));
     if lined {
-        let c = props.get(0x01C0).map(|c| color(ctx, c)).unwrap_or_else(|| ctx.scheme.get(1).cloned().unwrap_or_else(|| "#000000".into()));
-        let width = props.get(0x01CB).map(|w| util::round2(w as f64 / 12700.0)).unwrap_or(0.75);
-        let dash = match props.get(0x01CE).unwrap_or(0) {
-            1 | 6 => "dash",
-            2 | 5 => "dot",
-            3 | 4 | 8 => "dashDot",
-            7 | 9 | 10 => "longDash",
-            _ => "solid",
-        };
-        el.line = Some(Line { color: c, width, dash: dash.into(), ..Default::default() });
+        el.line = line_of(ctx, &props);
         let head = |id: u16| match props.get(id).unwrap_or(0) {
             1 => "triangle",
             2 => "stealth",
@@ -897,6 +1214,7 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
             el.arrow = Some(Arrow { head: end.into(), tail: start.into() });
         }
     }
+    el.shadow = shadow_of(ctx, &props);
     if let Some(t) = text {
         let mut body = text_body(ctx, &t, &props);
         for (from, to, link) in text_links(ctx, &sk) {
@@ -924,112 +1242,27 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
     Some(el)
 }
 
+/// Splits a text's style record into the runs of its paragraphs and characters.
 fn parse_style(d: &[u8], t: &mut Text) {
     t.paras.clear();
     t.chars.clear();
     let total = t.text.encode_utf16().count() as u32 + 1;
-    let mut i = 0;
-    let mut seen = 0;
+    let (mut i, mut seen) = (0, 0u32);
     while seen < total && i + 10 <= d.len() {
         let count = u32le(d, i);
         // (Damaged files name levels that do not exist.)
         let level = u16le(d, i + 4).min(8);
-        let start = i + 6;
-        let end = pf_end(d, start);
-        t.paras.push((count, level, d.get(start..end).unwrap_or(&[]).to_vec()));
-        i = end;
-        seen += count.max(1);
+        i += 6;
+        t.paras.push((count, level, Pf::read(d, &mut i)));
+        seen = seen.saturating_add(count.max(1));
     }
-    let mut seen = 0;
+    let mut seen = 0u32;
     while seen < total && i + 8 <= d.len() {
         let count = u32le(d, i);
-        let start = i + 4;
-        let end = cf_end(d, start);
-        t.chars.push((count, d.get(start..end).unwrap_or(&[]).to_vec()));
-        i = end;
-        seen += count.max(1);
+        i += 4;
+        t.chars.push((count, Cf::read(d, &mut i)));
+        seen = seen.saturating_add(count.max(1));
     }
-}
-
-fn pf_end(d: &[u8], mut i: usize) -> usize {
-    let m = u32le(d, i);
-    i += 4;
-    if m & 0x0F != 0 {
-        i += 2;
-    }
-    for (bit, size) in [(0x80, 2), (0x10, 2), (0x40, 2), (0x20, 4), (0x800, 2), (0x1000, 2), (0x2000, 2), (0x4000, 2), (0x100, 2), (0x400, 2), (0x8000, 2)] {
-        if m & bit != 0 {
-            i += size;
-        }
-    }
-    if m & 0x100000 != 0 {
-        let n = u16le(d, i) as usize;
-        i += 2 + n * 4;
-    }
-    if m & 0x10000 != 0 {
-        i += 2;
-    }
-    if m & 0xE0000 != 0 {
-        i += 2;
-    }
-    if m & 0x200000 != 0 {
-        i += 2;
-    }
-    i.min(d.len())
-}
-
-fn cf_end(d: &[u8], mut i: usize) -> usize {
-    let m = u32le(d, i);
-    i += 4;
-    if m & 0xFFFF != 0 && m & (0x1 | 0x2 | 0x4 | 0x10 | 0x20 | 0x80 | 0x200 | 0x3C00) != 0 {
-        i += 2;
-    }
-    for (bit, size) in [(0x10000, 2), (0x200000, 2), (0x400000, 2), (0x800000, 2), (0x20000, 2), (0x40000, 4), (0x80000, 2)] {
-        if m & bit != 0 {
-            i += size;
-        }
-    }
-    i.min(d.len())
-}
-
-#[derive(Default, Clone)]
-struct CharStyle {
-    bold: bool,
-    italic: bool,
-    underline: bool,
-    font: Option<String>,
-    size: Option<f64>,
-    color: Option<String>,
-}
-
-fn char_style(ctx: &Ctx, d: &[u8]) -> CharStyle {
-    let mut s = CharStyle::default();
-    let m = u32le(d, 0);
-    let mut i = 4;
-    if m & (0x1 | 0x2 | 0x4 | 0x10 | 0x20 | 0x80 | 0x200 | 0x3C00) != 0 {
-        let st = u16le(d, i);
-        s.bold = m & 1 != 0 && st & 1 != 0;
-        s.italic = m & 2 != 0 && st & 2 != 0;
-        s.underline = m & 4 != 0 && st & 4 != 0;
-        i += 2;
-    }
-    if m & 0x10000 != 0 {
-        s.font = ctx.fonts.get(u16le(d, i) as usize).cloned();
-        i += 2;
-    }
-    for bit in [0x200000, 0x400000, 0x800000] {
-        if m & bit != 0 {
-            i += 2;
-        }
-    }
-    if m & 0x20000 != 0 {
-        s.size = Some(u16le(d, i) as f64);
-        i += 2;
-    }
-    if m & 0x40000 != 0 {
-        s.color = Some(index_color(ctx, u32le(d, i)));
-    }
-    s
 }
 
 /// A text colour (ColorIndexStruct): index 0xFE means the RGB value, 0–7 a scheme slot.
@@ -1042,44 +1275,11 @@ fn index_color(ctx: &Ctx, v: u32) -> String {
     format!("#{r:02x}{g:02x}{b:02x}")
 }
 
-struct ParaStyle {
-    bullet: Option<bool>,
-    align: Option<&'static str>,
-}
-
-fn para_style(d: &[u8]) -> ParaStyle {
-    let m = u32le(d, 0);
-    let mut i = 4;
-    let mut s = ParaStyle { bullet: None, align: None };
-    if m & 0x0F != 0 {
-        let f = u16le(d, i);
-        if m & 1 != 0 {
-            s.bullet = Some(f & 1 != 0);
-        }
-        i += 2;
-    }
-    for (bit, size) in [(0x80, 2), (0x10, 2), (0x40, 2), (0x20, 4)] {
-        if m & bit != 0 {
-            i += size;
-        }
-    }
-    if m & 0x800 != 0 {
-        s.align = Some(match u16le(d, i) {
-            1 => "center",
-            2 => "right",
-            3 => "justify",
-            4 => "distributed",
-            _ => "left",
-        });
-    }
-    s
-}
-
 fn text_body(ctx: &Ctx, t: &Text, props: &Props) -> TextBody {
     let units: Vec<u16> = t.text.encode_utf16().collect();
     let title = matches!(t.kind, 0 | 6);
     let mut body = TextBody { v_align: if title { "middle" } else { "top" }.into(), ..Default::default() };
-    let inset = |id: u16, d: f64| props.get(id).map(|v| util::round2(v as f64 / 12700.0)).unwrap_or(d);
+    let inset = |id: u16, d: f64| props.get(id).map(|v| util::round2(v as i32 as f64 / 12700.0)).unwrap_or(d);
     body.insets = [inset(0x0081, 7.2), inset(0x0082, 3.6), inset(0x0083, 7.2), inset(0x0084, 3.6)];
     if let Some(anchor) = props.get(0x0087) {
         body.v_align = match anchor {
@@ -1092,20 +1292,29 @@ fn text_body(ctx: &Ctx, t: &Text, props: &Props) -> TextBody {
     if props.get(0x0085) == Some(2) {
         body.wrap = false;
     }
+    body.vertical = matches!(props.get(0x0088), Some(1 | 2 | 3 | 5));
+    if props.get(0x0088) == Some(2) {
+        body.turn = "270".into();
+    }
+    if props.flag(0x00BF, 1) == Some(true) {
+        body.autofit = "resize".into();
+    }
     // Character offsets of the style runs.
     let mut char_runs = Vec::new();
     let mut pos = 0u32;
-    for (count, d) in &t.chars {
-        char_runs.push((pos, pos + count, char_style(ctx, d)));
-        pos += count;
+    for (count, c) in &t.chars {
+        char_runs.push((pos as usize, pos.saturating_add(*count) as usize, c));
+        pos = pos.saturating_add(*count);
     }
     let mut para_runs = Vec::new();
     let mut pos = 0u32;
-    for (count, level, d) in &t.paras {
-        para_runs.push((pos, pos + count, *level, para_style(d)));
-        pos += count;
+    for (count, level, p) in &t.paras {
+        para_runs.push((pos as usize, pos.saturating_add(*count) as usize, *level, p));
+        pos = pos.saturating_add(*count);
     }
-    let default_size = if title { 44.0 } else if matches!(t.kind, 1 | 5 | 7 | 8) { 28.0 } else { 18.0 };
+    let body_text = matches!(t.kind, 1 | 5 | 7 | 8);
+    let default_size = if title { 44.0 } else if body_text { 28.0 } else { 18.0 };
+    let face = |f: Option<u16>| f.and_then(|f| ctx.fonts.get(usize::from(f))).cloned().unwrap_or_default();
     let mut start = 0usize;
     let mut paras = Vec::new();
     for (k, u) in units.iter().chain(std::iter::once(&0x0D)).enumerate() {
@@ -1113,36 +1322,81 @@ fn text_body(ctx: &Ctx, t: &Text, props: &Props) -> TextBody {
             continue;
         }
         let end = k.min(units.len());
-        let ps = para_runs.iter().find(|p| (p.0 as usize) <= start && start < p.1 as usize);
-        let level = ps.map_or(0, |p| u32::from(p.2));
-        let mut para = Para { level, ..Default::default() };
-        if let Some(a) = ps.and_then(|p| p.3.align) {
-            para.align = a.into();
-        } else if t.kind == 5 || t.kind == 6 {
-            para.align = "center".into();
+        let ps = para_runs.iter().find(|p| p.0 <= start && start < p.1);
+        let level = ps.map_or(0, |p| p.2);
+        let (base_pf, base_cf) = ctx.styles.level(t.kind, level);
+        let pf = ps.map(|p| p.3.clone()).unwrap_or_default().over(&t.ruler.at(level)).over(&base_pf);
+        let cf_at = |i: usize| char_runs.iter().find(|c| c.0 <= i && i < c.1).map(|c| c.2);
+        let first = cf_at(start).cloned().unwrap_or_default();
+        let size = first.size.or(base_cf.size).map_or(default_size, f64::from);
+        let mut para = Para { level: u32::from(level), ..Default::default() };
+        para.align = match pf.align {
+            Some(1) => "center",
+            Some(2) => "right",
+            Some(3) => "justify",
+            Some(4 | 5) => "distributed",
+            None if matches!(t.kind, 5 | 6) => "center",
+            _ => "left",
         }
-        let bulleted = ps.and_then(|p| p.3.bullet).unwrap_or(matches!(t.kind, 1 | 7 | 8));
+        .into();
+        match pf.line {
+            Some(v) if v >= 0 => para.line_spacing = util::round2(f64::from(v) / 100.0),
+            Some(v) => para.line_exact = mu(-f64::from(v)),
+            None => {}
+        }
+        let space = |v: Option<i16>| match v {
+            // (A part of a line, or a distance.)
+            Some(v) if v >= 0 => util::round2(f64::from(v) / 100.0 * size * 1.2),
+            Some(v) => mu(-f64::from(v)),
+            None => 0.0,
+        };
+        (para.space_before, para.space_after) = (space(pf.before), space(pf.after));
+        let bulleted = pf.bullet.unwrap_or(matches!(t.kind, 1 | 7 | 8) && pf.margin.is_none());
+        match (pf.margin, pf.indent) {
+            (None, None) if bulleted => (para.indent, para.margin_left) = (-18.0, 18.0 + 36.0 * f64::from(level)),
+            (m, i) => {
+                let margin = mu(f64::from(m.unwrap_or(0)));
+                (para.margin_left, para.indent) = (margin, util::round2(i.map_or(margin, |i| mu(f64::from(i))) - margin));
+            }
+        }
+        for (at, kind) in pf.tabs.iter().flatten() {
+            let align = ["left", "center", "right", "decimal"].get(usize::from(*kind)).unwrap_or(&"left");
+            para.tabs.push(TabStop { pos: mu(f64::from(*at)), align: (*align).into() });
+        }
         if bulleted {
-            para.bullet = Some(Bullet::char("•"));
-            para.indent = -18.0;
-            para.margin_left = 18.0 + 36.0 * f64::from(level);
+            let mut b = match first.more().and_then(|m| t.numbers.get(m).copied().flatten()) {
+                Some((scheme, from)) => Bullet { start_at: u32::from(from.max(1)), ..Bullet::number(ppt_text::SCHEMES.get(usize::from(scheme)).unwrap_or(&"arabicPeriod")) },
+                None => {
+                    let c = pf.ch.filter(|c| *c > 0x20).and_then(|c| char::from_u32(u32::from(c))).unwrap_or('•');
+                    Bullet { font: pf.font.filter(|_| pf.has_font != Some(false)).map(|f| face(Some(f))).filter(|f| !f.is_empty()), ..Bullet::char(&c.to_string()) }
+                }
+            };
+            b.color = pf.color.filter(|_| pf.has_color != Some(false)).map(|c| index_color(ctx, c));
+            if let Some(v) = pf.size.filter(|v| pf.has_size != Some(false) && *v != 0) {
+                b.size = util::round2(if v > 0 { f64::from(v) / 100.0 } else { -f64::from(v) / size });
+            }
+            para.bullet = Some(b);
         }
         // Split the paragraph by style runs.
         let mut i = start;
         while i < end || (i == start && start == end) {
-            let cs = char_runs.iter().find(|c| (c.0 as usize) <= i && i < c.1 as usize);
-            let stop = cs.map_or(end, |c| (c.1 as usize).min(end)).max(i);
+            let run = char_runs.iter().find(|c| c.0 <= i && i < c.1);
+            let stop = run.map_or(end, |c| c.1.min(end)).max(i);
             let text = String::from_utf16_lossy(&units[i..stop]).replace('\u{b}', "\n");
-            let style = cs.map(|c| c.2.clone()).unwrap_or_default();
+            let cf = run.map(|c| c.2.clone()).unwrap_or_default().over(&base_cf);
             if !text.is_empty() || para.runs.is_empty() {
+                let (font, ea) = (face(cf.font), face(cf.ea));
                 para.runs.push(Run {
                     text,
-                    font: style.font.unwrap_or_default(),
-                    size: style.size.unwrap_or(default_size),
-                    bold: style.bold,
-                    italic: style.italic,
-                    underline: style.underline,
-                    color: style.color.unwrap_or_else(|| ctx.scheme.get(if title { 3 } else { 1 }).cloned().unwrap_or_else(|| "#000000".into())),
+                    font_ea: if ea == font { String::new() } else { ea },
+                    font,
+                    size: cf.size.map_or(default_size, f64::from),
+                    bold: cf.on(1),
+                    italic: cf.on(2),
+                    underline: cf.on(4),
+                    baseline: cf.position.map_or(0.0, f64::from),
+                    effect: if cf.on(0x10) { "shadow:#808080:1:1:0".into() } else { String::new() },
+                    color: cf.color.map_or_else(|| ctx.scheme.get(if title { 3 } else { 1 }).cloned().unwrap_or_else(|| "#000000".into()), |c| index_color(ctx, c)),
                     ..Default::default()
                 });
             }

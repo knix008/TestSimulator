@@ -109,11 +109,13 @@ Use **File → Open…** (Ctrl+O) or drag a file onto the window. Each file open
 | Spreadsheets | XLSX workbooks (with macros, templates), XLS (97–2003) | `.xlsx`, `.xlsm`, `.xlsb`, `.xltx`, `.xls` |
 | Spreadsheets | OpenDocument spreadsheets, delimited text | `.ods`, `.ots`, `.fods`, `.csv`, `.tsv` |
 | Spreadsheets | XML spreadsheets (2003), text aligned with spaces, DIF, SYLK, dBASE | `.xml`, `.prn`, `.dif`, `.slk`, `.dbf` |
-| Presentations | PPTX presentations, slide shows, templates (with macros too), PPT (97–2003) | `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx`, `.potm`, `.ppt`, `.pps`, `.pot` |
+| Presentations | PPTX presentations, slide shows, templates (with macros too), PPT (97–2003; 95 for reading) | `.pptx`, `.pptm`, `.ppsx`, `.ppsm`, `.potx`, `.potm`, `.ppt`, `.pps`, `.pot` |
 | Presentations | OpenDocument presentations, templates, flat XML | `.odp`, `.otp`, `.fodp` |
 | PDF | PDF documents (password-protected files ask for the password) | `.pdf` |
 
 **Save as text…** (File menu) sets the separator, the encoding (UTF-8, UTF-16, CP949 and others), whether shown values, raw values or formulas are written, the quotes, and whether every sheet goes to a file of its own.
+
+While a large file opens, a small window appears after a moment with the time it took so far and a **Cancel** button (Esc cancels too). In a browser it stops between the steps of reading.
 
 ### Saving and exporting
 
@@ -552,7 +554,9 @@ A browser cannot read folders and finds the files by name: open the sub-document
 HWP documents (`.hwp`, version 5.0, and the older HWP 3.x files) and HWPX documents (`.hwpx`) open, edit and save in the document editor. The `.doc` (97–2003) binary format opens and saves as well: **Save** keeps an opened `.doc` file in its format, and **File → Export as → Document 97–2003 (.doc)…** writes a copy.
 
 - **Opening** reads letters (Korean and Latin fonts, size, width, spacing, emphasis marks, underline and overline), paragraphs (four kinds of line spacing, tabs, borders), styles, numbers and bullets, heading numbers, sections and columns, headers and footers, page numbers and what a page hides, master pages, page borders and backgrounds, footnotes and endnotes with their shape, fields, bookmarks, links, comments with replies, tracked changes and proofreading signs.
-- **Tables:** merged cells, exact column widths and row heights, inner and outer margins, cell spacing, the kind of line on each side and diagonal lines, color, pattern, gradient and picture backgrounds, backgrounds over several cells, captions, positions measured from the paper or the page, tables treated as characters, how they split over pages, cell names and protection are read, shown on screen, in print and in PDF, and kept when you save.
+- **Tables:** merged cells, exact column widths and row heights, inner and outer margins, cell spacing, the kind of line on each side and diagonal lines, color, pattern, gradient and picture backgrounds, backgrounds over several cells, captions, positions measured from the paper or the page, tables treated as characters, how they split over pages, cell names and protection are read, shown on screen, in print and in PDF, and kept when you save. A table treated as a character stands in one line with the text before and after it, and text runs beside a narrow table placed from the page or the paper.
+- **Paragraph boxes and list numbers:** paragraphs in a row with the same borders are drawn as one box where the file joins them. Numbers of a list have the size, weight and color the file gives them.
+- **A column break** in text of one column begins a new page.
 - **Pictures and objects:** PNG, JPEG, GIF, BMP, TIFF, PCX, WMF, EMF, SVG and EPS pictures (what the screen cannot show is converted for showing, and the file itself is kept), linked pictures (a box stands for one that is missing; it is not printed), drawn lines, rectangles, ellipses, arcs, polygons, curves and connectors with line kinds, arrowheads, gradients, patterns, picture fills and shadows, text boxes, groups within groups, captions on all four sides, equations with their script, decorative text, form fields, charts and embedded objects (their preview is shown, their data kept). They keep their place in the text, cells, headers and notes. **Object properties…** changes all of it.
 - **Page backgrounds** made of a color, a gradient or a picture are shown and kept.
 - Picture bullets, text boxes whose text runs on into the next box, several headers within one section, and films are shown and kept as well. A film of a kind that cannot be played here shows its preview picture. An object that lies wholly outside its cell is not shown, as in the original program; it stays in the file.
@@ -951,8 +955,8 @@ Start from **New presentation** or a tile of the **Presentation templates** card
 - **Alt text…** describes an object for someone who cannot see it.
 - **Format → Shape format**: Shape fill, Shape outline, Outline weight, Shadow, Change shape.
 - **Fill options…**: a solid color, gradients with several colors (place, transparency and direction; linear or radial), a picture, 48 patterns and 14 textures. Table cells and slide backgrounds have the same choices.
-- **Shape effects**: shadow, reflection, glow, soft edges, bevel and 3-D rotation. The **Effects** section of the right panel sets the details.
-- **Format → Picture**: **Recolor** (grayscale, sepia, black and white, theme colors), **Set transparent color**, **Remove background…** (clears similar colors that reach the edge; it does not recognize people or things) and **Compress pictures…**.
+- **Shape effects**: shadow, reflection, glow, soft edges, bevel and 3-D rotation. The **Effects** section of the right panel sets the details; a reflection has a size, transparency, distance and blur.
+- **Format → Picture**: **Recolor** (grayscale, sepia, black and white, theme colors), **Set transparent color**, **Remove background…** (finds the background by the colors at the edge; where it is wrong, paint with the **Keep** or **Remove** brush and the boundary is found anew) and **Compress pictures…**.
 - **Format → Font → Font…**: the kind and color of the underline, double strikethrough, all caps, small caps, spacing. There are also **Format painter**, **Clear formatting**, **Change case** and **Replace fonts…** for all slides.
 - **Format → Paragraph → Paragraph…**: indents, space before and after, line spacing (a multiple or exact), distributed text, tabs. **Bullet and number options…** sets the character, picture, size, color and first number. The **Vertical text** menu has 90° and 270° turns and stacked text.
 - **Format → Arrange**: Bring to front (Ctrl+Shift+]), Bring forward, Send backward, Send to back (Ctrl+Shift+[), Group and Ungroup, rotate by 90°, flip, Lock. **Format → Align**: left, center, right, top, middle, bottom; Distribute horizontally and vertically.
@@ -975,7 +979,8 @@ Start from **New presentation** or a tile of the **Presentation templates** card
 
 - **Transition** tab: about 50 transitions in three groups, subtle, exciting and dynamic content (Fade, Push, Wipe, Curtains, Origami, Honeycomb, Vortex, Morph …). Under **Timing** set the direction, duration, sound, **On mouse click** and **Advance after**. **Apply to all slides** and **Preview** are there too.
 - **Animation** tab: select an object and add an effect. There are 51 effects each for entrance and exit, 30 for emphasis and 48 motion paths. Set the effect's options (direction, amount), duration, delay, repeat, rewind, smooth start and end, a sound, and a color or hiding after the animation.
-- An animation starts on click, with or after the previous one. **Starts when** can also name an object to click or a bookmark of a sound or video. Text can come all at once, by paragraph, word or letter; a chart by series or category.
+- An animation starts on click, with or after the previous one. **Starts when** can also name an object to click or a bookmark of a sound or video. Text can come all at once, by paragraph, word or letter; a chart by series or category. Select some paragraphs while typing and add an effect: it goes to those paragraphs only (**On paragraph** changes them). With text that comes by paragraph, **Comes together** shows deeper paragraphs with the one above.
+- A click on a file you put on a slide asks in the show whether to open or save it. Nothing starts without asking.
 - **Animation painter**: select an object with an animation, press it and click another object to give it the same animation. Hold Ctrl to click several; Esc ends it.
 
 ### The slide show
@@ -1070,7 +1075,7 @@ The print window prints one slide a page, or slides with their notes.
 
 - **Print handouts** prints 1, 2, 3, 4, 6 or 9 slides a page (with lines for notes at 3 a page). **Print settings…** chooses slides, notes, handouts or the outline, the range, the order, colors, frames and hidden slides.
 - **Review → Check spelling while typing** and **Spelling…** work as in documents (see [Spelling](#spelling)); find and replace also covers diagrams and notes.
-- **Save as** also offers **Presentation 97-2003 (.ppt)**; a PPT file you open is saved as PPT again.
+- **Save as** also offers **Presentation 97-2003 (.ppt)**; a PPT file you open is saved as PPT again. Other programs open its tables and charts as tables and chart objects. From a file of version 95 only texts, boxes, lines and pictures are read; older files cannot be opened.
 
 ### Exporting a presentation
 
@@ -1087,7 +1092,7 @@ The export commands are in the **Slides** menu.
 
 - **Review → Check accessibility** lists slides without a title, pictures without alternative text, video without captions, tables without a header row and text that is hard to tell from its background, in the **Accessibility** tab of the bottom panel. Click a line to go there; a button repairs it.
 - **Review → Inspect document…** finds and removes comments, notes, hidden slides, objects outside the slide, hidden objects, properties and personal information, and ink.
-- **Review → Compare and merge…**: choose a file with another version, see the changed slides side by side and pick what to take over.
+- **Review → Compare and merge…**: choose a file with another version, see the changed slides side by side and pick what to take over. Under a changed slide each object lists its text, place and size, look, animation and content, so you can take only some of them.
 - **Review → Presentation properties…**: title, author, company, manager, category, status and **Custom properties**, with the number of slides and words.
 
 ## PDF
@@ -1114,8 +1119,8 @@ Opening a PDF file opens the PDF editor. The engine draws each page as a picture
 
 - With **Select text**, drag to select. The selection may run over several pages, and the view scrolls when you drag to its edge. Double-click selects a word, triple-click a line, and Shift+click extends the selection. Copying (Ctrl+C) keeps line ends and spaces.
 - The context menu of selected text starts with a strip of icons: copy, highlight, underline, strikethrough, redact and more. Choosing a tool such as **Highlight** while text is selected marks it at once.
-- **Edit → Copy the table** copies the table where you clicked, in rows and columns, ready for a spreadsheet or a document. **Copy an area as a picture** copies what is inside the box you drag.
-- **Edit → Pictures** copies or saves the selected picture; **Save all pictures…** saves every picture of the document as a file.
+- **Edit → Copy the table** copies the table where you clicked, in rows and columns, ready for a spreadsheet or a document. A table inside a cell stays inside that cell. **Copy an area as a picture** copies what is inside the box you drag.
+- **Edit → Pictures** copies or saves the selected picture; **Save all pictures…** saves every picture of the document as a file. **Save sounds, films and 3D models…** lists what stands on the pages and saves the one you choose.
 
 ### Bookmarks
 
@@ -1148,7 +1153,7 @@ Pick a tool on the format bar or in the **Annotate** menu and use it on the page
 - **Tool color** and **Line width** are on the format bar.
 - Click an annotation to select it, drag to move it, drag a corner to resize it, press Delete to remove it. Double-click it or choose **Edit annotation…** to change its comment, color, text size and author.
 - **Reply…** answers an annotation, and **Set the status** marks it accepted, rejected, completed or cancelled. The left panel's **Annotations** tab finds annotations by text or author, filters by kind and status, and sorts by page, date, author or kind.
-- **Annotate → All comments**: **Summarize the comments** (as a new document), **Export the comments…** and **Import comments…** (FDF, XFDF), **Flatten the comments…** and **Delete all comments…**. XFDF cannot carry the picture of a picture stamp; use FDF for those.
+- **Annotate → All comments**: **Summarize the comments** (as a new document), **Export the comments…** and **Import comments…** (FDF, XFDF), **Flatten the comments…** and **Delete all comments…**. Both formats carry the picture of a picture stamp.
 - Annotations are saved as standard PDF annotations, so other PDF programs show and edit them.
 
 ### Redaction
@@ -1183,10 +1188,12 @@ The **Pages** menu (also the context menu of the page thumbnails):
 
 ### Editing text, pictures and links
 
-- **Edit → Edit text**: click a paragraph and type in it; its lines are broken again as it grows. You can also change the font, size, bold and italic, color, alignment and line spacing (↕ on the bar), for the paragraph or only for the letters you select. Click elsewhere or press Ctrl+Enter to write it into the page (Esc cancels). It keeps its font when the font has the letters; otherwise it is drawn again with a font that has them, embedded in the file.
+- **Edit → Edit text**: click a paragraph and type in it; its lines are broken again as it grows. You can also change the font, size, bold and italic, color, alignment and line spacing (↕ on the bar), for the paragraph or only for the letters you select. The **Character spacing** box sets the space between the selected letters in points (negative: closer). With **Move what is below in this column when the height changes** on, the text, pictures, drawings, comments and form fields below in the same column go along when the paragraph gets taller or shorter. This stops at a heading over several columns and at the page number, and you are told when the room is not enough. Click elsewhere or press Ctrl+Enter to write it into the page (Esc cancels). It keeps its font when the font has the letters; otherwise it is drawn again with a font that has them, embedded in the file.
 - **Edit → Add text** writes new text into the page where you click.
 - **Edit → Pictures → Add picture…**: choose a picture, then click on the page (or drag a box) to place it.
 - **Edit → Pictures → Select picture**: click a picture of the page, then drag it or its corners, move it a little with the arrow keys, or press Delete to remove it. **Replace picture…** and **Turn the picture 90°** are there too (also in its context menu).
+- **Sounds and films**: press the round button on the page to play one (Esc closes it). Nothing plays by itself and files outside the document are not opened. Formats that cannot be played, and 3D models, can be saved as files.
+- **Edit → Drawings of the page → Select drawing**: click a box, line or other drawing of the page, or drag a frame around several. Drag them or use the arrow keys to move them, pull a corner to resize them, press Delete to remove them. **Fill color of the drawing…**, **Line color of the drawing…**, **Line width of the drawing…** and **Turn the drawing 90°** are in the same menu and in the right panel.
 - **Edit → Link**: drag a box over the page and choose a web address or a page of this document. Choose the link with the select tool and **Edit annotation…** to change it. **Make links of addresses** turns every web and e-mail address in the text into a link.
 
 ### Korean and other scripts
@@ -1224,13 +1231,14 @@ A PDF with form fields shows them as boxes you can type in, tick and choose from
 ### Password protection
 
 - **Tools → Password protection…**: a password to open the file and/or a password for permissions, the encryption (AES-256 or AES-128) and what readers may do (print, copy text, change, comment and fill in forms). It is applied when you save.
-- **Protect for certificates…** lets only the holders of the chosen certificates open the file (AES-256). Include your own, too. Only certificates with an RSA key can be used.
+- **Protect for certificates…** lets only the holders of the chosen certificates open the file (AES-256). Include your own, too. Certificates with an RSA key or an elliptic-curve key (P-256, P-384) can be used.
 - **Remove password protection** saves the file without a password again. A file opened with a password keeps it when saved, until you remove it.
 
 ### Text recognition, comparison and file size
 
 - **Tools → Recognize text (OCR)…** reads scanned pages (this page or all of them) and puts an invisible text layer on them, so you can search, select and copy their text. Pages that already have text are left alone. **Language** is automatic (Hangul, Hanja and English), Korean (Hangul and Hanja), Korean (Hangul only) or English. It reads Hangul (the 2,350 common syllables), Hanja (4,622 Chinese characters in their traditional forms), Latin letters, digits and punctuation, also mixed in one line. For documents without Hanja, **Hangul only** is the surest. A dense page takes some seconds in the browser. Recognition runs on this computer and needs no font. Handwriting, brush styles and simplified characters are not read, and characters that look almost the same (勺 and 勻, 刀 and 刃) may be mixed up.
 - **Compare with another PDF…** compares the texts word by word. The bottom panel's **Differences** tab lists what was added, removed or changed, and the differences are marked on the pages.
+- **Compare the look with another PDF…** compares the pages as pictures and also finds changed pictures, drawings, colors and places. They are listed in **Differences** and marked on the pages.
 - **Reduce file size…**: choose a **level** (smallest, usual, for print, pictures untouched) or set it yourself. Pictures are compressed again (quality, largest side, resolution), repeated content is stored once, and metadata, bookmarks, attached files and scripts can be left out or form fields and comments flattened. **Compact structure** also writes the file in a smaller form.
 - **Save as PDF/A (archive)…** saves a copy for long-term archiving in the standard you choose (PDF/A-2b, 2u, 2a, 3b, 3u, 3a, or the accessibility standard PDF/UA-1): missing fonts are embedded, things the standard does not allow (such as JavaScript) are removed (attached files stay only in PDF/A-3), and a color profile and XMP metadata are added. Standards that need tags can be chosen after **Fix accessibility**. If anything is left that breaks the rules, you are told.
 - **Check PDF/A rules…** lists which rules of the chosen standard the document breaks (metadata, color profile, fonts not embedded, JavaScript, attached files, blend modes, annotation settings and more) and whether Save as PDF/A fixes each.
@@ -1248,7 +1256,7 @@ A PDF with form fields shows them as boxes you can type in, tick and choose from
 ### Accessibility
 
 - **Tools → Check accessibility** checks tags, title, language, alternative text of pictures, the order of headings, heading cells of tables, descriptions of fields, the Tab order and more, and lists the result in the right panel's **Accessibility** tab.
-- **Fix accessibility…** makes tags from the look of the text and fills in the language, title, Tab order and missing descriptions. Write the alternative text of pictures yourself: choose the tag. Heading cells of a table are recognized only when the first row is shaded or bold.
+- **Fix accessibility…** makes tags from the look of the text (long documents show how far it is; **Cancel** leaves the document as it was) and fills in the language, title, Tab order and missing descriptions. Write the alternative text of pictures yourself: choose the tag. Heading cells of a table are recognized only when the first row is shaded or bold.
 
 ## The AI assistant
 
@@ -1304,10 +1312,11 @@ Macros are small scripts that do what you would do by hand. They are written in 
 A file made by another office program may carry macros written in VBA. They are off like every macro of an opened file; **Enable** on the message bar allows them until the file is closed. Only then do its opening events run, and only then do cells get the results of its functions.
 
 - **Run:** Tools → Macros → Run macro…, the Macros menu, a shortcut key, a form button of a sheet, a shape in a slide show that has a macro, or **Run** in the macro editor. What a macro does to the document is one undo step. While it runs the page takes no other changes; after a moment a bar shows its name with **Stop** (or press Esc), which ends an endless loop too. A macro that keeps asking gets a **Stop** button in its message and input boxes.
-- **Edit:** the macro editor lists the **VBA project** below the other macros: its modules, classes, document modules and forms, and the procedures of the module you look at. The buttons beside the title add a module, add a class or delete a module; in a document without a project the first module makes one. **Save** puts every module into the project and marks lines that are not right. The document itself still has to be saved, in a macro-enabled format. A project holds text in one character set; when yours needs another one the project is changed to it, and letters that fit in none are listed and become `?`.
+- **Edit:** the macro editor lists the **VBA project** below the other macros: its modules, classes, document modules and forms, and the procedures of the module you look at. The buttons beside the title add a module, a class or a user form, or delete one; in a document without a project the first module makes one. **Save** puts every module into the project and marks lines that are not right. The document itself still has to be saved, in a macro-enabled format. A project holds text in one character set; when yours needs another one the project is changed to it, and letters that fit in none are listed and become `?`.
 - **Find mistakes:** click a line number to set a breakpoint. The macro waits there and its variables are listed; **Step** runs one line, **Continue** goes on. An error names the module and the line.
 - **Locked projects** run, but their code is shown only after the password. A **signed** project loses its signature when its code is changed.
-- **Forms:** the form designs inside the file are shown and work (text boxes, lists, buttons, option buttons, pages and so on). A form's code can be changed; its design cannot be drawn here.
+- **Forms:** the form designs inside the file are shown and work (text boxes, lists, buttons, option buttons, pages and so on). A form's `QueryClose` can refuse to close, `KeyDown` can change or swallow a key, and a form can scroll, take a picture from a file you choose (`LoadPicture`) and go to a print window (`PrintForm`).
+- **Draw a form:** **Add user form** in the macro editor, or choose a form in the project and press **Form** (F7) to switch between form and code. Pick a control in the toolbox and drag it out on the form; drag it to move it, pull a handle to size it, use the arrow keys for small steps and Delete to remove it. The property table beside the form changes name, caption, size, colours, font, picture and the rest. A double click on a control opens the code behind it and writes the empty event procedure when there is none. Right click for copy, cut, paste and order. **Run** shows the form. To put a control into another frame or page, cut it and paste it there. Pictures are kept as JPEG.
 
 What macros can reach: the workbook, its sheets, cells, formats, charts, names, filters and sorting; the text, its paragraphs, tables, bookmarks, styles, find and replace; the slides, shapes and their text; message boxes, input boxes, dictionaries, collections and regular expressions. What they cannot: start programs, call system libraries, create other programs' objects, or use files on their own. When a macro reads or writes a text file or places a picture, you pick the file in a dialog; when it opens a link, you are asked first. Anything else stops the macro with an error and its line number.
 
@@ -1460,7 +1469,7 @@ When a file cannot be opened, the program offers to recover what can still be re
 ### Final documents and passwords
 
 - **File → Final and password → Mark as final** leaves a mark in the file. Next time it opens read-only, and **Edit anyway** lets you change it. The mark prevents changes by mistake; it is not a password.
-- **Password for the presentation…** locks the `.pptx` file with a password from the next save on. An older `.ppt` with a password opens once you type it; it is saved without one.
+- **Password for the presentation…** locks the file with a password from the next save on. An older `.ppt` can be opened and locked too, but the lock of that format is weaker than that of `.pptx`; a notice says so when you save.
 - **File password**: spreadsheets (`.xlsx`, `.ods`) are locked the same way. Locked `.xlsx`, `.xls`, `.ods`, `.odp` and `.pptx` files ask for the password when they open. An `.xls` file cannot be saved with a password (the encryption of that format is weak, so it is not used). Files locked in the oldest ways (`.xls`, `.ods`) and in the newest one (`.ods`, `.odt`) open too.
 
 ### Screen pictures, camera, scanner
@@ -1483,7 +1492,8 @@ In every editor, documents that are not saved are kept aside; after a crash open
 ### Keyboard, screen readers, small screens
 
 - F6 and Shift+F6 move between the menu bar, the toolbar, the panels, the document and the status bar. Inside the toolbar the arrow keys move.
-- Buttons and fields have names that a screen reader reads. A high-contrast theme is in **Settings → Appearance**.
+- Buttons and fields have names that a screen reader reads. Two high-contrast themes, a dark and a light one, are in **Settings → Appearance**. With **Settings → General → Follow the system’s high contrast** on, the app changes along when the computer switches to high contrast.
+- **Settings → General → Interface size** draws menus, toolbars, panels, dialogs and every window at 80 to 200 %. The zoom of documents and their font sizes stay as they are.
 - On screens up to 900 pixels wide only one side panel opens at a time; the panels come back when the window is wide again.
 
 ### The web app
@@ -1503,12 +1513,12 @@ In every editor, documents that are not saved are kept aside; after a crash open
 
 | Tab | What it holds |
 |---|---|
-| General | Language, status bar, Navigator, Inspector, ruler, formatting marks, the view to start in (page or web view), zoom |
+| General | Language, interface size, following the system’s high contrast, status bar, Navigator, Inspector, ruler, formatting marks, the view to start in (page or web view), zoom |
 | Typing | Each AutoCorrect and AutoFormat rule |
-| Appearance | Theme (system, custom, 20 dark, 20 light), interface font and size |
+| Appearance | Theme (system, custom, 20 dark, 20 light, 2 high-contrast), interface font and size |
 | Custom theme | Your own theme colors |
 | New documents | Paper, font, font size, units (mm, cm, in, pt), author, track changes and the table-of-contents leader for new documents |
-| Files | Default save format, autosave interval, reopen last documents, keep a version at each save, clipboard history, use without a connection (browser), address for update checks |
+| Files | Default save format, whether double-clicked files open in a window of their own or in a tab of the running window (desktop), autosave interval, reopen last documents, keep a version at each save, clipboard history, use without a connection (browser), address for update checks |
 | Start page | Show the start page, number of recent files, moving background and its speed, card opacity, which cards to show |
 | Screen change | The kind with its preview, duration, speed curve, depth, also when going back |
 | AI connection | The model server: its kind, address, key and model; Test connection |

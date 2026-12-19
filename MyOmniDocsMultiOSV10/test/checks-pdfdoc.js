@@ -1,6 +1,9 @@
 // The PDF editor: text set anew on the page, tables and pictures copied, form design and form data,
 // bookmarks, attached files, layers, hidden data, accessibility, size, certificates, new files.
 // Loaded by test/checks.js; each check: [group, command id, what it shows, async fn, opts?].
+/** A test key on the curve P-256 (password: test). */
+const EC_P12 = 'MIIEPAIBAzCCA/IGCSqGSIb3DQEHAaCCA+MEggPfMIID2zCCAooGCSqGSIb3DQEHBqCCAnswggJ3AgEAMIICcAYJKoZIhvcNAQcBMF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBBVPp1SXLp2AhJ8/EKMusQkAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQqcG7CuejrScZjrBZaf8e4ICCAgCbKgijuo4IggOBl8yHA6XcVQH6gV1bXKn+432MFkDB/GR+qOm+fGYTMymsBqPevv2CrgHmA3y+xDy3ZNSZsSu3MQ6TTOzmwZvbzMJHy+8lDCQIYhyydeU7/4bvAkvnt0wPjbL3gOJJL6h9LgpGJ0V9riQI/q0fVoWeYcB9/Idgx+2g4Haf6Iq4bJyUzncYJ6qOyv5dGvRlsQQJW1ct4jFhGWczWhgnrhx2H58hm+/WODga878C1cac0ADfCKJS4fs47E7mVaFuBPb4UdGUQxfWAnkSkYpEoOnouQm+3Gu6CwJs/WYaMNzuUF66s6SNtKd5TUFYwXbS2nh3w4KA/dJtRGNut+gNANq7hk7ipV1No/a2xjfRRB2i+28DlRtKAVhfcJQkOjjgpsEB6cqdMce2466fuN+8UnA/zhQxwX7wDd9qlDI3K3ng2g8HpYW9UlbEJzDg/VzKOiDjryLOAbPwtmP55DV3LcGO6IEEmZKFghkKMA0RuqW1cw2lVcZOg4ZXWLUEJ59e01jGFJ18PZg/MSIif62b+0mSgqbsya9W4yvZ1b8HW3NeT0kmNfkdZRFP+wxVM/YWq+i+13KoOodVeuQe9KKA69HQLxpDVMOYNXSnIIORhDfAofvYOGjYI4BmW/GZTuKHowM2wzqMuMN1OeTFOLrMa8LiqNPWYYkI9DCCAUkGCSqGSIb3DQEHAaCCAToEggE2MIIBMjCCAS4GCyqGSIb3DQEMCgECoIH3MIH0MF8GCSqGSIb3DQEFDTBSMDEGCSqGSIb3DQEFDDAkBBCIGu4uS5SXHMoEiptBTAHjAgIIADAMBggqhkiG9w0CCQUAMB0GCWCGSAFlAwQBKgQQw8z8Hg+H80gKY11VBJcr3QSBkCk1oDpddGZpmjMV2UDYF8JLvFt9S8oQfwLAqJfKY19J+IhTyxrM0CG/VTJMyCKqkm+L3pAYng9Ak1Xs4OW7cbkLV9qbQqB40bx4TWhInxR/50ASPu2vvGzWrQNZ/+r3H4crL9kfh+4/caOj7YG5ujJZP6JMs1zHa4T0zh7jT4FGxIvGinG+FLA19TxYKcLAqDElMCMGCSqGSIb3DQEJFTEWBBTgE/3mMQA7dl04LiJEyUHlGgoVUTBBMDEwDQYJYIZIAWUDBAIBBQAEIHYyzQb0eq/GtUMRopwXm7OICPYS4wICaT7nPw8qZ+YABAh5l9glaoSi7QICCAA=';
+
 export default function checks(h) {
   const { app, mod, expect, until, settle, exec, officeExec, dialogBox, press, fill, fakeSave, fakeOpen, fakeClipboard, catchClipboardWrites, pngFile, closeOffice, textPdf, WEB } = h;
   const core = async (method, args) => (await mod('/src/platform/native.js')).core(method, args);
@@ -31,9 +34,22 @@ export default function checks(h) {
     return btoa(data.replace(/<< \/Length \d+ >>\nstream\n[\s\S]*?\nendstream/, () => stream));
   };
   /** A page with a red box (100, 100, 60 × 40 from the top) and a thick line beside it. */
-  const openDrawings = () => {
-    const s = '0.8 0 0 rg 100 702 60 40 re f 0 0 0.8 RG 5 w 300 692 m 400 742 l S';
-    return open(btoa(atob(textPdf(['X'])).replace(/<< \/Length \d+ >>\nstream\n[\s\S]*?\nendstream/, () => `<< /Length ${s.length} >>\nstream\n${s}\nendstream`)));
+  const drawings = (fill0 = '0.8 0 0 rg') => {
+    const s = `${fill0} 100 702 60 40 re f 0 0 0.8 RG 5 w 300 692 m 400 742 l S`;
+    return btoa(atob(textPdf(['X'])).replace(/<< \/Length \d+ >>\nstream\n[\s\S]*?\nendstream/, () => `<< /Length ${s.length} >>\nstream\n${s}\nendstream`));
+  };
+  const openDrawings = () => open(drawings());
+  /** A page with a sound of half a second, a film no browser can play and a 3D model. */
+  const mediaPdf = () => {
+    const stream = (dict, data) => `<< ${dict} /Length ${data.length} >>\nstream\n${data}\nendstream`;
+    const parts = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>',
+      '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Annots [<< /Type /Annot /Subtype /Sound /Rect [60 700 90 730] /Sound 4 0 R >> << /Type /Annot /Subtype /Screen /Rect [100 400 400 600] /A << /S /Rendition /R << /S /MR /C << /S /MCD /CT (video/mp4) /D << /Type /Filespec /F (clip.mp4) /EF << /F 5 0 R >> >> >> >> >> >> << /Type /Annot /Subtype /3D /Rect [100 100 300 300] /3DD 6 0 R >>] >>',
+      stream('/Type /Sound /R 8000 /C 1 /B 8 /E /Raw', '\x80'.repeat(4000)), stream('', 'no film at all'), stream('/Type /3D /Subtype /U3D', 'U3D\0model')];
+    let out = '%PDF-1.7\n';
+    const at = parts.map((p, i) => { const n = out.length; out += `${i + 1} 0 obj\n${p}\nendobj\n`; return n; });
+    const xref = out.length;
+    out += `xref\n0 ${parts.length + 1}\n0000000000 65535 f \n${at.map((n) => `${String(n).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size ${parts.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    return btoa(out);
   };
   async function pickedBox(at = [130, 120]) {
     const e = await openDrawings();
@@ -135,6 +151,9 @@ export default function checks(h) {
         getSelection().removeAllRanges(); getSelection().addRange(all);
         const gap = e.pagesEl.querySelector('[data-text-gap]');
         expect(gap.value === '0', gap.value);
+        // The whole bar can be seen, at any width.
+        const bar = e.pagesEl.querySelector('.pdf-text-bar');
+        await until(() => { const r = bar.getBoundingClientRect(); const v = e.scroll.getBoundingClientRect(); return r.left >= v.left && r.right <= v.left + e.scroll.clientWidth; }, 3000, 'the bar inside the view');
         gap.value = '3'; gap.dispatchEvent(new Event('change', { bubbles: true }));
         e.pagesEl.querySelector('.pdf-text-bar [data-text="flow"]').click();
         expect(e.pagesEl.querySelector('[data-text="flow"]').classList.contains('active'), 'the button does not show that it is on');
@@ -215,6 +234,20 @@ export default function checks(h) {
         await exec('pdf.copyTable');
         const item = caught.written[0];
         expect(/<table[\s\S]*<td[^>]*>Apple<\/td>/.test(item?.['text/html'] ?? '') && item['text/plain'].includes('Apple\t12'), () => JSON.stringify(caught.written));
+      } finally { caught.restore(); navigator.clipboard.writeText = write; }
+    }, WEB],
+    ['pdf', 'pdf.copyTable', 'a table in a cell is copied in that cell', async () => {
+      const grid = (xs, ys) => [...xs.map((x) => `${x} ${ys[0]} m ${x} ${ys.at(-1)} l S`), ...ys.map((y) => `${xs[0]} ${y} m ${xs.at(-1)} ${y} l S`)].join(' ');
+      const s = `1 w ${grid([50, 250, 550], [700, 660, 500])} ${grid([270, 390, 530], [620, 590, 560])} ${[[60, 675, 'Name'], [260, 675, 'Values'], [60, 640, 'Left'], [260, 640, 'Before'], [280, 600, 'a1'], [400, 600, 'b1'], [280, 570, 'a2'], [400, 570, 'b2'], [260, 530, 'After']].map(([x, y, w]) => `BT /F1 11 Tf ${x} ${y} Td (${w}) Tj ET`).join(' ')}`;
+      await open(btoa(atob(textPdf(['X'])).replace(/<< \/Length \d+ >>\nstream\n[\s\S]*?\nendstream/, () => `<< /Length ${s.length} >>\nstream\n${s}\nendstream`)));
+      const caught = catchClipboardWrites();
+      const write = navigator.clipboard.writeText;
+      try {
+        await exec('pdf.copyTable');
+        const box = document.createElement('div');
+        box.innerHTML = caught.written[0]?.['text/html'] ?? '';
+        const inner = box.querySelector('td table');
+        expect(box.querySelectorAll('table').length === 2 && inner?.rows.length === 2 && /^Before.*After$/s.test(inner.closest('td').textContent), () => box.innerHTML);
       } finally { caught.restore(); navigator.clipboard.writeText = write; }
     }, WEB],
     ['pdf', 'pdf.tool.copyArea', 'copies a part of the page as a picture', async () => {
@@ -324,6 +357,47 @@ export default function checks(h) {
       HTMLAnchorElement.prototype.click = function go() { if (this.download) made.push(this.download); else click.call(this); };
       try { await exec('pdf.allPictures'); } finally { HTMLAnchorElement.prototype.click = click; }
       expect(made.length === 1, () => JSON.stringify(made));
+    }, WEB],
+    ['pdf', 'pdf.compareLook', 'finds what looks different though the words are the same', async () => {
+      const e = await openDrawings();
+      const other = Uint8Array.from(atob(drawings('0 0.6 0 rg')), (c) => c.charCodeAt(0));
+      fakeOpen([new File([other], 'other.pdf', { type: 'application/pdf' })]);
+      await exec('pdf.compareLook');
+      const [c, ...more] = e.changes?.changes ?? [];
+      expect(c?.kind === 'look' && !more.length && c.rects.length === 1 && Math.abs(c.rects[0][0] - 100) < 8 && Math.abs(c.rects[0][1] - 100) < 8, () => JSON.stringify(e.changes));
+      await until(() => e.pagesEl.querySelector('.pdf-change.look'), 4000, 'the place marked');
+      await until(() => document.querySelector('#bottom-panel .bottom-item'), 4000, 'the list');
+      fakeOpen([new File([Uint8Array.from(atob(drawings()), (x) => x.charCodeAt(0))], 'same.pdf', { type: 'application/pdf' })]);
+      await exec('pdf.compareLook');
+      expect(e.changes.same && !e.changes.changes.length, () => JSON.stringify(e.changes));
+      expect(!document.querySelector('.progress-layer'), 'the progress window stayed');
+    }, WEB],
+    ['pdf', 'pdf.saveMedia', 'a sound plays on a press, a broken film offers to be saved, a model is saved', async () => {
+      const e = await open(mediaPdf());
+      await until(() => e.pagesEl.querySelectorAll('.pdf-media-play').length === 3, 5000, 'the three buttons');
+      const play = (k) => [...e.pagesEl.querySelectorAll('.pdf-media-play')].find((b) => b.pdfMedia.kind === k);
+      const real = HTMLMediaElement.prototype.play;
+      let played = null;
+      HTMLMediaElement.prototype.play = function go() { played = this; return Promise.resolve(); };
+      try {
+        play('sound').click();
+        await until(() => played?.matches('audio.pdf-media-player') && played.readyState >= 1, 5000, 'the sound ready to play');
+        expect(Math.abs(played.duration - 0.5) < 0.05 && !e.undoStack.length, () => `${played.duration} s`);
+        played.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+        await until(() => play('sound'), 2000, 'the button again');
+        play('film').click();
+        const ask = await until(() => document.querySelector('.dialog-overlay .popup'), 8000, 'the question about the film');
+        const save = fakeSave();
+        try {
+          press(ask, 'yes');
+          await until(() => save.saved[0]?.name === 'clip.mp4' && save.saved[0].chunks.length, 5000, 'the film saved');
+        } finally { save.restore(); }
+      } finally { HTMLMediaElement.prototype.play = real; }
+      const again = fakeSave();
+      try {
+        await officeExec('pdf.saveMedia', { menu: 'u3d' });
+        await until(() => /\.u3d$/.test(again.saved[0]?.name) && again.saved[0].chunks.length, 5000, 'the model saved');
+      } finally { again.restore(); }
     }, WEB],
 
     // ── forms
@@ -556,6 +630,23 @@ export default function checks(h) {
       await until(() => right().querySelectorAll('.pdf-check').length > 5, 5000, 'the checks');
       expect(right().querySelector('.pdf-check.bad'), 'nothing found in a file without tags');
     }],
+    ['pdf', 'pdf.accessFix', 'stops at once when cancelled and leaves the file as it was', async () => {
+      const e = await open(Array.from({ length: 40 }, (_, i) => `Page number ${i + 1}`));
+      const stop = new MutationObserver(() => document.querySelector('.progress-cancel')?.click());
+      stop.observe(document.body, { childList: true });
+      try { await officeExec('pdf.accessFix', { values: { title: 'Stopped', lang: 'en-US' } }); } finally { stop.disconnect(); }
+      expect(!document.querySelector('.progress-layer') && !e.undoStack.length && !(await core('pdf.tags', { id: e.doc.id })).tags, 'the file was changed');
+      // The check in the panel: stopped, and started again.
+      await exec('pdf.access');
+      e.access = null; e.accessStopped = null;
+      app().renderPanels?.('right');
+      const halt = right().querySelector('[data-act="accessStop"]');
+      if (halt) {
+        halt.click();
+        (await until(() => right().querySelector('[data-act="accessAgain"]'), 5000, 'the stopped check')).click();
+      }
+      await until(() => right().querySelectorAll('.pdf-check').length > 5, 8000, 'the checks');
+    }, WEB],
     ['pdf', 'pdf.accessFix', 'adds tags, a title and the language', async () => {
       const e = await open();
       await officeExec('pdf.accessFix', { values: { title: 'Readable', lang: 'en-US' } });
@@ -592,6 +683,43 @@ export default function checks(h) {
       const doc = await core('pdf.open', { name: 'x.pdf', data, certificate: { p12: c.p12, password: 'pw' } });
       expect(doc.pages.length === 3, 'pages lost');
       await core('pdf.close', { id: doc.id });
+    }, WEB],
+    ['pdf', 'pdf.protectCert', 'an elliptic-curve certificate through every dialog: locked, opened, signed', async () => {
+      const store = {};
+      globalThis.__pdfCertStore = { getItem: (k) => store[k] ?? null, setItem: (k, v) => { store[k] = String(v); } };
+      const p12 = () => new File([Uint8Array.from(atob(EC_P12), (c) => c.charCodeAt(0))], 'curve.p12');
+      const answer = async (values) => { const box = await dialogBox(); fill(box, values); press(box, 'ok'); await until(() => !box.isConnected, 4000, 'the dialog closed'); };
+      try {
+        const e = await open();
+        fakeOpen([p12()]);
+        const locking = exec('pdf.protectCert');
+        await answer({ password: 'test' });
+        await answer({ c0: true });
+        await locking;
+        const data = await e.bytes('pdf');
+        await closeOffice('pdf');
+        fakeOpen([p12()]);
+        const opening = app().openOfficeBytes('locked.pdf', data);
+        press(await dialogBox(), 'yes');
+        await until(() => document.querySelector('.dialog-overlay [data-field="password"]'), 4000, 'the password asked');
+        await answer({ password: 'test' });
+        await opening;
+        const again = await until(() => ed(), 5000, 'the locked file open');
+        expect(again.pageCount === 3 && (await text())[0].includes('Alpha'), 'the words are lost');
+        again.protection = null;
+        fakeOpen([p12()]);
+        const adding = exec('pdf.importCertificate');
+        await answer({ password: 'test' });
+        await adding;
+        const plain = await open();
+        await exec('pdf.sign');
+        const signing = plain.placeBox('sign', 0, [300, 600, 200, 60]);
+        await answer({ password: 'test' });
+        await signing;
+        await until(() => ed().doc.signatures === 1, 8000, 'the signature');
+        const [s] = await core('pdf.signatures', { id: ed().doc.id });
+        expect(s.valid, () => JSON.stringify(s));
+      } finally { delete globalThis.__pdfCertStore; }
     }, WEB],
     ['pdf', 'pdf.toWord', 'a table of the page comes out as a table', async () => {
       await open(tablePdf());

@@ -143,8 +143,8 @@ export function textPart(app, { ed, C, has, docName }) {
       const big = Math.max(0, ...runs.map((r) => r.size));
       const same = Math.abs(big - Math.max(0, ...para.runs.map((r) => r.size))) < 0.3;
       const last = (para.baseline ?? 0) + (para.pitch ?? 0) * ((para.lines ?? []).length - 1);
-      const done = await e.edit(fresh ? 'addText' : 'editText', [{ op: 'setText', page, rect: [para.rect[0], para.rect[1], grown ? Math.min(Math.max(w * 1.05 + 4, width), room) : Math.max(w, 10)], runs, align, indent: align === 'center' ? 0 : para.indent ?? 0, ...(same && para.baseline ? { baseline: para.baseline } : {}), ...(lead ? { pitch: lead * big } : same && para.pitch && !fresh ? { pitch: para.pitch } : {}), ...(fresh ? {} : { erase: para.lines }), ...(flow && para.baseline ? { flow: { last, col: para.col } } : {}) }]);
-      const over = done && e.doc.notes?.find((x) => x.op === 'flow')?.over;
+      const written = await e.edit(fresh ? 'addText' : 'editText', [{ op: 'setText', page, rect: [para.rect[0], para.rect[1], grown ? Math.min(Math.max(w * 1.05 + 4, width), room) : Math.max(w, 10)], runs, align, indent: align === 'center' ? 0 : para.indent ?? 0, ...(same && para.baseline ? { baseline: para.baseline } : {}), ...(lead ? { pitch: lead * big } : same && para.pitch && !fresh ? { pitch: para.pitch } : {}), ...(fresh ? {} : { erase: para.lines }), ...(flow && para.baseline ? { flow: { last, col: para.col } } : {}) }]);
+      const over = written && e.doc.notes?.find((x) => x.op === 'flow')?.over;
       if (over > 1) app.notify('warning', t('pdf.text.flow.over', { n: Math.ceil(over) }));
     };
     const outside = (event) => { if (!wrap.contains(event.target) && !event.target.closest?.('.popup-menu, .dialog-overlay')) finish(true); };
@@ -183,8 +183,15 @@ export function textPart(app, { ed, C, has, docName }) {
     keep(); state();
     // The bar goes under the text when there is no room above it.
     if (wrap.getBoundingClientRect().top - bar.offsetHeight < e.scroll.getBoundingClientRect().top) wrap.classList.add('below');
-    const over = wrap.getBoundingClientRect().left + bar.offsetWidth - e.scroll.getBoundingClientRect().right + 8;
-    if (over > 0) bar.style.marginLeft = `${-over}px`;
+    // It stays inside the view, in two rows when the view is narrow; its boxes get their buttons a little later.
+    const fit = () => {
+      const view = e.scroll.getBoundingClientRect();
+      bar.style.maxWidth = `${e.scroll.clientWidth - 16}px`;
+      const over = wrap.getBoundingClientRect().left + bar.offsetWidth - view.left - e.scroll.clientWidth + 8;
+      bar.style.marginLeft = `${-Math.max(0, over)}px`;
+    };
+    fit();
+    new ResizeObserver(fit).observe(bar);
   }
 
   async function editParagraph(e, at, k) {

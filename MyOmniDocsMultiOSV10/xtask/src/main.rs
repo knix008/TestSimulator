@@ -13,6 +13,7 @@
 //!   cargo xtask clean [--all]              what builds and tests leave behind
 //!   cargo xtask test [--only rust,gui,desktop] [--skip …] [--filter text]  every test, with a summary
 mod cdp;
+mod english;
 mod fake;
 mod pictures;
 mod report;
@@ -20,6 +21,7 @@ mod serve;
 mod shots;
 mod spinner;
 mod tasks;
+mod term;
 mod test;
 mod util;
 mod web;

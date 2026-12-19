@@ -26,12 +26,8 @@ function chainsOf(root) {
     for (let last = table; ;) {
       const next = last.nextElementSibling;
       if (next?.tagName === 'TABLE' && placeOf(next).asChar && placeOf(next).beside) { seen.add(next); list.push(next); last = next; continue; }
-      if (last.tagName !== 'TABLE' || !placeOf(last).followed || !inText(next)) {
-        // (Text between two tables of one line says so by the second.)
-        const then = next?.nextElementSibling;
-        if (last.tagName === 'TABLE' && inText(next) && then?.tagName === 'TABLE' && placeOf(then).asChar && placeOf(then).beside) { list.push(next); last = next; continue; }
-        break;
-      }
+      // (Text between two tables whose first is not followed by it begins a line of its own.)
+      if (last.tagName !== 'TABLE' || !placeOf(last).followed || !inText(next)) break;
       list.push(next);
       last = next;
     }
@@ -134,12 +130,23 @@ export function tablesInLines(view, { rectOf, set, extra, write, full }) {
     const list = [...(tab || range).getClientRects()];
     const r = list[first ? 0 : list.length - 1];
     const box = r && rectOf({ getClientRects: () => [r], getBoundingClientRect: () => r });
-    return box ? { ...box, foot: footOf(last, box) } : null;
+    return box ? { ...box, foot: tab ? box.bottom : footOf(last, box) } : null; // (A tab stands on the foot of the letters.)
+  };
+  // (What was written moved the lines under it, and those of a cell: their places go with their first piece.)
+  const follow = (lines) => {
+    const tops = lines.map((c) => rectOf(c.list[0])?.top);
+    lines.forEach((c, i) => {
+      const by = tops[i] - c.base;
+      if (!(Math.abs(by) > 0.02)) return;
+      for (const key of ['base', 'foot', 'bottom', 'y']) if (typeof c[key] === 'number') c[key] += by;
+      if (c.wait) c.wait.foot += by;
+    });
   };
   // Piece by piece, all the lines at once: where one ends the next begins.
   for (let step = 0; step < 8; step += 1) {
     const now = chains.filter((c) => c.k < c.list.length);
     if (!now.length) break;
+    if (step) follow(now);
     const looks = now.map((c) => {
       const el = c.list[c.k];
       const r = rectOf(el);
@@ -176,6 +183,7 @@ export function tablesInLines(view, { rectOf, set, extra, write, full }) {
           set(t.el, { 'margin-left': (parseFloat(own.marginLeft) || 0) + to - t.r.left, 'margin-right': 0, 'margin-top': base, 'margin-bottom': 0 });
           y = top + t.r.bottom - t.r.top;
           if (i === run.length - 1) c.y = y;
+          if (!prev && !i) c.base = top;
           c.x += t.w;
         });
         const end = c.bottom ?? c.foot + (1 - BASE) * c.high + 2 * c.gap;
@@ -191,6 +199,7 @@ export function tablesInLines(view, { rectOf, set, extra, write, full }) {
         c.wait = { by: c.foot - over - c.y, foot: c.foot, x: c.x };
         set(el, { 'margin-top': c.wait.by, 'text-align': c.align === 'justify' ? 'justify' : 'left', ...(c.long.has(el) ? { 'text-indent': c.x - r.left - pl } : {}) }, c.long.has(el) ? '' : strut(c.x - r.left - pl, c));
       } else {
+        c.base = r.top;
         c.bottom = r.bottom;
         c.foot = look.t?.foot ?? r.bottom - under;
         c.x = look.t ? look.t.left + look.t.width : c.left + c.indent;
@@ -204,6 +213,7 @@ export function tablesInLines(view, { rectOf, set, extra, write, full }) {
     const tabbed = now.filter((c) => c.wait && c.list[c.k - 1].querySelector('.tab')).map((c) => c.list[c.k - 1]);
     if (tabbed.length) view.layoutTabs(tabbed);
     // (Where the text after a table really stands is known only now.)
+    if (now.some((c) => c.wait)) follow(now);
     const later = now.filter((c) => c.wait).map((c) => ({ c, el: c.list[c.k - 1], t: endOf(c.list[c.k - 1], true) }));
     if (!later.length) continue;
     for (const { c, el, t } of later) if (t && t.left >= c.wait.x - 1 && Math.abs(c.wait.foot - t.foot) > 0.1) set(el, { 'margin-top': c.wait.by + c.wait.foot - t.foot });

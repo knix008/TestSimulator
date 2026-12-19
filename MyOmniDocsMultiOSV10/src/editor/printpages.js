@@ -59,8 +59,10 @@ export async function printedPages(model, { core, settings = {}, name = '', refr
   const view = new DocView(host, { settings: () => settings, name: () => name, whole: true });
   try {
     view.load(model, parts);
+    // (Laid out again only when a picture or a font came late: a long table takes many seconds.)
+    const late = document.fonts?.status === 'loading' || [...view.stack.querySelectorAll('img')].some((img) => !img.complete);
     await Promise.all([pictures(view.stack), document.fonts?.ready]);
-    view.layout();
+    if (late) view.layout(); else view.layoutIfNeeded();
     if (refresh?.(view)) view.layout();
     for (const el of [view.body, view.notes]) el.removeAttribute('contenteditable');
     const origin = view.stack.getBoundingClientRect();
@@ -70,6 +72,9 @@ export async function printedPages(model, { core, settings = {}, name = '', refr
     const layers = [[view.body, [...view.body.children]], ...noteLayers]
       .map(([root, blocks]) => ({ root, blocks, at: blocks.map((b) => extent(b, origin.top)), seen: blocks.map((b) => b.getClientRects()[0]) }));
     const under = [...view.under.children].map((el) => [el, extent(el, origin.top)]);
+    const flowWas = view.flow.getBoundingClientRect();
+    // All is measured: without the long text on show the browser has only one page at a time to work out.
+    view.el.style.display = 'none';
     const out = [];
     const sizes = new Map();
     for (const [i, box] of view.boxes.entries()) {
@@ -112,11 +117,11 @@ export async function printedPages(model, { core, settings = {}, name = '', refr
         stack.append(flow);
         // The first block that can be seen there tells how far the copy has to be moved.
         const lead = shown.find((k) => seen[k]) - shown[0];
-        fits.push([flow, copies[lead], seen[shown[0] + lead], view.flow.getBoundingClientRect()]);
+        fits.push([flow, copies[lead], seen[shown[0] + lead]]);
       }
       host.append(page);
       const place = page.getBoundingClientRect();
-      for (const [flow, copy, was, flowWas] of fits) {
+      for (const [flow, copy, was] of fits) {
         flow.style.left = '0px';
         flow.style.top = '0px';
         flow.style.margin = '0';

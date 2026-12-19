@@ -190,7 +190,7 @@ impl Builder {
     }
 
     fn element(&mut self, element: ElementRef, tpl: &Tpl) {
-        // Word's <o:p> and other prefixed tags stay inline (never "p").
+        // The DOCX layout's <o:p> and other prefixed tags stay inline (never "p").
         let name = element.value().name().to_ascii_lowercase();
         if SKIP.contains(&name.as_str()) || element.value().attr("data-note-body").is_some() {
             return;
@@ -897,7 +897,7 @@ fn style_from_class(class: &str) -> Option<&str> {
     })
 }
 
-/// A list item pasted from Word: "mso-list: l0 level2 lfo1" and a hidden marker span.
+/// A list item pasted from the DOCX layout: "mso-list: l0 level2 lfo1" and a hidden marker span.
 fn word_list(element: ElementRef, style: &[(String, String)]) -> ListInfo {
     let spec = style.iter().find(|(k, _)| k == "mso-list").map(|(_, v)| v.to_ascii_lowercase()).unwrap_or_default();
     let level = spec.split_whitespace().find_map(|w| w.strip_prefix("level")).and_then(|n| n.parse::<u8>().ok()).unwrap_or(1).saturating_sub(1);
@@ -1050,7 +1050,7 @@ fn apply_spacing(p: &mut Paragraph, style: &[(String, String)]) {
                     .ok()
                     .map(|n| if v.ends_with('%') { n / 100.0 } else { n })
                     .filter(|n| *n > 0.2 && *n < 6.0)
-                    // CSS 1.15 is Word's single spacing (export/html.rs writes the multiple × 1.15).
+                    // CSS 1.15 is the DOCX layout's single spacing (export/html.rs writes the multiple × 1.15).
                     .map(|n| n / 1.15)
                     .map(util::round2)
             }

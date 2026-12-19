@@ -1,14 +1,14 @@
-//! Preset shapes as LibreOffice writes them: the outline itself goes with the preset name, for
+//! Preset shapes as the ODF suite writes them: the outline itself goes with the preset name, for
 //! readers that draw only the outline (Word reading OpenDocument knows only an ellipse by name).
 //! The text areas are ours: the shape's full width, centred where the preset's is and as tall as
 //! the shape allows, so a word stays whole in a narrow shape (Word clips to the area; MyOmniDocs's
 //! DOCX export draws the same outlines and areas). The heart's outline is ours too: the two curves
-//! LibreOffice and Word draw it with by name.
+//! other office suites draw it with by name.
 
 /// The draw:enhanced-geometry element of a preset shape (None: not a preset of ours).
 pub fn geometry(preset: &str) -> Option<&'static str> {
     Some(match preset {
-        // (LibreOffice draws its cloud by name only; this outline is ours.)
+        // (the ODF suite draws its cloud by name only; this outline is ours.)
         "cloud" => r##"<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:text-areas="0 0 21600 21600" draw:type="cloud" draw:enhanced-path="M 3216 8300 C -137 5617 3116 1549 6470 4232 C 5337 572 9268 -643 10401 3015 C 11513 -1390 15761 -318 14649 4087 C 17778 1255 21004 4820 17875 7652 C 22247 7274 22720 12752 18349 13130 C 22309 15719 19528 19974 15567 17384 C 16878 21369 11712 23068 10401 19083 C 8909 23132 4298 21432 5789 17384 C 2833 19506 260 15921 3216 13799 C -805 13799 -805 8300 3216 8300 Z N"/>"##,
         "diamond" => r##"<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:glue-points="10800 0 0 10800 10800 21600 21600 10800" draw:text-areas="0 0 21600 21600" draw:type="diamond" draw:enhanced-path="M 10800 0 L 21600 10800 10800 21600 0 10800 10800 0 Z N"/>"##,
         "ellipse" => r##"<draw:enhanced-geometry svg:viewBox="0 0 21600 21600" draw:glue-points="10800 0 3163 3163 0 10800 3163 18437 10800 21600 18437 18437 21600 10800 18437 3163" draw:text-areas="3163 3163 18437 18437" draw:type="ellipse" draw:enhanced-path="U 10800 10800 10800 10800 0 360 Z N"/>"##,

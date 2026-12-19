@@ -5,9 +5,8 @@ use super::revocation::{source_extensions, Sources, EKU_OCSP};
 use super::{hex, oids, sha1, spki_bits, Hash, Identity, Rng};
 use rand_core::RngCore;
 use rsa::traits::PublicKeyParts;
-use rsa::{Pkcs1v15Sign, RsaPrivateKey};
+use rsa::RsaPrivateKey;
 use serde::Serialize;
-use sha2::Sha256;
 
 /// Readable summary of a certificate.
 #[derive(Clone, Debug, Default, Serialize, PartialEq, Eq)]
@@ -209,12 +208,6 @@ pub(crate) fn rsa_spki(key: &rsa::RsaPublicKey) -> Vec<u8> {
     der::seq(&[&der::alg(oids::RSA, Some(&der::null())), &der::bit_string(&pk)])
 }
 
-/// RSA PKCS#1 v1.5 signature with SHA-256.
-pub(crate) fn sign_sha256(key: &RsaPrivateKey, data: &[u8]) -> Result<Vec<u8>, String> {
-    let hashed = super::sha256(data);
-    key.sign(Pkcs1v15Sign::new::<Sha256>(), &hashed).map_err(|e| format!("RSA signature: {e}"))
-}
-
 #[cfg(test)]
 pub fn create_self_signed(
     cn: &str,
@@ -265,6 +258,7 @@ pub fn create_cert_with(
     }
     let key = RsaPrivateKey::new(rng, bits).map_err(|e| format!("RSA key generation: {e}"))?;
     let public = key.to_public_key();
+    let key = super::PrivKey::Rsa(Box::new(key));
 
     let mut serial = [0u8; 16];
     rng.fill_bytes(&mut serial);
@@ -301,7 +295,8 @@ pub fn create_cert_with(
     exts.extend(source_extensions(sources, ocsp_signing));
     let ext_list = der::seq(&exts.iter().map(|v| v.as_slice()).collect::<Vec<_>>());
 
-    let sig_alg = der::alg(oids::SHA256_RSA, Some(&der::null()));
+    let signer = issuer.map_or(&key, |i| &i.key);
+    let sig_alg = signer.sig_alg(false);
     let issuer_cert = issuer.map(|i| parse_cert(&i.cert)).transpose()?;
     let issuer_name = issuer_cert.as_ref().map_or(name.clone(), |c| c.subject.raw.to_vec());
     let tbs = der::seq(&[
@@ -314,7 +309,7 @@ pub fn create_cert_with(
         &spki,
         &der::tlv(der::ctx(3), &ext_list),
     ]);
-    let signature = sign_sha256(issuer.map_or(&key, |i| &i.key), &tbs)?;
+    let signature = signer.sign(&tbs)?;
     let cert = der::seq(&[&tbs, &sig_alg, &der::bit_string(&signature)]);
     let chain = issuer.map(|i| std::iter::once(i.cert.clone()).chain(i.chain.iter().cloned()).collect()).unwrap_or_default();
     Ok(Identity { cert, chain, key })

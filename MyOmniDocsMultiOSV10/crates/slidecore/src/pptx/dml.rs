@@ -63,7 +63,7 @@ impl Media {
         if let Some(name) = self.by_src.get(src) {
             return Some(name.clone());
         }
-        let (mime, bytes) = util::parse_data_url(src)?;
+        let (mime, bytes) = util::picture_file(src)?;
         let mime = if mime == "application/octet-stream" { util::image_mime(&bytes, "").to_string() } else { mime };
         let name = format!("ppt/media/image{}{}.{}", self.prefix, self.files.len() + 1, util::extension_of_mime(&mime));
         self.files.push((name.clone(), bytes));
@@ -275,7 +275,7 @@ pub fn jump_xml(tag: &str, link: &str, more: &str, rels: &mut Rels, slides: &[St
     }
 }
 
-fn run_props(tag: &str, r: &Run, ctx: &mut TextCtx) -> String {
+pub(super) fn run_props(tag: &str, r: &Run, ctx: &mut TextCtx) -> String {
     let mut a = format!(r#"<a:{tag} lang="{}" altLang="en-US" sz="{}""#, lang_of(&r.text), (r.size.max(1.0) * 100.0).round() as i64);
     if r.bold {
         a.push_str(r#" b="1""#);
@@ -318,7 +318,7 @@ fn run_props(tag: &str, r: &Run, ctx: &mut TextCtx) -> String {
             let _ = write!(a, r#"<a:highlight><a:srgbClr val="{}"/></a:highlight>"#, ooxml_color(h));
         }
     }
-    if r.underline && !util::norm_color(&r.underline_color).is_empty() {
+    if !util::norm_color(&r.underline_color).is_empty() {
         let _ = write!(a, "<a:uFill>{}</a:uFill>", solid(&r.underline_color, None, 1.0));
     }
     if !r.font.is_empty() {
@@ -394,6 +394,21 @@ pub fn paragraph(p: &Para, ctx: &mut TextCtx) -> String {
     }
     let _ = write!(s, r#"<a:spcBef><a:spcPts val="{}"/></a:spcBef>"#, (p.space_before.max(0.0) * 100.0).round() as i64);
     let _ = write!(s, r#"<a:spcAft><a:spcPts val="{}"/></a:spcAft>"#, (p.space_after.max(0.0) * 100.0).round() as i64);
+    s.push_str(&bullets_and_tabs(p, ctx));
+    s.push_str("</a:pPr>");
+    for r in &p.runs {
+        s.push_str(&run_xml(r, ctx));
+    }
+    // The paragraph's mark keeps the size of an empty paragraph.
+    let end = p.runs.last().cloned().unwrap_or_default();
+    s.push_str(&run_props("endParaRPr", &Run { link: None, ..end }, ctx));
+    s.push_str("</a:p>");
+    s
+}
+
+/// A paragraph's bullet (a picture one too) and its tab stops.
+pub(super) fn bullets_and_tabs(p: &Para, ctx: &mut TextCtx) -> String {
+    let mut s = String::new();
     let picture = p.bullet.as_ref().filter(|b| b.kind == "picture").and_then(|b| ctx.media.as_mut().and_then(|m| m.add(&b.src)).map(|part| (b, part)));
     match picture {
         Some((b, part)) => {
@@ -418,39 +433,38 @@ pub fn paragraph(p: &Para, ctx: &mut TextCtx) -> String {
         }
         s.push_str("</a:tabLst>");
     }
-    s.push_str("</a:pPr>");
-    for r in &p.runs {
-        if let Some(field) = &r.field {
-            *ctx.field_n += 1;
-            let kind = match field.as_str() {
-                "slidenum" | "slideNumber" => "slidenum",
-                "datetime" | "date" => "datetime1",
-                other => other,
-            };
-            let _ = write!(
-                s,
-                r#"<a:fld id="{{B6F15528-21DE-4FAA-801E-634DDDAF{:04X}}}" type="{}">{}<a:t>{}</a:t></a:fld>"#,
-                *ctx.field_n % 0xFFFF,
-                esc(kind),
-                run_props("rPr", r, ctx),
-                esc(&r.text)
-            );
+    s
+}
+
+/// A run: a field, or its text with line breaks.
+pub(super) fn run_xml(r: &Run, ctx: &mut TextCtx) -> String {
+    let mut s = String::new();
+    if let Some(field) = &r.field {
+        *ctx.field_n += 1;
+        let kind = match field.as_str() {
+            "slidenum" | "slideNumber" => "slidenum",
+            "datetime" | "date" => "datetime1",
+            other => other,
+        };
+        let _ = write!(
+            s,
+            r#"<a:fld id="{{B6F15528-21DE-4FAA-801E-634DDDAF{:04X}}}" type="{}">{}<a:t>{}</a:t></a:fld>"#,
+            *ctx.field_n % 0xFFFF,
+            esc(kind),
+            run_props("rPr", r, ctx),
+            esc(&r.text)
+        );
+        return s;
+    }
+    for (i, piece) in r.text.split('\n').enumerate() {
+        if i > 0 {
+            let _ = write!(s, "<a:br>{}</a:br>", run_props("rPr", r, ctx));
+        }
+        if piece.is_empty() {
             continue;
         }
-        for (i, piece) in r.text.split('\n').enumerate() {
-            if i > 0 {
-                let _ = write!(s, "<a:br>{}</a:br>", run_props("rPr", r, ctx));
-            }
-            if piece.is_empty() {
-                continue;
-            }
-            let _ = write!(s, "<a:r>{}<a:t>{}</a:t></a:r>", run_props("rPr", r, ctx), esc(piece));
-        }
+        let _ = write!(s, "<a:r>{}<a:t>{}</a:t></a:r>", run_props("rPr", r, ctx), esc(piece));
     }
-    // The paragraph's mark keeps the size of an empty paragraph.
-    let end = p.runs.last().cloned().unwrap_or_default();
-    s.push_str(&run_props("endParaRPr", &Run { link: None, ..end }, ctx));
-    s.push_str("</a:p>");
     s
 }
 

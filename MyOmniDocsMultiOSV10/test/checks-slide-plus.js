@@ -226,6 +226,23 @@ export default function checks(h) {
       expect(x.dir === 'l' && x.by === 'letter' && x.repeat === 3 && x.onClick === b.id && x.after === 'dim' && x.decel === 0.4, () => JSON.stringify(x));
       await same((p) => { const y = p.slides[0].elements.find((q) => q.name === 'Mover')?.anim?.[0]; const trig = p.slides[0].elements.find((q) => q.name === 'Button')?.id; return y?.effect === 'fly' && y.dir === 'l' && y.by === 'letter' && y.repeat === 3 && y.onClick === trig && y.after === 'dim' ? true : y; }, 'the animation', ['pptx', 'odp']);
     }],
+    [G, 'sl.animation', 'an effect on some paragraphs, and paragraphs that come with those below them', async () => {
+      const e = await deck(); const b = shape(e, { x: 60, y: 60, w: 400, h: 260, name: 'List' });
+      e.updateSelected('test', (x) => { const r = (text, level) => ({ ...JSON.parse(JSON.stringify(x.text?.paragraphs?.[0] ?? { align: 'left' })), level, runs: [{ text, font: 'Arial', size: 18, color: '#000000' }] }); x.text = { ...(x.text ?? {}), paragraphs: [r('One', 0), r('Below one', 1), r('Two', 0), r('Three', 0)] }; });
+      // The paragraphs marked in the text get the effect; a paragraph put in before them moves it along.
+      e.startEditing(b.id); e.selectSpan({ from: [2, 0], to: [3, 5] });
+      await run('sl.animation', { values: { kind: 'entrance', effect: 'fade' } }); await escape();
+      expect(JSON.stringify(sel().anim?.[0]?.paras) === '[2,3]', () => JSON.stringify(sel().anim));
+      await field('anTo', '2'); expect(JSON.stringify(sel().anim[0].paras) === '[2,2]', () => JSON.stringify(sel().anim[0]));
+      e.startEditing(b.id); const first = e.editing.box.querySelector('.sp-para'); const copy = first.cloneNode(true); copy.querySelector('.sp-run').textContent = 'Zero'; first.before(copy); e.finishEditing(); await settle();
+      expect(JSON.stringify(sel().anim[0].paras) === '[3,3]' && sel().text.paragraphs.length === 5, () => JSON.stringify([sel().anim[0], sel().text.paragraphs.length]));
+      await same((p) => { const y = p.slides[0].elements.find((q) => q.name === 'List')?.anim?.[0]; return JSON.stringify(y?.paras) === '[3,3]' || y; }, 'the paragraph', ['pptx', 'odp']);
+      await field('anFrom', ''); await field('anText', 'paragraph'); await field('anLevel', '1');
+      expect(sel().anim[0].byParagraph && sel().anim[0].byLevel === 1 && !sel().anim[0].paras, () => JSON.stringify(sel().anim[0]));
+      const { slidePlan } = await h.mod('/src/slide/player.js');
+      expect(slidePlan(e.slide).main.length === 4 && slidePlan(e.slide).main[1].items.length === 2, () => JSON.stringify(slidePlan(e.slide).main.map((s) => s.items.map((i) => i.stage))));
+      await same((p) => { const y = p.slides[0].elements.find((q) => q.name === 'List')?.anim?.[0]; return (y?.byParagraph && y.byLevel === 1) || y; }, 'the levels', ['pptx', 'odp']);
+    }],
     [G, 'sl.animationPane', 'the time line: a bar dragged changes the delay', async () => {
       const e = await deck(); shape(e); await run('sl.animation', { values: { kind: 'emphasis', effect: 'spin' } }); await escape();
       await run('sl.animationPane');

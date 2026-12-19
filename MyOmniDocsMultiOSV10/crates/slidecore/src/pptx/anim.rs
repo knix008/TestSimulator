@@ -1,18 +1,19 @@
 //! Slide animations: the main sequence and the click sequences of p:timing ↔ each element's `anim` list.
 
 use super::NS_P14;
+use crate::builds;
 use crate::effects::{self, Effect, Place};
 use crate::model::*;
-use crate::util::{attr, child, children, descendant, elements, esc, Node};
+use crate::util::{attr, child, descendant, elements, esc, Node};
 use std::collections::HashMap;
 use std::fmt::Write;
 
-/// One element's effect to write: the shape id, how many paragraphs it has (for by-paragraph builds).
+/// One element's effect to write: the shape id and the paragraphs with text it has (for builds by paragraphs).
 #[derive(Clone)]
 pub struct Target<'a> {
     pub spid: u32,
     pub anim: &'a Anim,
-    pub paragraphs: usize,
+    pub lines: Vec<(u32, u32)>,
     pub has_text: bool,
     /// The slide's size in points (motion paths are fractions of it).
     pub slide: (f64, f64),
@@ -39,17 +40,17 @@ impl Ids {
     }
 }
 
-/// What an effect plays on: the shape, one paragraph of it, or one part of its chart.
+/// What an effect plays on: the shape, some paragraphs of it, or one part of its chart.
 #[derive(Clone, Copy, PartialEq)]
 enum Part {
     Whole,
-    Para(usize),
+    Paras(u32, u32),
     Chart(i32, i32, &'static str),
 }
 
 fn target(spid: u32, part: Part) -> String {
     match part {
-        Part::Para(p) => format!(r#"<p:tgtEl><p:spTgt spid="{spid}"><p:txEl><p:pRg st="{p}" end="{p}"/></p:txEl></p:spTgt></p:tgtEl>"#),
+        Part::Paras(from, to) => format!(r#"<p:tgtEl><p:spTgt spid="{spid}"><p:txEl><p:pRg st="{from}" end="{to}"/></p:txEl></p:spTgt></p:tgtEl>"#),
         Part::Chart(s, c, step) => format!(r#"<p:tgtEl><p:spTgt spid="{spid}"><p:graphicEl><a:chart seriesIdx="{s}" categoryIdx="{c}" bldStep="{step}"/></p:graphicEl></p:spTgt></p:tgtEl>"#),
         Part::Whole => format!(r#"<p:tgtEl><p:spTgt spid="{spid}"/></p:tgtEl>"#),
     }
@@ -100,7 +101,8 @@ pub fn path_to_ooxml(path: &str, slide: (f64, f64)) -> String {
         let mut s = cmd.to_string();
         for (i, v) in nums.iter().enumerate() {
             let k = if i % 2 == 0 { slide.0 } else { slide.1 };
-            let _ = write!(s, " {}", crate::util::fmt(v / k.max(1.0)));
+            let v = format!("{:.7}", v / k.max(1.0));
+            let _ = write!(s, " {}", v.trim_end_matches('0').trim_end_matches('.'));
         }
         out.push(s);
         nums.clear();
@@ -389,13 +391,18 @@ fn sequence(steps: &[Step], ids: &mut Ids, builds: &mut Vec<(u32, String)>, inte
                 effect_xml(&mut seq, ids, e, node, dur, delay);
                 let by = if !a.build.is_empty() && e.t.chart.is_some() {
                     a.build.clone()
-                } else if matches!(e.part, Part::Para(_)) {
+                } else if matches!(e.part, Part::Paras(..)) {
                     "p".to_string()
                 } else {
                     String::new()
                 };
-                if (e.t.has_text || e.t.chart.is_some()) && !builds.iter().any(|b| b.0 == e.t.spid) {
-                    builds.push((e.t.spid, by));
+                if e.t.has_text || e.t.chart.is_some() {
+                    // A shape that also comes as a whole says so beside its paragraphs.
+                    match builds.iter_mut().find(|b| b.0 == e.t.spid) {
+                        Some(b) if b.1.is_empty() && by == "p" || b.1 == "p" && by.is_empty() => b.1 = "p+".into(),
+                        Some(_) => {}
+                        None => builds.push((e.t.spid, by)),
+                    }
                 }
             }
             offset += longest;
@@ -513,16 +520,21 @@ fn timing(targets: &[Target], clips: &[Clip]) -> String {
         .iter()
         .zip(&auto)
         .filter(|(c, _)| c.info.autoplay)
-        .map(|(c, a)| Target { spid: c.spid, anim: a, paragraphs: 0, has_text: false, slide: (1.0, 1.0), chart: None, sound: None, on_click: None })
+        .map(|(c, a)| Target { spid: c.spid, anim: a, lines: Vec::new(), has_text: false, slide: (1.0, 1.0), chart: None, sound: None, on_click: None })
         .collect();
     let mut main: Vec<Step> = starts.iter().map(|t| Step { t, part: Part::Whole, trigger: "with" }).collect();
     let mut clicked: Vec<((u32, String), Vec<Step>)> = Vec::new();
     for t in list {
         let a = t.anim;
-        let parts: Vec<Part> = match (a.build.as_str(), t.chart) {
-            (b, Some((s, c))) if matches!(b, "series" | "category" | "seriesPoint" | "categoryPoint") => chart_parts(b, s, c),
-            _ if a.by_paragraph && t.paragraphs > 1 && t.has_text => (0..t.paragraphs).map(Part::Para).collect(),
-            _ => vec![Part::Whole],
+        let parts: Vec<(Part, &str)> = match (a.build.as_str(), t.chart) {
+            (b, Some((s, c))) if matches!(b, "series" | "category" | "seriesPoint" | "categoryPoint") => {
+                let next = if a.trigger == "click" { "click" } else { "after" };
+                chart_parts(b, s, c).into_iter().enumerate().map(|(i, p)| (p, if i == 0 { a.trigger.as_str() } else { next })).collect()
+            }
+            _ => match builds::steps(a, &t.lines).filter(|_| t.has_text) {
+                Some(steps) => steps.into_iter().map(|([from, to], trigger)| (Part::Paras(from, to), trigger)).collect(),
+                None => vec![(Part::Whole, a.trigger.as_str())],
+            },
         };
         let dst = match t.on_click {
             Some(spid) => {
@@ -535,14 +547,7 @@ fn timing(targets: &[Target], clips: &[Clip]) -> String {
             }
             None => &mut main,
         };
-        for (i, part) in parts.into_iter().enumerate() {
-            let trigger = if i == 0 {
-                a.trigger.as_str()
-            } else if a.trigger == "click" {
-                "click"
-            } else {
-                "after"
-            };
+        for (part, trigger) in parts {
             dst.push(Step { t, part, trigger });
         }
     }
@@ -598,7 +603,11 @@ fn timing(targets: &[Target], clips: &[Clip]) -> String {
         s.push_str("<p:bldLst>");
         for (spid, by) in builds {
             let _ = match by.as_str() {
-                "p" => write!(s, r#"<p:bldP spid="{spid}" grpId="0" build="p"/>"#),
+                "p" | "p+" => {
+                    let level = targets.iter().find(|t| t.spid == spid && t.anim.by_paragraph).map_or(0, |t| t.anim.by_level);
+                    let level = if level > 1 { format!(r#" bldLvl="{}""#, level.min(5)) } else { String::new() };
+                    write!(s, r#"<p:bldP spid="{spid}" grpId="0" build="p"{level}{}/>"#, if by == "p+" { r#" animBg="1""# } else { "" })
+                }
                 "" if targets.iter().any(|t| t.spid == spid && t.chart.is_some()) => write!(s, r#"<p:bldGraphic spid="{spid}" grpId="0"><p:bldAsOne/></p:bldGraphic>"#),
                 "" => write!(s, r#"<p:bldP spid="{spid}" grpId="0" animBg="1"/>"#),
                 by => {
@@ -710,12 +719,12 @@ fn read_emphasis(a: &mut Anim, list: Node) {
     }
 }
 
-/// Reads the timing. `slide`: the slide's size (motion paths); `sound`: the clip of a relationship.
-pub fn read(timing: Node, slide: (f64, f64), sound: &mut dyn FnMut(&str) -> Option<String>) -> Timing {
+/// Reads the timing. `slide`: the slide's size (motion paths); `lines`: the paragraphs with text of a shape
+/// (see `builds`); `sound`: the clip of a relationship.
+pub fn read(timing: Node, slide: (f64, f64), lines: &dyn Fn(&str) -> Vec<(u32, u32)>, sound: &mut dyn FnMut(&str) -> Option<String>) -> Timing {
     let mut out = Timing { clips: read_clips(timing), ..Default::default() };
     let mut order = 0;
     let mut seen: HashMap<String, usize> = HashMap::new();
-    let mut ranges = std::collections::HashSet::new();
     let sequences = timing.descendants().filter(|n| n.tag_name().name() == "cTn" && matches!(attr(*n, "nodeType"), Some("mainSeq" | "interactiveSeq")));
     for main in sequences {
         let mut starts = (String::new(), String::new());
@@ -745,14 +754,14 @@ pub fn read(timing: Node, slide: (f64, f64), sound: &mut dyn FnMut(&str) -> Opti
                 continue;
             }
             let chart_step = descendant(tgt, "chart").and_then(|c| attr(c, "bldStep")).unwrap_or("").to_string();
-            let by_para = descendant(tgt, "pRg").is_some();
-            if by_para || !chart_step.is_empty() {
-                // A build lists one effect per paragraph (or part): keep the first.
+            let number = |r: Node, k: &str| attr(r, k).and_then(|v| v.parse::<u32>().ok());
+            let range = descendant(tgt, "pRg").and_then(|r| Some([number(r, "st")?, number(r, "end")?]));
+            if !chart_step.is_empty() {
+                // A build lists one effect per part of a chart: keep the first.
                 let count = seen.entry(format!("{spid} {class} {}", attr(ctn, "presetID").unwrap_or(""))).or_insert(0);
                 *count += 1;
                 if *count > 1 {
                     if let Some((_, a)) = out.anims.iter_mut().rev().find(|(id, _)| id == spid) {
-                        a.by_paragraph = by_para;
                         a.build = match chart_step.as_str() {
                             "ptInSeries" => "seriesPoint".into(),
                             "ptInCategory" => "categoryPoint".into(),
@@ -849,19 +858,11 @@ pub fn read(timing: Node, slide: (f64, f64), sound: &mut dyn FnMut(&str) -> Opti
             }
             a.on_click = if starts.0.is_empty() { String::new() } else { format!("sp{}", starts.0) };
             a.bookmark = starts.1.clone();
-            if by_para {
-                ranges.insert(out.anims.len());
-            }
+            a.paras = range;
             out.anims.push((spid.to_string(), a));
             order += 1;
         }
     }
-    // A build list marks by-paragraph builds too.
-    for b in child(timing, "bldLst").into_iter().flat_map(|l| children(l, "bldP")).filter(|b| attr(*b, "build") == Some("p")) {
-        let Some(spid) = attr(b, "spid") else { continue };
-        for (_, (_, a)) in out.anims.iter_mut().enumerate().filter(|(i, (id, _))| id == spid && ranges.contains(i)) {
-            a.by_paragraph = true;
-        }
-    }
+    out.anims = builds::gather(std::mem::take(&mut out.anims), lines);
     out
 }

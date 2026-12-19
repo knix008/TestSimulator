@@ -4,8 +4,10 @@ import { formDialog } from '../ui/dialog.js';
 import { t } from '../i18n.js';
 
 /** The formats saved with a password, and those that may have one when they are opened. */
-export const LOCKABLE = ['xlsx', 'xlsm', 'xltx', 'xlsb', 'pptx', 'pptm', 'ppsx', 'potx', 'ppsm', 'potm', 'ods', 'odp'];
-export const OPENABLE = [...LOCKABLE, 'xls', 'ppt', 'pps', 'pot', 'ots', 'otp'];
+export const LOCKABLE = ['xlsx', 'xlsm', 'xltx', 'xlsb', 'pptx', 'pptm', 'ppsx', 'potx', 'ppsm', 'potm', 'ods', 'odp', 'ppt', 'pps', 'pot'];
+/** Formats whose own lock is weaker than that of the newer ones (the strongest they have is used). */
+export const WEAK_LOCK = ['ppt', 'pps', 'pot'];
+export const OPENABLE = [...LOCKABLE, 'xls', 'ots', 'otp'];
 
 /** A file's package without its lock: { data, password } (null when the question was cancelled, or is not to be asked). */
 export async function unlock(name, data, quiet = false) {

@@ -184,8 +184,8 @@ impl Plan {
                 let marks = crate::model::Marks { size: 10.0, ..Default::default() };
                 host.inlines.push(crate::model::Inline::Text(crate::model::TextRun { text: " ".repeat((p.lead / 5.0).round().max(1.0) as usize), marks }));
             }
-            if p.gap > 0.0 {
-                (host.x.line_rule, host.line_height) = ("em".into(), Some(1.0 + p.gap / 10.0));
+            if p.gap != 0.0 {
+                (host.x.line_rule, host.line_height, host.x.mark_size) = ("em".into(), Some((1.0 + p.gap / 10.0).max(crate::linefit::NONE)), 10.0);
             }
         }
         Laid { raw, cells, cols, host }

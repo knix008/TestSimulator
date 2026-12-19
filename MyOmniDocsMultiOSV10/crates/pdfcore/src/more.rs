@@ -61,10 +61,30 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         }
         "pdf.shapes" => with_doc(args, |_, d| Ok(d.model.clone())).and_then(|m| Ok(json!(crate::shapes::read(&m, args)?))),
         "pdf.tags" => with_doc(args, |_, d| Ok(json!({ "tags": crate::access::read(&d.model), "lang": crate::access::language(&d.model) }))),
-        "pdf.accessCheck" => {
-            let pdf = pdf_of(args)?;
-            with_doc(args, |_, d| Ok(d.model.clone())).map(|m| crate::access::check(&m, &pdf))
+        "pdf.accessScan" => {
+            let model = with_doc(args, |_, d| Ok(d.model.clone()))?;
+            Ok(json!(crate::access::scans(&model, &*pdf_of(args)?, &crate::edit::pages_arg(&model, args, "pages")?)))
         }
+        "pdf.accessCheck" => {
+            let model = with_doc(args, |_, d| Ok(d.model.clone()))?;
+            let scans = match args.get("scans").and_then(|v| v.as_array()) {
+                Some(l) => l.iter().filter_map(|x| x.as_u64()).map(|x| x as usize).collect(),
+                None => crate::access::scans(&model, &*pdf_of(args)?, &(0..model.pages.len()).collect::<Vec<_>>()),
+            };
+            Ok(crate::access::check(&model, scans))
+        }
+        "pdf.tagStart" => {
+            let (id, edits, model) = with_doc(args, |id, d| Ok((id, d.edits(), d.model.clone())))?;
+            crate::access::job_start(id, edits, model)
+        }
+        "pdf.tagStep" => crate::access::job_step(args),
+        "pdf.tagDrop" => crate::access::job_drop(args),
+        // Sounds, films and 3D models on the pages, and one of them as a file.
+        "pdf.media" => with_doc(args, |_, d| Ok(json!(crate::media::read(&d.model)))),
+        "pdf.mediaFile" => with_doc(args, |_, d| {
+            let (name, mime, data) = crate::media::file(&d.model, args)?;
+            Ok(json!({ "name": name, "mime": mime, "data": b64().encode(data) }))
+        }),
         "pdf.sizes" => with_doc(args, |_, d| Ok(crate::optimize::sizes(&d.model))),
         "pdf.artifacts" => with_doc(args, |_, d| Ok(crate::marks::read(&d.model))),
         "pdf.sanitizeScan" => with_doc(args, |_, d| Ok(crate::sanitize::scan(&d.model))),

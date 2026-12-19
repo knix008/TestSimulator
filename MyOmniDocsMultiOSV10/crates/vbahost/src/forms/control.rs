@@ -140,7 +140,7 @@ impl Control {
         }
         let field = matches!(self.kind, Kind::TextBox | Kind::ListBox | Kind::ComboBox);
         match name {
-            "visible" | "enabled" | "tabstop" | "wordwrap" | "takefocusonclick" | "hideselection" | "showmodal" | "integralheight" => Value::Bool(true),
+            "visible" | "enabled" | "tabstop" | "selectionmargin" | "autowordselect" | "wordwrap" | "takefocusonclick" | "hideselection" | "showmodal" | "integralheight" => Value::Bool(true),
             "locked" | "default" | "cancel" | "multiline" | "enterkeybehavior" | "tabkeybehavior" | "autosize" | "columnheads" | "matchrequired" | "picturetiling" | "autotab" | "triplestate" | "multirow" | "proportionalthumb" => Value::Bool(false),
             "left" | "top" | "width" | "height" | "scrollwidth" | "scrollheight" | "scrollleft" | "scrolltop" => Value::Single(0.0),
             "backcolor" => Value::Long(if field { 0x8000_0005u32 } else { 0x8000_000F } as i32),

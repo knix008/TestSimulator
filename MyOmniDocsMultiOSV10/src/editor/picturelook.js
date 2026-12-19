@@ -200,17 +200,38 @@ export function hideAway(view) {
   const marked = new Set(view.stack.querySelectorAll('[data-away]'));
   if (on) {
     const [found, tops] = [[], []];
+    // How far the objects of a cell whose text stands in its middle or at its foot go up again, so that
+    // none of them hangs out below: no farther than the text came down.
+    const raised = new Map();
+    const lift = (cell, b) => {
+      if (raised.has(cell)) return raised.get(cell);
+      let up = 0;
+      const first = cell.firstElementChild;
+      if (first && /middle|bottom/.test(getComputedStyle(cell).verticalAlign)) {
+        for (const el of cell.querySelectorAll('[data-wrap="front"], [data-wrap="behind"]')) {
+          if (el.closest('td, th') !== cell || el.parentElement.closest('.shape') || /"(?:loose":true|relV")/.test(el.dataset.ix ?? '')) continue;
+          const a = el.getBoundingClientRect();
+          const told = (((Number(el.dataset.y) || 0) - (parseFloat(el.style.top) || 0)) / PX) * view.zoom;
+          if (a.height && a.height <= b.height) up = Math.max(up, a.bottom + told - b.bottom);
+        }
+        up = Math.max(0, Math.min(up, first.getBoundingClientRect().top - b.top));
+      }
+      raised.set(cell, up);
+      return up;
+    };
     const roots = [view.flow, ...(view.sheets?.querySelectorAll('.sheet-part') ?? [])];
     for (const el of roots.flatMap((r) => [...r.querySelectorAll('td [data-wrap]:not([data-wrap="inline"]), th [data-wrap]:not([data-wrap="inline"])')])) {
       if (!el.matches('img, .shape') || el.parentElement.closest('.shape')) continue;
-      const [a, b] = [el.getBoundingClientRect(), el.closest('td, th').getBoundingClientRect()];
+      const cell = el.closest('td, th');
+      const [a, b] = [el.getBoundingClientRect(), cell.getBoundingClientRect()];
       if (!a.height || !b.width) continue;
       let [top, bottom] = [a.top, a.bottom];
       if (el.matches('[data-wrap="front"], [data-wrap="behind"]') && !/"(?:loose":true|relV")/.test(el.dataset.ix ?? '')) {
         const y = Number(el.dataset.y) || 0;
-        const told = ((y - (parseFloat(el.style.top) || 0)) / PX) * view.zoom; // from where it is shown to where it says
+        const told = ((y - (parseFloat(el.style.top) || 0)) / PX) * view.zoom - lift(cell, b); // from where it is shown to where it says
         const down = Math.max(0, b.top - (top + told));
-        tops.push([el, down > 0.5 ? round(y + (down / view.zoom) * PX) : y]);
+        const move = down - lift(cell, b);
+        tops.push([el, Math.abs(move) > 0.5 ? round(y + (move / view.zoom) * PX) : y]);
         top += told + down; bottom += told + down;
       }
       const slack = 2 * view.zoom;

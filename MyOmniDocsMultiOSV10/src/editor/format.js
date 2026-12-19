@@ -400,7 +400,7 @@ export function currentAlign(root) {
 }
 
 /**
- * Word's single line, in ems of the font, as measured in Word (the core's util::WORD_LINES, the
+ * The DOCX layout's single line, in ems of the font, as measured in the DOCX layout (the core's util::WORD_LINES, the
  * same table): the font's own height, a third more for an East Asian font. The page's --line.
  */
 export const WORD_LINES = {
@@ -453,11 +453,11 @@ export const WORD_LINES = {
   'noto sans kr': 1.88,
 };
 
-/** The line of a font Word cannot find: it sets the text in Cambria, 1.17 em (measured). */
+/** The line of a font the DOCX layout cannot find: it sets the text in Cambria, 1.17 em (measured). */
 export const MISSING_FONT_LINE = 1.17;
 
 /**
- * Word's single line of `font` in ems ('': the default, Malgun Gothic): the table, else the font
+ * The DOCX layout's single line of `font` in ems ('': the default, Malgun Gothic): the table, else the font
  * as this computer has it (measuredLine), else a missing font's.
  */
 export function wordLine(font) {
@@ -466,7 +466,7 @@ export function wordLine(font) {
 }
 
 /**
- * A font the table does not have, measured here, as Word works its line out (checked in Word
+ * A font the table does not have, measured here, as the DOCX layout works its line out (checked there
  * against 25 fonts): a Latin font's line is its own height with its line gap, which is the page's
  * `line-height: normal`; an East Asian font's is its height without the gap, a third more (1.3 ×).
  * Null where the font is not on this computer or there is no page to measure on.
@@ -513,7 +513,7 @@ export function measuredFont(name) {
 }
 
 /**
- * Word's line for Hangul in a font without it: the East Asian font it falls back to (measured):
+ * The DOCX layout's line for Hangul in a font without it: the East Asian font it falls back to (measured):
  * Malgun Gothic's for Times New Roman and for Chinese and Japanese fonts, a 1.3 em one for others.
  */
 const HANGUL_FALLBACK_LINES = { 'times new roman': 1.73, 'ms gothic': 1.73, 'yu gothic': 1.73, 'microsoft yahei': 1.73, 'microsoft jhenghei': 1.73, meiryo: 1.73 };
@@ -524,7 +524,7 @@ const ownHangul = (name) => EAST_ASIAN.some((n) => name.includes(n)) || (!(name 
 const HANGUL = /[가-힣ᄀ-ᇿ㄰-㆏]/;
 const FONTED = '[style*="font-family"], font[face]';
 
-/** Word's single line of text in `family` (ems): the font's, or Hangul's fallback where it has none. */
+/** The DOCX layout's single line of text in `family` (ems): the font's, or Hangul's fallback where it has none. */
 function runLine(family, text) {
   const name = family.replace(/^['"]|['"]$/g, '').toLowerCase();
   let unit = wordLine(family);
@@ -533,7 +533,7 @@ function runLine(family, text) {
 }
 
 /**
- * How a paragraph whose text has fonts of its own sets its lines, as Word sets each line to its
+ * How a paragraph whose text has fonts of its own sets its lines, as the DOCX layout sets each line to its
  * tallest font: each such run its font's line (`runs`: element → --run-line), and the paragraph
  * itself (its strut: --text-line, --text-font) the lowest of them in that font, where all of its
  * text has fonts of its own; text in the style's font keeps the style's line. The core works out
@@ -568,7 +568,7 @@ export function standIns(family) {
     if (/^(serif|sans-serif|monospace|cursive|fantasy|system-ui)$/i.test(n) || n.startsWith('var(') || measuredFont(n.toLowerCase())) continue;
     const listed = listedAs(n).filter((l) => measuredFont(l.toLowerCase())).map((l) => `'${l}'`);
     const kind = SERIF.test(n) && !/sans|gothic|고딕|돋움|굴림/i.test(n) ? STAND_INS : plainKind(n);
-    if (listed.length || kind) return [...listed, kind || 'sans-serif'].join(', ');
+    if (listed.length || kind) return [...(listed.length ? ["'OmniBlank'"] : []), ...listed, kind || 'sans-serif'].join(', ');
   }
   return '';
 }
@@ -582,9 +582,11 @@ export function standInSheet(root, scope) {
   }
   // (A longer list says more, a longer name is not the shorter one in it.)
   return [...lists.values()].sort((a, b) => a.length - b.length || a.join().length - b.join().length).map((names) => {
-    const list = standIns(names.join(','));
+    // (The fonts of this maker draw a box for a space that does not break, also where they are found by their own names.)
+    const boxed = names.some((n) => /^H[Y2]/i.test(n));
+    const list = standIns(names.join(',')) || (boxed ? 'var(--doc-fallback, sans-serif)' : '');
     if (!list) return '';
-    return `${scope} ${names.map((n) => `[style*="${CSS.escape(n)}"]`).join('')} { font-family: ${names.map((n) => `'${n.replace(/['\\]/g, '')}'`).join(', ')}, ${list} !important; }`;
+    return `${scope} ${names.map((n) => `[style*="${CSS.escape(n)}"]`).join('')} { font-family: ${boxed ? "'OmniBlank', " : ''}${names.map((n) => `'${n.replace(/['\\]/g, '')}'`).join(', ')}, ${list} !important; }`;
   }).filter(Boolean).join('\n');
 }
 
@@ -683,10 +685,10 @@ export function fitTextLines(root) {
 export const MIN_LINE_SPACING = 0.5;
 export const MAX_LINE_SPACING = 5;
 
-/** A paragraph's own line spacing as the core writes it: m of Word's lines in the font. */
+/** A paragraph's own line spacing as the core writes it: m of the DOCX layout's lines in the font. */
 const lineCss = (multiple) => `calc(${multiple} * var(--line, 1.15))`;
 
-/** Line spacing as a multiple of Word's single line (1, 1.15, 1.5, 2 …); null: the style's. */
+/** Line spacing as a multiple of the DOCX layout's single line (1, 1.15, 1.5, 2 …); null: the style's. */
 export function setLineSpacing(root, multiple) {
   const m = multiple ? Math.round(Math.min(MAX_LINE_SPACING, Math.max(MIN_LINE_SPACING, multiple)) * 100) / 100 : null;
   for (const block of selectedBlocks(root)) {
@@ -811,7 +813,7 @@ export function setKeep(root, key, on) {
   for (const block of selectedBlocks(root)) {
     if (key === 'pageBreakBefore') block.style.breakBefore = on ? 'page' : '';
     if (key === 'rtl') block.style.direction = on ? 'rtl' : '';
-    // Keep with next / keep lines together: CSS print breaks (docscore reads them as Word's keepNext / keepLines).
+    // Keep with next / keep lines together: CSS print breaks (docscore reads them as the DOCX layout's keepNext / keepLines).
     if (key === 'keepNext') {
       // (A heading is kept with its text unless told otherwise.)
       const heading = /^H[1-6]$/.test(block.tagName);

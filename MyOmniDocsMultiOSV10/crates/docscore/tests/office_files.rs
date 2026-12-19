@@ -1,5 +1,5 @@
 //! Files written by the real Office apps (made by scripts/make-office-fixtures.ps1, kept in git).
-//! The Word files are Word's own Save As of tests/fixtures/word-source.rtf (an RTF MyOmniDocs wrote).
+//! The DOCX files were saved from tests/fixtures/word-source.rtf (an RTF MyOmniDocs wrote).
 
 use docscore::model::*;
 use docscore::import;

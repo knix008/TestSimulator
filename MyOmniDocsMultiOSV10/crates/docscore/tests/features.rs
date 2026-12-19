@@ -101,7 +101,7 @@ fn compare_marks_changes_as_revisions() {
     assert!(runs.iter().any(|r| r.text.contains("quick") && r.marks.del.is_some()));
     assert!(runs.iter().any(|r| r.text.contains("slow") && r.marks.ins.is_some()));
     assert!(runs.iter().any(|r| r.text.contains("New line") && r.marks.ins.as_ref().is_some_and(|c| c.author == "Reviewer")));
-    // Written to Word files, the revisions stay revisions.
+    // Written to DOCX files, the revisions stay revisions.
     for (format, file) in [("docx", "c.docx"), ("doc", "c.doc")] {
         let back = import(file, &export(&diff, format).unwrap()).unwrap();
         let has = |del: bool| back.paragraphs().into_iter().flat_map(|p| p.inlines.iter()).any(|i| matches!(i, Inline::Text(r) if if del { r.marks.del.is_some() } else { r.marks.ins.is_some() }));

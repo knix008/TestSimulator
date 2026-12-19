@@ -1,4 +1,4 @@
-//! Citations and the bibliography (Word's References → Citations & Bibliography).
+//! Citations and the bibliography (the DOCX layout's References → Citations & Bibliography).
 //!
 //! A document keeps its sources (`Document::sources`) and a citation style (`citation_style`:
 //! apa, mla, chicago or ieee). A citation in the text is a field `cite:Tag` (or `cite:Tag:pages`,

@@ -1,4 +1,4 @@
-//! Rich Text Format for WordPad, TextEdit and every word processor.
+//! Rich Text Format for every word processor.
 
 #[path = "rtf_object.rs"]
 mod object;
@@ -317,7 +317,7 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
         let marker = util::list_marker(&list.format, list.ordered, number);
         let ls = tables.list(list.ordered, &list.format);
         out.push_str(&format!("{{\\listtext {}\\tab}}\\ilvl{}\\ls{ls} ", encode(&marker), list.level));
-        // A task item: its box is the first character (as in Word).
+        // A task item: its box is the first character (as in the DOCX layout).
         if let Some(checked) = list.checked {
             out.push_str(&encode(if checked { "☑ " } else { "☐ " }));
         }
@@ -366,7 +366,7 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
             Inline::Note { id, endnote } => {
                 let notes = if *endnote { &doc.endnotes } else { &doc.footnotes };
                 if let Some(note) = notes.iter().find(|n| &n.id == id) {
-                    // As Word writes it: the note inside the reference's group; \\ftnalt makes it an endnote.
+                    // As the DOCX layout writes it: the note inside the reference's group; \\ftnalt makes it an endnote.
                     out.push_str(&format!("{{\\super\\chftn{{\\footnote{}\\pard\\plain{{\\super\\chftn}} ", if *endnote { "\\ftnalt" } else { "" }));
                     let mut inner = String::new();
                     blocks(doc, tables, &mut inner, &note.blocks, size);

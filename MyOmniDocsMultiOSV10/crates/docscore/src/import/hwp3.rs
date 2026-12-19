@@ -912,6 +912,8 @@ pub mod build {
         Picture(&'a [u8], u16, u16),
         Footnote(&'a str),
         Merge(&'a str),
+        /// The letters of the end of the paragraph, and whether a page ends with it.
+        Last(u16, bool),
     }
 
     fn hchars(s: &str) -> Vec<u16> {
@@ -943,6 +945,7 @@ pub mod build {
 
     pub fn paragraph(out: &mut Vec<u8>, parts: &[Part], left: u16, align: u8, pics: &mut Vec<Vec<u8>>) {
         let mut units: Vec<(u16, Option<(u8, u16)>, Vec<u8>)> = Vec::new();
+        let (mut last, mut page_ends) = (250, false);
         for part in parts {
             match part {
                 Part::Text(text, attr, size) => {
@@ -950,6 +953,7 @@ pub mod build {
                         units.push((u, Some((*attr, *size)), Vec::new()));
                     }
                 }
+                Part::Last(size, ends) => (last, page_ends) = (*size, *ends),
                 Part::Tab => {
                     let mut d = Vec::new();
                     d.extend(0u16.to_le_bytes());
@@ -1037,9 +1041,9 @@ pub mod build {
         out.extend(nch.to_le_bytes());
         out.extend(1u16.to_le_bytes());
         out.push(1);
-        out.push(0);
+        out.push(if page_ends { 2 } else { 0 });
         out.extend([0u8; 5]);
-        char_shape(out, 250, 0, 0, 0);
+        char_shape(out, last, 0, 0, 0);
         para_shape(out, left, align);
         out.extend([0u8; LINE_INFO_LEN]);
         for (u, shape, _) in &units {
@@ -1131,6 +1135,25 @@ mod tests {
         // Lone letters and the national set.
         assert_eq!(hchar_text(0x8841), "\u{1100}");
         assert_eq!(hchar_text(0x4000), "伽");
+    }
+
+    #[test]
+    fn empty_paragraphs_keep_their_letters_and_pages_end_where_they_end() {
+        let bytes = document(
+            "표지",
+            &[
+                (vec![Part::Text("표지", 0, 250)], 0, 1),
+                (vec![Part::Last(800, false)], 0, 1),
+                (vec![Part::Last(250, true)], 0, 1),
+                (vec![Part::Text("본문", 0, 250)], 0, 1),
+            ],
+            false,
+        );
+        let doc = crate::import("old.hwp", &bytes).unwrap();
+        let paras: Vec<_> = doc.blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p) } else { None }).collect();
+        assert_eq!(paras.len(), 4);
+        assert_eq!(paras.iter().map(|p| p.x.mark_size).collect::<Vec<_>>(), [0.0, 32.0, 0.0, 0.0]);
+        assert_eq!(paras.iter().map(|p| p.page_break_before).collect::<Vec<_>>(), [false, false, false, true]);
     }
 
     #[test]

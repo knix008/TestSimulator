@@ -45,7 +45,7 @@ The interface talks to the cores through one call, `core(method, args)`. On the 
 | `collab.*` | the co-editing text of `crates/collab` (word processor sessions) |
 | `spell.*` | `spellcore::api::call` (spelling, `crates/spellcore`) |
 | `pkg.extras` / `pkg.embed` | `package.rs`: the macros part (`myomnidocs/macros.json`) of a ZIP package, and the VBA project of a package or a binary file (`vbahost::legacy`) |
-| `vba.*` | `vbahost::api::call`: reading and writing a VBA project, and sessions that run its macros. The interpreter (`crates/vba`) works in slices: the page (`src/extras/vba.js`) asks again while the answer is `more`, so any loop can be stopped, and answers what a macro asks (message boxes, files the user picks, forms). The spreadsheet's macros work on the open workbook itself; the word processor's and the presentation's on the model that the page sends and gets back. Functions of a project become worksheet functions (`vbahost::sheet::udf`) |
+| `vba.*` | `vbahost::api::call`: reading and writing a VBA project, and sessions that run its macros. The interpreter (`crates/vba`) works in slices: the page (`src/extras/vba.js`) asks again while the answer is `more`, so any loop can be stopped, and answers what a macro asks (message boxes, files the user picks, forms). User forms are read by `forms/design.rs`, changed by `forms/draft.rs` and written by `forms/write.rs` (controls that did not change keep their bytes); `src/extras/vbadesign.js` is the page's form designer. The spreadsheet's macros work on the open workbook itself; the word processor's and the presentation's on the model that the page sends and gets back. Functions of a project become worksheet functions (`vbahost::sheet::udf`) |
 | anything else (no prefix, or an unknown one) | `docscore::api::call` |
 
 `call_json(request)` takes `{"method", "args"}` as JSON text and answers `{"ok": value}` or `{"error": "message"}`. The WebAssembly module uses it. The desktop host calls `call` directly.
@@ -376,6 +376,15 @@ Tools that belong to no single editor. `index.js` adds their commands to the men
 | `webfiles.js`, `update.js` | Files opened with a handle in the browser, the service worker (`public/sw.js`); the update check |
 
 In omnicore `repair.rs` rebuilds a package from the local headers of the parts that are left and closes broken XML, and `finished.rs` reads and writes the "final" mark.
+
+### Interface size, high contrast, double-clicked files, large files
+
+- `uizoom.js`: the interface size is the page zoom of each window (`set_window_zoom` on the desktop, the zoom of the frame made by `uiframe.js` in a browser). Editors divide their document's zoom by `uiZoom()` and multiply what they show by it.
+- `themes.js`: `themeNow(settings)` is the theme in use; with `followContrast` the system's `forced-colors` or `prefers-contrast: more` picks one of `CONTRAST_THEMES`.
+- `src-tauri/src/handover.rs`: with "in a tab of the running window" the window that had the focus last listens on the loopback address; its port and a random word stand in `open-in.json` in the settings folder. A second start hands its files over and ends.
+- `sheetcore/src/packed.rs` and `platform/packedcells.js`: the plain cells of a sheet travel as one text, not as objects.
+- `ui/progress.js`: the window with Cancel while a file is read; a late result is closed again.
+- Style rules whose last part is `*` and custom properties set on an outer element make the browser take the style of every element of a document anew: avoid both, they cost half a second in a long text.
 
 ## Settings and files
 

@@ -861,6 +861,12 @@ pub struct Anim {
     pub delay: f64,
     pub duration: f64,
     pub by_paragraph: bool,
+    /// With `by_paragraph`: paragraphs of this level and deeper (1 to 5) come with the one before them; 0: each on its own.
+    #[serde(skip_serializing_if = "is_zero_u")]
+    pub by_level: u32,
+    /// Only these paragraphs of the text (the first and the last, counted from 0), not the whole element.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paras: Option<[u32; 2]>,
     /// Position in the slide's sequence (all elements' animations play by this order).
     pub order: u32,
     /// Motion path (effect "path"): SVG path data (M, L, C, Z) in points, relative to the element's place.
@@ -921,6 +927,8 @@ impl Default for Anim {
             delay: 0.0,
             duration: 0.5,
             by_paragraph: false,
+            by_level: 0,
+            paras: None,
             order: 0,
             path: String::new(),
             option: String::new(),
@@ -1250,7 +1258,7 @@ impl Bullet {
         Bullet { char: c.into(), ..Default::default() }
     }
     pub fn number(scheme: &str) -> Bullet {
-        Bullet { kind: "number".into(), char: String::new(), scheme: scheme.into(), ..Default::default() }
+        Bullet { kind: "number".into(), scheme: scheme.into(), ..Default::default() }
     }
 }
 

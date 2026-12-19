@@ -20,8 +20,8 @@ fn identity() -> &'static Identity {
     })
 }
 
-fn same_key(a: &rsa::RsaPrivateKey, b: &rsa::RsaPrivateKey) -> bool {
-    a.n() == b.n() && a.e() == b.e()
+fn same_key(a: &PrivKey, b: &PrivKey) -> bool {
+    a.pkcs8() == b.pkcs8()
 }
 
 #[test]
@@ -149,7 +149,7 @@ fn check_fixture(data: &[u8], chain: usize) {
     assert!(!info.self_signed);
     assert_eq!(id.chain.len(), chain);
     let cert_key = spki_rsa(&x509::parse_cert(&id.cert).unwrap().spki).unwrap();
-    assert_eq!(cert_key.n(), id.key.n());
+    assert_eq!(cert_key.n().to_bytes_be(), id.key.public());
     if chain > 0 {
         assert!(cert_signed_by(&id.cert, &id.chain[0]));
         assert!(!cert_signed_by(&id.chain[0], &id.cert));
@@ -186,8 +186,37 @@ fn p12_fixtures_unencrypted() {
 }
 
 #[test]
-fn p12_non_rsa_key() {
-    assert_eq!(p12_read(fixture!("ec.p12"), "test").unwrap_err(), "unsupported key");
+fn elliptic_curve_keys() {
+    let id = p12_read(fixture!("ec.p12"), "test").unwrap();
+    let mut rng = Rng::new(&[5u8; 64]);
+    // Kept as a file and read again; signs; the other key does not open what is sealed for it.
+    let back = p12_read(&p12_write(&id, "pw", "x", &mut rng), "pw").unwrap();
+    assert!(same_key(&back.key, &id.key) && back.cert == id.cert);
+    let parts: [&[u8]; 1] = [b"signed with a curve"];
+    let r = cms_verify(&cms_sign(&sha256(parts[0]), &id, Some(NOW)).unwrap(), &parts);
+    assert!(r.digest_ok && r.signature_ok, "{r:?}");
+    for (name, curve) in [("ec256.p12", "P-256"), ("ec384.p12", "P-384")] {
+        let data: &[u8] = if name == "ec256.p12" { fixture!("ec256.p12") } else { fixture!("ec384.p12") };
+        let one = p12_read(data, "test").unwrap();
+        assert!(can_seal(&one.cert), "{curve}");
+        // With an RSA holder beside it.
+        let env = seal(b"the secret of the file", &[identity().cert.clone(), one.cert.clone()], &mut rng).unwrap();
+        for who in [identity(), &one] {
+            assert_eq!(unseal(&env, who).unwrap(), b"the secret of the file", "{curve}");
+        }
+        assert_eq!(unseal(&env, &id).unwrap_err(), "another certificate opens this file");
+        if let Ok(dir) = std::env::var("SEALED_OUT") {
+            std::fs::write(format!("{dir}/{name}.cms"), &env).unwrap();
+        }
+    }
+    // Sealed by another toolkit: both curves, other wrappings and hashes, the key named by its identifier.
+    for (env, data) in [
+        (fixture!("ec256.cms"), fixture!("ec256.p12")),
+        (fixture!("ec384.cms"), fixture!("ec384.p12")),
+        (fixture!("ec256-keyid.cms"), fixture!("ec256.p12")),
+    ] {
+        assert_eq!(unseal(env, &p12_read(data, "test").unwrap()).unwrap(), b"sealed elsewhere");
+    }
 }
 
 #[test]

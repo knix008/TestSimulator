@@ -63,8 +63,13 @@ export function trimCells(root) {
       for (const cell of row.cells) {
         const a = edge(cell, true);
         const b = edge(cell, false);
-        const under = b ? spaceOf(b) : gapOf(cell);
-        const over = a && !a.querySelector('img, .shape, .math') ? (a === b ? under : spaceOf(a)) : 0;
+        // (Lines of the table take no room of the cell there: half of each stands in it here.)
+        const cs = getComputedStyle(cell);
+        const half = (side) => (cs[`border${side}Style`] === 'none' || cs[`border${side}Style`] === 'hidden' ? 0 : (parseFloat(cs[`border${side}Width`]) || 0) / 2);
+        const tenth = (v) => Math.round(v * 10) / 10;
+        const space = b ? spaceOf(b) : gapOf(cell);
+        const under = tenth(space + half('Bottom'));
+        const over = tenth((a && !a.querySelector('img, .shape, .math') ? (a === b ? space : spaceOf(a)) : 0) + half('Top'));
         if (!over && !under) continue;
         const key = `${over} ${under}`;
         found.set(cell, key);

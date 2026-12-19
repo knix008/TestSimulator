@@ -122,6 +122,7 @@ pub fn read(name: &str, list: &Json, old: Option<&Form>) -> Result<Form, String>
                 Value::Bool(_) if v.is_null() => Value::Null,
                 Value::Bool(_) => Value::Bool(v.as_bool().unwrap_or(n.unwrap_or(0.0) != 0.0)),
                 Value::Single(_) => Value::Single(n.unwrap_or(0.0) as f32),
+                Value::Long(_) if v.is_boolean() => Value::Bool(v.as_bool().unwrap_or(false)),
                 Value::Long(_) => Value::Long(n.unwrap_or(0.0) as i64 as i32),
                 Value::Null => Value::Null,
                 _ => Value::str(v.as_str().unwrap_or("")),

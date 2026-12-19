@@ -16,7 +16,9 @@ import { pagesPart } from './pdfpages.js';
 import { pdfFind } from './pdffind.js';
 import { formsPart } from './pdfforms.js';
 import { textPart } from './pdftext.js';
-import { shapesPart } from './pdfshapes.js';
+import { shapesPart, pickShape } from './pdfshapes.js';
+import { mediaPart } from './pdfmedia.js';
+import { openProgress, Cancelled } from '../ui/progress.js';
 import { docPart } from './pdfdoc.js';
 import { newPart } from './pdfnew.js';
 
@@ -126,6 +128,7 @@ export function pdfKind(app) {
     'pdf.headerFooter': C('pdf.headerFooter', 'pdfHeaderFooter', () => headerFooterDialog()),
     'pdf.bates': C('pdf.bates', 'pdfBates', () => batesDialog()),
     'pdf.compare': C('pdf.compare', 'pdfCompare', () => compareWith()),
+    'pdf.compareLook': C('pdf.compareLook', 'pdfCompareLook', () => compareLook()),
     'pdf.saveArchive': C('pdf.saveArchive', 'pdfArchive', () => saveArchive()),
     'pdf.checkArchive': C('pdf.checkArchive', 'pdfArchiveCheck', () => checkArchive()),
     'pdf.addFont': C('pdf.addFont', 'pdfFont', () => chooseFont(''), { enabled: () => true }),
@@ -148,11 +151,12 @@ export function pdfKind(app) {
   const forms = formsPart(app, base);
   const words = textPart(app, base);
   const shapes = shapesPart(app, base);
+  const media = mediaPart(app, base);
   const many = pdfFind(app, { C, showTab: () => { panelState.bottom = 'files'; app.showPanel('bottom'); app.renderPanels('bottom'); } });
   const file = docPart(app, base);
   const fresh = newPart(app, base);
   app.pdfToFolder = sheets.toFolder;
-  for (const part of [view, review, sheets, forms, words, shapes, file, fresh, many]) Object.assign(commands, part.commands);
+  for (const part of [view, review, sheets, forms, words, shapes, media, file, fresh, many]) Object.assign(commands, part.commands);
 
   async function deletePages() {
     const e = ed();
@@ -729,23 +733,61 @@ export function pdfKind(app) {
     const e = ed();
     const file = await app.chooseFile?.(['pdf']);
     if (!file) return;
+    const r = await withPassword((password) => app.core('pdf.compare', { id: e.doc.id, data: file.data, password }));
+    if (!r) return;
+    showChanges(e, { ...r, name: file.name });
+    app.notify(r.same ? 'success' : 'info', r.same ? t('pdf.compare.same') : t('pdf.compare.found', { n: r.changes.length }));
+  }
+
+  function showChanges(e, r) {
+    e.setChanges(r);
+    panelState.bottom = 'changes';
+    app.showPanel('bottom');
+    app.renderPanels('bottom');
+  }
+
+  /** Runs `work` with a file that may ask for its password; `null` when the person gives up. */
+  async function withPassword(work) {
     let password;
     for (let tries = 0; tries < 4; tries += 1) {
-      try {
-        const r = await app.core('pdf.compare', { id: e.doc.id, data: file.data, password });
-        e.setChanges({ ...r, name: file.name });
-        panelState.bottom = 'changes';
-        app.showPanel('bottom');
-        app.renderPanels('bottom');
-        app.notify(r.same ? 'success' : 'info', r.same ? t('pdf.compare.same') : t('pdf.compare.found', { n: r.changes.length }));
-        return;
-      } catch (error) {
+      try { return await work(password); } catch (error) {
         if (!/password/i.test(String(error?.message ?? error))) throw error;
         const v = await formDialog({ title: t('pdf.passwordTitle'), icon: 'lock', fields: [{ id: 'password', label: tries ? t('pdf.passwordWrong') : t('pdf.password'), icon: 'lock', type: 'password', value: '', autofocus: true }] });
-        if (!v) return;
+        if (!v) return null;
         password = v.password;
       }
     }
+    return null;
+  }
+
+  /** Page against page as they look: pictures, drawings, colours and places, not only the words. */
+  async function compareLook() {
+    const e = ed();
+    const chosen = await app.chooseFile?.(['pdf']);
+    if (!chosen) return;
+    const other = await withPassword((password) => app.core('pdf.open', { name: chosen.name, data: chosen.data, password }));
+    if (!other) return;
+    const changes = [];
+    const both = Math.min(e.pageCount, other.pages.length);
+    const progress = openProgress({ title: t('pdf.compareLook').replace(/…$/, ''), detail: chosen.name, glyph: 'pdfCompareLook', large: true });
+    try {
+      for (let page = 0; page < both; page += 1) {
+        progress.set(page / both, t('pdf.progress.pages', { n: page + 1, total: both }));
+        const r = await progress.run(() => app.core('pdf.compareLook', { id: e.doc.id, other: other.id, page }));
+        const note = [r.sizes ? t('pdf.compareLook.size') : '', r.rects.length ? t('pdf.compareLook.places', { n: r.rects.length, share: r.share < 0.1 ? '< 0.1' : r.share.toFixed(1) }) : ''].filter(Boolean).join(' · ');
+        if (note) changes.push({ kind: 'look', page, rects: r.rects, note });
+      }
+      for (let page = both; page < e.pageCount; page += 1) changes.push({ kind: 'look', page, rects: [], note: t('pdf.compareLook.onlyHere') });
+      if (other.pages.length > both) changes.push({ kind: 'look', page: e.pageCount - 1, rects: [], note: t('pdf.compareLook.onlyThere', { n: other.pages.length - both }) });
+    } catch (error) {
+      if (!(error instanceof Cancelled)) throw error;
+      return;
+    } finally {
+      progress.close();
+      await app.core('pdf.close', { id: other.id }).catch(() => {});
+    }
+    showChanges(e, { same: !changes.length, changes, look: true, name: chosen.name });
+    app.notify(changes.length ? 'info' : 'success', changes.length ? t('pdf.compareLook.found', { n: new Set(changes.map((c) => c.page)).size }) : t('pdf.compareLook.same'));
   }
 
   async function saveArchive(chosen = null) {
@@ -764,7 +806,7 @@ export function pdfKind(app) {
 
   /** What breaks the rules of an archive level: the core's check, and what the level itself asks for. */
   async function archiveIssues(e, level, converted) {
-    const access = /[ua]$/.test(level) ? await app.core('pdf.accessCheck', { id: e.doc.id }) : [];
+    const access = /[ua]$/.test(level) ? await file.accessList(e) : [];
     if (level === 'ua') return access.filter((c) => !c.ok && !['bookmarks', ...(converted ? ['showTitle'] : [])].includes(c.code)).map((c) => ({ code: c.code, count: c.count, access: true }));
     const list = (await app.core('pdf.archiveCheck', { id: e.doc.id, level, converted })).filter((i) => !(level[0] === '3' && i.code === 'embeddedFiles'));
     return [...list, ...access.filter((c) => !c.ok && c.code === 'characters').map((c) => ({ code: c.code, count: c.count, access: true }))];
@@ -778,7 +820,8 @@ export function pdfKind(app) {
     if (!level) return [];
     // The accessible-file standard is the accessibility check's matter.
     if (level === 'ua') { await app.run('pdf.access'); return []; }
-    const issues = await archiveIssues(e, level, false);
+    const issues = await archiveIssues(e, level, false).catch((error) => { if (error instanceof Cancelled) return null; throw error; });
+    if (!issues) return [];
     const left = issues.length ? await archiveIssues(e, level, true) : [];
     const rows = issues.map((i) => `<div class="pdf-pdfa-row">${icon(left.some((l) => l.code === i.code) ? 'warning' : 'check')}<span>${escapeHtml(issueText(i))}</span><span class="nav-meta">${i.count}</span></div>`).join('');
     const note = !issues.length ? t('pdf.pdfa.passes') : left.length ? t('pdf.pdfa.someLeft') : t('pdf.pdfa.fixable');
@@ -825,14 +868,22 @@ export function pdfKind(app) {
     e.lastPoint = e.pageAt(event);
     const range = !annot && String(getSelection()).trim() ? getSelection().getRangeAt(0).cloneRange() : null;
     if (!annot && !range && e.lastPoint && e.tool === 'select') await e.pickImage(e.lastPoint, true);
+    // The drawing under the pointer (those picked already stay picked).
+    if (!annot && !range && e.lastPoint && e.tool === 'editShape') {
+      const [x, y, w, h] = e.shapes?.page === e.lastPoint.page ? e.shapes.rect : [0, 0, -1, -1];
+      const p = e.lastPoint;
+      if (!(p.x >= x && p.y >= y && p.x <= x + w && p.y <= y + h)) await pickShape(e, p);
+    }
+    const drawing = e.shapes && !annot && !range ? ['pdf.shapeFill', 'pdf.shapeLine', 'pdf.shapeWidth', 'pdf.turnShape', 'pdf.deleteShape'] : [];
     const picture = e.selectedImage && !annot && !range ? ['pdf.copyPicture', 'pdf.savePicture', 'pdf.replaceImage', 'pdf.turnImage', 'pdf.deleteImage', 'sep'] : [];
     const tint = annot && { label: t('slide.color'), icon: 'textColor', run: () => swatchMenu(at, (c) => c && e.updateAnnot({ ...annot, color: c })) };
     let items;
     if (annot?.type === 'link') items = app.menuItems(['pdf.editAnnot', 'pdf.deleteAnnot']);
     else if (annot) items = [...app.menuItems(['pdf.editAnnot', 'pdf.replyAnnot', 'pdf.noteState']), ...(annot.type === 'file' ? [{ label: t('pdf.attach.open'), icon: 'pdfAttachSave', run: () => review.hooks.openAttached(e, annot) }] : []), tint, 'sep', ...app.menuItems([...(annot.type === 'redact' ? ['pdf.applyRedactions'] : []), 'pdf.deleteAnnot'])];
     else if (range) items = [...textStrip(e, range), ...app.menuItems(['pdf.tool.redactText', 'pdf.addBookmark', 'sep', 'pdf.copyTable', 'pdf.tool.editText', 'sep', 'pdf.readAloud'])];
+    else if (drawing.length) items = app.menuItems(drawing);
     else if (picture.length) items = app.menuItems(picture);
-    else items = app.menuItems([...(e.tool === 'editImage' ? ['pdf.addImage', 'sep'] : []), 'selectAll', 'pdf.copyTable', 'pdf.tool.copyArea', 'sep', 'pdf.tool.select', 'pdf.tool.hand', 'pdf.tool.highlight', 'pdf.tool.note', 'pdf.tool.freeText', 'sep', 'pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.editImage', 'pdf.addBookmark', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.insertBlank', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.properties']);
+    else items = app.menuItems([...(e.tool === 'editImage' ? ['pdf.addImage', 'sep'] : []), 'selectAll', 'pdf.copyTable', 'pdf.tool.copyArea', 'sep', 'pdf.tool.select', 'pdf.tool.hand', 'pdf.tool.highlight', 'pdf.tool.note', 'pdf.tool.freeText', 'sep', 'pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.editImage', 'pdf.tool.editShape', 'pdf.addBookmark', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.insertBlank', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.properties']);
     items.push(...(app.extraMenu?.('pdf') ?? []));
     app.contextMenu(items, at);
   }
@@ -843,7 +894,7 @@ export function pdfKind(app) {
     const group = (label, glyph, ids) => ({ label: t(label), icon: glyph, items: menuItems(ids) });
     return {
       edit: [...menuItems(['undo', 'redo', 'sep', 'copy', 'selectAll', 'pdf.copyTable', 'pdf.tool.copyArea', 'sep', 'find', 'pdf.findNext', 'pdf.findPrev', 'pdf.findInFiles', 'sep', 'pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.link', 'pdf.autoLinks', 'sep']),
-        group('pdf.menu.pictures', 'picture', ['pdf.tool.editImage', 'pdf.addImage', 'sep', 'pdf.replaceImage', 'pdf.turnImage', 'pdf.deleteImage', 'sep', 'pdf.copyPicture', 'pdf.savePicture', 'pdf.allPictures']),
+        group('pdf.menu.pictures', 'picture', ['pdf.tool.editImage', 'pdf.addImage', 'sep', 'pdf.replaceImage', 'pdf.turnImage', 'pdf.deleteImage', 'sep', 'pdf.copyPicture', 'pdf.savePicture', 'pdf.allPictures', 'pdf.saveMedia']),
         group('pdf.menu.drawings', 'pdfPickShape', ['pdf.tool.editShape', 'sep', 'pdf.shapeFill', 'pdf.shapeLine', 'pdf.shapeWidth', 'pdf.turnShape', 'pdf.deleteShape']),
         group('pdf.menu.bookmarks', 'bookmark', ['pdf.addBookmark', 'pdf.editBookmark', 'pdf.deleteBookmark', 'pdf.bookmarkHere', 'sep', 'pdf.bookmarkUp', 'pdf.bookmarkDown', 'pdf.bookmarkIn', 'pdf.bookmarkOut', 'sep', 'pdf.autoBookmarks']),
         ...menuItems(['sep', 'settings'])],
@@ -862,7 +913,7 @@ export function pdfKind(app) {
         group('pdf.menu.certs', 'pdfCerts', ['pdf.certificates', 'pdf.createCertificate', 'pdf.importCertificate', 'pdf.trustedCerts'])],
       pages: [...menuItems(['pdf.insertBlank', 'pdf.insertPdf', 'pdf.insertImages', 'pdf.replacePages', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.rotate180', 'sep', 'pdf.movePageUp', 'pdf.movePageDown', 'pdf.reversePages', 'sep', 'pdf.tool.cropBox', 'pdf.crop', 'pdf.resizePages', 'sep', 'pdf.headerFooter', 'pdf.pageNumbers', 'pdf.bates', 'pdf.pageLabels', 'sep', 'pdf.watermark', 'pdf.background', 'pdf.removeMarks', 'sep']),
         group('pdf.menu.impose', 'pdfNup', ['pdf.nup', 'pdf.booklet', 'pdf.poster'])],
-      tools: [...menuItems(['pdf.merge', 'pdf.split', 'pdf.extract', 'sep', 'pdf.compare', 'pdf.ocr', 'pdf.optimize', 'sep', 'pdf.protect', 'pdf.protectCert', 'pdf.removeProtection', 'pdf.sanitize', 'sep', 'pdf.access', 'pdf.accessFix', 'sep']),
+      tools: [...menuItems(['pdf.merge', 'pdf.split', 'pdf.extract', 'sep', 'pdf.compare', 'pdf.compareLook', 'pdf.ocr', 'pdf.optimize', 'sep', 'pdf.protect', 'pdf.protectCert', 'pdf.removeProtection', 'pdf.sanitize', 'sep', 'pdf.access', 'pdf.accessFix', 'sep']),
         group('pdf.menu.convert', 'exportFile', ['pdf.toWord', 'pdf.toSheet', 'pdf.toSlides', 'pdf.exportText', 'pdf.exportImage', 'sep', 'pdf.saveArchive', 'pdf.checkArchive']),
         group('pdf.menu.create', 'pdfFile', ['newPdf', 'pdf.fromClipboard', 'pdf.fromCamera']),
         group('pdf.menu.file', 'layers', ['pdf.parts', 'pdf.attach', 'pdf.addLayer', 'pdf.flattenLayers', 'sep', 'pdf.opening']),
@@ -1148,8 +1199,8 @@ export function pdfKind(app) {
     if (!e) body = bottomEmpty(t('bottom.noDocument'));
     else if (tab === 'changes') {
       const c = e.changes;
-      body = !c ? bottomEmpty(t('pdf.compare.none')) : !c.changes.length ? bottomEmpty(t('pdf.compare.same'))
-        : `<ol class="bottom-list">${c.changes.slice(0, 2000).map((x, i) => `<li><button class="bottom-item" data-act="change:${i}">${icon({ added: 'plus', removed: 'minus' }[x.kind] ?? 'edit')}<span class="bottom-num">${x.page + 1}</span><span>${escapeHtml(t(`pdf.compare.${x.kind}`))}: ${escapeHtml(x.kind === 'added' ? x.otherText : x.text)}${x.kind === 'changed' ? ` → ${escapeHtml(x.otherText)}` : ''}</span></button></li>`).join('')}</ol>`;
+      body = !c ? bottomEmpty(t('pdf.compare.none')) : !c.changes.length ? bottomEmpty(t(c.look ? 'pdf.compareLook.same' : 'pdf.compare.same'))
+        : `<ol class="bottom-list">${c.changes.slice(0, 2000).map((x, i) => `<li><button class="bottom-item" data-act="change:${i}">${icon({ added: 'plus', removed: 'minus', look: 'pdfCompareLook' }[x.kind] ?? 'edit')}<span class="bottom-num">${x.page + 1}</span><span>${x.note ? escapeHtml(x.note) : `${escapeHtml(t(`pdf.compare.${x.kind}`))}: ${escapeHtml(x.kind === 'added' ? x.otherText : x.text)}${x.kind === 'changed' ? ` → ${escapeHtml(x.otherText)}` : ''}`}</span></button></li>`).join('')}</ol>`;
     } else if (tab === 'files') body = many.render() ?? bottomEmpty(t('bottom.noResults'));
     else body = e.found.length ? `<ol class="bottom-list">${e.found.slice(0, 2000).map((f, i) => `<li><button class="bottom-item ${i === e.foundIndex ? 'active' : ''}" data-act="found:${i}">${icon('search')}<span class="bottom-num">${f.page + 1}</span><span>${escapeHtml(f.snippet ?? '')}</span></button></li>`).join('')}</ol>` : bottomEmpty(t('bottom.noResults'));
     host.innerHTML = bottomPanel({ open, tabs: [['found', 'search', t('sheet.panel.found'), e?.found.length ?? 0], ['files', 'pdfFindFiles', t('pdf.panel.files'), many.count()], ['changes', 'pdfCompare', t('pdf.panel.changes'), e?.changes?.changes.length ?? 0]], tab, body });
@@ -1224,7 +1275,7 @@ export function pdfKind(app) {
     printPlan: sheets.printPlan,
     formats: PDF_FORMATS,
     defaultFormat: 'pdf',
-    hooks: { run: (id) => app.run(id), ...view.hooks, ...review.hooks, ...sheets.hooks, ...forms.hooks, ...words.hooks, needFont, contextMenu, editAnnot, setTool: (e, tool) => setTool(tool), signAt, linkAt, fieldMenu, signLabel: () => t('pdf.sign.here'), defaultOptions: () => [1, 2, 3].map((n) => t('pdf.field.option', { n })) },
+    hooks: { run: (id) => app.run(id), ...view.hooks, ...review.hooks, ...sheets.hooks, ...forms.hooks, ...words.hooks, ...media.hooks, needFont, contextMenu, editAnnot, setTool: (e, tool) => setTool(tool), signAt, linkAt, fieldMenu, signLabel: () => t('pdf.sign.here'), defaultOptions: () => [1, 2, 3].map((n) => t('pdf.field.option', { n })) },
     create: (host, ctx, doc) => { const e = new PdfEditor(host, ctx, doc); applyOpening(e); return e; },
     parsePages,
   };

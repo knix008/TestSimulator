@@ -5,6 +5,7 @@
 pub mod der;
 mod cms;
 mod envelope;
+mod keys;
 mod pkcs12;
 pub mod revocation;
 mod rng;
@@ -16,6 +17,7 @@ pub use cms::{cms_build, cms_verify};
 pub use cms::cms_sign;
 pub use pkcs12::{p12_read, p12_write};
 pub use envelope::{can_seal, seal, unseal};
+pub use keys::PrivKey;
 pub use rng::Rng;
 pub use tsp::{certs_from_file, check_chain, ts_check, ts_request, ts_respond, ts_token, ChainCheck};
 pub use x509::{cert_info, create_cert_with};
@@ -35,7 +37,7 @@ pub struct Identity {
     pub cert: Vec<u8>,
     /// Other certificates, DER.
     pub chain: Vec<Vec<u8>>,
-    pub key: rsa::RsaPrivateKey,
+    pub key: PrivKey,
 }
 
 impl std::fmt::Debug for Identity {
@@ -263,6 +265,18 @@ pub(crate) enum PubKey {
     Rsa(RsaPublicKey),
     P256(p256::ecdsa::VerifyingKey),
     P384(p384::ecdsa::VerifyingKey),
+}
+
+impl PubKey {
+    /// The modulus, or the point of the curve.
+    pub(crate) fn bytes(&self) -> Vec<u8> {
+        use rsa::traits::PublicKeyParts;
+        match self {
+            PubKey::Rsa(k) => k.n().to_bytes_be(),
+            PubKey::P256(k) => k.to_encoded_point(false).as_bytes().to_vec(),
+            PubKey::P384(k) => k.to_encoded_point(false).as_bytes().to_vec(),
+        }
+    }
 }
 
 const ECDSA_SHA1: &str = "1.2.840.10045.4.1";

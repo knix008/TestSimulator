@@ -136,7 +136,7 @@ export default function checks(h) {
       }
       const ops = await pdfOps();
       const picture = ops.filter((o) => o.op === 'image');
-      same(picture.length, 1, 'one picture in the PDF');
+      same(picture.length, 1, `one picture in the PDF ${JSON.stringify(picture.map((o) => [o.x, o.y, o.w, o.h]))}`);
       expect(picture[0].h > 60 * 1.2, () => `the reflection and shadow are in it: ${picture[0].h}`);
     }, WEB],
     ['picture', 'objectFormat', 'greyscale, sepia and black and white', async () => {

@@ -34,6 +34,7 @@ import { caretRangeAt } from './editor/objectmove.js';
 import { selectComment } from './editor/review.js';
 import { drawRuler, rulerPointerDown } from './ui/ruler.js';
 import { play, playPreview, transitionRunning } from './ui/transition.js';
+import { Cancelled, openProgress } from './ui/progress.js';
 import { setSelectValue } from './ui/selects.js';
 import { showThemePicker, closeThemePicker } from './ui/themepicker.js';
 import { showMenu, strips, closeMenu, menuOpen, menuKey } from './ui/menu.js';
@@ -67,7 +68,7 @@ import { pagedHtml, coverOnPaper } from './editor/paged.js';
 import * as extras from './extras/index.js';
 import * as suite from './suite/index.js';
 import { keyOf } from './suite/keys.js';
-import { lock, unlock, OPENABLE, LOCKABLE } from './office/lock.js';
+import { lock, unlock, OPENABLE, LOCKABLE, WEAK_LOCK } from './office/lock.js';
 
 const appIconUrl = 'assets/icon-256.png';
 // buildinfo.js (written by `cargo xtask` next to index.html) carries the version from src-tauri/Cargo.toml.
@@ -215,6 +216,18 @@ async function busy(label, work) {
     state.busy -= 1;
     if (!state.busy) root.classList.remove('is-busy');
   }
+}
+
+/** Reading a file: the status bar says so, and after a moment a window with Cancel (ui/progress.js). */
+async function reading(file, work, large = (file.file?.size ?? 0) > 1e6) {
+  const name = native.baseName(file.path ?? file.file?.name);
+  const progress = openProgress({ title: t('progress.opening'), detail: name, large: large && !desktop });
+  try { return await busy(t('notice.opening', { name }), () => work(progress)); } finally { progress.close(); }
+}
+
+function openingCancelled() {
+  notify('info', t('progress.cancelled'));
+  return null;
 }
 
 // ───────────────────────── the editor's selection and changes
@@ -520,8 +533,9 @@ async function readFile(file) {
   if (type !== 'word') return openOfficeFile(type, file);
   let result;
   try {
-    result = await busy(t('notice.opening', { name: native.baseName(file.path) }), () => native.openDocument(file));
+    result = await reading(file, (p) => p.run(() => native.openDocument(file)));
   } catch (error) {
+    if (error instanceof Cancelled) return openingCancelled();
     // A file with a password: asked for, then read again with it.
     if (!String(error?.message ?? error).includes('PASSWORD_REQUIRED')) throw error;
     result = await word.api.openEncrypted(file, file.password ?? null);
@@ -772,7 +786,11 @@ const MACRO_FORMATS = { sheet: [{ id: 'xlsm', key: 'format.xlsm', name: 'xlsm', 
 
 async function openOfficeFile(type, file, quiet = false) {
   const name = native.baseName(file.path ?? file.file?.name);
-  const raw = await busy(t('notice.opening', { name }), () => native.readBase64(file));
+  let raw;
+  try { raw = await reading(file, (p) => p.run(() => native.readBase64(file))); } catch (error) {
+    if (error instanceof Cancelled) return openingCancelled();
+    throw error;
+  }
   const ext = native.extOf(name);
   // A locked file of the last session waits for the user to open it.
   const opened = OPENABLE.includes(ext) ? await unlock(name, raw, quiet) : { data: raw };
@@ -780,9 +798,16 @@ async function openOfficeFile(type, file, quiet = false) {
   const { data } = opened;
   const format = OFFICE_FORMATS[type].includes(ext) ? ext : null;
   let model;
-  if (type === 'sheet') model = await native.core('sheet.open', { name, data });
-  else if (type === 'slide') model = await native.core('slide.import', { name, data });
-  else model = await openPdfData(name, data);
+  if (type !== 'pdf') {
+    const [method, close] = type === 'sheet' ? ['sheet.open', 'sheet.close'] : ['slide.import', null];
+    try {
+      // (A workbook that comes after all is let go again.)
+      model = await reading(file, (p) => p.run(() => native.core(method, { name, data }), (late) => close && native.core(close, { id: late.id })), data.length > 1.4e6);
+    } catch (error) {
+      if (error instanceof Cancelled) return openingCancelled();
+      throw error;
+    }
+  } else model = await openPdfData(name, data);
   if (!model) return null;
   const doc = await addOfficeDocument(type, model, { name, path: file.path ?? name, format, web: Boolean(file.file || file.handle), handle: file.handle ?? null, quiet });
   if (doc && opened.password) doc.password = opened.password;
@@ -917,6 +942,7 @@ async function saveOffice(doc, { as = false, format: wanted = null, copy = false
   suite.keepVersion(doc);
   notify('success', ['csv', 'tsv', 'dif', 'slk', 'dbf', 'prn'].includes(format) ? t('notice.savedLossy', { name: doc.name }) : t('notice.saved', { name: doc.name }));
   if (doc.password && doc.type !== 'pdf' && !LOCKABLE.includes(format)) notify('warning', t('encrypt.savedWithout', { name: doc.name }));
+  else if (doc.password && WEAK_LOCK.includes(format)) notify('warning', t('encrypt.savedWeak', { name: doc.name }));
   renderAll();
   return true;
 }
@@ -1474,7 +1500,7 @@ function shapeMenu(disabled = false) {
 }
 /**
  * A new shape in the theme's colours (a light fill and a line that reads on the paper), in front of
- * the text where the caret is (as Word puts one): it is dragged anywhere and sized by its handles.
+ * the text where the caret is (as the DOCX layout puts one): it is dragged anywhere and sized by its handles.
  */
 function insertShape(kind) {
   const w = kind === 'line' ? 160 : kind === 'textbox' ? 200 : 120;
@@ -1604,7 +1630,7 @@ function insertField(field) {
   edit('field', () => fmt.insertHtml(`<span class="field" data-field="${field}">${escapeHtml(text)}</span>&#8203;`));
 }
 
-/** Page numbers in the footer (centred), Word's "Page Number › Bottom of Page". */
+/** Page numbers in the footer (centred), the DOCX layout's "Page Number › Bottom of Page". */
 function pageNumbersInFooter(withTotal = false) {
   const v = view();
   if (!v) return;
@@ -1748,7 +1774,7 @@ function bibliographyHtml(entries = []) {
 
 /**
  * Every citation's text and the bibliography again, in the document's citation style (the core
- * writes them: the same text Word and the exports get). → whether anything changed.
+ * writes them: the same text the DOCX layout and the exports get). → whether anything changed.
  */
 async function refreshCitations(v, doc = activeDoc()) {
   if (!v || !doc) return false;

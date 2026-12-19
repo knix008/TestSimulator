@@ -519,7 +519,8 @@ fn run(m: &mut Model, op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, String>)
         "setText" => crate::textbox::set(m, op)?,
         "setTag" => crate::access::set(m, op)?,
         "setAccess" => crate::access::set_document(m, op),
-        "autoTag" => crate::access::auto(m, op)?,
+        "autoTag" if op.get("job").is_none() => crate::access::auto(m, op)?,
+        "autoTag" => {} // Tagged before, step by step.
         "fixAccess" => crate::access::fix(m, op)?,
         "flattenAnnots" => annot::flatten(m, op)?,
         "autoLinks" => crate::textbox::links(m, op)?,

@@ -329,6 +329,42 @@ pub fn constant(name: &str) -> Option<Value> {
         "vbkeyup" => 38,
         "vbkeyright" => 39,
         "vbkeydown" => 40,
+        "vbkeycancel" => 3,
+        "vbkeyclear" => 12,
+        "vbkeyshift" => 16,
+        "vbkeycontrol" => 17,
+        "vbkeymenu" => 18,
+        "vbkeypause" => 19,
+        "vbkeycapital" => 20,
+        "vbkeypageup" => 33,
+        "vbkeypagedown" => 34,
+        "vbkeyend" => 35,
+        "vbkeyhome" => 36,
+        "vbkeyselect" => 41,
+        "vbkeyprint" => 42,
+        "vbkeysnapshot" => 44,
+        "vbkeyinsert" => 45,
+        "vbkeyhelp" => 47,
+        "vbkeynumlock" => 144,
+        "vbkeymultiply" => 106,
+        "vbkeyadd" => 107,
+        "vbkeyseparator" => 108,
+        "vbkeysubtract" => 109,
+        "vbkeydecimal" => 110,
+        "vbkeydivide" => 111,
+        _ if name.starts_with("vbkey") => {
+            // Letters, digits, the number pad and the function keys.
+            let rest = &name[5..];
+            let number = |t: &str, last: i32| t.parse::<i32>().ok().filter(|n| *n <= last && n.to_string() == t);
+            match rest.as_bytes() {
+                [c @ (b'a'..=b'z' | b'0'..=b'9')] => i32::from(c.to_ascii_uppercase()),
+                _ => match (rest.strip_prefix("numpad").and_then(|t| number(t, 9)), rest.strip_prefix('f').and_then(|t| number(t, 16)).filter(|n| *n > 0)) {
+                    (Some(n), _) => 96 + n,
+                    (_, Some(n)) => 111 + n,
+                    _ => return None,
+                },
+            }
+        }
         "vbformcontrolmenu" => 0,
         "vbformcode" => 1,
         "vbnormal" | "vbreadonly" | "vbhidden" | "vbsystem" | "vbdirectory" | "vbarchive" => return Some(Value::Long(match name { "vbreadonly" => 1, "vbhidden" => 2, "vbsystem" => 4, "vbdirectory" => 16, "vbarchive" => 32, _ => 0 })),

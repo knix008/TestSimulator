@@ -1,7 +1,7 @@
 //! CMS SignedData: detached signatures over PDF byte ranges.
 
 use super::der;
-use super::x509::{cert_info, parse_cert, sign_sha256, CertInfo};
+use super::x509::{cert_info, parse_cert, CertInfo};
 use super::revocation::Embedded;
 use super::{oids, sha256, spki_key, verify_any, Hash, Identity};
 use serde::Serialize;
@@ -89,7 +89,7 @@ pub fn cms_build(content_digest: &[u8; 32], id: &Identity, signing_time_unix: Op
     attrs.push(attribute(ATTR_MESSAGE_DIGEST, &der::octets(content_digest)));
     attrs.push(attribute(ATTR_SIGNING_CERT_V2, &signing_cert));
     let attr_set = der::set_of(&attrs.iter().map(|v| v.as_slice()).collect::<Vec<_>>());
-    let signature = sign_sha256(&id.key, &attr_set)?;
+    let signature = id.key.sign(&attr_set)?;
     let mut signed_attrs = attr_set;
     signed_attrs[0] = der::ctx(0);
 
@@ -105,7 +105,7 @@ pub fn cms_build(content_digest: &[u8; 32], id: &Identity, signing_time_unix: Op
         &der::seq(&[cert.issuer.raw, cert.serial.raw]),
         &sha256_alg,
         &signed_attrs,
-        &der::alg(oids::RSA, Some(&der::null())),
+        &id.key.sig_alg(true),
         &der::octets(&signature),
         &unsigned,
     ]);

@@ -6,7 +6,7 @@
 .macro-fields[data-for="vba"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
 .macro-list[data-ml="macros"] { flex: 2; border-bottom: 1px solid var(--border); }
 .macro-list[data-ml="vba"] { flex: 3; }
-.macro-side-head { display: grid; grid-template-columns: 16px minmax(0, 1fr) 28px 28px 28px; align-items: center; gap: 4px; height: 36px; padding: 0 8px; border-bottom: 1px solid var(--border); font-weight: 600; }
+.macro-side-head { display: grid; grid-template-columns: 16px minmax(0, 1fr) 28px 28px 28px 28px; align-items: center; gap: 4px; height: 36px; padding: 0 8px; border-bottom: 1px solid var(--border); font-weight: 600; }
 .macro-side-head > .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .macro-side-head > .icon-button { box-sizing: border-box; width: 28px; height: 28px; padding: 5px; }
 .macro-item > .icon { flex: none; }
@@ -87,3 +87,36 @@
 .vba-spinbutton.vba-flat-spin { flex-direction: row-reverse; }
 .vba-spinbutton > button { flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); background: var(--surface, var(--bg)); color: inherit; cursor: pointer; }
 .vba-spinbutton > button .icon { width: 10px; height: 10px; }
+
+.vba-extent { position: absolute; left: 0; top: 0; pointer-events: none; }
+
+/* ── the form designer: toolbox, surface, properties */
+.macro-code[hidden], .vba-design[hidden], .macro-toolbar [hidden] { display: none !important; }
+.vba-design { flex: 1; min-height: 0; display: grid; grid-template-columns: 72px minmax(0, 1fr) 236px; }
+.vd-tools { display: grid; grid-template-columns: 28px 28px; grid-auto-rows: 28px; gap: 4px; align-content: start; justify-content: center; padding: 8px 0; border-right: 1px solid var(--border); overflow: auto; }
+.vd-tools > .icon-button { box-sizing: border-box; width: 28px; height: 28px; padding: 5px; }
+.vd-tools > [aria-pressed="true"] { background: var(--soft-accent, var(--hover)); box-shadow: inset 0 0 0 1px var(--accent); }
+.vd-canvas { position: relative; overflow: auto; padding: 14px; background: var(--bg); outline: none; touch-action: none; }
+.vd-canvas:focus-visible { box-shadow: inset 0 0 0 2px var(--accent); }
+.vd-window.vba-form { position: relative; z-index: 0; width: max-content; margin: 0 14px 14px 0; animation: none; }
+.vd-window .popup-head { cursor: default; }
+.vd-window .vba-form-body { background-image: radial-gradient(circle, color-mix(in srgb, var(--text) 30%, transparent) 0.8px, transparent 1px); background-size: 8px 8px; }
+.vd-window .vba-control * { pointer-events: none; }
+.vd-window .vba-control .vba-inside, .vd-window .vba-control .vba-control, .vd-window .vba-control [data-vba-tab], .vd-window .vba-tabs { pointer-events: auto; }
+.vd-put, .vd-put * { cursor: crosshair !important; }
+.vd-marks { position: absolute; inset: 0; pointer-events: none; z-index: 40; }
+.vd-mark { position: absolute; box-sizing: border-box; border: 1px dashed var(--accent); }
+.vd-mark > i { position: absolute; width: 7px; height: 7px; box-sizing: border-box; border: 1px solid var(--accent); background: var(--surface, var(--bg)); pointer-events: auto; transform: translate(-50%, -50%); }
+.vd-first > i { background: var(--accent); }
+.vd-mark > [data-vd-handle*="w"] { left: 0; } .vd-mark > [data-vd-handle*="e"] { left: 100%; } .vd-mark > :is([data-vd-handle="n"], [data-vd-handle="s"]) { left: 50%; }
+.vd-mark > [data-vd-handle^="n"] { top: 0; } .vd-mark > [data-vd-handle^="s"] { top: 100%; } .vd-mark > :is([data-vd-handle="w"], [data-vd-handle="e"]) { top: 50%; }
+.vd-mark > :is([data-vd-handle="nw"], [data-vd-handle="se"]) { cursor: nwse-resize; } .vd-mark > :is([data-vd-handle="ne"], [data-vd-handle="sw"]) { cursor: nesw-resize; }
+.vd-mark > :is([data-vd-handle="n"], [data-vd-handle="s"]) { cursor: ns-resize; } .vd-mark > :is([data-vd-handle="w"], [data-vd-handle="e"]) { cursor: ew-resize; }
+.vd-band { position: absolute; z-index: 41; box-sizing: border-box; border: 1px dashed var(--accent); background: color-mix(in srgb, var(--accent) 12%, transparent); pointer-events: none; }
+.vd-props { display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--border); }
+.vd-props > .vd-which { flex: none; box-sizing: border-box; height: 28px; margin: 8px; }
+.vd-grid { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: 104px minmax(0, 1fr); grid-auto-rows: 24px; align-items: center; align-content: start; border-top: 1px solid var(--border); font-size: 12px; }
+.vd-grid > span { box-sizing: border-box; height: 24px; padding: 0 6px 0 8px; line-height: 23px; border-bottom: 1px solid var(--border); border-right: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-grid > :is(input, select, .vd-cell) { box-sizing: border-box; width: 100%; height: 24px; min-height: 0; margin: 0; padding: 0 6px; border: 0; border-bottom: 1px solid var(--border); border-radius: 0; background: var(--surface, var(--bg)); color: inherit; font: inherit; text-align: left; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.vd-grid > input[type="color"] { padding: 3px 6px; }
+.vd-grid > :is(input, select, .vd-cell):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }

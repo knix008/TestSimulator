@@ -19,6 +19,17 @@ const clock = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStar
 /** The choices of a sound for a list: none, the one kept, the built-in ones, a file of one's own. */
 const soundChoices = (kept) => [['', t('slide.sound.none')], ...(kept ? [['kept', soundNames().includes(kept.name) ? t(`slide.sound.${kept.name}`) : kept.name || t('slide.sound.own')]] : []), ...soundNames().map((n) => [`b:${n}`, t(`slide.sound.${n}`)]), ['file', t('slide.sound.file')]];
 
+const nameOf = (el) => el.file || el.name || 'object';
+/** Whether a file on a slide is of a kind this program opens. */
+export const opensHere = (el) => /\.(docx?|hwpx?|odt|rtf|md|txt|html?|xlsx?|xlsm|csv|tsv|ods|pptx?|odp|pdf)$/i.test(nameOf(el)) && Boolean(typeOfName(nameOf(el)));
+/** Opens a file of a slide in a tab, or writes it out (asked for, or no kind this program opens). */
+export async function objectFile(app, el, save = false) {
+  const name = nameOf(el); const data = String(el.src ?? '').slice(String(el.src ?? '').indexOf(',') + 1);
+  if (!save && opensHere(el)) { await app.openBytes(name, data); return; }
+  const ext = name.split('.').pop();
+  await app.saveBytesAs(name, data, [{ name: ext.toUpperCase(), extensions: [ext] }]);
+}
+
 export function insertPart(app, { ed, has, hasSel, C, insertField }) {
   const sel = () => ed()?.selected[0];
   const many = () => has() && ed().pres.slides.length > 1 && !ed().masterMode;
@@ -112,14 +123,7 @@ export function insertPart(app, { ed, has, hasSel, C, insertField }) {
     return ed().insert({ type: 'object', w: 120, h: 110, name: file.name, file: file.name, src: `data:${MIME[ext] ?? 'application/octet-stream'};base64,${file.data}` }, { label: 'object' });
   }
   const isObject = () => hasSel() && sel()?.type === 'object';
-  const dataOf = (el) => String(el.src ?? '').slice(String(el.src ?? '').indexOf(',') + 1);
-  async function openObject(save = false) {
-    const el = sel();
-    const name = el.file || el.name || 'object';
-    if (!save && /\.(docx?|hwpx?|odt|rtf|md|txt|html?|xlsx?|xlsm|csv|tsv|ods|pptx?|odp|pdf)$/i.test(name) && typeOfName(name)) { await app.openBytes(name, dataOf(el)); return; }
-    const ext = name.split('.').pop();
-    await app.saveBytesAs(name, dataOf(el), [{ name: ext.toUpperCase(), extensions: [ext] }]);
-  }
+  const openObject = (save = false) => objectFile(app, sel(), save);
   async function onlineVideo(arg) {
     const v = given(arg) ?? await formDialog({ title: t('slide.onlineVideo'), icon: 'slOnlineVideo', note: t('slide.onlineVideo.note'), fields: [{ id: 'url', label: t('slide.linkAddress'), icon: 'link', value: '', placeholder: 'https://', autofocus: true }] });
     const url = v?.url?.trim();

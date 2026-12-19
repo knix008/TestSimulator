@@ -389,8 +389,8 @@ class FormWindow extends FormDrawing {
     if (d.do === 'key') { this.typeKey(d); return; }
     if (d.do === 'dropdown') { this.list(d.control, true); return; }
     field?.focus({ preventScroll: true });
-    if (d.do === 'paste') { native.readText?.().then((s) => { if (s) document.execCommand('insertText', false, s); }).catch(() => {}); return; }
-    if (d.do === 'copy' || d.do === 'cut') { native.copyText?.(String(getSelection() ?? '')); return; }
+    if (d.do === 'paste') { navigator.clipboard?.readText().then((s) => { if (s) document.execCommand('insertText', false, s); }).catch(() => {}); return; }
+    if (d.do === 'copy' || d.do === 'cut') { if (d.text) native.clipboardWrite(d.text).catch(() => {}); return; }
     document.execCommand(d.do); // undo, redo
   }
 

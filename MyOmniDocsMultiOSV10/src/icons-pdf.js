@@ -112,6 +112,11 @@ export const PDF_ICONS = {
   pdfCopyArea: '<path d="M3 8V3h5M12 3h4v5M3 12v4h5" /><rect x="10" y="10" width="11" height="11" rx="1"/><path d="M10.5 18.5l3.5-4 2.5 2.5 1.5-1.5 2.5 2.5"/>',
   pdfSavePicture: '<rect x="3" y="3" width="15" height="11" rx="1"/><path d="M3 12l4-4 4 4 2.5-2.5L18 13"/><path d="M12 16v5M9.5 19l2.5 2.5 2.5-2.5"/>',
   pdfCopyPicture: '<rect x="3" y="3" width="12" height="10" rx="1"/><path d="M3 11l3.5-3.5L10 11l2-2 3 3"/><path d="M18 8h3v13H8v-5"/>',
+  pdfCompareLook: '<rect x="3" y="4" width="11" height="13" rx="1"/><path d="M17.5 7H21v13H9.5v-3"/><path d="M5.5 14l3-3.5 2 2 1.2-1.2"/><circle cx="17.5" cy="13.5" r="1.8"/>',
+  pdfMediaPlay: '<rect x="2.5" y="4.5" width="19" height="15" rx="2"/><path d="M10 8.5v7l6-3.5z"/>',
+  pdfMediaSound: '<path d="M3 9.5v5h4l5 4V5.5l-5 4z"/><path d="M15.5 9a4.2 4.2 0 0 1 0 6M18 6.5a8 8 0 0 1 0 11"/>',
+  pdfMediaModel: '<path d="M12 3l8 4.5v9L12 21l-8-4.5v-9z"/><path d="M4 7.5l8 4.5 8-4.5M12 12v9"/>',
+  pdfSaveMedia: '<rect x="3" y="3" width="15" height="11" rx="1.5"/><path d="M9 6v5l4-2.5z"/><path d="M19.5 10v10M16.5 17l3 3 3-3M4 18h8"/>',
   pdfAllPictures: '<path d="M3 5h13v10H3zM3 13l4-4 4 4 2-2 3 3"/><path d="M18 8.5h3v10H8V17M20 21.5H11"/>',
   pdfTurnImage: '<rect x="8" y="11" width="13" height="10" rx="1"/><path d="M8 19l4-4 4 4 2-2 3 3"/><path d="M3 14V9a4 4 0 0 1 4-4h6M10.5 2.5L13 5l-2.5 2.5"/>',
 

@@ -9,6 +9,7 @@ import { themeOf } from './look.js';
 import { insertCol, insertRow, removeCol, removeRow } from './tablemodel.js';
 import { NOTES_ID, movedSlides, notesElement, notesPageHtml, outlineKey, pickSlide, pickedSlides, rulerSvg, slidesFor, slidesIn, slidesOut, viewPrefs } from './viewparts.js';
 import { editRuns } from '../ui/spell.js';
+import { oldPictures } from './oldpictures.js';
 import { followParas } from './animparas.js';
 import { eraseStrokes, inkBar, inkBox, inkData, inkState, inkSurface } from '../ui/ink.js';
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
@@ -1627,7 +1628,8 @@ export class SlideEditor {
 
   async bytes(format) {
     if (this.editing) this.finishEditing();
-    return this.ctx.core('slide.export', { pres: this.pres, format });
+    const old = ['ppt', 'pps', 'pot'].includes(format) ? { pictures: await oldPictures(this.pres) } : {};
+    return this.ctx.core('slide.export', { pres: this.pres, format, ...old });
   }
 
   /** Each slide as HTML of the given width (printing, PDF, thumbnails). */

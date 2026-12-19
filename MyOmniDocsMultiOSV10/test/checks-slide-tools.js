@@ -4,7 +4,7 @@ import { kit } from './checks-slide-plus.js';
 
 export default function checks(h) {
   const { expect, until, mod } = h;
-  const { app, deck, run, sel, same, field, shape, table, settle, near, textOf, reopen, inDialog } = kit(h);
+  const { app, deck, run, sel, find, same, field, shape, table, settle, near, textOf, reopen, inDialog } = kit(h);
   const G = 'slide tools';
   const node = (e, id = sel().id) => e.canvas.querySelector(`.sp-el[data-id="${id}"]`);
   const act = async (a, side = 'right') => { const b = await until(() => document.querySelector(`#${side}-panel [data-act="${a}"]`), 3000, `${a} in the panel`); b.click(); await settle(); };
@@ -47,7 +47,7 @@ export default function checks(h) {
       await same((p) => { const q = p.slides[0].elements.find((y) => y.type === 'shape'); return (q.link === `#slide=${p.slides[2].id}` && q.linkTip === 'To the end' && q.hover === '#next' && Boolean(q.clickSound?.src)) || { link: q.link, third: p.slides[2].id, tip: q.linkTip, hover: q.hover, sound: q.clickSound?.name }; }, 'the link');
       await run('sl.link', { values: { mail: 'ann@example.com', subject: 'A & B' } });
       expect(e.find(s.id).link === 'mailto:ann@example.com?subject=A%20%26%20B', () => e.find(s.id).link);
-    }],
+    }, h.WEB], // (The desktop's dialog window: xtask/src/test/desktop.rs.)
     [G, 'sl.sectionZoom', 'a zoom shows a whole section and the show comes back', async () => {
       const e = await deck(5);
       e.change('test', () => { e.pres.sections = [{ name: 'One', start: 0 }, { name: 'Two', start: 2 }, { name: 'Three', start: 4 }]; });
@@ -72,6 +72,23 @@ export default function checks(h) {
       expect(app().activeEditor('sheet'), 'not the spreadsheet');
       await h.closeOffice('sheet');
     }],
+    [G, 'sl.openObject', 'a click on a file in the show asks first; then it is saved, nothing starts by itself', async () => {
+      await deck();
+      await run('sl.object', { values: { name: 'note.zip', data: b64('hello') } });
+      const id = sel().id; const s = h.fakeSave();
+      try {
+        h.exec('sl.showStart');
+        const root = await until(() => document.querySelector('.slideshow:has(.show-slide .sp-slide)'), 4000, 'the slide show');
+        const click = () => root.querySelector(`.show-slide .sp-el[data-id="${id}"]`).dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+        click();
+        const ask = await until(() => root.querySelector('[data-dialog="showObject"]'), 3000, 'the question');
+        expect(!s.saved.length && !ask.querySelector('[data-dialog-button="open"]') && ask.textContent.includes('note.zip'), () => ask.textContent);
+        ask.querySelector('footer [data-dialog-button="cancel"]').click(); await settle();
+        expect(!s.saved.length && root.isConnected, 'something was done without a yes');
+        click(); (await until(() => root.querySelector('[data-dialog="showObject"] [data-dialog-button="save"]'), 3000, 'the question')).click();
+        await until(() => s.saved.length === 1, 3000, 'the file'); expect(s.saved[0].name === 'note.zip' && root.isConnected, () => JSON.stringify(s.saved));
+      } finally { s.restore(); for (let i = 0; i < 4 && document.querySelector('.slideshow'); i += 1) { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); await settle(); } }
+    }, h.WEB],
     [G, 'sl.saveObject', 'writes the file of the slide out again', async () => {
       await deck();
       await run('sl.object', { values: { name: 'note.txt', data: b64('hello') } });
@@ -246,6 +263,25 @@ export default function checks(h) {
       await run('sl.merge', { values: { file: { name: 'v3.pptx', data: same3 } } });
       expect(!document.querySelector('.merge-list'), 'a difference with itself');
       expect(texts.length === 4 && texts[1] === 'Second/changed' && texts[3] === 'Fourth/d' && texts[0] === 'First/a', () => texts.join(' | '));
+    }],
+
+    [G, 'sl.merge', 'takes only the chosen parts of a changed slide: the text of one shape, not its place', async () => {
+      const e = await deck(); const a = shape(e, { x: 60, y: 60, w: 200, h: 80, name: 'Box' }); const b = shape(e, { x: 400, y: 60, w: 200, h: 80, name: 'Other' });
+      const say = (id, text) => { const x = e.find(id); x.text = { ...(x.text ?? {}), paragraphs: [{ align: 'left', level: 0, runs: [{ text, font: 'Arial', size: 18, color: '#000000' }] }] }; };
+      e.change('test', () => { say(a.id, 'old'); say(b.id, 'old too'); });
+      const back = await reopen('pptx'); const of = (n) => back.slides[0].elements.find((x) => x.name === n);
+      of('Box').text.paragraphs[0].runs[0].text = 'new'; of('Box').x = 100; of('Other').fill = { type: 'solid', color: '#00ff00', alpha: 1 }; of('Other').text.paragraphs[0].runs[0].text = 'new too';
+      const data = await e.ctx.core('slide.export', { pres: back, format: 'pptx' });
+      const at = e.slide.elements.findIndex((x) => x.id === a.id);
+      const done = run('sl.merge', { values: { file: { name: 'v2.pptx', data } } });
+      const box = await until(() => document.querySelector('.merge-parts')?.closest('.dialog'), 8000, 'the parts');
+      const parts = [...box.querySelectorAll('[data-part]')].map((x) => x.dataset.part.split('|')[1]);
+      expect(parts.includes(`${at}:text`) && parts.includes(`${at}:place`) && parts.includes(`${at + 1}:look`) && parts.length === 4, () => parts.join());
+      for (const p of box.querySelectorAll('[data-part]')) if (!p.dataset.part.endsWith(`|${at}:text`) && !p.dataset.part.endsWith(`|${at + 1}:look`)) p.click();
+      expect(box.querySelector('[data-take="0"]').indeterminate, 'the slide is ticked whole');
+      box.querySelector('footer .primary').click(); await done; await settle();
+      const [x, y] = [find(a.id), find(b.id)];
+      expect(textOf(x.text) === 'new' && near(x.x, 60) && textOf(y.text) === 'old too' && y.fill.color === '#00ff00', () => JSON.stringify([textOf(x.text), x.x, textOf(y.text), y.fill]));
     }],
 
     // ───────────────────────── exports

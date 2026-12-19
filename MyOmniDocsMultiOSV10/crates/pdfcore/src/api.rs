@@ -67,6 +67,10 @@ impl Doc {
         Ok(self.pdf.clone())
     }
 
+    pub fn edits(&self) -> u64 {
+        self.edits
+    }
+
     fn state(&self) -> State {
         State { pdf: self.pdf.clone(), written: self.written.clone(), model: self.model.clone(), rewrite: self.rewrite }
     }
@@ -509,6 +513,9 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let mut m = (*d.model).clone();
             let (mut heavy, mut clears) = (false, false);
             for (i, op) in ops.iter().enumerate() {
+                if let Some(job) = op.get("job").and_then(|v| v.as_u64()) {
+                    m = crate::access::job_take(job, id, d.edits)?;
+                }
                 edit::apply(&mut m, op, &load_model).map_err(|e| format!("op {i}: {e}"))?;
                 let kind = op.get("op").or_else(|| op.get("type")).and_then(|k| k.as_str()).unwrap_or("");
                 heavy |= !LIGHT.contains(&kind);
@@ -746,6 +753,14 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             out["pages"] = json!(mine.len());
             out["otherPages"] = json!(their_items.len());
             Ok(out)
+        }
+        "pdf.compareLook" => {
+            let mine = pdf_of(args)?;
+            let theirs = pdf_of(&json!({ "id": args.get("other").cloned().unwrap_or(Value::Null) }))?;
+            let page = args.get("page").and_then(|v| v.as_u64()).ok_or("page missing")? as usize;
+            let scale = args.get("scale").and_then(|v| v.as_f64()).unwrap_or(1.5).clamp(0.5, 4.0);
+            let tolerance = args.get("tolerance").and_then(|v| v.as_f64()).unwrap_or(40.0).clamp(0.0, 255.0) as u8;
+            compare::look(&render_pixmap(&mine, page, scale, true)?, &render_pixmap(&theirs, page, scale, true)?, mine.pages()[page].render_dimensions(), theirs.pages()[page].render_dimensions(), tolerance)
         }
         "pdf.tables" => {
             let id = id_arg(args)?;

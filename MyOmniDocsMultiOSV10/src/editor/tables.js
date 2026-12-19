@@ -15,7 +15,7 @@ export function tableHtml(rows, cols, { header = true, style = 'header' } = {}) 
   return `<table class="grid" data-borders="grid" data-style="${style}">${body}</table>`;
 }
 
-/** Makes `table` `width` px wide (fixed), its columns all alike, as Word makes a new table. */
+/** Makes `table` `width` px wide (fixed), its columns all alike, as the DOCX layout makes a new table. */
 export function fitTableWidth(table, width) {
   const cols = Math.max(1, ...[...table.rows].map((row) => [...row.cells].reduce((n, cell) => n + cell.colSpan, 0)));
   const each = Math.floor((width * 0.75 / cols) * 10) / 10;

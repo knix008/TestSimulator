@@ -146,7 +146,7 @@ fn read_styles(st: &mut Styles, root: Node) {
                                 } else {
                                     "Period"
                                 };
-                                ll.bullet = Some(Bullet { kind: "number".into(), char: String::new(), scheme: format!("{base}{tail}"), color, size, start_at: attr(l, "start-value").and_then(|v| v.parse().ok()).unwrap_or(1), ..Default::default() });
+                                ll.bullet = Some(Bullet { kind: "number".into(), scheme: format!("{base}{tail}"), color, size, start_at: attr(l, "start-value").and_then(|v| v.parse().ok()).unwrap_or(1), ..Default::default() });
                             }
                         }
                         _ => {}
@@ -570,7 +570,7 @@ impl Ctx<'_> {
     fn picture_src(&mut self, href: &str) -> Option<String> {
         let path = href.trim_start_matches("./");
         let bytes = self.zip.bytes(path)?;
-        Some(util::data_url(&bytes, path))
+        Some(util::picture_url(&bytes, path))
     }
 
     /// Fill from properties (graphic, drawing-page or table-cell); `shape`: default when unset.
@@ -1030,7 +1030,7 @@ impl Ctx<'_> {
             el.kind = "object".into();
             el.placeholder = None;
             el.text = None;
-            el.src = Some(util::data_url(&data, &name));
+            el.src = Some(util::picture_url(&data, &name));
             el.file = name;
             el.media = Some(MediaInfo { kind: "object".into(), poster: children(n, "image").next().and_then(|i| attr(i, "href")).and_then(|h| self.picture_src(h)), ..Default::default() });
             return Some(el);
@@ -1723,7 +1723,7 @@ fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Opt
         if let Some(b) = l.bullet.as_mut().filter(|b| b.kind == "picture") {
             let path = b.src.trim_start_matches("./").to_string();
             match zip.bytes(&path) {
-                Some(bytes) => b.src = util::data_url(&bytes, &path),
+                Some(bytes) => b.src = util::picture_url(&bytes, &path),
                 None => *b = Bullet::default(),
             }
         }
@@ -1834,13 +1834,21 @@ fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Opt
         let mut owner = HashMap::new();
         for n in page.descendants().filter(|n| matches!(n.tag_name().name(), "frame" | "custom-shape" | "rect" | "ellipse")) {
             let Some(id) = n.attributes().find(|a| a.name() == "id" && a.namespace().is_some_and(|ns| ns.contains("drawing"))).map(|a| a.value()).or_else(|| attr(n, "id")) else { continue };
-            for p in n.descendants().filter(|n| matches!(n.tag_name().name(), "p" | "h")) {
+            for (i, p) in n.descendants().filter(|n| matches!(n.tag_name().name(), "p" | "h")).enumerate() {
                 for a in p.attributes().filter(|a| a.name() == "id") {
-                    owner.insert(a.value().to_string(), id.to_string());
+                    owner.insert(a.value().to_string(), (id.to_string(), i as u32));
                 }
             }
         }
-        for (id, mut a) in super::anim::read(page, (pres.width, pres.height), &owner) {
+        let mut lines: HashMap<String, Vec<(u32, u32)>> = HashMap::new();
+        for e in &slide.elements {
+            e.walk(&mut |e| {
+                if let Some(t) = &e.text {
+                    lines.insert(e.id.trim_start_matches('#').to_string(), crate::builds::lines(t));
+                }
+            });
+        }
+        for (id, mut a) in super::anim::read(page, (pres.width, pres.height), &owner, &|id| lines.get(id).cloned().unwrap_or_default()) {
             if !a.on_click.is_empty() {
                 a.on_click = format!("#{}", a.on_click);
             }
@@ -1986,7 +1994,7 @@ impl DrawingReader {
     /// A file of the package as a data URL.
     pub fn data_url(&mut self, path: &str) -> Option<String> {
         let bytes = self.zip.bytes(path)?;
-        Some(util::data_url(&bytes, path))
+        Some(util::picture_url(&bytes, path))
     }
 }
 

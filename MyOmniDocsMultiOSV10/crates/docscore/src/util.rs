@@ -145,12 +145,12 @@ pub fn named_color(name: &str) -> Option<&'static str> {
     })
 }
 
-/// Word's highlight names → colour.
+/// The DOCX layout's highlight names → colour.
 pub fn highlight_color(name: &str) -> String {
     named_color(&name.to_ascii_lowercase()).map(String::from).unwrap_or_else(|| normalize_color(name))
 }
 
-/// The nearest of Word's 16 highlight names for a colour (Word only knows these for w:highlight).
+/// The nearest of the DOCX layout's 16 highlight names for a colour (the DOCX layout only knows these for w:highlight).
 pub fn nearest_highlight(color: &str) -> &'static str {
     const NAMES: [(&str, (u8, u8, u8)); 15] = [
         ("yellow", (255, 255, 0)),
@@ -243,7 +243,7 @@ pub fn round2(value: f32) -> f32 {
     (value * 100.0).round() / 100.0
 }
 
-/// Word's single line, in ems of the font, measured in Word: the font's own height, and a third
+/// The DOCX layout's single line, in ems of the font, measured in the DOCX layout: the font's own height, and a third
 /// more for an East Asian font (Malgun Gothic 1.73, where 1.15 em was assumed for every font).
 /// A line spacing of m is m of these. The editor has the same table (src/editor/format.js).
 pub const WORD_LINES: &[(&str, f32)] = &[
@@ -296,10 +296,10 @@ pub const WORD_LINES: &[(&str, f32)] = &[
     ("noto sans kr", 1.88),
 ];
 
-/// The line of a font Word cannot find: it sets the text in Cambria, 1.17 em (measured).
+/// The line of a font the DOCX layout cannot find: it sets the text in Cambria, 1.17 em (measured).
 pub const MISSING_FONT_LINE: f32 = 1.17;
 
-/// Word's line for Hangul in a font without it (the East Asian font it falls back to, measured:
+/// The DOCX layout's line for Hangul in a font without it (the East Asian font it falls back to, measured:
 /// Malgun Gothic's for Times New Roman and Chinese and Japanese fonts, a 1.3 em one for the others).
 pub fn hangul_fallback_line(font: &str) -> f32 {
     let name = font.trim().trim_matches(|c| c == '\'' || c == '"').to_lowercase();
@@ -321,7 +321,7 @@ pub fn has_hangul(text: &str) -> bool {
     text.chars().any(|c| matches!(c, '\u{AC00}'..='\u{D7A3}' | '\u{1100}'..='\u{11FF}' | '\u{3130}'..='\u{318F}'))
 }
 
-/// Word's single line of `font` in ems (`""`: the default, Malgun Gothic; a font not in the
+/// The DOCX layout's single line of `font` in ems (`""`: the default, Malgun Gothic; a font not in the
 /// table: a missing font's, 1.17; the editor measures those it has, format.js measuredFont).
 pub fn word_line(font: &str) -> f32 {
     let name = font.trim().trim_matches(|c| c == '\'' || c == '"').to_lowercase();

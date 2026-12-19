@@ -420,6 +420,35 @@ export default function checks(h) {
       v().selectObject(list[1]);
       same(getComputedStyle(list[1]).visibility, 'visible', 'taken');
     }, WEB],
+    ['hwp objects', 'objectProps', 'text in a box is of the size of the document, whatever its paragraph has, and stands in the middle or at the foot as the box says; boxes of a centered cell stay inside it', async () => {
+      const box = (y, valign) => `<span class="shape drawn" data-shape="textbox" data-w="150" data-h="90" data-fill="#ffffff" data-stroke="#000000" data-sw="1" data-wrap="front" data-x="10" data-y="${y}" data-ix='${JSON.stringify({ obj: { valign, pad: [0, 0, 0, 0] } })}'>boxed</span>`;
+      await page(`<table><tbody><tr style="height:220pt"><td style="width:300pt;vertical-align:middle"><p style="font-size:26pt">${box(10, 'middle')}${box(120, 'bottom')}big</p></td></tr></tbody></table><p>after</p>`, 'p');
+      await reopened('hwp');
+      const { look } = app().activeDoc().model;
+      look.x = { ...(look.x ?? {}), halfSpaces: true };
+      v().layout();
+      await settle();
+      const shapes = $$('td .shape.drawn').sort((a, b) => rect(a).top - rect(b).top);
+      same(shapes.length, 2);
+      const [middle, foot] = shapes.map((s) => ({ s: rect(s), p: rect(s.querySelector('p')), after: parseFloat(getComputedStyle(s.querySelector('p')).marginBottom), size: getComputedStyle(s.querySelector('p')).fontSize }));
+      const plain = getComputedStyle($$('p').find((p) => p.textContent.trim() === 'after')).fontSize;
+      same([middle.size, foot.size], [plain, plain], 'the size of the document');
+      near(middle.p.top - middle.s.top, middle.s.bottom - middle.p.bottom - middle.after, 3, 'in the middle');
+      expect(foot.s.bottom - foot.p.bottom - foot.after < 6, () => `at the foot: ${foot.s.bottom - foot.p.bottom}`);
+      const cell = rect($('td'));
+      expect(foot.s.bottom <= cell.bottom + 1.5 && middle.s.top >= cell.top - 1.5, () => `${middle.s.top} … ${foot.s.bottom} in ${cell.top} … ${cell.bottom}`);
+    }, WEB],
+    ['hwp objects', 'headerFromHere', 'a centered line with tabs stands at its stops, as in the headers of examination papers', async () => {
+      await page('<p style="text-align:center" data-tabs="200:center,400:right"><span class="tab" data-tab="1">\t</span><b>middle</b><span class="tab" data-tab="1">\t</span><i>end</i></p>', 'p');
+      v().layout();
+      await settle();
+      const [p, b, i] = ['p', 'b', 'i'].map((s) => rect($(s)));
+      const line = rect($('.tab')).left; // (the line as a whole is centered)
+      near((b.left + b.right) / 2 - line, (200 * 96) / 72, 2, 'the middle stop');
+      near(i.right - line, (400 * 96) / 72, 2, 'the right stop');
+      near(line - p.left, p.right - i.right, 2, 'the line in the middle');
+      same($('p').style.textAlign, 'center');
+    }, WEB],
     ['hwp objects', 'objectGroup', 'a part of a group is moved and sized with the mouse; the group grows with it, files keep it', async () => {
       const free = (id, x, y) => picture(id, `data-wrap="front" data-x="${x}" data-y="${y}"`, `position:absolute;left:${x}pt;top:${y}pt;width:60pt;height:30pt`);
       await page(`<p>${free('a', 40, 20)}${free('b', 140, 70)}text</p>`, '#a');

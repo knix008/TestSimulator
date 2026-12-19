@@ -35,7 +35,7 @@ fn color(c: &str, opacity: f64) -> String {
 }
 
 /// The run properties of a look { glow, shadow, reflection, outline, fill } (wordart.js's names), in
-/// the order Word asks for: they go last in w:rPr.
+/// the order the DOCX layout asks for: they go last in w:rPr.
 pub fn look_rpr(look: &Value) -> String {
     let mut out = String::new();
     if let Some(g) = part(look, "glow") {
@@ -187,7 +187,7 @@ pub fn read_effect(rpr: Node) -> String {
 pub fn ruby(m: &Marks, run: &str, rpr: &str, size: f32) -> String {
     let half = (size * 2.0).round().max(2.0);
     let small = (half / 2.0).round().max(2.0);
-    // (Word has ruby above only. A w:dirty that is off says nothing to it and keeps "below" for us.)
+    // (the DOCX layout has ruby above only. A w:dirty that is off says nothing to it and keeps "below" for us.)
     let under = if m.ruby_under { r#"<w:dirty w:val="0"/>"# } else { "" };
     format!(
         r#"<w:r><w:ruby><w:rubyPr><w:rubyAlign w:val="center"/><w:hps w:val="{small}"/><w:hpsRaise w:val="{}"/><w:hpsBaseText w:val="{half}"/><w:lid w:val="ko-KR"/>{under}</w:rubyPr><w:rt><w:r><w:rPr>{}<w:sz w:val="{small}"/><w:szCs w:val="{small}"/></w:rPr><w:t xml:space="preserve">{}</w:t></w:r></w:rt><w:rubyBase>{run}</w:rubyBase></w:ruby></w:r>"#,
@@ -361,7 +361,7 @@ pub fn iso_date(value: &str) -> Option<String> {
     }
 }
 
-/// The glossary part with the controls' prompts (Word shows them again when a control is emptied).
+/// The glossary part with the controls' prompts (the DOCX layout shows them again when a control is emptied).
 pub fn glossary_xml(prompts: &[String], ns: &str) -> String {
     let mut parts = String::new();
     for p in prompts {

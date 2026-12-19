@@ -410,7 +410,7 @@ impl<H: DocHost> Desk<H> {
                 Some(text(&if s.path.is_empty() { s.name.clone() } else { format!("{}{sep}{}", s.path.trim_end_matches(sep), s.name) }))
             }
             "close" => {
-                // Word's numbers: 0 do not save, -1 save, -2 ask; a workbook's True or False.
+                // The DOCX layout's numbers: 0 do not save, -1 save, -2 ask; a workbook's True or False.
                 let save = match a.get(0, "savechanges") {
                     None => Ok(None),
                     Some(v) => v.to_i32().map(|n| match n { 0 => Some(false), -2 => None, _ => Some(true) }),

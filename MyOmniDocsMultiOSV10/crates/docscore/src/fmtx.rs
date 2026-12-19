@@ -84,7 +84,7 @@ pub fn scaled(text: &str, scale: f32) -> String {
     format!("<span style=\"display:inline-block;transform:scaleX({});transform-origin:0 50%\">{text}</span>", round2(scale / 100.0))
 }
 
-/// The OpenType features that can be set, with what Word calls them.
+/// The OpenType features that can be set, with what the DOCX layout calls them.
 const FEATURES: [(&str, &str, &str); 9] = [
     ("liga", "ligatures", "standard"),
     ("dlig", "ligatures", "discretional"),
@@ -187,7 +187,7 @@ impl CharX {
         }
     }
 
-    /// The run properties of a Word file.
+    /// The run properties of a DOCX file.
     pub fn rpr(&self) -> String {
         let mut out = String::new();
         if self.lang == "zxx" {
@@ -221,7 +221,7 @@ impl CharX {
         out
     }
 
-    /// The properties Word added later (after all the others).
+    /// The properties the DOCX layout added later (after all the others).
     pub fn rpr_w14(&self) -> String {
         let mut out = String::new();
         let list = features(&self.features);
@@ -456,6 +456,9 @@ pub struct ParaX {
     /// A heading that may stand at the end of a page without the text after it.
     #[serde(skip_serializing_if = "no")]
     pub loose: bool,
+    /// Borders of its own, though the paragraph before or after it has the same (they make one box otherwise).
+    #[serde(skip_serializing_if = "no")]
+    pub apart: bool,
     /// Broken between Korean words only, but anywhere in Latin ones (with `breaks` "word").
     #[serde(skip_serializing_if = "no")]
     pub latin_anywhere: bool,
@@ -488,7 +491,7 @@ impl ParaX {
     }
 
     fn flags(&self) -> String {
-        [(self.no_line_numbers, "nolines"), (self.no_hyphens, "nohyphens"), (self.widows, "widows"), (self.contextual, "contextual"), (self.one_line, "oneline"), (self.loose, "loose"), (self.latin_anywhere, "latin")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(" ")
+        [(self.no_line_numbers, "nolines"), (self.no_hyphens, "nohyphens"), (self.widows, "widows"), (self.contextual, "contextual"), (self.one_line, "oneline"), (self.loose, "loose"), (self.apart, "apart"), (self.latin_anywhere, "latin")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(" ")
     }
 
     pub fn has_borders(&self) -> bool {
@@ -618,12 +621,13 @@ impl ParaX {
         self.contextual = has("contextual");
         self.one_line = has("oneline");
         self.loose = has("loose");
+        self.apart = has("apart");
         self.latin_anywhere = has("latin");
         self.tight = attr("data-tight").and_then(|v| v.parse::<u8>().ok()).map_or(0, |v| v.min(75));
         own.is_some()
     }
 
-    /// The paragraph properties of a Word file (the line spacing is written with the others).
+    /// The paragraph properties of a DOCX file (the line spacing is written with the others).
     pub fn ppr(&self) -> String {
         let mut out = String::new();
         if self.widows {
@@ -678,7 +682,7 @@ impl ParaX {
     }
 }
 
-/// A paragraph's borders in a Word file: one line all round (Paragraph::border) or side by side.
+/// A paragraph's borders in a DOCX file: one line all round (Paragraph::border) or side by side.
 pub fn read_paragraph_borders(p: &mut Paragraph, bdr: Node) {
     let sides: Vec<String> = SIDES.iter().map(|n| child(bdr, n).map(border_of).unwrap_or_default()).collect();
     set_borders(p, sides, SIDES.iter().find_map(|n| child(bdr, n)).and_then(|n| attr(n, "space")).and_then(|v| v.parse::<f32>().ok()).unwrap_or(4.0));

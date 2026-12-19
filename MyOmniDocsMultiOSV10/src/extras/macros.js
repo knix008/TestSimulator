@@ -551,6 +551,10 @@ export function serveMacroCalls() {
   handle('vba.create', async () => { const doc = H.activeDoc(); if (!doc || typeOf(doc) === 'pdf') return false; const ok = await vba.create(doc); await vba.load(doc); updateBar(); return tell(doc, ok); });
   handle('vba.save', async (modules) => { const doc = H.activeDoc(); await vba.saveModules(doc, modules); updateBar(); return tell(doc, true); });
   handle('vba.unlock', (password) => vba.unlock(H.activeDoc(), password));
+  // The form designer: what controls there are, a new form, and how the form looks as it is now.
+  handle('vba.formKinds', () => vba.formCall('vba.formKinds', {}));
+  handle('vba.formNew', (name) => vba.formCall('vba.formNew', { name }));
+  handle('vba.formDraw', (name, design) => vba.formCall('vba.formDraw', { name, design }));
   handle('vba.breaks', (list) => vba.setBreaks(list));
   handle('vba.run', (name, options) => runVba(H.activeDoc(), name, options));
 }
