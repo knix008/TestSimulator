@@ -501,7 +501,7 @@ fn address_lines(lines: &[Vec<String>], align: &str, size: f32) -> Vec<Block> {
 pub fn envelope(id: &str, return_address: &str, lines: &[Vec<String>], mm: MailMerge) -> Document {
     let (_, w, h) = ENVELOPES.iter().find(|(e, ..)| *e == id).copied().unwrap_or(ENVELOPES[0]);
     let mut doc = Document::new();
-    doc.page = PageSetup { width: w, height: h, margin_top: 10.0, margin_bottom: 10.0, margin_left: 12.0, margin_right: 12.0, header_distance: 5.0, footer_distance: 5.0, columns: 1, column_gap: 12.7, start_number: 1, continuous: false };
+    doc.page = PageSetup { width: w, height: h, margin_top: 10.0, margin_bottom: 10.0, margin_left: 12.0, margin_right: 12.0, header_distance: 5.0, footer_distance: 5.0, columns: 1, column_gap: 12.7, column_line: false, start_number: 1, continuous: false, ..Default::default() };
     for line in return_address.lines() {
         doc.blocks.push(Block::Paragraph(Paragraph { style: "nospacing".into(), inlines: vec![Inline::Text(TextRun { text: line.into(), marks: Marks { size: 9.0, ..Default::default() } })], ..Default::default() }));
     }
@@ -539,8 +539,10 @@ pub fn labels(id: &str, lines: &[Vec<String>], mm: MailMerge) -> Document {
         footer_distance: 0.0,
         columns: 1,
         column_gap: 12.7,
+        column_line: false,
         start_number: 1,
         continuous: false,
+        ..Default::default()
     };
     let mut table = Table { borders: "none".into(), ..Default::default() };
     for c in 0..sheet.columns {

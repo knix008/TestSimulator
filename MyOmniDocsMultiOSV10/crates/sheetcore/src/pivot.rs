@@ -45,7 +45,7 @@ fn rank(v: &Value) -> u8 {
     }
 }
 
-fn item_cmp(a: &Value, b: &Value) -> Ordering {
+pub(crate) fn item_cmp(a: &Value, b: &Value) -> Ordering {
     rank(a).cmp(&rank(b)).then_with(|| match (a, b) {
         (Value::Num(x), Value::Num(y)) => x.partial_cmp(y).unwrap_or(Ordering::Equal),
         _ => item_text(a).to_lowercase().cmp(&item_text(b).to_lowercase()),
@@ -214,9 +214,16 @@ pub fn func_caption(func: &str, field: &str, ko: bool) -> String {
     }
 }
 
-/// Fields used as report filters (not also row or column fields).
+/// Fields used as report filters (not also row or column fields, and not filtered only by a slicer).
 pub fn page_filters(p: &Pivot) -> Vec<usize> {
-    p.filters.iter().enumerate().filter(|(_, f)| !p.rows.contains(&f.field) && !p.cols.contains(&f.field)).map(|(i, _)| i).collect()
+    let by_slicer = |f: &str| p.extra.get("slicerFields").and_then(|v| v.as_array()).is_some_and(|a| a.iter().any(|x| x.as_str() == Some(f)));
+    p.filters.iter().enumerate().filter(|(_, f)| !p.rows.contains(&f.field) && !p.cols.contains(&f.field) && !by_slicer(&f.field)).map(|(i, _)| i).collect()
+}
+
+/// A pivot table by its id: on the sheet itself first, then anywhere in the workbook.
+pub fn locate(doc: &Doc, home: usize, id: &str) -> Option<(usize, usize)> {
+    let on = |si: usize| doc.sheets.get(si)?.pivots.iter().position(|p| p.id == id).map(|i| (si, i));
+    on(home).or_else(|| (0..doc.sheets.len()).find_map(on))
 }
 
 /// Lays the pivot table out (positions relative to its top-left cell).

@@ -56,6 +56,12 @@ pub fn accessibility(wb: &Workbook) -> Json {
                 out.push(issue("altText", si, sheet, None, json!({ "object": "image", "id": im.id })));
             }
         }
+        for s in &sheet.shapes {
+            let silent = s.el.plain_text().trim().is_empty() && s.text_link.is_empty() && s.el.kind != "line";
+            if silent && s.el.alt.trim().is_empty() {
+                out.push(issue("altText", si, sheet, None, json!({ "object": "shape", "id": s.el.id, "title": s.el.name })));
+            }
+        }
         for ch in &sheet.charts {
             if !alt_of(&ch.extra) {
                 out.push(issue("altText", si, sheet, None, json!({ "object": "chart", "id": ch.id, "title": ch.title })));

@@ -39,6 +39,10 @@ pub struct CharPr {
     pub shade: Option<(u8, u8, u8)>,
     /// Letter spacing, % of the size.
     pub spacing: i8,
+    /// Hollow letters.
+    pub outline: bool,
+    /// A shadow: colour and offsets (% of the size).
+    pub shadow: Option<((u8, u8, u8), i8, i8)>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,8 +64,9 @@ pub struct ParaPr {
     pub indent: i32,
     pub prev: i32,
     pub next: i32,
-    /// Line spacing, %.
+    /// Line spacing, %; with `fixed` the height of a line (paragraph units).
     pub line: i32,
+    pub fixed: bool,
     pub keep_with_next: bool,
     pub keep_lines: bool,
     pub head: Head,
@@ -71,6 +76,8 @@ pub struct ParaPr {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FillPr {
+    /// The cell's own sides (top, right, bottom, left; cellborders.rs), over `borders`.
+    pub sides: Vec<String>,
     pub borders: bool,
     pub color: Option<(u8, u8, u8)>,
 }
@@ -214,6 +221,8 @@ pub struct Plan {
     /// The width of the text column (HWPUNIT).
     pub text_width: i64,
     style_fonts: Vec<String>,
+    /// The exact line height of manuscript paper.
+    exact_line: Option<f32>,
 }
 
 impl Plan {
@@ -224,7 +233,7 @@ impl Plan {
             fonts: Vec::new(),
             chars: Vec::new(),
             paras: Vec::new(),
-            fills: vec![FillPr { borders: false, color: None }, FillPr { borders: false, color: None }, FillPr { borders: true, color: None }],
+            fills: vec![FillPr::default(), FillPr::default(), FillPr { borders: true, ..Default::default() }],
             styles: Vec::new(),
             numberings: Vec::new(),
             bullets: Vec::new(),
@@ -303,7 +312,12 @@ impl Plan {
 
     /// A border fill id (1-based).
     pub fn fill(&mut self, borders: bool, color: Option<(u8, u8, u8)>) -> usize {
-        let pr = FillPr { borders, color };
+        self.fill_sides(borders, color, &[])
+    }
+
+    /// The same with borders of the cell's own.
+    pub fn fill_sides(&mut self, borders: bool, color: Option<(u8, u8, u8)>, sides: &[String]) -> usize {
+        let pr = FillPr { borders, color, sides: if sides.iter().all(String::is_empty) { Vec::new() } else { sides.to_vec() } };
         if let Some(i) = self.fills.iter().skip(2).position(|f| *f == pr) {
             return i + 3;
         }
@@ -350,6 +364,15 @@ impl Plan {
             let size = pr.height as f32 / 100.0;
             pr.spacing = (marks.spacing / size.max(1.0) * 100.0).round().clamp(-50.0, 50.0) as i8;
         }
+        if marks.control.as_ref().is_some_and(|c| c.empty) && marks.color.is_empty() {
+            pr.color = (0x80, 0x80, 0x80);
+        }
+        let effect = crate::effects::Effect::parse(&marks.effect);
+        pr.outline = effect.outline.is_some();
+        if let Some((color, x, y, _)) = &effect.shadow {
+            let part = |v: f32| (v / (pr.height as f32 / 100.0).max(1.0) * 100.0).round().clamp(-48.0, 50.0) as i8;
+            pr.shadow = Some((rgb(color).unwrap_or((0xB2, 0xB2, 0xB2)), part(*x), part(*y)));
+        }
         self.char_index(pr)
     }
 
@@ -380,6 +403,9 @@ impl Plan {
         }
         if let Some(v) = p.line_height {
             pr.line = line_percent(v, &self.style_fonts[style]);
+        } else if let Some(v) = self.exact_line.filter(|_| p.space_before == Some(0.0)) {
+            pr.line = para_unit(v);
+            pr.fixed = true;
         }
         pr.keep_with_next |= p.keep_with_next;
         pr.keep_lines |= p.keep_lines;

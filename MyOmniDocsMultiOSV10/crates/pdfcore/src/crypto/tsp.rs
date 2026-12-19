@@ -3,6 +3,7 @@
 
 use super::cms::{cms_build, cms_verify_enveloped, CT_TSTINFO};
 use super::der;
+use super::revocation::is_authority;
 use super::x509::{cert_info, cert_signed_by, parse_cert, CertInfo};
 use super::{oids, sha256, Hash, Identity};
 use serde::Serialize;
@@ -40,12 +41,18 @@ pub struct TsCheck {
     pub certs: Vec<Vec<u8>>,
     #[serde(skip)]
     pub unix: Option<i64>,
+    /// The authority's certificate (DER).
+    #[serde(skip)]
+    pub signer: Option<Vec<u8>>,
+    /// Revocation data carried in the token.
+    #[serde(skip)]
+    pub revocation: super::revocation::Embedded,
 }
 
 /// Check a token against the signature value it should cover.
 pub fn ts_check(token: &[u8], signature_value: &[u8]) -> TsCheck {
     let c = cms_verify_enveloped(token);
-    let mut out = TsCheck { authority: c.signer.as_ref().map(|s| s.subject.clone()).unwrap_or_default(), certs: c.certs.clone(), ..Default::default() };
+    let mut out = TsCheck { authority: c.signer.as_ref().map(|s| s.subject.clone()).unwrap_or_default(), certs: c.certs.clone(), signer: c.signer_der.clone(), revocation: c.revocation.clone(), ..Default::default() };
     let Some(info) = c.econtent.as_ref() else {
         out.error = Some(c.error.unwrap_or_else(|| "the time stamp has no content".into()));
         return out;
@@ -117,6 +124,9 @@ pub struct ChainCheck {
     pub source: String,
     /// Signer first, then each issuer.
     pub path: Vec<CertInfo>,
+    /// The same certificates, DER.
+    #[serde(skip)]
+    pub ders: Vec<Vec<u8>>,
     pub problem: Option<String>,
 }
 
@@ -149,6 +159,8 @@ pub fn check_chain(signer: &[u8], pool: &[Vec<u8>], anchors: &[(Vec<u8>, &'stati
         let issuer_name = c.issuer.raw.to_vec();
         let self_issued = c.issuer.raw == c.subject.raw;
         let issued_by = |cand: &[u8]| parse_cert(cand).is_ok_and(|p| p.subject.raw == issuer_name.as_slice()) && cert_signed_by(&cur, cand);
+        // A certificate that is not an authority's cannot vouch for another (old ones carry no extensions).
+        let authority = |cand: &[u8]| parse_cert(cand).is_ok_and(|p| p.extensions.is_empty() || is_authority(&p));
         if let Some((a, src)) = anchors.iter().find(|(a, _)| !self_issued && issued_by(a)) {
             path.push(a.clone());
             out.trusted = true;
@@ -159,7 +171,7 @@ pub fn check_chain(signer: &[u8], pool: &[Vec<u8>], anchors: &[(Vec<u8>, &'stati
             out.problem = Some(if path.len() == 1 { "self-signed certificate that is not trusted" } else { "the root certificate is not trusted" }.into());
             break;
         }
-        match pool.iter().find(|p| !path.iter().any(|q| q == *p) && issued_by(p)) {
+        match pool.iter().find(|p| !path.iter().any(|q| q == *p) && authority(p) && issued_by(p)) {
             Some(p) => {
                 path.push(p.clone());
                 cur = p.clone();
@@ -171,6 +183,7 @@ pub fn check_chain(signer: &[u8], pool: &[Vec<u8>], anchors: &[(Vec<u8>, &'stati
         }
     }
     out.path = path.iter().filter_map(|c| cert_info(c).ok()).collect();
+    out.ders = path;
     if let Some(t) = at {
         let when = der::iso(t);
         if out.path.iter().any(|c| !(c.not_before.as_str() <= when.as_str() && when.as_str() <= c.not_after.as_str())) {

@@ -4,15 +4,24 @@ pub mod csv;
 pub mod html;
 pub mod ods;
 mod ods_charts;
+mod ods_shapes;
+mod ods_extras;
 mod ods_features;
 mod ods_tables;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod xls;
+mod xls_cfb;
+mod xls_extras;
+mod xls_props;
 pub mod xls_lite;
 pub mod xls_write;
 pub mod xls_draw;
 pub mod xls_read;
 pub mod xlsx;
+#[cfg(test)]
+pub(crate) mod keeps_tests;
+#[cfg(test)]
+mod xls_tests;
 
 use crate::dates;
 use crate::model::{Doc, Styles};
@@ -23,6 +32,23 @@ use crate::value::{num_text, Value};
 pub struct Loaded {
     pub doc: Doc,
     pub styles: Styles,
+}
+
+impl Loaded {
+    /// The workbook. Files only say that a row is hidden: the rows a filter hides become filtered rows
+    /// again, so that clearing the filter shows them.
+    pub fn into_workbook(self, lang: &str) -> crate::Workbook {
+        let mut wb = crate::Workbook::from_doc(self.doc, self.styles, lang);
+        wb.refresh_filters();
+        for i in 0..wb.doc.sheets.len() {
+            let s = &wb.doc.sheets[i];
+            if s.filtered_rows.iter().any(|r| s.hidden_rows.contains(r)) {
+                let s = wb.doc.sheet_mut(i);
+                s.hidden_rows.retain(|r| !s.filtered_rows.contains(r));
+            }
+        }
+        wb
+    }
 }
 
 /// The text a user would type to get this value with this format (the `i` of a loaded cell).

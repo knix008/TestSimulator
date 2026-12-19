@@ -348,7 +348,7 @@ export default {
   'pdf.ocr': 'Recognize text (OCR)…', 'pdf.ocr.note': 'Scanned pages get an invisible text layer, so their text can be searched, selected and copied. Pages that already have text are left as they are.',
   'pdf.ocr.current': 'This page', 'pdf.ocr.working': 'Recognizing text: page {n} of {total}…', 'pdf.ocr.done': 'Text recognized on {pages} pages ({words} words).',
   'pdf.ocr.nothing': 'No scanned pages without text were found.',
-  'pdf.toExcel': 'Convert to spreadsheet (.xlsx)', 'pdf.toPowerPoint': 'Convert to presentation (.pptx)…', 'pdf.converting': 'Converting…',
+  'pdf.toSheet': 'Convert to spreadsheet (.xlsx)', 'pdf.toSlides': 'Convert to presentation (.pptx)…', 'pdf.converting': 'Converting…',
   'pdf.pptx.background': 'Keep pictures and drawings as the slide background', 'pdf.pptx.note': 'Each page becomes a slide; its text becomes text boxes you can edit.',
   'pdf.addImage': 'Add picture…', 'pdf.replaceImage': 'Replace picture…', 'pdf.deleteImage': 'Delete picture',
   'pdf.link.target': 'Link to', 'pdf.link.url': 'A web address', 'pdf.link.page': 'A page in this document', 'pdf.link.address': 'Address',

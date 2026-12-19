@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/docscore", "crates/docscore-wasm", "crates/pdfcore", "crates/sheetcore", "crates/slidecore", "crates/omnicore", "crates/collab", "src-tauri"]
+members = ["crates/docscore", "crates/docscore-wasm", "crates/pdfcore", "crates/sheetcore", "crates/slidecore", "crates/omnicore", "crates/collab", "crates/vba", "crates/speechcore", "crates/speech-wasm", "src-tauri"]
 exclude = ["xtask"]
 
 [workspace.package]
@@ -60,3 +60,16 @@ opt-level = 2
 
 [profile.dev.package.miniz_oxide]
 opt-level = 2
+
+# Dictation in debug builds and tests: number crunching.
+[profile.dev.package.speechcore]
+opt-level = 3
+
+[profile.dev.package.gemm]
+opt-level = 3
+
+[profile.dev.package.gemm-common]
+opt-level = 3
+
+[profile.dev.package.gemm-f32]
+opt-level = 3

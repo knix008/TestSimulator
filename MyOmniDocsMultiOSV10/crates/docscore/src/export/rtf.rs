@@ -97,7 +97,7 @@ pub fn write(doc: &Document) -> String {
     let tw = |mm: f32| util::mm_to_twips(mm);
     let p = &doc.page;
     out.push_str(&format!(
-        "\\paperw{}\\paperh{}\\margl{}\\margr{}\\margt{}\\margb{}{}\\ftnbj\\fet0\\cols{}\\fs{}\n",
+        "\\paperw{}\\paperh{}\\margl{}\\margr{}\\margt{}\\margb{}{}\\ftnbj\\fet0\\cols{}\\colsx{}{}\\fs{}\n",
         tw(p.width),
         tw(p.height),
         tw(p.margin_left),
@@ -106,6 +106,8 @@ pub fn write(doc: &Document) -> String {
         tw(p.margin_bottom),
         if p.landscape() { "\\landscape" } else { "" },
         p.columns.max(1),
+        tw(p.column_gap),
+        if p.column_line { "\\linebetcol" } else { "" },
         (size * 2.0).round()
     ));
     out.push_str(&header);
@@ -190,6 +192,7 @@ fn blocks(doc: &Document, tables: &mut Tables, out: &mut String, list: &[Block],
                 counter.next(None);
                 out.push_str("\\page\n");
             }
+            Block::SubDoc(_) | Block::SubDocEnd => {}
             Block::ColumnBreak => {
                 counter.next(None);
                 out.push_str("\\column\n");

@@ -251,12 +251,65 @@ pub struct PageSetup {
     pub columns: u8,
     /// Gap between columns (mm).
     pub column_gap: f32,
+    /// A line between the columns.
+    #[serde(skip_serializing_if = "is_false")]
+    pub column_line: bool,
     /// First page number.
     pub start_number: u32,
     /// The section starts on the same page, below the section before it (a continuous section
     /// break; the columns above it end even).
     #[serde(skip_serializing_if = "is_false")]
     pub continuous: bool,
+    /// Vertical writing: lines from top to bottom, from the right to the left (the whole document).
+    #[serde(skip_serializing_if = "is_false")]
+    pub vertical: bool,
+    /// Manuscript paper: one letter a box (None: plain paper). See pagestyle.rs.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub manuscript: Option<Manuscript>,
+}
+
+/// Manuscript paper: the text area divided into `cols` boxes a line and `rows` lines.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Manuscript {
+    pub cols: u32,
+    pub rows: u32,
+    /// The colour of the boxes (#rrggbb).
+    pub color: String,
+}
+
+/// A content control (a form field to fill in): the runs that carry the same one are its contents.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Control {
+    /// Unique in the document.
+    pub id: String,
+    /// text, rich, checkbox, dropdown, combo, date.
+    pub kind: String,
+    /// Its name for people and for data.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub tag: String,
+    /// What it shows while nothing is filled in.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub prompt: String,
+    /// Nothing is filled in yet: its text is the prompt.
+    #[serde(skip_serializing_if = "is_false")]
+    pub empty: bool,
+    /// The choices of a drop-down or combo box.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub items: Vec<String>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub checked: bool,
+    /// A date's format (yyyy-MM-dd …).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub format: String,
+    /// It cannot be deleted / its contents cannot be changed.
+    #[serde(skip_serializing_if = "is_false")]
+    pub lock_delete: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub lock_edit: bool,
 }
 
 impl Default for PageSetup {
@@ -278,8 +331,11 @@ impl PageSetup {
             footer_distance: 12.7,
             columns: 1,
             column_gap: 12.7,
+            column_line: false,
             start_number: 1,
             continuous: false,
+            vertical: false,
+            manuscript: None,
         }
     }
 
@@ -318,6 +374,9 @@ pub enum Block {
     SectionBreak { page: PageSetup },
     /// The text after it starts in the next column (in a page of several columns).
     ColumnBreak,
+    /// A linked document of a master document: its text (as read last) goes up to its SubDocEnd (master.rs).
+    SubDoc(SubDoc),
+    SubDocEnd,
     Rule,
     /// Table of contents built from the headings (levels 1..=levels); with a label, a table of
     /// figures: the captions numbered with that label (Figure, Table…); with the label ":index",
@@ -327,6 +386,21 @@ pub enum Block {
         #[serde(default, skip_serializing_if = "String::is_empty")]
         label: String,
     },
+}
+
+/// The link to a sub-document.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct SubDoc {
+    /// The file: a path with forward slashes, from the master document's folder ("chapters/one.docx")
+    /// or absolute ("C:/books/one.docx").
+    pub href: String,
+    /// Its text is folded away in the editor (it prints all the same).
+    #[serde(skip_serializing_if = "is_false")]
+    pub collapsed: bool,
+    /// What reading the file gave last: "" (read, or not tried yet), missing, cycle, unreadable.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub state: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -504,6 +578,23 @@ pub struct Marks {
     pub ins: Option<Change>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub del: Option<Change>,
+    /// Ruby: small text above the word (below it with `ruby_under`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub ruby: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub ruby_under: bool,
+    /// The letters together in a shape of one letter's size: circle, square, triangle, diamond, or
+    /// those filled (circleFill …); `stack`: the letters over one another (with or without a shape).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub enclose: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub stack: bool,
+    /// Text effects: "outline:#c00000:0.75;shadow:#808080:1:1:2;glow:#ffc000:4" (lengths in pt; effects.rs).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub effect: String,
+    /// The content control (form field) the text is in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub control: Option<Box<Control>>,
 }
 
 fn is_false(value: &bool) -> bool {
@@ -745,11 +836,15 @@ pub struct Cell {
     pub shading: String,
     /// top, middle, bottom
     pub valign: String,
+    /// Borders of its own, over the table's: top, right, bottom, left, each "" (the table's),
+    /// "none" (no line) or "0.5pt solid #000000". Empty: none of its own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub borders: Vec<String>,
 }
 
 impl Default for Cell {
     fn default() -> Self {
-        Cell { blocks: Vec::new(), colspan: 1, rowspan: 1, shading: String::new(), valign: String::new() }
+        Cell { blocks: Vec::new(), colspan: 1, rowspan: 1, shading: String::new(), valign: String::new(), borders: Vec::new() }
     }
 }
 
@@ -1062,7 +1157,7 @@ fn plain_blocks(blocks: &[Block], out: &mut String) {
                 }
             }
             Block::PageBreak | Block::SectionBreak { .. } => out.push('\u{c}'),
-            Block::Rule | Block::Toc { .. } | Block::ColumnBreak => {}
+            Block::Rule | Block::Toc { .. } | Block::ColumnBreak | Block::SubDoc(_) | Block::SubDocEnd => {}
         }
     }
 }

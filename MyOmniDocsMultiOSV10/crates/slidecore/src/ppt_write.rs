@@ -846,7 +846,7 @@ impl<'a> Writer<'a> {
         match el.kind.as_str() {
             "group" => Some(self.group(dg, el, &el.children, place)),
             "diagram" if !el.children.is_empty() => Some(self.group(dg, el, &el.children, place)),
-            "table" | "chart" | "media" | "math" | "zoom" | "diagram" => {
+            "table" | "chart" | "media" | "math" | "zoom" | "diagram" | "ink" | "wordart" => {
                 let low = self.lower(el);
                 self.element(dg, &low, place, ph)
             }
@@ -1291,6 +1291,12 @@ impl<'a> Writer<'a> {
                     out.text = Some(self.plain_text(&[(format!("▶ {label}"), 0)], 18.0, &color, "center", false));
                 }
             }
+            "ink" => {
+                out.kind = "group".into();
+                out.ink = None;
+                out.children = crate::ink::shapes(el);
+            }
+            "wordart" => return crate::odp::plain_art(el),
             "math" => {
                 let m = el.math.clone().unwrap_or_default();
                 out.kind = "text".into();

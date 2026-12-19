@@ -116,6 +116,9 @@ pub fn sheet_meta(sheet: &Sheet, styles: &Styles) -> Map<String, Json> {
     m.insert("validation".into(), serde_json::to_value(&sheet.validation).unwrap_or(Json::Null));
     m.insert("charts".into(), Json::Array(sheet.charts.iter().map(|c| chart_json(sheet, styles, c)).collect()));
     m.insert("images".into(), serde_json::to_value(&sheet.images).unwrap_or(Json::Null));
+    if !sheet.shapes.is_empty() {
+        m.insert("shapes".into(), serde_json::to_value(&sheet.shapes).unwrap_or(Json::Null));
+    }
     m.insert("gridlines".into(), json!(sheet.gridlines));
     m.insert("zoom".into(), num_json(sheet.zoom));
     let levels = |l: &BTreeMap<u32, u8>| Json::Object(l.iter().map(|(k, v)| (k.to_string(), json!(v))).collect());
@@ -251,6 +254,7 @@ pub fn delta(wb: &Workbook, before: &Doc, styles_before: usize, count: Option<us
     let same_shape = before.sheets.len() == after.sheets.len() && before.sheets.iter().zip(&after.sheets).all(|(a, b)| a.name == b.name);
     let mut structure = force_sheets || !same_shape;
     let mut charts = Vec::new();
+    let mut objects = Vec::new();
     let mut sparks = Vec::new();
     if !structure {
         for (si, (a, b)) in before.sheets.iter().zip(&after.sheets).enumerate() {
@@ -265,6 +269,13 @@ pub fn delta(wb: &Workbook, before: &Doc, styles_before: usize, count: Option<us
                 mb.remove(k);
             }
             let (ca, cb) = (ma.remove("charts"), mb.remove("charts"));
+            // Pictures and shapes go out by themselves.
+            for k in ["images", "shapes"] {
+                let (oa, ob) = (ma.remove(k), mb.remove(k));
+                if oa != ob {
+                    objects.push(json!({ "sheet": si, k: ob.unwrap_or_else(|| json!([])) }));
+                }
+            }
             if ma != mb || a.charts != b.charts {
                 structure = true;
                 break;
@@ -288,6 +299,9 @@ pub fn delta(wb: &Workbook, before: &Doc, styles_before: usize, count: Option<us
         if !sparks.is_empty() {
             m.insert("sparkValues".into(), Json::Array(sparks));
         }
+    }
+    if !structure && !objects.is_empty() {
+        m.insert("objects".into(), Json::Array(objects));
     }
     if !structure && !charts.is_empty() {
         m.insert("charts".into(), Json::Array(charts.into_iter().map(|(si, c)| json!({ "sheet": si, "charts": c })).collect()));
@@ -381,6 +395,70 @@ fn get_u32(v: &Json, k: &str) -> Option<u32> {
     v.get(k).and_then(|x| x.as_f64()).map(|x| x.max(0.0) as u32)
 }
 
+/// A sheet from its JSON, without its cells.
+pub(crate) fn sheet_fields(sj: &Json) -> Sheet {
+    let name = sj.get("name").and_then(|x| x.as_str()).unwrap_or("Sheet1");
+    let mut sh = Sheet::new(name);
+    sh.color = sj.get("color").and_then(|x| x.as_str()).map(String::from);
+    sh.hidden = sj.get("hidden").and_then(|x| x.as_bool()).unwrap_or(false);
+    let idx = |k: &str| -> BTreeMap<u32, f64> {
+        sj.get(k).and_then(|x| x.as_object()).map(|o| o.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.as_f64()?))).collect()).unwrap_or_default()
+    };
+    sh.col_widths = idx("colWidths");
+    sh.row_heights = idx("rowHeights");
+    sh.default_col_width = sj.get("defaultColWidth").and_then(|x| x.as_f64()).unwrap_or(sh.default_col_width);
+    sh.default_row_height = sj.get("defaultRowHeight").and_then(|x| x.as_f64()).unwrap_or(sh.default_row_height);
+    let set = |k: &str| sj.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as u32).collect()).unwrap_or_default();
+    sh.hidden_rows = set("hiddenRows");
+    sh.hidden_cols = set("hiddenCols");
+    sh.merges = sj.get("merges").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(rect_from_json).collect()).unwrap_or_default();
+    if let Some(f) = sj.get("freeze") {
+        sh.freeze = (get_u32(f, "rows").unwrap_or(0), get_u32(f, "cols").unwrap_or(0));
+    }
+    sh.filter = sj.get("filter").and_then(|f| serde_json::from_value::<Filter>(f.clone()).ok());
+    sh.conditional = sj.get("conditional").and_then(|x| serde_json::from_value::<Vec<Rule>>(x.clone()).ok()).unwrap_or_default();
+    sh.validation = sj.get("validation").and_then(|x| serde_json::from_value::<Vec<Validation>>(x.clone()).ok()).unwrap_or_default();
+    sh.charts = sj.get("charts").and_then(|x| serde_json::from_value::<Vec<Chart>>(x.clone()).ok()).unwrap_or_default();
+    for ch in &mut sh.charts {
+        crate::chartx::strip_computed(ch);
+    }
+    sh.images = sj.get("images").and_then(|x| serde_json::from_value::<Vec<Image>>(x.clone()).ok()).unwrap_or_default();
+    sh.shapes = sj.get("shapes").and_then(|x| serde_json::from_value(x.clone()).ok()).unwrap_or_default();
+    let levels = |k: &str| -> BTreeMap<u32, u8> {
+        sj.get(k).and_then(|x| x.as_object()).map(|o| o.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.as_u64()?.min(7) as u8))).filter(|(_, v)| *v > 0).collect()).unwrap_or_default()
+    };
+    sh.row_levels = levels("rowLevels");
+    sh.col_levels = levels("colLevels");
+    sh.collapsed_rows = set("collapsedRows");
+    sh.collapsed_cols = set("collapsedCols");
+    sh.summary_below = sj.get("summaryBelow").and_then(|x| x.as_bool()).unwrap_or(true);
+    sh.summary_right = sj.get("summaryRight").and_then(|x| x.as_bool()).unwrap_or(true);
+    fn list<T: serde::de::DeserializeOwned>(sj: &Json, k: &str) -> Vec<T> {
+        sj.get(k).and_then(|x| serde_json::from_value::<Vec<T>>(x.clone()).ok()).unwrap_or_default()
+    }
+    sh.sparklines = list(sj, "sparklines");
+    sh.pivots = list(sj, "pivots");
+    sh.scenarios = list(sj, "scenarios");
+    sh.data_tables = list(sj, "dataTables");
+    sh.tables = list(sj, "tables");
+    for t in &mut sh.tables {
+        t.extra.remove("look");
+    }
+    sh.slicers = list(sj, "slicers");
+    for s in &mut sh.slicers {
+        s.extra.remove("items");
+    }
+    sh.protection = sj.get("protection").and_then(|p| serde_json::from_value(p.clone()).ok());
+    sh.misc = crate::misc::SheetMisc::from_sheet_json(sj);
+    sh.page = sj.get("page").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
+    sh.show_formulas = sj.get("showFormulas").and_then(|x| x.as_bool()).unwrap_or(false);
+    sh.ignored_errors = sj.get("ignoredErrors").and_then(|x| serde_json::from_value(x.clone()).ok()).unwrap_or_default();
+    sh.solver = sj.get("solver").and_then(|x| serde_json::from_value(x.clone()).ok());
+    sh.gridlines = sj.get("gridlines").and_then(|x| x.as_bool()).unwrap_or(true);
+    sh.zoom = sj.get("zoom").and_then(|x| x.as_f64()).unwrap_or(1.0);
+    sh
+}
+
 /// Reads the json form (a `Book`): inputs, styles and every sheet setting; values are recalculated.
 pub fn load(bytes: &[u8], lang: &str) -> Result<Workbook, String> {
     let v: Json = serde_json::from_slice(bytes).map_err(|e| format!("bad json: {e}"))?;
@@ -394,10 +472,7 @@ pub fn load(bytes: &[u8], lang: &str) -> Result<Workbook, String> {
     let mut sheets = Vec::new();
     let mut inputs: Vec<(usize, u32, u32, String)> = Vec::new();
     for (si, sj) in v.get("sheets").and_then(|x| x.as_array()).cloned().unwrap_or_default().iter().enumerate() {
-        let name = sj.get("name").and_then(|x| x.as_str()).unwrap_or("Sheet1");
-        let mut sh = Sheet::new(name);
-        sh.color = sj.get("color").and_then(|x| x.as_str()).map(String::from);
-        sh.hidden = sj.get("hidden").and_then(|x| x.as_bool()).unwrap_or(false);
+        let mut sh = sheet_fields(sj);
         for c in sj.get("cells").and_then(|x| x.as_array()).cloned().unwrap_or_default() {
             if c.get("spill").and_then(|x| x.as_bool()).unwrap_or(false) {
                 continue;
@@ -413,60 +488,6 @@ pub fn load(bytes: &[u8], lang: &str) -> Result<Workbook, String> {
             }
             sh.tidy(r, col);
         }
-        let idx = |k: &str| -> BTreeMap<u32, f64> {
-            sj.get(k).and_then(|x| x.as_object()).map(|o| o.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.as_f64()?))).collect()).unwrap_or_default()
-        };
-        sh.col_widths = idx("colWidths");
-        sh.row_heights = idx("rowHeights");
-        sh.default_col_width = sj.get("defaultColWidth").and_then(|x| x.as_f64()).unwrap_or(sh.default_col_width);
-        sh.default_row_height = sj.get("defaultRowHeight").and_then(|x| x.as_f64()).unwrap_or(sh.default_row_height);
-        let set = |k: &str| sj.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as u32).collect()).unwrap_or_default();
-        sh.hidden_rows = set("hiddenRows");
-        sh.hidden_cols = set("hiddenCols");
-        sh.merges = sj.get("merges").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(rect_from_json).collect()).unwrap_or_default();
-        if let Some(f) = sj.get("freeze") {
-            sh.freeze = (get_u32(f, "rows").unwrap_or(0), get_u32(f, "cols").unwrap_or(0));
-        }
-        sh.filter = sj.get("filter").and_then(|f| serde_json::from_value::<Filter>(f.clone()).ok());
-        sh.conditional = sj.get("conditional").and_then(|x| serde_json::from_value::<Vec<Rule>>(x.clone()).ok()).unwrap_or_default();
-        sh.validation = sj.get("validation").and_then(|x| serde_json::from_value::<Vec<Validation>>(x.clone()).ok()).unwrap_or_default();
-        sh.charts = sj.get("charts").and_then(|x| serde_json::from_value::<Vec<Chart>>(x.clone()).ok()).unwrap_or_default();
-        for ch in &mut sh.charts {
-            crate::chartx::strip_computed(ch);
-        }
-        sh.images = sj.get("images").and_then(|x| serde_json::from_value::<Vec<Image>>(x.clone()).ok()).unwrap_or_default();
-        let levels = |k: &str| -> BTreeMap<u32, u8> {
-            sj.get(k).and_then(|x| x.as_object()).map(|o| o.iter().filter_map(|(k, v)| Some((k.parse().ok()?, v.as_u64()?.min(7) as u8))).filter(|(_, v)| *v > 0).collect()).unwrap_or_default()
-        };
-        sh.row_levels = levels("rowLevels");
-        sh.col_levels = levels("colLevels");
-        sh.collapsed_rows = set("collapsedRows");
-        sh.collapsed_cols = set("collapsedCols");
-        sh.summary_below = sj.get("summaryBelow").and_then(|x| x.as_bool()).unwrap_or(true);
-        sh.summary_right = sj.get("summaryRight").and_then(|x| x.as_bool()).unwrap_or(true);
-        fn list<T: serde::de::DeserializeOwned>(sj: &Json, k: &str) -> Vec<T> {
-            sj.get(k).and_then(|x| serde_json::from_value::<Vec<T>>(x.clone()).ok()).unwrap_or_default()
-        }
-        sh.sparklines = list(sj, "sparklines");
-        sh.pivots = list(sj, "pivots");
-        sh.scenarios = list(sj, "scenarios");
-        sh.data_tables = list(sj, "dataTables");
-        sh.tables = list(sj, "tables");
-        for t in &mut sh.tables {
-            t.extra.remove("look");
-        }
-        sh.slicers = list(sj, "slicers");
-        for s in &mut sh.slicers {
-            s.extra.remove("items");
-        }
-        sh.protection = sj.get("protection").and_then(|p| serde_json::from_value(p.clone()).ok());
-        sh.misc = crate::misc::SheetMisc::from_sheet_json(sj);
-        sh.page = sj.get("page").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
-        sh.show_formulas = sj.get("showFormulas").and_then(|x| x.as_bool()).unwrap_or(false);
-        sh.ignored_errors = sj.get("ignoredErrors").and_then(|x| serde_json::from_value(x.clone()).ok()).unwrap_or_default();
-        sh.solver = sj.get("solver").and_then(|x| serde_json::from_value(x.clone()).ok());
-        sh.gridlines = sj.get("gridlines").and_then(|x| x.as_bool()).unwrap_or(true);
-        sh.zoom = sj.get("zoom").and_then(|x| x.as_f64()).unwrap_or(1.0);
         sheets.push(Arc::new(sh));
     }
     if sheets.is_empty() {

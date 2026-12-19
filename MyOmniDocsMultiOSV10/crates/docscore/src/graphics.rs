@@ -71,11 +71,21 @@ pub const NS_OMD: &str = "urn:myomnidocs:graphic";
 /// One stroke of a drawing.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Stroke {
-    /// pen, line, arrow, rect, ellipse.
+    /// pen, highlighter, line, arrow, rect, ellipse.
     pub tool: String,
     pub color: String,
     pub width: f64,
+    /// 1, or less for a highlighter.
+    pub opacity: f64,
     pub points: Vec<(f64, f64)>,
+}
+
+/// How much of a highlighter's colour shows (src/ui/ink.js HIGHLIGHT_OPACITY).
+const HIGHLIGHT: f64 = 0.45;
+
+/// Is the drawing ink written on the page (no paper of its own behind it)?
+pub fn is_ink(data: &Value) -> bool {
+    data.get("ink").and_then(Value::as_bool) == Some(true)
 }
 
 /// The strokes of a drawing and the box it is cut to.
@@ -95,7 +105,13 @@ pub fn strokes(data: &Value) -> (Vec<Stroke>, [f64; 4]) {
         if points.is_empty() {
             continue;
         }
-        out.push(Stroke { tool, color: util::normalize_color(&color), width, points });
+        // Ink with pen pressure: one width for the whole stroke, the mean (src/ui/ink.js pressureWidth).
+        let pressure: Vec<f64> = s.get("points").and_then(Value::as_array).into_iter().flatten().filter_map(|p| p.get("p")?.as_f64()).collect();
+        if !pressure.is_empty() {
+            width *= 0.4 + pressure.iter().sum::<f64>() / pressure.len() as f64;
+        }
+        let opacity = if tool == "highlighter" { HIGHLIGHT } else { 1.0 };
+        out.push(Stroke { tool, color: util::normalize_color(&color), width, opacity, points });
     }
     let bounds = data.get("box").and_then(Value::as_array).filter(|b| b.len() == 4).map(|b| [0, 1, 2, 3].map(|i| b[i].as_f64().unwrap_or(0.0)));
     let bounds = bounds.filter(|b| b[2] > b[0] && b[3] > b[1]).unwrap_or_else(|| {
@@ -143,7 +159,7 @@ pub fn drawing_svg(data: &Value) -> String {
     let (w, h) = (b[2] - b[0], b[3] - b[1]);
     let mut body = String::new();
     for s in &list {
-        let common = format!(r#"fill="none" stroke="{}" stroke-width="{}" stroke-linecap="round" stroke-linejoin="round""#, s.color, round(s.width));
+        let common = format!(r#"fill="none" stroke="{}" stroke-width="{}" stroke-linecap="round" stroke-linejoin="round"{}"#, s.color, round(s.width), if s.opacity < 1.0 { format!(r#" stroke-opacity="{}""#, s.opacity) } else { String::new() });
         let (a, z) = (s.points[0], *s.points.last().unwrap_or(&s.points[0]));
         match s.tool.as_str() {
             "rect" => {
@@ -169,7 +185,7 @@ pub fn drawing_svg(data: &Value) -> String {
             }
         }
     }
-    format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="{} {} {} {}"><rect x="{}" y="{}" width="{}" height="{}" fill="#ffffff"/>{body}</svg>"##, round(w), round(h), round(b[0]), round(b[1]), round(w), round(h), round(b[0]), round(b[1]), round(w), round(h))
+    format!(r##"<svg xmlns="http://www.w3.org/2000/svg" width="{}" height="{}" viewBox="{} {} {} {}">{}{body}</svg>"##, round(w), round(h), round(b[0]), round(b[1]), round(w), round(h), if is_ink(data) { String::new() } else { format!(r##"<rect x="{}" y="{}" width="{}" height="{}" fill="#ffffff"/>"##, round(b[0]), round(b[1]), round(w), round(h)) })
 }
 
 /// A drawing as a .docx group of shapes (wpg:wgp) in `w` × `h` EMU.
@@ -181,9 +197,9 @@ pub fn drawing_docx(data: &Value, w: i64, h: i64) -> String {
     for (k, s) in list.iter().enumerate() {
         let (x, y, sw, sh) = stroke_bounds(s);
         let ln = format!(
-            r#"<a:ln w="{}" cap="rnd"><a:solidFill><a:srgbClr val="{}"/></a:solidFill><a:round/>{}</a:ln>"#,
+            r#"<a:ln w="{}" cap="rnd"><a:solidFill>{}</a:solidFill><a:round/>{}</a:ln>"#,
             e(s.width),
-            util::ooxml_color(&s.color),
+            if s.opacity < 1.0 { format!(r#"<a:srgbClr val="{}"><a:alpha val="{}"/></a:srgbClr>"#, util::ooxml_color(&s.color), (s.opacity * 100000.0).round()) } else { format!(r#"<a:srgbClr val="{}"/>"#, util::ooxml_color(&s.color)) },
             if s.tool == "arrow" { r#"<a:tailEnd type="triangle" w="med" len="med"/>"# } else { "" }
         );
         let geometry = match s.tool.as_str() {
@@ -224,6 +240,10 @@ pub fn drawing_docx(data: &Value, w: i64, h: i64) -> String {
     )
 }
 
+fn name_of<'a>(sp: roxmltree::Node<'a, '_>) -> &'a str {
+    sp.descendants().find(|d| d.tag_name().name() == "cNvPr").and_then(|n| n.attribute("name")).unwrap_or("")
+}
+
 /// The name a stroke's shape gets (read back to know an arrow from a line).
 fn stroke_name(tool: &str) -> &'static str {
     match tool {
@@ -231,6 +251,7 @@ fn stroke_name(tool: &str) -> &'static str {
         "ellipse" => "Ellipse",
         "line" => "Line",
         "arrow" => "Arrow",
+        "highlighter" => "Highlighter",
         _ => "Stroke",
     }
 }
@@ -257,9 +278,10 @@ pub fn read_drawing_docx(group: roxmltree::Node) -> Option<Value> {
         let (w, h) = (num(xf.and_then(|x| el(x, "ext")), "cx"), num(xf.and_then(|x| el(x, "ext")), "cy"));
         let ln = el(sp_pr, "ln");
         let color = ln.and_then(|l| l.descendants().find(|d| d.tag_name().name() == "srgbClr")).and_then(|c| c.attribute("val")).map(util::normalize_color).unwrap_or_else(|| "#000000".into());
+        let opacity = if name_of(sp).starts_with("Highlighter") || ln.is_some_and(|l| l.descendants().any(|d| d.tag_name().name() == "alpha" && d.attribute("val").and_then(|v| v.parse::<f64>().ok()).is_some_and(|v| v < 90000.0))) { HIGHLIGHT } else { 1.0 };
         let width = ln.and_then(|l| l.attribute("w")).and_then(|v| v.parse::<f64>().ok()).map(|v| v / 12700.0).unwrap_or(1.0);
         let arrow = ln.and_then(|l| el(l, "tailEnd")).and_then(|t| t.attribute("type")).is_some_and(|t| t != "none");
-        let name = sp.descendants().find(|d| d.tag_name().name() == "cNvPr").and_then(|n| n.attribute("name")).unwrap_or("");
+        let name = name_of(sp);
         if let Some(prst) = el(sp_pr, "prstGeom").and_then(|g| g.attribute("prst")) {
             let tool = match prst {
                 "rect" => "rect",
@@ -277,7 +299,7 @@ pub fn read_drawing_docx(group: roxmltree::Node) -> Option<Value> {
             let flip_v = xf.and_then(|x| x.attribute("flipV")).is_some_and(|v| v == "1");
             let (ax, bx2) = if flip_h { (x + w, x) } else { (x, x + w) };
             let (ay, by2) = if flip_v { (y + h, y) } else { (y, y + h) };
-            list.push(Stroke { tool: tool.into(), color, width, points: vec![(ax, ay), (bx2, by2)] });
+            list.push(Stroke { tool: tool.into(), color, width, opacity, points: vec![(ax, ay), (bx2, by2)] });
             continue;
         }
         let path = sp_pr.descendants().find(|d| d.tag_name().name() == "path")?;
@@ -292,8 +314,8 @@ pub fn read_drawing_docx(group: roxmltree::Node) -> Option<Value> {
         if points.is_empty() {
             return None;
         }
-        let tool = if points.len() == 2 && (arrow || name.starts_with("Line") || name.starts_with("Arrow")) { if arrow { "arrow" } else { "line" } } else { "pen" };
-        list.push(Stroke { tool: tool.into(), color, width, points });
+        let tool = if points.len() == 2 && (arrow || name.starts_with("Line") || name.starts_with("Arrow")) { if arrow { "arrow" } else { "line" } } else if opacity < 1.0 { "highlighter" } else { "pen" };
+        list.push(Stroke { tool: tool.into(), color, width, opacity, points });
     }
     if list.is_empty() {
         return None;
@@ -369,7 +391,7 @@ pub fn read_drawing_odf(group: roxmltree::Node) -> Option<Value> {
     for n in group.children().filter(|c| c.is_element()) {
         let tool = n.tag_name().name();
         let (x, y, w, h) = (len(n, "x").unwrap_or(0.0), len(n, "y").unwrap_or(0.0), len(n, "width").unwrap_or(0.0), len(n, "height").unwrap_or(0.0));
-        let stroke = Stroke { tool: String::new(), color: "#000000".into(), width: 1.0, points: Vec::new() };
+        let stroke = Stroke { tool: String::new(), color: "#000000".into(), width: 1.0, opacity: 1.0, points: Vec::new() };
         match tool {
             "rect" | "ellipse" => list.push(Stroke { tool: tool.into(), points: vec![(x, y), (x + w, y + h)], ..stroke }),
             "line" => list.push(Stroke { tool: "line".into(), points: vec![(len(n, "x1")?, len(n, "y1")?), (len(n, "x2")?, len(n, "y2")?)], ..stroke }),

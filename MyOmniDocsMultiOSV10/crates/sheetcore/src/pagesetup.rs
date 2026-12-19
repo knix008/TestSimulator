@@ -280,9 +280,69 @@ fn cut(lines: &[(u32, f64)], room: f64, manual: &[u32]) -> (Vec<(u32, u32)>, Vec
     (runs, autos)
 }
 
+/// What prints without a print area: the used cells and everything printed over them.
+fn printed_range(sheet: &Sheet) -> Option<Rect> {
+    let grid = crate::shapes::Grid::of(sheet);
+    let mut r = used_range(sheet);
+    for (x, y, w, h) in crate::shapes::printed_boxes(sheet) {
+        // The line its edge touches, not the next one.
+        let ((c2, _), (r2, _)) = (grid.cols().locate((x + w - 0.5).max(0.0)), grid.rows().locate((y + h - 0.5).max(0.0)));
+        r = Some(r.map_or(Rect::new(0, 0, r2, c2), |a| Rect::new(0, 0, a.r2.max(r2), a.c2.max(c2))));
+    }
+    r
+}
+
+/// Something over the cells, drawn by the caller: its box on the sheet (px) and how it looks.
+#[derive(serde::Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Over {
+    pub sheet: usize,
+    pub x: f64,
+    pub y: f64,
+    pub w: f64,
+    pub h: f64,
+    pub html: String,
+}
+
+/// The objects over one page: each block of the page (titles and body) shows its part of the sheet.
+fn page_objects(sheet: &Sheet, si: usize, page: &Page, ps: &PageSetup, over: &[Over]) -> String {
+    let grid = crate::shapes::Grid::of(sheet);
+    let mut out = String::new();
+    // (first line, last line, where the block starts on the page)
+    let blocks = |title: Option<(u32, u32)>, from: u32, to: u32, axis: &crate::shapes::Axis, head: f64| {
+        let mut v = Vec::new();
+        let mut at = if ps.headings { head } else { 0.0 };
+        if let Some((a, b)) = title.filter(|t| from > t.1) {
+            v.push((a, b, at));
+            at += axis.start(b + 1) - axis.start(a);
+        }
+        v.push((from, to, at));
+        v
+    };
+    for &(r1, r2, top) in &blocks(ps.title_rows, page.r1, page.r2, grid.rows(), HEAD_H) {
+        for &(c1, c2, left) in &blocks(ps.title_cols, page.c1, page.c2, grid.cols(), HEAD_W) {
+            let (x0, y0) = (grid.cols().start(c1), grid.rows().start(r1));
+            let (w, h) = (grid.cols().start(c2 + 1) - x0, grid.rows().start(r2 + 1) - y0);
+            let mut inner = String::new();
+            for o in over.iter().filter(|o| o.sheet == si) {
+                // A turned object reaches further than its box: by at most its diagonal.
+                let more = (o.w.hypot(o.h) - o.w.min(o.h)).max(0.0) / 2.0 + 20.0;
+                if o.x + o.w + more < x0 || o.x - more > x0 + w || o.y + o.h + more < y0 || o.y - more > y0 + h {
+                    continue;
+                }
+                inner.push_str(&format!("<div class=\"sp-obj\" style=\"left:{:.2}px;top:{:.2}px;width:{:.2}px;height:{:.2}px\">{}</div>", o.x - x0, o.y - y0, o.w, o.h, o.html));
+            }
+            if !inner.is_empty() {
+                out.push_str(&format!("<div class=\"sp-over\" style=\"left:{left:.2}px;top:{top:.2}px;width:{w:.2}px;height:{h:.2}px\">{inner}</div>"));
+            }
+        }
+    }
+    out
+}
+
 pub fn layout(sheet: &Sheet) -> Layout {
     let ps = &sheet.page;
-    let areas: Vec<Rect> = if ps.print_area.is_empty() { used_range(sheet).into_iter().collect() } else { ps.print_area.clone() };
+    let areas: Vec<Rect> = if ps.print_area.is_empty() { printed_range(sheet).into_iter().collect() } else { ps.print_area.clone() };
     let (room_w, room_h) = printable_px(ps);
     let title_h: f64 = ps.title_rows.map_or(0.0, |(a, b)| (a..=b).filter(|r| !sheet.hidden_rows.contains(r)).map(|r| sheet.row_height(r)).sum());
     let title_w: f64 = ps.title_cols.map_or(0.0, |(a, b)| (a..=b).filter(|c| !sheet.hidden_cols.contains(c)).map(|c| sheet.col_width(c)).sum());
@@ -457,7 +517,8 @@ fn hf_for(hf: &HeaderFooter, n: u32, header: bool) -> &str {
 
 /// The printed pages of the sheets (`sheets`: indices; empty = every visible sheet) as one HTML document,
 /// one `<section>` per page at the paper's size. `file`: the workbook's name for `&F`.
-pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option<(usize, Rect)>) -> String {
+/// `over`: charts, pictures and shapes, already drawn.
+pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option<(usize, Rect)>, over: &[Over]) -> String {
     let list: Vec<usize> = if sheets.is_empty() { (0..wb.doc.sheets.len()).filter(|&i| !wb.doc.sheets[i].hidden).collect() } else { sheets.to_vec() };
     let now = wb.now();
     let date = crate::numfmt::format(&Value::Num(now.floor()), "yyyy-mm-dd").text;
@@ -470,6 +531,7 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
          .sp-hf{position:absolute;left:0;right:0;display:flex;font-size:10pt;white-space:pre}\
          .sp-hf>div{flex:1;overflow:hidden}.sp-hf>div:nth-child(2){text-align:center}.sp-hf>div:nth-child(3){text-align:right}\
          .sp-body{position:absolute;transform-origin:0 0}\
+         .sp-over{position:absolute;overflow:hidden}.sp-obj{position:absolute}.sp-obj>svg,.sp-obj>img{display:block;width:100%;height:100%}\
          .sp table{border-collapse:collapse;table-layout:fixed}\
          .sp td{padding:0 3px;font-size:11pt;overflow:hidden;box-sizing:border-box}\
          .sp td.h{background:#f0f0f0;color:#444;text-align:center;font-size:9pt;border:1px solid #bbb}\
@@ -540,7 +602,7 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
             let room_h = ph - (m.top + m.bottom) * 25.4;
             let left = m.left * 25.4 + if ps.center_h { ((room_w - tw) / 2.0).max(0.0) } else { 0.0 };
             let top = m.top * 25.4 + if ps.center_v { ((room_h - th) / 2.0).max(0.0) } else { 0.0 };
-            body.push_str(&format!("<div class=\"sp-body\" style=\"left:{left:.2}mm;top:{top:.2}mm;transform:scale({:.4})\">{}</div>", lay.scale, table.0));
+            body.push_str(&format!("<div class=\"sp-body\" style=\"left:{left:.2}mm;top:{top:.2}mm;transform:scale({:.4})\">{}{}</div>", lay.scale, table.0, if ps.draft { String::new() } else { page_objects(sheet, si, page, ps, over) }));
             body.push_str("</section>");
         }
     }
@@ -943,11 +1005,11 @@ mod tests {
         let s = wb.doc.sheet_mut(0);
         s.page.title_rows = Some((0, 0));
         s.page.header_footer.odd_footer = "&CPage &P".into();
-        let html = print_html(&wb, &[0], "b.xlsx", None);
+        let html = print_html(&wb, &[0], "b.xlsx", None, &[]);
         let n = layout(&wb.doc.sheets[0]).pages.len();
         assert_eq!(html.matches("<section").count(), n);
         assert!(html.contains("Page 2"));
-        let sel = print_html(&wb, &[], "b.xlsx", Some((0, Rect::new(3, 0, 4, 1))));
+        let sel = print_html(&wb, &[], "b.xlsx", Some((0, Rect::new(3, 0, 4, 1))), &[]);
         assert_eq!(sel.matches("<section").count(), 1);
     }
 

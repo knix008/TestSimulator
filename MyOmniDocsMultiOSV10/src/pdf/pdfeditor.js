@@ -168,7 +168,7 @@ export class PdfEditor {
       node.querySelector('.pdf-img').src = `data:image/png;base64,${out.png}`;
     } catch (error) { this.rendered.delete(i); node.classList.add('failed'); this.ctx.showError?.(error); return; }
     if (!this.texts.has(i)) this.texts.set(i, (await this.ctx.core('pdf.text', { id: this.doc.id, page: i }).catch(() => ({ items: [] }))).items ?? []);
-    if (!this.annots.has(i)) this.annots.set(i, await this.ctx.core('pdf.annots', { id: this.doc.id, page: i }).catch(() => []));
+    if (!this.annots.has(i)) await this.readAnnots(i);
     if (!this.fieldsLoaded) await this.loadFields();
     this.drawText(i);
     this.drawAnnots(i);
@@ -578,8 +578,19 @@ export class PdfEditor {
     this.ctx.changed(this);
   }
 
+  /** The annotations of a page from the core; read again when an edit came in meanwhile. */
+  async readAnnots(i) {
+    let list;
+    let count;
+    do {
+      count = this.editCount;
+      list = await this.ctx.core('pdf.annots', { id: this.doc.id, page: i }).catch(() => []);
+    } while (count !== this.editCount);
+    this.annots.set(i, list);
+  }
+
   async refreshAnnots(i) {
-    this.annots.set(i, await this.ctx.core('pdf.annots', { id: this.doc.id, page: i }).catch(() => []));
+    await this.readAnnots(i);
     this.drawAnnots(i);
   }
 

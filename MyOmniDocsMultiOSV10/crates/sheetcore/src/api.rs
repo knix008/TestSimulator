@@ -110,7 +110,7 @@ fn open(args: &Json) -> Res {
         "txt" => io::csv::read(&data, None)?,
         _ => io::csv::read(&data, None)?,
     };
-    let mut wb = Workbook::from_doc(loaded.doc, loaded.styles, &lang);
+    let mut wb = loaded.into_workbook(&lang);
     set_clock(&mut wb, args);
     for sh in &wb.doc.sheets.clone() {
         for r in &sh.conditional {

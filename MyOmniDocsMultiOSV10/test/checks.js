@@ -3214,15 +3214,15 @@ function pdfFormChecks() {
       const text = (await pdfText())[0];
       expect(/Recognized\s+words\s+here/.test(text), () => `read "${text}"`);
     }, WEB],
-    ['pdf', 'pdf.toExcel', 'opens the text as a spreadsheet', async () => {
+    ['pdf', 'pdf.toSheet', 'opens the text as a spreadsheet', async () => {
       await pdfFresh();
-      await exec('pdf.toExcel');
+      await exec('pdf.toSheet');
       await until(() => app().activeEditor('sheet'), 8000, 'the spreadsheet');
       await closeOffice('sheet');
     }],
-    ['pdf', 'pdf.toPowerPoint', 'opens the pages as slides', async () => {
+    ['pdf', 'pdf.toSlides', 'opens the pages as slides', async () => {
       await pdfFresh();
-      await officeExec('pdf.toPowerPoint', { values: { background: true } });
+      await officeExec('pdf.toSlides', { values: { background: true } });
       const s = await until(() => app().activeEditor('slide'), 8000, 'the presentation');
       expect(s.pres.slides.length === 3, () => `${s.pres.slides.length} slides`);
       await closeOffice('slide');

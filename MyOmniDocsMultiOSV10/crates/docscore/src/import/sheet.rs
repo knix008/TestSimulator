@@ -1,4 +1,4 @@
-//! Spreadsheets: Excel (.xlsx with fonts, fills, number formats and merged cells; .xls through
+//! Spreadsheets (.xlsx with fonts, fills, number formats and merged cells; .xls through
 //! calamine) and OpenDocument (.ods). Each sheet becomes a titled table; sheets are pages apart.
 
 use crate::import::csv::is_number;
@@ -390,14 +390,14 @@ fn group_thousands(text: &str) -> String {
     }
 }
 
-/// Excel serial day → ("yyyy-mm-dd", "hh:mm[:ss]").
+/// Spreadsheet serial day → ("yyyy-mm-dd", "hh:mm[:ss]").
 pub fn serial_date(serial: f64, date1904: bool) -> (String, String) {
     let mut days = serial.floor() as i64;
     let seconds = ((serial - serial.floor()) * 86400.0).round() as i64;
     if date1904 {
         days += 1462;
     }
-    // Excel's 1900 leap-year bug: serial 60 is the non-existent 1900-02-29.
+    // The format's 1900 leap-year bug: serial 60 is the non-existent 1900-02-29.
     if days > 59 {
         days -= 1;
     }

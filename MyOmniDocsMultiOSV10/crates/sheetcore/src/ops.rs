@@ -113,6 +113,9 @@ pub fn shift_all(wb: &mut Workbook, shift: &Shift) {
                 adjust_text_ref(&mut it.data, home, shift);
             }
         }
+        for s in &mut sheet.shapes {
+            adjust_text_formula(&mut s.text_link, home, shift);
+        }
         crate::misc::shift_refs(sheet, home, shift);
     }
     let first = names.first().cloned().unwrap_or_default();
@@ -311,6 +314,7 @@ fn rows_cols(wb: &mut Workbook, si: usize, at: u32, n: i64, rows: bool) -> Res<(
         (false, true) => Shift::InsertCols { sheet: name.clone(), at, n: count },
         (false, false) => Shift::DeleteCols { sheet: name.clone(), at, n: count },
     };
+    let grid = crate::shapes::has_objects(&wb.doc.sheets[si]).then(|| crate::shapes::Grid::of(&wb.doc.sheets[si]));
     {
         let sheet = wb.doc.sheet_mut(si);
         strip_spills(sheet);
@@ -344,9 +348,17 @@ fn rows_cols(wb: &mut Workbook, si: usize, at: u32, n: i64, rows: bool) -> Res<(
             sheet.collapsed_cols = shift_set(&sheet.collapsed_cols, at, n);
         }
         shift_sheet_ranges(sheet, &shift);
+        if let Some(g) = grid {
+            crate::shapes::follow(sheet, &g, Some(crate::shapes::Change { rows, at, n }));
+        }
     }
     shift_all(wb, &shift);
     Ok(())
+}
+
+/// Ops that change the sizes of rows or columns: what floats over the cells follows them.
+fn resizes(kind: &str) -> bool {
+    matches!(kind, "colWidth" | "rowHeight" | "autoFit" | "hide" | "filter" | "filterColumn" | "tableFilter" | "slicerSelect" | "outlineCollapse" | "outlineLevel" | "group" | "ungroup" | "subtotal" | "removeSubtotals" | "clearOutline")
 }
 
 /// Inserts or deletes cells inside a rectangle, shifting the rest of the band.
@@ -1913,6 +1925,10 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             }
             upsert(&mut sheet.images, idx, image)?;
         }
+        "shapes" => {
+            let si = sheet_of(wb, op)?;
+            crate::shapes::apply_op(wb.doc.sheet_mut(si), op)?;
+        }
         "comment" => {
             let si = sheet_of(wb, op)?;
             let (r, c) = (u(op, "r")?, u(op, "c")?);
@@ -2307,11 +2323,21 @@ pub fn apply(wb: &mut Workbook, ops: &[Json]) -> Res<Effects> {
     let before = wb.doc.clone();
     let mut fx = Effects::default();
     for op in ops {
+        let grids: Vec<(usize, crate::shapes::Grid)> = if text(op, "op").is_some_and(resizes) {
+            wb.doc.sheets.iter().enumerate().filter(|(_, s)| crate::shapes::has_objects(s)).map(|(i, s)| (i, crate::shapes::Grid::of(s))).collect()
+        } else {
+            Vec::new()
+        };
         if let Err(e) = apply_op(wb, op, &mut fx).and_then(|_| crate::tables::after_batch(wb, &before, &mut fx)) {
             wb.doc = before;
             wb.invalidate();
             wb.pending.clear();
             return Err(e);
+        }
+        for (i, g) in grids {
+            if wb.doc.sheets.get(i).is_some_and(|s| crate::shapes::Grid::of(s) != g) {
+                crate::shapes::follow(wb.doc.sheet_mut(i), &g, None);
+            }
         }
     }
     crate::misc::keep_book_on_first(&mut wb.doc, crate::misc::book(&before).cloned());

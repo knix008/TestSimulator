@@ -31,6 +31,8 @@ fn capture(scenes: &str, out_root: &std::path::Path) -> Result<()> {
     crate::web::wasm(false)?;
     let server = serve::start(Site::Sources { tests: true }, 0)?;
     let (_browser, mut page) = Browser::launch(WIDTH, HEIGHT)?;
+    // Korean notes in the PDF scenes read the computer's fonts: allowed, or the page waits for an answer.
+    let _ = page.send("Browser.grantPermissions", serde_json::json!({ "permissions": ["localFonts"] }));
     for language in ["ko", "en"] {
         let out = out_root.join(language);
         std::fs::create_dir_all(&out)?;

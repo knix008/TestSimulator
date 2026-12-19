@@ -2,6 +2,7 @@
 //! detached CMS signature (SHA-256 with RSA) and a visible appearance, and checking signatures.
 
 use crate::content::n;
+use crate::crypto::revocation::Kind;
 use crate::crypto::{self, der, Rng};
 use crate::forms;
 use crate::geom::View;
@@ -59,7 +60,13 @@ pub fn cert_create(v: &Value) -> Result<Value, String> {
         None => None,
     };
     let ca = v.get("authority").and_then(|x| x.as_bool()).unwrap_or(false);
-    let id = crypto::create_cert(cn, org, email, days, now(v), bits, &mut rng, issuer.as_ref(), ca)?;
+    let list = |k: &str| v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|u| u.as_str()).map(String::from).collect()).unwrap_or_default();
+    let sources = crypto::revocation::Sources { ocsp: list("ocspUrls"), crl: list("crlUrls"), issuers: list("issuerUrls") };
+    let responder = v.get("ocspSigning").and_then(|x| x.as_bool()).unwrap_or(false);
+    let mut id = crypto::create_cert_with(cn, org, email, days, now(v), bits, &mut rng, issuer.as_ref(), ca, &sources, responder)?;
+    if v.get("leaveOutChain").and_then(|x| x.as_bool()).unwrap_or(false) {
+        id.chain.clear();
+    }
     let p12 = crypto::p12_write(&id, password, cn, &mut rng);
     Ok(json!({ "p12": b64().encode(p12), "cert": b64().encode(&id.cert), "info": crypto::cert_info(&id.cert)? }))
 }
@@ -142,8 +149,15 @@ fn appearance(m: &mut Model, bw: f64, bh: f64, lines: &[String], image: Option<(
     Dict::new().with("N", Obj::Ref(id))
 }
 
-/// `pdf.sign`: returns the signed file (the document's bytes plus an incremental update).
-pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Vec<u8>, String> {
+/// What `sign` came to: the signed file, or (with `timestampAsk`) the time-stamp request the page has
+/// to send itself before signing again with the answer.
+pub enum Signed {
+    File(Vec<u8>),
+    Ask(Vec<u8>),
+}
+
+/// `pdf.sign`: the document's bytes plus an incremental update.
+pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Signed, String> {
     let p12 = b64_arg(v, "p12")?;
     let ident = crypto::p12_read(&p12, v.get("password").and_then(|x| x.as_str()).unwrap_or(""))?;
     let info = crypto::cert_info(&ident.cert)?;
@@ -239,14 +253,19 @@ pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Vec<u8>, Strin
         add_dss(&mut m, std::iter::once(&ident.cert).chain(ident.chain.iter()));
     }
     let tsa_url = v.get("timestampUrl").and_then(|x| x.as_str()).map(str::trim).unwrap_or("").to_string();
-    let client = if tsa_url.is_empty() {
+    // The page can fetch the stamp itself: signing is repeatable (same time, same seed), so it signs
+    // once to get the request and once more with the server's reply.
+    let ask = v.get("timestampAsk").and_then(|x| x.as_bool()).unwrap_or(false);
+    let reply = v.get("timestampReply").and_then(|x| x.as_str()).map(|_| b64_arg(v, "timestampReply")).transpose()?;
+    let stamping = ask || reply.is_some() || !tsa_url.is_empty();
+    let client = if tsa_url.is_empty() || ask || reply.is_some() {
         None
     } else {
         Some(crate::host::timestamp_client().ok_or("time stamps need the desktop app")?)
     };
 
     // The signature value, with room for the CMS (and a time stamp).
-    let room = 8192 + ident.cert.len() * 2 + ident.chain.iter().map(|c| c.len() * 2).sum::<usize>() + if client.is_some() { 16384 } else { 0 };
+    let room = 8192 + ident.cert.len() * 2 + ident.chain.iter().map(|c| c.len() * 2).sum::<usize>() + if stamping { 16384 } else { 0 };
     let mut sig = Dict::new()
         .with("Type", name("Sig"))
         .with("Filter", name("MyOmniDocs.Sign"))
@@ -290,47 +309,173 @@ pub fn sign(prev_model: &Model, prev: &[u8], v: &Value) -> Result<Vec<u8>, Strin
         r
     };
     let seed = b64_arg(v, "seed").unwrap_or_default();
+    let asked = std::cell::RefCell::new(None);
     let stamp = |sig: &[u8]| -> Result<Vec<u8>, String> {
-        let post = client.ok_or("no time-stamp client")?;
         let mut nonce = [0u8; 8];
         nonce.copy_from_slice(&crypto::sha256(&[seed.as_slice(), sig, &t.to_le_bytes()].concat())[..8]);
         nonce[0] &= 0x7f;
         let req = crypto::ts_request(&crypto::sha256(sig), &nonce);
-        let token = crypto::ts_token(&post(&tsa_url, &req)?)?;
+        let answer = match (&reply, client) {
+            (Some(r), _) => r.clone(),
+            (None, Some(post)) => post(&tsa_url, &req)?,
+            (None, None) => {
+                *asked.borrow_mut() = Some(req);
+                return Err("the time stamp is to be fetched".into());
+            }
+        };
+        let token = crypto::ts_token(&answer)?;
         let check = crypto::ts_check(&token, sig);
         if !check.valid {
             return Err(format!("the time stamp does not hold: {}", check.error.unwrap_or_default()));
         }
         Ok(token)
     };
-    let cms = crypto::cms_build(&digest, &ident, None, None, if client.is_some() { Some(&stamp) } else { None })?;
+    let cms = crypto::cms_build(&digest, &ident, None, None, if stamping { Some(&stamp) } else { None });
+    if let Some(req) = asked.take() {
+        return Ok(Signed::Ask(req));
+    }
+    let cms = cms?;
     if cms.len() > room {
         return Err("the signature does not fit".into());
     }
     let hex: String = cms.iter().map(|b| format!("{b:02X}")).collect();
     out[c0 + 1..c0 + 1 + hex.len()].copy_from_slice(hex.as_bytes());
-    Ok(out)
+    Ok(Signed::File(out))
 }
 
 /// Add certificates to the document security store (catalog `/DSS /Certs`), once each.
 fn add_dss<'a>(m: &mut Model, certs: impl Iterator<Item = &'a Vec<u8>>) {
-    let mut have = dss_certs(m);
-    let dss = m.catalog().and_then(|c| c.get("DSS")).map(|o| m.resolve(o).clone()).and_then(|o| o.as_dict().cloned()).unwrap_or_default();
-    let mut list = m.rarray(dss.get("Certs")).cloned().unwrap_or_default();
-    for c in certs {
-        if have.contains(c) {
-            continue;
-        }
-        let id = m.add(crate::obj::flate_stream(Dict::new(), c));
-        list.push(Obj::Ref(id));
-        have.push(c.clone());
-    }
-    let mut dss = dss;
-    dss.set("Certs", Obj::Array(list));
+    let mut dss = security_store(m);
+    put_streams(m, &mut dss, "Certs", certs);
+    set_security_store(m, dss);
+}
+
+fn security_store(m: &Model) -> Dict {
+    m.catalog().and_then(|c| c.get("DSS")).map(|o| m.resolve(o).clone()).and_then(|o| o.as_dict().cloned()).unwrap_or_default()
+}
+
+fn set_security_store(m: &mut Model, dss: Dict) {
     let root = m.root;
     if let Some(cat) = m.dict_mut(root) {
         cat.set("DSS", dss);
     }
+}
+
+/// Adds streams to a list of the store, leaving out those it has; the references of all of `data`
+/// and how many were new.
+fn put_streams<'a>(m: &mut Model, dss: &mut Dict, key: &str, data: impl Iterator<Item = &'a Vec<u8>>) -> (Vec<Obj>, usize) {
+    let mut list = m.rarray(dss.get(key)).cloned().unwrap_or_default();
+    let mut have: Vec<(Vec<u8>, Obj)> = list.iter().filter_map(|o| Some((crate::cstream::decoded(m.resolve(o))?, o.clone()))).collect();
+    let (mut refs, mut new) = (Vec::new(), 0);
+    for d in data {
+        let at = match have.iter().find(|h| h.0 == *d) {
+            Some(h) => h.1.clone(),
+            None => {
+                let o = Obj::Ref(m.add(crate::obj::flate_stream(Dict::new(), d)));
+                list.push(o.clone());
+                have.push((d.clone(), o.clone()));
+                new += 1;
+                o
+            }
+        };
+        if !refs.contains(&at) {
+            refs.push(at);
+        }
+    }
+    if !list.is_empty() {
+        dss.set(key, Obj::Array(list));
+    }
+    (refs, new)
+}
+
+/// OCSP responses and revocation lists in the document security store.
+fn store_evidence(m: &Model) -> crypto::revocation::Embedded {
+    let dss = security_store(m);
+    let read = |d: &Dict, key: &str| -> Vec<Vec<u8>> { m.rarray(d.get(key)).map(|a| a.iter().filter_map(|o| crate::cstream::decoded(m.resolve(o))).collect()).unwrap_or_default() };
+    let mut out = crypto::revocation::Embedded { ocsp: read(&dss, "OCSPs"), crl: read(&dss, "CRLs") };
+    // The per-signature part of the store may hold answers the common lists leave out.
+    if let Some(vri) = dss.get("VRI").and_then(|o| m.rdict(o)) {
+        for (_, o) in &vri.0 {
+            let Some(d) = m.rdict(o) else { continue };
+            for (key, list) in [("OCSP", &mut out.ocsp), ("CRL", &mut out.crl)] {
+                for x in read(d, key) {
+                    if !list.contains(&x) {
+                        list.push(x);
+                    }
+                }
+            }
+        }
+    }
+    out
+}
+
+/// `pdf.ltvAdd`: puts the certificates and the answers about them that the signatures' checks rest on
+/// into the document security store, so that the signatures can be checked later without a network.
+/// The new file, and how many things were added (`None` when there was nothing new).
+pub fn add_validation_data(m: &Model, data: &[u8], trusted: &[Vec<u8>], v: &Value) -> Option<(Vec<u8>, usize)> {
+    let mut next = m.clone();
+    let mut dss = security_store(m);
+    let mut vri = dss.get("VRI").and_then(|o| m.rdict(o)).cloned().unwrap_or_default();
+    let mut added = 0;
+    for (_, proof) in check_all(m, data, trusted, v) {
+        let Some(p) = proof.filter(|p| !p.evidence.is_empty()) else { continue };
+        let pick = |k: Kind| p.evidence.iter().filter(move |e| e.0 == k).map(|e| if k == Kind::Ocsp { crypto::revocation::full_response(&e.1) } else { e.1.clone() }).collect::<Vec<_>>();
+        let (ocsp, crl) = (pick(Kind::Ocsp), pick(Kind::Crl));
+        let mut entry = Dict::new();
+        for (list, own, what) in [("Certs", "Cert", &p.certs), ("OCSPs", "OCSP", &ocsp), ("CRLs", "CRL", &crl)] {
+            let (refs, new) = put_streams(&mut next, &mut dss, list, what.iter());
+            added += new;
+            if !refs.is_empty() {
+                entry.set(own, Obj::Array(refs));
+            }
+        }
+        vri.set(&p.key, entry);
+    }
+    if added == 0 {
+        return None;
+    }
+    dss.set("VRI", vri);
+    set_security_store(&mut next, dss);
+    Some((next.write_update(data, m), added))
+}
+
+/// Whether everything after byte `end` only adds to the document security store (certificates and
+/// answers about them, added so the signature can be checked later): that is no change of the document.
+fn only_validation_data(data: &[u8], end: usize) -> bool {
+    let read = |d: &[u8]| hayro::hayro_syntax::Pdf::new(d.to_vec()).ok().and_then(|p| crate::load::load(&p).ok());
+    let (Some(mut old), Some(mut new)) = (read(&data[..end]), read(data)) else { return false };
+    if old.root != new.root || old.pages != new.pages {
+        return false;
+    }
+    let mut store = Vec::new();
+    if let Some(d) = new.catalog().and_then(|c| c.get("DSS")) {
+        crate::obj::collect_refs(d, &mut store);
+    }
+    let mut k = 0;
+    while k < store.len() {
+        if let Some(o) = new.objs.get(&store[k]) {
+            let mut more = Vec::new();
+            crate::obj::collect_refs(o, &mut more);
+            more.retain(|r| !store.contains(r));
+            store.extend(more);
+        }
+        k += 1;
+    }
+    for m in [&mut old, &mut new] {
+        let root = m.root;
+        for p in m.pages.clone() {
+            if let Some(d) = m.dict_mut(p) {
+                d.remove("Parent");
+            }
+        }
+        if let Some(c) = m.dict_mut(root) {
+            c.remove("DSS");
+            c.remove("Pages");
+        }
+    }
+    // Page tree nodes are written anew with every update; the pages themselves were compared above.
+    let node = |o: &Obj| matches!(o, Obj::Dict(d) if d.is_type("Type", "Pages"));
+    new.objs.iter().all(|(id, o)| store.contains(id) || old.objs.get(id) == Some(o) || node(o))
 }
 
 /// Certificates in the document security store.
@@ -340,9 +485,26 @@ fn dss_certs(m: &Model) -> Vec<Vec<u8>> {
 }
 
 /// Signatures of the document, checked against `data` (the file as it is now). `trusted` are the
-/// user's trusted certificates (DER); the system's roots count too.
-pub fn verify(m: &Model, data: &[u8], trusted: &[Vec<u8>]) -> Vec<Value> {
+/// user's trusted certificates (DER); the system's roots count too. `v` has `time` (now) and `network`
+/// (the caller fetches what `revocation.needs` names).
+pub fn verify(m: &Model, data: &[u8], trusted: &[Vec<u8>], v: &Value) -> Vec<Value> {
+    check_all(m, data, trusted, v).into_iter().map(|c| c.0).collect()
+}
+
+/// What proves a signature good: kept in the document for later.
+struct Proof {
+    /// Name of the signature's entry in the store (SHA-1 of its value, upper-case hex).
+    key: String,
+    certs: Vec<Vec<u8>>,
+    evidence: Vec<(Kind, Vec<u8>)>,
+}
+
+fn check_all(m: &Model, data: &[u8], trusted: &[Vec<u8>], v: &Value) -> Vec<(Value, Option<Proof>)> {
     let dss = dss_certs(m);
+    let stored = store_evidence(m);
+    let fetched = crate::revoke::fetched_issuers();
+    let seed = b64_arg(v, "seed").unwrap_or_default();
+    let cx = crate::revoke::Context { now: now(v), network: v.get("network").and_then(|x| x.as_bool()).unwrap_or(false), seed: &seed };
     let mut anchors: Vec<(Vec<u8>, &'static str)> = trusted.iter().map(|c| (c.clone(), "list")).collect();
     anchors.extend(crate::host::system_roots().iter().map(|c| (c.clone(), "system")));
     let pages = forms::widget_pages(m);
@@ -376,14 +538,15 @@ pub fn verify(m: &Model, data: &[u8], trusted: &[Vec<u8>]) -> Vec<Value> {
             j["digestOk"] = json!(false);
             j["signatureOk"] = json!(false);
             j["error"] = json!("bad byte range");
-            out.push(j);
+            out.push((j, None));
             continue;
         }
         let gap = &data[br[1]..br[2]];
         let gap_ok = gap.first() == Some(&b'<') && gap.last() == Some(&b'>');
         let parts = [&data[..br[1]], &data[br[2]..br[2] + br[3]]];
         let check = crypto::cms_verify(&contents, &parts);
-        let covers = br[2] + br[3] == data.len() || data[br[2] + br[3]..].iter().all(|c| c.is_ascii_whitespace() || *c == 0);
+        let whole = br[2] + br[3] == data.len() || data[br[2] + br[3]..].iter().all(|c| c.is_ascii_whitespace() || *c == 0);
+        let covers = whole || only_validation_data(data, br[2] + br[3]);
         let valid = check.digest_ok && check.signature_ok && gap_ok;
         let at_time = check.signing_time.clone().unwrap_or_else(|| j["signingTime"].as_str().unwrap_or("").to_string());
         let cert_ok = check.signer.as_ref().map(|s| {
@@ -406,27 +569,58 @@ pub fn verify(m: &Model, data: &[u8], trusted: &[Vec<u8>]) -> Vec<Value> {
         // A time stamp, then the path to a trusted certificate (at the stamped time when there is one).
         let ts = check.timestamp_token.as_ref().map(|t| crypto::ts_check(t, &check.signature_value));
         let at = ts.as_ref().filter(|t| t.valid).and_then(|t| t.unix).or_else(|| parse_iso(j["signingTime"].as_str().unwrap_or("")));
+        let mut proof = None;
+        j["timestamp"] = json!(ts);
         if let Some(signer) = &check.signer_der {
             let mut pool = check.certs.clone();
             pool.extend(dss.iter().cloned());
             if let Some(t) = &ts {
                 pool.extend(t.certs.iter().cloned());
             }
+            pool.extend(fetched.iter().cloned());
             let chain = crypto::check_chain(signer, &pool, &anchors, at);
-            j["trusted"] = json!(chain.trusted && valid);
+            let quiet = crate::revoke::Context { network: cx.network && valid, ..cx };
+            let stored = || crate::revoke::pieces("document", &stored);
+            let mut evidence = Vec::new();
+            let mut certs = chain.ders.clone();
+            // The time-stamp authority first: a stamp by a revoked or unknown one proves no time.
+            let mut proven = None;
+            if let Some((t, tsa)) = ts.as_ref().filter(|t| t.valid).and_then(|t| Some((t, t.signer.as_ref()?))) {
+                let tc = crypto::check_chain(tsa, &pool, &anchors, t.unix);
+                let mut local = crate::revoke::pieces("signature", &t.revocation);
+                local.extend(stored());
+                let st = crate::revoke::path(&tc, &local, None, &quiet, ["timestamp", "timestampIssuer"]);
+                if tc.trusted && st.status != "revoked" {
+                    proven = t.unix;
+                }
+                j["timestamp"]["trusted"] = json!(tc.trusted && st.status != "revoked");
+                j["timestamp"]["trustProblem"] = json!(tc.problem);
+                j["timestamp"]["revocation"] = st.json();
+                evidence.extend(st.evidence);
+                certs.extend(tc.ders);
+            }
+            let mut local = crate::revoke::pieces("signature", &check.revocation);
+            local.extend(stored());
+            let st = crate::revoke::path(&chain, &local, proven, &quiet, ["signer", "issuer"]);
+            let revoked = st.status == "revoked";
+            j["revocation"] = st.json();
+            j["trusted"] = json!(chain.trusted && valid && !revoked);
             j["trustSource"] = json!(chain.source);
-            j["trustProblem"] = json!(chain.problem);
+            j["trustProblem"] = json!(if revoked { Some("a certificate has been revoked".to_string()) } else { chain.problem.clone() });
+            evidence.extend(st.evidence);
+            if valid && chain.trusted {
+                proof = Some(Proof { key: crypto::sha1(&contents).iter().map(|b| format!("{b:02X}")).collect(), certs, evidence });
+            }
             j["path"] = json!(chain.path);
             j["signerCert"] = json!(b64().encode(signer));
             j["ltv"] = json!(dss.iter().any(|c| c == signer));
         }
-        j["timestamp"] = json!(ts);
         if let Some(e) = check.error {
             j["error"] = json!(e);
         } else if !gap_ok {
             j["error"] = json!("the signed ranges do not surround the signature");
         }
-        out.push(j);
+        out.push((j, proof));
     }
     out
 }

@@ -705,7 +705,7 @@ fn text_box(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Option<Block>> {
                     format!("#{v:02x}{v:02x}{v:02x}")
                 }
             };
-            row.cells.push(Cell { blocks, rowspan: rowspan as u32, colspan: colspan as u32, valign: valign.into(), shading });
+            row.cells.push(Cell { blocks, rowspan: rowspan as u32, colspan: colspan as u32, valign: valign.into(), shading, ..Default::default() });
         }
         table.rows.push(row);
     }

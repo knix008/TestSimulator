@@ -8,6 +8,8 @@
 //! the auto-filter, conditional formats, data validation, hyperlinks, tab colours and the
 //! actions a protected sheet allows, and `xls_draw` pictures, notes and chart pictures.
 
+use super::xls_cfb::{self, Stream};
+use super::xls_draw::ChartForm;
 use crate::addr::Rect;
 use crate::formula::{BinOp, CRef, Expr, RefExpr};
 use crate::model::{BorderSide, Sheet, Style, Styles};
@@ -15,7 +17,13 @@ use crate::value::{ErrKind, Value};
 use crate::workbook::Workbook;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 
+mod cf12;
+pub(crate) mod chart;
+mod chart_records;
 mod feat;
+pub(crate) mod pivot;
+
+pub(crate) use cf12::{ICON_SETS, TEXT_OPS};
 
 const XLS_ROWS: u32 = 65_536;
 const XLS_COLS: u32 = 256;
@@ -84,152 +92,6 @@ fn short_string(v: &mut Vec<u8>, s: &str) {
     w8(v, units.len() as u8);
     w8(v, f);
     v.extend_from_slice(&b);
-}
-
-// ───────────────────────── compound file
-
-const FREESECT: u32 = 0xFFFF_FFFF;
-const ENDOFCHAIN: u32 = 0xFFFF_FFFE;
-const FATSECT: u32 = 0xFFFF_FFFD;
-const DIFSECT: u32 = 0xFFFF_FFFC;
-const SECTOR: usize = 512;
-const MINI: usize = 64;
-const CUTOFF: usize = 4096;
-
-/// FAT and DIFAT sector counts for `content` sectors of data.
-fn fat_sizes(content: usize) -> (usize, usize) {
-    let mut fat: usize = 1;
-    loop {
-        let difat = if fat > 109 { (fat - 109).div_ceil(127) } else { 0 };
-        if fat * 128 >= content + fat + difat {
-            return (fat, difat);
-        }
-        fat += 1;
-    }
-}
-
-fn dir_entry(out: &mut Vec<u8>, name: &str, kind: u8, child: u32, start: u32, size: u32) {
-    let mut e = vec![0u8; 128];
-    if !name.is_empty() {
-        let units = utf16(name);
-        for (i, u) in units.iter().enumerate() {
-            e[i * 2..i * 2 + 2].copy_from_slice(&u.to_le_bytes());
-        }
-        e[0x40..0x42].copy_from_slice(&(((units.len() + 1) * 2) as u16).to_le_bytes());
-        e[0x42] = kind;
-        e[0x43] = 1; // black
-    }
-    e[0x44..0x48].copy_from_slice(&FREESECT.to_le_bytes());
-    e[0x48..0x4C].copy_from_slice(&FREESECT.to_le_bytes());
-    e[0x4C..0x50].copy_from_slice(&child.to_le_bytes());
-    if !name.is_empty() {
-        e[0x74..0x78].copy_from_slice(&start.to_le_bytes());
-        e[0x78..0x7C].copy_from_slice(&size.to_le_bytes());
-    }
-    out.extend_from_slice(&e);
-}
-
-/// A compound file holding one stream, "Workbook".
-pub(crate) fn compound_file(stream: &[u8]) -> Vec<u8> {
-    let big = stream.len() >= CUTOFF;
-    let mut fat: Vec<u32> = Vec::new();
-    let mut body: Vec<u8> = Vec::new();
-    let chain = |fat: &mut Vec<u32>, n: usize| -> u32 {
-        let start = fat.len() as u32;
-        for i in 0..n {
-            fat.push(if i + 1 == n { ENDOFCHAIN } else { start + i as u32 + 1 });
-        }
-        if n == 0 {
-            ENDOFCHAIN
-        } else {
-            start
-        }
-    };
-    let pad = |v: &mut Vec<u8>, to: usize| {
-        let n = v.len().div_ceil(to) * to;
-        v.resize(n, 0);
-    };
-    // Data sectors.
-    let (root_start, root_size, wb_start, minifat_start, minifat_count);
-    if big {
-        let n = stream.len().div_ceil(SECTOR);
-        wb_start = chain(&mut fat, n);
-        body.extend_from_slice(stream);
-        pad(&mut body, SECTOR);
-        root_start = ENDOFCHAIN;
-        root_size = 0;
-        minifat_start = ENDOFCHAIN;
-        minifat_count = 0;
-    } else {
-        let minis = stream.len().div_ceil(MINI).max(1);
-        let mut ministream = stream.to_vec();
-        ministream.resize(minis * MINI, 0);
-        let n = ministream.len().div_ceil(SECTOR);
-        root_start = chain(&mut fat, n);
-        root_size = ministream.len() as u32;
-        body.extend_from_slice(&ministream);
-        pad(&mut body, SECTOR);
-        wb_start = 0;
-        let mut minifat: Vec<u8> = Vec::new();
-        for i in 0..minis {
-            w32(&mut minifat, if i + 1 == minis { ENDOFCHAIN } else { i as u32 + 1 });
-        }
-        let pad_to = minifat.len().div_ceil(SECTOR) * SECTOR;
-        while minifat.len() < pad_to {
-            w32(&mut minifat, FREESECT);
-        }
-        minifat_count = minifat.len() / SECTOR;
-        minifat_start = chain(&mut fat, minifat_count);
-        body.extend_from_slice(&minifat);
-    }
-    // Directory: the root and the stream (one sector of four entries).
-    let dir_start = chain(&mut fat, 1);
-    dir_entry(&mut body, "Root Entry", 5, 1, root_start, root_size);
-    dir_entry(&mut body, "Workbook", 2, FREESECT, wb_start, stream.len() as u32);
-    dir_entry(&mut body, "", 0, FREESECT, 0, 0);
-    dir_entry(&mut body, "", 0, FREESECT, 0, 0);
-    // Allocation tables.
-    let (nfat, ndifat) = fat_sizes(fat.len());
-    let fat_first = fat.len() as u32;
-    fat.extend(std::iter::repeat_n(FATSECT, nfat));
-    let difat_first = fat.len() as u32;
-    fat.extend(std::iter::repeat_n(DIFSECT, ndifat));
-    fat.resize(nfat * 128, FREESECT);
-    for x in &fat {
-        w32(&mut body, *x);
-    }
-    let fat_secs: Vec<u32> = (0..nfat as u32).map(|i| fat_first + i).collect();
-    for d in 0..ndifat {
-        let part: Vec<u32> = fat_secs.iter().skip(109 + d * 127).take(127).copied().collect();
-        for i in 0..127 {
-            w32(&mut body, part.get(i).copied().unwrap_or(FREESECT));
-        }
-        w32(&mut body, if d + 1 == ndifat { ENDOFCHAIN } else { difat_first + d as u32 + 1 });
-    }
-    // Header.
-    let mut h = Vec::with_capacity(SECTOR);
-    h.extend_from_slice(&[0xD0, 0xCF, 0x11, 0xE0, 0xA1, 0xB1, 0x1A, 0xE1]);
-    h.extend_from_slice(&[0; 16]);
-    w16(&mut h, 0x003E);
-    w16(&mut h, 0x0003);
-    w16(&mut h, 0xFFFE);
-    w16(&mut h, 9);
-    w16(&mut h, 6);
-    h.extend_from_slice(&[0; 6]);
-    w32(&mut h, 0);
-    w32(&mut h, nfat as u32);
-    w32(&mut h, dir_start);
-    w32(&mut h, 0);
-    w32(&mut h, CUTOFF as u32);
-    w32(&mut h, minifat_start);
-    w32(&mut h, minifat_count as u32);
-    w32(&mut h, if ndifat > 0 { difat_first } else { ENDOFCHAIN });
-    w32(&mut h, ndifat as u32);
-    for i in 0..109 {
-        w32(&mut h, fat_secs.get(i).copied().unwrap_or(FREESECT));
-    }
-    h.extend_from_slice(&body);
-    h
 }
 
 // ───────────────────────── colours
@@ -344,6 +206,19 @@ fn builtin_id(code: &str) -> Option<u16> {
     (0..=49u32).find(|&i| crate::io::xlsx::builtin_format(i) == Some(code)).map(|i| i as u16)
 }
 
+/// The index of a number format: a built-in one, one already listed, or a new one.
+fn format_index(formats: &mut Vec<(u16, String)>, code: &str) -> u16 {
+    if let Some(id) = builtin_id(code) {
+        return id;
+    }
+    if let Some((id, _)) = formats.iter().find(|(_, c)| c == code) {
+        return *id;
+    }
+    let id = 164 + formats.len() as u16;
+    formats.push((id, code.to_string()));
+    id
+}
+
 fn style_tables(styles: &Styles, pal: &mut Palette) -> StyleTables {
     let default_font = Font {
         name: DEFAULT_FONT.into(),
@@ -382,17 +257,7 @@ fn style_tables(styles: &Styles, pal: &mut Palette) -> StyleTables {
         // Font index 4 does not exist in the format: records from the fifth on count from 5.
         let font = if fi == 0 { 0 } else { fi as u16 + 4 };
         let code = st.num_fmt.clone().unwrap_or_else(|| "General".into());
-        let fmt = match builtin_id(&code) {
-            Some(id) => id,
-            None => match t.formats.iter().find(|(_, c)| *c == code) {
-                Some((id, _)) => *id,
-                None => {
-                    let id = 164 + t.formats.len() as u16;
-                    t.formats.push((id, code));
-                    id
-                }
-            },
-        };
+        let fmt = format_index(&mut t.formats, &code);
         let halign = match st.h_align.as_deref() {
             Some("left") => 1,
             Some("center") => 2,
@@ -873,7 +738,9 @@ fn hash_of(p: &crate::model::Password) -> u16 {
 struct SheetCtx<'a> {
     doc: &'a crate::model::Doc,
     si: usize,
-    charts: &'a [super::xls_draw::ChartPicture],
+    plan: &'a super::xls_draw::Plan,
+    caches: &'a pivot::Caches,
+    ko: bool,
     names: &'a [String],
     defined: &'a [String],
     xf_count: usize,
@@ -1040,9 +907,10 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs, p
         i = j;
     }
     // Pictures, notes and charts, then the notes' NOTE records.
-    let objects = super::xls_draw::sheet_objects(cx.doc, cx.si, cx.charts);
+    let objects = super::xls_draw::sheet_objects(cx.doc, cx.si, cx.plan);
     out.extend_from_slice(&objects.drawing);
     out.extend_from_slice(&objects.notes);
+    cx.caches.views(&mut out, cx.doc, cx.si, cx.ko);
     // Window.
     let mut grbit: u16 = 0x0004 | 0x0010 | 0x0020 | 0x0080;
     if sheet.gridlines {
@@ -1094,7 +962,7 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs, p
         rec(&mut out, 0x00E5, &d);
     }
     let fx = feat::Fx { names: cx.names, defined: cx.defined };
-    feat::conditional(&mut out, sheet, &fx, ext, pal);
+    cf12::conditional(&mut out, sheet, &fx, ext, pal);
     feat::links(&mut out, sheet);
     feat::validation(&mut out, sheet, &fx, ext);
     feat::tab_color(&mut out, cx.tab_color);
@@ -1186,31 +1054,88 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     write_with(wb, &[])
 }
 
-/// Writes the workbook; `charts` holds pictures of charts made by the page, written in the charts' place.
+/// Writes the workbook; `charts` holds pictures of charts made by the page, used for the kinds the format lacks.
+///
+/// The compound file holds the workbook stream, the pivot caches, the document properties and, when the workbook
+/// has parts the format cannot say, a stream of our own with those parts (see `xls_extras`).
 pub fn write_with(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Result<Vec<u8>, String> {
-    if wb.doc.sheets.iter().any(|s| !s.tables.is_empty()) {
-        // Tables become plain ranges with their look and an auto-filter.
+    let threads = super::ods_extras::with_thread_notes(wb);
+    let book = if threads.is_some() || wb.doc.sheets.iter().any(|s| !s.tables.is_empty()) {
+        // Tables become plain ranges with their look and an auto-filter, threaded comments also notes.
         let mut flat = Workbook::from_doc(wb.doc.clone(), wb.styles.clone(), &wb.lang);
+        if let Some(sheets) = threads {
+            flat.doc.sheets = sheets;
+        }
         crate::tables::flatten_for_export(&mut flat);
-        return write_with(&flat, charts);
+        biff(&flat, charts)?
+    } else {
+        biff(wb, charts)?
+    };
+    let mut streams = vec![Stream::root("Workbook", &book.stream)];
+    let caches = book.caches.streams();
+    streams.extend(caches.iter().map(|(name, data)| Stream { storage: Some(pivot::STORAGE), name: name.clone(), data }));
+    let props = super::xls_props::write(&wb.doc.props);
+    streams.extend(props.iter().map(|(name, data)| Stream::root(name, data)));
+    let own = super::xls_extras::make(wb, &xls_cfb::write(&streams))?;
+    if let Some(own) = &own {
+        streams.push(Stream::root(super::xls_extras::STREAM, own));
     }
+    Ok(xls_cfb::write(&streams))
+}
+
+/// The workbook stream and the sources of its pivot tables.
+struct Book {
+    stream: Vec<u8>,
+    caches: pivot::Caches,
+}
+
+/// How each chart of each sheet is written: as a chart, or as a picture where the format has no such chart.
+fn chart_forms<'a>(wb: &Workbook, charts: &'a [super::xls_draw::ChartPicture], tables: &mut StyleTables, ext: &mut Externs, pal: &mut Palette) -> Vec<Vec<ChartForm<'a>>> {
+    let mut fonts = None;
+    let mut out = Vec::new();
+    for (si, sheet) in wb.doc.sheets.iter().enumerate() {
+        let mut forms = Vec::new();
+        for c in &sheet.charts {
+            let picture = charts.iter().find(|(s, id, _)| *s == si && *id == c.id).map(|x| x.2.as_str());
+            if let (false, Some(p)) = (chart::has_form(&c.kind), picture) {
+                forms.push(ChartForm::Picture(p));
+                continue;
+            }
+            let fonts = *fonts.get_or_insert_with(|| chart::Fonts::add(tables));
+            let mut cx = chart::ChartCx { sheet, si, styles: &wb.styles, fonts, formats: &mut tables.formats, ext, pal };
+            forms.push(match (chart::substream(c, &mut cx), picture) {
+                (Some(s), _) => ChartForm::Records(s),
+                (None, Some(p)) => ChartForm::Picture(p),
+                (None, None) => ChartForm::Nothing,
+            });
+        }
+        out.push(forms);
+    }
+    out
+}
+
+fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Result<Book, String> {
     let doc = &wb.doc;
     if doc.sheets.is_empty() {
         return Err("no sheets".into());
     }
     let mut pal = Palette::new();
-    let tables = style_tables(&wb.styles, &mut pal);
+    let mut tables = style_tables(&wb.styles, &mut pal);
     let names: Vec<String> = doc.sheets.iter().map(|s| s.name.chars().take(31).collect()).collect();
     let mut sst = Sst::default();
     let mut ext = Externs::default();
     let defined: Vec<String> = doc.names.iter().map(|n| n.name.clone()).collect();
     let tab_colors: Vec<Option<u16>> = doc.sheets.iter().map(|s| s.color.as_deref().and_then(|c| pal.index(c))).collect();
+    let forms = chart_forms(wb, charts, &mut tables, &mut ext, &mut pal);
+    let plan = super::xls_draw::plan(doc, &forms);
+    let caches = pivot::caches(doc, &wb.styles);
+    let ko = wb.lang == "ko";
     let sheet_streams: Vec<Vec<u8>> = doc
         .sheets
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            let cx = SheetCtx { doc, si: i, charts, names: &names, defined: &defined, xf_count: tables.xfs.len(), active: i == doc.active, tab_color: tab_colors[i] };
+            let cx = SheetCtx { doc, si: i, plan: &plan, caches: &caches, ko, names: &names, defined: &defined, xf_count: tables.xfs.len(), active: i == doc.active, tab_color: tab_colors[i] };
             write_sheet(s, &cx, &mut sst, &mut ext, &mut pal)
         })
         .collect();
@@ -1303,6 +1228,7 @@ pub fn write_with(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Re
         }
         rec(&mut g, 0x0092, &d);
     }
+    caches.globals(&mut g, &names);
     u16_rec(&mut g, 0x0160, 1); // USESELFS
     let mut patches = Vec::new();
     for (i, s) in doc.sheets.iter().enumerate() {
@@ -1335,7 +1261,7 @@ pub fn write_with(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Re
         rec(&mut g, 0x0017, &d); // EXTERNSHEET
     }
     g.extend_from_slice(&name_recs);
-    g.extend_from_slice(&super::xls_draw::globals(doc, charts));
+    g.extend_from_slice(&super::xls_draw::globals(&plan));
     sst.write(&mut g);
     rec(&mut g, 0x000A, &[]);
     // Sheet offsets.
@@ -1347,7 +1273,7 @@ pub fn write_with(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Re
     for s in sheet_streams {
         g.extend_from_slice(&s);
     }
-    Ok(compound_file(&g))
+    Ok(Book { stream: g, caches })
 }
 
 #[cfg(test)]
@@ -1474,60 +1400,6 @@ mod tests {
             assert_eq!(full.doc.sheets[0].value(1, 0), &Value::Str(long_wide));
             assert_eq!(full.doc.sheets[0].value(1000, 1), &Value::Str("item 998 항목".into()));
         }
-    }
-
-    #[test]
-    fn fat_and_difat_sizes() {
-        assert_eq!(fat_sizes(1), (1, 0));
-        assert_eq!(fat_sizes(127), (1, 0));
-        assert_eq!(fat_sizes(128), (2, 0));
-        // 109 FAT sectors are the most the header lists.
-        let (f, d) = fat_sizes(109 * 128 - 109);
-        assert_eq!((f, d), (109, 0));
-        let (f, d) = fat_sizes(109 * 128);
-        assert!(f > 109 && d == 1);
-        for n in [1usize, 500, 13_952, 20_000, 40_000] {
-            let (f, d) = fat_sizes(n);
-            assert!(f * 128 >= n + f + d);
-            assert!(d == 0 || (f - 109).div_ceil(127) == d);
-        }
-    }
-
-    /// A stream big enough to need DIFAT sectors reads back whole.
-    #[test]
-    fn big_stream_uses_difat() {
-        let stream: Vec<u8> = (0..(130 * 128 * 512)).map(|i: usize| (i % 251) as u8).collect();
-        let file = compound_file(&stream);
-        let u32_at = |i: usize| u32::from_le_bytes(file[i..i + 4].try_into().unwrap());
-        assert!(u32_at(0x48) >= 1, "DIFAT sectors");
-        let sector = |n: u32| &file[(n as usize + 1) * 512..(n as usize + 2) * 512];
-        let mut fat_secs: Vec<u32> = (0..109).map(|i| u32_at(0x4C + i * 4)).filter(|&s| s < 0xFFFF_FFFA).collect();
-        let mut difat = u32_at(0x44);
-        while difat < 0xFFFF_FFFA {
-            let s = sector(difat);
-            for i in 0..127 {
-                let v = u32::from_le_bytes(s[i * 4..i * 4 + 4].try_into().unwrap());
-                if v < 0xFFFF_FFFA {
-                    fat_secs.push(v);
-                }
-            }
-            difat = u32::from_le_bytes(s[508..512].try_into().unwrap());
-        }
-        assert_eq!(fat_secs.len(), u32_at(0x2C) as usize);
-        let fat: Vec<u32> = fat_secs.iter().flat_map(|&s| sector(s).chunks_exact(4).map(|c| u32::from_le_bytes(c.try_into().unwrap())).collect::<Vec<_>>()).collect();
-        // The directory's second entry is the stream.
-        let dir = sector(u32_at(0x30));
-        let start = u32::from_le_bytes(dir[128 + 0x74..128 + 0x78].try_into().unwrap());
-        let size = u32::from_le_bytes(dir[128 + 0x78..128 + 0x7C].try_into().unwrap()) as usize;
-        assert_eq!(size, stream.len());
-        let mut out = Vec::new();
-        let mut s = start;
-        while s < 0xFFFF_FFFA {
-            out.extend_from_slice(sector(s));
-            s = fat[s as usize];
-        }
-        out.truncate(size);
-        assert!(out == stream);
     }
 
     #[test]

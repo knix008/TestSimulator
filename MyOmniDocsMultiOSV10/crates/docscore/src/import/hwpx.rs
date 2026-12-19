@@ -24,6 +24,8 @@ struct Ctx<'m> {
     headers: Vec<(bool, String, Vec<Block>)>,
     page: Option<PageSetup>,
     columns: Option<(u8, f32)>,
+    /// The ids of the content controls read so far.
+    controls: Vec<String>,
 }
 
 pub fn read(bytes: &[u8]) -> util::Result<Document> {
@@ -71,7 +73,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     }
 
     let mapper = Mapper::new(&header);
-    let mut ctx = Ctx { zip, mapper: &mapper, items, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: None, columns: None };
+    let mut ctx = Ctx { zip, mapper: &mapper, items, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: None, columns: None, controls: Vec::new() };
     for (index, path) in spine.iter().enumerate() {
         let Some(text) = ctx.zip.text(path) else { continue };
         let xml = util::parse_xml(&text)?;
@@ -185,7 +187,14 @@ fn read_header(root: Node) -> Header {
         let id: usize = num(fill, "id");
         let borders = ["leftBorder", "rightBorder", "topBorder", "bottomBorder"].iter().any(|name| child(fill, name).is_some_and(|b| attr(b, "type").is_some_and(|t| t != "NONE")));
         let brush = descendant(fill, "winBrush");
-        h.fills.insert(id, Fill { borders, color: color(brush.and_then(|b| attr(b, "faceColor"))) });
+        let sides = ["topBorder", "rightBorder", "bottomBorder", "leftBorder"]
+            .iter()
+            .map(|name| match child(fill, name).filter(|b| attr(*b, "type").is_some_and(|t| t != "NONE")) {
+                None => "none".to_string(),
+                Some(b) => crate::cellborders::line(attr(b, "width").and_then(util::parse_length).unwrap_or(0.34), crate::hwpfields::line_of_name(attr(b, "type").unwrap_or("")), attr(b, "color").unwrap_or("")),
+            })
+            .collect();
+        h.fills.insert(id, Fill { borders, sides, color: color(brush.and_then(|b| attr(b, "faceColor"))) });
     }
     for pr in root.descendants().filter(|n| n.tag_name().name() == "charPr") {
         let id: usize = num(pr, "id");
@@ -237,6 +246,11 @@ fn char_pr(pr: Node) -> CharShape {
     c.strike = child(pr, "strikeout").is_some_and(|s| attr(s, "shape").is_some_and(|v| v != "NONE" && v != "3D"));
     c.sup = child(pr, "supscript").is_some() || child(pr, "superscript").is_some();
     c.sub = child(pr, "subscript").is_some();
+    c.outline = child(pr, "outline").is_some_and(|o| attr(o, "type").is_some_and(|t| t != "NONE"));
+    c.shadow = child(pr, "shadow").filter(|s| attr(*s, "type").is_some_and(|t| t != "NONE")).map(|s| {
+        let rgb = color(attr(s, "color"));
+        (if rgb.is_empty() { "#b2b2b2".to_string() } else { rgb }, num(s, "offsetX"), num(s, "offsetY"))
+    });
     c
 }
 
@@ -337,6 +351,10 @@ fn read_paragraph(ctx: &mut Ctx, p: Node) -> Vec<Block> {
                 "secPr" => section(ctx, node),
                 "ctrl" => {
                     for c in node.children().filter(|n| n.is_element()) {
+                        if c.tag_name().name() == "fieldEnd" && out.field.is_some() {
+                            let marks = ctx.mapper.marks(shape, &style_id, "");
+                            out.end_field(&mut ctx.controls, &marks);
+                        }
                         control(ctx, c, &mut out, &mut link);
                     }
                 }
@@ -345,6 +363,20 @@ fn read_paragraph(ctx: &mut Ctx, p: Node) -> Vec<Block> {
                     out.block(Block::Table(table));
                 }
                 "pic" => picture(ctx, node, &mut out),
+                "dutmal" => {
+                    let part = |name: &str| child(node, name).map(|n| n.descendants().filter_map(|t| if t.is_text() { t.text() } else { None }).collect::<String>()).unwrap_or_default();
+                    let word = part("mainText");
+                    let mut marks = ctx.mapper.marks(shape, &style_id, &word);
+                    marks.ruby = part("subText");
+                    marks.ruby_under = attr(node, "posType") == Some("BOTTOM");
+                    out.text(&word, &marks);
+                }
+                "compose" => {
+                    let letters = attr(node, "composeText").unwrap_or("").to_string();
+                    let marks = ctx.mapper.marks(shape, &style_id, &letters);
+                    let marks = crate::hwpfields::overlapped(crate::hwpfields::circle_of_name(attr(node, "circleType").unwrap_or("")), attr(node, "composeType") == Some("SPREAD"), &letters, marks);
+                    out.text(&letters, &marks);
+                }
                 "container" => {
                     for pic in node.descendants().filter(|n| n.tag_name().name() == "pic") {
                         picture(ctx, pic, &mut out);
@@ -408,6 +440,9 @@ fn section(ctx: &mut Ctx, sec: Node) {
         let landscape = attr(page, "landscape") == Some("NARROWLY");
         let gutter = if attr(page, "gutterType") == Some("TOP_BOTTOM") { 0 } else { m("gutter") };
         ctx.page = Some(hwpdoc::page_setup(num(page, "width"), num(page, "height"), m("left"), m("right"), m("top"), m("bottom"), m("header"), m("footer"), gutter, landscape));
+        if let Some(page) = &mut ctx.page {
+            page.vertical = attr(sec, "textDirection").is_some_and(|d| d.starts_with("VERTICAL"));
+        }
     }
 }
 
@@ -450,6 +485,15 @@ fn control(ctx: &mut Ctx, c: Node, out: &mut ParaOut, link: &mut String) {
             }
         }
         "fieldBegin" => {
+            if matches!(attr(c, "type"), Some("CLICK_HERE" | "CLICKHERE")) {
+                let param = |name: &str| c.descendants().find(|n| n.tag_name().name() == "stringParam" && attr(*n, "name") == Some(name)).and_then(|n| n.text()).unwrap_or("").to_string();
+                let mut control = crate::hwpfields::read_click(&param("Command"), attr(c, "name").unwrap_or(""));
+                if control.prompt.is_empty() {
+                    control.prompt = param("Direction").trim().to_string();
+                }
+                control.lock_edit = attr(c, "editable") == Some("0");
+                out.field = Some((control, out.inlines.len()));
+            }
             if attr(c, "type") == Some("HYPERLINK") {
                 let param = |name: &str| c.descendants().find(|n| n.tag_name().name() == "stringParam" && attr(*n, "name") == Some(name)).and_then(|n| n.text()).map(str::to_string);
                 *link = param("Path").filter(|p| !p.is_empty()).or_else(|| param("Command").map(|c| super::hwp::hyperlink_target(&c))).unwrap_or_default();
@@ -479,6 +523,7 @@ fn table(ctx: &mut Ctx, tbl: Node) -> Table {
                 colspan: span.map(|s| num::<u32>(s, "colSpan")).unwrap_or(1).max(1),
                 width: child(tc, "cellSz").map(|s| num(s, "width")).unwrap_or(0),
                 shading: ctx.mapper.fill_color(fill),
+                borders: ctx.mapper.sides(fill),
                 valign: match valign {
                     "CENTER" => "middle".into(),
                     "BOTTOM" => "bottom".into(),

@@ -685,6 +685,12 @@ export function sheetKind(app) {
   const SUBTOTAL_FUNCS = ['sum', 'count', 'average', 'max', 'min', 'product', 'countNums', 'stdev', 'var'];
   const fieldsOf = (source) => app.core('sheet.pivotFields', { id: ed().id, sheet: S(), source });
 
+  /** The edited pivot table; fields that only a slicer filters keep their filter unless they became report filters. */
+  const withSlicerFilters = (old, next) => {
+    const slicerFields = (old.slicerFields ?? []).filter((f) => !next.filters.some((x) => x.field === f));
+    return { ...old, ...next, range: null, slicerFields, filters: [...next.filters, ...(old.filters ?? []).filter((x) => slicerFields.includes(x.field))] };
+  };
+
   async function pivotDialog(existing = null) {
     const e = ed();
     let range = e.range;
@@ -694,7 +700,7 @@ export function sheetKind(app) {
     if (existing) {
       for (const f of existing.rows ?? []) roles[f] = 'rows';
       for (const f of existing.cols ?? []) roles[f] = 'cols';
-      for (const f of existing.filters ?? []) { if (!roles[f.field]) roles[f.field] = 'filter'; items[f.field] = f.items?.length === 1 ? f.items[0] : ''; }
+      for (const f of existing.filters ?? []) { if (!roles[f.field] && !existing.slicerFields?.includes(f.field)) roles[f.field] = 'filter'; items[f.field] = f.items?.length === 1 ? f.items[0] : ''; }
       for (const v of existing.values ?? []) { if (!roles[v.field]) roles[v.field] = 'values'; funcs[v.field] = v.func ?? 'sum'; }
     }
     let info = await fieldsOf(source).catch(() => ({ fields: [], items: [] }));
@@ -743,7 +749,7 @@ export function sheetKind(app) {
       },
     });
     if (!v) return;
-    if (existing) { await e.apply('pivotEdit', [{ op: 'pivot', sheet: S(), id: existing.id, pivot: { ...existing, ...v.pivot, range: null } }]); return; }
+    if (existing) { await e.apply('pivotEdit', [{ op: 'pivot', sheet: S(), id: existing.id, pivot: withSlicerFilters(existing, v.pivot) }]); return; }
     if (v.place === 'new') {
       const at = S() + 1;
       await e.apply('pivot', [{ op: 'addSheet', at }, { op: 'pivot', sheet: at, id: '', pivot: { ...v.pivot, r: 2, c: 0 } }]);
@@ -1204,7 +1210,7 @@ export function sheetKind(app) {
         panelState.pvFields = { source: p.source, fields: [] };
         fieldsOf(p.source).then((info) => { panelState.pvFields = { source: p.source, fields: info.fields }; app.renderPanels('right'); }).catch(() => {});
       }
-      const roleOf = (f) => (p.rows.includes(f) ? 'rows' : p.cols.includes(f) ? 'cols' : p.values.some((v) => v.field === f) ? 'values' : p.filters.some((x) => x.field === f) ? 'filter' : '');
+      const roleOf = (f) => (p.rows.includes(f) ? 'rows' : p.cols.includes(f) ? 'cols' : p.values.some((v) => v.field === f) ? 'values' : p.filters.some((x) => x.field === f) && !p.slicerFields?.includes(f) ? 'filter' : '');
       out.push(section('shPivot', `${t('sheet.pivotMenu')} · ${p.name || p.id}`, [
         row('table', t('sheet.pv.source'), `<code>${escapeHtml(p.source)}</code>`),
         ...(panelState.pvFields.fields ?? []).map((f, i) => row('tag', f, select(`pvRole:${i}`, roleOf(f), ['', 'rows', 'cols', 'values', 'filter'].map((id) => [id, t(`sheet.pv.role.${id || 'none'}`)])))),
@@ -1447,6 +1453,7 @@ export function sheetKind(app) {
         next.values = next.values.filter((x) => x.field !== f); next.filters = next.filters.filter((x) => x.field !== f);
         if (value === 'rows' || value === 'cols') next[value].push(f);
         if (value === 'values') next.values.push({ field: f, func: 'sum', name: '' });
+        if (next.slicerFields) next.slicerFields = next.slicerFields.filter((x) => x !== f);
         if (value === 'filter') next.filters.push({ field: f, items: null });
       }
       e.apply('pivotEdit', [{ op: 'pivot', sheet: S(), id: p.id, pivot: next }]);

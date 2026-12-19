@@ -1,7 +1,7 @@
 //! pptx / pptm / ppsx / potx input. Placeholder inheritance (master → layout → slide) is resolved:
 //! every element carries its final position, and every run its final font, size and colour.
 
-use super::{anim, chart, diagram};
+use super::{anim, art, chart, diagram};
 use crate::geom;
 use crate::model::*;
 use crate::util::{self, attr, attr_f, child, children, descendant, elements, Node, Rel, Result, ZipIn};
@@ -229,6 +229,7 @@ struct RunP {
     baseline: Option<f64>,
     highlight: Option<ColorSpec>,
     link: Option<String>,
+    effect: Vec<(String, ColorSpec, Vec<f64>)>,
 }
 
 impl RunP {
@@ -237,6 +238,9 @@ impl RunP {
             ($($f:ident),*) => { $( if o.$f.is_some() { self.$f = o.$f.clone(); } )* };
         }
         m!(size, bold, italic, underline, strike, color, latin, ea, caps, spacing, baseline, highlight, link);
+        if !o.effect.is_empty() {
+            self.effect = o.effect.clone();
+        }
     }
 }
 
@@ -298,6 +302,21 @@ fn run_props(node: Node) -> RunP {
             "solidFill" => r.color = color_in(c),
             "gradFill" => r.color = descendant(c, "gs").and_then(color_in),
             "noFill" => {}
+            "ln" => {
+                if let Some(spec) = child(c, "solidFill").and_then(color_in) {
+                    r.effect.push(("outline".into(), spec, vec![attr_f(c, "w").unwrap_or(9525.0) / 12700.0]));
+                }
+            }
+            "effectLst" => {
+                if let Some((sh, spec)) = child(c, "outerShdw").and_then(|s| Some((s, color_in(s)?))) {
+                    let dist = attr_f(sh, "dist").unwrap_or(0.0) / 12700.0;
+                    let dir = (attr_f(sh, "dir").unwrap_or(0.0) / 60000.0).to_radians();
+                    r.effect.push(("shadow".into(), spec, vec![dist * dir.cos(), dist * dir.sin(), attr_f(sh, "blurRad").unwrap_or(0.0) / 12700.0]));
+                }
+                if let Some((g, spec)) = child(c, "glow").and_then(|s| Some((s, color_in(s)?))) {
+                    r.effect.push(("glow".into(), spec, vec![attr_f(g, "rad").unwrap_or(0.0) / 12700.0]));
+                }
+            }
             "highlight" => r.highlight = color_in(c),
             "latin" => r.latin = attr(c, "typeface").map(String::from),
             "ea" => r.ea = attr(c, "typeface").filter(|t| !t.is_empty()).map(String::from),
@@ -631,6 +650,7 @@ impl<'a, 'd, 'i> Ctx<'a, 'd, 'i> {
             caps: p.caps.unwrap_or(false),
             spacing: p.spacing.unwrap_or(0.0),
             field: None,
+            effect: p.effect.iter().map(|(k, c, v)| format!("{k}:{}{}", self.resolve(c, None).color, v.iter().map(|n| format!(":{}", util::fmt(util::round2(*n)))).collect::<String>())).collect::<Vec<_>>().join(";"),
         }
     }
 
@@ -862,6 +882,17 @@ fn read_node(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>, out: &mut Vec
                 out.push(el);
             }
         }
+        "AlternateContent" if child(node, "Choice").is_some_and(|c| elements(c).any(|n| n.tag_name().name() == "contentPart")) => {
+            // Ink: a part with the strokes; else its picture.
+            match child(node, "Choice").and_then(|c| child(c, "contentPart")).and_then(|c| read_ink_part(ctx, c)) {
+                Some(el) => out.push(el),
+                None => {
+                    for n in child(node, "Fallback").into_iter().flat_map(elements) {
+                        read_node(ctx, n, group_fill, out);
+                    }
+                }
+            }
+        }
         "AlternateContent" => {
             // The first branch we understand.
             let branch = child(node, "Choice").filter(|c| elements(*c).any(|n| matches!(n.tag_name().name(), "sp" | "pic" | "graphicFrame" | "grpSp" | "cxnSp"))).or_else(|| child(node, "Fallback"));
@@ -914,6 +945,64 @@ fn own_ext<'a, 'i>(node: Node<'a, 'i>, name: &str) -> Option<Node<'a, 'i>> {
     let nv = elements(node).find(|n| n.tag_name().name().starts_with("nv"))?;
     let ext_lst = child(nv, "nvPr").and_then(|p| child(p, "extLst"))?;
     children(ext_lst, "ext").filter(|e| attr(*e, "uri") == Some("urn:myomnidocs:slide")).find_map(|e| child(e, name))
+}
+
+/// Our own properties of an element (see the writer's `own_data`).
+fn own_data(node: Node) -> serde_json::Value {
+    let find = || {
+        let nv = elements(node).find(|n| n.tag_name().name().starts_with("nv"))?;
+        let list = child(nv, "cNvPr").and_then(|c| child(c, "extLst"))?;
+        let data = children(list, "ext").filter(|e| attr(*e, "uri") == Some("urn:myomnidocs:slide")).find_map(|e| child(e, "data"))?;
+        serde_json::from_str(&util::all_text(data)).ok()
+    };
+    find().unwrap_or_default()
+}
+
+fn read_ink_part(ctx: &mut Ctx, node: Node) -> Option<El> {
+    let rid = util::attr_ns(node, "relationships", "id")?;
+    let target = ctx.rels.get(rid)?.target.clone();
+    let xml = ctx.zip.text(&target)?;
+    let f = xfrm_of(node)?;
+    let ink = crate::ink::from_inkml(&xml, f.w, f.h)?;
+    let (name, spid, descr, _, _) = nv_info(node, ctx);
+    Some(El { id: format!("sp{spid}"), name, alt: descr, rot: util::round2(f.rot), ink: Some(ink), ..El::new("ink", util::round2(f.x), util::round2(f.y), util::round2(f.w), util::round2(f.h)) })
+}
+
+/// The shapes a connector is glued to ("sp" + shape id; the side when the site is one of the four).
+fn conn_of(node: Node) -> Option<Conn> {
+    let c = elements(node).find(|n| n.tag_name().name() == "nvCxnSpPr").and_then(|n| child(n, "cNvCxnSpPr"))?;
+    let get = |k: &str| child(c, k).and_then(|e| Some(Glue { id: format!("sp{}", attr(e, "id")?), site: attr(e, "idx")?.parse().ok()? }));
+    let conn = Conn { start: get("stCxn"), end: get("endCxn") };
+    (conn.start.is_some() || conn.end.is_some()).then_some(conn)
+}
+
+/// Connection sites of the glued shapes as sides; ends glued to nothing come off.
+fn settle_conns(els: &mut [El]) {
+    let mut shapes: HashMap<String, String> = HashMap::new();
+    for e in els.iter() {
+        e.walk(&mut |e| {
+            shapes.insert(e.id.clone(), e.shape.clone().unwrap_or_default());
+        });
+    }
+    for e in els.iter_mut() {
+        e.walk_mut(&mut |e| {
+            let Some(c) = &mut e.conn else { return };
+            for g in [&mut c.start, &mut c.end] {
+                match g.as_ref().and_then(|g| shapes.get(&g.id)) {
+                    Some(shape) => {
+                        if let Some(g) = g {
+                            let sites = super::write::side_sites(shape);
+                            g.site = sites.iter().position(|s| *s == g.site).map_or(g.site.min(3), |i| i as u32);
+                        }
+                    }
+                    None => *g = None,
+                }
+            }
+            if c.start.is_none() && c.end.is_none() {
+                e.conn = None;
+            }
+        });
+    }
 }
 
 fn clip_mime(name: &str) -> &'static str {
@@ -1011,6 +1100,7 @@ fn read_sp(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>) -> Option<El> {
     };
     if is_line {
         el.arrow = arrow_of(ln);
+        el.conn = conn_of(node);
         if el.line.is_none() {
             el.line = Some(Line::default());
         }
@@ -1030,6 +1120,26 @@ fn read_sp(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>) -> Option<El> {
         }
     } else if ph.is_some() {
         el.text = Some(TextBody::default());
+    }
+    let own = own_data(node);
+    el.locked = own.get("locked").is_some();
+    // Decorative text: ours (with the text as it is now), or another program's warped text.
+    if let (Some(body), Some(text), None) = (child(node, "txBody"), &el.text, &el.fill) {
+        let now = text.paragraphs.iter().map(Para::plain).collect::<Vec<_>>().join("\n");
+        let art = match own.get("art") {
+            Some(a) => {
+                let mut a = a.clone();
+                a["text"] = now.into();
+                Some(a)
+            }
+            None => art::read(body, text, &|n| color_in(n).map(|c| ctx.resolve(&c, None)).map(|r| (r.color, util::round2(r.alpha)))),
+        };
+        if art.is_some() {
+            el.kind = "wordart".into();
+            el.art = art;
+            el.text = None;
+            el.shape = None;
+        }
     }
     // An equation (a formula paragraph).
     if let Some(m) = child(node, "txBody").and_then(|b| descendant(b, "oMath")) {
@@ -1077,6 +1187,18 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
     el.link = link;
     el.placeholder = ph.as_ref().and_then(|p| ph_name(&p.kind)).map(String::from);
     el.src = Some(util::data_url(&bytes, &target));
+    el.locked = own_data(node).get("locked").is_some();
+    // Adjustments.
+    if let Some(a) = child(blip, "alphaModFix").and_then(|a| attr_f(a, "amt")) {
+        el.opacity = util::round2((a / 100_000.0).clamp(0.0, 1.0));
+    }
+    if let Some(l) = child(blip, "lum") {
+        el.bright = util::round2(attr_f(l, "bright").unwrap_or(0.0) / 100_000.0);
+        el.contrast = util::round2(attr_f(l, "contrast").unwrap_or(0.0) / 100_000.0);
+    } else if let Some(bc) = descendant(blip, "brightnessContrast") {
+        el.bright = util::round2(attr_f(bc, "bright").unwrap_or(0.0) / 100_000.0);
+        el.contrast = util::round2(attr_f(bc, "contrast").unwrap_or(0.0) / 100_000.0);
+    }
     // Sound or video: the clip (the picture is its poster).
     let nv_pr = elements(node).find(|n| n.tag_name().name() == "nvPicPr").and_then(|n| child(n, "nvPr"));
     if let Some(file) = nv_pr.and_then(|p| elements(p).find(|n| matches!(n.tag_name().name(), "videoFile" | "audioFile" | "wavAudioFile" | "quickTimeFile"))) {
@@ -1091,7 +1213,15 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
             let poster = el.src.take().filter(|p| !p.ends_with("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="));
             el.kind = "media".into();
             el.src = Some(format!("data:{mime};base64,{}", util::b64_encode(&clip)));
-            el.media = Some(MediaInfo { kind: kind.into(), mime, autoplay: flag("autoplay"), looping: flag("loop"), poster });
+            let num = |k: &str| own.and_then(|o| attr_f(o, k)).unwrap_or(0.0);
+            let captions = match own {
+                Some(o) => children(o, "track").map(|t| Caption { label: attr(t, "label").unwrap_or("").into(), lang: attr(t, "lang").unwrap_or("").into(), vtt: util::all_text(t) }).collect(),
+                None => nv_pr.map(|p| caption_parts(ctx, p)).unwrap_or_default(),
+            };
+            // Cut by another program: only the start is an absolute time.
+            let st = nv_pr.and_then(|p| descendant(p, "trim")).and_then(|t| attr_f(t, "st")).unwrap_or(0.0) / 1000.0;
+            let trim_start = if own.is_some() { num("start") } else { st };
+            el.media = Some(MediaInfo { kind: kind.into(), mime, autoplay: flag("autoplay"), looping: flag("loop"), poster, trim_start, trim_end: num("end"), captions, ..Default::default() });
             return Some(el);
         }
     }
@@ -1114,6 +1244,16 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
         el.shadow = shadow_of(ctx, sp);
     }
     Some(el)
+}
+
+/// Subtitle parts of a clip (a list of tracks, each its own WebVTT part).
+fn caption_parts(ctx: &mut Ctx, nv_pr: Node) -> Vec<Caption> {
+    let tracks: Vec<(String, String, String)> = nv_pr
+        .descendants()
+        .filter(|n| n.tag_name().name() == "track")
+        .filter_map(|n| Some((attr(n, "label").unwrap_or("").to_string(), attr(n, "lang").unwrap_or("").to_string(), ctx.rels.get(util::attr_ns(n, "relationships", "embed")?)?.target.clone())))
+        .collect();
+    tracks.into_iter().filter_map(|(label, lang, part)| ctx.zip.text(&part).map(|vtt| Caption { label, lang, vtt })).collect()
 }
 
 fn read_frame(ctx: &mut Ctx, node: Node) -> Option<El> {
@@ -1396,6 +1536,12 @@ fn read_group(ctx: &mut Ctx, node: Node, outer_fill: Option<&Fill>) -> Option<El
     group.name = name;
     group.alt = descr;
     group.link = link;
+    let own = own_data(node);
+    group.locked = own.get("locked").is_some();
+    // Our ink: the strokes.
+    if let (Some(ink), Some(was)) = (own.get("ink").and_then(|v| serde_json::from_value(v.clone()).ok()), own.get("box").and_then(|b| serde_json::from_value(b.clone()).ok())) {
+        return Some(crate::ink::restore(&group, ink, was));
+    }
     Some(group)
 }
 
@@ -1523,6 +1669,52 @@ fn read_core(zip: &mut ZipIn, meta: &mut Meta) {
             "modified" => meta.modified = v,
             _ => {}
         }
+    }
+}
+
+/// Reads the shapes of a spreadsheet's drawing parts (xdr: elements; names are matched without prefixes).
+pub struct DrawingReader {
+    zip: ZipIn,
+    theme: ThemeInfo,
+    rels: HashMap<String, Rel>,
+}
+
+impl DrawingReader {
+    /// `theme_part`: the workbook's theme (xl/theme/theme1.xml), when it has one.
+    pub fn new(bytes: &[u8], theme_part: Option<&str>) -> Result<DrawingReader> {
+        let mut zip = ZipIn::open(bytes)?;
+        let theme = match theme_part.and_then(|p| zip.text(p)) {
+            Some(xml) => read_theme(&xml),
+            None => ThemeInfo { theme: crate::themes::default_theme(), ..Default::default() },
+        };
+        Ok(DrawingReader { zip, theme, rels: HashMap::new() })
+    }
+
+    /// The drawing part the next elements are from.
+    pub fn part(&mut self, path: &str) {
+        self.rels = util::relationships(&mut self.zip, path);
+    }
+
+    /// The shapes of an anchor (several only inside alternate content). Ids are "sp" + the shape's id.
+    pub fn read(&mut self, anchor: Node) -> Vec<El> {
+        let mut default_style = levels(None);
+        for l in &mut default_style {
+            l.run.size = Some(11.0);
+        }
+        let mut ctx = Ctx { theme: &self.theme, clr_map: clr_map(None), zip: &mut self.zip, rels: self.rels.clone(), master: None, layout: None, default_style, charts: 0 };
+        let mut out = Vec::new();
+        for n in elements(anchor) {
+            read_node(&mut ctx, n, None, &mut out);
+        }
+        for e in &mut out {
+            fix_group_boxes(e);
+        }
+        out
+    }
+
+    /// After every anchor of the part: connector ends as sides of shapes.
+    pub fn settle(els: &mut [El]) {
+        settle_conns(els);
     }
 }
 
@@ -1749,8 +1941,24 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
                 }
             }
         }
+        settle_conns(&mut slide.elements);
+        let mut glued = false;
+        for e in &slide.elements {
+            e.walk(&mut |e| glued |= e.conn.is_some());
+        }
+        let n = pres.slides.len() + 1;
         for e in &mut slide.elements {
-            e.walk_mut(&mut |e| e.id.clear());
+            e.walk_mut(&mut |e| {
+                if !glued {
+                    e.id.clear();
+                    return;
+                }
+                // Glued connectors name their shapes: ids that are the slide's own.
+                e.id = format!("s{n}{}", e.id);
+                for g in e.conn.iter_mut().flat_map(|c| [&mut c.start, &mut c.end]).flatten() {
+                    g.id = format!("s{n}{}", g.id);
+                }
+            });
         }
         // Comments.
         if let Some(cp) = rels.values().find(|r| r.kind == "comments" && !r.external).map(|r| r.target.clone()) {

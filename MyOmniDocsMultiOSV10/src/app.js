@@ -270,6 +270,7 @@ function edit(label, fn) {
   // A protected document (Restrict editing) takes only what its protection allows.
   if (word.api.blocks(label)) return false;
   flushTyping();
+  view().releaseParts();
   const rootEl = editorRoot();
   // A selection made with the mouse stays selected through the change (formatting moves nodes about).
   const kept = fmt.saveTextSelection(rootEl);
@@ -330,6 +331,7 @@ function makeDoc({ name, path = null, model, parts, format = null, web = false, 
     onPaste: (event, rootEl) => onPaste(event, rootEl),
     onDrop: (event) => onEditorDrop(event),
     onBeforeInput: (event, rootEl) => onBeforeInput(event, rootEl),
+    ranges: () => (doc === activeDoc() ? [lastRange] : []),
     onLink: (href) => followLink(href),
     text: (key) => t(`tip.${key}`),
     onZoom: (factor) => setZoom(state.settings.zoom * factor),

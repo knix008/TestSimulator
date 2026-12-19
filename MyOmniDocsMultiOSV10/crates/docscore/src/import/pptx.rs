@@ -1,4 +1,4 @@
-//! PowerPoint (.pptx, .ppsx, .potx): each slide becomes a page — its title as a heading,
+//! Presentations (.pptx, .ppsx, .potx): each slide becomes a page — its title as a heading,
 //! text boxes as paragraphs (bullets kept), pictures, tables and the speaker notes.
 
 use super::{merge_runs, push_text};

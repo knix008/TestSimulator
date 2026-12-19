@@ -430,7 +430,7 @@ fn package_is_well_formed() {
             assert!(names.contains(&target), "{name} → missing {target}");
         }
     }
-    for part in ["xl/comments1.xml", "xl/drawings/vmlDrawing1.vml", "xl/drawings/drawing1.xml", "xl/charts/chart1.xml", "xl/media/image1.png"] {
+    for part in ["xl/comments1.xml", "xl/drawings/vmlDrawing1.vml", "xl/drawings/drawing1.xml", "xl/charts/chart1.xml", "xl/media/images1x1.png"] {
         assert!(names.contains(&part.to_string()), "{part}");
     }
 }

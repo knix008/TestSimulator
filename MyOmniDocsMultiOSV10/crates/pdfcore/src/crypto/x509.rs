@@ -1,6 +1,7 @@
 //! X.509 certificates: self-signed creation, field extraction, signature checks.
 
 use super::der::{self, Tlv};
+use super::revocation::{source_extensions, Sources, EKU_OCSP};
 use super::{hex, oids, sha1, spki_bits, Hash, Identity, Rng};
 use rand_core::RngCore;
 use rsa::traits::PublicKeyParts;
@@ -110,7 +111,7 @@ impl<'a> Cert<'a> {
 }
 
 /// SHA-1 of the subjectPublicKey bits (method 1 of the key identifier rules).
-fn key_id(spki: &Tlv) -> Vec<u8> {
+pub(crate) fn key_id(spki: &Tlv) -> Vec<u8> {
     let mut r = spki.reader();
     let _ = r.next();
     match r.next().and_then(|b| b.bits().map(|x| x.to_vec())) {
@@ -227,8 +228,7 @@ pub fn create_self_signed(
     create_cert(cn, org, email, valid_days, now_unix, bits, rng, None, false)
 }
 
-/// A new key and certificate, signed by itself or by `issuer`; `ca` makes a certificate that may
-/// issue others.
+#[cfg(test)]
 #[allow(clippy::too_many_arguments)]
 pub fn create_cert(
     cn: &str,
@@ -240,6 +240,25 @@ pub fn create_cert(
     rng: &mut Rng,
     issuer: Option<&Identity>,
     ca: bool,
+) -> Result<Identity, String> {
+    create_cert_with(cn, org, email, valid_days, now_unix, bits, rng, issuer, ca, &Sources::default(), false)
+}
+
+/// A new key and certificate, signed by itself or by `issuer`; `ca` makes a certificate that may
+/// issue others, `ocsp_signing` that of an OCSP responder. `sources` says where its status can be asked.
+#[allow(clippy::too_many_arguments)]
+pub fn create_cert_with(
+    cn: &str,
+    org: &str,
+    email: &str,
+    valid_days: u32,
+    now_unix: i64,
+    bits: usize,
+    rng: &mut Rng,
+    issuer: Option<&Identity>,
+    ca: bool,
+    sources: &Sources,
+    ocsp_signing: bool,
 ) -> Result<Identity, String> {
     if !(1024..=8192).contains(&bits) {
         return Err("key size must be between 1024 and 8192 bits".into());
@@ -269,12 +288,17 @@ pub fn create_cert(
         // digitalSignature (bit 0) + nonRepudiation (bit 1): 6 unused bits; a CA also signs
         // certificates and revocation lists (bits 5, 6).
         extension(EXT_KEY_USAGE, true, &if ca { vec![der::BIT_STRING, 2, 1, 0xC6] } else { vec![der::BIT_STRING, 2, 6, 0xC0] }),
-        extension(EXT_EXT_KEY_USAGE, false, &der::seq(&[&der::oid(EKU_DOCUMENT_SIGNING), &der::oid(EKU_EMAIL_PROTECTION)])),
+        extension(
+            EXT_EXT_KEY_USAGE,
+            false,
+            &if ocsp_signing { der::seq(&[&der::oid(EKU_OCSP)]) } else { der::seq(&[&der::oid(EKU_DOCUMENT_SIGNING), &der::oid(EKU_EMAIL_PROTECTION)]) },
+        ),
         extension(EXT_SUBJECT_KEY_ID, false, &der::octets(&ski)),
     ];
     if !email.is_empty() {
         exts.push(extension(EXT_SUBJECT_ALT_NAME, false, &der::seq(&[&der::tlv(der::ctx_prim(1), email.as_bytes())])));
     }
+    exts.extend(source_extensions(sources, ocsp_signing));
     let ext_list = der::seq(&exts.iter().map(|v| v.as_slice()).collect::<Vec<_>>());
 
     let sig_alg = der::alg(oids::SHA256_RSA, Some(&der::null()));

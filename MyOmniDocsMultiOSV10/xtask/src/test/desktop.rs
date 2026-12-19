@@ -47,10 +47,16 @@ fn co_editing(main: &mut Page, _port: u16) -> Result<()> {
         web.goto_app(&format!("http://{address}/?join={code}&host={address}"))?;
         // The link asks to join (address and code filled in): OK.
         web.wait_for("document.querySelector('.dialog-overlay .popup[data-dialog=\"form\"] [data-field=\"code\"]')?.value", 10_000)?;
+        // Until the shared text is in, the document must not take typing (it would be lost).
+        web.eval("globalThis.__early = { open: 0, blocked: 0 }; globalThis.__watch = setInterval(() => { const a = globalThis.__myomnidocs; if (a.extras.collab.S.session?.doc?.collab) return; if (!a.view()) return; globalThis.__early[document.getElementById('doc-host')?.inert ? 'blocked' : 'open'] += 1; }, 2); return true;")?;
         web.eval("document.querySelector('.dialog-overlay .popup[data-dialog=\"form\"] [data-dialog-button=\"ok\"]').click(); return true;")?;
         // Joined: the shared copy is in place (the document is marked once the session's text is attached).
         web.wait_for("globalThis.__myomnidocs.extras.collab.S.session?.doc?.collab === true && globalThis.__myomnidocs.view()?.body.textContent.includes('Shared start')", 15_000)?;
         main.wait_for("globalThis.__myomnidocs.extras.collab.S.session?.peers.length === 2", 8_000)?;
+        let early = web.eval("clearInterval(globalThis.__watch); return { ...globalThis.__early, stuck: document.getElementById('doc-host').inert };")?;
+        if early["open"].as_u64() != Some(0) || early["stuck"].as_bool() != Some(false) {
+            bail!("the document took typing before the shared text was in, or stayed blocked: {early}");
+        }
         // The browser types: the app shows it.
         let typed = web.eval("const v = globalThis.__myomnidocs.view(); v.body.focus(); const r = document.createRange(); r.selectNodeContents(v.body.lastElementChild); r.collapse(false); getSelection().removeAllRanges(); getSelection().addRange(r); const ok = document.execCommand('insertText', false, ' from the browser'); return { ok, editable: v.body.isContentEditable, focus: document.hasFocus(), active: document.activeElement?.className ?? '', overlay: Boolean(document.querySelector('.dialog-overlay')), html: v.body.innerHTML.slice(0, 200) };")?;
         const STATE: &str = "const a = globalThis.__myomnidocs; const s = a.extras.collab.S; return { text: a.view()?.body.textContent ?? null, status: s.status, seq: s.session?.seq ?? null, doc: a.activeDoc()?.name ?? null, sessionDoc: s.session?.doc?.name ?? null };";
@@ -77,6 +83,51 @@ fn co_editing(main: &mut Page, _port: u16) -> Result<()> {
     }
     Ok(())
 }
+
+/// The same for the other editors: each side makes a change of its own, both must end with both.
+/// `make` opens the document in the app, `change` makes the change `N` (1 or 2), `read` gives what is compared.
+fn co_editing_office(main: &mut Page, kind: &str, make: &str, change: &str, read: &str) -> Result<()> {
+    main.eval(&format!("const a = globalThis.__myomnidocs; {make} return true;"))?;
+    main.wait_for(&format!("globalThis.__myomnidocs.activeEditor('{kind}')"), 8_000)?;
+    let session = main.eval("const s = await globalThis.__myomnidocs.extras.collab.startSession({ ask: false }); return { address: s.address, code: s.code };")?;
+    let address = session["address"].as_str().unwrap_or_default().to_string();
+    let code = session["code"].as_str().unwrap_or_default().to_string();
+    let result = (|| -> Result<()> {
+        let (_browser, mut web) = cdp::Browser::launch(1200, 800)?;
+        web.goto_app(&format!("http://{address}/?join={code}&host={address}"))?;
+        web.wait_for("document.querySelector('.dialog-overlay .popup[data-dialog=\"form\"] [data-field=\"code\"]')?.value", 10_000)?;
+        web.eval("document.querySelector('.dialog-overlay .popup[data-dialog=\"form\"] [data-dialog-button=\"ok\"]').click(); return true;")?;
+        web.wait_for("globalThis.__myomnidocs.extras.collab.S.session?.doc?.collab === true", 15_000)?;
+        main.wait_for("globalThis.__myomnidocs.extras.collab.S.session?.peers.length === 2", 8_000)?;
+        let script = |n: u32| format!("const N = {n}; const e = globalThis.__myomnidocs.activeEditor('{kind}'); {change} return true;");
+        let shows = |n: u32| format!("(() => {{ const e = globalThis.__myomnidocs.activeEditor('{kind}'); return JSON.stringify({read}).includes('Shared change {n}'); }})()");
+        web.eval(&script(1))?;
+        main.wait_for(&shows(1), 10_000)?;
+        main.eval(&script(2))?;
+        web.wait_for(&shows(2), 10_000)?;
+        // An editor may read its list again after a change: both changes must be there on both sides.
+        for page in [&mut *main, &mut web] {
+            page.wait_for(&format!("{} && {}", shows(1), shows(2)), 10_000)?;
+        }
+        let value = format!("const e = globalThis.__myomnidocs.activeEditor('{kind}'); return JSON.stringify({read});");
+        let (a, b) = (main.eval(&value)?, web.eval(&value)?);
+        let text = a.as_str().unwrap_or_default();
+        if a != b || !text.contains("Shared change 1") || !text.contains("Shared change 2") {
+            bail!("the two copies differ or lost a change: {a} / {b}");
+        }
+        Ok(())
+    })();
+    let _ = main.eval("await globalThis.__myomnidocs.extras.collab.leaveSession(); return true;");
+    result
+}
+
+/// A one-page PDF, made in the page and opened in the app.
+const MAKE_PDF: &str = r#"const objects = ['<< /Type /Catalog /Pages 2 0 R >>', '<< /Type /Pages /Kids [3 0 R] /Count 1 >>', '<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << >> >>'];
+    let out = '%PDF-1.4\n'; const at = [];
+    objects.forEach((body, i) => { at.push(out.length); out += `${i + 1} 0 obj\n${body}\nendobj\n`; });
+    const xref = out.length;
+    out += `xref\n0 4\n0000000000 65535 f \n${at.map((o) => `${String(o).padStart(10, '0')} 00000 n \n`).join('')}trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
+    await a.openOfficeBytes('shared.pdf', btoa(out));"#;
 
 /// The page of the window whose view is `view` ("main", "dialog", "menu", "guide") and that shows
 /// `selector` (dialog windows are kept and reused, so one view can be several windows).
@@ -211,6 +262,33 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         return Ok(());
     }
     check(report, "co-editing", "a browser joins the app's session from its link; typing on either side reaches the other", || co_editing(&mut main, port));
+    check(report, "co-editing", "two pages share a spreadsheet: cells typed on either side reach the other", || {
+        co_editing_office(
+            &mut main,
+            "sheet",
+            "await a.newOffice('sheet');",
+            "await e.apply('test', [{ op: 'set', sheet: 0, r: N, c: 0, input: `Shared change ${N}` }]);",
+            "[1, 2].map((r) => e.cell(r, 0, 0))",
+        )
+    });
+    check(report, "co-editing", "two pages share a presentation: changes on either side reach the other", || {
+        co_editing_office(
+            &mut main,
+            "slide",
+            "await a.newOffice('slide');",
+            "e.change('test', () => { e.pres.slides[0].notes = `${e.pres.slides[0].notes ?? ''} Shared change ${N}`; });",
+            "e.pres.slides[0].notes ?? ''",
+        )
+    });
+    check(report, "co-editing", "two pages share a PDF: notes added on either side reach the other", || {
+        co_editing_office(
+            &mut main,
+            "pdf",
+            MAKE_PDF,
+            "await e.edit('annot', [{ op: 'addAnnot', annot: { type: 'text', page: 0, rect: [40 * N, 40, 20, 20], contents: `Shared change ${N}` } }]);",
+            "(e.annots.get(0) ?? []).map((x) => x.contents).sort()",
+        )
+    });
     let dir = profile.join("files");
     std::fs::create_dir_all(&dir)?;
     check(report, "files", "every format is written to disk and read back from it", || files_roundtrip(&mut main, &dir));

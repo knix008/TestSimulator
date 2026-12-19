@@ -200,7 +200,7 @@ pub fn load(name: &str, data: &[u8]) -> Result<Workbook, String> {
     } else {
         io::csv::read(data, if ext == "tsv" { Some('\t') } else { None })?
     };
-    let mut wb = Workbook::from_doc(loaded.doc, loaded.styles, "en");
+    let mut wb = loaded.into_workbook("en");
     wb.recalc_all();
     Ok(wb)
 }

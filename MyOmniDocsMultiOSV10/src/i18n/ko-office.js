@@ -293,7 +293,7 @@ export default {
   'pdf.ocr': '텍스트 인식(OCR)…', 'pdf.ocr.note': '스캔한 페이지에 보이지 않는 텍스트 층을 넣어 찾기·선택·복사를 할 수 있게 합니다. 이미 텍스트가 있는 페이지는 그대로 둡니다.',
   'pdf.ocr.current': '이 페이지', 'pdf.ocr.working': '텍스트 인식 중: {total}쪽 중 {n}쪽…', 'pdf.ocr.done': '{pages}개 페이지에서 텍스트를 인식했습니다(단어 {words}개).',
   'pdf.ocr.nothing': '텍스트가 없는 스캔 페이지를 찾지 못했습니다.',
-  'pdf.toExcel': '스프레드시트(.xlsx)로 변환', 'pdf.toPowerPoint': '프레젠테이션(.pptx)으로 변환…', 'pdf.converting': '변환하는 중…',
+  'pdf.toSheet': '스프레드시트(.xlsx)로 변환', 'pdf.toSlides': '프레젠테이션(.pptx)으로 변환…', 'pdf.converting': '변환하는 중…',
   'pdf.pptx.background': '그림과 도형은 슬라이드 배경으로 유지', 'pdf.pptx.note': '페이지마다 슬라이드가 되고, 글자는 편집할 수 있는 텍스트 상자가 됩니다.',
   'pdf.addImage': '그림 추가…', 'pdf.replaceImage': '그림 바꾸기…', 'pdf.deleteImage': '그림 삭제',
   'pdf.link.target': '연결 대상', 'pdf.link.url': '웹 주소', 'pdf.link.page': '이 문서의 페이지', 'pdf.link.address': '주소',

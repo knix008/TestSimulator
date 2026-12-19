@@ -9,14 +9,23 @@ use super::xls_write::{DEFAULT_PALETTE, FUNCS};
 use super::{input_for_value, Loaded};
 use crate::addr::{col_name, Rect};
 use crate::model::{
-    BookProtection, BorderSide, Borders, DefName, Doc, Filter, Password, Props, Rule, Sheet, SheetProtection, Style, Styles, Validation,
+    BookProtection, BorderSide, Borders, Chart, DefName, Doc, Filter, Password, Rule, Sheet, SheetProtection, Style, Styles, Validation,
 };
 use crate::value::Value;
 use serde_json::{json, Value as Json};
 use std::collections::HashMap;
 use std::sync::Arc;
 
+mod cf12;
+mod chart;
+mod pivot;
+
 type Rec<'a> = (usize, u16, &'a [u8]);
+/// A chart in a sheet: its place in px and its records.
+type ChartRecs<'a, 'r> = ([f64; 4], &'r [Rec<'a>]);
+
+/// The bound kind of a sheet that is one chart.
+const CHART_SHEET: u8 = 2;
 
 // ───────────────────────── globals
 
@@ -75,6 +84,13 @@ impl Palette {
 
 /// Reads an .xls file. Errors (not a BIFF8 workbook) leave the file to the fallback readers.
 pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
+    let mut loaded = read_plain(bytes)?;
+    super::xls_extras::restore(bytes, &mut loaded);
+    Ok(loaded)
+}
+
+/// What the workbook stream itself says, without the parts stored beside it.
+pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
     let stream = cfb_stream(bytes, &["Workbook", "Book"]).map_err(|e| format!("not a readable xls file: {e}"))?;
     let recs = records(&stream);
     match recs.first() {
@@ -200,19 +216,34 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     let shift = if date1904 { 1462.0 } else { 0.0 };
     let mut sheets: Vec<Sheet> = Vec::new();
     let mut tab_of: Vec<Option<usize>> = Vec::new();
+    // The records of each sheet, and the charts with where they stand.
+    let mut parts: Vec<&[Rec]> = Vec::new();
+    let mut charts: Vec<ReadChart> = Vec::new();
+    let chart_cx = chart::ChartCx { fx: &fx, formats: &formats };
     for (pos, hidden, name, kind) in &bound {
+        let start = recs.binary_search_by_key(pos, |r| r.0).ok();
         if *kind != 0 {
             tab_of.push(None);
+            if let (CHART_SHEET, Some(start)) = (*kind, start) {
+                if let Some((tab, chart)) = chart::read(&recs[start + 1..sheet_end(&recs, start)], &chart_cx) {
+                    charts.push(ReadChart { home: None, at: [0.0, 0.0, 640.0, 400.0], tab, chart });
+                }
+            }
             continue;
         }
         tab_of.push(Some(sheets.len()));
         let mut sheet = Sheet::new(name);
         sheet.hidden = *hidden;
-        if let Ok(start) = recs.binary_search_by_key(pos, |r| r.0) {
-            read_sheet(&recs, start, &mut sheet, &fx, &mut st, &mut styles, &sst, shift, &blips);
+        let part = start.map_or(&[][..], |s| &recs[s + 1..sheet_end(&recs, s)]);
+        for (at, recs) in read_sheet(part, &mut sheet, &fx, &mut st, &mut styles, &sst, shift, &blips) {
+            if let Some((tab, chart)) = chart::read(recs, &chart_cx) {
+                charts.push(ReadChart { home: Some(sheets.len()), at, tab, chart });
+            }
         }
+        parts.push(part);
         sheets.push(sheet);
     }
+    place_charts(charts, &tab_of, &mut sheets);
     // Defined names and auto-filter ranges.
     let mut names = Vec::new();
     for n in &name_recs {
@@ -261,7 +292,54 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         windows: book_windows,
     });
     let sheets = sheets.into_iter().map(Arc::new).collect();
-    Ok(Loaded { doc: Doc { sheets, names, props: Props::default(), active, protection }, styles })
+    let mut doc = Doc { sheets, names, props: super::xls_props::read(bytes), active, protection };
+    pivot::read(bytes, &recs[..globals_end.min(recs.len())], &parts, &name_recs, &fx, &mut doc);
+    Ok(Loaded { doc, styles })
+}
+
+/// Where the records of the sheet that starts at `start` end (its EOF; charts in it have their own BOF … EOF).
+fn sheet_end(recs: &[Rec], start: usize) -> usize {
+    let mut depth = 0;
+    let mut end = start + 1;
+    while end < recs.len() {
+        match recs[end].1 {
+            0x0809 => depth += 1,
+            0x000A if depth == 0 => break,
+            0x000A => depth -= 1,
+            _ => {}
+        }
+        end += 1;
+    }
+    end
+}
+
+/// A chart as it was read.
+struct ReadChart {
+    /// The sheet it stands on; None for a sheet that is one chart.
+    home: Option<usize>,
+    /// Its place there in px.
+    at: [f64; 4],
+    /// The tab its data is on.
+    tab: usize,
+    chart: Chart,
+}
+
+/// Puts the charts on the sheets. A chart belongs to the sheet with its data: one that stood elsewhere (or was a
+/// sheet of its own) goes beside the cells it shows.
+fn place_charts(charts: Vec<ReadChart>, tab_of: &[Option<usize>], sheets: &mut [Sheet]) {
+    for (n, ReadChart { home, at, tab, mut chart }) in charts.into_iter().enumerate() {
+        let Some(si) = tab_of.get(tab).copied().flatten() else { continue };
+        let s = &mut sheets[si];
+        chart.id = format!("c{}", n + 1);
+        [chart.x, chart.y, chart.w, chart.h] = at;
+        if home != Some(si) {
+            let cells = s.cells.keys().map(|k| k.1 + 1).max().unwrap_or(0);
+            let right: f64 = (0..cells).map(|i| s.col_width(i)).sum();
+            let taken = s.charts.iter().filter(|o| o.x + o.w > right).map(|o| o.y + o.h).fold(0.0, f64::max);
+            (chart.x, chart.y) = (right + 20.0, taken + 20.0);
+        }
+        s.charts.push(chart);
+    }
 }
 
 fn builtin_name(code: u32) -> String {
@@ -430,24 +508,22 @@ impl StyleCx<'_> {
 
 // ───────────────────────── sheets
 
+/// Reads a sheet from its records (between its BOF and its EOF); gives the charts in it back.
 #[allow(clippy::too_many_arguments)]
-fn read_sheet(recs: &[Rec], start: usize, sheet: &mut Sheet, fx: &Fctx, st: &mut StyleCx, styles: &mut Styles, sst: &[String], shift: f64, blips: &[xls_draw::Blip]) {
-    // The sheet's records up to its EOF (charts embedded in it have their own BOF … EOF).
-    let mut end = start + 1;
-    let mut depth = 0;
-    while end < recs.len() {
-        match recs[end].1 {
-            0x0809 => depth += 1,
-            0x000A if depth == 0 => break,
-            0x000A => depth -= 1,
-            _ => {}
-        }
-        end += 1;
-    }
+fn read_sheet<'a, 'r>(
+    part: &'r [Rec<'a>],
+    sheet: &mut Sheet,
+    fx: &Fctx,
+    st: &mut StyleCx,
+    styles: &mut Styles,
+    sst: &[String],
+    shift: f64,
+    blips: &[xls_draw::Blip],
+) -> Vec<ChartRecs<'a, 'r>> {
     let body: Vec<Rec> = {
         let mut out = Vec::new();
         let mut depth = 0;
-        for &r in &recs[start + 1..end.min(recs.len())] {
+        for &r in part {
             match r.1 {
                 0x0809 => depth += 1,
                 0x000A if depth > 0 => depth -= 1,
@@ -495,6 +571,7 @@ fn read_sheet(recs: &[Rec], start: usize, sheet: &mut Sheet, fx: &Fctx, st: &mut
     let (mut scen_locked, mut obj_locked) = (false, false);
     let mut enhanced: Option<u32> = None;
     let mut frozen = false;
+    let mut rules = cf12::Rules::default();
     let mut i = 0;
     while i < body.len() {
         let (_, t, d) = body[i];
@@ -676,24 +753,22 @@ fn read_sheet(recs: &[Rec], start: usize, sheet: &mut Sheet, fx: &Fctx, st: &mut
             0x01B8 => link_record(sheet, d),
             0x01B0 => {
                 let count = u16_at(d, 0) as usize;
-                let ranges: Vec<Rect> = (0..u16_at(d, 12) as usize).map(|k| ref8_at(d, 14 + k * 8)).collect();
                 let mut j = i + 1;
-                let mut seen = 0;
-                while j < body.len() && seen < count {
+                let mut list = Vec::new();
+                while j < body.len() && list.len() < count {
                     if body[j].1 == 0x01B1 {
-                        for range in &ranges {
-                            if let Some(rule) = cf_rule(body[j].2, range, fx, st.pal) {
-                                sheet.conditional.push(rule);
-                            }
-                        }
-                        seen += 1;
+                        list.push(body[j].2);
                     } else if body[j].1 != 0x003C {
                         break;
                     }
                     j += 1;
                 }
+                rules.classic(d, &list, fx, st.pal);
                 i = j - 1;
             }
+            0x0879 => rules.head12(d),
+            0x087A => rules.cf12(d, fx, st.pal),
+            0x087B => rules.extend(d),
             0x01BE => {
                 if let Some(v) = dv_rule(d, fx) {
                     sheet.validation.extend(v);
@@ -744,7 +819,8 @@ fn read_sheet(recs: &[Rec], start: usize, sheet: &mut Sheet, fx: &Fctx, st: &mut
         }
         sheet.protection = Some(p);
     }
-    xls_draw::read_sheet_objects(&body, blips, sheet);
+    sheet.conditional = rules.finish();
+    xls_draw::read_sheet_objects(part, blips, sheet)
 }
 
 fn ref8_at(d: &[u8], at: usize) -> Rect {
@@ -1408,7 +1484,7 @@ mod tests {
 
     fn back(wb: &Workbook) -> Loaded {
         let bytes = crate::io::xls_write::write(wb).unwrap();
-        read(&bytes).unwrap()
+        read_plain(&bytes).unwrap()
     }
 
     #[test]
@@ -1484,7 +1560,7 @@ mod tests {
         assert_eq!(s.conditional[1].values, vec!["1".to_string(), "=$B$2".to_string()]);
         assert_eq!(s.conditional[1].style.clone().unwrap().italic, Some(true));
         assert_eq!((s.conditional[2].kind.as_str(), s.conditional[2].values[0].as_str()), ("expression", "=$B2>15"));
-        assert_eq!(s.conditional[3].values[0], "=ISNUMBER(SEARCH(\"es\",A2))");
+        assert_eq!((s.conditional[3].kind.as_str(), s.conditional[3].values[0].as_str()), ("textContains", "es"));
         assert_eq!(s.validation.len(), 4);
         let v = &s.validation[0];
         assert_eq!((v.kind.as_str(), v.list.clone(), v.allow_blank, v.prompt.as_str(), v.error.as_str()), ("list", vec!["East".to_string(), "West".into(), "North".into()], true, "Pick one", "Not in the list"));

@@ -400,6 +400,9 @@ pub(crate) struct PivotParts {
     pub def: String,
     pub records: String,
     pub table: String,
+    pub name: String,
+    /// The slicer fields: (field, (item text, shown)).
+    pub slicer_items: Vec<(String, Vec<(String, bool)>)>,
 }
 
 fn sort_items(items: &mut [Value]) {
@@ -431,7 +434,7 @@ fn record_xml(v: &Value) -> String {
 }
 
 /// The three parts of one pivot table (None when its source cannot be found).
-pub(crate) fn pivot_parts(doc: &Doc, home: &str, p: &Pivot, cache_id: usize) -> Option<PivotParts> {
+pub(crate) fn pivot_parts(doc: &Doc, home: &str, p: &Pivot, cache_id: usize, slicer_fields: &[String]) -> Option<PivotParts> {
     let (sname, r) = split_ref(&p.source.replace('$', ""));
     let sname = sname.unwrap_or_else(|| home.to_string());
     let src = doc.sheets.iter().find(|s| s.name == sname)?;
@@ -448,9 +451,11 @@ pub(crate) fn pivot_parts(doc: &Doc, home: &str, p: &Pivot, cache_id: usize) -> 
     let records: Vec<Vec<Value>> = (rect.r1 + 1..=rect.r2).map(|r| (rect.c1..=rect.c2).map(|c| src.value(r, c).clone()).collect()).collect();
     let row_ix: Vec<usize> = p.rows.iter().filter_map(|f| find_field(&fields, f)).collect();
     let col_ix: Vec<usize> = p.cols.iter().filter_map(|f| find_field(&fields, f)).collect();
-    let page_ix: Vec<usize> = p.filters.iter().filter_map(|f| find_field(&fields, &f.field)).filter(|i| !row_ix.contains(i) && !col_ix.contains(i)).collect();
+    let page_ix: Vec<usize> = crate::pivot::page_filters(p).into_iter().filter_map(|i| find_field(&fields, &p.filters[i].field)).collect();
+    // Fields whose items are listed though they are on no axis: slicers show or filter them.
+    let listed: Vec<usize> = slicer_fields.iter().chain(p.filters.iter().map(|f| &f.field)).filter_map(|f| find_field(&fields, f)).collect();
     let data: Vec<(usize, &PivotValue)> = p.values.iter().filter_map(|v| find_field(&fields, &v.field).map(|i| (i, v))).collect();
-    let axis = |i: usize| row_ix.contains(&i) || col_ix.contains(&i) || page_ix.contains(&i);
+    let axis = |i: usize| row_ix.contains(&i) || col_ix.contains(&i) || page_ix.contains(&i) || listed.contains(&i);
     // Shared items of the axis fields.
     let items: Vec<Vec<Value>> = (0..fields.len())
         .map(|i| {
@@ -517,7 +522,7 @@ pub(crate) fn pivot_parts(doc: &Doc, home: &str, p: &Pivot, cache_id: usize) -> 
         }
         def.push_str("</cacheField>");
     }
-    def.push_str("</cacheFields></pivotCacheDefinition>");
+    let _ = write!(def, "</cacheFields><extLst><ext uri=\"{{725AE2AE-9491-48be-B2B4-4EB974FC3084}}\" xmlns:x14=\"{NS_X14}\"><x14:pivotCacheDefinition pivotCacheId=\"{cache_id}\"/></ext></extLst></pivotCacheDefinition>");
     // Records.
     let mut rec = String::from(XML_HEAD_PIVOT);
     let _ = write!(rec, "<pivotCacheRecords xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_R}\" count=\"{}\">", records.len());
@@ -636,7 +641,12 @@ pub(crate) fn pivot_parts(doc: &Doc, home: &str, p: &Pivot, cache_id: usize) -> 
     }
     t.push_str("<pivotTableStyleInfo name=\"PivotStyleLight16\" showRowHeaders=\"1\" showColHeaders=\"1\" showRowStripes=\"0\" showColStripes=\"0\" showLastColumn=\"1\"/>");
     t.push_str("</pivotTableDefinition>");
-    Some(PivotParts { def, records: rec, table: t })
+    let slicer_items = slicer_fields
+        .iter()
+        .filter_map(|f| find_field(&fields, f).map(|i| (f.clone(), i)))
+        .map(|(f, i)| (f, items[i].iter().map(item_text).map(|s| (s.clone(), visible(i).is_none_or(|l| l.contains(&s)))).collect()))
+        .collect();
+    Some(PivotParts { def, records: rec, table: t, name, slicer_items })
 }
 
 const XML_HEAD_PIVOT: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
@@ -720,6 +730,19 @@ pub(crate) fn read_pivot(table_xml: &str, cache_xml: &str, n: usize) -> Option<P
             filters.push(PivotFilter { field: field(i).unwrap_or_default(), items: Some(vis.clone()) });
         }
     }
+    // Hidden items of a field on no axis: a slicer filters it.
+    let mut extra = serde_json::Map::new();
+    let mut by_slicer = Vec::new();
+    for (i, h) in hidden.iter().enumerate() {
+        let Some(name) = field(i as i64) else { continue };
+        if let Some(vis) = h.as_ref().filter(|_| !filters.iter().any(|f: &PivotFilter| f.field == name)) {
+            by_slicer.push(serde_json::Value::String(name.clone()));
+            filters.push(PivotFilter { field: name, items: Some(vis.clone()) });
+        }
+    }
+    if !by_slicer.is_empty() {
+        extra.insert("slicerFields".into(), serde_json::Value::Array(by_slicer));
+    }
     let values = child(t, "dataFields")
         .map(|d| {
             children(d, "dataField")
@@ -747,6 +770,6 @@ pub(crate) fn read_pivot(table_xml: &str, cache_xml: &str, n: usize) -> Option<P
         col_totals: flag(t, "colGrandTotals") != Some(false),
         subtotals,
         range: Some(range),
-        extra: Default::default(),
+        extra,
     })
 }

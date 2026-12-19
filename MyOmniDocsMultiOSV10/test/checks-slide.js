@@ -186,6 +186,16 @@ export default function checks(h) {
       await e.addSlide('titleOnly');
       expect(e.slide.elements.some((x) => x.type === 'shape' && x.x === bar.x && x.w === bar.w), 'no accent bar on a title-only slide');
     }],
+    ['slide', 'sl.newSlide', 'the thumbnails fill their boxes at any panel width', async () => {
+      await deck();
+      const list = await until(() => document.querySelector('#left-panel [data-thumbs]'), 3000, 'the slide list');
+      for (const width of ['', '160px', '320px']) {
+        list.style.width = width;
+        const gap = () => { const box = list.querySelector('.thumb-box'); return Math.abs(box.clientWidth - box.firstElementChild.getBoundingClientRect().width); };
+        await until(() => gap() <= 1.5, 2000, () => `the slide to fill its box (${gap()} px off at ${width || 'the panel width'})`);
+      }
+      list.style.width = '';
+    }],
     ['slide', 'sl.newSlide', 'every menu of the presentation opens; the zoom shown follows the fitted slide', async () => {
       const e = await deck();
       const kind = app().kinds.slide;

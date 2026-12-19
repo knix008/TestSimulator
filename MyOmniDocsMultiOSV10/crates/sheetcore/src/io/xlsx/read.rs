@@ -4,7 +4,7 @@ use super::*;
 use crate::addr::{parse_cell, Rect, MAX_COLS, MAX_ROWS};
 use crate::formula;
 use crate::io::{input_for_value, Loaded};
-use crate::model::{BorderSide, Borders, Cell, Chart, DefName, Doc, Filter, Image, Note, Props, Rule, Sheet, Style, Styles, Validation};
+use crate::model::{BorderSide, Borders, Cell, Chart, DefName, Doc, Filter, Note, Props, Rule, Sheet, Style, Styles, Validation};
 use crate::util::{attr, child, children, parse_xml, resolve_path, Node, ZipIn};
 use crate::value::{ErrKind, Value};
 use serde_json::json;
@@ -13,6 +13,8 @@ use std::sync::Arc;
 use super::features;
 #[path = "misc_read.rs"]
 mod misc_read;
+#[path = "links_read.rs"]
+mod links_read;
 
 /// id → (type suffix, target, external).
 type RelMap = HashMap<String, (String, String, bool)>;
@@ -498,20 +500,9 @@ fn filter_of(node: Node) -> Option<Filter> {
     Some(f)
 }
 
-fn px_x(sheet: &Sheet, col: u32, off_emu: f64) -> f64 {
-    (0..col.min(MAX_COLS)).map(|c| sheet.col_width(c)).sum::<f64>() + off_emu / EMU_PER_PX
-}
-fn px_y(sheet: &Sheet, row: u32, off_emu: f64) -> f64 {
-    (0..row.min(MAX_ROWS)).map(|r| sheet.row_height(r)).sum::<f64>() + off_emu / EMU_PER_PX
-}
-
-fn marker(sheet: &Sheet, n: Node) -> Option<(f64, f64)> {
-    let num = |name: &str| child(n, name).and_then(|c| c.text()).and_then(|t| t.trim().parse::<f64>().ok()).unwrap_or(0.0);
-    Some((px_x(sheet, num("col") as u32, num("colOff")), px_y(sheet, num("row") as u32, num("rowOff"))))
-}
-
 /// (x, y, w, h) px of a drawing anchor.
-fn anchor_box(sheet: &Sheet, a: Node) -> (f64, f64, f64, f64) {
+pub(super) fn anchor_box(sheet: &Sheet, a: Node) -> (f64, f64, f64, f64) {
+    let grid = crate::shapes::Grid::of(sheet);
     let ext = |n: Option<Node>| -> (f64, f64) {
         n.map(|e| {
             let g = |k: &str| attr(e, k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0) / EMU_PER_PX;
@@ -522,12 +513,12 @@ fn anchor_box(sheet: &Sheet, a: Node) -> (f64, f64, f64, f64) {
     let r2 = |v: f64| (v * 100.0).round() / 100.0;
     match a.tag_name().name() {
         "twoCellAnchor" => {
-            let (x1, y1) = child(a, "from").and_then(|f| marker(sheet, f)).unwrap_or((0.0, 0.0));
-            let (x2, y2) = child(a, "to").and_then(|f| marker(sheet, f)).unwrap_or((x1, y1));
+            let (x1, y1) = child(a, "from").map(|f| super::drawing::marker(&grid, f)).unwrap_or((0.0, 0.0));
+            let (x2, y2) = child(a, "to").map(|f| super::drawing::marker(&grid, f)).unwrap_or((x1, y1));
             (r2(x1), r2(y1), r2(x2 - x1), r2(y2 - y1))
         }
         "oneCellAnchor" => {
-            let (x, y) = child(a, "from").and_then(|f| marker(sheet, f)).unwrap_or((0.0, 0.0));
+            let (x, y) = child(a, "from").map(|f| super::drawing::marker(&grid, f)).unwrap_or((0.0, 0.0));
             let (w, h) = ext(child(a, "ext"));
             (r2(x), r2(y), r2(w), r2(h))
         }
@@ -649,7 +640,8 @@ fn read_chart(zip: &mut ZipIn, path: &str, id: String, bx: (f64, f64, f64, f64))
     Some(chart)
 }
 
-fn read_drawing(zip: &mut ZipIn, path: &str, sheet: &mut Sheet, n_img: &mut usize, n_chart: &mut usize) {
+/// The charts of a drawing part (its shapes and pictures: drawing.rs).
+fn read_drawing(zip: &mut ZipIn, path: &str, sheet: &mut Sheet, n_chart: &mut usize) {
     let Some(text) = zip.text(path) else { return };
     let Ok(xml) = parse_xml(&text) else { return };
     let rels = rels_of(zip, path);
@@ -658,21 +650,7 @@ fn read_drawing(zip: &mut ZipIn, path: &str, sheet: &mut Sheet, n_img: &mut usiz
             continue;
         }
         let bx = anchor_box(sheet, a);
-        if let Some(blip) = a.descendants().find(|n| n.tag_name().name() == "blip") {
-            let embed = blip.attributes().find(|a| a.name() == "embed").map(|a| a.value());
-            let Some((_, target, _)) = embed.and_then(|id| rels.get(id)) else { continue };
-            let Some(bytes) = zip.bytes(target) else { continue };
-            *n_img += 1;
-            sheet.images.push(Image {
-                id: format!("i{n_img}"),
-                x: bx.0,
-                y: bx.1,
-                w: bx.2,
-                h: bx.3,
-                src: crate::util::data_url(&bytes),
-                extra: Default::default(),
-            });
-        } else if a.descendants().any(|n| n.tag_name().name() == "chart") {
+        if super::drawing::holds(a) == super::drawing::Holds::Chart {
             // A newer chart comes as alternate content with a classic fallback: the fallback wins when it carries
             // this program's own copy of the chart.
             let targets: Vec<String> = a.descendants().filter(|n| n.tag_name().name() == "chart").filter_map(|ch| rel_attr(ch).and_then(|id| rels.get(id)).map(|t| t.1.clone())).collect();
@@ -744,7 +722,8 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         .unwrap_or(0);
 
     let mut sheets: Vec<Arc<Sheet>> = Vec::new();
-    let (mut n_img, mut n_chart, mut n_pivot) = (0usize, 0usize, 0usize);
+    let (mut n_chart, mut n_pivot) = (0usize, 0usize);
+    let mut drawings: Vec<(usize, String)> = Vec::new();
     let sheet_nodes: Vec<Node> = child(wb_root, "sheets").map(|s| children(s, "sheet").collect()).unwrap_or_default();
     for sn in sheet_nodes {
         let name = attr(sn, "name").unwrap_or("Sheet").to_string();
@@ -1019,7 +998,8 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                 }
                 "drawing" => {
                     let t = target.clone();
-                    read_drawing(&mut zip, &t, &mut sheet, &mut n_img, &mut n_chart);
+                    read_drawing(&mut zip, &t, &mut sheet, &mut n_chart);
+                    drawings.push((sheets.len(), t));
                 }
                 _ => {}
             }
@@ -1070,6 +1050,9 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                 continue;
             }
             let refers = d.text().unwrap_or("").replace("_xlfn.", "");
+            if name.starts_with("Slicer_") && refers == "#N/A" {
+                continue; // a slicer cache's placeholder
+            }
             names.push(DefName::new(name, &refers));
         }
     }
@@ -1092,7 +1075,9 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             }
         }
     }
+    super::drawing::read_all(bytes, &mut zip, &drawings, &mut sheets);
     misc_read::extras(&mut zip, wb_root, &wb_rels, &colors, &mut sheets);
+    links_read::read_links(&mut zip, wb_root, &wb_rels, &mut sheets);
     let active = active.min(sheets.len() - 1);
     let protection = child(wb_root, "workbookProtection").and_then(features::read_book_protection);
     Ok(Loaded { doc: Doc { sheets, names, props, active, protection }, styles })

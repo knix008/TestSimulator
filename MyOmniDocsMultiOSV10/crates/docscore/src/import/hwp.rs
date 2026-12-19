@@ -45,6 +45,9 @@ const FN: u32 = ctrl_id(b"fn  ");
 const EN: u32 = ctrl_id(b"en  ");
 const HLK: u32 = ctrl_id(b"%hlk");
 const ATNO: u32 = ctrl_id(b"atno");
+const CLK: u32 = ctrl_id(b"%clk");
+const TCPS: u32 = ctrl_id(b"tcps");
+const TDUT: u32 = ctrl_id(b"tdut");
 
 #[derive(Debug, Clone)]
 pub struct Record {
@@ -147,6 +150,8 @@ struct Ctx<'a> {
     headers: Vec<(u32, u32, Vec<Block>)>,
     page: Option<PageSetup>,
     columns: Option<(u8, f32)>,
+    /// The ids of the content controls read so far.
+    controls: Vec<String>,
 }
 
 pub fn read(bytes: &[u8]) -> util::Result<Document> {
@@ -175,7 +180,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     let mapper = Mapper::new(&header);
     let mut doc = Document::new();
     read_summary(&mut cfb, &mut doc);
-    let mut ctx = Ctx { cfb, compressed, bins, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: None, columns: None };
+    let mut ctx = Ctx { cfb, compressed, bins, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: None, columns: None, controls: Vec::new() };
 
     let mut section = 0;
     while let Some(data) = stream(&mut ctx.cfb, &format!("/BodyText/Section{section}")) {
@@ -343,7 +348,15 @@ fn read_doc_info(recs: &[Record]) -> (Header, Vec<BinItem>) {
 fn border_fill(b: &Bytes) -> Fill {
     // Property (2), then left, right, top, bottom: line type (1), width (1), colour (4); diagonal.
     let borders = (0..4).any(|k| b.u8(2 + k * 6) != 0);
-    let mut fill = Fill { borders, color: String::new() };
+    let side = |k: usize| {
+        let at = 2 + k * 6;
+        match b.u8(at) {
+            0 => "none".to_string(),
+            kind => crate::cellborders::line(util::mm_to_pt(crate::hwpfields::WIDTHS[usize::from(b.u8(at + 1)).min(15)]), crate::hwpfields::line_of_number(kind), &hwpdoc::colorref(b.u32(at + 2))),
+        }
+    };
+    let sides = [2, 1, 3, 0].map(side).to_vec();
+    let mut fill = Fill { borders, color: String::new(), sides };
     let at = 2 + 6 * 5;
     let kind = b.u32(at);
     if kind & 0x1 != 0 {
@@ -372,6 +385,10 @@ fn char_shape(b: &Bytes) -> CharShape {
     c.sup = prop & (1 << 15) != 0;
     c.sub = prop & (1 << 16) != 0;
     c.strike = (prop >> 18) & 0x7 != 0;
+    c.outline = (prop >> 8) & 0x7 != 0;
+    if (prop >> 11) & 0x3 != 0 {
+        c.shadow = Some((hwpdoc::colorref(b.u32(64)), i32::from(b.u8(50) as i8), i32::from(b.u8(51) as i8)));
+    }
     c.color = hwpdoc::text_color(hwpdoc::colorref(b.u32(52)));
     let shade = b.u32(60);
     if b.has(63) && shade != 0xFFFF_FFFF && shade != 0x00FF_FFFF {
@@ -580,6 +597,10 @@ fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> V
                 i += 8;
             }
             4 => {
+                if out.field.is_some() {
+                    let marks = mapper.marks(shape, &style_id, "");
+                    out.end_field(&mut ctx.controls, &marks);
+                }
                 link.clear();
                 i += 8;
             }
@@ -587,6 +608,22 @@ fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> V
             // Extended controls (8 units), each with a CTRL_HEADER in order.
             _ => {
                 if let Some(ctrl) = controls.next() {
+                    let d = tree.data(ctrl);
+                    if d.u32(0) == TDUT {
+                        let (word, at) = d.string(4);
+                        let (above, at) = d.string(at);
+                        let marks = Marks { ruby: above, ruby_under: d.u32(at) == 1, ..mapper.marks(shape, &style_id, &word) };
+                        out.text(&word, &marks);
+                        i += 8;
+                        continue;
+                    }
+                    if d.u32(0) == TCPS {
+                        let (letters, at) = d.string(4);
+                        let marks = crate::hwpfields::overlapped(crate::hwpfields::circle_of_number(d.u8(at)), d.u8(at + 2) == 1, &letters, mapper.marks(shape, &style_id, &letters));
+                        out.text(&letters, &marks);
+                        i += 8;
+                        continue;
+                    }
                     control(ctx, mapper, tree, ctrl, &mut out, &mut link);
                 }
                 i += 8;
@@ -615,6 +652,9 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
                     let p = tree.data(k);
                     let v = |at: usize| i64::from(p.u32(at));
                     ctx.page = Some(hwpdoc::page_setup(v(0), v(4), v(8), v(12), v(16), v(20), v(24), v(28), v(32), p.u32(36) & 0x1 != 0));
+                    if let Some(page) = &mut ctx.page {
+                        page.vertical = (d.u32(4) >> 16) & 0x7 == 1;
+                    }
                 }
             }
         }
@@ -655,6 +695,12 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
             if d.u32(4) & 0xF == 0 {
                 out.inlines.push(Inline::Field { field: "page".into() });
             }
+        }
+        CLK => {
+            let (command, _) = d.string(9);
+            let mut control = crate::hwpfields::read_click(&command, "");
+            control.lock_edit = d.u32(4) & 1 == 0;
+            out.field = Some((control, out.inlines.len()));
         }
         HLK => {
             // Property (4), extra (1), command: "http\://example.com;1;0;0;".
@@ -720,6 +766,7 @@ fn table(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> Table {
             rowspan: u32::from(d.u16(14)).max(1),
             width: i64::from(d.u32(16)),
             shading: mapper.fill_color(fill),
+            borders: mapper.sides(fill),
             valign: match (prop >> 5) & 0x3 {
                 1 => "middle".into(),
                 2 => "bottom".into(),

@@ -26,7 +26,8 @@ pub fn push_text(inlines: &mut Vec<Inline>, text: &str, marks: &Marks) {
         return;
     }
     if let Some(Inline::Text(last)) = inlines.last_mut() {
-        if &last.marks == marks {
+        // (Each ruby word and each enclosed letter is one of its own.)
+        if &last.marks == marks && marks.ruby.is_empty() && marks.enclose.is_empty() && !marks.stack {
             last.text.push_str(text);
             return;
         }

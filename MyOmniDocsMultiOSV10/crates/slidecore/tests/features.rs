@@ -18,7 +18,7 @@ fn sample() -> Pres {
     // A video with its poster, autoplaying in a loop.
     let mut v = El::new("media", 720.0, 40.0, 200.0, 120.0);
     v.src = Some("data:video/mp4;base64,AAAAIGZ0eXBpc29tAAACAGlzb21pc28yYXZjMW1wNDEAAAAIZnJlZQ==".into());
-    v.media = Some(MediaInfo { kind: "video".into(), mime: "video/mp4".into(), autoplay: true, looping: true, poster: Some(PNG.into()) });
+    v.media = Some(MediaInfo { kind: "video".into(), mime: "video/mp4".into(), autoplay: true, looping: true, poster: Some(PNG.into()), ..Default::default() });
     s1.elements.push(v);
     // An equation.
     let mut m = El::new("math", 100.0, 460.0, 300.0, 60.0);

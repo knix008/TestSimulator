@@ -4,6 +4,7 @@ use super::ListCounter;
 use crate::graphics;
 use crate::model::*;
 use crate::util::{self, xml_escape as esc, ZipOut};
+use crate::wordml;
 use std::collections::HashMap;
 
 const NS: &str = r#"xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" mc:Ignorable="w14 wp14""#;
@@ -63,6 +64,8 @@ struct Writer<'a> {
     files: Vec<(String, Vec<u8>, Option<&'static str>)>,
     charts: u32,
     diagrams: u32,
+    /// The prompts of the content controls (the glossary part).
+    prompts: Vec<String>,
 }
 
 /// A list instance: its levels' formats.
@@ -89,6 +92,7 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
         files: Vec::new(),
         charts: 0,
         diagrams: 0,
+        prompts: Vec::new(),
     };
     // Linked text boxes: the first box of a chain holds all of its text, the others link to it.
     {
@@ -166,6 +170,11 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
     let footnotes = w.notes_xml("footnote", &doc.footnotes, &mut main);
     let endnotes = w.notes_xml("endnote", &doc.endnotes, &mut main);
     let comments = w.comments_xml();
+
+    if !w.prompts.is_empty() {
+        main.rel("glossaryDocument", "glossary/document.xml", false);
+        w.files.push(("word/glossary/document.xml".into(), wordml::glossary_xml(&w.prompts, NS).into_bytes(), Some("application/vnd.openxmlformats-officedocument.wordprocessingml.document.glossary+xml")));
+    }
 
     zip.add_text("[Content_Types].xml", &content_types(&w, &extra_parts, template))?;
     zip.add_text("_rels/.rels", r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="word/document.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties" Target="docProps/core.xml"/><Relationship Id="rId3" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties" Target="docProps/app.xml"/></Relationships>"#)?;
@@ -421,11 +430,21 @@ fn section_xml(page: &PageSetup, doc: &Document, references: &str, last: bool) -
     if page.start_number > 1 {
         out.push_str(&format!(r#"<w:pgNumType w:start="{}"/>"#, page.start_number));
     }
-    out.push_str(&format!(r#"<w:cols w:num="{}" w:space="{}"/>"#, page.columns.max(1), twips(page.column_gap)));
+    out.push_str(&format!(r#"<w:cols{} w:num="{}" w:space="{}"/>"#, if page.column_line { r#" w:sep="1""# } else { "" }, page.columns.max(1), twips(page.column_gap)));
     if last && doc.different_first {
         out.push_str("<w:titlePg/>");
     }
-    out.push_str(r#"<w:docGrid w:linePitch="360"/></w:sectPr>"#);
+    if doc.page.vertical {
+        out.push_str(r#"<w:textDirection w:val="tbRl"/>"#);
+    }
+    match crate::pagestyle::boxes(&doc.page) {
+        // Manuscript paper: one letter a box (the space is what a box has over a letter of the Normal size).
+        Some(b) => {
+            let normal = if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 };
+            out.push_str(&format!(r#"<w:docGrid w:type="snapToChars" w:linePitch="{}" w:charSpace="{}"/></w:sectPr>"#, util::pt_to_twips(b.pitch), ((b.along - normal) * 4096.0).round()));
+        }
+        None => out.push_str(r#"<w:docGrid w:linePitch="360"/></w:sectPr>"#),
+    }
     out
 }
 
@@ -503,6 +522,14 @@ impl Writer<'_> {
                     previous_list = false;
                     out.push_str(&format!("<w:p><w:pPr>{}</w:pPr></w:p>", section_xml(page, self.doc, "", false)));
                 }
+                // (The linked file's own text is not in the file: master::links_only.)
+                Block::SubDoc(sub) => {
+                    counter.next(None);
+                    previous_list = false;
+                    let id = part.rel("subDocument", &crate::master::href_to_uri(&sub.href), true);
+                    out.push_str(&format!(r#"<w:p><w:subDoc r:id="{id}"/></w:p>"#));
+                }
+                Block::SubDocEnd => {}
                 Block::Rule => {
                     counter.next(None);
                     previous_list = false;
@@ -651,6 +678,7 @@ impl Writer<'_> {
         if p.rtl {
             ppr.push_str("<w:bidi/>");
         }
+        let exact = crate::pagestyle::exact_line(&self.doc.page).filter(|_| p.space_before == Some(0.0) && p.line_height.is_none());
         if p.space_before.is_some() || p.space_after.is_some() || p.line_height.is_some() {
             let mut spacing = String::from("<w:spacing");
             if let Some(v) = p.space_before {
@@ -661,6 +689,9 @@ impl Writer<'_> {
             }
             if let Some(v) = p.line_height {
                 spacing.push_str(&format!(r#" w:line="{}" w:lineRule="auto""#, (v * 240.0).round() as i64));
+            }
+            if let Some(v) = exact {
+                spacing.push_str(&format!(r#" w:line="{}" w:lineRule="exact""#, util::pt_to_twips(v)));
             }
             spacing.push_str("/>");
             ppr.push_str(&spacing);
@@ -717,7 +748,22 @@ impl Writer<'_> {
     }
 
     fn inlines(&mut self, out: &mut String, part: &mut Part, list: &[Inline]) {
+        let mut open: Option<&Control> = None;
         for (index, inline) in list.iter().enumerate() {
+            let control = super::html::control_at(list, index);
+            if control != open {
+                if open.is_some() {
+                    out.push_str(wordml::CONTROL_END);
+                }
+                if let Some(c) = control {
+                    let value: String = list[index..].iter().map_while(|i| if let Inline::Text(t) = i { t.marks.control.as_deref().filter(|o| *o == c).map(|_| t.text.as_str()) } else { None }).collect();
+                    out.push_str(&wordml::control_start(c, &value));
+                    if !c.prompt.is_empty() && c.kind != "checkbox" && !self.prompts.contains(&c.prompt) {
+                        self.prompts.push(c.prompt.clone());
+                    }
+                }
+                open = control;
+            }
             let comment = match inline {
                 Inline::Text(run) => run.marks.comment.clone(),
                 _ => String::new(),
@@ -826,6 +872,9 @@ impl Writer<'_> {
                 }
             }
         }
+        if open.is_some() {
+            out.push_str(wordml::CONTROL_END);
+        }
     }
 
     fn run(&mut self, out: &mut String, part: &mut Part, run: &TextRun) {
@@ -856,8 +905,11 @@ impl Writer<'_> {
         }
         if !m.color.is_empty() {
             rpr.push_str(&format!(r#"<w:color w:val="{}"/>"#, util::ooxml_color(&m.color)));
+        } else if m.control.as_ref().is_some_and(|c| c.empty) {
+            rpr.push_str(r#"<w:color w:val="808080"/>"#);
         }
-        if m.spacing != 0.0 {
+        // (On manuscript paper the page's grid spaces the letters.)
+        if m.spacing != 0.0 && self.doc.page.manuscript.is_none() {
             rpr.push_str(&format!(r#"<w:spacing w:val="{}"/>"#, util::pt_to_twips(m.spacing)));
         }
         if m.size > 0.0 {
@@ -891,6 +943,7 @@ impl Writer<'_> {
         } else if m.sub {
             rpr.push_str(r#"<w:vertAlign w:val="subscript"/>"#);
         }
+        rpr.push_str(&wordml::effect_rpr(&m.effect));
         let deleted = m.del.is_some();
         let mut xml = String::new();
         // Keep tabs and line breaks in the text as Word elements.
@@ -917,6 +970,13 @@ impl Writer<'_> {
         }
         flush(&mut xml, &mut piece);
         let mut r = format!("<w:r>{}{xml}</w:r>", if rpr.is_empty() { String::new() } else { format!("<w:rPr>{rpr}</w:rPr>") });
+        if (!m.enclose.is_empty() || m.stack) && !deleted {
+            r = wordml::enclosed(m, &run.text, &rpr);
+        }
+        if !m.ruby.is_empty() && !deleted {
+            let size = if m.size > 0.0 { m.size } else if self.doc.look.font_size > 0.0 { self.doc.look.font_size } else { 11.0 };
+            r = wordml::ruby(m, &r, &rpr, size);
+        }
         if let Some(change) = &m.del {
             r = format!(r#"<w:del w:id="{}" w:author="{}" w:date="{}">{r}</w:del>"#, self.next_change(), esc(&change.author), esc(&date_or_now(&change.date)));
         }
@@ -968,7 +1028,8 @@ impl Writer<'_> {
         let (w, h) = image_extent(image);
         const A: &str = "http://schemas.openxmlformats.org/drawingml/2006/main";
         let (requires, graphic, name) = match g.kind.as_str() {
-            "drawing" => ("wpg", graphics::drawing_docx(&g.data, w, h), "Drawing"),
+            "drawing" => ("wpg", graphics::drawing_docx(&g.data, w, h), if graphics::is_ink(&g.data) { "Ink" } else { "Drawing" }),
+            "wordart" => ("wps", wordml::art_docx(&g.data, w, h), "WordArt"),
             "chart" => {
                 let hooks = graphics::hooks()?;
                 let mut xml = (hooks.chart_xml)(&g.data)?;
@@ -1150,7 +1211,7 @@ impl Writer<'_> {
         }
         out.push_str("</w:tblGrid>");
         // Columns covered by a cell from a row above: (rows left, colspan, shading).
-        let mut covered: Vec<Option<(u32, u32, String)>> = vec![None; columns];
+        let mut covered: Vec<Option<(u32, u32, String, Vec<String>)>> = vec![None; columns];
         for (row_index, row) in t.rows.iter().enumerate() {
             out.push_str("<w:tr>");
             let header = (row_index as u32) < t.header_rows;
@@ -1167,10 +1228,10 @@ impl Writer<'_> {
             let mut column = 0usize;
             let mut cells = row.cells.iter();
             while column < columns {
-                if let Some((left, span, shading)) = covered[column].clone() {
+                if let Some((left, span, shading, borders)) = covered[column].clone() {
                     let width: f32 = widths[column..(column + span as usize).min(columns)].iter().sum();
-                    out.push_str(&format!(r#"<w:tc><w:tcPr><w:tcW w:w="{}" w:type="dxa"/>{}<w:vMerge/>{}</w:tcPr><w:p/></w:tc>"#, util::pt_to_twips(width), grid_span(span), shd(&shading)));
-                    covered[column] = if left > 1 { Some((left - 1, span, shading)) } else { None };
+                    out.push_str(&format!(r#"<w:tc><w:tcPr><w:tcW w:w="{}" w:type="dxa"/>{}<w:vMerge/>{}{}</w:tcPr><w:p/></w:tc>"#, util::pt_to_twips(width), grid_span(span), cell_borders(&borders), shd(&shading)));
+                    covered[column] = if left > 1 { Some((left - 1, span, shading, borders)) } else { None };
                     column += span as usize;
                     continue;
                 }
@@ -1185,8 +1246,9 @@ impl Writer<'_> {
                 let mut tcpr = format!(r#"<w:tcW w:w="{}" w:type="dxa"/>{}"#, util::pt_to_twips(width), grid_span(span));
                 if cell.rowspan > 1 {
                     tcpr.push_str(r#"<w:vMerge w:val="restart"/>"#);
-                    covered[column] = Some((cell.rowspan - 1, span, cell.shading.clone()));
+                    covered[column] = Some((cell.rowspan - 1, span, cell.shading.clone(), cell.borders.clone()));
                 }
+                tcpr.push_str(&cell_borders(&cell.borders));
                 tcpr.push_str(&shd(&cell.shading));
                 match cell.valign.as_str() {
                     "middle" | "center" => tcpr.push_str(r#"<w:vAlign w:val="center"/>"#),
@@ -1346,6 +1408,25 @@ fn merge_field_xml(field: &str) -> String {
         esc(&q(&f.otherwise)),
         esc(&f.then)
     )
+}
+
+/// A cell's own borders.
+fn cell_borders(borders: &[String]) -> String {
+    use crate::cellborders::{parts, BOTTOM, LEFT, RIGHT, TOP};
+    let mut out = String::new();
+    for (name, side) in [("top", TOP), ("left", LEFT), ("bottom", BOTTOM), ("right", RIGHT)] {
+        let Some(border) = borders.get(side).filter(|b| !b.is_empty()) else { continue };
+        out.push_str(&match parts(border) {
+            None => format!(r#"<w:{name} w:val="nil"/>"#),
+            Some((width, style, color)) => format!(
+                r#"<w:{name} w:val="{}" w:sz="{}" w:space="0" w:color="{}"/>"#,
+                match style { "dashed" => "dashed", "dotted" => "dotted", "double" => "double", _ => "single" },
+                ((width * 8.0).round() as u32).clamp(2, 96),
+                util::ooxml_color(&color)
+            ),
+        });
+    }
+    if out.is_empty() { out } else { format!("<w:tcBorders>{out}</w:tcBorders>") }
 }
 
 fn grid_span(span: u32) -> String {

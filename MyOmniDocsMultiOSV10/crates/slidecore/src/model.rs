@@ -136,6 +136,47 @@ pub struct MediaInfo {
     /// A picture shown while the clip is not playing (data URL).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub poster: Option<String>,
+    /// Where the clip starts and ends, in seconds (an end of 0: the clip's own end).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub trim_start: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub trim_end: f64,
+    /// The clip's length in seconds, once it is known.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub duration: f64,
+    /// Subtitle tracks (WebVTT).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub captions: Vec<Caption>,
+}
+
+/// One subtitle track of a clip.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Caption {
+    pub label: String,
+    /// The language ("ko", "en", …).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub lang: String,
+    /// The WebVTT text.
+    pub vtt: String,
+}
+
+/// Where a connector holds on to shapes: they take its ends along when they move.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Conn {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub start: Option<Glue>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub end: Option<Glue>,
+}
+
+/// A shape and one of its sides (0 top, 1 left, 2 bottom, 3 right).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Glue {
+    pub id: String,
+    pub site: u32,
 }
 
 /// An equation: LaTeX, with its MathML for the screen.
@@ -564,6 +605,22 @@ pub struct El {
     /// type "zoom": the id of the slide it shows (and goes to in the show).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub zoom: Option<String>,
+    /// type "line": the shapes its ends are glued to.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub conn: Option<Conn>,
+    /// Pictures: brightness and contrast (-1 to 1) and opacity (0 to 1).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub bright: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub contrast: f64,
+    #[serde(skip_serializing_if = "is_one")]
+    pub opacity: f64,
+    /// type "wordart": decorative text as data (see src/ui/wordart.js).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub art: Option<serde_json::Value>,
+    /// type "ink": the strokes (see `crate::ink`).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub ink: Option<crate::ink::Ink>,
 }
 
 impl Default for El {
@@ -602,6 +659,12 @@ impl Default for El {
             media: None,
             math: None,
             zoom: None,
+            conn: None,
+            bright: 0.0,
+            contrast: 0.0,
+            opacity: 1.0,
+            art: None,
+            ink: None,
         }
     }
 }
@@ -612,6 +675,9 @@ impl El {
     }
     /// The plain text of the element (paragraphs joined by new lines).
     pub fn plain_text(&self) -> String {
+        if let Some(t) = self.art.as_ref().and_then(|a| a.get("text")).and_then(|t| t.as_str()) {
+            return t.to_string();
+        }
         self.text.as_ref().map(|t| t.plain()).unwrap_or_default()
     }
     /// Visits this element and every child.
@@ -754,6 +820,9 @@ pub struct Run {
     pub spacing: f64,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub field: Option<String>,
+    /// Effects on the letters: "outline:#rrggbb:width;shadow:#rrggbb:dx:dy:blur;glow:#rrggbb:radius" (pt).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub effect: String,
 }
 
 impl Default for Run {
@@ -775,6 +844,7 @@ impl Default for Run {
             caps: false,
             spacing: 0.0,
             field: None,
+            effect: String::new(),
         }
     }
 }

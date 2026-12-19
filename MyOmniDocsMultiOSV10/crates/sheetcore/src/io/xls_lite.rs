@@ -288,10 +288,15 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             sheet.cells.insert((r as u32, c as u32), Cell { input, value: v, style, ..Default::default() });
         };
         let mut pending: Option<(u16, u16, u16)> = None;
+        // A chart in the sheet has its own BOF … EOF, with numbers that are not cells.
+        let mut inside = 0;
         for &(_, t, d) in &recs[start + 1..] {
             let (r, c, x) = (u16_at(d, 0), u16_at(d, 2), u16_at(d, 4));
             match t {
+                0x0809 => inside += 1,
+                0x000A if inside > 0 => inside -= 1,
                 0x000A => break,
+                _ if inside > 0 => {}
                 0x0203 => put(&mut sheet, &mut styles, r, c, x, Value::Num(f64_at(d, 6))),
                 0x027E => put(&mut sheet, &mut styles, r, c, x, Value::Num(rk(u32_at(d, 6)))),
                 0x00BD => {

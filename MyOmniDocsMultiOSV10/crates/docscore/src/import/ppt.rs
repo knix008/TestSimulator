@@ -1,4 +1,4 @@
-//! PowerPoint 97–2003 (.ppt): the slides' outline text (titles and body) from the record stream.
+//! Binary presentations, 97–2003 (.ppt): the slides' outline text (titles and body) from the record stream.
 
 use crate::model::*;
 use std::io::Read;
@@ -39,7 +39,7 @@ struct Slide {
 }
 
 pub fn read(bytes: &[u8]) -> crate::util::Result<Document> {
-    let mut cfb = cfb::CompoundFile::open(std::io::Cursor::new(bytes)).map_err(|e| format!("not a PowerPoint 97-2003 file: {e}"))?;
+    let mut cfb = cfb::CompoundFile::open(std::io::Cursor::new(bytes)).map_err(|e| format!("not a 97-2003 .ppt file: {e}"))?;
     let mut data = Vec::new();
     cfb.open_stream("/PowerPoint Document").map_err(|_| "the PowerPoint Document stream is missing")?.read_to_end(&mut data).map_err(|e| e.to_string())?;
     let mut slides = outline_slides(&data);

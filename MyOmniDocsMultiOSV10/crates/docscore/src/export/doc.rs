@@ -82,6 +82,7 @@ pub mod sprm {
     pub const S_FTITLE_PAGE: u16 = 0x300A;
     pub const S_CCOLUMNS: u16 = 0x500B;
     pub const S_DXA_COLUMNS: u16 = 0x900C;
+    pub const S_L_BETWEEN: u16 = 0x3019;
     pub const S_FPGN_RESTART: u16 = 0x3011;
     pub const S_DYA_HDR_TOP: u16 = 0xB017;
     pub const S_DYA_HDR_BOTTOM: u16 = 0xB018;
@@ -494,6 +495,7 @@ impl Writer<'_> {
                     self.text.push("\u{c}", &[]);
                     self.text.end_para(13, 0, if in_table { self.pap(&Paragraph::default(), true, 0.0) } else { Vec::new() });
                 }
+                Block::SubDoc(_) | Block::SubDocEnd => {}
                 Block::ColumnBreak => {
                     counter.next(None);
                     self.text.push("\u{e}", &[]);
@@ -888,6 +890,9 @@ fn sepx(page: &PageSetup, doc: &Document, section_index: usize) -> Vec<u8> {
     g.w(sprm::S_DYA_HDR_TOP, mm_twips(page.header_distance)).w(sprm::S_DYA_HDR_BOTTOM, mm_twips(page.footer_distance));
     if page.columns > 1 {
         g.w(sprm::S_CCOLUMNS, u16::from(page.columns) - 1).w(sprm::S_DXA_COLUMNS, mm_twips(page.column_gap));
+        if page.column_line {
+            g.b(sprm::S_L_BETWEEN, 1);
+        }
     }
     if section_index == 0 && page.start_number > 1 {
         g.b(sprm::S_FPGN_RESTART, 1).w(sprm::S_PGN_START97, page.start_number.min(32767) as u16);

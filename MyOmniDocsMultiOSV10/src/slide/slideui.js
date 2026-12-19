@@ -553,6 +553,10 @@ export function slideKind(app) {
     const list = host.querySelector('[data-thumbs]');
     if (!list || list.dataset.wired) return;
     list.dataset.wired = '1';
+    // The slides are drawn thumbWidth wide; the panel may be wider or narrower.
+    const fit = () => { const box = list.querySelector('.thumb-box'); if (box?.clientWidth) list.style.setProperty('--thumb-zoom', box.clientWidth / thumbWidth); };
+    fit();
+    new ResizeObserver(() => requestAnimationFrame(fit)).observe(list);
     let from = -1;
     list.addEventListener('dragstart', (event) => { from = Number(event.target.closest('[data-thumb]')?.dataset.thumb ?? -1); event.dataTransfer.effectAllowed = 'move'; });
     list.addEventListener('dragover', (event) => { if (from < 0) return; event.preventDefault(); const over = event.target.closest('[data-thumb]'); list.querySelectorAll('.drop-before').forEach((n) => n.classList.remove('drop-before')); over?.classList.add('drop-before'); });

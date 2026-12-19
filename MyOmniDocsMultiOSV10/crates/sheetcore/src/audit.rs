@@ -654,7 +654,9 @@ pub fn api(wb: &Workbook, method: &str, args: &Json) -> Result<Json, String> {
             };
             let selection = args.get("selection").and_then(crate::addr::rect_from_json).map(|r| (si, r));
             let file = args.get("file").and_then(|v| v.as_str()).unwrap_or("");
-            let html = crate::pagesetup::print_html(wb, &sheets, file, selection);
+            // What floats over the cells comes drawn from the screen side.
+            let over: Vec<crate::pagesetup::Over> = args.get("objects").cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+            let html = crate::pagesetup::print_html(wb, &sheets, file, selection, &over);
             let first = sheets.first().copied().unwrap_or(si);
             let (w, h) = wb.doc.sheets[first].page.paper_mm();
             Ok(json!({ "html": html, "width": w, "height": h, "pages": html.matches("<section class=\"sp").count() }))

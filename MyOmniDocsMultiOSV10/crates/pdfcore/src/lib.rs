@@ -19,6 +19,7 @@ mod ocr;
 mod ocr_layer;
 mod optimize;
 mod pdfa;
+mod revoke;
 mod sfnt;
 mod sign;
 #[cfg(not(target_arch = "wasm32"))]

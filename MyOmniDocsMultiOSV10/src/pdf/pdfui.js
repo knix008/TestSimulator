@@ -112,8 +112,8 @@ export function pdfKind(app) {
     'pdf.protect': C('pdf.protect', 'pdfProtect', () => protectDialog()),
     'pdf.removeProtection': C('pdf.removeProtection', 'pdfUnprotect', () => { const e = ed(); e.protection = null; e.dirty = true; e.ctx.changed(e); app.notify('success', t('pdf.protect.removed')); }, { enabled: () => has() && Boolean(ed().protection) }),
     'pdf.ocr': C('pdf.ocr', 'pdfOcr', () => ocrDialog()),
-    'pdf.toExcel': C('pdf.toExcel', 'sheetFile', () => toExcel()),
-    'pdf.toPowerPoint': C('pdf.toPowerPoint', 'slideFile', () => toPowerPoint()),
+    'pdf.toSheet': C('pdf.toSheet', 'sheetFile', () => toSheet()),
+    'pdf.toSlides': C('pdf.toSlides', 'slideFile', () => toSlides()),
     'pdf.addImage': C('pdf.addImage', 'pdfAddImage', () => addImage()),
     'pdf.replaceImage': C('pdf.replaceImage', 'pdfReplaceImage', () => replaceImage(), { enabled: () => has() && Boolean(ed().selectedImage) }),
     'pdf.deleteImage': C('pdf.deleteImage', 'pdfDeleteImage', () => { const e = ed(); const im = e.selectedImage; return im ? e.edit('removeImage', [{ op: 'removeImage', page: im.page, name: im.name }]) : undefined; }, { enabled: () => has() && Boolean(ed().selectedImage) }),
@@ -716,16 +716,16 @@ export function pdfKind(app) {
     app.notify(r.done ? 'success' : 'info', r.done ? t('pdf.ocr.done', { pages: r.done, words: r.words }) : t('pdf.ocr.nothing'));
   }
 
-  async function toExcel() {
+  async function toSheet() {
     const e = ed();
     app.notify('info', t('pdf.converting'));
     const data = await app.core('pdf.toXlsx', { id: e.doc.id, lang: getLanguage() });
     await app.openBytes?.(`${baseName(app.activeName?.() ?? 'document')}.xlsx`, data);
   }
 
-  async function toPowerPoint() {
+  async function toSlides() {
     const e = ed();
-    const v = await formDialog({ title: t('pdf.toPowerPoint'), icon: 'slideFile', fields: [
+    const v = await formDialog({ title: t('pdf.toSlides'), icon: 'slideFile', fields: [
       { id: 'background', label: t('pdf.pptx.background'), icon: 'picture', type: 'checkbox', value: true },
     ], note: t('pdf.pptx.note') });
     if (!v) return;
@@ -911,7 +911,7 @@ export function pdfKind(app) {
       ],
       forms: menuItems(['pdf.highlightFields', 'sep', 'pdf.tool.textField', 'pdf.tool.checkBox', 'pdf.tool.radioButton', 'pdf.tool.dropDown', 'pdf.tool.listBox', 'pdf.tool.signatureField', 'sep', 'pdf.fieldProps', 'pdf.deleteField', 'pdf.resetForm', 'pdf.flattenForm', 'sep', 'pdf.signHere', 'pdf.sign', 'pdf.signatures', 'sep', 'pdf.certificates', 'pdf.createCertificate', 'pdf.importCertificate', 'pdf.trustedCerts']),
       pages: menuItems(['pdf.insertBlank', 'pdf.insertPdf', 'pdf.insertImages', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.rotate180', 'sep', 'pdf.movePageUp', 'pdf.movePageDown', 'sep', 'pdf.crop', 'pdf.watermark', 'pdf.pageNumbers', 'pdf.headerFooter', 'pdf.bates']),
-      tools: menuItems(['pdf.merge', 'pdf.split', 'pdf.extract', 'sep', 'pdf.compare', 'pdf.ocr', 'pdf.optimize', 'sep', 'pdf.protect', 'pdf.removeProtection', 'sep', 'pdf.toWord', 'pdf.toExcel', 'pdf.toPowerPoint', 'pdf.exportText', 'pdf.exportImage', 'pdf.saveArchive', 'pdf.checkArchive', 'sep', 'pdf.addFont', 'pdf.properties']),
+      tools: menuItems(['pdf.merge', 'pdf.split', 'pdf.extract', 'sep', 'pdf.compare', 'pdf.ocr', 'pdf.optimize', 'sep', 'pdf.protect', 'pdf.removeProtection', 'sep', 'pdf.toWord', 'pdf.toSheet', 'pdf.toSlides', 'pdf.exportText', 'pdf.exportImage', 'pdf.saveArchive', 'pdf.checkArchive', 'sep', 'pdf.addFont', 'pdf.properties']),
       view: [
         { label: t('submenu.zoom'), icon: 'zoomIn', items: [...menuItems(['zoomIn', 'zoomOut', 'zoom100', 'pdf.fitWidth', 'pdf.fitPage']), 'sep', ...ZOOMS.map((z) => ({ label: `${Math.round(z * 100)}%`, icon: 'zoomIn', disabled: !has(), run: () => ed().setZoom(z) }))] },
         { label: t('pdf.navigate'), icon: 'goTo', items: menuItems(['pdf.firstPage', 'pdf.prevPage', 'pdf.nextPage', 'pdf.lastPage', 'sep', 'pdf.goToPage']) },

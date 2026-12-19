@@ -15,7 +15,7 @@ use std::sync::Arc;
 
 // ───────────────────────── OpenFormula ↔ A1
 
-fn quote_sheet(name: &str) -> String {
+pub(crate) fn quote_sheet(name: &str) -> String {
     format!("'{}'", name.replace('\'', "''"))
 }
 
@@ -1096,6 +1096,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             }
         }
     }
+    let mut drawings = slidecore::odp::DrawingReader::new(bytes, cx.root_element(), sx.as_ref().map(|s| s.root_element())).ok();
     let mut styles = Styles::default();
     let mut reader = Reader { cell_styles, col_styles, row_styles, table_styles, styles: &mut styles, style_ids: HashMap::new() };
     let mut sheets: Vec<Sheet> = Vec::new();
@@ -1114,10 +1115,12 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         }
         let mut sheet = reader.table(t);
         crate::pagefiles::ods_read_table(t, &docs, &mut sheet);
-        super::ods_charts::read_shapes(&mut zip, t, &mut sheet);
+        super::ods_shapes::read(&mut zip, &mut drawings, t, &mut sheet);
+        super::ods_extras::read_extras(t, &mut sheet);
         sheets.push(sheet);
     }
     super::ods_features::read_pivots(cx.root_element(), &mut sheets);
+    super::ods_extras::pivot_extras(cx.root_element(), &mut sheets);
     super::ods_tables::read_database_ranges(cx.root_element(), &mut sheets);
     for ne in cx.descendants().filter(|n| n.is_element() && n.tag_name().name() == "named-expressions") {
         for n in ne.children().filter(|n| n.is_element()) {
@@ -1745,6 +1748,8 @@ const NS: &str = concat!(
     " xmlns:meta=\"urn:oasis:names:tc:opendocument:xmlns:meta:1.0\"",
     " xmlns:number=\"urn:oasis:names:tc:opendocument:xmlns:datastyle:1.0\"",
     " xmlns:svg=\"urn:oasis:names:tc:opendocument:xmlns:svg-compatible:1.0\"",
+    " xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\"",
+    " xmlns:presentation=\"urn:oasis:names:tc:opendocument:xmlns:presentation:1.0\"",
     " xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\"",
     " xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"",
     " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"",
@@ -1839,8 +1844,12 @@ fn text_xml(s: &str) -> String {
     out
 }
 
+pub(crate) const OMNI_NS: &str = "urn:myomnidocs:xmlns:spreadsheet:1.0";
+
 pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
-    let doc = &wb.doc;
+    // Threaded comments get an ordinary annotation for other programs.
+    let noted = super::ods_extras::with_thread_notes(wb).map(|sheets| Doc { sheets, ..wb.doc.clone() });
+    let doc = noted.as_ref().unwrap_or(&wb.doc);
     // Styles in use.
     let mut used: Vec<u32> = Vec::new();
     {
@@ -1876,6 +1885,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let mut row_names: HashMap<u64, String> = HashMap::new();
     let mut tables = String::new();
     let mut chart_objects: Vec<(String, String)> = Vec::new();
+    // Objects of shapes are numbered after the charts'.
+    let mut drawing = slidecore::odp::DrawingWriter::new(doc.sheets.iter().map(|s| s.charts.len()).sum());
+    let drawing_theme = super::ods_shapes::theme(wb);
     // Table names in use (scenario tables need names of their own).
     let mut taken: std::collections::HashSet<String> = doc.sheets.iter().map(|s| s.name.to_lowercase()).collect();
     let (mut page_layouts, mut masters) = (String::new(), String::new());
@@ -1897,7 +1909,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         );
         let (rows, cols) = s.extent();
         let last = |m: Option<&u32>| m.map_or(0, |r| r + 1);
+        let placed = super::ods_shapes::place(wb, si, s, &mut drawing, &drawing_theme, s.charts.len());
         let rows = rows
+            .max(placed.extent().0)
             .max(last(s.row_heights.keys().next_back()))
             .max(last(s.hidden_rows.iter().next_back()))
             .max(last(s.row_levels.keys().next_back()))
@@ -1905,6 +1919,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             .max(last(s.page.row_breaks.iter().next_back()))
             .max(1);
         let cols = cols
+            .max(placed.extent().1)
             .max(last(s.col_widths.keys().next_back()))
             .max(last(s.hidden_cols.iter().next_back()))
             .max(last(s.col_levels.keys().next_back()))
@@ -1913,11 +1928,12 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             .max(1);
         let protect = s.protection.as_ref().map(|p| format!(" table:protected=\"true\"{}", key_attrs(&p.password))).unwrap_or_default();
         let print_ranges = crate::pagefiles::ods_print_ranges(s).map(|r| format!(" table:print-ranges=\"{}\"", xml_escape(&r))).unwrap_or_default();
-        let _ = write!(tables, "<table:table table:name=\"{}\" table:style-name=\"{tname}\"{protect}{print_ranges}>", xml_escape(&s.name));
+        let extra = super::ods_extras::extras_json(s).map(|j| format!(" omni:extra=\"{}\"", xml_escape(&j))).unwrap_or_default();
+        let _ = write!(tables, "<table:table table:name=\"{}\" table:style-name=\"{tname}\"{protect}{print_ranges}{extra}>", xml_escape(&s.name));
         if let Some(p) = &s.protection {
             tables.push_str(&super::ods_features::protection_xml(p));
         }
-        tables.push_str(&super::ods_charts::shapes_xml(wb, si, &mut chart_objects));
+        tables.push_str(&super::ods_charts::shapes_xml(wb, si, &mut chart_objects, &placed.table));
         let mut col_style = |w: f64, brk: bool, auto: &mut String| -> String {
             let key = (w * 100.0).round() as u64 * 2 + u64::from(brk);
             let n = col_names.len();
@@ -1987,7 +2003,13 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             let _ = write!(
                 tables,
                 "<table:table-row table:style-name=\"{rname}\"{}>",
-                if s.hidden_rows.contains(&r) { " table:visibility=\"collapse\"" } else { "" }
+                if s.filtered_rows.contains(&r) {
+                    " table:visibility=\"filter\""
+                } else if s.hidden_rows.contains(&r) {
+                    " table:visibility=\"collapse\""
+                } else {
+                    ""
+                }
             );
             let mut c = 0;
             let mut empty_run = 0u32;
@@ -2004,20 +2026,29 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             while c < cols {
                 if covered.contains(&(r, c)) {
                     flush_empty(&mut tables, &mut empty_run);
-                    tables.push_str("<table:covered-table-cell/>");
+                    match placed.cells.get(&(r, c)) {
+                        Some(x) => {
+                            let _ = write!(tables, "<table:covered-table-cell>{x}</table:covered-table-cell>");
+                        }
+                        None => tables.push_str("<table:covered-table-cell/>"),
+                    }
                     c += 1;
                     continue;
                 }
                 let merge = s.merges.iter().find(|m| m.r1 == r && m.c1 == c);
+                let over = placed.cells.get(&(r, c)).map(String::as_str).unwrap_or("");
                 let Some(cell) = s.get(r, c).filter(|x| !x.is_blank()) else {
                     if let Some(m) = merge {
                         flush_empty(&mut tables, &mut empty_run);
                         let _ = write!(
                             tables,
-                            "<table:table-cell table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\"/>",
+                            "<table:table-cell table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">{over}</table:table-cell>",
                             m.cols(),
                             m.rows()
                         );
+                    } else if !over.is_empty() {
+                        flush_empty(&mut tables, &mut empty_run);
+                        let _ = write!(tables, "<table:table-cell>{over}</table:table-cell>");
                     } else {
                         empty_run += 1;
                     }
@@ -2063,6 +2094,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 if let Some(n) = &cell.note {
                     tables.push_str(&note_xml(n));
                 }
+                tables.push_str(over);
                 let display = match &cell.value {
                     Value::Str(s) => crate::value::display_text(s).into_owned(),
                     _ => wb.display(si, r, c),
@@ -2098,6 +2130,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     if doc.sheets.iter().any(|s| !s.scenarios.is_empty()) {
         auto.push_str(&super::ods_features::scenario_style_xml());
     }
+    let drawing = drawing.finish();
+    auto.push_str(&drawing.auto);
     let pivots = super::ods_features::pivots_xml(doc);
     let dbranges = super::ods_tables::database_ranges_xml(&doc.sheets);
     // Defined names.
@@ -2136,9 +2170,11 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content{NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:spreadsheet{book_protect}>{tables}{named}{dbranges}{pivots}</office:spreadsheet></office:body></office:document-content>"
     );
     let named_styles = crate::misc::ods::named_xml(wb, &|n, s| cell_style_xml(n, s, None));
+    let drawn = &drawing.named;
     let styles = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles{NS}><office:styles><style:default-style style:family=\"table-cell\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/><style:text-properties fo:font-size=\"11pt\"/></style:default-style><style:style style:name=\"Default\" style:family=\"table-cell\"/>{named_styles}</office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties style:writing-mode=\"lr-tb\"/></style:page-layout>{page_layouts}</office:automatic-styles><office:master-styles><style:master-page style:name=\"Default\" style:page-layout-name=\"pm1\"/>{masters}</office:master-styles></office:document-styles>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles{NS}><office:styles><style:default-style style:family=\"table-cell\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/><style:text-properties fo:font-size=\"11pt\"/></style:default-style><style:style style:name=\"Default\" style:family=\"table-cell\"/>{named_styles}{drawn}</office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties style:writing-mode=\"lr-tb\"/></style:page-layout>{page_layouts}</office:automatic-styles><office:master-styles><style:master-page style:name=\"Default\" style:page-layout-name=\"pm1\"/>{masters}</office:master-styles></office:document-styles>"
     );
+    let manifest_more = super::ods_shapes::manifest(&drawing);
     let mut meta = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-meta{NS}><office:meta><meta:generator>MyOmniDocs</meta:generator>");
     if !doc.props.title.is_empty() {
         let _ = write!(meta, "<dc:title>{}</dc:title>", xml_escape(&doc.props.title));
@@ -2177,13 +2213,19 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let manifest = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<manifest:manifest xmlns:manifest=\"urn:oasis:names:tc:opendocument:xmlns:manifest:1.0\" manifest:version=\"1.3\"><manifest:file-entry manifest:full-path=\"/\" manifest:version=\"1.3\" manifest:media-type=\"application/vnd.oasis.opendocument.spreadsheet\"/><manifest:file-entry manifest:full-path=\"content.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"styles.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"meta.xml\" manifest:media-type=\"text/xml\"/><manifest:file-entry manifest:full-path=\"settings.xml\" manifest:media-type=\"text/xml\"/></manifest:manifest>";
     let mut zip = ZipOut::new();
     zip.add("mimetype", b"application/vnd.oasis.opendocument.spreadsheet", true)?;
-    zip.add_text("META-INF/manifest.xml", &super::ods_charts::manifest_with(manifest, &chart_objects))?;
+    zip.add_text("META-INF/manifest.xml", &super::ods_charts::manifest_with(manifest, &chart_objects).replace("</manifest:manifest>", &format!("{manifest_more}</manifest:manifest>")))?;
     zip.add_text("content.xml", &content)?;
     zip.add_text("styles.xml", &styles)?;
     zip.add_text("meta.xml", &meta)?;
     zip.add_text("settings.xml", &settings)?;
     for (path, text) in &chart_objects {
         zip.add_text(path, text)?;
+    }
+    for (path, bytes) in &drawing.pictures {
+        zip.add(path, bytes, true)?;
+    }
+    for (n, _, text) in &drawing.objects {
+        zip.add_text(&format!("Object {n}/content.xml"), text)?;
     }
     zip.finish()
 }

@@ -14,6 +14,7 @@ flate2 = { version = "1", default-features = false, features = ["rust_backend"] 
 roxmltree = "0.21"
 encoding_rs = "0.8"
 regex-lite = "0.1"
+slidecore = { path = "../slidecore" }
 
 # The full xls reader links browser glue on WebAssembly; there io::xls_lite is used.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]

@@ -5,6 +5,7 @@
 pub mod der;
 mod cms;
 mod pkcs12;
+pub mod revocation;
 mod rng;
 mod tsp;
 mod x509;
@@ -14,8 +15,10 @@ pub use cms::{cms_build, cms_verify};
 pub use cms::cms_sign;
 pub use pkcs12::{p12_read, p12_write};
 pub use rng::Rng;
-pub use tsp::{certs_from_file, check_chain, ts_check, ts_request, ts_respond, ts_token};
-pub use x509::{cert_info, create_cert};
+pub use tsp::{certs_from_file, check_chain, ts_check, ts_request, ts_respond, ts_token, ChainCheck};
+pub use x509::{cert_info, create_cert_with};
+#[cfg(test)]
+pub use x509::create_cert;
 #[cfg(test)]
 pub use x509::create_self_signed;
 #[cfg(test)]

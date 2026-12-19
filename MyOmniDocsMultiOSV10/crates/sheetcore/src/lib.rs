@@ -20,6 +20,7 @@ pub mod outline;
 pub mod pagefiles;
 pub mod pagesetup;
 pub mod pivot;
+pub mod shapes;
 pub mod whatif;
 pub mod ops;
 pub mod protect;

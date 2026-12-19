@@ -269,6 +269,7 @@ pub fn guard(sheet: &Sheet, styles: &Styles, kind: &str, op: &Json) -> Result<()
         "fill" => allow(!rect_of(op, "to").is_some_and(|r| any_locked(sheet, styles, r, false)), "cell"),
         "textToColumns" | "removeDuplicates" => allow(!rect_of(op, "range").is_some_and(|r| any_locked(sheet, styles, r, false)), "cell"),
         "chart" | "image" | "comment" | "sparkline" => allow(p.objects, "objects"),
+        "shapes" => allow(p.objects || crate::shapes::all_unlocked(sheet, op), "objects"),
         "link" => allow(p.insert_hyperlinks, "links"),
         "pivot" | "refreshPivot" => allow(p.pivot_tables, "pivot"),
         "scenario" => allow(p.scenarios, "scenarios"),

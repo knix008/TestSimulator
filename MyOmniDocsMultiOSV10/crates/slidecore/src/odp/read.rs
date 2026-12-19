@@ -279,6 +279,7 @@ impl Ctx<'_> {
             },
             caps: get("text-transform").is_some_and(|t| t == "uppercase"),
             spacing: get("letter-spacing").and_then(|v| parse_length(&v)).map_or(0.0, util::round2),
+            effect: get("effect").unwrap_or_default(),
             ..Default::default()
         }
     }
@@ -637,6 +638,10 @@ impl Ctx<'_> {
     fn base_el(&self, n: Node, kind: &str) -> (El, Option<String>) {
         let mut el = El::new(kind, 0.0, 0.0, 0.0, 0.0);
         place(&mut el, frame_of(n));
+        // Only while the page is read: connectors name their shapes by it.
+        if let Some(id) = n.attributes().find(|a| a.name() == "id" && a.namespace().is_some_and(|ns| ns.contains("drawing"))).map(|a| a.value()).or_else(|| attr(n, "id")) {
+            el.id = format!("#{id}");
+        }
         el.name = attr(n, "name").unwrap_or("").to_string();
         el.alt = child(n, "desc").map(util::all_text).unwrap_or_default();
         el.link = descendant(n, "event-listener").and_then(|e| {
@@ -683,7 +688,7 @@ impl Ctx<'_> {
     fn element(&mut self, n: Node, out: &mut Vec<El>) {
         let before = out.len();
         self.element_inner(n, out);
-        let Some(x) = attr(n, "id").and_then(|id| self.extras.get("objects").and_then(|o| o.get(id))).cloned() else { return };
+        let Some(x) = n.attributes().filter(|a| a.name() == "id").find_map(|a| self.extras.get("objects").and_then(|o| o.get(a.value()))).cloned() else { return };
         let Some(el) = out.get_mut(before) else { return };
         if let Some(d) = x.get("diagram").and_then(|d| serde_json::from_value::<Diagram>(d.clone()).ok()) {
             if el.kind == "group" {
@@ -704,6 +709,21 @@ impl Ctx<'_> {
             if let Some(k) = m.get("kind").and_then(|v| v.as_str()).filter(|k| !k.is_empty()) {
                 info.kind = k.to_string();
             }
+            let num = |k: &str| m.get(k).and_then(|v| v.as_f64()).unwrap_or(0.0);
+            (info.trim_start, info.trim_end, info.duration) = (num("trimStart"), num("trimEnd"), num("duration"));
+            info.captions = m.get("captions").and_then(|v| serde_json::from_value(v.clone()).ok()).unwrap_or_default();
+        }
+        el.locked = x.get("locked").is_some();
+        if let (Some(a), Some(t)) = (x.get("art"), &el.text) {
+            let mut a = a.clone();
+            a["text"] = t.paragraphs.iter().map(Para::plain).collect::<Vec<_>>().join("\n").into();
+            el.kind = "wordart".into();
+            el.art = Some(a);
+            el.text = None;
+            el.shape = None;
+        }
+        if let (Some(ink), Some(was)) = (x.get("ink").and_then(|v| serde_json::from_value(v.clone()).ok()), x.get("box").and_then(|b| serde_json::from_value(b.clone()).ok())) {
+            *el = crate::ink::restore(el, ink, was);
         }
         if let (Some(m), Some(math)) = (x.get("math"), el.math.as_mut()) {
             if let Some(v) = m.get("size").and_then(|v| v.as_f64()) {
@@ -785,6 +805,11 @@ impl Ctx<'_> {
                 el.line = Some(self.stroke(style.as_deref(), true).unwrap_or_default());
                 let head = marker_kind(&self.gprop(style.as_deref(), "marker-end").unwrap_or_default());
                 let tail = marker_kind(&self.gprop(style.as_deref(), "marker-start").unwrap_or_default());
+                let glue = |k: &str| Some(Glue { id: format!("#{}", attr(n, &format!("{k}-shape"))?), site: attr(n, &format!("{k}-glue-point")).and_then(|v| v.parse::<usize>().ok()).and_then(|v| [0, 3, 2, 1].get(v).copied()).unwrap_or(0) });
+                let conn = Conn { start: glue("start"), end: glue("end") };
+                if conn.start.is_some() || conn.end.is_some() {
+                    el.conn = Some(conn);
+                }
                 if head != "none" || tail != "none" {
                     el.arrow = Some(Arrow { head, tail });
                 }
@@ -900,7 +925,7 @@ impl Ctx<'_> {
                 el.placeholder = None;
                 el.text = None;
                 el.src = Some(format!("data:{mime};base64,{}", util::b64_encode(&bytes)));
-                el.media = Some(MediaInfo { kind: if mime.starts_with("audio") { "audio".into() } else { "video".into() }, mime, autoplay: false, looping: param("Loop").is_some_and(|v| v == "true"), poster });
+                el.media = Some(MediaInfo { kind: if mime.starts_with("audio") { "audio".into() } else { "video".into() }, mime, autoplay: false, looping: param("Loop").is_some_and(|v| v == "true"), poster, ..Default::default() });
                 return Some(el);
             }
         }
@@ -953,6 +978,11 @@ impl Ctx<'_> {
         }
         el.src = Some(src);
         el.line = self.stroke(style.as_deref(), false);
+        el.shadow = self.shadow(style.as_deref());
+        let part = |k: &str| self.gprop(style.as_deref(), k).and_then(|v| percent(&v)).map(util::round2);
+        (el.bright, el.contrast, el.opacity) = (part("luminance").unwrap_or(0.0), part("contrast").unwrap_or(0.0), part("image-opacity").unwrap_or(1.0));
+        let mirror = self.gprop(style.as_deref(), "mirror").unwrap_or_default();
+        (el.flip_h, el.flip_v) = (mirror.contains("horizontal"), mirror.contains("vertical"));
         Some(el)
     }
 
@@ -1528,6 +1558,7 @@ fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Opt
             }
             ctx.element(n, &mut slide.elements);
         }
+        settle_ids(&mut slide.elements, &format!("s{}", pres.slides.len() + 1));
         slide.layout = layout_of(&ctx.st, attr(page, "presentation-page-layout-name"), &slide.elements);
         page_names.push(attr(page, "name").unwrap_or("").to_string());
         pres.slides.push(slide);
@@ -1540,6 +1571,7 @@ fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Opt
                 ctx.element(n, &mut els);
             }
         }
+        settle_ids(&mut els, "m");
         if !els.is_empty() {
             pres.master = Some(Master { elements: els });
         }
@@ -1582,6 +1614,65 @@ fn read_document(zip: &mut ZipIn, content: &str, styles: Option<&str>, meta: Opt
         }
     }
     Ok(pres)
+}
+
+/// After a page: the glued connectors and their shapes get ids of the page's own (`prefix`); the file's go.
+fn settle_ids(els: &mut [El], prefix: &str) {
+    let mut wanted = std::collections::HashSet::new();
+    let mut there = std::collections::HashSet::new();
+    for e in els.iter() {
+        e.walk(&mut |e| {
+            there.insert(e.id.clone());
+            wanted.extend(e.conn.iter().flat_map(|c| [&c.start, &c.end]).flatten().map(|g| g.id.clone()));
+        });
+    }
+    let own = |id: &str| format!("{prefix}{}", id.trim_start_matches('#'));
+    for e in els.iter_mut() {
+        e.walk_mut(&mut |e| {
+            e.id = if wanted.contains(&e.id) { own(&e.id) } else { String::new() };
+            let Some(c) = &mut e.conn else { return };
+            for g in [&mut c.start, &mut c.end] {
+                *g = g.take().filter(|g| there.contains(&g.id)).map(|g| Glue { id: own(&g.id), site: g.site });
+            }
+            if c.start.is_none() && c.end.is_none() {
+                e.conn = None;
+            }
+        });
+    }
+}
+
+/// Reads the shapes of an OpenDocument spreadsheet's sheets.
+pub struct DrawingReader {
+    zip: ZipIn,
+    st: Option<Styles>,
+}
+
+impl DrawingReader {
+    pub fn new(bytes: &[u8], content: Node, styles: Option<Node>) -> Result<DrawingReader> {
+        let mut st = Styles::default();
+        if let Some(s) = styles {
+            read_styles(&mut st, s);
+        }
+        read_styles(&mut st, content);
+        Ok(DrawingReader { zip: ZipIn::open(bytes)?, st: Some(st) })
+    }
+    /// The elements of one drawing node (draw:frame, draw:custom-shape, draw:g …).
+    pub fn read(&mut self, node: Node) -> Vec<El> {
+        let mut ctx = Ctx { zip: &mut self.zip, st: self.st.take().unwrap_or_default(), theme: crate::themes::default_theme(), extras: serde_json::Value::Null };
+        let mut out = Vec::new();
+        ctx.element(node, &mut out);
+        self.st = Some(ctx.st);
+        out
+    }
+    /// After a sheet: ids (see `settle_ids`).
+    pub fn settle(els: &mut [El], prefix: &str) {
+        settle_ids(els, prefix);
+    }
+    /// A file of the package as a data URL.
+    pub fn data_url(&mut self, path: &str) -> Option<String> {
+        let bytes = self.zip.bytes(path)?;
+        Some(util::data_url(&bytes, path))
+    }
 }
 
 pub fn read(bytes: &[u8]) -> Result<Pres> {

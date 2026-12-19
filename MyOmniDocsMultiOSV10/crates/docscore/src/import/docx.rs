@@ -29,6 +29,11 @@ struct Level {
 
 struct Ctx {
     zip: ZipIn,
+    /// The controls' prompts by name (the glossary part) and the controls read so far.
+    prompts: Vec<(String, String)>,
+    controls: Vec<String>,
+    /// An older form field being read: its control, the entry a drop-down shows, where it started.
+    form: Option<(Control, String, usize)>,
     styles: HashMap<String, StyleDef>,
     /// numId → (ilvl → level)
     numbering: HashMap<String, HashMap<u8, Level>>,
@@ -117,6 +122,9 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
 
     let mut ctx = Ctx {
         zip,
+        prompts: Vec::new(),
+        controls: Vec::new(),
+        form: None,
         styles: HashMap::new(),
         numbering: HashMap::new(),
         rels: rels.clone(),
@@ -127,6 +135,9 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         toc_depth: 0,
         drop_cap: None,
     };
+    if let Some(xml) = ctx.zip.text(&format!("{base}/glossary/document.xml")) {
+        ctx.prompts = crate::wordml::read_glossary(&xml);
+    }
     read_styles(&mut ctx, &mut doc, &format!("{base}/styles.xml"));
     read_sources(&mut ctx, &mut doc);
     // Settings the document keeps: automatic hyphenation.
@@ -514,11 +525,13 @@ fn page_setup(sect: Node) -> PageSetup {
         if let Some(space) = tw(Some(cols), "space") {
             page.column_gap = util::round2(space);
         }
+        page.column_line = attr(cols, "sep").is_some_and(|v| v == "1" || v == "true" || v == "on");
     }
     if let Some(start) = child(sect, "pgNumType").and_then(|n| attr(n, "start")).and_then(|v| v.parse().ok()) {
         page.start_number = start;
     }
     page.continuous = child_val(sect, "type") == Some("continuous");
+    page.vertical = matches!(child_val(sect, "textDirection"), Some("tbRl" | "tbRlV" | "rl" | "rlV"));
     page
 }
 
@@ -558,6 +571,16 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
                     ctx.toc_depth = depth.max(0);
                     continue;
                 }
+                // The links of a master document (their text is in their own files).
+                for link in node.descendants().filter(|n| n.tag_name().name() == "subDoc") {
+                    if let Some(target) = attr(link, "id").and_then(|id| ctx.rels.get(id)) {
+                        blocks.push(Block::SubDoc(SubDoc::new(&crate::master::uri_to_href(target))));
+                        blocks.push(Block::SubDocEnd);
+                    }
+                }
+                if child(node, "subDoc").is_some() && !node.children().any(|n| n.tag_name().name() == "r") {
+                    continue;
+                }
                 read_paragraph(ctx, node, &mut blocks)
             }
             "tbl" => blocks.push(Block::Table(read_table(ctx, node))),
@@ -566,7 +589,11 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
                 if gallery.contains("Table of Contents") {
                     blocks.push(Block::Toc { levels: 3, label: String::new() });
                 } else if let Some(content) = child(node, "sdtContent") {
+                    let from = blocks.len();
                     blocks.extend(read_blocks(ctx, content));
+                    if let Some(c) = child(node, "sdtPr").and_then(|pr| crate::wordml::read_control(pr, &ctx.prompts)) {
+                        control_blocks(ctx, &c, &mut blocks[from..]);
+                    }
                 }
             }
             "customXml" | "smartTag" | "ins" | "moveTo" => blocks.extend(read_blocks(ctx, node)),
@@ -579,6 +606,17 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
         }
     }
     blocks
+}
+
+/// A content control round whole paragraphs: each paragraph with text gets one of its own.
+fn control_blocks(ctx: &mut Ctx, c: &Control, blocks: &mut [Block]) {
+    for block in blocks {
+        if let Block::Paragraph(p) = block {
+            if !p.inlines.is_empty() || c.empty {
+                crate::wordml::apply_control(c.clone(), &mut p.inlines, 0, &mut ctx.controls, &Marks::default());
+            }
+        }
+    }
 }
 
 fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
@@ -784,7 +822,12 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             "smartTag" | "customXml" | "dir" | "bdo" => read_inlines(ctx, node, marks, out, page_break),
             "sdt" => {
                 if let Some(content) = child(node, "sdtContent") {
+                    let from = out.len();
                     read_inlines(ctx, content, marks, out, page_break);
+                    if let Some(c) = child(node, "sdtPr").and_then(|pr| crate::wordml::read_control(pr, &ctx.prompts)) {
+                        let from = from.min(out.len());
+                        crate::wordml::apply_control(c, out, from, &mut ctx.controls, marks);
+                    }
                 }
             }
             "fldSimple" => {
@@ -985,7 +1028,12 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
     for node in r.children().filter(|n| n.is_element()) {
         match node.tag_name().name() {
             "fldChar" => match attr(node, "fldCharType") {
-                Some("begin") => ctx.field.push((String::new(), false)),
+                Some("begin") => {
+                    ctx.field.push((String::new(), false));
+                    if let Some(ff) = child(node, "ffData") {
+                        ctx.form = Some((crate::wordml::read_form_field(ff), crate::wordml::form_choice(ff), out.len()));
+                    }
+                }
                 Some("separate") => {
                     // A field inside another's instruction (MERGEFIELD in IF): its result stays hidden.
                     let nested = ctx.field.len() > 1 && ctx.field.iter().rev().skip(1).any(|(_, showing)| !showing);
@@ -1002,6 +1050,22 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                 }
                 Some("end") => {
                     if let Some((instr, showing)) = ctx.field.pop() {
+                        // An older form field ends: its text is a content control.
+                        if instr.trim().trim_start_matches('\u{1}').trim().starts_with("FORM") {
+                            if let Some((c, choice, from)) = ctx.form.take() {
+                                let from = from.min(out.len());
+                                if !choice.is_empty() {
+                                    out.truncate(from);
+                                    push_text(out, &choice, &marks);
+                                }
+                                crate::wordml::apply_control(c, out, from, &mut ctx.controls, &marks);
+                                continue;
+                            }
+                        }
+                        if let Some((shape, stack, letters)) = crate::wordml::read_enclosed(&instr).filter(|_| ctx.field.is_empty()) {
+                            push_text(out, &letters, &Marks { enclose: shape, stack, ..marks.clone() });
+                            continue;
+                        }
                         if let Some(outer) = ctx.field.last_mut().filter(|(_, showing)| !showing) {
                             // Kept in the outer field's instruction, marked: IF \u{2}MERGEFIELD x\u{3} = …
                             outer.0.push_str(&format!("\u{2}{}\u{3}", instr.trim_start_matches('\u{1}').trim()));
@@ -1037,6 +1101,17 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
                 }
                 _ => out.push(Inline::Break),
             },
+            "ruby" => {
+                let from = out.len();
+                for r in child(node, "rubyBase").into_iter().flat_map(|b| children(b, "r")) {
+                    read_run(ctx, r, &marks, out, page_break);
+                }
+                let above: String = child(node, "rt").into_iter().flat_map(|t| t.descendants()).filter(|n| n.tag_name().name() == "t").filter_map(|n| n.text()).collect();
+                let under = child(node, "rubyPr").is_some_and(|p| child_val(p, "dirty") == Some("0"));
+                // The whole word as one run.
+                let word: String = out.drain(from.min(out.len())..).filter_map(|i| if let Inline::Text(t) = i { Some(t) } else { None }).fold(String::new(), |mut w, t| { marks = t.marks; w.push_str(&t.text); w });
+                push_text(out, &word, &Marks { ruby: above, ruby_under: under, ..marks.clone() });
+            }
             "noBreakHyphen" => push_text(out, "\u{2011}", &marks),
             "softHyphen" => push_text(out, "\u{ad}", &marks),
             "sym" => {
@@ -1159,6 +1234,10 @@ pub(crate) fn run_marks(rpr: Node, base: &Marks) -> Marks {
             m.code = true;
             m.font.clear();
         }
+    }
+    let effect = crate::wordml::read_effect(rpr);
+    if !effect.is_empty() {
+        m.effect = effect;
     }
     m
 }
@@ -1323,8 +1402,15 @@ fn read_graphic(ctx: &mut Ctx, holder: Node) -> Option<Graphic> {
             let data = (graphics::hooks()?.read_diagram)(&xml)?;
             Some(Graphic { kind: "diagram".into(), data })
         }
+        crate::wordml::URI_SHAPE => {
+            let data = crate::wordml::read_art(data)?;
+            Some(Graphic { kind: "wordart".into(), data })
+        }
         graphics::URI_GROUP => {
-            let data = graphics::read_drawing_docx(child(data, "wgp")?)?;
+            let mut data = graphics::read_drawing_docx(child(data, "wgp")?)?;
+            if child(holder, "docPr").and_then(|d| attr(d, "name")).is_some_and(|n| n.starts_with("Ink")) {
+                data["ink"] = serde_json::Value::Bool(true);
+            }
             Some(Graphic { kind: "drawing".into(), data })
         }
         _ => None,
@@ -1478,6 +1564,23 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
                     }
                     .into();
                 }
+                if let Some(b) = child(pr, "tcBorders") {
+                    cell.borders = [["top", "top"], ["right", "end"], ["bottom", "bottom"], ["left", "start"]]
+                        .iter()
+                        .map(|names| {
+                            let Some(side) = names.iter().find_map(|n| child(b, n)) else { return String::new() };
+                            let style = match attr(side, "val").unwrap_or("nil") {
+                                "nil" | "none" => return "none".to_string(),
+                                "dashed" | "dashSmallGap" | "dotDash" | "dotDotDash" => "dashed",
+                                "dotted" => "dotted",
+                                "double" | "triple" => "double",
+                                _ => "solid",
+                            };
+                            let width = attr(side, "sz").and_then(|v| v.parse::<f32>().ok()).unwrap_or(4.0) / 8.0;
+                            crate::cellborders::line(width, style, attr(side, "color").unwrap_or(""))
+                        })
+                        .collect();
+                }
             }
             cell.blocks = read_blocks(ctx, tc);
             if vmerge.as_deref() == Some("restart") {
@@ -1493,6 +1596,7 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
     if real.iter().any(|r| !r) {
         table.widths = table.widths.iter().zip(&real).filter(|(_, r)| **r).map(|(w, _)| *w).collect();
     }
+    crate::cellborders::settle(&mut table);
     table
 }
 

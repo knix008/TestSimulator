@@ -471,7 +471,9 @@ impl Model {
         let mut written: Vec<(u32, usize)> = Vec::new();
         for &n in &live {
             let cur = self.objs.get(&n).unwrap_or(&Obj::Null);
-            if prev_model.objs.get(&n).is_some_and(|p| same(p, cur)) {
+            // The page tree node is the model's own (the file has another one, perhaps nested), so it is
+            // written every time, with the catalog that names it.
+            if n != self.pages_root && n != self.root && prev_model.objs.get(&n).is_some_and(|p| same(p, cur)) {
                 continue;
             }
             written.push((n, out.len()));

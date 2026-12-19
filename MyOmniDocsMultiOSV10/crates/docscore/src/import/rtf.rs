@@ -597,6 +597,8 @@ impl Reader<'_> {
             "margt" => self.doc.page.margin_top = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
             "margb" => self.doc.page.margin_bottom = util::round2(util::pt_to_mm(util::twips_to_pt(n as f32))),
             "cols" => self.doc.page.columns = n.clamp(1, 6) as u8,
+            "colsx" => self.doc.page.column_gap = util::round2(util::pt_to_mm(util::twips_to_pt(n.max(0) as f32))),
+            "linebetcol" => self.doc.page.column_line = true,
             "uc" => s.uc = n.max(0) as usize,
             "u" => {
                 let code = if n < 0 { n + 65536 } else { n } as u32;

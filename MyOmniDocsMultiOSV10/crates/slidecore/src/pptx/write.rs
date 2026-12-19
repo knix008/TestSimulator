@@ -2,7 +2,7 @@
 //! shapes, pictures, tables, charts, lines, groups, notes, transitions and animations.
 
 use super::dml::{self, Media, Rels, TextCtx};
-use super::{anim, chart, diagram, Variant, NS_A, NS_P, NS_R};
+use super::{anim, art, chart, diagram, Variant, NS_A, NS_P, NS_R};
 use crate::layouts;
 use crate::model::*;
 use crate::util::{self, esc, pt_to_emu, Result, ZipOut};
@@ -119,7 +119,84 @@ fn nv_props(id: u32, el: &El, default_name: &str, out: &mut SlideOut, pkg: &Pack
         }
         None => s.push_str("/>"),
     }
+    // What the format has no element for, in our own extension.
+    let own = own_data(el);
+    if !own.is_empty() {
+        let ext = format!(r#"<a:extLst><a:ext uri="{OWN_EXT}"><o:data xmlns:o="{OWN_EXT}">{}</o:data></a:ext></a:extLst></p:cNvPr>"#, esc(&serde_json::Value::Object(own).to_string()));
+        if s.ends_with("</p:cNvPr>") {
+            s.truncate(s.len() - "</p:cNvPr>".len());
+        } else {
+            s.truncate(s.len() - 2);
+            s.push('>');
+        }
+        s.push_str(&ext);
+    }
     s
+}
+
+/// Our own properties of an element: ink strokes, decorative text, the lock.
+fn own_data(el: &El) -> serde_json::Map<String, serde_json::Value> {
+    let mut m = serde_json::Map::new();
+    if let Some(v) = el.ink.as_ref().and_then(|i| serde_json::to_value(i).ok()) {
+        m.insert("ink".into(), v);
+        m.insert("box".into(), serde_json::json!([el.x, el.y, el.w, el.h]));
+    }
+    if let Some(v) = &el.art {
+        m.insert("art".into(), v.clone());
+    }
+    if el.locked {
+        m.insert("locked".into(), true.into());
+    }
+    m
+}
+
+/// The connection ends of a connector; the shapes' ids go in when the slide is complete (`glue`).
+fn conn_xml(el: &El) -> String {
+    let Some(c) = &el.conn else { return "<p:cNvCxnSpPr/>".into() };
+    let mut s = String::from("<p:cNvCxnSpPr>");
+    for (tag, g) in [("stCxn", &c.start), ("endCxn", &c.end)] {
+        if let Some(g) = g {
+            let _ = write!(s, r#"<a:{tag} id="@{}@" idx="{}"/>"#, esc(&g.id), g.site);
+        }
+    }
+    s.push_str("</p:cNvCxnSpPr>");
+    s
+}
+
+/// Connection sites by our sides (top, left, bottom, right) for outlines with more than four sites.
+pub(super) fn side_sites(shape: &str) -> [u32; 4] {
+    match shape {
+        "ellipse" | "flowChartConnector" => [0, 2, 4, 6],
+        "triangle" | "flowChartExtract" => [0, 1, 3, 5],
+        "parallelogram" | "flowChartInputOutput" => [1, 2, 4, 5],
+        "hexagon" => [5, 3, 1, 0],
+        _ => [0, 1, 2, 3],
+    }
+}
+
+/// Puts the shape ids of glued connector ends in place (an end whose shape is gone comes off).
+fn glue(mut xml: String, els: &[El], spids: &[(String, u32, usize, bool)]) -> String {
+    while let Some(a) = xml.find(r#"Cxn id="@"#) {
+        let start = xml[..a].rfind('<').unwrap_or(a);
+        let Some(len) = xml[start..].find("/>") else { break };
+        let end = start + len + 2;
+        let tag = xml[start..end].to_string();
+        let mut it = tag.split('"');
+        let id = it.nth(1).unwrap_or("").trim_matches('@').to_string();
+        let site: usize = it.nth(1).and_then(|v| v.parse().ok()).unwrap_or(0);
+        let mut shape = String::new();
+        for e in els {
+            e.walk(&mut |e| {
+                if esc(&e.id) == id {
+                    shape = e.shape.clone().unwrap_or_default();
+                }
+            });
+        }
+        let name = if tag.starts_with("<a:st") { "stCxn" } else { "endCxn" };
+        let with = spids.iter().find(|s| esc(&s.0) == id).map(|s| format!(r#"<a:{name} id="{}" idx="{}"/>"#, s.1, side_sites(&shape)[site.min(3)])).unwrap_or_default();
+        xml.replace_range(start..end, &with);
+    }
+    xml
 }
 
 fn shape_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg: &mut Package) -> String {
@@ -171,7 +248,7 @@ fn picture_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg
         }
         None => s.push_str("<p:nvPr/>"),
     }
-    let _ = write!(s, r#"</p:nvPicPr><p:blipFill><a:blip r:embed="{rid}"/>"#);
+    let _ = write!(s, r#"</p:nvPicPr><p:blipFill>{}"#, blip_xml(el, &rid));
     if let Some(c) = &el.crop {
         let f = |v: f64| (v * 100_000.0).round() as i64;
         let _ = write!(s, r#"<a:srcRect l="{}" t="{}" r="{}" b="{}"/>"#, f(c.l), f(c.t), f(c.r), f(c.b));
@@ -194,12 +271,49 @@ fn picture_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg
     s
 }
 
+/// The picture reference with its adjustments.
+fn blip_xml(el: &El, rid: &str) -> String {
+    let mut inner = String::new();
+    if el.opacity < 0.999 {
+        let _ = write!(inner, r#"<a:alphaModFix amt="{}"/>"#, (el.opacity.clamp(0.0, 1.0) * 100_000.0).round() as i64);
+    }
+    if el.bright != 0.0 || el.contrast != 0.0 {
+        let v = |x: f64| (x.clamp(-1.0, 1.0) * 100_000.0).round() as i64;
+        let _ = write!(inner, r#"<a:lum bright="{}" contrast="{}"/>"#, v(el.bright), v(el.contrast));
+    }
+    if inner.is_empty() {
+        format!(r#"<a:blip r:embed="{rid}"/>"#)
+    } else {
+        format!(r#"<a:blip r:embed="{rid}">{inner}</a:blip>"#)
+    }
+}
+
+/// Ink: the strokes as a group of freeform lines, with the strokes themselves in our extension.
+fn ink_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
+    let group = El { kind: "group".into(), children: crate::ink::shapes(el), ..el.clone() };
+    let before = out.spids.len();
+    let xml = group_xml(&group, out, pkg);
+    // Only the group is known by the element's id.
+    out.spids.truncate(before + usize::from(!xml.is_empty()));
+    xml
+}
+
+/// Decorative text: real text with the look and the warp.
+fn wordart_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
+    let xml = shape_xml(&El { kind: "text".into(), fill: None, line: None, text: Some(TextBody::default()), ..el.clone() }, None, out, pkg);
+    match (xml.find("<p:txBody>"), xml.rfind("</p:txBody>")) {
+        (Some(a), Some(b)) => format!("{}{}{}", &xml[..a], art::body("p:txBody", el.art.as_ref().unwrap_or(&serde_json::Value::Null)), &xml[b + "</p:txBody>".len()..]),
+        _ => xml,
+    }
+}
+
 fn line_xml(el: &El, out: &mut SlideOut, pkg: &Package) -> String {
     let id = out.id();
     out.spids.push((el.id.clone(), id, 0, false));
     let mut s = String::from("<p:cxnSp><p:nvCxnSpPr>");
     s.push_str(&nv_props(id, el, "Connector", out, pkg));
-    s.push_str("<p:cNvCxnSpPr/><p:nvPr/></p:nvCxnSpPr><p:spPr>");
+    s.push_str(&conn_xml(el));
+    s.push_str("<p:nvPr/></p:nvCxnSpPr><p:spPr>");
     s.push_str(&dml::xfrm("a:xfrm", el));
     let shape = el.shape.as_deref().filter(|s| s.contains("Connector") || *s == "line").unwrap_or("line");
     let mut geo_el = el.clone();
@@ -447,6 +561,10 @@ fn clip_extension(mime: &str, kind: &str) -> &'static str {
     }
 }
 
+fn fmt_ms(seconds: f64) -> String {
+    util::fmt((seconds * 1000.0).round())
+}
+
 /// Sound or video: a picture (the poster) that plays its clip.
 fn media_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     let info = el.media.clone().unwrap_or_default();
@@ -469,14 +587,33 @@ fn media_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     let mut named = el.clone();
     named.link = None;
     let nv = nv_props(id, &named, if kind == "audio" { "Audio" } else { "Video" }, out, pkg);
+    // The cut ends, in milliseconds; the end counts from the clip's own end, so it needs the length.
+    let cut_end = if info.trim_end > 0.0 && info.duration > info.trim_end { info.duration - info.trim_end } else { 0.0 };
+    let trim = if info.trim_start > 0.0 || cut_end > 0.0 {
+        format!(r#"><p14:trim st="{}" end="{}"/></p14:media>"#, fmt_ms(info.trim_start), fmt_ms(cut_end))
+    } else {
+        "/>".to_string()
+    };
+    let tracks: String = info.captions.iter().map(|c| format!(r#"<o:track label="{}" lang="{}">{}</o:track>"#, esc(&c.label), esc(&c.lang), esc(&c.vtt))).collect();
     // Clicking the picture plays the clip.
-    s.push_str(&nv.replacen("/>", r#"><a:hlinkClick r:id="" action="ppaction://media"/></p:cNvPr>"#, 1));
+    let play = r#"<a:hlinkClick r:id="" action="ppaction://media"/>"#;
+    match nv.find("<a:extLst>") {
+        Some(i) => {
+            s.push_str(&nv[..i]);
+            s.push_str(play);
+            s.push_str(&nv[i..]);
+        }
+        None => s.push_str(&nv.replacen("/>", &format!(">{play}</p:cNvPr>"), 1)),
+    }
     let _ = write!(
         s,
-        r#"<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr><a:{kind}File r:link="{link}"/><p:extLst><p:ext uri="{{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}}"><p14:media xmlns:p14="{NS_P14}" r:embed="{embed}"/></p:ext><p:ext uri="{OWN_EXT}"><o:media xmlns:o="{OWN_EXT}" mime="{}" autoplay="{}" loop="{}"/></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>"#,
+        r#"<p:cNvPicPr><a:picLocks noChangeAspect="1"/></p:cNvPicPr><p:nvPr><a:{kind}File r:link="{link}"/><p:extLst><p:ext uri="{{DAA4B4D4-6D71-4841-9C94-3DE7FCFB9230}}"><p14:media xmlns:p14="{NS_P14}" r:embed="{embed}"{}</p:ext><p:ext uri="{OWN_EXT}"><o:media xmlns:o="{OWN_EXT}" mime="{}" autoplay="{}" loop="{}" start="{}" end="{}">{tracks}</o:media></p:ext></p:extLst></p:nvPr></p:nvPicPr><p:blipFill><a:blip r:embed="{rid}"/><a:stretch><a:fillRect/></a:stretch></p:blipFill><p:spPr>"#,
+        trim,
         esc(&mime),
         info.autoplay as u8,
-        info.looping as u8
+        info.looping as u8,
+        info.trim_start,
+        info.trim_end
     );
     s.push_str(&dml::xfrm("a:xfrm", el));
     s.push_str(r#"<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></p:spPr></p:pic>"#);
@@ -549,6 +686,8 @@ fn element_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg
         "media" => media_xml(el, out, pkg),
         "math" => math_xml(el, out, pkg),
         "zoom" => zoom_xml(el, out, pkg),
+        "ink" => ink_xml(el, out, pkg),
+        "wordart" => wordart_xml(el, out, pkg),
         "image" => picture_xml(el, ph, out, pkg),
         "table" => table_xml(el, out, pkg),
         "chart" => chart_xml(el, out, pkg),
@@ -653,6 +792,7 @@ fn slide_xml(pres: &Pres, slide: &Slide, layout_index: usize, notes_n: Option<us
         s.push_str(&element_xml(el, ph, &mut out, pkg));
     }
     s.push_str("</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>");
+    s = glue(s, &slide.elements, &out.spids);
     if let Some(t) = &slide.transition {
         s.push_str(&transition_xml(t));
     }
@@ -837,6 +977,9 @@ fn master_xml(pres: &Pres, pkg: &mut Package) -> (String, String) {
         s.push_str(&element_xml(el, None, &mut out, pkg));
     }
     s.push_str("</p:spTree></p:cSld>");
+    if let Some(m) = &pres.master {
+        s = glue(s, &m.elements, &out.spids);
+    }
     s.push_str(clr_map(theme.dark));
     s.push_str("<p:sldLayoutIdLst>");
     for i in 0..9 {
@@ -1027,6 +1170,64 @@ fn view_props_xml(pres: &Pres) -> String {
         guides.push_str("</p:guideLst></p:cSldViewPr></p:slideViewPr>");
     }
     format!(r#"{XML_HEAD}<p:viewPr {}><p:normalViewPr><p:restoredLeft sz="15620"/><p:restoredTop sz="94660"/></p:normalViewPr>{guides}<p:gridSpacing cx="76200" cy="76200"/></p:viewPr>"#, ns())
+}
+
+/// Elements written for the drawing part of a spreadsheet (xdr: names), with what they need beside them.
+#[derive(Default)]
+pub struct Drawing {
+    /// One piece a shape, in order (empty: nothing to write).
+    pub xml: Vec<String>,
+    /// The drawing part's relationships: id, type (a name or a whole URI), target, external.
+    pub rels: Vec<(String, String, String, bool)>,
+    /// Pictures: part name under xl/media, bytes.
+    pub media: Vec<(String, Vec<u8>)>,
+    /// Chart parts, named xl/charts/chart{prefix}{n}.xml.
+    pub charts: Vec<String>,
+    /// Diagram parts, named xl/diagrams/{data|layout|quickStyle|colors|drawing}{prefix}{n}.xml.
+    pub diagrams: Vec<diagram::Parts>,
+    /// The last shape id used.
+    pub last_id: u32,
+}
+
+/// Writes elements as spreadsheet drawing shapes. `prefix` tells the names of the parts of one sheet
+/// from another's; shape ids go on from `last_id`.
+pub fn write_drawing(els: &[El], theme: &Theme, prefix: &str, last_id: u32) -> Drawing {
+    let pres = Pres { theme: theme.clone(), ..Default::default() };
+    let mut pkg = Package {
+        media: Media::named(prefix),
+        charts: vec![],
+        table_styles: BTreeMap::new(),
+        diagrams: vec![],
+        clips: vec![],
+        comments: vec![],
+        authors: vec![],
+        slide_ids: vec![],
+    };
+    let mut out = SlideOut { pres: &pres, rels: Rels::named("S"), next_id: last_id, fields: 0, spids: Vec::new() };
+    let pieces: Vec<String> = els.iter().map(|el| element_xml(el, None, &mut out, &mut pkg)).collect();
+    let xml = pieces
+        .into_iter()
+        .map(|p| {
+            glue(p, els, &out.spids)
+                .replace("<p:nvPr/>", "")
+                .replace("<p:sp>", r#"<xdr:sp macro="" textlink="">"#)
+                .replace("<p:pic>", r#"<xdr:pic macro="">"#)
+                .replace("<p:cxnSp>", r#"<xdr:cxnSp macro="">"#)
+                .replace("<p:graphicFrame>", r#"<xdr:graphicFrame macro="">"#)
+                .replace("<p:", "<xdr:")
+                .replace("</p:", "</xdr:")
+        })
+        .collect();
+    let name = |t: &str| ["diagrams/data", "diagrams/layout", "diagrams/quickStyle", "diagrams/colors", "diagrams/drawing", "charts/chart"].iter().find_map(|k| t.strip_prefix(&format!("../{k}")).map(|n| format!("../{k}{prefix}{n}"))).unwrap_or_else(|| t.to_string());
+    let rels = out.rels.items.iter().map(|(id, kind, target, ext)| (id.clone(), kind.clone(), if *ext { target.clone() } else { name(target) }, *ext)).collect();
+    Drawing {
+        xml,
+        rels,
+        media: pkg.media.files.into_iter().map(|(n, b)| (n.rsplit('/').next().unwrap_or("").to_string(), b)).collect(),
+        charts: pkg.charts,
+        diagrams: pkg.diagrams,
+        last_id: out.next_id,
+    }
 }
 
 pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {

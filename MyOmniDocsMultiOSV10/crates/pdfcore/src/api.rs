@@ -253,6 +253,18 @@ fn write_b64(m: &Model) -> Value {
     json!(b64().encode(m.write()))
 }
 
+/// The document becomes the file `bytes` (its own bytes with something appended).
+fn adopt(d: &mut Doc, bytes: Vec<u8>) -> Result<(), String> {
+    let pdf = Pdf::new(bytes).map_err(load_error)?;
+    let mut model = load::load(&pdf)?;
+    annot::normalize(&mut model);
+    d.pdf = Arc::new(pdf);
+    d.model = model;
+    d.generation += 1;
+    d.text.clear();
+    Ok(())
+}
+
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     match method {
         "pdf.open" => {
@@ -459,8 +471,24 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "pdf.certInfo" => sign::cert_info(args),
         "pdf.signatures" => {
             let trusted: Vec<Vec<u8>> = args.get("trusted").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).filter_map(|s| decode_b64(s).ok()).collect()).unwrap_or_default();
-            with_doc(args, |_, d| Ok(json!(sign::verify(&d.model, d.pdf.data().as_ref(), &trusted))))
+            with_doc(args, |_, d| Ok(json!(sign::verify(&d.model, d.pdf.data().as_ref(), &trusted, args))))
         }
+        // Keeps the certificates and answers the checks rest on in the file (long-term validation).
+        "pdf.ltvAdd" => {
+            let trusted: Vec<Vec<u8>> = args.get("trusted").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).filter_map(|s| decode_b64(s).ok()).collect()).unwrap_or_default();
+            with_doc(args, |id, d| {
+                let added = sign::add_validation_data(&d.model, d.pdf.data().as_ref(), &trusted, args);
+                let n = added.as_ref().map_or(0, |a| a.1);
+                if let Some((bytes, _)) = added {
+                    adopt(d, bytes)?;
+                }
+                Ok(json!({ "added": n, "doc": doc_json(id, d) }))
+            })
+        }
+        "pdf.revocationAdd" => crate::revoke::add(args),
+        "pdf.revocationClear" => Ok(crate::revoke::clear()),
+        "pdf.ocspReply" => crate::revoke::ocsp_reply(args),
+        "pdf.crlCreate" => crate::revoke::crl_create(args),
         "pdf.certFile" => sign::cert_file(args),
         "pdf.archiveCheck" => with_doc(args, |_, d| {
             // As the document is, or (converted) as Save as PDF/A would write it.
@@ -472,14 +500,10 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         }),
         "pdf.timestampReply" => sign::timestamp_reply(args),
         "pdf.sign" => with_doc(args, |id, d| {
-            let signed = sign::sign(&d.model, d.pdf.data().as_ref(), args)?;
-            let pdf = Pdf::new(signed).map_err(load_error)?;
-            let mut model = load::load(&pdf)?;
-            annot::normalize(&mut model);
-            d.pdf = Arc::new(pdf);
-            d.model = model;
-            d.generation += 1;
-            d.text.clear();
+            match sign::sign(&d.model, d.pdf.data().as_ref(), args)? {
+                sign::Signed::File(bytes) => adopt(d, bytes)?,
+                sign::Signed::Ask(request) => return Ok(json!({ "timestampRequest": b64().encode(request) })),
+            }
             Ok(doc_json(id, d))
         }),
         "pdf.save" => with_doc(args, |_, d| save(d, args)),

@@ -1272,7 +1272,7 @@ impl<'a> Reader<'a> {
 
 /// The page setup of a section's properties, and whether it has a different first page.
 fn page_setup(grp: &[u8]) -> (PageSetup, bool) {
-    let mut page = PageSetup { width: mm(12240), height: mm(15840), margin_left: mm(1800), margin_right: mm(1800), margin_top: mm(1440), margin_bottom: mm(1440), header_distance: mm(720), footer_distance: mm(720), columns: 1, column_gap: mm(720), start_number: 1, continuous: false };
+    let mut page = PageSetup { width: mm(12240), height: mm(15840), margin_left: mm(1800), margin_right: mm(1800), margin_top: mm(1440), margin_bottom: mm(1440), header_distance: mm(720), footer_distance: mm(720), columns: 1, column_gap: mm(720), column_line: false, start_number: 1, continuous: false, ..Default::default() };
     let mut title = false;
     let mut restart = false;
     let mut start = 1;
@@ -1290,6 +1290,7 @@ fn page_setup(grp: &[u8]) -> (PageSetup, bool) {
             sprm::S_DYA_HDR_BOTTOM => page.footer_distance = mm(u),
             sprm::S_CCOLUMNS => page.columns = (u + 1).clamp(1, 16) as u8,
             sprm::S_DXA_COLUMNS => page.column_gap = mm(u),
+            sprm::S_L_BETWEEN => page.column_line = v.first().is_some_and(|b| *b != 0),
             sprm::S_FTITLE_PAGE => title = v.first().is_some_and(|b| *b != 0),
             sprm::S_FPGN_RESTART => restart = v.first().is_some_and(|b| *b != 0),
             sprm::S_PGN_START97 => start = u.max(1) as u32,
@@ -1498,7 +1499,7 @@ fn build_table(rows: Vec<(Vec<Vec<Block>>, Pap)>) -> Table {
             };
             let shading = pap.cell_shading.get(k).cloned().unwrap_or_default();
             owners.insert(left, (r, row.cells.len()));
-            row.cells.push(Cell { blocks: if blocks.is_empty() { vec![Block::para("p", "")] } else { blocks }, colspan: span as u32, rowspan: 1, shading, valign: valign.into() });
+            row.cells.push(Cell { blocks: if blocks.is_empty() { vec![Block::para("p", "")] } else { blocks }, colspan: span as u32, rowspan: 1, shading, valign: valign.into(), ..Default::default() });
         }
         table.rows.push(row);
     }

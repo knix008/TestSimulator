@@ -987,18 +987,19 @@ pub fn slicer_select(wb: &mut Workbook, si: usize, id: &str, items: Option<Vec<S
         return Ok(());
     }
     if let Some(pid) = &s.pivot {
-        let (psi, pi) = wb
-            .doc
-            .sheets
-            .iter()
-            .enumerate()
-            .find_map(|(i, sh)| sh.pivots.iter().position(|p| &p.id == pid).map(|k| (i, k)))
-            .ok_or("invalid: the slicer's pivot table is gone")?;
+        let (psi, pi) = crate::pivot::locate(&wb.doc, si, pid).ok_or("invalid: the slicer's pivot table is gone")?;
         {
             let p = &mut wb.doc.sheet_mut(psi).pivots[pi];
             match p.filters.iter_mut().find(|f| f.field.eq_ignore_ascii_case(&s.field)) {
                 Some(f) => f.items = items,
-                None => p.filters.push(crate::model::PivotFilter { field: s.field.clone(), items, ..Default::default() }),
+                None => {
+                    // Only the slicer filters this field: the pivot table gets no filter row for it.
+                    let list = p.extra.entry("slicerFields").or_insert_with(|| json!([]));
+                    if let Some(a) = list.as_array_mut().filter(|a| !a.iter().any(|x| x.as_str() == Some(&s.field))) {
+                        a.push(json!(s.field));
+                    }
+                    p.filters.push(crate::model::PivotFilter { field: s.field.clone(), items });
+                }
             }
             p.filters.retain(|f| f.items.is_some() || p.rows.contains(&f.field) || p.cols.contains(&f.field));
         }
@@ -1586,11 +1587,13 @@ mod tests {
         assert_eq!(ob.doc.sheets[0].tables[0].name, "Table1");
         assert_eq!(ob.doc.sheets[0].tables[0].range, Rect::new(0, 0, 3, 2));
         assert_eq!(val(&ob, "E1"), Value::Num(10.0));
-        // xls: a plain range with an auto-filter.
+        // xls: a plain range with an auto-filter for other programs; our own part of the file has the table.
         let bytes = crate::io::xls_write::write(&wb).unwrap();
-        let loaded = crate::io::xls_read::read(&bytes).unwrap();
+        let loaded = crate::io::xls_read::read_plain(&bytes).unwrap();
         let s = &loaded.doc.sheets[0];
         assert!(s.tables.is_empty());
         assert_eq!(s.filter.as_ref().map(|f| f.range), Some(Rect::new(0, 0, 3, 2)));
+        let s = crate::io::xls_read::read(&bytes).unwrap().doc.sheets[0].clone();
+        assert_eq!((&s.tables, &s.filter), (&wb.doc.sheets[0].tables, &None));
     }
 }

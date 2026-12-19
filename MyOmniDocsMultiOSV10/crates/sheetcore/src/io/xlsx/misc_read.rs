@@ -224,6 +224,7 @@ fn read_controls(zip: &mut ZipIn, path: &str, sheet: &mut Sheet) {
     let text = text.replace("<br>", "<br/>");
     let Ok(xml) = parse_xml(&text) else { return };
     let mut group = 0;
+    let grid = crate::shapes::Grid::of(sheet);
     for shape in xml.descendants().filter(|n| n.tag_name().name() == "shape") {
         let Some(cd) = shape.children().find(|n| n.tag_name().name() == "ClientData") else { continue };
         let Some(kind) = attr(cd, "ObjectType").and_then(kind_of) else { continue };
@@ -232,10 +233,10 @@ fn read_controls(zip: &mut ZipIn, path: &str, sheet: &mut Sheet) {
         let f = |t: &str| get(t).and_then(|v| v.parse::<f64>().ok());
         let anchor: Vec<f64> = get("Anchor").map(|a| a.split(',').filter_map(|x| x.trim().parse().ok()).collect()).unwrap_or_default();
         let (x, y, w, h) = if anchor.len() == 8 {
-            let x1 = px_x(sheet, anchor[0] as u32, 0.0) + anchor[1];
-            let y1 = px_y(sheet, anchor[2] as u32, 0.0) + anchor[3];
-            let x2 = px_x(sheet, anchor[4] as u32, 0.0) + anchor[5];
-            let y2 = px_y(sheet, anchor[6] as u32, 0.0) + anchor[7];
+            let x1 = grid.cols().start(anchor[0] as u32) + anchor[1];
+            let y1 = grid.rows().start(anchor[2] as u32) + anchor[3];
+            let x2 = grid.cols().start(anchor[4] as u32) + anchor[5];
+            let y2 = grid.rows().start(anchor[6] as u32) + anchor[7];
             (x1, y1, (x2 - x1).max(8.0), (y2 - y1).max(8.0))
         } else {
             (0.0, 0.0, 80.0, 22.0)
@@ -278,35 +279,23 @@ fn read_controls(zip: &mut ZipIn, path: &str, sheet: &mut Sheet) {
 }
 
 fn drawing_extras(zip: &mut ZipIn, path: &str, sheet: &mut Sheet) {
+    // Linked pictures are written as pictures with a telling name.
+    for im in std::mem::take(&mut sheet.images) {
+        let text = |k: &str| im.extra.get(k).and_then(|v| v.as_str()).map(String::from);
+        match text("name").and_then(|n| n.strip_prefix("LinkedPicture ").map(String::from)) {
+            Some(source) => {
+                let taken: Vec<String> = sheet.misc.cameras.iter().map(|c| c.id.clone()).collect();
+                let refs: Vec<&str> = taken.iter().map(|s| s.as_str()).collect();
+                sheet.misc.cameras.push(Camera { id: misc::new_id("m", &refs), source, x: im.x, y: im.y, w: im.w, h: im.h, alt: text("alt") });
+            }
+            None => sheet.images.push(im),
+        }
+    }
     let Some(text) = zip.text(path) else { return };
     let Ok(xml) = parse_xml(&text) else { return };
-    let (mut pic, mut chart) = (0usize, 0usize);
-    for a in xml.root_element().children().filter(|n| n.is_element()) {
-        if !matches!(a.tag_name().name(), "twoCellAnchor" | "oneCellAnchor" | "absoluteAnchor") {
-            continue;
-        }
-        let nv = a.descendants().find(|n| n.tag_name().name() == "cNvPr");
-        let name = nv.and_then(|n| attr(n, "name")).unwrap_or("");
-        let descr = nv.and_then(|n| attr(n, "descr")).filter(|d| !d.is_empty()).map(String::from);
-        if a.descendants().any(|n| n.tag_name().name() == "blip") {
-            if let Some(source) = name.strip_prefix("LinkedPicture ") {
-                if pic < sheet.images.len() {
-                    let im = sheet.images.remove(pic);
-                    let taken: Vec<String> = sheet.misc.cameras.iter().map(|c| c.id.clone()).collect();
-                    let refs: Vec<&str> = taken.iter().map(|s| s.as_str()).collect();
-                    sheet.misc.cameras.push(Camera { id: misc::new_id("m", &refs), source: source.to_string(), x: im.x, y: im.y, w: im.w, h: im.h, alt: descr });
-                }
-                continue;
-            }
-            if let (Some(d), Some(im)) = (descr, sheet.images.get_mut(pic)) {
-                im.extra.insert("alt".into(), json!(d));
-            }
-            pic += 1;
-        } else if a.descendants().any(|n| n.tag_name().name() == "chart") {
-            if let (Some(d), Some(ch)) = (descr, sheet.charts.get_mut(chart)) {
-                ch.extra.insert("alt".into(), json!(d));
-            }
-            chart += 1;
+    for (ch, descr) in sheet.charts.iter_mut().zip(super::drawing::chart_names(xml.root_element())) {
+        if let Some(d) = descr {
+            ch.extra.insert("alt".into(), json!(d));
         }
     }
 }

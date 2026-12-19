@@ -227,11 +227,6 @@ pub(super) fn persons_part(pkg: &mut Package, wb_rels: &mut Rels, wb: &Workbook)
     Ok(())
 }
 
-/// (column / row, offset px) of a position, as the drawing anchors use.
-fn cell_at(px: f64, size: &dyn Fn(u32) -> f64, max: u32) -> (u32, f64) {
-    locate(px, size, max)
-}
-
 /// VML shapes of the sheet's form controls (shape ids continue after `first`).
 pub(super) fn control_shapes(sheet: &Sheet, n: usize, first: usize) -> String {
     if sheet.misc.controls.is_empty() {
@@ -241,14 +236,13 @@ pub(super) fn control_shapes(sheet: &Sheet, n: usize, first: usize) -> String {
         "<v:shapetype id=\"_x0000_t201\" coordsize=\"21600,21600\" o:spt=\"201\" path=\"m,l,21600r21600,l21600,xe\"><v:stroke joinstyle=\"miter\"/>\
          <v:path shadowok=\"f\" o:extrusionok=\"f\" strokeok=\"f\" fillok=\"f\" o:connecttype=\"rect\"/><o:lock v:ext=\"edit\" shapetype=\"t\"/></v:shapetype>",
     );
-    let cw = |c: u32| sheet.col_width(c);
-    let rh = |r: u32| sheet.row_height(r);
+    let grid = crate::shapes::Grid::of(sheet);
     let mut groups: Vec<String> = Vec::new();
     for (i, c) in sheet.misc.controls.iter().enumerate() {
-        let (c1, o1) = cell_at(c.x, &cw, crate::addr::MAX_COLS);
-        let (r1, p1) = cell_at(c.y, &rh, crate::addr::MAX_ROWS);
-        let (c2, o2) = cell_at(c.x + c.w.max(8.0), &cw, crate::addr::MAX_COLS);
-        let (r2, p2) = cell_at(c.y + c.h.max(8.0), &rh, crate::addr::MAX_ROWS);
+        let (c1, o1) = grid.cols().locate(c.x);
+        let (r1, p1) = grid.rows().locate(c.y);
+        let (c2, o2) = grid.cols().locate(c.x + c.w.max(8.0));
+        let (r2, p2) = grid.rows().locate(c.y + c.h.max(8.0));
         let pt = |v: f64| num((v * 0.75 * 100.0).round() / 100.0);
         let _ = write!(
             x,

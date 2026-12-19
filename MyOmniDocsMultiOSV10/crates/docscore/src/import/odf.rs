@@ -7,6 +7,10 @@ use std::collections::HashMap;
 
 #[derive(Default, Clone)]
 struct OdfStyle {
+    /// A ruby style that puts the small text below.
+    ruby_under: bool,
+    /// A cell style: shading, vertical alignment, borders (top, right, bottom, left).
+    cell: Option<(String, String, Vec<String>)>,
     parent: Option<String>,
     display: String,
     marks: Marks,
@@ -18,9 +22,67 @@ struct OdfStyle {
     line_height: Option<f32>,
     break_before: bool,
     column_before: bool,
+    /// The page this style starts (a master page), and the columns of a section's style.
+    master_page: Option<String>,
+    columns: Option<Columns>,
     shading: String,
     border: String,
     list_style: Option<String>,
+}
+
+/// A section's columns: their number, the gap (mm) and whether there is a line between them.
+#[derive(Clone, Copy, PartialEq)]
+struct Columns {
+    count: u8,
+    gap: f32,
+    line: bool,
+}
+
+/// The sections of the body as it is read: breaks go in where the page setup changes.
+#[derive(Default)]
+struct Flow {
+    /// The setup of the section being read.
+    page: PageSetup,
+    /// Text of this section has been read.
+    started: bool,
+    /// After a text section: the setup of the text after it.
+    after: Option<PageSetup>,
+    /// Page setups by master page.
+    masters: HashMap<String, PageSetup>,
+}
+
+impl Flow {
+    /// The next section has this setup: the break that ends the one being read. While nothing of
+    /// that has been read, the setup is this very section's (it starts where it did).
+    fn change(&mut self, page: PageSetup) -> Option<Block> {
+        self.after = None;
+        let old = std::mem::replace(&mut self.page, page);
+        if !std::mem::take(&mut self.started) {
+            self.page.continuous = old.continuous;
+            return None;
+        }
+        Some(Block::SectionBreak { page: old })
+    }
+
+    /// Text follows: the break after a text section that ended before it.
+    fn text(&mut self) -> Option<Block> {
+        let out = self.after.take().and_then(|page| self.change(page));
+        self.started = true;
+        out
+    }
+}
+
+/// Whether the children of this node are the body's own flow (not a cell's, a note's, a list's …).
+fn is_flow(node: Node) -> bool {
+    let mut at = Some(node);
+    while let Some(n) = at {
+        match n.tag_name().name() {
+            "section" if child(n, "section-source").is_none() => at = n.parent(),
+            "text" => return n.parent().is_some_and(|p| p.tag_name().name() == "body"),
+            _ => return false,
+        }
+    }
+    false
 }
 
 #[derive(Default, Clone)]
@@ -31,6 +93,7 @@ struct ListLevel {
 }
 
 struct Ctx {
+    flow: Flow,
     /// The paragraph read last starts a new column.
     column_break: bool,
     zip: ZipIn,
@@ -55,6 +118,8 @@ struct Ctx {
     columns: HashMap<String, f32>,
     /// The space above and below a paragraph whose styles say none (the default paragraph style's).
     default_spacing: (f32, f32),
+    /// The ids of the content controls read so far.
+    controls: Vec<String>,
 }
 
 /// What a display equation's name says: MyOmniDocs writes a paragraph with display equations as one
@@ -87,11 +152,11 @@ impl Ctx {
 fn load(bytes: &[u8]) -> util::Result<(Ctx, String)> {
     let mut zip = ZipIn::open(bytes)?;
     let content = zip.text("content.xml").ok_or("content.xml is missing")?;
-    let mut ctx = Ctx { column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, open_comment: None, graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0) };
+    let mut ctx = Ctx { flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, open_comment: None, graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new() };
     if let Some(styles) = ctx.zip.text("styles.xml") {
         if let Ok(xml) = util::parse_xml(&styles) {
             read_styles(&mut ctx, xml.root_element());
-            read_page(&mut ctx.doc, xml.root_element());
+            read_pages(&mut ctx, xml.root_element());
         }
     }
     if let Some(meta) = ctx.zip.text("meta.xml") {
@@ -131,8 +196,10 @@ pub fn read_text(bytes: &[u8]) -> util::Result<Document> {
             ctx.changes.insert(id, (deletion, Change { author, date }, removed));
         }
     }
+    ctx.flow.page = ctx.doc.page.clone();
     let blocks = read_blocks(&mut ctx, text, None);
     ctx.doc.blocks = blocks;
+    ctx.doc.page = ctx.flow.page.clone();
     ctx.doc.keep_chain_names();
     Ok(ctx.doc)
 }
@@ -162,7 +229,7 @@ pub fn read_presentation(bytes: &[u8]) -> util::Result<Document> {
                 }
                 blocks.extend(inner);
             } else if let Some(table) = child(frame, "table") {
-                // PowerPoint also puts a picture of the table in the frame for apps without tables.
+                // Presentation files also carry a picture of the table in the frame for apps without tables.
                 blocks.push(Block::Table(read_table(&mut ctx, table)));
             } else if let Some(image) = child(frame, "image") {
                 if let Some(inline) = picture(&mut ctx, frame, image) {
@@ -180,26 +247,104 @@ pub fn read_presentation(bytes: &[u8]) -> util::Result<Document> {
     Ok(ctx.doc)
 }
 
-fn read_page(doc: &mut Document, root: Node) {
-    let Some(props) = root.descendants().find(|n| n.tag_name().name() == "page-layout-properties") else { return };
+/// The master pages: their paper and margins, and the headers and footers of the usual one.
+fn read_pages(ctx: &mut Ctx, root: Node) {
+    let layouts: HashMap<&str, Node> = root.descendants().filter(|n| n.tag_name().name() == "page-layout").filter_map(|n| Some((attr(n, "name")?, n))).collect();
+    let masters: Vec<Node> = root.descendants().filter(|n| n.tag_name().name() == "master-page").collect();
+    for master in &masters {
+        let page = match attr(*master, "page-layout-name").and_then(|l| layouts.get(l)) {
+            Some(layout) => page_setup(*layout, child(*master, "header").is_some(), child(*master, "footer").is_some()),
+            None => PageSetup::a4(),
+        };
+        ctx.flow.masters.insert(attr(*master, "name").unwrap_or("").to_string(), page);
+    }
+    match masters.iter().find(|m| attr(**m, "name") == Some("Standard")).or_else(|| masters.first()) {
+        Some(master) => {
+            ctx.doc.page = ctx.flow.masters.get(attr(*master, "name").unwrap_or("")).cloned().unwrap_or_default();
+            read_bands(ctx, *master);
+        }
+        None => {
+            if let Some(layout) = root.descendants().find(|n| n.tag_name().name() == "page-layout") {
+                ctx.doc.page = page_setup(layout, false, false);
+            }
+        }
+    }
+}
+
+/// A master page's headers and footers: all pages', the first one's own, the even pages' own.
+fn read_bands(ctx: &mut Ctx, master: Node) {
+    let shown = |name: &str| child(master, name).filter(|n| attr(*n, "display") != Some("false"));
+    let mut read = |name: &str| {
+        let blocks = shown(name).map(|n| read_blocks(ctx, n, None)).unwrap_or_default();
+        // (An empty line alone is no header.)
+        if blocks.iter().all(|b| matches!(b, Block::Paragraph(p) if p.inlines.is_empty())) { Vec::new() } else { blocks }
+    };
+    let (header, footer) = (read("header"), read("footer"));
+    let (first_header, first_footer) = (read("header-first"), read("footer-first"));
+    let (even_header, even_footer) = (read("header-left"), read("footer-left"));
+    let doc = &mut ctx.doc;
+    (doc.header, doc.footer) = (header, footer);
+    (doc.first_header, doc.first_footer) = (first_header, first_footer);
+    (doc.even_header, doc.even_footer) = (even_header, even_footer);
+    doc.different_first = shown("header-first").is_some() || shown("footer-first").is_some();
+    doc.different_odd_even = shown("header-left").is_some() || shown("footer-left").is_some();
+}
+
+fn read_columns(columns: Node) -> Columns {
+    let gap = attr(columns, "column-gap").and_then(util::parse_length).map(|pt| util::round2(util::pt_to_mm(pt)));
+    // Without a gap of their own the columns' inner margins make it.
+    let margins = || {
+        let list: Vec<Node> = columns.children().filter(|n| n.tag_name().name() == "column").collect();
+        let len = |n: Node, name: &str| attr(n, name).and_then(util::parse_length).unwrap_or(0.0);
+        let sum = list.windows(2).map(|w| len(w[0], "end-indent") + len(w[1], "start-indent")).next()?;
+        (sum > 0.0).then(|| util::round2(util::pt_to_mm(sum)))
+    };
+    Columns {
+        count: attr(columns, "column-count").and_then(|v| v.parse::<u8>().ok()).unwrap_or(1).clamp(1, 12),
+        gap: gap.filter(|g| *g > 0.0).or_else(margins).unwrap_or(0.0),
+        line: child(columns, "column-sep").is_some_and(|s| attr(s, "style") != Some("none") && attr(s, "width").and_then(util::parse_length).is_none_or(|w| w > 0.0)),
+    }
+}
+
+/// A page layout as a page setup. With a header, its height and the space under it are part of the margin.
+fn page_setup(layout: Node, header: bool, footer: bool) -> PageSetup {
+    let mut page = PageSetup::a4();
+    let Some(props) = child(layout, "page-layout-properties") else { return page };
     let mm = |name: &str| attr(props, name).and_then(util::parse_length).map(|pt| util::round2(util::pt_to_mm(pt)));
     if let (Some(w), Some(h)) = (mm("page-width"), mm("page-height")) {
-        doc.page.width = w;
-        doc.page.height = h;
+        page.width = w;
+        page.height = h;
     }
+    let all = mm("margin");
     for (field, name) in [
-        (&mut doc.page.margin_top, "margin-top"),
-        (&mut doc.page.margin_bottom, "margin-bottom"),
-        (&mut doc.page.margin_left, "margin-left"),
-        (&mut doc.page.margin_right, "margin-right"),
+        (&mut page.margin_top, "margin-top"),
+        (&mut page.margin_bottom, "margin-bottom"),
+        (&mut page.margin_left, "margin-left"),
+        (&mut page.margin_right, "margin-right"),
     ] {
-        if let Some(v) = mm(name) {
+        if let Some(v) = mm(name).or(all) {
             *field = v;
         }
     }
-    if let Some(columns) = props.descendants().find(|n| n.tag_name().name() == "columns").and_then(|c| attr(c, "column-count")).and_then(|v| v.parse().ok()) {
-        doc.page.columns = columns;
+    for (present, style, side, margin, distance) in [
+        (header, "header-style", "margin-bottom", &mut page.margin_top, &mut page.header_distance),
+        (footer, "footer-style", "margin-top", &mut page.margin_bottom, &mut page.footer_distance),
+    ] {
+        let Some(band) = child(layout, style).and_then(|s| child(s, "header-footer-properties")).filter(|_| present) else { continue };
+        let len = |name: &str| attr(band, name).and_then(util::parse_length).map(util::pt_to_mm);
+        let height = len("min-height").or_else(|| len("height")).unwrap_or(0.0) + len(side).unwrap_or(0.0);
+        *distance = *margin;
+        *margin = util::round2(*margin + height);
     }
+    if let Some(c) = child(props, "columns").map(read_columns) {
+        page.columns = c.count;
+        if c.count > 1 {
+            page.column_gap = c.gap;
+            page.column_line = c.line;
+        }
+    }
+    page.vertical = matches!(attr(props, "writing-mode"), Some("tb-rl" | "tb"));
+    page
 }
 
 fn read_styles(ctx: &mut Ctx, root: Node) {
@@ -222,6 +367,8 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
             parent: attr(style, "parent-style-name").map(String::from),
             display: attr(style, "display-name").unwrap_or(name).replace("_20_", " "),
             list_style: attr(style, "list-style-name").map(String::from),
+            master_page: attr(style, "master-page-name").filter(|n| !n.is_empty()).map(String::from),
+            columns: child(style, "section-properties").and_then(|p| child(p, "columns")).map(read_columns),
             ..Default::default()
         };
         if let Some(text) = child(style, "text-properties") {
@@ -249,6 +396,33 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
             m.font = attr(text, "font-name").unwrap_or("").to_string();
             m.small_caps = attr(text, "font-variant") == Some("small-caps");
             m.caps = attr(text, "text-transform") == Some("uppercase");
+            m.spacing = attr(text, "letter-spacing").and_then(util::parse_length).map(tenth).unwrap_or(0.0);
+            m.effect = attr(text, "effect").map(|e| crate::effects::Effect::parse(e).text()).unwrap_or_else(|| {
+                let mut e = crate::effects::Effect::default();
+                if attr(text, "text-outline") == Some("true") {
+                    e.outline = Some(("#000000".into(), 0.5));
+                }
+                if let Some(s) = attr(text, "text-shadow").filter(|s| *s != "none") {
+                    let lens: Vec<f32> = s.split_whitespace().filter_map(util::parse_length).collect();
+                    let color = s.split_whitespace().map(util::normalize_color).find(|c| !c.is_empty()).unwrap_or_else(|| "#808080".into());
+                    e.shadow = Some((color, lens.first().copied().unwrap_or(1.0), lens.get(1).copied().unwrap_or(1.0), lens.get(2).copied().unwrap_or(0.0)));
+                }
+                e.text()
+            });
+        }
+        def.ruby_under = child(style, "ruby-properties").and_then(|r| attr(r, "ruby-position")) == Some("below");
+        if let Some(cell) = child(style, "table-cell-properties") {
+            let all = attr(cell, "border");
+            let side = |name: &str| match attr(cell, name).or(all) {
+                None => String::new(),
+                Some(b) => crate::cellborders::parts(b).map_or("none".to_string(), |(w, s, c)| crate::cellborders::line(w, s, &c)),
+            };
+            let valign = match attr(cell, "vertical-align").unwrap_or("") {
+                "middle" => "middle",
+                "bottom" => "bottom",
+                _ => "",
+            };
+            def.cell = Some((util::normalize_color(attr(cell, "background-color").unwrap_or("")), valign.to_string(), ["border-top", "border-right", "border-bottom", "border-left"].map(side).to_vec()));
         }
         // A table's place in the text column (its own family: no paragraph properties).
         if let Some(table) = child(style, "table-properties") {
@@ -392,9 +566,21 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
     let mut opened_by_line = false;
     // The space the styles of the paragraph read last give it anyway (above, below).
     let mut last_inherited = (0.0, 0.0);
+    let flow = list.is_none() && is_flow(parent);
     for node in parent.children().filter(|n| n.is_element()) {
         match node.tag_name().name() {
             "p" | "h" => {
+                if flow {
+                    // A paragraph that starts a page: a new section on that page's paper.
+                    if let Some(page) = page_started(ctx, node) {
+                        blocks.extend(ctx.flow.change(page));
+                        // (The line that only starts the page goes.)
+                        if node.next_sibling_element().is_some() && !node.children().any(|n| n.is_element() || n.is_text()) {
+                            continue;
+                        }
+                    }
+                    blocks.extend(ctx.flow.text());
+                }
                 let mut para = paragraph(ctx, node);
                 if std::mem::take(&mut ctx.column_break) {
                     blocks.push(Block::ColumnBreak);
@@ -460,6 +646,9 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
                 blocks.push(Block::Paragraph(para));
             }
             "list" => {
+                if flow {
+                    blocks.extend(ctx.flow.text());
+                }
                 let style_name = attr(node, "style-name").map(String::from).or_else(|| list.and_then(|l| l.style.clone()));
                 let level = list.map(|l| l.level + 1).unwrap_or(0);
                 let inner = ListCtx { style: style_name, level };
@@ -467,9 +656,62 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
                     blocks.extend(read_blocks(ctx, item, Some(&inner)));
                 }
             }
-            "table" => blocks.push(Block::Table(read_table(ctx, node))),
+            "table" => {
+                if flow {
+                    blocks.extend(ctx.flow.text());
+                }
+                blocks.push(Block::Table(read_table(ctx, node)));
+            }
+            // A linked document (a master document's, or a section that shows a file).
+            "section" if child(node, "section-source").and_then(|s| attr(s, "href")).is_some_and(|h| !h.is_empty()) => {
+                if flow {
+                    blocks.extend(ctx.flow.text());
+                }
+                let uri = child(node, "section-source").and_then(|s| attr(s, "href")).unwrap_or("");
+                // (Addresses are from inside the package, one level below the folder the file is in.)
+                let uri = uri.strip_prefix("../").unwrap_or(uri);
+                blocks.push(Block::SubDoc(SubDoc { href: crate::master::uri_to_href(uri), collapsed: attr(node, "collapsed") == Some("1"), state: String::new() }));
+                let mut inner = read_blocks(ctx, node, list);
+                if matches!(inner.as_slice(), [Block::Paragraph(p)] if p.inlines.is_empty()) {
+                    inner.clear();
+                }
+                blocks.extend(inner);
+                blocks.push(Block::SubDocEnd);
+            }
+            // A section with columns, or one written for a continuous section break.
+            "section" if flow => {
+                let columns = ctx.styles.get(attr(node, "style-name").unwrap_or("")).and_then(|s| s.columns);
+                let Some(c) = columns.filter(|c| c.count > 1 || attr(node, "section") == Some("1")) else {
+                    blocks.extend(read_blocks(ctx, node, list));
+                    continue;
+                };
+                // (When its first line starts a page, the section has that page's paper.)
+                let first = node.children().find(|n| n.is_element()).filter(|n| matches!(n.tag_name().name(), "p" | "h"));
+                let fresh = first.and_then(|n| page_started(ctx, n));
+                let continuous = fresh.is_none();
+                let base = fresh.or_else(|| ctx.flow.after.clone()).unwrap_or_else(|| ctx.flow.page.clone());
+                let mut page = PageSetup { columns: c.count, column_line: c.line, continuous, ..base.clone() };
+                if c.count > 1 {
+                    page.column_gap = c.gap;
+                }
+                blocks.extend(ctx.flow.change(page));
+                // Its first line's page is the section's now, not one more.
+                let style = first.filter(|_| !continuous).and_then(|n| attr(n, "style-name")).unwrap_or("").to_string();
+                let held = ctx.styles.get_mut(&style).and_then(|s| s.master_page.take());
+                blocks.extend(read_blocks(ctx, node, list));
+                if let (Some(s), true) = (ctx.styles.get_mut(&style), held.is_some()) {
+                    s.master_page = held;
+                }
+                ctx.flow.started = true;
+                ctx.flow.after = Some(PageSetup { continuous: true, ..base });
+            }
             "section" | "index-body" | "deletion" => blocks.extend(read_blocks(ctx, node, list)),
-            "table-of-content" => blocks.push(Block::Toc { levels: 3, label: String::new() }),
+            "table-of-content" => {
+                if flow {
+                    blocks.extend(ctx.flow.text());
+                }
+                blocks.push(Block::Toc { levels: 3, label: String::new() });
+            }
             "frame" => {
                 if let Some(table) = child(node, "table") {
                     blocks.push(Block::Table(read_table(ctx, table)));
@@ -485,6 +727,19 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
         }
     }
     blocks
+}
+
+/// The page setup a paragraph starts (the master page of its style, or of one of that style's parents).
+fn page_started(ctx: &Ctx, p: Node) -> Option<PageSetup> {
+    let mut at = ctx.styles.get(attr(p, "style-name").unwrap_or(""));
+    for _ in 0..10 {
+        let def = at?;
+        if let Some(name) = &def.master_page {
+            return ctx.flow.masters.get(name).cloned();
+        }
+        at = def.parent.as_ref().and_then(|p| ctx.styles.get(p));
+    }
+    None
 }
 
 fn paragraph(ctx: &mut Ctx, node: Node) -> Paragraph {
@@ -567,7 +822,66 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 if s.size > 0.0 {
                     m.size = s.size;
                 }
+                if s.spacing != 0.0 {
+                    m.spacing = s.spacing;
+                }
+                if !s.effect.is_empty() {
+                    m.effect = s.effect.clone();
+                }
+                let own = |name: &str| node.attribute((crate::graphics::NS_OMD, name));
+                if let Some(text) = own("text") {
+                    // Enclosed or stacked letters (export/odt.rs): the look of the span inside.
+                    let mut inner = Vec::new();
+                    read_inlines(ctx, node, &m, &mut inner);
+                    let look = inner.iter().find_map(|i| if let Inline::Text(t) = i { Some(t.marks.clone()) } else { None }).unwrap_or(m);
+                    let enclose = own("enclose").filter(|s| crate::effects::SHAPES.contains(s)).unwrap_or("").to_string();
+                    push_text(out, text, &Marks { enclose, stack: own("stack") == Some("1"), ..look });
+                    continue;
+                }
                 read_inlines(ctx, node, &m, out);
+            }
+            "ruby" => {
+                let mut inner = Vec::new();
+                if let Some(base) = child(node, "ruby-base") {
+                    read_inlines(ctx, base, marks, &mut inner);
+                }
+                let above: String = child(node, "ruby-text").map(|t| t.descendants().filter_map(|n| if n.is_text() { n.text() } else { None }).collect()).unwrap_or_default();
+                let mut look = marks.clone();
+                let word = inner.into_iter().filter_map(|i| if let Inline::Text(t) = i { Some(t) } else { None }).fold(String::new(), |w, t| {
+                    look = t.marks;
+                    w + &t.text
+                });
+                let under = ctx.styles.get(attr(node, "style-name").unwrap_or("")).is_some_and(|s| s.ruby_under);
+                push_text(out, &word, &Marks { ruby: above, ruby_under: under, ..look });
+            }
+            "content-control" => {
+                let from = out.len();
+                read_inlines(ctx, node, marks, out);
+                let control = node.attribute((crate::graphics::NS_OMD, "control")).and_then(|c| serde_json::from_str::<Control>(c).ok()).unwrap_or_else(|| {
+                    let on = |name: &str| attr(node, name) == Some("true");
+                    let word = |name: &str| attr(node, name).unwrap_or("").to_string();
+                    let lock = word("lock");
+                    Control {
+                        id: word("id"),
+                        kind: if on("checkbox") { "checkbox" } else if on("dropdown") { "dropdown" } else if on("combobox") { "combo" } else if on("date") { "date" } else if on("plain-text") { "text" } else { "rich" }.into(),
+                        title: word("alias"),
+                        tag: word("tag"),
+                        empty: on("showing-place-holder"),
+                        items: util::children(node, "list-item").map(|i| attr(i, "display-text").or_else(|| attr(i, "value")).unwrap_or("").to_string()).collect(),
+                        checked: on("checked"),
+                        format: word("date-format"),
+                        lock_delete: matches!(lock.as_str(), "sdtLocked" | "sdtContentLocked"),
+                        lock_edit: matches!(lock.as_str(), "contentLocked" | "sdtContentLocked"),
+                        ..Default::default()
+                    }
+                });
+                crate::wordml::apply_control(control, out, from, &mut ctx.controls, marks);
+            }
+            "placeholder" => {
+                // A field to fill in: <its prompt>.
+                let from = out.len();
+                let prompt = attr(node, "description").filter(|d| !d.is_empty()).map(String::from).unwrap_or_else(|| node.text().unwrap_or("").trim_matches(['<', '>']).to_string());
+                crate::wordml::apply_control(Control { kind: "text".into(), prompt, ..Default::default() }, out, from, &mut ctx.controls, marks);
             }
             "a" => {
                 let mut m = marks.clone();
@@ -1065,12 +1379,14 @@ fn read_table(ctx: &mut Ctx, node: Node) -> Table {
         let mut row = Row::default();
         for tc in tr.children().filter(|n| n.is_element() && n.tag_name().name() == "table-cell") {
             let repeat: usize = attr(tc, "number-columns-repeated").and_then(|v| v.parse().ok()).unwrap_or(1).min(64);
+            let look = ctx.styles.get(attr(tc, "style-name").unwrap_or("")).and_then(|s| s.cell.clone()).unwrap_or_default();
             let cell = Cell {
                 colspan: attr(tc, "number-columns-spanned").and_then(|v| v.parse().ok()).unwrap_or(1),
                 rowspan: attr(tc, "number-rows-spanned").and_then(|v| v.parse().ok()).unwrap_or(1),
                 blocks: read_blocks(ctx, tc, None),
-                shading: style(ctx, attr(tc, "style-name").unwrap_or("")).shading,
-                ..Default::default()
+                shading: look.0,
+                valign: look.1,
+                borders: look.2,
             };
             for _ in 0..repeat {
                 row.cells.push(cell.clone());
@@ -1078,5 +1394,6 @@ fn read_table(ctx: &mut Ctx, node: Node) -> Table {
         }
         table.rows.push(row);
     }
+    crate::cellborders::from_cells(&mut table);
     table
 }

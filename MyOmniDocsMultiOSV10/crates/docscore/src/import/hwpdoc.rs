@@ -36,6 +36,9 @@ pub struct CharShape {
     pub color: String,
     /// #rrggbb ("" none).
     pub shade: String,
+    /// Hollow letters and a shadow: colour, offsets (% of the size).
+    pub outline: bool,
+    pub shadow: Option<(String, i32, i32)>,
 }
 
 impl Default for CharShape {
@@ -53,6 +56,8 @@ impl Default for CharShape {
             sub: false,
             color: String::new(),
             shade: String::new(),
+            outline: false,
+            shadow: None,
         }
     }
 }
@@ -125,6 +130,8 @@ pub struct Fill {
     pub color: String,
     /// Any side has a visible border line.
     pub borders: bool,
+    /// Each side's line: top, right, bottom, left (cellborders.rs).
+    pub sides: Vec<String>,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -262,6 +269,12 @@ impl<'h> Mapper<'h> {
             font: self.font(&c, slot),
             size,
             spacing: crate::util::round2(size * f32::from(c.spacing[slot]) / 100.0),
+            effect: crate::effects::Effect {
+                outline: c.outline.then(|| ("#000000".to_string(), 0.5)),
+                shadow: c.shadow.as_ref().map(|(color, x, y)| (color.clone(), size * *x as f32 / 100.0, size * *y as f32 / 100.0, 0.0)),
+                glow: None,
+            }
+            .text(),
             ..Default::default()
         }
     }
@@ -311,6 +324,9 @@ impl<'h> Mapper<'h> {
         }
         if m.spacing == b.spacing {
             m.spacing = 0.0;
+        }
+        if m.effect == b.effect {
+            m.effect.clear();
         }
         m
     }
@@ -376,6 +392,11 @@ impl<'h> Mapper<'h> {
     /// The fill colour of a border fill ("" none or white).
     pub fn fill_color(&self, id: usize) -> String {
         self.h.fills.get(&id).map(|f| f.color.clone()).filter(|c| !c.is_empty() && c != "#ffffff").unwrap_or_default()
+    }
+
+    /// A border fill's line on each side: top, right, bottom, left.
+    pub fn sides(&self, id: usize) -> Vec<String> {
+        self.h.fills.get(&id).map(|f| f.sides.clone()).unwrap_or_default()
     }
 
     /// Whether a border fill draws lines.
@@ -462,11 +483,21 @@ pub struct ParaOut {
     pub blocks: Vec<Block>,
     /// Blocks that come after the paragraph (the text of drawing boxes).
     pub after: Vec<Block>,
+    /// The field to fill in that is open: its control and where its text starts.
+    pub field: Option<(Control, usize)>,
 }
 
 impl ParaOut {
     pub fn new(template: Paragraph) -> Self {
-        ParaOut { template, inlines: Vec::new(), blocks: Vec::new(), after: Vec::new() }
+        ParaOut { template, inlines: Vec::new(), blocks: Vec::new(), after: Vec::new(), field: None }
+    }
+
+    /// The end of a field to fill in: its text is the content control.
+    pub fn end_field(&mut self, seen: &mut Vec<String>, marks: &Marks) {
+        if let Some((control, from)) = self.field.take() {
+            let from = from.min(self.inlines.len());
+            crate::wordml::apply_control(control, &mut self.inlines, from, seen, marks);
+        }
     }
 
     pub fn text(&mut self, text: &str, marks: &Marks) {
@@ -507,6 +538,8 @@ pub struct CellAt {
     pub blocks: Vec<Block>,
     pub shading: String,
     pub valign: String,
+    /// Its lines: top, right, bottom, left.
+    pub borders: Vec<String>,
     /// Width (HWPUNIT).
     pub width: i64,
 }
@@ -534,9 +567,10 @@ pub fn table_from_cells(mut cells: Vec<CellAt>, rows: usize, borders: bool) -> T
             if blocks.is_empty() {
                 blocks.push(Block::para("p", ""));
             }
-            row.cells.push(Cell { blocks, colspan: c.colspan.max(1), rowspan: c.rowspan.max(1), shading: c.shading, valign: c.valign });
+            row.cells.push(Cell { blocks, colspan: c.colspan.max(1), rowspan: c.rowspan.max(1), shading: c.shading, valign: c.valign, borders: c.borders });
         }
         table.rows.push(row);
     }
+    crate::cellborders::from_cells(&mut table);
     table
 }

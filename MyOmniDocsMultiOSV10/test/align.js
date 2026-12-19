@@ -32,6 +32,16 @@ export function alignmentProblems(selector, { bars = [], doc = document } = {}) 
   // A button inside a framed control (a stepper's −/+, a segment) stands on the row as that control's frame.
   const frameOf = (b) => b.closest('.stepper, .segmented, .split-button, .range-stepper, .speed-presets, .pdf-page-box') ?? b;
   const inner = (b) => Boolean(b.parentElement?.closest('.tab, [role="tab"], .ptab, .menu-item, .start-tile, .template-tile'));
+  // A row of a list scrolled out of sight is not drawn, so it is level with nothing.
+  const scrolledAway = (b) => {
+    const r = b.getBoundingClientRect();
+    for (let e = b.parentElement; e && e !== doc.body && e !== doc.documentElement; e = e.parentElement) {
+      if (!/auto|scroll/.test(getComputedStyle(e).overflowY) || e.scrollHeight <= e.clientHeight + 1) continue;
+      const c = e.getBoundingClientRect();
+      if (r.top >= c.bottom - 1 || r.bottom <= c.top + 1) return true;
+    }
+    return false;
+  };
   for (const root of doc.querySelectorAll(selector)) {
     if (!shown(root)) continue;
     const where = root.id ? `#${root.id}` : root.dataset.dialog ?? String(root.className).split(' ')[0];
@@ -50,6 +60,7 @@ export function alignmentProblems(selector, { bars = [], doc = document } = {}) 
       }
     }
     const box = new Map(buttons.map((b) => [b, b.getBoundingClientRect()]));
+    const away = new Set(buttons.filter(scrolledAway));
     const rowBox = new Map(buttons.map((b) => [b, frameOf(b).getBoundingClientRect()]));
     for (let i = 0; i < buttons.length; i += 1) {
       for (let j = i + 1; j < buttons.length; j += 1) {
@@ -57,6 +68,7 @@ export function alignmentProblems(selector, { bars = [], doc = document } = {}) 
         if (buttons[i].contains(buttons[j]) || buttons[j].contains(buttons[i])) continue;
         // A button inside another control (a tab's close button) is a part of it, not a peer on the row.
         if (inner(buttons[i]) || inner(buttons[j])) continue;
+        if (away.has(buttons[i]) || away.has(buttons[j])) continue;
         const a = rowBox.get(buttons[i]);
         const b = rowBox.get(buttons[j]);
         if (Math.abs(mid(a) - mid(b)) >= Math.min(a.height, b.height) / 2) continue;

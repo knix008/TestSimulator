@@ -2,6 +2,7 @@
 
 use super::der;
 use super::x509::{cert_info, parse_cert, sign_sha256, CertInfo};
+use super::revocation::Embedded;
 use super::{oids, sha256, spki_key, verify_any, Hash, Identity};
 use serde::Serialize;
 
@@ -11,6 +12,10 @@ const ATTR_SIGNING_TIME: &str = "1.2.840.113549.1.9.5";
 const ATTR_SIGNING_CERT_V2: &str = "1.2.840.113549.1.9.16.2.47";
 /// Unsigned attribute: an RFC 3161 time-stamp token over the signature value.
 pub const ATTR_TIMESTAMP: &str = "1.2.840.113549.1.9.16.2.14";
+/// Signed attribute: revocation data put into the signature when it was made.
+const ATTR_REVOCATION_ARCHIVAL: &str = "1.2.840.113583.1.1.8";
+/// Unsigned attribute: the same, added later (CAdES).
+const ATTR_REVOCATION_VALUES: &str = "1.2.840.113549.1.9.16.2.24";
 /// Content type of a time-stamp token's content.
 pub const CT_TSTINFO: &str = "1.2.840.113549.1.9.16.1.4";
 
@@ -45,6 +50,9 @@ pub struct SigCheck {
     /// The encapsulated content (a time-stamp token's TSTInfo).
     #[serde(skip)]
     pub econtent: Option<Vec<u8>>,
+    /// OCSP responses and revocation lists carried in the signature.
+    #[serde(skip)]
+    pub revocation: Embedded,
 }
 
 /// Time stamper: given the signature value, returns a time-stamp token (a CMS ContentInfo).
@@ -176,6 +184,8 @@ fn verify_into(cms: &[u8], parts: &[&[u8]], enveloped: bool, out: &mut SigCheck)
                     certs.push(c.raw);
                 }
             }
+        } else if f.tag == der::ctx(1) {
+            out.revocation.read_signed_data(&f);
         }
     }
     let signer_infos = sr.expect(der::SET)?;
@@ -267,9 +277,12 @@ fn verify_into(cms: &[u8], parts: &[&[u8]], enveloped: bool, out: &mut SigCheck)
         let mut ar = ua.reader();
         while let Ok(a) = ar.expect(der::SEQUENCE) {
             let mut a_r = a.reader();
-            if a_r.expect(der::OID).and_then(|o| o.oid()).as_deref() == Ok(ATTR_TIMESTAMP) {
-                if let Ok(v) = a_r.expect(der::SET).and_then(|s| s.reader().next()) {
-                    out.timestamp_token = Some(v.raw.to_vec());
+            let oid = a_r.expect(der::OID).and_then(|o| o.oid()).unwrap_or_default();
+            if let Ok(v) = a_r.expect(der::SET).and_then(|s| s.reader().next()) {
+                match oid.as_str() {
+                    ATTR_TIMESTAMP => out.timestamp_token = Some(v.raw.to_vec()),
+                    ATTR_REVOCATION_VALUES => out.revocation.read_archival(&v),
+                    _ => {}
                 }
             }
         }
@@ -286,6 +299,7 @@ fn verify_into(cms: &[u8], parts: &[&[u8]], enveloped: bool, out: &mut SigCheck)
                 let Ok(val) = a_r.expect(der::SET).and_then(|s| s.reader().next()) else { continue };
                 match oid.as_str() {
                     ATTR_MESSAGE_DIGEST => message_digest = Some(val.octets()?),
+                    ATTR_REVOCATION_ARCHIVAL => out.revocation.read_archival(&val),
                     ATTR_SIGNING_TIME => out.signing_time = der::parse_time(&val).ok().map(der::iso),
                     _ => {}
                 }

@@ -17,6 +17,15 @@ pub(crate) type Rec<'a> = (usize, u16, &'a [u8]);
 /// A picture of a chart made by the page, to be written in its place: (sheet, chart id, data URL).
 pub type ChartPicture = (usize, String, String);
 
+/// How a chart is written.
+pub(crate) enum ChartForm<'a> {
+    /// As a chart: its substream, from BOF to EOF.
+    Records(Vec<u8>),
+    /// As a picture of it (a data URL).
+    Picture(&'a str),
+    Nothing,
+}
+
 /// The objects of one sheet as records.
 #[derive(Default)]
 pub(crate) struct SheetObjects {
@@ -88,12 +97,14 @@ struct Area {
 }
 
 enum Shape {
+    /// A chart: its substream follows the shape's OBJ record.
+    Chart { records: Vec<u8>, area: Area },
     /// A picture: its 1-based index in the drawing group's picture store.
     Picture { pib: u32, area: Area },
     Note { r: u32, c: u32, note: Note, area: Area },
 }
 
-struct Plan {
+pub(crate) struct Plan {
     /// The pictures of the whole workbook, in store order.
     pics: Vec<Pic>,
     /// Per sheet, its shapes.
@@ -116,23 +127,27 @@ fn picture_of(src: &str) -> Option<Pic> {
 /// Shapes beyond this many per sheet are left out (the shape ids of a drawing stay in a few clusters).
 const MAX_SHAPES: usize = 8000;
 
-fn plan(doc: &Doc, charts: &[ChartPicture]) -> Plan {
+/// The shapes of every sheet; `charts` says how each chart of each sheet is written.
+pub(crate) fn plan(doc: &Doc, charts: &[Vec<ChartForm>]) -> Plan {
     let mut pics = Vec::new();
     let mut sheets = Vec::new();
     for (si, sheet) in doc.sheets.iter().enumerate() {
         let mut shapes = Vec::new();
-        let mut add_picture = |pics: &mut Vec<Pic>, src: &str, area: Area| {
+        let mut add_picture = |shapes: &mut Vec<Shape>, src: &str, area: Area| {
             if let Some(p) = picture_of(src) {
                 pics.push(p);
                 shapes.push(Shape::Picture { pib: pics.len() as u32, area });
             }
         };
         for img in &sheet.images {
-            add_picture(&mut pics, &img.src, Area { x: img.x, y: img.y, w: img.w, h: img.h });
+            add_picture(&mut shapes, &img.src, Area { x: img.x, y: img.y, w: img.w, h: img.h });
         }
-        for chart in &sheet.charts {
-            if let Some((_, _, src)) = charts.iter().find(|(s, id, _)| *s == si && *id == chart.id) {
-                add_picture(&mut pics, src, Area { x: chart.x, y: chart.y, w: chart.w, h: chart.h });
+        for (chart, form) in sheet.charts.iter().zip(charts.get(si).map_or(&[][..], |v| v)) {
+            let area = Area { x: chart.x, y: chart.y, w: chart.w, h: chart.h };
+            match form {
+                ChartForm::Records(r) => shapes.push(Shape::Chart { records: r.clone(), area }),
+                ChartForm::Picture(src) => add_picture(&mut shapes, src, area),
+                ChartForm::Nothing => {}
             }
         }
         for (&(r, c), cell) in &sheet.cells {
@@ -231,9 +246,8 @@ fn uid(data: &[u8]) -> [u8; 16] {
 }
 
 /// MSODRAWINGGROUP record(s) for the workbook globals (empty when no sheet has a drawing).
-pub(crate) fn globals(doc: &Doc, charts: &[ChartPicture]) -> Vec<u8> {
-    let plan = plan(doc, charts);
-    let ids = ids(&plan);
+pub(crate) fn globals(plan: &Plan) -> Vec<u8> {
+    let ids = ids(plan);
     if ids.drawings.is_empty() {
         return Vec::new();
     }
@@ -316,9 +330,8 @@ fn fopt(props: &[(u16, u32)]) -> Vec<u8> {
 }
 
 /// The drawing and note records of sheet `si`.
-pub(crate) fn sheet_objects(doc: &Doc, si: usize, charts: &[ChartPicture]) -> SheetObjects {
-    let plan = plan(doc, charts);
-    let ids = ids(&plan);
+pub(crate) fn sheet_objects(doc: &Doc, si: usize, plan: &Plan) -> SheetObjects {
+    let ids = ids(plan);
     let mut objects = SheetObjects::default();
     let Some(shapes) = plan.sheets.get(si).filter(|s| !s.is_empty()) else { return objects };
     let sheet = &doc.sheets[si];
@@ -341,6 +354,24 @@ pub(crate) fn sheet_objects(doc: &Doc, si: usize, charts: &[ChartPicture]) -> Sh
                 w32(&mut body, spid);
                 w32(&mut body, 0x0A00);
                 body.extend_from_slice(&fopt(&[(0x4104, *pib), (0x00BF, 0x0001_0000), (0x03BF, 0x0008_0000)]));
+                client_anchor(&mut body, sheet, *area);
+            }
+            Shape::Chart { area, .. } => {
+                textbox = false;
+                art(&mut body, 2, 201, 0xF00A, 8);
+                w32(&mut body, spid);
+                w32(&mut body, 0x0A00);
+                body.extend_from_slice(&fopt(&[
+                    (0x007F, 0x0104_0104), // no rotation, locked against grouping
+                    (0x00BF, 0x0008_0008),
+                    (0x0181, 0x0800_004E),
+                    (0x0183, 0x0800_004D),
+                    (0x01BF, 0x0011_0010),
+                    (0x01C0, 0x0800_004D),
+                    (0x01FF, 0x0008_0008),
+                    (0x023F, 0x0002_0000),
+                    (0x03BF, 0x0008_0000),
+                ]));
                 client_anchor(&mut body, sheet, *area);
             }
             Shape::Note { area, .. } => {
@@ -410,6 +441,17 @@ pub(crate) fn sheet_objects(doc: &Doc, si: usize, charts: &[ChartPicture]) -> Sh
                 w16(&mut obj, 0x0001);
                 w32(&mut obj, 0);
                 rec(out, OBJ, &obj);
+            }
+            Shape::Chart { records, .. } => {
+                w16(&mut obj, 0x15);
+                w16(&mut obj, 0x12);
+                w16(&mut obj, 5);
+                w16(&mut obj, obj_id);
+                w16(&mut obj, 0x6011);
+                obj.extend_from_slice(&[0; 12]);
+                w32(&mut obj, 0);
+                rec(out, OBJ, &obj);
+                out.extend_from_slice(records);
             }
             Shape::Note { r, c, note, .. } => {
                 w16(&mut obj, 0x15);
@@ -560,6 +602,8 @@ pub(crate) fn read_blips(globals: &[Rec]) -> Vec<Blip> {
 #[derive(Default)]
 struct ReadShape {
     group: bool,
+    /// Has an OBJ record.
+    client: bool,
     pib: u32,
     anchor: Option<[u16; 8]>,
 }
@@ -571,22 +615,31 @@ fn anchor_px(sheet: &Sheet, a: [u16; 8]) -> (f64, f64, f64, f64) {
     (x1.round(), y1.round(), (x2 - x1).max(1.0).round(), (y2 - y1).max(1.0).round())
 }
 
-/// Reads the pictures and notes of a sheet (its records from BOF to EOF) into `sheet`.
-pub(crate) fn read_sheet_objects(recs: &[Rec], blips: &[Blip], sheet: &mut Sheet) {
+/// Reads the pictures and notes of a sheet into `sheet`; gives the charts back: their place in px and the records
+/// of their substreams. `recs` are the sheet's records between its BOF and its EOF.
+pub(crate) fn read_sheet_objects<'a, 'r>(recs: &'r [Rec<'a>], blips: &[Blip], sheet: &mut Sheet) -> Vec<([f64; 4], &'r [Rec<'a>])> {
     let mut stream = Vec::new();
     let mut texts: std::collections::HashMap<u16, String> = std::collections::HashMap::new();
     let mut notes: Vec<(u32, u32, u16, String)> = Vec::new();
     let mut last_obj: Option<u16> = None;
+    // The OBJ records in order: whether each is a chart, and the records of the chart.
+    let mut objects: Vec<(bool, Option<&'r [Rec<'a>]>)> = Vec::new();
     let mut k = 0;
-    // Nested substreams (an embedded chart) are skipped up to their EOF.
-    let mut depth = 0;
     while k < recs.len() {
         let (_, t, d) = recs[k];
         k += 1;
         match t {
-            0x0809 => depth += 1,
-            0x000A => depth -= 1,
-            _ if depth > 1 => {}
+            0x0809 => {
+                // A chart in the sheet has its own records up to its EOF.
+                let start = k;
+                while k < recs.len() && recs[k].1 != 0x000A {
+                    k += 1;
+                }
+                if let Some(o) = objects.last_mut().filter(|o| o.0 && o.1.is_none()) {
+                    o.1 = Some(&recs[start..k]);
+                }
+                k += 1;
+            }
             MSODRAWING => {
                 stream.extend_from_slice(d);
                 while k < recs.len() && recs[k].1 == CONTINUE {
@@ -597,6 +650,7 @@ pub(crate) fn read_sheet_objects(recs: &[Rec], blips: &[Blip], sheet: &mut Sheet
             OBJ => {
                 // The first sub-record is the common data: type, then id.
                 last_obj = (u16_at(d, 0) == 0x15).then(|| u16_at(d, 6));
+                objects.push((u16_at(d, 0) == 0x15 && u16_at(d, 4) == 5, None));
             }
             TXO => {
                 let cch = u16_at(d, 10) as usize;
@@ -652,6 +706,11 @@ pub(crate) fn read_sheet_objects(recs: &[Rec], blips: &[Blip], sheet: &mut Sheet
                 }
             }
         }
+        0xF011 => {
+            if let Some(s) = shapes.last_mut() {
+                s.client = true;
+            }
+        }
         0xF010 if body.len() >= 18 => {
             if let Some(s) = shapes.last_mut() {
                 let mut a = [0u16; 8];
@@ -664,7 +723,15 @@ pub(crate) fn read_sheet_objects(recs: &[Rec], blips: &[Blip], sheet: &mut Sheet
         _ => {}
     });
     let mut n = sheet.images.len();
+    let mut objects = objects.into_iter();
+    let mut charts = Vec::new();
     for s in shapes {
+        let object = if s.client { objects.next() } else { None };
+        if let (Some((true, Some(recs))), Some(a)) = (object, s.anchor) {
+            let (x, y, w, h) = anchor_px(sheet, a);
+            charts.push(([x, y, w, h], recs));
+            continue;
+        }
         let (Some(a), false) = (s.anchor, s.group) else { continue };
         let Some(blip) = (s.pib as usize).checked_sub(1).and_then(|i| blips.get(i)) else { continue };
         if blip.mime.is_empty() {
@@ -678,6 +745,7 @@ pub(crate) fn read_sheet_objects(recs: &[Rec], blips: &[Blip], sheet: &mut Sheet
         let text = texts.get(&id).cloned().unwrap_or_default();
         sheet.cell_mut(r, c).note = Some(Note { author, text });
     }
+    charts
 }
 
 #[cfg(test)]
@@ -772,15 +840,22 @@ mod tests {
         let mut i = eof + 1;
         while i < recs.len() {
             assert_eq!(recs[i].1, 0x0809);
-            let start = i;
-            while recs[i].1 != 0x000A {
+            let start = i + 1;
+            let mut depth = 0;
+            loop {
                 i += 1;
+                match recs[i].1 {
+                    0x0809 => depth += 1,
+                    0x000A if depth == 0 => break,
+                    0x000A => depth -= 1,
+                    _ => {}
+                }
             }
             let mut sheet = Sheet::new("x");
             if out.is_empty() {
                 sheet.col_widths.insert(1, 120.0);
             }
-            read_sheet_objects(&recs[start..=i], &blips, &mut sheet);
+            read_sheet_objects(&recs[start..i], &blips, &mut sheet);
             out.push(sheet);
             i += 1;
         }
@@ -837,8 +912,9 @@ mod tests {
     #[test]
     fn no_objects_no_records() {
         let wb = Workbook::new("en");
-        assert!(globals(&wb.doc, &[]).is_empty());
-        let o = sheet_objects(&wb.doc, 0, &[]);
+        let p = plan(&wb.doc, &[]);
+        assert!(globals(&p).is_empty());
+        let o = sheet_objects(&wb.doc, 0, &p);
         assert!(o.drawing.is_empty() && o.notes.is_empty());
     }
 }

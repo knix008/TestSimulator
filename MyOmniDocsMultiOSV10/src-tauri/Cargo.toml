@@ -19,6 +19,9 @@ docscore = { path = "../crates/docscore" }
 omnicore = { path = "../crates/omnicore" }
 # Desktop services for the PDF core: trusted roots and time-stamp requests.
 pdfcore = { path = "../crates/pdfcore" }
+# Dictation: the recogniser, and the microphone.
+speechcore = { path = "../crates/speechcore" }
+cpal = "0.18"
 rustls-native-certs = "0.8"
 ureq = "3"
 base64 = "0.22"

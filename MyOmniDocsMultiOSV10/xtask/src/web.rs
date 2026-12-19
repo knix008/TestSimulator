@@ -1,4 +1,5 @@
-//! The Rust core for the page (crates/docscore-wasm → public/docscore.wasm) and the web build (dist/):
+//! The Rust cores for the page (crates/docscore-wasm → public/docscore.wasm, crates/speech-wasm →
+//! public/speech.wasm) and the web build (dist/):
 //! the sources copied as they are — the browser loads ES modules itself, so nothing is bundled — plus
 //! buildinfo.js.
 use crate::util::{self, root};
@@ -6,7 +7,7 @@ use anyhow::{Context, Result};
 use std::io::Write;
 use std::path::Path;
 
-/// Builds public/docscore.wasm when a Rust source of the core is newer (or always with `force`).
+/// Builds public/docscore.wasm and public/speech.wasm when a Rust source of theirs is newer (or always with `force`).
 pub fn wasm(force: bool) -> Result<()> {
     wasm_build(force, true)
 }
@@ -19,32 +20,42 @@ pub fn wasm_quiet() -> Result<()> {
 
 fn wasm_build(force: bool, verbose: bool) -> Result<()> {
     let crates = root().join("crates");
-    let out = root().join("public").join("docscore.wasm");
-    let fresh = out.metadata().and_then(|m| m.modified()).ok().is_some_and(|t| t > util::newest(&crates));
+    module(force, verbose, &[crates.clone()], "docscore", &["-p", "docscore-wasm", "--profile", "wasm"], "target", "wasm")?;
+    // Dictation: number crunching, so built for speed with the vector instructions every browser has had
+    // since 2023 (in a folder of its own: the flags would rebuild everything else).
+    let flags = "target.wasm32-unknown-unknown.rustflags=[\"-C\",\"target-feature=+simd128\"]";
+    let args = ["-p", "speech-wasm", "--release", "--config", flags, "--target-dir", "target/speech"];
+    module(force, verbose, &[crates.join("speechcore"), crates.join("speech-wasm")], "speech", &args, "target/speech", "release")
+}
+
+/// One module: crate `<name>-wasm` → public/<name>.wasm when one of its sources is newer.
+fn module(force: bool, verbose: bool, sources: &[std::path::PathBuf], name: &str, with: &[&str], target: &str, profile: &str) -> Result<()> {
+    let file = format!("{name}.wasm");
+    let out = root().join("public").join(&file);
+    let newest = sources.iter().map(|s| util::newest(s)).max();
+    let fresh = out.metadata().and_then(|m| m.modified()).ok().is_some_and(|t| newest.is_some_and(|n| t > n));
     if fresh && !force {
         if verbose {
-            println!("[wasm] public/docscore.wasm is up to date");
+            println!("[wasm] public/{file} is up to date");
         }
         return Ok(());
     }
-    let args = ["build", "-p", "docscore-wasm", "--profile", "wasm", "--target", "wasm32-unknown-unknown"];
+    let args: Vec<&str> = ["build"].iter().chain(with).chain(&["--target", "wasm32-unknown-unknown"]).copied().collect();
     if verbose {
         println!("[wasm] cargo {}", args.join(" "));
         util::run("cargo", &args, &root()).context("the WebAssembly build needs `rustup target add wasm32-unknown-unknown`")?;
     } else {
-        let output = util::command("cargo").args(args).current_dir(root()).output()?;
+        let output = util::command("cargo").args(&args).current_dir(root()).output()?;
         if !output.status.success() {
             let text = String::from_utf8_lossy(&output.stderr);
             let errors: Vec<&str> = text.lines().filter(|l| l.starts_with("error")).take(8).collect();
-            anyhow::bail!("{}", if errors.is_empty() { text.lines().rev().take(8).collect::<Vec<_>>().join("
-") } else { errors.join("
-") });
+            anyhow::bail!("{}", if errors.is_empty() { text.lines().rev().take(8).collect::<Vec<_>>().join("\n") } else { errors.join("\n") });
         }
     }
     std::fs::create_dir_all(out.parent().unwrap())?;
-    std::fs::copy(root().join("target").join("wasm32-unknown-unknown").join("wasm").join("docscore_wasm.wasm"), &out)?;
+    std::fs::copy(root().join(target).join("wasm32-unknown-unknown").join(profile).join(format!("{name}_wasm.wasm")), &out)?;
     if verbose {
-        println!("[wasm] public/docscore.wasm {} KB", out.metadata()?.len() / 1024);
+        println!("[wasm] public/{file} {} KB", out.metadata()?.len() / 1024);
     }
     Ok(())
 }

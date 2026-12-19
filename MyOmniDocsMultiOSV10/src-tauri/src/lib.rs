@@ -123,8 +123,8 @@ struct OpenedDocument {
     path: PathBuf,
 }
 
-/// Reads any supported file (.odocx, Word, Pages, OpenDocument, RTF, HTML, Markdown, text, CSV, Excel,
-/// PowerPoint, EPUB, pictures) into the document model, with progress for large files.
+/// Reads any supported file (.odocx, .docx, .doc, .hwp, OpenDocument, RTF, HTML, Markdown, text, CSV, .xlsx,
+/// .pptx, EPUB, pictures) into the document model, with progress for large files.
 #[tauri::command]
 async fn open_document_file(app: AppHandle, path: PathBuf, op: String) -> Result<OpenedDocument, String> {
     blocking(move || {

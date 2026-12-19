@@ -122,7 +122,7 @@ impl Writer<'_> {
                 }
                 Block::PageBreak | Block::SectionBreak { .. } => page_break = true,
                 // No column break in the format's simple paragraphs: the text goes on.
-                Block::ColumnBreak => {}
+                Block::ColumnBreak | Block::SubDoc(_) | Block::SubDocEnd => {}
                 Block::Rule => {
                     out.push(self.empty_para("p", page_break));
                     page_break = false;
@@ -158,8 +158,47 @@ impl Writer<'_> {
             }
         };
         let mut last_chars = base_chars;
-        for inline in &p.inlines {
+        let mut field: Option<(&Control, u64)> = None;
+        for (index, inline) in p.inlines.iter().enumerate() {
+            let control = super::html::control_at(&p.inlines, index);
+            if control != field.map(|(c, _)| c) {
+                close(&mut runs, &mut current);
+                if let Some((_, id)) = field.take() {
+                    runs.push_str(&field_end(last_chars, id));
+                }
+                if let Some(c) = control {
+                    let id = self.id() % 2_147_483_647;
+                    runs.push_str(&field_begin(c, last_chars, id));
+                    field = Some((c, id));
+                }
+            }
+            // An empty field to fill in shows its prompt itself.
+            if control.is_some_and(|c| c.empty) {
+                continue;
+            }
             match inline {
+                Inline::Text(run) if run.marks.del.is_none() && (!run.marks.ruby.is_empty() || !run.marks.enclose.is_empty() || run.marks.stack) => {
+                    close(&mut runs, &mut current);
+                    let m = &run.marks;
+                    last_chars = self.plan.chars(m, &p.style);
+                    let object = if !m.ruby.is_empty() {
+                        format!(
+                            r#"<hp:dutmal posType="{}" szRatio="50" option="0" styleIDRef="0" align="CENTER"><hp:mainText>{}</hp:mainText><hp:subText>{}</hp:subText></hp:dutmal>"#,
+                            if m.ruby_under { "BOTTOM" } else { "TOP" },
+                            esc(&crate::effects::plain_enclosed(m, &run.text)),
+                            esc(&m.ruby)
+                        )
+                    } else {
+                        format!(
+                            r#"<hp:compose circleType="{}" charSz="-3" composeType="{}" charPrCnt="10" composeText="{}">{}</hp:compose>"#,
+                            crate::hwpfields::circle_name(&m.enclose),
+                            if m.stack { "OVERLAP" } else { "SPREAD" },
+                            esc(&run.text),
+                            r#"<hp:charPr prIDRef="4294967295"/>"#.repeat(10)
+                        )
+                    };
+                    runs.push_str(&format!(r#"<hp:run charPrIDRef="{last_chars}">{object}<hp:t/></hp:run>"#));
+                }
                 Inline::Text(run) => {
                     if run.marks.del.is_some() {
                         continue;
@@ -204,6 +243,9 @@ impl Writer<'_> {
             }
         }
         close(&mut runs, &mut current);
+        if let Some((_, id)) = field {
+            runs.push_str(&field_end(last_chars, id));
+        }
         if runs.is_empty() {
             runs = format!(r#"<hp:run charPrIDRef="{base_chars}"><hp:t/></hp:run>"#);
         }
@@ -280,8 +322,8 @@ impl Writer<'_> {
                 let width: i64 = widths[c..c + colspan].iter().sum();
                 let height: i64 = heights.get(r..r + rowspan).map(|h| h.iter().sum()).unwrap_or(1000);
                 let fill = match hwpplan_rgb(&cell.shading) {
-                    Some(color) => self.plan.fill(borders, Some(color)),
-                    None => table_fill,
+                    color if color.is_some() || cell.borders.iter().any(|b| !b.is_empty()) => self.plan.fill_sides(borders, color, &cell.borders),
+                    _ => table_fill,
                 };
                 let valign = match cell.valign.as_str() {
                     "middle" => "CENTER",
@@ -353,13 +395,14 @@ impl Writer<'_> {
         let border_fill = |kind: &str| format!(r#"<hp:pageBorderFill type="{kind}" borderFillIDRef="1" textBorder="PAPER" headerInside="0" footerInside="0" fillArea="PAPER"><hp:offset left="1417" right="1417" top="1417" bottom="1417"/></hp:pageBorderFill>"#);
         let start = if page.start_number > 1 { page.start_number } else { 0 };
         let mut out = format!(
-            r#"<hp:run charPrIDRef="{chars}"><hp:secPr id="" textDirection="HORIZONTAL" spaceColumns="{gap}" tabStop="8000" tabStopVal="4000" tabStopUnit="HWPUNIT" outlineShapeIDRef="0" memoShapeIDRef="0" textVerticalWidthHead="0" masterPageCnt="0"><hp:grid lineGrid="0" charGrid="0" wonggojiFormat="0"/><hp:startNum pageStartsOn="BOTH" page="{start}" pic="0" tbl="0" equation="0"/><hp:visibility hideFirstHeader="{hide_first}" hideFirstFooter="{hide_first_footer}" hideFirstMasterPage="0" border="SHOW_ALL" fill="SHOW_ALL" hideFirstPageNum="0" hideFirstEmptyLine="0" showLineNumber="0"/><hp:lineNumberShape restartType="0" countBy="0" distance="0" startNumber="0"/><hp:pagePr landscape="{landscape}" width="{paper_w}" height="{paper_h}" gutterType="LEFT_ONLY"><hp:margin header="{header}" footer="{footer}" gutter="0" left="{left}" right="{right}" top="{top}" bottom="{bottom}"/></hp:pagePr><hp:footNotePr>{}</hp:footNotePr><hp:endNotePr>{}</hp:endNotePr>{}{}{}</hp:secPr><hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="{columns}" sameSz="1" sameGap="{gap}"/></hp:ctrl>"#,
+            r#"<hp:run charPrIDRef="{chars}"><hp:secPr id="" textDirection="{direction}" spaceColumns="{gap}" tabStop="8000" tabStopVal="4000" tabStopUnit="HWPUNIT" outlineShapeIDRef="0" memoShapeIDRef="0" textVerticalWidthHead="0" masterPageCnt="0"><hp:grid lineGrid="0" charGrid="0" wonggojiFormat="0"/><hp:startNum pageStartsOn="BOTH" page="{start}" pic="0" tbl="0" equation="0"/><hp:visibility hideFirstHeader="{hide_first}" hideFirstFooter="{hide_first_footer}" hideFirstMasterPage="0" border="SHOW_ALL" fill="SHOW_ALL" hideFirstPageNum="0" hideFirstEmptyLine="0" showLineNumber="0"/><hp:lineNumberShape restartType="0" countBy="0" distance="0" startNumber="0"/><hp:pagePr landscape="{landscape}" width="{paper_w}" height="{paper_h}" gutterType="LEFT_ONLY"><hp:margin header="{header}" footer="{footer}" gutter="0" left="{left}" right="{right}" top="{top}" bottom="{bottom}"/></hp:pagePr><hp:footNotePr>{}</hp:footNotePr><hp:endNotePr>{}</hp:endNotePr>{}{}{}</hp:secPr><hp:ctrl><hp:colPr id="" type="NEWSPAPER" layout="LEFT" colCount="{columns}" sameSz="1" sameGap="{gap}"/></hp:ctrl>"#,
             note_pr("EACH_COLUMN", -1),
             note_pr("END_OF_DOCUMENT", 14692344),
             border_fill("BOTH"),
             border_fill("EVEN"),
             border_fill("ODD"),
             chars = self.plan.style_chars("p"),
+            direction = if page.vertical { "VERTICAL" } else { "HORIZONTAL" },
             gap = mm_unit(page.column_gap.max(0.0)),
             columns = page.columns.max(1),
         );
@@ -393,7 +436,17 @@ impl Writer<'_> {
         out.push_str(&format!(r#"<hh:borderFills itemCnt="{}">"#, plan.fills.len()));
         for (i, fill) in plan.fills.iter().enumerate() {
             let line = if fill.borders { "SOLID" } else { "NONE" };
-            let side = |name: &str| format!(r##"<hh:{name} type="{line}" width="0.12 mm" color="#000000"/>"##);
+            let side = |name: &str| {
+                use crate::cellborders::{parts, BOTTOM, LEFT, RIGHT, TOP};
+                let k = match name { "leftBorder" => LEFT, "rightBorder" => RIGHT, "topBorder" => TOP, _ => BOTTOM };
+                match fill.sides.get(k).filter(|b| !b.is_empty()) {
+                    None => format!(r##"<hh:{name} type="{line}" width="0.12 mm" color="#000000"/>"##),
+                    Some(b) => match parts(b) {
+                        None => format!(r##"<hh:{name} type="NONE" width="0.12 mm" color="#000000"/>"##),
+                        Some((w, style, color)) => format!(r##"<hh:{name} type="{}" width="{} mm" color="{}"/>"##, crate::hwpfields::line_name(style), crate::hwpfields::WIDTHS[crate::hwpfields::width_number(w)], color.to_uppercase()),
+                    },
+                }
+            };
             let brush = match fill.color {
                 Some(c) => format!(r##"<hc:fillBrush><hc:winBrush faceColor="{}" hatchColor="#999999" alpha="0"/></hc:fillBrush>"##, hex(c)),
                 None if i == 1 => r##"<hc:fillBrush><hc:winBrush faceColor="none" hatchColor="#999999" alpha="0"/></hc:fillBrush>"##.to_string(),
@@ -426,7 +479,7 @@ impl Writer<'_> {
                 format!(r#"<hh:underline type="BOTTOM" shape="{shape}" color="{}"/>"#, hex(c.color))
             };
             out.push_str(&format!(
-                r##"<hh:charPr id="{i}" height="{}" textColor="{}" shadeColor="{shade}" useFontSpace="0" useKerning="0" symMark="NONE" borderFillIDRef="2"><hh:fontRef {}/><hh:ratio {}/><hh:spacing {}/><hh:relSz {}/><hh:offset {}/>{}{}{underline}<hh:strikeout shape="{}" color="#000000"/><hh:outline type="NONE"/><hh:shadow type="NONE" color="#B2B2B2" offsetX="10" offsetY="10"/>{}{}</hh:charPr>"##,
+                r##"<hh:charPr id="{i}" height="{}" textColor="{}" shadeColor="{shade}" useFontSpace="0" useKerning="0" symMark="NONE" borderFillIDRef="2"><hh:fontRef {}/><hh:ratio {}/><hh:spacing {}/><hh:relSz {}/><hh:offset {}/>{}{}{underline}<hh:strikeout shape="{}" color="#000000"/><hh:outline type="{}"/>{}{}{}</hh:charPr>"##,
                 c.height,
                 hex(c.color),
                 all(&c.font.to_string()),
@@ -437,6 +490,11 @@ impl Writer<'_> {
                 if c.italic { "<hh:italic/>" } else { "" },
                 if c.bold { "<hh:bold/>" } else { "" },
                 if c.strike { "SOLID" } else { "NONE" },
+                if c.outline { "SOLID" } else { "NONE" },
+                match c.shadow {
+                    Some((color, x, y)) => format!(r#"<hh:shadow type="DROP" color="{}" offsetX="{x}" offsetY="{y}"/>"#, hex(color)),
+                    None => r##"<hh:shadow type="NONE" color="#B2B2B2" offsetX="10" offsetY="10"/>"##.to_string(),
+                },
                 if c.sup { "<hh:supscript/>" } else { "" },
                 if c.sub { "<hh:subscript/>" } else { "" },
             ));
@@ -482,13 +540,14 @@ impl Writer<'_> {
             let margin = |scale: i32| {
                 let v = |x: i32| x / scale;
                 format!(
-                    r#"<hh:margin><hc:intent value="{}" unit="HWPUNIT"/><hc:left value="{}" unit="HWPUNIT"/><hc:right value="{}" unit="HWPUNIT"/><hc:prev value="{}" unit="HWPUNIT"/><hc:next value="{}" unit="HWPUNIT"/></hh:margin><hh:lineSpacing type="PERCENT" value="{}" unit="HWPUNIT"/>"#,
+                    r#"<hh:margin><hc:intent value="{}" unit="HWPUNIT"/><hc:left value="{}" unit="HWPUNIT"/><hc:right value="{}" unit="HWPUNIT"/><hc:prev value="{}" unit="HWPUNIT"/><hc:next value="{}" unit="HWPUNIT"/></hh:margin><hh:lineSpacing type="{}" value="{}" unit="HWPUNIT"/>"#,
                     v(p.indent),
                     v(p.left),
                     v(p.right),
                     v(p.prev),
                     v(p.next),
-                    p.line
+                    if p.fixed { "FIXED" } else { "PERCENT" },
+                    if p.fixed { v(p.line) } else { p.line }
                 )
             };
             out.push_str(&format!(
@@ -528,6 +587,23 @@ impl Writer<'_> {
 }
 
 const TAB: &str = r#"<hp:tab width="4000" leader="0" type="1"/>"#;
+
+/// The start of a field to fill in (click here) with a content control's prompt and name.
+fn field_begin(c: &Control, chars: usize, id: u64) -> String {
+    use crate::hwpfields::{click_command, click_help};
+    format!(
+        r#"<hp:run charPrIDRef="{chars}"><hp:ctrl><hp:fieldBegin id="{id}" type="CLICK_HERE" name="{}" editable="{}" dirty="0" zorder="-1" fieldid="627272811" metaTag=""><hp:parameters cnt="4" name=""><hp:integerParam name="Prop">9</hp:integerParam><hp:stringParam name="Command" xml:space="preserve">{}</hp:stringParam><hp:stringParam name="Direction" xml:space="preserve">{}</hp:stringParam><hp:stringParam name="HelpState" xml:space="preserve">{}</hp:stringParam></hp:parameters></hp:fieldBegin></hp:ctrl></hp:run>"#,
+        esc(&c.title),
+        u8::from(!c.lock_edit),
+        esc(&click_command(c)),
+        esc(&c.prompt),
+        esc(&click_help(c))
+    )
+}
+
+fn field_end(chars: usize, id: u64) -> String {
+    format!(r#"<hp:run charPrIDRef="{chars}"><hp:ctrl><hp:fieldEnd beginIDRef="{id}" fieldid="627272811"/></hp:ctrl><hp:t/></hp:run>"#)
+}
 
 fn hwpplan_rgb(color: &str) -> Option<(u8, u8, u8)> {
     util::rgb(&util::normalize_color(color))

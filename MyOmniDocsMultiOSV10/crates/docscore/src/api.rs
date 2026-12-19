@@ -46,6 +46,7 @@ fn to_value<T: serde::Serialize>(value: T) -> Result<Value, String> {
 ///   `envelope {id, returnAddress, lines, mailMerge}`, `labels {id, lines, mailMerge}` → documents
 /// - `compare` / `combine {original, revised, author, date}` → a document with tracked changes
 /// - `protect {protection, mode, password}` → protection; `checkProtection {protection, password}` → bool
+/// - master documents: `subPart {doc, taken, page?, last}`, `masterLinks {doc}` (master.rs)
 /// - `readability {doc}`, `accessibility {doc}`, `inspect {doc}`, `clean {doc, parts}`
 /// - `qrCode {text, level}`, `barcode {text, kind}` → SVG
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
@@ -63,6 +64,17 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let parts: crate::editor::EditorParts = serde_json::from_value(args.get("parts").cloned().unwrap_or(Value::Null)).map_err(|e| format!("bad editor parts: {e}"))?;
             to_value(crate::editor::from_editor(arg_doc(args)?, &parts))
         }
+        // A linked document ready to stand in a master document: {doc, taken, page?, last} → the
+        // editor's HTML parts of its text and notes, its sources, and what it links itself.
+        "subPart" => {
+            let sub = arg_doc(args)?;
+            let taken: crate::master::Taken = serde_json::from_value(args.get("taken").cloned().unwrap_or(Value::Null)).unwrap_or_default();
+            let page: Option<model::PageSetup> = args.get("page").filter(|p| !p.is_null()).cloned().and_then(|p| serde_json::from_value(p).ok());
+            let ready = crate::master::part(sub, &taken, page.as_ref(), args.get("last").and_then(Value::as_bool).unwrap_or(false));
+            let parts = crate::editor::to_editor(&ready);
+            Ok(json!({ "body": parts.body, "notes": parts.notes, "sources": ready.sources, "title": ready.meta.title, "blocks": ready.blocks.len() }))
+        }
+        "masterLinks" => to_value(crate::master::links(&arg_doc(args)?)),
         "stats" => to_value(model::stats(&arg_doc(args)?)),
         "templates" => to_value(crate::templates::list(args.get("lang").and_then(Value::as_str).unwrap_or("ko"))),
         "template" => {

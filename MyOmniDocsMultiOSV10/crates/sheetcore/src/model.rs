@@ -647,6 +647,10 @@ pub struct Sheet {
     pub validation: Vec<Validation>,
     pub charts: Vec<Chart>,
     pub images: Vec<Image>,
+    /// Drawing shapes over the cells (see shapes.rs): boxes in points (72 an inch), not in the px of charts
+    /// and pictures. In JSON they are the sheet's "shapes" (missing: none), so a writer that keeps a sheet's
+    /// JSON for what its format cannot say (xls) has them with `json::sheet_meta` and back with `sheet_fields`.
+    pub shapes: Vec<crate::shapes::Shape>,
     pub gridlines: bool,
     pub zoom: f64,
     /// Outline (grouping) levels 1‥8 of rows and columns (missing = 0).
@@ -704,6 +708,7 @@ impl Sheet {
             validation: Vec::new(),
             charts: Vec::new(),
             images: Vec::new(),
+            shapes: Vec::new(),
             gridlines: true,
             zoom: 1.0,
             row_levels: BTreeMap::new(),

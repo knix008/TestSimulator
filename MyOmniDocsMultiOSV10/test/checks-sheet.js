@@ -497,9 +497,10 @@ export default function checks(h) {
     }],
     ['sheet', 'sh.textColor', 'colours the text', async () => {
       pick('A2');
-      await menuCmd('sh.textColor', 1, () => st('A2').color);
+      // The menu: theme colours, automatic, then the swatches.
+      await menuCmd('sh.textColor', 2, () => st('A2').color);
       expect(/^#[0-9a-f]{6}$/i.test(st('A2').color ?? ''), () => `colour ${st('A2').color}`);
-      await menuCmd('sh.textColor', 0, () => !st('A2').color);
+      await menuCmd('sh.textColor', 1, () => !st('A2').color);
       expect(!st('A2').color, () => `automatic left ${st('A2').color}`);
     }, WEB],
     ['sheet', 'sh.fillColor', 'fills the cell', async () => {

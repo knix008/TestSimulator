@@ -36,6 +36,7 @@ td > p:last-child, th > p:last-child { margin-bottom: 0; }
 hr.page-break { border: 0; border-top: 1px dashed #bbb; margin: 18pt 0; }
 hr.section-break:not(.page-break), hr.column-break { border: 0; margin: 0; height: 0; }
 hr.column-break { break-after: column; }
+hr.subdoc, hr.subdoc-end { display: none; }
 img { max-width: 100%; }
 .shape { box-sizing: border-box; vertical-align: bottom; overflow: hidden; padding: 2pt 4pt; font-size: 10pt; line-height: 1.2; text-align: center; }
 .shape:not([data-shape="textbox"]):not([data-shape="line"]) { display: inline-flex !important; align-items: center; justify-content: center; }
@@ -109,10 +110,11 @@ fn in_columns(doc: &Document, body: &str) -> String {
         if page.columns > 1 && !part.trim().is_empty() {
             let balance = sections.get(i + 1).is_some_and(|p| p.continuous);
             out.push_str(&format!(
-                "<div class=\"columns{}\" style=\"column-count:{};column-gap:{}mm\">{part}</div>",
+                "<div class=\"columns{}\" style=\"column-count:{};column-gap:{}mm{}\">{part}</div>",
                 if balance { "" } else { " fill" },
                 page.columns,
-                util::round2(page.column_gap)
+                util::round2(page.column_gap),
+                if page.column_line { ";column-rule:0.5pt solid #000" } else { "" }
             ));
         } else {
             out.push_str(part);
@@ -157,7 +159,9 @@ pub fn write(doc: &Document, standalone: bool) -> String {
             head.push_str(&format!("<meta name=\"{name}\" content=\"{}\">", html_escape(value)));
         }
     }
-    let mut css = CSS.to_string();
+    head.push_str(&crate::pagestyle::meta(&doc.page));
+    let mut css = format!("{CSS}{}", crate::effects::CSS);
+    css.push_str(&crate::pagestyle::css(&doc.page));
     // Lines as Word sets them in the document's font (util::word_line).
     css.push_str(&format!("body {{ --font-line: {}; }}", util::word_line(&doc.look.font)));
     if !doc.look.font.is_empty() {
@@ -200,6 +204,7 @@ pub fn write(doc: &Document, standalone: bool) -> String {
         marked.push_str(&body[at..]);
         body = marked;
     }
+    let body = crate::pagestyle::body(&doc.page, body);
     let header = if doc.header.is_empty() { String::new() } else { format!("<header class=\"doc-header\">{}</header>", blocks(&mut Ctx { doc, paragraph_index: usize::MAX / 4 }, &doc.header)) };
     let footer = if doc.footer.is_empty() { String::new() } else { format!("<footer class=\"doc-footer\">{}</footer>", blocks(&mut Ctx { doc, paragraph_index: usize::MAX / 4 }, &doc.footer)) };
     format!("<!DOCTYPE html>\n<html lang=\"{lang}\">\n<head>{head}<style>{css}</style></head>\n<body>\n{header}{body}{footer}\n</body>\n</html>\n")
@@ -294,6 +299,13 @@ fn block_html(ctx: &mut Ctx, block: &Block) -> String {
         ),
         Block::Rule => "<hr>".into(),
         Block::ColumnBreak => "<hr class=\"column-break\">".into(),
+        Block::SubDoc(sub) => format!(
+            "<hr class=\"subdoc\" data-href=\"{}\"{}{}>",
+            html_escape(&sub.href),
+            if sub.collapsed { " data-collapsed=\"1\"" } else { "" },
+            if sub.state.is_empty() { String::new() } else { format!(" data-state=\"{}\"", html_escape(&sub.state)) }
+        ),
+        Block::SubDocEnd => "<hr class=\"subdoc-end\">".into(),
         Block::Toc { levels, label } => {
             let label_attr = if label.is_empty() { String::new() } else { format!(" data-label=\"{}\"", html_escape(label)) };
             let mut out = format!("<div class=\"toc\" data-toc=\"1\" data-levels=\"{levels}\"{label_attr}>");
@@ -435,9 +447,34 @@ fn paragraph(ctx: &mut Ctx, p: &Paragraph, in_list: bool) -> String {
     format!("<{tag}{attrs}>{content}</{tag}>")
 }
 
+/// The content control an inline is in: its own, or for a break, tab or field between two runs of
+/// one control, that control.
+pub(crate) fn control_at(list: &[Inline], i: usize) -> Option<&Control> {
+    fn own(i: &Inline) -> Option<&Control> {
+        if let Inline::Text(run) = i { run.marks.control.as_deref() } else { None }
+    }
+    if let Inline::Text(_) = &list[i] {
+        return own(&list[i]);
+    }
+    let before = list[..i].iter().rev().find(|x| matches!(x, Inline::Text(_))).and_then(own)?;
+    let after = list[i + 1..].iter().find(|x| matches!(x, Inline::Text(_))).and_then(own)?;
+    (before.id == after.id).then_some(before)
+}
+
 pub fn inlines(ctx: &Ctx, list: &[Inline]) -> String {
     let mut out = String::new();
-    for inline in list {
+    let mut open: Option<&Control> = None;
+    for (i, inline) in list.iter().enumerate() {
+        let control = control_at(list, i);
+        if control != open {
+            if open.is_some() {
+                out.push_str("</span>");
+            }
+            if let Some(c) = control {
+                out.push_str(&crate::effects::control_open(c));
+            }
+            open = control;
+        }
         match inline {
             Inline::Text(run) => {
                 let markup = run_html(run);
@@ -472,6 +509,9 @@ pub fn inlines(ctx: &Ctx, list: &[Inline]) -> String {
             Inline::Equation { tex, place } => out.push_str(&equation_html(tex, place)),
             Inline::Shape(shape) => out.push_str(&shape_html(shape)),
         }
+    }
+    if open.is_some() {
+        out.push_str("</span>");
     }
     out
 }
@@ -572,6 +612,7 @@ pub fn run_html(run: &TextRun) -> String {
     if text.contains("  ") {
         text = text.replace("  ", " \u{a0}");
     }
+    text = crate::effects::wrap(m, text, &run.text);
     let mut style = String::new();
     if !m.color.is_empty() {
         style.push_str(&format!("color:{};", m.color));
@@ -600,7 +641,10 @@ pub fn run_html(run: &TextRun) -> String {
     if !m.underline.is_empty() && m.underline != "single" {
         style.push_str(&format!("text-decoration-style:{};", if m.underline == "dashed" { "dashed" } else { m.underline.as_str() }));
     }
-    if !style.is_empty() {
+    if !m.effect.is_empty() {
+        style.push_str(&crate::effects::Effect::parse(&m.effect).css());
+        text = format!("<span data-fx=\"{}\" style=\"{style}\">{text}</span>", html_escape(&m.effect));
+    } else if !style.is_empty() {
         text = format!("<span style=\"{style}\">{text}</span>");
     }
     if m.code {
@@ -695,6 +739,13 @@ fn table(ctx: &mut Ctx, t: &Table) -> String {
             }
             if !cell.valign.is_empty() {
                 style.push_str(&format!("vertical-align:{};", cell.valign));
+            }
+            if cell.borders.iter().any(|b| !b.is_empty()) {
+                attrs.push_str(" data-cell-borders=\"1\"");
+                for (side, border) in ["top", "right", "bottom", "left"].iter().zip(&cell.borders).filter(|(_, b)| !b.is_empty()) {
+                    // (Hidden, not none: it wins over the neighbour's border where the two meet.)
+                    style.push_str(&format!("border-{side}:{};", if border == "none" { "hidden" } else { border.as_str() }));
+                }
             }
             if !style.is_empty() {
                 attrs.push_str(&format!(" style=\"{style}\""));

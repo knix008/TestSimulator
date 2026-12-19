@@ -613,14 +613,11 @@ export function setSpacing(root, side, pt) {
  */
 export function ownStyle(block) {
   const push = block.getAttribute('data-push');
-  const sect = block.getAttribute('data-sect');
-  if (!push && !sect) return getComputedStyle(block);
+  if (!push) return getComputedStyle(block);
   block.removeAttribute('data-push');
-  block.removeAttribute('data-sect');
   const cs = getComputedStyle(block);
   const out = { marginTop: cs.marginTop, marginBottom: cs.marginBottom, marginLeft: cs.marginLeft, marginRight: cs.marginRight, textIndent: cs.textIndent };
-  if (push) block.setAttribute('data-push', push);
-  if (sect) block.setAttribute('data-sect', sect);
+  block.setAttribute('data-push', push);
   return out;
 }
 

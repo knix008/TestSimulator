@@ -67,7 +67,7 @@ export default {
   'print.range': '인쇄 범위', 'print.range.all': '모든 쪽', 'print.range.custom': '쪽 지정', 'print.pageList': '쪽',
   'print.sending': '인쇄를 보내는 중…', 'print.error.unavailable': '프린터를 사용할 수 없습니다', 'print.error.failed': '인쇄하지 못했습니다', 'print.error.timeout': '프린터가 응답하지 않습니다', 'print.error.other': '인쇄하지 못했습니다: {message}',
   'guide.print': '인쇄', 'guide.printTip': '사용 설명서를 인쇄 (프린터·페이지 설정·미리 보기)', 'guide.flagKo': '한국어로 보기', 'guide.flagEn': '영어로 보기',
-  'settings.tab.custom': '사용자 정의 테마', 'settings.customInUse': '사용 중', 'settings.customNotInUse': '사용하지 않는 중', 'settings.customUse': '이 테마 사용',
+  'settings.tab.custom': '사용자 테마', 'settings.customInUse': '사용 중', 'settings.customNotInUse': '사용하지 않는 중', 'settings.customUse': '이 테마 사용',
   'settings.customCopyFrom': '다른 테마의 색 가져오기', 'settings.customCopyPick': '테마를 고르세요…', 'settings.customPreview': '미리 보기',
   'settings.customSampleText': '본문 글자가 이렇게 보입니다.', 'settings.customSampleMuted': '흐린 글자',
   'theme.random': '무작위', 'theme.darkGroup': '다크 ({count})', 'theme.lightGroup': '라이트 ({count})', 'theme.editCustom': '사용자 정의 테마 설정…',

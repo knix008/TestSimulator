@@ -4,6 +4,7 @@
 pub mod api;
 pub mod diagram;
 pub mod geom;
+pub mod ink;
 pub mod layouts;
 pub mod model;
 pub mod odp;

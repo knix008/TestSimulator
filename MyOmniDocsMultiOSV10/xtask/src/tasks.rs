@@ -59,7 +59,7 @@ fn open_browser(url: &str) {
 
 /// `cargo xtask clean [--all]`: what builds and test runs leave, the sources stay.
 ///   dist/ release/ test-results/ src-tauri/gen/ and the installer copies in the project folder;
-///   --all also the Rust build folders (target, src-tauri/target) and public/docscore.wasm.
+///   --all also the Rust build folders (target, src-tauri/target) and public/*.wasm.
 pub fn clean(all: bool) -> Result<()> {
     let root = root();
     let mut targets: Vec<String> = vec!["dist".into(), "release".into(), "test-results".into(), "src-tauri/gen".into()];
@@ -71,7 +71,7 @@ pub fn clean(all: bool) -> Result<()> {
         }
     }
     if all {
-        targets.extend(["target", "src-tauri/target", "public/docscore.wasm", "node_modules"].map(String::from));
+        targets.extend(["target", "src-tauri/target", "public/docscore.wasm", "public/speech.wasm", "node_modules"].map(String::from));
     }
     let mut removed = 0;
     let mut failed = false;

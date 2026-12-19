@@ -156,16 +156,29 @@ function sendOp(op) {
 }
 
 async function welcome(session, m) {
-  if (session.owner) {
-    // The owner's document becomes exactly the session's copy (the others start from the same bytes).
-    await attach(session, session.doc, m.snapshot, true);
-  } else {
-    const doc = await openSnapshot(m.snapshot);
-    session.doc = doc;
-    await attach(session, doc, m.snapshot, false);
+  // The document is not typed in until it holds the shared text: what went in before would be lost.
+  const host = document.getElementById('doc-host');
+  const focused = document.activeElement;
+  if (host) host.inert = true;
+  try {
+    if (session.owner) {
+      // The owner's document becomes exactly the session's copy (the others start from the same bytes).
+      await attach(session, session.doc, m.snapshot, true);
+    } else {
+      const doc = await openSnapshot(m.snapshot);
+      session.doc = doc;
+      await attach(session, doc, m.snapshot, false);
+    }
+    for (const op of m.ops ?? []) await onMessage(session, op);
+    session.doc.collab = true;
+  } finally {
+    if (host) host.inert = false;
+    // Being inert took the keyboard focus away.
+    if (document.activeElement === document.body) {
+      if (session.owner && focused?.isConnected && focused !== document.body) focused.focus();
+      else (session.doc?.view?.body ?? session.doc?.editor)?.focus?.();
+    }
   }
-  for (const op of m.ops ?? []) await onMessage(session, op);
-  session.doc.collab = true;
 }
 
 async function onMessage(session, m) {

@@ -10,15 +10,22 @@ use std::fmt::Write;
 pub struct Rels {
     pub items: Vec<(String, String, String, bool)>, // id, type, target, external
     by_key: HashMap<String, String>,
+    /// Ids are "rId" + this + a number (parts written into another program part's relationships).
+    pub prefix: &'static str,
 }
 
 impl Rels {
+    /// Relationships whose ids have a name of their own.
+    pub fn named(prefix: &'static str) -> Rels {
+        Rels { prefix, ..Default::default() }
+    }
+
     pub fn add(&mut self, kind: &str, target: &str, external: bool) -> String {
         let key = format!("{kind}|{target}|{external}");
         if let Some(id) = self.by_key.get(&key) {
             return id.clone();
         }
-        let id = format!("rId{}", self.items.len() + 1);
+        let id = format!("rId{}{}", self.prefix, self.items.len() + 1);
         self.items.push((id.clone(), kind.to_string(), target.to_string(), external));
         self.by_key.insert(key, id.clone());
         id
@@ -42,9 +49,15 @@ impl Rels {
 pub struct Media {
     pub files: Vec<(String, Vec<u8>)>,
     by_src: HashMap<String, String>,
+    /// Between "image" and the number in the names.
+    pub prefix: String,
 }
 
 impl Media {
+    pub fn named(prefix: &str) -> Media {
+        Media { prefix: prefix.to_string(), ..Default::default() }
+    }
+
     /// The part name (ppt/media/imageN.ext) of a data URL; None when it is not one.
     pub fn add(&mut self, src: &str) -> Option<String> {
         if let Some(name) = self.by_src.get(src) {
@@ -52,7 +65,7 @@ impl Media {
         }
         let (mime, bytes) = util::parse_data_url(src)?;
         let mime = if mime == "application/octet-stream" { util::image_mime(&bytes, "").to_string() } else { mime };
-        let name = format!("ppt/media/image{}.{}", self.files.len() + 1, util::extension_of_mime(&mime));
+        let name = format!("ppt/media/image{}{}.{}", self.prefix, self.files.len() + 1, util::extension_of_mime(&mime));
         self.files.push((name.clone(), bytes));
         self.by_src.insert(src.to_string(), name.clone());
         Some(name)
@@ -187,6 +200,38 @@ fn lang_of(text: &str) -> &'static str {
     }
 }
 
+/// The parts of a run's effect: (kind, colour, numbers); see `Run::effect`.
+pub fn effect_parts(effect: &str) -> Vec<(String, String, Vec<f64>)> {
+    effect
+        .split(';')
+        .filter_map(|p| {
+            let mut it = p.split(':');
+            let (kind, c) = (it.next()?, util::norm_color(it.next()?));
+            let v: Vec<f64> = it.filter_map(|n| n.parse().ok()).collect();
+            (matches!(kind, "outline" | "shadow" | "glow") && !c.is_empty()).then(|| (kind.to_string(), c, v))
+        })
+        .collect()
+}
+
+/// The effect list of letters: glow, then shadow (the order of the schema).
+fn text_effects(fx: &[(String, String, Vec<f64>)]) -> String {
+    let mut s = String::new();
+    let get = |k: &str| fx.iter().find(|f| f.0 == k);
+    if let Some((_, c, v)) = get("glow") {
+        let _ = write!(s, r#"<a:glow rad="{}">{}</a:glow>"#, pt_to_emu(v.first().copied().unwrap_or(4.0)), color(c, None, 0.6));
+    }
+    if let Some((_, c, v)) = get("shadow") {
+        let n = |i: usize, d: f64| v.get(i).copied().unwrap_or(d);
+        let full = shadow(&Shadow { color: c.clone(), dx: n(0, 1.0), dy: n(1, 1.0), blur: n(2, 2.0), alpha: 1.0 });
+        s.push_str(full.trim_start_matches("<a:effectLst>").trim_end_matches("</a:effectLst>"));
+    }
+    if s.is_empty() {
+        s
+    } else {
+        format!("<a:effectLst>{s}</a:effectLst>")
+    }
+}
+
 pub struct TextCtx<'a> {
     pub rels: &'a mut Rels,
     pub field_n: &'a mut u32,
@@ -218,9 +263,14 @@ fn run_props(tag: &str, r: &Run, ctx: &mut TextCtx) -> String {
         let _ = write!(a, r#" spc="{}""#, (r.spacing * 100.0).round() as i64);
     }
     a.push_str(r#" dirty="0">"#);
+    let fx = effect_parts(&r.effect);
+    if let Some((c, v)) = fx.iter().find(|f| f.0 == "outline").map(|f| (&f.1, &f.2)) {
+        let _ = write!(a, r#"<a:ln w="{}">{}</a:ln>"#, pt_to_emu(v.first().copied().unwrap_or(0.75)), solid(c, None, 1.0));
+    }
     if !r.color.is_empty() {
         a.push_str(&solid(&r.color, r.color_scheme.as_deref(), 1.0));
     }
+    a.push_str(&text_effects(&fx));
     if let Some(h) = &r.highlight {
         if !util::norm_color(h).is_empty() {
             let _ = write!(a, r#"<a:highlight><a:srgbClr val="{}"/></a:highlight>"#, ooxml_color(h));

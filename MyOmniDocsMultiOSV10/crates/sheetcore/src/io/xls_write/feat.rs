@@ -13,12 +13,12 @@ pub(super) struct Fx<'a> {
     pub defined: &'a [String],
 }
 
-fn clip(r: &Rect) -> Option<Rect> {
+pub(super) fn clip(r: &Rect) -> Option<Rect> {
     (r.r1 < XLS_ROWS && r.c1 < XLS_COLS).then(|| Rect::new(r.r1, r.c1, r.r2.min(XLS_ROWS - 1), r.c2.min(XLS_COLS - 1)))
 }
 
 /// Ref8U: first row, last row, first column, last column (16 bits each).
-fn ref8(d: &mut Vec<u8>, r: &Rect) {
+pub(super) fn ref8(d: &mut Vec<u8>, r: &Rect) {
     w16(d, r.r1 as u16);
     w16(d, r.r2 as u16);
     w16(d, r.c1 as u16);
@@ -265,14 +265,13 @@ pub(super) fn auto_filter(out: &mut Vec<u8>, sheet: &Sheet) {
 // ───────────────────────── conditional formats
 
 /// The rule as a CF condition type, operator and its two formulas.
-fn rule_condition(rule: &Rule, range: &Rect, names: &[String]) -> Option<(u8, u8, String, String)> {
+pub(super) fn rule_condition(rule: &Rule, range: &Rect) -> Option<(u8, u8, String, String)> {
     let first = crate::addr::cell_name(range.r1, range.c1);
     let abs = |r: &Rect| {
         let a = format!("${}${}", crate::addr::col_name(r.c1), r.r1 + 1);
         let b = format!("${}${}", crate::addr::col_name(r.c2), r.r2 + 1);
         format!("{a}:{b}")
     };
-    let _ = names;
     let v0 = rule.values.first().cloned().unwrap_or_default();
     let v1 = rule.values.get(1).cloned().unwrap_or_default();
     let quoted = |t: &str| format!("\"{}\"", t.replace('"', "\"\""));
@@ -280,16 +279,16 @@ fn rule_condition(rule: &Rule, range: &Rect, names: &[String]) -> Option<(u8, u8
     let expr = |f: String| Some((2u8, 0u8, format!("={f}"), String::new()));
     match rule.kind.as_str() {
         "cellIs" => {
-            let op = match rule.op.as_deref().unwrap_or("greater") {
+            let op = match rule.op.as_deref().unwrap_or("equal") {
                 "between" => 1,
                 "notBetween" => 2,
                 "equal" => 3,
                 "notEqual" => 4,
-                "greater" => 5,
-                "less" => 6,
-                "greaterOrEqual" => 7,
-                "lessOrEqual" => 8,
-                _ => 5,
+                "greater" | "greaterThan" => 5,
+                "less" | "lessThan" => 6,
+                "greaterOrEqual" | "greaterThanOrEqual" => 7,
+                "lessOrEqual" | "lessThanOrEqual" => 8,
+                _ => 3,
             };
             Some((1, op, v0, if op <= 2 { v1 } else { String::new() }))
         }
@@ -297,7 +296,15 @@ fn rule_condition(rule: &Rule, range: &Rect, names: &[String]) -> Option<(u8, u8
             let f = v0.trim().trim_start_matches('=').to_string();
             (!f.is_empty()).then_some((2, 0, format!("={f}"), String::new()))
         }
-        "textContains" => expr(format!("ISNUMBER(SEARCH({},{first}))", text_of(&v0))),
+        "textContains" => {
+            let t = text_of(&v0);
+            expr(match rule.op.as_deref() {
+                Some("notContains") => format!("ISERROR(SEARCH({t},{first}))"),
+                Some("beginsWith") => format!("LEFT({first},LEN({t}))={t}"),
+                Some("endsWith") => format!("RIGHT({first},LEN({t}))={t}"),
+                _ => format!("ISNUMBER(SEARCH({t},{first}))"),
+            })
+        }
         "blank" => expr(format!("LEN(TRIM({first}))=0")),
         "notBlank" => expr(format!("LEN(TRIM({first}))>0")),
         "duplicate" => expr(format!("COUNTIF({},{first})>1", abs(range))),
@@ -377,30 +384,29 @@ fn dxfn(rule: &Rule, pal: &mut Palette) -> Vec<u8> {
     d
 }
 
-/// One CONDFMT + CF pair per rule the format can express (colour scales, data bars and icon sets cannot).
-pub(super) fn conditional(out: &mut Vec<u8>, sheet: &Sheet, fx: &Fx, ext: &mut Externs, pal: &mut Palette) {
-    for (id, rule) in sheet.conditional.iter().enumerate() {
-        let Some(range) = clip(&rule.range) else { continue };
-        let Some((ct, op, f1, f2)) = rule_condition(rule, &range, fx.names) else { continue };
-        let Some(t1) = tokens(fx, ext, &f1, false) else { continue };
-        let t2 = if f2.trim().is_empty() { Vec::new() } else { tokens(fx, ext, &f2, false).unwrap_or_default() };
-        let mut d = Vec::new();
-        w16(&mut d, 1);
-        w16(&mut d, ((id as u16) << 1) | 1);
-        ref8(&mut d, &range);
-        w16(&mut d, 1);
-        ref8(&mut d, &range);
-        rec(out, 0x01B0, &d);
-        let mut c = Vec::new();
-        w8(&mut c, ct);
-        w8(&mut c, op);
-        w16(&mut c, t1.len() as u16);
-        w16(&mut c, t2.len() as u16);
-        c.extend_from_slice(&dxfn(rule, pal));
-        c.extend_from_slice(&t1);
-        c.extend_from_slice(&t2);
-        rec(out, 0x01B1, &c);
-    }
+/// One CONDFMT + CF pair for a rule; false when its formulas cannot be expressed in the format.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn conditional_base(out: &mut Vec<u8>, rule: &Rule, range: &Rect, id: u16, cond: (u8, u8, String, String), fx: &Fx, ext: &mut Externs, pal: &mut Palette) -> bool {
+    let (ct, op, f1, f2) = cond;
+    let Some(t1) = tokens(fx, ext, &f1, false) else { return false };
+    let t2 = if f2.trim().is_empty() { Vec::new() } else { tokens(fx, ext, &f2, false).unwrap_or_default() };
+    let mut d = Vec::new();
+    w16(&mut d, 1);
+    w16(&mut d, (id << 1) | 1);
+    ref8(&mut d, range);
+    w16(&mut d, 1);
+    ref8(&mut d, range);
+    rec(out, 0x01B0, &d);
+    let mut c = Vec::new();
+    w8(&mut c, ct);
+    w8(&mut c, op);
+    w16(&mut c, t1.len() as u16);
+    w16(&mut c, t2.len() as u16);
+    c.extend_from_slice(&dxfn(rule, pal));
+    c.extend_from_slice(&t1);
+    c.extend_from_slice(&t2);
+    rec(out, 0x01B1, &c);
+    true
 }
 
 // ───────────────────────── hyperlinks

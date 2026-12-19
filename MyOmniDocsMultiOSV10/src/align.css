@@ -121,3 +121,20 @@
 
 /* ── a settings row with a field and its button (AI key, model): the field as high as the button */
 .settings-inline > input, .settings-inline > select { box-sizing: border-box; height: 28px; }
+
+/* ── a check box or an option in a dialog row starts where the fields start */
+.row-control > input[type="checkbox"], .row-control > input[type="radio"],
+.misc-checks input[type="checkbox"], .misc-checks input[type="radio"] { margin: 0; }
+
+/* ── the spreadsheet's error checking: Previous | 1 / n | Next over Ignore | | Edit, in two equal columns */
+.aud-err .aud-buttons { display: grid; grid-template-columns: 1fr auto 1fr; }
+.aud-err .aud-buttons > [data-aud="ignore"] { grid-column: 1; }
+.aud-err .aud-buttons > [data-aud="edit"] { grid-column: 3; }
+.aud-err .aud-buttons > .button { box-sizing: border-box; width: 100%; justify-content: center; }
+
+/* ── the Review panel's findings: the icon on the middle of its text */
+.misc-issue { align-items: center; }
+
+/* ── the People tab with no session: Start over Join, one left edge and one width */
+.assist-empty .assist-buttons { display: grid; grid-template-columns: max-content; justify-content: center; }
+.assist-empty .assist-buttons .small-button { box-sizing: border-box; width: 100%; }

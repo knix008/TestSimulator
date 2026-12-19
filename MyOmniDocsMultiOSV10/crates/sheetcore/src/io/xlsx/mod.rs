@@ -1,6 +1,7 @@
 //! xlsx (the OOXML spreadsheet format): reading and writing.
 
 mod chartx;
+mod drawing;
 mod features;
 mod read;
 mod tables;

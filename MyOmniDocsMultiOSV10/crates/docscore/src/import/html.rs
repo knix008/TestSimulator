@@ -46,7 +46,11 @@ pub fn read(html: &str) -> Document {
                     "description" => doc.meta.description = content,
                     "keywords" => doc.meta.keywords = content,
                     "subject" => doc.meta.subject = content,
-                    _ => {}
+                    other => {
+                        if let Some(page) = crate::pagestyle::read_meta(other, &content) {
+                            doc.page = page;
+                        }
+                    }
                 }
             }
             "style" => page_rule(&element.text().collect::<String>(), &mut doc.page),
@@ -106,7 +110,7 @@ const BLOCKS: &[&str] = &[
     "p", "div", "h1", "h2", "h3", "h4", "h5", "h6", "blockquote", "pre", "ul", "ol", "li", "table", "hr", "section", "article", "main", "header", "footer", "nav", "aside",
     "figure", "figcaption", "dl", "dt", "dd", "address", "center", "form", "fieldset", "details", "summary", "body", "html", "caption", "thead", "tbody", "tr", "menu",
 ];
-const SKIP: &[&str] = &["script", "style", "head", "title", "meta", "link", "noscript", "template", "button", "select", "textarea", "iframe", "object", "svg:defs", "colgroup"];
+const SKIP: &[&str] = &["script", "style", "head", "title", "meta", "link", "noscript", "template", "button", "select", "textarea", "iframe", "object", "svg:defs", "colgroup", "rt", "rp"];
 
 fn style_pairs(style: &str) -> Vec<(String, String)> {
     style
@@ -196,6 +200,17 @@ impl Builder {
         if class_has(&element, "column-break") {
             self.flush();
             self.blocks.push(Block::ColumnBreak);
+            return;
+        }
+        if class_has(&element, "subdoc") {
+            self.flush();
+            let value = |name: &str| element.value().attr(name).unwrap_or("").to_string();
+            self.blocks.push(Block::SubDoc(crate::model::SubDoc { href: value("data-href"), collapsed: value("data-collapsed") == "1", state: value("data-state") }));
+            return;
+        }
+        if class_has(&element, "subdoc-end") {
+            self.flush();
+            self.blocks.push(Block::SubDocEnd);
             return;
         }
         if class_has(&element, "page-break") || class_has(&element, "section-break") || style.iter().any(|(k, v)| (k == "page-break-before" || k == "break-before") && (v == "always" || v == "page") && name == "br") {
@@ -443,6 +458,16 @@ impl Builder {
             _ => {}
         }
         apply_marks(m, style);
+        if let Some(effect) = v.attr("data-fx") {
+            m.effect = crate::effects::Effect::parse(effect).text();
+        }
+        if let Some(control) = v.attr("data-ctl").and_then(|c| serde_json::from_str::<Control>(c).ok()) {
+            m.control = Some(Box::new(control));
+        }
+        if name == "ruby" || ["data-ruby", "data-enclose", "data-stack"].iter().any(|a| v.attr(a).is_some()) {
+            self.one_run(element, name, tpl, &inner);
+            return;
+        }
         // Editor inline objects.
         if let Some(field) = v.attr("data-field") {
             let p = self.open(tpl);
@@ -509,6 +534,36 @@ impl Builder {
         for child in element.children() {
             self.node(child, &inner);
         }
+    }
+
+    /// Ruby, enclosed and stacked letters: all the element's text as one run.
+    fn one_run(&mut self, element: ElementRef, name: &str, tpl: &Tpl, inner: &Tpl) {
+        let mut sub = Builder { blocks: Vec::new(), current: None, pending_item: None, footnotes: Vec::new(), comments: Vec::new(), images: Vec::new() };
+        sub.open(inner);
+        sub.children(*element, inner);
+        let mut run: Option<TextRun> = None;
+        for inline in sub.current.map(|p| p.inlines).unwrap_or_default() {
+            if let Inline::Text(t) = inline {
+                match run.as_mut() {
+                    Some(r) => r.text.push_str(&t.text),
+                    None => run = Some(t),
+                }
+            }
+        }
+        let Some(mut run) = run.filter(|r| !r.text.trim().is_empty()) else { return };
+        let v = element.value();
+        if let Some(ruby) = v.attr("data-ruby") {
+            run.marks.ruby = ruby.trim().to_string();
+            run.marks.ruby_under = v.attr("data-under").is_some();
+        } else if name == "ruby" {
+            run.marks.ruby = element.descendants().filter_map(ElementRef::wrap).filter(|e| e.value().name() == "rt").flat_map(|e| e.text().collect::<Vec<_>>()).collect::<String>().trim().to_string();
+            run.marks.ruby_under = style_pairs(v.attr("style").unwrap_or("")).iter().any(|(k, v)| k == "ruby-position" && v == "under");
+            run.text = run.text.trim().to_string();
+        } else {
+            run.marks.enclose = v.attr("data-enclose").filter(|s| crate::effects::SHAPES.contains(s)).unwrap_or("").to_string();
+            run.marks.stack = v.attr("data-stack").is_some();
+        }
+        self.open(tpl).inlines.push(Inline::Text(run));
     }
 
     fn image(&mut self, element: ElementRef, style: &[(String, String)], tpl: &Tpl) {
@@ -626,6 +681,12 @@ impl Builder {
                     match k.as_str() {
                         "background-color" | "background" => cell.shading = util::normalize_color(value),
                         "vertical-align" => cell.valign = value.clone(),
+                        // Borders of the cell's own (written by MyOmniDocs: the table draw tool).
+                        "border-top" | "border-right" | "border-bottom" | "border-left" if cv.attr("data-cell-borders").is_some() => {
+                            cell.borders.resize(4, String::new());
+                            let side = ["border-top", "border-right", "border-bottom", "border-left"].iter().position(|s| s == k).unwrap_or(0);
+                            cell.borders[side] = cell_border(value);
+                        }
                         _ => {}
                     }
                 }
@@ -654,6 +715,26 @@ impl Builder {
         }
         table
     }
+}
+
+/// A cell's own border from CSS: "none" (no line), "0.5pt solid #000000", or "" when it says nothing.
+fn cell_border(css: &str) -> String {
+    let (mut width, mut style, mut color) = (0.5, String::new(), "#000000".to_string());
+    // (A colour as rgb(…) has spaces of its own.)
+    let compact = css.replace(", ", ",");
+    for part in compact.split_whitespace() {
+        if matches!(part, "none" | "hidden") {
+            return "none".into();
+        }
+        if matches!(part, "solid" | "dashed" | "dotted" | "double") {
+            style = part.into();
+        } else if let Some(w) = util::parse_length(part) {
+            width = util::round2(w);
+        } else if !util::normalize_color(part).is_empty() {
+            color = util::normalize_color(part);
+        }
+    }
+    if style.is_empty() { String::new() } else { format!("{width}pt {style} {color}") }
 }
 
 /// The placement MyOmniDocs writes on a shape or an equation (data-wrap, data-align, data-x, data-y, data-dist).
@@ -827,8 +908,8 @@ fn apply_spacing(p: &mut Paragraph, style: &[(String, String)]) {
             }
             "margin-right" | "margin-inline-end" => p.indent_right = util::parse_length(v).map(util::round2).unwrap_or(p.indent_right),
             "text-indent" => p.indent_first = util::parse_length(v).map(util::round2).unwrap_or(0.0),
-            "margin-top" => p.space_before = util::parse_length(v).map(util::round2),
-            "margin-bottom" => p.space_after = util::parse_length(v).map(util::round2),
+            "margin-top" | "margin-block-start" => p.space_before = util::parse_length(v).map(util::round2),
+            "margin-bottom" | "margin-block-end" => p.space_after = util::parse_length(v).map(util::round2),
             // MyOmniDocs's own: calc(m * var(--line, …)), m lines (export/html.rs).
             "line-height" if v.trim_start().starts_with("calc(") => {
                 p.line_height = v.trim_start()[5..].split('*').next().and_then(|n| n.trim().parse::<f32>().ok()).filter(|n| *n > 0.2 && *n < 6.0).map(util::round2);

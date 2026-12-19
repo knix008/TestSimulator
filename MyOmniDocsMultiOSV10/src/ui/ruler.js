@@ -46,7 +46,9 @@ function indentsOf(view, block) {
   const inset = view.pageSize().inset ?? { left: 0, right: 0 };
   const left = (rect.left - flowRect.left) / z - inset.left;
   const right = (flowRect.right - rect.right) / z - inset.right;
-  return { left, right, first: left + (parseFloat(cs.textIndent) || 0), ownLeft: (parseFloat(cs.marginLeft) || 0) - (block.hasAttribute('data-sect') ? inset.left : 0), ownRight: (parseFloat(cs.marginRight) || 0) - (block.hasAttribute('data-sect') ? inset.right : 0) };
+  // (Without what the page layout adds to bring it to its section's margins and column.)
+  const own = fmt.ownStyle(block);
+  return { left, right, first: left + (parseFloat(cs.textIndent) || 0), ownLeft: parseFloat(own.marginLeft) || 0, ownRight: parseFloat(own.marginRight) || 0 };
 }
 
 let drag = null;

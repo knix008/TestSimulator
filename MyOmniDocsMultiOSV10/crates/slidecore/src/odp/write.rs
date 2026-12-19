@@ -30,6 +30,10 @@ struct Styles {
     pages: HashMap<String, String>,
     /// Our own properties of objects ODF has no form for, by their xml:id.
     extras: BTreeMap<String, serde_json::Value>,
+    /// Objects the file already has from elsewhere (numbering goes on from there).
+    object_base: usize,
+    /// Shapes connectors are glued to: they get a draw:id.
+    glued: std::collections::HashSet<String>,
 }
 
 impl Styles {
@@ -191,6 +195,19 @@ fn graphic_style(st: &mut Styles, el: &El) -> String {
         }
         None => g.push_str(r#" draw:shadow="hidden""#),
     }
+    if el.kind == "image" {
+        for (k, v) in [("draw:luminance", el.bright), ("draw:contrast", el.contrast)] {
+            if v != 0.0 {
+                let _ = write!(g, r#" {k}="{}%""#, fmt((v.clamp(-1.0, 1.0) * 100.0).round()));
+            }
+        }
+        if el.opacity < 0.999 {
+            let _ = write!(g, r#" draw:image-opacity="{}""#, pct(el.opacity));
+        }
+        if el.flip_h || el.flip_v {
+            let _ = write!(g, r#" style:mirror="{}""#, [(el.flip_v, "vertical"), (el.flip_h, "horizontal")].iter().filter(|m| m.0).map(|m| m.1).collect::<Vec<_>>().join(" "));
+        }
+    }
     if let (Some(c), Some(src)) = (&el.crop, &el.src) {
         if let Some((_, bytes)) = util::parse_data_url(src) {
             if let Some((w, h)) = image_size(&bytes) {
@@ -274,6 +291,19 @@ fn text_style(st: &mut Styles, r: &Run) -> String {
     }
     if r.spacing != 0.0 {
         let _ = write!(t, r#" fo:letter-spacing="{}""#, cm(r.spacing));
+    }
+    if !r.effect.is_empty() {
+        // What the format can say of it for other programs, and all of it in an attribute of our own.
+        for (kind, _, v) in crate::pptx::effect_parts(&r.effect) {
+            match kind.as_str() {
+                "outline" => t.push_str(r#" style:text-outline="true""#),
+                "shadow" => {
+                    let _ = write!(t, r#" fo:text-shadow="{} {}""#, cm(v.first().copied().unwrap_or(1.0)), cm(v.get(1).copied().unwrap_or(1.0)));
+                }
+                _ => {}
+            }
+        }
+        let _ = write!(t, r#" omni:effect="{}""#, esc(&r.effect));
     }
     t.push_str("/>");
     st.style("T", "text", &t)
@@ -638,9 +668,17 @@ fn line(st: &mut Styles, el: &El) -> String {
     let (x1, x2) = if el.flip_h { (el.x + el.w, el.x) } else { (el.x, el.x + el.w) };
     let (y1, y2) = if el.flip_v { (el.y + el.h, el.y) } else { (el.y, el.y + el.h) };
     let shape = el.shape.as_deref().unwrap_or("line");
-    let coords = format!(r#" svg:x1="{}" svg:y1="{}" svg:x2="{}" svg:y2="{}""#, cm(x1), cm(y1), cm(x2), cm(y2));
-    if shape.starts_with("bentConnector") || shape.starts_with("curvedConnector") {
-        let kind = if shape.starts_with("bent") { "standard" } else { "curve" };
+    let mut coords = format!(r#" svg:x1="{}" svg:y1="{}" svg:x2="{}" svg:y2="{}""#, cm(x1), cm(y1), cm(x2), cm(y2));
+    let bent = shape.starts_with("bentConnector") || shape.starts_with("curvedConnector");
+    if bent || el.conn.is_some() {
+        let kind = if !bent { "line" } else if shape.starts_with("bent") { "standard" } else { "curve" };
+        if let Some(c) = &el.conn {
+            for (end, g) in [("start", &c.start), ("end", &c.end)] {
+                if let Some(g) = g {
+                    let _ = write!(coords, r#" draw:{end}-shape="{}" draw:{end}-glue-point="{}""#, esc(&g.id), [0, 3, 2, 1][g.site.min(3) as usize]);
+                }
+            }
+        }
         return format!(r#"<draw:connector draw:style-name="{gs}"{} draw:type="{kind}"{coords}>{}<text:p/></draw:connector>"#, name_attr(el), desc(el));
     }
     format!(r#"<draw:line draw:style-name="{gs}"{}{coords}>{}<text:p/></draw:line>"#, name_attr(el), desc(el))
@@ -877,7 +915,7 @@ pub fn chart_object(c: &Chart, theme: &Theme, w: f64, h: f64) -> String {
 fn chart(st: &mut Styles, el: &El, theme: &Theme) -> String {
     let c = el.chart.clone().unwrap_or_default();
     st.objects.push(("application/vnd.oasis.opendocument.chart", chart_object(&c, theme, el.w, el.h)));
-    let n = st.objects.len();
+    let n = st.object_base + st.objects.len();
     format!(
         r#"<draw:frame draw:style-name="{}"{}{}><draw:object xlink:href="./Object {n}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>{}</draw:frame>"#,
         st.style("gr", "graphic", r#"<style:graphic-properties draw:fill="none" draw:stroke="none"/>"#),
@@ -911,7 +949,7 @@ fn media(st: &mut Styles, el: &El) -> String {
     st.clips.push((path.clone(), mime.clone(), bytes));
     let gs = st.style("gr", "graphic", r#"<style:graphic-properties draw:fill="none" draw:stroke="none"/>"#);
     let poster = info.poster.as_deref().and_then(|p| st.picture(p)).map(|p| format!(r#"<draw:image xlink:href="{p}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><text:p/></draw:image>"#)).unwrap_or_default();
-    let x = extra(st, serde_json::json!({ "media": { "kind": info.kind, "autoplay": info.autoplay, "loop": info.looping } }));
+    let x = extra(st, serde_json::json!({ "media": { "kind": info.kind, "autoplay": info.autoplay, "loop": info.looping, "trimStart": info.trim_start, "trimEnd": info.trim_end, "duration": info.duration, "captions": info.captions } }));
     format!(
         r#"<draw:frame draw:style-name="{gs}"{}{}{x}><draw:plugin xlink:href="{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="{}"><draw:param draw:name="Loop" draw:value="{}"/><draw:param draw:name="MediaMimeType" draw:value="{}"/></draw:plugin>{poster}{}</draw:frame>"#,
         name_attr(el),
@@ -929,7 +967,7 @@ fn math(st: &mut Styles, el: &El) -> String {
     let size = if m.size > 0.0 { m.size } else { 28.0 };
     let mathml = docscore::math::to_odf_mathml(&m.latex, true, size as f32);
     st.objects.push(("application/vnd.oasis.opendocument.formula", format!(r#"<?xml version="1.0" encoding="UTF-8"?>{mathml}"#)));
-    let n = st.objects.len();
+    let n = st.object_base + st.objects.len();
     let gs = st.style("gr", "graphic", r#"<style:graphic-properties draw:fill="none" draw:stroke="none"/>"#);
     let x = extra(st, serde_json::json!({ "math": { "size": size, "color": m.color } }));
     format!(
@@ -940,8 +978,115 @@ fn math(st: &mut Styles, el: &El) -> String {
     )
 }
 
+/// The element, with the properties ODF has no form for kept beside it.
 fn element(st: &mut Styles, el: &El, theme: &Theme) -> String {
+    let xml = element_inner(st, el, theme);
+    if xml.is_empty() {
+        return xml;
+    }
+    let mut own = serde_json::Map::new();
+    if el.locked {
+        own.insert("locked".into(), true.into());
+    }
+    if let Some(a) = &el.art {
+        own.insert("art".into(), a.clone());
+    }
+    if let Some(v) = el.ink.as_ref().and_then(|i| serde_json::to_value(i).ok()) {
+        own.insert("ink".into(), v);
+        own.insert("box".into(), serde_json::json!([el.x, el.y, el.w, el.h]));
+    }
+    let mut attrs = if st.glued.contains(&el.id) { format!(r#" draw:id="{}""#, esc(&el.id)) } else { String::new() };
+    if !own.is_empty() {
+        let head = &xml[..xml.find('>').unwrap_or(0)];
+        match head.find(r#" xml:id=""#).and_then(|i| head[i + 9..].split('"').next()).and_then(|id| st.extras.get_mut(id)).and_then(|v| v.as_object_mut()) {
+            Some(there) => there.extend(own),
+            None => attrs.push_str(&extra(st, serde_json::Value::Object(own))),
+        }
+    }
+    first_tag_with(xml, &attrs)
+}
+
+/// The shapes connectors of these elements hold on to.
+fn glued(els: &[El], out: &mut std::collections::HashSet<String>) {
+    for e in els {
+        e.walk(&mut |e| {
+            if let Some(c) = &e.conn {
+                out.extend([&c.start, &c.end].into_iter().flatten().map(|g| g.id.clone()));
+            }
+        });
+    }
+}
+
+/// Decorative text as ordinary text with its main look.
+pub(crate) fn plain_art(el: &El) -> El {
+    let art = el.art.clone().unwrap_or_default();
+    let s = |v: &serde_json::Value, k: &str| v.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let n = |v: &serde_json::Value, k: &str, d: f64| v.get(k).and_then(|v| v.as_f64()).unwrap_or(d);
+    let mut fx = Vec::new();
+    if let Some(o) = art.get("outline").filter(|o| o.is_object()) {
+        fx.push(format!("outline:{}:{}", s(o, "color"), n(o, "width", 1.0)));
+    }
+    if let Some(o) = art.get("shadow").filter(|o| o.is_object()) {
+        fx.push(format!("shadow:{}:{}:{}:{}", s(o, "color"), n(o, "dx", 2.0), n(o, "dy", 2.0), n(o, "blur", 3.0)));
+    }
+    let fill = art.get("fill").cloned().unwrap_or_default();
+    let run = Run {
+        font: s(&art, "font"),
+        size: n(&art, "size", 40.0),
+        bold: art.get("bold").and_then(|b| b.as_bool()).unwrap_or(true),
+        italic: art.get("italic").and_then(|b| b.as_bool()).unwrap_or(false),
+        color: Some(util::norm_color(&s(&fill, "color"))).filter(|c| !c.is_empty()).unwrap_or_else(|| "#2f5496".into()),
+        spacing: n(&art, "spacing", 0.0),
+        effect: fx.join(";"),
+        ..Default::default()
+    };
+    let align = s(&art, "align");
+    let paragraphs = s(&art, "text").split('\n').map(|l| Para { align: if align.is_empty() { "center".into() } else { align.clone() }, runs: vec![Run { text: l.into(), ..run.clone() }], ..Default::default() }).collect();
+    El { kind: "text".into(), fill: None, line: None, art: None, text: Some(TextBody { paragraphs, v_align: "middle".into(), insets: [0.0; 4], wrap: false, ..Default::default() }), ..el.clone() }
+}
+
+/// Writes elements for the sheets of an OpenDocument spreadsheet.
+pub struct DrawingWriter {
+    st: Styles,
+}
+
+/// What goes into the spreadsheet's files with the shapes.
+pub struct DrawingParts {
+    /// Automatic styles (content.xml) and named fills, markers and dashes (styles.xml).
+    pub auto: String,
+    pub named: String,
+    /// Pictures/… and their bytes.
+    pub pictures: Vec<(String, Vec<u8>)>,
+    /// Embedded objects ("Object N"): number, media type, content.xml.
+    pub objects: Vec<(usize, &'static str, String)>,
+}
+
+impl DrawingWriter {
+    /// `objects`: how many embedded objects the file already has.
+    pub fn new(objects: usize) -> DrawingWriter {
+        DrawingWriter { st: Styles { tag: "Sh", object_base: objects, ..Default::default() } }
+    }
+    /// Tells the writer the elements connectors are glued to.
+    pub fn connectors(&mut self, els: &[El]) {
+        glued(els, &mut self.st.glued);
+    }
+    pub fn element(&mut self, el: &El, theme: &Theme) -> String {
+        element(&mut self.st, el, theme)
+    }
+    /// A picture's path in the file.
+    pub fn picture(&mut self, src: &str) -> Option<String> {
+        self.st.picture(src)
+    }
+    pub fn finish(self) -> DrawingParts {
+        let base = self.st.object_base;
+        DrawingParts { auto: self.st.auto, named: self.st.named.into_values().collect(), pictures: self.st.pictures, objects: self.st.objects.into_iter().enumerate().map(|(i, (k, x))| (base + i + 1, k, x)).collect() }
+    }
+}
+
+fn element_inner(st: &mut Styles, el: &El, theme: &Theme) -> String {
     match el.kind.as_str() {
+        "wordart" => text_frame(st, &plain_art(el)),
+        "ink" => element_inner(st, &El { kind: "group".into(), children: crate::ink::shapes(el), ink: None, ..el.clone() }, theme),
         "media" => media(st, el),
         "math" => math(st, el),
         "zoom" => {
@@ -1125,6 +1270,9 @@ pub fn write(pres: &Pres) -> Result<Vec<u8>> {
     let theme = &pres.theme;
     let page_name = |i: usize, s: &Slide| if s.name.is_empty() { format!("page{}", i + 1) } else { s.name.clone() };
     st.pages = pres.slides.iter().enumerate().map(|(i, s)| (s.id.clone(), page_name(i, s))).collect();
+    for s in &pres.slides {
+        glued(&s.elements, &mut st.glued);
+    }
     let mut pages = String::new();
     for (i, slide) in pres.slides.iter().enumerate() {
         let dp = page_style(&mut st, slide);

@@ -631,8 +631,12 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
       formRow('rowBelow', t('sheet.misc.tx.start'), '<input type="number" data-mf="start" min="1" value="1"/>'),
       destRow(),
     ], 150)}<div class="misc-preview" data-mf-preview></div>`;
+    let asked = 0;
     const preview = async (box) => {
+      asked += 1;
+      const mine = asked;
       const out = await app.core('sheet.parseText', { data: file.data, ...textOptions(box, []), limit: 12 }).catch((err) => ({ rows: [], error: String(err?.message ?? err) }));
+      if (mine !== asked) return; // the options changed meanwhile: a later answer shows them
       const cols = out.columns ?? 0;
       types = Array.from({ length: cols }, (_, i) => types[i] ?? 'general');
       const host = box.querySelector('[data-mf-preview]');

@@ -109,6 +109,8 @@ enum Piece {
     Break(usize),
     /// Extended control: its character code, id and records (CTRL_HEADER at relative level 0).
     Ctrl(u16, u32, Recs, usize),
+    /// The end of a field: character 4 with the field's id, no record of its own.
+    FieldEnd(u32, usize),
 }
 
 struct ParaSpec {
@@ -206,7 +208,7 @@ impl Writer<'_> {
                 }
                 Block::PageBreak | Block::SectionBreak { .. } => page_break = true,
                 // No column break in the format's simple paragraphs: the text goes on.
-                Block::ColumnBreak => {}
+                Block::ColumnBreak | Block::SubDoc(_) | Block::SubDocEnd => {}
                 Block::Rule => {
                     out.push(self.empty("p", page_break));
                     page_break = false;
@@ -258,8 +260,43 @@ impl Writer<'_> {
             let chars = p.inlines.iter().find_map(|i| if let Inline::Text(r) = i { Some(self.plan.chars(&r.marks, &p.style)) } else { None }).unwrap_or(last);
             spec.pieces.push(Piece::Text(marker, chars));
         }
-        for inline in &p.inlines {
+        let mut field: Option<&Control> = None;
+        for (index, inline) in p.inlines.iter().enumerate() {
+            let control = super::html::control_at(&p.inlines, index);
+            if control != field {
+                if field.is_some() {
+                    spec.pieces.push(Piece::FieldEnd(ctrl_id(b"%clk"), last));
+                }
+                if let Some(c) = control {
+                    let mut b = Buf::default();
+                    b.u32(ctrl_id(b"%clk")).u32(u32::from(!c.lock_edit)).u8(0).string(&crate::hwpfields::click_command(c)).u32(self.next_instance()).u32(0);
+                    spec.pieces.push(Piece::Ctrl(3, ctrl_id(b"%clk"), vec![(CTRL_HEADER, 0, b.take())], last));
+                }
+                field = control;
+            }
+            // An empty field to fill in shows its prompt itself.
+            if control.is_some_and(|c| c.empty) {
+                continue;
+            }
             match inline {
+                Inline::Text(run) if run.marks.del.is_none() && (!run.marks.ruby.is_empty() || !run.marks.enclose.is_empty() || run.marks.stack) => {
+                    let m = &run.marks;
+                    last = self.plan.chars(m, &p.style);
+                    let mut b = Buf::default();
+                    let id = if m.ruby.is_empty() {
+                        // Overlapped letters: text, shape, size change, spread or not, one shape for all.
+                        b.u32(ctrl_id(b"tcps")).string(&run.text).u8(crate::hwpfields::circle_number(&m.enclose)).u8(-3i8 as u8).u8(u8::from(!m.stack)).u8(10);
+                        for _ in 0..10 {
+                            b.u32(u32::MAX);
+                        }
+                        ctrl_id(b"tcps")
+                    } else {
+                        // A note above or below: the words, the note, where, size (%), option, style, centred.
+                        b.u32(ctrl_id(b"tdut")).string(&crate::effects::plain_enclosed(m, &run.text)).string(&m.ruby).u32(u32::from(m.ruby_under)).u32(50).u32(0).u32(0).u32(3);
+                        ctrl_id(b"tdut")
+                    };
+                    spec.pieces.push(Piece::Ctrl(23, id, vec![(CTRL_HEADER, 0, b.take())], last));
+                }
                 Inline::Text(run) => {
                     if run.marks.del.is_some() {
                         continue;
@@ -303,6 +340,9 @@ impl Writer<'_> {
                 Inline::Shape(shape) => spec.pieces.push(Piece::Text(shape.text.clone(), last)),
             }
         }
+        if field.is_some() {
+            spec.pieces.push(Piece::FieldEnd(ctrl_id(b"%clk"), last));
+        }
         spec
     }
 
@@ -333,6 +373,11 @@ impl Writer<'_> {
                         shape_at(&units, &mut shapes, *chars);
                         units.push(10);
                         mask |= 1 << 10;
+                    }
+                    Piece::FieldEnd(id, chars) => {
+                        shape_at(&units, &mut shapes, *chars);
+                        units.extend_from_slice(&[4, (*id & 0xFFFF) as u16, (*id >> 16) as u16, 0, 0, 0, 0, 4]);
+                        mask |= 1 << 4;
                     }
                     Piece::Ctrl(code, id, recs, chars) => {
                         shape_at(&units, &mut shapes, *chars);
@@ -447,8 +492,8 @@ impl Writer<'_> {
                 let width: i64 = widths[c..c + colspan].iter().sum();
                 let height: i64 = heights.get(r..r + rowspan).map(|h| h.iter().sum()).unwrap_or(1000);
                 let fill = match util::rgb(&util::normalize_color(&cell.shading)) {
-                    Some(color) => self.plan.fill(borders, Some(color)) as u16,
-                    None => table_fill,
+                    color if color.is_some() || cell.borders.iter().any(|b| !b.is_empty()) => self.plan.fill_sides(borders, color, &cell.borders) as u16,
+                    _ => table_fill,
                 };
                 let valign = match cell.valign.as_str() {
                     "middle" => 1u32,
@@ -540,7 +585,7 @@ impl Writer<'_> {
         let chars = self.plan.style_chars("p");
         let gap = mm_unit(page.column_gap.max(0.0)) as u16;
         let mut sec = Buf::default();
-        sec.u32(ctrl_id(b"secd")).u32(0).u16(gap).u16(0).u16(0).u32(8000).zeros(20);
+        sec.u32(ctrl_id(b"secd")).u32(u32::from(page.vertical) << 16).u16(gap).u16(0).u16(0).u32(8000).zeros(20);
         let mut recs: Recs = vec![(CTRL_HEADER, 0, sec.take())];
         let split = |margin: f32, distance: f32| {
             let (margin, distance) = (mm_unit(margin), mm_unit(distance));
@@ -610,8 +655,14 @@ impl Writer<'_> {
         }
         for fill in &plan.fills {
             b.u16(0);
-            for _ in 0..4 {
-                b.u8(u8::from(fill.borders)).u8(1).u32(0);
+            for side in [crate::cellborders::LEFT, crate::cellborders::RIGHT, crate::cellborders::TOP, crate::cellborders::BOTTOM] {
+                match fill.sides.get(side).filter(|s| !s.is_empty()) {
+                    None => b.u8(u8::from(fill.borders)).u8(1).u32(0),
+                    Some(s) => match crate::cellborders::parts(s) {
+                        None => b.u8(0).u8(1).u32(0),
+                        Some((w, style, color)) => b.u8(crate::hwpfields::line_number(style)).u8(crate::hwpfields::width_number(w) as u8).u32(util::rgb(&color).map_or(0, colorref)),
+                    },
+                };
             }
             b.u8(1).u8(0).u32(0);
             match fill.color {
@@ -658,7 +709,17 @@ impl Writer<'_> {
             if c.strike {
                 prop |= 1 << 18;
             }
-            b.i32(c.height).u32(prop).u8(10).u8(10).u32(colorref(c.color)).u32(colorref(c.color)).u32(c.shade.map(colorref).unwrap_or(0xFFFF_FFFF)).u32(0x00B2_B2B2).u16(2).u32(0);
+            if c.outline {
+                prop |= 1 << 8;
+            }
+            let (shadow, dx, dy) = match c.shadow {
+                Some((color, x, y)) => {
+                    prop |= 1 << 11;
+                    (colorref(color), x as u8, y as u8)
+                }
+                None => (0x00B2_B2B2, 10, 10),
+            };
+            b.i32(c.height).u32(prop).u8(dx).u8(dy).u32(colorref(c.color)).u32(colorref(c.color)).u32(c.shade.map(colorref).unwrap_or(0xFFFF_FFFF)).u32(shadow).u16(2).u32(0);
             record(&mut out, CHAR_SHAPE, 1, &b.take());
         }
         b.u32(0).i32(0);
@@ -670,8 +731,8 @@ impl Writer<'_> {
                 "center" => 3,
                 _ => 0,
             };
-            let prop = 0x180 | (align << 2) | (u32::from(p.keep_with_next) << 17) | (u32::from(p.keep_lines) << 18);
-            b.u32(prop).i32(p.left).i32(p.right).i32(p.indent).i32(p.prev).i32(p.next).i32(p.line).u16(0).u16(0).u16(p.fill as u16).zeros(8).u32(0).u32(0).u32(p.line as u32).u32(0);
+            let prop = 0x180 | u32::from(p.fixed) | (align << 2) | (u32::from(p.keep_with_next) << 17) | (u32::from(p.keep_lines) << 18);
+            b.u32(prop).i32(p.left).i32(p.right).i32(p.indent).i32(p.prev).i32(p.next).i32(p.line).u16(0).u16(0).u16(p.fill as u16).zeros(8).u32(0).u32(u32::from(p.fixed)).u32(p.line as u32).u32(0);
             record(&mut out, PARA_SHAPE, 1, &b.take());
         }
         for s in &plan.styles {

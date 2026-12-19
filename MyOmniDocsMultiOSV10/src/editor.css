@@ -159,6 +159,13 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .sheet-part.editing { box-shadow: 0 0 0 1.5px var(--accent); border-radius: 2px; background: color-mix(in srgb, var(--accent) 6%, transparent); cursor: text; z-index: 2; }
 .editing-part .flow { opacity: 0.45; }
 .flow { position: absolute; z-index: 1; }
+/* Under the text (editor/docview.js drawUnder): the borders of paragraphs that are split between pages
+   or columns, the heading rows of split tables, the line between columns. */
+.flow-under { position: absolute; width: 0; height: 0; pointer-events: none; user-select: none; }
+.flow-under > * { position: absolute; box-sizing: border-box; min-height: 0; }
+.flow-under > .part-head { overflow: visible; }
+.flow-under > .column-line { width: 0; border-left: 0.5pt solid #000; }
+.web-view .flow-under { display: none; }
 /* A tab in the text: as wide as the layout makes it (editor/tabs.js), with its stop's leader. Not the
    document tab strip's .tab. */
 .doc-zoom span.tab[data-tab] { display: inline-block; vertical-align: baseline; width: 0; height: auto; max-width: none; margin: 0; padding: 0; gap: 0; border: 0; border-radius: 0; box-shadow: none; background: none no-repeat; color: inherit; font-weight: inherit; cursor: text; white-space: pre; overflow: hidden; transition: none; }

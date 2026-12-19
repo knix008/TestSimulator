@@ -480,7 +480,7 @@ Saving: `.xlsx` keeps real charts (histogram, Pareto, box and whisker, waterfall
 - **Total row**: each column can show Sum, Average, Count, Count numbers, Max, Min, Standard deviation or Variance (**Total of this column…**), or a label. The totals count only the rows the filter shows.
 - Formulas can name the table and its columns: `Table1[Qty]` (the data of a column), `Table1[#All]`, `Table1[#Headers]`, `Table1[#Totals]`, `Table1[[#Headers],[Qty]]`, `Table1[[Qty]:[Price]]`, and `[@Qty]` (this row's value) inside the table. They follow when the table or a column is renamed, and when rows are added.
 - **Slicers** (**Insert → Slicers → Insert slicer…**, with the cell in a table or a pivot table): one box of buttons per chosen column or field. Click a button to show only that item; Ctrl+click (or **Multi-select**) picks several; **Clear slicer filter** shows everything again. A table's slicer filters the table, a pivot table's slicer changes the pivot table's filter and refreshes it. Slicers move and resize like charts, and their caption, style and button columns are on the **Object** tab.
-- Files: `.xlsx` keeps tables as real tables (with the total row, calculated columns, the style and the filter); `.ods` keeps them as database ranges; `.xls` keeps the look and an auto-filter on the range. Slicers are kept in our own `.json` workbook only.
+- Files: `.xlsx` keeps tables as real tables (with the total row, calculated columns, the style and the filter); `.ods` keeps them as database ranges; `.xls` keeps the look and an auto-filter on the range. Slicers are kept in `.xlsx` as real slicers (on tables and on pivot tables) and in `.ods` for this program.
 
 ### Data analysis
 
@@ -588,7 +588,7 @@ In **Data → Get data**.
 - **From workbook…**: pick a workbook (`.xlsx`, `.xls`, `.ods`, `.csv`, `.json`), a sheet and a range or name. **Keep linked** keeps the source so it can be refreshed.
 - **From web…**: type the address and **Load**, then pick one of the page's tables. The desktop app loads any page; in the browser, only pages that allow other sites to read them.
 - **Refresh** reloads the query under the active cell, **Refresh all** every query. The desktop app reads the files again from where they were; the browser asks you to pick them again. **Queries and connections** lists them in the Review panel, where each can be refreshed or removed.
-- The queries are kept in `.json`; `.xlsx` keeps only the data.
+- The queries are kept with their settings: in `.xlsx` as data connections, in `.ods` and `.json` for this program.
 
 ### Accessibility, inspection and properties
 

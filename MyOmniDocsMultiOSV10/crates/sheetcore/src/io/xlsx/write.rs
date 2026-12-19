@@ -4,7 +4,7 @@ use super::*;
 use crate::addr::{cell_name, Rect};
 use crate::formula::{self, Expr};
 use crate::model::{BorderSide, Borders, Cell, Rule, Sheet, Style, Validation};
-use crate::util::{parse_data_url, xml_escape, ZipOut};
+use crate::util::{xml_escape, ZipOut};
 use crate::value::{ErrKind, Value};
 use crate::Workbook;
 use std::collections::{BTreeMap, HashMap};
@@ -12,6 +12,8 @@ use std::fmt::Write as _;
 use super::features;
 #[path = "misc_write.rs"]
 mod misc_write;
+#[path = "links_write.rs"]
+mod links_write;
 
 const DEFAULT_FONT: &str = "Arial";
 const DEFAULT_SIZE: f64 = 11.0;
@@ -392,7 +394,7 @@ impl Strings {
 
 /// Relationship list of one part.
 #[derive(Default)]
-struct Rels(Vec<(String, String, bool)>);
+struct Rels(Vec<(String, String, bool)>, Vec<(String, String, String, bool)>);
 
 impl Rels {
     fn add(&mut self, kind: &str, target: &str, external: bool) -> String {
@@ -402,9 +404,11 @@ impl Rels {
     fn xml(&self) -> String {
         let mut x = String::from(XML_HEAD);
         let _ = write!(x, "<Relationships xmlns=\"{NS_PKG_REL}\">");
-        for (i, (kind, target, ext)) in self.0.iter().enumerate() {
+        // Those with an id of their own (shapes), then the numbered ones.
+        let own = self.1.iter().map(|(id, k, t, e)| (id.clone(), k, t, e));
+        for (id, kind, target, ext) in own.chain(self.0.iter().enumerate().map(|(i, (k, t, e))| (format!("rId{}", i + 1), k, t, e))) {
             let t = if kind.starts_with("http") { kind.clone() } else { format!("{REL}{kind}") };
-            let _ = write!(x, "<Relationship Id=\"rId{}\" Type=\"{t}\" Target=\"{}\"", i + 1, xml_escape(target));
+            let _ = write!(x, "<Relationship Id=\"{id}\" Type=\"{t}\" Target=\"{}\"", xml_escape(target));
             if *ext {
                 x.push_str(" TargetMode=\"External\"");
             }
@@ -590,36 +594,8 @@ fn dv_xml(v: &Validation) -> String {
 }
 
 /// px offset → (index, offset px) along columns or rows.
-fn locate(px: f64, size: &dyn Fn(u32) -> f64, max: u32) -> (u32, f64) {
-    let mut acc = 0.0;
-    let mut i = 0;
-    while i + 1 < max {
-        let s = size(i);
-        if acc + s > px {
-            break;
-        }
-        acc += s;
-        i += 1;
-    }
-    (i, (px - acc).max(0.0))
-}
-
 fn anchor_xml(sheet: &Sheet, x: f64, y: f64, w: f64, h: f64) -> String {
-    let cw = |c: u32| sheet.col_width(c);
-    let rh = |r: u32| sheet.row_height(r);
-    let (c1, co1) = locate(x, &cw, crate::addr::MAX_COLS);
-    let (r1, ro1) = locate(y, &rh, crate::addr::MAX_ROWS);
-    let (c2, co2) = locate(x + w.max(1.0), &cw, crate::addr::MAX_COLS);
-    let (r2, ro2) = locate(y + h.max(1.0), &rh, crate::addr::MAX_ROWS);
-    let e = |v: f64| (v * EMU_PER_PX).round() as i64;
-    format!(
-        "<xdr:from><xdr:col>{c1}</xdr:col><xdr:colOff>{}</xdr:colOff><xdr:row>{r1}</xdr:row><xdr:rowOff>{}</xdr:rowOff></xdr:from>\
-         <xdr:to><xdr:col>{c2}</xdr:col><xdr:colOff>{}</xdr:colOff><xdr:row>{r2}</xdr:row><xdr:rowOff>{}</xdr:rowOff></xdr:to>",
-        e(co1),
-        e(ro1),
-        e(co2),
-        e(ro2)
-    )
+    super::drawing::markers(&crate::shapes::Grid::of(sheet), x, y, w.max(1.0), h.max(1.0))
 }
 
 fn str_cache(items: &[String]) -> String {
@@ -814,10 +790,14 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let mut wb_rels = Rels::default();
     let mut sheets_xml = String::new();
     let mut defined = String::new();
-    let (mut n_drawing, mut n_chart, mut n_image, mut n_comments) = (0usize, 0usize, 0usize, 0usize);
+    let (mut n_drawing, mut n_chart, mut n_comments) = (0usize, 0usize, 0usize);
     let mut n_table = 0usize;
     let mut n_pivot = 0usize;
     let mut caches: Vec<usize> = Vec::new();
+    let slicers = links_write::plan(&wb.doc);
+    let mut n_slicer = 0usize;
+    let mut pivots_out: Vec<links_write::PivotOut> = Vec::new();
+    let mut connections = links_write::Connections::default();
     let active = wb.doc.active.min(wb.doc.sheets.len().saturating_sub(1));
 
     for (si, sheet) in wb.doc.sheets.iter().enumerate() {
@@ -1124,20 +1104,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
         x.push_str(&crate::pagefiles::xlsx_page_xml(sheet));
         defined.push_str(&crate::pagefiles::xlsx_names(si, sheet));
-        // Drawing: pictures and charts.
-        let images: Vec<(&crate::model::Image, String, Vec<u8>)> = sheet
-            .images
-            .iter()
-            .filter_map(|im| {
-                let (mime, bytes) = parse_data_url(&im.src)?;
-                let ext = match crate::util::extension_of_mime(&mime) {
-                    "bin" => return None,
-                    e => e.to_string(),
-                };
-                Some((im, ext, bytes))
-            })
-            .collect();
-        if !images.is_empty() || !sheet.charts.is_empty() {
+        // Drawing: charts, slicers, pictures and shapes.
+        if super::drawing::any(sheet) || !sheet.charts.is_empty() || links_write::any(&slicers, si) {
             n_drawing += 1;
             let dpath = format!("xl/drawings/drawing{n_drawing}.xml");
             let id = rels.add("drawing", &format!("../drawings/drawing{n_drawing}.xml"), false);
@@ -1146,29 +1114,6 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             let mut d = String::from(XML_HEAD);
             let _ = write!(d, "<xdr:wsDr xmlns:xdr=\"{NS_XDR}\" xmlns:a=\"{NS_A}\" xmlns:r=\"{NS_R}\">");
             let mut shape_id = 1;
-            for (im, ext, bytes) in &images {
-                n_image += 1;
-                shape_id += 1;
-                let media = format!("xl/media/image{n_image}.{ext}");
-                pkg.zip.add(&media, bytes, false)?;
-                pkg.defaults.insert(ext.clone(), crate::util::image_mime(bytes).to_string());
-                let rid = drels.add("image", &format!("../media/image{n_image}.{ext}"), false);
-                let e = |v: f64| (v * EMU_PER_PX).round() as i64;
-                let _ = write!(
-                    d,
-                    "<xdr:twoCellAnchor editAs=\"oneCell\">{}<xdr:pic><xdr:nvPicPr><xdr:cNvPr id=\"{shape_id}\" name=\"{}\"{}/>\
-                     <xdr:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></xdr:cNvPicPr></xdr:nvPicPr><xdr:blipFill><a:blip r:embed=\"{rid}\"/>\
-                     <a:stretch><a:fillRect/></a:stretch></xdr:blipFill><xdr:spPr><a:xfrm><a:off x=\"{}\" y=\"{}\"/><a:ext cx=\"{}\" cy=\"{}\"/></a:xfrm>\
-                     <a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></xdr:spPr></xdr:pic><xdr:clientData/></xdr:twoCellAnchor>",
-                    anchor_xml(sheet, im.x, im.y, im.w, im.h),
-                    xml_escape(if im.id.is_empty() { "Picture" } else { &im.id }),
-                    misc_write::descr(&im.extra),
-                    e(im.x),
-                    e(im.y),
-                    e(im.w),
-                    e(im.h)
-                );
-            }
             for chart in &sheet.charts {
                 n_chart += 1;
                 shape_id += 1;
@@ -1202,9 +1147,24 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     misc_write::descr(&chart.extra)
                 );
             }
+            d.push_str(&links_write::frames(&slicers, si, sheet, &mut shape_id));
+            let (shapes, parts) = super::drawing::anchors(wb, si, sheet, shape_id as u32);
+            d.push_str(&shapes);
+            for (name, bytes) in &parts.media {
+                pkg.zip.add(&format!("xl/media/{name}"), bytes, false)?;
+                pkg.defaults.insert(name.rsplit('.').next().unwrap_or("png").to_string(), crate::util::image_mime(bytes).to_string());
+            }
+            let tag = format!("s{}x", si + 1);
+            for (i, xml) in parts.charts.iter().enumerate() {
+                pkg.part(&format!("xl/charts/chart{tag}{}.xml", i + 1), Some(CT_CHART), xml)?;
+            }
+            for (path, ct, xml) in super::drawing::diagram_parts(&parts, &tag) {
+                pkg.part(&path, Some(ct), &xml)?;
+            }
+            drels.1 = parts.rels;
             d.push_str("</xdr:wsDr>");
             pkg.part(&dpath, Some(CT_DRAWING), &d)?;
-            if !drels.0.is_empty() {
+            if !drels.0.is_empty() || !drels.1.is_empty() {
                 pkg.part(&format!("xl/drawings/_rels/drawing{n_drawing}.xml.rels"), None, &drels.xml())?;
             }
         }
@@ -1258,13 +1218,15 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             }
             x.push_str("</tableParts>");
         }
-        let ext = features::sparklines_ext(sheet);
+        let mut ext = features::sparklines_ext(sheet);
+        ext.push_str(&links_write::sheet_parts(&mut pkg, &mut rels, &slicers, si, &mut n_slicer)?);
         if !ext.is_empty() {
             let _ = write!(x, "<extLst>{ext}</extLst>");
         }
         // Pivot tables: the table part (linked from the sheet) and its cache (linked from the book).
-        for p in &sheet.pivots {
-            let Some(parts) = features::pivot_parts(&wb.doc, &sheet.name, p, n_pivot + 1) else { continue };
+        defined.push_str(&connections.sheet(&mut pkg, &mut rels, si, sheet)?);
+        for (pi, p) in sheet.pivots.iter().enumerate() {
+            let Some(parts) = features::pivot_parts(&wb.doc, &sheet.name, p, n_pivot + 1, &links_write::pivot_fields(&slicers, si, pi)) else { continue };
             n_pivot += 1;
             let n = n_pivot;
             pkg.part(&format!("xl/pivotCache/pivotCacheDefinition{n}.xml"), Some(features::CT_PIVOT_DEF), &parts.def)?;
@@ -1278,6 +1240,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             pkg.part(&format!("xl/pivotTables/_rels/pivotTable{n}.xml.rels"), None, &trels.xml())?;
             rels.add("pivotTable", &format!("../pivotTables/pivotTable{n}.xml"), false);
             caches.push(n);
+            pivots_out.push(links_write::PivotOut { sheet: si, index: pi, cache: n, name: parts.name, items: parts.slicer_items });
         }
         x.push_str("</worksheet>");
         pkg.part(&path, Some(CT_SHEET), &x)?;
@@ -1286,6 +1249,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
     }
 
+    let (slicer_names, wb_ext) = links_write::cache_parts(&mut pkg, &mut wb_rels, &slicers, &pivots_out)?;
+    defined.push_str(&slicer_names);
+    connections.finish(&mut pkg, &mut wb_rels)?;
     for n in &wb.doc.names {
         let _ = write!(defined, "<definedName name=\"{}\">{}</definedName>", xml_escape(&n.name), xml_escape(&n.refers));
     }
@@ -1307,6 +1273,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             let _ = write!(w, "<pivotCache cacheId=\"{n}\" r:id=\"{rid}\"/>");
         }
         w.push_str("</pivotCaches>");
+    }
+    if !wb_ext.is_empty() {
+        let _ = write!(w, "<extLst>{wb_ext}</extLst>");
     }
     w.push_str("</workbook>");
     pkg.part("xl/workbook.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"), &w)?;

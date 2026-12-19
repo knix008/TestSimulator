@@ -69,6 +69,7 @@ pub fn from_editor(mut base: Document, parts: &EditorParts) -> Document {
     let endnote_ids = endnote_ids(&parts.notes);
     let (endnotes, footnotes): (Vec<Note>, Vec<Note>) = read.footnotes.into_iter().partition(|n| endnote_ids.contains(&n.id));
     base.blocks = if read.blocks.is_empty() { vec![Block::para("p", "")] } else { read.blocks };
+    crate::master::repair(&mut base.blocks);
     base.footnotes = footnotes;
     base.endnotes = endnotes;
     base.comments = read.comments;

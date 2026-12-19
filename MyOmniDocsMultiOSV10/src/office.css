@@ -177,7 +177,7 @@
 .thumb-tr { color: var(--muted); }
 .thumb-tr .icon { width: 12px; height: 12px; }
 .thumb-box { position: relative; overflow: hidden; border: 1px solid var(--border); border-radius: 3px; background: #fff; }
-.thumb-box > .sp-slide { position: relative; }
+.thumb-box > .sp-slide { position: relative; zoom: var(--thumb-zoom, 1); }
 .slide-thumb:hover .thumb-box { border-color: var(--muted); }
 .slide-thumb.active .thumb-box { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .slide-thumb.active .thumb-num { color: var(--accent); font-weight: 600; }

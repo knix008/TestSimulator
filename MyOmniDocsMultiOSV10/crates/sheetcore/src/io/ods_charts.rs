@@ -308,12 +308,13 @@ fn object_xml(sheet: &Sheet, styles: &crate::model::Styles, c: &Chart) -> String
 }
 
 /// The table:shapes element of a sheet with its charts; the chart objects go into `objects` as (path, xml).
-pub(crate) fn shapes_xml(wb: &Workbook, si: usize, objects: &mut Vec<(String, String)>) -> String {
+/// `more`: shapes that are on the table rather than in a cell.
+pub(crate) fn shapes_xml(wb: &Workbook, si: usize, objects: &mut Vec<(String, String)>, more: &str) -> String {
     let sheet = &wb.doc.sheets[si];
-    if sheet.charts.is_empty() {
+    if sheet.charts.is_empty() && more.is_empty() {
         return String::new();
     }
-    let mut x = String::from("<table:shapes xmlns:draw=\"urn:oasis:names:tc:opendocument:xmlns:drawing:1.0\">");
+    let mut x = String::from("<table:shapes>");
     for c in &sheet.charts {
         let n = objects.len() + 1;
         let dir = format!("Object {n}");
@@ -332,6 +333,7 @@ pub(crate) fn shapes_xml(wb: &Workbook, si: usize, objects: &mut Vec<(String, St
             xml_escape(&own)
         );
     }
+    x.push_str(more);
     x.push_str("</table:shapes>");
     x
 }
@@ -599,27 +601,28 @@ fn read_object(text: &str, id: String, bx: (f64, f64, f64, f64)) -> Option<Chart
     })
 }
 
-/// The charts in a table's table:shapes.
-pub(crate) fn read_shapes(zip: &mut ZipIn, table: Node, sheet: &mut Sheet) {
-    let Some(shapes) = child(table, "shapes") else { return };
-    for fr in children(shapes, "frame") {
-        let Some(obj) = child(fr, "object") else { continue };
-        let bx = (attr(fr, "x").map(px).unwrap_or(0.0), attr(fr, "y").map(px).unwrap_or(0.0), attr(fr, "width").map(px).unwrap_or(400.0), attr(fr, "height").map(px).unwrap_or(250.0));
-        let id = format!("c{}", sheet.charts.len() + 1);
-        let own = fr.attributes().find(|a| a.name() == "chart" && a.namespace() == Some("urn:myomnidocs:xmlns:spreadsheet:1.0")).and_then(|a| serde_json::from_str::<Chart>(a.value()).ok());
-        if let Some(mut c) = own {
-            (c.x, c.y, c.w, c.h) = bx;
-            if c.id.is_empty() {
-                c.id = id;
-            }
-            sheet.charts.push(c);
-            continue;
+/// The chart of a frame (`origin`: px of the cell it is in); false when it holds something else.
+pub(crate) fn read_frame(zip: &mut ZipIn, fr: Node, sheet: &mut Sheet, origin: (f64, f64)) -> bool {
+    let Some(obj) = child(fr, "object") else { return false };
+    let bx = (attr(fr, "x").map(px).unwrap_or(0.0) + origin.0, attr(fr, "y").map(px).unwrap_or(0.0) + origin.1, attr(fr, "width").map(px).unwrap_or(400.0), attr(fr, "height").map(px).unwrap_or(250.0));
+    let id = format!("c{}", sheet.charts.len() + 1);
+    let own = fr.attributes().find(|a| a.name() == "chart" && a.namespace() == Some("urn:myomnidocs:xmlns:spreadsheet:1.0")).and_then(|a| serde_json::from_str::<Chart>(a.value()).ok());
+    if let Some(mut c) = own {
+        (c.x, c.y, c.w, c.h) = bx;
+        if c.id.is_empty() {
+            c.id = id;
         }
-        let Some(href) = obj.attributes().find(|a| a.name() == "href").map(|a| a.value().trim_start_matches("./").trim_end_matches('/').to_string()) else { continue };
-        let Some(text) = zip.text(&format!("{href}/content.xml")) else { continue };
-        if let Some(c) = read_object(&text, id, bx) {
+        sheet.charts.push(c);
+        return true;
+    }
+    let Some(href) = obj.attributes().find(|a| a.name() == "href").map(|a| a.value().trim_start_matches("./").trim_end_matches('/').to_string()) else { return false };
+    let Some(text) = zip.text(&format!("{href}/content.xml")) else { return false };
+    match read_object(&text, id, bx) {
+        Some(c) => {
             sheet.charts.push(c);
+            true
         }
+        None => false,
     }
 }
 

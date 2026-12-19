@@ -10,17 +10,23 @@ pub mod codes;
 pub mod compare;
 pub mod crypt;
 pub mod editor;
+pub mod cellborders;
+pub mod effects;
 pub mod export;
 pub mod graphics;
+pub mod hwpfields;
 pub mod import;
 pub mod inspect;
+pub mod master;
 pub mod math;
 pub mod merge;
 pub mod odocx;
+pub mod pagestyle;
 pub mod model;
 pub mod shapes;
 pub mod templates;
 pub mod util;
+pub mod wordml;
 
 pub use model::Document;
 use serde::Serialize;
@@ -142,7 +148,7 @@ pub fn detect(name: &str, bytes: &[u8]) -> Kind {
         "odocx" | "mdoc" => Kind::Odocx,
         "docx" | "docm" | "dotx" | "dotm" => Kind::Docx,
         "doc" | "dot" => Kind::Doc,
-        "odt" | "ott" | "fodt" => Kind::Odt,
+        "odt" | "ott" | "fodt" | "odm" => Kind::Odt,
         "rtf" => Kind::Rtf,
         "xlsx" | "xlsm" | "xltx" => Kind::Xlsx,
         "xls" => Kind::Xls,
@@ -214,6 +220,8 @@ pub fn import_with_password(name: &str, bytes: &[u8], password: &str) -> util::R
         Kind::Text => import::text::read(&util::decode_text(bytes)),
         Kind::Image => import::text::read_image(bytes, name),
     };
+    // Manuscript paper written as a grid in the headers is manuscript paper again.
+    pagestyle::restore(&mut doc);
     if doc.meta.title.is_empty() {
         let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
         doc.meta.title = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(stem).to_string();
@@ -234,10 +242,20 @@ pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
 fn export_plain(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     let numbered = export::number_captions(doc);
     let doc = numbered.as_ref();
+    // Manuscript paper, for the formats of other programs: its boxes as a drawing behind the text.
+    let paper = if matches!(format, "docx" | "dotx" | "odt" | "odm" | "rtf" | "doc" | "dot" | "hwp" | "hwpx") { pagestyle::prepared(doc) } else { None };
+    let doc = paper.as_ref().unwrap_or(doc);
     match format {
-        "odocx" | "mdoc" => odocx::write(doc),
+        "odocx" | "mdoc" => return odocx::write(doc),
+        "odt" | "odm" => return export::odt::write(doc, format == "odm"),
+        "docx" | "dotx" if master::is_master(doc) => return export::docx::write(&master::links_only(doc), format == "dotx"),
+        _ => {}
+    }
+    // The other formats have no links: the linked documents' text as the document's own.
+    let whole = master::flattened(doc);
+    let doc = whole.as_ref();
+    match format {
         "docx" | "dotx" => export::docx::write(doc, format == "dotx"),
-        "odt" => export::odt::write(doc),
         "rtf" => Ok(export::rtf::write(doc).into_bytes()),
         "html" | "htm" => Ok(export::html::write(doc, true).into_bytes()),
         "md" | "markdown" => Ok(export::markdown::write(doc).into_bytes()),
@@ -279,6 +297,7 @@ pub fn formats() -> Vec<FormatInfo> {
         f("docx", &["docx", "docm", "dotx", "dotm"], true, true),
         f("doc", &["doc", "dot"], true, true),
         f("odt", &["odt", "ott", "fodt"], true, true),
+        f("odm", &["odm"], true, true),
         f("rtf", &["rtf"], true, true),
         f("pages", &["pages"], true, false),
         f("hwp", &["hwp"], true, true),

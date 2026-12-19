@@ -55,7 +55,7 @@ fn blocks(doc: &Document, list: &[Block], out: &mut String) {
                     out.push('\n');
                 }
             }
-            Block::ColumnBreak => {}
+            Block::ColumnBreak | Block::SubDoc(_) | Block::SubDocEnd => {}
             Block::PageBreak | Block::SectionBreak { .. } => {
                 counter.next(None);
                 out.push('\u{c}');
