@@ -13,7 +13,7 @@ pub const MORE: &[Info] = &[
     Info { id: "savings", category: "finance", name: ("저축 계획", "Savings plan"), description: ("목표 금액과 매달 저축액, 이율로 달마다 모이는 돈을 계산합니다.", "Works out month by month how a goal is reached from deposits and interest.") },
     Info { id: "calendar", category: "personal", name: ("월간 달력", "Month calendar"), description: ("해와 달을 바꾸면 날짜가 다시 채워지는 달력입니다.", "A calendar that fills itself in when the year and month change.") },
     Info { id: "habits", category: "personal", name: ("습관 기록", "Habit tracker"), description: ("한 달 동안 한 일을 표시하면 달성률과 막대가 나타납니다.", "Tick what you did each day of a month; rates and bars follow.") },
-    Info { id: "survey", category: "education", name: ("설문 결과", "Survey results"), description: ("문항별 응답 수에서 비율과 평균 점수를 구하고 차트로 봅니다.", "Shares and average scores from the answers to each question, with a chart.") },
+    Info { id: "survey", category: "education", name: ("설문 결과", "Survey results"), description: ("문항별 응답 수에서 비율과 평균 점수를 구하고 차트로 봅니다.", "Shares and averages for each question, with a chart.") },
 ];
 
 /// Builds one of these; false when the id is none of them.
@@ -344,7 +344,7 @@ fn habits(b: &mut B) {
 
 fn survey(b: &mut B) {
     b.title("A1", b.t("설문 결과", "Survey results"));
-    b.set("A2", b.t("응답 수를 적으면 비율과 평균(5점 만점)이 나옵니다.", "Enter the number of answers; shares and averages (out of 5) follow."));
+    b.set("A2", b.t("응답 수를 적으면 비율과 평균(5점 만점)이 나옵니다.", "Enter the answers; shares and averages (of 5) follow."));
     b.style("A2", json!({ "color": "#595959", "italic": true }));
     let h = [b.t("문항", "Question"), b.t("매우 그렇다", "Strongly agree"), b.t("그렇다", "Agree"), b.t("보통", "Neutral"), b.t("아니다", "Disagree"), b.t("전혀 아니다", "Strongly disagree"), b.t("응답", "Answers"), b.t("긍정 비율", "Agree %"), b.t("평균", "Average")];
     b.rows("A4", &[s(&h)]);
@@ -355,7 +355,7 @@ fn survey(b: &mut B) {
         ("수업 내용이 알기 쉬웠다", "The lessons were easy to follow", [18, 24, 9, 3, 1]),
         ("자료가 도움이 되었다", "The material was helpful", [22, 20, 8, 4, 1]),
         ("질문에 잘 답해 주었다", "Questions were answered well", [27, 19, 6, 2, 1]),
-        ("과제 양이 알맞았다", "The homework was the right amount", [9, 17, 15, 10, 4]),
+        ("과제 양이 알맞았다", "The homework was just right", [9, 17, 15, 10, 4]),
         ("배운 것을 쓸 수 있다", "I can use what I learned", [16, 25, 10, 3, 1]),
         ("다른 사람에게 권하겠다", "I would recommend it", [21, 22, 7, 3, 2]),
     ];
@@ -382,6 +382,6 @@ fn survey(b: &mut B) {
     b.rule(json!({ "range": "H5:H10", "type": "dataBar", "colors": ["#8ea9db"] }));
     b.rule(json!({ "range": "I5:I10", "type": "colorScale", "colors": ["#f8696b", "#ffeb84", "#63be7b"] }));
     b.op(json!({ "op": "chart", "sheet": 0, "id": "c1", "chart": { "type": "barStacked", "title": b.t("문항별 응답", "Answers by question"), "data": "A4:F10", "headers": true, "seriesInRows": false, "x": 20, "y": 330, "w": 760, "h": 300, "legend": "bottom" } }));
-    b.widths(&[(0, 256), (1, 84), (2, 74), (3, 74), (4, 74), (5, 84), (6, 80), (7, 80), (8, 64)]);
+    b.widths(&[(0, 230), (1, 84), (2, 74), (3, 74), (4, 74), (5, 84), (6, 80), (7, 80), (8, 64)]);
     b.freeze(4, 1);
 }

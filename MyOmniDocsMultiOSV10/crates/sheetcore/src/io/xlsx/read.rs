@@ -675,6 +675,9 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         let name = attr(sn, "name").unwrap_or("Sheet").to_string();
         let mut sheet = Sheet::new(&name);
         sheet.hidden = matches!(attr(sn, "state"), Some("hidden" | "veryHidden"));
+        if rel_attr(sn).and_then(|id| wb_rels.get(id)).is_some_and(|r| r.0 == "chartsheet") {
+            sheet.make_chart_sheet();
+        }
         let Some(path) = rel_attr(sn).and_then(|id| wb_rels.get(id)).map(|(_, t, _)| t.clone()) else {
             sheets.push(Arc::new(sheet));
             continue;
@@ -727,6 +730,10 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                 let hidden = bool_attr(col, "hidden") == Some(true);
                 let level = attr(col, "outlineLevel").and_then(|x| x.parse::<u8>().ok()).unwrap_or(0).min(7);
                 let collapsed = bool_attr(col, "collapsed") == Some(true);
+                let look = num("style").and_then(|s| ss.xf_map.get(s as usize)).copied().unwrap_or(0);
+                if look != 0 {
+                    sheet.col_styles.extend((min.max(1) - 1..max).map(|c| (c, look)));
+                }
                 // Whole-sheet column records (min 1, max 16384) set the default width instead.
                 if max - min > 1000 {
                     if let Some(w) = width {
@@ -779,6 +786,12 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                     let filtered = filter.as_ref().is_some_and(|f| !f.columns.is_empty() && r > f.range.r1 && r <= f.range.r2);
                     if !filtered {
                         sheet.hidden_rows.insert(r);
+                    }
+                }
+                if bool_attr(row, "customFormat") == Some(true) {
+                    let look = attr(row, "s").and_then(|v| v.parse::<usize>().ok()).and_then(|s| ss.xf_map.get(s)).copied().unwrap_or(0);
+                    if look != 0 || !sheet.col_styles.is_empty() {
+                        sheet.row_styles.insert(r, look);
                     }
                 }
                 let mut next_col = 0u32;
@@ -1035,6 +1048,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     super::drawing::read_all(bytes, &mut zip, &drawings, &mut sheets);
     misc_read::extras(&mut zip, wb_root, &wb_rels, &colors, &mut sheets);
     links_read::read_links(&mut zip, wb_root, &wb_rels, &mut sheets);
+    super::revisions::read(&mut zip, wb_root, &mut sheets);
     if let (Some(code), Some(first)) = (child(wb_root, "workbookPr").and_then(|p| attr(p, "codeName")), sheets.first_mut()) {
         Arc::make_mut(first).misc.book.get_or_insert_with(Default::default).code_name = Some(code.to_string());
     }

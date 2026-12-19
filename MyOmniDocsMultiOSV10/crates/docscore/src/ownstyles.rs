@@ -91,6 +91,39 @@ pub fn flattened(doc: &Document) -> Option<Document> {
     Some(out)
 }
 
+/// The document with the changes to the built-in styles on the text, for a format whose styles are fixed
+/// (`rest`: what export/doc.rs does not put into the styles themselves).
+pub fn built_in_flattened(doc: &Document, rest: bool) -> Option<Document> {
+    if doc.styles.iter().all(|s| s.is_own() || s.is_empty()) {
+        return None;
+    }
+    // (Under a name they pass for the user's own; the paragraph keeps its style.)
+    let styles: Vec<StyleSpec> = doc.styles.iter().filter(|s| !s.is_own()).map(|s| StyleSpec { id: format!("u-{}", s.id), name: s.id.clone(), ..s.clone() }).map(|s| if rest { StyleSpec { id: s.id, name: s.name, line_height: s.line_height, line_rule: s.line_rule, indent_left: s.indent_left, indent_first: s.indent_first, shading: s.shading, border: s.border, underline: s.underline, ..Default::default() } } else { s }).collect();
+    fn each(styles: &[StyleSpec], blocks: &mut [Block]) {
+        for b in blocks {
+            match b {
+                Block::Paragraph(p) => {
+                    let id = std::mem::take(&mut p.style);
+                    let sets: Vec<String> = p.inlines.iter().map(|i| if let Inline::Text(r) = i { r.marks.x.style.clone() } else { String::new() }).collect();
+                    p.style = format!("u-{id}");
+                    on_paragraph(styles, p);
+                    p.style = id;
+                    for (i, set) in p.inlines.iter_mut().zip(sets) {
+                        if let Inline::Text(r) = i {
+                            r.marks.x.style = set;
+                        }
+                    }
+                }
+                Block::Table(t) => t.rows.iter_mut().flat_map(|r| &mut r.cells).for_each(|c| each(styles, &mut c.blocks)),
+                _ => {}
+            }
+        }
+    }
+    let mut out = doc.clone();
+    for_each_story(&mut out, &mut |blocks| each(&styles, blocks));
+    Some(out)
+}
+
 /// The document with the styles of letters on the text, for formats that only have those of paragraphs.
 pub fn letters_flattened(doc: &Document) -> Option<Document> {
     if !doc.styles.iter().any(|s| s.is_own() && s.kind == "char") {

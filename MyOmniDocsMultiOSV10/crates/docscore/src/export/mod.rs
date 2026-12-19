@@ -265,6 +265,8 @@ pub fn field_text(doc: &Document, field: &str) -> String {
         _ if seq_label(field).is_some() => seq_number(field),
         _ if field.starts_with("calc:") => calc_parts(field).map(|(shown, ..)| shown.to_string()).unwrap_or_default(),
         _ if field.starts_with("cite:") => crate::citation::field_citation(doc, field),
+        // A document variable.
+        _ if field.starts_with("var:") => doc.meta.variables.iter().find(|v| v[0].eq_ignore_ascii_case(&field[4..])).map(|v| v[1].clone()).unwrap_or_default(),
         _ if crate::merge::is_merge_field(field) => crate::merge::field_label(field).unwrap_or_default(),
         _ => String::new(),
     }

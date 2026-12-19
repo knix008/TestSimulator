@@ -356,11 +356,18 @@ fn rows_cols(wb: &mut Workbook, si: usize, at: u32, n: i64, rows: bool) -> Res<(
         sheet.cells = cells;
         if rows {
             sheet.row_heights = shift_map(&sheet.row_heights, at, n);
+            sheet.row_styles = shift_map(&sheet.row_styles, at, n);
             sheet.hidden_rows = shift_set(&sheet.hidden_rows, at, n);
             sheet.row_levels = shift_map(&sheet.row_levels, at, n);
             sheet.collapsed_rows = shift_set(&sheet.collapsed_rows, at, n);
         } else {
             sheet.col_widths = shift_map(&sheet.col_widths, at, n);
+            sheet.col_styles = shift_map(&sheet.col_styles, at, n);
+            sheet.col_styles.retain(|c, _| *c < MAX_COLS);
+            // New columns look like the one before them.
+            if let Some(s) = (n > 0 && at > 0).then(|| sheet.col_styles.get(&(at - 1)).copied()).flatten() {
+                sheet.col_styles.extend((at..at + n as u32).map(|c| (c, s)));
+            }
             sheet.hidden_cols = shift_set(&sheet.hidden_cols, at, n);
             sheet.col_levels = shift_map(&sheet.col_levels, at, n);
             sheet.collapsed_cols = shift_set(&sheet.collapsed_cols, at, n);
@@ -432,14 +439,70 @@ pub(crate) fn shift_cells(wb: &mut Workbook, si: usize, r: Rect, dir: &str) -> R
 
 // ───────────────────────── styles
 
-pub(crate) fn restyle(wb: &mut Workbook, si: usize, ranges: &[Rect], f: &dyn Fn(&Style, u32, u32, &Rect) -> Style) -> Vec<Key> {
+/// Gives cells other looks. Whole columns and rows get theirs for the cells that are not there.
+pub fn restyle(wb: &mut Workbook, si: usize, ranges: &[Rect], f: &dyn Fn(&Style, u32, u32, &Rect) -> Style) -> Vec<Key> {
     let mut changed = Vec::new();
     let mut cache: HashMap<(u32, u8), u32> = HashMap::new();
     for r in ranges {
-        let r = clip_to_used(&wb.doc.sheets[si], *r);
+        let whole = *r;
+        let r = clip_to_used(&wb.doc.sheets[si], whole);
+        let columns = whole.r1 == 0 && whole.r2 == MAX_ROWS - 1;
+        if columns || (whole.c1 == 0 && whole.c2 == MAX_COLS - 1) {
+            let sheet = &wb.doc.sheets[si];
+            // Cells that are there, and those where a look meets one the other way.
+            let mut keys: BTreeSet<(u32, u32)> = sheet.cells_in(whole).map(|(r, c, _)| (r, c)).collect();
+            let lines = |m: &BTreeMap<u32, u32>, a: u32, b: u32| m.range(a..=b).map(|(k, _)| *k).collect::<Vec<u32>>();
+            let all = columns && whole.c1 == 0 && whole.c2 == MAX_COLS - 1;
+            let mut bases: Vec<(bool, u32, u32)> = Vec::new();
+            if columns {
+                bases.extend((whole.c1..=whole.c2).map(|c| (true, c, sheet.col_styles.get(&c).copied().unwrap_or(0))));
+                for r in sheet.row_styles.keys() {
+                    if all { bases.push((false, *r, sheet.row_styles[r])) } else { keys.extend((whole.c1..=whole.c2).map(|c| (*r, c))) }
+                }
+                // The line at the first row of the columns.
+                if whole.c2 - whole.c1 < 1000 {
+                    keys.extend((whole.c1..=whole.c2).map(|c| (0, c)));
+                }
+            } else {
+                let common = sheet.col_styles.get(&(MAX_COLS - 1)).copied().unwrap_or(0);
+                for r in whole.r1..=whole.r2.min(whole.r1 + 100_000) {
+                    bases.push((false, r, sheet.row_styles.get(&r).copied().unwrap_or(common)));
+                    if !sheet.row_styles.contains_key(&r) {
+                        keys.extend(lines(&sheet.col_styles, 0, MAX_COLS - 1).into_iter().filter(|c| sheet.col_styles[c] != common).map(|c| (r, c)));
+                    }
+                    keys.insert((r, 0));
+                }
+            }
+            let news: Vec<((u32, u32), u32)> = keys.into_iter().map(|(r, c)| ((r, c), sheet.style_of(r, c))).collect();
+            let mut made = |wb: &mut Workbook, old: u32, r: u32, c: u32| {
+                let pos = (u8::from(r == whole.r1)) | (u8::from(r == whole.r2) << 1) | (u8::from(c == whole.c1) << 2) | (u8::from(c == whole.c2) << 3);
+                *cache.entry((old, pos)).or_insert_with(|| {
+                    let st = f(wb.styles.get(old), r, c, &whole);
+                    wb.styles.add(st)
+                })
+            };
+            let news: Vec<((u32, u32), u32, u32)> = news.into_iter().map(|((r, c), old)| ((r, c), old, made(wb, old, r, c))).collect();
+            for (col, i, old) in bases {
+                let new = if col { made(wb, old, 1, i) } else { made(wb, old, i, 1) };
+                let sheet = wb.doc.sheet_mut(si);
+                // (A plain row look still covers its columns' ones.)
+                let gone = new == 0 && (col || all || sheet.col_styles.is_empty());
+                let map = if col { &mut sheet.col_styles } else { &mut sheet.row_styles };
+                if gone { map.remove(&i) } else { map.insert(i, new) };
+            }
+            let sheet = wb.doc.sheet_mut(si);
+            for ((r, c), old, new) in news {
+                sheet.cell_mut(r, c).style = new;
+                sheet.tidy(r, c);
+                if new != old {
+                    changed.push((si, r, c));
+                }
+            }
+            continue;
+        }
         for rr in r.r1..=r.r2 {
             for cc in r.c1..=r.c2 {
-                let old = wb.doc.sheets[si].get(rr, cc).map(|c| c.style).unwrap_or(0);
+                let old = wb.doc.sheets[si].style_of(rr, cc);
                 // The edge position decides border presets; cache per (style, position class).
                 let pos = (u8::from(rr == r.r1)) | (u8::from(rr == r.r2) << 1) | (u8::from(cc == r.c1) << 2) | (u8::from(cc == r.c2) << 3);
                 let new = match cache.get(&(old, pos)) {
@@ -1124,6 +1187,7 @@ fn check_protection(wb: &Workbook, kind: &str, op: &Json) -> Res<()> {
         return Ok(());
     }
     let Ok(si) = sheet_of(wb, op) else { return Ok(()) };
+    crate::view::guard_chart_sheet(wb, si, kind, op)?;
     protect::guard(&wb.doc.sheets[si], &wb.styles, kind, op)?;
     if kind == "copy" {
         // The paste area (and a cut's source) must be unlocked.
@@ -1292,6 +1356,13 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
         "clear" => {
             let si = sheet_of(wb, op)?;
             let what = text(op, "what").unwrap_or("all");
+            if matches!(what, "all" | "formats") {
+                let list: Vec<Rect> = rects(op, "ranges")?;
+                let s = &wb.doc.sheets[si];
+                if !s.col_styles.is_empty() || !s.row_styles.is_empty() {
+                    fx.changed.extend(restyle(wb, si, &list, &|_, _, _, _| Style::default()));
+                }
+            }
             for r in rects(op, "ranges")? {
                 let r = clip_to_used(&wb.doc.sheets[si], r);
                 let keys: Vec<(u32, u32)> = wb.doc.sheets[si].cells_in(r).map(|(a, b, _)| (a, b)).collect();
@@ -1480,7 +1551,11 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
                 }
                 None => new_sheet_name(wb),
             };
-            wb.doc.sheets.insert(at, Arc::new(Sheet::new(&name)));
+            let mut sheet = Sheet::new(&name);
+            if op.get("chartSheet").and_then(Json::as_bool) == Some(true) {
+                sheet.make_chart_sheet();
+            }
+            wb.doc.sheets.insert(at, Arc::new(sheet));
             if wb.doc.active >= at && wb.doc.sheets.len() > 1 {
                 wb.doc.active += 1;
             }

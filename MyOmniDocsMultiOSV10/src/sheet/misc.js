@@ -166,17 +166,18 @@ export function controlHtml(e, ctl) {
 export function bindControl(e, ctl, body, runMacro) {
   // A press on the control uses it; Ctrl+press (or the frame and handles) selects and moves it.
   body.querySelectorAll('.misc-ctl:not(.misc-label):not(.misc-group)').forEach((el) => el.addEventListener('pointerdown', (ev) => { if (!ev.ctrlKey && !ev.metaKey) ev.stopPropagation(); }));
+  const set = async (to, v) => { await setControl(e, to, v); if (ctl.macro) runMacro(ctl); };
   body.querySelectorAll('[data-ctl]').forEach((el) => {
     const kind = el.dataset.ctl;
-    if (kind === 'check') el.addEventListener('change', () => setControl(e, ctl, el.checked ? 1 : 0));
-    else if (kind === 'option') el.addEventListener('change', () => { const g = groupOf(e, ctl); const first = g[0] ?? ctl; setControl(e, first.link ? first : ctl, g.indexOf(ctl) + 1); });
-    else if (kind === 'pick') el.addEventListener('change', () => setControl(e, ctl, Number(el.value)));
-    else if (kind === 'range') el.addEventListener('change', () => setControl(e, ctl, Number(el.value)));
+    if (kind === 'check') el.addEventListener('change', () => set(ctl, el.checked ? 1 : 0));
+    else if (kind === 'option') el.addEventListener('change', () => { const g = groupOf(e, ctl); const first = g[0] ?? ctl; set(first.link ? first : ctl, g.indexOf(ctl) + 1); });
+    else if (kind === 'pick') el.addEventListener('change', () => set(ctl, Number(el.value)));
+    else if (kind === 'range') el.addEventListener('change', () => set(ctl, Number(el.value)));
     else if (kind === 'up' || kind === 'down') {
       el.addEventListener('click', () => {
         const v = linkedValue(e, ctl); const step = ctl.step ?? 1;
         const next = Math.max(ctl.min ?? 0, Math.min(ctl.max ?? 100, v + (kind === 'up' ? step : -step)));
-        setControl(e, ctl, next);
+        set(ctl, next);
       });
     } else if (kind === 'press') el.addEventListener('click', () => runMacro(ctl));
   });
@@ -447,7 +448,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
       k === 'option' ? formRow('tag', t('sheet.misc.ctl.group'), `<input type="text" data-mf="group" value="${escapeHtml(ctl.group ?? '')}"/>`) : '',
       ...(['spin', 'scroll'].includes(k) ? [['min', 0], ['max', 100], ['step', 1], ...(k === 'scroll' ? [['page', 10]] : [])].map(([key, d]) => formRow('shMiscSpin', t(`sheet.misc.ctl.${key}`), `<input type="number" data-mf="${key}" value="${ctl[key] ?? d}"/>`)) : []),
       k === 'scroll' ? formRow('rotateRight', t('sheet.misc.ctl.horizontal'), `<input type="checkbox" data-mf="horizontal" ${ctl.horizontal !== false ? 'checked' : ''}/>`) : '',
-      k === 'button' ? formRow('shMiscButton', t('sheet.misc.ctl.macro'), `<input type="text" data-mf="macro" value="${escapeHtml(ctl.macro ?? '')}" placeholder="${escapeHtml(t('sheet.misc.ctl.macroHint'))}"/>`) : '',
+      formRow('shMiscButton', t('sheet.misc.ctl.macro'), `<input type="text" data-mf="macro" value="${escapeHtml(ctl.macro ?? '')}" placeholder="${escapeHtml(t('sheet.misc.ctl.macroHint'))}"/>`),
       formRow('picture', t('sheet.misc.altText'), `<input type="text" data-mf="alt" value="${escapeHtml(ctl.alt ?? '')}"/>`),
     ].filter(Boolean);
     const v = await bodyDialog({
@@ -665,10 +666,16 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
     await placeRows('importWorkbook', out.rows, v.dest, query);
   }
 
+  async function pickFiles() {
+    const queued = globalThis.__miscFiles?.splice?.(0);
+    if (queued?.length) return queued;
+    const chosen = await native.chooseFiles([{ name: BOOK_FILES.join(', ').toUpperCase(), extensions: BOOK_FILES }], { multiple: true });
+    return Promise.all(chosen.map(async (f) => ({ name: native.baseName(f.path), path: native.desktop && !f.file ? f.path : null, data: await native.readBase64(f) })));
+  }
+
   /** Several files under each other: rows of the same kind from every file (or every sheet of every file). */
   async function importFiles() {
-    const queued = globalThis.__miscFiles?.splice?.(0);
-    const files = queued?.length ? queued : await Promise.all((await native.chooseFiles([{ name: BOOK_FILES.join(', ').toUpperCase(), extensions: BOOK_FILES }], { multiple: true })).map(async (f) => ({ name: native.baseName(f.path), data: await native.readBase64(f) })));
+    const files = await pickFiles();
     if (!files.length) return;
     const v = await bodyDialog({
       title: t('sheet.misc.importFiles'), glyph: 'shMiscImportFiles', width: 520,
@@ -682,6 +689,15 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
       read: (box) => { const dest = destOf(box); return dest ? { all: val(box, 'sheets') === 'all', headers: Boolean(val(box, 'headers')), source: Boolean(val(box, 'source')), dest } : null; },
     });
     if (!v) return;
+    const rows = await combine(files, v);
+    if (!rows) return;
+    const { all, headers, source } = v;
+    const list = files.map((f) => f.name).join(', ');
+    await placeRows('importFiles', rows, v.dest, { id: newId('q'), name: list, kind: 'files', source: list, options: { all, headers, source, files: files.map((f) => ({ name: f.name, path: f.path ?? undefined })) } });
+  }
+
+  /** The rows of the files, as the dialog's options say; null when there are none. */
+  async function combine(files, v) {
     const names = [];
     const body = [];
     const failed = [];
@@ -706,11 +722,10 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
       } catch (err) { failed.push(`${f.name}: ${String(err?.message ?? err)}`); }
     }
     if (failed.length) app.notify('warning', failed.join('\n'));
-    if (!body.length) return;
+    if (!body.length) return null;
     const width = Math.max(names.length, ...body.map((b) => b.cells.length));
     const line = (from, cells) => [...(v.source ? [from] : []), ...Array.from({ length: width }, (_, k) => cells[k] ?? '')];
-    const rows = [...(v.headers ? [line(t('sheet.misc.fl.sourceName'), names.map((n) => n.name))] : []), ...body.map((b) => line(b.from, b.cells))];
-    await placeRows('importFiles', rows, v.dest, null);
+    return [...(v.headers ? [line(t('sheet.misc.fl.sourceName'), names.map((n) => n.name))] : []), ...body.map((b) => line(b.from, b.cells))];
   }
 
   async function importWeb() {
@@ -751,6 +766,19 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
     if (q.kind === 'web') {
       const data = await fetchPage(q.source);
       return ((await app.core('sheet.htmlTables', { data, index: q.options?.index ?? 0 })).tables ?? [])[0]?.rows ?? [];
+    }
+    if (q.kind === 'files') {
+      const known = q.options?.files ?? [];
+      if (!native.desktop || globalThis.__miscFiles?.length || !known.length || known.some((x) => !x.path)) {
+        app.notify('info', t('sheet.misc.pickAgain', { name: q.source }));
+        const files = await pickFiles();
+        return files.length ? combine(files, q.options) : null;
+      }
+      // A file that is gone is told about; the others are read all the same.
+      const files = []; const gone = [];
+      for (const x of known) { try { files.push({ ...x, data: await native.readBase64({ path: x.path }) }); } catch { gone.push(x.name); } }
+      if (gone.length) app.notify('warning', t('sheet.misc.fl.gone', { list: gone.join(', ') }));
+      return files.length ? combine(files, q.options) : null;
     }
     if (q.kind === 'workbook') {
       const file = await sourceAgain(q, BOOK_FILES);
@@ -864,7 +892,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
   function extendMenus(m, menuItems) {
     const stylesMenu = { label: t('sheet.misc.cellStylesMenu'), icon: 'shMiscCellStyles', items: menuItems(['sh.cellStyles', 'sep', 'sh.newCellStyle', 'sh.modifyCellStyle', 'sh.deleteCellStyle']) };
     const themesMenu = { label: t('sheet.misc.themesMenu'), icon: 'shMiscTheme', items: menuItems(['sh.themes', 'sep', 'sh.themeColors', 'sh.themeFonts']) };
-    const controlsMenu = { label: t('sheet.misc.controlsMenu'), icon: 'shMiscCheckbox', items: menuItems(['sh.ctlCheckbox', 'sh.ctlOption', 'sh.ctlDropdown', 'sh.ctlListbox', 'sh.ctlSpin', 'sh.ctlScroll', 'sh.ctlButton', 'sep', 'sh.formatControl']) };
+    const controlsMenu = { label: t('sheet.misc.controlsMenu'), icon: 'shMiscCheckbox', items: menuItems(['sh.ctlCheckbox', 'sh.ctlOption', 'sh.ctlDropdown', 'sh.ctlListbox', 'sh.ctlSpin', 'sh.ctlScroll', 'sh.ctlButton', 'sep', 'sh.formatControl', 'sh.assignMacro']) };
     const getData = { label: t('sheet.misc.getDataMenu'), icon: 'shMiscImportText', items: menuItems(['sh.importText', 'sh.importWorkbook', 'sh.importFiles', 'sh.importWeb', 'sep', 'sh.refreshData', 'sh.refreshAllData', 'sh.queries']) };
     const out = {};
     for (const [key, items] of Object.entries(m)) {
@@ -885,6 +913,9 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
     const items = ['sep', 'sh.newThread'];
     if (activeThread()) items.push('sh.replyThread', 'sh.resolveThread', 'sh.deleteThread');
     items.push('sh.cellStyles');
+    // In a range that came from a file or a page.
+    const { r, c } = ed().sel.active;
+    if ((ed().sheet.queries ?? []).some((q) => r >= q.r && r < q.r + q.rows && c >= q.c && c < q.c + q.cols)) items.push('sh.refreshData');
     return app.menuItems(items);
   };
   const objectMenuItems = (e) => {
@@ -892,6 +923,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
     if (!o) return [];
     const items = [];
     if (o.kind === 'control') items.push('sh.formatControl');
+    if (o.kind !== 'camera') items.push('sh.assignMacro');
     items.push('sh.altText');
     return [...app.menuItems(items), 'sep'];
   };
@@ -906,7 +938,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
         row('textTool', t('sheet.misc.ctl.caption'), text('mCtlCaption', ctl.caption ?? '')),
         ctl.kind !== 'button' ? row('link', t('sheet.misc.ctl.link'), text('mCtlLink', ctl.link ?? '', '$B$2')) : '',
         ['dropdown', 'listbox'].includes(ctl.kind) ? row('table', t('sheet.misc.ctl.range'), text('mCtlRange', ctl.range ?? '', '$D$1:$D$9')) : '',
-        ctl.kind === 'button' ? row('shMiscButton', t('sheet.misc.ctl.macro'), text('mCtlMacro', ctl.macro ?? '')) : '',
+        row('shMiscButton', t('sheet.misc.ctl.macro'), text('mCtlMacro', ctl.macro ?? '')),
         buttons([['sh.formatControl', 'shMiscFormatControl', t('sheet.misc.formatControl')], ['sh.altText', 'shMiscAltText', t('sheet.misc.altText')]]),
       ].join(''));
     }
@@ -951,7 +983,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
       ].join(''), panelState.miscFocus === 'a11y' ? 'misc-focus' : ''),
       section('shMiscQueries', t('sheet.misc.queries'), [
         buttons([['sh.importText', 'shMiscImportText', t('sheet.misc.fromText')], ['sh.importWorkbook', 'shMiscImportBook', t('sheet.misc.fromWorkbook')], ['sh.importWeb', 'shMiscImportWeb', t('sheet.misc.fromWeb')], ['sh.refreshAllData', 'shMiscRefreshAll', t('sheet.misc.refreshAllData')]]),
-        queries.length ? queries.map((q) => `<div class="insp-list-row">${icon(q.kind === 'web' ? 'shMiscImportWeb' : q.kind === 'workbook' ? 'shMiscImportBook' : 'shMiscImportText')}<span title="${escapeHtml(q.source)}">${escapeHtml(q.name || q.source)} · ${cellName(q.r, q.c)}</span><button type="button" class="icon-button" data-act="mQRefresh:${q.id}" title="${escapeHtml(t('sheet.misc.refreshData'))}" aria-label="${escapeHtml(t('sheet.misc.refreshData'))}">${icon('shMiscRefresh')}</button><button type="button" class="icon-button" data-act="mQDelete:${q.id}" title="${escapeHtml(t('action.delete'))}" aria-label="${escapeHtml(t('action.delete'))}">${icon('trash')}</button></div>`).join('') : `<div class="insp-note muted">${escapeHtml(t('sheet.misc.noQueries'))}</div>`,
+        queries.length ? queries.map((q) => `<div class="insp-list-row">${icon(q.kind === 'web' ? 'shMiscImportWeb' : q.kind === 'workbook' ? 'shMiscImportBook' : q.kind === 'files' ? 'shMiscImportFiles' : 'shMiscImportText')}<span title="${escapeHtml(q.source)}">${escapeHtml(q.name || q.source)} · ${cellName(q.r, q.c)}</span><button type="button" class="icon-button" data-act="mQRefresh:${q.id}" title="${escapeHtml(t('sheet.misc.refreshData'))}" aria-label="${escapeHtml(t('sheet.misc.refreshData'))}">${icon('shMiscRefresh')}</button><button type="button" class="icon-button" data-act="mQDelete:${q.id}" title="${escapeHtml(t('action.delete'))}" aria-label="${escapeHtml(t('action.delete'))}">${icon('trash')}</button></div>`).join('') : `<div class="insp-note muted">${escapeHtml(t('sheet.misc.noQueries'))}</div>`,
       ].join(''), panelState.miscFocus === 'queries' ? 'misc-focus' : ''),
       section('shMiscInspect', t('sheet.misc.checkBook'), buttons([['sh.inspect', 'shMiscInspect', t('sheet.misc.inspect')], ['sh.docProps', 'shMiscDocProps', t('sheet.misc.docProps')], ['sh.cellStyles', 'shMiscCellStyles', t('sheet.misc.cellStyles')], ['sh.themes', 'shMiscTheme', t('sheet.misc.themes')]])),
     ].join('');

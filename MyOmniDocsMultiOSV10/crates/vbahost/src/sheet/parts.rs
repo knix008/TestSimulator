@@ -17,6 +17,8 @@ pub enum CondPart {
     /// The points of a colour scale.
     Criteria,
     Criterion(usize),
+    /// An end of a data bar, a threshold of an icon set.
+    Point(usize),
     Color(usize),
 }
 
@@ -29,6 +31,7 @@ impl CondPart {
             CondPart::Border(_) => "Borders",
             CondPart::Criteria => "ColorScaleCriteria",
             CondPart::Criterion(_) => "ColorScaleCriterion",
+            CondPart::Point(_) => "ConditionValue",
             CondPart::Color(_) => "FormatColor",
         }
     }
@@ -37,6 +40,9 @@ impl CondPart {
 const OPS: [&str; 8] = ["between", "notBetween", "equal", "notEqual", "greater", "less", "greaterOrEqual", "lessOrEqual"];
 const VALID: [&str; 8] = ["any", "whole", "decimal", "list", "date", "time", "textLength", "custom"];
 const CONDITIONS: &[(i32, &str)] = &[(1, "cellIs"), (2, "expression"), (3, "colorScale"), (4, "dataBar"), (5, "top"), (5, "bottom"), (6, "iconSet"), (8, "unique"), (8, "duplicate"), (9, "textContains"), (10, "blank"), (12, "aboveAverage"), (12, "belowAverage"), (13, "notBlank")];
+/// What the numbers of a threshold mean.
+const POINTS: [&str; 8] = ["num", "min", "max", "percent", "formula", "percentile", "auto", "auto"];
+const SORT_ON: [&str; 4] = ["", "fill", "font", "icon"];
 const TEXT_OPS: [&str; 4] = ["contains", "notContains", "beginsWith", "endsWith"];
 const ICONS: &[(i64, &str)] = &[
     (1, "3Arrows"), (2, "3ArrowsGray"), (3, "3Flags"), (4, "3TrafficLights1"), (5, "3TrafficLights2"), (6, "3Signs"), (7, "3Symbols"), (8, "3Symbols2"), (9, "4Arrows"), (10, "4ArrowsGray"), (11, "4RedToBlack"), (12, "4Rating"), (13, "4TrafficLights"), (14, "5Arrows"), (15, "5ArrowsGray"), (16, "5Rating"), (17, "5Quarters"), (18, "3Stars"), (19, "3Triangles"), (20, "5Boxes"),
@@ -302,7 +308,7 @@ impl SheetHost {
                 "topbottom" => long(if rule.kind == "bottom" { 0 } else { 1 }),
                 "dupeunique" => long(if rule.kind == "duplicate" { 1 } else { 0 }),
                 "abovebelow" => long(if rule.kind == "belowAverage" { 1 } else { 0 }),
-                "colorscalecriteria" | "iconcriteria" => match a.int(0, "index")? {
+                "colorscalecriteria" => match a.int(0, "index")? {
                     Some(i) => sub(CondPart::Criterion((i.max(1) - 1) as usize)),
                     None => sub(CondPart::Criteria),
                 },
@@ -338,7 +344,22 @@ impl SheetHost {
                     self.op(json!({ "op": "conditional", "sheet": si, "index": at, "rule": Rule { range: to.first(), ..rule } }))?;
                     nothing()
                 }
-                "iconset" | "showvalue" | "minpoint" | "maxpoint" | "barfilltype" | "reverseorder" | "direction" | "scopetype" => Err(not_here(&format!("FormatCondition.{name}"))),
+                "iconset" => {
+                    let set = rule.extra.get("iconSet").and_then(Json::as_str).unwrap_or("3TrafficLights1");
+                    give(Node::IconSet(ICONS.iter().find(|x| x.1 == set).map_or(4, |x| x.0)))
+                }
+                "minpoint" => sub(CondPart::Point(0)),
+                "maxpoint" => sub(CondPart::Point(1)),
+                "iconcriteria" => match a.int(0, "index")? {
+                    Some(i) => sub(CondPart::Point((i.max(1) - 1) as usize)),
+                    None => sub(CondPart::Criteria),
+                },
+                "showicononly" => boolean(rule.extra.get("only") == Some(&json!(true))),
+                "showvalue" => boolean(rule.extra.get("only") != Some(&json!(true))),
+                "reverseorder" => boolean(rule.extra.get("reverse") == Some(&json!(true))),
+                "barfilltype" => long(i64::from(rule.extra.get("solid") != Some(&json!(true)))),
+                "direction" => long(-5002),
+                "scopetype" => long(0),
                 _ => Err(RtError::no_member("FormatCondition", name)),
             },
             CondPart::Font => done(match name {
@@ -361,15 +382,30 @@ impl SheetHost {
                 _ => Err(RtError::no_member("Borders", name)),
             },
             CondPart::Criteria => match name {
-                "count" => long(rule.colors.len() as i64),
+                "count" => long(sheetcore::cf::points(&rule).len() as i64),
+                "item" | "" if rule.kind == "iconSet" => sub(CondPart::Point((a.need(0, "index")?.to_i32()?.max(1) - 1) as usize)),
                 "item" | "" => sub(CondPart::Criterion((a.need(0, "index")?.to_i32()?.max(1) - 1) as usize)),
                 _ => Err(RtError::no_member("ColorScaleCriteria", name)),
             },
+            CondPart::Point(i) => {
+                let p = sheetcore::cf::points(&rule).get(*i).cloned().ok_or_else(|| RtError::new(9))?;
+                match name {
+                    "type" => long(POINTS.iter().position(|k| *k == p.kind).unwrap_or(3) as i64),
+                    "value" | "" => done(p.value.parse::<f64>().map_or_else(|_| Value::str(&p.value), Value::Double)),
+                    "operator" => long(if p.gte { 7 } else { 5 }),
+                    "index" => long(*i as i64 + 1),
+                    "modify" => {
+                        let v = a.get(1, "newvalue");
+                        self.point_put(uid, at, *i, a.int(0, "newtype")?, v.as_ref(), None)?;
+                        nothing()
+                    }
+                    _ => Err(RtError::no_member("ConditionValue", name)),
+                }
+            }
             CondPart::Criterion(i) => match name {
                 "formatcolor" => sub(CondPart::Color(*i)),
                 "index" => long(*i as i64 + 1),
-                "type" => long([1, 5, 2][(*i).min(2)]),
-                "value" => long(50),
+                "type" | "value" => self.condition_call(uid, at, &CondPart::Point(*i), name, a),
                 _ => Err(RtError::no_member("ColorScaleCriterion", name)),
             },
             CondPart::Color(i) => match name {
@@ -392,6 +428,18 @@ impl SheetHost {
         let style: Box<dyn Fn(&mut Style)>;
         match part {
             CondPart::Rule => match name {
+                "showicononly" | "showvalue" | "reverseorder" | "barfilltype" => {
+                    let (k, on) = match name {
+                        "showicononly" => ("only", v.to_bool()?),
+                        "showvalue" => ("only", !v.to_bool()?),
+                        "reverseorder" => ("reverse", v.to_bool()?),
+                        _ => ("solid", v.to_i32()? == 0),
+                    };
+                    return self.edit_rule(uid, at, &mut |r| {
+                        r.extra.insert(k.into(), json!(on));
+                    });
+                }
+                "direction" => return Ok(()),
                 "stopiftrue" => {
                     let on = v.to_bool()?;
                     return self.edit_rule(uid, at, &mut |r| {
@@ -424,7 +472,14 @@ impl SheetHost {
                     return self.edit_rule(uid, at, &mut |r| r.kind = kind.into());
                 }
                 "iconset" => {
-                    let set = ICONS.iter().find(|(n, _)| v.to_i32().is_ok_and(|x| x as i64 == *n)).map(|x| x.1).ok_or_else(|| RtError::new(380))?;
+                    let n = match &v {
+                        Value::Object(Some(Obj::Host(h))) => match node::<Node>(h)? {
+                            Node::IconSet(n) => n,
+                            _ => return Err(RtError::new(13)),
+                        },
+                        v => v.to_i32()? as i64,
+                    };
+                    let set = ICONS.iter().find(|x| x.0 == n).map(|x| x.1).ok_or_else(|| RtError::new(380))?;
                     return self.edit_rule(uid, at, &mut |r| {
                         r.extra.insert("iconSet".into(), json!(set));
                     });
@@ -440,7 +495,7 @@ impl SheetHost {
                     }
                     return Ok(());
                 }
-                "barfilltype" | "showvalue" | "reverseorder" | "scopetype" | "direction" | "percentilevalue" => return Ok(()),
+                "scopetype" | "percentilevalue" => return Ok(()),
                 _ => return no("FormatCondition"),
             },
             CondPart::Font => {
@@ -514,7 +569,13 @@ impl SheetHost {
                     s.border = if b.is_empty() { None } else { Some(b) };
                 });
             }
-            CondPart::Criterion(_) if matches!(name, "type" | "value") => return Ok(()),
+            CondPart::Criterion(i) | CondPart::Point(i) if matches!(name, "type" | "value" | "" | "operator") => {
+                return match name {
+                    "type" => self.point_put(uid, at, *i, Some(v.to_i32()? as i64), None, None),
+                    "operator" => self.point_put(uid, at, *i, None, None, Some(v.to_i32()? == 7)),
+                    _ => self.point_put(uid, at, *i, None, Some(&v), None),
+                };
+            }
             CondPart::Color(i) if matches!(name, "color" | "" | "themecolor") => {
                 let c = if name == "themecolor" { self.theme_color(v.to_i32()? as i64, 0.0)?.0 } else { color(&v)?.unwrap_or_default() };
                 return self.edit_rule(uid, at, &mut |r| {
@@ -657,7 +718,34 @@ impl SheetHost {
         Ok(if f.area() == 1 { self.region(si, f.r1, f.c1) } else { ops::clip_to_used(&self.wb.doc.sheets[si], f) })
     }
 
-    fn sort_now(&mut self, uid: u32, area: Rect, keys: &[(Rect, bool, Vec<String>)], header: i64, case: bool, across: bool) -> Run<()> {
+    /// A threshold of a colour scale, a data bar or an icon set.
+    fn point_put(&mut self, uid: u32, at: usize, i: usize, kind: Option<i64>, value: Option<&Value>, gte: Option<bool>) -> Run<()> {
+        let kind = match kind {
+            Some(n) => Some(*POINTS.get(usize::try_from(n).unwrap_or(99)).ok_or_else(|| RtError::new(5))?),
+            None => None,
+        };
+        let value = match value {
+            Some(v) => Some(v.to_text()?.to_string()),
+            None => None,
+        };
+        self.edit_rule(uid, at, &mut |r| {
+            let mut l = sheetcore::cf::points(r);
+            if let Some(p) = l.get_mut(i) {
+                if let Some(k) = kind {
+                    p.kind = k.into();
+                }
+                if let Some(v) = &value {
+                    p.value.clone_from(v);
+                }
+                if let Some(g) = gte {
+                    p.gte = g;
+                }
+            }
+            r.extra.insert("points".into(), json!(l));
+        })
+    }
+
+    fn sort_now(&mut self, uid: u32, area: Rect, keys: &[(Rect, bool, Vec<String>, Json)], header: i64, case: bool, across: bool) -> Run<()> {
         let si = self.si(uid)?;
         self.settle();
         let header = match header {
@@ -665,29 +753,17 @@ impl SheetHost {
             0 => self.looks_like_header(si, &area),
             _ => false,
         };
-        if !across {
-            let list: Vec<Json> = keys.iter().map(|(k, asc, custom)| json!({ "col": k.c1, "asc": asc, "custom": custom })).collect();
-            self.op(json!({ "op": "sort", "sheet": si, "range": rect_json(&area), "keys": list, "header": header, "caseSensitive": case }))?;
-        } else {
-            // Left to right: turned on a sheet of its own, sorted there and turned back.
-            let n = self.wb.doc.sheets.len();
-            let active = self.wb.doc.active;
-            self.op(json!({ "op": "addSheet", "at": n }))?;
-            let helper = self.uid(n);
-            let turned = Rect::new(0, 0, area.cols() - 1, area.rows() - 1);
-            let there = Rc::new(Rng { sheet: helper, areas: vec![turned], by: By::Cells });
-            let here = Rc::new(Rng { sheet: uid, areas: vec![area], by: By::Cells });
-            let r = self
-                .paste(&there, "all", true, false, Some((here.clone(), false)))
-                .and_then(|_| {
-                    let list: Vec<Json> = keys.iter().map(|(k, asc, custom)| json!({ "col": k.r1.saturating_sub(area.r1), "asc": asc, "custom": custom })).collect();
-                    self.op(json!({ "op": "sort", "sheet": n, "range": rect_json(&turned), "keys": list, "header": header, "caseSensitive": case }))
-                })
-                .and_then(|_| self.paste(&here, "all", true, false, Some((there.clone(), false))));
-            self.op(json!({ "op": "deleteSheet", "sheet": n }))?;
-            self.wb.doc.active = active;
-            r?;
-        }
+        let list: Vec<Json> = keys
+            .iter()
+            .map(|(k, asc, custom, look)| {
+                let mut o = json!({ if across { "row" } else { "col" }: if across { k.r1 } else { k.c1 }, "asc": asc, "custom": custom });
+                if look.is_object() {
+                    (o["on"], o["look"]) = (look["on"].clone(), look["look"].clone());
+                }
+                o
+            })
+            .collect();
+        self.op(json!({ "op": "sort", "sheet": si, "range": rect_json(&area), "keys": list, "header": header, "caseSensitive": case, "across": across }))?;
         self.changed(&Rc::new(Rng { sheet: uid, areas: vec![area], by: By::Cells }));
         Ok(())
     }
@@ -699,11 +775,11 @@ impl SheetHost {
         for (i, o, k, on) in [(0, 1, "key1", "order1"), (2, 4, "key2", "order2"), (5, 6, "key3", "order3")] {
             if let Some(v) = a.get(i, k) {
                 let key = self.range_arg(r.sheet, v)?;
-                keys.push((key.first(), a.int(o, on)?.unwrap_or(1) != 2, Vec::new()));
+                keys.push((key.first(), a.int(o, on)?.unwrap_or(1) != 2, Vec::new(), Json::Null));
             }
         }
         if keys.is_empty() {
-            keys.push((Rect::cell(area.r1, area.c1), a.int(1, "order1")?.unwrap_or(1) != 2, Vec::new()));
+            keys.push((Rect::cell(area.r1, area.c1), a.int(1, "order1")?.unwrap_or(1) != 2, Vec::new(), Json::Null));
         }
         self.sort_now(r.sheet, area, &keys, a.int(7, "header")?.unwrap_or(2), a.flag(9, "matchcase")?.unwrap_or(false), across)
     }
@@ -718,6 +794,20 @@ impl SheetHost {
             }
         }
         json!({ "values": list })
+    }
+
+    /// An icon object as the filter and the sort know it: the set and the place in it.
+    fn icon_arg(&self, a: &Args, i: usize, name: &str) -> Run<Json> {
+        match a.need(i, name)? {
+            Value::Object(Some(Obj::Host(h))) => match node::<Node>(&h)? {
+                Node::Icon(set, k) => {
+                    let set = ICONS.iter().find(|x| x.0 == set).ok_or_else(|| RtError::new(5))?.1;
+                    Ok(json!([set, k - 1]))
+                }
+                _ => Err(RtError::new(13)),
+            },
+            _ => Err(RtError::new(13)),
+        }
     }
 
     fn criteria(&mut self, si: usize, body: &Rect, col: u32, a: &Args) -> Run<Json> {
@@ -839,7 +929,19 @@ impl SheetHost {
                 };
                 Ok(json!({ "op": ">=", "value": from, "op2": "<", "value2": to, "or": false }))
             }
-            _ => Err(not_here("Range.AutoFilter by colour or icon")),
+            8 | 9 => {
+                let c = match one {
+                    Some(v) => json!(hex_color(self.plain(v)?.to_whole(i64::MIN, i64::MAX)?)),
+                    None => Json::Null,
+                };
+                // Black letters are letters without a colour.
+                Ok(if op == 8 { json!({ "fill": c }) } else { json!({ "font": if c == "#000000" { Json::Null } else { c } }) })
+            }
+            10 => Ok(json!({ "icon": self.icon_arg(a, 1, "criteria1")? })),
+            12 => Ok(json!({ "fill": null })),
+            13 => Ok(json!({ "font": null })),
+            14 => Ok(json!({ "icon": null })),
+            _ => Err(RtError::new(5)),
         }
     }
 
@@ -912,7 +1014,7 @@ impl SheetHost {
                     return Err(RtError::new(1004));
                 }
                 let area = ops::clip_to_used(&self.wb.doc.sheets[si], area);
-                let keys: Vec<_> = spec.keys.iter().map(|(k, asc, c)| (k.first(), *asc, c.clone())).collect();
+                let keys: Vec<_> = spec.keys.iter().map(|(k, asc, c, l)| (k.first(), *asc, c.clone(), l.clone())).collect();
                 self.sort_now(uid, area, &keys, header, spec.case, spec.across)?;
                 nothing()
             }
@@ -1229,6 +1331,31 @@ impl SheetHost {
                     _ => Err(RtError::no_member("Filter", name)),
                 }
             }
+            Node::IconSets => match name {
+                "count" => long(ICONS.len() as i64),
+                "item" | "" => {
+                    let n = self.plain(a.need(0, "index")?)?.to_i32()? as i64;
+                    ICONS.iter().find(|x| x.0 == n).ok_or_else(|| RtError::new(9))?;
+                    give(Node::IconSet(n))
+                }
+                _ => Err(RtError::no_member("IconSets", name)),
+            },
+            Node::IconSet(n) => {
+                // The name of a set begins with how many it has.
+                let count = ICONS.iter().find(|x| x.0 == *n).and_then(|x| x.1.chars().next()?.to_digit(10)).unwrap_or(3) as i64;
+                match name {
+                    "count" => long(count),
+                    "id" => long(*n),
+                    "" if a.is_empty() => long(*n),
+                    "item" | "" => give(Node::Icon(*n, self.plain(a.need(0, "index")?)?.to_whole(1, count).map_err(|_| RtError::new(9))? as usize)),
+                    _ => Err(RtError::no_member("IconSet", name)),
+                }
+            }
+            Node::Icon(n, i) => match name {
+                "index" | "" => long(*i as i64),
+                "parent" => give(Node::IconSet(*n)),
+                _ => Err(RtError::no_member("Icon", name)),
+            },
             Node::Sort(u, t) => self.sort_call(*u, t, name, a),
             Node::SortFields(u, t) => {
                 let key = (*u, t.clone());
@@ -1241,16 +1368,18 @@ impl SheetHost {
                     "item" | "" => give(Node::SortField(*u, t.clone(), self.plain(a.need(0, "index")?)?.to_whole(1, self.sorts.get(&key).map_or(0, |s| s.keys.len() as i64)).map_err(|_| RtError::new(9))? as usize - 1)),
                     "add" | "add2" => {
                         let k = self.range_arg(*u, a.need(0, "key")?)?;
-                        if a.int(1, "sorton")?.unwrap_or(0) != 0 {
-                            return Err(not_here("Sorting by colour or icon"));
-                        }
+                        // Which colour or icon comes with SortOnValue.Color or SetIcon.
+                        let look = match a.int(1, "sorton")?.unwrap_or(0) {
+                            0 => Json::Null,
+                            n => json!({ "on": SORT_ON.get(n as usize).ok_or_else(|| RtError::new(5))?, "look": null }),
+                        };
                         let asc = a.int(2, "order")?.unwrap_or(1) != 2;
                         let custom = match a.get(3, "customorder") {
                             Some(Value::Str(s)) => s.split(',').map(|x| x.trim().to_string()).collect(),
                             _ => Vec::new(),
                         };
                         let s = self.sorts.entry(key).or_default();
-                        s.keys.push((k, asc, custom));
+                        s.keys.push((k, asc, custom, look));
                         let i = s.keys.len() - 1;
                         give(Node::SortField(*u, t.clone(), i))
                     }
@@ -1265,7 +1394,18 @@ impl SheetHost {
                     "order" => long(if k.1 { 1 } else { 2 }),
                     "customorder" => text(&k.2.join(",")),
                     "priority" => long(*i as i64 + 1),
-                    "sorton" | "dataoption" => long(0),
+                    "dataoption" => long(0),
+                    "sorton" => long(SORT_ON.iter().position(|x| k.3["on"] == *x).unwrap_or(0) as i64),
+                    // Its colour is the field's.
+                    "sortonvalue" | "" => give(Node::SortField(*u, t.clone(), *i)),
+                    "color" => long(k.3["look"].as_str().map_or(0xFFFFFF, rgb_number)),
+                    "seticon" => {
+                        let icon = self.icon_arg(&a, 0, "icon")?;
+                        if let Some(k) = self.sorts.entry((*u, t.clone())).or_default().keys.get_mut(*i) {
+                            k.3 = json!({ "on": "icon", "look": icon });
+                        }
+                        nothing()
+                    }
                     "delete" => {
                         s.keys.remove(*i);
                         nothing()
@@ -1381,7 +1521,12 @@ impl SheetHost {
                     ("key", Some(r)) => k.0 = r,
                     ("order", _) => k.1 = v.to_i32()? != 2,
                     ("customorder", _) => k.2 = v.to_text()?.split(',').map(|x| x.trim().to_string()).collect(),
-                    ("dataoption" | "sorton" | "priority", _) => {}
+                    ("sorton", _) => k.3 = match v.to_whole(0, 3)? as usize {
+                        0 => Json::Null,
+                        n => json!({ "on": SORT_ON[n], "look": k.3["look"] }),
+                    },
+                    ("color", _) if k.3.is_object() => k.3["look"] = json!(hex_color(v.to_whole(i64::MIN, i64::MAX)?)),
+                    ("dataoption" | "priority", _) => {}
                     _ => return Err(RtError::no_member("SortField", name)),
                 }
                 Ok(())

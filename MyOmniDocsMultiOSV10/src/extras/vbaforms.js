@@ -8,6 +8,7 @@
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
+import * as native from '../platform/native.js';
 
 const PX = 96 / 72;
 const px = (points) => `${Math.round(Number(points ?? 0) * PX * 10) / 10}px`;
@@ -41,37 +42,19 @@ export function waitFor(id) {
 
 const shift = (event) => (event.shiftKey ? 1 : 0) | (event.ctrlKey ? 2 : 0) | (event.altKey ? 4 : 0);
 
-class FormWindow {
-  constructor(form, act) {
-    this.id = form.id;
-    this.act = act;
+/** Draws the controls of a form into `body`: the windows here, and the form designer (vbadesign.js). */
+export class FormDrawing {
+  constructor(body) {
+    this.body = body;
     this.controls = new Map(); // id → { el, spec }
     this.dirty = {};
-    this.entered = null;
-    this.edited = new Set(); // changed since the focus came
-    this.el = document.createElement('section');
-    this.el.className = 'popup vba-form';
-    this.el.dataset.vbaForm = form.name;
-    this.el.setAttribute('role', 'dialog');
-    this.el.innerHTML = `<header class="popup-head"><h2>${icon('macroVba')}<span class="vba-form-title"></span></h2><button type="button" class="window-button" data-vba-close title="${escapeHtml(t('action.close'))}" aria-label="${escapeHtml(t('action.close'))}">${icon('winClose')}</button></header><div class="vba-form-body"></div>`;
-    document.body.appendChild(this.el);
-    this.body = this.el.querySelector('.vba-form-body');
-    this.wire();
   }
 
-  close() { this.el.remove(); }
-
-  /** A new picture of the form from the host. */
-  take(form) {
-    if (this.version === form.version) return;
-    const first = this.version === undefined;
-    this.version = form.version;
+  /** The form itself and its controls; → the controls in the order of the Tab key, holders first. */
+  draw(form) {
     this.form = form;
-    this.heard = new Set(form.handlers ?? []);
     this.specs = new Map(form.controls.map((c) => [c.id, c]));
     const main = form.controls[0];
-    this.el.querySelector('.vba-form-title').textContent = main.caption ?? form.name;
-    this.el.setAttribute('aria-label', main.caption || form.name);
     Object.assign(this.body.style, { width: px(main.width), height: px(main.height), background: main.backcolor ?? '', color: main.forecolor ?? '' });
     if (main.picture) this.body.style.background = `${main.backcolor ?? ''} url("${main.picture}") 0 0 / ${['auto', '100% 100%', '', 'contain'][main.picturesizemode ?? 0] || 'auto'} no-repeat`;
     for (const [id, c] of this.controls) if (!this.specs.has(id)) { c.el.remove(); this.controls.delete(id); }
@@ -80,30 +63,27 @@ class FormWindow {
     for (const c of order) this.put(c);
     // What comes later in the form's list lies in front (ZOrder changes that list).
     form.controls.forEach((c, i) => { const el = this.controls.get(c.id)?.el; if (el) el.style.zIndex = String(i); });
-    if (first) this.place(main);
-    const takesFocus = (c) => c.visible !== false && c.enabled !== false && c.tabstop !== false && !['Label', 'Image', 'Frame', 'Page'].includes(c.kind);
-    const focus = form.focus ?? (first ? order.find(takesFocus)?.id : null);
-    if (focus !== null && focus !== undefined && (first || form.focus !== this.entered)) {
-      this.quiet = true;
-      this.field(focus)?.focus({ preventScroll: true });
-      this.quiet = false;
-      this.entered = focus;
-    }
+    this.bars(main, this.body);
+    return order;
+  }
+
+  /** The scroll bars of a form, a frame or a page: how far it goes and where it stands. */
+  bars(c, box) {
+    const bars = Number(c.scrollbars ?? 0);
+    box.style.overflowX = bars & 1 ? (c.keepscrollbarsvisible ? 'scroll' : 'auto') : 'hidden';
+    box.style.overflowY = bars & 2 ? (c.keepscrollbarsvisible ? 'scroll' : 'auto') : 'hidden';
+    let end = box.querySelector(':scope > .vba-extent');
+    const far = [Number(c.scrollwidth ?? 0), Number(c.scrollheight ?? 0)];
+    if (bars && (far[0] > 0 || far[1] > 0)) {
+      if (!end) { end = document.createElement('div'); end.className = 'vba-extent'; box.prepend(end); }
+      Object.assign(end.style, { width: px(far[0]), height: px(far[1]) });
+    } else end?.remove();
+    const at = [Number(c.scrollleft ?? 0) * PX, Number(c.scrolltop ?? 0) * PX];
+    if (Math.abs(box.scrollLeft - at[0]) > 1) box.scrollLeft = at[0];
+    if (Math.abs(box.scrollTop - at[1]) > 1) box.scrollTop = at[1];
   }
 
   depth(c) { let n = 0; for (let p = c.parent; p; p = this.specs.get(p)?.parent) n += 1; return n; }
-
-  /** Where the window stands: in the middle, or where the form wants to be. */
-  place(main) {
-    const r = this.el.getBoundingClientRect();
-    const at = main.startupposition === 0 ? [Number(main.left) * PX, Number(main.top) * PX] : [(innerWidth - r.width) / 2, (innerHeight - r.height) / 2.4];
-    this.move(at[0], at[1]);
-  }
-
-  move(x, y) {
-    this.el.style.left = `${Math.max(0, Math.min(innerWidth - 80, x))}px`;
-    this.el.style.top = `${Math.max(0, Math.min(innerHeight - 40, y))}px`;
-  }
 
   /** The element that takes the keys of a control. */
   field(id) { return this.controls.get(id)?.el.querySelector('[data-vba-field]') ?? null; }
@@ -207,7 +187,8 @@ class FormWindow {
         el.classList.toggle('vba-left-text', c.alignment === 0);
         break;
       case 'ToggleButton': field.setAttribute('aria-pressed', String(c.value === true)); break;
-      case 'Frame': el.querySelector('.vba-legend').innerHTML = this.caption(c); break;
+      case 'Frame': el.querySelector('.vba-legend').innerHTML = this.caption(c); this.bars(c, el.querySelector(':scope > .vba-inside')); break;
+      case 'Page': this.bars(c, el.querySelector(':scope > .vba-inside')); break;
       case 'MultiPage': case 'TabStrip': {
         const tabs = c.kind === 'TabStrip' ? (c.tabs ?? []).map((name) => escapeHtml(name)) : this.pagesOf(c.id).map((p) => this.caption(p));
         field.innerHTML = tabs.map((name, i) => `<button type="button" role="tab" tabindex="-1" data-vba-tab="${i}" aria-selected="${i === Number(c.value ?? 0)}">${name}</button>`).join('');
@@ -236,6 +217,61 @@ class FormWindow {
     const html = (c.rows ?? []).map((row, i) => `<div role="option" data-row="${i}" aria-selected="${c.kind === 'ListBox' && c.multiselect ? Boolean(c.picked?.[i]) : i === c.listindex}">${cells(row)}</div>`).join('');
     if (box.dataset.html !== html) { box.innerHTML = html; box.dataset.html = html; }
     if (!box.hidden) box.querySelector('[aria-selected="true"]')?.scrollIntoView({ block: 'nearest' });
+  }
+}
+
+class FormWindow extends FormDrawing {
+  constructor(form, act) {
+    super(null);
+    this.id = form.id;
+    this.act = act;
+    this.done = 0; // the last deed done here
+    this.entered = null;
+    this.edited = new Set(); // changed since the focus came
+    this.el = document.createElement('section');
+    this.el.className = 'popup vba-form';
+    this.el.dataset.vbaForm = form.name;
+    this.el.setAttribute('role', 'dialog');
+    this.el.innerHTML = `<header class="popup-head"><h2>${icon('macroVba')}<span class="vba-form-title"></span></h2><button type="button" class="window-button" data-vba-close title="${escapeHtml(t('action.close'))}" aria-label="${escapeHtml(t('action.close'))}">${icon('winClose')}</button></header><div class="vba-form-body"></div>`;
+    document.body.appendChild(this.el);
+    this.body = this.el.querySelector('.vba-form-body');
+    this.wire();
+  }
+
+  close() { this.el.remove(); }
+
+  /** A new picture of the form from the host. */
+  take(form) {
+    if (this.version === form.version) return;
+    const first = this.version === undefined;
+    this.version = form.version;
+    this.heard = new Set(form.handlers ?? []);
+    const main = form.controls[0];
+    this.el.querySelector('.vba-form-title').textContent = main.caption ?? form.name;
+    this.el.setAttribute('aria-label', main.caption || form.name);
+    const order = this.draw(form);
+    if (first) this.place(main);
+    const takesFocus = (c) => c.visible !== false && c.enabled !== false && c.tabstop !== false && !['Label', 'Image', 'Frame', 'Page'].includes(c.kind);
+    const focus = form.focus ?? (first ? order.find(takesFocus)?.id : null);
+    if (focus !== null && focus !== undefined && (first || form.focus !== this.entered)) {
+      this.quiet = true;
+      this.field(focus)?.focus({ preventScroll: true });
+      this.quiet = false;
+      this.entered = focus;
+    }
+    for (const d of form.deeds ?? []) if (d.n > this.done) { this.done = d.n; this.deed(d); }
+  }
+
+  /** Where the window stands: in the middle, or where the form wants to be. */
+  place(main) {
+    const r = this.el.getBoundingClientRect();
+    const at = main.startupposition === 0 ? [Number(main.left) * PX, Number(main.top) * PX] : [(innerWidth - r.width) / 2, (innerHeight - r.height) / 2.4];
+    this.move(at[0], at[1]);
+  }
+
+  move(x, y) {
+    this.el.style.left = `${Math.max(0, Math.min(innerWidth - 80, x))}px`;
+    this.el.style.top = `${Math.max(0, Math.min(innerHeight - 40, y))}px`;
   }
 
   // ───────────────────────── what the user does
@@ -346,8 +382,52 @@ class FormWindow {
     if (events.length) this.tell(events);
   }
 
+  // ───────────────────────── what the macro has the page do on a control
+
+  deed(d) {
+    const field = this.field(d.control) ?? document.activeElement;
+    if (d.do === 'key') { this.typeKey(d); return; }
+    if (d.do === 'dropdown') { this.list(d.control, true); return; }
+    field?.focus({ preventScroll: true });
+    if (d.do === 'paste') { native.readText?.().then((s) => { if (s) document.execCommand('insertText', false, s); }).catch(() => {}); return; }
+    if (d.do === 'copy' || d.do === 'cut') { native.copyText?.(String(getSelection() ?? '')); return; }
+    document.execCommand(d.do); // undo, redo
+  }
+
+  /** A key that was held back for the macro's KeyDown: what it does, with the code the macro left. */
+  typeKey({ control, code, was, shift: mods, key }) {
+    if (!code) return; // the macro took it away
+    const field = this.field(control);
+    const c = this.now(control);
+    const letter = code === was ? (key.length === 1 ? key : '') : code >= 96 && code <= 105 ? String(code - 96) : code >= 48 && code <= 90 ? (mods & 1 ? String.fromCharCode(code) : String.fromCharCode(code).toLowerCase()) : code === 32 ? ' ' : '';
+    const named = { 8: 'Backspace', 9: 'Tab', 13: 'Enter', 27: 'Escape', 33: 'PageUp', 34: 'PageDown', 35: 'End', 36: 'Home', 37: 'ArrowLeft', 38: 'ArrowUp', 39: 'ArrowRight', 40: 'ArrowDown', 46: 'Delete' }[code] ?? '';
+    if (TYPED.has(c?.kind) && document.activeElement === field && !field.readOnly) {
+      if (letter) {
+        if (this.hears(control, 'keypress')) { this.text(control, field); this.tell([this.event(control, 'keypress', letter.charCodeAt(0))]); } else document.execCommand('insertText', false, letter);
+        return;
+      }
+      const move = { ArrowLeft: ['backward', 'character'], ArrowRight: ['forward', 'character'], Home: ['backward', 'lineboundary'], End: ['forward', 'lineboundary'], ...(c.kind === 'TextBox' && c.multiline ? { ArrowUp: ['backward', 'line'], ArrowDown: ['forward', 'line'] } : {}) }[named];
+      if (named === 'Backspace' || named === 'Delete') { document.execCommand(named === 'Delete' ? 'forwardDelete' : 'delete'); return; }
+      if (named === 'Enter' && c.multiline) { document.execCommand('insertText', false, '\n'); return; }
+      if (move) { getSelection().modify(mods & 1 ? 'extend' : 'move', move[0], move[1]); return; }
+    }
+    if (letter === ' ' && ['CommandButton', 'CheckBox', 'OptionButton', 'ToggleButton'].includes(c?.kind)) { this.press(control); return; }
+    if (named) this.command({ key: named, shiftKey: Boolean(mods & 1), altKey: false, ctrlKey: false, preventDefault() {} }, control, c);
+  }
+
   wire() {
     const { el, body } = this;
+    body.addEventListener('scroll', (event) => {
+      const id = this.idOf(event.target);
+      const c = id ? this.now(id) : this.form.controls[0];
+      if (!c) return;
+      const at = { scrollleft: Math.round(event.target.scrollLeft / PX * 100) / 100, scrolltop: Math.round(event.target.scrollTop / PX * 100) / 100 };
+      const by = [at.scrollleft - Number(c.scrollleft ?? 0), at.scrolltop - Number(c.scrolltop ?? 0)];
+      if (!by.some((v) => Math.abs(v) > 0.7)) return; // set by the macro
+      this.dirty[id] = { ...(this.dirty[id] ?? {}), ...at };
+      Object.assign(c, at);
+      if (this.hears(id, 'scroll')) this.tell([this.event(id, 'scroll', by[0] ? 8 : 0, by[1] ? 8 : 0, by[0], by[1])]);
+    }, true);
     el.querySelector('[data-vba-close]').addEventListener('click', () => this.tell([], { close: true }));
     el.querySelector('.popup-head').addEventListener('pointerdown', (event) => {
       if (event.button !== 0 || event.target.closest('button')) return;
@@ -420,7 +500,7 @@ class FormWindow {
     body.addEventListener('beforeinput', (event) => {
       const id = this.idOf(event.target);
       // The macro decides what the key types (in a form it waits for).
-      if (event.inputType !== 'insertText' || event.data?.length !== 1 || !this.hears(id, 'keypress') || !this.form.modal || event.target.readOnly) return;
+      if (event.inputType !== 'insertText' || event.data?.length !== 1 || !this.hears(id, 'keypress') || event.target.readOnly) return;
       event.preventDefault();
       this.text(id, event.target);
       this.tell([this.event(id, 'keypress', event.data.charCodeAt(0))]);
@@ -432,7 +512,20 @@ class FormWindow {
     if (event.isComposing) return;
     const id = this.idOf(event.target);
     const c = this.now(id);
-    if (this.hears(id, 'keydown')) this.tell([this.event(id, 'keydown', event.keyCode, shift(event))]);
+    if (this.hears(id, 'keydown')) {
+      // The macro may take the key away or make another one of it: it is held back until then. Keys
+      // with Ctrl or Alt, and what an input method puts together, do their work at once.
+      const held = !event.ctrlKey && !event.metaKey && !event.altKey && event.keyCode !== 229 && !/^(Shift|Control|Alt|Meta|CapsLock|F\d+)$/.test(event.key);
+      if (held) event.preventDefault();
+      if (held && TYPED.has(c?.kind)) this.text(id, event.target);
+      this.tell([this.event(id, 'keydown', event.keyCode, shift(event), ...(held ? [event.key] : []))]);
+      if (held) return;
+    }
+    this.command(event, id, c);
+  }
+
+  /** What a key does in a form. */
+  command(event, id, c) {
     const usable = (x) => x && x.enabled !== false && x.visible !== false;
     const all = [...this.controls.values()].map((x) => x.spec).filter(usable);
     const button = (what) => all.find((x) => x.kind === 'CommandButton' && x[what])?.id;
@@ -481,4 +574,21 @@ class FormWindow {
       this.spin(id, -Math.sign(step));
     }
   }
+}
+
+/** A picture of a form as it stands (PrintForm): { svg, widthMm, heightMm }. */
+export function pictureOfForm(id) {
+  const w = open.get(id);
+  if (!w) return null;
+  const r = w.el.getBoundingClientRect();
+  const copy = w.el.cloneNode(true);
+  const from = [w.el, ...w.el.querySelectorAll('*')];
+  [copy, ...copy.querySelectorAll('*')].forEach((el, i) => {
+    const look = getComputedStyle(from[i]);
+    el.setAttribute('style', [...look].map((k) => `${k}:${look.getPropertyValue(k)}`).join(';'));
+    if (from[i].matches('input, textarea')) { el.setAttribute('value', from[i].value); if (from[i].matches('textarea')) el.textContent = from[i].value; if (from[i].checked) el.setAttribute('checked', ''); }
+  });
+  Object.assign(copy.style, { position: 'static', left: '0', top: '0', boxShadow: 'none' });
+  const html = new XMLSerializer().serializeToString(copy);
+  return { svg: `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${r.width} ${r.height}" width="${r.width}" height="${r.height}"><foreignObject width="${r.width}" height="${r.height}">${html}</foreignObject></svg>`, widthMm: r.width * 25.4 / 96, heightMm: r.height * 25.4 / 96 };
 }

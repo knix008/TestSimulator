@@ -106,6 +106,7 @@ export const PDF_ICONS = {
 
   // ── text, tables, pictures
   pdfAddText: '<path d="M4 7V4h11v3M9.5 4v12M7.5 16h4"/><path d="M18 13v8M14 17h8"/>',
+  pdfFindFiles: '<path d="M8 3h8l4 4v5M8 3v3"/><path d="M4 6h7l3 3v2M4 6v15h6"/><circle cx="15.5" cy="16.5" r="3.5"/><path d="M18 19l3 3"/>',
   pdfAutoLinks: '<path d="M9 14a3.5 3.5 0 0 1 0-5l2-2a3.5 3.5 0 0 1 5 5M12 11a3.5 3.5 0 0 1 0 5l-2 2a3.5 3.5 0 0 1-5-5"/><path d="M19 14l.9 2.3 2.3.9-2.3.9L19 20.5l-.9-2.4-2.3-.9 2.3-.9z"/>',
   pdfCopyTable: '<path d="M3 3h12v9H3zM3 6h12M9 3v9"/><path d="M8 15v4.5h13V8h-3M8 16.5h13M14.5 12v7.5"/>',
   pdfCopyArea: '<path d="M3 8V3h5M12 3h4v5M3 12v4h5" /><rect x="10" y="10" width="11" height="11" rx="1"/><path d="M10.5 18.5l3.5-4 2.5 2.5 1.5-1.5 2.5 2.5"/>',
@@ -113,6 +114,15 @@ export const PDF_ICONS = {
   pdfCopyPicture: '<rect x="3" y="3" width="12" height="10" rx="1"/><path d="M3 11l3.5-3.5L10 11l2-2 3 3"/><path d="M18 8h3v13H8v-5"/>',
   pdfAllPictures: '<path d="M3 5h13v10H3zM3 13l4-4 4 4 2-2 3 3"/><path d="M18 8.5h3v10H8V17M20 21.5H11"/>',
   pdfTurnImage: '<rect x="8" y="11" width="13" height="10" rx="1"/><path d="M8 19l4-4 4 4 2-2 3 3"/><path d="M3 14V9a4 4 0 0 1 4-4h6M10.5 2.5L13 5l-2.5 2.5"/>',
+
+  pdfLetterGap: '<path d="M4 4v16M20 4v16"/><path d="M8 16l4-9 4 9M9.4 13h5.2"/>',
+  pdfFlowBelow: '<path d="M4 4h16M4 7.5h10"/><path d="M4 16.5h9M4 20h9"/><path d="M18 10v10M15 17l3 3 3-3"/>',
+  pdfPickShape: '<path d="M3 13a5 5 0 1 1 9.5 2H8"/><path d="M9 3h10v7"/><path d="M13 12l7.5 3.2-3.2 1.1-1.1 3.2z" fill="currentColor"/>',
+  pdfShapeFill: '<path d="M3 8l5-4 5 3-1 6-7 1z" fill="currentColor" fill-opacity="0.35"/><path d="M15 9l5 5-3.5 3.5-5-5z"/><path d="M20 16.5c1.2 1.6 1.6 2.4 1.6 3a1.6 1.6 0 0 1-3.2 0c0-.6.4-1.4 1.6-3z" fill="currentColor"/>',
+  pdfShapeLine: '<path d="M4 12l5-8 8 3-3 8-7 1z" stroke-width="2.6"/><path d="M14 21l1-3 5-5 2 2-5 5z"/>',
+  pdfShapeWidth: '<path d="M4 5h16"/><path d="M4 10h16" stroke-width="2.4"/><path d="M4 16.5h16" stroke-width="4.5"/>',
+  pdfTurnShape: '<path d="M7 20l7-9 7 9z"/><path d="M3 13V9a4 4 0 0 1 4-4h5M9.5 2.5L12 5 9.500 7.5"/>',
+  pdfDeleteShape: '<path d="M4 11l5-7 8 3-2 5-6 3z"/><path d="M15 15l6 6M21 15l-6 6"/>',
 
   // ── new files, protection
   pdfFromClipboard: '<path d="M9 3h6v3H9zM9 4.5H5V21h6M15 4.5h4V9"/><path d="M14 12h5l2 2v8h-7z"/><path d="M16 18h3"/>',

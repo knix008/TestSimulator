@@ -137,7 +137,11 @@ fn dispatch(ctx: &Ctx, name: &str, args: &[Expr]) -> V {
                     }
                     .into(),
                 ),
-                "filename" => V::Str(format!("[]{}", sheet.name)),
+                // Empty until the workbook has a file, as "C:\\folder\\[book.xlsx]Sheet1" then.
+                "filename" => V::Str(match crate::udf::file() {
+                    Some((folder, name)) => format!("{folder}[{name}]{}", sheet.name),
+                    None => String::new(),
+                }),
                 "sheetname" => V::Str(sheet.name.clone()),
                 "width" => V::Num((sheet.col_width(col) / 7.0).round()),
                 "format" => {

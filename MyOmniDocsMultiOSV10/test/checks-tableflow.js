@@ -159,6 +159,103 @@ export default function checks(h) {
       const at = signs[0].left;
       signs.forEach((r, i) => { near(r.left, at, `sign ${i}`); expect(r.height < 40, `sign ${i} on one line`); });
     }],
+    ['tableflow', 'insertTable', 'a table as a letter of its line stands between the words before and after it, and spaces before one move it', async () => {
+      const t = (name, place, w = 90) => `<table class="grid" data-borders="grid" data-name="${name}" style="width:${w}pt;table-layout:fixed" ${tx({ place: { asChar: true, ...place }, outer: [0, 0, 0, 0] })}><tbody><tr style="height:45pt"><td><p>${name}</p></td></tr></tbody></table>`;
+      await page(`<p>under this:</p><p>before</p>${t('one', { beside: true, followed: true })}<p>between</p>${t('two', { beside: true, followed: true })}<p>after it</p><p>below</p>`);
+      const place = (el) => { const r = el.getBoundingClientRect(); return { top: r.top, bottom: r.bottom, left: r.left, right: r.right }; };
+      const word = (text) => {
+        const range = document.createRange();
+        range.selectNodeContents($$('p').find((x) => x.textContent === text));
+        const rects = [...range.getClientRects()].filter((r) => r.width > 2);
+        return rects[rects.length - 1];
+      };
+      const [one, two] = ['one', 'two'].map((n) => place($$('td').find((c) => c.textContent === n).closest('table')));
+      const [before, between, after, below] = ['before', 'between', 'after it', 'below'].map(word);
+      near(one.left, before.right, 'the first table follows the word before it', 2);
+      near(between.left, one.right, 'the words between them', 2);
+      near(two.left, between.right, 'the second table', 2);
+      near(after.left, two.right, 'the words after them', 2);
+      near(one.top, two.top, 'both tables on one line', 1);
+      for (const w of [between, after]) near(w.bottom, before.bottom, 'all words on one level', 1.5);
+      expect(before.bottom > one.top + (one.bottom - one.top) * 0.7 && before.bottom <= one.bottom + 3, 'the words stand at the foot of the tables');
+      expect(below.top >= one.bottom - 1, 'the next paragraph is under the line');
+      const texts = (d) => d.blocks.filter((b) => b.type === 'paragraph').map((b) => b.inlines.map((i) => i.text).join('').trim()).filter(Boolean);
+      for (const format of ['hwp', 'hwpx']) {
+        const back = await roundTrip(format);
+        same(back.blocks.filter((b) => b.type === 'table').map((b) => [b.x.place.beside, b.x.place.followed]), [[true, true], [true, true]], format);
+        same(texts(back), ['under this:', 'before', 'between', 'after it', 'below'], format);
+      }
+      const moved = (by) => t('moved', { lead: by }).replace('style="', `style="margin-left:${by}pt;`);
+      await page(`<p>x</p>${moved(30)}<p>y</p>`);
+      near((place($('table')).left - word('x').left) / v().zoom, 40, 'as far from the margin as its spaces are wide', 3);
+      for (const format of ['hwp', 'hwpx']) near((await roundTrip(format)).blocks.find((b) => b.type === 'table').x.place.lead, 30, `its spaces in .${format}`, 3);
+    }, WEB],
+    ['tableflow', 'insertTable', 'a narrow table placed down the page: the words above it go from margin to margin, those beside it as far as the table', async () => {
+      const x = { place: { relH: 'paper', relV: 'page', y: 180, x: 330, side: 'right' }, outer: [0, 0, 0, 0] };
+      const many = Array.from({ length: 14 }, (_, i) => `<p>${words(60, i)}</p>`).join('');
+      await page(`<table class="grid" data-borders="grid" data-wrap="square" style="float:right;width:160pt;table-layout:fixed" ${tx(x)}><tbody><tr style="height:150pt"><td><p>inside</p></td></tr></tbody></table>${many}`);
+      const view = v();
+      const o = view.stack.getBoundingClientRect();
+      const r = $('table').getBoundingClientRect();
+      const t = { top: (r.top - o.top) / view.zoom, bottom: (r.bottom - o.top) / view.zoom, left: (r.left - o.left) / view.zoom };
+      const b = view.boxes[0];
+      near(t.top - b.top, b.p.top + 240, 'where it was placed', 4);
+      const all = lines().filter((l) => l.page === 0 && l.text !== 'inside');
+      const over = all.filter((l) => l.bottom <= t.top - 2);
+      const beside = all.filter((l) => l.top >= t.top + 2 && l.bottom <= t.bottom - 2);
+      const under = all.filter((l) => l.top >= t.bottom + 2);
+      expect(over.length > 5 && beside.length > 3 && under.length > 3, () => `${over.length} over, ${beside.length} beside, ${under.length} under`);
+      const reach = (list) => Math.max(...list.map((l) => l.right));
+      near(reach(over), reach(under), 'the lines over it and under it end at the margin', 30);
+      expect(reach(over) > t.left + 60, 'over it the words go on past its left side');
+      expect(reach(beside) <= t.left + 1 && reach(beside) > t.left - 60, () => `beside it they end at ${Math.round(reach(beside))}, the table begins at ${Math.round(t.left)}`);
+    }],
+    ['tableflow', 'lineSpacing', 'lines measured by their letters: as high with two fonts as with one; at 0 % in a cell the next line stands in the same place', async () => {
+      const em = (m, text) => `<p style="--em:${m};margin:0">${text}</p>`;
+      const two = words(60).replace(/that/g, '<span style="font-family:Georgia">that</span>').replace(/goes/g, '<span style="font-size:8pt">goes</span>');
+      await page(`${em('1.6', words(60))}${em('1.6', two)}${grid([[`${em('0.01', 'over')}${em('1.6', 'the next')}`]], 'style="width:240pt;table-layout:fixed"')}<p>end</p>`);
+      const [a, b] = $$('p');
+      const line = parseFloat(getComputedStyle(a).fontSize) * 1.6;
+      for (const [p, name] of [[a, 'one font'], [b, 'two fonts']]) near(p.offsetHeight, Math.round(p.offsetHeight / line) * line, name, 1);
+      const [over, next] = $$('td p');
+      same(over.offsetHeight, 0, 'no room of its own');
+      const middle = (p) => { const range = document.createRange(); range.selectNodeContents(p); const r = range.getBoundingClientRect(); return (r.top + r.bottom) / 2 / v().zoom; };
+      near(middle(over), middle(next), 'one over the other', line * 0.4);
+    }],
+    ['tableflow', 'numbering', 'numbers of a list that stand in the text: no room and no indents but those of the paragraph, in letters of their own', async () => {
+      await page('<p>before</p><ol><li><p style="--nz:16pt;--nb:700;--nc:#3366cc">first</p></li><li><p>second</p></li></ol><p>after</p>');
+      const { DocView } = await mod('/src/editor/docview.js');
+      const m = await model();
+      m.look = { ...m.look, x: { ...m.look?.x, listsInText: true } };
+      const n = await native();
+      const host = document.createElement('div');
+      host.className = 'pdf-pages';
+      document.body.append(host);
+      const view = new DocView(host, { settings: () => app().state.settings, name: () => '', whole: true });
+      try {
+        view.load(m, await n.core('toEditor', { doc: m }));
+        view.layout();
+        const ps = [...view.body.querySelectorAll('li p')];
+        same(ps.map((p) => p.dataset.lead), ['1.', '2.']);
+        near(ps[0].getBoundingClientRect().left, view.body.querySelector('p').getBoundingClientRect().left, 'at the margin', 1);
+        const look = getComputedStyle(ps[0], '::marker');
+        near(parseFloat(look.fontSize), 16 * 4 / 3, 'the size of its number', 0.2);
+        same([look.fontWeight, look.color], ['700', 'rgb(51, 102, 204)']);
+      } finally { host.remove(); }
+      for (const format of ['hwp', 'hwpx']) {
+        const back = JSON.parse(await reimport(`x.${format}`, n.fromBase64(await n.core('export', { doc: m, format }))));
+        const items = back.blocks.filter((b) => b.list);
+        same([items.length, items[0]?.x.number, back.look.x.listsInText], [2, '16 700 #3366cc', true], format);
+      }
+    }, WEB],
+    ['tableflow', 'pageBreak', 'two page breaks in a row leave an empty page between them', async () => {
+      const at = () => $$('p').map((p) => v().pageAtY((p.getBoundingClientRect().top - v().stack.getBoundingClientRect().top) / v().zoom + 2));
+      for (const n of [1, 2, 3]) {
+        await page(`<p>one</p>${'<hr class="page-break">'.repeat(n)}<p>two</p>`);
+        same(v().boxes.length, n + 1, `pages with ${n} breaks`);
+        same(at().join(), `0,${n}`, `where the text stands with ${n} breaks`);
+      }
+    }],
     ['tableflow', 'pageBreak', 'a page break under a full page leaves no empty page behind', async () => {
       // As many lines as a page takes, and one over or under it: the text after the break starts the very next page.
       await page(paras(90, 'line'));
@@ -188,7 +285,7 @@ export default function checks(h) {
       const back = (await roundTrip('hwp')).blocks.find((x) => x.type === 'table');
       expect(back.x.tight, 'tables of such files are measured so');
     }],
-    ['tableflow', 'insertFootnote', 'a table in a note stands under the text of the note, as wide as it is', async () => {
+    ['tableflow', 'footnote', 'a table in a note stands under the text of the note, as wide as it is', async () => {
       await page('<p>text</p>');
       const view = v();
       const note = document.createElement('div');
@@ -202,6 +299,27 @@ export default function checks(h) {
       expect(table.top >= text.bottom - 1, 'under the text');
       same(getComputedStyle(note.querySelector('table')).borderCollapse, 'collapse');
       view.notes.replaceChildren();
+    }],
+    ['tableflow', 'cellBorders', 'an area of cells of a table divided over pages is drawn piece by piece, each page its own part of it', async () => {
+      const zones = [{ at: [2, 0, 59, 0], borders: ['1pt solid #ff0000', '', '1pt solid #ff0000', ''], color: '#ffe0e0', x: { diagonalDown: '1pt solid #0000ff' } }];
+      await page(`<p>before</p>${grid(Array.from({ length: 62 }, (_, i) => [`<p>a ${i}</p>`, '<p>b</p>']), `style="width:300pt;table-layout:fixed" ${tx({ zones })}`)}<p>after</p>`);
+      expect(v().boxes.length > 1, 'more than one page');
+      same(getComputedStyle($('table')).backgroundImage, 'none', 'not stretched over the pages');
+      const view = v();
+      const place = (el) => { const r = el.getBoundingClientRect(); const o = view.stack.getBoundingClientRect(); return { top: (r.top - o.top) / view.zoom, bottom: (r.bottom - o.top) / view.zoom, left: (r.left - o.left) / view.zoom, right: (r.right - o.left) / view.zoom }; };
+      const parts = [...view.under.querySelectorAll('.part-box')].filter((b) => /background-size/.test(b.getAttribute('style'))).map((b) => ({ ...place(b), at: parseFloat(b.style.backgroundPositionY), whole: parseFloat(getComputedStyle(b).backgroundSize.split(' ')[1]) }));
+      const rows = [...$('table').rows].slice(2, 60).map((r) => ({ ...place(r.cells[0]), page: view.pageAtY(place(r).top + 2) }));
+      const pages = [...new Set(rows.map((r) => r.page))];
+      same(parts.length, pages.length, 'a piece on every page');
+      pages.forEach((p, k) => {
+        const mine = rows.filter((r) => r.page === p);
+        near(parts[k].top, mine[0].top, `where piece ${k + 1} begins`, 2);
+        near(parts[k].bottom, mine[mine.length - 1].bottom, `where piece ${k + 1} ends`, 2);
+        near(parts[k].left, mine[0].left, 'its left side', 2);
+        near(parts[k].right, mine[0].right, 'its right side', 2);
+        near(-parts[k].at, parts.slice(0, k).reduce((sum, q) => sum + q.bottom - q.top, 0), 'it goes on where the one before it ended', 3);
+      });
+      near(parts[0].whole, parts.reduce((sum, q) => sum + q.bottom - q.top, 0), 'the whole area', 3);
     }],
     ['tableflow', 'cellBorders', 'lines of finer kinds and an area of cells with its own fill are drawn, and kept in .hwp and .hwpx', async () => {
       const zones = [{ at: [0, 0, 1, 1], borders: ['1pt solid #ff0000', '', '', ''], x: { gradient: { angle: 90, colors: ['#ffffff', '#3366cc'] } } }];

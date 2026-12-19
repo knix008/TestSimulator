@@ -202,6 +202,7 @@ pub fn read(text: &str) -> Result<Loaded, String> {
                 }
                 c += span(n, "Span") + 1;
             }
+            sheet.col_styles.extend(col_styles.iter().filter(|x| *x.1 != 0).map(|(c, s)| (*c, *s)));
             let mut r = 0;
             for row in children(table, "Row") {
                 r = index(row, r);
@@ -217,6 +218,9 @@ pub fn read(text: &str) -> Result<Loaded, String> {
                     }
                 }
                 let row_style = attr(row, "StyleID").map(|s| look(&mut styles, Some(s)));
+                if let Some(s) = row_style {
+                    sheet.row_styles.extend((r..=(r + span(row, "Span")).min(1_048_575)).map(|i| (i, s)));
+                }
                 let mut c = 0;
                 for n in children(row, "Cell") {
                     c = index(n, c);
@@ -243,7 +247,7 @@ pub fn read(text: &str) -> Result<Loaded, String> {
                     }
                     cell.link = attr(n, "HRef").filter(|h| !h.is_empty()).map(String::from);
                     cell.note = child(n, "Comment").map(|m| Note { author: attr(m, "Author").unwrap_or("").into(), text: child(m, "Data").map(all_text).unwrap_or_default() });
-                    if !cell.is_blank() {
+                    if !sheet.is_idle(r, c, &cell) {
                         sheet.cells.insert((r, c), cell);
                     }
                     let (dr, dc) = (span(n, "MergeDown"), span(n, "MergeAcross"));
@@ -351,9 +355,9 @@ fn style_xml(id: &str, s: &Style) -> String {
 pub fn write(wb: &Workbook) -> Vec<u8> {
     let mut ids: BTreeMap<u32, String> = BTreeMap::new();
     for s in &wb.doc.sheets {
-        for c in s.cells.values().filter(|c| c.style != 0) {
+        for style in s.cells.values().map(|c| c.style).chain(s.col_styles.values().copied()).chain(s.row_styles.values().copied()).filter(|s| *s != 0) {
             let n = ids.len() + 1;
-            ids.entry(c.style).or_insert_with(|| format!("s{n}"));
+            ids.entry(style).or_insert_with(|| format!("s{n}"));
         }
     }
     let mut o = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<?mso-application progid=\"Excel.Sheet\"?>\n<Workbook xmlns=\"{SS}\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:x=\"urn:schemas-microsoft-com:office:excel\" xmlns:ss=\"{SS}\">");
@@ -371,20 +375,24 @@ pub fn write(wb: &Workbook) -> Vec<u8> {
     for (si, s) in wb.doc.sheets.iter().enumerate() {
         let pt = |px: f64| num_text((px * 75.0).round() / 100.0);
         let _ = write!(o, "<Worksheet ss:Name=\"{}\"><Table ss:DefaultColumnWidth=\"{}\" ss:DefaultRowHeight=\"{}\">", xml_escape(&s.name), pt(s.default_col_width), pt(s.default_row_height));
-        for c in s.col_widths.keys().chain(&s.hidden_cols).copied().collect::<std::collections::BTreeSet<u32>>() {
+        for c in s.col_widths.keys().chain(&s.hidden_cols).chain(s.col_styles.keys()).copied().collect::<std::collections::BTreeSet<u32>>() {
             let w = s.col_widths.get(&c).copied().unwrap_or(s.default_col_width);
-            let _ = write!(o, "<Column ss:Index=\"{}\"{} ss:AutoFitWidth=\"0\" ss:Width=\"{}\"/>", c + 1, if s.hidden_cols.contains(&c) { " ss:Hidden=\"1\"" } else { "" }, pt(w));
+            let look = s.col_styles.get(&c).and_then(|x| ids.get(x)).map_or(String::new(), |id| format!(" ss:StyleID=\"{id}\""));
+            let _ = write!(o, "<Column ss:Index=\"{}\"{look}{} ss:AutoFitWidth=\"0\" ss:Width=\"{}\"/>", c + 1, if s.hidden_cols.contains(&c) { " ss:Hidden=\"1\"" } else { "" }, pt(w));
         }
         // A merged range may have a first cell that holds nothing.
         let mut rows: BTreeMap<u32, std::collections::BTreeSet<u32>> = BTreeMap::new();
         for (r, c) in s.cells.keys().copied().chain(s.merges.iter().map(|m| (m.r1, m.c1))) {
             rows.entry(r).or_default().insert(c);
         }
-        for r in s.row_heights.keys().chain(&s.hidden_rows) {
+        for r in s.row_heights.keys().chain(&s.hidden_rows).chain(s.row_styles.keys()) {
             rows.entry(*r).or_default();
         }
         for (r, cols) in &rows {
             let _ = write!(o, "<Row ss:Index=\"{}\"", r + 1);
+            if let Some(x) = s.row_styles.get(r) {
+                let _ = write!(o, " ss:StyleID=\"{}\"", ids.get(x).map_or("Default", |id| id));
+            }
             if let Some(h) = s.row_heights.get(r) {
                 let _ = write!(o, " ss:AutoFitHeight=\"0\" ss:Height=\"{}\"", pt(*h));
             }
@@ -405,6 +413,8 @@ pub fn write(wb: &Workbook) -> Vec<u8> {
                 }
                 if let Some(id) = ids.get(&cell.style) {
                     let _ = write!(o, " ss:StyleID=\"{id}\"");
+                } else if s.get(*r, *c).is_some() && s.base_style(*r, *c) != 0 {
+                    o.push_str(" ss:StyleID=\"Default\"");
                 }
                 if let Some(f) = &cell.formula {
                     let _ = write!(o, " ss:Formula=\"={}\"", xml_escape(&to_r1c1(&crate::formula::print(f), *r, *c)));

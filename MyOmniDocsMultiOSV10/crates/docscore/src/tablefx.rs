@@ -61,6 +61,9 @@ pub struct TablePlace {
     pub below: f32,
     #[serde(skip_serializing_if = "zero")]
     pub gap: f32,
+    /// Spaces before a table that begins its line: how wide they are (pt).
+    #[serde(skip_serializing_if = "zero")]
+    pub lead: f32,
 }
 
 fn none_i32(v: &i32) -> bool {
@@ -374,7 +377,7 @@ pub fn frame(t: &crate::model::Table, page_left: f32) -> Option<String> {
     let room = if beside { x.caption_gap + if x.caption_width > 0.0 { x.caption_width } else { CAPTION_WIDTH } } else { 0.0 };
     let left = x.caption_side == "left";
     m[if left { 3 } else { 1 }] += room;
-    let shift = p.x + if left { room } else { -room } / 2.0;
+    let shift = if p.as_char { (p.lead + x.indent) / 2.0 } else { p.x } + if left { room } else { -room } / 2.0;
     // (From the top edge of the paper or the page: the page layout puts it there.)
     let down = if p.floats() && p.rel_v == "para" && p.align_v.is_empty() { p.y } else { 0.0 };
     let top = round2(m[0] + p.above + down);
@@ -388,10 +391,10 @@ pub fn frame(t: &crate::model::Table, page_left: f32) -> Option<String> {
         _ => {
             let side = match t.align.as_str() {
                 // (An offset moves it from the middle.)
-                "center" if shift == 0.0 || (p.as_char && room == 0.0) => "margin-left:auto;margin-right:auto;".to_string(),
+                "center" if shift == 0.0 => "margin-left:auto;margin-right:auto;".to_string(),
                 "center" => format!("margin-left:calc((100% - {}) / 2 + {});", pt(t.widths.iter().sum()), pt(shift)),
                 "right" => format!("margin-left:auto;margin-right:{};", pt(m[1] + if p.as_char { 0.0 } else { p.x })),
-                _ => format!("margin-left:{};", pt(m[3] + if p.as_char { x.indent } else { aside })),
+                _ => format!("margin-left:{};", pt(m[3] + if p.as_char { x.indent + p.lead } else { aside })),
             };
             format!("margin-top:{};margin-bottom:{};{side}", pt(top), pt(bottom))
         }

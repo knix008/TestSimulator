@@ -54,6 +54,14 @@ export function listParts(format) {
   return at > 0 && at + 1 < format.length ? [format.slice(0, at), format.slice(at + 1)] : [format || 'decimal', null];
 }
 
+/** The picture a list has for its bullets ("bullet:data:image/png;base64,…"), or "". */
+export const bulletPicture = (format) => (/^bullet:data:image\//.test(format ?? '') ? format.slice(7) : '');
+/** That picture as high as the letters (`px`), as a `list-style-image`. */
+export function bulletImage(url, px) {
+  const side = Math.round(px * 100) / 100;
+  return `url("data:image/svg+xml;base64,${btoa(`<svg xmlns="http://www.w3.org/2000/svg" width="${side}" height="${side}"><image width="${side}" height="${side}" href="${url}"/></svg>`)}")`;
+}
+
 /** "%1.%2)" with the numbers of `counts`; formatOf(level) names each level's format. */
 export function markerText(text, level, counts, formatOf) {
   return String(text).replace(/%([1-9])/g, (m, d) => { const k = Number(d) - 1; return k <= level ? numberText(formatOf(k), counts[k] ?? 1) : ''; });
@@ -75,6 +83,31 @@ export function outlineCounter(levels) {
 const CSS_TYPES = { 'lower-latin': 'lower-alpha', 'upper-latin': 'upper-alpha' };
 const USUAL = new Set(['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman', 'hangul', 'decimal-leading-zero']);
 
+const SIGNS = { disc: '●', circle: '○', square: '■' };
+/**
+ * Lists of documents that have them in the text (LookX lists_in_text): the number or sign stands at the start
+ * of the paragraph's own first line (data-lead), with no room and no indents but those of the paragraph.
+ */
+export function leadLists(stack, body, on) {
+  stack.classList.toggle('lead-lists', Boolean(on));
+  const found = new Set();
+  for (const li of on ? body.querySelectorAll('ol > li, ul:not(.task-list) > li') : []) {
+    if (li.closest('.toc') || /none/.test(li.style.listStyle || li.style.listStyleType)) continue;
+    const list = li.parentElement;
+    const type = list.style.listStyleType;
+    let text = li.dataset.marker ?? '';
+    if (!text && list.tagName === 'OL') {
+      let n = list.start || 1;
+      for (const item of list.children) { if (item.hasAttribute('value')) n = item.value; if (item === li) break; if (item.tagName === 'LI') n += 1; }
+      text = `${numberText(CSS_TYPES[type] ?? (type || 'decimal'), n)}.`;
+    } else if (!text) text = SIGNS[type] ?? (/^["'](.*)["']$/.exec(type)?.[1].trim() || SIGNS.disc);
+    const block = li.firstElementChild?.matches('p, h1, h2, h3, h4, h5, h6') ? li.firstElementChild : li;
+    found.add(block);
+    if (block.dataset.lead !== text) block.dataset.lead = text;
+  }
+  for (const el of body.querySelectorAll('[data-lead]')) if (!found.has(el)) el.removeAttribute('data-lead');
+}
+
 /** Gives the headings and the list items of `body` the numbers they show (attributes the style sheet reads). */
 export function numberAll(body, levels = []) {
   const next = levels.length ? outlineCounter(levels) : null;
@@ -82,6 +115,16 @@ export function numberAll(body, levels = []) {
   for (const h of body.querySelectorAll('h1, h2, h3, h4, h5, h6')) {
     if (h.closest('.toc')) continue;
     set(h, 'data-hnum', next && h.textContent.trim() ? next(Number(h.tagName[1]) - 1) : '');
+  }
+  // Bullets that are pictures: as high as the letters beside them.
+  for (const ul of body.querySelectorAll('ul[data-lf^="bullet:data:image/"]')) {
+    const first = ul.querySelector('li');
+    const at = first && document.createTreeWalker(first, NodeFilter.SHOW_TEXT).nextNode()?.parentElement;
+    const px = parseFloat(getComputedStyle(at || first || ul).fontSize) || 13.33;
+    if (Number(ul.dataset.side) === px) continue;
+    ul.dataset.side = String(px);
+    ul.style.listStyleType = 'disc';
+    ul.style.listStyleImage = bulletImage(bulletPicture(ul.dataset.lf), px);
   }
   // Lists: only the ones whose numbers the browser cannot write itself.
   for (const ol of body.querySelectorAll('ol')) {

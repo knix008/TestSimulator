@@ -97,6 +97,8 @@ pub struct ParaPr {
     /// Breaks at the line end: None between any two Korean letters, Some(false) between words only,
     /// Some(true) between any letters, Latin ones too.
     pub letters: Option<bool>,
+    /// Latin words anywhere though Korean ones stay whole.
+    pub latin_anywhere: bool,
     /// 0 base line, 1 top, 2 middle, 3 bottom.
     pub valign: u8,
     pub no_line_numbers: bool,
@@ -158,6 +160,8 @@ pub struct Picture {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct ListDef {
     pub levels: [Option<(String, u32)>; 7],
+    /// The letters of their numbers: a character shape of its own for each level.
+    pub chars: [Option<usize>; 7],
 }
 
 impl ListDef {
@@ -280,6 +284,10 @@ fn own_look(doc: &Document, spec: &StyleSpec) -> StyleSpec {
     }
 }
 
+/// How far each level of a list stands in (editor.css), and the room for its numbers (pt).
+const LIST_STEP: f32 = 24.0;
+const LIST_HANG: f32 = 15.0;
+
 /// Whether a style indents both sides (quotes).
 fn style_indent(id: &str) -> f32 {
     if id == "quote" || id == "intense" {
@@ -299,6 +307,7 @@ fn align_name(align: &str) -> &'static str {
         "right" => "right",
         "justify" => "justify",
         "distribute" => "distribute",
+        "divide" => "divide",
         _ => "left",
     }
 }
@@ -316,6 +325,8 @@ pub struct Plan {
     /// Numberings (their ids go on after the headings') and the formats of bullets.
     pub numberings: Vec<ListDef>,
     pub bullets: Vec<String>,
+    /// The pictures of the bullets that have one (a BinData id; 0: none).
+    pub bullet_pictures: Vec<usize>,
     counts: crate::hwplook::Counts,
     /// The numbers of the headings (empty: none).
     pub outline: Vec<crate::pagex::NumLevel>,
@@ -325,6 +336,8 @@ pub struct Plan {
     style_fonts: Vec<String>,
     /// Spaces as wide as the fonts have them (LookX::half_spaces: not).
     pub font_space: bool,
+    /// Numbers of lists stand before the text of their paragraphs (LookX::lists_in_text: in it).
+    hang_lists: bool,
     /// The exact line height of manuscript paper.
     exact_line: Option<f32>,
 }
@@ -343,10 +356,12 @@ impl Plan {
             counts: Default::default(),
             numberings: Vec::new(),
             bullets: Vec::new(),
+            bullet_pictures: Vec::new(),
             outline: doc.look.x.outline.iter().take(7).cloned().collect(),
             pictures: Vec::new(),
             text_width,
             font_space: !doc.look.x.half_spaces,
+            hang_lists: !doc.look.x.lists_in_text,
             style_fonts: Vec::new(),
             exact_line: crate::pagestyle::exact_line(&doc.page),
         };
@@ -392,7 +407,7 @@ impl Plan {
                 next: para_unit(look.space_after.unwrap_or(0.0)),
                 line: if look.line_rule == "em" { letters_percent(look.line_height.unwrap_or(1.6)) } else { line_percent(look.line_height.unwrap_or(1.15), &look.font) },
                 // (The headings of these formats say it themselves.)
-                keep_with_next: plan.font_space && id.starts_with('h') && id.len() == 2,
+                keep_with_next: id.starts_with('h') && id.len() == 2,
                 fixed: false,
                 keep_lines: false,
                 head: id.strip_prefix('h').and_then(|n| n.parse::<u8>().ok()).map_or(Head::None, |n| Head::Outline(n - 1)),
@@ -403,6 +418,7 @@ impl Plan {
                 between: false,
                 widows: true,
                 letters: None,
+                latin_anywhere: false,
                 valign: 0,
                 no_line_numbers: false,
                 tight: 0,
@@ -580,6 +596,9 @@ impl Plan {
         if !list.ordered {
             let format = list.checked.map_or_else(|| list.format.clone(), |done| format!("bullet:{}", CHECKS[usize::from(done)]));
             let at = self.bullets.iter().position(|f| *f == format).unwrap_or_else(|| {
+                let picture = crate::pagex::bullet_picture(&format).and_then(|src| self.picture(&Image { src: src.into(), ..Default::default() })).map_or(0, |p| p.0);
+                // (One byte holds the number of the picture.)
+                self.bullet_pictures.push(if picture < 256 { picture } else { 0 });
                 self.bullets.push(format);
                 self.bullets.len() - 1
             });
@@ -655,11 +674,20 @@ impl Plan {
             pr.line = para_unit(v);
             pr.fixed = true;
         }
-        pr.keep_with_next |= p.keep_with_next;
+        pr.keep_with_next = !p.x.loose && (p.keep_with_next || p.heading_level().is_some());
         pr.keep_lines |= p.keep_lines;
         if let Head::Number(_, level) | Head::Bullet(_, level) = head {
-            if p.indent_left == 0.0 {
-                pr.left = para_unit(20.0 * f32::from(level));
+            // (The room a list has here for its numbers: their paragraphs hang by as much.)
+            if self.hang_lists {
+                pr.left = para_unit(p.indent_left + LIST_STEP * f32::from(level + 1) - LIST_HANG);
+                pr.indent = para_unit(-LIST_HANG);
+            }
+            if let (&Head::Number(id, level), Some((size, bold, color))) = (&head, crate::fmtx::number_parts(&p.x.number)) {
+                let k = usize::from(level).min(6);
+                if id >= 2 && self.numberings.get(id - 2).is_some_and(|d| d.chars[k].is_none()) {
+                    let chars = self.chars(&Marks { size, bold, color: color.into(), ..Default::default() }, &p.style);
+                    self.numberings[id - 2].chars[k] = Some(chars);
+                }
             }
             pr.head = head;
         } else if p.x.outline > 0 {
@@ -680,6 +708,7 @@ impl Plan {
             pr.pad = unit(if p.x.padding > 0.0 { p.x.padding } else { 4.0 }) as i32;
         }
         pr.widows = !p.x.widows;
+        pr.latin_anywhere = p.x.latin_anywhere;
         pr.letters = match p.x.breaks.as_str() {
             "word" => Some(false),
             "letter" => Some(true),
@@ -730,7 +759,7 @@ impl Plan {
 
 /// Lines by the letter size → percent.
 pub fn letters_percent(multiple: f32) -> i32 {
-    ((multiple * 100.0).round() as i32).clamp(1, 5000)
+    if multiple <= crate::linefit::NONE { 0 } else { ((multiple * 100.0).round() as i32).clamp(1, 5000) }
 }
 
 /// The model's line spacing (a multiple of a single line in the font) → HWP's percent of the size.
@@ -751,6 +780,9 @@ pub fn column_widths(table: &Table, columns: usize, text_width: i64) -> Vec<i64>
 
 /// Bullet character of a bullet list format.
 pub fn bullet_char(format: &str) -> char {
+    if crate::pagex::bullet_picture(format).is_some() {
+        return '●';
+    }
     if let ("bullet", Some(text)) = crate::pagex::list_parts(format) {
         return text.chars().next().unwrap_or('●');
     }
@@ -812,7 +844,14 @@ pub fn section_bands<'d>(doc: &'d Document, page: &'d PageSetup, first: bool) ->
             let blocks = if first { Some(blocks).filter(|b| !b.is_empty()) } else { own.and_then(|o| o.get(name)).or_else(|| Some(before(name, blocks)).filter(|b| changed && numbered(b))) }?;
             Some((footer, apply, blocks.as_slice()))
         })
-        .collect()
+        .fold(Vec::new(), |mut out, one: (bool, u32, &'d [Block])| {
+            // (Alike on odd and even pages: one control for all.)
+            match out.last_mut() {
+                Some(last) if last.0 == one.0 && last.1 == 2 && one.1 == 1 && last.2 == one.2 => last.1 = 0,
+                _ => out.push(one),
+            }
+            out
+        })
 }
 
 /// What `newnum:page:7` and `hide:header,footer` ask for: the new number (of what: the binary format's

@@ -19,7 +19,7 @@
 #start-page { display: flex; z-index: 1; }
 
 /* The 3D change (ui/transition.js): both layers stay on screen, the stage gives them depth. */
-#workspace.transition-stage { perspective: var(--transition-perspective, 1600px); perspective-origin: 50% 45%; background: var(--bg); }
+#workspace.transition-stage { perspective: 1600px; perspective-origin: 50% 45%; background: var(--bg); }
 #workspace.transition-stage > .transition-layer { display: grid; backface-visibility: hidden; transform-style: preserve-3d; will-change: transform, opacity; box-shadow: 0 18px 60px var(--shadow); }
 #workspace.transition-stage > #start-page.transition-layer { display: flex; }
 #workspace.transition-stage > .transition-layer.leaving { z-index: 2; }
@@ -221,7 +221,9 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
    size set their own, and a paragraph whose text all has sizes of its own (--text-size, format.js) is no taller than the smallest of them. */
 @property --text-size { syntax: '*'; inherits: false; }
 :is(.doc-body, .doc-notes, .sheet-part) span[style*="font-size"]:not([style*="--run-line"]) { line-height: var(--em, inherit); }
-:is(.doc-body, .doc-notes, .sheet-part) [style*="--text-size"] { font-size: var(--text-size); }
+/* Runs the paragraph's own line is tall enough for (editor/runlines.js). */
+:is(.doc-body, .doc-notes, .sheet-part) [data-even][data-even] { line-height: 0; }
+:is(.doc-body, .doc-notes, .sheet-part) [style*="--text-size"] { font-size: var(--text-size) !important; }
 /* Spaces that may get narrower (--sp: by how much, editor/linespaces.js), and paragraphs that stay on one line. */
 :is(.doc-body, .doc-notes) [data-tight] { word-spacing: calc(var(--sp, 0) * -0.28em); }
 :is(.doc-body, .doc-notes) :is([data-px~="oneline"], [data-cx*='"squeeze":true'] > :is(p, h1, h2, h3, h4, h5, h6)) { white-space: nowrap; }
@@ -309,7 +311,7 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 :is(.doc-body, .doc-notes, .sheet-part) table[data-caption^="right"] > caption { right: auto; left: calc(100% + var(--cg, 0pt)); }
 :is(.doc-body, .doc-notes, .sheet-part) table[data-caption$=" middle"] > caption { top: 50%; transform: translateY(-50%); }
 :is(.doc-body, .doc-notes, .sheet-part) table[data-caption$=" bottom"] > caption { top: auto; bottom: 0; }
-.doc-body table[style*="--cm"] > * > tr > *, .sheet-part table[style*="--cm"] > * > tr > * { padding: var(--cm); }
+.doc-body table[style*="--cm"] > * > tr > :is(td, th), .sheet-part table[style*="--cm"] > * > tr > :is(td, th) { padding: var(--cm); }
 .doc-body td > p:last-child, .doc-body th > p:last-child { margin-bottom: 0; }
 /* (The table styles' rules come from editor/tablestyles.js.) */
 .doc-body td.cell-selected, .doc-body th.cell-selected { box-shadow: inset 0 0 0 9999px color-mix(in srgb, var(--accent) 22%, transparent); }
@@ -363,6 +365,10 @@ html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { use
 /* A shape drawn as an SVG of its own (editor/drawnlook.js): its text in a box beside the drawing, a group's objects in it. */
 .doc-body .shape.drawn, .doc-notes .shape.drawn, .sheet-part .shape.drawn { display: inline-block !important; height: auto; border-width: 0 !important; padding: 0; overflow: visible; background: none; text-align: left; cursor: pointer; text-indent: 0; line-height: var(--font-line, 1.2); font-size: inherit; }
 .doc-body .shape.drawn, .doc-notes .shape.drawn, .sheet-part .shape.drawn { position: relative; }
+.film-stage { display: flex; justify-content: center; align-items: center; min-height: 180px; background: #000; border-radius: 6px; overflow: hidden; }
+.film-stage video { max-width: 100%; max-height: 62vh; }
+.film-stage .film-cannot { color: #fff; margin: 24px; text-align: center; }
+[data-away]:not(.object-selected) { visibility: hidden !important; }
 .shape.drawn > .bx { cursor: text; outline: none; }
 .shape.drawn:not([data-shape="textbox"]) > .bx > .bt:not(:focus) { cursor: move; }
 .shape.drawn > .bx > *, .bx > .bt > * { flex: none; margin-top: 0; }
@@ -371,7 +377,11 @@ html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { use
 /* A caption beside its object: the object at the other side of their frame. */
 .shape.drawn > .bx.beside > :not(.caption, .bt), .bx.beside > .bt > :not(.caption) { position: absolute; top: 0; left: var(--at, 0); margin: 0; }
 .doc-body sup.fn-ref a { color: inherit; text-decoration: none; }
+/* Distributed: every letter apart, the last line too; shared out (나눔): only the words. */
+:is(.doc-body, .doc-notes, .sheet-part) [style*="text-align-last: justify"], :is(.doc-body, .doc-notes, .sheet-part) [style*="text-align-last:justify"] { text-justify: inter-character; }
 .doc-body sup.fn-ref { cursor: pointer; font-size: 0.7em; vertical-align: super; line-height: 0; }
+/* A mark in raised text is raised once. */
+.doc-body sup sup.fn-ref, .doc-body sup.fn-ref sup { font-size: 1em; vertical-align: baseline; }
 .doc-notes-wrap { margin-top: max(18pt, var(--notes-above, 0pt)); }
 .notes-rule { width: var(--notes-rule-width, 33%); border-top: var(--notes-rule, 1px solid #8c8c8c); margin-bottom: var(--notes-below, 6pt); height: 0; }
 .doc-notes { font-size: 9pt; }
@@ -404,7 +414,7 @@ del[data-author] { color: #c62828; text-decoration: line-through; }
 
 /* letters, paragraphs and numbers beyond the browser's own (crates/docscore/src/fmtx.rs CSS) */
 .page-stack [style*="--cb"] { border: var(--cb); padding: 0 1pt; }
-.page-stack span[data-cw]:not([data-cw=""]) { display: inline-block; transform-origin: 0 50%; text-indent: 0; }
+.page-stack span[data-cw]:not([data-cw=""]) { display: inline-block; line-height: 0; transform-origin: 0 50%; text-indent: 0; }
 .page-stack [dir="rtl"] span[data-cw] { transform-origin: 100% 50%; }
 /* Lines every 5 mm on the pages, darker every 25 (on the screen alone). */
 #app.page-grid .page-stack .sheet::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(60 110 200 / .28) 1px, transparent 1px) 0 0 / 25mm 25mm, linear-gradient(rgb(60 110 200 / .28) 1px, transparent 1px) 0 0 / 25mm 25mm, linear-gradient(90deg, rgb(60 110 200 / .12) 1px, transparent 1px) 0 0 / 5mm 5mm, linear-gradient(rgb(60 110 200 / .12) 1px, transparent 1px) 0 0 / 5mm 5mm; }
@@ -416,11 +426,16 @@ del[data-author] { color: #c62828; text-decoration: line-through; }
 .page-stack [data-hidden] { display: none; }
 #app.show-marks .page-stack [data-hidden] { display: inline; text-decoration: underline dotted #9aa0a6; }
 .page-stack li[data-marker]::marker { content: attr(data-marker) "  "; }
+/* Lists whose numbers stand in the text (editor/numbers.js leadLists). */
+.page-stack.lead-lists :is(ul, ol):not(.task-list) { list-style: none !important; margin: 0; padding-left: 0; }
+.page-stack.lead-lists li > [data-lead] { display: list-item; }
+.page-stack.lead-lists [data-lead] { list-style: decimal inside !important; }
+.page-stack.lead-lists [data-lead]::marker { content: attr(data-lead) " "; font-size: var(--nz, inherit); font-weight: var(--nb, inherit); color: var(--nc, inherit); }
 .page-stack :is(h1, h2, h3, h4, h5, h6)[data-hnum]::before { content: attr(data-hnum) " "; }
 .page-stack [data-ix] { max-width: none; }
 .page-stack table[style*="--cm"] > tbody > tr > :is(td, th) { padding: var(--cm); }
-.page-stack .field[data-field^="hide:"], .page-stack .field[data-field^="newnum:"] { display: none; }
-#app.show-marks .page-stack .field[data-field^="hide:"], #app.show-marks .page-stack .field[data-field^="newnum:"] { display: inline-block; padding: 0 3px; border: 1px solid #b9c0ca; border-radius: 3px; background: #f1f3f6; color: #5a6472; font: 10px/13px system-ui, sans-serif; }
+.page-stack .field[data-field^="hide:"], .page-stack .field[data-field^="newnum:"], .page-stack .field[data-field^="part:"] { display: none; }
+#app.show-marks .page-stack .field[data-field^="hide:"], #app.show-marks .page-stack .field[data-field^="newnum:"], #app.show-marks .page-stack .field[data-field^="part:"] { display: inline-block; padding: 0 3px; border: 1px solid #b9c0ca; border-radius: 3px; background: #f1f3f6; color: #5a6472; font: 10px/13px system-ui, sans-serif; }
 
 /* the selected object: a frame with three handles */
 .object-selected { outline: 1.5px solid var(--accent); outline-offset: 1px; }
@@ -724,6 +739,12 @@ html.moving-object .object-bar { visibility: hidden; }
 /* Pictures placed behind or in front of the text sit by an offset from their paragraph (editor/placement.js). */
 .doc-body, .doc-notes { isolation: isolate; }
 .doc-body :is(p, li, h1, h2, h3, h4, h5, h6, td, th):has([data-wrap="behind"], [data-wrap="front"]) { position: relative; }
+/* A paragraph with nothing but such pictures still has its line. */
+.page-stack :is(.doc-body, .doc-notes) :is(p, h1, h2, h3, h4, h5, h6):not(:has(br)):has([data-wrap="behind"], [data-wrap="front"], [data-wrap="square"], .field:is([data-field^="hide:"], [data-field^="newnum:"], [data-field^="part:"]))::after { content: '\200b'; }
+/* Lines lower than their letters, in cells: the letters begin where the line does and hang out below it (styles.js: those of styles). */
+.page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:"]:not(#_, [style*="--em:0."]) { top: auto; }
+.page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:0."] { position: relative; top: calc((1 - var(--em)) * 0.5em); }
+.page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:0.01;"] { height: 0; }
 /* Over a picture, a shape or an equation the pointer is a move arrow (it can be dragged); in a text
    box an I-beam, but a move arrow on its border. */
 .doc-body :is(img, .shape:not([data-shape="textbox"]), .math), .doc-notes img, .doc-body .shape[data-shape="textbox"].grab-edge { cursor: move; }

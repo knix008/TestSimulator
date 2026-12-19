@@ -34,7 +34,7 @@ impl WordHost {
     }
 
     /// The unit a place is in.
-    fn unit_at(&mut self, id: &StoryId, at: usize, unit: i64) -> Run<(usize, usize)> {
+    pub(super) fn unit_at(&mut self, id: &StoryId, at: usize, unit: i64) -> Run<(usize, usize)> {
         let ix = self.ix(id);
         let at = at.min(ix.len() - 1);
         let l = ix.leaves[ix.leaf(at)].clone();
@@ -44,6 +44,7 @@ impl WordHost {
             2 => inside(textrange::words(&ix.text[l.start..l.end()])),
             3 => inside(textrange::sentences(&ix.text[l.start..l.end()])),
             4 => (l.start, l.end()),
+            5 if *id == StoryId::Main && self.layout.as_ref().is_some_and(|l| !l.lines.is_empty()) => self.line_at(at).unwrap_or((l.start, l.end())),
             5 => {
                 let a = ix.text[l.start..at].iter().rposition(|c| *c == '\u{b}').map_or(l.start, |i| l.start + i + 1);
                 let b = ix.text[at..l.end()].iter().position(|c| *c == '\u{b}').map_or(l.end(), |i| at + i + 1);
@@ -122,6 +123,9 @@ impl WordHost {
         if *id != StoryId::Main {
             return 1;
         }
+        if let Some(p) = self.page_at(at) {
+            return p;
+        }
         let ix = self.ix(id);
         let block = ix.leaves[ix.leaf(at)].path[0] as usize;
         match self.pages.get(block).or(self.pages.last()) {
@@ -144,6 +148,7 @@ impl WordHost {
             "storylength" => long(self.ix(&id).len() as i64),
             "storytype" => long(match &id {
                 StoryId::Main => 1,
+                StoryId::Box(_) => 5,
                 StoryId::Foot(_) => 2,
                 StoryId::End(_) => 3,
                 StoryId::Header(k) => [7, 10, 6][(*k).clamp(1, 3) as usize - 1],
@@ -166,7 +171,7 @@ impl WordHost {
             "footnotes" | "endnotes" => self.maybe_item(Node::Notes(s.clone(), name == "endnotes"), a),
             "contentcontrols" => self.maybe_item(Node::Controls(s.clone()), a),
             "comments" => self.maybe_item(Node::Comments, a),
-            "revisions" => self.maybe_item(Node::Revisions, a),
+            "revisions" => self.maybe_item(Node::Revisions(s.clone()), a),
             "sections" => {
                 if a.is_empty() {
                     return give(Node::Sections);
@@ -283,7 +288,13 @@ impl WordHost {
                 self.after(s, sel);
                 nothing()
             }
-            "insertfile" => Err(RtError::blocked("InsertFile")),
+            "insertfile" => {
+                self.guard()?;
+                let path = a.need(0, "filename")?.to_text()?.to_string();
+                let part = a.text(1, "range")?.unwrap_or_default();
+                let at = if sel { self.selection.clone() } else { s.clone() };
+                self.ask(json!({ "kind": "bytes", "path": path }), Pending::File(at, sel, part))
+            }
             "insertcaption" => {
                 let label = match a.get(0, "label") {
                     Some(v) if v.is_numeric() => match v.to_i32()? { -2 => "Table", -3 => "Equation", _ => "Figure" }.to_string(),
@@ -485,8 +496,7 @@ impl WordHost {
             }
             "information" => self.information(s, a.need(0, "type")?.to_i32()?),
             "computestatistics" => {
-                let (blocks, _) = story::extract(self.blocks(&id), 0, from, to);
-                self.statistic(&blocks, a.need(0, "statistic")?.to_i32()?)
+                self.statistic_of(s, a.need(0, "statistic")?.to_i32()?)
             }
             "case" => long(UNDEFINED),
             "converttotable" => self.to_table(s, &a),
@@ -637,6 +647,27 @@ impl WordHost {
         }
     }
 
+    /// A number about a stretch: words, lines, pages…
+    pub(super) fn statistic_of(&mut self, s: &S, kind: i32) -> Run<Outcome> {
+        let (from, to) = s.at();
+        if matches!(kind, 1 | 2) && s.story == StoryId::Main {
+            let whole = from == 0 && to >= self.ix(&s.story).len();
+            if kind == 1 {
+                let n = match self.lines_between(from, to) {
+                    Some(n) => n,
+                    // Never laid out: paragraphs and manual line ends.
+                    None => self.ix(&s.story).text[from..to].iter().filter(|c| matches!(**c, '\r' | '\u{b}' | story::CELL)).count(),
+                };
+                return long(n as i64);
+            }
+            if !whole {
+                return long(self.page_of(&s.story, to.max(from + 1) - 1) - self.page_of(&s.story, from) + 1);
+            }
+        }
+        let (blocks, _) = story::extract(self.blocks(&s.story), 0, from, to);
+        self.statistic(&blocks, kind)
+    }
+
     pub(super) fn statistic(&mut self, blocks: &[Block], kind: i32) -> Run<Outcome> {
         let d = Document { blocks: blocks.to_vec(), ..Default::default() };
         let st = docscore::model::stats(&d);
@@ -660,7 +691,26 @@ impl WordHost {
             h.cell_of(&t, at).map(|(r, c)| (t, r, c))
         };
         match kind {
-            1 | 3 => long(self.page_of(&id, end)),
+            1 => {
+                let first = self.page_setup(0).start_number.max(1) as i64;
+                long(self.page_of(&id, end) + first - 1)
+            }
+            3 => long(self.page_of(&id, end)),
+            10 => match self.line_number(from).filter(|_| id == StoryId::Main) {
+                Some(n) => long(n),
+                None => long(-1),
+            },
+            19 => long(100),
+            20..=23 | 27 => long(0),
+            24 => boolean(self.track),
+            25 | 35 | 36 => boolean(match &id { StoryId::Foot(_) => kind != 36, StoryId::End(_) => kind != 35, _ => false }),
+            26 | 34 | 37 => boolean(false),
+            28 => boolean(matches!(id, StoryId::Header(_) | StoryId::Footer(_) | StoryId::Own(..))),
+            31 => {
+                let ix = self.ix(&id);
+                boolean(ix.leaves[ix.leaf(from)].kind == LeafKind::RowEnd)
+            }
+            38 => boolean(false),
             2 => long(self.section_of(end) as i64 + 1),
             4 => long(self.page_count.max(1) as i64),
             9 => {
@@ -698,7 +748,16 @@ impl WordHost {
             0 => self.section_starts(),
             1 => {
                 let (mut last, mut out) = (0, Vec::new());
-                for l in ix.leaves.iter() {
+                // Where they begin as laid out, else the paragraphs that begin on another page.
+                for p in self.line_starts().unwrap_or_default() {
+                    let n = self.page_of(&main, p);
+                    if n > last {
+                        out.push(p);
+                        last = n;
+                    }
+                }
+                let plain = last == 0;
+                for l in ix.leaves.iter().filter(|_| plain) {
                     let p = self.page_of(&main, l.start);
                     if p != last {
                         out.push(l.start);
@@ -708,7 +767,7 @@ impl WordHost {
                 out
             }
             2 => self.tables_in(&main, 0, ix.len()).into_iter().map(|t| t.0).collect(),
-            3 => (0..ix.paras.len()).map(|i| ix.para(i).start).collect(),
+            3 => self.line_starts().unwrap_or_else(|| (0..ix.paras.len()).map(|i| ix.para(i).start).collect()),
             4 | 5 => of(story::NOTE),
             7 => of(story::FIELD),
             8 => of(story::PICTURE),

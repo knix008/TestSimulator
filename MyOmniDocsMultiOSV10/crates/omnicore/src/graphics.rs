@@ -97,7 +97,7 @@ fn diagram_parts(data: &Value, w: f64, h: f64, rel_drawing: &str, salt: u32) -> 
     let theme = slidecore::themes::default_theme();
     let children = slidecore::diagram::layout(&diagram, 0.0, 0.0, w, h, &theme);
     let el = El { kind: "diagram".into(), w, h, diagram: Some(diagram), children, ..Default::default() };
-    let p = slidecore::pptx::parts::write_diagram(&el, &theme, rel_drawing, salt);
+    let p = slidecore::pptx::parts::write_diagram(&el, &theme, rel_drawing, salt, None);
     Some([p.data, p.layout, p.style, p.colors, p.drawing])
 }
 

@@ -17,21 +17,49 @@ fn rgb(c: [u8; 3]) -> String {
     color_hex(c.map(|v| f64::from(v) / 255.0))
 }
 
-fn para_json(s: &Scene, p: &Para, cell: Option<[f64; 2]>) -> Option<Value> {
+/// The usual extra space between the letters of these lines (one look, no word gaps), 0 without any.
+fn spacing(s: &Scene, letters: &[usize]) -> f64 {
+    let mut gaps: Vec<f64> = letters
+        .windows(2)
+        .filter_map(|w| {
+            let (a, b) = (&s.letters[w[0]], &s.letters[w[1]]);
+            let words = |t: &str| t.trim().is_empty();
+            (a.style == b.style && (a.y - b.y).abs() < 0.5 && b.x > a.x && !words(&a.text) && !words(&b.text)).then(|| b.x - a.x - a.w)
+        })
+        .collect();
+    if gaps.len() < 3 {
+        return 0.0;
+    }
+    gaps.sort_by(|a, b| a.total_cmp(b));
+    let (size, mid) = (s.letters[letters[0]].size, gaps[gaps.len() / 2]);
+    // Pairs set closer (kerning) differ from letter to letter; set spacing is the same nearly everywhere.
+    let same = gaps.iter().filter(|g| (*g - mid).abs() < size * 0.012).count();
+    if mid.abs() > size * 0.015 && mid < size && same * 10 >= gaps.len() * 7 { (mid * 100.0).round() / 100.0 } else { 0.0 }
+}
+
+fn para_json(s: &Scene, p: &Para, cell: bool) -> Option<Value> {
     let r = p.lines.iter().map(|l| l.r).reduce(|a, b| [a[0].min(b[0]), a[1].min(b[1]), a[2].max(b[2]), a[3].max(b[3])])?;
     let mut runs: Vec<(usize, i64, String)> = Vec::new();
+    let mut of: Vec<Vec<usize>> = Vec::new();
+    let wide = spacing(s, &p.lines.iter().flat_map(|l| l.l.iter().copied()).collect::<Vec<_>>());
     for (k, l) in p.lines.iter().enumerate() {
         for (j, &i) in l.l.iter().enumerate() {
             let g = &s.letters[i];
             let mut t = String::new();
-            if j > 0 && layout::space_between(s, l.l[j - 1], i) {
+            if j > 0 && layout::space_between(s, l.l[j - 1], i) && s.letters[i].x - s.letters[l.l[j - 1]].x - s.letters[l.l[j - 1]].w > wide + 0.12 * g.size {
                 t.push(' ');
             }
             t += &g.text;
             let size = (g.size * 2.0).round() as i64;
             match runs.last_mut().filter(|r| r.0 == g.style && r.1 == size || t.trim().is_empty()) {
                 Some(r) => r.2 += &t,
-                None => runs.push((g.style, size, t)),
+                None => {
+                    runs.push((g.style, size, t));
+                    of.push(Vec::new());
+                }
+            }
+            if let Some(o) = of.last_mut() {
+                o.push(i);
             }
         }
         if k + 1 < p.lines.len() {
@@ -47,7 +75,7 @@ fn para_json(s: &Scene, p: &Para, cell: Option<[f64; 2]>) -> Option<Value> {
         }
     }
     let pitch = if p.lines.len() > 1 { (p.lines[p.lines.len() - 1].y - p.lines[0].y) / (p.lines.len() - 1) as f64 } else { p.lines[0].size * 1.3 };
-    let col = cell.unwrap_or(p.col);
+    let col = p.col;
     let (left, right) = (p.lines.iter().map(|l| l.r[0] - col[0]).fold(f64::MAX, f64::min), p.lines.iter().map(|l| col[1] - l.r[2]).fold(f64::MAX, f64::min));
     let even = |f: &dyn Fn(&layout::Line) -> f64| {
         let v: Vec<f64> = p.lines.iter().map(f).collect();
@@ -75,9 +103,12 @@ fn para_json(s: &Scene, p: &Para, cell: Option<[f64; 2]>) -> Option<Value> {
         "pitch": r2(pitch),
         "align": align,
         "indent": r2(if indent.abs() < 1.0 { 0.0 } else { indent }),
-        "runs": runs.iter().map(|(st, size, t)| {
+        "col": col.map(r2),
+        "cell": cell,
+        "runs": runs.iter().zip(&of).map(|((st, size, t), letters)| {
             let y = &s.styles[*st];
-            json!({ "text": t, "font": y.font, "size": *size as f64 / 2.0, "bold": y.bold, "italic": y.italic, "color": rgb(y.color) })
+            let gap = if letters.len() > 3 { spacing(s, letters) } else { wide };
+            json!({ "text": t, "font": y.font, "size": *size as f64 / 2.0, "bold": y.bold, "italic": y.italic, "color": rgb(y.color), "spacing": gap })
         }).collect::<Vec<_>>(),
     }))
 }
@@ -91,14 +122,8 @@ pub fn read(page: &Page<'_>, m: &Model, id: u32) -> Vec<Value> {
     let mut out = Vec::new();
     for b in &blocks {
         match b {
-            Block::Para(p) => out.extend(para_json(&s, p, None)),
-            Block::Table(t) => {
-                for c in t.rows.iter().flatten() {
-                    for p in &c.paras {
-                        out.extend(para_json(&s, p, None));
-                    }
-                }
-            }
+            Block::Para(p) => out.extend(para_json(&s, p, false)),
+            Block::Table(t) => t.each_cell(&mut |c| out.extend(c.paras.iter().filter_map(|p| para_json(&s, p, true)))),
             Block::Figure(..) => {}
         }
     }
@@ -117,12 +142,14 @@ struct Run {
     size: f64,
     color: [f64; 3],
     underline: bool,
+    /// Extra space after each letter.
+    spacing: f64,
 }
 
 impl Run {
     /// Width of a letter at the run's size.
     fn width(&self, c: char) -> f64 {
-        match &self.face {
+        self.spacing + match &self.face {
             Some(f) => f.width(f.gid(c)) * self.size / 1000.0,
             None => crate::content::width(&crate::content::winansi(&c.to_string()), self.bold) * self.size / 1000.0,
         }
@@ -158,6 +185,7 @@ fn runs_of(v: &Value) -> Vec<Run> {
                 size: s(r, "size").as_f64().unwrap_or(11.0).clamp(1.0, 1000.0),
                 color: s(r, "color").as_str().and_then(parse_color).unwrap_or([0.0; 3]),
                 underline: s(r, "underline").as_bool().unwrap_or(false),
+                spacing: s(r, "spacing").as_f64().unwrap_or(0.0).clamp(-100.0, 100.0),
             })
         })
         .collect()
@@ -207,8 +235,10 @@ fn break_lines(runs: &[Run], width: f64, indent: f64) -> Vec<(Vec<Letter>, bool)
 }
 
 /// `setText { page, rect: [x, y, w, h?], runs: [{ text, font, size, bold, italic, underline, color }], align?, pitch?,
-/// indent?, baseline?, erase?: [[x, y, w, h]] }`: text broken to the width of `rect`; what stood in `erase`
-/// (a paragraph being edited) goes first.
+/// indent?, baseline?, erase?: [[x, y, w, h]], flow?: { last, col: [x0, x1] } }`: text broken to the width of `rect`; what stood in `erase`
+/// (a paragraph being edited) goes first. Each run may have `spacing` between its letters, in points. With
+/// `flow` what stands below in the same column goes along when the text gets taller or shorter: `last` is the
+/// baseline of its last line before.
 pub fn set(m: &mut Model, v: &Value) -> Result<(), String> {
     let pi = crate::edit::usize_arg(v, "page")?;
     let page = *m.pages.get(pi).ok_or("page out of range")?;
@@ -290,9 +320,12 @@ pub fn set(m: &mut Model, v: &Value) -> Result<(), String> {
             if heavy {
                 c += &format!("{} {} w 2 Tr ", rgb_op(run.color, true), n(run.size * 0.03));
             }
-            c += &format!("/{fname} {} Tf 1 0 {} 1 {} {} Tm {} Tj ", n(run.size), n(slant), n(x), n(vh - y), shaped.show());
+            c += &format!("/{fname} {} Tf 1 0 {} 1 {} {} Tm {}{} Tj ", n(run.size), n(slant), n(x), n(vh - y), if run.spacing == 0.0 { String::new() } else { format!("{} Tc ", n(run.spacing)) }, shaped.show());
             if heavy {
                 c += "0 Tr ";
+            }
+            if run.spacing != 0.0 {
+                c += "0 Tc ";
             }
             c += "ET\n";
             if run.underline {
@@ -303,7 +336,54 @@ pub fn set(m: &mut Model, v: &Value) -> Result<(), String> {
         }
     }
     c += "Q\n";
+    if let Some(f) = v.get("flow").filter(|f| f.is_object()) {
+        let col: Vec<f64> = f.get("col").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
+        if let (Some(last), [a, b]) = (f.get("last").and_then(|x| x.as_f64()), col.as_slice()) {
+            below(m, pi, last, y - last, [a.min(r[0]), b.max(r[0] + r[2])], y)?;
+        }
+    }
     overlay(m, page, &c);
+    Ok(())
+}
+
+/// Moves what stands below the line at `last` in the column `col` by `dy`; `now`: where the text ends now.
+/// It stops above what reaches into other columns, and above the foot of the page. The notes of the edit tell
+/// by how much the column is longer than its room.
+fn below(m: &mut Model, pi: usize, last: f64, dy: f64, col: [f64; 2], now: f64) -> Result<(), String> {
+    if dy.abs() < 0.3 {
+        return Ok(());
+    }
+    let pdf = crate::api::single_page(m, pi, |_, _| {})?;
+    let Some(p) = pdf.pages().first() else { return Ok(()) };
+    let s = layout::scan(p, false);
+    let ids: Vec<usize> = (0..s.letters.len()).collect();
+    let lines = layout::lines(&s, &ids, 1.1);
+    let mut things: Vec<([f64; 4], bool)> = lines.iter().map(|l| (l.r, true)).collect();
+    things.extend(s.pictures.iter().map(|p| p.0).chain(s.rules.iter().map(|r| r.r)).chain(s.shapes.iter().copied()).chain(s.fills.iter().map(|f| f.0)).map(|r| (r, false)));
+    // Only what begins below; the page's own colour and frames around the text stay.
+    things.retain(|t| t.0[1] > last - 1.0 && t.0[0] < col[1] - 1.0 && t.0[2] > col[0] + 1.0);
+    things.sort_by(|a, b| a.0[1].total_cmp(&b.0[1]));
+    let mut limit = f64::MAX;
+    if let Some(t) = things.iter().find(|t| t.0[0] < col[0] - 6.0 || t.0[2] > col[1] + 6.0) {
+        limit = t.0[1];
+    }
+    // The foot: a line or two near the edge, apart from the text.
+    let words: Vec<[f64; 4]> = things.iter().filter(|t| t.1 && t.0[1] < limit).map(|t| t.0).collect();
+    for (k, w) in words.iter().enumerate().rev().take(2) {
+        let above = if k > 0 { words[k - 1][3] } else { last };
+        if w[1] > s.h * 0.9 && w[1] - above > 1.6 * (w[3] - w[1]) {
+            limit = limit.min(w[1] - 1.0);
+            break;
+        }
+    }
+    let moving: Vec<[f64; 4]> = things.iter().map(|t| t.0).filter(|r| r[3] < limit).collect();
+    let end = moving.iter().map(|r| r[3]).fold(f64::MIN, f64::max).max(now - dy);
+    let room = if limit < f64::MAX { limit } else { s.h - 18.0_f64.min((s.h - end).max(0.0)) };
+    if !moving.is_empty() {
+        crate::shapes::shift(m, pi, [col[0] - 6.0, last + 0.5, col[1] + 6.0, limit.min(s.h)], dy)?;
+    }
+    crate::annot::shift(m, pi, [col[0] - 8.0, last - 1.0, col[1] + 8.0, limit.min(s.h)], dy);
+    m.notes.push(json!({ "op": "flow", "moved": moving.len(), "over": r2((end + dy - room).max(0.0)) }));
     Ok(())
 }
 
@@ -386,7 +466,7 @@ mod tests {
 
     #[test]
     fn lines_break_at_spaces_and_ideographs() {
-        let run = |t: &str| vec![Run { text: t.into(), face: None, bold: false, italic: false, size: 10.0, color: [0.0; 3], underline: false }];
+        let run = |t: &str| vec![Run { text: t.into(), face: None, bold: false, italic: false, size: 10.0, color: [0.0; 3], underline: false, spacing: 0.0 }];
         let text = |l: &[(Vec<Letter>, bool)]| l.iter().map(|x| x.0.iter().map(|c| c.0).collect::<String>()).collect::<Vec<_>>();
         let l = break_lines(&run("aaa bbb ccc\nd"), 40.0, 0.0);
         assert_eq!(text(&l), ["aaa bbb", "ccc", "d"]);

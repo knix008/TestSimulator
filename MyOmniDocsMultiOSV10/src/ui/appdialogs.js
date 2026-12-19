@@ -8,7 +8,8 @@ import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 import { DEFAULTS, UNITS, TOC_LEADERS, ANIMATION_INTERVALS, PAPERS, SAVE_FORMATS, TRANSITIONS, TRANSITION_EASES, TRANSITION_DEPTHS } from '../domain/settings.js';
 import { TRANSITION_ICONS, previewHtml, playPreview, speedButtonsHtml } from './transition.js';
-import { LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
+import { UI_ZOOMS } from '../uizoom.js';
+import { CONTRAST_THEMES, LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
 import { appInfo, desktop } from '../platform/native.js';
 import { runInWindow, useWindows } from './winbridge.js';
 import { intervalLabel } from './startpage.js';
@@ -41,6 +42,8 @@ function pane(tab, s) {
   switch (tab) {
     case 'general': return [
       row('globe', t('settings.language'), select('language', s.language, [['ko', '한국어'], ['en', 'English']])),
+      row('uiScale', t('settings.uiZoom'), select('uiZoom', s.uiZoom, UI_ZOOMS.map((z) => [z, `${z} %`])), t('settings.uiZoomTip')),
+      row('contrastSystem', t('settings.followContrast'), toggle('followContrast', s.followContrast), t('settings.followContrastTip')),
       row('statusBar', t('cmd.statusBar'), toggle('showStatusBar', s.showStatusBar)),
       row('navigator', t('cmd.leftPanel'), toggle('leftOpen', s.leftOpen)),
       row('inspector', t('cmd.rightPanel'), toggle('rightOpen', s.rightOpen)),
@@ -69,7 +72,7 @@ function pane(tab, s) {
       const group = (glyph, title, list) => `<h4>${icon(glyph)}<span>${escapeHtml(title)}</span></h4><div class="mini-themes" role="radiogroup" aria-label="${escapeHtml(title)}">${list.map((theme) => tile(theme.id, chip(theme), theme.name[L])).join('')}</div>`;
       return [
         `<div class="settings-themes">
-          <div class="mini-themes top">${tile('system', icon('sun'), themeName('system', L))}${tile('custom', icon('palette'), themeName('custom', L))}</div>
+          <div class="mini-themes top">${tile('system', icon('sun'), themeName('system', L))}${tile('custom', icon('palette'), themeName('custom', L))}${CONTRAST_THEMES.map((theme) => tile(theme.id, chip(theme), theme.name[L])).join('')}</div>
           ${group('moon', t('theme.darkGroup', { count: DARK_THEMES.length }), DARK_THEMES)}
           ${group('sun', t('theme.lightGroup', { count: LIGHT_THEMES.length }), LIGHT_THEMES)}
         </div>`,
@@ -119,6 +122,7 @@ function pane(tab, s) {
       row('odocxFile', t('settings.saveFormat'), select('saveFormat', s.saveFormat, SAVE_FORMATS.map((f) => [f, t(`format.${f}`)])), t('settings.saveFormatTip')),
       row('clock', t('settings.autosave'), select('autosaveMinutes', s.autosaveMinutes, [0, 1, 2, 5, 10, 15, 30].map((n) => [n, n ? t('settings.everyMinutes', { n }) : t('start.never')])), t('settings.autoSaveTip')),
       row('recent', t('settings.restoreSession'), toggle('restoreSession', s.restoreSession), t('settings.restoreSessionTip')),
+      ...(desktop ? [row('openInTab', t('settings.openIn'), select('openIn', s.openIn, [['window', t('settings.openIn.window')], ['tab', t('settings.openIn.tab')]]), t('settings.openInTip'))] : []),
       row('versionHistory', t('settings.keepVersions'), toggle('keepVersions', s.keepVersions), t('settings.keepVersionsTip')),
       row('clipHistory', t('settings.clipboardHistory'), toggle('clipboardHistory', s.clipboardHistory), t('settings.clipboardHistoryTip')),
       ...(desktop ? [] : [row('offlineApp', t('settings.offlineApp'), toggle('offlineApp', s.offlineApp), t('settings.offlineAppTip'))]),
@@ -155,7 +159,7 @@ function pane(tab, s) {
   }
 }
 
-const NUMERIC = new Set(['fontSize', 'docFontSize', 'autosaveMinutes', 'zoomPercent', 'transitionMs', 'startRecentCount', 'animationSpeed', 'startCardOpacity', 'animationInterval', ...EXTRA_NUMERIC]);
+const NUMERIC = new Set(['uiZoom', 'fontSize', 'docFontSize', 'autosaveMinutes', 'zoomPercent', 'transitionMs', 'startRecentCount', 'animationSpeed', 'startCardOpacity', 'animationInterval', ...EXTRA_NUMERIC]);
 
 /** Every row of the settings, for the command search: [{ tab, label }]. */
 export function settingRows(settings) {

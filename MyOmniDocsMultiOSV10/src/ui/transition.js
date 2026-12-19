@@ -133,7 +133,8 @@ export async function play(stage, leaving, coming, { kind = 'flip', duration = 6
   if (!pair || !stage || !leaving || !coming || typeof leaving.animate !== 'function') return move;
   running?.forEach((a) => a.finish());
   stage.classList.add('transition-stage', `transition-${move}`);
-  stage.style.setProperty('--transition-perspective', `${PERSPECTIVE[depth] ?? PERSPECTIVE.normal}px`);
+  // (As a property of its own: a variable would have every letter of the text take its style anew.)
+  stage.style.perspective = `${PERSPECTIVE[depth] ?? PERSPECTIVE.normal}px`;
   leaving.classList.add('transition-layer', 'leaving');
   coming.classList.add('transition-layer', 'coming');
   const options = { duration, easing: EASING[ease] ?? EASING.smooth, fill: 'both' };
@@ -145,7 +146,7 @@ export async function play(stage, leaving, coming, { kind = 'flip', duration = 6
     if (running === animations) running = null;
     for (const a of animations) a.cancel();
     stage.classList.remove('transition-stage', `transition-${move}`);
-    stage.style.removeProperty('--transition-perspective');
+    stage.style.perspective = '';
     leaving.classList.remove('transition-layer', 'leaving');
     coming.classList.remove('transition-layer', 'coming');
   }

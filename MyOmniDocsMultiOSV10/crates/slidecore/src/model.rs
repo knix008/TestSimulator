@@ -68,6 +68,9 @@ pub struct Pres {
     /// The author called it finished: the editor asks before changing it.
     #[serde(skip_serializing_if = "is_false")]
     pub finished: bool,
+    /// Names with values that macros and add-ins keep here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<[String; 2]>,
 }
 
 impl Default for Pres {
@@ -88,6 +91,7 @@ impl Default for Pres {
             notes_master: None,
             handout_master: None,
             finished: false,
+            tags: Vec::new(),
         }
     }
 }
@@ -801,11 +805,14 @@ pub struct Slide {
     /// The master's elements are not drawn on this slide.
     #[serde(skip_serializing_if = "is_false")]
     pub hide_master: bool,
+    /// Names with values that macros and add-ins keep here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<[String; 2]>,
 }
 
 impl Default for Slide {
     fn default() -> Self {
-        Slide { id: String::new(), layout: "blank".into(), background: None, elements: Vec::new(), notes: String::new(), notes_body: None, hidden: false, transition: None, name: String::new(), comments: Vec::new(), hide_master: false }
+        Slide { id: String::new(), layout: "blank".into(), background: None, elements: Vec::new(), notes: String::new(), notes_body: None, hidden: false, transition: None, name: String::new(), comments: Vec::new(), hide_master: false, tags: Vec::new() }
     }
 }
 
@@ -1047,6 +1054,9 @@ pub struct El {
     pub decorative: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub effects: Option<Effects>,
+    /// Names with values that macros and add-ins keep here.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<[String; 2]>,
 }
 
 impl Default for El {
@@ -1100,6 +1110,7 @@ impl Default for El {
             file: String::new(),
             decorative: false,
             effects: None,
+            tags: Vec::new(),
         }
     }
 }

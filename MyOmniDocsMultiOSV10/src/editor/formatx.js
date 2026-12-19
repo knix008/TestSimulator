@@ -2,6 +2,7 @@
 // wordformat.js: what the selection has (lettersOf, paragraphOf) and changing some of it
 // (setLetters, setParagraph). The markup is the core's (fmtx.rs: CharX::html, ParaX::html).
 import * as fmt from './format.js';
+import { bulletPicture } from './numbers.js';
 
 const BLOCK = /^(P|H[1-6]|LI|TD|TH|PRE|DIV|BLOCKQUOTE|CAPTION|FIGCAPTION|DT|DD|UL|OL)$/;
 const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
@@ -222,14 +223,14 @@ export function paragraphOf(root) {
   const line = sides.find((x) => x.style) ?? lineParts('');
   const pad = Number(block.dataset.pb ?? block.dataset.pad) || 0;
   return {
-    align: s.textAlignLast === 'justify' ? 'distribute' : fmt.currentAlign(root),
+    align: s.textAlignLast === 'justify' ? (s.textJustify === 'inter-word' ? 'divide' : 'distribute') : fmt.currentAlign(root),
     outline: /^H[1-6]$/.test(block.tagName) ? Number(block.tagName[1]) : Number(block.dataset.ol) || 0,
     heading: /^H[1-6]$/.test(block.tagName),
     left: px(block, 'marginLeft'), right: px(block, 'marginRight'), firstKind: first > 0 ? 'first' : first < 0 ? 'hanging' : '', firstBy: Math.abs(first),
     before: px(block, 'marginTop'), after: px(block, 'marginBottom'), contextual: flags.has('contextual'),
     rule, line: lineValue,
     valign: s.getPropertyValue('--ta').trim(), breaks: { 'keep-all': 'word', 'break-all': 'letter' }[s.wordBreak] ?? '',
-    widows: !flags.has('widows'), keepNext: s.breakAfter === 'avoid', keepLines: s.breakInside === 'avoid', pageBreakBefore: s.breakBefore === 'page', noLines: flags.has('nolines'), noHyphens: flags.has('nohyphens'), oneLine: flags.has('oneline'), tight: Number(block.dataset.tight) || 0,
+    widows: !flags.has('widows'), keepNext: fmt.keptWithNext(block), keepLines: s.breakInside === 'avoid', pageBreakBefore: s.breakBefore === 'page', noLines: flags.has('nolines'), noHyphens: flags.has('nohyphens'), oneLine: flags.has('oneline'), tight: Number(block.dataset.tight) || 0,
     rtl: cs.direction === 'rtl',
     shading: fmt.rgbToHex(s.backgroundColor), sides: sides.map((x) => Boolean(x.style)), borderStyle: line.style, borderWidth: line.width, borderColor: line.color, padding: pad,
   };
@@ -248,8 +249,9 @@ function sameLine(block, rule) {
 export function setParagraph(root, change, full) {
   const has = (...keys) => keys.some((k) => k in change);
   if (has('align')) {
-    fmt.setAlign(root, full.align === 'distribute' ? 'justify' : full.align);
-    if (full.align === 'distribute') for (const b of fmt.selectedBlocks(root)) b.style.textAlignLast = 'justify';
+    const ends = /^di/.test(full.align);
+    fmt.setAlign(root, ends ? 'justify' : full.align);
+    if (ends) for (const b of fmt.selectedBlocks(root)) { b.style.textAlignLast = 'justify'; if (full.align === 'divide') b.style.textJustify = 'inter-word'; }
   }
   if (has('left')) fmt.setIndent(root, 'left', full.left);
   if (has('right')) fmt.setIndent(root, 'right', full.right);
@@ -307,6 +309,9 @@ const CSS_LISTS = new Set(['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman
 
 export function setListFormat(list, format) {
   const [base, text] = format.includes(':') ? [format.slice(0, format.indexOf(':')), format.slice(format.indexOf(':') + 1)] : [format, ''];
+  list.style.listStyleImage = '';
+  delete list.dataset.side;
+  if (bulletPicture(format)) { list.dataset.lf = format; list.style.listStyleType = 'disc'; return; }
   if (!text && CSS_LISTS.has(base)) { delete list.dataset.lf; list.style.listStyleType = base; return; }
   list.dataset.lf = format;
   list.style.listStyleType = base === 'bullet' ? `"${text.replace(/["\\]/g, '')} "` : CSS_LISTS.has(base) ? base : 'decimal';

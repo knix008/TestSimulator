@@ -308,10 +308,10 @@ export function lengthOf(a, parts = 1) {
 
 /**
  * A slide's animations as steps. `count(el, anim)` says how many stages one has (its paragraphs, a chart's
- * parts). Returns { main: [step], clicks: Map(element id → [step]), marks: Map("id|bookmark" → [step]) };
+ * parts), `joined(el, anim, stage)` whether a stage comes with the one before it (a deeper paragraph). Returns { main: [step], clicks: Map(element id → [step]), marks: Map("id|bookmark" → [step]) };
  * a step is { auto, items: [{ el, a, stage, stages, begin }], length } with times in seconds.
  */
-export function planOf(slide, count = () => 1, parts = () => 1) {
+export function planOf(slide, count = () => 1, parts = () => 1, joined = () => false) {
   const all = [];
   for (const el of slide.elements ?? []) for (const a of el.anim ?? []) all.push({ el, a, n: all.length });
   all.sort((p, q) => (p.a.order ?? p.n) - (q.a.order ?? q.n) || p.n - q.n);
@@ -322,13 +322,13 @@ export function planOf(slide, count = () => 1, parts = () => 1) {
       if (trigger === 'click' || !steps.length) { steps.push({ auto: trigger !== 'click', items: [], length: 0 }); group = 0; }
       const step = steps[steps.length - 1];
       if (trigger === 'after') group = step.length;
-      const begin = group + (stage ? 0 : a.delay ?? 0);
+      const begin = group + (a.delay ?? 0);
       step.items.push({ el, a, stage, stages, begin });
       step.length = Math.max(step.length, begin + lengthOf(a, parts(el, a, stage)));
     };
     for (const { el, a } of list) {
       const n = Math.max(1, count(el, a));
-      for (let k = 0; k < n; k += 1) place(el, a, k === 0 || a.trigger !== 'after' ? a.trigger ?? 'click' : 'after', k, n);
+      for (let k = 0; k < n; k += 1) place(el, a, k && joined(el, a, k) ? 'with' : a.trigger ?? 'click', k, n);
     }
     return steps;
   };

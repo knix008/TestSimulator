@@ -6,7 +6,9 @@
 import { SlideEditor, walk, boundsOf, newId } from '../slide/slideeditor.js';
 import { elementHtml, fitText, plainText, prepareShapes, SLIDE_CSS } from '../slide/render.js';
 import { resolveRef, themeOf } from './misc.js';
+import { macroOf, pressed } from './objectmacros.js';
 import { t } from '../i18n.js';
+import { overturned } from './mirror.js';
 
 const PT = 0.75; // points a pixel
 /** A picture's data URL as a file. */
@@ -112,18 +114,19 @@ export class ShapeLayer extends SlideEditor {
     const e = this.owner;
     if (!e) return;
     const s = e.sheet;
-    const now = { sheet: e.sheetIndex, name: s.name, images: s.images, shapes: s.shapes, theme: e.book.sheets[0]?.bookMisc?.theme };
+    const now = { sheet: e.sheetIndex, name: s.name, images: s.images, shapes: s.shapes, theme: e.book.sheets[0]?.bookMisc?.theme, rtl: e.rtl };
     const was = this.seen;
     const moved = now.sheet !== was.sheet;
     if (moved && (this.editing || this.ink || this.tool)) { if (this.editing) this.finishEditing(); this.setInk(false); this.setTool(null); }
-    const fresh = moved || now.images !== was.images || now.shapes !== was.shapes || now.theme !== was.theme;
+    const fresh = moved || now.images !== was.images || now.shapes !== was.shapes || now.theme !== was.theme || now.rtl !== was.rtl;
     if (fresh && (this.pending || this.editing || this.dragging) && !moved) { this.stale = true; return; }
     if (fresh || this.stale) {
       this.seen = now;
       this.stale = false;
       this.sheetIndex = now.sheet;
       this.pres.theme = slideThemeOf(e);
-      const list = elementsOf(s);
+      // Right to left: the places are counted from the right edge, below zero.
+      const list = elementsOf(s).map(now.rtl ? overturned : (el) => el);
       this.pres.slides[0].elements = list;
       this.base = new Map(list.map((el) => [el.id, JSON.stringify(el)]));
       const keep = this.selection.filter((id) => this.find(id));
@@ -142,7 +145,8 @@ export class ShapeLayer extends SlideEditor {
     const e = this.owner;
     const a = e.axes();
     const k = 1 / this.scale;
-    return { x: Math.max(0, a.mx * k), y: Math.max(0, a.my * k), w: Math.max(60, ((e.viewW ?? 800) - e.hw - a.fx - 20) * k), h: Math.max(60, ((e.viewH ?? 500) - e.hh - a.fy - 20) * k) };
+    const w = Math.max(60, ((e.viewW ?? 800) - e.hw - a.fx - 20) * k);
+    return { x: e.rtl ? -a.mx * k - w : Math.max(0, a.mx * k), y: Math.max(0, a.my * k), w, h: Math.max(60, ((e.viewH ?? 500) - e.hh - a.fy - 20) * k) };
   }
 
   layout() {
@@ -183,7 +187,8 @@ export class ShapeLayer extends SlideEditor {
     const list = this.slide.elements;
     const sheet = this.seen.sheet;
     // Nothing above or left of the sheet.
-    for (const el of list) { const dx = Math.max(0, -el.x); const dy = Math.max(0, -el.y); if ((dx || dy) && !el.rot) walk([el], (x) => { x.x += dx; x.y += dy; }); }
+    const { rtl } = this.seen;
+    for (const el of list) { const dx = rtl ? Math.min(0, -el.x - el.w) : Math.max(0, -el.x); const dy = Math.max(0, -el.y); if ((dx || dy) && !el.rot) walk([el], (x) => { x.x += dx; x.y += dy; }); }
     // The order: pictures first, then shapes, unless their `z` says otherwise.
     const natural = [...list].map((el, i) => [el, i]).sort(([a, i], [b, j]) => (a.z ?? 0) - (b.z ?? 0) || (a.type === 'image' ? 0 : 1) - (b.type === 'image' ? 0 : 1) || i - j);
     const known = [...this.base.keys()].filter((id) => list.some((el) => el.id === id));
@@ -200,7 +205,7 @@ export class ShapeLayer extends SlideEditor {
       const json = JSON.stringify(el);
       const was = this.base.get(el.id);
       if (was === json) continue;
-      if (el.type === 'image') ops.push({ op: 'image', sheet, id: el.id, image: imageOf(el) }); else set.push(JSON.parse(json));
+      if (el.type === 'image') ops.push({ op: 'image', sheet, id: el.id, image: imageOf(rtl ? overturned(el) : el) }); else set.push(rtl ? overturned(JSON.parse(json)) : JSON.parse(json));
     }
     if (set.length || remove.length) ops.unshift({ op: 'shapes', sheet, ...(set.length ? { set } : {}), ...(remove.length ? { remove } : {}) });
     return ops;
@@ -272,6 +277,9 @@ export class ShapeLayer extends SlideEditor {
       this.tool = tool;
       return;
     }
+    // A shape with a macro runs it.
+    const hit = !this.tool && !this.ink && !this.editing && this.hitElement(event);
+    if (hit && !this.selection.includes(hit.id) && pressed(e, event, hit)) return;
     super.onPointerDown(event);
   }
 
@@ -334,7 +342,7 @@ export class ShapeLayer extends SlideEditor {
     // Typing happens in the main pane: a shape over frozen rows or columns has to be in it.
     const a = this.owner.axes(); const s = this.scale;
     if (el && a.fy && (el.y + el.h) * s <= a.my) this.owner.scroller.scrollTop = 0;
-    if (el && a.fx && (el.x + el.w) * s <= a.mx) this.owner.scroller.scrollLeft = 0;
+    if (el && a.fx && (this.owner.rtl ? -el.x : el.x + el.w) * s <= a.mx) this.owner.scrollX = 0;
     super.startEditing(id, cell, point);
     if (this.editing) { this.owner.selectedObject = { kind: 'shape', id }; this.editing.box.querySelectorAll('.sp-para').length || this.editing.box.focus(); }
   }
@@ -349,7 +357,8 @@ export class ShapeLayer extends SlideEditor {
     for (const el of this.slide.elements) { if (exclude.has(el.id)) continue; xs.push(el.x, el.x + el.w / 2, el.x + el.w); ys.push(el.y, el.y + el.h / 2, el.y + el.h); }
     if (this.snapCells) {
       const g = this.owner.geo; const b = this.viewBox(); const s = this.scale;
-      for (let c = g.colAt(b.x * s); c <= g.colAt((b.x + b.w) * s) + 1; c += 1) xs.push(g.x(c) / s);
+      const { rtl } = this.owner; const from = rtl ? -b.x - b.w : b.x;
+      for (let c = g.colAt(from * s); c <= g.colAt((from + b.w) * s) + 1; c += 1) xs.push((rtl ? -g.x(c) : g.x(c)) / s);
       for (let r = g.rowAt(b.y * s); r <= g.rowAt((b.y + b.h) * s) + 1; r += 1) ys.push(g.y(r) / s);
     }
     return { xs, ys };
@@ -362,7 +371,7 @@ export class ShapeLayer extends SlideEditor {
   /** Where a paste goes: the top left corner of the active cell. */
   cellCorner() {
     const e = this.owner; const at = e.sel.active; const s = this.scale;
-    return { x: e.geo.x(at.c) / s, y: e.geo.y(at.r) / s };
+    return { x: (e.rtl ? -e.geo.x(at.c + 1) : e.geo.x(at.c)) / s, y: e.geo.y(at.r) / s };
   }
   async paste(data = {}) {
     if (this.editing) return false;
@@ -393,6 +402,7 @@ export class ShapeLayer extends SlideEditor {
 
   /** "#Sheet2!B3" and "Sheet2!B3" go to the cell; addresses open. */
   openLink(href) {
+    if (macroOf({ link: href })) { this.owner.ctx.runMacro?.(macroOf({ link: href })); return; }
     const place = String(href ?? '').replace(/^#/, '');
     if (!/^[a-z][a-z0-9+.-]*:/i.test(href ?? '') && resolveRef(this.owner, place)) this.owner.goTo(place);
     else this.owner.ctx.openLink(href);

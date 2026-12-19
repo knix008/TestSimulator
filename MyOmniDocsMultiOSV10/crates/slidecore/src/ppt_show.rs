@@ -110,7 +110,8 @@ pub fn read_slide_info(d: &[u8], out: &mut Slide) {
     out.hidden = flags & 0x4 != 0;
     let auto = flags & 0x400 != 0;
     let (kind, way) = match (d[9], d[8]) {
-        (0, 0) => ("none", ""),
+        // Effect 0 is a plain cut whatever its direction says, but for 1 (through black).
+        (0, w) if w != 1 => ("none", ""),
         (e, w) => TRANSITIONS.iter().find(|r| r.2 == e && r.3 == w).or_else(|| TRANSITIONS.iter().find(|r| r.2 == e)).map_or(("fade", ""), |r| (r.0, r.1)),
     };
     if kind == "none" && !auto {

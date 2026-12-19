@@ -20,6 +20,7 @@ const DEFAULT_FONT: &str = "Arial";
 const DEFAULT_SIZE: f64 = 11.0;
 pub(super) const XML_HEAD: &str = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\n";
 
+const CT_CHART_SHEET: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.chartsheet+xml";
 const CT_SHEET: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml";
 const CT_DRAWING: &str = "application/vnd.openxmlformats-officedocument.drawing+xml";
 const CT_CHART: &str = "application/vnd.openxmlformats-officedocument.drawingml.chart+xml";
@@ -710,6 +711,27 @@ fn error_ok(e: ErrKind) -> bool {
     !matches!(e, ErrKind::Circ)
 }
 
+/// A drawing whose one chart fills the sheet: it has a place on the page, not between cells.
+fn whole_page(drawing: &str) -> String {
+    let (Some(a), Some(b)) = (drawing.find("<xdr:from>"), drawing.rfind("</xdr:to>")) else { return drawing.to_string() };
+    format!("{}<xdr:pos x=\"0\" y=\"0\"/><xdr:ext cx=\"9144000\" cy=\"5905500\"/>{}", &drawing[..a], &drawing[b + "</xdr:to>".len()..]).replace("twoCellAnchor", "absoluteAnchor")
+}
+
+/// The part of a chart sheet; `drawing`: the relation of its drawing.
+fn chart_sheet_xml(sheet: &Sheet, active: bool, drawing: &str) -> String {
+    let mut x = format!("{XML_HEAD}<chartsheet xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_R}\">");
+    let code = sheet.misc.code_name.as_ref().map(|c| format!(" codeName=\"{}\"", xml_escape(c))).unwrap_or_default();
+    let color = sheet.color.as_ref().map(|c| format!("<tabColor rgb=\"{}\"/>", argb(c))).unwrap_or_default();
+    let zoom = (sheet.zoom * 100.0).round().clamp(10.0, 400.0);
+    let _ = write!(x, "<sheetPr{code}>{color}</sheetPr><sheetViews><sheetView{}{} workbookViewId=\"0\" zoomToFit=\"1\"/></sheetViews>", if active { " tabSelected=\"1\"" } else { "" }, if zoom == 100.0 { String::new() } else { format!(" zoomScale=\"{zoom}\"") });
+    if let Some(p) = &sheet.protection {
+        x.push_str(&features::chart_sheet_protection_xml(p));
+    }
+    x.push_str(&crate::pagefiles::xlsx_chart_page_xml(sheet));
+    let _ = write!(x, "<drawing r:id=\"{drawing}\"/></chartsheet>");
+    x
+}
+
 pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let mut pkg = Package { zip: ZipOut::new(), overrides: Vec::new(), defaults: BTreeMap::new() };
     let mut st = StyleTable::new();
@@ -747,8 +769,11 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     for (si, sheet) in wb.doc.sheets.iter().enumerate() {
         let sheet: &Sheet = sheet;
         let many = |n: &str| crate::links::many_cells(&wb.doc, si, n);
-        let path = format!("xl/worksheets/sheet{}.xml", si + 1);
-        let rid = wb_rels.add("worksheet", &format!("worksheets/sheet{}.xml", si + 1), false);
+        // A sheet that is one chart is a part of its own kind.
+        let chart_sheet = sheet.misc.view.chart && sheet.charts.len() == 1;
+        let (folder, part_kind) = if chart_sheet { ("chartsheets", "chartsheet") } else { ("worksheets", "worksheet") };
+        let path = format!("xl/{folder}/sheet{}.xml", si + 1);
+        let rid = wb_rels.add(part_kind, &format!("{folder}/sheet{}.xml", si + 1), false);
         let _ = write!(
             sheets_xml,
             "<sheet name=\"{}\" sheetId=\"{}\"{} r:id=\"{rid}\"/>",
@@ -842,7 +867,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         );
         // cols: runs of equal width / hidden state.
         let mut col_keys: Vec<u32> =
-            sheet.col_widths.keys().chain(sheet.hidden_cols.iter()).chain(sheet.col_levels.keys()).chain(sheet.collapsed_cols.iter()).copied().collect();
+            sheet.col_widths.keys().chain(sheet.hidden_cols.iter()).chain(sheet.col_levels.keys()).chain(sheet.collapsed_cols.iter()).chain(sheet.col_styles.keys()).copied().collect();
         col_keys.sort_unstable();
         col_keys.dedup();
         if !col_keys.is_empty() {
@@ -861,15 +886,17 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     && sheet.hidden_cols.contains(&col_keys[j + 1]) == hid
                     && sheet.col_levels.get(&col_keys[j + 1]).copied().unwrap_or(0) == level
                     && sheet.collapsed_cols.contains(&col_keys[j + 1]) == coll
+                    && sheet.col_styles.get(&col_keys[j + 1]) == sheet.col_styles.get(&c)
                 {
                     j += 1;
                 }
                 let _ = write!(
                     x,
-                    "<col min=\"{}\" max=\"{}\" width=\"{}\"{}{}{}{}/>",
+                    "<col min=\"{}\" max=\"{}\" width=\"{}\"{}{}{}{}{}/>",
                     c + 1,
                     col_keys[j] + 1,
                     width_chars(w),
+                    sheet.col_styles.get(&c).filter(|s| **s != 0).map_or(String::new(), |s| format!(" style=\"{s}\"")),
                     if sheet.col_widths.contains_key(&c) { " customWidth=\"1\"" } else { "" },
                     if hid { " hidden=\"1\"" } else { "" },
                     if level > 0 { format!(" outlineLevel=\"{level}\"") } else { String::new() },
@@ -885,6 +912,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         row_keys.extend(sheet.hidden_rows.iter());
         row_keys.extend(sheet.filtered_rows.iter());
         row_keys.extend(sheet.row_levels.keys());
+        row_keys.extend(sheet.row_styles.keys());
         row_keys.extend(sheet.collapsed_rows.iter());
         // Data tables: the first result cell carries the table.
         let tables: HashMap<(u32, u32), String> = sheet.data_tables.iter().filter_map(features::data_table_f).collect();
@@ -894,6 +922,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         x.push_str("<sheetData>");
         for r in row_keys {
             let _ = write!(x, "<row r=\"{}\"", r + 1);
+            if let Some(s) = sheet.row_styles.get(&r) {
+                let _ = write!(x, " s=\"{s}\" customFormat=\"1\"");
+            }
             if let Some(h) = sheet.row_heights.get(&r) {
                 let _ = write!(x, " ht=\"{}\" customHeight=\"1\"", px_to_pt(*h));
             }
@@ -1034,6 +1065,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         x.push_str(&crate::pagefiles::xlsx_page_xml(sheet));
         defined.push_str(&crate::pagefiles::xlsx_names(si, sheet));
         // Drawing: charts, slicers, pictures and shapes.
+        let mut chart_sheet_drawing = String::new();
         if super::drawing::any(sheet) || !sheet.charts.is_empty() || links_write::any(&slicers, si) {
             n_drawing += 1;
             let dpath = format!("xl/drawings/drawing{n_drawing}.xml");
@@ -1095,6 +1127,10 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 pkg.part(&path, Some(ct), &xml)?;
             }
             drels.1 = parts.rels;
+            if chart_sheet {
+                d = whole_page(&d);
+                chart_sheet_drawing = id;
+            }
             d.push_str("</xdr:wsDr>");
             pkg.part(&dpath, Some(CT_DRAWING), &d)?;
             if !drels.0.is_empty() || !drels.1.is_empty() {
@@ -1186,9 +1222,12 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             rels.add("pivotTable", &format!("../pivotTables/pivotTable{n}.xml"), false);
         }
         x.push_str("</worksheet>");
-        pkg.part(&path, Some(CT_SHEET), &x)?;
+        if chart_sheet {
+            x = chart_sheet_xml(sheet, si == active, &chart_sheet_drawing);
+        }
+        pkg.part(&path, Some(if chart_sheet { CT_CHART_SHEET } else { CT_SHEET }), &x)?;
         if !rels.0.is_empty() {
-            pkg.part(&format!("xl/worksheets/_rels/sheet{}.xml.rels", si + 1), None, &rels.xml())?;
+            pkg.part(&format!("xl/{folder}/_rels/sheet{}.xml.rels", si + 1), None, &rels.xml())?;
         }
     }
 

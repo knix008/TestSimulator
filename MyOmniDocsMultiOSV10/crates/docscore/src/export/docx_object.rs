@@ -201,7 +201,13 @@ impl Writer<'_> {
         if !text.ends_with("</w:p>") {
             text.push_str("<w:p/>");
         }
-        let words = if blocks.is_empty() { String::new() } else { format!("<wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx>") };
+        // (A linked box: the first of its chain has all of the text.)
+        let link = if shape.name.is_empty() { None } else { self.box_links.get(&shape.name).map(|l| (l.0, l.1)) };
+        let words = if let Some((chain, 0)) = link {
+            format!(r#"<wps:txbx id="{chain}"><w:txbxContent>{text}</w:txbxContent></wps:txbx>"#)
+        } else if let Some((chain, seq)) = link {
+            format!(r#"<wps:linkedTxbx id="{chain}" seq="{seq}"/>"#)
+        } else if blocks.is_empty() { String::new() } else { format!("<wps:txbx><w:txbxContent>{text}</w:txbxContent></wps:txbx>") };
         let pad = |i: usize, usual: f64| emu(obj.pad.get(i).copied().unwrap_or(usual));
         let anchor = match obj.valign.as_str() {
             "middle" => "ctr",
@@ -232,7 +238,13 @@ impl Writer<'_> {
 
     fn shape_own(&mut self, part: &mut Part, shape: &Shape) -> String {
         let place = &shape.place;
-        let more = format!(r#" kind="{}" fill="{}"{}"#, esc(&shape.kind), esc(&shape.fill), aside(&place.align, (place.x, place.y), &shape.fx));
+        let mut more = format!(r#" kind="{}" fill="{}"{}"#, esc(&shape.kind), esc(&shape.fill), aside(&place.align, (place.x, place.y), &shape.fx));
+        // (The objects in its text: a shape there may not hold any.)
+        if let Some(json) = crate::objkeep::text(&shape.blocks, &mut |url| self.media_name(url)) {
+            if let Some(file) = self.media_name(&util::data_url(json.as_bytes(), "text.json")) {
+                more.push_str(&format!(r#" r:blocks="{}""#, part.rel("image", &format!("media/{file}"), false)));
+            }
+        }
         self.own(part, &shape.fx, "", &more)
     }
 
@@ -379,7 +391,10 @@ pub fn unframed(blocks: &[Block]) -> Option<Vec<Block>> {
                 let (mut above, mut below) = (Vec::new(), Vec::new());
                 for one in &mut p.inlines {
                     let Inline::Shape(s) = &*one else { continue };
-                    if let Some((inner, words)) = Some(one.clone()).filter(|i| held(i)).and_then(|_| super::super::hwp_object::unwrap(s)) {
+                    if let Some((mut inner, words)) = Some(one.clone()).filter(|i| held(i)).and_then(|_| super::super::hwp_object::unwrap(s)) {
+                        if let Inline::Shape(i) = &mut inner {
+                            i.fx.more().framed = crate::objkeep::frame(s);
+                        }
                         let top = matches!(&inner, Inline::Shape(s) if s.fx.obj.as_ref().and_then(|o| o.cap.as_ref()).is_some_and(|c| c.side == "top"));
                         if top { above.extend(words) } else { below.extend(words) }
                         *one = inner;

@@ -15,7 +15,7 @@
 .settings-themes h4 { display: flex; align-items: center; gap: 6px; margin: 8px 0 4px; font-size: 0.82em; color: var(--muted); }
 .settings-themes h4 .icon { width: 13px; height: 13px; }
 .mini-themes { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 3px 4px; }
-.mini-themes.top { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 2px; }
+.mini-themes.top { grid-template-columns: repeat(4, minmax(0, 1fr)); margin-bottom: 2px; }
 .mini-theme { display: flex; align-items: center; gap: 6px; height: 24px; min-width: 0; padding: 0 7px; border: 1px solid var(--hairline, var(--border)); border-radius: 6px; background: var(--surface); color: var(--text); font-size: 0.84em; cursor: pointer; text-align: left; }
 .mini-theme > span:last-child { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .mini-theme .icon { width: 13px; height: 13px; flex: none; }

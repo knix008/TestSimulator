@@ -441,5 +441,202 @@ End Sub` });
       await idle();
       expect(!ex().vba.waiting(doc).keys.length, 'the key was not given back');
     }],
+    ['macros', 'sh.assignMacro', 'a shape, a chart and a check box run their macro when clicked; Ctrl+click selects; hidden ones are not shown', async () => {
+      const doc = await opened('sheet', { Module1: `Sub Build()
+    Dim c As ChartObject
+    Range("A1:B1").Value = Array("Q1", 3)
+    Range("A2:B2").Value = Array("Q2", 5)
+    ActiveSheet.Shapes.AddShape(msoShapeRectangle, 200, 20, 90, 40).Name = "Box"
+    ActiveSheet.Shapes.AddShape(msoShapeOval, 200, 80, 90, 40).Name = "Other"
+    Set c = ActiveSheet.ChartObjects.Add(320, 20, 200, 120)
+    c.Chart.SetSourceData Range("A1:B2")
+    c.OnAction = "Hello"
+End Sub
+Sub Hello()
+    Range("D1").Value = Range("D1").Value + 1
+End Sub
+Sub Hide()
+    ActiveSheet.Shapes("Other").Visible = msoFalse
+    ActiveSheet.ChartObjects(1).Visible = False
+End Sub` });
+      await allow();
+      const e = app().activeEditor('sheet');
+      expect((await run('Build')).ok, 'Build failed');
+      const box = e.sheet.shapes.find((s) => s.name === 'Box');
+      e.selectObject({ kind: 'shape', id: box.id });
+      exec('sh.assignMacro'); // (it ends with its dialog)
+      const dialog = await until(() => document.querySelector('.dialog-overlay [data-mf="macro"]'), 4000, 'the dialog');
+      expect([...document.querySelectorAll('#sheet-macro-names option')].some((o) => /Hello$/.test(o.value)), 'the macros are not offered');
+      dialog.value = 'Hello';
+      dialog.closest('.popup').querySelector('.primary').click();
+      await until(() => e.sheet.shapes.find((s) => s.name === 'Box').link === '#macro=Hello', 4000, 'the macro of the shape');
+      e.shapes.select([]);
+      const click = async (el, more = {}) => {
+        const r = el.getBoundingClientRect();
+        const at = { bubbles: true, cancelable: true, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2, pointerId: 1, ...more };
+        el.dispatchEvent(new PointerEvent('pointerdown', at));
+        el.dispatchEvent(new PointerEvent('pointerup', at));
+        await settle();
+      };
+      const shapeEl = () => document.querySelector(`.sheet-objects [data-el="${box.id}"], .sheet-objects [data-id="${box.id}"]`);
+      await until(shapeEl, 4000, 'the shape on the page');
+      await click(shapeEl());
+      await until(() => value(e, 0, 3) === 1, 4000, 'the macro of the shape to run');
+      await idle();
+      expect(!e.shapes.selection.length, 'the click selected the shape too');
+      await click(shapeEl(), { ctrlKey: true });
+      expect(value(e, 0, 3) === 1 && e.shapes.selection.length === 1, 'Ctrl+click did not only select');
+      e.shapes.select([]);
+      const chart = () => document.querySelector('.sheet-object.sheet-chart');
+      expect(chart().classList.contains('has-macro'), 'the chart does not say that it can be clicked');
+      await click(chart());
+      await until(() => value(e, 0, 3) === 2, 4000, 'the macro of the chart to run');
+      await idle();
+      expect((await run('Hide')).ok, 'Hide failed');
+      await until(() => !chart(), 4000, 'the hidden chart to go');
+      const other = e.sheet.shapes.find((s) => s.name === 'Other');
+      expect(other.invisible && !document.querySelector(`.sheet-objects [data-el="${other.id}"], .sheet-objects [data-id="${other.id}"]`), 'the hidden shape is drawn');
+      // In the file too.
+      const again = await ex().openBytes('again.xlsm', await ex().docBytes(doc, 'xlsm'));
+      const s = again.editor.sheet;
+      expect(s.shapes.find((x) => x.name === 'Box').link === '#macro=Hello' && s.charts[0].macro === 'Hello' && s.charts[0].invisible === true, () => JSON.stringify([s.shapes.map((x) => [x.name, x.link, x.invisible]), s.charts[0].macro, s.charts[0].invisible]));
+    }],
+    ['macros', 'macro.run', 'a document: lines and pages as they are shown, a chart, decorative text, merging to a new document', async () => {
+      const doc = await opened('word', { Module1: `Sub Go()
+    Dim i
+    For i = 1 To 60
+        Selection.TypeText "Line " & i
+        Selection.TypeParagraph
+    Next
+    ActiveDocument.Range(0, 0).InsertBefore String(30, "word ") & String(30, "more ")
+    ActiveDocument.Range(0, 0).InsertBefore "A long beginning " & String(200, "x") & " that takes more than one line of the page, as anyone can see. "
+    Dim lines
+    lines = ActiveDocument.Paragraphs(1).Range.ComputeStatistics(wdStatisticLines)
+    Selection.HomeKey wdStory
+    Selection.MoveDown wdLine, lines
+    Debug.Print lines > 1; Selection.Paragraphs(1).Range.Text;
+    Selection.EndKey wdStory
+    Debug.Print Selection.Information(wdActiveEndPageNumber) = ActiveDocument.ComputeStatistics(wdStatisticPages)
+    Debug.Print ActiveDocument.Paragraphs(1).Range.Information(5) & "/" & ActiveDocument.Paragraphs(1).Range.Information(6)
+    Selection.GoTo wdGoToPage, wdGoToAbsolute, 2
+    Debug.Print Selection.Information(wdFirstCharacterLineNumber); Selection.Information(wdActiveEndPageNumber)
+    ActiveDocument.Shapes.AddTextEffect 0, "Wow", "Arial", 36, False, False, 100, 100
+    ActiveDocument.InlineShapes.AddChart2 201, xlColumnClustered, ActiveDocument.Range(0, 0)
+    ActiveDocument.InlineShapes(1).Chart.HasTitle = True
+    ActiveDocument.InlineShapes(1).Chart.ChartTitle.Text = "Sales"
+End Sub
+Sub Merge()
+    Dim n: n = Documents.Count
+    With ActiveDocument.MailMerge
+        .OpenDataSource "C:\\work\\people.csv"
+        .Fields.Add ActiveDocument.Range(0, 0), "Name"
+        .Destination = wdSendToNewDocument
+        .Execute
+    End With
+    Debug.Print ActiveDocument.Name <> ThisDocument.Name; Documents.Count > n
+End Sub` });
+      await allow();
+      const r = await run('Go');
+      expect(r.ok, () => JSON.stringify(r));
+      expect(/^True.*Line 2/.test(r.output[0]), () => JSON.stringify(r.output));
+      expect(r.output[1] === 'True', () => JSON.stringify(r.output));
+      const p = doc.model.page;
+      const [x, y] = r.output[2].split('/').map(Number);
+      expect(Math.abs(x - (p.marginLeft / 25.4) * 72) < 3 && y >= (p.marginTop / 25.4) * 72 - 1 && y < (p.marginTop / 25.4) * 72 + 30, () => `${r.output[2]} with margins ${p.marginLeft}, ${p.marginTop}`);
+      expect(/^ 1\s+2 $/.test(r.output[3]), () => JSON.stringify(r.output));
+      const pictures = [...doc.view.body.querySelectorAll('img[data-graphic]')];
+      expect(pictures.length === 2 && pictures.every((i) => /^data:image.{300}/.test(i.src)), () => pictures.map((i) => `${i.dataset.graphic.slice(0, 60)} ${i.src.length}`).join());
+      expect(!doc.view.body.innerHTML.includes('_macro_'), 'bookmarks of the macro are left in the text');
+      const { disk } = await mod('/src/extras/vbadocs.js');
+      const was = { ...disk };
+      Object.assign(disk, { on: true, files: async (what, path) => ({ path, folder: false, size: 1, ms: 0 }), read: async () => btoa('Name,City\nAnn,Seoul\nBob,Busan\n') });
+      try {
+        const going = run('Merge');
+        const asked = await until(() => document.querySelector('.dialog-overlay .popup[data-dialog="confirm"]'), 5000, 'the question about the file');
+        asked.querySelector('[data-dialog-button="yes"]').click();
+        const m = await going;
+        expect(m.ok && /True.*True/.test(m.output[0]), () => JSON.stringify(m));
+        const text = app().state.docs.at(-1).view.body.textContent;
+        expect(text.includes('Ann') && text.includes('Bob'), () => text.slice(0, 200));
+      } finally { Object.assign(disk, was); }
+    }],
+    ['macros', 'macro.run', 'a chart is written as a picture file, cells and charts are copied as pictures, a picture comes from a path', async () => {
+      await opened('sheet', { Module1: `Sub Go()
+    Dim c As ChartObject
+    Range("A1:B1").Value = Array("Q1", 3)
+    Range("A2:B2").Value = Array("Q2", 5)
+    Set c = ActiveSheet.ChartObjects.Add(200, 20, 200, 120)
+    c.Chart.SetSourceData Range("A1:B2")
+    Debug.Print c.Chart.Export("C:\\work\\sales.png")
+    c.Chart.Export "C:\\work\\sales.gif", "GIF"
+    c.CopyPicture
+    ActiveSheet.Paste Range("A10")
+    Range("A1:B2").CopyPicture
+    ActiveSheet.Paste Range("A20")
+    ActiveSheet.Shapes.AddPicture("C:\\work\\sales.png", msoFalse, msoTrue, 10, 400, -1, -1).Name = "Back"
+    Debug.Print ActiveSheet.Pictures.Count; ActiveSheet.Shapes("Back").Width
+End Sub` });
+      await allow();
+      const native = await mod('/src/platform/native.js');
+      const { disk } = await mod('/src/extras/vbadocs.js');
+      const was = { ...disk };
+      const files = new Map();
+      Object.assign(disk, { on: true, files: async (what, path) => (what === 'stat' && files.has(path) ? { path, folder: false, size: 1, ms: 0 } : null), read: async (path) => files.get(path), write: async (path, data) => { files.set(path, data); } });
+      try {
+        const going = run('Go');
+        const asked = await until(() => document.querySelector('.dialog-overlay .popup[data-dialog="confirm"]'), 5000, 'the question about the folder');
+        expect(asked.textContent.includes('sales.png'), () => asked.textContent);
+        asked.querySelector('[data-dialog-button="extra"]').click();
+        const r = await going;
+        expect(r.ok && r.output[0] === 'True', () => JSON.stringify(r));
+        expect(/^ 3 /.test(r.output[1]), () => r.output[1]);
+        const head = (path) => native.fromBase64(files.get(path)).slice(0, 4).join();
+        expect(head('C:\\work\\sales.png') === '137,80,78,71' && head('C:\\work\\sales.gif') === '71,73,70,56', () => [...files.keys()].join());
+        const e = app().activeEditor('sheet');
+        expect(e.sheet.images.length === 3 && e.sheet.images.every((i) => /^data:image/.test(i.src)), () => JSON.stringify(e.sheet.images.map((i) => [i.w, i.h, String(i.src).slice(0, 40), Object.keys(i)])));
+      } finally { Object.assign(disk, was); }
+    }],
+    ['macros', 'macro.run', 'a presentation macro changes a layout, adds effects on a click, draws a diagram, exports slides and a film', async () => {
+      await opened('slide', { Module1: `Sub Go()
+    Dim p, s, a, b, q, d
+    Set p = ActivePresentation
+    With p.SlideMaster.CustomLayouts(2)
+        .Shapes(1).Left = 77
+        .Shapes.AddShape(msoShapeRectangle, 0, 0, p.PageSetup.SlideWidth, 12).Name = "Band"
+    End With
+    Set s = p.Slides.AddSlide(p.Slides.Count + 1, p.SlideMaster.CustomLayouts(2))
+    s.Shapes(1).TextFrame.TextRange.Text = "From the layout"
+    Set a = s.Shapes.AddShape(msoShapeOval, 100, 300, 80, 80)
+    Set b = s.Shapes.AddShape(msoShapeRectangle, 300, 300, 80, 80)
+    s.TimeLine.MainSequence.AddEffect a, msoAnimEffectFly
+    Set q = s.TimeLine.InteractiveSequences.Add
+    q.AddEffect(a, msoAnimEffectSpin, , msoAnimTriggerOnShapeClick).Timing.TriggerShape = b
+    b.ActionSettings(ppMouseOver).Action = ppActionFirstSlide
+    Set d = s.Shapes.AddSmartArt(Application.SmartArtLayouts(1), 400, 100, 300, 200)
+    Debug.Print d.HasSmartArt; s.Shapes(1).Left
+    s.Export "C:\\work\\one.png", "PNG", 320, 180
+    p.Slides(1).SlideShowTransition.AdvanceOnTime = True: p.Slides(1).SlideShowTransition.AdvanceTime = 1
+    p.CreateVideo "C:\\work\\show.mp4", True, 1, 120, 10
+End Sub` });
+      await allow();
+      const native = await mod('/src/platform/native.js');
+      const { disk } = await mod('/src/extras/vbadocs.js');
+      const was = { ...disk };
+      const files = new Map();
+      Object.assign(disk, { on: true, files: async (what, path) => (what === 'stat' && files.has(path) ? { path, folder: false, size: 1, ms: 0 } : null), read: async (path) => files.get(path), write: async (path, data) => { files.set(path, data); } });
+      try {
+        const going = run('Go');
+        (await until(() => document.querySelector('.dialog-overlay .popup[data-dialog="confirm"]'), 5000, 'the question about the folder')).querySelector('[data-dialog-button="extra"]').click();
+        const r = await going;
+        expect(r.ok && /^-1\s+77/.test(r.output[0]), () => JSON.stringify(r));
+        const e = app().activeEditor('slide');
+        const s = e.pres.slides.at(-1);
+        expect(e.pres.layouts.some((l) => l.elements.some((x) => x.name === 'Band')), 'the band is not on the layout');
+        expect(s.elements.reduce((n, x) => n + (x.anim?.length ?? 0), 0) === 2 && s.elements.some((x) => x.anim?.some((a) => a.onClick)) && s.elements.some((x) => x.hover) && s.elements.some((x) => x.diagram), () => JSON.stringify(s).slice(0, 900));
+        expect(native.fromBase64(files.get('C:\\work\\one.png')).slice(0, 4).join() === '137,80,78,71', () => [...files.keys()].join());
+        const film = [...files.keys()].find((k) => /show\.(mp4|webm)$/.test(k));
+        expect(film && native.fromBase64(files.get(film)).length > 1000, () => [...files.keys()].join());
+      } finally { Object.assign(disk, was); }
+    }],
   ];
 }

@@ -1,7 +1,9 @@
 //! Macros on a document, in the style of the well-known examples.
 
 use docscore::model::{Block, Document, Inline};
-use serde_json::Value as Json;
+use base64::engine::general_purpose::STANDARD as B64;
+use base64::Engine;
+use serde_json::{json, Value as Json};
 use std::collections::VecDeque;
 use std::rc::Rc;
 use vba::lang::compiler::{compile, Source};
@@ -430,4 +432,198 @@ fn lists_of_the_document() {
     "#,
     );
     assert_eq!(out, [" 3  2  2  3"]);
+}
+
+#[test]
+fn steps_back() {
+    let mut b = Bench::new(&["one", "two"]);
+    b.host.watch_undo = true;
+    let out = b.out(
+        "ActiveDocument.Paragraphs(1).Range.InsertBefore \"a \"\n\
+         ActiveDocument.Paragraphs(2).Range.Bold = True\n\
+         Debug.Print ActiveDocument.Undo(1), ActiveDocument.Paragraphs(2).Range.Bold, ActiveDocument.Paragraphs(1).Range.Text\n\
+         ActiveDocument.Undo\n\
+         Debug.Print ActiveDocument.Paragraphs(1).Range.Text\n\
+         ActiveDocument.Redo 2\n\
+         Debug.Print ActiveDocument.Paragraphs(1).Range.Text; ActiveDocument.Paragraphs(2).Range.Bold\n\
+         Application.UndoRecord.StartCustomRecord \"Both\"\n\
+         Selection.TypeText \"x\"\n\
+         Selection.TypeText \"y\"\n\
+         Application.UndoRecord.EndCustomRecord\n\
+         ActiveDocument.Undo 1",
+    );
+    assert_eq!(out[0].split_whitespace().collect::<Vec<_>>(), ["True", "0", "a", "one"]);
+    assert!(out.iter().any(|l| l == "one"), "{out:?}");
+    assert_eq!(lines(&b.host.document()), ["a one", "two"]);
+}
+
+#[test]
+fn revisions_one_by_one() {
+    let mut b = Bench::new(&["The quick fox", "jumps"]);
+    let out = b.out(
+        "ActiveDocument.TrackRevisions = True\n\
+         ActiveDocument.Range(4, 9).Text = \"slow\"\n\
+         ActiveDocument.Paragraphs(2).Range.InsertBefore \"still \"\n\
+         ActiveDocument.TrackRevisions = False\n\
+         Dim r\n\
+         For Each r In ActiveDocument.Revisions\n\
+         Debug.Print r.Type & \" \" & r.Author & \" \" & r.Range.Text\n\
+         Next\n\
+         Debug.Print ActiveDocument.Paragraphs(2).Range.Revisions.Count\n\
+         ActiveDocument.Paragraphs(2).Range.Revisions(1).Reject\n\
+         Debug.Print ActiveDocument.Revisions.Count\n\
+         Do While ActiveDocument.Revisions.Count > 0\n\
+         ActiveDocument.Revisions(1).Accept\n\
+         Loop",
+    );
+    let mut first: Vec<&str> = out[..3].iter().map(|s| s.as_str()).collect();
+    first.sort_unstable();
+    assert_eq!(first, ["1 Kim slow", "1 Kim still ", "2 Kim quick"]);
+    assert_eq!(out[3..].iter().map(|s| s.trim()).collect::<Vec<_>>(), ["1", "2"]);
+    assert_eq!(lines(&b.host.document()), ["The slow fox", "jumps"]);
+}
+
+#[test]
+fn variables_are_kept() {
+    let mut b = Bench::new(&["x"]);
+    let d = b.run("ActiveDocument.Variables.Add \"Client\", \"Lee\"\nActiveDocument.Variables(\"Count\").Value = 3\nActiveDocument.Variables(\"Count\").Value = ActiveDocument.Variables(\"Count\").Value + 1");
+    assert_eq!(d.meta.variables, [["Client".to_string(), "Lee".into()], ["Count".into(), "4".into()]]);
+    let d = b.run("ActiveDocument.Variables(\"Client\").Delete\nSelection.Fields.Add Selection.Range, 64, \"Count\"");
+    assert_eq!(d.meta.variables.len(), 1);
+    assert!(serde_json::to_string(&d).unwrap().contains("var:Count"), "{d:?}");
+}
+
+#[test]
+fn contents() {
+    let mut b = Bench::new(&["", "One", "text", "Two"]);
+    let d = b.run(
+        "ActiveDocument.Paragraphs(2).Style = \"Heading 1\"\n\
+         ActiveDocument.Paragraphs(4).Style = \"Heading 2\"\n\
+         ActiveDocument.TablesOfContents.Add ActiveDocument.Paragraphs(1).Range, True, 1, 3\n\
+         ActiveDocument.TablesOfContents(1).LowerHeadingLevel = 2\n\
+         ActiveDocument.TablesOfContents(1).Update\n\
+         Debug.Print ActiveDocument.TablesOfContents.Count; ActiveDocument.TablesOfContents(1).UpperHeadingLevel",
+    );
+    assert!(d.blocks.iter().any(|x| matches!(x, Block::Toc { levels: 2, .. })), "{:?}", d.blocks);
+    assert_eq!(b.output.split_whitespace().collect::<Vec<_>>(), ["1", "1"]);
+    let d = b.run("ActiveDocument.TablesOfContents(1).Delete");
+    assert!(!d.blocks.iter().any(|x| matches!(x, Block::Toc { .. })));
+}
+
+#[test]
+fn lines_and_pages_as_laid_out() {
+    let mut b = Bench::new(&["first words here", "second", "third"]);
+    b.host.live = true;
+    // The first paragraph takes two lines; the third begins page 2.
+    let layout = json!({ "pages": 2, "lines": [[0, 0, 1, 72.0], [0, 6, 1, 90.0], [1, 0, 1, 108.0], [2, 0, 2, 72.0]] });
+    b.answers.push_back(layout);
+    let out = b.out(
+        "Debug.Print ActiveDocument.ComputeStatistics(1) & \" \" & ActiveDocument.ComputeStatistics(2)\n\
+         Debug.Print ActiveDocument.Paragraphs(2).Range.Information(10) & \" \" & ActiveDocument.Paragraphs(3).Range.Information(3) & \" \" & ActiveDocument.Paragraphs(3).Range.Information(10)\n\
+         Selection.HomeKey 6\n\
+         Selection.EndKey 5, 1\n\
+         Debug.Print \"[\" & Selection.Text & \"]\"\n\
+         Selection.MoveDown 5, 1\n\
+         Debug.Print \"[\" & Selection.Text & \"]\"\n\
+         Selection.GoTo 1, 1, 2\n\
+         Debug.Print Selection.Start\n\
+         Debug.Print ActiveDocument.Bookmarks(\"\\page\").Range.Text",
+    );
+    assert_eq!(b.asked.len(), 1, "{:?}", b.asked);
+    assert_eq!(b.asked[0]["kind"], "layout");
+    assert_eq!(&out[..3], ["4 2", "3 2 1", "[first ]"]);
+    assert_eq!(out[4].trim(), "24");
+    assert_eq!(out[5], "third");
+    // A change asks again.
+    b.answers.push_back(json!({ "pages": 1, "lines": [[0, 0, 1, 72.0]] }));
+    b.answers.push_back(json!({ "x": 80.5, "y": 72.0, "left": 8.5, "top": 0.0 }));
+    let out = b.out("ActiveDocument.Range(0, 24).Delete\nDebug.Print ActiveDocument.ComputeStatistics(2)\nDebug.Print ActiveDocument.Paragraphs(1).Range.Information(5)");
+    assert_eq!(out.iter().map(|s| s.trim()).collect::<Vec<_>>(), ["1", "80.5"]);
+}
+
+#[test]
+fn lines_told_in_the_document() {
+    let mut b = Bench::new(&["one two", "three"]);
+    b.host.live = true;
+    let mut d = b.host.document();
+    let mark = |n: usize| Inline::Field { field: format!("bm:_macro_line_{n}") };
+    d.blocks = vec![Block::para("p", ""), Block::para("p", "three")];
+    if let Block::Paragraph(p) = &mut d.blocks[0] {
+        p.inlines = vec![mark(0), Inline::text("one "), mark(1), Inline::text("two")];
+    }
+    if let Block::Paragraph(p) = &mut d.blocks[1] {
+        p.inlines.insert(0, mark(2));
+    }
+    b.answers.push_back(json!({ "pages": 1, "marks": [[1, 72.0], [1, 90.0], [1, 108.0]], "model": d }));
+    let out = b.out("Selection.HomeKey 6\nSelection.MoveDown 5, 1\nSelection.EndKey 5, 1\nDebug.Print Selection.Text\nDebug.Print Selection.Information(10)\nDebug.Print ActiveDocument.Bookmarks.Count");
+    assert_eq!(out.iter().map(|s| s.trim()).collect::<Vec<_>>(), ["two", "2", "0"]);
+}
+
+#[test]
+fn mail_merge() {
+    let mut b = Bench::new(&["Dear "]);
+    b.answers.push_back(json!({ "name": "people.csv", "path": "C:\\people.csv", "data": B64.encode("Name,City\nAnn,Seoul\nBob,Busan\nCho,Seoul\n") }));
+    b.answers.push_back(json!({ "key": "t2", "name": "Letters1", "path": "" }));
+    let out = b.out(
+        "With ActiveDocument.MailMerge\n\
+         .OpenDataSource \"C:\\people.csv\"\n\
+         .Fields.Add ActiveDocument.Range(5, 5), \"Name\"\n\
+         Debug.Print .DataSource.RecordCount & \" \" & .DataSource.DataFields(2).Name & \" \" & .DataSource.DataFields(\"City\").Value\n\
+         .DataSource.ActiveRecord = 2\n\
+         Debug.Print .DataSource.DataFields(1).Value\n\
+         .DataSource.QueryString = \"SELECT * FROM `people` WHERE `City` = 'Seoul'\"\n\
+         .Destination = 0\n\
+         .Execute\n\
+         End With",
+    );
+    assert_eq!(out, ["3 City Seoul", "Bob"]);
+    let q = b.asked.last().unwrap();
+    assert_eq!(q["kind"], "newDoc");
+    let merged: Document = serde_json::from_value(q["model"].clone()).unwrap();
+    let l: Vec<String> = lines(&merged).into_iter().filter(|l| l.starts_with("Dear")).collect();
+    assert_eq!(l, ["Dear Ann", "Dear Cho"]);
+}
+
+#[test]
+fn text_and_looks_of_shapes() {
+    let mut b = Bench::new(&["text"]);
+    b.answers.push_back(json!({ "src": "data:image/png;base64,iVBORw0KGgo=", "width": 40, "height": 20 }));
+    let out = b.out(
+        "Dim s\n\
+         Set s = ActiveDocument.Shapes.AddShape(1, 20, 30, 100, 50)\n\
+         s.TextFrame.TextRange.Text = \"Hello box\"\n\
+         s.TextFrame.TextRange.Words(1).Bold = True\n\
+         s.TextFrame.TextRange.Paragraphs(1).Alignment = 1\n\
+         s.TextFrame.TextRange.Font.Size = 14\n\
+         s.Rotation = 30\n\
+         s.Shadow.Visible = True\n\
+         Debug.Print s.TextFrame.TextRange.Text & \"|\" & s.Rotation & \"|\" & s.TextFrame.TextRange.Words(1).Bold & \"|\" & s.Left\n\
+         ActiveDocument.Sections(1).Headers(1).Shapes.AddShape 9, 0, 0, 40, 40\n\
+         Debug.Print ActiveDocument.Sections(1).Headers(1).Shapes.Count & ActiveDocument.Shapes.Count\n\
+         ActiveDocument.Shapes.AddTextEffect 0, \"Wow\", \"Arial\", 36, False, False, 10, 10\n\
+         ActiveDocument.InlineShapes.AddChart2 201, 51\n\
+         With ActiveDocument.InlineShapes(1).Chart\n\
+         .HasTitle = True\n\
+         .ChartTitle.Text = \"Sales\"\n\
+         .ChartType = 5\n\
+         End With",
+    );
+    assert_eq!(out[0], "Hello box\r|30|-1|20");
+    assert_eq!(out[1], "11");
+    assert_eq!(b.asked[0]["kind"], "drawArt");
+    let d = b.host.document();
+    let t = serde_json::to_string(&d).unwrap();
+    assert!(t.contains("\"Sales\"") && t.contains("\"pie\""), "{t}");
+    let mut found = 0;
+    let mut d = d;
+    d.for_each_inline_mut(&mut |x| {
+        if let docscore::model::Inline::Shape(s) = x {
+            if s.text.contains("Hello") {
+                found += 1;
+                let Block::Paragraph(p) = &s.blocks[0] else { panic!() };
+                assert!(matches!(&p.inlines[0], Inline::Text(t) if t.text.starts_with("Hello") && t.marks.bold), "{p:?}");
+            }
+        }
+    });
+    assert_eq!(found, 1);
 }

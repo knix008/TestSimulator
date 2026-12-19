@@ -8,7 +8,6 @@ use crate::drawx::{FillX, FormX};
 use crate::import::hwp_object::{Kind, Part, RawLine, RawObject, GRADIENTS, LINES};
 use crate::import::hwpx::{LINE_NAMES, LINKS, SHADOWS, SIZES};
 use crate::model::*;
-use serde_json::Value;
 use std::fmt::Write as _;
 
 const HEADS: [&str; 7] = ["NORMAL", "ARROW", "SPEAR", "CONCAVE_ARROW", "DIAMOND", "CIRCLE", "BOX"];
@@ -162,21 +161,12 @@ fn effects(p: &Part) -> String {
     if out.is_empty() { "<hp:effects/>".into() } else { format!("<hp:effects>{out}</hp:effects>") }
 }
 
-/// The attributes of a field by the package's names, and its text or list.
-fn form(f: &FormX) -> (&'static str, String, String) {
-    let has = f.more.get("CommonSet").is_none() && f.more.is_object();
-    let find = |set: &str, k: &str| f.more.get(set).and_then(|s| s.get(k)).map(|v| match v {
-        Value::Bool(b) => on(*b).to_string(),
-        Value::String(s) => s.clone(),
-        v => v.to_string(),
-    });
-    let own = |k: &str, set: &str, theirs: &str, usual: &str| -> String {
-        let v = if has { f.more.get(k).and_then(Value::as_str).map(String::from) } else { find(set, theirs) };
-        esc(&v.unwrap_or_else(|| usual.into())).to_string()
-    };
+/// The attributes of a field by the package's names, and its text or list. `letters`: its character shape.
+fn form(f: &FormX, letters: usize) -> (&'static str, String, String) {
+    use crate::import::hwp_form as forms;
     let mut a = String::new();
-    let mut put = |k: &str, v: String| {
-        let _ = write!(a, r#" {k}="{v}""#);
+    let mut put = |k: &str, v: &str| {
+        let _ = write!(a, r#" {k}="{}""#, esc(v));
     };
     let name = match f.kind.as_str() {
         "button" => "btn",
@@ -187,43 +177,22 @@ fn form(f: &FormX) -> (&'static str, String, String) {
     };
     match f.kind.as_str() {
         "button" | "check" | "radio" => {
-            put("caption", esc(&f.label).to_string());
-            put("value", if f.on { "CHECKED" } else { "UNCHECKED" }.into());
-            put("radioGroupName", own("radioGroupName", "ButtonSet", "RadioGroupName", ""));
-            put("triState", own("triState", "ButtonSet", "TriState", "0"));
-            put("backStyle", if has { own("backStyle", "", "", "OPAQUE") } else { "OPAQUE".into() });
+            put("caption", &f.label);
+            put("value", if f.on { "CHECKED" } else { "UNCHECKED" });
         }
-        "combo" => {
-            put("listBoxRows", own("listBoxRows", "ComboBoxSet", "ListBoxRows", "4"));
-            put("listBoxWidth", own("listBoxWidth", "ComboBoxSet", "ListBoxWidth", "0"));
-            put("editEnable", own("editEnable", "ComboBoxSet", "EditEnable", "1"));
-            put("selectedValue", esc(&f.text).to_string());
-        }
-        _ => {
-            put("multiLine", own("multiLine", "EditSet", "MultiLine", "0"));
-            put("passwordChar", own("passwordChar", "EditSet", "PasswordChar", ""));
-            put("maxLength", own("maxLength", "EditSet", "MaxLength", "2147483647"));
-            put("scrollBars", if has { own("scrollBars", "", "", "NONE") } else { "NONE".into() });
-            put("tabKeyBehavior", if has { own("tabKeyBehavior", "", "", "NEXT_OBJECT") } else { "NEXT_OBJECT".into() });
-            put("numOnly", own("numOnly", "EditSet", "Number", "0"));
-            put("readOnly", own("readOnly", "EditSet", "ReadOnly", "0"));
-            put("alignText", if has { own("alignText", "", "", "LEFT") } else { "LEFT".into() });
-        }
+        "combo" => put("selectedValue", &f.text),
+        _ => {}
     }
-    put("name", esc(&f.name).to_string());
-    put("foreColor", hex(&f.ink, "#000000"));
-    put("backColor", hex(&f.paper, "#F0F0F0"));
-    put("groupName", own("groupName", "CommonSet", "GroupName", ""));
-    put("tabStop", own("tabStop", "CommonSet", "TabStop", "1"));
-    put("editable", own("editable", "CommonSet", "Editable", "1"));
-    put("tabOrder", own("tabOrder", "CommonSet", "TabOrder", "0"));
-    put("enabled", on(!f.off).to_string());
-    put("borderTypeIDRef", own("borderTypeIDRef", "CommonSet", "BorderType", "4"));
-    put("drawFrame", own("drawFrame", "CommonSet", "DrawFrame", "1"));
-    put("printable", own("printable", "CommonSet", "Printable", "1"));
-    put("command", own("command", "CommonSet", "Command", ""));
-    let letters = |k: &str, theirs: &str| if has { f.more.get("formCharPr").and_then(|c| c.get(k)).and_then(Value::as_str).unwrap_or("0").to_string() } else { find("CharShapeSet", theirs).unwrap_or_else(|| "0".into()) };
-    let mut inner = format!(r#"<hp:formCharPr charPrIDRef="{}" followContext="{}" autoSz="{}" wordWrap="{}"/>"#, letters("charPrIDRef", "CharShapeID"), letters("followContext", "FollowContext"), letters("autoSz", "AutoSize"), letters("wordWrap", "WordWrap"));
+    put("name", &f.name);
+    put("foreColor", &hex(&f.ink, "#000000"));
+    put("backColor", &hex(&f.paper, "#F0F0F0"));
+    put("enabled", &on(!f.off).to_string());
+    for one in forms::same_of(&f.kind).iter().chain(forms::COMMON) {
+        let word = forms::word_of(one, &f.more);
+        put(one.0, if word.is_empty() && one.0 == "borderTypeIDRef" { match f.kind.as_str() { "button" => "4", "check" | "radio" => "0", _ => "5" } } else { &word });
+    }
+    let more: String = forms::LETTERS.iter().map(|one| format!(r#" {}="{}""#, one.0, forms::word_of(one, &f.more))).collect();
+    let mut inner = format!(r#"<hp:formCharPr charPrIDRef="{letters}"{more}/>"#);
     if f.kind == "combo" {
         for i in &f.items {
             let _ = write!(inner, r#"<hp:listItem displayText="{0}" value="{0}"/>"#, esc(i));
@@ -320,7 +289,7 @@ impl Writer<'_> {
             );
         }
         if p.kind == Kind::Form {
-            let (name, more, inner) = form(&p.form);
+            let (name, more, inner) = form(&p.form, self.plan.chars(&p.form.letters.clone().unwrap_or_default(), "p"));
             return format!("<hp:{name}{head}{more}>{inner}{tail}</hp:{name}>");
         }
         let corner = super::super::hwp::drawing::outer_corner(p);
@@ -337,6 +306,16 @@ impl Writer<'_> {
                 let [l, t, r, b] = p.part;
                 let [pl, pr, pt, pb] = p.pad;
                 let look = &p.look;
+                if let Some((film, file)) = &p.video {
+                    let image = |n: &str| if n == "0" { String::new() } else { format!("image{n}") };
+                    return format!(
+                        r#"<hp:video{head} videotype="{}" fileIDRef="{}" imageIDRef="{}" tag="{}">{base}{tail}</hp:video>"#,
+                        if film.web { "Web" } else { "Local" },
+                        image(&file.to_string()),
+                        image(&p.file),
+                        if film.web { esc(if film.code.is_empty() { &film.src } else { &film.code }).to_string() } else { String::new() }
+                    );
+                }
                 return format!(
                     r#"<hp:pic{head} reverse="0">{base}{border}<hp:imgRect>{rect}</hp:imgRect><hp:imgClip left="{l}" right="{r}" top="{t}" bottom="{b}"/><hp:inMargin left="{pl}" right="{pr}" top="{pt}" bottom="{pb}"/><hp:imgDim dimwidth="{}" dimheight="{}"/><hc:img binaryItemIDRef="{}" bright="{}" contrast="{}" effect="{}" alpha="{}"/>{}{tail}</hp:pic>"#,
                     p.whole.0,
@@ -378,6 +357,7 @@ impl Writer<'_> {
                 _ => "HORIZONTAL",
             };
             let list = self.sub_list(&t.blocks, hwp_table::valign_xml(t.valign)).replacen(r#"textDirection="HORIZONTAL""#, &format!(r#"textDirection="{direction}""#), 1);
+            let list = if t.flow == (0, 0) { list } else { list.replacen(r#"id="""#, &format!(r#"id="{}""#, t.flow.0), 1).replacen(r#"linkListIDRef="0""#, &format!(r#"linkListIDRef="{}""#, t.flow.0), 1).replacen(r#"linkListNextIDRef="0""#, &format!(r#"linkListNextIDRef="{}""#, t.flow.1), 1) };
             let [l, r, top, b] = t.pad;
             let _ = write!(look, r#"<hp:drawText lastWidth="{}" name="" editable="0">{list}<hp:textMargin left="{l}" right="{r}" top="{top}" bottom="{b}"/></hp:drawText>"#, n(p.own.0));
         }

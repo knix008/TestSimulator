@@ -77,6 +77,9 @@ pub struct Event {
     pub prefix: Cow<'static, str>,
     pub name: Cow<'static, str>,
     pub args: Vec<Value>,
+    /// The host is told with this when the event's handlers have run (`Host::finished`), also when
+    /// there is none.
+    pub token: Option<u64>,
 }
 
 /// The app the code works with.
@@ -151,6 +154,8 @@ enum Ret {
     Discard,
     At(usize),
     Token(u64),
+    /// The same for an event: nothing waits for a value.
+    Told(u64),
     Index(Vec<Item>, Names),
     Put(Vec<Item>, Names, Value, bool),
 }
@@ -767,10 +772,25 @@ impl Machine {
                 self.let_go(host);
                 return self.outcome(host, o);
             }
+            Ret::Told(t) => {
+                let params = f.locals.iter().skip(1).take(f.proc.params.len()).map(|s| s.get()).collect();
+                return self.told(host, t, result, params);
+            }
             Ret::Index(args, names) => return self.index(host, Item::V(result), args, names, Access::Get),
             Ret::Put(args, names, v, set) => return self.put_index(host, Item::V(result), args, names, v, set),
         }
         Ok(Flow::Next)
+    }
+
+    /// The handlers of an event have run; what the host does now may be more events.
+    fn told(&mut self, host: &mut dyn Host, t: u64, result: Value, params: Vec<Value>) -> Run<Flow> {
+        let o = host.finished(t, result, params)?;
+        self.let_go(host);
+        let more = host.events();
+        if !more.is_empty() {
+            self.raise_events(host, more)?;
+        }
+        if matches!(o, Outcome::Done(_)) { Ok(Flow::Next) } else { self.outcome(host, o) }
     }
 
     /// What a host member did: its value goes on the stack.
@@ -846,27 +866,35 @@ impl Machine {
 
     /// The same; the last handler tells the host with `token`. False when there is no handler.
     fn raise_then(&mut self, host: &mut dyn Host, events: Vec<Event>, token: Option<u64>) -> Run<bool> {
-        let mut calls = Vec::new();
+        let mut calls: Vec<(Rc<Proc>, Rc<Instance>, Vec<Value>, Option<u64>)> = Vec::new();
         for e in events {
+            let first = calls.len();
             for (h, w) in &self.owners {
                 let Some(i) = w.upgrade().filter(|_| h.same(&*e.source)) else { continue };
                 let m = &self.program.modules[i.class];
                 if let Some(p) = m.members.get(&format!("{}_{}", e.prefix, e.name)).and_then(|m| m.call) {
-                    calls.push((m.procs[p as usize].clone(), i.clone(), e.args.clone()));
+                    calls.push((m.procs[p as usize].clone(), i.clone(), e.args.clone(), None));
                 }
             }
             for (h, w, var) in &self.sinks {
                 let Some(i) = w.upgrade().filter(|_| h.same(&*e.source)) else { continue };
                 let m = &self.program.modules[i.class];
                 if let Some(p) = m.members.get(&format!("{var}_{}", e.name)).and_then(|m| m.call) {
-                    calls.push((m.procs[p as usize].clone(), i.clone(), e.args.clone()));
+                    calls.push((m.procs[p as usize].clone(), i.clone(), e.args.clone(), None));
+                }
+            }
+            if let Some(t) = e.token {
+                match calls[first..].last_mut() {
+                    Some(c) => c.3 = Some(t),
+                    None if token.is_none() => { self.told(host, t, Value::Empty, Vec::new())?; }
+                    None => {}
                 }
             }
         }
         let any = !calls.is_empty();
-        for (k, (proc, i, args)) in calls.into_iter().rev().enumerate() {
+        for (k, (proc, i, args, told)) in calls.into_iter().rev().enumerate() {
             let n = proc.params.len();
-            let ret = token.filter(|_| k == 0).map_or(Ret::Discard, Ret::Token);
+            let ret = token.filter(|_| k == 0).map(Ret::Token).or(told.map(Ret::Told)).unwrap_or(Ret::Discard);
             self.push_frame(host, proc, Some(i), args.into_iter().take(n).map(Item::V).collect(), None, ret)?;
         }
         Ok(any)
@@ -2198,9 +2226,7 @@ impl Machine {
             }
             Special::Unload => {
                 let Some(Value::Object(Some(Obj::Instance(i)))) = get(0).cloned() else { return Err(RtError::new(361)) };
-                if self.instances[i.class].as_ref().is_some_and(|x| Rc::ptr_eq(x, &i)) {
-                    self.instances[i.class] = None;
-                }
+                // (The default instance goes when the form says so: its QueryClose can keep it.)
                 if let Some(h) = &i.host {
                     let o = host.call(h, "unload", Args::default(), Access::Call)?;
                     return self.outcome(host, o);

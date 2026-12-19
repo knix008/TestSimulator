@@ -117,8 +117,13 @@ pub(crate) fn sheet_protection_xml(p: &SheetProtection) -> String {
     x
 }
 
+/// The protection of a chart sheet: its contents and its objects.
+pub(crate) fn chart_sheet_protection_xml(p: &SheetProtection) -> String {
+    format!("<sheetProtection{} content=\"1\"{}/>", password_attrs(&p.password, "password", ""), if p.objects { "" } else { " objects=\"1\"" })
+}
+
 pub(crate) fn read_sheet_protection(n: Node) -> Option<SheetProtection> {
-    if flag(n, "sheet") != Some(true) {
+    if flag(n, "sheet") != Some(true) && flag(n, "content") != Some(true) {
         return None;
     }
     let prohibited = |k: &str| flag(n, k).unwrap_or(true);

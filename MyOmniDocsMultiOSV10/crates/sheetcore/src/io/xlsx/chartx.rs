@@ -1,8 +1,8 @@
 //! xlsx: the extended charts (see crate::chartx).
 //!
 //! * The classic chart part (c:chartSpace) for every kind it has a form for: percent-stacked groupings, combo charts
-//!   with a secondary value axis, stock (high-low-close, open-high-low-close), bubble, filled radar, a contour form of
-//!   the heat map (a surface chart seen from above), trendlines, error bars, data labels, axis options, fills,
+//!   with a secondary value axis, stock (high-low-close, open-high-low-close), bubble, filled radar, surfaces
+//!   at an angle and from above (the heat map too), trendlines, error bars, data labels, axis options, fills,
 //!   markers and smoothing — written and read back.
 //! * The newer chart part (cx:chartSpace) for histogram, Pareto, box and whisker, waterfall, funnel, treemap and
 //!   sunburst, placed in the drawing as alternate content with a classic chart as the fallback for readers that do
@@ -144,7 +144,7 @@ fn group_of(kind: &str, ser_type: Option<&str>) -> Group {
         "bubble" => Group::Bubble,
         "radar" | "radarFilled" => Group::Radar,
         "stockHLC" | "stockOHLC" => Group::Stock,
-        "heatmap" => Group::Surface,
+        "heatmap" | "surface" | "surfaceWire" | "contour" | "contourWire" => Group::Surface,
         _ => Group::Bar,
     }
 }
@@ -436,7 +436,7 @@ fn scaling(o: Option<&Json>) -> String {
     x
 }
 
-fn grid(o: Option<&Json>, default: bool) -> &'static str {
+fn grid(o: Option<&Json>, default: bool) -> String {
     if !o.and_then(|v| v.get("gridlines")).and_then(|v| v.as_bool()).unwrap_or(default) {
         return String::new();
     }
@@ -548,7 +548,11 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
                 "<c:stockChart>{sers}<c:hiLowLines/>{}{axes}</c:stockChart>",
                 if kind == "stockOHLC" { "<c:upDownBars><c:gapWidth val=\"150\"/><c:upBars/><c:downBars/></c:upDownBars>" } else { "" }
             ),
-            Group::Surface => format!("<c:surfaceChart><c:wireframe val=\"0\"/>{sers}<c:axId val=\"500000001\"/><c:axId val=\"500000002\"/><c:axId val=\"500000005\"/></c:surfaceChart>"),
+            Group::Surface => {
+                let v = crate::chartx::surface_view(chart);
+                let (tag, wire) = (if v.is_some_and(|v| !v.above) { "surface3DChart" } else { "surfaceChart" }, u8::from(v.is_some_and(|v| v.wire)));
+                format!("<c:{tag}><c:wireframe val=\"{wire}\"/>{sers}<c:axId val=\"500000001\"/><c:axId val=\"500000002\"/><c:axId val=\"500000005\"/></c:{tag}>")
+            }
         };
         plot.push_str(&x);
     }
@@ -577,7 +581,10 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
         }
     };
     let title = if chart.title.is_empty() { "<c:autoTitleDeleted val=\"1\"/>".to_string() } else { format!("{}<c:autoTitleDeleted val=\"0\"/>", title_xml(&chart.title)) };
-    let view3d = if groups.iter().any(|g| g.0 == Group::Surface) { "<c:view3D><c:rotX val=\"90\"/><c:rotY val=\"0\"/><c:rAngAx val=\"0\"/><c:perspective val=\"0\"/></c:view3D>" } else if deep && groups[0].0 == Group::Pie { "<c:view3D><c:rotX val=\"30\"/><c:rotY val=\"0\"/><c:rAngAx val=\"0\"/></c:view3D>" } else if deep { "<c:view3D><c:rotX val=\"15\"/><c:rotY val=\"20\"/><c:rAngAx val=\"1\"/></c:view3D>" } else { "" };
+    let surface = crate::chartx::surface_view(chart).map(|v| {
+        format!("<c:view3D><c:rotX val=\"{}\"/><c:rotY val=\"{}\"/><c:rAngAx val=\"0\"/><c:perspective val=\"{}\"/></c:view3D>", v.rot_x, v.rot_y, if v.above { 0 } else { 30 })
+    });
+    let view3d = if let Some(v) = surface.as_deref() { v } else if deep && groups[0].0 == Group::Pie { "<c:view3D><c:rotX val=\"30\"/><c:rotY val=\"0\"/><c:rAngAx val=\"0\"/></c:view3D>" } else if deep { "<c:view3D><c:rotX val=\"15\"/><c:rotY val=\"20\"/><c:rAngAx val=\"1\"/></c:view3D>" } else { "" };
     let table = if on("dataTable") && !axis_xml.is_empty() { "<c:dTable><c:showHorzBorder val=\"1\"/><c:showVertBorder val=\"1\"/><c:showOutline val=\"1\"/><c:showKeys val=\"1\"/></c:dTable>" } else { "" };
     let legend = match chart.legend.as_str() {
         "none" => String::new(),
@@ -1143,7 +1150,16 @@ pub(crate) fn enrich(root: Node, chart: &mut Chart) {
         "bubbleChart" => kind = "bubble".into(),
         "stockChart" => kind = if children(first, "ser").count() >= 4 { "stockOHLC".into() } else { "stockHLC".into() },
         "radarChart" if val_of(first, "radarStyle").as_deref() == Some("filled") => kind = "radarFilled".into(),
-        "surfaceChart" | "surface3DChart" => kind = "heatmap".into(),
+        "surfaceChart" | "surface3DChart" => {
+            let view = root.descendants().find(|n| n.tag_name().name() == "view3D");
+            let turn = |k: &str, d: i32| view.and_then(|v| val_of(v, k)).and_then(|v| v.parse().ok()).unwrap_or(d);
+            let wire = child(first, "wireframe").is_some_and(|w| !matches!(attr(w, "val"), Some("0" | "false")));
+            let (k, view) = crate::chartx::surface_kind(first.tag_name().name() == "surfaceChart", wire, turn("rotX", 15), turn("rotY", 20));
+            kind = k.into();
+            if let Some(v) = view {
+                chart.extra.insert("view3d".into(), v);
+            }
+        }
         "pieChart" if children(first, "ser").any(|s| val_of(s, "explosion").and_then(|v| v.parse::<u32>().ok()).unwrap_or(0) > 0) => kind = "pieExploded".into(),
         _ => {}
     }
@@ -1516,13 +1532,15 @@ mod tests {
         assert_eq!(axes["secondary"]["max"], 40.0);
         assert_eq!(c.extra["fill"], "#fafafa");
         assert_eq!(c.extra["plotFill"], "#eeeeee");
-        for (kind, want) in [("columnPercent", "columnPercent"), ("lineStacked", "lineStacked"), ("stockOHLC", "stockOHLC"), ("stockHLC", "stockHLC"), ("bubble", "bubble"), ("radarFilled", "radarFilled"), ("heatmap", "heatmap"), ("pieExploded", "pieExploded")] {
+        for (kind, want) in [("columnPercent", "columnPercent"), ("lineStacked", "lineStacked"), ("stockOHLC", "stockOHLC"), ("stockHLC", "stockHLC"), ("bubble", "bubble"), ("radarFilled", "radarFilled"), ("heatmap", "contour"), ("surface", "surface"), ("surfaceWire", "surfaceWire"), ("contour", "contour"), ("contourWire", "contourWire"), ("pieExploded", "pieExploded")] {
             let mut ch = chart("x", kind, json!({}));
             if kind == "stockHLC" {
                 ch.data = "A1:D6".into();
             }
             assert_eq!(classic(&wb, &ch).kind, want, "{kind}");
         }
+        let turned = classic(&wb, &chart("x", "surface", json!({ "view3d": { "rotX": 40, "rotY": -20 } })));
+        assert_eq!((turned.kind.as_str(), &turned.extra["view3d"]), ("surface", &json!({ "rotX": 40, "rotY": 340 })));
     }
 
     #[test]

@@ -599,6 +599,18 @@ fn set_need_appearances(m: &mut Model) {
             d.set("NeedAppearances", true);
         }
     }
+    drop_xfa(m);
+}
+
+/// The second description some forms carry beside their fields (XFA, withdrawn from the standard) holds
+/// the old values, and programs that know it would show those: gone once the fields are changed.
+fn drop_xfa(m: &mut Model) {
+    if acroform(m).is_some_and(|a| a.contains("XFA")) && !fields(m).is_empty() {
+        let id = ensure_acroform(m);
+        if let Some(d) = m.dict_mut(id) {
+            d.remove("XFA");
+        }
+    }
 }
 
 /// On open: files that ask for new appearances get them, so every program shows the values.

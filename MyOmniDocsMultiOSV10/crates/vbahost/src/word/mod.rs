@@ -6,13 +6,16 @@
 mod across;
 mod doc;
 mod find;
+mod floats;
 mod look;
+mod more;
 mod range;
 mod select;
 mod story;
 mod table;
 
 use crate::consts;
+use crate::formats;
 use crate::dialog::Picker;
 use crate::obj::*;
 use docscore::model::{Block, Change, Document, Marks, Paragraph};
@@ -40,6 +43,8 @@ pub enum StoryId {
     Own(usize, bool, u8),
     Foot(Rc<str>),
     End(Rc<str>),
+    /// The text in a shape (a place in `boxes`).
+    Box(u32),
 }
 
 /// The name of a header or footer in a section's own parts.
@@ -145,8 +150,12 @@ pub enum Node {
     Link(S),
     Pictures(S),
     Picture(S),
-    Shapes,
+    Shapes(StoryId),
     Shape(S, u8),
+    Chart(S),
+    ChartTitle(S),
+    SeriesAll(S),
+    Series(S, usize),
     Fields(S),
     Field(S),
     Comments,
@@ -170,7 +179,17 @@ pub enum Node {
     ListLevel(i64, usize, usize),
     Tabs(S),
     Tab(S, usize),
-    Revisions,
+    Revisions(S),
+    /// A tracked change; true: deleted text.
+    Revision(S, bool),
+    /// 0 tables of contents, 1 of figures, 2 indexes.
+    Tocs(u8),
+    Toc(S, u8),
+    Merge,
+    MergeSource,
+    MergeData,
+    MergeField(String),
+    MergeFields,
     Props,
     Prop(String),
     Vars,
@@ -227,8 +246,12 @@ impl Kind for Node {
             Node::Link(_) => "Hyperlink",
             Node::Pictures(_) => "InlineShapes",
             Node::Picture(_) => "InlineShape",
-            Node::Shapes => "Shapes",
-            Node::Shape(_, part) => ["Shape", "TextFrame", "FillFormat", "LineFormat", "WrapFormat", "ColorFormat", "ColorFormat"][*part as usize],
+            Node::Shapes(_) => "Shapes",
+            Node::Shape(_, part) => ["Shape", "TextFrame", "FillFormat", "LineFormat", "WrapFormat", "ColorFormat", "ColorFormat", "ShadowFormat", "ColorFormat", "GlowFormat", "ColorFormat", "ReflectionFormat", "PictureFormat", "SoftEdgeFormat"][*part as usize],
+            Node::Chart(_) => "Chart",
+            Node::ChartTitle(_) => "ChartTitle",
+            Node::SeriesAll(_) => "SeriesCollection",
+            Node::Series(..) => "Series",
             Node::Fields(_) => "Fields",
             Node::Field(_) => "Field",
             Node::Comments => "Comments",
@@ -247,7 +270,15 @@ impl Kind for Node {
             Node::ListLevel(..) => "ListLevel",
             Node::Tabs(_) => "TabStops",
             Node::Tab(..) => "TabStop",
-            Node::Revisions => "Revisions",
+            Node::Revisions(_) => "Revisions",
+            Node::Revision(..) => "Revision",
+            Node::Tocs(k) => ["TablesOfContents", "TablesOfFigures", "Indexes"][*k as usize],
+            Node::Toc(_, k) => ["TableOfContents", "TableOfFigures", "Index"][*k as usize],
+            Node::Merge => "MailMerge",
+            Node::MergeSource => "MailMergeDataSource",
+            Node::MergeData => "MailMergeDataFields",
+            Node::MergeField(_) => "MailMergeDataField",
+            Node::MergeFields => "MailMergeFields",
             Node::Props => "DocumentProperties",
             Node::Prop(_) => "DocumentProperty",
             Node::Vars => "Variables",
@@ -268,6 +299,15 @@ impl Kind for Node {
 enum Pending {
     Dialog,
     Nothing,
+    /// The page told where lines and pages end: the member goes on.
+    Again(Node, String, Args),
+    /// Where a place is on its page, as this kind of Information.
+    Place(i32),
+    /// A file to put in at a place (of the selection), or one bookmark of it.
+    File(S, bool, String),
+    Picture(floats::Coming),
+    /// A list for a mail merge, with the query that chooses from it.
+    MergeData(String),
 }
 
 /// A look to find or to give: only what was set.
@@ -335,7 +375,6 @@ pub struct WordHost {
     alerts: i64,
     pub status: Option<String>,
     picker: Picker,
-    vars: Vec<(String, String)>,
     options: HashMap<String, Value>,
     /// Line spacing is meant in points (exactly, at least).
     exact: Option<&'static str>,
@@ -346,11 +385,25 @@ pub struct WordHost {
     pending: HashMap<u64, Pending>,
     next_token: u64,
     pub wishes: Vec<Json>,
+    /// The page can tell where lines end.
+    pub live: bool,
+    layout: Option<more::Layout>,
+    /// The shapes whose text was read.
+    boxes: Vec<S>,
+    /// The macros undo steps of their own: each change is kept.
+    pub watch_undo: bool,
+    shadow: Option<Box<more::Moment>>,
+    /// Steps to undo, and to do again.
+    undone: (Vec<more::Moment>, Vec<more::Moment>),
+    grouped: bool,
+    group_empty: bool,
+    merge: more::MergeRun,
 }
 
 const TYPES: &[&str] = &[
     "application", "documents", "document", "range", "selection", "paragraphs", "paragraph", "characters", "words", "sentences", "font", "paragraphformat", "find", "replacement", "tables", "table", "rows", "row", "columns", "column", "cells", "cell", "borders", "border", "shading", "bookmarks", "bookmark", "styles", "style", "sections", "section", "headersfooters", "headerfooter", "pagenumbers", "pagesetup", "textcolumns",
     "hyperlinks", "hyperlink", "inlineshapes", "inlineshape", "shapes", "shape", "shaperange", "textframe", "fillformat", "lineformat", "wrapformat", "colorformat", "fields", "field", "comments", "comment", "footnotes", "footnote", "endnotes", "endnote", "contentcontrols", "contentcontrol", "contentcontrollistentries", "listformat", "listtemplates", "listtemplate", "listlevel", "tabstops", "tabstop", "dropcap", "storyranges", "contentcontrollistentry", "revisions", "documentproperties",
+    "revision", "tablesofcontents", "tableofcontents", "tablesoffigures", "tableoffigures", "indexes", "index", "mailmerge", "mailmergedatasource", "mailmergedatafields", "mailmergedatafield", "mailmergefields", "chart", "charttitle", "seriescollection", "series", "shadowformat", "glowformat", "reflectionformat", "pictureformat", "softedgeformat",
     "documentproperty", "variables", "variable", "options", "window", "filedialog", "undorecord",
 ];
 
@@ -360,7 +413,7 @@ const GLOBALS: &[&str] = &[
 
 const DOC_MEMBERS: &[&str] = &[
     "range", "content", "paragraphs", "tables", "bookmarks", "sections", "styles", "words", "characters", "sentences", "fields", "comments", "footnotes", "endnotes", "hyperlinks", "inlineshapes", "shapes", "contentcontrols", "selectcontentcontrolsbytag", "selectcontentcontrolsbytitle", "variables", "builtindocumentproperties", "name", "fullname", "path", "save", "saveas", "saveas2", "saved", "protect", "unprotect", "protectiontype", "pagesetup",
-    "computestatistics", "undo", "printout", "activewindow", "application", "trackrevisions", "revisions", "undoclear", "acceptallrevisions", "rejectallrevisions", "goto", "exportasfixedformat", "listparagraphs", "storyranges", "select",
+    "computestatistics", "undo", "printout", "activewindow", "application", "trackrevisions", "revisions", "undoclear", "acceptallrevisions", "rejectallrevisions", "goto", "exportasfixedformat", "listparagraphs", "storyranges", "select", "tablesofcontents", "tablesoffigures", "indexes", "mailmerge", "redo", "customdocumentproperties", "close", "repaginate",
 ];
 
 impl WordHost {
@@ -390,13 +443,21 @@ impl WordHost {
             alerts: -1,
             status: None,
             picker: Picker::default(),
-            vars: Vec::new(),
             options: HashMap::new(),
             exact: None,
             lists: 0,
             queue: Vec::new(),
             handlers: HashSet::new(),
             pending: HashMap::new(),
+            live: false,
+            layout: None,
+            boxes: Vec::new(),
+            watch_undo: false,
+            shadow: None,
+            undone: Default::default(),
+            grouped: false,
+            group_empty: false,
+            merge: Default::default(),
             next_token: 1,
             wishes: Vec::new(),
         };
@@ -447,6 +508,9 @@ impl WordHost {
         let mut marks: Vec<(String, usize, usize)> = self.bookmarks.iter().map(|(n, s)| (n.clone(), s.a.get(), s.b.get())).collect();
         marks.extend_from_slice(more);
         story::put_marks(&mut d.blocks, &marks);
+        if !self.boxes.is_empty() {
+            floats::settle_boxes(&mut d);
+        }
         fn clean(blocks: &mut [Block]) {
             for b in blocks {
                 match b {
@@ -494,7 +558,7 @@ impl WordHost {
     /// Something that happened to the document, as the events its macros hear.
     pub fn user_events(&mut self, e: &Json) -> Vec<Event> {
         let name = match e["name"].as_str() { Some("open") => "open", Some("new") => "new", Some("beforeclose") => "close", _ => return Vec::new() };
-        vec![Event { source: href(Node::Doc), prefix: "document".into(), name: name.into(), args: Vec::new() }]
+        vec![Event { source: href(Node::Doc), prefix: "document".into(), name: name.into(), args: Vec::new(), token: None }]
     }
     pub fn end_run(&mut self) {
         self.screen = true;
@@ -507,6 +571,7 @@ impl WordHost {
 
     fn exists(&self, id: &StoryId) -> bool {
         match id {
+            StoryId::Box(k) => self.boxes.get(*k as usize).is_some_and(|s| s.a.get() < s.b.get()),
             StoryId::Foot(n) => self.doc.footnotes.iter().any(|x| *x.id == **n),
             StoryId::End(n) => self.doc.endnotes.iter().any(|x| *x.id == **n),
             StoryId::Own(i, foot, k) => {
@@ -517,9 +582,15 @@ impl WordHost {
         }
     }
     fn blocks_mut(&mut self, id: &StoryId) -> &mut Vec<Block> {
+        if let StoryId::Box(k) = id {
+            let s = self.boxes[*k as usize].clone();
+            if self.shape_mut(&s).is_some() {
+                return &mut self.shape_mut(&s).expect("the shape found just now").blocks;
+            }
+        }
         let d = &mut self.doc;
         match id {
-            StoryId::Main => &mut d.blocks,
+            StoryId::Main | StoryId::Box(_) => &mut d.blocks,
             StoryId::Header(2) => &mut d.first_header,
             StoryId::Header(3) => &mut d.even_header,
             StoryId::Header(_) => &mut d.header,
@@ -581,6 +652,7 @@ impl WordHost {
         self.changed = true;
         self.saved = false;
         self.version += 1;
+        self.layout = None;
     }
 
     /// Moves the places after a change: stretches that went, or `n` positions that came at `at`.
@@ -912,7 +984,11 @@ impl WordHost {
             _ => {}
         }
         match n {
-            Node::App | Node::Docs | Node::Doc | Node::Options | Node::Window | Node::Props | Node::Prop(_) | Node::Vars | Node::Var(_) | Node::OwnProps | Node::OwnProp(_) | Node::Dialog(_) | Node::DialogItems | Node::Undo | Node::Revisions => self.doc_call(n, name, a),
+            Node::App | Node::Docs | Node::Doc | Node::Options | Node::Window | Node::Props | Node::Prop(_) | Node::Vars | Node::Var(_) | Node::OwnProps | Node::OwnProp(_) | Node::Dialog(_) | Node::DialogItems | Node::Undo => self.doc_call(n, name, a),
+            Node::Revisions(_) | Node::Revision(..) => self.revisions_call(n, name, a),
+            Node::Tocs(_) | Node::Toc(..) => self.toc_call(n, name, a),
+            Node::Merge | Node::MergeSource | Node::MergeData | Node::MergeField(_) | Node::MergeFields => self.merge_call(n, name, a),
+            Node::Chart(_) | Node::ChartTitle(_) | Node::SeriesAll(_) | Node::Series(..) => self.chart_call(n, name, a),
             Node::Range(s) => self.range_call(s, false, name, a),
             Node::Selection => {
                 let s = self.selection.clone();
@@ -927,8 +1003,13 @@ impl WordHost {
     }
 
     fn set_member(&mut self, n: &Node, name: &str, a: Args, v: Value) -> Run<()> {
+        // (Looks and sizes move the lines.)
+        self.layout = None;
         match n {
-            Node::App | Node::Docs | Node::Doc | Node::Options | Node::Window | Node::Props | Node::Prop(_) | Node::Vars | Node::Var(_) | Node::OwnProps | Node::OwnProp(_) | Node::Dialog(_) | Node::DialogItems | Node::Undo | Node::Revisions => self.doc_put(n, name, a, v),
+            Node::App | Node::Docs | Node::Doc | Node::Options | Node::Window | Node::Props | Node::Prop(_) | Node::Vars | Node::Var(_) | Node::OwnProps | Node::OwnProp(_) | Node::Dialog(_) | Node::DialogItems | Node::Undo => self.doc_put(n, name, a, v),
+            Node::Toc(s, _) => self.toc_put(s, name, v),
+            Node::Merge | Node::MergeSource => self.merge_put(n, name, v),
+            Node::Chart(_) | Node::ChartTitle(_) | Node::Series(..) => self.chart_put(n, name, v),
             Node::Range(s) => self.range_put(s, name, v),
             Node::Selection => {
                 let s = self.selection.clone();
@@ -998,7 +1079,7 @@ impl Host for WordHost {
         (kind == ModuleKind::Document).then(|| href(Node::Doc))
     }
     fn call_global(&mut self, name: &str, args: Args, _access: Access) -> Run<Outcome> {
-        self.app_call(name, args)
+        self.outer_call(Node::App, name, args)
     }
     fn put_global(&mut self, name: &str, args: Args, value: Value, _set: bool) -> Run<()> {
         match name {
@@ -1010,13 +1091,17 @@ impl Host for WordHost {
         }
     }
     fn call(&mut self, obj: &HostRef, name: &str, args: Args, _access: Access) -> Run<Outcome> {
-        self.member(&node::<Node>(obj)?, name, args)
+        self.outer_call(node::<Node>(obj)?, name, args)
     }
     fn takes_object(&self, _obj: &HostRef, name: &str) -> bool {
         matches!(name, "style" | "font" | "paragraphformat" | "formattedtext" | "textframe" | "range")
     }
     fn put(&mut self, obj: &HostRef, name: &str, args: Args, value: Value, _set: bool) -> Run<()> {
-        self.set_member(&node::<Node>(obj)?, name, args, value)
+        let n = node::<Node>(obj)?;
+        if self.watch_undo {
+            return self.kept(|h| h.set_member(&n, name, args, value));
+        }
+        self.set_member(&n, name, args, value)
     }
     fn count(&mut self, obj: &HostRef) -> Run<usize> {
         match self.member(&node::<Node>(obj)?, "count", Args::default())? {
@@ -1040,6 +1125,17 @@ impl Host for WordHost {
     fn answer(&mut self, token: u64, answer: Json) -> Run<Outcome> {
         match self.pending.remove(&token) {
             Some(Pending::Dialog) => long(self.picker.answer(&answer)),
+            Some(Pending::Again(n, name, args)) => {
+                self.take_layout(&answer);
+                self.outer_call(n, &name, args)
+            }
+            Some(Pending::Place(kind)) => match answer[["x", "y", "left", "top"][(kind - 5) as usize]].as_f64() {
+                Some(v) => double((v * 100.0).round() / 100.0),
+                None => long(-1),
+            },
+            Some(Pending::File(s, sel, part)) => self.kept(|h| h.take_file(&s, sel, &part, &answer)),
+            Some(Pending::Picture(c)) => self.kept(|h| h.take_picture(c, &answer)),
+            Some(Pending::MergeData(sql)) => self.kept(|h| h.take_merge_data(&sql, &answer)),
             _ => nothing(),
         }
     }

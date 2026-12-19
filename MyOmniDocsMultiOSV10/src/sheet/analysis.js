@@ -130,7 +130,7 @@ export function analysisPart(ctx) {
       formRow('shGoalSeek', L('goal'), `<span class="ana-goal"><select data-ana-s="goal">${['max', 'min', 'value'].map((g) => opt(g, L(`goal.${g}`), m.goal)).join('')}</select>${inp('value', m.value ?? 0, 'number', 'step="any"')}</span>`),
       formRow('edit', L('variables'), inp('variables', m.variables, 'text', 'placeholder="B2:B4"')),
     ], 190)}
-      <div class="ana-cons-head">${icon('shAnaConstraint')}<span>${escapeHtml(L('constraints'))}</span><button type="button" class="tool-button" data-ana-add>${icon('plus')}<span>${escapeHtml(L('addConstraint'))}</span></button></div>
+      <div class="ana-cons-head">${icon('shAnaConstraint')}<span>${escapeHtml(L('constraints'))}</span><button type="button" class="insp-button" data-ana-add>${icon('plus')}<span>${escapeHtml(L('addConstraint'))}</span></button></div>
       <div class="ana-cons" data-ana-cons>${(m.constraints ?? []).map(conRow).join('')}</div>
       ${formRows([
         formRow('shAnaNonNeg', L('nonNegative'), sw('nonNegative', m.nonNegative !== false)),

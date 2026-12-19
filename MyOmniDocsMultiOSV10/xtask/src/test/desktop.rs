@@ -327,10 +327,10 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         dialog.eval("document.querySelector('[data-dialog-button=\"close\"]').click(); return true;")?;
         Ok(())
     });
-    for (command, what) in [("app.keys", "own shortcuts"), ("app.bar", "own tool bar buttons")] {
+    for (command, field, what) in [("app.keys", "[data-keys-find]", "own shortcuts"), ("app.bar", "[data-bar-find]", "own tool bar buttons")] {
         check(report, "dialog", &format!("The window for {what} opens by itself and lines up"), || {
             main.eval(&format!("Promise.resolve(globalThis.__myomnidocs.run({})).catch(() => {{}}); return true;", lit(command)))?;
-            let mut dialog = window_with(port, "dialog", ".popup-foot [data-dialog-button]", 10_000)?;
+            let mut dialog = window_with(port, "dialog", field, 10_000)?;
             measure(&mut dialog, ".popup", "['.popup-head']")?;
             dialog.eval("document.querySelector('[data-dialog-button=\"cancel\"]').click(); return true;")?;
             Ok(())

@@ -57,8 +57,9 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let pdf = pdf_of(args)?;
             let model = with_doc(args, |_, d| Ok(d.model.clone()))?;
             let pages = crate::edit::pages_arg(&model, args, "pages")?;
-            crate::layout::pieces(&pdf, &model, &pages, args.get("pictures").and_then(|v| v.as_bool()).unwrap_or(true))
+            crate::layout::pieces(&pdf, &model, &pages, args.get("pictures").and_then(|v| v.as_bool()).unwrap_or(true), args.get("nested").and_then(|v| v.as_bool()).unwrap_or(false))
         }
+        "pdf.shapes" => with_doc(args, |_, d| Ok(d.model.clone())).and_then(|m| Ok(json!(crate::shapes::read(&m, args)?))),
         "pdf.tags" => with_doc(args, |_, d| Ok(json!({ "tags": crate::access::read(&d.model), "lang": crate::access::language(&d.model) }))),
         "pdf.accessCheck" => {
             let pdf = pdf_of(args)?;

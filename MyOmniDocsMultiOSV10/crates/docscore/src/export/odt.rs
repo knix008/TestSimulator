@@ -17,6 +17,8 @@ const FORMULA: &str = "application/vnd.oasis.opendocument.formula";
 
 #[derive(Default)]
 struct Writer {
+    /// The document's named styles.
+    named: crate::odfstyles::Styles,
     text_styles: Vec<String>,
     text_by_key: HashMap<String, String>,
     para_styles: Vec<String>,
@@ -73,37 +75,9 @@ struct Master {
 }
 
 /// The space above and below a paragraph of a style of styles.xml (pt).
-fn inherited_spacing(style: &str) -> (f32, f32) {
-    match style {
-        s if s.starts_with("Heading") => (12.0, 4.0),
-        "Table_20_Contents" => (0.0, 0.0),
-        "No_20_Spacing" | "Preformatted_20_Text" => (0.0, 0.0),
-        _ => (0.0, 8.0),
-    }
-}
-
-fn parent_style(style: &str) -> &'static str {
-    match style {
-        "h1" => "Heading_20_1",
-        "h2" => "Heading_20_2",
-        "h3" => "Heading_20_3",
-        "h4" => "Heading_20_4",
-        "h5" => "Heading_20_5",
-        "h6" => "Heading_20_6",
-        "title" => "Title",
-        "subtitle" => "Subtitle",
-        "quote" => "Quotations",
-        "intense" => "Intense_20_Quote",
-        "code" => "Preformatted_20_Text",
-        "caption" => "Caption",
-        "nospacing" => "No_20_Spacing",
-        _ => "Standard",
-    }
-}
-
 /// `master`: a master document file (.odm), not a text document.
 pub fn write(doc: &Document, master: bool) -> util::Result<Vec<u8>> {
-    let mut w = Writer { exact_line: crate::pagestyle::exact_line(&doc.page), font_size: if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 }, ..Default::default() };
+    let mut w = Writer { named: crate::odfstyles::Styles::of(doc), exact_line: crate::pagestyle::exact_line(&doc.page), font_size: if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 }, ..Default::default() };
     if !doc.look.watermark.is_empty() {
         let (style, shape) = odfx::watermark(&doc.look.watermark, &doc.look.x.watermark.clone().unwrap_or_default());
         w.watermark = shape;
@@ -194,6 +168,11 @@ fn meta_xml(doc: &Document) -> String {
     )
 }
 
+/// The styles file of an empty document: what the built-in styles look like without the user's changes.
+pub(crate) fn usual_styles() -> String {
+    styles_xml(&Document::new(), &[], "", "")
+}
+
 fn styles_xml(doc: &Document, pages: &[Master], picture: &str, graphics: &str) -> String {
     let font = if doc.look.font.is_empty() { "Malgun Gothic" } else { doc.look.font.as_str() };
     let size = if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 };
@@ -213,6 +192,7 @@ fn styles_xml(doc: &Document, pages: &[Master], picture: &str, graphics: &str) -
     styles.push_str(&heading(5, 11, "#2f5496"));
     styles.push_str(&heading(6, 11, "#595959"));
     styles.push_str(r##"<style:style style:name="Title" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Standard"><style:text-properties fo:font-size="28pt"/></style:style><style:style style:name="Subtitle" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Standard"><style:text-properties fo:font-size="15pt" fo:color="#595959"/></style:style><style:style style:name="Quotations" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="36pt" fo:margin-right="36pt" fo:text-align="center"/><style:text-properties fo:font-style="italic" fo:color="#404040"/></style:style><style:style style:name="Intense_20_Quote" style:display-name="Intense Quote" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-left="54pt" fo:margin-right="54pt" fo:text-align="center" fo:border-top="0.5pt solid #2f5496" fo:border-bottom="0.5pt solid #2f5496" fo:padding="6pt"/><style:text-properties fo:font-style="italic" fo:color="#2f5496"/></style:style><style:style style:name="Preformatted_20_Text" style:display-name="Preformatted Text" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-bottom="0pt" fo:background-color="#f4f4f4"/><style:text-properties style:font-name="Consolas" fo:font-family="Consolas" fo:font-size="10pt"/></style:style><style:style style:name="Caption" style:family="paragraph" style:parent-style-name="Standard"><style:text-properties fo:font-size="9pt" fo:font-style="italic" fo:color="#44546a"/></style:style><style:style style:name="No_20_Spacing" style:display-name="No Spacing" style:family="paragraph" style:parent-style-name="Standard"><style:paragraph-properties fo:margin-bottom="0pt"/></style:style><style:style style:name="Header" style:family="paragraph" style:parent-style-name="Standard"/><style:style style:name="Table_20_Contents" style:display-name="Table Contents" style:family="paragraph" style:parent-style-name="Standard" style:class="extra"><style:paragraph-properties fo:margin-top="0pt" fo:margin-bottom="0pt" fo:line-height="100%"/></style:style><style:style style:name="Footer" style:family="paragraph" style:parent-style-name="Standard"/>"##);
+    crate::odfstyles::write(doc, &mut styles);
     styles.push_str(&odfx::document_styles(doc));
     let border = if doc.look.page_border.is_empty() { String::new() } else { format!(r#" fo:border="{}" fo:padding="12pt""#, esc(&doc.look.page_border)) };
     let background = odfx::page_colours(&doc.look);
@@ -503,23 +483,23 @@ impl Writer {
         if props.is_empty() {
             return None;
         }
-        if let Some(name) = self.text_by_key.get(&props) {
+        let parent = self.named.name(&m.x.style).map(|n| format!(r#" style:parent-style-name="{}""#, esc(&n))).unwrap_or_default();
+        let key = format!("{parent}|{props}");
+        if let Some(name) = self.text_by_key.get(&key) {
             return Some(name.clone());
         }
         let name = format!("T{}", self.text_styles.len() + 1);
-        self.text_styles.push(format!(r#"<style:style style:name="{name}" style:family="text"><style:text-properties{props}/></style:style>"#));
-        self.text_by_key.insert(props, name.clone());
+        self.text_styles.push(format!(r#"<style:style style:name="{name}" style:family="text"{parent}><style:text-properties{props}/></style:style>"#));
+        self.text_by_key.insert(key, name.clone());
         Some(name)
     }
 
     fn para_style(&mut self, p: &Paragraph) -> String {
         // Text in a table cell: no space after, single lines (as in a Word table).
-        let parent = match parent_style(&p.style) {
-            "Standard" if self.in_cell > 0 => "Table_20_Contents",
-            other => other,
-        };
+        let parent = self.named.name(&p.style).unwrap_or_else(|| "Standard".into());
+        let parent = if parent == "Standard" && self.in_cell > 0 { "Table_20_Contents".to_string() } else { parent };
         let mut props = String::new();
-        if !p.align.is_empty() && p.align != "distribute" {
+        if !p.align.is_empty() && p.align != "distribute" && p.align != "divide" {
             props.push_str(&format!(r#" fo:text-align="{}""#, if p.align == "left" { "start" } else if p.align == "right" { "end" } else { &p.align }));
         }
         if p.indent_left != 0.0 {
@@ -533,7 +513,7 @@ impl Writer {
         }
         // Both or neither: given one, LibreOffice takes the other from the default style, not the parent.
         if p.space_before.is_some() || p.space_after.is_some() {
-            let (above, below) = inherited_spacing(parent);
+            let (above, below) = self.named.spacing(&parent);
             props.push_str(&format!(r#" fo:margin-top="{}pt" fo:margin-bottom="{}pt""#, util::round2(p.space_before.unwrap_or(above)), util::round2(p.space_after.unwrap_or(below))));
         }
         if let Some(v) = p.line_height.filter(|_| p.x.line().is_none()) {
@@ -552,6 +532,8 @@ impl Writer {
         }
         if p.keep_with_next {
             props.push_str(r#" fo:keep-with-next="always""#);
+        } else if p.x.loose {
+            props.push_str(r#" fo:keep-with-next="auto""#);
         }
         if p.rtl {
             props.push_str(r#" style:writing-mode="rl-tb""#);
@@ -564,7 +546,7 @@ impl Writer {
         // (A line without text.)
         let mark = if p.x.mark_size > 0.0 { format!(r#"<style:text-properties fo:font-size="{0}pt" style:font-size-asian="{0}pt"/>"#, util::round2(p.x.mark_size)) } else { String::new() };
         if props.is_empty() && page.is_none() && mark.is_empty() {
-            return parent.to_string();
+            return parent;
         }
         let page = page.map(|name| format!(r#" style:master-page-name="{name}""#)).unwrap_or_default();
         let key = format!("{parent}|{props}|{page}|{mark}");

@@ -170,7 +170,8 @@ impl Writer {
             self.blocks(doc, &mut text, &blocks);
         }
         self.pending = pending;
-        let boxed = held && obj.geo.as_ref().is_none_or(|g| g.d.is_empty());
+        // (A linked box: its text goes on in another.)
+        let boxed = (held || !shape.name.is_empty()) && obj.geo.as_ref().is_none_or(|g| g.d.is_empty());
         if boxed {
             let border = if shape.stroke.is_empty() || shape.stroke_width <= 0.0 { r#" fo:border="none""#.to_string() } else { format!(r#" fo:border="{}pt solid {}""#, r(shape.stroke_width.into()), color(&shape.stroke)) };
             props.push_str(&border);
@@ -192,7 +193,9 @@ impl Writer {
         };
         let size = format!(r#" svg:width="{}pt" svg:height="{}pt" draw:z-index="{z}""#, r(w), r(h));
         if boxed {
-            return format!(r#"<draw:frame draw:name="Shape {z}"{placed}{size}{own}><draw:text-box>{text}</draw:text-box></draw:frame>"#);
+            let name = if shape.name.is_empty() { format!("Shape {z}") } else { esc(&shape.name) };
+            let next = if shape.next.is_empty() { String::new() } else { format!(r#" draw:chain-next-name="{}""#, esc(&shape.next)) };
+            return format!(r#"<draw:frame draw:name="{name}"{placed}{size}{own}><draw:text-box{next}>{text}</draw:text-box></draw:frame>"#);
         }
         let mirror = match (shape.fx.flip_h, shape.fx.flip_v) {
             (false, false) => String::new(),

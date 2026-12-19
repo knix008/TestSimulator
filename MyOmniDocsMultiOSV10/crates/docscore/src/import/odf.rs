@@ -12,6 +12,15 @@ use std::collections::HashMap;
 
 #[derive(Default, Clone)]
 struct OdfStyle {
+    /// The named style of the model it is (odfstyles.rs), as the file says it whole, and the style after it.
+    id: Option<String>,
+    spec: Option<StyleSpec>,
+    next: Option<String>,
+    /// Bold, italic, underline where it says yes or no; a size in parts of its parent's.
+    said: [Option<bool>; 3],
+    scale: f32,
+    /// A style of letters.
+    text: bool,
     /// A ruby style that puts the small text below.
     ruby_under: bool,
     /// A cell style: shading, vertical alignment, borders (top, right, bottom, left), and the rest.
@@ -136,6 +145,10 @@ struct Ctx {
     default_spacing: (f32, f32),
     /// The ids of the content controls read so far.
     controls: Vec<String>,
+    /// The line spacing of the default paragraph style; whether MyOmniDocs wrote the file; its named styles used.
+    default_line: Option<f32>,
+    ours: bool,
+    used: Vec<String>,
 }
 
 /// What a display equation's name says: MyOmniDocs writes a paragraph with display equations as one
@@ -150,6 +163,10 @@ struct DisplayLine {
 }
 
 impl Ctx {
+    fn new(zip: ZipIn) -> Ctx {
+        Ctx { watermark: None, flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, threads: Default::default(), graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new(), default_line: None, ours: false, used: Vec::new() }
+    }
+
     /// The marks of text here: the open insertion and comment ranges added.
     fn marks(&self, marks: &Marks) -> Marks {
         let mut m = marks.clone();
@@ -168,10 +185,12 @@ impl Ctx {
 fn load(bytes: &[u8]) -> util::Result<(Ctx, String)> {
     let mut zip = ZipIn::open(bytes)?;
     let content = zip.text("content.xml").ok_or("content.xml is missing")?;
-    let mut ctx = Ctx { watermark: None, flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, threads: Default::default(), graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new() };
+    let mut ctx = Ctx::new(zip);
     if let Some(styles) = ctx.zip.text("styles.xml") {
         if let Ok(xml) = util::parse_xml(&styles) {
+            ctx.ours = xml.root_element().lookup_prefix(crate::graphics::NS_OMD).is_some();
             read_styles(&mut ctx, xml.root_element());
+            read_body_font(&mut ctx, xml.root_element());
             odfx::read_look(xml.root_element(), &mut ctx.doc.look);
             let picture = xml.descendants().find(|n| n.tag_name().name() == "background-image" && n.ancestors().any(|a| a.tag_name().name() == "page-layout")).and_then(|b| attr(b, "href"));
             if let Some(bytes) = picture.and_then(|href| ctx.zip.bytes(href)) {
@@ -221,12 +240,14 @@ pub fn read_text(bytes: &[u8]) -> util::Result<Document> {
     ctx.flow.page = ctx.doc.page.clone();
     let blocks = read_blocks(&mut ctx, text, None);
     ctx.doc.blocks = blocks;
+    ctx.doc.styles = named_styles(&ctx);
     ctx.doc.page = ctx.flow.page.clone();
     if let Some((text, look)) = ctx.watermark.take().filter(|_| ctx.doc.look.watermark.is_empty()) {
         ctx.doc.look.watermark = text;
         ctx.doc.look.x.watermark = Some(look).filter(|l| *l != crate::pagex::Watermark::default());
     }
     ctx.doc.keep_chain_names();
+    crate::ownstyles::for_each_story(&mut ctx.doc, &mut crate::objkeep::reframe);
     crate::pagex::settle(&mut ctx.doc);
     Ok(ctx.doc)
 }
@@ -392,6 +413,7 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
     for default in root.descendants().filter(|n| n.tag_name().name() == "default-style" && attr(*n, "family") == Some("paragraph")) {
         if let Some(para) = child(default, "paragraph-properties") {
             let len = |name: &str| attr(para, name).and_then(util::parse_length).map(tenth);
+            ctx.default_line = attr(para, "line-height").and_then(|v| v.strip_suffix('%')).and_then(|v| v.parse::<f32>().ok()).map(|p| p / 100.0).or(ctx.default_line);
             ctx.default_spacing = (len("margin-top").unwrap_or(ctx.default_spacing.0), len("margin-bottom").unwrap_or(ctx.default_spacing.1));
         }
     }
@@ -410,9 +432,19 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
             list_style: attr(style, "list-style-name").map(String::from),
             master_page: attr(style, "master-page-name").filter(|n| !n.is_empty()).map(String::from),
             columns: child(style, "section-properties").and_then(|p| child(p, "columns")).map(read_columns),
+            spec: odfx::ridden_spec(style),
+            text: attr(style, "family") == Some("text"),
+            next: attr(style, "next-style-name").map(String::from),
             ..Default::default()
         };
+        def.id = crate::odfstyles::id_of(style, &def.display, style_from_name(&def.display));
         if let Some(text) = child(style, "text-properties") {
+            def.said = [
+                attr(text, "font-weight").map(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600)),
+                attr(text, "font-style").map(|s| s != "normal"),
+                attr(text, "text-underline-style").map(|s| s != "none"),
+            ];
+            def.scale = attr(text, "font-size").and_then(|s| s.strip_suffix('%')).and_then(|v| v.parse::<f32>().ok()).map_or(0.0, |p| p / 100.0);
             let m = &mut def.marks;
             m.bold = attr(text, "font-weight").is_some_and(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600));
             m.italic = attr(text, "font-style").is_some_and(|s| s == "italic" || s == "oblique");
@@ -493,6 +525,7 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
                 "center" => "center",
                 "end" | "right" => "right",
                 "justify" => "justify",
+                "start" | "left" => "left",
                 _ => "",
             }
             .into();
@@ -530,12 +563,22 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
                     format: odfx::level_format(level, usize::from(index), false),
                     start: 1,
                 },
+                "list-level-style-image" => ListLevel { ordered: false, format: bullet_picture(ctx, level), start: 1 },
                 _ => continue,
             };
             levels.insert(index, entry);
         }
         ctx.lists.insert(name.to_string(), levels);
     }
+}
+
+/// The format of a list whose bullet is a picture: in the style itself or a file of the package.
+fn bullet_picture(ctx: &mut Ctx, level: Node) -> String {
+    let file = match child(level, "binary-data").and_then(|b| b.text()) {
+        Some(data) => base64::Engine::decode(&base64::engine::general_purpose::STANDARD, data.split_whitespace().collect::<String>()).ok().map(|b| { let mime = util::image_mime(&b, ""); (b, format!("a.{}", util::extension_of_mime(mime))) }),
+        None => attr(level, "href").and_then(|href| Some((ctx.zip.bytes(href.trim_start_matches("./"))?, href.to_string()))),
+    };
+    super::hwp_object::bullet(file.as_ref())
 }
 
 /// The space above and below a paragraph of this style without its own: its parents' (or the default).
@@ -551,11 +594,164 @@ fn inherited_spacing(ctx: &Ctx, name: &str) -> (f32, f32) {
     (before.unwrap_or(ctx.default_spacing.0), after.unwrap_or(ctx.default_spacing.1))
 }
 
+/// The same of the named style of the model it comes from.
+fn model_spacing(ctx: &Ctx, name: &str) -> (f32, f32) {
+    let at = model_name(ctx, name);
+    let up = inherited_spacing(ctx, &at);
+    ctx.styles.get(&at).map_or(ctx.default_spacing, |def| (def.space_before.unwrap_or(up.0), def.space_after.unwrap_or(up.1)))
+}
+
+/// The named style of the model a style comes from, by its name in the file (empty: none).
+fn model_name(ctx: &Ctx, name: &str) -> String {
+    let mut at = name.to_string();
+    for _ in 0..10 {
+        match ctx.styles.get(&at) {
+            Some(def) if def.id.is_some() => return at,
+            Some(OdfStyle { parent: Some(p), .. }) => at = p.clone(),
+            _ => break,
+        }
+    }
+    String::new()
+}
+
+/// The font and size of the body text: the default paragraph style's.
+fn read_body_font(ctx: &mut Ctx, root: Node) {
+    let text = root.descendants().find(|n| n.tag_name().name() == "default-style" && attr(*n, "family") == Some("paragraph")).and_then(|d| child(d, "text-properties"));
+    if let Some(text) = text {
+        if let Some(size) = attr(text, "font-size").and_then(util::parse_length).filter(|s| *s > 0.0) {
+            ctx.doc.look.font_size = size;
+        }
+        ctx.doc.look.font = attr(text, "font-name").or_else(|| attr(text, "font-family")).map(|f| f.trim_matches('\'').to_string()).unwrap_or_default();
+    }
+}
+
+/// What a named style looks like: its own part with those of the styles the programs put between it and
+/// the model's style it builds on; `whole`: with all it builds on.
+fn look_of(ctx: &Ctx, name: &str, whole: bool) -> StyleSpec {
+    let mut out = StyleSpec::default();
+    let mut at = name.to_string();
+    let mut scale = 1.0;
+    for depth in 0..12 {
+        let Some(def) = ctx.styles.get(&at) else { break };
+        if depth > 0 && !whole {
+            if let Some(id) = &def.id {
+                out.base.clone_from(id);
+                break;
+            }
+        }
+        let m = &def.marks;
+        let first = |own: &mut String, v: &str| if own.is_empty() { *own = v.to_string() };
+        first(&mut out.font, &m.font);
+        first(&mut out.color, &m.color);
+        first(&mut out.align, &def.align);
+        first(&mut out.shading, &def.shading);
+        first(&mut out.border, if def.border.is_empty() { def.para.x.borders.iter().find(|b| !b.is_empty()).map_or("", String::as_str) } else { &def.border });
+        if out.size <= 0.0 {
+            if def.scale > 0.0 { scale *= def.scale } else if m.size > 0.0 { out.size = (m.size * scale * 10.0).round() / 10.0 }
+        }
+        for (own, said) in [&mut out.bold, &mut out.italic, &mut out.underline].into_iter().zip(def.said) {
+            *own = own.or(said);
+        }
+        for (own, said) in [(&mut out.space_before, def.space_before), (&mut out.space_after, def.space_after), (&mut out.line_height, def.line_height), (&mut out.indent_left, def.indent_left), (&mut out.indent_first, def.indent_first)] {
+            *own = own.or(said);
+        }
+        let Some(p) = def.parent.clone() else { break };
+        at = p;
+    }
+    if whole {
+        if out.align == "left" {
+            out.align.clear();
+        }
+        if out.size <= 0.0 && scale != 1.0 {
+            out.size = (ctx.doc.look.font_size * scale * 10.0).round() / 10.0;
+        }
+        out.space_before = out.space_before.or(Some(ctx.default_spacing.0));
+        out.space_after = out.space_after.or(Some(ctx.default_spacing.1));
+        out.line_height = out.line_height.or(ctx.default_line);
+    }
+    out
+}
+
+/// The named styles of the document: as MyOmniDocs wrote them; from other programs those the text has
+/// with what they build on, and the built-in ones that look otherwise here.
+fn named_styles(ctx: &Ctx) -> Vec<StyleSpec> {
+    let mut kept: Vec<&StyleSpec> = ctx.styles.values().filter_map(|s| s.spec.as_ref()).collect();
+    kept.sort_by_key(|s| (s.is_own(), &s.id));
+    if ctx.ours || !kept.is_empty() {
+        return kept.into_iter().cloned().collect();
+    }
+    let id_of = |name: &Option<String>| name.as_ref().and_then(|n| ctx.styles.get(n)).and_then(|s| s.id.clone()).unwrap_or_default();
+    let mut names: Vec<(&String, &OdfStyle)> = ctx.styles.iter().filter(|s| s.1.id.is_some()).collect();
+    names.sort_by_key(|s| s.0);
+    let mut wanted = ctx.used.clone();
+    let mut out: Vec<StyleSpec> = Vec::new();
+    while let Some(id) = wanted.pop() {
+        if out.iter().any(|s| s.id == id) {
+            continue;
+        }
+        let Some((name, def)) = names.iter().find(|s| s.1.id.as_ref() == Some(&id)) else { continue };
+        let mut spec = look_of(ctx, name, false);
+        spec.name = def.display.clone();
+        spec.next = Some(id_of(&def.next)).filter(|n| *n != id).unwrap_or_default();
+        if def.text {
+            (spec.kind, spec.base, spec.next) = ("char".into(), String::new(), String::new());
+            spec.shading = def.marks.highlight.clone();
+            spec.border = def.marks.x.border.clone();
+        } else if spec.base.is_empty() {
+            spec.base = "p".into();
+        }
+        wanted.extend([spec.base.clone(), spec.next.clone()].into_iter().filter(|b| b.starts_with("u-")));
+        spec.id = id;
+        out.push(spec);
+    }
+    out.sort_by(|a, b| a.id.cmp(&b.id));
+    // The built-in ones, against what an empty document of this program has.
+    let usual = crate::export::odt::usual_styles();
+    let Ok(xml) = util::parse_xml(&usual) else { return out };
+    let Some(empty) = util::ZipOut::new().finish().ok().and_then(|b| ZipIn::open(&b).ok()) else { return out };
+    let mut plain = Ctx::new(empty);
+    read_styles(&mut plain, xml.root_element());
+    for (id, file) in crate::odfstyles::NAMES {
+        let Some((name, _)) = names.iter().find(|s| s.1.id.as_deref() == Some(id)) else { continue };
+        let (mut got, want) = (look_of(ctx, name, true), look_of(&plain, file, true));
+        for (a, b) in [(&mut got.font, &want.font), (&mut got.color, &want.color), (&mut got.align, &want.align), (&mut got.shading, &want.shading), (&mut got.border, &want.border)] {
+            if a == b {
+                a.clear();
+            }
+        }
+        if (got.size - want.size).abs() < 0.05 {
+            got.size = 0.0;
+        }
+        for (a, b) in [(&mut got.bold, want.bold), (&mut got.italic, want.italic), (&mut got.underline, want.underline)] {
+            if a.unwrap_or(false) == b.unwrap_or(false) {
+                *a = None;
+            } else {
+                *a = Some(a.unwrap_or(false));
+            }
+        }
+        for (a, b) in [(&mut got.space_before, want.space_before), (&mut got.space_after, want.space_after), (&mut got.line_height, want.line_height), (&mut got.indent_left, want.indent_left), (&mut got.indent_first, want.indent_first)] {
+            if (a.unwrap_or(0.0) - b.unwrap_or(0.0)).abs() < 0.05 {
+                *a = None;
+            }
+        }
+        got.id = id.into();
+        if !got.is_empty() {
+            out.push(got);
+        }
+    }
+    out
+}
+
 /// The style and its parents merged.
+///
+/// The look of a named style of the model (OdfStyle::id, the nearest one) is not in it: the model's style has it.
 fn style(ctx: &Ctx, name: &str) -> OdfStyle {
     let mut out = ctx.styles.get(name).cloned().unwrap_or_default();
     let mut parent = out.parent.clone();
     let mut depth = 0;
+    if out.id.is_some() {
+        out = OdfStyle { id: out.id, parent: out.parent, display: out.display, list_style: out.list_style, break_before: out.break_before, column_before: out.column_before, master_page: out.master_page, marks: Marks { x: out.marks.x, ..Default::default() }, para: Paragraph { x: crate::fmtx::ParaX { borders: Vec::new(), ..out.para.x }, ..Default::default() }, ..Default::default() };
+    }
     while let Some(p) = parent {
         depth += 1;
         let Some(def) = ctx.styles.get(&p) else { break };
@@ -564,6 +760,18 @@ fn style(ctx: &Ctx, name: &str) -> OdfStyle {
         }
         if style_from_name(&out.display).is_none() {
             out.display = def.display.clone();
+        }
+        if out.id.is_some() || def.id.is_some() {
+            out.list_style = out.list_style.or_else(|| def.list_style.clone());
+            out.break_before |= def.break_before;
+            out.column_before |= def.column_before;
+            // (What the model's styles do not hold.)
+            let mut x = def.marks.x.clone();
+            x.overlay(&out.marks.x);
+            out.marks.x = x;
+            out.id = out.id.or_else(|| def.id.clone());
+            parent = def.parent.clone();
+            continue;
         }
         let m = &mut out.marks;
         m.bold |= def.marks.bold;
@@ -804,25 +1012,40 @@ fn paragraph(ctx: &mut Ctx, node: Node) -> Paragraph {
     let style_name = attr(node, "style-name").unwrap_or("");
     let def = style(ctx, style_name);
     let mut para = Paragraph { style: "p".into(), ..Default::default() };
-    let mut base = Marks::default();
-    if node.tag_name().name() == "h" && odfx::own(node, "text").is_none() {
+    let mut base = def.marks.clone();
+    if let Some(id) = def.id.as_ref().filter(|id| id.starts_with("u-")) {
+        para.style = id.clone();
+        ctx.used.push(id.clone());
+    } else if node.tag_name().name() == "h" && odfx::own(node, "text").is_none() {
         let level: u8 = attr(node, "outline-level").and_then(|v| v.parse().ok()).unwrap_or(1).clamp(1, 6);
         para.style = format!("h{level}");
     } else if let Some(mapped) = style_from_name(&def.display) {
         para.style = mapped.into();
-    } else {
-        base = def.marks.clone();
     }
+    base.x.style.clear();
     para.align = def.align.clone();
+    // (Said by most programs for what is so anyway.)
+    if para.align == "left" && !ctx.ours && look_of(ctx, &model_name(ctx, style_name), true).align.is_empty() {
+        para.align.clear();
+    }
     para.indent_left = def.indent_left.unwrap_or(0.0);
     para.indent_first = def.indent_first.unwrap_or(0.0);
     // (The spacing of text in table cells is the cell style's, not the paragraph's own.)
-    if para.style == "p" && style_name != "Table_20_Contents" {
+    if (para.style == "p" || para.style.starts_with("u-")) && style_name != "Table_20_Contents" {
         // A space the styles it comes from give anyway is none of its own (both are written out,
         // as LibreOffice needs them).
         let anyway = inherited_spacing(ctx, style_name);
-        para.space_before = def.space_before.filter(|v| (v - anyway.0).abs() >= 0.05);
-        para.space_after = def.space_after.filter(|v| (v - anyway.1).abs() >= 0.05);
+        let (mut before, mut after) = (def.space_before, def.space_after);
+        let mut usual = anyway;
+        // (Other programs have paragraph styles between these and the model's: what they say.)
+        if !ctx.ours {
+            usual = model_spacing(ctx, style_name);
+            let itself = ctx.styles.get(style_name).is_some_and(|s| s.id.is_some());
+            let from = if itself { usual } else { anyway };
+            (before, after) = (before.or(Some(from.0)), after.or(Some(from.1)));
+        }
+        para.space_before = before.filter(|v| (v - usual.0).abs() >= 0.05);
+        para.space_after = after.filter(|v| (v - usual.1).abs() >= 0.05);
         para.line_height = def.line_height;
     }
     para.page_break_before = def.break_before;
@@ -877,6 +1100,10 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 m.sub |= s.sub;
                 m.small_caps |= s.small_caps;
                 m.caps |= s.caps;
+                if let Some(id) = def.id.as_ref().filter(|id| id.starts_with("u-")) {
+                    ctx.used.push(id.clone());
+                    m.x.style.clone_from(id);
+                }
                 for (dst, src) in [(&mut m.underline, &s.underline), (&mut m.color, &s.color), (&mut m.highlight, &s.highlight), (&mut m.font, &s.font)] {
                     if !src.is_empty() {
                         *dst = src.clone();

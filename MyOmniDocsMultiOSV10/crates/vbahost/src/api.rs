@@ -167,8 +167,17 @@ fn run(method: &str, args: &Json) -> Res {
         "vba.write" => {
             let mut p = project(args)?;
             p.set_modules(&edited(args))?;
+            for m in args["modules"].as_array().into_iter().flatten().filter(|m| m["kind"] == "form") {
+                forms::draft::put(&mut p, m)?;
+            }
             let lost = p.fit_code_page();
             Ok(json!({ "data": b64().encode(p.write()?), "supplement": b64().encode(supplement(&p)), "lost": lost }))
+        }
+        "vba.formKinds" => Ok(forms::draft::catalogue()),
+        "vba.formNew" => Ok(forms::draft::of(&forms::Form::new(text(args, "name")?))),
+        "vba.formDraw" => {
+            let f = forms::draft::read(args["name"].as_str().unwrap_or(""), &args["design"], None)?;
+            Ok(json!({ "controls": f.controls.iter().map(forms::Control::spec).collect::<Vec<_>>() }))
         }
         "vba.sync" => sync(args),
         "vba.load" => load(args),
@@ -210,7 +219,7 @@ fn read(args: &Json) -> Res {
     let mut forms = serde_json::Map::new();
     for m in p.modules.iter().filter(|m| m.kind == ModuleKind::Form) {
         forms.insert(m.name.clone(), match forms::from_project(&p, &m.name) {
-            Ok(f) => json!({ "controls": f.controls.iter().map(forms::Control::spec).collect::<Vec<_>>() }),
+            Ok(f) => json!({ "controls": f.controls.iter().map(forms::Control::spec).collect::<Vec<_>>(), "design": forms::draft::of(&f) }),
             Err(e) => json!({ "error": e }),
         });
     }
@@ -287,6 +296,12 @@ fn load(args: &Json) -> Res {
         "word" => App::Word(Box::new(FormHost::new(Desk::new(WordHost::new())))),
         _ => App::Slide(Box::new(FormHost::new(Desk::new(SlideHost::new())))),
     };
+    if let App::Word(h) = &mut app {
+        if sources.iter().any(|m| m.source.to_ascii_lowercase().contains(".undo")) {
+            h.app.undo = true;
+            h.app.home().watch_undo();
+        }
+    }
     let program = on!(&mut app, h => {
         h.set_designs(designs);
         compile(&sources, p.code_page, &**h)
@@ -455,7 +470,7 @@ impl Session {
                 self.keeps.push(Keep::default());
             }
             match &mut self.app {
-                App::Slide(h) => self.keeps[i].sent = h.app.slots[i].host.as_ref().map(|x| x.pres.clone()).unwrap_or_default(),
+                App::Slide(h) => self.keeps[i].sent = h.app.slots[i].host.as_ref().map(|x| x.page_pres().into_owned()).unwrap_or_default(),
                 App::Word(h) => self.keeps[i].at = h.app.slots[i].host.as_mut().map_or(Json::Null, |x| x.selection_json()),
                 App::Sheet(_) => {}
             }
@@ -563,7 +578,7 @@ impl Session {
             App::Sheet(_) => {}
             App::Word(h) => self.keeps[0].at = h.app.home().selection_json(),
             App::Slide(h) => if state["pres"].is_object() {
-                self.keeps[0].sent = h.app.home().pres.clone();
+                self.keeps[0].sent = h.app.home().page_pres().into_owned();
             },
         }
         Ok(())
@@ -734,9 +749,10 @@ impl Session {
             App::Slide(h) => {
                 let s = &mut h.app.slots[i];
                 let Some(h) = s.host.as_mut().filter(|_| s.ready) else { return };
-                if h.pres != keep.sent {
-                    r["pres"] = serde_json::to_value(&h.pres).unwrap_or(Json::Null);
-                    keep.sent = h.pres.clone();
+                let now = h.page_pres();
+                if *now != keep.sent {
+                    r["pres"] = serde_json::to_value(&*now).unwrap_or(Json::Null);
+                    keep.sent = now.into_owned();
                 }
                 let at = h.selection_json();
                 if i == 0 || at != keep.at {

@@ -283,7 +283,10 @@ impl SheetHost {
         let from = list.iter().fold((f64::MAX, f64::MAX), |m, o| (m.0.min(o.1), m.1.min(o.2)));
         let (dx, dy) = (to.0 - from.0, to.1 - from.1);
         let mut made = Vec::new();
-        for (mut op, x, y) in list {
+        // In front of what is there.
+        let top = sheetcore::shapes::stack(&self.wb.doc.sheets[si]).iter().map(|s| s.z).fold(0.0, f64::max);
+        for (i, (mut op, x, y)) in list.into_iter().enumerate() {
+            let z = top + 1.0 + i as f64;
             let new = self.free_id(si, 'p');
             let kind = op["op"].as_str().unwrap_or("").to_string();
             op["sheet"] = json!(si);
@@ -295,13 +298,16 @@ impl SheetHost {
                     n += 1;
                     (e.x, e.y) = (e.x + dx * PT, e.y + dy * PT);
                 });
+                s.z = z;
                 op["set"] = json!([s]);
             } else {
                 op["id"] = json!(new);
                 op[&kind]["id"] = json!(new);
                 op[&kind]["x"] = json!(x + dx);
                 op[&kind]["y"] = json!(y + dy);
-                if kind != "image" {
+                if kind == "image" {
+                    op[&kind]["z"] = json!(z);
+                } else {
                     if let Some(m) = op[&kind].as_object_mut() {
                         m.remove("name");
                     }

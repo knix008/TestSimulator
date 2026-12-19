@@ -32,6 +32,7 @@
 .sheet-objects { position: absolute; right: 14px; bottom: 14px; overflow: hidden; pointer-events: none; z-index: 2; }
 .sheet-objects-inner { position: absolute; left: 0; top: 0; }
 .sheet-object { position: absolute; pointer-events: auto; cursor: move; background: #fff; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.18); }
+.sheet-object.has-macro:not(.selected) { cursor: pointer; }
 .sheet-object-body, .sheet-object-body > svg, .sheet-object-body > img { width: 100%; height: 100%; display: block; }
 .sheet-object-body > img { object-fit: fill; }
 .sheet-object .obj-handle { display: none; position: absolute; width: 8px; height: 8px; margin: -4px 0 0 -4px; background: #fff; border: 1px solid var(--accent); border-radius: 50%; z-index: 1; }
@@ -53,9 +54,12 @@
 /* A text with parts of their own look while it is typed: drawn behind the input, whose own text is clear. */
 .sheet-rich-view { position: absolute; z-index: 3; margin: 0; padding: 1px 3px; overflow: hidden; background: #fff; white-space: pre-wrap; word-break: break-word; line-height: 1.25; box-sizing: border-box; pointer-events: none; }
 .sheet-rich-view[hidden] { display: none; }
-.sheet-rich-view [data-vert] { display: inline-block; transform: translateY(-22%) scaleY(0.72); }
-.sheet-rich-view [data-vert="sub"] { transform: translateY(22%) scaleY(0.72); }
-.sheet-cell-input.editing.rich { background: transparent; color: transparent; caret-color: #111; }
+.sheet-rich-view i { position: absolute; pointer-events: none; }
+.sheet-rich-view .rich-sel { background: color-mix(in srgb, var(--accent) 30%, transparent); }
+.sheet-rich-view .rich-caret { width: 1px; background: #111; animation: rich-caret 1.06s steps(1) infinite; }
+@keyframes rich-caret { 50% { opacity: 0; } }
+.sheet-cell-input.editing.rich { background: transparent; color: transparent; caret-color: transparent; white-space: pre; overflow: hidden; }
+.sheet-cell-input.editing.rich::selection { background: transparent; color: transparent; }
 /* The button after a fill or a paste. */
 .sheet-smart { position: absolute; z-index: 4; display: flex; align-items: center; gap: 2px; height: 24px; padding: 0 4px; border: 1px solid var(--border); border-radius: 4px; background: var(--surface); color: var(--text); cursor: pointer; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2); }
 .sheet-smart:hover, .sheet-smart:focus-visible { background: var(--hover); border-color: var(--accent); }
@@ -586,6 +590,7 @@ input.pdf-field[type="radio"]:checked { background: radial-gradient(circle, #000
 .ana-cons { display: grid; gap: 6px; max-height: 180px; overflow-y: auto; margin-bottom: 8px; }
 .ana-con { display: grid; grid-template-columns: 1fr 150px 1fr 32px; gap: 8px; align-items: center; }
 .ana-con input, .ana-con select { min-width: 0; height: 28px; box-sizing: border-box; }
+.ana-con .icon-button { width: 28px; height: 28px; }
 
 /* ── E auditing/page layout: the watch window, the evaluate / error dialogs, page setup, the page layout view */
 .sheet-watch { position: absolute; z-index: 6; right: 24px; bottom: 24px; width: min(560px, calc(100% - 80px)); max-height: 45%; display: flex; flex-direction: column; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 8px; box-shadow: var(--shadow, 0 4px 16px rgba(0, 0, 0, 0.18)); font-size: 12px; }
@@ -616,7 +621,8 @@ input.pdf-field[type="radio"]:checked { background: radial-gradient(circle, #000
 .pg-setup h3 { margin: 12px 0 6px; font-size: 13px; }
 .pg-setup h3:first-child { margin-top: 0; }
 .pg-setup { max-height: 60vh; overflow: auto; padding-right: 4px; }
-.pg-hf-codes { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+.pg-hf-codes { display: grid; grid-template-columns: repeat(4, 1fr); gap: 6px; margin-bottom: 10px; }
+.pg-hf-codes .button { min-width: 0; justify-content: flex-start; }
 .pg-hf-pics:empty { display: none; }
 .pg-hf-pics { display: grid; gap: 6px; margin-bottom: 10px; }
 .pg-hf-pic { display: grid; grid-template-columns: 64px 1fr auto 80px; align-items: center; gap: 8px; }
@@ -766,8 +772,11 @@ select.misc-ctl { width: 100%; height: 100%; background: #fff; color: #111; bord
 .fa-dialog { display: grid; gap: 8px; }
 .fa-about { margin: 0; font-size: 12px; color: var(--muted); }
 .fa-syntax { font-size: 12px; font-weight: 600; }
-.fa-rows { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1.4fr) minmax(0, 1fr); align-items: center; gap: 6px 10px; max-height: 320px; overflow: auto; }
+.fa-rows { display: grid; grid-template-columns: minmax(110px, auto) minmax(0, 1.4fr) 28px minmax(0, 1fr); align-items: center; gap: 6px 10px; max-height: 320px; overflow: auto; }
 .fa-rows input { width: 100%; height: 28px; box-sizing: border-box; font-family: ui-monospace, Consolas, monospace; }
+.fa-rows .fa-pick { width: 28px; height: 28px; margin-left: -6px; }
+.fa-folded .fa-about, .fa-folded .fa-syntax, .fa-folded .fa-result, .fa-folded .popup-foot, .fa-folded .fa-rows > :not(.fa-only) { display: none; }
+.sheet-editor.picking .sheet-scroll { cursor: crosshair; }
 .fa-name { font-size: 12px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .fa-name.needed { font-weight: 600; }
 .fa-rows output, .fa-result output { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -776,8 +785,13 @@ select.misc-ctl { width: 100%; height: 100%; background: #fff; color: #111; bord
 .fa-result output { font-weight: 600; color: var(--text); }
 /* Recorded changes: one line each, in columns. */
 .tc-head { display: grid; grid-template-columns: 1fr 1fr auto auto auto; gap: 8px; margin-bottom: 8px; align-items: center; }
-.tc-head select, .tc-head .insp-button { height: 30px; box-sizing: border-box; }
+.popup .tc-head select, .popup .tc-head .insp-button { height: 28px; min-height: 0; box-sizing: border-box; }
 .tc-list { display: flex; flex-direction: column; gap: 2px; height: 340px; overflow: auto; }
 .tc-row { display: grid; grid-template-columns: 16px 112px 90px 110px minmax(0, 1fr) 90px; align-items: center; gap: 8px; padding: 3px 6px; border-bottom: 1px solid var(--border); font-size: 12px; min-height: 28px; }
 .tc-row > * { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tc-row .rule-acts { justify-content: flex-end; }
+
+/* A sheet that is one chart: no formula bar input, no cell editor. */
+.sheet-of-chart .sheet-cell-input { opacity: 0; pointer-events: none; }
+.sheet-of-chart .sheet-chart .obj-handle { display: none; }
+.sheet-tab.of-chart::before { content: ''; display: inline-block; width: 12px; height: 10px; margin-right: 5px; vertical-align: -1px; background: linear-gradient(currentColor 0 0) 0 100% / 3px 5px no-repeat, linear-gradient(currentColor 0 0) 50% 100% / 3px 10px no-repeat, linear-gradient(currentColor 0 0) 100% 100% / 3px 7px no-repeat; opacity: 0.75; }

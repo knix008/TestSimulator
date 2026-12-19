@@ -9,7 +9,7 @@ pub fn new_window(path: Option<PathBuf>) -> Result<bool, String> {
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
     let mut command = Command::new(exe);
     if let Some(path) = path.filter(|p| p.is_file()) {
-        command.arg(path);
+        command.arg(crate::handover::OWN_WINDOW).arg(path);
     }
     command.spawn().map(|_| true).map_err(|e| e.to_string())
 }

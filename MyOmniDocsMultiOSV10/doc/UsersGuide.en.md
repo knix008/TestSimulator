@@ -155,7 +155,7 @@ Bold (Ctrl+B), Italic (Ctrl+I), Underline (Ctrl+U), strikethrough, superscript, 
 
 ![The right-click menu of selected text](images/en/textmenu.png)
 
-Right-click selected text and its commands are at the top of the menu as **two rows of icons** (cut, copy, paste, format painter, size, colors, bold, italic, underline, alignment, link, comment). Rest the pointer on one to see its name and key; the arrow keys move between them too. Text in shapes on slides and sheets has the same rows, and in a PDF highlight, underline and strikeout go on the selected text at once.
+The right-click menu shows **only the commands that apply to what is selected**, as rows of icons. Selected text has cut, copy, size, colors, bold, alignment, link and so on; a picture or a shape has crop, styles, turning, order, text wrapping and caption; a table cell has the commands of rows, columns and cells. With nothing selected you see what can be done at that place. The name and key of the command under the pointer stand at the bottom of the menu; the arrow keys move between the icons too. An icon with a small corner opens a list. Spreadsheets, presentations and PDFs work the same way; in a PDF highlight, underline and strikeout go on the selected text at once.
 
 ### Letter shape
 
@@ -170,7 +170,7 @@ Right-click selected text and its commands are at the top of the menu as **two r
 
 ### Paragraph shape
 
-**Format → Paragraph → Paragraph shape…** (Ctrl+Alt+P) has everything a paragraph can have: alignment (also distributed), outline level, indents, space before and after, the kind of line spacing, no single lines at a page's end, Korean lines broken between words or letters, borders for each side and a background.
+**Format → Paragraph → Paragraph shape…** (Ctrl+Alt+P) has everything a paragraph can have: alignment (also distributed, with the letters apart, and shared out, with only the words apart), outline level, indents, space before and after, the kind of line spacing, no single lines at a page's end, Korean lines broken between words or letters, borders for each side and a background.
 
 ### Paragraphs
 
@@ -178,8 +178,9 @@ Right-click selected text and its commands are at the top of the menu as **two r
 - Increase indent (Ctrl+M) and Decrease indent (Ctrl+Shift+M). Drag the triangles on the ruler to change the first-line, left and right indents (hold Alt to drag without snapping).
 - Line spacing is set in the line spacing box of the format bar. Type a number (0.5–5 lines), press ↑ or ↓ to step by 0.1, or pick 1, 1.15, 1.5, 2, 2.5 or 3 from the ▾ menu. **As the style** goes back to the paragraph style's spacing. Paragraphs without their own spacing use 1.15 lines.
 - A line is as tall as other word processors make it for that font. Korean fonts give taller lines than Latin ones, and a paragraph that mixes fonts uses the tallest font on each line. So the lines fall the same way when a DOCX or ODT file is opened in another program.
+- A font a document asks for that is not on this computer is shown in one of its kind (serif, plain, heavy), with its own letter widths where they are known.
 - Space before and after, shading, borders, page break before and right-to-left are on the **Format** tab of the right panel.
-- **Keep with next** in the right panel keeps the paragraph on the same page as the next one; **Keep lines together** keeps it on one page.
+- **Keep with next** in the right panel keeps the paragraph on the same page as the next one (on for headings from the start; it can be turned off); **Keep lines together** keeps it on one page.
 - **Drop cap** makes the paragraph's first letter 2–5 lines tall.
 
 **Kinds of line spacing.** **Paragraph shape** says what line spacing is measured by.
@@ -221,13 +222,14 @@ There are Body text, Heading 1–6, Title, Subtitle, Quote, Intense quote, Code,
 - **Update style to match selection** makes the paragraph's look the style's look.
 - Formatting given to a paragraph directly wins over its style. Changed styles are saved in DOCX files, and a DOCX document's own styles are read.
 
-- **Format → Paragraph style → New style…** makes a style of your own: its name, the style it builds on, the style of the next paragraph, and its look. There are paragraph and letter styles. The own styles of DOCX, ODT and HWPX files are read and saved with their names. **Delete style…** gives its paragraphs back the style it builds on.
+- **Format → Paragraph style → New style…** makes a style of your own: its name, the style it builds on, the style of the next paragraph, and its look. There are paragraph and letter styles. The own styles of DOCX, ODT and HWPX files, and built-in ones that were changed, are read and saved with their names. **Delete style…** gives its paragraphs back the style it builds on.
 
 ### Lists
 
 Bulleted list (Ctrl+Shift+L), numbered list and checklist. Pressing the same button again turns the list back into paragraphs. In a list, Tab and Shift+Tab change the level. The right panel chooses the bullet or number style (disc, square, numbers, Roman numerals, letters, Korean letters …) and the starting number. Click a checklist box to tick it.
 
 - **Number and bullet shape…** sets, level by level, the kind of number (1, 가, ㄱ, ①, 一, Roman …), the text around it (such as `Article %1`), the first number, or a bullet of your own.
+- **Picture bullet…** uses a picture file as the bullet. It follows the size of the letters and is kept as a picture in HWP, HWPX, DOCX and ODT.
 - **Restart at 1** and **Continue numbering** count again from the caret, or go on from the list before.
 - **Heading numbers…** numbers Heading 1–6 (such as `1.`, `1.1`). Moved headings are counted again.
 
@@ -297,8 +299,10 @@ Under a selected object there is a bar with the usual tools, and above it a **ha
 | Command | What it does |
 | --- | --- |
 | Object properties… | Everything the object has, on tabs: size and turn, position, margins and caption, line, fill, effects, and what belongs to its kind (picture, text box, equation, form field, decorative text). Only what you change is applied |
-| Write in the shape | Puts the caret in a shape or text box (double-clicking does the same). Enter starts a new line, Esc goes back to the shape |
+| Write in the shape | Puts the caret in a shape or text box (double-clicking does the same). Enter starts a new line, Ctrl+A takes only the words of the shape, Esc goes back to the shape |
 | Save the object's own file… | Writes the embedded object (a spreadsheet, a chart, a metafile …) as the file it came from |
+| Play the film, Save the film's file… | Plays a film put in with **Insert → Film…** or found in the document (double-clicking works too). A kind that cannot be played shows its preview and can be saved as a file. Print and PDF show the preview picture |
+| Open an object's link | Hold Ctrl and click the picture or shape |
 | Crop | Eight handles set the part that shows; dragging inside moves the picture. Enter takes it, Esc leaves it |
 | Picture styles… | 16 looks made of a border, round corners, a shadow, a glow or a reflection |
 | Picture format… | Brightness, contrast, saturation, tone (grayscale, sepia, black and white), transparency, border, corners, shadow, glow, reflection |
@@ -382,14 +386,15 @@ These are in **Format → Section and page look**.
 | Section settings… | The paper, margins, binding room, facing pages, vertical alignment, page number format and first number of the section with the caret |
 | Column settings… | The number of columns, each one's width and gap, and the line between them |
 | Page borders… | Line and color for each side, the distance from the paper or the text, and which pages |
-| Page background…, Background picture… | A page color, a gradient of two, a picture that fills or tiles, and its strength |
+| Page background…, Background picture… | A page color, a gradient of two, a picture that fills or tiles, its strength, and whether it is on all pages, the first only, or all but the first |
 | Watermark… | Text, size, angle, color and strength |
 | Line numbers… | A number for each real line: every how many, the first number, counted again per page or section |
 
+- **Insert → This page only → New header or footer from here…** makes a header or footer that begins on the page with the cursor: for all pages, odd ones or even ones. The pages before it keep the earlier one.
 - **Insert → This page only → Hide on this page…** hides the header, footer, page number, border, background or master page there. **New page number…** counts pages anew from that page.
 - A **master page** (Insert → Header and footer) stands behind the text. All pages, odd pages, even pages and the last page can each have one, and a page shows the one that fits it best. HWP and HWPX documents whose sections have master pages of their own show them too.
 - Each section can have its own headers and footers. **Header and footer as in the section before** joins them again, and **Different first page of the section** gives its first page its own.
-- **Footnote and endnote shape…** sets the number format, the first number, counting again per page or section, where footnotes stand, the line above them and the room around it.
+- **Footnote and endnote shape…** sets the number format, the text around the number (such as `Note %1)`), the first number, counting again per page or section, where footnotes stand, the line above them and the room around it.
 - **File → Document information…** has the title, subject, author, manager, company, category, keywords and properties of your own.
 - Printing and PDF show headers, footers, page numbers, watermark, borders and master pages exactly as the screen does.
 - **File → Print as a booklet…** opens the print window with two pages on each sheet, in the order that reads right when the sheets are folded and stapled. Print on both sides, turned over the short edge.
@@ -441,7 +446,7 @@ The **Mailings** menu makes letters, envelopes and labels for a list of recipien
 
 ### Protection, passwords and versions
 
-- **File → Protect → Encrypt with password…** encrypts the `.docx` or `.odocx` file when it is saved; opening it asks for the password. Leave the password empty to remove it.
+- **File → Protect → Encrypt with password…** encrypts the `.docx`, `.odocx` or `.odt` file when it is saved; opening it asks for the password. Leave the password empty to remove it.
 - **Restrict editing…** allows only reading, only comments, only tracked changes or only filling in forms, optionally with a password. **Stop protection…** asks for that password.
 - **Inspect document…** finds comments, tracked changes, document properties, hidden text and headers and footers, and removes the kinds you choose.
 - **File → Versions → Versions…** lists the copies kept at each save; one opens as a new document or replaces the current one. Unsaved documents are kept aside every minute; after a crash, **Recover unsaved documents…** opens them again.
@@ -461,7 +466,7 @@ Charts, diagrams and drawings stay editable. Double-click one, or use the right-
 
 A long paragraph does not move as a whole: it is split between two lines and goes on in the next column or on the next page (at least two lines stay together). A table is split between two rows, and its heading row is shown again at the top of the next page. The caret, selections, comments and tracked changes work in a split paragraph as in any other. To keep a paragraph in one piece, switch on **Keep lines together** in the right panel.
 
-**Link text boxes**: select a text box, choose **Link to the next text box…** and pick the box that the text runs on into. Text that does not fit flows into the next box after each change and when the document opens. The links are kept in `.docx` and `.odt` too.
+**Link text boxes**: select a text box, choose **Link to the next text box…** and pick the box that the text runs on into. Text that does not fit flows into the next box after each change and when the document opens. The links are kept in `.hwp`, `.hwpx`, `.docx` and `.odt`, and print and PDF show what the screen shows.
 
 **Table of authorities**: select a citation and choose **Mark citation…** (Alt+Shift+I) with its category (cases, statutes, rules…). **Table of authorities** (Insert → Table of authorities) lists the marked citations by category with their page numbers; it is saved in `.docx` files as a field.
 
@@ -550,7 +555,7 @@ HWP documents (`.hwp`, version 5.0, and the older HWP 3.x files) and HWPX docume
 - **Tables:** merged cells, exact column widths and row heights, inner and outer margins, cell spacing, the kind of line on each side and diagonal lines, color, pattern, gradient and picture backgrounds, backgrounds over several cells, captions, positions measured from the paper or the page, tables treated as characters, how they split over pages, cell names and protection are read, shown on screen, in print and in PDF, and kept when you save.
 - **Pictures and objects:** PNG, JPEG, GIF, BMP, TIFF, PCX, WMF, EMF, SVG and EPS pictures (what the screen cannot show is converted for showing, and the file itself is kept), linked pictures (a box stands for one that is missing; it is not printed), drawn lines, rectangles, ellipses, arcs, polygons, curves and connectors with line kinds, arrowheads, gradients, patterns, picture fills and shadows, text boxes, groups within groups, captions on all four sides, equations with their script, decorative text, form fields, charts and embedded objects (their preview is shown, their data kept). They keep their place in the text, cells, headers and notes. **Object properties…** changes all of it.
 - **Page backgrounds** made of a color, a gradient or a picture are shown and kept.
-- What has no counterpart here: picture bullets show as plain ones, linked text boxes each show their own text, and videos show only their preview picture.
+- Picture bullets, text boxes whose text runs on into the next box, several headers within one section, and films are shown and kept as well. A film of a kind that cannot be played here shows its preview picture. An object that lies wholly outside its cell is not shown, as in the original program; it stays in the file.
 - **Saving:** an HWP or HWPX file saved with **Save** (Ctrl+S) stays in its format. Other documents are copied with **File → Export as → HWPX document (.hwpx)…** or **HWP document (.hwp)…**.
 - Saving writes the same things in the format's own way. What the format has no place for (hidden text, watermark text, line numbers in HWP) is left out. HWP documents made for distribution open read-only (**Review → Restrict editing**). Save an `.odocx` copy as well to keep everything.
 - Spaces in these formats are half a letter wide. **Half-letter spaces** on the **Document** tab of the right panel turns this on or off in any document.
@@ -607,10 +612,12 @@ On top of the functions above you can use these. Find them with a description in
 - **Korean and East Asian**: NUMBERSTRING (numbers in Korean or Chinese characters), DATESTRING, WON, YEN, JIS, PHONETIC, the THAI… functions, ROUNDBAHTUP, ROUNDBAHTDOWN.
 - **More**: GETPIVOTDATA, EUROCONVERT, DETECTLANGUAGE and the functions of the open document standard (B, CHISQDIST, EASTERSUNDAY, ISLEAPYEAR, WEEKS, MONTHS, YEARS, LEGACY.…, MULTIPLE.OPERATIONS and others).
 - GROUPBY and PIVOTBY take several functions at once (`HSTACK(SUM,AVERAGE)`), and nested groups get subtotals at every level.
+- `=CELL("filename")` gives the folder, name and sheet of the saved file, like `C:\folder\[file.xlsx]Sheet1`. It is empty until the file is saved; in the browser there is no folder.
 
 ### Function arguments, names and calculation settings
 
 - **Function arguments…** shows the arguments of the function at the cursor one field each, with the present value of every argument and the result of the formula below. Choosing a function in **Insert function** leads on to this window.
+- While the window is open, click or drag on the sheet to put the reference into the field. Click a sheet tab to pick cells of another sheet; a click on a heading takes the whole column or row. The **Pick cells** button beside a field folds the window to one line so you see more of the sheet; Enter opens it again.
 - A reference can run through several sheets: `=SUM(Jan:Dec!B5)`. Unions `(A1:A3,C1:C3)`, intersections `A1:C3 B2:D4` and `@` (one value only) work too.
 - **Name manager…**: give a name a scope (the workbook or one sheet) and a comment, and edit them. There are also **Paste name** (F3), **Create names from selection** (Ctrl+Shift+F3) and **Apply names to formulas**.
 - Select part of a formula while typing and press F9 to turn it into its value (**Evaluate the selected part**).
@@ -629,7 +636,7 @@ On top of the functions above you can use these. Find them with a description in
 #### More cell formatting
 
 - **Format cells…** has double and accounting underlines, superscript and subscript, shrink to fit, distributed alignment, stacked letters, reading order, 18 fill patterns and gradients, 13 border lines and diagonal borders.
-- **Formatting part of a cell's text**: while editing a cell, select some letters and press bold, a color, superscript and so on; only those letters change. A right click on selected text shows the text commands in a strip of at most two rows, in the formula bar too. While you type, parts with another size or font are shown at one width; they get their own look when you finish.
+- **Formatting part of a cell's text**: while editing a cell, select some letters and press bold, a color, superscript and so on; only those letters change. A right click on selected text shows the text commands as rows of icons, in the formula bar too. Sizes and fonts show while you type. With no letters selected, a format goes on what you type next.
 - **Data → Protection → Ranges users may edit…** sets the cells that can still be changed on a protected sheet, each range with its own password if you like.
 
 ### Conditional formatting
@@ -675,7 +682,9 @@ The chart window also offers these kinds, each with its own picture:
 - **Waterfall**: increases and decreases build on each other; the points you pick are drawn as total bars.
 - **Funnel**, **Treemap**, **Sunburst**: treemap and sunburst take the leading text columns as the levels of the hierarchy (outermost first); a blank cell repeats the item above.
 - **Bubble**: series come in pairs of columns (Y value, bubble size); X values come from the first column.
-- **Heat map (contour)**: the size of each value as a colour band.
+- **Heat map**: the size of each value as the color of its box.
+- **Surface**: the values as a plane in space, with a color band for each height. The wireframe kind draws only the lines; the contour kinds look from above. **Chart options…** changes the angle.
+- **Insert → Chart sheet…** makes a sheet that is one chart, with a tab of its own; it prints on one page. **Move chart…** takes a chart to a chart sheet and back.
 
 Select a chart and use **Chart elements** in its context menu, or the **Chart elements** section of the **Object** tab:
 
@@ -711,7 +720,7 @@ Saving: `.xlsx` keeps real charts (histogram, Pareto, box and whisker, waterfall
 - **Text to columns…** splits by delimiters or fixed widths, with a format for every column (general, text, a date order, skip).
 - **Data validation…** takes lists from cells or a formula, titles for the prompt and the error, and an error style (stop, warning, information). With warning and information you are asked and may keep the value. **Circle invalid data** marks the cells that break their rules.
 - **Data form…** shows one row of a table as a card to add, change and search. **Forecast sheet…** writes future values with confidence bounds and a chart on a new sheet.
-- **Data → Get data → Combine several files…** stacks several files of the same kind (or all their sheets) in one table. Columns of the same name go together, and a column can say which file each row came from.
+- **Data → Get data → Combine several files…** stacks several files of the same kind (or all their sheets) in one table. Columns of the same name go together, and a column can say which file each row came from. The list of files stays with the workbook: **Refresh data** reads them again from their places on the desktop, and asks you to pick them again in the browser.
 - **Auto outline** makes groups from the summary formulas. **Compare sheets…** finds the cells that differ between two sheets. **Workbook statistics** counts sheets, cells, formulas, tables and charts.
 
 #### Selecting, filling and pasting in detail
@@ -789,6 +798,7 @@ Saving: `.xlsx` keeps real charts (histogram, Pareto, box and whisker, waterfall
 **Freeze panes** (above and left of the selected cell), **Freeze top row**, **Freeze first column**, **Unfreeze panes**, **Gridlines**, zoom (Ctrl+wheel). Cells with a comment (**Insert → Comment**) show a red triangle in the top-right corner; hover to read it. **Hyperlink** (Ctrl+K) adds a link.
 
 - **View → Show**: gridlines, headings, zeros, the formula bar, formulas, and the **R1C1 reference style** (`=R[-1]C`).
+- **View → Show → Right-to-left sheet** puts column A at the right edge and the columns run to the left, in print too. It is saved with the file.
 - **Named views…** saves zoom, frozen panes, hidden rows and columns, filters and print settings under a name and brings them back.
 - **Zoom to selection** fills the window with the selection. **Format → Sheet → Sheet background picture** shows on the screen only; it is not printed.
 - With frozen panes, objects move with the part their cells are in.
@@ -882,10 +892,10 @@ Draw on a sheet from **Insert → Shapes and drawing** or the shape button of th
 
 ### Tracking changes
 
-- With **Review → Track changes** on, the program notes who changed which cell when, from what to what, and which rows, columns and sheets came or went. Changed cells get a border; hover over one to read its changes.
+- With **Review → Track changes** on, the program notes who changed which cell when, from what to what, and which rows, columns and sheets came or went, which cells got another format, and which macros changed. Changed cells get a border; hover over one to read its changes.
 - **Review → List of changes** shows all of them in order. **Accept** or **reject** them one by one or all together. Rejecting brings the old value back.
-- Changes of formatting are not noted, and a deleted sheet does not come back by rejecting; use **Undo** for that.
-- `.ods` keeps them in the standard form, which other programs show. In `.xlsx` and `.xls` they come back only in this program.
+- Rejecting a format change brings the old look back; rejecting a deleted sheet brings back the sheet and the formulas that used it. Changes of macros are only noted. A sheet of more than 500,000 cells cannot come back. Column widths, row heights, merged cells and conditional formats are not noted.
+- `.ods` keeps them in the standard form, which other programs show. In `.xlsx` and `.xls` they come back only in this program. The change history other programs leave in a shared `.xlsx` workbook is read and shown in the list.
 
 ### Linked pictures
 
@@ -1088,11 +1098,29 @@ Opening a PDF file opens the PDF editor. The engine draws each page as a picture
 
 ### Viewing and moving around
 
-- **View → Go to**: First page (Ctrl+Home), Previous page, Next page, Last page (Ctrl+End), **Go to page…** (Ctrl+G). Typing a number in the page box of the format bar works too.
-- **Fit width**, **Fit page**, zoom from 50 % to 400 %.
-- Left panel: **Pages** (thumbnails; drag them to reorder, Ctrl- or Shift+click to pick several), **Bookmarks** (the PDF's outline), **Annotations** (every annotation; click one to go there), **Form fields** and **Signatures**. The bottom panel has **Search results** and **Differences** (after comparing).
-- Right panel: **Properties** (title, author, subject, keywords, page size, whether it was encrypted) and **Annotation** (the selected annotation's comment, color, opacity and author).
-- Find (Ctrl+F) searches the PDF's text; **Find next** (F3) and **Find previous** (Shift+F3) step through the matches.
+- **View → Go to**: First page (Ctrl+Home), Previous page, Next page, Last page (Ctrl+End), **Go to page…** (Ctrl+G), **Previous view** (Alt+←) and **Next view** (Alt+→). The page box of the format bar takes a number or a page label (iv, A-3).
+- **Fit width**, **Fit page**, zoom in and out. Ctrl+wheel zooms while the place under the mouse stays where it is.
+- **View → Page layout**: **Single page**, **Continuous scroll**, **Two pages**, **Two pages, continuous** and **First page as a cover**.
+- **Full-screen presentation** (F5) shows one page at a time; arrows and Space move on, Esc ends it. **Reading mode** shows the text as one flowing column whose letters and width you can change.
+- **Split view** shows two places of the same document side by side. **Paper color**: white, sepia or dark paper; only the screen changes, not the file.
+- **Read aloud** reads the selected text, or from the current page on; choose it again to stop.
+- Left panel: **Pages** (thumbnails), **Bookmarks** (the PDF's outline), **Annotations** (every annotation), **Form fields**, **Signatures** and **attached files and layers**. The bottom panel has **Search results** and **Differences** (after comparing).
+- In the **Pages** panel, Ctrl- or Shift+click picks several pages (Ctrl+A picks all); drag them together to a place before or after another page, or press Delete to remove them.
+- Right panel: **Properties** (title, author, subject, keywords, page size, whether it was encrypted), **Annotation** (the selected annotation's comment, color, opacity and author) and **Accessibility** (the tags and what the check found).
+- Find (Ctrl+F) searches the PDF's text (match case, whole words, regular expressions); **Find next** (F3) and **Find previous** (Shift+F3) step through the matches.
+- **Edit → Find in several PDFs…** searches all open PDFs or files you choose. The bottom panel lists the places file by file; click one to open that file there.
+
+### Selecting and copying
+
+- With **Select text**, drag to select. The selection may run over several pages, and the view scrolls when you drag to its edge. Double-click selects a word, triple-click a line, and Shift+click extends the selection. Copying (Ctrl+C) keeps line ends and spaces.
+- The context menu of selected text starts with a strip of icons: copy, highlight, underline, strikethrough, redact and more. Choosing a tool such as **Highlight** while text is selected marks it at once.
+- **Edit → Copy the table** copies the table where you clicked, in rows and columns, ready for a spreadsheet or a document. **Copy an area as a picture** copies what is inside the box you drag.
+- **Edit → Pictures** copies or saves the selected picture; **Save all pictures…** saves every picture of the document as a file.
+
+### Bookmarks
+
+- **Edit → Bookmarks**: **Add a bookmark…** (Ctrl+Shift+D) makes one for the place you are looking at. You can change its name, color and style, point it somewhere else, move it up, down, in or out, and delete it.
+- **Bookmarks from headings…** finds headings by the size of their letters and makes all bookmarks at once.
 
 ### Annotations
 
@@ -1104,41 +1132,62 @@ Pick a tool on the format bar or in the **Annotate** menu and use it on the page
 |---|---|
 | Select text, Hand tool | Select text to copy; drag the page around |
 | Highlight, Underline, Strikethrough, Squiggly underline | Drag over text to mark those lines |
+| Insert text mark, Replace text mark | Click between letters, or drag over text, and write what should be there |
 | Sticky note | A note icon where you click; hover to read it |
-| Text box | Drag a box and type in it |
+| Text box, Callout | Drag a box and type in it; a callout starts at the place it points to |
+| Attach a file to the page | Puts a file where you click |
 | Pen | Draw freely |
 | Rectangle, Ellipse, Line, Arrow | Drag to draw |
-| Stamp | Choose Approved, Rejected, Draft, Confidential, Final, Reviewed, Void or Urgent and stamp it |
+| Polygon, Connected lines, Cloud | Click each corner; double-click or Enter ends it |
+| Stamp | Choose Approved, Rejected, Draft, Confidential, Final, Reviewed, Void or Urgent and stamp it; **My own stamp…** makes one of words or a picture |
+| Measure a distance, Measure an area | Drag, or click the corners, to write the length or the area; **Set the drawing scale…** sets the scale of a plan |
 | Link | Drag a box and choose a web address or a page |
-| Redact | Covers the dragged area with a black box and removes what is under it |
+| Redact | Marks what is to be removed (see **Redaction** below) |
 | Eraser | Removes the annotation you click |
 
 - **Tool color** and **Line width** are on the format bar.
-- Click an annotation to select it, drag to move it, press Delete to remove it. Double-click it or choose **Edit annotation…** to change its comment, color, text size and author.
+- Click an annotation to select it, drag to move it, drag a corner to resize it, press Delete to remove it. Double-click it or choose **Edit annotation…** to change its comment, color, text size and author.
+- **Reply…** answers an annotation, and **Set the status** marks it accepted, rejected, completed or cancelled. The left panel's **Annotations** tab finds annotations by text or author, filters by kind and status, and sorts by page, date, author or kind.
+- **Annotate → All comments**: **Summarize the comments** (as a new document), **Export the comments…** and **Import comments…** (FDF, XFDF), **Flatten the comments…** and **Delete all comments…**. XFDF cannot carry the picture of a picture stamp; use FDF for those.
 - Annotations are saved as standard PDF annotations, so other PDF programs show and edit them.
+
+### Redaction
+
+Redacting does more than cover things with a black box: it removes them from the file.
+
+1. In **Annotate → Redaction**, mark what should go: **Redact** (drag a box), **Mark text for redaction**, **Redact whole pages…** or **Search and redact…** (a list of words, e-mail addresses, phone numbers, card numbers, resident registration numbers, dates). Places are only marked at this point, so you can check the list and take some out.
+2. **Apply the redactions…** removes the letters, the covered part of pictures, the lines and the annotations in those places from the file. You can choose a text to write on them.
+3. What no page shows, such as document information and attached files, is removed with **Tools → Remove hidden information…**. It lists metadata, attached files, scripts, comments, hidden layers, invisible text and more, with how many were found.
 
 ### Pages
 
 The **Pages** menu (also the context menu of the page thumbnails):
 
-- **Insert blank page**, **Insert pages from PDF…**, **Insert pictures as pages…**, **Duplicate page**, **Delete pages**.
-- **Rotate clockwise** (Ctrl+Shift+=), **Rotate counterclockwise** (Ctrl+Shift+-), **Rotate 180°**, **Move page up** and **down**.
-- **Crop pages…** trims the top, bottom, left and right.
-- **Watermark…** writes text across every page, with its size, color, opacity and angle.
-- **Page numbers…** stamps numbers in a format such as "{n} / {total}" at the position you choose.
+- **Insert blank page**, **Insert pages from PDF…**, **Insert pictures as pages…**, **Replace pages…** (with pages of another PDF; comments, links and form fields stay), **Duplicate page**, **Delete pages**.
+- **Rotate clockwise** (Ctrl+Shift+=), **Rotate counterclockwise** (Ctrl+Shift+-), **Rotate 180°**, **Move page up** and **down**, **Reverse the page order**.
+- **Crop by dragging** crops to a box you draw; **Crop pages…** trims the top, bottom, left and right by lengths or cuts white margins automatically. What is cropped is hidden, not removed from the file.
+- **Change the page size…** changes the paper and either fits the content to it or keeps its real size.
+- **Page numbers…** stamps numbers in a format such as "{n} / {total}" at the position you choose. **Page labels…** sets what pages are called on the screen (i, ii for a preface, A-1 for an appendix).
+- **Watermark…** adds text or a picture with its size, color, opacity, angle and place (also tiled, or behind the content). **Background…** puts a color or a picture behind the pages. **Remove watermarks, backgrounds and headers…** removes those added by this editor or another program that marks them the standard way.
+- **Layout for print** makes a new PDF: **Several pages on a sheet…**, **Booklet…** (print on both sides and fold) or **Poster (tiles)…** (one page enlarged over several sheets).
 
 ### Tools
 
 - **Merge PDFs…** asks for other PDF files and opens a new PDF with them after the current one.
-- **Split PDF…** splits into several PDFs, every few pages or by page ranges (`1-3; 4-6; 7-`).
+- **Split PDF…** splits into several PDFs: every few pages, by page ranges (`1-3; 4-6; 7-`), by file size, or at each bookmark.
 - **Extract pages…** opens a new PDF with only the chosen pages (`1-3, 5`).
-- **Convert to editable document** opens the text of the pages as a new document in the document editor.
-- **Export as text (.txt)…**, **Export page as picture…** (PNG).
+- **Attachments, layers, opening**: **Attach files…**; **Show attached files and layers**, where you save or delete attached files and turn layers on and off; **Add a layer…**, **Flatten the layers…**; and **How the file opens…**, which sets the page layout, panel and first page a reader starts with.
+- **Create a PDF**: blank pages, pictures, **PDF from the clipboard**, **PDF from the camera…**.
+- **PDF print setup…** sets the pages, odd or even pages, several pages on a sheet, booklet, poster, real size or fit to paper, whether comments are printed (also as a list) and last page first; **Next** opens the print window.
 - **Document properties…** edits the title, author, subject and keywords.
 
 ### Editing text, pictures and links
 
-- **Edit → Edit text**: click a line of the page's text and type over it; Enter writes it into the page (Esc cancels). The line may be made of several pieces of text. It keeps its font when the font has the letters; otherwise it is drawn again with a font that has them, embedded in the file.
+- **Edit → Edit text**: click a paragraph and type in it; its lines are broken again as it grows. You can also change the font, size, bold and italic, color, alignment and line spacing (↕ on the bar), for the paragraph or only for the letters you select. Click elsewhere or press Ctrl+Enter to write it into the page (Esc cancels). It keeps its font when the font has the letters; otherwise it is drawn again with a font that has them, embedded in the file.
+- **Edit → Add text** writes new text into the page where you click.
+- **Edit → Pictures → Add picture…**: choose a picture, then click on the page (or drag a box) to place it.
+- **Edit → Pictures → Select picture**: click a picture of the page, then drag it or its corners, move it a little with the arrow keys, or press Delete to remove it. **Replace picture…** and **Turn the picture 90°** are there too (also in its context menu).
+- **Edit → Link**: drag a box over the page and choose a web address or a page of this document. Choose the link with the select tool and **Edit annotation…** to change it. **Make links of addresses** turns every web and e-mail address in the text into a link.
 
 ### Korean and other scripts
 
@@ -1146,18 +1195,19 @@ When anything the editor writes into a PDF (edited text, headers and footers, Ba
 
 - The desktop app uses the fonts installed on the computer.
 - In the browser the page reads the computer's fonts when you allow it. Otherwise it asks you to choose a font file (`.ttf`, `.otf`, `.ttc`). **Tools → Add font…** adds one in advance; the browser remembers fonts you choose.
-- **Edit → Add picture…**: choose a picture, then click on the page (or drag a box) to place it.
-- **Edit → Select picture**: click a picture of the page; then **Replace picture…** or **Delete picture** (also in its context menu).
-- **Annotate → Link**: drag a box over the page and choose a web address or a page of this document. Choose the link with the select tool and **Edit annotation…** to change it.
 
 ### Forms
 
-A PDF with form fields shows them as boxes you can type in, tick and choose from. Values are saved in the file with their look, so every PDF program shows them.
+A PDF with form fields shows them as boxes you can type in, tick and choose from. Values are saved in the file with their look, so every PDF program shows them. Tab goes to the next field and Shift+Tab to the previous one; after the last field comes the first.
 
 - **Forms → Highlight fields** tints the fields so they are easy to find. The left panel's **Form fields** tab lists them; click one to go there.
 - **Forms → Clear form** empties every field. **Flatten form…** makes the values part of the pages and removes the fields (signature fields stay).
-- To design a form, pick **Text field**, **Check box**, **Radio button**, **Drop-down list**, **List box** or **Signature field** in the **Forms** menu and drag a box on the page (a click makes one of the usual size). Radio buttons drawn one after another belong to one group.
-- **Field properties…** (also in a field's context menu) changes the name, whether it is required or read-only, several lines, maximum length, font size and the choices of a list. **Delete field** removes it.
+- To design a form, pick **Text field**, **Check box**, **Radio button**, **Drop-down list**, **List box**, **Push button** or **Signature field** in the **Forms** menu and drag a box on the page (a click makes one of the usual size). Radio buttons drawn one after another belong to one group.
+- **Find form fields…** looks for lines, boxes and squares on the pages and makes fields of them.
+- **Move and size fields** lets you drag fields and their corners. **Copy the field…** lays out copies in rows and columns, and **Tab order…** sets the order of the Tab key.
+- **Field properties…** (also in a field's context menu) changes the name, description, default value, visibility (only on the screen, only when printed), required and read-only, several lines, maximum length, one letter per box, the choices of a list, the look of text and border, the **format** (number, percentage, date, time, fixed kinds of numbers, allowed range), the **calculation** (sum, product, average, smallest, largest, formula) and a button's **action**. **Delete field** removes it.
+- **Form data**: **Export…** and **Import…** (FDF, XFDF, JSON, CSV, text with tabs), and **Collect forms into a table…** (choose filled-in PDFs; their values open as a spreadsheet).
+- Scripts in a file are never run; the widely used format and calculation rules are recognized and worked out by the editor itself. A button that would send the data shows its address and offers to save the data as a file; nothing is sent.
 
 ### Signatures
 
@@ -1165,7 +1215,7 @@ A PDF with form fields shows them as boxes you can type in, tick and choose from
 - **Forms → Sign digitally…**: drag a box where the signature should appear (or click an empty signature field), choose the certificate, type its password, and give a reason and location. The signature seals the file as it is: changes made later are added after it, and checking shows them.
 - **Create certificate…** makes a self-signed certificate (name, organization, email, years of validity) protected by a password; **Import certificate…** adds a `.p12` or `.pfx` file. **Certificates…** lists them, saves one as a `.p12` file or deletes it. Certificates are kept in the app.
 - **Check signatures** opens the left panel's **Signatures** tab: for each signature, whether the document is unchanged since signing, was changed afterwards, or was altered; who signed and when; the reason and the location; the time stamp; and whether the signer is trusted. A self-signed certificate proves the file did not change, not who the signer is: the panel says so.
-- **Trust**: a signature whose certificate leads to a certificate you trust is shown as "Confirmed by a trusted certificate". **Forms → Trusted certificates…** adds certificates from certificate files (`.cer`, `.crt`, `.pem`) or from a signed PDF, and removes them; **Trust this certificate** in the Signatures panel adds a signature's certificate directly. The desktop app also uses the root certificates your operating system trusts. Revocation (CRL, OCSP) is not checked.
+- **Trust**: a signature whose certificate leads to a certificate you trust is shown as "Confirmed by a trusted certificate". **Forms → Trusted certificates…** adds certificates from certificate files (`.cer`, `.crt`, `.pem`) or from a signed PDF, and removes them; **Trust this certificate** in the Signatures panel adds a signature's certificate directly. The desktop app also uses the root certificates your operating system trusts.
 - **Time stamps and long-term checking**: a digital signature puts its certificate chain into the file, so it can be checked later. Turn on **Get a time stamp** in the signing dialog and enter a time-stamp server address (RFC 3161): that server then vouches for the signing time (off by default; the address is remembered). In a browser only servers that permit requests from other sites can be used; if one does not, you are told so and nothing is signed. **Keep validation data** (on by default) also puts the certificates and the answers about their revocation into the file.
 - **Revocation**: the **Revocation** row of the Signatures tab shows whether the signer's and the issuers' certificates were withdrawn. What the file and the signature hold is used first; if that is not enough, the authorities named in the certificates (OCSP, revocation lists) are asked, and their answers' signatures and dates are checked. The result is **Not revoked**, **Revoked** (the signature is shown in red), **Revoked after signing** (when a time stamp proves the time of signing) or **Cannot be checked**. A missing or wrong answer always counts as "cannot be checked", with the reason. Only certificates that lead to a trusted authority are asked about.
 - **Check signatures again** forgets remembered answers and asks again. **Keep validation data** adds the certificates and answers to a file that is already signed, so that it can be checked later without the internet (save to keep them).
@@ -1174,21 +1224,31 @@ A PDF with form fields shows them as boxes you can type in, tick and choose from
 ### Password protection
 
 - **Tools → Password protection…**: a password to open the file and/or a password for permissions, the encryption (AES-256 or AES-128) and what readers may do (print, copy text, change, comment and fill in forms). It is applied when you save.
+- **Protect for certificates…** lets only the holders of the chosen certificates open the file (AES-256). Include your own, too. Only certificates with an RSA key can be used.
 - **Remove password protection** saves the file without a password again. A file opened with a password keeps it when saved, until you remove it.
 
 ### Text recognition, comparison and file size
 
-- **Tools → Recognize text (OCR)…** reads scanned pages (this page or all of them) and puts an invisible text layer on them, so you can search, select and copy their text. Pages that already have text are left alone. **Language** is automatic (Hangul, Hanja and English), Korean (Hangul and Hanja), Korean (Hangul only) or English. It reads Hangul (the 2,350 common syllables), Hanja (4,622 Chinese characters in their traditional forms), Latin letters, digits and punctuation, also mixed in one line. For documents without Hanja, **Hangul only** is the surest. Recognition runs on this computer and needs no font. Handwriting, brush styles and simplified characters are not read, and characters that look almost the same (勺 and 勻, 刀 and 刃) may be mixed up.
+- **Tools → Recognize text (OCR)…** reads scanned pages (this page or all of them) and puts an invisible text layer on them, so you can search, select and copy their text. Pages that already have text are left alone. **Language** is automatic (Hangul, Hanja and English), Korean (Hangul and Hanja), Korean (Hangul only) or English. It reads Hangul (the 2,350 common syllables), Hanja (4,622 Chinese characters in their traditional forms), Latin letters, digits and punctuation, also mixed in one line. For documents without Hanja, **Hangul only** is the surest. A dense page takes some seconds in the browser. Recognition runs on this computer and needs no font. Handwriting, brush styles and simplified characters are not read, and characters that look almost the same (勺 and 勻, 刀 and 刃) may be mixed up.
 - **Compare with another PDF…** compares the texts word by word. The bottom panel's **Differences** tab lists what was added, removed or changed, and the differences are marked on the pages.
-- **Reduce file size…** compresses pictures again (quality and largest side), compresses the rest and stores repeated content once; **Compact structure** also writes the file in a smaller form.
-- **Save as PDF/A (archive)…** saves a PDF/A-2b copy for long-term archiving: missing fonts are embedded, things the standard does not allow (JavaScript, attached files…) are removed, and a color profile and XMP metadata are added. If anything is left that breaks the rules, you are told.
-- **Check PDF/A rules…** lists which PDF/A rules the document breaks (metadata, color profile, fonts not embedded, JavaScript, attached files, blend modes, annotation settings and more) and whether Save as PDF/A fixes each.
+- **Reduce file size…**: choose a **level** (smallest, usual, for print, pictures untouched) or set it yourself. Pictures are compressed again (quality, largest side, resolution), repeated content is stored once, and metadata, bookmarks, attached files and scripts can be left out or form fields and comments flattened. **Compact structure** also writes the file in a smaller form.
+- **Save as PDF/A (archive)…** saves a copy for long-term archiving in the standard you choose (PDF/A-2b, 2u, 2a, 3b, 3u, 3a, or the accessibility standard PDF/UA-1): missing fonts are embedded, things the standard does not allow (such as JavaScript) are removed (attached files stay only in PDF/A-3), and a color profile and XMP metadata are added. Standards that need tags can be chosen after **Fix accessibility**. If anything is left that breaks the rules, you are told.
+- **Check PDF/A rules…** lists which rules of the chosen standard the document breaks (metadata, color profile, fonts not embedded, JavaScript, attached files, blend modes, annotation settings and more) and whether Save as PDF/A fixes each.
 
 ### Headers, footers and conversion
 
 - **Pages → Header and footer…** writes text at the left, center and right of the top and bottom of the pages, with `{n}` (page number), `{total}`, `{date}` and `{title}`.
 - **Pages → Bates numbering…** stamps numbers such as `DOC-000001` with a prefix, start number, digits and suffix where you choose.
-- **Tools → Convert to spreadsheet (.xlsx)** opens the text as a spreadsheet, one sheet per page, with tables in rows and columns. **Convert to presentation (.pptx)…** opens one slide per page, the text as editable text boxes and, if you want, the pictures and drawings as the background.
+- **Tools → Convert and export**:
+  - **Convert to editable document** opens the text, tables, pictures, headings and lists as a new document in the document editor.
+  - **Convert to spreadsheet (.xlsx)** makes a sheet of each table, or puts all tables on one sheet. On pages without tables, lines become rows.
+  - **Convert to presentation (.pptx)…** opens one slide per page, the text as editable text boxes and, if you want, the pictures and drawings as the background.
+  - **Export as text (.txt)…** and **Export page as picture…** (choose the resolution and grayscale).
+
+### Accessibility
+
+- **Tools → Check accessibility** checks tags, title, language, alternative text of pictures, the order of headings, heading cells of tables, descriptions of fields, the Tab order and more, and lists the result in the right panel's **Accessibility** tab.
+- **Fix accessibility…** makes tags from the look of the text and fills in the language, title, Tab order and missing descriptions. Write the alternative text of pictures yourself: choose the tag. Heading cells of a table are recognized only when the first row is shaded or bold.
 
 ## The AI assistant
 
@@ -1400,8 +1460,8 @@ When a file cannot be opened, the program offers to recover what can still be re
 ### Final documents and passwords
 
 - **File → Final and password → Mark as final** leaves a mark in the file. Next time it opens read-only, and **Edit anyway** lets you change it. The mark prevents changes by mistake; it is not a password.
-- **Password for the presentation…** locks the `.pptx` file with a password from the next save on.
-- **File password**: spreadsheets (`.xlsx`, `.ods`) are locked the same way. Locked `.xlsx`, `.xls`, `.ods`, `.odp` and `.pptx` files ask for the password when they open. An `.xls` file cannot be saved with a password (the encryption of that format is weak, so it is not used). An `.ods` file locked in a very old or very new way cannot be opened; the program says why.
+- **Password for the presentation…** locks the `.pptx` file with a password from the next save on. An older `.ppt` with a password opens once you type it; it is saved without one.
+- **File password**: spreadsheets (`.xlsx`, `.ods`) are locked the same way. Locked `.xlsx`, `.xls`, `.ods`, `.odp` and `.pptx` files ask for the password when they open. An `.xls` file cannot be saved with a password (the encryption of that format is weak, so it is not used). Files locked in the oldest ways (`.xls`, `.ods`) and in the newest one (`.ods`, `.odt`) open too.
 
 ### Screen pictures, camera, scanner
 
@@ -1566,7 +1626,11 @@ The keys inside the slide show are listed under "The slide show" above.
 | Ctrl+G | Go to page |
 | Ctrl+Shift+= / Ctrl+Shift+- | Rotate clockwise / Rotate counterclockwise |
 | F3 / Shift+F3 | Find next / Find previous |
-| Delete | Delete the selected annotation |
+| F5 | Full-screen presentation |
+| Alt+← / Alt+→ | Previous view / next view |
+| Ctrl+Shift+D | Add a bookmark |
+| Delete | Delete the selected annotation, picture, field or pages |
+| Arrow keys | Move the selected picture (Shift: in larger steps) |
 
 ## Troubleshooting
 

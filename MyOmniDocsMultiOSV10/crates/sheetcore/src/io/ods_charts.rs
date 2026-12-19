@@ -3,7 +3,7 @@
 //! radar, filled radar, stock and surface classes, stacked and percent groupings, per-series classes with the
 //! secondary y axis (combo charts), regression curves (trendlines), error indicators, data labels, axis scaling,
 //! titles, gridlines and fills. The newer kinds the format has no class for (histogram, Pareto, box and whisker,
-//! waterfall, funnel, treemap, sunburst, heat map) are written as bar charts of their data.
+//! waterfall, funnel, treemap, sunburst) are written as bar charts of their data.
 //! The frame also carries the chart's own JSON (omni:chart), so this program restores every chart exactly.
 
 use super::ods_features::{of_range, read_range};
@@ -77,7 +77,7 @@ fn class_of(kind: &str) -> &'static str {
     }
 }
 
-fn kind_of(class: &str, stacked: bool, percent: bool, vertical: bool, series: usize, candle: bool) -> &'static str {
+fn kind_of(class: &str, stacked: bool, percent: bool, vertical: bool, series: usize, candle: bool, deep: bool) -> &'static str {
     match class.trim_start_matches("chart:") {
         "line" if percent => "linePercent",
         "line" if stacked => "lineStacked",
@@ -93,7 +93,8 @@ fn kind_of(class: &str, stacked: bool, percent: bool, vertical: bool, series: us
         "filled-radar" => "radarFilled",
         "stock" if candle || series >= 4 => "stockOHLC",
         "stock" => "stockHLC",
-        "surface" => "heatmap",
+        "surface" if deep => "surface",
+        "surface" => "contour",
         _ => match (vertical, stacked, percent) {
             (true, _, true) => "barPercent",
             (true, true, _) => "barStacked",
@@ -147,6 +148,7 @@ fn object_xml(book: &[std::sync::Arc<Sheet>], sheet: &Sheet, styles: &crate::mod
     let percent = kind.ends_with("Percent");
     let stacked = kind.ends_with("Stacked") || percent;
     let class = class_of(kind);
+    let view = crate::chartx::surface_view(c);
     let mut auto = String::new();
     let fill = |v: Option<&Json>| v.and_then(|v| v.as_str()).map(|c| format!("<style:graphic-properties draw:fill=\"solid\" draw:fill-color=\"{}\"/>", xml_escape(c))).unwrap_or_default();
     let _ = write!(auto, "<style:style style:name=\"ch\" style:family=\"chart\">{}</style:style>", fill(opt(c, "fill")));
@@ -156,7 +158,7 @@ fn object_xml(book: &[std::sync::Arc<Sheet>], sheet: &Sheet, styles: &crate::mod
         "<style:style style:name=\"pa\" style:family=\"chart\"><style:chart-properties chart:stacked=\"{stacked}\" chart:percentage=\"{percent}\" chart:vertical=\"{}\" chart:japanese-candle-stick=\"{}\" chart:three-dimensional=\"{}\"/></style:style>",
         kind.starts_with("bar") || kind == "funnel",
         kind == "stockOHLC",
-        opt(c, "depth").and_then(Json::as_bool) == Some(true) && (kind.starts_with("bar") || kind.starts_with("column") || kind.starts_with("pie"))
+        opt(c, "depth").and_then(Json::as_bool) == Some(true) && (kind.starts_with("bar") || kind.starts_with("column") || kind.starts_with("pie")) || view.is_some_and(|v| !v.above)
     );
     let axes = opt(c, "axes");
     let (av, ac, asec) = (axes.and_then(|a| a.get("value")), axes.and_then(|a| a.get("category")), axes.and_then(|a| a.get("secondary")));
@@ -340,7 +342,7 @@ fn object_xml(book: &[std::sync::Arc<Sheet>], sheet: &Sheet, styles: &crate::mod
          <chart:plot-area chart:style-name=\"pa\"{range} chart:data-source-has-labels=\"{}\">{plot}</chart:plot-area>{table}</chart:chart></office:chart></office:body></office:document-content>",
         cm(c.w.max(50.0)),
         cm(c.h.max(50.0)),
-        if kind == "heatmap" { "chart:surface" } else { class },
+        if view.is_some() { "chart:surface" } else { class },
         if c.headers { "both" } else { "none" }
     )
 }
@@ -483,7 +485,7 @@ fn read_object(text: &str, id: String, bx: (f64, f64, f64, f64)) -> Option<Chart
     let pst = attr(plot, "style-name").and_then(|k| st.get(k));
     let yes = |k: &str| prop(pst, k) == Some("true");
     let sers: Vec<Node> = children(plot, "series").collect();
-    let mut kind = kind_of(class, yes("stacked"), yes("percentage"), yes("vertical"), sers.len(), yes("japanese-candle-stick")).to_string();
+    let mut kind = kind_of(class, yes("stacked"), yes("percentage"), yes("vertical"), sers.len(), yes("japanese-candle-stick"), yes("three-dimensional")).to_string();
     let mut rects: Vec<Rect> = Vec::new();
     if let Some(r) = attr(plot, "cell-range-address").and_then(local_rect) {
         rects.push(r);

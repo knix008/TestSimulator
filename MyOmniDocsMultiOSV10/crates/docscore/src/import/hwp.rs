@@ -15,6 +15,9 @@ use std::io::{Cursor, Read};
 
 pub const SIGNATURE: &[u8] = b"HWP Document File";
 
+/// A bullet that is a picture, until that is read (its number in BinData goes after this).
+const PICTURE_BULLET: &str = "\u{0}picture:";
+
 // DocInfo tags.
 const BIN_DATA: u16 = 18;
 const FACE_NAME: u16 = 19;
@@ -171,10 +174,13 @@ struct Ctx<'a> {
     cfb: Cfb<'a>,
     compressed: bool,
     bins: Vec<BinItem>,
+    /// A section has its background on its first page only.
+    first_fill: bool,
     pictures: HashMap<usize, Option<(Vec<u8>, String)>>,
     footnotes: Vec<Note>,
     endnotes: Vec<Note>,
-    headers: Vec<(u32, u32, Vec<Block>)>,
+    /// The headers and footers read so far (hwpbands.rs).
+    bands: crate::hwpbands::Bands,
     /// The setup of the section being read, and the section's text that is done (above new columns).
     page: PageSetup,
     done: Vec<hwpdoc::SectionRead>,
@@ -197,6 +203,8 @@ struct Ctx<'a> {
     inside: crate::hwpmarks::Inside,
     /// The paragraph and line the next table stands in.
     host: super::hwp_table::Host,
+    /// What our own writer kept of the objects (hwp_object::Own).
+    owned: super::hwp_object::Owned,
 }
 
 pub fn read(bytes: &[u8]) -> util::Result<Document> {
@@ -228,11 +236,19 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     if version == 0x0500_0204 {
         header.chars.iter_mut().filter(|c| c.strike_code == 1).for_each(|c| (c.strike, c.double_strike) = (false, false));
     }
+    let pictured: Vec<(usize, usize)> = header.bullets.iter().filter_map(|(id, f)| Some((*id, f.strip_prefix(PICTURE_BULLET)?.parse().ok()?))).collect();
+    let mut bullet_pictures = HashMap::new();
+    for (id, picture) in pictured {
+        let found = bin_data_of(&mut cfb, &bins, compressed, picture);
+        header.bullets.insert(id, super::hwp_object::bullet(found.as_ref()));
+        bullet_pictures.insert(picture, found);
+    }
     let header = header;
     let mapper = Mapper::new(&header);
     let mut doc = Document::new();
     read_summary(&mut cfb, &mut doc);
-    let mut ctx = Ctx { cfb, compressed, bins, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: PageSetup::a4(), done: Vec::new(), first: true, new_columns: None, fill: (0, 0, false), outline: 0, hide: 0, notes: Vec::new(), masters: Vec::new(), page_number: None, controls: Vec::new(), inside: Default::default(), host: Default::default() };
+    let mut ctx = Ctx { cfb, compressed, bins, pictures: bullet_pictures, footnotes: Vec::new(), endnotes: Vec::new(), bands: Default::default(), page: PageSetup::a4(), done: Vec::new(), first: true, new_columns: None, fill: (0, 0, false), outline: 0, hide: 0, notes: Vec::new(), masters: Vec::new(), page_number: None, controls: Vec::new(), inside: Default::default(), host: Default::default(), owned: Default::default(), first_fill: false };
+    ctx.owned = stream(&mut ctx.cfb, super::hwp_object::OWN_STREAM).and_then(|d| serde_json::from_slice(&d).ok()).unwrap_or_default();
     ctx.inside.changes = read_changes(&records(&doc_info));
 
     let mut section = 0;
@@ -252,6 +268,8 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         (ctx.page.x.restart, ctx.page.start_number) = (false, 1);
         let mut blocks = Vec::new();
         for &node in tree.roots.iter().filter(|n| recs[**n].tag == PARA_HEADER) {
+            let lines = tree.kids(node).iter().find(|k| tree.tag(**k) == PARA_LINE_SEG).map(|k| tree.data(*k)).filter(|d| d.0.len() >= 36).map(|d| (d.i32(4).into(), d.i32(d.0.len() / 36 * 36 - 32).into()));
+            ctx.bands.paragraph(!ctx.first && tree.data(node).u8(11) & 0x04 != 0, lines);
             let mut read = read_paragraph(&mut ctx, &mapper, &tree, node);
             if let Some(mut page) = ctx.new_columns.take() {
                 hwpdoc::column_change(&mut page, &mut read);
@@ -267,23 +285,10 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         let from = sections.len();
         sections.append(&mut ctx.done);
         sections.push(hwpdoc::SectionRead { page: ctx.page.clone(), blocks });
-        let mut own = crate::pagex::SectionParts::default();
-        for (kind, apply, blocks) in std::mem::take(&mut ctx.headers) {
-            // apply: 0 every page, 1 even pages, 2 odd pages.
-            doc.different_odd_even |= apply != 0;
-            let name = match (kind == HEAD, apply == 1) {
-                (true, false) => "header",
-                (true, true) => "evenHeader",
-                (false, false) => "footer",
-                (false, true) => "evenFooter",
-            };
-            if let Some(slot) = own.slot(name) {
-                *slot = Some(blocks);
-            }
-        }
+        let mut own = ctx.bands.section(from, &mut doc);
         if let Some((place, side)) = ctx.page_number.take() {
             let name = ["", "TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT", "TOP_OUTSIDE", "BOTTOM_OUTSIDE", "TOP_LEFT", "BOTTOM_LEFT"].get(place).copied().unwrap_or("");
-            hwpdoc::page_number(&mut own, name, &side);
+            hwpdoc::page_number(&mut own, sections[from..].iter_mut().map(|s| &mut s.blocks[..]), name, &side);
         }
         // (Of what the first page hides: what there is.)
         let numbers = own.header.iter().chain(&own.footer).flatten().any(|b| matches!(b, Block::Paragraph(p) if p.inlines.iter().any(|i| matches!(i, Inline::Field { field } if field == "page"))));
@@ -303,11 +308,13 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     if section == 0 {
         return Err("the HWP document has no body text".into());
     }
+    ctx.bands.finish(&doc, sections.iter_mut().map(|s| &mut s.page));
     hwpdoc::join_sections(&mut doc, sections);
     if let Some(levels) = header.numberings.get(&ctx.outline).filter(|_| header.paras.iter().any(|p| p.head == 1)) {
         doc.look.x.outline = hwpdoc::outline_of(levels);
     }
     doc.look.x.half_spaces = hwpdoc::half_spaces(&header.chars);
+    doc.look.x.lists_in_text = true;
     if locked {
         doc.protection.mode = "readOnly".into();
     }
@@ -317,8 +324,12 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         doc.look.x.notes = crate::hwplook::note_look(foot, end, (mapper.width.get() * hwpdoc::UNIT_PT) as i64, !doc.endnotes.is_empty());
     }
     let replies = stream(&mut ctx.cfb, "/MemoExtended").map(decode).map(|d| read_replies(&records(&d))).unwrap_or_default();
+    if ctx.first_fill && (!doc.look.page_color.is_empty() || !doc.look.x.picture.is_empty()) {
+        doc.look.x.background_pages = "first".into();
+    }
     ctx.inside.finish(&mut doc, &replies);
     mapper.finish(&mut doc);
+    crate::textflow::gather(&mut doc);
     if let Some(script) = stream(&mut ctx.cfb, "/Scripts/DefaultJScript").map(decode) {
         super::hwp_form::lists_from(&mut doc, &super::hwp_form::script_words(&script));
     }
@@ -472,9 +483,13 @@ fn read_doc_info(recs: &[Record]) -> (Header, Vec<BinItem>) {
             NUMBERING => {
                 let mut levels = Vec::new();
                 let mut at = 0;
+                let id = h.numberings.len() + 1;
                 for k in 0..7 {
                     let format = crate::hwpfields::number_of_code((b.u32(at) >> 5) & 0xF);
                     let (text, next) = b.string(at + 12);
+                    if b.has(at + 12) && b.u32(at + 8) < 0xFFFF {
+                        h.number_chars.insert((id, k), b.u32(at + 8) as usize);
+                    }
                     levels.push(crate::pagex::NumLevel { format: crate::hwpfields::level_format(format, &text, k), text: text.replace('^', "%"), start: 0 });
                     at = next;
                 }
@@ -482,13 +497,13 @@ fn read_doc_info(recs: &[Record]) -> (Header, Vec<BinItem>) {
                 for (k, l) in levels.iter_mut().enumerate().filter(|_| b.has(at)) {
                     l.start = Some(b.u32(at + k * 4)).filter(|s| *s > 1 && *s < 10000).unwrap_or(0);
                 }
-                let id = h.numberings.len() + 1;
                 h.numberings.insert(id, levels);
             }
             BULLET => {
                 let sign = char::from_u32(u32::from(b.u16(12))).unwrap_or('●');
                 let id = h.bullets.len() + 1;
-                h.bullets.insert(id, hwpdoc::bullet_format(&sign.to_string()));
+                let picture = b.u8(21);
+                h.bullets.insert(id, if b.u32(14) != 0 && picture > 0 { format!("{PICTURE_BULLET}{picture}") } else { hwpdoc::bullet_format(&sign.to_string()) });
             }
             CHAR_SHAPE => h.chars.push(char_shape(&b)),
             PARA_SHAPE => h.paras.push(para_shape(&b)),
@@ -607,7 +622,8 @@ fn para_shape(b: &Bytes) -> ParaShape {
             1 => "left",
             2 => "right",
             3 => "center",
-            4 | 5 => "distribute",
+            4 => "distribute",
+            5 => "divide",
             _ => "justify",
         },
         left: b.i32(4),
@@ -728,6 +744,7 @@ fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> V
     let template = mapper.paragraph(para_shape, style);
     let style_id = template.style.clone();
     let mut out = ParaOut::new(template);
+    out.base_size = mapper.base_size(&style_id);
     let mut lead = Vec::new();
     if breaks & 0x04 != 0 || mapper.page_break_before(para_shape) {
         lead.push(Block::PageBreak);
@@ -944,6 +961,10 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
             ctx.outline = usize::from(d.u16(18));
             mapper.outline(ctx.outline);
             ctx.hide = d.u32(4) & 0x3C;
+            if d.u32(4) & 0x100 != 0 {
+                ctx.page.x.border_pages = "first".into();
+            }
+            ctx.first_fill |= d.u32(4) & 0x200 != 0;
             if ctx.notes.is_empty() {
                 ctx.notes = tree.kids(node).iter().filter(|&&k| tree.tag(k) == FOOTNOTE_SHAPE).map(|&k| crate::hwplook::read_note_shape(&tree.recs[k].data)).collect();
             }
@@ -1016,9 +1037,7 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
             for (_, paras) in lists(tree, tree.kids(node)) {
                 blocks.extend(read_paragraphs(ctx, mapper, tree, &paras));
             }
-            if !ctx.headers.iter().any(|(k, a, _)| *k == id && *a == apply) {
-                ctx.headers.push((id, apply, blocks));
-            }
+            out.inlines.extend(ctx.bands.take(id == FOOT, apply.min(2), blocks));
         }
         FN | EN => {
             let mut blocks = Vec::new();
@@ -1160,8 +1179,14 @@ fn bin_data(ctx: &mut Ctx, index: usize) -> Option<(Vec<u8>, String)> {
     if let Some(found) = ctx.pictures.get(&index) {
         return found.clone();
     }
-    let found = (|| {
-        let item = ctx.bins.get(index.checked_sub(1)?)?.clone();
+    let found = bin_data_of(&mut ctx.cfb, &ctx.bins, ctx.compressed, index);
+    ctx.pictures.insert(index, found.clone());
+    found
+}
+
+fn bin_data_of(cfb: &mut Cfb, bins: &[BinItem], packed: bool, index: usize) -> Option<(Vec<u8>, String)> {
+    {
+        let item = bins.get(index.checked_sub(1)?)?.clone();
         if item.link {
             return None;
         }
@@ -1170,7 +1195,7 @@ fn bin_data(ctx: &mut Ctx, index: usize) -> Option<(Vec<u8>, String)> {
         let mut raw = None;
         let mut name = String::new();
         for n in &names {
-            if let Some(data) = stream(&mut ctx.cfb, n) {
+            if let Some(data) = stream(cfb, n) {
                 raw = Some(data);
                 name = n.clone();
                 break;
@@ -1179,9 +1204,9 @@ fn bin_data(ctx: &mut Ctx, index: usize) -> Option<(Vec<u8>, String)> {
         if raw.is_none() {
             // Any stream with this number, whatever its extension.
             let prefix = format!("bin{id:04x}.");
-            let entry = ctx.cfb.read_storage("/BinData").ok()?.find(|e| e.name().to_ascii_lowercase().starts_with(&prefix)).map(|e| e.path().to_string_lossy().replace('\\', "/"));
+            let entry = cfb.read_storage("/BinData").ok()?.find(|e| e.name().to_ascii_lowercase().starts_with(&prefix)).map(|e| e.path().to_string_lossy().replace('\\', "/"));
             if let Some(path) = entry {
-                raw = stream(&mut ctx.cfb, &path);
+                raw = stream(cfb, &path);
                 name = path;
             }
         }
@@ -1189,11 +1214,9 @@ fn bin_data(ctx: &mut Ctx, index: usize) -> Option<(Vec<u8>, String)> {
         let compressed = match item.compression {
             1 => true,
             2 => false,
-            _ => ctx.compressed,
+            _ => packed,
         };
         let bytes = if compressed { inflate(&raw).unwrap_or(raw) } else { raw };
         Some((bytes, name.to_ascii_lowercase()))
-    })();
-    ctx.pictures.insert(index, found.clone());
-    found
+    }
 }

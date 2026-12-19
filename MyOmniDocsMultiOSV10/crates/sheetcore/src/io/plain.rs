@@ -441,7 +441,7 @@ pub fn write_dbf(wb: &Workbook, sheet: usize) -> Result<Vec<u8>, String> {
         }
         let values: Vec<(u32, Value)> = (1..rows).map(|r| (r, s.value(r, c).clone())).filter(|(_, v)| !v.is_empty()).collect();
         let all = |f: fn(&Value) -> bool| !values.is_empty() && values.iter().all(|(_, v)| f(v));
-        let day = |r: u32, v: &Value| crate::numfmt::is_date_format(wb.styles.num_fmt(s.get(r, c).map_or(0, |x| x.style))) && matches!(v, Value::Num(n) if n.fract() == 0.0 && *n >= 1.0);
+        let day = |r: u32, v: &Value| crate::numfmt::is_date_format(wb.styles.num_fmt(s.style_of(r, c))) && matches!(v, Value::Num(n) if n.fract() == 0.0 && *n >= 1.0);
         let (kind, len, dec) = if all(|v| matches!(v, Value::Bool(_))) {
             (b'L', 1, 0)
         } else if all(|v| matches!(v, Value::Num(_))) {
@@ -527,7 +527,7 @@ pub fn write_prn(wb: &Workbook, sheet: usize) -> Vec<u8> {
         for (c, text) in texts.iter().enumerate() {
             let pad = " ".repeat(widths[c].saturating_sub(len(text) + 1));
             let (r, c) = (r as u32, c as u32);
-            let right = match wb.styles.get(s.get(r, c).map_or(0, |x| x.style)).h_align.as_deref() {
+            let right = match wb.styles.get(s.style_of(r, c)).h_align.as_deref() {
                 Some("right") => true,
                 Some("left" | "center") => false,
                 _ => matches!(s.value(r, c), Value::Num(_)),

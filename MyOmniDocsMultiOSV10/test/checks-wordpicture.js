@@ -310,8 +310,8 @@ export default function checks(h) {
     }]),
     ['picture', 'objectSize', 'the bar under a chosen picture has the tools; Ctrl and a press choose another one too', async () => {
       await page(`<p>${free('a', 10, 10)}${free('b', 130, 80)}text</p>`, 'a');
-      const bar = v().stack.querySelector('.object-bar');
-      expect(bar && !bar.hidden && bar.querySelectorAll('button').length === 7, 'seven buttons');
+      const bar = v().stack.querySelector('.object-bar:not(.table-bar)');
+      expect(bar && !bar.hidden && bar.querySelectorAll('button').length === 8, 'eight buttons');
       by('b').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, cancelable: true, button: 0, ctrlKey: true }));
       same(tools().chosenObjects().length, 2);
       expect(v().stack.querySelector('.chosen-frame'), 'the other one has a frame');

@@ -114,12 +114,34 @@ pub struct ObjX {
     /// A form field: its kind and what it says.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub form: Option<FormX>,
+    /// In files without captions: the frame that held this object and its caption (objkeep.rs).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub framed: String,
     /// Decorative text: what it says and how.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub art: Option<ArtX>,
+    /// A film: the picture stands for it on the page.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub video: Option<VideoX>,
     /// Its number in the file (connectors name the objects they join by it).
     #[serde(skip_serializing_if = "none")]
     pub id: u32,
+}
+
+/// A film.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct VideoX {
+    /// The file itself (a data address), where it is, or its address on the web.
+    pub src: String,
+    #[serde(skip_serializing_if = "no")]
+    pub web: bool,
+    /// The piece of a web page that shows it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub code: String,
+    /// The name it is saved under.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
 }
 
 /// A caption: on which side, how wide (left and right ones), how far, and where along the side.
@@ -307,7 +329,10 @@ pub struct FormX {
     pub paper: String,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<String>,
-    /// Everything else the format says about it, by its names.
+    /// The letters it is written in.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub letters: Option<crate::model::Marks>,
+    /// Everything else a form field says of itself: sets of properties by the names the binary format has for them.
     #[serde(skip_serializing_if = "Value::is_null")]
     pub more: Value,
 }

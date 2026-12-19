@@ -2,6 +2,7 @@
 // draws and edits the grid; everything here turns a command into `ops` for the core.
 import { SheetEditor, stripComputed } from './sheeteditor.js';
 import { colName, cellName, rangeName, parseRange, MAX_ROWS, MAX_COLS } from './refs.js';
+import { chartSheetName, chartSheetOps, namedRefs } from './chartsheet.js';
 import { H_ALIGNS, V_ALIGNS, LINE_STYLES, moreRows, watchMore, readMore } from './cellformat.js';
 import { chartSvg } from '../office/chart.js';
 import { iconImage } from './celltext.js';
@@ -22,11 +23,12 @@ import { pageLayoutPart } from './pagelayout.js';
 import { windowsPart } from './windows.js';
 import { analysisPart, customLists } from './analysis.js';
 import { miscPart } from './misc.js';
+import { objectMacrosPart } from './objectmacros.js';
 import { shapesPart } from './shapes.js';
 import { rulesPart } from './rules.js';
 import { morePart } from './more.js';
 import { filesPart } from './files.js';
-import { changesPart } from './changes.js';
+import { changesPart, changeTip } from './changes.js';
 
 export const SHEET_FORMATS = [
   { id: 'xlsx', name: 'Spreadsheet (.xlsx)', key: 'format.xlsx', extensions: ['xlsx'] },
@@ -165,12 +167,13 @@ export function sheetKind(app) {
     }),
     // insert
     'sh.chart': C('sheet.chart', 'chartIcon', () => chartDialog()),
+    'sh.chartSheet': C('sheet.chx.chartSheet', 'shChartSheet', () => chartDialog(null, true), { enabled: () => has() && !ed().chartSheet }),
     'sh.editChart': C('sheet.editChart', 'shChartEdit', () => chartDialog(ed().selectedObject?.id), { enabled: () => has() && ed().selectedObject?.kind === 'chart' }),
     'sh.picture': C('sheet.picture', 'picture', () => app.choosePicture().then((file) => file && insertPicture(ed(), file))),
     'sh.comment': C('sheet.comment', 'commentAdd', () => commentDialog()),
     'sh.link': C('sheet.link', 'link', () => mor.linkDialog(), { key: 'Ctrl+K' }),
     'sh.insertFunction': C('sheet.insertFunction', 'shFunction', () => functionDialog(), { key: 'Shift+F3' }),
-    'sh.functionArgs': C('sheet.m.functionArgs', 'shFunctionArgs', () => functionArguments({ app, e: ed(), pick: functionDialog })),
+    'sh.functionArgs': C('sheet.m.functionArgs', 'shFunctionArgs', () => functionArguments({ app, e: ed(), pick: functionDialog }), { enabled: () => has() && !ed().chartSheet && !ed().picker }),
     'sh.autoSum': C('sheet.autoSum', 'shSum', () => autoSum('SUM'), { key: 'Alt+=' }),
     'sh.autoAverage': C('sheet.average', 'shAverage', () => autoSum('AVERAGE')),
     'sh.autoCount': C('sheet.count', 'shCount', () => autoSum('COUNT')),
@@ -279,7 +282,7 @@ export function sheetKind(app) {
   const ana = analysisPart({ app, ed, S, has, C });
   Object.assign(commands, ana.commands);
   const misc = miscPart({ app, ed, S, has, C, panelState });
-  Object.assign(commands, misc.commands);
+  Object.assign(commands, misc.commands, objectMacrosPart({ app, ed, S, C }).commands);
   const shp = shapesPart({ app, ed, S, has, C, panelState });
   Object.assign(commands, shp.commands);
   shp.share(commands);
@@ -512,7 +515,7 @@ export function sheetKind(app) {
     if (v) e.apply('conditional', [{ op: 'conditional', sheet: S(), index: null, rule: v }]);
   }
 
-  async function chartDialog(id = null) {
+  async function chartDialog(id = null, ownSheet = false) {
     const e = ed();
     const existing = id ? (e.sheet.charts ?? []).find((c) => c.id === id) : null;
     let range = e.range;
@@ -521,10 +524,12 @@ export function sheetKind(app) {
     // The preview draws the range being charted (headers in the first row, labels in the first column).
     const rangeData = (ref, inRows) => {
       const g = parseRange(String(ref ?? '').split('!').pop());
+      const named = /^\s*(?:'((?:[^']|'')+)'|([^'!]+))!/.exec(String(ref ?? ''));
+      const at = named ? e.book.sheets.findIndex((s) => s.name.toLowerCase() === (named[1]?.replace(/''/g, "'") ?? named[2]).toLowerCase()) : e.sheetIndex;
       if (!g) return null;
       const r2 = Math.min(g.r2, g.r1 + 60), c2 = Math.min(g.c2, g.c1 + 24);
-      const val = (r, c) => { const cell = e.cell(r, c); if (!cell) return null; const v = typeof cell.v === 'object' && cell.v ? null : cell.v; return v; };
-      const txt = (r, c) => { const cell = e.cell(r, c); return cell ? String(cell.d ?? cell.v ?? '') : ''; };
+      const val = (r, c) => { const cell = e.cell(r, c, at); if (!cell) return null; const v = typeof cell.v === 'object' && cell.v ? null : cell.v; return v; };
+      const txt = (r, c) => { const cell = e.cell(r, c, at); return cell ? String(cell.d ?? cell.v ?? '') : ''; };
       const labels = g.c1 < c2 && [...Array(r2 - g.r1)].some((_, i) => typeof val(g.r1 + 1 + i, g.c1) === 'string');
       const c0 = labels ? g.c1 + 1 : g.c1;
       const rows = [...Array(Math.max(0, r2 - g.r1))].map((_, i) => g.r1 + 1 + i);
@@ -567,6 +572,12 @@ export function sheetKind(app) {
     });
     if (!v) return;
     if (existing) { e.apply('chart', [{ op: 'chart', sheet: S(), id, chart: { ...stripComputed(existing), ...v } }]); return; }
+    if (ownSheet) {
+      const at = S() + 1;
+      const chart = namedRefs({ id: `c${Date.now().toString(36)}`, ...v }, e.quotedSheet(e.sheet.name), (r) => Boolean(parseRange(r)));
+      if (await e.apply('chartSheet', chartSheetOps(at, chartSheetName(e.book, t('sheet.chx.sheetWord')), chart))) { e.showSheet(at); e.selectObject({ kind: 'chart', id: chart.id }); }
+      return;
+    }
     // A new chart: to the right of the data, in view.
     const g = e.geo;
     const x = Math.round((g.x(Math.min(range.c2 + 1, MAX_COLS - 1)) + 16) / e.zoom);
@@ -853,7 +864,7 @@ export function sheetKind(app) {
         ...menuItems(['sep', 'sh.insertCells', 'sh.deleteCells', 'sep', 'selectAll', 'find', 'replace', 'sh.goTo', 'sh.goToSpecial', { label: t('sheet.m.select'), icon: 'shSelectRegion', items: menuItems(['sh.selectRegion', 'sh.selectVisible', 'sep', 'sh.selectRowDiffs', 'sh.selectColDiffs', 'sep', 'sh.selectPrecedents', 'sh.selectDependents']) }, 'sep', 'hanja', 'hanjaToHangul', 'sep', 'settings']),
       ],
       insert: [
-        ...menuItems(['sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sep', 'sh.insertSheet', 'sep', 'sh.pivot', 'sh.chart', 'sh.pivotChart', 'sh.picture']),
+        ...menuItems(['sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sep', 'sh.insertSheet', 'sep', 'sh.pivot', 'sh.chart', 'sh.chartSheet', 'sh.pivotChart', 'sh.picture']),
         ...shp.insertItems(menuItems),
         { label: t('sheet.sparklines'), icon: 'shSparkLine', items: menuItems(['sh.sparkLine', 'sh.sparkColumn', 'sh.sparkWinLoss', 'sep', 'sh.sparkClear']) },
         ...tbl.insertMenu(menuItems),
@@ -893,7 +904,7 @@ export function sheetKind(app) {
       view: [
         { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'sh.zoomSelection']) },
         'sep', ...pgl.viewMenu(menuItems), ...menuItems(['sh.namedViews']), 'sep', ...win.viewMenu(menuItems),
-        'sep', ...menuItems(['sh.freeze', 'sh.freezeRow', 'sh.freezeCol', 'sh.unfreeze', 'sep', { label: t('sheet.m.show'), icon: 'eye', items: menuItems(['sh.gridlines', 'sh.headings', 'sh.zeros', 'sh.formulaBar', 'sh.showFormulas', 'sep', 'sh.r1c1']) }, 'sh.watchWindow', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
+        'sep', ...menuItems(['sh.freeze', 'sh.freezeRow', 'sh.freezeCol', 'sh.unfreeze', 'sep', { label: t('sheet.m.show'), icon: 'eye', items: menuItems(['sh.gridlines', 'sh.headings', 'sh.zeros', 'sh.formulaBar', 'sh.showFormulas', 'sep', 'sh.sheetRtl', 'sh.r1c1']) }, 'sh.watchWindow', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
         { label: `${t('cmd.themeMenu')}…`, icon: 'palette', run: () => app.run('themeMenu') },
         ...menuItems(['language', 'sep', 'home']),
       ],
@@ -922,13 +933,17 @@ export function sheetKind(app) {
     if (sparksIn(e.range).length) items.push('sep', ...app.menuItems(['sh.sparkClear']));
     if (wholeRows || wholeCols) items.push('sep', ...app.menuItems(['sh.group', 'sh.ungroup']));
     const cell = e.cell(e.sel.active.r, e.sel.active.c);
+    if (String(cell?.i ?? '').startsWith('=')) items.push(...app.menuItems(['sh.functionArgs']));
+    if (changeTip(e, e.sel.active.r, e.sel.active.c)) items.push(...app.menuItems(['sh.changeList']));
     if (cell?.link) items.push({ label: t('sheet.openLink'), icon: 'hyperlink', run: () => mor.openCellLink(e, cell.link) }, { label: t('sheet.m.removeLink'), icon: 'shLinkBreak', run: () => e.apply('link', [{ op: 'link', sheet: S(), ...e.sel.active, url: null }]) });
     items.push(...(app.extraMenu?.('sheet') ?? []));
-    showMenu(items, { left: event.clientX, top: event.clientY });
+    app.contextMenu(items, { left: event.clientX, top: event.clientY });
   }
 
   function sheetTabMenu(e, event) {
-    showMenu(app.menuItems(['sh.insertSheet', 'sh.deleteSheet', 'sh.renameSheet', 'sh.duplicateSheet', 'sep', 'sh.moveSheetLeft', 'sh.moveSheetRight', 'sh.tabColor', 'sep', 'sh.hideSheet', 'sh.unhideSheet']), { left: event.clientX, top: event.clientY });
+    const hidden = e.book.sheets.filter((s) => s.hidden).length;
+    const others = e.book.sheets.length - hidden > 1; // (the last sheet that is shown stays)
+    app.contextMenu(app.menuItems(['sh.insertSheet', 'sh.chartSheet', ...(others ? ['sh.deleteSheet'] : []), 'sh.renameSheet', 'sh.duplicateSheet', 'sep', 'sh.moveSheetLeft', 'sh.moveSheetRight', 'sh.tabColor', 'sh.sheetRtl', 'sep', ...(others ? ['sh.hideSheet'] : []), ...(hidden ? ['sh.unhideSheet'] : [])]), { left: event.clientX, top: event.clientY });
   }
 
   function sheetObjectMenu(e, event) {
@@ -937,7 +952,7 @@ export function sheetKind(app) {
     items.push(...chx.objectMenuItems(e));
     items.push(...misc.objectMenuItems(e));
     items.push({ label: t('action.delete'), icon: 'trash', danger: true, run: () => e.deleteObject() });
-    showMenu(items, { left: event.clientX, top: event.clientY });
+    app.contextMenu(items, { left: event.clientX, top: event.clientY });
   }
 
   // ───────────────────────── tool bars

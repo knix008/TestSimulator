@@ -692,7 +692,7 @@ pub fn put_marks(blocks: &mut [Block], marks: &[(String, usize, usize)]) {
     let mut points: Vec<(usize, bool, String)> = Vec::new();
     for (name, a, b) in marks {
         let l = &ix.leaves[ix.leaf(*a)];
-        if name != SELECTION && l.kind == LeafKind::Para && *a == l.start && (*b == l.end() - 1 || *b == l.end()) {
+        if !name.starts_with("_macro_") && l.kind == LeafKind::Para && *a == l.start && (*b == l.end() - 1 || *b == l.end()) {
             if let Some(p) = para_mut(blocks, &l.path).filter(|p| p.bookmark.is_empty()) {
                 p.bookmark = name.clone();
                 continue;

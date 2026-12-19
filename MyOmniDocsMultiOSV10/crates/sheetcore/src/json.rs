@@ -111,6 +111,17 @@ fn index_map<T: Copy + serde::Serialize>(m: &BTreeMap<u32, T>) -> Json {
     Json::Object(m.iter().map(|(k, v)| (k.to_string(), json!(v))).collect())
 }
 
+/// Runs of the same look: [first, last, style].
+fn runs_json(m: &BTreeMap<u32, u32>) -> Json {
+    let mut out: Vec<[u32; 3]> = Vec::new();
+    for (k, s) in m {
+        match out.last_mut() {
+            Some(l) if l[1] + 1 == *k && l[2] == *s => l[1] = *k,
+            _ => out.push([*k, *k, *s]),
+        }
+    }
+    json!(out)
+}
 /// The sheet without its cells (everything the page redraws from on structure changes).
 pub fn sheet_meta(book: &[Arc<Sheet>], sheet: &Sheet, styles: &Styles) -> Map<String, Json> {
     let (rows, cols) = sheet.extent();
@@ -122,6 +133,12 @@ pub fn sheet_meta(book: &[Arc<Sheet>], sheet: &Sheet, styles: &Styles) -> Map<St
     m.insert("cols".into(), json!(cols));
     m.insert("colWidths".into(), index_map(&sheet.col_widths));
     m.insert("rowHeights".into(), index_map(&sheet.row_heights));
+    if !sheet.col_styles.is_empty() {
+        m.insert("colStyles".into(), runs_json(&sheet.col_styles));
+    }
+    if !sheet.row_styles.is_empty() {
+        m.insert("rowStyles".into(), runs_json(&sheet.row_styles));
+    }
     m.insert("defaultColWidth".into(), num_json(sheet.default_col_width));
     m.insert("defaultRowHeight".into(), num_json(sheet.default_row_height));
     m.insert("hiddenRows".into(), json!(sheet.hidden_rows));
@@ -222,10 +239,19 @@ fn table_input(sheet: &Sheet, r: u32, c: u32, j: &mut Json) {
 
 /// Cells of a sheet as JSON (with conditional-format results; blank cells a rule paints are included).
 pub fn sheet_cells(sheet: &Sheet, styles: &Styles, cf: &HashMap<(u32, u32), CfOut>, with_sheet: Option<usize>) -> Vec<Json> {
+    some_cells(sheet, styles, cf, with_sheet, sheet.cells.iter())
+}
+
+/// These cells, and the blank ones a conditional format paints.
+fn some_cells<'a>(
+    sheet: &Sheet,
+    styles: &Styles,
+    cf: &HashMap<(u32, u32), CfOut>,
+    with_sheet: Option<usize>,
+    cells: impl Iterator<Item = (&'a (u32, u32), &'a Cell)>,
+) -> Vec<Json> {
     let tables = !sheet.data_tables.is_empty();
-    let mut out: Vec<Json> = sheet
-        .cells
-        .iter()
+    let mut out: Vec<Json> = cells
         .map(|(&(r, c), cell)| {
             let mut j = cell_json(styles, with_sheet, r, c, Some(cell), cf.get(&(r, c)));
             if tables {
@@ -248,7 +274,15 @@ pub fn sheet_json(wb: &Workbook, doc: &Doc, si: usize) -> Json {
     let mut m = sheet_meta(&doc.sheets, sheet, &wb.styles);
     m.insert("sparkValues".into(), spark_values(doc, si));
     m.insert("slicers".into(), crate::tables::slicers_json(doc, &wb.styles, si));
-    m.insert("cells".into(), Json::Array(sheet_cells(sheet, &wb.styles, &cf, None)));
+    let cells = if crate::packed::wanted() {
+        let tables = !sheet.data_tables.is_empty();
+        let (text, rest) = crate::packed::pack(sheet, &wb.styles, |r, c| cf.contains_key(&(r, c)) || (tables && sheet.table_at(r, c).is_some()));
+        m.insert("packed".into(), Json::String(text));
+        some_cells(sheet, &wb.styles, &cf, None, rest.into_iter().filter_map(|k| sheet.cells.get_key_value(&k)))
+    } else {
+        sheet_cells(sheet, &wb.styles, &cf, None)
+    };
+    m.insert("cells".into(), Json::Array(cells));
     Json::Object(m)
 }
 
@@ -537,6 +571,12 @@ pub fn load(bytes: &[u8], lang: &str) -> Result<Workbook, String> {
     let mut inputs: Vec<(usize, u32, u32, String)> = Vec::new();
     for (si, sj) in v.get("sheets").and_then(|x| x.as_array()).cloned().unwrap_or_default().iter().enumerate() {
         let mut sh = sheet_fields(sj);
+        let runs = |k: &str, limit: u32| -> BTreeMap<u32, u32> {
+            let list: Vec<[u32; 3]> = sj.get(k).and_then(|x| serde_json::from_value(x.clone()).ok()).unwrap_or_default();
+            list.iter().flat_map(|x| (x[0]..=x[1].min(limit - 1)).map(|i| (i, style_of(x[2])))).collect()
+        };
+        sh.col_styles = runs("colStyles", crate::addr::MAX_COLS);
+        sh.row_styles = runs("rowStyles", crate::addr::MAX_ROWS);
         for c in sj.get("cells").and_then(|x| x.as_array()).cloned().unwrap_or_default() {
             if c.get("spill").and_then(|x| x.as_bool()).unwrap_or(false) {
                 continue;

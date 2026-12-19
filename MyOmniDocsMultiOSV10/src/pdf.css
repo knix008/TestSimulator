@@ -46,6 +46,9 @@
 /* ── tools */
 .pdf-editor:is([data-tool="caret"], [data-tool="replaceText"], [data-tool="redactText"]) .pdf-text span { pointer-events: auto !important; cursor: text; }
 .pdf-editor:is([data-tool="callout"], [data-tool="polygon"], [data-tool="polyLine"], [data-tool="cloud"], [data-tool="measure"], [data-tool="measureArea"], [data-tool="attachNote"], [data-tool="pushButton"], [data-tool="addText"], [data-tool="cropBox"], [data-tool="copyArea"]) .pdf-page { cursor: crosshair; }
+.pdf-editor[data-tool="editShape"] .pdf-page { cursor: default; }
+.pdf-editor[data-tool="editShape"] .pdf-text span, .pdf-editor[data-tool="editShape"] .pdf-form > * { pointer-events: none !important; }
+.pdf-shape-note { margin-left: 6px; color: var(--muted); font-size: 11px; }
 .pdf-editor[data-tool="fieldDesign"] .pdf-form > .pdf-field { pointer-events: auto; cursor: move; }
 .pdf-editor[data-tool="fieldDesign"] .pdf-form > .pdf-field::after { content: ''; }
 .pdf-editor[data-tool="fieldDesign"] .pdf-field.selected { background: linear-gradient(135deg, transparent calc(100% - 9px), var(--accent) 0), rgba(196, 210, 255, 0.55); }
@@ -65,7 +68,13 @@ polyline.pdf-ghost { fill: none; stroke-width: 1.5; }
 .pdf-text-box.below .pdf-text-bar { bottom: auto; top: calc(100% + 4px); }
 .pdf-text-bar .icon-button { width: 28px; height: 28px; }
 .pdf-text-bar .icon-button.active { background: var(--accent-soft, rgba(0, 110, 255, 0.16)); color: var(--accent); }
+.pdf-found-file { display: flex; align-items: center; gap: 8px; height: 26px; padding: 0 8px; }
+.pdf-found-file .icon { width: 15px; height: 15px; flex: none; }
+.pdf-found-file span { color: var(--muted); }
 .pdf-text-bar select { width: 130px; height: 28px; }
+.pdf-text-bar select[data-text-lead] { width: 70px; }
+.pdf-text-gap { display: flex; align-items: center; gap: 2px; padding-left: 4px; }
+.pdf-text-gap svg { width: 18px; height: 18px; }
 .pdf-text-bar input[type="number"] { width: 58px; height: 28px; box-sizing: border-box; }
 .pdf-text-bar input[type="color"] { width: 30px; height: 28px; padding: 2px; box-sizing: border-box; }
 

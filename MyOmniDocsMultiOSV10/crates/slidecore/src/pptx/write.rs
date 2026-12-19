@@ -96,9 +96,21 @@ struct Package {
     slide_ids: Vec<String>,
     /// Files put on slides (ppt/embeddings): name, bytes, content type.
     objects: Vec<(String, Vec<u8>, &'static str)>,
+    /// Tag lists (ppt/tags/tagN.xml).
+    tags: Vec<String>,
 }
 
 impl Package {
+    /// The list of tags as a part of its own; the element that names it. Nothing for drawings inside another program's file.
+    fn tags(&mut self, tags: &[[String; 2]], place: &str, rels: &mut Rels) -> String {
+        if tags.is_empty() || self.books.is_none() {
+            return String::new();
+        }
+        let list: String = tags.iter().map(|[n, v]| format!(r#"<p:tag name="{}" val="{}"/>"#, esc(n), esc(v).replace('\r', "&#13;").replace('\n', "&#10;").replace('\t', "&#9;"))).collect();
+        self.tags.push(format!("{XML_HEAD}<p:tagLst {}>{list}</p:tagLst>", ns()));
+        let rid = rels.add("tags", &format!("{place}tags/tag{}.xml", self.tags.len()), false);
+        format!(r#"<p:custDataLst><p:tags r:id="{rid}"/></p:custDataLst>"#)
+    }
     /// A sound's part, related to the slide.
     fn sound(&mut self, s: &Sound, rels: &mut Rels) -> Option<String> {
         let (mime, bytes) = util::parse_data_url(&s.src)?;
@@ -156,7 +168,7 @@ fn nv_props(id: u32, el: &El, default_name: &str, out: &mut SlideOut, pkg: &mut 
     let name = if el.name.is_empty() { format!("{default_name} {}", id - 1) } else { el.name.clone() };
     let mut s = format!(r#"<p:cNvPr id="{id}" name="{}""#, esc(&name));
     if !el.alt.is_empty() {
-        let _ = write!(s, r#" descr="{}""#, esc(&el.alt));
+        let _ = write!(s, r#" descr="{}""#, esc(&el.alt).replace('\n', "&#10;"));
     }
     if el.invisible {
         s.push_str(r#" hidden="1""#);
@@ -612,7 +624,9 @@ fn diagram_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
     let qs = out.rels.add("diagramQuickStyle", &format!("../diagrams/quickStyle{n}.xml"), false);
     let cs = out.rels.add("diagramColors", &format!("../diagrams/colors{n}.xml"), false);
     let dr = out.rels.add(diagram::REL_DRAWING, &format!("../diagrams/drawing{n}.xml"), false);
-    pkg.diagrams.push(diagram::write(el, &out.pres.theme, &dr, n as u32 * 16));
+    let media = pkg.books.is_some().then_some(&mut pkg.media);
+    let parts = diagram::write(el, &out.pres.theme, &dr, n as u32 * 16, media);
+    pkg.diagrams.push(parts);
     let mut s = frame_head(el, id, "Diagram", out, pkg);
     let _ = write!(s, r#"<a:graphic><a:graphicData uri="{}"><dgm:relIds xmlns:dgm="{}" r:dm="{dm}" r:lo="{lo}" r:qs="{qs}" r:cs="{cs}"/></a:graphicData></a:graphic></p:graphicFrame>"#, diagram::NS_DGM, diagram::NS_DGM);
     s
@@ -813,6 +827,22 @@ fn zoom_xml(el: &El, out: &mut SlideOut, pkg: &mut Package) -> String {
 }
 
 fn element_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg: &mut Package) -> String {
+    let mut s = bare_xml(el, ph, out, pkg);
+    let tags = pkg.tags(&el.tags, "../", &mut out.rels);
+    if !tags.is_empty() {
+        if let Some(at) = s.find("<p:nvPr") {
+            if s[at..].starts_with("<p:nvPr/>") {
+                s.replace_range(at..at + 9, &format!("<p:nvPr>{tags}</p:nvPr>"));
+            } else if let Some(end) = s[at..].find("</p:nvPr>") {
+                let end = s[at..at + end].find("<p:extLst>").unwrap_or(end);
+                s.insert_str(at + end, &tags);
+            }
+        }
+    }
+    s
+}
+
+fn bare_xml(el: &El, ph: Option<(Option<&str>, u32)>, out: &mut SlideOut, pkg: &mut Package) -> String {
     match el.kind.as_str() {
         "diagram" => diagram_xml(el, out, pkg),
         "media" => media_xml(el, out, pkg),
@@ -849,15 +879,20 @@ fn slide_xml(pres: &Pres, slide: &Slide, layout_index: usize, notes_n: Option<us
     s.push_str(tree_head());
     let phs = deck::find(pres, &slide.layout).map_or_else(|| layout_phs(&slide.layout), def_phs);
     let mut used: Vec<bool> = vec![false; phs.len()];
+    let mut titled = phs.iter().any(|p| p.0 == "title");
     for el in &slide.elements {
         let ph = el.placeholder.as_deref().and_then(|kind| {
             let i = phs.iter().enumerate().position(|(i, p)| p.0 == kind && !used[i])?;
             used[i] = true;
             Some((phs[i].1, phs[i].2))
         });
+        // A title on a layout without one is a title still.
+        let ph = ph.or_else(|| (el.placeholder.as_deref() == Some("title") && !std::mem::replace(&mut titled, true)).then_some((Some("title"), 0)));
         s.push_str(&element_xml(el, ph, &mut out, pkg));
     }
-    s.push_str("</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>");
+    s.push_str("</p:spTree>");
+    s.push_str(&pkg.tags(&slide.tags, "../", &mut out.rels));
+    s.push_str("</p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>");
     s = glue(s, &slide.elements, &out.spids);
     if let Some(t) = &slide.transition {
         let rid = t.sound.as_ref().and_then(|x| pkg.sound(x, &mut out.rels));
@@ -1466,7 +1501,7 @@ fn app_xml(pres: &Pres) -> String {
     )
 }
 
-fn presentation_xml(pres: &Pres, masters: &[Place], slide_rel_start: usize, notes_rel: usize, handout_rel: usize) -> String {
+fn presentation_xml(pres: &Pres, masters: &[Place], slide_rel_start: usize, notes_rel: usize, handout_rel: usize, tags: &str) -> String {
     let mut s = format!(r#"{XML_HEAD}<p:presentation {} saveSubsetFonts="1"><p:sldMasterIdLst>"#, ns());
     for (i, m) in masters.iter().enumerate() {
         let _ = write!(s, r#"<p:sldMasterId id="{}" r:id="rId{}"/>"#, m.id - 1, i + 1);
@@ -1497,6 +1532,7 @@ fn presentation_xml(pres: &Pres, masters: &[Place], slide_rel_start: usize, note
         }
         s.push_str("</p:custShowLst>");
     }
+    s.push_str(tags);
     s.push_str(r#"<p:defaultTextStyle><a:defPPr><a:defRPr lang="en-US"/></a:defPPr>"#);
     s.push_str(&default_levels(18.0));
     s.push_str("</p:defaultTextStyle>");
@@ -1614,6 +1650,7 @@ pub fn write_drawing(els: &[El], theme: &Theme, prefix: &str, last_id: u32) -> D
         authors: vec![],
         slide_ids: vec![],
         objects: vec![],
+        tags: vec![],
     };
     let mut out = SlideOut { pres: &pres, rels: Rels::named("S"), next_id: last_id, fields: 0, spids: Vec::new() };
     let pieces: Vec<String> = els.iter().map(|el| element_xml(el, None, &mut out, &mut pkg)).collect();
@@ -1678,6 +1715,7 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
         authors: Vec::new(),
         slide_ids: pres.slides.iter().map(|s| s.id.clone()).collect(),
         objects: Vec::new(),
+        tags: Vec::new(),
     };
     let mut zip = ZipOut::new();
     let n = pres.slides.len();
@@ -1767,6 +1805,7 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
     if !pkg.authors.is_empty() {
         pres_rels.add("commentAuthors", "commentAuthors.xml", false);
     }
+    let tags = pkg.tags(&pres.tags, "", &mut pres_rels);
 
     // Content types.
     let main = match variant {
@@ -1845,6 +1884,9 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
     over(&mut ct, "ppt/presProps.xml", &format!("{pml}.presProps+xml"));
     over(&mut ct, "ppt/viewProps.xml", &format!("{pml}.viewProps+xml"));
     over(&mut ct, "ppt/tableStyles.xml", &format!("{pml}.tableStyles+xml"));
+    for i in 0..pkg.tags.len() {
+        over(&mut ct, &format!("ppt/tags/tag{}.xml", i + 1), &format!("{pml}.tags+xml"));
+    }
     for i in 0..pkg.charts.len() {
         over(&mut ct, &format!("ppt/charts/chart{}.xml", i + 1), "application/vnd.openxmlformats-officedocument.drawingml.chart+xml");
     }
@@ -1885,7 +1927,7 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
     if let Some(c) = &custom {
         zip.text("docProps/custom.xml", c)?;
     }
-    zip.text("ppt/presentation.xml", &presentation_xml(pres, &places, slide_rel_start, notes_rel, handout_rel))?;
+    zip.text("ppt/presentation.xml", &presentation_xml(pres, &places, slide_rel_start, notes_rel, handout_rel, &tags))?;
     zip.text("ppt/_rels/presentation.xml.rels", &pres_rels.xml())?;
     zip.text("ppt/presProps.xml", &pres_props_xml(pres))?;
     zip.text("ppt/viewProps.xml", &view_props_xml(pres))?;
@@ -1942,6 +1984,12 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
         zip.text(&format!("ppt/diagrams/quickStyle{n}.xml"), &d.style)?;
         zip.text(&format!("ppt/diagrams/colors{n}.xml"), &d.colors)?;
         zip.text(&format!("ppt/diagrams/drawing{n}.xml"), &d.drawing)?;
+        if let Some(rels) = &d.rels {
+            zip.text(&format!("ppt/diagrams/_rels/drawing{n}.xml.rels"), rels)?;
+        }
+    }
+    for (i, t) in pkg.tags.iter().enumerate() {
+        zip.text(&format!("ppt/tags/tag{}.xml", i + 1), t)?;
     }
     for (i, c) in pkg.comments.iter().enumerate() {
         zip.text(&format!("ppt/comments/comment{}.xml", i + 1), c)?;

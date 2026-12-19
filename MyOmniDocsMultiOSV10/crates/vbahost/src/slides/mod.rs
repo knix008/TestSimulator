@@ -2,9 +2,13 @@
 //! charts are in shapes.rs; what a shape is made of (fill, line, text) is shared with sheets (el.rs).
 
 mod across;
+mod anim;
+mod deck;
+mod more;
 mod shapes;
 
 use crate::consts;
+use crate::formats;
 use crate::dialog::{unit, Picker};
 use crate::el::Part;
 use crate::obj::{window_edge, boolean, done, double, give, href, long, node, not_here, nothing, text, which, wrap, ArgsX, Kind, Which};
@@ -21,12 +25,23 @@ use vba::run::vm::{Access, Args, Event, Host, Outcome, Target};
 
 pub type Id = Rc<str>;
 
-/// Whose shapes: a slide's, the master's, a slide's notes page.
+/// Whose shapes: a slide's, a master's (the first one has no id), a layout's, a slide's notes page, the
+/// notes master (false) or the handout master (true).
 #[derive(Clone, PartialEq, Debug)]
 pub enum Owner {
     Slide(Id),
-    Master,
+    Master(Id),
+    Layout(Id),
     Notes(Id),
+    Page(bool),
+}
+
+/// What a sound goes with: a click on a shape, a slide's transition, an effect.
+#[derive(Clone, PartialEq, Debug)]
+pub enum SoundAt {
+    Click(Owner, Id),
+    Slide(Id),
+    Effect(Id, Id, usize),
 }
 
 /// What a fill, a line or a text belongs to.
@@ -34,13 +49,17 @@ pub enum Owner {
 pub enum Where {
     El(Owner, Id),
     Cell(Owner, Id, usize, usize),
-    /// The line at a side of a cell: 1 top, 2 left, 3 bottom, 4 right.
+    /// The line at a side of a cell: 1 top, 2 left, 3 bottom, 4 right; 5, 6 across it, down and up.
     Edge(Owner, Id, usize, usize, i64),
     /// A slide's notes (2) or the picture of the slide on its notes page (1).
     Notes(Id, u8),
     /// The background of a slide or of the master.
     Back(Owner),
     ChartTitle(Owner, Id),
+    /// What pointing at a shape does.
+    Hover(Owner, Id),
+    /// The text of a diagram's node.
+    Node(Owner, Id, usize),
 }
 
 #[derive(Clone, PartialEq, Debug)]
@@ -57,12 +76,22 @@ pub enum Node {
     SlideSet(Vec<Id>),
     Slide(Id),
     Notes(Id),
-    Master,
-    Layouts,
+    /// The designs: each is its master.
+    Designs,
+    Master(String),
+    /// The text styles of a master, one of them (and a level of it).
+    TextStyles(String),
+    TextStyle(String, i32, Option<usize>),
+    /// The layouts under a master.
+    Layouts(String),
     Layout(String),
-    Themes,
-    ThemeColors,
-    ThemeColor(i64),
+    Themes(String),
+    ThemeColors(String),
+    ThemeColor(String, i64),
+    ThemeFonts(String, i32),
+    /// The notes master, the handout master (true).
+    PageMaster(bool),
+    PageFooter(bool, &'static str),
     Transition(Id),
     Footers(Id),
     Footer(Id, &'static str),
@@ -70,15 +99,27 @@ pub enum Node {
     Comment(Id, usize),
     Links(Id),
     Timeline(Id),
-    Effects(Id),
+    /// What a click on a shape starts: the sequences of a slide.
+    Sequences(Id),
+    /// A sequence: the slide, the shape that starts it (none: the main one).
+    Effects(Id, Id),
     /// Slide, shape, which of its effects.
     Effect(Id, Id, usize),
     Timing(Id, Id, usize),
+    /// EffectParameters, EffectInformation, Behaviors and what is in them.
+    EffectPart(Id, Id, usize, &'static str),
     PageSetup,
     Props,
     Prop(String),
+    Custom,
+    CustomProp(usize),
+    Fonts,
+    FontOf(String),
     Sections,
     Show,
+    PenColor,
+    NamedShows,
+    NamedShow(usize),
     ShowWindow,
     ShowView,
     Tags(Option<Where>, Option<Id>),
@@ -94,6 +135,7 @@ pub enum Node {
     Actions(Where),
     Animation(Owner, Id),
     Table(Owner, Id),
+    TableStyle(Owner, Id),
     Rows(Owner, Id),
     Row(Owner, Id, usize),
     Cols(Owner, Id),
@@ -106,6 +148,45 @@ pub enum Node {
     Series(Owner, Id),
     SeriesItem(Owner, Id, usize),
     Legend(Owner, Id),
+    Freeform(Owner, crate::freeform::Path),
+    Points(Owner, Id),
+    Point(Owner, Id, usize),
+    SmartLayouts,
+    SmartLayout(usize),
+    Smart(Owner, Id),
+    /// The nodes under one (none: of the whole diagram; true: at every level).
+    SmartNodes(Owner, Id, Option<usize>, bool),
+    SmartNode(Owner, Id, usize),
+    Media(Owner, Id),
+    Bookmarks(Owner, Id),
+    Bookmark(Owner, Id, usize),
+    Play(Owner, Id),
+    Sound(SoundAt),
+    /// ThreeD.
+    Space(Where),
+    TextColumns(Where),
+    Ruler(Where),
+    Levels(Where, Option<u32>),
+    Tabs(Where),
+    Tab(Where, usize),
+}
+
+impl Node {
+    /// Whether working on it may change a master or a layout (or looks at them).
+    fn of_deck(&self) -> bool {
+        let on = |o: &Owner| matches!(o, Owner::Master(_) | Owner::Layout(_));
+        let at = |w: &Where| match w {
+            Where::El(o, _) | Where::Cell(o, ..) | Where::Edge(o, ..) | Where::Back(o) | Where::ChartTitle(o, _) | Where::Hover(o, _) | Where::Node(o, ..) => on(o),
+            Where::Notes(..) => false,
+        };
+        match self {
+            Node::Designs | Node::Master(_) | Node::TextStyles(_) | Node::TextStyle(..) | Node::Layouts(_) | Node::Layout(_) => true,
+            Node::At(w, _) | Node::Actions(w) | Node::Tags(Some(w), _) | Node::Space(w) | Node::TextColumns(w) | Node::Ruler(w) | Node::Levels(w, _) | Node::Tabs(w) | Node::Tab(w, _) => at(w),
+            Node::Shapes(o) | Node::Holders(o) | Node::ShapeSet(o, _) | Node::Group(o, _) | Node::Holder(o, _) | Node::Connector(o, _) | Node::Animation(o, _) | Node::Table(o, _) | Node::TableStyle(o, _) | Node::Rows(o, _) | Node::Row(o, ..) | Node::Cols(o, _) | Node::Col(o, ..) | Node::Cells(o, ..) | Node::Cell(o, ..) | Node::CellBorders(o, ..) | Node::Chart(o, _) | Node::Series(o, _) | Node::SeriesItem(o, ..)
+            | Node::Legend(o, _) | Node::Freeform(o, _) | Node::Points(o, _) | Node::Point(o, ..) | Node::Smart(o, _) | Node::SmartNodes(o, ..) | Node::SmartNode(o, ..) | Node::Media(o, _) | Node::Bookmarks(o, _) | Node::Bookmark(o, ..) | Node::Play(o, _) => on(o),
+            _ => false,
+        }
+    }
 }
 
 impl Kind for Node {
@@ -122,12 +203,22 @@ impl Kind for Node {
             Node::SlideSet(_) => "SlideRange",
             Node::Slide(_) => "Slide",
             Node::Notes(_) => "SlideRange",
-            Node::Master => "Master",
-            Node::Layouts => "CustomLayouts",
+            Node::Designs => "Designs",
+            Node::Master(_) | Node::PageMaster(_) => "Master",
+            Node::TextStyles(_) => "TextStyles",
+            Node::TextStyle(_, _, None) => "TextStyle",
+            Node::TextStyle(_, _, Some(0)) => "TextStyleLevels",
+            Node::TextStyle(..) => "TextStyleLevel",
+            Node::Layouts(_) => "CustomLayouts",
             Node::Layout(_) => "CustomLayout",
-            Node::Themes => "OfficeTheme",
-            Node::ThemeColors => "ThemeColorScheme",
-            Node::ThemeColor(_) => "ThemeColor",
+            Node::Themes(_) => "OfficeTheme",
+            Node::ThemeColors(_) => "ThemeColorScheme",
+            Node::ThemeColor(..) => "ThemeColor",
+            Node::ThemeFonts(_, 0) => "ThemeFontScheme",
+            Node::ThemeFonts(_, 1 | 2) => "ThemeFonts",
+            Node::ThemeFonts(..) => "ThemeFont",
+            Node::PageFooter(_, "") => "HeadersFooters",
+            Node::PageFooter(..) => "HeaderFooter",
             Node::Transition(_) => "SlideShowTransition",
             Node::Footers(_) => "HeadersFooters",
             Node::Footer(..) => "HeaderFooter",
@@ -135,12 +226,29 @@ impl Kind for Node {
             Node::Comment(..) => "Comment",
             Node::Links(_) => "Hyperlinks",
             Node::Timeline(_) => "TimeLine",
-            Node::Effects(_) => "Sequence",
+            Node::Sequences(_) => "Sequences",
+            Node::Effects(..) => "Sequence",
             Node::Effect(..) => "Effect",
             Node::Timing(..) => "Timing",
+            Node::EffectPart(.., k) => match *k {
+                "parameters" => "EffectParameters",
+                "information" => "EffectInformation",
+                "behaviors" => "AnimationBehaviors",
+                "behavior" => "AnimationBehavior",
+                "motion" => "MotionEffect",
+                "scale" => "ScaleEffect",
+                "rotation" => "RotationEffect",
+                "to" => "ColorEffect",
+                _ => "ColorFormat",
+            },
             Node::PageSetup => "PageSetup",
-            Node::Props => "DocumentProperties",
-            Node::Prop(_) => "DocumentProperty",
+            Node::Props | Node::Custom => "DocumentProperties",
+            Node::Prop(_) | Node::CustomProp(_) => "DocumentProperty",
+            Node::Fonts => "Fonts",
+            Node::FontOf(_) => "Font",
+            Node::PenColor => "ColorFormat",
+            Node::NamedShows => "NamedSlideShows",
+            Node::NamedShow(_) => "NamedSlideShow",
             Node::Sections => "SectionProperties",
             Node::Show => "SlideShowSettings",
             Node::ShowWindow => "SlideShowWindow",
@@ -158,6 +266,7 @@ impl Kind for Node {
             Node::Actions(_) => "ActionSettings",
             Node::Animation(..) => "AnimationSettings",
             Node::Table(..) => "Table",
+            Node::TableStyle(..) => "TableStyle",
             Node::Rows(..) => "Rows",
             Node::Row(..) => "Row",
             Node::Cols(..) => "Columns",
@@ -169,6 +278,26 @@ impl Kind for Node {
             Node::Series(..) => "SeriesCollection",
             Node::SeriesItem(..) => "Series",
             Node::Legend(..) => "Legend",
+            Node::Freeform(..) => "FreeformBuilder",
+            Node::Points(..) => "ShapeNodes",
+            Node::Point(..) => "ShapeNode",
+            Node::SmartLayouts => "SmartArtLayouts",
+            Node::SmartLayout(_) => "SmartArtLayout",
+            Node::Smart(..) => "SmartArt",
+            Node::SmartNodes(..) => "SmartArtNodes",
+            Node::SmartNode(..) => "SmartArtNode",
+            Node::Media(..) => "MediaFormat",
+            Node::Bookmarks(..) => "MediaBookmarks",
+            Node::Bookmark(..) => "MediaBookmark",
+            Node::Play(..) => "PlaySettings",
+            Node::Sound(_) => "SoundEffect",
+            Node::Space(_) => "ThreeDFormat",
+            Node::TextColumns(_) => "TextColumn",
+            Node::Ruler(_) => "Ruler",
+            Node::Levels(_, None) => "RulerLevels",
+            Node::Levels(..) => "RulerLevel",
+            Node::Tabs(_) => "TabStops",
+            Node::Tab(..) => "TabStop",
         }
         .into()
     }
@@ -180,6 +309,21 @@ enum Pending {
     Nothing,
     /// A picture the person chose: where it goes.
     Picture(Owner, [Option<f64>; 4]),
+    /// A picture that fills something.
+    FillPicture(Where),
+    /// A sound or video, with its path.
+    Clip(Owner, [Option<f64>; 4], String),
+    Sound(SoundAt, String),
+    /// A file whose design becomes another one here.
+    Design(String),
+    /// A file whose theme (or whole design: true) this presentation takes.
+    Template(String, bool),
+    /// A file whose colours a master takes.
+    Colors(String, String),
+    /// Slides of a file: behind which of ours, from and to.
+    Slides(String, usize, i64, i64),
+    /// Whether files were written.
+    Written,
 }
 
 /// The shapes or slides on the macros' own clipboard.
@@ -208,7 +352,10 @@ pub struct SlideHost {
     /// The slide the show is at (None: no show runs).
     pub show: Option<usize>,
     picker: Picker,
-    tags: HashMap<String, Vec<(String, String)>>,
+    /// The layouts and master places put in to be looked at.
+    opened: Option<deck::Opened>,
+    /// Sequences macros began, and the shape whose click starts each.
+    sequences: HashMap<String, String>,
     clip: Option<Clip>,
     pending: HashMap<u64, Pending>,
     next_token: u64,
@@ -221,7 +368,7 @@ pub struct SlideHost {
 const GLOBALS: &[&str] = &["application", "powerpoint", "activepresentation", "presentations", "activewindow", "windows", "slideshowwindows", "inchestopoints", "centimeterstopoints", "millimeterstopoints", "pointstoinches", "pointstocentimeters", "pointstomillimeters", "commandbars"];
 const TYPES: &[&str] = &[
     "application", "presentation", "presentations", "slide", "slides", "sliderange", "shape", "shapes", "shaperange", "textrange", "textrange2", "textframe", "textframe2", "font", "font2", "paragraphformat", "bulletformat", "fillformat", "lineformat", "shadowformat", "colorformat", "table", "row", "rows", "column", "columns", "cell", "cellrange", "borders", "chart", "series",
-    "customlayout", "customlayouts", "master", "design", "selection", "documentwindow", "view", "slideshowwindow", "slideshowview", "slideshowsettings", "slideshowtransition", "comment", "comments", "hyperlink", "hyperlinks", "headerfooter", "headersfooters", "placeholders", "placeholderformat", "connectorformat", "groupshapes", "actionsetting", "actionsettings", "effect", "timeline", "sequence", "timing", "pagesetup", "tags", "filedialog", "animationsettings",
+    "customlayout", "customlayouts", "master", "design", "selection", "documentwindow", "view", "slideshowwindow", "slideshowview", "slideshowsettings", "slideshowtransition", "comment", "comments", "hyperlink", "hyperlinks", "headerfooter", "headersfooters", "placeholders", "placeholderformat", "connectorformat", "groupshapes", "actionsetting", "actionsettings", "effect", "timeline", "sequence", "timing", "pagesetup", "tags", "filedialog", "animationsettings", "designs", "sequences", "animationbehavior", "animationbehaviors", "effectparameters", "effectinformation", "motioneffect", "soundeffect", "playsettings", "mediaformat", "mediabookmark", "mediabookmarks", "smartart", "smartartnode", "smartartnodes", "smartartlayout", "smartartlayouts", "freeformbuilder", "shapenode", "shapenodes", "threedformat", "ruler", "rulerlevel", "tabstop", "tabstops", "textcolumn2", "fonts", "namedslideshow", "namedslideshows", "textstyle", "textstyles", "themecolorscheme", "themecolor", "themefont", "themefontscheme", "officetheme", "gradientstop", "gradientstops", "gloweffect", "glowformat", "softedgeformat", "reflectionformat", "pictureformat", "adjustments", "texteffectformat", "documentproperty", "documentproperties",
 ];
 
 /// Slide layouts by the older numbers.
@@ -237,12 +384,6 @@ const LAYOUT_LIST: [(&str, &str, &str); 9] = [
     ("blank", "Blank", "빈 화면"),
     ("contentCaption", "Content with Caption", "캡션 있는 콘텐츠"),
     ("pictureCaption", "Picture with Caption", "캡션 있는 그림"),
-];
-
-/// Entry effects: the number, the transition, the side it comes from.
-const EFFECTS: &[(i64, &str, &str)] = &[
-    (0, "none", ""), (257, "fade", ""), (258, "fade", ""), (1793, "fade", ""), (3849, "fade", ""), (3844, "fade", ""), (1537, "fade", ""), (3852, "push", "u"), (3853, "push", "r"), (3854, "push", "l"), (3855, "push", "d"), (2817, "wipe", "r"), (2818, "wipe", "d"), (2819, "wipe", "l"), (2820, "wipe", "u"),
-    (3585, "split", "u"), (3586, "split", "u"), (3587, "split", "l"), (3588, "split", "l"), (1281, "cover", "r"), (1282, "cover", "d"), (1283, "cover", "l"), (1284, "cover", "u"), (2049, "uncover", "r"), (2050, "uncover", "d"), (2051, "uncover", "l"), (2052, "uncover", "u"), (3345, "zoom", ""), (3845, "zoom", ""), (3846, "zoom", ""),
 ];
 
 const PROPS: &[(i32, &str)] = &[(1, "title"), (2, "subject"), (3, "author"), (4, "keywords"), (11, "creation date"), (12, "last save time")];
@@ -291,7 +432,8 @@ impl SlideHost {
             saved: true,
             show: None,
             picker: Picker::default(),
-            tags: HashMap::new(),
+            opened: None,
+            sequences: HashMap::new(),
             clip: None,
             pending: HashMap::new(),
             next_token: 1,
@@ -304,13 +446,14 @@ impl SlideHost {
     /// Takes the page's presentation.
     pub fn load(&mut self, mut pres: Pres) {
         self.before = pres.clone();
+        self.opened = None;
         pres.assign_ids();
         self.pres = pres;
         self.at = self.at.min(self.pres.slides.len().saturating_sub(1));
     }
     /// Whether macros changed anything since `load`.
     pub fn changed(&self) -> bool {
-        self.pres != self.before
+        *self.page_pres() != self.before
     }
 
     /// { slide, shapes: [id], text: { id, from, to }?, list: bool }
@@ -329,6 +472,7 @@ impl SlideHost {
         self.pending.clear();
         self.picker.clear();
         self.status = None;
+        self.sequences.clear();
         self.at = self.at.min(self.pres.slides.len().saturating_sub(1));
     }
 
@@ -446,7 +590,9 @@ impl SlideHost {
         let mut used = 0;
         let count = |e: &El, n: &mut usize| e.walk(&mut |e| *n = (*n).max(e.id.trim_start_matches(|c: char| !c.is_ascii_digit()).split('-').next().and_then(|x| x.parse::<usize>().ok()).unwrap_or(0)));
         self.pres.slides.iter().flat_map(|s| &s.elements).for_each(|e| count(e, &mut used));
-        self.pres.master.iter().flat_map(|m| &m.elements).for_each(|e| count(e, &mut used));
+        self.pres.master.iter().chain(&self.pres.masters).flat_map(|m| &m.elements).for_each(|e| count(e, &mut used));
+        self.pres.layouts.iter().flat_map(|l| &l.elements).for_each(|e| count(e, &mut used));
+        self.pres.notes_master.iter().chain(&self.pres.handout_master).flat_map(|m| &m.elements).for_each(|e| count(e, &mut used));
         self.next_id = self.next_id.max(used);
         let mut n = self.next_id;
         e.walk_mut(&mut |e| {
@@ -457,7 +603,7 @@ impl SlideHost {
     }
 
     fn set_layout(&mut self, id: &Id, layout: &str) -> Run<()> {
-        let new = layouts::slide_from_layout(layout, self.pres.width, self.pres.height, &self.pres.theme, &self.lang);
+        let new = slidecore::deck::slide_of(&self.pres, layout, &self.lang);
         let i = self.index(id)?;
         let group = |p: &str| if p == "subtitle" || p == "picture" { "body" } else { p }.to_string();
         let mut list = std::mem::take(&mut self.pres.slides[i].elements);
@@ -497,7 +643,7 @@ impl SlideHost {
             };
         }
         let n = v.to_i32()? as i64;
-        LAYOUTS.iter().find(|l| l.0 == n).map(|l| l.1.to_string()).ok_or_else(|| RtError::new(5))
+        LAYOUTS.iter().find(|l| l.0 == n).map(|l| self.layout_id(l.1)).ok_or_else(|| RtError::new(5))
     }
 
     /// `x` or `x(index)`.
@@ -543,6 +689,7 @@ impl SlideHost {
             }
             "activate" => nothing(),
             "quit" => Err(RtError::blocked("Application.Quit")),
+            "smartartlayouts" => self.maybe_item(Node::SmartLayouts, a),
             "commandbars" | "addins" | "autocorrect" | "ontime" => Err(not_here(&format!("Application.{name}"))),
             _ => Err(RtError::no_member("Application", name)),
         }
@@ -552,6 +699,19 @@ impl SlideHost {
         if !matches!(n, Node::App) && name == "application" {
             return give(Node::App);
         }
+        if n.of_deck() {
+            return self.on_deck(|h| h.deck_member(n, name, a));
+        }
+        self.own_member(n, name, a)
+    }
+    /// Masters, layouts and the shapes on them.
+    fn deck_member(&mut self, n: &Node, name: &str, a: Args) -> Run<Outcome> {
+        match n {
+            Node::Designs | Node::Master(_) | Node::TextStyles(_) | Node::TextStyle(..) | Node::Layouts(_) | Node::Layout(_) => self.deck_call(n, name, a),
+            _ => self.own_member(n, name, a),
+        }
+    }
+    fn own_member(&mut self, n: &Node, name: &str, a: Args) -> Run<Outcome> {
         match n {
             Node::App => self.app(name, a),
             Node::Files => match name {
@@ -610,57 +770,14 @@ impl SlideHost {
                 "slideindex" | "name" => self.slide_call(id, name, a),
                 _ => Err(RtError::no_member("SlideRange", name)),
             },
-            Node::Master => match name {
-                "shapes" => self.maybe_item(Node::Shapes(Owner::Master), a),
-                "customlayouts" => self.maybe_item(Node::Layouts, a),
-                "theme" => give(Node::Themes),
-                "slidemaster" => give(Node::Master),
-                "background" => give(Node::At(Where::Back(Owner::Master), Part::Shape)),
-                "name" | "" => text(&self.pres.theme.name.clone()),
-                "width" => double(self.pres.width),
-                "height" => double(self.pres.height),
-                "parent" => give(Node::File),
-                "count" => long(1),
-                "item" => give(Node::Master),
-                "headersfooters" | "textstyles" => Err(not_here(&format!("Master.{name}"))),
-                _ => Err(RtError::no_member("Master", name)),
-            },
-            Node::Layouts => match name {
-                "count" => long(LAYOUT_LIST.len() as i64),
-                "item" | "" => match which(&self.plain(a.need(0, "index")?)?)? {
-                    Which::At(i) => give(Node::Layout(LAYOUT_LIST.get(i).ok_or_else(no_item)?.0.into())),
-                    Which::Name(n) => give(Node::Layout(LAYOUT_LIST.iter().find(|l| l.1.to_lowercase() == n || l.2 == n).ok_or_else(no_item)?.0.into())),
-                },
-                _ => Err(RtError::no_member("CustomLayouts", name)),
-            },
-            Node::Layout(id) => match name {
-                "name" | "" => text(&layout_name(id)),
-                "index" => long(LAYOUT_LIST.iter().position(|l| l.0 == id).map_or(0, |i| i as i64 + 1)),
-                "parent" => give(Node::Master),
-                "shapes" => Err(not_here("CustomLayout.Shapes")),
-                _ => Err(RtError::no_member("CustomLayout", name)),
-            },
-            Node::Themes => match name {
-                "themecolorscheme" => give(Node::ThemeColors),
-                _ => Err(RtError::no_member("OfficeTheme", name)),
-            },
-            Node::ThemeColors => match name {
-                "colors" | "item" | "" => give(Node::ThemeColor(a.need(0, "index")?.to_i32()? as i64)),
-                "count" => long(12),
-                _ => Err(RtError::no_member("ThemeColorScheme", name)),
-            },
-            Node::ThemeColor(i) => match name {
-                "rgb" | "" => {
-                    let slot = slot_of(*i)?;
-                    long(crate::obj::rgb_number(self.pres.theme.colors.slot(slot).unwrap_or("#000000")))
-                }
-                _ => Err(RtError::no_member("ThemeColor", name)),
-            },
+            Node::Themes(_) | Node::ThemeColors(_) | Node::ThemeColor(..) | Node::ThemeFonts(..) | Node::PageMaster(_) | Node::PageFooter(..) => self.deck_call(n, name, a),
             Node::Transition(id) => {
                 let s = self.slide(id)?;
                 let t = s.transition.clone().unwrap_or(Transition { kind: "none".into(), advance_on_click: true, ..Default::default() });
                 match name {
-                    "entryeffect" => long(EFFECTS.iter().find(|e| e.1 == t.kind && e.2 == t.dir).or_else(|| EFFECTS.iter().find(|e| e.1 == t.kind)).map_or(0, |e| e.0)),
+                    "entryeffect" => long(anim::entry_number(&t)),
+                    "soundeffect" => give(Node::Sound(SoundAt::Slide(id.clone()))),
+                    "loopsounduntilnext" => tri(t.sound.as_ref().is_some_and(|s| s.looping)),
                     "duration" => done(Value::Single(t.duration as f32)),
                     "speed" => long(if t.duration <= 0.5 { 3 } else if t.duration < 1.0 { 2 } else { 1 }),
                     "advanceonclick" => tri(t.advance_on_click),
@@ -799,22 +916,6 @@ impl SlideHost {
                 _ => Err(RtError::no_member("DocumentProperty", name)),
             },
             Node::Sections => self.sections_call(name, a),
-            Node::Show => match name {
-                "run" => {
-                    let at = 0;
-                    self.show = Some(at);
-                    self.wishes.push(json!({ "kind": "show", "slide": at }));
-                    give(Node::ShowWindow)
-                }
-                "loopuntilstopped" => tri(self.pres.show.as_ref().is_some_and(|s| s.looping)),
-                "advancemode" => long(if self.pres.show.as_ref().is_none_or(|s| s.use_timings) { 2 } else { 1 }),
-                "showtype" => long(1),
-                "startingslide" => long(1),
-                "endingslide" => long(self.pres.slides.len() as i64),
-                "rangetype" => long(1),
-                "showwithnarration" | "showwithanimation" => long(-1),
-                _ => Err(RtError::no_member("SlideShowSettings", name)),
-            },
             Node::ShowWindow => match name {
                 "count" => long(i64::from(self.show.is_some())),
                 "view" => give(Node::ShowView),
@@ -825,34 +926,6 @@ impl SlideHost {
                 _ => Err(RtError::no_member("SlideShowWindow", name)),
             },
             Node::ShowView => self.show_call(name, a),
-            Node::Tags(at, slide) => {
-                let key = format!("{at:?}{slide:?}");
-                let list = self.tags.entry(key).or_default();
-                match name {
-                    "count" => long(list.len() as i64),
-                    "add" => {
-                        let n = a.need(0, "name")?.to_text()?.to_uppercase();
-                        let v = a.need(1, "value")?.to_text()?.to_string();
-                        list.retain(|t| t.0 != n);
-                        list.push((n, v));
-                        nothing()
-                    }
-                    "delete" => {
-                        let n = a.need(0, "name")?.to_text()?.to_uppercase();
-                        list.retain(|t| t.0 != n);
-                        nothing()
-                    }
-                    "name" | "value" => {
-                        let i = item_at(&a.need(0, "index")?, list.len())?;
-                        text(if name == "name" { &list[i].0 } else { &list[i].1 })
-                    }
-                    "item" | "" => {
-                        let n = a.need(0, "name")?.to_text()?.to_uppercase();
-                        text(&list.iter().find(|t| t.0 == n).map_or(String::new(), |t| t.1.clone()))
-                    }
-                    _ => Err(RtError::no_member("Tags", name)),
-                }
-            }
             Node::Dialog(kind) => match name {
                 "show" => {
                     let q = self.picker.question(*kind);
@@ -872,6 +945,9 @@ impl SlideHost {
                 }
                 _ => Err(RtError::no_member("FileDialogSelectedItems", name)),
             },
+            Node::Timeline(_) | Node::Sequences(_) | Node::Effects(..) | Node::Effect(..) | Node::Timing(..) | Node::EffectPart(..) | Node::Animation(..) => self.anim_call(n, name, a),
+            Node::Show | Node::PenColor | Node::NamedShows | Node::NamedShow(_) | Node::Custom | Node::CustomProp(_) | Node::Fonts | Node::FontOf(_) | Node::Tags(..) | Node::Freeform(..) | Node::Points(..) | Node::Point(..) | Node::SmartLayouts | Node::SmartLayout(_) | Node::Smart(..) | Node::SmartNodes(..) | Node::SmartNode(..) | Node::Media(..) | Node::Bookmarks(..) | Node::Bookmark(..) | Node::Play(..)
+            | Node::Sound(_) | Node::Space(_) | Node::TextColumns(_) | Node::Ruler(_) | Node::Levels(..) | Node::Tabs(_) | Node::Tab(..) => self.more_call(n, name, a),
             _ => self.shape_call(n, name, a),
         }
     }
@@ -879,8 +955,27 @@ impl SlideHost {
     fn file_call(&mut self, name: &str, a: Args) -> Run<Outcome> {
         match name {
             "slides" => self.maybe_item(Node::Slides, a),
-            "slidemaster" => give(Node::Master),
-            "designs" => self.maybe_item(Node::Master, a),
+            "slidemaster" => give(Node::Master(String::new())),
+            "designs" => self.maybe_item(Node::Designs, a),
+            "notesmaster" => give(Node::PageMaster(false)),
+            "handoutmaster" => give(Node::PageMaster(true)),
+            "customdocumentproperties" => self.maybe_item(Node::Custom, a),
+            "fonts" => self.maybe_item(Node::Fonts, a),
+            "export" => {
+                let all = (0..self.pres.slides.len()).collect();
+                self.export(all, None, true, &a)
+            }
+            "applytemplate" | "applytemplate2" | "applytheme" => {
+                let path = self.plain(a.need(0, if name == "applytheme" { "themename" } else { "filename" })?)?.to_text()?.to_string();
+                self.ask(json!({ "kind": "bytes", "path": path }), Pending::Template(path, name != "applytheme"))
+            }
+            "createvideo" => {
+                let path = self.plain(a.need(0, "filename")?)?.to_text()?.to_string();
+                let q = json!({ "kind": "video", "path": path, "useTimings": a.flag(1, "usetimingsandnarrations")?.unwrap_or(true), "seconds": a.num(2, "defaultslideduration")?.unwrap_or(5.0), "height": a.int(3, "vertresolution")?.unwrap_or(720), "fps": a.int(4, "framespersecond")?.unwrap_or(30) });
+                self.ask(q, Pending::Written)
+            }
+            // The film is ready when CreateVideo comes back: ppMediaTaskStatusDone.
+            "createvideostatus" => long(3),
             "name" | "" => text(&self.doc_name.clone()),
             "path" => text(&self.doc_path.clone()),
             "fullname" => text(&if self.doc_path.is_empty() { self.doc_name.clone() } else { format!("{}\\{}", self.doc_path, self.doc_name) }),
@@ -892,7 +987,10 @@ impl SlideHost {
             "sectionproperties" => give(Node::Sections),
             "tags" => self.maybe_item(Node::Tags(None, None), a),
             "saved" => tri(self.saved && !self.changed()),
-            "readonly" | "hastitlemaster" | "hasnotesmaster" | "hashandoutmaster" | "final" => long(0),
+            "readonly" | "hastitlemaster" => long(0),
+            "final" => tri(self.pres.finished),
+            "hasnotesmaster" => tri(self.pres.notes_master.is_some()),
+            "hashandoutmaster" => tri(self.pres.handout_master.is_some()),
             "hasvbproject" => boolean(true),
             "parent" => give(Node::App),
             "save" => {
@@ -901,11 +999,11 @@ impl SlideHost {
             }
             "saveas" | "savecopyas" => {
                 let file = self.plain(a.need(0, "filename")?)?.to_text()?.to_string();
-                let format = a.int(1, "fileformat")?.unwrap_or(11);
-                if format == 32 {
+                let ext = formats::ending('p', a.int(1, "fileformat")?);
+                if ext == Some("pdf") {
                     return self.ask(json!({ "kind": "pdf", "name": file }), Pending::Nothing);
                 }
-                self.ask(json!({ "kind": "saveBook", "as": true, "copy": name == "savecopyas", "name": file }), Pending::Nothing)
+                self.ask(json!({ "kind": "saveBook", "as": true, "copy": name == "savecopyas", "name": file, "ext": ext }), Pending::Nothing)
             }
             "exportasfixedformat" | "exportasfixedformat2" => {
                 let file = a.text(0, "path")?.unwrap_or_default();
@@ -913,7 +1011,7 @@ impl SlideHost {
             }
             "printout" => self.ask(json!({ "kind": "print" }), Pending::Nothing),
             "close" => Err(RtError::blocked("Presentation.Close")),
-            "fonts" | "export" | "applytemplate" | "applytheme" | "customdocumentproperties" | "createvideo" | "merge" | "permission" => Err(not_here(&format!("Presentation.{name}"))),
+            "merge" | "permission" | "broadcast" | "coauthoring" => Err(not_here(&format!("Presentation.{name}"))),
             _ => Err(RtError::no_member("Presentation", name)),
         }
     }
@@ -995,7 +1093,7 @@ impl SlideHost {
                 if i < 1 {
                     return Err(RtError::new(5));
                 }
-                let slide = layouts::slide_from_layout(&layout, self.pres.width, self.pres.height, &self.pres.theme, &self.lang);
+                let slide = slidecore::deck::slide_of(&self.pres, &layout, &self.lang);
                 let ids = self.insert_slides(i as usize - 1, vec![slide])?;
                 give(Node::Slide(ids[0].clone()))
             }
@@ -1014,7 +1112,12 @@ impl SlideHost {
                     _ => Err(RtError::say(-2147188160, "No slide was copied.", "복사한 슬라이드가 없습니다.")),
                 }
             }
-            "insertfromfile" => Err(not_here("Slides.InsertFromFile")),
+            "insertfromfile" => {
+                let path = self.plain(a.need(0, "filename")?)?.to_text()?.to_string();
+                let at = a.need(1, "index")?.to_i32()?.max(0) as usize;
+                let (from, to) = (a.int(2, "slidestart")?.unwrap_or(1), a.int(3, "slideend")?.unwrap_or(-1));
+                self.ask(json!({ "kind": "bytes", "path": path }), Pending::Slides(path, at, from, to))
+            }
             "parent" => give(Node::File),
             "delete" => {
                 for id in &set {
@@ -1049,12 +1152,17 @@ impl SlideHost {
             "slideid" => long(self.number_of(id)),
             "name" | "" => text(&self.slide_name(&self.pres.slides[i])),
             "layout" => {
-                let l = self.pres.slides[i].layout.clone();
+                let l = slidecore::deck::base_of(&self.pres, &self.pres.slides[i].layout).to_string();
                 long(LAYOUTS.iter().find(|x| x.1 == l).map_or(32, |x| x.0))
             }
-            "customlayout" => give(Node::Layout(self.pres.slides[i].layout.clone())),
-            "master" | "design" => give(Node::Master),
-            "themecolorscheme" => give(Node::ThemeColors),
+            "customlayout" => {
+                self.open_deck();
+                let l = self.pres.slides[i].layout.clone();
+                let l = if slidecore::deck::find(&self.pres, &l).is_some() { l } else { self.layout_id("titleContent") };
+                give(Node::Layout(l))
+            }
+            "master" | "design" => give(Node::Master(self.master_of(&self.pres.slides[i].layout))),
+            "themecolorscheme" => self.maybe_item(Node::ThemeColors(self.master_of(&self.pres.slides[i].layout)), a),
             "parent" => give(Node::File),
             "notespage" => give(Node::Notes(id.clone())),
             "hasnotespage" => tri(!self.pres.slides[i].notes.is_empty()),
@@ -1100,7 +1208,8 @@ impl SlideHost {
                 }
                 nothing()
             }
-            "export" | "applytemplate" | "applytheme" | "publishslides" => Err(not_here(&format!("Slide.{name}"))),
+            "export" => self.export(vec![i], None, false, &a),
+            "applytemplate" | "applytheme" | "publishslides" => Err(not_here(&format!("Slide.{name}"))),
             _ => Err(RtError::no_member("Slide", name)),
         }
     }
@@ -1252,6 +1361,15 @@ impl SlideHost {
     }
 
     fn set_member(&mut self, n: &Node, name: &str, a: Args, v: Value) -> Run<()> {
+        if n.of_deck() {
+            return self.on_deck(|h| match n {
+                Node::Master(_) | Node::Layout(_) => h.deck_put(n, name, v),
+                _ => h.own_put(n, name, a, v),
+            });
+        }
+        self.own_put(n, name, a, v)
+    }
+    fn own_put(&mut self, n: &Node, name: &str, a: Args, v: Value) -> Run<()> {
         match n {
             Node::App => match name {
                 "displayalerts" => self.alerts = v.to_i32()? as i64,
@@ -1260,6 +1378,7 @@ impl SlideHost {
             },
             Node::File => match name {
                 "saved" => self.saved = v.to_bool()?,
+                "final" => self.pres.finished = v.to_bool()?,
                 _ => return Err(RtError::no_member("Presentation", name)),
             },
             Node::Window => match name {
@@ -1280,9 +1399,17 @@ impl SlideHost {
                     let l = self.layout_arg(v)?;
                     self.set_layout(id, &l)?;
                 }
+                "design" => {
+                    let Value::Object(Some(Obj::Host(h))) = &v else { return Err(RtError::new(13)) };
+                    let Node::Master(m) = node::<Node>(h)? else { return Err(RtError::new(13)) };
+                    self.open_deck();
+                    let base = slidecore::deck::base_of(&self.pres, &self.slide(id)?.layout).to_string();
+                    let l = self.pres.layouts.iter().filter(|l| l.master == m).find(|l| l.base == base).or_else(|| self.pres.layouts.iter().find(|l| l.master == m)).map(|l| l.id.clone()).ok_or_else(no_item)?;
+                    self.set_layout(id, &l)?;
+                }
                 "followmasterbackground" => {
                     let on = v.to_bool()?;
-                    let back = self.pres.theme.background.clone();
+                    let back = self.background(&Owner::Slide(id.clone()))?;
                     let s = self.slide_mut(id)?;
                     s.background = if on { None } else { s.background.take().or(Some(back)) };
                 }
@@ -1297,28 +1424,10 @@ impl SlideHost {
                     self.set_member(&Node::Slide(id.clone()), name, Args::default(), v.clone())?;
                 }
             }
-            Node::Master => match name {
-                "name" => self.pres.theme.name = v.to_text()?.to_string(),
-                _ => return Err(RtError::no_member("Master", name)),
-            },
-            Node::ThemeColor(i) => match name {
-                "rgb" | "" => {
-                    let mut t = self.pres.theme.clone();
-                    t.colors.set(slot_of(*i)?, crate::obj::hex_color(v.to_whole(i64::MIN, i64::MAX)?));
-                    t.id = "custom".into();
-                    // Everything in the theme's colours follows.
-                    let r = slidecore::api::call("slide.applyTheme", &json!({ "pres": self.pres, "theme": t })).map_err(|e| RtError::with(5, e))?;
-                    self.pres = serde_json::from_value(r).map_err(|e| RtError::with(5, e.to_string()))?;
-                }
-                _ => return Err(RtError::no_member("ThemeColor", name)),
-            },
+            Node::ThemeColor(..) | Node::ThemeFonts(..) | Node::PageFooter(..) => self.deck_put(n, name, v)?,
+            Node::Show | Node::PenColor | Node::CustomProp(_) | Node::Smart(..) | Node::Media(..) | Node::Play(..) | Node::Sound(_) | Node::Space(_) | Node::TextColumns(_) | Node::Levels(..) | Node::Tab(..) => self.more_put(n, name, v)?,
+            Node::Animation(..) | Node::Effect(..) | Node::Timing(..) | Node::EffectPart(..) => self.anim_put(n, name, v)?,
             Node::Transition(id) => {
-                let effect = if name == "entryeffect" {
-                    let n = v.to_i32()? as i64;
-                    Some(EFFECTS.iter().find(|e| e.0 == n).map_or(("fade", ""), |e| (e.1, e.2)))
-                } else {
-                    None
-                };
                 let s = self.slide_mut(id)?;
                 if name == "hidden" {
                     s.hidden = v.to_bool()?;
@@ -1326,13 +1435,15 @@ impl SlideHost {
                 }
                 let t = s.transition.get_or_insert_with(|| Transition { kind: "none".into(), duration: 0.7, advance_on_click: true, ..Default::default() });
                 match name {
-                    "entryeffect" => (t.kind, t.dir) = effect.map(|e| (e.0.to_string(), e.1.to_string())).unwrap_or_default(),
+                    "entryeffect" => anim::put_entry(t, v.to_i32()? as i64)?,
                     "duration" => t.duration = v.to_f64()?.max(0.0),
                     "speed" => t.duration = match v.to_i32()? { 1 => 1.5, 3 => 0.4, _ => 0.75 },
                     "advanceonclick" => t.advance_on_click = v.to_bool()?,
                     "advanceontime" => t.advance_after = if v.to_bool()? { t.advance_after.or(Some(0.0)) } else { None },
                     "advancetime" => t.advance_after = Some(v.to_f64()?.max(0.0)),
-                    "loopsounduntilnext" => {}
+                    "loopsounduntilnext" => if let Some(s) = &mut t.sound {
+                        s.looping = v.to_bool()?;
+                    },
                     _ => return Err(RtError::no_member("SlideShowTransition", name)),
                 }
                 if *t == (Transition { kind: "none".into(), duration: 0.7, advance_on_click: true, ..Default::default() }) {
@@ -1380,15 +1491,6 @@ impl SlideHost {
                     _ => return Err(RtError::new(5)),
                 }
             }
-            Node::Show => {
-                let s = self.pres.show.get_or_insert_with(Default::default);
-                match name {
-                    "loopuntilstopped" => s.looping = v.to_bool()?,
-                    "advancemode" => s.use_timings = v.to_i32()? != 1,
-                    "showtype" | "startingslide" | "endingslide" | "rangetype" | "showwithnarration" | "showwithanimation" | "pointercolor" | "showpresenterview" => {}
-                    _ => return Err(RtError::no_member("SlideShowSettings", name)),
-                }
-            }
             Node::ShowView => match name {
                 "state" => if v.to_i32()? == 5 {
                     self.show_call("exit", Args::default())?;
@@ -1407,38 +1509,9 @@ impl SlideHost {
 
     /// Another slide size: what is on the slides keeps its place and shape.
     fn resize(&mut self, w: f64, h: f64) {
-        let (kx, ky) = (w / self.pres.width, h / self.pres.height);
-        let k = kx.min(ky);
-        let (dx, dy) = ((w - self.pres.width * k) / 2.0, (h - self.pres.height * k) / 2.0);
-        let each = |e: &mut El| {
-            e.walk_mut(&mut |e| {
-                (e.x, e.y, e.w, e.h) = (e.x * k + dx, e.y * k + dy, e.w * k, e.h * k);
-                if let Some(t) = &mut e.table {
-                    t.col_widths.iter_mut().for_each(|x| *x *= k);
-                    t.row_heights.iter_mut().for_each(|x| *x *= k);
-                }
-                let cells = e.table.iter_mut().flat_map(|t| t.rows.iter_mut().flatten()).map(|c| &mut c.text);
-                for b in e.text.iter_mut().chain(cells) {
-                    b.paragraphs.iter_mut().flat_map(|p| &mut p.runs).for_each(|r| r.size = (r.size * k * 10.0).round() / 10.0);
-                }
-            });
-        };
-        self.pres.slides.iter_mut().flat_map(|s| &mut s.elements).for_each(each);
-        self.pres.master.iter_mut().flat_map(|m| &mut m.elements).for_each(each);
-        (self.pres.width, self.pres.height) = (w, h);
+        self.close_deck();
+        deck::resize(&mut self.pres, w, h);
     }
-
-    fn background(&self, o: &Owner) -> Run<Fill> {
-        Ok(match o {
-            Owner::Slide(id) => self.slide(id)?.background.clone().unwrap_or_else(|| self.pres.theme.background.clone()),
-            _ => self.pres.theme.background.clone(),
-        })
-    }
-}
-
-/// Theme colours as ThemeColorScheme numbers them.
-fn slot_of(i: i64) -> Run<&'static str> {
-    ["dk1", "lt1", "dk2", "lt2", "accent1", "accent2", "accent3", "accent4", "accent5", "accent6", "hlink", "folHlink"].get((i - 1) as usize).copied().ok_or_else(no_item)
 }
 
 // ───────────────────────── the interpreter's side
@@ -1472,7 +1545,7 @@ impl Host for SlideHost {
         self.member(&node::<Node>(obj)?, name, args)
     }
     fn takes_object(&self, _obj: &HostRef, name: &str) -> bool {
-        matches!(name, "customlayout" | "slide" | "layout")
+        matches!(name, "customlayout" | "slide" | "layout" | "design" | "shape" | "triggershape")
     }
     fn put(&mut self, obj: &HostRef, name: &str, args: Args, value: Value, _set: bool) -> Run<()> {
         self.set_member(&node::<Node>(obj)?, name, args, value)
@@ -1493,16 +1566,15 @@ impl Host for SlideHost {
         let Ok(n) = node::<Node>(obj) else { return false };
         let ty = ty.strip_prefix("powerpoint.").unwrap_or(ty);
         let ty = ty.strip_suffix('2').filter(|t| matches!(*t, "textrange" | "textframe" | "font" | "paragraphformat")).unwrap_or(ty);
-        n.type_name().eq_ignore_ascii_case(ty) || matches!((&n, ty), (Node::At(_, Part::Link(..)), "hyperlink") | (Node::Master, "design"))
+        n.type_name().eq_ignore_ascii_case(ty) || matches!((&n, ty), (Node::At(_, Part::Link(..)), "hyperlink") | (Node::Master(_), "design"))
     }
     fn create(&mut self, class: &str) -> Option<Value> {
         class.ends_with("powerpoint.application").then(|| wrap(Node::App))
     }
     fn answer(&mut self, token: u64, answer: Json) -> Run<Outcome> {
         match self.pending.remove(&token) {
-            Some(Pending::Dialog) => long(self.picker.answer(&answer)),
-            Some(Pending::Picture(owner, place)) => self.picture_chosen(owner, place, &answer),
-            _ => nothing(),
+            Some(p) => self.answered(p, &answer),
+            None => nothing(),
         }
     }
     fn finished(&mut self, _token: u64, result: Value, _params: Vec<Value>) -> Run<Outcome> {

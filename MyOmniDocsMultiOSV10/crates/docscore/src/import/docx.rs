@@ -209,6 +209,9 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
             facing = on("mirrorMargins");
             gutter_top = on("gutterAtTop");
             read_note_looks(xml.root_element(), &mut notes);
+            if let Some(list) = descendant(xml.root(), "docVars") {
+                doc.meta.variables = children(list, "docVar").filter_map(|v| Some([attr(v, "name")?.to_string(), attr(v, "val").unwrap_or("").to_string()])).collect();
+            }
             // Editing restrictions (enforced ones only).
             if let Some(n) = descendant(xml.root(), "documentProtection").filter(|n| attr(*n, "enforcement").is_some_and(|v| v == "1" || v == "true" || v == "on")) {
                 let mode = attr(n, "edit").unwrap_or("readOnly");
@@ -288,6 +291,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         }
     }
     doc.link_text_boxes();
+    crate::ownstyles::for_each_story(&mut doc, &mut crate::objkeep::reframe);
     let sheet = ctx.zip.text(&format!("{base}/styles.xml")).unwrap_or_default();
     crate::tablestyle::after_docx(&mut doc, &sheet);
     Ok(doc)
@@ -564,6 +568,16 @@ fn takes_away(node: Node) -> bool {
 fn read_numbering(ctx: &mut Ctx, path: &str) {
     let Some(text) = ctx.zip.text(path) else { return };
     let Ok(xml) = util::parse_xml(&text) else { return };
+    // The pictures of bullets.
+    let (base, file) = path.rsplit_once('/').unwrap_or(("", path));
+    let rels = util::relationships(&mut ctx.zip, &format!("{base}/_rels/{file}.rels"), base);
+    let mut pictures: HashMap<String, String> = HashMap::new();
+    for p in xml.descendants().filter(|n| n.tag_name().name() == "numPicBullet") {
+        let id = p.descendants().find_map(|n| match n.tag_name().name() { "imagedata" => attr(n, "id"), "blip" => attr(n, "embed"), _ => None });
+        let Some((number, target)) = attr(p, "numPicBulletId").zip(id.and_then(|id| rels.get(id)).cloned()) else { continue };
+        let found = ctx.zip.bytes(&target).map(|b| (b, target.to_ascii_lowercase()));
+        pictures.insert(number.to_string(), super::hwp_object::bullet(found.as_ref()));
+    }
     let mut abstracts: HashMap<String, HashMap<u8, Level>> = HashMap::new();
     for abs in xml.descendants().filter(|n| n.tag_name().name() == "abstractNum") {
         let Some(id) = attr(abs, "abstractNumId") else { continue };
@@ -574,7 +588,7 @@ fn read_numbering(ctx: &mut Ctx, path: &str) {
                 ilvl,
                 Level {
                     format: child_val(lvl, "numFmt").unwrap_or("decimal").to_string(),
-                    text: child_val(lvl, "lvlText").unwrap_or("").to_string(),
+                    text: child_val(lvl, "lvlPicBulletId").and_then(|id| pictures.get(id)).filter(|p| p.starts_with("bullet:")).map(String::from).unwrap_or_else(|| child_val(lvl, "lvlText").unwrap_or("").to_string()),
                     start: child_val(lvl, "start").and_then(|v| v.parse().ok()).unwrap_or(1),
                 },
             );
@@ -689,6 +703,9 @@ fn number_format(format: &str, text: &str, level: u8) -> (bool, String) {
         let n = level + 1;
         let usual = text.is_empty() || text == format!("%{n}.") || (own.starts_with("circled") && text == format!("%{n}"));
         return (true, if usual { own.to_string() } else { format!("{own}:{text}") });
+    }
+    if crate::pagex::bullet_picture(text).is_some() {
+        return (false, text.to_string());
     }
     let f = match format {
         "bullet" => match text.trim() {
@@ -1037,6 +1054,7 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
         }
         para.page_break_before = on_off(ppr, "pageBreakBefore").unwrap_or(false);
         para.keep_with_next = on_off(ppr, "keepNext").unwrap_or(false);
+        para.x.loose = on_off(ppr, "keepNext") == Some(false) && para.heading_level().is_some();
         para.keep_lines = on_off(ppr, "keepLines").unwrap_or(false);
         para.rtl = on_off(ppr, "bidi").unwrap_or(false);
         if let Some(rpr) = child(ppr, "rPr") {
@@ -1318,6 +1336,11 @@ pub(crate) fn field_kind(instr: &str) -> Option<String> {
         let long = instr.split("\\l").nth(1).and_then(|rest| rest.split('"').nth(1)).unwrap_or("").trim().to_string();
         let category: usize = instr.split("\\c").nth(1).and_then(|rest| rest.split_whitespace().next()).and_then(|n| n.trim_matches('"').parse().ok()).unwrap_or(3);
         return (!long.is_empty()).then(|| format!("ta:{category}:{long}"));
+    }
+    if word == "DOCVARIABLE" {
+        let name = instr.trim()[11..].trim();
+        let name = name.strip_prefix('"').and_then(|e| e.split('"').next()).unwrap_or_else(|| name.split_whitespace().next().unwrap_or("")).trim();
+        return (!name.is_empty() && !name.contains(':')).then(|| format!("var:{name}"));
     }
     if word == "SEQ" {
         // A caption number: SEQ Figure \* ARABIC.
@@ -1675,7 +1698,7 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
         let (wrap, align) = placed.placement();
         Place::new(wrap, align, placed.x, placed.y, placed.dist)
     };
-    if crate::objx::own_node(holder).is_some_and(|o| attr(o, "kind").is_some()) && descendant(holder, "linkedTxbx").is_none() && !descendant(holder, "txbx").is_some_and(|t| attr(t, "id").is_some()) {
+    if crate::objx::own_node(holder).is_some_and(|o| attr(o, "kind").is_some()) {
         if let Some(mut shape) = object::drawn(ctx, holder, (width, height)) {
             shape.place = spot(&placed);
             out.extend(crate::export::hwp_object::parted(shape));

@@ -34,6 +34,8 @@ export const FORMAT_ICONS = {
   lineNumbering: '<path d="M9.5 5H21M9.5 10H21M9.5 15H21M9.5 20H21M3.5 3.5h1.2V7M3.3 13.2a1.3 1.3 0 0 1 2.6.1c0 .9-2.6 1.6-2.6 2.8h2.7M7.5 3v18"/>',
   hideOnPage: `${sheet}<path d="M7.5 6h9M7.5 18h9"/><path d="M8 14.5l8-5M8 9.5l8 5"/>`,
   newPageNumber: `${sheet}<path d="M10.7 8H12v6M10.4 14h3.2M8 18.5h8"/>`,
+  pictureBullet: '<rect x="2.5" y="3" width="7" height="7" rx="1"/><path d="M2.5 8.7l2-2 1.6 1.5 1.2-1.2 2.2 2"/><rect x="2.5" y="14" width="7" height="7" rx="1"/><path d="M2.5 19.7l2-2 1.6 1.5 1.2-1.2 2.2 2M13 6.5h8.5M13 17.5h8.5"/>',
+  headerFromHere: `${sheet}<path d="M7.5 6h5M4.5 11h15" /><path d="M16 3.8v4.4M13.8 6h4.4M12 13.5v5M9.8 16.3l2.2 2.2 2.2-2.2"/>`,
   masterAll: '<rect x="7.5" y="2.5" width="13" height="15" rx="1.2"/><path d="M16.5 17.5v4h-13v-15h4"/><path d="M10.5 7h7M10.5 13h7"/>',
   masterOdd: `${sheet}<path d="M7.5 6h9M7.5 18h9M10.7 9.3H12v5.4M10.5 14.7h3"/>`,
   masterEven: `${sheet}<path d="M7.5 6h9M7.5 18h9M10 10.4a1.9 1.9 0 0 1 3.9.2c0 1.5-3.9 2.5-3.9 4.1h4"/>`,

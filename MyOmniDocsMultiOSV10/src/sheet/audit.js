@@ -129,7 +129,7 @@ function onDown(e, event, p) {
   const target = a.from.sheet === e.sheetIndex ? { sheet: a.to.sheet, r1: a.to.r, c1: a.to.c, r2: a.to.r, c2: a.to.c } : a.from;
   const name = e.book.sheets[target.sheet]?.name ?? '';
   const rect = e.body.getBoundingClientRect();
-  showMenu([{ label: `${name}!${rangeName(target)}`, icon: 'goTo', run: () => { e.showSheet(target.sheet); e.select(target.r1, target.c1); e.scrollIntoView(target.r1, target.c1); e.draw(); } }], { left: rect.left + p.x, top: rect.top + p.y });
+  showMenu([{ label: `${name}!${rangeName(target)}`, icon: 'goTo', run: () => { e.showSheet(target.sheet); e.select(target.r1, target.c1); e.scrollIntoView(target.r1, target.c1); e.draw(); } }], { left: rect.left + e.fromLeft(p.x), top: rect.top + p.y });
   return true;
 }
 

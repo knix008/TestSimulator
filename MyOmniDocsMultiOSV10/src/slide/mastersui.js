@@ -89,7 +89,7 @@ export function mastersPart(app, { ed, has, C, LAYOUT_ICONS }) {
       event.preventDefault();
       const [kind, id] = th.dataset.master.split(':');
       pick(kind, id);
-      showMenu(app.menuItems(['sl.newLayout', 'sl.newMaster', 'sep', 'sl.duplicateLayout', 'sl.renameLayout', 'sl.deleteLayout', 'sep', 'sl.layoutUp', 'sl.layoutDown', 'sep', 'sl.masterView']), { left: event.clientX, top: event.clientY });
+      app.contextMenu(app.menuItems(['sl.newLayout', 'sl.newMaster', 'sep', 'sl.duplicateLayout', 'sl.renameLayout', 'sl.deleteLayout', 'sep', 'sl.layoutUp', 'sl.layoutDown', 'sep', 'sl.masterView']), { left: event.clientX, top: event.clientY });
     });
     box.addEventListener('keydown', (event) => {
       if (!['ArrowDown', 'ArrowUp', 'Delete'].includes(event.key)) return;

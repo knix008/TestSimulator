@@ -256,6 +256,7 @@ fn field_code(field: &str, doc: &Document) -> Option<(u8, String, String)> {
             (7, format!(" IF \u{2} MERGEFIELD {} \u{3} {} \"{}\" \"{}\" \"{}\" ", quote(&i.field), op, value.replace('"', ""), i.then.replace('"', "'"), i.otherwise.replace('"', "'")), i.then.clone())
         }
         f if super::seq_label(f).is_some() => (12, format!(r#" SEQ {} \* ARABIC "#, super::seq_label(f).unwrap_or("Figure")), super::seq_number(f)),
+        f if f.starts_with("var:") => (64, format!(" DOCVARIABLE \"{}\" ", &f[4..]), label),
         f if f.starts_with("ta:") => {
             let (category, citation) = super::authority_entry(f)?;
             (74, format!(r#" TA \l "{}" \c {} "#, citation.replace('"', ""), category), String::new())
@@ -436,7 +437,7 @@ impl Writer<'_> {
             "center" => 1,
             "right" => 2,
             "justify" => 3,
-            "distribute" => 4,
+            "distribute" | "divide" => 4,
             _ => 0,
         };
         if jc != 0 {
@@ -471,7 +472,7 @@ impl Writer<'_> {
             g.d(sprm::P_DYA_LINE, u32::from(-twips(v) as u16));
         }
         if p.keep_with_next || p.heading_level().is_some() {
-            g.b(sprm::P_FKEEP_FOLLOW, 1);
+            g.b(sprm::P_FKEEP_FOLLOW, u8::from(!p.x.loose));
         }
         if p.keep_lines {
             g.b(sprm::P_FKEEP, 1);
@@ -1551,6 +1552,25 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         let (r, t) = note_plcs(&endnote_refs, &en_starts, ccp_edn, ccp_text);
         put(&mut table, 46, &r);
         put(&mut table, 47, &t);
+    }
+
+    // Document variables: their names, then their values.
+    if !doc.meta.variables.is_empty() {
+        let vars = &doc.meta.variables;
+        let letters = |out: &mut Vec<u8>, t: &str| {
+            let t: Vec<u16> = t.encode_utf16().take(0xFFFE).collect();
+            out.extend((t.len() as u16).to_le_bytes());
+            t.iter().for_each(|u| out.extend(u.to_le_bytes()));
+        };
+        let mut stw = vec![0xFF, 0xFF];
+        stw.extend((vars.len() as u16).to_le_bytes());
+        stw.extend(4u16.to_le_bytes());
+        for v in vars {
+            letters(&mut stw, &v[0]);
+            stw.extend([0u8; 4]);
+        }
+        vars.iter().for_each(|v| letters(&mut stw, &v[1]));
+        put(&mut table, 60, &stw);
     }
 
     // The FIB.

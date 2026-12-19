@@ -97,6 +97,52 @@ async function cmd(id, ms = 60) {
 
 const settle = async () => { app().flushTyping(); await sleep(80); await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))); };
 
+/**
+ * The document the checks before this one leave ("Chapter one", "Section one"), made anew when something
+ * of it is missing, so that a check also runs on its own (--filter). `needs`: second (one more page, with
+ * the text "Second page"), table, comment, notes (a footnote and an endnote), toc, header.
+ */
+async function bookWith(...needs) {
+  const a = app();
+  const has = (sel, text) => [...(a.view()?.body.querySelectorAll(sel) ?? [])].some((el) => el.textContent.includes(text));
+  const here = {
+    second: () => has('p, div', 'Second page') && a.view().pages >= 2,
+    table: () => !!a.view().body.querySelector('table'),
+    comment: () => !!a.view().body.querySelector('span[data-comment]'),
+    notes: () => a.view().notes.querySelectorAll('.note').length === 2,
+    toc: () => !!a.view().body.querySelector('.toc'),
+    header: () => a.view().parts.header.includes('Running head'),
+  };
+  if (a.activeDoc() && !a.state.showStart && has('h1', 'Chapter one') && has('h2', 'Section one') && needs.every((n) => here[n]())) return;
+  const v = await fresh();
+  const table = needs.includes('table') ? '<table class="grid" data-borders="grid"><tbody><tr><td>a</td><td>b</td></tr></tbody></table>' : '';
+  const second = needs.includes('second') ? '<hr class="page-break"><p>Second page</p>' : '';
+  await setDoc(`<h1>Chapter one</h1><h2>Section one</h2><p>Some text.</p>${table}${second}`);
+  if (needs.includes('comment')) {
+    const review = await mod('/src/editor/review.js');
+    selectText(v.body.querySelector('h1'), 'Chapter');
+    a.edit('comment', (r) => review.addComment(r, 'Check this', 'Tester'));
+  }
+  if (needs.includes('notes')) {
+    for (const [id, sel, text] of [['footnote', 'p', 'A footnote'], ['endnote', 'h1', 'An endnote']]) {
+      caretAt(v.body.querySelector(sel), -1);
+      await cmd(id);
+      await type(text);
+      await settle();
+    }
+  }
+  if (needs.includes('toc')) { caretAt(v.body.firstElementChild, 0); await cmd('toc', 150); }
+  if (needs.includes('header')) {
+    v.editPart(0, 'header');
+    v.editingPart.el.innerHTML = '<p>Running head</p>';
+    v.syncPart();
+    a.commit('header');
+    v.finishPartEdit();
+  }
+  await settle();
+  for (const n of needs) expect(here[n](), `the document for this check has no ${n}`);
+}
+
 // ─────────────────────────────────────────────────────────────────── the checks
 
 const checks = [
@@ -362,6 +408,7 @@ const checks = [
 
   // ── inserting
   ['insert › a table: rows, columns, merge, sort, delete', async () => {
+    await bookWith();
     const a = app();
     const tables = await mod('/src/editor/tables.js');
     const fmt = await mod('/src/editor/format.js');
@@ -397,6 +444,7 @@ const checks = [
     await settle();
   }],
   ['insert › page break, two pages and page numbers in the footer', async () => {
+    await bookWith();
     const a = app();
     const v = a.view();
     caretAt(v.body.lastElementChild, -1);
@@ -409,6 +457,7 @@ const checks = [
     await until(() => v.sheets.querySelectorAll('.sheet-footer').length === v.pages && v.sheets.querySelector('.sheet[data-page="1"] .sheet-footer')?.textContent.includes('2'), 3000, 'the page number on page 2');
   }],
   ['insert › footnote and endnote', async () => {
+    await bookWith('second');
     const a = app();
     const v = a.view();
     selectText(v.body, 'Second page');
@@ -427,6 +476,7 @@ const checks = [
     expect(v.notes.querySelector('.note[data-endnote]'), 'no endnote');
   }],
   ['insert › table of contents with page numbers', async () => {
+    await bookWith();
     const a = app();
     const v = a.view();
     caretAt(v.body.firstElementChild, 0);
@@ -495,6 +545,7 @@ const checks = [
 
   // ── page setup and view
   ['layout › landscape, paper, margins and the ruler', async () => {
+    await bookWith();
     const a = app();
     const v = a.view();
     const doc = a.activeDoc();
@@ -511,6 +562,7 @@ const checks = [
     a.undo(); a.undo(); await settle();
   }],
   ['layout › header text shows on every page and different first page', async () => {
+    await bookWith('second');
     const a = app();
     const v = a.view();
     expect(v.pages >= 2, 'needs two pages');
@@ -565,6 +617,7 @@ const checks = [
 
   // ── files
   ['files › every export format reads back', async () => {
+    await bookWith('notes');
     const a = app();
     const native = await mod('/src/platform/native.js');
     const model = await a.modelOf(a.activeDoc());
@@ -577,6 +630,7 @@ const checks = [
     }
   }],
   ['files › .odocx keeps comments, header, page setup and the table', async () => {
+    await bookWith('table', 'comment', 'toc', 'header', 'notes');
     const a = app();
     const native = await mod('/src/platform/native.js');
     expect(a.view().body.querySelector('span[data-comment]'), 'no comment before saving');
@@ -1108,7 +1162,6 @@ const checks = [
     // A shape: text around it on the right.
     const shape = v.body.querySelector('.shape');
     menu(shape);
-    await menuPick(wrapLabel);
     await menuPick(await tr('wrap.square'));
     expect(shape.dataset.wrap === 'square' && shape.style.float === 'left', () => `shape placement: ${shape.dataset.wrap} ${shape.style.float}`);
     // Its caption goes under its paragraph.
@@ -1123,7 +1176,6 @@ const checks = [
     // An equation: on its own lines, centred; its caption says Equation.
     const math = v.body.querySelector('.math');
     menu(math);
-    await menuPick(wrapLabel);
     await menuPick(await tr('wrap.topBottom'));
     expect(math.dataset.wrap === 'topBottom' && math.style.display === 'block', () => `equation placement: ${math.dataset.wrap}`);
     menu(math);
@@ -3478,7 +3530,7 @@ function pdfFormChecks() {
 const partUrl = (name) => globalThis.__checkParts?.[name] ?? new URL(`./${name}`, import.meta.url).href;
 const helpers = { partUrl, textPdf, app, mod, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fill, withForm, menuItem, menuPick, fakeSave, fakeOpen, fakeClipboard, catchClipboardWrites, pngFile, closeOffice, tr, WEB, DESKTOP, setDoc, caretAt, selectText, fresh, reimport };
 commandChecks.push(...pdfChecks);
-for (const name of ['checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-pvt.js', 'checks-sheet-shp.js', 'checks-sheet-more.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-slide-plus.js', 'checks-slide-more.js', 'checks-slide-charts.js', 'checks-slide-look.js', 'checks-slide-tools.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-wordpicture.js', 'checks-hwpobj.js', 'checks-wordreview.js', 'checks-wordformat.js', 'checks-flow.js', 'checks-tableflow.js', 'checks-tabledialogs.js', 'checks-share.js', 'checks-vba.js', 'checks-dictation.js', 'checks-pdfsig.js', 'checks-pdfview.js', 'checks-pdfdoc.js', 'checks-textbar.js', 'checks-app.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
+for (const name of ['checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-pvt.js', 'checks-sheet-shp.js', 'checks-sheet-more.js', 'checks-sheet-nxt.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-slide-plus.js', 'checks-slide-more.js', 'checks-slide-charts.js', 'checks-slide-look.js', 'checks-slide-tools.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-wordpicture.js', 'checks-hwpobj.js', 'checks-wordreview.js', 'checks-wordformat.js', 'checks-flow.js', 'checks-tableflow.js', 'checks-tabledialogs.js', 'checks-share.js', 'checks-vba.js', 'checks-dictation.js', 'checks-pdfsig.js', 'checks-pdfview.js', 'checks-pdfdoc.js', 'checks-textbar.js', 'checks-app.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
 // Checks of the whole window (alignment) run after the commands' checks.
 const layoutChecks = (await import(partUrl('checks-align.js'))).default(helpers);
 

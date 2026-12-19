@@ -6,6 +6,7 @@ import { tableTools } from './tabletools.js';
 import { pictureTools } from './picturetools.js';
 import { reviewTools } from './reviewtools.js';
 import { objectTools } from './objecttools.js';
+import { filmTools } from './filmtools.js';
 
 export function wordObjects(base) {
   /** A dialog, with the text's selection as it was when the dialog closes. */
@@ -29,12 +30,13 @@ export function wordObjects(base) {
   const picture = pictureTools(ctx);
   const review = reviewTools(ctx);
   const object = objectTools(ctx);
+  const film = filmTools(ctx);
   Object.assign(ctx.objectCommands, object.commands);
-  const parts = [table, picture, object, review];
+  const parts = [table, picture, film, object, review];
 
   return {
     commands: Object.assign({}, ...parts.map((p) => p.commands)),
-    menus: { table: table.menus, picture: { ...picture.menus, ...object.menus, picture: [...object.menus.object, 'sep', ...picture.menus.picture] }, review: review.menus },
+    menus: { table: table.menus, picture: { ...picture.menus, ...object.menus, picture: [...object.menus.object, ...film.menus.film, 'sep', ...picture.menus.picture] }, insert: film.menus.insert, review: review.menus },
     api: {
       ...Object.assign({}, ...parts.map((p) => p.api)),
       // (A box that stands for a picture the document does not have is not printed.)

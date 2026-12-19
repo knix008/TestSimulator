@@ -3,10 +3,11 @@
 // place. A press on a copy goes to the object it copies.
 
 /** Where each object of the layer is, so a pane only copies what it can show. */
-function keepVisible(copy, pane) {
+function keepVisible(copy, pane, rtl) {
   const out = (el) => {
     const s = el.style;
-    const [x, y, w, h] = [s.left, s.top, s.width, s.height].map((v) => parseFloat(v) || 0);
+    const [left, y, w, h] = [s.left, s.top, s.width, s.height].map((v) => parseFloat(v) || 0);
+    const x = rtl ? -left - w : left;
     const room = Math.max(w, h); // a turned shape reaches outside its box
     return x + w + room < pane.ox || y + h + room < pane.oy || x - room > pane.ox + pane.w || y - room > pane.oy + pane.h;
   };
@@ -39,9 +40,11 @@ export class PaneCopies {
     const e = this.e;
     const a = e.axes();
     const main = e.objects.parentElement;
-    main.style.left = `${e.hw + a.fx}px`;
+    // The scroll bar is at the side the sheet ends at.
+    main.style.left = `${e.rtl ? 14 : e.hw + a.fx}px`;
+    main.style.right = `${e.rtl ? e.hw + a.fx : 14}px`;
     main.style.top = `${e.hh + a.fy}px`;
-    e.objects.style.transform = `translate(${-a.mx}px, ${-a.my}px)`;
+    e.objects.style.transform = `translate(${e.rtl ? e.viewW - 14 - e.hw - a.fx + a.mx : -a.mx}px, ${-a.my}px)`;
     const right = e.viewW - e.hw - a.fx; const below = e.viewH - e.hh - a.fy;
     const has = e.objects.children.length > 1 || e.shapes?.slide?.elements?.length;
     const want = has ? [
@@ -61,8 +64,8 @@ export class PaneCopies {
         host = { el };
         this.hosts.set(name, host);
       }
-      host.pane = { ...pane, dx: e.hw + a.fx - a.mx - (pane.x - pane.ox), dy: e.hh + a.fy - a.my - (pane.y - pane.oy) };
-      Object.assign(host.el.style, { left: `${pane.x}px`, top: `${pane.y}px`, width: `${pane.w}px`, height: `${pane.h}px`, right: 'auto', bottom: 'auto' });
+      host.pane = { ...pane, dx: (e.hw + a.fx - a.mx - (pane.x - pane.ox)) * (e.rtl ? -1 : 1), dy: e.hh + a.fy - a.my - (pane.y - pane.oy) };
+      Object.assign(host.el.style, { left: `${e.fromLeft(pane.x, pane.w)}px`, top: `${pane.y}px`, width: `${pane.w}px`, height: `${pane.h}px`, right: 'auto', bottom: 'auto' });
     }
     if (want.length) this.draw();
   }
@@ -75,8 +78,8 @@ export class PaneCopies {
       const all = from.querySelectorAll('*');
       copy.querySelectorAll('*').forEach((c, n) => { c._of = all[n]; });
       copyCanvases(from, copy);
-      keepVisible(copy, pane);
-      copy.style.transform = `translate(${-pane.ox}px, ${-pane.oy}px)`;
+      keepVisible(copy, pane, this.e.rtl);
+      copy.style.transform = `translate(${this.e.rtl ? pane.w + pane.ox : -pane.ox}px, ${-pane.oy}px)`;
       el.replaceChildren(copy);
     }
   }

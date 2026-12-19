@@ -333,39 +333,7 @@ fn tag_page(m: &mut Model, pi: usize, s: &mut Scene, doc: u32, heads: &[i64], le
             }
             Block::Table(t) => {
                 list = None;
-                let table = add_elem(m, doc, "Table");
-                let spans: Vec<[usize; 2]> = t.rows.first().map(|r| r.iter().map(|c| c.span).collect()).unwrap_or_default();
-                // The first row is a head when it is shaded or bold.
-                let head = t.rows.first().is_some_and(|r| !r.is_empty() && (r.iter().all(|c| c.fill.is_some()) || r.iter().all(|c| c.paras.iter().flat_map(|p| &p.lines).all(|l| l.l.iter().all(|&i| s.styles[s.letters[i].style].bold))) && !spans.is_empty()));
-                for (ri, r) in t.rows.iter().enumerate() {
-                    if r.is_empty() {
-                        continue;
-                    }
-                    let tr = add_elem(m, table, "TR");
-                    for c in r {
-                        let th = ri == 0 && head;
-                        let e = add_elem(m, tr, if th { "TH" } else { "TD" });
-                        pg(m, e);
-                        let mut a = Dict::new().with("O", name("Table"));
-                        if th {
-                            a.set("Scope", name("Column"));
-                        }
-                        if c.span[0] > 1 {
-                            a.set("RowSpan", c.span[0]);
-                        }
-                        if c.span[1] > 1 {
-                            a.set("ColSpan", c.span[1]);
-                        }
-                        if a.0.len() > 1 {
-                            if let Some(d) = m.dict_mut(e) {
-                                d.set("A", a);
-                            }
-                        }
-                        for p in &c.paras {
-                            own(&mut owner, p, e);
-                        }
-                    }
-                }
+                tag_table(m, s, t, doc, page, &mut owner);
             }
             Block::Figure(r, _) => {
                 list = None;
@@ -508,6 +476,50 @@ fn tag_page(m: &mut Model, pi: usize, s: &mut Scene, doc: u32, heads: &[i64], le
     // Elements nothing came to (words only in drawings inside drawings) go.
     prune(m, doc, 0);
     Ok(())
+}
+
+/// The elements of a table; tables in its cells go into them.
+fn tag_table(m: &mut Model, s: &Scene, t: &layout::Table, parent: u32, page: u32, owner: &mut HashMap<usize, u32>) {
+    let table = add_elem(m, parent, "Table");
+    let spans: Vec<[usize; 2]> = t.rows.first().map(|r| r.iter().map(|c| c.span).collect()).unwrap_or_default();
+    // The first row is a head when it is shaded or bold.
+    let head = t.rows.first().is_some_and(|r| !r.is_empty() && (r.iter().all(|c| c.fill.is_some()) || r.iter().all(|c| c.paras.iter().flat_map(|p| &p.lines).all(|l| l.l.iter().all(|&i| s.styles[s.letters[i].style].bold))) && !spans.is_empty()));
+    for (ri, r) in t.rows.iter().enumerate() {
+        if r.is_empty() {
+            continue;
+        }
+        let tr = add_elem(m, table, "TR");
+        for c in r {
+            let th = ri == 0 && head;
+            let e = add_elem(m, tr, if th { "TH" } else { "TD" });
+            if let Some(d) = m.dict_mut(e) {
+                d.set("Pg", Obj::Ref(page));
+            }
+            let mut a = Dict::new().with("O", name("Table"));
+            if th {
+                a.set("Scope", name("Column"));
+            }
+            if c.span[0] > 1 {
+                a.set("RowSpan", c.span[0]);
+            }
+            if c.span[1] > 1 {
+                a.set("ColSpan", c.span[1]);
+            }
+            if a.0.len() > 1 {
+                if let Some(d) = m.dict_mut(e) {
+                    d.set("A", a);
+                }
+            }
+            for q in &c.inner {
+                tag_table(m, s, q, e, page, owner);
+            }
+            for p in &c.paras {
+                for i in p.lines.iter().flat_map(|l| &l.l) {
+                    owner.insert(*i, e);
+                }
+            }
+        }
+    }
 }
 
 fn prune(m: &mut Model, id: u32, depth: u32) -> bool {

@@ -6,6 +6,7 @@ import { H, core, desktop, invoke, typeOf, extOf } from './host.js';
 import * as native from '../platform/native.js';
 import { t, getLanguage as lang } from '../i18n.js';
 import { confirmDialog } from '../ui/dialog.js';
+import { pictureAsks } from './vbapictures.js';
 
 const RISKY = /\.(exe|com|scr|pif|cpl|dll|ocx|sys|drv|msi|msp|mst|bat|cmd|psm?1|psd1|vbs|vbe|js|jse|wsf|wsh|hta|lnk|url|reg|inf|jar|sh|app|desktop|scf|library-ms)[. ]*$/i;
 
@@ -178,18 +179,18 @@ export function docAsks(ctx) {
   }
 
   /** Saves a document under its name or another one; false: it was not saved. */
-  async function save(doc, { as = false, name = null, copy = false } = {}) {
+  async function save(doc, { as = false, name = null, copy = false, ext = null } = {}) {
     ctx.settle(doc);
     if (name && disk.on) {
       let path = at(name);
-      if (!native.extOf(path)) path += `.${extOf(doc)}`;
+      if (!native.extOf(path)) path += `.${ext ?? extOf(doc)}`;
       if (doc.path && !doc.web && same(doc.path) === same(path) && !copy) { return Boolean(await disk.saveDoc(doc, {})); }
       await mayWrite(run(), path);
       if (!(await disk.saveDoc(doc, { as: !copy, copy, path }))) return false;
       run().grants.made.add(same(path));
       return true;
     }
-    return Boolean(await disk.saveDoc(doc, { as, copy, ...(name ? { suggested: native.baseName(name) } : {}) }));
+    return Boolean(await disk.saveDoc(doc, { as, copy, ...(name ? { suggested: native.extOf(name) || !ext ? native.baseName(name) : `${native.baseName(name)}.${ext}` } : {}) }));
   }
 
   async function close(doc, q) {
@@ -204,9 +205,22 @@ export function docAsks(ctx) {
     await H.closeDocument(doc, { force: true });
     return true;
   }
+  /** Writes a file a macro made: where it says on the desktop, as a download or saved by the user in the browser. */
+  async function writeFile(to, bytes, kind) {
+    if (disk.on) {
+      const path = at(to);
+      await mayWrite(run(), path);
+      await disk.write(path, native.toBase64(bytes));
+      run().grants.made.add(same(path));
+      return true;
+    }
+    const name = native.baseName(to) || 'output.txt';
+    return (await disk.save(bytes, name, kind, native.extOf(name) || 'txt')) ? true : null;
+  }
   const mine = () => H.state.docs.filter((d) => d !== run().doc && run().grants.docs.has(d));
 
   return {
+    ...pictureAsks({ settle: ctx.settle, target, read: (path) => bytesOf(at(path)), write: writeFile, picker: disk }),
     attach: async (q) => { const doc = target(q); await useDoc(doc); return hand(doc); },
     openDoc: async (q) => {
       const path = at(q.path);
@@ -221,7 +235,7 @@ export function docAsks(ctx) {
         if (!bytes) throw new Refused(t('macro.vba.files.missing', { name: q.path }));
         doc = await H.openBytesAs(native.baseName(q.path), native.toBase64(bytes));
         if (doc) doc.name = doc.name.replace(/\.[^.]+$/, '');
-      } else doc = type === 'word' ? await H.newDocument() : await H.newOffice(type);
+      } else doc = type === 'word' ? await H.newDocument(q.model ?? null) : await H.newOffice(type);
       return doc ? hand(doc) : null;
     },
     closeDoc: async (q) => {
@@ -233,7 +247,7 @@ export function docAsks(ctx) {
     },
     saveBook: async (q) => {
       const doc = target(q);
-      const done = await save(doc, { as: Boolean(q.as), name: q.name ?? null, copy: Boolean(q.copy) });
+      const done = await save(doc, { as: Boolean(q.as), name: q.name ?? null, copy: Boolean(q.copy), ext: q.ext ?? null });
       return done ? { renamed: titleOf(doc) } : { error: t('macro.vba.files.notSaved', { name: doc.name }) };
     },
     saveAll: async () => { for (const doc of [...mine(), run().doc]) await save(doc); return true; },
@@ -248,15 +262,7 @@ export function docAsks(ctx) {
       // A byte order mark, so that other programs read the letters of every language.
       const text = new TextEncoder().encode(q.text);
       const bytes = text.length === q.text.length ? text : new Uint8Array([0xef, 0xbb, 0xbf, ...text]);
-      if (disk.on) {
-        const path = at(q.path);
-        await mayWrite(run(), path);
-        await disk.write(path, native.toBase64(bytes));
-        run().grants.made.add(same(path));
-        return true;
-      }
-      const name = native.baseName(q.path) || 'output.txt';
-      return (await disk.save(bytes, name, t('macro.vba.textFile'), native.extOf(name) || 'txt')) ? true : null;
+      return writeFile(q.path, bytes, t('macro.vba.textFile'));
     },
     files: async (q) => {
       if (q.what === 'current') return { text: home() };

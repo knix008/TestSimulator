@@ -5,7 +5,8 @@
 // side (← → at the top level) or switch (the pointer went onto another menu-bar menu).
 // A click anywhere outside the panels closes the menu; so does the window losing the keyboard.
 import { showMenu, closeMenu } from './ui/menu.js';
-import { applyFont, applyTheme, resolveTheme } from './themes.js';
+import { applyFont, applyTheme, themeNow } from './themes.js';
+import { applyUiZoom, uiZoom } from './uizoom.js';
 import { loadSettings } from './domain/settings.js';
 import * as native from './platform/native.js';
 
@@ -15,7 +16,8 @@ let replacing = false;
 let switched = '';
 
 const send = (type, extra = {}) => (menu ? native.emitTo(menu.data.owner, 'menu-event', { seq: menu.data.seq, type, ...extra }).catch(() => {}) : null);
-const local = (r) => ({ left: r.left - menu.x, right: r.right - menu.x, top: r.top - menu.y, bottom: r.bottom - menu.y, width: r.width, height: r.height });
+// Screen pixels → this page's (they differ by the interface size).
+const local = (r) => { const z = uiZoom(); return { left: (r.left - menu.x) / z, right: (r.right - menu.x) / z, top: (r.top - menu.y) / z, bottom: (r.bottom - menu.y) / z, width: r.width / z, height: r.height / z }; };
 const inside = (r, x, y) => x >= r.left && x <= r.right && y >= r.top && y <= r.bottom;
 
 function build(items) {
@@ -26,8 +28,9 @@ async function load() {
   const payload = await native.takeMenuPayload().catch(() => null);
   if (!payload) return;
   const settings = loadSettings(globalThis.localStorage);
-  applyTheme(resolveTheme(settings.theme, Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches), settings.customTheme));
+  applyTheme(themeNow(settings));
   applyFont(settings);
+  await applyUiZoom(settings.uiZoom);
   menu = { data: JSON.parse(payload.json), x: payload.x, y: payload.y };
   switched = '';
   const { data } = menu;

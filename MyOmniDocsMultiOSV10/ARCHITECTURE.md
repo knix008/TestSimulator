@@ -63,6 +63,7 @@ The interface talks to the cores through one call, `core(method, args)`. On the 
 | `import/hwp3.rs` | HWP 3.x binary reader (the older HWP format): paragraphs, character shapes, tables and pictures |
 | `crypt.rs` | Password encryption of `.docx` and `.odocx` (agile encryption with AES-256 and SHA-512 in a compound file); `PASSWORD_REQUIRED` and `PASSWORD_WRONG` errors |
 | `merge.rs` | Mail merge: the data (CSV, typed lists, spreadsheets through `import/sheet`), filters and left-out records, merge, IF, record number and next record fields; one document of all records or one a record; envelopes and label sheets |
+| `crypt_odf.rs` | Passwords of OpenDocument packages: AES-256-CBC with PBKDF2 is written; Blowfish and AES-256-GCM with Argon2id are read too (omnicore uses it for `.ods` and `.odp`) |
 | `compare.rs` | Compare (word by word, the differences as tracked changes) and combine |
 | `inspect.rs` | The document inspector, the accessibility checker and readability statistics |
 | `codes.rs` | QR codes (all versions, error levels L–H), Code 128 and EAN-13, drawn as PNG |
@@ -92,6 +93,8 @@ The engine is stateful: `sheet.open` or `sheet.new` returns an `id`, and every l
 | `calc.rs` | Dependency index and incremental recalculation, with spilling and cycle detection |
 | `numfmt.rs`, `dates.rs` | Number format codes and typed-input parsing; date serial numbers |
 | `cf.rs` | Conditional formats: which rule applies to each cell now |
+| `filters.rs`, `validity.rs`, `paste.rs`, `looks.rs`, `view.rs` | Filter criteria and sorting; data validation; copying with every way of paste special; rich text in cells; headings, zeros, named views, ranges open on a protected sheet, automatic outline, statistics |
+| `moreops.rs`, `links.rs`, `changes.rs`, `hfpics.rs`, `cjknum.rs` | Calculation settings, outside data; references to other workbooks with their last values; recorded changes, accepted or rejected; looks and pictures in headers and footers; numbers in East Asian writing |
 | `pivot.rs`, `pivot/` | Pivot tables: the source records and their groups (`data.rs`), sums, filters, sorting and values shown as something else (`engine.rs`), calculated fields and items (`calc.rs`), the layout (`layout.rs`), styles (`look.rs`), the ops and what the page asks (`edit.rs`), the records as files keep them (`cache.rs`); files: `io/xlsx/pivot_*.rs`, `io/ods_pivot.rs`, `io/xls_read/pivot.rs`, `io/xls_write/pivot.rs` |
 | `whatif.rs` | What-if analysis: goal seek (secant, then bisection, on a scratch copy), data tables (`=TABLE(row,col)`, recomputed after each recalculation) and the scenario summary |
 | `outline.rs` | Row and column groups (levels 1‥8), showing and hiding a group or a level, and the Subtotal command's total rows |
@@ -259,6 +262,10 @@ How the windows work:
 |---|---|
 | `sheeteditor.js` | One open workbook. The cells are drawn on a canvas (only what is in view); a native scroll box gives the scroll bars; a textarea over the active cell takes the typing (also Korean composition); the formula bar mirrors it. Every change is an ops list sent to `sheet.apply`, and the reply is merged in |
 | `sheetui.js` | The commands (`sh.*`), menus, toolbars, panels and dialogs. It turns each command into ops for the core |
+| `more.js`, `rules.js`, `editing.js`, `panes.js` | The later commands: names, calculation, selection, filling, views, data form, forecast, comparing sheets; conditional format manager, validation, filter and sort windows; keys, sheet groups, dragging the edge of the selection; objects over frozen panes |
+| `richedit.js`, `celltext.js`, `cellformat.js`, `fnargs.js`, `cellpick.js` | Typing with looks for parts of the text (also the strip of text commands); drawing such text, patterns and borders; the Format cells window; the window for function arguments, and pointing at cells for it |
+| `mirror.js`, `chartsheet.js` | Sheets from right to left; sheets that are one chart |
+| `spark.js`, `changes.js`, `files.js`, `printcells.js`, `vectorctx.js` | Sparklines; recorded changes; text files, passwords, what is printed; the cells of a printed page as vector drawings, painted by the same code as the grid |
 | `refs.js` | A1 references: column letters, cell and range names, for what the page shows and selects (formulas are parsed by the core) |
 | `tables.js` | Formatted tables and slicers: their commands, the Table Design tab, the style gallery, how tables are painted under the cells (bands, header and total rows, filter buttons) and the slicer objects (item buttons, multi-select, clear) |
 | `shapes.js` | Shapes on a sheet: the commands `sh.*` for shapes, text boxes, lines, connectors, diagrams, icons, equations, ink, decorative text and pictures. They are the presentation editor's own (`slide/slideui.js`, through a proxy of the app object) under the sheet's names, plus what only a sheet has: how an object sits on the cells, text linked to a cell, snapping to cells, pictures in cells |

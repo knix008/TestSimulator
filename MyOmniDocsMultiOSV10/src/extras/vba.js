@@ -16,6 +16,8 @@ import { inputBox, messageBox } from './vbaboxes.js';
 import { closeForms, showForms, waitFor } from './vbaforms.js';
 import { disk, docAsks, docOf, granted, keyOf, nameOf, newGrants, othersOf } from './vbadocs.js';
 import * as later from './vbalater.js';
+import { layoutOf, placeOf } from './vbalayout.js';
+import { noteMacros } from '../sheet/changes.js';
 
 const DIRS = { word: 'word', sheet: 'xl', slide: 'ppt' };
 /** Formats a VBA project can be saved in. */
@@ -90,6 +92,14 @@ export async function saveModules(doc, modules) {
   const signed = before.signed || Object.keys(doc.vba.files).some((n) => /signature/i.test(n));
   const r = await core('vba.write', { data: projectOf(doc), modules });
   replaceProject(doc, r.data, r.supplement);
+  if (typeOf(doc) === 'sheet') {
+    const plain = (code) => String(code ?? '').replace(/\r\n?/g, '\n').trimEnd();
+    const was = new Map(before.modules.map((m) => [m.name, plain(m.code)]));
+    const list = modules.filter((m) => !m.was || !was.has(m.was)).map((m) => ({ name: m.name, what: 'added' }));
+    list.push(...modules.filter((m) => m.was && was.has(m.was) && (m.was !== m.name || was.get(m.was) !== plain(m.code))).map((m) => ({ name: m.name, what: 'changed' })));
+    list.push(...[...was.keys()].filter((n) => !modules.some((m) => m.was === n)).map((name) => ({ name, what: 'removed' })));
+    noteMacros(doc.editor, list);
+  }
   if (signed) H.notify('warning', t('macro.vba.signatureGone'));
   if (r.lost) H.notify('warning', t('macro.vba.charactersLost', { list: r.lost }));
   await load(doc);
@@ -379,7 +389,7 @@ async function documentState(doc, quiet) {
   const take = markSelection(doc);
   let model;
   try { model = H.modelOf(doc); } finally { take(); }
-  return { ...named, model: await model, pages, pageCount: v.pages };
+  return { ...named, model: await model, pages, pageCount: v.pages, live: true };
 }
 
 /** Puts the caret into the text as an empty bookmark; gives a function that takes it out again. */
@@ -425,6 +435,7 @@ async function showModel(doc, model) {
   doc.model = model;
   v.doc = model;
   v.load(model, parts);
+  await H.drawGraphics?.(v); // charts a macro made or changed
   v.el.scrollTop = top;
   const marks = ['bm:', 'bme:'].map((p) => v.body.querySelector(`[data-field="${p}${MARK}"]`));
   if (!marks[0]) return;
@@ -524,6 +535,11 @@ const asks = {
     return path;
   },
   folder: async () => { const path = await picker.folder(); if (path) for (const k of ['read', 'write']) run.grants[k].folders.push(path); return path; },
+  /** Where lines and pages of a text begin; where a place of it is. */
+  layout: async (q) => layoutOf(q.doc ? docOf(q.doc) : run.doc),
+  placeOf: async (q) => placeOf(q.doc ? docOf(q.doc) : run.doc, q.model, showModel),
+  /** The letters of a mail merge go to the printer through the app's own dialog. */
+  printModel: async (q) => Boolean(await H.printModel(q.model, run.doc.name)),
   pdf: (q) => ask('exportPdf', q),
   print: (q) => ask('print', q),
   link: async (q) => {
@@ -532,15 +548,6 @@ const asks = {
     if ((await confirmDialog({ title: t('macro.box'), message: t('macro.vba.openLink'), detail: url, icon: 'macroVba' })) !== 'yes') return null;
     native.openExternal(url);
     return true;
-  },
-  picture: async (q) => {
-    const [file] = await picker.choose([{ name: q.name ? native.baseName(q.name) : t('filter.pictures'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'] }], { multiple: false });
-    if (!file) return null;
-    const src = await native.readPictureUrl(file);
-    const img = new Image();
-    img.src = src;
-    await img.decode().catch(() => {});
-    return { src, width: img.naturalWidth || 200, height: img.naturalHeight || 150 };
   },
 };
 const doc0Name = (ext) => `${String(run.doc.name).replace(/\.[^.]+$/, '')}.${ext === '*' ? 'txt' : ext}`;

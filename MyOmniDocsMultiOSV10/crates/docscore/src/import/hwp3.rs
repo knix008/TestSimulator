@@ -295,6 +295,8 @@ struct Ctx {
     fonts: [Vec<String>; LANGS],
     /// The page number that stands of its own: where, its format, what is beside it.
     number: Option<(usize, &'static str, &'static str)>,
+    /// The headers and footers read so far (hwpbands.rs).
+    bands: crate::hwpbands::Bands,
     doc: Document,
     /// The files kept in the document, by the names its objects say.
     pictures: Vec<(String, Vec<u8>)>,
@@ -322,6 +324,29 @@ impl Ctx {
             ..Default::default()
         }
     }
+}
+
+/// The picture behind the text: its name at 24, whether it is in the document (2) at 280, how it lies
+/// at 288, how many bytes it has at 320 and those after that.
+fn background(data: &[u8], doc: &mut Document) {
+    let at = |i: usize| data.get(i..i + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    let (Some(2), Some(fit), Some(size), Some(bright)) = (at(280), at(288), at(320), at(12)) else { return };
+    let Some(file) = data.get(324..).and_then(|d| d.get(..size as usize)).filter(|f| !f.is_empty()) else { return };
+    let name = narrow_text(&data[24..280]);
+    let src = super::hwp_object::shown(file, &name).0;
+    if !src.starts_with("data:image/") {
+        return;
+    }
+    let x = &mut doc.look.x;
+    x.picture = src;
+    x.picture_fit = match fit {
+        1 => "center",
+        3 => "",
+        _ => "tile",
+    }
+    .into();
+    x.picture_strength = Some(bright as i32).filter(|b| (1..=100).contains(b)).map_or(0, |b| (100 - b).max(1) as u32);
+    x.background_pages = "first".into();
 }
 
 pub fn read(bytes: &[u8]) -> util::Result<Document> {
@@ -359,6 +384,17 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         }
     }
     doc.page.start_number = u32::from(u(98).max(1));
+    // The room round the notes' line (the usual is 3, 2 and 1 mm).
+    let room = |i: usize, usual: i32| Some(i32::from(u(i))).filter(|v| *v > 0 && (*v - usual).abs() > 1).map_or(0.0, |v| util::round2(pt(v)));
+    let notes = crate::pagex::NoteLook { above: room(104, 213), below: room(106, 142), between: room(108, 71), ..Default::default() };
+    doc.look.x.notes = (notes != Default::default()).then_some(notes);
+    // The page's border stands round the text.
+    if let Some(line) = [None, Some("0.35pt solid #000000"), Some("1.15pt solid #000000"), Some("0.35pt dotted #000000"), Some("1.4pt double #000000")].get(usize::from(u(120))).copied().unwrap_or(Some("0.35pt solid #000000")) {
+        doc.page.x.borders = vec![line.to_string(); 4];
+        doc.page.x.border_text = true;
+        let space = util::round2(pt(i32::from(u(112))));
+        doc.page.x.border_space = if (space - 24.0).abs() < 0.3 { 0.0 } else { space };
+    }
     let mut summary = Cursor { data: c.take(SUMMARY_LEN)?, at: 0, depth: 0 };
     doc.meta.title = summary.hchars(56)?;
     doc.meta.subject = summary.hchars(56)?;
@@ -396,7 +432,8 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     doc.styles.push(StyleSpec { id: "p".into(), align: "justify".into(), space_before: Some(0.0), space_after: Some(0.0), line_height: Some(1.6), line_rule: "em".into(), ..Default::default() });
     (doc.look.font, doc.look.font_size) = (font, 10.0);
     doc.look.x.half_spaces = true;
-    let mut ctx = Ctx { fonts, number: None, doc: doc.clone(), pictures: Vec::new(), notes: 0 };
+    doc.look.x.lists_in_text = true;
+    let mut ctx = Ctx { fonts, number: None, bands: Default::default(), doc: doc.clone(), pictures: Vec::new(), notes: 0 };
     let begin = c.at;
     paragraph_list(&mut c, &mut ctx)?;
     let mut pictures = Vec::new();
@@ -409,19 +446,30 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         match tag {
             1 if size > 32 => pictures.extend(drawing::embedded(data)),
             2 => pictures.extend(drawing::objects(data)),
+            6 => background(data, &mut doc),
             _ => {}
         }
     }
-    let mut ctx = Ctx { fonts: ctx.fonts, number: None, doc, pictures, notes: 0 };
+    let mut ctx = Ctx { fonts: ctx.fonts, number: None, bands: Default::default(), doc, pictures, notes: 0 };
     let blocks = paragraph_list(&mut Cursor { data: &rest, at: begin, depth: 0 }, &mut ctx)?;
     let mut doc = ctx.doc;
     doc.blocks = blocks;
+    let mut own = ctx.bands.section(0, &mut doc);
+    if doc.different_odd_even {
+        let mut page = PageSetup::a4();
+        page.x.own = Some(Box::new(own));
+        ctx.bands.finish(&doc, std::iter::once(&mut page));
+        own = page.x.own.map(|o| *o).unwrap_or_default();
+    }
+    (doc.header, doc.footer) = (own.header.unwrap_or_default(), own.footer.unwrap_or_default());
+    (doc.even_header, doc.even_footer) = (own.even_header.unwrap_or_default(), own.even_footer.unwrap_or_default());
     if let Some((place, format, side)) = ctx.number {
         doc.page.x.number_format = super::hwpdoc::page_format(format);
-        let mut own = crate::pagex::SectionParts { header: Some(std::mem::take(&mut doc.header)), footer: Some(std::mem::take(&mut doc.footer)), ..Default::default() };
+        let mut own = crate::pagex::SectionParts { header: Some(std::mem::take(&mut doc.header)), footer: Some(std::mem::take(&mut doc.footer)), even_header: doc.different_odd_even.then(|| std::mem::take(&mut doc.even_header)), even_footer: doc.different_odd_even.then(|| std::mem::take(&mut doc.even_footer)), ..Default::default() };
         let place = ["", "TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT", "TOP_OUTSIDE", "BOTTOM_OUTSIDE"].get(place).copied().unwrap_or("");
-        super::hwpdoc::page_number(&mut own, place, side);
+        super::hwpdoc::page_number(&mut own, std::iter::once(&mut doc.blocks[..]), place, side);
         (doc.header, doc.footer) = (own.header.unwrap_or_default(), own.footer.unwrap_or_default());
+        (doc.even_header, doc.even_footer) = (own.even_header.unwrap_or_default(), own.even_footer.unwrap_or_default());
     }
     if doc.blocks.is_empty() {
         doc.blocks.push(Block::para("p", ""));
@@ -445,6 +493,8 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
     let mut out = Vec::new();
     let mut last_shape = ParaShape::default();
     let mut columns = None;
+    // The paragraph before says that a page ends with it.
+    let mut page_ends = false;
     loop {
         let reuse = c.u8()?;
         let chars = usize::from(c.u16()?);
@@ -515,7 +565,11 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
             _ => "",
         }
         .to_string();
-        p.page_break_before = page_break || etc & 0x01 != 0;
+        p.page_break_before = page_break || page_ends || etc & 0x01 != 0;
+        page_ends = etc & 0x02 != 0;
+        if c.depth == 1 {
+            ctx.bands.paragraph(p.page_break_before && !out.is_empty(), None);
+        }
         let mut extra: Vec<Block> = Vec::new();
         // The captions of its objects.
         let mut after: Vec<Block> = Vec::new();
@@ -620,16 +674,7 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
                     let kind = c.u8()?;
                     let where_ = c.u8()?;
                     let blocks = paragraph_list(c, ctx)?;
-                    let d = &mut ctx.doc;
-                    match (kind, where_) {
-                        (0, 1) => d.even_header = blocks,
-                        (1, 1) => d.even_footer = blocks,
-                        (0, _) => d.header = blocks,
-                        (_, _) => d.footer = blocks,
-                    }
-                    if where_ == 1 {
-                        d.different_odd_even = true;
-                    }
+                    p.inlines.extend(ctx.bands.take(kind != 0, u32::from(where_).min(2), blocks));
                     i += 4;
                 }
                 17 => {
@@ -711,9 +756,15 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
             }
         }
         // Text boxes and tables stand after their paragraph; an empty anchor paragraph goes.
+        // (What an empty paragraph's line is as high as, and what is typed there looks like.)
+        let m = ctx.marks(&shape_at(chars - 1), 0);
+        p.x.mark_size = if m.size == ctx.doc.look.font_size { 0.0 } else { m.size };
+        p.x.mark_font = if m.font == ctx.doc.look.font { String::new() } else { m.font };
         let anchor_only = p.plain().trim().is_empty() && !extra.is_empty() && !anchor && p.inlines.iter().all(|i| matches!(i, Inline::Text(_)));
         if !anchor_only {
             out.push(Block::Paragraph(p));
+        } else if p.page_break_before && !out.is_empty() {
+            out.push(Block::PageBreak);
         }
         out.append(&mut after);
         out.extend(extra);

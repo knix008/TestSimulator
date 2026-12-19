@@ -25,7 +25,8 @@ pub fn words(form: &FormX) -> String {
 pub fn shape(form: FormX, (w, h): (f64, f64), mut fx: ImageX, mut obj: ObjX) -> Shape {
     let boxed = !matches!(form.kind.as_str(), "check" | "radio");
     let size = (h * 0.62).clamp(6.0, 10.0);
-    let marks = Marks { size: r2(size) as f32, color: if form.ink == "#000000" { String::new() } else { form.ink.clone() }, ..Default::default() };
+    let mut marks = form.letters.clone().unwrap_or_else(|| Marks { size: r2(size) as f32, ..Default::default() });
+    marks.color = if form.ink == "#000000" { String::new() } else { form.ink.clone() };
     let mut p = Paragraph { align: if form.kind == "button" { "center" } else { "" }.into(), space_before: Some(0.0), space_after: Some(0.0), line_height: Some(1.0), ..Default::default() };
     p.style = "p".into();
     let text = words(&form);
@@ -112,6 +113,83 @@ pub fn property_line(value: &Value) -> String {
         .collect()
 }
 
+/// A property in both formats: the package's attribute, the binary format's set and name, the package's words
+/// for its numbers (none: a number; "01": on or off; "\"": a text), what it is where nothing is said.
+type Same = (&'static str, &'static str, &'static str, &'static [&'static str], &'static str);
+const ON: &[&str] = &["01"];
+const TEXT: &[&str] = &["\""];
+pub const COMMON: &[Same] = &[
+    ("groupName", "CommonSet", "GroupName", TEXT, ""),
+    ("tabStop", "CommonSet", "TabStop", ON, "1"),
+    ("editable", "CommonSet", "Editable", ON, "1"),
+    ("tabOrder", "CommonSet", "TabOrder", &[], "0"),
+    ("borderTypeIDRef", "CommonSet", "BorderType", &[], ""),
+    ("drawFrame", "CommonSet", "DrawFrame", ON, "1"),
+    ("printable", "CommonSet", "Printable", ON, "1"),
+    ("command", "CommonSet", "Command", TEXT, ""),
+];
+pub const LETTERS: &[Same] = &[("followContext", "CharShapeSet", "FollowContext", ON, "0"), ("autoSz", "CharShapeSet", "AutoSize", ON, "0"), ("wordWrap", "CharShapeSet", "WordWrap", ON, "0")];
+
+/// The properties only this kind of field has.
+pub fn same_of(kind: &str) -> &'static [Same] {
+    match kind {
+        "button" | "check" | "radio" => &[
+            ("radioGroupName", "ButtonSet", "RadioGroupName", TEXT, ""),
+            ("triState", "ButtonSet", "TriState", ON, "0"),
+            ("backStyle", "ButtonSet", "BackStyle", &["TRANSPARENT", "OPAQUE"], "OPAQUE"),
+        ],
+        "combo" => &[("listBoxRows", "ComboBoxSet", "ListBoxRows", &[], "4"), ("listBoxWidth", "ComboBoxSet", "ListBoxWidth", &[], "0"), ("editEnable", "ComboBoxSet", "EditEnable", ON, "1")],
+        _ => &[
+            ("multiLine", "EditSet", "MultiLine", ON, "0"),
+            ("passwordChar", "EditSet", "PasswordChar", TEXT, ""),
+            ("maxLength", "EditSet", "MaxLength", &[], "2147483647"),
+            ("scrollBars", "EditSet", "ScrollBars", &["NONE", "VERTICAL", "HORIZONTAL", "BOTH"], "NONE"),
+            ("tabKeyBehavior", "EditSet", "TabKeyBehavior", &["NEXT_OBJECT", "INSERT_TAB"], "NEXT_OBJECT"),
+            ("numOnly", "EditSet", "Number", ON, "0"),
+            ("readOnly", "EditSet", "ReadOnly", ON, "0"),
+            ("alignText", "EditSet", "AlignText", &["LEFT", "CENTER", "RIGHT"], "LEFT"),
+        ],
+    }
+}
+
+/// A property's value as the binary format has it, from the package's word for it.
+pub fn value_of((.., words, usual): &Same, said: Option<&str>) -> Value {
+    let said = said.unwrap_or(usual);
+    match words {
+        [] => Value::from(said.parse::<i64>().unwrap_or(0)),
+        ["01"] => Value::Bool(said == "1" || said == "true"),
+        ["\""] => Value::from(said),
+        list => Value::from(list.iter().position(|w| *w == said).unwrap_or(0) as i64),
+    }
+}
+
+/// And the package's word for what a field says.
+pub fn word_of((_, set, name, words, usual): &Same, more: &Value) -> String {
+    let v = more.get(set).and_then(|s| s.get(name));
+    let number = || v.and_then(|v| v.as_i64().or_else(|| v.as_bool().map(i64::from)));
+    match words {
+        ["01"] => number().map(|n| if n != 0 { "1" } else { "0" }.into()),
+        ["\""] => v.and_then(Value::as_str).map(String::from),
+        [] => number().map(|n| n.to_string()),
+        list => number().and_then(|n| list.get(n as usize)).map(|w| w.to_string()),
+    }
+    .unwrap_or_else(|| usual.to_string())
+}
+
+/// The properties of a field of the package format by the binary format's names. `said`: its attributes,
+/// `letters`: those of its character properties.
+pub fn sets<'a>(kind: &str, said: &dyn Fn(&str) -> Option<&'a str>, letters: &dyn Fn(&str) -> Option<&'a str>) -> Value {
+    let mut out = Map::new();
+    for (list, from) in [(COMMON, said), (same_of(kind), said), (LETTERS, letters)] {
+        for one in list.iter().filter(|one| from(one.0).is_some()) {
+            if let Some(set) = out.entry(one.1).or_insert_with(|| Value::Object(Map::new())).as_object_mut() {
+                set.insert(one.2.into(), value_of(one, from(one.0)));
+            }
+        }
+    }
+    Value::Object(out)
+}
+
 /// A field from its kind ("tbp+" …) and its properties.
 pub fn field(id: &str, more: Value) -> FormX {
     let mut f = FormX { kind: match id { "tbp+" => "button", "tbc+" => "check", "tbr+" => "radio", "boc+" => "combo", _ => "edit" }.into(), ..Default::default() };
@@ -122,8 +200,19 @@ pub fn field(id: &str, more: Value) -> FormX {
     f.on = find("Value").and_then(Value::as_i64) == Some(1);
     f.off = find("Enabled").and_then(Value::as_bool) == Some(false);
     (f.ink, f.paper) = (color("ForeColor"), color("BackColor"));
+    // (What the model says itself; its letters by their number, which is the file's own: the reader takes them.)
     f.more = more;
+    for set in f.more.as_object_mut().into_iter().flat_map(|m| m.values_mut()).filter_map(Value::as_object_mut) {
+        for name in ["Name", "Caption", "Text", "Value", "Enabled", "ForeColor", "BackColor"] {
+            set.remove(name);
+        }
+    }
     f
+}
+
+/// Takes the number of a field's letters out of its properties.
+pub fn letters_of(form: &mut FormX) -> Option<usize> {
+    form.more.get_mut("CharShapeSet")?.as_object_mut()?.remove("CharShapeID")?.as_u64().map(|n| n as usize)
 }
 
 /// The binary format fills its lists from the document's script: `name.InsertString("item", 0);` a line.

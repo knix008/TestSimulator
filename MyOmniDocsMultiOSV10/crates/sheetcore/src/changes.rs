@@ -1,17 +1,21 @@
 //! Recorded changes: who changed which cell when, from what to what, and rows, columns and sheets that came or
-//! went. Kept with the workbook (misc::BookMisc); each can be accepted (it stays, decided) or rejected (undone).
+//! went, the looks of cells, and macros (told by the page, which keeps them). Kept with the workbook (misc::BookMisc);
+//! each can be accepted (it stays, decided) or rejected (undone).
 
-use crate::model::Doc;
+use crate::model::{DefName, Doc, Sheet, Style, Styles};
 use crate::ops::{self, Effects};
 use crate::Workbook;
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value as Json};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 /// Older changes are forgotten past this many.
 const MOST: usize = 20_000;
 /// Cells of deleted rows and columns that are remembered, so the deletion can be rejected.
 const KEPT: usize = 20_000;
+/// A deleted sheet with more cells than this is not remembered.
+const KEPT_SHEET: usize = 500_000;
 
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
@@ -26,7 +30,8 @@ pub struct Changes {
 #[serde(rename_all = "camelCase", default)]
 pub struct Change {
     pub id: u32,
-    /// cell | insertRows | deleteRows | insertCols | deleteCols | addSheet | deleteSheet | renameSheet
+    /// cell | insertRows | deleteRows | insertCols | deleteCols | addSheet | deleteSheet | renameSheet |
+    /// format (`n` cells, `new`: which parts of their look) | macro (`old` and `new`: added, changed or removed; its name)
     pub kind: String,
     /// The sheet's name (it follows when the sheet is renamed).
     pub sheet: String,
@@ -49,6 +54,24 @@ pub struct Change {
     /// Its row or column was deleted since: the id of that change, and how far into the deleted lines it was.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub gone: Option<(u32, u32)>,
+    /// How cells looked before: first row and column, last row and column (whole columns and rows to the very end).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub looks: Vec<([u32; 4], Style)>,
+    /// The deleted sheet.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub kept: Option<KeptSheet>,
+}
+
+/// A deleted sheet and what its going broke, so that it can come back.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct KeptSheet {
+    pub at: usize,
+    /// A workbook of this sheet only, as json::save writes it, deflated, in base64.
+    pub book: String,
+    /// Formulas of other sheets: sheet, row, column, as they were, as they became.
+    pub refs: Vec<(String, u32, u32, String, String)>,
+    /// Names: name, sheet it belongs to, what it meant.
+    pub names: Vec<(String, Option<String>, String)>,
 }
 
 fn is_zero(n: &u32) -> bool {
@@ -60,8 +83,38 @@ impl Change {
         self.state.is_empty()
     }
 
+    /// Macros, and sheets too large to be remembered, do not come back.
+    fn can_reject(&self) -> bool {
+        self.kind != "macro" && (self.kind != "deleteSheet" || self.kept.is_some())
+    }
+
     fn rows(&self) -> bool {
         self.kind.ends_with("Rows")
+    }
+
+    /// The remembered looks go along when lines come or go.
+    fn move_looks(&mut self, rows: bool, at: u32, n: i64) {
+        let last = if rows { crate::addr::MAX_ROWS } else { crate::addr::MAX_COLS } - 1;
+        self.looks.retain_mut(|(b, _)| {
+            let (a, z) = if rows { (0, 2) } else { (1, 3) };
+            if b[a] == 0 && b[z] == last {
+                return true;
+            }
+            let gone = n.unsigned_abs() as u32;
+            // Lines inserted inside a piece belong to it; deleted ones are cut out of it.
+            let (from, to) = if n > 0 {
+                (if b[a] >= at { b[a] + gone } else { b[a] }, if b[z] >= at { b[z] + gone } else { b[z] })
+            } else {
+                let cut = |i: u32| if i < at { i } else { i.saturating_sub(gone).max(at) };
+                let z1 = cut(b[z] + 1);
+                if z1 <= cut(b[a]) {
+                    return false;
+                }
+                (cut(b[a]), z1 - 1)
+            };
+            (b[a], b[z]) = (from.min(last), to.min(last));
+            true
+        });
     }
 }
 
@@ -135,14 +188,7 @@ pub fn record(wb: &mut Workbook, before: &Doc, list: &[Json], author: &str, time
                 }
                 // What was noted before goes along.
                 let id = next + found.len() as u32 + 1;
-                for old in all(&mut wb.doc).list.iter_mut().chain(&mut found).filter(|x| x.sheet == name && x.open() && x.gone.is_none()) {
-                    let line = if rows { &mut old.r } else { &mut old.c };
-                    match moved(*line, first, signed) {
-                        Some(to) => *line = to,
-                        None if old.kind == "cell" => old.gone = Some((id, *line - first)),
-                        None => *line = first,
-                    }
-                }
+                carry(all(&mut wb.doc).list.iter_mut().chain(&mut found).filter(|x| x.sheet == name), rows, first, signed, id);
                 found.push(c);
             }
             "addSheet" | "copySheet" => {
@@ -154,7 +200,8 @@ pub fn record(wb: &mut Workbook, before: &Doc, list: &[Json], author: &str, time
                 structure = true;
                 homes.remove(si);
                 if let Some(name) = home.and_then(|h| names.get(&h)) {
-                    found.push(Change { kind: "deleteSheet".into(), sheet: name.clone(), ..Default::default() });
+                    let kept = home.and_then(|h| keep(wb, before, h, si));
+                    found.push(Change { kind: "deleteSheet".into(), sheet: name.clone(), kept, ..Default::default() });
                 }
             }
             "moveSheet" => {
@@ -203,6 +250,7 @@ pub fn record(wb: &mut Workbook, before: &Doc, list: &[Json], author: &str, time
         for (at, text) in old.iter().filter(|(at, _)| !seen.contains(at)) {
             note(*at, text, "");
         }
+        found.extend(looks(&wb.styles, was, sheet, steps));
     }
     let changes = all(&mut wb.doc);
     for mut c in found {
@@ -214,11 +262,229 @@ pub fn record(wb: &mut Workbook, before: &Doc, list: &[Json], author: &str, time
     changes.list.drain(..extra);
 }
 
+/// Open changes of a sheet go along when `n` lines come (or go, negative) at `first` (by the change `id`).
+pub(crate) fn carry<'a>(list: impl Iterator<Item = &'a mut Change>, rows: bool, first: u32, n: i64, id: u32) {
+    for old in list.filter(|x| x.open() && x.gone.is_none()) {
+        let line = if rows { &mut old.r } else { &mut old.c };
+        match moved(*line, first, n) {
+            Some(to) => *line = to,
+            None if old.kind == "cell" => old.gone = Some((id, *line - first)),
+            None => *line = first,
+        }
+        old.move_looks(rows, first, n);
+    }
+}
+
+/// What a sheet needs to come back after it was deleted (`h`: in `before`, `at`: where it stood).
+fn keep(wb: &Workbook, before: &Doc, h: usize, at: usize) -> Option<KeptSheet> {
+    use std::io::Write;
+    let mut sheet = (*before.sheets[h]).clone();
+    if sheet.cells.len() > KEPT_SHEET {
+        return None;
+    }
+    let name = sheet.name.clone();
+    sheet.misc.book = None;
+    let doc = Doc { sheets: vec![Arc::new(sheet)], names: vec![], props: Default::default(), active: 0, protection: None };
+    let alone = crate::json::save(&Workbook::from_doc(doc, wb.styles.clone(), &wb.lang));
+    let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::default());
+    z.write_all(&alone).ok()?;
+    let book = crate::util::b64(&z.finish().ok()?);
+    let mut refs = Vec::new();
+    for was in before.sheets.iter().filter(|s| s.name != name) {
+        let Some(now) = wb.doc.sheet_index(&was.name).map(|i| &wb.doc.sheets[i]) else { continue };
+        if Arc::ptr_eq(was, now) {
+            continue;
+        }
+        for ((r, c), x) in now.cells.iter().filter(|(_, x)| x.input.starts_with('=') && x.input.contains("#REF!")) {
+            if let Some(y) = was.get(*r, *c).filter(|y| y.input != x.input) {
+                refs.push((was.name.clone(), *r, *c, y.input.clone(), x.input.clone()));
+            }
+        }
+    }
+    let now = |n: &DefName| wb.doc.names.iter().find(|m| m.name == n.name && m.scope == n.scope);
+    let names = before.names.iter().filter(|n| now(n).is_none_or(|m| m.refers != n.refers)).map(|n| (n.name.clone(), n.scope.clone(), n.refers.clone())).collect();
+    Some(KeptSheet { at, book, refs, names })
+}
+
+/// Puts a deleted sheet back; gives its name (another one when its own is taken).
+fn bring_back(wb: &mut Workbook, k: &KeptSheet) -> Result<String, String> {
+    use std::io::Read;
+    let mut text = Vec::new();
+    flate2::read::DeflateDecoder::new(&crate::util::unb64(&k.book)?[..]).read_to_end(&mut text).map_err(|e| e.to_string())?;
+    let alone = crate::json::load(&text, &wb.lang)?;
+    let mut sheet = (*alone.doc.sheets[0]).clone();
+    let map: Vec<u32> = alone.styles.list.iter().map(|s| wb.styles.add(s.clone())).collect();
+    let to = |s: &mut u32| *s = map.get(*s as usize).copied().unwrap_or(0);
+    sheet.cells.values_mut().for_each(|c| to(&mut c.style));
+    sheet.col_styles.values_mut().chain(sheet.row_styles.values_mut()).for_each(to);
+    for rule in &sheet.conditional {
+        ops::register_rule_style(&mut wb.styles, rule);
+    }
+    let own = sheet.name.clone();
+    let mut n = 1;
+    while wb.doc.sheet_index(&sheet.name).is_some() {
+        n += 1;
+        sheet.name = format!("{own} ({n})");
+    }
+    let name = sheet.name.clone();
+    let at = k.at.min(wb.doc.sheets.len());
+    let book = crate::misc::book(&wb.doc).cloned();
+    wb.doc.sheets.insert(at, Arc::new(sheet));
+    if wb.doc.active >= at {
+        wb.doc.active += 1;
+    }
+    // Formulas and names it took along, where nobody has changed them since.
+    for (sheet, r, c, was, became) in &k.refs {
+        if let Some(i) = wb.doc.sheet_index(sheet).filter(|i| wb.doc.sheets[*i].get(*r, *c).is_some_and(|x| x.input == *became)) {
+            let _ = wb.set_input(i, *r, *c, was);
+        }
+    }
+    for (n, scope, refers) in &k.names {
+        let old = DefName::new(n, refers).scoped(scope.clone());
+        match wb.doc.names.iter_mut().find(|m| m.name == *n && m.scope == *scope) {
+            Some(m) if m.refers.contains("#REF!") => *m = DefName { comment: m.comment.clone(), ..old },
+            Some(_) => {}
+            None => wb.doc.names.push(old),
+        }
+    }
+    crate::misc::keep_book_on_first(&mut wb.doc, book);
+    wb.invalidate();
+    wb.recalc_all();
+    Ok(name)
+}
+
+/// Which parts of a look differ: font, fill, border, number, alignment, protection.
+fn parts(a: &Style, b: &Style) -> BTreeSet<&'static str> {
+    let (x, y) = (serde_json::to_value(a).unwrap_or_default(), serde_json::to_value(b).unwrap_or_default());
+    let keys: BTreeSet<&String> = [&x, &y].iter().filter_map(|v| v.as_object()).flat_map(|o| o.keys()).collect();
+    keys.into_iter()
+        .filter(|k| x.get(k.as_str()) != y.get(k.as_str()))
+        .filter_map(|k| {
+            Some(match k.as_str() {
+                "fill" | "fillTheme" | "pattern" | "gradient" => "fill",
+                "border" => "border",
+                "numFmt" => "number",
+                "hAlign" | "vAlign" | "wrap" | "indent" | "rotate" | "shrink" | "readOrder" => "alignment",
+                "locked" | "hidden" => "protection",
+                "styleName" => return None,
+                _ => "font",
+            })
+        })
+        .collect()
+}
+
+/// The change of the looks between two states of a sheet, if any.
+fn looks(styles: &Styles, was: &Sheet, now: &Sheet, steps: &[Step]) -> Option<Change> {
+    let mut kinds: BTreeSet<&'static str> = BTreeSet::new();
+    let mut seen: BTreeMap<(u32, u32), BTreeSet<&'static str>> = BTreeMap::new();
+    let mut differ = |a: u32, b: u32| seen.entry((a, b)).or_insert_with(|| if a == b { BTreeSet::new() } else { parts(styles.get(a), styles.get(b)) }).clone();
+    // Cell by cell: what it looked like.
+    let mut cells: BTreeMap<(u32, u32), u32> = BTreeMap::new();
+    let mut look = |at: (u32, u32), a: u32, old: &str, new: &str| {
+        let d = differ(a, now.style_of(at.0, at.1));
+        // What is typed brings its number format along: no change of its own.
+        if !d.is_empty() && (old == new || d.iter().any(|k| *k != "number")) && cells.len() < KEPT {
+            kinds.extend(d);
+            cells.insert(at, a);
+        }
+    };
+    let input = |x: Option<&crate::model::Cell>| x.map_or(String::new(), |x| x.input.clone());
+    let mut before: BTreeSet<(u32, u32)> = BTreeSet::new();
+    for (&(r, c), x) in &was.cells {
+        if let Some(at) = through(steps, r, c) {
+            before.insert(at);
+            look(at, x.style, &x.input, &input(now.get(at.0, at.1)));
+        }
+    }
+    if steps.is_empty() {
+        for (&(r, c), x) in now.cells.iter().filter(|(at, _)| !before.contains(at)) {
+            look((r, c), was.base_style(r, c), "", &x.input);
+        }
+    }
+    let mut out: Vec<([u32; 4], u32)> = Vec::new();
+    for (&(r, c), &s) in &cells {
+        match out.last_mut() {
+            Some((b, t)) if *t == s && b[0] == r && b[3] + 1 == c => b[3] = c,
+            _ => out.push(([r, c, r, c], s)),
+        }
+    }
+    // The same stretch in the row below: one piece.
+    let mut pieces: Vec<([u32; 4], u32)> = Vec::new();
+    for (b, s) in out {
+        match pieces.iter_mut().rev().take(64).find(|(p, t)| *t == s && p[2] + 1 == b[0] && (p[1], p[3]) == (b[1], b[3])) {
+            Some((p, _)) => p[2] = b[2],
+            None => pieces.push((b, s)),
+        }
+    }
+    let mut n = cells.len() as u32;
+    if steps.is_empty() {
+        for (rows, a, b) in [(false, &was.col_styles, &now.col_styles), (true, &was.row_styles, &now.row_styles)] {
+            for i in a.keys().chain(b.keys()).copied().collect::<BTreeSet<u32>>() {
+                let (x, y) = (a.get(&i).copied().unwrap_or(0), b.get(&i).copied().unwrap_or(0));
+                let d = differ(x, y);
+                if d.is_empty() {
+                    continue;
+                }
+                kinds.extend(d);
+                n += 1;
+                let (last_r, last_c) = (crate::addr::MAX_ROWS - 1, crate::addr::MAX_COLS - 1);
+                pieces.push((if rows { [i, 0, i, last_c] } else { [0, i, last_r, i] }, x));
+            }
+        }
+    }
+    let first = pieces.first()?.0;
+    Some(Change {
+        kind: "format".into(),
+        sheet: now.name.clone(),
+        r: first[0],
+        c: first[1],
+        n,
+        new: kinds.into_iter().collect::<Vec<_>>().join(","),
+        looks: pieces.into_iter().map(|(b, s)| (b, styles.get(s).clone())).collect(),
+        ..Default::default()
+    })
+}
+
+/// Gives cells the look they had, but for those a later change gave another: that one then began from here.
+fn unlook(wb: &mut Workbook, si: usize, x: &Change, at: usize) {
+    let meet = |a: &[u32; 4], b: &[u32; 4]| {
+        let m = [a[0].max(b[0]), a[1].max(b[1]), a[2].min(b[2]), a[3].min(b[3])];
+        (m[0] <= m[2] && m[1] <= m[3]).then_some(m)
+    };
+    let mut later: Vec<[u32; 4]> = Vec::new();
+    for y in all(&mut wb.doc).list[at + 1..].iter_mut().filter(|y| y.kind == "format" && y.state != "rejected" && y.sheet == x.sheet) {
+        let theirs: Vec<[u32; 4]> = y.looks.iter().map(|l| l.0).collect();
+        // The last word about a cell counts (see below), so these go behind.
+        let more: Vec<_> = x.looks.iter().flat_map(|(b, s)| theirs.iter().filter_map(|t| meet(t, b)).map(|m| (m, s.clone())).collect::<Vec<_>>()).filter(|(m, _)| !later.contains(m)).collect();
+        y.looks.extend(more);
+        later.extend(theirs);
+    }
+    let (last_r, last_c) = (crate::addr::MAX_ROWS - 1, crate::addr::MAX_COLS - 1);
+    for (b, s) in &x.looks {
+        let id = wb.styles.add(s.clone());
+        let free = |r: u32, c: u32| !later.iter().any(|t| (t[0]..=t[2]).contains(&r) && (t[1]..=t[3]).contains(&c));
+        let sheet = wb.doc.sheet_mut(si);
+        let line = |map: &mut BTreeMap<u32, u32>, i: u32| {
+            if id == 0 { map.remove(&i); } else { map.insert(i, id); }
+        };
+        if b[0] == 0 && b[2] == last_r {
+            (b[1]..=b[3]).filter(|c| free(last_r, *c)).for_each(|c| line(&mut sheet.col_styles, c));
+        } else if b[1] == 0 && b[3] == last_c {
+            (b[0]..=b[2]).filter(|r| free(*r, last_c)).for_each(|r| line(&mut sheet.row_styles, r));
+        } else {
+            for (r, c) in (b[0]..=b[2]).flat_map(|r| (b[1]..=b[3]).map(move |c| (r, c))).filter(|(r, c)| free(*r, *c)) {
+                sheet.cell_mut(r, c).style = id;
+                sheet.tidy(r, c);
+            }
+        }
+    }
+}
+
 fn through(steps: &[Step], r: u32, c: u32) -> Option<(u32, u32)> {
     steps.iter().try_fold((r, c), |(r, c), s| if s.rows { Some((moved(r, s.at, s.n)?, c)) } else { Some((r, moved(c, s.at, s.n)?)) })
 }
 
-/// `{ op: "changes", on?, accept?: [id]|"all", reject?: [id]|"all", clear? }`
+/// `{ op: "changes", on?, accept?: [id]|"all", reject?: [id]|"all", clear?, macros?: [{ name, what }], author?, time? }`
 pub fn apply(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Result<(), String> {
     if let Some(on) = op.get("on").and_then(Json::as_bool) {
         all(&mut wb.doc).on = on;
@@ -226,14 +492,24 @@ pub fn apply(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Result<(), Strin
     if op.get("clear").and_then(Json::as_bool) == Some(true) {
         all(&mut wb.doc).list.clear();
     }
+    // Macros live with the page: it says which came ("added"), became others ("changed") or went ("removed").
+    if recording(&wb.doc) {
+        for m in op.get("macros").and_then(Json::as_array).into_iter().flatten() {
+            let word = |v: &Json, k: &str| v.get(k).and_then(Json::as_str).unwrap_or("").to_string();
+            let list = all(&mut wb.doc);
+            list.next += 1;
+            let time = op.get("time").and_then(Json::as_f64).unwrap_or(0.0);
+            list.list.push(Change { id: list.next, kind: "macro".into(), old: word(m, "what"), new: word(m, "name"), author: word(op, "author"), time, ..Default::default() });
+        }
+    }
     let ids = |v: &Json, doc: &Doc| -> BTreeSet<u32> {
         match v.as_array() {
             Some(l) => l.iter().filter_map(Json::as_u64).map(|x| x as u32).collect(),
-            None => of(doc).map(|c| c.list.iter().filter(|x| x.open()).map(|x| x.id).collect()).unwrap_or_default(),
+            None => of(doc).map(|c| c.list.iter().filter(|x| x.open() && x.can_reject()).map(|x| x.id).collect()).unwrap_or_default(),
         }
     };
     if let Some(v) = op.get("accept") {
-        let ids = ids(v, &wb.doc);
+        let ids = if v.is_array() { ids(v, &wb.doc) } else { of(&wb.doc).map(|c| c.list.iter().map(|x| x.id).collect()).unwrap_or_default() };
         all(&mut wb.doc).list.iter_mut().filter(|x| x.open() && ids.contains(&x.id)).for_each(|x| x.state = "accepted".into());
     }
     if let Some(v) = op.get("reject") {
@@ -256,6 +532,9 @@ fn reject(wb: &mut Workbook, id: u32) -> Result<(), String> {
     match x.kind.as_str() {
         // Its cell is not there any more.
         "cell" if x.gone.is_some() => {}
+        // Nor is its sheet.
+        "cell" | "format" | "insertRows" | "insertCols" | "deleteRows" | "deleteCols" | "addSheet" | "renameSheet" if si.is_none() => {}
+        "format" => unlook(wb, here()?, &x, at),
         "cell" => {
             let si = here()?;
             // Changed again since: the later change then began from what was here before.
@@ -284,7 +563,14 @@ fn reject(wb: &mut Workbook, id: u32) -> Result<(), String> {
             todo.push(json!({ "op": "renameSheet", "sheet": here()?, "name": x.old }));
             all(&mut wb.doc).list.iter_mut().filter(|y| y.sheet == x.new).for_each(|y| y.sheet = x.old.clone());
         }
-        _ => return Err("invalid: a deleted sheet cannot be brought back by rejecting the change".into()),
+        "deleteSheet" if x.kept.is_some() => {
+            let name = bring_back(wb, x.kept.as_ref().unwrap_or(&KeptSheet::default()))?;
+            // Older changes of the sheet can be rejected again.
+            let list = &mut all(&mut wb.doc).list;
+            list[at].kept = None;
+            list[..at].iter_mut().filter(|y| y.sheet == x.sheet).for_each(|y| y.sheet = name.clone());
+        }
+        _ => return Err("invalid: this change cannot be rejected".into()),
     }
     ops::apply(wb, &todo)?;
     if let Some(y) = all(&mut wb.doc).list.iter_mut().find(|y| y.id == id) {
@@ -305,6 +591,7 @@ fn follow(wb: &mut Workbook, x: &Change, at: u32, n: i64) {
             Some(_) => {}
             None => *line = moved(*line, at, n).unwrap_or(at),
         }
+        y.move_looks(x.rows(), at, n);
     }
 }
 
@@ -372,6 +659,54 @@ mod tests {
         assert_eq!((input(&id, 0, 0), input(&id, 1, 1)), ("a".into(), "9".into()));
         apply(&id, json!([{ "op": "changes", "reject": "all" }]));
         assert_eq!(input(&id, 1, 1), "2");
+    }
+
+    #[test]
+    fn looks_are_noted_and_taken_back() {
+        let id = book();
+        let style = |r: u64, c: u64| {
+            let s = call("sheet.snapshot", &json!({ "id": id })).unwrap();
+            let at = s["sheets"][0]["cells"].as_array().unwrap().iter().find(|x| x["r"] == r && x["c"] == c).map_or(0, |x| x["s"].as_u64().unwrap_or(0));
+            s["styles"][at as usize].clone()
+        };
+        apply(&id, json!([{ "op": "style", "sheet": 0, "ranges": ["A1:B2"], "patch": { "bold": true } }]));
+        apply(&id, json!([{ "op": "style", "sheet": 0, "ranges": ["A1"], "patch": { "fill": "#ff0000" } }]));
+        // Typing a percentage is a change of the cell only.
+        apply(&id, json!([{ "op": "set", "sheet": 0, "r": 5, "c": 0, "input": "10%" }]));
+        let l = list(&id);
+        let brief: Vec<String> = l.iter().map(|x| format!("{} {} {}", x["kind"].as_str().unwrap(), x["n"], x["new"].as_str().unwrap())).collect();
+        assert_eq!(brief, ["format 4 font", "format 1 fill", "cell null 10%"]);
+        apply(&id, json!([{ "op": "insertRows", "sheet": 0, "at": 0, "count": 1 }]));
+        // The older first: the newer keeps its own, and then goes back to what was before both.
+        apply(&id, json!([{ "op": "changes", "reject": [1] }]));
+        assert_eq!((&style(2, 1)["bold"], &style(1, 0)["bold"]), (&Json::Null, &json!(true)));
+        apply(&id, json!([{ "op": "changes", "reject": [2] }]));
+        assert_eq!((&style(1, 0)["bold"], &style(1, 0)["fill"]), (&Json::Null, &Json::Null));
+        assert_eq!(input(&id, 1, 0), "a");
+    }
+
+    #[test]
+    fn a_deleted_sheet_comes_back() {
+        let id = book();
+        apply(&id, json!([{ "op": "changes", "on": false }, { "op": "addSheet", "name": "Data", "at": 0 }, { "op": "setMany", "sheet": 0, "r": 0, "c": 0, "rows": [["5", "=A1*2"]] }, { "op": "style", "sheet": 0, "ranges": ["A1"], "patch": { "bold": true } }]));
+        apply(&id, json!([{ "op": "set", "sheet": 1, "r": 4, "c": 0, "input": "=Data!B1+1" }, { "op": "name", "name": "Rate", "ref": "Data!$A$1" }, { "op": "changes", "on": true }]));
+        apply(&id, json!([{ "op": "set", "sheet": 0, "r": 0, "c": 0, "input": "6" }]));
+        apply(&id, json!([{ "op": "deleteSheet", "sheet": 0 }]));
+        apply(&id, json!([{ "op": "changes", "macros": [{ "name": "Module1", "what": "changed" }], "author": "Lee", "time": 5 }]));
+        assert_eq!(list(&id).last().unwrap()["new"], "Module1");
+        // It stays in a file too.
+        let data = call("sheet.save", &json!({ "id": id, "format": "xlsx" })).unwrap();
+        for id in [call("sheet.open", &json!({ "name": "x.xlsx", "data": data })).unwrap()["id"].clone(), id] {
+            apply(&id, json!([{ "op": "changes", "reject": "all" }]));
+            let s = call("sheet.snapshot", &json!({ "id": id })).unwrap();
+            assert_eq!((&s["sheets"][0]["name"], s["sheets"].as_array().unwrap().len()), (&json!("Data"), 2));
+            let find = |si: usize, r: u64, c: u64| s["sheets"][si]["cells"].as_array().unwrap().iter().find(|x| x["r"] == r && x["c"] == c).cloned().unwrap();
+            assert_eq!((&find(0, 0, 1)["v"], &find(1, 4, 0)["i"], &find(1, 4, 0)["v"]), (&json!(10), &json!("=Data!B1+1"), &json!(11)));
+            assert_eq!(s["styles"][find(0, 0, 0)["s"].as_u64().unwrap() as usize]["bold"], true);
+            assert_eq!(s["names"][0]["ref"], "Data!$A$1");
+            let states: Vec<Json> = s["sheets"][0]["bookMisc"]["changes"]["list"].as_array().unwrap().iter().map(|x| x["state"].clone()).collect();
+            assert_eq!(states, [json!("rejected"), json!("rejected"), Json::Null]);
+        }
     }
 
     #[test]

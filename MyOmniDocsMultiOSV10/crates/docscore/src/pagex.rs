@@ -33,6 +33,18 @@ pub fn list_parts(format: &str) -> (&str, Option<&str>) {
     }
 }
 
+/// The picture a list has for its bullets ("bullet:data:image/png;base64,…").
+pub fn bullet_picture(format: &str) -> Option<&str> {
+    format.strip_prefix("bullet:").filter(|p| p.starts_with("data:image/"))
+}
+
+/// A bullet's picture as high as its letters (`px`), as the `list-style-image` of a list.
+pub fn bullet_image(url: &str, px: f32) -> String {
+    let side = util::round2(px);
+    let svg = format!(r#"<svg xmlns="http://www.w3.org/2000/svg" width="{side}" height="{side}"><image width="{side}" height="{side}" href="{}"/></svg>"#, util::html_escape(url));
+    format!("url('{}')", util::data_url(svg.as_bytes(), "bullet.svg"))
+}
+
 /// A number as `format` writes it, with nothing round it.
 pub fn number(format: &str, n: u32) -> String {
     let cycle = |list: &str| -> String {
@@ -352,6 +364,9 @@ pub struct LookX {
     /// How strong the background picture is (%; 0: 100).
     #[serde(skip_serializing_if = "none_u32")]
     pub picture_strength: u32,
+    /// The pages the colours and the picture are on: "" (all) or "first" (the first one of a section).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub background_pages: String,
     /// A second page colour: from `page_color` at the top to this one at the bottom.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub page_color2: String,
@@ -364,6 +379,10 @@ pub struct LookX {
     /// Spaces are half a letter wide, whatever the font says (the usual thing in .hwp documents).
     #[serde(skip_serializing_if = "no")]
     pub half_spaces: bool,
+    /// Numbers and signs of lists stand in the text of their paragraphs, which have no room for them but
+    /// their own indents (as .hwp documents have them).
+    #[serde(skip_serializing_if = "no")]
+    pub lists_in_text: bool,
 }
 
 impl LookX {
@@ -380,7 +399,9 @@ impl LookX {
             page_color2: self.page_color2.clone(),
             master: self.master.clone(),
             notes: self.notes.clone(),
+            background_pages: self.background_pages.clone(),
             half_spaces: self.half_spaces,
+            lists_in_text: self.lists_in_text,
             ..Default::default()
         };
         if only.is_empty() { String::new() } else { serde_json::to_string(&only).unwrap_or_default() }

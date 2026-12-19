@@ -42,6 +42,9 @@ export const SUITE_ICONS = {
   tabToWindow: '<path d="M3 13V5h7v3h5v5z"/><rect x="11" y="14" width="10" height="7.5" rx="1.2"/><path d="M11 17h10M17.5 11V5.5M15.5 7.5l2-2 2 2"/>',
 
   // ── the keyboard's way round, updates
+  uiScale: '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M8.5 20.5h7M12 17v3.5"/><path d="M7.5 13.5v-3M7.5 13.5h3M16.5 7.5h-3M16.5 7.5v3M7.5 13.5l3-3M16.5 7.5l-3 3"/>',
+  contrastSystem: '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M8.5 20.5h7M12 17v3.5"/><circle cx="12" cy="10.5" r="3.6"/><path d="M12 6.9v7.2a3.6 3.6 0 0 1 0-7.2z" fill="currentColor"/>',
+  openInTab: '<path d="M3 20V7h6l1.5 3H21v10z"/><path d="M12 5V2.5M14.8 4.6l1.4-2M9.2 4.6l-1.4-2"/><path d="M12 12.5v5M9.8 15.3l2.2 2.2 2.2-2.2"/>',
   regionNext: '<rect x="3" y="3.5" width="18" height="13" rx="1.5"/><path d="M8.5 3.5v13M15.5 3.5v13"/><path d="M5 20.5h13M15.5 18.2l2.5 2.3-2.5 2.3"/>',
   regionPrev: '<rect x="3" y="3.5" width="18" height="13" rx="1.5"/><path d="M8.5 3.5v13M15.5 3.5v13"/><path d="M19 20.5H6M8.5 18.2L6 20.5l2.5 2.3"/>',
   updateCheck: '<path d="M20 11a8 8 0 0 0-14.5-3.5L3.5 10M3.5 5v5h5"/><path d="M4 13.5a8 8 0 0 0 9 6.4"/><path d="M15 18.5l2.3 2.5 4.2-5"/>',

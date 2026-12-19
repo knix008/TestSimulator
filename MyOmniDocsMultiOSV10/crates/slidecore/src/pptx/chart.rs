@@ -259,7 +259,7 @@ fn group_of(kind: &str) -> Group {
         "bubble" => Group::Bubble,
         "radar" | "radarFilled" => Group::Radar,
         "stockHLC" | "stockOHLC" => Group::Stock,
-        "heatmap" => Group::Surface,
+        "heatmap" | "surface" | "surfaceWire" | "contour" | "contourWire" => Group::Surface,
         _ => Group::Bar,
     }
 }
@@ -648,7 +648,10 @@ fn classic(chart: &Chart, theme: &Theme, linked: bool) -> String {
     // A chart whose every series went to the second axis has only that one: the first.
     let alone = groups.iter().all(|g| g.0);
     if base == Group::Surface {
-        out.push_str(r#"<c:view3D><c:rotX val="90"/><c:rotY val="0"/><c:rAngAx val="0"/><c:perspective val="0"/></c:view3D>"#);
+        // The heat map, whose cells have one colour each, is told from a contour by having no distance of the eye.
+        let turn = |k: &str, d: f64| chart.more.get("view3d").and_then(|v| v.get(k)).and_then(|v| v.as_f64()).unwrap_or(d);
+        let (x, y, eye) = if chart.kind.starts_with("surface") { (turn("rotX", 20.0).clamp(0.0, 90.0) as i32, (turn("rotY", 30.0) as i32).rem_euclid(360), Some(30)) } else { (90, 0, (chart.kind != "heatmap").then_some(0)) };
+        let _ = write!(out, r#"<c:view3D><c:rotX val="{x}"/><c:rotY val="{y}"/><c:rAngAx val="0"/>{}</c:view3D>"#, eye.map(|e| format!(r#"<c:perspective val="{e}"/>"#)).unwrap_or_default());
     }
     out.push_str("<c:plotArea><c:layout/>");
     let grouping = |plain: &'static str| {
@@ -679,7 +682,10 @@ fn classic(chart: &Chart, theme: &Theme, linked: bool) -> String {
             Group::Bubble => format!(r#"<c:bubbleChart><c:varyColors val="0"/>{sers}<c:bubbleScale val="100"/><c:showNegBubbles val="0"/>{axes}</c:bubbleChart>"#),
             Group::Radar => format!(r#"<c:radarChart><c:radarStyle val="{}"/><c:varyColors val="0"/>{sers}{axes}</c:radarChart>"#, if kind == "radarFilled" { "filled" } else { "marker" }),
             Group::Stock => format!("<c:stockChart>{sers}<c:hiLowLines/>{}{axes}</c:stockChart>", if kind == "stockOHLC" { r#"<c:upDownBars><c:gapWidth val="150"/><c:upBars/><c:downBars/></c:upDownBars>"# } else { "" }),
-            Group::Surface => format!(r#"<c:surfaceChart><c:wireframe val="0"/>{sers}<c:axId val="111111111"/><c:axId val="222222222"/><c:axId val="555555555"/></c:surfaceChart>"#),
+            Group::Surface => {
+                let tag = if chart.kind.starts_with("surface") { "surface3DChart" } else { "surfaceChart" };
+                format!(r#"<c:{tag}><c:wireframe val="{}"/>{sers}<c:axId val="111111111"/><c:axId val="222222222"/><c:axId val="555555555"/></c:{tag}>"#, bit(chart.kind.ends_with("Wire")))
+            }
         };
         out.push_str(&x);
     }
@@ -1111,7 +1117,23 @@ pub fn read(xml: &str, resolve: &dyn Fn(Node) -> Option<String>) -> Option<Chart
         "bubbleChart" => "bubble",
         "radarChart" if val_of(group, "radarStyle") == Some("filled") => "radarFilled",
         "radarChart" => "radar",
-        "surfaceChart" | "surface3DChart" => "heatmap",
+        "surfaceChart" | "surface3DChart" => {
+            let wire = child(group, "wireframe").is_some_and(|w| !matches!(attr(w, "val"), Some("0" | "false")));
+            let view = child(chart_node, "view3D");
+            let turn = |k: &str, d: f64| view.and_then(|v| val_f(v, k)).unwrap_or(d);
+            let (x, y) = (turn("rotX", 15.0), turn("rotY", 20.0));
+            match (group.tag_name().name() == "surface3DChart" && x < 90.0, wire) {
+                (true, _) => {
+                    if (x, y) != (20.0, 30.0) {
+                        chart.more.insert("view3d".into(), json!({ "rotX": x, "rotY": y }));
+                    }
+                    if wire { "surfaceWire" } else { "surface" }
+                }
+                (_, true) => "contourWire",
+                _ if view.is_some_and(|v| child(v, "perspective").is_none()) => "heatmap",
+                _ => "contour",
+            }
+        }
         _ => "column",
     }
     .into();

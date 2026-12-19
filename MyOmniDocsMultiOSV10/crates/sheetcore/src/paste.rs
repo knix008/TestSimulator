@@ -414,7 +414,7 @@ fn copy_one(wb: &mut Workbook, si: usize, to_sheet: usize, src: &Source, cells: 
         if contents {
             write_input(wb, to_sheet, dr, dc, &input)?;
         }
-        let now = wb.doc.sheets[to_sheet].get(dr, dc).map_or(0, |x| x.style);
+        let now = wb.doc.sheets[to_sheet].style_of(dr, dc);
         let style = match what {
             "all" | "formats" | "valuesStyles" if math.is_none() || what != "all" => cell.style,
             "noBorders" => {

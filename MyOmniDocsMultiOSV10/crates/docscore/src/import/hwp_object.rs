@@ -76,6 +76,10 @@ pub struct Part {
     pub art: crate::drawx::ArtX,
     pub parts: Vec<Part>,
     pub href: String,
+    /// A film: the piece of a web page that shows it, or its file.
+    pub film: Option<(String, String)>,
+    /// The same to be written: with the number of its file (0: none).
+    pub video: Option<(crate::drawx::VideoX, usize)>,
 }
 
 #[derive(Default, Clone)]
@@ -93,6 +97,28 @@ pub struct RawText {
     /// "", vertical, down.
     pub direction: &'static str,
     pub blocks: Vec<Block>,
+    /// Its number and that of the box its text goes on in (0: none).
+    pub flow: (u32, u32),
+}
+
+/// What the binary format has no place for, kept in a stream of our own beside its text, by the objects' numbers.
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct Own {
+    /// 4 along the outline, 5 into it.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub wrap: u8,
+    /// Text boxes whose text flows on (RawText::flow).
+    #[serde(skip_serializing_if = "is_alone")]
+    pub flow: (u32, u32),
+}
+pub const OWN_STREAM: &str = "/DocOptions/ObjectNotes";
+pub type Owned = std::collections::BTreeMap<String, Own>;
+fn is_zero(n: &u8) -> bool {
+    *n == 0
+}
+fn is_alone(n: &(u32, u32)) -> bool {
+    *n == (0, 0)
 }
 
 /// A file of the document: its bytes and name, or where the linked one is.
@@ -105,7 +131,7 @@ pub type Files<'a> = &'a mut dyn FnMut(&str) -> Option<File>;
 
 pub const LINES: [&str; 12] = ["none", "", "dash", "dot", "dashDot", "dashDotDot", "longDash", "circle", "double", "thinThick", "thickThin", "triple"];
 pub const HEADS: [&str; 7] = ["", "arrow", "spear", "concave", "diamond", "circle", "box"];
-pub const MODES: [&str; 16] = ["tile", "tileTop", "tileBottom", "tileLeft", "tileRight", "fit", "center", "top", "bottom", "left", "topLeft", "bottomLeft", "right", "topRight", "bottomRight", "none"];
+pub const MODES: [&str; 16] = ["tile", "tileTop", "tileBottom", "tileLeft", "tileRight", "fit", "center", "top", "bottom", "left", "topLeft", "bottomLeft", "right", "topRight", "bottomRight", "zoom"];
 pub const GRADIENTS: [&str; 5] = ["", "linear", "radial", "conical", "square"];
 
 /// A line's head by its number: an open one has a "-" before it.
@@ -146,6 +172,11 @@ pub fn shown(bytes: &[u8], name: &str) -> (String, String) {
         Some((made, as_name)) => (crate::util::data_url(&made, &as_name), crate::util::packed_url(bytes, name)),
         None => (crate::util::data_url(bytes, name), String::new()),
     }
+}
+
+/// The format of a list whose bullet is a picture.
+pub fn bullet(file: Option<&(Vec<u8>, String)>) -> String {
+    file.map(|(bytes, name)| shown(bytes, name).0).filter(|src| src.starts_with("data:image/")).map_or_else(|| "disc".into(), |src| format!("bullet:{src}"))
 }
 
 /// A grey box that stands for a picture that is not there, with its name.
@@ -303,7 +334,16 @@ fn inline(part: Part, (w, h): (f64, f64), files: Files, name: &str) -> Inline {
                     (image.src, obj.file) = (src, original);
                 }
                 Some(File::Link(at)) => (image.src, obj.link) = (missing(&at, size), at),
+                None if part.film.is_some() => image.src = super::hwp_video::picture(size),
                 None => (image.src, obj.missing) = (missing(name, size), true),
+            }
+            if let Some((code, file)) = &part.film {
+                obj.video = Some(match files(file) {
+                    _ if !code.is_empty() => super::hwp_video::on_web(code),
+                    Some(File::Data(bytes, name)) => super::hwp_video::held(&bytes, &name),
+                    Some(File::Link(at)) => crate::drawx::VideoX { name: at.rsplit(['/', '\\']).next().unwrap_or("").into(), src: at, ..Default::default() },
+                    None => Default::default(),
+                });
             }
             if part.pad.iter().any(|v| *v != 0) {
                 let [l, r, t, b] = part.pad.map(|v| pt(v as f64));
@@ -451,6 +491,7 @@ fn inline(part: Part, (w, h): (f64, f64), files: Files, name: &str) -> Inline {
                 obj.pad = vec![t, r, b, l];
                 obj.valign = ["", "middle", "bottom"][usize::from(text.valign.min(2))].into();
                 obj.direction = text.direction.into();
+                (shape.name, shape.next) = (crate::textflow::named(text.flow.0), crate::textflow::named(text.flow.1));
                 shape.text = crate::drawx::plain(&text.blocks);
                 shape.blocks = text.blocks;
                 if shape.blocks.is_empty() {

@@ -128,9 +128,6 @@ export const DARK_THEMES = [
   hand('dracula', '드라큘라', 'Dracula', true, {
     bg: '#21222c', surface: '#2b2d3a', surface2: '#343746', panel: '#262833', text: '#f8f8f2', muted: '#a4a8c8', border: '#44475a',
     accent: '#ff79c6', accentText: '#21222c', hover: '#3b3e51', gridAlt: '#2e3040', chart: '#383a4c', toolbar: '#2b2d3a', status: '#262833', shadow: 'rgba(0,0,0,0.45)' }),
-  hand('contrast', '고대비', 'High contrast', true, {
-    bg: '#000000', surface: '#0a0a0a', surface2: '#141414', panel: '#050505', text: '#ffffff', muted: '#d0d0d0', border: '#ffffff',
-    accent: '#ffd400', accentText: '#000000', hover: '#262626', gridAlt: '#0f0f0f', chart: '#161616', toolbar: '#0a0a0a', status: '#050505', shadow: 'rgba(255,255,255,0.15)' }),
   generated({ id: 'monokai', ko: '모노카이', en: 'Monokai', dark: true, hue: 60, sat: 10, accent: '#a6e22e' }),
   generated({ id: 'onedark', ko: '원 다크', en: 'One Dark', dark: true, hue: 220, sat: 22, accentHue: 207, accentSat: 80 }),
   generated({ id: 'gruvbox', ko: '그루브박스', en: 'Gruvbox', dark: true, hue: 35, sat: 18, accent: '#fabd2f' }),
@@ -146,11 +143,23 @@ export const DARK_THEMES = [
   generated({ id: 'ambernight', ko: '앰버 나이트', en: 'Amber Night', dark: true, hue: 30, sat: 20, accentHue: 38, accentSat: 95 }),
   generated({ id: 'tealnight', ko: '틸 나이트', en: 'Teal Night', dark: true, hue: 185, sat: 35, accentHue: 172, accentSat: 65 }),
   generated({ id: 'rosenight', ko: '로즈 나이트', en: 'Rose Night', dark: true, hue: 330, sat: 25, accentHue: 335, accentSat: 75 }),
+  generated({ id: 'mossnight', ko: '모스 나이트', en: 'Moss Night', dark: true, hue: 85, sat: 18, accentHue: 78, accentSat: 55 }),
 ];
 
-for (const theme of [...LIGHT_THEMES, ...DARK_THEMES]) theme.swatch = [theme.colors.bg, theme.colors.surface, theme.colors.accent];
+// ───────────────────────── high contrast: black and white, listed by themselves
 
-export const THEMES = [...LIGHT_THEMES, ...DARK_THEMES];
+export const CONTRAST_THEMES = [
+  hand('contrast', '고대비 어둡게', 'High contrast, dark', true, {
+    bg: '#000000', surface: '#0a0a0a', surface2: '#141414', panel: '#050505', text: '#ffffff', muted: '#d0d0d0', border: '#ffffff',
+    accent: '#ffd400', accentText: '#000000', hover: '#262626', gridAlt: '#0f0f0f', chart: '#161616', toolbar: '#0a0a0a', status: '#050505', shadow: 'rgba(255,255,255,0.15)' }),
+  hand('contrastlight', '고대비 밝게', 'High contrast, light', false, {
+    bg: '#ffffff', surface: '#ffffff', surface2: '#f2f2f2', panel: '#ffffff', text: '#000000', muted: '#262626', border: '#000000',
+    accent: '#0000c8', accentText: '#ffffff', hover: '#dcdcff', gridAlt: '#ececec', chart: '#ffffff', toolbar: '#ffffff', status: '#ffffff', shadow: 'rgba(0,0,0,0.35)' }),
+];
+
+for (const theme of [...LIGHT_THEMES, ...DARK_THEMES, ...CONTRAST_THEMES]) theme.swatch = [theme.colors.bg, theme.colors.surface, theme.colors.accent];
+
+export const THEMES = [...LIGHT_THEMES, ...DARK_THEMES, ...CONTRAST_THEMES];
 export const SYSTEM = 'system';
 export const CUSTOM = 'custom';
 export const THEME_IDS = [SYSTEM, ...THEMES.map((theme) => theme.id), CUSTOM];
@@ -187,6 +196,22 @@ export function resolveTheme(id, prefersDark = false, custom = null) {
   if (id === CUSTOM) return customTheme(custom);
   if (id === SYSTEM) return THEMES.find((theme) => theme.id === (prefersDark ? 'dark' : 'light'));
   return THEMES.find((theme) => theme.id === id) ?? THEMES[0];
+}
+
+const asks = (query) => Boolean(globalThis.matchMedia?.(query).matches);
+/** The system is set to a contrast theme, or asks pages for more contrast. */
+export const systemContrast = () => asks('(forced-colors: active)') || asks('(prefers-contrast: more)');
+
+/** The theme to draw with now: the one chosen, or the high-contrast one when the system asks for it. */
+export function themeNow(settings) {
+  const dark = asks('(prefers-color-scheme: dark)');
+  if (settings.followContrast && systemContrast()) return CONTRAST_THEMES[dark ? 0 : 1];
+  return resolveTheme(settings.theme, dark, settings.customTheme);
+}
+
+/** fn() whenever the system changes between light and dark or its contrast. */
+export function watchSystemLook(fn) {
+  for (const query of ['(prefers-color-scheme: dark)', '(forced-colors: active)', '(prefers-contrast: more)']) globalThis.matchMedia?.(query).addEventListener?.('change', fn);
 }
 
 /** Display name of a theme id in the given language. */

@@ -13,6 +13,7 @@ import { showMenu } from '../ui/menu.js';
 import { escapeHtml, pointerDrag } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
+import { pickedParas } from './animparas.js';
 
 const given = (arg) => (arg && typeof arg === 'object' && !(arg instanceof Element) && arg.values ? arg.values : null);
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -140,12 +141,15 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
     const e = ed();
     const ids = new Set(e.selection);
     if (!ids.size) return;
+    // Selected paragraphs of the text being typed get the effect, not the whole text.
+    const paras = kind === 'path' || kind === 'media' ? null : pickedParas(e);
+    if (e.editing) e.finishEditing();
     let at = nextOrder(e);
     let first = null;
     e.change('animation', () => {
       for (const el of e.slide.elements) {
         if (!ids.has(el.id)) continue;
-        const a = { ...fresh(kind, effect), ...more, order: at };
+        const a = { ...fresh(kind, effect), ...(paras ? { paras } : {}), ...more, order: at };
         // Several at once play together.
         if (first) a.trigger = 'with';
         at += 1;
@@ -400,7 +404,7 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
     const small = (act, glyph, label) => `<button type="button" class="icon-button" data-act="${act}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(glyph)}</button>`;
     return `<div class="anim-pane">${all.map(({ el, a }, k) => {
       const kind = kindOf(a); const s = steps.get(a) ?? { label: '', begin: 0, length: 0.5, total: 1 };
-      return `<div class="anim-pane-item ${kind}${now?.k === k ? ' active' : ''}" data-anim-row="${k}"><div class="anim-pane-head"><span class="anim-pane-num">${s.label}</span><button type="button" class="anim-pane-name" data-act="animPick:${k}" title="${escapeHtml(`${t(`slide.anim.${kind}`)}: ${ownName(a)}`)}"><span class="anim-kind ${kind}">${escapeHtml(t(`slide.anim.${kind}`))}</span><b>${escapeHtml(el.name || plainText(el.text).slice(0, 18) || t(`slide.type.${el.type}`, null, el.type))}</b><i>${escapeHtml(ownName(a))}</i></button>${small(`animUp:${k}`, 'chevronUp', t('slide.moveEarlier'))}${small(`animDown:${k}`, 'chevronDown', t('slide.moveLater'))}${small(`animDel:${k}`, 'trash', t('action.delete'))}</div>
+      return `<div class="anim-pane-item ${kind}${now?.k === k ? ' active' : ''}" data-anim-row="${k}"><div class="anim-pane-head"><span class="anim-pane-num">${s.label}</span><button type="button" class="anim-pane-name" data-act="animPick:${k}" title="${escapeHtml(`${t(`slide.anim.${kind}`)}: ${ownName(a)}`)}"><span class="anim-kind ${kind}">${escapeHtml(t(`slide.anim.${kind}`))}</span><b>${escapeHtml(el.name || plainText(el.text).slice(0, 18) || t(`slide.type.${el.type}`, null, el.type))}${a.paras ? ` ¶${a.paras[0] + 1}${a.paras[1] > a.paras[0] ? `–${a.paras[1] + 1}` : ''}` : ''}</b><i>${escapeHtml(ownName(a))}</i></button>${small(`animUp:${k}`, 'chevronUp', t('slide.moveEarlier'))}${small(`animDown:${k}`, 'chevronDown', t('slide.moveLater'))}${small(`animDel:${k}`, 'trash', t('action.delete'))}</div>
         <div class="anim-pane-time">${select(`paneTrigger:${k}`, a.trigger ?? 'click', [['click', t('slide.trigger.click')], ['with', t('slide.trigger.with')], ['after', t('slide.trigger.after')]])}${num(`paneDelay:${k}`, a.delay ?? 0, 0, 60, 0.1, 's')}${num(`paneDuration:${k}`, a.duration ?? 0.5, 0, 60, 0.1, 's')}</div>
         <div class="anim-line" title="${escapeHtml(t('slide.timelineHint'))}"><i class="anim-bar ${kind}" data-anim-bar="${k}" data-total="${s.total}" style="left:${(s.begin / s.total) * 100}%;width:${Math.max(3, (s.length / s.total) * 100)}%"><u data-anim-edge></u></i></div></div>`;
     }).join('')}</div>${actions([['animPreview', 'slPlay', t('slide.playAll')], ['animRemoveAll', 'trash', t(e.selection.length ? 'slide.removeAnimSelected' : 'slide.removeAnimAll')]])}`;
@@ -417,6 +421,11 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
     const repeat = a.until || String(a.repeat && a.repeat > 1 ? a.repeat : 1);
     const colour = kind === 'emphasis' && (fx?.color || fx?.id === 'colorPulse');
     const build = el.type === 'chart' ? [['', t('slide.build.all')], ...['series', 'category', 'seriesPoint', 'categoryPoint'].map((b) => [b, t(`slide.build.${b}`)])] : el.type === 'diagram' ? [['', t('slide.build.all')], ['node', t('slide.build.node')]] : null;
+    const paras = el.text?.paragraphs ?? [];
+    const paraList = paras.map((p, i) => [String(i), `${i + 1}. ${(p.runs ?? []).map((r) => r.text ?? '').join('').trim().slice(0, 28)}`]);
+    const ranged = texts && paras.length > 1 && !a.byParagraph;
+    const deepest = Math.max(0, ...paras.map((p) => p.level ?? 0));
+    const textModes = [['', t('slide.animText.all')], ['word', t('slide.animText.word')], ['letter', t('slide.animText.letter')], ...(a.paras ? [] : [['paragraph', t('slide.animText.paragraph')], ['pword', t('slide.animText.pword')], ['pletter', t('slide.animText.pletter')]])];
     return [
       section(KIND_ICONS[kind], t('slide.effectOptions'), [
         row(KIND_ICONS[kind], t('slide.effect'), kind === 'path' ? select('anPath', a.option || 'custom', [['custom', t('slide.path.custom')], ...list('path').map((p) => [p.id, effectName('path', p.id)])]) : select('anEffect', a.effect, list(kind).map((x) => [x.id, effectName(kind, x.id)]))),
@@ -429,7 +438,10 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
         kind === 'path' ? actions([['anPathReverse', 'refresh', t('slide.path.reverse')], ['anPathDraw', 'slDrawPath', t('slide.path.redraw')]]) : '',
         kind !== 'media' ? row('slSmooth', t('slide.accel'), num('anAccel', Math.round((a.accel ?? 0) * 100), 0, 100, 10, '%')) + row('slSmooth', t('slide.decel'), num('anDecel', Math.round((a.decel ?? 0) * 100), 0, 100, 10, '%')) : '',
         kind === 'path' || kind === 'emphasis' ? row('flipH', t('slide.autoReverse'), toggle('anReverse', Boolean(a.reverse))) : '',
-        texts ? row('textTool', t('slide.animText'), select('anText', textMode, [['', t('slide.animText.all')], ['word', t('slide.animText.word')], ['letter', t('slide.animText.letter')], ['paragraph', t('slide.animText.paragraph')], ['pword', t('slide.animText.pword')], ['pletter', t('slide.animText.pletter')]])) : '',
+        texts ? row('textTool', t('slide.animText'), select('anText', textMode, textModes)) : '',
+        ranged ? row('slAnimParas', t('slide.animFrom'), select('anFrom', a.paras ? String(a.paras[0]) : '', [['', t('slide.animFrom.all')], ...paraList])) : '',
+        ranged && a.paras ? row('slAnimParas', t('slide.animTo'), select('anTo', String(a.paras[1]), paraList.slice(a.paras[0]))) : '',
+        texts && a.byParagraph && deepest > 0 ? row('slAnimLevels', t('slide.animLevel'), select('anLevel', String(Math.min(a.byLevel ?? 0, deepest)), [['0', t('slide.animLevel.each')], ...Array.from({ length: deepest }, (_, i) => [String(i + 1), t('slide.animLevel.n', { n: i + 1 })])])) : '',
         texts && a.by ? row('hourglass', t('slide.partDelay'), num('anPartDelay', a.partDelay || 10, 0, 500, 5, '%')) : '',
         build ? row('chartIcon', t('slide.build'), select('anBuild', a.build ?? '', build)) : '',
         kind !== 'media' ? row('slAfter', t('slide.afterAnim'), select('anAfter', a.after ?? '', [['', t('slide.afterAnim.none')], ['dim', t('slide.afterAnim.dim')], ['hide', t('slide.afterAnim.hide')], ['hideClick', t('slide.afterAnim.hideClick')]])) : '',
@@ -554,7 +566,10 @@ export function animPart(app, { ed, has, hasSel, C, panelState }) {
       if (key === 'anReverse') { if (checked) a.reverse = true; else delete a.reverse; }
       if (key === 'anRewind') { if (checked) a.rewind = true; else delete a.rewind; }
       if (key === 'anRepeat') { delete a.until; delete a.repeat; if (/^\d/.test(value)) { if (n > 1) a.repeat = n; } else a.until = value; }
-      if (key === 'anText') { const by = value.startsWith('p') && value !== 'paragraph' ? value.slice(1) : value === 'paragraph' ? '' : value; a.byParagraph = value.startsWith('p'); if (by) { a.by = by; a.partDelay = a.partDelay || 10; } else { delete a.by; delete a.partDelay; } }
+      if (key === 'anText') { const by = value.startsWith('p') && value !== 'paragraph' ? value.slice(1) : value === 'paragraph' ? '' : value; a.byParagraph = value.startsWith('p'); if (!a.byParagraph) delete a.byLevel; if (by) { a.by = by; a.partDelay = a.partDelay || 10; } else { delete a.by; delete a.partDelay; } }
+      if (key === 'anFrom') { if (value === '') delete a.paras; else a.paras = [n, Math.max(n, a.paras?.[1] ?? n)]; }
+      if (key === 'anTo' && a.paras) a.paras = [a.paras[0], Math.max(a.paras[0], n)];
+      if (key === 'anLevel') { if (n > 0) a.byLevel = n; else delete a.byLevel; }
       if (key === 'anStarts') { const [id, mark] = value.split('|'); if (id) a.onClick = id; else delete a.onClick; if (mark) a.bookmark = mark; else delete a.bookmark; }
     });
     if (input?.tagName === 'SELECT' || input?.type === 'checkbox') app.renderPanels('right'); else later();

@@ -245,3 +245,137 @@ End Sub
 "#);
     assert_eq!(b.run(vec![]).unwrap(), "FrameLabelTrue 1 \n 0  0 \n 457");
 }
+
+/// A form with a control of every kind, pages and a frame.
+fn every_kind() -> Json {
+    let c = |id: u32, name: &str, kind: &str, parent: u32, props: Json| json!({ "id": id, "name": name, "kind": kind, "parent": parent, "props": props, "picture": null, "tabs": [] });
+    let mut list = vec![json!({ "id": 0, "name": "Ask", "kind": "UserForm", "parent": null, "props": { "caption": "물어보기", "width": 300.0, "height": 200.0, "backcolor": 0xC0FFC0, "startupposition": 2, "showmodal": false, "scrollbars": 2, "scrollheight": 400.0 }, "font": { "name": "Tahoma", "size": 10, "bold": true } })];
+    for (i, (name, kind, props)) in [
+        ("lbl", "Label", json!({ "caption": "이름:", "wordwrap": false, "textalign": 3 })),
+        ("txt", "TextBox", json!({ "value": "a\r\nb", "multiline": true, "maxlength": 20, "tag": "t", "controltiptext": "Tip", "imemode": 10, "enterfieldbehavior": 1, "scrollbars": 2 })),
+        ("cmd", "CommandButton", json!({ "caption": "OK", "default": true, "accelerator": "O", "takefocusonclick": false })),
+        ("lst", "ListBox", json!({ "columncount": 2, "columnwidths": "20 pt;40 pt", "multiselect": 1, "rowsource": "A1:B3" })),
+        ("cbo", "ComboBox", json!({ "style": 2, "listwidth": "90 pt", "boundcolumn": 2 })),
+        ("chk", "CheckBox", json!({ "caption": "Yes", "value": true, "alignment": 0 })),
+        ("opt", "OptionButton", json!({ "caption": "One", "value": false, "groupname": "g" })),
+        ("tgl", "ToggleButton", json!({ "caption": "T", "value": null, "triplestate": true })),
+        ("spn", "SpinButton", json!({ "min": 1, "max": 9, "value": 3 })),
+        ("bar", "ScrollBar", json!({ "max": 50, "value": 20, "largechange": 5, "orientation": 1 })),
+        ("img", "Image", json!({ "picturesizemode": 3, "borderstyle": 0 })),
+    ].into_iter().enumerate() {
+        let mut d = c(i as u32 + 1, name, kind, 0, props);
+        for (k, v) in [("left", 10.0), ("top", 12.0 * i as f64), ("width", 60.0), ("height", 18.0), ("tabindex", i as f64)] {
+            d["props"][k] = json!(v);
+        }
+        list.push(d);
+    }
+    list.push(c(20, "tabs", "TabStrip", 0, json!({ "width": 100.0, "height": 50.0, "value": 1 })));
+    list.last_mut().unwrap()["tabs"] = json!([["TabA", "A"], ["TabB", "비"]]);
+    list.push(c(21, "box", "Frame", 0, json!({ "caption": "Box", "width": 120.0, "height": 80.0 })));
+    list.push(c(22, "inBox", "TextBox", 21, json!({ "width": 50.0, "height": 18.0 })));
+    list.push(c(23, "pages", "MultiPage", 0, json!({ "width": 150.0, "height": 90.0, "value": 1, "taborientation": 1 })));
+    list.push(c(24, "PageA", "Page", 23, json!({ "caption": "First", "index": 0 })));
+    list.push(c(25, "PageB", "Page", 23, json!({ "caption": "둘째", "index": 1 })));
+    list.push(c(26, "onB", "Label", 25, json!({ "caption": "here", "width": 50.0, "height": 18.0 })));
+    list[11]["picture"] = json!("data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7");
+    json!(list)
+}
+fn b64(p: &vba::project::Project) -> String {
+    use base64::Engine;
+    base64::engine::general_purpose::STANDARD.encode(p.write().unwrap())
+}
+
+#[test]
+fn a_form_is_designed() {
+    let p = vba::project::Project::create("xl", &["ThisWorkbook".into()], 949);
+    let code = "Private Sub cmd_Click()\r\n    Unload Me\r\nEnd Sub";
+    let made = vbahost::api::call("vba.write", &json!({ "data": b64(&p), "modules": [{ "name": "Ask", "was": "", "kind": "form", "code": code, "design": every_kind() }] })).unwrap();
+    let read = vbahost::api::call("vba.read", &json!({ "data": made["data"] })).unwrap();
+    let form = &read["forms"]["Ask"];
+    assert!(form["error"].is_null(), "{form}");
+    // Everything that was set is there again.
+    let by = |list: &Json, name: &str| list.as_array().unwrap().iter().find(|c| c["name"] == name).cloned().unwrap_or_else(|| panic!("no {name}"));
+    let (want, have) = (every_kind(), &form["design"]);
+    assert_eq!(have.as_array().unwrap().len(), want.as_array().unwrap().len());
+    for w in want.as_array().unwrap() {
+        let h = by(have, w["name"].as_str().unwrap());
+        assert_eq!(h["kind"], w["kind"]);
+        let holder = |list: &Json, c: &Json| list.as_array().unwrap().iter().find(|x| x["id"] == c["parent"]).map(|x| x["name"].clone());
+        assert_eq!(holder(have, &h), holder(&want, w));
+        for (k, v) in w["props"].as_object().unwrap() {
+            let (a, b) = (&h["props"][k], v);
+            let same = match (a.as_f64(), b.as_f64()) { (Some(a), Some(b)) => (a - b).abs() < 0.06, _ => a == b };
+            // (What is the default needs no entry.)
+            assert!(same || (a.is_null() && (b == 0 || b.is_null())), "{} {k}: {a} for {b}", w["name"]);
+        }
+        assert_eq!(h["tabs"], w["tabs"], "{}", w["name"]);
+        assert_eq!(h["picture"].is_string(), w["picture"].is_string());
+    }
+    assert_eq!((have[0]["font"]["size"].as_f64(), have[0]["font"]["bold"].as_bool()), (Some(10.0), Some(true)));
+    let p = { use base64::Engine; vba::project::Project::read(&base64::engine::general_purpose::STANDARD.decode(made["data"].as_str().unwrap()).unwrap()).unwrap() };
+    let frame = vba::project::decode(p.designer("Ask", "\u{3}VBFrame").unwrap(), 949);
+    assert!(frame.contains("Begin {C62A69F0-16DC-11CE-9E98-00AA00574A4F} Ask \r\n") && frame.contains("\"물어보기\"") && frame.contains("ClientWidth     =   6000") && frame.contains("ShowModal       =   0"), "{frame}");
+
+    // One property changes: every other control's data stays byte for byte; a renamed form keeps all.
+    let mut again = have.clone();
+    again[1]["props"]["caption"] = json!("New");
+    again.as_array_mut().unwrap().retain(|c| !matches!(c["name"].as_str(), Some("box" | "inBox")));
+    let next = vbahost::api::call("vba.write", &json!({ "data": made["data"], "modules": [{ "name": "Ask2", "was": "Ask", "kind": "form", "code": code, "design": again }] })).unwrap();
+    let q = { use base64::Engine; vba::project::Project::read(&base64::engine::general_purpose::STANDARD.decode(next["data"].as_str().unwrap()).unwrap()).unwrap() };
+    let f = vbahost::forms::from_project(&q, "Ask2").unwrap();
+    let old = vbahost::forms::from_project(&p, "Ask").unwrap();
+    assert_eq!(f.controls[1].words("caption"), "New");
+    assert!(f.named("box").is_none() && f.named("inBox").is_none() && f.named("onB").is_some());
+    for c in &f.controls[2..] {
+        assert_eq!(c.raw.as_ref().unwrap().part, old.named(&c.name).unwrap().raw.as_ref().unwrap().part, "{}", c.name);
+    }
+    assert_eq!(q.designer("Ask2", "i21/f"), None);
+    assert!(q.designer("Ask", "f").is_none());
+    // A name twice, a control where none can lie.
+    let mut bad = have.clone();
+    bad[2]["name"] = json!("LBL");
+    assert!(vbahost::api::call("vba.formDraw", &json!({ "name": "Ask", "design": bad })).unwrap_err().contains("LBL"));
+    let kinds = vbahost::api::call("vba.formKinds", &json!({})).unwrap();
+    for (kind, k) in kinds.as_object().unwrap() {
+        for p in k["props"].as_array().unwrap() {
+            assert!(p["name"].as_str().unwrap().starts_with(char::is_uppercase), "{kind} {p}");
+        }
+    }
+}
+
+#[test]
+fn closing_can_be_refused() {
+    // Unload from code, then the user closing a form beside the document.
+    let form = "Private n\nPrivate Sub UserForm_QueryClose(Cancel As Integer, CloseMode As Integer)\nn = n + 1\nDebug.Print \"close\"; CloseMode; n\nIf n Mod 2 = 1 Then Cancel = 1\nEnd Sub\nPrivate Sub UserForm_Terminate()\nDebug.Print \"gone\"\nEnd Sub";
+    let mut b = Bench::new(form, "Sub Test()\nUserForm1.Show vbModeless\nUnload UserForm1\nDebug.Print UserForms.Count\nUnload UserForm1\nDebug.Print UserForms.Count\nUserForm1.Show vbModeless\nEnd Sub");
+    assert_eq!(b.run(vec![]).unwrap().lines().filter(|l| !l.is_empty()).collect::<Vec<_>>(), ["close 1  1 ", " 1 ", "close 1  2 ", "gone", " 0 "]);
+    for (shown, said) in [(true, "close 0  1"), (false, "close 0  2 \ngone")] {
+        b.machine.output.clear();
+        let id = b.host.visible()[0]["id"].as_u64().unwrap() as u32;
+        let events = b.host.happened(id, &json!({ "close": true }));
+        b.machine.start_events(&mut b.host, events).unwrap();
+        assert!(matches!(b.machine.run(&mut b.host, 10_000), Status::Done(_)));
+        assert_eq!((b.machine.output.replace("\r\n", "\n").replace("\n\n", "\n").trim(), b.host.any_shown()), (said, shown));
+    }
+}
+
+#[test]
+fn keys_and_deeds() {
+    let mut b = Bench::new("Private Sub TextBox1_KeyDown(ByVal KeyCode As MSForms.ReturnInteger, ByVal Shift As Integer)\nIf KeyCode = vbKeyA Then KeyCode = vbKeyB\nIf KeyCode = vbKeyDelete Then KeyCode = 0\nEnd Sub\nPrivate Sub cmdOK_Click()\nTextBox1.Copy\nUndoAction\nMe.Scroll fmScrollActionNoChange, fmScrollActionEnd\nDebug.Print ScrollTop\nUnload Me\nEnd Sub", r#"
+Sub Test()
+    Dim d As New MSForms.DataObject
+    d.SetText "clip": d.PutInClipboard
+    d.GetFromClipboard
+    Debug.Print d.GetText(1); d.GetFormat(1)
+    UserForm1.ScrollHeight = 500
+    UserForm1.Image = 1
+End Sub"#.replace("    UserForm1.Image = 1\n", "    Set UserForm1.Picture = LoadPicture(\"C:\\a.gif\")\n    UserForm1.Show\n    UserForm1.PrintForm\n").as_str());
+    let key = |code: u32, name: &str| json!({ "events": [{ "control": 1, "event": "keydown", "args": [code, 0, name] }] });
+    let out = b.run(vec![json!(true), json!("from"), json!({ "data": "R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7" }), key(65, "a"), key(46, "Delete"), json!({ "events": [{ "control": 3, "event": "click" }] }), json!(true)]).unwrap();
+    assert_eq!(out, "fromTrue\n 320");
+    assert_eq!(b.asked.iter().map(|a| a["kind"].as_str().unwrap()).collect::<Vec<_>>(), ["putText", "getText", "bytes", "form", "form", "form", "printForm"]);
+    assert_eq!(b.asked[0]["text"], "clip");
+    let codes: Vec<(i64, i64)> = b.seen[5][0]["deeds"].as_array().unwrap().iter().map(|d| (d["code"].as_i64().unwrap(), d["was"].as_f64().unwrap() as i64)).collect();
+    assert_eq!(codes, [(66, 65), (0, 46)]);
+    assert!(b.seen[3][0]["controls"][0]["picture"].as_str().unwrap().starts_with("data:image/gif"));
+}

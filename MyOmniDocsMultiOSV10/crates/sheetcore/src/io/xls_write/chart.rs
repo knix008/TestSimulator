@@ -2,7 +2,7 @@
 //!
 //! Written: column, bar, line, area (clustered, stacked, percent), combo charts with a secondary value axis, pie,
 //! exploded pie, doughnut, scatter, bubble, radar, filled radar, high-low-close and open-high-low-close stock charts
-//! and the heat map as a surface seen from above; titles, axis titles and scales, gridlines, legend, series colours,
+//! surfaces at an angle and from above (the heat map too); titles, axis titles and scales, gridlines, legend, series colours,
 //! markers, smoothing, data labels, trendlines and error bars. Series refer to the cells and carry cached values.
 //! The newer kinds (`has_form` is false) are written as a picture of the chart; when there is no picture, as the
 //! nearest kind the format has.
@@ -113,7 +113,7 @@ fn group_of(kind: &str, ser_type: Option<&str>) -> Group {
         "radar" => Group::Radar,
         "radarFilled" => Group::RadarArea,
         "stockHLC" | "stockOHLC" => Group::Stock,
-        "heatmap" => Group::Surface,
+        "heatmap" | "surface" | "surfaceWire" | "contour" | "contourWire" => Group::Surface,
         _ => Group::Bar,
     }
 }
@@ -295,7 +295,7 @@ pub(super) fn substream(chart: &Chart, cx: &mut ChartCx) -> Option<Vec<u8>> {
             if sec != side {
                 continue;
             }
-            chart_group(&mut out, k as u16, g, kind, stacked, percent);
+            chart_group(&mut out, k as u16, g, chart, stacked, percent);
             if k == 0 {
                 legend(&mut out, &chart.legend, &auto_text);
             }
@@ -503,8 +503,13 @@ fn axes(out: &mut Vec<u8>, chart: &Chart, kind: &str, side: bool, groups: &[(boo
     }
 }
 
+/// The eye distance of the heat map, a surface from above whose cells have one colour each.
+pub(crate) const HEATMAP_EYE: u16 = 31;
+
 /// A chart group up to its CrtLink (and its 3-D view): the legend, drop bars, lines and End follow.
-fn chart_group(out: &mut Vec<u8>, index: u16, g: Group, kind: &str, stacked: bool, percent: bool) {
+fn chart_group(out: &mut Vec<u8>, index: u16, g: Group, chart: &Chart, stacked: bool, percent: bool) {
+    let kind = chart.kind.as_str();
+    let view = crate::chartx::surface_view(chart);
     let vary = u16::from(matches!(g, Group::Pie | Group::Doughnut)); // colours vary by point
     words(out, 0x1014, &[0, 0, 0, 0, 0, 0, 0, 0, vary, index]);
     begin(out);
@@ -520,11 +525,13 @@ fn chart_group(out: &mut Vec<u8>, index: u16, g: Group, kind: &str, stacked: boo
         Group::Bubble => words(out, 0x101B, &[100, 1, 1]),
         Group::Radar => words(out, 0x103E, &[1, 0]),
         Group::RadarArea => words(out, 0x1040, &[1, 0]),
-        Group::Surface => words(out, 0x103F, &[1]),
+        Group::Surface => words(out, 0x103F, &[u16::from(!view.is_some_and(|v| v.wire))]),
     }
     words(out, 0x1022, &[0; 5]); // CrtLink
-    if g == Group::Surface {
-        words(out, 0x103A, &[0, 90, 30, 100, 100, 150, 0x0014]); // straight from above
+    if let Some(v) = view {
+        // From above the distance of the eye says nothing: there it tells the heat map from the contour.
+        let eye = if kind == "heatmap" { HEATMAP_EYE } else { 30 };
+        words(out, 0x103A, &[v.rot_y as u16, v.rot_x as u16, eye, 100, 100, 150, if v.above { 0x0014 } else { 0x0015 }]);
     }
 }
 

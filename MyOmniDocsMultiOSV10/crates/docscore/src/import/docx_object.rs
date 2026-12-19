@@ -229,8 +229,20 @@ pub(super) fn shape(ctx: &mut Ctx, wsp: Node, holder: Node, size: Option<(f32, f
             }
         }
     }
+    if let Some(linked) = child(wsp, "linkedTxbx") {
+        s.next = format!("\u{0}chain:{}:{}", attr(linked, "id").unwrap_or("0"), attr(linked, "seq").and_then(|v| v.parse::<u32>().ok()).unwrap_or(1).max(1));
+        s.blocks = vec![Block::para("p", "")];
+    } else if let Some(id) = child(wsp, "txbx").and_then(|t| attr(t, "id")) {
+        s.next = format!("\u{0}chain:{id}:0");
+    }
     if let Some(content) = child(wsp, "txbx").and_then(|t| child(t, "txbxContent")) {
         s.blocks = read_blocks(ctx, content);
+        if let Some(json) = own.and_then(|o| attr(o, "blocks")).and_then(|id| ctx.rels.get(id).cloned()).and_then(|path| ctx.zip.bytes(&path)) {
+            let zip = &mut ctx.zip;
+            if let Some(whole) = crate::objkeep::text_back(&json, &s.blocks, &mut |name| zip.bytes(&format!("word/media/{name}")).map(|b| util::data_url(&b, name))) {
+                s.blocks = whole;
+            }
+        }
         s.text = crate::drawx::plain(&s.blocks);
         if s.text.trim().is_empty() && s.blocks.len() == 1 && matches!(&s.blocks[0], Block::Paragraph(p) if p.inlines.is_empty()) {
             s.blocks.clear();

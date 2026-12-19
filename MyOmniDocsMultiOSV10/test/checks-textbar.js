@@ -1,4 +1,5 @@
-// The context menu of selected text: its text commands are a strip of icons on top, in two rows at most
+// The context menus: what applies to the thing selected (text, a picture, a cell, a shape, a chart, a
+// page …) as strips of icons, nothing that cannot be used, each command once
 // (loaded by test/checks.js, which passes its helpers). Each check: [group, command id, what it shows, fn, opts?].
 export default function checks(h) {
   const { app, expect, until, settle, setDoc, selectText, closeOffice, textPdf, WEB } = h;
@@ -23,52 +24,71 @@ export default function checks(h) {
     getSelection().setBaseAndExtent(node, at, node, at + word.length);
     return node.parentElement;
   }
-  /** One strip, first in the menu; at most two rows; every button in its row and column, named, and not below again. */
-  function measure(box, rows) {
+  /** Strips of one width, first in the menu; every button in its column, named, usable, there once; the name below. */
+  function measure(box) {
     const strips = [...box.querySelectorAll('.menu-tools')];
-    expect(strips.length === 1 && box.firstElementChild === strips[0], () => `${strips.length} strips; selected: “${getSelection()}”; the menu: ${[...box.querySelectorAll('.menu-label')].slice(0, 5).map((x) => x.textContent)}`);
-    const buttons = [...strips[0].children];
-    const rects = buttons.map((b) => b.getBoundingClientRect());
-    const tops = new Set(rects.map((r) => Math.round(r.top)));
+    expect(strips.length && box.firstElementChild === strips[0], () => `${strips.length} strips; selected: “${getSelection()}”; the menu: ${[...box.querySelectorAll('.menu-label')].slice(0, 5).map((x) => x.textContent)}`);
     const columns = Number(strips[0].dataset.columns);
-    expect(tops.size === rows && columns <= 10, () => `${tops.size} rows, ${columns} columns`);
-    rects.forEach((r, i) => {
-      expect(Math.abs(r.width - rects[0].width) < 0.5 && Math.abs(r.height - rects[0].height) < 0.5, () => `button ${i} is ${r.width}×${r.height}`);
-      expect(Math.abs(r.left - rects[i % columns].left) < 0.5, () => `button ${i} is out of its column`);
-      expect(r.right <= innerWidth && r.bottom <= innerHeight, () => `button ${i} is cut off`);
-    });
+    expect(columns <= 10 && strips.every((s) => Number(s.dataset.columns) === columns), () => `${strips.map((s) => s.dataset.columns)} columns`);
+    const lefts = [];
+    for (const strip of strips) {
+      [...strip.children].forEach((b, i) => {
+        const q = b.getBoundingClientRect();
+        lefts[i % columns] ??= q.left;
+        expect(Math.abs(q.width - 30) < 0.5 && Math.abs(q.height - 30) < 0.5, () => `${b.textContent} is ${q.width}×${q.height}`);
+        expect(Math.abs(q.left - lefts[i % columns]) < 0.5, () => `${b.textContent} is out of its column`);
+        expect(q.right <= innerWidth && q.bottom <= innerHeight, () => `${b.textContent} is cut off`);
+      });
+    }
+    const buttons = strips.flatMap((s) => [...s.children]);
     expect(buttons.every((b) => b.querySelector('svg') && b.getAttribute('aria-label') && (b.title || b.dataset.tip)), 'a button without a picture or a name');
-    const label = (b) => b.querySelector('.menu-label').textContent;
-    const names = buttons.map(label);
-    const below = [...box.querySelectorAll('.menu-item:not(.menu-tool)')].map(label);
-    expect(!names.some((n) => below.includes(n)), () => `twice: ${names.filter((n) => below.includes(n))}`);
+    const off = [...box.querySelectorAll('.menu-item:disabled')].map((b) => b.textContent.trim());
+    expect(!off.length, () => `cannot be used: ${off}`);
+    const names = [...box.querySelectorAll('.menu-item')].map((b) => b.querySelector('.menu-label').textContent);
+    expect(new Set(names).size === names.length, () => `twice: ${names.filter((n, i) => names.indexOf(n) !== i)}`);
     expect(box.getBoundingClientRect().width < 420, () => `the menu is ${box.getBoundingClientRect().width} px wide`);
-    return (id) => buttons[names.indexOf(translate(app().commands[id].label))] ?? null;
+    buttons.at(-1).focus();
+    expect(box.querySelector('.menu-caption span').textContent === buttons.at(-1).querySelector('.menu-label').textContent, 'the name of the button is not shown');
+    const of = (id) => buttons.find((b) => b.querySelector('.menu-label').textContent === translate(app().commands[id].label)) ?? null;
+    of.all = (has, not) => {
+      const no = has.filter((id) => !of(id)); const yes = not.filter(of);
+      expect(!no.length && !yes.length, () => `missing: ${no}; should not be there: ${yes}; there: ${names}`);
+    };
+    return of;
+  }
+  /** Right click on an element (or a point of it). */
+  async function press(el, dx, dy) {
+    const q = el.getBoundingClientRect();
+    const at = { bubbles: true, cancelable: true, clientX: q.left + (dx ?? q.width / 2), clientY: q.top + (dy ?? q.height / 2), button: 2 };
+    const to = document.elementFromPoint(at.clientX, at.clientY) ?? el;
+    for (const type of ['pointerdown', 'mousedown', 'pointerup', 'mouseup']) to.dispatchEvent(new (type[0] === 'p' ? PointerEvent : MouseEvent)(type, { ...at, pointerId: 1 }));
+    (document.elementFromPoint(at.clientX, at.clientY) ?? el).dispatchEvent(new MouseEvent('contextmenu', at));
+    const box = await until(menu, 4000, 'the context menu');
+    await settle();
+    return box;
   }
   let translate = null;
   const ready = async () => { translate ??= (await h.mod('/src/i18n.js')).t; };
 
   return [
-    ['format', 'bold', 'selected text: the context menu has its commands in two rows of icons, and they work', async () => {
+    ['format', 'bold', 'selected text: the context menu has its commands in rows of icons, and they work', async () => {
       await ready();
       const v = await setDoc('<p>One chosen word here</p>');
       const p = v.body.querySelector('p');
       selectText(p, 'chosen');
-      let button = measure(await open(p), 2);
+      let button = measure(await open(p));
       expect(button('bold').getAttribute('aria-checked') === 'false', 'bold is shown as on');
       button('bold').click();
       await until(() => /700|bold/.test(getComputedStyle(pick(v.body, 'chosen')).fontWeight), 3000, 'the word bold');
       const el = pick(v.body, 'chosen');
-      button = measure(await open(el), 2);
+      button = measure(await open(el));
       expect(button('bold').getAttribute('aria-checked') === 'true', 'bold is not shown as on');
       // The keys go along the rows and from row to row.
-      const press = (key) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true }));
-      button('cut').focus(); press('ArrowRight');
+      const key = (k) => document.activeElement.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+      button('cut').focus(); key('ArrowRight');
       expect(document.activeElement === button('copy'), () => `→ went to ${document.activeElement.textContent}`);
-      press('ArrowDown');
+      key('ArrowDown');
       expect(document.activeElement === button('italic'), () => `↓ went to ${document.activeElement.textContent}`);
-      press('ArrowDown');
-      expect(!document.activeElement.matches('.menu-tool'), 'the second ↓ stays in the strip');
       // A colour: its menu opens at the pointer, and the colour goes on the word.
       button('textColor').click();
       const swatch = await until(() => [...document.querySelectorAll('.popup-menu .menu-item:has(.menu-swatch)')][3], 3000, 'the colours');
@@ -78,18 +98,17 @@ export default function checks(h) {
       const rgb = getComputedStyle(pick(v.body, 'chosen')).color.match(/\d+/g).map((n) => Number(n).toString(16).padStart(2, '0')).join('');
       expect(`#${rgb}` === color, () => `#${rgb}, not ${color}`);
     }, WEB],
-    ['format', 'alignCenter', 'a caret without selected text keeps the menu of names; in a table cell the strip works too', async () => {
+    ['format', 'alignCenter', 'a caret has what can be done there (nothing to cut or copy); selected words of a cell have the text and the table', async () => {
       await ready();
       const v = await setDoc('<p>Plain text</p><table class="grid" data-borders="grid"><tr><td>cell words</td><td>b</td></tr></table>');
       const p = v.body.querySelector('p');
       h.caretAt(p, 2);
-      const r = p.getBoundingClientRect();
-      p.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 5, clientY: r.top + 5, button: 2 }));
-      const plain = await until(menu, 4000, 'the menu');
-      expect(!plain.querySelector('.menu-tools'), 'a strip without selected text');
+      const plain = measure(await press(p, 5, 5));
+      plain.all(['paste', 'pasteText', 'alignCenter', 'link'], ['cut', 'copy', 'bold', 'rowAbove', 'cellTop']);
       await esc();
       const td = pick(v.body, 'words');
-      const button = measure(await open(td), 2);
+      const button = measure(await open(td));
+      button.all(['cut', 'bold', 'rowAbove', 'deleteCol', 'cellMiddle'], []);
       button('alignCenter').click();
       await until(() => [...v.body.querySelectorAll('td, td p')].some((x) => x.textContent.includes('words') && getComputedStyle(x).textAlign === 'center'), 3000, 'the cell centred');
     }, WEB],
@@ -103,7 +122,7 @@ export default function checks(h) {
       const id = e.insert({ type: 'shape', shape: 'rect', x: 100, y: 100, w: 240, h: 100, text: { paragraphs: [{ runs: [{ text: 'Alpha Beta', size: 18 }] }], vAlign: 'middle', wrap: true } }).id;
       await settle();
       e.startEditing(id);
-      const button = measure(await open(pick(e.editing.box, 'Beta')), 2);
+      const button = measure(await open(pick(e.editing.box, 'Beta')));
       button('sl.bold').click();
       await settle();
       e.finishEditing?.();
@@ -121,7 +140,7 @@ export default function checks(h) {
       const id = l.insert({ type: 'shape', shape: 'rect', x: 150, y: 60, w: 160, h: 60, text: { paragraphs: [{ runs: [{ text: 'Alpha Beta', size: 11 }] }], vAlign: 'middle', wrap: true } }).id;
       l.startEditing(id);
       await settle();
-      const button = measure(await open(pick(l.editing.box, 'Beta')), 2);
+      const button = measure(await open(pick(l.editing.box, 'Beta')));
       button('sh.italic').click();
       await settle();
       l.finishEditing();
@@ -140,11 +159,72 @@ export default function checks(h) {
       await h.sleep(300);
       const word = await until(() => [...e.pagesEl.querySelectorAll('span')].find((x) => x.textContent.includes('Alpha')), 8000, 'the text of the page');
       await settle();
-      const button = measure(await open(pick(word, 'Alpha')), 1);
+      const button = measure(await open(pick(word, 'Alpha')));
       button('pdf.tool.highlight').click();
       const marks = () => e.annots.get(0) ?? [];
       await until(() => marks().length === 1, 5000, () => `${marks().length} marks`);
       expect(e.tool === 'select', () => `the tool is ${e.tool}`);
+      await closeOffice('pdf');
+    }, WEB],
+    ['insert', 'picture', 'a picture: its own commands, none of the text or of a table', async () => {
+      await ready();
+      const px = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+      const v = await setDoc(`<p>Before <img src="${px}" style="width:120px;height:80px" alt=""> after</p>`);
+      const button = measure(await press(v.body.querySelector('img')));
+      button.all(['cut', 'copy', 'objectProps', 'objectFront', 'rotateRight', 'caption'], ['bold', 'alignJustify', 'rowAbove', 'lineSpacing']);
+      await esc();
+    }, WEB],
+    ['slide', 'sl.delete', 'a shape, a picture, a table and the bare slide each have their own commands', async () => {
+      await ready();
+      await closeOffice('slide');
+      await app().newOffice('slide');
+      const e = await until(() => app().activeEditor('slide'), 5000, 'the presentation');
+      await until(() => e.canvas.querySelector('.sp-slide'), 4000, 'the slide drawn');
+      await settle();
+      const shape = e.insert({ type: 'shape', shape: 'rect', x: 60, y: 60, w: 200, h: 90, text: { paragraphs: [{ runs: [{ text: 'Alpha', size: 18 }] }], vAlign: 'middle', wrap: true } }).id;
+      await settle();
+      const at = (id) => e.canvas.querySelector(`[data-id="${id}"]`);
+      let button = measure(await press(at(shape)));
+      button.all(['copy', 'sl.delete', 'sl.editText', 'sl.bringFront', 'sl.link'], ['sl.newSlide', 'sl.cropPicture', 'sl.rowAbove', 'sl.ungroup']);
+      await esc();
+      const stage = e.canvas.querySelector('.sp-slide').getBoundingClientRect();
+      e.select?.([]);
+      button = measure(await press(e.canvas.querySelector('.sp-slide'), stage.width - 6, stage.height - 6));
+      button.all(['sl.newSlide', 'sl.background', 'sl.transition'], ['cut', 'sl.delete', 'sl.bringFront']);
+      await esc();
+      await closeOffice('slide');
+    }, WEB],
+    ['sheet', 'sh.formatCells', 'cells, whole rows and a sheet tab each have their own commands', async () => {
+      await ready();
+      await closeOffice('sheet');
+      await app().newOffice('sheet');
+      const s = await until(() => app().activeEditor('sheet'), 5000, 'the workbook');
+      s.select(1, 1);
+      await settle();
+      const cell = () => { const c = s.cellRect(1, 1); return [c.x + 8, c.y + 6]; };
+      let button = measure(await press(s.scroller, ...cell()));
+      button.all(['cut', 'copy', 'paste', 'sh.insertCells', 'sh.deleteRows', 'sh.sortAsc', 'sh.formatCells'], ['sh.autoFitRows', 'sh.tabColor', 'sh.editChart', 'sh.pivotRefresh']);
+      await esc();
+      const tab = document.querySelector('[data-sheet-tab], .sheet-tab');
+      button = measure(await press(tab));
+      button.all(['sh.insertSheet', 'sh.renameSheet', 'sh.tabColor'], ['cut', 'sh.formatCells', 'sh.deleteSheet', 'sh.unhideSheet']);
+      await esc();
+      await closeOffice('sheet');
+    }, WEB],
+    ['pdf', 'pdf.properties', 'a page without a selection: nothing to copy; a thumbnail: the commands of pages', async () => {
+      await ready();
+      await closeOffice('pdf');
+      await app().openOfficeBytes('check.pdf', textPdf(['Alpha page one', 'Beta page two']));
+      const e = await until(() => app().activeEditor('pdf'), 5000, 'the PDF editor');
+      const page = await until(() => e.pagesEl?.querySelector('.pdf-img[src]'), 8000, 'the first page drawn');
+      getSelection().removeAllRanges();
+      let button = measure(await press(page.parentElement, 200, 260));
+      button.all(['selectAll', 'pdf.tool.note', 'pdf.rotateRight', 'pdf.deletePage'], ['copy', 'cut', 'pdf.replaceImage']);
+      await esc();
+      const thumb = await until(() => document.querySelector('[data-thumb]'), 5000, 'the thumbnails');
+      button = measure(await press(thumb));
+      button.all(['pdf.insertBlank', 'pdf.deletePage', 'pdf.extract'], ['pdf.tool.note', 'copy']);
+      await esc();
       await closeOffice('pdf');
     }, WEB],
   ];

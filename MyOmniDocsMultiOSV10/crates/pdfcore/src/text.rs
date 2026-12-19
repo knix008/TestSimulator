@@ -308,9 +308,44 @@ fn is_word(c: char) -> bool {
     c.is_alphanumeric() || c == '_'
 }
 
+/// The places of `re` in a page, like [`search_page`]: `^` and `$` are the ends of a line.
+pub fn search_pattern(items: &[Item], re: &regex_lite::Regex) -> Vec<(Vec<[f64; 4]>, String)> {
+    let (s, map) = page_string(items);
+    let raw: Vec<char> = s.chars().collect();
+    // Letters are counted along with the matches, which come in order.
+    let (mut byte, mut at) = (0, 0);
+    let mut to_char = |b: usize| {
+        at += s[byte..b].chars().count();
+        byte = b;
+        at
+    };
+    re.find_iter(&s)
+        .filter(|m| !m.as_str().trim().is_empty())
+        .map(|m| {
+            let (from, to) = (to_char(m.start()), to_char(m.end()));
+            place(items, &raw, &map, from, to)
+        })
+        .collect()
+}
+
+/// One rectangle for each item touched by the letters `from..to`, and the words round them.
+fn place(items: &[Item], raw: &[char], map: &[Option<(usize, usize)>], from: usize, to: usize) -> (Vec<[f64; 4]>, String) {
+    let mut rects: Vec<(usize, [f64; 4])> = Vec::new();
+    for &(ii, ci) in map[from..to].iter().flatten() {
+        let r = items[ii].chars[ci].rect;
+        match rects.last_mut() {
+            Some((last, acc)) if *last == ii => *acc = union([*acc, r].into_iter()),
+            _ => rects.push((ii, r)),
+        }
+    }
+    let snippet: String = raw[from.saturating_sub(30)..(to + 30).min(raw.len())].iter().map(|&c| if c == '\n' { ' ' } else { c }).collect();
+    (rects.into_iter().map(|(_, r)| r.map(r2)).collect(), snippet.trim().to_string())
+}
+
 /// Find `query` in a page; returns (rects, snippet) per match.
 pub fn search_page(items: &[Item], query: &str, match_case: bool, whole_word: bool) -> Vec<(Vec<[f64; 4]>, String)> {
     let (s, map) = page_string(items);
+    let raw: Vec<char> = s.chars().collect();
     let hay: Vec<char> = s.chars().map(|c| if c.is_whitespace() { ' ' } else { fold(c, match_case) }).collect();
     let needle: Vec<char> = query
         .split_whitespace()
@@ -330,20 +365,7 @@ pub fn search_page(items: &[Item], query: &str, match_case: bool, whole_word: bo
                 || ((i == 0 || !is_word(hay[i - 1]))
                     && (i + needle.len() == hay.len() || !is_word(hay[i + needle.len()])));
             if ok {
-                // One rect per item touched.
-                let mut rects: Vec<(usize, [f64; 4])> = Vec::new();
-                for &(ii, ci) in map[i..i + needle.len()].iter().flatten() {
-                    let r = items[ii].chars[ci].rect;
-                    match rects.last_mut() {
-                        Some((last, acc)) if *last == ii => *acc = union([*acc, r].into_iter()),
-                        _ => rects.push((ii, r)),
-                    }
-                }
-                let raw: Vec<char> = s.chars().collect();
-                let from = i.saturating_sub(30);
-                let to = (i + needle.len() + 30).min(raw.len());
-                let snippet: String = raw[from..to].iter().map(|&c| if c == '\n' { ' ' } else { c }).collect();
-                out.push((rects.into_iter().map(|(_, r)| r.map(r2)).collect(), snippet.trim().to_string()));
+                out.push(place(items, &raw, &map, i, i + needle.len()));
                 i += needle.len();
                 continue;
             }

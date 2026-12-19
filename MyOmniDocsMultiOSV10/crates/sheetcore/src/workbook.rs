@@ -30,6 +30,8 @@ pub struct Workbook {
     pub tables_off: bool,
     /// Calculation is manual and something changed since the last one.
     pub stale: bool,
+    /// The file it came from or was saved to last: folder (with its separator) and name.
+    pub file: Option<(String, String)>,
 }
 
 /// Fixed "now" where no clock is available (2026-01-01 00:00).
@@ -75,6 +77,7 @@ impl Workbook {
             pending: Vec::new(),
             tables_off: false,
             stale: false,
+            file: None,
         }
     }
 
@@ -151,7 +154,7 @@ impl Workbook {
             cell.formula = formula.clone();
         }
         if let Some(fmt) = implied_fmt {
-            let base = self.doc.sheets[sheet].get(r, c).map(|x| x.style).unwrap_or(0);
+            let base = self.doc.sheets[sheet].style_of(r, c);
             let mut st = self.styles.get(base).clone();
             st.num_fmt = Some(fmt);
             let i = self.styles.add(st);
@@ -196,7 +199,7 @@ impl Workbook {
 
     /// Recalculates what depends on `changed` cells.
     pub fn recalc(&mut self, changed: &[Key]) {
-        let _book = crate::udf::enter(self.id);
+        let _book = crate::udf::enter(self.id, &self.file);
         let mode = crate::misc::calc(&self.doc).mode;
         if mode == "manual" {
             self.recalc_typed(changed);
@@ -215,7 +218,7 @@ impl Workbook {
     /// The formulas among these cells get a value, what depends on them waits: macros that turned
     /// automatic calculation off read what they have just written.
     pub fn recalc_new(&mut self, changed: &[Key]) {
-        let _book = crate::udf::enter(self.id);
+        let _book = crate::udf::enter(self.id, &self.file);
         let stale = self.stale;
         self.recalc_typed(changed);
         self.stale = stale;
@@ -286,7 +289,7 @@ impl Workbook {
     }
 
     pub fn recalc_all(&mut self) {
-        let _book = crate::udf::enter(self.id);
+        let _book = crate::udf::enter(self.id, &self.file);
         crate::tables::rebind(self);
         self.stale = false;
         self.refresh_filters();
@@ -337,7 +340,7 @@ impl Workbook {
 
     /// Evaluates a formula (with or without "=") on a sheet without storing it: (value, display).
     pub fn evaluate(&self, sheet: usize, text: &str) -> (Value, String) {
-        let _book = crate::udf::enter(self.id);
+        let _book = crate::udf::enter(self.id, &self.file);
         let body = text.trim().strip_prefix('=').unwrap_or(text.trim());
         match formula::parse(body) {
             Ok(e) => {

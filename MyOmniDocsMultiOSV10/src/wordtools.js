@@ -29,6 +29,7 @@ import { masterTools } from './mastertools.js';
 import { speak, blocksFrom } from './editor/readaloud.js';
 import { setSpec, specOf, styleList, cssOf, withBase } from './editor/styles.js';
 import { applyStyleTo } from './wordformat.js';
+import { drawnChain, flowBoxes } from './editor/boxflow.js';
 
 const lang = () => getLanguage();
 const stem = (name) => String(name ?? '').replace(/\.[^.]+$/, '');
@@ -527,7 +528,7 @@ export function wordTools(ctx) {
     // The next save writes the file again (with or without the password).
     d.savedSerial = -1;
     ctx.renderAll();
-    ctx.notify('success', d.password ? t(['docx', 'odocx'].includes(d.format) ? 'encrypt.set' : 'encrypt.setOther') : t('encrypt.removed'));
+    ctx.notify('success', d.password ? t(['docx', 'dotx', 'odocx', 'odt', 'odm'].includes(d.format) ? 'encrypt.set' : 'encrypt.setOther') : t('encrypt.removed'));
     return true;
   }
 
@@ -931,6 +932,8 @@ export function wordTools(ctx) {
   function flowChains(v = view()) {
     let changed = false;
     for (const chain of chains(v)) {
+      // (Boxes whose text has looks of its own: editor/boxflow.js.)
+      if (drawnChain(chain)) { changed = flowBoxes(v.flow) || changed; continue; }
       const text = chain.map((b) => b.textContent).join(' ').replace(/\s+/g, ' ').trim();
       const words = text ? text.split(' ') : [];
       let at = 0;

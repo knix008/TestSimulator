@@ -21,6 +21,7 @@ pub mod misc;
 pub mod model;
 pub mod numfmt;
 pub mod outline;
+mod packed;
 pub mod pagefiles;
 pub mod pagesetup;
 pub mod paste;

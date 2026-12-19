@@ -94,8 +94,10 @@ export async function replaceContent(doc, name, data) {
     return;
   }
   if (type === 'pdf') {
-    await e.reopen(data);
-    e.dirty = true;
+    await e.inTurn(async () => {
+      const pdf = await e.step('restore', () => core('pdf.replace', { id: e.doc.id, data }));
+      if (pdf) e.afterChange(pdf, null);
+    });
   }
 }
 

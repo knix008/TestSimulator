@@ -176,7 +176,7 @@ fn group_of(f: &Node) -> Option<(Group, u16)> {
             0x101B => (if n.word(4) & 1 != 0 { Group::Bubble } else { Group::Scatter }, 0),
             0x103E => (Group::Radar, 0),
             0x1040 => (Group::RadarArea, 0),
-            0x103F => (Group::Surface, 0),
+            0x103F => (Group::Surface, n.word(0)),
             _ => return None,
         })
     })
@@ -452,6 +452,10 @@ pub(super) fn read(recs: &[Rec], cx: &ChartCx) -> Option<Chart> {
     let preset = first.get(0x1006).and_then(marker_of);
     let marked = |s: &Node| s.all(0x1006).filter(|d| d.word(0) == 0xFFFF).find_map(marker_of).or_else(|| preset.clone()).is_none_or(|m| m.0);
     let all_marked = own.iter().all(|(_, s)| marked(s));
+    let eye = first.get(0x103A);
+    let turn = |at: usize, d: i32| eye.map_or(d, |v| i32::from(v.word(at) as i16));
+    let (surface, view3d) = crate::chartx::surface_kind(false, flags & 1 == 0, turn(2, 15), turn(0, 20));
+    let heat = surface == "contour" && eye.is_some_and(|v| v.word(4) == crate::io::xls_write::chart::HEATMAP_EYE);
     let kind = match group {
         _ if combo => "combo",
         Group::Bar => match (flags & 1 != 0, flags & 4 != 0, flags & 2 != 0) {
@@ -478,7 +482,8 @@ pub(super) fn read(recs: &[Rec], cx: &ChartCx) -> Option<Chart> {
         Group::Bubble => "bubble",
         Group::Radar => "radar",
         Group::RadarArea => "radarFilled",
-        Group::Surface => "heatmap",
+        Group::Surface if heat => "heatmap",
+        Group::Surface => surface,
     };
     let percent = kind.ends_with("Percent");
     let pie = matches!(group, Group::Pie | Group::Doughnut);
@@ -541,6 +546,9 @@ pub(super) fn read(recs: &[Rec], cx: &ChartCx) -> Option<Chart> {
     let plain = colors.iter().enumerate().all(|(i, c)| c.eq_ignore_ascii_case(&usual(i)));
 
     let mut extra = Map::new();
+    if let Some(v) = view3d.filter(|_| group == Group::Surface) {
+        extra.insert("view3d".into(), v);
+    }
     if options.iter().any(|o| !o.is_empty()) {
         extra.insert("seriesOptions".into(), Json::Array(options.into_iter().map(Json::Object).collect()));
     }

@@ -3,11 +3,10 @@
 
 use super::super::hwp_object::{self, head, File, Kind, Part, RawLine, RawObject, RawText, GRADIENTS, LINES};
 use super::super::hwp_table::{RawCaption, RawPlace};
-use super::super::hwpdoc::ParaOut;
+use super::super::hwpdoc::{self, ParaOut};
 use super::{bin_item, color, num, on, sub_list, Ctx};
 use crate::drawx::{r2, ArtX, CastX, FillX, FormX, LineX};
 use crate::util::{self, attr, child, children, descendant, Node};
-use serde_json::{Map, Value};
 
 /// The elements read here.
 pub const NAMES: &[&str] = &[
@@ -135,13 +134,9 @@ fn part(ctx: &mut Ctx, n: Node) -> Part {
     if let Some(f) = child(n, "flip") {
         p.flip = (on(f, "horizontal"), on(f, "vertical"));
     }
-    // (A size below nothing: the object is seen in a mirror.)
-    if p.cur.0 < 0.0 {
-        (p.cur.0, p.flip.0) = (-p.cur.0, !p.flip.0);
-    }
-    if p.cur.1 < 0.0 {
-        (p.cur.1, p.flip.1) = (-p.cur.1, !p.flip.1);
-    }
+    // (A size below nothing tells how it was dragged, not how it is seen: only
+    // "flip" mirrors it, and inside a group its matrices.)
+    p.cur = (p.cur.0.abs(), p.cur.1.abs());
     if let Some(r) = child(n, "rotationInfo") {
         p.angle = num(r, "angle");
     }
@@ -179,6 +174,7 @@ fn part(ctx: &mut Ctx, n: Node) -> Part {
                 _ => "",
             },
             blocks: sub_list(ctx, draw),
+            flow: list.map(|l| (num(l, "id"), num(l, "linkListNextIDRef"), num::<u32>(l, "linkListIDRef"))).filter(|(_, next, of)| *next > 0 || *of > 0).map_or((0, 0), |(id, next, _)| (id, next)),
         });
     }
     let at = |name: &str| child(n, name).map(point);
@@ -247,7 +243,7 @@ fn part(ctx: &mut Ctx, n: Node) -> Part {
             (eq.size, eq.color, eq.base) = (r2(num::<f64>(n, "baseUnit") / 100.0), color(attr(n, "textColor")), num(n, "baseLine"));
             (eq.font, eq.version, eq.line) = (attr(n, "font").unwrap_or("").into(), attr(n, "version").unwrap_or("").into(), attr(n, "lineMode") == Some("LINE"));
         }
-        "btn" | "checkBtn" | "radioBtn" | "comboBox" | "edit" | "listBox" | "scrollBar" => (p.kind, p.form) = (Kind::Form, form(n)),
+        "btn" | "checkBtn" | "radioBtn" | "comboBox" | "edit" | "listBox" | "scrollBar" => (p.kind, p.form) = (Kind::Form, form(n, ctx.mapper)),
         _ => p.geo.round = num::<u32>(n, "ratio").min(50),
     }
     p
@@ -274,7 +270,8 @@ fn picture(n: Node, p: &mut Part) {
         p.look.transparency = clear(img, "alpha") as f32;
     } else if n.tag_name().name() == "video" {
         p.file = attr(n, "imageIDRef").unwrap_or("").into();
-        p.href = attr(n, "fileIDRef").or(attr(n, "tag")).unwrap_or("").into();
+        let said = |k: &str| attr(n, k).unwrap_or("").to_string();
+        p.film = Some(if attr(n, "videotype").is_some_and(|t| t.eq_ignore_ascii_case("web")) { (said("tag"), String::new()) } else { (String::new(), said("fileIDRef")) });
     }
     let Some(effects) = child(n, "effects") else { return };
     let tint = |e: Node| {
@@ -296,7 +293,7 @@ fn picture(n: Node, p: &mut Part) {
     }
 }
 
-fn form(n: Node) -> FormX {
+fn form(n: Node, mapper: &hwpdoc::Mapper) -> FormX {
     let name = n.tag_name().name();
     let mut f = FormX { kind: match name { "btn" => "button", "checkBtn" => "check", "radioBtn" => "radio", "comboBox" | "listBox" => "combo", _ => "edit" }.into(), ..Default::default() };
     let text = |k: &str| attr(n, k).unwrap_or("").to_string();
@@ -309,13 +306,10 @@ fn form(n: Node) -> FormX {
     f.off = attr(n, "enabled") == Some("0");
     (f.ink, f.paper) = (color(attr(n, "foreColor")), color(attr(n, "backColor")));
     f.items = children(n, "listItem").map(|i| attr(i, "displayText").or(attr(i, "value")).unwrap_or("").to_string()).collect();
-    // (All it says, to be written again.)
-    let own = ["id", "zOrder", "numberingType", "textWrap", "textFlow", "lock", "dropcapstyle", "instid", "href", "groupLevel"];
-    let mut more: Map<String, Value> = n.attributes().filter(|a| !own.contains(&a.name())).map(|a| (a.name().to_string(), Value::from(a.value()))).collect();
-    if let Some(c) = child(n, "formCharPr") {
-        more.insert("formCharPr".into(), Value::Object(c.attributes().map(|a| (a.name().to_string(), Value::from(a.value()))).collect()));
-    }
-    f.more = Value::Object(more);
+    // (All it says, to be written again in either format.)
+    let letters = child(n, "formCharPr");
+    f.letters = letters.map(|c| mapper.full_marks(num(c, "charPrIDRef"), 0));
+    f.more = super::super::hwp_form::sets(&f.kind, &|k| attr(n, k), &|k| letters.and_then(|c| attr(c, k)));
     f
 }
 

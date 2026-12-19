@@ -36,6 +36,9 @@ pub struct SheetView {
     /// Column A at the right.
     #[serde(default, skip_serializing_if = "is_no")]
     pub rtl: bool,
+    /// The sheet has no cells to see: its one chart fills it (a chart sheet).
+    #[serde(default, skip_serializing_if = "is_no")]
+    pub chart: bool,
     /// A picture tiled behind the cells ("data:image/…").
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub background: Option<String>,
@@ -52,7 +55,7 @@ pub struct SheetView {
 
 impl Default for SheetView {
     fn default() -> SheetView {
-        SheetView { headings: true, zeros: true, rtl: false, background: None, open_ranges: Vec::new(), header_pics: Default::default(), header_text: None }
+        SheetView { headings: true, zeros: true, rtl: false, chart: false, background: None, open_ranges: Vec::new(), header_pics: Default::default(), header_text: None }
     }
 }
 
@@ -66,6 +69,25 @@ pub struct OpenRange {
     /// Its password was given since the workbook was opened (never kept in a file).
     #[serde(default, skip_serializing_if = "is_no")]
     pub open: bool,
+}
+
+/// What a chart sheet refuses: everything about cells, and further objects.
+const NOT_ON_CHART_SHEET: &[&str] = &[
+    "set", "cellImage", "setMany", "clear", "style", "border", "insertRows", "deleteRows", "insertCols", "deleteCols", "insertCells", "deleteCells", "colWidth", "rowHeight", "autoFit",
+    "hide", "merge", "unmerge", "freeze", "sort", "filter", "filterColumn", "fill", "copy", "image", "shapes", "comment", "link", "conditional", "validation", "removeDuplicates",
+    "textToColumns", "group", "ungroup", "subtotal", "sparkline", "pivot", "scenario", "dataTable", "printArea", "printTitles", "pageBreak", "showFormulas", "sheetSize", "autoOutline",
+    "openRange", "values", "tableCreate", "slicer", "thread", "control", "camera",
+];
+
+/// Refuses what a chart sheet has no place for.
+pub fn guard_chart_sheet(wb: &Workbook, si: usize, kind: &str, op: &Json) -> Res<()> {
+    let on = |i: usize| wb.doc.sheets.get(i).is_some_and(|s| s.misc.view.chart);
+    let to = op.get("toSheet").and_then(Json::as_u64).map(|i| i as usize);
+    let second = kind == "chart" && op.get("chart").is_some_and(|c| !c.is_null()) && on(si) && wb.doc.sheets[si].charts.iter().any(|c| Some(c.id.as_str()) != op.get("id").and_then(Json::as_str));
+    if second || (NOT_ON_CHART_SHEET.contains(&kind) && on(si)) || (kind == "copy" && to.is_some_and(on)) {
+        return Err("protected:chartSheet".into());
+    }
+    Ok(())
 }
 
 impl SheetView {

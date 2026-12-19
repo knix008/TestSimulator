@@ -6,6 +6,15 @@ import { changed, ease, emphasisAt, entranceAt, lengthOf, maskPath, pathAt, plan
 
 const kindOf = (a) => (a.effect === 'path' ? 'path' : a.kind ?? 'entrance');
 const paragraphs = (el) => (el.text?.paragraphs ?? []).filter((p) => (p.runs ?? []).some((r) => r.text || r.field));
+/** The paragraphs (counted as drawn: those with text) that an effect on a range of paragraphs is on; null for the whole element. */
+export const rangeOf = (el, a) => {
+  if (!a.paras || !el.text) return null;
+  const out = []; let n = 0;
+  (el.text.paragraphs ?? []).forEach((p, i) => { if (!(p.runs ?? []).some((r) => r.text || r.field)) return; if (i >= a.paras[0] && i <= a.paras[1]) out.push(n); n += 1; });
+  return out;
+};
+/** With `byLevel`, a deeper paragraph comes with the one before it. */
+const joined = (el, a, stage) => Boolean(a.byParagraph && a.byLevel && el.text && (paragraphs(el)[stage]?.level ?? 0) >= a.byLevel);
 /** Text units of an element for word by word and letter by letter. */
 const pieces = (el, by, only = null) => {
   const list = paragraphs(el);
@@ -18,8 +27,8 @@ const stagesOf = (el, a) => {
   if (a.build && el.type === 'diagram') return Math.max(1, (el.children ?? []).filter((c) => paragraphs(c).length).length);
   return 1;
 };
-const partsOf = (el, a, stage) => (a.by && el.text ? Math.max(1, pieces(el, a.by, a.byParagraph ? stage : null)) : 1);
-export const slidePlan = (slide) => planOf(slide, stagesOf, partsOf);
+const partsOf = (el, a, stage) => (a.by && el.text ? Math.max(1, ...(rangeOf(el, a) ?? [a.byParagraph ? stage : null]).map((n) => pieces(el, a.by, n))) : 1);
+export const slidePlan = (slide) => planOf(slide, stagesOf, partsOf, joined);
 
 export class SlidePlayer {
   /**
@@ -99,6 +108,16 @@ export class SlidePlayer {
     const seen = new Set();
     const steps = [...this.plan.main, ...[...this.plan.clicks.values()].flat(), ...[...this.plan.marks.values()].flat()];
     for (const step of steps) for (const { el, a, stage, stages } of step.items) {
+      // Effects on paragraphs of their own: each paragraph is there or not by its first one; the shape stays.
+      const range = rangeOf(el, a);
+      if (range) {
+        for (const n of range) {
+          if (seen.has(`${el.id}|${n}`) || seen.has(el.id)) continue;
+          seen.add(`${el.id}|${n}`);
+          if (kindOf(a) === 'entrance') { if (a.by) this.split(this.rec(el), a.by); this.rec(el).hidden.add(`p${n}`); }
+        }
+        continue;
+      }
       if (kindOf(a) !== 'entrance' && !seen.has(el.id)) { seen.add(el.id); continue; }
       if (kindOf(a) !== 'entrance' || (seen.has(el.id) && stage === 0)) continue;
       seen.add(el.id);
@@ -197,13 +216,14 @@ export class SlidePlayer {
       const kind = kindOf(a);
       const by = a.by && el.text && kind !== 'path' ? a.by : '';
       if (by) this.split(r, by);
-      const base = a.byParagraph && el.text && stages > 1 ? `p${stage}` : a.build && el.type === 'diagram' ? `n${stage}` : '';
-      const n = partsOf(el, a, stage);
-      const keys = by && n > 1 ? Array.from({ length: n }, (_, i) => `${base[0] === 'p' ? base : ''}u${i}`) : [base];
+      const range = rangeOf(el, a);
+      const bases = range ? range.map((n) => `p${n}`) : [a.byParagraph && el.text && stages > 1 ? `p${stage}` : a.build && el.type === 'diagram' ? `n${stage}` : ''];
       const dur = kind === 'media' ? 0 : Math.max(0, a.duration ?? 0.5) * 1000;
       const gap = dur * ((a.partDelay ?? 10) / 100);
-      keys.forEach((key, i) => {
-        this.running.push({ r, a, kind, key, stage, stages, base, first: i === 0, last: i === keys.length - 1, id: `${a.order ?? 0}:${kind}:${a.effect}:${stage}`, t0: t0 + item.begin * 1000 + i * gap, dur, endless: Boolean(a.until), times: a.until ? Infinity : Math.max(1, a.repeat || 1), began: false });
+      bases.forEach((base, b) => {
+        const n = range && by ? Math.max(1, pieces(el, by, range[b])) : partsOf(el, a, stage);
+        const keys = by && n > 1 ? Array.from({ length: n }, (_, i) => `${base[0] === 'p' ? base : ''}u${i}`) : [base];
+        keys.forEach((key, i) => this.running.push({ r, a, kind, key, stage, stages, base, lead: i === 0 && b === 0, own: Boolean(range), first: i === 0, last: i === keys.length - 1, id: `${a.order ?? 0}:${kind}:${a.effect}:${stage}`, t0: t0 + item.begin * 1000 + i * gap, dur, endless: Boolean(a.until), times: a.until ? Infinity : Math.max(1, a.repeat || 1), began: false }));
       });
     }
     if (!animate) { this.finish(); return; }
@@ -231,16 +251,16 @@ export class SlidePlayer {
   begin(run) {
     run.began = true;
     const { r, a, kind } = run;
-    if (run.first && a.sound && run.stage === 0) this.opts.onSound?.(a.sound);
+    if (run.lead && a.sound && run.stage === 0) this.opts.onSound?.(a.sound);
     if (kind === 'entrance') {
       if (a.build && run.r.el.type === 'chart' && run.stages > 1) {
         r.stage = { by: a.build, n: run.stage + 1 };
         r.hidden.delete('');
         this.redraw(r);
       }
-      r.hidden.delete(''); r.hidden.delete(run.base); r.hidden.delete(run.key);
+      if (!run.own) r.hidden.delete(''); r.hidden.delete(run.base); r.hidden.delete(run.key);
       // Letters that come one by one: those still to come stay away.
-      if (run.key !== run.base && run.first) for (const x of this.running) if (x !== run && x.r === r && x.a === a && x.stage === run.stage && !x.began) r.hidden.add(x.key);
+      if (run.key !== run.base && run.first) for (const x of this.running) if (x !== run && x.r === r && x.a === a && x.stage === run.stage && x.base === run.base && !x.began) r.hidden.add(x.key);
     }
     if (kind === 'media') this.opts.onMedia?.(r.el.id, a.effect);
   }

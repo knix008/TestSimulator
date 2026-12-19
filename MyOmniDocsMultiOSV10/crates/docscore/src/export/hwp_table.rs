@@ -180,6 +180,10 @@ impl Plan {
             host.align = if t.align.is_empty() { "justify".into() } else { t.align.clone() };
             (host.space_before, host.space_after) = (Some(p.above), Some(p.below));
             host.indent_left = x.indent;
+            if p.lead > 0.0 {
+                let marks = crate::model::Marks { size: 10.0, ..Default::default() };
+                host.inlines.push(crate::model::Inline::Text(crate::model::TextRun { text: " ".repeat((p.lead / 5.0).round().max(1.0) as usize), marks }));
+            }
             if p.gap > 0.0 {
                 (host.x.line_rule, host.line_height) = ("em".into(), Some(1.0 + p.gap / 10.0));
             }

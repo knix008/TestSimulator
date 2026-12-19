@@ -4,6 +4,7 @@
 
 import { VectorContext } from './vectorctx.js';
 import { cellImageState, paintCellImage } from './cellimage.js';
+import { turnedOver } from './mirror.js';
 
 const ERRORS = { blank: '', dash: '--', NA: '#N/A' };
 
@@ -60,7 +61,7 @@ export async function printedCells(e, sheets, selection, at) {
   const out = [];
   for (const si of sheets) {
     const sheet = e.book.sheets[si];
-    if (!sheet) continue;
+    if (!sheet || sheet.view?.chart) continue;
     const layout = await e.ctx.core('sheet.pageLayout', { id: e.id, sheet: si, ...(selection && si === at ? { selection } : {}) });
     if (!layout.setup.draft) await picturesLoaded(e, si);
     const p = painter(e, si, layout.setup);
@@ -71,7 +72,8 @@ export async function printedCells(e, sheets, selection, at) {
         const w = g.x(b.c2 + 1) - g.x(b.c1); const h = g.y(b.r2 + 1) - g.y(b.r1);
         if (w <= 0 || h <= 0) return '';
         const left = g.x(b.c1); const top = g.y(b.r1);
-        p.paintCells(ctx, { grid: '#c8c8c8', paper: '#ffffff', accent: '#2563eb' }, { r: b.r1, c: b.c1 }, { r: b.r2, c: b.c2 }, (x, y) => ({ x: x - left, y: y - top }));
+        const cells = () => p.paintCells(ctx, { grid: '#c8c8c8', paper: '#ffffff', accent: '#2563eb' }, { r: b.r1, c: b.c1 }, { r: b.r2, c: b.c2 }, (x, y) => ({ x: x - left, y: y - top }));
+        if (p.rtl) turnedOver(ctx, w, cells); else cells();
         return ctx.svg(w, h, `position:absolute;left:${b.x}px;top:${b.y}px;overflow:hidden`);
       }).join('');
       out.push({ sheet: si, page: i, html });

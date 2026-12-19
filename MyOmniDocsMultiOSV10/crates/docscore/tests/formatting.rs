@@ -24,7 +24,7 @@ fn odt_of_others(doc: &Document) -> Document {
     let mut out = docscore::util::ZipOut::new();
     for name in zip.names() {
         if name.ends_with(".xml") {
-            let text = zip.text(&name).unwrap();
+            let text = zip.text(&name).unwrap().replace(docscore::graphics::NS_OMD, "urn:gone");
             let mut kept = String::new();
             let mut rest = text.as_str();
             while let Some(at) = rest.find(" omd:") {
@@ -340,6 +340,48 @@ fn styles_of_ones_own_survive_word() {
     assert!(m.bold && m.color == "#336699" && (m.size == 9.0 || rtf.look.font_size == 9.0), "{m:?}");
 }
 
+#[test]
+fn named_styles_survive_opendocument() {
+    let mut doc = Document::new();
+    (doc.look.font, doc.look.font_size) = ("Batang".into(), 10.0);
+    let normal = StyleSpec { id: "p".into(), align: "justify".into(), space_after: Some(0.0), line_height: Some(1.6), ..Default::default() };
+    let head = StyleSpec { id: "h1".into(), size: 24.0, color: "#aa0000".into(), bold: Some(false), space_before: Some(20.0), ..Default::default() };
+    let note = StyleSpec { id: "u-note".into(), name: "Note".into(), base: "p".into(), size: 9.0, color: "#336699".into(), bold: Some(true), space_before: Some(6.0), indent_left: Some(18.0), shading: "#eeeeee".into(), ..Default::default() };
+    let small = StyleSpec { id: "u-small".into(), name: "Small".into(), base: "u-note".into(), next: "u-note".into(), size: 7.0, ..Default::default() };
+    let term = StyleSpec { id: "u-term".into(), name: "Term".into(), kind: "char".into(), italic: Some(true), color: "#990000".into(), ..Default::default() };
+    doc.styles = vec![head, normal, note, small, term];
+    doc.blocks = vec![
+        Block::para("h1", "head"),
+        Block::para("u-note", "styled"),
+        Block::Paragraph(Paragraph { style: "u-small".into(), align: "center".into(), space_after: Some(5.0), space_before: Some(6.0 - 6.0), inlines: vec![Inline::text("small")], ..Default::default() }),
+        Block::Paragraph(Paragraph { style: "p".into(), space_after: Some(8.0), space_before: None, inlines: vec![Inline::text("a "), run("word", CharX { style: "u-term".into(), ..Default::default() })], ..Default::default() }),
+        Block::para("p", "plain"),
+    ];
+    let out = back(&doc, "odt");
+    assert_eq!(out.blocks, doc.blocks);
+    assert_eq!(out.styles, doc.styles);
+    assert_eq!((out.look.font.as_str(), out.look.font_size), ("Batang", 10.0));
+    let out = odt_of_others(&doc);
+    for (got, want) in out.blocks.iter().zip(&doc.blocks) {
+        let short = |b: &Block| serde_json::to_string(b).unwrap().replace("null", "-");
+        assert_eq!(short(got), short(want));
+    }
+    for want in &doc.styles {
+        let got = out.styles.iter().find(|s| s.id == want.id).unwrap_or_else(|| panic!("{} of {:?}", want.id, out.styles));
+        // (OpenDocument says the space above and below together.)
+        let look = |s: &StyleSpec| StyleSpec { space_before: None, space_after: None, name: if s.is_own() { s.name.clone() } else { String::new() }, ..s.clone() };
+        assert_eq!(look(got), look(want));
+        assert_eq!(got.space_before.unwrap_or(0.0), want.space_before.unwrap_or(0.0), "{}", want.id);
+    }
+    assert_eq!(out.styles.len(), doc.styles.len(), "{:?}", out.styles);
+    // A format with fixed styles has the changes on the text.
+    let out = back(&doc, "rtf");
+    let Block::Paragraph(head) = &out.blocks[0] else { panic!() };
+    let Block::Paragraph(last) = out.blocks.iter().rfind(|b| matches!(b, Block::Paragraph(_))).unwrap() else { panic!() };
+    let m = marks_of(&out, "head").unwrap();
+    assert_eq!((head.style.as_str(), m.size, m.color.as_str(), last.align.as_str(), last.line_height), ("h1", 24.0, "#aa0000", "justify", Some(1.6)));
+}
+
 fn objects_doc() -> Document {
     let fx = ImageX { crop: vec![10.0, 5.0, 0.0, 20.0], rotate: 30.0, flip_h: true, brightness: 20.0, contrast: -10.0, transparency: 40.0, border: "2pt dashed #0000ff".into(), shadow: "#808080".into(), shadow_dist: 3.0, form: "round".into(), ..Default::default() };
     let image = Image { src: PNG.into(), width: 90.0, height: 60.0, fx, ..Default::default() };
@@ -408,5 +450,32 @@ fn pictures_tables_and_fields_survive() {
         for (g, w) in got.rows[0].cells.iter().zip(&want.rows[0].cells) {
             assert_eq!(g.x, w.x, "{format}");
         }
+    }
+}
+
+/// Korean words kept whole while Latin ones break anywhere: what .hwp files say, kept by them.
+#[test]
+fn latin_words_break_alone() {
+    let doc = docscore::from_html(r#"<p data-px="latin" style="word-break:keep-all">whole words</p>"#);
+    for kind in ["hwp", "hwpx", "odocx"] {
+        let back = docscore::import(&format!("t.{kind}"), &docscore::export(&doc, kind).unwrap()).unwrap();
+        let docscore::model::Block::Paragraph(p) = &back.blocks[0] else { panic!("{kind}") };
+        assert_eq!((p.x.breaks.as_str(), p.x.latin_anywhere), ("word", true), "{kind}");
+    }
+}
+
+/// Letters spread over the line and words spread over it are two alignments of the .hwp kind; the
+/// others know the first.
+#[test]
+fn words_shared_out() {
+    let html = r#"<p style="text-align:justify;text-align-last:justify">letters</p><p style="text-align: justify; text-align-last: justify; text-justify: inter-word;">two words</p>"#;
+    let doc = docscore::from_html(html);
+    let aligns = |doc: &docscore::model::Document| -> Vec<String> { doc.blocks.iter().filter_map(|b| if let docscore::model::Block::Paragraph(p) = b { Some(p.align.clone()) } else { None }).take(2).collect() };
+    assert_eq!(aligns(&doc), ["distribute", "divide"]);
+    assert_eq!(aligns(&docscore::from_html(&docscore::to_html(&doc))), ["distribute", "divide"]);
+    for (kind, second) in [("hwp", "divide"), ("hwpx", "divide"), ("docx", "distribute"), ("odt", "distribute"), ("rtf", "distribute"), ("doc", "distribute")] {
+        let bytes = docscore::export(&doc, kind).unwrap();
+        let back = docscore::import(&format!("t.{kind}"), &bytes).unwrap();
+        assert_eq!(aligns(&back), ["distribute", second], "{kind}");
     }
 }

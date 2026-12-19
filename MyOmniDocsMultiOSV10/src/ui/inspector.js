@@ -170,7 +170,7 @@ function formatTab(app) {
     row('fillColor', t('insp.shading'), color('shading', fmt.rgbToHex(block?.style.backgroundColor ?? ''))),
     row('pageBorder', t('insp.border'), select('border', borderKind(block), [['', t('border.none')], ['1pt solid #404040', t('border.thin')], ['2pt solid #404040', t('border.thick')], ['3pt double #404040', t('border.double')], ['1pt dashed #808080', t('border.dashed')]], 'pageBorder')),
     row('pageBreak', t('insp.breakBefore'), toggle('breakBefore', block?.style.breakBefore === 'page')),
-    row('keepNext', t('insp.keepNext'), toggle('keepNext', block?.style.breakAfter === 'avoid' || /^H[1-6]$/.test(block?.tagName ?? ''))),
+    row('keepNext', t('insp.keepNext'), toggle('keepNext', fmt.keptWithNext(block))),
     row('keepLines', t('insp.keepLines'), toggle('keepLines', block?.style.breakInside === 'avoid')),
     row('dropCap', t('insp.dropCap'), select('dropCap', String(fmt.currentDropCap(root)), [['0', t('dropCap.none')], ...[2, 3, 4, 5].map((n) => [String(n), t('dropCap.lines', { n })])], 'dropCap')),
     row('arrowStart', t('insp.rtl'), toggle('rtl', block?.style.direction === 'rtl')),

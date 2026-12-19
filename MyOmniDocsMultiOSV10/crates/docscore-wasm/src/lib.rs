@@ -7,6 +7,62 @@
 //! Every buffer is a boxed slice, so its capacity is exactly its length and dc_free can
 //! rebuild it from (ptr, len). src/platform/core.js is the other side.
 
+/// The memory of the page grows in steps that get larger. The standard allocator asks for 64 KB at a
+/// time, and the browser goes through the whole memory at each step: a spreadsheet of 100,000 rows
+/// (500 MB) took over a minute, nearly all of it spent growing.
+#[cfg(target_arch = "wasm32")]
+mod memory {
+    use std::alloc::{GlobalAlloc, Layout, System};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    const PAGE: usize = 65536;
+    static PAGES: AtomicUsize = AtomicUsize::new(0);
+
+    struct Roomy;
+
+    #[global_allocator]
+    static ROOMY: Roomy = Roomy;
+
+    /// The memory has grown: an eighth of it more at once, left free.
+    unsafe fn ahead() {
+        let pages = core::arch::wasm32::memory_size(0);
+        if pages == PAGES.load(Ordering::Relaxed) {
+            return;
+        }
+        // (Not near the end of what there is at all: 4 GB.)
+        let more = (pages / 8).clamp(16, 1024);
+        if pages + more < 60000 {
+            let room = Layout::from_size_align_unchecked(more * PAGE, 8);
+            let p = System.alloc(room);
+            if !p.is_null() {
+                System.dealloc(p, room);
+            }
+        }
+        PAGES.store(core::arch::wasm32::memory_size(0), Ordering::Relaxed);
+    }
+
+    unsafe impl GlobalAlloc for Roomy {
+        unsafe fn alloc(&self, layout: Layout) -> *mut u8 {
+            let p = System.alloc(layout);
+            ahead();
+            p
+        }
+        unsafe fn alloc_zeroed(&self, layout: Layout) -> *mut u8 {
+            let p = System.alloc_zeroed(layout);
+            ahead();
+            p
+        }
+        unsafe fn dealloc(&self, p: *mut u8, layout: Layout) {
+            System.dealloc(p, layout)
+        }
+        unsafe fn realloc(&self, p: *mut u8, layout: Layout, size: usize) -> *mut u8 {
+            let p = System.realloc(p, layout, size);
+            ahead();
+            p
+        }
+    }
+}
+
 use std::cell::RefCell;
 use std::collections::HashMap;
 

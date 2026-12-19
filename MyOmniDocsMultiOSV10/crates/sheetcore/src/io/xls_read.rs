@@ -357,7 +357,8 @@ pub(crate) fn read_parts(bytes: &[u8]) -> Result<(Loaded, Arrays), String> {
                     charts.push(ReadChart { home: sheets.len(), at: [20.0, 20.0, 900.0, 560.0], chart });
                     let mut sheet = Sheet::new(name);
                     sheet.hidden = *hidden;
-                    sheet.gridlines = false;
+                    sheet.make_chart_sheet();
+                    chart_sheet_page(&recs[start + 1..sheet_end(&recs, start)], &mut sheet, &pal);
                     parts.push(&[]);
                     sheets.push(sheet);
                     continue;
@@ -476,6 +477,30 @@ struct ReadChart {
 }
 
 /// Puts the charts on their sheets.
+/// The page, the protection and the tab colour of a chart sheet.
+fn chart_sheet_page(recs: &[Rec], sheet: &mut Sheet, pal: &Palette) {
+    for (_, t, d) in recs {
+        match t {
+            0x0014 | 0x0015 | 0x0026..=0x0029 | 0x0083 | 0x0084 | 0x00A1 => {
+                crate::pagefiles::xls_read_record(*t, d, sheet);
+            }
+            0x0012 if u16_at(d, 0) == 1 => sheet.protection = Some(crate::model::SheetProtection { objects: true, ..Default::default() }),
+            0x0063 => {
+                if let Some(p) = &mut sheet.protection {
+                    p.objects = u16_at(d, 0) != 1;
+                }
+            }
+            0x0013 => {
+                if let Some(p) = &mut sheet.protection {
+                    p.password = Password { hash: Some(format!("{:04X}", u16_at(d, 0))), ..Default::default() };
+                }
+            }
+            0x0862 if u32_at(d, 12) >= 20 => sheet.color = pal.hex((u32_at(d, 16) & 0x7F) as u16),
+            _ => {}
+        }
+    }
+}
+
 fn place_charts(charts: Vec<ReadChart>, sheets: &mut [Sheet]) {
     for (n, ReadChart { home, at, mut chart }) in charts.into_iter().enumerate() {
         chart.id = format!("c{}", n + 1);
@@ -788,7 +813,7 @@ fn read_sheet<'a, 'r>(
             }
             0x0201 => {
                 let s = st.style_of(styles, x);
-                if s != 0 {
+                if s != 0 || sheet.base_style(r as u32, c as u32) != 0 {
                     sheet.cells.entry((r as u32, c as u32)).or_default().style = s;
                 }
             }
@@ -796,7 +821,7 @@ fn read_sheet<'a, 'r>(
                 let n = d.len().saturating_sub(6) / 2;
                 for k in 0..n {
                     let s = st.style_of(styles, u16_at(d, 4 + k * 2));
-                    if s != 0 {
+                    if s != 0 || sheet.base_style(r as u32, (c + k as u16) as u32) != 0 {
                         sheet.cells.entry((r as u32, (c + k as u16) as u32)).or_default().style = s;
                     }
                 }
@@ -875,6 +900,10 @@ fn read_sheet<'a, 'r>(
             0x007D => {
                 let (first, last, width, flags) = (u16_at(d, 0), u16_at(d, 2).min(255), u16_at(d, 4), u16_at(d, 8));
                 let px = (width as f64 / 256.0 * 7.0 + 5.0).round();
+                let look = st.style_of(styles, u16_at(d, 6));
+                if look != 0 {
+                    sheet.col_styles.extend((first..=last).map(|c| (c as u32, look)));
+                }
                 // A plain run to the last column is the default width of the columns without their own.
                 if last == 255 && flags & 0x1703 == 0 && last - first > 16 {
                     sheet.default_col_width = px;
@@ -906,6 +935,12 @@ fn read_sheet<'a, 'r>(
                 }
                 if flags & 0x40 != 0 {
                     sheet.row_heights.insert(r, ((u16_at(d, 6) & 0x7FFF) as f64 / 15.0).round());
+                }
+                if flags & 0x80 != 0 {
+                    let look = st.style_of(styles, u16_at(d, 14) & 0xFFF);
+                    if look != 0 || !sheet.col_styles.is_empty() {
+                        sheet.row_styles.insert(r, look);
+                    }
                 }
                 let level = (flags & 7) as u8;
                 if level > 0 {

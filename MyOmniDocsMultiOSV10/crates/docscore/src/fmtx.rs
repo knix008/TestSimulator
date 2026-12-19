@@ -75,7 +75,7 @@ li[data-marker]::marker { content: attr(data-marker) "  "; }
 :is(h1, h2, h3, h4, h5, h6)[data-hnum]::before { content: attr(data-hnum) " "; }
 [data-ix] { max-width: none; }
 table[style*="--cm"] > tbody > tr > :is(td, th) { padding: var(--cm); }
-@media print { .field[data-field^="hide:"], .field[data-field^="newnum:"] { display: none; } }
+@media print { .field[data-field^="hide:"], .field[data-field^="newnum:"], .field[data-field^="part:"] { display: none; } }
 "#;
 
 /// The letters narrowed or widened (장평) in a page without the editor's script: each piece between
@@ -453,6 +453,12 @@ pub struct ParaX {
     /// All of it on one line, its letters closer together where they need to be.
     #[serde(skip_serializing_if = "no")]
     pub one_line: bool,
+    /// A heading that may stand at the end of a page without the text after it.
+    #[serde(skip_serializing_if = "no")]
+    pub loose: bool,
+    /// Broken between Korean words only, but anywhere in Latin ones (with `breaks` "word").
+    #[serde(skip_serializing_if = "no")]
+    pub latin_anywhere: bool,
     /// Letters of different sizes on a line: top, center, bottom ("": on the base line).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub valign: String,
@@ -461,6 +467,17 @@ pub struct ParaX {
     pub mark_size: f32,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub mark_font: String,
+    /// The number of a list's paragraph where it has letters of its own: size (pt), bold and colour ("14 700 #000000").
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub number: String,
+}
+
+/// The parts of ParaX::number.
+pub fn number_parts(number: &str) -> Option<(f32, bool, &str)> {
+    let mut parts = number.split_whitespace();
+    let size = parts.next()?.parse::<f32>().ok().filter(|s| *s > 0.0 && *s < 1000.0)?;
+    let bold = parts.next()? == "700";
+    Some((size, bold, parts.next().filter(|c| c.len() == 7 && c.starts_with('#') && c[1..].bytes().all(|b| b.is_ascii_hexdigit()))?))
 }
 
 const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
@@ -471,7 +488,7 @@ impl ParaX {
     }
 
     fn flags(&self) -> String {
-        [(self.no_line_numbers, "nolines"), (self.no_hyphens, "nohyphens"), (self.widows, "widows"), (self.contextual, "contextual"), (self.one_line, "oneline")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(" ")
+        [(self.no_line_numbers, "nolines"), (self.no_hyphens, "nohyphens"), (self.widows, "widows"), (self.contextual, "contextual"), (self.one_line, "oneline"), (self.loose, "loose"), (self.latin_anywhere, "latin")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(" ")
     }
 
     pub fn has_borders(&self) -> bool {
@@ -521,6 +538,9 @@ impl ParaX {
             "letter" => css.push_str("word-break:break-all;"),
             _ => {}
         }
+        if let Some((size, bold, color)) = number_parts(&self.number) {
+            css.push_str(&format!("--nz:{}pt;--nb:{};--nc:{color};", round2(size), if bold { 700 } else { 400 }));
+        }
         if matches!(self.valign.as_str(), "top" | "center" | "bottom") {
             css.push_str(&format!("--ta:{};", self.valign));
         }
@@ -541,6 +561,14 @@ impl ParaX {
     pub fn read_css(&mut self, style: &[(String, String)], attr: &dyn Fn(&str) -> Option<String>) -> bool {
         let own = attr("data-pb");
         let mut letters = None;
+        let of = |name: &str| style.iter().find(|(k, _)| k == name).map(|(_, v)| v.trim());
+        self.number = match (of("--nz"), of("--nb"), of("--nc")) {
+            (Some(size), Some(bold), Some(color)) => format!("{} {bold} {color}", size.trim_end_matches("pt")),
+            _ => String::new(),
+        };
+        if number_parts(&self.number).is_none() {
+            self.number.clear();
+        }
         if let Some((size, font)) = attr("data-mk").as_deref().and_then(|m| m.split_once('|')) {
             (self.mark_size, self.mark_font) = (size.parse().unwrap_or(0.0), font.into());
         }
@@ -589,6 +617,8 @@ impl ParaX {
         self.widows = has("widows");
         self.contextual = has("contextual");
         self.one_line = has("oneline");
+        self.loose = has("loose");
+        self.latin_anywhere = has("latin");
         self.tight = attr("data-tight").and_then(|v| v.parse::<u8>().ok()).map_or(0, |v| v.min(75));
         own.is_some()
     }

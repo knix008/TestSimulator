@@ -139,6 +139,16 @@ struct ParaSpec {
     pieces: Vec<Piece>,
 }
 
+/// A margin parted into the paper's edge and the header's (footer's) room.
+fn room(margin: f32, distance: f32) -> (i64, i64) {
+    let (margin, distance) = (mm_unit(margin), mm_unit(distance));
+    if distance > 0 && distance < margin {
+        (distance, margin - distance)
+    } else {
+        (margin, 0)
+    }
+}
+
 struct Writer<'d> {
     doc: &'d Document,
     plan: Plan,
@@ -149,15 +159,20 @@ struct Writer<'d> {
     page_format: u32,
     /// The next paragraph starts in the next column.
     column_break: bool,
+    /// The heights of the header and the footer of the section being written.
+    band_heights: [i64; 2],
+    /// What the format has no place for (hwp_object::Own).
+    owned: crate::import::hwp_object::Owned,
     /// Comments, links and tracked changes (hwpmarks.rs).
     around: crate::hwpmarks::Around,
 }
 
 pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
-    let mut w = Writer { doc, plan: Plan::new(doc), footnotes: 0, endnotes: 0, instance: 0, page_format: 0, column_break: false, around: Default::default() };
+    let mut w = Writer { doc, plan: Plan::new(doc), footnotes: 0, endnotes: 0, instance: 0, page_format: 0, column_break: false, band_heights: [0; 2], owned: Default::default(), around: Default::default() };
     let mut bodies = Vec::new();
     for (index, s) in hwpplan::sections(doc).iter().enumerate() {
         w.plan.set_width(s.page);
+        w.band_heights = [room(s.page.margin_top, s.page.header_distance).1, room(s.page.margin_bottom, s.page.footer_distance).1];
         let mut all = Vec::new();
         for (part, (page, blocks)) in s.parts.iter().enumerate() {
             let mut paras = w.blocks(blocks);
@@ -229,6 +244,10 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         put(&mut cfb, "/Scripts/DefaultJScript", &deflate(script)?)?;
         put(&mut cfb, "/Scripts/JScriptVersion", &deflate(&[1, 0, 0, 0, 0, 0, 0, 0])?)?;
     }
+    if !w.owned.is_empty() {
+        cfb.create_storage("/DocOptions").map_err(|e| e.to_string())?;
+        put(&mut cfb, crate::import::hwp_object::OWN_STREAM, &serde_json::to_vec(&w.owned).map_err(|e| e.to_string())?)?;
+    }
     let preview: Vec<u8> = doc.plain_text().chars().take(1024).collect::<String>().encode_utf16().flat_map(|u| u.to_le_bytes()).collect();
     put(&mut cfb, "/PrvText", &preview)?;
     cfb.flush().map_err(|e| e.to_string())?;
@@ -296,6 +315,9 @@ impl Writer<'_> {
                     let mut spec = self.empty("p", page_break);
                     if place.as_char {
                         spec.para = self.plan.para(&host, Head::None);
+                        if !host.inlines.is_empty() {
+                            spec.pieces = self.paragraph(&host, false, Head::None).pieces;
+                        }
                     }
                     spec.hold(&mut waiting);
                     let ctrl = Piece::Ctrl(11, ctrl_id(b"tbl "), recs, spec.style_chars);
@@ -505,6 +527,12 @@ impl Writer<'_> {
                     let mut b = Buf::default();
                     b.u32(ctrl_id(b"atno")).u32(kind).u16(number.parse().unwrap_or(1)).u16(0).u16(0).u16(0);
                     spec.pieces.push(Piece::Ctrl(18, ctrl_id(b"atno"), vec![(CTRL_HEADER, 0, b.take())], last));
+                }
+                Inline::Field { field } if crate::hwpbands::parts(field).is_some() => {
+                    if let Some((footer, apply, blocks)) = crate::hwpbands::blocks(field) {
+                        let piece = self.band(footer, apply, &blocks, last);
+                        spec.pieces.push(piece);
+                    }
                 }
                 Inline::Field { field } if hwpplan::page_mark(field).is_some() => {
                     let mut b = Buf::default();
@@ -741,18 +769,10 @@ impl Writer<'_> {
         let mut sec = Buf::default();
         let masters = crate::hwplook::masters_of(doc, page);
         let under = masters.iter().map(|(k, _)| crate::hwplook::MASTERS[*k].2).fold(0, |a, b| a | b);
-        sec.u32(ctrl_id(b"secd")).u32(u32::from(page.vertical) << 16 | starts | hidden | under).u16(gap).u16(0).u16(0).u32(8000).u16(1).u16(start).zeros(16);
+        sec.u32(ctrl_id(b"secd")).u32(u32::from(page.vertical) << 16 | starts | hidden | under | u32::from(page.x.border_pages == "first") << 8 | u32::from(self.doc.look.x.background_pages == "first") << 9).u16(gap).u16(0).u16(0).u32(8000).u16(1).u16(start).zeros(16);
         let mut recs: Recs = vec![(CTRL_HEADER, 0, sec.take())];
-        let split = |margin: f32, distance: f32| {
-            let (margin, distance) = (mm_unit(margin), mm_unit(distance));
-            if distance > 0 && distance < margin {
-                (distance, margin - distance)
-            } else {
-                (margin, 0)
-            }
-        };
-        let (top, header) = split(page.margin_top, page.header_distance);
-        let (bottom, footer) = split(page.margin_bottom, page.footer_distance);
+        let (top, header) = room(page.margin_top, page.header_distance);
+        let (bottom, footer) = room(page.margin_bottom, page.footer_distance);
         let mut def = Buf::default();
         def.u32(mm_unit(page.width.min(page.height)) as u32).u32(mm_unit(page.width.max(page.height)) as u32);
         for v in [mm_unit(page.margin_left), mm_unit(page.margin_right), top, bottom, header, footer, mm_unit(x.gutter)] {
@@ -778,17 +798,22 @@ impl Writer<'_> {
         let mut out = vec![Piece::Ctrl(2, ctrl_id(b"secd"), recs, chars)];
         out.push(self.columns(page));
         for (is_footer, apply, blocks) in hwpplan::section_bands(doc, page, first) {
-            let (id, height) = if is_footer { (b"foot", footer) } else { (b"head", header) };
-            let mut head = Buf::default();
-            head.u32(ctrl_id(id)).u32(apply).u32(0);
-            let mut recs: Recs = vec![(CTRL_HEADER, 0, head.take())];
-            let mut list = Buf::default();
-            let valign = if id == b"foot" { 2u32 << 5 } else { 0 };
-            list.u16(0).u16(0).u32(valign).u32(self.plan.text_width as u32).u32(height as u32).zeros(18);
-            recs.extend(self.list_recs(blocks, list.take()));
-            out.push(Piece::Ctrl(16, ctrl_id(id), recs, chars));
+            out.push(self.band(is_footer, apply, blocks, chars));
         }
         out
+    }
+
+    /// The control of a header or footer.
+    fn band(&mut self, footer: bool, apply: u32, blocks: &[Block], chars: usize) -> Piece {
+        let (id, height) = if footer { (b"foot", self.band_heights[1]) } else { (b"head", self.band_heights[0]) };
+        let mut head = Buf::default();
+        head.u32(ctrl_id(id)).u32(apply).u32(0);
+        let mut recs: Recs = vec![(CTRL_HEADER, 0, head.take())];
+        let mut list = Buf::default();
+        let valign = if footer { 2u32 << 5 } else { 0 };
+        list.u16(0).u16(0).u32(valign).u32(self.plan.text_width as u32).u32(height as u32).zeros(18);
+        recs.extend(self.list_recs(blocks, list.take()));
+        Piece::Ctrl(16, ctrl_id(id), recs, chars)
     }
 
     fn note_shape(&self, endnote: bool) -> crate::hwplook::NoteShape {
@@ -906,11 +931,13 @@ impl Writer<'_> {
         // The headings' numbers, then those of the lists: the format, the text and the first number of each level.
         let headings = (0..7).map(|k| plan.outline.get(k).map_or_else(|| ("decimal".into(), String::new(), 1), |l| (l.format.clone(), crate::hwpfields::level_text(&l.text), l.start.max(1)))).collect();
         let lists = plan.numberings.iter().map(|d| (0..7).map(|k| d.level(k)).map(|(f, t, s)| (f.to_string(), t, s)).collect());
+        let mut defs = std::iter::once([None; 7]).chain(plan.numberings.iter().map(|d| d.chars));
         for levels in std::iter::once(headings).chain(lists).collect::<Vec<Vec<(String, String, u32)>>>() {
-            for (format, text, _) in &levels {
+            let chars = defs.next().unwrap_or_default();
+            for ((format, text, _), chars) in levels.iter().zip(chars) {
                 // Left, as wide as it is, indented by itself; the number's format.
                 let empty = text.is_empty();
-                b.u32(if empty { 0 } else { 0xC } | (crate::hwpfields::number_code(format) << 5)).u16(0).u16(if empty { 0 } else { 50 }).u32(u32::MAX).string(text);
+                b.u32(if empty { 0 } else { 0xC } | (crate::hwpfields::number_code(format) << 5)).u16(0).u16(if empty { 0 } else { 50 }).u32(chars.map_or(u32::MAX, |c| c as u32)).string(text);
             }
             b.u16(0);
             for (_, _, start) in &levels {
@@ -918,10 +945,10 @@ impl Writer<'_> {
             }
             record(&mut out, NUMBERING, 1, &b.take());
         }
-        for format in &plan.bullets {
+        for (format, picture) in plan.bullets.iter().zip(&plan.bullet_pictures) {
             let mut sign = [0u16; 2];
             hwpplan::bullet_char(format).encode_utf16(&mut sign);
-            b.u32(0x8).u16(0).u16(50).u32(u32::MAX).u16(sign[0]).zeros(10);
+            b.u32(0x8).u16(0).u16(50).u32(u32::MAX).u16(sign[0]).u32(u32::from(*picture > 0)).zeros(3).u8(*picture as u8).u16(0);
             record(&mut out, BULLET, 1, &b.take());
         }
         for p in &plan.paras {
@@ -930,6 +957,7 @@ impl Writer<'_> {
                 "right" => 2,
                 "center" => 3,
                 "distribute" => 4,
+                "divide" => 5,
                 _ => 0,
             };
             let (kind, level, id) = match p.head {
@@ -941,7 +969,7 @@ impl Writer<'_> {
             let outline = kind << 23 | u32::from(level) << 25;
             let letters = match p.letters {
                 None => 0x80,
-                Some(false) => 0,
+                Some(false) => u32::from(p.latin_anywhere) << 6,
                 Some(true) => 0x80 | 2 << 5,
             };
             let kind = if p.fixed { 1 } else if p.between { 2 } else if p.at_least { 3 } else { 0 };

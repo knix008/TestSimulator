@@ -61,7 +61,7 @@ pub fn from_v(ctx: &Ctx, v: V) -> Value {
 impl SheetHost {
     /// Works something out as a formula of a sheet would.
     pub(super) fn with_ctx(&mut self, si: usize, f: impl FnOnce(&Ctx) -> V) -> Value {
-        let _book = sheetcore::udf::enter(self.wb.id);
+        let _book = sheetcore::udf::enter(self.wb.id, &self.wb.file);
         let ctx = Ctx::new(&self.wb.doc, &self.wb.styles, si, 0, 0, self.wb.now(), self.wb.seed);
         let v = f(&ctx);
         from_v(&ctx, v)

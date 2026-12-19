@@ -1,5 +1,6 @@
 // Preferences: one object in localStorage ("myomnidocs.settings"), always read through normalizeSettings
 // so a missing, old or broken value falls back to its default.
+import { UI_ZOOMS } from '../uizoom.js';
 import { THEME_IDS, normalizeCustom } from '../themes.js';
 
 export const STORAGE_KEY = 'myomnidocs.settings';
@@ -32,6 +33,9 @@ export const DEFAULTS = Object.freeze({
   customTheme: null,
   // UI font
   fontFamily: '',
+  // The size of the whole interface (per cent, uizoom.js), and the high-contrast themes when the system asks for contrast.
+  uiZoom: 100,
+  followContrast: true,
   fontSize: 13,
   fontWeight: 400,
   fontStyle: 'normal',
@@ -44,6 +48,8 @@ export const DEFAULTS = Object.freeze({
   saveFormat: 'odocx',
   autosaveMinutes: 0,
   restoreSession: true,
+  // Desktop: a document opened from the file manager gets a window of its own, or a tab of the running window.
+  openIn: 'window',
   spellcheck: true,
   // Spelling (ui/spell.js): the app's checker or the system's, the languages, words in capitals, the user's dictionary (one word a line).
   spellEngine: 'app',
@@ -163,6 +169,8 @@ export function normalizeSettings(raw) {
     theme: oneOf(r.theme, THEME_IDS, d.theme),
     customTheme: r.customTheme ? normalizeCustom(r.customTheme) : null,
     fontFamily: text(r.fontFamily, d.fontFamily),
+    uiZoom: oneOf(Number(r.uiZoom), UI_ZOOMS, d.uiZoom),
+    followContrast: bool(r.followContrast, d.followContrast),
     fontSize: number(r.fontSize, d.fontSize, 10, 20),
     fontWeight: number(r.fontWeight, d.fontWeight, 100, 900),
     fontStyle: oneOf(r.fontStyle, ['normal', 'italic'], d.fontStyle),
@@ -173,6 +181,7 @@ export function normalizeSettings(raw) {
     author: text(r.author, d.author),
     saveFormat: oneOf(r.saveFormat, SAVE_FORMATS, d.saveFormat),
     autosaveMinutes: number(r.autosaveMinutes, d.autosaveMinutes, 0, 60),
+    openIn: oneOf(r.openIn, ['window', 'tab'], d.openIn),
     restoreSession: bool(r.restoreSession, d.restoreSession),
     spellcheck: bool(r.spellcheck, d.spellcheck),
     spellEngine: oneOf(r.spellEngine, ['app', 'system'], d.spellEngine),

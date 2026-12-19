@@ -389,11 +389,11 @@ export default function checks(h) {
       expect(dark > 20, 'the page is empty');
     }],
     ['format', 'paraShape', 'spaces get narrower for one more word on a line, a paragraph stays on one line', async () => {
-      const words = Array.from({ length: 60 }, () => '가나다라').join(' ');
+      const words = Array.from({ length: 600 }, () => '가나').join(' ');
       await page(`<p>${words}</p><p>${words.slice(0, 260)}</p>`);
       const [a, b] = v().body.querySelectorAll('p');
       const high = [a.clientHeight, b.clientHeight];
-      caret('가나다라');
+      caret('가나 가나');
       await give('paraShape', { tight: 70 });
       await settle();
       same(a.dataset.tight, '70');
@@ -467,6 +467,55 @@ export default function checks(h) {
       caret('Second');
       await exec('headerLink');
       same(heads(), ['COMMON', 'COMMON'], 'linked again');
+    }],
+    ['insert', 'pageNumber', 'the page number goes into the footer the section shows', async () => {
+      await page(three);
+      v().parts.footer = '<p>COMMON</p>';
+      v().keepPart('footer', 1, '<p>OWN</p>');
+      v().drawSheets();
+      app().commit('footer');
+      caret('Second');
+      await exec('pageNumber');
+      await settle();
+      const feet = () => [...v().sheets.querySelectorAll('.sheet-footer')].map((x) => x.textContent.trim());
+      same(feet(), ['COMMON', 'OWN2']);
+      await app().undo();
+      await settle();
+      same(feet(), ['COMMON', 'OWN'], 'undone');
+      // What the mail merge prints has the pages' headers and footers too.
+      const print = await app().pagedContent('', await model(), 'x');
+      expect(print.html.includes('COMMON') && print.html.includes('OWN') && print.pages === 2, () => `pages ${print.pages}`);
+    }],
+    ['insert', 'pageNumber', 'a hidden page number goes with the dashes around it', async () => {
+      await page('<p>one</p><hr class="page-break"><p>two</p>');
+      v().parts.footer = '<p>- <span class="field" data-field="page"></span> -</p>';
+      v().drawSheets();
+      app().commit('footer');
+      const feet = () => [...v().sheets.querySelectorAll('.sheet-footer')].map((x) => x.textContent.trim());
+      same(feet(), ['- 1 -', '- 2 -']);
+      caret('one');
+      await give('hideOnPage', { page: true });
+      same(feet(), ['', '- 2 -'], 'hidden');
+    }],
+    ['format', 'paraShape', 'words shared out over the line; letters as wide as their font says; a heading let go of the next text', async () => {
+      await page('<h1>Head</h1><p>two words</p><p><span style="font-family:Batang;font-size:9.5pt">가나다라마바사</span></p>');
+      caret('two words');
+      await give('paraShape', { align: 'divide' });
+      const p = [...body().querySelectorAll('p')].find((x) => x.textContent === 'two words');
+      same([getComputedStyle(p).textAlignLast, getComputedStyle(p).textJustify], ['justify', 'inter-word']);
+      for (const [format, align] of [['hwp', 'divide'], ['hwpx', 'divide'], ['odocx', 'divide'], ['docx', 'distribute']]) same(para(await roundTrip(format), 'two words').align, align, format);
+      caret('Head');
+      await give('paraShape', { keepNext: false });
+      const head = paraX(para(await model(), 'Head'));
+      expect(head.loose === true, () => JSON.stringify(head));
+      for (const format of ['docx', 'odt', 'odocx', 'hwp', 'hwpx']) expect(paraX(para(await roundTrip(format), 'Head')).loose === true, `${format} keeps the heading with the next text`);
+      // What the widths are set right with never reaches the file.
+      const span = [...body().querySelectorAll('span')].find((x) => x.textContent.startsWith('가나다'));
+      const r = document.createRange();
+      r.setStart(span.firstChild, 0);
+      r.setEnd(span.firstChild, 7);
+      near(r.getBoundingClientRect().width / v().zoom, 7 * 9.5 * 96 / 72, 1.5, 'seven letters');
+      expect(!JSON.stringify(await model()).includes('spacing":-'), 'the widths are in the file');
     }],
     ['insert', 'headerFirst', 'the first page of the second section has its own', async () => {
       await page(three);

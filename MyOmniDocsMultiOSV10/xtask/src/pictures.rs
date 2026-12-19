@@ -138,7 +138,7 @@ pub fn icons() -> Result<()> {
     };
     let sidebar = {
         let back = r##"<svg xmlns="http://www.w3.org/2000/svg" width="164" height="314">
-  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#7fb2ff"/><stop offset="1" stop-color="#173a8c"/></linearGradient></defs>
+  <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ff7a66"/><stop offset="1" stop-color="#8f0c18"/></linearGradient></defs>
   <rect width="164" height="314" fill="url(#g)"/>
   <g font-family="Segoe UI, Arial, sans-serif" text-anchor="middle" fill="#ffffff">
     <text x="82" y="186" font-size="20" font-weight="bold">MyOmniDocs</text>

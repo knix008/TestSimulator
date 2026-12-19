@@ -230,3 +230,58 @@ fn a_line_through_the_middle_stays_the_one_it_is() {
         }
     }
 }
+
+#[test]
+fn a_table_between_the_letters_of_a_line_stays_there() {
+    let mut t = Table { rows: vec![Row { cells: vec![cell("a")], height: 40.0, ..Default::default() }], widths: vec![60.0], ..Default::default() };
+    t.x.place = TablePlace { as_char: true, beside: true, followed: true, ..Default::default() };
+    for format in ["hwp", "hwpx"] {
+        let back = through(&doc_of(t.clone()), format);
+        let p = &table(&back).x.place;
+        assert!(p.as_char && p.beside && p.followed, "{format}: {p:?}");
+        assert_eq!(back.paragraphs().iter().filter(|p| !p.plain().trim().is_empty()).map(|p| p.plain().trim().to_string()).collect::<Vec<_>>(), ["before", "a", "after"], "{format}");
+    }
+    // Spaces alone before it: how far it stands from the margin.
+    t.x.place = TablePlace { as_char: true, lead: 25.0, ..Default::default() };
+    for format in ["hwp", "hwpx"] {
+        let back = through(&doc_of(t.clone()), format);
+        let p = &table(&back).x.place;
+        assert!(p.as_char && !p.beside && (p.lead - 25.0).abs() <= 2.6, "{format}: {p:?}");
+    }
+}
+
+#[test]
+fn a_fill_of_the_whole_table_lies_under_its_cells() {
+    let mut t = Table { rows: vec![Row { cells: vec![cell("a"), cell("b")], ..Default::default() }], widths: vec![60.0, 60.0], ..Default::default() };
+    t.x.zones = vec![Zone { at: [0, 0, u16::MAX, u16::MAX], color: "#ffffff".into(), ..Default::default() }];
+    for format in ["hwp", "hwpx"] {
+        let back = through(&doc_of(t.clone()), format);
+        let zones = &table(&back).x.zones;
+        assert!(matches!(zones.as_slice(), [z] if z.at == [0, 0, u16::MAX, u16::MAX] && z.color == "#ffffff"), "{format}: {zones:?}");
+        assert!(table(&back).rows[0].cells.iter().all(|c| c.shading.is_empty()), "{format}");
+        // Once more, the same.
+        assert_eq!(&table(&through(&back, format)).x.zones, zones, "{format}");
+    }
+}
+
+#[test]
+fn lines_of_no_height_and_letters_of_numbers_come_back() {
+    let mut none = Paragraph::text("p", "over the next");
+    (none.x.line_rule, none.line_height) = ("em".into(), Some(0.01));
+    let mut item = Paragraph::text("p", "first");
+    item.list = Some(ListInfo { ordered: true, level: 0, format: "decimal".into(), start: 1, checked: None });
+    item.x.number = "14 700 #3366cc".into();
+    let doc = Document { blocks: vec![Block::Paragraph(none), Block::Paragraph(item), Block::para("p", "after")], ..Default::default() };
+    // (What the editor has is read as it is.)
+    let html = docscore::to_html(&doc);
+    assert!(html.contains("--nz:14pt;--nb:700;--nc:#3366cc;") && html.contains("--em:0.01;"), "{html}");
+    let again = docscore::from_html(&html);
+    assert_eq!((again.paragraphs()[0].line_height, again.paragraphs()[1].x.number.as_str()), (Some(0.01), "14 700 #3366cc"));
+    for format in ["hwp", "hwpx"] {
+        let back = through(&doc, format);
+        let ps = back.paragraphs();
+        assert_eq!((ps[0].line_height, ps[0].x.line_rule.as_str()), (Some(0.01), "em"), "{format}");
+        assert_eq!(ps[1].x.number, "14 700 #3366cc", "{format}");
+        assert!(back.look.x.lists_in_text, "{format}");
+    }
+}

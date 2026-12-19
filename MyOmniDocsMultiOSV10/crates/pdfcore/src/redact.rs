@@ -130,7 +130,7 @@ pub(crate) fn res_entry(m: &Model, res: &Dict, cat: &str, nm: &[u8]) -> Option<O
     m.rdict(res.get(cat)?)?.0.iter().find(|(k, _)| k == nm).map(|(_, v)| v.clone())
 }
 
-fn add_res(m: &Model, res: &mut Dict, cat: &str, prefix: &str, v: Obj) -> Vec<u8> {
+pub(crate) fn add_res(m: &Model, res: &mut Dict, cat: &str, prefix: &str, v: Obj) -> Vec<u8> {
     let mut sub = res.get(cat).and_then(|o| m.rdict(o)).cloned().unwrap_or_default();
     let key = (1..).map(|i| format!("{prefix}{i}")).find(|k| !sub.contains(k)).expect("name");
     sub.set(&key, v);

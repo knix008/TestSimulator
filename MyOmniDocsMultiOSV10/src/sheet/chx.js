@@ -6,12 +6,14 @@
 import { LINE_DASHES } from '../office/chartx.js';
 import { stripComputed } from './sheeteditor.js';
 import { CHART_KINDS, CHART_COLORS } from '../office/chart.js';
+import { SURFACE_VIEW } from '../office/surface.js';
 import { SHEET_CHART_KINDS, TRENDLINES, ERROR_BARS } from '../office/chartx.js';
 import { section, row, select, toggle, color, buttons } from '../office/panel.js';
 import { bodyDialog, formRow, formRows, opt } from '../office/common.js';
 import { escapeHtml } from '../ui/dom.js';
 import { showMenu } from '../ui/menu.js';
 import { parseRange } from './refs.js';
+import { chartSheetName, chartSheetOps, isChartSheet, namedRefs } from './chartsheet.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 
@@ -251,6 +253,8 @@ export function chartsPart(ctx) {
     }
     if (kind === 'waterfall') rows.push(formRow('shSum', t('sheet.chx.totals'), textIn('data-chx-o="totals"', (c.totals ?? []).map((i) => i + 1).join(', '), '1, 5')));
     const columns = /^(column|bar|combo)/.test(kind); const lines = /^(line|area|combo)/.test(kind);
+    const turns = kind === 'surface' || kind === 'surfaceWire';
+    if (turns) rows.push(...['rotX', 'rotY'].map((k) => formRow(k === 'rotX' ? 'shChxSurface' : 'rotateRight', t(`sheet.chx.${k}`), numIn(`data-chx-o="${k}"`, c.view3d?.[k] ?? SURFACE_VIEW[k], k === 'rotX' ? 'min="0" max="90" step="5"' : 'min="-180" max="360" step="10"'))));
     if (columns || lines) rows.push(formRow('table', t('sheet.chx.dataTable'), sw('data-chx-o="dataTable"', c.dataTable)));
     if (/^(column|bar|pie)/.test(kind)) rows.push(formRow('shChxDepth', t('sheet.chx.depth'), sw('data-chx-o="depth"', c.depth)));
     if (columns) rows.push(formRow('resetSize', t('sheet.chx.gapWidth'), numIn('data-chx-o="gapWidth"', c.gapWidth, 'min="0" max="500" step="10" placeholder="%"')), formRow('shChxColumnStacked', t('sheet.chx.overlap'), numIn('data-chx-o="overlap"', c.overlap, 'min="-100" max="100" step="10" placeholder="%"')));
@@ -263,6 +267,7 @@ export function chartsPart(ctx) {
         for (const k of ['dataTable', 'depth', 'dropLines', 'hiLowLines', 'upDownBars']) if (g(k)) out[k] = g(k).checked || undefined;
         for (const k of ['gapWidth', 'overlap']) if (g(k)) out[k] = numOr(g(k).value);
         if (g('binMode')) out.binning = tidy({ mode: g('binMode').value === 'auto' ? '' : g('binMode').value, width: numOr(g('binWidth').value), count: numOr(g('binCount').value), overflow: numOr(g('overflow').value), underflow: numOr(g('underflow').value) });
+        if (turns) out.view3d = { rotX: numOr(g('rotX').value) ?? SURFACE_VIEW.rotX, rotY: numOr(g('rotY').value) ?? SURFACE_VIEW.rotY };
         if (g('quartiles')) out.box = { quartiles: g('quartiles').value, mean: g('mean').checked, outliers: g('outliers').checked };
         if (g('totals')) out.totals = g('totals').value.split(/[,;\s]+/).map((s) => Number(s) - 1).filter((n) => Number.isInteger(n) && n >= 0);
         for (const k of ['binning', 'totals']) if (out[k] && !Object.keys(out[k]).length) out[k] = undefined;
@@ -374,26 +379,24 @@ export function chartsPart(ctx) {
   async function moveDialog() {
     const e = ed();
     const c = chartOf();
-    const others = e.book.sheets.map((s, i) => [i, s]).filter(([i, s]) => i !== S() && !s.hidden);
+    const others = e.book.sheets.map((s, i) => [i, s]).filter(([i, s]) => i !== S() && !s.hidden && !isChartSheet(s));
     const v = await bodyDialog({
       title: t('sheet.chx.moveTitle'), glyph: 'shChxMove', width: 420,
-      body: formRows([formRow('table', t('sheet.chx.moveTo'), `<select data-chx-m="to">${opt('new', t('sheet.chx.moveNew'), 'new')}${others.map(([i, s]) => opt(String(i), s.name, '')).join('')}</select>`)], 130),
+      body: formRows([formRow('table', t('sheet.chx.moveTo'), `<select data-chx-m="to">${isChartSheet(e.sheet) ? '' : opt('own', t('sheet.chx.moveOwn'), 'own')}${opt('new', t('sheet.chx.moveNew'), '')}${others.map(([i, s]) => opt(String(i), s.name, '')).join('')}</select>`)], 130),
       read: (box) => ({ to: box.querySelector('[data-chx-m="to"]').value }),
     });
     if (!v) return;
     const from = S();
-    const data = c.pivot || !c.data || c.data.includes('!') ? c.data : `${e.quotedSheet(e.sheet.name)}!${c.data}`;
     // Everything that names cells says now which sheet they are on.
-    const away = (ref) => (ref && !ref.includes('!') && parseRange(ref) ? `${e.quotedSheet(e.sheet.name)}!${ref}` : ref);
-    const next = { ...stripComputed(c), id: `c${Date.now().toString(36)}`, data };
-    if (next.seriesRefs) next.seriesRefs = next.seriesRefs.map((o) => tidy({ ...o, nameRef: away(o.nameRef), cats: away(o.cats), values: away(o.values) }));
-    if (next.seriesOptions) next.seriesOptions = next.seriesOptions.map((o) => (o.errorBars ? { ...o, errorBars: { ...o.errorBars, ...(o.errorBars.plus ? { plus: away(o.errorBars.plus) } : {}), ...(o.errorBars.minus ? { minus: away(o.errorBars.minus) } : {}) } } : o));
-    const fresh = v.to === 'new';
-    const at = fresh ? e.book.sheets.length : Number(v.to);
-    if (fresh) Object.assign(next, { x: 20, y: 20, w: 900, h: 520 });
-    const ops = [...(fresh ? [{ op: 'addSheet', at }, { op: 'gridlines', sheet: at, show: false }] : []), { op: 'chart', sheet: at, id: next.id, chart: next }, { op: 'chart', sheet: from, id: c.id, chart: null }];
-    if (!await e.apply('chartMove', ops)) return;
-    e.showSheet(at);
+    const next = namedRefs({ ...stripComputed(c), id: `c${Date.now().toString(36)}` }, e.quotedSheet(e.sheet.name), (r) => Boolean(parseRange(r)));
+    const at = ['own', 'new'].includes(v.to) ? e.book.sheets.length : Number(v.to);
+    const there = v.to === 'own' ? chartSheetOps(at, chartSheetName(e.book, t('sheet.chx.sheetWord')), next)
+      : [...(v.to === 'new' ? [{ op: 'addSheet', at }, { op: 'gridlines', sheet: at, show: false }] : []), { op: 'chart', sheet: at, id: next.id, chart: { ...next, ...(v.to === 'new' || isChartSheet(e.sheet) ? { x: 20, y: 20, w: 900, h: 520 } : {}) } }];
+    // A chart sheet goes with its chart.
+    const away = isChartSheet(e.sheet) ? { op: 'deleteSheet', sheet: from } : { op: 'chart', sheet: from, id: c.id, chart: null };
+    if (!await e.apply('chartMove', [...there, away])) return;
+    const home = away.op === 'deleteSheet' && at > from ? at - 1 : at;
+    e.showSheet(home);
     e.selectObject({ kind: 'chart', id: next.id });
   }
 

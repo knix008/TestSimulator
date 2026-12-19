@@ -886,10 +886,13 @@ pub struct Cell {
 
 impl Cell {
     pub fn is_blank(&self) -> bool {
+        self.style == 0 && self.is_bare()
+    }
+    /// Nothing but a look.
+    pub fn is_bare(&self) -> bool {
         self.input.is_empty()
             && self.formula.is_none()
             && self.value.is_empty()
-            && self.style == 0
             && self.note.is_none()
             && self.link.is_none()
             && self.spill_from.is_none()
@@ -908,6 +911,10 @@ pub struct Sheet {
     pub cells: BTreeMap<(u32, u32), Cell>,
     pub col_widths: BTreeMap<u32, f64>,
     pub row_heights: BTreeMap<u32, f64>,
+    /// The looks of whole columns and rows, for the cells that are not there (a row's go first). A cell
+    /// that is there has its own.
+    pub col_styles: BTreeMap<u32, u32>,
+    pub row_styles: BTreeMap<u32, u32>,
     pub default_col_width: f64,
     pub default_row_height: f64,
     pub hidden_rows: BTreeSet<u32>,
@@ -962,6 +969,13 @@ pub const DEFAULT_COL_WIDTH: f64 = 72.0;
 pub const DEFAULT_ROW_HEIGHT: f64 = 22.0;
 
 impl Sheet {
+    /// Makes it a chart sheet: no cells to see, its one chart over the whole of it and of a landscape page.
+    pub fn make_chart_sheet(&mut self) {
+        self.misc.view.chart = true;
+        self.gridlines = false;
+        self.page.landscape = true;
+    }
+
     pub fn new(name: &str) -> Sheet {
         Sheet {
             name: name.to_string(),
@@ -970,6 +984,8 @@ impl Sheet {
             cells: BTreeMap::new(),
             col_widths: BTreeMap::new(),
             row_heights: BTreeMap::new(),
+            col_styles: BTreeMap::new(),
+            row_styles: BTreeMap::new(),
             default_col_width: DEFAULT_COL_WIDTH,
             default_row_height: DEFAULT_ROW_HEIGHT,
             hidden_rows: BTreeSet::new(),
@@ -1008,7 +1024,7 @@ impl Sheet {
 
     /// Whether a cell may not be changed (a protected sheet and a locked cell).
     pub fn locked(&self, styles: &Styles, r: u32, c: u32) -> bool {
-        self.protection.is_some() && styles.get(self.get(r, c).map_or(0, |x| x.style)).locked != Some(false) && !self.misc.view.lets(r, c)
+        self.protection.is_some() && styles.get(self.style_of(r, c)).locked != Some(false) && !self.misc.view.lets(r, c)
     }
 
     /// The data table whose results cover (r, c).
@@ -1026,12 +1042,29 @@ impl Sheet {
     }
 
     pub fn cell_mut(&mut self, r: u32, c: u32) -> &mut Cell {
-        self.cells.entry((r, c)).or_default()
+        let base = self.base_style(r, c);
+        self.cells.entry((r, c)).or_insert_with(|| Cell { style: base, ..Default::default() })
+    }
+
+    /// The look of a cell that is not there: its row's, else its column's.
+    pub fn base_style(&self, r: u32, c: u32) -> u32 {
+        if self.row_styles.is_empty() && self.col_styles.is_empty() {
+            return 0;
+        }
+        self.row_styles.get(&r).or_else(|| self.col_styles.get(&c)).copied().unwrap_or(0)
+    }
+    pub fn style_of(&self, r: u32, c: u32) -> u32 {
+        self.get(r, c).map_or_else(|| self.base_style(r, c), |x| x.style)
+    }
+    /// Nothing is in the cell, and it looks as if it were not there.
+    pub fn is_idle(&self, r: u32, c: u32, cell: &Cell) -> bool {
+        let base = self.base_style(r, c);
+        if base == 0 { cell.is_blank() } else { cell.style == base && cell.is_bare() }
     }
 
     /// Removes the cell when nothing is left in it.
     pub fn tidy(&mut self, r: u32, c: u32) {
-        if self.cells.get(&(r, c)).is_some_and(|c| c.is_blank()) {
+        if self.cells.get(&(r, c)).is_some_and(|x| self.is_idle(r, c, x)) {
             self.cells.remove(&(r, c));
         }
     }

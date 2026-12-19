@@ -44,6 +44,10 @@ fn shape(ctx: &mut Ctx, node: Node) -> Shape {
         s.kind = "textbox".into();
     }
     (s.width, s.height) = size(node);
+    if let Some(inside) = child(node, "text-box") {
+        s.name = attr(node, "name").unwrap_or("").to_string();
+        s.next = attr(inside, "chain-next-name").unwrap_or("").to_string();
+    }
     s.blocks = match child(node, "text-box") {
         Some(inside) => read_blocks(ctx, inside, None),
         None => read_blocks(ctx, node, None),

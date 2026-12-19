@@ -23,19 +23,39 @@ import { renderInput, renderMessage } from './extras/vbaboxes.js';
 import { renderCloudBrowser } from './extras/cloud.js';
 import { renderCustomize } from './suite/customize.js';
 import { setLanguage } from './i18n.js';
-import { applyFont, applyTheme, resolveTheme } from './themes.js';
+import { applyFont, applyTheme, themeNow, watchSystemLook } from './themes.js';
+import { applyUiZoom, fittingZoom, uiZoom } from './uizoom.js';
 import { loadSettings, normalizeSettings } from './domain/settings.js';
 import * as native from './platform/native.js';
 import { tauriApi } from './platform/tauriapi.js';
 
 const spec = window.__MYOMNIDOCS_DIALOG__;
-const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
 let settings = loadSettings(globalThis.localStorage);
 
 function applyLook() {
   setLanguage(settings.language);
-  applyTheme(resolveTheme(settings.theme, prefersDark(), settings.customTheme));
+  applyTheme(themeNow(settings));
   applyFont(settings);
+}
+
+// The box the dialog is drawn in, once it is there.
+let drawn = null;
+/** The window takes the dialog's size at the interface size (a smaller one where the screen has no room for it). */
+async function fitWindow() {
+  if (!drawn) return;
+  const heightOf = async () => {
+    if (spec.fixed) return spec.height;
+    // As high as its content is at the width the window will have.
+    await new Promise((done) => { requestAnimationFrame(() => requestAnimationFrame(done)); setTimeout(done, 150); });
+    drawn.style.setProperty('width', `${spec.width}px`, 'important');
+    const height = Math.ceil(drawn.getBoundingClientRect().height);
+    drawn.style.removeProperty('width');
+    return height;
+  };
+  await applyUiZoom(fittingZoom(settings.uiZoom, spec.width, await heightOf()) * 100);
+  const z = uiZoom();
+  // (The width first: the text of a box as wide as its window wraps at that width.)
+  await native.fitDialogWindow(spec.owner, spec.width * z, (await heightOf()) * z).catch(() => {});
 }
 
 async function callMain(method, ...args) {
@@ -49,6 +69,7 @@ const app = {
   updateSettings(patch, options) {
     settings = normalizeSettings({ ...settings, ...patch });
     applyLook();
+    if ('uiZoom' in patch) fitWindow();
     callMain('updateSettings', patch, options);
   },
   notify: (kind, text) => callMain('notify', kind, text),
@@ -69,16 +90,14 @@ async function finish(result) {
 async function main() {
   document.documentElement.classList.add('is-dialog-window');
   applyLook();
+  watchSystemLook(applyLook);
   // Alt+F4 or the taskbar: the same as Cancel.
   const { getCurrentWindow } = await tauriApi('window');
   getCurrentWindow().onCloseRequested((event) => { event.preventDefault(); finish('cancel'); });
   drawInWindow({
     drag: () => native.windowDrag(),
     // Fixed dialogs keep their size; the others take the height of their content.
-    ready: (box) => {
-      const height = spec.fixed ? spec.height : Math.ceil(box.getBoundingClientRect().height);
-      native.fitDialogWindow(spec.owner, spec.width, height).catch(() => {});
-    },
+    ready: (box) => { drawn = box; fitWindow(); },
   });
   const p = spec.params ?? {};
   const run = {

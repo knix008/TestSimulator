@@ -26,13 +26,16 @@ struct Ctx<'m> {
     pictures: HashMap<String, Option<(Vec<u8>, String)>>,
     footnotes: Vec<Note>,
     endnotes: Vec<Note>,
-    headers: Vec<(bool, String, Vec<Block>)>,
+    /// The headers and footers read so far (hwpbands.rs).
+    bands: crate::hwpbands::Bands,
     /// The setup of the section being read, and the section's text that is done (above new columns).
     page: PageSetup,
     done: Vec<hwpdoc::SectionRead>,
     /// The paragraph being read is the section's first; new columns start at the one being read.
     first: bool,
     new_columns: Option<PageSetup>,
+    /// The setup of the section before one that begins in the middle of a file.
+    ended: Option<PageSetup>,
     /// The page's border fill: id, the room outside it, from the text; the numbering of the headings.
     fill: (usize, i64, bool),
     outline: usize,
@@ -47,6 +50,8 @@ struct Ctx<'m> {
     inside: crate::hwpmarks::Inside,
     /// The ids of the content controls read so far.
     controls: Vec<String>,
+    /// A section has its background on its first page only.
+    first_fill: bool,
 }
 
 pub fn read(bytes: &[u8]) -> util::Result<Document> {
@@ -59,7 +64,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         let (major, minor) = attr(xml.root_element(), "xmlVersion")?.split_once('.')?;
         Some((major.parse::<u32>().ok()?, minor.parse::<u32>().ok()?) >= (1, 4))
     });
-    let header = read_header(header_xml.root(), physical);
+    let mut header = read_header(header_xml.root(), physical);
     let mut doc = Document::new();
 
     // The manifest: package items and the order of the sections.
@@ -99,8 +104,16 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         return Err("the HWPX document has no sections".into());
     }
 
+    // (The bullets that are pictures, now that the files are known.)
+    for n in header_xml.descendants().filter(|n| n.tag_name().name() == "bullet" && on(*n, "useImage")) {
+        let Some(id) = child(n, "img").and_then(|i| attr(i, "binaryItemIDRef")) else { continue };
+        let path = items.get(id).cloned().or_else(|| zip.names().into_iter().find(|f| f.starts_with("BinData/") && f.rsplit('/').next().and_then(|f| f.split('.').next()) == Some(id)));
+        if let Some(file) = path.and_then(|p| Some((zip.bytes(&p)?, p.to_ascii_lowercase()))) {
+            header.bullets.insert(num(n, "id"), super::hwp_object::bullet(Some(&file)));
+        }
+    }
     let mapper = Mapper::new(&header);
-    let mut ctx = Ctx { zip, mapper: &mapper, items, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: PageSetup::a4(), done: Vec::new(), first: true, new_columns: None, fill: (0, 0, false), outline: 0, hide: 0, notes: Vec::new(), masters: Vec::new(), page_number: None, inside: Default::default(), controls: Vec::new() };
+    let mut ctx = Ctx { zip, mapper: &mapper, items, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), bands: Default::default(), page: PageSetup::a4(), done: Vec::new(), first: true, new_columns: None, ended: None, fill: (0, 0, false), outline: 0, hide: 0, notes: Vec::new(), masters: Vec::new(), page_number: None, inside: Default::default(), controls: Vec::new(), first_fill: false };
     ctx.inside.changes = read_changes(header_xml.root());
     let mut sections = Vec::new();
     for path in &spine {
@@ -118,10 +131,15 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         (ctx.page.x.restart, ctx.page.start_number) = (false, 1);
         let mut blocks = Vec::new();
         for p in children(xml.root_element(), "p") {
+            let segs: Vec<Node> = child(p, "linesegarray").into_iter().flat_map(|a| children(a, "lineseg")).collect();
+            let lines = segs.first().zip(segs.last()).map(|(a, b)| (num(*a, "vertpos"), num(*b, "vertpos")));
+            ctx.bands.paragraph(!ctx.first && on(p, "pageBreak"), lines);
             let mut read = read_paragraph(&mut ctx, p);
-            if let Some(mut page) = ctx.new_columns.take() {
+            let ended = ctx.ended.take();
+            if let Some(mut page) = ctx.new_columns.take().or_else(|| ended.is_some().then(|| ctx.page.clone())) {
                 hwpdoc::column_change(&mut page, &mut read);
-                let page = std::mem::replace(&mut ctx.page, page);
+                let now = std::mem::replace(&mut ctx.page, page);
+                let page = ended.unwrap_or(now);
                 ctx.done.push(hwpdoc::SectionRead { page, blocks: std::mem::take(&mut blocks) });
             }
             blocks.extend(read);
@@ -131,21 +149,9 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         let from = sections.len();
         sections.append(&mut ctx.done);
         sections.push(hwpdoc::SectionRead { page: ctx.page.clone(), blocks });
-        let mut own = crate::pagex::SectionParts::default();
-        for (is_header, apply, blocks) in std::mem::take(&mut ctx.headers) {
-            doc.different_odd_even |= apply != "BOTH";
-            let name = match (is_header, apply == "EVEN") {
-                (true, false) => "header",
-                (true, true) => "evenHeader",
-                (false, false) => "footer",
-                (false, true) => "evenFooter",
-            };
-            if let Some(slot) = own.slot(name) {
-                *slot = Some(blocks);
-            }
-        }
+        let mut own = ctx.bands.section(from, &mut doc);
         if let Some((place, side)) = ctx.page_number.take() {
-            hwpdoc::page_number(&mut own, &place, &side);
+            hwpdoc::page_number(&mut own, sections[from..].iter_mut().map(|s| &mut s.blocks[..]), &place, &side);
         }
         // (Of what the first page hides: what there is.)
         let numbers = own.header.iter().chain(&own.footer).flatten().any(|b| matches!(b, Block::Paragraph(p) if p.inlines.iter().any(|i| matches!(i, Inline::Field { field } if field == "page"))));
@@ -158,19 +164,25 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
             hwpdoc::page_fill(&mapper, &mut doc, &mut s.page, (fill, space, inside), picture.clone());
         }
     }
+    ctx.bands.finish(&doc, sections.iter_mut().map(|s| &mut s.page));
     hwpdoc::join_sections(&mut doc, sections);
     if let Some(levels) = header.numberings.get(&ctx.outline).filter(|_| header.paras.iter().any(|p| p.head == 1)) {
         doc.look.x.outline = hwpdoc::outline_of(levels);
     }
     doc.look.x.half_spaces = hwpdoc::half_spaces(&header.chars);
+    doc.look.x.lists_in_text = true;
     doc.footnotes = std::mem::take(&mut ctx.footnotes);
     doc.endnotes = std::mem::take(&mut ctx.endnotes);
     if let [foot, end, ..] = &ctx.notes[..] {
         doc.look.x.notes = crate::hwplook::note_look(foot, end, (mapper.width.get() * hwpdoc::UNIT_PT) as i64, !doc.endnotes.is_empty());
     }
     let replies = read_replies(&mut ctx.zip);
+    if ctx.first_fill && (!doc.look.page_color.is_empty() || !doc.look.x.picture.is_empty()) {
+        doc.look.x.background_pages = "first".into();
+    }
     std::mem::take(&mut ctx.inside).finish(&mut doc, &replies);
     mapper.finish(&mut doc);
+    crate::textflow::gather(&mut doc);
     if doc.blocks.is_empty() {
         doc.blocks.push(Block::para("p", ""));
     }
@@ -276,6 +288,11 @@ fn read_header(root: Node, physical: Option<bool>) -> Header {
             .enumerate()
             .map(|(k, l)| crate::pagex::NumLevel { format: crate::hwpfields::level_format(crate::hwpfields::number_of_name(attr(l, "numFormat").unwrap_or("")), l.text().unwrap_or(""), k), text: l.text().unwrap_or("").replace('^', "%"), start: Some(num::<u32>(l, "start")).filter(|s| *s > 1).unwrap_or(0) })
             .collect();
+        for (k, l) in children(n, "paraHead").enumerate() {
+            if let Some(chars) = attr(l, "charPrIDRef").and_then(|v| v.parse::<u32>().ok()).filter(|c| *c < 0xFFFF) {
+                h.number_chars.insert((num(n, "id"), k), chars as usize);
+            }
+        }
         h.numberings.insert(num(n, "id"), levels);
     }
     for n in root.descendants().filter(|n| n.tag_name().name() == "bullet") {
@@ -451,7 +468,8 @@ fn para_pr(pr: Node, physical: Option<bool>) -> ParaShape {
             "LEFT" => "left",
             "RIGHT" => "right",
             "CENTER" => "center",
-            "DISTRIBUTE" | "DISTRIBUTE_SPACE" => "distribute",
+            "DISTRIBUTE" => "distribute",
+            "DISTRIBUTE_SPACE" => "divide",
             _ => "justify",
         };
         p.valign = match attr(align, "vertical").unwrap_or("BASELINE") {
@@ -515,13 +533,13 @@ fn para_pr(pr: Node, physical: Option<bool>) -> ParaShape {
 fn read_paragraphs(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
     // (Columns told in a box, a cell or a header are of no meaning to the page around it.)
     let page = ctx.page.clone();
-    let columns = ctx.new_columns.take();
+    let (columns, ended) = (ctx.new_columns.take(), ctx.ended.take());
     let mut out = Vec::new();
     for p in children(parent, "p") {
         out.extend(read_paragraph(ctx, p));
     }
     (ctx.page.columns, ctx.page.column_gap, ctx.page.column_line, ctx.page.x.columns) = (page.columns, page.column_gap, page.column_line, page.x.columns);
-    ctx.new_columns = columns;
+    (ctx.new_columns, ctx.ended) = (columns, ended);
     out
 }
 
@@ -545,6 +563,7 @@ fn read_paragraph(ctx: &mut Ctx, p: Node) -> Vec<Block> {
         lead.push(Block::ColumnBreak);
     }
     let mut out = ParaOut::new(template);
+    out.base_size = ctx.mapper.base_size(&style_id);
     out.over = ctx.inside.over();
     let mut link = String::new();
     for run in children(p, "run") {
@@ -651,6 +670,10 @@ fn text(ctx: &mut Ctx, t: Node, shape: usize, style: &str, link: &str, out: &mut
 }
 
 fn section(ctx: &mut Ctx, sec: Node) {
+    if !ctx.first && ctx.ended.is_none() {
+        ctx.ended = Some(ctx.page.clone());
+        ctx.page.continuous = false;
+    }
     if let Some(page) = child(sec, "pagePr") {
         let margin = child(page, "margin");
         let m = |name: &str| margin.map(|n| num::<i64>(n, name)).unwrap_or(0);
@@ -679,6 +702,10 @@ fn section(ctx: &mut Ctx, sec: Node) {
             ctx.page.x.title_page = on(v, "hideFirstHeader") || on(v, "hideFirstFooter");
             let first = |name: &str| attr(v, name) == Some("HIDE_FIRST");
             ctx.hide = [on(v, "hideFirstMasterPage"), first("border"), first("fill"), on(v, "hideFirstPageNum")].iter().enumerate().map(|(k, on)| u32::from(*on) << (k + 2)).sum();
+            if attr(v, "border") == Some("SHOW_FIRST") {
+                ctx.page.x.border_pages = "first".into();
+            }
+            ctx.first_fill |= attr(v, "fill") == Some("SHOW_FIRST");
             if on(v, "showLineNumber") {
                 let shape = child(sec, "lineNumberShape");
                 let n = |name: &str| shape.map_or(0, |s| num::<u32>(s, name));
@@ -745,12 +772,9 @@ fn control(ctx: &mut Ctx, c: Node, out: &mut ParaOut, link: &mut String) {
             ctx.page_number = Some((attr(c, "pos").unwrap_or("").to_string(), attr(c, "sideChar").unwrap_or("").to_string()));
         }
         name @ ("header" | "footer") => {
-            let apply = attr(c, "applyPageType").unwrap_or("BOTH").to_string();
-            let is_header = name == "header";
+            let apply = match attr(c, "applyPageType") { Some("EVEN") => 1, Some("ODD") => 2, _ => 0 };
             let blocks = sub_list(ctx, c);
-            if !ctx.headers.iter().any(|(h, a, _)| *h == is_header && *a == apply) {
-                ctx.headers.push((is_header, apply, blocks));
-            }
+            out.inlines.extend(ctx.bands.take(name == "footer", apply, blocks));
         }
         name @ ("footNote" | "endNote") => {
             let blocks = sub_list(ctx, c);

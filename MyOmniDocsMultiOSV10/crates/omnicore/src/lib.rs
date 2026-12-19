@@ -10,6 +10,7 @@ mod finished;
 mod graphics;
 mod lock;
 mod lock_parts;
+mod lock_ppt;
 pub mod package;
 mod repair;
 

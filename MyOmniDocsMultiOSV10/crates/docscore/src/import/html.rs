@@ -1009,6 +1009,7 @@ fn apply_paragraph_style(tpl: &mut Tpl, style: &[(String, String)]) {
         match k.as_str() {
             // (The last line too: distributed.)
             "text-align-last" if v == "justify" => tpl.align = "distribute".into(),
+            "text-justify" if v == "inter-word" && tpl.align == "distribute" => tpl.align = "divide".into(),
             "text-align" => {
                 tpl.align = match v.to_ascii_lowercase().as_str() {
                     "center" => "center",

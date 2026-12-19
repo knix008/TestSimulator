@@ -178,7 +178,7 @@ fn chart_back(c: Chart) -> Chart {
 fn every_classic_chart_kind_is_a_chart() {
     for kind in [
         "column", "columnStacked", "columnPercent", "bar", "barStacked", "barPercent", "line", "lineMarkers", "lineStacked", "linePercent", "area", "areaStacked", "areaPercent",
-        "pie", "pieExploded", "doughnut", "scatter", "radar", "radarFilled", "stockOHLC", "stockHLC", "heatmap", "bubble",
+        "pie", "pieExploded", "doughnut", "scatter", "radar", "radarFilled", "stockOHLC", "stockHLC", "heatmap", "bubble", "surface", "surfaceWire", "contour", "contourWire",
     ] {
         let data = if kind == "stockHLC" { "A1:D6" } else { "A1:E6" };
         let want = chart(kind, data, json!({}));

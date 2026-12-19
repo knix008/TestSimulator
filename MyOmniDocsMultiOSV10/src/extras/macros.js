@@ -12,6 +12,7 @@ import * as vba from './vba.js';
 import { broadcast, handle } from './bridge.js';
 import { t } from '../i18n.js';
 import { parseRange, cellName, rangeName } from '../sheet/refs.js';
+import { noteMacros } from '../sheet/changes.js';
 import { plainText } from '../slide/render.js';
 import { alertDialog, formDialog, confirmDialog } from '../ui/dialog.js';
 import { icon } from '../icons.js';
@@ -44,6 +45,8 @@ export function saveMacro(macro, doc = H.activeDoc()) {
   // The text of a VBA macro is its module's; here it gets its key and its button.
   if (macro.vba) { vba.assign(doc, macro.id, macro); markDirty(doc); changed(); return macro; }
   const clean = { id: macro.id || uid(), name: String(macro.name || t('macro.untitled')).slice(0, 80), code: String(macro.code ?? ''), key: macro.key || '', qat: Boolean(macro.qat) };
+  const old = doc?.macros?.find((m) => m.id === clean.id);
+  if (macro.scope === 'document' && typeOf(doc) === 'sheet' && (old?.code !== clean.code || old?.name !== clean.name)) noteMacros(doc.editor, [{ name: clean.name, what: old ? 'changed' : 'added' }]);
   removeMacro(clean.id, doc, { quiet: true });
   if (macro.scope === 'document' && doc) {
     doc.macros = [...(doc.macros ?? []), clean];
@@ -55,7 +58,9 @@ export function saveMacro(macro, doc = H.activeDoc()) {
 
 export function removeMacro(id, doc = H.activeDoc(), { quiet = false } = {}) {
   storeApp(appMacros().filter((m) => m.id !== id));
+  const gone = doc?.macros?.find((m) => m.id === id);
   if (doc?.macros?.some((m) => m.id === id)) { doc.macros = doc.macros.filter((m) => m.id !== id); markDirty(doc); }
+  if (gone && !quiet && typeOf(doc) === 'sheet') noteMacros(doc.editor, [{ name: gone.name, what: 'removed' }]);
   if (!quiet) changed();
 }
 

@@ -678,7 +678,19 @@ pub struct CellBox {
     pub span: [usize; 2],
     pub fill: Option<[u8; 3]>,
     pub paras: Vec<Para>,
+    /// Tables drawn inside the cell.
+    pub inner: Vec<Table>,
     pub middle: bool,
+}
+
+impl Table {
+    /// Every cell, those of tables in cells too.
+    pub fn each_cell<'a>(&'a self, f: &mut dyn FnMut(&'a CellBox)) {
+        for c in self.rows.iter().flatten() {
+            f(c);
+            c.inner.iter().for_each(|t| t.each_cell(f));
+        }
+    }
 }
 
 impl Block {
@@ -819,7 +831,7 @@ fn plain_table(s: &Scene, list: &[Line]) -> Option<(usize, Table)> {
             cells
                 .into_iter()
                 .enumerate()
-                .map(|(i, c)| CellBox { span: [1, 1], fill: None, middle: false, paras: if c.is_empty() { Vec::new() } else { vec![Para { lines: vec![merged(s, &c)], col: [xs[i], xs[i + 1]] }] } })
+                .map(|(i, c)| CellBox { span: [1, 1], fill: None, middle: false, inner: Vec::new(), paras: if c.is_empty() { Vec::new() } else { vec![Para { lines: vec![merged(s, &c)], col: [xs[i], xs[i + 1]] }] } })
                 .collect(),
         );
     }
@@ -1041,8 +1053,12 @@ pub fn blocks(s: &mut Scene, links: &[([f64; 4], usize)], drop: &dyn Fn(&Scene, 
             taken[k] = true;
         }
     }
-    let mut tables: Vec<Block> = Vec::new();
-    for (g, area) in found.iter().zip(&areas) {
+    // The smallest first: a table in a cell of another one goes into that cell.
+    let mut order: Vec<usize> = (0..found.len()).collect();
+    let space = |a: &[f64; 4]| (a[2] - a[0]) * (a[3] - a[1]);
+    order.sort_by(|a, b| space(&areas[*a]).total_cmp(&space(&areas[*b])));
+    let mut made: Vec<Table> = Vec::new();
+    for (g, area) in order.iter().map(|i| (&found[*i], &areas[*i])) {
         let mut cells: HashMap<usize, Vec<usize>> = HashMap::new();
         for (k, l) in s.letters.iter().enumerate() {
             let p = l.mid();
@@ -1053,8 +1069,22 @@ pub fn blocks(s: &mut Scene, links: &[([f64; 4], usize)], drop: &dyn Fn(&Scene, 
                 cells.entry(c).or_default().push(k);
             }
         }
+        let cell_box = |c: &[usize; 4]| [g.xs[c[1]], g.ys[c[0]], g.xs[c[1] + c[3]], g.ys[c[0] + c[2]]];
+        let mut inner: HashMap<usize, Vec<Table>> = HashMap::new();
+        let (mut k, mut words) = (0, cells.clone());
+        while k < made.len() {
+            let t = made[k].r;
+            match g.cells.iter().position(|c| { let r = cell_box(c); t[0] >= r[0] - 1.0 && t[1] >= r[1] - 1.0 && t[2] <= r[2] + 1.0 && t[3] <= r[3] + 1.0 }) {
+                Some(c) => {
+                    words.entry(c).or_default();
+                    inner.entry(c).or_default().push(made.remove(k));
+                }
+                None => k += 1,
+            }
+        }
         // Boxes with nothing in them are not a table.
-        if cells.len() < 2 {
+        if words.len() < 2 {
+            made.extend(inner.into_values().flatten());
             continue;
         }
         let mut rows: Vec<Vec<CellBox>> = (0..g.ys.len() - 1).map(|_| Vec::new()).collect();
@@ -1063,18 +1093,20 @@ pub fn blocks(s: &mut Scene, links: &[([f64; 4], usize)], drop: &dyn Fn(&Scene, 
             for k in &ids {
                 taken[*k] = true;
             }
-            let r = [g.xs[c[1]], g.ys[c[0]], g.xs[c[1] + c[3]], g.ys[c[0] + c[2]]];
+            let r = cell_box(c);
             let mid = ((r[0] + r[2]) / 2.0, (r[1] + r[3]) / 2.0);
             let fill = s.fills.iter().rev().find(|f| inside(mid, f.0)).map(|f| f.1).filter(|f| *f != [255; 3]);
             let l = lines(s, &ids, 1e9);
             let middle = l.first().zip(l.last()).is_some_and(|(a, b)| ((a.r[1] - r[1]) - (r[3] - b.r[3])).abs() < 4.0);
-            rows[c[0]].push(CellBox { span: [c[2], c[3]], fill, middle, paras: paragraphs(s, &l, [r[0], r[2]]) });
+            let mut inner = inner.remove(&i).unwrap_or_default();
+            inner.sort_by(|a, b| a.r[1].total_cmp(&b.r[1]));
+            rows[c[0]].push(CellBox { span: [c[2], c[3]], fill, middle: middle && inner.is_empty(), paras: paragraphs(s, &l, [r[0], r[2]]), inner });
         }
         let widths = g.xs.windows(2).map(|w| w[1] - w[0]).collect();
-        tables.push(Block::Table(Table { r: *area, widths, ruled: true, rows }));
+        made.push(Table { r: *area, widths, ruled: true, rows });
     }
     // Text between what stands across the page.
-    let mut walls: Vec<Block> = tables;
+    let mut walls: Vec<Block> = made.into_iter().map(Block::Table).collect();
     walls.extend(figs.into_iter().map(|(r, i)| Block::Figure(r, i)));
     walls.sort_by(|a, b| a.top().total_cmp(&b.top()));
     let free: Vec<usize> = (0..s.letters.len()).filter(|k| !taken[*k]).collect();
@@ -1373,8 +1405,15 @@ impl Writer<'_> {
                     h += &format!(" style=\"{css}\"");
                 }
                 h.push('>');
+                let mut inner = c.inner.iter().peekable();
                 for p in &c.paras {
+                    while let Some(t) = inner.next_if(|t| t.r[1] < p.lines[0].r[1]) {
+                        h += &self.table(t, "");
+                    }
                     h += &self.para(p, true, "margin-top:0;margin-bottom:0;");
+                }
+                for t in inner {
+                    h += &self.table(t, "");
                 }
                 h += "</td>";
             }
@@ -1437,9 +1476,50 @@ fn pattern(t: &str) -> String {
     out
 }
 
-/// `pdf.pieces { pages?, pictures? }`: what stands on the pages as paragraphs, tables and pictures with their places,
-/// for other kinds of files: `[{ page, width, height, fills, blocks }]`.
-pub fn pieces(pdf: &Pdf, m: &Model, pages: &[usize], pictures: bool) -> Result<Value, String> {
+/// A table as JSON; tables in its cells go into them (`nested`) or follow it.
+fn table_json(t: &Table, nested: bool, para: &dyn Fn(&Para, bool) -> Value, rect: &dyn Fn([f64; 4]) -> Value) -> Vec<Value> {
+    // Where every cell stands, counted over the ones joined above and to the left.
+    let mut taken: HashMap<usize, Vec<usize>> = HashMap::new();
+    let mut cells = Vec::new();
+    let mut after = Vec::new();
+    for (ri, r) in t.rows.iter().enumerate() {
+        let mut c = 0;
+        for x in r {
+            while taken.get(&ri).is_some_and(|v| v.contains(&c)) {
+                c += 1;
+            }
+            let [h, w] = [x.span[0].max(1), x.span[1].max(1)];
+            for a in ri..ri + h {
+                taken.entry(a).or_default().extend(c..c + w);
+            }
+            let mut cell = json!({ "r": ri, "c": c, "h": h, "w": w, "fill": x.fill.map(hex), "middle": x.middle, "paras": x.paras.iter().map(|p| para(p, true)).collect::<Vec<_>>() });
+            let mut inner = Vec::new();
+            for q in &x.inner {
+                let mut list = table_json(q, nested, para, rect);
+                if nested {
+                    list[0]["above"] = json!(x.paras.iter().filter(|p| p.lines[0].r[1] < q.r[1]).count());
+                    inner.append(&mut list);
+                } else {
+                    after.append(&mut list);
+                }
+            }
+            if !inner.is_empty() {
+                cell["tables"] = json!(inner);
+            }
+            cells.push(cell);
+            c += w;
+        }
+    }
+    let widths: Vec<f64> = t.widths.iter().map(|w| (w * 100.0).round() / 100.0).collect();
+    let mut out = vec![json!({ "type": "table", "rect": rect(t.r), "ruled": t.ruled, "rows": t.rows.len(), "widths": widths, "cells": cells })];
+    out.append(&mut after);
+    out
+}
+
+/// `pdf.pieces { pages?, pictures?, nested? }`: what stands on the pages as paragraphs, tables and pictures with their places,
+/// for other kinds of files: `[{ page, width, height, fills, blocks }]`. A table in a cell of another one comes
+/// after that one, or with `nested` as `tables` of its cell (`above`: how many paragraphs stand over it).
+pub fn pieces(pdf: &Pdf, m: &Model, pages: &[usize], pictures: bool, nested: bool) -> Result<Value, String> {
     let r2 = |v: f64| (v * 100.0).round() / 100.0;
     let rect = |r: [f64; 4]| json!([r2(r[0]), r2(r[1]), r2(r[2] - r[0]), r2(r[3] - r[1])]);
     let base = Look::default();
@@ -1473,24 +1553,7 @@ pub fn pieces(pdf: &Pdf, m: &Model, pages: &[usize], pictures: bool) -> Result<V
             match b {
                 Block::Para(p) => items.push(para(p, false)),
                 Block::Table(t) => {
-                    // Where every cell stands, counted over the ones joined above and to the left.
-                    let mut taken: HashMap<usize, Vec<usize>> = HashMap::new();
-                    let mut cells = Vec::new();
-                    for (ri, r) in t.rows.iter().enumerate() {
-                        let mut c = 0;
-                        for x in r {
-                            while taken.get(&ri).is_some_and(|v| v.contains(&c)) {
-                                c += 1;
-                            }
-                            let [h, w] = [x.span[0].max(1), x.span[1].max(1)];
-                            for a in ri..ri + h {
-                                taken.entry(a).or_default().extend(c..c + w);
-                            }
-                            cells.push(json!({ "r": ri, "c": c, "h": h, "w": w, "fill": x.fill.map(hex), "middle": x.middle, "paras": x.paras.iter().map(|p| para(p, true)).collect::<Vec<_>>() }));
-                            c += w;
-                        }
-                    }
-                    items.push(json!({ "type": "table", "rect": rect(t.r), "ruled": t.ruled, "rows": t.rows.len(), "widths": t.widths.iter().map(|w| r2(*w)).collect::<Vec<_>>(), "cells": cells }));
+                    items.extend(table_json(t, nested, &para, &rect));
                 }
                 Block::Figure(r, i) if pictures => {
                     let scale = 2.5f64.min(5000.0 / s.w.max(s.h));

@@ -11,7 +11,7 @@ const FIELDS: &[(i64, &str, &str)] = &[(33, "page", "PAGE"), (26, "pages", "NUMP
 
 const SHAPES: &[(i64, &str)] = &[(1, "rect"), (5, "roundrect"), (9, "ellipse"), (7, "triangle"), (4, "diamond"), (33, "arrow"), (92, "star"), (105, "callout")];
 
-const PROPS: &[(i32, &str)] = &[(1, "title"), (2, "subject"), (3, "author"), (4, "keywords"), (5, "comments"), (14, "number of pages"), (15, "number of words"), (16, "number of characters"), (18, "category"), (20, "manager"), (21, "company"), (24, "number of paragraphs")];
+const PROPS: &[(i32, &str)] = &[(1, "title"), (2, "subject"), (3, "author"), (4, "keywords"), (5, "comments"), (14, "number of pages"), (15, "number of words"), (16, "number of characters"), (23, "number of lines"), (18, "category"), (20, "manager"), (21, "company"), (24, "number of paragraphs")];
 
 impl WordHost {
     // ───────────────────────── Application
@@ -61,7 +61,7 @@ impl WordHost {
             "screenrefresh" | "activate" | "goback" => nothing(),
             "quit" => Err(RtError::blocked("Application.Quit")),
             "ontime" | "onkey" => Err(not_here("Application.OnTime")),
-            "normaltemplate" | "templates" | "addins" | "dialogs" | "mailmerge" => Err(not_here(&format!("Application.{name}"))),
+            "normaltemplate" | "templates" | "addins" | "dialogs" => Err(not_here(&format!("Application.{name}"))),
             _ => Err(RtError::no_member("Application", name)),
         }
     }
@@ -103,9 +103,14 @@ impl WordHost {
                 _ => Err(RtError::no_member("Window", name)),
             },
             Node::Undo => match name {
-                // A macro is one step already.
-                "startcustomrecord" | "endcustomrecord" => nothing(),
-                "isrecordingcustomrecord" => boolean(false),
+                // (A macro is one step of the user's anyway.)
+                "startcustomrecord" | "endcustomrecord" => {
+                    self.group(name == "startcustomrecord");
+                    nothing()
+                }
+                "isrecordingcustomrecord" => boolean(self.grouped),
+                "customrecordname" => text(""),
+                "customrecordlevel" => long(i64::from(self.grouped)),
                 _ => Err(RtError::no_member("UndoRecord", name)),
             },
             Node::Props => match name {
@@ -125,6 +130,10 @@ impl WordHost {
             },
             Node::Prop(p) => match name {
                 "name" => text(p),
+                "" | "value" if p == "number of lines" => {
+                    let all = self.content();
+                    self.statistic_of(&all, 1)
+                }
                 "" | "value" => {
                     let m = &self.doc.meta;
                     let st = || docscore::model::stats(&self.doc);
@@ -177,30 +186,36 @@ impl WordHost {
                 _ => Err(RtError::no_member("DocumentProperty", name)),
             },
             Node::Vars => match name {
-                "count" => long(self.vars.len() as i64),
+                "count" => long(self.doc.meta.variables.len() as i64),
                 "add" => {
                     let n = a.need(0, "name")?.to_text()?.to_string();
                     let v = a.text(1, "value")?.unwrap_or_default();
-                    if self.vars.iter().any(|x| x.0.eq_ignore_ascii_case(&n)) {
+                    if self.doc.meta.variables.iter().any(|x| x[0].eq_ignore_ascii_case(&n)) {
                         return Err(RtError::say(5903, "The variable name exists already.", "변수 이름이 이미 있습니다."));
                     }
-                    self.vars.push((n.clone(), v));
+                    self.doc.meta.variables.push([n.clone(), v]);
+                    self.changed = true;
                     give(Node::Var(n))
                 }
-                "item" | "" => match which(&self.plain(a.need(0, "index")?)?)? {
-                    Which::At(i) => give(Node::Var(self.vars.get(i).ok_or_else(no_item)?.0.clone())),
-                    Which::Name(n) => give(Node::Var(self.vars.iter().find(|v| v.0.to_lowercase() == n).map_or(n, |v| v.0.clone()))),
+                "item" | "" => match self.plain(a.need(0, "index")?)? {
+                    // A new one is named as it is written here.
+                    Value::Str(n) => give(Node::Var(self.doc.meta.variables.iter().find(|v| v[0].eq_ignore_ascii_case(&n)).map_or(n.to_string(), |v| v[0].clone()))),
+                    v => {
+                        let Which::At(i) = which(&v)? else { return Err(no_item()) };
+                        give(Node::Var(self.doc.meta.variables.get(i).ok_or_else(no_item)?[0].clone()))
+                    }
                 },
                 _ => Err(RtError::no_member("Variables", name)),
             },
             Node::Var(n) => match name {
-                "" | "value" => match self.vars.iter().find(|v| v.0.eq_ignore_ascii_case(n)) {
-                    Some(v) => text(&v.1),
+                "" | "value" => match self.doc.meta.variables.iter().find(|v| v[0].eq_ignore_ascii_case(n)) {
+                    Some(v) => text(&v[1]),
                     None => Err(RtError::say(5825, "The object has been deleted.", "개체가 삭제되었습니다.")),
                 },
                 "name" => text(n),
                 "delete" => {
-                    self.vars.retain(|v| !v.0.eq_ignore_ascii_case(n));
+                    self.doc.meta.variables.retain(|v| !v[0].eq_ignore_ascii_case(n));
+                    self.changed = true;
                     nothing()
                 }
                 _ => Err(RtError::no_member("Variable", name)),
@@ -222,25 +237,6 @@ impl WordHost {
                     text(&self.picker.picked[i].clone())
                 }
                 _ => Err(RtError::no_member("FileDialogSelectedItems", name)),
-            },
-            Node::Revisions => match name {
-                "count" => {
-                    let ix = self.content();
-                    let (x, y) = ix.at();
-                    let m = self.marks_of(&StoryId::Main, x, y);
-                    let mut n = 0;
-                    let mut last = (None, None);
-                    for m in m {
-                        let now = (m.ins, m.del);
-                        if now != last && (now.0.is_some() || now.1.is_some()) {
-                            n += 1;
-                        }
-                        last = now;
-                    }
-                    long(n)
-                }
-                "acceptall" | "rejectall" => self.document_call(if name == "acceptall" { "acceptallrevisions" } else { "rejectallrevisions" }, a),
-                _ => Err(not_here(&format!("Revisions.{name}"))),
             },
             _ => Err(RtError::new(438)),
         }
@@ -281,7 +277,11 @@ impl WordHost {
             "sections" => self.maybe_item(Node::Sections, a),
             "styles" => self.maybe_item(Node::Styles, a),
             "comments" => self.maybe_item(Node::Comments, a),
-            "shapes" => self.maybe_item(Node::Shapes, a),
+            "shapes" => self.maybe_item(Node::Shapes(StoryId::Main), a),
+            "tablesofcontents" => self.maybe_item(Node::Tocs(0), a),
+            "tablesoffigures" => self.maybe_item(Node::Tocs(1), a),
+            "indexes" => self.maybe_item(Node::Tocs(2), a),
+            "mailmerge" => give(Node::Merge),
             "variables" => self.maybe_item(Node::Vars, a),
             "storyranges" => {
                 if a.is_empty() {
@@ -302,17 +302,19 @@ impl WordHost {
                 give(Node::ControlList(ids.len(), t, name.ends_with("tag")))
             }
             "saved" => boolean(self.saved),
+            "saveformat" => long(formats::number('w', &self.doc_name)),
             "save" => {
                 self.saved = true;
                 self.ask(json!({ "kind": "saveBook" }), Pending::Nothing)
             }
             "saveas" | "saveas2" => {
                 let file = a.text(0, "filename")?;
-                if a.int(1, "fileformat")? == Some(17) {
+                let ext = formats::ending('w', a.int(1, "fileformat")?);
+                if ext == Some("pdf") {
                     return self.ask(json!({ "kind": "pdf", "name": file }), Pending::Nothing);
                 }
                 self.saved = true;
-                self.ask(json!({ "kind": "saveBook", "as": true, "name": file }), Pending::Nothing)
+                self.ask(json!({ "kind": "saveBook", "as": true, "name": file, "ext": ext }), Pending::Nothing)
             }
             "exportasfixedformat" | "exportasfixedformat2" => self.ask(json!({ "kind": "pdf", "name": a.text(0, "outputfilename")? }), Pending::Nothing),
             "printout" | "printpreview" => self.ask(json!({ "kind": "print" }), Pending::Nothing),
@@ -323,15 +325,18 @@ impl WordHost {
                 }
                 nothing()
             }
-            "undo" | "redo" => Err(not_here("Document.Undo")),
+            "undo" | "redo" => {
+                let n = a.int(0, "times")?.unwrap_or(1);
+                boolean(self.go_back(n, name == "redo"))
+            }
             "goto" => {
                 let s = self.selection.clone();
                 give(Node::Range(self.go_to(&s, &a)?))
             }
             "computestatistics" => {
                 let kind = a.need(0, "statistic")?.to_i32()?;
-                let blocks = self.doc.blocks.clone();
-                self.statistic(&blocks, kind)
+                let all = self.content();
+                self.statistic_of(&all, kind)
             }
             "trackrevisions" => boolean(self.track),
             "acceptallrevisions" | "rejectallrevisions" => {
@@ -365,7 +370,7 @@ impl WordHost {
             "readonly" | "hasvbproject" | "final" => boolean(name == "hasvbproject"),
             "codename" => text("ThisDocument"),
             "customdocumentproperties" => self.maybe_item(Node::OwnProps, a),
-            "attachedtemplate" | "mailmerge" | "tablesofcontents" | "indexes" | "customxmlparts" | "formfields" => Err(not_here(&format!("Document.{name}"))),
+            "attachedtemplate" | "customxmlparts" | "formfields" => Err(not_here(&format!("Document.{name}"))),
             _ => Err(RtError::no_member("Document", name)),
         }
     }
@@ -471,9 +476,13 @@ impl WordHost {
             }
             (Node::Var(n), "" | "value") => {
                 let t = v.to_text()?.to_string();
-                match self.vars.iter_mut().find(|x| x.0.eq_ignore_ascii_case(n)) {
-                    Some(x) => x.1 = t,
-                    None => self.vars.push((n.clone(), t)),
+                self.changed = true;
+                // An empty value takes the variable away.
+                let list = &mut self.doc.meta.variables;
+                match list.iter_mut().find(|x| x[0].eq_ignore_ascii_case(n)) {
+                    _ if t.is_empty() => list.retain(|x| !x[0].eq_ignore_ascii_case(n)),
+                    Some(x) => x[1] = t,
+                    None => list.push([n.clone(), t]),
                 }
             }
             (Node::Dialog(_), _) => {
@@ -551,6 +560,7 @@ impl WordHost {
                 }
                 return Ok(r);
             }
+            "\\page" | "\\line" => return self.page_spot(n.eq_ignore_ascii_case("\\page")),
             _ => {}
         }
         self.bookmarks.iter().find(|b| b.0.eq_ignore_ascii_case(n)).map(|b| b.1.clone()).ok_or_else(no_item)
@@ -638,16 +648,10 @@ impl WordHost {
         out.retain(|x| x.2 > a && x.1 < b.max(a + 1));
         out
     }
-    fn places(&mut self, s: &S, c: char) -> Vec<usize> {
+    pub(super) fn places(&mut self, s: &S, c: char) -> Vec<usize> {
         let (a, b) = s.at();
         let ix = self.ix(&s.story);
         (a..b.min(ix.len())).filter(|i| ix.text[*i] == c).collect()
-    }
-    /// The floating shapes of the main text.
-    fn shapes(&mut self) -> Vec<usize> {
-        let all = self.content();
-        let list = self.places(&all, story::DRAWING);
-        list.into_iter().filter(|p| matches!(self.inline_at(&StoryId::Main, *p), Some(Inline::Shape(_)))).collect()
     }
     fn change_shape(&mut self, s: &S, f: impl FnOnce(&mut Shape)) -> Run<()> {
         self.change_inline(&s.story, s.a.get(), |x| {
@@ -796,7 +800,7 @@ impl WordHost {
                     "isheader" => boolean(!foot),
                     "index" => long(*k as i64),
                     "pagenumbers" => self.maybe_item(Node::PageNumbers(*i, *foot, *k), a),
-                    "shapes" => Err(not_here("HeaderFooter.Shapes")),
+                    "shapes" => self.maybe_item(Node::Shapes(id), a),
                     _ => Err(RtError::no_member("HeaderFooter", name)),
                 }
             }
@@ -924,7 +928,7 @@ impl WordHost {
                 }
             }
             Node::Pictures(s) => {
-                let list = self.places(s, story::PICTURE);
+                let list = self.inline_pictures(s);
                 match name {
                     "count" => long(list.len() as i64),
                     "item" | "" => {
@@ -940,7 +944,13 @@ impl WordHost {
                             self.put_blocks(&at.story, at.a.get(), vec![Block::Rule], true)?;
                             return nothing();
                         }
-                        Err(not_here(&format!("InlineShapes.{name}")))
+                        if matches!(name, "addoleobject" | "new") {
+                            return Err(not_here(&format!("InlineShapes.{name}")));
+                        }
+                        // For the whole document: at the selection.
+                        let whole = s.story == StoryId::Main && s.at() == self.content().at();
+                        let at = if whole { self.selection.clone() } else { s.clone() };
+                        self.add_float(name, false, &at, &a)
                     }
                     _ => Err(RtError::no_member("InlineShapes", name)),
                 }
@@ -956,7 +966,17 @@ impl WordHost {
                     "height" => double(size.1 as f64),
                     "lockaspectratio" => long(if self.options.get("freesize").is_some_and(|v| v.to_bool().unwrap_or(false)) { 0 } else { -1 }),
                     "alternativetext" | "title" => text(&p.alt),
-                    "type" => long(3),
+                    "type" => long(if self.chart_of(s).is_some() { 12 } else { 3 }),
+                    "chart" => if self.chart_of(s).is_some() { give(Node::Chart(s.clone())) } else { Err(no_item()) },
+                    "converttoshape" => {
+                        self.change_inline(&s.story, at, |x| if let Inline::Image(x) = x { x.set_placement("square", "left") })?;
+                        give(Node::Shape(self.span(&s.story, at, at + 1), 0))
+                    }
+                    "pictureformat" => give(Node::Shape(s.clone(), 12)),
+                    "shadow" => give(Node::Shape(s.clone(), 7)),
+                    "glow" => give(Node::Shape(s.clone(), 9)),
+                    "reflection" => give(Node::Shape(s.clone(), 11)),
+                    "softedge" => give(Node::Shape(s.clone(), 13)),
                     "range" => give(Node::Range(self.span(&s.story, at, at + 1))),
                     "delete" => {
                         self.erase(&s.story, at, at + 1)?;
@@ -971,20 +991,23 @@ impl WordHost {
                         self.change_inline(&s.story, at, |x| if let Inline::Image(x) = x { (x.width, x.height) = (0.0, 0.0) })?;
                         nothing()
                     }
-                    "hasChart" | "haschart" => boolean(false),
+                    "haschart" => boolean(self.chart_of(s).is_some()),
                     _ => Err(RtError::no_member("InlineShape", name)),
                 }
             }
-            Node::Shapes => {
-                let list = self.shapes();
+            Node::Shapes(id) => {
+                let list = self.floats(id);
                 match name {
                     "count" => long(list.len() as i64),
                     "item" | "" | "range" => {
                         let at = match which(&self.plain(a.need(0, "index")?)?)? {
                             Which::At(i) => list.get(i).copied(),
-                            Which::Name(n) => list.iter().enumerate().find(|(i, p)| matches!(self.inline_at(&StoryId::Main, **p), Some(Inline::Shape(x)) if x.name.to_lowercase() == n || format!("shape {}", i + 1) == n)).map(|(_, p)| *p),
+                            Which::Name(n) => list.iter().enumerate().find(|(i, p)| {
+                                let one = self.span(id, **p, **p + 1);
+                                self.float_name(&one).to_lowercase() == n || format!("shape {}", i + 1) == n
+                            }).map(|(_, p)| *p),
                         }.ok_or_else(no_item)?;
-                        give(Node::Shape(self.span(&StoryId::Main, at, at + 1), 0))
+                        give(Node::Shape(self.span(id, at, at + 1), 0))
                     }
                     "addshape" | "addtextbox" | "addlabel" | "addline" => {
                         let mut v = [0.0f32; 4];
@@ -995,6 +1018,7 @@ impl WordHost {
                         }
                         let anchor = match a.get(if name == "addline" { 4 } else { 5 }, "anchor") {
                             Some(v) => self.span_arg(v)?,
+                            None if *id != StoryId::Main => self.span(id, 0, 0),
                             None => self.selection.clone(),
                         };
                         let kind = match name {
@@ -1010,13 +1034,16 @@ impl WordHost {
                         }
                         // Places on the page count from its corner; the app's from the text.
                         let page = self.page_setup(0).clone();
-                        let (x, y) = (v[0] - mm_to_pt(page.margin_left), v[1] - mm_to_pt(page.margin_top));
+                        let mut fx = docscore::objx::ImageX::default();
+                        let x = super::floats::from_page(v[0], mm_to_pt(page.margin_left), &mut fx.rel_h, &mut fx.rel_x);
+                        let y = super::floats::from_page(v[1], mm_to_pt(page.margin_top), &mut fx.rel_v, &mut fx.rel_y);
                         let count = list.len() + 1;
                         let shape = Shape {
                             fill: if kind == "textbox" { "#ffffff" } else if kind == "line" { "" } else { "#4472c4" }.into(),
                             stroke: if kind == "textbox" { "#000000" } else { "#2f528f" }.into(),
                             stroke_width: if kind == "textbox" { 0.75 } else { 1.0 },
-                            place: Place::new("front", "", x.max(0.0), y.max(0.0), 0.0),
+                            place: Place::new("front", "", x, y, 0.0),
+                            fx,
                             name: format!("{} {count}", if kind == "textbox" { "Text Box" } else { "Shape" }),
                             kind,
                             width: v[2],
@@ -1027,33 +1054,29 @@ impl WordHost {
                         give(Node::Shape(self.span(&anchor.story, p, p + 1), 0))
                     }
                     "selectall" => Err(not_here("Shapes.SelectAll")),
-                    "addpicture" | "addchart" | "addtexteffect" | "addcanvas" => Err(not_here(&format!("Shapes.{name}"))),
+                    "addpicture" | "addchart" | "addchart2" | "addtexteffect" => {
+                        let at = if *id == StoryId::Main { self.selection.clone() } else { self.span(id, 0, 0) };
+                        self.add_float(name, true, &at, &a)
+                    }
+                    "addcanvas" | "addoleobject" => Err(not_here(&format!("Shapes.{name}"))),
                     _ => Err(RtError::no_member("Shapes", name)),
                 }
             }
             Node::Shape(s, part) => {
+                if let Some(r) = self.float_call(n, s, *part, name, &a) {
+                    return r;
+                }
                 let Some(Inline::Shape(x)) = self.inline_at(&s.story, s.a.get()) else { return Err(RtError::say(5825, "The object has been deleted.", "개체가 삭제되었습니다.")) };
                 let sub = |k: u8| give(Node::Shape(s.clone(), k));
                 let color = |c: &str| long(if c.is_empty() { 0xFF_FFFF } else { rgb_number(c) });
-                let page = self.page_setup(0).clone();
                 match (part, name) {
-                    (0, "" | "name") => text(&x.name),
                     (0, "width") => double(x.width as f64),
                     (0, "height") => double(x.height as f64),
-                    (0, "left") => double((x.place.x + mm_to_pt(page.margin_left)) as f64),
-                    (0, "top") => double((x.place.y + mm_to_pt(page.margin_top)) as f64),
-                    (0, "type") => long(match x.kind.as_str() { "textbox" => 17, "line" => 9, _ => 1 }),
+                    (0, "type") => long(match x.kind.as_str() { "textbox" => 17, "group" => 6, "line" => 9, _ => 1 }),
                     (0, "autoshapetype") => long(SHAPES.iter().find(|k| k.1 == x.kind).map_or(-2, |k| k.0)),
                     (0, "textframe" | "textframe2") => sub(1),
                     (0, "fill") => sub(2),
                     (0, "line") => sub(3),
-                    (0, "wrapformat") => sub(4),
-                    (0, "anchor") => {
-                        let ix = self.ix(&s.story);
-                        let l = &ix.leaves[ix.leaf(s.a.get())];
-                        let (a, b) = (l.start, l.end());
-                        give(Node::Range(self.span(&s.story, a, b)))
-                    }
                     (0, "delete") => {
                         let (a, _) = s.at();
                         self.erase(&s.story, a, a + 1)?;
@@ -1064,35 +1087,15 @@ impl WordHost {
                         self.selection = self.span(&s.story, a, b);
                         nothing()
                     }
-                    (0, "visible") => long(-1),
-                    (0, "rotation") => double(0.0),
                     (0, "alternativetext") => text(""),
-                    (0, "relativehorizontalposition" | "relativeverticalposition" | "lockaspectratio") => long(0),
-                    (0, "zorder" | "incrementleft" | "incrementtop") => {
-                        let k = self.plain(a.need(0, "zordercmd")?)?.to_f64()? as f32;
-                        self.change_shape(s, |x| match name {
-                            "incrementleft" => x.place.x += k,
-                            "incrementtop" => x.place.y += k,
-                            _ if k == 5.0 => x.place.wrap = "behind".into(),
-                            _ if k == 4.0 => x.place.wrap = "front".into(),
-                            _ => {}
-                        })?;
-                        nothing()
-                    }
-                    (1, "textrange") => sub(1),
                     (1, "" | "text") => text(&x.text.replace('\n', "\r")),
                     (1, "hastext") => long(if x.text.is_empty() { 0 } else { -1 }),
-                    (1, "marginleft" | "marginright") => double(4.0),
-                    (1, "margintop" | "marginbottom") => double(2.0),
-                    (1, "font" | "paragraphformat") => Err(not_here("TextFrame.TextRange.Font")),
                     (2, "forecolor" | "backcolor") => sub(5),
                     (2, "visible") => long(if x.fill.is_empty() { 0 } else { -1 }),
                     (2, "solid") => nothing(),
-                    (2, "transparency") => double(0.0),
                     (3, "forecolor") => sub(6),
                     (3, "visible") => long(if x.stroke.is_empty() { 0 } else { -1 }),
                     (3, "weight") => double(x.stroke_width as f64),
-                    (4, "" | "type") => long(match x.place.wrap.as_str() { "square" => 0, "topBottom" => 4, "behind" => 5, "front" => 3, _ => 7 }),
                     (5, "" | "rgb") => color(&x.fill),
                     (6, "" | "rgb") => color(&x.stroke),
                     _ => Err(RtError::no_member(&n.type_name(), name)),
@@ -1121,8 +1124,18 @@ impl WordHost {
                         let at = self.span_arg(a.need(0, "range")?)?;
                         let kind = a.int(1, "type")?.unwrap_or(-1);
                         let code = a.text(2, "text")?.unwrap_or_default();
+                        let other = self.field_of(kind, &code);
+                        if let Some(Err(block)) = other {
+                            let (x, y) = at.at();
+                            self.erase(&at.story, x, y)?;
+                            let (x, y) = self.put_blocks(&at.story, x, vec![block], true)?;
+                            at.set(x, y);
+                            return nothing();
+                        }
                         let first = code.split_whitespace().next().unwrap_or("").to_uppercase();
-                        let field = if first == "SEQ" {
+                        let field = if let Some(Ok(f)) = other {
+                            f
+                        } else if first == "SEQ" {
                             format!("seq:{}:1", code.split_whitespace().nth(1).unwrap_or("Figure"))
                         } else {
                             FIELDS.iter().find(|f| f.0 == kind || (kind == -1 && f.2 == first)).map(|f| f.1.to_string()).ok_or_else(|| not_here(&format!("Fields.Add {first}")))?
@@ -1141,8 +1154,8 @@ impl WordHost {
                 let Some(Inline::Field { field }) = self.inline_at(&s.story, at) else { return Err(no_item()) };
                 let known = FIELDS.iter().find(|f| f.1 == field);
                 match name {
-                    "type" => long(known.map_or(if field.starts_with("seq:") { 12 } else if field.starts_with("merge:") { 59 } else { -1 }, |f| f.0)),
-                    "code" => give(Node::Plain(format!(" {} ", known.map_or_else(|| field.replace(':', " ").to_uppercase(), |f| f.2.to_string())))),
+                    "type" => long(known.map_or(if field.starts_with("seq:") { 12 } else if field.starts_with("merge:") { 59 } else if field.starts_with("var:") { 64 } else if field.starts_with("xe:") { 4 } else { -1 }, |f| f.0)),
+                    "code" => give(Node::Plain(format!(" {} ", known.map_or_else(|| match field.split_once(':') { Some(("var", n)) => format!("DOCVARIABLE {n}"), Some(("merge", n)) => format!("MERGEFIELD {n}"), _ => field.replace(':', " ").to_uppercase() }, |f| f.2.to_string())))),
                     "result" => {
                         let t = self.text_of(&s.story, at, at + 1);
                         give(Node::Plain(t))
@@ -1646,21 +1659,16 @@ impl WordHost {
                 }
             }
             Node::Shape(s, part) => {
-                let page = self.page_setup(0).clone();
+                self.guard()?;
+                if let Some(r) = self.float_put(s, *part, name, &v) {
+                    return r;
+                }
                 let num = || v.to_f64().map(|x| x as f32);
                 let color = || v.to_i32().map(|c| look::color_text(c as i64));
                 match (part, name) {
                     (0, "" | "name") => {
                         let t = v.to_text()?.to_string();
                         self.change_shape(s, |x| x.name = t)
-                    }
-                    (0, "left") => {
-                        let k = (num()? - mm_to_pt(page.margin_left)).max(0.0);
-                        self.change_shape(s, |x| x.place.x = k)
-                    }
-                    (0, "top") => {
-                        let k = (num()? - mm_to_pt(page.margin_top)).max(0.0);
-                        self.change_shape(s, |x| x.place.y = k)
                     }
                     (0, "width") => {
                         let k = num()?;
@@ -1670,12 +1678,12 @@ impl WordHost {
                         let k = num()?;
                         self.change_shape(s, |x| x.height = k)
                     }
-                    (0, "relativehorizontalposition" | "relativeverticalposition" | "lockaspectratio" | "lockanchor" | "alternativetext" | "layoutincell") => Ok(()),
+                    (0, "lockanchor" | "alternativetext" | "title" | "layoutincell" | "visible") => Ok(()),
                     (1, "" | "text" | "textrange") => {
-                        let t = v.to_text()?.replace("\r\n", "\n").replace(['\r', '\u{b}'], "\n");
-                        self.change_shape(s, |x| x.text = t)
+                        let t = v.to_text()?.to_string();
+                        self.set_box_text(s, &t)
                     }
-                    (1, "wordwrap" | "autosize" | "marginleft" | "marginright" | "margintop" | "marginbottom" | "verticalanchor") => Ok(()),
+                    (1, "wordwrap" | "autosize") => Ok(()),
                     (2, "visible") => {
                         let on = v.to_bool()?;
                         self.change_shape(s, |x| if !on { x.fill.clear() } else if x.fill.is_empty() { x.fill = "#4472c4".into() })
@@ -1696,12 +1704,23 @@ impl WordHost {
                         let c = color()?;
                         self.change_shape(s, |x| x.stroke = c)
                     }
-                    (2 | 3, "transparency" | "dashstyle" | "style" | "backcolor") | (5 | 6, "tintandshade" | "brightness") => Ok(()),
-                    (4, "" | "type") => {
-                        let w = match v.to_i32()? { 0..=2 => "square", 4 => "topBottom", 5 => "behind", 7 => "", _ => "front" };
-                        self.change_shape(s, |x| x.place = Place::new(w, "left", x.place.x, x.place.y, x.place.dist))
+                    (3, "dashstyle") => {
+                        let kind = match v.to_i32()? { 2 | 3 => "dot", 4 => "dash", 5 => "dashDot", 6 => "dashDotDot", 7 | 8 => "longDash", _ => "" };
+                        self.change_shape(s, |x| x.fx.more().line.get_or_insert_with(Default::default).kind = kind.into())
                     }
-                    (4, "side" | "allowoverlap" | "distancetop" | "distancebottom" | "distanceleft" | "distanceright") => Ok(()),
+                    (3, "transparency") => {
+                        let k = v.to_f64()?.clamp(0.0, 1.0) * 100.0;
+                        self.change_shape(s, |x| x.fx.more().line.get_or_insert_with(Default::default).alpha = k)
+                    }
+                    (3, "beginarrowheadstyle" | "endarrowheadstyle") => {
+                        let end = match v.to_i32()? { 2 => "arrow", 3 => "spear", 4 => "concave", 5 => "diamond", 6 => "circle", _ => "" };
+                        self.change_shape(s, |x| {
+                            let l = x.fx.more().line.get_or_insert_with(Default::default);
+                            if name.starts_with("begin") { l.head = end.into() } else { l.tail = end.into() }
+                        })
+                    }
+                    (2 | 3, "style" | "backcolor") | (5 | 6, "tintandshade" | "brightness") => Ok(()),
+                    (4, "allowoverlap") => Ok(()),
                     _ => Err(RtError::no_member(&n.type_name(), name)),
                 }
             }

@@ -25,9 +25,9 @@ async function objectsOf(e, sheets) {
     const s = e.book.sheets[si];
     if (!s) continue;
     const add = (o, html) => out.push({ sheet: si, x: o.x, y: o.y, w: o.w, h: o.h, html });
-    for (const c of s.charts ?? []) add(c, chartSvg({ ...c, kind: c.type ?? c.kind }, c.w, c.h, { background: '#ffffff' }));
+    for (const c of s.charts ?? []) if (!c.invisible) add(c, chartSvg({ ...c, kind: c.type ?? c.kind }, c.w, c.h, { background: '#ffffff' }));
     for (const x of s.slicers ?? []) add(x, slicerHtml(x));
-    for (const c of s.controls ?? []) if (c.kind !== 'button' && c.type !== 'button') add(c, `<div class="sheet-control" style="width:100%;height:100%"><div class="sheet-object-body">${controlHtml(e, c)}</div></div>`);
+    for (const c of s.controls ?? []) if (!c.invisible && c.kind !== 'button' && c.type !== 'button') add(c, `<div class="sheet-control" style="width:100%;height:100%"><div class="sheet-object-body">${controlHtml(e, c)}</div></div>`);
     for (const c of s.cameras ?? []) { try { add(c, `<img alt="" style="width:100%;height:100%" src="${drawCamera(e, c, c.w, c.h, 2).toDataURL('image/png')}"/>`); } catch { /* a picture the browser does not let out */ } }
   }
   out.push(...await printedShapes(e, sheets));

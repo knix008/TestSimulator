@@ -1109,6 +1109,38 @@ fn patch(m: &Model, pi: usize, obj: u32, v: &Value) -> Option<Dict> {
     Some(d)
 }
 
+/// The annotations (and fields) that stand in the box `frame` (as the page is seen) go down by `dy`.
+pub fn shift(m: &mut Model, pi: usize, frame: [f64; 4], dy: f64) {
+    let Some(&page) = m.pages.get(pi) else { return };
+    let view = View::of(m, page);
+    let list: Vec<u32> = m.dict(page).and_then(|d| m.rarray(d.get("Annots"))).map(|a| a.iter().filter_map(|o| if let Obj::Ref(r) = o { Some(*r) } else { None }).collect()).unwrap_or_default();
+    let down = |c: &[f64]| -> Vec<f64> {
+        c.chunks_exact(2).flat_map(|p| { let (x, y) = view.to_view(p[0], p[1]); let (x, y) = view.to_user(x, y + dy); [x, y] }).collect()
+    };
+    for id in list {
+        let Some(mut d) = m.dict(id).cloned() else { continue };
+        let Some(user) = m.rect(d.get("Rect")) else { continue };
+        let r = view.rect_to_view(user);
+        if r[0] < frame[0] || r[0] + r[2] > frame[2] || r[1] < frame[1] || r[1] + r[3] > frame[3] {
+            continue;
+        }
+        let q = down(&user);
+        d.set("Rect", nums(&[q[0].min(q[2]), q[1].min(q[3]), q[0].max(q[2]), q[1].max(q[3])]));
+        for key in ["QuadPoints", "L", "Vertices", "CL"] {
+            let c = nums_of(m, d.get(key));
+            if !c.is_empty() {
+                d.set(key, nums(&down(&c)));
+            }
+        }
+        if let Some(ink) = m.rarray(d.get("InkList")).cloned() {
+            d.set("InkList", Obj::Array(ink.iter().map(|s| nums(&down(&nums_of(m, Some(s))))).collect()));
+        }
+        if let Some(x) = m.dict_mut(id) {
+            *x = d;
+        }
+    }
+}
+
 fn page_of(m: &Model, v: &Value) -> Result<usize, String> {
     let p = v.get("page").and_then(|p| p.as_u64()).ok_or("annot.page missing")? as usize;
     if p >= m.pages.len() {

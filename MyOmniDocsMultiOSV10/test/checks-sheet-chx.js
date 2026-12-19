@@ -204,7 +204,7 @@ export default function checks(h) {
     ['sheet', 'sh.chart', 'offers every chart kind, each drawn with its own picture', async () => {
       await sheetFresh();
       await withChart('column');
-      const kinds = ['columnPercent', 'barPercent', 'lineStacked', 'linePercent', 'areaPercent', 'combo', 'stockHLC', 'stockOHLC', 'histogram', 'pareto', 'boxWhisker', 'waterfall', 'funnel', 'treemap', 'sunburst', 'bubble', 'radarFilled', 'heatmap', 'pieExploded'];
+      const kinds = ['columnPercent', 'barPercent', 'lineStacked', 'linePercent', 'areaPercent', 'combo', 'stockHLC', 'stockOHLC', 'histogram', 'pareto', 'boxWhisker', 'waterfall', 'funnel', 'treemap', 'sunburst', 'bubble', 'radarFilled', 'heatmap', 'pieExploded', 'surface', 'surfaceWire', 'contour', 'contourWire'];
       await withDialog('sh.editChart', async (box) => {
         for (const k of kinds) expect(box.querySelector(`[data-ch-kind="${k}"] svg`), `no button for ${k}`);
         const glyphs = new Set(kinds.map((k) => box.querySelector(`[data-ch-kind="${k}"] svg`).innerHTML));

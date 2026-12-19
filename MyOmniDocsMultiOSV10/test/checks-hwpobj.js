@@ -62,6 +62,55 @@ export default function checks(h) {
   }
   const set = (box, id, value) => { const f = box.querySelector(`[data-field="${id}"]`); expect(f, () => `no field ${id}`); if (f.type === 'checkbox') f.checked = value; else f.value = value; f.dispatchEvent(new Event('change', { bubbles: true })); };
 
+  const attrOf = (x) => JSON.stringify(x).replace(/"/g, '&quot;');
+  /** A short film, red, 64 × 48. */
+  async function filmOf() {
+    const c = document.createElement('canvas');
+    [c.width, c.height] = [64, 48];
+    const g = c.getContext('2d');
+    const rec = new MediaRecorder(c.captureStream(20), { mimeType: 'video/webm;codecs=vp8' });
+    const parts = [];
+    rec.ondataavailable = (e) => parts.push(e.data);
+    const end = new Promise((ok) => { rec.onstop = ok; });
+    rec.start();
+    for (let i = 0; i < 30; i += 1) { g.fillStyle = `rgb(${200 + i},20,20)`; g.fillRect(0, 0, 64, 48); await h.sleep(60); }
+    rec.stop();
+    await end;
+    return new Uint8Array(await new Blob(parts).arrayBuffer());
+  }
+  /** A TIFF of 4 × 4 red dots, not packed. */
+  function tiff() {
+    const tags = [[256, 3, 1, 4], [257, 3, 1, 4], [258, 3, 3, 0], [259, 3, 1, 1], [262, 3, 1, 2], [273, 4, 1, 0], [277, 3, 1, 3], [278, 3, 1, 4], [279, 4, 1, 48]];
+    const bits = 8 + 2 + tags.length * 12 + 4;
+    tags[2][3] = bits; tags[5][3] = bits + 6;
+    const d = new DataView(new ArrayBuffer(bits + 6 + 48));
+    d.setUint16(0, 0x4949); d.setUint16(2, 42, true); d.setUint32(4, 8, true); d.setUint16(8, tags.length, true);
+    tags.forEach(([tag, type, count, value], i) => { const at = 10 + i * 12; d.setUint16(at, tag, true); d.setUint16(at + 2, type, true); d.setUint32(at + 4, count, true); d.setUint32(at + 8, value, true); });
+    for (let i = 0; i < 3; i += 1) d.setUint16(bits + i * 2, 8, true);
+    for (let i = 0; i < 16; i += 1) d.setUint8(bits + 6 + i * 3, 230);
+    return new Uint8Array(d.buffer);
+  }
+  /** A Windows metafile: a red rectangle over all of it. */
+  function wmf() {
+    const rec = (fn, ...words) => [(words.length + 3) & 0xffff, 0, fn, ...words];
+    const records = [rec(0x020b, 0, 0), rec(0x020c, 1000, 1000), rec(0x02fc, 0, 230, 0, 0), rec(0x012d, 0), rec(0x041b, 1000, 1000, 0, 0), rec(0)];
+    const size = 9 + records.flat().length;
+    const placeable = [0xcdd7, 0x9ac6, 0, 0, 0, 1000, 1000, 1000, 0, 0];
+    placeable.push(placeable.reduce((a, b) => a ^ b, 0));
+    const header = [1, 9, 0x0300, size & 0xffff, size >> 16, 1, Math.max(...records.map((r) => r.length)), 0, 0];
+    return new Uint8Array(Uint16Array.from([...placeable, ...header, ...records.flat()]).buffer);
+  }
+  async function dragOf(el, dx, dy) {
+    const r = el.getBoundingClientRect();
+    const [x, y] = [(r.left + r.right) / 2, (r.top + r.bottom) / 2];
+    const fire = (type, px, py, target = window) => target.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, button: 0, buttons: type === 'pointerup' ? 0 : 1, pointerId: 1, clientX: px, clientY: py }));
+    fire('pointerdown', x, y, el);
+    fire('pointermove', x + dx / 2, y + dy / 2);
+    fire('pointermove', x + dx, y + dy);
+    fire('pointerup', x + dx, y + dy);
+    await settle();
+  }
+
   return [
     ['hwp objects', 'objectProps', 'a shape: its window sets size, line, arrow heads, gradient and shadow; the core draws the same; every format keeps them', async () => {
       await page(`<p>a ${shape('rect', 90, 50)} b</p>`, '.shape');
@@ -160,7 +209,28 @@ export default function checks(h) {
       expect(!$('.object-selected'), 'Escape again: back to the text around it');
       await parity();
     }, WEB],
-    ['hwp objects', 'objectGroup', 'objects grouped are one group object in an HWP file; it opens as one, and comes apart again', async () => {
+    ['hwp objects', 'objectProps', 'an object of the header goes by the frame of the header, on every page; one above its paragraph stands there', async () => {
+      const ix = (x) => JSON.stringify(x).replace(/"/g, '&quot;');
+      await page('<p>one</p><hr class="page-break"><p>two</p>', 'p');
+      v().parts.header = `<p>${picture('h', `data-wrap="front" data-x="0" data-y="0" data-ix="${ix({ relH: 'page', alignH: 'right', relX: 5 })}"`, 'position:absolute;width:60pt;height:20pt')}head</p>`;
+      v().layout();
+      await settle();
+      const heads = [...v().stack.querySelectorAll('.sheet-header img')];
+      expect(heads.length === 2, () => `${heads.length} headers`);
+      for (const img of heads) {
+        const [a, b] = [img.getBoundingClientRect(), img.closest('.sheet-part').getBoundingClientRect()];
+        const off = (b.right - a.right) / v().zoom;
+        expect(Math.abs(off - (5 * 96) / 72) < 1.5, () => `${off} px from the right of the header`);
+      }
+      v().parts.header = '';
+      const line = 'line '.repeat(60);
+      await page(`<p>over</p><p>${line}</p><p>${picture('up', `data-wrap="square" data-align="left" data-ix="${ix({ obj: { at: [30, -40] } })}"`, 'width:60pt;height:20pt;float:left;margin:-40pt 0pt 0pt 30pt')}text</p>`, '#up');
+      const [a, b] = [$('#up').getBoundingClientRect(), $('#up').closest('p').getBoundingClientRect()];
+      expect(Math.abs((b.top - a.top) / v().zoom - (40 * 96) / 72) < 2, () => `${(b.top - a.top) / v().zoom} px over its paragraph`);
+      const [up] = objectsOf(await again('hwp'));
+      same(up.fx.obj.at.map(Math.round), [30, -40], 'kept in the file');
+    }, WEB],
+    ['hwp objects', 'objectGroup','objects grouped are one group object in an HWP file; it opens as one, and comes apart again', async () => {
       const free = (id, x, y) => picture(id, `data-wrap="front" data-x="${x}" data-y="${y}"`, `position:absolute;left:${x}pt;top:${y}pt;width:60pt;height:30pt`);
       await page(`<p>${free('a', 40, 20)}${free('b', 140, 70)}text</p><p>more</p>`, '#a');
       tools().chooseObjects([$('#a'), $('#b')]);
@@ -209,6 +279,247 @@ export default function checks(h) {
       expect(ops.some((o) => o.op === 'image'), 'the drawing');
       const words = ops.filter((o) => o.op === 'text').flatMap((o) => o.words.map((w) => w[0])).join(' ');
       expect(/boxed\s*words/.test(words), () => words.slice(0, 300));
+    }, WEB],
+    ['hwp objects', 'linkTextBox', 'linked text boxes: the text runs from one into the next as it is typed, in the PDF and on paper too; the file has it in the first', async () => {
+      const box = (id, next, text = '') => `<p>${shape('textbox', 100, 45, `id="${id}" data-name="${id}"${next ? ` data-next="${next}"` : ''} data-ix="${attrOf({ obj: { pad: [3, 3, 3, 3] } })}"`, text)}</p>`;
+      await page(`${box('one', 'two', 'First words of a text that is longer than its box is, so that it goes on in the next of the three boxes of the chain. <b>End.</b>')}${box('two', 'three')}${box('three', '')}`, '#one');
+      v().selectObject(null);
+      v().layout();
+      await settle();
+      const words = (el) => el.textContent.replace(/\s+/g, ' ').trim();
+      const shown = () => $$('.shape').map(words);
+      const now = shown();
+      expect(now.length === 3 && now[0] && now[1] && now.join(' ').replace(/\s+/g, ' ').endsWith('End.'), () => JSON.stringify(now));
+      expect(now[0].startsWith('First words') && !now[0].includes('End.'), () => now[0]);
+      const inside = $$('.shape').slice(0, 2).map((s) => { const r = document.createRange(); r.selectNodeContents(s.querySelector('.bt') ?? s.querySelector('.bx') ?? s); return [r.getBoundingClientRect().bottom, s.getBoundingClientRect().bottom]; });
+      for (const [text, edge] of inside) expect(text <= edge + 2, () => `the text ends ${text - edge} px under its box`);
+      const inPdf = (await pdfOps()).filter((o) => o.op === 'text').flatMap((o) => o.words.map((w) => w[0])).join(' ').replace(/\s+/g, ' ');
+      same(inPdf.split('longer').length, 2, `once in the PDF: ${inPdf}`);
+      expect(inPdf.includes('End.'), inPdf);
+      const paper = new DOMParser().parseFromString((await app().printContent(app().activeDoc())).html, 'text/html');
+      same([...paper.querySelectorAll('.shape')].map(words), now, 'on paper');
+      for (const format of ['hwp', 'hwpx', 'docx', 'odt']) {
+        const list = objectsOf(await again(format)).filter((o) => o.type === 'shape');
+        const texts = list.map((s) => (s.blocks ?? []).flatMap((b) => (b.inlines ?? []).map((i) => i.text ?? '')).join(' ').replace(/\s+/g, ' ').trim());
+        expect(texts[0].endsWith('chain. End.') && !texts[1] && !texts[2], () => `${format}: ${JSON.stringify(texts)}`);
+      }
+      // Less text: it comes back from the next box.
+      const first = $('#one p');
+      first.textContent = 'Short.';
+      first.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      v().layout();
+      await settle();
+      expect(shown()[0].startsWith('Short.'), () => JSON.stringify(shown()));
+    }, WEB],
+    ['hwp objects', 'pictureBullet', 'a list whose bullets are a picture: on the page, in files and in the PDF', async () => {
+      await page('<p id="a">one</p><p>two</p>', 'p');
+      v().selectObject(null);
+      const r = document.createRange();
+      r.setStart($$('p')[0].firstChild, 0); r.setEnd($$('p')[1].firstChild, 3);
+      getSelection().removeAllRanges(); getSelection().addRange(r);
+      await app().commands.pictureBullet.run(null, { src: dot('image/png', 12, 12) });
+      await settle();
+      const list = $('ul');
+      expect(list && /url\(/.test(getComputedStyle(list.querySelector('li')).listStyleImage + getComputedStyle(list).listStyleImage), () => body().innerHTML.slice(0, 500));
+      for (const format of ['hwp', 'hwpx', 'docx', 'odt', 'odocx']) {
+        const formats = (await again(format)).blocks.map((b) => b.list?.format).filter(Boolean);
+        expect(formats.length === 2 && formats.every((f) => f.startsWith('bullet:data:image/')), () => `${format}: ${JSON.stringify(formats).slice(0, 200)}`);
+      }
+      const inPdf = (await pdfOps()).filter((o) => o.op === 'image' && o.w === o.h);
+      same(inPdf.length, 2, 'bullets in the PDF');
+      same(inPdf[0].image, inPdf[1].image, 'one picture for both');
+    }, WEB],
+    ['hwp objects', 'insertFilm', 'a film goes in behind a picture of it, is played in a window and saved; both Hangul formats keep it', async () => {
+      const film = await filmOf();
+      await page('<p>x</p>', 'p');
+      v().selectObject(null);
+      const at = document.createRange(); at.selectNodeContents($('p')); at.collapse(false);
+      getSelection().removeAllRanges(); getSelection().addRange(at);
+      const n = await native();
+      await tools().insertFilm({ name: 'red.webm', data: n.toBase64 ? n.toBase64(film) : btoa(String.fromCharCode(...film)) });
+      await settle();
+      await $('img').decode();
+      expect($('img').naturalWidth === 64, () => `its first moment: ${$('img').naturalWidth}`);
+      for (const format of ['hwp', 'hwpx']) {
+        const [i] = objectsOf(await again(format));
+        expect(i.fx.obj?.video?.src.startsWith('data:'), () => `${format}: ${JSON.stringify(i.fx).slice(0, 300)}`);
+        same([...n.fromBase64(i.fx.obj.video.src.split(',')[1])].length, film.length, `${format}: its bytes`);
+      }
+    }, WEB],
+    ['hwp objects', 'playFilm', 'playing a film shows it in a window; one this browser cannot play says so', async () => {
+      const put = async (bytes, type) => {
+        await page(`<p>${picture('f', `data-ix="${attrOf({ obj: { video: { src: `data:${type};base64,${btoa(String.fromCharCode(...bytes))}`, name: `f.${type.split('/')[1]}` } } })}"`)}</p>`, 'img');
+        const done = exec('playFilm');
+        return [done, await dialogBox('film')];
+      };
+      const [done, box] = await put(await filmOf(), 'video/webm');
+      const video = box.querySelector('video');
+      await h.until(() => video.readyState >= 2, 5000, 'the film');
+      same([video.videoWidth, video.videoHeight], [64, 48]);
+      press(box, 'cancel');
+      await done;
+      const [end, other] = await put([1, 2, 3, 4], 'video/mp4');
+      await h.until(() => !other.querySelector('.film-cannot').hidden, 5000, 'the note');
+      press(other, 'cancel');
+      await end;
+    }, WEB],
+    ['hwp objects', 'saveFilm', 'a film’s file comes out as it went in', async () => {
+      await page(`<p>${picture('f', `data-ix="${attrOf({ obj: { video: { src: 'data:video/mp4;base64,AQIDBA==', name: 'a.mp4' } } })}"`)}</p>`, 'img');
+      const got = await tools().saveFilm({ only: true });
+      same([got.name, [...got.bytes]], ['a.mp4', [1, 2, 3, 4]]);
+    }, WEB],
+    ['hwp objects', 'headerFromHere', 'a header from a later page on: the pages before keep theirs; both Hangul formats have both', async () => {
+      await page('<p>one</p><hr class="page-break"><p>two</p><hr class="page-break"><p>three</p>', 'p');
+      v().selectObject(null);
+      v().parts.header = '<p>from the start</p>';
+      v().layout();
+      await settle();
+      const at = document.createRange(); at.selectNodeContents($$('p')[1]); at.collapse(true);
+      v().body.focus();
+      getSelection().removeAllRanges(); getSelection().addRange(at);
+      await settle();
+      await app().commands.headerFromHere.run(null, { kind: 'header', pages: 'both' });
+      await settle();
+      const editing = v().stack.querySelector('.sheet-header.editing');
+      expect(editing && editing.textContent.includes('from the start'), 'the new one begins as the old one and is open to be written');
+      editing.innerHTML = '<p>another</p>';
+      editing.dispatchEvent(new InputEvent('input', { bubbles: true }));
+      v().finishPartEdit();
+      v().layout();
+      await settle();
+      const heads = () => [...v().stack.querySelectorAll('.sheet-header')].map((e) => e.textContent.trim());
+      same(heads(), ['from the start', 'another', 'another']);
+      for (const format of ['hwp', 'hwpx', 'docx', 'odt']) {
+        await reopened(format);
+        same(heads(), ['from the start', 'another', 'another'], format);
+      }
+    }, WEB],
+    ['hwp objects', 'pageBackground', 'a background on the first page alone', async () => {
+      await page('<p>one</p><hr class="page-break"><p>two</p>', 'p');
+      v().selectObject(null);
+      await app().commands.pageBackground.run(null, { color: '#ffeeaa', pages: 'first' });
+      await settle();
+      const shades = () => [...v().stack.querySelectorAll('.sheet')].map((s) => s.querySelectorAll('.sheet-shade').length);
+      same(shades(), [1, 0]);
+      for (const format of ['hwp', 'hwpx']) { await reopened(format); same(shades(), [1, 0], format); }
+    }, WEB],
+    ['hwp objects', 'objectProps', 'an object wholly outside its table cell is not shown in a Hangul document; taken, it is', async () => {
+      const off = (id, y) => picture(id, `data-wrap="front" data-x="10" data-y="${y}"`, `position:absolute;left:10pt;top:${y}pt;width:30pt;height:15pt`);
+      await page(`<table><tbody><tr><td style="width:120pt"><p>${off('in', 0)}${off('out', 200)}cell</p></td></tr></tbody></table><p>after</p>`, 'p');
+      await reopened('hwp');
+      // (Spaces half a letter wide: a document of a Hangul word processor.)
+      const { look } = app().activeDoc().model;
+      look.x = { ...(look.x ?? {}), halfSpaces: true };
+      v().layout();
+      v().selectObject(null);
+      await settle();
+      const list = $$('td img').sort((a, b) => rect(a).top - rect(b).top);
+      same(list.length, 2);
+      same(list.map((i) => getComputedStyle(i).visibility), ['visible', 'hidden']);
+      expect(!(await model()).body?.includes?.('data-away') && !v().plainHtml?.().includes('data-away'), 'nothing of it is saved');
+      v().selectObject(list[1]);
+      same(getComputedStyle(list[1]).visibility, 'visible', 'taken');
+    }, WEB],
+    ['hwp objects', 'objectGroup', 'a part of a group is moved and sized with the mouse; the group grows with it, files keep it', async () => {
+      const free = (id, x, y) => picture(id, `data-wrap="front" data-x="${x}" data-y="${y}"`, `position:absolute;left:${x}pt;top:${y}pt;width:60pt;height:30pt`);
+      await page(`<p>${free('a', 40, 20)}${free('b', 140, 70)}text</p>`, '#a');
+      tools().chooseObjects([$('#a'), $('#b')]);
+      await exec('objectGroup');
+      await settle();
+      await reopened('hwp');
+      const parts = () => $$('.shape[data-shape="group"] img');
+      const [still, part] = parts();
+      v().selectObject($('.shape[data-shape="group"]'));
+      part.dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true }));
+      expect(v().object === part, 'a second press takes the part');
+      const was = [rect(still), rect(part)];
+      await dragOf(part, 40 * v().zoom, 30 * v().zoom);
+      const now = [rect(still), rect(part)];
+      near(now[1].left - now[0].left, was[1].left - was[0].left + 40, 1.5, 'across');
+      near(now[1].top - now[0].top, was[1].top - was[0].top + 30, 1.5, 'down');
+      near(now[0].left, was[0].left, 1.5, 'the other part stays');
+      v().selectObject(part);
+      await dragOf(v().stack.querySelector('.object-handle[data-handle="se"]'), 32 * v().zoom, 16 * v().zoom);
+      near(rect(part).width, was[1].width + 32, 3, 'wider');
+      const g = rect($('.shape[data-shape="group"]'));
+      expect(g.right >= rect(part).right - 1.5 && g.bottom >= rect(part).bottom - 1.5, 'the group holds it');
+      const size = [rect(part).width, rect(part).left - rect(still).left];
+      for (const format of ['hwp', 'hwpx']) {
+        const [o] = objectsOf(await again(format));
+        const [p, q] = o.parts;
+        near((q.width * 96) / 72, size[0], 2, `${format} width`);
+        near(((q.place?.x ?? q.x ?? q.fx?.x) - (p.place?.x ?? p.x ?? p.fx?.x)) * (96 / 72), size[1], 2, `${format} place ${JSON.stringify(q).replace(/data:[^"]+/, '').slice(0, 300)}`);
+      }
+    }, WEB],
+    ['hwp objects', 'objectData', 'a TIFF and a Windows metafile are put in: shown, and kept as they are in the file', async () => {
+      for (const [name, bytes] of [['red.tif', tiff()], ['box.wmf', wmf()]]) {
+        await page('<p>x</p>', 'p');
+        v().selectObject(null);
+        const at = document.createRange(); at.selectNodeContents($('p')); at.collapse(false);
+        getSelection().removeAllRanges(); getSelection().addRange(at);
+        await app().api.insertPictureFile({ file: new File([bytes], name), path: name });
+        await settle();
+        const img = $('img');
+        expect(img, () => `${name}: nothing was put in`);
+        await img.decode();
+        const c = document.createElement('canvas'); [c.width, c.height] = [10, 10];
+        const g = c.getContext('2d'); g.drawImage(img, 0, 0, 10, 10);
+        const [r, gr, b, a] = g.getImageData(5, 5, 1, 1).data;
+        expect(r > 180 && gr < 60 && b < 60 && a > 200, () => `${name}: ${[r, gr, b, a]}`);
+        v().selectObject(img);
+        for (const format of ['hwp', 'hwpx', 'docx']) {
+          const [i] = objectsOf(await again(format));
+          const kept = i.fx?.obj?.file || i.src;
+          const { bytesOfUrl } = await mod('/src/objecttools.js');
+          same([...await bytesOfUrl(kept)], [...bytes], `${name} in ${format}`);
+        }
+      }
+    }, WEB],
+    ['hwp objects', 'objectProps', 'Ctrl and a click follow the link of a picture, a shape and the group around them', async () => {
+      await page(`<p>${picture('p')} ${shape('rect', 60, 30)}</p>`, 'img');
+      await tools().objectProps({ href: 'https://example.org/a' });
+      v().selectObject($('.shape'));
+      await tools().objectProps({ href: 'https://example.org/b' });
+      await settle();
+      v().selectObject(null);
+      const seen = [];
+      const was = v().hooks.onLink;
+      v().hooks.onLink = (x) => seen.push(x);
+      try {
+        for (const el of [$('img'), $('.shape')]) {
+          v().selectObject(null);
+          el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+          el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, ctrlKey: true }));
+        }
+      } finally { v().hooks.onLink = was; }
+      same(seen, ['https://example.org/a', 'https://example.org/b']);
+    }],
+    ['hwp objects', 'print', 'the page for the printer has the drawn shapes as the screen has them', async () => {
+      await page(`<p>a ${shape('star5', 60, 60)} ${shape('rect', 90, 40, '', 'boxed')} ${shape('line', 80, 10)} ${picture('p')}</p><table><tbody><tr><td><p>${shape('ellipse', 50, 30)}cell</p></td></tr></tbody></table>`, '.shape');
+      await tools().objectProps({ fillKind: 'radial', color1: '#ff0000', color2: '#0000ff', shadowKind: '4', shadowX: 2, shadowY: 1 });
+      v().selectObject(null);
+      await settle();
+      const printed = await app().printContent(app().activeDoc());
+      const frame = document.createElement('iframe');
+      frame.style.cssText = 'position:fixed;left:0;top:0;width:900px;height:1200px;opacity:0;pointer-events:none';
+      document.body.append(frame);
+      try {
+        await new Promise((ok) => { frame.onload = ok; frame.srcdoc = printed.html.replace(/<script[\s\S]*?<\/script>/gi, ''); });
+        const d = frame.contentDocument;
+        await Promise.all([...d.images].map((i) => i.decode().catch(() => {})));
+        const list = (root) => [...root.querySelectorAll('.shape, img')].filter((e) => !e.parentElement.closest('.shape') && e.getClientRects().length);
+        const [a, b] = [list(body()), list(d.body).filter((e) => !e.closest('.sheet-part'))];
+        same(b.length, a.length, 'objects on paper');
+        const [ra, rb] = [a[0].getBoundingClientRect(), b[0].getBoundingClientRect()];
+        const k = v().zoom;
+        a.forEach((e, i) => {
+          const [x, y] = [e.getBoundingClientRect(), b[i].getBoundingClientRect()];
+          near(x.width / k, y.width, 1.5, `${i} width`); near(x.height / k, y.height, 1.5, `${i} height`);
+          near((x.left - ra.left) / k, y.left - rb.left, 2, `${i} across`); near((x.top - ra.top) / k, y.top - rb.top, 2, `${i} down`);
+          const drawing = (el) => [...el.querySelectorAll(':scope > svg.draw *')].map((s) => s.tagName).join();
+          same(drawing(b[i]), drawing(e), `${i} drawing`);
+        });
+      } finally { frame.remove(); }
     }, WEB],
   ];
 }

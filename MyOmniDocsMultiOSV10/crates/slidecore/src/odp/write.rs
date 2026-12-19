@@ -417,7 +417,7 @@ fn num_format(scheme: &str) -> (&'static str, &'static str, &'static str) {
 }
 
 fn list_style(st: &mut Styles, p: &Para, bullet: &Bullet) -> String {
-    let level = p.level + 1;
+    let level = p.level.min(8) + 1;
     let label = format!(
         r#"<style:list-level-properties text:list-level-position-and-space-mode="label-alignment"><style:list-level-label-alignment text:label-followed-by="listtab" fo:text-indent="{}" fo:margin-left="{}"/></style:list-level-properties>"#,
         cm(p.indent),
@@ -539,11 +539,11 @@ fn paragraphs(st: &mut Styles, body: &TextBody) -> String {
                 let cont = if b.kind == "number" && numbered_before { r#" text:continue-numbering="true""# } else { "" };
                 numbered_before = b.kind == "number";
                 let _ = write!(s, r#"<text:list text:style-name="{ls}"{cont}>"#);
-                for _ in 0..p.level {
+                for _ in 0..p.level.min(8) {
                     s.push_str("<text:list-item><text:list>");
                 }
                 let _ = write!(s, "<text:list-item>{inner}</text:list-item>");
-                for _ in 0..p.level {
+                for _ in 0..p.level.min(8) {
                     s.push_str("</text:list></text:list-item>");
                 }
                 s.push_str("</text:list>");

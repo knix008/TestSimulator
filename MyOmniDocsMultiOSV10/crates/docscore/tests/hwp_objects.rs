@@ -565,3 +565,25 @@ fn a_captioned_group_keeps_its_words() {
         assert!(objects(&d.blocks).iter().any(|o| matches!(o, Inline::Shape(s) if s.parts.len() == 2)), "{format}: {html}");
     }
 }
+
+#[test]
+fn an_object_above_its_paragraph_and_a_whole_picture_fill_stay() {
+    let mut list = Vec::new();
+    for wrap in ["square", "topBottom"] {
+        let mut i = picture(40.0, 30.0, with(ObjX { at: vec![12.0, -50.0], ..Default::default() }));
+        i.set_placement(wrap, "left");
+        list.push(para(vec![Inline::Image(i), Inline::text("under it")]));
+    }
+    let fill = FillX { kind: "picture".into(), src: PNG.into(), mode: "zoom".into(), ..Default::default() };
+    list.push(para(vec![Inline::Shape(shape("rect", 60.0, 40.0, ObjX { fill: Some(fill), ..Default::default() }))]));
+    let doc = document(list);
+    for format in ["hwp", "hwpx", "odocx", "docx", "odt", "rtf", "doc"] {
+        let d = again(&doc, format);
+        for n in 0..2 {
+            let at = image(&d, n).fx.obj.map(|o| o.at).unwrap_or_default();
+            assert!(at.len() == 2 && (at[0] - 12.0).abs() < 0.2 && (at[1] + 50.0).abs() < 0.2, "{format}: {at:?}");
+        }
+        let fill = drawn(&d, 2).fx.obj.and_then(|o| o.fill).unwrap_or_default();
+        assert!(fill.mode == "zoom" && fill.src.starts_with("data:image/"), "{format}: {}", fill.mode);
+    }
+}

@@ -36,7 +36,7 @@ import { drawRuler, rulerPointerDown } from './ui/ruler.js';
 import { play, playPreview, transitionRunning } from './ui/transition.js';
 import { setSelectValue } from './ui/selects.js';
 import { showThemePicker, closeThemePicker } from './ui/themepicker.js';
-import { showMenu, withFixes, closeMenu, menuOpen, menuKey } from './ui/menu.js';
+import { showMenu, strips, closeMenu, menuOpen, menuKey } from './ui/menu.js';
 import { confirmDialog, alertDialog, formDialog, dialogOpen } from './ui/dialog.js';
 import { startPageHtml, fileIcon } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
@@ -47,7 +47,8 @@ import { openPrint as openPrintWindow, printToPdfFile } from './ui/printwindow.j
 import { icon } from './icons.js';
 import { switchFlag } from './flags.js';
 import { t, getLanguage, setLanguage } from './i18n.js';
-import { applyFont, applyTheme, resolveTheme, randomThemeId, customFrom } from './themes.js';
+import { applyFont, applyTheme, resolveTheme, randomThemeId, customFrom, themeNow, watchSystemLook, systemContrast } from './themes.js';
+import { applyUiZoom, uiZoom, wheelZoom } from './uizoom.js';
 import { loadSettings, storeSettings, ANIMATIONS, PAPERS, loadRecent, storeRecent, withRecent } from './domain/settings.js';
 import * as native from './platform/native.js';
 import { tauriApi } from './platform/tauriapi.js';
@@ -58,6 +59,7 @@ import { typeOfName, SHEET_EXT, SLIDE_EXT } from './office/common.js';
 import { SLIDE_CSS, slideHtml, fitText, prepareShapes } from './slide/render.js';
 import { wordTools, AUTHORITIES } from './wordtools.js';
 import { wordPlus } from './wordplus.js';
+import { partOf, setPart } from './editor/pagelook.js';
 import { printedPages } from './editor/printpages.js';
 import { wordObjects } from './wordobjects.js';
 import { wordFormat, applyStyleTo } from './wordformat.js';
@@ -65,7 +67,7 @@ import { pagedHtml, coverOnPaper } from './editor/paged.js';
 import * as extras from './extras/index.js';
 import * as suite from './suite/index.js';
 import { keyOf } from './suite/keys.js';
-import { lock, unlock, OPENABLE } from './office/lock.js';
+import { lock, unlock, OPENABLE, LOCKABLE } from './office/lock.js';
 
 const appIconUrl = 'assets/icon-256.png';
 // buildinfo.js (written by `cargo xtask` next to index.html) carries the version from src-tauri/Cargo.toml.
@@ -114,7 +116,7 @@ const onAny = () => !state.showStart && Boolean(activeDoc());
 const wordDocs = () => state.docs.filter((doc) => doc.view);
 const docEl = (doc) => doc.view?.el ?? doc.editor?.el;
 const isDirty = (doc) => Boolean(doc) && (doc.editor ? Boolean(doc.editor.dirty) : doc.history.at !== doc.savedSerial);
-const isDark = () => resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme).dark;
+const isDark = () => themeNow(state.settings).dark;
 const lang = () => getLanguage();
 const samePath = (a, b) => String(a).replace(/\\/g, '/').toLowerCase() === String(b).replace(/\\/g, '/').toLowerCase();
 
@@ -128,9 +130,12 @@ function updateSettings(patch, { quiet = false } = {}) {
   storeSettings(store, state.settings);
   const s = state.settings;
   if (patch.language && patch.language !== before.language) { setLanguage(s.language); native.setBackendLanguage(s.language); loadTemplates(); }
-  if ('theme' in patch || 'customTheme' in patch) applyTheme(resolveTheme(s.theme, prefersDark(), s.customTheme));
+  if ('theme' in patch || 'customTheme' in patch || 'followContrast' in patch) applyTheme(themeNow(s));
+  if (s.followContrast && patch.theme && patch.theme !== before.theme && systemContrast()) notify('info', t('theme.systemContrast'));
+  if (s.uiZoom !== before.uiZoom) changeUiZoom(s.uiZoom);
+  if (s.openIn !== before.openIn) native.setOpenIn(s.openIn === 'window');
   if ('fontFamily' in patch || 'fontSize' in patch || 'fontWeight' in patch || 'fontStyle' in patch) applyFont(s);
-  if ('zoom' in patch) for (const doc of wordDocs()) doc.view.setZoom(s.zoom);
+  if ('zoom' in patch) for (const doc of wordDocs()) doc.view.setZoom(s.zoom / uiZoom());
   if ('view' in patch) for (const doc of wordDocs()) doc.view.setView(s.view);
   if (['spellcheck', 'spellEngine', 'spellLanguages', 'spellCapitals', 'userWords'].some((key) => key in patch)) {
     for (const doc of wordDocs()) { doc.view.body.spellcheck = spelling.systemChecks(); doc.view.notes.spellcheck = spelling.systemChecks(); }
@@ -140,7 +145,7 @@ function updateSettings(patch, { quiet = false } = {}) {
   if ('showMarks' in patch) root.classList.toggle('show-marks', s.showMarks);
   if ('pageGrid' in patch) root.classList.toggle('page-grid', s.pageGrid);
   if ('tocLeader' in patch) for (const doc of wordDocs()) updateTocs(doc.view);
-  if ('language' in patch || 'theme' in patch || 'fontSize' in patch || 'fontFamily' in patch) { renderShell(); return; }
+  if ('language' in patch || 'theme' in patch || 'followContrast' in patch || 'fontSize' in patch || 'fontFamily' in patch) { renderShell(); return; }
   // The start page's cards shown or hidden: it is drawn again.
   const cardsChanged = ['startShowTransition', 'startShowBackground', 'startShowRecent', 'startRecentCount'].some((key) => key in patch && patch[key] !== before[key]);
   if (quiet && !cardsChanged && !('animation' in patch) && !('backgroundKind' in patch) && !('startLayout' in patch)) {
@@ -149,6 +154,21 @@ function updateSettings(patch, { quiet = false } = {}) {
     return;
   }
   renderAll();
+}
+
+/** A spreadsheet, presentation or PDF shown as large as before the interface size changed (one that fits its window goes on fitting it). */
+function keepZoom(editor, from) {
+  if (editor.zoom && !editor.fit) editor.setZoom((editor.zoom * from) / uiZoom());
+}
+
+/** The size of the interface: menus, bars and windows change, the documents stay as large as they are. */
+async function changeUiZoom(percent) {
+  closeMenu();
+  const from = uiZoom();
+  if (!(await applyUiZoom(percent))) { notify('info', t('uiZoom.reload')); return; }
+  for (const doc of state.docs) if (doc.view) doc.view.setZoom(state.settings.zoom / uiZoom()); else keepZoom(doc.editor, from);
+  state.minWidth = 0;
+  renderShell();
 }
 
 /** The start page's screen change card shows the settings (they may have been changed in Settings). */
@@ -366,7 +386,7 @@ function makeDoc({ name, path = null, model, parts, format = null, web = false, 
   objects.api.wireView(v);
   v.el.hidden = true;
   v.setView(state.settings.view);
-  v.setZoom(state.settings.zoom);
+  v.setZoom(state.settings.zoom / uiZoom());
   v.body.spellcheck = spelling.systemChecks();
   v.notes.spellcheck = spelling.systemChecks();
   v.load(model, parts);
@@ -601,7 +621,7 @@ async function saveDocument(doc, options = {}) {
 }
 
 // The package with its macros gets its password last.
-const lockWord = (data, password, format) => (password && ['docx', 'docm', 'dotx', 'odocx'].includes(format) ? native.core('pkg.lock', { data, password }) : data);
+const lockWord = (data, password, format) => (password && ['docx', 'docm', 'dotx', 'odocx', 'odt', 'odm'].includes(format) ? native.core('pkg.lock', { data, password }) : data);
 
 // `path`: the file is named already (a macro that saves; the user allowed it); `suggested`: a name for the dialog.
 async function writeDocument(doc, { as = false, format: wanted = null, copy = false, path: named = null, suggested: proposed = null } = {}) {
@@ -718,6 +738,7 @@ function officeCtx(kind) {
     fromBase64: native.fromBase64,
     writeText: (text, html) => native.clipboardWrite(text, html ?? '').catch(() => navigator.clipboard?.writeText(text)),
     openLink: (href) => followLink(href),
+    runMacro: (name) => extras.runMacroByName(name),
     invalidInput: (message) => alertDialog({ title: t('sheet.invalidTitle'), message: message || t('sheet.invalidMessage'), error: true }),
     insertPictureFile: (file) => kinds.sheet.hooks.insertPicture?.(file),
     changed: (editor) => { suite.touched(state.docs.find((d) => d.editor === editor)); updateTitle(); renderTabs(); officeRefresh(editor, 'change'); },
@@ -732,6 +753,7 @@ async function addOfficeDocument(type, data, { name, path = null, format = null,
   await kind.ensure?.();
   const host = root.querySelector('#doc-host');
   const editor = kind.create(host, officeCtx(kind), data);
+  if (uiZoom() !== 1) keepZoom(editor, 1);
   editor.el.hidden = true;
   const doc = { id: nextId++, type, name, path, format, web, handle, kind: type, editor, savedSerial: 0, typingDirty: false };
   state.docs.push(doc);
@@ -894,6 +916,7 @@ async function saveOffice(doc, { as = false, format: wanted = null, copy = false
   remember(doc);
   suite.keepVersion(doc);
   notify('success', ['csv', 'tsv', 'dif', 'slk', 'dbf', 'prn'].includes(format) ? t('notice.savedLossy', { name: doc.name }) : t('notice.saved', { name: doc.name }));
+  if (doc.password && doc.type !== 'pdf' && !LOCKABLE.includes(format)) notify('warning', t('encrypt.savedWithout', { name: doc.name }));
   renderAll();
   return true;
 }
@@ -930,11 +953,12 @@ async function officeFind(replace = false) {
     { id: 'caseSensitive', label: t('find.matchCase'), icon: 'caseChange', type: 'checkbox', value: state.find.caseSensitive },
     { id: 'wholeWord', label: t('find.wholeWord'), icon: 'textTool', type: 'checkbox', value: state.find.wholeWord },
     ...(doc.type === 'sheet' ? kind.findFields(replace) : []),
+    ...(doc.type === 'pdf' ? [{ id: 'regex', label: t('find.regex'), icon: 'symbol', type: 'checkbox', value: state.find.regex }] : []),
   ];
   const v = await formDialog({ title: t(replace ? 'cmd.replace' : 'cmd.find'), icon: replace ? 'replace' : 'search', fields });
   if (!v?.query && !v?.likeHere) return;
   Object.assign(state.find, { query: v.query, replace: v.replace ?? state.find.replace, caseSensitive: Boolean(v.caseSensitive), wholeWord: Boolean(v.wholeWord) });
-  const opts = { caseSensitive: state.find.caseSensitive, wholeWord: state.find.wholeWord, regex: false, ...(doc.type === 'sheet' ? kind.findOptions(v) : {}) };
+  const opts = { caseSensitive: state.find.caseSensitive, wholeWord: state.find.wholeWord, regex: Boolean(v.regex), ...(doc.type === 'sheet' ? kind.findOptions(v) : {}) };
   if (replace && doc.type === 'slide') { const n = kind.replaceAll(v.query, v.replace ?? '', opts); notify('success', t('find.replaced', { n })); return; }
   if (replace && doc.type === 'sheet') {
     const delta = await native.core('sheet.replace', { id: doc.editor.id, query: v.query, replacement: v.replace ?? '', matchCase: opts.caseSensitive, wholeCell: opts.wholeWord, ...opts.core });
@@ -962,8 +986,8 @@ async function officePaste() {
 /** The commands Undo, Copy, Find, Print, Zoom… go to the active spreadsheet, presentation or PDF. */
 function routeGenericCommands() {
   const Z = [0.25, 0.33, 0.5, 0.67, 0.75, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3, 4];
-  const zoomOf = (e) => (e.type === 'pdf' ? e.zoom : e.type === 'sheet' ? e.zoom : (e.zoomPercent?.() ?? 100) / 100);
-  const stepZoom = (e, dir) => { const now = zoomOf(e); const next = dir > 0 ? Z.find((z) => z > now + 0.001) ?? 4 : [...Z].reverse().find((z) => z < now - 0.001) ?? 0.25; e.setZoom(next); renderZoom(); renderStatus(); };
+  const zoomOf = (e) => (e.type === 'pdf' || e.type === 'sheet' ? e.zoom * uiZoom() : (e.zoomPercent?.() ?? 100) / 100);
+  const stepZoom = (e, dir) => { const now = zoomOf(e); const next = dir > 0 ? Z.find((z) => z > now + 0.001) ?? 4 : [...Z].reverse().find((z) => z < now - 0.001) ?? 0.25; e.setZoom(next / uiZoom()); renderZoom(); renderStatus(); };
   const routes = {
     undo: { run: (e) => e.undo(), enabled: (e) => e.canUndo() },
     redo: { run: (e) => e.redo(), enabled: (e) => e.canRedo() },
@@ -981,8 +1005,8 @@ function routeGenericCommands() {
     exportPdf: { run: () => printOffice(officeDoc()) },
     zoomIn: { run: (e) => stepZoom(e, 1) },
     zoomOut: { run: (e) => stepZoom(e, -1) },
-    zoom100: { run: (e) => { e.setZoom(1); renderZoom(); renderStatus(); } },
-    fitWidth: { run: (e) => { if (e.type === 'pdf') e.setZoom('width'); else if (e.type === 'slide') e.setZoom(0); else e.setZoom(1); renderZoom(); } },
+    zoom100: { run: (e) => { e.setZoom(1 / uiZoom()); renderZoom(); renderStatus(); } },
+    fitWidth: { run: (e) => { if (e.type === 'pdf') e.setZoom('width'); else if (e.type === 'slide') e.setZoom(0); else e.setZoom(1 / uiZoom()); renderZoom(); } },
     fitPage: { run: (e) => { if (e.type === 'pdf') e.setZoom('page'); else if (e.type === 'slide') e.setZoom(0); renderZoom(); } },
   };
   for (const [id, route] of Object.entries(routes)) {
@@ -1095,7 +1119,7 @@ function initExtras() {
       try { if (headings) localStorage.setItem('myomnidocs.guideJump', JSON.stringify(headings)); } catch { /* private mode */ }
       return native.openGuideWindow(t('cmd.userGuide'));
     },
-    printToPdf,
+    printToPdf, drawGraphics: (v) => word.api.drawGraphics(v), printModel: (model, title) => word.api.printModel(model, title),
     core: native.core,
     // what the suite (src/suite) needs beyond that
     activate, openRecent, keepRecent, dropRecent: (path) => { state.recent = state.recent.filter((item) => item.path !== path); storeRecent(store, state.recent); renderAll(); },
@@ -1125,6 +1149,8 @@ function initKinds() {
     copyImage: async (src) => { const img = new Image(); img.src = src; await img.decode(); return writeData({ html: img.outerHTML, text: '', img }); },
     readClipboard: () => readClipboard().catch(() => ({ html: '', text: '', picture: '' })),
     openBytes: (name, data) => openOfficeBytes(name, data),
+    documents: () => state.docs,
+    activate: (doc) => activate(doc),
     saveBytesAs: (name, data, filters) => native.saveBytes(native.fromBase64(data), name, filters?.[0]?.name ?? 'File', native.extOf(name)),
     saveAs: (format) => saveDocument(activeDoc(), { format, copy: true }),
     activeName: () => activeDoc()?.name ?? '',
@@ -1148,8 +1174,9 @@ function initKinds() {
     // The AI actions (and more) of the extras in each editor's right-click menu; macros run by name.
     extraMenu: (type) => extras.contextItems(type),
     spellingMenu: (event, write) => spelling.menuAt(event, write),
-    textBar,
+    contextMenu,
     runMacro: (name) => extras.runMacroByName(name),
+    macroNames: () => extras.macroNames(),
   };
   kinds.sheet = sheetKind(officeApp);
   kinds.slide = slideKind(officeApp);
@@ -1570,6 +1597,9 @@ async function insertEquationTex(tex, editing = false) {
 }
 
 function insertField(field) {
+  // A document that says nothing of its author is its writer's from here on.
+  const about = activeDoc()?.model;
+  if (field === 'author' && about && !about.meta?.author) about.meta = { ...(about.meta ?? {}), author: authorName() };
   const text = fieldText(field, { page: 1, pages: view()?.pages ?? 1, doc: activeDoc()?.model, name: activeDoc()?.name });
   edit('field', () => fmt.insertHtml(`<span class="field" data-field="${field}">${escapeHtml(text)}</span>&#8203;`));
 }
@@ -1583,10 +1613,16 @@ function pageNumbersInFooter(withTotal = false) {
     ? `<p style="text-align:center"><span class="field" data-field="page">1</span> / <span class="field" data-field="pages">1</span></p>`
     : `<p style="text-align:center"><span class="field" data-field="page">1</span></p>`;
   v.finishPartEdit();
-  v.parts.footer = v.parts.footer && !v.parts.footer.includes('data-field="page"') ? `${v.parts.footer}${html}` : html;
+  // In the footers the section at the caret shows: its own, or those it takes from the section before.
+  const s = v.caretSection();
+  const add = (name) => {
+    const { owner, html: old } = partOf(v, s, name);
+    setPart(v, owner, name, old && !old.includes('data-field="page"') ? `${old}${html}` : html);
+  };
+  add('footer');
   if (activeDoc().model.differentFirst && !v.parts.firstFooter) v.parts.firstFooter = '';
   // Odd and even pages different: the even pages get the page number too.
-  if (activeDoc().model.differentOddEven) v.parts.evenFooter = v.parts.evenFooter && !v.parts.evenFooter.includes('data-field="page"') ? `${v.parts.evenFooter}${html}` : html;
+  if (activeDoc().model.differentOddEven) add('evenFooter');
   v.drawSheets();
   commit('pageNumber');
 }
@@ -2050,7 +2086,7 @@ const zoomStep = (dir) => setZoom(dir > 0 ? ZOOMS.find((z) => z > state.settings
 function fitWidth() {
   const v = view();
   if (!v) return;
-  const fit = () => (v.el.clientWidth - 40) / (v.view === 'web' ? 900 : (v.stackWidth || v.pageSize().width));
+  const fit = () => uiZoom() * (v.el.clientWidth - 40) / (v.view === 'web' ? 900 : (v.stackWidth || v.pageSize().width));
   setZoom(fit());
   // Zooming can show or hide the scroll bar, which changes the width to fit.
   if (Math.abs(fit() - state.settings.zoom) > 0.005) setZoom(fit());
@@ -2059,7 +2095,7 @@ function fitPage() {
   const v = view();
   if (!v) return;
   const p = v.pageSize();
-  setZoom(Math.min((v.el.clientWidth - 40) / (v.stackWidth || p.width), (v.el.clientHeight - 30) / p.height));
+  setZoom(uiZoom() * Math.min((v.el.clientWidth - 40) / (v.stackWidth || p.width), (v.el.clientHeight - 30) / p.height));
 }
 
 /**
@@ -2111,9 +2147,9 @@ function withEditorTocs(html, v) {
   return `<!doctype html>${page.documentElement.outerHTML}`;
 }
 
-/** Vertical writing and manuscript paper: the pages made here (editor/paged.js), as the print window gets them (null: an ordinary page). */
+/** Vertical writing and manuscript paper: the pages made here (editor/paged.js), as the print window gets them (an ordinary page: as the editor shows it). */
 async function pagedContent(html, model, title) {
-  if (!model.page?.vertical && !model.page?.manuscript) return null;
+  if (!model.page?.vertical && !model.page?.manuscript) return printContent({ name: title }, objects.api.forPaper(model));
   const parts = await native.core('toEditor', { doc: model });
   const start = model.page.startNumber || 1;
   let pages = 1;
@@ -2582,7 +2618,7 @@ Object.assign(commands, plus.commands);
 const objects = wordObjects({
   C, state, notify, showError, busy, activeDoc, view, onDoc, edit, commit, changeModel, flushTyping, rememberRange, lastRange: () => lastRange, selectedObject: () => state.object,
   renderRightPanel: () => renderRightPanel(), renderToolbarState: () => renderToolbarState(), updateSettings, authorName, modelOf,
-  word: () => word.api, showComment: (id) => showComment(id), run: (id) => run(id), commandsOf: () => commands,
+  word: () => word.api, showComment: (id) => showComment(id), run: (id) => run(id), commandsOf: () => commands, insertPictureUrl: (url, alt) => insertPictureUrl(url, alt),
 });
 Object.assign(commands, objects.commands);
 
@@ -2690,11 +2726,14 @@ function menuItems(ids) {
 
 let barAnchor = null; // where the menus of a command chosen in a context menu's strip open
 
-/** The text commands of a selection as a strip of icons on top of its context menu: at most two rows of `columns`. */
-function textBar(ids, at, columns = 10) {
-  const bar = menuItems(ids.filter((id) => commands[id])).slice(0, columns * 2);
-  // The keyboard was in the menu: what was selected is selected again before the command runs.
-  const range = getSelection().rangeCount ? getSelection().getRangeAt(0).cloneRange() : null;
+/**
+ * The context menu of what is selected: the commands that apply to it now, as strips of icons
+ * (ui/menu.js strips). `fixes`: the corrections of a marked word. A colour or a list that a command
+ * opens comes at the pointer.
+ */
+function contextMenu(items, at, { fixes = [], columns = 10 } = {}) {
+  // The keyboard was in the menu: text that was selected is selected again before the command runs.
+  const range = getSelection().rangeCount && !getSelection().isCollapsed ? getSelection().getRangeAt(0).cloneRange() : null;
   const reselect = () => {
     if (!range?.startContainer.isConnected) return;
     const from = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
@@ -2703,11 +2742,13 @@ function textBar(ids, at, columns = 10) {
     now.removeAllRanges();
     now.addRange(range);
   };
-  for (const item of bar) item.run = () => { reselect(); barAnchor = at; try { run(item.id, ['textColor', 'highlight'].includes(item.id) ? at : undefined); } finally { barAnchor = null; } };
-  return [{ bar, columns: Math.min(columns, bar.length) }, 'sep'];
+  const wrap = (item) => (item === 'sep' ? item : item.items ? { ...item, items: item.items.map(wrap) }
+    : { ...item, run: () => { reselect(); barAnchor = at; try { return item.run?.(); } finally { barAnchor = null; } } });
+  return showMenu(strips(items.filter(Boolean).map(wrap), { columns, fixes }), at);
 }
-const WORD_TEXT_BAR = ['cut', 'copy', 'paste', 'pasteText', 'formatPainter', 'clearFormat', 'fontGrow', 'fontShrink', 'textColor', 'highlight',
-  'bold', 'italic', 'underline', 'strike', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'link', 'comment'];
+const WORD_TEXT_MENU = ['cut', 'copy', 'paste', 'pasteText', 'formatPainter', 'clearFormat', 'fontGrow', 'fontShrink', 'textColor', 'highlight', 'sep',
+  'bold', 'italic', 'underline', 'strike', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'link', 'comment', 'sep'];
+const WORD_CARET_MENU = ['paste', 'pasteText', 'selectAll', 'formatPainter', 'sep', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'lineSpacing', 'sep', 'link', 'comment', 'sep'];
 
 const MENU_ICONS = { file: 'file', edit: 'edit', insert: 'iconInsert', format: 'font', table: 'table', mailings: 'envelope', review: 'trackChanges', view: 'eye', help: 'question' };
 
@@ -2791,7 +2832,7 @@ function wordMenus() {
       { label: t('cmd.shapes'), icon: 'shapes', items: shapeMenu(!onDoc()) },
       ...menuItems(['textBox', 'equation', 'editEquation']),
       { label: t('submenu.textBoxLinks'), icon: 'linkBoxes', items: menuItems(word.menus.textBoxes) },
-      { label: t('submenu.graphics'), icon: 'docChart', items: menuItems(word.menus.insertGraphics) },
+      { label: t('submenu.graphics'), icon: 'docChart', items: menuItems([...word.menus.insertGraphics, 'sep', ...objects.menus.insert]) },
       ...menuItems(['wordArt', 'inkMode', 'symbol', ...plus.menus.characters, ...word.menus.insert]),
       { label: t('submenu.quickParts'), icon: 'quickParts', items: menuItems(plus.menus.quick) },
       { label: t('submenu.formFields'), icon: 'controlText', items: menuItems(plus.menus.fields) },
@@ -2945,7 +2986,7 @@ function renderAll() {
     root.querySelector('#start-page').hidden = !onStart;
     root.querySelector('#main-view').hidden = onStart;
   }
-  for (const doc of state.docs) docEl(doc).hidden = doc !== activeDoc() || onStart;
+  for (const doc of state.docs) { docEl(doc).hidden = doc !== activeDoc() || onStart; doc.editor?.fileIs?.(doc.path, doc.cloud ? doc.name : ''); }
   if (!onStart) syncBars();
   renderChrome();
   if (onStart) renderStartPage(); else if (!state.transitioning) stopStartPage();
@@ -3145,7 +3186,7 @@ function setSelect(select, value) {
 
 function renderZoom() {
   const input = root.querySelector('#zoom-value');
-  const percent = officeDoc() ? Math.round(officeDoc().editor.zoomPercent?.() ?? (officeDoc().editor.zoom ?? 1) * 100) : Math.round(state.settings.zoom * 100);
+  const percent = officeDoc() ? Math.round(officeDoc().editor.zoomPercent?.() ?? (officeDoc().editor.zoom ?? 1) * uiZoom() * 100) : Math.round(state.settings.zoom * 100);
   if (input && document.activeElement !== input) input.value = onAny() ? `${percent}%` : '—';
   const status = root.querySelector('[data-status-zoom]');
   if (status) status.textContent = `${percent}%`;
@@ -3164,11 +3205,11 @@ function updateMinimumWidth() {
     const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 30;
     const rowOf = (selector) => { const box = root.querySelector(selector); return box ? [...box.children].reduce((sum, el) => sum + el.offsetWidth + 3, 0) : 0; };
     const needed = Math.ceil(Math.max(menusWidth, rowOf('#toolbar .toolbar-left') + widthOf('#toolbar .toolbar-right') + widthOf('#toolbar .qat-group') + pad, rowOf('#formatbar .toolbar-left') + pad));
-    const width = Math.min(needed, Math.max(640, Math.floor((globalThis.screen?.availWidth || needed) * 0.94)));
+    const width = Math.min(Math.ceil(needed * uiZoom()), Math.max(640, Math.floor((globalThis.screen?.availWidth || needed) * 0.94)));
     if (Math.abs(width - state.minWidth) < 1) return;
-    if (desktop) document.documentElement.style.setProperty('--min-width', `${width}px`);
+    if (desktop) document.documentElement.style.setProperty('--min-width', `${Math.floor(width / uiZoom())}px`);
     state.minWidth = width;
-    native.setMinimumSize(width, 600).then((applied) => { if (applied === false && state.minWidth === width) state.minWidth = 0; });
+    native.setMinimumSize(width, Math.round(Math.min(600 * Math.max(1, uiZoom()), (globalThis.screen?.availHeight || 900) * 0.9))).then((applied) => { if (applied === false && state.minWidth === width) state.minWidth = 0; });
   });
 }
 
@@ -3404,7 +3445,7 @@ function renderStatus() {
   if (!bar) return;
   const doc = state.showStart ? null : activeDoc();
   const v = doc?.view;
-  const words = v ? countWords(v) : 0;
+  const words = v ? wordsShown(doc, v) : 0;
   if (doc?.editor) { renderOfficeStatus(bar, doc); return; }
   const notice = state.notice ? `<span class="status-notice ${state.notice.kind}">${icon(state.notice.kind === 'error' ? 'error' : state.notice.kind === 'warning' ? 'warning' : state.notice.kind === 'success' ? 'check' : 'info')}<span>${escapeHtml(state.notice.text)}</span></span>` : '';
   const items = doc ? [
@@ -3427,9 +3468,22 @@ function renderOfficeStatus(bar, doc) {
   const kind = kinds[doc.type];
   const fmtLabel = `<span class="status-item" title="${escapeHtml(t('tip.format'))}">${icon(fileIcon(doc.path ?? `x.${TYPE_EXT[doc.type]}`))}<span>${escapeHtml((doc.format ?? TYPE_EXT[doc.type]).toUpperCase())}</span></span>`;
   const modified = isDirty(doc) ? `<span class="status-item modified">${icon('edit')}<span>${escapeHtml(t('status.modified'))}</span></span>` : '';
-  const percent = Math.round(doc.editor.zoomPercent?.() ?? (doc.editor.zoom ?? 1) * 100);
+  const percent = Math.round(doc.editor.zoomPercent?.() ?? (doc.editor.zoom ?? 1) * uiZoom() * 100);
   bar.innerHTML = `${kind.status(doc.editor)}${fmtLabel}${modified}${notice}<span class="grow"></span>
     <span class="stepper status-zoom"><button class="stepper-button" data-command="zoomOut" title="${escapeHtml(commandTip('zoomOut'))}" aria-label="${escapeHtml(t('cmd.zoomOut'))}">${icon('minus')}</button><button class="stepper-value status-zoom-value" data-command="zoom100" data-status-zoom title="${escapeHtml(commandTip('zoom100'))}">${percent}%</button><button class="stepper-button" data-command="zoomIn" title="${escapeHtml(commandTip('zoomIn'))}" aria-label="${escapeHtml(t('cmd.zoomIn'))}">${icon('plus')}</button></span><span class="status-grip-space"></span>`;
+}
+
+/** The number of words for the status bar. In a long text counting takes half a second: there it is done when nothing else is. */
+function wordsShown(doc, v) {
+  if (v.body.childElementCount < 1500) return countWords(v);
+  clearTimeout(doc.wordsTimer);
+  doc.wordsTimer = setTimeout(() => (globalThis.requestIdleCallback ?? setTimeout)(() => {
+    if (doc !== activeDoc() || state.showStart) return;
+    doc.words = countWords(v);
+    const el = root.querySelector('#statusbar [data-command="wordCount"] > span');
+    if (el) el.textContent = t('status.words', { n: doc.words.toLocaleString() });
+  }), 700);
+  return doc.words ?? '…';
 }
 
 function countWords(v) {
@@ -3551,7 +3605,7 @@ function stopStartPage() {
 }
 
 function backgroundColors() {
-  const theme = resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme);
+  const theme = themeNow(state.settings);
   return { bg: theme.colors.bg, accent: theme.colors.accent, text: theme.colors.text, dark: theme.dark, danger: '#e5484d' };
 }
 
@@ -3577,8 +3631,11 @@ async function showEditor() {
   main.hidden = false;
   start.hidden = false;
   try {
+    // (The text first: what the bars show of it would measure all of it once more.)
+    docEl(activeDoc()).hidden = false;
+    if (view()) layoutDoc(activeDoc());
     renderAll();
-    layoutDoc(activeDoc());
+    if (view()) view().layoutIfNeeded(); else layoutDoc(activeDoc());
     await play(root.querySelector('#workspace'), start, main, transitionOptions());
   } finally {
     state.transitioning = false;
@@ -3586,7 +3643,7 @@ async function showEditor() {
   start.hidden = true;
   stopStartPage();
   renderAll();
-  layoutDoc(activeDoc());
+  if (view()) view().layoutIfNeeded(); else layoutDoc(activeDoc());
   focusDoc(activeDoc());
   updateMinimumWidth();
 }
@@ -3795,7 +3852,7 @@ function wireEvents() {
     if (el.matches('[data-start-transition-ms]')) { updateSettings({ transitionMs: Number(el.value) }, { quiet: true }); previewTransition(); return; }
     if (el.matches('[data-start-transition-back]')) { updateSettings({ transitionBack: el.checked }, { quiet: true }); return; }
     if (el.matches('[data-start-interval]')) { updateSettings({ animationInterval: Number(el.value) }, { quiet: true }); scheduleBackgroundRotation(); return; }
-    if (el.id === 'zoom-value') { const n = parseFloat(el.value); if (n > 0) { if (officeDoc()) { officeDoc().editor.setZoom(n / 100); renderZoom(); renderStatus(); } else setZoom(n / 100); } return; }
+    if (el.id === 'zoom-value') { const n = parseFloat(el.value); if (n > 0) { if (officeDoc()) { officeDoc().editor.setZoom(n / 100 / uiZoom()); renderZoom(); renderStatus(); } else setZoom(n / 100); } return; }
     const kind = activeKind();
     if (kind && root.querySelector('#formatbar')?.contains(el)) { kind.formatbarChange(el); return; }
     if (kind && el.dataset.f && ['#left-panel', '#right-panel', '#bottom-panel'].some((sel) => root.querySelector(sel)?.contains(el))) { Promise.resolve(kind.onField(el.dataset.f, el.type === 'checkbox' ? String(el.checked) : el.value, el)).catch(showError); return; }
@@ -3854,7 +3911,7 @@ function wireEvents() {
     event.preventDefault();
     if (tab) {
       const doc = state.docs.find((d) => d.id === Number(tab.dataset.tab));
-      showMenu([{ label: t('cmd.save'), icon: 'save', run: () => saveDocument(doc).catch(showError) }, { label: t('cmd.print'), icon: 'print', key: 'Ctrl+P', run: () => Promise.resolve(activeDoc() === doc || activate(doc)).then(() => run('print')).catch(showError) }, 'sep', { label: t('cmd.closeTab'), icon: 'closeTab', run: () => closeDocument(doc).catch(showError) }, { label: t('cmd.closeAll'), icon: 'closeAll', run: () => closeAll().catch(showError) }, ...suite.tabs.items(doc)], { left: event.clientX, top: event.clientY });
+      contextMenu([{ label: t('cmd.save'), icon: 'save', run: () => saveDocument(doc).catch(showError) }, { label: t('cmd.print'), icon: 'print', key: 'Ctrl+P', run: () => Promise.resolve(activeDoc() === doc || activate(doc)).then(() => run('print')).catch(showError) }, 'sep', { label: t('cmd.closeTab'), icon: 'closeTab', run: () => closeDocument(doc).catch(showError) }, { label: t('cmd.closeAll'), icon: 'closeAll', run: () => closeAll().catch(showError) }, ...suite.tabs.items(doc)], { left: event.clientX, top: event.clientY });
       return;
     }
     if (onDoc() && view().el.contains(event.target)) {
@@ -3867,22 +3924,20 @@ function wireEvents() {
       rememberRange();
       const cell = tables.caretCell(fmt.editableRoot(event.target) ?? view().body);
       const at = { left: event.clientX, top: event.clientY };
-      // With text selected, its commands are a strip of icons on top, and the list below is for the rest.
+      // Only what suits the thing under the pointer: a picture, selected text, a table cell or the caret.
       const chosen = getSelection();
       const texted = Boolean(chosen.rangeCount) && !chosen.isCollapsed && chosen.toString().trim() !== '' && !event.target.closest('img, .shape, .math');
-      const items = texted ? [...textBar(WORD_TEXT_BAR, at), ...menuItems(['print'])]
-        : menuItems(['cut', 'copy', 'paste', 'pasteText', 'sep', 'link', 'comment', 'sep', 'bold', 'italic', 'underline', 'clearFormat', 'sep', 'formatPainter', 'sep', 'print']);
-      // Alignment: left, centre, right and justified, and in a table cell also top, middle and bottom.
-      if (texted) { if (cell) items.push('sep', ...menuItems(['cellTop', 'cellMiddle', 'cellBottom'])); }
-      else if (cell) items.push('sep', ...menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'cellTop', 'cellMiddle', 'cellBottom']));
-      else items.push('sep', { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify']) });
-      if (cell) items.push('sep', { label: t('menu.table'), icon: 'table', items: menuItems(['rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeCells', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc']) });
+      const objected = Boolean(event.target.closest('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math')) && !texted;
+      const items = menuItems(objected ? ['cut', 'copy', 'paste', 'sep', 'link', 'comment', 'sep'] : texted ? WORD_TEXT_MENU : WORD_CARET_MENU);
       const change = review.changeAt(fmt.editableRoot(event.target) ?? view().body);
-      if (change) items.push('sep', ...menuItems(['acceptChange', 'rejectChange']));
-      if (cell) items.push(...menuItems(objects.menus.table.context));
+      if (change) items.push('sep', ...menuItems(['acceptChange', 'rejectChange']), 'sep');
+      if (cell && !objected) {
+        items.push(...menuItems(['rowAbove', 'rowBelow', 'colLeft', 'colRight', 'deleteRow', 'deleteCol', 'deleteTable', 'cellTop', 'cellMiddle', 'cellBottom', 'sep',
+          'mergeCells', 'mergeRight', 'mergeDown', 'sortAsc', 'sortDesc', 'sep', ...objects.menus.table.context]));
+      }
       const mine = [...plus.api.contextItems(event.target), ...objects.api.contextItems(event.target)];
       if (mine.length) items.push('sep', ...mine);
-      items.push('sep', { label: t('submenu.language'), icon: 'thesaurus', items: menuItems(plus.menus.language) });
+      if (!objected) items.push('sep', { label: t('submenu.language'), icon: 'thesaurus', inline: false, items: menuItems(plus.menus.language) });
       const math = event.target.closest('.math');
       if (math) items.push('sep', { label: t('cmd.editEquation'), icon: 'equation', run: () => insertEquation(math) });
       const ALIGN_ICONS = { left: 'alignLeft', center: 'alignCenter', right: 'alignRight' };
@@ -3907,22 +3962,22 @@ function wireEvents() {
         const place = tablePlacementOf(table);
         const apply = (fn) => () => edit('wrap', () => { fn(); });
         const aligns = place.wrap === 'square' ? ['left', 'right'] : ['left', 'center', 'right'];
-        items.push('sep', { label: t('submenu.wrap'), icon: 'imageWrap', items: [
+        items.push('sep', { label: t('submenu.wrap'), icon: 'imageWrap', inline: false, items: [
           ...TABLE_WRAPS.map((id) => ({ label: t(id === 'inline' ? 'wrap.tableInline' : `wrap.${id}`), icon: id === 'inline' ? 'table' : WRAP_ICONS[id], checked: place.wrap === id, run: apply(() => setTablePlacement(table, { wrap: id })) })),
           'sep', ...aligns.map((id) => ({ label: t(`wrap.align.${id}`), icon: ALIGN_ICONS[id], checked: place.align === id, run: apply(() => setTablePlacement(table, { align: id })) })),
         ] });
         if (view().body.contains(table)) items.push({ label: t('cmd.caption'), icon: 'caption', run: () => insertCaption(table).catch(showError) });
       }
       // Insert: a table, a picture, a shape, a text box, an equation, a symbol, a table of contents — at the caret.
-      items.push('sep', { label: t('menu.insert'), icon: 'iconInsert', items: [
+      if (!objected) items.push('sep', { label: t('menu.insert'), icon: 'iconInsert', inline: false, items: [
         ...menuItems(['insertTable', 'picture']),
         { label: t('cmd.shapes'), icon: 'shapes', items: shapeMenu() },
         ...menuItems(['textBox', 'equation', 'symbol']),
         'sep',
         ...menuItems([...(object || cell ? [] : ['caption']), 'toc', 'figureList', 'updateToc']),
       ] });
-      items.push(...extras.contextItems('word'));
-      spelling.menuAt(event).then((fixes) => showMenu(withFixes(fixes, items), at));
+      items.push(...extras.contextItems('word'), ...menuItems(['print']));
+      spelling.menuAt(event).then((fixes) => contextMenu(items, at, { fixes }));
     }
   });
   // Copy / cut of a selected picture, shape or equation (text selections are the browser's own).
@@ -3966,7 +4021,7 @@ function wireEvents() {
       renderPageStatus();
     }, 120);
   });
-  globalThis.matchMedia?.('(prefers-color-scheme: dark)').addEventListener?.('change', () => { if (state.settings.theme === 'system') updateSettings({ theme: 'system' }, { quiet: true }); });
+  watchSystemLook(() => updateSettings({ theme: state.settings.theme }, { quiet: true }));
   window.addEventListener('resize', () => { updateTabScroll(); renderRuler(); if (!state.minWidth) updateMinimumWidth(); if (state.settings.view === 'web') view()?.layout(); });
   window.addEventListener('beforeunload', () => saveSession());
   setInterval(autoSave, 15000);
@@ -4039,7 +4094,8 @@ async function loadFonts() {
 }
 
 async function boot() {
-  applyTheme(resolveTheme(state.settings.theme, prefersDark(), state.settings.customTheme));
+  applyTheme(themeNow(state.settings));
+  applyUiZoom(state.settings.uiZoom);
   initKinds();
   renderShell();
   wireEvents();
@@ -4063,6 +4119,7 @@ async function boot() {
   }
   native.onFileDrop((files, at) => dropFiles(files, at), (on) => root.querySelector('.drop-overlay')?.classList.toggle('visible', on));
   const startup = await native.startupFiles().catch(() => []);
+  native.setOpenIn(state.settings.openIn === 'window');
   native.onOpenFiles(async (paths) => { for (const path of paths) await openFile({ path }).catch(showError); });
   state.showStart = true;
   renderAll();

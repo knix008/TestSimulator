@@ -300,3 +300,19 @@ fn notes_of_other_programs_keep_their_look() {
     edit(id, json!([{ "op": "removeAnnot", "id": "sq" }]));
     assert_eq!(call("pdf.annots", json!({ "id": id })), json!([]));
 }
+
+#[test]
+fn another_file_takes_the_place_and_undo_brings_the_first_back() {
+    let blank = |n: usize| {
+        let page = json!({ "width": 300.0, "height": 200.0, "ops": [], "links": [] });
+        call("pdf.compose", json!({ "fonts": [{ "faces": [], "bold": false, "italic": false }], "images": [], "pages": vec![page; n], "outline": [], "meta": {}, "lang": "en" }))
+    };
+    let doc = call("pdf.open", json!({ "name": "a.pdf", "data": blank(1) }));
+    let id = doc["id"].clone();
+    let kept = call("pdf.snapshot", json!({ "id": id }))["snapshot"].clone();
+    let now = call("pdf.replace", json!({ "id": id, "data": blank(3) }));
+    assert_eq!((now["id"].clone(), now["pages"].as_array().unwrap().len()), (id.clone(), 3));
+    let back = call("pdf.restore", json!({ "id": id, "snapshot": kept }));
+    assert_eq!(back["pages"].as_array().unwrap().len(), 1);
+    assert!(pdfcore::call("pdf.replace", &json!({ "id": id, "data": "bm90IGEgcGRm" })).is_err());
+}

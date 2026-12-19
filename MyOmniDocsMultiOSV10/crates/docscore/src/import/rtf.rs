@@ -63,6 +63,8 @@ struct State {
     indent_right: f32,
     indent_first: f32,
     space_before: Option<f32>,
+    /// Kept with the next paragraph, kept on one page, on a new page.
+    kept: [bool; 3],
     space_after: Option<f32>,
     line_height: Option<f32>,
     in_table: bool,
@@ -185,7 +187,10 @@ struct Reader<'a> {
     colors: Vec<String>,
     color_entry: (u8, u8, u8, bool),
     styles: HashMap<i32, String>,
+    /// The space above and below that the styles give.
+    style_spaces: HashMap<i32, [f32; 2]>,
     style_entry: (i32, String),
+    var_part: usize,
     encoding: &'static encoding_rs::Encoding,
     bytes: Vec<u8>,
     skip: usize,
@@ -235,7 +240,9 @@ pub fn read(text: &str) -> util::Result<Document> {
         colors: Vec::new(),
         color_entry: (0, 0, 0, false),
         styles: HashMap::new(),
+        style_spaces: HashMap::new(),
         style_entry: (0, String::new()),
+        var_part: 0,
         encoding: encoding_rs::WINDOWS_1252,
         bytes: Vec::new(),
         skip: 0,
@@ -434,6 +441,9 @@ impl Reader<'_> {
                     self.flush_bytes();
                     self.pos += 1;
                     self.stack.push(self.state.clone());
+                    if matches!(&self.state.dest, Dest::Info(x) if x == "docvar") {
+                        self.var_part += 1;
+                    }
                 }
                 b'}' => {
                     self.flush_bytes();
@@ -490,7 +500,7 @@ impl Reader<'_> {
                     "NUMPAGES" => Some("pages".to_string()),
                     "DATE" => Some("date".to_string()),
                     "TIME" => Some("time".to_string()),
-                    _ if word.starts_with('=') => crate::import::docx::field_kind(&instr),
+                    _ if word.starts_with('=') || word == "DOCVARIABLE" => crate::import::docx::field_kind(&instr),
                     "HYPERLINK" => Some(format!("link:{}", instr.split('"').nth(1).unwrap_or("").trim())),
                     _ => None,
                 };
@@ -725,6 +735,12 @@ impl Reader<'_> {
             "colortbl" => s.dest = Dest::ColorTable,
             "stylesheet" => s.dest = Dest::StyleSheet,
             "info" => s.dest = Dest::Info(String::new()),
+            // A document variable: its name and its value, in a group each.
+            "docvar" => {
+                s.dest = Dest::Info("docvar".into());
+                self.doc.meta.variables.push(Default::default());
+                self.var_part = 0;
+            }
             "title" | "author" | "subject" | "keywords" | "doccomm" if matches!(s.dest, Dest::Info(_)) => s.dest = Dest::Info(word.into()),
             "pict" => {
                 let of_shape = self.in_value();
@@ -916,7 +932,7 @@ impl Reader<'_> {
                 s.depth = 0;
                 s.list_level = None;
                 s.shading.clear();
-                (s.x, s.lines, s.place) = Default::default();
+                (s.x, s.lines, s.place, s.kept) = Default::default();
             }
             "ql" => s.align.clear(),
             "qc" => s.align = "center".into(),
@@ -926,6 +942,9 @@ impl Reader<'_> {
             "li" => s.indent_left = util::twips_to_pt(n as f32),
             "ri" => s.indent_right = util::twips_to_pt(n as f32),
             "fi" => s.indent_first = util::twips_to_pt(n as f32),
+            "keepn" => s.kept[0] = param != Some(0),
+            "keep" => s.kept[1] = param != Some(0),
+            "pagebb" => s.kept[2] = param != Some(0),
             "sb" => s.space_before = Some(util::twips_to_pt(n as f32)),
             "sa" => s.space_after = Some(util::twips_to_pt(n as f32)),
             "sl" => {
@@ -953,6 +972,7 @@ impl Reader<'_> {
             }
             "cbpat" => s.shading = self.colors.get(n as usize).cloned().unwrap_or_default(),
             // Text.
+            "par" | "line" | "tab" if matches!(s.dest, Dest::Info(_)) => self.text_char(if word == "tab" { '\t' } else { '\n' }),
             "par" => self.end_paragraph(true),
             "line" => self.inline(Inline::Break),
             "tab" => self.inline(Inline::Tab),
@@ -1174,6 +1194,7 @@ impl Reader<'_> {
                 if c == ';' {
                     let (id, name) = std::mem::take(&mut self.style_entry);
                     self.styles.insert(id, name.trim().to_string());
+                    self.style_spaces.insert(id, [self.state.space_before.unwrap_or(0.0), self.state.space_after.unwrap_or(0.0)]);
                 } else {
                     self.style_entry.1.push(c);
                 }
@@ -1185,6 +1206,10 @@ impl Reader<'_> {
                     "subject" => &mut self.doc.meta.subject,
                     "keywords" => &mut self.doc.meta.keywords,
                     "doccomm" => &mut self.doc.meta.description,
+                    "docvar" if matches!(self.var_part, 1 | 2) => match self.doc.meta.variables.last_mut() {
+                        Some(v) => &mut v[self.var_part - 1],
+                        None => return,
+                    },
                     _ => return,
                 };
                 target.push(c);
@@ -1224,15 +1249,21 @@ impl Reader<'_> {
         };
         p.x = s.x.clone();
         rtfx::set_paragraph(&mut p, &s.lines);
+        [p.keep_with_next, p.keep_lines, p.page_break_before] = s.kept;
         if let Some(name) = self.styles.get(&s.style) {
             if let Some(mapped) = style_from_name(name) {
                 p.style = mapped.into();
                 if p.heading_level().is_some() {
                     p.x.outline = 0;
                 }
-                p.space_before = None;
-                p.space_after = None;
+                // (What the style says too is none of its own.)
+                let usual = self.style_spaces.get(&s.style).copied().unwrap_or_default();
+                p.space_before = p.space_before.filter(|v| (v - usual[0]).abs() > 0.05);
+                p.space_after = p.space_after.filter(|v| (v - usual[1]).abs() > 0.05);
             }
+        }
+        if p.heading_level().is_some() {
+            (p.keep_with_next, p.x.loose) = (false, !p.keep_with_next);
         }
         let level = s.list_level;
         if let Some(mut list) = self.pending_list.take().or_else(|| level.map(|_| ListInfo { ordered: false, level: 0, format: "disc".into(), start: 1, checked: None })) {

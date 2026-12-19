@@ -4,6 +4,7 @@
 // dimmed; a click on it brings the dialog forward. In the browser the dialogs stay in the page.
 import * as native from '../platform/native.js';
 import { tauriApi } from '../platform/tauriapi.js';
+import { uiZoom } from '../uizoom.js';
 
 export const useWindows = () => native.desktop;
 
@@ -55,8 +56,9 @@ export async function runInWindow(kind, params, { title, width, height, resizabl
   const label = `dlg-${kind}-${id}`;
   const answer = new Promise((resolve) => pending.set(id, resolve));
   if (!modeless) dim(label, true);
+  const z = uiZoom();
   try {
-    await native.openDialogWindow({ label, owner: win.label, title, width, height, resizable, init: JSON.stringify({ id, kind, params, owner: win.label, title, width, height, fixed }) });
+    await native.openDialogWindow({ label, owner: win.label, title, width: width * z, height: height * z, resizable, init: JSON.stringify({ id, kind, params, owner: win.label, title, width, height, fixed }) });
   } catch (error) {
     pending.delete(id);
     dim(label, false);

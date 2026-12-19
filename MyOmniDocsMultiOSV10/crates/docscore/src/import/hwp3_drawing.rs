@@ -214,7 +214,7 @@ pub fn boxed(info: Vec<u8>, cell: &[u8], mut blocks: Vec<Block>, caption: Vec<Bl
         0 => None,
         n => Some(RawLine { color: "#000000".into(), width: [34.0, 113.0, 34.0, 142.0][usize::from(n.clamp(1, 4) - 1)], look: LineX { kind: ["", "", "dot", "double"][usize::from(n.clamp(1, 4) - 1)].into(), ..Default::default() } }),
     };
-    raw.part.text = Some(RawText { pad: info.room(34), valign: cell[19].min(2), direction: "", blocks });
+    raw.part.text = Some(RawText { pad: info.room(34), valign: cell[19].min(2), direction: "", blocks, flow: (0, 0) });
     put(raw, ctx, out);
 }
 
@@ -499,7 +499,7 @@ fn one(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<(Part, u16)> {
     }
     if !blocks.is_empty() {
         let (x, y) = (i64::from(pad_x.min(10_000)) * 4, i64::from(pad_y.min(10_000)) * 4);
-        part.text = Some(RawText { pad: [x, x, y, y], valign: u8::from(options & (1 << 4) != 0), direction: "", blocks });
+        part.text = Some(RawText { pad: [x, x, y, y], valign: u8::from(options & (1 << 4) != 0), direction: "", blocks, flow: (0, 0) });
     }
     Ok((part, links))
 }

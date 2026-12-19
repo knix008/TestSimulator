@@ -21,7 +21,7 @@ fn chart(kind: &str, more: Value) -> Chart {
 }
 
 fn all() -> Vec<Chart> {
-    let mut v: Vec<Chart> = ["column", "columnStacked", "columnPercent", "bar", "barStacked", "barPercent", "line", "lineMarkers", "lineStacked", "linePercent", "area", "areaStacked", "areaPercent", "pie", "pieExploded", "doughnut", "scatter", "bubble", "radar", "radarFilled", "stockOHLC", "heatmap", "funnel", "sunburst"]
+    let mut v: Vec<Chart> = ["column", "columnStacked", "columnPercent", "bar", "barStacked", "barPercent", "line", "lineMarkers", "lineStacked", "linePercent", "area", "areaStacked", "areaPercent", "pie", "pieExploded", "doughnut", "scatter", "bubble", "radar", "radarFilled", "stockOHLC", "heatmap", "funnel", "sunburst", "surface", "surfaceWire", "contour", "contourWire"]
         .iter()
         .map(|k| chart(k, json!({})))
         .collect();

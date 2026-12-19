@@ -66,8 +66,8 @@ export function presenterSide(root, show) {
     other = window.open('about:blank#audience', 'audience', 'popup,width=960,height=540');
     if (!other) return;
     const doc = other.document;
-    doc.title = t('show.audience');
     doc.head.innerHTML = [...document.querySelectorAll('style, link[rel="stylesheet"]')].map((n) => (n.tagName === 'LINK' ? `<link rel="stylesheet" href="${n.href}">` : n.outerHTML)).join('');
+    doc.title = t('show.audience');
     doc.body.className = 'show-audience';
     doc.body.style.cssText = 'margin:0;background:#000;overflow:hidden;cursor:none';
     doc.body.innerHTML = '<div class="show-stage"></div>';

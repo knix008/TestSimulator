@@ -203,6 +203,8 @@ pub struct Header {
     pub fills: HashMap<usize, Fill>,
     /// Numberings (level by level) and bullets, by 1-based id.
     pub numberings: HashMap<usize, Vec<crate::pagex::NumLevel>>,
+    /// The letters of their numbers (character shapes), where they have some of their own.
+    pub number_chars: HashMap<(usize, usize), usize>,
     pub bullets: HashMap<usize, String>,
     pub tabs: Vec<crate::hwplook::Tabs>,
 }
@@ -217,7 +219,9 @@ pub struct SectionRead {
 pub fn join_sections(doc: &mut Document, sections: Vec<SectionRead>) {
     let count = sections.len();
     for (i, s) in sections.into_iter().enumerate() {
-        doc.blocks.extend(s.blocks);
+        // (A section starts on a page of its own: a page break of its first paragraph says no more.)
+        let first = usize::from(matches!(s.blocks.first(), Some(Block::PageBreak)));
+        doc.blocks.extend(s.blocks.into_iter().skip(first));
         if i + 1 == count {
             doc.page = s.page;
         } else {
@@ -329,7 +333,8 @@ pub fn page_format(format: &str) -> String {
 }
 
 /// A page number that stands of its own ("- 1 -" at the bottom) as a line of the header or footer.
-pub fn page_number(own: &mut crate::pagex::SectionParts, place: &str, side: &str) {
+/// `text`: the section's, whose marked headers and footers (hwpbands.rs) show it too.
+pub fn page_number<'a>(own: &mut crate::pagex::SectionParts, text: impl Iterator<Item = &'a mut [Block]>, place: &str, side: &str) {
     if place.is_empty() || place == "NONE" {
         return;
     }
@@ -341,7 +346,12 @@ pub fn page_number(own: &mut crate::pagex::SectionParts, place: &str, side: &str
         inlines.push(Inline::text(&after));
     }
     let line = Block::Paragraph(Paragraph { align: align.into(), ..Paragraph::styled("p", inlines) });
-    let slot = if place.starts_with("TOP") { &mut own.header } else { &mut own.footer };
+    let top = place.starts_with("TOP");
+    text.for_each(|blocks| crate::hwpbands::add_line(blocks, !top, &line));
+    let (slot, even) = if top { (&mut own.header, &mut own.even_header) } else { (&mut own.footer, &mut own.even_footer) };
+    if let Some(even) = even {
+        even.push(line.clone());
+    }
     slot.get_or_insert_with(Vec::new).push(line);
 }
 
@@ -417,9 +427,11 @@ pub struct Mapper<'h> {
     model: Vec<String>,
     /// The HWP style that defines each model style's look.
     bases: Vec<(String, usize)>,
+    /// Styles with the name of an outline level, for paragraphs that are not part of the outline: by HWP style.
+    plain: HashMap<usize, String>,
     /// Which slots look like an earlier one, by character shape; the styles paragraphs have.
     alike: std::cell::RefCell<HashMap<usize, [usize; LANGS]>>,
-    used: std::cell::RefCell<std::collections::HashSet<usize>>,
+    used: std::cell::RefCell<std::collections::HashSet<String>>,
     /// The width of the text (pt): where a right tab at the line's end stands.
     pub width: std::cell::Cell<f32>,
     /// The outline levels that have a number (bits), and the numbers of the lists read so far.
@@ -446,7 +458,16 @@ impl<'h> Mapper<'h> {
                 bases.push((id.clone(), i));
             }
         }
-        Mapper { h, model, bases, alike: Default::default(), used: Default::default(), width: std::cell::Cell::new(425.0), numbered: std::cell::Cell::new(u32::MAX), counts: Default::default() }
+        let mut plain: HashMap<usize, String> = HashMap::new();
+        for (i, s) in h.styles.iter().enumerate().filter(|(i, s)| !s.is_char && model[*i].len() == 2 && model[*i].starts_with('h') && !s.name.trim().is_empty()) {
+            // (Of styles of one name the last has it: this program writes its own before those of the document.)
+            let later = h.styles[i + 1..].iter().any(|o| o.name == s.name);
+            let id = StyleSpec::own_id(&s.name);
+            let id = (if later { 2 } else { 1 }..).map(|n| if n == 1 { id.clone() } else { format!("{id}-{n}") }).find(|id| !bases.iter().any(|(b, _)| b == id)).unwrap_or_default();
+            bases.push((id.clone(), i));
+            plain.insert(i, id);
+        }
+        Mapper { h, model, plain, bases, alike: Default::default(), used: Default::default(), width: std::cell::Cell::new(425.0), numbered: std::cell::Cell::new(u32::MAX), counts: Default::default() }
     }
 
     /// The numbering the section's outline has.
@@ -519,7 +540,15 @@ impl<'h> Mapper<'h> {
                 return ["h1", "h2", "h3", "h4", "h5", "h6"][usize::from(ps.level)].into();
             }
         }
-        self.used.borrow_mut().insert(style);
+        let id = match self.plain.get(&style) {
+            Some(plain) if match self.para_shape(para_shape) {
+                // (Without the number the others of its level have.)
+                ps if ps.head == 0 => self.numbered.get() != u32::MAX && id.as_bytes().get(1).is_some_and(|l| self.numbered.get() >> (l - b'1') & 1 == 1),
+                ps => ps.head > 1,
+            } => plain,
+            _ => id,
+        };
+        self.used.borrow_mut().insert(id.to_string());
         id.to_string()
     }
 
@@ -571,6 +600,10 @@ impl<'h> Mapper<'h> {
                     }
                     [a, b] => m.font = b.or(a).unwrap_or_default(),
                 }
+                // (Spaces in the style's letters beside text of another size keep theirs.)
+                if m.size == 0.0 && text.chars().count() > 1 && text.trim().is_empty() {
+                    m.size = self.base_size(style);
+                }
                 (text, m)
             })
             .collect()
@@ -606,9 +639,15 @@ impl<'h> Mapper<'h> {
         self.base(style).map(|s| self.font(&self.char_shape(s.chars), 0)).unwrap_or_default()
     }
 
-    /// Line spacing in % of the letter size (the rule "em": linefit.rs).
+    /// Line spacing in % of the letter size (the rule "em": linefit.rs); 0 % (the next line in the
+    /// same place) is kept as the least there is.
     fn line_height(&self, ps: &ParaShape) -> Option<f32> {
-        (ps.line_kind == LineKind::Percent && ps.line > 0).then(|| crate::util::round2(ps.line as f32 / 100.0))
+        (ps.line_kind == LineKind::Percent && ps.line >= 0).then(|| crate::util::round2(ps.line as f32 / 100.0).max(crate::linefit::NONE))
+    }
+
+    /// The size of a style's letters (pt).
+    pub fn base_size(&self, style: &str) -> f32 {
+        self.base(style).map_or(10.0, |b| self.full_marks(b.chars, 0).size)
     }
 
     /// A paragraph without text: the size and font of its line, where they are not its style's.
@@ -675,7 +714,9 @@ impl<'h> Mapper<'h> {
         } else if line.is_some() && base.as_ref().is_none_or(|b| self.line_height(b) != line) {
             (p.x.line_rule, p.line_height) = ("em".into(), line);
         }
-        p.keep_with_next = ps.keep_with_next;
+        // (A heading is kept with its text without saying so.)
+        let heading = p.heading_level().is_some();
+        (p.keep_with_next, p.x.loose) = (ps.keep_with_next && !heading, heading && !ps.keep_with_next);
         p.keep_lines = ps.keep_lines;
         if ps.head == 2 || ps.head == 3 {
             let level = ps.level.min(8);
@@ -684,6 +725,11 @@ impl<'h> Mapper<'h> {
             let checked = crate::export::hwpplan::CHECKS.iter().position(|c| format.strip_prefix("bullet:") == Some(c)).map(|k| k == 1);
             let (format, start) = if checked.is_some() { (String::new(), 0) } else { (format, start) };
             p.list = Some(ListInfo { ordered: ps.head == 2, level, format, start, checked });
+            if let Some(chars) = self.h.number_chars.get(&(ps.head_id, usize::from(level))).filter(|_| ps.head == 2) {
+                let m = self.full_marks(*chars, 0);
+                let color = if m.color.is_empty() { "#000000" } else { m.color.as_str() };
+                p.x.number = format!("{} {} {color}", crate::util::round2(m.size), if m.bold { 700 } else { 400 });
+            }
             if ps.head == 2 {
                 let mut counts = self.counts.borrow_mut();
                 let now = counts.next(ps.head_id, usize::from(level), start);
@@ -695,7 +741,8 @@ impl<'h> Mapper<'h> {
         p.x.no_line_numbers = ps.no_line_numbers;
         (p.x.tight, p.x.one_line) = (ps.tight.min(75), ps.one_line);
         // (The usual: between any two Korean letters, between Latin words.)
-        p.x.breaks = if ps.latin_letters { "letter" } else if ps.letters { "" } else { "word" }.into();
+        p.x.breaks = if !ps.letters { "word" } else if ps.latin_letters { "letter" } else { "" }.into();
+        p.x.latin_anywhere = ps.latin_letters && !ps.letters;
         if let Some(b) = &base {
             p.x.widows = b.widows && !ps.widows;
             if b.valign != ps.valign {
@@ -737,7 +784,7 @@ impl<'h> Mapper<'h> {
     /// What the paragraph of a table gives to it.
     pub fn host(&self, para_shape: usize, gap: f32) -> super::hwp_table::Host {
         let ps = self.para_shape(para_shape);
-        super::hwp_table::Host { align: ps.align.to_string(), above: ps.prev as f32 / PARA_PT, below: ps.next as f32 / PARA_PT, gap, left: ps.left as f32 / PARA_PT }
+        super::hwp_table::Host { align: ps.align.to_string(), above: ps.prev as f32 / PARA_PT, below: ps.next as f32 / PARA_PT, gap, left: (ps.left + ps.indent.max(0)) as f32 / PARA_PT }
     }
 
     /// Whether a border fill draws lines.
@@ -750,7 +797,7 @@ impl<'h> Mapper<'h> {
         for (id, index) in &self.bases {
             let style = &self.h.styles[*index];
             let own = id.starts_with("u-");
-            if own && crate::hwplook::usual_style(&style.name) && !self.used.borrow().contains(index) {
+            if own && crate::hwplook::usual_style(&style.name) && !self.used.borrow().contains(id) {
                 continue;
             }
             let marks = self.full_marks(style.chars, 0);
@@ -773,7 +820,7 @@ impl<'h> Mapper<'h> {
                 spec.font = marks.font.clone();
                 spec.size = marks.size;
             }
-            spec.color = if marks.color.is_empty() && own { "#000000".into() } else { marks.color.clone() };
+            spec.color = if marks.color.is_empty() && id != "p" { "#000000".into() } else { marks.color.clone() };
             spec.bold = Some(marks.bold);
             spec.italic = Some(marks.italic);
             spec.underline = Some(!marks.underline.is_empty());
@@ -852,11 +899,13 @@ pub struct ParaOut {
     pub holds: bool,
     /// The language slot of the last letter.
     pub slot: usize,
+    /// The size of letters that say none (its style's, pt).
+    pub base_size: f32,
 }
 
 impl ParaOut {
     pub fn new(template: Paragraph) -> Self {
-        ParaOut { template, inlines: Vec::new(), blocks: Vec::new(), after: Vec::new(), field: None, calc: None, over: Default::default(), holds: false, slot: 0 }
+        ParaOut { template, inlines: Vec::new(), blocks: Vec::new(), after: Vec::new(), field: None, calc: None, over: Default::default(), holds: false, slot: 0, base_size: 10.0 }
     }
 
     /// The end of a field to fill in: its text is the content control.
@@ -914,7 +963,14 @@ impl ParaOut {
         self.blocks.push(block);
     }
 
-    /// Only spaces since the last block: beside a table they say nothing.
+    /// How wide the spaces since the last block are (pt), half a letter each.
+    fn spaces(&self) -> f32 {
+        let size = |t: &crate::model::TextRun| if t.marks.size > 0.0 { t.marks.size } else { self.base_size };
+        let wide = |t: &crate::model::TextRun| t.text.chars().map(|c| if c == '\u{3000}' { 1.0 } else { 0.5 }).sum::<f32>();
+        crate::util::round2(self.inlines.iter().map(|i| if let Inline::Text(t) = i { wide(t) * size(t) } else { 0.0 }).sum::<f32>() + 0.0)
+    }
+
+    /// Only spaces since the last block.
     fn blank(&self) -> bool {
         self.inlines.iter().all(|i| matches!(i, Inline::Text(t) if t.text.trim().is_empty() && t.marks.underline.is_empty()))
     }
@@ -928,7 +984,16 @@ impl ParaOut {
             return;
         }
         if self.blank() {
+            // (Before the first table of a line they push it in.)
+            if self.blocks.is_empty() {
+                t.x.place.lead = self.spaces();
+            }
             self.inlines.clear();
+        }
+        if let Some(Block::Table(last)) = self.blocks.last_mut() {
+            if last.x.place.as_char && !self.inlines.is_empty() && !matches!(self.inlines.first(), Some(Inline::Break)) {
+                last.x.place.followed = true;
+            }
         }
         let before = !self.inlines.is_empty() || matches!(self.blocks.last(), Some(Block::Table(t)) if t.x.place.as_char);
         t.x.place.beside = before && !matches!(self.inlines.last(), Some(Inline::Break));

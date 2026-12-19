@@ -19,6 +19,7 @@ mod tables;
 pub mod udf;
 
 use crate::consts;
+use crate::formats;
 use crate::el::Part;
 use crate::obj::*;
 use serde_json::{json, Value as Json};
@@ -82,6 +83,12 @@ pub enum Node {
     Borders(Rc<Rng>),
     Border(Rc<Rng>, i32),
     Characters(Rc<Rng>, usize, usize),
+    /// The letters of a part of a cell's text.
+    Letters(Rc<Rng>, usize, usize),
+    IconSets,
+    /// A set by its number, and one of its icons from 1.
+    IconSet(i64),
+    Icon(i64, usize),
     Style(String),
     Validation(Rc<Rng>),
     Conditions(Rc<Rng>),
@@ -144,6 +151,10 @@ impl Kind for Node {
             Node::Borders(_) => "Borders",
             Node::Border(..) => "Border",
             Node::Characters(..) => "Characters",
+            Node::Letters(..) => "Font",
+            Node::IconSets => "IconSets",
+            Node::IconSet(_) => "IconSet",
+            Node::Icon(..) => "Icon",
             Node::Style(_) => "Style",
             Node::Validation(_) => "Validation",
             Node::Conditions(_) => "FormatConditions",
@@ -213,8 +224,8 @@ enum Pending {
 /// The sort settings of a sheet's or table's Sort object.
 #[derive(Default, Clone)]
 struct SortSpec {
-    /// The key's column, ascending, its own order.
-    keys: Vec<(Rng, bool, Vec<String>)>,
+    /// The key's column, ascending, its own order, the colour or icon that comes first (`{ on, look }`).
+    keys: Vec<(Rng, bool, Vec<String>, Json)>,
     range: Option<Rng>,
     header: i64,
     case: bool,
@@ -559,7 +570,7 @@ impl SheetHost {
         let v = self.read_cell(si, r, c);
         match v {
             Cell::Num(n) if !raw => {
-                let style = self.wb.doc.sheets[si].get(r, c).map_or(0, |x| x.style);
+                let style = self.wb.doc.sheets[si].style_of(r, c);
                 let code = self.wb.styles.num_fmt(style);
                 if style != 0 && code != "General" && sheetcore::numfmt::is_date_format(code) && (-657434.0..2958466.0).contains(&n) {
                     Value::Date(n)
@@ -608,7 +619,7 @@ impl SheetHost {
 
     fn event(&mut self, source: Node, prefix: &'static str, name: &'static str, args: Vec<Value>) {
         if self.events_on && !self.readonly && self.handlers.contains(name) {
-            self.queue.push(Event { source: href(source), prefix: prefix.into(), name: name.into(), args });
+            self.queue.push(Event { source: href(source), prefix: prefix.into(), name: name.into(), args, token: None });
         }
     }
 
@@ -626,7 +637,7 @@ impl SheetHost {
         let mut out = Vec::new();
         let mut add = |source: Node, prefix: &'static str, name: &'static str, args: Vec<Value>| {
             if self.handlers.contains(name) {
-                out.push(Event { source: href(source), prefix: prefix.into(), name: name.into(), args });
+                out.push(Event { source: href(source), prefix: prefix.into(), name: name.into(), args, token: None });
             }
         };
         match name {
@@ -735,7 +746,7 @@ impl SheetHost {
                 }
                 _ => Err(RtError::no_member("Areas", name)),
             },
-            Node::Font(_) | Node::Interior(_) | Node::Borders(_) | Node::Border(..) | Node::Characters(..) | Node::Style(_) => self.format_call(n, name, a),
+            Node::Font(_) | Node::Interior(_) | Node::Borders(_) | Node::Border(..) | Node::Characters(..) | Node::Letters(..) | Node::Style(_) => self.format_call(n, name, a),
             Node::Charts(_) | Node::Chart(..) | Node::Shapes(_) | Node::Shape(..) | Node::Pictures(_) | Node::Freeform(..) | Node::Controls(..) => self.drawing_call(n, name, a, access),
             Node::Tables(_) | Node::Table(..) | Node::Pivots(_) | Node::Pivot(..) | Node::PivotCaches | Node::PivotCache(_) => self.table_call(n, name, a),
             _ => self.part_call(n, name, a),
@@ -748,7 +759,7 @@ impl SheetHost {
             Node::Books | Node::Book | Node::Window | Node::Names | Node::Name(_) | Node::Props | Node::Prop(_) | Node::Dialog(_) | Node::DialogItems => self.book_put(n, name, v),
             Node::Sheets(_) | Node::Sheet(_) => self.sheet_put(n, name, v),
             Node::Range(r) => self.range_put(r, name, a, v),
-            Node::Font(_) | Node::Interior(_) | Node::Borders(_) | Node::Border(..) | Node::Characters(..) | Node::Style(_) => self.format_put(n, name, v),
+            Node::Font(_) | Node::Interior(_) | Node::Borders(_) | Node::Border(..) | Node::Characters(..) | Node::Letters(..) | Node::Style(_) => self.format_put(n, name, v),
             Node::Charts(_) | Node::Chart(..) | Node::Shapes(_) | Node::Shape(..) | Node::Pictures(_) | Node::Freeform(..) | Node::Controls(..) => self.drawing_put(n, name, a, v),
             Node::Tables(_) | Node::Table(..) | Node::Pivots(_) | Node::Pivot(..) | Node::PivotCaches | Node::PivotCache(_) => self.table_put(n, name, v),
             _ => self.part_put(n, name, v),
@@ -908,6 +919,7 @@ impl Host for SheetHost {
             Ok(Node::Chart(..)) => matches!(name, "values" | "xvalues" | "name"),
             Ok(Node::Name(_)) => matches!(name, "refersto" | "value"),
             Ok(Node::SortField(..)) => name == "key",
+            Ok(Node::Condition(..)) => name == "iconset",
             _ => false,
         }
     }

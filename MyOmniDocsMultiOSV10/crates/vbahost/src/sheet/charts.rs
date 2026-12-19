@@ -1,6 +1,5 @@
 //! What floats over the cells: charts and their parts, shapes, pictures and form controls.
 
-use super::refs::address;
 use super::*;
 use crate::el::{self, Got};
 use crate::textrange::{set_text, text_len};
@@ -89,7 +88,7 @@ const KINDS: &[(i64, &str)] = &[
     (51, "column"), (52, "columnStacked"), (53, "columnPercent"), (57, "bar"), (58, "barStacked"), (59, "barPercent"), (4, "line"), (65, "lineMarkers"), (63, "lineStacked"), (64, "linePercent"), (66, "lineStacked"), (67, "linePercent"),
     (1, "area"), (76, "areaStacked"), (77, "areaPercent"), (5, "pie"), (69, "pieExploded"), (-4102, "pie"), (70, "pieExploded"), (68, "pie"), (71, "pie"), (-4120, "doughnut"), (80, "doughnut"),
     (-4169, "scatter"), (72, "scatter"), (73, "scatter"), (74, "scatter"), (75, "scatter"), (15, "bubble"), (87, "bubble"), (-4151, "radar"), (81, "radar"), (82, "radarFilled"), (88, "stockHLC"), (89, "stockOHLC"), (90, "stockHLC"), (91, "stockOHLC"),
-    (-4100, "column"), (54, "column"), (55, "columnStacked"), (56, "columnPercent"), (60, "bar"), (61, "barStacked"), (62, "barPercent"), (-4101, "line"), (-4098, "area"), (78, "areaStacked"), (79, "areaPercent"), (83, "heatmap"), (84, "heatmap"), (85, "heatmap"), (86, "heatmap"),
+    (-4100, "column"), (54, "column"), (55, "columnStacked"), (56, "columnPercent"), (60, "bar"), (61, "barStacked"), (62, "barPercent"), (-4101, "line"), (-4098, "area"), (78, "areaStacked"), (79, "areaPercent"), (83, "surface"), (84, "surfaceWire"), (85, "contour"), (86, "contourWire"), (85, "heatmap"),
     (118, "histogram"), (122, "pareto"), (121, "boxWhisker"), (119, "waterfall"), (123, "funnel"), (117, "treemap"), (120, "sunburst"),
     (92, "column"), (99, "bar"), (106, "column"), (-4111, "combo"),
 ];
@@ -1810,7 +1809,7 @@ impl SheetHost {
                 let on = v.to_bool()?;
                 self.axis_option(*u, id, ax, "hidden", if on { Json::Null } else { json!(true) })
             }
-            Node::Shape(u, id, Part::Adjust(_)) if !a.is_empty() => {
+            Node::Shape(u, id, p) if !a.is_empty() && (matches!(p, Part::Adjust(_)) || name == "adjustments") => {
                 let i = a.need(0, "index")?.to_i32()?.max(1) as usize;
                 let v = self.plain(v)?;
                 self.shape_put(*u, id, &Part::Adjust(i), "", v)

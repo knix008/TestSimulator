@@ -10,6 +10,7 @@ pub(crate) mod rules;
 mod pivot_read;
 mod pivot_write;
 mod read;
+mod revisions;
 mod tables;
 mod views;
 mod write;

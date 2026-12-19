@@ -21,6 +21,7 @@ const CTRL_DATA: u16 = 87;
 const EQEDIT: u16 = 88;
 const TEXTART: u16 = 90;
 const FORM_OBJECT: u16 = 91;
+const VIDEO: u16 = 98;
 
 fn f64_at(b: &Bytes, at: usize) -> f64 {
     let v = f64::from_bits(u64::from(b.u32(at)) | (u64::from(b.u32(at + 4)) << 32));
@@ -158,6 +159,11 @@ fn component(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, top: bool
         picture(&tree.data(pic), &mut part);
         return part;
     }
+    if let Some(film) = find(VIDEO) {
+        let (code, file, picture) = super::super::hwp_video::record(tree.data(film).0);
+        (part.kind, part.film, part.file) = (Kind::Picture, Some((code, file)), picture);
+        return part;
+    }
     if let Some(o) = find(OLE) {
         let o = tree.data(o);
         (part.kind, part.file) = (Kind::Ole, o.u16(12).to_string());
@@ -189,7 +195,7 @@ fn component(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, top: bool
     if let Some((list, paras)) = lists(tree, &kids).into_iter().next() {
         let l = tree.data(list);
         let attr = l.u32(4);
-        part.text = Some(RawText { pad: [0, 2, 4, 6].map(|k| i64::from(l.u16(8 + k) as i16)), valign: ((attr >> 5) & 3) as u8, direction: ["", "down", "vertical"].get((attr & 7) as usize).copied().unwrap_or(""), blocks: read_paragraphs(ctx, mapper, tree, &paras) });
+        part.text = Some(RawText { pad: [0, 2, 4, 6].map(|k| i64::from(l.u16(8 + k) as i16)), valign: ((attr >> 5) & 3) as u8, direction: ["", "down", "vertical"].get((attr & 7) as usize).copied().unwrap_or(""), blocks: read_paragraphs(ctx, mapper, tree, &paras), flow: (0, 0) });
     }
     for &k in &kids {
         let g = tree.data(k);
@@ -353,14 +359,28 @@ pub fn object(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mu
         let id: String = (0..4).map(|k| char::from(f.u8(3 - k))).collect();
         let id = if id.starts_with('t') || id.starts_with('b') { id } else { id.chars().rev().collect() };
         raw.part.form = hwp_form::field(&id, hwp_form::properties(&f.string(12).0));
+        raw.part.form.letters = hwp_form::letters_of(&mut raw.part.form).map(|id| mapper.full_marks(id, 0));
         raw.part.kind = Kind::Form;
     } else if let Some(s) = first(SHAPE_COMPONENT) {
         raw.part = component(ctx, mapper, tree, s, true);
+        // (Some writers put the picture's record beside the one of the shape, not under it.)
+        if let Some(pic) = first(PICTURE).filter(|_| raw.part.kind == Kind::Rect && raw.part.file.is_empty()) {
+            picture(&tree.data(pic), &mut raw.part);
+        }
         if raw.part.kind != Kind::Group && raw.part.cur == (0.0, 0.0) && raw.part.kind != Kind::Line && raw.part.kind != Kind::Link {
             raw.part.cur = (raw.place.width as f64, raw.place.height as f64);
         }
     } else {
         return;
+    }
+    // (What this format has no place for: hwp_object::Own.)
+    if let Some(own) = ctx.owned.get(&d.u32(36).to_string()) {
+        if raw.place.wrap == 0 && own.wrap > 3 {
+            raw.place.wrap = own.wrap;
+        }
+        if let Some(text) = &mut raw.part.text {
+            text.flow = own.flow;
+        }
     }
     let column = ctx.page.column_width();
     hwp_object::object(

@@ -16,6 +16,11 @@ pub enum Part {
     Line,
     /// The colour object of the fill (false) or the line (true).
     Color(bool),
+    /// The second colour of a fill.
+    Back,
+    /// The colours of a gradient: all (0) or one, and that one's colour object.
+    Stops(usize),
+    StopColor(usize),
     Shadow,
     Frame,
     Text(usize, usize),
@@ -34,6 +39,8 @@ pub enum Part {
     GlowColor,
     Soft,
     Mirror,
+    /// Word art.
+    Art,
 }
 
 impl Part {
@@ -42,7 +49,9 @@ impl Part {
             Part::Shape => "Shape",
             Part::Fill => "FillFormat",
             Part::Line => "LineFormat",
-            Part::Color(_) | Part::FontColor(..) => "ColorFormat",
+            Part::Color(_) | Part::FontColor(..) | Part::Back | Part::StopColor(_) => "ColorFormat",
+            Part::Stops(0) => "GradientStops",
+            Part::Stops(_) => "GradientStop",
             Part::Shadow => "ShadowFormat",
             Part::Frame => "TextFrame",
             Part::Text(..) | Part::Texts(..) => "TextRange",
@@ -56,6 +65,7 @@ impl Part {
             Part::GlowColor => "ColorFormat",
             Part::Soft => "SoftEdgeFormat",
             Part::Mirror => "ReflectionFormat",
+            Part::Art => "TextEffectFormat",
         }
     }
 }
@@ -168,16 +178,74 @@ fn crop(el: &mut El, side: &str, cut: f64) {
     el.crop = Some(c);
 }
 
+/// Word art keeps its one text apart from the texts of shapes: here as one, so the same members work.
+fn art_text(el: &El) -> Option<TextBody> {
+    let art = el.art.as_ref().filter(|_| el.kind == "wordart" && el.text.is_none())?;
+    let s = |k: &str| art[k].as_str().unwrap_or("").to_string();
+    let run = |t: &str| TextRun { text: t.into(), font: s("font"), size: art["size"].as_f64().unwrap_or(36.0), bold: art["bold"] == true, italic: art["italic"] == true, color: art["fill"]["color"].as_str().unwrap_or("#000000").into(), ..Default::default() };
+    let t = s("text");
+    Some(TextBody { paragraphs: t.split('\n').map(|l| Para { runs: vec![run(l)], ..Default::default() }).collect(), ..Default::default() })
+}
+/// Word art takes the text back, with the looks of its first letters.
+fn art_back(el: &mut El, old: &TextBody) {
+    let Some(b) = el.text.take().filter(|b| b != old) else { return };
+    let (Some(art), lines) = (&mut el.art, b.paragraphs.iter().map(Para::plain).collect::<Vec<_>>()) else { return };
+    art["text"] = lines.join("\n").into();
+    if let Some(r) = b.paragraphs.iter().flat_map(|p| &p.runs).next() {
+        (art["size"], art["bold"], art["italic"]) = (r.size.into(), r.bold.into(), r.italic.into());
+        if !r.font.is_empty() {
+            art["font"] = r.font.clone().into();
+        }
+        if old.paragraphs.iter().flat_map(|p| &p.runs).next().is_some_and(|o| o.color != r.color) {
+            art["fill"] = serde_json::json!({ "kind": "solid", "color": r.color });
+        }
+    }
+}
+
 /// Reads a member or calls a method of the part. What changes the element is done on `el`.
 pub fn call(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
+    let Some(b) = art_text(el) else { return call_own(el, part, name, a) };
+    el.text = Some(b.clone());
+    let r = call_own(el, part, name, a);
+    art_back(el, &b);
+    r
+}
+/// Sets a property. False: the host has it.
+pub fn put(el: &mut El, part: &Part, name: &str, v: &Value, theme: &Theme) -> Run<bool> {
+    let Some(b) = art_text(el) else { return put_own(el, part, name, v, theme) };
+    el.text = Some(b.clone());
+    let r = put_own(el, part, name, v, theme);
+    art_back(el, &b);
+    r
+}
+
+thread_local! {
+    /// The second colour given to a plain fill, and the shape it was given to.
+    static BACK: std::cell::RefCell<Option<(String, String)>> = const { std::cell::RefCell::new(None) };
+}
+pub fn kept_back(el: &El) -> Option<String> {
+    BACK.with(|b| b.borrow().as_ref().filter(|b| b.0 == el.id).map(|b| b.1.clone()))
+}
+
+/// Sizes as they are read: without the dust of their units.
+fn neat(x: f64) -> Value {
+    Value::Double((x * 1e6).round() / 1e6)
+}
+
+fn cut(x: f64) -> Value {
+    Value::Single((x * 100.0).round() as f32 / 100.0)
+}
+
+fn call_own(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
     let v = |x: Value| Ok(Got::Value(x));
     let p = |x: Part| Ok(Got::Part(x));
     match part {
         Part::Shape => match name {
-            "left" => v(Value::Double(el.x)),
-            "top" => v(Value::Double(el.y)),
-            "width" => v(Value::Double(el.w)),
-            "height" => v(Value::Double(el.h)),
+            "left" => v(neat(el.x)),
+            "top" => v(neat(el.y)),
+            "width" => v(neat(el.w)),
+            "height" => v(neat(el.h)),
+            "texteffect" if el.kind == "wordart" => p(Part::Art),
             "rotation" => v(Value::Double(el.rot)),
             "name" => v(Value::str(&el.name)),
             "alternativetext" => v(Value::str(&el.alt)),
@@ -256,6 +324,17 @@ pub fn call(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
             }
             _ => Ok(Got::Other),
         },
+        Part::Art => {
+            let end = text_len(body(el)?);
+            match name {
+                "text" => call_own(el, &Part::Text(0, end), "text", a),
+                "fontname" | "fontsize" | "fontbold" | "fontitalic" => call_own(el, &Part::Font(0, end), &name[4..], a),
+                "toggleverticaltext" => Ok(Got::Value(Value::Empty)),
+                "alignment" => v(Value::Long(2)),
+                "presettexteffect" | "presetshape" => v(Value::Long(1)),
+                _ => Err(RtError::no_member(part.type_name(), name)),
+            }
+        }
         Part::Adjust(i) => {
             let list = adjusts(el);
             match name {
@@ -272,10 +351,10 @@ pub fn call(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
             let c = el.crop.clone().unwrap_or_default();
             let (w, h) = (el.w / (1.0 - c.l - c.r).max(0.01), el.h / (1.0 - c.t - c.b).max(0.01));
             match name {
-                "cropleft" => v(Value::Single((c.l * w) as f32)),
-                "cropright" => v(Value::Single((c.r * w) as f32)),
-                "croptop" => v(Value::Single((c.t * h) as f32)),
-                "cropbottom" => v(Value::Single((c.b * h) as f32)),
+                "cropleft" => v(cut(c.l * w)),
+                "cropright" => v(cut(c.r * w)),
+                "croptop" => v(cut(c.t * h)),
+                "cropbottom" => v(cut(c.b * h)),
                 "brightness" => v(Value::Single((el.bright / 2.0 + 0.5) as f32)),
                 "contrast" => v(Value::Single((el.contrast / 2.0 + 0.5) as f32)),
                 "incrementbrightness" | "incrementcontrast" => {
@@ -320,7 +399,22 @@ pub fn call(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
             }
         }
         Part::Fill => match name {
-            "forecolor" | "backcolor" => p(Part::Color(false)),
+            "forecolor" => p(Part::Color(false)),
+            "backcolor" => p(Part::Back),
+            "gradientstops" => match a.int(0, "index")? {
+                Some(i) => p(Part::Stops(i.max(1) as usize)),
+                None => p(Part::Stops(0)),
+            },
+            "gradientangle" => v(Value::Single(if let Some(Fill::Gradient { angle, .. }) = &el.fill { *angle as f32 } else { 0.0 })),
+            "gradientcolortype" => v(Value::Long(match &el.fill {
+                Some(Fill::Gradient { stops, .. }) => if stops.len() > 2 { 4 } else { 2 },
+                _ => -2,
+            })),
+            "gradientstyle" => v(Value::Long(match &el.fill {
+                Some(Fill::Gradient { radial: true, .. }) => 7,
+                Some(Fill::Gradient { angle, .. }) => match angle.rem_euclid(180.0) as i64 { 0 => 2, 45 => 3, 135 => 4, _ => 1 },
+                _ => -2,
+            })),
             "visible" => Ok(tri(el.fill.as_ref().is_some_and(|f| !f.is_none()))),
             "transparency" => v(Value::Single(match &el.fill {
                 Some(Fill::Solid { alpha, .. }) => 1.0 - *alpha as f32,
@@ -330,6 +424,7 @@ pub fn call(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
             "type" => v(Value::Long(match &el.fill {
                 Some(Fill::Gradient { .. }) => 3,
                 Some(Fill::Image { .. }) => 6,
+                Some(Fill::Pattern { .. }) => 2,
                 _ => 1,
             })),
             "solid" => {
@@ -346,11 +441,71 @@ pub fn call(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
                     4 => 135.0,
                     _ => 90.0,
                 };
-                el.fill = Some(Fill::Gradient { stops: vec![slidecore::model::Stop::new(0.0, &c), slidecore::model::Stop::new(1.0, "#ffffff")], angle, radial: style == 7 });
+                // One colour goes to its darker or lighter side; two go from the first to the second.
+                let to = match name {
+                    "onecolorgradient" => {
+                        let d = a.num(2, "degree")?.unwrap_or(1.0).clamp(0.0, 1.0);
+                        let part = |i: usize| i64::from_str_radix(c.get(i..i + 2).unwrap_or("80"), 16).unwrap_or(128) as f64;
+                        let side = |x: f64| if d < 0.5 { x * d * 2.0 } else { x + (255.0 - x) * (d - 0.5) * 2.0 };
+                        format!("#{:02x}{:02x}{:02x}", side(part(1)).round() as u8, side(part(3)).round() as u8, side(part(5)).round() as u8)
+                    }
+                    _ => kept_back(el).unwrap_or_else(|| "#ffffff".into()),
+                };
+                let (mut c, mut to) = (c, to);
+                // The even variants run the other way.
+                if a.int(1, "variant")?.unwrap_or(1) % 2 == 0 {
+                    std::mem::swap(&mut c, &mut to);
+                }
+                el.fill = Some(Fill::Gradient { stops: vec![slidecore::model::Stop::new(0.0, &c), slidecore::model::Stop::new(1.0, &to)], angle, radial: style == 7 });
                 v(Value::Empty)
             }
             _ => Err(RtError::no_member("FillFormat", name)),
         },
+        Part::Back => {
+            let hex = match &el.fill {
+                Some(Fill::Gradient { stops, .. }) => stops.last().map(|s| s.color.clone()),
+                Some(Fill::Pattern { back, .. }) => Some(back.clone()),
+                _ => kept_back(el),
+            };
+            color_get(&hex.unwrap_or_else(|| "#ffffff".into()), None, name)
+        }
+        Part::Stops(i) => {
+            let Some(Fill::Gradient { stops, .. }) = &mut el.fill else { return Err(RtError::new(5)) };
+            match (i, name) {
+                (0, "count") => v(Value::Long(stops.len() as i32)),
+                (0, "item" | "") => p(Part::Stops(a.need(0, "index")?.to_i32()?.clamp(1, stops.len() as i32) as usize)),
+                (0, "insert") => {
+                    let mut s = slidecore::model::Stop::new(a.need(1, "position")?.to_f64()?.clamp(0.0, 1.0), &hex_color(a.need(0, "rgb")?.to_whole(i64::MIN, i64::MAX)?));
+                    s.alpha = 1.0 - a.num(2, "transparency")?.unwrap_or(0.0).clamp(0.0, 1.0);
+                    let at = stops.iter().position(|x| x.pos > s.pos).unwrap_or(stops.len());
+                    stops.insert(at, s);
+                    v(Value::Empty)
+                }
+                (0, "delete") => {
+                    let i = a.int(0, "index")?.unwrap_or(stops.len() as i64);
+                    if stops.len() <= 2 || i < 1 || i as usize > stops.len() {
+                        return Err(RtError::new(5));
+                    }
+                    stops.remove(i as usize - 1);
+                    v(Value::Empty)
+                }
+                (0, _) => Err(RtError::no_member("GradientStops", name)),
+                (i, _) => {
+                    let s = stops.get(i - 1).ok_or_else(|| RtError::new(9))?;
+                    match name {
+                        "color" => p(Part::StopColor(*i)),
+                        "position" => v(Value::Single(s.pos as f32)),
+                        "transparency" => v(Value::Single(1.0 - s.alpha as f32)),
+                        _ => Err(RtError::no_member("GradientStop", name)),
+                    }
+                }
+            }
+        }
+        Part::StopColor(i) => {
+            let Some(Fill::Gradient { stops, .. }) = &el.fill else { return Err(RtError::new(5)) };
+            let s = stops.get(i - 1).ok_or_else(|| RtError::new(9))?;
+            color_get(&s.color, s.scheme.as_deref(), name)
+        }
         Part::Line => match name {
             "forecolor" | "backcolor" => p(Part::Color(true)),
             "visible" => Ok(tri(el.line.as_ref().is_some_and(|l| l.width > 0.0))),
@@ -653,8 +808,7 @@ fn color_put(name: &str, v: &Value, theme: &Theme) -> Run<Option<(String, Option
     })
 }
 
-/// Sets a property. False: the host has it.
-pub fn put(el: &mut El, part: &Part, name: &str, v: &Value, theme: &Theme) -> Run<bool> {
+fn put_own(el: &mut El, part: &Part, name: &str, v: &Value, theme: &Theme) -> Run<bool> {
     let num = || v.to_f64();
     let on = |v: &Value| v.to_bool();
     match part {
@@ -711,6 +865,14 @@ pub fn put(el: &mut El, part: &Part, name: &str, v: &Value, theme: &Theme) -> Ru
                 el.effects.get_or_insert_default().glow.get_or_insert_default().color = hex;
             }
         }
+        Part::Art => {
+            let end = text_len(body(el)?);
+            match name {
+                "text" => return put_own(el, &Part::Text(0, end), "text", v, theme),
+                "fontname" | "fontsize" | "fontbold" | "fontitalic" => return put_own(el, &Part::Font(0, end), &name[4..], v, theme),
+                _ => {}
+            }
+        }
         Part::Soft => {
             el.effects.get_or_insert_default().soft = match name {
                 "radius" => num()?.max(0.0),
@@ -751,8 +913,41 @@ pub fn put(el: &mut El, part: &Part, name: &str, v: &Value, theme: &Theme) -> Ru
                     _ => {}
                 }
             }
+            "gradientangle" => {
+                let a = num()?.rem_euclid(360.0);
+                let Some(Fill::Gradient { angle, .. }) = &mut el.fill else { return Err(RtError::new(5)) };
+                *angle = a;
+            }
+            "rotatewithobject" => {}
             _ => return Err(RtError::no_member("FillFormat", name)),
         },
+        Part::Back => {
+            let Some((hex, _)) = color_put(name, v, theme)? else { return Ok(true) };
+            match &mut el.fill {
+                Some(Fill::Gradient { stops, .. }) if !stops.is_empty() => {
+                    let n = stops.len() - 1;
+                    (stops[n].color, stops[n].scheme) = (hex, None);
+                }
+                Some(Fill::Pattern { back, .. }) => *back = hex,
+                // A plain fill shows its first colour only: the second waits for a gradient or a pattern.
+                _ => BACK.with(|b| *b.borrow_mut() = Some((el.id.clone(), hex))),
+            }
+        }
+        Part::StopColor(i) => {
+            let Some((hex, scheme)) = color_put(name, v, theme)? else { return Ok(true) };
+            let Some(Fill::Gradient { stops, .. }) = &mut el.fill else { return Err(RtError::new(5)) };
+            let s = stops.get_mut(i - 1).ok_or_else(|| RtError::new(9))?;
+            (s.color, s.scheme) = (hex, scheme);
+        }
+        Part::Stops(i) => {
+            let Some(Fill::Gradient { stops, .. }) = &mut el.fill else { return Err(RtError::new(5)) };
+            let s = i.checked_sub(1).and_then(|i| stops.get_mut(i)).ok_or_else(|| RtError::new(9))?;
+            match name {
+                "position" => s.pos = num()?.clamp(0.0, 1.0),
+                "transparency" => s.alpha = 1.0 - num()?.clamp(0.0, 1.0),
+                _ => return Err(RtError::no_member("GradientStop", name)),
+            }
+        }
         Part::Line => {
             let line = || Line { width: 0.75, ..Default::default() };
             match name {
@@ -798,7 +993,11 @@ pub fn put(el: &mut El, part: &Part, name: &str, v: &Value, theme: &Theme) -> Ru
                 l.scheme = scheme;
             } else {
                 let alpha = if let Some(Fill::Solid { alpha, .. }) = &el.fill { *alpha } else { 1.0 };
-                el.fill = Some(Fill::Solid { color: hex, alpha, scheme });
+                match &mut el.fill {
+                    Some(Fill::Gradient { stops, .. }) if !stops.is_empty() => (stops[0].color, stops[0].scheme) = (hex, scheme),
+                    Some(Fill::Pattern { color, .. }) => *color = hex,
+                    _ => el.fill = Some(Fill::Solid { color: hex, alpha, scheme }),
+                }
             }
         }
         Part::Shadow => {

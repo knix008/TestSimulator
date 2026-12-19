@@ -98,7 +98,8 @@ export function layoutTabs(root, originOf, z = 1) {
       const x = (span.getBoundingClientRect().left - origin) / z;
       let stop = stops.find((s) => s.at > x + 0.5);
       if (!stop) {
-        const step = DEFAULT_STOP * PT;
+        // (Documents of the .hwp kind have one every 40 points.)
+        const step = (block.closest('.lead-lists') ? 40 : DEFAULT_STOP) * PT;
         // A default stop the text all but reaches is skipped: the tab always shows as a gap.
         const after = Math.max(x + 3, stops.length ? stops[stops.length - 1].at : 0);
         stop = { at: (Math.floor(after / step + 1e-6) + 1) * step, kind: 'left', leader: '' };

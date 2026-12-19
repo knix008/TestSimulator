@@ -156,3 +156,49 @@ fn a_sheet_that_is_one_chart_is_read() {
     assert_eq!(drawn(&b, 1, 0), drawn(&wb, 1, 0));
     assert!(b.doc.sheets[1].charts[0].w >= 400.0);
 }
+
+#[test]
+fn chart_sheets_stay_chart_sheets() {
+    let mut wb = book();
+    let c = json!({ "id": "c1", "type": "surface", "title": "Wave", "data": "Sheet1!A1:D4", "headers": true, "legend": "right", "x": 0, "y": 0, "w": 900, "h": 600, "view3d": { "rotX": 35, "rotY": 50 } });
+    ops::apply(&mut wb, &[
+        json!({ "op": "addSheet", "at": 1, "name": "Chart1", "chartSheet": true }),
+        json!({ "op": "chart", "sheet": 1, "id": "c1", "chart": c }),
+        json!({ "op": "sheetColor", "sheet": 1, "color": "#ff0000" }),
+        json!({ "op": "pageSetup", "sheet": 1, "setup": { "margins": { "left": 0.5 } } }),
+        json!({ "op": "protectSheet", "sheet": 1, "password": "", "allow": {} }),
+    ]).unwrap();
+    // No cells, no second object.
+    for op in [json!({ "op": "set", "sheet": 1, "r": 0, "c": 0, "input": "1" }), json!({ "op": "shapes", "sheet": 1, "shapes": [] }), json!({ "op": "chart", "sheet": 1, "id": "c2", "chart": c })] {
+        assert_eq!(ops::apply(&mut wb, &[op]).err().as_deref(), Some("protected:chartSheet"));
+    }
+    let html = crate::pagesetup::print_html(&wb, &[1], "b", None, &[crate::pagesetup::Over { sheet: 1, w: 900.0, h: 600.0, html: "<svg id=\"it\"/>".into(), ..Default::default() }], &[]);
+    assert!(html.matches("<section").count() == 1 && html.contains("sp-chart") && html.contains("id=\"it\"") && html.contains("width:297.00mm"), "{html}");
+    let x = super::xlsx::write(&wb).unwrap();
+    let mut zip = ZipIn::open(&x).unwrap();
+    let part = zip.text("xl/chartsheets/sheet2.xml").expect("a part of its own kind");
+    assert!(part.contains("<chartsheet") && part.contains("<drawing") && !part.contains("sheetData"), "{part}");
+    assert!(zip.text("xl/worksheets/sheet2.xml").is_none() && zip.text("[Content_Types].xml").unwrap().contains("chartsheet+xml"));
+    for (name, foreign_too, bytes) in [("xlsx", true, x), ("xls", false, super::xls_write::write(&wb).unwrap()), ("ods", false, super::ods::write(&wb).unwrap())] {
+        let mut read = vec![match name {
+            "xlsx" => super::xlsx::read(&bytes),
+            "xls" => super::read_xls(&bytes),
+            _ => super::ods::read(&bytes),
+        }
+        .unwrap()];
+        if foreign_too {
+            read.push(super::xlsx::read(&foreign(&bytes)).unwrap());
+        }
+        for l in read {
+            let b = l.into_workbook("en");
+            let s = &b.doc.sheets[1];
+            assert_eq!((s.name.as_str(), s.misc.view.chart, s.charts.len(), s.cells.len()), ("Chart1", true, 1, 0), "{name}");
+            assert_eq!((s.color.as_deref(), s.page.landscape, s.gridlines), (Some("#ff0000"), true, false), "{name}");
+            assert!((s.page.margins.left - 0.5).abs() < 0.01 && s.protection.is_some(), "{name}: {:?} {:?}", s.page.margins, s.protection);
+            let ch = &s.charts[0];
+            assert_eq!((ch.kind.as_str(), ch.title.as_str(), &ch.extra["view3d"]), ("surface", "Wave", &json!({ "rotX": 35, "rotY": 50 })), "{name}");
+            assert_eq!(drawn(&b, 1, 0), drawn(&wb, 1, 0), "{name}");
+            assert!(!b.doc.sheets[0].misc.view.chart);
+        }
+    }
+}

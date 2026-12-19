@@ -1,7 +1,7 @@
 //! Diagram graphics in pptx: the data model (the outline), a layout definition, a quick style, a colour
 //! definition and the drawing (the laid-out shapes, which other programs show as they are).
 
-use super::dml::{self, Rels, TextCtx};
+use super::dml::{self, Media, Rels, TextCtx};
 use crate::model::*;
 use crate::util::{self, attr, child, children, esc};
 use std::fmt::Write;
@@ -18,6 +18,8 @@ pub struct Parts {
     pub style: String,
     pub colors: String,
     pub drawing: String,
+    /// The drawing's relationships (pictures, links), when it has some.
+    pub rels: Option<String>,
 }
 
 fn guid(n: usize, salt: u32) -> String {
@@ -42,7 +44,8 @@ fn alg(category: &str) -> &'static str {
 }
 
 /// The parts of a diagram element (`rel_drawing` = the slide's relationship id of the drawing part).
-pub fn write(el: &El, theme: &Theme, rel_drawing: &str, salt: u32) -> Parts {
+/// Without `media` (a drawing inside another program's file) pictures and links are left out.
+pub fn write(el: &El, theme: &Theme, rel_drawing: &str, salt: u32, mut media: Option<&mut Media>) -> Parts {
     let d = el.diagram.clone().unwrap_or_default();
     let layout = if d.layout.is_empty() { "basicBlockList".to_string() } else { d.layout.clone() };
     let cat = crate::diagram::category(&layout);
@@ -116,17 +119,21 @@ pub fn write(el: &El, theme: &Theme, rel_drawing: &str, salt: u32) -> Parts {
         } else {
             shapes.push_str(&dml::geometry(&e, "rect"));
             match &e.fill {
-                Some(f) => shapes.push_str(&dml::fill(f, None)),
+                Some(f) => shapes.push_str(&match media.as_deref_mut() {
+                    Some(m) => dml::fill_with_rels(f, &mut rels, m),
+                    None => dml::fill(f, None),
+                }),
                 None => shapes.push_str("<a:noFill/>"),
             }
         }
         shapes.push_str(&dml::line(e.line.as_ref(), e.arrow.as_ref()));
-        if let Some(sh) = &e.shadow {
-            shapes.push_str(&dml::shadow(sh));
-        }
+        shapes.push_str(&super::effects3::write(&e));
         shapes.push_str("</dsp:spPr>");
+        if media.is_none() {
+            e.text.iter_mut().flat_map(|t| &mut t.paragraphs).flat_map(|p| &mut p.runs).for_each(|r| r.link = None);
+        }
         if let Some(t) = &e.text {
-            let mut ctx = TextCtx { rels: &mut rels, field_n: &mut fields, media: None, slides: &[] };
+            let mut ctx = TextCtx { rels: &mut rels, field_n: &mut fields, media: media.as_deref_mut(), slides: &[] };
             shapes.push_str(&dml::text_body("dsp:txBody", t, &mut ctx));
             shapes.push_str(&dml::xfrm("dsp:txXfrm", &e));
         }
@@ -140,11 +147,12 @@ pub fn write(el: &El, theme: &Theme, rel_drawing: &str, salt: u32) -> Parts {
         });
     }
     let drawing = format!(
-        r#"{head}<dsp:drawing xmlns:dgm="{NS_DGM}" xmlns:dsp="{NS_DSP}" xmlns:a="{}"><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/>{shapes}</dsp:spTree></dsp:drawing>"#,
-        super::NS_A
+        r#"{head}<dsp:drawing xmlns:dgm="{NS_DGM}" xmlns:dsp="{NS_DSP}" xmlns:a="{}" xmlns:r="{}"><dsp:spTree><dsp:nvGrpSpPr><dsp:cNvPr id="0" name=""/><dsp:cNvGrpSpPr/></dsp:nvGrpSpPr><dsp:grpSpPr/>{shapes}</dsp:spTree></dsp:drawing>"#,
+        super::NS_A,
+        super::NS_R
     );
     let _ = theme;
-    Parts { data, layout: layout_def, style, colors, drawing }
+    Parts { data, layout: layout_def, style, colors, drawing, rels: (!rels.items.is_empty()).then(|| rels.xml()) }
 }
 
 /// The outline and look from a data part (and the layout's id from its document point).

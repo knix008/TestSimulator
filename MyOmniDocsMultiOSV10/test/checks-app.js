@@ -332,6 +332,19 @@ export default function checks(h) {
       try { await core('pkg.unlock', { data, password: 'q' }); } catch { refused = true; }
       expect(refused, 'another password opens it');
     }],
+    ['app', 'app.password', 'an older presentation cannot hold the password: saving it says so', async () => {
+      const pres = await core('slide.import', { name: 'p.pptx', data: await deck('Old plan') });
+      const doc = await open('p.ppt', await core('slide.export', { pres, format: 'ppt' }));
+      doc.format = 'ppt'; // as a file opened from the disk has it
+      await suite().protect.password({ password: 'p', again: 'p' });
+      const save = fakeSave();
+      try {
+        await exec('save');
+        expect(save.saved[0]?.name.endsWith('.ppt'), () => JSON.stringify(save.saved.map((f) => f.name)));
+        expect(app().state.notice?.kind === 'warning' && app().state.notice.text.includes('p.ppt'), () => JSON.stringify(app().state.notice));
+      } finally { save.restore(); }
+      await done(doc);
+    }, WEB],
 
     // ───────────────────────── compare, translate
     ['app', 'app.compare', 'two workbooks: changed cells, new and lost rows and sheets, in a report', async () => {
@@ -625,6 +638,23 @@ export default function checks(h) {
       document.execCommand('insertText', false, '!');
       expect(v.body.textContent.startsWith('Caret!'), () => v.body.textContent);
     }, WEB],
+    ['app', 'save', 'in a document that takes long to lay out, the pages wait for a pause in the typing', async () => {
+      const v = await setDoc('<p>Long</p>');
+      await sleep(300);
+      const { layout } = v;
+      let n = 0;
+      try {
+        v.layout = (...args) => { n += 1; return layout.apply(v, args); };
+        caretAt(v.body.firstElementChild, 0);
+        v.layoutCost = 1000;
+        for (let i = 0; i < 6; i += 1) { document.execCommand('insertText', false, 'x'); await sleep(60); }
+        expect(n === 0, () => `${n} layouts while typing`);
+        await until(() => n > 0, 3000, 'the layout after the pause');
+        // A command does not wait.
+        n = 0; v.layoutCost = 1000; v.typedAt = 0; v.queueLayout();
+        await until(() => n > 0, 1000, 'the layout at once');
+      } finally { v.layout = layout; v.layoutCost = 0; }
+    }],
     ['app', 'app.prevRegion', 'Tab stays inside a dialog', async () => {
       await setDoc('<p>Trap</p>');
       const run = exec('app.keys');
@@ -670,6 +700,20 @@ export default function checks(h) {
         expect(asked.length === 1 && asked[0][1] === 'omit', () => JSON.stringify(asked));
       } finally { globalThis.fetch = was; }
     }, WEB],
+    ['app', 'versions', 'a version of a PDF takes the place of what is open, and Undo brings that back', async () => {
+      const versions = await mod('/src/extras/versions.js');
+      const doc = await open('v.pdf', textPdf(['First', 'Second']));
+      const kept = await versions.saveVersion(doc, 'two pages');
+      const e = doc.editor;
+      await e.edit('insert', [{ op: 'insertBlank', at: 2, width: 300, height: 300 }]);
+      expect(e.pageCount === 3, () => `pages: ${e.pageCount}`);
+      await versions.restoreVersion(doc, kept);
+      expect(e.pageCount === 2, () => `restored: ${e.pageCount}`);
+      await e.undo();
+      expect(e.pageCount === 3, () => `undone: ${e.pageCount}`);
+      await versions.deleteVersion(doc, kept.id);
+      await closeOffice();
+    }],
     ['app', 'recoverDocs', 'a changed spreadsheet and presentation are kept aside and come back after a crash', async () => {
       const { session } = suite();
       const { kv } = await mod('/src/suite/store.js');

@@ -15,7 +15,7 @@ fn date(ms: f64) -> String {
     format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}", s / 3600, s / 60 % 60, s % 60)
 }
 
-fn millis(text: &str) -> f64 {
+pub(super) fn millis(text: &str) -> f64 {
     let n = |a: usize, b: usize| text.get(a..b).and_then(|t| t.parse::<i64>().ok()).unwrap_or(0);
     let (y, m, d) = (n(0, 4), n(5, 7).clamp(1, 12), n(8, 10).max(1));
     if y == 0 {

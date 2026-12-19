@@ -36,10 +36,10 @@ export function swatchMenu(anchor, apply, { none = false, auto = false, current 
  * A dialog with a body of form rows; `read(box)` gives the result when OK is pressed
  * (return null from it to keep the dialog open). Resolves to the result or null.
  */
-export async function bodyDialog({ title, glyph = 'edit', body, width = 520, read, onMount, ok = t('action.ok'), extraButtons = [] }) {
+export async function bodyDialog({ title, glyph = 'edit', body, width = 520, read, onMount, ok = t('action.ok'), extraButtons = [], modeless = false }) {
   let result = null;
   const answer = await openDialog({
-    id: 'office', title, icon: glyph, width, body,
+    id: 'office', title, icon: glyph, width, body, modeless,
     buttons: [...extraButtons, { id: 'cancel', label: t('action.cancel'), icon: 'close' }, { id: 'ok', label: ok, icon: 'check', primary: true }],
     onMount,
     onButton: (id, box) => {

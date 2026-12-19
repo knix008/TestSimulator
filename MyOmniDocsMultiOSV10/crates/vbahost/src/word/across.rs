@@ -14,6 +14,9 @@ impl DocHost for WordHost {
     fn window() -> HostRef {
         href(Node::Window)
     }
+    fn watch_undo(&mut self) {
+        self.watch_undo = true;
+    }
     fn blank() -> Self {
         WordHost::new()
     }
@@ -32,6 +35,7 @@ impl DocHost for WordHost {
         self.pages = serde_json::from_value(state["pages"].clone()).unwrap_or_default();
         self.page_count = state["pageCount"].as_u64().unwrap_or(1) as u32;
         (self.doc_name, self.doc_path, self.user) = (t("name"), t("path"), t("user"));
+        self.live = state["live"] == true;
         if state["selection"].is_object() {
             self.set_selection(&state["selection"]);
         }

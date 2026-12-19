@@ -5,7 +5,7 @@ use super::super::{hwp_object, hwp_table};
 use super::{colorref, ctrl_id, Buf, Recs, Writer, CTRL_HEADER, SHAPE_COMPONENT, SHAPE_COMPONENT_PICTURE};
 use crate::drawx::{FillX, FormX};
 use crate::import::hwp_form;
-use crate::import::hwp_object::{Kind, Part, RawLine, RawObject, GRADIENTS, HEADS, LINES, MODES};
+use crate::import::hwp_object::{self as raws, Kind, Part, RawLine, RawObject, GRADIENTS, HEADS, LINES, MODES};
 use crate::model::*;
 use crate::util;
 use serde_json::{json, Value};
@@ -22,6 +22,7 @@ const CTRL_DATA: u16 = 87;
 const EQEDIT: u16 = 88;
 const TEXTART: u16 = 90;
 const FORM_OBJECT: u16 = 91;
+const VIDEO: u16 = 98;
 
 const SAME: [f64; 6] = [1.0, 0.0, 0.0, 0.0, 1.0, 0.0];
 
@@ -107,6 +108,7 @@ fn fill(b: &mut Buf, color: &str, f: &FillX, picture: &str) {
 
 fn kind_id(p: &Part) -> &'static [u8; 4] {
     match p.kind {
+        Kind::Picture if p.video.is_some() => b"$vid",
         Kind::Picture => b"$pic",
         Kind::Ole => b"$ole",
         Kind::Line => b"$lin",
@@ -128,47 +130,42 @@ fn points(b: &mut Buf, pts: &[[f64; 2]]) {
 }
 
 /// The properties of a field as the binary format says them.
-pub fn form_properties(f: &FormX, order: u32) -> Value {
-    if f.more.get("CommonSet").is_some() {
-        // As it was, with what may have changed.
-        let mut v = f.more.clone();
-        for set in v.as_object_mut().into_iter().flat_map(|m| m.values_mut()) {
-            let Some(set) = set.as_object_mut() else { continue };
-            for (name, now) in [("Name", json!(f.name)), ("Caption", json!(f.label)), ("Text", json!(f.text)), ("Enabled", json!(!f.off))] {
-                if set.contains_key(name) {
-                    set.insert(name.into(), now);
-                }
-            }
-            if set.get("Value").is_some_and(|v| (v.as_i64() == Some(1)) != f.on) {
-                set.insert("Value".into(), json!(i64::from(f.on)));
+pub fn form_properties(f: &FormX, order: u32, letters: usize) -> Value {
+    let mut out = f.more.as_object().cloned().unwrap_or_default();
+    let mut put = |set: &str, name: &str, v: Value, over: bool| {
+        if let Some(set) = out.entry(set).or_insert_with(|| json!({})).as_object_mut() {
+            if over || !set.contains_key(name) {
+                set.insert(name.into(), v);
             }
         }
-        return v;
+    };
+    for one in hwp_form::COMMON.iter().chain(hwp_form::same_of(&f.kind)).chain(hwp_form::LETTERS) {
+        put(one.1, one.2, hwp_form::value_of(one, None), false);
     }
-    // From the other format's names.
-    let text = |k: &str| f.more.get(k).and_then(Value::as_str).unwrap_or("").to_string();
-    let on = |k: &str, usual: bool| f.more.get(k).and_then(Value::as_str).map_or(usual, |v| v == "1" || v == "true");
-    let number = |k: &str, usual: i64| f.more.get(k).and_then(Value::as_str).and_then(|v| v.parse().ok()).unwrap_or(usual);
-    let shape = |k: &str, usual: i64| f.more.get("formCharPr").and_then(|c| c.get(k)).and_then(Value::as_str).and_then(|v| v.parse::<i64>().ok()).unwrap_or(usual);
-    let border = match f.kind.as_str() {
-        "button" => 4,
-        "check" | "radio" => 0,
-        _ => 5,
-    };
-    let common = json!({
-        "Name": f.name, "ForeColor": ink(&f.ink), "BackColor": if f.paper.is_empty() { 0xF0F0F0 } else { ink(&f.paper) }, "GroupName": text("groupName"),
-        "TabStop": on("tabStop", true), "TabOrder": number("tabOrder", i64::from(order) + 1), "Enabled": !f.off, "BorderType": border, "DrawFrame": on("drawFrame", true),
-        "Command": text("command"), "Editable": on("editable", true), "Printable": on("printable", true),
-    });
-    let letters = json!({ "CharShapeID": shape("charPrIDRef", 0), "FollowContext": shape("followContext", 0) == 1, "AutoSize": shape("autoSz", 0) == 1, "WordWrap": shape("wordWrap", 0) == 1 });
-    let (name, own) = match f.kind.as_str() {
-        "button" => ("ButtonSet", json!({ "Caption": f.label })),
-        "check" => ("ButtonSet", json!({ "Caption": f.label, "Value": i64::from(f.on), "TriState": on("triState", false), "BackStyle": 1 })),
-        "radio" => ("ButtonSet", json!({ "Caption": f.label, "Value": i64::from(f.on), "TriState": on("triState", false), "BackStyle": 1, "RadioGroupName": text("radioGroupName") })),
-        "combo" => ("ComboBoxSet", json!({ "ListBoxRows": number("listBoxRows", 4), "ListBoxWidth": number("listBoxWidth", 0), "Text": f.text, "EditEnable": on("editEnable", true) })),
-        _ => ("EditSet", json!({ "Text": f.text, "MultiLine": on("multiLine", false), "MaxLength": number("maxLength", i64::from(i32::MAX)), "Number": on("numOnly", false), "ReadOnly": on("readOnly", false), "PasswordChar": text("passwordChar") })),
-    };
-    json!({ "CommonSet": common, "CharShapeSet": letters, name: own })
+    put("CommonSet", "TabOrder", json!(order + 1), f.more.get("CommonSet").is_none());
+    put("CommonSet", "BorderType", json!(match f.kind.as_str() { "button" => 4, "check" | "radio" => 0, _ => 5 }), f.more.get("CommonSet").and_then(|c| c.get("BorderType")).is_none());
+    put("CommonSet", "Name", json!(f.name), true);
+    put("CommonSet", "ForeColor", json!(ink(&f.ink)), true);
+    put("CommonSet", "BackColor", json!(if f.paper.is_empty() { 0xF0F0F0 } else { ink(&f.paper) }), true);
+    put("CommonSet", "Enabled", json!(!f.off), true);
+    put("CharShapeSet", "CharShapeID", json!(letters), true);
+    match f.kind.as_str() {
+        "button" => put("ButtonSet", "Caption", json!(f.label), true),
+        "check" | "radio" => {
+            put("ButtonSet", "Caption", json!(f.label), true);
+            // (2: neither on nor off.)
+            let now = f.more.get("ButtonSet").and_then(|b| b.get("Value")).and_then(Value::as_i64).unwrap_or(0);
+            put("ButtonSet", "Value", json!(if f.on { 1 } else if now == 1 { 0 } else { now }), true);
+        }
+        "combo" => put("ComboBoxSet", "Text", json!(f.text), true),
+        _ => put("EditSet", "Text", json!(f.text), true),
+    }
+    // (A button has no more than its words; what only radio buttons have is theirs.)
+    if let Some(set) = out.get_mut("ButtonSet").and_then(Value::as_object_mut) {
+        let keep: &[&str] = match f.kind.as_str() { "button" => &["Caption"], "check" => &["Caption", "Value", "TriState", "BackStyle"], _ => &["Caption", "Value", "TriState", "BackStyle", "RadioGroupName"] };
+        set.retain(|k, v| keep.contains(&k.as_str()) || (f.kind == "button" && v.as_str().is_some_and(|s| !s.is_empty())));
+    }
+    Value::Object(out)
 }
 
 /// An address and how it opens, as the family writes it.
@@ -226,7 +223,8 @@ impl Writer<'_> {
                     "combo" => b"boc+",
                     _ => b"tde+",
                 };
-                let text = hwp_form::property_line(&form_properties(f, self.instance & 0xFF));
+                let letters = self.plan.chars(&f.letters.clone().unwrap_or_default(), "p");
+                let text = hwp_form::property_line(&form_properties(f, self.instance & 0xFF, letters));
                 let mut b = Buf::default();
                 kind.iter().chain(kind).for_each(|c| {
                     b.u8(*c);
@@ -250,6 +248,10 @@ impl Writer<'_> {
         let prop = bit(p.as_char, 0) | bit(raw.line_spacing, 2) | u32::from(p.rel_v) << 3 | u32::from(p.align_v) << 5 | u32::from(p.rel_h) << 8 | u32::from(p.align_h) << 10 | bit(p.in_text, 13) | bit(p.overlap, 14)
             | 4 << 15 | 2 << 18 | bit(raw.keep_size, 20) | u32::from(wrap) << 21 | u32::from(p.side) << 24 | u32::from(raw.number) << 26 | bit(raw.caption.is_some(), 29) | bit(raw.locked, 30);
         let instance = self.next_instance();
+        let own = raws::Own { wrap: if p.wrap > 3 { p.wrap } else { 0 }, flow: raw.part.text.as_ref().map_or((0, 0), |t| t.flow) };
+        if own.wrap > 0 || own.flow != (0, 0) {
+            self.owned.insert(instance.to_string(), own);
+        }
         let mut b = Buf::default();
         b.u32(ctrl_id(id)).u32(prop).i32(p.y as i32).i32(p.x as i32).u32(p.width.max(0) as u32).u32(p.height.max(0) as u32).i32(p.z);
         for m in p.outer {
@@ -300,6 +302,10 @@ impl Writer<'_> {
             Kind::Picture => {
                 out.push((SHAPE_COMPONENT, level, b.take()));
                 out.append(&mut under);
+                if let Some((film, file)) = &p.video {
+                    out.push((VIDEO, next, crate::import::hwp_video::recorded(film, *file as u16, p.file.parse().unwrap_or(0))));
+                    return;
+                }
                 out.push((SHAPE_COMPONENT_PICTURE, next, picture(p)));
                 return;
             }

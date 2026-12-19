@@ -186,7 +186,7 @@ export function fileMenuItems() {
 /** The right-click menu of an editor gets the AI actions of that editor. */
 export function contextItems(type) {
   if (!AI_BY_EDITOR[type]) return [];
-  return ['sep', { label: t('submenu.ai'), icon: 'aiPanel', items: H.menuItems(['ai.panel', 'sep', ...AI_BY_EDITOR[type].filter((id) => id !== 'ai.generateDoc')]) }, ...(type === 'pdf' ? [] : H.menuItems(['dictation']))];
+  return ['sep', { label: t('submenu.ai'), icon: 'aiPanel', inline: false, items: H.menuItems(['ai.panel', 'sep', ...AI_BY_EDITOR[type].filter((id) => id !== 'ai.generateDoc')]) }, ...(type === 'pdf' ? [] : H.menuItems(['dictation']))];
 }
 
 // ───────────────────────── dialogs
@@ -301,6 +301,7 @@ export const PACKAGE_EXTS = new Set([...PACKAGES, ...HOLDS_VBA]);
 export { coreFormat };
 
 /** A macro run by its name (a spreadsheet's form button). */
+export const macroNames = () => macros.allMacros().map((m) => m.name);
 export function runMacroByName(name) {
   const macro = macros.allMacros().find((m) => m.name === name) ?? vba.findByName(H.activeDoc(), name);
   if (!macro) { H.notify('warning', t('macro.notFound', { name })); return null; }

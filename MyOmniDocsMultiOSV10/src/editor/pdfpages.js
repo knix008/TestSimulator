@@ -4,7 +4,7 @@
 // its own font, embedded; lines, colours, pictures, links and bookmarks. What has no letters of its
 // own (equations, drawn shapes) is a picture, with its text behind it so it is found too.
 import { DocView } from './docview.js';
-import { OUTLINE, outlineLevel } from './numbers.js';
+import { bulletPicture, OUTLINE, outlineLevel } from './numbers.js';
 import { pdfFonts } from './pdffonts.js';
 import { effectOf, enclosed, paintEffect, paperLines, rubyNote, verticalMark, verticalText } from './pdfplus.js';
 import { boxLook, tableLook, cellLook, changed, pictured, proofMark, shapeDrawn, turnedText } from './pdfobjects.js';
@@ -346,6 +346,16 @@ class Pages {
     const left = li.getBoundingClientRect().left;
     const base = line.top + line.style.up;
     const list = li.parentElement;
+    if (cs.listStyleImage !== 'none' && this.bullets?.get(bulletPicture(list.dataset.lf))) {
+      const url = bulletPicture(list.dataset.lf);
+      const side = Number(list.dataset.side) || style.size;
+      const [w, h, png] = this.bullets.get(url);
+      const k = side / Math.max(w, h);
+      const at = this.at({ left: left - 7 - side + (side - w * k) / 2, top: base - side + (side - h * k) / 2, height: side });
+      const image = this.image(url, () => ({ data: base64Of(png || url), kind: /^data:image\/jpeg/.test(url) ? 'jpeg' : 'png' }));
+      this.add(at.page, { op: 'image', image, x: round(at.x * K), y: round(at.y * K), w: round(w * k * K), h: round(h * k * K) });
+      return;
+    }
     let n = list.tagName === 'OL' && list.hasAttribute('start') ? list.start : 1;
     for (const item of list.children) { if (item.hasAttribute('value')) n = item.value; if (item === li) break; if (item.tagName === 'LI') n += 1; }
     const text = li.dataset.marker ? `${li.dataset.marker}  ` : markText(type, n);
@@ -437,14 +447,15 @@ class Pages {
       if (node.tagName === 'TABLE') await tableLook(this, node, own);
       if (node.matches('td, th')) await cellLook(this, node, own);
       if (node.matches('a[href]')) this.link(node);
-      if (node.tagName === 'LI') this.mark(node, cs);
+      if (node.tagName === 'LI' && !node.dataset.lead) this.mark(node, cs);
       if (node.matches('.note')) { const l = this.firstLine(node); const p = this.styleOf(node, '::before'); if (l && node.dataset.label) this.line([[node.dataset.label, node.getBoundingClientRect().left, widthIn(p.css, node.dataset.label)]], 0, p, { base: l.top + l.style.up }); }
       if (node.matches('.toc-page, span.tab[data-leader]')) this.leader(node);
-      if (node.dataset.hnum) {
-        // The number of a heading, just before its first letter.
+      const lead = node.dataset.hnum || node.dataset.lead;
+      if (lead) {
+        // The number of a heading (or of a list whose numbers stand in the text), just before its first letter.
         const l = this.firstLine(node);
-        const p = this.styleOf(node, '::before');
-        if (l) this.line([[node.dataset.hnum, l.left - widthIn(p.css, `${node.dataset.hnum} `), widthIn(p.css, node.dataset.hnum)]], 0, p, { base: l.top + l.style.up, deco });
+        const p = this.styleOf(node, node.dataset.hnum ? '::before' : '::marker');
+        if (l) this.line([[lead, l.left - widthIn(p.css, `${lead} `), widthIn(p.css, lead)]], 0, p, { base: l.top + l.style.up, deco });
       }
       const lines = cs.textDecorationLine;
       let next = deco;
@@ -545,8 +556,30 @@ class Pages {
     if (image !== null) this.add(page, { op: 'image', image, x: 0, y: 0, w: round(p.width * K), h: round(p.height * K), ...(alpha < 0.999 ? { alpha: round(alpha) } : {}) }, 0);
   }
 
+  /** The pictures of bullets: how large each is, as a PNG when the file has no other place for it. */
+  async readBullets() {
+    this.bullets = new Map();
+    for (const list of this.view.stack.querySelectorAll('ul[data-lf^="bullet:data:image/"]')) {
+      const url = bulletPicture(list.dataset.lf);
+      if (this.bullets.has(url)) continue;
+      const img = new Image();
+      img.src = url;
+      try { await img.decode(); } catch { this.bullets.set(url, null); continue; }
+      const [w, h] = [img.naturalWidth || 64, img.naturalHeight || 64];
+      let png = '';
+      if (!/^data:image\/(png|jpeg)/.test(url)) {
+        const canvas = document.createElement('canvas');
+        [canvas.width, canvas.height] = [w, h];
+        canvas.getContext('2d').drawImage(img, 0, 0, w, h);
+        png = canvas.toDataURL('image/png');
+      }
+      this.bullets.set(url, [w, h, png]);
+    }
+  }
+
   async read() {
     const { view } = this;
+    await this.readBullets();
     for (const sheet of view.sheets.children) {
       const page = Number(sheet.dataset.page);
       const fill = colorOf(getComputedStyle(sheet).backgroundColor);

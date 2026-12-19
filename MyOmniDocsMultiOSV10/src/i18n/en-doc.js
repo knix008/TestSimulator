@@ -289,9 +289,9 @@ export default {
   'merge.envelopeName': 'Envelope', 'merge.labelSheet': 'Label sheet', 'merge.labelOption': '{paper}: {cols} × {rows} labels, {w} × {h} mm', 'merge.labelsName': 'Labels',
   'envelope.dl': 'DL', 'envelope.c5': 'C5', 'envelope.c6': 'C6', 'envelope.c4': 'C4', 'envelope.no10': 'No. 10', 'envelope.monarch': 'Monarch', 'envelope.korean': 'Standard (Korea)',
   // passwords and protection
-  'encrypt.password': 'Password', 'encrypt.confirm': 'Password again', 'encrypt.note': 'The file is encrypted with this password when it is saved as .docx or .odocx. Leave both empty to save without a password.',
-  'encrypt.mismatch': 'The two passwords are not the same.', 'encrypt.set': 'The document will be encrypted with the password when it is saved.', 'encrypt.setOther': 'The password is used when the document is saved as .docx or .odocx (this format cannot hold one).',
-  'encrypt.removed': 'The document will be saved without a password.', 'encrypt.openTitle': 'This document has a password', 'encrypt.wrong': 'The password is not right.',
+  'encrypt.password': 'Password', 'encrypt.confirm': 'Password again', 'encrypt.note': 'The file is encrypted with this password when it is saved as .docx, .odocx or .odt. Leave both empty to save without a password.',
+  'encrypt.mismatch': 'The two passwords are not the same.', 'encrypt.set': 'The document will be encrypted with the password when it is saved.', 'encrypt.setOther': 'The password is used when the document is saved as .docx, .odocx or .odt (this format cannot hold one).',
+  'encrypt.removed': 'The document will be saved without a password.', 'encrypt.openTitle': 'This document has a password', 'encrypt.wrong': 'The password is not right.', 'encrypt.savedWithout': 'This format is saved without a password: {name} is not locked. To lock it, save it in a newer format (.xlsx, .pptx).',
   'protect.mode': 'Allow only', 'protect.readOnly': 'No changes (read only)', 'protect.comments': 'Comments', 'protect.trackedChanges': 'Tracked changes', 'protect.forms': 'Filling in forms',
   'protect.note': 'A password is optional: without one, anyone can stop the protection.', 'protect.on': 'Editing is restricted: {mode}.', 'protect.off': 'The protection is off.',
   'protect.none': 'This document is not protected.', 'protect.blocked': 'This document is protected: stop the protection (Review) to change it.',

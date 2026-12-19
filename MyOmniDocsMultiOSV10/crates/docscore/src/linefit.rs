@@ -11,6 +11,9 @@ pub fn by_letters(rule: &str) -> bool {
     matches!(rule, "em" | "gap" | "emLeast")
 }
 
+/// Lines of 0 %: they take no room (the next line stands in the same place).
+pub const NONE: f32 = 0.01;
+
 /// The value of --em for a rule.
 pub fn css(rule: &str, multiple: Option<f32>, pt: f32) -> Option<String> {
     match rule {
@@ -25,7 +28,7 @@ pub fn css(rule: &str, multiple: Option<f32>, pt: f32) -> Option<String> {
 pub fn read_css(value: &str) -> Option<(&'static str, f32)> {
     let v = value.trim();
     if let Ok(m) = v.parse::<f32>() {
-        return (m > 0.1 && m < 10.0).then_some(("em", round2(m)));
+        return (m >= NONE && m < 10.0).then_some(("em", round2(m)));
     }
     let length = |t: &str| util::parse_length(t.trim()).map(round2);
     if let Some(rest) = v.strip_prefix("calc(1em + ").and_then(|r| r.strip_suffix(')')) {
@@ -75,7 +78,7 @@ pub fn word_lines(doc: &Document) -> Option<Document> {
         .collect();
     for s in out.styles.iter_mut().filter(|s| s.line_rule == "em") {
         let font = looks.iter().find(|l| l.0 == s.id).map_or("", |l| l.3.as_str());
-        s.line_height = s.line_height.map(|m| round2(m / word_line(font, true)));
+        s.line_height = s.line_height.map(|m| round2(m.max(0.5) / word_line(font, true)));
         s.line_rule.clear();
     }
     fn walk(blocks: &mut [Block], each: &dyn Fn(&mut Paragraph)) {
@@ -107,7 +110,8 @@ pub fn word_lines(doc: &Document) -> Option<Document> {
             p.line_height = None;
             return;
         }
-        let v = round2(if rule == "gap" { (size + pt) / size } else { multiple.unwrap_or(1.0) } / line);
+        // (Others cut the letters off in lines lower than half of them.)
+        let v = round2(if rule == "gap" { (size + pt) / size } else { multiple.unwrap_or(1.0).max(0.5) } / line);
         let usual = style.and_then(|s| s.2).map(|m| round2(m / word_line(usual_font, true)));
         p.line_height = Some(v).filter(|v| own || usual.is_none_or(|u| (u - v).abs() > 0.015));
     };

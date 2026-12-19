@@ -10,7 +10,8 @@ import { helpText, loadHelp } from './help.js';
 import { escapeHtml } from './ui/dom.js';
 import { icon } from './icons.js';
 import { t, setLanguage, getLanguage } from './i18n.js';
-import { applyFont, applyTheme, resolveTheme } from './themes.js';
+import { applyFont, applyTheme, themeNow, watchSystemLook } from './themes.js';
+import { applyUiZoom } from './uizoom.js';
 import { loadSettings, storeSettings } from './domain/settings.js';
 import * as native from './platform/native.js';
 import { tauriApi } from './platform/tauriapi.js';
@@ -24,12 +25,11 @@ const docKind = (globalThis.window?.__MYOMNIDOCS_DOC__ ?? new URLSearchParams(lo
 const docTitle = () => t(docKind === 'tutorial' ? 'cmd.tutorial' : 'action.userGuide');
 const docGlyph = docKind === 'tutorial' ? 'tutorial' : 'userGuide';
 const desktop = native.desktop;
-const prefersDark = () => Boolean(globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches);
 let settings = loadSettings(globalThis.localStorage);
 let guide = null;
 const GRIP = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="20" cy="20" r="2"/><circle cx="14" cy="20" r="2"/><circle cx="20" cy="14" r="2"/><circle cx="8" cy="20" r="2"/><circle cx="14" cy="14" r="2"/><circle cx="20" cy="8" r="2"/></svg>';
 
-const isDark = () => resolveTheme(settings.theme, prefersDark(), settings.customTheme).dark;
+const isDark = () => themeNow(settings).dark;
 
 function render() {
   root.className = 'guide-window';
@@ -73,8 +73,9 @@ const windowLanguage = () => settings.guideLanguage || settings.language;
 
 function applyLook() {
   setLanguage(windowLanguage());
-  applyTheme(resolveTheme(settings.theme, prefersDark(), settings.customTheme));
+  applyTheme(themeNow(settings));
   applyFont(settings);
+  applyUiZoom(settings.uiZoom);
 }
 
 root.addEventListener('click', async (event) => {
@@ -104,12 +105,13 @@ globalThis.addEventListener('storage', (event) => {
     next.guideLanguage = next.language;
     storeSettings(globalThis.localStorage, next);
   }
-  const redraw = next.language !== settings.language || next.guideLanguage !== settings.guideLanguage || next.theme !== settings.theme || JSON.stringify(next.customTheme) !== JSON.stringify(settings.customTheme);
+  const redraw = next.language !== settings.language || next.guideLanguage !== settings.guideLanguage || next.theme !== settings.theme || next.followContrast !== settings.followContrast || JSON.stringify(next.customTheme) !== JSON.stringify(settings.customTheme);
   settings = next;
   applyLook();
   if (redraw) render();
 });
 
+watchSystemLook(() => { applyLook(); render(); });
 applyLook();
 await loadHelp(docKind);
 render();

@@ -703,6 +703,9 @@ impl Reader<'_> {
             let hidden = matches!(attr(c, "visibility"), Some("collapse" | "filter"));
             let dstyle = self.style_id(attr(c, "default-cell-style-name"));
             let n = rep.min(16384u32.saturating_sub(col));
+            if dstyle != 0 {
+                sheet.col_styles.extend((col..col + n).map(|c| (c, dstyle)));
+            }
             if n <= 1024 {
                 for k in 0..n {
                     if let Some(w) = width {
@@ -773,6 +776,12 @@ impl Reader<'_> {
                 if hidden && rep <= 1000 {
                     sheet.hidden_rows.insert(r);
                 }
+                if let Some(name) = attr(rn, "default-cell-style-name").filter(|_| rep <= 1000) {
+                    let s = self.style_id(Some(name));
+                    if s != 0 || !sheet.col_styles.is_empty() {
+                        sheet.row_styles.insert(r, s);
+                    }
+                }
                 if has_content {
                     self.row_cells(rn, r, &col_default, &mut sheet);
                 }
@@ -804,10 +813,10 @@ impl Reader<'_> {
             let covered = tag == "covered-table-cell";
             let style = match attr(cn, "style-name") {
                 Some(n) => self.style_id(Some(n)),
-                None => col_default.get(&c).copied().unwrap_or(0),
+                None => sheet.row_styles.get(&r).or_else(|| col_default.get(&c)).copied().unwrap_or(0),
             };
             let cell = if covered { None } else { self.cell(cn, style) };
-            let has = cell.as_ref().is_some_and(|x| !x.is_blank());
+            let has = cell.as_ref().is_some_and(|x| !sheet.is_idle(r, c, x));
             if has {
                 for k in 0..rep.min(256) {
                     sheet.cells.insert((r, c + k), cell.clone().unwrap());
@@ -1824,9 +1833,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     {
         let mut seen = std::collections::HashSet::new();
         for s in &doc.sheets {
-            for c in s.cells.values() {
-                if c.style != 0 && seen.insert(c.style) {
-                    used.push(c.style);
+            for style in s.cells.values().map(|c| c.style).chain(s.col_styles.values().copied()).chain(s.row_styles.values().copied()) {
+                if style != 0 && seen.insert(style) {
+                    used.push(style);
                 }
             }
         }
@@ -1887,6 +1896,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             .max(last(s.row_heights.keys().next_back()))
             .max(last(s.hidden_rows.iter().next_back()))
             .max(last(s.row_levels.keys().next_back()))
+            .max(last(s.row_styles.keys().next_back()))
             .max(last(s.collapsed_rows.iter().next_back()))
             .max(last(s.page.row_breaks.iter().next_back()))
             .max(s.validation.iter().map(|v| v.range.r2 + 1).max().unwrap_or(0))
@@ -1929,22 +1939,25 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         let mut c = 0;
         let mut depth = 0u8;
         let col_level = |c: u32| s.col_levels.get(&c).copied().unwrap_or(0);
-        while c < cols {
+        let styled = last(s.col_styles.keys().next_back());
+        while c < cols.max(styled) {
             let w = s.col_width(c);
+            let look = s.col_styles.get(&c);
             let hidden = s.hidden_cols.contains(&c);
             let level = col_level(c);
             let mut n = 1;
             let brk = s.page.col_breaks.contains(&c);
-            while c + n < cols && s.col_width(c + n) == w && s.hidden_cols.contains(&(c + n)) == hidden && col_level(c + n) == level && !s.page.col_breaks.contains(&(c + n)) {
+            while c + n < cols.max(styled) && s.col_styles.get(&(c + n)) == look && s.col_width(c + n) == w && s.hidden_cols.contains(&(c + n)) == hidden && col_level(c + n) == level && !s.page.col_breaks.contains(&(c + n)) {
                 n += 1;
             }
             regroup(&mut tables, "table-column-group", &mut depth, level, &s.col_levels, &s.collapsed_cols, s.summary_right, c);
             let name = col_style(w, brk, &mut auto);
             let _ = write!(
                 tables,
-                "<table:table-column table:style-name=\"{name}\"{}{} table:default-cell-style-name=\"Default\"/>",
+                "<table:table-column table:style-name=\"{name}\"{}{} table:default-cell-style-name=\"{}\"/>",
                 if n > 1 { format!(" table:number-columns-repeated=\"{n}\"") } else { String::new() },
-                if hidden { " table:visibility=\"collapse\"" } else { "" }
+                if hidden { " table:visibility=\"collapse\"" } else { "" },
+                look.filter(|s| **s != 0).map_or("Default".to_string(), |s| format!("ce{s}"))
             );
             c += n;
         }
@@ -1955,12 +1968,13 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             .flat_map(|m| (m.r1..=m.r2).flat_map(move |r| (m.c1..=m.c2).map(move |c| (r, c))).filter(move |&(r, c)| (r, c) != (m.r1, m.c1)))
             .collect();
         // Rows with nothing of their own are written together.
-        let mut busy: std::collections::BTreeSet<u32> = s.cells.iter().filter(|(_, x)| !x.is_blank()).map(|(k, _)| k.0).collect();
+        let mut busy: std::collections::BTreeSet<u32> = s.cells.iter().filter(|(k, x)| !s.is_idle(k.0, k.1, x)).map(|(k, _)| k.0).collect();
         busy.extend(placed.cells.keys().map(|k| k.0));
         busy.extend(covered.iter().map(|k| k.0));
         busy.extend(s.merges.iter().map(|m| m.r1));
         busy.extend(s.row_heights.keys());
         busy.extend(s.row_levels.keys());
+        busy.extend(s.row_styles.keys());
         busy.extend(&s.hidden_rows);
         busy.extend(&s.filtered_rows);
         busy.extend(&s.collapsed_rows);
@@ -1995,7 +2009,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 .clone();
             let _ = write!(
                 tables,
-                "<table:table-row table:style-name=\"{rname}\"{}{}>",
+                "<table:table-row table:style-name=\"{rname}\"{}{}{}>",
+                s.row_styles.get(&r).map_or(String::new(), |x| format!(" table:default-cell-style-name=\"{}\"", if *x == 0 { "Default".to_string() } else { format!("ce{x}") })),
                 if same > 1 { format!(" table:number-rows-repeated=\"{same}\"") } else { String::new() },
                 if s.filtered_rows.contains(&r) {
                     " table:visibility=\"filter\""
@@ -2035,7 +2050,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 let check = check_at(c);
                 let rule = super::ods_rules::check_attr(si, check);
                 let over = placed.cells.get(&(r, c)).map(String::as_str).unwrap_or("");
-                let Some(cell) = s.get(r, c).filter(|x| !x.is_blank()) else {
+                let Some(cell) = s.get(r, c).filter(|x| !s.is_idle(r, c, x)) else {
                     if let Some(m) = merge {
                         flush_empty(&mut tables, &mut empty_run, empty_check);
                         let _ = write!(
@@ -2061,6 +2076,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 let mut a = rule;
                 if cell.style != 0 {
                     let _ = write!(a, " table:style-name=\"ce{}\"", cell.style);
+                } else if s.base_style(r, c) != 0 {
+                    a.push_str(" table:style-name=\"Default\"");
                 }
                 if let Some(m) = merge {
                     let _ = write!(a, " table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\"", m.cols(), m.rows());

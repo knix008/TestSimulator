@@ -652,6 +652,8 @@ pub struct Show {
     pub text: String,
     /// Text rendering matrix at the start (text matrix × CTM), user space.
     pub matrix: Mat,
+    /// What the page's space is at that point.
+    pub ctm: Mat,
     pub fill: [f64; 3],
 }
 
@@ -763,7 +765,7 @@ pub fn walk(m: &Model, page: u32, insts: &[Inst]) -> (Vec<Show>, Vec<Pic>) {
                 for s in strings_of(i) {
                     txt += &codec.decode(s);
                 }
-                shows.push(Show { index: idx, font: font.clone(), size, text: txt, matrix: mul(tm, ctm), fill });
+                shows.push(Show { index: idx, font: font.clone(), size, text: txt, matrix: mul(tm, ctm), ctm, fill });
                 // Advance the text matrix by the shown width.
                 let mut adv = 0.0;
                 let (tz, vert) = if codec.vertical { (1.0, true) } else { (th, false) };
@@ -869,6 +871,22 @@ pub fn remove_image(m: &mut Model, v: &serde_json::Value) -> Result<(), String> 
     Ok(())
 }
 
+/// What takes the box `r` of the page as it is seen onto the box `to`, then turns it by `angle` degrees
+/// (clockwise) about its middle, as a matrix of the page's own space. A side without length is not stretched.
+pub fn placing(view: &View, r: [f64; 4], to: [f64; 4], angle: f64) -> Mat {
+    let (_, vh) = view.size();
+    let up = view.up_matrix();
+    let upi = crate::redact::invert(up).unwrap_or(ID);
+    let side = |a: f64, b: f64| if a.abs() < 1e-6 || b.abs() < 1e-6 { 1.0 } else { b / a };
+    let (sx, sy) = (side(r[2], to[2]), side(r[3], to[3]));
+    // In the page as it is seen, y upwards: the old box onto the new one, then the turn.
+    let fit = [sx, 0.0, 0.0, sy, to[0] - r[0] * sx, (vh - to[1] - to[3]) - (vh - r[1] - r[3]) * sy];
+    let a = -angle.to_radians();
+    let (mx, my) = (to[0] + to[2] / 2.0, vh - to[1] - to[3] / 2.0);
+    let turn = mul(mul([1.0, 0.0, 0.0, 1.0, -mx, -my], [a.cos(), a.sin(), -a.sin(), a.cos(), 0.0, 0.0]), [1.0, 0.0, 0.0, 1.0, mx, my]);
+    mul(mul(upi, mul(fit, turn)), up)
+}
+
 /// `moveImage { page, name, rect, from?, angle? }`: the picture is drawn at `rect`, turned by `angle` degrees
 /// (clockwise) about its middle. `from` (its rect now) tells apart a picture drawn more than once.
 pub fn move_image(m: &mut Model, v: &serde_json::Value) -> Result<(), String> {
@@ -880,25 +898,14 @@ pub fn move_image(m: &mut Model, v: &serde_json::Value) -> Result<(), String> {
     let mut insts = parse(&page_content(m, page)?);
     let (_, pics) = walk(m, page, &insts);
     let view = View::of(m, page);
-    let (_, vh) = view.size();
     let draws: Vec<usize> = insts.iter().enumerate().filter(|(_, i)| i.op == "Do" && matches!(i.args.first(), Some(Obj::Name(x)) if x == nm.as_bytes())).map(|(k, _)| k).collect();
     let mine: Vec<Mat> = pics.iter().filter(|p| p.name == nm.as_bytes()).map(|p| p.matrix).collect();
     let far = |mx: &Mat| four("from").map_or(0.0, |f| unit_rect(&view, *mx).iter().zip(&f).map(|(a, b)| (a - b).abs()).sum::<f64>());
     let k = (0..mine.len().min(draws.len())).min_by(|&a, &b| far(&mine[a]).total_cmp(&far(&mine[b]))).ok_or_else(|| format!("no picture {nm} on the page"))?;
     let c = mine[k];
     let r = unit_rect(&view, c);
-    let up = view.up_matrix();
-    let (Some(ci), Some(upi)) = (crate::redact::invert(c), crate::redact::invert(up)) else { return Err("the picture has no size".into()) };
-    if r[2] < 1e-6 || r[3] < 1e-6 {
-        return Err("the picture has no size".into());
-    }
-    // In the page as it is seen, y upwards: the old box onto the new one, then the turn.
-    let (sx, sy) = (to[2] / r[2], to[3] / r[3]);
-    let fit = [sx, 0.0, 0.0, sy, to[0] - r[0] * sx, (vh - to[1] - to[3]) - (vh - r[1] - r[3]) * sy];
-    let a = -v.get("angle").and_then(|x| x.as_f64()).unwrap_or(0.0).to_radians();
-    let (mx, my) = (to[0] + to[2] / 2.0, vh - to[1] - to[3] / 2.0);
-    let turn = mul(mul([1.0, 0.0, 0.0, 1.0, -mx, -my], [a.cos(), a.sin(), -a.sin(), a.cos(), 0.0, 0.0]), [1.0, 0.0, 0.0, 1.0, mx, my]);
-    let d = mul(mul(upi, mul(fit, turn)), up);
+    let Some(ci) = crate::redact::invert(c).filter(|_| r[2] >= 1e-6 && r[3] >= 1e-6) else { return Err("the picture has no size".into()) };
+    let d = placing(&view, r, [to[0], to[1], to[2], to[3]], v.get("angle").and_then(|x| x.as_f64()).unwrap_or(0.0));
     let cmx = mul(mul(c, d), ci);
     let at = draws[k];
     let put = parse(format!("q {} /X Do Q\n", crate::edit::cm(cmx)).as_bytes());

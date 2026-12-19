@@ -304,3 +304,199 @@ fn a_see_through_gradient() {
     let out = b.out("ActivePresentation.Slides.Add 1, ppLayoutBlank\nWith ActivePresentation.Slides(1).Shapes.AddShape(msoShapeOval, 10, 10, 50, 50).Fill\n.TwoColorGradient msoGradientHorizontal, 1\n.Transparency = 0.5\nDebug.Print .Transparency\nEnd With");
     assert_eq!(out, [" 0.5"]);
 }
+
+#[test]
+fn masters_and_layouts() {
+    let mut b = Bench::new();
+    let p = b.run("ActivePresentation.Slides.Add 1, ppLayoutText\nActivePresentation.Slides.Add 2, ppLayoutText\nDebug.Print ActivePresentation.SlideMaster.CustomLayouts.Count; ActivePresentation.Designs.Count\nDebug.Print ActivePresentation.SlideMaster.Shapes.Count; ActivePresentation.SlideMaster.CustomLayouts(2).Shapes(1).Name");
+    assert_eq!(b.output.trim(), "9  1 \n 5 Title");
+    // Only looked at: nothing changed.
+    assert_eq!(*b.host.page_pres(), Pres { slides: p.slides.clone(), ..b.host.page_pres().clone().into_owned() });
+    assert!(b.host.page_pres().layouts.is_empty());
+    // A title moved on the layout moves on the slides that use it; one moved by hand stays.
+    let p = b.run(
+        "ActivePresentation.Slides(2).Shapes(1).Left = 5
+With ActivePresentation.SlideMaster.CustomLayouts(2)
+  .Shapes(1).Left = 100
+  .Shapes(1).TextFrame.TextRange.Font.Size = 50
+  .Name = \"Mine\"
+  .Shapes.AddShape msoShapeRectangle, 0, 0, 960, 10
+  .Background.Fill.ForeColor.RGB = RGB(1, 2, 3)
+End With
+ActivePresentation.SlideMaster.TextStyles(ppBodyStyle).Levels(1).Font.Bold = True",
+    );
+    assert_eq!((p.slides[0].elements[0].x, p.slides[1].elements[0].x), (100.0, 5.0));
+    assert_eq!(p.slides[1].elements[0].text.as_ref().unwrap().paragraphs[0].runs[0].size, 50.0);
+    assert!(p.slides[0].elements[1].text.as_ref().unwrap().paragraphs[0].runs[0].bold);
+    let l = p.layouts.iter().find(|l| l.name == "Mine").unwrap();
+    assert_eq!(l.background, Some(Fill::solid("#010203")));
+    assert!(l.elements.iter().any(|e| e.placeholder.is_none() && e.h == 10.0));
+    assert_eq!(b.host.page_pres().layouts.len(), 9);
+    // New ones.
+    let out = b.out(
+        "Dim l, d
+Set l = ActivePresentation.SlideMaster.CustomLayouts(2).Duplicate
+l.Name = \"Second\"
+l.MoveTo 1
+Debug.Print ActivePresentation.SlideMaster.CustomLayouts(1).Name; l.Index
+ActivePresentation.Slides.AddSlide 3, l
+Debug.Print ActivePresentation.Slides(3).CustomLayout.Name; ActivePresentation.Slides(3).Layout; ActivePresentation.Slides(3).Shapes(1).Left
+On Error Resume Next
+l.Delete
+Debug.Print Err.Number <> 0
+On Error GoTo 0
+Set d = ActivePresentation.Designs.Add(\"Other\")
+Debug.Print d.Name; d.SlideMaster.CustomLayouts.Count; ActivePresentation.Designs.Count
+ActivePresentation.Slides(3).Design = d
+Debug.Print ActivePresentation.Slides(3).Design.Name
+d.SlideMaster.Theme.ThemeColorScheme(msoThemeAccent1).RGB = vbRed
+Debug.Print ActivePresentation.SlideMaster.Theme.ThemeColorScheme(msoThemeAccent1).RGB = vbRed; d.SlideMaster.Theme.ThemeColorScheme(msoThemeAccent1).RGB = vbRed
+ActivePresentation.Slides(1).Design.Name = \"First\"
+Debug.Print ActivePresentation.SlideMaster.Name
+ActivePresentation.NotesMaster.HeadersFooters.Header.Text = \"Top\"
+ActivePresentation.HandoutMaster.HeadersFooters.SlideNumber.Visible = msoFalse",
+    );
+    assert_eq!(out, ["Second 1 ", "Second 2  100 ", "True", "Other 9  2 ", "Other", "FalseTrue", "First"]);
+    let p = &b.host.pres;
+    assert_eq!(p.notes_master.as_ref().unwrap().header, "Top");
+    assert!(!p.handout_master.as_ref().unwrap().number);
+}
+
+#[test]
+fn effects_and_clicks() {
+    let mut b = Bench::new();
+    let out = b.out(
+        "Dim s, a, c, e, q, t
+Set s = ActivePresentation.Slides.Add(1, ppLayoutBlank)
+Set a = s.Shapes.AddShape(msoShapeRectangle, 10, 10, 50, 50)
+Set c = s.Shapes.AddShape(msoShapeOval, 100, 10, 50, 50)
+Set e = s.TimeLine.MainSequence.AddEffect(a, msoAnimEffectWheel)
+e.EffectParameters.Amount = 4
+Set e = s.TimeLine.MainSequence.AddEffect(a, msoAnimEffectFly, , msoAnimTriggerAfterPrevious)
+e.EffectParameters.Direction = msoAnimDirectionLeft
+e.Exit = msoTrue
+e.Timing.RepeatCount = 3: e.Timing.AutoReverse = True: e.Timing.Accelerate = 0.25
+Set e = s.TimeLine.MainSequence.AddEffect(c, msoAnimEffectSpin, , , 1)
+e.EffectParameters.Amount = 180
+Debug.Print e.Index; s.TimeLine.MainSequence(2).EffectType; s.TimeLine.MainSequence(3).EffectType; s.TimeLine.MainSequence(3).EffectParameters.Direction
+Set q = s.TimeLine.InteractiveSequences.Add
+Set t = q.AddEffect(c, msoAnimEffectPathDown, trigger:=msoAnimTriggerOnShapeClick)
+t.Timing.TriggerShape = a
+q.AddEffect c, msoAnimEffectFade, trigger:=msoAnimTriggerWithPrevious
+Debug.Print q.Count; s.TimeLine.InteractiveSequences.Count; s.TimeLine.InteractiveSequences(1)(1).Timing.TriggerShape.Name = a.Name; s.TimeLine.MainSequence.Count
+Debug.Print t.EffectType = msoAnimEffectPathDown; t.Behaviors(1).MotionEffect.Path
+Set e = s.TimeLine.MainSequence.AddEffect(a, msoAnimEffectCustom)
+e.Behaviors(1).MotionEffect.Path = \"M 0 0 L 0.5 0.25\"
+a.ActionSettings(ppMouseOver).Action = ppActionNextSlide
+a.ActionSettings(ppMouseClick).Hyperlink.Address = \"https://example.com\"
+a.ActionSettings(ppMouseClick).Hyperlink.ScreenTip = \"Go\"
+Debug.Print a.ActionSettings(2).Action; a.ActionSettings(1).Action; a.ActionSettings(1).Hyperlink.ScreenTip
+s.SlideShowTransition.EntryEffect = ppEffectCoverRightDown
+Debug.Print s.SlideShowTransition.EntryEffect = ppEffectCoverRightDown
+Set e = s.TimeLine.MainSequence.ConvertToTextUnitEffect(s.TimeLine.MainSequence(2), msoAnimTextUnitEffectByWord)
+Debug.Print e.EffectInformation.TextUnitEffect",
+    );
+    assert_eq!(out, [" 1  21  2  4 ", " 2  1 True 3 ", "TrueM 0 0 L 0 0.2963", " 1  7 Go", "True", " 2"]);
+    let s = &b.host.pres.slides[0];
+    let (a, c) = (&s.elements[0], &s.elements[1]);
+    assert_eq!((a.anim[0].option.as_str(), a.anim[1].kind.as_str(), a.anim[1].dir.as_str(), a.anim[1].repeat, a.anim[1].reverse, a.anim[1].accel), ("4", "exit", "l", 3.0, true, 0.25));
+    assert_eq!((a.anim[2].kind.as_str(), a.anim[2].path.as_str()), ("path", "M 0 0 L 480 135"));
+    assert_eq!((c.anim[0].effect.as_str(), c.anim[0].amount), ("spin", 180.0));
+    assert!(c.anim[1].on_click == a.id && c.anim[2].on_click == a.id);
+    assert_eq!((a.hover.as_deref(), a.link.as_deref(), a.link_tip.as_str()), (Some("#next"), Some("https://example.com"), "Go"));
+    assert_eq!((s.transition.as_ref().unwrap().kind.as_str(), s.transition.as_ref().unwrap().dir.as_str()), ("cover", "dr"));
+}
+
+#[test]
+fn drawings_clips_and_diagrams() {
+    let mut b = Bench::new();
+    b.answers.push_back(json!({ "name": "song.mp3", "data": "SUQz" }));
+    b.answers.push_back(json!({ "src": "data:image/png;base64,AA==", "width": 10, "height": 10 }));
+    let out = b.out(
+        "Dim s, f, g, m, d, n
+Set s = ActivePresentation.Slides.Add(1, ppLayoutBlank)
+With s.Shapes.BuildFreeform(msoEditingCorner, 10, 10)
+  .AddNodes msoSegmentLine, msoEditingAuto, 110, 10
+  .AddNodes msoSegmentLine, msoEditingAuto, 110, 60
+  .AddNodes msoSegmentLine, msoEditingAuto, 10, 10
+  Set f = .ConvertToShape
+End With
+Debug.Print f.Type = msoFreeform; f.Width; f.Height; f.Nodes.Count; f.Nodes(3).Points(1, 2)
+f.Nodes.SetPosition 3, 210, 110
+Debug.Print f.Width; f.Height
+Set m = s.Shapes.AddMediaObject2(\"C:\\a\\song.mp3\", False, True, 5, 5)
+m.MediaFormat.Volume = 0.5
+m.AnimationSettings.PlaySettings.PlayOnEntry = True
+Debug.Print m.MediaType = ppMediaTypeSound; m.Width
+Set d = s.Shapes.AddSmartArt(Application.SmartArtLayouts(\"Basic Process\"), 0, 0, 400, 200)
+Do While d.SmartArt.AllNodes.Count > 1: d.SmartArt.AllNodes(1).Delete: Loop
+Set n = d.SmartArt.AllNodes(1)
+n.TextFrame2.TextRange.Text = \"One\"
+n.AddNode(msoSmartArtNodeAfter).TextFrame2.TextRange.Text = \"Two\"
+n.AddNode(msoSmartArtNodeBelow).TextFrame2.TextRange.Text = \"Under\"
+Debug.Print d.HasSmartArt; d.SmartArt.AllNodes.Count; d.SmartArt.Nodes.Count; d.SmartArt.AllNodes(2).Level; d.SmartArt.AllNodes(2).ParentNode.TextFrame2.TextRange.Text; d.SmartArt.Layout.Name
+f.Fill.UserPicture \"C:\\a\\wood.png\"
+Debug.Print f.Fill.Type = msoFillPicture
+f.Fill.ForeColor.RGB = vbRed: f.Fill.BackColor.RGB = vbBlue: f.Fill.TwoColorGradient msoGradientVertical, 1
+Debug.Print f.Fill.GradientStops.Count; f.Fill.ForeColor.RGB = vbRed; f.Fill.BackColor.RGB = vbBlue
+f.Fill.GradientStops.Insert vbGreen, 0.5
+Debug.Print f.Fill.GradientStops(2).Color.RGB = vbGreen
+f.Fill.Patterned msoPatternDarkHorizontal
+Debug.Print f.Fill.Pattern = msoPatternDarkHorizontal
+f.ThreeD.BevelTopType = msoBevelAngle: f.ThreeD.RotationX = 20
+f.Visible = msoFalse
+Debug.Print f.ThreeD.BevelTopType = msoBevelAngle; f.ThreeD.RotationX; f.Visible",
+    );
+    assert_eq!(out, ["True 100  50  4  60 ", " 200  100 ", "True 64 ", "-1  3  2  2 OneBasic Process", "True", " 2 TrueTrue", "True", "True", "True 20  0"]);
+    assert_eq!(b.asked[0]["kind"], "bytes");
+    assert_eq!(b.asked[1]["path"], "C:\\a\\wood.png");
+    let s = &b.host.pres.slides[0];
+    assert_eq!(s.elements[1].media.as_ref().map(|m| (m.kind.as_str(), m.volume, m.autoplay)), Some(("audio", 0.5, true)));
+    assert!(!s.elements[2].children.is_empty());
+    assert!(s.elements[0].invisible && matches!(&s.elements[0].fill, Some(Fill::Pattern { pattern, .. }) if pattern == "dkHorz"));
+}
+
+#[test]
+fn files_properties_and_shows() {
+    let mut b = Bench::new();
+    let other = slidecore::layouts::from_outline("One\n\tA\nTwo\n\tB\nThree\n\tC", "en", None);
+    let bytes = slidecore::export(&other, "pptx").unwrap();
+    let data = slidecore::util::b64_encode(&bytes);
+    b.answers.extend([json!({ "name": "o.pptx", "data": data }), json!(true), json!(true), json!(true), json!(true), json!({ "name": "o.pptx", "data": data })]);
+    let out = b.out(
+        "Dim s
+ActivePresentation.Slides.Add 1, ppLayoutTitle
+Debug.Print ActivePresentation.Slides.InsertFromFile(\"C:\\a\\o.pptx\", 1, 2, 3)
+Debug.Print ActivePresentation.Slides.Count; ActivePresentation.Slides(2).Shapes(1).TextFrame.TextRange.Text
+Set s = ActivePresentation.Slides(2)
+s.Export \"C:\\a\\s.png\", \"PNG\", 640, 360
+ActivePresentation.Export \"C:\\a\\all\", \"JPG\"
+s.Shapes(1).Export \"C:\\a\\shape.png\", ppShapeFormatPNG
+ActivePresentation.CreateVideo \"C:\\a\\film.mp4\", , 2, 1080, 30
+ActivePresentation.ApplyTemplate \"C:\\a\\o.pptx\"
+ActivePresentation.CustomDocumentProperties.Add \"Client\", False, msoPropertyTypeString, \"Ann\"
+ActivePresentation.CustomDocumentProperties.Add \"Count\", False, msoPropertyTypeNumber, 12
+Debug.Print ActivePresentation.CustomDocumentProperties(\"client\").Value; ActivePresentation.CustomDocumentProperties(\"Count\").Value + 1
+s.Tags.Add \"Kind\", \"x\": ActivePresentation.Tags.Add \"A\", \"1\": s.Shapes(1).Tags.Add \"B\", \"2\"
+Debug.Print s.Tags(\"KIND\"); ActivePresentation.Tags.Name(1); s.Shapes(1).Tags.Value(1)
+With ActivePresentation.SlideShowSettings
+  .StartingSlide = 2: .EndingSlide = 3: .ShowType = ppShowTypeKiosk
+  .NamedSlideShows.Add \"Short\", Array(s.SlideID)
+  Debug.Print .RangeType; .NamedSlideShows(\"short\").Count
+End With
+ActivePresentation.Fonts.Replace ActivePresentation.Fonts(1).Name, \"Verdana\"
+Debug.Print ActivePresentation.Fonts(1).Name
+s.NotesPage.Shapes.Placeholders(2).TextFrame.TextRange.Text = \"Say it\"
+s.NotesPage.Shapes.Placeholders(2).TextFrame.TextRange.Words(1).Font.Bold = True
+s.Shapes(2).TextFrame2.Column.Number = 2
+s.Shapes(2).TextFrame.Ruler.TabStops.Add ppTabStopRight, 100
+Debug.Print s.Shapes(2).TextFrame2.Column.Number; s.Shapes(2).TextFrame.Ruler.TabStops(1).Position",
+    );
+    assert_eq!(out, [" 2 ", " 3 Two", "Ann 13 ", "xA2", " 2  1 ", "Verdana", " 2  100"]);
+    let kinds: Vec<&str> = b.asked.iter().map(|a| a["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["bytes", "exportSlides", "exportSlides", "exportSlides", "video", "bytes"]);
+    let p = &b.host.pres;
+    assert_eq!((p.slides[1].tags[0][1].as_str(), p.tags[0][0].as_str()), ("x", "A"));
+    assert_eq!(p.show.as_ref().map(|s| (s.from, s.to, s.kind.as_str())), Some((2, 3, "kiosk")));
+    assert!(p.slides[1].notes == "Say it" && p.slides[1].notes_body.is_some());
+}

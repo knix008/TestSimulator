@@ -264,7 +264,7 @@ export function reviewPart(app, { ed, has, C, panelState, docName, parsePages, p
   async function redactSearch() {
     const e = ed();
     const v = await formDialog({ title: t('pdf.redactSearch'), icon: 'pdfRedactSearch', width: 520, note: t('pdf.redactSearch.note'), fields: [
-      { id: 'what', label: t('pdf.redactSearch.what'), icon: 'search', type: 'select', value: 'words', options: [['words', t('pdf.redactSearch.words')], ...Object.keys(PATTERNS).map((k) => [k, t(`pdf.redactSearch.${k}`)])] },
+      { id: 'what', label: t('pdf.redactSearch.what'), icon: 'search', type: 'select', value: 'words', options: [['words', t('pdf.redactSearch.words')], ['regex', t('find.regex')], ...Object.keys(PATTERNS).map((k) => [k, t(`pdf.redactSearch.${k}`)])] },
       { id: 'words', label: t('pdf.redactSearch.list'), icon: 'textTool', type: 'textarea', rows: 4, value: '', placeholder: t('pdf.redactSearch.hint'), autofocus: true },
       { id: 'matchCase', label: t('find.matchCase'), icon: 'caseChange', type: 'checkbox', value: false },
       { id: 'wholeWord', label: t('find.wholeWord'), icon: 'textTool', type: 'checkbox', value: false },
@@ -273,12 +273,15 @@ export function reviewPart(app, { ed, has, C, panelState, docName, parsePages, p
     ] });
     if (!v) return;
     let words = v.words.split('\n').map((w) => w.trim()).filter(Boolean);
-    if (v.what !== 'words') words = [...new Set((await pagesText(e)).flatMap((p) => p.match(PATTERNS[v.what]) ?? []).map((w) => w.trim()).filter((w) => w.length > 4))];
+    const regex = v.what === 'regex';
+    if (PATTERNS[v.what]) words = [...new Set((await pagesText(e)).flatMap((p) => p.match(PATTERNS[v.what]) ?? []).map((w) => w.trim()).filter((w) => w.length > 4))];
     const pages = v.pages ? new Set(parsePages(v.pages, e.pageCount)) : null;
     const ops = [];
     const seen = new Set();
     for (const word of words) {
-      for (const f of await app.core('pdf.search', { id: e.doc.id, query: word, matchCase: v.matchCase, wholeWord: v.what === 'words' && v.wholeWord })) {
+      const found = await app.core('pdf.search', { id: e.doc.id, query: word, matchCase: v.matchCase, wholeWord: !PATTERNS[v.what] && v.wholeWord, regex }).catch(() => null);
+      if (!found) { app.notify('warning', t('pdf.badPattern')); return; }
+      for (const f of found) {
         if (pages && !pages.has(f.page)) continue;
         for (const r of f.rects) {
           const key = `${f.page}:${r.map((x) => Math.round(x)).join(',')}`;

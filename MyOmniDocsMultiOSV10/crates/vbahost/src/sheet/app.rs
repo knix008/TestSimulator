@@ -379,6 +379,10 @@ impl SheetHost {
                 "activesheet" => give(Node::Sheet(self.active_uid())),
                 "activechart" => done(self.active_chart_node()),
                 "pivotcaches" => give(Node::PivotCaches),
+                "iconsets" => match a.get(0, "index") {
+                    Some(_) => self.part_call(&Node::IconSets, "item", a),
+                    None => give(Node::IconSets),
+                },
                 "names" => {
                     if a.is_empty() {
                         give(Node::Names)
@@ -392,7 +396,7 @@ impl SheetHost {
                 "saved" => boolean(self.saved),
                 "hasvbproject" => boolean(true),
                 "readonly" | "readonlyrecommended" | "haspassword" | "multiuserediting" | "final" | "isaddin" | "date1904" => boolean(false),
-                "fileformat" => long(52),
+                "fileformat" => long(formats::number('s', &self.book_name)),
                 "title" => text(&self.wb.doc.props.title.clone()),
                 "author" => text(&self.wb.doc.props.author.clone()),
                 "builtindocumentproperties" => {
@@ -407,8 +411,13 @@ impl SheetHost {
                     self.ask(json!({ "kind": "saveBook" }), Pending::Nothing)
                 }
                 "saveas" | "savecopyas" => {
+                    let ext = formats::ending('s', if name == "saveas" { a.int(1, "fileformat")? } else { None });
+                    let file = a.text(0, "filename")?;
+                    if ext == Some("pdf") {
+                        return self.ask(json!({ "kind": "pdf", "name": file }), Pending::Nothing);
+                    }
                     self.saved = true;
-                    self.ask(json!({ "kind": "saveBook", "as": true, "copy": name == "savecopyas", "name": a.text(0, "filename")? }), Pending::Nothing)
+                    self.ask(json!({ "kind": "saveBook", "as": true, "copy": name == "savecopyas", "name": file, "ext": ext }), Pending::Nothing)
                 }
                 "exportasfixedformat" => self.ask(json!({ "kind": "pdf", "name": a.text(1, "filename")? }), Pending::Nothing),
                 "printout" | "printpreview" => self.ask(json!({ "kind": "print" }), Pending::Nothing),

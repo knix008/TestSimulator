@@ -10,6 +10,7 @@ pub mod codes;
 pub mod commentx;
 pub mod compare;
 pub mod crypt;
+pub mod crypt_odf;
 pub mod drawx;
 pub mod officeart;
 pub mod editor;
@@ -18,11 +19,13 @@ pub mod effects;
 pub mod export;
 pub mod fmtx;
 pub mod graphics;
+pub mod hwpbands;
 pub mod hwpeq;
 pub mod hwpfields;
 pub mod hwplook;
 pub mod hwpsigns;
 pub mod linefit;
+pub mod odfstyles;
 pub mod hwpmarks;
 pub mod import;
 pub mod inspect;
@@ -32,6 +35,7 @@ pub mod math;
 pub mod merge;
 pub mod odocx;
 pub mod picconv;
+pub mod objkeep;
 pub mod objx;
 pub mod odfx;
 mod docsprm;
@@ -45,6 +49,7 @@ pub mod tablecalc;
 pub mod tablefx;
 pub mod tablestyle;
 pub mod templates;
+pub mod textflow;
 pub mod util;
 pub mod wordml;
 
@@ -206,11 +211,12 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Document> {
 /// Reads a file, opening a password-protected one with `password` (crypt::NEED_PASSWORD without one,
 /// crypt::WRONG_PASSWORD when it does not fit).
 pub fn import_with_password(name: &str, bytes: &[u8], password: &str) -> util::Result<Document> {
-    if crypt::is_encrypted(bytes) {
+    let odf = crypt_odf::is_locked_odf(bytes);
+    if odf || crypt::is_encrypted(bytes) {
         if password.is_empty() {
             return Err(crypt::NEED_PASSWORD.into());
         }
-        let plain = crypt::decrypt(bytes, password)?;
+        let plain = if odf { crypt_odf::open_odf(bytes, password)?.unwrap_or_default() } else { crypt::decrypt(bytes, password)? };
         let mut doc = import_with_password(name, &plain, "")?;
         // Saved again with the same password unless it is changed.
         doc.password = password.to_string();
@@ -262,12 +268,18 @@ pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     if !doc.password.is_empty() && matches!(format, "docx" | "dotx" | "odocx" | "mdoc") {
         return crypt::encrypt(&bytes, &doc.password);
     }
+    if !doc.password.is_empty() && matches!(format, "odt" | "odm") {
+        return Ok(crypt_odf::lock_odf(&bytes, &doc.password)?);
+    }
     Ok(bytes)
 }
 
 fn export_plain(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     let numbered = export::number_captions(doc);
     let doc = numbered.as_ref();
+    // Headers that begin within a section: sections, for the formats that have them so.
+    let parted = if matches!(format, "docx" | "dotx" | "odt" | "odm" | "rtf" | "doc" | "dot") { hwpbands::by_sections(doc) } else { None };
+    let doc = parted.as_ref().unwrap_or(doc);
     // Manuscript paper, for the formats of other programs: its boxes as a drawing behind the text.
     let lines = if matches!(format, "docx" | "dotx" | "odt" | "odm" | "rtf" | "doc" | "dot") { linefit::word_lines(doc) } else { None };
     let doc = lines.as_ref().unwrap_or(doc);
@@ -283,7 +295,7 @@ fn export_plain(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     let doc = looks.as_ref();
     match format {
         "odocx" | "mdoc" => return odocx::write(doc),
-        "odt" | "odm" => return export::odt::write(ownstyles::flattened(doc).as_ref().unwrap_or(doc), format == "odm"),
+        "odt" | "odm" => return export::odt::write(doc, format == "odm"),
         "docx" | "dotx" if master::is_master(doc) => return export::docx::write(&master::links_only(doc), format == "dotx"),
         _ => {}
     }
@@ -297,6 +309,8 @@ fn export_plain(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
         _ => ownstyles::flattened(doc),
     };
     let doc = styled.as_ref().unwrap_or(doc);
+    let changed = if matches!(format, "rtf" | "doc" | "dot") { ownstyles::built_in_flattened(doc, format != "rtf") } else { None };
+    let doc = changed.as_ref().unwrap_or(doc);
     let plain = if matches!(format, "rtf" | "md" | "markdown" | "txt" | "text" | "doc" | "dot" | "csv") { effects::in_plain_text(doc) } else { None };
     let doc = plain.as_ref().unwrap_or(doc);
     let numbered = if matches!(format, "rtf" | "md" | "markdown" | "txt" | "text" | "doc" | "dot") { pagex::numbers_as_text(doc) } else { None };

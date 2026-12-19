@@ -9,6 +9,10 @@ import { showMenu } from '../ui/menu.js';
 const hexOf = (css) => { const m = /rgba?\((\d+), (\d+), (\d+)/.exec(css); return m ? `#${[1, 2, 3].map((i) => Number(m[i]).toString(16).padStart(2, '0')).join('')}` : '#000000'; };
 const light = (hex) => { const n = parseInt(hex.slice(1), 16); return (((n >> 16) & 255) * 3 + ((n >> 8) & 255) * 6 + (n & 255)) / 10 > 200; };
 
+// Whether what stands below goes along when a paragraph gets taller or shorter; kept for the next time.
+const FLOW = 'omnidocs-pdf-flow';
+const flowing = () => { try { return localStorage.getItem(FLOW) === '1'; } catch { return false; } };
+
 export function textPart(app, { ed, C, has, docName }) {
   let open = null; // the text box being typed in
 
@@ -20,9 +24,9 @@ export function textPart(app, { ed, C, has, docName }) {
       let under = false;
       for (let n = at; n && n !== box.parentNode; n = n.parentElement) if (/underline/.test(getComputedStyle(n).textDecorationLine)) under = true;
       const family = c.fontFamily.split(',')[0].replace(/^["']|["']$/g, '');
-      const look = { font: fonts.get(family) ?? family, size: Math.round((parseFloat(c.fontSize) / scale) * 2) / 2, bold: Number(c.fontWeight) >= 600, italic: c.fontStyle !== 'normal', underline: under, color: hexOf(c.color) };
+      const look = { font: fonts.get(family) ?? family, size: Math.round((parseFloat(c.fontSize) / scale) * 2) / 2, bold: Number(c.fontWeight) >= 600, italic: c.fontStyle !== 'normal', underline: under, color: hexOf(c.color), spacing: Math.round(((parseFloat(c.letterSpacing) || 0) / scale) * 100) / 100 };
       const last = runs[runs.length - 1];
-      if (last && ['font', 'size', 'bold', 'italic', 'underline', 'color'].every((k) => last[k] === look[k])) last.text += text; else runs.push({ text, ...look });
+      if (last && ['font', 'size', 'bold', 'italic', 'underline', 'color', 'spacing'].every((k) => last[k] === look[k])) last.text += text; else runs.push({ text, ...look });
     };
     const walk = (node) => {
       for (const n of node.childNodes) {
@@ -43,17 +47,20 @@ export function textPart(app, { ed, C, has, docName }) {
     if (!layer) return;
     const s = e.scale;
     const fonts = new Map();
-    const css = (r) => { const family = (r.font || 'sans-serif').replace(/["'\\;{}<>]/g, ''); fonts.set(family, r.font ?? ''); return `font-family:${family === 'sans-serif' ? family : `'${family}', sans-serif`};font-size:${r.size * s}px;${r.bold ? 'font-weight:700;' : ''}${r.italic ? 'font-style:italic;' : ''}${r.underline ? 'text-decoration:underline;' : ''}color:${/^#[0-9a-f]{6}$/i.test(r.color ?? '') ? r.color : '#000000'}`; };
+    const css = (r) => { const family = (r.font || 'sans-serif').replace(/["'\\;{}<>]/g, ''); fonts.set(family, r.font ?? ''); return `font-family:${family === 'sans-serif' ? family : `'${family}', sans-serif`};font-size:${r.size * s}px;${r.bold ? 'font-weight:700;' : ''}${r.italic ? 'font-style:italic;' : ''}${r.underline ? 'text-decoration:underline;' : ''}letter-spacing:${(Number(r.spacing) || 0) * s}px;color:${/^#[0-9a-f]{6}$/i.test(r.color ?? '') ? r.color : '#000000'}`; };
     const base = para.runs[0] ?? { font: '', size: 12, color: '#000000' };
     const wrap = document.createElement('div');
     wrap.className = 'pdf-text-box';
     wrap.style.cssText = `left:${para.rect[0] * s - 3}px;top:${para.rect[1] * s - 3}px;`;
     const sizes = [6, 7, 8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 36, 48, 60, 72];
     const tool = (act, glyph, label) => `<button type="button" class="icon-button" data-text="${act}" title="${escapeHtml(t(label))}" aria-label="${escapeHtml(t(label))}">${icon(glyph)}</button>`;
-    wrap.innerHTML = `<div class="pdf-text-bar"><select data-text-font title="${escapeHtml(t('pdf.text.font'))}" aria-label="${escapeHtml(t('pdf.text.font'))}"></select><input type="number" data-text-size min="1" max="400" step="0.5" list="pdf-text-sizes" title="${escapeHtml(t('sheet.fmt.size'))}" aria-label="${escapeHtml(t('sheet.fmt.size'))}"/><datalist id="pdf-text-sizes">${sizes.map((n) => `<option value="${n}"></option>`).join('')}</datalist><input type="color" data-text-color title="${escapeHtml(t('slide.color'))}" aria-label="${escapeHtml(t('slide.color'))}"/>${tool('bold', 'bold', 'cmd.bold')}${tool('italic', 'italic', 'cmd.italic')}${tool('underline', 'underline', 'cmd.underline')}<span class="tool-sep" aria-hidden="true"></span>${[['left', 'alignLeft'], ['center', 'alignCenter'], ['right', 'alignRight'], ['justify', 'alignJustify']].map(([k, g]) => tool(`align-${k}`, g, `cmd.${g}`)).join('')}<span class="tool-sep" aria-hidden="true"></span>${tool('ok', 'check', 'action.ok')}${tool('cancel', 'close', 'action.cancel')}</div><div class="pdf-text-body" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="${escapeHtml(t('pdf.tool.editText'))}"></div>`;
+    wrap.innerHTML = `<div class="pdf-text-bar"><select data-text-font title="${escapeHtml(t('pdf.text.font'))}" aria-label="${escapeHtml(t('pdf.text.font'))}"></select><input type="number" data-text-size min="1" max="400" step="0.5" list="pdf-text-sizes" title="${escapeHtml(t('sheet.fmt.size'))}" aria-label="${escapeHtml(t('sheet.fmt.size'))}"/><datalist id="pdf-text-sizes">${sizes.map((n) => `<option value="${n}"></option>`).join('')}</datalist><input type="color" data-text-color title="${escapeHtml(t('slide.color'))}" aria-label="${escapeHtml(t('slide.color'))}"/>${tool('bold', 'bold', 'cmd.bold')}${tool('italic', 'italic', 'cmd.italic')}${tool('underline', 'underline', 'cmd.underline')}<span class="tool-sep" aria-hidden="true"></span>${[['left', 'alignLeft'], ['center', 'alignCenter'], ['right', 'alignRight'], ['justify', 'alignJustify']].map(([k, g]) => tool(`align-${k}`, g, `cmd.${g}`)).join('')}<select data-text-lead title="${escapeHtml(t('cmd.lineSpacing'))}" aria-label="${escapeHtml(t('cmd.lineSpacing'))}"><option value="">↕ –</option>${[1, 1.15, 1.3, 1.5, 1.75, 2, 2.5, 3].map((n) => `<option value="${n}">↕ ${n}</option>`).join('')}</select><label class="pdf-text-gap" title="${escapeHtml(t('slide.letterSpacing'))}">${icon('pdfLetterGap')}<input type="number" data-text-gap min="-20" max="100" step="0.1" aria-label="${escapeHtml(t('slide.letterSpacing'))}"/></label>${fresh || para.cell ? '' : tool('flow', 'pdfFlowBelow', 'pdf.text.flow')}<span class="tool-sep" aria-hidden="true"></span>${tool('ok', 'check', 'action.ok')}${tool('cancel', 'close', 'action.cancel')}</div><div class="pdf-text-body" contenteditable="true" spellcheck="false" role="textbox" aria-multiline="true" aria-label="${escapeHtml(t('pdf.tool.editText'))}"></div>`;
     const body = wrap.querySelector('.pdf-text-body');
     const bar = wrap.querySelector('.pdf-text-bar');
     let align = para.align || 'left';
+    let lead = 0; // chosen line spacing (times the largest letters), 0: as it was
+    let flow = !fresh && !para.cell && flowing();
+    const largest = () => Math.max(0, ...runsOf(body, s, fonts).map((r) => r.size)) || base.size;
     const width = Math.max(para.rect[2], base.size * 2);
     // One line (a heading) grows with what is typed, up to the margin of the page; more lines keep their width.
     const room = e.doc.pages[page].width - para.rect[0] - Math.min(para.rect[0], 72);
@@ -75,6 +82,10 @@ export function textPart(app, { ed, C, has, docName }) {
       if (document.activeElement !== wrap.querySelector('[data-text-size]')) wrap.querySelector('[data-text-size]').value = String(Math.round((parseFloat(c.fontSize) / s) * 2) / 2);
       wrap.querySelector('[data-text-color]').value = hexOf(c.color);
       for (const [k, on] of [['bold', Number(c.fontWeight) >= 600], ['italic', c.fontStyle !== 'normal'], ['underline', /underline/.test(c.textDecorationLine)], [`align-${align}`, true]]) wrap.querySelector(`[data-text="${k}"]`)?.classList.toggle('active', on);
+      const gap = wrap.querySelector('[data-text-gap]');
+      if (document.activeElement !== gap) gap.value = String(Math.round(((parseFloat(c.letterSpacing) || 0) / s) * 100) / 100);
+      const below = wrap.querySelector('[data-text="flow"]');
+      below?.classList.toggle('active', flow); below?.setAttribute('aria-pressed', String(flow));
       for (const k of ['left', 'center', 'right', 'justify']) wrap.querySelector(`[data-text="align-${k}"]`).classList.toggle('active', align === k);
     };
     let kept = null; // the selection, while the size or colour field has the focus
@@ -93,7 +104,25 @@ export function textPart(app, { ed, C, has, docName }) {
       document.execCommand('styleWithCSS', false, false);
       document.execCommand('fontSize', false, '7');
       for (const f of body.querySelectorAll('font[size="7"]')) { f.removeAttribute('size'); f.style.fontSize = `${size * s}px`; for (const inner of f.querySelectorAll('[style*="font-size"]')) inner.style.fontSize = ''; }
-      if (body.textContent.trim() === getSelection().toString().trim()) body.style.lineHeight = `${size * 1.3 * s}px`;
+      if (body.textContent.trim() === getSelection().toString().trim()) body.style.lineHeight = `${size * (lead || 1.3) * s}px`;
+      keep(); state();
+    };
+    /** Space between the letters of the selection, in points. */
+    const spread = (gap) => {
+      if (!Number.isFinite(gap)) return;
+      back();
+      const range = getSelection().getRangeAt(0);
+      const span = document.createElement('span');
+      span.style.letterSpacing = `${Math.min(100, Math.max(-20, gap)) * s}px`;
+      // The spans the text had stay inside, so that a part keeps its other looks.
+      const from = range.startContainer.nodeType === 3 ? range.startContainer.parentElement : null;
+      const looks = from && from !== body && range.startContainer === range.endContainer ? from.style.cssText : '';
+      span.append(range.extractContents());
+      for (const inner of span.querySelectorAll('[style*="letter-spacing"]')) inner.style.letterSpacing = '';
+      if (looks) { const g = span.style.letterSpacing; span.style.cssText = looks; span.style.letterSpacing = g; }
+      range.insertNode(span);
+      range.selectNodeContents(span);
+      const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
       keep(); state();
     };
     let done = false;
@@ -109,11 +138,14 @@ export function textPart(app, { ed, C, has, docName }) {
       const wider = !grown && Math.abs(w - width) > 2;
       wrap.remove();
       e.focus();
-      if (!save || (now === before && align === (para.align || 'left') && !wider)) return;
+      if (!save || (now === before && align === (para.align || 'left') && !wider && !lead)) return;
       if (fresh && !runs.some((r) => r.text.trim())) return;
       const big = Math.max(0, ...runs.map((r) => r.size));
       const same = Math.abs(big - Math.max(0, ...para.runs.map((r) => r.size))) < 0.3;
-      await e.edit(fresh ? 'addText' : 'editText', [{ op: 'setText', page, rect: [para.rect[0], para.rect[1], grown ? Math.min(Math.max(w * 1.05 + 4, width), room) : Math.max(w, 10)], runs, align, indent: align === 'center' ? 0 : para.indent ?? 0, ...(same && para.baseline ? { baseline: para.baseline } : {}), ...(same && para.pitch && !fresh ? { pitch: para.pitch } : {}), ...(fresh ? {} : { erase: para.lines }) }]);
+      const last = (para.baseline ?? 0) + (para.pitch ?? 0) * ((para.lines ?? []).length - 1);
+      const done = await e.edit(fresh ? 'addText' : 'editText', [{ op: 'setText', page, rect: [para.rect[0], para.rect[1], grown ? Math.min(Math.max(w * 1.05 + 4, width), room) : Math.max(w, 10)], runs, align, indent: align === 'center' ? 0 : para.indent ?? 0, ...(same && para.baseline ? { baseline: para.baseline } : {}), ...(lead ? { pitch: lead * big } : same && para.pitch && !fresh ? { pitch: para.pitch } : {}), ...(fresh ? {} : { erase: para.lines }), ...(flow && para.baseline ? { flow: { last, col: para.col } } : {}) }]);
+      const over = done && e.doc.notes?.find((x) => x.op === 'flow')?.over;
+      if (over > 1) app.notify('warning', t('pdf.text.flow.over', { n: Math.ceil(over) }));
     };
     const outside = (event) => { if (!wrap.contains(event.target) && !event.target.closest?.('.popup-menu, .dialog-overlay')) finish(true); };
     const changed = () => { if (document.activeElement === body) { keep(); state(); } };
@@ -125,11 +157,14 @@ export function textPart(app, { ed, C, has, docName }) {
       const act = event.target.closest('[data-text]')?.dataset.text;
       if (!act) return;
       if (act === 'ok' || act === 'cancel') { finish(act === 'ok'); return; }
+      if (act === 'flow') { flow = !flow; try { localStorage.setItem(FLOW, flow ? '1' : '0'); } catch { /* for this time only */ } state(); return; }
       if (act.startsWith('align-')) { align = act.slice(6); body.style.textAlign = align; if (align === 'center') body.style.textIndent = '0'; state(); return; }
       style(act);
     });
     fontBox.addEventListener('change', () => { if (fontBox.value) { fonts.set(fontBox.value, fontBox.value); style('fontName', `"${fontBox.value.replace(/["\\]/g, '')}"`); } });
     wrap.querySelector('[data-text-size]').addEventListener('change', (event) => resize(Number(event.target.value)));
+    wrap.querySelector('[data-text-gap]').addEventListener('change', (event) => { if (event.target.value !== '') spread(Number(event.target.value)); });
+    wrap.querySelector('[data-text-lead]').addEventListener('change', (event) => { lead = Number(event.target.value); body.style.lineHeight = `${(lead ? lead * largest() : para.pitch || base.size * 1.3) * s}px`; back(); });
     wrap.querySelector('[data-text-color]').addEventListener('change', (event) => style('foreColor', event.target.value));
     wrap.addEventListener('keydown', (event) => {
       event.stopPropagation();
@@ -181,20 +216,23 @@ export function textPart(app, { ed, C, has, docName }) {
 
   const tableText = (tb) => {
     const grid = Array.from({ length: tb.rows }, () => Array(tb.widths.length).fill(''));
-    for (const c of tb.cells) if (grid[c.r]) grid[c.r][c.c] = c.paras.map((p) => p.runs.map((r) => r.text).join('')).join(' ').trim();
+    for (const c of tb.cells) if (grid[c.r]) grid[c.r][c.c] = [...c.paras.map((p) => p.runs.map((r) => r.text).join('')), ...(c.tables ?? []).map(tableText)].join(' ').trim();
     return grid.map((r) => r.map((x) => x.replace(/[\t\n]+/g, ' ')).join('\t')).join('\n');
   };
   const tableHtml = (tb) => {
     const rows = Array.from({ length: tb.rows }, () => []);
     for (const c of tb.cells) {
-      const inner = c.paras.map((p) => p.runs.map((r) => { let x = escapeHtml(r.text).replace(/\n/g, '<br>'); if (r.bold) x = `<b>${x}</b>`; if (r.italic) x = `<i>${x}</i>`; return r.color && r.color !== '#000000' ? `<span style="color:${escapeHtml(r.color)}">${x}</span>` : x; }).join('')).join('<br>');
+      const parts = c.paras.map((p) => p.runs.map((r) => { let x = escapeHtml(r.text).replace(/\n/g, '<br>'); if (r.bold) x = `<b>${x}</b>`; if (r.italic) x = `<i>${x}</i>`; return r.color && r.color !== '#000000' ? `<span style="color:${escapeHtml(r.color)}">${x}</span>` : x; }).join(''));
+      // Tables inside the cell stand where they stand on the page.
+      for (const q of [...(c.tables ?? [])].reverse()) parts.splice(q.above ?? parts.length, 0, tableHtml(q));
+      const inner = parts.map((x, i) => (i && !x.startsWith('<table') && !parts[i - 1].startsWith('<table') ? `<br>${x}` : x)).join('');
       rows[c.r]?.push(`<td${c.w > 1 ? ` colspan="${c.w}"` : ''}${c.h > 1 ? ` rowspan="${c.h}"` : ''} style="border:1px solid #808080;padding:2px 4px;${c.fill ? `background:${escapeHtml(c.fill)};` : ''}text-align:${escapeHtml(c.paras[0]?.align ?? 'left')}">${inner}</td>`);
     }
     return `<table style="border-collapse:collapse">${rows.map((r) => `<tr>${r.join('')}</tr>`).join('')}</table>`;
   };
   /** The tables of a page, or the one at a point. */
   async function tablesOf(e, page, at = null) {
-    const [p] = await app.core('pdf.pieces', { id: e.doc.id, pages: [page], pictures: false });
+    const [p] = await app.core('pdf.pieces', { id: e.doc.id, pages: [page], pictures: false, nested: true });
     const list = (p?.blocks ?? []).filter((b) => b.type === 'table');
     return at ? list.filter((b) => at.x >= b.rect[0] - 2 && at.x <= b.rect[0] + b.rect[2] + 2 && at.y >= b.rect[1] - 2 && at.y <= b.rect[1] + b.rect[3] + 2) : list;
   }

@@ -33,6 +33,13 @@ body.splitting iframe { pointer-events: none; }
 .popup-menu .menu-tools > .menu-tool { position: relative; display: grid; grid-template-columns: 1fr; place-items: center; box-sizing: border-box; width: 30px; min-width: 0; height: 30px; padding: 0; gap: 0; }
 .menu-tool .icon { width: 18px; height: 18px; }
 .menu-tool .menu-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* A new group in the same row: a line in the gap before it (the columns stay where they are). */
+.menu-tools > .menu-tool.first::before { content: ''; position: absolute; left: -1.5px; top: 6px; bottom: 6px; width: 1px; background: var(--border); }
+/* A button with a menu of its own: a small corner. */
+.menu-tools > .menu-tool.has-sub::after { content: ''; position: absolute; right: 2px; bottom: 2px; border: 2.5px solid transparent; border-right-color: var(--muted); border-bottom-color: var(--muted); }
+.menu-tools + .menu-tools { padding-top: 0; }
+.menu-caption { display: flex; justify-content: space-between; align-items: center; gap: 12px; box-sizing: border-box; height: 24px; margin: 2px 2px 0; padding: 0 6px; border-top: 1px solid var(--border); color: var(--muted); font-size: 0.88em; white-space: nowrap; contain: inline-size; }
+.menu-caption > span:first-child { overflow: hidden; text-overflow: ellipsis; }
 /* (The icons keep their colours: a filled button would hide those of its own hue.) */
 .menu-tools > .menu-tool:hover:not(:disabled), .menu-tools > .menu-tool:focus-visible { background: var(--hover); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
 .menu-tool[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }

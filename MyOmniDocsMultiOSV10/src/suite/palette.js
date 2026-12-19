@@ -9,7 +9,7 @@ import { icon } from '../icons.js';
 import { baseName } from '../platform/native.js';
 import { fileIcon } from '../ui/startpage.js';
 import { SETTINGS_TABS, settingRows } from '../ui/appdialogs.js';
-import { LIGHT_THEMES, DARK_THEMES, themeName } from '../themes.js';
+import { CONTRAST_THEMES, LIGHT_THEMES, DARK_THEMES, themeName } from '../themes.js';
 import { closeMenu } from '../ui/menu.js';
 
 let box = null;
@@ -45,7 +45,7 @@ export function entries() {
   for (const [tab, glyph] of SETTINGS_TABS) out.push({ kind: 'setting', id: `settings:${tab}`, label: `${t('action.settings')}: ${t(`settings.tab.${tab}`)}`, words: `${ko[`settings.tab.${tab}`]} ${en[`settings.tab.${tab}`]} 설정 settings`, icon: glyph, enabled: true, run: () => H.openSettings(tab) });
   const glyphs = new Map(SETTINGS_TABS);
   for (const { tab, label } of settingRows(H.settings())) out.push({ kind: 'setting', id: `setting:${tab}:${label}`, label: `${t(`settings.tab.${tab}`)}: ${label}`, words: bothWords(label), icon: glyphs.get(tab), enabled: true, run: () => H.openSettings(tab) });
-  for (const theme of [{ id: 'system', name: { ko: themeName('system', 'ko'), en: themeName('system', 'en') } }, ...DARK_THEMES, ...LIGHT_THEMES]) {
+  for (const theme of [{ id: 'system', name: { ko: themeName('system', 'ko'), en: themeName('system', 'en') } }, ...CONTRAST_THEMES, ...DARK_THEMES, ...LIGHT_THEMES]) {
     const side = DARK_THEMES.includes(theme) ? '다크 어두운 dark' : LIGHT_THEMES.includes(theme) ? '라이트 밝은 light' : '';
     out.push({ kind: 'setting', id: `theme:${theme.id}`, label: `${t('settings.theme')}: ${theme.name[getLanguage()] ?? theme.name.en}`, words: `${theme.name.ko} ${theme.name.en} ${side} 테마 theme`, icon: 'palette', enabled: true, run: () => H.updateSettings({ theme: theme.id }) });
   }

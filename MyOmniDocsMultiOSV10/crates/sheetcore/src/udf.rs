@@ -3,7 +3,7 @@
 
 use crate::eval::{Ctx, V};
 use crate::formula::Expr;
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::sync::OnceLock;
 
 /// What the macro host gives.
@@ -19,6 +19,8 @@ static HOOK: OnceLock<Hook> = OnceLock::new();
 thread_local! {
     /// The workbook being calculated on this thread.
     static BOOK: Cell<u32> = const { Cell::new(0) };
+    /// Its folder (with the closing separator) and file name; None until it is saved.
+    static FILE: RefCell<Option<(String, String)>> = const { RefCell::new(None) };
 }
 
 pub fn install(hook: Hook) {
@@ -26,15 +28,21 @@ pub fn install(hook: Hook) {
 }
 
 /// Remembers the workbook being calculated until it is dropped.
-pub struct Scope(u32);
+pub struct Scope(u32, Option<(String, String)>);
 
-pub fn enter(book: u32) -> Scope {
-    Scope(BOOK.replace(book))
+pub fn enter(book: u32, file: &Option<(String, String)>) -> Scope {
+    Scope(BOOK.replace(book), FILE.replace(file.clone()))
+}
+
+/// The file of the workbook being calculated.
+pub fn file() -> Option<(String, String)> {
+    FILE.with_borrow(Clone::clone)
 }
 
 impl Drop for Scope {
     fn drop(&mut self) {
         BOOK.set(self.0);
+        FILE.set(self.1.take());
     }
 }
 

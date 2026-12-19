@@ -239,3 +239,23 @@ fn a_file_without_structure_is_put_together() {
     assert_eq!(d["pages"].as_array().unwrap().len(), 2);
     assert!(!text(id, 0).trim().is_empty());
 }
+
+/// A form with a second description of its values (XFA): opening keeps it, filling a field takes the old values out.
+#[test]
+fn the_second_form_goes_when_a_field_is_filled() {
+    let pdf = b"%PDF-1.7
+1 0 obj <</Type /Catalog /Pages 2 0 R /AcroForm 4 0 R>> endobj
+2 0 obj <</Type /Pages /Kids [3 0 R] /Count 1>> endobj
+3 0 obj <</Type /Page /Parent 2 0 R /MediaBox [0 0 300 300] /Annots [5 0 R]>> endobj
+4 0 obj <</Fields [5 0 R] /DA (/Helv 0 Tf 0 g) /XFA (<xdp>old value</xdp>)>> endobj
+5 0 obj <</Type /Annot /Subtype /Widget /FT /Tx /T (who) /V (old) /Rect [20 20 200 40] /P 3 0 R>> endobj
+trailer <</Root 1 0 R /Size 6>>
+%%EOF
+";
+    let (id, _) = open(pdf);
+    let holds = |id: u32, w: &str| String::from_utf8_lossy(&unb64(&call("pdf.save", json!({ "id": id })))).contains(w);
+    assert!(holds(id, "/XFA"));
+    edit(id, json!([{ "op": "setFields", "values": { "who": "new" } }]));
+    assert!(!holds(id, "/XFA"));
+    assert_eq!(field(reopened(id), "who")["value"], "new");
+}

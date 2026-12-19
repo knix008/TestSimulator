@@ -623,6 +623,10 @@ fn goal_seek(wb: &Workbook, args: &Json) -> Res {
 
 /// The entry point.
 pub fn call(method: &str, args: &Json) -> Res {
+    crate::packed::answering(args.get("packed").and_then(Json::as_bool).unwrap_or(false), || answer(method, args))
+}
+
+fn answer(method: &str, args: &Json) -> Res {
     match method {
         "sheet.new" => {
             let mut wb = Workbook::new(&lang(args));

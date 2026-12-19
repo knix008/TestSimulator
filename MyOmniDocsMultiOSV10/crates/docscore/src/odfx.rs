@@ -15,6 +15,15 @@ pub fn rider<T: Serialize>(value: &T) -> String {
     format!(r#" omd:x="{}""#, esc(&serde_json::to_string(value).unwrap_or_default()))
 }
 
+/// A named style whole (odfstyles.rs).
+pub fn spec_rider(s: &StyleSpec) -> String {
+    format!(r#" omd:spec="{}""#, esc(&serde_json::to_string(s).unwrap_or_default()))
+}
+
+pub fn ridden_spec(node: Node) -> Option<StyleSpec> {
+    serde_json::from_str(node.attribute((NS_OMD, "spec"))?).ok()
+}
+
 pub fn own(node: Node, name: &str) -> Option<String> {
     node.attribute((NS_OMD, name)).map(String::from)
 }
@@ -143,7 +152,7 @@ pub fn read_char(node: Node, m: &mut Marks) {
 pub fn para_props(p: &Paragraph, uncounted: bool) -> String {
     let x = &p.x;
     let mut out = String::new();
-    if p.align == "distribute" {
+    if p.align == "distribute" || p.align == "divide" {
         out.push_str(r#" fo:text-align="justify" fo:text-align-last="justify""#);
     }
     match x.line() {
@@ -306,6 +315,10 @@ pub fn list_level(level: usize, ordered: bool, format: &str, start: u32, props: 
         let text = text.map_or_else(|| if base.starts_with("circled") { format!("%{n}") } else { format!("%{n}.") }, String::from);
         let start = if start > 1 { format!(r#" text:start-value="{start}""#) } else { String::new() };
         return format!(r#"<text:list-level-style-number text:level="{n}"{} style:num-format="{}"{start}{ride}>{props}</text:list-level-style-number>"#, level_text(&text, level), num_format(base));
+    }
+    if let Some((mime, data)) = crate::pagex::bullet_picture(format).and_then(|p| p.strip_prefix("data:")?.split_once(";base64,")) {
+        let props = props.replacen("<style:list-level-properties", r#"<style:list-level-properties fo:width="10pt" fo:height="10pt" style:vertical-pos="middle" style:vertical-rel="line""#, 1);
+        return format!(r#"<text:list-level-style-image text:level="{n}" omd:mime="{mime}">{props}<office:binary-data>{data}</office:binary-data></text:list-level-style-image>"#);
     }
     let bullet = match base {
         "bullet" => text.unwrap_or("•"),
@@ -861,6 +874,9 @@ pub fn read_cell(node: Node) -> CellX {
 
 // ───────────────────────── properties
 
+/// What the names of document variables begin with among the user-defined properties.
+const VARIABLE: &str = "DocVariable:";
+
 /// The properties OpenDocument has no element for, as its user-defined ones.
 pub fn meta_fields(m: &Meta) -> String {
     let own = [("Company", &m.company), ("Manager", &m.manager), ("Category", &m.category)];
@@ -868,6 +884,7 @@ pub fn meta_fields(m: &Meta) -> String {
         .filter(|(_, v)| !v.is_empty())
         .map(|(n, v)| (n.to_string(), v.clone()))
         .chain(m.custom.iter().map(|[n, v]| (n.clone(), v.clone())))
+        .chain(m.variables.iter().map(|[n, v]| (format!("{VARIABLE}{n}"), v.clone())))
         .map(|(n, v)| format!(r#"<meta:user-defined meta:name="{}">{}</meta:user-defined>"#, esc(&n), esc(&v)))
         .collect()
 }
@@ -878,6 +895,7 @@ pub fn read_meta_field(m: &mut Meta, node: Node, value: String) {
         "Company" => m.company = value,
         "Manager" => m.manager = value,
         "Category" => m.category = value,
+        name if name.starts_with(VARIABLE) => m.variables.push([name[VARIABLE.len()..].into(), value]),
         // (What other programs keep there for themselves.)
         name if value.is_empty() || matches!(name, "AppVersion" | "DocSecurity" | "HyperlinksChanged" | "LinksUpToDate" | "ScaleCrop" | "ShareDoc") => {}
         name => m.custom.push([name.into(), value]),

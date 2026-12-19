@@ -870,7 +870,7 @@ pub fn bake(wb: &mut Workbook, si: usize, t: &Table) {
             if fill.is_none() && color.is_none() && !bold {
                 continue;
             }
-            let base = wb.doc.sheets[si].get(r, c).map(|x| x.style).unwrap_or(0);
+            let base = wb.doc.sheets[si].style_of(r, c);
             let mut st: Style = wb.styles.get(base).clone();
             if st.fill.is_none() {
                 st.fill = fill;

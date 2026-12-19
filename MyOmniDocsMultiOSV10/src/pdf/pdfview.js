@@ -1,5 +1,6 @@
 // Ways of looking at a PDF: page layouts, presentation, reading mode, paper colour, a second view of
 // the same file beside the first, reading aloud, back and forward, following links and button actions.
+import { uiZoom } from '../uizoom.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
@@ -47,7 +48,7 @@ class SplitPane {
 
   size() {
     this.ed.doc.pages.forEach((p, i) => { const n = this.pages.children[i]; if (n) { n.style.width = `${p.width * PT * this.zoom}px`; n.style.height = `${p.height * PT * this.zoom}px`; } });
-    this.el.querySelector('output').textContent = `${Math.round(this.zoom * 100)}%`;
+    this.el.querySelector('output').textContent = `${Math.round(this.zoom * uiZoom() * 100)}%`;
   }
 
   fitWidth() { const p = this.ed.doc.pages[this.ed.page]; if (p && this.scroll.clientWidth) this.setZoom((this.scroll.clientWidth - 32) / (p.width * PT)); }
@@ -306,6 +307,6 @@ export function applyOpening(e) {
   if (!o) return;
   const layout = { SinglePage: [1, false], OneColumn: [1, true], TwoColumnLeft: [2, true], TwoColumnRight: [2, true, true], TwoPageLeft: [2, false], TwoPageRight: [2, false, true] }[o.layout];
   if (layout) e.setMode({ columns: layout[0], continuous: layout[1], cover: Boolean(layout[2]) });
-  if (o.zoom === 'fit') e.setZoom('page'); else if (typeof o.zoom === 'number' && o.zoom > 0) e.setZoom(o.zoom); else if (layout && !layout[1]) e.setZoom('page');
+  if (o.zoom === 'fit') e.setZoom('page'); else if (typeof o.zoom === 'number' && o.zoom > 0) e.setZoom(o.zoom / uiZoom()); else if (layout && !layout[1]) e.setZoom('page');
   if (o.page > 0 && o.page < e.pageCount) e.scrollToPage(o.page, false);
 }

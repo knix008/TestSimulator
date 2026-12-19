@@ -644,6 +644,9 @@ pub fn alpha(n: u32) -> String {
 
 /// The marker text of a list item (number formats, bullets).
 pub fn list_marker(format: &str, ordered: bool, n: u32) -> String {
+    if crate::pagex::bullet_picture(format).is_some() {
+        return "•".into();
+    }
     // A number with text of its own round it, or a bullet of the user's own (pagex::list_parts).
     if let (base, Some(text)) = crate::pagex::list_parts(format) {
         return if ordered {

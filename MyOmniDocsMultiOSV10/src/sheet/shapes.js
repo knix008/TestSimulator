@@ -9,7 +9,7 @@ import { walk } from '../slide/slideeditor.js';
 import { openSymbols } from '../ui/symbolwindow.js';
 import { formDialog } from '../ui/dialog.js';
 import { section, row, text, select, toggle, buttons, empty } from '../office/panel.js';
-import { showMenu, withFixes } from '../ui/menu.js';
+import { showMenu } from '../ui/menu.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { cellName } from './refs.js';
@@ -210,7 +210,7 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
   function openAt(e, event, items) {
     const at = { left: event.clientX, top: event.clientY };
     const fixes = app.spellingMenu?.(event, (range, value) => e.correct(range, value));
-    if (fixes) fixes.then((list) => showMenu(withFixes(list, items), at)); else showMenu(items, at);
+    if (fixes) fixes.then((list) => app.contextMenu(items, at, { fixes: list })); else app.contextMenu(items, at);
   }
   /** Right click on a shape or a picture (`e` is the layer). */
   function contextMenu(e, event, hit) {
@@ -223,7 +223,7 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
       { label: t('sheet.sp.alignObjects'), icon: 'slAlignCenter', items: app.menuItems(alignIds) },
       ...app.menuItems(['sh.groupShapes', 'sh.ungroupShapes', 'sep']),
       ...proxy.menuItems(kind.drawIds(hit)),
-      ...app.menuItems([...(hit.type === 'image' ? ['sh.pictureSwap'] : []), ...(words ? ['sh.cellLink'] : []), 'sh.altText', 'sh.link', 'sep']),
+      ...app.menuItems([...(hit.type === 'image' ? ['sh.pictureSwap'] : []), ...(words ? ['sh.cellLink'] : []), 'sh.altText', 'sh.link', 'sh.assignMacro', 'sep']),
       { label: t('sheet.sp.placement'), icon: 'spPlacement', items: placementItems() },
       ...app.menuItems(['sh.lockShape']),
     );
@@ -233,9 +233,9 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
   }
   function editingMenu(e, event) {
     event.preventDefault();
-    // With text selected: its commands as a strip of icons.
-    if (String(getSelection()).trim()) { openAt(e, event, app.textBar(['cut', 'copy', 'paste', 'sh.fontGrow', 'sh.fontShrink', 'sh.textColor', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.textEffects', 'sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sh.link', 'sh.symbol'], { left: event.clientX, top: event.clientY }, 9).slice(0, 1)); return; }
-    openAt(e, event, app.menuItems(['cut', 'copy', 'paste', 'sep', 'sh.bold', 'sh.italic', 'sh.underline', 'sep', 'sh.textEffects', 'sh.link', 'sh.symbol']));
+    openAt(e, event, app.menuItems(String(getSelection()).trim()
+      ? ['cut', 'copy', 'paste', 'sh.fontGrow', 'sh.fontShrink', 'sh.textColor', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.textEffects', 'sep', 'sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sh.link', 'sh.symbol']
+      : ['paste', 'sep', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sh.symbol']));
   }
 
   // ───────────────────────── the object panel, the format bar

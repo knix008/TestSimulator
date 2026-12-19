@@ -26,6 +26,8 @@ pub trait DocHost: Host {
     fn root() -> HostRef;
     fn window() -> HostRef;
     fn blank() -> Self;
+    /// The macros take steps back: what each of them changed is kept.
+    fn watch_undo(&mut self) {}
     /// The document's name and folder.
     fn title(&self) -> (String, String);
     fn rename(&mut self, name: &str, path: &str);
@@ -121,6 +123,8 @@ pub struct Desk<H: DocHost> {
     pub wishes: Vec<Json>,
     /// The user's name as the app's settings have it.
     pub user: String,
+    /// The macros use Undo.
+    pub undo: bool,
 }
 
 /// Settings of the application every document's host hears of.
@@ -140,7 +144,7 @@ fn refused(answer: &Json) -> RtError {
 impl<H: DocHost> Desk<H> {
     pub fn new(home: H) -> Desk<H> {
         let (name, path) = home.title();
-        Desk { slots: vec![Slot { host: Some(home), key: String::new(), name, path, book: None, ready: true, gone: false }], active: 0, pending: HashMap::new(), next: 1, clip: None, settings: HashMap::new(), wishes: Vec::new(), user: String::new() }
+        Desk { slots: vec![Slot { host: Some(home), key: String::new(), name, path, book: None, ready: true, gone: false }], active: 0, pending: HashMap::new(), next: 1, clip: None, settings: HashMap::new(), wishes: Vec::new(), user: String::new(), undo: false }
     }
     /// The document the macros belong to.
     pub fn home(&mut self) -> &mut H {
@@ -191,6 +195,9 @@ impl<H: DocHost> Desk<H> {
             h.rename(&s.name, &s.path);
             h.take_state(&d["state"])?;
             s.ready = true;
+            if self.undo {
+                h.watch_undo();
+            }
             for (k, v) in self.settings.clone() {
                 let _ = self.slots[i].host.as_mut().map(|h| h.put_global(&k, Args::default(), v, false));
             }
@@ -230,7 +237,9 @@ impl<H: DocHost> Desk<H> {
                 if doc != 0 {
                     q["doc"] = json!(self.slots[doc].key);
                 }
-                return self.wait(q, Then::Host(doc, t));
+                // (A merge to a new document: that one is the active one then.)
+                let then = if q["kind"] == "newDoc" { Then::Open } else { Then::Host(doc, t) };
+                return self.wait(q, then);
             }
             o => o,
         })
@@ -627,7 +636,7 @@ impl<H: DocHost> Desk<H> {
     pub fn app_events(&mut self, name: &str, key: &str) -> Vec<Event> {
         let Some(d) = self.slots.iter().position(|s| s.key == key && !s.gone) else { return Vec::new() };
         let Ok(Outcome::Done(Value::Object(Some(Obj::Host(source))))) = self.home().call_global("application", Args::default(), Access::Get).and_then(|o| self.outcome(0, o)) else { return Vec::new() };
-        vec![Event { source, prefix: "application".into(), name: name.to_string().into(), args: vec![self.root_of(d)] }]
+        vec![Event { source, prefix: "application".into(), name: name.to_string().into(), args: vec![self.root_of(d)], token: None }]
     }
 
     /// Events of the macros' own document as the interpreter hears them.

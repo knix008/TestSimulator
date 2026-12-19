@@ -235,7 +235,7 @@ pub(crate) fn render_pixmap(pdf: &Pdf, page: usize, scale: f64, annots: bool) ->
 }
 
 /// A copy of the document reduced to one page whose drawing is changed by `f`, for special renders.
-fn single_page(m: &Model, page: usize, f: impl FnOnce(&mut Model, u32)) -> Result<Pdf, String> {
+pub(crate) fn single_page(m: &Model, page: usize, f: impl FnOnce(&mut Model, u32)) -> Result<Pdf, String> {
     let mut c = m.clone();
     edit::keep(&mut c, &[page])?;
     let p = c.pages[0];
@@ -477,8 +477,19 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             if q.trim().is_empty() {
                 return Ok(json!(out));
             }
+            let pattern = match args.get("regex").and_then(|v| v.as_bool()) {
+                Some(true) => {
+                    let q = if ww { format!(r"\b(?:{q})\b") } else { q.to_string() };
+                    Some(regex_lite::RegexBuilder::new(&q).case_insensitive(!mc).multi_line(true).build().map_err(|e| format!("pattern: {e}"))?)
+                }
+                _ => None,
+            };
             for (p, items) in page_items(id, None)?.iter().enumerate() {
-                for (rects, snippet) in text::search_page(items, q, mc, ww) {
+                let found = match &pattern {
+                    Some(re) => text::search_pattern(items, re),
+                    None => text::search_page(items, q, mc, ww),
+                };
+                for (rects, snippet) in found {
                     out.push(json!({ "page": p, "rects": rects, "snippet": snippet }));
                 }
             }
@@ -503,6 +514,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
                 heavy |= !LIGHT.contains(&kind);
                 clears |= CLEARING.contains(&kind);
             }
+            let notes = std::mem::take(&mut m.notes);
             let before = d.state();
             d.model = Arc::new(m);
             d.rewrite |= clears;
@@ -514,7 +526,11 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
                 }
             }
             d.touched(heavy);
-            Ok(doc_json(id, d))
+            let mut v = doc_json(id, d);
+            if !notes.is_empty() {
+                v["notes"] = json!(notes);
+            }
+            Ok(v)
         }),
         // Undo: the state now gets a number; `pdf.restore` goes back to it.
         "pdf.snapshot" => with_doc(args, |_, d| {
@@ -539,6 +555,17 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             v["samePages"] = json!(same_pages);
             Ok(v)
         }),
+        // Another file in place of this one's content: what was kept for undo stays.
+        "pdf.replace" => {
+            let data = decode_b64(args.get("data").and_then(|v| v.as_str()).ok_or("data missing")?)?;
+            let (pdf, model, _) = parse(data, "")?;
+            let (pdf, model) = (Arc::new(pdf), Arc::new(model));
+            with_doc(args, |id, d| {
+                (d.pdf, d.written, d.model, d.rewrite) = (pdf.clone(), model.clone(), model.clone(), false);
+                d.touched(true);
+                Ok(doc_json(id, d))
+            })
+        }
         "pdf.snapshotDrop" => with_doc(args, |_, d| {
             let gone: Vec<u64> = args.get("snapshots").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64()).collect()).unwrap_or_default();
             d.snaps.retain(|s| !gone.contains(&(s.0 as u64)));

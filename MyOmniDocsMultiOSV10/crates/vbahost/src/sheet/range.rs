@@ -626,10 +626,12 @@ impl SheetHost {
                     None => {
                         self.guard()?;
                         self.copied = Some((r.clone(), cut));
+                        self.objects = None;
                     }
                 }
                 yes()
             }
+            "copypicture" => self.copy_picture(r.sheet, "", Some(r)),
             "pastespecial" => {
                 self.paste_special(r, &a)?;
                 yes()
@@ -1117,7 +1119,7 @@ impl SheetHost {
         let t = r.first();
         for x in 0..f.rows() {
             for y in 0..f.cols() {
-                let style = self.wb.doc.sheets[s1].get(f.r1 + x, f.c1 + y).map_or(0, |c| c.style);
+                let style = self.wb.doc.sheets[s1].style_of(f.r1 + x, f.c1 + y);
                 let fmt = self.wb.styles.get(style).num_fmt.clone();
                 let (dx, dy) = if transpose { (y, x) } else { (x, y) };
                 let cell = Rng { sheet: r.sheet, areas: vec![Rect::cell(t.r1 + dx, t.c1 + dy)], by: By::Cells };

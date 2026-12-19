@@ -26,6 +26,16 @@ pub fn xlsx_sheet_pr(sheet: &Sheet) -> &'static str {
     }
 }
 
+/// `xlsx_page_xml` for a chart sheet, whose form has margins, the page and headers only.
+pub fn xlsx_chart_page_xml(sheet: &Sheet) -> String {
+    let mut plain = sheet.clone();
+    let p = &mut plain.page;
+    (p.center_h, p.center_v, p.headings, p.gridlines, p.fit, p.scale) = (false, false, false, false, false, 100);
+    (p.page_order, p.notes, p.errors) = Default::default();
+    (p.row_breaks, p.col_breaks) = Default::default();
+    xlsx_page_xml(&plain)
+}
+
 /// The elements from `printOptions` to `ignoredErrors`, in schema order (they replace a bare `pageMargins`).
 pub fn xlsx_page_xml(sheet: &Sheet) -> String {
     let p = &sheet.page;
@@ -637,6 +647,11 @@ fn xls_string(s: &str) -> Vec<u8> {
         }
     }
     b
+}
+
+/// The page records a chart sheet has: headers, centering, margins and setup, but no breaks.
+pub fn xls_chart_records(sheet: &Sheet) -> Vec<(u16, Vec<u8>)> {
+    xls_records(sheet).into_iter().skip(2).filter(|r| ![biff::HORIZONTALPAGEBREAKS, biff::VERTICALPAGEBREAKS].contains(&r.0)).collect()
 }
 
 /// The page records of a worksheet substream (id, body), in the order they go after the default row height /

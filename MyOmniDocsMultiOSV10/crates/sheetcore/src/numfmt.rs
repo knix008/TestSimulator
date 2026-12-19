@@ -326,6 +326,9 @@ pub fn format(v: &Value, code: &str) -> Formatted {
 }
 
 pub fn format_text(s: &str, code: &str) -> Formatted {
+    if code == "General" {
+        return done(s.to_string(), None);
+    }
     let raw = split_sections(code);
     let pick = if raw.len() >= 4 {
         Some(&raw[3])
@@ -351,12 +354,32 @@ pub fn format_text(s: &str, code: &str) -> Formatted {
     }
 }
 
+thread_local! {
+    /// The codes read lately: the cells of a big sheet share a few.
+    static READ: std::cell::RefCell<std::collections::HashMap<String, std::rc::Rc<Vec<Section>>>> = std::cell::RefCell::default();
+}
+
+/// The sections of a code, read once.
+fn sections(code: &str) -> std::rc::Rc<Vec<Section>> {
+    READ.with(|read| {
+        let mut read = read.borrow_mut();
+        if let Some(known) = read.get(code) {
+            return known.clone();
+        }
+        if read.len() >= 512 {
+            read.clear();
+        }
+        let new = std::rc::Rc::new(split_sections(code).iter().map(|s| parse_section(s)).collect::<Vec<Section>>());
+        read.insert(code.to_string(), new.clone());
+        new
+    })
+}
+
 pub fn format_number(n: f64, code: &str) -> Formatted {
     if !n.is_finite() {
         return done(ErrKind::Num.text().into(), None);
     }
-    let raw = split_sections(code);
-    let mut secs: Vec<Section> = raw.iter().map(|s| parse_section(s)).collect();
+    let secs = sections(code);
     // Text-only section list: numbers show in General.
     let mut negate_shown = false;
     let has_cond = secs.iter().any(|s| s.cond.is_some());
@@ -386,11 +409,11 @@ pub fn format_number(n: f64, code: &str) -> Formatted {
         negate_shown = n < 0.0;
         0
     };
-    let sec = std::mem::take(&mut secs[idx]);
+    let sec = &secs[idx];
     let value = if (idx > 0 && !has_cond) || negate_shown { n.abs() } else { n };
     let neg_sign = negate_shown || (idx == 0 && n < 0.0 && !has_cond);
-    let text = render(value.abs(), neg_sign && value != 0.0, &sec);
-    done(native_digits(text, value.abs(), &sec), sec.color)
+    let text = render(value.abs(), neg_sign && value != 0.0, sec);
+    done(native_digits(text, value.abs(), sec), sec.color)
 }
 
 /// [DBNum1]General: the number in words of the locale; with placeholders: its digits in the locale's signs.

@@ -59,7 +59,8 @@ export async function pagePictures(content, dpi = 150, each = null) {
   const css = [...doc.querySelectorAll('style')].map((s) => s.textContent).join('\n');
   const out = [];
   for (const page of doc.querySelectorAll('.pd-page')) {
-    const [w, h] = [parseFloat(page.style.width) || content.page.width * PX, parseFloat(page.style.height) || content.page.height * PX];
+    // (They are half a pixel shorter than their paper, so that none runs onto a second sheet.)
+    const [w, h] = [parseFloat(page.style.width) || content.page.width * PX, parseFloat(page.style.height) + 0.5 || content.page.height * PX];
     const hold = document.implementation.createHTMLDocument('');
     const root = hold.createElement('div');
     root.className = doc.body.className;

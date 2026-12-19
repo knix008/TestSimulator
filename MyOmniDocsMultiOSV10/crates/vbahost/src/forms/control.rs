@@ -32,6 +32,18 @@ pub const KINDS: &[(Kind, &str)] = &[
 ];
 
 impl Kind {
+    /// How large a new one is.
+    pub fn size(self) -> (f32, f32) {
+        match self {
+            Kind::CommandButton | Kind::Label | Kind::TextBox | Kind::ComboBox | Kind::ToggleButton => (72.0, 18.0),
+            Kind::CheckBox | Kind::OptionButton => (108.0, 18.0),
+            Kind::ScrollBar => (12.75, 63.75),
+            Kind::SpinButton => (12.75, 25.5),
+            Kind::MultiPage | Kind::Frame | Kind::TabStrip => (216.0, 144.0),
+            Kind::Form => (240.0, 180.0),
+            _ => (72.0, 72.0),
+        }
+    }
     pub fn title(self) -> &'static str {
         KINDS.iter().find(|k| k.0 == self).map_or("Control", |k| k.1)
     }
@@ -68,10 +80,12 @@ pub struct Control {
     pub picked: Vec<bool>,
     /// A tab strip's tabs: name, caption.
     pub tabs: Vec<(String, String)>,
+    /// What the file had for it beside the properties.
+    pub raw: Option<std::rc::Rc<super::design::Raw>>,
 }
 
 /// Every property a control can have, with the kinds that have it (none named: all).
-const PROPS: &[(&str, &[Kind])] = &[
+pub const PROPS: &[(&str, &[Kind])] = &[
     ("left", &[]), ("top", &[]), ("width", &[]), ("height", &[]), ("visible", &[]), ("enabled", &[]), ("tag", &[]), ("tabindex", &[]), ("tabstop", &[]), ("controltiptext", &[]), ("helpcontextid", &[]), ("backcolor", &[]), ("forecolor", &[]), ("mousepointer", &[]),
     ("caption", &[Kind::Form, Kind::Label, Kind::CommandButton, Kind::CheckBox, Kind::OptionButton, Kind::ToggleButton, Kind::Frame, Kind::Page]),
     ("accelerator", &[Kind::Label, Kind::CommandButton, Kind::CheckBox, Kind::OptionButton, Kind::ToggleButton, Kind::Page]),
@@ -96,6 +110,7 @@ const PROPS: &[(&str, &[Kind])] = &[
     ("controlsource", &[Kind::TextBox, Kind::ListBox, Kind::ComboBox, Kind::CheckBox, Kind::OptionButton, Kind::ToggleButton, Kind::ScrollBar, Kind::SpinButton]),
     ("groupname", &[Kind::OptionButton]), ("triplestate", &[Kind::CheckBox, Kind::OptionButton, Kind::ToggleButton]), ("alignment", &[Kind::CheckBox, Kind::OptionButton]),
     ("min", &[Kind::ScrollBar, Kind::SpinButton]), ("max", &[Kind::ScrollBar, Kind::SpinButton]), ("smallchange", &[Kind::ScrollBar, Kind::SpinButton]), ("largechange", &[Kind::ScrollBar]), ("orientation", &[Kind::ScrollBar, Kind::SpinButton]), ("delay", &[Kind::ScrollBar, Kind::SpinButton]), ("proportionalthumb", &[Kind::ScrollBar]),
+    ("scrollwidth", &[Kind::Form, Kind::Frame, Kind::Page]), ("scrollheight", &[Kind::Form, Kind::Frame, Kind::Page]), ("scrollleft", &[Kind::Form, Kind::Frame, Kind::Page]), ("scrolltop", &[Kind::Form, Kind::Frame, Kind::Page]), ("keepscrollbarsvisible", &[Kind::Form, Kind::Frame, Kind::Page]),
     ("taborientation", &[Kind::MultiPage, Kind::TabStrip]), ("multirow", &[Kind::MultiPage, Kind::TabStrip]), ("index", &[Kind::Page]),
 ];
 
@@ -106,10 +121,17 @@ pub fn prop(kind: Kind, name: &str) -> Option<&'static str> {
 
 impl Control {
     pub fn new(id: u32, name: &str, kind: Kind, parent: Option<u32>) -> Control {
-        Control { id, name: name.into(), kind, parent, props: HashMap::new(), font: Font::default(), picture: None, rows: Vec::new(), picked: Vec::new(), tabs: Vec::new() }
+        Control { id, name: name.into(), kind, parent, props: HashMap::new(), font: Font::default(), picture: None, rows: Vec::new(), picked: Vec::new(), tabs: Vec::new(), raw: None }
     }
     pub fn set(&mut self, name: &'static str, v: Value) {
         self.props.insert(name, v);
+    }
+    /// Whether a property was set, and which ones were.
+    pub fn has(&self, name: &str) -> bool {
+        self.props.contains_key(name)
+    }
+    pub fn set_names(&self) -> impl Iterator<Item = &'static str> + '_ {
+        self.props.keys().copied()
     }
     /// A property's value: the one set, or what a new control has.
     pub fn get(&self, name: &str) -> Value {
@@ -120,7 +142,7 @@ impl Control {
         match name {
             "visible" | "enabled" | "tabstop" | "wordwrap" | "takefocusonclick" | "hideselection" | "showmodal" | "integralheight" => Value::Bool(true),
             "locked" | "default" | "cancel" | "multiline" | "enterkeybehavior" | "tabkeybehavior" | "autosize" | "columnheads" | "matchrequired" | "picturetiling" | "autotab" | "triplestate" | "multirow" | "proportionalthumb" => Value::Bool(false),
-            "left" | "top" | "width" | "height" => Value::Single(0.0),
+            "left" | "top" | "width" | "height" | "scrollwidth" | "scrollheight" | "scrollleft" | "scrolltop" => Value::Single(0.0),
             "backcolor" => Value::Long(if field { 0x8000_0005u32 } else { 0x8000_000F } as i32),
             "forecolor" => Value::Long(if field { 0x8000_0008u32 } else { 0x8000_0012 } as i32),
             "bordercolor" => Value::Long(0x8000_0006u32 as i32),
@@ -252,6 +274,10 @@ pub struct Form {
     pub version: u64,
     /// What the user did that the macro has not heard of yet.
     pub queue: Vec<Json>,
+    /// A handler runs for something done on a form beside the document.
+    pub busy: bool,
+    /// What the page is to do on its controls: [{n, control, do, …}], each once.
+    pub deeds: Vec<Json>,
 }
 
 impl Form {
@@ -260,7 +286,7 @@ impl Form {
         f.set("caption", Value::str(name));
         f.set("width", Value::Single(240.0));
         f.set("height", Value::Single(180.0));
-        Form { name: name.into(), controls: vec![f], shown: false, modal: true, loaded: true, focus: None, version: 0, queue: Vec::new() }
+        Form { name: name.into(), controls: vec![f], shown: false, modal: true, loaded: true, focus: None, version: 0, queue: Vec::new(), busy: false, deeds: Vec::new() }
     }
     pub fn control(&self, id: u32) -> Option<&Control> {
         self.controls.iter().find(|c| c.id == id)

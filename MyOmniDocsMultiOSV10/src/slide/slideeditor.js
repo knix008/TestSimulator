@@ -1,6 +1,7 @@
 // The presentation editor: one slide on a stage, elements that can be selected, moved, resized,
 // rotated and typed into. The page owns the presentation JSON (`Pres`, see crates/slidecore/API.md)
 // and its undo; the core only converts files and builds slides from layouts and templates.
+import { uiZoom } from '../uizoom.js';
 import { slideHtml, elementHtml, fitText, slideTitle, plainText, onShapesReady, effectCss, todayText } from './render.js';
 import { lineEnds, isElbow, nearestSite, sitesOf, canHold, reroute, followShapes, releaseGone } from './connect.js';
 import { levelStyle, masterTarget, restyleLevel } from './deck.js';
@@ -8,6 +9,7 @@ import { themeOf } from './look.js';
 import { insertCol, insertRow, removeCol, removeRow } from './tablemodel.js';
 import { NOTES_ID, movedSlides, notesElement, notesPageHtml, outlineKey, pickSlide, pickedSlides, rulerSvg, slidesFor, slidesIn, slidesOut, viewPrefs } from './viewparts.js';
 import { editRuns } from '../ui/spell.js';
+import { followParas } from './animparas.js';
 import { eraseStrokes, inkBar, inkBox, inkData, inkState, inkSurface } from '../ui/ink.js';
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
 
@@ -752,7 +754,7 @@ export class SlideEditor {
     const before = JSON.stringify(editing.cell ? el.table.rows[editing.cell[0]][editing.cell[1]].text : el.text);
     if (JSON.stringify(body) !== before) {
       if (editing.cell) el.table.rows[editing.cell[0]][editing.cell[1]].text = body;
-      else el.text = body;
+      else { followParas(el, el.text, body); el.text = body; }
       this.pushed('typing', editing.before);
     }
     this.renderElement(el);
@@ -1560,7 +1562,7 @@ export class SlideEditor {
   // ───────────────────────── zoom, find, files
 
   setZoom(zoom) { this.zoom = zoom; this.layout(); }
-  zoomPercent() { return Math.round((this.px / this.pres.width) * (72 / 96) * 100); }
+  zoomPercent() { return Math.round((this.px / this.pres.width) * (72 / 96) * uiZoom() * 100); }
   focus() { if (this.editing) this.editing.box.focus(); else this.stage.focus({ preventScroll: true }); }
 
   /** Text matches in every slide: [{ slide, id, cell?, text }]. */

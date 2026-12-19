@@ -3,6 +3,7 @@
 
 use super::{Control, Font, Form, Kind};
 use base64::Engine;
+use std::rc::Rc;
 use vba::run::value::Value;
 
 type Res<T> = Result<T, String>;
@@ -80,8 +81,44 @@ fn points(himetric: i32) -> f64 {
 const PICTURE: [u8; 16] = [0x04, 0x52, 0xE3, 0x0B, 0x91, 0x8F, 0xCE, 0x11, 0x9D, 0xE3, 0x00, 0xAA, 0x00, 0x4B, 0xB8, 0x51];
 const STD_FONT: [u8; 16] = [0x03, 0x52, 0xE3, 0x0B, 0x91, 0x8F, 0xCE, 0x11, 0x9D, 0xE3, 0x00, 0xAA, 0x00, 0x4B, 0xB8, 0x51];
 
-/// A picture after a property block: a data URL, when the page can show its kind.
-fn picture(d: &[u8], at: &mut usize) -> Res<Option<String>> {
+/// What a control had in the file beside its properties, so it is written again as it was.
+#[derive(Clone, Default, Debug, PartialEq)]
+pub struct Raw {
+    /// Its number among the controls of its holder, its class, flags, group and help.
+    pub site: u32,
+    pub class: u16,
+    pub flags: u32,
+    pub group: u16,
+    pub licence: Option<String>,
+    /// Its part of the `o` stream.
+    pub part: Vec<u8>,
+    /// The files of its picture and its mouse pointer.
+    pub picture: Option<Vec<u8>>,
+    pub icon: Option<Vec<u8>>,
+    /// A holder's own: the classes of controls of other makers, and the strip of a set of pages.
+    pub classes: Vec<u8>,
+    pub class_count: u16,
+    pub strip: Vec<u8>,
+    pub strip_site: u32,
+    pub next: u32,
+}
+
+/// A picture file as a data URL the page can draw (drawings recorded as calls become SVG).
+pub fn shown(b: &[u8]) -> Option<String> {
+    let url = |mime: &str, b: &[u8]| format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(b));
+    let mime = match b {
+        [0x89, b'P', b'N', b'G', ..] => "image/png",
+        [0xFF, 0xD8, ..] => "image/jpeg",
+        [b'G', b'I', b'F', ..] => "image/gif",
+        [b'B', b'M', ..] => "image/bmp",
+        [0, 0, 1 | 2, 0, ..] => "image/x-icon",
+        _ => return docscore::picconv::shown(b, "picture").map(|(b, n)| url(if n.ends_with(".svg") { "image/svg+xml" } else { "image/png" }, &b)),
+    };
+    Some(url(mime, b))
+}
+
+/// A picture after a property block: its file.
+fn picture(d: &[u8], at: &mut usize) -> Res<Vec<u8>> {
     let head = d.get(*at..*at + 24).ok_or_else(short)?;
     if head[..16] != PICTURE {
         return Err("unknown picture".into());
@@ -89,15 +126,11 @@ fn picture(d: &[u8], at: &mut usize) -> Res<Option<String>> {
     let size = u32::from_le_bytes([head[20], head[21], head[22], head[23]]) as usize;
     let b = d.get(*at + 24..(*at + 24).checked_add(size).ok_or_else(short)?).ok_or_else(short)?;
     *at += 24 + size;
-    let mime = match b {
-        [0x89, b'P', b'N', b'G', ..] => "image/png",
-        [0xFF, 0xD8, ..] => "image/jpeg",
-        [b'G', b'I', b'F', ..] => "image/gif",
-        [b'B', b'M', ..] => "image/bmp",
-        [0, 0, 1 | 2, 0, ..] => "image/x-icon",
-        _ => return Ok(None),
-    };
-    Ok(Some(format!("data:{mime};base64,{}", base64::engine::general_purpose::STANDARD.encode(b))))
+    Ok(b.to_vec())
+}
+fn set_picture(c: &mut Control, raw: &mut Raw, file: Vec<u8>) {
+    c.picture = shown(&file);
+    raw.picture = Some(file);
 }
 
 /// The text properties that follow a control's own.
@@ -132,6 +165,9 @@ fn text_props(d: &[u8], at: &mut usize, c: &mut Control) -> Res<()> {
     Ok(())
 }
 
+/// Bits of the boxes one types in.
+pub const EDIT_BITS: &[(&str, u32)] = &[("dragbehavior", 19), ("enterfieldbehavior", 21), ("selectionmargin", 26), ("autowordselect", 27), ("autotab", 30)];
+
 /// The bits most controls share.
 fn common_bits(c: &mut Control, bits: u32) {
     c.set("enabled", Value::Bool(bits & 2 != 0));
@@ -143,9 +179,21 @@ fn common_bits(c: &mut Control, bits: u32) {
         c.set("columnheads", Value::Bool(bits >> 10 & 1 != 0));
         c.set("matchrequired", Value::Bool(bits >> 12 & 1 != 0));
     }
+    if matches!(c.kind, Kind::TextBox | Kind::ListBox) {
+        c.set("integralheight", Value::Bool(bits >> 11 & 1 != 0));
+    }
+    if matches!(c.kind, Kind::TextBox | Kind::ListBox | Kind::ComboBox) && bits >> 15 & 15 != 0 {
+        c.set("imemode", Value::Long((bits >> 15 & 15) as i32));
+    }
+    if matches!(c.kind, Kind::TextBox | Kind::ComboBox) {
+        for (name, bit) in EDIT_BITS {
+            c.set(name, if matches!(*name, "dragbehavior" | "enterfieldbehavior") { Value::Long((bits >> bit & 1) as i32) } else { Value::Bool(bits >> bit & 1 != 0) });
+        }
+    }
     if c.kind == Kind::TextBox {
         c.set("multiline", Value::Bool(bits >> 31 & 1 != 0));
         c.set("enterkeybehavior", Value::Bool(bits >> 20 & 1 != 0));
+        c.set("tabkeybehavior", Value::Bool(bits >> 22 & 1 != 0));
         c.set("hideselection", Value::Bool(bits >> 29 & 1 != 0));
     }
     if matches!(c.kind, Kind::CheckBox | Kind::OptionButton) {
@@ -176,7 +224,7 @@ fn set_key(c: &mut Control, v: Option<u32>) {
 }
 
 /// Reads one control's own properties from its part of the `o` stream.
-fn control(c: &mut Control, d: &[u8]) -> Res<()> {
+fn control(c: &mut Control, d: &[u8], raw: &mut Raw) -> Res<()> {
     let at;
     let mut pics = false;
     let icon;
@@ -208,7 +256,7 @@ fn control(c: &mut Control, d: &[u8]) -> Res<()> {
             set_size(c, b.pair(5)?);
             set_int(c, "forecolor", fore);
             set_int(c, "backcolor", back);
-            common_bits(c, bits.unwrap_or(0x1B));
+            common_bits(c, bits.unwrap_or(if label { 0x0080_001B } else { 0x1B }));
             at = end;
         }
         Kind::Image => {
@@ -331,7 +379,9 @@ fn control(c: &mut Control, d: &[u8]) -> Res<()> {
             if let Some(p) = b.get(9, 2)?.and_then(char::from_u32) {
                 c.set("passwordchar", Value::str(&p.to_string()));
             }
-            b.get(10, 4)?;
+            if let Some(w) = b.get(10, 4)? {
+                c.set("listwidth", Value::str(&format!("{} pt", points(w as i32))));
+            }
             set_int(c, "boundcolumn", b.get(11, 2)?);
             set_int(c, "textcolumn", b.get(12, 2)?.map(|v| v as i16 as u32));
             set_int(c, "columncount", b.get(13, 2)?.map(|v| v as i16 as u32));
@@ -339,8 +389,8 @@ fn control(c: &mut Control, d: &[u8]) -> Res<()> {
             let columns = b.get(15, 2)?.unwrap_or(0);
             set_int(c, "matchentry", b.get(16, 1)?);
             set_int(c, "liststyle", b.get(17, 1)?);
-            b.get(18, 1)?;
-            b.get(20, 1)?;
+            set_int(c, "showdropbuttonwhen", b.get(18, 1)?);
+            set_int(c, "dropbuttonstyle", b.get(20, 1)?);
             set_int(c, "multiselect", b.get(21, 1)?);
             let value = b.get(22, 4)?;
             let caption = b.get(23, 4)?;
@@ -372,10 +422,10 @@ fn control(c: &mut Control, d: &[u8]) -> Res<()> {
             }
             let mut pos = end;
             if icon {
-                picture(d, &mut pos)?;
+                raw.icon = Some(picture(d, &mut pos)?);
             }
             if pics {
-                c.picture = picture(d, &mut pos)?;
+                set_picture(c, raw, picture(d, &mut pos)?);
             }
             text_props(d, &mut pos, c)?;
             // The widths of the columns.
@@ -394,10 +444,10 @@ fn control(c: &mut Control, d: &[u8]) -> Res<()> {
     }
     let mut pos = at;
     if pics {
-        c.picture = picture(d, &mut pos)?;
+        set_picture(c, raw, picture(d, &mut pos)?);
     }
     if icon {
-        picture(d, &mut pos)?;
+        raw.icon = Some(picture(d, &mut pos)?);
     }
     if !matches!(c.kind, Kind::Image | Kind::SpinButton | Kind::ScrollBar) {
         text_props(d, &mut pos, c)?;
@@ -413,10 +463,11 @@ fn holder(form: &mut Form, at: u32, path: &str, read: Streams, deep: usize) -> R
     let c = form.control_mut(at).ok_or_else(short)?;
     set_int(c, "backcolor", b.get(1, 4)?);
     set_int(c, "forecolor", b.get(2, 4)?);
-    b.get(3, 4)?;
+    let mut raw = c.raw.as_deref().cloned().unwrap_or_default();
+    raw.next = b.get(3, 4)?.unwrap_or(0);
     let bits = b.get(6, 4)?.unwrap_or(4);
     set_int(c, "borderstyle", b.get(7, 1)?);
-    b.get(8, 1)?;
+    set_int(c, "mousepointer", b.get(8, 1)?);
     set_int(c, "scrollbars", b.get(9, 1)?);
     b.get(13, 4)?;
     let icon = b.get(15, 2)?.is_some();
@@ -428,14 +479,21 @@ fn holder(form: &mut Form, at: u32, path: &str, read: Streams, deep: usize) -> R
     let pics = b.get(21, 2)?.is_some();
     set_int(c, "zoom", b.get(22, 4)?);
     set_int(c, "picturealignment", b.get(23, 1)?);
+    if b.has(24) {
+        c.set("picturetiling", Value::Bool(true));
+    }
     set_int(c, "picturesizemode", b.get(25, 1)?);
     b.get(26, 4)?;
     b.get(27, 4)?;
     b.align();
     // A frame's outer size is the one its holder gives; a form's is this one.
     let size = b.pair(10)?;
-    b.pair(11)?;
-    b.pair(12)?;
+    for (bit, names) in [(11, ["scrollwidth", "scrollheight"]), (12, ["scrollleft", "scrolltop"])] {
+        if let Some((x, y)) = b.pair(bit)?.filter(|p| *p != (0, 0)) {
+            c.set(names[0], Value::Single(points(x) as f32));
+            c.set(names[1], Value::Single(points(y) as f32));
+        }
+    }
     let caption = b.string(caption)?;
     if c.kind == Kind::Form || c.kind == Kind::Page {
         set_size(c, size);
@@ -446,9 +504,14 @@ fn holder(form: &mut Form, at: u32, path: &str, read: Streams, deep: usize) -> R
         set_text(c, "caption", caption);
     }
     c.set("enabled", Value::Bool(bits & 4 != 0));
+    if c.number("scrollbars") > 3 {
+        let bars = c.number("scrollbars");
+        c.set("keepscrollbarsvisible", Value::Bool(bars & 0x0C != 0));
+        c.set("scrollbars", Value::Long(bars as i32 & 3));
+    }
     let mut pos = end;
     if icon {
-        picture(&f, &mut pos)?;
+        raw.icon = Some(picture(&f, &mut pos)?);
     }
     if font {
         let guid = f.get(pos..pos + 16).ok_or_else(short)?;
@@ -465,7 +528,7 @@ fn holder(form: &mut Form, at: u32, path: &str, read: Streams, deep: usize) -> R
         }
     }
     if pics {
-        c.picture = picture(&f, &mut pos)?;
+        set_picture(c, &mut raw, picture(&f, &mut pos)?);
     }
     // The sites: which controls there are and where.
     let mut b = Block { d: &f, at: pos, mask: 0 };
@@ -473,10 +536,14 @@ fn holder(form: &mut Form, at: u32, path: &str, read: Streams, deep: usize) -> R
     if bits & 0x8000 == 0 {
         let n = u16_at(b.at)?;
         b.at += 2;
+        let from = b.at;
         for _ in 0..n {
             b.at += 4 + u16_at(b.at + 2)?;
         }
+        raw.class_count = n as u16;
+        raw.classes = f.get(from..b.at).ok_or_else(short)?.to_vec();
     }
+    c.raw = Some(Rc::new(raw));
     let word = |at: usize| f.get(at..at + 4).map(|b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize).ok_or_else(short);
     let count = word(b.at)?;
     b.at += 8;
@@ -503,12 +570,12 @@ fn holder(form: &mut Form, at: u32, path: &str, read: Streams, deep: usize) -> R
         let name = s.get(0, 4)?;
         let tag = s.get(1, 4)?;
         let id = s.get(2, 4)?.unwrap_or(0);
-        s.get(3, 4)?;
+        let help = s.get(3, 4)?;
         let flags = s.get(4, 4)?.unwrap_or(0x33);
         let bytes = s.get(5, 4)?.unwrap_or(0) as usize;
         let order = s.get(6, 2)?.unwrap_or(0xFFFF);
         let class = s.get(7, 2)?.unwrap_or(0x7FFF);
-        s.get(9, 2)?;
+        let group = s.get(9, 2)?.unwrap_or(0);
         let tip = s.get(11, 4)?;
         let licence = s.get(12, 4)?;
         let source = s.get(13, 4)?;
@@ -518,7 +585,7 @@ fn holder(form: &mut Form, at: u32, path: &str, read: Streams, deep: usize) -> R
         let tag = s.string(tag)?;
         let place = s.pair(8)?.unwrap_or((0, 0));
         let tip = s.string(tip)?;
-        s.string(licence)?;
+        let licence = s.string(licence)?;
         let source = s.string(source)?;
         let rows = s.string(rows)?;
         let part = o.get(stream..stream + bytes).unwrap_or(&[]);
@@ -554,21 +621,30 @@ fn holder(form: &mut Form, at: u32, path: &str, read: Streams, deep: usize) -> R
         c.set("tabindex", Value::Long(order as u16 as i16 as i32));
         c.set("default", Value::Bool(flags & 4 != 0));
         c.set("cancel", Value::Bool(flags & 8 != 0));
+        set_int(&mut c, "helpcontextid", help);
         set_text(&mut c, "tag", tag);
         set_text(&mut c, "controltiptext", tip);
         set_text(&mut c, "controlsource", source);
         set_text(&mut c, "rowsource", rows);
+        let mut raw = Raw { site: id, class: class as u16, flags, group: group as u16, licence, ..Raw::default() };
         if flags & 0x10 != 0 {
-            control(&mut c, part).map_err(|e| format!("{name}: {e}"))?;
+            control(&mut c, part, &mut raw).map_err(|e| format!("{name}: {e}"))?;
+            raw.part = part.to_vec();
         }
+        c.raw = Some(Rc::new(raw));
         // A set of pages keeps its captions in a tab strip of its own.
         if inside == Some(Kind::MultiPage) && c.kind == Kind::TabStrip {
             tabs = c.tabs.clone();
-            let (value, style, font) = (c.get("value"), c.get("taborientation"), c.font.clone());
+            let (value, style, look, font) = (c.get("value"), c.get("taborientation"), c.get("style"), c.font.clone());
             if let Some(m) = form.control_mut(at) {
                 m.set("value", value);
                 m.set("taborientation", style);
+                m.set("style", look);
                 m.font = font;
+                let mut r = m.raw.as_deref().cloned().unwrap_or_default();
+                r.strip = part.to_vec();
+                r.strip_site = id;
+                m.raw = Some(Rc::new(r));
             }
             continue;
         }

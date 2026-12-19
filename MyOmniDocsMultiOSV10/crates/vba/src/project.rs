@@ -471,13 +471,78 @@ impl Project {
         self.streams.extend(designer.into_iter().map(|(s, d)| (format!("{name}/{s}"), d)));
     }
 
+    /// The module of a new form, with type numbers no other form has.
+    fn new_form(&self, name: &str) -> Module {
+        let mut h = Sha1::new();
+        h.update(self.text.as_bytes());
+        h.update(name.as_bytes());
+        h.update(self.modules.iter().flat_map(|m| m.source.bytes()).collect::<Vec<u8>>());
+        let one = h.finalize();
+        let mut h = Sha1::new();
+        h.update(one);
+        let two = h.finalize();
+        let id = |b: &[u8]| {
+            let x: String = b[..16].iter().map(|b| format!("{b:02X}")).collect();
+            format!("{{{}-{}-4{}-A{}-{}}}", &x[..8], &x[8..12], &x[13..16], &x[17..20], &x[20..32])
+        };
+        let source = format!(
+            "Attribute VB_Name = \"{name}\"\r\nAttribute VB_Base = \"0{}{}\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = False\r\nAttribute VB_TemplateDerived = False\r\nAttribute VB_Customizable = False\r\n",
+            id(&one), id(&two)
+        );
+        Module { name: name.into(), stream: name.into(), kind: ModuleKind::Form, source, private: false, read_only: false, doc: String::new(), help: 0 }
+    }
+    fn rename_designer(&mut self, was: &str, name: &str) {
+        let top = |path: &str| path.split('/').next().unwrap_or("").eq_ignore_ascii_case(was);
+        for (path, _) in &mut self.streams {
+            if top(path) && path.contains('/') {
+                *path = format!("{name}{}", &path[was.len()..]);
+            }
+        }
+        for s in &mut self.storages {
+            if top(s) {
+                *s = format!("{name}{}", &s[was.len()..]);
+            }
+        }
+    }
+    /// Puts a form's designer in: these streams (below the form's storage) take the place of those
+    /// there. `folders` are the storages in use; what lies in others goes.
+    pub fn set_designer(&mut self, form: &str, files: Vec<(String, Vec<u8>)>, folders: &[String]) {
+        let top = format!("{form}/");
+        let below = |path: &str| -> Option<String> { path.get(..top.len()).filter(|t| t.eq_ignore_ascii_case(&top)).map(|_| path[top.len()..].to_string()) };
+        let used = |rest: &str| match rest.rfind('/') { Some(i) => folders.iter().any(|f| rest[..=i].eq_ignore_ascii_case(f) || (rest.len() > f.len() && rest[..f.len()].eq_ignore_ascii_case(f) && !rest[f.len()..].starts_with('i'))), None => true };
+        self.streams.retain(|(p, _)| below(p).is_none_or(|rest| used(&rest) && !files.iter().any(|(n, _)| n.eq_ignore_ascii_case(&rest))));
+        self.storages.retain(|s| !s.eq_ignore_ascii_case(form) && below(s).is_none());
+        self.storages.push(form.into());
+        self.storages.extend(folders.iter().map(|f| format!("{form}/{}", f.trim_end_matches('/'))));
+        self.streams.extend(files.into_iter().map(|(n, d)| (format!("{form}/{n}"), d)));
+        self.need_forms_library();
+    }
+    /// Code with forms refers to the library of their controls.
+    fn need_forms_library(&mut self) {
+        let there = self.info.iter().any(|(id, d)| match id { 0x0016 | 0x003E => decode(d, 1252).replace('\0', "").eq_ignore_ascii_case("MSForms"), _ => false });
+        if !there {
+            let libid = "*\\G{0D452EE1-E08F-101A-852E-02608C4D0BB4}#2.0#0#C:\\Windows\\SysWOW64\\FM20.DLL#Microsoft Forms 2.0 Object Library";
+            self.info.push((0x0016, b"MSForms".to_vec()));
+            self.info.push((0x003E, utf16("MSForms")));
+            let mut d = (libid.len() as u32).to_le_bytes().to_vec();
+            d.extend_from_slice(libid.as_bytes());
+            d.extend_from_slice(&[0; 6]);
+            self.info.push((0x000D, d));
+        }
+        if !self.text.lines().any(|l| l.starts_with("Package=")) {
+            let line = "Package={AC9F2F90-E877-11CE-9F68-00AA00574A4F}\r\n";
+            let at = self.text.find('\n').map_or(0, |i| i + 1);
+            self.text.insert_str(at, line);
+        }
+    }
+
     /// Takes away the document modules of sheets that are gone (`names`: those still there).
     pub fn keep_documents(&mut self, names: &[String]) {
         self.modules.retain(|m| m.kind != ModuleKind::Document || names.iter().any(|n| n.eq_ignore_ascii_case(&m.name)));
     }
 
-    /// Puts edited modules in place of the ones there. Document modules and forms can be edited,
-    /// not added, renamed or (documents) removed.
+    /// Puts edited modules in place of the ones there. Document modules can be edited, not added,
+    /// renamed or removed; a new form gets its designer with `set_designer`.
     pub fn set_modules(&mut self, list: &[Edited]) -> Result<(), String> {
         let mut out: Vec<Module> = Vec::new();
         for e in list {
@@ -491,13 +556,21 @@ impl Project {
             let old = self.modules.iter().find(|m| !e.was.is_empty() && m.name.eq_ignore_ascii_case(&e.was));
             match old {
                 Some(old) => {
+                    let old = old.clone();
                     let mut m = old.clone();
-                    let fixed = matches!(m.kind, ModuleKind::Document | ModuleKind::Form);
-                    if !fixed && m.name != *name {
+                    if m.kind != ModuleKind::Document && m.name != *name {
+                        if m.kind == ModuleKind::Form {
+                            self.rename_designer(&m.name.clone(), name);
+                        }
                         m.name = name.clone();
                         m.stream = name.clone();
                     }
                     m.source = join_source(&old.source, &e.code, &m.name);
+                    out.push(m);
+                }
+                None if e.kind == ModuleKind::Form => {
+                    let mut m = self.new_form(name);
+                    m.source = join_source(&m.source, &e.code, name);
                     out.push(m);
                 }
                 None => {

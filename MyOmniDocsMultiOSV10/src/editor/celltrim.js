@@ -32,6 +32,16 @@ function edge(cell, first) {
   }
 }
 
+/** The space under the line of a table that ends a cell as a letter of it (its gap, tablefx.js). */
+function gapOf(cell) {
+  const last = cell.lastElementChild;
+  if (last?.tagName !== 'TABLE') return 0;
+  try {
+    const { place } = JSON.parse(last.dataset.tx ?? '{}');
+    return place?.asChar && place.gap > 0 ? Math.round(place.gap * 40 / 3) / 10 : 0;
+  } catch { return 0; }
+}
+
 /** The space over or under the letters of a paragraph's line: half of what its line is taller than its letters. */
 function spaceOf(block) {
   let size = 0;
@@ -53,7 +63,7 @@ export function trimCells(root) {
       for (const cell of row.cells) {
         const a = edge(cell, true);
         const b = edge(cell, false);
-        const under = b ? spaceOf(b) : 0;
+        const under = b ? spaceOf(b) : gapOf(cell);
         const over = a && !a.querySelector('img, .shape, .math') ? (a === b ? under : spaceOf(a)) : 0;
         if (!over && !under) continue;
         const key = `${over} ${under}`;

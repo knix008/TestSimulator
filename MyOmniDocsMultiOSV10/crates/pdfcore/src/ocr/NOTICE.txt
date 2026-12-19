@@ -1,5 +1,7 @@
-cjk.bin (recognition of Hangul and Hanja) holds numbers computed from pictures of the characters of these
+cjk.bin (recognition of Hangul and Hanja) and latin.bin (Latin letters) hold numbers computed from pictures of the characters of these
 fonts, all under the SIL Open Font License 1.1 (https://openfontlicense.org). No font is included.
+
+latin.bin was also made from the free stand-ins of the standard PDF fonts (pictures of letters only).
 
 Noto Sans KR, Noto Serif KR      Copyright 2014-2021 Adobe, with Reserved Font Name 'Source'
 Nanum Gothic, Nanum Gothic Coding, Nanum Myeongjo   Copyright 2010 NAVER Corporation

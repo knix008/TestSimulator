@@ -231,7 +231,11 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
     zip.add_text("word/document.xml", &document)?;
     zip.add_text("word/styles.xml", &crate::tablestyle::into_docx(apply_style_specs(styles_xml(doc), doc), doc))?;
     zip.add_text("word/settings.xml", &settings_xml(doc, footnotes.is_some(), endnotes.is_some()))?;
-    zip.add_text("word/numbering.xml", &w.numbering_xml())?;
+    let (numbering, numbering_rels) = w.numbering_xml();
+    zip.add_text("word/numbering.xml", &numbering)?;
+    if !numbering_rels.rels.is_empty() {
+        zip.add_text("word/_rels/numbering.xml.rels", &numbering_rels.xml(&[]))?;
+    }
     let mut base = vec![("rId1", "styles", "styles.xml"), ("rId2", "settings", "settings.xml"), ("rId3", "numbering", "numbering.xml")];
     if footnotes.is_some() {
         base.push(("rId4", "footnotes", "footnotes.xml"));
@@ -360,13 +364,14 @@ fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool) -> String {
     let endnote_pr = if endnotes { format!(r#"<w:endnotePr>{}<w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr>"#, note_pr(&look.end_format, look.end_start, "")) } else { String::new() };
     // In the order of Word's schema (it refuses settings out of order).
     format!(
-        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/>{}{}{}{}<w:defaultTabStop w:val="720"/>{}{}<w:characterSpacingControl w:val="doNotCompress"/>{footnote_pr}{endnote_pr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat></w:settings>"#,
+        r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:settings xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:zoom w:percent="100"/>{}{}{}{}<w:defaultTabStop w:val="720"/>{}{}<w:characterSpacingControl w:val="doNotCompress"/>{footnote_pr}{endnote_pr}<w:compat><w:compatSetting w:name="compatibilityMode" w:uri="http://schemas.microsoft.com/office/word" w:val="15"/></w:compat>{}</w:settings>"#,
         if doc.look.page_color.is_empty() && doc.look.x.picture.is_empty() { "" } else { "<w:displayBackgroundShape/>" },
         if doc.page.x.facing { "<w:mirrorMargins/>" } else { "" },
         if doc.page.x.gutter_top { "<w:gutterAtTop/>" } else { "" },
         protection_xml(&doc.protection),
         if doc.look.hyphenate { "<w:autoHyphenation/>" } else { "" },
         if doc.different_odd_even { "<w:evenAndOddHeaders/>" } else { "" },
+        if doc.meta.variables.is_empty() { String::new() } else { format!("<w:docVars>{}</w:docVars>", doc.meta.variables.iter().map(|[n, v]| format!(r#"<w:docVar w:name="{}" w:val="{}"/>"#, esc(n), esc(v).replace('\n', "&#10;").replace('\r', "&#13;"))).collect::<String>()) },
     )
 }
 
@@ -724,6 +729,8 @@ impl Writer<'_> {
         }
         if p.keep_with_next {
             ppr.push_str("<w:keepNext/>");
+        } else if p.x.loose {
+            ppr.push_str(r#"<w:keepNext w:val="0"/>"#);
         }
         if p.keep_lines {
             ppr.push_str("<w:keepLines/>");
@@ -800,7 +807,7 @@ impl Writer<'_> {
                 "center" => "center",
                 "right" => "right",
                 "justify" => "both",
-                "distribute" => "distribute",
+                "distribute" | "divide" => "distribute",
                 _ => "left",
             };
             ppr.push_str(&format!(r#"<w:jc w:val="{jc}"/>"#));
@@ -923,6 +930,11 @@ impl Writer<'_> {
                         }
                         other if crate::marks::is_mark(other) => {
                             self.bookmark_mark(out, other);
+                            continue;
+                        }
+                        other if other.starts_with("var:") => {
+                            let text = super::field_text(self.doc, other);
+                            out.push_str(&format!(r#"<w:r><w:fldChar w:fldCharType="begin"/></w:r><w:r><w:instrText xml:space="preserve"> DOCVARIABLE  "{}" </w:instrText></w:r><w:r><w:fldChar w:fldCharType="separate"/></w:r><w:r><w:t xml:space="preserve">{}</w:t></w:r><w:r><w:fldChar w:fldCharType="end"/></w:r>"#, esc(&other[4..]), esc(&text)));
                             continue;
                         }
                         other if other.starts_with("xe:") => {
@@ -1479,8 +1491,21 @@ impl Writer<'_> {
         Some(out)
     }
 
-    fn numbering_xml(&self) -> String {
+    /// The numberings, and the relationships of the pictures their bullets have.
+    fn numbering_xml(&mut self) -> (String, Part) {
+        let mut part = Part::default();
         let mut out = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:numbering {NS}>"#);
+        let mut pictures: Vec<String> = Vec::new();
+        for (_, format) in self.numbering.iter().flat_map(|d| &d.levels) {
+            if crate::pagex::bullet_picture(format).is_some() && !pictures.contains(format) {
+                pictures.push(format.clone());
+            }
+        }
+        for (k, format) in pictures.iter().enumerate() {
+            let Some(name) = crate::pagex::bullet_picture(format).and_then(|src| self.media_name(src)) else { continue };
+            let id = part.rel("image", &format!("media/{name}"), false);
+            out.push_str(&format!(r#"<w:numPicBullet w:numPicBulletId="{k}"><w:pict><v:shape id="_x0000_i{}" style="width:10pt;height:10pt" o:bullet="t"><v:imagedata r:id="{id}" o:title=""/></v:shape></w:pict></w:numPicBullet>"#, 1025 + k));
+        }
         for (index, def) in self.numbering.iter().enumerate() {
             out.push_str(&format!(r#"<w:abstractNum w:abstractNumId="{index}"><w:multiLevelType w:val="hybridMultilevel"/>"#));
             for level in 0..9usize {
@@ -1490,7 +1515,10 @@ impl Writer<'_> {
                     (ordered, format.to_string())
                 });
                 let (base, own) = crate::pagex::list_parts(&format);
-                let (num_fmt, text) = if ordered {
+                let picture = pictures.iter().position(|p| *p == format).map(|k| format!(r#"<w:lvlPicBulletId w:val="{k}"/>"#)).unwrap_or_default();
+                let (num_fmt, text) = if !picture.is_empty() {
+                    ("bullet", "\u{F0B7}".to_string())
+                } else if ordered {
                     let text = match own {
                         Some(own) => own.to_string(),
                         None if base.starts_with("circled") => format!("%{}", level + 1),
@@ -1512,9 +1540,10 @@ impl Writer<'_> {
                 };
                 let start = if level == 0 { def.start } else { 1 };
                 out.push_str(&format!(
-                    r#"<w:lvl w:ilvl="{level}"><w:start w:val="{start}"/><w:numFmt w:val="{num_fmt}"/><w:lvlText w:val="{}"/><w:lvlJc w:val="left"/><w:pPr><w:ind w:left="{}" w:hanging="360"/></w:pPr></w:lvl>"#,
+                    r#"<w:lvl w:ilvl="{level}"><w:start w:val="{start}"/><w:numFmt w:val="{num_fmt}"/><w:lvlText w:val="{}"/>{picture}<w:lvlJc w:val="left"/><w:pPr><w:ind w:left="{}" w:hanging="360"/></w:pPr>{}</w:lvl>"#,
                     esc(&text),
-                    720 * (level + 1)
+                    720 * (level + 1),
+                    if picture.is_empty() { "" } else { r#"<w:rPr><w:rFonts w:ascii="Symbol" w:hAnsi="Symbol" w:hint="default"/></w:rPr>"# }
                 ));
             }
             out.push_str("</w:abstractNum>");
@@ -1529,7 +1558,7 @@ impl Writer<'_> {
             out.push_str(&format!(r#"<w:num w:numId="{id}"><w:abstractNumId w:val="{index}"/></w:num>"#));
         }
         out.push_str("</w:numbering>");
-        out
+        (out, part)
     }
 }
 

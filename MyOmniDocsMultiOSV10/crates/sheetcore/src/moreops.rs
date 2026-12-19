@@ -12,7 +12,7 @@ pub fn handles(kind: &str) -> bool {
     matches!(kind, "calc" | "changes" | "values" | "links" | "rich")
 }
 
-pub const METHODS: &[&str] = &["sheet.calculate", "sheet.outside", "sheet.outsideData", "sheet.links", "sheet.linkUpdate", "sheet.statistics", "sheet.columnLooks", "sheet.listItems", "sheet.invalid"];
+pub const METHODS: &[&str] = &["sheet.calculate", "sheet.file", "sheet.outside", "sheet.outsideData", "sheet.links", "sheet.linkUpdate", "sheet.statistics", "sheet.columnLooks", "sheet.listItems", "sheet.invalid"];
 
 pub fn call_book(method: &str, wb: &mut Workbook, args: &Json) -> Res<Json> {
     let before = wb.doc.clone();
@@ -24,6 +24,22 @@ pub fn call_book(method: &str, wb: &mut Workbook, args: &Json) -> Res<Json> {
                 crate::eval::extra::forget();
             }
             wb.recalc_all();
+        }
+        // Where the workbook is kept: { path } or { name }, neither for one without a file yet. Only CELL("filename") reads it.
+        "sheet.file" => {
+            let path = ["path", "name"].iter().find_map(|k| args.get(*k).and_then(Json::as_str)).filter(|p| !p.is_empty());
+            let file = path.map(|p| p.split_at(p.rfind(['/', '\\']).map_or(0, |i| i + 1))).map(|(folder, name)| (folder.to_string(), name.to_string()));
+            if wb.file == file {
+                return Ok(Json::Null);
+            }
+            wb.file = file;
+            let asks: Vec<_> = (0..wb.doc.sheets.len())
+                .flat_map(|si| wb.doc.sheets[si].cells.iter().filter(|(_, c)| c.formula.is_some() && c.input.to_uppercase().contains("CELL(")).map(move |(&(r, c), _)| (si, r, c)).collect::<Vec<_>>())
+                .collect();
+            if asks.is_empty() {
+                return Ok(Json::Null);
+            }
+            wb.recalc(&asks);
         }
         "sheet.outside" => return Ok(crate::eval::extra::wants().into_iter().map(|(k, q)| json!([k, q])).collect()),
         // The answers to questions of formulas: { kind, key, text } or { kind, key, error }.
@@ -184,6 +200,24 @@ fn round_constants(wb: &mut Workbook) {
                 c.value = Value::Num(x);
                 c.input = crate::value::num_text(x);
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::{json, Value as Json};
+
+    #[test]
+    fn the_name_of_the_file() {
+        let b = crate::api::call("sheet.new", &json!({ "lang": "en" })).unwrap();
+        let cell = |d: &Json| d["cells"].as_array().unwrap().iter().find(|x| x["r"] == 0 && x["c"] == 0).unwrap()["v"].clone();
+        let d = crate::api::call("sheet.apply", &json!({ "id": b["id"], "ops": [{ "op": "set", "sheet": 0, "r": 0, "c": 0, "input": "=CELL(\"filename\",A1)" }] })).unwrap();
+        assert_eq!(cell(&d), "", "it names its own cell, and that is no circle");
+        for (path, want) in [("C:\\work\\a.xlsx", "C:\\work\\[a.xlsx]Sheet1"), ("/home/b.ods", "/home/[b.ods]Sheet1"), ("c.xlsx", "[c.xlsx]Sheet1")] {
+            let d = crate::api::call("sheet.file", &json!({ "id": b["id"], "path": path })).unwrap();
+            assert_eq!(cell(&d), want);
+            assert!(crate::api::call("sheet.file", &json!({ "id": b["id"], "path": path })).unwrap().is_null(), "nothing new");
         }
     }
 }

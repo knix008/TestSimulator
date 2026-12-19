@@ -2,6 +2,8 @@
 // lists, case. Each function works on the current selection inside the editable root it is in.
 // The browser's editing commands do the splitting of text runs; everything they would write in a
 // form the document model does not read (<font size>, <b> with a style) is put right afterwards.
+import { spacingOf } from './truewidths.js';
+import { listedAs, plainKind } from './fontnames.js';
 
 export const PARAGRAPH_STYLES = ['p', 'title', 'subtitle', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'quote', 'intense', 'code', 'caption', 'nospacing'];
 /** A style of the user's own (editor/styles.js): its id is the class of its paragraphs. */
@@ -158,7 +160,8 @@ export function currentMarks() {
     highlight: style ? rgbToHex(backgroundOf(el)) : '',
     smallCaps: style?.fontVariantCaps === 'small-caps' || style?.fontVariant === 'small-caps',
     caps: style?.textTransform === 'uppercase',
-    spacing: style ? (parseFloat(style.letterSpacing) || 0) * 72 / 96 : 0,
+    // (On the screen a text may have some more or less, editor/truewidths.js.)
+    spacing: style ? (el.closest?.('[data-lw]') ? spacingOf(el) : parseFloat(style.letterSpacing) || 0) * 72 / 96 : 0,
   };
 }
 
@@ -387,7 +390,7 @@ export function applyBlockStyle(root, style) {
 }
 
 export function setAlign(root, align) {
-  for (const block of selectedBlocks(root)) { block.style.textAlign = align === 'left' ? '' : align; block.style.textAlignLast = ''; }
+  for (const block of selectedBlocks(root)) { block.style.textAlign = align === 'left' ? '' : align; block.style.textAlignLast = ''; block.style.textJustify = ''; }
 }
 
 export function currentAlign(root) {
@@ -561,8 +564,13 @@ const STAND_INS = "Batang, '바탕', AppleMyungjo, 'Noto Serif KR', 'Noto Serif 
 const namesOf = (family) => String(family ?? '').split(',').map((n) => n.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
 /** The fonts that stand in for those this computer does not have: of their kind (with or without serifs). '' where they are here. */
 export function standIns(family) {
-  const missing = namesOf(family).some((n) => SERIF.test(n) && !/sans|gothic|고딕|돋움|굴림/i.test(n) && n !== 'serif' && !measuredFont(n.toLowerCase()));
-  return missing ? STAND_INS : '';
+  for (const n of namesOf(family)) {
+    if (/^(serif|sans-serif|monospace|cursive|fantasy|system-ui)$/i.test(n) || n.startsWith('var(') || measuredFont(n.toLowerCase())) continue;
+    const listed = listedAs(n).filter((l) => measuredFont(l.toLowerCase())).map((l) => `'${l}'`);
+    const kind = SERIF.test(n) && !/sans|gothic|고딕|돋움|굴림/i.test(n) ? STAND_INS : plainKind(n);
+    if (listed.length || kind) return [...listed, kind || 'sans-serif'].join(', ');
+  }
+  return '';
 }
 
 /** The rules that give text in `root` (which `scope` selects) whose fonts are not here others of their kind. */
@@ -626,8 +634,9 @@ const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, pre, td, th, blockquote';
 function textSize(block) {
   const mark = parseFloat(block.dataset.mk ?? '') || 0;
   let least = 0;
-  let plain = false;
-  if (block.querySelector(SIZED)) {
+  // (A page number, a date … is a letter of the paragraph's own size.)
+  let plain = [...block.querySelectorAll('.field[data-field]')].some((f) => /^(page|pages|date|time|title|author|filename|seq)(:|$)/.test(f.dataset.field) && !block.contains(f.closest(SIZED)));
+  if (!plain && block.querySelector(SIZED)) {
     const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
     for (let node = walker.nextNode(); node && !plain; node = walker.nextNode()) {
       if (!node.data.trim()) continue;
@@ -803,7 +812,14 @@ export function setKeep(root, key, on) {
     if (key === 'pageBreakBefore') block.style.breakBefore = on ? 'page' : '';
     if (key === 'rtl') block.style.direction = on ? 'rtl' : '';
     // Keep with next / keep lines together: CSS print breaks (docscore reads them as Word's keepNext / keepLines).
-    if (key === 'keepNext') block.style.breakAfter = on ? 'avoid' : '';
+    if (key === 'keepNext') {
+      // (A heading is kept with its text unless told otherwise.)
+      const heading = /^H[1-6]$/.test(block.tagName);
+      block.style.breakAfter = on && !heading ? 'avoid' : '';
+      const flags = new Set((block.dataset.px ?? '').split(' ').filter((f) => f && f !== 'loose'));
+      if (heading && !on) flags.add('loose');
+      if (flags.size) block.dataset.px = [...flags].join(' '); else delete block.dataset.px;
+    }
     if (key === 'keepLines') block.style.breakInside = on ? 'avoid' : '';
   }
 }
@@ -816,11 +832,14 @@ export function setDropCap(root, lines) {
   }
 }
 
-/** Whether the paragraph with the caret is kept with the next one ('keepNext', headings always) or kept whole ('keepLines'). */
+/** Whether a paragraph is kept on one page with the next: headings unless told otherwise (data-px "loose"). */
+export const keptWithNext = (block) => block?.style.breakAfter === 'avoid' || (/^H[1-6]$/.test(block?.tagName ?? '') && !block.matches('[data-px~="loose"]'));
+
+/** Whether the paragraph with the caret is kept with the next one ('keepNext') or kept whole ('keepLines'). */
 export function currentKeep(root, key) {
   const block = selectedBlocks(root)[0];
   if (!block) return false;
-  if (key === 'keepNext') return block.style.breakAfter === 'avoid';
+  if (key === 'keepNext') return keptWithNext(block);
   return block.style.breakInside === 'avoid';
 }
 

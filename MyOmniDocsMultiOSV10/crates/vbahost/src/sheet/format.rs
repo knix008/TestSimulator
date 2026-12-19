@@ -36,6 +36,57 @@ fn weight_of(style: &str) -> i64 {
     }
 }
 
+/// Fill patterns by the object model's numbers.
+const PATTERNS: &[(i64, &str)] = &[
+    (-4125, "darkGray"), (-4126, "mediumGray"), (-4124, "lightGray"), (17, "gray125"), (18, "gray0625"), (-4128, "darkHorizontal"), (-4166, "darkVertical"), (-4121, "darkDown"), (-4162, "darkUp"), (9, "darkGrid"), (10, "darkTrellis"),
+    (11, "lightHorizontal"), (12, "lightVertical"), (13, "lightDown"), (14, "lightUp"), (15, "lightGrid"), (16, "lightTrellis"),
+];
+
+/// Reads a member of a font from a look.
+fn font_value(name: &str) -> Option<Box<dyn Fn(&Style) -> Value>> {
+    fn theme_part(t: &Option<String>, tint: bool) -> Value {
+        match (t.as_deref().and_then(sheetcore::misc::theme_ref), tint) {
+            (Some((_, x)), true) => Value::Double(x),
+            (Some((i, _)), _) => Value::Long(i as i32 + 1),
+            (None, true) => Value::Double(0.0),
+            _ => Value::Null,
+        }
+    }
+    Some(match name {
+        "name" | "" => Box::new(|s| Value::str(s.font.as_deref().unwrap_or(DEFAULT_FONT))),
+        "size" => Box::new(|s| Value::Double(s.size.unwrap_or(DEFAULT_SIZE))),
+        "bold" => Box::new(|s| Value::Bool(s.bold == Some(true))),
+        "italic" => Box::new(|s| Value::Bool(s.italic == Some(true))),
+        "underline" => Box::new(|s| {
+            Value::Long(match (s.underline == Some(true), s.underline_kind.as_deref()) {
+                (true, Some("double")) => -4119,
+                (true, Some("accounting")) => 4,
+                (true, Some("doubleAccounting")) => 5,
+                (true, _) => 2,
+                _ => -4142,
+            })
+        }),
+        "strikethrough" => Box::new(|s| Value::Bool(s.strike == Some(true))),
+        "fontstyle" => Box::new(|s| {
+            Value::str(match (s.bold == Some(true), s.italic == Some(true)) {
+                (true, true) => "Bold Italic",
+                (true, _) => "Bold",
+                (_, true) => "Italic",
+                _ => "Regular",
+            })
+        }),
+        "color" => Box::new(|s| Value::int(s.color.as_deref().map_or(0, rgb_number))),
+        "colorindex" => Box::new(|s| Value::int(s.color.as_deref().map_or(-4105, palette_index))),
+        "themecolor" => Box::new(|s| theme_part(&s.color_theme, false)),
+        "tintandshade" => Box::new(|s| theme_part(&s.color_theme, true)),
+        "superscript" => Box::new(|s| Value::Bool(s.vert.as_deref() == Some("super"))),
+        "subscript" => Box::new(|s| Value::Bool(s.vert.as_deref() == Some("sub"))),
+        "shadow" | "outlinefont" => Box::new(|_| Value::Bool(false)),
+        "themefont" => Box::new(|_| Value::Long(0)),
+        _ => return None,
+    })
+}
+
 const SIDES: [i32; 6] = [7, 8, 9, 10, 11, 12];
 
 fn side_of(b: &Borders, i: i32) -> &Option<BorderSide> {
@@ -67,10 +118,21 @@ impl SheetHost {
         self.settle();
         let mut cache: HashMap<u32, u32> = HashMap::new();
         for a in &r.areas {
+            // Whole columns and rows have looks of their own.
+            if (a.r1 == 0 && a.r2 == MAX_ROWS - 1) || (a.c1 == 0 && a.c2 == MAX_COLS - 1) {
+                let f = std::cell::RefCell::new(&mut *f);
+                ops::restyle(&mut self.wb, si, &[*a], &|s, r, c, a| {
+                    let mut s = s.clone();
+                    (*f.borrow_mut())(&mut s, r, c, a);
+                    s
+                });
+                self.saved = false;
+                continue;
+            }
             let a = ops::clip_to_used(&self.wb.doc.sheets[si], *a);
             for row in a.r1..=a.r2 {
                 for c in a.c1..=a.c2 {
-                    let old = self.wb.doc.sheets[si].get(row, c).map_or(0, |x| x.style);
+                    let old = self.wb.doc.sheets[si].style_of(row, c);
                     let new = match cache.get(&old).filter(|_| !by_place) {
                         Some(n) => *n,
                         None => {
@@ -98,13 +160,21 @@ impl SheetHost {
         let sheet = &self.wb.doc.sheets[self.si(r.sheet)?];
         let mut styles: Vec<u32> = Vec::new();
         for a in &r.areas {
+            if a.r2 == MAX_ROWS - 1 && a.rows() > 10_000 {
+                for c in a.c1..=a.c2 {
+                    let s = sheet.base_style(a.r2, c);
+                    if !styles.contains(&s) {
+                        styles.push(s);
+                    }
+                }
+            }
             let a = ops::clip_to_used(sheet, *a);
             if a.area() > 4_000_000 {
                 continue;
             }
             for row in a.r1..=a.r2 {
                 for c in a.c1..=a.c2 {
-                    let s = sheet.get(row, c).map_or(0, |x| x.style);
+                    let s = sheet.style_of(row, c);
                     if !styles.contains(&s) {
                         styles.push(s);
                     }
@@ -142,12 +212,18 @@ impl SheetHost {
                 })
             }),
             "wraptext" => self.style_value(r, &|s| Value::Bool(s.wrap == Some(true))),
-            "shrinktofit" => Ok(Value::Bool(false)),
+            "shrinktofit" => self.style_value(r, &|s| Value::Bool(s.shrink == Some(true))),
             "indentlevel" => self.style_value(r, &|s| Value::Long(s.indent.unwrap_or(0.0) as i32)),
             "orientation" => self.style_value(r, &|s| Value::Long(s.rotate.filter(|x| *x != 0.0).map_or(-4128, |x| x as i32))),
             "locked" => self.style_value(r, &|s| Value::Bool(s.locked != Some(false))),
             "formulahidden" => self.style_value(r, &|s| Value::Bool(s.hidden == Some(true))),
-            "readingorder" => Ok(Value::Long(-5002)),
+            "readingorder" => self.style_value(r, &|s| {
+                Value::Long(match s.read_order.as_deref() {
+                    Some("ltr") => -5003,
+                    Some("rtl") => -5004,
+                    _ => -5002,
+                })
+            }),
             "style" => {
                 let names = self.style_value(r, &|s| Value::str(s.style_name.as_deref().unwrap_or("Normal")))?;
                 return Ok(Some(match names {
@@ -194,7 +270,19 @@ impl SheetHost {
                 let on = v.to_bool()?;
                 self.restyle(r, &mut |s| s.wrap = on.then_some(true))
             }
-            "shrinktofit" | "readingorder" | "addindent" => Ok(()),
+            "shrinktofit" => {
+                let on = v.to_bool()?;
+                self.restyle(r, &mut |s| s.shrink = on.then_some(true))
+            }
+            "readingorder" => {
+                let o = match v.to_i32()? {
+                    -5003 | 1 => Some("ltr"),
+                    -5004 | 2 => Some("rtl"),
+                    _ => None,
+                };
+                self.restyle(r, &mut |s| s.read_order = o.map(String::from))
+            }
+            "addindent" => Ok(()),
             "indentlevel" => {
                 let n = v.to_whole(0, 250)? as f64;
                 self.restyle(r, &mut |s| s.indent = (n > 0.0).then_some(n))
@@ -239,58 +327,34 @@ impl SheetHost {
 
     pub(super) fn format_call(&mut self, n: &Node, name: &str, a: Args) -> Run<Outcome> {
         let col = |c: &Option<String>, none: i64| Value::int(c.as_deref().map_or(none, rgb_number));
-        let theme_part = |t: &Option<String>, tint: bool| match t.as_deref().and_then(sheetcore::misc::theme_ref) {
-            Some((i, x)) => {
-                if tint {
-                    Value::Double(x)
-                } else {
-                    Value::Long(i as i32 + 1)
-                }
-            }
-            None => {
-                if tint {
-                    Value::Double(0.0)
-                } else {
-                    Value::Null
-                }
-            }
-        };
         match n {
-            Node::Font(r) => {
-                let v = match name {
-                    "name" | "" => self.style_value(r, &|s| Value::str(s.font.as_deref().unwrap_or(DEFAULT_FONT))),
-                    "size" => self.style_value(r, &|s| Value::Double(s.size.unwrap_or(DEFAULT_SIZE))),
-                    "bold" => self.style_value(r, &|s| Value::Bool(s.bold == Some(true))),
-                    "italic" => self.style_value(r, &|s| Value::Bool(s.italic == Some(true))),
-                    "underline" => self.style_value(r, &|s| Value::Long(if s.underline == Some(true) { 2 } else { -4142 })),
-                    "strikethrough" => self.style_value(r, &|s| Value::Bool(s.strike == Some(true))),
-                    "fontstyle" => self.style_value(r, &|s| {
-                        Value::str(match (s.bold == Some(true), s.italic == Some(true)) {
-                            (true, true) => "Bold Italic",
-                            (true, _) => "Bold",
-                            (_, true) => "Italic",
-                            _ => "Regular",
-                        })
-                    }),
-                    "color" => self.style_value(r, &|s| col(&s.color, 0)),
-                    "colorindex" => self.style_value(r, &|s| Value::int(s.color.as_deref().map_or(-4105, palette_index))),
-                    "themecolor" => self.style_value(r, &|s| theme_part(&s.color_theme, false)),
-                    "tintandshade" => self.style_value(r, &|s| theme_part(&s.color_theme, true)),
-                    "superscript" | "subscript" | "shadow" | "outlinefont" => Ok(Value::Bool(false)),
-                    "themefont" => Ok(Value::Long(0)),
-                    "parent" => return give(Node::Range(r.clone())),
-                    _ => Err(RtError::no_member("Font", name)),
-                }?;
-                done(v)
-            }
+            Node::Font(r) => match font_value(name) {
+                Some(f) => {
+                    // Letters with looks of their own count too.
+                    if r.one() {
+                        let c = r.first();
+                        let rich = self.wb.doc.sheets[self.si(r.sheet)?].get(c.r1, c.c1).is_some_and(|c| c.rich.is_some());
+                        if rich && !matches!(name, "themecolor" | "tintandshade") {
+                            return self.format_call(&Node::Letters(r.clone(), 0, usize::MAX), name, a);
+                        }
+                    }
+                    let v = self.style_value(r, &f)?;
+                    done(v)
+                }
+                None if name == "parent" => give(Node::Range(r.clone())),
+                None => Err(RtError::no_member("Font", name)),
+            },
             Node::Interior(r) => {
                 let v = match name {
                     "color" | "" => self.style_value(r, &|s| col(&s.fill, 0xFFFFFF)),
                     "colorindex" => self.style_value(r, &|s| Value::int(s.fill.as_deref().map_or(-4142, palette_index))),
-                    "pattern" => self.style_value(r, &|s| Value::Long(if s.fill.is_some() { 1 } else { -4142 })),
-                    "themecolor" => self.style_value(r, &|s| theme_part(&s.fill_theme, false)),
-                    "tintandshade" => self.style_value(r, &|s| theme_part(&s.fill_theme, true)),
-                    "patterncolor" => Ok(Value::Long(0)),
+                    "pattern" => self.style_value(r, &|s| Value::int(s.pattern.as_ref().and_then(|p| PATTERNS.iter().find(|x| x.1 == p.kind)).map_or(if s.fill.is_some() { 1 } else { -4142 }, |x| x.0))),
+                    // (Read the way the font's are.)
+                    "themecolor" | "tintandshade" => {
+                        let f = font_value(name).ok_or_else(|| RtError::new(438))?;
+                        self.style_value(r, &|s| f(&Style { color_theme: s.fill_theme.clone(), ..Default::default() }))
+                    }
+                    "patterncolor" => self.style_value(r, &|s| Value::int(s.pattern.as_ref().and_then(|p| p.color.as_deref()).map_or(0, rgb_number))),
                     "patterncolorindex" => Ok(Value::Long(-4105)),
                     "parent" => return give(Node::Range(r.clone())),
                     _ => Err(RtError::no_member("Interior", name)),
@@ -309,12 +373,11 @@ impl SheetHost {
                 match name {
                     "text" | "caption" | "" => text(&t.chars().skip(*s).take(*len).collect::<String>()),
                     "count" => long(t.chars().skip(*s).take(*len).count() as i64),
-                    // A cell has one look here; the font object of the whole cell.
                     "font" => {
                         if *s == 0 && *len >= t.chars().count() {
                             give(Node::Font(r.clone()))
                         } else {
-                            Err(RtError::say(1004, "Part of a cell's text cannot have its own format here.", "여기서는 셀 텍스트의 일부만 따로 서식을 지정할 수 없습니다."))
+                            give(Node::Letters(r.clone(), *s, *len))
                         }
                     }
                     "insert" | "delete" => {
@@ -325,6 +388,20 @@ impl SheetHost {
                     }
                     _ => Err(RtError::no_member("Characters", name)),
                 }
+            }
+            Node::Letters(r, s, len) => {
+                let list = self.letters(r, *s, *len)?;
+                let one = |f: &dyn Fn(&Style) -> Value| {
+                    let mut it = list.iter().filter(|x| x.1).map(|x| f(&x.2));
+                    let first = it.next().unwrap_or(Value::Null);
+                    let t = format!("{first:?}");
+                    if it.all(|v| format!("{v:?}") == t) { first } else { Value::Null }
+                };
+                done(match font_value(name) {
+                    Some(f) => one(&f),
+                    None if name == "parent" => return give(Node::Characters(r.clone(), *s, *len)),
+                    None => return Err(RtError::no_member("Font", name)),
+                })
             }
             Node::Style(s) => match name {
                 "name" | "namelocal" | "" | "value" => text(s),
@@ -430,80 +507,20 @@ impl SheetHost {
         let v = self.plain(v)?;
         match n {
             Node::Font(r) => {
-                let on = || Ok::<_, RtError>(v.to_f64()? != 0.0 && v.to_f64()? != -4142.0);
-                match name {
-                    "name" | "" => {
-                        let t = v.to_text()?.to_string();
-                        self.restyle(r, &mut |s| {
-                            s.font = Some(t.clone());
-                            s.font_theme = None;
-                        })
-                    }
-                    "size" => {
-                        let x = v.to_f64()?;
-                        if !(1.0..=409.0).contains(&x) {
-                            return Err(RtError::new(1004));
-                        }
-                        self.restyle(r, &mut |s| s.size = Some(x))
-                    }
-                    "bold" => {
-                        let x = on()?;
-                        self.restyle(r, &mut |s| s.bold = x.then_some(true))
-                    }
-                    "italic" => {
-                        let x = on()?;
-                        self.restyle(r, &mut |s| s.italic = x.then_some(true))
-                    }
-                    "underline" => {
-                        let x = on()?;
-                        self.restyle(r, &mut |s| s.underline = x.then_some(true))
-                    }
-                    "strikethrough" => {
-                        let x = on()?;
-                        self.restyle(r, &mut |s| s.strike = x.then_some(true))
-                    }
-                    "fontstyle" => {
-                        let t = v.to_text()?.to_lowercase();
-                        let (b, i) = (t.contains("bold") || t.contains("굵"), t.contains("italic") || t.contains("기울"));
-                        self.restyle(r, &mut |s| {
-                            s.bold = b.then_some(true);
-                            s.italic = i.then_some(true);
-                        })
-                    }
-                    "color" => {
-                        let c = hex_color(v.to_whole(i64::MIN, i64::MAX)?);
-                        self.restyle(r, &mut |s| {
-                            s.color = Some(c.clone());
-                            s.color_theme = None;
-                        })
-                    }
-                    "colorindex" => {
-                        let c = match v.to_i32()? as i64 {
-                            x @ 1..=56 => Some(palette_hex(x)?),
-                            _ => None,
-                        };
-                        self.restyle(r, &mut |s| {
-                            s.color = c.clone();
-                            s.color_theme = None;
-                        })
-                    }
-                    "themecolor" => {
-                        let (hex, key) = self.theme_color(v.to_i32()? as i64, 0.0)?;
-                        self.restyle(r, &mut |s| {
-                            s.color = Some(hex.clone());
-                            s.color_theme = Some(key.clone());
-                        })
-                    }
-                    "tintandshade" => self.tint(r, v.to_f64()?, false),
-                    "themefont" | "shadow" | "outlinefont" => Ok(()),
-                    "superscript" | "subscript" => {
-                        if v.to_bool()? {
-                            return Err(not_here(&format!("Font.{name}")));
-                        }
-                        Ok(())
-                    }
-                    _ => Err(RtError::no_member("Font", name)),
+                if name == "tintandshade" {
+                    return self.tint(r, v.to_f64()?, false);
                 }
+                let Some(set) = self.font_setter(name, &v)? else { return Ok(()) };
+                self.drop_letters(r, &*set)?;
+                self.restyle(r, &mut |s| set(s))
+            }
+            Node::Letters(r, s, len) => {
+                let Some(set) = self.font_setter(name, &v)? else { return Ok(()) };
+                let mut list = self.letters(r, *s, *len)?;
+                for x in list.iter_mut().filter(|x| x.1) {
+                    set(&mut x.2);
+                }
+                self.keep_letters(r, &list)
             }
             Node::Interior(r) => match name {
                 "color" | "" => {
@@ -525,7 +542,9 @@ impl SheetHost {
                 }
                 "pattern" => {
                     let x = v.to_i32()?;
+                    let kind = PATTERNS.iter().find(|p| p.0 == x as i64).map(|p| p.1);
                     self.restyle(r, &mut |s| {
+                        s.pattern = kind.map(|k| sheetcore::model::Pattern { kind: k.into(), ..s.pattern.clone().unwrap_or_default() });
                         if x == -4142 {
                             s.fill = None;
                             s.fill_theme = None;
@@ -542,7 +561,15 @@ impl SheetHost {
                     })
                 }
                 "tintandshade" => self.tint(r, v.to_f64()?, true),
-                "patterncolor" | "patterncolorindex" | "patterntintandshade" | "invertifnegative" | "patternthemecolor" => Ok(()),
+                "patterncolor" => {
+                    let c = hex_color(v.to_whole(i64::MIN, i64::MAX)?);
+                    self.restyle(r, &mut |s| {
+                        if let Some(p) = &mut s.pattern {
+                            p.color = Some(c.clone());
+                        }
+                    })
+                }
+                "patterncolorindex" | "patterntintandshade" | "invertifnegative" | "patternthemecolor" => Ok(()),
                 _ => Err(RtError::no_member("Interior", name)),
             },
             Node::Borders(r) => {
@@ -561,6 +588,149 @@ impl SheetHost {
             }
             _ => Err(RtError::no_member(&n.type_name(), name)),
         }
+    }
+
+    /// What setting a member of a font does to a look; None: nothing.
+    fn font_setter(&self, name: &str, v: &Value) -> Run<Option<Box<dyn Fn(&mut Style)>>> {
+        let on = || Ok::<_, RtError>(v.to_f64()? != 0.0 && v.to_f64()? != -4142.0);
+        Ok(Some(match name {
+            "name" | "" => {
+                let t = v.to_text()?.to_string();
+                Box::new(move |s| {
+                    s.font = Some(t.clone());
+                    s.font_theme = None;
+                })
+            }
+            "size" => {
+                let x = v.to_f64()?;
+                if !(1.0..=409.0).contains(&x) {
+                    return Err(RtError::new(1004));
+                }
+                Box::new(move |s| s.size = Some(x))
+            }
+            "bold" => {
+                let x = on()?;
+                Box::new(move |s| s.bold = x.then_some(true))
+            }
+            "italic" => {
+                let x = on()?;
+                Box::new(move |s| s.italic = x.then_some(true))
+            }
+            "underline" => {
+                let x = on()?;
+                let kind = match v.to_f64()? as i64 {
+                    -4119 => Some("double"),
+                    4 => Some("accounting"),
+                    5 => Some("doubleAccounting"),
+                    _ => None,
+                };
+                Box::new(move |s| {
+                    s.underline = x.then_some(true);
+                    s.underline_kind = kind.filter(|_| x).map(String::from);
+                })
+            }
+            "strikethrough" => {
+                let x = on()?;
+                Box::new(move |s| s.strike = x.then_some(true))
+            }
+            "fontstyle" => {
+                let t = v.to_text()?.to_lowercase();
+                let (b, i) = (t.contains("bold") || t.contains("굵"), t.contains("italic") || t.contains("기울"));
+                Box::new(move |s| {
+                    s.bold = b.then_some(true);
+                    s.italic = i.then_some(true);
+                })
+            }
+            "color" | "colorindex" => {
+                let c = match name {
+                    "color" => Some(hex_color(v.to_whole(i64::MIN, i64::MAX)?)),
+                    _ => match v.to_i32()? as i64 {
+                        x @ 1..=56 => Some(palette_hex(x)?),
+                        _ => None,
+                    },
+                };
+                Box::new(move |s| {
+                    s.color = c.clone();
+                    s.color_theme = None;
+                })
+            }
+            "themecolor" => {
+                let (hex, key) = self.theme_color(v.to_i32()? as i64, 0.0)?;
+                Box::new(move |s| {
+                    s.color = Some(hex.clone());
+                    s.color_theme = Some(key.clone());
+                })
+            }
+            "superscript" | "subscript" => {
+                let on = v.to_bool()?;
+                let word = if name == "superscript" { "super" } else { "sub" };
+                Box::new(move |s| {
+                    if on {
+                        s.vert = Some(word.into());
+                    } else if s.vert.as_deref() == Some(word) {
+                        s.vert = None;
+                    }
+                })
+            }
+            "tintandshade" | "themefont" | "shadow" | "outlinefont" => return Ok(None),
+            _ => return Err(RtError::no_member("Font", name)),
+        }))
+    }
+
+    /// The pieces of a cell's text with their looks; true: inside the part asked for.
+    fn letters(&self, r: &Rng, from: usize, len: usize) -> Run<Vec<(String, bool, Style)>> {
+        let f = r.first();
+        let cell = self.wb.doc.sheets[self.si(r.sheet)?].get(f.r1, f.c1);
+        let Some((cell, text)) = cell.and_then(|c| if let (None, Cell::Str(t)) = (&c.formula, &c.value) { Some((c, t.to_string())) } else { None }) else {
+            return Err(RtError::say(1004, "Only a text has letters with their own format.", "글자마다 서식을 지정하는 것은 텍스트에서만 됩니다."));
+        };
+        let base = self.wb.styles.get(cell.style).clone();
+        let all = sheetcore::looks::pieces(cell, &self.wb.styles).unwrap_or_else(|| vec![(text, sheetcore::looks::whole(&base, &Style::default()))]);
+        let (mut at, to) = (0, from.saturating_add(len));
+        let mut out = Vec::new();
+        for (t, s) in all {
+            let n = t.chars().count();
+            let cut = |x: usize| x.clamp(at, at + n) - at;
+            let (a, b) = (cut(from), cut(to));
+            let part = |i: usize, j: usize| t.chars().skip(i).take(j - i).collect::<String>();
+            for (i, j, inside) in [(0, a, false), (a, b, true), (b, n, false)] {
+                if i < j {
+                    out.push((part(i, j), inside, s.clone()));
+                }
+            }
+            at += n;
+        }
+        Ok(out)
+    }
+    fn keep_letters(&mut self, r: &Rng, list: &[(String, bool, Style)]) -> Run<()> {
+        let (si, f) = (self.si(r.sheet)?, r.first());
+        let base = self.wb.styles.get(self.wb.doc.sheets[si].style_of(f.r1, f.c1)).clone();
+        let list: Vec<(String, Option<Style>)> = list.iter().map(|x| (x.0.clone(), Some(x.2.clone()))).collect();
+        let runs = sheetcore::looks::from_pieces(&list, &base).map_or(json!([]), |l| json!(*l));
+        self.op(json!({ "op": "rich", "sheet": si, "r": f.r1, "c": f.c1, "runs": runs }))
+    }
+    /// A look set for a whole cell is set for its letters too.
+    fn drop_letters(&mut self, r: &Rng, set: &dyn Fn(&mut Style)) -> Run<()> {
+        let si = self.si(r.sheet)?;
+        let mut cells = Vec::new();
+        for a in &r.areas {
+            let sheet = &self.wb.doc.sheets[si];
+            let a = ops::clip_to_used(sheet, *a);
+            cells.extend(sheet.cells.range((a.r1, 0)..=(a.r2, u32::MAX)).filter(|((_, c), x)| (a.c1..=a.c2).contains(c) && x.rich.is_some()).map(|(k, _)| *k));
+        }
+        for (row, c) in cells {
+            let one = Rng { sheet: r.sheet, areas: vec![Rect::cell(row, c)], by: By::Cells };
+            let mut list = self.letters(&one, 0, usize::MAX)?;
+            list.iter_mut().for_each(|x| set(&mut x.2));
+            // (Compared with the look the cell will have.)
+            let sheet = &self.wb.doc.sheets[si];
+            let mut base = self.wb.styles.get(sheet.style_of(row, c)).clone();
+            set(&mut base);
+            let list: Vec<(String, Option<Style>)> = list.into_iter().map(|x| (x.0, Some(x.2))).collect();
+            let runs = sheetcore::looks::from_pieces(&list, &base).map_or(json!([]), |l| json!(*l));
+            self.op(json!({ "op": "rich", "sheet": si, "r": row, "c": c, "runs": runs }))?;
+        }
+        Ok(())
     }
 
     fn tint(&mut self, r: &Rc<Rng>, t: f64, fill: bool) -> Run<()> {

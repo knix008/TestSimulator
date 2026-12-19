@@ -12,18 +12,21 @@
 //   binning: { mode: 'auto'|'width'|'count', width, count, overflow, underflow }   (histogram)
 //   box: { quartiles: 'inclusive'|'exclusive', mean, outliers }                    (box and whisker)
 //   totals: [point index]                                                         (waterfall)
+//   view3d: { rotX, rotY }                                                        (surface: how it is turned)
 //   fill, plotFill: '#rrggbb'
 //   computed: { levels: [[text]] (treemap, sunburst), errors: { [series]: { plus: [n], minus: [n] } } } — from the core
 import { escapeHtml } from '../ui/dom.js';
 import { t } from '../i18n.js';
 // chart.js imports this module back, so nothing here reads chart.js's exports while the module loads.
 import { CHART_COLORS, niceAxis } from './chart.js';
+import { drawSurface, isSurface, surfaceBands, SURFACE_KINDS } from './surface.js';
 
 const BASIC_KINDS = ['column', 'columnStacked', 'bar', 'barStacked', 'line', 'lineMarkers', 'area', 'areaStacked', 'pie', 'doughnut', 'scatter', 'radar'];
 
 export const EXTRA_KINDS = [
   'columnPercent', 'barPercent', 'lineStacked', 'linePercent', 'areaPercent', 'combo', 'stockHLC', 'stockOHLC', 'histogram', 'pareto',
   'boxWhisker', 'waterfall', 'funnel', 'treemap', 'sunburst', 'bubble', 'radarFilled', 'heatmap', 'pieExploded',
+  ...SURFACE_KINDS,
 ];
 /** Every kind the spreadsheet offers. */
 export const SHEET_CHART_KINDS = [...BASIC_KINDS, ...EXTRA_KINDS];
@@ -286,7 +289,15 @@ export function chartxSvg(chart, width, height, opts = {}) {
   const levels = chart.computed?.levels ?? (categories.length ? [categories] : []);
   // The legend.
   let items;
-  if (pieLike) items = categories.map((c, i) => ({ name: c || String(i + 1), color: so[0]?.points?.[i] ?? chart.colors?.[i] ?? CHART_COLORS[i % CHART_COLORS.length] }));
+  let surface = null;
+  if (isSurface(kind)) {
+    const all = series.flatMap((s) => s.values.slice(0, count)).filter((v) => v !== null);
+    const ax = makeAxis(all.length ? Math.min(...all) : 0, all.length ? Math.max(...all) : 1, { ...(axes.value ?? {}), log: 0 }, false);
+    surface = { ax, bands: surfaceBands(ax, chart.colors) };
+    items = surface.bands.map((b) => ({ name: `${fmtNum(b.lo, ax.numFmt)} – ${fmtNum(b.hi, ax.numFmt)}`, color: b.color }));
+    // Beside the plot the highest band is on top, as in the plot.
+    if (!['top', 'bottom'].includes(chart.legend)) items.reverse();
+  } else if (pieLike) items = categories.map((c, i) => ({ name: c || String(i + 1), color: so[0]?.points?.[i] ?? chart.colors?.[i] ?? CHART_COLORS[i % CHART_COLORS.length] }));
   else if (kind === 'treemap' || kind === 'sunburst') items = [...new Set(levels[0] ?? [])].map((c, i) => ({ name: c, color: chart.colors?.[i] ?? CHART_COLORS[i % CHART_COLORS.length] }));
   else if (kind === 'waterfall') items = [['increase', '#70ad47'], ['decrease', '#c00000'], ['total', '#4472c4']].map(([n, c]) => ({ name: (opts.words ?? {})[n] ?? t(`sheet.chx.${n}`, null, n), color: c }));
   else if (kind === 'histogram' || kind === 'pareto' || kind.startsWith('stock') || kind === 'heatmap' || kind === 'funnel') items = [];
@@ -321,6 +332,7 @@ export function chartxSvg(chart, width, height, opts = {}) {
   else if (kind === 'treemap') drawTreemap(cx, levels);
   else if (kind === 'sunburst') drawSunburst(cx, levels);
   else if (kind === 'heatmap') drawHeatmap(cx);
+  else if (surface) drawSurface(cx, surface.ax, surface.bands, { tp, textW, fmtNum });
   else drawAxes(cx);
   return done();
 }

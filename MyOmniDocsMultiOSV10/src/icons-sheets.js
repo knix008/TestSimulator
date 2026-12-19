@@ -34,6 +34,9 @@ export const SHEET_ICONS = {
   shSelectColDiffs: '<rect x="5" y="3" width="5" height="18" rx="1"/><rect x="14" y="3" width="5" height="18" rx="1"/><path d="M14 9h5M5 15h5"/><path d="M15.500 5v2M17.500 5v2"/>',
   // the view
   shHeadings: '<path d="M3 3h18v18H3z"/><path d="M3 8h18M8 3v18"/><path d="M13 6.500L14.500 3.800 16 6.500M5 12.500l1-0.700V15"/>',
+  shChartSheet: '<rect x="3" y="3" width="18" height="14" rx="1.5"/><path d="M8 14v-4M12 14V6M16 14V9" stroke-width="2.200"/><path d="M4 17v4h7l2-4"/>',
+  shPickCells: '<rect x="3" y="3" width="18" height="13" rx="1.500"/><path d="M3 8h18M9 3v13"/><path d="M13 11l7 8-3.200.200L15.500 22z" fill="currentColor"/>',
+  shSheetRtl: '<rect x="3" y="4" width="18" height="16" rx="1.5"/><path d="M3 9h18M16 4v16"/><path d="M13 14.500H6M8.500 12L6 14.500 8.500 17"/>',
   shZeros: `${cells}<ellipse cx="15" cy="15" rx="2.200" ry="3"/>`,
   shR1C1: '<path d="M3 18V6h3a3 3 0 0 1 0 6H3M6 12l3 6"/><path d="M20 8a4 4 0 1 0 0 8"/><path d="M11 10l1-0.600V14"/>',
   shFormulaBar: '<rect x="2" y="7" width="20" height="10" rx="1.500"/><path d="M9.500 10C7 10 8 15 5.500 15M5.500 12.300h3.500"/><path d="M12 7v10M15 12h4"/>',

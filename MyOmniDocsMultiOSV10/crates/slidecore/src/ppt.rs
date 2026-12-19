@@ -63,7 +63,7 @@ struct Rec<'a> {
 }
 
 fn rec_at(data: &[u8], i: usize) -> Option<Rec<'_>> {
-    if i + 8 > data.len() {
+    if i.checked_add(8).is_none_or(|end| end > data.len()) {
         return None;
     }
     let head = u16le(data, i);
@@ -96,10 +96,10 @@ fn find<'a>(list: &[Rec<'a>], kind: u16) -> Option<Rec<'a>> {
 }
 
 fn u16le(d: &[u8], i: usize) -> u16 {
-    d.get(i..i + 2).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
+    d.get(i..i.saturating_add(2)).map_or(0, |b| u16::from_le_bytes([b[0], b[1]]))
 }
 fn u32le(d: &[u8], i: usize) -> u32 {
-    d.get(i..i + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+    d.get(i..i.saturating_add(4)).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
 }
 fn i32le(d: &[u8], i: usize) -> i32 {
     u32le(d, i) as i32
@@ -932,7 +932,8 @@ fn parse_style(d: &[u8], t: &mut Text) {
     let mut seen = 0;
     while seen < total && i + 10 <= d.len() {
         let count = u32le(d, i);
-        let level = u16le(d, i + 4);
+        // (Damaged files name levels that do not exist.)
+        let level = u16le(d, i + 4).min(8);
         let start = i + 6;
         let end = pf_end(d, start);
         t.paras.push((count, level, d.get(start..end).unwrap_or(&[]).to_vec()));

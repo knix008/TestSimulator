@@ -14,7 +14,7 @@ const four = (m) => (m?.length === 4 ? m.map((v) => `${round(Math.max(0, v))}pt`
 // ───────────────────────── tables
 
 const TABLE_FIELDS = ['margins', 'spacing', 'keepRows', 'indent', 'alt', 'look', 'captionSide', 'captionGap', 'captionWidth', 'captionFull', 'captionValign', 'outer', 'whole', 'noRepeat', 'plainHeads', 'locked', 'fixed', 'place', 'zones', 'tight'];
-const PLACE_FIELDS = ['asChar', 'beside', 'followed', 'anchored', 'relH', 'relV', 'alignH', 'alignV', 'x', 'y', 'side', 'free', 'overlap', 'hold', 'leads', 'z', 'above', 'below', 'gap'];
+const PLACE_FIELDS = ['asChar', 'beside', 'followed', 'anchored', 'relH', 'relV', 'alignH', 'alignV', 'x', 'y', 'side', 'free', 'overlap', 'hold', 'leads', 'z', 'above', 'below', 'gap', 'lead'];
 export const tableX = (table) => parse(table.dataset.tx);
 const widthOf = (table) => parseFloat(table.style.width) * (/px$/.test(table.style.width) ? 0.75 : 1) || 0;
 

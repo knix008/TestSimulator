@@ -62,7 +62,7 @@ export function objectTools(ctx) {
     ctx.commit(label);
     ctx.renderRightPanel();
   }
-  const ask = (params) => keeping(() => formDialog({ labelWidth: 190, width: 620, ...params }));
+  const ask = (params) => keeping(() => formDialog({ labelWidth: 190, width: 760, ...params }));
 
   /** What each field of the window shows for an object now. */
   function nowOf(el) {

@@ -3,12 +3,11 @@
 // faces of its font list, in order, and then faces that have the letters those lack — as the browser
 // itself picks fonts for what it shows.
 import { toBase64 } from '../platform/native.js';
+import { listedAs } from './fontnames.js';
 
 /** Where font files the user chose are kept in this browser (the PDF editor fills it). */
 const FONT_CACHE = 'myomnidocs-fonts';
 
-/** Names a font list may use for a family the system lists in English. */
-const ALSO = { '맑은 고딕': 'malgun gothic', 굴림: 'gulim', 굴림체: 'gulimche', 돋움: 'dotum', 돋움체: 'dotumche', 바탕: 'batang', 바탕체: 'batangche', 궁서: 'gungsuh', 궁서체: 'gungsuhche', 나눔고딕: 'nanumgothic', 나눔명조: 'nanummyeongjo', 함초롬바탕: 'hcr batang', 함초롬돋움: 'hcr dotum' };
 /** Families with many letters, tried for what a style's own fonts lack. */
 const BROAD = ['malgun gothic', 'apple sd gothic neo', 'noto sans kr', 'noto sans cjk kr', 'nanumgothic', 'segoe ui', 'arial', 'helvetica neue', 'dejavu sans', 'liberation sans', 'microsoft yahei', 'yu gothic', 'meiryo', 'hiragino sans', 'pingfang sc', 'simsun', 'noto sans', 'segoe ui symbol', 'cambria math', 'apple symbols'];
 const GENERIC = { serif: ['times new roman', 'batang', 'noto serif', 'dejavu serif'], monospace: ['consolas', 'courier new', 'menlo', 'dejavu sans mono'], 'sans-serif': BROAD, 'system-ui': BROAD };
@@ -48,7 +47,7 @@ export async function pdfFonts(core) {
   };
   /** The face of `family` for a weight and slant: its PostScript name in the core (null: none). */
   const faceOf = async (family, bold, italic) => {
-    const list = byFamily.get(ALSO[family] ?? family);
+    const list = [family, ...listedAs(family).map((f) => f.toLowerCase())].map((f) => byFamily.get(f) ?? byFamily.get(f.replace(/ (?=[a-z]+$)/, '-'))).find(Boolean);
     if (!list) return null;
     const score = (f) => {
       const name = `${f.style} ${f.fullName}`;

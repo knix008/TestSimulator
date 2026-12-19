@@ -3,9 +3,11 @@
 // Undo: the core keeps the document's state before each change (pdf.snapshot) and goes back to it.
 // Form fields are HTML controls over the page (the page picture is drawn without them); form design,
 // links, pictures, text editing and the placing of signatures are tools that draw a box on the page.
+import { uiZoom } from '../uizoom.js';
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
 import { annotSvg, SIZABLE } from './annotsvg.js';
 import { textSelection } from './pdfselect.js';
+import { frameSvg, gripAt, pullFrame, pressShape, shapeKey, dropShapes } from './pdfshapes.js';
 
 export { annotSvg };
 /** Pages this far from the view keep their picture; farther ones give it back. */
@@ -24,7 +26,7 @@ const PATH_TOOLS = { polygon: 'polygon', polyLine: 'polyLine', cloud: 'polygon',
 /** Form design tools → the field type they add. */
 export const FIELD_TOOLS = { textField: 'text', checkBox: 'checkbox', radioButton: 'radio', dropDown: 'combo', listBox: 'list', pushButton: 'push', signatureField: 'signature' };
 /** Editing tools: change the page's text, pick a picture, draw a link. */
-export const EDIT_TOOLS = ['editText', 'addText', 'editImage', 'link', 'fieldDesign', 'cropBox', 'copyArea'];
+export const EDIT_TOOLS = ['editText', 'addText', 'editImage', 'editShape', 'link', 'fieldDesign', 'cropBox', 'copyArea'];
 /** Tools that draw a box: fields, links, a picture or signature being placed ("place"), a digital signature ("sign"). */
 const BOX_TOOLS = new Set([...Object.keys(FIELD_TOOLS), 'link', 'place', 'sign', 'addText', 'cropBox', 'copyArea']);
 /** A box clicked instead of drawn gets this size (points). */
@@ -94,6 +96,7 @@ export class PdfEditor {
     this.showFields = true; // fields tinted so they are easy to find
     this.selectedField = null; // a field's name
     this.selectedImage = null; // { page, name, rect } (the picture tool)
+    this.shapes = null; // { page, list, rect }: drawings picked (the drawing tool)
     this.imageLists = new Map(); // page → pictures (pdf.images)
     this.pending = null; // a picture or signature waiting to be placed: { kind: 'image'|'picture', data, type, w, h }
     this.radioGroup = null; // the radio group new buttons join
@@ -374,7 +377,8 @@ export class PdfEditor {
   async nextField(event) {
     const all = this.fields.filter((f) => !f.readOnly && !['hidden', 'print'].includes(f.visibility)).flatMap((f) => f.widgets.map((w) => ({ name: f.name, id: String(w.id), page: w.page, tab: w.tab ?? 0 }))).sort((a, b) => a.page - b.page || a.tab - b.tab);
     const at = all.findIndex((w) => w.id === event.target.dataset.widget);
-    const to = all[at + (event.shiftKey ? -1 : 1)];
+    // From the last field on to the first: Tab must not end on the buttons of the window (Alt leads to the menus).
+    const to = all[(at + (event.shiftKey ? -1 : 1) + all.length) % all.length];
     if (at < 0 || !to) return;
     event.preventDefault();
     event.target.blur(); // writes what was typed
@@ -430,7 +434,8 @@ export class PdfEditor {
     svg.innerHTML = (this.annots.get(i) ?? []).filter(onPage).map((a) => annotSvg(a, a.id === this.selectedAnnot?.id)).join('')
       + found.map((f) => f.rects.map((r) => `<rect class="pdf-found ${this.found[this.foundIndex] === f ? 'current' : ''}" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}"/>`).join('')).join('')
       + (this.changes?.changes ?? []).filter((c) => c.page === i).map((c) => (c.rects ?? []).map((r) => `<rect class="pdf-change ${escapeHtml(c.kind)}" x="${r[0] - 1}" y="${r[1] - 1}" width="${r[2] + 2}" height="${r[3] + 2}"/>`).join('')).join('')
-      + (this.selectedImage?.page === i ? (([x, y, w, h]) => `<rect class="pdf-image-sel" x="${x}" y="${y}" width="${w}" height="${h}"/>${this.tool === 'editImage' ? [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([a, b]) => `<rect class="pdf-annot-grip" x="${a - 3}" y="${b - 3}" width="6" height="6"/>`).join('') : ''}`)(this.selectedImage.rect) : '');
+      + (this.selectedImage?.page === i ? frameSvg(this.selectedImage.rect, this.tool === 'editImage', 'pdf-picture-sel') : '')
+      + (this.shapes?.page === i ? frameSvg(this.shapes.rect, true, 'pdf-shape-sel') : '');
   }
 
   scrollToPage(i, smooth = true) {
@@ -475,7 +480,7 @@ export class PdfEditor {
     this.relayout(place);
   }
 
-  zoomPercent() { return Math.round(this.zoom * 100); }
+  zoomPercent() { return Math.round(this.zoom * uiZoom() * 100); }
 
   // ───────────────────────── events
 
@@ -575,6 +580,7 @@ export class PdfEditor {
     if (event.target.closest('.pdf-field, .pdf-text-edit, .pdf-text-box') && !BOX_TOOLS.has(tool)) return; // the control takes the click
     if (tool === 'editText') { const span = event.target.closest('.pdf-text span'); if (span) { event.preventDefault(); this.ctx.editParagraph?.(this, at, Number(span.dataset.k)); } return; }
     if (tool === 'editImage') { event.preventDefault(); this.dragImage(event, at); return; }
+    if (tool === 'editShape') { event.preventDefault(); pressShape(this, event, at); return; }
     if (BOX_TOOLS.has(tool)) { event.preventDefault(); this.drawBox(event, at, tool); return; }
     if (tool === 'select') {
       const hit = this.annotAt(event);
@@ -739,6 +745,7 @@ export class PdfEditor {
   onKey(event) {
     if ((event.key === 'Delete' || event.key === 'Backspace') && this.selectedAnnot) { event.preventDefault(); this.removeAnnot(this.selectedAnnot); return; }
     const typing = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
+    if (!typing && shapeKey(this, event)) { event.preventDefault(); return; }
     if (event.key === 'Delete' && !typing && this.tool === 'editImage' && this.selectedImage) { event.preventDefault(); this.ctx.run?.('pdf.deleteImage'); return; }
     if (event.key === 'Delete' && this.tool === 'fieldDesign' && this.selectedField) { event.preventDefault(); this.ctx.run?.('pdf.deleteField'); return; }
     if (this.path && (event.key === 'Enter' || event.key === 'Escape')) { event.preventDefault(); if (event.key === 'Enter') this.endPath(); else this.dropPath(); return; }
@@ -764,6 +771,7 @@ export class PdfEditor {
     this.dropPath();
     if (tool !== 'place') this.pending = tool === 'place' ? this.pending : null;
     if (tool !== 'editImage' && this.selectedImage) { const p = this.selectedImage.page; this.selectedImage = null; this.drawAnnots(p); }
+    dropShapes(this);
     this.tool = tool;
     this.el.dataset.tool = tool;
     getSelection().removeAllRanges();
@@ -817,6 +825,7 @@ export class PdfEditor {
     this.editCount = (this.editCount ?? 0) + 1; // page pictures (thumbnails) made before are stale
     this.imageLists.clear();
     this.selectedImage = null;
+    this.shapes = null;
     if (structural) {
       this.texts.clear(); this.annots.clear(); this.found = []; this.fieldsLoaded = false;
       const page = this.page;
@@ -1117,27 +1126,9 @@ export class PdfEditor {
   dragImage(event, at) {
     const im = this.selectedImage?.page === at.page ? this.selectedImage : null;
     const [x, y, w, h] = im?.rect ?? [0, 0, 0, 0];
-    const near = 7 / Math.min(1, this.scale);
-    const corner = im && { nw: [x, y], ne: [x + w, y], sw: [x, y + h], se: [x + w, y + h] };
-    const grip = corner && Object.keys(corner).find((k) => Math.abs(at.x - corner[k][0]) < near && Math.abs(at.y - corner[k][1]) < near);
-    if (!im || (!grip && (at.x < x || at.y < y || at.x > x + w || at.y > y + h))) { this.pickImage(at); return; }
-    const svg = at.node.querySelector('.pdf-image-sel');
-    let rect = null;
-    pointerDrag(event, {
-      move: (dx, dy, ev) => {
-        const mx = dx / this.scale; const my = dy / this.scale;
-        if (!grip) rect = [x + mx, y + my, w, h];
-        else {
-          let nw = Math.max(4, grip.includes('e') ? w + mx : w - mx);
-          let nh = Math.max(4, grip.includes('s') ? h + my : h - my);
-          if (!ev?.shiftKey) { const k = Math.max(nw / w, nh / h); nw = w * k; nh = h * k; }
-          rect = [grip.includes('e') ? x : x + w - nw, grip.includes('s') ? y : y + h - nh, nw, nh];
-        }
-        ['x', 'y', 'width', 'height'].forEach((k, i) => svg?.setAttribute(k, rect[i]));
-      },
-      // A press without pulling picks again: another picture may lie under this one.
-      end: () => { if (rect) this.moveImage(im, rect); else this.pickImage(at); },
-    });
+    if (!im || (!gripAt(this, at, im.rect) && (at.x < x || at.y < y || at.x > x + w || at.y > y + h))) { this.pickImage(at); return; }
+    // A press without pulling picks again: another picture may lie under this one.
+    pullFrame(this, event, at, im.rect, 'pdf-picture-sel', (rect) => { if (rect) this.moveImage(im, rect); else this.pickImage(at); });
   }
 
   async moveImage(im, rect, angle = 0) {
@@ -1237,7 +1228,7 @@ export class PdfEditor {
   // ───────────────────────── search, text, files
 
   async search(query, opts = {}) {
-    this.found = query ? await this.ctx.core('pdf.search', { id: this.doc.id, query, matchCase: Boolean(opts.caseSensitive), wholeWord: Boolean(opts.wholeWord) }).catch(() => []) : [];
+    this.found = query ? await this.ctx.core('pdf.search', { id: this.doc.id, query, matchCase: Boolean(opts.caseSensitive), wholeWord: Boolean(opts.wholeWord), regex: Boolean(opts.regex) }) : [];
     this.foundIndex = this.found.length ? 0 : -1;
     for (const [i] of this.rendered) this.drawAnnots(i);
     if (this.found.length) this.showFound(0);

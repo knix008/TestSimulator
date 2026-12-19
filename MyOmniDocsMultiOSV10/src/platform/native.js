@@ -3,6 +3,7 @@
 // and a download otherwise). The rest of the app only sees these functions.
 import { tauriApi } from './tauriapi.js';
 import { wasmCall } from './core.js';
+import { hasSheets, unpackCells } from './packedcells.js';
 
 export const desktop = Boolean(globalThis.window?.__TAURI_INTERNALS__);
 
@@ -23,7 +24,8 @@ export const invokeCommand = (command, args) => invoke(command, args);
 // ───────────────────────── the document core (crates/docscore)
 
 /** One request to the Rust core: natively on the desktop, WebAssembly in the browser. */
-export const core = (method, args = {}) => (desktop ? invoke('core_call', { method, args }) : wasmCall(method, args));
+const call = (method, args) => (desktop ? invoke('core_call', { method, args }) : wasmCall(method, args));
+export const core = (method, args = {}) => (hasSheets(method) ? call(method, { ...args, packed: true }).then(unpackCells) : call(method, args));
 
 export function toBase64(bytes) {
   if (bytes.toBase64) return bytes.toBase64(); // (the engine's own, many times as fast)
@@ -258,6 +260,8 @@ export const pathsExist = (paths) => (desktop ? invoke('paths_exist', { paths })
 export const startupFiles = () => (desktop ? invoke('startup_files') : Promise.resolve([]));
 export const appInfo = () => (desktop ? invoke('app_info') : Promise.resolve(null));
 export const setBackendLanguage = (language) => (desktop ? invoke('set_language', { language }).catch(() => {}) : Promise.resolve());
+/** Desktop: whether a double-clicked file opens in a tab of the running window (own: a window of its own). */
+export const setOpenIn = (own) => (desktop ? invoke('set_open_in', { own }).catch(() => {}) : Promise.resolve());
 export const openExternal = (target) => (desktop ? invoke('open_external', { target }) : Promise.resolve(globalThis.open(target, '_blank', 'noopener')));
 export const systemFonts = () => (desktop ? invoke('system_fonts').catch(() => []) : Promise.resolve([]));
 
@@ -300,6 +304,8 @@ export async function onWindowResized(handler) {
 export const windowDrag = (edge) => (desktop ? invoke('window_drag', { edge: edge ?? null }).catch(() => {}) : Promise.resolve());
 /** Resolves false when the window could not take the limit now (maximized): ask again later. */
 export const setMinimumSize = (width, height) => (desktop ? invoke('set_min_size', { width, height }).catch(() => true) : Promise.resolve(true));
+/** The page zoom of this window (the interface size, uizoom.js). */
+export const setWindowZoom = (zoom) => (desktop ? invoke('set_window_zoom', { zoom }).catch(() => {}) : Promise.resolve());
 export const setWindowTitle = async (title) => { if (desktop) await (await api()).win.getCurrentWindow().setTitle(title).catch(() => {}); else document.title = title; };
 export const showWindow = () => (desktop ? invoke('window_ready').catch(() => {}) : Promise.resolve());
 /** A dialog window (ui/winbridge.js) and its helpers. */

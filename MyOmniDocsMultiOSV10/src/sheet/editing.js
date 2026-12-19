@@ -149,7 +149,7 @@ export function startMove(e, event, p) {
   const move = (ev) => {
     const q = e.viewPoint(ev);
     if (q.y > e.viewH - 10) e.scroller.scrollTop += 20; else if (q.y < e.hh) e.scroller.scrollTop -= 20;
-    if (q.x > e.viewW - 10) e.scroller.scrollLeft += 20; else if (q.x < e.hw) e.scroller.scrollLeft -= 20;
+    if (q.x > e.viewW - 10) e.scrollX += 20; else if (q.x < e.hw) e.scrollX -= 20;
     const h = e.hit(Math.max(e.hw + 1, q.x), Math.max(e.hh + 1, q.y));
     const r = colsOnly ? 0 : Math.max(0, Math.min(MAX_ROWS - 1 - (from.r2 - from.r1), h.r - grab.r));
     const c = rowsOnly ? 0 : Math.max(0, Math.min(MAX_COLS - 1 - (from.c2 - from.c1), h.c - grab.c));
@@ -235,7 +235,7 @@ export function offer(e, range, glyph, label, choices, again) {
   e.body.append(el);
   const version = e.version;
   let picked = choices[0][0];
-  const place = () => { const b = e.boxOf(range); el.style.left = `${Math.min(b.x + b.w + 4, e.viewW - 60)}px`; el.style.top = `${Math.min(b.y + b.h + 4, e.viewH - 44)}px`; el.hidden = b.y + b.h < e.hh || b.x + b.w < e.hw; };
+  const place = () => { const b = e.boxOf(range); el.style.left = `${e.fromLeft(Math.min(b.x + b.w + 4, e.viewW - 60), el.offsetWidth || 40)}px`; el.style.top = `${Math.min(b.y + b.h + 4, e.viewH - 44)}px`; el.hidden = b.y + b.h < e.hh || b.x + b.w < e.hw; };
   el.addEventListener('pointerdown', (ev) => ev.stopPropagation());
   el.addEventListener('click', () => showMenu(choices.map(([id, text, glyphOf]) => ({
     label: text, icon: glyphOf, checked: picked === id,

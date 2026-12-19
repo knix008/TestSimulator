@@ -172,7 +172,7 @@ export function frameOf({ x, wrap = '', align = '', width = 0, caption = false, 
   const room = beside ? (x.captionGap ?? 0) + (x.captionWidth > 0 ? x.captionWidth : CAPTION_WIDTH) : 0;
   const left = x.captionSide === 'left';
   m[left ? 3 : 1] += room;
-  const shift = (p.x ?? 0) + (left ? room : -room) / 2;
+  const shift = (p.asChar ? ((p.lead ?? 0) + (x.indent ?? 0)) / 2 : p.x ?? 0) + (left ? room : -room) / 2;
   const down = !p.asChar && p.relV === 'para' && !p.alignV ? p.y ?? 0 : 0;
   const top = round(m[0] + (p.above ?? 0) + down);
   const bottom = round(m[2] + (p.below ?? 0) + (p.gap ?? 0));
@@ -183,9 +183,9 @@ export function frameOf({ x, wrap = '', align = '', width = 0, caption = false, 
   if (wrap === 'behind' || wrap === 'front') return { position: 'absolute', zIndex: wrap === 'behind' ? '-1' : '1', margin: `${pt(top)} 0 0 ${pt(aside + m[3])}` };
   const out = { marginTop: pt(top), marginBottom: pt(bottom) };
   if (align === 'center') {
-    if (shift === 0 || (p.asChar && room === 0)) return { ...out, marginLeft: 'auto', marginRight: 'auto' };
+    if (shift === 0) return { ...out, marginLeft: 'auto', marginRight: 'auto' };
     return { ...out, marginLeft: `calc((100% - ${pt(width)}) / 2 + ${pt(shift)})` };
   }
   if (align === 'right') return { ...out, marginLeft: 'auto', marginRight: pt(m[1] + (p.asChar ? 0 : p.x ?? 0)) };
-  return { ...out, marginLeft: pt(m[3] + (p.asChar ? x.indent ?? 0 : aside)) };
+  return { ...out, marginLeft: pt(m[3] + (p.asChar ? (x.indent ?? 0) + (p.lead ?? 0) : aside)) };
 }

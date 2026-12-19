@@ -26,7 +26,7 @@ import { chartCategories, chartColors, chartKind, rendered, setChartData, setCha
 import { chartPart } from './chartui.js';
 import { sidePanel, bottomPanel, bottomEmpty, section, row, num, text, area, select, color, toggle, seg, buttons, actions, empty } from '../office/panel.js';
 import { swatchMenu, bodyDialog, formRow, formRows, opt, fontNames } from '../office/common.js';
-import { showMenu, withFixes } from '../ui/menu.js';
+import { showMenu } from '../ui/menu.js';
 import { formDialog } from '../ui/dialog.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
@@ -448,16 +448,17 @@ export function slideKind(app) {
     };
   }
 
-  /** Right click on the slide or an element. */
+  const hasWords = (el) => Boolean(el.text || ['shape', 'text', 'table'].includes(el.type));
+  /** Right click on the slide or an element: what suits it. */
   function contextMenu(e, event, hit) {
     let items;
     if (hit) {
-      items = app.menuItems(['cut', 'copy', 'paste', 'sep', 'sl.editText', 'sl.duplicate', 'sl.delete', 'sep']);
+      items = app.menuItems(['cut', 'copy', 'paste', 'sl.duplicate', 'sl.delete', ...(hasWords(hit) ? ['sl.editText'] : []), 'sep']);
       if (hit.type === 'table') {
         // The cell under the pointer is picked first (unless it is among the ones picked).
         const td = event.target.closest('td[data-r]');
         if (td && !(e.cells?.id === hit.id && Number(td.dataset.r) >= e.cells.r0 && Number(td.dataset.r) <= e.cells.r1 && Number(td.dataset.c) >= e.cells.c0 && Number(td.dataset.c) <= e.cells.c1)) { e.cells = { id: hit.id, r0: Number(td.dataset.r), r1: Number(td.dataset.r), c0: Number(td.dataset.c), c1: Number(td.dataset.c) }; e.drawSelection(); }
-        items.push(...app.menuItems(tables.menuIds), 'sep');
+        items.push(...app.menuItems(tables.menuIds.filter((id) => id !== 'sep')), 'sep');
       }
       if (hit.type === 'object') items.push(...app.menuItems(['sl.openObject', 'sl.saveObject']), 'sep');
       if (hit.type === 'chart') items.push({ label: t('slide.editChart'), icon: 'chartIcon', run: () => chartDialog(hit) }, ...charts.menuItems(), 'sep');
@@ -481,20 +482,20 @@ export function slideKind(app) {
   function openAt(e, event, items) {
     const at = { left: event.clientX, top: event.clientY };
     const fixes = app.spellingMenu?.(event, (range, text) => e.correct(range, text));
-    if (fixes) fixes.then((list) => showMenu(withFixes(list, items), at)); else showMenu(items, at);
+    if (fixes) fixes.then((list) => app.contextMenu(items, at, { fixes: list })); else app.contextMenu(items, at);
   }
   /** Right click while typing in a shape. */
   function editingMenu(e, event) {
     event.preventDefault();
-    // With text selected: its commands as a strip of icons.
-    if (String(getSelection()).trim()) { openAt(e, event, app.textBar(['cut', 'copy', 'paste', 'sl.textEffects', 'sl.bullets', 'sl.numbering', 'sl.fontGrow', 'sl.fontShrink', 'sl.textColor', 'sl.highlight', 'sl.bold', 'sl.italic', 'sl.underline', 'sl.strike', 'sl.alignLeft', 'sl.alignCenter', 'sl.alignRight', 'sl.alignJustify', 'sl.link', 'sl.symbol'], { left: event.clientX, top: event.clientY }).slice(0, 1)); return; }
-    openAt(e, event, app.menuItems(['cut', 'copy', 'paste', 'sep', 'sl.bold', 'sl.italic', 'sl.underline', 'sep', 'sl.link', 'sl.symbol']));
+    openAt(e, event, app.menuItems(String(getSelection()).trim()
+      ? ['cut', 'copy', 'paste', 'sl.textEffects', 'sl.bullets', 'sl.numbering', 'sl.fontGrow', 'sl.fontShrink', 'sl.textColor', 'sl.highlight', 'sep', 'sl.bold', 'sl.italic', 'sl.underline', 'sl.strike', 'sl.alignLeft', 'sl.alignCenter', 'sl.alignRight', 'sl.alignJustify', 'sl.link', 'sl.symbol']
+      : ['paste', 'sep', 'sl.bullets', 'sl.numbering', 'sl.alignLeft', 'sl.alignCenter', 'sl.alignRight', 'sl.alignJustify', 'sl.symbol']));
   }
 
   function thumbMenu(index, event) {
     const e = ed();
     if (!pickedSlides(e).includes(index)) e.go(index);
-    showMenu([...app.menuItems(['sl.newSlide', 'sl.duplicateSlide', 'sl.copySlides', 'sl.pasteSlides', 'sl.deleteSlide', 'sl.hideSlide', 'sep', 'sl.moveUp', 'sl.moveDown', 'sep']),
+    app.contextMenu([...app.menuItems(['sl.newSlide', 'sl.duplicateSlide', 'sl.copySlides', 'sl.pasteSlides', 'sl.deleteSlide', 'sl.hideSlide', 'sep', 'sl.moveUp', 'sl.moveDown', 'sep']),
       { label: t('slide.layout'), icon: 'slLayoutContent', items: masters.layoutItems((id) => changeLayout(id), e.slide.layout) },
       ...app.menuItems(['sl.background', 'sl.transition', 'sep', 'sl.addSection', 'sl.renameSection', 'sl.removeSection', 'sl.sectionUp', 'sl.sectionDown', 'sep', 'sl.showCurrent'])], { left: event.clientX, top: event.clientY });
   }

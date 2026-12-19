@@ -319,6 +319,21 @@ export default function checks(h) {
       const all = await core('pdf.annots', { id: e.doc.id });
       expect(all.filter((a) => a.type === 'redact').length === 2, () => JSON.stringify(all));
     }, WEB],
+    ['pdf', 'pdf.redactSearch', 'marks what a pattern finds, and says when the pattern is wrong', async () => {
+      const e = await open();
+      await officeExec('pdf.redactSearch', { values: { what: 'regex', words: 'a(lph|mm)a\\b' } });
+      const marks = async () => (await core('pdf.annots', { id: e.doc.id })).filter((a) => a.type === 'redact').length;
+      expect(await marks() === 3, await marks());
+      await officeExec('pdf.redactSearch', { values: { what: 'regex', words: '(' } });
+      expect(await marks() === 3, 'a wrong pattern marked something');
+    }, WEB],
+    ['pdf', 'find', 'finds with a regular expression', async () => {
+      const e = await open();
+      await officeExec('find', { values: { query: 'a[lp]+ha', regex: true } });
+      expect(e.found.length === 2 && e.foundIndex === 0, () => JSON.stringify(e.found));
+      await officeExec('find', { values: { query: 'a[lp]+ha' } });
+      expect(!e.found.length, 'a plain search took the words as a pattern');
+    }, WEB],
     ['pdf', 'pdf.applyRedactions', 'takes what is marked out of the file', async () => {
       const e = await open();
       const [f] = await core('pdf.search', { id: e.doc.id, query: 'beta' });

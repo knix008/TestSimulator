@@ -3,15 +3,19 @@
 use super::*;
 use crate::el::{self, Got};
 use crate::textrange::{set_text, text_len};
-use slidecore::model::{Anim, Arrow, Borders, Cell, Chart, Conn, CustomGeom, Glue, Line, Series, Table, TextBody};
+use slidecore::model::{Arrow, Borders, Cell, Chart, Conn, Glue, Line, Series, Table, TextBody};
 use slidecore::themes;
 
 const HOLDERS: &[(i64, &str)] = &[(1, "title"), (2, "body"), (3, "title"), (4, "subtitle"), (7, "body"), (13, "slideNumber"), (15, "footer"), (16, "date"), (18, "picture")];
-/// Animation effects: the number, kind, effect.
-const ANIMS: &[(i64, &str)] = &[(1, "appear"), (10, "fade"), (2, "fly"), (22, "wipe"), (23, "zoom"), (30, "float"), (16, "split"), (26, "bounce"), (7, "fly"), (9, "fade"), (12, "fly"), (31, "zoom"), (34, "float"), (48, "zoom"), (59, "grow"), (61, "spin"), (68, "pulse")];
 const CHARTS: &[(i64, &str, bool, bool)] = &[
     (51, "column", false, false), (52, "column", true, false), (53, "column", true, true), (57, "bar", false, false), (58, "bar", true, false), (59, "bar", true, true), (4, "line", false, false), (65, "line", false, false), (63, "line", true, false), (1, "area", false, false), (76, "area", true, false), (77, "area", true, true),
     (5, "pie", false, false), (-4102, "pie", false, false), (69, "pie", false, false), (-4120, "doughnut", false, false), (-4169, "scatter", false, false), (74, "scatter", false, false), (72, "scatter", false, false), (-4151, "radar", false, false), (81, "radar", false, false), (54, "column", false, false), (-4100, "column", false, false), (60, "bar", false, false),
+];
+/// Table styles by the keys presentation files have for them.
+const STYLES: &[(&str, &str)] = &[
+    ("{073A0DAA-6AF3-43AB-8588-CEC1D06C72B9}", "medium2-accent0"), ("{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}", "medium2-accent1"), ("{21E4AEA4-8DFA-4A89-87EB-49C32662AFE8}", "medium2-accent2"), ("{21E4AEA4-8DFA-4A89-87EB-49C32662AFE0}", "medium2-accent2"), ("{F5AB1C69-6EDB-4FF4-983F-18BD219EF322}", "medium2-accent3"), ("{00A15C55-8517-42AA-B614-E9B94910E393}", "medium2-accent4"),
+    ("{7DF18680-E054-41AD-8BC1-D1AEF772440D}", "medium2-accent5"), ("{93296810-A885-4BE3-A3E7-6D5BEEA58F35}", "medium2-accent6"), ("{2D5ABB26-0587-4C30-8999-92F81FD0307C}", "none"), ("{5940675A-B579-460E-94D1-54222C63F5DA}", "none"),
+    ("{9D7B26C5-4107-4FEC-AEDC-1716B250EE51}", "light1-accent1"), ("{9D7B26C5-4107-4FEC-AEDC-1716B250EE52}", "light1-accent2"), ("{9D7B26C5-4107-4FEC-AEDC-1716B250EE53}", "light1-accent3"), ("{9D7B26C5-4107-4FEC-AEDC-1716B250EE54}", "light1-accent4"), ("{9D7B26C5-4107-4FEC-AEDC-1716B250EE55}", "light1-accent5"), ("{9D7B26C5-4107-4FEC-AEDC-1716B250EE56}", "light1-accent6"),
 ];
 const JUMPS: &[(i64, &str)] = &[(1, "#next"), (2, "#prev"), (3, "#first"), (4, "#last"), (6, "#end")];
 
@@ -27,7 +31,7 @@ fn find_mut<'a>(list: &'a mut [El], id: &str) -> Option<&'a mut El> {
 }
 
 /// The name people see for a shape that has none.
-fn label(e: &El) -> String {
+pub(super) fn label(e: &El) -> String {
     if !e.name.is_empty() {
         return e.name.clone();
     }
@@ -70,21 +74,25 @@ impl SlideHost {
     pub(super) fn els(&self, o: &Owner) -> Run<&[El]> {
         Ok(match o {
             Owner::Slide(id) => &self.slide(id)?.elements,
-            Owner::Master => self.pres.master.as_ref().map_or(&[], |m| &m.elements),
+            Owner::Master(id) => self.master_els(id),
+            Owner::Layout(id) => self.layout_els(id)?,
+            Owner::Page(h) => self.page_els(*h),
             Owner::Notes(_) => &[],
         })
     }
     fn els_mut(&mut self, o: &Owner) -> Run<&mut Vec<El>> {
         Ok(match o {
             Owner::Slide(id) => &mut self.slide_mut(id)?.elements,
-            Owner::Master => &mut self.pres.master.get_or_insert_with(Default::default).elements,
+            Owner::Master(id) => self.master_els_mut(id)?,
+            Owner::Layout(id) => self.layout_els_mut(id)?,
+            Owner::Page(h) => &mut self.page_mut(*h).elements,
             Owner::Notes(_) => return Err(not_here("NotesPage.Shapes")),
         })
     }
-    fn shape(&self, o: &Owner, id: &Id) -> Run<&El> {
+    pub(super) fn shape(&self, o: &Owner, id: &Id) -> Run<&El> {
         find(self.els(o)?, id).ok_or_else(gone)
     }
-    fn shape_mut(&mut self, o: &Owner, id: &Id) -> Run<&mut El> {
+    pub(super) fn shape_mut(&mut self, o: &Owner, id: &Id) -> Run<&mut El> {
         find_mut(self.els_mut(o)?, id).ok_or_else(gone)
     }
     /// The shapes of a page macros count: not the ones its master draws.
@@ -93,7 +101,7 @@ impl SlideHost {
     }
 
     /// Works on what a place holds, as if it were an element of its own.
-    fn with<R>(&mut self, w: &Where, f: impl FnOnce(&mut El, &slidecore::model::Theme) -> Run<R>) -> Run<R> {
+    pub(super) fn with<R>(&mut self, w: &Where, f: impl FnOnce(&mut El, &slidecore::model::Theme) -> Run<R>) -> Run<R> {
         let theme = self.pres.theme.clone();
         match w {
             Where::El(o, id) => {
@@ -126,7 +134,7 @@ impl SlideHost {
             Where::Edge(o, id, r, c, side) => {
                 let cell = self.table_mut(o, id)?.rows.get_mut(*r).and_then(|x| x.get_mut(*c)).ok_or_else(no_item)?;
                 let b = cell.borders.get_or_insert_with(Borders::default);
-                let slot = match side { 1 => &mut b.t, 2 => &mut b.l, 3 => &mut b.b, _ => &mut b.r };
+                let slot = match side { 1 => &mut b.t, 2 => &mut b.l, 3 => &mut b.b, 4 => &mut b.r, 5 => &mut b.down, _ => &mut b.up };
                 let mut e = El { line: slot.clone(), ..Default::default() };
                 let x = f(&mut e, &theme)?;
                 let changed = *slot != e.line;
@@ -135,7 +143,7 @@ impl SlideHost {
                     cell.borders = None;
                 }
                 // The line belongs to the cell beside it too.
-                if changed {
+                if changed && *side < 5 {
                     let t = self.table_mut(o, id)?;
                     let beside = match side { 1 => r.checked_sub(1).map(|r| (r, *c)), 2 => c.checked_sub(1).map(|c| (*r, c)), 3 => Some((r + 1, *c)), _ => Some((*r, c + 1)) };
                     if let Some(cell) = beside.and_then(|(r, c)| t.rows.get_mut(r).and_then(|x| x.get_mut(c))) {
@@ -146,16 +154,25 @@ impl SlideHost {
                 Ok(x)
             }
             Where::Notes(id, _) => {
-                let mut b = plain_text(&theme, 12.0);
-                set_text(&mut b, 0, 0, &self.slide(id)?.notes.replace('\n', "\r"));
+                let plain = |t: &str| {
+                    let mut b = plain_text(&theme, 12.0);
+                    set_text(&mut b, 0, 0, &t.replace('\n', "\r"));
+                    b
+                };
+                let s = self.slide(id)?;
+                let b = s.notes_body.clone().unwrap_or_else(|| plain(&s.notes));
+                let was = b.clone();
                 let mut e = El { kind: "text".into(), w: 540.0, h: 324.0, name: "Notes Placeholder 2".into(), placeholder: Some("body".into()), text: Some(b), ..Default::default() };
                 let x = f(&mut e, &theme)?;
                 let t = e.text.unwrap_or_default();
-                let text = crate::textrange::text_of(&t, 0, text_len(&t)).replace('\r', "\n");
-                let s = self.slide_mut(id)?;
-                if s.notes != text {
-                    s.notes = text;
+                if t == was {
+                    return Ok(x);
                 }
+                let text = super::deck::notes_text(&t);
+                // (Kept as plain text while it has no formats of its own.)
+                let body = if t == plain(&text) { None } else { Some(t) };
+                let s = self.slide_mut(id)?;
+                (s.notes, s.notes_body) = (text, body);
                 Ok(x)
             }
             Where::Back(o) => {
@@ -164,11 +181,26 @@ impl SlideHost {
                 let x = f(&mut e, &theme)?;
                 let now = e.fill.unwrap_or(Fill::None);
                 if now != was {
-                    match o {
-                        Owner::Slide(id) => self.slide_mut(id)?.background = Some(now),
-                        _ => self.pres.theme.background = now,
-                    }
+                    self.set_background(o, Some(now))?;
                 }
+                Ok(x)
+            }
+            Where::Hover(o, id) => {
+                let mut e = El { link: self.shape(o, id)?.hover.clone(), ..Default::default() };
+                let x = f(&mut e, &theme)?;
+                self.shape_mut(o, id)?.hover = e.link;
+                Ok(x)
+            }
+            Where::Node(o, id, i) => {
+                let mut b = plain_text(&theme, 18.0);
+                set_text(&mut b, 0, 0, &self.diagram_of(o, id)?.nodes.get(*i).ok_or_else(no_item)?.text);
+                let mut e = El { kind: "text".into(), text: Some(b), ..Default::default() };
+                let x = f(&mut e, &theme)?;
+                let t = e.plain_text();
+                self.with_diagram(o, id, |d| {
+                    d.nodes[*i].text = t;
+                    Ok(())
+                })?;
                 Ok(x)
             }
             Where::ChartTitle(o, id) => {
@@ -205,7 +237,7 @@ impl SlideHost {
         Ok(())
     }
 
-    fn add(&mut self, o: &Owner, mut e: El) -> Run<Outcome> {
+    pub(super) fn add(&mut self, o: &Owner, mut e: El) -> Run<Outcome> {
         self.fresh(&mut e);
         if e.name.is_empty() {
             e.name = label(&e);
@@ -214,7 +246,13 @@ impl SlideHost {
         self.els_mut(o)?.push(e);
         self.shape_node(o, &id)
     }
-    fn shape_node(&self, o: &Owner, id: &Id) -> Run<Outcome> {
+    /// The same with the name it has.
+    pub(super) fn add_as_is(&mut self, o: &Owner, e: El) -> Run<Outcome> {
+        let id: Id = Rc::from(e.id.as_str());
+        self.els_mut(o)?.push(e);
+        self.shape_node(o, &id)
+    }
+    pub(super) fn shape_node(&self, o: &Owner, id: &Id) -> Run<Outcome> {
         give(Node::At(Where::El(o.clone(), id.clone()), Part::Shape))
     }
 
@@ -248,7 +286,7 @@ impl SlideHost {
     }
 
     /// left, top, width, height from argument `i` on.
-    fn place(a: &Args, i: usize) -> Run<[Option<f64>; 4]> {
+    pub(super) fn place(a: &Args, i: usize) -> Run<[Option<f64>; 4]> {
         Ok([a.num(i, "left")?, a.num(i + 1, "top")?, a.num(i + 2, "width")?, a.num(i + 3, "height")?])
     }
     /// The picture the person picked for AddPicture.
@@ -267,7 +305,7 @@ impl SlideHost {
         self.add(&o, e)
     }
 
-    fn shapes_call(&mut self, o: &Owner, name: &str, a: Args) -> Run<Outcome> {
+    pub(super) fn shapes_call(&mut self, o: &Owner, name: &str, a: Args) -> Run<Outcome> {
         if let Owner::Notes(id) = o {
             return match name {
                 "count" => long(2),
@@ -304,7 +342,10 @@ impl SlideHost {
             "placeholders" => self.maybe_item(Node::Holders(o.clone()), a),
             "parent" => match o {
                 Owner::Slide(id) => give(Node::Slide(id.clone())),
-                _ => give(Node::Master),
+                Owner::Layout(id) => give(Node::Layout(id.to_string())),
+                Owner::Page(h) => give(Node::PageMaster(*h)),
+                Owner::Master(id) => give(Node::Master(id.to_string())),
+                Owner::Notes(id) => give(Node::Notes(id.clone())),
             },
             "selectall" => {
                 self.picked = ids;
@@ -366,31 +407,6 @@ impl SlideHost {
                 e.arrow = Some(Arrow::default());
                 self.add(o, e)
             }
-            "addpolyline" => {
-                let Some(Value::Array(l)) = a.get(0, "safearrayofpoints") else { return Err(RtError::new(13)) };
-                let (rows, cols) = l.shape();
-                if cols < 2 || rows < 2 {
-                    return Err(RtError::new(5));
-                }
-                let pts = (0..rows).map(|r| Ok((l.at(r, 0).ok_or_else(no_item)?.to_f64()?, l.at(r, 1).ok_or_else(no_item)?.to_f64()?))).collect::<Run<Vec<(f64, f64)>>>()?;
-                let low = |f: fn(&(f64, f64)) -> f64| pts.iter().map(f).fold(f64::MAX, f64::min);
-                let high = |f: fn(&(f64, f64)) -> f64| pts.iter().map(f).fold(f64::MIN, f64::max);
-                let (x, y) = (low(|p| p.0), low(|p| p.1));
-                let (w, h) = ((high(|p| p.0) - x).max(1.0), (high(|p| p.1) - y).max(1.0));
-                let mut path = String::new();
-                for (i, p) in pts.iter().enumerate() {
-                    path.push_str(&format!("{} {:.2} {:.2} ", if i == 0 { 'M' } else { 'L' }, p.0 - x, p.1 - y));
-                }
-                let closed = pts.first() == pts.last();
-                if closed {
-                    path.push('Z');
-                }
-                let mut e = El::new("shape", x, y, w, h);
-                e.custom = Some(CustomGeom { w, h, path: path.trim().into() });
-                e.fill = Some(if closed { Fill::scheme(&theme.colors.accent1, "accent1") } else { Fill::None });
-                e.line = Some(Line { scheme: Some("accent1".into()), ..Line::new(&theme.colors.accent1, 1.0) });
-                self.add(o, e)
-            }
             "addtable" => {
                 let (r, c) = (a.need(0, "numrows")?.to_i32()?, a.need(1, "numcolumns")?.to_i32()?);
                 if !(1..=75).contains(&r) || !(1..=75).contains(&c) {
@@ -430,10 +446,9 @@ impl SlideHost {
             "addpicture" | "addpicture2" => {
                 let file = self.plain(a.need(0, "filename")?)?.to_text()?.to_string();
                 let place = Self::place(&a, 3)?;
-                // Files are not read by name: the person picks the picture.
-                self.ask(json!({ "kind": "picture", "name": file }), Pending::Picture(o.clone(), place))
+                self.ask(json!({ "kind": "picture", "name": file, "path": file }), Pending::Picture(o.clone(), place))
             }
-            "addmediaobject" | "addmediaobject2" | "addoleobject" | "addtexteffect" | "addsmartart" | "buildfreeform" | "addcallout" | "addcurve" | "add3dmodel" | "addinkshapefromxml" => Err(not_here(&format!("Shapes.{name}"))),
+            "addmediaobject" | "addmediaobject2" | "addmediaobjectfromembedtag" | "addoleobject" | "addtexteffect" | "addsmartart" | "buildfreeform" | "addcallout" | "addpolyline" | "addcurve" | "add3dmodel" | "addinkshapefromxml" => self.add_more(o, name, &a),
             _ => Err(RtError::no_member("Shapes", name)),
         }
     }
@@ -526,6 +541,7 @@ impl SlideHost {
                 self.els_mut(o)?.insert(before, g);
                 self.shape_node(o, &id)
             }
+            "mergeshapes" => Err(RtError::say(445, "Shapes cannot be merged by a macro: use the command of the drawing tools.", "매크로로는 도형을 병합할 수 없습니다. 그리기 도구의 명령을 사용하세요.")),
             "align" | "distribute" => {
                 let how = a.need(0, if name == "align" { "aligncmd" } else { "distributecmd" })?.to_i32()?;
                 let slide = a.need(1, "relativeto")?.to_bool()?;
@@ -626,111 +642,19 @@ impl SlideHost {
             Node::Actions(w) => match name {
                 "item" | "" => {
                     let i = a.need(0, "index")?.to_i32()?;
-                    if i != 1 {
-                        return Err(not_here("ActionSettings(ppMouseOver)"));
+                    match (i, w) {
+                        (1, _) => give(Node::At(w.clone(), Part::Link(usize::MAX, usize::MAX))),
+                        (2, Where::El(o, id)) => give(Node::At(Where::Hover(o.clone(), id.clone()), Part::Link(usize::MAX, usize::MAX))),
+                        _ => Err(no_item()),
                     }
-                    give(Node::At(w.clone(), Part::Link(usize::MAX, usize::MAX)))
                 }
-                "count" => long(1),
+                "count" => long(2),
                 _ => Err(RtError::no_member("ActionSettings", name)),
             },
-            Node::Animation(o, id) => {
-                let e = self.shape(o, id)?;
-                let first = e.anim.iter().find(|x| x.kind == "entrance");
-                match name {
-                    "animate" => tri(first.is_some()),
-                    "animationorder" => long(first.map_or(0, |x| x.order as i64 + 1)),
-                    "entryeffect" => long(first.map_or(0, |x| match x.effect.as_str() { "appear" => 3844, "fly" => 3329, "wipe" => 2817, "zoom" => 3345, "split" => 3587, _ => 1793 })),
-                    "advancemode" => long(if first.is_some_and(|x| x.trigger != "click") { 2 } else { 1 }),
-                    "advancetime" => done(Value::Single(first.map_or(0.0, |x| x.delay) as f32)),
-                    _ => Err(RtError::no_member("AnimationSettings", name)),
-                }
-            }
-            Node::Timeline(id) => match name {
-                "mainsequence" => self.maybe_item(Node::Effects(id.clone()), a),
-                "interactivesequences" => Err(not_here("TimeLine.InteractiveSequences")),
-                _ => Err(RtError::no_member("TimeLine", name)),
-            },
-            Node::Effects(id) => {
-                let all = self.effects(id)?;
-                match name {
-                    "count" => long(all.len() as i64),
-                    "item" | "" => {
-                        let (e, i) = all[item_at(&self.plain(a.need(0, "index")?)?, all.len())?].clone();
-                        give(Node::Effect(id.clone(), e, i))
-                    }
-                    "addeffect" => {
-                        let (o, el) = one_shape(a.get(0, "shape"))?;
-                        if o != Owner::Slide(id.clone()) {
-                            return Err(RtError::new(5));
-                        }
-                        let n = a.need(1, "effectid")?.to_i32()? as i64;
-                        // An entrance the app does not draw fades in.
-                        let effect = ANIMS.iter().find(|x| x.0 == n).map(|x| x.1).or((1..54).contains(&n).then_some("fade")).ok_or_else(|| not_here("AddEffect"))?;
-                        let trigger = match a.int(3, "trigger")?.unwrap_or(1) { 2 => "with", 3 => "after", _ => "click" };
-                        let e = self.shape_mut(&Owner::Slide(id.clone()), &el)?;
-                        e.anim.push(Anim { kind: if matches!(effect, "grow" | "spin" | "pulse") { "emphasis" } else { "entrance" }.into(), effect: effect.into(), trigger: trigger.into(), dir: if matches!(effect, "fly" | "wipe") { "d" } else { "" }.into(), duration: if effect == "appear" { 0.0 } else { 0.5 }, order: all.len() as u32, ..Default::default() });
-                        let i = e.anim.len() - 1;
-                        give(Node::Effect(id.clone(), el, i))
-                    }
-                    _ => Err(RtError::no_member("Sequence", name)),
-                }
-            }
-            Node::Effect(id, el, i) => {
-                let o = Owner::Slide(id.clone());
-                let x = self.shape(&o, el)?.anim.get(*i).cloned().ok_or_else(no_item)?;
-                match name {
-                    "shape" => self.shape_node(&o, el),
-                    "timing" => give(Node::Timing(id.clone(), el.clone(), *i)),
-                    "effecttype" => long(ANIMS.iter().find(|k| k.1 == x.effect).map_or(0, |k| k.0)),
-                    "exit" => tri(x.kind == "exit"),
-                    "index" => long(self.effects(id)?.iter().position(|(e, k)| e == el && k == i).map_or(0, |k| k as i64 + 1)),
-                    "displayname" => text(&label(self.shape(&o, el)?)),
-                    "delete" => {
-                        self.shape_mut(&o, el)?.anim.remove(*i);
-                        // The others close up.
-                        for (n, (e, k)) in self.effects(id)?.into_iter().enumerate() {
-                            self.shape_mut(&o, &e)?.anim[k].order = n as u32;
-                        }
-                        nothing()
-                    }
-                    "moveto" => {
-                        let mut all = self.effects(id)?;
-                        let to = item_at(&a.need(0, "topos")?, all.len())?;
-                        let from = all.iter().position(|(e, k)| e == el && k == i).ok_or_else(no_item)?;
-                        let one = all.remove(from);
-                        all.insert(to, one);
-                        for (n, (e, k)) in all.into_iter().enumerate() {
-                            self.shape_mut(&o, &e)?.anim[k].order = n as u32;
-                        }
-                        nothing()
-                    }
-                    _ => Err(RtError::no_member("Effect", name)),
-                }
-            }
-            Node::Timing(id, el, i) => {
-                let x = self.shape(&Owner::Slide(id.clone()), el)?.anim.get(*i).cloned().ok_or_else(no_item)?;
-                match name {
-                    "duration" => done(Value::Single(x.duration as f32)),
-                    "triggertype" => long(match x.trigger.as_str() { "with" => 2, "after" => 3, _ => 1 }),
-                    "triggerdelaytime" => done(Value::Single(x.delay as f32)),
-                    _ => Err(RtError::no_member("Timing", name)),
-                }
-            }
-            Node::Table(..) | Node::Rows(..) | Node::Row(..) | Node::Cols(..) | Node::Col(..) | Node::Cells(..) | Node::Cell(..) | Node::CellBorders(..) => self.table_call(n, name, a),
+            Node::Table(..) | Node::TableStyle(..) | Node::Rows(..) | Node::Row(..) | Node::Cols(..) | Node::Col(..) | Node::Cells(..) | Node::Cell(..) | Node::CellBorders(..) => self.table_call(n, name, a),
             Node::Chart(..) | Node::Series(..) | Node::SeriesItem(..) | Node::Legend(..) => self.chart_call(n, name, a),
             _ => Err(RtError::new(438)),
         }
-    }
-
-    /// The animations of a slide in their order: shape and which of its own.
-    fn effects(&self, id: &Id) -> Run<Vec<(Id, usize)>> {
-        let mut all: Vec<(u32, Id, usize)> = Vec::new();
-        for e in &self.slide(id)?.elements {
-            all.extend(e.anim.iter().enumerate().map(|(i, x)| (x.order, Rc::from(e.id.as_str()), i)));
-        }
-        all.sort_by_key(|x| x.0);
-        Ok(all.into_iter().map(|(_, e, i)| (e, i)).collect())
     }
 
     fn at_call(&mut self, w: &Where, part: &Part, name: &str, a: Args) -> Run<Outcome> {
@@ -766,6 +690,14 @@ impl SlideHost {
                 }
                 "texttodisplay" => return self.at_call(w, &Part::Text(*x, *y), "text", a),
                 "type" => return long(if matches!(w, Where::El(..)) && *x == usize::MAX { 1 } else { 0 }),
+                "screentip" if *x == usize::MAX => if let Where::El(o, id) = w {
+                    return text(&self.shape(o, id)?.link_tip.clone());
+                },
+                "soundeffect" => {
+                    let Where::El(o, id) = w else { return Err(not_here("ActionSetting.SoundEffect")) };
+                    return give(Node::Sound(SoundAt::Click(o.clone(), id.clone())));
+                }
+                "hyperlink" if *x == usize::MAX => return give(Node::At(w.clone(), part.clone())),
                 "parent" => return give(Node::At(w.clone(), Part::Shape)),
                 "follow" => {
                     if let Some(id) = link.strip_prefix("#slide=") {
@@ -792,8 +724,12 @@ impl SlideHost {
                 return nothing();
             }
             (Part::Text(..) | Part::Texts(..) | Part::Frame | Part::Font(..) | Part::Para(..) | Part::Fill | Part::Line, "parent") => return give(Node::At(w.clone(), if matches!(part, Part::Text(..) | Part::Texts(..)) { Part::Frame } else { Part::Shape })),
-            (Part::Frame, "column" | "ruler" | "threed" | "noautorotation") => return Err(not_here(&format!("TextFrame.{name}"))),
-            (Part::Fill, "userpicture" | "usertextured" | "patterned" | "presettextured") => return Err(not_here(&format!("FillFormat.{name}"))),
+            (Part::Frame, "column") => return give(Node::TextColumns(w.clone())),
+            (Part::Frame, "ruler") => return give(Node::Ruler(w.clone())),
+            (Part::Para(..), "tabstops") => return self.maybe_item(Node::Tabs(w.clone()), a),
+            (Part::Frame, "threed") => return give(Node::Space(w.clone())),
+            (Part::Fill, "userpicture" | "usertextured" | "patterned" | "pattern") => return self.fill_call(w, name, &a),
+            (Part::Fill, "presettextured") => return Err(RtError::say(445, "The ready-made textures are not in the program: use Fill.UserPicture or Fill.Patterned.", "기본 제공 질감은 이 프로그램에 없습니다. Fill.UserPicture 또는 Fill.Patterned를 사용하세요.")),
             _ => {}
         }
         match self.with(w, |e, _| el::call(e, part, name, &a))? {
@@ -827,10 +763,9 @@ impl SlideHost {
         Ok(Some(match name {
             "name" | "" => text(&label(e))?,
             "id" => long(id.chars().filter(|c| c.is_ascii_digit()).collect::<String>().parse().unwrap_or(0))?,
-            "visible" => tri(true)?,
             "parent" => match o {
                 Owner::Slide(s) => give(Node::Slide(s.clone()))?,
-                _ => give(Node::Master)?,
+                _ => self.shapes_call(o, "parent", Args::default())?,
             },
             "zorderposition" => long(top.map_or(0, |i| i as i64 + 1))?,
             "child" => tri(top.is_none())?,
@@ -898,20 +833,38 @@ impl SlideHost {
                 }
                 nothing()?
             }
-            "nodes" | "pictureformat" | "soundformat" | "mediaformat" | "smartart" | "oleformat" | "linkformat" | "threed" | "glow" | "softedge" | "reflection" | "texteffect" | "adjustments" | "export" | "mergeshapes" => return self.rare_call(o, id, name, a).map(Some),
+            "hassmartart" => tri(e.diagram.is_some())?,
+            "smartart" => {
+                self.diagram_of(o, id)?;
+                give(Node::Smart(o.clone(), id.clone()))?
+            }
+            "mediatype" => {
+                let m = self.media(o, id)?;
+                long(if m.kind == "audio" { 2 } else { 3 })?
+            }
+            "mediaformat" => {
+                self.media(o, id)?;
+                give(Node::Media(o.clone(), id.clone()))?
+            }
+            "nodes" => {
+                if e.custom.is_none() {
+                    return Err(RtError::say(-2147188160, "This shape is no free drawing.", "이 도형은 자유형이 아닙니다."));
+                }
+                self.maybe_item(Node::Points(o.clone(), id.clone()), a.clone())?
+            }
+            "threed" => give(Node::Space(w.clone()))?,
+            "customlayout" => match o {
+                Owner::Layout(l) => give(Node::Layout(l.to_string()))?,
+                _ => return Err(RtError::new(5)),
+            },
+            "export" => {
+                let Owner::Slide(s) = o else { return Err(not_here("Shape.Export")) };
+                let i = self.index(s)?;
+                self.export(vec![i], Some(id), false, a)?
+            }
+            "oleformat" | "linkformat" | "soundformat" => return Err(RtError::say(445, "Objects of other programs are kept, but macros cannot work with them.", "다른 프로그램의 개체는 보존되지만 매크로로 다룰 수 없습니다.")),
             _ => return Ok(None),
         }))
-    }
-
-    fn rare_call(&mut self, o: &Owner, id: &Id, name: &str, a: &Args) -> Run<Outcome> {
-        if name == "adjustments" {
-            let i = a.int(0, "index")?;
-            let adj = self.shape(o, id)?.adj.clone().unwrap_or_default();
-            if let Some(i) = i {
-                return done(Value::Single(adj.values().nth((i.max(1) - 1) as usize).map_or(0.0, |v| v / 100_000.0) as f32));
-            }
-        }
-        Err(not_here(&format!("Shape.{name}")))
     }
 
     fn connector_call(&mut self, o: &Owner, id: &Id, name: &str, a: Args) -> Run<Outcome> {
@@ -974,9 +927,30 @@ impl SlideHost {
                 "lastcol" => boolean(self.table(o, id)?.last_col),
                 "vertbanding" => boolean(self.table(o, id)?.band_cols),
                 "parent" => self.shape_node(o, id),
-                "applystyle" | "style" => Err(not_here("Table.ApplyStyle")),
+                "applystyle" => {
+                    let key = a.need(0, "styleid")?.to_text()?.to_uppercase();
+                    let style = STYLES.iter().find(|s| s.0 == key).ok_or_else(|| RtError::say(5, "The program does not have this table style.", "이 프로그램에 없는 표 스타일입니다."))?.1;
+                    let keep = a.flag(1, "saveformatting")?.unwrap_or(false);
+                    let t = self.table_mut(o, id)?;
+                    t.style = style.into();
+                    // What the cells had of their own gives way to the style.
+                    if !keep {
+                        t.rows.iter_mut().flatten().for_each(|c| (c.fill, c.borders) = (None, None));
+                    }
+                    nothing()
+                }
+                "style" => give(Node::TableStyle(o.clone(), id.clone())),
+                "background" => Err(not_here("Table.Background")),
                 _ => Err(RtError::no_member("Table", name)),
             },
+            Node::TableStyle(o, id) => {
+                let t = self.table(o, id)?;
+                match name {
+                    "name" | "" => text(&t.style),
+                    "id" => text(STYLES.iter().find(|s| s.1 == t.style).map_or("", |s| s.0)),
+                    _ => Err(RtError::no_member("TableStyle", name)),
+                }
+            }
             Node::Rows(o, id) => {
                 let t = self.table(o, id)?;
                 let count = t.rows.len();
@@ -1166,12 +1140,12 @@ impl SlideHost {
             Node::CellBorders(o, id, r, c) => match name {
                 "item" | "" => {
                     let k = a.need(0, "bordertype")?.to_i32()? as i64;
-                    if !(1..=4).contains(&k) {
-                        return Err(not_here("Borders(ppBorderDiagonal)"));
+                    if !(1..=6).contains(&k) {
+                        return Err(no_item());
                     }
                     give(Node::At(Where::Edge(o.clone(), id.clone(), *r, *c, k), Part::Line))
                 }
-                "count" => long(4),
+                "count" => long(6),
                 _ => Err(RtError::no_member("Borders", name)),
             },
             _ => Err(RtError::new(438)),
@@ -1337,55 +1311,6 @@ impl SlideHost {
                 *slot = v.to_bool()?;
                 Ok(())
             }
-            Node::Animation(o, id) => {
-                let next = if let Owner::Slide(s) = o { self.effects(s)?.len() as u32 } else { 0 };
-                let e = self.shape_mut(o, id)?;
-                let at = e.anim.iter().position(|x| x.kind == "entrance");
-                if name == "animate" && !v.to_bool()? {
-                    e.anim.retain(|x| x.kind != "entrance");
-                    return Ok(());
-                }
-                let at = at.unwrap_or_else(|| {
-                    e.anim.push(Anim { effect: "appear".into(), duration: 0.0, order: next, ..Default::default() });
-                    e.anim.len() - 1
-                });
-                let x = &mut e.anim[at];
-                match name {
-                    "animate" => {}
-                    "entryeffect" => {
-                        let n = v.to_i32()?;
-                        (x.effect, x.duration) = match n { 3844 | 0 | 257 => ("appear".into(), 0.0), 3321..=3340 => ("fly".into(), 0.5), 2817..=2820 => ("wipe".into(), 0.5), 3345 => ("zoom".into(), 0.5), 3585..=3588 => ("split".into(), 0.5), _ => ("fade".into(), 0.5) };
-                    }
-                    "advancemode" => x.trigger = if v.to_i32()? == 2 { "after" } else { "click" }.into(),
-                    "advancetime" => x.delay = v.to_f64()?.max(0.0),
-                    "textlevleeffect" | "textleveleffect" => x.by_paragraph = v.to_i32()? > 0,
-                    "animationorder" | "animatebackground" | "animatetextinreverse" | "dimcolor" | "aftereffect" | "textuniteffect" => {}
-                    _ => return Err(RtError::no_member("AnimationSettings", name)),
-                }
-                Ok(())
-            }
-            Node::Effect(id, el, i) => {
-                let n = v.to_i32()?;
-                let x = self.shape_mut(&Owner::Slide(id.clone()), el)?.anim.get_mut(*i).ok_or_else(no_item)?;
-                match name {
-                    "exit" => x.kind = if n != 0 { "exit" } else { "entrance" }.into(),
-                    "effecttype" => x.effect = ANIMS.iter().find(|k| k.0 == n as i64).ok_or_else(|| RtError::new(5))?.1.into(),
-                    _ => return Err(RtError::no_member("Effect", name)),
-                }
-                Ok(())
-            }
-            Node::Timing(id, el, i) => {
-                let k = v.to_f64()?;
-                let x = self.shape_mut(&Owner::Slide(id.clone()), el)?.anim.get_mut(*i).ok_or_else(no_item)?;
-                match name {
-                    "duration" => x.duration = k.max(0.0),
-                    "triggerdelaytime" => x.delay = k.max(0.0),
-                    "triggertype" => x.trigger = match k as i64 { 2 => "with", 3 => "after", _ => "click" }.into(),
-                    "speed" | "repeatcount" | "smoothstart" | "smoothend" | "autoreverse" => {}
-                    _ => return Err(RtError::no_member("Timing", name)),
-                }
-                Ok(())
-            }
             Node::Legend(o, id) if name == "position" => {
                 let p = match v.to_i32()? { -4152 => "right", -4160 => "top", -4131 => "left", _ => "bottom" };
                 self.chart_mut(o, id)?.legend = p.into();
@@ -1460,6 +1385,11 @@ impl SlideHost {
                     by_id.or(at).map(|s| format!("#slide={}", s.id))
                 }
                 "texttodisplay" => return self.at_put(w, &Part::Text(*x, *y), "text", v),
+                "screentip" if *x == usize::MAX => if let Where::El(o, id) = w {
+                    let t = v.to_text()?.to_string();
+                    self.shape_mut(o, id)?.link_tip = t;
+                    return Ok(());
+                } else { None },
                 _ => None,
             };
             if let Some(t) = to {
@@ -1468,9 +1398,6 @@ impl SlideHost {
         }
         if *part == Part::Shape && matches!(w, Where::El(..)) {
             match name {
-                "visible" => {
-                    return if v.to_bool()? { Ok(()) } else { Err(not_here("Shape.Visible = False")) };
-                }
                 "" => return self.at_put(w, &Part::Text(0, usize::MAX), "text", v),
                 _ => {}
             }
@@ -1481,7 +1408,7 @@ impl SlideHost {
 }
 
 /// The shape given to a method: itself, or a range of one.
-fn one_shape(v: Option<Value>) -> Run<(Owner, Id)> {
+pub(super) fn one_shape(v: Option<Value>) -> Run<(Owner, Id)> {
     let Some(Value::Object(Some(Obj::Host(h)))) = v else { return Err(RtError::new(13)) };
     match node::<Node>(&h)? {
         Node::At(Where::El(o, id), _) => Ok((o, id)),

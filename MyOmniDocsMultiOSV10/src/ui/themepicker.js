@@ -6,7 +6,7 @@
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
-import { DARK_THEMES, LIGHT_THEMES, themeName } from '../themes.js';
+import { CONTRAST_THEMES, DARK_THEMES, LIGHT_THEMES, themeName } from '../themes.js';
 
 let current = null;
 
@@ -36,7 +36,7 @@ export function showThemePicker(anchor, hooks) {
   panel.innerHTML = `
     <div class="menu-header">${icon('palette')}<span>${escapeHtml(t('action.themeChoose'))}</span></div>
     <div class="popup-body"><div class="theme-picker">
-      <div class="picker-top">${item('custom', icon('palette'))}<button type="button" class="picker-item" data-theme-action="edit" title="${escapeHtml(t('theme.editCustom'))}">${icon('gear')}<span class="theme-name">${escapeHtml(t('theme.editCustom'))}</span></button></div>
+      <div class="picker-top">${item('custom', icon('palette'))}<button type="button" class="picker-item" data-theme-action="edit" title="${escapeHtml(t('theme.editCustom'))}">${icon('gear')}<span class="theme-name">${escapeHtml(t('theme.editCustom'))}</span></button>${CONTRAST_THEMES.map((entry) => item(entry.id, swatch(entry))).join('')}</div>
       <div class="picker-columns">${column('moon', t('theme.darkGroup', { count: DARK_THEMES.length }), DARK_THEMES)}${column('sun', t('theme.lightGroup', { count: LIGHT_THEMES.length }), LIGHT_THEMES)}</div>
     </div></div>`;
   document.body.appendChild(panel);

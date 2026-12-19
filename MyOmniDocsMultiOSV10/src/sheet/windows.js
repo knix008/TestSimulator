@@ -11,7 +11,7 @@ export function splitAt(e) {
   if (e.sheet.freeze?.rows || e.sheet.freeze?.cols) return false;
   const g = e.geo;
   const { r, c } = e.sel.active;
-  const sl = e.scroller.scrollLeft; const st = e.scroller.scrollTop;
+  const sl = e.scrollX; const st = e.scroller.scrollTop;
   const vx = g.x(c) - sl; const vy = g.y(r) - st;
   const w = e.viewW - e.hw; const h = e.viewH - e.hh;
   let x = vx > 20 && vx < w - 40 ? vx : (r === 0 && c === 0 ? Math.round(w / 2) : 0);
@@ -19,7 +19,7 @@ export function splitAt(e) {
   if (!x && !y) { x = Math.round(w / 2); y = Math.round(h / 2); }
   e.split = { x, y, sx: sl, sy: st };
   // The main pane keeps showing what was there.
-  e.scroller.scrollLeft = sl + x;
+  e.scrollX = sl + x;
   e.scroller.scrollTop = st + y;
   e.updateSpacer(); e.draw(); e.placeInput(); e.placeObjects();
   return true;
@@ -29,7 +29,7 @@ export function unsplit(e) {
   const s = e.split;
   if (!s) return;
   e.split = null;
-  e.scroller.scrollLeft = Math.max(0, e.scroller.scrollLeft - s.x);
+  e.scrollX = Math.max(0, e.scrollX - s.x);
   e.scroller.scrollTop = Math.max(0, e.scroller.scrollTop - s.y);
   e.draw(); e.placeInput(); e.placeObjects();
 }
@@ -62,13 +62,13 @@ function onDown(e, event, p) {
     const dx = which !== 'y' ? Math.max(0, Math.min(e.viewW - e.hw - 30, q.x - e.hw)) - s.x : 0;
     const dy = which !== 'x' ? Math.max(0, Math.min(e.viewH - e.hh - 30, q.y - e.hh)) - s.y : 0;
     s.x += dx; s.y += dy;
-    e.scroller.scrollLeft += dx; e.scroller.scrollTop += dy;
+    e.scrollX += dx; e.scroller.scrollTop += dy;
     e.draw(); e.placeInput(); e.placeObjects();
   };
   const up = () => {
     removeEventListener('pointermove', move);
     removeEventListener('pointerup', up);
-    if (s.x < 12) { e.scroller.scrollLeft = Math.max(0, e.scroller.scrollLeft - s.x); s.x = 0; }
+    if (s.x < 12) { e.scrollX = Math.max(0, e.scrollX - s.x); s.x = 0; }
     if (s.y < 12) { e.scroller.scrollTop = Math.max(0, e.scroller.scrollTop - s.y); s.y = 0; }
     if (!s.x && !s.y) e.split = null;
     e.draw(); e.placeInput(); e.placeObjects();
@@ -87,8 +87,8 @@ function onWheel(e, event) {
   const inTop = s.y && p.y < e.hh + s.y; const inLeft = s.x && p.x < e.hw + s.x;
   if (!inTop && !inLeft) return false;
   event.preventDefault();
-  const dx = event.shiftKey ? event.deltaY : event.deltaX; const dy = event.shiftKey ? 0 : event.deltaY;
-  if (inLeft) s.sx = Math.max(0, (s.sx ?? 0) + dx); else e.scroller.scrollLeft += dx;
+  const dx = (event.shiftKey ? event.deltaY : event.deltaX) * (e.rtl ? -1 : 1); const dy = event.shiftKey ? 0 : event.deltaY;
+  if (inLeft) s.sx = Math.max(0, (s.sx ?? 0) + dx); else e.scrollX += dx;
   if (inTop) s.sy = Math.max(0, (s.sy ?? 0) + dy); else e.scroller.scrollTop += dy;
   e.geo.ensure(e.geo.rowAt((s.sy ?? 0) + e.viewH) + 40, e.geo.colAt((s.sx ?? 0) + e.viewW) + 10);
   e.draw();

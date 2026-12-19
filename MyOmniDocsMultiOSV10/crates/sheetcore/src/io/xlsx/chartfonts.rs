@@ -180,13 +180,13 @@ mod tests {
             wb.set_input(0, r, c, t).unwrap();
         }
         wb.doc.sheet_mut(0).charts.push(chart);
-        let bytes = super::super::save(&wb).unwrap();
+        let bytes = super::super::write(&wb).unwrap();
         let mut zip = crate::util::ZipIn::open(&bytes).unwrap();
         let text = zip.text("xl/charts/chart1.xml").unwrap();
         assert!(text.contains("<c:numFmt formatCode=\"0.0\" sourceLinked=\"0\"/><c:txPr>"), "{text}");
         let xml = crate::util::parse_xml(&text).unwrap();
         assert_eq!(read(xml.root_element()), Some(fonts.clone()));
-        let back = super::super::load(&bytes).unwrap();
+        let back = super::super::read(&bytes).unwrap();
         assert_eq!(back.doc.sheets[0].charts[0].extra["fonts"], fonts);
     }
 }

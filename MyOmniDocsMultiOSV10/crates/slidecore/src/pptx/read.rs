@@ -916,6 +916,9 @@ fn geometry(el: &mut El, sp_pr: Node, w: f64, h: f64) {
         el.shape = Some(if geom::exists(&prst) { prst } else { "rect".into() });
     } else if let Some(c) = child(sp_pr, "custGeom") {
         let def = geom::custom_from_xml(c);
+        // A small outline (inside a group with units of its own) keeps its detail on a larger grid.
+        let k = if w.max(h) < 200.0 { 400.0 / w.max(h).max(0.01) } else { 1.0 };
+        let (w, h) = (w * k, h * k);
         let g = geom::eval(&def, w.max(0.01), h.max(0.01), &BTreeMap::new());
         let path = g.paths.iter().map(|p| p.d.as_str()).collect::<Vec<_>>().join(" ");
         if !path.is_empty() {
@@ -966,8 +969,21 @@ fn read_node(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>, out: &mut Vec
     if matches!(node.tag_name().name(), "sp" | "cxnSp" | "pic" | "graphicFrame" | "grpSp") {
         if let Some(el) = out.get_mut(first) {
             common_props(ctx, node, el);
+            let nv = elements(node).find(|n| n.tag_name().name().starts_with("nv"));
+            el.tags = nv.and_then(|n| child(n, "nvPr")).map(|n| tags_of(n, &ctx.rels, ctx.zip)).unwrap_or_default();
         }
     }
+}
+
+/// The tags a list of custom data names.
+fn tags_of(parent: Node, rels: &HashMap<String, Rel>, zip: &mut ZipIn) -> Vec<[String; 2]> {
+    let part = || {
+        let rid = util::attr_ns(child(child(parent, "custDataLst")?, "tags")?, "relationships", "id")?;
+        rels.get(rid).map(|r| r.target.clone())
+    };
+    let Some(xml) = part().and_then(|p| zip.text(&p)) else { return Vec::new() };
+    let Ok(doc) = roxmltree::Document::parse(&xml) else { return Vec::new() };
+    children(doc.root_element(), "tag").filter_map(|t| Some([attr(t, "name")?.to_string(), attr(t, "val").unwrap_or("").to_string()])).collect()
 }
 
 fn read_shape(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>, out: &mut Vec<El>) {
@@ -2166,6 +2182,7 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
                 });
             }
         }
+        slide.tags = child(root, "cSld").map(|c| tags_of(c, &rels, ctx.zip)).unwrap_or_default();
         settle_conns(&mut slide.elements);
         let mut glued = clicked;
         for e in &slide.elements {
@@ -2200,6 +2217,7 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
     pres.assign_ids();
     // Links to slides: from their parts to their ids.
     let ids: HashMap<String, String> = slide_paths.iter().cloned().zip(pres.slides.iter().map(|s| s.id.clone())).collect();
+    pres.tags = tags_of(pres_root, &pres_rels, &mut zip);
     // Shows of chosen slides.
     let mut show_names: Vec<(u32, String)> = Vec::new();
     for c in child(pres_root, "custShowLst").into_iter().flat_map(|l| children(l, "custShow")) {
@@ -2220,6 +2238,9 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         fix(&mut e.zoom);
         fix(&mut e.hover);
         for r in e.text.iter_mut().flat_map(|t| &mut t.paragraphs).flat_map(|p| &mut p.runs) {
+            fix(&mut r.link);
+        }
+        for r in e.table.iter_mut().flat_map(|t| &mut t.rows).flatten().flat_map(|c| &mut c.text.paragraphs).flat_map(|p| &mut p.runs) {
             fix(&mut r.link);
         }
         if let Some(z) = e.zoom.take() {

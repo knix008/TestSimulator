@@ -289,9 +289,9 @@ export default {
   'merge.envelopeName': '봉투', 'merge.labelSheet': '레이블 용지', 'merge.labelOption': '{paper}: {cols} × {rows}개, {w} × {h} mm', 'merge.labelsName': '레이블',
   'envelope.dl': 'DL', 'envelope.c5': 'C5', 'envelope.c6': 'C6', 'envelope.c4': 'C4', 'envelope.no10': 'No. 10', 'envelope.monarch': 'Monarch', 'envelope.korean': '규격 봉투(한국)',
   // 암호와 보호
-  'encrypt.password': '암호', 'encrypt.confirm': '암호 확인', 'encrypt.note': '.docx나 .odocx로 저장할 때 이 암호로 파일을 암호화합니다. 둘 다 비우면 암호 없이 저장합니다.',
-  'encrypt.mismatch': '두 암호가 같지 않습니다.', 'encrypt.set': '저장할 때 문서를 암호로 암호화합니다.', 'encrypt.setOther': '암호는 .docx나 .odocx로 저장할 때 쓰입니다(이 형식에는 넣을 수 없습니다).',
-  'encrypt.removed': '문서를 암호 없이 저장합니다.', 'encrypt.openTitle': '암호가 걸린 문서', 'encrypt.wrong': '암호가 맞지 않습니다.',
+  'encrypt.password': '암호', 'encrypt.confirm': '암호 확인', 'encrypt.note': '.docx, .odocx, .odt로 저장할 때 이 암호로 파일을 암호화합니다. 둘 다 비우면 암호 없이 저장합니다.',
+  'encrypt.mismatch': '두 암호가 같지 않습니다.', 'encrypt.set': '저장할 때 문서를 암호로 암호화합니다.', 'encrypt.setOther': '암호는 .docx, .odocx, .odt로 저장할 때 쓰입니다(이 형식에는 넣을 수 없습니다).',
+  'encrypt.removed': '문서를 암호 없이 저장합니다.', 'encrypt.openTitle': '암호가 걸린 문서', 'encrypt.wrong': '암호가 맞지 않습니다.', 'encrypt.savedWithout': '이 형식에는 암호를 넣을 수 없어 {name} 파일을 암호 없이 저장했습니다. 잠그려면 새 형식(.xlsx, .pptx)으로 저장하십시오.',
   'protect.mode': '허용할 편집', 'protect.readOnly': '변경 불가(읽기 전용)', 'protect.comments': '메모만', 'protect.trackedChanges': '변경 내용 추적만', 'protect.forms': '양식 채우기만',
   'protect.note': '암호는 넣지 않아도 됩니다. 암호가 없으면 누구나 보호를 중지할 수 있습니다.', 'protect.on': '편집이 제한되었습니다: {mode}.', 'protect.off': '보호를 껐습니다.',
   'protect.none': '이 문서는 보호되어 있지 않습니다.', 'protect.blocked': '보호된 문서입니다. 바꾸려면 검토 메뉴에서 보호를 중지하세요.',

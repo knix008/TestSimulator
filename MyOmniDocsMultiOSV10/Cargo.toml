@@ -20,6 +20,10 @@ inherits = "release"
 opt-level = "s"
 panic = "abort"
 
+# Reading scanned pages is number crunching: built for speed, the rest for size.
+[profile.wasm.package.pdfcore]
+opt-level = 3
+
 # RSA key generation in debug builds and tests: big-number code optimized.
 [profile.dev.package.num-bigint-dig]
 opt-level = 3

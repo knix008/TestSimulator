@@ -13,6 +13,7 @@ pub mod hwp_lock;
 pub mod hwp_object;
 pub mod hwp_ole;
 pub mod hwp_table;
+pub mod hwp_video;
 pub mod hwpx;
 pub mod markdown;
 pub mod odf;

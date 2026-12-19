@@ -16,6 +16,8 @@ export const SLIDE_ICONS = {
   slAfter: '<rect x="3" y="8" width="8" height="8" rx="1"/><path d="M14 12h7M18 9l3 3-3 3" stroke="#d99a16"/>',
   slTrigger: '<path d="M13 3L5 14h6l-1 7 8-11h-6z" stroke="#d99a16"/>',
   slPreview: '<rect x="3" y="4" width="18" height="13" rx="1.5"/><path d="M10 7.5v6l5-3z" stroke="#2e9d5b"/><path d="M8 21h8"/>',
+  slAnimParas: '<path d="M4 5h9M4 19h9" opacity=".45"/><path d="M4 10h12M4 14h8" stroke="#2f6fd6"/><path d="M20 8l1 2.2 2 .3-1.5 1.5.4 2.2-1.9-1-1.9 1 .4-2.2-1.5-1.5 2-.3z" stroke="#d99a16"/>',
+  slAnimLevels: '<path d="M4 5h14" stroke="#2f6fd6"/><path d="M8 10h12M8 14h9M12 19h8"/><path d="M4 8v11h4" stroke="#d99a16"/>',
   slAnimRemove: '<path d="M12 4l2 4.3 4.6.5-3.4 3.2"/><path d="M8 19.2l1-4.7-3.6-3.2 4.8-.5"/><path d="M15 15l6 6M21 15l-6 6" stroke="#d0453b"/>',
   slFontSwap: '<path d="M3 11L6.5 3 10 11M4.2 8.3h4.6"/><path d="M14 21l3.5-8 3.5 8M15.2 18.3h4.6" stroke="#2f6fd6"/><path d="M14 5h4a2 2 0 0 1 2 2v2M10 19H6a2 2 0 0 1-2-2v-2"/>',
   slLayoutAdd: '<rect x="3" y="5" width="13" height="11" rx="1.5"/><path d="M5.5 8.5h8M5.5 12h5"/><path d="M18.5 14v7M15 17.5h7" stroke="#2e9d5b"/>',

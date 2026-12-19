@@ -3,6 +3,7 @@
 // side by side on one line. Like the rest of the layout it measures once and works by arithmetic; what it
 // changes goes into the view's style sheet, never into the text.
 import { tableX, backgrounds, cellX } from './tablelook.js';
+import { zoneLayers } from './tablefx.js';
 
 const round = (v) => Math.round(v * 100) / 100;
 const px = (v) => `${round(v)}px`;
@@ -196,10 +197,49 @@ export function growRows(table, { parts, units, top, set, tools }) {
   return { grown, boxes };
 }
 
+/**
+ * The areas of cells of a table divided over pages (tableX zones), as boxes under the text: every part shows
+ * its piece of the whole area, so fills and lines across it go on from page to page and its edges stand only
+ * where it begins and ends. `parts`: [{ page, x, y, h, from }] (`from`: what was measured at the part's top),
+ * `top`: the table's measured top, `head`: the height of the rows repeated above the later parts.
+ */
+export function zoneParts(table, { parts, top, head, tools }) {
+  const { zones } = tableX(table);
+  if (!zones?.length) return [];
+  const rows = [...table.rows].map((r) => tools.rectOf(r));
+  const box = tools.rectOf(table);
+  const widths = [...table.querySelectorAll(':scope > colgroup > col')].map((c) => parseFloat(c.style.width) || 1);
+  const n = Math.max(1, ...[...table.rows].map((r) => [...r.cells].reduce((k, c) => k + c.colSpan, 0)));
+  const cols = widths.length ? widths : Array(n).fill(1);
+  const all = cols.reduce((a, b) => a + b, 0);
+  const xs = [0];
+  for (const w of cols) xs.push(xs[xs.length - 1] + (w / all) * box.width);
+  const out = [];
+  // (The first area is the one on top.)
+  for (const zone of [...zones].reverse()) {
+    const [r0, c0, r1, c1] = zone.at ?? [];
+    const [from, to, x0, x1] = [rows[r0]?.top, rows[Math.min(r1, rows.length - 1)]?.bottom, xs[c0], xs[Math.min(c1 + 1, xs.length - 1)]];
+    if (!(to > from && x1 > x0)) continue;
+    const layers = zoneLayers([{ ...zone, at: [0, 0, 0, 0] }], [0, 1], [0, 1], backgrounds);
+    if (!layers.length) continue;
+    // What of it stands on every page: [page part, its top there, from, to].
+    const seen = [];
+    parts.forEach((p, k) => {
+      if (k && head) seen.push([p, p.y - head - top, Math.max(from, top), Math.min(to, top + head)]);
+      seen.push([p, p.y - p.from, Math.max(from, p.from), k + 1 < parts.length ? Math.min(to, p.from + p.h) : to]);
+    });
+    for (const [p, shift, a, b] of seen) {
+      if (b - a < 0.5) continue;
+      out.push({ page: p.page, x: p.x + x0, y: a + shift, w: x1 - x0, h: b - a, back: '', zone: true, image: `background-image:${layers.map((l) => l.image).join(',')};background-size:${px(x1 - x0)} ${px(to - from)};background-position:0 ${px(from - a)};background-repeat:no-repeat;` });
+    }
+  }
+  return out;
+}
+
 // ───────────────────────── tables that stand by the paper, the page or over the text
 
 /** The tables of the text that take no part in its flow: Map element → { x, place, over (no room is kept for it), section }. */
-export function standingTables(view) {
+export function standingTables(view, sunk = new Map()) {
   const out = new Map();
   let section = 0;
   for (const el of view.body.children) {
@@ -209,7 +249,7 @@ export function standingTables(view) {
     const over = wrap === 'behind' || wrap === 'front';
     if (!over && !(el.dataset.tx && /"relV":"(paper|page)"/.test(el.dataset.tx))) continue;
     const x = tableX(el);
-    if (!over && (x.place?.asChar || (wrap === 'square' && roomBeside(view, el, section) > 72))) continue;
+    if (!over && (x.place?.asChar || (wrap === 'square' && sunk.get(el) !== null && roomBeside(view, el, section) > 72))) continue;
     out.set(el, { x, place: x.place ?? {}, over, section });
   }
   return out;
@@ -219,6 +259,54 @@ export function standingTables(view) {
 function roomBeside(view, el, section) {
   const g = view.sectionGeometry?.[section];
   return g ? g.width - g.left - g.right - (el.offsetWidth || 0) : Infinity;
+}
+
+/**
+ * Narrow tables placed from the paper or the page with text beside them: floats that stand lower than the
+ * text they belong to, which goes its full width over them (only their own box keeps lines away).
+ * `sunk`: Map table → how far down it is thought to stand (px; null: the text goes over and under it only).
+ * → Map table → its section.
+ */
+export function sunkTables(view, sunk, { geo, set }) {
+  const out = new Map();
+  let section = 0;
+  for (const el of view.body.children) {
+    if (el.matches('hr.section-break')) section += 1;
+    if (el.tagName !== 'TABLE' || el.dataset.wrap !== 'square' || !/"relV":"(paper|page)"/.test(el.dataset.tx ?? '') || sunk.get(el) === null || roomBeside(view, el, section) <= 72) continue;
+    const x = tableX(el);
+    if (x.place.asChar) continue;
+    const g = geo[section];
+    const width = el.offsetWidth;
+    const at = standsAt(el, { x, place: x.place, width, height: el.offsetHeight }, { geo: g, box: { top: 0, p: g }, para: 0 });
+    const [mt, mr, mb, ml] = (x.outer?.length === 4 ? x.outer : [0, 0, 0, 0]).map((v) => v * PT);
+    // The text stands on its wider side.
+    const [l, r] = [at.left - g.inset.left, g.inset.left + g.width - g.left - g.right - at.left - width];
+    const down = Math.max(0, sunk.get(el) ?? 0);
+    set(el, { float: l <= r ? 'left' : 'right', 'margin-top': down + mt, 'margin-bottom': mb, 'margin-left': l <= r ? l : ml, 'margin-right': l <= r ? mr : r, 'shape-outside': `inset(${px(down)} 0px 0px 0px)` });
+    out.set(el, { section, x });
+  }
+  return out;
+}
+
+/** Where these tables have to be moved to stand in their places (Map `sunk` is brought up to date). → whether any has. */
+export function sinkTables(view, tables, sunk, { geo, boxes, rectOf }) {
+  let moved = false;
+  for (const [el, { section, x }] of tables) {
+    const r = rectOf(el);
+    let next = el.nextElementSibling;
+    while (next && !rectOf(next)) next = next.nextElementSibling;
+    const lead = next && rectOf(next);
+    if (!r || !lead) continue;
+    const box = boxes.findLast((b) => b.top <= lead.top + 2) ?? boxes[0];
+    const at = standsAt(el, { x, place: x.place, width: r.width, height: r.bottom - r.top }, { geo: geo[section], box, para: lead.top });
+    const was = sunk.get(el) ?? 0;
+    const now = Math.max(0, was + at.top - r.top);
+    // A table in the way would not stand over it: then the text only goes over and under this one.
+    let blocked = false;
+    for (let e = next; e && (rectOf(e)?.top ?? 0) < at.top + (r.bottom - r.top); e = e.nextElementSibling) if (e.tagName === 'TABLE' && !e.dataset.wrap) blocked = true;
+    if (blocked) { sunk.set(el, null); moved = true; } else if (Math.abs(now - was) > 0.6) { sunk.set(el, now); moved = true; } else if (!sunk.has(el)) sunk.set(el, was);
+  }
+  return moved;
 }
 
 /**

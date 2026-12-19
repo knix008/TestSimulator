@@ -71,7 +71,13 @@ export function isEmptySpec(spec) {
 /** The style sheet of a document's changed styles, for the page stack marked `key`. */
 export function styleSheetOf(styles, key) {
   return (styles ?? []).filter((spec) => spec?.id && !isEmptySpec(spec))
-    .map((spec) => `.page-stack[data-styles="${key}"] :is(.doc-body, .doc-notes, .sheet-part) :is(${selectorOf(spec.id)}) { ${cssOf(withBase(spec, styles))}; }`)
+    .map((spec) => {
+      const full = withBase(spec, styles);
+      const at = `.page-stack[data-styles="${key}"] :is(.doc-body, .doc-notes, .sheet-part)`;
+      // (Lines lower than their letters, in cells: editor.css.)
+      const low = full.lineRule === 'em' && full.lineHeight < 1 ? `\n${at} td :is(${selectorOf(spec.id)}) { position: relative; top: ${Math.round((1 - full.lineHeight) * 500) / 1000}em;${full.lineHeight < 0.02 ? ' height: 0;' : ''} }` : '';
+      return `${at} :is(${selectorOf(spec.id)}) { ${cssOf(full)}; }${low}`;
+    })
     .join('\n');
 }
 

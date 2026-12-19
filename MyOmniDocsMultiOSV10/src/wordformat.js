@@ -9,8 +9,9 @@ import { t } from './i18n.js';
 import * as native from './platform/native.js';
 import * as fmt from './editor/format.js';
 import { lettersOf, setLetters, paragraphOf, setParagraph, listAt, listFormat, setListFormat, renumberAt, similarText } from './editor/formatx.js';
-import { FORMATS, listParts, numberText } from './editor/numbers.js';
+import { bulletPicture, FORMATS, listParts, numberText } from './editor/numbers.js';
 import { bookletOf, pagePictures } from './editor/booklet.js';
+import { markParts } from './editor/pagelook.js';
 import { setSpec, specFromBlock, styleList, ownStyleId } from './editor/styles.js';
 
 const LINES = ['solid', 'dashed', 'dotted', 'double'];
@@ -181,7 +182,7 @@ export function wordFormat(ctx) {
       title: t('cmd.paraShape'), icon: 'paraShape', width: 880, labelWidth: 170, columns: 2, note: t('fx.paraNote'),
       fields: [
         head('places', 'indentMore'),
-        select('align', 'insp.align', 'textAlignLeft', now.align, named('fx.align', ['left', 'center', 'right', 'justify', 'distribute'])),
+        select('align', 'insp.align', 'textAlignLeft', now.align, named('fx.align', ['left', 'center', 'right', 'justify', 'distribute', 'divide'])),
         now.heading ? field('info', 'level', 'fx.outline', 'outlineView', t('fx.headingLevel', { n: now.outline })) : select('outline', 'fx.outline', 'outlineView', before.outline, [['0', t('fx.bodyText')], ...[1, 2, 3, 4, 5, 6, 7, 8, 9].map((n) => [String(n), t('fx.level', { n })])]),
         number('left', 'insp.indentLeft', 'indentMore', now.left, 'pt', { min: -500, max: 1500 }),
         number('right', 'insp.indentRight', 'indentLess', now.right, 'pt', { min: -500, max: 1500 }),
@@ -243,7 +244,7 @@ export function wordFormat(ctx) {
         select('format', 'fx.numberFormat', 'listNumber', ordered && FORMATS.includes(base) ? base : 'decimal', formats()),
         text('text', 'fx.numberText', 'edit', ordered && around ? around : '%1.', '(%1)'),
         number('start', 'fx.startAt', 'listRestart', at?.list.start || 1, '', { min: 0, max: 9999, step: 1 }),
-        text('bullet', 'fx.bulletSign', 'symbol', base === 'bullet' ? around : '•', '★'),
+        text('bullet', 'fx.bulletSign', 'symbol', base === 'bullet' && !bulletPicture(`bullet:${around}`) ? around : '•', '★'),
       ],
     });
     if (!values) return false;
@@ -260,6 +261,32 @@ export function wordFormat(ctx) {
       }
       if (number1 && values.start !== undefined) { const n = Math.round(Number(values.start)); if (n === 1) found[0].removeAttribute('start'); else found[0].setAttribute('start', String(n)); }
       return true;
+    });
+  }
+  /** Format → Lists → Picture bullet…: a picture of one's own before each item. values { src }. */
+  async function pictureBullet(values = null) {
+    ctx.rememberRange();
+    const range = ctx.lastRange()?.cloneRange() ?? null;
+    let src = values?.src;
+    if (!src) { const [file] = await native.chooseFiles([{ name: t('filter.pictures'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'] }], { multiple: false }); if (!file) return false; src = await native.readPictureUrl(file); }
+    // (A bullet is as small as a letter: a large picture is kept small.)
+    const img = new Image();
+    img.src = src;
+    try { await img.decode(); } catch { notify('warning', t('fx.badPicture')); return false; }
+    const k = Math.min(1, 96 / Math.max(img.naturalWidth, img.naturalHeight, 1));
+    if (k < 1 || !/^data:image\/(png|jpeg)/.test(src)) {
+      const canvas = document.createElement('canvas');
+      [canvas.width, canvas.height] = [Math.max(1, Math.round((img.naturalWidth || 96) * k)), Math.max(1, Math.round((img.naturalHeight || 96) * k))];
+      canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+      src = canvas.toDataURL('image/png');
+    }
+    if (range) { const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range); }
+    return edit('list', (r) => {
+      const here = listAt(r);
+      if (!here || here.list.tagName === 'OL') fmt.setList(r, 'bullet');
+      const found = [...new Set(fmt.selectedBlocks(r).map((b) => b.closest('ul')).filter(Boolean))];
+      for (const list of found) setListFormat(list, `bullet:${src}`);
+      return found.length > 0;
     });
   }
   const renumber = (how) => edit('list', (r) => { const ok = renumberAt(r, how); if (!ok) notify('info', t('fx.noList')); return ok; });
@@ -493,6 +520,7 @@ export function wordFormat(ctx) {
         color('color2', 'fx.color2', 'pageBackground', x.pageColor2, '#dbe9ff'),
         select('fit', 'fx.pictureFit', 'picture', x.pictureFit ?? '', [['', t('fx.fit.stretch')], ...named('fx.fit', ['fill', 'fit', 'center', 'tile'])]),
         number('strength', 'fx.pictureStrength', 'picture', x.pictureStrength || 100, '%', { min: 1, max: 100, step: 1 }),
+        select('pages', 'fx.backgroundPages', 'pagesPanel', x.backgroundPages ?? '', [['', t('fx.pages.all')], ['first', t('fx.pages.first')]]),
         ...(x.picture ? [check('remove', 'fx.pictureRemove', 'trash', false)] : []),
       ],
     });
@@ -502,6 +530,7 @@ export function wordFormat(ctx) {
       if ('color2' in values) change.pageColor2 = values.color2;
       if ('fit' in values) change.pictureFit = values.fit;
       if ('strength' in values) change.pictureStrength = values.strength >= 100 ? 0 : Math.max(1, Math.round(values.strength) || 100);
+      if ('pages' in values) change.backgroundPages = values.pages;
       if (values.remove) change.picture = '';
       if ('color' in values) m.look = { ...(m.look ?? {}), pageColor: values.color === '#ffffff' && !values.color2 ? '' : values.color };
       setLook(m, change);
@@ -610,6 +639,35 @@ export function wordFormat(ctx) {
     if (!values) return false;
     const n = Math.max(1, Math.round(Number(values.number)) || 1);
     return mark('pageNumber', here, values.remove ? '' : `newnum:page:${n}`, t('fx.newNumberMark', { n }));
+  }
+
+  /** Insert → New header or footer from here…: on the pages from this paragraph's on. values { kind, pages, remove } */
+  async function headerFromHere(values = null) {
+    const v = ctx.view();
+    v.finishPartEdit();
+    const here = markHere('part:');
+    const now = markParts(here);
+    values ??= await ask({
+      title: t('cmd.headerFromHere'), icon: 'headerFromHere', width: 460, labelWidth: 170, note: t('fx.fromHereNote'),
+      fields: [
+        select('kind', 'fx.fromHereKind', 'header', now?.kind ?? 'header', ['header', 'footer'].map((k) => [k, t(`fx.hide.${k}`)])),
+        select('pages', 'fx.fromHerePages', 'masterOdd', now?.pages ?? 'both', ['both', 'odd', 'even'].map((k) => [k, t(`fx.fromHere.${k}`)])),
+        ...(here ? [check('remove', 'fx.markRemove', 'trash', false)] : []),
+      ],
+    });
+    if (!values) return false;
+    const { kind = 'header', pages = 'both' } = values;
+    // Another kind than the one that begins here: one more mark.
+    const same = now?.kind === kind ? here : null;
+    const page = v.currentPage();
+    const owner = v.sheets.querySelector(`.sheet[data-page="${page}"] .sheet-${kind}`)?.dataset.owner ?? '0';
+    const html = same ? now.html : v.partHtml(v.partFor(page, kind), /^\d+$/.test(owner) ? Number(owner) : owner);
+    const done = await mark('header', values.remove ? here : same, values.remove ? '' : `part:${kind}:${pages}:${html}`, t(`fx.hide.${kind}`));
+    if (!done) return done;
+    v.layout();
+    v.drawSheets();
+    if (!values.remove) { const at = v.currentPage(); v.editPart(at, v.partFor(at, kind)); }
+    return true;
   }
 
   // ───────────────────────── headers, footers and master pages
@@ -735,7 +793,7 @@ export function wordFormat(ctx) {
             for (const b of box.querySelectorAll('[data-mp-size]')) b.classList.toggle('active', b === size);
           }
           const page = event.target.closest('[data-mp-page]');
-          if (page) { const at = Number(page.dataset.mpPage); close('page'); v.scrollToPage(at); }
+          if (page) { const at = Number(page.dataset.mpPage); close('page'); v.caretToPage(at); v.scrollToPage(at); }
         });
         const papers = box.querySelectorAll('.mp-paper');
         ctx.printContent(d).then((content) => pagePictures(content, 96, (data, i) => {
@@ -780,8 +838,9 @@ export function wordFormat(ctx) {
     hiddenText: plain('hiddenText', toggleHidden),
     selectSimilar: plain('selectSimilar', selectSimilar, { checked: () => similar.length > 0 }),
     paraShape: win('paraShape', paraShape, { key: 'Ctrl+Alt+P' }),
-    alignDistribute: plain('alignDistribute', () => edit('align', (r) => setParagraph(r, { align: 1 }, { align: 'distribute' })), { checked: () => onDoc() && fmt.selectedBlocks(rootEl())[0]?.style.textAlignLast === 'justify' }),
+    alignDistribute: plain('alignDistribute', () => edit('align', (r) => setParagraph(r, { align: 1 }, { align: 'distribute' })), { checked: () => onDoc() && fmt.selectedBlocks(rootEl())[0]?.style.textAlignLast === 'justify' && fmt.selectedBlocks(rootEl())[0].style.textJustify !== 'inter-word' }),
     listShape: win('listShape', listShape),
+    pictureBullet: win('pictureBullet', pictureBullet),
     listRestart: plain('listRestart', () => renumber('restart')),
     listContinue: plain('listContinue', () => renumber('continue')),
     headingNumbers: win('headingNumbers', headingNumbers),
@@ -798,6 +857,7 @@ export function wordFormat(ctx) {
     lineNumbering: win('lineNumbering', lineNumbering),
     hideOnPage: win('hideOnPage', hideOnPage),
     newPageNumber: win('newPageNumber', newPageNumber),
+    headerFromHere: win('headerFromHere', headerFromHere),
     masterAll: plain('masterAll', () => editMaster('all'), editing('all')),
     masterOdd: plain('masterOdd', () => editMaster('odd'), editing('odd')),
     masterEven: plain('masterEven', () => editMaster('even'), editing('even')),
@@ -814,12 +874,12 @@ export function wordFormat(ctx) {
   const menus = {
     font: ['letterShape', 'lettersWider', 'lettersNarrower', 'hiddenText'],
     paragraph: ['paraShape', 'alignDistribute'],
-    lists: ['listShape', 'listRestart', 'listContinue', 'sep', 'headingNumbers'],
+    lists: ['listShape', 'pictureBullet', 'listRestart', 'listContinue', 'sep', 'headingNumbers'],
     styles: ['newStyle', 'deleteStyle'],
     breaks: ['sectionBreakEven', 'sectionBreakOdd'],
     page: ['sectionSettings', 'columnSettings', 'pageBorders', 'pageBackground', 'pagePicture', 'watermarkShape', 'lineNumbering'],
     file: ['printBooklet', 'pagePictures'],
-    thisPage: ['hideOnPage', 'newPageNumber'],
+    thisPage: ['hideOnPage', 'newPageNumber', 'headerFromHere'],
     header: ['headerLink', 'headerFirst', 'sep', 'masterAll', 'masterOdd', 'masterEven', 'masterLast'],
   };
   return { commands, menus };

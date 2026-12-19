@@ -3,10 +3,12 @@
 // typing (also Korean composition), and the formula bar above mirrors it. The workbook itself
 // lives in the Rust core (crates/sheetcore): every change is an `ops` list sent to `sheet.apply`,
 // whose reply (the changed cells, or whole sheets when the structure changed) is merged here.
+import { wheelZoom } from '../uizoom.js';
 import { colName, cellName, rangeName, parseRange, norm, inRange, cellKey, formulaRefs, refsR1C1, toR1C1, fromR1C1, canInsertRef, functionAt, MAX_ROWS, MAX_COLS } from './refs.js';
 import { RichEdit } from './richedit.js';
 import { readyKey, groupedOps, pressTab, onEdge, startMove, fill, offerPaste, withdraw, formulaMatches, tableColumns, completeEntry, matchRow, promptAt, selectRange, insertCopied } from './editing.js';
 import { chartSvg } from '../office/chart.js';
+import { isChartSheet, chartPlace, chartSheetKey } from './chartsheet.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
@@ -16,7 +18,9 @@ import { drawSparkline, groupLimits } from './spark.js';
 import { paintChanges, changeTip, recording } from './changes.js';
 import { miscObjects, miscList, miscSig, miscObjectBody, paintThreadMarks, threadTip, cameraPictures } from './misc.js';
 import { ShapeLayer } from './shapelayer.js';
+import { isHidden, macroOf, pressed } from './objectmacros.js';
 import { PaneCopies } from './panes.js';
+import { turnedOver, upright } from './mirror.js';
 import { paintTableFills, paintTableLines, tableFilterHit, tableTextAt, slicerBody, slicerClick, slicerPlain } from './tables.js';
 
 const HEADER_W = 46;
@@ -165,7 +169,14 @@ export class SheetEditor {
     if (!this.sels[this.sheetIndex]) this.sels[this.sheetIndex] = { ranges: [{ r1: 0, c1: 0, r2: 0, c2: 0 }], active: { r: 0, c: 0 } };
     return this.sels[this.sheetIndex];
   }
-  cell(r, c, sheet = this.sheetIndex) { return this.cells[sheet]?.get(cellKey(r, c)) ?? null; }
+  cell(r, c, sheet = this.sheetIndex) { return this.cells[sheet]?.get(cellKey(r, c)) ?? this.lineCell(r, c, this.book.sheets[sheet]); }
+  /** A cell that is not there in a row or column with a look of its own: only that look. */
+  lineCell(r, c, sheet) {
+    if (!sheet?.rowStyles && !sheet?.colStyles) return null;
+    const of = (runs, at) => runs?.find((x) => x[0] <= at && at <= x[1])?.[2];
+    const s = of(sheet.rowStyles, r) ?? of(sheet.colStyles, c) ?? 0;
+    return s ? ((this.lineCells ??= new Map()).get(s) ?? this.lineCells.set(s, Object.freeze({ s })).get(s)) : null;
+  }
   style(cell) { return (cell && this.book.styles[cell.s ?? 0]) || this.book.styles[0] || {}; }
   mergeAt(r, c) { return (this.sheet.merges ?? []).find((m) => inRange(m, r, c)) ?? null; }
 
@@ -179,7 +190,16 @@ export class SheetEditor {
     }
     return this.bandCache;
   }
-  get headings() { return this.sheet.view?.headings !== false; }
+  /** The sheet is one chart and has no cells (chartsheet.js). */
+  get chartSheet() { return isChartSheet(this.sheet); }
+  get headings() { return !this.chartSheet && this.sheet.view?.headings !== false; }
+  /** The sheet runs from right to left: its first column is at the right (mirror.js). */
+  get rtl() { return Boolean(this.sheet.view?.rtl) && !this.chartSheet; }
+  /** How far the cells are scrolled along the columns, from the side the sheet begins at. */
+  get scrollX() { return Math.abs(this.scroller.scrollLeft); }
+  set scrollX(v) { this.scroller.scrollLeft = this.rtl ? -v : v; }
+  /** Where a box that is `w` wide and begins at x stands, from the left of the view. */
+  fromLeft(x, w = 0) { return this.rtl ? this.viewW - x - w : x; }
   get hw() { return (this.headings ? HEADER_W : 0) + this.band.w; }
   get hh() { return (this.headings ? HEADER_H : 0) + this.band.h; }
   /** Whether references are shown and typed as R1C1. */
@@ -245,7 +265,7 @@ export class SheetEditor {
 
   wire() {
     this.scroller.addEventListener('scroll', () => {
-      this.scrolls[this.sheetIndex] = { left: this.scroller.scrollLeft, top: this.scroller.scrollTop };
+      this.scrolls[this.sheetIndex] = { left: this.scrollX, top: this.scroller.scrollTop };
       this.growIfNeeded();
       this.draw();
       this.placeInput();
@@ -254,7 +274,7 @@ export class SheetEditor {
     this.scroller.addEventListener('pointerdown', (e) => this.onPointerDown(e));
     // The wheel over a chart or a shape scrolls the cells under it.
     this.objects.parentElement.addEventListener('wheel', (e) => {
-      if (e.ctrlKey || e.metaKey) { e.preventDefault(); this.setZoom(Math.round((this.zoom + (e.deltaY < 0 ? 0.1 : -0.1)) * 10) / 10); return; }
+      if (e.ctrlKey || e.metaKey) { e.preventDefault(); this.setZoom(wheelZoom(this.zoom, e.deltaY < 0 ? 1 : -1)); return; }
       const k = e.deltaMode === 1 ? 24 : e.deltaMode === 2 ? this.viewH : 1;
       this.scroller.scrollBy((e.shiftKey ? e.deltaY : e.deltaX) * k, e.shiftKey ? 0 : e.deltaY * k);
     }, { passive: false });
@@ -265,7 +285,7 @@ export class SheetEditor {
       if (SheetEditor.hooks.wheel.some((fn) => fn(this, e))) return;
       if (!(e.ctrlKey || e.metaKey)) return;
       e.preventDefault();
-      this.setZoom(Math.round((this.zoom + (e.deltaY < 0 ? 0.1 : -0.1)) * 10) / 10);
+      this.setZoom(wheelZoom(this.zoom, e.deltaY < 0 ? 1 : -1));
     }, { passive: false });
     this.input.addEventListener('keydown', (e) => this.onKey(e));
     this.input.addEventListener('input', (e) => this.onInput(e));
@@ -319,7 +339,7 @@ export class SheetEditor {
 
   renderTabs() {
     const strip = this.el.querySelector('.sheet-tab-strip');
-    strip.innerHTML = this.book.sheets.map((sheet, i) => (sheet.hidden ? '' : `<button class="sheet-tab ${i === this.sheetIndex ? 'active' : ''} ${this.group?.has(i) ? 'grouped' : ''}" data-sheet-tab="${i}" role="tab" aria-selected="${i === this.sheetIndex}" title="${escapeHtml(sheet.name)}" ${sheet.color ? `style="--tab-color:${escapeHtml(sheet.color)}"` : ''}>${escapeHtml(sheet.name)}</button>`)).join('');
+    strip.innerHTML = this.book.sheets.map((sheet, i) => (sheet.hidden ? '' : `<button class="sheet-tab ${i === this.sheetIndex ? 'active' : ''} ${this.group?.has(i) ? 'grouped' : ''} ${isChartSheet(sheet) ? 'of-chart' : ''}" data-sheet-tab="${i}" role="tab" aria-selected="${i === this.sheetIndex}" title="${escapeHtml(sheet.name)}" ${sheet.color ? `style="--tab-color:${escapeHtml(sheet.color)}"` : ''}>${escapeHtml(sheet.name)}</button>`)).join('');
     strip.querySelector('.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }
 
@@ -342,14 +362,24 @@ export class SheetEditor {
 
   updateSpacer() {
     const g = this.geo;
+    // Right to left: the scroll box counts from the right by itself, its bar moves to the left.
+    const way = this.rtl ? 'rtl' : 'ltr';
+    if (this.scroller.style.direction !== way) { const x = this.scrollX; this.scroller.style.direction = way; this.el.classList.toggle('sheet-rtl', this.rtl); this.scrollX = x; }
+    this.el.classList.toggle('sheet-of-chart', this.chartSheet);
+    if (this.chartSheet) {
+      const box = chartPlace(this, this.sheet.charts?.[0]);
+      this.spacer.style.width = `${box.w + 24}px`; this.spacer.style.height = `${box.h + 24}px`;
+      return;
+    }
     this.spacer.style.width = `${this.hw + g.width + 200}px`;
     this.spacer.style.height = `${this.hh + g.height + 200}px`;
   }
 
   /** Near the end of the grid, more rows and columns. */
   growIfNeeded() {
+    if (this.chartSheet) return;
     const g = this.geo;
-    const { scrollLeft, scrollTop } = this.scroller;
+    const { scrollTop } = this.scroller; const scrollLeft = this.scrollX;
     let grew = false;
     if (scrollTop + this.viewH > g.height - 200 && g.rows < MAX_ROWS) { g.ensure(g.rows + 200, g.cols); grew = true; }
     if (scrollLeft + this.viewW > g.width - 200 && g.cols < MAX_COLS) { g.ensure(g.rows, g.cols + 20); grew = true; }
@@ -371,7 +401,7 @@ export class SheetEditor {
    */
   axes() {
     const f = this.frozen();
-    const sl = this.scroller.scrollLeft; const st = this.scroller.scrollTop;
+    const sl = this.scrollX; const st = this.scroller.scrollTop;
     const s = this.split;
     if (s && !f.rows && !f.cols) return { fx: s.x, tx: s.sx ?? 0, mx: sl, fy: s.y, ty: s.sy ?? 0, my: st, split: true, f };
     return { fx: f.w, tx: 0, mx: sl + f.w, fy: f.h, ty: 0, my: st + f.h, split: false, f };
@@ -429,7 +459,12 @@ export class SheetEditor {
     ctx.setTransform(this.dpr, 0, 0, this.dpr, 0, 0);
     ctx.fillStyle = colors.paper;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
+    if (this.chartSheet) { ctx.fillStyle = colors.header; ctx.fillRect(0, 0, this.viewW, this.viewH); return; }
     this.paintBackground(ctx);
+    if (this.rtl) turnedOver(ctx, this.viewW, () => this.paintSheet(ctx, colors)); else this.paintSheet(ctx, colors);
+  }
+
+  paintSheet(ctx, colors) {
     const f = this.frozen();
     const g = this.geo;
     const a = this.axes();
@@ -483,7 +518,7 @@ export class SheetEditor {
     const z = this.zoom;
     const pattern = ctx.createPattern(img, 'repeat');
     const a = this.axes();
-    pattern.setTransform(new DOMMatrix([z, 0, 0, z, this.hw + a.fx - a.mx, this.hh + a.fy - a.my]));
+    pattern.setTransform(new DOMMatrix([z, 0, 0, z, this.fromLeft(this.hw + a.fx - a.mx), this.hh + a.fy - a.my]));
     ctx.fillStyle = pattern;
     ctx.fillRect(0, 0, this.viewW, this.viewH);
   }
@@ -607,7 +642,7 @@ export class SheetEditor {
         if (w < 6 || h < 6) return;
         const values = sheet.sparkValues?.[gi]?.[ii] ?? [];
         const p = at(g.x(item.c), g.y(item.r));
-        drawSparkline(ctx, group, values, p.x + 3, p.y + 3, w - 6, h - 6, limits);
+        upright(ctx, p.x, w, () => drawSparkline(ctx, group, values, p.x + 3, p.y + 3, w - 6, h - 6, limits));
       });
     });
   }
@@ -619,11 +654,12 @@ export class SheetEditor {
     for (const fn of SheetEditor.hooks.pad) pad += fn(this, r, c, h);
     const g = this.geo;
     const free = (cc) => cc >= 0 && cc < MAX_COLS && !this.cell(r, cc)?.d && !this.mergeAt(r, cc);
-    paintCellText(ctx, this.book, cell, r, c, x, y, w, h, {
-      zoom: this.zoom, sheet: this.sheet, style: this.style(cell), formula, pad, hideZeros: this.sheet.view?.zeros === false,
-      next: (dir, need) => { let got = 0; for (let cc = c + dir; got < need && free(cc) && Math.abs(cc - c) < 80; cc += dir) got += g.w(cc); return got; },
+    const { rtl } = this;
+    upright(ctx, x, w, () => paintCellText(ctx, this.book, cell, r, c, x, y, w, h, {
+      zoom: this.zoom, sheet: this.sheet, style: this.style(cell), formula, pad, rtl, hideZeros: this.sheet.view?.zeros === false,
+      next: (side, need) => { const dir = rtl ? -side : side; let got = 0; for (let cc = c + dir; got < need && free(cc) && Math.abs(cc - c) < 80; cc += dir) got += g.w(cc); return got; },
       across: () => { let got = w; for (let cc = c + 1; free(cc) && this.style(this.cell(r, cc)).hAlign === 'centerAcross'; cc += 1) got += g.w(cc); return got; },
-    });
+    }));
   }
 
   /** A block's box in viewport pixels. */
@@ -747,7 +783,7 @@ export class SheetEditor {
     this.tip.innerHTML = `${rule.promptTitle ? `<b>${escapeHtml(rule.promptTitle)}</b>` : ''}<span>${escapeHtml(rule.prompt ?? '')}</span>`;
     this.tip.classList.add('note');
     this.tip.hidden = false;
-    this.tip.style.left = `${box.x + 12}px`;
+    this.tip.style.left = `${this.fromLeft(box.x + 12, this.tip.offsetWidth)}px`;
     this.tip.style.top = `${box.y + box.h + 6}px`;
   }
 
@@ -940,13 +976,14 @@ export class SheetEditor {
   placeObjects() {
     const host = this.objects;
     const sheet = this.sheet;
-    const items = [...(sheet.charts ?? []).map((c) => ({ kind: 'chart', obj: c })), ...(sheet.slicers ?? []).map((s) => ({ kind: 'slicer', obj: s })), ...miscObjects(sheet)];
+    const items = [...(sheet.charts ?? []).map((c) => ({ kind: 'chart', obj: c })), ...(sheet.slicers ?? []).map((s) => ({ kind: 'slicer', obj: s })), ...miscObjects(sheet)].filter((it) => !isHidden(it.obj));
     const ids = new Set(items.map((it) => `${it.kind}:${it.obj.id}`));
     for (const el of [...host.children]) if (!ids.has(el.dataset.obj) && el !== this.shapes?.el) el.remove();
     for (const { kind, obj } of items) {
       const key = `${kind}:${obj.id}`;
       let el = host.querySelector(`[data-obj="${CSS.escape(key)}"]`);
-      const z = this.zoom;
+      const fit = this.chartSheet && kind === 'chart' ? chartPlace(this, obj) : null;
+      const z = fit?.scale ?? this.zoom;
       const sig = JSON.stringify([obj, z]) + (kind === 'control' || kind === 'camera' ? miscSig(this, kind, obj) : '');
       if (!el) {
         el = document.createElement('div');
@@ -958,10 +995,9 @@ export class SheetEditor {
         el.addEventListener('contextmenu', (e) => { e.preventDefault(); e.stopPropagation(); this.selectObject({ kind, id: obj.id }); this.ctx.sheetObjectMenu(this, e); });
         host.append(el);
       }
-      el.style.left = `${obj.x * z}px`;
-      el.style.top = `${obj.y * z}px`;
-      el.style.width = `${obj.w * z}px`;
-      el.style.height = `${obj.h * z}px`;
+      if (fit) Object.assign(el.style, { left: `${fit.left}px`, top: `${fit.top}px`, width: `${fit.w}px`, height: `${fit.h}px` });
+      else this.placeObject(el, obj);
+      el.classList.toggle('has-macro', kind === 'chart' && Boolean(macroOf(obj)));
       el.classList.toggle('selected', this.selectedObject?.kind === kind && this.selectedObject?.id === obj.id);
       if (el.dataset.sig !== sig) {
         el.dataset.sig = sig;
@@ -973,6 +1009,15 @@ export class SheetEditor {
     }
     this.shapes?.sync();
     (this.paneCopies ??= new PaneCopies(this)).place();
+  }
+
+  /** An object's box in the layer; right to left, the layer's zero is at its right edge and the places are below it. */
+  placeObject(el, box) {
+    const z = this.zoom;
+    el.style.left = `${(this.rtl ? -box.x - box.w : box.x) * z}px`;
+    el.style.top = `${box.y * z}px`;
+    el.style.width = `${box.w * z}px`;
+    el.style.height = `${box.h * z}px`;
   }
 
   /** Whether the keyboard and the format commands are the selected shapes'. */
@@ -989,21 +1034,24 @@ export class SheetEditor {
   onObjectDown(event, kind, id) {
     if (event.button !== 0) return;
     if (kind === 'slicer') { const sl = (this.sheet.slicers ?? []).find((o) => o.id === id); if (sl && slicerClick(this, sl, event)) return; }
+    if (['chart', 'control'].includes(kind) && this.selectedObject?.id !== id) { const c = (this.sheet[`${kind}s`] ?? []).find((o) => o.id === id); if (c && !(kind === 'control' && !['label', 'group'].includes(c.kind)) && pressed(this, event, c)) { event.stopPropagation(); return; } }
     event.preventDefault();
     event.stopPropagation();
     this.commitEdit(0, 0, { stay: true });
     this.selectObject({ kind, id });
+    if (this.chartSheet) { this.focus(); return; }
     const list = miscList(this.sheet, kind) ?? (kind === 'chart' ? this.sheet.charts : this.sheet.slicers);
     const obj = list.find((o) => o.id === id);
     if (!obj) return;
-    const handle = event.target.dataset.handle ?? null;
+    const pulled = event.target.dataset.handle ?? null;
+    const handle = pulled && this.rtl ? pulled.replace(/[ew]/, (x) => (x === 'e' ? 'w' : 'e')) : pulled;
     const startObj = { x: obj.x, y: obj.y, w: obj.w, h: obj.h };
     const px = event.clientX; const py = event.clientY;
     const el = event.currentTarget;
     const z = this.zoom;
     let moved = false;
     const move = (e) => {
-      const dx = (e.clientX - px) / z; const dy = (e.clientY - py) / z;
+      const dx = ((e.clientX - px) / z) * (this.rtl ? -1 : 1); const dy = (e.clientY - py) / z;
       if (Math.abs(dx) + Math.abs(dy) > 2) moved = true;
       const box = { ...startObj };
       if (!handle) { box.x = Math.max(0, startObj.x + dx); box.y = Math.max(0, startObj.y + dy); } else {
@@ -1012,7 +1060,7 @@ export class SheetEditor {
         if (handle.includes('w')) { box.w = Math.max(30, startObj.w - dx); box.x = startObj.x + startObj.w - box.w; }
         if (handle.includes('n')) { box.h = Math.max(30, startObj.h - dy); box.y = startObj.y + startObj.h - box.h; }
       }
-      el.style.left = `${box.x * z}px`; el.style.top = `${box.y * z}px`; el.style.width = `${box.w * z}px`; el.style.height = `${box.h * z}px`;
+      this.placeObject(el, box);
       el._box = box;
     };
     const up = () => {
@@ -1047,18 +1095,21 @@ export class SheetEditor {
     const st = this.style(cell);
     if (this.mode === 'ready') {
       // Invisible, but at the cell: the IME's candidate window opens there.
-      s.left = `${box.x}px`; s.top = `${box.y}px`; s.width = '2px'; s.height = `${box.h}px`;
+      s.left = `${this.fromLeft(box.x, 2)}px`; s.top = `${box.y}px`; s.width = '2px'; s.height = `${box.h}px`;
       this.input.classList.remove('editing');
       return;
     }
     const size = (st.size ?? 11) * ptToPx * this.zoom;
     s.font = `${st.italic ? 'italic ' : ''}${st.bold ? '700 ' : ''}${size}px "${st.font || 'Malgun Gothic'}", "Segoe UI", sans-serif`;
-    s.left = `${Math.max(this.hw, box.x)}px`;
+    const most = Math.max(box.w, this.viewW - box.x - 4);
+    const wide = Math.min(most, Math.max(box.w, this.measure(this.input.value, s.font) + 16));
+    s.left = `${this.fromLeft(Math.max(this.hw, box.x), wide)}px`;
     s.top = `${Math.max(this.hh, box.y)}px`;
     s.minWidth = `${box.w}px`;
-    s.width = `${Math.max(box.w, this.measure(this.input.value, s.font) + 16)}px`;
-    s.maxWidth = `${Math.max(box.w, this.viewW - box.x - 4)}px`;
-    s.height = 'auto';
+    s.width = `${wide}px`;
+    s.maxWidth = `${most}px`;
+    // From nothing: 'auto' would be two lines high at least.
+    s.height = '0';
     s.height = `${Math.max(box.h, this.input.scrollHeight)}px`;
     s.textAlign = st.hAlign === 'center' ? 'center' : st.hAlign === 'right' ? 'right' : 'left';
     this.input.classList.add('editing');
@@ -1072,6 +1123,7 @@ export class SheetEditor {
   }
 
   beginEdit(mode, value, { focusBar = false } = {}) {
+    if (this.chartSheet || this.picker) return false;
     const { r, c } = this.sel.active;
     const cell = this.cell(r, c);
     value ??= this.cellInput(r, c);
@@ -1214,7 +1266,7 @@ export class SheetEditor {
 
   placePopup(el) {
     const box = this.cellRect(this.editing?.r ?? this.sel.active.r, this.editing?.c ?? this.sel.active.c);
-    el.style.left = `${Math.max(this.hw, box.x)}px`;
+    el.style.left = `${this.fromLeft(Math.max(this.hw, box.x), el.offsetWidth)}px`;
     el.style.top = `${Math.max(this.hh, box.y) + Math.max(box.h, this.input.offsetHeight) + 2}px`;
   }
 
@@ -1247,7 +1299,9 @@ export class SheetEditor {
   // ───────────────────────── keys
 
   onKey(event, fromBar = false) {
-    const key = event.key;
+    if (this.chartSheet && this.mode === 'ready' && chartSheetKey(this, event)) return;
+    // Right to left: the arrows go where they point.
+    const key = this.rtl && (this.mode === 'ready' || (this.mode === 'enter' && !fromBar)) ? { ArrowLeft: 'ArrowRight', ArrowRight: 'ArrowLeft' }[event.key] ?? event.key : event.key;
     const ctrl = event.ctrlKey || event.metaKey;
     if (event.isComposing || key === 'Process') return;
     // Completion list.
@@ -1558,12 +1612,12 @@ export class SheetEditor {
     const f = ax.split ? { rows: 0, cols: 0, w: 0, h: 0 } : this.frozen();
     const x = g.x(c); const y = g.y(r);
     const w = g.w(c); const h = g.h(r);
-    if (ax.split) { const v = this.viewW - this.hw - ax.fx - 18; const vh = this.viewH - this.hh - ax.fy - 18; if (x < this.scroller.scrollLeft) this.scroller.scrollLeft = x; else if (x + w > this.scroller.scrollLeft + v) this.scroller.scrollLeft = x + w - v; if (y < this.scroller.scrollTop) this.scroller.scrollTop = y; else if (y + h > this.scroller.scrollTop + vh) { g.ensure(r + 60, g.cols); this.updateSpacer(); this.scroller.scrollTop = y + h - vh; } return; }
+    if (ax.split) { const v = this.viewW - this.hw - ax.fx - 18; const vh = this.viewH - this.hh - ax.fy - 18; if (x < this.scrollX) this.scrollX = x; else if (x + w > this.scrollX + v) this.scrollX = x + w - v; if (y < this.scroller.scrollTop) this.scroller.scrollTop = y; else if (y + h > this.scroller.scrollTop + vh) { g.ensure(r + 60, g.cols); this.updateSpacer(); this.scroller.scrollTop = y + h - vh; } return; }
     const viewW = this.viewW - this.hw - f.w - 18;
     const viewH = this.viewH - this.hh - f.h - 18;
     if (c >= f.cols) {
-      if (x - f.w < this.scroller.scrollLeft) this.scroller.scrollLeft = x - f.w;
-      else if (x + w - f.w > this.scroller.scrollLeft + viewW) this.scroller.scrollLeft = x + w - f.w - viewW;
+      if (x - f.w < this.scrollX) this.scrollX = x - f.w;
+      else if (x + w - f.w > this.scrollX + viewW) this.scrollX = x + w - f.w - viewW;
     }
     if (r >= f.rows) {
       if (y - f.h < this.scroller.scrollTop) this.scroller.scrollTop = y - f.h;
@@ -1574,6 +1628,7 @@ export class SheetEditor {
   // ───────────────────────── the mouse
 
   onPointerDown(event) {
+    if (this.chartSheet) { if (event.button === 0) this.selectObject(null); return; }
     if (event.button === 2) {
       const p = this.viewPoint(event);
       // The fill handle with the right button: how to fill is asked at the end.
@@ -1590,6 +1645,8 @@ export class SheetEditor {
     if (p.x > this.scroller.clientWidth || p.y > this.scroller.clientHeight) return;
     this.shapes?.drop();
     event.preventDefault();
+    // A window asks for cells (cellpick.js): the pointer is its.
+    if (this.picker) { this.picker.down(event, p); return; }
     if (SheetEditor.hooks.down.some((fn) => fn(this, event, p))) return;
     if (this.outlineClick(p)) return;
     if ((p.x < this.band.w && p.y >= this.hh) || (p.y < this.band.h && p.x >= this.hw) || (p.x < this.hw && p.y < this.hh && (p.x < this.band.w || p.y < this.band.h))) return;
@@ -1609,13 +1666,13 @@ export class SheetEditor {
     if (filter?.range && !h.header && h.r === filter.range.r1 && h.c >= filter.range.c1 && h.c <= filter.range.c2) {
       const box = this.cellRect(h.r, h.c);
       const s = Math.min(16, box.h - 4);
-      if (p.x >= box.x + box.w - s - 2) { this.ctx.filterMenu(this, h.c, { left: this.body.getBoundingClientRect().left + box.x + box.w - s, top: this.body.getBoundingClientRect().top + box.y + box.h }); return; }
+      if (p.x >= box.x + box.w - s - 2) { this.ctx.filterMenu(this, h.c, this.below(box, box.x + box.w - s)); return; }
     }
     const tableName = tableFilterHit(this, h, p);
     if (tableName) {
       const box = this.cellRect(h.r, h.c);
       const s = Math.min(16, box.h - 4);
-      this.ctx.filterMenu(this, h.c, { left: this.body.getBoundingClientRect().left + box.x + box.w - s, top: this.body.getBoundingClientRect().top + box.y + box.h }, tableName);
+      this.ctx.filterMenu(this, h.c, this.below(box, box.x + box.w - s), tableName);
       return;
     }
     // Pointing at cells while a formula is edited.
@@ -1657,7 +1714,7 @@ export class SheetEditor {
       if (event.shiftKey && sel.anchor) { sel.ranges[sel.ranges.length - 1] = { c1: 0, c2: MAX_COLS - 1, ...ordered(sel.anchor.r, h.r, 'r') }; } else {
         const range = { r1: h.r, c1: 0, r2: h.r, c2: MAX_COLS - 1 };
         sel.ranges = add ? [...sel.ranges, range] : [range];
-        sel.active = { r: h.r, c: Math.max(0, g.colAt(this.scroller.scrollLeft + this.frozen().w)) };
+        sel.active = { r: h.r, c: Math.max(0, g.colAt(this.scrollX + this.frozen().w)) };
         sel.anchor = { r: h.r, c: 0 };
       }
     } else if (event.shiftKey || this.extending === 'extend') {
@@ -1680,7 +1737,7 @@ export class SheetEditor {
       const q = this.viewPoint(e);
       // Dragging past the edge scrolls.
       if (q.y > this.viewH - 10) this.scroller.scrollTop += 20; else if (q.y < this.hh && header !== 'col') this.scroller.scrollTop -= 20;
-      if (q.x > this.viewW - 10) this.scroller.scrollLeft += 20; else if (q.x < this.hw && header !== 'row') this.scroller.scrollLeft -= 20;
+      if (q.x > this.viewW - 10) this.scrollX += 20; else if (q.x < this.hw && header !== 'row') this.scrollX -= 20;
       const hh = this.hit(Math.max(this.hw + 1, q.x), Math.max(this.hh + 1, q.y));
       if (hh.r === lastHit.r && hh.c === lastHit.c) return;
       lastHit = hh;
@@ -1706,7 +1763,13 @@ export class SheetEditor {
 
   viewPoint(event) {
     const rect = this.body.getBoundingClientRect();
-    return { x: event.clientX - rect.left, y: event.clientY - rect.top };
+    return { x: this.fromLeft(event.clientX - rect.left), y: event.clientY - rect.top };
+  }
+
+  /** The place under a box of the view, for a menu. */
+  below(box, x = box.x) {
+    const rect = this.body.getBoundingClientRect();
+    return { left: rect.left + this.fromLeft(x), top: rect.top + box.y + box.h, bottom: rect.top + box.y + box.h };
   }
 
   headerBorder(p) {
@@ -1764,7 +1827,7 @@ export class SheetEditor {
         this.tip.innerHTML = (note ? `<b>${escapeHtml(note.author ?? '')}</b><span>${escapeHtml(note.text ?? '')}</span>` : '') + (link ? `<b>${escapeHtml(link)}</b><span>${escapeHtml(t('sheet.linkOpenTip'))}</span>` : '') + thread;
         this.tip.classList.add('note');
         this.tip.hidden = false;
-        this.tip.style.left = `${box.x + box.w + 4}px`;
+        this.tip.style.left = `${this.fromLeft(box.x + box.w + 4, this.tip.offsetWidth)}px`;
         this.tip.style.top = `${box.y}px`;
       }
     } else if (this.noteShown) { this.noteShown = null; this.tip.hidden = true; this.tip.classList.remove('note'); this.showPrompt(); }
@@ -1780,10 +1843,10 @@ export class SheetEditor {
     let size = base;
     const place = () => {
       const edge = border.edge + (size - base);
-      if (border.kind === 'col') { guide.style.left = `${edge}px`; } else { guide.style.top = `${edge}px`; }
+      if (border.kind === 'col') { guide.style.left = `${this.fromLeft(edge)}px`; } else { guide.style.top = `${edge}px`; }
     };
     place();
-    const move = (e) => { size = Math.max(0, base + ((border.kind === 'col' ? e.clientX : e.clientY) - start)); place(); };
+    const move = (e) => { size = Math.max(0, base + ((border.kind === 'col' ? e.clientX : e.clientY) - start) * (border.kind === 'col' && this.rtl ? -1 : 1)); place(); };
     const up = () => {
       removeEventListener('pointermove', move);
       removeEventListener('pointerup', up);
@@ -1809,7 +1872,7 @@ export class SheetEditor {
       last = e;
       const q = this.viewPoint(e);
       if (q.y > this.viewH - 10) this.scroller.scrollTop += 20;
-      if (q.x > this.viewW - 10) this.scroller.scrollLeft += 20;
+      if (q.x > this.viewW - 10) this.scrollX += 20;
       const h = this.hit(Math.max(this.hw + 1, q.x), Math.max(this.hh + 1, q.y));
       // Down / up or right / left: whichever the pointer went further.
       const down = h.r > from.r2 ? h.r - from.r2 : h.r < from.r1 ? h.r - from.r1 : 0;
@@ -1858,6 +1921,7 @@ export class SheetEditor {
   onContextMenu(event) {
     event.preventDefault();
     if (this.noMenu) { this.noMenu = false; return; }
+    if (this.chartSheet) { const c = this.sheet.charts?.[0]; if (c) { this.selectObject({ kind: 'chart', id: c.id }); this.ctx.sheetObjectMenu(this, event); } return; }
     this.ctx.cellMenu(this, event);
   }
 
@@ -1888,6 +1952,15 @@ export class SheetEditor {
       else this.ctx.showError(error);
       return false;
     }
+  }
+
+  /** The workbook's file (`path`, or only its name; neither before the first save): CELL("filename") tells it. */
+  async fileIs(path, name) {
+    const key = path || name || '';
+    if (key === (this.filePath ?? '')) return;
+    this.filePath = key;
+    const delta = await this.ctx.core('sheet.file', { id: this.id, path: key }).catch(() => null);
+    if (delta) this.merge(delta);
   }
 
   async undo() {
@@ -1972,7 +2045,7 @@ export class SheetEditor {
     if (delta.active !== undefined && delta.active !== null && delta.active !== this.sheetIndex) this.sheetIndex = Math.min(delta.active, this.book.sheets.length - 1);
     if (this.sheetIndex >= this.book.sheets.length) this.sheetIndex = this.book.sheets.length - 1;
     for (const key of ['canUndo', 'canRedo', 'undoLabel', 'redoLabel']) if (key in delta) this.undoState[key] = delta[key];
-    if (structure) { this.renderTabs(); this.updateSpacer(); }
+    if (structure || delta.sheets) { this.renderTabs(); this.updateSpacer(); }
     this.syncBar();
     this.draw();
     this.placeInput();
@@ -1989,14 +2062,14 @@ export class SheetEditor {
     // While a formula is typed, another sheet may be shown to point at its cells.
     const pointing = this.mode !== 'ready' && this.input.value.startsWith('=');
     if (this.mode !== 'ready' && !pointing) this.commitEdit(0, 0, { stay: true });
-    this.scrolls[this.sheetIndex] = { left: this.scroller.scrollLeft, top: this.scroller.scrollTop };
+    this.scrolls[this.sheetIndex] = { left: this.scrollX, top: this.scroller.scrollTop };
     this.sheetIndex = index;
     this.selectedObject = null;
     if (!pointing) this.ctx.core('sheet.apply', { id: this.id, label: 'activeSheet', ops: [{ op: 'activeSheet', sheet: index }] }).catch(() => {});
     this.renderTabs();
     this.updateSpacer();
     const back = this.scrolls[index] ?? { left: 0, top: 0 };
-    this.scroller.scrollLeft = back.left;
+    this.scrollX = back.left;
     this.scroller.scrollTop = back.top;
     this.syncBar();
     this.draw();
@@ -2033,6 +2106,8 @@ export class SheetEditor {
     const obj = this.selectedObject;
     if (!obj) return;
     if (this.onShapes) { this.shapes.deleteSelected(); return; }
+    // A chart sheet is its chart: both go.
+    if (this.chartSheet) { this.ctx.run('sh.deleteSheet'); return; }
     this.selectedObject = null;
     this.apply(obj.kind === 'chart' ? 'deleteChart' : obj.kind === 'slicer' ? 'slicerDelete' : 'deletePicture', [{ op: obj.kind, sheet: this.sheetIndex, id: obj.id, [obj.kind]: null }]);
   }
@@ -2131,7 +2206,7 @@ export class SheetEditor {
   selectRange(range) { selectRange(this, range); }
 
   setZoom(zoom) {
-    this.zoom = Math.max(0.25, Math.min(4, zoom));
+    this.zoom = Math.max(0.12, Math.min(5, zoom));
     this.geos = [];
     this.updateSpacer();
     this.draw();
@@ -2192,6 +2267,8 @@ export class SheetEditor {
     this.resizeObserver?.disconnect();
     this.shapes?.destroy();
     this.paneCopies?.destroy();
+    this.onClose?.();
+    this.rich.destroy();
     clearTimeout(this.antsTimer);
     const views = VIEWS.get(this.id);
     views?.delete(this);

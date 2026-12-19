@@ -1,7 +1,7 @@
 //! Extended charts: what the core computes for the newer chart kinds and options, and pivot charts.
 //!
 //! A chart keeps its options as extra JSON keys (they round-trip through the workbook JSON as they are):
-//! `seriesOptions`, `dataLabels`, `axes`, `binning`, `box`, `totals`, `fill`, `plotFill`, `levels` and `pivot`.
+//! `seriesOptions`, `dataLabels`, `axes`, `binning`, `box`, `totals`, `view3d`, `fill`, `plotFill`, `levels` and `pivot`.
 //! The page draws them (src/office/chartx.js); this module adds what it needs from the cells under the
 //! `computed` key of the chart JSON — the category levels of treemaps and sunbursts and the values of custom
 //! error bars — and keeps a pivot chart's data range on its pivot table.
@@ -20,10 +20,53 @@ use std::sync::Arc;
 pub const EXTRA_KINDS: &[&str] = &[
     "columnPercent", "barPercent", "lineStacked", "linePercent", "areaPercent", "combo", "stockHLC", "stockOHLC", "histogram", "pareto",
     "boxWhisker", "waterfall", "funnel", "treemap", "sunburst", "bubble", "radarFilled", "heatmap", "pieExploded",
+    "surface", "surfaceWire", "contour", "contourWire",
 ];
 
 /// The kinds a spreadsheet program keeps in the newer chart part (not the classic chart part).
 pub const CHARTEX_KINDS: &[&str] = &["histogram", "pareto", "boxWhisker", "waterfall", "funnel", "treemap", "sunburst"];
+
+/// How a surface chart is seen.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(crate) struct SurfaceView {
+    /// From straight above: bands or lines of equal height.
+    pub above: bool,
+    /// Lines only.
+    pub wire: bool,
+    pub rot_x: i32,
+    pub rot_y: i32,
+}
+
+/// The tilt and the turn a surface has until it is turned (src/office/surface.js has the same).
+const SURFACE_VIEW: (i32, i32) = (20, 30);
+
+/// The view of a surface chart; `None` for every other kind.
+pub(crate) fn surface_view(chart: &Chart) -> Option<SurfaceView> {
+    let (above, wire) = match chart.kind.as_str() {
+        "surface" => (false, false),
+        "surfaceWire" => (false, true),
+        "contour" | "heatmap" => (true, false),
+        "contourWire" => (true, true),
+        _ => return None,
+    };
+    if above {
+        return Some(SurfaceView { above, wire, rot_x: 90, rot_y: 0 });
+    }
+    let turn = |k: &str, d: i32| chart.extra.get("view3d").and_then(|v| v.get(k)).and_then(Json::as_f64).map_or(d, |v| v.round() as i32);
+    Some(SurfaceView { above, wire, rot_x: turn("rotX", SURFACE_VIEW.0).clamp(0, 90), rot_y: turn("rotY", SURFACE_VIEW.1).rem_euclid(360) })
+}
+
+/// The kind and the `view3d` of a surface a file describes.
+pub(crate) fn surface_kind(above: bool, wire: bool, rot_x: i32, rot_y: i32) -> (&'static str, Option<Json>) {
+    let kind = match (above || rot_x >= 90, wire) {
+        (false, false) => "surface",
+        (false, true) => "surfaceWire",
+        (true, false) => "contour",
+        (true, true) => "contourWire",
+    };
+    let turned = !kind.starts_with("contour") && (rot_x, rot_y) != SURFACE_VIEW;
+    (kind, turned.then(|| json!({ "rotX": rot_x, "rotY": rot_y })))
+}
 
 pub fn is_chartex(kind: &str) -> bool {
     CHARTEX_KINDS.contains(&kind)

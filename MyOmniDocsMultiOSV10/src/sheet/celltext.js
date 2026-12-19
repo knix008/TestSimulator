@@ -2,6 +2,7 @@
 // parts of their own look, turned, stacked, shrunk, justified or repeated. The editor (sheeteditor.js), the
 // linked pictures (misc.js) and the previews of dialogs use it.
 import { tableTextAt } from './tables.js';
+import { readsRtl } from './mirror.js';
 
 const PT = 4 / 3;
 const DEFAULT_FONT = 'Malgun Gothic';
@@ -345,7 +346,7 @@ function fitted(ctx, v, room) {
 
 /**
  * The text of a cell in its box. `o`: { zoom, sheet, style, formula, pad, next(c): the width a text may run into on that
- * side or 0, across: the width of "centre across selection", repaint }.
+ * side or 0, rtl: the sheet runs from right to left, across: the width of "centre across selection", repaint }.
  */
 export function paintCellText(ctx, book, cell, r, c, x, y, w, h, o) {
   const shown = o.formula ?? cell.d ?? (cell.v !== undefined && cell.v !== null ? String(typeof cell.v === 'object' ? cell.v.e : cell.v) : '');
@@ -365,8 +366,9 @@ export function paintCellText(ctx, book, cell, r, c, x, y, w, h, o) {
   const ruled = look.ruled?.color;
   const color = (part) => ruled ?? (part.color !== undefined && part.color !== base.color ? part.color : cell.dColor ?? cell.color ?? part.color ?? tl?.color ?? (cell.k === 'e' ? '#c00000' : cell.link ? '#0563c1' : '#1f1f1f'));
   let align = base.hAlign;
-  const rtl = base.readOrder === 'rtl';
-  if (!align || align === 'general') align = number ? 'right' : cell.k === 'b' || cell.k === 'e' ? 'center' : rtl ? 'right' : 'left';
+  // On a sheet that runs from right to left numbers stand at the left, and a text where its own script begins.
+  const rtl = base.readOrder ? base.readOrder === 'rtl' : Boolean(o.rtl) && !number && readsRtl(shown);
+  if (!align || align === 'general') align = number ? (o.rtl ? 'left' : 'right') : cell.k === 'b' || cell.k === 'e' ? 'center' : rtl ? 'right' : 'left';
   const indent = (base.indent ?? 0) * 9 * o.zoom;
   const padL = pad + (align === 'left' || align === 'distributed' || align === 'justify' ? indent : 0);
   const padR = 3 * o.zoom + (align === 'right' || align === 'distributed' ? indent : 0);

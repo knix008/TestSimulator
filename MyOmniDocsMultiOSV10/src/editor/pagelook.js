@@ -50,6 +50,53 @@ export function setPart(view, s, name, html) {
   breaks[s].dataset.section = JSON.stringify(setup);
 }
 
+// Headers and footers that begin within a section (the core's hwpbands.rs): a mark in the text,
+// `part:<header|footer>:<both|even|odd>:<html>`. It stands on the pages from its paragraph's on, until another takes its place.
+
+export const PART_MARKS = '.field[data-field^="part:"]';
+/** What such a mark says: { kind, pages, html }, or null. */
+export function markParts(field) {
+  const m = /^part:(header|footer):(both|even|odd):([\s\S]*)$/.exec(field?.dataset.field ?? '');
+  return m && { kind: m[1], pages: m[2], html: m[3] };
+}
+/** The mark an owner "m3" names (a mark is named by its place among the text's marks). */
+const markField = (view, owner) => view.body.querySelectorAll(PART_MARKS)[Number(owner.slice(1))];
+export const isMarkOwner = (owner) => /^m\d+$/.test(owner);
+export const markHtml = (view, owner) => markParts(markField(view, owner))?.html ?? '';
+export function setMark(view, owner, html) {
+  const field = markField(view, owner);
+  const now = markParts(field);
+  if (now) field.dataset.field = `part:${now.kind}:${now.pages}:${html ?? ''}`;
+}
+
+/** Which marks hold on each page, with the section they stand in: info[i].marks = { header: { both, even, odd }, footer }. */
+function marksOfPages(view, out, pageAt) {
+  const fields = [...view.body.querySelectorAll(PART_MARKS)];
+  if (!fields.length) return;
+  const found = fields.map((field, n) => ({ ...markParts(field), owner: `m${n}`, block: field.closest('p, h1, h2, h3, h4, h5, h6, li') ?? field.parentElement, page: 0 })).filter((m) => m.kind);
+  for (const m of found) { m.page = pageAt(m.block); m.section = view.sectionOf(m.block); }
+  let now = { header: {}, footer: {} };
+  out.forEach((info, i) => {
+    for (const m of found.filter((x) => x.page === i)) {
+      const of = { ...now[m.kind] };
+      // One for all pages takes the place of those for odd and even pages before it (not of its own paragraph's).
+      if (m.pages === 'both') for (const k of ['even', 'odd']) if (of[k]?.block !== m.block) delete of[k];
+      of[m.pages] = m;
+      now = { ...now, [m.kind]: of };
+    }
+    info.marks = now;
+  });
+}
+
+/** Where page `info` gets its header or footer `name` (partName) from: { owner: the section or the mark, html }. */
+export function partOn(view, info, name, setups = view.sectionSetups()) {
+  const base = partOf(view, info.section, name, setups);
+  const kind = /footer/i.test(name) ? 'footer' : 'header';
+  const of = name.startsWith('first') ? null : info.marks?.[kind];
+  const mark = of && (of[info.number % 2 ? 'odd' : 'even'] ?? of.both);
+  return mark && mark.section >= base.owner ? { owner: mark.owner, html: mark.html } : base;
+}
+
 // ───────────────────────── master pages
 
 /** The master pages section `s` shows: { owner: the section they belong to, master: { all, odd, even, last } }. */
@@ -86,9 +133,10 @@ export function pageInfo(view) {
   });
   if (!out.length) return out;
   const top = view.stack.getBoundingClientRect().top;
+  const pageAt = (el) => view.pageAtY((el.getBoundingClientRect().top - top) / (view.zoom || 1) + 1);
+  marksOfPages(view, out, pageAt);
   for (const field of view.body.querySelectorAll('.field[data-field^="hide:"]')) {
-    const box = field.getClientRects().length ? field : field.closest('p, h1, h2, h3, h4, h5, h6, li, td') ?? field;
-    const page = out[view.pageAtY((box.getBoundingClientRect().top - top) / (view.zoom || 1) + 1)];
+    const page = out[pageAt(field.getClientRects().length ? field : field.closest('p, h1, h2, h3, h4, h5, h6, li, td') ?? field)];
     for (const what of field.dataset.field.slice(5).split(',')) page?.hide.add(what.trim());
   }
   return out;
@@ -131,7 +179,8 @@ export function paperHtml(view, info, p) {
   const setup = view.sectionSetups()[info.section] ?? {};
   const out = [];
   const hides = (what) => info.blank || info.hide.has(what);
-  if (!info.hide.has('background')) {
+  if (!info.hide.has('background') && (x.backgroundPages !== 'first' || info.first)) {
+    if (!x.pageColor2 && look.pageColor && x.backgroundPages === 'first') out.push(`<div class="sheet-shade" style="background:linear-gradient(${escapeHtml(look.pageColor)},${escapeHtml(look.pageColor)})"></div>`);
     if (x.pageColor2) out.push(`<div class="sheet-shade" style="background:linear-gradient(180deg,${escapeHtml(look.pageColor || '#ffffff')},${escapeHtml(x.pageColor2)})"></div>`);
     if (x.picture) out.push(`<div class="sheet-picture" style="background:url(&quot;${escapeHtml(x.picture)}&quot;) ${FITS[x.pictureFit ?? ''] ?? FITS['']};opacity:${(x.pictureStrength || 100) / 100}"></div>`);
   }

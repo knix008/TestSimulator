@@ -225,7 +225,11 @@ pub fn table(mapper: &Mapper, raw: RawTable, host: &Host, pictures: &HashMap<Str
         .collect();
     // (The lines of the table itself: the outer edge of its cells repeats them, unless the cells have a space between them.)
     if raw.spacing > 0 && mapper.has_borders(raw.fill) {
-        x.zones.insert(0, Zone { at: [0, 0, u16::MAX, u16::MAX], borders: mapper.sides(raw.fill), color: mapper.fill_color(raw.fill), x: look(raw.fill) });
+        x.zones.insert(0, Zone { at: [0, 0, u16::MAX, u16::MAX], borders: mapper.sides(raw.fill), color: mapper.cell_color(raw.fill), x: look(raw.fill) });
+    }
+    // (Its own fill lies under those of its cells, white too.)
+    else if !mapper.cell_color(raw.fill).is_empty() || !look(raw.fill).fill_images().is_empty() {
+        x.zones.insert(0, Zone { at: [0, 0, u16::MAX, u16::MAX], borders: Vec::new(), color: mapper.cell_color(raw.fill), x: look(raw.fill) });
     }
     x.zones.iter_mut().for_each(|z| dots(&mut z.x, &mut z.color));
     if let Some(c) = raw.caption {

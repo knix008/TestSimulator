@@ -8,7 +8,8 @@ pub mod cloud;
 pub mod collab_host;
 pub mod files;
 pub mod fonts;
-pub mod i18n;
+pub mod handover;
+mod i18n;
 mod macrofiles;
 mod pdfhost;
 mod pkifetch;
@@ -355,6 +356,12 @@ fn set_min_size(window: WebviewWindow, width: f64, height: f64) -> Result<bool, 
     Ok(true)
 }
 
+/// The size of the interface (src/uizoom.js): the page zoom of this window.
+#[tauri::command]
+fn set_window_zoom(window: WebviewWindow, zoom: f64) -> Result<(), String> {
+    window.set_zoom(zoom.clamp(0.5, 3.0)).map_err(|error| error.to_string())
+}
+
 /// Called by the page once it has drawn itself: the window appears without a white flash.
 #[tauri::command]
 fn window_ready(window: WebviewWindow) {
@@ -572,6 +579,11 @@ pub fn run() {
         .manage(Mutex::new(Shared { startup_files: startup }))
         .setup(|app| {
             let state_path = window_state::state_file(app.handle());
+            // Documents opened from the file manager go to the window that runs, when that is the setting.
+            let files = app.state::<AppState>().lock().unwrap_or_else(|p| p.into_inner()).startup_files.clone();
+            if handover::handed_over(state_path.as_deref(), &files) {
+                std::process::exit(0);
+            }
             // First start after the installer: forget the window place, have the page reset its preferences,
             // and open in the language chosen in the installer.
             let install_reset = state_path.as_deref().and_then(window_state::take_install_reset);
@@ -619,9 +631,13 @@ pub fn run() {
             // Closing the main window ends the app: dialogs, menus and the guide go with it.
             let handle = app.handle().clone();
             main.on_window_event(move |event| {
-                if let tauri::WindowEvent::Destroyed = event {
-                    collab_host::collab_stop();
-                    handle.exit(0);
+                match event {
+                    tauri::WindowEvent::Destroyed => {
+                        collab_host::collab_stop();
+                        handle.exit(0);
+                    }
+                    tauri::WindowEvent::Focused(true) => handover::focused(&handle),
+                    _ => {}
                 }
             });
             Ok(())
@@ -650,6 +666,8 @@ pub fn run() {
             print_pages_to_pdf,
             window_drag,
             set_min_size,
+            set_window_zoom,
+            handover::set_open_in,
             window_ready,
             open_guide_window,
             open_dialog_window,

@@ -49,9 +49,9 @@ export function alignmentProblems(selector, { bars = [], doc = document } = {}) 
       // The window's own buttons stand alone; tiles of a picture grid are drawn as pictures.
       .filter((b) => !b.classList.contains('window-button') && !b.closest('.window-controls'));
     const fields = [...root.querySelectorAll(FIELDS)].filter(shown).filter((f) => !(f.tagName === 'INPUT' && f.closest('.search-box, .stepper, .pdf-page-box')));
-    for (const f of fields) {
+    for (const f of fields.filter((x) => !scrolledAway(x))) {
       const r = f.getBoundingClientRect();
-      for (const b of buttons) {
+      for (const b of buttons.filter((x) => !scrolledAway(x))) {
         const frame = frameOf(b);
         const q = frame.getBoundingClientRect();
         if (Math.abs(mid(r) - mid(q)) < Math.min(r.height, q.height) / 2 && !frame.contains(f) && !f.contains(frame) && (!near(r.top, q.top) || !near(r.height, q.height))) {

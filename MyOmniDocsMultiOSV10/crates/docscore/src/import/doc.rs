@@ -33,6 +33,7 @@ pub fn read(bytes: &[u8]) -> crate::util::Result<Document> {
         reader.objects.own = object::Own::read(&own, &word, &data);
     }
     let mut doc = reader.document();
+    doc.meta.variables = reader.variables();
     read_summary(&mut cfb, &mut doc);
     Ok(doc)
 }
@@ -584,6 +585,24 @@ impl<'a> Reader<'a> {
             i += 2 + cch * 2 + extra;
         }
         out
+    }
+
+    /// Document variables: a table of names, then their values.
+    pub(super) fn variables(&self) -> Vec<[String; 2]> {
+        let d = self.sub(60);
+        if u16_at(d, 0) != 0xFFFF {
+            return Vec::new();
+        }
+        let (count, extra) = ((u16_at(d, 2) as usize).min(4096), u16_at(d, 4) as usize);
+        let mut at = 6;
+        let mut next = |extra: usize| {
+            let n = u16_at(d, at) as usize;
+            let t: Vec<u16> = (0..n).map(|k| u16_at(d, at + 2 + k * 2)).collect();
+            at += 2 + n * 2 + extra;
+            String::from_utf16_lossy(&t)
+        };
+        let names: Vec<String> = (0..count).map(|_| next(extra)).collect();
+        names.into_iter().map(|n| [n, next(0)]).filter(|v| !v[0].is_empty()).collect()
     }
 
     fn read_lists(&mut self) {
@@ -1154,7 +1173,8 @@ impl<'a> Reader<'a> {
                 (p.x.line_rule, p.x.line_pt) = (if line < 0 { "exact" } else { "atLeast" }.into(), pt(i32::from(line).abs()));
             }
             p.keep_lines = pap.keep;
-            p.keep_with_next = pap.keep_next && p.heading_level().is_none();
+            let heading = p.heading_level().is_some();
+            (p.keep_with_next, p.x.loose) = (pap.keep_next && !heading, heading && !pap.keep_next);
             p.page_break_before = pap.page_break_before;
             p.rtl = pap.bidi;
             p.shading = pap.shading.clone();

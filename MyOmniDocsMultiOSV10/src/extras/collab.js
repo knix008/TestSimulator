@@ -634,7 +634,7 @@ export function paintPresence() {
           const a = e.toView(g.x(sel.c1), g.y(sel.r1), sel.r1, sel.c1);
           const b = e.toView(g.x(sel.c2 + 1), g.y(sel.r2 + 1), sel.r2, sel.c2);
           const c = e.canvas.getBoundingClientRect();
-          rect = { left: c.left + a.x, top: c.top + a.y, width: b.x - a.x, height: b.y - a.y };
+          rect = { left: c.left + e.fromLeft(a.x, b.x - a.x), top: c.top + a.y, width: b.x - a.x, height: b.y - a.y };
         }
         if (sel.k === 'slide' && sel.slide === doc.editor.slide?.id) {
           for (const id of sel.ids ?? []) {

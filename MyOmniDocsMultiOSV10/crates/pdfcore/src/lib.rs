@@ -40,6 +40,7 @@ mod redact;
 mod revoke;
 mod sanitize;
 mod sfnt;
+mod shapes;
 mod sign;
 mod substitute;
 #[cfg(not(target_arch = "wasm32"))]

@@ -3,7 +3,8 @@
 // by ?view=. The style sheets are linked in index.html.
 import { loadSettings, resetForNewInstall, applyInstallLanguage } from './domain/settings.js';
 import { setLanguage } from './i18n.js';
-import { applyFont, applyTheme, resolveTheme } from './themes.js';
+import { applyFont, applyTheme, themeNow } from './themes.js';
+import { applyUiZoom } from './uizoom.js';
 import { installTooltips } from './ui/tooltip.js';
 import { installNumericControls } from './ui/numeric.js';
 import { installIconSelects } from './ui/selects.js';
@@ -19,8 +20,12 @@ if (!view) {
 const settings = loadSettings(store);
 setLanguage(settings.language);
 // Before the first paint, so the window does not flash in the wrong colours.
-applyTheme(resolveTheme(settings.theme, globalThis.matchMedia?.('(prefers-color-scheme: dark)').matches, settings.customTheme));
+applyTheme(themeNow(settings));
 applyFont(settings);
+// The interface at another size. In a browser the app then runs in a frame that is zoomed (uiframe.js).
+const framed = !window.__TAURI_INTERNALS__ && settings.uiZoom !== 100 && window.self === window.top;
+// (A dialog's window sets its own with its size.)
+if (!framed && view !== 'dialog') applyUiZoom(settings.uiZoom);
 // Every title shows at once, not after the browser's long wait.
 installTooltips(document);
 // Every number field gets its − and + buttons; every drop-down list is drawn with icons.
@@ -29,7 +34,9 @@ installIconSelects(document);
 // A right click in a text field: the text commands as a strip of icons, in every window.
 if (view !== 'menu') installFieldMenu(document);
 
-if (view === 'guide') {
+if (framed) {
+  import('./uiframe.js').then(({ runInFrame }) => runInFrame(settings.uiZoom));
+} else if (view === 'guide') {
   document.documentElement.classList.add('is-guide');
   import('./guidewindow.js');
 } else if (view === 'menu') {

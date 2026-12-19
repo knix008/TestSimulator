@@ -1,10 +1,11 @@
 // Drop-down menus inside the page: the menu bar's menus, submenus, split-button and context
 // menus. An item is { id, label, icon, key, checked, disabled, danger, items (submenu), run }
-// or 'sep', or { bar: [item …], columns }: a strip of icon buttons in rows (the text commands of a
-// selection). Arrow keys move, Enter runs, Esc / a click outside closes.
+// or 'sep', or { bar: [item …], columns }: a strip of icon buttons in rows (a context menu: the
+// commands that apply to what is selected, see strips); the name of the button under the pointer stands below. Arrow keys move, Enter runs, Esc / a click outside closes.
 import { escapeHtml, keyLabel } from './dom.js';
 import { icon } from '../icons.js';
 import * as native from '../platform/native.js';
+import { uiZoom } from '../uizoom.js';
 
 let layer = null;
 let current = null; // { panels: [element], onClose, anchor }
@@ -21,7 +22,7 @@ function ensureLayer() {
 function barHtml(item, index) {
   const buttons = item.bar.map((b, n) => {
     const name = b.key ? `${b.label} (${keyLabel(b.key)})` : b.label;
-    return `<button type="button" class="menu-item menu-tool" role="menuitem${b.checked !== undefined ? 'checkbox' : ''}" ${b.checked !== undefined ? `aria-checked="${Boolean(b.checked)}"` : ''} data-index="${index}.${n}" ${b.disabled ? 'disabled' : ''} title="${escapeHtml(name)}" aria-label="${escapeHtml(b.label)}">${icon(b.icon)}<span class="menu-label">${escapeHtml(b.label)}</span></button>`;
+    return `<button type="button" class="menu-item menu-tool ${b.first ? 'first' : ''} ${b.danger ? 'danger' : ''} ${b.items ? 'has-sub' : ''}" ${b.items ? 'aria-haspopup="true"' : ''} role="menuitem${b.checked !== undefined ? 'checkbox' : ''}" ${b.checked !== undefined ? `aria-checked="${Boolean(b.checked)}"` : ''} data-index="${index}.${n}" ${b.disabled ? 'disabled' : ''} title="${escapeHtml(name)}" aria-label="${escapeHtml(b.label)}">${icon(b.icon)}<span class="menu-label">${escapeHtml(b.label)}</span></button>`;
   }).join('');
   return `<div class="menu-tools" role="group" data-columns="${item.columns}" style="--menu-tools:${item.columns}">${buttons}</div>`;
 }
@@ -29,18 +30,52 @@ function barHtml(item, index) {
 /** The item of a button ("4", or "0.7" for the eighth button of a strip). */
 const itemAt = (items, key) => { const [at, n] = String(key).split('.'); return n === undefined ? items[Number(at)] : items[Number(at)]?.bar?.[Number(n)]; };
 
-/** The corrections of a marked word go to the top of a context menu, below its strip of text commands. */
-export function withFixes(fixes, items) {
-  if (!fixes.length) return items;
-  if (!items[0]?.bar) return [...fixes, ...items];
-  const rest = items.slice(items[1] === 'sep' ? 2 : 1);
-  return [items[0], 'sep', ...(rest.length || fixes.at(-1) !== 'sep' ? fixes : fixes.slice(0, -1)), ...rest];
+const INLINE = 12; // a submenu of up to so many plain commands is laid out in the strips themselves
+
+/**
+ * A context menu's items as strips of icons, `columns` in a row: only what can be used now, each
+ * command once. Groups (between 'sep') share a row where they fit, with a line between them, else
+ * they begin a row of their own. Short submenus are laid open (`inline: false` keeps one closed,
+ * `inline: true` opens a longer one); what has no icon of its own (a suggested word) stays a list
+ * below. `fixes`: the corrections of a marked word, above that list.
+ */
+export function strips(items, { columns = 10, fixes = [] } = {}) {
+  const groups = [[]];
+  const list = [];
+  const seen = new Set();
+  const part = () => { if (groups[groups.length - 1].length) groups.push([]); };
+  const usable = (item) => item !== 'sep' && !item.disabled && (!item.items || item.items.some(usable));
+  const add = (item) => {
+    if (item === 'sep') { part(); return; }
+    if (!item || !usable(item)) return;
+    const inner = item.items?.filter((x) => x !== 'sep');
+    if (inner && item.inline !== false && inner.every((x) => x.icon && !x.flag && !x.items) && (item.inline || inner.length <= INLINE)) {
+      part(); item.items.forEach(add); part();
+      return;
+    }
+    const key = item.id ?? `${item.icon} ${item.label}`;
+    if (seen.has(key)) return;
+    seen.add(key);
+    if (item.flag || !item.icon) list.push(item); else groups[groups.length - 1].push(item);
+  };
+  items.forEach(add);
+  const bars = [];
+  for (const group of groups.filter((g) => g.length)) {
+    const last = bars[bars.length - 1];
+    if (last && last.length + group.length <= columns) last.push({ ...group[0], first: true }, ...group.slice(1));
+    else bars.push([...group]);
+  }
+  const wide = Math.min(columns, Math.max(0, ...bars.map((b) => b.length)));
+  const below = [...fixes, ...list];
+  while (below[below.length - 1] === 'sep') below.pop();
+  return [...bars.map((bar) => ({ bar, columns: wide })), ...(bars.length && below.length ? ['sep'] : []), ...below];
 }
 
 function panelHtml(items) {
+  const lastBar = items.findLastIndex((item) => item.bar);
   return items.map((item, index) => {
     if (item === 'sep') return '<div class="menu-sep" role="separator"></div>';
-    if (item.bar) return barHtml(item, index);
+    if (item.bar) return `${barHtml(item, index)}${index === lastBar ? '<div class="menu-caption" aria-hidden="true"><span></span><span class="menu-key"></span></div>' : ''}`;
     const check = item.checked === undefined ? '' : item.checked ? icon('check') : '';
     const glyph = item.flag ?? (item.icon ? icon(item.icon) : '');
     return `<button type="button" class="menu-item ${item.danger ? 'danger' : ''} ${item.items ? 'has-sub' : ''}" role="menuitem${item.checked !== undefined ? 'checkbox' : ''}" ${item.checked !== undefined ? `aria-checked="${Boolean(item.checked)}"` : ''} data-index="${index}" ${item.disabled ? 'disabled' : ''} ${item.items ? 'aria-haspopup="true"' : ''} title="${escapeHtml(item.tip ?? '')}">
@@ -74,6 +109,16 @@ function openPanel(items, rect, depth, side) {
   host.appendChild(panel);
   place(panel, rect, { side });
   panel.items = items;
+  // The name (and key) of the button under the pointer or with the keyboard.
+  const caption = panel.querySelector('.menu-caption');
+  if (caption) {
+    panel.addEventListener('focusin', (event) => {
+      const button = event.target.closest('.menu-tool');
+      const item = button && itemAt(items, button.dataset.index);
+      caption.firstElementChild.textContent = item?.label ?? '';
+      caption.lastElementChild.textContent = item?.key ? keyLabel(item.key) : '';
+    });
+  }
   let hoverTimer = 0;
   panel.addEventListener('pointerover', (event) => {
     const button = event.target.closest('.menu-item');
@@ -83,7 +128,7 @@ function openPanel(items, rect, depth, side) {
     const item = itemAt(items, button.dataset.index);
     hoverTimer = setTimeout(() => {
       closeDeeper(depth);
-      if (item?.items && !button.disabled) openSub(button, item, depth);
+      if (item?.items && !button.disabled && !button.matches('.menu-tool')) openSub(button, item, depth);
     }, item?.items ? 90 : 120);
   });
   panel.addEventListener('click', (event) => {
@@ -99,7 +144,7 @@ function openPanel(items, rect, depth, side) {
 
 function openSub(button, item, depth) {
   button.classList.add('open');
-  const panel = openPanel(item.items, button.getBoundingClientRect(), depth + 1, true);
+  const panel = openPanel(item.items, button.getBoundingClientRect(), depth + 1, !button.matches('.menu-tool'));
   panel.owner = button;
   return panel;
 }
@@ -133,7 +178,7 @@ function serialize(items, prefix, map) {
     const path = `${prefix}${index}`;
     if (item.bar) return { bar: serialize(item.bar, `${path}.`, map), columns: item.columns };
     map.set(path, item);
-    return { path, label: item.label, icon: item.icon, flag: item.flag, key: item.key, checked: item.checked, disabled: item.disabled, danger: item.danger, tip: item.tip, items: item.items ? serialize(item.items, `${path}.`, map) : undefined };
+    return { path, label: item.label, icon: item.icon, flag: item.flag, key: item.key, checked: item.checked, disabled: item.disabled, danger: item.danger, first: item.first, tip: item.tip, items: item.items ? serialize(item.items, `${path}.`, map) : undefined };
   });
 }
 
@@ -171,7 +216,8 @@ async function showRemote(items, rect, options) {
   const serial = serialize(items, '', map);
   await listenRemote();
   const origin = await native.windowOrigin();
-  const screen = (r) => ({ left: r.left + origin.x, top: r.top + origin.y, right: r.right + origin.x, bottom: r.bottom + origin.y, width: r.width, height: r.height });
+  const z = uiZoom();
+  const screen = (r) => ({ left: r.left * z + origin.x, top: r.top * z + origin.y, right: r.right * z + origin.x, bottom: r.bottom * z + origin.y, width: r.width * z, height: r.height * z });
   // The menu-bar menus under the pointer switch the open menu (the menu window covers them).
   const bar = options.key ? [...document.querySelectorAll('[data-menu]')].map((el) => ({ key: el.dataset.menu, rect: screen(el.getBoundingClientRect()) })) : [];
   if (remote?.seq !== seq) return;
@@ -214,19 +260,20 @@ function onKey(event) {
   const depth = Number(panel.dataset.depth);
   const stop = () => { event.preventDefault(); event.stopPropagation(); };
   if (event.key === 'Escape') { stop(); if (depth > 0) { const owner = panel.owner; closeDeeper(depth - 1); owner?.focus(); } else closeMenu(); return; }
-  // In a strip ← → go along it, ↑ ↓ from row to row and out of it.
+  // In the strips ← → go along them, ↑ ↓ to the nearest button of the next row (and on into the list below).
   const strip = document.activeElement?.closest?.('.menu-tools');
   if (strip && panel.contains(strip) && event.key.startsWith('Arrow')) {
     stop();
-    const all = [...strip.children];
-    const at = all.indexOf(document.activeElement);
-    const columns = Number(strip.dataset.columns);
-    const step = { ArrowRight: 1, ArrowLeft: -1, ArrowDown: columns, ArrowUp: -columns }[event.key];
-    let to = at + step;
-    while (all[to]?.disabled) to += step;
-    if (all[to]) all[to].focus();
-    else if (event.key === 'ArrowDown') (buttons.find((b) => !strip.contains(b)) ?? buttons[0])?.focus();
-    else if (event.key === 'ArrowUp') buttons[buttons.length - 1]?.focus();
+    if (event.key === 'ArrowRight' || event.key === 'ArrowLeft') {
+      const all = buttons.filter((b) => b.matches('.menu-tool'));
+      all[(all.indexOf(document.activeElement) + (event.key === 'ArrowRight' ? 1 : -1) + all.length) % all.length].focus();
+      return;
+    }
+    const from = document.activeElement.getBoundingClientRect();
+    const down = event.key === 'ArrowDown';
+    const away = buttons.map((b) => ({ b, r: b.getBoundingClientRect() })).filter(({ r }) => (down ? r.top > from.top + 2 : r.top < from.top - 2))
+      .sort((p, q) => (down ? 1 : -1) * (p.r.top - q.r.top) || Math.abs(p.r.left - from.left) - Math.abs(q.r.left - from.left));
+    (away[0]?.b ?? (down ? buttons[0] : buttons[buttons.length - 1]))?.focus();
     return;
   }
   if (event.key === 'ArrowDown') { stop(); buttons[(index + 1) % buttons.length]?.focus(); return; }

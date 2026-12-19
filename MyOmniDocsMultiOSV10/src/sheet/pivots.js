@@ -239,9 +239,8 @@ SheetEditor.hooks.down.push((ed, event, p) => {
     ed.select(f.r, f.c);
     ed.apply('pivotExpand', [{ op: 'pivotExpand', sheet: ed.sheetIndex, id: f.id, field: f.field, item: f.item, collapsed: !f.collapsed }]);
   } else {
-    const rect = ed.body.getBoundingClientRect();
     ed.select(hit.menu.r, hit.menu.c);
-    part?.fieldMenu(hit.menu, { left: rect.left + hit.box.x + hit.box.w - 18, top: rect.top + hit.box.y + hit.box.h });
+    part?.fieldMenu(hit.menu, ed.below(hit.box, hit.box.x + hit.box.w - 18));
   }
   return true;
 });

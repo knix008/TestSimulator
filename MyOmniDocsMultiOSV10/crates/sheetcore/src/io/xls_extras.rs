@@ -101,7 +101,7 @@ fn fields(s: &Sheet) -> Map<String, Json> {
     let misc = std::mem::take(&mut plain.misc);
     plain.cells.clear();
     let mut m = crate::json::sheet_meta(&[], &plain, &Styles::default());
-    for k in ["rows", "cols", "filteredRows", "images", "controls", "threads", "cameras", "queries", "bookMisc", "view"] {
+    for k in ["rows", "cols", "filteredRows", "images", "controls", "threads", "cameras", "queries", "bookMisc", "view", "colStyles", "rowStyles"] {
         m.remove(k);
     }
     m.insert("charts".into(), to(&charts));
@@ -266,6 +266,27 @@ fn sheet_cells<'a>(a: &Sheet, b: &Sheet, sa: &'a Styles, sb: &Styles, looks: &mu
             }
         }
     }
+    // Whole columns and rows: [style, first, last].
+    for (key, a, b) in [("colLooks", &a.col_styles, &b.col_styles), ("rowLooks", &a.row_styles, &b.row_styles)] {
+        let mut runs: Vec<[u32; 3]> = Vec::new();
+        for (&at, &x) in a {
+            let y = b.get(&at).copied();
+            if y.is_some_and(|y| *looks.same.entry((x, y)).or_insert_with(|| sa.get(x) == sb.get(y))) {
+                continue;
+            }
+            let k = *looks.at.entry(x).or_insert_with(|| {
+                looks.list.push(sa.get(x));
+                looks.list.len() - 1
+            }) as u32;
+            match runs.last_mut() {
+                Some(l) if l[0] == k && l[2] + 1 == at => l[2] = at,
+                _ => runs.push([k, at, at]),
+            }
+        }
+        if !runs.is_empty() {
+            m.insert(key.into(), json!(runs));
+        }
+    }
     let gone: Vec<(u32, u32)> = b.cells.iter().filter(|(k, x)| !x.is_blank() && !a.cells.contains_key(k)).map(|(k, _)| *k).collect();
     if !cells.is_empty() {
         m.insert("cells".into(), Json::Array(cells));
@@ -308,7 +329,7 @@ fn apply(parts: &Json, loaded: &mut Loaded) {
 fn put_fields(j: &Json, s: &mut Sheet) {
     let Some(stored) = j.as_object() else { return };
     let mut all = fields(s);
-    all.extend(stored.iter().filter(|(k, _)| !matches!(k.as_str(), "cells" | "looks" | "gone")).map(|(k, v)| (k.clone(), v.clone())));
+    all.extend(stored.iter().filter(|(k, _)| !matches!(k.as_str(), "cells" | "looks" | "gone" | "colLooks" | "rowLooks")).map(|(k, v)| (k.clone(), v.clone())));
     if let Some(Json::Object(misc)) = all.remove("misc") {
         all.extend(misc);
     }
@@ -324,6 +345,8 @@ fn put_fields(j: &Json, s: &mut Sheet) {
         n.images = std::mem::take(&mut s.images);
     }
     n.cells = std::mem::take(&mut s.cells);
+    n.col_styles = std::mem::take(&mut s.col_styles);
+    n.row_styles = std::mem::take(&mut s.row_styles);
     n.filtered_rows = std::mem::take(&mut s.filtered_rows);
     *s = n;
 }
@@ -360,6 +383,14 @@ fn put_cells(j: &Json, s: &mut Sheet, looks: &[u32]) {
         }
         if let Some(p) = d.get("z") {
             x.spill_size = at(p);
+        }
+    }
+    for (key, lines, end) in [("colLooks", &mut s.col_styles, crate::addr::MAX_COLS), ("rowLooks", &mut s.row_styles, crate::addr::MAX_ROWS)] {
+        for l in list(key) {
+            let n: Vec<u32> = l.as_array().into_iter().flatten().filter_map(|v| v.as_u64().map(|x| x as u32)).collect();
+            let (&[k, first, last], true) = (&n[..], n.len() == 3) else { continue };
+            let Some(&style) = looks.get(k as usize) else { continue };
+            lines.extend((first..=last.min(end - 1)).map(|i| (i, style)));
         }
     }
     for l in list("looks") {

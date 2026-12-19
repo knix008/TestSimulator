@@ -543,7 +543,7 @@ impl Writer {
             let r = int(row, "r", 1) - 1;
             let cells: Vec<(u32, Node)> = children(row, "c").filter_map(|c| Some((attr(c, "r").and_then(parse_cell)?.1, c))).collect();
             let height = attr(row, "ht").and_then(|v| v.parse::<f64>().ok()).map_or(row_height, |h| (h * 20.0).round() as u16);
-            let flags = (int(row, "outlineLevel", 0) & 7) | bit(on(row, "collapsed", false), 8) | bit(on(row, "hidden", false), 0x10) | bit(on(row, "customHeight", false), 0x20);
+            let flags = (int(row, "outlineLevel", 0) & 7) | bit(on(row, "collapsed", false), 8) | bit(on(row, "hidden", false), 0x10) | bit(on(row, "customHeight", false), 0x20) | bit(on(row, "customFormat", false), 0x40);
             // Where cells may stand, for every 1024 columns.
             let mut spans: Vec<(u32, u32)> = Vec::new();
             for (c, _) in &cells {
@@ -552,7 +552,7 @@ impl Writer {
                     _ => spans.push((*c, *c)),
                 }
             }
-            let head = Body::new().u32(r).u32(0).u16(height).u8(0).u8(flags as u8).u8(0).u32(spans.len() as u32);
+            let head = Body::new().u32(r).u32(int(row, "s", 0)).u16(height).u8(0).u8(flags as u8).u8(0).u32(spans.len() as u32);
             p.add(0, spans.iter().fold(head, |b, s| b.u32(s.0).u32(s.1)));
             lists.retain(|l| l.0.r2 >= r);
             for (c, n) in cells {

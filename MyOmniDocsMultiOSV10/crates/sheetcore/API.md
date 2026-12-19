@@ -109,6 +109,7 @@ A range may name another sheet (`Sheet2!B2:B9`) and values or categories may be 
 | `sheet.text` | `{ id, sheet, range }` | TSV text of the range's display values (copy to the OS clipboard) |
 | `sheet.parseClipboard` | `{ text }` | `[[string]]` (TSV/CSV/HTML table → rows) |
 | `sheet.goalSeek` | `{ id, sheet, set: "B5", to: number, change: "B1" }` | `{ ok, value, result, iterations }` — the input for `change` that makes `set` reach `to` (nothing changes; the page applies `value` with `set`) |
+| `sheet.file` | `{ id, path? }` | `Delta` or null — where the workbook is kept (path or name; empty: nowhere yet), for `CELL("filename")` |
 | `sheet.calculate` | `{ id, again? }` | `Delta` — calculates everything; with `again` outside data is asked for anew |
 | `sheet.links` / `sheet.linkUpdate` | `{ id }` / `{ id, book, target?, name, data }` | the linked workbooks `[{ book, target, uses, read }]` / `Delta` after reading one anew |
 | `sheet.statistics` | `{ id }` | counts of sheets, cells, formulas, tables, charts … |
@@ -182,7 +183,8 @@ calc         { calc: { mode: auto|autoNoTable|manual, iterate?, maxIter?, maxCha
 rich         { sheet, r, c, runs: [{ at, ...Style }] }   parts of a text with a look of their own
 values       { sheet, ranges }       formulas become the values they show
 links        { book, target? }       a linked workbook: another file, or (without target) its formulas become values
-changes      { on?, accept?: [id] | "all", reject?: [id] | "all", clear? }   recorded changes
+changes      { on?, accept?: [id] | "all", reject?: [id] | "all", clear?, macros?: [{ name, what: added|changed|removed }], author?, time? }   recorded changes
+             (cells, lines, sheets, `format` with the old `looks`, `macro`; a deleted sheet is `kept` in its change)
 view         { sheet, headings?, zeros?, rtl?, background?, headerPics?: { LH|CH|RH|LF|CF|RF[FIRST|EVEN]: { src, w, h } } }  (an undo step only for background and headerPics; hfpics.rs)     refStyle { r1c1 }
 sheetSize    { sheet, colWidth?, rowHeight? }   the defaults
 namedView    { name, do: save|show|delete, rows?, page? }
@@ -335,8 +337,8 @@ At least these functions (more is better):
   charts whose series name no cells of the workbook.
 - **fods**: the same as one XML file (`io/ods_flat.rs`). **xml**: the XML spreadsheet form of 2003 (`io/xml_sheet.rs`); any other XML is read as records.
 - **prn, dif, slk, dbf** (`io/plain.rs`): one sheet; values and, in slk, formulas. dbf is read and written with its field types.
-- Password-protected files: `pkg.lock` / `pkg.unlock` (`omnicore/src/lock.rs`, `lock_parts.rs`). Read: xlsx family (agile and standard), xls (RC4 and CryptoAPI), ods (AES-256,
-  PBKDF2). Written: xlsx family and ods. Not read: XOR-obfuscated xls, Blowfish ods, ods with Argon2.
+- Password-protected files: `pkg.lock` / `pkg.unlock` (`omnicore/src/lock.rs`, `lock_parts.rs`, `docscore/src/crypt_odf.rs`). Read: xlsx family (agile and standard), xls (XOR, RC4 and CryptoAPI), ods (AES-256 with
+  PBKDF2, Blowfish, AES-256-GCM with Argon2id). Written: xlsx family and ods (AES-256, PBKDF2).
 - **csv/tsv**: UTF-8 (with or without BOM), UTF-16 and EUC-KR/CP949 detected; quoted fields; separator sniffing for `.txt`.
 - **html**: one `<table>` per sheet, styled.
 - **json**: the engine's own lossless form (the `Book` model plus `"format": "sheetcore", "version": 1`) — for tests and the session store.

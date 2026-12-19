@@ -89,13 +89,13 @@ export default function checks(h) {
     }],
     [G, 'sl.recordSound', 'records a sound onto the slide', async () => {
       await deck();
-      await run('sl.recordSound', { values: { seconds: 0.6 }, stream: sound() });
+      await run('sl.recordSound', { values: { seconds: 1.6 }, stream: sound() });
       const m = sel();
       expect(m?.media?.kind === 'audio' && m.src.length > 500 && m.media.duration > 0.2, () => JSON.stringify({ ...m, src: m?.src?.length }));
     }],
     [G, 'sl.recordScreen', 'records a picture onto the slide', async () => {
       await deck();
-      await run('sl.recordScreen', { values: { seconds: 0.8 }, stream: film() });
+      await run('sl.recordScreen', { values: { seconds: 1.6 }, stream: film() });
       const m = sel();
       expect(m?.media?.kind === 'video' && m.src.length > 1000 && m.w === 480, () => JSON.stringify({ ...m, src: m?.src?.length }));
       await field('media:volume', 40); await field('media:fadeIn', 1.5); await field('media:fadeOut', 0.5); await field('media:across', '3'); await field('media:rewind', true); await field('media:fullScreen', true); await field('media:hide', true);

@@ -85,7 +85,7 @@ export function leaveText(el) {
 /** A text box as high as its text, when the text needs more (one of a kept size stays). → whether it grew */
 export function growBox(el) {
   const body = bodyOf(el);
-  if (!body || moreOf(el).keepSize || groupHolding(el) || getComputedStyle(body).writingMode !== 'horizontal-tb') return false;
+  if (!body || el.dataset.next || moreOf(el).keepSize || groupHolding(el) || getComputedStyle(body).writingMode !== 'horizontal-tb') return false;
   const s = getComputedStyle(body);
   const lines = [...linesOf(el).children];
   const inner = lines.reduce((n, c) => Math.max(n, c.offsetTop + c.offsetHeight), 0);

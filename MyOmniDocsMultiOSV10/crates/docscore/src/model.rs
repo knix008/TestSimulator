@@ -326,6 +326,9 @@ pub struct Meta {
     /// Properties of the user's own: [name, value] each.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub custom: Vec<[String; 2]>,
+    /// Document variables, which macros and `var:` fields read: [name, value] each.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub variables: Vec<[String; 2]>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]

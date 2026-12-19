@@ -427,7 +427,7 @@ export function pictureTools(ctx) {
     if (!el || !view()?.el.contains(el) || el.closest('[data-sub]')) return [];
     if (object() !== el) view().selectObject(el);
     const only = el.tagName === 'IMG' ? menus.picture : ['objectFormat', 'objectSize', 'pictureReset'];
-    return [...items(only), { label: t('submenu.turn'), icon: 'rotateRight', items: items(menus.turn) }, { label: t('submenu.arrange'), icon: 'layers', items: items(menus.arrange) }];
+    return [...items(only), { label: t('submenu.turn'), icon: 'rotateRight', items: items(menus.turn) }, { label: t('submenu.arrange'), icon: 'layers', inline: true, items: items(menus.arrange) }];
   }
 
   // ── the page: the handle that turns, the bar under the object, choosing several

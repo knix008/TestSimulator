@@ -107,6 +107,14 @@ fn search_options() {
     // "Second line with " precedes the match on the line at baseline 630 (162 from the top).
     assert!(rr[0] > 150.0 && rr[0] < 175.0, "{rr:?}");
     assert!((rr[1] - (162.0 - 9.6)).abs() < 0.5, "{rr:?}");
+    // With a pattern: the same place, several letters at once, ends of lines, and a pattern that is wrong.
+    let re = |query: &str, ww: bool| pdfcore::call("pdf.search", &json!({ "id": id, "query": query, "regex": true, "wholeWord": ww }));
+    let p = re(r"t\w+et", false).unwrap();
+    assert_eq!(p.as_array().unwrap().len(), 3);
+    assert_eq!((&p[0]["rects"], &p[0]["snippet"]), (&r[0]["rects"], &r[0]["snippet"]));
+    assert_eq!(re("^second", false).unwrap().as_array().unwrap().len(), 3);
+    assert_eq!(re("targe", true).unwrap().as_array().unwrap().len(), 0);
+    assert!(re("(", false).is_err());
     assert_eq!(q("target", true, false).as_array().unwrap().len(), 0);
     assert_eq!(q("Target", true, false).as_array().unwrap().len(), 3);
     assert_eq!(q("arg", false, false).as_array().unwrap().len(), 3);

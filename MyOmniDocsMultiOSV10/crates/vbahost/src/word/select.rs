@@ -145,7 +145,9 @@ impl WordHost {
                     let line = if n < 0 && w == -1 { self.travel(&id, p, 5, -1, len)?.0 } else { p };
                     let ix = self.ix(&id);
                     let end = ix.text[line..].iter().position(|c| matches!(*c, '\r' | '\u{b}' | story::CELL)).map_or(len - 1, |i| line + i);
-                    p = (line + col).min(end);
+                    // Not past the end of a line that goes on in the next one.
+                    let stop = self.unit_at(&id, line, 5)?.1.max(line + 1) - 1;
+                    p = (line + col).min(end).min(stop);
                 }
             }
             self.reach(s, p, false);

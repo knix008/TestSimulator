@@ -345,7 +345,15 @@ fn blocks_of(sheet: &Sheet, page: &Page, ps: &PageSetup) -> Vec<Block> {
         v.push((from, to, at));
         v
     };
-    let cols = lines(ps.title_cols, page.c1, page.c2, grid.cols());
+    let mut cols = lines(ps.title_cols, page.c1, page.c2, grid.cols());
+    if sheet.misc.view.rtl {
+        // The first column is at the right.
+        let wide = |c1: u32, c2: u32| grid.cols().start(c2 + 1) - grid.cols().start(c1);
+        let all = cols.last().map_or(0.0, |&(c1, c2, x)| x + wide(c1, c2));
+        for (c1, c2, x) in cols.iter_mut() {
+            *x = all - *x - wide(*c1, *c2);
+        }
+    }
     lines(ps.title_rows, page.r1, page.r2, grid.rows()).iter().flat_map(|&(r1, r2, y)| cols.iter().map(move |&(c1, c2, x)| Block { r1, c1, r2, c2, x, y })).collect()
 }
 
@@ -353,7 +361,8 @@ fn blocks_of(sheet: &Sheet, page: &Page, ps: &PageSetup) -> Vec<Block> {
 fn page_objects(sheet: &Sheet, si: usize, page: &Page, ps: &PageSetup, over: &[Over]) -> String {
     let grid = crate::shapes::Grid::of(sheet);
     let mut out = String::new();
-    let (dx, dy) = if ps.headings { (HEAD_W, HEAD_H) } else { (0.0, 0.0) };
+    let rtl = sheet.misc.view.rtl;
+    let (dx, dy) = if ps.headings { (if rtl { 0.0 } else { HEAD_W }, HEAD_H) } else { (0.0, 0.0) };
     for Block { r1, c1, r2, c2, x, y } in blocks_of(sheet, page, ps) {
         let (left, top) = (x + dx, y + dy);
         {
@@ -366,7 +375,7 @@ fn page_objects(sheet: &Sheet, si: usize, page: &Page, ps: &PageSetup, over: &[O
                 if o.x + o.w + more < x0 || o.x - more > x0 + w || o.y + o.h + more < y0 || o.y - more > y0 + h {
                     continue;
                 }
-                inner.push_str(&format!("<div class=\"sp-obj\" style=\"left:{:.2}px;top:{:.2}px;width:{:.2}px;height:{:.2}px\">{}</div>", o.x - x0, o.y - y0, o.w, o.h, o.html));
+                inner.push_str(&format!("<div class=\"sp-obj\" style=\"left:{:.2}px;top:{:.2}px;width:{:.2}px;height:{:.2}px\">{}</div>", if rtl { w - (o.x - x0) - o.w } else { o.x - x0 }, o.y - y0, o.w, o.h, o.html));
             }
             if !inner.is_empty() {
                 out.push_str(&format!("<div class=\"sp-over\" style=\"left:{left:.2}px;top:{top:.2}px;width:{w:.2}px;height:{h:.2}px\">{inner}</div>"));
@@ -378,6 +387,10 @@ fn page_objects(sheet: &Sheet, si: usize, page: &Page, ps: &PageSetup, over: &[O
 
 pub fn layout(sheet: &Sheet) -> Layout {
     let ps = &sheet.page;
+    if sheet.misc.view.chart {
+        // A chart sheet is one page.
+        return Layout { pages: vec![Page { r1: 0, r2: 0, c1: 0, c2: 0 }], areas: Vec::new(), auto_row_breaks: Vec::new(), auto_col_breaks: Vec::new(), scale: 1.0 };
+    }
     let areas: Vec<Rect> = if ps.print_area.is_empty() { printed_range(sheet).into_iter().collect() } else { ps.print_area.clone() };
     let (room_w, room_h) = printable_px(ps);
     let title_h: f64 = ps.title_rows.map_or(0.0, |(a, b)| (a..=b).filter(|r| !sheet.hidden_rows.contains(r)).map(|r| sheet.row_height(r)).sum());
@@ -570,7 +583,7 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
          .sp-notes{position:absolute;font-size:10pt}.sp-notes h3{font-size:12pt;margin:0 0 8px}.sp-notes p{margin:0 0 6px;white-space:pre-wrap}\
          .sp-over{position:absolute;overflow:hidden}.sp-obj{position:absolute}.sp-obj>svg,.sp-obj>img{display:block;width:100%;height:100%}\
          .sp table{border-collapse:collapse;table-layout:fixed}\
-         .sp td{padding:0 3px;font-size:11pt;overflow:hidden;box-sizing:border-box}\
+         .sp td{direction:ltr;padding:0 3px;font-size:11pt;overflow:hidden;box-sizing:border-box}\
          .sp td.h{background:#f0f0f0;color:#444;text-align:center;font-size:9pt;border:1px solid #bbb}\
          .sp.grid td{border:1px solid #c8c8c8}\
          .sp.bw *{color:#000!important;background:transparent!important;border-color:#000!important}\
@@ -635,12 +648,21 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
                     foot[2]
                 ));
             }
+            if sheet.misc.view.chart {
+                if let Some(o) = over.iter().find(|o| o.sheet == si) {
+                    let (w, h) = (pw - (m.left + m.right) * 25.4, ph - (m.top + m.bottom) * 25.4);
+                    body.push_str(&format!("<div class=\"sp-obj sp-chart\" style=\"left:{:.2}mm;top:{:.2}mm;width:{w:.2}mm;height:{h:.2}mm\">{}</div>", m.left * 25.4, m.top * 25.4, o.html));
+                }
+                body.push_str("</section>");
+                continue;
+            }
             let cells = drawn.iter().find(|d| d.sheet == si && d.page == k);
             let table = page_table(wb, si, sheet, page, ps, cells.map(|d| d.html.as_str()));
             let (tw, th) = (table.1 * lay.scale / PX_PER_MM, table.2 * lay.scale / PX_PER_MM);
             let room_w = pw - (m.left + m.right) * 25.4;
             let room_h = ph - (m.top + m.bottom) * 25.4;
-            let left = m.left * 25.4 + if ps.center_h { ((room_w - tw) / 2.0).max(0.0) } else { 0.0 };
+            let free = (room_w - tw).max(0.0);
+            let left = m.left * 25.4 + if ps.center_h { free / 2.0 } else if sheet.misc.view.rtl { free } else { 0.0 };
             let top = m.top * 25.4 + if ps.center_v { ((room_h - th) / 2.0).max(0.0) } else { 0.0 };
             body.push_str(&format!("<div class=\"sp-body\" style=\"left:{left:.2}mm;top:{top:.2}mm;transform:scale({:.4})\">{}{}</div>", lay.scale, table.0, if ps.draft { String::new() } else { page_objects(sheet, si, page, ps, over) }));
             body.push_str("</section>");
@@ -710,7 +732,8 @@ fn page_table(wb: &Workbook, si: usize, sheet: &Sheet, page: &Page, ps: &PageSet
     if let (Some(d), false) = (drawn, ps.headings) {
         return (format!("<div class=\"sp-cells\" style=\"position:relative;width:{w:.2}px;height:{h:.2}px\">{d}</div>"), w, h);
     }
-    let mut out = String::from("<table><colgroup>");
+    let rtl = sheet.misc.view.rtl;
+    let mut out = String::from(if rtl { "<table dir=\"rtl\"><colgroup>" } else { "<table><colgroup>" });
     if ps.headings {
         out.push_str(&format!("<col style=\"width:{HEAD_W}px\">"));
         w += HEAD_W;
@@ -777,7 +800,7 @@ fn page_table(wb: &Workbook, si: usize, sheet: &Sheet, page: &Page, ps: &PageSet
     }
     out.push_str("</table>");
     if let Some(d) = drawn {
-        out.push_str(&format!("<div class=\"sp-cells\" style=\"position:absolute;left:{HEAD_W}px;top:{HEAD_H}px\">{d}</div>"));
+        out.push_str(&format!("<div class=\"sp-cells\" style=\"position:absolute;left:{}px;top:{HEAD_H}px\">{d}</div>", if rtl { 0.0 } else { HEAD_W }));
     }
     (out, w, h)
 }
@@ -1123,6 +1146,17 @@ mod tests {
         assert!(html.contains("Page 2"));
         let sel = print_html(&wb, &[], "b.xlsx", Some((0, Rect::new(3, 0, 4, 1))), &[], &[]);
         assert_eq!(sel.matches("<section").count(), 1);
+    }
+
+    #[test]
+    fn a_sheet_from_the_right_prints_from_the_right() {
+        let mut wb = Workbook::new("en");
+        wb.doc.sheets[0] = std::sync::Arc::new(sheet());
+        let plain = print_html(&wb, &[0], "b.xlsx", None, &[], &[]);
+        wb.doc.sheet_mut(0).misc.view.rtl = true;
+        let html = print_html(&wb, &[0], "b.xlsx", None, &[], &[]);
+        assert!(!plain.contains("<table dir=\"rtl\">") && html.contains("<table dir=\"rtl\">"));
+        assert_eq!(html.matches("<section").count(), plain.matches("<section").count());
     }
 
     #[test]

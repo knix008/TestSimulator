@@ -192,6 +192,37 @@ function spotIn(area, align, size, offset, odd) {
   return side === 'right' ? area.from + area.span - size - off : area.from + off;
 }
 
+/** Objects and their cells. The Hangul formats show only what is in a cell: an object that stands wholly
+ * outside its own is not drawn (data-away; a selected one is, so that it can be brought back). One in front
+ * of or behind the text that is to stay with it (not `loose`) is never above the top of the cell. */
+export function hideAway(view) {
+  const on = Boolean(view.doc?.look?.x?.halfSpaces);
+  const marked = new Set(view.stack.querySelectorAll('[data-away]'));
+  if (on) {
+    const [found, tops] = [[], []];
+    const roots = [view.flow, ...(view.sheets?.querySelectorAll('.sheet-part') ?? [])];
+    for (const el of roots.flatMap((r) => [...r.querySelectorAll('td [data-wrap]:not([data-wrap="inline"]), th [data-wrap]:not([data-wrap="inline"])')])) {
+      if (!el.matches('img, .shape') || el.parentElement.closest('.shape')) continue;
+      const [a, b] = [el.getBoundingClientRect(), el.closest('td, th').getBoundingClientRect()];
+      if (!a.height || !b.width) continue;
+      let [top, bottom] = [a.top, a.bottom];
+      if (el.matches('[data-wrap="front"], [data-wrap="behind"]') && !/"(?:loose":true|relV")/.test(el.dataset.ix ?? '')) {
+        const y = Number(el.dataset.y) || 0;
+        const told = ((y - (parseFloat(el.style.top) || 0)) / PX) * view.zoom; // from where it is shown to where it says
+        const down = Math.max(0, b.top - (top + told));
+        tops.push([el, down > 0.5 ? round(y + (down / view.zoom) * PX) : y]);
+        top += told + down; bottom += told + down;
+      }
+      const slack = 2 * view.zoom;
+      const gone = (from, to, start, end) => to <= start + Math.min(slack, (to - from) / 2) || from >= end - Math.min(slack, (to - from) / 2);
+      if (gone(a.left, a.right, b.left, b.right) || gone(top, bottom, b.top, b.bottom)) found.push(el);
+    }
+    for (const [el, y] of tops) if (Math.abs((parseFloat(el.style.top) || 0) - y) > 0.05) el.style.top = `${y}pt`;
+    for (const el of found) { if (!marked.delete(el)) el.setAttribute('data-away', ''); }
+  }
+  for (const el of marked) el.removeAttribute('data-away');
+}
+
 /** Objects whose place goes by the page or its margins: where that is from their paragraph. An object moved since goes by its new place. */
 export function placeByPage(view) {
   if (!view.boxes?.length) return;

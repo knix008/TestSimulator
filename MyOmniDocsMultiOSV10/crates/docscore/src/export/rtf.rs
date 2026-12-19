@@ -90,6 +90,9 @@ pub fn write(doc: &Document) -> String {
     }
     let m = &doc.meta;
     out.push_str(&format!("{{\\info{{\\title {}}}{{\\author {}}}{{\\subject {}}}{{\\keywords {}}}}}\n", encode(&m.title), encode(&m.author), encode(&m.subject), encode(&m.keywords)));
+    for [name, value] in &m.variables {
+        out.push_str(&format!("{{\\*\\docvar {{{}}}{{{}}}}}\n", encode(name), encode(value)));
+    }
     let tw = |mm: f32| util::mm_to_twips(mm);
     let p = first;
     out.push_str(&format!(
@@ -262,7 +265,7 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
         "center" => out.push_str("\\qc"),
         "right" => out.push_str("\\qr"),
         "justify" => out.push_str("\\qj"),
-        "distribute" => out.push_str("\\qd"),
+        "distribute" | "divide" => out.push_str("\\qd"),
         _ => {}
     }
     let mut left = p.indent_left;
@@ -298,6 +301,12 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
     }
     if p.page_break_before {
         out.push_str("\\pagebb");
+    }
+    if !p.x.loose && (p.keep_with_next || p.heading_level().is_some()) {
+        out.push_str("\\keepn");
+    }
+    if p.keep_lines {
+        out.push_str("\\keep");
     }
     out.push_str(&crate::rtfx::paragraph(p, &mut |c| tables.color(c)));
     if p.x.mark_size > 0.0 {
@@ -378,7 +387,9 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
                 }
             }
             Inline::Field { field } => {
+                let variable = field.strip_prefix("var:").map(|n| format!("DOCVARIABLE \"{}\"", encode(n)));
                 let instr = match field.as_str() {
+                    _ if variable.is_some() => variable.as_deref().unwrap_or_default(),
                     "page" => "PAGE",
                     "pages" => "NUMPAGES",
                     "date" => "DATE",

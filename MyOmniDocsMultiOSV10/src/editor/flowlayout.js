@@ -12,7 +12,8 @@
 // A split table moves its later rows (its heading rows are drawn again on top of each part); a row that
 // is cut between two lines grows by the room between the pages (editor/tableflow.js).
 import { moveLines, releaseLines, keepSelection, FRAG } from './fragments.js';
-import { bandWidth, divided, growRows, fillOf, standingTables, standsAt, sideBySide } from './tableflow.js';
+import { tablesInLines } from './tableline.js';
+import { bandWidth, divided, growRows, zoneParts, fillOf, standingTables, sunkTables, sinkTables, standsAt, sideBySide } from './tableflow.js';
 
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd, div, blockquote, pre, table, hr, figure, figcaption, section, article, center, address';
 const OBJECTS = '.shape, .math, .field';
@@ -162,9 +163,19 @@ function paragraphsInItems(view) {
  * on in a column of another width are as wide as theirs: a float in a shape leaves each its room (`segs`:
  * the width and the end of each part, `high`: how high the text is).
  */
-export function flowLayout(view, o) {
+export function flowLayout(view, options) {
+  const o = { ...options, sunk: new Map() };
   let assume = new Map();
-  if (!o.cols.some((c) => c.uneven)) return place(view, o, assume);
+  if (!o.cols.some((c) => c.uneven)) {
+    // (Tables down the page with text beside them: until they stand where they belong.)
+    for (let k = 0; ; k += 1) {
+      const out = place(view, o, assume);
+      if (!out.sunk?.size || k === 4 || !sinkTables(view, out.sunk, o.sunk, { geo: o.geo, boxes: out.boxes, rectOf: out.rectOf })) return out;
+      releaseLines(view);
+      for (const el of view.flow.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
+      view.pushStyle.textContent = '';
+    }
+  }
   for (let k = 0; ; k += 1) {
     const out = place(view, o, assume);
     const near = (a, b) => Math.abs((a ?? 0) - (b ?? 0)) < 1;
@@ -188,7 +199,7 @@ export function flowLayout(view, o) {
  * decor: what is drawn under the text (borders, colours and heading rows of the parts), areas: where
  * each part is drawn (null without columns) }.
  */
-function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGap }, assume) {
+function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGap, sunk }, assume) {
   const z = view.zoom || 1;
   const origin = view.flow.getBoundingClientRect();
   const toStack = (r) => ({ top: (r.top - origin.top) / z + flowTop, bottom: (r.bottom - origin.top) / z + flowTop, left: (r.left - origin.left) / z, width: r.width / z });
@@ -241,8 +252,15 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
       }
       if (n < 2) { set(el, { 'margin-left': left + g.left, 'margin-right': right + g.right }); continue; }
       const table = el.tagName === 'TABLE';
-      set(el, { 'margin-left': (table ? 0 : left) + g.left, 'margin-right': (table ? 0 : right) + flowWidth - g.left - w });
-      if (table) set(el, { 'max-width': w, ...(/%$/.test(el.style.width) ? { width: (parseFloat(el.style.width) / 100) * w } : {}) });
+      // (A table's side is that of its column; one with a place of its own is as wide as it is.)
+      let [l, r] = [left, right];
+      if (table) {
+        const { marginLeft: a, marginRight: b } = el.style;
+        const spare = w - Math.min(el.offsetWidth, el.dataset.tx ? Infinity : w);
+        if (/auto|%/.test(a) && b === 'auto') [l, r] = [spare / 2, 0]; else if (/auto|%/.test(a)) [l, r] = [spare - right, 0]; else r = 0;
+      }
+      set(el, { 'margin-left': l + g.left, 'margin-right': r + flowWidth - g.left - w });
+      if (table) set(el, { ...(el.dataset.tx ? {} : { 'max-width': w }), ...(/%$/.test(el.style.width) ? { width: (parseFloat(el.style.width) / 100) * w } : {}) });
       // The items of a list, each in a column of its own.
       if (cols[s].uneven && /^[UO]L$/.test(el.tagName)) for (const li of el.children) { const own = cols[s].ws[assume.get(li)?.col ?? 0] ?? w; if (Math.abs(own - w) > 0.1) set(li, { 'margin-right': w - own }); }
     }
@@ -295,18 +313,20 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   }
 
   // ── tables beside each other, and those that stand by the page
-  const standing = standingTables(view);
+  const standing = standingTables(view, sunk);
+  const sinking = sunkTables(view, sunk, { geo, set });
   for (const [el, s] of standing) {
     const r = rectOf(el);
     set(el, { position: 'absolute', left: 0, top: 0, margin: 0 });
     Object.assign(s, { page: null, width: r?.width ?? 0, height: r ? r.bottom - r.top : 0 });
   }
   const besides = sideBySide(view, { rectOf, set, widthOf: (el) => { const s = sectionOf(view, el); const g = geo[s].inset; return { left: g.left, width: cols[s].n > 1 ? cols[s].w : flowWidth - g.left - g.right }; } });
-  if (standing.size || besides) write();
+  if (standing.size || sinking.size || besides) write();
+  const inLine = tablesInLines(view, { rectOf, set, extra, write, full: (el) => { const g = geo[sectionOf(view, el)]; return g.height - g.top - g.bottom; } });
   for (const [el, s] of standing) { const r = rectOf(el); Object.assign(s, { zeroX: r?.left ?? 0, zeroY: r?.top ?? 0, height: r ? r.bottom - r.top : s.height }); }
 
   // ── measuring
-  const { items, containers } = collect(view, rectOf, new Map([...notes, ...standing]));
+  const { items, containers } = collect(view, rectOf, new Map([...notes, ...standing, ...sinking]));
   // Each standing table goes by the piece that follows it (the last one by the piece before).
   const anchors = new Map();
   for (const [el, s] of standing) {
@@ -365,8 +385,8 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
    */
   const gapsOf = (item) => {
     if (item.gaps) return item.gaps;
-    item.gaps = { top: 0, bottom: 0 };
-    if (item.kind !== 'text' || !/\d/.test(getComputedStyle(item.el).getPropertyValue('--em'))) return item.gaps;
+    item.gaps = { top: inLine.get(item.el)?.top ?? 0, bottom: 0 };
+    if (item.kind !== 'text' || inLine.has(item.el) || !/\d/.test(getComputedStyle(item.el).getPropertyValue('--em'))) return item.gaps;
     const walker = document.createTreeWalker(item.el, NodeFilter.SHOW_TEXT, (n) => (n.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
     const half = (node) => { const cs = getComputedStyle(node?.parentElement ?? item.el); return Math.max(0, ((parseFloat(cs.lineHeight) || 0) - parseFloat(cs.fontSize)) / 2); };
     const first = walker.nextNode();
@@ -424,7 +444,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   /** How many units from `from` fit in `room` px (0: none), with no single line left alone. */
   const cut = (item, from, room, force, page) => {
     const { units, ok } = unitsOf(item);
-    if (!units.length || (cols[item.section].uneven && !force && !pliable(item))) return 0;
+    if (!units.length || inLine.get(item.el)?.whole || (cols[item.section].uneven && !force && !pliable(item))) return 0;
     const start = topOfUnit(item, from);
     let fit = 0;
     const fill = () => { while (from + fit < units.length && units[from + fit].bottom - start + noteRoom(item, from, from + fit + 1, page) <= room + EPS) fit += 1; };
@@ -464,7 +484,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   const clear = (page, y) => { for (let b = bandUnder(page, y); b && b.top <= y + EPS; b = bandUnder(page, y)) y = b.bottom; return y; };
   const endAt = (page, y) => Math.min(contentBottom(page), bandUnder(page, y)?.top ?? Infinity);
   const styled = (item, name, value) => item.push.style?.[name] === value || item.el.style?.[name] === value;
-  const keeps = (item) => isHeading(item.el) || styled(item, 'breakAfter', 'avoid');
+  const keeps = (item) => (isHeading(item.el) && !item.el.matches('[data-px~="loose"]')) || styled(item, 'breakAfter', 'avoid');
   const breaks = (item) => styled(item, 'breakBefore', 'page') || styled(item, 'pageBreakBefore', 'always');
   const isBreak = (item, name) => item.el.tagName === 'HR' && item.el.classList.contains(name);
 
@@ -532,7 +552,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
             if (y > contentBottom(s.cur) - EPS) y = newPage();
             else { s.colTop = y; s.deep = y; check = { i: s.i, from: 0, colTop: y, cur: s.cur }; }
           } else y = newPage();
-        } else if ((s.forcePage || breaks(item)) && y > contentTop(s.cur) + 1) y = newPage();
+        } else if (s.forcePage || (breaks(item) && y > contentTop(s.cur) + 1)) y = newPage(); // (Two page breaks in a row leave an empty page.)
         else if (multi && s.forceColumn) y = next();
         // (A page break under a full page stays on it: on the next one it would leave that page empty.)
         else if (stays) y = Math.max(y, s.colTop);
@@ -725,6 +745,8 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     const table = item.el;
     const { units, head, headHeight } = unitsOf(item);
     const rows = [...table.rows];
+    const areas = zoneParts(table, { parts: parts.map((p) => ({ page: p.page, x: item.left + shiftOf(item.section, p.col), y: p.y, h: p.h, from: topOfUnit(item, p.from) })), top: item.top, head: headHeight, tools: { rectOf } });
+    decor.push(...areas);
     const bordersOf = (el) => { const cs = getComputedStyle(el); return SIDES.map((s) => ({ w: cs[`border${s}Style`] === 'none' ? 0 : parseFloat(cs[`border${s}Width`]) || 0, css: `${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` })); };
     const known = new Map();
     const read = (cell) => { if (!cell) return null; if (!known.has(cell)) known.set(cell, bordersOf(cell)); return known.get(cell); };
@@ -755,7 +777,8 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
       edge.l = half(a.left - whole.left);
       edge.r = half(whole.right - b.right);
     }
-    const entry = set(table, collapsed ? { 'border-collapse': 'separate', 'border-spacing': '0', border: '0 none', 'padding-left': edge.l, 'padding-right': edge.r } : {});
+    const entry = set(table, areas.length ? { 'background-image': 'none' } : {});
+    if (collapsed) set(table, { 'border-collapse': 'separate', 'border-spacing': '0', border: '0 none', 'padding-left': edge.l, 'padding-right': edge.r });
     if (collapsed) {
       // The grid of cells, for the neighbours above and to the left.
       const grid = rows.map(() => []);
@@ -948,5 +971,5 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   items.forEach((item, i) => { if (places[i].parts.length > 1) split.push({ el: item.el, kind: item.kind, left: item.left, width: widthIn(item, places[i].parts[0].col), moved: moves.has(item.el), parts: places[i].parts.map((p) => ({ ...p, x: shiftOf(item.section, p.col) })) }); });
   // Where every part is drawn, for the mouse (editor/pointer.js).
   const areas = !anyColumns && !moves.size ? null : items.flatMap((item, i) => places[i].parts.map((p, k) => ({ el: item.el, part: moves.has(item.el) ? k : 0, x: item.left + shiftOf(item.section, p.col), y: p.y, w: widthIn(item, p.col), h: p.h }))).concat(noteAreas);
-  return { boxes, regions, split, decor, areas, used, notePages };
+  return { boxes, regions, split, decor, areas, used, notePages, sunk: sinking, rectOf };
 }

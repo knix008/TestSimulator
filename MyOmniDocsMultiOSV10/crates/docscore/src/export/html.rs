@@ -7,6 +7,8 @@ use crate::util::{self, html_escape};
 
 pub const CSS: &str = r#"
 :is(p, li, h1, h2, h3, h4, h5, h6, td, th):has([data-wrap="behind"], [data-wrap="front"]) { position: relative; }
+:is(p, h1, h2, h3, h4, h5, h6):not(:has(br)):has([data-wrap="behind"], [data-wrap="front"])::after { content: '\200b'; }
+td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:0."] { position: relative; top: calc((1 - var(--em)) * 0.5em); }
 body { isolation: isolate; }
 @property --text-line { syntax: '*'; inherits: false; }
 body, body * { --line: var(--text-line, var(--font-line, 1.15)); }
@@ -15,7 +17,7 @@ body, body * { --line: var(--text-line, var(--font-line, 1.15)); }
 span[style*="font-size"] { line-height: var(--em, inherit); }
 /* A run in a font of its own: its line is that font's, so each line is as tall as its tallest font. */
 [style*="--run-line"] { line-height: var(--em, calc(var(--lines, 1.15) * var(--run-line))); }
-[style*="--text-size"] { font-size: var(--text-size); }
+[style*="--text-size"] { font-size: var(--text-size) !important; }
 [style*="--text-font"] { font-family: var(--text-font), 'Malgun Gothic', sans-serif; }
 body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif; font-size: 11pt; --lines: 1.15; line-height: calc(var(--lines) * var(--line, 1.15)); color: #1f1f1f; max-width: 820px; margin: 2rem auto; padding: 0 1.5rem; }
 h1, h2, h3, h4, h5, h6 { --lines: 1.15; margin: 1.1em 0 .45em; }
@@ -320,6 +322,9 @@ fn list_is_ours(format: &str, ordered: bool) -> bool {
 }
 
 fn css_list_type(format: &str, ordered: bool) -> String {
+    if let Some(picture) = crate::pagex::bullet_picture(format).filter(|_| !ordered) {
+        return format!("disc;list-style-image:{}", crate::pagex::bullet_image(picture, 13.33));
+    }
     if let (_, Some(bullet)) = crate::pagex::list_parts(format) {
         return if ordered { "decimal".into() } else { format!("'{}  '", html_escape(&bullet.replace(['\'', '\\', ';'], ""))) };
     }
@@ -428,9 +433,16 @@ fn text_line(p: &Paragraph) -> Option<(String, Option<String>)> {
     Some((unit.to_string(), Some(format!("'{}'", font.replace(['\'', '"', ';'], "")))))
 }
 
+/// The fields that show a text of their own (format.js textSize has the same).
+const SHOWN: [&str; 8] = ["page", "pages", "date", "time", "title", "author", "filename", "seq"];
+
 /// The size of a paragraph's own line where all of its text has sizes of its own: the smallest of them
 /// (the text sets taller lines itself); without text, the size it keeps.
 fn text_size(p: &Paragraph) -> Option<f32> {
+    // (A page number, a date … is a letter of the paragraph's own size.)
+    if p.inlines.iter().any(|i| matches!(i, Inline::Field { field } if crate::marks::begins(field).is_none() && SHOWN.contains(&field.split(':').next().unwrap_or("")))) {
+        return None;
+    }
     let runs = |blank: bool| p.inlines.iter().filter_map(move |i| if let Inline::Text(r) = i { (blank || !r.text.trim().is_empty()).then_some(r.marks.size) } else { None });
     let blank = runs(false).next().is_none();
     let least = runs(blank).fold(f32::INFINITY, f32::min);
@@ -460,6 +472,8 @@ pub fn paragraph_style(p: &Paragraph) -> String {
     }
     if p.align == "distribute" {
         style.push_str("text-align:justify;text-align-last:justify;");
+    } else if p.align == "divide" {
+        style.push_str("text-align:justify;text-align-last:justify;text-justify:inter-word;");
     } else if !p.align.is_empty() {
         style.push_str(&format!("text-align:{};", p.align));
     }

@@ -41,9 +41,22 @@ pub fn precedents(doc: &Doc, home: usize, e: &Expr, depth: u32, out: &mut Vec<(u
     precedents_at(doc, home, e, (0, 0), depth, out);
 }
 
+/// Whether a function wants to know of a reference only where it is.
+fn asks_place(name: &str, args: &[Expr]) -> bool {
+    match name {
+        "ROW" | "ROWS" | "COLUMN" | "COLUMNS" => true,
+        "CELL" => matches!(args.first(), Some(Expr::Str(s)) if ["filename", "address", "row", "col"].contains(&s.to_lowercase().as_str())),
+        _ => false,
+    }
+}
+
 /// Static precedents of the formula in cell `at` of sheet `home`.
 pub fn precedents_at(doc: &Doc, home: usize, e: &Expr, at: (u32, u32), depth: u32, out: &mut Vec<(usize, Rect)>) {
+    // Asking where a cell is does not read it: =ROW(A1) may stand in A1.
+    let mut places: Vec<*const Expr> = Vec::new();
     e.walk(&mut |x| match x {
+        Expr::Ref(_) if places.contains(&std::ptr::from_ref(x)) => {}
+        Expr::Func(n, args) if asks_place(n, args) => places.extend(args.iter().map(std::ptr::from_ref)),
         Expr::Table(t) => {
             if let Some(b) = &t.bound {
                 precedents_at(doc, home, &Expr::Ref(b.clone()), at, depth, out);

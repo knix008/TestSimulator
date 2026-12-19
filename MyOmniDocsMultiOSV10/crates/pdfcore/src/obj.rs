@@ -214,6 +214,8 @@ pub struct Model {
     pub version: (u8, u8),
     /// The file identifier to write (the first `/ID` string); a digest of the document when `None`.
     pub file_id: Option<Vec<u8>>,
+    /// What the last edit has to say (taken out by `pdf.edit` and put into its reply).
+    pub notes: Vec<serde_json::Value>,
 }
 
 impl Model {

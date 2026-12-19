@@ -43,7 +43,7 @@ xlCategory 1 xlValue 2 xlSeriesAxis 3 xlPrimary 1 xlSecondary 2
 xlLegendPositionBottom -4107 xlLegendPositionLeft -4131 xlLegendPositionRight -4152 xlLegendPositionTop -4160 xlLegendPositionCorner 2
 xlLabelPositionCenter -4108 xlLabelPositionAbove 0 xlLabelPositionBelow 1 xlLabelPositionOutsideEnd 2 xlLabelPositionInsideEnd 3 xlLabelPositionInsideBase 4
 xlMarkerStyleNone -4142 xlMarkerStyleAutomatic -4105 xlMarkerStyleCircle 8 xlMarkerStyleSquare 1 xlMarkerStyleDiamond 2 xlMarkerStyleTriangle 3
-xlPolynomial 3 xlLogarithmic -4133 xlExponential 5 xlPower 4 xlMovingAvg 6 xlDataLabelsShowValue 2 xlDataLabelsShowPercent 3 xlDataLabelsShowLabel 4 xlDataLabelsShowNone -4142
+xlDataBarFillSolid 0 xlDataBarFillGradient 1 xlDataBarBorderNone 0 xlDataBarBorderSolid 1 xlDataBarAxisAutomatic 0 xlDataBarAxisMidpoint 1 xlDataBarAxisNone 2 xlConditionValueAutomaticMin 6 xlConditionValueAutomaticMax 7 xlPolynomial 3 xlLogarithmic -4133 xlExponential 5 xlPower 4 xlMovingAvg 6 xlDataLabelsShowValue 2 xlDataLabelsShowPercent 3 xlDataLabelsShowLabel 4 xlDataLabelsShowNone -4142
 xlLocationAsNewSheet 1 xlLocationAsObject 2
 xlPortrait 1 xlLandscape 2 xlPaperA4 9 xlPaperA3 8 xlPaperA5 11 xlPaperB4 12 xlPaperB5 13 xlPaperLetter 1 xlPaperLegal 5 xlPaperTabloid 3 xlDownThenOver 1 xlOverThenDown 2 xlPageBreakAutomatic -4105 xlPageBreakManual -4135 xlPageBreakNone -4142
 xlSrcRange 1 xlSrcExternal 0 xlSrcQuery 3 xlTotalsCalculationNone 0 xlTotalsCalculationSum 1 xlTotalsCalculationAverage 2 xlTotalsCalculationCount 3 xlTotalsCalculationCountNums 4 xlTotalsCalculationMin 5 xlTotalsCalculationMax 6 xlTotalsCalculationStdDev 7 xlTotalsCalculationVar 8 xlTotalsCalculationCustom 9

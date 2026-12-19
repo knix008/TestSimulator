@@ -542,6 +542,19 @@ impl Plan {
                 if p.kind == Kind::Picture {
                     let (id, px) = if !obj.link.is_empty() { (self.link(&obj.link), None) } else if obj.missing { (0, None) } else { self.address(if obj.file.is_empty() { &image.src } else { &obj.file })? };
                     p.file = id.to_string();
+                    p.video = obj.video.as_ref().map(|v| {
+                        let file = if v.web {
+                            0
+                        } else if let Some((_, bytes)) = util::parse_data_url(&v.src) {
+                            let (mime, ext) = crate::import::hwp_video::kind(&bytes, &v.name);
+                            self.file(bytes, ext, mime)
+                        } else if v.src.is_empty() {
+                            0
+                        } else {
+                            self.link(&v.src)
+                        };
+                        (v.clone(), file)
+                    });
                     if let Some((pw, ph)) = px.filter(|(a, b)| *a > 0 && *b > 0) {
                         let (pw, ph) = (f64::from(pw), f64::from(ph));
                         size = match (size.0 > 0.0, size.1 > 0.0) {
@@ -585,9 +598,6 @@ impl Plan {
                 if !kept {
                     eq.script = crate::hwpeq::from_tex(tex);
                     eq.own.clear();
-                }
-                if eq.script.trim().is_empty() {
-                    return None;
                 }
                 if eq.size <= 0.0 {
                     eq.size = 10.0;
@@ -732,7 +742,7 @@ impl Plan {
             let pad = if obj.pad.len() == 4 { [obj.pad[3], obj.pad[1], obj.pad[0], obj.pad[2]].map(|v| u(v) as i64) } else { [283; 4] };
             // (A shape with nothing said is written with its words in the middle, as the page shows it.)
             let usual = if shape.blocks.is_empty() && shape.kind != "textbox" { 1 } else { 0 };
-            p.text = Some(RawText { pad, valign: at(&["", "middle", "bottom"], &obj.valign).filter(|_| !obj.valign.is_empty()).unwrap_or(usual), direction: match obj.direction.as_str() { "vertical" => "vertical", "down" => "down", _ => "" }, blocks });
+            p.text = Some(RawText { pad, valign: at(&["", "middle", "bottom"], &obj.valign).filter(|_| !obj.valign.is_empty()).unwrap_or(usual), direction: match obj.direction.as_str() { "vertical" => "vertical", "down" => "down", _ => "" }, blocks, flow: (crate::textflow::number(&shape.name), crate::textflow::number(&shape.next)) });
         }
     }
 }
@@ -746,6 +756,14 @@ fn art_color(src: &str) -> String {
 /// A field with the words its shape shows now.
 fn said(form: &FormX, shape: &Shape) -> FormX {
     let mut f = form.clone();
+    // (Its letters as the text shows them now.)
+    let mut shown = shape.blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(&p.inlines) } else { None }).flatten().filter_map(|i| if let Inline::Text(t) = i { Some(&t.marks) } else { None });
+    if let Some(marks) = shown.next() {
+        f.letters = Some(marks.clone());
+        if !marks.color.is_empty() {
+            f.ink.clone_from(&marks.color);
+        }
+    }
     let text = if shape.blocks.is_empty() { shape.text.clone() } else { drawx::plain(&shape.blocks) };
     if text == crate::import::hwp_form::words(form) || (shape.blocks.is_empty() && shape.text.is_empty()) {
         return f;

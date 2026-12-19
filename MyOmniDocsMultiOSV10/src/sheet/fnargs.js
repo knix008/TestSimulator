@@ -4,6 +4,7 @@ import { t } from '../i18n.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { bodyDialog } from '../office/common.js';
+import { pickCells } from './cellpick.js';
 
 const MOST = 127;
 
@@ -66,18 +67,24 @@ export function argumentForm({ app, e, info, values = [] }) {
     const first = Number(/\d+$/.exec(base)?.[0] ?? 1);
     return { name: `${base.replace(/\d+$/, '')}${first + 1 + Math.floor((i - args.length) / repeat)}`, optional: true };
   };
+  // The sheet the formula is on, whatever sheet is on show while pointing.
+  const home = e.editSheet ?? e.sheetIndex;
   let rows = Math.max(args.length, filled.length);
   const formula = () => {
     const list = Array.from({ length: rows }, (_, i) => (filled[i] ?? '').trim());
     while (list.length && !list.at(-1)) list.pop();
     return `${info.name}(${list.join(',')})`;
   };
-  const value = async (text) => (text ? app.core('sheet.evaluate', { id: e.id, sheet: e.sheetIndex, formula: `=${text}` }).catch((error) => ({ d: String(error?.message ?? error), bad: true })) : { d: '' });
+  const value = async (text) => (text ? app.core('sheet.evaluate', { id: e.id, sheet: home, formula: `=${text}` }).catch((error) => ({ d: String(error?.message ?? error), bad: true })) : { d: '' });
   const rowHtml = (i) => {
     const { name, optional } = nameOf(i);
-    return `<label class="fa-name${optional ? '' : ' needed'}" for="fa-${i}" title="${escapeHtml(name)}">${escapeHtml(name)}</label><input type="text" id="fa-${i}" data-fa="${i}" value="${escapeHtml(filled[i] ?? '')}" spellcheck="false" autocomplete="off" ${i === 0 ? 'autofocus' : ''}/><output data-fa-value="${i}"></output>`;
+    return `<label class="fa-name${optional ? '' : ' needed'}" for="fa-${i}" title="${escapeHtml(name)}">${escapeHtml(name)}</label><input type="text" id="fa-${i}" data-fa="${i}" value="${escapeHtml(filled[i] ?? '')}" spellcheck="false" autocomplete="off" ${i === 0 ? 'autofocus' : ''}/><button type="button" class="icon-button fa-pick" data-fa-pick="${i}" title="${escapeHtml(t('sheet.m.pickCells'))}" aria-label="${escapeHtml(t('sheet.m.pickCells'))}">${icon('shPickCells')}</button><output data-fa-value="${i}"></output>`;
   };
-  return bodyDialog({
+  // The window leaves the sheet free: a press or a drag there writes the cells into the field with the focus.
+  let field = null;
+  let done = null;
+  const value0 = bodyDialog({
+    modeless: true,
     title: `${t('sheet.m.functionArgs')} — ${info.name}`, glyph: 'shFunctionArgs', width: 640,
     body: `<div class="fa-dialog"><p class="fa-about">${escapeHtml(info.description ?? '')}</p><code class="fa-syntax">${escapeHtml(info.syntax ?? info.name)}</code>
       <div class="fa-rows">${args.length ? Array.from({ length: rows }, (_, i) => rowHtml(i)).join('') : `<p class="muted">${escapeHtml(t('sheet.m.noArguments'))}</p>`}</div>
@@ -85,6 +92,20 @@ export function argumentForm({ app, e, info, values = [] }) {
     onMount: (box) => {
       const grid = box.querySelector('.fa-rows');
       let turn = 0;
+      const dialog = box.closest('.popup') ?? box;
+      field = grid.querySelector('input');
+      if (field) done = pickCells(e, () => (field?.isConnected ? field : null));
+      e.onClose = () => dialog.querySelector('[data-dialog-button="cancel"]')?.click();
+      grid.addEventListener('focusin', (event) => { if (event.target.matches('input')) { field = event.target; e.draw(); } });
+      // The button folds the window to its one field, and opens it again.
+      grid.addEventListener('click', (event) => {
+        const b = event.target.closest('[data-fa-pick]');
+        if (!b) return;
+        const only = dialog.classList.toggle('fa-folded');
+        for (const el of grid.children) el.classList.toggle('fa-only', only && [el.dataset.fa, el.dataset.faPick, el.dataset.faValue, el.getAttribute('for')?.slice(3)].includes(b.dataset.faPick));
+        field = grid.querySelector(`input[data-fa="${b.dataset.faPick}"]`);
+        field.focus();
+      });
       const show = async (i) => {
         const out = grid.querySelector(`[data-fa-value="${i}"]`);
         if (!out) return null;
@@ -126,12 +147,19 @@ export function argumentForm({ app, e, info, values = [] }) {
       for (let i = 0; i < rows; i += 1) if (filled[i]) show(i);
       total();
     },
-    read: () => formula(),
+    read: (box) => {
+      // Enter in the folded window opens it again; the next one takes the formula.
+      const folded = box.closest('.fa-folded')?.querySelector('.fa-pick.fa-only');
+      if (folded) { folded.click(); return null; }
+      return formula();
+    },
   });
+  return value0.finally(() => { done?.(); e.onClose = null; });
 }
 
 /** The form for the function at the caret of the formula being typed, or the first one of the cell's formula. */
 export async function functionArguments({ app, e, pick }) {
+  if (e.picker) return; // its window is open
   const typing = e.mode !== 'ready';
   const field = typing ? e.rich.where().field : null;
   const { r, c } = e.sel.active;

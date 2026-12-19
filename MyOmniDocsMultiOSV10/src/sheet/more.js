@@ -323,7 +323,7 @@ export function morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader })
     const w = (geo.x(g.c2 + 1) - geo.x(g.c1)) / e.zoom; const h = (geo.y(g.r2 + 1) - geo.y(g.r1)) / e.zoom;
     e.setZoom(Math.max(0.1, Math.min(4, Math.floor(Math.min((e.viewW - e.hw) / w, (e.viewH - e.hh) / h) * 100) / 100)));
     const now = e.geo;
-    e.scroller.scrollLeft = now.x(g.c1); e.scroller.scrollTop = now.y(g.r1);
+    e.scrollX = now.x(g.c1); e.scroller.scrollTop = now.y(g.r1);
   }
   async function background() {
     const e = ed();
@@ -726,10 +726,8 @@ export function morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader })
   }
   /** The menu of a text being typed, in the cell or in the formula bar. */
   function editMenu(e, point, { selected, bar, plain }) {
-    const items = selected ? [...app.textBar(bar, point), ...app.menuItems([...plain.filter((id) => id !== 'sep' && !bar.includes(id))])] : app.menuItems(plain);
-    if (items.at(-1) === 'sep') items.pop();
     void e;
-    showMenu(items, point);
+    app.contextMenu(app.menuItems(selected ? [...bar, 'sep', ...plain] : plain.filter((id) => !['cut', 'copy'].includes(id))), point);
   }
   /** The list of a validated cell, or the texts of its column. */
   async function pickList() {
@@ -739,9 +737,8 @@ export function morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader })
     const list = own ?? columnTexts(e, r, c).sort((a, b) => a.localeCompare(b));
     if (!list.length) { app.notify('info', t('sheet.m.noList')); return; }
     const box = e.cellRect(r, c);
-    const frame = e.body.getBoundingClientRect();
     const now = e.cell(r, c)?.d;
-    showMenu(list.slice(0, 500).map((value) => ({ label: value, icon: 'check', checked: value === now ? true : undefined, run: () => e.apply('typing', [{ op: 'set', sheet: S(), r, c, input: own || !/^[=+\-@'\d]/.test(value) ? value : `'${value}` }]) })), { left: frame.left + box.x, top: frame.top + box.y + box.h, bottom: frame.top + box.y + box.h });
+    showMenu(list.slice(0, 500).map((value) => ({ label: value, icon: 'check', checked: value === now ? true : undefined, run: () => e.apply('typing', [{ op: 'set', sheet: S(), r, c, input: own || !/^[=+\-@'\d]/.test(value) ? value : `'${value}` }]) })), e.below(box, e.rtl ? box.x + box.w : box.x));
   }
   /** Ctrl+Enter's neighbour for dragged copies: room first, then the copied cells. */
   const insertCopied = () => ed().insertCopied();
@@ -776,6 +773,7 @@ export function morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader })
     'sh.toValues': C('sheet.m.toValues', 'shToValues', () => apply('values', { op: 'values', sheet: S(), ranges: ed().usedRanges() })),
     'sh.headings': C('sheet.m.headings', 'shHeadings', () => view({ headings: !viewFlag('headings')() }), { checked: () => has() && viewFlag('headings')() }),
     'sh.zeros': C('sheet.m.zeros', 'shZeros', () => view({ zeros: !viewFlag('zeros')() }), { checked: () => has() && viewFlag('zeros')() }),
+    'sh.sheetRtl': C('sheet.m.sheetRtl', 'shSheetRtl', () => view({ rtl: !ed().rtl }), { enabled: () => has() && !ed().chartSheet, checked: () => has() && Boolean(ed().rtl) }),
     'sh.r1c1': C('sheet.m.r1c1', 'shR1C1', async () => { const e = ed(); if (await apply('refStyle', { op: 'refStyle', r1c1: !e.r1c1 })) { e.syncBar(); e.draw(); } }, { checked: () => has() && ed().r1c1 }),
     'sh.formulaBar': C('sheet.formulaBar', 'shFormulaBar', () => { const el = ed().el.querySelector('.sheet-formula'); el.hidden = !el.hidden; ed().refreshSize(); }, { checked: () => has() && !ed().el.querySelector('.sheet-formula').hidden }),
     'sh.namedViews': C('sheet.m.namedViews', 'shNamedViews', () => namedViews()),

@@ -911,13 +911,14 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs, p
     cols.extend(sheet.hidden_cols.iter().copied());
     cols.extend(sheet.col_levels.keys().copied());
     cols.extend(sheet.collapsed_cols.iter().copied());
+    cols.extend(sheet.col_styles.keys().copied());
     let cols_max = cols.iter().copied().filter(|&c| c < XLS_COLS).max();
     for c in cols.into_iter().filter(|&c| c < XLS_COLS) {
         let mut d = Vec::new();
         w16(&mut d, c as u16);
         w16(&mut d, c as u16);
         w16(&mut d, px_to_width(sheet.col_width(c)));
-        w16(&mut d, XF_BASE);
+        w16(&mut d, sheet.col_styles.get(&c).map_or(XF_BASE, |s| xf_of(*s, cx.xf_count)));
         let mut f: u16 = 0;
         if sheet.hidden_cols.contains(&c) {
             f |= 1;
@@ -976,6 +977,7 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs, p
     rows.extend(sheet.filtered_rows.iter().copied());
     rows.extend(sheet.row_levels.keys().copied());
     rows.extend(sheet.collapsed_rows.iter().copied());
+    rows.extend(sheet.row_styles.keys().copied());
     let rows: Vec<u32> = rows.into_iter().filter(|&r| r < XLS_ROWS).collect();
     let mut i = 0;
     while i < rows.len() {
@@ -1004,8 +1006,12 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs, p
             if sheet.row_heights.contains_key(&r) {
                 f |= 0x40;
             }
+            let look = sheet.row_styles.get(&r);
+            if look.is_some() {
+                f |= 0x80;
+            }
             w16(&mut d, f);
-            w16(&mut d, XF_BASE);
+            w16(&mut d, look.map_or(XF_BASE, |s| xf_of(*s, cx.xf_count)));
             rec(&mut out, 0x0208, &d);
         }
         for &r in &rows[i..j] {
@@ -1314,6 +1320,46 @@ fn drawings(wb: &Workbook, forms: Vec<Vec<ChartForm>>, cameras: &[super::xls_dra
     cx.plan
 }
 
+/// A chart substream as a sheet of its own: with the sheet's page, protection, window and tab colour.
+fn chart_sheet(records: Vec<u8>, sheet: &Sheet, active: bool, tab: Option<u16>) -> Vec<u8> {
+    const PAGE: [u16; 9] = [0x0014, 0x0015, 0x0083, 0x0084, 0x0026, 0x0027, 0x0028, 0x0029, 0x00A1];
+    let mut out = Vec::new();
+    let mut at = 0;
+    while at + 4 <= records.len() {
+        let id = u16::from_le_bytes([records[at], records[at + 1]]);
+        let next = at + 4 + u16::from_le_bytes([records[at + 2], records[at + 3]]) as usize;
+        match id {
+            _ if PAGE.contains(&id) => {}
+            0x000A => {
+                if let Some(p) = &sheet.protection {
+                    u16_rec(&mut out, 0x0012, 1);
+                    u16_rec(&mut out, 0x0063, (!p.objects) as u16);
+                    let h = hash_of(&p.password);
+                    if h != 0 {
+                        u16_rec(&mut out, 0x0013, h);
+                    }
+                }
+                let mut d = Vec::new();
+                w16(&mut d, 0x00A0 | if active { 0x0600 } else { 0 });
+                d.extend([0; 8]);
+                rec(&mut out, 0x023E, &d); // WINDOW2
+                out.extend_from_slice(&records[at..next.min(records.len())]);
+            }
+            _ => out.extend_from_slice(&records[at..next.min(records.len())]),
+        }
+        if id == 0x0809 {
+            if let Some(c) = tab {
+                feat::tab_color(&mut out, Some(c));
+            }
+            for (id, b) in crate::pagefiles::xls_chart_records(sheet) {
+                rec(&mut out, id, &b);
+            }
+        }
+        at = next;
+    }
+    out
+}
+
 fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[super::xls_draw::ChartPicture]) -> Result<Book, String> {
     let doc = &wb.doc;
     if doc.sheets.is_empty() {
@@ -1349,6 +1395,16 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
         .collect();
     let tab_colors: Vec<Option<u16>> = doc.sheets.iter().map(|s| s.color.as_deref().and_then(|c| pal.index(c))).collect();
     let forms = chart_forms(wb, charts, &mut tables, &mut ext, &mut pal);
+    // A sheet that is one chart is that chart's own stream, not a sheet with an object.
+    let mut forms = forms;
+    let mut whole: Vec<Option<Vec<u8>>> = vec![None; doc.sheets.len()];
+    for (i, s) in doc.sheets.iter().enumerate() {
+        if let (true, [ChartForm::Records(r)]) = (s.misc.view.chart, forms[i].as_mut_slice()) {
+            whole[i] = Some(chart_sheet(std::mem::take(r), s, i == doc.active, tab_colors[i]));
+            forms[i] = vec![ChartForm::Nothing];
+        }
+    }
+    let is_chart: Vec<bool> = whole.iter().map(Option::is_some).collect();
     let plan = drawings(wb, forms, cameras, &feat::Fx { names: &names, defined: &defined }, &mut tables, &mut ext, &mut pal);
     let caches = pivot::caches(doc, &wb.styles, &mut tables.formats);
     let ko = wb.lang == "ko";
@@ -1357,6 +1413,9 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
         .iter()
         .enumerate()
         .map(|(i, s)| {
+            if let Some(chart) = whole[i].take() {
+                return chart;
+            }
             let cx = SheetCtx { rich: &rich, doc, si: i, arrays: Default::default(), plan: &plan, caches: &caches, ko, names: &names, defined: &defined, xf_count: tables.xfs.len(), active: i == doc.active, tab_color: tab_colors[i] };
             write_sheet(s, &cx, &mut sst, &mut ext, &mut pal)
         })
@@ -1458,7 +1517,7 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
         let mut d = Vec::new();
         w32(&mut d, 0);
         w8(&mut d, s.hidden as u8);
-        w8(&mut d, 0);
+        w8(&mut d, if is_chart[i] { 2 } else { 0 });
         short_string(&mut d, &names[i]);
         patches.push(g.len() + 4);
         rec(&mut g, 0x0085, &d);
