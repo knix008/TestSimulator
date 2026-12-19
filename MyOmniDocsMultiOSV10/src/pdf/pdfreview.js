@@ -4,7 +4,7 @@
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
-import { formDialog, confirmDialog } from '../ui/dialog.js';
+import { formDialog, confirmDialog } from './pdfdialog.js';
 import { showMenu } from '../ui/menu.js';
 import { section, row, num, text, area, select, color, toggle, buttons, actions, empty } from '../office/panel.js';
 

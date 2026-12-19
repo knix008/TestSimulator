@@ -43,7 +43,8 @@ pub fn lex(text: &str) -> Result<Vec<Tok>, String> {
                 i += 1;
             }
             let after = matches!(out.last(), Some(Tok::Ident(_) | Tok::RParen | Tok::Hash | Tok::Struct(_)));
-            let word = matches!(out.last(), Some(Tok::Ident(_)));
+            // (`A1:B2 (C1,D1)` and `$A$1 (…)` share cells; `LOG10 (…)` is a function.)
+            let word = matches!(out.last(), Some(Tok::Ident(n)) if !n.contains('$')) && !matches!(out.iter().rev().nth(1), Some(Tok::Colon));
             let before = chars.get(i).is_some_and(|&n| (ident_char(n) && !n.is_ascii_digit()) || n == '\'' || (n == '(' && !word));
             if after && before {
                 out.push(Tok::Space);

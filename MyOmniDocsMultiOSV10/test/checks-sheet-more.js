@@ -82,7 +82,7 @@ export default function checks(h) {
       expect(!document.querySelector('.sheet-rich-view').hidden && e.mode !== 'ready', 'the looks are not shown while typing');
       await e.commitEdit(1, 0);
       const runs = () => (cell('A1').rich ?? []).map((x) => `${x.at}${x.vert ?? ''}${x.bold ? 'b' : ''}`).join();
-      expect(runs() === '0,4super,5,6b' && d('A1') === 'E=mc2 ok' && !st('A1').bold, () => JSON.stringify(cell('A1')));
+      expect(runs() === '4super,5,6b' && d('A1') === 'E=mc2 ok' && !st('A1').bold, () => JSON.stringify(cell('A1')));
       for (const f of ['xlsx', 'xls', 'ods']) { const c = (await reread(f)).sheets[0].cells[0]; expect(c.rich?.some((x) => x.vert === 'super') && c.rich.some((x) => x.bold), () => `${f}: ${JSON.stringify(c)}`); }
     }, WEB],
     ['sheet text', 'sh.subscript', 'a whole cell becomes subscript and back', async () => {
@@ -155,6 +155,36 @@ export default function checks(h) {
       expect(e.input.value === '=1+SUM(B2:B3,B4)*2' && e.mode !== 'ready', e.input.value);
       await e.commitEdit(0, 0, { stay: true });
       expect(d('E1') === '21', d('E1'));
+    }, WEB],
+
+    // ───────────────────────── recorded changes
+    ['sheet data', 'sh.trackChanges', 'typed cells and new rows are noted with who and when', async () => {
+      const e = await fresh();
+      await exec('sh.trackChanges');
+      await until(() => app().commands['sh.trackChanges'].checked(), 3000, 'the recording');
+      pick('B2'); typeIn('30'); await e.commitEdit(1, 0);
+      await e.apply('rows', [{ op: 'insertRows', sheet: 0, at: 0, count: 1 }]);
+      const l = () => e.book.sheets[0].bookMisc.changes.list;
+      expect(l().length === 2 && l()[0].old === '3' && l()[0].new === '30' && l()[0].r === 2 && l()[0].time > 1e12 && l()[1].kind === 'insertRows', () => JSON.stringify(l()));
+      for (const f of ['xlsx', 'xls', 'ods']) expect((await reread(f)).sheets[0].bookMisc.changes.list.length === 2, f);
+    }, WEB],
+    ['sheet data', 'sh.changeList', 'a change is accepted, another rejected', async () => {
+      const e = await fresh();
+      await exec('sh.trackChanges');
+      pick('B2'); typeIn('30'); await e.commitEdit(1, 0);
+      pick('B3'); typeIn('50'); await e.commitEdit(1, 0);
+      const done = exec('sh.changeList');
+      const box = await dialogBox();
+      expect(box.querySelectorAll('.tc-row').length === 2, 'two changes');
+      const lefts = new Set([...box.querySelectorAll('[data-tc^="reject:"]')].map((b) => Math.round(b.getBoundingClientRect().left)));
+      expect(lefts.size === 1, 'the buttons are not in a column');
+      box.querySelector('[data-tc="reject:1"]').click();
+      await until(() => d('B2') === '3', 3000, 'the old value');
+      (await until(() => box.querySelector('[data-tc="accept:2"]'), 3000, 'the other one')).click();
+      await until(() => box.querySelectorAll('.tc-row').length === 0, 3000, 'the empty list');
+      press(box, 'ok');
+      await done;
+      expect(d('B3') === '50', d('B3'));
     }, WEB],
 
     // ───────────────────────── names
@@ -268,7 +298,7 @@ export default function checks(h) {
       const tabs = () => [...e.el.querySelectorAll('[data-sheet-tab]')];
       tabs()[1].dispatchEvent(new MouseEvent('click', { bubbles: true, ctrlKey: true }));
       await settle();
-      expect(e.group?.size === 2 && tabs().every((x) => x.classList.contains('grouped')), () => `the group: ${[...(e.group ?? [])]}`);
+      expect(e.group?.size === 2 && tabs().every((x) => x.classList.contains('grouped')), () => `the group: ${[...(e.group ?? [])]} sheet ${e.sheetIndex} of ${e.book.sheets.length}, ${tabs().map((x) => x.className)}`);
       e.showSheet(0, { group: e.group });
       pick('A1:C4');
       await form('sh.fillSheets', { what: 'all' });
@@ -475,7 +505,7 @@ export default function checks(h) {
     }, WEB],
     ['sheet data', 'sh.forecast', 'a new sheet with the forecast, its limits and a chart', async () => {
       const rows = [['Month', 'Sales']];
-      for (let i = 0; i < 12; i += 1) rows.push([`2025-${String(i + 1).padStart(2, '0')}-01`, String(100 + i * 10)]);
+      for (let i = 0; i < 12; i += 1) rows.push([`2025-${String(i + 1).padStart(2, '0')}-01`, String(100 + i * 10 + [0, 3, -2, 4, 1, -3, 2, 0, -4, 3, 1, -1][i])]);
       const e = await fresh(rows);
       pick('A2');
       await form('sh.forecast', { steps: 3, level: 95, season: 1, chart: 'line' });
@@ -588,6 +618,55 @@ export default function checks(h) {
     }, WEB],
 
     // ───────────────────────── files
+    ['sheet files', 'sh.printSelection', 'prints only the selected cells, with their looks', async () => {
+      await fresh();
+      await ed().apply('test', [{ op: 'conditional', sheet: 0, index: null, rule: { range: rg('B2:B4'), type: 'cellIs', op: 'greater', values: ['4'], style: { fill: '#ff0000' } } }]);
+      pick('A2:B3');
+      const done = exec('sh.printSelection');
+      const box = await dialogBox('print');
+      const page = await until(() => [...box.querySelectorAll('iframe.pw-page')].find((f) => f.contentDocument?.body?.textContent.includes('Banana')), 6000, 'the printed page');
+      const doc = page.contentDocument;
+      const text = doc.body.textContent;
+      const red = [...doc.querySelectorAll('.sp-cells *')].some((x) => /#ff0000/i.test(x.getAttribute('fill') ?? ''));
+      press(box, 'cancel');
+      await done;
+      expect(text.includes('Apple') && !text.includes('Cherry') && !text.includes('Price'), () => text);
+      expect(red, 'the conditional format is not printed');
+    }, WEB],
+    ['sheet files', 'sh.printBook', 'prints every sheet that is not hidden', async () => {
+      await fresh();
+      await ed().apply('test', [{ op: 'addSheet', at: 1 }, { op: 'set', sheet: 1, r: 0, c: 0, input: 'Second' }, { op: 'addSheet', at: 2 }, { op: 'set', sheet: 2, r: 0, c: 0, input: 'Third' }, { op: 'hideSheet', sheet: 2, hidden: true }]);
+      const done = exec('sh.printBook');
+      const box = await dialogBox('print');
+      const doc = await until(() => [...box.querySelectorAll('iframe')].map((f) => f.contentDocument).find((x) => x?.body?.textContent.includes('Second')), 6000, 'the second sheet');
+      const text = doc.body.textContent;
+      press(box, 'cancel');
+      await done;
+      expect(text.includes('Banana') && !text.includes('Third'), () => text);
+    }, WEB],
+    ['sheet files', 'sh.headerFooter', 'puts a picture into the header; it prints and stays in the file', async () => {
+      await fresh();
+      const pickFile = fakeOpen([await h.pngFile()]);
+      try {
+        await withDialog('sh.headerFooter', async (box) => {
+          box.querySelector('[data-hf="oddHeader:0"]').focus();
+          box.querySelector('[data-hf-code="&G"]').click();
+          const tall = await until(() => box.querySelector('[data-hf-tall="LH"]'), 4000, 'the picture of the header');
+          tall.value = '2';
+          tall.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+      } finally { pickFile?.(); }
+      const pic = await until(() => ed().sheet.view?.headerPics?.LH, 3000, 'the kept picture');
+      expect(Math.abs(pic.h - 56.69) < 0.1 && ed().sheet.page.headerFooter.oddHeader === '&L&G', () => `${pic.h} ${JSON.stringify(ed().sheet.page.headerFooter)}`);
+      const back = await reread('xlsx');
+      expect(back.sheets[0].view.headerPics.LH.src === pic.src, 'not in the .xlsx file');
+      const { withObjects } = await h.mod('/src/sheet/printobjects.js');
+      const p = await withObjects(ed(), { sheet: 0, sheets: [0], file: 'x' });
+      expect(new DOMParser().parseFromString(p.html, 'text/html').querySelector('.sp-head img')?.getAttribute('src') === pic.src, 'not on the printed page');
+      // Without its &G the picture goes.
+      await withDialog('sh.headerFooter', (box) => { const i = box.querySelector('[data-hf="oddHeader:0"]'); i.value = 'Logo'; i.dispatchEvent(new Event('change', { bubbles: true })); });
+      await until(() => !ed().sheet.view?.headerPics?.LH, 3000, 'the picture gone');
+    }, WEB],
     ['sheet files', 'sh.saveText', 'writes the sheet as text with the separator, the encoding and the content asked for', async () => {
       await fresh([['이름', 'a;b'], ['x', '=1/4']]);
       const save = h.fakeSave();
@@ -630,6 +709,48 @@ export default function checks(h) {
       await until(() => ed() && d('A1') === 'secret', 8000, 'the opened workbook');
       expect(app().activeDoc().password === 'a1', 'the password is not kept for the next save');
     }, WEB],
+
+    ['sheet files', 'sh.encryptBook', 'opens an .ods workbook with a password', async () => {
+      await fresh([['hidden']]);
+      const plain = await core('sheet.save', { id: ed().id, format: 'ods' });
+      const locked = (await core('pkg.lock', { data: plain, password: 'b2', name: 'x.ods' }));
+      const bytes = (await h.mod('/src/platform/native.js')).fromBase64(locked.data ?? locked);
+      await closeOffice('sheet');
+      fakeOpen([new File([bytes], 'locked.ods')]);
+      const done = exec('open');
+      const box = await dialogBox();
+      setField(box, 'input[type="password"]', 'b2');
+      press(box, 'ok');
+      await done;
+      await until(() => ed() && d('A1') === 'hidden', 8000, 'the opened workbook');
+    }, WEB],
+    ['sheet files', 'sh.sparkLine', 'the panel sets weight, axes, empty cells and hidden data; the file keeps them', async () => {
+      const e = await fresh([['1', '', '3', '9']]);
+      await e.apply('test', [{ op: 'sparkline', sheet: 0, index: null, group: { type: 'line', color: '#376092', items: [{ r: 0, c: 5, data: 'A1:D1' }] } }]);
+      pick('F1');
+      app().updateSettings({ rightOpen: true }, { quiet: true });
+      await settle();
+      document.querySelector('#right-panel [data-panel-tab$=":analysis"]').click();
+      const set = async (key, value) => {
+        const el = await until(() => document.querySelector(`#right-panel [data-f="sq:${key}"]`), 3000, `the field ${key}`);
+        if (el.type === 'checkbox') el.checked = value; else el.value = String(value);
+        el.dispatchEvent(new Event('change', { bubbles: true }));
+        await settle();
+      };
+      await set('weight', 2.25);
+      await set('maxType', 'custom');
+      await set('max', 20);
+      await set('empty', 'span');
+      await set('axis', true);
+      await e.apply('test', [{ op: 'hide', sheet: 0, cols: [3], hidden: true }]);
+      expect(JSON.stringify(e.sheet.sparkValues[0][0]) === '[1,null,3]', () => JSON.stringify(e.sheet.sparkValues));
+      await set('hiddenData', true);
+      await until(() => e.sheet.sparkValues[0][0].length === 4, 3000, 'the hidden value');
+      for (const f of ['xlsx', 'ods']) {
+        const g = (await reread(f)).sheets[0].sparklines[0];
+        expect(g.weight === 2.25 && g.maxType === 'custom' && g.max === 20 && g.empty === 'span' && g.axis && g.hiddenData, () => `${f}: ${JSON.stringify(g)}`);
+      }
+    }],
 
     // ───────────────────────── objects over frozen panes
     ['sheet view', 'sh.freeze', 'a chart in the frozen rows stays while the rest scrolls', async () => {

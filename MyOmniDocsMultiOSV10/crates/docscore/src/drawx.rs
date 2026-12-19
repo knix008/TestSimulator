@@ -342,7 +342,7 @@ impl ObjX {
     pub fn css(&self, w: f64, room: (f64, f64), wrap: &str, align: &str, dist: f64) -> String {
         let mut out = String::new();
         let m = |i: usize| if i % 2 == 0 { room.1 } else { room.0 } + if self.margins.len() == 4 { self.margins[i] } else if wrap == "square" && i == if align == "right" { 1 } else { 3 } { 0.0 } else { dist.max(0.0) };
-        let (x, y) = if self.at.len() == 2 { (self.at[0], self.at[1].max(0.0)) } else { (0.0, 0.0) };
+        let (x, y) = if self.at.len() == 2 { (self.at[0], self.at[1]) } else { (0.0, 0.0) };
         if wrap == "square" && (self.margins.len() == 4 || self.at.len() == 2) {
             // (What it stands away from its side of the column belongs to its room.)
             let (l, r) = if align == "right" { (m(3), m(1) + x.max(0.0)) } else { (m(3) + x, m(1)) };
@@ -352,14 +352,15 @@ impl ObjX {
             }
         }
         if wrap == "topBottom" && (self.margins.len() == 4 || self.at.len() == 2) {
-            if y > 0.0 {
+            if y != 0.0 {
+                let keep = if y > 0.0 { format!("shape-outside:inset({}pt 0 0 0);", r2(y)) } else { String::new() };
                 // Alone on its lines, and the lines above it stay: it floats with the rest of the line as its room.
                 let left = match align {
                     "center" => format!("calc((100% - {}pt) / 2)", r2(w)),
                     "right" => format!("calc(100% - {}pt)", r2(w)),
                     _ => format!("{}pt", r2(x)),
                 };
-                out.push_str(&format!("float:left;clear:both;margin:{}pt 0 {}pt {left};margin-right:calc(100% - {}pt - {left});shape-outside:inset({}pt 0 0 0);", r2(m(0) + y), r2(m(2)), r2(w), r2(y)));
+                out.push_str(&format!("float:left;clear:both;margin:{}pt 0 {}pt {left};margin-right:calc(100% - {}pt - {left});{keep}", r2(m(0) + y), r2(m(2)), r2(w)));
             } else if align == "left" || align.is_empty() {
                 out.push_str(&format!("margin:{}pt auto {}pt {}pt;", r2(m(0)), r2(m(2)), r2(x)));
             } else {
@@ -720,7 +721,8 @@ fn paint(fill: Option<&FillX>, color: &str, d: &str, w: f64, h: f64) -> (String,
         }
         let picture = match mode {
             "fit" | "" => img(0.0, 0.0, w, h, "none"),
-            "zoom" => img(0.0, 0.0, w, h, "xMidYMid meet"),
+            // (Files that say no way show it whole.)
+            "zoom" | "none" => img(0.0, 0.0, w, h, "xMidYMid meet"),
             _ => {
                 let name = mode.to_ascii_lowercase();
                 let x = if name.contains("left") { 0.0 } else if name.contains("right") { w - pw } else { (w - pw) / 2.0 };

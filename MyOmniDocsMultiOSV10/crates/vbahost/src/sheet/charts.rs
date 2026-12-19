@@ -17,6 +17,8 @@ pub enum Paint {
     Plot,
     Series(usize),
     Point(usize, usize),
+    /// Gridlines: of the value axis?, the secondary one?
+    Grid(bool, bool),
 }
 
 /// A chart object, its chart, or a part of it.
@@ -43,8 +45,13 @@ pub enum ChartPart {
     Format(Paint),
     Fill(Paint),
     Color(Paint),
-    /// Text looks charts do not keep: what is set is let go.
-    Font,
+    /// The letters of a part (its key in the chart's `fonts`), and the format object that leads to them.
+    Font(&'static str),
+    TextFormat(&'static str),
+    Group,
+    Groups,
+    /// Looks charts do not keep: what is set is let go.
+    Loose,
 }
 
 impl ChartPart {
@@ -69,7 +76,10 @@ impl ChartPart {
             ChartPart::Format(_) => "ChartFormat",
             ChartPart::Fill(_) => "FillFormat",
             ChartPart::Color(_) => "ColorFormat",
-            ChartPart::Font => "Font",
+            ChartPart::Font(_) => "Font",
+            ChartPart::TextFormat(_) | ChartPart::Loose => "ChartFormat",
+            ChartPart::Group => "ChartGroup",
+            ChartPart::Groups => "ChartGroups",
         }
     }
 }
@@ -94,38 +104,50 @@ pub fn control_kind(collection: &str) -> Option<&'static str> {
 }
 
 /// A thing on the drawing layer.
-enum Thing {
+pub(super) enum Thing {
     Shape(Box<Shape>),
+    /// A part of a group.
+    Inside(Box<Shape>, String),
     Image(Box<Image>),
     Chart(Box<Chart>),
     Control(Box<Control>),
 }
 
-const PT: f64 = 0.75;
+pub(super) const PT: f64 = 0.75;
 
-fn chart_name(list: &[Chart], i: usize) -> String {
+pub(super) fn chart_name(list: &[Chart], i: usize) -> String {
     list[i].extra.get("name").and_then(Json::as_str).map_or_else(|| format!("Chart {}", i + 1), String::from)
 }
 
 impl Thing {
     /// The thing as the element shapes are made of (its box in points).
-    fn el(&self) -> El {
+    pub(super) fn el(&self) -> El {
+        let hidden = |extra: &serde_json::Map<String, Json>| extra.get("invisible").and_then(Json::as_bool) == Some(true);
         match self {
             Thing::Shape(s) => s.el.clone(),
+            Thing::Inside(s, id) => {
+                let mut found = None;
+                s.el.walk(&mut |e| {
+                    if e.id == *id {
+                        found = Some(e.clone());
+                    }
+                });
+                found.unwrap_or_default()
+            }
             Thing::Image(i) => image_el(i),
-            Thing::Chart(c) => El { id: c.id.clone(), kind: "chart".into(), x: c.x * PT, y: c.y * PT, w: c.w * PT, h: c.h * PT, name: c.extra.get("name").and_then(Json::as_str).unwrap_or("").into(), alt: c.extra.get("alt").and_then(Json::as_str).unwrap_or("").into(), ..Default::default() },
+            Thing::Chart(c) => El { invisible: hidden(&c.extra), id: c.id.clone(), kind: "chart".into(), x: c.x * PT, y: c.y * PT, w: c.w * PT, h: c.h * PT, name: c.extra.get("name").and_then(Json::as_str).unwrap_or("").into(), alt: c.extra.get("alt").and_then(Json::as_str).unwrap_or("").into(), ..Default::default() },
             Thing::Control(c) => {
                 let mut text = TextBody::default();
                 let n = text_len(&text);
                 set_text(&mut text, 0, n, &c.caption);
-                El { id: c.id.clone(), kind: "control".into(), x: c.x * PT, y: c.y * PT, w: c.w * PT, h: c.h * PT, name: c.extra.get("name").and_then(Json::as_str).unwrap_or("").into(), alt: c.alt.clone().unwrap_or_default(), text: Some(text), ..Default::default() }
+                El { invisible: hidden(&c.extra), id: c.id.clone(), kind: "control".into(), x: c.x * PT, y: c.y * PT, w: c.w * PT, h: c.h * PT, name: c.extra.get("name").and_then(Json::as_str).unwrap_or("").into(), alt: c.alt.clone().unwrap_or_default(), text: Some(text), ..Default::default() }
             }
         }
     }
 }
 
 /// A number as JSON, whole when it is.
-fn num_json(n: f64) -> Json {
+pub(super) fn num_json(n: f64) -> Json {
     if n.fract() == 0.0 && n.abs() < 1e15 {
         json!(n as i64)
     } else {
@@ -139,18 +161,18 @@ impl SheetHost {
         let i = self.wb.doc.sheets[si].charts.iter().position(|c| c.id == id).ok_or_else(|| RtError::say(424, "The chart has been deleted.", "차트가 삭제되었습니다."))?;
         Ok((si, i))
     }
-    fn chart(&self, uid: u32, id: &str) -> Run<&Chart> {
+    pub(super) fn chart(&self, uid: u32, id: &str) -> Run<&Chart> {
         let (si, i) = self.chart_at(uid, id)?;
         Ok(&self.wb.doc.sheets[si].charts[i])
     }
-    fn edit_chart(&mut self, uid: u32, id: &str, f: &mut dyn FnMut(&mut Chart)) -> Run<()> {
+    pub(super) fn edit_chart(&mut self, uid: u32, id: &str, f: &mut dyn FnMut(&mut Chart)) -> Run<()> {
         let mut c = self.chart(uid, id)?.clone();
         f(&mut c);
         let si = self.si(uid)?;
         self.op(json!({ "op": "chart", "sheet": si, "id": id, "chart": c }))
     }
 
-    fn free_id(&self, si: usize, letter: char) -> String {
+    pub(super) fn free_id(&self, si: usize, letter: char) -> String {
         let s = &self.wb.doc.sheets[si];
         (1..)
             .map(|n| format!("{letter}m{n}"))
@@ -159,7 +181,7 @@ impl SheetHost {
     }
 
     /// Objects in the order they are drawn: (id, name).
-    fn drawn(&self, si: usize) -> Vec<(String, String)> {
+    pub(super) fn drawn(&self, si: usize) -> Vec<(String, String)> {
         let s = &self.wb.doc.sheets[si];
         let mut v: Vec<(String, String)> = Vec::new();
         for (i, x) in sheetcore::shapes::stack(s).into_iter().enumerate() {
@@ -186,10 +208,17 @@ impl SheetHost {
         all.iter().enumerate().filter(|(_, c)| kind.is_empty() || c.kind == kind).map(|(i, c)| (c.id.clone(), c.extra.get("name").and_then(Json::as_str).map_or_else(|| format!("{} {}", word(&c.kind), i + 1), String::from))).collect()
     }
 
-    fn thing(&self, si: usize, id: &str) -> Run<Thing> {
+    pub(super) fn thing(&self, si: usize, id: &str) -> Run<Thing> {
         let s = &self.wb.doc.sheets[si];
         if let Some(x) = s.shapes.iter().find(|x| x.el.id == id) {
             return Ok(Thing::Shape(Box::new(x.clone())));
+        }
+        for x in s.shapes.iter().filter(|x| !x.el.children.is_empty()) {
+            let mut inside = false;
+            x.el.walk(&mut |e| inside |= e.id == id);
+            if inside {
+                return Ok(Thing::Inside(Box::new(x.clone()), id.to_string()));
+            }
         }
         if let Some(x) = s.images.iter().find(|x| x.id == id) {
             return Ok(Thing::Image(Box::new(x.clone())));
@@ -201,13 +230,26 @@ impl SheetHost {
     }
 
     /// Puts a thing back after its element was changed.
-    fn keep(&mut self, si: usize, t: Thing, el: El) -> Run<()> {
-        let named = |extra: &mut serde_json::Map<String, Json>, name: &str| {
-            if !name.is_empty() {
-                extra.insert("name".into(), json!(name));
+    pub(super) fn keep(&mut self, si: usize, t: Thing, el: El) -> Run<()> {
+        let named = |extra: &mut serde_json::Map<String, Json>, el: &El| {
+            if !el.name.is_empty() {
+                extra.insert("name".into(), json!(el.name));
+            }
+            if el.invisible {
+                extra.insert("invisible".into(), json!(true));
+            } else {
+                extra.remove("invisible");
             }
         };
         match t {
+            Thing::Inside(mut s, id) => {
+                s.el.walk_mut(&mut |e| {
+                    if e.id == id {
+                        *e = el.clone();
+                    }
+                });
+                self.op(json!({ "op": "shapes", "sheet": si, "set": [*s] }))
+            }
             Thing::Shape(mut s) => {
                 // A group takes its parts along.
                 let (dx, dy) = (el.x - s.el.x, el.y - s.el.y);
@@ -234,7 +276,7 @@ impl SheetHost {
             }
             Thing::Chart(mut c) => {
                 (c.x, c.y, c.w, c.h) = (el.x / PT, el.y / PT, el.w / PT, el.h / PT);
-                named(&mut c.extra, &el.name);
+                named(&mut c.extra, &el);
                 if !el.alt.is_empty() {
                     c.extra.insert("alt".into(), json!(el.alt));
                 }
@@ -242,7 +284,7 @@ impl SheetHost {
             }
             Thing::Control(mut c) => {
                 (c.x, c.y, c.w, c.h) = (el.x / PT, el.y / PT, el.w / PT, el.h / PT);
-                named(&mut c.extra, &el.name);
+                named(&mut c.extra, &el);
                 c.alt = (!el.alt.is_empty()).then(|| el.alt.clone());
                 c.caption = el.text.as_ref().map(|t| crate::textrange::text_of(t, 0, text_len(t))).unwrap_or_default();
                 self.op(json!({ "op": "control", "sheet": si, "id": c.id, "control": *c }))
@@ -254,18 +296,17 @@ impl SheetHost {
 
     /// The area a chart shows: which way its series run and whether it has labels.
     fn chart_data(&mut self, uid: u32, r: &Rng, by: Option<i64>, c: &mut Chart) -> Run<()> {
-        if r.sheet != uid {
-            return Err(RtError::say(1004, "A chart can show only the cells of its own sheet here.", "여기서는 차트가 있는 시트의 셀만 차트로 그릴 수 있습니다."));
-        }
         self.settle();
-        let si = self.si(uid)?;
+        let si = self.si(r.sheet)?;
+        let home = if r.sheet == uid { String::new() } else { self.sheet_prefix(r.sheet)? };
+        let at = |r: Rect| format!("{home}{}", r.a1());
         c.extra.remove("seriesRefs");
         c.extra.remove("pivot");
         let sheet = &self.wb.doc.sheets[si];
         // Separate areas side by side: the first has the labels.
         let areas: Vec<Rect> = r.areas.iter().map(|a| ops::clip_to_used(sheet, *a)).collect();
         let f = areas.iter().copied().reduce(|a, b| Rect::new(a.r1.min(b.r1), a.c1.min(b.c1), a.r2.max(b.r2), a.c2.max(b.c2))).unwrap_or(r.first());
-        c.data = f.a1();
+        c.data = at(f);
         let f = if areas.len() == 1 { f } else { areas[0] };
         c.series_in_rows = match by {
             Some(n) => n == 1,
@@ -295,11 +336,11 @@ impl SheetHost {
         let mut first = true;
         for a in &areas {
             if c.series_in_rows {
-                let cats = (names && a.cols() > side).then(|| Rect::new(f.r1, a.c1 + side, f.r1, a.c2).a1());
+                let cats = (names && a.cols() > side).then(|| at(Rect::new(f.r1, a.c1 + side, f.r1, a.c2)));
                 for row in a.r1 + if a.r1 == f.r1 { head } else { 0 }..=a.r2 {
-                    let mut o = json!({ "values": Rect::new(row, a.c1 + side, row, a.c2).a1() });
+                    let mut o = json!({ "values": at(Rect::new(row, a.c1 + side, row, a.c2)) });
                     if labels {
-                        o["nameRef"] = json!(Rect::cell(row, a.c1).a1());
+                        o["nameRef"] = json!(at(Rect::cell(row, a.c1)));
                     }
                     if let Some(c) = &cats {
                         o["cats"] = json!(c);
@@ -308,12 +349,12 @@ impl SheetHost {
                 }
             } else {
                 for col in a.c1 + if first { side } else { 0 }..=a.c2 {
-                    let mut o = json!({ "values": Rect::new(a.r1 + head, col, a.r2, col).a1() });
+                    let mut o = json!({ "values": at(Rect::new(a.r1 + head, col, a.r2, col)) });
                     if names {
-                        o["nameRef"] = json!(Rect::cell(a.r1, col).a1());
+                        o["nameRef"] = json!(at(Rect::cell(a.r1, col)));
                     }
                     if labels {
-                        o["cats"] = json!(Rect::new(f.r1 + head, f.c1, f.r2, f.c1).a1());
+                        o["cats"] = json!(at(Rect::new(f.r1 + head, f.c1, f.r2, f.c1)));
                     }
                     refs.push(o);
                 }
@@ -324,7 +365,7 @@ impl SheetHost {
         Ok(())
     }
 
-    fn add_chart(&mut self, uid: u32, kind: i64, at: (f64, f64, f64, f64)) -> Run<String> {
+    pub(super) fn add_chart(&mut self, uid: u32, kind: i64, at: (f64, f64, f64, f64)) -> Run<String> {
         let si = self.si(uid)?;
         let id = self.free_id(si, 'c');
         let ty = KINDS.iter().find(|k| k.0 == kind).map_or("column", |k| k.1);
@@ -347,20 +388,18 @@ impl SheetHost {
     }
 
     /// The reference text of a series' part, from a range or a formula text.
-    fn series_ref(&mut self, uid: u32, v: &Value) -> Run<Option<String>> {
+    pub(super) fn series_ref(&mut self, uid: u32, v: &Value) -> Run<Option<String>> {
         let r = match v {
             Value::Object(Some(_)) => self.range_arg(uid, v.clone())?,
-            Value::Str(s) if s.starts_with('=') => self.parse_ref(uid, s)?,
+            Value::Str(s) if s.starts_with('=') && !s.contains(['{', '"']) => self.parse_ref(uid, s)?,
             _ => return Ok(None),
         };
-        if r.sheet != uid {
-            return Err(RtError::say(1004, "A chart can show only the cells of its own sheet here.", "여기서는 차트가 있는 시트의 셀만 차트로 그릴 수 있습니다."));
-        }
-        let si = self.si(uid)?;
-        Ok(Some(ops::clip_to_used(&self.wb.doc.sheets[si], r.first()).a1()))
+        let si = self.si(r.sheet)?;
+        let home = if r.sheet == uid { String::new() } else { self.sheet_prefix(r.sheet)? };
+        Ok(Some(format!("{home}{}", ops::clip_to_used(&self.wb.doc.sheets[si], r.first()).a1())))
     }
 
-    fn series_option(&mut self, uid: u32, id: &str, i: usize, f: &mut dyn FnMut(&mut serde_json::Map<String, Json>)) -> Run<()> {
+    pub(super) fn series_option(&mut self, uid: u32, id: &str, i: usize, f: &mut dyn FnMut(&mut serde_json::Map<String, Json>)) -> Run<()> {
         self.edit_chart(uid, id, &mut |c| {
             let list = c.extra.entry("seriesOptions").or_insert_with(|| json!([]));
             if !list.is_array() {
@@ -377,7 +416,7 @@ impl SheetHost {
         })
     }
 
-    fn axis_option(&mut self, uid: u32, id: &str, axis: (bool, bool), key: &str, v: Json) -> Run<()> {
+    pub(super) fn axis_option(&mut self, uid: u32, id: &str, axis: (bool, bool), key: &str, v: Json) -> Run<()> {
         let k = axis_key(axis);
         self.edit_chart(uid, id, &mut |c| {
             let axes = c.extra.entry("axes").or_insert_with(|| json!({}));
@@ -394,12 +433,18 @@ impl SheetHost {
 
     fn chart_color(&self, uid: u32, id: &str, p: Paint) -> Run<Option<String>> {
         let c = self.chart(uid, id)?;
+        let round = is_round(&c.kind);
         let of = |i: usize| c.colors.as_ref().and_then(|l| l.get(i).cloned()).unwrap_or_else(|| COLORS[i % 6].into());
         Ok(match p {
             Paint::Area => c.extra.get("fill").and_then(Json::as_str).map(String::from),
             Paint::Plot => c.extra.get("plotFill").and_then(Json::as_str).map(String::from),
             Paint::Series(i) => Some(c.extra.get("seriesOptions").and_then(|s| s[i]["color"].as_str()).map_or_else(|| of(i), String::from)),
-            Paint::Point(_, i) => Some(of(i)),
+            Paint::Point(_, i) if round => Some(of(i)),
+            Paint::Point(s, i) => match c.extra.get("seriesOptions").and_then(|o| o[s]["points"][i.to_string()].as_str()) {
+                Some(x) => Some(x.into()),
+                None => self.chart_color(uid, id, Paint::Series(s))?,
+            },
+            Paint::Grid(v, s) => c.extra.get("axes").and_then(|x| x[axis_key((v, s))]["gridColor"].as_str()).map(String::from).or(Some("#d9d9d9".into())),
         })
     }
     fn set_chart_color(&mut self, uid: u32, id: &str, p: Paint, color: Option<String>) -> Run<()> {
@@ -409,8 +454,17 @@ impl SheetHost {
                 None => drop(m.remove("color")),
             }),
             Paint::Point(_, i) => {
-                if !matches!(self.chart(uid, id)?.kind.as_str(), "pie" | "pieExploded" | "doughnut" | "treemap" | "sunburst") {
-                    return Err(not_here("Point colours of this chart type"));
+                if !is_round(&self.chart(uid, id)?.kind) {
+                    let Paint::Point(s, _) = p else { return Ok(()) };
+                    return self.series_option(uid, id, s, &mut |m| {
+                        let l = m.entry("points").or_insert_with(|| json!({}));
+                        if let Some(l) = l.as_object_mut() {
+                            match &color {
+                                Some(c) => drop(l.insert(i.to_string(), json!(c))),
+                                None => drop(l.remove(&i.to_string())),
+                            }
+                        }
+                    });
                 }
                 self.edit_chart(uid, id, &mut |c| {
                     let l = c.colors.get_or_insert_with(Vec::new);
@@ -420,6 +474,7 @@ impl SheetHost {
                     l[i] = color.clone().unwrap_or_else(|| COLORS[i % 6].into());
                 })
             }
+            Paint::Grid(v, s) => self.axis_option(uid, id, (v, s), "gridColor", color.map_or(Json::Null, |c| json!(c))),
             _ => self.edit_chart(uid, id, &mut |c| {
                 let k = if p == Paint::Area { "fill" } else { "plotFill" };
                 match &color {
@@ -447,7 +502,7 @@ impl SheetHost {
             match name {
                 "format" => return sub(ChartPart::Format(p)),
                 "interior" | "border" | "fill" => return sub(ChartPart::Color(p)),
-                "font" => return sub(ChartPart::Font),
+                "font" => return sub(ChartPart::Font("all")),
                 _ => {}
             }
         }
@@ -495,7 +550,13 @@ impl SheetHost {
                     Some(t) => sub(ChartPart::Axis(t == 2, a.int(1, "axisgroup")?.unwrap_or(1) == 2)),
                     None => Err(not_here("Chart.Axes without a type")),
                 },
-                "hasaxis" => boolean(!matches!(c.kind.as_str(), "pie" | "pieExploded" | "doughnut" | "treemap" | "sunburst")),
+                "hasaxis" => {
+                    let ax = (a.int(0, "index1")?.unwrap_or(1) == 2, a.int(1, "index2")?.unwrap_or(1) == 2);
+                    boolean(!is_round(&c.kind) && c.extra.get("axes").is_none_or(|x| x[axis_key(ax)]["hidden"] != json!(true)))
+                }
+                "hasdatatable" => boolean(c.extra.get("dataTable") == Some(&json!(true))),
+                "chartgroups" if a.is_empty() => sub(ChartPart::Groups),
+                "chartgroups" | "columngroups" | "bargroups" | "linegroups" | "areagroups" => sub(ChartPart::Group),
                 "chartarea" => sub(ChartPart::Area),
                 "plotarea" => sub(ChartPart::Plot),
                 "applydatalabels" => {
@@ -517,15 +578,26 @@ impl SheetHost {
                 }
                 "refresh" | "deselect" | "clearToMatchStyle" | "cleartomatchstyle" | "applylayout" | "applycharttemplate" => nothing(),
                 "chartstyle" | "chartcolor" => long(2),
-                "location" => Err(not_here("Chart.Location")),
-                "export" | "exportasfixedformat" => Err(RtError::blocked("Chart.Export")),
-                "copypicture" | "copy" => Err(not_here(&format!("Chart.{name}"))),
+                "location" => self.chart_location(uid, id, &a),
+                "export" => {
+                    let file = a.text(0, "filename")?.ok_or_else(|| RtError::new(449))?;
+                    self.ask(json!({ "kind": "exportChart", "sheet": si, "id": id, "path": file, "type": a.text(1, "filtername")? }), Pending::Yes)
+                }
+                "exportasfixedformat" | "printout" | "printpreview" => self.ask(json!({ "kind": if name == "exportasfixedformat" { "pdf" } else { "print" }, "name": a.text(1, "filename")?, "sheet": si }), Pending::Nothing),
+                "copypicture" => self.copy_picture(uid, id, None),
+                "copy" => {
+                    self.copy_objects(uid, &[id.to_string()])?;
+                    nothing()
+                }
+                "paste" => Err(not_here("Chart.Paste")),
                 "shapes" => Err(not_here("Chart.Shapes")),
                 _ => no(),
             },
             ChartPart::Title => match name {
                 "text" | "caption" | "" => text(&c.title),
-                "font" | "format" | "interior" | "characters" => sub(ChartPart::Font),
+                "font" | "characters" => sub(ChartPart::Font("title")),
+                "format" => sub(ChartPart::TextFormat("title")),
+                "interior" | "border" => sub(ChartPart::Loose),
                 "delete" => {
                     self.edit_chart(uid, id, &mut |c| c.title.clear())?;
                     nothing()
@@ -540,7 +612,9 @@ impl SheetHost {
                     "left" => -4131,
                     _ => -4152,
                 }),
-                "font" | "format" | "interior" | "border" => sub(ChartPart::Font),
+                "font" => sub(ChartPart::Font("legend")),
+                "format" => sub(ChartPart::TextFormat("legend")),
+                "interior" | "border" => sub(ChartPart::Loose),
                 "delete" => {
                     self.edit_chart(uid, id, &mut |c| c.legend = "none".into())?;
                     nothing()
@@ -566,9 +640,11 @@ impl SheetHost {
                         let n = refs.len();
                         if name == "add" {
                             let v = a.need(0, "source")?;
-                            let r = self.series_ref(uid, &v)?.ok_or_else(|| RtError::new(5))?;
+                            let r = match &v {
+                                Value::Str(s) => self.parse_ref(uid, s)?,
+                                v => self.range_arg(uid, v.clone())?,
+                            };
                             let mut tmp = Chart::default();
-                            let r = Rng { sheet: uid, areas: vec![Rect::parse(&r).ok_or_else(|| RtError::new(5))?], by: By::Cells };
                             self.chart_data(uid, &r, Some(2), &mut tmp)?;
                             refs.extend(series_refs(&self.wb.doc.sheets, &self.wb.doc.sheets[si], &tmp, &self.wb.styles));
                         } else {
@@ -598,12 +674,8 @@ impl SheetHost {
                             None => done(Value::Array(Rc::new(from_one(l)))),
                         }
                     }
-                    "formula" => {
-                        let p = self.sheet_prefix(uid)?;
-                        let f = |k: &str| own[k].as_str().and_then(Rect::parse).map(|r| format!("{p}{}", address(&r, true, true, false, (0, 0)))).unwrap_or_default();
-                        let n = if own["name"].is_string() { format!("\"{}\"", own["name"].as_str().unwrap_or("")) } else { f("nameRef") };
-                        text(&format!("=SERIES({n},{},{},{})", f("cats"), f("values"), i + 1))
-                    }
+                    "formula" | "formular1c1" | "formulalocal" => text(&self.series_formula(uid, &own, *i)?),
+                    "hasleaderlines" | "invertifnegative" => boolean(false),
                     "charttype" => long(opts["type"].as_str().or(Some(&c.kind)).and_then(|t| KINDS.iter().find(|k| k.1 == t)).map_or(51, |k| k.0)),
                     "axisgroup" => long(if opts["secondary"].as_bool() == Some(true) { 2 } else { 1 }),
                     "smooth" => boolean(opts["smooth"].as_bool() == Some(true)),
@@ -688,16 +760,27 @@ impl SheetHost {
                     "majorgridlines" | "minorgridlines" => sub(ChartPart::Gridlines(*value, *second)),
                     "ticklabels" => sub(ChartPart::Axis(*value, *second)),
                     "numberformat" => text(o["numFmt"].as_str().unwrap_or("General")),
-                    "font" | "format" | "border" => sub(ChartPart::Font),
+                    "font" => sub(ChartPart::Font(axis_key((*value, *second)))),
+                    "format" => sub(ChartPart::TextFormat(axis_key((*value, *second)))),
+                    "border" => sub(ChartPart::Loose),
                     "select" => nothing(),
                     "type" => long(if *value { 2 } else { 1 }),
-                    "delete" => Err(not_here("Axis.Delete")),
+                    "axisgroup" => long(if *second { 2 } else { 1 }),
+                    "delete" => {
+                        self.axis_option(uid, id, (*value, *second), "hidden", json!(true))?;
+                        nothing()
+                    }
                     _ => no(),
                 }
             }
             ChartPart::AxisTitle(value, second) => match name {
                 "text" | "caption" | "" => text(c.extra.get("axes").and_then(|x| x[axis_key((*value, *second))]["title"].as_str()).unwrap_or("")),
-                "font" | "format" | "characters" => sub(ChartPart::Font),
+                "font" | "characters" => sub(ChartPart::Font(title_key(*value, *second))),
+                "format" => sub(ChartPart::TextFormat(title_key(*value, *second))),
+                "delete" => {
+                    self.axis_option(uid, id, (*value, *second), "title", Json::Null)?;
+                    nothing()
+                }
                 _ => no(),
             },
             ChartPart::Gridlines(value, second) => match name {
@@ -705,7 +788,9 @@ impl SheetHost {
                     self.axis_option(uid, id, (*value, *second), "gridlines", json!(false))?;
                     nothing()
                 }
-                "format" | "border" => sub(ChartPart::Font),
+                "format" => sub(ChartPart::Format(Paint::Grid(*value, *second))),
+                "border" => sub(ChartPart::Color(Paint::Grid(*value, *second))),
+                "select" => nothing(),
                 _ => no(),
             },
             ChartPart::Labels(_) => {
@@ -717,7 +802,8 @@ impl SheetHost {
                     "showseriesname" => boolean(on("series")),
                     "showpercentage" => boolean(on("percent")),
                     "numberformat" => text(d["numFmt"].as_str().unwrap_or("General")),
-                    "font" | "format" => sub(ChartPart::Font),
+                    "font" => sub(ChartPart::Font("labels")),
+                    "format" => sub(ChartPart::TextFormat("labels")),
                     "delete" => {
                         self.edit_chart(uid, id, &mut |c| drop(c.extra.remove("dataLabels")))?;
                         nothing()
@@ -759,7 +845,7 @@ impl SheetHost {
                         self.series_option(uid, id, *i, &mut |m| drop(m.remove("trendline")))?;
                         nothing()
                     }
-                    "format" | "border" => sub(ChartPart::Font),
+                    "format" | "border" => sub(ChartPart::Loose),
                     _ => no(),
                 }
             }
@@ -787,13 +873,15 @@ impl SheetHost {
             },
             ChartPart::Format(p) => match name {
                 "fill" | "line" => sub(ChartPart::Fill(*p)),
-                _ => sub(ChartPart::Font),
+                "textframe2" => sub(ChartPart::TextFormat("all")),
+                _ => sub(ChartPart::Loose),
             },
             ChartPart::Fill(p) => match name {
                 "forecolor" | "backcolor" => sub(ChartPart::Color(*p)),
                 "visible" => long(if self.chart_color(uid, id, *p)?.is_some() { -1 } else { 0 }),
                 "solid" => nothing(),
-                "weight" => double(2.25),
+                "weight" => double(line_look(&c, *p, "width").as_f64().unwrap_or(3.0) * PT),
+                "dashstyle" => long(DASHES.iter().find(|d| line_look(&c, *p, "dash") == d.1).map_or(1, |d| d.0)),
                 "transparency" => double(0.0),
                 _ => no(),
             },
@@ -801,16 +889,46 @@ impl SheetHost {
                 "rgb" | "color" | "" => long(self.chart_color(uid, id, *p)?.map_or(0xFFFFFF, |c| rgb_number(&c))),
                 "colorindex" => long(self.chart_color(uid, id, *p)?.map_or(-4142, |c| palette_index(&c))),
                 "forecolor" => sub(ChartPart::Color(*p)),
-                "linestyle" | "weight" => long(1),
+                "linestyle" => long(LINE_STYLES.iter().find(|d| line_look(&c, *p, "dash") == d.1).map_or(1, |d| d.0)),
+                "weight" => long(match line_look(&c, *p, "width").as_f64().unwrap_or(1.0) {
+                    w if w > 3.0 => 4,
+                    w if w > 1.5 => -4138,
+                    _ => 2,
+                }),
                 _ => no(),
             },
-            ChartPart::Font => match name {
-                "size" => double(10.0),
-                "bold" | "italic" => boolean(false),
-                "color" => long(0),
-                "name" => text("Calibri"),
-                _ => sub(ChartPart::Font),
+            ChartPart::Font(k) => self.chart_font(uid, id, &c, k, name),
+            ChartPart::TextFormat(k) => match name {
+                "font" => sub(ChartPart::Font(k)),
+                "textframe2" | "textrange" | "characters" | "paragraphformat" => sub(ChartPart::TextFormat(k)),
+                "text" if *k == "title" => text(&c.title),
+                _ => sub(ChartPart::Loose),
             },
+            ChartPart::Loose => match name {
+                "visible" => long(-1),
+                "weight" | "transparency" => double(0.75),
+                "rgb" | "color" | "colorindex" | "dashstyle" | "style" | "linestyle" => long(0),
+                _ => sub(ChartPart::Loose),
+            },
+            ChartPart::Groups => match name {
+                "count" => long(1),
+                "item" | "" => sub(ChartPart::Group),
+                _ => no(),
+            },
+            ChartPart::Group => {
+                let on = |k: &str| c.extra.get(k) == Some(&json!(true));
+                match name {
+                    "gapwidth" => long(c.extra.get("gapWidth").and_then(Json::as_f64).unwrap_or(150.0) as i64),
+                    "overlap" => long(c.extra.get("overlap").and_then(Json::as_f64).unwrap_or(0.0) as i64),
+                    "hasdroplines" => boolean(on("dropLines")),
+                    "hashilolines" => boolean(on("hiLowLines")),
+                    "hasupdownbars" => boolean(on("upDownBars")),
+                    "droplines" | "hilolines" | "upbars" | "downbars" | "serieslines" => sub(ChartPart::Loose),
+                    "seriescollection" | "fullseriescollection" => self.chart_call(uid, id, &ChartPart::Chart, name, a),
+                    "axisgroup" | "index" => long(1),
+                    _ => no(),
+                }
+            }
         }
     }
 
@@ -894,8 +1012,15 @@ impl SheetHost {
                         c.extra.remove("seriesRefs");
                     })
                 }
-                "hasaxis" | "chartstyle" | "chartcolor" | "showallfieldbuttons" | "displayblanksas" | "plotvisibleonly" | "hasdatatable" => Ok(()),
-                "name" => Err(not_here("Chart.Name")),
+                "hasdatatable" => {
+                    let on = v.to_bool()?;
+                    self.edit_chart(uid, id, &mut |c| drop(c.extra.insert("dataTable".into(), json!(on))))
+                }
+                "hasaxis" | "chartstyle" | "chartcolor" | "showallfieldbuttons" | "displayblanksas" | "plotvisibleonly" => Ok(()),
+                "name" => {
+                    let t = t()?;
+                    self.edit_chart(uid, id, &mut |c| drop(c.extra.insert("name".into(), json!(t))))
+                }
                 _ => no(),
             },
             ChartPart::Title => match name {
@@ -922,19 +1047,29 @@ impl SheetHost {
             ChartPart::Series(i) => {
                 let i = *i;
                 match name {
+                    "formula" | "formular1c1" | "formulalocal" => {
+                        let t = t()?;
+                        self.put_series_formula(uid, id, i, &t)
+                    }
                     "values" | "xvalues" | "name" => {
                         let r = self.series_ref(uid, &raw)?;
-                        if r.is_none() && name != "name" {
-                            return Err(RtError::say(1004, "The values of a series must be a range of cells here.", "여기서는 계열의 값으로 셀 범위만 쓸 수 있습니다."));
-                        }
+                        let list = if r.is_none() && name != "name" { Some(chartlooks::literal(&raw)?) } else { None };
                         self.settle();
                         let si = self.si(uid)?;
                         let c = self.chart(uid, id)?.clone();
                         let mut refs = series_refs(&self.wb.doc.sheets, &self.wb.doc.sheets[si], &c, &self.wb.styles);
                         let o = refs.get_mut(i).ok_or_else(|| RtError::new(424))?;
+                        let mut swap = |gone: &str, key: &str, v: Json| {
+                            if let Some(m) = o.as_object_mut() {
+                                m.remove(gone);
+                                m.insert(key.into(), v);
+                            }
+                        };
                         match (name, r) {
-                            ("values", Some(r)) => o["values"] = json!(r),
-                            ("xvalues", Some(r)) => o["cats"] = json!(r),
+                            ("values", Some(r)) => swap("valuesList", "values", json!(r)),
+                            ("values", None) => swap("values", "valuesList", json!(list.unwrap_or_default().iter().map(|v| v.parse::<f64>().map_or(Json::Null, num_json)).collect::<Vec<_>>())),
+                            ("xvalues", Some(r)) => swap("catsList", "cats", json!(r)),
+                            ("xvalues", None) => swap("cats", "catsList", json!(list.unwrap_or_default())),
                             (_, Some(r)) => {
                                 o["nameRef"] = json!(r);
                                 if let Some(m) = o.as_object_mut() {
@@ -1020,7 +1155,8 @@ impl SheetHost {
                     "scaletype" => ("log", if v.to_i32()? == -4133 { json!(10) } else { Json::Null }),
                     "hasmajorgridlines" => ("gridlines", json!(v.to_bool()?)),
                     "numberformat" => ("numFmt", json!(t()?)),
-                    "hasminorgridlines" | "ticklabelposition" | "majortickmark" | "minortickmark" | "minorunit" | "orientation" | "numberformatlinked" | "categorytype" | "ticklabelspacing" | "crosses" | "crossesat" | "offset" => return Ok(()),
+                    "ticklabelposition" => ("hidden", json!(v.to_i32()? == -4142)),
+                    "hasminorgridlines" | "majortickmark" | "minortickmark" | "minorunit" | "orientation" | "numberformatlinked" | "categorytype" | "ticklabelspacing" | "crosses" | "crossesat" | "offset" => return Ok(()),
                     _ => return no(),
                 };
                 self.axis_option(uid, id, ax, k, x)
@@ -1088,12 +1224,35 @@ impl SheetHost {
                     }
                     Ok(())
                 }
+                "weight" => {
+                    let w = v.to_f64()? / PT;
+                    self.put_line_look(uid, id, *p, "width", num_json((w * 100.0).round() / 100.0))
+                }
+                "dashstyle" => {
+                    let n = v.to_i32()? as i64;
+                    self.put_line_look(uid, id, *p, "dash", json!(DASHES.iter().find(|d| d.0 == n).map_or("dash", |d| d.1)))
+                }
                 "forecolor" => self.chart_put(uid, id, &ChartPart::Color(*p), "rgb", v),
-                "weight" | "transparency" | "dashstyle" | "style" => Ok(()),
+                "transparency" | "style" => Ok(()),
                 _ => no(),
             },
             ChartPart::Color(p) => {
                 let c = match name {
+                    "linestyle" => {
+                        let n = v.to_i32()? as i64;
+                        if let (-4142, Paint::Grid(a, b)) = (n, *p) {
+                            return self.axis_option(uid, id, (a, b), "gridlines", json!(false));
+                        }
+                        return self.put_line_look(uid, id, *p, "dash", json!(LINE_STYLES.iter().find(|d| d.0 == n).map_or("solid", |d| d.1)));
+                    }
+                    "weight" => {
+                        let w = match v.to_i32()? {
+                            4 => 4.0,
+                            -4138 => 2.5,
+                            _ => 1.0,
+                        };
+                        return self.put_line_look(uid, id, *p, "width", json!(w));
+                    }
                     "rgb" | "color" | "" => Some(hex_color(v.to_whole(i64::MIN, i64::MAX)?)),
                     "colorindex" => match v.to_i32()? as i64 {
                         n @ 1..=56 => Some(palette_hex(n)?),
@@ -1104,12 +1263,25 @@ impl SheetHost {
                         let theme = serde_json::to_value(&sheetcore::shapes::slide_theme(&self.wb.doc).colors).unwrap_or_default();
                         theme[scheme].as_str().map(String::from)
                     }
-                    "tintandshade" | "brightness" | "linestyle" | "weight" | "pattern" | "transparency" => return Ok(()),
+                    "tintandshade" | "brightness" | "pattern" | "transparency" => return Ok(()),
                     _ => return no(),
                 };
                 self.set_chart_color(uid, id, *p, c)
             }
-            ChartPart::Font | ChartPart::Format(_) | ChartPart::Gridlines(..) => Ok(()),
+            ChartPart::Font(k) => self.put_chart_font(uid, id, k, name, &v),
+            ChartPart::Group => {
+                let (k, x) = match name {
+                    "gapwidth" => ("gapWidth", num_json(v.to_f64()?.clamp(0.0, 500.0))),
+                    "overlap" => ("overlap", num_json(v.to_f64()?.clamp(-100.0, 100.0))),
+                    "hasdroplines" => ("dropLines", json!(v.to_bool()?)),
+                    "hashilolines" => ("hiLowLines", json!(v.to_bool()?)),
+                    "hasupdownbars" => ("upDownBars", json!(v.to_bool()?)),
+                    "varybycategories" | "hasserieslines" | "firstsliceangle" | "doughnutholesize" => return Ok(()),
+                    _ => return no(),
+                };
+                self.edit_chart(uid, id, &mut |c| drop(c.extra.insert(k.into(), x.clone())))
+            }
+            ChartPart::TextFormat(_) | ChartPart::Loose | ChartPart::Format(_) | ChartPart::Gridlines(..) => Ok(()),
             ChartPart::Point(..) if matches!(name, "explosion" | "markerstyle" | "markersize" | "hasdatalabel") => Ok(()),
             ChartPart::Plot | ChartPart::Area if matches!(name, "left" | "top" | "width" | "height" | "insideleft" | "insidetop" | "insidewidth" | "insideheight" | "roundedcorners") => Ok(()),
             _ => no(),
@@ -1118,7 +1290,7 @@ impl SheetHost {
 
     // ───────────────────────── shapes
 
-    fn add_shape(&mut self, uid: u32, mut el: El, word: &str) -> Run<Outcome> {
+    pub(super) fn add_shape(&mut self, uid: u32, mut el: El, word: &str) -> Run<Outcome> {
         let si = self.si(uid)?;
         el.id = self.free_id(si, 's');
         let used = self.drawn(si);
@@ -1156,14 +1328,17 @@ impl SheetHost {
             "item" | "" | "range" => {
                 let v = match a.need(0, "index")? {
                     Value::Array(x) if x.data.len() == 1 => x.data[0].clone(),
-                    Value::Array(_) => return Err(not_here("Shapes.Range of several shapes")),
+                    Value::Array(x) => {
+                        let mut ids = Vec::new();
+                        for v in &x.data {
+                            let v = self.plain(v.clone())?;
+                            ids.push(self.drawn_id(&list, &v)?);
+                        }
+                        return give(Node::Shape(uid, ids.join(objects::JOIN), Part::Shape));
+                    }
                     v => self.plain(v)?,
                 };
-                let id = match which(&v)? {
-                    Which::At(i) => list.get(i).map(|x| x.0.clone()),
-                    Which::Name(n) => list.iter().find(|x| x.1.to_lowercase() == n).map(|x| x.0.clone()),
-                };
-                let id = id.ok_or_else(|| RtError::say(-2147024809, "There is no shape with this name.", "이 이름의 도형이 없습니다."))?;
+                let id = self.drawn_id(&list, &v)?;
                 give(Node::Shape(uid, id, Part::Shape))
             }
             "addshape" => {
@@ -1218,19 +1393,41 @@ impl SheetHost {
                 let id = self.add_chart(uid, kind, at)?;
                 give(Node::Shape(uid, id, Part::Shape))
             }
-            "addpicture" | "addpicture2" | "addoleobject" | "addmediaobject" => Err(RtError::blocked(&format!("Shapes.{name}"))),
+            "addpicture" | "addpicture2" => {
+                let path = a.text(0, "filename")?.ok_or_else(|| RtError::new(449))?;
+                let place = [a.num(3, "left")?, a.num(4, "top")?, a.num(5, "width")?, a.num(6, "height")?];
+                self.ask_picture(uid, &path, place)
+            }
+            "buildfreeform" => {
+                let (x, y) = (a.need(1, "x1")?.to_f64()?, a.need(2, "y1")?.to_f64()?);
+                give(Node::Freeform(uid, crate::freeform::Path::start(x, y)))
+            }
+            "addpolyline" | "addcurve" => {
+                let Value::Array(x) = a.need(0, "safearrayofpoints")? else { return Err(RtError::new(13)) };
+                let el = crate::freeform::from_points(&x, name == "addcurve")?;
+                let el = El { line: Some(Line { color: self.accent(), width: 1.0, scheme: Some("accent1".into()), ..Default::default() }), ..el };
+                self.add_shape(uid, el, "Freeform")
+            }
+            "addtexteffect" => {
+                let el = crate::freeform::text_effect(&a, &self.accent())?;
+                self.add_shape(uid, el, "WordArt")
+            }
+            "addoleobject" | "addmediaobject" => Err(RtError::blocked(&format!("Shapes.{name}"))),
             "selectall" => nothing(),
             "parent" => give(Node::Sheet(uid)),
             _ => Err(RtError::no_member("Shapes", name)),
         }
     }
 
-    fn accent(&self) -> String {
+    pub(super) fn accent(&self) -> String {
         sheetcore::misc::theme_color(&sheetcore::misc::theme(&self.wb.doc), "4").unwrap_or_else(|| COLORS[0].into())
     }
 
-    fn shape_call(&mut self, uid: u32, id: &str, part: &Part, name: &str, a: Args) -> Run<Outcome> {
+    pub(super) fn shape_call(&mut self, uid: u32, id: &str, part: &Part, name: &str, a: Args) -> Run<Outcome> {
         let si = self.si(uid)?;
+        if id.contains(objects::JOIN) {
+            return self.many_call(uid, id, part, name, a);
+        }
         let t = self.thing(si, id)?;
         let mut e = t.el();
         let before = e.clone();
@@ -1267,7 +1464,6 @@ impl SheetHost {
             "count" => long(1),
             "item" => give(Node::Shape(uid, id.to_string(), Part::Shape)),
             "parent" => give(Node::Sheet(uid)),
-            "visible" => long(-1),
             "chart" if matches!(t, Thing::Chart(_)) => give(Node::Chart(uid, id.to_string(), ChartPart::Chart)),
             "select" | "activate" => {
                 if matches!(t, Thing::Chart(_)) {
@@ -1276,8 +1472,24 @@ impl SheetHost {
                 self.picked_shape = Some((uid, id.to_string()));
                 nothing()
             }
-            "delete" | "cut" => {
+            "copy" | "cut" => {
+                self.copy_objects(uid, &[id.to_string()])?;
+                if name == "cut" { self.shape_call(uid, id, &Part::Shape, "delete", Args::default()) } else { nothing() }
+            }
+            "copypicture" => self.copy_picture(uid, id, None),
+            "group" | "regroup" => Err(RtError::say(1004, "A group needs two shapes or more.", "그룹에는 도형이 둘 이상 필요합니다.")),
+            "ungroup" => self.ungroup(uid, id),
+            "groupitems" => self.group_items(uid, id, a),
+            "delete" => {
                 let op = match t {
+                    Thing::Inside(mut s, _) => {
+                        fn without(list: &mut Vec<El>, id: &str) {
+                            list.retain(|e| e.id != id);
+                            list.iter_mut().for_each(|e| without(&mut e.children, id));
+                        }
+                        without(&mut s.el.children, id);
+                        json!({ "op": "shapes", "sheet": si, "set": [*s] })
+                    }
                     Thing::Shape(_) => json!({ "op": "shapes", "sheet": si, "remove": [id] }),
                     Thing::Image(_) => json!({ "op": "image", "sheet": si, "id": id, "image": null }),
                     Thing::Chart(_) => json!({ "op": "chart", "sheet": si, "id": id, "chart": null }),
@@ -1289,6 +1501,7 @@ impl SheetHost {
             "duplicate" => {
                 let new = self.free_id(si, 'd');
                 let mut op = match t {
+                    Thing::Inside(..) => return Err(not_here("Duplicate in a group")),
                     Thing::Shape(mut s) => {
                         s.el.id.clone_from(&new);
                         (s.el.x, s.el.y) = (s.el.x + 12.0, s.el.y + 12.0);
@@ -1321,6 +1534,14 @@ impl SheetHost {
             }
             "zorder" => {
                 let cmd = args.need(0, "zordercmd")?.to_i32()?;
+                if let Thing::Image(mut i) = t {
+                    let z = sheetcore::shapes::stack(&self.wb.doc.sheets[si]);
+                    let z = z.iter().map(|x| x.z);
+                    let z = if matches!(cmd, 0 | 2) { z.fold(0.0, f64::max) + 1.0 } else { z.fold(0.0, f64::min) - 1.0 };
+                    i.extra.insert("z".into(), json!(z));
+                    self.op(json!({ "op": "image", "sheet": si, "id": id, "image": *i }))?;
+                    return nothing();
+                }
                 let Thing::Shape(mut s) = t else { return nothing() };
                 let mut list: Vec<String> = self.wb.doc.sheets[si].shapes.iter().map(|x| x.el.id.clone()).collect();
                 let at = list.iter().position(|x| x == id).unwrap_or(0);
@@ -1352,7 +1573,8 @@ impl SheetHost {
             }),
             "onaction" => match &t {
                 Thing::Control(c) => text(c.macro_name.as_deref().unwrap_or("")),
-                _ => text(""),
+                Thing::Chart(c) => text(c.extra.get("macro").and_then(Json::as_str).unwrap_or("")),
+                _ => text(before.link.as_deref().and_then(|l| l.strip_prefix(sheetcore::shapes::MACRO)).unwrap_or("")),
             },
             "caption" | "text" if matches!(t, Thing::Control(_)) => self.shape_call(uid, id, &Part::Frame, "textrange", Args::default()).and_then(|_| text(&before.text.as_ref().map(|t| crate::textrange::text_of(t, 0, text_len(t))).unwrap_or_default())),
             "characters" if before.text.is_some() => self.shape_call(uid, id, &Part::Frame, name, a),
@@ -1381,13 +1603,19 @@ impl SheetHost {
                     _ => long(CONTROLS.iter().find(|k| k.2 == c.kind).map_or(0, |k| k.1)),
                 }
             }
-            "group" | "ungroup" | "regroup" | "copy" | "copypicture" | "pictureformat" | "textframe2" | "pickup" | "apply" | "threed" | "groupitems" | "nodes" | "glow" | "softedge" | "reflection" => Err(not_here(&format!("Shape.{name}"))),
+            "pickup" | "apply" | "threed" | "nodes" => Err(not_here(&format!("Shape.{name}"))),
             _ => Err(RtError::no_member("Shape", name)),
         }
     }
 
-    fn shape_put(&mut self, uid: u32, id: &str, part: &Part, name: &str, v: Value) -> Run<()> {
+    pub(super) fn shape_put(&mut self, uid: u32, id: &str, part: &Part, name: &str, v: Value) -> Run<()> {
         let si = self.si(uid)?;
+        if id.contains(objects::JOIN) {
+            for id in id.split(objects::JOIN) {
+                self.shape_put(uid, id, part, name, v.clone())?;
+            }
+            return Ok(());
+        }
         let mut t = self.thing(si, id)?;
         let mut e = t.el();
         let theme = sheetcore::shapes::slide_theme(&self.wb.doc);
@@ -1411,12 +1639,29 @@ impl SheetHost {
             }
             ("placement" | "printobject" | "locked" | "onaction", Thing::Shape(_) | Thing::Image(_) | Thing::Chart(_)) if name != "onaction" => Ok(()),
             ("onaction", Thing::Control(c)) => {
-                let m = v.to_text()?;
-                let m = m.rsplit('!').next().unwrap_or("").trim_matches('\'').to_string();
+                let m = macro_word(&v)?;
                 c.macro_name = (!m.is_empty()).then_some(m);
                 self.keep(si, t, e)
             }
-            ("onaction", _) => Err(RtError::say(445, "Only a button can have a macro here.", "여기서는 단추에만 매크로를 지정할 수 있습니다.")),
+            ("onaction", Thing::Chart(c)) => {
+                let m = macro_word(&v)?;
+                if m.is_empty() {
+                    c.extra.remove("macro");
+                } else {
+                    c.extra.insert("macro".into(), json!(m));
+                }
+                self.keep(si, t, e)
+            }
+            ("onaction", _) => {
+                let m = macro_word(&v)?;
+                let had = e.link.as_deref().is_some_and(|l| l.starts_with(sheetcore::shapes::MACRO));
+                if !m.is_empty() {
+                    e.link = Some(format!("{}{m}", sheetcore::shapes::MACRO));
+                } else if had {
+                    e.link = None;
+                }
+                self.keep(si, t, e)
+            }
             ("value" | "listindex", Thing::Control(c)) => {
                 let n = match v.to_i32()? {
                     -4146 => 0.0,
@@ -1453,12 +1698,6 @@ impl SheetHost {
                 }
                 self.keep(si, t, e)
             }
-            ("visible", _) => {
-                if v.to_f64()? == 0.0 {
-                    return Err(not_here("Shape.Visible = False"));
-                }
-                Ok(())
-            }
             _ => Err(RtError::no_member("Shape", name)),
         }
     }
@@ -1466,6 +1705,45 @@ impl SheetHost {
     pub(super) fn drawing_call(&mut self, n: &Node, name: &str, a: Args, access: Access) -> Run<Outcome> {
         let _ = access;
         match n {
+            Node::Freeform(u, p) => match name {
+                "addnodes" => {
+                    p.call_add(&a)?;
+                    nothing()
+                }
+                "converttoshape" => {
+                    let el = p.shape()?;
+                    let (accent, scheme) = (self.accent(), Some("accent1".to_string()));
+                    let el = El { fill: el.fill.as_ref().filter(|f| !f.is_none()).map(|_| Fill::Solid { color: accent, alpha: 1.0, scheme }), line: Some(Line { color: "#2f528f".into(), width: 1.0, ..Default::default() }), ..el };
+                    self.add_shape(*u, el, "Freeform")
+                }
+                _ => Err(RtError::no_member("FreeformBuilder", name)),
+            },
+            Node::Pictures(u) => {
+                let si = self.si(*u)?;
+                let list: Vec<(String, String)> = self.drawn(si).into_iter().filter(|x| self.wb.doc.sheets[si].images.iter().any(|i| i.id == x.0)).collect();
+                match name {
+                    "count" => long(list.len() as i64),
+                    "item" | "" => {
+                        let v = self.plain(a.need(0, "index")?)?;
+                        let id = self.drawn_id(&list, &v)?;
+                        give(Node::Shape(*u, id, Part::Shape))
+                    }
+                    "insert" => {
+                        let path = a.text(0, "filename")?.ok_or_else(|| RtError::new(449))?;
+                        self.ask_picture(*u, &path, [None; 4])
+                    }
+                    "paste" => {
+                        self.paste_objects(*u, None)?;
+                        nothing()
+                    }
+                    "delete" => {
+                        let ops = list.iter().map(|x| json!({ "op": "image", "sheet": si, "id": x.0, "image": null })).collect();
+                        self.op_list(ops)?;
+                        nothing()
+                    }
+                    _ => Err(RtError::no_member("Pictures", name)),
+                }
+            }
             Node::Shapes(u) => self.shapes_call(*u, name, a),
             Node::Shape(u, id, p) => self.shape_call(*u, id, p, name, a),
             Node::Chart(u, id, p) => self.chart_call(*u, id, p, name, a),
@@ -1528,8 +1806,14 @@ impl SheetHost {
     pub(super) fn drawing_put(&mut self, n: &Node, name: &str, a: Args, v: Value) -> Run<()> {
         match n {
             Node::Chart(u, id, ChartPart::Chart) if !a.is_empty() && name == "hasaxis" => {
-                let _ = (u, id);
-                Ok(())
+                let ax = (a.int(0, "index1")?.unwrap_or(1) == 2, a.int(1, "index2")?.unwrap_or(1) == 2);
+                let on = v.to_bool()?;
+                self.axis_option(*u, id, ax, "hidden", if on { Json::Null } else { json!(true) })
+            }
+            Node::Shape(u, id, Part::Adjust(_)) if !a.is_empty() => {
+                let i = a.need(0, "index")?.to_i32()?.max(1) as usize;
+                let v = self.plain(v)?;
+                self.shape_put(*u, id, &Part::Adjust(i), "", v)
             }
             Node::Chart(u, id, p) => self.chart_put(*u, id, p, name, v),
             Node::Shape(u, id, p) => {
@@ -1546,6 +1830,36 @@ impl SheetHost {
             Some((u, id)) if self.chart_at(*u, id).is_ok() => wrap(Node::Chart(*u, id.clone(), ChartPart::Chart)),
             _ => Value::Object(None),
         }
+    }
+}
+
+/// Charts without axes, whose points have the colours.
+fn is_round(kind: &str) -> bool {
+    matches!(kind, "pie" | "pieExploded" | "doughnut" | "treemap" | "sunburst")
+}
+/// Line styles by the two numberings of the object model.
+const DASHES: &[(i64, &str)] = &[(1, "solid"), (4, "dash"), (3, "dot"), (5, "dashDot"), (2, "dot"), (6, "dashDot"), (7, "dash"), (8, "dashDot"), (10, "dash"), (11, "dot"), (12, "dashDot")];
+const LINE_STYLES: &[(i64, &str)] = &[(1, "solid"), (-4115, "dash"), (-4118, "dot"), (4, "dashDot"), (5, "dashDot")];
+
+/// The width (pixels) or dash of a series' line.
+fn line_look(c: &Chart, p: Paint, key: &str) -> Json {
+    match p {
+        Paint::Series(i) => c.extra.get("seriesOptions").map_or(Json::Null, |s| s[i][key].clone()),
+        _ => Json::Null,
+    }
+}
+
+/// A macro's name as it is kept: without the file it is in.
+fn macro_word(v: &Value) -> Run<String> {
+    let t = v.to_text()?;
+    Ok(t.rsplit('!').next().unwrap_or("").trim_matches('\'').to_string())
+}
+
+fn title_key(value: bool, second: bool) -> &'static str {
+    match (value, second) {
+        (false, _) => "categoryTitle",
+        (true, false) => "valueTitle",
+        _ => "secondaryTitle",
     }
 }
 

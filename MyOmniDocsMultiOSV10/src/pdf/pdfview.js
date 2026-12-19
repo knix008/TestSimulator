@@ -208,7 +208,7 @@ export function viewPart(app, { ed, has, C, docName }) {
     if (voice) { voice.stop(); return; }
     const e = ed();
     if (!globalThis.speechSynthesis) { app.notify('warning', t('pdf.readAloud.none')); return; }
-    const chosen = String(getSelection()).trim();
+    const chosen = ed().selectedText().trim();
     let stopped = false;
     let part = null;
     const mark = (page, rect) => {

@@ -1,7 +1,7 @@
 // Form design and form data: every property of a field, fields found on the page, copies, the order of
 // the Tab key, and data as files (FDF, XFDF, JSON, CSV), also from many filled forms at once.
 import { t } from '../i18n.js';
-import { formDialog, confirmDialog } from '../ui/dialog.js';
+import { formDialog, confirmDialog } from './pdfdialog.js';
 
 const MARK_KINDS = ['check', 'circle', 'cross', 'diamond', 'square', 'star'];
 const BORDERS = ['solid', 'dashed', 'beveled', 'inset', 'underline'];

@@ -1,9 +1,9 @@
 // The PDF editor's commands, menus, tool bars, panels and dialogs.
-import { PdfEditor, ANNOT_TOOLS, TOOL_COLORS, FIELD_TOOLS, EDIT_TOOLS, randomB64, foreignText } from './pdfeditor.js';
+import { PdfEditor, ANNOT_TOOLS, TOOL_COLORS, FIELD_TOOLS, EDIT_TOOLS, randomB64, foreignText, TEXT_TOOLS } from './pdfeditor.js';
 import { sidePanel, bottomPanel, bottomEmpty, section, row, num, text, color, buttons, actions, empty } from '../office/panel.js';
 import { swatchMenu, bodyDialog, formRow, formRows, opt } from '../office/common.js';
 import { showMenu } from '../ui/menu.js';
-import { formDialog, confirmDialog, openDialog } from '../ui/dialog.js';
+import { formDialog, confirmDialog, openDialog } from './pdfdialog.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
@@ -65,7 +65,7 @@ export function pdfKind(app) {
   const setTool = (tool) => { const e = ed(); if (!e) return; e.setTool(tool); app.refresh(); };
   const pagesArg = () => [ed().page];
 
-  const toolCommands = Object.fromEntries([...ANNOT_TOOLS, ...Object.keys(FIELD_TOOLS), ...EDIT_TOOLS].map((tool) => [`pdf.tool.${tool}`, C(`pdf.tool.${tool}`, TOOL_ICONS[tool], () => setTool(ed().tool === tool && tool !== 'select' ? 'select' : tool), { checked: () => has() && ed().tool === tool, key: { select: 'V', hand: 'H' }[tool] ? undefined : undefined })]));
+  const toolCommands = Object.fromEntries([...ANNOT_TOOLS, ...Object.keys(FIELD_TOOLS), ...EDIT_TOOLS].map((tool) => [`pdf.tool.${tool}`, C(`pdf.tool.${tool}`, TOOL_ICONS[tool], () => { if (TEXT_TOOLS.includes(tool) && ed().selectedParts().length) { ed().markSelection(tool); return; } setTool(ed().tool === tool && tool !== 'select' ? 'select' : tool); }, { checked: () => has() && ed().tool === tool, key: { select: 'V', hand: 'H' }[tool] ? undefined : undefined })]));
 
   const commands = {
     ...toolCommands,
@@ -168,13 +168,18 @@ export function pdfKind(app) {
     e.go(to);
   }
 
-  async function reorderTo(from, to) {
+  /** Puts pages, in their order, before page `before` (the page count: at the end). */
+  async function putPages(pages, before) {
     const e = ed();
-    const order = [...Array(e.pageCount).keys()];
-    const [p] = order.splice(from, 1);
-    order.splice(to, 0, p);
+    const moving = new Set(pages);
+    const rest = [...Array(e.pageCount).keys()].filter((p) => !moving.has(p));
+    const at = rest.filter((p) => p < before).length;
+    const list = [...pages].sort((a, b) => a - b);
+    const order = [...rest.slice(0, at), ...list, ...rest.slice(at)];
+    if (order.every((p, i) => p === i)) return;
+    panelState.picked = new Set(list.length > 1 ? list.map((_, i) => at + i) : []);
     await e.edit('reorder', [{ op: 'reorder', order }]);
-    e.go(to);
+    e.go(at);
   }
 
   async function insertPdf() {
@@ -742,7 +747,7 @@ export function pdfKind(app) {
     const e = ed();
     const level = chosen ?? await file.archiveLevel(t('pdf.saveArchive'), 'pdfArchive');
     if (!level) return;
-    const data = await app.core('pdf.save', { id: e.doc.id, pdfa: true, level });
+    const data = await app.core('pdf.save', { id: e.doc.id, pdfa: level });
     const kind = level === 'ua' ? 'PDFUA' : `PDFA-${level}`;
     await app.saveBytesAs?.(`${docName()}-${kind}.pdf`, data, [{ name: 'PDF', extensions: ['pdf'] }]);
     // What the copy still breaks of the rules (nothing, as a rule).
@@ -1042,27 +1047,51 @@ export function pdfKind(app) {
     const list = host.querySelector('[data-pdf-thumbs]');
     if (!list || list.dataset.wired) return;
     list.dataset.wired = '1';
-    let from = -1;
+    let moving = null; let before = 0;
+    list.tabIndex = -1;
     list.addEventListener('click', (event) => {
       const th = event.target.closest('[data-thumb]');
+      list.focus({ preventScroll: true });
       if (!th || !(event.ctrlKey || event.metaKey || event.shiftKey)) { panelState.picked = new Set(); return; }
       event.stopPropagation();
       const i = Number(th.dataset.thumb);
       const picked = panelState.picked ?? (panelState.picked = new Set());
+      if (!picked.size) picked.add(ed().page); // the page in view is the first one picked
       if (event.shiftKey) { const a = Math.min(ed().page, i); const b = Math.max(ed().page, i); for (let p = a; p <= b; p += 1) picked.add(p); }
-      else if (picked.has(i)) picked.delete(i); else picked.add(i);
-      th.classList.toggle('picked', picked.has(i));
+      else if (picked.has(i) && picked.size > 1) picked.delete(i); else picked.add(i);
       app.renderPanels('left');
+      host.querySelector('[data-pdf-thumbs]')?.focus({ preventScroll: true });
     }, true);
-    list.addEventListener('dragstart', (event) => { from = Number(event.target.closest('[data-thumb]')?.dataset.thumb ?? -1); event.dataTransfer.effectAllowed = 'move'; });
-    list.addEventListener('dragover', (event) => { if (from < 0) return; event.preventDefault(); list.querySelectorAll('.drop-before').forEach((n) => n.classList.remove('drop-before')); event.target.closest('[data-thumb]')?.classList.add('drop-before'); });
-    list.addEventListener('drop', (event) => { event.preventDefault(); const over = event.target.closest('[data-thumb]'); const to = over ? Number(over.dataset.thumb) : ed().pageCount - 1; if (from >= 0 && to !== from) reorderTo(from, to > from ? to - 1 : to); from = -1; });
-    list.addEventListener('dragend', () => { from = -1; list.querySelectorAll('.drop-before').forEach((n) => n.classList.remove('drop-before')); });
+    list.addEventListener('keydown', (event) => {
+      const step = { ArrowDown: 1, ArrowUp: -1, ArrowRight: 1, ArrowLeft: -1 }[event.key];
+      if (event.key === 'Delete') { event.preventDefault(); app.run('pdf.deletePage'); }
+      else if (event.key.toLowerCase() === 'a' && (event.ctrlKey || event.metaKey)) { event.preventDefault(); event.stopPropagation(); panelState.picked = new Set(Array(ed().pageCount).keys()); app.renderPanels('left'); host.querySelector('[data-pdf-thumbs]')?.focus({ preventScroll: true }); }
+      else if (step && !event.ctrlKey && !event.altKey) { event.preventDefault(); panelState.picked = new Set(); ed().go(ed().page + step); requestAnimationFrame(() => { const now = host.querySelector('[data-pdf-thumbs]'); now?.focus({ preventScroll: true }); now?.querySelector('.active')?.scrollIntoView({ block: 'nearest' }); }); }
+    });
+    const unmark = () => list.querySelectorAll('.drop-before, .drop-after').forEach((n) => n.classList.remove('drop-before', 'drop-after'));
+    list.addEventListener('dragstart', (event) => {
+      const i = Number(event.target.closest('[data-thumb]')?.dataset.thumb ?? -1);
+      moving = i < 0 ? null : panelState.picked?.has(i) ? [...panelState.picked] : [i];
+      event.dataTransfer.effectAllowed = 'move';
+    });
+    list.addEventListener('dragover', (event) => {
+      if (!moving) return;
+      event.preventDefault();
+      unmark();
+      const over = event.target.closest('[data-thumb]') ?? list.lastElementChild;
+      const r = over.getBoundingClientRect();
+      const after = event.clientY > (r.top + r.bottom) / 2;
+      over.classList.add(after ? 'drop-after' : 'drop-before');
+      before = Number(over.dataset.thumb) + (after ? 1 : 0);
+    });
+    list.addEventListener('drop', (event) => { if (!moving) return; event.preventDefault(); const pages = moving; moving = null; unmark(); putPages(pages, before); });
+    list.addEventListener('dragend', () => { moving = null; unmark(); });
     list.addEventListener('contextmenu', (event) => {
       const th = event.target.closest('[data-thumb]');
       if (!th) return;
       event.preventDefault();
-      ed().go(Number(th.dataset.thumb));
+      // A page outside those picked takes their place; a right click on one of them is about them all.
+      if (!panelState.picked?.has(Number(th.dataset.thumb))) { panelState.picked = new Set(); ed().go(Number(th.dataset.thumb)); }
       showMenu(app.menuItems(['pdf.insertBlank', 'pdf.insertPdf', 'pdf.insertImages', 'pdf.replacePages', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'sep', 'pdf.movePageUp', 'pdf.movePageDown', 'sep', 'pdf.crop', 'pdf.resizePages', 'pdf.pageLabels', 'sep', 'pdf.extract', 'pdf.exportImage']), { left: event.clientX, top: event.clientY });
     });
   }
@@ -1185,7 +1214,7 @@ export function pdfKind(app) {
     printPlan: sheets.printPlan,
     formats: PDF_FORMATS,
     defaultFormat: 'pdf',
-    hooks: { ...view.hooks, ...review.hooks, ...sheets.hooks, ...forms.hooks, ...words.hooks, needFont, contextMenu, editAnnot, setTool: (e, tool) => setTool(tool), signAt, linkAt, fieldMenu, signLabel: () => t('pdf.sign.here'), defaultOptions: () => [1, 2, 3].map((n) => t('pdf.field.option', { n })) },
+    hooks: { run: (id) => app.run(id), ...view.hooks, ...review.hooks, ...sheets.hooks, ...forms.hooks, ...words.hooks, needFont, contextMenu, editAnnot, setTool: (e, tool) => setTool(tool), signAt, linkAt, fieldMenu, signLabel: () => t('pdf.sign.here'), defaultOptions: () => [1, 2, 3].map((n) => t('pdf.field.option', { n })) },
     create: (host, ctx, doc) => { const e = new PdfEditor(host, ctx, doc); applyOpening(e); return e; },
     parsePages,
   };

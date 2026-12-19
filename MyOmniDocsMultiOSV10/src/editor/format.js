@@ -557,26 +557,27 @@ export function textLine(block) {
 }
 
 const SERIF = /명조|바탕|신명|궁서|샘물|옛체|순명|송체|myeongjo|batang|myungjo|gungsuh|serif(?! *kr)|song|mincho|ming|roman|times|garamond|georgia|cambria/i;
-/** The fonts that stand in for one this computer does not have: of its kind (with or without serifs). '' where it is here. */
-export function standIns(name) {
-  const clean = String(name ?? '').split(',')[0].trim().replace(/^['"]|['"]$/g, '');
-  if (!clean || /sans|gothic|고딕|돋움|굴림/i.test(clean) || !SERIF.test(clean) || measuredFont(clean.toLowerCase())) return '';
-  return "Batang, '바탕', AppleMyungjo, 'Noto Serif KR', 'Noto Serif CJK KR', serif";
+const STAND_INS = "Batang, '바탕', AppleMyungjo, 'Noto Serif KR', 'Noto Serif CJK KR', serif";
+const namesOf = (family) => String(family ?? '').split(',').map((n) => n.trim().replace(/^['"]|['"]$/g, '')).filter(Boolean);
+/** The fonts that stand in for those this computer does not have: of their kind (with or without serifs). '' where they are here. */
+export function standIns(family) {
+  const missing = namesOf(family).some((n) => SERIF.test(n) && !/sans|gothic|고딕|돋움|굴림/i.test(n) && n !== 'serif' && !measuredFont(n.toLowerCase()));
+  return missing ? STAND_INS : '';
 }
 
 /** The rules that give text in `root` (which `scope` selects) whose fonts are not here others of their kind. */
 export function standInSheet(root, scope) {
-  const names = new Set();
+  const lists = new Map();
   for (const el of root.querySelectorAll(FONTED)) {
-    const name = (el.style.fontFamily || el.getAttribute('face') || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '');
-    if (name) names.add(name);
+    const names = namesOf(el.style.fontFamily || el.getAttribute('face'));
+    if (names.length) lists.set(names.join('|'), names);
   }
-  return [...names].sort((a, b) => a.length - b.length).flatMap((name) => {
-    const list = standIns(name);
-    if (!list) return [];
-    const others = [...names].filter((n) => n !== name && n.includes(name)).map((n) => `:not([style*="${CSS.escape(n)}"])`).join('');
-    return [`${scope} [style*="${CSS.escape(name)}"]${others} { font-family: '${name.replace(/['\\]/g, '')}', ${list} !important; }`];
-  }).join('\n');
+  // (A longer list says more, a longer name is not the shorter one in it.)
+  return [...lists.values()].sort((a, b) => a.length - b.length || a.join().length - b.join().length).map((names) => {
+    const list = standIns(names.join(','));
+    if (!list) return '';
+    return `${scope} ${names.map((n) => `[style*="${CSS.escape(n)}"]`).join('')} { font-family: ${names.map((n) => `'${n.replace(/['\\]/g, '')}'`).join(', ')}, ${list} !important; }`;
+  }).filter(Boolean).join('\n');
 }
 
 const SPACES = new Map();
@@ -595,7 +596,7 @@ function spaceWidth(family) {
  * of the .hwp kind have them, in whatever fonts its text has.
  */
 export function spacesSheet(root, scope) {
-  const at = (selector, family) => `${scope} ${selector} { word-spacing: ${Math.round((0.5 - spaceWidth(family)) * 1000) / 1000}em; }`;
+  const at = (selector, family) => `${scope} ${selector} { word-spacing: calc(${Math.round((0.5 - spaceWidth(family)) * 1000) / 1000}em - var(--sp, 0) * 0.5em); }`;
   const names = new Map();
   for (const el of root.querySelectorAll(FONTED)) {
     const name = (el.style.fontFamily || el.getAttribute('face') || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '');

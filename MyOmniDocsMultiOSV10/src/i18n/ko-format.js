@@ -25,7 +25,7 @@ export default {
   'fx.places': '정렬과 여백', 'fx.spaces': '간격', 'fx.breaks': '줄과 쪽 나눔', 'fx.borders': '테두리와 배경', 'fx.align.left': '왼쪽', 'fx.align.center': '가운데', 'fx.align.right': '오른쪽', 'fx.align.justify': '양쪽', 'fx.align.distribute': '배분',
   'fx.outline': '개요 수준', 'fx.bodyText': '본문', 'fx.level': '{n} 수준', 'fx.headingLevel': '제목 {n}', 'fx.firstLine': '첫 줄', 'fx.first': '들여쓰기', 'fx.hanging': '내어쓰기', 'fx.firstBy': '첫 줄 값',
   'fx.rule.multiple': '글꼴에 따라 (배수)', 'fx.rule.em': '글자에 따라 (글자 크기의 배수)', 'fx.rule.gap': '여백만 지정 (pt)', 'fx.rule.emLeast': '글자 크기 이상으로 최소 (pt)', 'fx.rule.exact': '고정 값 (pt)', 'fx.rule.atLeast': '최소 (pt)', 'fx.lineValue': '줄 간격 값', 'fx.contextual': '같은 스타일 사이 간격 없음', 'fx.lineAlign': '줄 안의 세로 정렬',
-  'fx.widows': '외톨이 줄 막기', 'fx.noLines': '줄 번호 매기지 않음', 'fx.noHyphens': '낱말 나누지 않음', 'fx.korBreaks': '한글 줄 나눔', 'fx.breaks.word': '낱말 단위', 'fx.breaks.letter': '글자 단위',
+  'fx.widows': '외톨이 줄 막기', 'fx.noLines': '줄 번호 매기지 않음', 'fx.noHyphens': '낱말 나누지 않음', 'fx.korBreaks': '한글 줄 나눔', 'fx.tight': '공백 줄이기', 'fx.oneLine': '한 줄로 입력', 'fx.noteText': '번호 앞뒤 글자', 'fx.breaks.word': '낱말 단위', 'fx.breaks.letter': '글자 단위',
   'fx.side.top': '위쪽 선', 'fx.side.right': '오른쪽 선', 'fx.side.bottom': '아래쪽 선', 'fx.side.left': '왼쪽 선', 'fx.padding': '선과 글 사이', 'fx.paraNote': '바꾼 항목만 고른 문단에 적용됩니다.',
 
   'fx.listKind': '종류', 'fx.numberText': '번호 글', 'fx.bulletSign': '글머리표', 'fx.listNote': '번호 글의 %1 자리에 번호가 들어갑니다. 여러 수준이면 %1.%2 처럼 윗수준 번호도 넣습니다.', 'fx.noList': '이어서 번호를 매길 목록이 없습니다.',

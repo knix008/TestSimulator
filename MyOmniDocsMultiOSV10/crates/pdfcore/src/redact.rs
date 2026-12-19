@@ -338,7 +338,7 @@ impl Cleaner<'_> {
                     let (x0, x1) = (w / 1000.0 * s.size * 0.12 * s.th, w / 1000.0 * s.size * 0.88 * s.th);
                     [x0, s.rise - 0.1 * s.size, x1.max(x0 + 0.02), s.rise + 0.62 * s.size]
                 };
-                let hit = !self.zone.rects.is_empty() && self.zone.hits(&quad(mul(*tm, s.ctm), bx)) && !matches!(codec.code_text(&c).as_str(), " " | "\u{a0}");
+                let hit = !self.zone.rects.is_empty() && self.zone.hits(&quad(mul(*tm, s.ctm), bx)) && (self.zone.text_only || !matches!(codec.code_text(&c).as_str(), " " | "\u{a0}"));
                 if hit || (self.zone.hidden && s.mode == 3) {
                     gone += 1;
                     if !run.is_empty() {

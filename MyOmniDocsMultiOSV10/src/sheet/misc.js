@@ -559,6 +559,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
   // ── external data
 
   /** One file: { name, data (base64), path? } (checks hand files over in globalThis.__miscFiles). */
+  const BOOK_FILES = ['xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'fods', 'csv', 'tsv', 'json', 'xml', 'dif', 'slk', 'dbf', 'prn'];
   async function pickFile(extensions) {
     const queued = globalThis.__miscFiles?.shift?.();
     if (queued) return queued;
@@ -643,7 +644,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
 
   async function importWorkbook() {
     const e = ed();
-    const file = await pickFile(['xlsx', 'xlsm', 'xls', 'ods', 'fods', 'csv', 'tsv', 'json', 'xml', 'dif', 'slk', 'dbf', 'prn']);
+    const file = await pickFile(BOOK_FILES);
     if (!file) return;
     const peek = await app.core('sheet.peekWorkbook', { data: file.data, name: file.name });
     const v = await bodyDialog({
@@ -662,6 +663,54 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
     const out = await app.core('sheet.readRange', { data: file.data, name: file.name, sheet: v.sheet, range: v.range });
     const query = v.link ? { id: newId('q'), name: `${file.name} · ${out.sheet}!${out.range}`, kind: 'workbook', source: file.name, options: { sheet: out.sheet, range: out.range, path: file.path ?? undefined } } : null;
     await placeRows('importWorkbook', out.rows, v.dest, query);
+  }
+
+  /** Several files under each other: rows of the same kind from every file (or every sheet of every file). */
+  async function importFiles() {
+    const queued = globalThis.__miscFiles?.splice?.(0);
+    const files = queued?.length ? queued : await Promise.all((await native.chooseFiles([{ name: BOOK_FILES.join(', ').toUpperCase(), extensions: BOOK_FILES }], { multiple: true })).map(async (f) => ({ name: native.baseName(f.path), data: await native.readBase64(f) })));
+    if (!files.length) return;
+    const v = await bodyDialog({
+      title: t('sheet.misc.importFiles'), glyph: 'shMiscImportFiles', width: 520,
+      body: formRows([
+        formRow('csvFile', t('sheet.misc.fl.files'), `<span class="misc-files">${escapeHtml(files.map((f) => f.name).join(', '))}</span>`),
+        formRow('pagesPanel', t('sheet.misc.fl.sheets'), `<select data-mf="sheets">${opt('first', t('sheet.misc.fl.first'), 'first')}${opt('all', t('sheet.misc.fl.all'), 'first')}</select>`),
+        formRow('tableHeader', t('sheet.misc.fl.headers'), '<input type="checkbox" data-mf="headers" checked/>'),
+        formRow('columnLine', t('sheet.misc.fl.source'), '<input type="checkbox" data-mf="source" checked/>'),
+        destRow(),
+      ], 250),
+      read: (box) => { const dest = destOf(box); return dest ? { all: val(box, 'sheets') === 'all', headers: Boolean(val(box, 'headers')), source: Boolean(val(box, 'source')), dest } : null; },
+    });
+    if (!v) return;
+    const names = [];
+    const body = [];
+    const failed = [];
+    for (const f of files) {
+      try {
+        const peek = await app.core('sheet.peekWorkbook', { data: f.data, name: f.name });
+        for (const [i, s] of peek.sheets.entries()) {
+          if ((i && !v.all) || !s.used) continue;
+          const { rows } = await app.core('sheet.readRange', { data: f.data, name: f.name, sheet: i, range: s.used });
+          const from = v.all && peek.sheets.length > 1 ? `${f.name} · ${s.name}` : f.name;
+          if (!v.headers) { for (const row of rows) body.push({ from, cells: row }); continue; }
+          // Columns of the same name go under each other, wherever they stand in their file.
+          const seen = new Map();
+          const at = (rows[0] ?? []).map((h) => {
+            const nth = (seen.get(h) ?? 0) + 1;
+            seen.set(h, nth);
+            const k = names.findIndex((n) => n.name === h && n.nth === nth);
+            return k >= 0 ? k : names.push({ name: h, nth }) - 1;
+          });
+          for (const row of rows.slice(1)) { const cells = []; row.forEach((x, k) => { cells[at[k]] = x; }); body.push({ from, cells }); }
+        }
+      } catch (err) { failed.push(`${f.name}: ${String(err?.message ?? err)}`); }
+    }
+    if (failed.length) app.notify('warning', failed.join('\n'));
+    if (!body.length) return;
+    const width = Math.max(names.length, ...body.map((b) => b.cells.length));
+    const line = (from, cells) => [...(v.source ? [from] : []), ...Array.from({ length: width }, (_, k) => cells[k] ?? '')];
+    const rows = [...(v.headers ? [line(t('sheet.misc.fl.sourceName'), names.map((n) => n.name))] : []), ...body.map((b) => line(b.from, b.cells))];
+    await placeRows('importFiles', rows, v.dest, null);
   }
 
   async function importWeb() {
@@ -704,7 +753,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
       return ((await app.core('sheet.htmlTables', { data, index: q.options?.index ?? 0 })).tables ?? [])[0]?.rows ?? [];
     }
     if (q.kind === 'workbook') {
-      const file = await sourceAgain(q, ['xlsx', 'xlsm', 'xls', 'ods', 'fods', 'csv', 'tsv', 'json', 'xml', 'dif', 'slk', 'dbf', 'prn']);
+      const file = await sourceAgain(q, BOOK_FILES);
       if (!file) return null;
       return (await app.core('sheet.readRange', { data: file.data, name: file.name, sheet: q.options?.sheet ?? 0, range: q.options?.range ?? '' })).rows;
     }
@@ -799,6 +848,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
     'sh.pasteLinkedPicture': C('sheet.misc.pasteLinkedPicture', 'shMiscPasteLinked', () => pasteLinked()),
     'sh.importText': C('sheet.misc.importText', 'shMiscImportText', () => importText()),
     'sh.importWorkbook': C('sheet.misc.importWorkbook', 'shMiscImportBook', () => importWorkbook()),
+    'sh.importFiles': C('sheet.misc.importFiles', 'shMiscImportFiles', () => importFiles()),
     'sh.importWeb': C('sheet.misc.importWeb', 'shMiscImportWeb', () => importWeb()),
     'sh.refreshData': C('sheet.misc.refreshData', 'shMiscRefresh', () => refresh(queryHere()), { enabled: () => has() && Boolean((ed().sheet.queries ?? []).length) }),
     'sh.refreshAllData': C('sheet.misc.refreshAllData', 'shMiscRefreshAll', () => refresh(allQueries()), { enabled: () => has() && ed().book.sheets.some((s) => (s.queries ?? []).length) }),
@@ -815,12 +865,12 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
     const stylesMenu = { label: t('sheet.misc.cellStylesMenu'), icon: 'shMiscCellStyles', items: menuItems(['sh.cellStyles', 'sep', 'sh.newCellStyle', 'sh.modifyCellStyle', 'sh.deleteCellStyle']) };
     const themesMenu = { label: t('sheet.misc.themesMenu'), icon: 'shMiscTheme', items: menuItems(['sh.themes', 'sep', 'sh.themeColors', 'sh.themeFonts']) };
     const controlsMenu = { label: t('sheet.misc.controlsMenu'), icon: 'shMiscCheckbox', items: menuItems(['sh.ctlCheckbox', 'sh.ctlOption', 'sh.ctlDropdown', 'sh.ctlListbox', 'sh.ctlSpin', 'sh.ctlScroll', 'sh.ctlButton', 'sep', 'sh.formatControl']) };
-    const getData = { label: t('sheet.misc.getDataMenu'), icon: 'shMiscImportText', items: menuItems(['sh.importText', 'sh.importWorkbook', 'sh.importWeb', 'sep', 'sh.refreshData', 'sh.refreshAllData', 'sh.queries']) };
+    const getData = { label: t('sheet.misc.getDataMenu'), icon: 'shMiscImportText', items: menuItems(['sh.importText', 'sh.importWorkbook', 'sh.importFiles', 'sh.importWeb', 'sep', 'sh.refreshData', 'sh.refreshAllData', 'sh.queries']) };
     const out = {};
     for (const [key, items] of Object.entries(m)) {
       if (key === 'view') {
         out.review = [
-          ...menuItems(['spelling', 'sep', 'sh.newThread', 'sh.replyThread', 'sh.editThread', 'sh.resolveThread', 'sh.deleteThread', 'sep', 'sh.showComments', 'sh.notesToThreads', 'sep', 'sh.checkAccessibility', 'sh.altText', 'sep', 'sh.inspect', 'sh.docProps']),
+          ...menuItems(['spelling', 'sep', 'sh.newThread', 'sh.replyThread', 'sh.editThread', 'sh.resolveThread', 'sh.deleteThread', 'sep', 'sh.showComments', 'sh.notesToThreads', 'sep', 'sh.trackChanges', 'sh.changeList', 'sep', 'sh.checkAccessibility', 'sh.altText', 'sep', 'sh.inspect', 'sh.docProps']),
         ];
       }
       if (key === 'format') out[key] = [...items, 'sep', stylesMenu, themesMenu];

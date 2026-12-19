@@ -514,7 +514,9 @@ pub fn document_styles(doc: &Document) -> String {
     }
     out.push_str(&outline_xml(&look.outline));
     if let Some(n) = &look.notes {
-        for (class, format, start, usual) in [("footnote", &n.foot_format, n.foot_start, "1"), ("endnote", &n.end_format, n.end_start, "i")] {
+        for (class, format, start, usual, text) in [("footnote", &n.foot_format, n.foot_start, "1", &n.foot_text), ("endnote", &n.end_format, n.end_start, "i", &n.end_text)] {
+            let (before, after) = text.split_once("%1").unwrap_or_default();
+            let around: String = [("prefix", before), ("suffix", after)].iter().filter(|s| !s.1.is_empty()).map(|(k, v)| format!(r#" style:num-{k}="{}""#, esc(v))).collect();
             let format = if format.is_empty() { usual } else { num_format(format) };
             let counted = if class == "footnote" {
                 let at = match n.foot_restart.as_str() { "section" => "chapter", "page" => "page", _ => "document" };
@@ -522,7 +524,7 @@ pub fn document_styles(doc: &Document) -> String {
             } else {
                 String::new()
             };
-            out.push_str(&format!(r#"<text:notes-configuration text:note-class="{class}" style:num-format="{format}" text:start-value="{}"{counted}/>"#, start.max(1) - 1));
+            out.push_str(&format!(r#"<text:notes-configuration text:note-class="{class}" style:num-format="{format}"{around} text:start-value="{}"{counted}/>"#, start.max(1) - 1));
         }
     }
     if let Some(l) = lines_of(doc) {
@@ -557,6 +559,9 @@ pub fn read_look(root: Node, look: &mut Look) {
     for n in root.descendants().filter(|n| n.tag_name().name() == "notes-configuration") {
         let format = own_format(attr(n, "num-format").unwrap_or("1")).to_string();
         let start = attr(n, "start-value").and_then(|v| v.parse::<u32>().ok()).filter(|v| *v > 0).map_or(0, |v| v + 1);
+        let around = [attr(n, "num-prefix").unwrap_or(""), attr(n, "num-suffix").unwrap_or("")];
+        let text = if around == ["", ""] { String::new() } else { format!("{}%1{}", around[0], around[1]) };
+        *(if attr(n, "note-class") == Some("endnote") { &mut notes.end_text } else { &mut notes.foot_text }) = text;
         if attr(n, "note-class") == Some("endnote") {
             (notes.end_format, notes.end_start) = (if format == "lower-roman" { String::new() } else { format }, start);
         } else {

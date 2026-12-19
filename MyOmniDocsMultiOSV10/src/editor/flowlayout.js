@@ -513,6 +513,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
         if (multi && s.col + 1 < cols[section].n) { s.col += 1; return clear(s.cur, s.colTop); }
         return newPage();
       };
+      const stays = limit === null && isBreak(item, 'page-break');
       let y = s.resume ?? (s.end === null ? item.top : s.end + (item.top - items[s.i - 1].bottom));
       s.resume = undefined;
       if (s.from === 0) {
@@ -533,9 +534,11 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
           } else y = newPage();
         } else if ((s.forcePage || breaks(item)) && y > contentTop(s.cur) + 1) y = newPage();
         else if (multi && s.forceColumn) y = next();
+        // (A page break under a full page stays on it: on the next one it would leave that page empty.)
+        else if (stays) y = Math.max(y, s.colTop);
         else if (y > contentBottom(s.cur) - EPS || (limit !== null && y > bottomNow(y) - EPS)) y = next();
         else y = clear(s.cur, y);
-        for (let tries = 0; !failed && y > s.colTop + 1 && tries < 8; tries += 1) {
+        for (let tries = 0; !stays && !failed && y > s.colTop + 1 && tries < 8; tries += 1) {
           const was = y;
           const room = bottomNow(y) - y;
           const full = footOf(s.cur) - contentTop(s.cur);

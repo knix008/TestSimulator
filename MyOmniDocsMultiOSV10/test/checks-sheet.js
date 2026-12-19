@@ -501,6 +501,7 @@ export default function checks(h) {
     ...['bold', 'italic', 'underline', 'strike'].map((key) => ['sheet', `sh.${key}`, `turns ${key} on and off`, async () => {
       if (!ed() || ed().book.sheets.length !== 1) await sheetFresh();
       pick('A2:A3');
+      if (st('A2')[key]) await exec(`sh.${key}`);
       await exec(`sh.${key}`);
       expect(st('A2')[key] && st('A3')[key] && app().commands[`sh.${key}`].checked(), () => JSON.stringify(st('A2')));
       await exec(`sh.${key}`);

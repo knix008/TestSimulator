@@ -15,7 +15,11 @@ import { t } from '../i18n.js';
 export const PAPERS = ['A4', 'A3', 'A5', 'B4', 'B5', 'Letter', 'Legal', 'Tabloid'];
 const BLUE = '#1d4ed8';
 const HF_FIELDS = ['oddHeader', 'oddFooter', 'evenHeader', 'evenFooter', 'firstHeader', 'firstFooter'];
-export const HF_CODES = [['&P', 'page'], ['&N', 'pages'], ['&D', 'date'], ['&T', 'time'], ['&F', 'file'], ['&A', 'sheet']];
+export const HF_CODES = [['&P', 'page'], ['&N', 'pages'], ['&D', 'date'], ['&T', 'time'], ['&F', 'file'], ['&A', 'sheet'], ['&G', 'picture']];
+
+/** Where a section's picture is kept, as crates/sheetcore/src/hfpics.rs names it. */
+export const picturePlace = (field, i) => `${'LCR'[i]}${field.endsWith('Header') ? 'H' : 'F'}${field.startsWith('first') ? 'FIRST' : field.startsWith('even') ? 'EVEN' : ''}`;
+const CM = 72 / 2.54;
 
 /** `&L…&C…&R…` → [left, center, right] (codes kept). */
 export function splitSections(text) {
@@ -369,6 +373,7 @@ export function pageLayoutPart(ctx) {
     const codes = HF_CODES.map(([code, id]) => `<button type="button" class="button" data-hf-code="${code}" title="${escapeHtml(t(`sheet.pg.code.${id}`))}">${icon(`shPgCode${id[0].toUpperCase()}${id.slice(1)}`)}<span>${escapeHtml(t(`sheet.pg.code.${id}`))}</span></button>`).join('');
     const body = `<div class="pg-hf">
       <div class="pg-hf-codes">${codes}</div>
+      <div class="pg-hf-pics" data-hf-pics></div>
       ${formRows([
         group('oddHeader'), group('oddFooter'),
         formRow('shPgFirstPage', t('sheet.pg.differentFirst'), `<input type="checkbox" data-hfopt="differentFirst" ${hf.differentFirst ? 'checked' : ''}>`),
@@ -377,6 +382,24 @@ export function pageLayoutPart(ctx) {
         group('evenHeader'), group('evenFooter'),
       ], 150)}</div>`;
     let last = null;
+    // The pictures by their place; only those whose section still has its &G are kept at the end.
+    const pics = { ...(ed().sheet.view?.headerPics ?? {}) };
+    const placeOf = (input) => { const [f, i] = input.dataset.hf.split(':'); return picturePlace(f, Number(i)); };
+    const listPictures = (box) => {
+      const used = [...box.querySelectorAll('[data-hf]')].filter((x) => x.value.includes('&G') && pics[placeOf(x)]);
+      box.querySelector('[data-hf-pics]').innerHTML = used.map((x) => { const p = pics[placeOf(x)]; return `<label class="pg-hf-pic"><img alt="" src="${escapeHtml(p.src)}"/><span>${escapeHtml(x.getAttribute('aria-label'))}</span><span>${escapeHtml(t('sheet.pg.pictureHeight'))}</span><input type="number" min="0.2" max="20" step="0.1" data-hf-tall="${placeOf(x)}" value="${(p.h / CM).toFixed(1)}"/></label>`; }).join('');
+    };
+    async function pickPicture(box, input) {
+      const file = (await app.choosePictures())[0];
+      if (!file) return;
+      if (file.size > 2 * 1024 * 1024) { app.notify('warning', t('sheet.pg.bigPicture')); return; }
+      const src = await new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(r.result); r.onerror = reject; r.readAsDataURL(file); });
+      const [w, h] = await new Promise((resolve) => { const i = new Image(); i.onload = () => resolve([i.naturalWidth || 1, i.naturalHeight || 1]); i.onerror = () => resolve([1, 1]); i.src = src; });
+      const tall = Math.min(1.5 * CM, h * 0.75);
+      pics[placeOf(input)] = { src, w: (w / h) * tall, h: tall };
+      if (!input.value.includes('&G')) input.setRangeText('&G', input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length, 'end');
+      listPictures(box);
+    }
     const v = await bodyDialog({
       title: t('sheet.pg.headerFooter'), glyph: 'shPgHeaderFooter', width: 700, body,
       onMount: (box) => {
@@ -387,24 +410,37 @@ export function pageLayoutPart(ctx) {
           }
         };
         sync();
-        box.addEventListener('change', sync);
+        listPictures(box);
+        box.addEventListener('change', (ev) => {
+          sync();
+          const p = pics[ev.target.dataset?.hfTall];
+          const tall = Number(ev.target.value) * CM;
+          if (p && tall > 0) { pics[ev.target.dataset.hfTall] = { ...p, w: (p.w / p.h) * tall, h: tall }; return; }
+          if (ev.target.matches('[data-hf]')) listPictures(box);
+        });
         box.addEventListener('focusin', (ev) => { if (ev.target.matches('[data-hf]')) last = ev.target; });
         box.addEventListener('pointerdown', (ev) => { if (ev.target.closest('[data-hf-code]')) ev.preventDefault(); });
         box.addEventListener('click', (ev) => {
           const b = ev.target.closest('[data-hf-code]');
           if (!b) return;
           const input = last ?? box.querySelector('[data-hf="oddHeader:1"]');
+          if (b.dataset.hfCode === '&G') { pickPicture(box, input); return; }
           input.setRangeText(b.dataset.hfCode, input.selectionStart ?? input.value.length, input.selectionEnd ?? input.value.length, 'end');
           input.focus();
         });
       },
       read: (box) => {
         const out = { differentFirst: box.querySelector('[data-hfopt="differentFirst"]').checked, differentOddEven: box.querySelector('[data-hfopt="differentOddEven"]').checked };
-        for (const f of HF_FIELDS) out[f] = joinSections([0, 1, 2].map((i) => box.querySelector(`[data-hf="${f}:${i}"]`).value));
-        return out;
+        const kept = {};
+        for (const f of HF_FIELDS) {
+          const parts = [0, 1, 2].map((i) => box.querySelector(`[data-hf="${f}:${i}"]`).value);
+          parts.forEach((x, i) => { const at = picturePlace(f, i); if (x.includes('&G') && pics[at]) kept[at] = pics[at]; });
+          out[f] = joinSections(parts);
+        }
+        return { out, kept };
       },
     });
-    if (v) await setup('headerFooter', { headerFooter: v });
+    if (v) await ed().apply('headerFooter', [{ op: 'pageSetup', sheet: S(), setup: { headerFooter: v.out } }, { op: 'view', sheet: S(), headerPics: v.kept }]);
   }
 
   async function titlesDialog() {

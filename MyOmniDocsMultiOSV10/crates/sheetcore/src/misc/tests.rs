@@ -278,7 +278,7 @@ fn xlsx_round_trip_of_styles_theme_controls_comments_and_pictures() {
     assert!(z.text("xl/threadedComments/threadedComment1.xml").unwrap().contains("done=\"1\""));
     assert!(z.text("xl/persons/person.xml").unwrap().contains("displayName=\"Lee\""));
     let vml = z.text("xl/drawings/vmlDrawing1.vml").unwrap();
-    assert!(vml.contains("ObjectType=\"Checkbox\"") && vml.contains("<x:FmlaMacro>Run1</x:FmlaMacro>"), "{vml}");
+    assert!(vml.contains("ObjectType=\"Checkbox\"") && vml.contains("<x:FmlaMacro>[0]!Run1</x:FmlaMacro>"), "{vml}");
     assert!(z.text("docProps/core.xml").unwrap().contains("<dc:subject>Plan</dc:subject>"));
     assert!(z.text("docProps/app.xml").unwrap().contains("<Company>Home</Company>"));
 

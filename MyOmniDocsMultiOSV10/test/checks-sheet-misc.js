@@ -275,6 +275,13 @@ export default function checks(h) {
       await until(() => d('C3') === 'x' && d('D4') === '2', 3000, 'the imported range');
       expect(e.sheet.queries?.[0]?.kind === 'workbook', () => JSON.stringify(e.sheet.queries));
     }],
+    ['sheet-misc', 'sh.importFiles', 'puts several files under each other, columns matched by their names', async () => {
+      await sheetFresh(null);
+      globalThis.__miscFiles = [{ name: 'a.csv', data: b64('Name,Qty\nApple,3\n') }, { name: 'b.csv', data: b64('Qty,Name,Note\n5,Fig,ripe\n') }];
+      await withDialog('sh.importFiles', (box) => { setField(box, 'dest', 'B2'); });
+      await until(() => d('C4') === 'Fig', 3000, 'the second file');
+      expect(['C2', 'D2', 'E2', 'B3', 'C3', 'D3', 'B4', 'D4', 'E4'].map(d).join('|') === 'Name|Qty|Note|a.csv|Apple|3|b.csv|5|ripe', () => ['B2', 'C2', 'D2', 'E2', 'B3', 'C3', 'D3', 'B4', 'C4', 'D4', 'E4'].map(d).join('|'));
+    }],
     ['sheet-misc', 'sh.importWeb', 'imports a table of a web page', async () => {
       const e = await sheetFresh(null);
       globalThis.__miscWeb = '<html><body><table><tr><th>City</th><th>Temp</th></tr><tr><td>Seoul</td><td>21</td></tr></table></body></html>';

@@ -18,9 +18,9 @@
 .pdf-editor[data-paper="sepia"] .pdf-img { mix-blend-mode: multiply; }
 
 /* ── second view beside the first */
-.pdf-editor.split { flex-direction: row; }
+#doc-host > .pdf-editor.split { flex-direction: row; }
 .pdf-editor.split > .pdf-scroll { flex: 1 1 50%; min-width: 0; }
-.pdf-split { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; border-left: 2px solid var(--border); background: var(--surface2, var(--bg)); }
+.pdf-split { flex: 1 1 50%; min-width: 0; min-height: 0; display: flex; flex-direction: column; border-left: 2px solid var(--border); background: var(--surface2, var(--bg)); }
 .pdf-split-bar { display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 8px; border-bottom: 1px solid var(--border); background: var(--surface); flex: none; box-sizing: border-box; }
 .pdf-split-bar output { min-width: 44px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
 .pdf-split-fill { flex: 1; }
@@ -40,6 +40,7 @@
 .pdf-present-bar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: rgba(30, 32, 38, 0.85); color: #fff; opacity: 0; transition: opacity 0.15s; }
 .pdf-present:hover .pdf-present-bar, .pdf-present-bar:focus-within { opacity: 1; }
 .pdf-present-bar .icon-button { color: #fff; }
+.pdf-present-bar .icon { filter: brightness(0) invert(1); }
 .pdf-present-bar output { min-width: 64px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
 
 /* ── tools */
@@ -94,3 +95,20 @@ polyline.pdf-ghost { fill: none; stroke-width: 1.5; }
 .pdf-camera { background: #000; border-radius: 4px; overflow: hidden; aspect-ratio: 16 / 9; }
 .pdf-camera video { width: 100%; height: 100%; object-fit: contain; display: block; }
 .pdf-camera-opt { display: inline-flex; align-items: center; gap: 8px; }
+
+/* ── six tabs leave no room for the panel's name in a narrow panel: the lit tab says which it is */
+.side-title:has(> .panel-tabs > .panel-tab:nth-child(6)) { container-type: inline-size; }
+@container (max-width: 300px) {
+  .panel-tabs:has(> .panel-tab:nth-child(6)) { margin-left: auto; }
+  .panel-name:has(+ .panel-tabs > .panel-tab:nth-child(6)), .icon:has(+ .panel-name + .panel-tabs > .panel-tab:nth-child(6)) { display: none; }
+}
+
+/* ── pages picked in the thumbnails, and where pages dragged would go */
+.pdf-thumbs:focus { outline: none; }
+.pdf-thumb.picked .pdf-thumb-box { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
+.pdf-thumb.picked .pdf-thumb-box img { opacity: 0.75; }
+.pdf-thumb.picked { color: var(--accent); font-weight: 600; background: var(--accent-soft, rgba(0, 110, 255, 0.12)); }
+.pdf-thumb.drop-after .pdf-thumb-box { box-shadow: 0 3px 0 var(--accent); }
+
+/* Four and five figures and the unit fit. */
+.form-rows .stepper .stepper-value[data-field="maxSide"], .form-rows .stepper-value[data-field="maxSide"] { width: 84px; min-width: 84px; }

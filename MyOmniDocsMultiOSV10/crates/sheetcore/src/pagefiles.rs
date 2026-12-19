@@ -368,6 +368,10 @@ fn ods_fields(t: &str) -> String {
                     it.next();
                 }
             }
+            // A colour: the format has no place for it here.
+            Some('K') => {
+                it.by_ref().take(6).for_each(drop);
+            }
             _ => {}
         }
     }

@@ -3,17 +3,21 @@
 // {"method", "args"} → {"ok": value} | {"error": message}, the same requests the desktop sends to
 // the core_call command. The desktop app never loads this file's module.
 
-let instance = null;
+let loading = null;
 
-async function load() {
-  if (instance) return instance;
+/** The module, loaded once: calls that come while it loads wait for the same one (a second one would have none of the documents opened in the first). */
+function load() {
+  loading ??= instantiate().catch((error) => { loading = null; throw error; });
+  return loading;
+}
+
+async function instantiate() {
   const url = new URL('../../docscore.wasm', import.meta.url);
   const response = await fetch(url);
   if (!response.ok) throw new Error(`docscore.wasm: ${response.status}`);
   const module = await WebAssembly.compile(await response.arrayBuffer());
   const { exports } = await WebAssembly.instantiate(module, stubImports(module, () => exports.memory));
-  instance = exports;
-  return instance;
+  return exports;
 }
 
 /**

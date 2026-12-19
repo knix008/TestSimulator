@@ -135,8 +135,8 @@ export default function checks(h) {
       await settle();
       expect(col('G', 2, 3) === 'Pens,Ink', () => col('G', 2, 3));
       // With columns: the one under the active cell says the order (East: ink 30, pens 30; West: ink 50, pens 40).
-      await table({ rows: ['Product'], cols: ['Region'], filters: [{ field: 'Date', items: null }] });
-      const west = ['H', 'I'].find((c) => d(`${c}2`) === 'West');
+      await table({ rows: ['Product'], cols: ['Region'] });
+      const west = ['H', 'I'].find((c) => d(`${c}1`) === 'West');
       pick(`${west}3`);
       await exec('sh.pivotSortAsc');
       await settle();

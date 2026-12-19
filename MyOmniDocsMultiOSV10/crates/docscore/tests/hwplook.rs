@@ -33,12 +33,15 @@ fn tabs_lines_over_letters_and_breaks_survive() {
         Block::Paragraph(Paragraph { inlines: vec![Inline::Text(TextRun { text: "above".into(), marks: over })], ..Paragraph::text("p", "") }),
         para(ParaX { breaks: "letter".into(), ..Default::default() }, "letters"),
         para(ParaX { breaks: "word".into(), ..Default::default() }, "words"),
+        para(ParaX { tight: 20, one_line: true, ..Default::default() }, "tightly"),
         para(ParaX::default(), "usual"),
     ];
     for format in FORMATS {
         for out in twice(&doc, format) {
             assert_eq!(find(&out, "stops").tabs, tabs, "{format}");
             assert!(find(&out, "usual").tabs.is_empty());
+            let x = &find(&out, "tightly").x;
+            assert_eq!((x.tight, x.one_line), (20, true), "{format}");
             let Inline::Text(run) = &find(&out, "above").inlines[0] else { panic!() };
             assert!(run.marks.x.overline && run.marks.underline.is_empty(), "{format}: {:?}", run.marks);
             for (text, breaks) in [("letters", "letter"), ("words", "word"), ("usual", "")] {
@@ -119,7 +122,7 @@ fn the_documents_own_styles_survive() {
 #[test]
 fn notes_master_pages_and_new_numbers_survive() {
     let mut doc = Document::new();
-    doc.look.x.notes = Some(NoteLook { foot_format: "circled".into(), end_format: "hangul".into(), foot_start: 3, foot_restart: "page".into(), rule_length: 50.0, above: 12.0, ..Default::default() });
+    doc.look.x.notes = Some(NoteLook { foot_format: "circled".into(), end_format: "hangul".into(), foot_text: "%1)".into(), end_text: "문%1)".into(), foot_start: 3, foot_restart: "page".into(), rule_length: 50.0, above: 12.0, ..Default::default() });
     doc.look.x.master.insert("all".into(), "<p>under all</p>".into());
     doc.look.x.master.insert("last".into(), "<p>under the last</p>".into());
     let one = PageSetup::a4();

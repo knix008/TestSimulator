@@ -257,10 +257,10 @@ pub fn identify(theme: &mut Theme) {
         ThemeColors::SLOTS.iter().zip(d.colors.iter()).all(|(slot, c)| theme.colors.slot(slot).is_some_and(|v| v.eq_ignore_ascii_case(c)))
             && theme.fonts.major_latin == d.major_latin
             && theme.fonts.minor_latin == d.minor_latin
+            && theme.dark == d.dark
     };
     if let Some(d) = DEFS.iter().find(|d| same(d)) {
         theme.id = d.id.into();
-        theme.dark = d.dark;
     }
 }
 

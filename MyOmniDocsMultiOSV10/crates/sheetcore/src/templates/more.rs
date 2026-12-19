@@ -127,7 +127,7 @@ fn expenses(b: &mut B) {
 
 fn timesheet(b: &mut B) {
     b.title("A1", b.t("근무 시간표", "Timesheet"));
-    b.rows("A2", &[s(&[b.t("시급", "Hourly rate"), if b.ko { "12000" } else { "18" }, b.t("하루 기준 시간", "Normal day (hours)"), "8", b.t("초과 배율", "Overtime rate"), "1.5"])]);
+    b.rows("A2", &[s(&[b.t("시급", "Hourly rate"), if b.ko { "12000" } else { "18" }, b.t("하루 기준 시간", "Normal hours"), "8", b.t("초과 배율", "Overtime rate"), "1.5"])]);
     b.style("B2", json!({ "fill": "#fff2cc", "bold": true }));
     b.style("D2", json!({ "fill": "#fff2cc", "bold": true }));
     b.style("F2", json!({ "fill": "#fff2cc", "bold": true }));
@@ -382,6 +382,6 @@ fn survey(b: &mut B) {
     b.rule(json!({ "range": "H5:H10", "type": "dataBar", "colors": ["#8ea9db"] }));
     b.rule(json!({ "range": "I5:I10", "type": "colorScale", "colors": ["#f8696b", "#ffeb84", "#63be7b"] }));
     b.op(json!({ "op": "chart", "sheet": 0, "id": "c1", "chart": { "type": "barStacked", "title": b.t("문항별 응답", "Answers by question"), "data": "A4:F10", "headers": true, "seriesInRows": false, "x": 20, "y": 330, "w": 760, "h": 300, "legend": "bottom" } }));
-    b.widths(&[(0, 230), (1, 84), (2, 74), (3, 74), (4, 74), (5, 84), (6, 64), (7, 80), (8, 64)]);
+    b.widths(&[(0, 256), (1, 84), (2, 74), (3, 74), (4, 74), (5, 84), (6, 80), (7, 80), (8, 64)]);
     b.freeze(4, 1);
 }

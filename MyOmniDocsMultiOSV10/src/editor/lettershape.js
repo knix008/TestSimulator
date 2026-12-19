@@ -47,17 +47,17 @@ export function scaleLetters(view, root) {
       if (s === 1) continue;
       const cs = getComputedStyle(n.parentElement);
       const size = parseFloat(cs.fontSize) || 14;
-      nodes.push({ node: n, s, whole: cs.wordBreak === 'keep-all', space: `${(half ? (parseFloat(cs.wordSpacing) || 0) + 0.5 * size * (s - 1) : 0.27 * size * (s - 1)).toFixed(2)}px` });
+      nodes.push({ node: n, s, split: cs.wordBreak === 'keep-all' ? /\S+/gu : cs.wordBreak === 'break-all' ? /\S/gu : PIECES, space: `calc(${(half ? (parseFloat(cs.wordSpacing) || 0) + (parseFloat(cs.getPropertyValue('--sp')) || 0) * 0.5 * size + 0.5 * size * (s - 1) : 0.27 * size * (s - 1)).toFixed(2)}px - var(--sp, 0) * ${(0.5 * s).toFixed(3)}em)` });
     }
     return { block, nodes };
   });
   for (const { block, nodes } of work) {
     if (nodes.length) keepSelection(view, block, () => {
-      for (const { node, s, whole, space } of nodes) {
+      for (const { node, s, split, space } of nodes) {
         const parts = document.createDocumentFragment();
         const gap = (letters) => { if (!letters) return; const span = document.createElement('span'); span.setAttribute(SCALED, ''); span.style.wordSpacing = space; span.textContent = letters; parts.append(span); };
         let from = 0;
-        for (const m of node.data.matchAll(whole ? /\S+/gu : PIECES)) {
+        for (const m of node.data.matchAll(split)) {
           gap(node.data.slice(from, m.index));
           const box = document.createElement('span');
           box.setAttribute(SCALED, String(s));

@@ -1,7 +1,7 @@
 // Whole pages: size, replacing, splitting, several on a sheet, booklets and posters, page labels,
 // backgrounds and watermarks (and taking them out again), cropping, pictures of pages, printing.
 import { t, getLanguage } from '../i18n.js';
-import { formDialog, confirmDialog } from '../ui/dialog.js';
+import { formDialog, confirmDialog } from './pdfdialog.js';
 import { escapeHtml } from '../ui/dom.js';
 
 const MM = 72 / 25.4;

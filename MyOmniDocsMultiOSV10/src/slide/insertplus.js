@@ -141,7 +141,7 @@ export function insertPart(app, { ed, has, hasSel, C, insertField }) {
       const done = await openDialog({
         title: t(title), icon: glyph, width: 420,
         body: `<p class="dialog-note">${escapeHtml(t(note))}</p><div class="record-box"><button type="button" class="record-dot" data-rec aria-label="${escapeHtml(t('slide.rec.start'))}" title="${escapeHtml(t('slide.rec.start'))}">${icon(glyph)}</button><output data-time>0:00</output></div>`,
-        buttons: [{ id: 'ok', label: t('slide.insertIt'), icon: 'check', primary: true }, { id: 'cancel', label: t('action.cancel'), icon: 'close' }],
+        buttons: [{ id: 'cancel', label: t('action.cancel'), icon: 'close' }, { id: 'ok', label: t('slide.insertIt'), icon: 'check', primary: true }],
         onMount: (box) => {
           const button = box.querySelector('[data-rec]'); const out = box.querySelector('[data-time]');
           const ok = box.querySelector('[data-dialog-button="ok"]'); if (ok) ok.disabled = true;

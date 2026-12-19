@@ -13,6 +13,7 @@ import { t } from '../i18n.js';
 import { paintCellImage } from './cellimage.js';
 import { lookOf, paintFill, paintBar, paintBorders, paintCellText } from './celltext.js';
 import { drawSparkline, groupLimits } from './spark.js';
+import { paintChanges, changeTip, recording } from './changes.js';
 import { miscObjects, miscList, miscSig, miscObjectBody, paintThreadMarks, threadTip, cameraPictures } from './misc.js';
 import { ShapeLayer } from './shapelayer.js';
 import { PaneCopies } from './panes.js';
@@ -556,7 +557,7 @@ export class SheetEditor {
       }
     }
     this.paintSparklines(ctx, first, last, at);
-    if (!this.printing) paintThreadMarks(this, ctx, first, last, at);
+    if (!this.printing) { paintChanges(this, ctx, first, last, at); paintThreadMarks(this, ctx, first, last, at); }
     // Borders.
     for (let r = first.r; r <= last.r; r += 1) {
       for (let c = first.c; c <= last.c; c += 1) {
@@ -1754,7 +1755,7 @@ export class SheetEditor {
     const h = this.hit(p.x, p.y);
     const cell = !h.header && this.cell(h.r, h.c);
     const note = cell?.note;
-    const thread = !h.header && (this.sheet.threads ?? []).length ? threadTip(this, h.r, h.c) : '';
+    const thread = h.header ? '' : ((this.sheet.threads ?? []).length ? threadTip(this, h.r, h.c) : '') + changeTip(this, h.r, h.c);
     const link = cell?.link && !note && !thread ? cell.linkTip || cell.link : '';
     const box = note || thread || link ? this.cellRect(h.r, h.c) : null;
     if (note || thread || link) {
@@ -1868,7 +1869,7 @@ export class SheetEditor {
     try {
       const now = Date.now();
       if (this.group && !sure) ops = groupedOps(this, ops);
-      const delta = await this.ctx.core('sheet.apply', { id: this.id, label, ops, now, tz: -new Date().getTimezoneOffset() });
+      const delta = await this.ctx.core('sheet.apply', { id: this.id, label, ops, now, tz: -new Date().getTimezoneOffset(), ...(recording(this) ? { author: this.ctx.author?.() ?? '' } : {}) });
       this.merge(delta);
       this.dirty = true;
       this.ctx.changed(this);
@@ -2049,12 +2050,19 @@ export class SheetEditor {
     const below = oneWay('c1', 'c2'); const beside = oneWay('r1', 'r2');
     if (ranges.length > 1 && (cut || (!below && !beside))) { this.ctx.notify('warning', t('sheet.multiCopy')); return; }
     ranges.sort((a, b) => a.r1 - b.r1 || a.c1 - b.c1);
+    if (event.clipboardData && ranges.length === 1) {
+      const r = ranges[0];
+      const r2 = Math.min(r.r2, r.r1 + 4999, (this.sheet.rows || 1) - 1); const c2 = Math.min(r.c2, r.c1 + 199, (this.sheet.cols || 1) - 1);
+      const now = Array.from({ length: Math.max(1, r2 - r.r1 + 1) }, (_, i) => Array.from({ length: Math.max(1, c2 - r.c1 + 1) }, (_, j) => this.cell(r.r1 + i, r.c1 + j)?.d ?? '').join('\t')).join('\n');
+      event.clipboardData.setData('text/plain', now);
+      event.clipboardData.setData('text/html', tableHtml(now));
+    }
     const texts = await Promise.all(ranges.map((r) => this.ctx.core('sheet.text', { id: this.id, sheet: this.sheetIndex, range: r }).catch(() => '')));
     const text = texts.length === 1 || below ? texts.join('\n') : texts.map((x) => x.split('\n')).reduce((all, x) => all.map((line, i) => `${line}\t${x[i] ?? ''}`)).join('\n');
-    // The event's own clipboard is closed by now (the text came later): written by the app instead.
-    await this.ctx.writeText(text, tableHtml(text));
     this.clip = { sheet: this.sheetIndex, range, cut, text, ...(ranges.length > 1 ? { ranges } : {}) };
     this.draw();
+    // The event's own clipboard is closed by now (the text came later): the app writes it, over what went there at once.
+    await Promise.resolve(this.ctx.writeText(text, tableHtml(text))).catch(() => {});
   }
 
   copy(cut = false) {
@@ -2147,7 +2155,7 @@ export class SheetEditor {
     // The .xls format has no form for the newer chart kinds: the page draws the pictures that stand for them.
     const chartPictures = format === 'xls' ? await this.chartPictures() : undefined;
     // Linked pictures go into the file as pictures of their ranges, for other programs.
-    const cameras = ['xlsx', 'xlsm', 'ods', 'xls'].includes(format) ? cameraPictures(this) : {};
+    const cameras = ['xlsx', 'xlsm', 'xlsb', 'ods', 'xls'].includes(format) ? cameraPictures(this) : {};
     return this.ctx.core('sheet.save', { id: this.id, format, ...(chartPictures?.length ? { chartPictures } : {}), ...cameras });
   }
 

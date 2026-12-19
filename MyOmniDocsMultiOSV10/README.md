@@ -44,7 +44,7 @@ It edits page by page, like a desktop word processor, and starts documents from 
 
 ### Spreadsheets
 
-- **Opens:** `.xlsx`, `.xlsm`, `.xltx`, `.xls`, `.ods`, `.csv` and `.tsv`.
+- **Opens:** `.xlsx`, `.xlsm`, `.xlsb`, `.xltx`, `.xls`, `.ods`, `.csv` and `.tsv`.
 - **Saves as:** `.xlsx`, `.xls` (the 97–2003 binary format), `.ods`, `.csv` and `.tsv`. It also exports `.html` (one table per sheet) and PDF from the print window. CSV and TSV hold one sheet: the active one.
 - **Editing:**
   - Formulas with several hundred functions (math, statistics, text, date and time, lookup, logic with LET and LAMBDA, financial, engineering, information), dynamic arrays that spill, and a function list with descriptions.
@@ -186,6 +186,7 @@ The same jobs as double-clickable scripts:
 | `crates/docscore-wasm` | omnicore for the browser (a JSON ABI) → `public/docscore.wasm` |
 | `src-tauri` | The desktop app: windows, files, fonts, printing, clipboard, window state; the co-editing host, AI requests, WebDAV, the credential store, versions, sharing |
 | `src/extras` | Macros (recorder, editor, sandbox), co-editing, the AI assistant, dictation, files downloaded on demand, cloud drives, versions and sharing |
+| `src/suite` | Command search, own shortcuts, conversion of many files, repair, recovery, comparison, translation, screen pictures, tabs and windows, the web app offline |
 | `src` | The interface (plain JavaScript modules, no bundler): `app.js` and the shell |
 | `src/editor` | The word processor: pages, formatting, tables, review, find, undo |
 | `src/sheet` | The spreadsheet editor and its commands |

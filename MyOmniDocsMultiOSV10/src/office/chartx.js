@@ -35,7 +35,7 @@ export function isExtended(chart) {
   const kind = chart.kind ?? chart.type;
   if (EXTRA_KINDS.includes(kind)) return true;
   if (chart.dataLabels && typeof chart.dataLabels === 'object') return true;
-  if (chart.axes || chart.fill || chart.plotFill) return true;
+  if (chart.axes || chart.fill || chart.plotFill || chart.fonts) return true;
   if (chart.dataTable || chart.dropLines || chart.hiLowLines || chart.upDownBars || chart.depth || chart.gapWidth !== undefined || chart.overlap !== undefined) return true;
   return (chart.seriesOptions ?? []).some((o) => o && Object.keys(o).some((k) => o[k] !== undefined && o[k] !== null && o[k] !== ''));
 }
@@ -266,9 +266,20 @@ export function chartxSvg(chart, width, height, opts = {}) {
   const bg = chart.fill || opts.background;
   if (bg) P.push(`<rect width="${w}" height="${h}" fill="${bg}"/>`);
   let top = 8; let left = 8; let right = w - 8; let bottom = h - 8;
+  // The parts' own text looks (chart.fonts: points at the chart's own size).
+  const fonts = chart.fonts ?? {};
+  const unit = (opts.fontScale ?? (chart.w > 0 ? w / chart.w : 1)) / 0.75;
+  const fontOf = (part) => ({ ...(fonts.all ?? {}), ...(fonts[part] ?? {}) });
+  const sizeOf = (part, size) => (fontOf(part).size > 0 ? fontOf(part).size * unit : size);
+  const lettersOf = (part, more = '') => {
+    const f = fontOf(part);
+    return (f.bold === undefined ? more : f.bold ? ' font-weight="700"' : ' font-weight="400"') + (f.italic ? ' font-style="italic"' : '') + (f.underline ? ' text-decoration="underline"' : '') + (f.font ? ` font-family="${escapeHtml(f.font)}"` : '');
+  };
+  const tp = (part, x, y, s, size, fill, anchor, more) => tx(x, y, s, sizeOf(part, size), fontOf(part).color ?? fill, anchor, lettersOf(part, more));
   if (chart.title) {
-    P.push(tx(w / 2, top + fs * 1.3, chart.title, Math.round(fs * 1.35), text, 'middle', ' font-weight="600"'));
-    top += fs * 2.1;
+    const big = sizeOf('title', Math.round(fs * 1.35));
+    P.push(tp('title', w / 2, top + big * 0.96, chart.title, big, text, 'middle', ' font-weight="600"'));
+    top += big * 1.56;
   }
   const done = () => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" font-family="${escapeHtml(font)}">${P.join('')}</svg>`;
   const pieLike = ['pie', 'doughnut', 'pieExploded'].includes(kind);
@@ -282,19 +293,20 @@ export function chartxSvg(chart, width, height, opts = {}) {
   else if (kind === 'bubble') items = series.filter((_, i) => i % 2 === 0).map((s) => ({ name: s.name || `Series ${s.index + 1}`, color: s.color }));
   else items = series.map((s, i) => ({ name: s.name || `Series ${i + 1}`, color: s.color }));
   const legendPos = chart.legend ?? 'right';
+  const lf = sizeOf('legend', fs);
   if (legendPos !== 'none' && items.length) {
     if (legendPos === 'right' || legendPos === 'left') {
-      const lw = Math.min(w * 0.32, Math.max(...items.map((it) => textW(it.name, fs))) + fs * 2);
+      const lw = Math.min(w * 0.32, Math.max(...items.map((it) => textW(it.name, lf))) + fs * 2);
       const x0 = legendPos === 'right' ? w - lw - 4 : 8;
-      const y0 = top + Math.max(0, (bottom - top - items.length * fs * 1.5) / 2);
-      items.forEach((it, i) => { const y = y0 + i * fs * 1.5; P.push(`<rect x="${f1(x0)}" y="${f1(y)}" width="${f1(fs * 0.8)}" height="${f1(fs * 0.8)}" fill="${it.color}"/>${tx(x0 + fs * 1.15, y + fs * 0.75, it.name, fs, text, 'start')}`); });
+      const y0 = top + Math.max(0, (bottom - top - items.length * lf * 1.5) / 2);
+      items.forEach((it, i) => { const y = y0 + i * lf * 1.5; P.push(`<rect x="${f1(x0)}" y="${f1(y)}" width="${f1(fs * 0.8)}" height="${f1(fs * 0.8)}" fill="${it.color}"/>${tp('legend', x0 + fs * 1.15, y + fs * 0.75, it.name, fs, text, 'start')}`); });
       if (legendPos === 'right') right = x0 - 8; else left = x0 + lw + 4;
     } else {
-      const iw = (it) => textW(it.name, fs) + fs * 2;
+      const iw = (it) => textW(it.name, lf) + fs * 2;
       let x = Math.max(8, (w - sum(items.map(iw))) / 2);
-      const y = legendPos === 'top' ? top : h - fs * 1.4;
-      for (const it of items) { P.push(`<rect x="${f1(x)}" y="${f1(y)}" width="${f1(fs * 0.8)}" height="${f1(fs * 0.8)}" fill="${it.color}"/>${tx(x + fs * 1.15, y + fs * 0.75, it.name, fs, text, 'start')}`); x += iw(it); }
-      if (legendPos === 'top') top += fs * 1.8; else bottom = h - fs * 2;
+      const y = legendPos === 'top' ? top : h - lf * 1.4;
+      for (const it of items) { P.push(`<rect x="${f1(x)}" y="${f1(y)}" width="${f1(fs * 0.8)}" height="${f1(fs * 0.8)}" fill="${it.color}"/>${tp('legend', x + fs * 1.15, y + fs * 0.75, it.name, fs, text, 'start')}`); x += iw(it); }
+      if (legendPos === 'top') top += lf * 1.8; else bottom = h - lf * 2;
     }
   }
   if (!count || !series.length) {
@@ -302,7 +314,7 @@ export function chartxSvg(chart, width, height, opts = {}) {
     return done();
   }
   const box = { left, right, top, bottom };
-  const cx = { P, fs, text, grid, labels, axes, chart, series, categories, count, kind, box, words: opts.words ?? {} };
+  const cx = { P, fs, tp, sizeOf, fontOf, lettersOf, text, grid, labels, axes, chart, series, categories, count, kind, box, words: opts.words ?? {} };
   if (kind === 'pie' || kind === 'doughnut' || kind === 'pieExploded') drawPie(cx);
   else if (kind === 'radar' || kind === 'radarFilled') drawRadar(cx);
   else if (kind === 'funnel') drawFunnel(cx);
@@ -321,7 +333,7 @@ function plotFill(cx, plot) {
   if (cx.chart.plotFill) cx.P.push(`<rect x="${f1(plot.x)}" y="${f1(plot.y)}" width="${f1(plot.w)}" height="${f1(plot.h)}" fill="${cx.chart.plotFill}"/>`);
 }
 
-function drawPie({ P, fs, labels, series, categories, count, kind, box, chart }) {
+function drawPie({ P, fs, tp, labels, series, categories, count, kind, box, chart }) {
   const values = series[0].values.slice(0, count).map((v) => Math.max(0, v ?? 0));
   const total = sum(values) || 1;
   const cxp = (box.left + box.right) / 2; const cyp = (box.top + box.bottom) / 2;
@@ -357,7 +369,7 @@ function drawPie({ P, fs, labels, series, categories, count, kind, box, chart })
         const outside = cfg.position === 'outside';
         const lr = outside ? rr + fs : inner ? (rr + inner) / 2 : rr * 0.62;
         const s = labelText(cfg, { value: v, category: categories[i], series: series[0].name, percent: v / total });
-        (chart.depth ? tops : P).push(tx(cxp + ox + Math.cos(mid) * lr, cyp + (oy + Math.sin(mid) * lr) * tilt - edge / 2 + fs * 0.35, s, fs, outside ? '#404040' : '#fff', outside ? (Math.cos(mid) >= 0 ? 'start' : 'end') : 'middle', outside ? '' : ' font-weight="600"'));
+        (chart.depth ? tops : P).push(tp('labels', cxp + ox + Math.cos(mid) * lr, cyp + (oy + Math.sin(mid) * lr) * tilt - edge / 2 + fs * 0.35, s, fs, outside ? '#404040' : '#fff', outside ? (Math.cos(mid) >= 0 ? 'start' : 'end') : 'middle', outside ? '' : ' font-weight="600"'));
       }
     }
     angle = end;
@@ -365,7 +377,7 @@ function drawPie({ P, fs, labels, series, categories, count, kind, box, chart })
   if (chart.depth) P.push('<g class="chart-depth">', ...sides.sort((a, b) => b[0] - a[0]).map((x) => x[1]), '</g>', ...tops);
 }
 
-function drawRadar({ P, fs, text, grid, series, categories, count, kind, box, labels }) {
+function drawRadar({ P, fs, tp, text, grid, series, categories, count, kind, box, labels }) {
   const cxp = (box.left + box.right) / 2; const cyp = (box.top + box.bottom) / 2;
   const r = Math.max(10, Math.min(box.right - box.left, box.bottom - box.top) / 2 - fs * 2);
   const max = niceAxis(0, Math.max(0, ...series.flatMap((s) => s.values.map((v) => v ?? 0))))[1] || 1;
@@ -375,13 +387,13 @@ function drawRadar({ P, fs, text, grid, series, categories, count, kind, box, la
     const [x, y] = pt(i, max);
     P.push(`<line x1="${f1(cxp)}" y1="${f1(cyp)}" x2="${f1(x)}" y2="${f1(y)}" stroke="${grid}"/>`);
     const [lx, ly] = pt(i, max * 1.12);
-    P.push(tx(lx, ly + fs * 0.35, categories[i] ?? '', fs, text));
+    P.push(tp('category', lx, ly + fs * 0.35, categories[i] ?? '', fs, text));
   }
   for (const s of series) {
     const pts = Array.from({ length: count }, (_, i) => pt(i, s.values[i] ?? 0));
     P.push(`<polygon points="${pts.map((p) => p.map(f1).join(',')).join(' ')}" fill="${s.color}" fill-opacity="${kind === 'radarFilled' ? 0.5 : 0.12}" stroke="${s.color}" stroke-width="2"/>`);
     if (kind !== 'radarFilled') for (const [x, y] of pts) P.push(`<circle cx="${f1(x)}" cy="${f1(y)}" r="3" fill="${s.color}"/>`);
-    if (labels) pts.forEach(([x, y], i) => P.push(tx(x, y - 5, labelText(labels, { value: s.values[i] ?? 0, category: categories[i], series: s.name }), fs * 0.85, text)));
+    if (labels) pts.forEach(([x, y], i) => P.push(tp('labels', x, y - 5, labelText(labels, { value: s.values[i] ?? 0, category: categories[i], series: s.name }), fs * 0.85, text)));
   }
 }
 
@@ -524,8 +536,10 @@ function drawHeatmap({ P, fs, text, series, categories, count, box, axes }) {
 // ───────────────────────── charts on axes
 
 function drawAxes(cx) {
-  const { P, fs, text, grid, labels, axes, chart, series, categories, count, kind, box, words } = cx;
+  const { P, fs, tp, sizeOf, fontOf, lettersOf, text, grid, labels, axes, chart, series, categories, count, kind, box, words } = cx;
   const horizontal = /^bar/.test(kind);
+  const vs = sizeOf('value', fs); const cs = sizeOf('category', fs); const ss = sizeOf('secondary', fs);
+  const low = horizontal ? vs : cs; // the letters under the plot
   const xValue = kind === 'scatter' || kind === 'bubble';
   const percent = /Percent$/.test(kind) || Boolean(chart.percent);
   const stacked = /Stacked$/.test(kind) || percent;
@@ -601,9 +615,11 @@ function drawAxes(cx) {
   const axX = xValue ? makeAxis(Math.min(...xs), Math.max(...xs), axes.category ?? {}, false) : null;
   // The plot rectangle.
   const vTitle = axes.value?.title; const cTitle = axes.category?.title; const sTitle = axes.secondary?.title;
-  const valW = horizontal ? 0 : Math.max(...ax1.ticks.map((v) => textW(lab1(v), fs))) + 8;
-  const valW2 = ax2 && !horizontal ? Math.max(...ax2.ticks.map((v) => textW(lab2(v), fs))) + 8 : 0;
-  const catW = horizontal ? Math.min((box.right - box.left) * 0.3, Math.max(...cats.map((c) => textW(c, fs)), fs) + 8) : 0;
+  // An axis that is not shown keeps its scale.
+  const hideV = Boolean(axes.value?.hidden); const hideC = Boolean(axes.category?.hidden); const hideS = Boolean(axes.secondary?.hidden);
+  const valW = horizontal || hideV ? 0 : Math.max(...ax1.ticks.map((v) => textW(lab1(v), vs))) + 8;
+  const valW2 = ax2 && !horizontal && !hideS ? Math.max(...ax2.ticks.map((v) => textW(lab2(v), ss))) + 8 : 0;
+  const catW = horizontal && !hideC ? Math.min((box.right - box.left) * 0.3, Math.max(...cats.map((c) => textW(c, cs)), cs) + 8) : 0;
   // The table of the values below the plot: a row a series, the categories above them.
   const tableOn = Boolean(chart.dataTable) && !horizontal && !xValue && !special;
   const rowH = fs * 1.45;
@@ -611,7 +627,7 @@ function drawAxes(cx) {
   const nameW = tableOn ? Math.min((box.right - box.left) * 0.3, Math.max(...layers.map((l) => textW(l.s.name, fs * 0.9))) + fs * 1.6) : 0;
   const plot = { x: box.left + (horizontal ? catW : Math.max(valW, nameW)) + (vTitle && !horizontal ? fs * 1.4 : 0) + (cTitle && horizontal ? fs * 1.4 : 0), y: box.top + 4 };
   plot.w = box.right - plot.x - 4 - valW2 - (sTitle && ax2 ? fs * 1.4 : 0);
-  plot.h = box.bottom - plot.y - (tableOn ? tableH : fs * 1.8) - ((horizontal ? vTitle : cTitle) ? fs * 1.4 : 0) - (ax2 && horizontal ? fs * 1.6 : 0);
+  plot.h = box.bottom - plot.y - (tableOn ? tableH : Math.max(fs, low) * 1.8) - ((horizontal ? vTitle : cTitle) ? fs * 1.4 : 0) - (ax2 && horizontal ? fs * 1.6 : 0);
   if (plot.w < 10 || plot.h < 10) return;
   plotFill(cx, plot);
   // Value gridlines and labels.
@@ -620,39 +636,41 @@ function drawAxes(cx) {
   for (const v of ax1.ticks) {
     const p = vpos(ax1, v);
     if (horizontal) {
-      if (showGrid) P.push(`<line x1="${f1(p)}" y1="${f1(plot.y)}" x2="${f1(p)}" y2="${f1(plot.y + plot.h)}" stroke="${grid}"/>`);
-      P.push(tx(p, plot.y + plot.h + fs * 1.3, lab1(v), fs, text));
+      if (showGrid) P.push(`<line x1="${f1(p)}" y1="${f1(plot.y)}" x2="${f1(p)}" y2="${f1(plot.y + plot.h)}" stroke="${axes.value?.gridColor ?? grid}"/>`);
+      if (!hideV) P.push(tp('value', p, plot.y + plot.h + low * 1.3, lab1(v), fs, text));
     } else {
-      if (showGrid) P.push(`<line x1="${f1(plot.x)}" y1="${f1(p)}" x2="${f1(plot.x + plot.w)}" y2="${f1(p)}" stroke="${grid}"/>`);
-      P.push(tx(plot.x - 6, p + fs * 0.35, lab1(v), fs, text, 'end'));
+      if (showGrid) P.push(`<line x1="${f1(plot.x)}" y1="${f1(p)}" x2="${f1(plot.x + plot.w)}" y2="${f1(p)}" stroke="${axes.value?.gridColor ?? grid}"/>`);
+      if (!hideV) P.push(tp('value', plot.x - 6, p + vs * 0.35, lab1(v), fs, text, 'end'));
     }
   }
-  if (ax2) for (const v of ax2.ticks) {
+  if (ax2 && !hideS) for (const v of ax2.ticks) {
     const p = vpos(ax2, v);
-    if (horizontal) P.push(tx(p, plot.y + plot.h + fs * 2.8, lab2(v), fs, text));
-    else P.push(tx(plot.x + plot.w + 6, p + fs * 0.35, lab2(v), fs, text, 'start'));
+    if (horizontal) P.push(tp('secondary', p, plot.y + plot.h + low * 2.8, lab2(v), fs, text));
+    else P.push(tp('secondary', plot.x + plot.w + 6, p + ss * 0.35, lab2(v), fs, text, 'start'));
   }
   // Category gridlines and labels.
   const rev = Boolean(axes.category?.reverse);
+  const gridC = axes.category?.gridColor ?? grid;
   const band = (horizontal ? plot.h : plot.w) / Math.max(1, n);
   const cpos = (i) => (horizontal ? plot.y + band * ((rev ? n - 1 - i : i) + 0.5) : plot.x + band * ((rev ? n - 1 - i : i) + 0.5));
   const xpos = (x) => plot.x + axX.f(x) * plot.w;
   if (xValue) {
     for (const v of axX.ticks) {
       const p = xpos(v);
-      if (axes.category?.gridlines) P.push(`<line x1="${f1(p)}" y1="${f1(plot.y)}" x2="${f1(p)}" y2="${f1(plot.y + plot.h)}" stroke="${grid}"/>`);
-      P.push(tx(p, plot.y + plot.h + fs * 1.3, fmtNum(v, axX.numFmt), fs, text));
+      if (axes.category?.gridlines) P.push(`<line x1="${f1(p)}" y1="${f1(plot.y)}" x2="${f1(p)}" y2="${f1(plot.y + plot.h)}" stroke="${gridC}"/>`);
+      if (!hideC) P.push(tp('category', p, plot.y + plot.h + low * 1.3, fmtNum(v, axX.numFmt), fs, text));
     }
   } else {
-    const every = horizontal ? 1 : Math.max(1, Math.ceil((Math.max(...cats.map((c) => textW(c, fs)), fs * 0.62) + 6) / band));
+    const every = horizontal ? 1 : Math.max(1, Math.ceil((Math.max(...cats.map((c) => textW(c, cs)), cs * 0.62) + 6) / band));
     for (let i = 0; i < n; i += 1) {
-      if (axes.category?.gridlines) { const p = horizontal ? plot.y + band * i : plot.x + band * i; P.push(horizontal ? `<line x1="${f1(plot.x)}" y1="${f1(p)}" x2="${f1(plot.x + plot.w)}" y2="${f1(p)}" stroke="${grid}"/>` : `<line x1="${f1(p)}" y1="${f1(plot.y)}" x2="${f1(p)}" y2="${f1(plot.y + plot.h)}" stroke="${grid}"/>`); }
-      if (horizontal) P.push(tx(plot.x - 6, cpos(i) + fs * 0.35, cats[i] ?? '', fs, text, 'end'));
-      else if (i % every === 0 && !tableOn) P.push(tx(cpos(i), plot.y + plot.h + fs * 1.3, cats[i] ?? '', fs, text));
+      if (axes.category?.gridlines) { const p = horizontal ? plot.y + band * i : plot.x + band * i; P.push(horizontal ? `<line x1="${f1(plot.x)}" y1="${f1(p)}" x2="${f1(plot.x + plot.w)}" y2="${f1(p)}" stroke="${gridC}"/>` : `<line x1="${f1(p)}" y1="${f1(plot.y)}" x2="${f1(p)}" y2="${f1(plot.y + plot.h)}" stroke="${gridC}"/>`); }
+      if (hideC) continue;
+      if (horizontal) P.push(tp('category', plot.x - 6, cpos(i) + cs * 0.35, cats[i] ?? '', fs, text, 'end'));
+      else if (i % every === 0 && !tableOn) P.push(tp('category', cpos(i), plot.y + plot.h + low * 1.3, cats[i] ?? '', fs, text));
     }
   }
   // Axis lines and titles.
-  P.push(horizontal ? `<line x1="${f1(plot.x)}" y1="${f1(plot.y)}" x2="${f1(plot.x)}" y2="${f1(plot.y + plot.h)}" stroke="${text}" stroke-opacity="0.5"/>` : `<line x1="${f1(plot.x)}" y1="${f1(plot.y + plot.h)}" x2="${f1(plot.x + plot.w)}" y2="${f1(plot.y + plot.h)}" stroke="${text}" stroke-opacity="0.5"/>`);
+  if (!hideC) P.push(horizontal ? `<line x1="${f1(plot.x)}" y1="${f1(plot.y)}" x2="${f1(plot.x)}" y2="${f1(plot.y + plot.h)}" stroke="${text}" stroke-opacity="0.5"/>` : `<line x1="${f1(plot.x)}" y1="${f1(plot.y + plot.h)}" x2="${f1(plot.x + plot.w)}" y2="${f1(plot.y + plot.h)}" stroke="${text}" stroke-opacity="0.5"/>`);
   if (tableOn) {
     const y0 = plot.y + plot.h; const x0 = plot.x - nameW; const x1 = plot.x + plot.w;
     const small = fs * 0.9;
@@ -670,13 +688,13 @@ function drawAxes(cx) {
     });
     P.push('</g>');
   }
-  const below = plot.y + plot.h + (tableOn ? tableH - fs * 1.4 : 0) + fs * (ax2 && horizontal ? 4.2 : 2.8);
-  const sideTitle = (s, x) => P.push(`<text x="${f1(x)}" y="${f1(plot.y + plot.h / 2)}" text-anchor="middle" font-size="${fs}" fill="${text}" transform="rotate(-90 ${f1(x)} ${f1(plot.y + plot.h / 2)})">${escapeHtml(s)}</text>`);
-  if (horizontal) { if (vTitle) P.push(tx(plot.x + plot.w / 2, below, vTitle, fs, text)); if (cTitle) sideTitle(cTitle, box.left + fs * 0.8); } else { if (vTitle) sideTitle(vTitle, box.left + fs * 0.8); if (cTitle) P.push(tx(plot.x + plot.w / 2, below, cTitle, fs, text)); }
-  if (sTitle && ax2 && !horizontal) sideTitle(sTitle, box.right - fs * 0.4);
+  const below = plot.y + plot.h + (tableOn ? tableH - fs * 1.4 : 0) + Math.max(fs, low) * (ax2 && horizontal ? 4.2 : 2.8);
+  const sideTitle = (part, s, x) => P.push(`<text x="${f1(x)}" y="${f1(plot.y + plot.h / 2)}" text-anchor="middle" font-size="${f1(sizeOf(part, fs))}" fill="${fontOf(part).color ?? text}"${lettersOf(part)} transform="rotate(-90 ${f1(x)} ${f1(plot.y + plot.h / 2)})">${escapeHtml(s)}</text>`);
+  if (horizontal) { if (vTitle) P.push(tp('valueTitle', plot.x + plot.w / 2, below, vTitle, fs, text)); if (cTitle) sideTitle('categoryTitle', cTitle, box.left + fs * 0.8); } else { if (vTitle) sideTitle('valueTitle', vTitle, box.left + fs * 0.8); if (cTitle) P.push(tp('categoryTitle', plot.x + plot.w / 2, below, cTitle, fs, text)); }
+  if (sTitle && ax2 && !horizontal) sideTitle('secondaryTitle', sTitle, box.right - fs * 0.4);
   const axOf = (l) => (l.secondary && ax2 ? ax2 : ax1);
   const lblCfg = labels;
-  const putLabel = (x, y, s, anchor = 'middle', color = text) => P.push(tx(x, y, s, Math.max(8, fs * 0.85), color, anchor));
+  const putLabel = (x, y, s, anchor = 'middle', color = text) => P.push(tp('labels', x, y, s, Math.max(8, fs * 0.85), color, anchor));
   // Specials.
   if (special?.kind === 'box') { drawBoxes(cx, plot, ax1, vpos, cpos, band, special, horizontal); return; }
   if (special?.kind === 'waterfall') {

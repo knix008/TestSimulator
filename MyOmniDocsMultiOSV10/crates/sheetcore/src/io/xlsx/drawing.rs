@@ -43,7 +43,8 @@ pub(super) fn any(sheet: &Sheet) -> bool {
 pub(super) fn anchors(wb: &Workbook, si: usize, sheet: &Sheet, last_id: u32) -> (String, Drawing) {
     let grid = Grid::of(sheet);
     let list: Vec<Shape> = shapes::stack(sheet).into_iter().filter(|s| s.el.kind != "image" || s.el.src.as_deref().is_some_and(|u| crate::util::parse_data_url(u).is_some())).collect();
-    let els: Vec<El> = list.iter().map(|s| shapes::with_link_text(wb, si, s)).collect();
+    let mut els: Vec<El> = list.iter().map(|s| shapes::with_link_text(wb, si, s)).collect();
+    els.iter_mut().for_each(hand_down);
     let theme = shapes::slide_theme(&wb.doc);
     let d = slidecore::pptx::write_drawing(&els, &theme, &format!("s{}x", si + 1), last_id);
     let mut out = String::new();
@@ -51,7 +52,7 @@ pub(super) fn anchors(wb: &Workbook, si: usize, sheet: &Sheet, last_id: u32) -> 
         if xml.is_empty() {
             continue;
         }
-        let mut xml = xml.clone();
+        let mut xml = macros_out(xml.clone());
         if !s.text_link.is_empty() {
             xml = xml.replacen("textlink=\"\"", &format!("textlink=\"{}\"", xml_escape(s.text_link.trim_start_matches('='))), 1);
             // The text is the cell's: a field, so other programs keep it up to date.
@@ -73,6 +74,50 @@ pub(super) fn anchors(wb: &Workbook, si: usize, sheet: &Sheet, last_id: u32) -> 
         let _ = write!(out, "<xdr:twoCellAnchor{edit}>{}{xml}{data}</xdr:twoCellAnchor>", markers(&grid, x, y, w, h));
     }
     (out, d)
+}
+
+/// A group's macro is that of its parts: the format keeps none for the group.
+fn hand_down(el: &mut El) {
+    if el.kind == "group" {
+        if let Some(l) = el.link.take_if(|l| l.starts_with(shapes::MACRO)) {
+            for c in &mut el.children {
+                c.link.get_or_insert_with(|| l.clone());
+            }
+        }
+        el.children.iter_mut().for_each(hand_down);
+    }
+}
+
+/// A macro is a link of the element for us and an attribute of the shape in a sheet's drawing.
+fn macros_out(mut xml: String) -> String {
+    const ACTION: &str = "action=\"ppaction://macro?name=";
+    while let Some(at) = xml.find(ACTION) {
+        let name = xml[at + ACTION.len()..].split('"').next().unwrap_or("").to_string();
+        let Some(open) = xml[..at].rfind('<') else { break };
+        let tag = xml[open + 1..].split([' ', '>', '/']).next().unwrap_or("").to_string();
+        let end = match xml[open..].find('>') {
+            Some(e) if xml[..open + e].ends_with('/') => open + e + 1,
+            Some(_) => xml[open..].find(&format!("</{tag}>")).map_or(xml.len(), |e| open + e + tag.len() + 3),
+            None => break,
+        };
+        xml.replace_range(open..end, "");
+        if let Some(m) = xml[..open].rfind("macro=\"\"") {
+            xml.replace_range(m..m + 8, &format!("macro=\"[0]!{name}\""));
+        }
+    }
+    xml
+}
+
+/// The plain name of a macro as a file refers to it ("[0]!Module1.Fill").
+pub(super) fn macro_name(v: &str) -> Option<String> {
+    let n = v.rsplit('!').next().unwrap_or("").trim_matches('\'').trim();
+    (!n.is_empty()).then(|| n.to_string())
+}
+
+/// The macros of an anchor's shapes, by the shapes' names.
+fn macros_in(a: Node) -> Vec<(String, String)> {
+    let named = |n: Node| n.descendants().find(|c| c.tag_name().name() == "cNvPr").and_then(|c| attr(c, "name")).unwrap_or("").to_string();
+    a.descendants().filter_map(|n| attr(n, "macro").and_then(macro_name).map(|m| (named(n), m))).collect()
 }
 
 /// What an anchor of a drawing part holds.
@@ -133,7 +178,15 @@ pub(super) fn read_all(bytes: &[u8], zip: &mut ZipIn, parts: &[(usize, String)],
                 _ => "",
             };
             let link = a.descendants().find(|n| n.tag_name().name() == "sp").and_then(|s| attr(s, "textlink")).filter(|l| !l.is_empty()).map(|l| format!("={}", l.trim_start_matches('='))).unwrap_or_default();
+            let macros = macros_in(a);
             for mut el in reader.read(a) {
+                if !macros.is_empty() {
+                    el.walk_mut(&mut |e| {
+                        if let Some((_, m)) = macros.iter().find(|(n, _)| *n == e.name) {
+                            e.link = Some(format!("{}{m}", shapes::MACRO));
+                        }
+                    });
+                }
                 let was = shapes::cell_box(&el);
                 let near = [(was.0, at.0), (was.1, at.1), (was.2, at.2), (was.3, at.3)].iter().all(|(a, b)| (a - b).abs() < 0.02);
                 if !near && (at.2 > 0.0 || at.3 > 0.0) {
@@ -177,10 +230,14 @@ pub(super) fn diagram_parts(d: &Drawing, prefix: &str) -> Vec<(String, &'static 
     v
 }
 
-/// Names and alternative texts of the charts' anchors, in order.
-pub(super) fn chart_names(root: Node) -> Vec<Option<String>> {
+/// What the charts' frames say besides the chart, in order: alternative text, macro, not shown.
+pub(super) fn chart_frames(root: Node) -> Vec<(Option<String>, Option<String>, bool)> {
     root.children()
         .filter(|a| a.is_element() && a.tag_name().name().ends_with("Anchor") && holds(*a) == Holds::Chart)
-        .map(|a| a.descendants().find(|n| n.tag_name().name() == "cNvPr").and_then(|n| attr(n, "descr")).filter(|d| !d.is_empty()).map(String::from))
+        .map(|a| {
+            let own = a.descendants().find(|n| n.tag_name().name() == "cNvPr");
+            let descr = own.and_then(|n| attr(n, "descr")).filter(|d| !d.is_empty()).map(String::from);
+            (descr, a.descendants().find_map(|n| attr(n, "macro")).and_then(macro_name), own.is_some_and(|n| attr(n, "hidden") == Some("1")))
+        })
         .collect()
 }

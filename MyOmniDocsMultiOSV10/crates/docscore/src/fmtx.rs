@@ -447,6 +447,12 @@ pub struct ParaX {
     /// Where Korean breaks at the line end: word (between words), letter (anywhere).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub breaks: String,
+    /// How much narrower a space may get for more words on a line (percent of it, up to 75).
+    #[serde(skip_serializing_if = "none_u8")]
+    pub tight: u8,
+    /// All of it on one line, its letters closer together where they need to be.
+    #[serde(skip_serializing_if = "no")]
+    pub one_line: bool,
     /// Letters of different sizes on a line: top, center, bottom ("": on the base line).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub valign: String,
@@ -465,7 +471,7 @@ impl ParaX {
     }
 
     fn flags(&self) -> String {
-        [(self.no_line_numbers, "nolines"), (self.no_hyphens, "nohyphens"), (self.widows, "widows"), (self.contextual, "contextual")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(" ")
+        [(self.no_line_numbers, "nolines"), (self.no_hyphens, "nohyphens"), (self.widows, "widows"), (self.contextual, "contextual"), (self.one_line, "oneline")].iter().filter(|(on, _)| *on).map(|(_, n)| *n).collect::<Vec<_>>().join(" ")
     }
 
     pub fn has_borders(&self) -> bool {
@@ -520,6 +526,9 @@ impl ParaX {
         }
         if (1..=9).contains(&self.outline) {
             attrs.push_str(&format!(" data-ol=\"{}\"", self.outline));
+        }
+        if self.tight > 0 {
+            attrs.push_str(&format!(" data-tight=\"{}\"", self.tight.min(75)));
         }
         let flags = self.flags();
         if !flags.is_empty() {
@@ -579,6 +588,8 @@ impl ParaX {
         self.no_hyphens = has("nohyphens");
         self.widows = has("widows");
         self.contextual = has("contextual");
+        self.one_line = has("oneline");
+        self.tight = attr("data-tight").and_then(|v| v.parse::<u8>().ok()).map_or(0, |v| v.min(75));
         own.is_some()
     }
 

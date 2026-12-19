@@ -115,6 +115,9 @@ pub(super) fn read(zip: &mut ZipIn, root: Node, rels: &RelMap, doc: &mut Doc) {
     if child(root, "calcPr").and_then(|c| attr(c, "refMode")) == Some("R1C1") {
         crate::misc::book_mut(doc).r1c1 = true;
     }
+    if let Some(changes) = super::views::read_changes(root) {
+        crate::misc::book_mut(doc).changes = Some(changes);
+    }
     let views = super::views::read_named(root);
     if !views.is_empty() {
         crate::misc::book_mut(doc).views = views;

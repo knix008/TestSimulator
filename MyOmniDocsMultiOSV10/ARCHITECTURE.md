@@ -352,6 +352,24 @@ Macros, co-editing, the AI assistant, cloud drives, versions and sharing, added 
 - **ai.js**: the actions (`ACTIONS`: what each one reads, asks and how its answer goes in), streaming from the host (desktop) or straight from the page (browser), the panel's AI tab, and `insertAnswer` (one undo step).
 - **cloud.js**: drives, the browser of a drive's folders, open and save with ETags (a conflict asks Overwrite / Save a copy), the start page's Cloud card. **versions.js**, **share.js**, **settingspanes.js** (the four Settings tabs).
 
+### Around the editors (src/suite)
+
+Tools that belong to no single editor. `index.js` adds their commands to the menus and exposes them as `suite`. Their texts are in `src/i18n/{ko,en}-suite.js`, their icons in `src/icons-suite.js`.
+
+| File | What it does |
+|---|---|
+| `palette.js`, `customize.js`, `keys.js` | Command search (Alt+Q); own shortcuts and tool bar buttons |
+| `convert.js` | Conversion between the formats of `TARGETS`, many files at once, printing many files as one job |
+| `repair.js`, `protect.js` | Opening damaged files (`pkg.repair`); mark as final (`pkg.final`) and the password of a presentation |
+| `session.js` | Recovery, versions and automatic saving for every kind of document |
+| `compare.js`, `translate.js` | Differences of workbooks, presentations and PDF files; translation of a whole document |
+| `capture.js`, `cliphistory.js` | Screen, camera and scanner pictures; what was copied lately (memory only) |
+| `start.js`, `tabs.js`, `newpdf.js` | Folders, pins, filter and own templates of the start page; tab order and windows; a new PDF |
+| `a11y.js`, `narrow.js` | F6 between the parts of the window, names of controls; one side panel at a time on small screens |
+| `webfiles.js`, `update.js` | Files opened with a handle in the browser, the service worker (`public/sw.js`); the update check |
+
+In omnicore `repair.rs` rebuilds a package from the local headers of the parts that are left and closes broken XML, and `finished.rs` reads and writes the "final" mark.
+
 ## Settings and files
 
 Settings live in the page's local storage, one JSON object. `domain/settings.js` defines it and checks every value as it is loaded: unknown values fall back to their defaults. The desktop app keeps its WebView2 profile in the app data folder.

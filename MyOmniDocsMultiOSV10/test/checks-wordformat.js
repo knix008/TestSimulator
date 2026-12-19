@@ -388,6 +388,22 @@ export default function checks(h) {
       for (let i = 0; i < d.length; i += 4) if (d[i] < 120) dark += 1;
       expect(dark > 20, 'the page is empty');
     }],
+    ['format', 'paraShape', 'spaces get narrower for one more word on a line, a paragraph stays on one line', async () => {
+      const words = Array.from({ length: 60 }, () => '가나다라').join(' ');
+      await page(`<p>${words}</p><p>${words.slice(0, 260)}</p>`);
+      const [a, b] = v().body.querySelectorAll('p');
+      const high = [a.clientHeight, b.clientHeight];
+      caret('가나다라');
+      await give('paraShape', { tight: 70 });
+      await settle();
+      same(a.dataset.tight, '70');
+      expect(a.clientHeight < high[0], `as high as before: ${a.clientHeight} of ${high[0]}`);
+      caretAt(b, 1);
+      await give('paraShape', { oneLine: true });
+      await settle();
+      expect(b.clientHeight < high[1] / 2 && b.scrollWidth <= b.clientWidth + 2, `not on one line: ${b.clientHeight}, ${b.scrollWidth} of ${b.clientWidth}`);
+      expect(!JSON.stringify(await model()).includes('data-fit'), 'the screen\'s own marks are saved');
+    }],
     ['view', 'manyPages', 'all pages side by side, the one clicked is gone to', async () => {
       await page([1, 2, 3, 4].map((n) => `<p>page ${n}</p>`).join('<hr class="page-break">'));
       exec('manyPages');
@@ -468,9 +484,10 @@ export default function checks(h) {
       caret('two');
       await exec('endnote');
       caret('one');
-      await withForm('noteShape', { footFormat: 'hangul', footStart: 2, endFormat: 'decimal', line: 'dashed', width: 2, color: '#ff0000', length: 50 });
+      await withForm('noteShape', { footFormat: 'hangul', footStart: 2, footText: '주%1)', endFormat: 'decimal', line: 'dashed', width: 2, color: '#ff0000', length: 50 });
       await settle();
-      same($$('sup.fn-ref').map((s) => s.textContent), ['나', '1']);
+      same($$('sup.fn-ref').map((s) => s.textContent), ['주나)', '1']);
+      same((await roundTrip('odt')).look.x?.notes?.footText, '주%1)');
       const rule = v().notesWrap.querySelector('.notes-rule');
       const cs = getComputedStyle(rule);
       same([cs.borderTopStyle, Math.round((100 * rule.offsetWidth) / rule.parentElement.clientWidth)], ['dashed', 50]);

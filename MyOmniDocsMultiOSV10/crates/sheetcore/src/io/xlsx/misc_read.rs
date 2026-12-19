@@ -253,6 +253,13 @@ fn read_controls(zip: &mut ZipIn, path: &str, sheet: &mut Sheet) {
             "spin" | "scroll" => f("Val"),
             _ => None,
         };
+        let mut extra = serde_json::Map::new();
+        if let Some(n) = attr(shape, "id").filter(|n| !n.is_empty() && !n.starts_with("_x0000_s")) {
+            extra.insert("name".into(), json!(from_vml_name(n)));
+        }
+        if attr(shape, "style").is_some_and(|s| s.replace(' ', "").contains("visibility:hidden")) {
+            extra.insert("invisible".into(), json!(true));
+        }
         sheet.misc.controls.push(Control {
             id: misc::new_id("k", &refs),
             kind: kind.into(),
@@ -271,11 +278,28 @@ fn read_controls(zip: &mut ZipIn, path: &str, sheet: &mut Sheet) {
             lines: f("DropLines").map(|v| v as u32),
             horizontal: has("Horiz").then_some(true),
             value,
-            macro_name: get("FmlaMacro").filter(|s| !s.is_empty()),
+            macro_name: get("FmlaMacro").and_then(|s| super::super::drawing::macro_name(&s)),
             alt: attr(shape, "alt").map(String::from),
-            extra: Default::default(),
+            extra,
         });
     }
+}
+
+/// The name behind an id of the old drawing format ("Button_x0020_1").
+fn from_vml_name(id: &str) -> String {
+    let mut units: Vec<u16> = Vec::new();
+    let mut rest = id;
+    while !rest.is_empty() {
+        let code = rest.strip_prefix("_x").filter(|r| r.as_bytes().get(4) == Some(&b'_')).and_then(|r| r.get(..4)).and_then(|h| u16::from_str_radix(h, 16).ok());
+        if let Some(u) = code {
+            units.push(u);
+            rest = &rest[7..];
+        } else if let Some(c) = rest.chars().next() {
+            units.extend(c.encode_utf16(&mut [0; 2]).iter());
+            rest = &rest[c.len_utf8()..];
+        }
+    }
+    String::from_utf16_lossy(&units)
 }
 
 fn drawing_extras(zip: &mut ZipIn, path: &str, sheet: &mut Sheet) {
@@ -293,7 +317,13 @@ fn drawing_extras(zip: &mut ZipIn, path: &str, sheet: &mut Sheet) {
     }
     let Some(text) = zip.text(path) else { return };
     let Ok(xml) = parse_xml(&text) else { return };
-    for (ch, descr) in sheet.charts.iter_mut().zip(super::drawing::chart_names(xml.root_element())) {
+    for (ch, (descr, run, hidden)) in sheet.charts.iter_mut().zip(super::drawing::chart_frames(xml.root_element())) {
+        if let Some(m) = run {
+            ch.extra.insert("macro".into(), json!(m));
+        }
+        if hidden {
+            ch.extra.insert("invisible".into(), json!(true));
+        }
         if let Some(d) = descr {
             ch.extra.insert("alt".into(), json!(d));
         }

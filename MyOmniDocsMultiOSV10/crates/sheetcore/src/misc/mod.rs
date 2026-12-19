@@ -215,6 +215,9 @@ pub struct BookMisc {
     /// Named views (view.rs).
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub views: Vec<crate::view::NamedView>,
+    /// Recorded changes (changes.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub changes: Option<crate::changes::Changes>,
 }
 
 /// The calculation settings a file keeps.

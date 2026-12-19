@@ -433,7 +433,7 @@ pub(crate) fn read_conditional(table: Node, sheet: &mut Sheet, styles: &HashMap<
     }
 }
 
-fn rule_of(r: &mut Rule, t: &str) -> bool {
+pub(super) fn rule_of(r: &mut Rule, t: &str) -> bool {
     let simple = match t {
         "duplicate" | "unique" => t,
         "is-error" => "error",

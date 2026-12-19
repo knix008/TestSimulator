@@ -55,8 +55,11 @@ export function textPart(app, { ed, C, has, docName }) {
     const bar = wrap.querySelector('.pdf-text-bar');
     let align = para.align || 'left';
     const width = Math.max(para.rect[2], base.size * 2);
+    // One line (a heading) grows with what is typed, up to the margin of the page; more lines keep their width.
+    const room = e.doc.pages[page].width - para.rect[0] - Math.min(para.rect[0], 72);
+    const grows = !fresh && (para.lines ?? []).length === 1 && align === 'left' && room > width;
     const first = body.style;
-    first.cssText = `${css(base)};min-width:${base.size * 2 * s}px;width:${width * s}px;min-height:${Math.max(para.rect[3], base.size * 1.2) * s}px;line-height:${(para.pitch || base.size * 1.3) * s}px;text-align:${align};text-indent:${(para.indent || 0) * s}px;background:${para.runs.length && para.runs.every((r) => light(r.color ?? '#000000')) ? '#3a3f47' : '#ffffff'}`;
+    first.cssText = `${css(base)};min-width:${base.size * 2 * s}px;${grows ? `width:max-content;max-width:${room * s}px` : `width:${width * s}px`};min-height:${Math.max(para.rect[3], base.size * 1.2) * s}px;line-height:${(para.pitch || base.size * 1.3) * s}px;text-align:${align};text-indent:${(para.indent || 0) * s}px;background:${para.runs.length && para.runs.every((r) => light(r.color ?? '#000000')) ? '#3a3f47' : '#ffffff'}`;
     body.innerHTML = para.runs.map((r) => `<span style="${escapeHtml(css(r))}">${escapeHtml(r.text).replace(/\n/g, '<br>')}</span>`).join('');
     layer.append(wrap);
     const before = JSON.stringify(runsOf(body, s, fonts));
@@ -102,14 +105,15 @@ export function textPart(app, { ed, C, has, docName }) {
       const runs = runsOf(body, s, fonts);
       const now = JSON.stringify(runs);
       const w = (body.offsetWidth - 2) / s;
-      const wider = Math.abs(w - width) > 2;
+      const grown = grows && body.style.width === 'max-content';
+      const wider = !grown && Math.abs(w - width) > 2;
       wrap.remove();
       e.focus();
       if (!save || (now === before && align === (para.align || 'left') && !wider)) return;
       if (fresh && !runs.some((r) => r.text.trim())) return;
       const big = Math.max(0, ...runs.map((r) => r.size));
       const same = Math.abs(big - Math.max(0, ...para.runs.map((r) => r.size))) < 0.3;
-      await e.edit(fresh ? 'addText' : 'editText', [{ op: 'setText', page, rect: [para.rect[0], para.rect[1], Math.max(w, 10)], runs, align, indent: align === 'center' ? 0 : para.indent ?? 0, ...(same && para.baseline ? { baseline: para.baseline } : {}), ...(same && para.pitch && !fresh ? { pitch: para.pitch } : {}), ...(fresh ? {} : { erase: para.lines }) }]);
+      await e.edit(fresh ? 'addText' : 'editText', [{ op: 'setText', page, rect: [para.rect[0], para.rect[1], grown ? Math.min(Math.max(w * 1.05 + 4, width), room) : Math.max(w, 10)], runs, align, indent: align === 'center' ? 0 : para.indent ?? 0, ...(same && para.baseline ? { baseline: para.baseline } : {}), ...(same && para.pitch && !fresh ? { pitch: para.pitch } : {}), ...(fresh ? {} : { erase: para.lines }) }]);
     };
     const outside = (event) => { if (!wrap.contains(event.target) && !event.target.closest?.('.popup-menu, .dialog-overlay')) finish(true); };
     const changed = () => { if (document.activeElement === body) { keep(); state(); } };

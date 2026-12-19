@@ -4,6 +4,7 @@
 //! threaded comments are also written as ordinary annotations for them.
 
 use super::ods::OMNI_NS;
+use crate::pagesetup::HeaderFooter;
 use crate::model::{Note, Sheet};
 use crate::util::Node;
 use crate::Workbook;
@@ -37,6 +38,11 @@ pub(crate) fn with_thread_notes(wb: &Workbook) -> Option<Vec<Arc<Sheet>>> {
     Some(sheets)
 }
 
+/// The texts of the headers and footers.
+fn texts(h: &HeaderFooter) -> [&String; 6] {
+    [&h.odd_header, &h.odd_footer, &h.even_header, &h.even_footer, &h.first_header, &h.first_footer]
+}
+
 /// The attribute's JSON (None when the sheet has nothing of the kind).
 pub(crate) fn extras_json(s: &Sheet) -> Option<String> {
     let mut m = Map::new();
@@ -60,8 +66,13 @@ pub(crate) fn extras_json(s: &Sheet) -> Option<String> {
     if let Some(b) = s.misc.book.as_ref().filter(|b| !b.is_empty()) {
         put("bookMisc", to(serde_json::to_value(b)));
     }
-    if !s.misc.view.is_default() {
-        put("view", to(serde_json::to_value(s.misc.view.clone().closed())));
+    let mut view = s.misc.view.clone().closed();
+    let hf = &s.page.header_footer;
+    if texts(hf).iter().any(|t| crate::hfpics::plain(t) != crate::hfpics::plain_all(t)) {
+        view.header_text = Some(Box::new(hf.clone()));
+    }
+    if !view.is_default() {
+        put("view", to(serde_json::to_value(view)));
     }
     if s.show_formulas {
         put("showFormulas", json!(true));
@@ -107,6 +118,13 @@ pub(crate) fn read_extras(t: Node, s: &mut Sheet) {
     s.ignored_errors = list(&j, "ignoredErrors");
     s.solver = j.get("solver").and_then(|x| serde_json::from_value(x.clone()).ok());
     s.misc = crate::misc::SheetMisc::from_sheet_json(&j);
+    // The looks and pictures of the headers come back while their text is the one that was saved.
+    if let Some(own) = s.misc.view.header_text.take() {
+        let same = |a: &HeaderFooter, b: &HeaderFooter| texts(a).iter().zip(texts(b)).all(|(x, y)| crate::hfpics::plain(x) == crate::hfpics::plain(y));
+        if same(&own, &s.page.header_footer) {
+            s.page.header_footer = *own;
+        }
+    }
     s.show_formulas = j.get("showFormulas").and_then(Json::as_bool).unwrap_or(false);
     s.gridlines = j.get("gridlines").and_then(Json::as_bool).unwrap_or(s.gridlines);
     s.zoom = j.get("zoom").and_then(Json::as_f64).unwrap_or(s.zoom);

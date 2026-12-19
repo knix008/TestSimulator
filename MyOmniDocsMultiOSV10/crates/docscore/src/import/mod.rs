@@ -9,6 +9,7 @@ pub mod hwp;
 pub mod hwpdoc;
 pub mod hwp3;
 pub mod hwp_form;
+pub mod hwp_lock;
 pub mod hwp_object;
 pub mod hwp_ole;
 pub mod hwp_table;

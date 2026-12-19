@@ -14,6 +14,9 @@ use std::collections::{BTreeMap, BTreeSet};
 /// Points a pixel (96 an inch).
 pub const PT: f64 = 0.75;
 
+/// How the link of a shape or picture begins when a click runs a macro.
+pub const MACRO: &str = "#macro=";
+
 fn is_zero(v: &f64) -> bool {
     *v == 0.0
 }

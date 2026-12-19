@@ -7,7 +7,7 @@ export default function checks(h) {
   const ed = () => app().activeEditor('sheet');
   const DATA = [['Month', 'Sales', 'Cost', 'Units'], ['Jan', '10', '6', '3'], ['Feb', '14', '7', '5'], ['Mar', '9', '8', '2'], ['Apr', '18', '9', '6'], ['May', '21', '10', '7']];
   const put = (rows) => ed().apply('test', [{ op: 'setMany', sheet: ed().sheetIndex, r: 0, c: 0, rows }]);
-  const chart = () => ed().sheet.charts?.[0];
+  const chart = () => ed()?.sheet.charts?.[0];
   const svg = () => ed().el.querySelector('.sheet-chart svg');
 
   async function sheetFresh(rows = DATA) {

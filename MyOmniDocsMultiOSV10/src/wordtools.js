@@ -255,7 +255,7 @@ export function wordTools(ctx) {
   async function mailFromFile(values = null) {
     let file = values;
     if (!file) {
-      const [chosen] = await native.chooseFiles([{ name: t('merge.dataFiles'), extensions: ['xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv', 'txt'] }], { multiple: false });
+      const [chosen] = await native.chooseFiles([{ name: t('merge.dataFiles'), extensions: ['xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'csv', 'tsv', 'txt'] }], { multiple: false });
       if (!chosen) return null;
       file = { name: native.baseName(chosen.path), data: await native.readBase64(chosen) };
     }

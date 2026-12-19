@@ -6,8 +6,11 @@
 //! The fonts the model was trained on, all under the SIL Open Font License 1.1, are listed in NOTICE.txt.
 
 use super::*;
+use crate::content::n;
 use crate::fonts::Writer;
+use crate::obj::{flate_stream, name, nums, Dict, Obj};
 use crate::sfnt::Face;
+use hayro::hayro_syntax::Pdf;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 

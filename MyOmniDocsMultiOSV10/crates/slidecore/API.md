@@ -83,10 +83,14 @@ JSON carries its final position and every run its final font/size/colour (missin
 | method | args | reply |
 |---|---|---|
 | `slide.new` | `{ lang, theme?, size?: "16:9"\|"4:3"\|"16:10"\|"a4" }` | `Pres` with one title slide |
-| `slide.import` | `{ name, data }` | `Pres` (pptx, pptm, ppsx, potx, odp; ppt (binary, text and basic shapes through `cfb`) if feasible) |
-| `slide.export` | `{ pres, format }` | base64: `pptx`, `potx`, `ppsx`, `odp`, `ppt`, `json` |
+| `slide.import` | `{ name, data }` | `Pres` (pptx, pptm, ppsx, ppsm, potx, potm, odp, otp, fodp, ppt, pps, pot) |
+| `slide.export` | `{ pres, format }` | base64: `pptx`, `potx`, `ppsx`, `odp`, `otp`, `fodp`, `ppt`, `pps`, `pot`, `json` |
 | `slide.themes` | `{ lang }` | `[{ id, name, colors, fonts, background }]` — at least 16 built-in themes (light and dark) |
 | `slide.applyTheme` | `{ pres, theme }` | `Pres` recoloured: elements whose colours came from the theme (`scheme`) follow the new theme |
+| `slide.effects` | `{}` | every transition, entrance, exit, emphasis and motion path with its groups and options, and `patterns` |
+| `slide.themeFile` | `{ theme }` | base64 `.thmx` with that theme |
+| `slide.readTheme` | `{ name, data }` | the `Theme` of a `.thmx` or of any presentation file |
+| `slide.deck` | `{ pres, lang }` | `{ master, masters, layouts }` — the layouts as definitions and the first master with its placeholders (master view) |
 | `slide.layouts` | `{ width, height, theme, lang }` | `{ layout: [El] }` — the placeholders each layout gets (positions, sizes, prompt text, fonts) |
 | `slide.addSlide` | `{ pres, at, layout, lang }` | `Pres` with a new slide built from the layout |
 | `slide.templates` | `{ lang }` | `[{ id, name, category, theme }]` — at least 16 starting decks (business plan, report, lecture, portfolio, pitch, timeline, …) |
@@ -154,14 +158,14 @@ Everything above is implemented; these are the details and the additions the pag
 **Animations and transitions**
 - `Anim.order` — position in the slide's sequence (all elements' animations play by order); `dir` = the side the element comes from (entrance) or goes to (exit).
 - `Transition.dir` = the side the incoming slide enters from (`push` with `dir: "d"` comes up from the bottom).
-- pptx export maps `reveal` to `fade` and `flip`/`cube` to `zoom` (odp keeps `reveal`); these come back as the mapped type. `morph` is written as a real morph (with a fade for older readers) and comes back as `morph`.
+- pptx writes every transition as itself (with a fade for older readers). `morph` is written as a real morph (with a fade for older readers) and comes back as `morph`.
 
 **Other**
 - `Slide.name` (optional), `Meta.keywords`.
 - Sections are written to and read from pptx (`p14:sectionLst`) and odp (document properties).
 - `.ppt` (binary) import: slides, slide size, text with paragraphs/levels/bullets/alignment/bold/italic/underline/size/colour/font, placeholders
   (title/subtitle/body), basic preset shapes with fill/line/rotation/flips/arrowheads, groups, PNG/JPEG pictures with crop, speaker notes.
-  Metafile pictures, tables, charts, animations and master decorations are not read.
+  Metafile pictures, tables, charts and master decorations of foreign files are not read; our own files come back whole (see *Keeping everything*).
 - `.fodp` (flat ODF) and `.json` (the model itself) are accepted by `slide.import`; `pptm` is read like pptx and exported as pptx.
 - `.ppt` (binary) export (`ppt_write.rs`): a compound file with its document, current-user and pictures streams: slides, the master's
   drawing, text with formatting, preset shapes, lines, groups, pictures, tables and diagrams as groups of shapes, notes, hidden slides, hyperlinks
@@ -198,3 +202,32 @@ Everything above is implemented; these are the details and the additions the pag
   math, action, lines; `path` = the outline to stroke, `fill` = the area to fill, `paths` = `[{ d, fill: "norm|none|lighten|lightenLess|darken|darkenLess",
   stroke }]` for shapes with shaded parts (cube, can, bevel, …), `adj` = the default adjust values. Paths use only absolute M, L, C, Z.
 - `slide.shapePath`: `{ path, fill, paths, textRect }`; unknown shapes fall back to `rect`.
+
+## Later additions to the model
+
+Absent keys mean the default everywhere; `model.rs` is the reference.
+
+- `Pres`: `layouts: [{ id, name, base, master, elements, background?, hideMaster }]` (only when they are not just the nine built-in ones),
+  `masters: [Master]` (further masters; `Master` = `{ id, name, theme?, elements }`, its placeholders say where title, body, date, footer and
+  number go and how their text looks), `customShows: [{ name, slides: [id] }]`, `notesMaster` / `handoutMaster`
+  (`{ header, footer, date, dateText, number, landscape, per, background?, elements }`), `finished`.
+- `show` adds `kind` ("", "speaker", "window", "kiosk"), `custom`, `from`, `to`, `noNarration`, `noAnimation`, `penColor`, `laserColor`, `mediaControls`, `presenter`.
+- `meta` adds `comments`, `category`, `status`, `company`, `manager`, `custom: [{ name, kind: ""|"number"|"date"|"yes", value }]`.
+- `Comment` adds `replies: [Comment]` and `resolved`.
+- `Slide.notesBody` — the notes as a `TextBody` when they are more than plain text.
+- `Transition` adds `option` (the variant; see `slide.effects`) and `sound: { name, src, loop, stop }`.
+- `El` adds `invisible`, `decorative`, `linkTip`, `hover` (what pointing at it does), `clickSound`, `zoomBack` and `zoomEnd` (section zooms), `file`
+  (type `object`: `src` is the file put on the slide) and `effects: { glow, soft, reflection, inner, bevel, turn, fillAlpha, recolor }`.
+- Fills add `{ "type": "pattern", "pattern", "color", "back" }`; gradient stops have `alpha`.
+- `Anim` adds `option`, `amount`, `color`, `repeat`, `until`, `rewind`, `reverse`, `accel`, `decel`, `after`, `afterColor`, `by` ("word", "letter"), `partDelay`,
+  `build` (charts and diagrams), `onClick` (an element's id) and `bookmark`, `sound`.
+- `media` adds `volume`, `fadeIn`, `fadeOut`, `across`, `hide`, `rewind`, `fullScreen`, `narration`, `bookmarks: [{ name, time }]`. A web video has
+  its address (https) in `src`.
+- `TextBody` adds `turn` ("90", "270", "stacked") and `columnGap`; `Para` adds `lineExact` and `tabs: [{ pos, align }]`; `Bullet` adds `src` (type `picture`);
+  `Run` adds `underlineKind`, `underlineColor`, `doubleStrike`, `smallCaps`, `effect`. Date fields are `datetime` and `datetime1` … `datetime13`.
+
+## Keeping everything
+
+`.odp`, `.fodp` and `.ppt` say what the format can say natively, and carry the slides as they were beside it, each with a print of how it reads back from the format (`keep.rs`).
+A slide another program changed no longer matches its print and is taken from the native content.
+`.pptx` writes everything natively or, where the format has no word for it, in an extension of our own (`urn:myomnidocs:slide`).

@@ -9,7 +9,7 @@ use serde_json::{json, Value as Json};
 type Res<T> = Result<T, String>;
 
 pub fn handles(kind: &str) -> bool {
-    matches!(kind, "calc" | "values" | "links" | "rich")
+    matches!(kind, "calc" | "changes" | "values" | "links" | "rich")
 }
 
 pub const METHODS: &[&str] = &["sheet.calculate", "sheet.outside", "sheet.outsideData", "sheet.links", "sheet.linkUpdate", "sheet.statistics", "sheet.columnLooks", "sheet.listItems", "sheet.invalid"];
@@ -113,6 +113,7 @@ pub fn to_value(wb: &mut Workbook, si: usize, r: u32, c: u32) {
 pub fn apply_op(wb: &mut Workbook, kind: &str, op: &Json, fx: &mut Effects) -> Res<()> {
     match kind {
         // Calculation settings: the given ones change, the rest stay.
+        "changes" => crate::changes::apply(wb, op, fx)?,
         "calc" => {
             let mut now = serde_json::to_value(crate::misc::calc(&wb.doc)).map_err(|e| e.to_string())?;
             let set = op.get("calc").and_then(Json::as_object).ok_or("missing calc")?;

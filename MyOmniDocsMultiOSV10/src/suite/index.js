@@ -139,6 +139,7 @@ export const opened = (doc, name, data) => protect.opened(doc, name, data);
 
 export const { touched, forget, keepVersion, autoSave } = session;
 export const { quickAccessHtml } = customize;
+export { newPdf } from './newpdf.js';
 export { start, tabs, protect, repair, webfiles };
 export const refuses = (id) => protect.refuses(id);
 export const api = { palette, customize, convert, compare, translate, capture, clips, repair, start, tabs, a11y, update, session, protect, webfiles, desktop };

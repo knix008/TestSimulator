@@ -26,11 +26,13 @@ import { shapesPart } from './shapes.js';
 import { rulesPart } from './rules.js';
 import { morePart } from './more.js';
 import { filesPart } from './files.js';
+import { changesPart } from './changes.js';
 
 export const SHEET_FORMATS = [
   { id: 'xlsx', name: 'Spreadsheet (.xlsx)', key: 'format.xlsx', extensions: ['xlsx'] },
   { id: 'ods', name: 'OpenDocument Spreadsheet (.ods)', key: 'format.ods', extensions: ['ods'] },
   { id: 'xls', name: 'Spreadsheet 97-2003 (.xls)', key: 'format.xls', extensions: ['xls'] },
+  { id: 'xlsb', name: 'Binary workbook (.xlsb)', key: 'format.xlsb', extensions: ['xlsb'] },
   { id: 'xltx', name: 'Spreadsheet template (.xltx)', key: 'format.xltx', extensions: ['xltx'] },
   { id: 'fods', name: 'OpenDocument Spreadsheet, one XML file (.fods)', key: 'format.fods', extensions: ['fods'] },
   { id: 'xml', name: 'XML spreadsheet 2003 (.xml)', key: 'format.sheetXml', extensions: ['xml'] },
@@ -145,13 +147,13 @@ export function sheetKind(app) {
     'sh.unhideRows': C('sheet.unhideRows', 'shShowRows', () => { const range = ed().range; const rows = (ed().sheet.hiddenRows ?? []).filter((r) => r >= range.r1 - 1 && r <= range.r2 + 1); ed().apply('unhide', [{ op: 'hide', sheet: S(), rows: rows.length ? rows : ed().sheet.hiddenRows ?? [], hidden: false }]); }),
     'sh.hideCols': C('sheet.hideCols', 'shHideCols', () => { const { at: c, count } = colsOf(); ed().apply('hide', [{ op: 'hide', sheet: S(), cols: Array.from({ length: Math.min(count, 500) }, (_, i) => c + i), hidden: true }]); }),
     'sh.unhideCols': C('sheet.unhideCols', 'shShowCols', () => { const range = ed().range; const cols = (ed().sheet.hiddenCols ?? []).filter((c) => c >= range.c1 - 1 && c <= range.c2 + 1); ed().apply('unhide', [{ op: 'hide', sheet: S(), cols: cols.length ? cols : ed().sheet.hiddenCols ?? [], hidden: false }]); }),
-    'sh.insertSheet': C('sheet.addSheet', 'pageAdd', () => ed().apply('addSheet', [{ op: 'addSheet', at: S() + 1 }]).then(() => ed().showSheet(S() + 1)), { key: 'Shift+F11' }),
+    'sh.insertSheet': C('sheet.addSheet', 'pageAdd', () => { const to = S() + 1; ed().apply('addSheet', [{ op: 'addSheet', at: to }]).then(() => ed().showSheet(to)); }, { key: 'Shift+F11' }),
     'sh.deleteSheet': C('sheet.deleteSheet', 'pageDelete', async () => {
       if (ed().book.sheets.length < 2) { app.notify('warning', t('sheet.lastSheetKept')); return; }
       if ((await confirmDialog({ title: t('sheet.deleteSheet'), message: t('sheet.deleteSheetAsk', { name: ed().sheet.name }), yes: t('sheet.deleteSheet'), danger: true, icon: 'trash' })) === 'yes') ed().apply('deleteSheet', [{ op: 'deleteSheet', sheet: S() }]);
     }),
     'sh.renameSheet': C('sheet.renameSheet', 'pageRename', async () => { const v = await formDialog({ title: t('sheet.renameSheet'), icon: 'pageRename', fields: [{ id: 'name', label: t('sheet.sheetName'), icon: 'pageRename', value: ed().sheet.name, autofocus: true }] }); if (v?.name?.trim()) ed().apply('renameSheet', [{ op: 'renameSheet', sheet: S(), name: v.name.trim() }]); }),
-    'sh.duplicateSheet': C('sheet.duplicateSheet', 'pageDuplicate', () => ed().apply('copySheet', [{ op: 'copySheet', sheet: S(), at: S() + 1 }]).then(() => ed().showSheet(S() + 1))),
+    'sh.duplicateSheet': C('sheet.duplicateSheet', 'pageDuplicate', () => { const to = S() + 1; ed().apply('copySheet', [{ op: 'copySheet', sheet: to - 1, at: to }]).then(() => ed().showSheet(to)); }),
     'sh.moveSheetLeft': C('sheet.moveSheetLeft', 'pagePrev', () => { const s = S(); if (s > 0) ed().apply('moveSheet', [{ op: 'moveSheet', from: s, to: s - 1 }]).then(() => ed().showSheet(s - 1)); }, { enabled: () => has() && S() > 0 }),
     'sh.moveSheetRight': C('sheet.moveSheetRight', 'pageNext', () => { const s = S(); if (s < ed().book.sheets.length - 1) ed().apply('moveSheet', [{ op: 'moveSheet', from: s, to: s + 1 }]).then(() => ed().showSheet(s + 1)); }, { enabled: () => has() && S() < ed().book.sheets.length - 1 }),
     'sh.tabColor': C('sheet.tabColor', 'shTabColor', (anchor) => swatchMenu(anchor ?? app.anchor('sh.tabColor'), (c) => ed().apply('sheetColor', [{ op: 'sheetColor', sheet: S(), color: c }]), { none: true, current: ed().sheet.color })),
@@ -180,7 +182,7 @@ export function sheetKind(app) {
     'sh.formatCells': C('sheet.formatCells', 'shFormatCells', () => formatCellsDialog(), { key: 'Ctrl+1' }),
     'sh.bold': C('cmd.bold', 'bold', toggleStyle('bold'), { key: 'Ctrl+B', checked: checkedStyle('bold') }),
     'sh.italic': C('cmd.italic', 'italic', toggleStyle('italic'), { key: 'Ctrl+I', checked: checkedStyle('italic') }),
-    'sh.underline': C('cmd.underline', 'underline', toggleStyle('underline'), { key: 'Ctrl+U', checked: checkedStyle('underline') }),
+    'sh.underline': C('cmd.underline', 'underline', () => { const e = ed(); if (e) e.styleSelection('underline', { underline: !e.activeStyle().underline, underlineKind: null }); }, { key: 'Ctrl+U', checked: checkedStyle('underline') }),
     'sh.strike': C('cmd.strike', 'strike', toggleStyle('strike'), { key: 'Ctrl+5', checked: checkedStyle('strike') }),
     'sh.fontGrow': C('cmd.fontGrow', 'fontUp', () => ed().styleSelection('fontSize', { size: Math.min(409, (ed().activeStyle().size ?? 11) + 1) }), { key: 'Ctrl+Shift+.' }),
     'sh.fontShrink': C('cmd.fontShrink', 'fontDown', () => ed().styleSelection('fontSize', { size: Math.max(1, (ed().activeStyle().size ?? 11) - 1) }), { key: 'Ctrl+Shift+,' }),
@@ -281,10 +283,11 @@ export function sheetKind(app) {
   const shp = shapesPart({ app, ed, S, has, C, panelState });
   Object.assign(commands, shp.commands);
   shp.share(commands);
+  const chg = changesPart({ app, ed, S, has, C });
   const rul = rulesPart({ app, ed, S, has, C, currentRegion, looksLikeHeader });
   const mor = morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader });
   const fil = filesPart({ app, ed, S, C });
-  Object.assign(commands, rul.commands, mor.commands, fil.commands);
+  Object.assign(commands, chg.commands, rul.commands, mor.commands, fil.commands);
 
   // ───────────────────────── small actions
 
@@ -1302,7 +1305,7 @@ export function sheetKind(app) {
     formats: SHEET_FORMATS,
     defaultFormat: 'xlsx',
     exportCommands: ['sh.saveText'],
-    fileCommands: ['sh.encryptBook'],
+    fileCommands: ['sh.encryptBook', 'sep', 'sh.printSelection', 'sh.printBook'],
     replaceInShapes: shp.replaceAll,
     ensure: shp.ensure,
     hooks: { ...mor.hooks, cellMenu, sheetTabMenu, sheetObjectMenu, filterMenu: rul.filterMenu, afterTyping: ana.afterTyping, shapeHooks: () => shp.hooks() },

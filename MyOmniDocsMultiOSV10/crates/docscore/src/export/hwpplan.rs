@@ -100,6 +100,8 @@ pub struct ParaPr {
     /// 0 base line, 1 top, 2 middle, 3 bottom.
     pub valign: u8,
     pub no_line_numbers: bool,
+    pub tight: u8,
+    pub one_line: bool,
     /// The tab definition (0: none of its own).
     pub tab: usize,
 }
@@ -403,6 +405,8 @@ impl Plan {
                 letters: None,
                 valign: 0,
                 no_line_numbers: false,
+                tight: 0,
+                one_line: false,
             });
             plan.styles.push(StylePr { id: id.into(), name: name.into(), eng: eng.into(), para, chars, next: plan.styles.len() });
             plan.style_fonts.push(look.font.clone());
@@ -688,6 +692,7 @@ impl Plan {
             _ => 0,
         };
         pr.no_line_numbers = p.x.no_line_numbers;
+        (pr.tight, pr.one_line) = (p.x.tight.min(75), p.x.one_line);
         self.para_index(pr)
     }
 

@@ -945,8 +945,8 @@ impl Writer<'_> {
                 Some(true) => 0x80 | 2 << 5,
             };
             let kind = if p.fixed { 1 } else if p.between { 2 } else if p.at_least { 3 } else { 0 };
-            let prop = 0x100 | letters | outline | (u32::from(p.widows) << 16) | (u32::from(p.valign) << 20) | if p.at_least { 0 } else { kind } | (align << 2) | (u32::from(p.keep_with_next) << 17) | (u32::from(p.keep_lines) << 18);
-            b.u32(prop).i32(p.left).i32(p.right).i32(p.indent).i32(p.prev).i32(p.next).i32(p.line).u16(p.tab as u16).u16(id as u16).u16(p.fill as u16).u16(p.pad as u16).u16(p.pad as u16).u16(p.pad as u16).u16(p.pad as u16).u32(0).u32(kind).u32(p.line as u32).u32(0);
+            let prop = 0x100 | u32::from(p.tight) << 9 | letters | outline | (u32::from(p.widows) << 16) | (u32::from(p.valign) << 20) | if p.at_least { 0 } else { kind } | (align << 2) | (u32::from(p.keep_with_next) << 17) | (u32::from(p.keep_lines) << 18);
+            b.u32(prop).i32(p.left).i32(p.right).i32(p.indent).i32(p.prev).i32(p.next).i32(p.line).u16(p.tab as u16).u16(id as u16).u16(p.fill as u16).u16(p.pad as u16).u16(p.pad as u16).u16(p.pad as u16).u16(p.pad as u16).u32(u32::from(p.one_line)).u32(kind).u32(p.line as u32).u32(0);
             record(&mut out, PARA_SHAPE, 1, &b.take());
         }
         for s in &plan.styles {

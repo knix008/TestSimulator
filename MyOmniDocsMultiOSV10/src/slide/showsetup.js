@@ -70,7 +70,7 @@ export function showPart(app, { ed, has, C, keepInk }) {
     if (e.masterMode) e.setMasterMode(false);
     await prepareShapes(e.pres);
     let inks = null;
-    const at = await runSlideshow(e.pres, start, { openWindow: app.openShowWindow, openLink: app.openLink, ...opts, onInk: (m) => { inks = m; } });
+    const at = await runSlideshow(e.pres, start, { openLink: app.openLink, ...opts, onInk: (m) => { inks = m; } });
     if (app.activeEditor('slide') !== e) return at;
     e.go(at);
     if (inks) await keepInk(e, inks);

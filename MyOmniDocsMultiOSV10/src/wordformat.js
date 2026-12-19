@@ -202,6 +202,8 @@ export function wordFormat(ctx) {
         check('noLines', 'fx.noLines', 'lineNumbering', now.noLines),
         check('noHyphens', 'fx.noHyphens', 'paragraphMark', now.noHyphens),
         select('breaks', 'fx.korBreaks', 'paragraphMark', now.breaks, [usual(), ['word', t('fx.breaks.word')], ['letter', t('fx.breaks.letter')]]),
+        number('tight', 'fx.tight', 'lettersNarrower', now.tight, '%', { min: 0, max: 75 }),
+        check('oneLine', 'fx.oneLine', 'lettersNarrower', now.oneLine),
         check('rtl', 'insp.rtl', 'indentLess', now.rtl),
         head('borders', 'pageBorders'),
         ...SIDES.map((s) => check(edge(s), `fx.side.${s}`, 'pageBorders', before[edge(s)])),
@@ -652,18 +654,20 @@ export function wordFormat(ctx) {
 
   /** Insert → Note shape…: how footnotes and endnotes are numbered, and the line above them. */
   async function noteShape(values = null) {
-    const n = { footFormat: '', endFormat: '', footStart: 0, endStart: 0, footRestart: '', footPlace: '', ruleLength: 0, rule: '', above: 0, below: 0, between: 0, ...(doc().model.look?.x?.notes ?? {}) };
+    const n = { footFormat: '', endFormat: '', footText: '', endText: '', footStart: 0, endStart: 0, footRestart: '', footPlace: '', ruleLength: 0, rule: '', above: 0, below: 0, between: 0, ...(doc().model.look?.x?.notes ?? {}) };
     const line = LINE.exec(n.rule) ?? ['', '0.75', n.rule === 'none' ? '' : 'solid', ''];
     values ??= await ask({
       title: t('cmd.noteShape'), icon: 'noteShape', width: 780, labelWidth: 170, columns: 2,
       fields: [
         head('footnotes', 'footnote'),
         select('footFormat', 'fx.numberFormat', 'footnote', n.footFormat || 'decimal', formats()),
+        text('footText', 'fx.noteText', 'footnote', n.footText, '%1)'),
         number('footStart', 'fx.startAt', 'listRestart', n.footStart || 1, '', { min: 1, max: 9999, step: 1 }),
         select('footRestart', 'fx.countAgain', 'listRestart', n.footRestart, [['', t('fx.again.never')], ['page', t('fx.again.page')], ['section', t('fx.again.section')]]),
         select('footPlace', 'fx.footPlace', 'footnote', n.footPlace, [['', t('fx.footPlace.page')], ['end', t('fx.footPlace.end')]]),
         head('endnotes', 'endnote'),
         select('endFormat', 'fx.numberFormat', 'endnote', n.endFormat || 'lower-roman', formats()),
+        text('endText', 'fx.noteText', 'endnote', n.endText, '%1)'),
         number('endStart', 'fx.startAt', 'listRestart', n.endStart || 1, '', { min: 1, max: 9999, step: 1 }),
         head('noteLine', 'hrule'),
         select('line', 'fx.lineKind', 'hrule', line[2], lines()),
@@ -676,10 +680,13 @@ export function wordFormat(ctx) {
       ],
     });
     if (!values) return false;
-    const v = { footFormat: n.footFormat, footStart: n.footStart, footRestart: n.footRestart, footPlace: n.footPlace, endFormat: n.endFormat, endStart: n.endStart, line: line[2], width: Number(line[1]), color: line[3], length: n.ruleLength || 33, above: n.above || 6, below: n.below || 4.5, between: n.between || 3, ...values };
+    const v = { footText: n.footText, endText: n.endText, footFormat: n.footFormat, footStart: n.footStart, footRestart: n.footRestart, footPlace: n.footPlace, endFormat: n.endFormat, endStart: n.endStart, line: line[2], width: Number(line[1]), color: line[3], length: n.ruleLength || 33, above: n.above || 6, below: n.below || 4.5, between: n.between || 3, ...values };
     const gap = (value, usual) => (Math.abs(value - usual) < 0.01 ? 0 : Math.max(0.5, Number(value) || 0));
     const plain = v.line === 'solid' && Number(v.width) === 0.75 && !v.color;
+    // (Without the number's place in it the text says nothing.)
+    const around = (s) => { const v = String(s ?? '').trim(); return v === '%1' || !v.includes('%1') ? '' : v; };
     const notes = {
+      footText: around(v.footText), endText: around(v.endText),
       footFormat: v.footFormat === 'decimal' ? '' : v.footFormat, endFormat: v.endFormat === 'lower-roman' ? '' : v.endFormat, footStart: v.footStart > 1 ? Math.round(v.footStart) : 0, endStart: v.endStart > 1 ? Math.round(v.endStart) : 0,
       footRestart: v.footRestart, footPlace: v.footPlace, ruleLength: Math.round(v.length) === 33 ? 0 : Number(v.length) || 0, above: gap(v.above, 6), below: gap(v.below, 4.5), between: gap(v.between, 3),
       rule: !v.line ? 'none' : plain ? '' : `${v.width || 0.75}pt ${v.line} ${v.color || '#8c8c8c'}`,

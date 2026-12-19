@@ -78,7 +78,7 @@ export function viewsPart(app, { ed, has, C, panelState }) {
     add(e.slide?.elements ?? [], 0);
     return [
       section('slObjects', t('slide.objects'), rows.length ? `<div class="obj-list" data-objects>${rows.join('')}</div>` : empty('slObjects', t('slide.noObjects'))),
-      actions([['objUp', 'bringForward', t('slide.bringForward')], ['objDown', 'sendBackward', t('slide.sendBackward')], ['objShowAll', 'eye', t('slide.showAllObjects')], ['objHideAll', 'slHide', t('slide.hideAllObjects')]]),
+      `<div class="insp-section">${actions([['objUp', 'bringForward', t('slide.bringForward')], ['objDown', 'sendBackward', t('slide.sendBackward')], ['objShowAll', 'eye', t('slide.showAllObjects')], ['objHideAll', 'slHide', t('slide.hideAllObjects')]])}</div>`,
     ].join('');
   }
   function wireObjects(host) {

@@ -48,6 +48,24 @@ const FUTURE_WS: &[&str] = &["FILTER", "SORT"];
 
 /// Formula text as stored in a file (prefixes on newer functions).
 pub(crate) fn file_formula(e: &Expr) -> String {
+    formula::print_file(&file_names(e))
+}
+
+/// Marks a function given as a value (GROUPBY(…, SUM), also several in HSTACK).
+fn mark_function(e: &mut Expr, params: &[String]) {
+    match e {
+        Expr::Name(n) if !params.contains(&n.to_lowercase()) && crate::eval::is_function(&n.to_ascii_uppercase()) => {
+            let up = n.to_ascii_uppercase();
+            let pre = if FUTURE.contains(&up.as_str()) { "_xlfn." } else { "" };
+            *n = format!("_xleta.{pre}{up}");
+        }
+        Expr::Func(name, args) if name == "HSTACK" || name == "VSTACK" => args.iter_mut().for_each(|a| mark_function(a, params)),
+        _ => {}
+    }
+}
+
+/// A formula with the names its functions and variables have in files.
+pub(crate) fn file_names(e: &Expr) -> Expr {
     let mut e = e.clone();
     let mut params: Vec<String> = Vec::new();
     e.walk_mut(&mut |x| {
@@ -65,6 +83,16 @@ pub(crate) fn file_formula(e: &Expr) -> String {
                     }
                 }
             }
+            // (Elsewhere a name that is also a function's, like "Rate", is a name of the user's.)
+            let takes = match name.as_str() {
+                "GROUPBY" => Some(2),
+                "PIVOTBY" => Some(3),
+                "MAP" | "REDUCE" | "SCAN" | "BYROW" | "BYCOL" | "MAKEARRAY" => args.len().checked_sub(1),
+                _ => None,
+            };
+            if let Some(a) = takes.and_then(|i| args.get_mut(i)) {
+                mark_function(a, &params);
+            }
             if FUTURE_WS.contains(&name.as_str()) {
                 *name = format!("_xlfn._xlws.{name}");
             } else if FUTURE.contains(&name.as_str()) {
@@ -76,15 +104,10 @@ pub(crate) fn file_formula(e: &Expr) -> String {
         if let Expr::Name(n) = x {
             if params.contains(&n.to_lowercase()) {
                 *n = format!("_xlpm.{n}");
-            } else if crate::eval::is_function(&n.to_ascii_uppercase()) {
-                // A function name passed as a value (GROUPBY(…, SUM)).
-                let up = n.to_ascii_uppercase();
-                let pre = if FUTURE.contains(&up.as_str()) { "_xlfn." } else { "" };
-                *n = format!("_xleta.{pre}{up}");
             }
         }
     });
-    formula::print_file(&e)
+    e
 }
 
 pub(super) fn argb(color: &str) -> String {
@@ -1040,16 +1063,19 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                         "<xdr:twoCellAnchor>{}{}<xdr:clientData/></xdr:twoCellAnchor>",
                         anchor_xml(sheet, chart.x, chart.y, chart.w.max(50.0), chart.h.max(50.0)),
                         super::chartx::chartex_frame(&chart.kind, shape_id, name, &xrid, &rid)
+                            .replace("macro=\"\"", &format!("macro=\"{}\"", misc_write::frame_macro(&chart.extra)))
+                            .replace("/><xdr:cNvGraphicFramePr/>", &format!("{}/><xdr:cNvGraphicFramePr/>", misc_write::descr(&chart.extra)))
                     );
                     continue;
                 }
                 let _ = write!(
                     d,
-                    "<xdr:twoCellAnchor>{}<xdr:graphicFrame macro=\"\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"{shape_id}\" name=\"{}\"{}/><xdr:cNvGraphicFramePr/>\
+                    "<xdr:twoCellAnchor>{}<xdr:graphicFrame macro=\"{}\"><xdr:nvGraphicFramePr><xdr:cNvPr id=\"{shape_id}\" name=\"{}\"{}/><xdr:cNvGraphicFramePr/>\
                      </xdr:nvGraphicFramePr><xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm><a:graphic>\
                      <a:graphicData uri=\"{NS_C}\"><c:chart xmlns:c=\"{NS_C}\" r:id=\"{rid}\"/></a:graphicData></a:graphic></xdr:graphicFrame>\
                      <xdr:clientData/></xdr:twoCellAnchor>",
                     anchor_xml(sheet, chart.x, chart.y, chart.w.max(50.0), chart.h.max(50.0)),
+                    misc_write::frame_macro(&chart.extra),
                     xml_escape(if chart.id.is_empty() { "Chart" } else { &chart.id }),
                     misc_write::descr(&chart.extra)
                 );
@@ -1110,6 +1136,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             pkg.zip.add_text(&format!("xl/drawings/vmlDrawing{n_comments}.vml"), &v)?;
             let _ = write!(x, "<legacyDrawing r:id=\"{vid}\"/>");
         }
+        x.push_str(&super::views::write_pictures(&mut pkg, &mut rels, &sheet.misc.view, si + 1)?);
         if let Some((mime, bytes)) = sheet.misc.view.background.as_deref().and_then(crate::util::parse_data_url) {
             let e = crate::util::extension_of_mime(&mime);
             pkg.zip.add(&format!("xl/media/background{}.{e}", si + 1), &bytes, false)?;
@@ -1203,7 +1230,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
         w.push_str("</pivotCaches>");
     }
-    let wb_ext = wb_ext + &super::views::named_ext(own_book.map_or(&[][..], |b| &b.views));
+    let wb_ext = wb_ext + &super::views::named_ext(own_book.map_or(&[][..], |b| &b.views)) + &super::views::changes_ext(own_book.and_then(|b| b.changes.as_ref()));
     if !wb_ext.is_empty() {
         let _ = write!(w, "<extLst>{wb_ext}</extLst>");
     }

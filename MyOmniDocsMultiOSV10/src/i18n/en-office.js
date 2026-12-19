@@ -155,7 +155,7 @@ export default {
   'slide.commentText': 'Comment', 'slide.deleteComments': 'Delete comments on this slide', 'slide.panel.comments': 'Comments', 'slide.noComments': 'No comments on this slide', 'slide.video': 'Video',
   'slide.audio': 'Audio', 'slide.autoplay': 'Start automatically', 'slide.loopClip': 'Loop until stopped', 'slide.posterFrame': 'Poster frame', 'slide.previewClip': 'Play',
   'slide.actionButton': 'Action button', 'slide.action.next': 'Next slide', 'slide.action.prev': 'Previous slide', 'slide.action.first': 'First slide', 'slide.action.last': 'Last slide',
-  'slide.action.end': 'End show', 'slide.action.home': 'Home', 'slide.linkPlace': 'Place in this presentation', 'slide.linkAddress': 'Address', 'slide.linkWeb': 'Web page or file (address below)', 'slide.zoom': 'Slide zoom',
+  'slide.action.end': 'End show', 'slide.action.home': 'Home', 'slide.linkPlace': 'Link to', 'slide.linkAddress': 'Address', 'slide.linkWeb': 'Web page or file (address below)', 'slide.zoom': 'Slide zoom',
   'slide.zoomTarget': 'Target slide', 'slide.summaryZoom': 'Summary zoom', 'slide.summaryTitle': 'Summary', 'slide.motionPath': 'Motion path', 'slide.fx.path': 'Motion path',
   'slide.path.right': 'Right', 'slide.path.left': 'Left', 'slide.path.down': 'Down', 'slide.path.up': 'Up', 'slide.path.diagonal': 'Diagonal', 'slide.path.arc': 'Arc', 'slide.path.circle': 'Circle',
   'slide.path.zigzag': 'Zigzag', 'slide.path.wave': 'Wave', 'slide.animationPane': 'Animation pane', 'slide.noAnimationsOnSlide': 'No animations on this slide', 'slide.moveEarlier': 'Move earlier',
@@ -392,7 +392,7 @@ export default {
   'start.slideTemplates': 'Presentation templates',
   'start.sheetTemplates': 'Spreadsheet templates',
   // spreadsheet: pivot tables, sparklines, what-if analysis, outline, protection
-  'format.xls': 'Spreadsheet 97-2003 (.xls)',
+  'format.xls': 'Spreadsheet 97-2003 (.xls)', 'format.xlsb': 'Binary workbook (.xlsb)',
   'sheet.pivot': 'Pivot table…', 'sheet.pivotEdit': 'Edit pivot table…', 'sheet.pivotRefresh': 'Refresh pivot table', 'sheet.pivotRefreshAll': 'Refresh all pivot tables',
   'sheet.pivotDelete': 'Delete pivot table', 'sheet.pivotMenu': 'Pivot table', 'sheet.sparkLine': 'Line sparklines…', 'sheet.sparkColumn': 'Column sparklines…',
   'sheet.sparkWinLoss': 'Win/loss sparklines…', 'sheet.sparkClear': 'Clear sparklines', 'sheet.sparklines': 'Sparklines', 'sheet.goalSeek': 'Goal seek…',

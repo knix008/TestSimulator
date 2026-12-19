@@ -43,7 +43,7 @@ export function showSlides(pres, start = null, { custom = null } = {}) {
 const KEYS = [['→ ↓ Space Enter N', 'slide.nextSlide'], ['← ↑ Backspace P', 'slide.prevSlide'], ['1 2 3 … Enter', 'show.goTo'], ['Home / End', 'show.firstLast'], ['G', 'show.allSlides'], ['B / W', 'show.blackWhite'], ['Ctrl + P I L E A', 'show.toolKeys'], ['E', 'show.clear'], ['Ctrl + H / U', 'show.pointerKeys'], ['Z  +  −', 'show.zoom'], ['C', 'draw.captions'], ['T', 'show.pause'], ['Esc', 'slide.endShow']];
 
 /** Starts the show at `start` (null: the beginning). Returns a promise that ends with the show. */
-export function runSlideshow(presentation, start = 0, { onEnd, presenter = false, rehearse = false, onTimings, onInk, recorder = null, custom = null, openWindow = null, openLink = null } = {}) {
+export function runSlideshow(presentation, start = 0, { onEnd, presenter = false, rehearse = false, onTimings, onInk, recorder = null, custom = null, openLink = null } = {}) {
   let pres = presentation;
   const settings = pres.show ?? {};
   let slides = showSlides(pres, start, { custom });
@@ -80,6 +80,8 @@ export function runSlideshow(presentation, start = 0, { onEnd, presenter = false
   const count = root.querySelector('.show-count');
   const blankEl = root.querySelector('.show-blank');
   const keep = root.querySelector('.show-keep');
+  // A show in the window leaves the app's bar with its buttons in sight.
+  if (windowed) root.style.setProperty('--show-top', `${document.querySelector('#menubar')?.getBoundingClientRect().bottom ?? 0}px`);
   if (!windowed) root.requestFullscreen?.().catch(() => {});
 
   // Captions: the track chosen once holds for the whole show (null: the one in the page's language).
@@ -92,7 +94,7 @@ export function runSlideshow(presentation, start = 0, { onEnd, presenter = false
     captions: { list: () => clips?.tracks ?? [], choice: () => (clips?.tracks.length ? trackNow() : -1), choose: (i) => { track = i; clips?.redraw(); } },
   });
   const side = presenter ? presenterSide(root, {
-    stage, openWindow,
+    stage,
     pres: () => pres,
     entry: () => (ended ? null : slides[pos]),
     upcoming: () => slides[pos + 1] ?? null,

@@ -19,7 +19,7 @@ import * as later from './vbalater.js';
 
 const DIRS = { word: 'word', sheet: 'xl', slide: 'ppt' };
 /** Formats a VBA project can be saved in. */
-export const VBA_FORMATS = new Set(['docm', 'xlsm', 'pptm', 'ppsm', 'potm', 'doc', 'xls', 'ppt', 'pps', 'pot']);
+export const VBA_FORMATS = new Set(['docm', 'xlsm', 'xlsb', 'pptm', 'ppsm', 'potm', 'doc', 'xls', 'ppt', 'pps', 'pot']);
 
 const states = new WeakMap();
 const stateOf = (doc) => {
@@ -167,7 +167,7 @@ export function closed(doc) {
 
 /** Before a workbook is written: its sheets and the modules behind them belong together. */
 export async function beforeBytes(doc, format) {
-  if (typeOf(doc) !== 'sheet' || !hasVba(doc) || !['xlsx', 'xls'].includes(format)) return;
+  if (typeOf(doc) !== 'sheet' || !hasVba(doc) || !['xlsx', 'xlsb', 'xls'].includes(format)) return;
   const r = await core('vba.sync', { data: projectOf(doc), book: doc.editor.id });
   if (!r.changed) return;
   const dirty = doc.editor.dirty;
@@ -668,15 +668,15 @@ export function watchSheet(doc) {
     }
     return merge.call(this, delta);
   };
-  e.apply = async function heardApply(label, ops) {
+  e.apply = async function heardApply(label, ops, ...rest) {
     const wants = hasVba(doc) && (listens(doc, 'change') || listens(doc, 'calculate') || listens(doc, 'newsheet'));
-    if (!wants) return apply.call(this, label, ops);
+    if (!wants) return apply.call(this, label, ops, ...rest);
     const sheets = this.book.sheets.length;
     const changed = new Map(); // sheet → cells
     const mine = (sheet, r, c) => { if (!changed.has(sheet)) changed.set(sheet, new Map()); changed.get(sheet).set(`${r},${c}`, { r, c }); };
     note = mine;
     let ok;
-    try { ok = await apply.call(this, label, ops); } finally { if (note === mine) note = null; }
+    try { ok = await apply.call(this, label, ops, ...rest); } finally { if (note === mine) note = null; }
     if (!ok) return ok;
     for (const op of ops ?? []) if (op.op === 'set') mine(op.sheet ?? this.sheetIndex, op.r, op.c); // the same value again is an entry too
     if (this.book.sheets.length > sheets && ops?.some((op) => ['addSheet', 'copySheet'].includes(op.op))) event(doc, { name: 'newsheet', sheet: this.sheetIndex });
@@ -685,9 +685,9 @@ export function watchSheet(doc) {
     return ok;
   };
   e.bytes = async function syncedBytes(format) { await beforeBytes(doc, format); return bytes.call(this, format); };
-  e.showSheet = function heardShow(index) {
+  e.showSheet = function heardShow(index, ...rest) {
     const before = this.sheetIndex;
-    showSheet.call(this, index);
+    showSheet.call(this, index, ...rest);
     if (this.sheetIndex === before) return;
     if (listens(doc, 'deactivate')) event(doc, { name: 'deactivate', sheet: before });
     if (listens(doc, 'activate')) event(doc, { name: 'activate', sheet: this.sheetIndex });

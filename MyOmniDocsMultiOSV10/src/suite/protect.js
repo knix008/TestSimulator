@@ -7,7 +7,7 @@ import { escapeHtml } from '../ui/dom.js';
 import { t } from '../i18n.js';
 
 /** The formats that can say "final". */
-export const HOLDS_FINAL = new Set(['docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'potx', 'ppsx', 'ppsm', 'potm']);
+export const HOLDS_FINAL = new Set(['docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xlsb', 'xltx', 'pptx', 'pptm', 'potx', 'ppsx', 'ppsm', 'potm']);
 export const isFinal = (doc) => Boolean(doc?.final);
 
 export async function opened(doc, name, data) {

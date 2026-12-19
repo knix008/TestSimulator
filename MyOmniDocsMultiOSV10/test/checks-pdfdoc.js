@@ -83,7 +83,7 @@ export default function checks(h) {
       getSelection().removeAllRanges(); getSelection().addRange(all);
       document.execCommand('insertText', false, 'Omega sentence');
       body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
-      await until(async () => { const now = (await text())[0]; return now.includes('Omega sentence') && !now.includes('Alpha page one'); }, 5000, 'the new text');
+      await until(async () => { const now = (await text())[0]; return /Omega\s+sentence/.test(now) && !now.includes('Alpha page one'); }, 5000, 'the new text');
       e.setTool('select');
     }],
     ['pdf', 'pdf.tool.addText', 'writes new text where a box is drawn', async () => {
@@ -213,7 +213,7 @@ export default function checks(h) {
     ['pdf', 'pdf.tabOrder', 'orders the fields for the Tab key', async () => {
       await form();
       await officeExec('pdf.tabOrder', { values: { by: 'list', names: 'Total\nPrice\nCount' } });
-      const list = (await fields()).map((f) => f.name);
+      const list = (await fields()).sort((a, b) => a.widgets[0].tab - b.widgets[0].tab).map((f) => f.name);
       expect(list.join() === 'Total,Price,Count', () => list.join());
     }, WEB],
     ['pdf', 'pdf.exportData', 'writes the form’s values as a file', async () => {
@@ -370,7 +370,7 @@ export default function checks(h) {
       expect(!bad.includes('tagged') && !bad.includes('language') && !bad.includes('title'), () => bad.join());
       const tag = await until(() => right().querySelector('.pdf-tag'), 4000, 'the tags in the panel');
       tag.click();
-      await until(() => right().querySelector('[data-field="tagType"]'), 3000, 'the properties of the tag');
+      await until(() => right().querySelector('[data-f="tagType"]'), 3000, 'the properties of the tag');
     }, WEB],
     ['pdf', 'pdf.saveArchive', 'writes an accessible file (PDF/UA) once it is tagged', async () => {
       const e = await open();

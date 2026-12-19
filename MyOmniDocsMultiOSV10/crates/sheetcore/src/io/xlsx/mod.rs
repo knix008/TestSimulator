@@ -1,5 +1,6 @@
 //! xlsx (the OOXML spreadsheet format): reading and writing.
 
+mod chartfonts;
 mod chartx;
 mod cellpics;
 mod drawing;
@@ -19,6 +20,7 @@ mod tests;
 pub use read::read;
 pub(crate) use pivot_write::{plan as pivot_plan, own_json as pivot_own_json, sign as pivot_sign};
 pub use write::write;
+pub(crate) use write::file_names;
 
 use crate::addr::Rect;
 use crate::model::{Chart, Sheet};

@@ -5,6 +5,7 @@
 // links, pictures, text editing and the placing of signatures are tools that draw a box on the page.
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
 import { annotSvg, SIZABLE } from './annotsvg.js';
+import { textSelection } from './pdfselect.js';
 
 export { annotSvg };
 /** Pages this far from the view keep their picture; farther ones give it back. */
@@ -126,11 +127,14 @@ export class PdfEditor {
 
   build() {
     this.observer.disconnect();
+    // After a change the old picture of a page of the same size stays until the new one is drawn (no flicker).
+    const shown = [...this.pagesEl.children].map((node) => [node.style.width, node.style.height, node.querySelector('.pdf-img')?.getAttribute('src')]);
     this.rendered.clear();
     this.pagesEl.innerHTML = this.doc.pages.map((p, i) => `<div class="pdf-page" data-page="${i}"><img class="pdf-img" alt="" draggable="false"/><div class="pdf-text"></div><svg class="pdf-annots"></svg><div class="pdf-form"></div><span class="pdf-page-num">${i + 1}</span></div>`).join('');
     this.applyFit(false);
     this.sizePages();
     this.showMode();
+    if (shown.length === this.pageCount) shown.forEach(([w, h, src], i) => { const node = this.pagesEl.children[i]; if (src && node.style.width === w && node.style.height === h) node.querySelector('.pdf-img').src = src; });
     for (const node of this.pagesEl.children) this.observer.observe(node);
     this.drawNear();
   }
@@ -176,6 +180,28 @@ export class PdfEditor {
     if (redraw) this.relayout();
   }
 
+  /** The point of a page now at (x, y) of the view, to bring it back there after the pages are laid out anew. */
+  placeAt(x = 0, y = 0) {
+    const left = this.scroll.scrollLeft + x; const top = this.scroll.scrollTop + y;
+    let best = null; let far = Infinity;
+    for (const node of this.pagesEl.children) {
+      if (node.hidden) continue;
+      const d = Math.hypot(Math.max(0, node.offsetTop - top, top - node.offsetTop - node.offsetHeight), Math.max(0, node.offsetLeft - left, left - node.offsetLeft - node.offsetWidth));
+      if (d < far) { far = d; best = node; }
+    }
+    if (!best?.offsetWidth) return null;
+    const fx = clamp((left - best.offsetLeft) / best.offsetWidth, 0, 1); const fy = clamp((top - best.offsetTop) / best.offsetHeight, 0, 1);
+    // Beside or above the page the distance is kept, not stretched.
+    return { page: Number(best.dataset.page), fx, fy, x: best.offsetLeft + fx * best.offsetWidth - this.scroll.scrollLeft, y: best.offsetTop + fy * best.offsetHeight - this.scroll.scrollTop };
+  }
+  backTo(place) {
+    const node = place && this.pagesEl.children[place.page];
+    if (!node) return false;
+    this.pinned = true;
+    this.scroll.scrollTo({ left: node.offsetLeft + place.fx * node.offsetWidth - place.x, top: node.offsetTop + place.fy * node.offsetHeight - place.y, behavior: 'auto' });
+    return true;
+  }
+
   sizePages() {
     this.doc.pages.forEach((p, i) => {
       const node = this.pagesEl.children[i];
@@ -185,12 +211,12 @@ export class PdfEditor {
     });
   }
 
-  relayout() {
+  relayout(place = this.placeAt()) {
     const anchor = this.page;
     this.sizePages();
     this.rendered.clear();
     for (const node of this.pagesEl.children) { this.observer.unobserve(node); this.observer.observe(node); }
-    this.scrollToPage(anchor, false);
+    if (!this.backTo(place)) this.scrollToPage(anchor, false);
     this.drawNear();
     this.ctx.refresh(this, 'zoom');
   }
@@ -295,7 +321,16 @@ export class PdfEditor {
         }
       }
     }
+    // Drawn anew while the person types in a field: the place (and what is not written yet) stays.
+    const on = layer.contains(document.activeElement) ? document.activeElement : null;
+    const kept = on && { id: on.dataset.widget, value: on.value, was: on.defaultValue, a: on.selectionStart, b: on.selectionEnd };
     layer.innerHTML = out.join('');
+    const again = kept && [...layer.children].find((x) => x.dataset.widget === kept.id);
+    if (!again) return;
+    again.focus({ preventScroll: true });
+    if (!again.matches('input[type="text"], textarea')) return;
+    if (kept.value !== kept.was) again.value = kept.value;
+    try { again.setSelectionRange(kept.a, kept.b); } catch { /* a field without a text cursor */ }
   }
 
   /** A control's value went in: written to the file (with its appearance). */
@@ -327,9 +362,30 @@ export class PdfEditor {
     if (f?.widgets[0]) {
       const w = f.widgets[0];
       const node = this.pagesEl.children[w.page];
-      if (node) { this.pinned = true; this.scroll.scrollTo({ top: node.offsetTop + w.rect[1] * this.scale - this.scroll.clientHeight / 3, behavior: 'auto' }); this.page = w.page; }
+      const top = node ? node.offsetTop + w.rect[1] * this.scale : 0;
+      // A field in view stays where it is.
+      if (node && (node.hidden || top < this.scroll.scrollTop || top + w.rect[3] * this.scale > this.scroll.scrollTop + this.scroll.clientHeight)) { this.pinned = true; this.scroll.scrollTo({ top: top - this.scroll.clientHeight / 3, behavior: 'auto' }); }
+      if (node) this.page = w.page;
     }
     this.ctx.refresh(this, 'selection');
+  }
+
+  /** Tab goes through the fields page by page in the form's own order. */
+  async nextField(event) {
+    const all = this.fields.filter((f) => !f.readOnly && !['hidden', 'print'].includes(f.visibility)).flatMap((f) => f.widgets.map((w) => ({ name: f.name, id: String(w.id), page: w.page, tab: w.tab ?? 0 }))).sort((a, b) => a.page - b.page || a.tab - b.tab);
+    const at = all.findIndex((w) => w.id === event.target.dataset.widget);
+    const to = all[at + (event.shiftKey ? -1 : 1)];
+    if (at < 0 || !to) return;
+    event.preventDefault();
+    event.target.blur(); // writes what was typed
+    const find = () => [...this.pagesEl.querySelectorAll('.pdf-field')].find((el) => el.dataset.widget === to.id);
+    // What was typed may change other fields (a total), which are then drawn anew.
+    await this.fieldWork;
+    if (!find()) { this.scrollToPage(to.page, false); await this.drawPage(to.page); }
+    const el = find();
+    el?.focus();
+    if (el?.matches('input[type="text"], textarea')) el.select();
+    this.selectedWidget = to.id; this.selectedField = to.name;
   }
 
   setShowFields(on) { this.showFields = on; this.el.classList.toggle('pdf-show-fields', on); }
@@ -412,11 +468,11 @@ export class PdfEditor {
     return page;
   }
 
-  setZoom(zoom) {
+  setZoom(zoom, place = undefined) {
     if (zoom === 'width' || zoom === 'page') { this.fit = zoom; this.zoom = 0; this.applyFit(); return; }
     this.fit = null;
     this.zoom = clamp(zoom, 0.1, 8);
-    this.relayout();
+    this.relayout(place);
   }
 
   zoomPercent() { return Math.round(this.zoom * 100); }
@@ -437,10 +493,14 @@ export class PdfEditor {
     this.scroll.addEventListener('wheel', (event) => {
       if (!event.ctrlKey) { this.turnAtEnd(event); return; }
       event.preventDefault();
-      this.setZoom(this.zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1));
+      const box = this.scroll.getBoundingClientRect();
+      this.setZoom(this.zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1), this.placeAt(event.clientX - box.left, event.clientY - box.top));
     }, { passive: false });
     this.scroll.addEventListener('pointerdown', (event) => this.onPointerDown(event));
-    this.scroll.addEventListener('pointerup', (event) => this.onPointerUp(event));
+    textSelection(this, {
+      wants: () => this.tool === 'select' || TEXT_TOOLS.includes(this.tool),
+      done: () => { if (TEXT_TOOLS.includes(this.tool)) this.markSelection(this.tool); },
+    });
     this.scroll.addEventListener('dblclick', (event) => {
       if (this.path) { this.endPath(); return; }
       const hit = this.annotAt(event);
@@ -456,7 +516,7 @@ export class PdfEditor {
       if (hit) this.selectAnnot(hit.annot);
       this.ctx.contextMenu?.(this, event, hit?.annot ?? null);
     });
-    this.pagesEl.addEventListener('change', (event) => { const el = event.target.closest?.('.pdf-field'); if (el && !el.matches('.pdf-sig-field')) this.fieldChanged(el); });
+    this.pagesEl.addEventListener('change', (event) => { const el = event.target.closest?.('.pdf-field'); if (el && !el.matches('.pdf-sig-field')) this.fieldWork = this.fieldChanged(el); });
     this.pagesEl.addEventListener('click', (event) => {
       const el = event.target.closest?.('.pdf-field');
       if (!el) return;
@@ -468,9 +528,10 @@ export class PdfEditor {
     this.pagesEl.addEventListener('keydown', (event) => {
       // Enter in a one-line field writes it (as leaving it does).
       if (event.key === 'Enter' && event.target.matches?.('input.pdf-field')) { event.preventDefault(); event.target.blur(); }
+      if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && event.target.matches?.('.pdf-field')) this.nextField(event);
     });
     this.scroll.addEventListener('copy', (event) => {
-      const text = getSelection().toString();
+      const text = this.selectedText();
       if (!text) return;
       event.preventDefault();
       event.clipboardData.setData('text/plain', text.replace(/\n{3,}/g, '\n\n'));
@@ -534,37 +595,62 @@ export class PdfEditor {
     this.drawBox(event, at, tool);
   }
 
-  onPointerUp(event) {
-    const tool = this.tool;
-    if (!TEXT_TOOLS.includes(tool)) return;
-    this.markSelection(tool, this.pageAt(event));
+  /** The selected text page by page: [{ page, rect, quads, contents }] in page space. */
+  selectedParts() {
+    const sel = getSelection();
+    if (!sel.rangeCount || sel.isCollapsed || !this.pagesEl.contains(sel.anchorNode)) return [];
+    const whole = sel.getRangeAt(0);
+    const s = this.scale;
+    const parts = [];
+    for (const node of this.pagesEl.children) {
+      const layer = node.querySelector('.pdf-text');
+      if (!layer?.firstChild || !whole.intersectsNode(layer)) continue;
+      const range = document.createRange();
+      range.selectNodeContents(layer);
+      if (layer.contains(whole.startContainer)) range.setStart(whole.startContainer, whole.startOffset);
+      if (layer.contains(whole.endContainer)) range.setEnd(whole.endContainer, whole.endOffset);
+      const box = node.getBoundingClientRect();
+      const quads = mergeRects([...range.getClientRects()].filter((r) => r.width > 1 && r.height > 1 && r.top >= box.top - 2 && r.bottom <= box.bottom + 2).map((r) => [(r.left - box.left) / s, (r.top - box.top) / s, r.width / s, r.height / s]));
+      if (!quads.length) continue;
+      const x1 = Math.min(...quads.map((q) => q[0])); const y1 = Math.min(...quads.map((q) => q[1]));
+      const x2 = Math.max(...quads.map((q) => q[0] + q[2])); const y2 = Math.max(...quads.map((q) => q[1] + q[3]));
+      // Runs side by side (cells of a table) keep a space between them, runs under each other a line end.
+      let words = ''; let before = null;
+      for (const x of layer.children) {
+        if (!range.intersectsNode(x)) continue;
+        const piece = x.textContent.slice(x.contains(range.startContainer) ? range.startOffset : 0, x.contains(range.endContainer) ? range.endOffset : undefined);
+        const it = this.texts.get(Number(node.dataset.page))?.[Number(x.dataset.k)];
+        if (!piece) continue;
+        const beside = before && it && Math.abs(it.y + it.h / 2 - before.y - before.h / 2) < 0.4 * Math.min(it.h, before.h);
+        words += `${words ? (beside ? (/\s$/.test(words) || /^\s/.test(piece) ? '' : ' ') : '\n') : ''}${piece}`;
+        before = it;
+      }
+      parts.push({ page: Number(node.dataset.page), rect: [x1, y1, x2 - x1, y2 - y1], quads, contents: words });
+    }
+    return parts;
   }
 
-  /** Marks the selected text (highlight, underline, strikeout, squiggly). */
-  markSelection(tool, on = null) {
-    const sel = getSelection();
-    if (!sel.rangeCount || sel.isCollapsed) return;
-    const at = on ?? this.pageAt({ target: sel.anchorNode?.parentElement, clientX: 0, clientY: 0 });
-    if (!at) return;
-    const node = this.pagesEl.children[at.page];
-    const box = node.getBoundingClientRect();
-    const s = this.scale;
-    const quads = mergeRects([...sel.getRangeAt(0).getClientRects()].filter((r) => r.width > 1 && r.height > 1 && r.top >= box.top - 2 && r.bottom <= box.bottom + 2).map((r) => [(r.left - box.left) / s, (r.top - box.top) / s, r.width / s, r.height / s]));
-    if (!quads.length) return;
-    const text = sel.toString();
-    sel.removeAllRanges();
-    const x1 = Math.min(...quads.map((q) => q[0])); const y1 = Math.min(...quads.map((q) => q[1]));
-    const x2 = Math.max(...quads.map((q) => q[0] + q[2])); const y2 = Math.max(...quads.map((q) => q[1] + q[3]));
-    if (tool === 'redactText') { this.edit('redactMark', quads.map((q) => ({ op: 'addAnnot', annot: this.stampOf({ type: 'redact', page: at.page, rect: q, color: '#e53935', fill: '#000000' }) }))); return; }
+  /** The selected text, line by line. */
+  selectedText() { return this.selectedParts().map((p) => p.contents).join('\n\n') || getSelection().toString(); }
+
+  /** Marks the selected text (highlight, underline, strikeout, squiggly, …), on every page it reaches. */
+  markSelection(tool) {
+    const parts = this.selectedParts();
+    if (!parts.length) return;
+    getSelection().removeAllRanges();
+    if (tool === 'redactText') { this.edit('redactMark', parts.flatMap((p) => p.quads.map((q) => ({ op: 'addAnnot', annot: this.stampOf({ type: 'redact', page: p.page, rect: q, color: '#e53935', fill: '#000000' }) })))); return; }
     if (tool === 'caret' || tool === 'replaceText') {
       // Text to put in: a mark after the last letter; for a replacement the old text is struck out too.
-      const last = quads[quads.length - 1];
-      const mark = { type: 'caret', page: at.page, rect: [last[0] + last[2] - 4, last[1] + last[3] - 4, 8, 8], contents: '' };
+      const end = parts[parts.length - 1];
+      const last = end.quads[end.quads.length - 1];
+      const mark = { type: 'caret', page: end.page, rect: [last[0] + last[2] - 4, last[1] + last[3] - 4, 8, 8], contents: '' };
       if (tool === 'caret') this.addAnnot(mark, { edit: true });
-      else this.addReplacement({ type: 'strikeout', page: at.page, rect: [x1, y1, x2 - x1, y2 - y1], quads, contents: text }, mark);
+      else this.addReplacement({ type: 'strikeout', ...end }, mark);
       return;
     }
-    this.addAnnot({ type: tool, page: at.page, rect: [x1, y1, x2 - x1, y2 - y1], quads, contents: text, opacity: tool === 'highlight' ? 0.4 : 1 });
+    const marks = parts.map((p) => ({ type: tool, ...p, opacity: tool === 'highlight' ? 0.4 : 1 }));
+    if (marks.length === 1) this.addAnnot(marks[0]);
+    else this.edit('annot', marks.map((annot) => ({ op: 'addAnnot', annot: this.stampOf(annot) })));
   }
 
   pan(event) {
@@ -652,9 +738,20 @@ export class PdfEditor {
 
   onKey(event) {
     if ((event.key === 'Delete' || event.key === 'Backspace') && this.selectedAnnot) { event.preventDefault(); this.removeAnnot(this.selectedAnnot); return; }
+    const typing = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
+    if (event.key === 'Delete' && !typing && this.tool === 'editImage' && this.selectedImage) { event.preventDefault(); this.ctx.run?.('pdf.deleteImage'); return; }
+    if (event.key === 'Delete' && this.tool === 'fieldDesign' && this.selectedField) { event.preventDefault(); this.ctx.run?.('pdf.deleteField'); return; }
     if (this.path && (event.key === 'Enter' || event.key === 'Escape')) { event.preventDefault(); if (event.key === 'Enter') this.endPath(); else this.dropPath(); return; }
     const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
     if (arrows[event.key] && !event.altKey && this.selectedAnnot && !this.selectedAnnot.locked && !event.target.closest?.('input, textarea, select')) { event.preventDefault(); const [x, y] = arrows[event.key]; this.nudge(this.selectedAnnot, x * (event.shiftKey ? 10 : 1), y * (event.shiftKey ? 10 : 1)); return; }
+    if (arrows[event.key] && !event.altKey && !event.ctrlKey && !typing && this.tool === 'editImage' && this.selectedImage) {
+      event.preventDefault();
+      if (this.imageMoving) return;
+      this.imageMoving = true;
+      const im = this.selectedImage; const step = event.shiftKey ? 10 : 1;
+      this.moveImage(im, [im.rect[0] + arrows[event.key][0] * step, im.rect[1] + arrows[event.key][1] * step, im.rect[2], im.rect[3]]).finally(() => { this.imageMoving = false; });
+      return;
+    }
     if (event.key === 'Escape') { if (this.tool !== 'select') this.ctx.setTool?.(this, 'select'); else this.selectAnnot(null); return; }
     const pageKeys = { PageDown: 1, PageUp: -1 };
     if (pageKeys[event.key] && (this.fit === 'page' || !this.continuous)) { event.preventDefault(); this.turn(pageKeys[event.key]); return; }
@@ -714,6 +811,7 @@ export class PdfEditor {
 
   afterChange(doc, ops, keepView = true) {
     const structural = !ops || ops.some((o) => !['addAnnot', 'updateAnnot', 'removeAnnot', 'setMeta'].includes(o.op) && !FIELD_OPS.has(o.op));
+    const old = this.doc;
     this.doc = { ...doc, id: doc.id ?? this.doc.id };
     this.dirty = true;
     this.editCount = (this.editCount ?? 0) + 1; // page pictures (thumbnails) made before are stale
@@ -722,8 +820,10 @@ export class PdfEditor {
     if (structural) {
       this.texts.clear(); this.annots.clear(); this.found = []; this.fieldsLoaded = false;
       const page = this.page;
+      const size = ({ pages }) => pages.map((p) => `${Math.round(p.width)}x${Math.round(p.height)}`).join();
+      const place = keepView && size(old) === size(this.doc) ? this.placeAt() : null;
       this.build();
-      if (keepView) this.scrollToPage(Math.min(page, this.pageCount - 1), false);
+      if (place) { this.backTo(place); this.page = page; this.drawNear(); } else if (keepView) this.scrollToPage(Math.min(page, this.pageCount - 1), false);
     } else {
       const pages = new Set(ops.map((o) => o.annot?.page ?? o.page).filter((p) => p !== undefined));
       // Notes with a look of their own are in the page picture: those pages are drawn again.

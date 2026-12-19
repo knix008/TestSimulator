@@ -60,6 +60,8 @@ export function filesPart({ app, ed, S, C }) {
   return {
     commands: {
       'sh.saveText': C('sheet.f.saveTextMenu', 'shSaveText', saveText),
+      'sh.printSelection': C('sheet.f.printSelection', 'shPrintSelection', () => app.print({ selection: ed().range })),
+      'sh.printBook': C('sheet.f.printBook', 'shPrintBook', () => app.print({ sheets: 'all' }), { enabled: () => Boolean(ed()) && ed().book.sheets.some((s) => !s.hidden) }),
       'sh.encryptBook': C('cmd.encryptDoc', 'fileLock', encrypt, { checked: () => Boolean(app.fileLocked?.()) }),
     },
   };

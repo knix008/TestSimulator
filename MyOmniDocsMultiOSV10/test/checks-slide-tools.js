@@ -14,7 +14,11 @@ export default function checks(h) {
   const b64 = (s) => btoa(unescape(encodeURIComponent(s)));
   const set = (box, name, value) => { const f = box.querySelector(name); expect(f, () => `no ${name}`); if (f.type === 'checkbox') f.checked = value; else f.value = value; f.dispatchEvent(new Event('input', { bubbles: true })); f.dispatchEvent(new Event('change', { bubbles: true })); };
   /** A quiet microphone and a moving picture: streams without devices. */
-  const sound = () => { const c = new AudioContext(); const out = c.createMediaStreamDestination(); const o = c.createOscillator(); o.connect(out); o.start(); return out.stream; };
+  const sound = () => {
+    const track = new MediaStreamTrackGenerator({ kind: 'audio' }); const out = track.writable.getWriter(); let n = 0;
+    const timer = setInterval(() => { if (track.readyState !== 'live' || n > 3000) { clearInterval(timer); return; } const data = Float32Array.from({ length: 480 }, (_, i) => Math.sin((n * 480 + i) / 12) * 0.2); out.write(new AudioData({ format: 'f32', sampleRate: 48000, numberOfFrames: 480, numberOfChannels: 1, timestamp: n * 10000, data })).catch(() => {}); n += 1; }, 10);
+    return new MediaStream([track]);
+  };
   const film = () => { const c = document.createElement('canvas'); c.width = 320; c.height = 180; const g = c.getContext('2d'); let n = 0; const t = setInterval(() => { g.fillStyle = `hsl(${(n += 9) % 360} 80% 50%)`; g.fillRect(0, 0, 320, 180); if (n > 3000) clearInterval(t); }, 40); return c.captureStream(25); };
   const titled = (texts) => ({ elements: texts.map((text, i) => ({ id: `t${i}${Math.round(performance.now())}`, type: 'text', placeholder: i ? 'body' : 'title', x: 50, y: 40 + i * 120, w: 700, h: 90, text: { vAlign: 'top', wrap: true, paragraphs: [{ runs: [{ text, size: 28 }] }] } })) });
   const write = (e, list) => { e.change('test', () => list.forEach((texts, i) => { if (texts) e.pres.slides[i].elements = titled(texts).elements; })); };
@@ -71,10 +75,8 @@ export default function checks(h) {
     [G, 'sl.saveObject', 'writes the file of the slide out again', async () => {
       await deck();
       await run('sl.object', { values: { name: 'note.txt', data: b64('hello') } });
-      const click = HTMLAnchorElement.prototype.click; let name = '';
-      HTMLAnchorElement.prototype.click = function go() { if (this.download) name = this.download; else click.call(this); };
-      try { await run('sl.saveObject'); } finally { HTMLAnchorElement.prototype.click = click; }
-      expect(name === 'note.txt', () => name);
+      const s = h.fakeSave();
+      try { await run('sl.saveObject'); expect(s.saved[0]?.name === 'note.txt' && new TextDecoder().decode(s.bytes(s.saved[0])) === 'hello', () => JSON.stringify(s.saved)); } finally { s.restore(); }
     }, h.WEB],
     [G, 'sl.onlineVideo', 'a video from the web: drawn with where it is from, its player in the show', async () => {
       const { embedUrl, elementHtml } = await mod('/src/slide/render.js');
@@ -127,8 +129,8 @@ export default function checks(h) {
     [G, 'sl.saveTheme', 'writes the theme as a file; another presentation takes it', async () => {
       const e = await deck();
       await run('sl.themeColors', { values: { accent2: '#aa00aa' } });
-      const click = HTMLAnchorElement.prototype.click; HTMLAnchorElement.prototype.click = function go() { if (!this.download) click.call(this); };
-      let file; try { file = await run('sl.saveTheme'); } finally { HTMLAnchorElement.prototype.click = click; }
+      const s = h.fakeSave();
+      let file; try { file = await run('sl.saveTheme'); } finally { s.restore(); }
       expect(file.name.endsWith('.thmx') && file.data.length > 400, () => file.name);
       void e;
       const other = await deck();
@@ -240,6 +242,9 @@ export default function checks(h) {
       })();
       await run('sl.merge', { values: { file: { name: 'v2.pptx', data }, take: [0, 1] } });
       const texts = e.pres.slides.map((s) => s.elements.map((x) => textOf(x.text)).join('/'));
+      const same3 = await e.ctx.core('slide.export', { pres: e.pres, format: 'pptx' });
+      await run('sl.merge', { values: { file: { name: 'v3.pptx', data: same3 } } });
+      expect(!document.querySelector('.merge-list'), 'a difference with itself');
       expect(texts.length === 4 && texts[1] === 'Second/changed' && texts[3] === 'Fourth/d' && texts[0] === 'First/a', () => texts.join(' | '));
     }],
 

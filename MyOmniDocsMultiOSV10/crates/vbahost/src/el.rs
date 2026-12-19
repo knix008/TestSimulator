@@ -26,6 +26,14 @@ pub enum Part {
     Para(usize, usize),
     Bullet(usize, usize),
     Link(usize, usize),
+    /// The values that bend a preset; 0: all of them.
+    Adjust(usize),
+    /// A picture's cut edges and colours.
+    Picture,
+    Glow,
+    GlowColor,
+    Soft,
+    Mirror,
 }
 
 impl Part {
@@ -42,6 +50,12 @@ impl Part {
             Part::Para(..) => "ParagraphFormat",
             Part::Bullet(..) => "BulletFormat",
             Part::Link(..) => "ActionSetting",
+            Part::Adjust(_) => "Adjustments",
+            Part::Picture => "PictureFormat",
+            Part::Glow => "GlowFormat",
+            Part::GlowColor => "ColorFormat",
+            Part::Soft => "SoftEdgeFormat",
+            Part::Mirror => "ReflectionFormat",
         }
     }
 }
@@ -126,6 +140,34 @@ fn sub(b: &TextBody, from: usize, to: usize, unit: Unit, a: &Args) -> Run<Got> {
     }
 }
 
+/// The adjust values of a shape in order: their names, their values and what 1 is worth.
+fn adjusts(el: &El) -> Vec<(String, f64, f64)> {
+    let list = slidecore::geom::adjust_defaults(el.shape.as_deref().unwrap_or("rect"));
+    list.into_iter()
+        .map(|(k, usual)| {
+            let v = el.adj.as_ref().and_then(|a| a.get(&k)).copied().unwrap_or(usual);
+            // Angles are kept in 60000ths of a degree, lengths as parts of 100000.
+            let angle = matches!(el.shape.as_deref(), Some("arc" | "pie" | "chord" | "blockArc")) && !(el.shape.as_deref() == Some("blockArc") && k == "adj3");
+            (k, v, if angle { 60000.0 } else { 100000.0 })
+        })
+        .collect()
+}
+
+/// Cuts a picture's edge to `cut` points of its whole size; the rest stays where it is.
+fn crop(el: &mut El, side: &str, cut: f64) {
+    let mut c = el.crop.clone().unwrap_or_default();
+    let (w, h) = (el.w / (1.0 - c.l - c.r).max(0.01), el.h / (1.0 - c.t - c.b).max(0.01));
+    let (x, y) = (el.x - c.l * w, el.y - c.t * h);
+    match side {
+        "cropleft" => c.l = (cut / w).min(0.99 - c.r),
+        "cropright" => c.r = (cut / w).min(0.99 - c.l),
+        "croptop" => c.t = (cut / h).min(0.99 - c.b),
+        _ => c.b = (cut / h).min(0.99 - c.t),
+    }
+    (el.x, el.y, el.w, el.h) = (x + c.l * w, y + c.t * h, w * (1.0 - c.l - c.r), h * (1.0 - c.t - c.b));
+    el.crop = Some(c);
+}
+
 /// Reads a member or calls a method of the part. What changes the element is done on `el`.
 pub fn call(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
     let v = |x: Value| Ok(Got::Value(x));
@@ -144,6 +186,15 @@ pub fn call(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
             "verticalflip" => Ok(tri(el.flip_v)),
             "lockaspectratio" => Ok(tri(false)),
             "connector" => Ok(tri(el.kind == "line")),
+            "visible" => Ok(tri(!el.invisible)),
+            "adjustments" => match a.int(0, "index")? {
+                Some(i) => call(el, &Part::Adjust(i.max(1) as usize), "", &Args::default()),
+                None => p(Part::Adjust(0)),
+            },
+            "pictureformat" if el.kind == "image" => p(Part::Picture),
+            "glow" => p(Part::Glow),
+            "softedge" => p(Part::Soft),
+            "reflection" => p(Part::Mirror),
             "fill" => p(Part::Fill),
             "line" => p(Part::Line),
             "shadow" => p(Part::Shadow),
@@ -205,6 +256,69 @@ pub fn call(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
             }
             _ => Ok(Got::Other),
         },
+        Part::Adjust(i) => {
+            let list = adjusts(el);
+            match name {
+                "count" => v(Value::Long(list.len() as i32)),
+                "item" | "" => {
+                    let i = if *i > 0 { *i } else { a.need(0, "index")?.to_i32()?.max(1) as usize };
+                    let (_, x, one) = list.get(i - 1).ok_or_else(|| RtError::new(9))?;
+                    v(Value::Single((x / one) as f32))
+                }
+                _ => Err(RtError::no_member("Adjustments", name)),
+            }
+        }
+        Part::Picture => {
+            let c = el.crop.clone().unwrap_or_default();
+            let (w, h) = (el.w / (1.0 - c.l - c.r).max(0.01), el.h / (1.0 - c.t - c.b).max(0.01));
+            match name {
+                "cropleft" => v(Value::Single((c.l * w) as f32)),
+                "cropright" => v(Value::Single((c.r * w) as f32)),
+                "croptop" => v(Value::Single((c.t * h) as f32)),
+                "cropbottom" => v(Value::Single((c.b * h) as f32)),
+                "brightness" => v(Value::Single((el.bright / 2.0 + 0.5) as f32)),
+                "contrast" => v(Value::Single((el.contrast / 2.0 + 0.5) as f32)),
+                "incrementbrightness" | "incrementcontrast" => {
+                    let d = a.need(0, "increment")?.to_f64()? * 2.0;
+                    let x = if name.ends_with("brightness") { &mut el.bright } else { &mut el.contrast };
+                    *x = (*x + d).clamp(-1.0, 1.0);
+                    v(Value::Empty)
+                }
+                "colortype" => v(Value::Long(match el.effects.as_ref().map(|e| e.recolor.as_str()) {
+                    Some("gray") => 2,
+                    Some(r) if r.starts_with("bw") => 3,
+                    _ => 1,
+                })),
+                "transparentbackground" => Ok(tri(false)),
+                _ => Err(RtError::no_member("PictureFormat", name)),
+            }
+        }
+        Part::Glow => {
+            let g = el.effects.as_ref().and_then(|e| e.glow.clone());
+            match name {
+                "color" => p(Part::GlowColor),
+                "radius" => v(Value::Single(g.map_or(0.0, |g| g.radius) as f32)),
+                "transparency" => v(Value::Single(g.map_or(0.0, |g| 1.0 - g.alpha) as f32)),
+                _ => Err(RtError::no_member("GlowFormat", name)),
+            }
+        }
+        Part::GlowColor => color_get(&el.effects.as_ref().and_then(|e| e.glow.as_ref()).map_or("#000000".into(), |g| g.color.clone()), None, name),
+        Part::Soft => match name {
+            "radius" => v(Value::Single(el.effects.as_ref().map_or(0.0, |e| e.soft) as f32)),
+            "type" => v(Value::Long(i32::from(el.effects.as_ref().is_some_and(|e| e.soft > 0.0)))),
+            _ => Err(RtError::no_member("SoftEdgeFormat", name)),
+        },
+        Part::Mirror => {
+            let m = el.effects.as_ref().and_then(|e| e.reflection.clone());
+            match name {
+                "type" => v(Value::Long(i32::from(m.is_some()))),
+                "size" => v(Value::Single(m.map_or(0.0, |m| m.size * 100.0) as f32)),
+                "transparency" => v(Value::Single(m.map_or(0.0, |m| 1.0 - m.alpha) as f32)),
+                "offset" => v(Value::Single(m.map_or(0.0, |m| m.gap) as f32)),
+                "blur" => v(Value::Single(m.map_or(0.0, |m| m.blur) as f32)),
+                _ => Err(RtError::no_member("ReflectionFormat", name)),
+            }
+        }
         Part::Fill => match name {
             "forecolor" | "backcolor" => p(Part::Color(false)),
             "visible" => Ok(tri(el.fill.as_ref().is_some_and(|f| !f.is_none()))),
@@ -552,6 +666,7 @@ pub fn put(el: &mut El, part: &Part, name: &str, v: &Value, theme: &Theme) -> Ru
             "rotation" => el.rot = num()?.rem_euclid(360.0),
             "name" => el.name = v.to_text()?.to_string(),
             "alternativetext" => el.alt = v.to_text()?.to_string(),
+            "visible" => el.invisible = !on(v)?,
             "title" | "lockaspectratio" => {}
             "autoshapetype" => {
                 el.shape = Some(shape_name(v.to_i32()? as i64)?.into());
@@ -559,6 +674,67 @@ pub fn put(el: &mut El, part: &Part, name: &str, v: &Value, theme: &Theme) -> Ru
             }
             _ => return Ok(false),
         },
+        Part::Adjust(i) => {
+            let (k, _, one) = adjusts(el).get(i.max(&1) - 1).cloned().ok_or_else(|| RtError::new(9))?;
+            el.adj.get_or_insert_default().insert(k, (num()? * one).round());
+        }
+        Part::Picture => match name {
+            "cropleft" | "cropright" | "croptop" | "cropbottom" => crop(el, name, num()?),
+            "brightness" => el.bright = (num()? * 2.0 - 1.0).clamp(-1.0, 1.0),
+            "contrast" => el.contrast = (num()? * 2.0 - 1.0).clamp(-1.0, 1.0),
+            "colortype" => {
+                el.effects.get_or_insert_default().recolor = match v.to_i32()? {
+                    2 => "gray",
+                    3 => "bw:0.5",
+                    _ => "",
+                }
+                .into()
+            }
+            "transparentbackground" | "transparencycolor" => {}
+            _ => return Err(RtError::no_member("PictureFormat", name)),
+        },
+        Part::Glow => {
+            let e = el.effects.get_or_insert_default();
+            if name == "radius" && num()? <= 0.0 {
+                e.glow = None;
+                return Ok(true);
+            }
+            let g = e.glow.get_or_insert_default();
+            match name {
+                "radius" => g.radius = num()?,
+                "transparency" => g.alpha = 1.0 - num()?.clamp(0.0, 1.0),
+                _ => return Err(RtError::no_member("GlowFormat", name)),
+            }
+        }
+        Part::GlowColor => {
+            if let Some((hex, _)) = color_put(name, v, theme)? {
+                el.effects.get_or_insert_default().glow.get_or_insert_default().color = hex;
+            }
+        }
+        Part::Soft => {
+            el.effects.get_or_insert_default().soft = match name {
+                "radius" => num()?.max(0.0),
+                // The presets.
+                "type" => [0.0, 1.0, 2.5, 5.0, 10.0, 25.0, 50.0][v.to_whole(0, 6)? as usize],
+                _ => return Err(RtError::no_member("SoftEdgeFormat", name)),
+            }
+        }
+        Part::Mirror => {
+            let e = el.effects.get_or_insert_default();
+            if name == "type" {
+                let n = v.to_i32()?;
+                e.reflection = (n > 0).then(|| slidecore::model::Reflection { size: [0.35, 0.55, 0.9][((n - 1) % 3).clamp(0, 2) as usize], gap: [0.0, 4.0, 8.0][((n - 1) / 3).clamp(0, 2) as usize], ..Default::default() });
+                return Ok(true);
+            }
+            let m = e.reflection.get_or_insert_default();
+            match name {
+                "size" => m.size = num()?.clamp(0.0, 100.0) / 100.0,
+                "transparency" => m.alpha = 1.0 - num()?.clamp(0.0, 1.0),
+                "offset" => m.gap = num()?,
+                "blur" => m.blur = num()?,
+                _ => return Err(RtError::no_member("ReflectionFormat", name)),
+            }
+        }
         Part::Fill => match name {
             "visible" => {
                 if !on(v)? {

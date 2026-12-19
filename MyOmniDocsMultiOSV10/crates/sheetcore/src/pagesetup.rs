@@ -1,6 +1,7 @@
 //! Page layout of a sheet: page setup, print area and titles, headers and footers, manual page breaks;
 //! cutting the sheet into pages and the printed pages as HTML.
 
+use crate::hfpics::{HeaderPic, Look, Pieces};
 use crate::addr::{col_name, Rect};
 use crate::model::Sheet;
 use crate::util::html_escape;
@@ -442,40 +443,26 @@ pub struct HfContext<'a> {
     pub time: &'a str,
 }
 
-/// The three sections (left, centre, right) of a header or footer text, as HTML.
-pub fn hf_sections(text: &str, cx: &HfContext) -> [String; 3] {
-    let mut out: [String; 3] = Default::default();
+/// The three sections (left, centre, right) of a header or footer text, as HTML. `pics`: the picture of each section.
+pub fn hf_sections(text: &str, cx: &HfContext, pics: [Option<&HeaderPic>; 3]) -> [String; 3] {
+    let mut out: [Pieces; 3] = Default::default();
     let mut sec = 1usize;
-    let mut open: Vec<&'static str> = Vec::new();
-    let close_all = |s: &mut String, open: &mut Vec<&'static str>| {
-        while let Some(t) = open.pop() {
-            s.push_str(&format!("</{t}>"));
-        }
-    };
+    let mut look = Look::default();
     let chars: Vec<char> = text.chars().collect();
     let mut i = 0;
     while i < chars.len() {
         let ch = chars[i];
         if ch != '&' || i + 1 >= chars.len() {
-            out[sec].push_str(&html_escape(&ch.to_string()));
+            out[sec].push(&look, &html_escape(&ch.to_string()));
             i += 1;
             continue;
         }
         let code = chars[i + 1];
         i += 2;
-        let toggle = |tag: &'static str, s: &mut String, open: &mut Vec<&'static str>| {
-            if let Some(p) = open.iter().position(|t| *t == tag) {
-                open.remove(p);
-                s.push_str(&format!("</{tag}>"));
-            } else {
-                open.push(tag);
-                s.push_str(&format!("<{tag}>"));
-            }
-        };
         match code.to_ascii_uppercase() {
-            'L' | 'C' | 'R' => {
-                close_all(&mut out[sec], &mut open);
-                sec = match code.to_ascii_uppercase() {
+            c @ ('L' | 'C' | 'R') => {
+                look = Look::default();
+                sec = match c {
                     'L' => 0,
                     'C' => 1,
                     _ => 2,
@@ -489,48 +476,61 @@ pub fn hf_sections(text: &str, cx: &HfContext) -> [String; 3] {
                     let mut j = i + 1;
                     let mut v = 0i64;
                     while j < chars.len() && chars[j].is_ascii_digit() {
-                        v = v * 10 + chars[j].to_digit(10).unwrap_or(0) as i64;
+                        v = v.saturating_mul(10).saturating_add(chars[j].to_digit(10).unwrap_or(0) as i64);
                         j += 1;
                     }
                     if j > i + 1 {
-                        n += if neg { -v } else { v };
+                        n = n.saturating_add(if neg { -v } else { v });
                         i = j;
                     }
                 }
-                out[sec].push_str(&n.to_string());
+                out[sec].push(&look, &n.to_string());
             }
-            'N' => out[sec].push_str(&cx.pages.to_string()),
-            'D' => out[sec].push_str(&html_escape(cx.date)),
-            'T' => out[sec].push_str(&html_escape(cx.time)),
-            'F' => out[sec].push_str(&html_escape(cx.file)),
-            'Z' => {}
-            'A' => out[sec].push_str(&html_escape(cx.sheet)),
-            'B' => toggle("b", &mut out[sec], &mut open),
-            'I' => toggle("i", &mut out[sec], &mut open),
-            'U' | 'E' => toggle("u", &mut out[sec], &mut open),
-            'S' => toggle("s", &mut out[sec], &mut open),
-            'X' => toggle("sup", &mut out[sec], &mut open),
-            'Y' => toggle("sub", &mut out[sec], &mut open),
-            '&' => out[sec].push_str("&amp;"),
+            'N' => out[sec].push(&look, &cx.pages.to_string()),
+            'D' => out[sec].push(&look, &html_escape(cx.date)),
+            'T' => out[sec].push(&look, &html_escape(cx.time)),
+            'F' => out[sec].push(&look, &html_escape(cx.file)),
+            'A' => out[sec].push(&look, &html_escape(cx.sheet)),
+            '&' => out[sec].push(&look, "&amp;"),
+            'G' => {
+                if let Some(p) = pics[sec] {
+                    out[sec].push(&look, &format!("<img alt=\"\" src=\"{}\" style=\"width:{}pt;height:{}pt\"/>", html_escape(&p.src), p.w, p.h));
+                }
+            }
+            'B' => look.bold = !look.bold,
+            'I' => look.italic = !look.italic,
+            'U' | 'E' => {
+                look.underline = !look.underline;
+                look.double = code.eq_ignore_ascii_case(&'E');
+            }
+            'S' => look.strike = !look.strike,
+            'X' => look.sup = !look.sup,
+            'Y' => look.sub = !look.sub,
             '"' => {
                 // A font: &"name,style".
-                while i < chars.len() && chars[i] != '"' {
-                    i += 1;
-                }
-                i += 1;
+                let end = chars[i..].iter().position(|c| *c == '"').map_or(chars.len(), |k| i + k);
+                look.set_font(&chars[i..end].iter().collect::<String>());
+                i = end + 1;
             }
             d if d.is_ascii_digit() => {
+                let mut v = d.to_digit(10).unwrap_or(0);
                 while i < chars.len() && chars[i].is_ascii_digit() {
+                    v = (v * 10 + chars[i].to_digit(10).unwrap_or(0)).min(409);
                     i += 1;
                 }
+                look.size = v;
             }
-            'K' => i = (i + 6).min(chars.len()),
-            'G' | 'H' | 'O' => {}
+            'K' => {
+                // Six hex digits; a theme colour (01+000) stays black.
+                let end = (i + 6).min(chars.len());
+                let c: String = chars[i..end].iter().collect();
+                look.color = if c.len() == 6 && c.chars().all(|x| x.is_ascii_hexdigit()) { c } else { String::new() };
+                i = end;
+            }
             _ => {}
         }
     }
-    close_all(&mut out[sec], &mut open);
-    out
+    out.map(|p| p.html())
 }
 
 /// The header (or footer) text that applies to page `n` (1-based) of the sheet.
@@ -613,7 +613,9 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
             body.push_str(&format!("<section class=\"{classes}\" data-sheet=\"{si}\" data-page=\"{n}\" style=\"width:{pw:.2}mm;height:{ph:.2}mm\">"));
             let hf = &ps.header_footer;
             let (hl, hr) = if hf.align_with_margins { (m.left * 25.4, m.right * 25.4) } else { (6.0, 6.0) };
-            let head = hf_sections(hf_for(hf, n, true), &cx);
+            let kind = if hf.different_first && n == 1 { "FIRST" } else if hf.different_odd_even && n % 2 == 0 { "EVEN" } else { "" };
+            let pics = |header: bool| [0, 1, 2].map(|i| sheet.misc.view.header_pics.get(&crate::hfpics::key(i, header, kind)));
+            let head = hf_sections(hf_for(hf, n, true), &cx, pics(true));
             if head.iter().any(|s| !s.is_empty()) {
                 body.push_str(&format!(
                     "<div class=\"sp-hf sp-head\" style=\"top:{:.2}mm;left:{hl:.2}mm;right:{hr:.2}mm\"><div>{}</div><div>{}</div><div>{}</div></div>",
@@ -623,7 +625,7 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
                     head[2]
                 ));
             }
-            let foot = hf_sections(hf_for(hf, n, false), &cx);
+            let foot = hf_sections(hf_for(hf, n, false), &cx, pics(false));
             if foot.iter().any(|s| !s.is_empty()) {
                 body.push_str(&format!(
                     "<div class=\"sp-hf sp-foot\" style=\"bottom:{:.2}mm;left:{hl:.2}mm;right:{hr:.2}mm\"><div>{}</div><div>{}</div><div>{}</div></div>",
@@ -1100,12 +1102,12 @@ mod tests {
     #[test]
     fn header_codes() {
         let cx = HfContext { page: 3, pages: 9, sheet: "Data", file: "book.xlsx", date: "2026-12-18", time: "10:00" };
-        let s = hf_sections("&LLeft &A&C&BPage &P of &N&B&R&F &D &&", &cx);
+        let s = hf_sections("&LLeft &A&C&BPage &P of &N&B&R&F &D &&", &cx, [None; 3]);
         assert_eq!(s[0], "Left Data");
         assert_eq!(s[1], "<b>Page 3 of 9</b>");
         assert_eq!(s[2], "book.xlsx 2026-12-18 &amp;");
-        let s = hf_sections("&\"Sans,Bold\"&14Title &P+1", &cx);
-        assert_eq!(s[1], "Title 4");
+        let s = hf_sections("&\"Sans,Bold\"&14Title &P+1", &cx, [None; 3]);
+        assert_eq!(s[1], "<span style=\"font-family:'Sans';font-size:14pt;\"><b>Title 4</b></span>");
     }
 
     #[test]

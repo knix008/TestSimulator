@@ -61,6 +61,9 @@ The `Book` also carries `"protection": null | { "password"?, "structure" }` (wor
 
 `Style` (every field optional):
 `{ "font", "size", "bold", "italic", "underline", "strike", "color", "fill", "hAlign": "left|center|right|justify|fill|centerAcross", "vAlign": "top|middle|bottom", "wrap", "indent", "rotate", "numFmt", "border": { "top|right|bottom|left|diagDown|diagUp": { "style": "thin|medium|thick|dashed|dotted|double|hair", "color" } }, "locked", "hidden" }`
+and also `"underlineKind": "double|singleAccounting|doubleAccounting"`, `"vert": "superscript|subscript"`, `"shrink"`, `"readOrder": "ltr|rtl"`,
+`"pattern": { "kind", "color" }` (the fill is its background), `"gradient"`, `rotate: 255` for stacked letters, `hAlign: distributed`, `vAlign: justify|distributed`
+and the border styles `mediumDashed`, `dashDot`, `mediumDashDot`, `dashDotDot`, `mediumDashDotDot`, `slantDashDot`.
 Colours are `#rrggbb`. Sizes are points. `numFmt` is a number format code in the OOXML syntax (`General`, `0.00`, `#,##0`, `0%`, `yyyy-mm-dd`, `[$₩-412]#,##0`, `#,##0;[Red]-#,##0`, `@`, `yyyy"년" m"월" d"일"`, …).
 
 `Rule` (conditional format): `{ "range": Range, "type": "cellIs|expression|colorScale|dataBar|iconSet|top|bottom|aboveAverage|belowAverage|duplicate|unique|textContains|blank|notBlank", "op": "between|notBetween|equal|notEqual|greater|less|greaterOrEqual|lessOrEqual", "values": ["10","=A1"], "style": Style, "colors": ["#f8696b","#ffeb84","#63be7b"], "rank": 10, "percent": false }`
@@ -71,24 +74,33 @@ range's top-left cell (relative refs move per cell, like `=$B4="x"`). Rules are 
 
 `Validation`: `{ "range": Range, "type": "list|whole|decimal|date|time|textLength|custom", "op": …, "values": [...], "list": ["a","b"] , "allowBlank": true, "prompt": "", "error": "" }`. A `list` validation makes the page show a drop-down. `sheet.apply` refuses an input that breaks a rule with an `Err("invalid: <error text>")`.
 
+More of a rule: `"also"` (further ranges), `"stopIfTrue"`, `"iconSet"` (its name), `"points"` (thresholds of a colour scale, data bar or icon set: min, max, number,
+percent, percentile or formula), `"own"` (an icon chosen for each step), `"stdDev"` for the average rules, periods (`yesterday`, `lastWeek` …) and the rules for
+errors and for text that begins with, ends with or lacks something. A cell whose rule shows only the bar or icon carries `cfHide`.
+
+More of a validation: `"errorStyle": "stop|warning|information"`, `"errorTitle"`, `"promptTitle"`, `"noDropdown"`, `"noError"`, `"noPrompt"`. With a warning or
+information style the error starts with `warning:` or `information:`; `sheet.apply` with `"sure": true` puts the value in all the same.
+
 Rules, validations, charts and images keep any extra fields the page adds.
 
 `Chart`: `{ "id", "type": "column|columnStacked|bar|barStacked|line|lineMarkers|area|areaStacked|pie|doughnut|scatter|radar", "title", "data": "A1:C6", "seriesInRows": false, "headers": true, "x", "y", "w", "h", "legend": "right|bottom|top|left|none", "colors": [..]? }` plus, computed: `"categories": ["Jan",…], "series": [{ "name", "values": [1,2,…] }]`. The page draws the chart from these. Series set one by one (macros do that) are in `"seriesRefs": [{ "name"?, "nameRef"?, "cats"?, "values" }]` with ranges as text; they take the place of `data`.
+A range may name another sheet (`Sheet2!B2:B9`) and values or categories may be written out (`{1,2,3}`, `{"a","b"}`).
 
 ## Methods
 
 | method | args | reply |
 |---|---|---|
 | `sheet.new` | `{ lang, now?, tz? }` | `Book` (one empty sheet named "Sheet1" / "시트1") |
-| `sheet.open` | `{ name, data, lang?, now?, tz? }` | `Book` (xlsx, xlsm, xltx, xls, ods, csv, tsv, txt, html, json; the content is sniffed, the name's extension is the fallback) |
+| `sheet.open` | `{ name, data, lang?, now?, tz? }` | `Book` (xlsx, xlsm, xlsb, xltx, xls, ods, fods, xml, csv, tsv, txt, prn, dif, slk, dbf, html, json; the content is sniffed, the name's extension is the fallback) |
 | `sheet.templates` | `{ lang }` | `[{ id, name, description, category, categoryName }]` (Korean text when `lang` starts with `ko`) |
 | `sheet.template` | `{ id, lang, now?, tz? }` | `Book` — a new workbook built from the template, no undo history |
 | `sheet.close` | `{ id }` | `null` |
 | `sheet.snapshot` | `{ id }` | `Book` |
-| `sheet.apply` | `{ id, label, ops: [Op], now?, tz? }` | `Delta` — all ops are one undo step labelled `label`; if any op fails nothing changes and the call returns the error |
+| `sheet.apply` | `{ id, label, ops: [Op], now?, tz? }` | `Delta` — all ops are one undo step labelled `label` (`author?` is written to the recorded changes, `sure?` see validation); if any op fails nothing changes and the call returns the error |
 | `sheet.undo` / `sheet.redo` | `{ id }` | `Delta` |
-| `sheet.save` | `{ id, format, sheet?, chartPictures? }` | base64 (xlsx, xls, ods, csv, tsv, html, json); csv/tsv write one sheet: `sheet`, default the active one. csv is UTF-8 with a BOM |
+| `sheet.save` | `{ id, format, sheet?, chartPictures? }` | base64 (xlsx, xlsm, xlsb, xltx, xls, ods, fods, xml (the 2003 XML form), csv, tsv, prn, dif, slk, dbf, html, json); csv, tsv, prn, dif, slk and dbf write one sheet: `sheet`, default the active one. csv is UTF-8 with a BOM |
 | `sheet.stats` | `{ id, sheet, ranges: [Range] }` | `{ sum, average, count, numbers, min, max }` (status bar) |
+| `sheet.chartRefs` | `{ id, sheet, chart: id }` | the series of a chart one by one, in the form of `seriesRefs` (for the "Select data" window) |
 | `sheet.evaluate` | `{ id, sheet, formula }` | `{ v, d }` |
 | `sheet.find` | `{ id, query, sheet?: n (omit = all), matchCase, wholeCell, formulas, regex }` | `[{ sheet, r, c }]` (row order within each sheet); without `formulas` the display text is searched |
 | `sheet.replace` | `{ id, query, replacement, …same flags, cells?: [{sheet,r,c}], label? }` | `Delta` (+ `count` = replacements made); one undo step. Formula cells change only with `formulas: true` |
@@ -97,6 +109,11 @@ Rules, validations, charts and images keep any extra fields the page adds.
 | `sheet.text` | `{ id, sheet, range }` | TSV text of the range's display values (copy to the OS clipboard) |
 | `sheet.parseClipboard` | `{ text }` | `[[string]]` (TSV/CSV/HTML table → rows) |
 | `sheet.goalSeek` | `{ id, sheet, set: "B5", to: number, change: "B1" }` | `{ ok, value, result, iterations }` — the input for `change` that makes `set` reach `to` (nothing changes; the page applies `value` with `set`) |
+| `sheet.calculate` | `{ id, again? }` | `Delta` — calculates everything; with `again` outside data is asked for anew |
+| `sheet.links` / `sheet.linkUpdate` | `{ id }` / `{ id, book, target?, name, data }` | the linked workbooks `[{ book, target, uses, read }]` / `Delta` after reading one anew |
+| `sheet.statistics` | `{ id }` | counts of sheets, cells, formulas, tables, charts … |
+| `sheet.columnLooks` | `{ id, sheet, range, col }` | the fills, text colours and icons in a filter's column |
+| `sheet.listItems` / `sheet.invalid` | `{ id, sheet, r, c }` / `{ id, sheet }` | what the list of a cell offers / the cells that break their validation |
 | `sheet.pivotFields` | `{ id, sheet, source? , pivot?: id or Pivot }` | `{ fields, items: [[text]], labels: [[text]], kinds: [text\|number\|date], by: [unit or null], limits: [{ start, end, step } or null], calc }` — the source's fields and the grouped ones, their items as filters keep them and as they are shown |
 | `sheet.pivotCell` | `{ id, sheet, r, c }` | what a cell of a pivot table is: `{ id, kind: item\|total\|value\|field\|caption\|page\|none, field, axis, by, base, outer, item, calc, collapsed, value, path }` (null outside) |
 | `sheet.pivotFolds` | `{ id, sheet }` | `{ folds: [{ id, r, c, field, item, collapsed }], menus: [{ id, r, c, fields, on }] }` — the buttons the page draws on the cells |
@@ -161,12 +178,34 @@ scenario     { sheet, index | null, scenario: Scenario | null }   showScenario {
 dataTable    { sheet, range, rowInput?: "E1"|{r,c}, colInput?, remove? }
 protectSheet { sheet, password?, allow: {…} }   unprotectSheet { sheet, password? }
 protectBook  { password?, structure }           unprotectBook { password? }
+calc         { calc: { mode: auto|autoNoTable|manual, iterate?, maxIter?, maxChange?, asShown?, … } }   calculation settings of the workbook; the given ones change
+rich         { sheet, r, c, runs: [{ at, ...Style }] }   parts of a text with a look of their own
+values       { sheet, ranges }       formulas become the values they show
+links        { book, target? }       a linked workbook: another file, or (without target) its formulas become values
+changes      { on?, accept?: [id] | "all", reject?: [id] | "all", clear? }   recorded changes
+view         { sheet, headings?, zeros?, rtl?, background?, headerPics?: { LH|CH|RH|LF|CF|RF[FIRST|EVEN]: { src, w, h } } }  (an undo step only for background and headerPics; hfpics.rs)     refStyle { r1c1 }
+sheetSize    { sheet, colWidth?, rowHeight? }   the defaults
+namedView    { name, do: save|show|delete, rows?, page? }
+openRange    { sheet, index?, range: { name, ranges, password? } | null }   a range that stays open on the protected sheet   unlockRange { sheet, index, password }
+autoOutline  { sheet }   groups from the formulas that sum up the rows or columns beside them
 ```
+
+`copy` has more (`paste.rs`): `from` may be several ranges, `what` is also `formulasFormats`, `valuesFormats`, `valuesStyles`, `comments`, `validation` or `allWidths`, and there
+are `visible` (leaves hidden rows out), `math: add|subtract|multiply|divide` and `link` (formulas that point at the source).
+`sort` keys: `{ col | row, asc, custom?, on?: fill|font|icon, look? }` (`row` sorts from left to right).
+Filter criteria (`filters.rs`): `{ values, dates?: [{ y, m?, d? }] }`, `{ top: n, bottom?, percent? }`, `{ average: above|below }`, `{ period }`, `{ fill | font | icon }` and the conditions above.
+`sheet.find` also takes `notes`, `wild` (`*`, `?`, `~`) and `like: { sheet, r, c }` (only cells formatted like that one).
+`border` presets also: `insideH`, `insideV`, `diagDown`, `diagUp`.
+
+Recorded changes (`changes.rs`, `book.misc.changes`): `{ on, next, list: [{ id, kind, sheet, r, c, n, old, new, author, time, state }] }`. Formats are not recorded, and a
+deleted sheet cannot be brought back by rejecting. In .ods they are `table:tracked-changes`; in .xlsx and .xls our own part.
 
 Outline: `rowLevels`/`colLevels` map line → level (1‥8), `collapsedRows`/`collapsedCols` hold the summary line of each collapsed group (after the group when
 `summaryBelow`/`summaryRight`, before it otherwise); the hidden detail lines are in `hiddenRows`/`hiddenCols`.
 
-`SparkGroup`: `{ "type": "line|column|winLoss", "color", "negColor"?, "markers"?, "high"?, "low"?, "first"?, "last"?, "negative"?, "items": [{ "r", "c", "data": "A2:F2" }] }`.
+`SparkGroup`: `{ "type": "line|column|winLoss", "color", "negColor"?, "markers"?, "high"?, "low"?, "first"?, "last"?, "negative"?, "items": [{ "r", "c", "data": "A2:F2" }] }`,
+and `weight`, `axis`, `axisColor`, `rtl`, `empty: gap|zero|span`, `hiddenData`, `minType`/`maxType: individual|group|custom` with `min`/`max`, `dateAxis` (a range; the
+values are then `{ v, x }`), `firstColor`, `lastColor`, `highColor`, `lowColor`. Data in hidden rows and columns is left out unless `hiddenData` is set.
 The sheet carries the computed `sparkValues` (one array per group, one per item); the delta sends `sparkValues: [{ sheet, values }]` when they change.
 
 `Shape` (`sheet.shapes`): an element of a slide (`El` in crates/slidecore/API.md, in points from the sheet's top-left corner) with, on a sheet,
@@ -175,7 +214,7 @@ lies over what, with the pictures), `"noPrint"?`, `"unlocked"?` (may be changed 
 texts of every sheet (for the spelling check). A cell with a picture has `k: "img"` and `img: { src, alt, sizing, h, w, cell: true }`.
 
 `Pivot` (`pivot.rs`, `pivot/*.rs`): `{ id, name, source: "Sheet1!A1:D20", r, c, rows: [field], cols: [field], values: [PivotValue], filters: [{ field, items: [text] | null,
-days?: [first, last] }], rowTotals, colTotals, subtotals, form?: "compact"|"outline" (none: tabular), repeatLabels?, subtotalsTop?, blankRows?, valuesOnRows?, valuesAt?,
+days?: [first, last], period? ("thisMonth" …) }], rowTotals, colTotals, subtotals, form?: "compact"|"outline" (none: tabular), repeatLabels?, subtotalsTop?, blankRows?, valuesOnRows?, valuesAt?,
 emptyText?, errorText?, style?: { name, rowHeaders, colHeaders, rowStripes, colStripes }, fields?: [PivotField], groups?: [PivotGroup], calc?: [{ name, formula, field? }],
 slicerFields?: [field], range (computed) }`. Fields are named by the source's header row. A filter on a field that is on neither axis stands above the table, except
 for `slicerFields`, which only a slicer or timeline filters. The cells are ordinary values; `refreshPivot` works them out again. A pivot table refuses to overwrite
@@ -183,7 +222,7 @@ other cells, its own source or another pivot table. Charts on it (`Chart.pivot`)
 
 - `PivotValue`: `{ field, func: sum|count|average|min|max|product|countNums|stdDev|stdDevp|var|varp, name, showAs?, baseField?, baseItem?, numFmt? }`; `showAs`: grand, row,
   col, parentRow, parentCol, parent, pctOf, diff, pctDiff, running, pctRunning, rankAsc, rankDesc, index; `baseItem` may be `@previous` or `@next`.
-- `PivotField`: `{ field, caption?, sort?: asc|desc|manual, sortBy? (a value's place; sorted by its grand totals), order?, label?: { op, a, b? }, value?: { op, a, b?, by? },
+- `PivotField`: `{ field, caption?, sort?: asc|desc|manual, sortBy? (a value's place; sorted by its grand totals), sortAt?: [{ field, item }] (the column or row whose value sorts instead), order?, label?: { op, a, b? }, value?: { op, a, b?, by? },
   top?: { n, kind: items|percent|sum, bottom?, by? }, subtotals?: [] | ["auto"] | [func], collapsed?: [item] }`.
 - `PivotGroup`: `{ name, field, by: number|seconds|minutes|hours|days|months|quarters|years|items, start?, end?, step?, groups?: [{ name, items }] }`. A group with the
   name of its field takes the field's place; others are fields of their own. Items of date groups are kept in English ("Jan", "Qtr1", "1-Jan") and shown in the
@@ -241,12 +280,17 @@ At least these functions (more is better):
   from the autocorrelation of the detrended series (1 = none found); alpha, beta and gamma minimise the squared one-step errors. The
   confidence interval is z × RMSE × sqrt(1 + Σ c_j²), c_j = alpha(1 + j·beta) + gamma·[j a whole number of seasons].
 - Grouping (`eval/group.rs`): GROUPBY, PIVOTBY (headers 0–3 or detected, totals and subtotals ±1/±2, sort by result column, filter array,
-  PIVOTBY's `relative_to`: 0 column totals, 1 row totals, 2 grand total; 3 and 4, the parent totals, are read as 0 and 1), PERCENTOF, TRIMRANGE
-  (also written `A1:.B9`, `A1.:B9`, `A1.:.B9`). GROUPBY accepts `field_relationship` but ignores it, and one function per call is supported. The function argument is a LAMBDA or a function name alone (`SUM`, `PERCENTOF`), which
+  PIVOTBY's `relative_to`: 0 column totals, 1 row totals, 2 grand total, 3 and 4 the parent groups), PERCENTOF, TRIMRANGE
+  (also written `A1:.B9`, `A1.:B9`, `A1.:.B9`). Nested groups have subtotals at every level, `field_relationship` is followed, and several functions come as `HSTACK` or `VSTACK`. The function argument is a LAMBDA or a function name alone (`SUM`, `PERCENTOF`), which
   evaluates to a lambda calling that function; files store such names as `_xleta.NAME`.
 - Text (`eval/more.rs`): REGEXTEST, REGEXEXTRACT (modes 0 first, 1 all, 2 groups), REGEXREPLACE (occurrence 0 all, n, −n from the end),
   ASC, DBCS (including katakana and voiced marks), BAHTTEXT, ENCODEURL, FILTERXML (paths `/a/b`, `//b`, `*`, `..`, `@attr`, `text()`,
-  `[n]`, `[last()]`, `[@a='v']`, `[child='v']`), WEBSERVICE — always `#VALUE!`: formulas never reach the network.
+  `[n]`, `[last()]`, `[@a='v']`, `[child='v']`), WEBSERVICE.
+- Data from outside (`eval/extra.rs`): WEBSERVICE, IMPORTTEXT and IMPORTCSV never reach the network or a disk themselves. `sheet.outside { id }` gives what
+  formulas ask for, `[[kind, key]]` (`web`, `file`); the page asks the user, fetches, and answers with `sheet.outsideData { id, answers: [{ kind, key, text | error }] }`.
+  Until then a cell keeps the value of the file. Cube functions, RTD, DDE, STOCKHISTORY and TRANSLATE have nobody to ask and keep the file's value.
+- References: sheets in a row (`Jan:Dec!A1`), unions, intersections, `@`, R1C1 (the page's style; `formula/r1c1.rs`), and cells of other workbooks (`[Book.xlsx]Sheet1!A1`,
+  `links.rs`), whose last values are kept in the file. The other functions of both standards are in `eval/extra.rs` (East Asian and Thai texts, GETPIVOTDATA, OpenFormula's own).
 - IMAGE(source, [alt_text], [sizing], [height], [width]): `source` is an `http(s):` or `data:image/` address. The cell's value is a picture:
   its `Cell` JSON has `"k": "img"`, `"v"`/`"d"` the alternative text and `"img": { "src", "alt", "sizing", "h", "w" }`; the grid draws the
   picture (sizing 0 fit, 1 fill, 2 original size, 3 the given size) and shows the text until it loads. Saved files carry the alternative
@@ -256,6 +300,9 @@ At least these functions (more is better):
 
 ## Files
 
+- **xlsb** (`io/xlsb`): the parts with records become the XML of an .xlsx package and go through the .xlsx reader, and the other way round when saving, so both formats have the same
+  features. Pivot tables, slicers, time lines, connections, sparklines, pictures in cells and the newer ends of data bars have no record here: the .xlsx package goes along as
+  `myomnidocs/more-<checksum>.xlsx` and counts as long as the other parts are unchanged. Pivot tables of other programs open as plain cells.
 - **xlsx** (also xlsm/xltx read): values, formulas (kept as text and recalculated), shared strings, styles (fonts, fills, borders, alignment, number formats), merges,
   column widths/row heights, hidden rows/cols, freeze panes, sheet tab colours, defined names, conditional formats, data validation, comments, hyperlinks,
   auto-filter, images and charts (bar/column/line/area/pie/doughnut/scatter/radar, read and write as real DrawingML charts).
@@ -265,8 +312,8 @@ At least these functions (more is better):
 - **ods**: values, formulas (OpenFormula ↔ A1 syntax), styles, merges, widths, outline groups, sheet and workbook protection with the allowed
   actions (`table-protection`), pivot tables as data pilot tables (`io/ods_pivot.rs`: fields, functions, shown and folded items, sort, top items,
   groups, subtotals, outline forms, values shown as a share, difference, running total or index; what the format has no place for — calculated fields and items,
-  label and value filters, styles, timelines … — in `omni:pivot`, used while the native part is unchanged) and scenarios as hidden scenario tables (`table:scenario`) after their sheet (`io/ods_features.rs`). Sparklines and data
-  tables have no OpenDocument form: they are saved as their cell values only.
+  label and value filters, styles, timelines … — in `omni:pivot`, used while the native part is unchanged) and scenarios as hidden scenario tables (`table:scenario`) after their sheet (`io/ods_features.rs`). Sparklines are written as
+  `calcext:sparkline-groups` (`io/ods_spark.rs`). Data tables have no OpenDocument form: other programs see their cell values, this one our own data.
 - **xls** (BIFF8): read and written on every platform by `io::xls_read` and `io::xls_write` (a compound file with the workbook stream; files in
   older BIFF versions are read by the fallback readers: `calamine` on the desktop, `xls_lite` in WebAssembly). Both ways: values, formulas (decoded
   from and encoded to their tokens, with shared and array formulas on reading; a formula the format cannot hold is written as its value), styles
@@ -286,6 +333,10 @@ At least these functions (more is better):
   workbook and cache streams is the one it was saved with. Left as cells on reading: pivot tables whose
   source is not a range of the workbook; left out:
   charts whose series name no cells of the workbook.
+- **fods**: the same as one XML file (`io/ods_flat.rs`). **xml**: the XML spreadsheet form of 2003 (`io/xml_sheet.rs`); any other XML is read as records.
+- **prn, dif, slk, dbf** (`io/plain.rs`): one sheet; values and, in slk, formulas. dbf is read and written with its field types.
+- Password-protected files: `pkg.lock` / `pkg.unlock` (`omnicore/src/lock.rs`, `lock_parts.rs`). Read: xlsx family (agile and standard), xls (RC4 and CryptoAPI), ods (AES-256,
+  PBKDF2). Written: xlsx family and ods. Not read: XOR-obfuscated xls, Blowfish ods, ods with Argon2.
 - **csv/tsv**: UTF-8 (with or without BOM), UTF-16 and EUC-KR/CP949 detected; quoted fields; separator sniffing for `.txt`.
 - **html**: one `<table>` per sheet, styled.
 - **json**: the engine's own lossless form (the `Book` model plus `"format": "sheetcore", "version": 1`) — for tests and the session store.

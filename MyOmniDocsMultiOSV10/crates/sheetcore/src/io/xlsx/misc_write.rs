@@ -246,13 +246,16 @@ pub(super) fn control_shapes(sheet: &Sheet, n: usize, first: usize) -> String {
         let pt = |v: f64| num((v * 0.75 * 100.0).round() / 100.0);
         let _ = write!(
             x,
-            "<v:shape id=\"_x0000_s{}\" type=\"#_x0000_t201\" style=\"position:absolute;margin-left:{}pt;margin-top:{}pt;width:{}pt;height:{}pt;z-index:{}\" filled=\"f\" stroked=\"f\" o:insetmode=\"auto\"",
+            "<v:shape id=\"{}_x0000_s{}\" type=\"#_x0000_t201\" style=\"position:absolute;margin-left:{}pt;margin-top:{}pt;width:{}pt;height:{}pt;z-index:{}{}\" filled=\"f\" stroked=\"f\" o:insetmode=\"auto\"",
+            // A name of its own comes first, the number then has an attribute for itself.
+            c.extra.get("name").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(|s| format!("{}\" o:spid=\"", vml_name(s))).unwrap_or_default(),
             1024 * n + first + i + 1,
             pt(c.x),
             pt(c.y),
             pt(c.w),
             pt(c.h),
-            first + i + 1
+            first + i + 1,
+            if c.extra.get("invisible").and_then(|v| v.as_bool()) == Some(true) { ";visibility:hidden" } else { "" }
         );
         if let Some(a) = &c.alt {
             let _ = write!(x, " alt=\"{}\"", xml_escape(a));
@@ -267,6 +270,11 @@ pub(super) fn control_shapes(sheet: &Sheet, n: usize, first: usize) -> String {
         x.push_str("</x:ClientData></v:shape>");
     }
     x
+}
+
+/// A name as an id of the old drawing format: what is no letter or digit is written out.
+fn vml_name(s: &str) -> String {
+    s.encode_utf16().map(|u| char::from_u32(u as u32).filter(|c| c.is_alphanumeric()).map_or_else(|| format!("_x{u:04x}_"), String::from)).collect()
 }
 
 fn object_type(kind: &str) -> &'static str {
@@ -294,7 +302,7 @@ fn client_data(x: &mut String, c: &Control, groups: &mut Vec<String>) {
         tag(x, "FmlaRange", r);
     }
     if let Some(m) = &c.macro_name {
-        tag(x, "FmlaMacro", m);
+        tag(x, "FmlaMacro", &if m.contains('!') { m.clone() } else { format!("[0]!{m}") });
     }
     let v = c.value.unwrap_or(0.0);
     match c.kind.as_str() {
@@ -368,8 +376,17 @@ pub(super) fn app_extra(wb: &Workbook) -> String {
 
 /// ` descr="…"` for an object with alt text.
 pub(super) fn descr(extra: &serde_json::Map<String, serde_json::Value>) -> String {
-    match extra.get("alt").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
+    let mut x = match extra.get("alt").and_then(|v| v.as_str()).filter(|s| !s.is_empty()) {
         Some(a) => format!(" descr=\"{}\"", xml_escape(a)),
         None => String::new(),
+    };
+    if extra.get("invisible").and_then(|v| v.as_bool()) == Some(true) {
+        x.push_str(" hidden=\"1\"");
     }
+    x
+}
+
+/// The macro of a chart's frame.
+pub(super) fn frame_macro(extra: &serde_json::Map<String, serde_json::Value>) -> String {
+    extra.get("macro").and_then(|v| v.as_str()).filter(|s| !s.is_empty()).map(|m| xml_escape(&format!("[0]!{m}"))).unwrap_or_default()
 }

@@ -462,6 +462,7 @@ fn para_pr(pr: Node, physical: Option<bool>) -> ParaShape {
         };
     }
     p.no_line_numbers = on(pr, "suppressLineNumbers");
+    p.tight = num::<u32>(pr, "condense").min(75) as u8;
     p.tab = num(pr, "tabPrIDRef");
     // (The levels from 8 on stand in a branch of their own.)
     let branch = children(pr, "switch").filter_map(|s| child(s, "case")).find_map(|c| child(c, "heading"));
@@ -483,6 +484,7 @@ fn para_pr(pr: Node, physical: Option<bool>) -> ParaShape {
         p.letters = attr(b, "breakNonLatinWord") != Some("BREAK_WORD");
         p.latin_letters = attr(b, "breakLatinWord") == Some("BREAK_WORD");
         p.page_break_before = on(b, "pageBreakBefore");
+        p.one_line = attr(b, "lineWrap") == Some("SQUEEZE");
     }
     if let Some((margin, scale)) = para_part(pr, "margin", physical) {
         // (Only those of the core's namespace count.)

@@ -473,8 +473,9 @@ fn hwp_hand_made() {
 fn hwp_protected_documents_are_refused() {
     let encrypted = import("a.hwp", &hand_made_hwp(0x1 | 0x2)).unwrap_err();
     assert!(encrypted.contains("password"), "{encrypted}");
-    let distribution = import("a.hwp", &hand_made_hwp(0x1 | 0x4)).unwrap_err();
-    assert!(distribution.contains("distribution"), "{distribution}");
+    // (One made for distribution opens: import/hwp_lock.rs. This one has no such text.)
+    let rights = import("a.hwp", &hand_made_hwp(0x1 | 0x10)).unwrap_err();
+    assert!(rights.contains("protected"), "{rights}");
 }
 
 #[test]

@@ -229,7 +229,7 @@ export function paragraphOf(root) {
     before: px(block, 'marginTop'), after: px(block, 'marginBottom'), contextual: flags.has('contextual'),
     rule, line: lineValue,
     valign: s.getPropertyValue('--ta').trim(), breaks: { 'keep-all': 'word', 'break-all': 'letter' }[s.wordBreak] ?? '',
-    widows: !flags.has('widows'), keepNext: s.breakAfter === 'avoid', keepLines: s.breakInside === 'avoid', pageBreakBefore: s.breakBefore === 'page', noLines: flags.has('nolines'), noHyphens: flags.has('nohyphens'),
+    widows: !flags.has('widows'), keepNext: s.breakAfter === 'avoid', keepLines: s.breakInside === 'avoid', pageBreakBefore: s.breakBefore === 'page', noLines: flags.has('nolines'), noHyphens: flags.has('nohyphens'), oneLine: flags.has('oneline'), tight: Number(block.dataset.tight) || 0,
     rtl: cs.direction === 'rtl',
     shading: fmt.rgbToHex(s.backgroundColor), sides: sides.map((x) => Boolean(x.style)), borderStyle: line.style, borderWidth: line.width, borderColor: line.color, padding: pad,
   };
@@ -265,9 +265,10 @@ export function setParagraph(root, change, full) {
   }
   for (const b of fmt.selectedBlocks(root)) {
     const flags = flagsOf(b);
-    for (const [key, name, on] of [['contextual', 'contextual', full.contextual], ['widows', 'widows', !full.widows], ['noLines', 'nolines', full.noLines], ['noHyphens', 'nohyphens', full.noHyphens]]) if (has(key)) { if (on) flags.add(name); else flags.delete(name); }
+    for (const [key, name, on] of [['contextual', 'contextual', full.contextual], ['widows', 'widows', !full.widows], ['noLines', 'nolines', full.noLines], ['noHyphens', 'nohyphens', full.noHyphens], ['oneLine', 'oneline', full.oneLine]]) if (has(key)) { if (on) flags.add(name); else flags.delete(name); }
     if (flags.size) b.dataset.px = [...flags].join(' '); else delete b.dataset.px;
     if (has('outline') && !/^H[1-6]$/.test(b.tagName)) { if (full.outline > 0) b.dataset.ol = String(full.outline); else delete b.dataset.ol; }
+    if (has('tight')) { const tight = Math.min(75, Math.max(0, Math.round(full.tight) || 0)); if (tight) b.dataset.tight = String(tight); else delete b.dataset.tight; }
     if (has('valign')) { if (full.valign) b.style.setProperty('--ta', full.valign); else b.style.removeProperty('--ta'); }
     if (has('breaks')) b.style.wordBreak = { word: 'keep-all', letter: 'break-all' }[full.breaks] ?? '';
     if (has('sides', 'borderStyle', 'borderWidth', 'borderColor', 'padding')) setParagraphBorder(b, full);

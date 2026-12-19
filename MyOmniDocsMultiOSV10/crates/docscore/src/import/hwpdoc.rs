@@ -130,6 +130,9 @@ pub struct ParaShape {
     pub latin_letters: bool,
     pub valign: u8,
     pub no_line_numbers: bool,
+    /// Percent of a space that may go; all on one line.
+    pub tight: u8,
+    pub one_line: bool,
     /// Its tab definition (from 0).
     pub tab: usize,
 }
@@ -156,6 +159,8 @@ impl Default for ParaShape {
             widows: false,
             letters: true,
             latin_letters: false,
+            tight: 0,
+            one_line: false,
             valign: 0,
             no_line_numbers: false,
             tab: 0,
@@ -265,7 +270,7 @@ pub fn page_fill(mapper: &Mapper, doc: &mut Document, page: &mut PageSetup, (id,
     if let (Some(src), Some(p)) = (picture, x.and_then(|x| x.picture.as_ref())) {
         doc.look.x.picture = src;
         doc.look.x.picture_fit = match p.mode.as_str() {
-            "" => "",
+            "" | "fit" | "none" => "",
             m if m.starts_with("tile") => "tile",
             "zoom" => "fit",
             _ => "center",
@@ -688,6 +693,7 @@ impl<'h> Mapper<'h> {
             }
         }
         p.x.no_line_numbers = ps.no_line_numbers;
+        (p.x.tight, p.x.one_line) = (ps.tight.min(75), ps.one_line);
         // (The usual: between any two Korean letters, between Latin words.)
         p.x.breaks = if ps.latin_letters { "letter" } else if ps.letters { "" } else { "word" }.into();
         if let Some(b) = &base {

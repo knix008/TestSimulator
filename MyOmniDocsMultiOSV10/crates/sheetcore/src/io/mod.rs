@@ -10,7 +10,9 @@ mod ods_features;
 mod ods_flat;
 mod ods_formula;
 mod ods_pivot;
+pub(crate) mod ods_maps;
 pub(crate) mod ods_rules;
+mod ods_changes;
 mod ods_spark;
 mod ods_tables;
 pub mod plain;
@@ -26,6 +28,7 @@ pub mod xls_lite;
 pub mod xls_write;
 pub mod xls_draw;
 pub mod xls_read;
+pub mod xlsb;
 pub mod xlsx;
 #[cfg(test)]
 mod calc_tests;

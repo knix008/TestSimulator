@@ -17,6 +17,7 @@ pub mod packs;
 pub mod printing;
 pub mod secrets;
 pub mod share;
+mod showwindow;
 pub mod speech;
 mod suite;
 pub mod versions;
@@ -600,6 +601,9 @@ pub fn run() {
                     .maximized(state.maximized),
                 None => builder.inner_size(1400.0, 900.0).center(),
             };
+            // A slide show opens a window for the audience.
+            let opener = app.handle().clone();
+            let builder = builder.on_new_window(move |url, features| showwindow::answer(&opener, url, features));
             let main = builder.build()?;
             // The page shows the window once drawn; if it never runs, show it anyway.
             let unshown = main.clone();

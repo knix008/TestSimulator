@@ -1,7 +1,7 @@
 //! What MyOmniDocs adds to a ZIP package after a core has written it, and reads back before a core
 //! reads it: the document's macros (MyOmniDocs's own JavaScript macros, as the part
 //! `myomnidocs/macros.json`) and the VBA project of macro-enabled files, which the macro host
-//! (crates/vbahost) runs and edits and which goes into .docm, .xlsm, .pptm and the binary .doc, .xls, .ppt.
+//! (crates/vbahost) runs and edits and which goes into .docm, .xlsm, .xlsb, .pptm and the binary .doc, .xls, .ppt.
 //! A binary file keeps the JavaScript macros and the keys of macros in a stream of its own.
 //!
 //!   pkg.extras { data }                                        → { macros: [..] | null, vba: { dir, files } | null }
@@ -66,7 +66,7 @@ pub(crate) fn write_zip(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> 
 
 /// The folder of the main part of an Office package (word, xl, ppt), if it is one.
 fn main_dir(files: &[(String, Vec<u8>)]) -> Option<&'static str> {
-    ["word/document.xml", "xl/workbook.xml", "ppt/presentation.xml"]
+    ["word/document.xml", "xl/workbook.xml", "xl/workbook.bin", "ppt/presentation.xml"]
         .iter()
         .find(|name| files.iter().any(|(n, _)| n == *name))
         .map(|name| &name[..name.find('/').unwrap_or(0)])
@@ -153,8 +153,9 @@ fn main_type(dir: &str, enabled: bool) -> (&'static str, &'static str) {
     }
 }
 
-fn main_rels(dir: &str) -> String {
+fn main_rels(dir: &str, binary: bool) -> String {
     match dir {
+        "xl" if binary => "xl/_rels/workbook.bin.rels".into(),
         "word" => "word/_rels/document.xml.rels".into(),
         "xl" => "xl/_rels/workbook.xml.rels".into(),
         _ => "ppt/_rels/presentation.xml.rels".into(),
@@ -178,6 +179,9 @@ pub fn embed(args: &Value) -> Result<Value, String> {
     }
     let mut files = entries(&data)?;
     let enabled = args.get("macroEnabled").and_then(Value::as_bool).unwrap_or(false);
+    // (A binary workbook may always hold macros.)
+    let binary = files.iter().any(|(n, _)| n == "xl/workbook.bin");
+    let enabled = enabled || binary;
     let vba = args.get("vba").filter(|v| v.is_object()).filter(|_| enabled);
     let office = files.iter().any(|(n, _)| n == "[Content_Types].xml");
     files.retain(|(name, _)| name != MACRO_PART);
@@ -192,7 +196,7 @@ pub fn embed(args: &Value) -> Result<Value, String> {
         }
     }
     if let (true, Some(dir)) = (office, main_dir(&files)) {
-        let (part, content_type) = main_type(dir, enabled);
+        let (part, content_type) = if binary { ("/xl/workbook.bin", "application/vnd.ms-excel.sheet.binary.macroEnabled.main") } else { main_type(dir, enabled) };
         // A slide show or a template stays one.
         let content_type = match ["slideshow", "template"].into_iter().find(|k| dir == "ppt" && (types.contains(&format!("presentationml.{k}.main+xml")) || types.contains(&format!("{k}.macroEnabled.main+xml")))) {
             Some(kind) if enabled => format!("application/vnd.ms-powerpoint.{kind}.macroEnabled.main+xml"),
@@ -219,7 +223,7 @@ pub fn embed(args: &Value) -> Result<Value, String> {
                 if !beside.is_empty() {
                     set_text(&mut files, &format!("{dir}/_rels/vbaProject.bin.rels"), format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{beside}</Relationships>"));
                 }
-                let rels_name = main_rels(dir);
+                let rels_name = main_rels(dir, binary);
                 if let Some(rels) = text_of(&files, &rels_name) {
                     if !rels.contains(VBA_REL) {
                         let element = format!("<Relationship Id=\"rIdMyOmniVba\" Type=\"{VBA_REL}\" Target=\"vbaProject.bin\"/>");
@@ -343,6 +347,16 @@ mod tests {
         let read = crate::call("vba.read", &json!({ "data": again["vba"]["files"]["xl/vbaProject.bin"] })).unwrap();
         assert_eq!(read["modules"].as_array().unwrap().len(), 2);
         assert!(crate::call("sheet.open", &json!({ "name": "a.xls", "data": full })).is_ok());
+        // A binary workbook holds one without being asked, and the JavaScript macros too.
+        let xlsb = embed(&json!({ "data": data(&save("xlsb")), "vba": back["vba"], "macros": [{ "name": "A", "code": "1" }] })).unwrap();
+        let files = entries(&b64().decode(xlsb.as_str().unwrap()).unwrap()).unwrap();
+        let rels = text_of(&files, "xl/_rels/workbook.bin.rels").unwrap();
+        assert!(rels.contains(VBA_REL) && rels.contains("\"styles.bin\""), "{rels}");
+        assert!(!text_of(&files, "[Content_Types].xml").unwrap().contains("workbook.xml"));
+        let again = extras(&json!({ "data": xlsb })).unwrap();
+        assert_eq!(again["vba"]["files"]["xl/vbaProject.bin"], back["vba"]["files"]["xl/vbaProject.bin"]);
+        assert_eq!(again["macros"][0]["name"], "A");
+        assert!(crate::call("sheet.open", &json!({ "name": "a.xlsb", "data": xlsb })).is_ok());
         assert_eq!(embed(&json!({ "data": data(&xls), "vba": null })).unwrap(), json!(data(&xls)));
     }
 

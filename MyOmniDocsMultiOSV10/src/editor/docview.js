@@ -22,6 +22,7 @@ import { icon } from '../icons.js';
 import { layoutTabs } from './tabs.js';
 import { nextStyle, styleSheetOf } from './styles.js';
 import { wordLine, fitTextLines, spacesSheet, standIns, standInSheet } from './format.js';
+import { FIT, fitSpaces } from './linespaces.js';
 import { trimCells } from './celltrim.js';
 import { standInParts } from './tableflow.js';
 import { paintShape, paintShapes } from './shapes.js';
@@ -133,6 +134,8 @@ export class DocView {
     document.head.appendChild(this.styleSheet);
     /** Spaces half a letter wide (LookX half_spaces): what each font's own lack of it. */
     this.fontSheet = document.createElement('style');
+    this.fitSheet = document.createElement('style');
+    document.head.appendChild(this.fitSheet);
     document.head.appendChild(this.fontSheet);
     this.spaceSheet = document.createElement('style');
     document.head.appendChild(this.spaceSheet);
@@ -151,6 +154,7 @@ export class DocView {
     this.styleSheet.remove();
     this.spaceSheet.remove();
     this.fontSheet.remove();
+    this.fitSheet.remove();
     this.el.remove();
   }
 
@@ -394,6 +398,8 @@ export class DocView {
     // Lines as tall as Word makes them in the fonts of each paragraph's text.
     fitTextLines(this.el);
     for (const root of [this.body, this.notes]) trimCells(root);
+    // Spaces that may get narrower, paragraphs on one line.
+    fitSpaces(this, scope);
     // Stars, hearts …: their outline drawn behind their text.
     paintShapes(this.el);
     prepareDrawn(this.flow);
@@ -746,7 +752,7 @@ export class DocView {
       // (Counted again on every page: as the layout placed them.)
       const on = look.footRestart === 'page' && !endnote ? this.notePages?.get(ref.dataset.note) : undefined;
       if (on !== undefined && on !== page) { page = on; foot = firstFoot; }
-      const label = endnote ? numberText(look.endFormat || 'lower-roman', end += 1) : numberText(look.footFormat || 'decimal', foot += 1);
+      const label = ((endnote ? look.endText : look.footText) || '%1').replace('%1', endnote ? numberText(look.endFormat || 'lower-roman', end += 1) : numberText(look.footFormat || 'decimal', foot += 1));
       labels.set(ref.dataset.note, label);
       const a = ref.querySelector('a') ?? ref;
       if (a.textContent !== label) a.textContent = label;
@@ -1195,7 +1201,7 @@ export function topIn(el, container) {
 function plainHtml(root) {
   let from = root;
   if (root.querySelector(`[${FRAG}], [${BOXED}], [${SCALED}], .ctl[data-active]`)) { from = root.cloneNode(true); unwrap(from); unbox(from); unscale(from); from.normalize(); settlePrompts(from); }
-  return from.innerHTML.replace(/ data-(?:push|hnum|marker|trim)="[^"]*"/g, '').replaceAll('class="ctl ctl-focus"', 'class="ctl"');
+  return from.innerHTML.replace(/ data-(?:push|hnum|marker|trim|fit)="[^"]*"/g, '').replaceAll('class="ctl ctl-focus"', 'class="ctl"');
 }
 
 /** The HTML of an editable root without the screen's helpers (pushes, selection marks, editable flags). */
@@ -1204,6 +1210,7 @@ export function cleanHtml(root) {
   for (const el of copy.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
   for (const el of copy.querySelectorAll('[data-at]')) el.removeAttribute('data-at');
   for (const el of copy.querySelectorAll('[data-trim]')) el.removeAttribute('data-trim');
+  for (const el of copy.querySelectorAll(`[${FIT}]`)) el.removeAttribute(FIT);
   unwrap(copy);
   unlockCopy(copy);
   unbox(copy);

@@ -19,6 +19,9 @@ const FEAT: usize = DIRS + 3;
 const PLACE: f32 = 5.0;
 /// Dimensions compared first; the closest prototypes are then compared in all.
 const FIRST: usize = 16;
+/// Groups the prototypes are kept in by these dimensions, and how many of the nearest are looked through.
+const GROUPS: usize = 160;
+const LOOK: usize = 28;
 /// Added for each cell: favours whole characters over their parts read as separate ones.
 const CELL: f32 = 40.0;
 /// Added where Latin letters and Korean characters touch.
@@ -142,6 +145,38 @@ pub(super) struct Model {
     map: Vec<f32>,
     labels: Vec<char>,
     protos: Vec<f32>,
+    /// The middles of the groups (first dimensions), and where each group ends in `order`.
+    middles: Vec<f32>,
+    ends: Vec<usize>,
+    /// The prototypes group by group, and their first dimensions side by side.
+    order: Vec<u32>,
+    first: Vec<f32>,
+}
+
+/// Groups points of `FIRST` dimensions round `GROUPS` middles: (middles, ends, order).
+fn grouped(points: &[f32]) -> (Vec<f32>, Vec<usize>, Vec<u32>) {
+    let n = points.len() / FIRST;
+    let k = GROUPS.min(n).max(1);
+    let mut middles: Vec<f32> = (0..k).flat_map(|g| points[g * n / k * FIRST..].iter().take(FIRST).copied()).collect();
+    let nearest = |middles: &[f32], p: &[f32]| middles.chunks_exact(FIRST).map(|m| far(m, p)).enumerate().min_by(|a, b| a.1.total_cmp(&b.1)).map_or(0, |m| m.0);
+    // Every fourth point is enough to find the middles.
+    for _ in 0..2 {
+        let mut sum = vec![0f32; k * (FIRST + 1)];
+        for p in points.chunks_exact(FIRST).step_by(4) {
+            let g = &mut sum[nearest(&middles, p) * (FIRST + 1)..][..FIRST + 1];
+            g[..FIRST].iter_mut().zip(p).for_each(|(s, v)| *s += v);
+            g[FIRST] += 1.0;
+        }
+        for (m, s) in middles.chunks_exact_mut(FIRST).zip(sum.chunks_exact(FIRST + 1)) {
+            if s[FIRST] > 0.0 {
+                m.iter_mut().zip(s).for_each(|(m, v)| *m = v / s[FIRST]);
+            }
+        }
+    }
+    let mut lists: Vec<Vec<u32>> = vec![Vec::new(); k];
+    points.chunks_exact(FIRST).enumerate().for_each(|(i, p)| lists[nearest(&middles, p)].push(i as u32));
+    let ends = lists.iter().scan(0, |at, l| { *at += l.len(); Some(*at) }).collect();
+    (middles, ends, lists.concat())
 }
 
 static MODEL: OnceLock<Option<Model>> = OnceLock::new();
@@ -190,20 +225,31 @@ impl Model {
         let steps = f32s(take(4 * dim)?);
         let set: Vec<char> = u32s(take(4 * chars)?).into_iter().map(|c| char::from_u32(c).unwrap_or(' ')).collect();
         let labels = take(2 * n)?.chunks_exact(2).map(|c| set.get(u16::from_le_bytes([c[0], c[1]]) as usize).copied()).collect::<Option<_>>()?;
-        let protos = take(n * dim)?.iter().enumerate().map(|(i, &v)| v as i8 as f32 * steps[i % dim]).collect();
-        Some(Model { dim, map, labels, protos })
+        let protos: Vec<f32> = take(n * dim)?.iter().enumerate().map(|(i, &v)| v as i8 as f32 * steps[i % dim]).collect();
+        if dim < FIRST {
+            return None;
+        }
+        let points: Vec<f32> = protos.chunks_exact(dim).flat_map(|p| p[..FIRST].iter().copied()).collect();
+        let (middles, ends, order) = grouped(&points);
+        let first = order.iter().flat_map(|&i| points[i as usize * FIRST..].iter().take(FIRST).copied()).collect();
+        Some(Model { dim, map, labels, protos, middles, ends, order, first })
     }
 
     /// The nearest character and its distance (about the number of dimensions for a right one).
     fn classify(&self, f: &[f32], hanja: bool) -> Option<(char, f32)> {
         let z: Vec<f32> = self.map.chunks_exact(FEAT).map(|row| lanes(row, f, |a, b| a * b)).collect();
-        let mut near: Vec<(f32, u32)> = self
-            .protos
-            .chunks_exact(self.dim)
-            .enumerate()
-            .filter(|(i, _)| hanja || !is_hanja(self.labels[*i]))
-            .map(|(i, p)| (far(&p[..FIRST], &z[..FIRST]), i as u32))
-            .collect();
+        let mut groups: Vec<(f32, usize)> = self.middles.chunks_exact(FIRST).map(|m| far(m, &z[..FIRST])).zip(0..).collect();
+        let look = LOOK.min(groups.len());
+        groups.select_nth_unstable_by(look.saturating_sub(1), |a, b| a.0.total_cmp(&b.0));
+        let mut near: Vec<(f32, u32)> = Vec::with_capacity(4096);
+        for &(_, g) in &groups[..look] {
+            let from = if g == 0 { 0 } else { self.ends[g - 1] };
+            for (&i, p) in self.order[from..self.ends[g]].iter().zip(self.first[from * FIRST..].chunks_exact(FIRST)) {
+                if hanja || !is_hanja(self.labels[i as usize]) {
+                    near.push((far(p, &z[..FIRST]), i));
+                }
+            }
+        }
         let k = 128.min(near.len());
         if k == 0 {
             return None;

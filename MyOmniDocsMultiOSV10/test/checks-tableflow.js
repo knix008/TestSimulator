@@ -159,6 +159,15 @@ export default function checks(h) {
       const at = signs[0].left;
       signs.forEach((r, i) => { near(r.left, at, `sign ${i}`); expect(r.height < 40, `sign ${i} on one line`); });
     }],
+    ['tableflow', 'pageBreak', 'a page break under a full page leaves no empty page behind', async () => {
+      // As many lines as a page takes, and one over or under it: the text after the break starts the very next page.
+      await page(paras(90, 'line'));
+      const fits = $$('p').findIndex((p) => v().pageAtY((p.getBoundingClientRect().top - v().stack.getBoundingClientRect().top) / v().zoom + 2) > 0);
+      for (const n of [fits - 1, fits]) {
+        await page(`${paras(n, 'line')}<hr class="page-break"><p>after</p>`);
+        same(v().boxes.length, 2, `${n} lines`);
+      }
+    }],
     ['tableflow', 'insertTable', 'side by side in a cell, with the width of the cell', async () => {
       const t = (x) => grid([['<p>x</p>']], `style="width:100pt;table-layout:fixed" ${tx(x)}`);
       await page(`<p>before</p>${grid([[`<p>in</p>${t({ place: { asChar: true } })}${t({ place: { asChar: true, beside: true } })}`]], 'style="width:400pt;table-layout:fixed"')}<p>after</p>`);

@@ -152,6 +152,12 @@ export default function checks(h) {
         const run = s.blocks?.[0]?.inlines?.find((x) => x.type === 'text');
         expect(run?.text.includes('새 글') && run.bold, () => `${format}: ${JSON.stringify(s.blocks).slice(0, 400)}`);
       }
+      const escape = () => (document.activeElement ?? body()).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', bubbles: true, cancelable: true }));
+      box.focus();
+      escape();
+      expect($('.object-selected') && !getSelection().anchorNode?.parentElement.closest('.shape'), 'Escape leaves the text: the shape itself is taken');
+      escape();
+      expect(!$('.object-selected'), 'Escape again: back to the text around it');
       await parity();
     }, WEB],
     ['hwp objects', 'objectGroup', 'objects grouped are one group object in an HWP file; it opens as one, and comes apart again', async () => {

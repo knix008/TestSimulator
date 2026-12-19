@@ -215,7 +215,7 @@ function paint(f, color, d, w, h) {
       return [`<pattern id="${key}p" patternUnits="userSpaceOnUse" x="${r2(x)}" y="${r2(y)}" width="${r2(pw)}" height="${r2(ph)}">${img(0, 0, pw, ph, 'none')}</pattern>${defs}`, inner, none];
     }
     if (mode === 'fit' || !mode) return clip(under + img(0, 0, w, h, 'none'));
-    if (mode === 'zoom') return clip(under + img(0, 0, w, h, 'xMidYMid meet'));
+    if (mode === 'zoom' || mode === 'none') return clip(under + img(0, 0, w, h, 'xMidYMid meet'));
     const name = mode.toLowerCase();
     const x = name.includes('left') ? 0 : name.includes('right') ? w - pw : (w - pw) / 2;
     const y = name.includes('top') ? 0 : name.includes('bottom') ? h - ph : (h - ph) / 2;

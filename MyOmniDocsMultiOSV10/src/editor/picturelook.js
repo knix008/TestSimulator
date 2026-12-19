@@ -41,16 +41,17 @@ function moreStyle(obj, w, room, { wrap, align, dist }) {
   const four = obj.margins?.length === 4;
   const m = (i) => (i % 2 === 0 ? room[1] : room[0]) + (four ? obj.margins[i] : wrap === 'square' && i === (align === 'right' ? 1 : 3) ? 0 : Math.max(0, dist));
   const at = obj.at?.length === 2 ? obj.at : null;
-  const [x, y] = at ? [at[0], Math.max(0, at[1])] : [0, 0];
+  const [x, y] = at ? [at[0], at[1]] : [0, 0];
   if (wrap === 'square' && (four || at)) {
     const [l, r] = align === 'right' ? [m(3), m(1) + Math.max(0, x)] : [m(3) + x, m(1)];
     css.margin = `${round(m(0) + y)}pt ${round(r)}pt ${round(m(2))}pt ${round(l)}pt`;
     if (y > 0) css['shape-outside'] = `inset(${round(y)}pt 0 0 0)`;
   }
   if (wrap === 'topBottom' && (four || at)) {
-    if (y > 0) {
+    if (y) {
       const left = align === 'center' ? `calc((100% - ${round(w)}pt) / 2)` : align === 'right' ? `calc(100% - ${round(w)}pt)` : `${round(x)}pt`;
-      Object.assign(css, { float: 'left', clear: 'both', margin: `${round(m(0) + y)}pt 0 ${round(m(2))}pt ${left}`, 'margin-right': `calc(100% - ${round(w)}pt - ${left})`, 'shape-outside': `inset(${round(y)}pt 0 0 0)` });
+      Object.assign(css, { float: 'left', clear: 'both', margin: `${round(m(0) + y)}pt 0 ${round(m(2))}pt ${left}`, 'margin-right': `calc(100% - ${round(w)}pt - ${left})` });
+      if (y > 0) css['shape-outside'] = `inset(${round(y)}pt 0 0 0)`;
     } else if (align === 'left' || !align) css.margin = `${round(m(0))}pt auto ${round(m(2))}pt ${round(x)}pt`;
     else css.margin = `${round(m(0))}pt ${align === 'center' ? 'auto' : '0'} ${round(m(2))}pt auto`;
   }
@@ -174,8 +175,11 @@ function areasOf(view, el, x) {
   const box = view.boxes[index] ?? view.boxes[0];
   const p = box.p;
   const column = { from: left + px('paddingLeft'), span: block.clientWidth - px('paddingLeft') - px('paddingRight') };
-  const across = x.obj?.byColumn ? column : { from: (p.x ?? 0) + (x.relH === 'margin' ? p.left : 0), span: p.width - (x.relH === 'margin' ? p.left + p.right : 0) };
-  const down = { from: box.top + (x.relV === 'margin' ? p.top : 0), span: p.height - (x.relV === 'margin' ? p.top + p.bottom : 0) };
+  // In a header or footer both the paper and the page are the frame of that part.
+  const part = el.closest('.sheet-part:not(.sheet-master)');
+  const frame = part?.getBoundingClientRect();
+  const across = frame ? { from: (frame.left - stack.left) / view.zoom, span: frame.width / view.zoom } : x.obj?.byColumn ? column : { from: (p.x ?? 0) + (x.relH === 'margin' ? p.left : 0), span: p.width - (x.relH === 'margin' ? p.left + p.right : 0) };
+  const down = frame ? { from: (frame.top - stack.top) / view.zoom, span: frame.height / view.zoom } : { from: box.top + (x.relV === 'margin' ? p.top : 0), span: p.height - (x.relV === 'margin' ? p.top + p.bottom : 0) };
   const odd = (view.info?.[index]?.number ?? index + 1) % 2 === 1;
   return { block, left, top, column, across, down, odd, padTop: px('paddingTop') };
 }
@@ -195,7 +199,10 @@ export function placeByPage(view) {
   const flows = [];
   const writes = [];
   const bands = new Map(); // cell or text → how far down the bands of its objects reach
-  for (const el of view.flow.querySelectorAll('[data-ix*=\'"rel\'][data-wrap]')) {
+  // (The headers, footers and master pages too: each page has its own copy.)
+  const all = '[data-ix*=\'"rel\'][data-wrap]';
+  const parts = [...(view.sheets?.querySelectorAll(`.sheet-part ${all}`) ?? [])];
+  for (const el of [...view.flow.querySelectorAll(all), ...parts]) {
     const x = objectX(el);
     if (!x.relH && !x.relV) continue;
     if (el.dataset.wrap === 'square' || el.dataset.wrap === 'topBottom') { const one = flowByPage(view, el, x, bands); if (one) flows.push(one); continue; }

@@ -127,6 +127,9 @@ pub struct Book {
     pub sources: Vec<Source>,
     pub links: Vec<Linked>,
     pub tables: Vec<TableInfo>,
+    /// The book is one of this program's: an area where one value is wanted means the cell beside the formula.
+    /// (In other books the reader finds these places itself.)
+    pub own: bool,
 }
 
 // ───────────────────────── reading
@@ -265,6 +268,7 @@ impl Book {
         let mut st: Vec<(String, u8)> = Vec::new();
         let mut c = Cur::new(&f.rgce);
         let mut extra = Cur::new(&f.rgcb);
+        let single = |t: u8, s: String| if self.own && home.is_some() && t & 0x60 == 0x40 { format!("_xlfn.SINGLE({s})") } else { s };
         let wrap = |s: &(String, u8), min: u8| if s.1 < min { format!("({})", s.0) } else { s.0.clone() };
         while c.left() > 0 {
             let t = c.u8();
@@ -286,15 +290,15 @@ impl Book {
                         0x0D => (">", 1),
                         0x0E => ("<>", 1),
                         0x0F => (" ", 8),
-                        0x10 => (",", 8),
+                        0x10 => (",", 0),
                         _ => (":", 8),
                     };
                     let text = format!("{}{op}{}", wrap(&a, prec), wrap(&b, prec + 1));
-                    if t == 0x10 { (format!("({text})"), ATOM) } else { (text, prec) }
+                    (text, prec)
                 }
                 0x12 | 0x13 => {
                     let a = st.pop()?;
-                    (format!("{}{}", if t == 0x12 { "+" } else { "-" }, wrap(&a, 7)), 7)
+                    (format!("{}{}", if t == 0x12 { "+" } else { "-" }, wrap(&a, 6)), 7)
                 }
                 0x14 => {
                     let a = st.pop()?;
@@ -362,7 +366,7 @@ impl Book {
                     k @ (0x25 | 0x2D) => {
                         let (r1, r2, c1, c2) = (c.u32(), c.u32(), c.u16(), c.u16());
                         let moved = k == 0x2D;
-                        (area_text(&place(r1, c1, base, moved), &place(r2, c2, base, moved)), ATOM)
+                        (single(t, area_text(&place(r1, c1, base, moved), &place(r2, c2, base, moved))), ATOM)
                     }
                     0x26..=0x28 => {
                         c.take(6);
@@ -396,7 +400,7 @@ impl Book {
                     }
                     0x3B => {
                         let (ixti, r1, r2, c1, c2) = (c.u16(), c.u32(), c.u32(), c.u16(), c.u16());
-                        (self.prefix(ixti).map_or("#REF!".into(), |p| p + &area_text(&place(r1, c1, base, false), &place(r2, c2, base, false))), ATOM)
+                        (self.prefix(ixti).map_or("#REF!".into(), |p| single(t, p + &area_text(&place(r1, c1, base, false), &place(r2, c2, base, false)))), ATOM)
                     }
                     0x3C => {
                         c.take(8);
@@ -418,7 +422,8 @@ impl Book {
 }
 
 fn call_text(name: &str, args: &[(String, u8)]) -> String {
-    format!("{name}({})", args.iter().map(|a| a.0.as_str()).collect::<Vec<_>>().join(","))
+    // (A list of areas is one argument.)
+    format!("{name}({})", args.iter().map(|a| if a.1 == 0 { format!("({})", a.0) } else { a.0.clone() }).collect::<Vec<_>>().join(","))
 }
 
 fn array_text(c: &mut Cur) -> Option<String> {
@@ -594,7 +599,7 @@ impl Book {
 
     /// The number of a name that only formulas use (made when it is new).
     fn helper(&mut self, name: &str) -> u32 {
-        let i = self.names.iter().position(|n| n.scope.is_none() && n.name == name).unwrap_or_else(|| {
+        let i = self.names.iter().position(|n| n.scope.is_none() && same(&n.name, name)).unwrap_or_else(|| {
             self.names.push(DefName { name: name.to_string(), scope: None });
             self.names.len() - 1
         });
@@ -603,7 +608,8 @@ impl Book {
 
     /// The tokens of a formula text as a package holds it; None: this format has no form for it.
     pub fn tokens(&mut self, text: &str, at: Where, want: Want) -> Option<Tokens> {
-        let e = formula::parse(text.trim().trim_start_matches('=')).ok()?;
+        let plain = text.replace("_xlpm.", "").replace("_xleta.", "").replace("_xlfn._xlws.", "").replace("_xlfn.", "");
+        let e = crate::io::xlsx::file_names(&formula::parse(plain.trim().trim_start_matches('=')).ok()?);
         let (externs, names) = (self.externs.len(), self.names.len());
         let mut enc = Enc { book: self, at, out: Vec::new(), extra: Vec::new() };
         let ok = enc.expr(&e, want).is_some() && !enc.out.is_empty() && enc.out.len() < 16_385;

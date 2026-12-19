@@ -156,7 +156,8 @@ export function textHtml(body, scale, theme, { placeholder = '', edit = false } 
     return `<div class="sp-para" data-level="${level}" ${bullet ? `data-bullet="${escapeHtml(bullet)}" style="${style};${bulletStyle}"` : `style="${style}"`} data-align="${p.align ?? 'left'}"${tabs}${p.bullet?.type === 'picture' ? ' data-pic="1"' : ''} ${p.bullet ? `data-btype="${p.bullet.type}"` : ''}>${runs || '<br>'}</div>`;
   }).join('');
   const empty = !(body.paragraphs ?? []).some((p) => (p.runs ?? []).some((r) => r.text));
-  return empty && placeholder ? `${paras}<div class="sp-placeholder" contenteditable="false">${escapeHtml(placeholder)}</div>` : paras;
+  const sign = body.paragraphs?.[0]?.bullet?.type === 'char' ? body.paragraphs[0].bullet.char || '•' : '';
+  return empty && placeholder ? `${paras}<div class="sp-placeholder" contenteditable="false"${sign ? ` data-sign="${escapeHtml(sign)}"` : ''}>${escapeHtml(placeholder)}</div>` : paras;
 }
 
 /** Today's date for a date field (the language of the page). */
@@ -534,6 +535,8 @@ export const SLIDE_CSS = `
 .sp-file { flex: 1; min-height: 0; max-width: 100%; }
 .sp-file-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sp-placeholder { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: #8c8c8c; pointer-events: none; font-size: 0.9em; text-align: center; padding: 4px; }
+.sp-placeholder[data-sign]::before { content: attr(data-sign) '\\00a0\\00a0'; }
+.sp-text-inner:has(> .sp-placeholder) > .sp-para::before { content: none; }
 .sp-text[data-valign="top"] .sp-placeholder { align-items: flex-start; justify-content: flex-start; }
 .sp-cut { position: absolute; inset: 0; overflow: hidden; }
 .sp-art img, .sp-ink img { display: block; width: 100%; height: 100%; object-fit: fill; user-select: none; -webkit-user-drag: none; }

@@ -214,9 +214,11 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     if flags & 0x2 != 0 {
         return Err("this HWP document is password-protected; remove the password and open it again".into());
     }
-    if flags & 0x4 != 0 || flags & 0x10 != 0 {
-        return Err("this HWP document is distribution-protected (read-only, encrypted) and cannot be opened".into());
+    if flags & 0x10 != 0 {
+        return Err("this HWP document is protected by a rights service (DRM) and cannot be opened".into());
     }
+    // Made for distribution: its text stands elsewhere, with its key (hwp_lock.rs).
+    let locked = flags & 0x4 != 0;
     let compressed = flags & 0x1 != 0;
     let decode = |data: Vec<u8>| if compressed { inflate(&data).unwrap_or(data) } else { data };
 
@@ -235,7 +237,8 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
 
     let mut section = 0;
     let mut sections = Vec::new();
-    while let Some(data) = stream(&mut ctx.cfb, &format!("/BodyText/Section{section}")) {
+    while let Some(data) = stream(&mut ctx.cfb, &format!("/{}/Section{section}", if locked { "ViewText" } else { "BodyText" })) {
+        let data = if locked { super::hwp_lock::open(&data).unwrap_or(data) } else { data };
         let data = if compressed { inflate(&data).unwrap_or(data) } else { data };
         let recs = records(&data);
         let tree = Tree::new(&recs);
@@ -305,6 +308,9 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         doc.look.x.outline = hwpdoc::outline_of(levels);
     }
     doc.look.x.half_spaces = hwpdoc::half_spaces(&header.chars);
+    if locked {
+        doc.protection.mode = "readOnly".into();
+    }
     doc.footnotes = ctx.footnotes;
     doc.endnotes = ctx.endnotes;
     if let [foot, end, ..] = &ctx.notes[..] {
@@ -628,6 +634,8 @@ fn para_shape(b: &Bytes) -> ParaShape {
         latin_letters: (prop >> 5) & 3 == 2,
         valign: ((prop >> 20) & 0x3) as u8,
         no_line_numbers: false,
+        tight: ((prop >> 9) & 0x7F) as u8,
+        one_line: b.has(45) && b.u32(42) & 3 == 1,
         tab: usize::from(b.u16(28)),
     };
     // Newer files (5.0.2.5 on) keep the line spacing kind and value at the end.

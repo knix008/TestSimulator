@@ -335,7 +335,7 @@ export default function checks(h) {
       const e = await deck();
       const title = e.slide.elements.find((x) => x.placeholder === 'title');
       const w0 = title.w;
-      await officeExec('sl.size', { values: { size: '4:3', scale: true } });
+      await officeExec('sl.size', { values: { size: '4:3', scale: 'fit' } });
       expect(e.pres.width === 720 && e.pres.height === 540, () => `${e.pres.width} × ${e.pres.height}`);
       const t = e.slide.elements.find((x) => x.placeholder === 'title');
       expect(Math.abs(t.w - w0 * 0.75) < 0.5 && t.x >= 0 && t.x + t.w <= 720, () => `title ${t.x} ${t.w}`);

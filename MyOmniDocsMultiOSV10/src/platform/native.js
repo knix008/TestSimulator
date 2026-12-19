@@ -44,7 +44,7 @@ export const extOf = (path) => (/\.([^.\\/]+)$/.exec(String(path ?? ''))?.[1] ??
 export const dirOf = (path) => String(path ?? '').replace(/[\\/][^\\/]*$/, '');
 
 /** Formats the open dialog offers (the core reads every one of them). */
-export const OPEN_EXTENSIONS = ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'odm', 'pages', 'hwp', 'hwpx', 'html', 'htm', 'xhtml', 'md', 'markdown', 'txt', 'text', 'csv', 'tsv', 'xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlt', 'ods', 'ots', 'fods', 'xml', 'dif', 'slk', 'dbf', 'prn', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'ppt', 'pps', 'pot', 'odp', 'otp', 'fodp', 'pdf', 'epub', 'json', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];
+export const OPEN_EXTENSIONS = ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'odm', 'pages', 'hwp', 'hwpx', 'html', 'htm', 'xhtml', 'md', 'markdown', 'txt', 'text', 'csv', 'tsv', 'xlsx', 'xlsm', 'xlsb', 'xltx', 'xltm', 'xls', 'xlt', 'ods', 'ots', 'fods', 'xml', 'dif', 'slk', 'dbf', 'prn', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'ppt', 'pps', 'pot', 'odp', 'otp', 'fodp', 'pdf', 'epub', 'json', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];
 /** Formats a document can be saved in (the first is the default). */
 export const SAVE_FORMATS = ['odocx', 'docx', 'doc', 'odt', 'odm', 'hwpx', 'rtf', 'html', 'md', 'txt', 'epub', 'dotx'];
 

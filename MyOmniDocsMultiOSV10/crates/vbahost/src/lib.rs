@@ -6,6 +6,7 @@ pub mod desk;
 mod dialog;
 mod el;
 pub mod forms;
+mod freeform;
 pub mod legacy;
 mod obj;
 pub mod sheet;

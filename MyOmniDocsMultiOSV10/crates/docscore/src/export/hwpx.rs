@@ -722,8 +722,9 @@ impl Writer<'_> {
                 )
             };
             out.push_str(&format!(
-                r#"<hh:paraPr id="{i}" tabPrIDRef="{}" condense="0" fontLineHeight="0" snapToGrid="1" suppressLineNumbers="{}" checked="0"><hh:align horizontal="{align}" vertical="{}"/><hh:heading type="{head}" idRef="{id_ref}" level="{level}"/><hh:breakSetting breakLatinWord="{}" breakNonLatinWord="{}" widowOrphan="{}" keepWithNext="{}" keepLines="{}" pageBreakBefore="0" lineWrap="BREAK"/><hh:autoSpacing eAsianEng="0" eAsianNum="0"/><hp:switch><hp:case hp:required-namespace="{UNIT_CHAR_NS}">{}</hp:case><hp:default>{}</hp:default></hp:switch><hh:border borderFillIDRef="{}" offsetLeft="{pad}" offsetRight="{pad}" offsetTop="{pad}" offsetBottom="{pad}" connect="0" ignoreMargin="0"/></hh:paraPr>"#,
+                r#"<hh:paraPr id="{i}" tabPrIDRef="{}" condense="{}" fontLineHeight="0" snapToGrid="1" suppressLineNumbers="{}" checked="0"><hh:align horizontal="{align}" vertical="{}"/><hh:heading type="{head}" idRef="{id_ref}" level="{level}"/><hh:breakSetting breakLatinWord="{}" breakNonLatinWord="{}" widowOrphan="{}" keepWithNext="{}" keepLines="{}" pageBreakBefore="0" lineWrap="{}"/><hh:autoSpacing eAsianEng="0" eAsianNum="0"/><hp:switch><hp:case hp:required-namespace="{UNIT_CHAR_NS}">{}</hp:case><hp:default>{}</hp:default></hp:switch><hh:border borderFillIDRef="{}" offsetLeft="{pad}" offsetRight="{pad}" offsetTop="{pad}" offsetBottom="{pad}" connect="0" ignoreMargin="0"/></hh:paraPr>"#,
                 p.tab,
+                p.tight,
                 u8::from(p.no_line_numbers),
                 ["BASELINE", "TOP", "CENTER", "BOTTOM"][usize::from(p.valign)],
                 if p.letters == Some(true) { "BREAK_WORD" } else { "KEEP_WORD" },
@@ -732,6 +733,7 @@ impl Writer<'_> {
                 u8::from(p.widows),
                 u8::from(p.keep_with_next),
                 u8::from(p.keep_lines),
+                if p.one_line { "SQUEEZE" } else { "BREAK" },
                 margin(2),
                 margin(1),
                 p.fill,

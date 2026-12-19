@@ -3,6 +3,7 @@
 
 use super::features::{password_attrs, read_password};
 use super::read::{rel_attr, RelMap};
+use super::write::{Package, Rels};
 use crate::addr::Rect;
 use crate::util::{attr, child, children, data_url, xml_escape, Node, ZipIn};
 use crate::view::{NamedView, OpenRange, SheetView};
@@ -47,7 +48,74 @@ pub(super) fn read_sheet(zip: &mut ZipIn, ws: Node, rels: &RelMap, v: &mut Sheet
         }
     }
     let part = child(ws, "picture").and_then(rel_attr).and_then(|id| rels.get(id)).filter(|x| !x.2).map(|x| x.1.clone());
+    read_pictures(zip, ws, rels, v);
     v.background = part.and_then(|p| zip.bytes(&p)).map(|b| data_url(&b));
+}
+
+/// The pictures of headers and footers: shapes of an own VML part, named after their place.
+fn read_pictures(zip: &mut ZipIn, ws: Node, rels: &RelMap, v: &mut SheetView) {
+    let Some(part) = child(ws, "legacyDrawingHF").and_then(rel_attr).and_then(|id| rels.get(id)).filter(|x| !x.2).map(|x| x.1.clone()) else { return };
+    let pictures = super::read::rels_of(zip, &part);
+    let Some(text) = zip.text(&part) else { return };
+    let Ok(xml) = crate::util::parse_xml(&text) else { return };
+    for n in xml.descendants().filter(|n| n.tag_name().name() == "shape") {
+        let key = attr(n, "id").unwrap_or("").to_string();
+        if !crate::hfpics::is_key(&key) {
+            continue;
+        }
+        let size = |k: &str| {
+            let t = attr(n, "style")?.split(';').filter_map(|p| p.split_once(':')).find(|(a, _)| a.trim() == k)?.1.trim().to_lowercase();
+            let (num, unit) = t.split_at(t.find(|c: char| c.is_ascii_alphabetic()).unwrap_or(t.len()));
+            let x: f64 = num.trim().parse().ok()?;
+            Some(match unit {
+                "in" => x * 72.0,
+                "cm" => x * 72.0 / 2.54,
+                "mm" => x * 72.0 / 25.4,
+                "px" => x * 0.75,
+                _ => x,
+            })
+        };
+        let id = child(n, "imagedata").and_then(|i| i.attributes().find(|a| a.name() == "relid" || a.name() == "id").map(|a| a.value().to_string()));
+        let Some(bytes) = id.and_then(|id| pictures.get(&id)).filter(|x| !x.2).map(|x| x.1.clone()).and_then(|p| zip.bytes(&p)) else { continue };
+        let (Some(w), Some(h)) = (size("width"), size("height")) else { continue };
+        v.header_pics.insert(key, crate::hfpics::HeaderPic { src: data_url(&bytes), w, h });
+    }
+}
+
+/// Writes them; gives the element that names their part.
+pub(super) fn write_pictures(pkg: &mut Package, rels: &mut Rels, v: &SheetView, n: usize) -> Result<String, String> {
+    if v.header_pics.is_empty() {
+        return Ok(String::new());
+    }
+    // Namespace URIs fixed by the format.
+    let mut x = String::from(
+        "<xml xmlns:v=\"urn:schemas-microsoft-com:vml\" xmlns:o=\"urn:schemas-microsoft-com:office:office\" xmlns:x=\"urn:schemas-microsoft-com:office:excel\">\
+         <v:shapetype id=\"_x0000_t75\" coordsize=\"21600,21600\" o:spt=\"75\" o:preferrelative=\"t\" path=\"m@4@5l@4@11@9@11@9@5xe\" filled=\"f\" stroked=\"f\">\
+         <v:stroke joinstyle=\"miter\"/><v:path o:extrusionok=\"f\" gradientshapeok=\"t\" o:connecttype=\"rect\"/><o:lock v:ext=\"edit\" aspectratio=\"t\"/></v:shapetype>",
+    );
+    let mut own = Rels::default();
+    for (i, (key, p)) in v.header_pics.iter().enumerate() {
+        let Some((mime, bytes)) = crate::util::parse_data_url(&p.src) else { continue };
+        let e = crate::util::extension_of_mime(&mime);
+        pkg.zip.add(&format!("xl/media/header{n}_{}.{e}", i + 1), &bytes, false)?;
+        pkg.defaults.insert(e.to_string(), mime.clone());
+        let id = own.add("image", &format!("../media/header{n}_{}.{e}", i + 1), false);
+        let _ = write!(
+            x,
+            "<v:shape id=\"{key}\" o:spid=\"_x0000_s{}\" type=\"#_x0000_t75\" style=\"position:absolute;margin-left:0;margin-top:0;width:{}pt;height:{}pt;z-index:{}\">\
+             <v:imagedata o:relid=\"{id}\" o:title=\"\"/><o:lock v:ext=\"edit\" rotation=\"t\"/></v:shape>",
+            60_000 + n * 1000 + i,
+            p.w,
+            p.h,
+            i + 1
+        );
+    }
+    x.push_str("</xml>");
+    let part = format!("vmlDrawingHF{n}.vml");
+    pkg.defaults.insert("vml".into(), "application/vnd.openxmlformats-officedocument.vmlDrawing".into());
+    pkg.zip.add_text(&format!("xl/drawings/{part}"), &x)?;
+    pkg.zip.add_text(&format!("xl/drawings/_rels/{part}.rels"), &own.xml())?;
+    Ok(format!("<legacyDrawingHF r:id=\"{}\"/>", rels.add("vmlDrawing", &format!("../drawings/{part}"), false)))
 }
 
 pub(super) fn named_ext(list: &[NamedView]) -> String {
@@ -56,6 +124,20 @@ pub(super) fn named_ext(list: &[NamedView]) -> String {
     }
     let j = serde_json::to_string(list).unwrap_or_default();
     format!("<ext uri=\"{VIEWS_EXT}\" xmlns:omni=\"{}\"><omni:views>{}</omni:views></ext>", super::pivot_write::NS_OMNI, xml_escape(&j))
+}
+
+const CHANGES_EXT: &str = "{6B1F2C70-5D3A-4E7B-9A60-6F6D6E69636E}";
+
+/// Recorded changes (changes.rs), which have no element of their own here.
+pub(super) fn changes_ext(changes: Option<&crate::changes::Changes>) -> String {
+    let Some(j) = changes.and_then(|c| serde_json::to_string(c).ok()) else { return String::new() };
+    format!("<ext uri=\"{CHANGES_EXT}\" xmlns:omni=\"{}\"><omni:changes>{}</omni:changes></ext>", super::pivot_write::NS_OMNI, xml_escape(&j))
+}
+
+pub(super) fn read_changes(root: Node) -> Option<crate::changes::Changes> {
+    let list = child(root, "extLst")?;
+    let text = children(list, "ext").find_map(|x| child(x, "changes")).and_then(|v| v.text())?;
+    serde_json::from_str(text).ok()
 }
 
 pub(super) fn read_named(root: Node) -> Vec<NamedView> {

@@ -26,7 +26,7 @@ export function fileIcon(path) {
   if (ext === 'odocx' || ext === 'mdoc') return 'odocxFile';
   if (['docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'odm', 'pages'].includes(ext)) return 'wordFile';
   if (['hwp', 'hwpx'].includes(ext)) return 'hwpFile';
-  if (['xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'csv', 'tsv'].includes(ext)) return 'sheetFile';
+  if (['xlsx', 'xlsm', 'xlsb', 'xltx', 'xls', 'ods', 'csv', 'tsv'].includes(ext)) return 'sheetFile';
   if (['pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'ppt', 'pps', 'pot', 'odp', 'otp', 'fodp'].includes(ext)) return 'slideFile';
   if (ext === 'pdf') return 'pdfFile';
   if (['md', 'markdown'].includes(ext)) return 'mdFile';

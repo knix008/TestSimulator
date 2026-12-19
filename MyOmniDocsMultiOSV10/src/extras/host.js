@@ -21,11 +21,11 @@ export function extOf(doc) {
 
 /** The core's format for a macro-enabled extension (the core writes the plain package). */
 export const coreFormat = (ext) => ({ docm: 'docx', xlsm: 'xlsx', pptm: 'pptx', ppsm: 'ppsx', potm: 'potx' }[ext] ?? ext);
-export const MACRO_ENABLED = new Set(['docm', 'xlsm', 'pptm', 'ppsm', 'potm']);
+export const MACRO_ENABLED = new Set(['docm', 'xlsm', 'xlsb', 'pptm', 'ppsm', 'potm']);
 /** Formats that can hold a VBA project (the binary ones too). */
 export const HOLDS_VBA = new Set([...MACRO_ENABLED, 'doc', 'xls', 'ppt', 'pps', 'pot']);
 /** Formats that are ZIP packages (macros can be kept in them). */
-export const PACKAGES = new Set(['odocx', 'docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'potx', 'ppsx', 'ppsm', 'potm', 'odt', 'ods', 'odp', 'otp', 'hwpx']);
+export const PACKAGES = new Set(['odocx', 'docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xlsb', 'xltx', 'pptx', 'pptm', 'potx', 'ppsx', 'ppsm', 'potm', 'odt', 'ods', 'odp', 'otp', 'hwpx']);
 
 /** The document's bytes (base64) in `ext`, with its macros (and a kept VBA project) when the format can hold them. */
 export async function docBytes(doc, ext = extOf(doc)) {

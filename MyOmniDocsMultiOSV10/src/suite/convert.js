@@ -13,14 +13,14 @@ import { unlock, LOCKABLE } from '../office/lock.js';
 
 export const TARGETS = {
   word: ['odocx', 'docx', 'doc', 'odt', 'hwpx', 'hwp', 'rtf', 'html', 'md', 'txt', 'epub', 'pdf', 'xlsx', 'ods', 'csv', 'pptx', 'odp'],
-  sheet: ['xlsx', 'xls', 'ods', 'fods', 'csv', 'tsv', 'html', 'pdf', 'docx', 'odt', 'hwpx'],
-  slide: ['pptx', 'ppt', 'odp', 'potx', 'ppsx', 'pdf', 'docx', 'odt', 'hwpx', 'md', 'txt'],
+  sheet: ['xlsx', 'xlsb', 'xls', 'ods', 'fods', 'csv', 'tsv', 'html', 'pdf', 'docx', 'odt', 'hwpx'],
+  slide: ['pptx', 'ppt', 'odp', 'potx', 'ppsx', 'pot', 'pps', 'otp', 'fodp', 'pdf', 'docx', 'odt', 'hwpx', 'md', 'txt'],
   pdf: ['docx', 'odt', 'hwpx', 'xlsx', 'ods', 'pptx', 'odp', 'txt', 'md', 'html'],
   picture: ['pdf', 'docx', 'pptx'],
 };
 const WORD = new Set(['odocx', 'docx', 'doc', 'odt', 'hwpx', 'hwp', 'rtf', 'html', 'md', 'txt', 'epub']);
-const SHEET = new Set(['xlsx', 'xls', 'ods', 'fods', 'csv', 'tsv']);
-const SLIDE = new Set(['pptx', 'ppt', 'odp', 'potx', 'ppsx']);
+const SHEET = new Set(['xlsx', 'xlsb', 'xls', 'ods', 'fods', 'csv', 'tsv']);
+const SLIDE = new Set(['pptx', 'ppt', 'odp', 'potx', 'ppsx', 'pot', 'pps', 'otp', 'fodp']);
 export const formatName = (ext) => (ext === 'pdf' ? 'PDF (.pdf)' : t(`format.${ext}`, null, ext.toUpperCase()));
 export const kindOfFile = (name) => (native.isPicture(name) ? 'picture' : typeOfName(name));
 const stemOf = (name) => String(name).replace(/\.[^.]+$/, '');

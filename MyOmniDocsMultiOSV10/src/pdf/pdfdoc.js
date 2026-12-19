@@ -3,7 +3,7 @@
 import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 import { escapeHtml } from '../ui/dom.js';
-import { formDialog, confirmDialog } from '../ui/dialog.js';
+import { formDialog, confirmDialog } from './pdfdialog.js';
 import { section, row, text, select, buttons, empty } from '../office/panel.js';
 
 const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(2)} MB` : `${Math.max(1, Math.round(n / 1024)).toLocaleString('en-US')} KB`);
@@ -29,7 +29,7 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
 
   async function addMark() {
     const e = ed();
-    const said = String(getSelection()).trim().replace(/\s+/g, ' ').slice(0, 120);
+    const said = ed().selectedText().trim().replace(/\s+/g, ' ').slice(0, 120);
     const v = await formDialog({ title: t('pdf.addBookmark'), icon: 'pdfMarkAdd', fields: [
       { id: 'title', label: t('pdf.mark.title'), icon: 'bookmark', value: said || t('pdf.mark.default', { n: e.page + 1 }), autofocus: true },
       { id: 'page', label: t('pdf.page'), icon: 'goTo', type: 'number', value: e.page + 1, min: 1, max: e.pageCount },

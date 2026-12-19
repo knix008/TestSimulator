@@ -42,11 +42,17 @@ pub struct SheetView {
     /// Ranges that may be edited while the sheet is protected.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub open_ranges: Vec<OpenRange>,
+    /// Pictures of headers and footers (hfpics.rs).
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub header_pics: crate::hfpics::HeaderPics,
+    /// The headers with all their codes, for a file whose format has no looks in them (only while saving).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub header_text: Option<Box<crate::pagesetup::HeaderFooter>>,
 }
 
 impl Default for SheetView {
     fn default() -> SheetView {
-        SheetView { headings: true, zeros: true, rtl: false, background: None, open_ranges: Vec::new() }
+        SheetView { headings: true, zeros: true, rtl: false, background: None, open_ranges: Vec::new(), header_pics: Default::default(), header_text: None }
     }
 }
 
@@ -167,7 +173,7 @@ fn text<'a>(op: &'a Json, k: &str) -> Option<&'a str> {
 pub fn apply_op(wb: &mut Workbook, si: usize, kind: &str, op: &Json, fx: &mut Effects) -> Res<()> {
     let flag = |k: &str| op.get(k).and_then(Json::as_bool);
     match kind {
-        // { headings?, zeros?, rtl?, background? } — the given ones change; `background` null takes the picture away.
+        // { headings?, zeros?, rtl?, background?, headerPics? } — the given ones change; `background` null takes the picture away.
         "view" => {
             let v = &mut wb.doc.sheet_mut(si).misc.view;
             v.headings = flag("headings").unwrap_or(v.headings);
@@ -175,6 +181,12 @@ pub fn apply_op(wb: &mut Workbook, si: usize, kind: &str, op: &Json, fx: &mut Ef
             v.rtl = flag("rtl").unwrap_or(v.rtl);
             if let Some(b) = op.get("background") {
                 v.background = b.as_str().filter(|s| crate::util::parse_data_url(s).is_some()).map(String::from);
+                fx.undoable = true;
+            }
+            if let Some(p) = op.get("headerPics") {
+                let pics: crate::hfpics::HeaderPics = serde_json::from_value(p.clone()).map_err(|e| format!("invalid: {e}"))?;
+                let good = |p: &crate::hfpics::HeaderPic| p.w > 0.0 && p.h > 0.0 && p.w <= 2000.0 && p.h <= 2000.0 && crate::util::parse_data_url(&p.src).is_some();
+                v.header_pics = pics.into_iter().filter(|(k, p)| crate::hfpics::is_key(k) && good(p)).collect();
                 fx.undoable = true;
             }
         }

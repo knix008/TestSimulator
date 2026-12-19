@@ -121,7 +121,8 @@ export default function checks(h) {
       const e = await open();
       await exec('pdf.splitView');
       const pane = await until(() => e.el.querySelector('.pdf-split img[src]')?.closest('.pdf-split'), 8000, 'the second view drawn');
-      expect(Math.abs(pane.offsetWidth - e.scroll.offsetWidth) < 12, () => `${pane.offsetWidth} beside ${e.scroll.offsetWidth}`);
+      const [one, two] = [e.scroll.getBoundingClientRect(), pane.getBoundingClientRect()];
+      expect(Math.abs(one.width - two.width) < 12 && two.left >= one.right - 2 && one.height > 200 && Math.abs(one.bottom - two.bottom) < 4, () => JSON.stringify([one, two]));
       await exec('pdf.insertBlank');
       expect(pane.querySelectorAll('.pdf-split-page').length === 4, 'the second view did not follow the change');
       await exec('pdf.splitView');
@@ -177,7 +178,7 @@ export default function checks(h) {
     tool('polygon', 'draws a polygon corner by corner', async (e) => { for (const p of [[100, 300], [200, 300], [200, 380]]) await click(e, 0, p); e.scroll.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }, (a) => a.type === 'polygon' && a.points[0].length === 3),
     tool('polyLine', 'draws connected lines', async (e) => { for (const p of [[100, 300], [200, 340], [260, 300]]) await click(e, 0, p); e.scroll.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }, (a) => a.type === 'polyLine' && a.points[0].length === 3),
     tool('cloud', 'draws a cloud', async (e) => { for (const p of [[100, 300], [220, 300], [220, 400], [100, 400]]) await click(e, 0, p); e.scroll.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }, (a) => a.type === 'polygon' && a.cloud),
-    tool('measure', 'measures a distance', (e) => drag(e, 0, [100, 300], [172, 300]), (a) => a.type === 'line' && /25\.4 mm/.test(a.contents)),
+    tool('measure', 'measures a distance', (e) => drag(e, 0, [100, 300], [172, 300]), (a) => a.measure && /25\.4 mm/.test(a.contents)),
     tool('measureArea', 'measures an area', async (e) => { for (const p of [[100, 300], [172, 300], [172, 372], [100, 372]]) await click(e, 0, p); e.scroll.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true })); }, (a) => /645(\.\d+)? mm²/.test(a.contents ?? '')),
     ['pdf', 'pdf.tool.callout', 'puts a box with a line to the place it is about', async () => {
       const e = await open();

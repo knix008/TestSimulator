@@ -1026,12 +1026,14 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         super::ods_rules::read_conditional(t, &mut sheet, &reader.cell_styles);
         super::ods_spark::read_sparklines(t, &mut sheet);
         super::ods_extras::read_extras(t, &mut sheet);
+        super::ods_maps::read_style_maps(t, &docs, &mut sheet, &reader.cell_styles);
         crate::misc::api::settle_cameras(&mut sheet);
         sheets.push(sheet);
     }
     let arrays: HashSet<(usize, u32, u32)> = std::mem::take(&mut reader.arrays).into_iter().filter(|a| a.0 != usize::MAX).collect();
     super::ods_pivot::read_pivots(cx.root_element(), &mut sheets);
     super::ods_extras::pivot_extras(cx.root_element(), &mut sheets);
+    super::ods_changes::read_changes(cx.root_element(), &mut sheets);
     super::ods_tables::read_database_ranges(cx.root_element(), &mut sheets);
     for ne in cx.descendants().filter(|n| n.is_element() && n.tag_name().name() == "named-expressions") {
         for n in ne.children().filter(|n| n.is_element()) {
@@ -2236,6 +2238,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         tables = tables.replace(&names_mark(i), &own);
     }
     tables.push_str(&sources_xml(&links));
+    let changes = super::ods_changes::changes_xml(doc);
     let calc = calc_xml(&crate::misc::calc(doc)) + &super::ods_rules::validations_xml(&doc.sheets);
     let named = if named.is_empty() { String::new() } else { format!("<table:named-expressions>{named}</table:named-expressions>") };
     let book_protect = match &doc.protection {
@@ -2243,7 +2246,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         _ => String::new(),
     };
     let content = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content{NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:spreadsheet{book_protect}>{calc}{tables}{named}{dbranges}{pivots}</office:spreadsheet></office:body></office:document-content>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content{NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:spreadsheet{book_protect}>{changes}{calc}{tables}{named}{dbranges}{pivots}</office:spreadsheet></office:body></office:document-content>"
     );
     let mut named_styles = crate::misc::ods::named_xml(wb, &|n, s| cell_style_xml(n, s, None));
     for (name, look) in &rule_styles {

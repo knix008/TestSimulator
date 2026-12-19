@@ -437,11 +437,12 @@ fn scaling(o: Option<&Json>) -> String {
 }
 
 fn grid(o: Option<&Json>, default: bool) -> &'static str {
-    match o.and_then(|v| v.get("gridlines")).and_then(|v| v.as_bool()) {
-        Some(true) => "<c:majorGridlines/>",
-        Some(false) => "",
-        None if default => "<c:majorGridlines/>",
-        None => "",
+    if !o.and_then(|v| v.get("gridlines")).and_then(|v| v.as_bool()).unwrap_or(default) {
+        return String::new();
+    }
+    match s(o, "gridColor") {
+        Some(c) => format!("<c:majorGridlines><c:spPr><a:ln w=\"9525\"><a:solidFill><a:srgbClr val=\"{}\"/></a:solidFill></a:ln></c:spPr></c:majorGridlines>", xml_escape(&c.trim_start_matches('#').to_uppercase())),
+        None => "<c:majorGridlines/>".into(),
     }
 }
 
@@ -463,7 +464,7 @@ fn cat_ax(id: u32, cross: u32, pos: &str, o: Option<&Json>, delete: bool) -> Str
     format!(
         "<c:catAx><c:axId val=\"{id}\"/>{}<c:delete val=\"{}\"/><c:axPos val=\"{pos}\"/>{}{}<c:numFmt formatCode=\"General\" sourceLinked=\"1\"/>{TICKS}<c:crossAx val=\"{cross}\"/><c:crosses val=\"autoZero\"/><c:auto val=\"1\"/><c:lblAlgn val=\"ctr\"/><c:lblOffset val=\"100\"/><c:noMultiLvlLbl val=\"0\"/></c:catAx>",
         scaling(o),
-        u8::from(delete),
+        u8::from(delete || b(o, "hidden")),
         grid(o, false),
         ax_title(o)
     )
@@ -473,8 +474,9 @@ fn cat_ax(id: u32, cross: u32, pos: &str, o: Option<&Json>, delete: bool) -> Str
 fn val_ax(id: u32, cross: u32, pos: &str, o: Option<&Json>, gridlines: bool, crosses_max: bool, between: &str, percent: bool) -> String {
     let unit = f(o, "major").filter(|v| *v > 0.0).map(|v| format!("<c:majorUnit val=\"{}\"/>", num(v))).unwrap_or_default();
     format!(
-        "<c:valAx><c:axId val=\"{id}\"/>{}<c:delete val=\"0\"/><c:axPos val=\"{pos}\"/>{}{}{}{TICKS}<c:crossAx val=\"{cross}\"/><c:crosses val=\"{}\"/><c:crossBetween val=\"{between}\"/>{unit}</c:valAx>",
+        "<c:valAx><c:axId val=\"{id}\"/>{}<c:delete val=\"{}\"/><c:axPos val=\"{pos}\"/>{}{}{}{TICKS}<c:crossAx val=\"{cross}\"/><c:crosses val=\"{}\"/><c:crossBetween val=\"{between}\"/>{unit}</c:valAx>",
         scaling(o),
+        u8::from(b(o, "hidden")),
         grid(o, gridlines),
         ax_title(o),
         ax_numfmt(o, percent),
@@ -592,12 +594,13 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
     let plot_fill = s(opt(chart, "plotFill").map(|v| json!({ "c": v })).as_ref(), "c").map(|c| format!("<c:spPr>{}</c:spPr>", solid(c))).unwrap_or_default();
     let fill = s(opt(chart, "fill").map(|v| json!({ "c": v })).as_ref(), "c").map(|c| format!("<c:spPr>{}</c:spPr>", solid(c))).unwrap_or_default();
     let own = serde_json::to_string(chart).unwrap_or_default();
-    format!(
+    let xml = format!(
         "{XML_HEAD}<c:chartSpace xmlns:c=\"{NS_C}\" xmlns:a=\"{NS_A}\" xmlns:r=\"{NS_R}\"><c:roundedCorners val=\"0\"/>\
          <c:chart>{title}{view3d}<c:plotArea><c:layout/>{plot}{axis_xml}{table}{plot_fill}</c:plotArea>{legend}<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart>{fill}\
          <c:extLst><c:ext uri=\"{EXT_URI}\" xmlns:omni=\"{NS_OMNI}\"><omni:chart>{}</omni:chart></c:ext></c:extLst></c:chartSpace>",
         xml_escape(&own)
-    )
+    );
+    super::chartfonts::dress(xml, chart)
 }
 
 // ───────────────────────── the newer part
@@ -892,6 +895,12 @@ fn read_axis_opts(ax: Node) -> Map<String, Json> {
     if let Some(v) = val_of(ax, "majorUnit").and_then(|v| v.parse::<f64>().ok()) {
         m.insert("major".into(), json!(v));
     }
+    if matches!(val_of(ax, "delete").as_deref(), Some("1" | "true")) {
+        m.insert("hidden".into(), json!(true));
+    }
+    if let Some(c) = child(ax, "majorGridlines").and_then(srgb) {
+        m.insert("gridColor".into(), json!(c));
+    }
     if let Some(nf) = child(ax, "numFmt") {
         if attr(nf, "sourceLinked") == Some("0") {
             if let Some(code) = attr(nf, "formatCode") {
@@ -1112,6 +1121,9 @@ pub(crate) fn enrich(root: Node, chart: &mut Chart) {
         chart.id = if chart.id.is_empty() { id } else { chart.id.clone() };
         (chart.x, chart.y, chart.w, chart.h) = (x, y, w, h);
         return;
+    }
+    if let Some(fonts) = super::chartfonts::read(root) {
+        chart.extra.insert("fonts".into(), fonts);
     }
     let Some(plot) = root.descendants().find(|n| n.tag_name().name() == "plotArea") else { return };
     let groups: Vec<Node> = plot.children().filter(|n| n.is_element() && n.tag_name().name().ends_with("Chart")).collect();
@@ -1408,7 +1420,7 @@ mod tests {
                 { "type": "area", "errorBars": { "type": "custom", "plus": "B2:B6", "minus": "1,2,3,4,5" } }
             ],
             "dataLabels": { "value": true, "category": true, "position": "center", "numFmt": "0.0" },
-            "axes": { "value": { "min": 0, "max": 30, "major": 5, "title": "Value", "numFmt": "0.0" }, "category": { "title": "Group", "reverse": true }, "secondary": { "max": 40, "title": "Right" } },
+            "axes": { "value": { "min": 0, "max": 30, "major": 5, "title": "Value", "numFmt": "0.0" }, "category": { "title": "Group", "reverse": true, "hidden": true, "gridlines": true, "gridColor": "#aabbcc" }, "secondary": { "max": 40, "title": "Right" } },
             "fill": "#fafafa",
             "plotFill": "#eeeeee"
         })
@@ -1500,7 +1512,7 @@ mod tests {
         assert_eq!(c.extra["dataLabels"], json!({ "value": true, "category": true, "position": "center", "numFmt": "0.0" }));
         let axes = &c.extra["axes"];
         assert_eq!(axes["value"], json!({ "min": 0.0, "max": 30.0, "major": 5.0, "title": "Value", "numFmt": "0.0" }));
-        assert_eq!(axes["category"], json!({ "title": "Group", "reverse": true }));
+        assert_eq!(axes["category"], json!({ "title": "Group", "reverse": true, "hidden": true, "gridlines": true, "gridColor": "#aabbcc" }));
         assert_eq!(axes["secondary"]["max"], 40.0);
         assert_eq!(c.extra["fill"], "#fafafa");
         assert_eq!(c.extra["plotFill"], "#eeeeee");

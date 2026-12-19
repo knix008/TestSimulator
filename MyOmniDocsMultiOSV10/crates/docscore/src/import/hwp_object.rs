@@ -438,9 +438,6 @@ fn inline(part: Part, (w, h): (f64, f64), files: Files, name: &str) -> Inline {
                             fill.size = vec![r2(f64::from(pw) * 0.75), r2(f64::from(ph) * 0.75)];
                         }
                         fill.src = shown(&bytes, &file).0;
-                        if fill.mode == "none" {
-                            fill.src.clear();
-                        }
                     }
                     _ => fill.kind.clear(),
                 }
@@ -555,7 +552,8 @@ fn place(raw: &RawObject, size: (f64, f64), column: f64, fx: &mut ImageX) -> Pla
                         (align, x) = ("left", left);
                     }
                 }
-                obj.at = vec![r2(x), f64::from(y.max(0.0))];
+                // (Above its paragraph when the offset says so: over what stands there.)
+                obj.at = vec![r2(x), f64::from(y)];
                 if obj.at == [0.0, 0.0] || !fx.rel_v.is_empty() {
                     obj.at.clear();
                 }
@@ -574,7 +572,9 @@ fn place(raw: &RawObject, size: (f64, f64), column: f64, fx: &mut ImageX) -> Pla
 pub fn object(mut raw: RawObject, column: f64, files: Files, out: &mut ParaOut) {
     let whole = (raw.place.width as f64, raw.place.height as f64);
     let part = std::mem::take(&mut raw.part);
-    let size = if part.kind == Kind::Group || matches!(part.kind, Kind::Equation | Kind::Form) { whole } else { size_of(&part, whole) };
+    // (A picture or an embedded object that is not turned is as large as the room it takes: the size in its drawing may be an old one.)
+    let plain = matches!(part.kind, Kind::Picture | Kind::Ole) && part.angle == 0.0 && raw.width_by.is_empty() && raw.height_by.is_empty() && whole.0 > 1.0 && whole.1 > 1.0;
+    let size = if plain || matches!(part.kind, Kind::Group | Kind::Equation | Kind::Form) { whole } else { size_of(&part, whole) };
     let alt = raw.place.alt.replace("\r\n", "\n").replace('\r', "\n");
     let mut one = inline(part, size, files, &alt);
     let mut nothing = ImageX::default();

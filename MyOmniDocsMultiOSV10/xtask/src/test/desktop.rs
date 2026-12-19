@@ -247,7 +247,8 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         parts.insert((*name).to_string(), serde_json::Value::String(std::fs::read_to_string(root().join("test").join(name))?));
     }
     main.eval(&format!(
-        "globalThis.__checkParts = Object.fromEntries(Object.entries({}).map(([name, text]) => [name, URL.createObjectURL(new Blob([text], {{ type: 'text/javascript' }}))])); return true;",
+        // A part that imports another one gets that one's blob (a blob has no folder to look in).
+        "const texts = {}; const made = {{}}; const url = (name) => made[name] ??= URL.createObjectURL(new Blob([texts[name].replace(/from '\\.\\/([\\w-]+\\.js)'/g, (all, other) => (texts[other] ? `from '${{url(other)}}'` : all))], {{ type: 'text/javascript' }})); for (const name of Object.keys(texts)) url(name); globalThis.__checkParts = made; return true;",
         serde_json::Value::Object(parts)
     ))?;
     main.eval(&format!(
@@ -326,6 +327,15 @@ pub(super) fn run(report: Report, options: &Options) -> Result<()> {
         dialog.eval("document.querySelector('[data-dialog-button=\"close\"]').click(); return true;")?;
         Ok(())
     });
+    for (command, what) in [("app.keys", "own shortcuts"), ("app.bar", "own tool bar buttons")] {
+        check(report, "dialog", &format!("The window for {what} opens by itself and lines up"), || {
+            main.eval(&format!("Promise.resolve(globalThis.__myomnidocs.run({})).catch(() => {{}}); return true;", lit(command)))?;
+            let mut dialog = window_with(port, "dialog", ".popup-foot [data-dialog-button]", 10_000)?;
+            measure(&mut dialog, ".popup", "['.popup-head']")?;
+            dialog.eval("document.querySelector('[data-dialog-button=\"cancel\"]').click(); return true;")?;
+            Ok(())
+        });
+    }
     for (doc, command, label) in [("guide", "userGuide", "the user's guide"), ("tutorial", "tutorial", "the tutorial")] {
         check(report, "help", &format!("{label} opens in a window of its own; its bars line up; Print opens the print window"), || {
             main.eval(&format!("globalThis.__myomnidocs.run({}); return true;", lit(command)))?;

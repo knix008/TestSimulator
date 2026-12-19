@@ -200,6 +200,8 @@ pub fn settle_lists(doc: &mut Document) {
 #[derive(Debug, Clone, PartialEq)]
 pub struct NoteShape {
     pub format: String,
+    /// The letters before and after the number.
+    pub around: [String; 2],
     /// 0 goes on, 1 each section, 2 each page.
     pub restart: u8,
     pub start: u32,
@@ -223,6 +225,7 @@ pub fn read_note_shape(d: &[u8]) -> NoteShape {
     let kind = le(d, at + 6, 1) as u8;
     NoteShape {
         format: crate::hwpfields::number_of_code(attr & 0xFF).into(),
+        around: [6, 8].map(|at| char::from_u32(le(d, at, 2)).filter(|c| *c >= ' ').map(String::from).unwrap_or_default()),
         restart: ((attr >> 10) & 3) as u8,
         start: le(d, 10, 2),
         length,
@@ -236,8 +239,11 @@ impl NoteShape {
     pub fn of(look: &NoteLook, endnote: bool) -> NoteShape {
         let (format, start, restart) = if endnote { (if look.end_format.is_empty() { "lower-roman" } else { &look.end_format }, look.end_start, "") } else { (if look.foot_format.is_empty() { "decimal" } else { look.foot_format.as_str() }, look.foot_start, look.foot_restart.as_str()) };
         let gap = |v: f32, usual: i64| if v > 0.0 { (v * 100.0).round() as i64 } else { usual };
+        let text = if endnote { &look.end_text } else { &look.foot_text };
+        let around = text.split_once("%1").map_or([String::new(), String::new()], |(a, b)| [a.into(), b.into()]);
         NoteShape {
             format: format.into(),
+            around,
             restart: match restart {
                 "section" => 1,
                 "page" => 2,
@@ -262,8 +268,9 @@ impl NoteShape {
     pub fn record(&self, width: i64, endnote: bool) -> Vec<u8> {
         let mut out = Vec::new();
         out.extend((crate::hwpfields::number_code(&self.format) | u32::from(self.restart) << 10).to_le_bytes());
-        // (The user's letter, nothing before the number, a bracket after it.)
-        for v in [0u16, 0, 0x29, self.start as u16] {
+        // (The user's letter, what is before the number and after it: one letter each.)
+        let side = |k: usize| self.around[k].encode_utf16().next().unwrap_or(0);
+        for v in [0u16, side(0), side(1), self.start as u16] {
             out.extend(v.to_le_bytes());
         }
         let length = if endnote && self.length == -1 { WHOLE } else { self.units(width) };
@@ -282,8 +289,10 @@ impl NoteShape {
     pub fn xml(&self, width: i64, endnote: bool) -> String {
         let (w, style, color) = crate::cellborders::parts(&self.line).map_or((0.34, "", "#000000".to_string()), |(w, s, c)| (w, s, c));
         format!(
-            r#"<hp:autoNumFormat type="{}" userChar="" prefixChar="" suffixChar=")" supscript="0"/><hp:noteLine length="{}" type="{}" width="{} mm" color="{}"/><hp:noteSpacing betweenNotes="{}" belowLine="{}" aboveLine="{}"/><hp:numbering type="{}" newNum="{}"/><hp:placement place="{}" beneathText="0"/>"#,
+            r#"<hp:autoNumFormat type="{}" userChar="" prefixChar="{}" suffixChar="{}" supscript="0"/><hp:noteLine length="{}" type="{}" width="{} mm" color="{}"/><hp:noteSpacing betweenNotes="{}" belowLine="{}" aboveLine="{}"/><hp:numbering type="{}" newNum="{}"/><hp:placement place="{}" beneathText="0"/>"#,
             crate::hwpfields::number_name(&self.format),
+            util::xml_escape(&self.around[0]),
+            util::xml_escape(&self.around[1]),
             if endnote && self.length == -1 { WHOLE } else { self.units(width) },
             if self.line.is_empty() { "NONE" } else { crate::hwpfields::line_name(style) },
             crate::hwpfields::WIDTHS[crate::hwpfields::width_number(w)],
@@ -304,6 +313,7 @@ impl NoteShape {
         let kind = of("noteLine", "type");
         NoteShape {
             format: crate::hwpfields::number_of_name(&of("autoNumFormat", "type")).into(),
+            around: [of("autoNumFormat", "prefixChar"), of("autoNumFormat", "suffixChar")],
             restart: match of("numbering", "type").as_str() {
                 "ON_SECTION" => 1,
                 "ON_PAGE" => 2,
@@ -329,7 +339,10 @@ pub fn note_look(foot: &NoteShape, end: &NoteShape, width: i64, endnotes: bool) 
         n if n < 0 || n as f32 >= wide * 0.99 => 100.0,
         n => round2(n as f32 / wide * 100.0),
     };
+    let text = |s: &NoteShape| if s.around.iter().all(String::is_empty) { String::new() } else { format!("{}%1{}", s.around[0], s.around[1]) };
     let look = NoteLook {
+        foot_text: text(foot),
+        end_text: if endnotes { text(end) } else { String::new() },
         foot_format: if foot.format == "decimal" { String::new() } else { foot.format.clone() },
         end_format: if end.format == "lower-roman" || !endnotes { String::new() } else { end.format.clone() },
         foot_start: if foot.start > 1 { foot.start } else { 0 },

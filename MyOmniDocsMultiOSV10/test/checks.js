@@ -2770,10 +2770,17 @@ const pdfChecks = [
   ['pdf', 'newPdf', 'makes a PDF from chosen pictures', async () => {
     await closeOffice('pdf');
     fakeOpen([await pngFile(), await pngFile()]);
-    await exec('newPdf');
+    await withForm('newPdf', { from: 'pictures' });
     const e = await until(() => pdfEd(), 6000, 'the new PDF');
     expect(e.pageCount === 2, () => `${e.pageCount} pages`);
   }, WEB],
+  ['pdf', 'newPdf', 'makes empty pages of the chosen paper', async () => {
+    await closeOffice('pdf');
+    await app().newOffice('pdf', { values: { from: 'blank', paper: 'a5', landscape: true, pages: 3 } });
+    const e = await until(() => pdfEd(), 6000, 'the new PDF');
+    expect(e.pageCount === 3 && Math.abs(e.doc.pages[0].width - 595.3) < 1 && Math.abs(e.doc.pages[0].height - 419.5) < 1, () => JSON.stringify(e.doc.pages));
+    await closeOffice('pdf');
+  }],
   ...pdfToolChecks,
   ['pdf', 'pdf.toolColor', 'sets the colour of the current tool', async () => {
     const e = await pdfFresh();

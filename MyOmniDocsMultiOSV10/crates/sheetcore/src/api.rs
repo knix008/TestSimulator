@@ -87,6 +87,9 @@ fn detect(name: &str, bytes: &[u8]) -> &'static str {
     let ext = util::extension(name);
     if bytes.starts_with(b"PK") {
         if let Ok(mut z) = util::ZipIn::open(bytes) {
+            if z.has("xl/workbook.bin") {
+                return "xlsb";
+            }
             if z.names().iter().any(|n| n.starts_with("xl/")) {
                 return "xlsx";
             }
@@ -132,6 +135,7 @@ fn detect(name: &str, bytes: &[u8]) -> &'static str {
 pub fn load(name: &str, data: &[u8], lang: &str) -> Result<Workbook, String> {
     let loaded = match detect(name, data) {
         "xlsx" => io::xlsx::read(data)?,
+        "xlsb" => io::xlsb::read(data)?,
         "ods" => io::ods::read(data)?,
         "xls" => io::read_xls(data)?,
         "fods" => io::read_flat_ods(data)?,
@@ -474,6 +478,9 @@ fn replace(wb: &mut Workbook, args: &Json) -> Res {
     let styles_before = wb.styles.list.len();
     if !ops_list.is_empty() {
         let fx = ops::apply(wb, &ops_list)?;
+        if crate::changes::recording(&before) {
+            crate::changes::record(wb, &before, &ops_list, arg_str(args, "author").unwrap_or(""), args.get("now").and_then(Json::as_f64).unwrap_or(0.0));
+        }
         if fx.undoable {
             wb.push_undo(arg_str(args, "label").unwrap_or("Replace"), before.clone());
         }
@@ -548,6 +555,7 @@ fn save(wb: &Workbook, args: &Json) -> Res {
     let si = sheet_index(wb, args)?;
     let bytes = match format.as_str() {
         "xlsx" | "xlsm" => crate::misc::api::xlsx_with_cameras(wb, args)?,
+        "xlsb" => io::xlsb::from_xlsx(&crate::misc::api::xlsx_with_cameras(wb, args)?)?,
         "xltx" => {
             // A template is the same package under another content type.
             let mut z = util::ZipIn::open(&crate::misc::api::xlsx_with_cameras(wb, args)?)?;
@@ -634,7 +642,12 @@ pub fn call(method: &str, args: &Json) -> Res {
             let label = arg_str(args, "label").unwrap_or("Edit").to_string();
             let before = wb.doc.clone();
             let styles_before = wb.styles.list.len();
+            // Set before the batch: recording starts after the op that turns it on.
+            let noting = crate::changes::recording(&wb.doc) && !ops_list.iter().any(|o| o.get("op").and_then(Json::as_str) == Some("changes"));
             let fx = ops::apply(wb, &ops_list)?;
+            if noting {
+                crate::changes::record(wb, &before, &ops_list, arg_str(args, "author").unwrap_or(""), args.get("now").and_then(Json::as_f64).unwrap_or(0.0));
+            }
             if fx.undoable {
                 wb.push_undo(&label, before.clone());
             }
@@ -830,7 +843,7 @@ mod tests {
     #[test]
     fn templates_through_the_api() {
         let list = call("sheet.templates", &json!({ "lang": "ko" })).unwrap();
-        assert_eq!(list.as_array().unwrap().len(), 8);
+        assert_eq!(list.as_array().unwrap().len(), 16);
         assert_eq!(list[0]["name"], "가계부");
         assert_eq!(list[0]["categoryName"], "개인");
         let en = call("sheet.templates", &json!({ "lang": "en" })).unwrap();

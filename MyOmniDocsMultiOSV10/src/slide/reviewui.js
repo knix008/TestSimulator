@@ -60,7 +60,7 @@ export function reviewPart(app, { ed, has, C, panelState }) {
     const list = here(); const k = at();
     const item = (c, i) => `<div class="comment-item${i === k ? ' active' : ''}${c.resolved ? ' resolved' : ''}" data-comment-item="${i}" data-act="commentPick:${i}">${head(c, `<span class="comment-badge">${i + 1}</span>`, button(`commentDone:${i}`, 'slCommentResolve', t(c.resolved ? 'slide.reopenComment' : 'slide.resolveComment'), c.resolved) + button(`commentDel:${i}`, 'trash', t('action.delete')))}${(c.replies ?? []).map((r, j) => `<div class="comment-reply">${head(r, '', button(`replyDel:${i}:${j}`, 'trash', t('action.delete')))}</div>`).join('')}</div>`;
     return section('slComment', t('slide.panel.comments'), list.length ? `<div class="comment-list">${list.map(item).join('')}</div>` : empty('slComment', t('slide.noComments')))
-      + actions([['sl.comment', 'slComment', t('slide.comment')], ...(list.length ? [['sl.replyComment', 'slCommentReply', t('slide.replyComment')], ['sl.editComment', 'slCommentEdit', t('slide.editComment')]] : []), ['sl.prevComment', 'slCommentPrev', t('slide.prevComment')], ['sl.nextComment', 'slCommentNext', t('slide.nextComment')], ['sl.deleteComments', 'slCommentDelete', t('slide.deleteComments')]]);
+      + `<div class="insp-section">${actions([['sl.comment', 'slComment', t('slide.comment')], ...(list.length ? [['sl.replyComment', 'slCommentReply', t('slide.replyComment')], ['sl.editComment', 'slCommentEdit', t('slide.editComment')]] : []), ['sl.prevComment', 'slCommentPrev', t('slide.prevComment')], ['sl.nextComment', 'slCommentNext', t('slide.nextComment')], ['sl.deleteComments', 'slCommentDelete', t('slide.deleteComments')]])}</div>`;
   }
 
   // ───────────────────────── accessibility
@@ -118,7 +118,7 @@ export function reviewPart(app, { ed, has, C, panelState }) {
     const field = (k) => formRow('docProps', t(`sheet.misc.prop.${k === 'comments' ? 'description' : k}`), k === 'comments' ? `<textarea data-p="${k}" rows="2">${escapeHtml(m[k] ?? '')}</textarea>` : `<input type="text" data-p="${k}" value="${escapeHtml(m[k] ?? '')}"/>`);
     const v = given(arg) ?? await bodyDialog({
       title: t('slide.properties'), glyph: 'slProps', width: 620,
-      body: `${formRows(PROPS.map(field))}<div class="prop-facts">${facts.map(([k, x]) => `<span><b>${escapeHtml(t(`slide.prop.${k}`))}</b><i>${escapeHtml(String(x))}</i></span>`).join('')}</div><h4 class="prop-head">${escapeHtml(t('slide.prop.own'))}</h4><div data-owns>${(m.custom ?? []).map(own).join('')}</div><button type="button" class="dialog-button" data-own-add>${icon('plus')}<span>${escapeHtml(t('slide.prop.add'))}</span></button>`,
+      body: `${formRows(PROPS.map(field))}<div class="prop-facts">${facts.map(([k, x]) => `<span><b>${escapeHtml(t(`slide.prop.${k}`))}</b><i>${escapeHtml(String(x))}</i></span>`).join('')}</div><h4 class="prop-head">${escapeHtml(t('slide.prop.own'))}</h4><div data-owns>${(m.custom ?? []).map(own).join('')}</div><button type="button" class="insp-button" data-own-add>${icon('plus')}<span>${escapeHtml(t('slide.prop.add'))}</span></button>`,
       onMount: (box) => box.addEventListener('click', (event) => {
         if (event.target.closest('[data-own-add]')) box.querySelector('[data-owns]').insertAdjacentHTML('beforeend', own());
         event.target.closest('[data-own-drop]')?.closest('.prop-own').remove();
@@ -152,7 +152,10 @@ export function reviewPart(app, { ed, has, C, panelState }) {
     const file = given(arg)?.file ?? await app.chooseFile(SLIDE_EXT);
     if (!file?.data) return;
     const other = await app.core('slide.import', { name: file.name, data: file.data });
-    const list = slideChanges(e.pres, other);
+    // Both written and read the same way: only what differs in them shows, not how a file says it.
+    const plain = async (pres) => app.core('slide.import', { name: 'a.pptx', data: await app.core('slide.export', { pres, format: 'pptx' }) });
+    if (e.editing) e.finishEditing();
+    const list = slideChanges(await plain(e.pres), await plain(other));
     if (!list.length) { app.notify('info', t('slide.mergeSame')); return; }
     const pic = (pres, i) => (i === null ? '<span class="merge-none">—</span>' : `<span class="reuse-box">${slideHtml(pres, pres.slides[i], 200, { number: i + 1 })}</span>`);
     const v = given(arg)?.take ?? await bodyDialog({

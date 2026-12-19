@@ -96,7 +96,7 @@ export default function checks(h) {
     }],
     [G, 'sl.chart', 'the format panel sets kind, trendline and gridlines', async () => {
       await made();
-      h.app().showPanel?.('right');
+      h.app().showPanel?.('right'); document.querySelector('[data-panel-tab="right:format"]')?.click();
       await field('chartType', 'barStacked');
       expect(c().kind === 'bar' && c().stacked, () => JSON.stringify(c()));
       await field('chxGrid', false);

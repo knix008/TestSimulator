@@ -9,7 +9,7 @@ const SIZES = [12, 14, 16, 18, 22, 26, 32, 40];
 let notesSize = 16; // holds for the next show too
 
 /**
- * `show`: { stage, openWindow, pres(), entry(), upcoming(), steps(), blank(), paused(), pause(), restart(), elapsed() }.
+ * `show`: { stage, pres(), entry(), upcoming(), steps(), blank(), paused(), pause(), restart(), elapsed() }.
  * Returns { room(), draw(), close() }.
  */
 export function presenterSide(root, show) {
@@ -63,7 +63,7 @@ export function presenterSide(root, show) {
   }
   async function audience() {
     if (other && !other.closed) { other.close(); other = null; return; }
-    other = await (show.openWindow?.() ?? window.open('', 'audience', 'popup,width=960,height=540'));
+    other = window.open('about:blank#audience', 'audience', 'popup,width=960,height=540');
     if (!other) return;
     const doc = other.document;
     doc.title = t('show.audience');

@@ -231,7 +231,8 @@ fn xf(b: &[u8], cell: bool) -> String {
         let _ = write!(x, " xfId=\"{}\"", if parent == 0xFFFF { 0 } else { parent });
     }
     for (i, n) in ["NumberFormat", "Font", "Alignment", "Border", "Fill", "Protection"].iter().enumerate() {
-        if (used >> i & 1 == 1) == cell {
+        // (For a named style the mark means that it leaves the matter alone.)
+        if used >> i & 1 == 1 {
             let _ = write!(x, " apply{n}=\"{}\"", cell as u8);
         }
     }
@@ -494,7 +495,7 @@ fn table_info(data: &[u8], sheet: u32) -> TableInfo {
             343 => {
                 c.take(20);
                 t.id = c.u32();
-                c.take(48);
+                c.take(40);
                 let name = c.text();
                 t.name = c.text().or(name).unwrap_or_default();
             }
@@ -761,7 +762,7 @@ impl Sheet<'_> {
         let mut arrays: HashMap<(u32, u32), (Area, Tokens)> = HashMap::new();
         let mut shared: Vec<((u32, u32), Area, Tokens)> = Vec::new();
         let mut tables: HashMap<(u32, u32), String> = HashMap::new();
-        for (id, b) in records(data) {
+        for (id, b) in records(data).skip_while(|r| r.0 != 145).take_while(|r| r.0 != 146) {
             let mut c = Cur::new(b);
             match id {
                 0 => {
@@ -871,17 +872,17 @@ impl Sheet<'_> {
         let mut x = format!("<worksheet {MAIN}>");
         let mut later = BTreeMap::<u32, String>::new(); // what stands behind the cells, in the order of the XML
         let mut filter = String::new();
-        let mut custom_views = 0;
+        // Views kept under a name repeat many of these records, and newer programs add some of their own.
+        let mut inside = 0;
         let mut newer = false; // a protected range said twice: the first time with the newer kind of password
         for (id, b) in records(data) {
             let mut c = Cur::new(b);
-            // Views kept under a name repeat many of these records.
             match id {
-                423 => custom_views += 1,
-                424 => custom_views -= 1,
+                423 | 35 | 37 => inside += 1,
+                424 | 36 | 38 => inside -= 1,
                 _ => {}
             }
-            if custom_views > 0 {
+            if inside > 0 {
                 continue;
             }
             match id {
@@ -1187,7 +1188,8 @@ impl Sheet<'_> {
                         num(v)
                     };
                     let kind = name_of(&POINTS, kind).unwrap_or("num");
-                    let _ = write!(rule, "<cfvo type=\"{kind}\" val=\"{}\"{}/>", attr_text(&text), if gte == 0 { " gte=\"0\"" } else { "" });
+                    let val = if matches!(kind, "min" | "max") { String::new() } else { format!(" val=\"{}\"", attr_text(&text)) };
+                    let _ = write!(rule, "<cfvo type=\"{kind}\"{val}{}/>", if gte == 0 { " gte=\"0\"" } else { "" });
                 }
                 564 => {
                     let _ = write!(colors, "<color{}/>", color(&mut c, palette).unwrap_or_default());
@@ -1391,6 +1393,7 @@ pub fn to_package(bytes: &[u8]) -> Result<Vec<u8>, String> {
         return Ok(bytes.to_vec());
     }
     let (mut book, sheet_ids, link_ids) = outline(&data);
+    book.own = zip.text("docProps/app.xml").is_some_and(|t| t.contains("<Application>MyOmniDocs<"));
     let rels = rels_of(&mut zip, &main);
     let target = |id: &str| rels.iter().find(|r| r.id == id && !r.external).map(|r| r.target.clone());
     let of = |kind: &str| rels.iter().find(|r| r.kind == kind && !r.external).map(|r| r.target.clone());

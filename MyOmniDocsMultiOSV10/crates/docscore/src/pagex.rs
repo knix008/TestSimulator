@@ -417,6 +417,11 @@ pub struct NoteLook {
     /// A number format ("": footnotes 1, endnotes i).
     pub foot_format: String,
     pub end_format: String,
+    /// What stands round the number ("%1)", "문%1)"; "": nothing).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub foot_text: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub end_text: String,
     /// The first number (0: 1).
     pub foot_start: u32,
     pub end_start: u32,

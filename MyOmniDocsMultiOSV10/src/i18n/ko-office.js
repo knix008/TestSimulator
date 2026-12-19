@@ -128,7 +128,7 @@ export default {
   'slide.removeSection': '구역 제거', 'slide.sectionName': '구역 이름', 'slide.sectionDefault': '새 구역', 'slide.comment': '새 메모', 'slide.commentText': '메모', 'slide.deleteComments': '이 슬라이드의 메모 삭제',
   'slide.panel.comments': '메모', 'slide.noComments': '이 슬라이드에는 메모가 없습니다', 'slide.video': '비디오', 'slide.audio': '오디오', 'slide.autoplay': '자동으로 시작', 'slide.loopClip': '멈출 때까지 반복',
   'slide.posterFrame': '포스터 프레임', 'slide.previewClip': '재생', 'slide.actionButton': '실행 단추', 'slide.action.next': '다음 슬라이드', 'slide.action.prev': '이전 슬라이드', 'slide.action.first': '첫 슬라이드',
-  'slide.action.last': '마지막 슬라이드', 'slide.action.end': '쇼 마침', 'slide.action.home': '홈', 'slide.linkPlace': '현재 프레젠테이션의 위치', 'slide.linkAddress': '주소', 'slide.linkWeb': '웹 페이지 또는 파일 (아래 주소)', 'slide.zoom': '슬라이드 확대/축소',
+  'slide.action.last': '마지막 슬라이드', 'slide.action.end': '쇼 마침', 'slide.action.home': '홈', 'slide.linkPlace': '연결 대상', 'slide.linkAddress': '주소', 'slide.linkWeb': '웹 페이지 또는 파일 (아래 주소)', 'slide.zoom': '슬라이드 확대/축소',
   'slide.zoomTarget': '대상 슬라이드', 'slide.summaryZoom': '요약 확대/축소', 'slide.summaryTitle': '요약', 'slide.motionPath': '이동 경로', 'slide.fx.path': '이동 경로', 'slide.path.right': '오른쪽',
   'slide.path.left': '왼쪽', 'slide.path.down': '아래로', 'slide.path.up': '위로', 'slide.path.diagonal': '대각선', 'slide.path.arc': '호', 'slide.path.circle': '원', 'slide.path.zigzag': '지그재그',
   'slide.path.wave': '물결', 'slide.animationPane': '애니메이션 창', 'slide.noAnimationsOnSlide': '이 슬라이드에는 애니메이션이 없습니다', 'slide.moveEarlier': '앞으로 이동', 'slide.moveLater': '뒤로 이동', 'slide.type.shape': '도형',
@@ -337,7 +337,7 @@ export default {
   'start.slideTemplates': '프레젠테이션 서식',
   'start.sheetTemplates': '스프레드시트 서식',
   // 스프레드시트: 피벗 테이블, 스파크라인, 가상 분석, 윤곽, 보호
-  'format.xls': '스프레드시트 97-2003 (.xls)',
+  'format.xls': '스프레드시트 97-2003 (.xls)', 'format.xlsb': '바이너리 통합 문서 (.xlsb)',
   'sheet.pivot': '피벗 테이블…', 'sheet.pivotEdit': '피벗 테이블 편집…', 'sheet.pivotRefresh': '피벗 테이블 새로 고침', 'sheet.pivotRefreshAll': '모든 피벗 테이블 새로 고침',
   'sheet.pivotDelete': '피벗 테이블 삭제', 'sheet.pivotMenu': '피벗 테이블', 'sheet.sparkLine': '꺾은선형 스파크라인…', 'sheet.sparkColumn': '열 스파크라인…',
   'sheet.sparkWinLoss': '승패 스파크라인…', 'sheet.sparkClear': '스파크라인 지우기', 'sheet.sparklines': '스파크라인', 'sheet.goalSeek': '목표값 찾기…',

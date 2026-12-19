@@ -6,9 +6,11 @@
 
 mod across;
 mod app;
+mod chartlooks;
 mod charts;
 mod format;
 mod functions;
+mod objects;
 mod parts;
 mod range;
 mod refs;
@@ -107,7 +109,10 @@ pub enum Node {
     Charts(u32),
     Chart(u32, String, charts::ChartPart),
     Shapes(u32),
+    /// (Several shapes: their ids joined.)
     Shape(u32, String, Part),
+    Pictures(u32),
+    Freeform(u32, crate::freeform::Path),
     Tables(u32),
     Table(u32, String, tables::TablePart),
     Pivots(u32),
@@ -170,7 +175,10 @@ impl Kind for Node {
             Node::Charts(_) => "ChartObjects",
             Node::Chart(_, _, p) => p.type_name(),
             Node::Shapes(_) => "Shapes",
+            Node::Shape(_, id, Part::Shape) if id.contains(objects::JOIN) => "ShapeRange",
             Node::Shape(_, _, p) => p.type_name(),
+            Node::Pictures(_) => "Pictures",
+            Node::Freeform(..) => "FreeformBuilder",
             Node::Tables(_) => "ListObjects",
             Node::Table(_, _, p) => p.type_name(),
             Node::Pivots(_) => "PivotTables",
@@ -195,6 +203,11 @@ enum Pending {
     Dialog,
     Wait,
     Nothing,
+    Yes,
+    /// A picture for a sheet at a place (points).
+    Picture(u32, [Option<f64>; 4]),
+    /// A picture of cells or objects for the clipboard.
+    Copied,
 }
 
 /// The sort settings of a sheet's or table's Sort object.
@@ -233,6 +246,8 @@ pub struct SheetHost {
     screen: bool,
     pub status: Option<String>,
     copied: Option<(Rc<Rng>, bool)>,
+    /// Objects or a picture copied by a macro.
+    objects: Option<objects::Held>,
     queue: Vec<Event>,
     /// The ends of the handlers' names the project has ("change", "open"…).
     pub handlers: HashSet<String>,
@@ -265,7 +280,7 @@ pub struct SheetHost {
 
 const TYPES: &[&str] = &[
     "application", "workbooks", "workbook", "sheets", "worksheets", "worksheet", "range", "areas", "font", "interior", "borders", "border", "characters", "style", "validation", "formatconditions", "formatcondition", "colorscale", "databar", "iconsetcondition", "top10", "uniquevalues", "aboveaverage", "comments", "comment", "hyperlinks", "hyperlink", "names", "name", "window", "autofilter", "filters", "filter",
-    "sort", "sortfields", "sortfield", "pagesetup", "hpagebreaks", "vpagebreaks", "tab", "outline", "chartobjects", "chartobject", "chart", "charts", "series", "seriescollection", "axis", "axes", "charttitle", "axistitle", "legend", "datalabels", "trendline", "trendlines", "chartarea", "plotarea", "chartformat", "gridlines", "point", "points", "shapes", "shape", "shaperange", "fillformat", "lineformat", "colorformat", "shadowformat", "textframe", "textframe2", "textrange", "textrange2",
+    "sort", "sortfields", "sortfield", "pagesetup", "hpagebreaks", "vpagebreaks", "tab", "outline", "chartobjects", "chartobject", "chart", "charts", "series", "seriescollection", "axis", "axes", "charttitle", "axistitle", "legend", "datalabels", "trendline", "trendlines", "chartarea", "plotarea", "chartformat", "gridlines", "point", "points", "shapes", "shape", "shaperange", "pictures", "picture", "freeformbuilder", "chartgroup", "fillformat", "lineformat", "colorformat", "shadowformat", "textframe", "textframe2", "textrange", "textrange2",
     "listobjects", "listobject", "listcolumns", "listcolumn", "listrows", "listrow", "pivottables", "pivottable", "pivotcache", "pivotfield", "pivotitem", "worksheetfunction", "filedialog", "documentproperties", "documentproperty",
 ];
 
@@ -275,7 +290,7 @@ const GLOBALS: &[&str] = &[
 
 /// What a sheet's own module means by a bare name.
 const SHEET_MEMBERS: &[&str] = &[
-    "range", "cells", "rows", "columns", "name", "index", "visible", "activate", "select", "copy", "move", "delete", "paste", "pastespecial", "protect", "unprotect", "protectcontents", "usedrange", "autofiltermode", "autofilter", "filtermode", "showalldata", "sort", "listobjects", "chartobjects", "shapes", "comments", "hyperlinks", "pagesetup", "printout", "calculate", "tab", "codename", "parent", "next", "previous", "outline", "pivottables", "evaluate", "names", "standardwidth", "standardheight", "application",
+    "range", "cells", "rows", "columns", "name", "index", "visible", "activate", "select", "copy", "move", "delete", "paste", "pastespecial", "protect", "unprotect", "protectcontents", "usedrange", "autofiltermode", "autofilter", "filtermode", "showalldata", "sort", "listobjects", "chartobjects", "shapes", "pictures", "comments", "hyperlinks", "pagesetup", "printout", "calculate", "tab", "codename", "parent", "next", "previous", "outline", "pivottables", "evaluate", "names", "standardwidth", "standardheight", "application",
 ];
 const BOOK_MEMBERS: &[&str] = &["name", "fullname", "path", "sheets", "worksheets", "charts", "activesheet", "names", "save", "saveas", "savecopyas", "close", "saved", "activate", "protect", "unprotect", "protectstructure", "builtindocumentproperties", "title", "author", "codename", "refreshall", "printout", "windows", "application"];
 
@@ -299,6 +314,7 @@ impl SheetHost {
             screen: true,
             status: None,
             copied: None,
+            objects: None,
             queue: Vec::new(),
             handlers: HashSet::new(),
             pending: HashMap::new(),
@@ -720,7 +736,7 @@ impl SheetHost {
                 _ => Err(RtError::no_member("Areas", name)),
             },
             Node::Font(_) | Node::Interior(_) | Node::Borders(_) | Node::Border(..) | Node::Characters(..) | Node::Style(_) => self.format_call(n, name, a),
-            Node::Charts(_) | Node::Chart(..) | Node::Shapes(_) | Node::Shape(..) | Node::Controls(..) => self.drawing_call(n, name, a, access),
+            Node::Charts(_) | Node::Chart(..) | Node::Shapes(_) | Node::Shape(..) | Node::Pictures(_) | Node::Freeform(..) | Node::Controls(..) => self.drawing_call(n, name, a, access),
             Node::Tables(_) | Node::Table(..) | Node::Pivots(_) | Node::Pivot(..) | Node::PivotCaches | Node::PivotCache(_) => self.table_call(n, name, a),
             _ => self.part_call(n, name, a),
         }
@@ -733,7 +749,7 @@ impl SheetHost {
             Node::Sheets(_) | Node::Sheet(_) => self.sheet_put(n, name, v),
             Node::Range(r) => self.range_put(r, name, a, v),
             Node::Font(_) | Node::Interior(_) | Node::Borders(_) | Node::Border(..) | Node::Characters(..) | Node::Style(_) => self.format_put(n, name, v),
-            Node::Charts(_) | Node::Chart(..) | Node::Shapes(_) | Node::Shape(..) | Node::Controls(..) => self.drawing_put(n, name, a, v),
+            Node::Charts(_) | Node::Chart(..) | Node::Shapes(_) | Node::Shape(..) | Node::Pictures(_) | Node::Freeform(..) | Node::Controls(..) => self.drawing_put(n, name, a, v),
             Node::Tables(_) | Node::Table(..) | Node::Pivots(_) | Node::Pivot(..) | Node::PivotCaches | Node::PivotCache(_) => self.table_put(n, name, v),
             _ => self.part_put(n, name, v),
         }
@@ -929,6 +945,13 @@ impl Host for SheetHost {
         match p {
             Pending::Wait => yes(),
             Pending::Nothing => nothing(),
+            Pending::Yes => yes(),
+            Pending::Picture(u, place) => self.picture_chosen(u, place, &answer),
+            Pending::Copied => {
+                self.copied = None;
+                self.objects = answer["src"].as_str().map(|src| objects::Held::Picture(src.into(), answer["width"].as_f64().unwrap_or(100.0), answer["height"].as_f64().unwrap_or(60.0)));
+                nothing()
+            }
             Pending::SaveName => done(answer.as_str().map_or(Value::Bool(false), Value::str)),
             Pending::OpenName(many) => {
                 let list: Vec<String> = match &answer {

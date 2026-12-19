@@ -405,7 +405,7 @@ export function morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader })
       const one = list[Number(i)];
       if (kind === 'break') { if ((await confirmDialog({ title: t('sheet.m.linkBreak'), message: t('sheet.m.linkBreakAsk', { name: one.book }), icon: 'shLinkBreak', danger: true })) === 'yes') await apply('links', { op: 'links', book: one.book }); continue; }
       // The file is chosen again: an app in a browser has no other way to read it, and on the desktop nothing is read unasked.
-      const file = await app.chooseFile(['xlsx', 'xlsm', 'xls', 'ods', 'csv']);
+      const file = await app.chooseFile(['xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'csv']);
       if (!file) continue;
       try {
         const delta = await app.core('sheet.linkUpdate', { id: e.id, book: one.book, name: file.name, data: file.data, ...(kind === 'source' ? { target: file.path ?? file.name } : {}) });
@@ -554,7 +554,7 @@ export function morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader })
     const other = new Map();
     let otherName;
     if (v.with === 'file') {
-      const file = await app.chooseFile(['xlsx', 'xlsm', 'xls', 'ods', 'csv']);
+      const file = await app.chooseFile(['xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'csv']);
       if (!file) return;
       const book = await app.core('sheet.open', { data: file.data, name: file.name });
       try {

@@ -744,7 +744,7 @@ async function addOfficeDocument(type, data, { name, path = null, format = null,
   return doc;
 }
 
-const OFFICE_FORMATS = { sheet: ['xlsx', 'xlsm', 'xls', 'ods', 'fods', 'csv', 'tsv', 'xml', 'dif', 'slk', 'dbf', 'prn'], slide: SLIDE_EXT, pdf: ['pdf'] };
+const OFFICE_FORMATS = { sheet: ['xlsx', 'xlsm', 'xlsb', 'xls', 'ods', 'fods', 'csv', 'tsv', 'xml', 'dif', 'slk', 'dbf', 'prn'], slide: SLIDE_EXT, pdf: ['pdf'] };
 /** Save as… offers the macro-enabled formats too (the core writes the package, the macros go in). */
 const MACRO_FORMATS = { sheet: [{ id: 'xlsm', key: 'format.xlsm', name: 'xlsm', extensions: ['xlsm'] }], slide: ['pptm', 'ppsm', 'potm'].map((id) => ({ id, key: `format.${id}`, name: id, extensions: [id] })), pdf: [] };
 
@@ -811,7 +811,7 @@ async function openBytesOf(type, name, data) {
   return addDocument(await native.core('import', { name, data }), { name, format: null });
 }
 
-async function newOffice(type, { template = null } = {}) {
+async function newOffice(type, { template = null, values = null } = {}) {
   if (type === 'word') return newDocument();
   if (type === 'sheet') {
     const book = template ? await native.core('sheet.template', { id: template, lang: lang() }) : await native.core('sheet.new', { lang: lang() });
@@ -824,7 +824,10 @@ async function newOffice(type, { template = null } = {}) {
     const info = template ? (await kinds.slide.templates()).find((x) => x.id === template) : null;
     return addOfficeDocument('slide', pres, { name: info?.name ?? untitledOf('slide'), format: 'pptx' });
   }
-  // PDF: one made from pictures.
+  // PDF: empty pages, or one made from pictures.
+  const made = await suite.newPdf(values);
+  if (!made) return null;
+  if (made !== 'pictures') return openOfficeBytes(`${untitledOf('pdf')}.pdf`, made);
   const files = await native.chooseFiles([{ name: t('filter.pictures'), extensions: ['png', 'jpg', 'jpeg'] }]);
   if (!files.length) return null;
   const pages = [];
@@ -943,7 +946,7 @@ async function officeFind(replace = false) {
     return;
   }
   const found = await kind.find(v.query, opts);
-  notify(found.length ? 'info' : 'warning', found.length ? t('find.count', { n: found.length }) : t('find.none'));
+  notify(found.length ? 'info' : 'warning', found.length ? t('find.count', { n: found.length, i: 1 }) : t('find.none'));
   updateSettings({ bottomOpen: true }, { quiet: true });
 }
 
@@ -1323,12 +1326,8 @@ function onCopyObject(event, cut) {
 }
 
 function onEditorDrop(event) {
-  const files = [...(event.dataTransfer?.files ?? [])];
-  if (!files.length) return;
-  event.preventDefault();
-  const range = document.caretRangeFromPoint?.(event.clientX, event.clientY);
-  if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); rememberRange(); }
-  dropFiles(files.map((file) => ({ file, path: file.name, web: true })));
+  // (Files come through the window's own drop, once, with the place they fell at: native.onFileDrop.)
+  if (event.dataTransfer?.files?.length) event.preventDefault();
 }
 
 async function dropFiles(files, at = null) {
@@ -1385,7 +1384,13 @@ function insertPictureUrl(url, alt = '', graphic = null, replace = null, kept = 
     img.onload = () => {
       const v = view();
       const p = v.pageSize();
-      const maxW = (p.width - p.left - p.right) * 0.75;
+      // (As wide as three quarters of the page's text, or as the cell or shape it goes into.)
+      const at = getSelection()?.rangeCount && v.el.contains(getSelection().anchorNode) ? getSelection().anchorNode : lastRange?.startContainer;
+      const place = (at?.nodeType === 1 ? at : at?.parentElement)?.closest?.('td, th, .bt');
+      let room = place && v.el.contains(place) ? place.clientWidth - 2 * (parseFloat(getComputedStyle(place).paddingLeft) || 0) : 0;
+      // (The columns of a table that has no widths of its own grow with what is in them.)
+      if (room && place.matches('td, th') && getComputedStyle(place.closest('table')).tableLayout !== 'fixed') room = Math.max(room, ((p.width - p.left - p.right) / place.parentElement.cells.length) * 0.9);
+      const maxW = room > 8 ? room : (p.width - p.left - p.right) * 0.75;
       const scale = Math.min(1, maxW / img.naturalWidth);
       const w = Math.round(img.naturalWidth * scale * 0.75 * 10) / 10;
       const h = Math.round(img.naturalHeight * scale * 0.75 * 10) / 10;
@@ -3695,11 +3700,15 @@ function handleShortcut(event) {
   if (event.key === 'Escape' && state.painter) { state.painter = null; root.classList.remove('painting'); return true; }
   if (event.key === 'Escape' && state.focusMode) { toggleFocusMode(); return true; }
   // Escape: out of the text in a shape to the shape itself, then to the text around it.
-  if (event.key === 'Escape' && inEditor && state.object?.isConnected && view().el.contains(state.object)) {
-    event.preventDefault();
-    const object = state.object;
-    if (typingIn(object)) { flushTyping(); leaveText(object); view().selectObject(object); } else view().selectObject(null);
-    return true;
+  if (event.key === 'Escape' && inEditor && onDoc()) {
+    const typed = document.activeElement?.matches('.bt') ? document.activeElement.closest('.shape') : null;
+    const object = typed ?? (state.object?.isConnected && view().el.contains(state.object) ? state.object : null);
+    if (object) {
+      event.preventDefault();
+      if (typed) { flushTyping(); leaveText(typed); }
+      view().selectObject(typed);
+      return true;
+    }
   }
   // The arrow keys move a picture or shape behind or in front of the text (Shift: 10 pt at a time).
   if (event.key.startsWith('Arrow') && !event.ctrlKey && !event.altKey && !event.metaKey && inEditor && state.object && view().el.contains(state.object) && !typingIn(state.object)) {

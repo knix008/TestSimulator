@@ -145,6 +145,14 @@ impl SheetHost {
                 self.settle();
                 nothing()
             }
+            "paste" | "pastespecial" if self.copied.is_none() && self.objects.is_some() => {
+                let at = match a.get(0, "destination") {
+                    Some(v @ Value::Object(_)) => Some(Rc::new(self.range_arg(uid, v)?)),
+                    _ => None,
+                };
+                self.paste_objects(uid, at)?;
+                nothing()
+            }
             "paste" => {
                 let target = match a.get(0, "destination") {
                     Some(v) => Rc::new(self.range_arg(uid, v)?),
@@ -222,6 +230,7 @@ impl SheetHost {
             "hyperlinks" => self.or_item(Node::Links(uid, None), a),
             "chartobjects" => self.or_item(Node::Charts(uid), a),
             "shapes" => self.or_item(Node::Shapes(uid), a),
+            "pictures" => self.or_item(Node::Pictures(uid), a),
             "listobjects" => self.or_item(Node::Tables(uid), a),
             "pivottables" => self.or_item(Node::Pivots(uid), a),
             "names" => self.or_item(Node::Names, a),
