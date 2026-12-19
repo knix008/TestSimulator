@@ -91,6 +91,9 @@ pub struct ImageX {
     /// Its place in the order of the objects (higher: nearer to the reader).
     #[serde(skip_serializing_if = "no_order")]
     pub order: i32,
+    /// Its margins, lines, fills, geometry, caption and the data a format keeps with it (drawx.rs).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub obj: Option<Box<crate::drawx::ObjX>>,
 }
 
 /// Our extension of a drawing's properties in a .docx file.
@@ -100,9 +103,20 @@ fn no_order(v: &i32) -> bool {
     *v == 0
 }
 
+/// Our extension of a drawing (its name's properties hold it).
+pub fn own_node<'a, 'b>(holder: Node<'a, 'b>) -> Option<Node<'a, 'b>> {
+    let name = holder.children().find(|n| matches!(n.tag_name().name(), "docPr" | "cNvPr")).or_else(|| child(holder, "nvPicPr").and_then(|n| child(n, "cNvPr")))?;
+    descendant(name, "object").filter(|o| o.tag_name().namespace() == Some(crate::graphics::NS_OMD))
+}
+
 impl ImageX {
     pub fn is_empty(&self) -> bool {
         *self == ImageX::default()
+    }
+
+    /// What it has beyond its plain look.
+    pub fn more(&mut self) -> &mut crate::drawx::ObjX {
+        self.obj.get_or_insert_with(Default::default)
     }
 
     /// Cut away at the top, right, bottom, left, as fractions (None: nothing).
@@ -139,6 +153,10 @@ impl ImageX {
                 ("topBottom", _) => out.push_str(&format!("margin:{dy}pt auto {dy}pt {x}pt;")),
                 _ => out.push_str(&format!("margin:{y}pt {x}pt;")),
             }
+        }
+        if let Some(obj) = &self.obj {
+            let room = if self.rotate != 0.0 && size.0 > 0.0 && size.1 > 0.0 { self.room(size) } else { (0.0, 0.0) };
+            out.push_str(&obj.css(size.0.into(), (room.0.into(), room.1.into()), wrap, align, dist.into()));
         }
         if self.flip_h || self.flip_v {
             out.push_str(&format!("scale:{} {};", if self.flip_h { -1 } else { 1 }, if self.flip_v { -1 } else { 1 }));
@@ -299,15 +317,16 @@ impl ImageX {
     }
 
     /// What DrawingML has no words for (the colour taken out, the group, the order), as an extension of
-    /// the drawing's own properties; `original`: the relation of the picture as it was.
-    pub fn own_xml(&self, original: &str) -> String {
-        let kept = ImageX { unlocked: self.unlocked, key: self.key.clone(), key_near: self.key_near, group: self.group.clone(), order: self.order, ..Default::default() };
-        if kept.is_empty() && original.is_empty() {
+    /// the drawing's own properties; `original`: the relation of the picture as it was; `more`: a shape's
+    /// own attributes there.
+    pub fn own_xml(&self, original: &str, more: &str) -> String {
+        let kept = ImageX { unlocked: self.unlocked, key: self.key.clone(), key_near: self.key_near, group: self.group.clone(), order: self.order, obj: self.obj.clone(), ..Default::default() };
+        if kept.is_empty() && original.is_empty() && more.is_empty() {
             return String::new();
         }
         let link = if original.is_empty() { String::new() } else { format!(r#" r:embed="{original}""#) };
         format!(
-            r#"<a:extLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:ext uri="{OWN_URI}"><omd:object xmlns:omd="{}" x="{}"{link}/></a:ext></a:extLst>"#,
+            r#"<a:extLst xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:ext uri="{OWN_URI}"><omd:object xmlns:omd="{}" x="{}"{link}{more}/></a:ext></a:extLst>"#,
             crate::graphics::NS_OMD,
             html_escape(&serde_json::to_string(&kept).unwrap_or_default())
         )
@@ -315,12 +334,13 @@ impl ImageX {
 
     /// Reads it; → the relation of the picture as it was.
     pub fn read_own(&mut self, holder: Node) -> Option<String> {
-        let own = child(holder, "docPr").and_then(|d| descendant(d, "object")).filter(|o| o.tag_name().namespace() == Some(crate::graphics::NS_OMD))?;
+        let own = own_node(holder)?;
         let kept = ImageX::read(attr(own, "x"));
         (self.unlocked, self.key_near, self.group, self.order) = (kept.unlocked, kept.key_near, kept.group, kept.order);
         if !kept.key.is_empty() {
             self.key = kept.key;
         }
+        self.obj = kept.obj;
         attr(own, "embed").map(String::from)
     }
 
@@ -473,9 +493,44 @@ pub struct TableX {
     /// While a file is read: the look of its own lines (tablestyle.rs).
     #[serde(skip)]
     pub line: String,
-    /// Its caption stands under it ("bottom"; "" above it).
+    /// Where its caption stands: "" above it, bottom, left, right.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub caption_side: String,
+    /// The room between it and the table, its width beside a table (pt), as wide as the margins too,
+    /// and where it stands beside the table ("" top, middle, bottom).
+    #[serde(skip_serializing_if = "zero")]
+    pub caption_gap: f32,
+    #[serde(skip_serializing_if = "zero")]
+    pub caption_width: f32,
+    #[serde(skip_serializing_if = "no")]
+    pub caption_full: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub caption_valign: String,
+    /// The room around it: top, right, bottom, left (pt; empty: the usual).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub outer: Vec<f32>,
+    /// It goes to the next page whole.
+    #[serde(skip_serializing_if = "no")]
+    pub whole: bool,
+    /// Its heading cells are not shown again on the next pages.
+    #[serde(skip_serializing_if = "no")]
+    pub no_repeat: bool,
+    /// Its repeated rows look like the others (HTML shows heading cells bold and centred).
+    #[serde(skip_serializing_if = "no")]
+    pub plain_heads: bool,
+    /// Nobody moves or changes it; its size stays as it is.
+    #[serde(skip_serializing_if = "no")]
+    pub locked: bool,
+    #[serde(skip_serializing_if = "no")]
+    pub fixed: bool,
+    #[serde(skip_serializing_if = "crate::tablefx::TablePlace::is_empty")]
+    pub place: crate::tablefx::TablePlace,
+    /// Areas of cells with a look of their own.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub zones: Vec<crate::tablefx::Zone>,
+    /// Its rows count no space over the first and under the last line of a cell (src/editor/celltrim.js).
+    #[serde(skip_serializing_if = "no")]
+    pub tight: bool,
 }
 
 /// What a cell has beyond `Cell`.
@@ -501,14 +556,41 @@ pub struct CellX {
     pub pattern: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub pattern_color: String,
+    /// Finer kinds of its lines: top, right, bottom, left, the corner lines (tablefx.rs KINDS).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub kinds: Vec<String>,
+    /// Lines through its middle: across and down; the corner lines go round it.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub middle_h: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub middle_v: String,
+    #[serde(skip_serializing_if = "no")]
+    pub bent: bool,
+    /// The letters move together until the text stands on one line.
+    #[serde(skip_serializing_if = "no")]
+    pub squeeze: bool,
+    /// A fill that goes over from colour to colour, or a picture.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub gradient: Option<crate::tablefx::Gradient>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub picture: Option<crate::tablefx::CellPicture>,
+    /// Its name as a field, whether it is a heading, cannot be changed, or can in a locked form.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    #[serde(skip_serializing_if = "no")]
+    pub heading: bool,
+    #[serde(skip_serializing_if = "no")]
+    pub protect: bool,
+    #[serde(skip_serializing_if = "no")]
+    pub in_form: bool,
 }
 
 /// The patterns: our name, the .docx one, and the drawing of one 8 × 8 tile.
 pub const PATTERNS: [(&str, &str, &str); 9] = [
     ("horizontal", "horzStripe", "M0 4H8"),
     ("vertical", "vertStripe", "M4 0V8"),
-    ("down", "diagStripe", "M-2 -2L10 10M-2 6L2 10M6 -2L10 2"),
-    ("up", "reverseDiagStripe", "M-2 10L10 -2M-2 2L2 -2M6 10L10 6"),
+    ("down", "reverseDiagStripe", "M-2 -2L10 10M-2 6L2 10M6 -2L10 2"),
+    ("up", "diagStripe", "M-2 10L10 -2M-2 2L2 -2M6 10L10 6"),
     ("cross", "horzCross", "M0 4H8M4 0V8"),
     ("diagonal", "diagCross", "M-2 -2L10 10M-2 10L10 -2"),
     ("p10", "pct10", "M1 1h1v1h-1zM5 5h1v1h-1z"),
@@ -537,15 +619,27 @@ impl TableX {
         if self.spacing > 0.0 {
             css.push_str(&format!("border-collapse:separate;border-spacing:{}pt;", round2(self.spacing)));
         }
-        if self.indent > 0.0 {
+        if self.indent > 0.0 && self.place.is_empty() {
             css.push_str(&format!("margin-left:{}pt;", round2(self.indent)));
         }
-        if self.caption_side == "bottom" {
-            css.push_str("caption-side:bottom;");
+        match self.caption_side.as_str() {
+            "bottom" => css.push_str("caption-side:bottom;"),
+            // (Beside the table: the style sheet places it by these.)
+            "left" | "right" => css.push_str(&format!("--cw:{}pt;", round2(if self.caption_width > 0.0 { self.caption_width } else { crate::tablefx::CAPTION_WIDTH }))),
+            _ => {}
+        }
+        if self.caption_gap > 0.0 {
+            css.push_str(&format!("--cg:{}pt;", round2(self.caption_gap)));
         }
         let mut data = format!(" data-tx=\"{}\"", html_escape(&serde_json::to_string(self).unwrap_or_default()));
         if !self.alt.is_empty() {
             data.push_str(&format!(" aria-label=\"{}\"", html_escape(&self.alt)));
+        }
+        if matches!(self.caption_side.as_str(), "left" | "right") {
+            data.push_str(&format!(" data-caption=\"{}\"", if self.caption_valign.is_empty() { self.caption_side.clone() } else { format!("{} {}", self.caption_side, self.caption_valign) }));
+        }
+        if self.plain_heads {
+            data.push_str(" data-heads=\"plain\"");
         }
         if !self.look.is_empty() {
             data.push_str(&format!(" data-look=\"{}\"", html_escape(&self.look)));
@@ -593,6 +687,10 @@ fn margins_of(mar: Node) -> Vec<f32> {
 }
 
 impl CellX {
+    /// The finer kinds of its lines (none where none has one).
+    pub fn set_kinds(&mut self, kinds: [&str; 5]) {
+        self.kinds = if kinds.iter().all(|k| k.is_empty()) { Vec::new() } else { kinds.map(String::from).to_vec() };
+    }
     pub fn is_empty(&self) -> bool {
         *self == CellX::default()
     }
@@ -606,34 +704,19 @@ impl CellX {
         if !m.is_empty() {
             css.push_str(&format!("padding:{m};"));
         }
-        // The diagonal lines, then the pattern under them (percent-encoded: they stand in a style attribute).
-        let encoded = |svg: String| format!("url(&quot;data:image/svg+xml,{}&quot;)", svg.replace('<', "%3C").replace('>', "%3E"));
-        let mut lines = Vec::new();
-        for (border, y1, y2) in [(&self.diagonal_down, 0, 100), (&self.diagonal_up, 100, 0)] {
-            if let Some((w, style, color)) = cellborders::parts(border) {
-                let dash = match style {
-                    "dashed" => " stroke-dasharray='4 3'",
-                    "dotted" => " stroke-dasharray='1 2'",
-                    _ => "",
-                };
-                lines.push(format!("<line x1='0' y1='{y1}' x2='100' y2='{y2}' stroke='{}' stroke-width='{}pt'{dash} vector-effect='non-scaling-stroke'/>", color.replace('#', "%23"), round2(w)));
-            }
-        }
-        let (mut images, mut sizes, mut repeats) = (Vec::new(), Vec::new(), Vec::new());
+        // The lines through it, then its fills.
+        let mut images = Vec::new();
+        let lines = crate::tablefx::cross_lines(self);
         if !lines.is_empty() {
-            images.push(encoded(format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'>{}</svg>", lines.concat())));
-            sizes.push("100% 100%");
-            repeats.push("no-repeat");
+            images.push((crate::tablefx::encoded(&format!("<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100' preserveAspectRatio='none'>{}</svg>", lines.concat())), "100% 100%", "no-repeat", "0 0"));
         }
-        if let Some((name, _, path)) = PATTERNS.iter().find(|(n, ..)| *n == self.pattern) {
-            let color = util::normalize_color(if self.pattern_color.is_empty() { "#808080" } else { &self.pattern_color }).replace('#', "%23");
-            let paint = if name.starts_with('p') { format!("fill='{color}'") } else { format!("fill='none' stroke='{color}' stroke-width='1'") };
-            images.push(encoded(format!("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><path d='{path}' {paint}/></svg>")));
-            sizes.push("8px 8px");
-            repeats.push("repeat");
-        }
+        images.extend(self.fill_images());
         if !images.is_empty() {
-            css.push_str(&format!("background-image:{};background-size:{};background-repeat:{};", images.join(","), sizes.join(","), repeats.join(",")));
+            let all = |f: for<'a> fn(&'a (String, &'static str, &'static str, &'static str)) -> &'a str| images.iter().map(f).collect::<Vec<_>>().join(",");
+            css.push_str(&format!("background-image:{};background-size:{};background-repeat:{};", all(|i| i.0.as_str()), all(|i| i.1), all(|i| i.2)));
+            if images.iter().any(|i| i.3 != "0 0") {
+                css.push_str(&format!("background-position:{};", all(|i| i.3)));
+            }
         }
         match self.direction.as_str() {
             "down" => css.push_str("writing-mode:vertical-rl;text-orientation:sideways;"),
@@ -647,8 +730,41 @@ impl CellX {
         (css, format!(" data-cx=\"{}\"", html_escape(&serde_json::to_string(self).unwrap_or_default())))
     }
 
+    /// Its pattern, its gradient and its picture as CSS images (percent-encoded: they stand in a style
+    /// attribute): image, size, repeat, position.
+    pub fn fill_images(&self) -> Vec<(String, &'static str, &'static str, &'static str)> {
+        let mut images = Vec::new();
+        if let Some((name, _, path)) = PATTERNS.iter().find(|(n, ..)| *n == self.pattern) {
+            let color = util::normalize_color(if self.pattern_color.is_empty() { "#808080" } else { &self.pattern_color }).replace('#', "%23");
+            let paint = if name.starts_with('p') { format!("fill='{color}'") } else { format!("fill='none' stroke='{color}' stroke-width='1'") };
+            images.push((crate::tablefx::encoded(&format!("<svg xmlns='http://www.w3.org/2000/svg' width='8' height='8'><path d='{path}' {paint}/></svg>")), "8px 8px", "repeat", "0 0"));
+        }
+        if let Some(g) = self.gradient.as_ref().filter(|g| !g.colors.is_empty()) {
+            images.push((g.css(), "100% 100%", "no-repeat", "0 0"));
+        }
+        if let Some(p) = self.picture.as_ref().filter(|p| p.src.starts_with("data:image/")) {
+            let (repeat, place, size) = p.lies();
+            images.push((format!("url(&quot;{}&quot;)", html_escape(&p.src)), size, repeat, place));
+        }
+        images
+    }
+
     pub fn read(data: Option<&str>) -> CellX {
         data.and_then(|d| serde_json::from_str(d).ok()).unwrap_or_default()
+    }
+
+    /// The colour a pattern makes over `under` (none: white), for what has no patterns.
+    pub fn seen_from_afar(&self, under: Option<(u8, u8, u8)>) -> (u8, u8, u8) {
+        let ink = util::rgb(if self.pattern_color.is_empty() { "#808080" } else { &self.pattern_color }).unwrap_or((0, 0, 0));
+        let part = match self.pattern.as_str() {
+            "cross" | "diagonal" | "p25" => 0.25,
+            "p50" => 0.5,
+            "p10" => 0.1,
+            _ => 0.125,
+        };
+        let mix = |a: u8, b: u8| (f32::from(a) * (1.0 - part) + f32::from(b) * part).round() as u8;
+        let under = under.unwrap_or((255, 255, 255));
+        (mix(under.0, ink.0), mix(under.1, ink.1), mix(under.2, ink.2))
     }
 
     /// The diagonal lines, for inside `<w:tcBorders>` (after the sides).

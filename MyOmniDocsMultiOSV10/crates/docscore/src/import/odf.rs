@@ -1,5 +1,8 @@
 //! OpenDocument text (.odt) and presentations (.odp): LibreOffice, Google Docs exports, Pages exports.
 
+#[path = "odt_object.rs"]
+mod object;
+
 use super::{merge_runs, push_text, style_from_name};
 use crate::model::*;
 use crate::odfx;
@@ -118,7 +121,7 @@ struct Ctx {
     changes: HashMap<String, (bool, Change, String)>,
     /// The insertion and the comment whose range is open.
     open_change: Option<Change>,
-    open_comment: Option<String>,
+    threads: crate::commentx::OdtThreads,
     /// Graphic styles: (parent, graphic properties by local name).
     graphics: HashMap<String, (Option<String>, HashMap<String, String>)>,
     /// Tables in frames the text goes around, met in the paragraph being read: they go before it.
@@ -154,7 +157,7 @@ impl Ctx {
             m.ins = self.open_change.clone();
         }
         if m.comment.is_empty() {
-            if let Some(id) = &self.open_comment {
+            if let Some(id) = self.threads.open() {
                 m.comment = id.clone();
             }
         }
@@ -165,7 +168,7 @@ impl Ctx {
 fn load(bytes: &[u8]) -> util::Result<(Ctx, String)> {
     let mut zip = ZipIn::open(bytes)?;
     let content = zip.text("content.xml").ok_or("content.xml is missing")?;
-    let mut ctx = Ctx { watermark: None, flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, open_comment: None, graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new() };
+    let mut ctx = Ctx { watermark: None, flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, threads: Default::default(), graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new() };
     if let Some(styles) = ctx.zip.text("styles.xml") {
         if let Ok(xml) = util::parse_xml(&styles) {
             read_styles(&mut ctx, xml.root_element());
@@ -1010,19 +1013,8 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 }
                 out.push(Inline::Note { id, endnote });
             }
-            "annotation" => {
-                let id = format!("c{}", ctx.doc.comments.len() + 1);
-                let author = node.children().find(|n| n.tag_name().name() == "creator").and_then(|n| n.text()).unwrap_or("").to_string();
-                let date = node.children().find(|n| n.tag_name().name() == "date").and_then(|n| n.text()).unwrap_or("").to_string();
-                let text = node.children().filter(|n| n.tag_name().name() == "p").map(|p| p.descendants().filter_map(|t| t.text()).collect::<String>()).collect::<Vec<_>>().join("\n");
-                ctx.doc.comments.push(Comment { id: id.clone(), author, date, text, ..Default::default() });
-                // A named annotation covers the text up to its annotation-end.
-                if let Some(name) = attr(node, "name") {
-                    ctx.open_comment = Some(id);
-                    let _ = name;
-                }
-            }
-            "annotation-end" => ctx.open_comment = None,
+            "annotation" => ctx.threads.start(node, &mut ctx.doc.comments, out),
+            "annotation-end" => ctx.threads.end(attr(node, "name")),
             "change-start" => {
                 if let Some((false, change, _)) = attr(node, "change-id").and_then(|id| ctx.changes.get(id)).cloned() {
                     ctx.open_change = Some(change);
@@ -1039,6 +1031,10 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             "custom-shape" if attr(node, "name").is_some_and(|n| n.starts_with(odfx::WATERMARK)) => {
                 let style = attr(node, "style-name").unwrap_or("").to_string();
                 ctx.watermark = Some(odfx::read_watermark(node, &|name| graphic(ctx, &style, name)));
+            }
+            "frame" | "g" | "custom-shape" if object::ours(node) => {
+                let shape = object::drawn(ctx, node);
+                out.extend(crate::export::hwp_object::parted(shape));
             }
             "frame" | "g" if graphic_object(ctx, node).is_some() => {
                 if let Some(inline) = graphic_object(ctx, node) {
@@ -1079,6 +1075,13 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                     } else {
                         read_inlines(ctx, text_box, marks, out);
                     }
+                }
+            }
+            // A group of pictures and shapes with text.
+            "g" if node.children().any(|n| matches!(n.tag_name().name(), "frame" | "custom-shape" | "rect" | "ellipse" | "line" | "g")) => {
+                let shape = object::drawn(ctx, node);
+                if !shape.parts.is_empty() {
+                    out.push(Inline::Shape(shape));
                 }
             }
             "custom-shape" | "line" | "rect" | "ellipse" => out.push(drawn_shape(ctx, node)),
@@ -1279,7 +1282,7 @@ fn formula(ctx: &mut Ctx, frame: Node, object: Node) -> Option<Inline> {
         });
         ctx.display_line = Some(DisplayLine { before: mark.contains("text before"), after: mark.contains("after"), dist: tenth(dist), paragraph });
     }
-    Some(Inline::Equation { tex, place: place_of(ctx, frame) })
+    Some(Inline::Equation { tex, place: Place { fx: odfx::ridden(frame), ..place_of(ctx, frame) } })
 }
 
 /// A text frame that holds only a formula: the equation, placed as the frame is.
@@ -1292,7 +1295,7 @@ fn boxed_formula(ctx: &mut Ctx, frame: Node, kids: &[Node]) -> Option<Inline> {
     let [inner] = inner.as_slice() else { return None };
     let object = (inner.tag_name().name() == "frame").then(|| child(*inner, "object")).flatten()?;
     match formula(ctx, *inner, object)? {
-        Inline::Equation { tex, .. } => Some(Inline::Equation { tex, place: place_of(ctx, frame) }),
+        Inline::Equation { tex, place } => Some(Inline::Equation { tex, place: Place { fx: place.fx, ..place_of(ctx, frame) } }),
         _ => None,
     }
 }

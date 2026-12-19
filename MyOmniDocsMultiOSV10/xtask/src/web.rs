@@ -89,9 +89,34 @@ pub fn build() -> Result<()> {
         }
     }
     n += util::copy_dir(&root.join("public"), &dist, &none)?;
-    std::fs::File::create(dist.join("buildinfo.js"))?.write_all(util::build_info_js()?.as_bytes())?;
+    // The built web app opens without a connection too (sw.js keeps the files of offline.json).
+    let info = format!("{}globalThis.__MYOMNIDOCS_OFFLINE__ = true;\n", util::build_info_js()?);
+    std::fs::File::create(dist.join("buildinfo.js"))?.write_all(info.as_bytes())?;
+    n += 1;
+    let mut files = Vec::new();
+    offline_files(&dist, &dist, &mut files)?;
+    files.sort();
+    std::fs::write(dist.join("offline.json"), serde_json::json!({ "files": files }).to_string())?;
     n += 1;
     println!("[web] dist/: {n} files");
+    Ok(())
+}
+
+/// What the web app keeps for use without a connection: everything but the guide's pictures and videos
+/// (kept once they were looked at), the service worker and its own list.
+fn offline_files(base: &Path, dir: &Path, out: &mut Vec<String>) -> Result<()> {
+    for e in std::fs::read_dir(dir)?.flatten() {
+        let path = e.path();
+        if path.is_dir() {
+            offline_files(base, &path, out)?;
+            continue;
+        }
+        let name = path.strip_prefix(base)?.to_string_lossy().replace('\\', "/");
+        let picture = name.starts_with("doc/") && !name.ends_with(".md");
+        if !picture && !matches!(name.as_str(), "sw.js" | "offline.json") {
+            out.push(name);
+        }
+    }
     Ok(())
 }
 

@@ -1,6 +1,5 @@
 //! Document information dictionary and outline.
 
-use crate::annot::dest_page;
 use crate::obj::{decode_text, text, Dict, Model, Obj};
 use serde_json::{json, Map, Value};
 
@@ -104,33 +103,4 @@ pub fn set(m: &mut Model, meta: &Value) {
             Some(s) => d.set(pk, text(s)),
         }
     }
-}
-
-pub fn outline(m: &Model) -> Vec<Value> {
-    let first = m
-        .catalog()
-        .and_then(|c| m.rdict(c.get("Outlines")?))
-        .and_then(|o| o.get("First"))
-        .and_then(|f| f.as_ref_id());
-    let mut seen = std::collections::HashSet::new();
-    items(m, first, &mut seen, 0)
-}
-
-fn items(m: &Model, mut cur: Option<u32>, seen: &mut std::collections::HashSet<u32>, depth: u32) -> Vec<Value> {
-    let mut out = Vec::new();
-    while let Some(id) = cur {
-        if depth > 64 || !seen.insert(id) {
-            break;
-        }
-        let Some(d) = m.dict(id) else { break };
-        let title = d.get("Title").and_then(|o| m.resolve(o).as_str_bytes()).map(decode_text).unwrap_or_default();
-        let page = d
-            .get("Dest")
-            .and_then(|o| dest_page(m, o))
-            .or_else(|| m.rdict(d.get("A")?).and_then(|a| a.get("D")).and_then(|o| dest_page(m, o)));
-        let children = items(m, d.get("First").and_then(|f| f.as_ref_id()), seen, depth + 1);
-        out.push(json!({ "title": title, "page": page, "children": children }));
-        cur = d.get("Next").and_then(|n| n.as_ref_id());
-    }
-    out
 }

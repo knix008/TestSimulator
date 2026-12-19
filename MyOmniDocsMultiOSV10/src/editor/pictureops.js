@@ -1,7 +1,7 @@
 // What is done to pictures and to several objects at once (picturetools.js): lining up, spacing,
 // order and groups; taking a colour out of a picture, making pictures smaller, and the frame that crops
 // one with its handles.
-import { objectX, setObjectX, cutOf, sizeOf, groupOf, turnOf, refreshLook } from './picturelook.js';
+import { objectX, setObjectX, cutOf, sizeOf, groupOf, turnOf, refreshLook, forgetPlace } from './picturelook.js';
 import { movable, OBJECT_SELECTOR, placementOf } from './placement.js';
 
 const PX = 0.75;
@@ -99,9 +99,22 @@ export function orderObjects(root, els, way) {
   return changed;
 }
 
-export function groupObjects(els) {
+export function groupObjects(els, view = null) {
   const list = els.filter(movable);
   if (list.length < 2) return false;
+  // All in the first one's paragraph, where they stand: files keep a group as one object there.
+  const all = list.flatMap((o) => groupOf(o)).filter(movable).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1));
+  const home = all[0].offsetParent;
+  let last = all[0];
+  for (const el of view && home ? all.slice(1) : []) {
+    if (el.offsetParent !== home) {
+      const [a, b] = [home, el.offsetParent].map((block) => block.getBoundingClientRect());
+      last.after(el);
+      moveBy(el, ((b.left - a.left) / view.zoom) * PX, ((b.top - a.top) / view.zoom) * PX);
+      forgetPlace(el);
+    }
+    last = el;
+  }
   const group = `g${Date.now().toString(36)}${Math.floor(Math.random() * 1296).toString(36)}`;
   for (const el of list.flatMap((o) => groupOf(o))) setObjectX(el, { group });
   return true;
@@ -200,7 +213,7 @@ export function cropFrame(view, el, done) {
   const box = document.createElement('div');
   box.className = 'crop-frame';
   box.tabIndex = -1;
-  box.innerHTML = `<img class="crop-pale" alt="" draggable="false"><div class="crop-window"><img alt="" draggable="false">${HANDLES.map((h) => `<span class="crop-handle" data-crop="${h}"></span>`).join('')}</div>`;
+  box.innerHTML = `<img class="crop-pale" alt="" draggable="false"><div class="crop-window"><div class="crop-bright"><img alt="" draggable="false"></div>${HANDLES.map((h) => `<span class="crop-handle" data-crop="${h}"></span>`).join('')}</div>`;
   for (const img of box.querySelectorAll('img')) { img.src = el.src; img.style.filter = el.style.filter.replace(/drop-shadow\([^)]*\)/g, ''); }
   // The frame's own corner is the whole picture's; it turns about the middle of the part that showed.
   const [ox, oy] = [start[3] * full[0] + w0 / 2, start[0] * full[1] + h0 / 2];

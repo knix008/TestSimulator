@@ -574,7 +574,10 @@ pub fn fmt_num(v: f64) -> String {
     if v.fract() == 0.0 && v.abs() < 1e15 {
         return format!("{}", v as i64);
     }
-    let s = format!("{:.4}", v);
+    // Four places suit coordinates; a scale such as 0.119869 keeps eight digits that count, or what it
+    // scales would move on the page.
+    let places = (7 - v.abs().log10().floor() as i32).clamp(4, 14) as usize;
+    let s = format!("{v:.places$}");
     let s = s.trim_end_matches('0').trim_end_matches('.');
     if s == "-0" { "0".into() } else { s.to_string() }
 }

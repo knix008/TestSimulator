@@ -36,7 +36,9 @@ fn on_paragraph(styles: &[StyleSpec], p: &mut Paragraph) {
         p.space_before = p.space_before.or(s.space_before);
         p.space_after = p.space_after.or(s.space_after);
         if p.x.line().is_none() {
-            p.line_height = p.line_height.or(s.line_height);
+            if p.line_height.is_none() && s.line_height.is_some() && !crate::linefit::by_letters(&p.x.line_rule) {
+                (p.line_height, p.x.line_rule) = (s.line_height, s.line_rule.clone());
+            }
         }
         if p.indent_left == 0.0 {
             p.indent_left = s.indent_left.unwrap_or(0.0);
@@ -83,9 +85,21 @@ pub fn flattened(doc: &Document) -> Option<Document> {
         return None;
     }
     let mut out = doc.clone();
-    let styles = std::mem::take(&mut out.styles);
+    let styles: Vec<StyleSpec> = std::mem::take(&mut out.styles).iter().map(|s| s.with_base(&doc.styles)).collect();
     for_each_story(&mut out, &mut |blocks| walk(&styles, blocks));
-    out.styles = styles.into_iter().filter(|s| !s.is_own()).collect();
+    out.styles = doc.styles.iter().filter(|s| !s.is_own()).cloned().collect();
+    Some(out)
+}
+
+/// The document with the styles of letters on the text, for formats that only have those of paragraphs.
+pub fn letters_flattened(doc: &Document) -> Option<Document> {
+    if !doc.styles.iter().any(|s| s.is_own() && s.kind == "char") {
+        return None;
+    }
+    let mut out = doc.clone();
+    let styles: Vec<StyleSpec> = doc.styles.iter().filter(|s| s.kind == "char").map(|s| s.with_base(&doc.styles)).collect();
+    for_each_story(&mut out, &mut |blocks| walk(&styles, blocks));
+    out.styles.retain(|s| s.kind != "char");
     Some(out)
 }
 

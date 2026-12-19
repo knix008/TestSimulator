@@ -201,7 +201,7 @@ pub fn lex(source: &str) -> Result<Vec<Token>, SyntaxError> {
             if let Some(&s) = chars.get(i) {
                 let next = chars.get(i + 1).copied().unwrap_or('\n');
                 let ends = !(next.is_alphanumeric() || next == '_' || next == '"');
-                if matches!(s, '$' | '%' | '@' | '^') && ends || matches!(s, '#') && ends || s == '&' && ends && !next.is_whitespace() || s == '!' && ends && !next.is_whitespace() && next != '[' {
+                if matches!(s, '$' | '%' | '@' | '^') && ends || matches!(s, '#') && ends || s == '&' && ends && (!next.is_whitespace() || chars[i + 1..].iter().find(|c| !matches!(c, ' ' | '\t' | '\r')).is_none_or(|c| matches!(c, '\n' | '\'' | ':' | ',' | ')'))) || s == '!' && ends && !next.is_whitespace() && next != '[' {
                     suffix = Some(s);
                 }
                 if s == '&' && next == ' ' && matches!(chars.get(i + 2), Some('=' | 'A' | 'a')) && matches!(prev_word(&out).as_deref(), Some("dim" | "as" | "private" | "public" | "static")) {
@@ -297,7 +297,7 @@ fn number(chars: &[char], from: usize, line: u32) -> Result<(Tok, usize), Syntax
 }
 
 fn condition(text: &str, consts: &[(String, i64)], line: u32) -> Result<bool, SyntaxError> {
-    let text = text.trim();
+    let text = text.split('\'').next().unwrap_or("").trim();
     let text = text.strip_suffix("then").unwrap_or(text);
     Ok(condition_value(text, consts, line)? != 0)
 }
@@ -392,6 +392,7 @@ mod tests {
     fn words_numbers_texts() {
         assert_eq!(toks("a$ = \"say \"\"hi\"\"\" & 12& + 1.5E3 ' note"), [Tok::Word("a".into(), Some('$')), Tok::Op("="), Tok::Str("say \"hi\"".into()), Tok::Op("&"), Tok::Int(12, Some('&')), Tok::Op("+"), Tok::Num(1500.0, None)]);
         assert_eq!(toks("&HFF &HFFFF &HFFFF& &O17"), [Tok::Int(255, None), Tok::Int(-1, None), Tok::Int(65535, Some('&')), Tok::Int(15, None)]);
+        assert_eq!(toks("n&\nm& ' note"), [Tok::Word("n".into(), Some('&')), Tok::Word("m".into(), Some('&'))]);
         assert_eq!(toks("x & y"), [Tok::Word("x".into(), None), Tok::Op("&"), Tok::Word("y".into(), None)]);
         assert_eq!(toks("#12/31/2025#"), [Tok::Date(46022.0)]);
         assert_eq!(toks("[A1:B2]"), [Tok::Bracket("A1:B2".into())]);
@@ -407,6 +408,8 @@ mod tests {
 
     #[test]
     fn conditions() {
+        let commented = "#If Mac Then 'placeholders\na\n#Else 'the rest\nb\n#End If 'of Mac";
+        assert_eq!(lex(commented).unwrap().into_iter().filter(|t| t.tok != Tok::Eol).map(|t| t.tok).collect::<Vec<_>>(), [Tok::Word("b".into(), None)]);
         let src = "#Const Debugging = 0\n#If VBA7 And Not Mac Then\na\n#Else\nb\n#End If\n#If Debugging Then\nc\n#ElseIf Win64 = True Then\nd\n#End If";
         assert_eq!(toks(src), [Tok::Word("a".into(), None), Tok::Word("d".into(), None)]);
     }

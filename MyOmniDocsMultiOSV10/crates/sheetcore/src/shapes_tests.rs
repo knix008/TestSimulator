@@ -215,13 +215,13 @@ fn objects_are_printed_on_their_pages() {
         crate::pagesetup::Over { sheet: 0, x: 53.0, y: 2000.0, w: 80.0, h: 40.0, html: "<b>FAR</b>".into() },
         crate::pagesetup::Over { sheet: 0, x: 0.0, y: 0.0, w: 30.0, h: 10.0, html: "<b>TITLE</b>".into() },
     ];
-    let html = crate::pagesetup::print_html(&wb, &[0], "f", None, &over);
+    let html = crate::pagesetup::print_html(&wb, &[0], "f", None, &over, &[]);
     assert_eq!(html.matches("<b>FAR</b>").count(), 1);
     assert_eq!(html.matches("<b>TITLE</b>").count(), pages.iter().filter(|p| p.c1 == 0).count(), "title rows repeat what is over them");
     let last = html.rfind("<b>FAR</b>").unwrap();
     assert!(html[..last].matches("<section").count() > 1);
     wb.doc.sheet_mut(0).page.draft = true;
-    assert!(!crate::pagesetup::print_html(&wb, &[0], "f", None, &over).contains("FAR"), "a draft leaves them out");
+    assert!(!crate::pagesetup::print_html(&wb, &[0], "f", None, &over, &[]).contains("FAR"), "a draft leaves them out");
 }
 
 /// A picture in a cell stays in its cell in every format that has them.
@@ -258,4 +258,37 @@ fn pictures_in_cells() {
     let old = io::xls_read::read_plain(&bytes).unwrap().doc;
     assert_eq!(old.sheets[0].images.len(), 2);
     assert!(old.sheets[0].get(1, 1).is_none_or(|c| c.value.is_empty()));
+}
+
+#[test]
+fn objects_follow_cells_moved_in_a_part_of_the_sheet() {
+    let mut wb = Workbook::new("en");
+    let chart = |id: &str, x: f64, y: f64| json!({"op":"chart","sheet":0,"id":id,"chart":{"id":id,"type":"column","title":"","data":"A1:B3","legend":"right","x":x,"y":y,"w":100.0,"h":44.0}});
+    crate::ops::apply(&mut wb, &[chart("in", 80.0, 66.0), chart("out", 400.0, 66.0)]).unwrap();
+    let at = |wb: &Workbook, id: &str| wb.doc.sheets[0].charts.iter().find(|c| c.id == id).map(|c| (c.x, c.y, c.h));
+    let (a, b) = (at(&wb, "in").unwrap(), at(&wb, "out").unwrap());
+    crate::ops::apply(&mut wb, &[json!({"op":"insertCells","sheet":0,"range":"A2:D3","shift":"down"})]).unwrap();
+    assert_eq!(at(&wb, "in").unwrap(), (a.0, a.1 + 44.0, a.2));
+    assert_eq!(at(&wb, "out").unwrap(), b);
+    // A band it is only partly in does not take it along.
+    crate::ops::apply(&mut wb, &[json!({"op":"insertCells","sheet":0,"range":"A2:B3","shift":"down"})]).unwrap();
+    assert_eq!(at(&wb, "in").unwrap().1, a.1 + 44.0);
+    crate::ops::apply(&mut wb, &[json!({"op":"deleteCells","sheet":0,"range":"A2:D3","shift":"up"})]).unwrap();
+    assert_eq!(at(&wb, "in").unwrap(), a);
+    crate::ops::apply(&mut wb, &[json!({"op":"insertCells","sheet":0,"range":"A1:A20","shift":"right"})]).unwrap();
+    assert_eq!(at(&wb, "in").unwrap(), (a.0 + 72.0, a.1, a.2));
+}
+
+#[test]
+fn shapes_far_down_stay_with_their_cells_in_ods() {
+    let mut wb = Workbook::new("en");
+    let y = 22.0 * 60_000.0 * 0.75;
+    crate::ops::apply(&mut wb, &[json!({"op":"shapes","sheet":0,"set":[{"id":"s1","type":"shape","shape":"rect","x":60.0,"y":y,"w":90.0,"h":40.0,"rot":0}]})]).unwrap();
+    crate::ops::apply(&mut wb, &[json!({"op":"set","sheet":0,"r":70000,"c":0,"input":"end"})]).unwrap();
+    let bytes = crate::io::ods::write(&wb).unwrap();
+    assert!(bytes.len() < 60_000, "{}", bytes.len());
+    let back = crate::io::ods::read(&bytes).unwrap().doc;
+    let s = &back.sheets[0];
+    assert_eq!(s.value(70_000, 0), &crate::value::Value::Str("end".into()));
+    assert!((s.shapes[0].el.y - y).abs() < 1.0, "{}", s.shapes[0].el.y);
 }

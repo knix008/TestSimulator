@@ -2,6 +2,7 @@
 // pictures, external data, the accessibility checker, the workbook inspector and document
 // properties. The core (crates/sheetcore/src/misc) keeps them; this file shows and asks.
 
+import { lookOf, paintFill, paintBar, paintBorders, paintCellText } from './celltext.js';
 import { rangeName, parseRange, cellName } from './refs.js';
 import { section, row, text, select, toggle, buttons, empty } from '../office/panel.js';
 import { bodyDialog, formRow, formRows, opt, fontNames } from '../office/common.js';
@@ -208,25 +209,12 @@ export function drawCamera(e, cam, w, h, scale = 1) {
       const ww = cw(c);
       const cell = e.cell(r, c, ref.sheet);
       const st = e.style(cell);
-      if (cell?.cfFill || st.fill) { ctx.fillStyle = cell?.cfFill || st.fill; ctx.fillRect(x, y, ww, hh); }
+      const look = cell ? lookOf(e.book, cell, st) : {};
+      paintFill(ctx, look, x, y, ww, hh, cell?.cfFill ?? look.fill);
+      if (cell?.bar) paintBar(ctx, cell.bar, x, y, ww, hh);
       if (sh.gridlines !== false) { ctx.strokeStyle = '#e1e1e1'; ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, ww, hh); }
-      const b = st.border ?? {};
-      ctx.strokeStyle = '#000';
-      const line = (side, x1, y1, x2, y2) => { if (!b[side]) return; ctx.strokeStyle = b[side].color ?? '#000'; ctx.lineWidth = b[side].style === 'thick' ? 2 : 1; ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke(); };
-      line('top', x, y + 0.5, x + ww, y + 0.5); line('bottom', x, y + hh - 0.5, x + ww, y + hh - 0.5); line('left', x + 0.5, y, x + 0.5, y + hh); line('right', x + ww - 0.5, y, x + ww - 0.5, y + hh);
-      const d = cell?.d ?? '';
-      if (d && ww > 0 && hh > 0) {
-        ctx.save();
-        ctx.beginPath(); ctx.rect(x, y, ww, hh); ctx.clip();
-        ctx.fillStyle = cell.dColor || st.color || '#000000';
-        ctx.font = `${st.italic ? 'italic ' : ''}${st.bold ? '700 ' : ''}${Math.round((st.size ?? 11) * 4 / 3)}px ${st.font ? `'${st.font}', ` : ''}sans-serif`;
-        ctx.textBaseline = 'middle';
-        const align = st.hAlign ?? (cell.k === 'n' ? 'right' : 'left');
-        const tx = align === 'right' ? x + ww - 4 : align === 'center' ? x + ww / 2 : x + 4;
-        ctx.textAlign = align === 'right' ? 'right' : align === 'center' ? 'center' : 'left';
-        ctx.fillText(d, tx, y + hh / 2);
-        ctx.restore();
-      }
+      paintBorders(ctx, look.border, x + 1, y + 1, ww - 1, hh - 1);
+      if (cell && ww > 0 && hh > 0) paintCellText(ctx, e.book, cell, r, c, x, y, ww, hh, { zoom: 1, sheet: sh, style: st, hideZeros: sh.view?.zeros === false });
       x += ww;
     }
     y += hh;
@@ -655,7 +643,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
 
   async function importWorkbook() {
     const e = ed();
-    const file = await pickFile(['xlsx', 'xlsm', 'xls', 'ods', 'csv', 'json']);
+    const file = await pickFile(['xlsx', 'xlsm', 'xls', 'ods', 'fods', 'csv', 'tsv', 'json', 'xml', 'dif', 'slk', 'dbf', 'prn']);
     if (!file) return;
     const peek = await app.core('sheet.peekWorkbook', { data: file.data, name: file.name });
     const v = await bodyDialog({
@@ -716,7 +704,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
       return ((await app.core('sheet.htmlTables', { data, index: q.options?.index ?? 0 })).tables ?? [])[0]?.rows ?? [];
     }
     if (q.kind === 'workbook') {
-      const file = await sourceAgain(q, ['xlsx', 'xlsm', 'xls', 'ods', 'csv', 'json']);
+      const file = await sourceAgain(q, ['xlsx', 'xlsm', 'xls', 'ods', 'fods', 'csv', 'tsv', 'json', 'xml', 'dif', 'slk', 'dbf', 'prn']);
       if (!file) return null;
       return (await app.core('sheet.readRange', { data: file.data, name: file.name, sheet: q.options?.sheet ?? 0, range: q.options?.range ?? '' })).rows;
     }

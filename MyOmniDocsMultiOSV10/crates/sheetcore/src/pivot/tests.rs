@@ -76,7 +76,7 @@ fn columns_filters_functions_subtotals() {
     p.rows = vec!["Region".into(), "Product".into()];
     p.cols = vec!["Year".into()];
     p.values = vec![PivotValue { field: "Sales".into(), func: "count".into(), ..Default::default() }, PivotValue { field: "Sales".into(), func: "max".into(), name: "Top".into(), ..Default::default() }];
-    p.filters = vec![PivotFilter { field: "Product".into(), items: Some(vec!["Pens".into()]), days: None }];
+    p.filters = vec![PivotFilter { field: "Product".into(), items: Some(vec!["Pens".into()]), days: None, period: None }];
     wb.doc.sheet_mut(0).pivots.push(p);
     draw(&mut wb, 0, 0).unwrap();
     // Header rows: Year items, then value captions, then row fields.
@@ -104,7 +104,7 @@ fn columns_filters_functions_subtotals() {
 fn page_filter_rows_and_redraw() {
     let mut wb = book();
     let mut p = pivot();
-    p.filters = vec![PivotFilter { field: "Year".into(), items: Some(vec!["2026".into()]), days: None }];
+    p.filters = vec![PivotFilter { field: "Year".into(), items: Some(vec!["2026".into()]), days: None, period: None }];
     wb.doc.sheet_mut(0).pivots.push(p);
     draw(&mut wb, 0, 0).unwrap();
     assert_eq!((text(&wb, 0, 6), text(&wb, 0, 7)), ("Year".into(), "2026".into()));

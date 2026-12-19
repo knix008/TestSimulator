@@ -42,6 +42,9 @@ pub struct CharX {
     /// Struck through twice.
     #[serde(skip_serializing_if = "no")]
     pub double_strike: bool,
+    /// A line above the letters.
+    #[serde(skip_serializing_if = "no")]
+    pub overline: bool,
     /// Not shown and not printed.
     #[serde(skip_serializing_if = "no")]
     pub hidden: bool,
@@ -67,6 +70,7 @@ pub const CSS: &str = r#"
 [style*="--cb"] { border: var(--cb); padding: 0 1pt; }
 [style*="--cw"] { display: inline-block; white-space: pre; }
 [data-hidden] { display: none; }
+[data-over] { text-decoration: overline; }
 li[data-marker]::marker { content: attr(data-marker) "  "; }
 :is(h1, h2, h3, h4, h5, h6)[data-hnum]::before { content: attr(data-hnum) " "; }
 [data-ix] { max-width: none; }
@@ -146,6 +150,9 @@ impl CharX {
         }
         if self.hidden {
             attrs.push_str(" data-hidden=\"1\"");
+        }
+        if self.overline {
+            attrs.push_str(" data-over=\"1\"");
         }
         if !self.lang.is_empty() {
             attrs.push_str(&format!(" data-lang=\"{0}\" lang=\"{0}\"", html_escape(&self.lang)));
@@ -330,6 +337,7 @@ impl CharX {
         }
         self.double_strike |= top.double_strike;
         self.hidden |= top.hidden;
+        self.overline |= top.overline;
         for (dst, src) in [
             (&mut self.emphasis, &top.emphasis),
             (&mut self.line_color, &top.line_color),
@@ -409,7 +417,8 @@ pub(crate) fn css_line(v: &str) -> String {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ParaX {
-    /// Line spacing in points: exact, atLeast ("": a multiple, Paragraph::line_height).
+    /// Line spacing in points: exact, atLeast ("": a multiple, Paragraph::line_height); or measured by the
+    /// letters: em (Paragraph::line_height times their size), gap, emLeast (linefit.rs).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub line_rule: String,
     #[serde(skip_serializing_if = "zero")]
@@ -441,6 +450,11 @@ pub struct ParaX {
     /// Letters of different sizes on a line: top, center, bottom ("": on the base line).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub valign: String,
+    /// A paragraph without text: the size (pt) and font of its line where they are not its style's.
+    #[serde(skip_serializing_if = "zero")]
+    pub mark_size: f32,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub mark_font: String,
 }
 
 const SIDES: [&str; 4] = ["top", "right", "bottom", "left"];
@@ -463,14 +477,26 @@ impl ParaX {
         (self.line_pt > 0.0 && matches!(self.line_rule.as_str(), "exact" | "atLeast")).then_some((self.line_rule == "exact", self.line_pt))
     }
 
+    pub fn has_mark(&self) -> bool {
+        self.mark_size > 0.0 || !self.mark_font.is_empty()
+    }
+
     /// The paragraph's style and attributes.
     pub fn html(&self) -> (String, String) {
         let mut css = String::new();
         let mut attrs = String::new();
         match self.line() {
-            Some((true, pt)) => css.push_str(&format!("--lx:exact;line-height:{}pt;", round2(pt))),
-            Some((false, pt)) => css.push_str(&format!("--lx:atLeast;line-height:max({}pt, 1em * var(--line, 1.15));", round2(pt))),
-            None => {}
+            // (--em: for the runs in it, whatever its style says.)
+            Some((true, pt)) => css.push_str(&format!("--lx:exact;--em:{0}pt;line-height:{0}pt;", round2(pt))),
+            Some((false, pt)) => css.push_str(&format!("--lx:atLeast;--em:initial;line-height:max({}pt, 1em * var(--line, 1.15));", round2(pt))),
+            None => {
+                if let Some(v) = crate::linefit::css(&self.line_rule, None, self.line_pt) {
+                    css.push_str(&format!("--em:{v};"));
+                }
+            }
+        }
+        if self.has_mark() {
+            attrs.push_str(&format!(" data-mk=\"{}|{}\"", round2(self.mark_size), util::xml_escape(&self.mark_font)));
         }
         if self.has_borders() {
             let pad = if self.padding > 0.0 { self.padding } else { 4.0 };
@@ -505,8 +531,13 @@ impl ParaX {
     /// Reads what `html` writes. Returns whether the borders are side by side (Paragraph::border is then none).
     pub fn read_css(&mut self, style: &[(String, String)], attr: &dyn Fn(&str) -> Option<String>) -> bool {
         let own = attr("data-pb");
+        let mut letters = None;
+        if let Some((size, font)) = attr("data-mk").as_deref().and_then(|m| m.split_once('|')) {
+            (self.mark_size, self.mark_font) = (size.parse().unwrap_or(0.0), font.into());
+        }
         for (k, v) in style {
             match k.as_str() {
+                "--em" => letters = crate::linefit::read_css(v),
                 "--lx" => self.line_rule = if v.trim() == "exact" { "exact".into() } else { "atLeast".into() },
                 "line-height" => {
                     let value = v.trim().strip_prefix("max(").and_then(|r| r.split(',').next()).unwrap_or(v).trim();
@@ -534,8 +565,8 @@ impl ParaX {
             }
         }
         if self.line().is_none() {
-            self.line_rule.clear();
-            self.line_pt = 0.0;
+            // (For "em" the multiple: the caller puts it where it belongs.)
+            (self.line_rule, self.line_pt) = letters.map_or((String::new(), 0.0), |(rule, v)| (rule.into(), v));
         }
         if !self.has_borders() {
             self.borders.clear();

@@ -14,9 +14,20 @@ sheetcore = { path = "../sheetcore" }
 collab = { path = "../collab" }
 # Spelling (spell.*), shared by every editor.
 spellcore = { path = "../spellcore" }
+# VBA projects (vba.*): read, edited and run.
+vbahost = { path = "../vbahost" }
 serde_json = "1"
 # The word processor's chart parts (read with the presentation core's reader).
 roxmltree = "0.21"
 # Macros and kept VBA projects in a package (pkg.*).
 zip = { version = "2.6", default-features = false, features = ["deflate"] }
 base64 = "0.22"
+aes = { version = "0.8", default-features = false }
+cbc = { version = "0.1", default-features = false, features = ["alloc", "block-padding"] }
+cfb = "0.14"
+md-5 = { version = "0.10", default-features = false }
+pbkdf2 = { version = "0.12", default-features = false, features = ["hmac"] }
+sha1 = { version = "0.10", default-features = false }
+sha2 = { version = "0.10", default-features = false }
+# Damaged packages (pkg.repair): a part is unpacked as far as it goes.
+flate2 = { version = "1", default-features = false, features = ["rust_backend"] }

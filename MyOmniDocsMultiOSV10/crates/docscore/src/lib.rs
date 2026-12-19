@@ -7,15 +7,23 @@
 pub mod api;
 pub mod citation;
 pub mod codes;
+pub mod commentx;
 pub mod compare;
 pub mod crypt;
+pub mod drawx;
+pub mod officeart;
 pub mod editor;
 pub mod cellborders;
 pub mod effects;
 pub mod export;
 pub mod fmtx;
 pub mod graphics;
+pub mod hwpeq;
 pub mod hwpfields;
+pub mod hwplook;
+pub mod hwpsigns;
+pub mod linefit;
+pub mod hwpmarks;
 pub mod import;
 pub mod inspect;
 pub mod marks;
@@ -23,8 +31,10 @@ pub mod master;
 pub mod math;
 pub mod merge;
 pub mod odocx;
+pub mod picconv;
 pub mod objx;
 pub mod odfx;
+mod docsprm;
 mod rtfx;
 pub mod ownstyles;
 pub mod pagestyle;
@@ -32,6 +42,7 @@ pub mod pagex;
 pub mod model;
 pub mod shapes;
 pub mod tablecalc;
+pub mod tablefx;
 pub mod tablestyle;
 pub mod templates;
 pub mod util;
@@ -231,8 +242,10 @@ pub fn import_with_password(name: &str, bytes: &[u8], password: &str) -> util::R
     };
     // Manuscript paper written as a grid in the headers is manuscript paper again.
     pagestyle::restore(&mut doc);
+    // Proofreading signs, and replies written as lines of a comment.
+    commentx::fold(&mut doc);
     // Captions right over or under tables are the tables' own.
-    if matches!(kind, Kind::Odt | Kind::Hwpx | Kind::Hwp | Kind::Doc | Kind::Rtf) {
+    if matches!(kind, Kind::Odt | Kind::Doc | Kind::Rtf) {
         tablestyle::fold_captions(&mut doc.blocks);
     }
     if doc.meta.title.is_empty() {
@@ -256,10 +269,12 @@ fn export_plain(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     let numbered = export::number_captions(doc);
     let doc = numbered.as_ref();
     // Manuscript paper, for the formats of other programs: its boxes as a drawing behind the text.
+    let lines = if matches!(format, "docx" | "dotx" | "odt" | "odm" | "rtf" | "doc" | "dot") { linefit::word_lines(doc) } else { None };
+    let doc = lines.as_ref().unwrap_or(doc);
     let paper = if matches!(format, "docx" | "dotx" | "odt" | "odm" | "rtf" | "doc" | "dot" | "hwp" | "hwpx") { pagestyle::prepared(doc) } else { None };
     let doc = paper.as_ref().unwrap_or(doc);
     // Captions of tables as paragraphs, and the tables' styles in their cells, where a format has neither.
-    let captions = if matches!(format, "docx" | "dotx" | "odt" | "odm" | "rtf" | "doc" | "dot" | "hwp" | "hwpx") { tablestyle::lifted(doc) } else { std::borrow::Cow::Borrowed(doc) };
+    let captions = if matches!(format, "docx" | "dotx" | "odt" | "odm" | "rtf" | "doc" | "dot") { tablestyle::lifted(doc) } else { std::borrow::Cow::Borrowed(doc) };
     let looks = match format {
         "odt" | "odm" => tablestyle::painted(&captions),
         "rtf" | "doc" | "dot" | "hwp" | "hwpx" => tablestyle::flattened(&captions),
@@ -276,10 +291,16 @@ fn export_plain(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     let whole = master::flattened(doc);
     let doc = whole.as_ref();
     // Styles of the user's own: on the text itself, where the format does not keep them.
-    let styled = if matches!(format, "docx" | "dotx" | "html" | "htm" | "epub" | "json" | "myomnidocs") { None } else { ownstyles::flattened(doc) };
+    let styled = match format {
+        "docx" | "dotx" | "html" | "htm" | "epub" | "json" | "myomnidocs" => None,
+        "hwp" | "hwpx" => ownstyles::letters_flattened(doc),
+        _ => ownstyles::flattened(doc),
+    };
     let doc = styled.as_ref().unwrap_or(doc);
     let plain = if matches!(format, "rtf" | "md" | "markdown" | "txt" | "text" | "doc" | "dot" | "csv") { effects::in_plain_text(doc) } else { None };
     let doc = plain.as_ref().unwrap_or(doc);
+    let numbered = if matches!(format, "rtf" | "md" | "markdown" | "txt" | "text" | "doc" | "dot") { pagex::numbers_as_text(doc) } else { None };
+    let doc = numbered.as_ref().unwrap_or(doc);
     match format {
         "docx" | "dotx" => export::docx::write(doc, format == "dotx"),
         "rtf" => Ok(export::rtf::write(doc).into_bytes()),

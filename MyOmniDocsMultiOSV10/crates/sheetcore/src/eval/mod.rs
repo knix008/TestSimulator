@@ -9,6 +9,7 @@ mod group;
 mod more;
 mod date;
 mod eng;
+pub(crate) mod extra;
 mod fin;
 mod info;
 mod logic;
@@ -104,6 +105,8 @@ pub enum V {
     Err(ErrKind),
     Arr(Rc<Arr>),
     Ref(Ref),
+    /// Several areas: `(A1:A3,C1)` or the same range on a span of sheets.
+    Refs(Rc<Vec<Ref>>),
     Lambda(Rc<Lambda>),
 }
 
@@ -157,7 +160,7 @@ impl V {
             V::Bool(b) => Value::Bool(*b),
             V::Err(e) => Value::Err(*e),
             V::Arr(a) => a.data.first().map(|v| v.to_value()).unwrap_or(Value::Empty),
-            V::Ref(_) => Value::Err(ErrKind::Value),
+            V::Ref(_) | V::Refs(_) => Value::Err(ErrKind::Value),
             V::Lambda(_) => Value::Err(ErrKind::Calc),
         }
     }
@@ -186,7 +189,7 @@ pub fn to_num(v: &V) -> Result<f64, ErrKind> {
         }
         V::Err(e) => Err(*e),
         V::Arr(a) => to_num(a.data.first().unwrap_or(&V::Empty)),
-        V::Ref(_) | V::Lambda(_) => Err(ErrKind::Value),
+        V::Ref(_) | V::Refs(_) | V::Lambda(_) => Err(ErrKind::Value),
     }
 }
 
@@ -199,7 +202,7 @@ pub fn to_str(v: &V) -> Result<String, ErrKind> {
         V::Str(s) => Ok(crate::value::display_text(s).into_owned()),
         V::Err(e) => Err(*e),
         V::Arr(a) => to_str(a.data.first().unwrap_or(&V::Empty)),
-        V::Ref(_) | V::Lambda(_) => Err(ErrKind::Value),
+        V::Ref(_) | V::Refs(_) | V::Lambda(_) => Err(ErrKind::Value),
     }
 }
 
@@ -216,7 +219,7 @@ pub fn to_bool(v: &V) -> Result<bool, ErrKind> {
         },
         V::Err(e) => Err(*e),
         V::Arr(a) => to_bool(a.data.first().unwrap_or(&V::Empty)),
-        V::Ref(_) | V::Lambda(_) => Err(ErrKind::Value),
+        V::Ref(_) | V::Refs(_) | V::Lambda(_) => Err(ErrKind::Value),
     }
 }
 
@@ -331,6 +334,50 @@ impl<'a> Ctx<'a> {
         Ok(Ref { sheet, rect: Rect { r1, c1, r2, c2 } })
     }
 
+    fn eval_ref(&self, r: &RefExpr) -> V {
+        if let Some(name) = r.sheet.as_deref().filter(|_| !r.invalid) {
+            if name.contains('[') {
+                return crate::links::value(self.doc, r);
+            }
+            if let Some((a, b)) = name.split_once(':') {
+                let (Some(a), Some(b)) = (self.doc.sheet_index(a), self.doc.sheet_index(b)) else { return V::Err(ErrKind::Ref) };
+                let one = RefExpr { sheet: None, ..r.clone() };
+                return match self.ref_of(&one) {
+                    Ok(x) => V::Refs(Rc::new((a.min(b)..=a.max(b)).map(|sheet| Ref { sheet, rect: x.rect }).collect())),
+                    Err(e) => V::Err(e),
+                };
+            }
+        }
+        match self.ref_of(r) {
+            Ok(r) => V::Ref(r),
+            Err(e) => V::Err(e),
+        }
+    }
+
+    /// The areas an operand of the reference operators names.
+    fn areas(&self, e: &Expr) -> Result<Vec<Ref>, ErrKind> {
+        match self.eval(e) {
+            V::Ref(r) => Ok(vec![r]),
+            V::Refs(l) => Ok((*l).clone()),
+            V::Err(e) => Err(e),
+            _ => Err(ErrKind::Value),
+        }
+    }
+
+    /// The cell of a range that is in the formula's own row or column.
+    pub fn here(&self, r: &Ref) -> Option<Ref> {
+        let x = r.rect;
+        let row = if x.r1 == x.r2 { x.r1 } else { Some(self.row).filter(|v| (x.r1..=x.r2).contains(v))? };
+        let col = if x.c1 == x.c2 { x.c1 } else { Some(self.col).filter(|v| (x.c1..=x.c2).contains(v))? };
+        Some(Ref { sheet: r.sheet, rect: Rect::cell(row, col) })
+    }
+
+    /// What a defined name stands for at this cell: None = no such name, Some(None) = it cannot be read.
+    fn named(&self, name: &str) -> Option<Option<Expr>> {
+        let def = self.doc.name_at(self.sheet, name)?;
+        Some(def.expr.as_ref().map(|x| if x.has_relative() { x.seen_from(self.row as i64, self.col as i64) } else { (**x).clone() }))
+    }
+
     pub fn cell(&self, sheet: usize, r: u32, c: u32) -> V {
         match self.doc.sheets.get(sheet) {
             Some(s) => V::from_value(s.value(r, c)),
@@ -372,11 +419,24 @@ impl<'a> Ctx<'a> {
                     V::Arr(Rc::new(self.ref_arr(&r)))
                 }
             }
+            V::Refs(_) => V::Err(ErrKind::Value),
             other => other,
         }
     }
 
     pub fn to_arr(&self, v: V) -> Arr {
+        // Several areas stand below each other.
+        if let V::Refs(list) = &v {
+            let parts: Vec<Arr> = list.iter().map(|r| self.ref_arr(r)).collect();
+            let cols = parts.iter().map(|a| a.cols).max().unwrap_or(1);
+            let mut data = Vec::new();
+            for a in &parts {
+                for r in 0..a.rows {
+                    data.extend((0..cols).map(|c| if c < a.cols { a.get(r, c).clone() } else { V::Err(ErrKind::NA) }));
+                }
+            }
+            return Arr::new(data.len() / cols.max(1), cols, data);
+        }
         match self.deref(v) {
             V::Arr(a) => Rc::try_unwrap(a).unwrap_or_else(|a| (*a).clone()),
             other => Arr::new(1, 1, vec![other]),
@@ -422,6 +482,7 @@ impl<'a> Ctx<'a> {
                 }
             }
             V::Arr(a) => a.data.first().cloned().unwrap_or(V::Empty),
+            V::Refs(_) => V::Err(ErrKind::Value),
             other => other,
         }
     }
@@ -514,6 +575,12 @@ impl<'a> Ctx<'a> {
                         continue;
                     }
                     f(&V::from_value(&cell.value), false)?;
+                }
+                Ok(())
+            }
+            V::Refs(list) => {
+                for r in list.iter() {
+                    self.visit_value(&V::Ref(*r), opts, f)?;
                 }
                 Ok(())
             }
@@ -622,10 +689,7 @@ impl<'a> Ctx<'a> {
             Expr::Bool(b) => V::Bool(*b),
             Expr::Err(k) => V::Err(*k),
             Expr::Missing => V::Empty,
-            Expr::Ref(r) => match self.ref_of(r) {
-                Ok(r) => V::Ref(r),
-                Err(e) => V::Err(e),
-            },
+            Expr::Ref(r) => self.eval_ref(r),
             Expr::Table(t) => match t.bound.as_ref().map(|r| self.ref_of(r)) {
                 Some(Ok(r)) => V::Ref(r),
                 Some(Err(e)) => V::Err(e),
@@ -653,11 +717,10 @@ impl<'a> Ctx<'a> {
                 if let Some(v) = self.local(n) {
                     return v;
                 }
-                match self.doc.name(n) {
-                    Some(def) => match &def.expr {
-                        Some(x) => self.eval(&x.clone()),
-                        None => V::Err(ErrKind::Name),
-                    },
+                match self.named(n) {
+                    Some(Some(x)) => self.eval(&x),
+                    Some(None) => V::Err(ErrKind::Name),
+                    None if n.contains('!') => crate::links::name_value(self, n),
                     None => eta_lambda(n),
                 }
             }
@@ -667,12 +730,10 @@ impl<'a> Ctx<'a> {
                     let vals = args.iter().map(|a| self.eval(a)).collect();
                     return self.call_lambda(&l, vals);
                 }
-                if let Some(def) = self.doc.name(name) {
-                    if let Some(x) = &def.expr {
-                        if let V::Lambda(l) = self.eval(&x.clone()) {
-                            let vals = args.iter().map(|a| self.eval(a)).collect();
-                            return self.call_lambda(&l, vals);
-                        }
+                if let Some(Some(x)) = self.named(name) {
+                    if let V::Lambda(l) = self.eval(&x) {
+                        let vals = args.iter().map(|a| self.eval(a)).collect();
+                        return self.call_lambda(&l, vals);
                     }
                 }
                 call(self, name, args)
@@ -701,6 +762,15 @@ impl<'a> Ctx<'a> {
                 })
             }
             Expr::Paren(x) => self.eval(x),
+            Expr::At(x) => match self.eval(x) {
+                V::Ref(r) => match self.here(&r) {
+                    Some(r) => V::Ref(r),
+                    None => V::Err(ErrKind::Value),
+                },
+                V::Arr(a) => a.data.first().cloned().unwrap_or(V::Empty),
+                V::Refs(_) => V::Err(ErrKind::Value),
+                other => other,
+            },
             Expr::Array(rows) => {
                 let h = rows.len();
                 let w = rows.first().map_or(0, |r| r.len());
@@ -728,6 +798,30 @@ impl<'a> Ctx<'a> {
                     _ => V::Err(ErrKind::Value),
                 }
             }
+            Expr::Bin(BinOp::Union, a, b) => match (self.areas(a), self.areas(b)) {
+                (Ok(mut x), Ok(y)) => {
+                    x.extend(y);
+                    V::Refs(Rc::new(x))
+                }
+                (Err(e), _) | (_, Err(e)) => V::Err(e),
+            },
+            Expr::Bin(BinOp::Isect, a, b) => match (self.areas(a), self.areas(b)) {
+                (Ok(x), Ok(y)) => {
+                    let mut out = Vec::new();
+                    for p in &x {
+                        for q in y.iter().filter(|q| q.sheet == p.sheet && q.rect.intersects(&p.rect)) {
+                            let (s, t) = (p.rect, q.rect);
+                            out.push(Ref { sheet: p.sheet, rect: Rect { r1: s.r1.max(t.r1), c1: s.c1.max(t.c1), r2: s.r2.min(t.r2), c2: s.c2.min(t.c2) } });
+                        }
+                    }
+                    match out.len() {
+                        0 => V::Err(ErrKind::Null),
+                        1 => V::Ref(out[0]),
+                        _ => V::Refs(Rc::new(out)),
+                    }
+                }
+                (Err(e), _) | (_, Err(e)) => V::Err(e),
+            },
             Expr::Bin(op, a, b) => {
                 let (x, y) = (self.eval(a), self.eval(b));
                 let op = *op;
@@ -761,6 +855,20 @@ fn push_number(out: &mut Vec<f64>, v: &V, direct: bool, opts: NumOpts) -> Result
     Ok(())
 }
 
+/// What is left of a sum that should have been zero (`0.1+0.2-0.3`) is zero.
+fn near_zero(z: f64, x: f64, y: f64) -> f64 {
+    if z != 0.0 && z.abs() < x.abs().max(y.abs()) * 1.8e-15 {
+        0.0
+    } else {
+        z
+    }
+}
+
+/// Numbers are the same when their 15 significant digits are.
+fn same_digits(x: f64, y: f64) -> bool {
+    x == y || ((x - y).abs() <= x.abs().max(y.abs()) * 1e-14 && crate::value::round15(x) == crate::value::round15(y))
+}
+
 /// A binary operator on two scalars.
 pub fn binary(op: BinOp, a: &V, b: &V) -> V {
     match op {
@@ -774,8 +882,8 @@ pub fn binary(op: BinOp, a: &V, b: &V) -> V {
                 Err(e) => return V::Err(e),
             };
             match op {
-                BinOp::Add => V::num(x + y),
-                BinOp::Sub => V::num(x - y),
+                BinOp::Add => V::num(near_zero(x + y, x, y)),
+                BinOp::Sub => V::num(near_zero(x - y, x, y)),
                 BinOp::Mul => V::num(x * y),
                 BinOp::Div => {
                     if y == 0.0 {
@@ -806,7 +914,10 @@ pub fn binary(op: BinOp, a: &V, b: &V) -> V {
             if let V::Err(e) = b {
                 return V::Err(*e);
             }
-            let ord = compare(a, b);
+            let ord = match (a, b) {
+                (V::Num(x), V::Num(y)) if same_digits(*x, *y) => Ordering::Equal,
+                _ => compare(a, b),
+            };
             let eq = match (a, b) {
                 (V::Str(_), V::Str(_)) | (V::Str(_), V::Empty) | (V::Empty, V::Str(_)) => ord == Ordering::Equal,
                 _ => ord == Ordering::Equal,
@@ -833,7 +944,7 @@ pub fn stats_percentile(data: &[f64], k: f64) -> f64 {
 /// Every function name the engine knows.
 pub fn function_names() -> Vec<&'static str> {
     let mut v: Vec<&'static str> = Vec::new();
-    for list in [math::NAMES, stats::NAMES, logic::NAMES, lookup::NAMES, text::NAMES, date::NAMES, fin::NAMES, info::NAMES, eng::NAMES, bond::NAMES, db::NAMES, ets::NAMES, group::NAMES, more::NAMES] {
+    for list in [math::NAMES, stats::NAMES, logic::NAMES, lookup::NAMES, text::NAMES, date::NAMES, fin::NAMES, info::NAMES, eng::NAMES, bond::NAMES, db::NAMES, ets::NAMES, group::NAMES, more::NAMES, extra::NAMES] {
         v.extend_from_slice(list);
     }
     v.sort_unstable();
@@ -849,7 +960,7 @@ pub fn is_function(name: &str) -> bool {
 /// two parameters for PERCENTOF, one for the rest.
 fn eta_lambda(name: &str) -> V {
     let up = name.to_ascii_uppercase();
-    if !is_function(&up) {
+    if !is_function(&up) || extra::PLAIN_WORDS.contains(&up.as_str()) {
         return V::Err(ErrKind::Name);
     }
     let params: Vec<String> = if up == "PERCENTOF" { vec!["_eta1".into(), "_eta2".into()] } else { vec!["_eta1".into()] };
@@ -872,7 +983,8 @@ pub fn call(ctx: &Ctx, name: &str, args: &[Expr]) -> V {
         .or_else(|| db::call(ctx, name, args))
         .or_else(|| ets::call(ctx, name, args))
         .or_else(|| group::call(ctx, name, args))
-        .or_else(|| more::call(ctx, name, args));
+        .or_else(|| more::call(ctx, name, args))
+        .or_else(|| extra::call(ctx, name, args));
     // The functions of the workbook's macros come last.
     r.or_else(|| crate::udf::call(ctx, name, args)).unwrap_or(V::Err(ErrKind::Name))
 }
@@ -898,9 +1010,34 @@ macro_rules! tri {
 }
 
 /// Result of evaluating a cell formula.
+impl Ctx<'_> {
+    /// The result rounded to what a number format shows of it.
+    pub fn as_shown(&self, v: V, fmt: &str) -> V {
+        match v {
+            V::Num(n) => V::Num(crate::numfmt::as_shown(n, fmt)),
+            V::Arr(a) => {
+                let mut a = (*a).clone();
+                for x in &mut a.data {
+                    if let V::Num(n) = x {
+                        *n = crate::numfmt::as_shown(*n, fmt);
+                    }
+                }
+                V::arr(a)
+            }
+            v => v,
+        }
+    }
+}
+
 pub fn eval_formula(ctx: &Ctx, e: &Expr) -> V {
+    extra::begin();
     let v = ctx.eval(e);
+    // Data from outside that cannot be had now stays as it was last seen.
+    if let Some(v) = extra::kept(ctx, e) {
+        return v;
+    }
     match v {
+        V::Refs(_) => V::Err(ErrKind::Value),
         V::Ref(r) => {
             if r.rect.r1 == r.rect.r2 && r.rect.c1 == r.rect.c2 {
                 let x = ctx.cell(r.sheet, r.rect.r1, r.rect.c1);

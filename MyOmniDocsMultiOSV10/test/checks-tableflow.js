@@ -1,0 +1,224 @@
+// Tables on pages as the HWP family has them (src/editor/tableflow.js, tablefx.js): rows that go on on the
+// next page between two lines, tables placed from the page, beside each other, lines of finer kinds, areas of
+// cells — in the editor, in files and on the PDF's pages. Loaded by test/checks.js.
+export default function checks(h) {
+  const { app, mod, expect, settle, exec, setDoc, caretAt, reimport, WEB } = h;
+  const v = () => app().view();
+  const body = () => v().body;
+  const $ = (s) => body().querySelector(s);
+  const $$ = (s) => [...body().querySelectorAll(s)];
+  const native = () => mod('/src/platform/native.js');
+  const same = (a, b, what = '') => expect(JSON.stringify(a) === JSON.stringify(b), () => `${what} ${JSON.stringify(a)} ≠ ${JSON.stringify(b)}`);
+  const near = (a, b, what, by = 1.5) => expect(Math.abs(a - b) <= by, () => `${what}: ${Math.round(a * 10) / 10} ≠ ${Math.round(b * 10) / 10}`);
+  async function page(html) { await exec('new'); const view = await setDoc(html); await settle(); return view; }
+  const words = (n, from = 0) => Array.from({ length: n }, (_, i) => ['line', 'of', 'words', 'that', 'goes', 'on', 'and'][(i + from) % 7]).join(' ');
+  const paras = (n, name) => Array.from({ length: n }, (_, i) => `<p>${name} ${i}</p>`).join('');
+  const tx = (x) => `data-tx='${JSON.stringify(x)}'`;
+  const grid = (rows, attrs = '') => `<table class="grid" data-borders="grid" ${attrs}><tbody>${rows.map((r) => `<tr>${r.map((c) => (/^<td/.test(c) ? c : `<td>${c}</td>`)).join('')}</tr>`).join('')}</tbody></table>`;
+  /** Every line of text: { top, bottom, left, right, page, text }. */
+  function lines(root = body()) {
+    const view = v();
+    const origin = view.stack.getBoundingClientRect();
+    const out = [];
+    const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (!n.data.trim()) continue;
+      range.selectNodeContents(n);
+      for (const r of range.getClientRects()) if (r.width > 1) { const top = (r.top - origin.top) / view.zoom; out.push({ top, bottom: (r.bottom - origin.top) / view.zoom, left: (r.left - origin.left) / view.zoom, right: (r.right - origin.left) / view.zoom, page: view.pageAtY(top + 1), text: n.data.slice(0, 24) }); }
+    }
+    return out;
+  }
+  function tidy(what) {
+    const view = v();
+    const all = lines().sort((a, b) => a.top - b.top);
+    for (const l of all) { const b = view.boxes[l.page]; expect(l.top >= b.top + b.p.top - 2 && l.bottom <= b.top + b.p.height - b.p.bottom + 3, () => `${what}: a line stands outside the text of page ${l.page + 1}: ${l.text} (${Math.round(l.top - b.top)}–${Math.round(l.bottom - b.top)} of ${Math.round(b.p.top)}–${Math.round(b.p.height - b.p.bottom)})`); }
+    for (let i = 0; i < all.length; i += 1) for (let k = i + 1; k < all.length && all[k].top < all[i].bottom - 4; k += 1) expect(Math.min(all[i].right, all[k].right) - Math.max(all[i].left, all[k].left) < 2, () => `${what}: two lines on one another: ${all[i].text} / ${all[k].text}`);
+    return all;
+  }
+  const drawn = () => [...v().under.querySelectorAll('.part-box')].map((b) => ({ top: parseFloat(b.style.top), height: parseFloat(b.style.height), width: parseFloat(b.style.width), bottom: b.style.borderBottomWidth, style: b.getAttribute('style') }));
+  async function model() { return app().modelOf(app().activeDoc()); }
+  async function roundTrip(format) { const n = await native(); return JSON.parse(await reimport(`x.${format}`, n.fromBase64(await n.core('export', { doc: await model(), format })))); }
+  async function pdfPages() {
+    const { documentPdf } = await mod('/src/editor/pdfpages.js');
+    const n = await native();
+    let pages = [];
+    await documentPdf(await model(), { core: async (m, args) => { if (args?.pages) pages = args.pages; return n.core(m, args); }, settings: app().state.settings, name: 'x' });
+    return pages;
+  }
+
+  return [
+    ['tableflow', 'tableStyles', 'every other column is coloured by where it stands, merged cells or not; the file has the same colours', async () => {
+      const row = (cells) => `<tr>${cells.map((c) => (typeof c === 'string' ? `<td><p>${c}</p></td>` : `<td colspan="${c[1]}"${c[2] ? ` rowspan="${c[2]}"` : ''}><p>${c[0]}</p></td>`)).join('')}</tr>`;
+      const { ALL_TABLE_STYLES, tableStyle } = await mod('/src/editor/tablestyles.js');
+      const id = ALL_TABLE_STYLES.find((s) => tableStyle(s)?.c?.fill);
+      expect(id, 'a style with coloured columns');
+      await page(`<table class="grid" data-borders="grid" data-style="${id}" data-look="c"><tbody>${row(['a', 'b', 'c', 'd'])}${row([['e', 2], 'f', 'g'])}${row([['h', 1, 2], 'i', 'j', 'k'])}${row(['l', 'm', 'n'])}</tbody></table>`);
+      const by = Object.fromEntries($$('td').map((c) => [c.textContent.trim(), getComputedStyle(c).backgroundColor]));
+      same([by.f, by.g, by.l, by.n], [by.c, by.d, by.b, by.d], 'on the page');
+      expect(by.a !== by.b, 'two colours');
+      const t = (await roundTrip('hwpx')).blocks.find((x) => x.type === 'table');
+      same([t.rows[1].cells[1].shading, t.rows[3].cells[0].shading], [t.rows[0].cells[2].shading, t.rows[0].cells[1].shading], 'in the file');
+    }, WEB],
+    ['tableflow', 'insertTable', 'a row longer than its page goes on on the next one between two lines, each cell by itself', async () => {
+      const view = await page(`<p>before</p>${grid([['<p>head</p>', '<p>b</p>'], [paras(70, 'left'), `<p>${words(420)}</p><p>end of the right</p>`], ['<p>after it</p>', '<p>x</p>']])}<p>after</p>`);
+      const all = tidy('the long row');
+      expect(view.pages >= 2, () => `${view.pages} pages`);
+      expect(new Set(all.filter((l) => /^left/.test(l.text)).map((l) => l.page)).size >= 2, 'its lines stand on both pages');
+      expect(all.find((l) => /^left 0/.test(l.text)).page === 0, 'it begins on the first page, under the first row');
+      const parts = drawn();
+      expect(parts.length >= 4 && parts.every((p) => parseFloat(p.bottom) > 0), () => `each part of each cell is drawn, closed at its foot: ${parts.map((p) => p.style).join(' | ')}`);
+      const last = lines($('table').rows[2])[0];
+      const end = lines($('table').rows[1]).sort((a, b) => b.bottom - a.bottom)[0];
+      expect(last.top > end.bottom - 1 && last.top - end.bottom < 40, () => `the next row follows it: ${last.top} after ${end.bottom}`);
+      // Undone and saved it is one row still.
+      expect((await model()).blocks.filter((b) => b.type === 'table')[0].rows.length === 3, 'three rows in the file');
+      const pages = await pdfPages();
+      expect(pages.length === view.pages, 'as many pages in the PDF');
+    }],
+    ['tableflow', 'insertTable', 'cells over several rows are cut where the page ends; a row in the middle of its cell stays there', async () => {
+      const view = await page(`${grid([[`<td rowspan="3" style="vertical-align:middle">${paras(36, 'tall')}</td>`, paras(13, 'a')], [paras(13, 'b')], [paras(12, 'c')], ['<p>last</p>', '<p>last too</p>']])}<p>after</p>`);
+      const all = tidy('the spanned rows');
+      expect(view.pages === 2, () => `${view.pages} pages`);
+      expect(all.filter((l) => /^b /.test(l.text)).some((l) => l.page === 0) && all.filter((l) => /^b /.test(l.text)).some((l) => l.page === 1), 'the second row is on both pages');
+    }],
+    ['tableflow', 'tableOptions', 'a table that is not to be divided goes to the next page whole; one divided by rows keeps its rows', async () => {
+      const rows = Array.from({ length: 6 }, (_, i) => [paras(4, `r${i}`), '<p>x</p>']);
+      await page(`${paras(18, 'p')}${grid(rows, tx({ whole: true }))}<p>after</p>`);
+      same([...new Set(lines($('table')).map((l) => l.page))], [1], 'whole');
+      await page(`${paras(18, 'p')}${grid(rows, tx({ keepRows: true }))}<p>after</p>`);
+      for (const row of $('table').rows) same(new Set(lines(row).map((l) => l.page)).size, 1, 'by rows');
+      await page(`${paras(21, 'p')}${grid(rows)}<p>after</p>`);
+      tidy('by lines');
+    }],
+    ['tableflow', 'insertTable', 'a table placed from the foot of the page keeps its place, and the text goes round above and below it', async () => {
+      const place = { place: { relH: 'paper', relV: 'page', alignV: 'bottom', alignH: 'center' } };
+      const view = await page(`<p>first</p>${grid([['<p>foot</p>', '<p>foot too</p>']], `style="width:200pt;table-layout:fixed" ${tx(place)}`)}${paras(60, 'p')}`);
+      const all = tidy('round the table');
+      const foot = all.find((l) => l.text === 'foot');
+      const b = view.boxes[0];
+      expect(foot.page === 0 && foot.top > b.p.height - b.p.bottom - 45, () => `at the foot of the first page: ${foot.top}`);
+      const t = $('table').getBoundingClientRect();
+      const sheet = view.stack.getBoundingClientRect();
+      near((t.left + t.right) / 2 - sheet.left, sheet.width / 2, 'in the middle of the paper', 3);
+      expect(all.some((l) => /^p /.test(l.text) && l.page === 0) && all.some((l) => /^p /.test(l.text) && l.page === 1), 'the text goes on on the next page');
+      const m = (await roundTrip('hwpx')).blocks.find((x) => x.type === 'table');
+      same([m.x.place.relH, m.x.place.relV, m.x.place.alignV], ['paper', 'page', 'bottom'], 'in the file');
+    }],
+    ['tableflow', 'insertTable', 'tables of one line stand beside each other, their feet on one level', async () => {
+      const t = (n, x) => grid([[paras(n, 'c')]], `style="width:120pt;table-layout:fixed" ${tx(x)}`);
+      await page(`<p>before</p>${t(3, { place: { asChar: true } })}${t(1, { place: { asChar: true, beside: true } })}${t(5, { place: { asChar: true, beside: true } })}<p>after</p>`);
+      const r = $$('table').map((x) => x.getBoundingClientRect());
+      near(r[0].bottom, r[1].bottom, 'the feet of the first two');
+      near(r[0].bottom, r[2].bottom, 'the feet of all');
+      expect(r[1].left >= r[0].right - 1 && r[2].left >= r[1].right - 1, 'one after the other');
+      const after = $$('p').at(-1).getBoundingClientRect();
+      expect(after.top >= r[0].bottom - 1 && after.top < r[0].bottom + 40, 'the text goes on under them');
+      tidy('side by side');
+    }],
+    ['tableflow', 'insertTable', 'the empty paragraph that holds a table takes no line; with text it has one', async () => {
+      const x = { place: { anchored: true, relV: 'para', relH: 'column' }, outer: [0, 0, 0, 0] };
+      await page(`<p>before</p>${grid([['<p>x</p>']], `style="width:100pt;table-layout:fixed;margin:0" ${tx(x)}`)}<p><br></p><p style="margin:0">after</p>`);
+      const gap = () => $$('p').at(-1).getBoundingClientRect().top - $('table').getBoundingClientRect().bottom;
+      near(gap(), 0, 'right under the table', 2);
+      $$('p').at(-2).textContent = 'text';
+      expect(gap() > 10, 'its text has a line');
+      // Divided over two pages: what follows stands under its last row.
+      await page(`<p>before</p>${grid(Array.from({ length: 60 }, (_, i) => [`<p>row ${i}</p>`]), `style="width:100pt;table-layout:fixed;margin:0" ${tx(x)}`)}<p><br></p><p style="margin:0">after</p>`);
+      expect(v().boxes.length > 1, 'over pages');
+      near($$('p').at(-1).getBoundingClientRect().top - [...$('table').rows].at(-1).getBoundingClientRect().bottom, 0, 'under its last row', 3);
+      tidy('after a divided table');
+    }],
+    ['tableflow', 'insertTable', 'a table that is divided keeps the width of the text of its cells, so its lines break as they did', async () => {
+      const t = (n) => `<p>before</p>${grid(Array.from({ length: n }, () => ['<p>a</p>', `<p>${words(30)}</p>`, '<p>b</p>']), 'style="width:400pt;table-layout:fixed;--cm:2pt 4pt 2pt 4pt"')}<p>after</p>`;
+      const wide = () => [...$('tr').querySelectorAll('td p')].map((p) => p.getBoundingClientRect().width);
+      await page(t(2));
+      const one = wide();
+      await page(t(50));
+      expect(v().boxes.length > 1 && $('table').dataset.push, 'divided');
+      wide().forEach((w, i) => near(w, one[i], `cell ${i + 1}`, 0.06));
+    }],
+    ['tableflow', 'insertTable', 'hanging paragraphs of a cell that is cut: no letter of the first line stays behind', async () => {
+      const p = (i) => `<p style="margin:0;padding-left:30pt;text-indent:-30pt">※ ${i} <span style="font-size:${i % 3 ? 10 : 15}pt">${words(40, i)}</span></p>`;
+      await page(`<p>before</p>${grid([[Array.from({ length: 40 }, (_, i) => p(i)).join('')]], 'style="width:300pt;table-layout:fixed"')}<p>after</p>`);
+      tidy('hanging');
+      const left = $('td p').getBoundingClientRect().left;
+      for (const el of $$('td p')) {
+        const range = document.createRange();
+        range.selectNodeContents(el.firstChild);
+        near(range.getClientRects()[0].left, left, `the sign of "${el.textContent.slice(0, 5)}"`);
+        expect(range.getBoundingClientRect().height < 40, 'sign and number on one line');
+      }
+      expect(v().boxes.length > 1, 'over pages');
+      // Pieces of different looks in one line and over two: every paragraph shows as many lines as it has.
+      const mixed = (i) => `<p style="margin:0;padding-left:30pt;text-indent:-30pt"><span>※ ${i}</span><b><span> </span></b><span>${words(18, i)}</span> and<span style="color:#c00"> more</span><b><u><span>${words(14, i)}</span></u></b></p>`;
+      await page(`<p>before</p>${grid([[Array.from({ length: 24 }, (_, i) => mixed(i)).join('')]], 'style="width:300pt;table-layout:fixed"')}<p>after</p>`);
+      expect(v().boxes.length > 1, 'over pages (2)');
+      tidy('pieces');
+      const signs = $$('td p').map((p) => p.querySelector('span').getBoundingClientRect());
+      const at = signs[0].left;
+      signs.forEach((r, i) => { near(r.left, at, `sign ${i}`); expect(r.height < 40, `sign ${i} on one line`); });
+    }],
+    ['tableflow', 'insertTable', 'side by side in a cell, with the width of the cell', async () => {
+      const t = (x) => grid([['<p>x</p>']], `style="width:100pt;table-layout:fixed" ${tx(x)}`);
+      await page(`<p>before</p>${grid([[`<p>in</p>${t({ place: { asChar: true } })}${t({ place: { asChar: true, beside: true } })}`]], 'style="width:400pt;table-layout:fixed"')}<p>after</p>`);
+      const r = $$('table table').map((x) => x.getBoundingClientRect());
+      near(r[0].bottom, r[1].bottom, 'their feet');
+      expect(r[1].left >= r[0].right - 1, 'one after the other');
+    }],
+    ['tableflow', 'tableOptions', 'a table that is measured from letter to letter counts no space over and under the lines of its cells', async () => {
+      const p = '<p style="line-height:2;--lines:2;margin:0">one</p><p style="line-height:2;--lines:2;margin:0">two</p>';
+      const t = (x) => `<table class="grid" data-borders="grid" style="width:200pt;table-layout:fixed;--cm:2pt 2pt 2pt 2pt" ${tx({ margins: [2, 2, 2, 2], ...x })}><tbody><tr><td>${p}</td></tr></tbody></table>`;
+      await page(`${t({})}<p>between</p>${t({ tight: true })}<p>after</p>`);
+      const [a, b] = $$('td');
+      const cs = getComputedStyle(b.querySelector('p'));
+      const space = parseFloat(cs.lineHeight) - parseFloat(cs.fontSize);
+      expect(space > 4, 'lines with a space');
+      near(a.getBoundingClientRect().height - b.getBoundingClientRect().height, space, 'how much lower it is', 1);
+      expect(b.hasAttribute('data-trim') && !JSON.stringify(await model()).includes('data-trim'), 'the mark is no part of the text');
+      const back = (await roundTrip('hwp')).blocks.find((x) => x.type === 'table');
+      expect(back.x.tight, 'tables of such files are measured so');
+    }],
+    ['tableflow', 'insertFootnote', 'a table in a note stands under the text of the note, as wide as it is', async () => {
+      await page('<p>text</p>');
+      const view = v();
+      const note = document.createElement('div');
+      note.className = 'note';
+      note.dataset.label = '1';
+      note.innerHTML = `<p>the note</p>${grid([['<p>n</p>', '<p>m</p>']], 'style="width:240pt;table-layout:fixed"')}`;
+      view.notes.append(note);
+      view.notesWrap.hidden = false;
+      const [text, table] = [note.querySelector('p').getBoundingClientRect(), note.querySelector('table').getBoundingClientRect()];
+      near(table.width, 320, 'its width', 3);
+      expect(table.top >= text.bottom - 1, 'under the text');
+      same(getComputedStyle(note.querySelector('table')).borderCollapse, 'collapse');
+      view.notes.replaceChildren();
+    }],
+    ['tableflow', 'cellBorders', 'lines of finer kinds and an area of cells with its own fill are drawn, and kept in .hwp and .hwpx', async () => {
+      const zones = [{ at: [0, 0, 1, 1], borders: ['1pt solid #ff0000', '', '', ''], x: { gradient: { angle: 90, colors: ['#ffffff', '#3366cc'] } } }];
+      await page(grid([['<p>a</p>', '<p>b</p>'], ['<p>c</p>', '<p>d</p>']], `style="width:300pt;table-layout:fixed" ${tx({ zones })}`));
+      const { setCellX, setTableX } = await mod('/src/editor/tablelook.js');
+      const { setCellBorder } = await mod('/src/editor/tabledraw.js');
+      app().edit('table', () => { const c = $('td'); setCellBorder(c, 'top', '3pt double #008000', 'thin-thick'); setCellBorder(c, 'left', '2pt solid #008000', 'wave'); setCellX(c, { diagonalDown: '1pt solid #0000ff', bent: true }); setTableX($('table'), {}); return true; });
+      await settle();
+      const c = $('td');
+      same(c.dataset.kinds, 'top left');
+      same(getComputedStyle(c).borderTopColor, 'rgba(0, 0, 0, 0)', 'its plain line is not shown');
+      expect(/svg/.test(getComputedStyle(c, '::after').backgroundImage) && /gradient/.test($('table').style.backgroundImage), 'drawn over it');
+      // The core writes the same.
+      const n = await native();
+      const again = document.createElement('div');
+      again.innerHTML = (await n.core('toEditor', { doc: await model() })).body;
+      const norm = (el) => { const d = document.createElement('div'); d.setAttribute('style', el.getAttribute('style')); return [...d.style].sort().map((k) => `${k}:${d.style.getPropertyValue(k)}`).join(';\n'); };
+      expect(norm(again.querySelector('td')) === norm(c), () => `${norm(again.querySelector('td'))}\n≠ ${norm(c)}`);
+      for (const format of ['hwpx', 'hwp']) {
+        const t = (await roundTrip(format)).blocks.find((x) => x.type === 'table');
+        const x = t.rows[0].cells[0].x;
+        same([x.kinds?.[0], x.kinds?.[3], x.bent, t.x.zones?.[0]?.at, t.x.zones?.[0]?.x?.gradient?.colors], ['thin-thick', 'wave', true, [0, 0, 1, 1], ['#ffffff', '#3366cc']], format);
+      }
+      const ops = (await pdfPages()).flatMap((p) => p.ops ?? p.layers?.flat() ?? []);
+      expect(ops.filter((o) => o.op === 'image').length >= 2, () => `the area and the lines are in the PDF: ${ops.map((o) => o.op).join()}`);
+      void caretAt;
+    }, WEB],
+  ];
+}

@@ -407,7 +407,7 @@ pub(super) fn series_data(out: &mut Vec<u8>, data: &[Ser]) {
     }
     words(out, 0x1065, &[2]);
     for (c, s) in data.iter().enumerate() {
-        let Some((sr, Link::Cells(_))) = &s.cats else { continue };
+        let Some((sr, Link::Cells(_) | Link::Literal)) = &s.cats else { continue };
         if let Some(nums) = numeric_cats(sr) {
             numbers(out, c, nums);
             continue;

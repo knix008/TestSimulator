@@ -1,10 +1,10 @@
 // English: the drawing tools and the slide show's tools (merged into en.js; the same keys as ko-draw.js).
 export default {
-  // ── connectors, ink, WordArt
+  // ── connectors, ink, decorative text
   'draw.connector': 'Connector…', 'draw.connector.straight': 'Straight connector', 'draw.connector.elbow': 'Elbow connector', 'draw.connector.curved': 'Curved connector',
   'draw.ends.none': 'no arrows', 'draw.ends.end': 'arrow at the end', 'draw.ends.both': 'arrows at both ends',
   'draw.ink': 'Draw with a pen', 'draw.inkMore': 'Draw more', 'draw.strokes': 'Strokes',
-  'draw.wordArt': 'WordArt…', 'draw.wordArtEdit': 'Edit WordArt', 'draw.textEffects': 'Text effects…',
+  'draw.wordArt': 'Decorative text…', 'draw.wordArtEdit': 'Edit decorative text', 'draw.textEffects': 'Text effects…',
   'draw.moreSymbols': 'More symbols…',
   // ── pictures
   'draw.crop': 'Crop', 'draw.cropFree': 'Free', 'draw.cropReset': 'Whole picture', 'draw.cutShape': 'Crop to shape…',

@@ -271,7 +271,7 @@ export default function checks(h) {
       expect(!enabled('macro.enable') || !ex().macros.enableMacros(), 'Enable worked with every macro disabled');
       app().updateSettings({ macroTrust: 'ask' }, { quiet: true });
     }],
-    ['macros', 'macro.security', 'a VBA project is kept when saved macro-enabled (and dropped from .docx); the bar says it cannot run', async () => {
+    ['macros', 'macro.security', 'a VBA project is kept when saved macro-enabled (and dropped from .docx), even one that cannot be read; the bar asks first', async () => {
       const native = await mod('/src/platform/native.js');
       await setDoc('<p>With VBA</p>');
       const plain = await native.core('export', { doc: await app().modelOf(app().activeDoc()), format: 'docx' });
@@ -279,7 +279,8 @@ export default function checks(h) {
       const docm = await native.core('pkg.embed', { data: plain, macros: [], vba, macroEnabled: true });
       const doc = await ex().openBytes('vba.docm', docm);
       expect(doc.vba?.files?.['word/vbaProject.bin'], 'the VBA project was not read');
-      await until(() => document.querySelector('#message-bar [data-message="vba"]'), 3000, 'the VBA notice');
+      await until(() => document.querySelector('#message-bar [data-message="macros"]')?.textContent.includes('VBA'), 3000, 'the VBA notice');
+      expect(doc.macrosEnabled === false, 'allowed without asking');
       const again = await native.core('pkg.extras', { data: await ex().docBytes(doc, 'docm') });
       expect(again.vba?.files?.['word/vbaProject.bin'] === vba.files['word/vbaProject.bin'], 'the VBA project was not kept in the .docm');
       const asDocx = await native.core('pkg.extras', { data: await ex().docBytes(doc, 'docx') });

@@ -4,17 +4,19 @@ use super::*;
 use crate::addr::{parse_cell, Rect, MAX_COLS, MAX_ROWS};
 use crate::formula;
 use crate::io::{input_for_value, Loaded};
-use crate::model::{BorderSide, Borders, Cell, Chart, DefName, Doc, Filter, Note, Props, Rule, Sheet, Style, Styles, Validation};
+use crate::model::{BorderSide, Borders, Cell, Chart, DefName, Doc, Filter, Gradient, Note, Pattern, Props, Sheet, Style, Styles};
 use crate::util::{attr, child, children, parse_xml, resolve_path, Node, ZipIn};
 use crate::value::{ErrKind, Value};
 use serde_json::json;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 use super::features;
 #[path = "misc_read.rs"]
 mod misc_read;
 #[path = "links_read.rs"]
 mod links_read;
+#[path = "book_links.rs"]
+pub(super) mod book_links;
 
 /// id → (type suffix, target, external).
 pub(super) type RelMap = HashMap<String, (String, String, bool)>;
@@ -40,12 +42,12 @@ pub(super) fn rel_attr<'a>(node: Node<'a, '_>) -> Option<&'a str> {
 }
 
 /// Colour resolution with a theme palette.
-struct Colors {
+pub(super) struct Colors {
     theme: Vec<String>,
 }
 
 impl Colors {
-    fn of(&self, node: Option<Node>) -> Option<String> {
+    pub(super) fn of(&self, node: Option<Node>) -> Option<String> {
         let n = node?;
         if attr(n, "auto") == Some("1") {
             return None;
@@ -91,7 +93,7 @@ fn bool_attr(n: Node, name: &str) -> Option<bool> {
 }
 
 /// Font / fill / border properties into a style (`base` font is the workbook default).
-fn font_into(s: &mut Style, font: Node, base: Option<Node>, colors: &Colors) {
+pub(super) fn font_into(s: &mut Style, font: Node, base: Option<Node>, colors: &Colors) {
     let on = |n: Node, name: &str| child(n, name).map(|c| !matches!(attr(c, "val"), Some("0" | "false" | "none")));
     if on(font, "b") == Some(true) {
         s.bold = Some(true);
@@ -104,7 +106,18 @@ fn font_into(s: &mut Style, font: Node, base: Option<Node>, colors: &Colors) {
     }
     if on(font, "u") == Some(true) {
         s.underline = Some(true);
+        s.underline_kind = child(font, "u").and_then(|u| attr(u, "val")).and_then(|v| match v {
+            "double" => Some("double".into()),
+            "singleAccounting" => Some("accounting".into()),
+            "doubleAccounting" => Some("doubleAccounting".into()),
+            _ => None,
+        });
     }
+    s.vert = child(font, "vertAlign").and_then(|v| attr(v, "val")).and_then(|v| match v {
+        "superscript" => Some("super".into()),
+        "subscript" => Some("sub".into()),
+        _ => None,
+    });
     let val = |n: Node, name: &str| child(n, name).and_then(|c| attr(c, "val")).map(String::from);
     let base_name = base.and_then(|b| val(b, "name"));
     let base_size = base.and_then(|b| val(b, "sz"));
@@ -126,7 +139,7 @@ fn font_into(s: &mut Style, font: Node, base: Option<Node>, colors: &Colors) {
     }
 }
 
-fn fill_color(fill: Node, colors: &Colors, dxf: bool) -> Option<String> {
+pub(super) fn fill_color(fill: Node, colors: &Colors, dxf: bool) -> Option<String> {
     let p = child(fill, "patternFill")?;
     let kind = attr(p, "patternType").unwrap_or(if dxf { "solid" } else { "none" });
     if kind == "none" || kind == "gray125" && !dxf {
@@ -139,7 +152,32 @@ fn fill_color(fill: Node, colors: &Colors, dxf: bool) -> Option<String> {
     }
 }
 
-fn border_of(b: Node, colors: &Colors) -> Option<Borders> {
+/// The fill of a cell style: one colour, a pattern over one, or a gradient.
+fn fill_into(s: &mut Style, fill: Node, colors: &Colors) {
+    if let Some(g) = child(fill, "gradientFill") {
+        let n = |k: &str| attr(g, k).and_then(|v| v.parse::<f64>().ok()).unwrap_or(0.0);
+        let stops: Vec<(f64, String)> = children(g, "stop").filter_map(|x| Some((attr(x, "position")?.parse().ok()?, colors.of(child(x, "color"))?))).collect();
+        if stops.len() > 1 {
+            s.fill = stops.first().map(|x| x.1.clone());
+            s.gradient = Some(Gradient { kind: attr(g, "type").filter(|t| *t == "path").map(String::from), angle: n("degree"), left: n("left"), right: n("right"), top: n("top"), bottom: n("bottom"), stops });
+        }
+        return;
+    }
+    let kind = child(fill, "patternFill").and_then(|p| attr(p, "patternType")).unwrap_or("none");
+    match kind {
+        "none" => {}
+        "solid" => s.fill = fill_color(fill, colors, false),
+        k => {
+            let p = child(fill, "patternFill");
+            let bg = p.and_then(|p| child(p, "bgColor"));
+            s.fill = bg.filter(|b| attr(*b, "indexed") != Some("64")).and_then(|b| colors.of(Some(b)));
+            let color = p.and_then(|p| child(p, "fgColor")).and_then(|c| colors.of(Some(c)));
+            s.pattern = Some(Pattern { kind: k.to_string(), color });
+        }
+    }
+}
+
+pub(super) fn border_of(b: Node, colors: &Colors) -> Option<Borders> {
     let side = |name: &str| -> Option<BorderSide> {
         let n = child(b, name)?;
         let style = attr(n, "style")?;
@@ -147,8 +185,7 @@ fn border_of(b: Node, colors: &Colors) -> Option<Borders> {
             return None;
         }
         let style = match style {
-            "thin" | "medium" | "thick" | "dashed" | "dotted" | "double" | "hair" => style,
-            "mediumDashed" | "dashDot" | "mediumDashDot" | "dashDotDot" | "mediumDashDotDot" | "slantDashDot" => "dashed",
+            "thin" | "medium" | "thick" | "dashed" | "dotted" | "double" | "hair" | "mediumDashed" | "dashDot" | "mediumDashDot" | "dashDotDot" | "mediumDashDotDot" | "slantDashDot" => style,
             _ => "thin",
         };
         Some(BorderSide { style: style.into(), color: colors.of(child(n, "color")) })
@@ -213,24 +250,32 @@ fn read_styles(zip: &mut ZipIn, styles: &mut Styles, colors: &Colors) -> StyleSh
                 font_into(&mut s, *f, base_font, colors);
             }
             if let Some(f) = fills.get(num("fillId")) {
-                s.fill = fill_color(*f, colors, false);
+                fill_into(&mut s, *f, colors);
             }
             if let Some(b) = borders.get(num("borderId")) {
                 s.border = border_of(*b, colors);
             }
             if let Some(a) = child(xf, "alignment") {
                 s.h_align = attr(a, "horizontal").and_then(|h| match h {
-                    "left" | "center" | "right" | "justify" | "fill" => Some(h.to_string()),
+                    "left" | "center" | "right" | "justify" | "fill" | "distributed" => Some(h.to_string()),
                     "centerContinuous" => Some("centerAcross".into()),
-                    "distributed" => Some("justify".into()),
                     _ => None,
                 });
                 s.v_align = attr(a, "vertical").and_then(|v| match v {
                     "top" => Some("top".into()),
                     "center" => Some("middle".into()),
                     "bottom" => Some("bottom".into()),
+                    "justify" | "distributed" => Some(v.to_string()),
                     _ => None,
                 });
+                if bool_attr(a, "shrinkToFit") == Some(true) {
+                    s.shrink = Some(true);
+                }
+                s.read_order = match attr(a, "readingOrder") {
+                    Some("1") => Some("ltr".into()),
+                    Some("2") => Some("rtl".into()),
+                    _ => None,
+                };
                 if bool_attr(a, "wrapText") == Some(true) {
                     s.wrap = Some(true);
                 }
@@ -281,10 +326,29 @@ fn read_styles(zip: &mut ZipIn, styles: &mut Styles, colors: &Colors) -> StyleSh
     out
 }
 
-fn shared_strings(zip: &mut ZipIn) -> Vec<String> {
+/// A text and the looks of its runs (None: the cell's own).
+type Rich = (String, Vec<(String, Option<Style>)>);
+
+fn shared_strings(zip: &mut ZipIn, colors: &Colors) -> Vec<Rich> {
     let Some(text) = zip.text("xl/sharedStrings.xml") else { return Vec::new() };
     let Ok(xml) = parse_xml(&text) else { return Vec::new() };
-    xml.root_element().children().filter(|n| n.tag_name().name() == "si").map(rich_text).collect()
+    xml.root_element().children().filter(|n| n.tag_name().name() == "si").map(|n| (rich_text(n), rich_runs(n, colors))).collect()
+}
+
+/// The runs of an <si> / <is>; empty when the whole text looks like its cell.
+fn rich_runs(n: Node, colors: &Colors) -> Vec<(String, Option<Style>)> {
+    let list: Vec<(String, Option<Style>)> = children(n, "r")
+        .map(|r| {
+            let look = child(r, "rPr").map(|p| {
+                let mut s = Style::default();
+                font_into(&mut s, p, None, colors);
+                s.font = child(p, "rFont").and_then(|f| attr(f, "val")).map(String::from);
+                s
+            });
+            (unescape_x(child(r, "t").and_then(|t| t.text()).unwrap_or("")), look)
+        })
+        .collect();
+    if list.iter().any(|x| x.1.is_some()) { list } else { Vec::new() }
 }
 
 /// Text of an <si> / <is> / <text>: every <t> except phonetic runs.
@@ -342,11 +406,11 @@ fn iso_serial(s: &str) -> Option<f64> {
     Some(v)
 }
 
-fn sqref_rects(s: &str) -> Vec<Rect> {
+pub(super) fn sqref_rects(s: &str) -> Vec<Rect> {
     s.split_whitespace().filter_map(Rect::parse).collect()
 }
 
-fn op_name(op: &str) -> &'static str {
+pub(super) fn op_name(op: &str) -> &'static str {
     match op {
         "between" => "between",
         "notBetween" => "notBetween",
@@ -360,7 +424,7 @@ fn op_name(op: &str) -> &'static str {
 }
 
 /// A rule formula as a model value ("10" stays, "\"abc\"" → "abc", others → "=…").
-fn rule_value(f: &str) -> String {
+pub(super) fn rule_value(f: &str) -> String {
     let f = f.trim();
     if f.parse::<f64>().is_ok() {
         return f.to_string();
@@ -371,136 +435,9 @@ fn rule_value(f: &str) -> String {
     format!("={f}")
 }
 
-fn read_cf(node: Node, dxfs: &[Style], colors: &Colors, out: &mut Vec<(i64, Rule)>) {
-    let rects = sqref_rects(attr(node, "sqref").unwrap_or(""));
-    for rule in children(node, "cfRule") {
-        let kind = attr(rule, "type").unwrap_or("");
-        let priority: i64 = attr(rule, "priority").and_then(|p| p.parse().ok()).unwrap_or(0);
-        let formulas: Vec<String> = children(rule, "formula").map(|f| f.text().unwrap_or("").to_string()).collect();
-        let style = attr(rule, "dxfId").and_then(|d| d.parse::<usize>().ok()).and_then(|d| dxfs.get(d).cloned());
-        let mut r = Rule { style, ..Default::default() };
-        match kind {
-            "cellIs" => {
-                r.kind = "cellIs".into();
-                r.op = Some(op_name(attr(rule, "operator").unwrap_or("equal")).into());
-                r.values = formulas.iter().map(|f| rule_value(f)).collect();
-            }
-            "expression" => {
-                r.kind = "expression".into();
-                r.values = formulas.iter().take(1).map(|f| format!("={f}")).collect();
-            }
-            "colorScale" => {
-                r.kind = "colorScale".into();
-                if let Some(cs) = child(rule, "colorScale") {
-                    r.colors = children(cs, "color").filter_map(|c| colors.of(Some(c))).collect();
-                }
-            }
-            "dataBar" => {
-                r.kind = "dataBar".into();
-                if let Some(db) = child(rule, "dataBar") {
-                    r.colors = children(db, "color").filter_map(|c| colors.of(Some(c))).collect();
-                }
-            }
-            "iconSet" => {
-                r.kind = "iconSet".into();
-                let set = child(rule, "iconSet").and_then(|i| attr(i, "iconSet")).unwrap_or("3TrafficLights1");
-                r.extra.insert("iconSet".into(), json!(set));
-            }
-            "top10" => {
-                r.kind = if bool_attr(rule, "bottom") == Some(true) { "bottom" } else { "top" }.into();
-                r.rank = attr(rule, "rank").and_then(|v| v.parse().ok());
-                if bool_attr(rule, "percent") == Some(true) {
-                    r.percent = Some(true);
-                }
-            }
-            "aboveAverage" => {
-                r.kind = if bool_attr(rule, "aboveAverage") == Some(false) { "belowAverage" } else { "aboveAverage" }.into();
-            }
-            "duplicateValues" => r.kind = "duplicate".into(),
-            "uniqueValues" => r.kind = "unique".into(),
-            "containsText" => {
-                r.kind = "textContains".into();
-                r.values = vec![attr(rule, "text").unwrap_or("").to_string()];
-            }
-            "containsBlanks" => r.kind = "blank".into(),
-            "notContainsBlanks" => r.kind = "notBlank".into(),
-            _ => continue,
-        }
-        for rect in &rects {
-            let mut rr = r.clone();
-            rr.range = *rect;
-            out.push((priority, rr));
-        }
-    }
-}
-
-fn read_validation(node: Node) -> Vec<Validation> {
-    let mut v = Validation {
-        kind: attr(node, "type").unwrap_or("").to_string(),
-        allow_blank: bool_attr(node, "allowBlank").unwrap_or(false),
-        prompt: attr(node, "prompt").unwrap_or("").to_string(),
-        error: attr(node, "error").unwrap_or("").to_string(),
-        ..Default::default()
-    };
-    if v.kind.is_empty() || v.kind == "none" {
-        return Vec::new();
-    }
-    let f1 = child(node, "formula1").and_then(|f| f.text()).unwrap_or("").to_string();
-    let f2 = child(node, "formula2").and_then(|f| f.text()).map(String::from);
-    match v.kind.as_str() {
-        "list" => {
-            if f1.starts_with('"') && f1.ends_with('"') && f1.len() >= 2 {
-                v.list = f1[1..f1.len() - 1].split(',').map(|s| s.trim().to_string()).collect();
-            } else {
-                v.values = vec![format!("={f1}")];
-            }
-        }
-        "custom" => v.values = vec![format!("={f1}")],
-        _ => {
-            v.op = Some(op_name(attr(node, "operator").unwrap_or("between")).into());
-            v.values.push(rule_value(&f1));
-            if let Some(f) = f2 {
-                v.values.push(rule_value(&f));
-            }
-        }
-    }
-    sqref_rects(attr(node, "sqref").unwrap_or(""))
-        .into_iter()
-        .map(|r| {
-            let mut x = v.clone();
-            x.range = r;
-            x
-        })
-        .collect()
-}
-
-fn filter_of(node: Node) -> Option<Filter> {
+fn filter_of(node: Node, dxfs: &[Style]) -> Option<Filter> {
     let range = Rect::parse(attr(node, "ref")?)?;
-    let mut f = Filter { range, columns: Default::default() };
-    for fc in children(node, "filterColumn") {
-        let Some(id) = attr(fc, "colId").and_then(|v| v.parse::<u32>().ok()) else { continue };
-        let key = (range.c1 + id).to_string();
-        if let Some(fs) = child(fc, "filters") {
-            let mut vals: Vec<serde_json::Value> = children(fs, "filter").filter_map(|x| attr(x, "val")).map(|v| json!(v)).collect();
-            if bool_attr(fs, "blank") == Some(true) {
-                vals.push(json!(""));
-            }
-            f.columns.insert(key, json!({ "values": vals }));
-        } else if let Some(cf) = child(fc, "customFilters").and_then(|c| child(c, "customFilter")) {
-            let op = match attr(cf, "operator").unwrap_or("equal") {
-                "notEqual" => "<>",
-                "greaterThan" => ">",
-                "greaterThanOrEqual" => ">=",
-                "lessThan" => "<",
-                "lessThanOrEqual" => "<=",
-                _ => "=",
-            };
-            let raw = attr(cf, "val").unwrap_or("");
-            let val = raw.parse::<f64>().map(|n| json!(n)).unwrap_or_else(|_| json!(raw));
-            f.columns.insert(key, json!({ "op": op, "value": val }));
-        }
-    }
-    Some(f)
+    Some(Filter { range, columns: super::filters::read(node, range.c1, dxfs) })
 }
 
 /// (x, y, w, h) px of a drawing anchor.
@@ -652,7 +589,11 @@ fn read_drawing(zip: &mut ZipIn, path: &str, sheet: &mut Sheet, n_chart: &mut us
         if !matches!(a.tag_name().name(), "twoCellAnchor" | "oneCellAnchor" | "absoluteAnchor") {
             continue;
         }
-        let bx = anchor_box(sheet, a);
+        let mut bx = anchor_box(sheet, a);
+        // The chart of a chart sheet has no size of its own.
+        if a.tag_name().name() == "absoluteAnchor" && (bx.2 < 1.0 || bx.3 < 1.0) {
+            bx = (20.0, 20.0, 900.0, 560.0);
+        }
         if super::drawing::holds(a) == super::drawing::Holds::Chart {
             // A newer chart comes as alternate content with a classic fallback: the fallback wins when it carries
             // this program's own copy of the chart.
@@ -716,7 +657,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     let colors = Colors { theme: theme_colors(&mut zip) };
     let mut styles = Styles::default();
     let ss = read_styles(&mut zip, &mut styles, &colors);
-    let strings = shared_strings(&mut zip);
+    let strings = shared_strings(&mut zip, &colors);
     let cell_pictures = super::cellpics::read(&mut zip, &wb_rels);
     let date1904 = child(wb_root, "workbookPr").and_then(|p| bool_attr(p, "date1904")).unwrap_or(false);
     let active: usize = child(wb_root, "bookViews")
@@ -726,6 +667,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         .unwrap_or(0);
 
     let mut sheets: Vec<Arc<Sheet>> = Vec::new();
+    let mut single_arrays: HashSet<(usize, u32, u32)> = HashSet::new();
     let (mut n_chart, mut n_pivot) = (0usize, 0usize);
     let mut drawings: Vec<(usize, String)> = Vec::new();
     let sheet_nodes: Vec<Node> = child(wb_root, "sheets").map(|s| children(s, "sheet").collect()).unwrap_or_default();
@@ -810,7 +752,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                 }
             }
         }
-        let filter = child(ws, "autoFilter").and_then(filter_of);
+        let filter = child(ws, "autoFilter").and_then(|n| filter_of(n, &ss.dxfs));
         // Cells.
         let mut shared: HashMap<String, (formula::Expr, u32, u32)> = HashMap::new();
         let mut arrays: Vec<(Rect, u32, u32)> = Vec::new();
@@ -848,8 +790,15 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                     let fmt = ss.xf_fmt.get(xf).cloned().unwrap_or_else(|| "General".into());
                     let t = attr(c, "t").unwrap_or("n");
                     let v_text = child(c, "v").and_then(|v| v.text()).unwrap_or("");
+                    let mut runs: Vec<(String, Option<Style>)> = Vec::new();
                     let mut value = match t {
-                        "s" => v_text.trim().parse::<usize>().ok().and_then(|i| strings.get(i).cloned()).map(Value::Str).unwrap_or(Value::Empty),
+                        "s" => match v_text.trim().parse::<usize>().ok().and_then(|i| strings.get(i)) {
+                            Some(x) => {
+                                runs.clone_from(&x.1);
+                                Value::Str(x.0.clone())
+                            }
+                            None => Value::Empty,
+                        },
                         "str" => {
                             if child(c, "v").is_some() {
                                 Value::Str(unescape_x(v_text))
@@ -857,7 +806,10 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                                 Value::Empty
                             }
                         }
-                        "inlineStr" => Value::Str(child(c, "is").map(rich_text).unwrap_or_default()),
+                        "inlineStr" => {
+                            runs = child(c, "is").map(|x| rich_runs(x, &colors)).unwrap_or_default();
+                            Value::Str(child(c, "is").map(rich_text).unwrap_or_default())
+                        }
                         "b" => Value::Bool(v_text.trim() == "1" || v_text.trim().eq_ignore_ascii_case("true")),
                         "e" => Value::Err(ErrKind::parse(v_text.trim()).unwrap_or(ErrKind::NA)),
                         "d" => iso_serial(v_text.trim()).map(Value::Num).unwrap_or(Value::Str(v_text.to_string())),
@@ -897,6 +849,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                             expr = parse_formula(text);
                             if ft == "array" {
                                 if let Some(rect) = attr(f, "ref").and_then(Rect::parse) {
+                                    single_arrays.insert((sheets.len(), rr, cc));
                                     if rect.area() > 1 {
                                         arrays.push((rect, rr, cc));
                                     }
@@ -914,6 +867,9 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
                         None => cell.input = input_for_value(&value, &fmt),
                     }
                     cell.value = value;
+                    if !runs.is_empty() && cell.formula.is_none() {
+                        cell.rich = crate::looks::from_pieces(&runs, styles.get(style));
+                    }
                     sheet.tidy(rr, cc);
                 }
             }
@@ -931,6 +887,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             }
         }
         sheet.protection = child(ws, "sheetProtection").and_then(features::read_sheet_protection);
+        super::views::read_sheet(&mut zip, ws, &rels, &mut sheet.misc.view);
         crate::pagefiles::xlsx_read(ws, &mut sheet);
         if let Some(sc) = child(ws, "scenarios") {
             sheet.scenarios = features::read_scenarios(sc);
@@ -959,17 +916,8 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             sheet.merges = children(m, "mergeCell").filter_map(|x| attr(x, "ref").and_then(Rect::parse)).collect();
         }
         sheet.filter = filter;
-        let mut cf: Vec<(i64, Rule)> = Vec::new();
-        for node in children(ws, "conditionalFormatting") {
-            read_cf(node, &ss.dxfs, &colors, &mut cf);
-        }
-        cf.sort_by_key(|(p, _)| *p);
-        sheet.conditional = cf.into_iter().map(|(_, r)| r).collect();
-        if let Some(dv) = child(ws, "dataValidations") {
-            for d in children(dv, "dataValidation") {
-                sheet.validation.extend(read_validation(d));
-            }
-        }
+        super::rules::read_conditional(ws, &ss.dxfs, &colors, &mut sheet);
+        super::rules::read_validation(ws, &mut sheet);
         if let Some(h) = child(ws, "hyperlinks") {
             for link in children(h, "hyperlink") {
                 let Some(rect) = attr(link, "ref").and_then(Rect::parse) else { continue };
@@ -1016,7 +964,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         let mut table_parts: Vec<String> = rels.values().filter(|(k, _, e)| k == "table" && !*e).map(|(_, t, _)| t.clone()).collect();
         table_parts.sort_by_key(|p| (p.len(), p.clone()));
         for part in table_parts {
-            if let Some(t) = zip.text(&part).and_then(|x| super::tables::read_table(&x)) {
+            if let Some(t) = zip.text(&part).and_then(|x| super::tables::read_table(&x, &ss.dxfs)) {
                 sheet.tables.push(t);
             }
         }
@@ -1057,11 +1005,12 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             if bool_attr(d, "hidden") == Some(true) {
                 continue;
             }
-            let refers = d.text().unwrap_or("").replace("_xlfn.", "");
+            let refers = parse_formula(d.text().unwrap_or("")).map_or_else(|| d.text().unwrap_or("").replace("_xlfn.", ""), |e| formula::print(&e));
             if (name.starts_with("Slicer_") || name.starts_with("NativeTimeline_")) && refers == "#N/A" {
                 continue; // a slicer cache's placeholder
             }
-            names.push(DefName::new(name, &refers));
+            let scope = attr(d, "localSheetId").and_then(|v| v.parse::<usize>().ok()).and_then(|i| sheets.get(i)).map(|s| s.name.clone());
+            names.push(DefName { comment: attr(d, "comment").unwrap_or_default().to_string(), ..DefName::new(name, &refers).scoped(scope) });
         }
     }
     for (i, sheet) in sheets.iter_mut().enumerate() {
@@ -1091,5 +1040,15 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     }
     let active = active.min(sheets.len() - 1);
     let protection = child(wb_root, "workbookProtection").and_then(features::read_book_protection);
-    Ok(Loaded { doc: Doc { sheets, names, props, active, protection }, styles })
+    let mut doc = Doc { sheets, names, props, active, protection };
+    book_links::read(&mut zip, wb_root, &wb_rels, &mut doc);
+    if !ours(&mut zip) {
+        crate::links::mark_older(&mut doc, &single_arrays);
+    }
+    Ok(Loaded { doc, styles })
+}
+
+/// Whether the file is one of this program's: its formulas then mean what they say.
+fn ours(zip: &mut ZipIn) -> bool {
+    zip.text("docProps/app.xml").is_some_and(|t| t.contains("<Application>MyOmniDocs<"))
 }

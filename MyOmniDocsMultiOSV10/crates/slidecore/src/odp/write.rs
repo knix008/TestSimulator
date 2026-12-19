@@ -136,6 +136,7 @@ fn fill_attrs(st: &mut Styles, fill: Option<&Fill>) -> String {
             Some(name) => format!(r#" draw:fill="bitmap" draw:fill-image-name="{name}" style:repeat="{}""#, if fit.as_deref() == Some("tile") { "repeat" } else { "stretch" }),
             None => r#" draw:fill="none""#.into(),
         },
+        Some(f @ Fill::Pattern { .. }) => fill_attrs(st, crate::patterns::as_picture(f).as_ref()),
     }
 }
 
@@ -195,6 +196,19 @@ fn graphic_style(st: &mut Styles, el: &El) -> String {
         }
         None => g.push_str(r#" draw:shadow="hidden""#),
     }
+    if let Some(fx) = &el.effects {
+        if let Some(l) = &fx.glow {
+            let _ = write!(g, r#" loext:glow-radius="{}" loext:glow-color="{}" loext:glow-transparency="{}""#, cm(l.radius), util::norm_color(&l.color), pct(1.0 - l.alpha));
+        }
+        if fx.soft > 0.0 {
+            let _ = write!(g, r#" loext:softedge-radius="{}""#, cm(fx.soft));
+        }
+        match fx.recolor.split(':').next() {
+            Some("gray") => g.push_str(r#" draw:color-mode="greyscale""#),
+            Some("bw") => g.push_str(r#" draw:color-mode="mono""#),
+            _ => {}
+        }
+    }
     if el.kind == "image" {
         for (k, v) in [("draw:luminance", el.bright), ("draw:contrast", el.contrast)] {
             if v != 0.0 {
@@ -216,10 +230,15 @@ fn graphic_style(st: &mut Styles, el: &El) -> String {
             }
         }
     }
-    g.push_str("/>");
+    match el.text.as_ref().filter(|t| t.columns > 1) {
+        Some(t) => {
+            let _ = write!(g, r#"><style:columns fo:column-count="{}" fo:column-gap="{}"/></style:graphic-properties>"#, t.columns, cm(t.column_gap));
+        }
+        None => g.push_str("/>"),
+    }
     if let Some(t) = &el.text {
         if t.vertical {
-            g.push_str(r#"<style:paragraph-properties style:writing-mode="tb-rl"/>"#);
+            let _ = write!(g, r#"<style:paragraph-properties style:writing-mode="{}"/>"#, if t.turn == "270" { "bt-lr" } else { "tb-rl" });
         }
     }
     st.style("gr", "graphic", &g)
@@ -270,10 +289,23 @@ fn text_style(st: &mut Styles, r: &Run) -> String {
         t.push_str(r#" fo:font-style="italic" style:font-style-asian="italic" style:font-style-complex="italic""#);
     }
     if r.underline {
-        t.push_str(r#" style:text-underline-style="solid" style:text-underline-width="auto" style:text-underline-color="font-color""#);
+        let (style, width, ty) = match r.underline_kind.as_str() {
+            "double" => ("solid", "auto", "double"),
+            "heavy" => ("solid", "bold", "single"),
+            "dotted" => ("dotted", "auto", "single"),
+            "dash" => ("dash", "auto", "single"),
+            "dotDash" => ("dot-dash", "auto", "single"),
+            "wavy" => ("wave", "auto", "single"),
+            _ => ("solid", "auto", "single"),
+        };
+        let color = util::norm_color(&r.underline_color);
+        let _ = write!(t, r#" style:text-underline-style="{style}" style:text-underline-width="{width}" style:text-underline-type="{ty}" style:text-underline-color="{}""#, if color.is_empty() { "font-color" } else { &color });
+        if r.underline_kind == "words" {
+            t.push_str(r#" style:text-underline-mode="skip-white-space""#);
+        }
     }
     if r.strike {
-        t.push_str(r#" style:text-line-through-style="solid" style:text-line-through-type="single""#);
+        let _ = write!(t, r#" style:text-line-through-style="solid" style:text-line-through-type="{}""#, if r.double_strike { "double" } else { "single" });
     }
     if !util::norm_color(&r.color).is_empty() {
         let _ = write!(t, r#" fo:color="{}""#, util::norm_color(&r.color));
@@ -288,6 +320,9 @@ fn text_style(st: &mut Styles, r: &Run) -> String {
     }
     if r.caps {
         t.push_str(r#" fo:text-transform="uppercase""#);
+    }
+    if r.small_caps {
+        t.push_str(r#" fo:font-variant="small-caps""#);
     }
     if r.spacing != 0.0 {
         let _ = write!(t, r#" fo:letter-spacing="{}""#, cm(r.spacing));
@@ -324,11 +359,23 @@ fn para_style(st: &mut Styles, p: &Para, in_list: bool) -> String {
         "justify" | "distributed" => "justify",
         _ => "start",
     };
-    let mut s = format!(r#"<style:paragraph-properties fo:text-align="{align}" fo:margin-top="{}" fo:margin-bottom="{}" fo:line-height="{}""#, cm(p.space_before), cm(p.space_after), pct_free(p.line_spacing));
+    let mut s = format!(r#"<style:paragraph-properties fo:text-align="{align}" fo:margin-top="{}" fo:margin-bottom="{}" fo:line-height="{}""#, cm(p.space_before), cm(p.space_after), if p.line_exact > 0.0 { cm(p.line_exact) } else { pct_free(p.line_spacing) });
     if !in_list {
         let _ = write!(s, r#" fo:margin-left="{}" fo:text-indent="{}""#, cm(p.margin_left), cm(p.indent));
     }
-    s.push_str("/>");
+    if p.align == "distributed" {
+        s.push_str(r#" fo:text-align-last="justify""#);
+    }
+    if p.tabs.is_empty() {
+        s.push_str("/>");
+    } else {
+        s.push_str("><style:tab-stops>");
+        for t in &p.tabs {
+            // OpenDocument counts from the paragraph's margin.
+            let _ = write!(s, r#"<style:tab-stop style:position="{}" style:type="{}"/>"#, cm(t.pos - p.margin_left), match t.align.as_str() { "center" | "right" => &t.align, "decimal" => "char\" style:char=\".", _ => "left" });
+        }
+        s.push_str("</style:tab-stops></style:paragraph-properties>");
+    }
     // The paragraph mark's size (empty paragraphs keep their height).
     if let Some(r) = p.runs.first() {
         let _ = write!(s, r#"<style:text-properties fo:font-size="{}pt" style:font-size-asian="{}pt"/>"#, fmt(r.size), fmt(r.size));
@@ -378,7 +425,14 @@ fn list_style(st: &mut Styles, p: &Para, bullet: &Bullet) -> String {
     );
     let color = bullet.color.as_deref().map(util::norm_color).filter(|c| !c.is_empty()).map(|c| format!(r#" fo:color="{c}""#)).unwrap_or_else(|| r#" style:use-window-font-color="true""#.into());
     let size = if (bullet.size - 1.0).abs() > 1e-6 { format!(r#" fo:font-size="{}""#, pct(bullet.size)) } else { String::new() };
-    let body = if bullet.kind == "number" {
+    let picture = if bullet.kind == "picture" { st.picture(&bullet.src) } else { None };
+    let body = if let Some(path) = picture {
+        let size = cm(p.runs.first().map_or(18.0, |r| r.size) * bullet.size);
+        format!(
+            r#"<text:list-level-style-image text:level="{level}" xlink:href="{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad">{}</text:list-level-style-image>"#,
+            label.replacen("<style:list-level-properties", &format!(r#"<style:list-level-properties style:vertical-pos="middle" style:vertical-rel="line" fo:width="{size}" fo:height="{size}""#), 1)
+        )
+    } else if bullet.kind == "number" {
         let (f, pre, suf) = num_format(&bullet.scheme);
         format!(
             r#"<text:list-level-style-number text:level="{level}" style:num-format="{f}" style:num-prefix="{pre}" style:num-suffix="{suf}" text:start-value="{}">{label}<style:text-properties{color}{size}/></text:list-level-style-number>"#,
@@ -557,11 +611,17 @@ fn presentation_class(el: &El) -> String {
 }
 
 fn name_attr(el: &El) -> String {
-    if el.name.is_empty() {
-        String::new()
-    } else {
-        format!(r#" draw:name="{}""#, esc(&el.name))
+    let mut s = String::new();
+    if !el.name.is_empty() {
+        let _ = write!(s, r#" draw:name="{}""#, esc(&el.name));
     }
+    if el.invisible {
+        s.push_str(r#" xmlns:drawooo="http://openoffice.org/2010/draw" drawooo:display="none""#);
+    }
+    if el.decorative {
+        s.push_str(r#" loext:decorative="true""#);
+    }
+    s
 }
 
 /// The enhanced geometry of a preset (or custom outline) at the element's size.
@@ -769,6 +829,11 @@ fn table(st: &mut Styles, el: &El, theme: &Theme) -> String {
             match &cell.borders {
                 Some(b) => {
                     let _ = write!(cp, r#" fo:border-left="{}" fo:border-top="{}" fo:border-right="{}" fo:border-bottom="{}""#, border(&b.l), border(&b.t), border(&b.r), border(&b.b));
+                    for (k, l) in [("tl-br", &b.down), ("bl-tr", &b.up)] {
+                        if l.is_some() {
+                            let _ = write!(cp, r#" style:diagonal-{k}="{}""#, border(l));
+                        }
+                    }
                 }
                 None if t.style.starts_with("medium2") => {
                     let c = themes::resolve(theme, "bg1").map(|c| c.0).unwrap_or_else(|| "#ffffff".into());
@@ -793,17 +858,33 @@ fn table(st: &mut Styles, el: &El, theme: &Theme) -> String {
     s
 }
 
+fn axis_title(text: &str) -> String {
+    if text.is_empty() {
+        String::new()
+    } else {
+        format!(r#"<chart:title chart:style-name="chText"><text:p>{}</text:p></chart:title>"#, esc(text))
+    }
+}
+
 /// A chart as the content.xml of an OpenDocument chart object (`w` × `h` pt).
 pub fn chart_object(c: &Chart, theme: &Theme, w: f64, h: f64) -> String {
+    let c = &crate::pptx::parts::plain_chart(c);
     let class = match c.kind.as_str() {
         "line" => "chart:line",
         "area" => "chart:area",
-        "pie" => "chart:circle",
+        "pie" | "pieExploded" => "chart:circle",
         "doughnut" => "chart:ring",
-        "scatter" => "chart:scatter",
+        "scatter" | "bubble" => "chart:scatter",
         "radar" => "chart:radar",
+        "radarFilled" => "chart:filled-radar",
         _ => "chart:bar",
     };
+    let pie = matches!(c.kind.as_str(), "pie" | "pieExploded" | "doughnut");
+    let opt = |i: usize| c.more.get("seriesOptions").and_then(|a| a.get(i));
+    let said = |o: Option<&serde_json::Value>, k: &str| o.and_then(|o| o.get(k)).and_then(serde_json::Value::as_str).filter(|s| !s.is_empty()).map(str::to_string);
+    let flag = |o: Option<&serde_json::Value>, k: &str| o.and_then(|o| o.get(k)).and_then(serde_json::Value::as_bool);
+    let number = |o: Option<&serde_json::Value>, k: &str| o.and_then(|o| o.get(k)).and_then(serde_json::Value::as_f64);
+    let axis = |k: &str| c.more.get("axes").and_then(|a| a.get(k));
     let col = |i: usize| {
         let mut n = i;
         let mut s = String::new();
@@ -817,26 +898,105 @@ pub fn chart_object(c: &Chart, theme: &Theme, w: f64, h: f64) -> String {
         s
     };
     let n = c.categories.len().max(c.series.iter().map(|s| s.values.len()).max().unwrap_or(0));
-    let scatter = c.kind == "scatter";
+    let scatter = matches!(c.kind.as_str(), "scatter" | "bubble");
+    let markers = scatter || flag(Some(&serde_json::Value::Object(c.more.clone())), "markers") == Some(true);
+    let second = !pie && !scatter && (0..c.series.len()).any(|i| flag(opt(i), "secondary") == Some(true));
     let mut styles = String::new();
     let mut series = String::new();
     let text = themes::text_color(theme);
+    let scale = |o: Option<&serde_json::Value>, min: Option<f64>, max: Option<f64>| {
+        let mut s: String = [("minimum", min), ("maximum", max), ("interval-major", number(o, "major"))].iter().filter_map(|(k, v)| v.map(|v| format!(r#" chart:{k}="{v}""#))).collect();
+        if number(o, "log").is_some_and(|v| v >= 2.0) || flag(o, "log") == Some(true) {
+            s.push_str(r#" chart:logarithmic="true""#);
+        }
+        if flag(o, "reverse") == Some(true) {
+            s.push_str(r#" chart:reverse-direction="true""#);
+        }
+        s
+    };
+    let limits = scale(axis("value"), c.y_min, c.y_max);
     let _ = write!(
         styles,
-        r#"<style:style style:name="chPlot" style:family="chart"><style:chart-properties chart:vertical="{}" chart:stacked="{}" chart:percentage="{}" chart:data-label-number="{}" chart:lines="{}"/></style:style><style:style style:name="chText" style:family="chart"><style:text-properties fo:color="{text}" fo:font-size="12pt"/></style:style>"#,
+        r#"<style:style style:name="chPlot" style:family="chart"><style:chart-properties chart:vertical="{}" chart:stacked="{}" chart:percentage="{}" chart:data-label-number="{}" chart:lines="{}"/></style:style><style:style style:name="chValue" style:family="chart"><style:chart-properties chart:display-label="true"{limits}/><style:text-properties fo:color="{text}" fo:font-size="12pt"/></style:style><style:style style:name="chText" style:family="chart"><style:text-properties fo:color="{text}" fo:font-size="12pt"/></style:style>"#,
         c.kind == "bar",
         c.stacked && !c.percent,
         c.percent,
         if c.data_labels { "value" } else { "none" },
-        c.kind == "line" || scatter
+        c.kind == "line"
     );
+    for (name, o) in [("chCat", axis("category")), ("chSecond", axis("secondary"))] {
+        let _ = write!(styles, r#"<style:style style:name="{name}" style:family="chart"><style:chart-properties chart:display-label="true"{}/><style:text-properties fo:color="{text}" fo:font-size="12pt"/></style:style>"#, scale(o, number(o, "min"), number(o, "max")));
+    }
     // Columns: categories (or the first series' x values), then each series (scatter: x, y pairs).
     let mut columns: Vec<(String, Vec<String>, bool)> = Vec::new();
     columns.push((String::new(), (0..n).map(|i| c.categories.get(i).cloned().unwrap_or_default()).collect(), false));
     for (si, s) in c.series.iter().enumerate() {
         let color = s.color.clone().unwrap_or_else(|| theme.colors.slot(&format!("accent{}", si % 6 + 1)).unwrap_or("#4472c4").to_string());
+        let color = said(opt(si), "color").unwrap_or(color);
         let st = format!("chS{si}");
-        let _ = write!(styles, r#"<style:style style:name="{st}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="{color}" svg:stroke-color="{color}" svg:stroke-width="0.07cm"/></style:style>"#);
+        let o = opt(si);
+        let drawn = match said(o, "type").as_deref().filter(|_| !pie && !scatter && c.kind != "bar") {
+            Some("line") => "chart:line",
+            Some("area") => "chart:area",
+            Some("column") => "chart:bar",
+            _ if c.kind == "combo" && si > 0 => "chart:line",
+            _ => class,
+        };
+        let mut props = String::new();
+        if matches!(drawn, "chart:line" | "chart:scatter") {
+            let _ = write!(props, r#" chart:symbol-type="{}""#, if flag(o, "marker").unwrap_or(markers) { "automatic" } else { "none" });
+        }
+        if flag(o, "smooth") == Some(true) {
+            props.push_str(r#" chart:interpolation="cubic-spline""#);
+        }
+        if c.kind == "pieExploded" {
+            props.push_str(r#" chart:pie-offset="12""#);
+        }
+        let no_line = drawn == "chart:scatter" && flag(o, "line") != Some(true) && flag(o, "smooth") != Some(true);
+        let _ = write!(
+            styles,
+            r#"<style:style style:name="{st}" style:family="chart"><style:chart-properties{props}/><style:graphic-properties draw:fill="solid" draw:fill-color="{color}"{} svg:stroke-color="{color}" svg:stroke-width="0.07cm"/></style:style>"#,
+            if no_line { r#" draw:stroke="none""# } else { "" }
+        );
+        let mut beside = String::new();
+        if let Some(t) = o.and_then(|o| o.get("trendline")).filter(|t| t.get("type").is_some() && !pie) {
+            let t = Some(t);
+            let ty = match said(t, "type").as_deref() {
+                Some("exponential") => "exponential",
+                Some("logarithmic") => "logarithmic",
+                Some("polynomial") => "polynomial",
+                Some("power") => "power",
+                Some("movingAverage") => "moving-average",
+                _ => "linear",
+            };
+            let _ = write!(
+                styles,
+                r#"<style:style style:name="chR{si}" style:family="chart"><style:chart-properties chart:regression-type="{ty}" loext:regression-max-degree="{}" loext:regression-period="{}" loext:regression-extrapolate-forward="{}" loext:regression-extrapolate-backward="{}"/><style:graphic-properties svg:stroke-color="{color}" svg:stroke-width="0.05cm"/></style:style>"#,
+                number(t, "order").unwrap_or(2.0),
+                number(t, "period").unwrap_or(2.0),
+                number(t, "forward").unwrap_or(0.0),
+                number(t, "backward").unwrap_or(0.0)
+            );
+            let _ = write!(beside, r#"<chart:regression-curve chart:style-name="chR{si}"><chart:equation chart:display-equation="{}" chart:display-r-square="{}"/></chart:regression-curve>"#, flag(t, "showEquation") == Some(true), flag(t, "showR2") == Some(true));
+        }
+        if let Some(e) = o.and_then(|o| o.get("errorBars")).filter(|e| e.get("type").is_some() && !pie) {
+            let e = Some(e);
+            let v = number(e, "value");
+            let what = match said(e, "type").as_deref() {
+                Some("percent") => Some(format!(r#"chart:error-category="percentage" chart:error-percentage="{}""#, v.unwrap_or(5.0))),
+                Some("stdDev") => Some(format!(r#"chart:error-category="standard-deviation" chart:error-margin="{}""#, v.unwrap_or(1.0))),
+                Some("stdErr") => Some(r#"chart:error-category="standard-error""#.to_string()),
+                // Amounts of their own for each point need cells of their own: only in our copy of the chart.
+                Some("custom") => None,
+                _ => Some(format!(r#"chart:error-category="constant" chart:error-upper-limit="{0}" chart:error-lower-limit="{0}""#, v.unwrap_or(1.0))),
+            };
+            if let Some(what) = what {
+                let way = said(e, "direction").unwrap_or_default();
+                let _ = write!(styles, r#"<style:style style:name="chE{si}" style:family="chart"><style:chart-properties {what} chart:error-upper-indicator="{}" chart:error-lower-indicator="{}"/></style:style>"#, way != "minus", way != "plus");
+                let _ = write!(beside, r#"<chart:error-indicator chart:style-name="chE{si}" chart:dimension="y"/>"#);
+            }
+        }
+        let side = if second { format!(r#" chart:attached-axis="{}-y""#, if flag(o, "secondary") == Some(true) { "secondary" } else { "primary" }) } else { String::new() };
         let mut domain = String::new();
         if scatter {
             let xs: Vec<String> = (0..n).map(|i| s.x_values.get(i).map_or_else(|| (i + 1).to_string(), |v| fmt(*v))).collect();
@@ -846,10 +1006,11 @@ pub fn chart_object(c: &Chart, theme: &Theme, w: f64, h: f64) -> String {
         }
         columns.push((s.name.clone(), (0..n).map(|i| s.values.get(i).map_or_else(String::new, |v| fmt(*v))).collect(), true));
         let vc = col(columns.len() - 1);
-        let points = if matches!(c.kind.as_str(), "pie" | "doughnut") {
+        let points = if pie {
             (0..n)
                 .map(|i| {
-                    let pc = theme.colors.slot(&format!("accent{}", i % 6 + 1)).unwrap_or("#4472c4").to_string();
+                    let own = c.more.get("pointColors").and_then(|a| a.get(i)).and_then(serde_json::Value::as_str).filter(|s| !s.is_empty());
+                    let pc = own.or_else(|| theme.colors.slot(&format!("accent{}", i % 6 + 1))).unwrap_or("#4472c4").to_string();
                     let ps = format!("chP{si}_{i}");
                     let _ = write!(styles, r#"<style:style style:name="{ps}" style:family="chart"><style:graphic-properties draw:fill="solid" draw:fill-color="{pc}"/></style:style>"#);
                     format!(r#"<chart:data-point chart:style-name="{ps}"/>"#)
@@ -860,7 +1021,7 @@ pub fn chart_object(c: &Chart, theme: &Theme, w: f64, h: f64) -> String {
         };
         let _ = write!(
             series,
-            r#"<chart:series chart:style-name="{st}" chart:class="{class}" chart:values-cell-range-address="local-table.${vc}$2:.${vc}${}" chart:label-cell-address="local-table.${vc}$1">{domain}{points}</chart:series>"#,
+            r#"<chart:series chart:style-name="{st}" chart:class="{drawn}" chart:values-cell-range-address="local-table.${vc}$2:.${vc}${}" chart:label-cell-address="local-table.${vc}$1"{side}>{domain}{beside}{points}</chart:series>"#,
             n + 1
         );
     }
@@ -898,12 +1059,18 @@ pub fn chart_object(c: &Chart, theme: &Theme, w: f64, h: f64) -> String {
     }
     let last = col(columns.len() - 1);
     let _ = write!(body, r#"<chart:plot-area chart:style-name="chPlot" table:cell-range-address="local-table.$A$1:.${last}${}" chart:data-source-has-labels="both">"#, n + 1);
-    if !matches!(c.kind.as_str(), "pie" | "doughnut") {
+    if !pie {
         let _ = write!(
             body,
-            r#"<chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="chText">{}</chart:axis><chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="chText"><chart:grid chart:class="major"/></chart:axis>"#,
-            if scatter { String::new() } else { format!(r#"<chart:categories table:cell-range-address="local-table.$A$2:.$A${}"/>"#, n + 1) }
+            r#"<chart:axis chart:dimension="x" chart:name="primary-x" chart:style-name="chCat">{}{}</chart:axis><chart:axis chart:dimension="y" chart:name="primary-y" chart:style-name="chValue">{}{}</chart:axis>"#,
+            axis_title(&c.x_title),
+            if scatter { String::new() } else { format!(r#"<chart:categories table:cell-range-address="local-table.$A$2:.$A${}"/>"#, n + 1) },
+            axis_title(&c.y_title),
+            if c.no_grid { "" } else { r#"<chart:grid chart:class="major"/>"# }
         );
+        if second {
+            let _ = write!(body, r#"<chart:axis chart:dimension="y" chart:name="secondary-y" chart:style-name="chSecond">{}</chart:axis>"#, axis_title(&said(axis("secondary"), "title").unwrap_or_default()));
+        }
     }
     body.push_str(&series);
     body.push_str("</chart:plot-area>");
@@ -942,6 +1109,11 @@ fn first_tag_with(xml: String, attrs: &str) -> String {
 /// Sound or video: a plug-in frame with the clip, and its poster picture.
 fn media(st: &mut Styles, el: &El) -> String {
     let info = el.media.clone().unwrap_or_default();
+    if let Some(url) = el.src.as_deref().filter(|s| s.starts_with("https://") || s.starts_with("http://")) {
+        let gs = st.style("gr", "graphic", r#"<style:graphic-properties draw:fill="none" draw:stroke="none"/>"#);
+        let poster = info.poster.as_deref().and_then(|p| st.picture(p)).map(|p| format!(r#"<draw:image xlink:href="{p}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><text:p/></draw:image>"#)).unwrap_or_default();
+        return format!(r#"<draw:frame draw:style-name="{gs}"{}{}><draw:plugin xlink:href="{}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="application/vnd.sun.star.media"/>{poster}{}</draw:frame>"#, name_attr(el), frame_geometry(el), esc(url), desc(el));
+    }
     let Some((mime, bytes)) = el.src.as_deref().and_then(util::parse_data_url) else { return custom_shape(st, &El { kind: "shape".into(), src: None, ..el.clone() }) };
     let mime = if info.mime.is_empty() { mime } else { info.mime.clone() };
     let ext = mime.rsplit('/').next().unwrap_or("bin").replace("mpeg", "mp3").replace("x-", "");
@@ -949,7 +1121,7 @@ fn media(st: &mut Styles, el: &El) -> String {
     st.clips.push((path.clone(), mime.clone(), bytes));
     let gs = st.style("gr", "graphic", r#"<style:graphic-properties draw:fill="none" draw:stroke="none"/>"#);
     let poster = info.poster.as_deref().and_then(|p| st.picture(p)).map(|p| format!(r#"<draw:image xlink:href="{p}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"><text:p/></draw:image>"#)).unwrap_or_default();
-    let x = extra(st, serde_json::json!({ "media": { "kind": info.kind, "autoplay": info.autoplay, "loop": info.looping, "trimStart": info.trim_start, "trimEnd": info.trim_end, "duration": info.duration, "captions": info.captions } }));
+    let x = extra(st, serde_json::json!({ "media": { "kind": info.kind, "autoplay": info.autoplay, "loop": info.looping, "trimStart": info.trim_start, "trimEnd": info.trim_end, "duration": info.duration, "captions": info.captions, "volume": info.volume, "fadeIn": info.fade_in, "fadeOut": info.fade_out, "across": info.across, "hide": info.hide, "rewind": info.rewind, "fullScreen": info.full_screen, "narration": info.narration, "bookmarks": info.bookmarks } }));
     format!(
         r#"<draw:frame draw:style-name="{gs}"{}{}{x}><draw:plugin xlink:href="{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" draw:mime-type="{}"><draw:param draw:name="Loop" draw:value="{}"/><draw:param draw:name="MediaMimeType" draw:value="{}"/></draw:plugin>{poster}{}</draw:frame>"#,
         name_attr(el),
@@ -959,6 +1131,38 @@ fn media(st: &mut Styles, el: &El) -> String {
         esc(&mime),
         desc(el)
     )
+}
+
+/// A file put on the slide: a package object with its icon.
+fn object(st: &mut Styles, el: &El) -> String {
+    let icon = el.media.as_ref().and_then(|m| m.poster.clone());
+    let packed = el.src.as_deref().and_then(util::parse_data_url).and_then(|(_, b)| crate::pptx::ole::wrap(if el.file.is_empty() { "file" } else { &el.file }, &b).ok());
+    let Some(bytes) = packed else { return picture(st, &El { kind: "image".into(), src: icon, ..el.clone() }) };
+    let path = format!("Package {}", st.clips.len() + 1);
+    st.clips.push((path.clone(), "application/vnd.sun.star.oleobject".into(), bytes));
+    let gs = st.style("gr", "graphic", r#"<style:graphic-properties draw:fill="none" draw:stroke="none"/>"#);
+    let image = icon.and_then(|p| st.picture(&p)).map(|p| format!(r#"<draw:image xlink:href="{p}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#)).unwrap_or_default();
+    format!(r#"<draw:frame draw:style-name="{gs}"{}{}><draw:object-ole xlink:href="./{path}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>{image}{}</draw:frame>"#, name_attr(el), frame_geometry(el), desc(el))
+}
+
+/// Bent decorative text: a custom shape whose letters take its fill and line.
+fn bent(st: &mut Styles, el: &El) -> String {
+    let art = el.art.clone().unwrap_or_default();
+    let mut e = plain_art(el);
+    let part = |k: &str| art.get(k).filter(|o| o.is_object()).cloned().unwrap_or_default();
+    let s = |v: &serde_json::Value, k: &str| v.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();
+    let fill = part("fill");
+    let stops: Vec<Stop> = fill.get("stops").and_then(|v| v.as_array()).into_iter().flatten().map(|v| Stop::new(v.get("pos").or(v.get("at")).and_then(|p| p.as_f64()).unwrap_or(0.0), &s(v, "color"))).collect();
+    let run_color = e.text.as_ref().and_then(|t| t.paragraphs.first()).and_then(|p| p.runs.first()).map_or("#2f5496".into(), |r| r.color.clone());
+    e.fill = Some(if stops.len() > 1 { Fill::Gradient { stops, angle: fill.get("angle").and_then(|v| v.as_f64()).unwrap_or(90.0), radial: false } } else { Fill::solid(&run_color) });
+    let outline = part("outline");
+    if outline.is_object() {
+        e.line = Some(Line::new(&s(&outline, "color"), outline.get("width").and_then(|v| v.as_f64()).unwrap_or(1.0)));
+    }
+    let Some(geo) = super::fontwork::geometry(&art, e.w, e.h) else { return text_frame(st, &e) };
+    let gs = graphic_style(st, &e);
+    let text = e.text.as_ref().map(|t| paragraphs(st, t)).unwrap_or_default();
+    format!(r#"<draw:custom-shape draw:style-name="{gs}"{}{}>{}{}{text}{geo}</draw:custom-shape>"#, name_attr(&e), frame_geometry(&e), events(st, &e), desc(&e))
 }
 
 /// An equation: an embedded formula object.
@@ -1003,7 +1207,19 @@ fn element(st: &mut Styles, el: &El, theme: &Theme) -> String {
             None => attrs.push_str(&extra(st, serde_json::Value::Object(own))),
         }
     }
-    first_tag_with(xml, &attrs)
+    let xml = first_tag_with(xml, &attrs);
+    if !el.anim.iter().any(|a| a.by_paragraph) {
+        return xml;
+    }
+    // Effects name the paragraphs they bring.
+    let mut out = String::with_capacity(xml.len() + 256);
+    for (i, part) in xml.split("<text:p ").enumerate() {
+        if i > 0 {
+            let _ = write!(out, r#"<text:p xml:id="{}p{}" "#, esc(&el.id), i - 1);
+        }
+        out.push_str(part);
+    }
+    out
 }
 
 /// The shapes connectors of these elements hold on to.
@@ -1012,6 +1228,10 @@ fn glued(els: &[El], out: &mut std::collections::HashSet<String>) {
         e.walk(&mut |e| {
             if let Some(c) = &e.conn {
                 out.extend([&c.start, &c.end].into_iter().flatten().map(|g| g.id.clone()));
+            }
+            if !e.anim.is_empty() {
+                out.insert(e.id.clone());
+                out.extend(e.anim.iter().filter(|a| !a.on_click.is_empty()).map(|a| a.on_click.clone()));
             }
         });
     }
@@ -1085,6 +1305,8 @@ impl DrawingWriter {
 
 fn element_inner(st: &mut Styles, el: &El, theme: &Theme) -> String {
     match el.kind.as_str() {
+        "object" => object(st, el),
+        "wordart" if el.art.as_ref().is_some_and(super::fontwork::is_bent) => bent(st, el),
         "wordart" => text_frame(st, &plain_art(el)),
         "ink" => element_inner(st, &El { kind: "group".into(), children: crate::ink::shapes(el), ink: None, ..el.clone() }, theme),
         "media" => media(st, el),
@@ -1143,33 +1365,45 @@ fn transition_attrs(t: &Transition) -> String {
     } else {
         "slow"
     };
-    let from = |d: &str| match d {
-        "r" => "fromRight",
-        "u" => "fromTop",
-        "d" => "fromBottom",
-        _ => "fromLeft",
-    };
-    let (ty, sub, reverse) = match t.kind.as_str() {
-        "none" | "" => return s,
-        "push" => ("pushWipe", from(&t.dir), false),
-        "wipe" => match t.dir.as_str() {
-            "r" => ("barWipe", "leftToRight", true),
-            "u" => ("barWipe", "topToBottom", false),
-            "d" => ("barWipe", "topToBottom", true),
-            _ => ("barWipe", "leftToRight", false),
-        },
-        "split" => ("barnDoorWipe", if matches!(t.dir.as_str(), "u" | "d") { "horizontal" } else { "vertical" }, false),
-        "cover" => ("slideWipe", from(&t.dir), false),
-        "uncover" => ("slideWipe", from(&t.dir), true),
-        "zoom" => ("irisWipe", "rectangle", false),
-        "reveal" => ("fade", "fadeOverColor", false),
-        _ => ("fade", "crossfade", false),
-    };
+    if matches!(t.kind.as_str(), "none" | "" | "cut") {
+        return s;
+    }
+    let (ty, sub, reverse) = super::smil::to_smil(t);
     let _ = write!(s, r#" presentation:transition-speed="{speed}" smil:type="{ty}" smil:subtype="{sub}""#);
     if reverse {
         s.push_str(r#" smil:direction="reverse""#);
     }
     s
+}
+
+/// The page's own entry in the animation tree: its transition with its exact time, and the sound.
+fn page_start(st: &mut Styles, slide: &Slide) -> String {
+    let Some(t) = slide.transition.as_ref().filter(|t| !matches!(t.kind.as_str(), "none" | "" | "cut") || t.sound.is_some()) else { return String::new() };
+    let mut s = format!(r#"<anim:par smil:begin="{}.begin">"#, esc(&slide.id));
+    if !matches!(t.kind.as_str(), "none" | "" | "cut") {
+        let (ty, sub, back) = super::smil::to_smil(t);
+        let _ = write!(s, r#"<anim:transitionFilter smil:dur="{}s" smil:type="{ty}""#, fmt(t.duration.max(0.01)));
+        if !sub.is_empty() {
+            let _ = write!(s, r#" smil:subtype="{sub}""#);
+        }
+        if back {
+            s.push_str(r#" smil:direction="reverse""#);
+        }
+        if sub == "fadeOverColor" {
+            s.push_str(r##" smil:fadeColor="#000000""##);
+        }
+        s.push_str("/>");
+    }
+    if let Some(snd) = &t.sound {
+        if snd.stop {
+            s.push_str(r#"<anim:command anim:command="stop-audio"/>"#);
+        } else if let Some((mime, bytes)) = util::parse_data_url(&snd.src) {
+            let path = format!("Media/sound{}.{}", st.clips.len() + 1, if mime.contains("wav") { "wav" } else if mime.contains("ogg") { "ogg" } else { "mp3" });
+            st.clips.push((path.clone(), mime, bytes));
+            let _ = write!(s, r#"<anim:audio xlink:href="{path}" omni:name="{}"{}/>"#, esc(&snd.name), if snd.looping { r#" smil:repeatCount="indefinite""# } else { "" });
+        }
+    }
+    s + "</anim:par>"
 }
 
 fn page_style(st: &mut Styles, slide: &Slide) -> String {
@@ -1246,6 +1480,23 @@ fn meta_xml(pres: &Pres, extras: &BTreeMap<String, serde_json::Value>) -> String
     if !m.modified.is_empty() {
         let _ = write!(s, "<dc:date>{}</dc:date>", esc(&m.modified));
     }
+    if !m.comments.is_empty() {
+        let _ = write!(s, "<dc:description>{}</dc:description>", esc(&m.comments));
+    }
+    for (name, v) in [("Category", &m.category), ("Status", &m.status), ("Company", &m.company), ("Manager", &m.manager)] {
+        if !v.is_empty() {
+            let _ = write!(s, r#"<meta:user-defined meta:name="{name}">{}</meta:user-defined>"#, esc(v));
+        }
+    }
+    for p in &m.custom {
+        let kind = match p.kind.as_str() {
+            "number" => r#" meta:value-type="float""#,
+            "date" => r#" meta:value-type="date""#,
+            "yes" => r#" meta:value-type="boolean""#,
+            _ => "",
+        };
+        let _ = write!(s, r#"<meta:user-defined meta:name="{}"{kind}>{}</meta:user-defined>"#, esc(&p.name), esc(&p.value));
+    }
     // The theme and sections have no ODF form: kept as user fields.
     if let Ok(theme) = serde_json::to_string(&pres.theme) {
         let _ = write!(s, r#"<meta:user-defined meta:name="MyOmniDocs.theme">{}</meta:user-defined>"#, esc(&theme));
@@ -1265,7 +1516,33 @@ fn meta_xml(pres: &Pres, extras: &BTreeMap<String, serde_json::Value>) -> String
     s
 }
 
+/// The files of a written presentation.
+struct Package {
+    content: String,
+    styles: String,
+    meta: String,
+    manifest: String,
+    st: Styles,
+}
+
 pub fn write(pres: &Pres) -> Result<Vec<u8>> {
+    package(pres).zip("application/vnd.oasis.opendocument.presentation")
+}
+
+/// A template (.otp).
+pub fn write_template(pres: &Pres) -> Result<Vec<u8>> {
+    package(pres).zip("application/vnd.oasis.opendocument.presentation-template")
+}
+
+/// The presentation as one XML document (.fodp). Clips have no place in it but in what is kept beside.
+pub fn write_flat(pres: &Pres) -> Result<Vec<u8>> {
+    let p = package(pres);
+    let files: Vec<(String, String, Vec<u8>)> = p.st.pictures.into_iter().map(|(path, bytes)| (path, "image/png".to_string(), bytes)).collect();
+    Ok(super::flat::pack(&p.content, &p.styles, &p.meta, &files, &p.st.objects).into_bytes())
+}
+
+fn package(pres: &Pres) -> Package {
+    let pres = &crate::deck::flatten(pres);
     let mut st = Styles::default();
     let theme = &pres.theme;
     let page_name = |i: usize, s: &Slide| if s.name.is_empty() { format!("page{}", i + 1) } else { s.name.clone() };
@@ -1277,14 +1554,22 @@ pub fn write(pres: &Pres) -> Result<Vec<u8>> {
     for (i, slide) in pres.slides.iter().enumerate() {
         let dp = page_style(&mut st, slide);
         let name = page_name(i, slide);
-        let _ = write!(pages, r#"<draw:page draw:name="{}" draw:style-name="{dp}" draw:master-page-name="Default" presentation:presentation-page-layout-name="{}">"#, esc(&name), esc(&slide.layout));
+        let _ = write!(pages, r#"<draw:page draw:id="{}" draw:name="{}" draw:style-name="{dp}" draw:master-page-name="Default" presentation:presentation-page-layout-name="{}">"#, esc(&slide.id), esc(&name), esc(&slide.layout));
         for el in &slide.elements {
             pages.push_str(&element(&mut st, el, theme));
         }
-        for c in &slide.comments {
+        let start = page_start(&mut st, slide);
+        let moves = super::anim::write(slide, (pres.width, pres.height));
+        if !start.is_empty() || !moves.is_empty() {
+            let root = r#"<anim:par presentation:node-type="timing-root">"#;
+            let _ = write!(pages, "{root}{start}{}", moves.strip_prefix(root).unwrap_or("</anim:par>"));
+        }
+        for (c, reply) in slide.comments.iter().flat_map(|c| std::iter::once((c, false)).chain(c.replies.iter().map(|r| (r, true)))) {
             let _ = write!(
                 pages,
-                r#"<officeooo:annotation svg:x="{}" svg:y="{}" svg:width="0.4cm" svg:height="0.4cm"><dc:creator>{}</dc:creator><dc:date>{}</dc:date>{}</officeooo:annotation>"#,
+                r#"<officeooo:annotation{}{} svg:x="{}" svg:y="{}" svg:width="0.4cm" svg:height="0.4cm"><dc:creator>{}</dc:creator><dc:date>{}</dc:date>{}</officeooo:annotation>"#,
+                if reply { r#" omni:reply="true""# } else { "" },
+                if c.resolved { r#" loext:resolved="true""# } else { "" },
                 cm(c.x),
                 cm(c.y),
                 esc(&c.author),
@@ -1297,9 +1582,32 @@ pub fn write(pres: &Pres) -> Result<Vec<u8>> {
         }
         pages.push_str("</draw:page>");
     }
-    let settings = match &pres.show {
-        Some(show) => format!(r#"<presentation:settings presentation:endless="{}" presentation:pause="PT0S"{}/>"#, show.looping, if show.use_timings { "" } else { r#" presentation:force-manual="true""# }),
-        None => String::new(),
+    let named: HashMap<&str, String> = pres.slides.iter().enumerate().map(|(i, s)| (s.id.as_str(), page_name(i, s))).collect();
+    let shows: String = pres
+        .custom_shows
+        .iter()
+        .map(|c| format!(r#"<presentation:show presentation:name="{}" presentation:pages="{}"/>"#, esc(&c.name), esc(&c.slides.iter().filter_map(|s| named.get(s.as_str())).cloned().collect::<Vec<_>>().join(","))))
+        .collect();
+    let settings = if pres.show.is_some() || !shows.is_empty() {
+        let show = pres.show.clone().unwrap_or_default();
+        let mut a = format!(r#" presentation:endless="{}" presentation:pause="PT0S""#, show.looping || show.kind == "kiosk");
+        if !show.use_timings {
+            a.push_str(r#" presentation:force-manual="true""#);
+        }
+        if show.kind == "window" {
+            a.push_str(r#" presentation:full-screen="false""#);
+        }
+        if show.no_animation {
+            a.push_str(r#" presentation:animations="disabled""#);
+        }
+        if !show.custom.is_empty() {
+            let _ = write!(a, r#" presentation:show="{}""#, esc(&show.custom));
+        } else if let Some(s) = (show.from as usize).checked_sub(1).and_then(|i| pres.slides.get(i)) {
+            let _ = write!(a, r#" presentation:start-page="{}""#, esc(&named[s.id.as_str()]));
+        }
+        format!("<presentation:settings{a}>{shows}</presentation:settings>")
+    } else {
+        String::new()
     };
     // The master page's own drawing: its styles go to styles.xml (named apart from the content's).
     let mut ms = Styles { tag: "M", pictures: std::mem::take(&mut st.pictures), picture_by_src: std::mem::take(&mut st.picture_by_src), named: std::mem::take(&mut st.named), pages: st.pages.clone(), ..Default::default() };
@@ -1352,23 +1660,32 @@ pub fn write(pres: &Pres) -> Result<Vec<u8>> {
     for (path, mime, _) in &st.clips {
         let _ = write!(manifest, r#"<manifest:file-entry manifest:full-path="{path}" manifest:media-type="{}"/>"#, esc(mime));
     }
-    manifest.push_str("</manifest:manifest>");
+    // The deck beside it (see `keep`).
+    let _ = write!(manifest, r#"<manifest:file-entry manifest:full-path="{}" manifest:media-type="application/json"/></manifest:manifest>"#, crate::keep::ENTRY);
+    let meta = meta_xml(pres, &st.extras);
+    Package { content, styles, meta, manifest, st }
+}
 
-    let mut zip = ZipOut::new();
-    zip.add("mimetype", b"application/vnd.oasis.opendocument.presentation", true)?;
-    zip.text("content.xml", &content)?;
-    zip.text("styles.xml", &styles)?;
-    zip.text("meta.xml", &meta_xml(pres, &st.extras))?;
-    for (path, _, bytes) in &st.clips {
-        zip.add(path, bytes, true)?;
+impl Package {
+    fn zip(self, mime: &str) -> Result<Vec<u8>> {
+        let Package { content, styles, meta, manifest, st } = self;
+        let manifest = manifest.replacen("application/vnd.oasis.opendocument.presentation", mime, 1);
+        let mut zip = ZipOut::new();
+        zip.add("mimetype", mime.as_bytes(), true)?;
+        zip.text("content.xml", &content)?;
+        zip.text("styles.xml", &styles)?;
+        zip.text("meta.xml", &meta)?;
+        for (path, _, bytes) in &st.clips {
+            zip.add(path, bytes, true)?;
+        }
+        for (i, (_, obj)) in st.objects.iter().enumerate() {
+            zip.text(&format!("Object {}/content.xml", i + 1), obj)?;
+            zip.text(&format!("Object {}/styles.xml", i + 1), &format!(r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles {NS} office:version="1.3"><office:styles/></office:document-styles>"#))?;
+        }
+        for (path, bytes) in &st.pictures {
+            zip.add(path, bytes, true)?;
+        }
+        zip.text("META-INF/manifest.xml", &manifest)?;
+        zip.finish()
     }
-    for (i, (_, obj)) in st.objects.iter().enumerate() {
-        zip.text(&format!("Object {}/content.xml", i + 1), obj)?;
-        zip.text(&format!("Object {}/styles.xml", i + 1), &format!(r#"<?xml version="1.0" encoding="UTF-8"?><office:document-styles {NS} office:version="1.3"><office:styles/></office:document-styles>"#))?;
-    }
-    for (path, bytes) in &st.pictures {
-        zip.add(path, bytes, true)?;
-    }
-    zip.text("META-INF/manifest.xml", &manifest)?;
-    zip.finish()
 }

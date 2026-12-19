@@ -1,0 +1,96 @@
+/* PDF editor: views, text boxes, notes, parts and checks (the basics are in office.css). */
+
+/* ── page layouts */
+.pdf-scroll > .pdf-view-pages.two { display: grid; grid-template-columns: max-content max-content; justify-content: center; align-items: start; gap: 16px; }
+.pdf-scroll > .pdf-view-pages.two > .pdf-page:nth-child(odd) { justify-self: end; }
+.pdf-scroll > .pdf-view-pages.two > .pdf-page:nth-child(even) { justify-self: start; }
+.pdf-scroll > .pdf-view-pages.two.cover > .pdf-page:first-child { grid-column: 2; justify-self: start; }
+.pdf-scroll > .pdf-view-pages.two.cover > .pdf-page:nth-child(even) { justify-self: end; }
+.pdf-scroll > .pdf-view-pages.two.cover > .pdf-page:nth-child(odd) { justify-self: start; }
+.pdf-scroll > .pdf-view-pages.two.rtl { direction: rtl; }
+.pdf-scroll > .pdf-view-pages.two.rtl > .pdf-page { direction: ltr; }
+.pdf-page[hidden] { display: none !important; }
+
+/* ── paper colours: only the picture of the page changes */
+.pdf-editor[data-paper="dark"] .pdf-page, .pdf-split[data-paper="dark"] .pdf-split-page { background: #16181c; }
+.pdf-editor[data-paper="dark"] .pdf-img { filter: invert(0.9) hue-rotate(180deg); }
+.pdf-editor[data-paper="sepia"] .pdf-page, .pdf-editor[data-paper="sepia"] .pdf-split-page { background: #f4ecd8; }
+.pdf-editor[data-paper="sepia"] .pdf-img { mix-blend-mode: multiply; }
+
+/* ── second view beside the first */
+.pdf-editor.split { flex-direction: row; }
+.pdf-editor.split > .pdf-scroll { flex: 1 1 50%; min-width: 0; }
+.pdf-split { flex: 1 1 50%; min-width: 0; display: flex; flex-direction: column; border-left: 2px solid var(--border); background: var(--surface2, var(--bg)); }
+.pdf-split-bar { display: flex; align-items: center; gap: 4px; height: 36px; padding: 0 8px; border-bottom: 1px solid var(--border); background: var(--surface); flex: none; box-sizing: border-box; }
+.pdf-split-bar output { min-width: 44px; text-align: center; font-size: 12px; font-variant-numeric: tabular-nums; }
+.pdf-split-fill { flex: 1; }
+.pdf-split-scroll { flex: 1; min-height: 0; overflow: auto; position: relative; }
+.pdf-split-pages { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 12px 16px 24px; width: max-content; min-width: 100%; box-sizing: border-box; }
+.pdf-split-page { position: relative; flex: none; background: #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.25); }
+
+/* ── reading mode */
+.pdf-editor.reading > .pdf-scroll, .pdf-editor.reading > .pdf-split { display: none; }
+.pdf-reading { flex: 1; min-height: 0; min-width: 0; display: flex; flex-direction: column; }
+.pdf-reading iframe { flex: 1; border: 0; width: 100%; background: #fff; }
+
+/* ── presentation */
+.pdf-present { position: fixed; inset: 0; z-index: 9000; background: #000; outline: none; }
+.pdf-present-stage { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; gap: 4px; }
+.pdf-present-stage img { max-width: 100%; max-height: 100%; min-width: 0; object-fit: contain; flex: 0 1 auto; }
+.pdf-present-bar { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 6px; padding: 6px 10px; border-radius: 8px; background: rgba(30, 32, 38, 0.85); color: #fff; opacity: 0; transition: opacity 0.15s; }
+.pdf-present:hover .pdf-present-bar, .pdf-present-bar:focus-within { opacity: 1; }
+.pdf-present-bar .icon-button { color: #fff; }
+.pdf-present-bar output { min-width: 64px; text-align: center; font-size: 13px; font-variant-numeric: tabular-nums; }
+
+/* ── tools */
+.pdf-editor:is([data-tool="caret"], [data-tool="replaceText"], [data-tool="redactText"]) .pdf-text span { pointer-events: auto !important; cursor: text; }
+.pdf-editor:is([data-tool="callout"], [data-tool="polygon"], [data-tool="polyLine"], [data-tool="cloud"], [data-tool="measure"], [data-tool="measureArea"], [data-tool="attachNote"], [data-tool="pushButton"], [data-tool="addText"], [data-tool="cropBox"], [data-tool="copyArea"]) .pdf-page { cursor: crosshair; }
+.pdf-editor[data-tool="fieldDesign"] .pdf-form > .pdf-field { pointer-events: auto; cursor: move; }
+.pdf-editor[data-tool="fieldDesign"] .pdf-form > .pdf-field::after { content: ''; }
+.pdf-editor[data-tool="fieldDesign"] .pdf-field.selected { background: linear-gradient(135deg, transparent calc(100% - 9px), var(--accent) 0), rgba(196, 210, 255, 0.55); }
+.pdf-ghost { fill: rgba(0, 110, 255, 0.1); stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+polyline.pdf-ghost { fill: none; stroke-width: 1.5; }
+.pdf-ink-ghost { fill: none; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.pdf-annot-grip { fill: #fff; stroke: var(--accent); stroke-width: 1; vector-effect: non-scaling-stroke; pointer-events: none; }
+.pdf-speaking { fill: rgba(0, 150, 255, 0.18); stroke: rgba(0, 120, 220, 0.6); stroke-width: 0.6; pointer-events: none; }
+.pdf-field.wrong { outline: 2px solid #d32f2f; }
+.pdf-push { cursor: pointer; background: transparent; }
+
+/* ── text set on the page */
+.pdf-form > .pdf-text-box { z-index: 6; }
+.pdf-text-body { box-sizing: content-box; padding: 2px; border: 1px solid var(--accent); outline: none; white-space: pre-wrap; overflow-wrap: break-word; resize: horizontal; overflow: auto; box-shadow: 0 2px 10px rgba(0, 0, 0, 0.25); user-select: text; -webkit-user-select: text; cursor: text; }
+.pdf-text-body span { position: static; }
+.pdf-text-bar { position: absolute; left: 0; bottom: calc(100% + 4px); display: flex; align-items: center; gap: 2px; padding: 4px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); box-shadow: 0 4px 14px rgba(0, 0, 0, 0.25); font-family: system-ui, sans-serif; white-space: nowrap; }
+.pdf-text-box.below .pdf-text-bar { bottom: auto; top: calc(100% + 4px); }
+.pdf-text-bar .icon-button { width: 28px; height: 28px; }
+.pdf-text-bar .icon-button.active { background: var(--accent-soft, rgba(0, 110, 255, 0.16)); color: var(--accent); }
+.pdf-text-bar select { width: 130px; height: 28px; }
+.pdf-text-bar input[type="number"] { width: 58px; height: 28px; box-sizing: border-box; }
+.pdf-text-bar input[type="color"] { width: 30px; height: 28px; padding: 2px; box-sizing: border-box; }
+
+/* ── panels */
+.annot-item { align-items: flex-start; height: auto; }
+.annot-text { white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.35; flex: 1; min-width: 0; }
+.annot-text i { color: var(--muted); font-style: normal; font-size: 12px; }
+.annot-state { font-style: normal; font-size: 12px; color: var(--muted); }
+.annot-state.accepted, .annot-state.completed { color: #2e7d32; }
+.annot-state.rejected, .annot-state.cancelled { color: #c62828; }
+.pdf-reply { display: grid; grid-template-columns: minmax(0, 1fr) auto 28px; align-items: center; gap: 2px 8px; padding: 4px 0 4px 10px; border-left: 2px solid var(--border); margin: 4px 0; }
+.pdf-reply b { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-reply time { color: var(--muted); font-size: 11px; }
+.pdf-reply p { grid-column: 1 / -1; margin: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pdf-part-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 28px 28px 28px; align-items: center; gap: 4px; min-height: 40px; border-bottom: 1px solid var(--border); }
+.pdf-part-row.layer { grid-template-columns: 28px minmax(0, 1fr) 28px 28px; }
+.pdf-part-row .icon-button { width: 28px; height: 28px; }
+.pdf-part-name { display: flex; flex-direction: column; min-width: 0; }
+.pdf-part-name b, .pdf-part-name small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pdf-part-name b { font-weight: 500; }
+.pdf-part-name small { color: var(--muted); font-size: 11px; }
+.pdf-check { height: auto; min-height: 30px; }
+.pdf-check > span:not(.nav-meta) { white-space: normal; text-align: left; overflow-wrap: anywhere; }
+.pdf-check.good .icon { color: #2e7d32; }
+.pdf-check.bad .icon { color: #b26a00; }
+.pdf-tag code { color: var(--accent); font-size: 11px; flex: none; }
+.pdf-camera { background: #000; border-radius: 4px; overflow: hidden; aspect-ratio: 16 / 9; }
+.pdf-camera video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.pdf-camera-opt { display: inline-flex; align-items: center; gap: 8px; }

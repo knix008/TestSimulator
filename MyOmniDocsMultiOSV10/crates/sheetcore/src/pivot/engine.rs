@@ -104,6 +104,23 @@ pub fn passes(t: &PivotTest, v: &Value) -> bool {
     }
 }
 
+/// Whether an item passes a label condition. Months, quarters and days have a name in every language of the
+/// program: they compare by their place in the year, and their text is looked for in all of the names.
+fn label_passes(t: &PivotTest, by: &str, it: &Item) -> bool {
+    use super::data::{place, shown};
+    if by.is_empty() || it.calc.is_some() {
+        return passes(t, &it.value);
+    }
+    let two = t.op.ends_with("etween");
+    if let (Some(n), Some(a), b) = (place(by, &it.text), place(by, &t.a), place(by, &t.b)) {
+        if !t.op.contains("ith") && !t.op.contains("ontains") && (b.is_some() || !two) {
+            return passes(&PivotTest { a: a.to_string(), b: b.unwrap_or(0).to_string(), ..t.clone() }, &Value::Num(n as f64));
+        }
+    }
+    let there = Value::Str(shown(by, &it.text, true));
+    if t.op.starts_with("not") { passes(t, &it.value) && passes(t, &there) } else { passes(t, &it.value) || passes(t, &there) }
+}
+
 fn wild(t: &str, p: &str) -> bool {
     let (t, p): (Vec<char>, Vec<char>) = (t.chars().collect(), p.chars().collect());
     let (mut i, mut j, mut star, mut mark) = (0, 0, None, 0);
@@ -220,7 +237,15 @@ impl<'a> Engine<'a> {
                     }
                 }
             }
-            if let Some([from, to]) = f.days {
+            if let Some(part) = f.period.as_deref().filter(|p| p.starts_with(['M', 'Q'])) {
+                let (root, data) = (self.data.root(col), &self.data);
+                let n: i64 = part[1..].parse().unwrap_or(0);
+                self.recs.retain(|r| {
+                    let Value::Num(d) = data.src.records[*r][root] else { return false };
+                    let m = crate::dates::ymd(d).1;
+                    n == if part.starts_with('M') { m } else { (m + 2) / 3 }
+                });
+            } else if let Some([from, to]) = f.days {
                 let root = self.data.root(col);
                 let data = &self.data;
                 self.recs.retain(|r| matches!(data.src.records[*r][root], Value::Num(n) if n.floor() >= from && n.floor() <= to));
@@ -230,8 +255,7 @@ impl<'a> Engine<'a> {
             if let Some(t) = self.axis[a].set.label.clone() {
                 let col = self.axis[a].col;
                 let by = self.data.group(col).map(|g| g.by.clone()).unwrap_or_default();
-                // Korean month names and the like are found too.
-                let ok = |it: &Item| passes(&t, &it.value) || (!by.is_empty() && !t.op.starts_with("not") && passes(&t, &Value::Str(super::data::shown(&by, &it.text, true))));
+                let ok = |it: &Item| label_passes(&t, &by, it);
                 self.drop_items(a, ok);
                 let ax = &self.axis[a];
                 let keep: Vec<bool> = ax.items.iter().map(ok).collect();
@@ -392,7 +416,15 @@ impl<'a> Engine<'a> {
         let blank = |i: u32| ax.items[i as usize].value.is_empty();
         let down = ax.set.sort == "desc";
         if let Some(by) = ax.set.sort_by.filter(|b| *b < self.vals.len() && ax.set.sort != "manual") {
-            let keys: HashMap<u32, Option<f64>> = list.iter().map(|i| (*i, self.agg(&with(path, f, *i), by, None).as_num())).collect();
+            // One column (or row) of the table says the order, or its total.
+            let mut path = path.to_vec();
+            for at in &ax.set.sort_at {
+                let other = if f < self.nrow { self.nrow..self.axis.len() } else { 0..self.nrow };
+                let Some(g) = other.clone().find(|g| self.axis[*g].name.eq_ignore_ascii_case(&at.field)) else { continue };
+                // An item that is gone has no values.
+                path[g] = self.axis[g].items.iter().position(|x| x.text == at.item).map_or(ANY, |i| i as u32);
+            }
+            let keys: HashMap<u32, Option<f64>> = list.iter().map(|i| (*i, self.agg(&with(&path, f, *i), by, None).as_num())).collect();
             list.sort_unstable();
             list.sort_by(|a, b| match (keys[a], keys[b]) {
                 (Some(x), Some(y)) => if down { y.total_cmp(&x) } else { x.total_cmp(&y) },

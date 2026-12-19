@@ -42,7 +42,7 @@ impl SheetHost {
     }
 
     /// Where Before / After put a sheet.
-    fn place(&self, a: &Args, first: usize) -> Run<Option<usize>> {
+    pub(super) fn place(&self, a: &Args, first: usize) -> Run<Option<usize>> {
         if let Some(i) = self.sheet_arg(a.get(first, "before"))? {
             return Ok(Some(i));
         }
@@ -245,7 +245,7 @@ impl SheetHost {
     }
 
     /// The selection moves to a sheet that still exists.
-    fn after_delete(&mut self) {
+    pub(super) fn after_delete(&mut self) {
         let uid = self.active_uid();
         if self.selection.sheet != uid {
             self.selection = Rc::new(Rng { sheet: uid, areas: vec![Rect::cell(0, 0)], by: By::Cells });

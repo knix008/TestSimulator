@@ -11,6 +11,10 @@
 //! JPEG), headers and footers (first page, even pages), footnotes, endnotes, fields (page, date,
 //! merge fields, hyperlinks…), sections and page setup are written.
 
+#[path = "doc_object.rs"]
+mod object;
+pub use object::OWN;
+
 use super::ListCounter;
 use crate::model::*;
 use crate::util;
@@ -64,6 +68,9 @@ pub mod sprm {
     pub const P_FIN_TABLE: u16 = 0x2416;
     pub const P_FTTP: u16 = 0x2417;
     pub const P_ITAP: u16 = 0x6649;
+    /// The end of a cell, and of a row, of a table in a cell.
+    pub const P_FINNER_CELL: u16 = 0x244B;
+    pub const P_FINNER_TTP: u16 = 0x244C;
     pub const P_BRC_TOP80: u16 = 0x6424;
     pub const P_BRC_LEFT80: u16 = 0x6425;
     pub const P_BRC_BOTTOM80: u16 = 0x6426;
@@ -175,6 +182,9 @@ fn nearest_ico(color: &str) -> u8 {
     }
     best.1
 }
+
+/// Where the file's table of parts names the dates and the threads of the comments.
+pub const ATRD_EXTRA: usize = 112;
 
 /// A date as the format's packed DTTM (minutes, hours, day, month, years since 1900, weekday).
 pub fn dttm(date: &str) -> u32 {
@@ -313,13 +323,15 @@ struct Writer<'a> {
     endnote_refs: Vec<(usize, String)>,
     /// Section ends: (cp after the section mark, setup).
     sections: Vec<(usize, PageSetup)>,
-    blip_id: u32,
+    objects: object::Objects,
     /// Revision authors (the index is stored with each revision mark).
     authors: Vec<String>,
     /// Comments of the main text: (first cp of the commented text, cp of the reference mark, id).
-    annotations: Vec<(usize, usize, String)>,
-    /// The comment whose text is being written: (id, its first cp).
-    open_annotation: Option<(String, usize)>,
+    annotations: Vec<(usize, usize, String, usize)>,
+    /// The comments whose text is being written: id, first cp, how many pieces of text are still to come.
+    open_annotations: Vec<(String, usize, usize)>,
+    /// How deep the text stands in tables (2: in a table in a cell).
+    deep: u32,
     /// Writing the main text (comments are kept there only).
     in_main: bool,
 }
@@ -392,8 +404,10 @@ impl Writer<'_> {
         let font = if m.code { "Consolas".to_string() } else { m.font.clone() };
         if !font.is_empty() {
             let f = self.font(&font);
-            g.w(sprm::C_RGFTC0, f).w(sprm::C_RGFTC1, f).w(sprm::C_RGFTC2, f);
+            let asian = if m.x.asian_font.is_empty() { f } else { self.font(&m.x.asian_font) };
+            g.w(sprm::C_RGFTC0, f).w(sprm::C_RGFTC1, asian).w(sprm::C_RGFTC2, f);
         }
+        g.0.extend(crate::docsprm::letters(&m.x));
         if m.spacing != 0.0 {
             g.w(sprm::C_DXA_SPACE, twips(m.spacing) as u16);
         }
@@ -422,6 +436,7 @@ impl Writer<'_> {
             "center" => 1,
             "right" => 2,
             "justify" => 3,
+            "distribute" => 4,
             _ => 0,
         };
         if jc != 0 {
@@ -444,7 +459,10 @@ impl Writer<'_> {
         if let Some(v) = p.space_after {
             g.w(sprm::P_DYA_AFTER, twips(v).max(0) as u16);
         }
-        if let Some(v) = p.line_height {
+        if let Some((exact, v)) = p.x.line() {
+            // In twips: exactly (negative) or at least so much.
+            g.d(sprm::P_DYA_LINE, u32::from(if exact { -twips(v) } else { twips(v) } as u16));
+        } else if let Some(v) = p.line_height {
             // A multiple of single lines: 240 is one line.
             let line = (v / 1.15 * 240.0 * 1.15).round().clamp(60.0, 3000.0) as u16;
             g.d(sprm::P_DYA_LINE, u32::from(line) | (1 << 16));
@@ -473,12 +491,13 @@ impl Writer<'_> {
                 g.d(code, brc);
             }
         }
+        g.0.extend(crate::docsprm::paragraph(p));
         if !p.shading.is_empty() {
             // Shd80: foreground ico, background ico, pattern (solid = 1 with the fore colour).
             g.w(sprm::P_SHD80, u16::from(nearest_ico(&p.shading)) | (1 << 10));
         }
         if in_table {
-            g.b(sprm::P_FIN_TABLE, 1).d(sprm::P_ITAP, 1);
+            g.b(sprm::P_FIN_TABLE, 1).d(sprm::P_ITAP, self.deep.max(1));
         }
         g.0
     }
@@ -492,17 +511,11 @@ impl Writer<'_> {
                 Block::Paragraph(p) => self.paragraph(p, in_table, last, &mut counter),
                 Block::Table(t) => {
                     counter.next(None);
-                    if in_table {
-                        // A table in a cell: its cells' paragraphs, one after another.
-                        let mut inner: Vec<Block> = Vec::new();
-                        for row in &t.rows {
-                            for cell in &row.cells {
-                                inner.extend(cell.blocks.iter().cloned());
-                            }
-                        }
-                        self.blocks(&inner, true, last);
-                    } else {
-                        self.table(t);
+                    self.table(t);
+                    // (A cell ends with a paragraph.)
+                    if last {
+                        let pap = self.pap(&Paragraph::default(), true, 0.0);
+                        self.end_cell(0, pap);
                     }
                 }
                 Block::PageBreak => {
@@ -528,7 +541,7 @@ impl Writer<'_> {
                     if in_table {
                         g.b(sprm::P_FIN_TABLE, 1);
                     }
-                    self.text.end_para(if last { 7 } else { 13 }, 0, g.0);
+                    if last { self.end_cell(0, g.0) } else { self.text.end_para(13, 0, g.0) }
                 }
                 Block::Toc { levels, label } => {
                     counter.next(None);
@@ -561,14 +574,15 @@ impl Writer<'_> {
                     self.text.special(0x15, &[]);
                     self.text.end_para(13, 0, if in_table { self.pap(&Paragraph::default(), true, 0.0) } else { Vec::new() });
                     if last {
-                        self.text.end_para(7, 0, self.pap(&Paragraph::default(), true, 0.0));
+                        let pap = self.pap(&Paragraph::default(), true, 0.0);
+                        self.end_cell(0, pap);
                     }
                 }
             }
         }
         if cell_end && count == 0 {
             let pap = self.pap(&Paragraph::default(), true, 0.0);
-            self.text.end_para(7, 0, pap);
+            self.end_cell(0, pap);
         }
     }
 
@@ -593,15 +607,24 @@ impl Writer<'_> {
             self.inline(inline);
         }
         let pap = self.pap(p, in_table, list_indent);
-        self.text.end_para(if cell_end { 7 } else { 13 }, istd_of(&p.style), pap);
+        if cell_end {
+            self.end_cell(istd_of(&p.style), pap);
+        } else {
+            self.text.end_para(13, istd_of(&p.style), pap);
+        }
     }
 
-    /// The text of a comment ends: its reference mark goes after it.
+    /// The text of a comment has ended with all its pieces: its reference mark goes after it, then
+    /// one for each of its answers.
     fn close_annotation(&mut self) {
-        if let Some((id, start)) = self.open_annotation.take() {
-            let cp = self.text.cp();
-            self.text.special(5, &[]);
-            self.annotations.push((start, cp, id));
+        while let Some(k) = self.open_annotations.iter().position(|o| o.2 == 0) {
+            let (id, start, _) = self.open_annotations.remove(k);
+            let answers = self.doc.comments.iter().find(|c| c.id == id).map_or(0, |c| c.replies.len());
+            for answer in 0..=answers {
+                let cp = self.text.cp();
+                self.text.special(5, &[]);
+                self.annotations.push((start, cp, id.clone(), answer));
+            }
         }
     }
 
@@ -611,10 +634,17 @@ impl Writer<'_> {
                 Inline::Text(run) if self.doc.comments.iter().any(|c| c.id == run.marks.comment) => run.marks.comment.as_str(),
                 _ => "",
             };
-            if self.open_annotation.as_ref().map(|(id, _)| id.as_str()).unwrap_or("") != comment {
-                self.close_annotation();
-                if !comment.is_empty() {
-                    self.open_annotation = Some((comment.to_string(), self.text.cp()));
+            self.close_annotation();
+            if !comment.is_empty() {
+                match self.open_annotations.iter_mut().find(|o| o.0 == comment) {
+                    Some(open) => open.2 -= 1,
+                    None => {
+                        let mut pieces = 0usize;
+                        for p in self.doc.paragraphs() {
+                            pieces += p.inlines.iter().filter(|i| matches!(i, Inline::Text(r) if r.marks.comment == comment)).count();
+                        }
+                        self.open_annotations.push((comment.to_string(), self.text.cp(), pieces.saturating_sub(1)));
+                    }
                 }
             }
         }
@@ -646,13 +676,7 @@ impl Writer<'_> {
                     self.field(flt, &instr, &result, &[]);
                 }
             }
-            Inline::Image(image) => self.picture(image),
-            Inline::Equation { tex, .. } => self.text.push(tex, &[]),
-            Inline::Shape(shape) => {
-                if !shape.text.is_empty() {
-                    self.text.push(&shape.text, &[]);
-                }
-            }
+            Inline::Image(_) | Inline::Shape(_) | Inline::Equation { .. } => self.object(inline),
         }
     }
 
@@ -682,89 +706,17 @@ impl Writer<'_> {
         self.text.special(0x15, &[]);
     }
 
-    fn picture(&mut self, image: &Image) {
-        let Some((mime, bytes)) = util::parse_data_url(&image.src) else { return };
-        let blip_type: u16 = match mime.as_str() {
-            "image/png" => 6,
-            "image/jpeg" => 5,
-            _ => {
-                if !image.alt.is_empty() {
-                    self.text.push(&image.alt, &[]);
-                }
-                return;
-            }
-        };
-        let (pw, ph) = util::image_size(&bytes).map(|(w, h)| (w as f32 * 0.75, h as f32 * 0.75)).unwrap_or((144.0, 108.0));
-        let (w, h) = match (image.width > 0.0, image.height > 0.0) {
-            (true, true) => (image.width, image.height),
-            (true, false) => (image.width, image.width * ph / pw.max(1.0)),
-            (false, true) => (image.height * pw / ph.max(1.0), image.height),
-            _ => (pw, ph),
-        };
-        // The drawing records: a shape container (shape, properties naming blip 1), then the blip entry.
-        let record = |ver_inst: u16, kind: u16, body: &[u8]| {
-            let mut r = Vec::with_capacity(body.len() + 8);
-            r.extend(ver_inst.to_le_bytes());
-            r.extend(kind.to_le_bytes());
-            r.extend((body.len() as u32).to_le_bytes());
-            r.extend(body);
-            r
-        };
-        self.blip_id += 1;
-        let mut uid = [0u8; 16];
-        for (i, b) in bytes.iter().take(4096).enumerate() {
-            uid[i % 16] = uid[i % 16].wrapping_mul(31).wrapping_add(*b);
+    /// The paragraph that ends a cell (of an inner table it is a usual one that says so).
+    fn end_cell(&mut self, istd: u16, mut pap: Vec<u8>) {
+        if self.deep > 1 {
+            pap.extend(sprm::P_FINNER_CELL.to_le_bytes());
+            pap.push(1);
         }
-        let mut fsp = Vec::new();
-        fsp.extend((0x400 + self.blip_id).to_le_bytes());
-        fsp.extend(0x0A00u32.to_le_bytes());
-        let mut opt = Vec::new();
-        opt.extend(0x4104u16.to_le_bytes());
-        opt.extend(1u32.to_le_bytes());
-        let mut sp = record(0x0002 | (75 << 4), 0xF00A, &fsp);
-        sp.extend(record(0x0003 | (1 << 4), 0xF00B, &opt));
-        let container = record(0x000F, 0xF004, &sp);
-        let mut blip_body = uid.to_vec();
-        blip_body.push(0xFF);
-        blip_body.extend(&bytes);
-        let blip = record(if blip_type == 6 { 0x6E0 << 4 } else { 0x46A << 4 }, if blip_type == 6 { 0xF01E } else { 0xF01D }, &blip_body);
-        let mut bse = vec![blip_type as u8, blip_type as u8];
-        bse.extend(uid);
-        bse.extend(0x00FFu16.to_le_bytes());
-        bse.extend((blip.len() as u32).to_le_bytes());
-        bse.extend(1u32.to_le_bytes());
-        bse.extend(0u32.to_le_bytes());
-        bse.extend([0, 0, 0, 0]);
-        bse.extend(&blip);
-        let bse = record(0x0002 | (blip_type << 4), 0xF007, &bse);
-        // The picture header (PICF).
-        let mut picf = Vec::new();
-        let total = 68 + container.len() + bse.len();
-        picf.extend((total as u32).to_le_bytes());
-        picf.extend(0x44u16.to_le_bytes());
-        picf.extend(0x64i16.to_le_bytes()); // mm: a shape
-        picf.extend([0u8; 6]);
-        picf.extend([0u8; 14]);
-        picf.extend(twips(w).to_le_bytes());
-        picf.extend(twips(h).to_le_bytes());
-        picf.extend(1000u16.to_le_bytes());
-        picf.extend(1000u16.to_le_bytes());
-        picf.extend([0u8; 8]);
-        picf.extend([0u8; 2]);
-        picf.extend([0u8; 16]);
-        picf.extend([0u8; 4]);
-        picf.extend(0u16.to_le_bytes());
-        debug_assert_eq!(picf.len(), 68);
-        let offset = self.data.len() as u32;
-        self.data.extend(picf);
-        self.data.extend(container);
-        self.data.extend(bse);
-        let mut g = Grp::new();
-        g.d(sprm::C_PIC_LOCATION, offset).b(sprm::C_FDATA, 0);
-        self.text.special(1, &g.0);
+        self.text.end_para(if self.deep > 1 { 13 } else { 7 }, istd, pap);
     }
 
     fn table(&mut self, t: &Table) {
+        self.deep += 1;
         let grid = t.grid();
         let columns = grid.first().map(Vec::len).unwrap_or(0).max(1);
         let total = 450.0;
@@ -773,6 +725,8 @@ impl Writer<'_> {
         for (r, row) in t.rows.iter().enumerate() {
             // Each slot of the grid: a cell that starts there, or a cell covered from above (a vertical merge).
             let mut cells: Vec<(f32, u16, Option<&Cell>)> = Vec::new();
+            // (Where each one's lines are its own: the cell that covers it, its row and column, how many it covers.)
+            let mut spots: Vec<Option<(&Cell, [usize; 4])>> = Vec::new();
             let mut column = 0;
             let mut starts = row.cells.iter();
             let slots = grid.get(r).cloned().unwrap_or_default();
@@ -784,6 +738,7 @@ impl Writer<'_> {
                         let w: f32 = widths[column..column + span].iter().sum();
                         let restart = if cell.rowspan > 1 { 0x40 } else { 0 };
                         cells.push((w, restart, Some(cell)));
+                        spots.push(Some((cell, [r, column, cell.rowspan.max(1) as usize, span])));
                         column += span;
                     }
                     None => {
@@ -798,6 +753,7 @@ impl Writer<'_> {
                         let span = above.map(|(_, c)| c.colspan.max(1) as usize).unwrap_or(1).min(columns - column);
                         let w: f32 = widths[column..column + span].iter().sum();
                         cells.push((w, 0x20, None));
+                        spots.push(above.map(|(rr, c)| (c, [rr, column, c.rowspan.max(1) as usize, span])));
                         column += span;
                     }
                 }
@@ -817,26 +773,34 @@ impl Writer<'_> {
                 x = x.saturating_add(twips(*w));
                 def.extend(x.to_le_bytes());
             }
-            for (w, merge, cell) in &cells {
+            for ((w, merge, cell), spot) in cells.iter().zip(&spots) {
                 let valign: u16 = match cell.map(|c| c.valign.as_str()).unwrap_or("") {
                     "middle" => 1,
                     "bottom" => 2,
                     _ => 0,
                 };
-                def.extend((merge | (valign << 7)).to_le_bytes());
-                def.extend((twips(*w) as u16).to_le_bytes());
-                let edge = |on: bool| if on { brc80("0.5pt solid #000000") } else { 0 };
-                let (top, left, bottom, right) = match borders {
-                    "none" => (false, false, false, false),
-                    "horizontal" => (true, false, true, false),
-                    _ => (true, true, true, true),
+                let flow: u16 = match cell.map_or("", |c| c.x.direction.as_str()) {
+                    "down" => 1,
+                    "up" => 3,
+                    "vertical" => 5,
+                    _ => 0,
                 };
-                for on in [top, left, bottom, right] {
-                    def.extend(edge(on).to_le_bytes());
+                let one_line = if cell.is_some_and(|c| c.x.no_wrap || c.x.squeeze) { 0x2000 } else { 0 };
+                def.extend((merge | (valign << 7) | (flow << 2) | one_line).to_le_bytes());
+                def.extend((twips(*w) as u16).to_le_bytes());
+                // Top, left, bottom, right; all bits set: no line, whatever the table has.
+                for side in [0, 3, 2, 1] {
+                    let css = spot.map_or_else(|| "none".to_string(), |(c, at)| crate::cellborders::drawn(t, c, side, at, t.rows.len(), columns));
+                    def.extend(if crate::cellborders::parts(&css).is_some() { brc80(&css) } else if borders == "none" { 0 } else { 0xFFFF_FFFF }.to_le_bytes());
                 }
             }
             let mut g = Grp::new();
-            g.b(sprm::P_FIN_TABLE, 1).b(sprm::P_FTTP, 1).d(sprm::P_ITAP, 1);
+            g.b(sprm::P_FIN_TABLE, 1).d(sprm::P_ITAP, self.deep);
+            if self.deep > 1 {
+                g.b(sprm::P_FINNER_CELL, 1).b(sprm::P_FINNER_TTP, 1);
+            } else {
+                g.b(sprm::P_FTTP, 1);
+            }
             g.w(sprm::T_DXA_GAP_HALF, 108);
             if r < t.header_rows as usize {
                 g.b(sprm::T_TABLE_HEADER, 1);
@@ -868,18 +832,42 @@ impl Writer<'_> {
             g.0.extend(((def.len() + 1) as u16).to_le_bytes());
             g.0.extend(def);
             // Cell shading: one Shd80 per cell.
-            if cells.iter().any(|(_, _, c)| c.is_some_and(|c| !c.shading.is_empty())) {
+            if cells.iter().any(|(_, _, c)| c.is_some_and(|c| !c.shading.is_empty() || !c.x.pattern.is_empty())) {
                 let shd: Vec<u8> = cells.iter().flat_map(|(_, _, c)| (c.map(|c| u16::from(nearest_ico(&c.shading)) | if c.shading.is_empty() { 0 } else { 1 << 10 }).unwrap_or(0)).to_le_bytes()).collect();
                 g.0.extend(sprm::T_DEF_TABLE_SHD80.to_le_bytes());
                 g.0.push(shd.len() as u8);
                 g.0.extend(shd);
+                // The same in their own colours (the older list knows sixteen).
+                if cells.len() <= 22 {
+                    const AUTO: u32 = 0xFF00_0000;
+                    g.0.extend(0xD612u16.to_le_bytes());
+                    g.0.push((cells.len() * 10) as u8);
+                    for (_, _, c) in &cells {
+                        let color = c.and_then(|c| util::rgb(&util::normalize_color(&c.shading))).map_or(AUTO, |(r, g, b)| u32::from_le_bytes([r, g, b, 0]));
+                        let pattern = c.map_or(0, |c| crate::tablefx::shade_number(&c.x.pattern));
+                        let ink = c.filter(|_| pattern != 0).map_or(AUTO, |c| util::rgb(&util::normalize_color(&c.x.pattern_color)).map_or(0x80_8080, |(r, g, b)| u32::from_le_bytes([r, g, b, 0])));
+                        g.0.extend(ink.to_le_bytes());
+                        g.0.extend(color.to_le_bytes());
+                        g.0.extend(pattern.to_le_bytes());
+                    }
+                }
             }
-            self.text.end_para(7, 0, g.0);
+            // The room in cells that have one of their own (or the table's).
+            for (k, (_, _, cell)) in cells.iter().enumerate() {
+                let Some(m) = cell.map(|c| if c.x.margins.len() == 4 { &c.x.margins } else { &t.x.margins }).filter(|m| m.len() == 4) else { continue };
+                for (bit, side) in [(1u8, 0usize), (2, 3), (4, 2), (8, 1)] {
+                    g.0.extend(0xD632u16.to_le_bytes());
+                    g.0.extend([6, k as u8, k as u8 + 1, bit, 3]);
+                    g.0.extend(twips(m[side]).to_le_bytes());
+                }
+            }
+            self.text.end_para(if self.deep > 1 { 13 } else { 7 }, 0, g.0);
         }
+        self.deep -= 1;
         if !t.caption.is_empty() {
             let p = Paragraph { style: "caption".into(), inlines: vec![Inline::text(&t.caption)], ..Default::default() };
             let mut c = ListCounter::default();
-            self.paragraph(&p, false, false, &mut c);
+            self.paragraph(&p, self.deep > 0, false, &mut c);
         }
     }
 
@@ -895,7 +883,7 @@ impl Writer<'_> {
 
 fn sepx(page: &PageSetup, doc: &Document, section_index: usize) -> Vec<u8> {
     let mut g = Grp::new();
-    g.b(sprm::S_BKC, 2);
+    g.b(sprm::S_BKC, if page.continuous { 0 } else { match page.x.starts_on.as_str() { "even" => 3, "odd" => 4, _ => 2 } });
     g.w(sprm::S_XA_PAGE, mm_twips(page.width)).w(sprm::S_YA_PAGE, mm_twips(page.height));
     if page.landscape() {
         g.b(sprm::S_BORIENTATION, 2);
@@ -912,12 +900,13 @@ fn sepx(page: &PageSetup, doc: &Document, section_index: usize) -> Vec<u8> {
             g.b(sprm::S_L_BETWEEN, 1);
         }
     }
-    if section_index == 0 && page.start_number > 1 {
+    if page.x.restart || (section_index == 0 && page.start_number > 1) {
         g.b(sprm::S_FPGN_RESTART, 1).w(sprm::S_PGN_START97, page.start_number.min(32767) as u16);
     }
-    if doc.different_first {
+    if if section_index == 0 { doc.different_first } else { page.x.title_page } {
         g.b(sprm::S_FTITLE_PAGE, 1);
     }
+    g.0.extend(crate::docsprm::section(page, &doc.look.page_border, doc.look.line_numbers));
     g.0
 }
 
@@ -1218,17 +1207,22 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         footnote_refs: Vec::new(),
         endnote_refs: Vec::new(),
         sections: Vec::new(),
-        blip_id: 0,
+        objects: Default::default(),
         authors: Vec::new(),
         annotations: Vec::new(),
-        open_annotation: None,
+        open_annotations: Vec::new(),
+        deep: 0,
         in_main: true,
     };
     // The Data stream starts with a few bytes so no picture sits at offset 0.
     w.data.extend([0u8; 8]);
     w.blocks(&doc.blocks, false, false);
+    for open in &mut w.open_annotations {
+        open.2 = 0;
+    }
     w.close_annotation();
     w.in_main = false;
+    w.objects.part = 2;
     if !matches!(w.text.paras.last(), Some((end, ..)) if *end == w.text.cp()) || w.text.cp() == 0 {
         w.text.end_para(13, 0, Vec::new());
     }
@@ -1261,8 +1255,9 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
 
     // Headers and footers: the six separator stories, then the section's six stories.
     let hdd_start = w.text.cp();
+    w.objects.part = 1;
     let mut hdd_cps: Vec<usize> = vec![0; 6];
-    let has_headers = [&doc.header, &doc.footer, &doc.first_header, &doc.first_footer, &doc.even_header, &doc.even_footer].iter().any(|b| !b.is_empty());
+    let has_headers = [&doc.header, &doc.footer, &doc.first_header, &doc.first_footer, &doc.even_header, &doc.even_footer].iter().any(|b| !b.is_empty()) || w.sections.iter().any(|(_, p)| p.x.own.is_some());
     if has_headers {
         let stories: [&Vec<Block>; 6] = [&doc.even_header, &doc.header, &doc.even_footer, &doc.footer, &doc.first_header, &doc.first_footer];
         for (i, blocks) in stories.iter().enumerate() {
@@ -1272,10 +1267,13 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
                 w.story(blocks);
             }
         }
-        // Later sections: empty stories, which carry the first section's on.
-        for _ in 1..w.sections.len() {
-            for _ in 0..6 {
+        // Later sections: their own stories; an empty one carries the section's before on.
+        for (_, page) in w.sections.clone().iter().skip(1) {
+            for name in ["evenHeader", "header", "evenFooter", "footer", "firstHeader", "firstFooter"] {
                 hdd_cps.push(w.text.cp() - hdd_start);
+                if let Some(blocks) = page.x.own.as_ref().and_then(|o| o.get(name)) {
+                    w.story(blocks);
+                }
             }
         }
         hdd_cps.push(w.text.cp() - hdd_start);
@@ -1283,6 +1281,7 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         hdd_cps.push(w.text.cp() - hdd_start);
     }
     let ccp_hdd = w.text.cp() - hdd_start;
+    w.objects.part = 2;
 
     // Comments: each story starts with its reference mark, then the comment and its replies.
     let annotations = w.annotations.clone();
@@ -1290,8 +1289,9 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
     let mut atn_starts = Vec::new();
     let mut atn_owners: Vec<String> = Vec::new();
     let mut atn_refs = Vec::new();
-    for (_, _, id) in &annotations {
+    for (_, _, id, answer) in &annotations {
         let Some(c) = doc.comments.iter().find(|c| &c.id == id) else { continue };
+        let c = if *answer > 0 { &c.replies[answer - 1] } else { c };
         atn_starts.push(w.text.cp() - atn_start);
         let owner = if c.author.is_empty() { "Author".to_string() } else { c.author.clone() };
         let ibst = atn_owners.iter().position(|a| *a == owner).unwrap_or_else(|| {
@@ -1300,10 +1300,7 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         });
         atn_refs.push((ibst, owner));
         w.text.special(5, &[]);
-        let mut blocks: Vec<Block> = c.text.split('\n').map(|line| Block::para("p", line)).collect();
-        for r in &c.replies {
-            blocks.push(Block::para("p", &format!("{}: {}", if r.author.is_empty() { "—" } else { r.author.as_str() }, r.text)));
-        }
+        let blocks: Vec<Block> = crate::commentx::signed_text(c).split('\n').map(|line| Block::para("p", line)).collect();
         w.story(&blocks);
     }
     if !annotations.is_empty() {
@@ -1318,14 +1315,21 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         w.text.end_para(13, 0, Vec::new());
     }
     let ccp_edn = w.text.cp() - en_start;
-    if ccp_ftn + ccp_hdd + ccp_atn + ccp_edn > 0 {
+    let txbx_start = w.text.cp();
+    let (box_list, box_ends) = w.boxes(0);
+    let ccp_txbx = w.text.cp() - txbx_start;
+    let (head_list, head_ends) = w.boxes(1);
+    let ccp_hdr_txbx = w.text.cp() - txbx_start - ccp_txbx;
+    if ccp_ftn + ccp_hdd + ccp_atn + ccp_edn + ccp_txbx + ccp_hdr_txbx > 0 {
         w.text.end_para(13, 0, Vec::new());
     }
     let total_cp = w.text.cp();
 
     // The WordDocument stream: FIB, text, then the property pages (each 512-byte aligned), SEPXs.
-    const FIB_LEN: usize = 0x384;
-    let text_fc = 0x400u32;
+    // (With comments the later, longer one: their dates and answers stand there.)
+    let parts = if annotations.is_empty() { 0x5D } else { 0x88 };
+    let fib_len = 0x9A + parts * 8 + if parts > 0x5D { 6 } else { 2 };
+    let text_fc = if parts > 0x5D { 0x600u32 } else { 0x400 };
     let mut word = vec![0u8; text_fc as usize];
     for u in &w.text.chars {
         word.extend(u.to_le_bytes());
@@ -1398,6 +1402,12 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         fclcb.insert(index, (table.len() as u32, data.len() as u32));
         table.extend(data);
     };
+    for (index, data) in [(56, &box_list), (75, &box_ends), (57, &head_list), (76, &head_ends)] {
+        put(&mut table, index, data);
+    }
+    put(&mut table, 40, &w.objects.places(0, 0, ccp_text));
+    put(&mut table, 41, &w.objects.places(1, hdd_start, ccp_hdd));
+    put(&mut table, 50, &w.objects.drawings(&mut word));
     let stsh = stylesheet(doc, &mut w);
     put(&mut table, 1, &stsh);
     if !footnote_refs.is_empty() {
@@ -1463,7 +1473,7 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
     if !annotations.is_empty() {
         // References: their cps, then for each an ATRDPre10 (initials, owner, bookmark tag).
         let mut r = Vec::new();
-        for (_, cp, _) in &annotations {
+        for (_, cp, ..) in &annotations {
             r.extend((*cp as u32).to_le_bytes());
         }
         r.extend((ccp_text as u32 + 1).to_le_bytes());
@@ -1498,6 +1508,18 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
             }
         }
         put(&mut table, 36, &owners);
+        // Their dates, and which are answers: how deep, and how many comments before it the thread begins.
+        let mut extra = Vec::new();
+        for (_, _, id, answer) in &annotations {
+            let c = doc.comments.iter().find(|c| &c.id == id);
+            let date = c.and_then(|c| if *answer > 0 { c.replies.get(answer - 1) } else { Some(c) }).map_or(0, |c| dttm(&c.date));
+            extra.extend(date.to_le_bytes());
+            extra.extend(0u16.to_le_bytes());
+            extra.extend(u32::from(*answer > 0).to_le_bytes());
+            extra.extend((-(*answer as i32)).to_le_bytes());
+            extra.extend(0u32.to_le_bytes());
+        }
+        put(&mut table, ATRD_EXTRA, &extra);
         // The commented text: a bookmark for each (tag k), starts and ends in the same order.
         let mut names = Vec::new();
         names.extend(0xFFFFu16.to_le_bytes());
@@ -1512,7 +1534,7 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         put(&mut table, 37, &names);
         let mut bkf = Vec::new();
         let mut bkl = Vec::new();
-        for (start, end, _) in &annotations {
+        for (start, end, ..) in &annotations {
             bkf.extend((*start as u32).to_le_bytes());
             bkl.extend((*end as u32).to_le_bytes());
         }
@@ -1532,7 +1554,7 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
     }
 
     // The FIB.
-    let mut fib = vec![0u8; FIB_LEN];
+    let mut fib = vec![0u8; fib_len];
     let put16 = |fib: &mut Vec<u8>, at: usize, v: u16| fib[at..at + 2].copy_from_slice(&v.to_le_bytes());
     let put32 = |fib: &mut Vec<u8>, at: usize, v: u32| fib[at..at + 4].copy_from_slice(&v.to_le_bytes());
     put16(&mut fib, 0x00, 0xA5EC);
@@ -1552,15 +1574,25 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
     put32(&mut fib, 0x54, ccp_hdd as u32);
     put32(&mut fib, 0x5C, ccp_atn as u32);
     put32(&mut fib, 0x60, ccp_edn as u32);
-    put16(&mut fib, 0x98, 0x5D);
+    put32(&mut fib, 0x64, ccp_txbx as u32);
+    put32(&mut fib, 0x68, ccp_hdr_txbx as u32);
+    put16(&mut fib, 0x98, parts as u16);
+    if parts > 0x5D {
+        put16(&mut fib, 0x9A + parts * 8, 2);
+        put16(&mut fib, 0x9A + parts * 8 + 2, 0x0101);
+    }
     for (index, (f, l)) in fclcb {
         put32(&mut fib, 0x9A + index * 8, f);
         put32(&mut fib, 0x9A + index * 8 + 4, l);
     }
-    word[..FIB_LEN].copy_from_slice(&fib);
+    word[..fib_len].copy_from_slice(&fib);
 
     let mut cfb = cfb::CompoundFile::create(std::io::Cursor::new(Vec::new())).map_err(|e| e.to_string())?;
+    let own = w.objects.own_stream(&word, if w.data.len() > 8 { w.data.len() } else { 0 });
     let mut streams: Vec<(&str, Vec<u8>)> = vec![("/WordDocument", word), ("/1Table", table)];
+    if !own.is_empty() {
+        streams.push((object::OWN, own));
+    }
     if w.data.len() > 8 {
         streams.push(("/Data", std::mem::take(&mut w.data)));
     }

@@ -33,6 +33,9 @@ impl SheetHost {
 
     pub(super) fn app_call(&mut self, name: &str, a: Args, access: Access) -> Run<Outcome> {
         let home = self.active_uid();
+        if let Some(x) = window_edge(name) {
+            return done(Value::Double(x));
+        }
         match name {
             "application" | "parent" | "excel" => give(Node::App),
             "" | "name" => text("MyOmniDocs"),
@@ -405,7 +408,7 @@ impl SheetHost {
                 }
                 "saveas" | "savecopyas" => {
                     self.saved = true;
-                    self.ask(json!({ "kind": "saveBook", "as": true, "name": a.text(0, "filename")? }), Pending::Nothing)
+                    self.ask(json!({ "kind": "saveBook", "as": true, "copy": name == "savecopyas", "name": a.text(0, "filename")? }), Pending::Nothing)
                 }
                 "exportasfixedformat" => self.ask(json!({ "kind": "pdf", "name": a.text(1, "filename")? }), Pending::Nothing),
                 "printout" | "printpreview" => self.ask(json!({ "kind": "print" }), Pending::Nothing),
@@ -605,6 +608,9 @@ impl SheetHost {
     fn window_call(&mut self, name: &str, a: &Args) -> Run<Outcome> {
         let si = self.wb.doc.active;
         let s = &self.wb.doc.sheets[si];
+        if let Some(x) = window_edge(name) {
+            return done(Value::Double(x));
+        }
         match name {
             "" | "caption" => text(&self.book_name.clone()),
             "item" => give(Node::Window),

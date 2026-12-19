@@ -28,6 +28,14 @@ body.splitting iframe { pointer-events: none; }
 .menu-header { display: flex; align-items: center; gap: 7px; padding: 4px 10px 7px; margin-bottom: 4px; border-bottom: 1px solid var(--hairline, var(--border)); font-weight: 600; font-size: 0.92em; }
 .menu-header .icon { width: 16px; height: 16px; }
 .menu-item .flag { width: 18px; height: 12px; }
+/* The text commands of a selection: icon buttons of one size, in rows and columns. */
+.menu-tools { display: grid; grid-template-columns: repeat(var(--menu-tools), 30px); gap: 2px; padding: 2px; }
+.popup-menu .menu-tools > .menu-tool { position: relative; display: grid; grid-template-columns: 1fr; place-items: center; box-sizing: border-box; width: 30px; min-width: 0; height: 30px; padding: 0; gap: 0; }
+.menu-tool .icon { width: 18px; height: 18px; }
+.menu-tool .menu-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+/* (The icons keep their colours: a filled button would hide those of its own hue.) */
+.menu-tools > .menu-tool:hover:not(:disabled), .menu-tools > .menu-tool:focus-visible { background: var(--hover); color: var(--text); box-shadow: inset 0 0 0 1px var(--accent); }
+.menu-tool[aria-checked="true"] { background: color-mix(in srgb, var(--accent) 20%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 55%, transparent); }
 
 /* dialogs over the page (ui/dialog.js) */
 .dialog-overlay { position: fixed; inset: 0; z-index: 4000; display: grid; place-items: center; background: color-mix(in srgb, #000 28%, transparent); animation: fade-in 0.12s ease-out; }

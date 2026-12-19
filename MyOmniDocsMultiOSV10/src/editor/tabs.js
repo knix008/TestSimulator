@@ -90,6 +90,9 @@ export function layoutTabs(root, originOf, z = 1) {
     for (const span of list) { span.style.width = '0px'; span.removeAttribute('data-leader'); }
     const stops = tabsOf(block).map((tab) => ({ ...tab, at: tab.pos * PT }));
     const origin = originOf(block);
+    // No stop stands past the end of the line: the text would go on to the next one.
+    const cs = getComputedStyle(block);
+    const end = (block.getBoundingClientRect().right - origin) / z - (parseFloat(cs.paddingRight) || 0) - (parseFloat(cs.borderRightWidth) || 0) - 0.4;
     for (let i = 0; i < list.length; i += 1) {
       const span = list[i];
       const x = (span.getBoundingClientRect().left - origin) / z;
@@ -100,7 +103,7 @@ export function layoutTabs(root, originOf, z = 1) {
         const after = Math.max(x + 3, stops.length ? stops[stops.length - 1].at : 0);
         stop = { at: (Math.floor(after / step + 1e-6) + 1) * step, kind: 'left', leader: '' };
       }
-      let width = stop.at - x;
+      let width = (stop.kind !== 'left' && end > x ? Math.min(stop.at, end) : stop.at) - x;
       if (stop.kind !== 'left') {
         const seg = segment(block, span, list[i + 1], stop.kind === 'decimal', z);
         if (stop.kind === 'center') width -= seg.whole / 2;

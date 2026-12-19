@@ -7,6 +7,7 @@
 import { DocView, settingsOf, fieldText } from './editor/docview.js';
 import { History, saveSelection, restoreSelection } from './editor/history.js';
 import * as fmt from './editor/format.js';
+import { OUTLINE, outlineLevel } from './editor/numbers.js';
 import * as tables from './editor/tables.js';
 import * as review from './editor/review.js';
 import * as finder from './editor/find.js';
@@ -21,11 +22,12 @@ import { renderTabs as renderTabsDialog } from './ui/tabswindow.js';
 import { renderSources as renderSourcesDialog, sourceLabel } from './ui/sourceswindow.js';
 import { speak, blocksFrom } from './editor/readaloud.js';
 import { tabsOf, setTabsOf } from './editor/tabs.js';
-import { specOf, setSpec, specFromBlock } from './editor/styles.js';
+import { specOf, setSpec, specFromBlock, styleList, styleName } from './editor/styles.js';
 import { useWindows, runInWindow } from './ui/winbridge.js';
 import { objectData, writeData, readClipboard, pasteChoice } from './editor/clipboard.js';
 import { autoFormat } from './editor/autoformat.js';
 import { SHAPE_GROUPS, shapeColors, paintShapes, shapePreview } from './editor/shapes.js';
+import { typingIn, leaveText, groupHolding, fitGroup, pressed } from './editor/drawnedit.js';
 import { showTableGrid } from './ui/tablegrid.js';
 import { WRAPS, WRAP_ICONS, TABLE_WRAPS, placementOf, setPlacement, tablePlacementOf, setTablePlacement } from './editor/placement.js';
 import { caretRangeAt } from './editor/objectmove.js';
@@ -34,7 +36,7 @@ import { drawRuler, rulerPointerDown } from './ui/ruler.js';
 import { play, playPreview, transitionRunning } from './ui/transition.js';
 import { setSelectValue } from './ui/selects.js';
 import { showThemePicker, closeThemePicker } from './ui/themepicker.js';
-import { showMenu, closeMenu, menuOpen, menuKey } from './ui/menu.js';
+import { showMenu, withFixes, closeMenu, menuOpen, menuKey } from './ui/menu.js';
 import { confirmDialog, alertDialog, formDialog, dialogOpen } from './ui/dialog.js';
 import { startPageHtml, fileIcon } from './ui/startpage.js';
 import { startBoard } from './ui/startboard.js';
@@ -52,13 +54,18 @@ import { tauriApi } from './platform/tauriapi.js';
 import { sheetKind } from './sheet/sheetui.js';
 import { slideKind } from './slide/slideui.js';
 import { pdfKind, imagePage } from './pdf/pdfui.js';
-import { typeOfName } from './office/common.js';
+import { typeOfName, SHEET_EXT, SLIDE_EXT } from './office/common.js';
 import { SLIDE_CSS, slideHtml, fitText, prepareShapes } from './slide/render.js';
 import { wordTools, AUTHORITIES } from './wordtools.js';
 import { wordPlus } from './wordplus.js';
+import { printedPages } from './editor/printpages.js';
 import { wordObjects } from './wordobjects.js';
+import { wordFormat, applyStyleTo } from './wordformat.js';
 import { pagedHtml, coverOnPaper } from './editor/paged.js';
 import * as extras from './extras/index.js';
+import * as suite from './suite/index.js';
+import { keyOf } from './suite/keys.js';
+import { lock, unlock, OPENABLE } from './office/lock.js';
 
 const appIconUrl = 'assets/icon-256.png';
 // buildinfo.js (written by `cargo xtask` next to index.html) carries the version from src-tauri/Cargo.toml.
@@ -114,6 +121,8 @@ const samePath = (a, b) => String(a).replace(/\\/g, '/').toLowerCase() === Strin
 // ───────────────────────── settings, notices
 
 function updateSettings(patch, { quiet = false } = {}) {
+  // (A document whose tracking is locked keeps it on.)
+  if (patch.trackChanges === false && state.settings.trackChanges && onDoc() && objects.api.trackingLocked()) { notify('warning', t('review.locked')); patch = { ...patch, trackChanges: true }; }
   const before = state.settings;
   state.settings = loadSettings({ getItem: () => JSON.stringify({ ...before, ...patch }) });
   storeSettings(store, state.settings);
@@ -129,6 +138,7 @@ function updateSettings(patch, { quiet = false } = {}) {
     for (const el of root.querySelectorAll('.slide-view textarea, .slide-view input, .slide-notes textarea, [data-f="notes"]')) el.spellcheck = s.spellcheck;
   }
   if ('showMarks' in patch) root.classList.toggle('show-marks', s.showMarks);
+  if ('pageGrid' in patch) root.classList.toggle('page-grid', s.pageGrid);
   if ('tocLeader' in patch) for (const doc of wordDocs()) updateTocs(doc.view);
   if ('language' in patch || 'theme' in patch || 'fontSize' in patch || 'fontFamily' in patch) { renderShell(); return; }
   // The start page's cards shown or hidden: it is drawn again.
@@ -199,14 +209,18 @@ function editorRoot() {
   if (!rootEl || !v.el.contains(rootEl)) {
     if (lastRange && v.el.contains(lastRange.startContainer)) {
       rootEl = fmt.editableRoot(lastRange.startContainer) ?? v.body;
-      rootEl.focus({ preventScroll: true });
+      fmt.focusAt(lastRange.startContainer, rootEl);
       sel.removeAllRanges();
       sel.addRange(lastRange);
     } else {
       rootEl = v.body;
       rootEl.focus({ preventScroll: true });
     }
-  } else if (document.activeElement !== rootEl) rootEl.focus({ preventScroll: true });
+  } else if (document.activeElement !== rootEl) {
+    // (The text in a shape is an editing place of its own inside the body: the caret stays there.)
+    const within = document.activeElement?.matches?.('.bt') && rootEl.contains(document.activeElement) && document.activeElement.contains(sel.anchorNode);
+    if (!within) rootEl.focus({ preventScroll: true });
+  }
   return rootEl;
 }
 
@@ -416,6 +430,8 @@ function blankToReplace(added, options) {
 
 function removeDoc(doc) {
   spelling.detach(doc);
+  extras.vba.closed(doc);
+  suite.forget(doc);
   if (doc.view) { doc.view.destroy(); word.api.forget(doc); } else doc.editor.destroy();
   state.docs = state.docs.filter((d) => d !== doc);
 }
@@ -461,8 +477,21 @@ async function pasteAsNew() {
 
 const SAVABLE = { odocx: 'odocx', docx: 'docx', doc: 'doc', odt: 'odt', hwpx: 'hwpx', hwp: 'hwp', rtf: 'rtf', html: 'html', markdown: 'md', text: 'txt', epub: 'epub' };
 
-/** Opens a file ({ path } or { file }): a document in a tab, or (already open) that tab. */
+/** Opens a file; what cannot be read can be repaired (a new document with what is left of it). */
 async function openFile(file) {
+  try {
+    const doc = await readFile(file);
+    if (doc?.web) suite.webfiles.remember(doc);
+    return doc;
+  } catch (error) {
+    const mended = await suite.repair.offer(file, error);
+    if (mended === undefined) throw error;
+    return mended;
+  }
+}
+
+/** Opens a file ({ path } or { file }): a document in a tab, or (already open) that tab. */
+async function readFile(file) {
   const open = state.docs.find((d) => d.path && !d.web && file.path && !file.file && samePath(d.path, file.path));
   if (open) { await activate(open); return open; }
   if (native.isPicture(file.path) && onDoc()) return insertPictureFile(file);
@@ -484,7 +513,12 @@ async function openFile(file) {
   // Saved again with the same password (File → Encrypt with password changes it).
   if (result.password) doc.password = result.password;
   else word.api.masterHooks.file(doc.path, file.file || file.handle ? { file: file.file, handle: file.handle } : null);
-  if (extras.PACKAGE_EXTS.has(ext) && !result.password) await extras.afterOpen(doc, doc.name, await native.readBase64(file).catch(() => null));
+  if (extras.PACKAGE_EXTS.has(ext)) {
+    const raw = await native.readBase64(file).catch(() => null);
+    const data = raw && result.password ? await native.core('pkg.unlock', { data: raw, password: result.password }) : raw;
+    await extras.afterOpen(doc, doc.name, data);
+    await suite.opened(doc, doc.name, data);
+  }
   remember(doc);
   if (!format) notify('info', t('notice.convertedOnSave', { name: doc.name }));
   else notify('success', t('notice.opened', { name: doc.name }));
@@ -492,19 +526,22 @@ async function openFile(file) {
 }
 
 async function openWithDialog() {
-  const files = await native.chooseFiles([
+  const filters = [
     { name: t('filter.documents'), extensions: native.OPEN_EXTENSIONS },
     { name: t('filter.word'), extensions: ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'doc', 'odt', 'ott', 'odm', 'hwp', 'hwpx', 'rtf', 'pages'] },
-    { name: t('filter.sheet'), extensions: ['xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'csv', 'tsv'] },
-    { name: t('filter.slide'), extensions: ['pptx', 'pptm', 'ppsx', 'potx', 'ppt', 'odp'] },
+    { name: t('filter.sheet'), extensions: SHEET_EXT },
+    { name: t('filter.slide'), extensions: SLIDE_EXT },
     { name: 'PDF', extensions: ['pdf'] },
     { name: t('filter.text'), extensions: ['md', 'markdown', 'html', 'htm', 'xhtml', 'txt', 'text', 'json', 'epub'] },
     { name: t('filter.all'), extensions: ['*'] },
-  ]);
+  ];
+  // The browser's own window gives a file that Save writes back (null: it has none).
+  const files = await suite.webfiles.choose(filters, true) ?? await native.chooseFiles(filters);
   for (const file of files) await openFile(file).catch(showError);
 }
 
 async function openRecent(path) {
+  if (suite.webfiles.isWebPath(path)) return suite.webfiles.openRecent(path);
   const [exists] = await native.pathsExist([path]);
   if (!exists) {
     state.recent = state.recent.filter((item) => !samePath(item.path, path));
@@ -518,7 +555,11 @@ async function openRecent(path) {
 
 function remember(doc) {
   if (!doc.path || doc.web) return;
-  state.recent = withRecent(state.recent, { path: doc.path, at: Date.now() });
+  keepRecent({ path: doc.path, at: Date.now() });
+}
+
+function keepRecent(item) {
+  state.recent = withRecent(state.recent, item);
   storeRecent(store, state.recent);
 }
 
@@ -551,10 +592,21 @@ const FORMAT_FILTERS = () => [
 
 const stemOf = (name) => String(name).replace(/\.[^.]+$/, '');
 
-async function saveDocument(doc, { as = false, format: wanted = null, copy = false } = {}) {
-  if (!doc) return false;
+/** Saves a document; its macros may have a say before and hear of it after. */
+async function saveDocument(doc, options = {}) {
+  if (!doc || (!options.copy && !(await extras.vba.maySave(doc, Boolean(options.as))))) return false;
+  const saved = await writeDocument(doc, options);
+  if (saved && !options.copy) extras.vba.saved(doc);
+  return saved;
+}
+
+// The package with its macros gets its password last.
+const lockWord = (data, password, format) => (password && ['docx', 'docm', 'dotx', 'odocx'].includes(format) ? native.core('pkg.lock', { data, password }) : data);
+
+// `path`: the file is named already (a macro that saves; the user allowed it); `suggested`: a name for the dialog.
+async function writeDocument(doc, { as = false, format: wanted = null, copy = false, path: named = null, suggested: proposed = null } = {}) {
   if (!as && !wanted && !copy && extras.savesToCloud(doc)) return extras.saveToCloud(doc);
-  if (doc.editor) return saveOffice(doc, { as, format: wanted, copy });
+  if (doc.editor) return saveOffice(doc, { as, format: wanted, copy, named, proposed });
   const model = await modelOf(doc);
   // File → Encrypt with password: the core encrypts .docx and .odocx with it (never kept in the model).
   if (doc.password) model.password = doc.password;
@@ -565,9 +617,12 @@ async function saveDocument(doc, { as = false, format: wanted = null, copy = fal
   if (!target) {
     format ||= state.settings.saveFormat || 'odocx';
     const filters = FORMAT_FILTERS();
-    const first = filters.find((f) => f.id === format) ?? filters[0];
-    const suggested = `${stemOf(doc.name)}.${first.extensions[0]}`;
-    if (desktop) {
+    const first = filters.find((f) => f.id === format || f.extensions.includes(native.extOf(proposed ?? ''))) ?? filters[0];
+    const suggested = proposed ?? `${stemOf(doc.name)}.${first.extensions[0]}`;
+    if (named) {
+      format = filters.find((f) => f.extensions.includes(native.extOf(named)))?.id ?? format;
+      target = { path: named };
+    } else if (desktop) {
       const dir = doc.path ? native.dirOf(doc.path) : '';
       const path = await native.chooseSavePath(dir ? `${dir}${dir.includes('\\') ? '\\' : '/'}${suggested}` : suggested, [first, ...filters.filter((f) => f !== first)]);
       if (!path) return false;
@@ -578,9 +633,9 @@ async function saveDocument(doc, { as = false, format: wanted = null, copy = fal
   // A master document's links are written from the folder the file goes to.
   if (!(await word.api.masterHooks.beforeSave(doc, model, target.path ?? null, format, copy))) return false;
   // A macro-enabled document, or one with macros of its own: the core writes the package, the macros go in.
-  const embed = !doc.password && extras.PACKAGE_EXTS.has(format) && (format === 'docm' || extras.needsEmbedding(doc));
+  const embed = extras.PACKAGE_EXTS.has(format) && (format === 'docm' || doc.final !== undefined || extras.needsEmbedding(doc));
   const saved = await busy(t('notice.saving', { name: doc.name }), async () => (embed
-    ? native.writeBase64(target, await extras.embedExtras(doc, await native.core('export', { doc: model, format: extras.coreFormat(format) }), format), format)
+    ? native.writeBase64(target, await lockWord(await suite.protect.stamp(doc, await extras.embedExtras(doc, await native.core('export', { doc: { ...model, password: '' }, format: extras.coreFormat(format) }), format), format), doc.password, format), format)
     : native.saveDocument(model, format, target)));
   if (!saved) return false;
   if (copy) { notify('success', t('notice.exported', { name: saved.name })); return true; }
@@ -665,14 +720,14 @@ function officeCtx(kind) {
     openLink: (href) => followLink(href),
     invalidInput: (message) => alertDialog({ title: t('sheet.invalidTitle'), message: message || t('sheet.invalidMessage'), error: true }),
     insertPictureFile: (file) => kinds.sheet.hooks.insertPicture?.(file),
-    changed: (editor) => { updateTitle(); renderTabs(); officeRefresh(editor, 'change'); },
+    changed: (editor) => { suite.touched(state.docs.find((d) => d.editor === editor)); updateTitle(); renderTabs(); officeRefresh(editor, 'change'); },
     docName: () => activeDoc()?.name ?? '',
     refresh: (editor, what) => officeRefresh(editor, what),
   };
 }
 
 /** A document of an office kind in a new tab (`data` is what its core made: Book, Pres or Doc). */
-async function addOfficeDocument(type, data, { name, path = null, format = null, web = false, handle = null }) {
+async function addOfficeDocument(type, data, { name, path = null, format = null, web = false, handle = null, quiet = false }) {
   const kind = kinds[type];
   await kind.ensure?.();
   const host = root.querySelector('#doc-host');
@@ -682,28 +737,36 @@ async function addOfficeDocument(type, data, { name, path = null, format = null,
   state.docs.push(doc);
   extras.editorCreated(doc);
   spelling.attach(doc);
+  if (quiet) return doc;
   const blank = blankToReplace(doc, { path });
   if (blank) removeDoc(blank);
   await activate(doc);
   return doc;
 }
 
-const OFFICE_FORMATS = { sheet: ['xlsx', 'xlsm', 'xls', 'ods', 'csv', 'tsv'], slide: ['pptx', 'pptm', 'odp', 'ppsx', 'potx', 'ppt'], pdf: ['pdf'] };
+const OFFICE_FORMATS = { sheet: ['xlsx', 'xlsm', 'xls', 'ods', 'fods', 'csv', 'tsv', 'xml', 'dif', 'slk', 'dbf', 'prn'], slide: SLIDE_EXT, pdf: ['pdf'] };
 /** Save as… offers the macro-enabled formats too (the core writes the package, the macros go in). */
-const MACRO_FORMATS = { sheet: [{ id: 'xlsm', key: 'format.xlsm', name: 'xlsm', extensions: ['xlsm'] }], slide: [{ id: 'pptm', key: 'format.pptm', name: 'pptm', extensions: ['pptm'] }], pdf: [] };
+const MACRO_FORMATS = { sheet: [{ id: 'xlsm', key: 'format.xlsm', name: 'xlsm', extensions: ['xlsm'] }], slide: ['pptm', 'ppsm', 'potm'].map((id) => ({ id, key: `format.${id}`, name: id, extensions: [id] })), pdf: [] };
 
-async function openOfficeFile(type, file) {
+async function openOfficeFile(type, file, quiet = false) {
   const name = native.baseName(file.path ?? file.file?.name);
-  const data = await busy(t('notice.opening', { name }), () => native.readBase64(file));
+  const raw = await busy(t('notice.opening', { name }), () => native.readBase64(file));
   const ext = native.extOf(name);
+  // A locked file of the last session waits for the user to open it.
+  const opened = OPENABLE.includes(ext) ? await unlock(name, raw, quiet) : { data: raw };
+  if (!opened) return null;
+  const { data } = opened;
   const format = OFFICE_FORMATS[type].includes(ext) ? ext : null;
   let model;
   if (type === 'sheet') model = await native.core('sheet.open', { name, data });
   else if (type === 'slide') model = await native.core('slide.import', { name, data });
   else model = await openPdfData(name, data);
   if (!model) return null;
-  const doc = await addOfficeDocument(type, model, { name, path: file.path ?? name, format, web: Boolean(file.file || file.handle), handle: file.handle ?? null });
+  const doc = await addOfficeDocument(type, model, { name, path: file.path ?? name, format, web: Boolean(file.file || file.handle), handle: file.handle ?? null, quiet });
+  if (doc && opened.password) doc.password = opened.password;
   await extras.afterOpen(doc, name, data);
+  await suite.opened(doc, name, data);
+  if (quiet) return doc;
   remember(doc);
   notify(format ? 'success' : 'info', format ? t('notice.opened', { name }) : t('notice.convertedOnSave', { name }));
   return doc;
@@ -712,10 +775,20 @@ async function openOfficeFile(type, file) {
 /** A PDF from base64; asks for the password of a locked file (null when cancelled). */
 async function openPdfData(name, data) {
   let password;
+  let certificate;
   for (let tries = 0; tries < 4; tries += 1) {
     try {
-      return await native.core('pdf.open', { name, data, password });
+      return await native.core('pdf.open', { name, data, password, certificate });
     } catch (error) {
+      if (/certificate/i.test(String(error?.message ?? error))) {
+        // Locked for holders of a certificate: theirs, as a .p12 file with its password.
+        const yes = await confirmDialog({ title: t('pdf.passwordTitle'), message: t(tries ? 'pdf.certOpen.wrong' : 'pdf.certOpen.ask'), icon: 'lock', yes: t('pdf.certOpen.choose') });
+        const [file] = yes === 'yes' ? await chooseOfficeFiles(['p12', 'pfx'], false) : [];
+        const v = file && await formDialog({ title: file.name, icon: 'lock', fields: [{ id: 'password', label: t('pdf.password'), icon: 'lock', type: 'password', value: '', autofocus: true }] });
+        if (!v) return null;
+        certificate = { p12: file.data, password: v.password };
+        continue;
+      }
       if (!/password/i.test(String(error?.message ?? error))) throw error;
       const v = await formDialog({ title: t('pdf.passwordTitle'), icon: 'lock', fields: [{ id: 'password', label: tries ? t('pdf.passwordWrong') : t('pdf.password'), icon: 'lock', type: 'password', value: '', autofocus: true }] });
       if (!v) return null;
@@ -727,7 +800,11 @@ async function openPdfData(name, data) {
 
 /** A base64 file made by a command (extract, split, merge): opened in a new tab, not saved yet. */
 async function openOfficeBytes(name, data) {
-  const type = typeOfName(name);
+  const doc = await openBytesOf(typeOfName(name), name, data);
+  await suite.opened(doc, name, data);
+  return doc;
+}
+async function openBytesOf(type, name, data) {
   if (type === 'pdf') { const model = await openPdfData(name, data); return model ? addOfficeDocument('pdf', model, { name }) : null; }
   if (type === 'sheet') return addOfficeDocument('sheet', await native.core('sheet.open', { name, data }), { name });
   if (type === 'slide') return addOfficeDocument('slide', await native.core('slide.import', { name, data }), { name });
@@ -778,7 +855,7 @@ async function chooseOfficeFiles(extensions, multiple = true) {
   return out;
 }
 
-async function saveOffice(doc, { as = false, format: wanted = null, copy = false } = {}) {
+async function saveOffice(doc, { as = false, format: wanted = null, copy = false, named = null, proposed = null } = {}) {
   const kind = kinds[doc.type];
   let format = wanted ?? (as ? null : doc.format);
   let target = null;
@@ -789,9 +866,12 @@ async function saveOffice(doc, { as = false, format: wanted = null, copy = false
   if (!target) {
     format ||= kind.defaultFormat;
     const filters = [...kind.formats, ...MACRO_FORMATS[doc.type]].map((f) => ({ id: f.id, name: t(f.key, null, f.name), extensions: f.extensions }));
-    const first = filters.find((f) => f.id === format) ?? filters[0];
-    const suggested = `${stemOf(doc.name)}.${first.extensions[0]}`;
-    if (desktop) {
+    const first = filters.find((f) => f.id === format || f.extensions.includes(native.extOf(proposed ?? ''))) ?? filters[0];
+    const suggested = proposed ?? `${stemOf(doc.name)}.${first.extensions[0]}`;
+    if (named) {
+      format = filters.find((f) => f.extensions.includes(native.extOf(named)))?.id ?? format;
+      target = { path: named };
+    } else if (desktop) {
       const dir = doc.path && !doc.web ? native.dirOf(doc.path) : '';
       const path = await native.chooseSavePath(dir ? `${dir}${dir.includes('\\') ? '\\' : '/'}${suggested}` : suggested, [first, ...filters.filter((f) => f !== first)]);
       if (!path) return false;
@@ -799,7 +879,7 @@ async function saveOffice(doc, { as = false, format: wanted = null, copy = false
       target = { path };
     } else target = { name: suggested };
   }
-  const saved = await busy(t('notice.saving', { name: doc.name }), async () => native.writeBase64(target, await extras.embedExtras(doc, await doc.editor.bytes(extras.coreFormat(format)), format), format));
+  const saved = await busy(t('notice.saving', { name: doc.name }), async () => native.writeBase64(target, await lock(await suite.protect.stamp(doc, await extras.embedExtras(doc, await doc.editor.bytes(extras.coreFormat(format)), format), format), doc.password, format), format));
   if (!saved) return false;
   if (copy || !OFFICE_FORMATS[doc.type].includes(format)) { notify('success', t('notice.exported', { name: saved.name })); return true; }
   doc.path = saved.path;
@@ -809,7 +889,8 @@ async function saveOffice(doc, { as = false, format: wanted = null, copy = false
   doc.web = !desktop;
   doc.editor.dirty = false;
   remember(doc);
-  notify('success', ['csv', 'tsv'].includes(format) ? t('notice.savedLossy', { name: doc.name }) : t('notice.saved', { name: doc.name }));
+  suite.keepVersion(doc);
+  notify('success', ['csv', 'tsv', 'dif', 'slk', 'dbf', 'prn'].includes(format) ? t('notice.savedLossy', { name: doc.name }) : t('notice.saved', { name: doc.name }));
   renderAll();
   return true;
 }
@@ -818,13 +899,10 @@ async function saveOffice(doc, { as = false, format: wanted = null, copy = false
 async function printOffice(doc, opts = {}) {
   const kind = kinds[doc.type];
   const e = doc.editor;
-  if (doc.type === 'slide' && opts.handouts) {
-    // Handouts: several slides a portrait A4 page.
-    const pages = kind.handoutPages(e, opts.handouts, opts.lines !== false);
-    const css = `${SLIDE_CSS} html, body { margin: 0; background: #fff; } .print-handout { break-after: page; height: 286mm; display: flex; flex-direction: column; padding: 8mm 10mm; box-sizing: border-box; font: 10pt sans-serif; } .print-handout:last-child { break-after: auto; } .handout-head, .handout-foot { color: #555; } .handout-foot { text-align: center; } .handout-grid { flex: 1; display: grid; grid-template-columns: repeat(var(--cols), 1fr); grid-template-rows: repeat(var(--rows), 1fr); gap: 6mm; padding: 4mm 0; } .handout-item { display: flex; gap: 4mm; align-items: center; min-height: 0; } .handout-slide { flex: 1; overflow: hidden; border: 1px solid #999; } .handout-slide > .sp-slide { zoom: 0.17; } .handout-lines { flex: 1; display: flex; flex-direction: column; justify-content: space-around; align-self: stretch; } .handout-lines i { border-bottom: 1px solid #999; height: 0; }`;
-    const zoom = (210 - 20) / 25.4 * 96 / 1000 / (opts.handouts <= 3 ? (opts.lines !== false && opts.handouts === 3 ? 2 : 1) : opts.handouts <= 6 ? 2 : 3);
-    const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css.replace('zoom: 0.17', `zoom: ${zoom.toFixed(3)}`)}</style></head><body>${pages.join('')}</body></html>`;
-    await openPrint({ kind: 'document', html, title: doc.name, page: { width: 210, height: 297, margins: [0, 0, 0, 0] } });
+  if (doc.type === 'slide') {
+    // Slides, notes pages, handouts or the outline (slide/pages.js).
+    const p = await busy(t('notice.preparingPrint'), () => kind.printPlan(e, opts));
+    await openPrint({ kind: 'document', html: p.html, title: doc.name, page: { width: p.width, height: p.height, margins: [0, 0, 0, 0] } });
     return;
   }
   if (doc.type === 'sheet') {
@@ -834,16 +912,8 @@ async function printOffice(doc, opts = {}) {
     await openPrint({ kind: 'document', html: p.html, title: doc.name, page: { width: p.width, height: p.height, margins: [0, 0, 0, 0] } });
     return;
   }
-  const pages = await busy(t('notice.preparingPrint'), () => kind.printPages(e));
-  let width = 297; let height = 210;
-  if (doc.type === 'slide') { width = (e.pres.width / 72) * 25.4; height = (e.pres.height / 72) * 25.4; }
-  else { const p = e.doc.pages[0]; if (p) { width = (p.width / 72) * 25.4; height = (p.height / 72) * 25.4; } }
-  const css = `${SLIDE_CSS} html, body { margin: 0; background: #fff; } section { break-after: page; display: flex; align-items: center; justify-content: center; width: 100%; height: ${(height - 0.6).toFixed(2)}mm; overflow: hidden; } section:last-child { break-after: auto; } .print-slide-box, .print-pdf-page { width: 100%; max-height: 100%; position: relative; } .print-slide-box > .sp-slide { transform-origin: 0 0; } .print-pdf-page img { width: 100%; height: 100%; object-fit: contain; display: block; } .print-notes { white-space: pre-wrap; font: 11pt sans-serif; padding: 6mm; }`;
-  // The slides were drawn 1000 px wide: each scales to the page's width.
-  const html = `<!doctype html><html><head><meta charset="utf-8"><style>${css}</style></head><body>${pages.join('')}<script>0</script></body></html>`
-    .replace('<script>0</script>', '');
-  const scaled = html.replace(/<div class="sp-slide" style="width:1000px;/g, `<div class="sp-slide" style="zoom:calc(${(width / 25.4 * 96).toFixed(2)} / 1000);width:1000px;`);
-  await openPrint({ kind: 'document', html: scaled, title: doc.name, page: { width, height, margins: [0, 0, 0, 0] } });
+  const plan = await busy(t('notice.preparingPrint'), () => kind.printPlan(e, opts));
+  if (plan) await openPrint({ kind: 'document', html: plan.html, title: doc.name, page: { width: plan.width, height: plan.height, margins: [0, 0, 0, 0] } });
 }
 
 /** Find (and replace) in a spreadsheet, a presentation or a PDF: the matches go to the bottom panel. */
@@ -856,14 +926,15 @@ async function officeFind(replace = false) {
     ...(replace && doc.type !== 'pdf' ? [{ id: 'replace', label: t('find.replaceWith'), icon: 'replace', value: state.find.replace }] : []),
     { id: 'caseSensitive', label: t('find.matchCase'), icon: 'caseChange', type: 'checkbox', value: state.find.caseSensitive },
     { id: 'wholeWord', label: t('find.wholeWord'), icon: 'textTool', type: 'checkbox', value: state.find.wholeWord },
+    ...(doc.type === 'sheet' ? kind.findFields(replace) : []),
   ];
   const v = await formDialog({ title: t(replace ? 'cmd.replace' : 'cmd.find'), icon: replace ? 'replace' : 'search', fields });
-  if (!v?.query) return;
+  if (!v?.query && !v?.likeHere) return;
   Object.assign(state.find, { query: v.query, replace: v.replace ?? state.find.replace, caseSensitive: Boolean(v.caseSensitive), wholeWord: Boolean(v.wholeWord) });
-  const opts = { caseSensitive: state.find.caseSensitive, wholeWord: state.find.wholeWord, regex: false };
+  const opts = { caseSensitive: state.find.caseSensitive, wholeWord: state.find.wholeWord, regex: false, ...(doc.type === 'sheet' ? kind.findOptions(v) : {}) };
   if (replace && doc.type === 'slide') { const n = kind.replaceAll(v.query, v.replace ?? '', opts); notify('success', t('find.replaced', { n })); return; }
   if (replace && doc.type === 'sheet') {
-    const delta = await native.core('sheet.replace', { id: doc.editor.id, query: v.query, replacement: v.replace ?? '', matchCase: opts.caseSensitive, wholeCell: opts.wholeWord });
+    const delta = await native.core('sheet.replace', { id: doc.editor.id, query: v.query, replacement: v.replace ?? '', matchCase: opts.caseSensitive, wholeCell: opts.wholeWord, ...opts.core });
     doc.editor.merge?.(delta);
     doc.editor.dirty = true;
     const inShapes = await kind.replaceInShapes(v.query, v.replace ?? '', opts);
@@ -1013,7 +1084,7 @@ function initExtras() {
     settings: () => state.settings,
     updateSettings,
     openSettings: (tab) => openSettings(appApi, tab),
-    openFile, openOfficeBytes, openBytesAs, newDocument, newOffice, addOfficeDocument, renderAll, renderToolbar, renderToolbarState, modelOf, markSaved, afterRemote,
+    openFile, openOfficeBytes, openBytesAs, newDocument, newOffice, addOfficeDocument, saveDocument, closeDocument, activate, isDirty, requestExit, renderAll, renderToolbar, renderToolbarState, modelOf, markSaved, afterRemote,
     afterOpen: (doc, name, data) => extras.afterOpen(doc, name, data),
     copyText: (text) => native.clipboardWrite(text, '').catch(() => navigator.clipboard?.writeText(text)),
     commandForKey: (key) => shortcuts().find(([, k]) => k === key)?.[0] ?? null,
@@ -1023,7 +1094,12 @@ function initExtras() {
     },
     printToPdf,
     core: native.core,
+    // what the suite (src/suite) needs beyond that
+    activate, openRecent, keepRecent, dropRecent: (path) => { state.recent = state.recent.filter((item) => item.path !== path); storeRecent(store, state.recent); renderAll(); },
+    shortcutsChanged: () => { shortcutList = null; }, openPrint, renderTabs, renderStartPage, closeDocument, isDirty, insertPictureFile, untitledOf: (type) => (type === 'word' ? untitledName() : untitledOf(type)),
+    focusDoc: () => focusDoc(activeDoc()), version: () => VERSION,
   }, C);
+  suite.initSuite(C);
 }
 
 function initKinds() {
@@ -1037,12 +1113,21 @@ function initKinds() {
     choosePicture,
     chooseFile: async (extensions) => (await chooseOfficeFiles(extensions, false))[0] ?? null,
     chooseFiles: (extensions) => chooseOfficeFiles(extensions, true),
-    chooseFolder: async () => null,
+    choosePictures: async () => { const list = []; for (const f of await native.chooseFiles([{ name: t('filter.pictures'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'] }], { multiple: true })) list.push(await fileObject(f)); return list; },
+    chooseFolder: () => native.chooseFolder(),
+    hasFolders: () => desktop || typeof globalThis.__myomnidocsFolder === 'string',
+    writeFile: (path, data) => native.writeBase64({ path, name: native.baseName(path) }, data, native.extOf(path), 'export'),
+    download: (name, data) => native.download(name, native.fromBase64(data)),
+    writeClipboard: (text, html) => native.clipboardWrite(text, html).catch(() => navigator.clipboard?.writeText(text)),
+    copyImage: async (src) => { const img = new Image(); img.src = src; await img.decode(); return writeData({ html: img.outerHTML, text: '', img }); },
+    readClipboard: () => readClipboard().catch(() => ({ html: '', text: '', picture: '' })),
     openBytes: (name, data) => openOfficeBytes(name, data),
     saveBytesAs: (name, data, filters) => native.saveBytes(native.fromBase64(data), name, filters?.[0]?.name ?? 'File', native.extOf(name)),
     saveAs: (format) => saveDocument(activeDoc(), { format, copy: true }),
-    newWordFromText: async (name, pages) => newDocument(await native.core('import', { name: 'pdf.txt', data: native.toBase64(new TextEncoder().encode(pages.join('\n\n'))) }), stemOf(name)),
     activeName: () => activeDoc()?.name ?? '',
+    // The password the file is written with from the next save on ('' for none); answers with the file's format.
+    lockFile: (password) => { const doc = activeDoc(); doc.password = password; if (doc.editor) doc.editor.dirty = true; renderAll(); return doc.format; },
+    fileLocked: () => Boolean(activeDoc()?.password),
     // A second view of the same workbook in its own tab (the views stay in step; the workbook closes with the last).
     openSheetView: (book, n) => { const src = activeDoc(); return addOfficeDocument('sheet', book, { name: `${src?.name ?? ''}:${n}`, path: src?.path ?? null, format: src?.format ?? null }); },
     core: native.core,
@@ -1060,6 +1145,7 @@ function initKinds() {
     // The AI actions (and more) of the extras in each editor's right-click menu; macros run by name.
     extraMenu: (type) => extras.contextItems(type),
     spellingMenu: (event, write) => spelling.menuAt(event, write),
+    textBar,
     runMacro: (name) => extras.runMacroByName(name),
   };
   kinds.sheet = sheetKind(officeApp);
@@ -1072,7 +1158,7 @@ function initKinds() {
     newSheet: C('cmd.newSheet', 'sheetFile', () => newOffice('sheet')),
     newSlide: C('cmd.newSlide', 'slideFile', () => newOffice('slide')),
     newPdf: C('cmd.newPdf', 'pdfFile', () => newOffice('pdf')),
-    newMenu: C('cmd.new', 'fileNew', (anchor) => showMenu(menuItems(['newWord', 'newSheet', 'newSlide', 'newPdf']), anchor ?? root.querySelector('.tab-add') ?? toolbarAnchor('new'))),
+    newMenu: C('cmd.new', 'fileNew', (anchor) => showMenu(menuItems(['newWord', 'newSheet', 'newSlide', 'newPdf', 'pdf.fromClipboard', 'pdf.fromCamera']), anchor ?? root.querySelector('.tab-add') ?? toolbarAnchor('new'))),
   });
   commands.new.run = () => { const doc = officeDoc(); return doc ? newOffice(doc.type === 'pdf' ? 'word' : doc.type) : newDocument(); };
   routeGenericCommands();
@@ -1090,8 +1176,9 @@ async function confirmClose(doc) {
   return true;
 }
 
-async function closeDocument(doc = activeDoc()) {
-  if (!doc || !(await confirmClose(doc))) return false;
+// `force`: the questions were asked already (a macro that closes a document).
+async function closeDocument(doc = activeDoc(), { force = false } = {}) {
+  if (!doc || (!force && (!(await extras.vba.mayClose(doc)) || !(await confirmClose(doc))))) return false;
   const index = state.docs.indexOf(doc);
   removeDoc(doc);
   if (state.activeId === doc.id) {
@@ -1108,6 +1195,7 @@ async function closeAll() {
 }
 
 async function requestExit() {
+  for (const doc of [...state.docs]) if (!(await extras.vba.mayClose(doc))) return false;
   for (const doc of [...state.docs]) { flushTyping(); if (isDirty(doc)) { await activate(doc); if (!(await confirmClose(doc))) return false; } }
   saveSession();
   await native.quitApp();
@@ -1118,7 +1206,7 @@ async function requestExit() {
 const SESSION_KEY = 'myomnidocs.session';
 function saveSession() {
   if (!state.settings.restoreSession) { store?.removeItem(SESSION_KEY); return; }
-  const docs = state.docs.filter((doc) => doc.path && !doc.web && !isDirty(doc) && doc.format).map((doc) => ({ path: doc.path }));
+  const docs = state.docs.filter((doc) => doc.path && !doc.web).map((doc) => ({ path: doc.path }));
   try { store?.setItem(SESSION_KEY, JSON.stringify({ docs, active: activeDoc()?.path ?? null })); } catch { /* full */ }
 }
 
@@ -1132,12 +1220,15 @@ async function restoreSession() {
   for (const [i, item] of session.docs.entries()) {
     if (!exists[i]) continue;
     try {
+      const type = typeOfName(item.path);
+      if (type !== 'word') { if (await openOfficeFile(type, { path: item.path }, true)) n += 1; continue; }
       const result = await native.openDocument({ path: item.path });
       const parts = await native.core('toEditor', { doc: result.doc });
       const ext = native.extOf(result.path);
       const doc = makeDoc({ name: result.name, path: result.path, model: result.doc, parts, kind: result.kind, format: SAVABLE[result.kind] && !(result.kind === 'docx' && ext !== 'docx') ? SAVABLE[result.kind] : null });
       state.docs.push(doc);
       n += 1;
+      if (extras.PACKAGE_EXTS.has(ext)) { const data = await native.readBase64({ path: item.path }).catch(() => null); await extras.afterOpen(doc, doc.name, data); await suite.opened(doc, doc.name, data); }
     } catch { /* skipped */ }
   }
   const active = state.docs.find((d) => session.active && samePath(d.path, session.active)) ?? state.docs[0];
@@ -1163,7 +1254,7 @@ async function onPaste(event, rootEl) {
     flushTyping();
     const range = getSelection().rangeCount ? getSelection().getRangeAt(0).cloneRange() : null;
     try {
-      rootEl.focus({ preventScroll: true });
+      fmt.focusAt(range?.startContainer, rootEl);
       if (range) { getSelection().removeAllRanges(); getSelection().addRange(range); }
       await pasteHtml(html);
     } catch (error) {
@@ -1278,15 +1369,17 @@ function followLink(href) {
 // ───────────────────────── inserting
 
 async function insertPictureFile(file) {
-  const url = await native.readPictureUrl(file);
-  return insertPictureUrl(url, native.baseName(file.path));
+  const { url, kept } = await native.readPicture(file);
+  const done = await insertPictureUrl(url, native.baseName(file.path), null, null, kept);
+  return done;
 }
 
 /**
  * Puts a picture in at the caret. `graphic` ({ kind, data }): the chart, diagram or drawing it shows,
- * kept with it so it can be edited again; `replace`: a picture to put it in place of (as wide as that).
+ * kept with it so it can be edited again; `replace`: a picture to put it in place of (as wide as that);
+ * `kept`: the file itself, when what is shown was made from it.
  */
-function insertPictureUrl(url, alt = '', graphic = null, replace = null) {
+function insertPictureUrl(url, alt = '', graphic = null, replace = null, kept = '') {
   return new Promise((resolve) => {
     const img = new Image();
     img.onload = () => {
@@ -1308,7 +1401,7 @@ function insertPictureUrl(url, alt = '', graphic = null, replace = null) {
         resolve(true);
         return;
       }
-      const data = graphic ? ` data-graphic="${escapeHtml(graphic.kind)}" data-graphic-data="${escapeHtml(JSON.stringify(graphic.data))}"` : '';
+      const data = kept ? ` data-ix="${escapeHtml(JSON.stringify({ obj: { file: kept } }))}"` : graphic ? ` data-graphic="${escapeHtml(graphic.kind)}" data-graphic-data="${escapeHtml(JSON.stringify(graphic.data))}"` : '';
       edit('picture', () => fmt.insertHtml(`<img src="${url}" alt="${escapeHtml(alt)}" style="width:${w}pt;height:${h}pt;"${data}>`));
       resolve(true);
     };
@@ -1318,17 +1411,12 @@ function insertPictureUrl(url, alt = '', graphic = null, replace = null) {
 }
 
 async function insertPicture() {
-  const files = await native.chooseFiles([{ name: t('filter.pictures'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'] }], { multiple: false });
+  const files = await native.chooseFiles([{ name: t('filter.pictures'), extensions: native.PICTURE_TYPES }], { multiple: false });
   if (files[0]) await insertPictureFile(files[0]);
 }
 
 async function insertTableDialog() {
-  const values = await formDialog({ title: t('cmd.insertTable'), icon: 'table', fields: [
-    { id: 'rows', label: t('form.rows'), icon: 'rowBelow', type: 'number', value: 3, min: 1, max: 200, step: 1, autofocus: true },
-    { id: 'cols', label: t('form.cols'), icon: 'colRight', type: 'number', value: 3, min: 1, max: 40, step: 1 },
-    { id: 'header', label: t('form.headerRow'), icon: 'tableHeader', type: 'checkbox', value: true },
-  ] });
-  if (values) insertTable(values.rows, values.cols, values.header);
+  return objects.api.tableCreate();
 }
 
 function insertTable(rows, cols, header = true) {
@@ -1559,7 +1647,6 @@ const INDEX = ':index';
  * the pages it is marked on; subentries under their entry.
  */
 function indexHtml(v) {
-  const start = activeDoc()?.model.page?.startNumber || 1;
   const terms = new Map();
   for (const field of v.body.querySelectorAll('.field[data-field^="xe:"]')) {
     const [main = '', sub = ''] = field.dataset.field.slice(3).split(':').map((s) => s.trim());
@@ -1568,14 +1655,14 @@ function indexHtml(v) {
     if (!terms.has(key)) terms.set(key, { main, pages: new Set(), subs: new Map() });
     const term = terms.get(key);
     const block = field.closest('p, li, h1, h2, h3, h4, h5, h6, td, th') ?? field.parentElement;
-    const page = v.view === 'print' && block ? v.pageOf(block) + start : null;
+    const page = v.view === 'print' && block ? v.pageOf(block) : null;
     if (sub) {
       const sk = sub.toLocaleLowerCase();
       if (!term.subs.has(sk)) term.subs.set(sk, { sub, pages: new Set() });
       if (page != null) term.subs.get(sk).pages.add(page);
     } else if (page != null) term.pages.add(page);
   }
-  const pages = (set) => [...set].sort((a, b) => a - b).join(', ');
+  const pages = (set) => [...new Set([...set].sort((a, b) => a - b).map((i) => v.pageLabel(i)))].join(', ');
   const order = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
   const rows = [...terms.values()].sort((a, b) => order(a.main, b.main)).map((term) => `<p class="l1"><span class="index-term">${escapeHtml(term.main)}</span><span class="toc-page">${pages(term.pages)}</span></p>${[...term.subs.values()].sort((a, b) => order(a.sub, b.sub)).map((s) => `<p class="l2"><span class="index-term">${escapeHtml(s.sub)}</span><span class="toc-page">${pages(s.pages)}</span></p>`).join('')}`).join('');
   return `<div class="toc index" data-toc="1" data-levels="2" data-label="${INDEX}" contenteditable="false"><p class="toc-title">${escapeHtml(t('index.title'))}</p>${rows || `<p class="toc-empty">${escapeHtml(t('index.empty'))}</p>`}</div>`;
@@ -1700,14 +1787,13 @@ async function setCitationStyle(style) {
 function tocHtml(v, levels = 3, label = '') {
   if (label === INDEX) return indexHtml(v);
   if (label === AUTHORITIES) return word.api.authoritiesHtml(v);
-  const headings = label ? captionsOf(v, label) : [...v.body.querySelectorAll(Array.from({ length: levels }, (_, i) => `h${i + 1}`).join(', '))].filter((h) => !h.closest('.toc, [data-sub-hidden]') && h.textContent.trim());
+  const headings = label ? captionsOf(v, label) : [...v.body.querySelectorAll(OUTLINE)].filter((h) => outlineLevel(h) <= levels && !h.closest('.toc, [data-sub-hidden]') && h.textContent.trim());
   let n = 0;
   for (const h of headings) {
     if (!h.id) { while (v.body.querySelector(`#h-${n}`)) n += 1; h.id = `h-${n}`; }
   }
-  const start = activeDoc()?.model.page?.startNumber || 1;
-  const pageOf = (el) => v.pageOf(el) + start;
-  const rows = headings.map((h) => `<p class="l${label ? 1 : h.tagName[1]}"><a href="#${escapeHtml(h.id)}">${escapeHtml(h.textContent.trim())}</a><span class="toc-page">${v.view === 'print' ? pageOf(h) : ''}</span></p>`).join('');
+  const pageOf = (el) => v.pageLabel(v.pageOf(el));
+  const rows = headings.map((h) => `<p class="l${label ? 1 : outlineLevel(h)}"><a href="#${escapeHtml(h.id)}">${escapeHtml(`${h.dataset.hnum ? `${h.dataset.hnum} ` : ''}${h.textContent.trim()}`)}</a><span class="toc-page">${v.view === 'print' ? pageOf(h) : ''}</span></p>`).join('');
   const labelAttr = label ? ` data-label="${escapeHtml(label)}"` : '';
   return `<div class="toc" data-toc="1" data-levels="${levels}"${labelAttr} data-leader="${escapeHtml(state.settings.tocLeader)}" contenteditable="false"><p class="toc-title">${escapeHtml(label ? t('figures.titleOf', { label }) : t('toc.title'))}</p>${rows || `<p class="toc-empty">${escapeHtml(label ? t('figures.empty', { label }) : t('toc.empty'))}</p>`}</div>`;
 }
@@ -2035,14 +2121,21 @@ async function pagedContent(html, model, title) {
   return made ? { kind: 'document', html: made.html, title, page: made.page } : null;
 }
 
+const printContent = async (doc, model) => printedPages(model ?? objects.api.forPaper(await modelOf(doc)), { core: native.core, settings: state.settings, name: doc.name, refresh: (v) => updateTocs(v), css: objects.api.paperCss() });
+
 async function printDocument() {
   const doc = activeDoc();
   if (!doc) return;
-  const model = await modelOf(doc);
-  // The whole page with the document's own styles (headings, fonts, page colour), not the bare body.
+  const model = objects.api.forPaper(await modelOf(doc));
+  // As the editor shows its pages: sections, headers, footers, page numbers, borders, the lot.
+  if (!model.page?.vertical && !model.page?.manuscript) {
+    await openPrint(await printContent(doc, model));
+    return;
+  }
+  // Vertical writing and manuscript paper. The whole page with the document's own styles (headings, fonts, page colour), not the bare body.
   const full = new TextDecoder().decode(native.fromBase64(await native.core('export', { doc: model, format: 'html' })));
   // On paper the text fills the printable area: no reading column, no page margins of its own.
-  const html = withEditorTocs(withTabWidths(full, doc.view), doc.view).replace(/<\/head>/i, '<style data-print-doc>body { max-width: none !important; margin: 0 !important; padding: 0 !important; } hr.page-break { break-after: page; border: 0; margin: 0; }</style></head>');
+  const html = withEditorTocs(withTabWidths(full, doc.view), doc.view).replace(/<\/head>/i, () => `<style data-print-doc>body { max-width: none !important; margin: 0 !important; padding: 0 !important; } hr.page-break { break-after: page; border: 0; margin: 0; }\n${objects.api.paperCss()}</style></head>`);
   const pg = model.page ?? {};
   const paged = await pagedContent(html, model, doc.name);
   if (paged) { await openPrint(paged); return; }
@@ -2060,7 +2153,9 @@ async function printDocument() {
 function sectionPage(doc = activeDoc()) {
   const hr = doc?.view.sectionBreak(doc.view.caretSection());
   if (!hr) return doc?.model.page;
-  try { return { ...doc.model.page, ...JSON.parse(hr.dataset.section || '{}') }; } catch { return { ...doc.model.page }; }
+  // (What a setup does not name it does not have: the document's own columns, borders … are not the section's.)
+  const { x, manuscript, vertical, continuous, columnLine, ...base } = doc.model.page;
+  try { return { ...base, ...JSON.parse(hr.dataset.section || '{}') }; } catch { return base; }
 }
 
 /** Format → Styles → Modify style…: changes the look of the caret paragraph's style everywhere. */
@@ -2074,7 +2169,7 @@ async function modifyStyleDialog() {
   const tri = (v) => (v == null ? '' : v ? 'on' : 'off');
   const TRI = [['', t('styleEdit.asIs')], ['on', t('styleEdit.on')], ['off', t('styleEdit.off')]];
   const values = await formDialog({
-    title: t('styleEdit.title', { name: t(`style.${id}`) }), icon: 'styles', width: 520, note: t('styleEdit.note'),
+    title: t('styleEdit.title', { name: styleName(doc.model, id) }), icon: 'styles', width: 520, note: t('styleEdit.note'),
     fields: [
       { id: 'font', label: t('insp.font'), icon: 'font', type: 'select', value: spec.font, options: [['', t('styleEdit.asIs')], ...fontList().map((f) => [f, f])] },
       { id: 'size', label: t('insp.fontSize'), icon: 'fontUp', type: 'number', value: spec.size || '', min: 0, max: 400, step: 0.5, unit: 'pt', placeholder: t('styleEdit.asIs') },
@@ -2085,7 +2180,8 @@ async function modifyStyleDialog() {
       { id: 'align', label: t('insp.align'), icon: 'textAlignLeft', type: 'select', value: spec.align, options: [['', t('styleEdit.asIs')], ['left', t('cmd.alignLeft')], ['center', t('cmd.alignCenter')], ['right', t('cmd.alignRight')], ['justify', t('cmd.alignJustify')]] },
       { id: 'spaceBefore', label: t('insp.spaceBefore'), icon: 'paraSpacing', type: 'text', value: spec.spaceBefore ?? '', placeholder: t('styleEdit.asIsPt') },
       { id: 'spaceAfter', label: t('insp.spaceAfter'), icon: 'paraSpacing', type: 'text', value: spec.spaceAfter ?? '', placeholder: t('styleEdit.asIsPt') },
-      { id: 'lineHeight', label: t('insp.lineSpacing'), icon: 'lineSpacing', type: 'select', value: spec.lineHeight == null ? '' : String(spec.lineHeight), options: [['', t('styleEdit.asIs')], ...fmt.LINE_SPACINGS.map((n) => [String(n), String(n)])] },
+      { id: 'lineHeight', label: t('insp.lineSpacing'), icon: 'lineSpacing', type: 'text', value: spec.lineHeight ?? '', placeholder: t('styleEdit.asIs') },
+      { id: 'lineRule', label: t('fx.lineRule'), icon: 'lineSpacing', type: 'select', value: spec.lineRule ?? '', options: [['', t('fx.rule.multiple')], ['em', t('fx.rule.em')]] },
       { id: 'reset', label: t('styleEdit.reset'), icon: 'refresh', type: 'checkbox', value: false },
     ],
   });
@@ -2093,10 +2189,14 @@ async function modifyStyleDialog() {
   const num = (v) => (String(v ?? '').trim() === '' || !Number.isFinite(Number(v)) ? null : Number(v));
   const triOf = (v) => (v === 'on' ? true : v === 'off' ? false : null);
   const color = String(values.color ?? '').trim();
-  const next = values.reset ? null : {
+  // (An own style keeps its name, what it builds on, its indents, background and border.)
+  const { name, base, kind, next: after, indentLeft, indentFirst, shading, border } = spec;
+  const kept = name ? { name, base, kind, next: after, ...(values.reset ? {} : { indentLeft, indentFirst, shading, border }) } : {};
+  const next = values.reset ? (name ? { ...specOf({}, id), ...kept } : null) : {
+    ...kept,
     font: values.font, size: Number(values.size) > 0 ? Number(values.size) : 0, color: /^#[0-9a-f]{6}$/i.test(color) ? color.toLowerCase() : '',
     bold: triOf(values.bold), italic: triOf(values.italic), underline: triOf(values.underline), align: values.align,
-    spaceBefore: num(values.spaceBefore), spaceAfter: num(values.spaceAfter), lineHeight: num(values.lineHeight),
+    spaceBefore: num(values.spaceBefore), spaceAfter: num(values.spaceAfter), lineHeight: num(values.lineHeight), lineRule: values.lineRule === 'em' ? 'em' : '',
   };
   changeModel('style', (m) => setSpec(m, id, next));
   renderFormatState();
@@ -2131,10 +2231,12 @@ function updateStyleToMatch() {
     align: now.align !== base.align ? now.align : '',
     spaceBefore: near(now.spaceBefore, base.spaceBefore, 0.1) ? null : now.spaceBefore,
     spaceAfter: near(now.spaceAfter, base.spaceAfter, 0.1) ? null : now.spaceAfter,
-    lineHeight: near(now.lineHeight, base.lineHeight, 0.02) ? null : now.lineHeight,
+    lineHeight: near(now.lineHeight, base.lineHeight, 0.02) && now.lineRule === base.lineRule ? null : now.lineHeight,
+    lineRule: now.lineRule,
   };
-  changeModel('style', (m) => setSpec(m, id, next));
-  notify('info', t('styleEdit.updated', { name: t(`style.${id}`) }));
+  const was = specOf(doc.model, id);
+  changeModel('style', (m) => setSpec(m, id, was.name ? { ...was, ...next } : next));
+  notify('info', t('styleEdit.updated', { name: styleName(doc.model, id) }));
 }
 
 /** Review → Read aloud: the selection, or the document from the caret's paragraph on; again stops. */
@@ -2186,18 +2288,23 @@ async function tabsDialog() {
  * on the same page below it), with a page setup of its own (at first the same as this one's; change
  * it with the caret after the break).
  */
-function insertSectionBreak(continuous = false) {
+function insertSectionBreak(continuous = false, startsOn = '') {
   const doc = activeDoc();
   if (!doc) return;
   const section = doc.view.caretSection();
-  const page = JSON.stringify(sectionPage(doc));
+  const setup = structuredClone(sectionPage(doc));
+  // The headers and footers the section has of its own stay with its first half; the second goes on with them.
+  const own = section ? doc.view.ownParts(section) : {};
+  if (Object.keys(own).length) setup.x = { ...(setup.x ?? {}), ownHtml: { ...own } };
+  const page = JSON.stringify(setup);
+  const goesOn = (s) => { const { ownHtml, restart, startsOn: was, ...x } = s.x ?? {}; return { ...s, x: { ...x, ...(startsOn ? { startsOn } : {}) }, continuous }; };
   // The setup the section after the break goes on with: the next break's, or the document's own.
   const after = doc.view.sectionBreak(section);
   edit('sectionBreak', (r) => {
     fmt.insertBlockHtml(r, `<hr class="${continuous ? '' : 'page-break '}section-break" data-section="${escapeHtml(page)}">`);
     if (after) {
-      try { after.dataset.section = JSON.stringify({ ...JSON.parse(after.dataset.section || '{}'), continuous }); } catch { /* left as it was */ }
-    } else doc.model.page.continuous = continuous;
+      try { after.dataset.section = JSON.stringify(goesOn(JSON.parse(after.dataset.section || '{}'))); } catch { /* left as it was */ }
+    } else { Object.assign(doc.model.page, goesOn(doc.model.page)); doc.view.parts.own = {}; }
   });
 }
 
@@ -2285,7 +2392,7 @@ const commands = {
   copy: C('cmd.copy', 'copy', () => (copyObject(false) || (editorRoot(), document.execCommand('copy'))), { key: 'Ctrl+C', enabled: has }),
   paste: C('cmd.paste', 'paste', () => pasteFromClipboard(false), { key: 'Ctrl+V', enabled: has }),
   pasteText: C('cmd.pasteText', 'pasteText', () => pasteFromClipboard(true), { key: 'Ctrl+Shift+V', enabled: has }),
-  selectAll: C('cmd.selectAll', 'selectAll', () => { const r = editorRoot(); const range = document.createRange(); range.selectNodeContents(r); getSelection().removeAllRanges(); getSelection().addRange(range); }, { key: 'Ctrl+A', enabled: has }),
+  selectAll: C('cmd.selectAll', 'selectAll', () => { const at = getSelection()?.anchorNode; const r = (at?.nodeType === 1 ? at : at?.parentElement)?.closest('.doc-body .bt, .doc-notes .bt, .sheet-part .bt') ?? editorRoot(); const range = document.createRange(); range.selectNodeContents(r); getSelection().removeAllRanges(); getSelection().addRange(range); }, { key: 'Ctrl+A', enabled: has }),
   find: C('cmd.find', 'search', () => openFind(false), { key: 'Ctrl+F', enabled: has }),
   replace: C('cmd.replace', 'replace', () => openFind(true), { key: 'Ctrl+H', enabled: has }),
   findNext: C('cmd.findNext', 'chevronDown', () => findStep(1), { key: 'F3', enabled: has }),
@@ -2454,7 +2561,7 @@ const commands = {
 const word = wordTools({
   C, state, root, notify, showError, busy, activeDoc, activate, openFile, renderPanel: () => renderLeftPanel(), view, onDoc, edit, commit, changeModel, modelOf, flushTyping, editorRoot, rememberRange, isDirty,
   lastRange: () => lastRange, selectedObject: () => state.object, newDocument, saveDocument, insertPictureUrl, insertField, pasteHtml, renderAll, renderStatus,
-  renderToolbarState: () => renderToolbarState(), updateSettings, runFind, setZoom, fitWidth, fitPage, authorName, updateTocs: () => updateTocs(view()), plus: () => plus.api, pagedContent,
+  renderToolbarState: () => renderToolbarState(), updateSettings, runFind, setZoom, fitWidth, fitPage, authorName, updateTocs: () => updateTocs(view()), plus: () => plus.api, pagedContent, objects: () => objects.api,
 });
 Object.assign(commands, word.commands);
 
@@ -2470,8 +2577,17 @@ Object.assign(commands, plus.commands);
 const objects = wordObjects({
   C, state, notify, showError, busy, activeDoc, view, onDoc, edit, commit, changeModel, flushTyping, rememberRange, lastRange: () => lastRange, selectedObject: () => state.object,
   renderRightPanel: () => renderRightPanel(), renderToolbarState: () => renderToolbarState(), updateSettings, authorName, modelOf,
+  word: () => word.api, showComment: (id) => showComment(id), run: (id) => run(id), commandsOf: () => commands,
 });
 Object.assign(commands, objects.commands);
+
+// The windows for letters, paragraphs, numbering, styles, sections, pages, notes (wordformat.js).
+const formats = wordFormat({
+  C, notify, activeDoc, view, onDoc, edit, commit, changeModel, rememberRange, lastRange: () => lastRange, fonts: () => fontList(), sectionPage: () => sectionPage(), insertSectionBreak,
+  renderRightPanel: () => renderRightPanel(), settings: () => state.settings, updateSettings, openPrint,
+  printContent: (doc) => printContent(doc), saveBytesAs: (name, data, filters) => appApi.saveBytesAs(name, data, filters),
+});
+Object.assign(commands, formats.commands);
 
 // Spelling: the dialog and the wavy lines of every editor (spelling.js).
 const spelling = createSpelling({
@@ -2553,7 +2669,7 @@ const commandTip = (id) => { const c = commands[id]; return `${t(c.label)}${c.ke
 
 function run(id, anchor) {
   const command = commands[id];
-  if (!command || !commandEnabled(id)) return;
+  if (!command || !commandEnabled(id) || suite.refuses(id)) return;
   closeMenu();
   extras.commandRan(id);
   Promise.resolve(command.run(anchor)).catch((error) => showError(error)).finally(() => { renderToolbarState(); renderFormatState(); });
@@ -2566,6 +2682,27 @@ function menuItems(ids) {
     return { id, label: t(c.label), icon: c.icon, key: c.key, disabled: !commandEnabled(id), checked: c.checked ? Boolean(c.checked()) : undefined, run: () => run(id) };
   });
 }
+
+let barAnchor = null; // where the menus of a command chosen in a context menu's strip open
+
+/** The text commands of a selection as a strip of icons on top of its context menu: at most two rows of `columns`. */
+function textBar(ids, at, columns = 10) {
+  const bar = menuItems(ids.filter((id) => commands[id])).slice(0, columns * 2);
+  // The keyboard was in the menu: what was selected is selected again before the command runs.
+  const range = getSelection().rangeCount ? getSelection().getRangeAt(0).cloneRange() : null;
+  const reselect = () => {
+    if (!range?.startContainer.isConnected) return;
+    const from = range.startContainer.nodeType === 1 ? range.startContainer : range.startContainer.parentElement;
+    from?.closest('[contenteditable="true"], [contenteditable=""]')?.focus({ preventScroll: true });
+    const now = getSelection();
+    now.removeAllRanges();
+    now.addRange(range);
+  };
+  for (const item of bar) item.run = () => { reselect(); barAnchor = at; try { run(item.id, ['textColor', 'highlight'].includes(item.id) ? at : undefined); } finally { barAnchor = null; } };
+  return [{ bar, columns: Math.min(columns, bar.length) }, 'sep'];
+}
+const WORD_TEXT_BAR = ['cut', 'copy', 'paste', 'pasteText', 'formatPainter', 'clearFormat', 'fontGrow', 'fontShrink', 'textColor', 'highlight',
+  'bold', 'italic', 'underline', 'strike', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'link', 'comment'];
 
 const MENU_ICONS = { file: 'file', edit: 'edit', insert: 'iconInsert', format: 'font', table: 'table', mailings: 'envelope', review: 'trackChanges', view: 'eye', help: 'question' };
 
@@ -2584,6 +2721,7 @@ function menus() {
   // File: open from and save to a cloud drive, and share, after Save.
   const at = all.file.findIndex((item) => item?.id === 'saveAll');
   all.file.splice(at + 1, 0, ...extras.fileMenuItems());
+  suite.menus(all);
   const { help, ...rest } = all;
   return { ...rest, help };
 }
@@ -2604,8 +2742,8 @@ function officeMenus(kind) {
       ...menuItems(['open']),
       { label: t('cmd.openRecent'), icon: 'recent', items: recentMenuItems() },
       ...menuItems(['sep', 'save', 'saveAs', 'saveAll']),
-      { label: t('submenu.export'), icon: 'exportFile', items: [...exportItems, 'sep', ...menuItems(['exportPdf'])] },
-      ...menuItems(['sep', 'print', 'sep']),
+      { label: t('submenu.export'), icon: 'exportFile', items: [...exportItems, 'sep', ...menuItems(['exportPdf', ...(kind.exportCommands ?? [])])] },
+      ...menuItems([...(kind.fileCommands ?? []), 'sep', 'print', 'sep']),
       { label: t('submenu.close'), icon: 'close', items: menuItems(['closeTab', 'closeAll', 'sep', 'home']) },
       ...menuItems(['exit']),
     ],
@@ -2619,7 +2757,7 @@ function wordMenus() {
     ? [...state.recent.slice(0, 15).map((item) => ({ label: native.baseName(item.path), icon: fileIcon(item.path), tip: item.path, run: () => openRecent(item.path).catch(showError) })), 'sep', { label: t('recent.clear'), icon: 'clearHistory', danger: true, run: () => { state.recent = []; storeRecent(store, []); renderAll(); } }]
     : [{ label: t('recent.empty'), icon: 'info', disabled: true }];
   const templateItems = state.templates.map((tpl) => ({ label: tpl.name, icon: 'template', tip: tpl.description, run: () => newFromTemplate(tpl.id).catch(showError) }));
-  const styleItems = fmt.PARAGRAPH_STYLES.map((style) => ({ label: t(`style.${style}`), icon: style.startsWith('h') ? 'heading' : 'styles', run: () => edit('style', (r) => fmt.applyBlockStyle(r, style)), disabled: !onDoc() }));
+  const styleItems = styleList(activeDoc()?.model).map(([style, label, glyph]) => ({ label, icon: glyph, run: () => edit('style', (r) => applyStyleTo(r, style, activeDoc().model)), disabled: !onDoc() }));
   return {
     file: [
       ...menuItems(['new']),
@@ -2631,16 +2769,18 @@ function wordMenus() {
       { label: t('submenu.export'), icon: 'exportFile', items: menuItems(['exportDocx', 'exportDoc', 'exportOdt', 'exportHwpx', 'exportHwp', 'exportRtf', 'exportDotx', 'sep', 'exportHtml', 'exportMd', 'exportTxt', 'exportEpub', 'sep', 'exportPdf']) },
       { label: t('submenu.protect'), icon: 'restrictEdit', items: menuItems(word.menus.protect) },
       { label: t('submenu.versions'), icon: 'versionHistory', items: menuItems(word.menus.history) },
-      ...menuItems(['sep', 'print', 'docProps', 'sep']),
+      ...menuItems(['sep', 'print', ...formats.menus.file, 'docProps', 'docInfo', 'sep']),
       { label: t('submenu.close'), icon: 'close', items: menuItems(['closeTab', 'closeAll', 'sep', 'home']) },
       ...menuItems(['exit']),
     ],
     edit: [
-      ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'pasteText', 'sep', 'selectAll', 'sep', 'find', 'replace', 'findAdvanced', 'findNext', 'findPrev', 'goToPage', 'goTo', 'sep', ...plus.menus.language, 'sep', 'formatPainter', 'clearFormat', 'sep', 'settings']),
+      ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'pasteText', 'sep', 'selectAll', 'sep', 'find', 'replace', 'findAdvanced', 'findNext', 'findPrev', 'goToPage', 'goTo', 'sep', ...plus.menus.language, 'sep', 'selectSimilar', 'formatPainter', 'clearFormat', 'sep', 'settings']),
     ],
     insert: [
       { label: t('submenu.cover'), icon: 'coverPage', items: menuItems(plus.menus.cover) },
-      ...menuItems(['pageBreak', 'sectionBreak', 'sectionBreakContinuous', 'columnBreak', 'hrule', 'sep']),
+      { label: t('submenu.breaks'), icon: 'pageBreak', items: menuItems(['pageBreak', 'columnBreak', 'sep', 'sectionBreak', 'sectionBreakContinuous', ...formats.menus.breaks]) },
+      { label: t('submenu.thisPage'), icon: 'hideOnPage', items: menuItems(formats.menus.thisPage) },
+      ...menuItems(['hrule', 'sep']),
       { label: t('cmd.insertTable'), icon: 'table', disabled: !onDoc(), run: () => tableGridMenu(root.querySelector('[data-menu="insert"]')) },
       ...menuItems(['picture']),
       { label: t('cmd.shapes'), icon: 'shapes', items: shapeMenu(!onDoc()) },
@@ -2652,21 +2792,22 @@ function wordMenus() {
       { label: t('submenu.formFields'), icon: 'controlText', items: menuItems(plus.menus.fields) },
       { label: t('submenu.master'), icon: 'masterDoc', items: menuItems(word.menus.master) },
       'sep',
-      ...menuItems(['link', 'bookmark', 'crossRef', 'sep', 'footnote', 'endnote', 'comment', 'sep', 'caption', 'toc', 'figureList', 'markIndex', 'insertIndex', 'updateToc', 'sep']),
+      ...menuItems(['link', 'bookmark', 'crossRef', 'sep', 'footnote', 'endnote', 'noteShape', 'comment', 'sep', 'caption', 'toc', 'figureList', 'markIndex', 'insertIndex', 'updateToc', 'sep']),
       { label: t('submenu.authorities'), icon: 'authorities', items: menuItems(word.menus.authorities) },
       { label: t('submenu.references'), icon: 'sources', items: [...menuItems(['manageSources', 'citation', 'bibliography', 'sep']), ...CITATION_STYLES.map((id) => ({ label: t(`cite.style.${id}`), icon: 'citation', checked: (activeDoc()?.model.citationStyle || 'apa') === id, disabled: !onDoc(), run: () => setCitationStyle(id) }))] },
-      { label: t('submenu.headerFooter'), icon: 'header', items: menuItems(['editHeader', 'editFooter', 'closeHeader', 'sep', 'pageNumber', 'pageNumberTotal']) },
+      { label: t('submenu.headerFooter'), icon: 'header', items: menuItems(['editHeader', 'editFooter', 'closeHeader', 'sep', 'pageNumber', 'pageNumberTotal', 'sep', ...formats.menus.header]) },
       { label: t('submenu.fields'), icon: 'field', items: menuItems(['fieldPage', 'fieldPages', 'fieldDate', 'fieldTime', 'fieldTitle', 'fieldAuthor', 'fieldFile']) },
     ],
     format: [
-      { label: t('submenu.styles'), icon: 'styles', items: [...styleItems, 'sep', ...menuItems(['modifyStyle', 'updateStyle'])] },
+      { label: t('submenu.styles'), icon: 'styles', items: [...styleItems, 'sep', ...menuItems([...formats.menus.styles, 'modifyStyle', 'updateStyle'])] },
       ...menuItems(word.menus.format),
       'sep',
-      { label: t('submenu.font'), icon: 'font', items: menuItems(['bold', 'italic', 'underline', 'strike', 'sep', 'superscript', 'subscript', 'smallCaps', 'allCaps', 'sep', 'fontGrow', 'fontShrink', 'sep', 'textColor', 'highlight', 'textEffects']) },
+      { label: t('submenu.font'), icon: 'font', items: menuItems([...formats.menus.font, 'sep', 'bold', 'italic', 'underline', 'strike', 'sep', 'superscript', 'subscript', 'smallCaps', 'allCaps', 'sep', 'fontGrow', 'fontShrink', 'sep', 'textColor', 'highlight', 'textEffects']) },
       { label: t('submenu.case'), icon: 'caseChange', items: menuItems(['caseUpper', 'caseLower', 'caseTitle', 'caseSentence']) },
-      { label: t('submenu.paragraph'), icon: 'paragraphMark', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'indent', 'outdent', 'lineSpacing', 'lineSpacingUp', 'lineSpacingDown', 'tabs', 'sep', 'dropCap', 'keepNext', 'hyphenate']) },
-      { label: t('submenu.lists'), icon: 'listBullet', items: menuItems(['bullets', 'numbering', 'checklist']) },
+      { label: t('submenu.paragraph'), icon: 'paragraphMark', items: menuItems(['paraShape', 'sep', 'alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'alignDistribute', 'sep', 'indent', 'outdent', 'lineSpacing', 'lineSpacingUp', 'lineSpacingDown', 'tabs', 'sep', 'dropCap', 'keepNext', 'hyphenate']) },
+      { label: t('submenu.lists'), icon: 'listBullet', items: menuItems(['bullets', 'numbering', 'checklist', 'sep', ...formats.menus.lists]) },
       'sep',
+      { label: t('submenu.pageLook'), icon: 'sectionSettings', items: menuItems(formats.menus.page) },
       { label: t('submenu.page'), icon: 'pageSetup', items: [
         { label: t('layout.portrait'), icon: 'paperSize', disabled: !onDoc(), run: () => setOrientation(false) },
         { label: t('layout.landscape'), icon: 'orientation', disabled: !onDoc(), run: () => setOrientation(true) },
@@ -2678,21 +2819,31 @@ function wordMenus() {
         ...menuItems(plus.menus.page),
       ] },
       { label: `${t('panel.layout')}…`, icon: 'pageSetup', disabled: !onDoc(), run: () => openPanel('right', 'layout') },
+      'sep',
+      { label: t('submenu.picture'), icon: 'picture', items: menuItems(objects.menus.picture.picture) },
+      { label: t('submenu.turn'), icon: 'rotateRight', items: menuItems(objects.menus.picture.turn) },
+      { label: t('submenu.arrange'), icon: 'layers', items: menuItems(objects.menus.picture.arrange) },
       ...menuItems(['sep', 'formatPainter', 'clearFormat']),
     ],
     table: menuItems(['insertTable', 'textToTable', ...plus.menus.table, 'sep', 'rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeCells', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc', 'tableSort', 'sep', ...objects.menus.table.look, 'sep']).concat([
       { label: t('submenu.tableCalc'), icon: 'tableFormula', items: menuItems(objects.menus.table.calc) },
       { label: t('submenu.tableSize'), icon: 'tableFitPage', items: menuItems(objects.menus.table.size) },
       { label: t('submenu.tableChange'), icon: 'cellsSplit', items: menuItems(objects.menus.table.change) },
+      { label: t('submenu.tableChoose'), icon: 'cellBlock', items: menuItems(objects.menus.table.choose) },
     ]),
     mailings: menuItems(word.menus.mailings),
-    review: menuItems(['trackChanges', 'sep', 'acceptChange', 'rejectChange', 'acceptAll', 'rejectAll', 'nextChange', 'prevChange', 'sep', 'comment', 'deleteComments', 'sep', ...word.menus.review, 'sep', 'spelling', 'spellcheck', 'wordCount', 'readAloud']),
+    review: menuItems(['trackChanges', 'sep', 'acceptChange', 'rejectChange', 'acceptAll', 'rejectAll', 'nextChange', 'prevChange', 'sep', 'comment', 'deleteComments',
+      { label: t('submenu.comments'), icon: 'comment', items: menuItems(objects.menus.review.comments) },
+      { label: t('submenu.signs'), icon: 'proofSign', items: menuItems(objects.menus.review.signs) },
+      { label: t('submenu.markup'), icon: 'markupAll', items: menuItems(objects.menus.review.markup) },
+      { label: t('submenu.reviewChanges'), icon: 'acceptShown', items: menuItems(objects.menus.review.changes) },
+      ...menuItems(objects.menus.review.more), 'sep', ...word.menus.review, 'sep', 'spelling', 'spellcheck', 'wordCount', 'readAloud']),
     view: [
       ...menuItems(['viewPrint', 'viewWeb', ...word.menus.view.slice(0, 3), 'focusMode', 'sep']),
       { label: t('submenu.outline'), icon: 'outlineView', items: menuItems(word.menus.outline) },
       { label: t('submenu.window'), icon: 'splitWindow', items: menuItems(['splitView', 'sideBySide']) },
       { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'zoomDialog', 'sep', 'fitWidth', 'fitPage']) },
-      ...menuItems(['sep', 'showRuler', 'showMarks', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
+      ...menuItems(['sep', 'showRuler', 'showMarks', 'pageGrid', 'manyPages', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
       { label: `${t('cmd.themeMenu')}…`, icon: 'palette', run: () => themeMenu() },
       ...menuItems(['language', 'sep', 'home']),
     ],
@@ -2747,6 +2898,7 @@ function renderShell() {
   const host = root.querySelector('#doc-host');
   for (const el of hosts) host.append(el);
   root.classList.toggle('show-marks', state.settings.showMarks);
+  root.classList.toggle('page-grid', state.settings.pageGrid);
   renderToolbar();
   renderFormatbar();
   if (state.showStart) startPageShown = false;
@@ -2777,6 +2929,7 @@ function renderChrome() {
   renderRuler();
   updateTitle();
   extras.render();
+  suite.render();
 }
 
 let startPageShown = false;
@@ -2848,6 +3001,7 @@ const TOOLBAR = [
 const TOOLBAR_RIGHT = ['themeSplit', 'language', 'settings', 'about'];
 
 function toolbarAnchor(id) {
+  if (barAnchor) return barAnchor;
   return root.querySelector(`#toolbar [data-command="${id}"], #formatbar [data-command="${id}"]`) ?? root.querySelector('#toolbar');
 }
 
@@ -2874,7 +3028,7 @@ function renderToolbar() {
   toolbar.innerHTML = `<div class="toolbar-inner">
     <div class="toolbar-left">${(activeKind()?.toolbar ?? TOOLBAR).map((group) => `<div class="tool-group">${group.map(button).join('')}</div>`).join('<span class="tool-sep" aria-hidden="true"></span>')}</div>
     <span class="grow"></span>
-    ${extras.quickAccessHtml()}
+    ${suite.quickAccessHtml()}${extras.quickAccessHtml()}
     <div class="toolbar-right tool-group">${TOOLBAR_RIGHT.map(button).join('')}</div>
   </div>`;
   updateMinimumWidth();
@@ -2892,7 +3046,7 @@ function renderFormatbar() {
     return;
   }
   const fonts = fontList();
-  const styleOptions = fmt.PARAGRAPH_STYLES.map((s) => `<option value="${s}" data-icon="${s.startsWith('h') ? 'heading' : s === 'p' ? 'paragraphMark' : 'styles'}">${escapeHtml(t(`style.${s}`))}</option>`).join('');
+  const styleOptions = styleOptionsHtml();
   const fontOptions = fonts.map((f) => `<option value="${escapeHtml(f)}" data-font="${escapeHtml(f)}">${escapeHtml(f)}</option>`).join('');
   const split = (id, glyph, tipKey) => `<span class="split-button color-split">${toolButton(id)}<button class="tool-button split-arrow" data-command="${id}" data-menu-only="1" title="${escapeHtml(t(tipKey))}" aria-label="${escapeHtml(t(tipKey))}" aria-haspopup="true">${icon('chevronDown')}</button></span>`;
   const group = (ids) => `<div class="tool-group">${ids.map((id) => toolButton(id)).join('')}</div>`;
@@ -2926,6 +3080,9 @@ function renderFormatbar() {
     </div>
   </div>`;
 }
+
+/** The styles in the format bar's list; the document's own ones come and go with it. */
+const styleOptionsHtml = () => styleList(activeDoc()?.model).map(([s, label, glyph]) => `<option value="${escapeHtml(s)}" data-icon="${glyph}">${escapeHtml(label)}</option>`).join('');
 
 function fontList() {
   const base = ['Malgun Gothic', '맑은 고딕', 'Segoe UI', 'Arial', 'Calibri', 'Cambria', 'Georgia', 'Times New Roman', 'Verdana', 'Tahoma', 'Consolas', 'Courier New', 'Batang', 'Gulim', 'Dotum', 'Gungsuh', 'Nanum Gothic', 'Nanum Myeongjo', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Helvetica'];
@@ -2961,7 +3118,9 @@ function renderFormatState() {
   const styleSel = bar.querySelector('#fb-style');
   const fontSel = bar.querySelector('#fb-font');
   const size = bar.querySelector('#fb-size');
-  setSelect(styleSel, fmt.blockStyle(block));
+  const own = JSON.stringify((activeDoc()?.model.styles ?? []).filter((s) => s.name).map((s) => [s.id, s.name]));
+  if ((styleSel.dataset.own ?? '[]') !== own) { styleSel.innerHTML = styleOptionsHtml(); styleSel.dataset.own = own; }
+  setSelect(styleSel, fmt.caretElement()?.closest?.('[data-cs]')?.dataset.cs ?? fmt.blockStyle(block));
   const fontName = [...fontSel.options].find((o) => o.value.toLowerCase() === marks.font.toLowerCase())?.value ?? null;
   if (fontName) setSelect(fontSel, fontName);
   else {
@@ -2987,7 +3146,8 @@ function renderZoom() {
   if (status) status.textContent = `${percent}%`;
 }
 
-/** The window can never be so narrow that toolbar buttons or menus are hidden. */
+/** The window can never be so narrow that toolbar buttons or menus are hidden: in one row where the
+ *  screen is wide enough for it; on a smaller one, and in the browser, the bars go on in a further row (suite.css). */
 function updateMinimumWidth() {
   requestAnimationFrame(() => {
     const widthOf = (selector) => [...root.querySelectorAll(selector)].reduce((sum, el) => sum + el.scrollWidth, 0);
@@ -2997,9 +3157,11 @@ function updateMinimumWidth() {
     const menusWidth = [...root.querySelectorAll('.app-brand, #menubar > .menubar-item, .menubar-sep, .window-controls, .titlebar-panels')].reduce((sum, el) => sum + el.offsetWidth + 2, 40);
     const style = getComputedStyle(toolbar);
     const pad = parseFloat(style.paddingLeft) + parseFloat(style.paddingRight) + 30;
-    const width = Math.ceil(Math.max(menusWidth, widthOf('#toolbar .toolbar-left') + widthOf('#toolbar .toolbar-right') + pad, widthOf('#formatbar .toolbar-left') + pad));
+    const rowOf = (selector) => { const box = root.querySelector(selector); return box ? [...box.children].reduce((sum, el) => sum + el.offsetWidth + 3, 0) : 0; };
+    const needed = Math.ceil(Math.max(menusWidth, rowOf('#toolbar .toolbar-left') + widthOf('#toolbar .toolbar-right') + widthOf('#toolbar .qat-group') + pad, rowOf('#formatbar .toolbar-left') + pad));
+    const width = Math.min(needed, Math.max(640, Math.floor((globalThis.screen?.availWidth || needed) * 0.94)));
     if (Math.abs(width - state.minWidth) < 1) return;
-    document.documentElement.style.setProperty('--min-width', `${width}px`);
+    if (desktop) document.documentElement.style.setProperty('--min-width', `${width}px`);
     state.minWidth = width;
     native.setMinimumSize(width, 600).then((applied) => { if (applied === false && state.minWidth === width) state.minWidth = 0; });
   });
@@ -3048,6 +3210,7 @@ const appApi = {
   state,
   extrasRun: (id) => run(id),
   extraStartCards: (card) => extras.startCards(card),
+  suite,
   commands,
   settings: () => state.settings,
   updateSettings,
@@ -3362,6 +3525,7 @@ function renderStartPage() {
   host.querySelector('.start-scroll').scrollTop = scrollTop;
   drawSlideThumbs(host);
   drawSheetThumbs(host);
+  suite.start.drawn();
   const bg = host.querySelector('.start-bg');
   startBackground?.destroy();
   if (state.settings.startShowBackground !== false) {
@@ -3457,6 +3621,7 @@ async function showStartPage() {
 
 async function onStartAction(target) {
   const value = target.dataset.value;
+  if (await suite.startAction(target.dataset.start, value)) return undefined;
   switch (target.dataset.start) {
     case 'open': return openWithDialog();
     case 'new': return newDocument();
@@ -3503,28 +3668,10 @@ async function onStartAction(target) {
 let shortcutList = null;
 const shortcuts = () => (shortcutList ??= Object.entries(commands).filter(([, c]) => c.key && c.key !== 'Alt+F4').map(([id, c]) => [id, c.key]));
 
-function keyOf(event) {
-  const parts = [];
-  if (event.ctrlKey || event.metaKey) parts.push('Ctrl');
-  if (event.shiftKey) parts.push('Shift');
-  if (event.altKey) parts.push('Alt');
-  let key = event.key.length === 1 ? event.key.toUpperCase() : event.key;
-  if (event.code?.startsWith('Digit') && (event.ctrlKey || event.altKey)) key = event.code.slice(5);
-  if (event.code === 'Equal') key = '=';
-  if (event.code === 'Minus') key = '-';
-  if (event.code === 'BracketLeft') key = '[';
-  if (event.code === 'BracketRight') key = ']';
-  if (event.code === 'Comma') key = ',';
-  if (event.code === 'Space') key = 'Space';
-  if (key === '+' || key === 'Add') key = '=';
-  if (key === 'Subtract') key = '-';
-  parts.push(key);
-  return parts.join('+');
-}
-
 function handleShortcut(event) {
   if (event.isComposing || dialogOpen()) return false;
   const key = keyOf(event);
+  if (extras.keyFirst(key)) { event.preventDefault(); return true; }
   if (key === 'Ctrl+Tab' || key === 'Ctrl+Shift+Tab') {
     if (state.docs.length > 1) {
       const index = state.docs.indexOf(activeDoc());
@@ -3547,8 +3694,15 @@ function handleShortcut(event) {
   if (event.key === 'Escape' && reader) { stopReading(); return true; }
   if (event.key === 'Escape' && state.painter) { state.painter = null; root.classList.remove('painting'); return true; }
   if (event.key === 'Escape' && state.focusMode) { toggleFocusMode(); return true; }
+  // Escape: out of the text in a shape to the shape itself, then to the text around it.
+  if (event.key === 'Escape' && inEditor && state.object?.isConnected && view().el.contains(state.object)) {
+    event.preventDefault();
+    const object = state.object;
+    if (typingIn(object)) { flushTyping(); leaveText(object); view().selectObject(object); } else view().selectObject(null);
+    return true;
+  }
   // The arrow keys move a picture or shape behind or in front of the text (Shift: 10 pt at a time).
-  if (event.key.startsWith('Arrow') && !event.ctrlKey && !event.altKey && !event.metaKey && inEditor && state.object && view().el.contains(state.object)) {
+  if (event.key.startsWith('Arrow') && !event.ctrlKey && !event.altKey && !event.metaKey && inEditor && state.object && view().el.contains(state.object) && !typingIn(state.object)) {
     const step = event.shiftKey ? 10 : 1;
     const [dx, dy] = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[event.key];
     if (view().nudgeObject(dx, dy)) {
@@ -3558,9 +3712,9 @@ function handleShortcut(event) {
       return true;
     }
   }
-  if ((event.key === 'Delete' || event.key === 'Backspace') && inEditor && state.object && view().el.contains(state.object)) {
+  if ((event.key === 'Delete' || event.key === 'Backspace') && inEditor && state.object && view().el.contains(state.object) && !typingIn(state.object)) {
     const object = state.object;
-    edit('delete', () => { object.remove(); view().selectObject(null); });
+    edit('delete', () => { const group = groupHolding(object); object.remove(); fitGroup(group); view().selectObject(null); });
     event.preventDefault();
     return true;
   }
@@ -3600,7 +3754,7 @@ function wireEvents() {
     const tabClose = target.closest('[data-tab-close]');
     if (tabClose) { event.stopPropagation(); closeDocument(state.docs.find((doc) => doc.id === Number(tabClose.dataset.tabClose))).catch(showError); return; }
     const tab = target.closest('[data-tab]');
-    if (tab) { activate(state.docs.find((doc) => doc.id === Number(tab.dataset.tab))); return; }
+    if (tab) { if (!suite.tabs.wasDragged()) activate(state.docs.find((doc) => doc.id === Number(tab.dataset.tab))); return; }
     const menu = target.closest('[data-menu]');
     if (menu && root.querySelector('#menubar').contains(menu)) { if (menuKey() === menu.dataset.menu) closeMenu(); else openMenubarMenu(menu.dataset.menu); return; }
     if (activeKind() && ['#left-panel', '#right-panel', '#bottom-panel'].some((sel) => root.querySelector(sel)?.contains(target)) && officePanelClick(event)) return;
@@ -3636,7 +3790,7 @@ function wireEvents() {
     const kind = activeKind();
     if (kind && root.querySelector('#formatbar')?.contains(el)) { kind.formatbarChange(el); return; }
     if (kind && el.dataset.f && ['#left-panel', '#right-panel', '#bottom-panel'].some((sel) => root.querySelector(sel)?.contains(el))) { Promise.resolve(kind.onField(el.dataset.f, el.type === 'checkbox' ? String(el.checked) : el.value, el)).catch(showError); return; }
-    if (el.id === 'fb-style') { edit('style', (r) => fmt.applyBlockStyle(r, el.value)); return; }
+    if (el.id === 'fb-style') { edit('style', (r) => applyStyleTo(r, el.value, activeDoc().model)); return; }
     if (el.id === 'fb-font') { const value = el.value === t('font.default') ? '' : el.value; edit('font', () => fmt.setFont(value || view().doc.look?.font || state.settings.docFont || 'Malgun Gothic')); return; }
     if (el.id === 'fb-size') { const n = parseFloat(el.value); if (n > 0) edit('fontSize', (r) => fmt.setFontSize(r, Math.min(400, n))); return; }
     if (el.id === 'fb-line') { const n = parseFloat(el.value.replace(',', '.')); if (n > 0) edit('lineSpacing', (r) => fmt.setLineSpacing(r, n)); else renderFormatState(); return; }
@@ -3691,7 +3845,7 @@ function wireEvents() {
     event.preventDefault();
     if (tab) {
       const doc = state.docs.find((d) => d.id === Number(tab.dataset.tab));
-      showMenu([{ label: t('cmd.save'), icon: 'save', run: () => saveDocument(doc).catch(showError) }, { label: t('cmd.print'), icon: 'print', key: 'Ctrl+P', run: () => Promise.resolve(activeDoc() === doc || activate(doc)).then(() => run('print')).catch(showError) }, 'sep', { label: t('cmd.closeTab'), icon: 'closeTab', run: () => closeDocument(doc).catch(showError) }, { label: t('cmd.closeAll'), icon: 'closeAll', run: () => closeAll().catch(showError) }], { left: event.clientX, top: event.clientY });
+      showMenu([{ label: t('cmd.save'), icon: 'save', run: () => saveDocument(doc).catch(showError) }, { label: t('cmd.print'), icon: 'print', key: 'Ctrl+P', run: () => Promise.resolve(activeDoc() === doc || activate(doc)).then(() => run('print')).catch(showError) }, 'sep', { label: t('cmd.closeTab'), icon: 'closeTab', run: () => closeDocument(doc).catch(showError) }, { label: t('cmd.closeAll'), icon: 'closeAll', run: () => closeAll().catch(showError) }, ...suite.tabs.items(doc)], { left: event.clientX, top: event.clientY });
       return;
     }
     if (onDoc() && view().el.contains(event.target)) {
@@ -3703,9 +3857,15 @@ function wireEvents() {
       }
       rememberRange();
       const cell = tables.caretCell(fmt.editableRoot(event.target) ?? view().body);
-      const items = menuItems(['cut', 'copy', 'paste', 'pasteText', 'sep', 'link', 'comment', 'sep', 'bold', 'italic', 'underline', 'clearFormat', 'sep', 'formatPainter', 'sep', 'print']);
+      const at = { left: event.clientX, top: event.clientY };
+      // With text selected, its commands are a strip of icons on top, and the list below is for the rest.
+      const chosen = getSelection();
+      const texted = Boolean(chosen.rangeCount) && !chosen.isCollapsed && chosen.toString().trim() !== '' && !event.target.closest('img, .shape, .math');
+      const items = texted ? [...textBar(WORD_TEXT_BAR, at), ...menuItems(['print'])]
+        : menuItems(['cut', 'copy', 'paste', 'pasteText', 'sep', 'link', 'comment', 'sep', 'bold', 'italic', 'underline', 'clearFormat', 'sep', 'formatPainter', 'sep', 'print']);
       // Alignment: left, centre, right and justified, and in a table cell also top, middle and bottom.
-      if (cell) items.push('sep', ...menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'cellTop', 'cellMiddle', 'cellBottom']));
+      if (texted) { if (cell) items.push('sep', ...menuItems(['cellTop', 'cellMiddle', 'cellBottom'])); }
+      else if (cell) items.push('sep', ...menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify', 'sep', 'cellTop', 'cellMiddle', 'cellBottom']));
       else items.push('sep', { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['alignLeft', 'alignCenter', 'alignRight', 'alignJustify']) });
       if (cell) items.push('sep', { label: t('menu.table'), icon: 'table', items: menuItems(['rowAbove', 'rowBelow', 'colLeft', 'colRight', 'sep', 'deleteRow', 'deleteCol', 'deleteTable', 'sep', 'mergeCells', 'mergeRight', 'mergeDown', 'splitCell', 'sep', 'cellTop', 'cellMiddle', 'cellBottom', 'sep', 'sortAsc', 'sortDesc']) });
       const change = review.changeAt(fmt.editableRoot(event.target) ?? view().body);
@@ -3720,7 +3880,7 @@ function wireEvents() {
       // A picture, shape or equation: how the text goes around it, where it sits, and its caption.
       const linked = event.target.closest('.doc-body > [data-sub], .doc-body > hr.subdoc, [data-sub-tab]');
       if (linked) items.push('sep', ...menuItems(['masterOpen', 'masterToggle', 'masterRefresh', 'masterUnlink']));
-      const object = linked ? null : event.target.closest('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math');
+      const object = linked ? null : pressed(event.target.closest('.doc-body img, .doc-notes img, .doc-body .shape, .doc-body .math'), state.object);
       if (object) {
         view().selectObject(object);
         const place = placementOf(object);
@@ -3739,7 +3899,7 @@ function wireEvents() {
         const apply = (fn) => () => edit('wrap', () => { fn(); });
         const aligns = place.wrap === 'square' ? ['left', 'right'] : ['left', 'center', 'right'];
         items.push('sep', { label: t('submenu.wrap'), icon: 'imageWrap', items: [
-          ...TABLE_WRAPS.map((id) => ({ label: t(id === 'inline' ? 'wrap.tableInline' : 'wrap.square'), icon: id === 'inline' ? 'table' : 'imageWrap', checked: place.wrap === id, run: apply(() => setTablePlacement(table, { wrap: id })) })),
+          ...TABLE_WRAPS.map((id) => ({ label: t(id === 'inline' ? 'wrap.tableInline' : `wrap.${id}`), icon: id === 'inline' ? 'table' : WRAP_ICONS[id], checked: place.wrap === id, run: apply(() => setTablePlacement(table, { wrap: id })) })),
           'sep', ...aligns.map((id) => ({ label: t(`wrap.align.${id}`), icon: ALIGN_ICONS[id], checked: place.align === id, run: apply(() => setTablePlacement(table, { align: id })) })),
         ] });
         if (view().body.contains(table)) items.push({ label: t('cmd.caption'), icon: 'caption', run: () => insertCaption(table).catch(showError) });
@@ -3753,8 +3913,7 @@ function wireEvents() {
         ...menuItems([...(object || cell ? [] : ['caption']), 'toc', 'figureList', 'updateToc']),
       ] });
       items.push(...extras.contextItems('word'));
-      const at = { left: event.clientX, top: event.clientY };
-      spelling.menuAt(event).then((fixes) => showMenu([...fixes, ...items], at));
+      spelling.menuAt(event).then((fixes) => showMenu(withFixes(fixes, items), at));
     }
   });
   // Copy / cut of a selected picture, shape or equation (text selections are the browser's own).
@@ -3805,16 +3964,8 @@ function wireEvents() {
 }
 let selectionTimer = 0;
 
-let lastAutoSave = Date.now();
-async function autoSave() {
-  const minutes = state.settings.autosaveMinutes;
-  if (!minutes || !desktop || Date.now() - lastAutoSave < minutes * 60000) return;
-  lastAutoSave = Date.now();
-  for (const doc of state.docs) {
-    flushTyping();
-    if (doc.path && doc.format && !doc.web && isDirty(doc)) await saveDocument(doc).catch(() => {});
-  }
-}
+/** Settings → Files: saved every few minutes (what is kept after a crash: suite/session.js). */
+const autoSave = () => suite.autoSave((doc) => isDirty(doc) || doc.typingDirty);
 
 function startSplit(event, which) {
   event.preventDefault();
@@ -3902,13 +4053,14 @@ async function boot() {
     native.onCloseRequested(guard);
   }
   native.onFileDrop((files, at) => dropFiles(files, at), (on) => root.querySelector('.drop-overlay')?.classList.toggle('visible', on));
-  const restored = await restoreSession().catch(() => 0);
   const startup = await native.startupFiles().catch(() => []);
   native.onOpenFiles(async (paths) => { for (const path of paths) await openFile({ path }).catch(showError); });
-  const wantStart = !startup.length && (state.settings.showStartPage || !state.docs.length);
   state.showStart = true;
   renderAll();
   requestAnimationFrame(() => native.showWindow());
+  const restored = await restoreSession().catch(() => 0);
+  const wantStart = !startup.length && (state.settings.showStartPage || !state.docs.length);
+  if (restored) renderAll();
   for (const path of startup) await openFile({ path }).catch(showError);
   if (!wantStart && state.showStart && activeDoc()) await showEditor();
   globalThis.__myomnidocsBooted = true;
@@ -3918,7 +4070,7 @@ async function boot() {
 }
 
 // Tests drive the app through this (smoke runs in a real window).
-globalThis.__myomnidocs = { word: word.api, plus: plus.api, objects: objects.api, pagedContent, state, commands, kinds, run, newOffice, openOfficeBytes, activeEditor: activeEditorOf, openFile, newDocument, newFromTemplate, saveDocument, modelOf, activeDoc, view, edit, commit, undo, redo, flushTyping, showStartPage, showEditor, updateSettings, transitionRunning, setZoom, changeModel, setOrientation, setPaper, setMargins, closeDocument, api: appApi, get extras() { return extras.api; } };
+globalThis.__myomnidocs = { word: word.api, plus: plus.api, objects: objects.api, pagedContent, printContent, state, commands, kinds, run, newOffice, openOfficeBytes, activeEditor: activeEditorOf, openFile, newDocument, newFromTemplate, saveDocument, modelOf, activeDoc, view, edit, commit, undo, redo, flushTyping, showStartPage, showEditor, updateSettings, transitionRunning, setZoom, changeModel, setOrientation, setPaper, setMargins, closeDocument, api: appApi, get extras() { return extras.api; }, suite: suite.api };
 
 boot().catch((error) => {
   console.error(error);

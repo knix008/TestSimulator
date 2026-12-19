@@ -86,7 +86,8 @@ impl Cx<'_> {
             twips: (r.size.clamp(1.0, 409.0) * 20.0).round() as u16,
             bold: r.bold,
             italic: r.italic,
-            underline: r.underline,
+            underline: r.underline as u8,
+            vert: 0,
             strike: r.strike,
             color: self.pal.index(&r.color).unwrap_or(0x7FFF),
         };

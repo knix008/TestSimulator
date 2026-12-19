@@ -154,6 +154,7 @@ fn covers(e: &Entry, chars: &str) -> bool {
 /// The installed face that best fits the query and has all its characters.
 pub fn find(q: &Query) -> Option<FontFile> {
     let want_style = if q.style.is_empty() { "sans" } else { q.style.as_str() };
+    let want_family = crate::substitute::plain(&q.family);
     let mut ranked: Vec<(i32, &Entry)> = index()
         .iter()
         .map(|e| {
@@ -163,7 +164,7 @@ pub fn find(q: &Query) -> Option<FontFile> {
             s += if e.italic == q.italic { 4 } else { 0 };
             s += if e.style == want_style { 2 } else { 0 };
             s += if e.cff { 0 } else { 1 };
-            s += if !q.family.is_empty() && e.family.eq_ignore_ascii_case(&q.family) { 16 } else { 0 };
+            s += if !q.family.is_empty() && crate::substitute::plain(&e.family) == want_family { 16 } else { 0 };
             (s, e)
         })
         .collect();

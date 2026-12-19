@@ -328,6 +328,8 @@ export function pageLayoutPart(ctx) {
         formRow('shPgHeadings', t('sheet.pg.headings'), check('headings', p.headings)),
         formRow('shPgBlackWhite', t('sheet.pg.blackWhite'), check('blackWhite', p.blackWhite)),
         formRow('shPgDraft', t('sheet.pg.draft'), check('draft', p.draft)),
+        formRow('comment', t('sheet.pg.notes'), `<select data-pg="notes">${['', 'atEnd', 'asDisplayed'].map((x) => opt(x, t(`sheet.pg.notes.${x || 'none'}`), p.notes ?? '')).join('')}</select>`),
+        formRow('warning', t('sheet.pg.errors'), `<select data-pg="errors">${['', 'blank', 'dash', 'NA'].map((x) => opt(x, t(`sheet.pg.errors.${x || 'shown'}`), p.errors ?? '')).join('')}</select>`),
       ], 170)}</div>`;
     const v = await bodyDialog({
       title: t('sheet.pg.pageSetup'), glyph: 'shPgSetup', width: 520, body,
@@ -343,7 +345,7 @@ export function pageLayoutPart(ctx) {
             scale: Math.max(10, Math.min(400, Math.round(n('scale') || 100))), fitWidth: Math.max(0, Math.round(n('fitWidth'))), fitHeight: Math.max(0, Math.round(n('fitHeight'))),
             pageOrder: val('pageOrder').value, firstPage: val('firstPage').value === '' ? null : Math.max(0, Math.round(n('firstPage'))),
             margins: { top: cm2inch(n('top')), bottom: cm2inch(n('bottom')), left: cm2inch(n('left')), right: cm2inch(n('right')), header: cm2inch(n('header')), footer: cm2inch(n('footer')) },
-            centerH: val('centerH').checked, centerV: val('centerV').checked, gridlines: val('gridlines').checked, headings: val('headings').checked, blackWhite: val('blackWhite').checked, draft: val('draft').checked,
+            centerH: val('centerH').checked, centerV: val('centerV').checked, gridlines: val('gridlines').checked, headings: val('headings').checked, blackWhite: val('blackWhite').checked, draft: val('draft').checked, notes: val('notes').value, errors: val('errors').value,
           },
           ranges, rows, cols,
         };

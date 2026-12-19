@@ -135,6 +135,9 @@ pub struct StyleSpec {
     pub space_before: Option<f32>,
     pub space_after: Option<f32>,
     pub line_height: Option<f32>,
+    /// "em": line_height times the letter size ("": times the font's own line; linefit.rs).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub line_rule: String,
     /// A style of the user's own: its name (empty: a built-in one, changed), the style it builds on
     /// (an id, "p"), "para" or "char", and the style of the paragraph after it (empty: its own).
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -208,6 +211,37 @@ impl StyleSpec {
             && self.border.is_empty()
     }
 
+    /// A style of the user's own with what the styles it builds on say (as far as the document keeps them).
+    pub fn with_base(&self, styles: &[StyleSpec]) -> StyleSpec {
+        let mut out = self.clone();
+        let mut at = self.base.clone();
+        for _ in 0..8 {
+            if !self.is_own() || at.is_empty() || at == self.id {
+                break;
+            }
+            let Some(b) = styles.iter().find(|s| s.id == at) else { break };
+            for (own, base) in [(&mut out.font, &b.font), (&mut out.color, &b.color), (&mut out.align, &b.align), (&mut out.shading, &b.shading), (&mut out.border, &b.border)] {
+                if own.is_empty() {
+                    own.clone_from(base);
+                }
+            }
+            if out.size <= 0.0 {
+                out.size = b.size;
+            }
+            for (own, base) in [(&mut out.bold, b.bold), (&mut out.italic, b.italic), (&mut out.underline, b.underline)] {
+                *own = own.or(base);
+            }
+            if out.line_height.is_none() {
+                out.line_rule.clone_from(&b.line_rule);
+            }
+            for (own, base) in [(&mut out.space_before, b.space_before), (&mut out.space_after, b.space_after), (&mut out.line_height, b.line_height), (&mut out.indent_left, b.indent_left), (&mut out.indent_first, b.indent_first)] {
+                *own = own.or(base);
+            }
+            at = b.base.clone();
+        }
+        out
+    }
+
     /// The CSS selector of the style's paragraphs in a page (the editor's markup).
     pub fn selector(id: &str) -> String {
         match id {
@@ -250,7 +284,9 @@ impl StyleSpec {
         if let Some(v) = self.space_after {
             out.push_str(&format!("margin-bottom: {v}pt; "));
         }
-        if let Some(v) = self.line_height {
+        if let Some(v) = crate::linefit::css(&self.line_rule, self.line_height, 0.0) {
+            out.push_str(&format!("--em: {v}; "));
+        } else if let Some(v) = self.line_height {
             // Each block's line height is --lines × --line (export/html.rs).
             out.push_str(&format!("--lines: {v}; "));
         }
@@ -379,6 +415,13 @@ impl Default for PageSetup {
 }
 
 impl PageSetup {
+    /// How wide a column of its text is (pt).
+    pub fn column_width(&self) -> f64 {
+        let text = f64::from(self.width - self.margin_left - self.margin_right - self.x.gutter);
+        let n = f64::from(self.columns.max(1));
+        ((text - f64::from(self.column_gap) * (n - 1.0)) / n * 72.0 / 25.4).max(0.0)
+    }
+
     pub fn a4() -> Self {
         PageSetup {
             width: 210.0,
@@ -584,7 +627,7 @@ pub enum Inline {
     Equation {
         tex: String,
         /// How the text goes around it (in line by default).
-        #[serde(default, skip_serializing_if = "Place::is_inline")]
+        #[serde(default, skip_serializing_if = "Place::is_plain")]
         place: Place,
     },
     /// A shape or text box drawn as SVG (Pages' shapes, Word's shapes).
@@ -781,9 +824,17 @@ pub struct Place {
     pub y: f32,
     /// The space between it and the text around it (pt).
     pub dist: f32,
+    /// An equation's script, letter size, colour and exact place (objx.rs; shapes have their own).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fx: Option<Box<crate::objx::ImageX>>,
 }
 
 impl Place {
+    /// Nothing to say: in line, as it is.
+    pub fn is_plain(&self) -> bool {
+        self.is_inline() && self.fx.is_none()
+    }
+
     pub fn is_inline(&self) -> bool {
         !matches!(self.wrap.as_str(), "square" | "topBottom" | "behind" | "front")
     }
@@ -801,7 +852,7 @@ impl Place {
             ("topBottom", _) => "left",
             _ => "",
         };
-        Place { wrap: wrap.into(), align: align.into(), x, y, dist }
+        Place { wrap: wrap.into(), align: align.into(), x, y, dist, fx: None }
     }
 }
 
@@ -818,7 +869,7 @@ pub struct Shape {
     pub text: String,
     pub float: String,
     /// How the text goes around it (in line by default).
-    #[serde(skip_serializing_if = "Place::is_inline")]
+    #[serde(skip_serializing_if = "Place::is_plain")]
     pub place: Place,
     /// Linked text boxes: this box's name, and the name of the box its text goes on in.
     #[serde(skip_serializing_if = "String::is_empty")]
@@ -828,6 +879,12 @@ pub struct Shape {
     /// Turned, with a shadow, see-through (objx.rs).
     #[serde(skip_serializing_if = "crate::objx::ImageX::is_empty")]
     pub fx: crate::objx::ImageX,
+    /// What is written in it, with its looks (`text` says the same, plainly). Empty: only `text`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub blocks: Vec<Block>,
+    /// A group's (kind "group") pictures and shapes, each placed in front, from the group's corner.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub parts: Vec<Inline>,
 }
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize, Default)]
@@ -849,6 +906,9 @@ pub struct Table {
     /// The first row repeats on each page (and is a header row).
     pub header_rows: u32,
     pub caption: String,
+    /// The caption with its looks and several paragraphs (`caption` says the same, plainly). Empty: only `caption`.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub caption_blocks: Vec<Block>,
     /// Cell margins and spacing, unbroken rows … (objx.rs).
     #[serde(skip_serializing_if = "crate::objx::TableX::is_empty")]
     pub x: crate::objx::TableX,
@@ -947,6 +1007,9 @@ pub struct Comment {
     pub done: bool,
     /// Replies (same shape, no nesting below one level).
     pub replies: Vec<Comment>,
+    /// A proofreading sign (commentx.rs: "space", "close", "delete"…).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub sign: String,
 }
 
 // ───────────────────────── helpers used by importers and exporters
@@ -1066,7 +1129,7 @@ impl Document {
 pub fn for_each_inline_mut(blocks: &mut [Block], f: &mut dyn FnMut(&mut Inline)) {
     for block in blocks {
         match block {
-            Block::Paragraph(p) => p.inlines.iter_mut().for_each(&mut *f),
+            Block::Paragraph(p) => each_inline(&mut p.inlines, f),
             Block::Table(table) => {
                 for row in &mut table.rows {
                     for cell in &mut row.cells {
@@ -1075,6 +1138,17 @@ pub fn for_each_inline_mut(blocks: &mut [Block], f: &mut dyn FnMut(&mut Inline))
                 }
             }
             _ => {}
+        }
+    }
+}
+
+/// These inlines, and those in the shapes and groups among them.
+fn each_inline(inlines: &mut [Inline], f: &mut dyn FnMut(&mut Inline)) {
+    for one in inlines {
+        f(one);
+        if let Inline::Shape(s) = one {
+            each_inline(&mut s.parts, f);
+            for_each_inline_mut(&mut s.blocks, f);
         }
     }
 }

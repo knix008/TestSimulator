@@ -53,6 +53,8 @@ fn tree<'a>(recs: &[Rec<'a>], i: &mut usize, depth: usize) -> Vec<Node<'a>> {
 pub(super) struct ChartCx<'a> {
     pub fx: &'a Fctx<'a>,
     pub formats: &'a HashMap<u16, String>,
+    /// The names of the tabs.
+    pub tabs: Vec<String>,
 }
 
 impl ChartCx<'_> {
@@ -85,7 +87,7 @@ impl ChartCx<'_> {
             };
             let t = rgce.get(p..p + len)?;
             let (book, tab, _) = *self.fx.externs.get(u16_at(t, 1) as usize)?;
-            if !self.fx.books.get(book as usize).is_some_and(|b| b.0) {
+            if !self.fx.books.get(book as usize).is_some_and(|b| b.own) {
                 return None;
             }
             let r = super::area_of(t, self.fx)?;
@@ -337,9 +339,60 @@ fn title(n: &Node, what: u16) -> String {
     n.all(0x1025).find(|t| t.get(0x1027).is_some_and(|l| l.word(0) == what)).map(text_of).unwrap_or_default()
 }
 
-/// The chart of the records between the BOF and the EOF of its substream, and the tab its data is on. None when it
-/// refers to no cells of this workbook.
-pub(super) fn read(recs: &[Rec], cx: &ChartCx) -> Option<(usize, Chart)> {
+/// The values the file keeps for each series after its series index record: [values, categories, sizes] by series.
+fn caches(recs: &[Rec]) -> [HashMap<usize, Vec<Json>>; 3] {
+    let mut out = [HashMap::new(), HashMap::new(), HashMap::new()];
+    let mut at = 3;
+    for (_, kind, d) in recs {
+        let value = match kind {
+            0x1065 if d.len() >= 2 => {
+                at = (u16_at(d, 0) as usize).wrapping_sub(1);
+                continue;
+            }
+            0x0203 if d.len() >= 14 => json!(f64_at(d, 6)),
+            0x0204 if d.len() >= 9 => json!(super::chars_at(d, 9, u16_at(d, 6) as usize, d[8] & 1 != 0)),
+            _ => continue,
+        };
+        let (point, ser) = (u16_at(d, 0) as usize, u16_at(d, 2) as usize);
+        if let Some(m) = out.get_mut(at) {
+            let l: &mut Vec<Json> = m.entry(ser).or_default();
+            if l.len() <= point {
+                l.resize(point + 1, Json::Null);
+            }
+            l[point] = value;
+        }
+    }
+    out
+}
+
+/// What each series refers to, for `chartx::settle`.
+fn read_refs(recs: &[Rec], own: &[(usize, &Node)], cx: &ChartCx, bubbles: bool) -> Vec<Json> {
+    let [vals, cats, sizes] = caches(recs);
+    let mut out = Vec::new();
+    for (i, s) in own {
+        let l = links(s);
+        let cells = |k: usize| cx.cells(l[k].as_ref()).map(|(t, r)| crate::chartx::join_ref(cx.tabs.get(t).map(String::as_str), &r));
+        let name = text_of(s);
+        let mut o = json!({ "nameRef": cells(0), "values": cells(1), "cats": cells(2), "valuesList": vals.get(i) });
+        if !name.is_empty() {
+            o["name"] = json!(name);
+        }
+        // 1, 2, 3 … are no categories at all.
+        if let Some(c) = cats.get(i).filter(|c| !c.iter().enumerate().all(|(n, v)| v.as_f64() == Some(n as f64 + 1.0) || v.as_str().is_some_and(|t| t == (n + 1).to_string()))) {
+            o["catsList"] = json!(c);
+        }
+        let cat = o["cats"].clone();
+        out.push(o);
+        if bubbles {
+            out.push(json!({ "values": cells(3), "valuesList": sizes.get(i), "cats": cat }));
+        }
+    }
+    out
+}
+
+/// The chart of the records between the BOF and the EOF of its substream. None when it has neither cells of this
+/// workbook nor values of its own.
+pub(super) fn read(recs: &[Rec], cx: &ChartCx) -> Option<Chart> {
     let mut i = 0;
     let top = tree(recs, &mut i, 0);
     let chart = top.iter().find(|n| n.kind == 0x1002)?;
@@ -375,7 +428,11 @@ pub(super) fn read(recs: &[Rec], cx: &ChartCx) -> Option<(usize, Chart)> {
             range = Some(range.map_or(r, |a| join(a, r)));
         }
     }
-    let (tab, mut range) = (tab?, range?);
+    let refs = read_refs(recs, &own, cx, group == Group::Bubble);
+    if range.is_none() && refs.iter().all(|o| o["valuesList"].is_null()) {
+        return None;
+    }
+    let mut range = range.unwrap_or_default();
     let in_rows = in_rows.unwrap_or(false);
     let categories = own.iter().any(|(_, s)| cx.cells(links(s)[2].as_ref()).is_some());
     if categories && !headers {
@@ -528,9 +585,8 @@ pub(super) fn read(recs: &[Rec], cx: &ChartCx) -> Option<(usize, Chart)> {
         _ => "right",
     });
     let size = |at: usize| (u32_at(chart.data, at) as f64 / 65536.0 / 0.75).round();
-    Some((
-        tab,
-        Chart {
+    extra.insert(crate::chartx::READ_REFS.into(), Json::Array(refs));
+    Some(Chart {
             id: String::new(),
             kind: kind.into(),
             title: title(chart, 1),
@@ -544,6 +600,5 @@ pub(super) fn read(recs: &[Rec], cx: &ChartCx) -> Option<(usize, Chart)> {
             legend: legend.into(),
             colors: (!plain).then_some(colors),
             extra,
-        },
-    ))
+        })
 }

@@ -48,6 +48,61 @@ export default function checks(h) {
   const drawn = (test, what) => until(() => { const s = svg(); return s && test(s) ? s : null; }, 4000, what);
 
   return [
+    ['sheet', 'sh.chartPoints', 'the line of a series and the colour of one point', async () => {
+      await withChart('line');
+      await withDialog('sh.chartPoints', (box) => {
+        setField(box, '[data-chx-p="width"]', 5); setField(box, '[data-chx-p="dash"]', 'dash');
+        setField(box, '[data-chx-p="series"]', '1');
+        setField(box, '[data-chx-p="color"][data-i="2"]', '#ff0000');
+      });
+      const o = chart().seriesOptions;
+      expect(o[0].width === 5 && o[0].dash === 'dash' && JSON.stringify(o[1].points) === '{"2":"#ff0000"}', () => JSON.stringify(o));
+      await drawn((s) => s.querySelector('path[stroke-dasharray="8 4"][stroke-width="5.0"]'), 'the broken line');
+      await withChart('column', { seriesOptions: [{ points: { 2: '#ff0000' } }] });
+      await drawn((s) => s.querySelectorAll('rect[fill="#ff0000"]').length === 1, 'the red column');
+    }],
+    ['sheet', 'sh.chartData', 'each series from cells of its own or values', async () => {
+      await withChart('column');
+      const n = chart().series.length;
+      await withDialog('sh.chartData', (box) => {
+        box.querySelector('[data-chx-d="add"]').click();
+        setField(box, `[data-chx-d="name"][data-i="${n}"]`, 'Plan');
+        setField(box, `[data-chx-d="values"][data-i="${n}"]`, '5, 6, 7, 8, 9');
+        box.querySelector('[data-chx-d="remove"][data-i="0"]').click();
+      });
+      const c = chart();
+      expect(c.series.length === n && c.series.at(-1).name === 'Plan' && c.series.at(-1).values[4] === 9 && c.seriesRefs.length === n, () => JSON.stringify(c.series));
+    }],
+    ['sheet', 'sh.chartSwap', 'makes the rows the series', async () => {
+      await withChart('column');
+      await exec('sh.chartSwap');
+      await until(() => chart().seriesInRows && chart().series.length === 5 && chart().series[0].name === 'Jan', 3000, () => 'the rows as series');
+    }],
+    ['sheet', 'sh.chartColors', 'gives the series the colours of a palette', async () => {
+      await withChart('column');
+      await exec('sh.chartColors');
+      const item = await until(() => [...document.querySelectorAll('.popup-menu .menu-item')].at(-1), 3000, 'the palettes');
+      item.click();
+      await drawn((s) => s.querySelector('rect[fill="#0072b2"]'), 'the colour');
+      expect(chart().colors[1] === '#e69f00', () => JSON.stringify(chart().colors));
+    }],
+    ['sheet', 'sh.chartMove', 'takes the chart to a sheet of its own; its data stay where they are', async () => {
+      const e = await withChart('column');
+      await withDialog('sh.chartMove', () => {});
+      await until(() => e.book.sheets.length === 2 && e.sheetIndex === 1 && chart()?.series?.length === 3, 4000, 'the chart on the new sheet');
+      expect(!e.book.sheets[0].charts.length && chart().data.includes('!') && chart().series[0].values[1] === 14, () => JSON.stringify(chart()));
+      await closeOffice('sheet');
+    }],
+    ['sheet', 'sh.chartOptions', 'a table below the plot, deep columns, gaps, drop and high-low lines, up/down bars', async () => {
+      await withChart('column');
+      await withDialog('sh.chartOptions', (box) => { for (const k of ['dataTable', 'depth']) setField(box, `[data-chx-o="${k}"]`, true); setField(box, '[data-chx-o="gapWidth"]', 20); setField(box, '[data-chx-o="overlap"]', 50); });
+      await drawn((s) => s.querySelector('.chart-table') && s.querySelectorAll('.chart-depth').length === 15, 'the table and the deep columns');
+      expect(svg().querySelector('.chart-table').textContent.includes('Units') && chart().gapWidth === 20, () => svg().querySelector('.chart-table').textContent);
+      await withChart('line', { dropLines: true, hiLowLines: true, upDownBars: true });
+      await drawn((s) => ['drop', 'hilow', 'updown'].every((k) => s.querySelectorAll(`.chart-${k}`).length === 5), 'the lines');
+      await withChart('pie', { depth: true });
+      await drawn((s) => s.querySelector('.chart-depth path'), 'the deep pie');
+    }],
     ['sheet', 'sh.chartSeries', 'puts a series on the secondary axis as a line: a combo chart with two value axes', async () => {
       const e = await sheetFresh();
       await withChart('column');

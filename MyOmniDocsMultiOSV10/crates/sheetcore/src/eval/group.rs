@@ -9,8 +9,11 @@
 //!
 //! field_headers: 0 no headers, 1 headers not shown, 2 no headers but generate them, 3 headers shown;
 //! left out, headers are assumed when the first value is text and the second a number.
-//! total_depth: 0 none, 1 grand total (default), 2 grand total and subtotals; negative puts them on top.
-//! sort_order: a column number of the result (row fields first, then values); negative sorts down.
+//! total_depth: 0 none, 1 grand total (default), 2 and more subtotals of as many fields too; negative puts them on top.
+//! sort_order: a column number of the result (row fields first, then values); negative sorts down. Groups stay
+//! together: the groups of a field are sorted inside the group around them, unless field_relationship is 1 (a table).
+//! function may also be HSTACK(…) or VSTACK(…) of several: beside or below each other, with their names.
+//! relative_to: 0 column totals, 1 row totals, 2 grand total, 3 the group around on the columns, 4 on the rows.
 
 use super::{compare, equal, to_num, Arr, Ctx, Lambda, Ref, V};
 use crate::addr::Rect;
@@ -151,8 +154,6 @@ fn apply(ctx: &Ctx, f: &Lambda, group: &[V], base: &[V]) -> V {
 }
 
 struct Table {
-    /// Field names (row fields, column fields, values) when known.
-    names: Option<Vec<V>>,
     show: bool,
     first: usize,
 }
@@ -171,7 +172,7 @@ fn headers(mode: Option<i64>, values: &Arr) -> R<Table> {
             }
         }
     };
-    Ok(Table { names: None, show: mode >= 2, first: if mode == 1 || mode == 3 { 1 } else { 0 } })
+    Ok(Table { show: mode >= 2, first: if mode == 1 || mode == 3 { 1 } else { 0 } })
 }
 
 fn header_names(t: &Table, a: &Arr, label: &str) -> Vec<V> {
@@ -254,6 +255,152 @@ fn total_label() -> V {
     V::Str("Total".into())
 }
 
+// ───────────────────────── the groups of one axis, with their subtotals
+
+/// The functions a table shows: one, or several side by side (HSTACK) or one below the other (VSTACK).
+struct Functions {
+    list: Vec<(String, Rc<Lambda>)>,
+    below: bool,
+}
+
+impl Functions {
+    fn of(ctx: &Ctx, e: &Expr) -> R<Functions> {
+        let name = |e: &Expr| match e {
+            Expr::Name(n) => n.to_uppercase(),
+            _ => "LAMBDA".to_string(),
+        };
+        match e {
+            Expr::Paren(e) => Functions::of(ctx, e),
+            Expr::Func(f, args) if (f == "HSTACK" || f == "VSTACK") && !args.is_empty() => {
+                let list = args.iter().map(|a| Ok((name(a), lambda(ctx, a)?))).collect::<R<_>>()?;
+                Ok(Functions { list, below: f == "VSTACK" })
+            }
+            e => Ok(Functions { list: vec![(name(e), lambda(ctx, e)?)], below: false }),
+        }
+    }
+
+    fn many(&self) -> bool {
+        self.list.len() > 1
+    }
+
+    /// The functions side by side in a line.
+    fn across(&self) -> std::ops::Range<usize> {
+        0..if self.below { 1 } else { self.list.len() }
+    }
+
+    /// The functions one below the other: a row of the table for each.
+    fn down(&self) -> std::ops::Range<usize> {
+        0..if self.below { self.list.len() } else { 1 }
+    }
+
+    /// The function at a place across and a place down.
+    fn at(&self, across: usize, down: usize) -> &Lambda {
+        &self.list[across + down].1
+    }
+}
+
+/// One line of an axis: its key padded with empties, the data rows in it, and those of the group around it.
+struct Line {
+    key: Vec<V>,
+    rows: Vec<usize>,
+    parent: Vec<usize>,
+}
+
+struct Axis<'a> {
+    ctx: &'a Ctx<'a>,
+    keys: &'a Arr,
+    vals: &'a Arr,
+    f: &'a Functions,
+    all: &'a [usize],
+    sort: &'a [i64],
+    depth: i64,
+}
+
+impl Axis<'_> {
+    /// What sort key `i` (past the fields) says of some rows.
+    fn value(&self, rows: &[usize], i: usize) -> V {
+        let v = i - 1 - self.keys.cols;
+        apply(self.ctx, self.f.at(0, 0), &column_vals(self.vals, rows, v), &column_vals(self.vals, self.all, v))
+    }
+
+    fn order(&self, groups: Vec<(Vec<V>, Vec<usize>)>, level: Option<usize>) -> Vec<(Vec<V>, Vec<usize>)> {
+        let nk = self.keys.cols;
+        let mut groups = groups;
+        for &s in self.sort.iter().rev() {
+            let i = s.unsigned_abs() as usize;
+            // Inside a group only its own field and the values have a say.
+            if i <= nk && level.is_some_and(|l| l != i - 1) {
+                continue;
+            }
+            let mut keyed: Vec<(V, (Vec<V>, Vec<usize>))> = groups.into_iter().map(|g| (if i <= nk { g.0[if level.is_some() { 0 } else { i - 1 }].clone() } else { self.value(&g.1, i) }, g)).collect();
+            keyed.sort_by(|a, b| if s < 0 { compare(&b.0, &a.0) } else { compare(&a.0, &b.0) });
+            groups = keyed.into_iter().map(|x| x.1).collect();
+        }
+        groups
+    }
+
+    fn check(&self) -> R<()> {
+        let (nk, most) = (self.keys.cols as u64, self.keys.cols.max(2) as u64);
+        if self.depth.unsigned_abs() > most || self.sort.iter().any(|s| *s == 0 || s.unsigned_abs() > nk + self.vals.cols as u64) {
+            return Err(ErrKind::Value);
+        }
+        Ok(())
+    }
+
+    /// All lines, the grand total too.
+    fn lines(&self, flat: bool) -> R<Vec<Line>> {
+        self.check()?;
+        let nk = self.keys.cols;
+        let mut out = Vec::new();
+        if flat {
+            // A table: the fields say one thing together, so there are no groups inside groups.
+            if self.depth.abs() > 1 && nk > 1 {
+                return Err(ErrKind::Value);
+            }
+            let groups = self.order(distinct(self.keys, self.all), None);
+            out.extend(groups.into_iter().map(|(key, rows)| Line { key, rows, parent: self.all.to_vec() }));
+        } else {
+            self.inside(&mut out, &[], self.all);
+        }
+        if self.depth != 0 {
+            let mut key = vec![total_label()];
+            key.resize(nk, V::Empty);
+            let total = Line { key, rows: self.all.to_vec(), parent: self.all.to_vec() };
+            if self.depth < 0 {
+                out.insert(0, total);
+            } else {
+                out.push(total);
+            }
+        }
+        Ok(out)
+    }
+
+    fn inside(&self, out: &mut Vec<Line>, above: &[V], rows: &[usize]) {
+        let level = above.len();
+        let nk = self.keys.cols;
+        let field = Arr::new(self.keys.rows, 1, (0..self.keys.rows).map(|r| self.keys.get(r, level).clone()).collect());
+        for (k, rs) in self.order(distinct(&field, rows), Some(level)) {
+            let mut key = [above, &k[..]].concat();
+            if level + 1 == nk {
+                out.push(Line { key, rows: rs, parent: rows.to_vec() });
+                continue;
+            }
+            let shown = self.depth.unsigned_abs() as usize >= level + 2;
+            let from = out.len();
+            self.inside(out, &key, &rs);
+            if shown {
+                key.resize(nk, V::Empty);
+                let sub = Line { key, rows: rs, parent: rows.to_vec() };
+                if self.depth < 0 {
+                    out.insert(from, sub);
+                } else {
+                    out.push(sub);
+                }
+            }
+        }
+    }
+}
+
 // ───────────────────────── GROUPBY
 
 fn groupby(ctx: &Ctx, args: &[Expr]) -> R<V> {
@@ -262,84 +409,47 @@ fn groupby(ctx: &Ctx, args: &[Expr]) -> R<V> {
     if keys.rows != vals.rows || keys.rows == 0 {
         return Err(ErrKind::Value);
     }
-    let f = lambda(ctx, &args[2])?;
-    let mut t = headers(opt_int(ctx, args, 3)?, &vals)?;
+    let f = Functions::of(ctx, &args[2])?;
+    let t = headers(opt_int(ctx, args, 3)?, &vals)?;
     let depth = opt_int(ctx, args, 4)?.unwrap_or(1);
-    if !(-2..=2).contains(&depth) {
-        return Err(ErrKind::Value);
-    }
     let sort = sort_keys(ctx, args, 5)?;
     let rows = filter_rows(ctx, args.get(6), t.first, keys.rows)?;
-    let mut names = header_names(&t, &keys, "Row field");
-    names.extend(header_names(&t, &vals, "Value"));
-    t.names = Some(names);
-    let nk = keys.cols;
-    let groups = distinct(&keys, &rows);
-    let agg = |rs: &[usize]| -> Vec<V> { (0..vals.cols).map(|c| apply(ctx, &f, &column_vals(&vals, rs, c), &column_vals(&vals, &rows, c))).collect() };
-    let mut body: Vec<(Vec<V>, Vec<V>, Vec<usize>)> = groups.into_iter().map(|(k, rs)| (k.clone(), agg(&rs), rs)).collect();
-    // Sort.
-    for &s in sort.iter().rev() {
-        let i = s.unsigned_abs() as usize;
-        if i == 0 || i > nk + vals.cols {
-            return Err(ErrKind::Value);
-        }
-        body.sort_by(|a, b| {
-            let o = if i <= nk { compare(&a.0[i - 1], &b.0[i - 1]) } else { compare(&a.1[i - 1 - nk], &b.1[i - 1 - nk]) };
-            if s < 0 {
-                o.reverse()
-            } else {
-                o
-            }
-        });
-    }
-    let mut out: Vec<Vec<V>> = Vec::new();
-    let grand = |out: &mut Vec<Vec<V>>| {
-        let mut row = vec![total_label()];
-        row.resize(nk, V::Empty);
-        row.extend(agg(&rows));
-        out.push(row);
+    let flat = match opt_int(ctx, args, 7)?.unwrap_or(0) {
+        0 => false,
+        1 => true,
+        _ => return Err(ErrKind::Value),
     };
+    let lines = Axis { ctx, keys: &keys, vals: &vals, f: &f, all: &rows, sort: &sort, depth }.lines(flat)?;
+    let mut out: Vec<Vec<V>> = Vec::new();
     if t.show {
-        out.push(t.names.clone().unwrap_or_default());
-    }
-    if depth < 0 {
-        grand(&mut out);
-    }
-    if depth.abs() >= 2 && nk >= 2 {
-        // Keep the first-level groups together, in the order they first appear.
-        let mut order: Vec<Vec<V>> = Vec::new();
-        for b in &body {
-            if !order.iter().any(|k| key_eq(&k[..1], &b.0[..1])) {
-                order.push(b.0[..1].to_vec());
-            }
+        let mut row = header_names(&t, &keys, "Row field");
+        if f.below && f.many() {
+            row.push(V::Empty);
         }
-        for k in order {
-            let members: Vec<&(Vec<V>, Vec<V>, Vec<usize>)> = body.iter().filter(|b| key_eq(&b.0[..1], &k)).collect();
-            let rs: Vec<usize> = members.iter().flat_map(|b| b.2.iter().cloned()).collect();
-            let mut sub = k.clone();
-            sub.resize(nk, V::Empty);
-            sub.extend(agg(&rs));
-            if depth < 0 {
-                out.push(sub.clone());
-            }
-            for b in &members {
-                let mut row = b.0.clone();
-                row.extend(b.1.clone());
-                out.push(row);
-            }
-            if depth > 0 {
-                out.push(sub);
-            }
+        for name in header_names(&t, &vals, "Value") {
+            row.extend(f.across().map(|_| name.clone()));
         }
-    } else {
-        for b in &body {
-            let mut row = b.0.clone();
-            row.extend(b.1.clone());
+        out.push(row);
+    }
+    if f.many() && !f.below {
+        let mut row = vec![V::Empty; keys.cols];
+        for _ in 0..vals.cols {
+            row.extend(f.list.iter().map(|x| V::Str(x.0.clone())));
+        }
+        out.push(row);
+    }
+    for l in &lines {
+        for d in f.down() {
+            let mut row = l.key.clone();
+            if f.below && f.many() {
+                row.push(V::Str(f.list[d].0.clone()));
+            }
+            for c in 0..vals.cols {
+                let (group, base) = (column_vals(&vals, &l.rows, c), column_vals(&vals, &rows, c));
+                row.extend(f.across().map(|a| apply(ctx, f.at(a, d), &group, &base)));
+            }
             out.push(row);
         }
-    }
-    if depth > 0 {
-        grand(&mut out);
     }
     Ok(out_arr(out))
 }
@@ -353,7 +463,7 @@ fn pivotby(ctx: &Ctx, args: &[Expr]) -> R<V> {
     if rkeys.rows != vals.rows || ckeys.rows != vals.rows || vals.rows == 0 {
         return Err(ErrKind::Value);
     }
-    let f = lambda(ctx, &args[3])?;
+    let f = Functions::of(ctx, &args[3])?;
     let t = headers(opt_int(ctx, args, 4)?, &vals)?;
     let rdepth = opt_int(ctx, args, 5)?.unwrap_or(1);
     let rsort = sort_keys(ctx, args, 6)?;
@@ -361,139 +471,67 @@ fn pivotby(ctx: &Ctx, args: &[Expr]) -> R<V> {
     let csort = sort_keys(ctx, args, 8)?;
     let rows = filter_rows(ctx, args.get(9), t.first, vals.rows)?;
     let relative = opt_int(ctx, args, 10)?.unwrap_or(0);
-    if !(-2..=2).contains(&rdepth) || !(-2..=2).contains(&cdepth) || !(0..=4).contains(&relative) {
+    if !(0..=4).contains(&relative) {
         return Err(ErrKind::Value);
     }
-    let mut rgroups = distinct(&rkeys, &rows);
-    let mut cgroups = distinct(&ckeys, &rows);
-    let nv = vals.cols;
-    for (groups, sort, nk) in [(&mut rgroups, &rsort, rkeys.cols), (&mut cgroups, &csort, ckeys.cols)] {
-        for &s in sort.iter().rev() {
-            let i = s.unsigned_abs() as usize;
-            if i == 0 || i > nk + nv {
-                return Err(ErrKind::Value);
-            }
-            // Past the fields, the number names a value column: sorted by the groups' totals.
-            let mut keyed: Vec<(V, (Vec<V>, Vec<usize>))> = std::mem::take(groups)
-                .into_iter()
-                .map(|g| {
-                    let k = if i <= nk { g.0[i - 1].clone() } else { apply(ctx, &f, &column_vals(&vals, &g.1, i - 1 - nk), &column_vals(&vals, &rows, i - 1 - nk)) };
-                    (k, g)
-                })
-                .collect();
-            keyed.sort_by(|a, b| {
-                let o = compare(&a.0, &b.0);
-                if s < 0 {
-                    o.reverse()
-                } else {
-                    o
-                }
-            });
-            *groups = keyed.into_iter().map(|(_, g)| g).collect();
-        }
-    }
-    let inter = |a: &[usize], b: &[usize]| -> Vec<usize> { a.iter().filter(|r| b.contains(r)).cloned().collect() };
-    let cell = |rs: &[usize], row_all: &[usize], col_all: &[usize], c: usize| -> V {
-        if rs.is_empty() {
-            return V::Empty;
-        }
-        let base = match relative {
-            1 | 4 => row_all,
-            2 => &rows[..],
-            _ => col_all,
-        };
-        apply(ctx, &f, &column_vals(&vals, rs, c), &column_vals(&vals, base, c))
-    };
-    // Column layout: each column group (then the total column) × each value column.
-    let mut col_specs: Vec<(Option<usize>, usize)> = Vec::new(); // (column group index or None = total, value column)
-    if cdepth < 0 {
-        for v in 0..nv {
-            col_specs.push((None, v));
-        }
-    }
-    for g in 0..cgroups.len() {
-        for v in 0..nv {
-            col_specs.push((Some(g), v));
-        }
-    }
-    if cdepth > 0 {
-        for v in 0..nv {
-            col_specs.push((None, v));
-        }
-    }
+    let axis = |keys: &Arr, sort: &[i64], depth: i64| Axis { ctx, keys, vals: &vals, f: &f, all: &rows, sort, depth }.lines(false);
+    let down = axis(&rkeys, &rsort, rdepth)?;
+    let right = axis(&ckeys, &csort, cdepth)?;
     let nrk = rkeys.cols;
+    let label = f.below && f.many();
+    let lead = nrk + label as usize;
+    // Each column: a line of the column axis, a value, a function.
+    let parts: Vec<(usize, usize)> = (0..vals.cols).flat_map(|v| f.across().map(move |a| (v, a))).collect();
+    let cols: Vec<(&Line, usize, usize)> = right.iter().flat_map(|l| parts.iter().map(move |(v, a)| (l, *v, *a))).collect();
     let mut out: Vec<Vec<V>> = Vec::new();
-    // Header rows: one per column field, then value names when there are several value columns.
-    let vnames = header_names(&t, &vals, "Value");
-    let rnames = header_names(&t, &rkeys, "Row field");
     for level in 0..ckeys.cols {
-        let mut row = vec![V::Empty; nrk];
-        for (g, _) in &col_specs {
-            row.push(match g {
-                Some(g) => cgroups[*g].0[level].clone(),
-                None if level == 0 => total_label(),
-                None => V::Empty,
-            });
-        }
+        let mut row = vec![V::Empty; lead];
+        row.extend(cols.iter().map(|c| c.0.key[level].clone()));
         out.push(row);
     }
-    if nv > 1 || t.show {
-        let mut row = if t.show { rnames.clone() } else { vec![V::Empty; nrk] };
-        for (_, v) in &col_specs {
-            row.push(if nv > 1 || t.show { vnames[*v].clone() } else { V::Empty });
-        }
-        if nv > 1 || t.show {
+    // Then the names of the values when there are several, and of the functions.
+    if vals.cols > 1 || t.show {
+        let names = header_names(&t, &vals, "Value");
+        let mut row = if t.show { header_names(&t, &rkeys, "Row field") } else { Vec::new() };
+        row.resize(lead, V::Empty);
+        row.extend(cols.iter().map(|c| names[c.1].clone()));
+        out.push(row);
+    }
+    if f.many() && !f.below {
+        let mut row = vec![V::Empty; lead];
+        row.extend(cols.iter().map(|c| V::Str(f.list[c.2].0.clone())));
+        out.push(row);
+    }
+    let both = |a: &[usize], b: &[usize]| -> Vec<usize> { a.iter().filter(|r| b.binary_search(r).is_ok()).cloned().collect() };
+    let sorted = |v: &[usize]| {
+        let mut v = v.to_vec();
+        v.sort_unstable();
+        v
+    };
+    for l in &down {
+        for d in f.down() {
+            let mut row = l.key.clone();
+            if label {
+                row.push(V::Str(f.list[d].0.clone()));
+            }
+            for (c, v, a) in &cols {
+                let cell = both(&l.rows, &sorted(&c.rows));
+                if cell.is_empty() {
+                    row.push(V::Empty);
+                    continue;
+                }
+                // What a share is a share of: the column, the row, everything, or the group around on either side.
+                let base = match relative {
+                    1 => l.rows.clone(),
+                    2 => rows.clone(),
+                    3 => both(&l.rows, &sorted(&c.parent)),
+                    4 => both(&l.parent, &sorted(&c.rows)),
+                    _ => c.rows.clone(),
+                };
+                row.push(apply(ctx, f.at(*a, d), &column_vals(&vals, &cell, *v), &column_vals(&vals, &base, *v)));
+            }
             out.push(row);
         }
-    }
-    let line = |key: Vec<V>, rs: &[usize]| -> Vec<V> {
-        let mut row = key;
-        for (g, v) in &col_specs {
-            let call = match g {
-                Some(g) => cell(&inter(rs, &cgroups[*g].1), rs, &cgroups[*g].1, *v),
-                None => cell(rs, rs, &rows, *v),
-            };
-            row.push(call);
-        }
-        row
-    };
-    let grand = |out: &mut Vec<Vec<V>>| {
-        let mut k = vec![total_label()];
-        k.resize(nrk, V::Empty);
-        out.push(line(k, &rows));
-    };
-    if rdepth < 0 {
-        grand(&mut out);
-    }
-    if rdepth.abs() >= 2 && nrk >= 2 {
-        let mut order: Vec<Vec<V>> = Vec::new();
-        for g in &rgroups {
-            if !order.iter().any(|k| key_eq(&k[..1], &g.0[..1])) {
-                order.push(g.0[..1].to_vec());
-            }
-        }
-        for k in order {
-            let members: Vec<&(Vec<V>, Vec<usize>)> = rgroups.iter().filter(|g| key_eq(&g.0[..1], &k)).collect();
-            let rs: Vec<usize> = members.iter().flat_map(|g| g.1.iter().cloned()).collect();
-            let mut sk = k.clone();
-            sk.resize(nrk, V::Empty);
-            if rdepth < 0 {
-                out.push(line(sk.clone(), &rs));
-            }
-            for g in &members {
-                out.push(line(g.0.clone(), &g.1));
-            }
-            if rdepth > 0 {
-                out.push(line(sk, &rs));
-            }
-        }
-    } else {
-        for g in &rgroups {
-            out.push(line(g.0.clone(), &g.1));
-        }
-    }
-    if rdepth > 0 {
-        grand(&mut out);
     }
     Ok(out_arr(out))
 }
@@ -541,6 +579,44 @@ mod tests {
         assert_eq!(n(&wb, "=ROWS(GROUPBY(A2:B6,C2:C6,SUM,0,2))"), 7.0);
         assert_eq!(n(&wb, "=INDEX(GROUPBY(A2:B6,C2:C6,SUM,0,2),3,3)"), 45.0);
         assert_eq!(n(&wb, "=INDEX(GROUPBY(A2:A6,C2:C6,COUNT,0,0),1,2)"), 3.0);
+    }
+
+    #[test]
+    fn groupby_nested_and_several_functions() {
+        let wb = sales();
+        let s = |f: &str| eval(&wb, f);
+        // East 45 (Ink 5, Pen 40) before West 35 (Ink 15, Pen 20) by value, and Pen before Ink inside.
+        let f = "GROUPBY(A2:B6,C2:C6,SUM,0,2,-3)";
+        assert_eq!(s(&format!("=TEXTJOIN(\",\",FALSE,TAKE({f},,-1))")), Value::Str("40,5,45,20,15,35,80".into()));
+        assert_eq!(s(&format!("=TEXTJOIN(\",\",FALSE,TAKE({f},,2))")), Value::Str("East,Pen,East,Ink,East,,West,Pen,West,Ink,West,,Total,".into()));
+        // As a table: every row for itself; no subtotals there.
+        assert_eq!(s("=TEXTJOIN(\",\",FALSE,TAKE(GROUPBY(A2:B6,C2:C6,SUM,0,0,-3,,1),,-1))"), Value::Str("40,20,15,5".into()));
+        assert_eq!(s("=GROUPBY(A2:B6,C2:C6,SUM,0,2,,,1)"), Value::Err(ErrKind::Value));
+        // Totals first.
+        assert_eq!(s("=TEXTJOIN(\",\",FALSE,TAKE(GROUPBY(A2:B6,C2:C6,SUM,0,-2),,-1))"), Value::Str("80,45,5,40,35,15,20".into()));
+        // Two functions beside and below each other.
+        assert_eq!(s("=TEXTJOIN(\",\",FALSE,GROUPBY(A2:A6,C2:C6,HSTACK(SUM,MAX),0))"), Value::Str(",SUM,MAX,East,45,30,West,35,20,Total,80,30".into()));
+        assert_eq!(s("=TEXTJOIN(\",\",FALSE,GROUPBY(A2:A6,C2:C6,VSTACK(SUM,MAX),0,0))"), Value::Str("East,SUM,45,East,MAX,30,West,SUM,35,West,MAX,20".into()));
+        assert_eq!(s("=GROUPBY(A2:A6,C2:C6,SUM,0,3)"), Value::Err(ErrKind::Value));
+    }
+
+    #[test]
+    fn pivotby_totals_on_both_sides() {
+        let wb = doc(&[
+            ("A1", "x"), ("B1", "p"), ("C1", "2025"), ("D1", "1"), ("E1", "1"),
+            ("A2", "x"), ("B2", "q"), ("C2", "2025"), ("D2", "2"), ("E2", "3"),
+            ("A3", "x"), ("B3", "p"), ("C3", "2026"), ("D3", "1"), ("E3", "4"),
+            ("A4", "y"), ("B4", "p"), ("C4", "2025"), ("D4", "1"), ("E4", "12"),
+        ]);
+        // Columns 2025/1, 2025/2, 2025, 2026/1, 2026, Total.
+        let f = "PIVOTBY(A1:A4,C1:D4,E1:E4,SUM,0,1,,2)";
+        assert_eq!(eval(&wb, &format!("=TEXTJOIN(\",\",FALSE,TAKE({f},-1))")), Value::Str("Total,13,3,16,4,4,20".into()));
+        assert_eq!(eval(&wb, &format!("=TEXTJOIN(\",\",FALSE,TAKE({f},1))")), Value::Str(",2025,2025,2025,2026,2026,Total".into()));
+        // Shares of the group around: on the columns (3: 1 of 2025's 4 for x), on the rows (4: x/p of x in 2025).
+        assert_eq!(n(&wb, "=INDEX(PIVOTBY(A1:A4,C1:D4,E1:E4,PERCENTOF,0,0,,0,,,3),3,2)"), 0.25);
+        assert_eq!(n(&wb, "=INDEX(PIVOTBY(A1:B4,C1:C4,E1:E4,PERCENTOF,0,0,,0,,,4),2,3)"), 0.25);
+        assert_eq!(n(&wb, "=INDEX(PIVOTBY(A1:B4,C1:C4,E1:E4,PERCENTOF,0,0,,0,,,0),2,3)"), 1.0 / 16.0);
+        assert_eq!(n(&wb, "=INDEX(PIVOTBY(A1:B4,C1:C4,E1:E4,PERCENTOF,0,0,,0,,,1),2,3)"), 0.2);
     }
 
     #[test]

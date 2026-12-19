@@ -349,9 +349,29 @@ fn swap_font(font: &mut String, old: &ThemeFonts, new: &ThemeFonts) {
     }
 }
 
+/// A plain colour that is one of the old theme's accents belongs to the theme: it follows it from now on.
+fn adopt(old: &Theme, color: &str, scheme: &mut Option<String>) {
+    if scheme.is_none() {
+        let slot = ["accent1", "accent2", "accent3", "accent4", "accent5", "accent6"].into_iter().find(|s| old.colors.slot(s).is_some_and(|c| c.eq_ignore_ascii_case(color)));
+        *scheme = slot.map(String::from);
+    }
+}
+
 /// Applies a theme: theme colours, fonts and the background follow it.
 pub fn apply(pres: &mut Pres, theme: Theme) {
     let old = pres.theme.clone();
+    for slide in &mut pres.slides {
+        for e in &mut slide.elements {
+            e.walk_mut(&mut |e| {
+                if let Some(Fill::Solid { color, scheme, .. }) = &mut e.fill {
+                    adopt(&old, color, scheme);
+                }
+                if let Some(l) = &mut e.line {
+                    adopt(&old, &l.color, &mut l.scheme);
+                }
+            });
+        }
+    }
     for slide in &mut pres.slides {
         if let Some(bg) = &mut slide.background {
             recolor_fill(&theme, bg);

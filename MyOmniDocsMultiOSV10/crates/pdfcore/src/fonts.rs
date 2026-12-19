@@ -104,7 +104,7 @@ pub fn find(q: &Query) -> Option<Arc<Face>> {
         s += if f.italic == q.italic { 2 } else { 0 };
         s += if q.style.is_empty() || style_of(f) == q.style { 3 } else { 0 };
         s += if f.cff { 0 } else { 1 };
-        s += if !q.family.is_empty() && f.family.eq_ignore_ascii_case(&q.family) { 8 } else { 0 };
+        s += if !q.family.is_empty() && crate::substitute::plain(&f.family) == crate::substitute::plain(&q.family) { 8 } else { 0 };
         s
     };
     if q.bold && q.family.is_empty() {
@@ -118,7 +118,7 @@ pub fn find(q: &Query) -> Option<Arc<Face>> {
     }
     let known = {
         let faces = FACES.lock().ok()?;
-        faces.iter().filter(|f| f.covers(&q.chars)).max_by_key(|f| score(f)).cloned()
+        faces.iter().rev().filter(|f| f.covers(&q.chars)).max_by_key(|f| score(f)).cloned()
     };
     if let Some(b) = known.as_ref().filter(|b| q.widths.is_empty() && score(b) >= if q.family.is_empty() { 9 } else { 17 }) {
         return Some(b.clone());

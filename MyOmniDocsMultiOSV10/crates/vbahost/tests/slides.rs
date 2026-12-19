@@ -297,3 +297,10 @@ End With"#);
     let err = b.go("ActivePresentation.Slides(9).Delete").unwrap_err();
     assert!(err.contains("line 2"), "{err}");
 }
+
+#[test]
+fn a_see_through_gradient() {
+    let mut b = Bench::new();
+    let out = b.out("ActivePresentation.Slides.Add 1, ppLayoutBlank\nWith ActivePresentation.Slides(1).Shapes.AddShape(msoShapeOval, 10, 10, 50, 50).Fill\n.TwoColorGradient msoGradientHorizontal, 1\n.Transparency = 0.5\nDebug.Print .Transparency\nEnd With");
+    assert_eq!(out, [" 0.5"]);
+}

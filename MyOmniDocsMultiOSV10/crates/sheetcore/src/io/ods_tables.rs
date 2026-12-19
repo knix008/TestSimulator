@@ -3,6 +3,7 @@
 //! row, calculated columns, filters) rides along in our own namespace so our files keep everything.
 
 use super::ods_features::{of_range, read_range};
+use super::ods_rules::{filter_xml, read_filter};
 use crate::model::{Filter, Sheet, Table};
 use crate::util::{attr, xml_escape, Node};
 use std::fmt::Write as _;
@@ -12,9 +13,10 @@ pub(crate) fn database_ranges_xml(sheets: &[std::sync::Arc<Sheet>]) -> String {
     let mut x = String::new();
     for (si, s) in sheets.iter().enumerate() {
         if let Some(f) = &s.filter {
+            let (filter, own) = filter_xml(&f.columns, f.range.c1);
             let _ = write!(
                 x,
-                "<table:database-range table:name=\"__Anonymous_Sheet_DB__{si}\" table:target-range-address=\"{}\" table:contains-header=\"true\" table:display-filter-buttons=\"true\"/>",
+                "<table:database-range table:name=\"__Anonymous_Sheet_DB__{si}\" table:target-range-address=\"{}\" table:contains-header=\"true\" table:display-filter-buttons=\"true\"{own}>{filter}</table:database-range>",
                 xml_escape(&of_range(&s.name, f.range))
             );
         }
@@ -54,7 +56,7 @@ pub(crate) fn read_database_ranges(root: Node, sheets: &mut [Sheet]) {
         }
         if name.starts_with("__Anonymous_Sheet_DB__") || name.is_empty() {
             if buttons && sheets[si].filter.is_none() {
-                sheets[si].filter = Some(Filter { range, columns: Default::default() });
+                sheets[si].filter = Some(Filter { range, columns: read_filter(d, range.c1) });
             }
             continue;
         }

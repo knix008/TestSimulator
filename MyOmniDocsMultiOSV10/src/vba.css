@@ -1,0 +1,89 @@
+/* VBA macros (src/extras/vba*.js): their part of the macro editor, the boxes and forms they show,
+   and the layer over the page while one runs. */
+
+/* ── the macro editor: the project under the macros, breakpoints, variables */
+.macro-fields[hidden] { display: none; }
+.macro-fields[data-for="vba"] { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1fr); }
+.macro-list[data-ml="macros"] { flex: 2; border-bottom: 1px solid var(--border); }
+.macro-list[data-ml="vba"] { flex: 3; }
+.macro-side-head { display: grid; grid-template-columns: 16px minmax(0, 1fr) 28px 28px 28px; align-items: center; gap: 4px; height: 36px; padding: 0 8px; border-bottom: 1px solid var(--border); font-weight: 600; }
+.macro-side-head > .grow { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.macro-side-head > .icon-button { box-sizing: border-box; width: 28px; height: 28px; padding: 5px; }
+.macro-item > .icon { flex: none; }
+.macro-item.macro-proc { height: 24px; padding-left: 30px; font-size: 0.94em; }
+.macro-kind { color: var(--muted); display: block; line-height: 28px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.macro-gutter .gl { position: relative; }
+.macro-gutter .gl-break::before { content: ""; position: absolute; left: 5px; top: 5px; width: 10px; height: 10px; border-radius: 50%; background: var(--danger); }
+.macro-below { flex: none; display: flex; height: 110px; border-top: 1px solid var(--border); }
+.macro-below > .macro-output { flex: 1; min-width: 0; box-sizing: border-box; height: 100%; border-top: 0; }
+.macro-locals { flex: 1; min-width: 0; overflow: auto; border-left: 1px solid var(--border); }
+.macro-locals[hidden] { display: none; }
+.macro-locals table { width: 100%; border-collapse: collapse; table-layout: fixed; font: 12px/18px Consolas, "Cascadia Mono", monospace; }
+.macro-locals th { position: sticky; top: 0; background: var(--panel); text-align: left; font-weight: 600; }
+.macro-locals th, .macro-locals td { padding: 2px 8px; border-bottom: 1px solid var(--border); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; user-select: text; -webkit-user-select: text; }
+
+/* ── message and input boxes */
+.vba-message { display: flex; align-items: flex-start; gap: 14px; padding: 6px 2px; }
+.vba-message p { margin: 4px 0; min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; user-select: text; -webkit-user-select: text; }
+.vba-message .icon { flex: none; }
+.vba-input { display: grid; gap: 8px; }
+.vba-input > span { white-space: pre-wrap; overflow-wrap: anywhere; }
+.vba-input input { box-sizing: border-box; width: 100%; height: 30px; }
+
+/* ── while a macro runs: the page takes no other changes; after a moment a bar with Stop */
+.macro-shield { position: fixed; inset: 0; z-index: 3900; cursor: progress; }
+.macro-shield.brief { pointer-events: none; }
+.macro-running-bar { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: none; align-items: center; gap: 10px; box-sizing: border-box; min-width: 280px; max-width: min(560px, calc(100vw - 32px)); height: 44px; padding: 0 8px 0 14px; border: 1px solid var(--border); border-radius: 10px; background: var(--panel); color: var(--text); box-shadow: 0 8px 28px color-mix(in srgb, #000 25%, transparent); cursor: default; }
+.macro-shield.slow:not(.quiet) .macro-running-bar { display: flex; }
+.macro-running-bar > .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.macro-running-bar .small-button { flex: none; height: 28px; }
+.slideshow > .macro-shield { z-index: 20; }
+.slideshow > .vba-form { z-index: 30; }
+.slideshow > .vba-form-front { z-index: 31; }
+.slideshow > .dialog-overlay { z-index: 40; }
+.slideshow:has(> .dialog-overlay, > .vba-form) { cursor: default; }
+
+/* ── user forms: as their designer drew them, in the app's colours where none were chosen */
+.vba-form { position: fixed; z-index: 3910; width: auto; height: auto; max-width: none; max-height: none; padding: 0; }
+.vba-form-front { z-index: 3920; }
+.vba-form .popup-head { cursor: move; touch-action: none; }
+.vba-form-body { position: relative; overflow: hidden; background: var(--panel); color: var(--text); }
+.vba-form [hidden] { display: none !important; }
+.vba-control { position: absolute; box-sizing: border-box; line-height: 1.25; }
+.vba-form .vba-form-body .vba-control > :is(input[type="text"], input[type="password"], textarea) { box-sizing: border-box; width: 100%; height: 100%; min-height: 0; margin: 0; padding: 1px 4px; border: 1px solid var(--border); border-radius: 3px; background: inherit; color: inherit; font: inherit; resize: none; }
+.vba-textbox, .vba-combobox, .vba-listbox { background: var(--surface, var(--bg)); }
+.vba-form .vba-form-body .vba-control.vba-flat > :is(input[type="text"], input[type="password"], textarea) { border: 0; border-radius: 0; }
+.vba-control > .button { box-sizing: border-box; display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; min-width: 0; min-height: 0; padding: 0 4px; font: inherit; color: inherit; overflow: hidden; }
+.vba-control .vba-text { white-space: pre-wrap; overflow: hidden; }
+.vba-control .vba-text img { vertical-align: middle; max-width: 100%; max-height: 100%; }
+.vba-nowrap .vba-text { white-space: pre; }
+.vba-label { overflow: hidden; }
+.vba-control > label { display: flex; align-items: center; gap: 5px; width: 100%; height: 100%; }
+.vba-control > label > input { flex: none; margin: 0; }
+.vba-left-text > label { flex-direction: row-reverse; justify-content: space-between; }
+.vba-togglebutton > [aria-pressed="true"] { background: var(--soft-accent, var(--hover)); box-shadow: inset 0 0 0 1px var(--accent); }
+.vba-off { opacity: 0.55; }
+.vba-rows { box-sizing: border-box; width: 100%; height: 100%; overflow: auto; border: 1px solid var(--border); border-radius: 3px; background: inherit; text-align: left; cursor: default; }
+.vba-rows > [data-row] { display: flex; min-height: 1.3em; padding: 0 4px; white-space: nowrap; }
+.vba-rows > [data-row] > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; padding-right: 4px; box-sizing: border-box; }
+.vba-rows > [aria-selected="true"] { background: var(--accent); color: var(--accent-text, #fff); }
+.vba-form .vba-form-body .vba-control.vba-combobox > input[type="text"] { padding-right: 20px; }
+.vba-drop { position: absolute; right: 1px; top: 1px; bottom: 1px; width: 18px; display: grid; place-items: center; padding: 0; border: 0; background: none; color: inherit; cursor: pointer; }
+.vba-drop .icon { width: 12px; height: 12px; }
+.vba-rows.vba-list { position: absolute; left: 0; top: 100%; height: auto; max-height: 160px; z-index: 5; background: var(--surface, var(--bg)); box-shadow: 0 6px 18px color-mix(in srgb, #000 25%, transparent); }
+.vba-open { z-index: 6; }
+.vba-frame { border: 1px solid var(--border); border-radius: 4px; }
+.vba-legend { position: absolute; left: 8px; top: -0.65em; padding: 0 4px; background: var(--panel); white-space: nowrap; }
+.vba-inside { position: absolute; inset: 0; }
+.vba-multipage, .vba-tabstrip { border: 1px solid var(--border); }
+.vba-tabs { display: flex; gap: 2px; border-bottom: 1px solid var(--border); overflow: hidden; }
+.vba-tabs > button { padding: 2px 10px; border: 0; border-bottom: 2px solid transparent; background: none; color: inherit; font: inherit; white-space: nowrap; cursor: pointer; }
+.vba-tabs > [aria-selected="true"] { border-bottom-color: var(--accent); font-weight: 600; }
+.vba-multipage { display: flex; flex-direction: column; }
+.vba-multipage > .vba-pages { position: relative; inset: auto; flex: 1; min-height: 0; }
+.vba-scrollbar > input { width: 100%; height: 100%; margin: 0; }
+.vba-scrollbar > .vba-upright { writing-mode: vertical-lr; }
+.vba-spinbutton { display: flex; flex-direction: column; }
+.vba-spinbutton.vba-flat-spin { flex-direction: row-reverse; }
+.vba-spinbutton > button { flex: 1; min-width: 0; min-height: 0; display: grid; place-items: center; padding: 0; border: 1px solid var(--border); background: var(--surface, var(--bg)); color: inherit; cursor: pointer; }
+.vba-spinbutton > button .icon { width: 10px; height: 10px; }

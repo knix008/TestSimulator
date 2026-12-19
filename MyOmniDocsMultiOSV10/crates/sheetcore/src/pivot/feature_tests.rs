@@ -239,7 +239,7 @@ fn forms() {
 fn fold_and_list_records() {
     let mut wb = book();
     make(&mut wb, json!({ "rows": ["Region", "Product"], "values": [{ "field": "Sales" }] })).unwrap();
-    assert_eq!(super::edit::folds_json(&wb, 0).as_array().unwrap().len(), 2);
+    assert_eq!(super::edit::folds_json(&wb, 0)["folds"].as_array().unwrap().len(), 2);
     run(&mut wb, json!({ "op": "pivotExpand", "sheet": 0, "id": "p", "field": "Region", "item": "East", "collapsed": true })).unwrap();
     assert_eq!(grid(&wb), ["Region|Product|Sum of Sales", "East||60", "West|Ink|50", "|Pens|40", "West Total||90", "Grand Total||150"]);
     let cell = |wb: &Workbook, r: u32, c: u32| super::edit::cell_json(wb, 0, &json!({ "r": r, "c": c })).unwrap();
@@ -321,4 +321,112 @@ fn charts_follow() {
             assert_eq!(c["categories"], cats, "{more}");
         }
     }
+}
+
+#[test]
+fn field_buttons_and_page_filters_beside_slicers() {
+    let mut wb = book();
+    make(&mut wb, json!({ "rows": ["Product"], "cols": ["Region"], "values": [{ "field": "Sales" }], "filters": [{ "field": "Date" }], "fields": [{ "field": "Product", "label": { "op": "contains", "a": "n" } }] })).unwrap();
+    let m = super::edit::folds_json(&wb, 0)["menus"].clone();
+    let at: Vec<String> = m.as_array().unwrap().iter().map(|x| format!("{},{} {} {}", x["r"], x["c"].as_u64().unwrap() - 7, x["fields"][0].as_str().unwrap(), x["on"])).collect();
+    assert_eq!(at, ["0,1 Date false", "3,0 Product true", "2,0 Region false"]);
+    // A slicer leaves the page filter that shows everything where it is.
+    run(&mut wb, json!({ "op": "slicer", "sheet": 0, "id": "s", "slicer": { "id": "s", "name": "", "field": "Region", "pivot": "p", "x": 0, "y": 0, "w": 100, "h": 100 } })).unwrap();
+    run(&mut wb, json!({ "op": "slicerSelect", "sheet": 0, "id": "s", "items": ["East"] })).unwrap();
+    run(&mut wb, json!({ "op": "slicerSelect", "sheet": 0, "id": "s", "items": null })).unwrap();
+    assert_eq!(super::page_filters(&wb.doc.sheets[0].pivots[0]).len(), 1);
+}
+
+#[test]
+fn items_moved_by_hand() {
+    let mut wb = book();
+    make(&mut wb, json!({ "rows": ["Region", "Product"], "values": [{ "field": "Sales" }], "subtotals": false, "colTotals": false })).unwrap();
+    let mv = |wb: &mut Workbook, f: &str, i: &str, by: i32| run(wb, json!({ "op": "pivotMoveItem", "sheet": 0, "id": "p", "field": f, "item": i, "by": by })).unwrap();
+    mv(&mut wb, "Product", "Pens", -1);
+    assert_eq!(grid(&wb)[1..], ["East|Pens|30", "|Ink|30", "West|Pens|40", "|Ink|50"]);
+    mv(&mut wb, "Region", "East", 1);
+    assert_eq!(grid(&wb)[1..], ["West|Pens|40", "|Ink|50", "East|Pens|30", "|Ink|30"]);
+    // The last one stays.
+    mv(&mut wb, "Region", "East", 1);
+    assert_eq!(grid(&wb)[3], "East|Pens|30");
+}
+
+#[test]
+fn dates_left_out_of_chosen_groups_stay_dates_and_columns_fit() {
+    let mut wb = book();
+    make(&mut wb, json!({ "rows": ["Date"], "values": [{ "field": "Sales", "name": "What was sold in the whole of the period" }] })).unwrap();
+    let w = wb.doc.sheets[0].col_width(8);
+    assert!(w > 200.0, "{w}");
+    let first = crate::dates::serial(2025, 1, 10).unwrap().to_string();
+    run(&mut wb, json!({ "op": "pivotGroup", "sheet": 0, "id": "p", "field": "Date", "items": [first], "name": "Start" })).unwrap();
+    let g = grid(&wb);
+    assert!(g.iter().any(|x| x.starts_with("2025-02-20|")) && g.iter().any(|x| x.starts_with("Start|2025-01-10|")), "{g:?}");
+}
+
+#[test]
+fn names_of_months_in_both_languages() {
+    let mut wb = book();
+    make(&mut wb, json!({ "rows": ["Date"], "values": [{ "field": "Sales" }], "colTotals": false })).unwrap();
+    run(&mut wb, json!({ "op": "pivotGroup", "sheet": 0, "id": "p", "field": "Date", "by": ["months"] })).unwrap();
+    let all: Vec<String> = grid(&wb)[1..].iter().map(|l| l.split('|').next().unwrap().to_string()).collect();
+    assert!(all.len() > 2, "{all:?}");
+    let mut test = |op: &str, a: &str, b: &str| -> Vec<String> {
+        let mut p = serde_json::to_value(&wb.doc.sheets[0].pivots[0]).unwrap();
+        p["fields"] = json!([{ "field": "Date", "label": { "op": op, "a": a, "b": b } }]);
+        run(&mut wb, json!({ "op": "pivot", "sheet": 0, "id": "p", "pivot": p })).unwrap();
+        grid(&wb)[1..].iter().map(|l| l.split('|').next().unwrap().to_string()).collect()
+    };
+    let month = |t: &str| super::data::place("months", t).unwrap();
+    let ko = format!("{}월", month(&all[1]));
+    for a in [all[1].clone(), ko.clone()] {
+        assert_eq!(test("equals", &a, ""), [all[1].clone()], "{a}");
+        assert_eq!(test("notEquals", &a, ""), all.iter().filter(|x| **x != all[1]).cloned().collect::<Vec<_>>(), "{a}");
+        // Later in the year, not later in the alphabet.
+        assert_eq!(test("greater", &a, ""), all.iter().filter(|x| month(x) > month(&all[1])).cloned().collect::<Vec<_>>(), "{a}");
+        assert_eq!(test("between", &a, "12월"), all.iter().filter(|x| month(x) >= month(&all[1])).cloned().collect::<Vec<_>>(), "{a}");
+        assert!(!test("notContains", &a, "").contains(&all[1]));
+    }
+    assert_eq!(super::data::place("days", "3월 5일"), super::data::place("days", "5-Mar"));
+    assert_eq!(super::data::place("quarters", "2사분기"), super::data::place("quarters", "Qtr2"));
+}
+
+#[test]
+fn sorted_by_one_column() {
+    let order = |at: Json| -> Vec<String> {
+        let f = json!({ "field": "Product", "sort": "desc", "sortBy": 0, "sortAt": at });
+        shown(json!({ "rows": ["Product"], "cols": ["Region"], "values": [{ "field": "Sales" }], "fields": [f], "colTotals": false }))[2..].to_vec()
+    };
+    let total = order(json!([]));
+    for (at, name) in [(1, "East"), (2, "West")] {
+        let rows = order(json!([{ "field": "Region", "item": name }]));
+        let n: Vec<f64> = rows.iter().map(|l| l.split('|').nth(at).unwrap().parse().unwrap_or(0.0)).collect();
+        assert!(n.windows(2).all(|w| w[0] >= w[1]), "{name}: {rows:?}");
+    }
+    assert_ne!(order(json!([{ "field": "Region", "item": "East" }])), [] as [String; 0]);
+    assert_eq!(order(json!([{ "field": "Region", "item": "gone" }])), total);
+}
+
+#[test]
+fn periods_follow_the_day_and_the_file() {
+    let mut wb = book();
+    let day = crate::dates::serial(2026, 11, 20).unwrap();
+    wb.now_ms = Some((day - 25569.0) * 86_400_000.0);
+    let sort = json!({ "field": "Product", "sort": "desc", "sortBy": 0, "sortAt": [{ "field": "Region", "item": "East" }] });
+    make(&mut wb, json!({ "rows": ["Product"], "cols": ["Region"], "values": [{ "field": "Sales" }], "filters": [{ "field": "Date", "period": "thisMonth" }], "fields": [sort] })).unwrap();
+    let days = wb.doc.sheets[0].pivots[0].filters[0].days;
+    assert_eq!(days, Some([day - 19.0, day + 10.0]));
+    let now = grid(&wb);
+    for (what, bytes) in [("xlsx", crate::io::xlsx::write(&wb).unwrap()), ("ods", crate::io::ods::write(&wb).unwrap()), ("xls", crate::io::xls_write::write(&wb).unwrap())] {
+        let l = crate::api::load(&format!("a.{what}"), &bytes, "en").unwrap();
+        let (a, b) = (&l.doc.sheets[0].pivots[0], &wb.doc.sheets[0].pivots[0]);
+        assert_eq!((&a.filters, &a.fields), (&b.filters, &b.fields), "{what}");
+    }
+    // A month later there is nothing left; a quarter of any year stays.
+    wb.now_ms = Some((day + 40.0 - 25569.0) * 86_400_000.0);
+    run(&mut wb, json!({ "op": "refreshPivot", "sheet": 0, "id": "p" })).unwrap();
+    assert_ne!(grid(&wb), now);
+    let mut p = serde_json::to_value(&wb.doc.sheets[0].pivots[0]).unwrap();
+    p["filters"] = json!([{ "field": "Date", "period": "Q4" }]);
+    run(&mut wb, json!({ "op": "pivot", "sheet": 0, "id": "p", "pivot": p })).unwrap();
+    assert_eq!(grid(&wb), now);
 }

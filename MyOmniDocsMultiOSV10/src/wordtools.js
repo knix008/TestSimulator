@@ -20,14 +20,15 @@ import { t, getLanguage } from './i18n.js';
 import * as fmt from './editor/format.js';
 import * as native from './platform/native.js';
 import { chartSvg, CHART_KINDS } from './office/chart.js';
-import { slidePng } from './slide/slidemore.js';
+import { slidePng } from './slide/picture.js';
 import { setShapes, setShapeSource, shapeList, prepareShapes } from './slide/render.js';
 import { openPrint, printToPdfFile } from './ui/printwindow.js';
 import { documentPdf } from './editor/pdfpages.js';
 import { keepFont } from './editor/pdffonts.js';
 import { masterTools } from './mastertools.js';
 import { speak, blocksFrom } from './editor/readaloud.js';
-import { setSpec, specOf } from './editor/styles.js';
+import { setSpec, specOf, styleList, cssOf, withBase } from './editor/styles.js';
+import { applyStyleTo } from './wordformat.js';
 
 const lang = () => getLanguage();
 const stem = (name) => String(name ?? '').replace(/\.[^.]+$/, '');
@@ -196,7 +197,9 @@ function store(name) {
 
 const versionsStore = store('versions');
 const recoveryStore = store('recovery');
-const SESSION = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+// This run; it holds a lock of its name, so that another window sees that it is still there (suite/session.js).
+export const SESSION = `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+globalThis.navigator?.locks?.request(`myomnidocs-session-${SESSION}`, () => new Promise(() => {})).catch(() => {});
 const MAX_VERSIONS = 20;
 
 // ───────────────────────── the tools
@@ -453,7 +456,7 @@ export function wordTools(ctx) {
       ctx.notify('success', t('merge.pdfWritten', { name: native.baseName(path) }));
       return path;
     }
-    const made = await ctx.busy(t('merge.pdfMaking'), () => documentPdf(r.merged, { core, settings: ctx.state.settings, name, refresh: (v) => ctx.updateTocs(v), ask: values?.bytesOnly ? null : choosePdfFont }));
+    const made = await ctx.busy(t('merge.pdfMaking'), () => documentPdf(ctx.objects().forPaper(r.merged), { core, settings: ctx.state.settings, name, refresh: (v) => ctx.updateTocs(v), ask: values?.bytesOnly ? null : choosePdfFont }));
     const bytes = native.fromBase64(made.data);
     if (values?.bytesOnly) return bytes;
     const saved = await native.saveBytes(bytes, name, 'PDF', 'pdf');
@@ -550,6 +553,7 @@ export function wordTools(ctx) {
   /** Whether a change (by its undo label) is not allowed in the active document. */
   function blocks(label) {
     const mode = protection();
+    if (mode === 'trackedChanges' && ['accept', 'reject', 'acceptAll', 'rejectAll', 'review'].includes(label)) { ctx.notify('warning', t('review.locked')); return true; }
     if (!mode || mode === 'trackedChanges' || ['protect', 'test'].includes(label)) return false;
     if (mode === 'comments' && ['comment', 'comments'].includes(label)) return false;
     if (mode === 'forms' && ['check', 'control'].includes(label)) return false;
@@ -990,7 +994,6 @@ export function wordTools(ctx) {
 
   /** The table of authorities: each category with its citations and their pages. */
   function authoritiesHtml(v) {
-    const start = doc()?.model.page?.startNumber || 1;
     const cats = new Map();
     for (const field of v.body.querySelectorAll('.field[data-field^="ta:"]')) {
       const rest = field.dataset.field.slice(3);
@@ -1004,10 +1007,10 @@ export function wordTools(ctx) {
       const list = cats.get(category);
       if (!list.has(key)) list.set(key, { citation, pages: new Set() });
       const block = field.closest(BLOCKS) ?? field.parentElement;
-      if (v.view === 'print' && block) list.get(key).pages.add(v.pageOf(block) + start);
+      if (v.view === 'print' && block) list.get(key).pages.add(v.pageOf(block));
     }
     const order = (a, b) => a.localeCompare(b, undefined, { sensitivity: 'base' });
-    const rows = [...cats.keys()].sort((a, b) => a - b).map((n) => `<p class="l1"><span class="index-term">${escapeHtml(t(`toa.cat${n}`, null, String(n)))}</span><span class="toc-page"></span></p>${[...cats.get(n).values()].sort((a, b) => order(a.citation, b.citation)).map((c) => `<p class="l2"><span class="index-term">${escapeHtml(c.citation)}</span><span class="toc-page">${[...c.pages].sort((a, b) => a - b).join(', ')}</span></p>`).join('')}`).join('');
+    const rows = [...cats.keys()].sort((a, b) => a - b).map((n) => `<p class="l1"><span class="index-term">${escapeHtml(t(`toa.cat${n}`, null, String(n)))}</span><span class="toc-page"></span></p>${[...cats.get(n).values()].sort((a, b) => order(a.citation, b.citation)).map((c) => `<p class="l2"><span class="index-term">${escapeHtml(c.citation)}</span><span class="toc-page">${[...new Set([...c.pages].sort((a, b) => a - b).map((i) => v.pageLabel(i)))].join(', ')}</span></p>`).join('')}`).join('');
     return `<div class="toc index authorities" data-toc="1" data-levels="2" data-label="${AUTHORITIES}" contenteditable="false"><p class="toc-title">${escapeHtml(t('toa.title'))}</p>${rows || `<p class="toc-empty">${escapeHtml(t('toa.empty'))}</p>`}</div>`;
   }
   function tableOfAuthorities() {
@@ -1377,12 +1380,15 @@ export function wordTools(ctx) {
     const current = r ? fmt.blockStyle(fmt.selectedBlocks(r)[0]) : 'p';
     gallery = document.createElement('div');
     gallery.className = 'style-gallery popup';
-    const sample = (style) => {
+    const styles = styleList(doc()?.model);
+    const sample = ([style, name]) => {
+      const own = (doc()?.model.styles ?? []).find((s) => s.id === style && fmt.isOwnStyle(style));
+      if (own) return `<p style="${escapeHtml(cssOf(withBase(own, doc().model.styles)))}">${escapeHtml(name)}</p>`;
       const tag = /^h[1-6]$/.test(style) ? style : style === 'code' ? 'pre' : 'p';
       const cls = ['p', 'code'].includes(style) || /^h[1-6]$/.test(style) ? '' : ` class="${style}"`;
       return `<${tag}${cls}>${escapeHtml(t(`style.${style}`))}</${tag}>`;
     };
-    gallery.innerHTML = `<div class="sg-head">${icon('styleGallery')}<b>${escapeHtml(t('cmd.stylesGallery'))}</b></div><div class="sg-grid">${fmt.PARAGRAPH_STYLES.map((s) => `<button type="button" class="sg-card ${s === current ? 'active' : ''}" data-style="${s}" title="${escapeHtml(t(`style.${s}`))}"><div class="sg-sample doc-body">${sample(s)}</div></button>`).join('')}</div>`;
+    gallery.innerHTML = `<div class="sg-head">${icon('styleGallery')}<b>${escapeHtml(t('cmd.stylesGallery'))}</b></div><div class="sg-grid">${styles.map((s) => `<button type="button" class="sg-card ${s[0] === current ? 'active' : ''}" data-style="${escapeHtml(s[0])}" title="${escapeHtml(s[1])}"><div class="sg-sample doc-body">${sample(s)}</div></button>`).join('')}</div>`;
     document.body.appendChild(gallery);
     const at = (anchor instanceof Element ? anchor : ctx.root.querySelector('#toolbar'))?.getBoundingClientRect();
     gallery.style.left = `${Math.max(8, Math.min(window.innerWidth - gallery.offsetWidth - 8, at ? at.left : 80))}px`;
@@ -1397,7 +1403,7 @@ export function wordTools(ctx) {
     setTimeout(() => document.addEventListener('pointerdown', galleryOutside, true), 0);
     return true;
   }
-  const applyStyle = (style) => ctx.edit('style', (root) => fmt.applyBlockStyle(root, style));
+  const applyStyle = (style) => ctx.edit('style', (root) => applyStyleTo(root, style, doc()?.model));
 
   /** Design → Document theme…: the colours and fonts of the headings and the body text. values { theme }. */
   async function docTheme(values = null) {
@@ -1528,7 +1534,6 @@ export function wordTools(ctx) {
 
   setInterval(() => { keepForRecovery().catch(() => {}); }, 60000);
   globalThis.addEventListener?.('pagehide', () => { keepForRecovery().catch(() => {}); });
-  setTimeout(async () => { const n = (await recoverable()).length; if (n) ctx.notify('info', t('recover.found', { n })); }, 4000);
 
   // ── the commands
 

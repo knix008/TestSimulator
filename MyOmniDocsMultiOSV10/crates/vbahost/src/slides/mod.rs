@@ -1,12 +1,13 @@
 //! The presentation's object model: the presentation, its slides, masters and shows. Shapes, tables and
 //! charts are in shapes.rs; what a shape is made of (fill, line, text) is shared with sheets (el.rs).
 
+mod across;
 mod shapes;
 
 use crate::consts;
 use crate::dialog::{unit, Picker};
 use crate::el::Part;
-use crate::obj::{boolean, done, double, give, href, long, node, not_here, nothing, text, which, wrap, ArgsX, Kind, Which};
+use crate::obj::{window_edge, boolean, done, double, give, href, long, node, not_here, nothing, text, which, wrap, ArgsX, Kind, Which};
 use serde_json::{json, Value as Json};
 use slidecore::layouts;
 use slidecore::model::{Comment, El, Fill, Pres, Slide, Transition};
@@ -511,6 +512,9 @@ impl SlideHost {
             let n = self.plain(a.pos.first().or(a.named.first().map(|x| &x.1)).cloned().ok_or_else(|| RtError::new(449))?)?.to_f64()?;
             return done(Value::Single((n * k) as f32));
         }
+        if let Some(x) = window_edge(name) {
+            return done(Value::Double(x));
+        }
         match name {
             "application" | "powerpoint" | "parent" => give(Node::App),
             "" | "name" | "caption" => text("MyOmniDocs"),
@@ -567,6 +571,7 @@ impl SlideHost {
                 _ => Err(RtError::no_member("DocumentWindows", name)),
             },
             Node::Window => match name {
+                n if window_edge(n).is_some() => done(Value::Double(window_edge(n).unwrap_or(0.0))),
                 "view" => give(Node::View),
                 "selection" => give(Node::Selection),
                 "presentation" | "parent" => give(Node::File),
@@ -701,6 +706,7 @@ impl SlideHost {
                         initials: a.text(3, "authorinitials")?.unwrap_or_default(),
                         text: a.text(4, "text")?.unwrap_or_default(),
                         date: crate::word::iso_now(),
+                        ..Default::default()
                     };
                     let list = &mut self.slide_mut(id)?.comments;
                     list.push(Comment { id: format!("c{}", list.len() + 1), ..c });
@@ -899,7 +905,7 @@ impl SlideHost {
                 if format == 32 {
                     return self.ask(json!({ "kind": "pdf", "name": file }), Pending::Nothing);
                 }
-                self.ask(json!({ "kind": "saveBook", "as": true, "name": file }), Pending::Nothing)
+                self.ask(json!({ "kind": "saveBook", "as": true, "copy": name == "savecopyas", "name": file }), Pending::Nothing)
             }
             "exportasfixedformat" | "exportasfixedformat2" => {
                 let file = a.text(0, "path")?.unwrap_or_default();

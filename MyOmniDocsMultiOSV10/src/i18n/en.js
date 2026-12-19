@@ -6,8 +6,15 @@ import share from './en-share.js';
 import speech from './en-speech.js';
 import plus from './en-plus.js';
 import objects from './en-objects.js';
+import format from './en-format.js';
 import spell from './en-spell.js';
 import draw from './en-draw.js';
+import tables from './en-tables.js';
+import drawing from './en-drawing.js';
+import slides from './en-slides.js';
+import sheets from './en-sheets.js';
+import suite from './en-suite.js';
+import pdf from './en-pdf.js';
 
 const base = {
   // menus
@@ -146,4 +153,4 @@ const base = {
   'tour.done.title': 'All done', 'tour.done.text': "Now try it yourself. Help › User's guide (F1) and the tutorial document have the details; Help › Keyboard shortcuts lists every key.",
 };
 
-export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...spell, ...draw };
+export default { ...base, ...extra, ...doc, ...office, ...share, ...speech, ...plus, ...objects, ...format, ...spell, ...draw, ...tables, ...drawing, ...slides, ...sheets, ...suite, ...pdf };

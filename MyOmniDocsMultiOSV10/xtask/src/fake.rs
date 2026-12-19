@@ -72,6 +72,24 @@ fn reply_for(body: &[u8]) -> &'static str {
     }
 }
 
+/// A document's numbered lines ("3| text") with "EN " in front of each text, the run marks kept.
+fn translated(body: &[u8]) -> Option<String> {
+    let asked: serde_json::Value = serde_json::from_slice(body).ok()?;
+    let messages = asked["messages"].as_array()?;
+    if !messages.iter().any(|m| m["content"].as_str().is_some_and(|c| c.contains("[task:translateDoc]"))) {
+        return None;
+    }
+    let lines = messages.last()?["content"].as_str()?.lines().filter_map(|line| {
+        let (number, text) = line.split_once("| ")?;
+        Some(text.strip_prefix("<0>").map_or_else(|| format!("{number}| EN {text}"), |rest| format!("{number}| <0>EN {rest}")))
+    });
+    Some(lines.collect::<Vec<_>>().join("\n"))
+}
+
+fn answer_for(body: &[u8]) -> String {
+    translated(body).unwrap_or_else(|| reply_for(body).to_string())
+}
+
 fn halves(text: &str) -> (String, String) {
     let mid = text.char_indices().nth(text.chars().count() / 2).map(|(i, _)| i).unwrap_or(0);
     (text[..mid].to_string(), text[mid..].to_string())
@@ -82,12 +100,12 @@ fn ai(method: &str, rest: &str, body: &[u8]) -> Answer {
         ("GET", "api/tags") => answer("200 OK", "application/json", r#"{"models":[{"name":"fake-model"},{"name":"fake-model-2"}]}"#),
         ("GET", "v1/models") => answer("200 OK", "application/json", r#"{"object":"list","data":[{"id":"fake-compatible"}]}"#),
         ("POST", "api/chat") => {
-            let (a, b) = halves(reply_for(body));
+            let (a, b) = halves(&answer_for(body));
             let line = |content: &str, done: bool| format!("{}\n", serde_json::json!({ "message": { "role": "assistant", "content": content }, "done": done }));
             answer("200 OK", "application/x-ndjson", format!("{}{}{}", line(&a, false), line(&b, false), line("", true)))
         }
         ("POST", "v1/chat/completions") => {
-            let (a, b) = halves(reply_for(body));
+            let (a, b) = halves(&answer_for(body));
             let event = |content: &str| format!("data: {}\n\n", serde_json::json!({ "choices": [{ "index": 0, "delta": { "content": content } }] }));
             answer("200 OK", "text/event-stream", format!("{}{}data: [DONE]\n\n", event(&a), event(&b)))
         }

@@ -3,8 +3,11 @@
 // commands for the command table, the Tools menu, File-menu entries, right-click entries for every
 // editor, the start page's Cloud card, the message bar, the assistant panel, and what happens when a
 // file is opened or saved.
-import { H, typeOf, extrasOf, docBytes, extOf, withExtras, MACRO_ENABLED, PACKAGES, coreFormat } from './host.js';
+import { H, typeOf, extrasOf, docBytes, extOf, withExtras, MACRO_ENABLED, HOLDS_VBA, PACKAGES, coreFormat } from './host.js';
 import * as macros from './macros.js';
+import * as vba from './vba.js';
+import * as vbaforms from './vbaforms.js';
+import * as vbaboxes from './vbaboxes.js';
 import * as aiMod from './ai.js';
 import * as collab from './collab.js';
 import * as cloud from './cloud.js';
@@ -101,7 +104,7 @@ function commandTable(C) {
     'macro.record': C('cmd.macro.record', 'macroRecord', () => (macros.isRecording() ? macros.stopRecording() : macros.startRecording()), { checked: () => macros.isRecording() }),
     'macro.run': C('cmd.macro.run', 'macroRun', () => runMacroDialog()),
     'macro.editor': C('cmd.macro.editor', 'macroEditor', () => openMacroEditor(), { key: 'Alt+F11' }),
-    'macro.enable': C('cmd.macro.enable', 'macroEnable', () => macros.enableMacros(), { enabled: () => Boolean(H.activeDoc()?.macros?.length) && H.activeDoc()?.macrosEnabled === false }),
+    'macro.enable': C('cmd.macro.enable', 'macroEnable', () => macros.enableMacros(), { enabled: () => Boolean(H.activeDoc()?.macros?.length || H.activeDoc()?.vba) && H.activeDoc()?.macrosEnabled === false }),
     'macro.security': C('cmd.macro.security', 'macroTrust', () => H.openSettings('macros')),
     'macro.assign': C('cmd.macro.assign', 'macroAssign', () => assignDialog()),
     'macro.reference': C('cmd.macro.reference', 'macroReference', () => H.openGuide(['Macro reference', '매크로 참조'])),
@@ -165,7 +168,7 @@ export function toolsMenu() {
     ...(type === 'pdf' ? [] : [{ label: t('submenu.dictation'), icon: 'dictation', items: H.menuItems(['dictation', 'dictation.file', 'sep', 'dictation.settings']) }]),
     { label: t('submenu.macros'), icon: 'macroRun', items: [
       ...H.menuItems(['macro.record', 'macro.run', 'macro.editor', 'sep', 'macro.assign', 'macro.enable', 'macro.security', 'sep', 'macro.reference']),
-      ...(qat.length ? ['sep', ...qat.slice(0, 12).map((m) => ({ label: m.name, icon: m.scope === 'document' ? 'macroDocument' : 'macroEditor', key: m.key || undefined, run: () => macros.runMacro(m) }))] : []),
+      ...(qat.length ? ['sep', ...qat.slice(0, 12).map((m) => ({ label: m.name, icon: m.vba ? 'macroVba' : m.scope === 'document' ? 'macroDocument' : 'macroEditor', key: m.key || undefined, run: () => macros.runMacro(m) }))] : []),
     ] },
     { label: t('submenu.collab'), icon: 'collabPeople', items: H.menuItems(['collab.start', 'collab.join', 'collab.leave', 'sep', 'collab.panel', 'sep', 'collab.saveVersion', 'collab.versions']) },
     { label: t('submenu.share'), icon: 'shareLink', items: H.menuItems(['share.link', 'share.email', 'share.pdf']) },
@@ -226,6 +229,9 @@ export function quickAccessHtml() {
   return `<div class="tool-group qat-group" role="group" aria-label="${escapeHtml(t('macro.qat'))}">${list.map((m) => `<button class="tool-button qat-button" data-macro-run="${escapeHtml(m.id)}" title="${escapeHtml(`${t('macro.runIt')}: ${m.name}${m.key ? ` (${m.key})` : ''}`)}" aria-label="${escapeHtml(m.name)}">${icon('macroButton')}</button>`).join('')}</div><span class="tool-sep" aria-hidden="true"></span>`;
 }
 
+/** A key a macro took for itself (Application.OnKey): before the app's own commands. */
+export const keyFirst = (key) => vba.keyFirst(H.activeDoc(), key);
+
 /** A key the app did not take: a macro with that shortcut runs. */
 export function handleKey(key) {
   const macro = macros.macroForKey(key);
@@ -241,10 +247,16 @@ export async function afterOpen(doc, name, data) {
   macros.adoptExtras(doc, extras);
   const ext = name.split('.').pop().toLowerCase();
   if (MACRO_ENABLED.has(ext)) doc.format = ext;
+  if (doc.vba) { await vba.opened(doc); macros.changed(); }
 }
 
 /** The bytes a core wrote, with the document's macros added (Save of an office document). */
-export const embedExtras = (doc, data, ext) => withExtras(doc, data, ext);
+export const embedExtras = (doc, data, ext) => {
+  // The other formats have no place for a VBA project: said at the save, the open document keeps it.
+  if (vba.hasVba(doc) && !HOLDS_VBA.has(ext) && ext !== 'pdf') H.notify('warning', t('macro.vba.notKept', { ext }));
+  return withExtras(doc, data, ext);
+};
+export { vba };
 export const needsEmbedding = (doc) => Boolean(doc?.macros?.length || doc?.vba || doc?.hadExtras);
 
 /** Save on a document that came from a cloud drive goes back there. */
@@ -265,12 +277,15 @@ export function editorCreated(doc) {
     const apply = e.apply;
     e.apply = function recordedApply(label, ops) { macros.recordSheetOps(label, ops); return apply.call(this, label, ops); };
     e.recorded = true;
+    vba.watchSheet(doc);
   }
 }
 
 /** Drawn with the chrome: the message bar and the panel. */
 export function render() {
+  vba.noticeDocuments();
   macros.updateBar();
+  macros.follow();
   renderAssist();
   dictation.render();
 }
@@ -282,12 +297,12 @@ export const cloudCardHtml = () => cloud.cloudCardHtml();
 export const startCards = (card) => [card('cloud', 'cloudDrive', t('start.cloudCard'), cloud.cloudCardHtml())];
 
 /** Formats that are packages (macros can be kept in them) and the core's format for a macro-enabled one. */
-export const PACKAGE_EXTS = PACKAGES;
+export const PACKAGE_EXTS = new Set([...PACKAGES, ...HOLDS_VBA]);
 export { coreFormat };
 
 /** A macro run by its name (a spreadsheet's form button). */
 export function runMacroByName(name) {
-  const macro = macros.allMacros().find((m) => m.name === name);
+  const macro = macros.allMacros().find((m) => m.name === name) ?? vba.findByName(H.activeDoc(), name);
   if (!macro) { H.notify('warning', t('macro.notFound', { name })); return null; }
   return macros.runMacro(macro);
 }
@@ -317,13 +332,15 @@ export function input(event) {
 }
 
 /** For the tests and the tool windows. */
-export const api = { macros, ai: aiMod, collab, cloud, versions, share, dictation, packs, openAssist, assistOpen, renderAssist, docBytes, extOf, openBytes: (name, data) => H.openBytesAs(name, data), renderToolbar: () => H.renderToolbar() };
+export const api = { macros, vba, vbaforms, vbaboxes, ai: aiMod, collab, cloud, versions, share, dictation, packs, openAssist, assistOpen, renderAssist, docBytes, extOf, openBytes: (name, data) => H.openBytesAs(name, data), renderToolbar: () => H.renderToolbar() };
 
 export function initExtras(host, C) {
   Object.assign(H, host, { openAssist, renderAssist, assistOpen });
   Object.assign(host.commands, commandTable(C));
   macros.serveMacroCalls();
   handle('extrasRun', (id) => H.run(id));
+  // A shape of a slide show whose click runs a macro.
+  document.addEventListener('show-macro', (event) => runMacroByName(event.detail));
   serveToolWindows();
   collab.joinFromLink();
   return api;

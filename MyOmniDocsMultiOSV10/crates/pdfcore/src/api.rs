@@ -4,7 +4,7 @@ use crate::obj::Model;
 use crate::text::{self, Item};
 use crate::{annot, compare, cstream, edit, encrypt, forms, images, load, meta, ocr, optimize, sign};
 use base64::Engine as _;
-use hayro::hayro_interpret::{InterpreterSettings, RenderContent};
+use hayro::hayro_interpret::RenderContent;
 use hayro::hayro_syntax::page::{Page, Rotation};
 use hayro::hayro_syntax::{DecryptionError, LoadPdfError, Pdf};
 use hayro::vello_cpu::color::palette::css::WHITE;
@@ -13,20 +13,87 @@ use serde_json::{json, Value};
 use std::collections::HashMap;
 use std::sync::{Arc, LazyLock, Mutex};
 
-struct Doc {
-    name: String,
-    /// Shared so rendering and text extraction run without holding the registry lock.
+pub(crate) struct Doc {
+    pub name: String,
+    /// The file as last written. Shared so rendering and text extraction run without holding the registry lock.
     pdf: Arc<Pdf>,
-    model: Model,
+    /// The model `pdf` was read from or written as; another one than `model` while edits wait to be written.
+    written: Arc<Model>,
+    pub model: Arc<Model>,
+    /// Something was taken out for good: the next write leaves nothing of the old file behind.
+    rewrite: bool,
     encrypted: bool,
     /// The password the file was opened with and what its protection allowed (kept for saving it protected again).
     password: String,
     perms: Option<encrypt::Perms>,
-    /// Bumped on every edit.
+    /// Bumped when the pages' own drawing changes (or their number).
     generation: u64,
-    /// Text runs per page, filled on demand and dropped on every edit.
+    /// Bumped on every edit.
+    edits: u64,
+    /// Text runs per page, filled on demand and dropped when the pages change.
     text: HashMap<usize, Arc<Vec<Item>>>,
+    /// Layers shown or hidden while looking (not part of the file).
+    pub layers: HashMap<u32, bool>,
+    /// One-page copies for drawing a page with its signatures, pictures and foreign notes: (page, edits) → file.
+    views: Vec<(usize, u64, Option<Arc<Pdf>>)>,
+    /// Earlier states, for undo.
+    snaps: Vec<(u32, State)>,
+    next_snap: u32,
 }
+
+/// A document at one moment; the parts are shared with the ones before and after.
+#[derive(Clone)]
+struct State {
+    pdf: Arc<Pdf>,
+    written: Arc<Model>,
+    model: Arc<Model>,
+    rewrite: bool,
+}
+
+impl Doc {
+    /// The file with every edit in it.
+    pub fn fresh(&mut self) -> Result<Arc<Pdf>, String> {
+        if !Arc::ptr_eq(&self.written, &self.model) {
+            // A signed document is changed by appending, so its signatures keep covering what was signed.
+            let bytes = if !self.rewrite && !self.encrypted && sign::has_signatures(&self.written) {
+                self.model.write_update(self.pdf.data().as_ref(), &self.written)
+            } else {
+                self.model.write()
+            };
+            self.pdf = Arc::new(Pdf::new(bytes).map_err(load_error)?);
+            self.written = self.model.clone();
+            self.rewrite = false;
+        }
+        Ok(self.pdf.clone())
+    }
+
+    fn state(&self) -> State {
+        State { pdf: self.pdf.clone(), written: self.written.clone(), model: self.model.clone(), rewrite: self.rewrite }
+    }
+
+    /// How many earlier states are worth keeping: fewer for documents with very many objects.
+    fn undo_limit(&self) -> usize {
+        (3_000_000 / self.model.objs.len().max(1)).clamp(4, 60)
+    }
+
+    fn touched(&mut self, pages_too: bool) {
+        self.edits += 1;
+        self.views.clear();
+        if pages_too {
+            self.generation += 1;
+            self.text.clear();
+        }
+    }
+}
+
+/// Edits that leave the pages' own drawing as it is: the page need not be drawn or read again.
+const LIGHT: [&str; 18] = [
+    "addAnnot", "updateAnnot", "removeAnnot", "setMeta", "setFields", "resetFields", "updateField", "addField", "removeField", "copyField", "importData", "moveField", "tabOrder",
+    "setOutline", "setLabels", "attachFile", "removeAttachment", "setView",
+];
+
+/// Edits that take something out of the file for good.
+const CLEARING: [&str; 3] = ["redact", "applyRedactions", "sanitize"];
 
 struct Registry {
     next: u32,
@@ -35,18 +102,18 @@ struct Registry {
 
 static REG: LazyLock<Mutex<Registry>> = LazyLock::new(|| Mutex::new(Registry { next: 1, docs: HashMap::new() }));
 
-fn b64() -> base64::engine::GeneralPurpose {
+pub(crate) fn b64() -> base64::engine::GeneralPurpose {
     base64::engine::general_purpose::STANDARD
 }
 
-fn decode_b64(s: &str) -> Result<Vec<u8>, String> {
+pub(crate) fn decode_b64(s: &str) -> Result<Vec<u8>, String> {
     // Tolerate a data: URL prefix.
     let s = s.trim();
     let s = s.find(";base64,").map(|i| &s[i + 8..]).unwrap_or(s);
     b64().decode(s).map_err(|e| format!("bad base64: {e}"))
 }
 
-fn load_error(e: LoadPdfError) -> String {
+pub(crate) fn load_error(e: LoadPdfError) -> String {
     match e {
         LoadPdfError::Decryption(DecryptionError::PasswordProtected) => "password".into(),
         LoadPdfError::Decryption(DecryptionError::UnsupportedAlgorithm) => "unsupported encryption".into(),
@@ -64,15 +131,18 @@ fn is_encrypted(data: &[u8]) -> bool {
 
 /// Parse a file into the renderer's view and the editable model. Encrypted files come back decrypted.
 fn parse(data: Vec<u8>, password: &str) -> Result<(Pdf, Model, bool), String> {
+    let data = Arc::new(data);
     if !data.windows(5).take(1024).any(|w| w == b"%PDF-") {
         return Err("invalid PDF".into());
     }
     let encrypted = is_encrypted(&data);
-    let pdf = Pdf::new_with_password(data, password).map_err(|e| match e {
+    let pdf = match Pdf::new_with_password(data.clone(), password) {
         // A wrong key can make an encrypted file look malformed.
-        LoadPdfError::Invalid if encrypted => "password".to_string(),
-        e => load_error(e),
-    })?;
+        Err(LoadPdfError::Invalid) if encrypted => return Err("password".into()),
+        // Damaged beyond the reader's own repair: put together from the objects found in it.
+        Err(LoadPdfError::Invalid) => crate::raw::recover(&data).and_then(|d| Pdf::new(d).ok()).ok_or_else(|| load_error(LoadPdfError::Invalid))?,
+        r => r.map_err(load_error)?,
+    };
     let mut model = load::load(&pdf)?;
     annot::normalize(&mut model);
     forms::fix_needed_appearances(&mut model);
@@ -84,7 +154,7 @@ fn parse(data: Vec<u8>, password: &str) -> Result<(Pdf, Model, bool), String> {
     Ok((pdf, model, false))
 }
 
-fn load_model(bytes: &[u8]) -> Result<Model, String> {
+pub(crate) fn load_model(bytes: &[u8]) -> Result<Model, String> {
     parse(bytes.to_vec(), "").map(|(_, m, _)| m)
 }
 
@@ -97,7 +167,7 @@ fn rotation(p: &Page<'_>) -> i32 {
     }
 }
 
-fn doc_json(id: u32, d: &Doc) -> Value {
+pub(crate) fn doc_json(id: u32, d: &Doc) -> Value {
     let pages: Vec<Value> = d
         .pdf
         .pages()
@@ -113,7 +183,11 @@ fn doc_json(id: u32, d: &Doc) -> Value {
         "name": d.name,
         "pages": pages,
         "meta": meta::read(&d.model),
-        "outline": meta::outline(&d.model),
+        "outline": crate::outline::read(&d.model),
+        "labels": crate::outline::labels(&d.model),
+        "opening": crate::outline::opening(&d.model),
+        "layers": crate::layers::read(&d.model, &d.layers).len(),
+        "attachments": crate::attach::read(&d.model).len(),
         "encrypted": d.encrypted,
         "permissions": d.perms.map(|p| json!({ "print": p.print, "copy": p.copy, "edit": p.edit, "annotate": p.annotate })),
         "fields": forms::fields(&d.model).iter().filter(|f| f.kind != "push").count(),
@@ -126,7 +200,7 @@ fn id_arg(args: &Value) -> Result<u32, String> {
     args.get("id").and_then(|v| v.as_u64()).map(|v| v as u32).ok_or_else(|| "id missing".into())
 }
 
-fn page_arg(args: &Value, pdf: &Pdf) -> Result<usize, String> {
+pub(crate) fn page_arg(args: &Value, pdf: &Pdf) -> Result<usize, String> {
     let p = args.get("page").and_then(|v| v.as_u64()).ok_or("page missing")? as usize;
     if p >= pdf.pages().len() {
         return Err(format!("page {p} out of range"));
@@ -134,7 +208,7 @@ fn page_arg(args: &Value, pdf: &Pdf) -> Result<usize, String> {
     Ok(p)
 }
 
-fn with_doc<T>(args: &Value, f: impl FnOnce(u32, &mut Doc) -> Result<T, String>) -> Result<T, String> {
+pub(crate) fn with_doc<T>(args: &Value, f: impl FnOnce(u32, &mut Doc) -> Result<T, String>) -> Result<T, String> {
     let id = id_arg(args)?;
     let mut reg = REG.lock().map_err(|_| "registry poisoned")?;
     let d = reg.docs.get_mut(&id).ok_or_else(|| format!("no document {id}"))?;
@@ -142,7 +216,7 @@ fn with_doc<T>(args: &Value, f: impl FnOnce(u32, &mut Doc) -> Result<T, String>)
 }
 
 /// Render a page to a pixmap (white background), keeping the bitmap within sane bounds.
-fn render_pixmap(pdf: &Pdf, page: usize, scale: f64, annots: bool) -> Result<hayro::vello_cpu::Pixmap, String> {
+pub(crate) fn render_pixmap(pdf: &Pdf, page: usize, scale: f64, annots: bool) -> Result<hayro::vello_cpu::Pixmap, String> {
     let p = pdf.pages().get(page).ok_or_else(|| format!("page {page} out of range"))?;
     let (w, h) = p.render_dimensions();
     let mut s = scale.max(0.01);
@@ -155,7 +229,7 @@ fn render_pixmap(pdf: &Pdf, page: usize, scale: f64, annots: bool) -> Result<hay
     if annots {
         content |= RenderContent::ANNOTATIONS;
     }
-    let settings = InterpreterSettings { render_content: content, ..Default::default() };
+    let settings = crate::substitute::settings(content);
     let cache = RenderCache::new();
     Ok(hayro::render(p, &cache, &settings, &RenderSettings::default(), &PixmapSettings { x_scale: s as f32, y_scale: s as f32, bg_color: WHITE }))
 }
@@ -169,18 +243,49 @@ fn single_page(m: &Model, page: usize, f: impl FnOnce(&mut Model, u32)) -> Resul
     Pdf::new(c.write()).map_err(load_error)
 }
 
-/// The page with its signature fields drawn (other annotations are drawn by the page itself).
-fn signed_widgets(m: &Model, page: usize) -> Vec<u32> {
+/// The annotations that are drawn with the page: signature fields and buttons, pictures put on the page,
+/// and the notes of other programs (with the look they were given). The editor draws the rest itself.
+fn drawn_with_page(m: &Model, page: usize) -> Vec<u32> {
     let Some(&p) = m.pages.get(page) else { return Vec::new() };
     let on_page: Vec<u32> = m.dict(p).and_then(|d| m.rarray(d.get("Annots"))).map(|a| a.iter().filter_map(|o| o.as_ref_id()).collect()).unwrap_or_default();
-    forms::fields(m)
-        .into_iter()
-        .filter(|f| f.kind == "signature")
-        .flat_map(|f| f.widgets)
-        .filter(|w| on_page.contains(w) && m.dict(*w).is_some_and(|d| d.contains("AP")))
-        // Pictures put on the page (a drawn signature, initials) are part of the page's look too.
-        .chain(on_page.iter().copied().filter(|&a| m.dict(a).is_some_and(|d| d.name("Subtype") == Some(b"Stamp".as_slice()) && d.name("Name") == Some(b"Picture".as_slice()))))
-        .collect()
+    if on_page.is_empty() {
+        return on_page;
+    }
+    let widgets: std::collections::HashSet<u32> = forms::fields(m).into_iter().filter(|f| matches!(f.kind, "signature" | "push")).flat_map(|f| f.widgets).collect();
+    on_page.into_iter().filter(|&a| m.dict(a).is_some_and(|d| if d.is_type("Subtype", "Widget") { widgets.contains(&a) && d.contains("AP") } else { annot::drawn(m, a) })).collect()
+}
+
+/// The copy of page `page` that is drawn instead of it, when it needs one (see [`drawn_with_page`]; layers switched while looking).
+fn view_of(d: &mut Doc, page: usize, annots: bool) -> Result<Option<Arc<Pdf>>, String> {
+    let key = page * 2 + usize::from(annots);
+    if let Some((_, _, v)) = d.views.iter().find(|v| v.0 == key && v.1 == d.edits) {
+        return Ok(v.clone());
+    }
+    let extra = if annots { Vec::new() } else { drawn_with_page(&d.model, page) };
+    // Drawn with its notes and fields while edits of them wait to be written: from a copy of the page.
+    let waiting = annots && !Arc::ptr_eq(&d.written, &d.model);
+    let view = if extra.is_empty() && d.layers.is_empty() && !waiting {
+        None
+    } else {
+        let layers = d.layers.clone();
+        Some(Arc::new(single_page(&d.model, page, |m, p| {
+            for w in extra {
+                forms::stamp_appearance(m, p, w);
+            }
+            crate::layers::show(m, &layers);
+        })?))
+    };
+    if d.views.len() >= 12 {
+        d.views.remove(0);
+    }
+    d.views.push((key, d.edits, view.clone()));
+    Ok(view)
+}
+
+/// The other layers are kept as they are: switched while looking, for every page.
+pub(crate) fn switch_layers(d: &mut Doc, layers: HashMap<u32, bool>) {
+    d.layers = layers;
+    d.views.clear();
 }
 
 fn render_png(pdf: &Pdf, page: usize, scale: f64, annots: bool) -> Result<Value, String> {
@@ -199,7 +304,7 @@ fn render_png(pdf: &Pdf, page: usize, scale: f64, annots: bool) -> Result<Value,
     if annots {
         content |= RenderContent::ANNOTATIONS;
     }
-    let settings = InterpreterSettings { render_content: content, ..Default::default() };
+    let settings = crate::substitute::settings(content);
     let cache = RenderCache::new();
     let pix = hayro::render(
         p,
@@ -214,7 +319,7 @@ fn render_png(pdf: &Pdf, page: usize, scale: f64, annots: bool) -> Result<Value,
 }
 
 /// Text runs of the given pages; extraction happens outside the registry lock.
-fn page_items(id: u32, pages: Option<Vec<usize>>) -> Result<Vec<Arc<Vec<Item>>>, String> {
+pub(crate) fn page_items(id: u32, pages: Option<Vec<usize>>) -> Result<Vec<Arc<Vec<Item>>>, String> {
     let (pdf, generation, mut cached) = {
         let reg = REG.lock().map_err(|_| "registry poisoned")?;
         let d = reg.docs.get(&id).ok_or_else(|| format!("no document {id}"))?;
@@ -245,11 +350,11 @@ fn page_items(id: u32, pages: Option<Vec<usize>>) -> Result<Vec<Arc<Vec<Item>>>,
     Ok(out)
 }
 
-fn pdf_of(args: &Value) -> Result<Arc<Pdf>, String> {
-    with_doc(args, |_, d| Ok(d.pdf.clone()))
+pub(crate) fn pdf_of(args: &Value) -> Result<Arc<Pdf>, String> {
+    with_doc(args, |_, d| d.fresh())
 }
 
-fn write_b64(m: &Model) -> Value {
+pub(crate) fn write_b64(m: &Model) -> Value {
     json!(b64().encode(m.write()))
 }
 
@@ -259,9 +364,9 @@ fn adopt(d: &mut Doc, bytes: Vec<u8>) -> Result<(), String> {
     let mut model = load::load(&pdf)?;
     annot::normalize(&mut model);
     d.pdf = Arc::new(pdf);
-    d.model = model;
-    d.generation += 1;
-    d.text.clear();
+    d.model = Arc::new(model);
+    d.written = d.model.clone();
+    d.touched(true);
     Ok(())
 }
 
@@ -271,17 +376,34 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let data = decode_b64(args.get("data").and_then(|v| v.as_str()).ok_or("data missing")?)?;
             let password = args.get("password").and_then(|v| v.as_str()).unwrap_or("");
             let name = args.get("name").and_then(|v| v.as_str()).unwrap_or("").to_string();
-            let perms = if is_encrypted(&data) { encrypt::permissions_of(&data) } else { None };
+            let mut perms = if is_encrypted(&data) { encrypt::permissions_of(&data) } else { None };
+            let mut data = data;
+            let locked = is_encrypted(&data) && crate::pubsec::is_locked(&data);
+            if locked {
+                // Protected for holders of certificates: `certificate: { p12, password }` opens it.
+                let c = args.get("certificate").filter(|c| c.is_object()).ok_or("certificate")?;
+                let id = crate::crypto::p12_read(&sign::b64_arg(c, "p12")?, c.get("password").and_then(|v| v.as_str()).unwrap_or(""))?;
+                let (plain, p) = crate::pubsec::open(&data, &id)?;
+                (data, perms) = (plain, Some(p));
+            }
             let (pdf, model, encrypted) = parse(data, password)?;
+            let model = Arc::new(model);
             let doc = Doc {
                 name,
                 pdf: Arc::new(pdf),
+                written: model.clone(),
                 model,
-                encrypted,
+                rewrite: false,
+                encrypted: encrypted || locked,
                 password: password.to_string(),
                 perms,
                 generation: 0,
+                edits: 0,
                 text: HashMap::new(),
+                layers: HashMap::new(),
+                views: Vec::new(),
+                snaps: Vec::new(),
+                next_snap: 1,
             };
             let mut reg = REG.lock().map_err(|_| "registry poisoned")?;
             let id = reg.next;
@@ -297,11 +419,12 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         }
         "pdf.info" => with_doc(args, |id, d| Ok(doc_json(id, d))),
         "pdf.render" => {
-            let pdf = pdf_of(args)?;
-            let page = page_arg(args, &pdf)?;
             let scale = args.get("scale").and_then(|v| v.as_f64()).unwrap_or(1.0);
             let annots = args.get("annots").and_then(|v| v.as_bool()).unwrap_or(true);
             let no_text = args.get("noText").and_then(|v| v.as_bool()).unwrap_or(false);
+            // Edits of notes and fields do not touch the page's own drawing: no need to write the file for them.
+            let pdf = with_doc(args, |_, d| Ok(d.pdf.clone()))?;
+            let page = page_arg(args, &pdf)?;
             // Signature appearances and placed pictures belong to the page picture even when annotations are drawn by the page.
             let special = with_doc(args, |_, d| {
                 if no_text {
@@ -318,18 +441,9 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
                             cstream::set_page_content(m, p, &cstream::serialize(&insts));
                         }
                     })
-                    .map(Some);
+                    .map(|p| Some(Arc::new(p)));
                 }
-                let sigs = if annots { Vec::new() } else { signed_widgets(&d.model, page) };
-                if sigs.is_empty() {
-                    return Ok(None);
-                }
-                single_page(&d.model, page, |m, p| {
-                    for w in sigs {
-                        forms::stamp_appearance(m, p, w);
-                    }
-                })
-                .map(Some)
+                view_of(d, page, annots)
             })?;
             match special {
                 Some(one) => render_png(&one, 0, scale, annots),
@@ -337,11 +451,15 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             }
         }
         "pdf.thumb" => {
-            let pdf = pdf_of(args)?;
+            let pdf = with_doc(args, |_, d| Ok(d.pdf.clone()))?;
             let page = page_arg(args, &pdf)?;
             let width = args.get("width").and_then(|v| v.as_f64()).unwrap_or(160.0).max(1.0);
             let (w, _) = pdf.pages()[page].render_dimensions();
-            render_png(&pdf, page, width / w.max(1.0) as f64, true)
+            let scale = width / w.max(1.0) as f64;
+            match with_doc(args, |_, d| view_of(d, page, true))? {
+                Some(one) => render_png(&one, 0, scale, true),
+                None => render_png(&pdf, page, scale, true),
+            }
         }
         "pdf.text" => {
             let id = id_arg(args)?;
@@ -377,24 +495,56 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         }),
         "pdf.edit" => with_doc(args, |id, d| {
             let ops = args.get("ops").and_then(|v| v.as_array()).ok_or("ops missing")?;
-            let mut m = d.model.clone();
+            let mut m = (*d.model).clone();
+            let (mut heavy, mut clears) = (false, false);
             for (i, op) in ops.iter().enumerate() {
                 edit::apply(&mut m, op, &load_model).map_err(|e| format!("op {i}: {e}"))?;
+                let kind = op.get("op").or_else(|| op.get("type")).and_then(|k| k.as_str()).unwrap_or("");
+                heavy |= !LIGHT.contains(&kind);
+                clears |= CLEARING.contains(&kind);
             }
-            // A signed document is changed by appending, so its signatures keep covering what was signed.
-            let bytes = if sign::has_signatures(&d.model) && !d.encrypted {
-                m.write_update(d.pdf.data().as_ref(), &d.model)
-            } else {
-                m.write()
-            };
-            let pdf = Pdf::new(bytes).map_err(load_error)?;
-            d.pdf = Arc::new(pdf);
-            d.model = m;
-            d.generation += 1;
-            d.text.clear();
+            let before = d.state();
+            d.model = Arc::new(m);
+            d.rewrite |= clears;
+            if heavy {
+                // The pages are read from the file: it is written now, and an edit that breaks it is refused.
+                if let Err(e) = d.fresh() {
+                    (d.pdf, d.written, d.model, d.rewrite) = (before.pdf, before.written, before.model, before.rewrite);
+                    return Err(e);
+                }
+            }
+            d.touched(heavy);
             Ok(doc_json(id, d))
         }),
-        "pdf.bytes" => with_doc(args, |_, d| Ok(json!(b64().encode(d.pdf.data().as_ref())))),
+        // Undo: the state now gets a number; `pdf.restore` goes back to it.
+        "pdf.snapshot" => with_doc(args, |_, d| {
+            let n = d.next_snap;
+            d.next_snap += 1;
+            let s = d.state();
+            d.snaps.push((n, s));
+            let limit = d.undo_limit();
+            // Undo and redo steps together.
+            while d.snaps.len() > limit * 2 {
+                d.snaps.remove(0);
+            }
+            Ok(json!({ "snapshot": n, "limit": limit }))
+        }),
+        "pdf.restore" => with_doc(args, |id, d| {
+            let n = args.get("snapshot").and_then(|v| v.as_u64()).ok_or("snapshot missing")? as u32;
+            let s = d.snaps.iter().find(|s| s.0 == n).ok_or("that state is no longer kept")?.1.clone();
+            let same_pages = Arc::ptr_eq(&s.pdf, &d.pdf);
+            (d.pdf, d.written, d.model, d.rewrite) = (s.pdf, s.written, s.model, s.rewrite);
+            d.touched(!same_pages);
+            let mut v = doc_json(id, d);
+            v["samePages"] = json!(same_pages);
+            Ok(v)
+        }),
+        "pdf.snapshotDrop" => with_doc(args, |_, d| {
+            let gone: Vec<u64> = args.get("snapshots").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64()).collect()).unwrap_or_default();
+            d.snaps.retain(|s| !gone.contains(&(s.0 as u64)));
+            Ok(Value::Null)
+        }),
+        "pdf.bytes" => with_doc(args, |_, d| Ok(json!(b64().encode(d.fresh()?.data().as_ref())))),
         // The protection the file was opened with (the password typed and the permissions), so the
         // editor can keep it when the file is saved again.
         "pdf.protection" => with_doc(args, |_, d| {
@@ -411,8 +561,9 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
                 .iter()
                 .filter_map(|p| p.as_u64().map(|p| p as usize))
                 .collect();
-            let mut m = d.model.clone();
+            let mut m = (*d.model).clone();
             edit::keep(&mut m, &pages)?;
+            crate::outline::prune(&mut m);
             Ok(write_b64(&m))
         }),
         "pdf.split" => with_doc(args, |_, d| {
@@ -429,22 +580,30 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
                 if from > to || to >= n {
                     return Err(format!("range [{from}, {to}] out of bounds"));
                 }
-                let mut m = d.model.clone();
+                let mut m = (*d.model).clone();
                 edit::keep(&mut m, &(from..=to).collect::<Vec<_>>())?;
+                crate::outline::prune(&mut m);
                 out.push(write_b64(&m));
             }
             Ok(json!(out))
         }),
         "pdf.merge" => {
             let files = args.get("files").and_then(|v| v.as_array()).ok_or("files missing")?;
-            let mut it = files.iter();
-            let first = it.next().ok_or("files is empty")?;
+            let mut it = files.iter().enumerate();
+            let first = it.next().ok_or("files is empty")?.1;
+            // A bookmark for every file, when names are given for them.
+            let titles: Vec<&str> = args.get("titles").and_then(|t| t.as_array()).map(|a| a.iter().map(|t| t.as_str().unwrap_or("")).collect()).unwrap_or_default();
             let mut m = load_model(&decode_b64(first.as_str().ok_or("files[] must be base64")?)?)?;
-            for f in it {
+            if let Some(t) = titles.first().filter(|t| !t.is_empty()) {
+                let kids = crate::outline::read(&m);
+                crate::outline::set(&mut m, &json!({ "items": [{ "title": t, "page": 0, "children": kids }] }))?;
+            }
+            for (i, f) in it {
                 let src = load_model(&decode_b64(f.as_str().ok_or("files[] must be base64")?)?)?;
                 let all: Vec<usize> = (0..src.pages.len()).collect();
                 let at = m.pages.len();
                 edit::import(&mut m, &src, &all, at)?;
+                crate::outline::append(&mut m, &src, &all, at, titles.get(i).copied())?;
             }
             Ok(write_b64(&m))
         }
@@ -453,7 +612,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             Ok(write_b64(&images::from_images(pages)?))
         }
         "pdf.compose" => Ok(write_b64(&crate::compose::compose(args)?)),
-        "pdf.outline" => with_doc(args, |_, d| Ok(json!(meta::outline(&d.model)))),
+        "pdf.outline" => with_doc(args, |_, d| Ok(json!(crate::outline::read(&d.model)))),
         "pdf.fields" => with_doc(args, |_, d| Ok(json!(forms::read(&d.model)))),
         "pdf.images" => with_doc(args, |_, d| {
             let p = args.get("page").and_then(|v| v.as_u64()).ok_or("page missing")? as usize;
@@ -476,13 +635,17 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "pdf.certInfo" => sign::cert_info(args),
         "pdf.signatures" => {
             let trusted: Vec<Vec<u8>> = args.get("trusted").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).filter_map(|s| decode_b64(s).ok()).collect()).unwrap_or_default();
-            with_doc(args, |_, d| Ok(json!(sign::verify(&d.model, d.pdf.data().as_ref(), &trusted, args))))
+            with_doc(args, |_, d| {
+                let pdf = d.fresh()?;
+                Ok(json!(sign::verify(&d.model, pdf.data().as_ref(), &trusted, args)))
+            })
         }
         // Keeps the certificates and answers the checks rest on in the file (long-term validation).
         "pdf.ltvAdd" => {
             let trusted: Vec<Vec<u8>> = args.get("trusted").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str()).filter_map(|s| decode_b64(s).ok()).collect()).unwrap_or_default();
             with_doc(args, |id, d| {
-                let added = sign::add_validation_data(&d.model, d.pdf.data().as_ref(), &trusted, args);
+                let pdf = d.fresh()?;
+                let added = sign::add_validation_data(&d.model, pdf.data().as_ref(), &trusted, args);
                 let n = added.as_ref().map_or(0, |a| a.1);
                 if let Some((bytes, _)) = added {
                     adopt(d, bytes)?;
@@ -497,15 +660,16 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "pdf.certFile" => sign::cert_file(args),
         "pdf.archiveCheck" => with_doc(args, |_, d| {
             // As the document is, or (converted) as Save as PDF/A would write it.
-            let mut m = d.model.clone();
+            let mut m = (*d.model).clone();
             if args.get("converted").and_then(|v| v.as_bool()).unwrap_or(false) {
-                optimize::archival(&mut m);
+                optimize::archival(&mut m, args.get("level").and_then(|v| v.as_str()).unwrap_or("2b"))?;
             }
             Ok(json!(crate::pdfa::check(&m)))
         }),
         "pdf.timestampReply" => sign::timestamp_reply(args),
         "pdf.sign" => with_doc(args, |id, d| {
-            match sign::sign(&d.model, d.pdf.data().as_ref(), args)? {
+            let pdf = d.fresh()?;
+            match sign::sign(&d.model, pdf.data().as_ref(), args)? {
                 sign::Signed::File(bytes) => adopt(d, bytes)?,
                 sign::Signed::Ask(request) => return Ok(json!({ "timestampRequest": b64().encode(request) })),
             }
@@ -561,27 +725,41 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let pages = page_items(id, None)?;
             Ok(json!(pages.iter().enumerate().map(|(p, items)| json!({ "page": p, "rows": compare::table(items) })).collect::<Vec<_>>()))
         }
-        _ => Err(format!("unknown method: {method}")),
+        _ => crate::more::call(method, args),
     }
 }
 
 /// `pdf.save { id, protect?, compact?, pdfa?, seed? }`: the file to write to disk. Without options it is
 /// the document as it is (`pdf.bytes`).
-fn save(d: &Doc, args: &Value) -> Result<Value, String> {
+fn save(d: &mut Doc, args: &Value) -> Result<Value, String> {
     let protect = args.get("protect").filter(|p| p.is_object());
     let compact = args.get("compact").and_then(|v| v.as_bool()).unwrap_or(false);
-    let pdfa = args.get("pdfa").and_then(|v| v.as_bool()).unwrap_or(false);
+    // `true` (2b) or a level: "2b", "2u", "2a", "3b", "3u", "3a"; "ua" for accessible files.
+    let level = args.get("pdfa").and_then(|v| v.as_str()).unwrap_or("2b");
+    let pdfa = args.get("pdfa").is_some_and(|v| v.as_bool() == Some(true) || v.is_string());
     if protect.is_none() && !compact && !pdfa {
-        return Ok(json!(b64().encode(d.pdf.data().as_ref())));
+        return Ok(json!(b64().encode(d.fresh()?.data().as_ref())));
     }
     if protect.is_some() && pdfa {
         return Err("an archival file cannot be password protected".into());
     }
-    let mut m = d.model.clone();
+    let mut m = (*d.model).clone();
     if pdfa {
-        optimize::archival(&mut m);
+        optimize::archival(&mut m, level)?;
     }
     let enc = match protect {
+        // For holders of certificates: `{ recipients: [{ certificates: [..], permissions }] }`.
+        Some(p) if p.get("recipients").is_some() => {
+            let mut groups = Vec::new();
+            for g in p["recipients"].as_array().ok_or("protect.recipients must be an array")? {
+                let certs = g["certificates"].as_array().into_iter().flatten().map(|c| decode_b64(c.as_str().unwrap_or(""))).collect::<Result<Vec<_>, _>>()?;
+                groups.push((certs, encrypt::Perms::from_json(g.get("permissions"))));
+            }
+            let mut seed = args.get("seed").and_then(|v| v.as_str()).map(decode_b64).transpose()?.unwrap_or_default();
+            seed.extend_from_slice(&sign::now(args).to_le_bytes());
+            m.version = m.version.max((2, 0));
+            Some(crate::pubsec::protect(&groups, m.doc_id(), &seed)?)
+        }
         Some(p) => {
             let keep = p.get("keep").and_then(|v| v.as_bool()).unwrap_or(false);
             let s = |k: &str| p.get(k).and_then(|v| v.as_str()).unwrap_or("").to_string();

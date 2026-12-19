@@ -110,3 +110,71 @@ export function functionAt(text, pos) {
   }
   return stack.length && stack[stack.length - 1].name ? stack[stack.length - 1] : null;
 }
+
+// ───────────────────────── R1C1: references by row and column numbers, relative ones as [steps] from the cell
+
+const step = (v, at, abs) => (abs ? String(v + 1) : v === at ? '' : `[${v - at}]`);
+
+/** A formula with A1 references as it reads with R1C1 ones, for the cell (r, c). */
+export function toR1C1(formula, r, c) {
+  let out = '';
+  let from = 0;
+  for (const ref of formulaRefs(formula)) {
+    const local = ref.text.slice(ref.text.lastIndexOf('!') + 1);
+    const parts = local.toUpperCase().split(':').map((part) => {
+      const m = /^(\$?)([A-Z]{1,3})?(\$?)(\d+)?$/.exec(part);
+      const colAbs = m[1] === '$' && Boolean(m[2]); const rowAbs = m[2] ? m[3] === '$' : m[1] === '$' || m[3] === '$';
+      return `${m[4] ? `R${step(Number(m[4]) - 1, r, rowAbs)}` : ''}${m[2] ? `C${step(colIndex(m[2]), c, colAbs)}` : ''}`;
+    });
+    // One whole row or column is written once.
+    const whole = parts.length === 2 && parts[0] === parts[1] && !/^R.*C/.test(parts[0]);
+    out += formula.slice(from, ref.end - local.length) + (whole ? parts[0] : parts.join(':'));
+    from = ref.end;
+  }
+  return out + formula.slice(from);
+}
+
+const ONE = '(\\d+|\\[-?\\d+\\])?';
+const R1C1 = `(?:R${ONE}C${ONE}(?::R${ONE}C${ONE})?|R${ONE}(?::R${ONE})?|C${ONE}(?::C${ONE})?)`;
+
+/** The R1C1 references in a formula of the cell (r, c): like `formulaRefs`, each with `a1`, how it is written with letters. */
+export function refsR1C1(formula, r, c) {
+  const out = [];
+  const re = new RegExp(`("(?:[^"]|"")*")|((?:'(?:[^']|'')+'|[A-Za-z_\\u00c0-\\uffff][\\w.\\u00c0-\\uffff]*)!)?(${R1C1})(?![\\w(.!\\[])`, 'gi');
+  const at = (text, here) => { if (!text) return [here, false]; return text.startsWith('[') ? [here + Number(text.slice(1, -1)), false] : [Number(text) - 1, true]; };
+  const row = (x) => `${x[1] ? '$' : ''}${x[0] + 1}`;
+  const col = (x) => `${x[1] ? '$' : ''}${colName(x[0])}`;
+  const ok = (x, max) => x[0] >= 0 && x[0] < max;
+  let m;
+  while ((m = re.exec(formula))) {
+    if (m[1]) continue;
+    if (/[\w.$]/.test(formula[m.index - 1] ?? '')) continue;
+    const g = m.slice(4);
+    const ref = m[3].toUpperCase();
+    let a1;
+    if (/^R[^:]*C/.test(ref)) {
+      const p = [at(g[0], r), at(g[1], c)];
+      const q = ref.includes(':') ? [at(g[2], r), at(g[3], c)] : null;
+      if (!ok(p[0], MAX_ROWS) || !ok(p[1], MAX_COLS) || (q && (!ok(q[0], MAX_ROWS) || !ok(q[1], MAX_COLS)))) continue;
+      a1 = `${col(p[1])}${row(p[0])}${q ? `:${col(q[1])}${row(q[0])}` : ''}`;
+    } else {
+      const rows = ref.startsWith('R');
+      const [x, y] = rows ? [g[4], g[5]] : [g[6], g[7]];
+      const p = at(x, rows ? r : c);
+      const q = ref.includes(':') ? at(y, rows ? r : c) : p;
+      const max = rows ? MAX_ROWS : MAX_COLS;
+      if (!ok(p, max) || !ok(q, max)) continue;
+      a1 = rows ? `${row(p)}:${row(q)}` : `${col(p)}:${col(q)}`;
+    }
+    out.push({ start: m.index, end: m.index + m[0].length, text: m[0], sheet: m[2] ? m[2].slice(0, -1).replace(/^'|'$/g, '').replace(/''/g, "'") : null, range: parseRange(a1), a1: (m[2] ?? '') + a1 });
+  }
+  return out;
+}
+
+/** A formula with R1C1 references as the core reads it (A1 references). */
+export function fromR1C1(formula, r, c) {
+  let out = '';
+  let from = 0;
+  for (const ref of refsR1C1(formula, r, c)) { out += formula.slice(from, ref.start) + ref.a1; from = ref.end; }
+  return out + formula.slice(from);
+}

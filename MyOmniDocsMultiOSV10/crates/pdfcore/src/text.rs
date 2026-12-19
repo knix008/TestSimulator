@@ -5,7 +5,7 @@ use hayro::hayro_interpret::hayro_cmap::{BfString, WritingMode};
 use hayro::hayro_interpret::util::TransformExt;
 use hayro::hayro_interpret::{
     interpret_page, BlendMode, ClipPath, Context, Device, DrawMode, DrawProps, Image, ImageDrawProps,
-    InterpreterCache, InterpreterSettings, RenderContent, SoftMask,
+    InterpreterCache, RenderContent, SoftMask,
 };
 use hayro::hayro_syntax::page::Page;
 use hayro::kurbo::{BezPath, Point, Rect};
@@ -78,8 +78,35 @@ pub fn union(it: impl Iterator<Item = [f64; 4]>) -> [f64; 4] {
     if x0 > x1 { [0.0; 4] } else { [x0, y0, x1 - x0, y1 - y0] }
 }
 
+/// Letters drawn again in (nearly) the same place — outlined, bold by a second drawing, with a glow or
+/// a shadow — are one letter of text. Finds the earlier one.
+#[derive(Default)]
+pub struct Seen(std::collections::HashMap<(u64, i64, i64), usize>);
+
+impl Seen {
+    /// The letter `text` of `size` at (x, y): the number of the same one drawn there before, else it is kept as `n`.
+    pub fn twin(&mut self, text: &str, size: f64, x: f64, y: f64, n: usize) -> Option<usize> {
+        use std::hash::{Hash, Hasher};
+        let mut h = std::hash::DefaultHasher::new();
+        (text, (size * 4.0).round() as i64).hash(&mut h);
+        let key = h.finish();
+        let cell = (size * 0.1).max(0.02);
+        let (cx, cy) = ((x / cell).floor() as i64, (y / cell).floor() as i64);
+        for dx in -1..=1 {
+            for dy in -1..=1 {
+                if let Some(i) = self.0.get(&(key, cx + dx, cy + dy)) {
+                    return Some(*i);
+                }
+            }
+        }
+        self.0.insert((key, cx, cy), n);
+        None
+    }
+}
+
 struct TextDevice {
     glyphs: Vec<Glyph>,
+    seen: Seen,
 }
 
 impl<'a> Device<'a> for TextDevice {
@@ -89,8 +116,7 @@ impl<'a> Device<'a> for TextDevice {
     fn draw_image(&mut self, _: Image<'a, '_>, _: ImageDrawProps<'a>) {}
     fn pop_clip(&mut self) {}
     fn pop_transparency_group(&mut self) {}
-    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, mode: &DrawMode) {
-        let outlined = matches!(mode, DrawMode::Stroke(_));
+    fn draw_glyph_run(&mut self, run: &GlyphRun<'_, 'a>, props: DrawProps<'a>, _: &DrawMode) {
         let vertical = run.writing_mode() == WritingMode::Vertical;
         for g in run.glyphs() {
             let text = match g.as_unicode() {
@@ -123,8 +149,7 @@ impl<'a> Device<'a> for TextDevice {
             } else {
                 (o.x, o.y, adv_units / 1000.0 * blen)
             };
-            // Letters filled and outlined (bolder) are drawn twice in one place: they are one text.
-            if outlined && self.glyphs.iter().rev().take(1024).any(|p| p.text == text && (p.ox - gx).abs() < 0.01 && (p.oy - gy).abs() < 0.01) {
+            if self.seen.twin(&text, size, gx, gy, self.glyphs.len()).is_some() {
                 continue;
             }
             self.glyphs.push(Glyph { text, ox: gx, oy: gy, dx, dy, size, adv, vertical });
@@ -135,12 +160,12 @@ impl<'a> Device<'a> for TextDevice {
 /// Collect the glyphs of a page in view space (points, top-left origin, rotation applied).
 pub fn page_glyphs(page: &Page<'_>) -> Vec<Glyph> {
     let cache = InterpreterCache::new();
-    let settings = InterpreterSettings { render_content: RenderContent::PAGE, ..Default::default() };
+    let settings = crate::substitute::settings(RenderContent::PAGE);
     let (w, h) = page.render_dimensions();
     let transform = page.initial_transform(true).to_kurbo();
     let bbox = Rect::new(-1e5, -1e5, w as f64 + 1e5, h as f64 + 1e5);
     let mut ctx = Context::new(transform, bbox, &cache, page.xref(), settings);
-    let mut dev = TextDevice { glyphs: Vec::new() };
+    let mut dev = TextDevice { glyphs: Vec::new(), seen: Seen::default() };
     interpret_page(page, &mut ctx, &mut dev);
     dev.glyphs
 }

@@ -1,5 +1,8 @@
 //! Word documents (.docx, .docm, .dotx): WordprocessingML.
 
+#[path = "docx_object.rs"]
+mod object;
+
 use super::{merge_runs, push_text, style_from_name};
 use crate::model::*;
 use crate::util::{self, attr, child, child_val, children, descendant, on_off, Node, ZipIn};
@@ -42,6 +45,9 @@ struct Ctx {
     images: HashMap<String, String>,
     /// Open comment ranges.
     comments: Vec<String>,
+    /// The threads the comments make (the extended part), and the comments whose text was met.
+    threads: crate::commentx::DocxThreads,
+    ranged: Vec<String>,
     /// Complex field state: (instruction, showing result)
     field: Vec<(String, bool)>,
     default_style: String,
@@ -61,6 +67,17 @@ struct Ctx {
     /// The open bookmarks (id, name), and those that begin before the paragraph that comes.
     bookmarks: Vec<(String, String)>,
     marks_before: Vec<Inline>,
+}
+
+/// A comment's range begins or ends.
+fn comment_range(ctx: &mut Ctx, node: Node) {
+    let id = attr(node, "id").unwrap_or("").to_string();
+    if node.tag_name().name() == "commentRangeStart" {
+        ctx.ranged.push(id.clone());
+        ctx.comments.push(id);
+    } else {
+        ctx.comments.retain(|c| *c != id);
+    }
 }
 
 /// The empty field where a bookmark begins or ends (marks.rs).
@@ -155,6 +172,8 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         rels: rels.clone(),
         images: HashMap::new(),
         comments: Vec::new(),
+        threads: Default::default(),
+        ranged: Vec::new(),
         field: Vec::new(),
         default_style: String::new(),
         toc_depth: 0,
@@ -168,6 +187,13 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     };
     if let Some(xml) = ctx.zip.text(&format!("{base}/glossary/document.xml")) {
         ctx.prompts = crate::wordml::read_glossary(&xml);
+    }
+    let parts = rel_type_targets(&mut ctx.zip, &rels_path, &base);
+    let part = |name: &str| parts.iter().find(|(kind, _)| kind == name).map(|(_, path)| path.clone());
+    if let (Some(comments), Some(extended)) = (part("comments"), part("commentsExtended")) {
+        if let (Some(comments), Some(extended)) = (ctx.zip.text(&comments), ctx.zip.text(&extended)) {
+            ctx.threads = crate::commentx::DocxThreads::read(&comments, &extended);
+        }
     }
     read_styles(&mut ctx, &mut doc, &format!("{base}/styles.xml"));
     read_sources(&mut ctx, &mut doc);
@@ -254,7 +280,10 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         match kind.as_str() {
             "footnotes" => doc.footnotes = read_notes(&mut ctx, &path, "footnote"),
             "endnotes" => doc.endnotes = read_notes(&mut ctx, &path, "endnote"),
-            "comments" => doc.comments = read_comments(&mut ctx, &path),
+            "comments" => {
+                let list = read_comments(&mut ctx, &path);
+                doc.comments = ctx.threads.fold(list);
+            }
             _ => {}
         }
     }
@@ -271,15 +300,17 @@ fn read_note_looks(settings: Node, look: &mut crate::pagex::NoteLook) {
         Some((
             child_val(pr, "numFmt").map(crate::pagex::own_format).unwrap_or("").to_string(),
             child_val(pr, "numStart").and_then(|v| v.parse().ok()).filter(|n| *n > 1).unwrap_or(0),
-            if child_val(pr, "numRestart") == Some("eachSect") { "section".to_string() } else { String::new() },
+            match child_val(pr, "numRestart") { Some("eachSect") => "section", Some("eachPage") => "page", _ => "" }.to_string(),
+            if matches!(child_val(pr, "pos"), Some("sectEnd" | "docEnd")) { "end".to_string() } else { String::new() },
         ))
     };
-    if let Some((format, start, restart)) = read("footnotePr") {
+    if let Some((format, start, restart, place)) = read("footnotePr") {
         look.foot_format = if format == "decimal" { String::new() } else { format };
         look.foot_start = start;
         look.foot_restart = restart;
+        look.foot_place = place;
     }
-    if let Some((format, start, _)) = read("endnotePr") {
+    if let Some((format, start, ..)) = read("endnotePr") {
         look.end_format = if format == "lower-roman" { String::new() } else { format };
         look.end_start = start;
     }
@@ -854,6 +885,7 @@ fn read_blocks(ctx: &mut Ctx, parent: Node) -> Vec<Block> {
                 read_paragraph(ctx, node, &mut blocks)
             }
             "tbl" => blocks.push(Block::Table(read_table(ctx, node))),
+            "commentRangeStart" | "commentRangeEnd" => comment_range(ctx, node),
             "bookmarkStart" => {
                 if let Some(mark) = bookmark(ctx, node) {
                     ctx.marks_before.push(mark);
@@ -1008,8 +1040,11 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
         para.keep_lines = on_off(ppr, "keepLines").unwrap_or(false);
         para.rtl = on_off(ppr, "bidi").unwrap_or(false);
         if let Some(rpr) = child(ppr, "rPr") {
-            // The paragraph mark's own formatting: not the text's.
-            let _ = rpr;
+            // The paragraph mark's own formatting: that of a line without text.
+            if !p.descendants().any(|n| n.tag_name().name() == "t" && n.text().is_some_and(|t| !t.trim().is_empty())) {
+                para.x.mark_size = util::round2(child_val(rpr, "sz").and_then(|v| v.parse::<f32>().ok()).unwrap_or(0.0) / 2.0);
+                para.x.mark_font = child(rpr, "rFonts").and_then(|f| attr(f, "eastAsia").or_else(|| attr(f, "ascii"))).unwrap_or("").to_string();
+            }
         }
         if let Some(sect) = child(ppr, "sectPr") {
             mid_section = Some(page_setup(ctx, sect));
@@ -1136,11 +1171,7 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                     read_inlines(ctx, node, &m, out, page_break);
                 }
             }
-            "commentRangeStart" => ctx.comments.push(attr(node, "id").unwrap_or("").to_string()),
-            "commentRangeEnd" => {
-                let id = attr(node, "id").unwrap_or("");
-                ctx.comments.retain(|c| c != id);
-            }
+            "commentRangeStart" | "commentRangeEnd" => comment_range(ctx, node),
             "oMath" | "oMathPara" => {
                 // Written by MyOmniDocs: the TeX kept in a comment; from Word: rebuilt from the OMML.
                 let kept = node.descendants().find(|n| n.is_comment() && n.text().is_some_and(|t| t.starts_with("myomnidocs-tex:"))).and_then(|n| {
@@ -1154,12 +1185,17 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 });
                 if !tex.is_empty() {
                     // A display equation (m:oMathPara) stands on its own lines, aligned as Word has it.
-                    let place = if node.tag_name().name() == "oMathPara" {
+                    let more = node.descendants().find_map(|n| n.text().filter(|_| n.is_comment())?.strip_prefix("myomnidocs-eq:")).and_then(|d| {
+                        use base64::Engine;
+                        serde_json::from_slice(&base64::engine::general_purpose::STANDARD.decode(d.trim()).ok()?).ok()
+                    });
+                    let mut place = if node.tag_name().name() == "oMathPara" {
                         let jc = descendant(node, "oMathParaPr").and_then(|pr| child(pr, "jc")).and_then(|j| attr(j, "val")).unwrap_or("center");
                         Place::new("topBottom", match jc { "left" => "left", "right" => "right", _ => "center" }, 0.0, 0.0, 6.0) // Word has no distance: the editor's default
                     } else {
                         Place::default()
                     };
+                    place.fx = more;
                     out.push(Inline::Equation { tex, place });
                 }
             }
@@ -1334,12 +1370,19 @@ fn read_run(ctx: &mut Ctx, r: Node, base: &Marks, out: &mut Vec<Inline>, page_br
         }
     }
     if let Some(id) = ctx.comments.last() {
-        marks.comment = id.clone();
+        marks.comment = ctx.threads.root(id);
     }
     // Inside a complex field's instruction part: nothing shows.
     let in_instruction = ctx.field.last().is_some_and(|(_, showing)| !showing);
     for node in r.children().filter(|n| n.is_element()) {
         match node.tag_name().name() {
+            // (A comment without a range: on the text before it.)
+            "commentReference" => {
+                let id = attr(node, "id").unwrap_or("").to_string();
+                if !ctx.ranged.contains(&id) && !ctx.threads.parent.contains_key(&id) {
+                    crate::commentx::mark_before(out, &id);
+                }
+            }
             "fldChar" => match attr(node, "fldCharType") {
                 Some("begin") => {
                     ctx.field.push((String::new(), false));
@@ -1573,13 +1616,14 @@ pub(crate) fn run_marks(rpr: Node, base: &Marks) -> Marks {
 }
 
 fn image_src(ctx: &mut Ctx, id: &str) -> Option<String> {
-    if let Some(src) = ctx.images.get(id) {
+    // (By its file: each part of the document numbers its own.)
+    let target = ctx.rels.get(id)?.clone();
+    if let Some(src) = ctx.images.get(&target) {
         return Some(src.clone());
     }
-    let target = ctx.rels.get(id)?.clone();
     let bytes = ctx.zip.bytes(&target)?;
     let src = util::data_url(&bytes, &target.to_ascii_lowercase());
-    ctx.images.insert(id.to_string(), src.clone());
+    ctx.images.insert(target, src.clone());
     Some(src)
 }
 
@@ -1618,12 +1662,40 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
         // A square picture placed by an offset: on the side of the column it is nearer to.
         let align = if align.is_empty() && wrap == "square" && placed.x > 200.0 { "right" } else { align };
         placed.set_placement(wrap, if align.is_empty() { "left" } else { align });
+        // (What our writer keeps of one that stands by the page.)
+        if let Some(at) = crate::objx::own_node(holder).and_then(|o| attr(o, "at")) {
+            let mut parts = at.split(' ');
+            let mut number = || parts.next().and_then(|v| v.parse().ok()).unwrap_or(0.0);
+            (placed.x, placed.y) = (number(), number());
+            placed.set_placement(wrap, parts.next().unwrap_or(""));
+        }
+    }
+    // A drawn shape or group our writer made.
+    let spot = |placed: &Image| {
+        let (wrap, align) = placed.placement();
+        Place::new(wrap, align, placed.x, placed.y, placed.dist)
+    };
+    if crate::objx::own_node(holder).is_some_and(|o| attr(o, "kind").is_some()) && descendant(holder, "linkedTxbx").is_none() && !descendant(holder, "txbx").is_some_and(|t| attr(t, "id").is_some()) {
+        if let Some(mut shape) = object::drawn(ctx, holder, (width, height)) {
+            shape.place = spot(&placed);
+            out.extend(crate::export::hwp_object::parted(shape));
+            return;
+        }
     }
     // A chart, diagram or drawing (a group of plain lines and outlines): kept as data.
     if let Some(graphic) = read_graphic(ctx, holder) {
         let src = crate::graphics::picture_for(&graphic);
         out.push(Inline::Image(Image { src, width, height, alt, graphic: Some(graphic), ..placed }));
         return;
+    }
+    // A group of pictures and shapes, or a shape with more than a ready outline and plain text.
+    let own_shape = descendant(holder, "graphicData").is_some_and(|d| child(d, "wsp").is_some());
+    if descendant(holder, "wgp").is_some() || (own_shape && object::rich(holder)) {
+        if let Some(mut shape) = object::drawn(ctx, holder, (width, height)).filter(|g| g.kind != "group" || !g.parts.is_empty()) {
+            shape.place = spot(&placed);
+            out.extend(crate::export::hwp_object::parted(shape));
+            return;
+        }
     }
     if let Some(blip) = descendant(holder, "blip") {
         if let Some(src) = attr(blip, "embed").and_then(|id| image_src(ctx, id)) {
@@ -1632,6 +1704,7 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
             if let Some(original) = fx.read_own(holder) {
                 fx.original = image_src(ctx, &original).unwrap_or_default();
             }
+            object::picture_files(ctx, holder, &mut fx);
             out.push(Inline::Image(Image { src, width, height, alt, fx, ..placed }));
         }
         return;
@@ -1661,8 +1734,8 @@ fn read_drawing(ctx: &mut Ctx, drawing: Node, out: &mut Vec<Inline>) {
         // A text box that holds only an equation (MyOmniDocs writes a floating equation so): the equation, placed as the box.
         if let [Block::Paragraph(p)] = blocks.as_slice() {
             let mut only = p.inlines.iter().filter(|i| !matches!(i, Inline::Text(t) if t.text.trim().is_empty()));
-            if let (Some(Inline::Equation { tex, .. }), None) = (only.next(), only.next()) {
-                out.push(Inline::Equation { tex: tex.clone(), place });
+            if let (Some(Inline::Equation { tex, place: own }), None) = (only.next(), only.next()) {
+                out.push(Inline::Equation { tex: tex.clone(), place: Place { fx: own.fx.clone(), ..place } });
                 return;
             }
         }

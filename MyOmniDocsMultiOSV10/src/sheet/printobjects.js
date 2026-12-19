@@ -4,6 +4,8 @@ import { chartSvg } from '../office/chart.js';
 import { slicerHtml } from './tables.js';
 import { drawCamera, controlHtml } from './misc.js';
 import { printedShapes, PRINT_CSS } from './shapelayer.js';
+import { printedCells, printedNotes } from './printcells.js';
+import { escapeHtml } from '../ui/dom.js';
 
 /** The rules of the app's own style sheets for parts that are drawn with classes. */
 function rulesFor(pattern) {
@@ -35,9 +37,11 @@ async function objectsOf(e, sheets) {
 /** `sheet.printHtml` with the objects and their styles. */
 export async function withObjects(e, args) {
   await e.shapes?.settled();
-  const list = args.sheets === 'all' ? e.book.sheets.map((_, i) => i) : Array.isArray(args.sheets) ? args.sheets : [args.sheet ?? e.sheetIndex];
-  const objects = await objectsOf(e, list);
-  const printed = await e.ctx.core('sheet.printHtml', { ...args, id: e.id, objects });
+  const list = args.sheets === 'all' ? e.book.sheets.map((_, i) => i).filter((i) => !e.book.sheets[i].hidden) : Array.isArray(args.sheets) ? args.sheets : [args.sheet ?? e.sheetIndex];
+  const at = args.sheet ?? e.sheetIndex;
+  const objects = [...await objectsOf(e, list), ...printedNotes(e, list, escapeHtml)];
+  const cells = await printedCells(e, args.selection ? list.filter((i) => i === at) : list, args.selection, at);
+  const printed = await e.ctx.core('sheet.printHtml', { ...args, id: e.id, objects, cells });
   if (!objects.length) return printed;
   const css = `${PRINT_CSS} ${rulesFor(/\.(slicer-|misc-ctl|sheet-control|sheet-object-body)/)} .slicer-tool { visibility: hidden; }`;
   return { ...printed, html: printed.html.replace('</style>', () => `${css}</style>`) };

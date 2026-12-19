@@ -1,7 +1,8 @@
 //! pptx / pptm / ppsx / potx input. Placeholder inheritance (master → layout → slide) is resolved:
 //! every element carries its final position, and every run its final font, size and colour.
 
-use super::{anim, art, chart, diagram};
+use super::{anim, art, chart, diagram, effects3, ole, trans};
+use crate::deck;
 use crate::geom;
 use crate::model::*;
 use crate::util::{self, attr, attr_f, child, children, descendant, elements, Node, Rel, Result, ZipIn};
@@ -97,13 +98,15 @@ enum FillSpec {
     Gradient(Vec<(f64, ColorSpec)>, f64, bool),
     /// Picture fill: the data URL.
     Image(String, bool),
+    /// Pattern, foreground, background.
+    Pattern(String, ColorSpec, ColorSpec),
     /// grpFill: the group's fill.
     Group,
 }
 
 #[derive(Default)]
-struct ThemeInfo {
-    theme: Theme,
+pub(super) struct ThemeInfo {
+    pub(super) theme: Theme,
     fill_styles: Vec<FillSpec>,
     bg_styles: Vec<FillSpec>,
     line_widths: Vec<f64>,
@@ -128,7 +131,10 @@ fn fill_spec(node: Node, rels: &HashMap<String, Rel>, zip: &mut ZipIn) -> Option
             let bytes = zip.bytes(&target)?;
             FillSpec::Image(util::data_url(&bytes, &target), child(node, "tile").is_some())
         }
-        "pattFill" => FillSpec::Solid(child(node, "fgClr").and_then(color_in).unwrap_or(ColorSpec { base: Base::Rgb("#000000".into()), mods: vec![] })),
+        "pattFill" => {
+            let c = |k: &str, d: &str| child(node, k).and_then(color_in).unwrap_or(ColorSpec { base: Base::Rgb(d.into()), mods: vec![] });
+            FillSpec::Pattern(attr(node, "prst").unwrap_or("pct50").to_string(), c("fgClr", "#000000"), c("bgClr", "#ffffff"))
+        }
         "grpFill" => FillSpec::Group,
         _ => return None,
     })
@@ -139,7 +145,7 @@ fn fill_of(node: Node, rels: &HashMap<String, Rel>, zip: &mut ZipIn) -> Option<F
     elements(node).find_map(|n| fill_spec(n, rels, zip))
 }
 
-fn read_theme(xml: &str) -> ThemeInfo {
+pub(super) fn read_theme(xml: &str) -> ThemeInfo {
     let mut info = ThemeInfo { theme: crate::themes::default_theme(), ..Default::default() };
     info.theme.id = "imported".into();
     let Ok(doc) = util::parse_xml(xml) else { return info };
@@ -228,7 +234,12 @@ struct RunP {
     spacing: Option<f64>,
     baseline: Option<f64>,
     highlight: Option<ColorSpec>,
-    link: Option<String>,
+    /// The relationship and the action of a link.
+    link: Option<(String, String)>,
+    underline_kind: Option<String>,
+    underline_color: Option<ColorSpec>,
+    double_strike: Option<bool>,
+    small_caps: Option<bool>,
     effect: Vec<(String, ColorSpec, Vec<f64>)>,
 }
 
@@ -237,7 +248,7 @@ impl RunP {
         macro_rules! m {
             ($($f:ident),*) => { $( if o.$f.is_some() { self.$f = o.$f.clone(); } )* };
         }
-        m!(size, bold, italic, underline, strike, color, latin, ea, caps, spacing, baseline, highlight, link);
+        m!(size, bold, italic, underline, strike, color, latin, ea, caps, spacing, baseline, highlight, link, underline_kind, underline_color, double_strike, small_caps);
         if !o.effect.is_empty() {
             self.effect = o.effect.clone();
         }
@@ -255,6 +266,8 @@ enum BulletP {
     None,
     Char(String),
     Auto(String, u32),
+    /// A picture's relationship.
+    Blip(String),
 }
 
 #[derive(Clone, Debug, Default)]
@@ -269,6 +282,7 @@ struct ParaP {
     bu_color: Option<Option<ColorSpec>>,
     bu_size: Option<f64>,
     bu_font: Option<String>,
+    tabs: Option<Vec<TabStop>>,
     run: RunP,
 }
 
@@ -277,7 +291,7 @@ impl ParaP {
         macro_rules! m {
             ($($f:ident),*) => { $( if o.$f.is_some() { self.$f = o.$f.clone(); } )* };
         }
-        m!(align, mar_l, indent, ln_spc, spc_bef, spc_aft, bullet, bu_color, bu_size, bu_font);
+        m!(align, mar_l, indent, ln_spc, spc_bef, spc_aft, bullet, bu_color, bu_size, bu_font, tabs);
         self.run.merge(&o.run);
     }
 }
@@ -288,12 +302,15 @@ fn run_props(node: Node) -> RunP {
     let mut r = RunP { size: attr_f(node, "sz").map(|v| v / 100.0), bold: util::attr_bool(node, "b"), italic: util::attr_bool(node, "i"), ..Default::default() };
     if let Some(u) = attr(node, "u") {
         r.underline = Some(u != "none");
+        r.underline_kind = Some(super::dml::underline_from(u).into());
     }
     if let Some(s) = attr(node, "strike") {
         r.strike = Some(s != "noStrike");
+        r.double_strike = Some(s == "dblStrike");
     }
     if let Some(c) = attr(node, "cap") {
         r.caps = Some(c == "all");
+        r.small_caps = Some(c == "small");
     }
     r.spacing = attr_f(node, "spc").map(|v| v / 100.0);
     r.baseline = attr_f(node, "baseline").map(|v| v / 1000.0);
@@ -320,7 +337,9 @@ fn run_props(node: Node) -> RunP {
             "highlight" => r.highlight = color_in(c),
             "latin" => r.latin = attr(c, "typeface").map(String::from),
             "ea" => r.ea = attr(c, "typeface").filter(|t| !t.is_empty()).map(String::from),
-            "hlinkClick" => r.link = util::attr_ns(c, "relationships", "id").map(String::from),
+            "uFill" => r.underline_color = child(c, "solidFill").and_then(color_in),
+            "uLn" => r.underline_color = child(c, "solidFill").and_then(color_in).or(r.underline_color.take()),
+            "hlinkClick" => r.link = Some((util::attr_ns(c, "relationships", "id").unwrap_or("").to_string(), attr(c, "action").unwrap_or("").to_string())),
             _ => {}
         }
     }
@@ -345,7 +364,23 @@ fn para_props(node: Node) -> ParaP {
             "buNone" => p.bullet = Some(BulletP::None),
             "buChar" => p.bullet = Some(BulletP::Char(attr(c, "char").unwrap_or("•").to_string())),
             "buAutoNum" => p.bullet = Some(BulletP::Auto(attr(c, "type").unwrap_or("arabicPeriod").to_string(), attr(c, "startAt").and_then(|v| v.parse().ok()).unwrap_or(1))),
-            "buBlip" => p.bullet = Some(BulletP::Char("•".into())),
+            "buBlip" => p.bullet = Some(BulletP::Blip(descendant(c, "blip").and_then(|b| util::attr_ns(b, "relationships", "embed")).unwrap_or("").into())),
+            "tabLst" => {
+                p.tabs = Some(
+                    children(c, "tab")
+                        .map(|t| TabStop {
+                            pos: util::round2(attr_f(t, "pos").unwrap_or(0.0) / 12700.0),
+                            align: match attr(t, "algn") {
+                                Some("ctr") => "center",
+                                Some("r") => "right",
+                                Some("dec") => "decimal",
+                                _ => "left",
+                            }
+                            .into(),
+                        })
+                        .collect(),
+                )
+            }
             "buClr" => p.bu_color = Some(color_in(c)),
             "buClrTx" => p.bu_color = Some(None),
             "buSzPct" => p.bu_size = attr_f(c, "val").map(|v| v / 100_000.0),
@@ -378,7 +413,9 @@ struct BodyP {
     insets: [Option<f64>; 4],
     anchor: Option<String>,
     wrap: Option<bool>,
-    vert: Option<bool>,
+    /// "" for across, else the way the text stands ("eaVert", "vert270", …).
+    vert: Option<String>,
+    gap: Option<f64>,
     autofit: Option<(String, f64)>,
     cols: Option<u32>,
 }
@@ -389,7 +426,8 @@ impl BodyP {
         let ins = |k: &str| attr_f(n, k).map(|v| v / 12700.0);
         let mut b = BodyP { insets: [ins("lIns"), ins("tIns"), ins("rIns"), ins("bIns")], anchor: attr(n, "anchor").map(String::from), ..Default::default() };
         b.wrap = attr(n, "wrap").map(|w| w != "none");
-        b.vert = attr(n, "vert").map(|v| v.contains("ert") && v != "horz");
+        b.vert = attr(n, "vert").map(|v| if v == "horz" { String::new() } else { v.to_string() });
+        b.gap = attr_f(n, "spcCol").map(|v| v / 12700.0);
         b.cols = attr(n, "numCol").and_then(|v| v.parse().ok());
         if let Some(a) = child(n, "normAutofit") {
             b.autofit = Some(("shrink".into(), attr_f(a, "fontScale").map_or(1.0, |v| v / 100_000.0)));
@@ -413,10 +451,13 @@ impl BodyP {
             self.wrap = o.wrap;
         }
         if o.vert.is_some() {
-            self.vert = o.vert;
+            self.vert = o.vert.clone();
         }
         if o.autofit.is_some() {
             self.autofit = o.autofit.clone();
+        }
+        if o.gap.is_some() {
+            self.gap = o.gap;
         }
         if o.cols.is_some() {
             self.cols = o.cols;
@@ -491,6 +532,7 @@ impl Ctx<'_, '_, '_> {
                 angle: util::round2(*angle),
                 radial: *radial,
             },
+            FillSpec::Pattern(p, fg, bg) => Fill::Pattern { pattern: p.clone(), color: self.resolve(fg, ph).color, back: self.resolve(bg, ph).color },
             FillSpec::Image(src, tile) => Fill::Image { src: src.clone(), fit: Some(if *tile { "tile" } else { "stretch" }.into()) },
         }
     }
@@ -646,7 +688,11 @@ impl<'a, 'd, 'i> Ctx<'a, 'd, 'i> {
             color_scheme: color.scheme,
             highlight: p.highlight.as_ref().map(|h| self.resolve(h, None).color),
             baseline: p.baseline.unwrap_or(0.0),
-            link: p.link.as_ref().and_then(|id| self.rels.get(id)).map(|r| r.target.clone()),
+            link: p.link.as_ref().and_then(|(id, action)| link_target(id, action, &self.rels)),
+            underline_kind: p.underline_kind.clone().unwrap_or_default(),
+            underline_color: p.underline_color.as_ref().map(|c| self.resolve(c, None).color).unwrap_or_default(),
+            double_strike: p.double_strike.unwrap_or(false),
+            small_caps: p.small_caps.unwrap_or(false),
             caps: p.caps.unwrap_or(false),
             spacing: p.spacing.unwrap_or(0.0),
             field: None,
@@ -668,7 +714,15 @@ impl<'a, 'd, 'i> Ctx<'a, 'd, 'i> {
             .into(),
             insets: [bp.insets[0].unwrap_or(7.2), bp.insets[1].unwrap_or(3.6), bp.insets[2].unwrap_or(7.2), bp.insets[3].unwrap_or(3.6)].map(util::round2),
             wrap: bp.wrap.unwrap_or(true),
-            vertical: bp.vert.unwrap_or(false),
+            vertical: bp.vert.as_ref().is_some_and(|v| !v.is_empty()),
+            turn: match bp.vert.as_deref() {
+                Some("vert") => "90",
+                Some("vert270") => "270",
+                Some("wordArtVert" | "wordArtVertRtl") => "stacked",
+                _ => "",
+            }
+            .into(),
+            column_gap: util::round2(bp.gap.unwrap_or(0.0)),
             columns: bp.cols.unwrap_or(1),
             ..Default::default()
         };
@@ -699,7 +753,7 @@ impl<'a, 'd, 'i> Ctx<'a, 'd, 'i> {
                 Some("just") | Some("justLow") => "justify",
                 Some("dist") | Some("thaiDist") => "distributed",
                 _ => "left",
-            }.into(), margin_left: util::round2(props.mar_l.unwrap_or(0.0)), indent: util::round2(props.indent.unwrap_or(0.0)), ..Default::default() };
+            }.into(), tabs: props.tabs.clone().unwrap_or_default(), margin_left: util::round2(props.mar_l.unwrap_or(0.0)), indent: util::round2(props.indent.unwrap_or(0.0)), ..Default::default() };
             let mut first_size = None;
             for r in elements(p) {
                 let name = r.tag_name().name();
@@ -716,7 +770,7 @@ impl<'a, 'd, 'i> Ctx<'a, 'd, 'i> {
                 };
                 let mut run = self.make_run(text, &rp, font_color, major);
                 if name == "fld" {
-                    run.field = attr(r, "type").map(|t| if t == "slidenum" { "slidenum".to_string() } else if t.starts_with("datetime") { "datetime".to_string() } else { t.to_string() });
+                    run.field = attr(r, "type").map(|t| if t == "slidenum" { "slidenum".to_string() } else if t == "datetime1" { "datetime".to_string() } else { t.to_string() });
                 }
                 if first_size.is_none() {
                     first_size = Some(run.size);
@@ -748,6 +802,9 @@ impl<'a, 'd, 'i> Ctx<'a, 'd, 'i> {
                 Some(Spacing::Pts(v)) => v / (size * 1.2).max(1.0),
                 None => 1.0,
             });
+            if let Some(Spacing::Pts(v)) = &props.ln_spc {
+                para.line_exact = *v;
+            }
             para.space_before = util::round2(props.spc_bef.as_ref().map_or(0.0, to_pts));
             para.space_after = util::round2(props.spc_aft.as_ref().map_or(0.0, to_pts));
             para.bullet = match &props.bullet {
@@ -759,6 +816,11 @@ impl<'a, 'd, 'i> Ctx<'a, 'd, 'i> {
                     ..Default::default()
                 }),
                 Some(BulletP::Auto(scheme, start)) => Some(Bullet { kind: "number".into(), char: String::new(), scheme: scheme.clone(), start_at: *start, color: self.bullet_color(&props), size: util::round2(props.bu_size.unwrap_or(1.0)), ..Default::default() }),
+                Some(BulletP::Blip(id)) => {
+                    // (The picture itself comes in `common_props`.)
+                    let src = self.rels.get(id).map(|r| r.target.clone()).unwrap_or_default();
+                    Some(Bullet { kind: "picture".into(), src, size: util::round2(props.bu_size.unwrap_or(1.0)), ..Default::default() })
+                }
                 _ => None,
             };
             tb.paragraphs.push(para);
@@ -838,6 +900,10 @@ fn shadow_of(ctx: &Ctx, sp_pr: Node) -> Option<Shadow> {
     Some(Shadow { color: c.color, blur: util::round2(attr_f(sh, "blurRad").unwrap_or(0.0) / 12700.0), dx: util::round2(dist * dir.cos()), dy: util::round2(dist * dir.sin()), alpha: util::round2(c.alpha) })
 }
 
+fn effects_of(ctx: &Ctx, sp_pr: Node) -> Option<Effects> {
+    effects3::read(sp_pr, &|n| color_in(n).map(|c| ctx.resolve(&c, None)).map_or(("#000000".into(), 0.5), |r| (r.color, util::round2(r.alpha))))
+}
+
 fn geometry(el: &mut El, sp_pr: Node, w: f64, h: f64) {
     if let Some(p) = child(sp_pr, "prstGeom") {
         let prst = attr(p, "prst").unwrap_or("rect").to_string();
@@ -859,8 +925,52 @@ fn geometry(el: &mut El, sp_pr: Node, w: f64, h: f64) {
     }
 }
 
+/// What every kind of element can have: hidden, its link's tip, what pointing at it does, sounds, decoration.
+fn common_props(ctx: &mut Ctx, node: Node, el: &mut El) {
+    let Some(c) = elements(node).find(|n| n.tag_name().name().starts_with("nv")).and_then(|n| child(n, "cNvPr")) else { return };
+    el.invisible = matches!(attr(c, "hidden"), Some("1" | "true"));
+    if let Some(h) = child(c, "hlinkClick") {
+        el.link_tip = attr(h, "tooltip").unwrap_or("").into();
+        if let Some(s) = child(h, "snd") {
+            let src = util::attr_ns(s, "relationships", "embed").map(String::from).and_then(|id| ctx.sound(&id)).unwrap_or_default();
+            el.click_sound = Some(Sound { name: attr(s, "name").unwrap_or("").into(), src, ..Default::default() });
+        }
+    }
+    el.hover = child(c, "hlinkHover").and_then(|h| link_of(h, ctx));
+    el.decorative = c.descendants().any(|n| n.tag_name().name() == "decorative" && attr(n, "val") != Some("0"));
+    let cells = el.table.iter_mut().flat_map(|t| &mut t.rows).flatten().map(|c| &mut c.text);
+    for b in el.text.iter_mut().chain(cells).flat_map(|t| &mut t.paragraphs).filter_map(|p| p.bullet.as_mut()).filter(|b| b.kind == "picture" && !b.src.starts_with("data:")) {
+        match ctx.zip.bytes(&b.src) {
+            Some(bytes) => b.src = util::data_url(&bytes, &b.src),
+            None => *b = Bullet::char("•"),
+        }
+    }
+    let own = own_data(node);
+    el.zoom_back = own.get("zoomBack").is_some();
+    el.zoom_end = own.get("zoomEnd").and_then(|v| v.as_str()).map(String::from);
+}
+
+impl Ctx<'_, '_, '_> {
+    /// The sound of a relationship, as a data URL.
+    fn sound(&mut self, id: &str) -> Option<String> {
+        let part = self.rels.get(id).filter(|r| !r.external)?.target.clone();
+        let bytes = self.zip.bytes(&part)?;
+        Some(format!("data:{};base64,{}", clip_mime(&part), util::b64_encode(&bytes)))
+    }
+}
+
 /// Reads one shape-tree child; `group_fill`: the enclosing group's fill for grpFill.
 fn read_node(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>, out: &mut Vec<El>) {
+    let first = out.len();
+    read_shape(ctx, node, group_fill, out);
+    if matches!(node.tag_name().name(), "sp" | "cxnSp" | "pic" | "graphicFrame" | "grpSp") {
+        if let Some(el) = out.get_mut(first) {
+            common_props(ctx, node, el);
+        }
+    }
+}
+
+fn read_shape(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>, out: &mut Vec<El>) {
     match node.tag_name().name() {
         "sp" | "cxnSp" => {
             if let Some(el) = read_sp(ctx, node, group_fill) {
@@ -906,20 +1016,22 @@ fn read_node(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>, out: &mut Vec
     }
 }
 
-fn nv_info(node: Node, ctx: &Ctx) -> (String, u32, String, Option<String>, bool) {
+fn nv_info(node: Node, ctx: &Ctx) -> (String, u32, String, Option<String>) {
     let nv = elements(node).find(|n| n.tag_name().name().starts_with("nv"));
     let c = nv.and_then(|n| child(n, "cNvPr"));
     let name = c.and_then(|c| attr(c, "name")).unwrap_or("").to_string();
     let id = c.and_then(|c| attr(c, "id")).and_then(|v| v.parse().ok()).unwrap_or(0);
     let descr = c.and_then(|c| attr(c, "descr")).unwrap_or("").to_string();
     let link = c.and_then(|c| child(c, "hlinkClick")).and_then(|h| link_of(h, ctx));
-    let hidden = c.and_then(|c| attr(c, "hidden")).is_some_and(|v| v == "1" || v == "true");
-    (name, id, descr, link, hidden)
+    (name, id, descr, link)
+}
+
+fn link_of(h: Node, ctx: &Ctx) -> Option<String> {
+    link_target(util::attr_ns(h, "relationships", "id").unwrap_or(""), attr(h, "action").unwrap_or(""), &ctx.rels)
 }
 
 /// A link: a web address, or a place in the show ("#next", "#part=<slide part>" until slides have ids).
-fn link_of(h: Node, ctx: &Ctx) -> Option<String> {
-    let action = attr(h, "action").unwrap_or("");
+fn link_target(id: &str, action: &str, rels: &HashMap<String, Rel>) -> Option<String> {
     if let Some(j) = action.strip_prefix("ppaction://hlinkshowjump?jump=") {
         return Some(
             match j {
@@ -927,13 +1039,20 @@ fn link_of(h: Node, ctx: &Ctx) -> Option<String> {
                 "previousslide" => "#prev",
                 "firstslide" => "#first",
                 "lastslide" => "#last",
+                "lastslideviewed" => "#back",
                 "endshow" => "#end",
                 _ => return None,
             }
             .to_string(),
         );
     }
-    let r = util::attr_ns(h, "relationships", "id").and_then(|id| ctx.rels.get(id))?;
+    if let Some(name) = action.strip_prefix("ppaction://macro?name=") {
+        return Some(format!("#macro={name}"));
+    }
+    if let Some(n) = action.strip_prefix("ppaction://customshow?id=") {
+        return Some(format!("#show={}", n.split('&').next().unwrap_or("0")));
+    }
+    let r = rels.get(id)?;
     if action.starts_with("ppaction://hlinksldjump") || (!r.external && r.kind == "slide") {
         return Some(format!("#part={}", r.target));
     }
@@ -964,7 +1083,7 @@ fn read_ink_part(ctx: &mut Ctx, node: Node) -> Option<El> {
     let xml = ctx.zip.text(&target)?;
     let f = xfrm_of(node)?;
     let ink = crate::ink::from_inkml(&xml, f.w, f.h)?;
-    let (name, spid, descr, _, _) = nv_info(node, ctx);
+    let (name, spid, descr, _) = nv_info(node, ctx);
     Some(El { id: format!("sp{spid}"), name, alt: descr, rot: util::round2(f.rot), ink: Some(ink), ..El::new("ink", util::round2(f.x), util::round2(f.y), util::round2(f.w), util::round2(f.h)) })
 }
 
@@ -1039,10 +1158,7 @@ fn ph_name(kind: &str) -> Option<&'static str> {
 }
 
 fn read_sp(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>) -> Option<El> {
-    let (name, spid, descr, link, hidden) = nv_info(node, ctx);
-    if hidden {
-        return None;
-    }
+    let (name, spid, descr, link) = nv_info(node, ctx);
     let ph = ph_of(node);
     let chain = ctx.chain(&ph);
     let frame = xfrm_of(node).or_else(|| chain.0.and_then(xfrm_of)).or_else(|| chain.1.and_then(xfrm_of)).unwrap_or_default();
@@ -1107,6 +1223,10 @@ fn read_sp(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>) -> Option<El> {
     }
     if let Some(sp) = sp_pr {
         el.shadow = shadow_of(ctx, sp);
+        el.effects = effects_of(ctx, sp);
+        if let Some(a) = child(sp, "blipFill").and_then(|b| child(b, "blip")).and_then(|b| child(b, "alphaModFix")).and_then(|a| attr_f(a, "amt")).filter(|a| *a < 100_000.0) {
+            el.effects.get_or_insert_default().fill_alpha = Some(util::round2(a / 100_000.0));
+        }
     }
     // Text.
     if let Some(body) = child(node, "txBody") {
@@ -1165,10 +1285,7 @@ fn read_sp(ctx: &mut Ctx, node: Node, group_fill: Option<&Fill>) -> Option<El> {
 }
 
 fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
-    let (name, spid, descr, link, hidden) = nv_info(node, ctx);
-    if hidden {
-        return None;
-    }
+    let (name, spid, descr, link) = nv_info(node, ctx);
     let ph = ph_of(node);
     let chain = ctx.chain(&ph);
     let frame = xfrm_of(node).or_else(|| chain.0.and_then(xfrm_of)).or_else(|| chain.1.and_then(xfrm_of)).unwrap_or_default();
@@ -1189,6 +1306,7 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
     el.src = Some(util::data_url(&bytes, &target));
     el.locked = own_data(node).get("locked").is_some();
     // Adjustments.
+    let recolor = effects3::read_recolor(blip, &|n| color_spec(n).map(|c| ctx.resolve(&c, None).color));
     if let Some(a) = child(blip, "alphaModFix").and_then(|a| attr_f(a, "amt")) {
         el.opacity = util::round2((a / 100_000.0).clamp(0.0, 1.0));
     }
@@ -1203,6 +1321,12 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
     let nv_pr = elements(node).find(|n| n.tag_name().name() == "nvPicPr").and_then(|n| child(n, "nvPr"));
     if let Some(file) = nv_pr.and_then(|p| elements(p).find(|n| matches!(n.tag_name().name(), "videoFile" | "audioFile" | "wavAudioFile" | "quickTimeFile"))) {
         let kind = if matches!(file.tag_name().name(), "videoFile" | "quickTimeFile") { "video" } else { "audio" };
+        if let Some(url) = util::attr_ns(file, "relationships", "link").and_then(|id| ctx.rels.get(id)).filter(|r| r.external && r.target.starts_with("http")).map(|r| r.target.clone()) {
+            el.kind = "media".into();
+            let poster = el.src.replace(url).filter(|p| !p.ends_with(BLANK_PICTURE));
+            el.media = Some(MediaInfo { kind: "online".into(), poster, ..Default::default() });
+            return Some(el);
+        }
         let embed = nv_pr.and_then(|p| p.descendants().find(|n| n.tag_name().name() == "media")).and_then(|m| util::attr_ns(m, "relationships", "embed"));
         let rel = embed.or_else(|| util::attr_ns(file, "relationships", "link")).or_else(|| util::attr_ns(file, "relationships", "embed")).and_then(|id| ctx.rels.get(id)).filter(|r| !r.external).cloned();
         if let Some(clip) = rel.as_ref().and_then(|r| ctx.zip.bytes(&r.target)) {
@@ -1210,7 +1334,7 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
             let mime = own.and_then(|o| attr(o, "mime")).map(String::from).unwrap_or_else(|| clip_mime(&rel.as_ref().map(|r| r.target.clone()).unwrap_or_default()).to_string());
             let flag = |k: &str| own.and_then(|o| attr(o, k)).is_some_and(|v| v == "1" || v == "true");
             // (Our stand-in picture when the clip had none.)
-            let poster = el.src.take().filter(|p| !p.ends_with("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="));
+            let poster = el.src.take().filter(|p| !p.ends_with(BLANK_PICTURE));
             el.kind = "media".into();
             el.src = Some(format!("data:{mime};base64,{}", util::b64_encode(&clip)));
             let num = |k: &str| own.and_then(|o| attr_f(o, k)).unwrap_or(0.0);
@@ -1221,7 +1345,15 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
             // Cut by another program: only the start is an absolute time.
             let st = nv_pr.and_then(|p| descendant(p, "trim")).and_then(|t| attr_f(t, "st")).unwrap_or(0.0) / 1000.0;
             let trim_start = if own.is_some() { num("start") } else { st };
-            el.media = Some(MediaInfo { kind: kind.into(), mime, autoplay: flag("autoplay"), looping: flag("loop"), poster, trim_start, trim_end: num("end"), captions, ..Default::default() });
+            el.media = Some(MediaInfo { kind: kind.into(), mime, autoplay: flag("autoplay"), looping: flag("loop"), poster, trim_start, trim_end: num("end"), duration: num("length"), captions, ..Default::default() });
+            if let Some(m) = nv_pr.and_then(|p| p.descendants().find(|n| n.tag_name().name() == "media" && n.parent().is_some_and(|e| attr(e, "uri") != Some("urn:myomnidocs:slide")))) {
+                let info = el.media.get_or_insert_with(Default::default);
+                let ms = |n: Node, k: &str| attr_f(n, k).unwrap_or(0.0) / 1000.0;
+                if let Some(f) = child(m, "fade") {
+                    (info.fade_in, info.fade_out) = (ms(f, "in"), ms(f, "out"));
+                }
+                info.bookmarks = child(m, "bmkLst").map(|l| children(l, "bmk").map(|b| Bookmark { name: attr(b, "name").unwrap_or("").into(), time: ms(b, "time") }).collect()).unwrap_or_default();
+            }
             return Some(el);
         }
     }
@@ -1242,9 +1374,16 @@ fn read_pic(ctx: &mut Ctx, node: Node) -> Option<El> {
             el.line = line_of(ctx, l, None, 0.75);
         }
         el.shadow = shadow_of(ctx, sp);
+        el.effects = effects_of(ctx, sp);
+    }
+    if !recolor.is_empty() {
+        el.effects.get_or_insert_default().recolor = recolor;
     }
     Some(el)
 }
+
+/// What stands in for a clip's picture when it has none.
+const BLANK_PICTURE: &str = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==";
 
 /// Subtitle parts of a clip (a list of tracks, each its own WebVTT part).
 fn caption_parts(ctx: &mut Ctx, nv_pr: Node) -> Vec<Caption> {
@@ -1257,10 +1396,7 @@ fn caption_parts(ctx: &mut Ctx, nv_pr: Node) -> Vec<Caption> {
 }
 
 fn read_frame(ctx: &mut Ctx, node: Node) -> Option<El> {
-    let (name, spid, descr, _, hidden) = nv_info(node, ctx);
-    if hidden {
-        return None;
-    }
+    let (name, spid, descr, _) = nv_info(node, ctx);
     let frame = xfrm_of(node).unwrap_or_default();
     let data = descendant(node, "graphicData")?;
     let uri = attr(data, "uri").unwrap_or("");
@@ -1273,13 +1409,13 @@ fn read_frame(ctx: &mut Ctx, node: Node) -> Option<El> {
         el.table = Some(read_table(ctx, tbl));
         return Some(el);
     }
-    if uri.ends_with("/chart") {
+    if uri.ends_with("/chart") || uri == chart::NS_CX {
         let c = child(data, "chart")?;
         let rid = util::attr_ns(c, "relationships", "id")?;
         let target = ctx.rels.get(rid)?.target.clone();
         let xml = ctx.zip.text(&target)?;
         let resolve = |n: Node| color_spec(n).map(|c| ctx.resolve(&c, None).color);
-        let chart = chart::read(&xml, &resolve)?;
+        let chart = if uri == chart::NS_CX { chart::read_newer(&xml, &resolve)? } else { chart::read(&xml, &resolve)? };
         ctx.charts += 1;
         el.kind = "chart".into();
         el.chart = Some(chart);
@@ -1288,6 +1424,27 @@ fn read_frame(ctx: &mut Ctx, node: Node) -> Option<El> {
     if uri.ends_with("/diagram") {
         if let Some(d) = read_diagram(ctx, data, &el) {
             return Some(d);
+        }
+    }
+    // A file put on the slide.
+    if let Some(o) = descendant(data, "oleObj") {
+        let part = util::attr_ns(o, "relationships", "id").and_then(|id| ctx.rels.get(id)).filter(|r| !r.external).map(|r| r.target.clone());
+        if let Some((part, bytes)) = part.and_then(|p| ctx.zip.bytes(&p).map(|b| (p, b))) {
+            let ext = part.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+            let title = attr(o, "name").unwrap_or("").to_string();
+            let file = match ext.as_str() {
+                "bin" => ole::unwrap(&bytes),
+                "xls" | "doc" | "ppt" | "xlsx" | "xlsm" | "docx" | "docm" | "pptx" | "pptm" => Some((if title.to_ascii_lowercase().ends_with(&format!(".{ext}")) { title.clone() } else { format!("{}.{ext}", if title.is_empty() { "object" } else { &title }) }, bytes)),
+                _ => None,
+            };
+            if let Some((name, data)) = file {
+                let poster = descendant(node, "pic").and_then(|p| read_pic(ctx, p)).and_then(|p| p.src);
+                el.kind = "object".into();
+                el.src = Some(format!("data:application/octet-stream;base64,{}", util::b64_encode(&data)));
+                el.file = name;
+                el.media = Some(MediaInfo { kind: "object".into(), poster, ..Default::default() });
+                return Some(el);
+            }
         }
     }
     // Diagrams, OLE objects and other frames: their fallback picture when there is one.
@@ -1435,7 +1592,7 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
                 }
                 let mut b = Borders::default();
                 let mut any = false;
-                for (tag, slot) in [("lnL", &mut b.l), ("lnR", &mut b.r), ("lnT", &mut b.t), ("lnB", &mut b.b)] {
+                for (tag, slot) in [("lnL", &mut b.l), ("lnR", &mut b.r), ("lnT", &mut b.t), ("lnB", &mut b.b), ("lnTlToBr", &mut b.down), ("lnBlToTr", &mut b.up)] {
                     if let Some(l) = child(p, tag) {
                         any = true;
                         *slot = line_of(ctx, l, None, 1.0);
@@ -1501,10 +1658,7 @@ fn bbox(children: &[El]) -> Option<(f64, f64, f64, f64)> {
 }
 
 fn read_group(ctx: &mut Ctx, node: Node, outer_fill: Option<&Fill>) -> Option<El> {
-    let (name, spid, descr, link, hidden) = nv_info(node, ctx);
-    if hidden {
-        return None;
-    }
+    let (name, spid, descr, link) = nv_info(node, ctx);
     let pr = child(node, "grpSpPr");
     let x = pr.and_then(|p| child(p, "xfrm"));
     let frame = xfrm_of(node).unwrap_or_default();
@@ -1579,70 +1733,31 @@ fn background(ctx: &mut Ctx, c_sld: Node) -> Option<Fill> {
     })
 }
 
-fn transition(node: Node) -> Option<Transition> {
-    // Inside markup-compatibility wrappers the first branch is the richer one.
-    let tr = if node.tag_name().name() == "transition" { node } else { descendant(node, "transition")? };
-    let mut t = Transition { kind: "none".into(), duration: 0.7, advance_on_click: !matches!(attr(tr, "advClick"), Some("0" | "false")), ..Default::default() };
-    t.advance_after = attr_f(tr, "advTm").map(|v| v / 1000.0);
-    t.duration = match attr(tr, "spd") {
-        Some("fast") => 0.5,
-        Some("slow") => 1.0,
-        _ => 0.75,
-    };
-    if let Some(d) = attr_f(tr, "dur") {
-        t.duration = util::round2(d / 1000.0);
-    }
-    let from = |toward: &str| match toward {
-        "l" => "r",
-        "r" => "l",
-        "u" => "d",
-        "d" => "u",
-        _ => "",
-    };
-    if let Some(e) = elements(tr).find(|n| !matches!(n.tag_name().name(), "sndAc" | "extLst")) {
-        let dir = attr(e, "dir").unwrap_or("");
-        let (kind, d) = match e.tag_name().name() {
-            "fade" | "dissolve" => ("fade", ""),
-            "push" => ("push", from(dir)),
-            "wipe" => ("wipe", from(dir)),
-            "split" => ("split", if attr(e, "orient") == Some("horz") { "u" } else { "l" }),
-            "cover" => ("cover", from(dir)),
-            "pull" => ("uncover", dir),
-            "zoom" | "warp" | "newsflash" => ("zoom", ""),
-            "reveal" => ("reveal", from(dir)),
-            "flip" | "gallery" | "conveyor" => ("flip", dir),
-            "prism" | "ferris" | "doors" | "window" | "vortex" | "switch" => ("cube", dir),
-            "morph" => ("morph", ""),
-            "cut" => ("fade", ""),
-            _ => ("fade", ""),
-        };
-        t.kind = kind.into();
-        t.dir = d.to_string();
-        if e.tag_name().name() == "cut" {
-            t.duration = 0.0;
-        }
-    }
-    Some(t)
-}
-
-/// The layer elements a master or layout draws on every slide (its non-placeholder shapes).
-fn decorations(ctx: &mut Ctx, part: Node) -> Vec<El> {
+/// What is in a master or layout: its drawing and its placeholders with their text styles.
+fn part_elements(ctx: &mut Ctx, part: Node) -> Vec<El> {
     let mut out = Vec::new();
     let Some(tree) = descendant(part, "spTree") else { return out };
     for n in elements(tree) {
-        if ph_of(n).is_some() {
-            continue;
-        }
         read_node(ctx, n, None, &mut out);
     }
     for e in &mut out {
-        e.walk_mut(&mut |e| {
-            e.master = true;
-            e.locked = true;
-            e.anim.clear();
-        });
+        fix_group_boxes(e);
     }
+    out.retain(|e| !e.invisible);
+    settle_conns(&mut out);
     out
+}
+
+/// A notes page's text with its formatting, when it has any.
+fn notes_body(ctx: &Ctx, body: Node) -> Option<TextBody> {
+    let mut style = levels(None);
+    for l in &mut style {
+        l.run.size = Some(12.0);
+    }
+    let t = ctx.text_body(body, &[style], BodyP::default(), None, false, None);
+    let dk = ctx.theme.theme.colors.slot(ctx.clr_map.get("tx1").map_or("dk1", String::as_str)).unwrap_or("#000000").to_string();
+    let rich = t.paragraphs.iter().any(|p| p.bullet.is_some() || p.level > 0 || p.align != "left" || p.runs.iter().any(|r| r.bold || r.italic || r.underline || r.strike || r.highlight.is_some() || r.link.is_some() || (r.size - 12.0).abs() > 0.1 || r.color != dk));
+    rich.then_some(t)
 }
 
 fn clr_map(node: Option<Node>) -> HashMap<String, String> {
@@ -1665,11 +1780,48 @@ fn read_core(zip: &mut ZipIn, meta: &mut Meta) {
             "creator" => meta.author = v,
             "subject" => meta.subject = v,
             "keywords" => meta.keywords = v,
+            "description" => meta.comments = v,
+            "category" => meta.category = v,
+            "contentStatus" => meta.status = v,
             "created" => meta.created = v,
             "modified" => meta.modified = v,
             _ => {}
         }
     }
+}
+
+/// Company, manager, the author's own properties; whether the presentation is marked as final.
+fn read_props(zip: &mut ZipIn, meta: &mut Meta) -> bool {
+    if let Some(xml) = zip.text("docProps/app.xml") {
+        if let Ok(doc) = util::parse_xml(&xml) {
+            let get = |k: &str| child(doc.root_element(), k).map(util::all_text).unwrap_or_default();
+            meta.company = get("Company");
+            meta.manager = get("Manager");
+        }
+    }
+    let mut finished = false;
+    if let Some(xml) = zip.text("docProps/custom.xml") {
+        if let Ok(doc) = util::parse_xml(&xml) {
+            for p in children(doc.root_element(), "property") {
+                let Some(v) = elements(p).next() else { continue };
+                let name = attr(p, "name").unwrap_or("").to_string();
+                let value = util::all_text(v);
+                if name == "_MarkAsFinal" {
+                    finished = value.trim() == "true" || value.trim() == "1";
+                    continue;
+                }
+                let kind = match v.tag_name().name() {
+                    "bool" => "yes",
+                    "filetime" | "date" => "date",
+                    "i1" | "i2" | "i4" | "i8" | "int" | "r4" | "r8" | "decimal" | "ui4" => "number",
+                    _ => "",
+                };
+                let value = if kind == "date" { value.chars().take(10).collect() } else { value };
+                meta.custom.push(Property { name, kind: kind.into(), value });
+            }
+        }
+    }
+    finished
 }
 
 /// Reads the shapes of a spreadsheet's drawing parts (xdr: elements; names are matched without prefixes).
@@ -1732,6 +1884,7 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         pres.height = util::round2(attr_f(sz, "cy").unwrap_or(6_858_000.0) / 12700.0);
     }
     read_core(&mut zip, &mut pres.meta);
+    pres.finished = read_props(&mut zip, &mut pres.meta);
     // Slides in order, with their sldId numbers (sections refer to those).
     let mut slide_list: Vec<(String, String)> = Vec::new();
     if let Some(list) = child(pres_root, "sldIdLst") {
@@ -1788,6 +1941,32 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         }
         slide_layout.push(layout);
     }
+    // Every master with its layouts, in order (those no slide has are still the presentation's).
+    let mut master_list: Vec<(String, Vec<String>)> = Vec::new();
+    for id in child(pres_root, "sldMasterIdLst").into_iter().flat_map(|l| children(l, "sldMasterId")) {
+        let Some(m) = util::attr_ns(id, "relationships", "id").and_then(|id| pres_rels.get(id)).map(|r| r.target.clone()) else { continue };
+        if !texts.contains_key(&m) {
+            let Some(t) = zip.text(&m) else { continue };
+            texts.insert(m.clone(), t);
+        }
+        let mrels = util::relationships(&mut zip, &m);
+        if let Some(th) = util::rel_of_kind(&mrels, "theme") {
+            master_theme.insert(m.clone(), th);
+        }
+        let ids: Vec<String> = util::parse_xml(&texts[&m])
+            .ok()
+            .and_then(|d| child(d.root_element(), "sldLayoutIdLst").map(|l| children(l, "sldLayoutId").filter_map(|i| mrels.get(util::attr_ns(i, "relationships", "id")?).map(|r| r.target.clone())).collect()))
+            .unwrap_or_default();
+        for l in &ids {
+            if !texts.contains_key(l) {
+                if let Some(t) = zip.text(l) {
+                    texts.insert(l.clone(), t);
+                }
+            }
+            layout_master.insert(l.clone(), m.clone());
+        }
+        master_list.push((m, ids));
+    }
     // A package without slides (a template): the first master still gives the theme.
     if master_theme.is_empty() {
         if let Some(m) = util::rel_of_kind(&pres_rels, "slideMaster") {
@@ -1814,7 +1993,14 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
     }
 
     // The presentation's theme: the first master's.
-    let first_master = slide_layout.iter().flatten().next().and_then(|l| layout_master.get(l)).cloned().or_else(|| master_theme.keys().next().cloned());
+    let first_master = slide_layout.iter().flatten().next().and_then(|l| layout_master.get(l)).cloned().or_else(|| master_list.first().map(|m| m.0.clone())).or_else(|| master_theme.keys().next().cloned());
+    // (Dark masters say so in their colour map.)
+    for (m, th) in &master_theme {
+        let map = clr_map(parts.get(m).and_then(|p| child(p.root, "clrMap")));
+        if let (Some(info), Some("dk1")) = (themes.get_mut(th), map.get("bg1").map(String::as_str)) {
+            info.theme.dark = true;
+        }
+    }
     let fallback_theme = ThemeInfo { theme: crate::themes::default_theme(), ..Default::default() };
     if let Some(m) = &first_master {
         let map = clr_map(parts.get(m).and_then(|p| child(p.root, "clrMap")));
@@ -1832,18 +2018,59 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
             if let Some(bg) = child(part.root, "cSld").and_then(|c| background(&mut ctx, c)) {
                 pres.theme.background = bg;
             }
-            // The master's own drawing (behind the slides that show it).
-            let mut d = decorations(&mut ctx, part.root);
-            for e in &mut d {
-                e.walk_mut(&mut |e| {
-                    e.master = false;
-                    e.locked = false;
-                    e.id.clear();
-                });
-                fix_group_boxes(e);
-            }
+            // What is on the master (behind the slides that show it).
+            let d = part_elements(&mut ctx, part.root);
             if !d.is_empty() {
-                pres.master = Some(Master { elements: d });
+                let name = child(part.root, "cSld").and_then(|c| attr(c, "name")).unwrap_or("").to_string();
+                pres.master = Some(Master { elements: d, name, ..Default::default() });
+            }
+        }
+    }
+
+    // The layouts, the first master's first; then the further masters'.
+    master_list.sort_by_key(|m| Some(&m.0) != first_master.as_ref());
+    let mut layout_ids: HashMap<String, String> = HashMap::new();
+    for (mi, (m, ids)) in master_list.iter().enumerate() {
+        let Some(part) = parts.get(m) else { continue };
+        let info = master_theme.get(m).and_then(|t| themes.get(t)).unwrap_or(&fallback_theme);
+        let map = clr_map(child(part.root, "clrMap"));
+        let mid = if mi == 0 { String::new() } else { format!("m{mi}") };
+        if mi > 0 {
+            let mut ctx = Ctx { theme: info, clr_map: map.clone(), zip: &mut zip, rels: part.rels.clone(), master: Some(part), layout: None, default_style: default_style.clone(), charts: 0 };
+            let mut theme = info.theme.clone();
+            if let Some(bg) = child(part.root, "cSld").and_then(|c| background(&mut ctx, c)) {
+                theme.background = bg;
+            }
+            let name = child(part.root, "cSld").and_then(|c| attr(c, "name")).unwrap_or(&info.theme.name).to_string();
+            pres.masters.push(Master { elements: part_elements(&mut ctx, part.root), id: mid.clone(), name, theme: Some(theme) });
+        }
+        for l in ids {
+            let Some(lp) = parts.get(l) else { continue };
+            let mut ctx = Ctx { theme: info, clr_map: map.clone(), zip: &mut zip, rels: lp.rels.clone(), master: Some(part), layout: None, default_style: default_style.clone(), charts: 0 };
+            let base = super::layout_from_type(attr(lp.root, "type").unwrap_or("")).to_string();
+            let typed = attr(lp.root, "type").is_some();
+            let id = if typed && !pres.layouts.iter().any(|d| d.id == base) { base.clone() } else { format!("l{}", pres.layouts.len() + 1) };
+            let c_sld = child(lp.root, "cSld");
+            let def = LayoutDef {
+                id: id.clone(),
+                name: c_sld.and_then(|c| attr(c, "name")).unwrap_or("").to_string(),
+                background: c_sld.and_then(|c| background(&mut ctx, c)),
+                elements: part_elements(&mut ctx, lp.root),
+                hide_master: matches!(attr(lp.root, "showMasterSp"), Some("0" | "false")),
+                base: if typed { base } else { guess_base(lp.root).into() },
+                master: mid.clone(),
+            };
+            layout_ids.insert(l.clone(), id);
+            pres.layouts.push(def);
+        }
+    }
+    // The built-in set needs no keeping.
+    if pres.masters.is_empty() && deck::is_built_in(&pres.layouts, pres.width, pres.height, &pres.theme) {
+        pres.layouts.clear();
+        if let Some(m) = &mut pres.master {
+            m.elements.retain(|e| e.placeholder.is_none());
+            if m.elements.is_empty() {
+                pres.master = None;
             }
         }
     }
@@ -1865,39 +2092,14 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
             map = clr_map(Some(ov));
         }
         let mut slide = Slide { hidden: matches!(attr(root, "show"), Some("0" | "false")), ..Default::default() };
-        let layout_type = layout.and_then(|l| attr(l.root, "type")).unwrap_or("obj");
-        slide.layout = super::layout_from_type(layout_type).into();
+        slide.layout = layout_path.as_ref().and_then(|l| layout_ids.get(l)).cloned().unwrap_or_else(|| super::layout_from_type(layout.and_then(|l| attr(l.root, "type")).unwrap_or("obj")).into());
         let c_sld = child(root, "cSld");
         slide.name = c_sld.and_then(|c| attr(c, "name")).unwrap_or("").to_string();
 
         let mut ctx = Ctx { theme: info, clr_map: map, zip: &mut zip, rels: rels.clone(), master, layout, default_style: default_style.clone(), charts: 0 };
-        // Background: the slide's, else the layout's when it has its own.
         slide.background = c_sld.and_then(|c| background(&mut ctx, c));
-        if slide.background.is_none() {
-            if let Some(l) = layout {
-                ctx.rels = l.rels.clone();
-                slide.background = child(l.root, "cSld").and_then(|c| background(&mut ctx, c));
-                ctx.rels = rels.clone();
-            }
-        }
-        // Master and layout decorations.
-        let show_master = |n: Node| !matches!(attr(n, "showMasterSp"), Some("0" | "false"));
-        // The first master's drawing is the presentation's (drawn behind); another master's is copied.
-        let own_master = master_path.is_some() && master_path == first_master.as_ref();
-        slide.hide_master = own_master && pres.master.is_some() && (!show_master(root) || layout.is_some_and(|l| !show_master(l.root)));
-        if show_master(root) {
-            if let (Some(m), true, false) = (master, layout.is_none_or(|l| show_master(l.root)), own_master) {
-                ctx.rels = m.rels.clone();
-                let mut d = decorations(&mut ctx, m.root);
-                slide.elements.append(&mut d);
-            }
-            if let Some(l) = layout {
-                ctx.rels = l.rels.clone();
-                let mut d = decorations(&mut ctx, l.root);
-                slide.elements.append(&mut d);
-            }
-            ctx.rels = rels.clone();
-        }
+        // (The master's and the layout's drawing is the presentation's: drawn behind.)
+        slide.hide_master = matches!(attr(root, "showMasterSp"), Some("0" | "false"));
         if let Some(tree) = c_sld.and_then(|c| child(c, "spTree")) {
             let mut els = Vec::new();
             for n in elements(tree) {
@@ -1920,29 +2122,52 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
                             .join("\n")
                             .trim_end()
                             .to_string();
+                        if !slide.notes.is_empty() {
+                            let nrels = util::relationships(ctx.zip, &np);
+                            ctx.rels = nrels;
+                            slide.notes_body = notes_body(&ctx, b);
+                            if let Some(nb) = &mut slide.notes_body {
+                                slide.notes = nb.plain();
+                            }
+                            ctx.rels = rels.clone();
+                        }
                     }
                 }
             }
         }
         // Transition (possibly inside a compatibility wrapper).
         if let Some(t) = elements(root).find(|n| n.tag_name().name() == "transition" || (n.tag_name().name() == "AlternateContent" && descendant(*n, "transition").is_some())) {
-            slide.transition = transition(t).filter(|t| t.kind != "none" || t.advance_after.is_some() || !t.advance_on_click);
+            slide.transition = trans::read(t, &mut |id| ctx.sound(id)).filter(|t| t.kind != "none" || t.sound.is_some() || t.advance_after.is_some() || !t.advance_on_click);
         }
         // Animations.
-        if let Some(timing) = child(root, "timing") {
-            for (spid, a) in anim::read(timing, (pres.width, pres.height)) {
-                let target = format!("sp{spid}");
-                for e in &mut slide.elements {
-                    e.walk_mut(&mut |e| {
-                        if e.id == target && !e.master {
-                            e.anim.push(a.clone());
+        let timing = child(root, "timing").or_else(|| elements(root).filter(|n| n.tag_name().name() == "AlternateContent").find_map(|n| descendant(n, "timing")));
+        let mut clicked = false;
+        if let Some(timing) = timing {
+            let t = anim::read(timing, (pres.width, pres.height), &mut |id| ctx.sound(id));
+            for e in &mut slide.elements {
+                e.walk_mut(&mut |e| {
+                    let is = |id: &str| e.id.strip_prefix("sp") == Some(id);
+                    for (_, a) in t.anims.iter().filter(|a| is(&a.0)) {
+                        clicked |= !a.on_click.is_empty();
+                        e.anim.push(a.clone());
+                    }
+                    if let Some(m) = &mut e.media {
+                        if let Some((_, c)) = t.clips.iter().find(|c| is(&c.0)) {
+                            m.volume = c.volume;
+                            m.across = c.across;
+                            m.hide = c.hide;
+                            m.rewind = c.rewind;
+                            m.full_screen = c.full_screen;
+                            m.narration = c.narration;
+                            m.looping |= c.looping;
                         }
-                    });
-                }
+                        m.autoplay |= t.auto.iter().any(|a| is(a));
+                    }
+                });
             }
         }
         settle_conns(&mut slide.elements);
-        let mut glued = false;
+        let mut glued = clicked;
         for e in &slide.elements {
             e.walk(&mut |e| glued |= e.conn.is_some());
         }
@@ -1958,6 +2183,9 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
                 for g in e.conn.iter_mut().flat_map(|c| [&mut c.start, &mut c.end]).flatten() {
                     g.id = format!("s{n}{}", g.id);
                 }
+                for a in e.anim.iter_mut().filter(|a| !a.on_click.is_empty()) {
+                    a.on_click = format!("s{n}{}", a.on_click);
+                }
             });
         }
         // Comments.
@@ -1972,14 +2200,28 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
     pres.assign_ids();
     // Links to slides: from their parts to their ids.
     let ids: HashMap<String, String> = slide_paths.iter().cloned().zip(pres.slides.iter().map(|s| s.id.clone())).collect();
+    // Shows of chosen slides.
+    let mut show_names: Vec<(u32, String)> = Vec::new();
+    for c in child(pres_root, "custShowLst").into_iter().flat_map(|l| children(l, "custShow")) {
+        let name = attr(c, "name").unwrap_or("").to_string();
+        show_names.push((attr(c, "id").and_then(|v| v.parse().ok()).unwrap_or(0), name.clone()));
+        let slides = c.descendants().filter(|n| n.tag_name().name() == "sld").filter_map(|s| ids.get(&pres_rels.get(util::attr_ns(s, "relationships", "id")?)?.target).cloned()).collect();
+        pres.custom_shows.push(CustomShow { name, slides });
+    }
     let fix = |v: &mut Option<String>| {
         if let Some(part) = v.as_deref().and_then(|l| l.strip_prefix("#part=")) {
             *v = ids.get(part).map(|id| format!("#slide={id}"));
+        } else if let Some(n) = v.as_deref().and_then(|l| l.strip_prefix("#show=")).and_then(|n| n.parse::<u32>().ok()) {
+            *v = show_names.iter().find(|s| s.0 == n).map(|s| format!("#show={}", s.1));
         }
     };
     let mut fix_el = |e: &mut El| {
         fix(&mut e.link);
         fix(&mut e.zoom);
+        fix(&mut e.hover);
+        for r in e.text.iter_mut().flat_map(|t| &mut t.paragraphs).flat_map(|p| &mut p.runs) {
+            fix(&mut r.link);
+        }
         if let Some(z) = e.zoom.take() {
             e.zoom = z.strip_prefix("#slide=").map(String::from);
         }
@@ -1992,22 +2234,59 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
             e.walk_mut(&mut fix_el);
         }
     }
-    if let Some(m) = &mut pres.master {
-        for e in &mut m.elements {
+    let more = pres.masters.iter_mut().map(|m| &mut m.elements).chain(pres.layouts.iter_mut().map(|l| &mut l.elements));
+    for list in pres.master.iter_mut().map(|m| &mut m.elements).chain(more) {
+        for e in list {
             e.walk_mut(&mut fix_el);
         }
     }
-    // How the show runs, and the editor's guides.
+    // How the show runs, the pages for paper, and the editor's guides.
+    let mut handouts_per = 0;
     if let Some(xml) = util::rel_of_kind(&pres_rels, "presProps").and_then(|p| zip.text(&p)) {
         if let Ok(doc) = util::parse_xml(&xml) {
+            if let Some(per) = descendant(doc.root_element(), "prnPr").and_then(|p| attr(p, "prnWhat")).and_then(|w| w.strip_prefix("handouts")).and_then(|n| n.parse().ok()) {
+                handouts_per = per;
+            }
             if let Some(sp) = descendant(doc.root_element(), "showPr") {
                 let on = |k: &str, d: bool| attr(sp, k).map_or(d, |v| v == "1" || v == "true");
-                let show = ShowSettings { looping: on("loop", false), use_timings: on("useTimings", true) };
+                let color = |n: Option<Node>| n.and_then(color_in).map(|c| match &c.base {
+                    Base::Rgb(v) => util::apply_mods(v, &c.mods).0,
+                    Base::Scheme(s) => pres.theme.colors.slot(crate::themes::map_slot(pres.theme.dark, s)).map(String::from).unwrap_or_default(),
+                    Base::Placeholder => String::new(),
+                });
+                let range = child(sp, "sldRg");
+                let num = |k: &str| range.and_then(|r| attr(r, k)).and_then(|v| v.parse().ok()).unwrap_or(0);
+                let show = ShowSettings {
+                    looping: on("loop", false),
+                    use_timings: on("useTimings", true),
+                    kind: if child(sp, "kiosk").is_some() {
+                        "kiosk".into()
+                    } else if child(sp, "browse").is_some() {
+                        "window".into()
+                    } else {
+                        String::new()
+                    },
+                    custom: child(sp, "custShow").and_then(|c| attr(c, "id")).and_then(|v| v.parse::<u32>().ok()).and_then(|id| show_names.iter().find(|s| s.0 == id)).map(|s| s.1.clone()).unwrap_or_default(),
+                    from: num("st"),
+                    to: num("end"),
+                    no_narration: !on("showNarration", true),
+                    no_animation: !on("showAnimation", true),
+                    pen_color: color(child(sp, "penClr")).unwrap_or_default(),
+                    laser_color: color(descendant(sp, "laserClr")).unwrap_or_default(),
+                    media_controls: descendant(sp, "showMediaCtrls").and_then(|n| attr(n, "val")) != Some("0"),
+                    presenter: false,
+                };
                 if show != ShowSettings::default() {
                     pres.show = Some(show);
                 }
             }
         }
+    }
+    let landscape = child(pres_root, "notesSz").is_some_and(|s| attr_f(s, "cx") > attr_f(s, "cy"));
+    pres.notes_master = read_page_master(&mut zip, &pres_rels, "notesMaster", landscape);
+    pres.handout_master = read_page_master(&mut zip, &pres_rels, "handoutMaster", landscape);
+    if let Some(m) = &mut pres.handout_master {
+        m.per = handouts_per;
     }
     if let Some(xml) = util::rel_of_kind(&pres_rels, "viewProps").and_then(|p| zip.text(&p)) {
         if let Ok(doc) = util::parse_xml(&xml) {
@@ -2020,6 +2299,57 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         }
     }
     Ok(pres)
+}
+
+/// What a layout without a type is like, by its placeholders.
+fn guess_base(layout: Node) -> &'static str {
+    let phs: Vec<String> = descendant(layout, "spTree").map(|t| t.descendants().filter_map(|n| ph_of(n)).map(|p| p.kind).filter(|k| !matches!(k.as_str(), "dt" | "ftr" | "sldNum")).collect()).unwrap_or_default();
+    let title = phs.iter().any(|k| k == "title" || k == "ctrTitle");
+    let pic = phs.iter().any(|k| k == "pic");
+    let rest = phs.len() - usize::from(title);
+    match (title, rest) {
+        (_, _) if phs.iter().any(|k| k == "ctrTitle" || k == "subTitle") => "title",
+        (true, 0) => "titleOnly",
+        (false, 0) => "blank",
+        _ if pic => "pictureCaption",
+        (true, 2) => "twoContent",
+        (true, 4) => "comparison",
+        _ => "titleContent",
+    }
+}
+
+/// The notes or handout master: header, footer, date, number, their drawing.
+fn read_page_master(zip: &mut ZipIn, pres_rels: &HashMap<String, Rel>, kind: &str, landscape: bool) -> Option<PageMaster> {
+    let path = util::rel_of_kind(pres_rels, kind)?;
+    let xml = zip.text(&path)?;
+    let doc = util::parse_xml(&xml).ok()?;
+    let root = doc.root_element();
+    let rels = util::relationships(zip, &path);
+    let info = util::rel_of_kind(&rels, "theme").and_then(|t| zip.text(&t)).map(|t| read_theme(&t)).unwrap_or(ThemeInfo { theme: crate::themes::default_theme(), ..Default::default() });
+    let mut ctx = Ctx { theme: &info, clr_map: clr_map(child(root, "clrMap")), zip, rels, master: None, layout: None, default_style: levels(None), charts: 0 };
+    let all = part_elements(&mut ctx, root);
+    // The places for the header, the slide and so on are the page's, not drawing.
+    let places: Vec<&str> = root.descendants().filter(|n| n.tag_name().name() == "sp" && ph_of(*n).is_some()).filter_map(|n| descendant(n, "cNvPr").and_then(|c| attr(c, "name"))).collect();
+    let hf = child(root, "hf");
+    let on = |k: &str| !matches!(hf.and_then(|h| attr(h, k)), Some("0" | "false"));
+    let sps: Vec<(String, String, bool)> = root.descendants().filter(|n| n.tag_name().name() == "sp").filter_map(|n| Some((ph_of(n)?.kind, n.descendants().filter(|t| t.tag_name().name() == "t").map(util::all_text).collect(), descendant(n, "fld").is_some()))).collect();
+    let text = |k: &str| sps.iter().find(|s| s.0 == k).map(|s| s.1.trim().to_string()).unwrap_or_default();
+    let has = |k: &str| sps.iter().any(|s| s.0 == k);
+    let auto_date = sps.iter().find(|s| s.0 == "dt").is_none_or(|s| s.2);
+    let m = PageMaster {
+        header: if on("hdr") { text("hdr") } else { String::new() },
+        footer: if on("ftr") { text("ftr") } else { String::new() },
+        date: has("dt") && on("dt"),
+        date_text: if auto_date { String::new() } else { text("dt") },
+        number: has("sldNum") && on("sldNum"),
+        landscape,
+        per: 0,
+        background: child(root, "cSld").and_then(|c| child(c, "bg")).and_then(|b| child(b, "bgPr")).and_then(|p| ctx.fill_of(p)).map(|f| ctx.fill(&f, None)),
+        elements: all.into_iter().filter(|e| !places.contains(&e.name.as_str())).collect(),
+    };
+    // Nothing that differs from a plain page: not kept (the writer makes one when there are notes).
+    let plain = m.header.is_empty() && m.footer.is_empty() && m.background.is_none() && m.elements.is_empty() && !landscape;
+    (!(plain && (kind == "notesMaster" || !has("dt") && !has("sldNum")))).then_some(m)
 }
 
 /// The people who wrote comments: id → (name, initials).
@@ -2039,16 +2369,38 @@ fn read_authors(zip: &mut ZipIn, pres_rels: &HashMap<String, Rel>) -> HashMap<St
 
 fn read_comments(xml: &str, authors: &HashMap<String, (String, String)>) -> Vec<Comment> {
     let Ok(doc) = util::parse_xml(xml) else { return Vec::new() };
-    let mut out = Vec::new();
+    let mut out: Vec<Comment> = Vec::new();
+    let mut keys: Vec<(String, String)> = Vec::new();
+    let words = |n: Node| match child(n, "text") {
+        Some(t) => util::all_text(t),
+        None => child(n, "txBody").map(|b| children(b, "p").map(|p| p.descendants().filter(|n| n.tag_name().name() == "t").map(util::all_text).collect::<String>()).collect::<Vec<_>>().join("\n")).unwrap_or_default(),
+    };
     for (i, cm) in doc.root_element().children().filter(|n| n.tag_name().name() == "cm").enumerate() {
-        let (author, initials) = attr(cm, "authorId").and_then(|a| authors.get(a)).cloned().unwrap_or_default();
-        let text = match child(cm, "text") {
-            Some(t) => util::all_text(t),
-            None => cm.descendants().filter(|n| n.tag_name().name() == "p").map(|p| p.descendants().filter(|n| n.tag_name().name() == "t").map(util::all_text).collect::<String>()).collect::<Vec<_>>().join("\n"),
-        };
+        let who = |n: Node| attr(n, "authorId").and_then(|a| authors.get(a)).cloned().unwrap_or_default();
+        let (author, initials) = who(cm);
         let pos = descendant(cm, "pos");
         let at = |k: &str| pos.and_then(|p| attr_f(p, k)).map_or(0.0, |v| util::round2(v / 8.0));
-        out.push(Comment { id: format!("c{}", i + 1), author, initials, text, date: attr(cm, "dt").or_else(|| attr(cm, "created")).unwrap_or("").to_string(), x: at("x"), y: at("y") });
+        let date = |n: Node| attr(n, "dt").or_else(|| attr(n, "created")).unwrap_or("").to_string();
+        let key = (attr(cm, "authorId").unwrap_or("").to_string(), attr(cm, "idx").unwrap_or("").to_string());
+        let mut c = Comment { id: format!("c{}", i + 1), author, initials, text: words(cm), date: date(cm), x: at("x"), y: at("y"), resolved: attr(cm, "status") == Some("resolved") || descendant(cm, "resolved").is_some(), ..Default::default() };
+        for r in child(cm, "replyLst").into_iter().flat_map(|l| children(l, "reply")) {
+            let (author, initials) = who(r);
+            c.replies.push(Comment { id: format!("{}r{}", c.id, c.replies.len() + 1), author, initials, text: words(r), date: date(r), ..Default::default() });
+        }
+        // An answer names the comment it belongs to.
+        let parent = descendant(cm, "parentCm").map(|p| (attr(p, "authorId").unwrap_or("").to_string(), attr(p, "idx").unwrap_or("").to_string()));
+        match parent.and_then(|p| keys.iter().position(|k| *k == p)) {
+            Some(k) => {
+                c.x = 0.0;
+                c.y = 0.0;
+                c.id = format!("{}r{}", out[k].id, out[k].replies.len() + 1);
+                out[k].replies.push(c);
+            }
+            None => {
+                out.push(c);
+                keys.push(key);
+            }
+        }
     }
     out
 }

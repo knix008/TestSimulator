@@ -1,8 +1,12 @@
 // The presentation editor: one slide on a stage, elements that can be selected, moved, resized,
 // rotated and typed into. The page owns the presentation JSON (`Pres`, see crates/slidecore/API.md)
 // and its undo; the core only converts files and builds slides from layouts and templates.
-import { slideHtml, elementHtml, fitText, slideTitle, plainText, onShapesReady, effectCss } from './render.js';
+import { slideHtml, elementHtml, fitText, slideTitle, plainText, onShapesReady, effectCss, todayText } from './render.js';
 import { lineEnds, isElbow, nearestSite, sitesOf, canHold, reroute, followShapes, releaseGone } from './connect.js';
+import { levelStyle, masterTarget, restyleLevel } from './deck.js';
+import { themeOf } from './look.js';
+import { insertCol, insertRow, removeCol, removeRow } from './tablemodel.js';
+import { NOTES_ID, movedSlides, notesElement, notesPageHtml, outlineKey, pickSlide, pickedSlides, rulerSvg, slidesFor, slidesIn, slidesOut, viewPrefs } from './viewparts.js';
 import { editRuns } from '../ui/spell.js';
 import { eraseStrokes, inkBar, inkBox, inkData, inkState, inkSurface } from '../ui/ink.js';
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
@@ -76,12 +80,15 @@ export class SlideEditor {
     this.clipboard = null;
     this.masterMode = false; // editing the master's drawing (shown behind every slide)
     this.view = 'normal'; // 'normal' | 'sorter' (all slides as pictures) | 'outline' (titles and text)
+    this.hideComments = false;
     this.showGrid = false;
     this.showGuides = false;
+    this.picks = []; // slides picked together in a list (the one shown is among them)
+    this.closedSections = new Set(); // sections folded in the lists (their names)
     this.diagramNode = -1; // the node of the selected diagram last clicked (-1: the last one)
     this.el = document.createElement('div');
     this.el.className = 'slide-editor office-editor';
-    this.el.innerHTML = `<div class="slide-stage" tabindex="0"><div class="slide-frame"><div class="slide-canvas"></div><div class="slide-overlay"></div></div></div><div class="slide-view" hidden></div>`;
+    this.el.innerHTML = `<div class="slide-stage" tabindex="0"><div class="slide-frame"><div class="slide-canvas"></div><div class="slide-overlay"></div></div></div><div class="slide-view" tabindex="0" hidden></div><div class="slide-ruler h" hidden></div><div class="slide-ruler v" hidden></div>`;
     host.append(this.el);
     this.stage = this.el.querySelector('.slide-stage');
     this.frame = this.el.querySelector('.slide-frame');
@@ -98,24 +105,19 @@ export class SlideEditor {
 
   get slide() { return this.masterMode ? this.masterSlide() : this.pres.slides[this.index]; }
 
-  /** The master's drawing as a slide (its elements are the presentation's `master.elements`). */
-  masterSlide() {
-    if (!this.pres.master) this.pres.master = { elements: [] };
-    const ed = this;
-    return {
-      id: 'master', layout: 'blank', hideMaster: true, comments: [], notes: '',
-      get elements() { return ed.pres.master.elements; },
-      set elements(v) { ed.pres.master.elements = v; },
-    };
-  }
+  /** The master or layout being edited, as a slide (`masterAt`: which one). */
+  masterSlide() { return masterTarget(this.pres, this.masterAt); }
 
-  /** Master view on or off: insert and edit the drawing behind every slide. */
+  /** Master view on or off: edit the masters and layouts behind the slides. */
   setMasterMode(on) {
+    if (Boolean(on) === this.masterMode) return;
     if (this.editing) this.finishEditing();
     this.masterMode = Boolean(on);
     if (this.masterMode && this.view !== 'normal') this.setView('normal');
     this.selection = [];
+    this.cells = null;
     this.el.classList.toggle('master-mode', this.masterMode);
+    if (this.masterMode) this.ctx.openMaster?.(this); else this.ctx.closeMaster?.(this);
     this.render();
     this.ctx.refresh(this, 'slides');
   }
@@ -123,7 +125,8 @@ export class SlideEditor {
   /** Normal, slide sorter or outline view. */
   setView(view) {
     if (this.editing) this.finishEditing();
-    this.view = ['sorter', 'outline'].includes(view) ? view : 'normal';
+    this.view = ['sorter', 'outline', 'notes'].includes(view) ? view : 'normal';
+    this.selection = this.view === 'notes' ? [NOTES_ID] : [];
     if (this.view !== 'normal') this.masterMode = false;
     this.el.classList.toggle('master-mode', this.masterMode);
     this.stage.hidden = this.view !== 'normal';
@@ -132,11 +135,12 @@ export class SlideEditor {
     if (this.view === 'normal') this.layout(); else this.renderView();
     this.ctx.refresh(this, 'slides');
   }
-  get theme() { return this.pres.theme; }
-  get scale() { return this.px / this.pres.width; }
+  get theme() { return this.slide?.theme ?? (this.slide ? themeOf(this.pres, this.slide) : this.pres.theme); }
+  get scale() { return this.view === 'notes' ? this.notesScale ?? 1 : this.px / this.pres.width; }
   get selected() { return this.selection.map((id) => this.find(id)).filter(Boolean); }
 
   find(id, list = this.slide?.elements ?? []) {
+    if (id === NOTES_ID) return notesElement(this.pres.slides[this.index]);
     for (const el of list) {
       if (el.id === id) return el;
       if (el.children) { const hit = this.find(id, el.children); if (hit) return hit; }
@@ -150,6 +154,7 @@ export class SlideEditor {
   // ───────────────────────── drawing
 
   layout() {
+    if (this.view !== 'normal') { this.renderView(); return; }
     const box = this.stage.getBoundingClientRect();
     if (!box.width) return;
     const fit = Math.max(120, Math.min(box.width - 64, (box.height - 64) * (this.pres.width / this.pres.height)));
@@ -167,7 +172,7 @@ export class SlideEditor {
     if (this.view !== 'normal') { this.renderView(); return; }
     if (!this.slide) { this.canvas.innerHTML = ''; this.overlay.innerHTML = ''; return; }
     if (this.editing) this.finishEditing();
-    this.canvas.innerHTML = slideHtml(this.pres, this.slide, this.px, { editable: true, placeholders: true, lang: this.ctx.lang(), comments: !this.masterMode, master: this.masterMode });
+    this.canvas.innerHTML = slideHtml(this.pres, this.slide, this.px, { editable: true, placeholders: true, lang: this.ctx.lang(), comments: !this.masterMode && !this.hideComments, master: this.masterMode });
     this.canvas.querySelectorAll('.sp-field[data-field="slidenum"]').forEach((el) => { el.textContent = String(this.index + 1); });
     fitText(this.canvas);
     this.frame.classList.toggle('hidden-slide', Boolean(this.slide.hidden));
@@ -177,12 +182,19 @@ export class SlideEditor {
   /** The slide sorter (every slide as a picture, dragged to reorder) or the outline (titles and text, typed into). */
   renderView() {
     const v = this.viewEl;
+    this.drawRuler();
+    if (this.view === 'notes') { this.renderNotes(); return; }
     if (this.view === 'sorter') {
       const w = 220;
       const sections = this.pres.sections ?? [];
+      const picks = new Set(pickedSlides(this));
+      let closed = false;
       v.innerHTML = `<div class="sorter-grid">${this.pres.slides.map((s, i) => {
         const sec = sections.find((x) => x.start === i);
-        return `${sec ? `<div class="sorter-section">${escapeHtml(sec.name)}</div>` : ''}<div class="sorter-item ${i === this.index ? 'active' : ''} ${s.hidden ? 'hidden-slide' : ''}" data-sorter="${i}" draggable="true"><div class="sorter-box">${slideHtml(this.pres, s, w, { number: i + 1 })}</div><span class="sorter-num">${i + 1}</span>${s.transition && s.transition.type !== 'none' ? '<span class="sorter-tr"></span>' : ''}</div>`;
+        if (sec) closed = this.closedSections.has(sec.name);
+        const head = sec ? `<div class="sorter-section ${closed ? 'closed' : ''}" data-fold="${escapeHtml(sec.name)}">${escapeHtml(sec.name)}</div>` : '';
+        if (closed) return head;
+        return `${head}<div class="sorter-item ${i === this.index ? 'active' : ''} ${picks.has(i) ? 'picked' : ''} ${s.hidden ? 'hidden-slide' : ''}" data-sorter="${i}" draggable="true"><div class="sorter-box">${slideHtml(this.pres, s, w, { number: i + 1 })}</div><span class="sorter-num">${i + 1}</span>${s.transition && s.transition.type !== 'none' ? '<span class="sorter-tr"></span>' : ''}</div>`;
       }).join('')}</div>`;
       v.querySelectorAll('.sorter-box .sp-slide').forEach((x) => fitText(x));
       return;
@@ -198,6 +210,39 @@ export class SlideEditor {
       const spell = Boolean(this.ctx.spellcheck?.());
       v.querySelectorAll('input, textarea').forEach((x) => { x.spellcheck = spell; });
     }
+  }
+
+  /** The notes page: the slide's picture over its notes, which are typed and formatted like any text. */
+  renderNotes() {
+    if (this.editing) this.finishEditing();
+    const v = this.viewEl;
+    this.notesScale = Math.max(0.6, Math.min(1.5, (v.clientWidth - 60) / 560)) * (this.zoom || 1);
+    v.innerHTML = notesPageHtml(this.pres, this.pres.slides[this.index], this.index + 1, this.notesScale, { date: todayText(), edit: true });
+    v.querySelectorAll('.sp-slide').forEach((x) => fitText(x));
+    const box = v.querySelector('[data-notes-text]');
+    box.contentEditable = 'true';
+    box.spellcheck = Boolean(this.ctx.systemSpelling?.());
+    box.addEventListener('focus', () => {
+      if (this.editing) return;
+      box.querySelectorAll('.sp-para').forEach((p, i) => { p.dataset.pi = String(i); });
+      this.editing = { id: NOTES_ID, cell: null, box, before: this.snapshot() };
+      this.selection = [NOTES_ID];
+      this.ctx.refresh(this, 'editing');
+    });
+  }
+
+  /** The ruler along the top and the left of the stage. */
+  drawRuler() {
+    const on = this.isDeck && viewPrefs.ruler && this.view === 'normal';
+    const [h, v] = this.el.querySelectorAll('.slide-ruler');
+    if (!h) return;
+    this.el.classList.toggle('ruled', on);
+    h.hidden = v.hidden = !on;
+    if (!on) return;
+    const st = this.stage.getBoundingClientRect(); const fr = this.frame.getBoundingClientRect();
+    const marks = (a, n) => this.selected.filter((el) => el.id !== NOTES_ID).map((el) => [el[a], el[a] + el[n]]);
+    h.innerHTML = rulerSvg('h', st.width, fr.left - st.left, this.pres.width, this.scale, marks('x', 'w'));
+    v.innerHTML = rulerSvg('v', st.height, fr.top - st.top, this.pres.height, this.scale, marks('y', 'h'));
   }
 
   /** Typed in the outline view: the slide's title or body text. */
@@ -224,6 +269,7 @@ export class SlideEditor {
 
   /** Redraws one element (after a property change) without rebuilding the slide. */
   renderElement(el) {
+    if (el.id === NOTES_ID) { if (!this.editing) this.renderNotes(); return; }
     const node = this.canvas.querySelector(`.sp-el[data-id="${CSS.escape(el.id)}"]`);
     if (!node) { this.render(); return; }
     const tmp = document.createElement('div');
@@ -233,6 +279,8 @@ export class SlideEditor {
   }
 
   drawSelection() {
+    this.drawRuler();
+    if (this.view === 'notes') return;
     const s = this.scale;
     const items = this.selected;
     let html = '';
@@ -242,11 +290,11 @@ export class SlideEditor {
       const line = el.type === 'line';
       html += `<div class="sl-sel ${this.editing?.id === el.id ? 'editing' : ''} ${el.locked ? 'locked' : ''}" data-sel="${escapeHtml(el.id)}" style="left:${el.x * s}px;top:${el.y * s}px;width:${Math.max(1, el.w * s)}px;height:${Math.max(1, el.h * s)}px;${transform}">${single && !line ? `${HANDLES.map(([h]) => `<span class="sl-handle h-${h}" data-handle="${h}"></span>`).join('')}<span class="sl-rotate" data-handle="rot"></span>` : ''}${single && line ? `<span class="sl-handle h-p1" data-handle="p1" style="left:${el.flipH ? '100%' : '0'};top:${el.flipV ? '100%' : '0'}"></span><span class="sl-handle h-p2" data-handle="p2" style="left:${el.flipH ? '0' : '100%'};top:${el.flipV ? '0' : '100%'}"></span>${/Connector[345]$/.test(el.shape ?? '') ? `<span class="sl-handle h-bend" data-handle="bend" style="${bendStyle(el)}"></span>` : ''}` : ''}</div>`;
     }
-    if (this.showGrid) html += `<div class="sl-grid" style="background-size:${GRID * s}px ${GRID * s}px"></div>`;
+    if (this.showGrid) html += `<div class="sl-grid" style="background-size:${viewPrefs.spacing * s}px ${viewPrefs.spacing * s}px"></div>`;
     if (this.showGuides) html += (this.pres.guides ?? []).map((g, i) => `<div class="sl-drawguide ${g.dir === 'h' ? 'h' : 'v'}" data-guide="${i}" style="${g.dir === 'h' ? `top:${g.pos * s}px` : `left:${g.pos * s}px`}" title="${Math.round((g.pos / 72) * 254) / 100} cm"></div>`).join('');
     if (this.guides?.length) html += this.guides.map((g) => (g.v !== undefined ? `<div class="sl-guide v" style="left:${g.v * s}px"></div>` : `<div class="sl-guide h" style="top:${g.h * s}px"></div>`)).join('');
     if (this.marquee) { const m = this.marquee; html += `<div class="sl-marquee" style="left:${m.x * s}px;top:${m.y * s}px;width:${m.w * s}px;height:${m.h * s}px"></div>`; }
-    this.overlay.innerHTML = html + marksHtml(this.siteMarks, s);
+    this.overlay.innerHTML = html + (this.ctx.overlay?.(this) ?? '') + marksHtml(this.siteMarks, s);
   }
 
   // ───────────────────────── history
@@ -259,6 +307,7 @@ export class SlideEditor {
     const held = this.holders();
     const result = mutate();
     this.followHolders(held);
+    if (this.masterMode) this.ctx.masterChanged?.(this, before);
     const last = this.undoStack[this.undoStack.length - 1];
     if (merge && last?.label === label && Date.now() - last.time < 800) last.time = Date.now();
     else {
@@ -270,6 +319,16 @@ export class SlideEditor {
     if (render) this.render();
     this.ctx.changed(this);
     return result;
+  }
+
+  /** After a change made while dragging: `before` goes on the undo stack. */
+  pushed(label, before) {
+    if (this.masterMode) this.ctx.masterChanged?.(this, before);
+    this.undoStack.push({ label, state: before, time: Date.now() });
+    if (this.undoStack.length > HISTORY_LIMIT) this.undoStack.shift();
+    this.redoStack = [];
+    this.dirty = true;
+    this.ctx.changed(this);
   }
 
   /** Where the shapes are that connectors of this slide hold on to: id → place (null: no connector is glued). */
@@ -297,6 +356,8 @@ export class SlideEditor {
     this.pres = pres;
     this.index = clamp(index, 0, pres.slides.length - 1);
     this.selection = [];
+    this.cells = null;
+    if (this.masterMode && !this.pres.layouts?.length) this.ctx.openMaster?.(this);
     this.layout();
   }
 
@@ -331,9 +392,10 @@ export class SlideEditor {
   go(index) {
     if (this.editing) this.finishEditing();
     const next = clamp(index, 0, this.pres.slides.length - 1);
+    this.picks = [next]; this.pickFrom = next;
     if (next === this.index && this.canvas.childElementCount) return;
     this.index = next;
-    this.selection = [];
+    this.selection = this.view === 'notes' ? [NOTES_ID] : [];
     this.render();
     this.ctx.refresh(this, 'slide');
   }
@@ -341,7 +403,8 @@ export class SlideEditor {
   async addSlide(layout = null, at = this.index + 1) {
     const chosen = layout ?? (this.slide?.layout === 'title' ? 'titleContent' : this.slide?.layout ?? 'titleContent');
     const pres = await this.ctx.core('slide.addSlide', { pres: this.pres, at, layout: chosen, lang: this.ctx.lang() });
-    const slide = this.styleLikeDeck(pres.slides[at], at);
+    // Layouts of the presentation's own carry the look themselves.
+    const slide = this.pres.layouts?.length ? pres.slides[at] : this.styleLikeDeck(pres.slides[at], at);
     this.change('addSlide', () => { this.pres.slides.splice(at, 0, slide); this.shiftSections(at, 1); this.index = at; }, { render: false });
     this.selection = [];
     this.render();
@@ -389,23 +452,33 @@ export class SlideEditor {
     return out;
   }
 
-  duplicateSlide(index = this.index) {
+  /** A click on a slide in a list (Ctrl: in or out of the picked ones, Shift: all between). */
+  pickSlide(i, opts = {}) {
+    const { list, at } = pickSlide(this, i, opts);
+    if (at !== this.index) this.go(at);
+    this.picks = list;
+    if (this.view === 'sorter') this.renderView();
+    this.ctx.refresh(this, 'slides');
+  }
+
+  duplicateSlide(list = pickedSlides(this)) {
+    const at = Math.max(...list) + 1;
     this.change('duplicateSlide', () => {
-      const copy = clone(this.pres.slides[index]);
-      copy.id = newId('s');
-      copy.elements = freshCopies(copy.elements);
-      this.pres.slides.splice(index + 1, 0, copy);
-      this.shiftSections(index + 1, 1);
-      this.index = index + 1;
+      const copies = list.map((i) => { const copy = clone(this.pres.slides[i]); copy.id = newId('s'); copy.elements = freshCopies(copy.elements); return copy; });
+      this.pres.slides.splice(at, 0, ...copies);
+      this.shiftSections(at, copies.length);
+      this.index = at;
+      this.picks = copies.map((_, k) => at + k);
     });
     this.ctx.refresh(this, 'slides');
   }
 
-  deleteSlides(indexes = [this.index]) {
+  deleteSlides(indexes = pickedSlides(this)) {
     if (this.pres.slides.length <= indexes.length) return false;
     this.change('deleteSlide', () => {
       for (const i of [...indexes].sort((a, b) => b - a)) { this.pres.slides.splice(i, 1); this.shiftSections(i, -1); }
       this.index = clamp(Math.min(...indexes), 0, this.pres.slides.length - 1);
+      this.picks = [this.index];
     });
     this.selection = [];
     this.ctx.refresh(this, 'slides');
@@ -431,8 +504,35 @@ export class SlideEditor {
     this.ctx.refresh(this, 'slides');
   }
 
+  /** Moves the picked slides before position `to`. */
+  movePicked(to) {
+    const list = pickedSlides(this);
+    const { slides, at } = movedSlides(this.pres.slides, list, to);
+    if (slides.every((s, i) => s === this.pres.slides[i])) return;
+    const shown = list.indexOf(this.index);
+    this.change('moveSlide', () => { this.pres.slides = slides; this.index = at + Math.max(0, shown); this.picks = list.map((_, k) => at + k); });
+    this.ctx.refresh(this, 'slides');
+  }
+
+  /** Slides on the clipboard; pasted after the slide shown. */
+  copySlides(cut = false) {
+    const list = pickedSlides(this);
+    this.clipboard = null;
+    this.ctx.writeText?.(list.map((i) => slideTitle(this.pres.slides[i]) || ' ').join('\n'), slidesOut(this, list));
+    if (cut) return this.deleteSlides(list);
+    return true;
+  }
+  pasteSlides(data, keepLook = true) {
+    this.deckId ??= Math.random().toString(36).slice(2);
+    const copies = slidesFor(this, data, keepLook, { fresh: freshCopies, id: newId });
+    const at = this.index + 1;
+    this.change('pasteSlides', () => { this.pres.slides.splice(at, 0, ...copies); this.shiftSections(at, copies.length); this.index = at; this.picks = copies.map((_, k) => at + k); });
+    this.ctx.refresh(this, 'slides');
+  }
+
   setSlide(label, patch, all = false) {
-    this.change(label, () => { for (const s of all ? this.pres.slides : [this.slide]) Object.assign(s, clone(patch)); });
+    const list = this.masterMode ? [this.slide] : all ? this.pres.slides : pickedSlides(this).map((i) => this.pres.slides[i]);
+    this.change(label, () => { for (const s of list) Object.assign(s, clone(patch)); });
     this.ctx.refresh(this, 'slides');
   }
 
@@ -441,6 +541,7 @@ export class SlideEditor {
   select(ids, { add = false } = {}) {
     if (this.editing) this.finishEditing();
     const list = Array.isArray(ids) ? ids : [ids];
+    if (!add || list.length) this.cells = null;
     this.selection = add ? [...new Set([...this.selection.filter((id) => !list.includes(id) || list.length > 1), ...list.filter((id) => !this.selection.includes(id) || list.length > 1)])] : list.filter(Boolean);
     this.drawSelection();
     this.ctx.refresh(this, 'selection');
@@ -487,8 +588,10 @@ export class SlideEditor {
 
   copy(cut = false) {
     if (this.editing) { document.execCommand(cut ? 'cut' : 'copy'); return; }
-    const items = this.selected;
-    if (!items.length) return;
+    const items = this.selected.filter((el) => el.id !== NOTES_ID);
+    if (!items.length) { if (this.isDeck && !this.masterMode) this.copySlides(cut); return; }
+    const cells = this.ctx.cellsText?.(this);
+    if (cells !== null && cells !== undefined) { this.clipboard = null; this.ctx.writeText?.(cells, ''); if (cut) this.ctx.cellKey?.(this, { key: 'Delete' }); return; }
     this.clipboard = clone(items);
     const text = items.map((el) => plainText(el.text)).filter(Boolean).join('\n');
     this.ctx.writeText?.(text || ' ', `<!--myomnidocs-slide:${encodeURIComponent(JSON.stringify(items))}-->`);
@@ -498,6 +601,9 @@ export class SlideEditor {
   /** Pastes shapes copied in this app, a picture, or text as a new text box. */
   async paste(data = {}) {
     if (this.editing) return false;
+    if (data.text && this.ctx.pasteCells?.(this, data.text)) return true;
+    const whole = slidesIn(data.html);
+    if (whole?.items?.length && this.isDeck && !this.masterMode) { this.pasteSlides(whole); return true; }
     const marker = /<!--myomnidocs-slide:([^>]*)-->/.exec(data.html ?? '');
     let items = marker ? JSON.parse(decodeURIComponent(marker[1])) : null;
     if (!items && this.clipboard && !data.text && !data.image) items = this.clipboard;
@@ -645,12 +751,9 @@ export class SlideEditor {
     const body = readBody(editing.box, this.scale, editing.cell ? (el.table.rows[editing.cell[0]][editing.cell[1]].text ?? { paragraphs: [] }) : el.text);
     const before = JSON.stringify(editing.cell ? el.table.rows[editing.cell[0]][editing.cell[1]].text : el.text);
     if (JSON.stringify(body) !== before) {
-      this.undoStack.push({ label: 'typing', state: editing.before, time: Date.now() });
-      this.redoStack = [];
       if (editing.cell) el.table.rows[editing.cell[0]][editing.cell[1]].text = body;
       else el.text = body;
-      this.dirty = true;
-      this.ctx.changed(this);
+      this.pushed('typing', editing.before);
     }
     this.renderElement(el);
     this.drawSelection();
@@ -716,6 +819,74 @@ export class SlideEditor {
       }
     })));
     this.ctx.refresh(this, 'selection');
+  }
+
+  /** Where the selection is in the text being typed: { from: [paragraph, letter], to } (letters as the model counts them). */
+  textSpan() {
+    const box = this.editing?.box; const sel = getSelection();
+    if (!box || !sel.rangeCount || !box.contains(sel.anchorNode)) return null;
+    const range = sel.getRangeAt(0);
+    const paras = [...box.querySelectorAll('.sp-para')];
+    const list = paras.length ? paras : [box];
+    const place = (node, offset) => {
+      let i = list.findIndex((p) => p === node || p.contains(node));
+      if (i < 0) { const before = document.createRange(); before.setStart(box, 0); before.setEnd(node, offset); i = Math.max(0, list.filter((p) => before.intersectsNode(p)).length - 1); return [i, lettersIn(list[i])]; }
+      const r = document.createRange(); r.setStart(list[i], 0); r.setEnd(node, offset);
+      return [i, lettersIn(r.cloneContents())];
+    };
+    return { from: place(range.startContainer, range.startOffset), to: place(range.endContainer, range.endOffset) };
+  }
+  /** Selects letters of the text being typed again (after it was drawn anew). */
+  selectSpan(span) {
+    const box = this.editing?.box;
+    if (!box || !span) return;
+    const paras = [...box.querySelectorAll('.sp-para')];
+    const find = ([i, n]) => {
+      const p = paras[Math.min(i, paras.length - 1)] ?? box; let left = n;
+      const walker = document.createTreeWalker(p, NodeFilter.SHOW_TEXT);
+      let node; let last = null;
+      while ((node = walker.nextNode())) { if (node.parentElement.closest('.sp-field, .sp-placeholder')) continue; last = node; if (left <= node.length) return [node, left]; left -= node.length; }
+      return last ? [last, last.length] : [p, 0];
+    };
+    const range = document.createRange(); range.setStart(...find(span.from)); range.setEnd(...find(span.to));
+    const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
+  }
+  /**
+   * Changes the format (or letters) of runs: those selected while typing (the word at the caret when nothing
+   * is), else every run of the selected elements. `fn(run, text)`; `whole`: the runs of a paragraph come as one text.
+   */
+  formatRuns(label, fn, { whole = false } = {}) {
+    const all = (body) => { for (const p of body.paragraphs ?? []) eachRun(p, 0, Infinity, fn, whole); };
+    if (this.editing) {
+      const span = this.textSpan(); const { id, cell } = this.editing;
+      this.finishEditing();
+      const el = this.find(id); const body = cell ? el.table.rows[cell[0]][cell[1]].text : el.text;
+      if (span && span.from[0] === span.to[0] && span.from[1] === span.to[1]) {
+        const text = (body.paragraphs[span.from[0]]?.runs ?? []).map((r) => r.text ?? '').join('');
+        while (span.from[1] > 0 && /[\p{L}\p{N}_]/u.test(text[span.from[1] - 1])) span.from[1] -= 1;
+        while (span.to[1] < text.length && /[\p{L}\p{N}_]/u.test(text[span.to[1]])) span.to[1] += 1;
+      }
+      this.change(label, () => {
+        if (!span) { all(body); return; }
+        for (let i = span.from[0]; i <= span.to[0]; i += 1) if (body.paragraphs[i]) eachRun(body.paragraphs[i], i === span.from[0] ? span.from[1] : 0, i === span.to[0] ? span.to[1] : Infinity, fn, whole);
+      });
+      this.startEditing(id, cell);
+      this.selectSpan(span);
+      return;
+    }
+    const items = this.selected.filter((el) => el.text || el.type === 'table' || el.children);
+    if (!items.length) return;
+    this.change(label, () => items.forEach((el) => eachBody(el, all)));
+    this.ctx.refresh(this, 'selection');
+  }
+  /** A paragraph takes its layout's style of level `p.level` (text cleared of its own format). */
+  restyle(el, p) { const s = this.levelStyle?.(el, p.level ?? 0); if (!s) return; for (const r of p.runs ?? []) for (const k of ['size', 'color', 'colorScheme', 'font', 'bold', 'italic']) if (s.r[k] !== undefined) r[k] = clone(s.r[k]); }
+  levelStyle(el, level) { return levelStyle(this.pres, this.slide, el, level); }
+  /** The format painter: what is clicked (or selected in a text) next gets the format held. */
+  setPainter(painter) {
+    this.painter = painter;
+    this.stage.classList.toggle('painting', Boolean(painter || this.animPainter));
+    this.ctx.refresh(this, 'mode');
   }
 
   /** Paragraph settings (bullets, levels, spacing) for the paragraphs being typed in or whole elements. */
@@ -800,18 +971,32 @@ export class SlideEditor {
     v.addEventListener('click', (event) => {
       const item = event.target.closest('[data-sorter]');
       if (!item) return;
-      this.index = Number(item.dataset.sorter);
-      v.querySelectorAll('.sorter-item').forEach((x) => x.classList.toggle('active', x === item));
-      this.ctx.refresh(this, 'slide');
+      this.pickSlide(Number(item.dataset.sorter), { add: event.ctrlKey || event.metaKey, range: event.shiftKey });
+      v.focus({ preventScroll: true });
     });
+    v.addEventListener('click', (event) => { const name = event.target.closest('[data-fold]')?.dataset.fold; if (name !== undefined) this.foldSection(name); });
+    v.addEventListener('contextmenu', (event) => {
+      if (this.editing?.box.contains(event.target)) { this.ctx.editingMenu?.(this, event); return; }
+      const item = event.target.closest('[data-sorter]');
+      if (!item) return;
+      event.preventDefault();
+      if (!pickedSlides(this).includes(Number(item.dataset.sorter))) this.pickSlide(Number(item.dataset.sorter));
+      this.ctx.slideMenu?.(this, event);
+    });
+    for (const kind of ['copy', 'cut']) v.addEventListener(kind, (event) => { if (this.view !== 'sorter') return; event.preventDefault(); this.copySlides(kind === 'cut'); });
+    v.addEventListener('paste', (event) => { if (this.view === 'sorter' || this.editing) this.onPaste(event); });
+    this.stage.addEventListener('scroll', () => this.drawRuler());
     v.addEventListener('dblclick', (event) => { const item = event.target.closest('[data-sorter]'); if (item) { this.index = Number(item.dataset.sorter); this.setView('normal'); } });
-    v.addEventListener('dragstart', (event) => { from = Number(event.target.closest('[data-sorter]')?.dataset.sorter ?? -1); if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; });
+    v.addEventListener('dragstart', (event) => { from = Number(event.target.closest('[data-sorter]')?.dataset.sorter ?? -1); if (from >= 0 && !pickedSlides(this).includes(from)) { this.index = from; this.picks = [from]; } if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move'; });
     v.addEventListener('dragover', (event) => { if (from >= 0) event.preventDefault(); });
-    v.addEventListener('drop', (event) => { event.preventDefault(); const over = event.target.closest('[data-sorter]'); if (from >= 0 && over) this.moveSlide(from, Number(over.dataset.sorter)); from = -1; });
+    v.addEventListener('drop', (event) => { event.preventDefault(); const over = event.target.closest('[data-sorter]'); if (from >= 0 && over) { const to = Number(over.dataset.sorter); this.movePicked(to > from ? to + 1 : to); } from = -1; });
     v.addEventListener('keydown', (event) => {
       if (this.view !== 'sorter') return;
-      if (event.key === 'Delete') { event.preventDefault(); this.deleteSlides([this.index]); }
+      const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -1, ArrowDown: 1 }[event.key];
+      if (event.key === 'Delete' || event.key === 'Backspace') { event.preventDefault(); this.deleteSlides(); }
       else if (event.key === 'Enter') { event.preventDefault(); this.setView('normal'); }
+      else if (step) { event.preventDefault(); this.pickSlide(clamp(this.index + step, 0, this.pres.slides.length - 1), { range: event.shiftKey }); }
+      else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'a') { event.preventDefault(); this.picks = this.pres.slides.map((_, i) => i); this.renderView(); }
     });
     // The outline view: typing changes the slide's title or text.
     v.addEventListener('input', (event) => {
@@ -824,6 +1009,7 @@ export class SlideEditor {
       if (item && Number(item.dataset.outline) !== this.index) { this.index = Number(item.dataset.outline); v.querySelectorAll('.outline-item').forEach((x) => x.classList.toggle('active', x === item)); this.ctx.refresh(this, 'slide'); }
     });
     v.addEventListener('keydown', (event) => {
+      if (this.outlineKey(event)) return;
       if (event.key !== 'Tab' || event.target.dataset.ob === undefined) return;
       // Tab and Shift+Tab: the line's level.
       event.preventDefault();
@@ -833,6 +1019,42 @@ export class SlideEditor {
       else t.setRangeText('\t', start, start, 'end');
       t.dispatchEvent(new Event('input', { bubbles: true }));
     });
+  }
+
+  foldSection(name, closed = !this.closedSections.has(name)) {
+    if (closed) this.closedSections.add(name); else this.closedSections.delete(name);
+    if (this.view === 'sorter') this.renderView();
+    this.ctx.refresh(this, 'slides');
+  }
+
+  /** Enter in a title starts a slide, Shift+Tab makes a first-level line a slide, Tab puts a title in the slide before. */
+  outlineKey(event) {
+    const el = event.target;
+    const title = el.dataset.ot !== undefined;
+    if (!['Enter', 'Tab'].includes(event.key) || (!title && el.dataset.ob === undefined) || event.ctrlKey) return false;
+    const i = Number(el.dataset.ot ?? el.dataset.ob);
+    const item = (n) => this.viewEl.querySelector(`[data-outline="${n}"]`);
+    const read = (n) => ({ title: item(n).querySelector('[data-ot]')?.value ?? '', lines: (item(n).querySelector('[data-ob]')?.value ?? '').split('\n').filter((l, k, all) => l || all.length > 1) });
+    const at = title ? -1 : el.value.slice(0, el.selectionStart).split('\n').length - 1;
+    const step = outlineKey(this.pres.slides.map((_, n) => read(n)), i, at, el.selectionStart, event.key, event.shiftKey);
+    if (!step) return false;
+    event.preventDefault();
+    this.outlineStep(i, step);
+    return true;
+  }
+  async outlineStep(i, step) {
+    const write = (n, d) => { this.setOutlineText(n, 'title', d.title); this.setOutlineText(n, 'body', d.lines.join('\n')); };
+    let focus = i;
+    if (step.change === 'add') { await this.addSlide('titleContent', i + 1); write(i, step.here); write(i + 1, step.after); focus = i + 1; } else {
+      write(i - 1, step.here);
+      this.change('outline', () => { this.pres.slides.splice(i, 1); this.shiftSections(i, -1); });
+      focus = i - 1;
+    }
+    this.index = focus; this.picks = [focus];
+    this.renderView();
+    const box = this.viewEl.querySelector(step.change === 'add' ? `[data-ot="${focus}"]` : `[data-ob="${focus}"]`);
+    box?.focus(); box?.setSelectionRange?.(step.change === 'add' ? 0 : box.value.length, step.change === 'add' ? 0 : box.value.length);
+    this.ctx.refresh(this, 'slides');
   }
 
   async onPaste(event) {
@@ -886,10 +1108,21 @@ export class SlideEditor {
       if (!event.ctrlKey) this.setAnimPainter(null);
       return;
     }
-    if (this.editing && this.editing.box.contains(event.target)) return;
+    if (this.painter && !this.editing) {
+      event.preventDefault();
+      const to = this.hitElement(event);
+      if (to) { this.select(to.id); this.ctx.paintFormat?.(this, to); } else this.setPainter(null);
+      return;
+    }
+    if (this.editing && this.editing.box.contains(event.target)) {
+      // The format painter on text: it goes on what is selected.
+      if (this.painter) window.addEventListener('pointerup', () => setTimeout(() => { if (this.painter && this.editing) this.ctx.paintFormat?.(this, null); }, 0), { once: true });
+      return;
+    }
     this.stage.focus({ preventScroll: true });
     const p = this.point(event);
     if (this.tool) { this.drawTool(event, p); return; }
+    if (this.ctx.overlayDown?.(this, event)) { event.preventDefault(); return; }
     const handle = event.target.closest('[data-handle]');
     if (handle) { event.preventDefault(); this.dragHandle(event, handle.dataset.handle); return; }
     const guide = event.target.closest('[data-guide]');
@@ -980,11 +1213,12 @@ export class SlideEditor {
   snapTargets(exclude) {
     const xs = [0, this.pres.width / 2, this.pres.width]; const ys = [0, this.pres.height / 2, this.pres.height];
     if (this.showGuides) for (const g of this.pres.guides ?? []) (g.dir === 'h' ? ys : xs).push(g.pos);
-    if (this.showGrid) {
-      for (let x = GRID; x < this.pres.width; x += GRID) xs.push(x);
-      for (let y = GRID; y < this.pres.height; y += GRID) ys.push(y);
+    const g = viewPrefs.spacing;
+    if (this.showGrid && viewPrefs.snapGrid) {
+      for (let x = g; x < this.pres.width; x += g) xs.push(x);
+      for (let y = g; y < this.pres.height; y += g) ys.push(y);
     }
-    for (const el of this.slide.elements) {
+    if (viewPrefs.snapObjects) for (const el of this.slide.elements) {
       if (exclude.has(el.id)) continue;
       xs.push(el.x, el.x + el.w / 2, el.x + el.w); ys.push(el.y, el.y + el.h / 2, el.y + el.h);
     }
@@ -1012,7 +1246,7 @@ export class SlideEditor {
           const snap = (vals, edges, axis) => {
             let best = null;
             for (const t of vals) for (const edge of edges) { const d = t - edge; if (Math.abs(d) < tol && (!best || Math.abs(d) < Math.abs(best.d))) best = { d, t }; }
-            if (best) this.guides.push(axis === 'x' ? { v: best.t } : { h: best.t });
+            if (best && viewPrefs.smart) this.guides.push(axis === 'x' ? { v: best.t } : { h: best.t });
             return best?.d ?? 0;
           };
           mx += snap(targets.xs, [box0.x + mx, box0.x + mx + box0.w / 2, box0.x + mx + box0.w], 'x');
@@ -1037,11 +1271,8 @@ export class SlideEditor {
         if (!moved) { this.drawSelection(); return; }
         // Ctrl+drag leaves a copy where the elements were.
         if (duplicated) this.slide.elements.push(...freshCopies(starts));
-        this.undoStack.push({ label: duplicated ? 'duplicate' : 'move', state: before, time: Date.now() });
-        this.redoStack = [];
-        this.dirty = true;
+        this.pushed(duplicated ? 'duplicate' : 'move', before);
         this.render();
-        this.ctx.changed(this);
         this.ctx.refresh(this, 'selection');
         void hit;
       },
@@ -1111,11 +1342,8 @@ export class SlideEditor {
       end: (e, moved) => {
         this.siteMarks = null;
         if (!moved) { this.drawSelection(); return; }
-        this.undoStack.push({ label: handle === 'rot' ? 'rotate' : 'resize', state: before, time: Date.now() });
-        this.redoStack = [];
-        this.dirty = true;
+        this.pushed(handle === 'rot' ? 'rotate' : 'resize', before);
         this.render();
-        this.ctx.changed(this);
         this.ctx.refresh(this, 'selection');
         // A diagram is laid out again in its new box (text sizes follow).
         if (el.type === 'diagram' && handle !== 'rot') this.ctx.relayoutDiagram?.(this, el);
@@ -1268,7 +1496,8 @@ export class SlideEditor {
       if (event.key === 'Tab' && !this.editing.cell) {
         event.preventDefault();
         const dir = event.shiftKey ? -1 : 1;
-        this.formatParagraph((p) => shiftLevel(p, dir));
+        const el = this.find(this.editing.id); const slide = this.slide;
+        this.formatParagraph((p) => { const from = p.level ?? 0; shiftLevel(p, dir); restyleLevel(this.pres, slide, el, p, from); });
         return;
       }
       if (event.key === 'Tab' && this.editing.cell) {
@@ -1286,7 +1515,8 @@ export class SlideEditor {
     if (this.ink && event.key === 'Escape') { event.preventDefault(); this.setInk(false); return; }
     if (event.target !== this.stage) return;
     const mod = event.ctrlKey || event.metaKey;
-    if (event.key === 'Escape') { if (this.animPainter) this.setAnimPainter(null); else if (this.tool) this.setTool(null); else this.select([]); event.preventDefault(); return; }
+    if (this.cells && !mod && this.ctx.cellKey?.(this, event)) { event.preventDefault(); return; }
+    if (event.key === 'Escape') { if (this.painter) this.setPainter(null); else if (this.animPainter) this.setAnimPainter(null); else if (this.tool) this.setTool(null); else this.select([]); event.preventDefault(); return; }
     if ((event.key === 'Delete' || event.key === 'Backspace') && this.selection.length) { event.preventDefault(); this.deleteSelected(); return; }
     if (event.key.startsWith('Arrow') && this.selection.length) {
       event.preventDefault();
@@ -1491,45 +1721,45 @@ export function shiftLevel(p, dir) {
   p.level = level;
 }
 
+/** Letters of a piece of drawn text as the model counts them (a field none, a line break one). */
+function lettersIn(root) {
+  let n = 0;
+  const visit = (node) => { if (node.nodeType === 3) { n += node.length; return; } if (node.classList?.contains('sp-field') || node.classList?.contains('sp-placeholder')) return; if (node.tagName === 'BR') { if (node.nextSibling || node.previousSibling) n += 1; return; } node.childNodes.forEach(visit); };
+  visit(root);
+  return n;
+}
+/** Runs of a paragraph from letter `a` to `b`, cut where needed, through `fn(run, text)`. */
+function eachRun(p, a, b, fn, whole) {
+  const out = []; const inside = []; let n = 0;
+  for (const r of p.runs ?? []) {
+    const text = r.text ?? ''; const [s, e] = [n, n + text.length]; n = e;
+    if (!text) { out.push(r); if (a <= s && s <= b && (r.field || (p.runs.length === 1))) inside.push(r); continue; }
+    const [x, y] = [Math.max(a, s), Math.min(b, e)];
+    if (x >= y) { out.push(r); continue; }
+    const cut = (from, to) => ({ ...clone(r), text: text.slice(from - s, to - s) });
+    if (x > s) out.push(cut(s, x));
+    const mid = x === s && y === e ? r : cut(x, y);
+    out.push(mid); inside.push(mid);
+    if (y < e) out.push(cut(y, e));
+  }
+  p.runs = out;
+  if (!whole) { for (const r of inside) fn(r, r.text ?? ''); return; }
+  // One text for all of them (a word may go over several runs), dealt out again.
+  const all = { text: '' }; fn(all, inside.map((r) => r.text ?? '').join(''));
+  let at = 0;
+  for (const r of inside) { const len = (r.text ?? '').length; r.text = all.text.slice(at, at + len); at += len; }
+}
+
 function eachBody(el, fn) {
   if (el.text) fn(el.text);
   el.table?.rows.forEach((row) => row.forEach((cell) => { if (cell.text) fn(cell.text); }));
   el.children?.forEach((c) => eachBody(c, fn));
 }
 
-export function addTableRow(el, at) {
-  const t = el.table;
-  const cols = t.rows[0]?.length ?? 1;
-  t.rows.splice(at, 0, Array.from({ length: cols }, () => ({ text: { paragraphs: [{ runs: [{ text: '', size: 14 }] }] } })));
-  const h = t.rowHeights?.[Math.max(0, at - 1)] ?? 30;
-  t.rowHeights = t.rowHeights ?? t.rows.map(() => h);
-  t.rowHeights.splice(at, 0, h);
-  el.h += h;
-}
-
-export function addTableCol(el, at) {
-  const t = el.table;
-  t.rows.forEach((row) => row.splice(at, 0, { text: { paragraphs: [{ runs: [{ text: '', size: 14 }] }] } }));
-  const n = t.rows[0].length;
-  t.colWidths = Array.from({ length: n }, () => el.w / n);
-}
-
-export function deleteTableRow(el, at) {
-  const t = el.table;
-  if (t.rows.length <= 1) return;
-  const h = t.rowHeights?.[at] ?? el.h / t.rows.length;
-  t.rows.splice(at, 1);
-  t.rowHeights?.splice(at, 1);
-  el.h = Math.max(10, el.h - h);
-}
-
-export function deleteTableCol(el, at) {
-  const t = el.table;
-  if (t.rows[0].length <= 1) return;
-  t.rows.forEach((row) => row.splice(at, 1));
-  const n = t.rows[0].length;
-  t.colWidths = Array.from({ length: n }, () => el.w / n);
-}
+export const addTableRow = insertRow;
+export const addTableCol = insertCol;
+export const deleteTableRow = removeRow;
+export const deleteTableCol = removeCol;
 
 export function darker(hex, k = 0.75) {
   const m = /^#?([0-9a-f]{6})$/i.exec(hex ?? '');
@@ -1555,7 +1785,7 @@ export function readBody(box, scale, original) {
     if (align && node !== box) para.align = align === 'start' ? 'left' : align === 'end' ? 'right' : align;
     const baseRun = clone(source.runs?.find((r) => r.text) ?? source.runs?.[0] ?? {});
     delete baseRun.text; delete baseRun.field;
-    collectRuns(node, { ...baseRun }, para.runs, scale);
+    collectRuns(node, null, para.runs, scale, baseRun, {});
     // Merge runs with the same formatting.
     const merged = [];
     for (const r of para.runs) {
@@ -1570,15 +1800,33 @@ export function readBody(box, scale, original) {
   return { ...clone(base), paragraphs: paragraphs.length ? paragraphs : [{ runs: [{ text: '' }] }] };
 }
 
-function collectRuns(node, fmt, out, scale) {
+/** What a run's own style says again: it is read from the style, so a format taken off while typing is gone. */
+const STYLED = ['bold', 'italic', 'underline', 'strike', 'highlight', 'baseline', 'color', 'size', 'font', 'effect', 'caps'];
+
+/** `fmt`: the format so far (null: typed outside every run, then `base` holds), `over`: what wrappers put on by typing commands say. */
+function collectRuns(node, fmt0, out, scale, base, over) {
+  const fmt = fmt0 ?? base;
   for (const child of node.childNodes) {
     if (child.nodeType === 3) { if (child.textContent) out.push({ ...fmt, text: child.textContent.replace(/\u00a0/g, ' ') }); continue; }
     if (child.nodeType !== 1) continue;
     if (child.classList.contains('sp-placeholder')) continue;
     if (child.tagName === 'BR') { if (child.nextSibling || child.previousSibling) out.push({ ...fmt, text: '\n' }); continue; }
-    if (child.classList.contains('sp-field')) { out.push({ ...fmt, field: child.dataset.field, text: '' }); continue; }
+    if (child.classList.contains('sp-field')) { out.push({ ...fmt, ...(child.dataset.format ? { format: child.dataset.format } : {}), field: child.dataset.field, text: '' }); continue; }
     if (/^(DIV|P)$/.test(child.tagName) && out.length) out.push({ ...fmt, text: '\n' });
-    const f = { ...fmt };
+    let f = { ...fmt };
+    const mine = over ?? {};
+    let own = null;
+    if (child.dataset.run) {
+      try { own = JSON.parse(child.dataset.run); } catch { own = {}; }
+      const link = f.link;
+      f = { ...own };
+      for (const key of STYLED) delete f[key];
+      Object.assign(f, mine);
+      if (link) f.link = link; else delete f.link;
+      for (const w of child.querySelectorAll('.sp-w')) { const d = `${w.style.textDecoration} ${w.style.textDecorationLine}`; if (/underline/.test(d)) f.underline = true; if (/line-through/.test(d)) f.strike = true; }
+    }
+    if (child.classList.contains('sp-w') || child.classList.contains('sp-tab')) { collectRuns(child, f, out, scale, base, mine); continue; }
+    const was = { ...f };
     const st = child.style;
     const tag = child.tagName;
     if (tag === 'B' || tag === 'STRONG') f.bold = true;
@@ -1595,7 +1843,7 @@ function collectRuns(node, fmt, out, scale) {
       const deco = `${st.textDecoration} ${st.textDecorationLine}`;
       if (/underline/.test(deco)) f.underline = true;
       if (/line-through/.test(deco)) f.strike = true;
-      if (st.textDecoration === 'none') { f.underline = false; f.strike = false; }
+      if (st.textDecoration === 'none' && !child.querySelector('.sp-w')) { f.underline = false; f.strike = false; }
       if (st.color) f.color = toHex(st.color);
       if (st.backgroundColor) f.highlight = st.backgroundColor === 'transparent' ? undefined : toHex(st.backgroundColor);
       if (child.dataset.fx !== undefined) f.effect = child.dataset.fx || undefined;
@@ -1607,7 +1855,11 @@ function collectRuns(node, fmt, out, scale) {
       if (st.textTransform === 'uppercase') f.caps = true;
     }
     for (const key of Object.keys(f)) if (f[key] === undefined || f[key] === false) delete f[key];
-    collectRuns(child, f, out, scale);
+    if (!f.underline) { delete f.underlineKind; delete f.underlineColor; }
+    if (!f.strike) delete f.doubleStrike;
+    const next = { ...mine };
+    if (!own) for (const key of STYLED) if (JSON.stringify(f[key]) !== JSON.stringify(was[key])) next[key] = f[key];
+    collectRuns(child, f, out, scale, base, next);
   }
 }
 

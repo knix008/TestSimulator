@@ -24,6 +24,7 @@ fn chart_of(data: &Value) -> Option<Chart> {
     }
     if chart.kind == "lineMarkers" {
         chart.kind = "line".into();
+        chart.more.insert("markers".into(), true.into());
     }
     if chart.series.is_empty() {
         return None;
@@ -34,6 +35,9 @@ fn chart_of(data: &Value) -> Option<Chart> {
 fn to_value(chart: Chart) -> Option<Value> {
     let mut v = serde_json::to_value(chart).ok()?;
     // Back to the word processor's kinds.
+    if v.get("kind").and_then(Value::as_str) == Some("line") && v.get("markers").and_then(Value::as_bool) == Some(true) {
+        v["kind"] = Value::String("lineMarkers".into());
+    }
     if v.get("stacked").and_then(Value::as_bool) == Some(true) && !v.get("percent").and_then(Value::as_bool).unwrap_or(false) {
         if let Some(kind) = v.get("kind").and_then(Value::as_str).map(str::to_string) {
             if matches!(kind.as_str(), "column" | "bar" | "area") {

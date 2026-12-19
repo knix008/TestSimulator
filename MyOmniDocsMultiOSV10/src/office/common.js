@@ -62,8 +62,8 @@ export function fontNames(app) {
 }
 
 /** The file kind from a name: word | sheet | slide | pdf (and picture). */
-export const SHEET_EXT = ['xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'csv', 'tsv'];
-export const SLIDE_EXT = ['pptx', 'pptm', 'ppsx', 'potx', 'odp', 'ppt'];
+export const SHEET_EXT = ['xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlt', 'ods', 'ots', 'fods', 'csv', 'tsv', 'xml', 'dif', 'slk', 'dbf', 'prn'];
+export const SLIDE_EXT = ['pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'ppt', 'pps', 'pot', 'odp', 'otp', 'fodp'];
 export const PDF_EXT = ['pdf'];
 export function typeOfName(name) {
   const ext = (/\.([^.\\/]+)$/.exec(String(name ?? ''))?.[1] ?? '').toLowerCase();

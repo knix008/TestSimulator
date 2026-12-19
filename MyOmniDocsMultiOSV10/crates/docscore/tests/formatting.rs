@@ -170,6 +170,7 @@ fn letters_survive() {
     check_letters("odt", &[]);
     // (The Korean formats have no hidden letters, no circles over them and no "do not check".)
     check_letters("rtf", &[]);
+    check_letters("doc", &[]);
     for format in ["hwpx", "hwp"] {
         check_letters(format, &["unseen", "unchecked", "circled"]);
     }
@@ -183,8 +184,10 @@ fn paragraphs_survive() {
     check_paragraphs("docx", &[]);
     check_paragraphs("odt", &[]);
     check_paragraphs("rtf", &["letters"]);
-    check_paragraphs("hwpx", &["level", "whole", "close"]);
-    check_paragraphs("hwp", &["level", "whole", "close", "uncounted", "letters"]);
+    check_paragraphs("doc", &["letters"]);
+    // (Their "at least" measures by the letters: tests/hwplook.rs.)
+    check_paragraphs("hwpx", &["whole", "close", "least"]);
+    check_paragraphs("hwp", &["whole", "close", "uncounted", "least"]);
     // (OpenDocument has no place for where Korean breaks, nor for the level of a plain paragraph.)
     same_paragraphs("odt of others", odt_of_others(&paragraphs_doc()), &["letters", "whole", "level"]);
 }
@@ -214,7 +217,7 @@ fn sections_doc() -> Document {
 #[test]
 fn sections_survive_word_and_the_editor() {
     let doc = sections_doc();
-    for format in ["odocx", "docx", "odt", "rtf"] {
+    for format in ["odocx", "docx", "odt", "rtf", "doc"] {
         let out = back(&doc, format);
         assert_eq!(out.header, doc.header, "{format}");
         assert_eq!(out.footer, doc.footer, "{format}");
@@ -285,6 +288,14 @@ fn the_look_of_the_pages_survives_word() {
         let out = back(&doc, format);
         assert_eq!((&out.look.x.outline, &out.look.page_color, &out.look.page_border, out.page.x.facing), (&doc.look.x.outline, &doc.look.page_color, &doc.look.page_border, true), "{format}");
         assert_eq!(heading_numbers(&out), ["제I장", "I.3", ""], "{format}");
+    }
+    // (These formats have no numbers for headings: they are in the text.)
+    for format in ["rtf", "doc", "md", "txt"] {
+        let out = back(&doc, format);
+        assert!(out.paragraphs()[0].plain().contains("제I장 Head"), "{format}: {:?}", out.paragraphs()[0].plain());
+        if matches!(format, "rtf" | "doc") {
+            assert_eq!((&out.look.page_border, out.look.line_numbers), (&doc.look.page_border, true), "{format}");
+        }
     }
     for format in ["docx", "odt"] {
     let out = back(&doc, format);

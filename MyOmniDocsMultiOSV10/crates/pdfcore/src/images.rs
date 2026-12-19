@@ -130,3 +130,41 @@ pub fn from_images(pages: &[Value]) -> Result<Model, String> {
     m.sync_pages();
     Ok(m)
 }
+
+/// The pictures pages draw, each object once, with the first place it stands at.
+pub fn list(m: &Model, pages: &[usize]) -> Vec<serde_json::Value> {
+    let mut seen = std::collections::HashSet::new();
+    let mut out = Vec::new();
+    for &p in pages {
+        for mut v in crate::cstream::images(m, p).unwrap_or_default() {
+            let Some(id) = object(m, p, v["name"].as_str().unwrap_or("")) else { continue };
+            if seen.insert(id) {
+                v["page"] = serde_json::json!(p);
+                v["bytes"] = serde_json::json!(match m.get(id) {
+                    Some(Obj::Stream(s)) => s.data.len(),
+                    _ => 0,
+                });
+                out.push(v);
+            }
+        }
+    }
+    out
+}
+
+fn object(m: &Model, page: usize, name: &str) -> Option<u32> {
+    let res = m.dict(*m.pages.get(page)?)?.get("Resources").and_then(|o| m.rdict(o))?;
+    res.get("XObject").and_then(|o| m.rdict(o))?.get(name)?.as_ref_id()
+}
+
+/// `pdf.picture { page, name }`: a picture as it is stored (JPEG), else as a PNG.
+pub fn file(m: &Model, v: &serde_json::Value) -> Result<(std::sync::Arc<Vec<u8>>, &'static str), String> {
+    let p = crate::edit::usize_arg(v, "page")?;
+    let nm = v.get("name").and_then(|x| x.as_str()).ok_or("name missing")?;
+    let id = object(m, p, nm).ok_or_else(|| format!("no picture {nm} on the page"))?;
+    if let Some(f) = crate::pixels::stored_file(m, id) {
+        return Ok(f);
+    }
+    let res = m.dict(m.pages[p]).and_then(|d| d.get("Resources")).and_then(|o| m.rdict(o));
+    let px = crate::pixels::decode(m, id, res).ok_or("the picture cannot be read")?;
+    Ok((std::sync::Arc::new(px.png().ok_or("the picture cannot be written")?), "png"))
+}

@@ -210,6 +210,7 @@ pub fn call(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
             "visible" => Ok(tri(el.fill.as_ref().is_some_and(|f| !f.is_none()))),
             "transparency" => v(Value::Single(match &el.fill {
                 Some(Fill::Solid { alpha, .. }) => 1.0 - *alpha as f32,
+                Some(Fill::Gradient { stops, .. }) => stops.first().map_or(0.0, |s| 1.0 - s.alpha as f32),
                 _ => 0.0,
             })),
             "type" => v(Value::Long(match &el.fill {
@@ -568,8 +569,10 @@ pub fn put(el: &mut El, part: &Part, name: &str, v: &Value, theme: &Theme) -> Ru
             }
             "transparency" => {
                 let t = 1.0 - num()?.clamp(0.0, 1.0);
-                if let Some(Fill::Solid { alpha, .. }) = &mut el.fill {
-                    *alpha = t;
+                match &mut el.fill {
+                    Some(Fill::Solid { alpha, .. }) => *alpha = t,
+                    Some(Fill::Gradient { stops, .. }) => stops.iter_mut().for_each(|s| s.alpha = t),
+                    _ => {}
                 }
             }
             _ => return Err(RtError::no_member("FillFormat", name)),

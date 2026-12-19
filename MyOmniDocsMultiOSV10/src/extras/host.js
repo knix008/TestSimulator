@@ -20,10 +20,12 @@ export function extOf(doc) {
 }
 
 /** The core's format for a macro-enabled extension (the core writes the plain package). */
-export const coreFormat = (ext) => ({ docm: 'docx', xlsm: 'xlsx', pptm: 'pptx' }[ext] ?? ext);
-export const MACRO_ENABLED = new Set(['docm', 'xlsm', 'pptm']);
+export const coreFormat = (ext) => ({ docm: 'docx', xlsm: 'xlsx', pptm: 'pptx', ppsm: 'ppsx', potm: 'potx' }[ext] ?? ext);
+export const MACRO_ENABLED = new Set(['docm', 'xlsm', 'pptm', 'ppsm', 'potm']);
+/** Formats that can hold a VBA project (the binary ones too). */
+export const HOLDS_VBA = new Set([...MACRO_ENABLED, 'doc', 'xls', 'ppt', 'pps', 'pot']);
 /** Formats that are ZIP packages (macros can be kept in them). */
-export const PACKAGES = new Set(['odocx', 'docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'potx', 'ppsx', 'odt', 'ods', 'odp', 'hwpx']);
+export const PACKAGES = new Set(['odocx', 'docx', 'docm', 'dotx', 'xlsx', 'xlsm', 'xltx', 'pptx', 'pptm', 'potx', 'ppsx', 'ppsm', 'potm', 'odt', 'ods', 'odp', 'otp', 'hwpx']);
 
 /** The document's bytes (base64) in `ext`, with its macros (and a kept VBA project) when the format can hold them. */
 export async function docBytes(doc, ext = extOf(doc)) {
@@ -34,18 +36,22 @@ export async function docBytes(doc, ext = extOf(doc)) {
   return withExtras(doc, data, ext);
 }
 
-/** Adds the document's macros and its kept VBA project to a package written by a core. */
+/** The shortcut keys and quick-access buttons given to the macros of a VBA project, kept like macros of the document. */
+const vbaKeys = (doc) => Object.entries(doc.vbaKeys ?? {}).filter(([, v]) => v.key || v.qat).map(([id, v]) => ({ id, name: id.slice(4), vba: id.slice(4), code: '', key: v.key ?? '', qat: Boolean(v.qat) }));
+
+/** Adds the document's macros and its VBA project to a file written by a core. */
 export async function withExtras(doc, data, ext) {
-  if (!PACKAGES.has(ext)) return data;
-  const macros = doc.macros ?? [];
-  const vba = MACRO_ENABLED.has(ext) ? doc.vba ?? null : null;
+  if (!PACKAGES.has(ext) && !HOLDS_VBA.has(ext)) return data;
+  const vba = HOLDS_VBA.has(ext) ? doc.vba ?? null : null;
+  const macros = [...(doc.macros ?? []), ...(vba ? vbaKeys(doc) : [])];
   if (!macros.length && !vba && !doc.hadExtras) return data;
   return core('pkg.embed', { data, macros, vba, macroEnabled: MACRO_ENABLED.has(ext) });
 }
 
 /** Reads the macros and a VBA project of a package (none for other files). */
 export async function extrasOf(name, data) {
-  if (!PACKAGES.has(native.extOf(name))) return { macros: null, vba: null };
+  const ext = native.extOf(name);
+  if (!PACKAGES.has(ext) && !HOLDS_VBA.has(ext)) return { macros: null, vba: null };
   try { return await core('pkg.extras', { data }); } catch { return { macros: null, vba: null }; }
 }
 

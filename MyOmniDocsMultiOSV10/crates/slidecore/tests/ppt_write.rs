@@ -78,7 +78,7 @@ fn sample() -> Pres {
 
     // 3: own background, a group, the master hidden, a hidden slide with timing.
     let mut s3 = Slide { id: "c".into(), layout: "blank".into(), background: Some(Fill::solid("#112233")), hide_master: true, hidden: true, ..Default::default() };
-    s3.transition = Some(Transition { kind: "push".into(), dir: "u".into(), duration: 0.5, advance_on_click: true, advance_after: Some(3.0) });
+    s3.transition = Some(Transition { kind: "push".into(), dir: "u".into(), duration: 0.5, advance_on_click: true, advance_after: Some(3.0), ..Default::default() });
     let mut a = El::new("shape", 100.0, 100.0, 80.0, 40.0);
     a.fill = Some(Fill::solid("#aa0000"));
     let mut b = El::new("shape", 200.0, 160.0, 60.0, 60.0);
@@ -95,7 +95,7 @@ fn sample() -> Pres {
     // A master decoration.
     let mut deco = El::new("shape", 0.0, 520.0, 720.0, 20.0);
     deco.fill = Some(Fill::solid("#4472c4"));
-    pres.master = Some(Master { elements: vec![deco] });
+    pres.master = Some(Master { elements: vec![deco], ..Default::default() });
     pres
 }
 
@@ -130,7 +130,7 @@ fn compound_file_and_streams() {
 fn slides_read_back() {
     let pres = sample();
     let bytes = slidecore::export(&pres, "ppt").unwrap();
-    let p = slidecore::import("x.ppt", &bytes).unwrap();
+    let p = slidecore::import_native("x.ppt", &bytes).unwrap();
     assert_eq!((p.width, p.height), (720.0, 540.0));
     assert_eq!(p.slides.len(), 3);
 
@@ -230,9 +230,9 @@ fn widescreen_and_rewrite_are_stable() {
     let mut pres = sample();
     pres.width = 960.0;
     pres.height = 540.0;
-    let once = slidecore::import("x.ppt", &slidecore::export(&pres, "ppt").unwrap()).unwrap();
+    let once = slidecore::import_native("x.ppt", &slidecore::export(&pres, "ppt").unwrap()).unwrap();
     assert_eq!((once.width, once.height), (960.0, 540.0));
-    let twice = slidecore::import("x.ppt", &slidecore::export(&once, "ppt").unwrap()).unwrap();
+    let twice = slidecore::import_native("x.ppt", &slidecore::export(&once, "ppt").unwrap()).unwrap();
     assert_eq!(twice.slides.len(), once.slides.len());
     for (a, b) in once.slides.iter().zip(&twice.slides) {
         assert_eq!(a.elements.len(), b.elements.len());
@@ -292,7 +292,7 @@ fn other_objects_are_written() {
     pres.slides.push(slide);
 
     let bytes = slidecore::export(&pres, "ppt").unwrap();
-    let p = slidecore::import("o.ppt", &bytes).unwrap();
+    let p = slidecore::import_native("o.ppt", &bytes).unwrap();
     let s = &p.slides[0];
     let texts: Vec<String> = s.elements.iter().flat_map(|e| std::iter::once(e.plain_text()).chain(e.children.iter().map(|c| c.plain_text()))).collect();
     for want in ["H1", "b", "Sales", "One", "Two", "Lone", "E = mc^2", "▶ Audio", "Slide 1"] {
@@ -313,11 +313,11 @@ fn empty_and_odd_presentations_write() {
     // No slides: still a well-formed file (the reader then says there are no slides).
     let bytes = slidecore::export(&Pres::default(), "ppt").unwrap();
     assert!(bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]));
-    assert!(slidecore::import("e.ppt", &bytes).is_err());
+    assert!(slidecore::import_native("e.ppt", &bytes).is_err());
     // Built-in templates write and read back with the same slide count and texts.
     for id in ["businessPlan", "pitchDeck"] {
         let pres = slidecore::templates::build(id, "en").unwrap();
-        let p = slidecore::import("t.ppt", &slidecore::export(&pres, "ppt").unwrap()).unwrap();
+        let p = slidecore::import_native("t.ppt", &slidecore::export(&pres, "ppt").unwrap()).unwrap();
         assert_eq!(p.slides.len(), pres.slides.len());
         let title = |s: &Slide| s.elements.iter().find(|e| e.placeholder.as_deref() == Some("title")).map(|e| e.plain_text());
         for (a, b) in pres.slides.iter().zip(&p.slides) {

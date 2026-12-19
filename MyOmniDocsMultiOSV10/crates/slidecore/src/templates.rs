@@ -582,7 +582,7 @@ impl B {
 
     fn transitions(&mut self, kind: &str, dir: &str) {
         for s in self.p.slides.iter_mut() {
-            s.transition = Some(Transition { kind: kind.into(), dir: dir.into(), duration: 0.7, advance_on_click: true, advance_after: None });
+            s.transition = Some(Transition { kind: kind.into(), dir: dir.into(), duration: 0.7, advance_on_click: true, advance_after: None, ..Default::default() });
         }
     }
 }

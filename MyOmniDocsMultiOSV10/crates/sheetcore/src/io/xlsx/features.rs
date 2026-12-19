@@ -49,7 +49,7 @@ fn pkey(prefix: &str, s: &str) -> String {
     }
 }
 
-fn password_attrs(p: &Password, legacy: &str, prefix: &str) -> String {
+pub(super) fn password_attrs(p: &Password, legacy: &str, prefix: &str) -> String {
     let mut x = String::new();
     if let Some(h) = &p.hash {
         let _ = write!(x, " {legacy}=\"{}\"", xml_escape(h));
@@ -66,7 +66,7 @@ fn password_attrs(p: &Password, legacy: &str, prefix: &str) -> String {
     x
 }
 
-fn read_password(n: Node, legacy: &str, prefix: &str) -> Password {
+pub(super) fn read_password(n: Node, legacy: &str, prefix: &str) -> Password {
     let get = |k: &str| attr(n, k).map(String::from);
     let key = |s: &str| pkey(prefix, s);
     Password {
@@ -223,7 +223,32 @@ pub(crate) fn sparklines_ext(sheet: &Sheet) -> String {
     }
     let mut x = format!("<ext uri=\"{SPARK_EXT_URI}\" xmlns:x14=\"{NS_X14}\"><x14:sparklineGroups xmlns:xm=\"{NS_XM}\">");
     for g in groups {
-        x.push_str("<x14:sparklineGroup displayEmptyCellsAs=\"gap\"");
+        let word = |k: &str| g.extra.get(k).and_then(|v| v.as_str()).filter(|v| !v.is_empty());
+        let number = |k: &str| g.extra.get(k).and_then(|v| v.as_f64());
+        let set = |k: &str| g.extra.get(k).and_then(|v| v.as_bool()).unwrap_or(false);
+        x.push_str("<x14:sparklineGroup");
+        for (name, key) in [("manualMax", "max"), ("manualMin", "min")] {
+            if let Some(v) = number(key).filter(|_| word(&format!("{key}Type")) == Some("custom")) {
+                let _ = write!(x, " {name}=\"{v}\"");
+            }
+        }
+        if let Some(w) = number("weight") {
+            let _ = write!(x, " lineWeight=\"{w}\"");
+        }
+        if word("dateAxis").is_some() {
+            x.push_str(" dateAxis=\"1\"");
+        }
+        let _ = write!(x, " displayEmptyCellsAs=\"{}\"", word("empty").unwrap_or("gap"));
+        for (name, key) in [("displayXAxis", "axis"), ("displayHidden", "hiddenData"), ("rightToLeft", "rtl")] {
+            if set(key) {
+                let _ = write!(x, " {name}=\"1\"");
+            }
+        }
+        for side in ["min", "max"] {
+            if let Some(how) = word(&format!("{side}Type")).filter(|h| matches!(*h, "group" | "custom")) {
+                let _ = write!(x, " {side}AxisType=\"{how}\"");
+            }
+        }
         match g.kind.as_str() {
             "column" => x.push_str(" type=\"column\""),
             "winLoss" | "stacked" => x.push_str(" type=\"stacked\""),
@@ -244,13 +269,19 @@ pub(crate) fn sparklines_ext(sheet: &Sheet) -> String {
         x.push_str(&spark_color("colorLast", &extra("lastColor", &g.marker_color)));
         x.push_str(&spark_color("colorHigh", &extra("highColor", &g.marker_color)));
         x.push_str(&spark_color("colorLow", &extra("lowColor", &g.marker_color)));
-        x.push_str("<x14:sparklines>");
-        for it in &g.items {
-            let data = it.data.replace('$', "");
-            let f = match split_ref(&data) {
+        let full = |data: &str| {
+            let data = data.replace('$', "");
+            match split_ref(&data) {
                 (Some(_), _) => data.clone(),
                 (None, r) => format!("{}!{r}", quote_sheet(&sheet.name)),
-            };
+            }
+        };
+        if let Some(d) = word("dateAxis") {
+            let _ = write!(x, "<xm:f>{}</xm:f>", xml_escape(&full(d)));
+        }
+        x.push_str("<x14:sparklines>");
+        for it in &g.items {
+            let f = full(&it.data);
             let _ = write!(x, "<x14:sparkline><xm:f>{}</xm:f><xm:sqref>{}</xm:sqref></x14:sparkline>", xml_escape(&f), cell_name(it.r, it.c));
         }
         x.push_str("</x14:sparklines></x14:sparklineGroup>");
@@ -301,6 +332,29 @@ pub(crate) fn read_sparklines(ws: Node) -> Vec<SparkGroup> {
                             sg.extra.insert(key.into(), serde_json::Value::String(c));
                         }
                     }
+                }
+                for (name, key) in [("displayXAxis", "axis"), ("displayHidden", "hiddenData"), ("rightToLeft", "rtl")] {
+                    if on(name) {
+                        sg.extra.insert(key.into(), true.into());
+                    }
+                }
+                if let Some(e) = attr(g, "displayEmptyCellsAs").filter(|e| *e != "gap").or(attr(g, "displayEmptyCellsAs").is_none().then_some("zero")) {
+                    sg.extra.insert("empty".into(), e.into());
+                }
+                let number = |k: &str| attr(g, k).and_then(|v| v.parse::<f64>().ok());
+                if let Some(w) = number("lineWeight").filter(|w| *w != 0.75) {
+                    sg.extra.insert("weight".into(), w.into());
+                }
+                for (side, name, limit) in [("min", "minAxisType", "manualMin"), ("max", "maxAxisType", "manualMax")] {
+                    if let Some(how) = attr(g, name).filter(|h| matches!(*h, "group" | "custom")) {
+                        sg.extra.insert(format!("{side}Type"), how.into());
+                        if let Some(v) = number(limit) {
+                            sg.extra.insert(side.into(), v.into());
+                        }
+                    }
+                }
+                if let Some(d) = child(g, "f").and_then(|n| n.text()).filter(|_| on("dateAxis")) {
+                    sg.extra.insert("dateAxis".into(), d.replace('$', "").into());
                 }
                 if let Some(list) = child(g, "sparklines") {
                     for s in children(list, "sparkline") {

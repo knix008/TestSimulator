@@ -30,6 +30,9 @@ pub struct CharShape {
     /// single, double, dotted, dashed, wavy ("" none).
     pub underline: String,
     pub strike: bool,
+    /// What the binary format says of it.
+    pub strike_code: u8,
+    pub overline: bool,
     pub sup: bool,
     pub sub: bool,
     /// #rrggbb ("" black).
@@ -47,6 +50,13 @@ pub struct CharShape {
     pub double_strike: bool,
     pub line_color: String,
     pub border_fill: usize,
+    /// Its spaces are as wide as the font has them (else half a letter).
+    pub font_space: bool,
+}
+
+/// Whether spaces are half a letter wide in most of the document's letters.
+pub fn half_spaces(chars: &[CharShape]) -> bool {
+    chars.iter().filter(|c| !c.font_space).count() * 2 > chars.len()
 }
 
 impl Default for CharShape {
@@ -60,6 +70,8 @@ impl Default for CharShape {
             italic: false,
             underline: String::new(),
             strike: false,
+            strike_code: 0,
+            overline: false,
             sup: false,
             sub: false,
             color: String::new(),
@@ -71,6 +83,7 @@ impl Default for CharShape {
             emphasis: "",
             double_strike: false,
             line_color: String::new(),
+            font_space: false,
             border_fill: 0,
         }
     }
@@ -113,8 +126,12 @@ pub struct ParaShape {
     /// line, 1 top, 2 middle, 3 bottom.
     pub widows: bool,
     pub letters: bool,
+    /// Latin words may be broken too.
+    pub latin_letters: bool,
     pub valign: u8,
     pub no_line_numbers: bool,
+    /// Its tab definition (from 0).
+    pub tab: usize,
 }
 
 impl Default for ParaShape {
@@ -137,9 +154,11 @@ impl Default for ParaShape {
             border_fill: 0,
             pad: 0,
             widows: false,
-            letters: false,
+            letters: true,
+            latin_letters: false,
             valign: 0,
             no_line_numbers: false,
+            tab: 0,
         }
     }
 }
@@ -152,6 +171,8 @@ pub struct StyleDef {
     pub chars: usize,
     /// A character style (not a paragraph style).
     pub is_char: bool,
+    /// The style of the paragraph after it.
+    pub next: usize,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -162,8 +183,8 @@ pub struct Fill {
     pub borders: bool,
     /// Each side's line: top, right, bottom, left (cellborders.rs).
     pub sides: Vec<String>,
-    /// Lines from corner to corner: from the top left, from the bottom left.
-    pub diagonals: [String; 2],
+    /// The rest as a cell has it: finer line kinds, lines through it, pattern, gradient, picture (its source: the item's id in the file).
+    pub x: crate::objx::CellX,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -178,6 +199,7 @@ pub struct Header {
     /// Numberings (level by level) and bullets, by 1-based id.
     pub numberings: HashMap<usize, Vec<crate::pagex::NumLevel>>,
     pub bullets: HashMap<usize, String>,
+    pub tabs: Vec<crate::hwplook::Tabs>,
 }
 
 /// A section read from a file: its setup with the headers and footers it has, and its text.
@@ -198,20 +220,59 @@ pub fn join_sections(doc: &mut Document, sections: Vec<SectionRead>) {
         }
     }
     crate::pagex::settle(doc);
-    // Sections alike in everything are only pages (the last one counts for all).
-    let last = doc.page.clone();
-    for block in &mut doc.blocks {
-        if matches!(block, Block::SectionBreak { page } if *page == last) {
+    // A section just like the one after it, which starts on a new page, is only a page.
+    let mut next = doc.page.clone();
+    for block in doc.blocks.iter_mut().rev() {
+        let Block::SectionBreak { page } = block else { continue };
+        if *page == next && !next.continuous && !next.x.restart {
             *block = Block::PageBreak;
+        } else {
+            next = page.clone();
         }
     }
 }
 
+/// New columns from a paragraph on: a section that goes on on the page, or one on a new page when the
+/// paragraph starts one.
+pub fn column_change(page: &mut PageSetup, read: &mut Vec<Block>) {
+    match read.first() {
+        Some(Block::PageBreak) => page.continuous = false,
+        Some(Block::ColumnBreak) => {}
+        _ => return,
+    }
+    read.remove(0);
+}
+
+/// What the first page of a section does not show (the bits of hwpplan::PageMark::Hide): a mark in its
+/// first paragraph.
+pub fn hide_first(blocks: &mut [Block], bits: u32) {
+    if let Some(p) = blocks.iter_mut().find_map(|b| if let Block::Paragraph(p) = b { Some(p) } else { None }).filter(|_| bits != 0) {
+        p.inlines.insert(0, Inline::Field { field: crate::export::hwpplan::hidden_names(bits) });
+    }
+}
+
 /// The border and colour of the pages, from the border fill a section names.
-pub fn page_fill(mapper: &Mapper, doc: &mut Document, page: &mut PageSetup, id: usize, space: i64, text: bool) {
+/// `picture`: the one it is filled with (a data address).
+pub fn page_fill(mapper: &Mapper, doc: &mut Document, page: &mut PageSetup, (id, space, text): (usize, i64, bool), picture: Option<String>) {
     let color = mapper.fill_color(id);
     if !color.is_empty() {
         doc.look.page_color = color;
+    }
+    let x = mapper.h.fills.get(&id).map(|f| &f.x);
+    if let Some(g) = x.and_then(|x| x.gradient.as_ref()).filter(|g| g.colors.len() > 1) {
+        (doc.look.page_color, doc.look.x.page_color2) = (g.colors[0].clone(), g.colors[g.colors.len() - 1].clone());
+    }
+    if let (Some(src), Some(p)) = (picture, x.and_then(|x| x.picture.as_ref())) {
+        doc.look.x.picture = src;
+        doc.look.x.picture_fit = match p.mode.as_str() {
+            "" => "",
+            m if m.starts_with("tile") => "tile",
+            "zoom" => "fit",
+            _ => "center",
+        }
+        .into();
+        // (A watermark's look: brighter.)
+        doc.look.x.picture_strength = if p.brightness > 0.0 { (100.0 - p.brightness).clamp(1.0, 100.0) as u32 } else { 0 };
     }
     let sides: Vec<String> = mapper.sides(id).into_iter().map(|s| if s == "none" { String::new() } else { s }).collect();
     if sides.iter().any(|s| !s.is_empty()) {
@@ -245,7 +306,7 @@ pub fn outline_of(levels: &[crate::pagex::NumLevel]) -> Vec<crate::pagex::NumLev
 
 /// A bullet's format from its sign.
 pub fn bullet_format(sign: &str) -> String {
-    match sign {
+    match &*crate::hwpsigns::plain(sign) {
         "" | "●" | "•" | "·" => "disc".into(),
         "○" | "◦" => "circle".into(),
         "■" | "▪" => "square".into(),
@@ -277,14 +338,6 @@ pub fn page_number(own: &mut crate::pagex::SectionParts, place: &str, side: &str
     let line = Block::Paragraph(Paragraph { align: align.into(), ..Paragraph::styled("p", inlines) });
     let slot = if place.starts_with("TOP") { &mut own.header } else { &mut own.footer };
     slot.get_or_insert_with(Vec::new).push(line);
-}
-
-/// The room in a cell (HWPUNIT: left, right, top, bottom) as the model has it; empty: the usual.
-pub fn margins([l, r, t, b]: [i64; 4]) -> Vec<f32> {
-    if [l, r, t, b] == [510, 510, 141, 141] || [l, r, t, b] == [0; 4] {
-        return Vec::new();
-    }
-    [t, r, b, l].map(|v| crate::util::round2(v as f32 / UNIT_PT)).to_vec()
 }
 
 /// 0x00BBGGRR → #rrggbb.
@@ -356,26 +409,44 @@ pub fn style_from_names(name: &str, eng: &str) -> Option<&'static str> {
 pub struct Mapper<'h> {
     pub h: &'h Header,
     /// Model style id of each HWP style.
-    model: Vec<&'static str>,
+    model: Vec<String>,
     /// The HWP style that defines each model style's look.
-    bases: Vec<(&'static str, usize)>,
+    bases: Vec<(String, usize)>,
+    /// Which slots look like an earlier one, by character shape; the styles paragraphs have.
+    alike: std::cell::RefCell<HashMap<usize, [usize; LANGS]>>,
+    used: std::cell::RefCell<std::collections::HashSet<usize>>,
+    /// The width of the text (pt): where a right tab at the line's end stands.
+    pub width: std::cell::Cell<f32>,
+    /// The outline levels that have a number (bits), and the numbers of the lists read so far.
+    numbered: std::cell::Cell<u32>,
+    counts: std::cell::RefCell<crate::hwplook::Counts>,
 }
 
 impl<'h> Mapper<'h> {
     pub fn new(h: &'h Header) -> Self {
-        let model: Vec<&'static str> = h
-            .styles
-            .iter()
-            .enumerate()
-            .map(|(i, s)| if i == 0 || s.is_char { "p" } else { style_from_names(&s.name, &s.eng_name).unwrap_or("p") })
-            .collect();
-        let mut bases: Vec<(&'static str, usize)> = Vec::new();
+        let mut model: Vec<String> = Vec::new();
+        for (i, s) in h.styles.iter().enumerate() {
+            let known = if i == 0 || s.is_char || s.name.trim().is_empty() { Some("p") } else { style_from_names(&s.name, &s.eng_name) };
+            model.push(known.map_or_else(
+                || {
+                    let id = StyleSpec::own_id(&s.name);
+                    (1..).map(|n| if n == 1 { id.clone() } else { format!("{id}-{n}") }).find(|id| !model.contains(id)).unwrap_or_default()
+                },
+                String::from,
+            ));
+        }
+        let mut bases: Vec<(String, usize)> = Vec::new();
         for (i, id) in model.iter().enumerate() {
             if !h.styles[i].is_char && !bases.iter().any(|(b, _)| b == id) {
-                bases.push((id, i));
+                bases.push((id.clone(), i));
             }
         }
-        Mapper { h, model, bases }
+        Mapper { h, model, bases, alike: Default::default(), used: Default::default(), width: std::cell::Cell::new(425.0), numbered: std::cell::Cell::new(u32::MAX), counts: Default::default() }
+    }
+
+    /// The numbering the section's outline has.
+    pub fn outline(&self, id: usize) {
+        self.numbered.set(self.h.numberings.get(&id).map_or(u32::MAX, |levels| levels.iter().enumerate().map(|(k, l)| u32::from(!l.text.trim().is_empty()) << k).sum()));
     }
 
     fn base(&self, style: &str) -> Option<&StyleDef> {
@@ -402,9 +473,10 @@ impl<'h> Mapper<'h> {
         let border = self.h.fills.get(&c.border_fill).filter(|f| f.borders).and_then(|f| f.sides.iter().find(|s| !s.is_empty() && *s != "none")).cloned().unwrap_or_default();
         let x = crate::fmtx::CharX {
             scale: if c.scale[slot] == 100 || c.scale[slot] == 0 { 0.0 } else { f32::from(c.scale[slot]) },
-            rise: (-size * f32::from(c.offset[slot]) / 100.0 * 2.0).round() / 2.0,
+            rise: (-size * f32::from(c.offset[slot]) / 10.0).round() / 10.0,
             emphasis: c.emphasis.into(),
             double_strike: c.double_strike,
+            overline: c.overline,
             line_color: if c.underline.is_empty() || c.line_color == c.color { String::new() } else { c.line_color.clone() },
             border,
             ..Default::default()
@@ -433,73 +505,93 @@ impl<'h> Mapper<'h> {
     }
 
     /// The model style of a paragraph: its style's, or a heading from an outline paragraph shape.
-    pub fn style_of(&self, style: usize, para_shape: usize) -> &'static str {
-        let id = self.model.get(style).copied().unwrap_or("p");
-        if id == "p" {
+    pub fn style_of(&self, style: usize, para_shape: usize) -> String {
+        let id = self.model.get(style).map_or("p", String::as_str);
+        if id == "p" || id.starts_with("u-") {
             let ps = self.para_shape(para_shape);
-            if ps.head == 1 && ps.level < 6 {
-                return ["h1", "h2", "h3", "h4", "h5", "h6"][usize::from(ps.level)];
+            // (Without a number it keeps its style: the level is the paragraph's own.)
+            if ps.head == 1 && ps.level < 6 && self.numbered.get() >> ps.level & 1 == 1 {
+                return ["h1", "h2", "h3", "h4", "h5", "h6"][usize::from(ps.level)].into();
             }
         }
-        id
+        self.used.borrow_mut().insert(style);
+        id.to_string()
+    }
+
+    /// Text in a character shape, in pieces: the languages of its letters may each have their own font,
+    /// size, width and spacing. `before`: the slot of the letter before, for spaces and signs.
+    pub fn pieces(&self, char_shape: usize, style: &str, text: &str, before: &mut usize) -> Vec<(String, Marks)> {
+        let alike = *self.alike.borrow_mut().entry(char_shape).or_insert_with(|| {
+            let c = self.char_shape(char_shape);
+            let key = |k: usize| (self.font(&c, k), c.rel_size[k], c.spacing[k], c.scale[k], c.offset[k]);
+            std::array::from_fn(|k| (0..k).find(|j| key(*j) == key(k)).unwrap_or(k))
+        });
+        // The slot, the text, and whether the two fonts of a run can say it (one of Latin letters, one of the rest).
+        let mut parts: Vec<(usize, String, bool)> = Vec::new();
+        for c in text.chars() {
+            *before = crate::hwplook::slot(c, *before);
+            let (slot, plain) = (alike[*before], alike[*before] == 0 || *before == 1);
+            match parts.last_mut().filter(|o| o.0 == slot) {
+                Some(last) => {
+                    last.1.push(c);
+                    last.2 &= plain;
+                }
+                None => parts.push((slot, c.to_string(), plain)),
+            }
+        }
+        // Letters that differ in nothing but these fonts stay together.
+        let mut out: Vec<(String, Marks, [Option<String>; 2], bool)> = Vec::new();
+        for (slot, text, plain) in parts {
+            let mut m = self.slot_marks(char_shape, style, slot);
+            let font = std::mem::take(&mut m.font);
+            let k = slot.min(1);
+            match out.last_mut().filter(|o| o.3 && plain && o.1 == m) {
+                Some(last) => {
+                    last.0.push_str(&text);
+                    last.2[k] = Some(font);
+                }
+                None => {
+                    let mut fonts = [None, None];
+                    fonts[k] = Some(font);
+                    out.push((text, m, fonts, plain));
+                }
+            }
+        }
+        out.into_iter()
+            .map(|(text, mut m, fonts, _)| {
+                match fonts {
+                    [Some(east), Some(latin)] if east != latin => {
+                        m.x.asian_font = if east.is_empty() { self.style_font(style) } else { east };
+                        m.font = latin;
+                    }
+                    [a, b] => m.font = b.or(a).unwrap_or_default(),
+                }
+                (text, m)
+            })
+            .collect()
     }
 
     /// The marks of text in a character shape, without what its paragraph style already says.
     pub fn marks(&self, char_shape: usize, style: &str, text: &str) -> Marks {
-        let slot = slot_of(text);
+        self.slot_marks(char_shape, style, slot_of(text))
+    }
+
+    /// (What a style cannot say stays on the text; bold and the like too: hwplook::settle_styles.)
+    fn slot_marks(&self, char_shape: usize, style: &str, slot: usize) -> Marks {
         let mut m = self.full_marks(char_shape, slot);
-        // Hangul and Latin letters together, in two fonts.
-        let shape = self.char_shape(char_shape);
-        let (hangul, latin) = (self.font(&shape, 0), self.font(&shape, 1));
-        let both = slot == 0 && hangul != latin && text.chars().any(|c| c.is_ascii_alphabetic());
         let Some(base) = self.base(style) else { return m };
-        let b = self.full_marks(base.chars, slot);
-        if both && latin != self.font(&self.char_shape(base.chars), 1) {
-            m.x.asian_font = hangul;
-            m.font = latin;
-        }
-        if m.x.scale == b.x.scale {
-            m.x.scale = 0.0;
-        }
-        if m.x.rise == b.x.rise {
-            m.x.rise = 0.0;
-        }
-        for (own, usual) in [(&mut m.x.emphasis, &b.x.emphasis), (&mut m.x.line_color, &b.x.line_color), (&mut m.x.border, &b.x.border)] {
-            if own == usual {
-                own.clear();
-            }
-        }
-        m.x.double_strike &= !b.x.double_strike;
-        if m.bold == b.bold {
-            m.bold = false;
-        }
-        if m.italic == b.italic {
-            m.italic = false;
-        }
-        if m.underline == b.underline {
-            m.underline.clear();
-        }
-        if m.strike == b.strike {
-            m.strike = false;
-        }
+        // The style's look is the one of its Hangul letters.
+        let b = self.full_marks(base.chars, 0);
         if m.color == b.color {
             m.color.clear();
+        } else if m.color.is_empty() {
+            m.color = "#000000".into();
         }
-        if m.highlight == b.highlight {
-            m.highlight.clear();
-        }
-        // The style's font is its Hangul face (the body font); other faces stay on the run.
-        if m.font == self.font(&self.char_shape(base.chars), 0) {
+        if m.font == b.font {
             m.font.clear();
         }
         if m.size == b.size {
             m.size = 0.0;
-        }
-        if m.spacing == b.spacing {
-            m.spacing = 0.0;
-        }
-        if m.effect == b.effect {
-            m.effect.clear();
         }
         m
     }
@@ -509,16 +601,23 @@ impl<'h> Mapper<'h> {
         self.base(style).map(|s| self.font(&self.char_shape(s.chars), 0)).unwrap_or_default()
     }
 
-    /// Line spacing (%) → the model's multiple of a single line in the style's font.
-    fn line_height(&self, ps: &ParaShape, style: &str) -> Option<f32> {
-        (ps.line_kind == LineKind::Percent && ps.line > 0).then(|| crate::util::round2(ps.line as f32 / 100.0 / crate::util::word_line(&self.style_font(style))))
+    /// Line spacing in % of the letter size (the rule "em": linefit.rs).
+    fn line_height(&self, ps: &ParaShape) -> Option<f32> {
+        (ps.line_kind == LineKind::Percent && ps.line > 0).then(|| crate::util::round2(ps.line as f32 / 100.0))
+    }
+
+    /// A paragraph without text: the size and font of its line, where they are not its style's.
+    pub fn mark(&self, p: &mut Paragraph, char_shape: usize) {
+        let m = self.slot_marks(char_shape, &p.style, 0);
+        (p.x.mark_size, p.x.mark_font) = (m.size, m.font);
     }
 
     /// A paragraph with the style and the properties of a paragraph shape that differ from it.
     pub fn paragraph(&self, para_shape: usize, style: usize) -> Paragraph {
         let ps = self.para_shape(para_shape);
-        let id = self.style_of(style, para_shape);
-        let mut p = Paragraph { style: id.to_string(), ..Default::default() };
+        let own = self.style_of(style, para_shape);
+        let id = own.as_str();
+        let mut p = Paragraph { style: own.clone(), ..Default::default() };
         let base = self.base(id).map(|s| self.para_shape(s.para));
         if base.as_ref().is_none_or(|b| b.align != ps.align) {
             p.align = ps.align.to_string();
@@ -533,6 +632,25 @@ impl<'h> Mapper<'h> {
             p.indent_first = pt(ps.indent);
         }
         p.indent_right = pt(ps.right);
+        // (A style of the file's own has its indents too: none where it has some must be said.)
+        if let Some(b) = base.as_ref().filter(|_| id.starts_with("u-")) {
+            if p.indent_left == 0.0 && b.left - b.indent.min(0) != 0 {
+                p.indent_left = 0.01;
+            }
+            if p.indent_first == 0.0 && b.indent != 0 {
+                p.indent_first = 0.01;
+            }
+        }
+        if let Some(tabs) = self.h.tabs.get(ps.tab) {
+            p.tabs.clone_from(&tabs.stops);
+            let end = crate::util::round2(self.width.get());
+            if tabs.right && !p.tabs.iter().any(|t| t.pos >= end) {
+                p.tabs.push(TabStop { pos: end, kind: "right".into(), leader: String::new() });
+            }
+        }
+        if ps.head == 1 && p.heading_level().is_none() {
+            p.x.outline = ps.level.min(8) + 1;
+        }
         let differs = |f: fn(&ParaShape) -> i32| base.as_ref().is_none_or(|b| f(b) != f(&ps));
         if differs(|s| s.prev) {
             p.space_before = Some(pt(ps.prev));
@@ -540,12 +658,17 @@ impl<'h> Mapper<'h> {
         if differs(|s| s.next) {
             p.space_after = Some(pt(ps.next));
         }
-        let line = self.line_height(&ps, id);
-        if matches!(ps.line_kind, LineKind::Fixed | LineKind::AtLeast) && ps.line > 0 {
-            p.x.line_rule = if ps.line_kind == LineKind::Fixed { "exact" } else { "atLeast" }.into();
-            p.x.line_pt = pt(ps.line);
-        } else if base.as_ref().is_none_or(|b| self.line_height(b, id) != line) {
-            p.line_height = line;
+        let line = self.line_height(&ps);
+        let rule = match ps.line_kind {
+            LineKind::Fixed => "exact",
+            LineKind::AtLeast => "emLeast",
+            LineKind::BetweenLines => "gap",
+            _ => "",
+        };
+        if !rule.is_empty() && (ps.line > 0 || rule == "gap") {
+            (p.x.line_rule, p.x.line_pt) = (rule.into(), pt(ps.line));
+        } else if line.is_some() && base.as_ref().is_none_or(|b| self.line_height(b) != line) {
+            (p.x.line_rule, p.line_height) = ("em".into(), line);
         }
         p.keep_with_next = ps.keep_with_next;
         p.keep_lines = ps.keep_lines;
@@ -553,14 +676,22 @@ impl<'h> Mapper<'h> {
             let level = ps.level.min(8);
             let own = if ps.head == 2 { self.h.numberings.get(&ps.head_id).and_then(|n| n.get(usize::from(level))).map(|l| (l.format.clone(), l.start.max(1))) } else { self.h.bullets.get(&ps.head_id).map(|b| (b.clone(), 1)) };
             let (format, start) = own.unwrap_or_else(|| (if ps.head == 2 { "decimal".into() } else { "disc".into() }, 1));
-            p.list = Some(ListInfo { ordered: ps.head == 2, level, format, start, checked: None });
+            let checked = crate::export::hwpplan::CHECKS.iter().position(|c| format.strip_prefix("bullet:") == Some(c)).map(|k| k == 1);
+            let (format, start) = if checked.is_some() { (String::new(), 0) } else { (format, start) };
+            p.list = Some(ListInfo { ordered: ps.head == 2, level, format, start, checked });
+            if ps.head == 2 {
+                let mut counts = self.counts.borrow_mut();
+                let now = counts.next(ps.head_id, usize::from(level), start);
+                counts.set(ps.head_id, now);
+                // (Its number: settle_lists leaves it only where a list starts.)
+                p.list.as_mut().unwrap().start = now[usize::from(level)];
+            }
         }
         p.x.no_line_numbers = ps.no_line_numbers;
+        // (The usual: between any two Korean letters, between Latin words.)
+        p.x.breaks = if ps.latin_letters { "letter" } else if ps.letters { "" } else { "word" }.into();
         if let Some(b) = &base {
             p.x.widows = b.widows && !ps.widows;
-            if b.letters != ps.letters {
-                p.x.breaks = if ps.letters { "letter" } else { "word" }.into();
-            }
             if b.valign != ps.valign {
                 p.x.valign = ["", "top", "center", "bottom"][usize::from(ps.valign.min(3))].into();
             }
@@ -592,9 +723,15 @@ impl<'h> Mapper<'h> {
         self.h.fills.get(&id).map(|f| f.sides.clone()).unwrap_or_default()
     }
 
-    /// A border fill's lines from corner to corner.
-    pub fn diagonals(&self, id: usize) -> [String; 2] {
-        self.h.fills.get(&id).map(|f| f.diagonals.clone()).unwrap_or_default()
+    /// The colour of a cell: white is one too (it covers what lies under the table).
+    pub fn cell_color(&self, id: usize) -> String {
+        self.h.fills.get(&id).map(|f| f.color.clone()).unwrap_or_default()
+    }
+
+    /// What the paragraph of a table gives to it.
+    pub fn host(&self, para_shape: usize, gap: f32) -> super::hwp_table::Host {
+        let ps = self.para_shape(para_shape);
+        super::hwp_table::Host { align: ps.align.to_string(), above: ps.prev as f32 / PARA_PT, below: ps.next as f32 / PARA_PT, gap, left: ps.left as f32 / PARA_PT }
     }
 
     /// Whether a border fill draws lines.
@@ -606,10 +743,22 @@ impl<'h> Mapper<'h> {
     pub fn finish(&self, doc: &mut Document) {
         for (id, index) in &self.bases {
             let style = &self.h.styles[*index];
+            let own = id.starts_with("u-");
+            if own && crate::hwplook::usual_style(&style.name) && !self.used.borrow().contains(index) {
+                continue;
+            }
             let marks = self.full_marks(style.chars, 0);
             let ps = self.para_shape(style.para);
-            let mut spec = StyleSpec { id: id.to_string(), ..Default::default() };
-            if *id == "p" {
+            let mut spec = StyleSpec { id: id.clone(), ..Default::default() };
+            if own {
+                spec.name.clone_from(&style.name);
+                spec.base = "p".into();
+                spec.next = self.model.get(style.next).filter(|n| *n != id).cloned().unwrap_or_default();
+                let pt = |v: i32| crate::util::round2(v as f32 / PARA_PT);
+                spec.indent_left = Some(pt(ps.left - ps.indent.min(0))).filter(|v| *v != 0.0);
+                spec.indent_first = Some(pt(ps.indent)).filter(|v| *v != 0.0);
+            }
+            if id == "p" {
                 doc.look.font = marks.font.clone();
                 if marks.size > 0.0 {
                     doc.look.font_size = marks.size;
@@ -618,16 +767,21 @@ impl<'h> Mapper<'h> {
                 spec.font = marks.font.clone();
                 spec.size = marks.size;
             }
-            spec.color = marks.color.clone();
+            spec.color = if marks.color.is_empty() && own { "#000000".into() } else { marks.color.clone() };
             spec.bold = Some(marks.bold);
             spec.italic = Some(marks.italic);
             spec.underline = Some(!marks.underline.is_empty());
             spec.align = ps.align.to_string();
             spec.space_before = Some(crate::util::round2(ps.prev as f32 / PARA_PT));
             spec.space_after = Some(crate::util::round2(ps.next as f32 / PARA_PT));
-            spec.line_height = self.line_height(&ps, id);
+            spec.line_height = self.line_height(&ps);
+            if spec.line_height.is_some() {
+                spec.line_rule = "em".into();
+            }
             doc.styles.push(spec);
         }
+        crate::hwplook::settle_styles(doc);
+        crate::hwplook::settle_lists(doc);
     }
 }
 
@@ -686,11 +840,17 @@ pub struct ParaOut {
     pub field: Option<(Control, usize)>,
     /// Where the text of the open formula field starts (the formula stands before it).
     pub calc: Option<usize>,
+    /// The comment and the tracked change the text stands in (hwpmarks.rs).
+    pub over: crate::hwpmarks::Over,
+    /// The paragraph holds a table that stands beside its text: it stays, even empty.
+    pub holds: bool,
+    /// The language slot of the last letter.
+    pub slot: usize,
 }
 
 impl ParaOut {
     pub fn new(template: Paragraph) -> Self {
-        ParaOut { template, inlines: Vec::new(), blocks: Vec::new(), after: Vec::new(), field: None, calc: None }
+        ParaOut { template, inlines: Vec::new(), blocks: Vec::new(), after: Vec::new(), field: None, calc: None, over: Default::default(), holds: false, slot: 0 }
     }
 
     /// The end of a field to fill in: its text is the content control.
@@ -717,7 +877,22 @@ impl ParaOut {
     }
 
     pub fn text(&mut self, text: &str, marks: &Marks) {
-        super::push_text(&mut self.inlines, text, marks);
+        // Signs only the fonts of their program have (hwpsigns.rs).
+        if let Some(runs) = crate::hwpsigns::runs(text, marks) {
+            for (text, marks) in runs {
+                self.push(&text, &marks);
+            }
+        } else {
+            self.push(text, marks);
+        }
+    }
+
+    fn push(&mut self, text: &str, marks: &Marks) {
+        if self.over.is_empty() {
+            super::push_text(&mut self.inlines, text, marks);
+        } else {
+            super::push_text(&mut self.inlines, text, &self.over.on(marks));
+        }
     }
 
     fn flush(&mut self) {
@@ -733,9 +908,47 @@ impl ParaOut {
         self.blocks.push(block);
     }
 
+    /// Only spaces since the last block: beside a table they say nothing.
+    fn blank(&self) -> bool {
+        self.inlines.iter().all(|i| matches!(i, Inline::Text(t) if t.text.trim().is_empty() && t.marks.underline.is_empty()))
+    }
+
+    /// A table: in its place in the line, or before the paragraph it belongs to.
+    pub fn table(&mut self, mut t: Table) {
+        if !t.x.place.as_char {
+            self.holds = true;
+            let at = self.blocks.len();
+            self.blocks.insert(at, Block::Table(t));
+            return;
+        }
+        if self.blank() {
+            self.inlines.clear();
+        }
+        let before = !self.inlines.is_empty() || matches!(self.blocks.last(), Some(Block::Table(t)) if t.x.place.as_char);
+        t.x.place.beside = before && !matches!(self.inlines.last(), Some(Inline::Break));
+        self.flush();
+        self.blocks.push(Block::Table(t));
+    }
+
+    /// Whether the paragraph has text of its own.
+    pub fn has_text(&self) -> bool {
+        self.inlines.iter().any(|i| matches!(i, Inline::Text(t) if !t.text.trim().is_empty()))
+    }
+
     /// The paragraph's blocks (an empty paragraph stays when nothing else came out of it).
     pub fn finish(mut self) -> Vec<Block> {
-        if self.blocks.is_empty() || !self.inlines.is_empty() {
+        if let Some(Block::Table(t)) = self.blocks.last() {
+            let in_line = t.x.place.as_char;
+            if in_line && self.blank() {
+                self.inlines.clear();
+            }
+            if let (Some(Block::Table(t)), true) = (self.blocks.last_mut(), in_line) {
+                t.x.place.followed = !self.inlines.is_empty() && !matches!(self.inlines.first(), Some(Inline::Break));
+            }
+            // (A table in the line of the same paragraph is content enough.)
+            self.holds &= !self.blocks.iter().any(|b| matches!(b, Block::Table(t) if t.x.place.as_char));
+        }
+        if self.blocks.is_empty() || !self.inlines.is_empty() || self.holds {
             let mut p = self.template.clone();
             p.inlines = super::merge_runs(std::mem::take(&mut self.inlines));
             self.blocks.push(Block::Paragraph(p));
@@ -743,51 +956,4 @@ impl ParaOut {
         self.blocks.extend(self.after);
         self.blocks
     }
-}
-
-/// A table from cells placed on the grid (row, column, row span, column span, blocks, fill).
-pub struct CellAt {
-    pub row: usize,
-    pub col: usize,
-    pub rowspan: u32,
-    pub colspan: u32,
-    pub blocks: Vec<Block>,
-    pub shading: String,
-    pub valign: String,
-    /// Its lines: top, right, bottom, left.
-    pub borders: Vec<String>,
-    /// Width (HWPUNIT).
-    pub width: i64,
-    pub x: crate::objx::CellX,
-}
-
-pub fn table_from_cells(mut cells: Vec<CellAt>, rows: usize, borders: bool) -> Table {
-    cells.sort_by_key(|c| (c.row, c.col));
-    let rows = rows.max(cells.iter().map(|c| c.row + 1).max().unwrap_or(0));
-    let mut table = Table { borders: if borders { "grid".into() } else { "none".into() }, ..Default::default() };
-    // Column widths from the cells that span one column.
-    let columns = cells.iter().map(|c| c.col + c.colspan.max(1) as usize).max().unwrap_or(0);
-    let mut widths = vec![0f32; columns];
-    for c in &cells {
-        if c.colspan <= 1 && c.width > 0 && c.col < columns {
-            widths[c.col] = crate::util::round2(c.width as f32 / UNIT_PT);
-        }
-    }
-    if widths.iter().all(|w| *w > 0.0) {
-        table.widths = widths;
-    }
-    let mut cells = cells.into_iter().peekable();
-    for r in 0..rows {
-        let mut row = Row::default();
-        while let Some(c) = cells.next_if(|c| c.row == r) {
-            let mut blocks = c.blocks;
-            if blocks.is_empty() {
-                blocks.push(Block::para("p", ""));
-            }
-            row.cells.push(Cell { blocks, colspan: c.colspan.max(1), rowspan: c.rowspan.max(1), shading: c.shading, valign: c.valign, borders: c.borders, x: c.x, ..Default::default() });
-        }
-        table.rows.push(row);
-    }
-    crate::cellborders::from_cells(&mut table);
-    table
 }

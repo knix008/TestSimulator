@@ -156,7 +156,8 @@ impl WordHost {
             "characters" => self.maybe_item(Node::Units(s.clone(), Unit::Char), a),
             "words" => self.maybe_item(Node::Units(s.clone(), Unit::Word), a),
             "sentences" => self.maybe_item(Node::Units(s.clone(), Unit::Sentence), a),
-            "paragraphs" | "listparagraphs" => self.maybe_item(Node::Paras(s.clone()), a),
+            "listparagraphs" => self.lists(s, false, a),
+            "paragraphs" => self.maybe_item(Node::Paras(s.clone()), a),
             "tables" => self.maybe_item(Node::Tables(s.clone()), a),
             "bookmarks" => self.maybe_item(Node::Bookmarks(Some(s.clone())), a),
             "fields" => self.maybe_item(Node::Fields(s.clone()), a),
@@ -757,6 +758,35 @@ impl WordHost {
     // ───────────────────────── Paragraphs, Words…
 
     /// A collection, or one of its items when an index is given.
+    /// The paragraphs of a stretch that stand in a list, or the lists themselves (as ranges).
+    pub(super) fn lists(&mut self, s: &S, whole: bool, a: Args) -> Run<Outcome> {
+        let (from, to) = s.at();
+        let ix = self.ix(&s.story);
+        let range = ix.paras_in(from, to);
+        let mut found: Vec<(usize, usize)> = Vec::new();
+        let mut near = false;
+        for i in range {
+            let l = ix.para(i);
+            let listed = story::para(self.blocks(&s.story), &l.path).is_some_and(|p| p.list.is_some());
+            match found.last_mut() {
+                Some(x) if listed && whole && near => x.1 = l.end(),
+                _ if listed => found.push((l.start, l.end())),
+                _ => {}
+            }
+            near = listed;
+        }
+        let items: Vec<Value> = found.into_iter().map(|(x, y)| {
+            let r = self.span(&s.story, x, y);
+            wrap(if whole { Node::Range(r) } else { Node::Para(r) })
+        }).collect();
+        if a.is_empty() {
+            let c = vba::run::objects::Collection { items: items.into_iter().map(|v| (None, v)).collect() };
+            return done(Value::obj(Obj::Collection(Rc::new(std::cell::RefCell::new(c)))));
+        }
+        let i = item_at(&self.plain(a.need(0, "index")?)?, items.len())?;
+        done(items[i].clone())
+    }
+
     pub(super) fn maybe_item(&mut self, n: Node, a: Args) -> Run<Outcome> {
         if a.is_empty() { give(n) } else { self.member(&n, "item", a) }
     }

@@ -4,6 +4,7 @@
 // The picture carries data-wrap, data-align, data-x, data-y, data-dist (pt) and the matching CSS —
 // the same that docscore's placement_style writes, so the document, Word and HTML files agree.
 import { refreshLook, groupOf } from './picturelook.js';
+import { tableX, setTableX, reframe } from './tablelook.js';
 
 export const WRAPS = ['inline', 'square', 'topBottom', 'behind', 'front'];
 export const WRAP_ICONS = { inline: 'imageInline', square: 'imageWrap', topBottom: 'alignCenter', behind: 'layers', front: 'layers' };
@@ -90,11 +91,15 @@ export const movable = (el) => isObject(el) && (el.dataset.wrap === 'behind' || 
 
 // ───────────────────────── tables: alone on their lines (left, centre, right) or with the text around them
 
-export const TABLE_WRAPS = ['inline', 'square'];
+export const TABLE_WRAPS = ['inline', 'square', 'behind', 'front'];
+const standing = (wrap) => wrap === 'behind' || wrap === 'front';
+/** Whether a table has a place or margins of its own (tablelook.js reframe writes how it stands). */
+const framed = (table) => { const x = tableX(table); return Boolean(x.outer?.length || Object.keys(x.place ?? {}).length); };
 
-/** A table's placement: { wrap: inline | square, align: left | center | right, dist }. */
+/** A table's placement: { wrap: inline | square | behind | front, align: left | center | right, dist }. */
 export function tablePlacementOf(table) {
   const s = table.style;
+  if (standing(table.dataset.wrap)) return { wrap: table.dataset.wrap, align: table.dataset.align || 'left', dist: 0 };
   if (table.dataset.wrap === 'square' || s.float === 'left' || s.float === 'right') {
     return { wrap: 'square', align: s.float === 'right' ? 'right' : 'left', dist: table.dataset.dist === undefined ? DEFAULT_DIST : num(table.dataset.dist) };
   }
@@ -104,7 +109,19 @@ export function tablePlacementOf(table) {
 
 /** Places a table (only the parts of `change` given change). A square table sits left or right. */
 export function setTablePlacement(table, change) {
-  const next = { ...tablePlacementOf(table), ...change };
+  const before = tablePlacementOf(table);
+  const next = { ...before, ...change };
+  if (standing(next.wrap) || standing(before.wrap) || framed(table)) {
+    if (next.wrap === 'square' && next.align === 'center') next.align = 'left';
+    if (next.wrap === 'inline') delete table.dataset.wrap; else table.dataset.wrap = next.wrap;
+    if (next.align === 'left') delete table.dataset.align; else table.dataset.align = next.align;
+    const place = { alignH: next.align === 'left' ? '' : next.align };
+    // In the text's layer or out of it: it stands from its paragraph, where it was.
+    if (standing(next.wrap) && !standing(before.wrap)) Object.assign(place, { asChar: false, relV: tableX(table).place?.relV || 'para', relH: tableX(table).place?.relH || 'column' });
+    setTableX(table, { place });
+    if (!reframe(table)) { for (const key of ['position', 'zIndex', 'float', 'margin']) table.style[key] = ''; if (!standing(next.wrap)) return setTablePlacement(table, next); }
+    return next;
+  }
   if (next.wrap === 'square' && next.align === 'center') next.align = change.align === 'center' ? 'left' : next.align;
   for (const key of ['float', 'margin', 'marginLeft', 'marginRight', 'marginTop', 'marginBottom']) table.style[key] = '';
   if (next.wrap === 'square') {

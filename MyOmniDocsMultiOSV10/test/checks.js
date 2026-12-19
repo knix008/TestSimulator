@@ -455,6 +455,8 @@ const checks = [
   }],
   ['review › comments: add, reply, resolve, delete', async () => {
     const a = app();
+    // Run on its own (--filter): a document like the one the checks before it leave.
+    if (!a.activeDoc() || a.state.showStart || !a.view()?.body.querySelector('h1') || !a.view()?.body.querySelector('h2')) await setDoc('<h1>Chapter One</h1><h2>Section</h2><p>Some text.</p><p>Second page.</p>');
     const review = await mod('/src/editor/review.js');
     const v = a.view();
     selectText(v.body.querySelector('h1'), 'Chapter');
@@ -471,6 +473,8 @@ const checks = [
   }],
   ['review › tracked changes: insert, delete, accept, reject', async () => {
     const a = app();
+    // Run on its own (--filter): a document like the one the checks before it leave.
+    if (!a.activeDoc() || a.state.showStart || !a.view()?.body.querySelector('h1') || !a.view()?.body.querySelector('h2')) await setDoc('<h1>Chapter One</h1><h2>Section</h2><p>Some text.</p><p>Second page.</p>');
     const v = a.view();
     a.updateSettings({ trackChanges: true, author: 'Tester' }, { quiet: true });
     caretAt(v.body.querySelector('h2'), -1);
@@ -774,14 +778,14 @@ const checks = [
     expect((app().activeDoc().model.citationStyle || 'apa') === 'apa', 'undo kept the IEEE style');
     // The menu is in the page only in the browser (a window of its own in the desktop app).
   }, { web: true }],
-  ['window › the minimum width is the toolbar width', async () => {
+  ['window › no button of the tool bars is cut off, and the window has a least width', async () => {
     await settle();
-    const min = parseFloat(getComputedStyle(document.querySelector('#app')).minWidth);
-    // The button groups themselves (the toolbar row is as wide as the window).
-    const sum = (selector) => [...document.querySelectorAll(selector)].reduce((total, el) => total + el.scrollWidth, 0);
-    const need = Math.max(sum('#toolbar .toolbar-left') + sum('#toolbar .toolbar-right'), sum('#formatbar .toolbar-left'));
-    expect(need > 300, () => `toolbar groups ${need}`);
-    expect(min >= need && min <= need + 120, () => `min width ${min} vs toolbar ${need}`);
+    const cut = [...document.querySelectorAll('#menubar button, #toolbar button, #formatbar button, #formatbar input')].filter((b) => { const r = b.getBoundingClientRect(); return r.width && (r.right > innerWidth + 0.5 || r.left < -0.5); });
+    expect(!cut.length, () => `cut off: ${cut.map((b) => b.dataset.command ?? b.id).join(', ')}`);
+    expect(document.documentElement.scrollWidth <= innerWidth, () => `the page is ${document.documentElement.scrollWidth} px wide in ${innerWidth}`);
+    // (In the browser the bars go on in a further row instead: checks-app.js looks at narrow windows.)
+    const min = await until(() => app().state.minWidth, 3000, 'the least width');
+    expect(min >= 640, () => `least width ${min}`);
   }],
   ['window › no native select shows, toolbar buttons have tooltips', async () => {
     const shown = [...document.querySelectorAll('select')].filter((s) => !s.classList.contains('native-hidden') && !s.hasAttribute('data-native') && s.offsetParent);
@@ -1235,6 +1239,7 @@ function fill(box, values) {
     const el = box.querySelector(`[data-field="${key}"]`);
     expect(el, `no field ${key}`);
     if (el.type === 'checkbox') el.checked = Boolean(value); else el.value = String(value);
+    if (el.type === 'color') el.dispatchEvent(new Event('input'));
   }
 }
 /** Answers a form the command opens: fills it and presses OK, then waits for the command. */
@@ -1268,9 +1273,11 @@ function fakeSave() {
 /** The next file chooser gets these files. */
 function fakeOpen(files) {
   const original = HTMLInputElement.prototype.click;
+  globalThis.showOpenFilePicker = undefined; // the browser's own window is not the one asked here
   HTMLInputElement.prototype.click = function click() {
     if (this.type !== 'file') return original.call(this);
     HTMLInputElement.prototype.click = original;
+    delete globalThis.showOpenFilePicker;
     const transfer = new DataTransfer();
     for (const file of files) transfer.items.add(file);
     this.files = transfer.files;
@@ -2742,7 +2749,7 @@ async function pdfText() {
   return Array.isArray(pages) ? pages : [String(pages)];
 }
 
-const pdfToolChecks = ['select', 'hand', 'highlight', 'underline', 'strikeout', 'squiggly', 'note', 'freeText', 'ink', 'square', 'circle', 'line', 'arrow', 'stamp', 'redact', 'eraser']
+const pdfToolChecks = ['select', 'hand', 'highlight', 'underline', 'strikeout', 'squiggly', 'note', 'freeText', 'ink', 'square', 'circle', 'line', 'arrow', 'stamp', 'redact', 'eraser', 'callout', 'caret', 'replaceText', 'polygon', 'polyLine', 'cloud', 'attachNote', 'measure', 'measureArea', 'redactText', 'pushButton', 'addText', 'fieldDesign', 'cropBox', 'copyArea']
   .map((tool) => ['pdf', `pdf.tool.${tool}`, `picks the ${tool} tool`, async () => {
     const e = pdfEd() ?? await pdfFresh();
     e.setTool('select');
@@ -2921,9 +2928,10 @@ const pdfChecks = [
     } finally { save.restore(); }
   }, WEB],
   ['pdf', 'pdf.exportImage', 'writes the page as a PNG', async () => {
+    await pdfFresh();
     const save = fakeSave();
     try {
-      await exec('pdf.exportImage');
+      await officeExec('pdf.exportImage', { values: { pages: '1', type: 'png' } });
       const file = await until(() => save.saved[0], 6000, 'the saved picture');
       const bytes = save.bytes(file);
       expect(file.name.endsWith('.png') && bytes[1] === 0x50 && bytes[2] === 0x4e, file.name);
@@ -2931,9 +2939,9 @@ const pdfChecks = [
   }, WEB],
   ['pdf', 'pdf.toWord', 'opens the text as an editable document', async () => {
     await pdfFresh();
-    await exec('pdf.toWord');
+    await officeExec('pdf.toWord', { values: { format: 'docx' } });
     await until(() => app().view() && app().view().body.textContent.includes('Second page delta'), 6000, 'the document');
-  }],
+  }, WEB],
   ['pdf', 'pdf.fitWidth', 'fits the page width', async () => {
     const e = await pdfFresh();
     e.setZoom(0.5);
@@ -3223,10 +3231,10 @@ function pdfFormChecks() {
     }, WEB],
     ['pdf', 'pdf.toSheet', 'opens the text as a spreadsheet', async () => {
       await pdfFresh();
-      await exec('pdf.toSheet');
+      await officeExec('pdf.toSheet', { values: true });
       await until(() => app().activeEditor('sheet'), 8000, 'the spreadsheet');
       await closeOffice('sheet');
-    }],
+    }, WEB],
     ['pdf', 'pdf.toSlides', 'opens the pages as slides', async () => {
       await pdfFresh();
       await officeExec('pdf.toSlides', { values: { background: true } });
@@ -3325,7 +3333,7 @@ function pdfFormChecks() {
       await pdfFresh();
       const save = fakeSave();
       try {
-        await exec('pdf.saveArchive');
+        await officeExec('pdf.saveArchive', { values: true });
         const file = await until(() => save.saved[0], 6000, 'the saved file');
         const text = new TextDecoder('latin1').decode(save.bytes(file));
         expect(file.name.endsWith('.pdf') && text.includes('pdfaid:part') && text.includes('/OutputIntents'), file.name);
@@ -3344,6 +3352,7 @@ function pdfFormChecks() {
     ['pdf', 'pdf.checkArchive', 'lists what breaks the PDF/A rules', async () => {
       await pdfFresh();
       const done = exec('pdf.checkArchive');
+      press(await dialogBox('form'), 'ok');
       const box = await dialogBox('pdfa');
       const want = await tr('pdf.pdfa.outputIntent');
       expect(box.querySelectorAll('.pdf-pdfa-row').length >= 2 && box.textContent.includes(want), () => box.textContent);
@@ -3462,7 +3471,7 @@ function pdfFormChecks() {
 const partUrl = (name) => globalThis.__checkParts?.[name] ?? new URL(`./${name}`, import.meta.url).href;
 const helpers = { partUrl, textPdf, app, mod, sleep, expect, until, settle, exec, officeExec, dialogBox, press, fill, withForm, menuItem, menuPick, fakeSave, fakeOpen, fakeClipboard, catchClipboardWrites, pngFile, closeOffice, tr, WEB, DESKTOP, setDoc, caretAt, selectText, fresh, reimport };
 commandChecks.push(...pdfChecks);
-for (const name of ['checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-shp.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-flow.js', 'checks-share.js', 'checks-dictation.js', 'checks-pdfsig.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
+for (const name of ['checks-sheet.js', 'checks-sheet-tbl.js', 'checks-sheet-fn.js', 'checks-sheet-chx.js', 'checks-sheet-ana.js', 'checks-sheet-aud.js', 'checks-sheet-misc.js', 'checks-sheet-pvt.js', 'checks-sheet-shp.js', 'checks-sheet-more.js', 'checks-slide.js', 'checks-slide-draw.js', 'checks-slide-plus.js', 'checks-slide-more.js', 'checks-slide-charts.js', 'checks-slide-look.js', 'checks-slide-tools.js', 'checks-spell.js', 'checks-word.js', 'checks-wordplus.js', 'checks-wordtable.js', 'checks-wordpicture.js', 'checks-hwpobj.js', 'checks-wordreview.js', 'checks-wordformat.js', 'checks-flow.js', 'checks-tableflow.js', 'checks-tabledialogs.js', 'checks-share.js', 'checks-vba.js', 'checks-dictation.js', 'checks-pdfsig.js', 'checks-pdfview.js', 'checks-pdfdoc.js', 'checks-textbar.js', 'checks-app.js']) commandChecks.push(...(await import(partUrl(name))).default(helpers));
 // Checks of the whole window (alignment) run after the commands' checks.
 const layoutChecks = (await import(partUrl('checks-align.js'))).default(helpers);
 
@@ -3483,7 +3492,7 @@ const iconCheck = ['commands › no two commands of an office editor share an ic
   for (const [id, command] of Object.entries(app().commands)) {
     // The extras (macros, AI, co-editing, cloud, sharing) are in every editor's menus: their icons are
     // checked against each editor's and against each other.
-    const shared = /^(macro|ai|collab|cloud|share|dictation)(\.|$)/.test(id);
+    const shared = /^(macro|ai|collab|cloud|share|dictation|app)(\.|$)/.test(id);
     const editors = shared ? ['sh', 'sl', 'pdf', 'extras'] : [id.match(/^(sh|sl|pdf)\./)?.[1]].filter(Boolean);
     if (!editors.length || !command.icon || command.sameAs) continue;
     for (const editor of editors) {
@@ -3510,6 +3519,7 @@ export const names = () => allChecks.map(([name]) => name);
 export async function run(i) {
   const [, fn, opts] = allChecks[i];
   if (opts?.web && DESKTOP) return { skipped: 'browser only: in the desktop app this opens a window of its own' };
+  if (opts?.desktop && !DESKTOP) return { skipped: 'desktop only: it reads and writes files by their paths' };
   const start = performance.now();
   try {
     await fn();

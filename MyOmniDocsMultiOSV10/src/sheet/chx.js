@@ -3,12 +3,16 @@
 // and pivot charts. The options live on the chart as extra keys (the core keeps them as they are);
 // src/office/chartx.js draws them and crates/sheetcore/src/chartx.rs computes what they need from the cells.
 
+import { LINE_DASHES } from '../office/chartx.js';
 import { stripComputed } from './sheeteditor.js';
-import { CHART_KINDS } from '../office/chart.js';
+import { CHART_KINDS, CHART_COLORS } from '../office/chart.js';
 import { SHEET_CHART_KINDS, TRENDLINES, ERROR_BARS } from '../office/chartx.js';
 import { section, row, select, toggle, color, buttons } from '../office/panel.js';
 import { bodyDialog, formRow, formRows, opt } from '../office/common.js';
 import { escapeHtml } from '../ui/dom.js';
+import { showMenu } from '../ui/menu.js';
+import { parseRange } from './refs.js';
+import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 
 export { SHEET_CHART_KINDS };
@@ -24,6 +28,15 @@ export function chxIconOf(kind) {
 
 /** The name of a chart kind. */
 export const chxKindLabel = (kind) => (CHART_KINDS.includes(kind) ? t(`chart.${kind}`) : t(`sheet.chx.kind.${kind}`, null, kind));
+
+/** Colours that go together. */
+export const PALETTES = {
+  blue: ['#1f4e79', '#2e75b6', '#5b9bd5', '#9dc3e6', '#bdd7ee', '#deebf7'], green: ['#385723', '#548235', '#70ad47', '#a9d18e', '#c5e0b4', '#e2f0d9'],
+  orange: ['#843c0c', '#c55a11', '#ed7d31', '#f4b183', '#f8cbad', '#fbe5d6'], gray: ['#262626', '#595959', '#7f7f7f', '#a6a6a6', '#bfbfbf', '#d9d9d9'],
+  vivid: ['#e63946', '#f4a261', '#2a9d8f', '#264653', '#e9c46a', '#8338ec'], soft: ['#8dd3c7', '#fdb462', '#bebada', '#fb8072', '#80b1d3', '#b3de69'],
+  // Told apart also by those who see colours differently.
+  safe: ['#0072b2', '#e69f00', '#009e73', '#cc79a7', '#56b4e9', '#d55e00', '#f0e442', '#000000'],
+};
 
 const LEGENDS = ['right', 'bottom', 'top', 'left', 'none'];
 const SERIES_TYPES = ['auto', 'column', 'line', 'area'];
@@ -46,17 +59,19 @@ const tidy = (o) => {
 
 export function chartsPart(ctx) {
   const { app, ed, S, has, C, pivotAt } = ctx;
-  const chartOf = () => { const o = has() ? ed().selectedObject : null; return o?.kind === 'chart' ? (ed().sheet.charts ?? []).find((c) => c.id === o.id) ?? null : null; };
+  // (The slides have these dialogs too, with their own way to the chart.)
+  const id = (name) => `${ctx.prefix ?? 'sh.'}${name}`;
+  const chartOf = ctx.chartOf ?? (() => { const o = has() ? ed().selectedObject : null; return o?.kind === 'chart' ? (ed().sheet.charts ?? []).find((c) => c.id === o.id) ?? null : null; });
   const isChart = () => Boolean(chartOf());
   const seriesNames = (c) => (c?.series ?? []).map((s, i) => s.name || t('sheet.chx.seriesN', { n: i + 1 }));
   /** Applies a change to the selected chart (keys set to undefined go away). */
-  const update = (label, patch) => {
+  const update = ctx.update ?? ((label, patch) => {
     const c = chartOf();
     if (!c) return null;
     const next = { ...stripComputed(c), ...patch };
     for (const [k, v] of Object.entries(next)) if (v === undefined || v === null) delete next[k];
     return ed().apply(label, [{ op: 'chart', sheet: S(), id: c.id, chart: next }]);
-  };
+  });
   const seriesOptions = (c) => { const n = Math.max((c.series ?? []).length, (c.seriesOptions ?? []).length); return Array.from({ length: n }, (_, i) => ({ ...(c.seriesOptions?.[i] ?? {}) })); };
   const cleanSeries = (list) => { const out = list.map((o) => tidy(o)); while (out.length && !Object.keys(out[out.length - 1]).length) out.pop(); return out.length ? out : undefined; };
   const seriesPick = (c, attr) => `<select ${attr}>${opt('all', t('sheet.chx.allSeries'), 'all')}${seriesNames(c).map((n, i) => opt(String(i), n, '')).join('')}</select>`;
@@ -138,8 +153,8 @@ export function chartsPart(ctx) {
         formRow('list', t('sheet.chx.series'), seriesPick(c, 'data-chx-e="series"')),
         formRow('shChxErrorBars', t('sheet.chx.errType'), `<select data-chx-e="type">${opt('', t('sheet.chx.none'), cur.type ?? 'fixed')}${ERROR_BARS.map((k) => opt(k, t(`sheet.chx.err.${k}`), cur.type ?? 'fixed')).join('')}</select>`),
         formRow('shNumber', t('sheet.chx.errValue'), numIn('data-chx-e="value"', cur.value ?? 1, 'step="any"')),
-        formRow('table', t('sheet.chx.errPlus'), textIn('data-chx-e="plus"', cur.plus, 'D2:D9')),
-        formRow('table', t('sheet.chx.errMinus'), textIn('data-chx-e="minus"', cur.minus, 'E2:E9')),
+        formRow('table', t('sheet.chx.errPlus'), textIn('data-chx-e="plus"', cur.plus, ctx.errorHint ?? 'D2:D9')),
+        formRow('table', t('sheet.chx.errMinus'), textIn('data-chx-e="minus"', cur.minus, ctx.errorHint ?? 'E2:E9')),
         formRow('shChxErrorBars', t('sheet.chx.direction'), `<select data-chx-e="direction">${['both', 'plus', 'minus'].map((k) => opt(k, t(`sheet.chx.dir.${k}`), cur.direction ?? 'both')).join('')}</select>`),
       ], 150),
       read: (box) => {
@@ -235,11 +250,18 @@ export function chartsPart(ctx) {
       );
     }
     if (kind === 'waterfall') rows.push(formRow('shSum', t('sheet.chx.totals'), textIn('data-chx-o="totals"', (c.totals ?? []).map((i) => i + 1).join(', '), '1, 5')));
+    const columns = /^(column|bar|combo)/.test(kind); const lines = /^(line|area|combo)/.test(kind);
+    if (columns || lines) rows.push(formRow('table', t('sheet.chx.dataTable'), sw('data-chx-o="dataTable"', c.dataTable)));
+    if (/^(column|bar|pie)/.test(kind)) rows.push(formRow('shChxDepth', t('sheet.chx.depth'), sw('data-chx-o="depth"', c.depth)));
+    if (columns) rows.push(formRow('resetSize', t('sheet.chx.gapWidth'), numIn('data-chx-o="gapWidth"', c.gapWidth, 'min="0" max="500" step="10" placeholder="%"')), formRow('shChxColumnStacked', t('sheet.chx.overlap'), numIn('data-chx-o="overlap"', c.overlap, 'min="-100" max="100" step="10" placeholder="%"')));
+    if (lines) rows.push(...['dropLines', 'hiLowLines', 'upDownBars'].map((k) => formRow('lineWeight', t(`sheet.chx.${k}`), sw(`data-chx-o="${k}"`, c[k]))));
     const v = await bodyDialog({
       title: t('sheet.chx.options'), glyph: 'shChxOptions', width: 480, body: formRows(rows, 160),
       read: (box) => {
         const g = (k) => box.querySelector(`[data-chx-o="${k}"]`);
         const out = { legend: g('legend').value, fill: g('fillOn').checked ? g('fill').value : undefined, plotFill: g('plotFillOn').checked ? g('plotFill').value : undefined };
+        for (const k of ['dataTable', 'depth', 'dropLines', 'hiLowLines', 'upDownBars']) if (g(k)) out[k] = g(k).checked || undefined;
+        for (const k of ['gapWidth', 'overlap']) if (g(k)) out[k] = numOr(g(k).value);
         if (g('binMode')) out.binning = tidy({ mode: g('binMode').value === 'auto' ? '' : g('binMode').value, width: numOr(g('binWidth').value), count: numOr(g('binCount').value), overflow: numOr(g('overflow').value), underflow: numOr(g('underflow').value) });
         if (g('quartiles')) out.box = { quartiles: g('quartiles').value, mean: g('mean').checked, outliers: g('outliers').checked };
         if (g('totals')) out.totals = g('totals').value.split(/[,;\s]+/).map((s) => Number(s) - 1).filter((n) => Number.isInteger(n) && n >= 0);
@@ -248,6 +270,131 @@ export function chartsPart(ctx) {
       },
     });
     if (v) await update('chartOptions', v);
+  }
+
+  /** The line of a series and the colours of single points. */
+  async function pointsDialog() {
+    const c = chartOf();
+    const names = seriesNames(c);
+    if (!names.length) { app.notify('info', t('sheet.chx.noSeries')); return; }
+    const list = seriesOptions(c).map((o) => ({ ...o, points: { ...(o.points ?? {}) } }));
+    let now = 0;
+    const count = Math.min(200, Math.max(0, ...(c.series ?? []).map((s) => s.values?.length ?? 0)));
+    const pie = /^(pie|doughnut)/.test(c.type ?? '');
+    const usual = (i) => list[now].color || c.colors?.[pie ? i : now] || CHART_COLORS[(pie ? i : now) % CHART_COLORS.length];
+    const pointRows = () => Array.from({ length: count }, (_, i) => `<label class="check-row"><input type="checkbox" data-chx-p="on" data-i="${i}" ${list[now].points[i] ? 'checked' : ''}/><span>${escapeHtml(String(c.categories?.[i] ?? '') || String(i + 1))}</span><input type="color" data-chx-p="color" data-i="${i}" value="${list[now].points[i] ?? usual(i)}" aria-label="${escapeHtml(t('sheet.chx.pointColor'))}"/></label>`).join('');
+    const v = await bodyDialog({
+      title: t('sheet.chx.pointsTitle'), glyph: 'shChxPoints', width: 480,
+      body: `${formRows([
+        formRow('list', t('sheet.chx.series'), `<select data-chx-p="series">${names.map((n, i) => opt(String(i), n, '0')).join('')}</select>`),
+        formRow('lineWeight', t('sheet.chx.lineWidth'), numIn('data-chx-p="width"', list[0].width, 'min="0.5" max="20" step="0.5" placeholder="2.4"')),
+        formRow('lineStyle', t('sheet.chx.lineDash'), `<select data-chx-p="dash">${LINE_DASHES.map((k) => opt(k, t(`sheet.chx.dash.${k}`), list[0].dash ?? 'solid')).join('')}</select>`),
+      ], 150)}<h4 class="dialog-section">${escapeHtml(t('sheet.chx.pointColors'))}</h4><div class="filter-values chx-points">${pointRows()}</div>`,
+      onMount: (box) => {
+        const q = (k) => box.querySelector(`[data-chx-p="${k}"]`);
+        const keep = () => {
+          const w = numOr(q('width').value);
+          if (w > 0) list[now].width = w; else delete list[now].width;
+          if (q('dash').value === 'solid') delete list[now].dash; else list[now].dash = q('dash').value;
+          box.querySelectorAll('[data-chx-p="on"]').forEach((el) => { if (el.checked) list[now].points[el.dataset.i] = box.querySelector(`[data-chx-p="color"][data-i="${el.dataset.i}"]`).value; else delete list[now].points[el.dataset.i]; });
+        };
+        box.addEventListener('input', (ev) => {
+          if (ev.target.matches('[data-chx-p="color"]')) box.querySelector(`[data-chx-p="on"][data-i="${ev.target.dataset.i}"]`).checked = true;
+          if (!ev.target.matches('[data-chx-p="series"]')) keep();
+        });
+        box.addEventListener('change', (ev) => {
+          if (!ev.target.matches('[data-chx-p="series"]')) { keep(); return; }
+          now = Number(ev.target.value);
+          q('width').value = list[now].width ?? ''; q('dash').value = list[now].dash ?? 'solid';
+          box.querySelector('.chx-points').innerHTML = pointRows();
+        });
+      },
+      read: () => list,
+    });
+    if (v) await update('chartSeries', { seriesOptions: cleanSeries(v) });
+  }
+
+  /** The cells of each series: names, category labels and values, in any place of the book. */
+  async function dataDialog() {
+    const e = ed();
+    const c = chartOf();
+    const refs = await app.core('sheet.chartRefs', { id: e.id, sheet: S(), chart: c.id });
+    const list = refs.map((o) => ({ name: o.nameRef ?? o.name ?? '', cats: o.cats ?? (o.catsList ?? []).join(', '), values: o.values ?? (o.valuesList ?? []).map((x) => x ?? '').join(', '), options: seriesOptions(c)[refs.indexOf(o)] ?? {}, color: c.colors?.[refs.indexOf(o)] }));
+    const isRange = (text) => Boolean(parseRange(text.split('!').pop()));
+    const btn = (what, i, glyph, label, off) => `<button type="button" class="icon-button" data-chx-d="${what}" data-i="${i}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${off ? 'disabled' : ''}>${icon(glyph)}</button>`;
+    const rows = () => `<div class="chx-data-row chx-data-head"><span>${escapeHtml(t('sheet.chx.dataName'))}</span><span>${escapeHtml(t('sheet.chx.dataCats'))}</span><span>${escapeHtml(t('sheet.chx.dataValues'))}</span></div>${list.map((o, i) => `<div class="chx-data-row">${['name', 'cats', 'values'].map((k) => `<input type="text" data-chx-d="${k}" data-i="${i}" value="${escapeHtml(o[k])}" spellcheck="false" aria-label="${escapeHtml(t(`sheet.chx.data${k[0].toUpperCase()}${k.slice(1)}`))}"/>`).join('')}${btn('up', i, 'moveUp', t('sheet.chx.dataUp'), !i)}${btn('down', i, 'moveDown', t('sheet.chx.dataDown'), i === list.length - 1)}${btn('remove', i, 'trash', t('sheet.chx.dataRemove'), list.length < 2)}</div>`).join('')}`;
+    const v = await bodyDialog({
+      title: t('sheet.chx.dataTitle'), glyph: 'shChxData', width: 720,
+      body: `<p class="muted">${escapeHtml(t('sheet.chx.dataHint'))}</p><div class="chx-data">${rows()}</div><div class="chx-data-add"><button type="button" class="button" data-chx-d="add">${icon('plus')}<span>${escapeHtml(t('sheet.chx.dataAdd'))}</span></button></div>`,
+      onMount: (box) => {
+        const redraw = () => { box.querySelector('.chx-data').innerHTML = rows(); };
+        box.addEventListener('input', (ev) => { const { chxD, i } = ev.target.dataset; if (chxD && i !== undefined && chxD in list[i]) list[i][chxD] = ev.target.value; });
+        box.addEventListener('click', (ev) => {
+          const b = ev.target.closest('button[data-chx-d]');
+          if (!b) return;
+          const i = Number(b.dataset.i);
+          if (b.dataset.chxD === 'add') list.push({ name: '', cats: list.at(-1)?.cats ?? '', values: '', options: {} });
+          else if (b.dataset.chxD === 'remove') list.splice(i, 1);
+          else { const j = i + (b.dataset.chxD === 'up' ? -1 : 1); [list[i], list[j]] = [list[j], list[i]]; }
+          redraw();
+        });
+      },
+      read: () => {
+        const ok = list.every((o) => isRange(o.values) || (o.values.trim() && o.values.split(/[,;]/).every((x) => !x.trim() || Number.isFinite(Number(x)))));
+        if (ok) return list;
+        app.notify('warning', t('sheet.chx.dataBad'));
+        return null;
+      },
+    });
+    if (!v) return;
+    const numbers = (text) => text.split(/[,;]/).map((x) => (x.trim() ? Number(x) : null));
+    const seriesRefs = v.map((o) => ({
+      ...(isRange(o.name) && /[$!:]|^[A-Z]{1,3}\d+$/.test(o.name) ? { nameRef: o.name.trim() } : o.name.trim() ? { name: o.name.trim() } : {}),
+      ...(isRange(o.cats) ? { cats: o.cats.trim() } : o.cats.trim() ? { catsList: o.cats.split(',').map((x) => x.trim()) } : {}),
+      ...(isRange(o.values) ? { values: o.values.trim() } : { valuesList: numbers(o.values) }),
+    }));
+    if (JSON.stringify(seriesRefs) === JSON.stringify(refs)) return;
+    await update('chartData', { seriesRefs, seriesOptions: cleanSeries(v.map((o) => o.options)), ...(c.colors ? { colors: v.map((o, i) => o.color ?? c.colors[i] ?? CHART_COLORS[i % CHART_COLORS.length]) } : {}) });
+  }
+
+  /** Series from rows instead of columns, and back. */
+  const swap = () => update('chartSwap', { seriesInRows: !chartOf().seriesInRows });
+
+  /** The colours of the series: a palette, or the usual ones. */
+  function colorsMenu(anchor) {
+    const c = chartOf();
+    const now = JSON.stringify(c.colors ?? null);
+    showMenu([
+      { label: t('sheet.chx.pal.usual'), icon: 'shChxColors', checked: c.colors ? undefined : true, run: () => update('chartColors', { colors: undefined }) }, 'sep',
+      ...Object.entries(PALETTES).map(([name, colors]) => ({ label: t(`sheet.chx.pal.${name}`), swatches: colors, icon: 'shChxColors', checked: now === JSON.stringify(colors) ? true : undefined, run: () => update('chartColors', { colors }) })),
+    ], anchor ?? app.anchor('sh.chartColors'));
+  }
+
+  /** Takes the chart to another sheet, or to a new one that it fills. */
+  async function moveDialog() {
+    const e = ed();
+    const c = chartOf();
+    const others = e.book.sheets.map((s, i) => [i, s]).filter(([i, s]) => i !== S() && !s.hidden);
+    const v = await bodyDialog({
+      title: t('sheet.chx.moveTitle'), glyph: 'shChxMove', width: 420,
+      body: formRows([formRow('table', t('sheet.chx.moveTo'), `<select data-chx-m="to">${opt('new', t('sheet.chx.moveNew'), 'new')}${others.map(([i, s]) => opt(String(i), s.name, '')).join('')}</select>`)], 130),
+      read: (box) => ({ to: box.querySelector('[data-chx-m="to"]').value }),
+    });
+    if (!v) return;
+    const from = S();
+    const data = c.pivot || !c.data || c.data.includes('!') ? c.data : `${e.quotedSheet(e.sheet.name)}!${c.data}`;
+    // Everything that names cells says now which sheet they are on.
+    const away = (ref) => (ref && !ref.includes('!') && parseRange(ref) ? `${e.quotedSheet(e.sheet.name)}!${ref}` : ref);
+    const next = { ...stripComputed(c), id: `c${Date.now().toString(36)}`, data };
+    if (next.seriesRefs) next.seriesRefs = next.seriesRefs.map((o) => tidy({ ...o, nameRef: away(o.nameRef), cats: away(o.cats), values: away(o.values) }));
+    if (next.seriesOptions) next.seriesOptions = next.seriesOptions.map((o) => (o.errorBars ? { ...o, errorBars: { ...o.errorBars, ...(o.errorBars.plus ? { plus: away(o.errorBars.plus) } : {}), ...(o.errorBars.minus ? { minus: away(o.errorBars.minus) } : {}) } } : o));
+    const fresh = v.to === 'new';
+    const at = fresh ? e.book.sheets.length : Number(v.to);
+    if (fresh) Object.assign(next, { x: 20, y: 20, w: 900, h: 520 });
+    const ops = [...(fresh ? [{ op: 'addSheet', at }, { op: 'gridlines', sheet: at, show: false }] : []), { op: 'chart', sheet: at, id: next.id, chart: next }, { op: 'chart', sheet: from, id: c.id, chart: null }];
+    if (!await e.apply('chartMove', ops)) return;
+    e.showSheet(at);
+    e.selectObject({ kind: 'chart', id: next.id });
   }
 
   async function pivotChart() {
@@ -264,15 +411,26 @@ export function chartsPart(ctx) {
   }
 
   const commands = {
-    'sh.pivotChart': C('sheet.chx.pivotChart', 'shChxPivotChart', () => pivotChart(), { enabled: () => has() && Boolean(pivotAt?.()) }),
-    'sh.chartSeries': C('sheet.chx.seriesOptions', 'shChxSeries', () => seriesDialog(), { enabled: () => has() && isChart() }),
-    'sh.chartTrendline': C('sheet.chx.trendline', 'shChxTrendline', () => trendlineDialog(), { enabled: () => has() && isChart() }),
-    'sh.chartErrorBars': C('sheet.chx.errorBars', 'shChxErrorBars', () => errorBarsDialog(), { enabled: () => has() && isChart() }),
-    'sh.chartDataLabels': C('sheet.chx.dataLabels', 'shChxDataLabels', () => dataLabelsDialog(), { enabled: () => has() && isChart(), checked: () => has() && Boolean(chartOf()?.dataLabels) }),
-    'sh.chartAxes': C('sheet.chx.axes', 'shChxAxes', () => axesDialog(), { enabled: () => has() && isChart() }),
-    'sh.chartOptions': C('sheet.chx.options', 'shChxOptions', () => optionsDialog(), { enabled: () => has() && isChart() }),
+    [id('pivotChart')]: C('sheet.chx.pivotChart', 'shChxPivotChart', () => pivotChart(), { enabled: () => has() && Boolean(pivotAt?.()) }),
+    [id('chartSeries')]: C('sheet.chx.seriesOptions', 'shChxSeries', () => seriesDialog(), { enabled: () => has() && isChart() }),
+    [id('chartTrendline')]: C('sheet.chx.trendline', 'shChxTrendline', () => trendlineDialog(), { enabled: () => has() && isChart() }),
+    [id('chartErrorBars')]: C('sheet.chx.errorBars', 'shChxErrorBars', () => errorBarsDialog(), { enabled: () => has() && isChart() }),
+    [id('chartDataLabels')]: C('sheet.chx.dataLabels', 'shChxDataLabels', () => dataLabelsDialog(), { enabled: () => has() && isChart(), checked: () => has() && Boolean(chartOf()?.dataLabels) }),
+    [id('chartAxes')]: C('sheet.chx.axes', 'shChxAxes', () => axesDialog(), { enabled: () => has() && isChart() }),
+    [id('chartOptions')]: C('sheet.chx.options', 'shChxOptions', () => optionsDialog(), { enabled: () => has() && isChart() }),
   };
-  const OPTION_COMMANDS = ['sh.chartSeries', 'sh.chartTrendline', 'sh.chartErrorBars', 'sh.chartDataLabels', 'sh.chartAxes', 'sh.chartOptions'];
+  // The slides' charts have a small sheet of their own in place of these.
+  if (!ctx.prefix) {
+    const on = { enabled: () => has() && isChart() };
+    Object.assign(commands, {
+      'sh.chartData': C('sheet.chx.data', 'shChxData', () => dataDialog(), { enabled: () => has() && isChart() && !chartOf().pivot }),
+      'sh.chartPoints': C('sheet.chx.points', 'shChxPoints', () => pointsDialog(), on),
+      'sh.chartSwap': C('sheet.chx.swap', 'shChxSwap', () => swap(), { enabled: () => has() && isChart() && !chartOf().pivot, checked: () => has() && Boolean(chartOf()?.seriesInRows) }),
+      'sh.chartColors': C('sheet.chx.colors', 'shChxColors', (arg) => colorsMenu(arg instanceof Element ? arg : undefined), on),
+      'sh.chartMove': C('sheet.chx.move', 'shChxMove', () => moveDialog(), on),
+    });
+  }
+  const OPTION_COMMANDS = ['chartSeries', 'chartTrendline', 'chartErrorBars', 'chartDataLabels', 'chartAxes', 'chartOptions'].map(id).concat(ctx.prefix ? [] : ['sh.chartData', 'sh.chartPoints', 'sh.chartSwap', 'sh.chartColors', 'sh.chartMove']);
 
   /** The context menu items of a selected chart. */
   function objectMenuItems(e) {

@@ -511,6 +511,48 @@ FunctionEnd
   SetOutPath "$INSTDIR"
 !macroend
 
+; The other documents the program opens: it joins their "Open with" list. What opens them by a
+; double-click stays as the user has it.
+!macro MumOpenWith EXT
+  WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe\SupportedTypes" ".${EXT}" ""
+  WriteRegStr SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "MyOmniDocs.Other" ""
+!macroend
+!macro MumNoOpenWith EXT
+  DeleteRegValue SHCTX "Software\Classes\.${EXT}\OpenWithProgids" "MyOmniDocs.Other"
+!macroend
+!macro MumEachType DO
+  !insertmacro ${DO} "docx"
+  !insertmacro ${DO} "docm"
+  !insertmacro ${DO} "dotx"
+  !insertmacro ${DO} "doc"
+  !insertmacro ${DO} "odt"
+  !insertmacro ${DO} "ott"
+  !insertmacro ${DO} "rtf"
+  !insertmacro ${DO} "hwp"
+  !insertmacro ${DO} "hwpx"
+  !insertmacro ${DO} "pages"
+  !insertmacro ${DO} "xlsx"
+  !insertmacro ${DO} "xlsm"
+  !insertmacro ${DO} "xltx"
+  !insertmacro ${DO} "xls"
+  !insertmacro ${DO} "ods"
+  !insertmacro ${DO} "csv"
+  !insertmacro ${DO} "tsv"
+  !insertmacro ${DO} "pptx"
+  !insertmacro ${DO} "pptm"
+  !insertmacro ${DO} "ppsx"
+  !insertmacro ${DO} "potx"
+  !insertmacro ${DO} "ppt"
+  !insertmacro ${DO} "odp"
+  !insertmacro ${DO} "pdf"
+  !insertmacro ${DO} "md"
+  !insertmacro ${DO} "markdown"
+  !insertmacro ${DO} "html"
+  !insertmacro ${DO} "htm"
+  !insertmacro ${DO} "epub"
+  !insertmacro ${DO} "txt"
+!macroend
+
 !macro NSIS_HOOK_POSTINSTALL
   ${If} $MumWipe == 1
     ; 2. Yes: a fresh start, no marker needed.
@@ -531,6 +573,11 @@ FunctionEnd
   ${EndIf}
   ; 4. Document icons (Tauri registers the types with the app icon).
   WriteRegStr SHCTX "Software\Classes\MyOmniDocs.Document\DefaultIcon" "" "$INSTDIR\odocx.ico"
+  WriteRegStr SHCTX "Software\Classes\MyOmniDocs.Other" "" "MyOmniDocs"
+  WriteRegStr SHCTX "Software\Classes\MyOmniDocs.Other\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe\shell\open\command" "" '"$INSTDIR\${MAINBINARYNAME}.exe" "%1"'
+  WriteRegStr SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe" "FriendlyAppName" "${PRODUCTNAME}"
+  !insertmacro MumEachType MumOpenWith
   ; Desktop shortcut chosen on the shortcuts page (silent and passive installs: the template makes it).
   ${IfNot} ${Silent}
   ${AndIf} $PassiveMode <> 1
@@ -563,6 +610,9 @@ FunctionEnd
 !macro NSIS_HOOK_POSTUNINSTALL
   ; An update (/UPDATE) keeps the shortcuts, like the template does.
   ${If} $UpdateMode <> 1
+    !insertmacro MumEachType MumNoOpenWith
+    DeleteRegKey SHCTX "Software\Classes\MyOmniDocs.Other"
+    DeleteRegKey SHCTX "Software\Classes\Applications\${MAINBINARYNAME}.exe"
     Delete "$SMPROGRAMS\$MumSmFolder\${PRODUCTNAME} User's Guide.lnk"
     !insertmacro IsShortcutTarget "$SMPROGRAMS\$MumSmFolder\${PRODUCTNAME}.lnk" "$INSTDIR\${MAINBINARYNAME}.exe"
     Pop $0

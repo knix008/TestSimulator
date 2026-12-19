@@ -3,6 +3,7 @@
 //! Ranges count characters as `story` does and follow the text when it changes before them. The
 //! host holds the document while a macro runs; the page takes the changed one back as one step.
 
+mod across;
 mod doc;
 mod find;
 mod look;
@@ -415,9 +416,14 @@ impl WordHost {
         self.ready.insert(StoryId::Main);
         let marks = story::take_marks(&mut self.doc.blocks);
         self.bookmarks.clear();
+        let mut chosen = None;
         for (n, a, b) in marks {
             let s = self.span(&StoryId::Main, a, b);
-            self.bookmarks.push((n, s));
+            if n == story::SELECTION { chosen = Some(s) } else { self.bookmarks.push((n, s)) }
+        }
+        if let Some(s) = chosen {
+            self.selection = s;
+            self.finds[0] = Finder::default();
         }
         let lens: HashMap<StoryId, usize> = self.spans.iter().filter_map(Weak::upgrade).map(|s| s.story.clone()).collect::<HashSet<_>>().into_iter().map(|id| (id.clone(), self.exists(&id).then(|| self.ix(&id).len()).unwrap_or(0))).collect();
         for s in self.spans.iter().filter_map(Weak::upgrade) {
@@ -429,8 +435,17 @@ impl WordHost {
 
     /// The document as the app keeps it: bookmarks back in their places, places kept for typing gone.
     pub fn document(&self) -> Document {
+        self.document_with(&[])
+    }
+    /// The same with the selection as a bookmark, for the page to put the caret there.
+    pub fn document_selected(&self) -> Document {
+        let s = &self.selection;
+        self.document_with(&if s.story == StoryId::Main { vec![(story::SELECTION.to_string(), s.a.get(), s.b.get())] } else { vec![] })
+    }
+    fn document_with(&self, more: &[(String, usize, usize)]) -> Document {
         let mut d = self.doc.clone();
-        let marks: Vec<(String, usize, usize)> = self.bookmarks.iter().map(|(n, s)| (n.clone(), s.a.get(), s.b.get())).collect();
+        let mut marks: Vec<(String, usize, usize)> = self.bookmarks.iter().map(|(n, s)| (n.clone(), s.a.get(), s.b.get())).collect();
+        marks.extend_from_slice(more);
         story::put_marks(&mut d.blocks, &marks);
         fn clean(blocks: &mut [Block]) {
             for b in blocks {
@@ -475,6 +490,11 @@ impl WordHost {
         let b = if b > a && ix.text.get(b - 1).is_some_and(|c| *c == '\r') { b - 1 } else { b };
         let (x, y) = (at(a), at(b));
         json!({ "para": x.0, "at": x.1, "toPara": y.0, "to": y.1 })
+    }
+    /// Something that happened to the document, as the events its macros hear.
+    pub fn user_events(&mut self, e: &Json) -> Vec<Event> {
+        let name = match e["name"].as_str() { Some("open") => "open", Some("new") => "new", Some("beforeclose") => "close", _ => return Vec::new() };
+        vec![Event { source: href(Node::Doc), prefix: "document".into(), name: name.into(), args: Vec::new() }]
     }
     pub fn end_run(&mut self) {
         self.screen = true;

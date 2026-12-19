@@ -6,13 +6,18 @@
 // The table is worked on as a plan: its column widths and row heights (px) and each cell's place and
 // spans; applyPlan writes the plan back to the DOM.
 import { gridOf } from './tables.js';
+import { cellX, setCellX, redrawKinds } from './tablelook.js';
 
 const NEAR = 6;
 const SIDES = { top: 'Top', right: 'Right', bottom: 'Bottom', left: 'Left' };
 
 /** A cell's own border on one side: CSS ("0.5pt solid #000000"), 'hidden' (no line), or '' (the table's). */
-export function setCellBorder(cell, side, css) {
+export function setCellBorder(cell, side, css, kind = '') {
   cell.style[`border${SIDES[side]}`] = css || '';
+  const n = SIDES[side] ? ['top', 'right', 'bottom', 'left'].indexOf(side) : -1;
+  const { kinds } = cellX(cell);
+  if (kinds) setCellX(cell, { kinds: kinds.map((k, i) => (i === n ? kind : k)) }); else if (kind) setCellX(cell, { kinds: ['', '', '', '', ''].map((k, i) => (i === n ? kind : k)) });
+  if (kinds) redrawKinds(cell);
   if (['Top', 'Right', 'Bottom', 'Left'].some((s) => cell.style[`border${s}Style`])) cell.dataset.cellBorders = '1'; else delete cell.dataset.cellBorders;
 }
 

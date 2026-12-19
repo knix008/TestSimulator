@@ -1,13 +1,16 @@
 //! Formula syntax: tokenizer, parser, printer and reference adjustment.
 
 pub mod adjust;
+pub mod legacy;
 mod lexer;
 mod parser;
 mod print;
+pub mod r1c1;
 pub mod structured;
 
 pub use parser::parse;
 pub use print::{print, print_file, print_ref, sheet_prefix as print_sheet_prefix};
+pub use parser::parse_areas;
 pub use structured::{TableArea, TableRef};
 
 use crate::value::ErrKind;
@@ -48,6 +51,10 @@ pub enum BinOp {
     Ge,
     /// `:` between non-literal references (`A1:INDEX(…)`).
     Range,
+    /// `,` between references inside parentheses: several areas as one reference.
+    Union,
+    /// A space between references: the cells they share.
+    Isect,
 }
 
 impl BinOp {
@@ -66,6 +73,8 @@ impl BinOp {
             BinOp::Le => "<=",
             BinOp::Ge => ">=",
             BinOp::Range => ":",
+            BinOp::Union => ",",
+            BinOp::Isect => " ",
         }
     }
 }
@@ -88,6 +97,8 @@ pub enum Expr {
     Neg(Box<Expr>),
     Plus(Box<Expr>),
     Percent(Box<Expr>),
+    /// `@A1:A9`: the one cell of a range in the formula's own row or column (a list gives its first value).
+    At(Box<Expr>),
     Bin(BinOp, Box<Expr>, Box<Expr>),
     Paren(Box<Expr>),
     Array(Vec<Vec<Expr>>),
@@ -97,7 +108,64 @@ pub enum Expr {
     Table(Box<TableRef>),
 }
 
+/// `Sheet1!Rate` as (sheet name, name); None for a name without a sheet.
+pub fn split_name(n: &str) -> Option<(String, &str)> {
+    let (sheet, name) = n.rsplit_once('!')?;
+    let sheet = match sheet.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')) {
+        Some(s) => s.replace("''", "'"),
+        None => sheet.to_string(),
+    };
+    Some((sheet, name))
+}
+
 impl Expr {
+    /// Whether a reference in it moves with the cell it is used in.
+    pub fn has_relative(&self) -> bool {
+        let mut any = false;
+        self.refs(&mut |r, _| {
+            let rel = |c: &CRef| (c.row.is_some() && !c.row_abs) || (c.col.is_some() && !c.col_abs);
+            any |= !r.invalid && (rel(&r.a) || r.b.as_ref().is_some_and(rel));
+        });
+        any
+    }
+
+    /// The expression of a name (written as seen from A1) for the cell (row, col): relative parts move
+    /// with the cell and wrap around the edges of the sheet.
+    pub fn seen_from(&self, row: i64, col: i64) -> Expr {
+        let mut e = self.clone();
+        let one = |c: &mut CRef| {
+            if let Some(r) = c.row.filter(|_| !c.row_abs) {
+                c.row = Some((r as i64 + row).rem_euclid(crate::addr::MAX_ROWS as i64) as u32);
+            }
+            if let Some(k) = c.col.filter(|_| !c.col_abs) {
+                c.col = Some((k as i64 + col).rem_euclid(crate::addr::MAX_COLS as i64) as u32);
+            }
+        };
+        e.refs_mut(&mut |r| {
+            one(&mut r.a);
+            if let Some(b) = &mut r.b {
+                one(b);
+            }
+        });
+        e
+    }
+
+    /// Every reference with `$` on both parts.
+    pub fn absolute(&self) -> Expr {
+        let mut e = self.clone();
+        let one = |c: &mut CRef| {
+            c.row_abs = c.row.is_some();
+            c.col_abs = c.col.is_some();
+        };
+        e.refs_mut(&mut |r| {
+            one(&mut r.a);
+            if let Some(b) = &mut r.b {
+                one(b);
+            }
+        });
+        e
+    }
+
     /// Every reference (mutable), for adjustment.
     pub fn refs_mut(&mut self, f: &mut dyn FnMut(&mut RefExpr)) {
         match self {
@@ -112,7 +180,7 @@ impl Expr {
                 callee.refs_mut(f);
                 args.iter_mut().for_each(|a| a.refs_mut(f));
             }
-            Expr::Neg(e) | Expr::Plus(e) | Expr::Percent(e) | Expr::Paren(e) => e.refs_mut(f),
+            Expr::Neg(e) | Expr::Plus(e) | Expr::Percent(e) | Expr::At(e) | Expr::Paren(e) => e.refs_mut(f),
             Expr::Bin(_, a, b) => {
                 a.refs_mut(f);
                 b.refs_mut(f);
@@ -136,7 +204,7 @@ impl Expr {
                 callee.refs(f);
                 args.iter().for_each(|a| a.refs(f));
             }
-            Expr::Neg(e) | Expr::Plus(e) | Expr::Percent(e) | Expr::Paren(e) => e.refs(f),
+            Expr::Neg(e) | Expr::Plus(e) | Expr::Percent(e) | Expr::At(e) | Expr::Paren(e) => e.refs(f),
             Expr::Bin(_, a, b) => {
                 a.refs(f);
                 b.refs(f);
@@ -155,7 +223,7 @@ impl Expr {
                 callee.walk(f);
                 args.iter().for_each(|a| a.walk(f));
             }
-            Expr::Neg(e) | Expr::Plus(e) | Expr::Percent(e) | Expr::Paren(e) => e.walk(f),
+            Expr::Neg(e) | Expr::Plus(e) | Expr::Percent(e) | Expr::At(e) | Expr::Paren(e) => e.walk(f),
             Expr::Bin(_, a, b) => {
                 a.walk(f);
                 b.walk(f);
@@ -173,7 +241,7 @@ impl Expr {
                 callee.walk_mut(f);
                 args.iter_mut().for_each(|a| a.walk_mut(f));
             }
-            Expr::Neg(e) | Expr::Plus(e) | Expr::Percent(e) | Expr::Paren(e) => e.walk_mut(f),
+            Expr::Neg(e) | Expr::Plus(e) | Expr::Percent(e) | Expr::At(e) | Expr::Paren(e) => e.walk_mut(f),
             Expr::Bin(_, a, b) => {
                 a.walk_mut(f);
                 b.walk_mut(f);
@@ -222,6 +290,15 @@ mod tests {
         assert_eq!(round("sum( a1 , 2 )"), "SUM(A1,2)");
         assert_eq!(round("_xlfn.XLOOKUP(1,A:A,B:B)"), "XLOOKUP(1,A:A,B:B)");
         assert_eq!(round("Sheet1!A1:Sheet1!B2"), "Sheet1!A1:B2");
+        for f in ["SUM((A1:A2,B1))", "SUM(A1:B2 B1:B3)", "Sheet1:Sheet3!A1", "'My 1:My 3'!A1:B2", "[Book.xlsx]Sheet1!A1", "'C:\\a\\[My book.xlsx]S 1'!$A$1", "@A1:A3*2", "@Total", "Sheet1!Total", "'My sheet'!Total+1", "(A1:C1 B1:B3,D4)"] {
+            assert_eq!(round(f), f, "{f}");
+        }
+        assert_eq!(round("_xlfn.SINGLE(A1:A3)"), "@A1:A3");
+        assert_eq!(round("_xlfn.ANCHORARRAY(A1)"), "A1#");
+        assert_eq!(round("@A1"), "A1");
+        assert_eq!(round("SUM( A1 , B1 )  + 1"), "SUM(A1,B1)+1");
+        assert_eq!(round("SUM(A1~B1)"), "SUM((A1,B1))");
+        assert!(parse("A1 3").is_err());
         assert!(parse("SUM(").is_err());
         assert!(parse("1+").is_err());
     }

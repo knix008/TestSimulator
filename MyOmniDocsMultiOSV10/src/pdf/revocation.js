@@ -68,7 +68,26 @@ export async function keepValidation(core, id, { trusted = [], network = true } 
 // ───────────────────────── what the panel shows
 
 const reason = (detail) => t(`pdf.rev.net.${detail}`, null, detail);
-const day = (seconds) => (seconds ? new Date(seconds * 1000).toLocaleString() : '');
+
+/** An ISO time in the clock of this computer; a time without a zone is shown as it was written. */
+export function localTime(iso) {
+  const text = String(iso ?? '');
+  const d = new Date(text);
+  if (!/(Z|[+-]\d\d:?\d\d)$/.test(text) || Number.isNaN(d.getTime())) return text.replace('T', ' ').slice(0, 19);
+  const two = (n) => String(n).padStart(2, '0');
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())} ${two(d.getHours())}:${two(d.getMinutes())}:${two(d.getSeconds())}`;
+}
+
+/** Why a certificate path was not accepted, in the language of the screen. */
+const TRUST = {
+  'a certificate cannot be read': 'unreadable',
+  'self-signed certificate that is not trusted': 'selfSigned',
+  'the root certificate is not trusted': 'root',
+  "the issuer's certificate is missing": 'missing',
+  'a certificate was not valid at the time of signing': 'time',
+  'a certificate has been revoked': 'revoked',
+};
+export const trustText = (problem) => (TRUST[problem] ? t(`pdf.sig.why.${TRUST[problem]}`) : problem);
 
 export function problemText(p) {
   const text = t(`pdf.rev.why.${p.code}`, null, p.code);
@@ -90,10 +109,10 @@ export function revocationSummary(rev, busy) {
 export function revocationDetails(rev) {
   return (rev?.certs ?? []).map((c) => {
     const facts = [
-      c.revokedAt ? t('pdf.rev.revokedAt', { time: day(c.revokedAt) }) : '',
+      c.revokedAt ? t('pdf.rev.revokedAt', { time: localTime(c.revokedAt) }) : '',
       c.reason !== undefined && c.reason !== null ? t(`pdf.rev.reason.${c.reason}`, null, '') : '',
       c.kind ? t('pdf.rev.source', { kind: t(`pdf.rev.kind.${c.kind}`), origin: t(`pdf.rev.origin.${c.origin}`) }) : '',
-      c.thisUpdate ? t('pdf.rev.asOf', { time: day(c.thisUpdate) }) : '',
+      c.thisUpdate ? t('pdf.rev.asOf', { time: localTime(c.thisUpdate) }) : '',
     ].filter(Boolean);
     const whys = [...new Set((c.status === 'good' ? [] : c.problems ?? []).map(problemText))];
     return `<li class="${c.status}"><b>${escapeHtml(t(`pdf.rev.role.${c.role}`))}: ${escapeHtml(nameOf(c.subject))}</b><span>${escapeHtml([t(`pdf.rev.cert.${c.status}`), ...facts].join(' · '))}</span>${whys.map((w) => `<span class="why">${escapeHtml(w)}</span>`).join('')}</li>`;

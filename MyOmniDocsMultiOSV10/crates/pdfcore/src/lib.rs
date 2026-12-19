@@ -1,5 +1,7 @@
 //! MyOmniDocs PDF core. See API.md.
+mod access;
 mod annot;
+mod attach;
 pub mod api;
 mod compare;
 mod compose;
@@ -8,24 +10,43 @@ mod crypto;
 mod cstream;
 mod edit;
 mod encrypt;
+mod filters;
 pub mod fonts;
+mod detect;
+mod exchange;
+mod formjs;
+mod formprops;
 mod forms;
 mod geom;
 pub mod host;
 mod images;
+mod layers;
+mod layout;
 mod load;
+mod marks;
 mod meta;
+mod more;
 mod obj;
 mod ocr;
 mod ocr_layer;
 mod optimize;
+mod outline;
+mod pagetools;
 mod pdfa;
+mod pixels;
+mod pubsec;
+mod raw;
+mod redact;
 mod revoke;
+mod sanitize;
 mod sfnt;
 mod sign;
+mod substitute;
 #[cfg(not(target_arch = "wasm32"))]
 mod sysfonts;
 mod text;
+mod textbox;
+mod xml;
 
 pub use api::call;
 
@@ -87,7 +108,8 @@ mod unit {
         assert_eq!(parse_color("nonsense"), None);
         assert_eq!(winansi("a€한"), vec![b'a', 0x80, b'?']);
         assert_eq!(fmt_num(1.0), "1");
-        assert_eq!(fmt_num(-0.00001), "0");
+        assert_eq!(fmt_num(-1e-16), "0");
+        assert_eq!(fmt_num(0.119869), "0.119869");
         assert_eq!(fmt_num(2.50), "2.5");
     }
 }

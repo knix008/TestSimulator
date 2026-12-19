@@ -1,5 +1,8 @@
 //! Rich Text Format for WordPad, TextEdit and every word processor.
 
+#[path = "rtf_object.rs"]
+mod object;
+
 use super::{field_text, ListCounter};
 use crate::model::*;
 use crate::util;
@@ -11,6 +14,7 @@ struct Tables {
     lists: Vec<(bool, String)>,
     /// Revision authors (\revtbl); the first entry is RTF's "Unknown".
     authors: Vec<String>,
+    objects: object::Objects,
 }
 
 impl Tables {
@@ -50,10 +54,10 @@ impl Tables {
 
 pub fn write(doc: &Document) -> String {
     let base_font = if doc.look.font.is_empty() { "Malgun Gothic".to_string() } else { doc.look.font.clone() };
-    let mut tables = Tables { fonts: vec![base_font, "Consolas".into()], colors: Vec::new(), lists: Vec::new(), authors: vec!["Unknown".into()] };
+    let mut tables = Tables { fonts: vec![base_font, "Consolas".into()], colors: Vec::new(), lists: Vec::new(), authors: vec!["Unknown".into()], objects: Default::default() };
     let mut body = String::new();
     let size = if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 };
-    blocks(doc, &mut tables, &mut body, &doc.blocks, false, size);
+    blocks(doc, &mut tables, &mut body, &doc.blocks, size);
     let mut header = String::new();
     let first = doc.blocks.iter().find_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).unwrap_or(&doc.page);
     section(doc, &mut tables, &mut header, first, true, size);
@@ -103,7 +107,7 @@ pub fn write(doc: &Document) -> String {
         (size * 2.0).round()
     ));
     out.push_str(&header);
-    out.push_str(&body);
+    out.push_str(&crate::commentx::rtf_ranges(doc, body, encode));
     out.push('}');
     out
 }
@@ -168,17 +172,17 @@ fn style_look(style: &str) -> &'static str {
     }
 }
 
-fn blocks(doc: &Document, tables: &mut Tables, out: &mut String, list: &[Block], in_table: bool, size: f32) {
+fn blocks(doc: &Document, tables: &mut Tables, out: &mut String, list: &[Block], size: f32) {
     let mut counter = ListCounter::default();
     for block in list {
         match block {
             Block::Paragraph(p) => {
                 let number = counter.next(p.list.as_ref());
-                paragraph(doc, tables, out, p, number, in_table, size);
+                paragraph(doc, tables, out, p, number, 0, size);
             }
             Block::Table(t) => {
                 counter.next(None);
-                table(doc, tables, out, t, size);
+                table(doc, tables, out, t, 1, size);
             }
             Block::PageBreak => {
                 counter.next(None);
@@ -240,13 +244,16 @@ fn section(doc: &Document, tables: &mut Tables, out: &mut String, page: &PageSet
             other => other,
         };
         out.push_str(&format!("{{\\{word} "));
-        blocks(doc, tables, out, list, false, size);
+        blocks(doc, tables, out, list, size);
         out.push('}');
     }
 }
 
-fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragraph, number: u32, in_table: bool, size: f32) {
-    out.push_str(&format!("\\pard\\plain\\s{}{}", style_number(&p.style), if in_table { "\\intbl" } else { "" }));
+fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragraph, number: u32, deep: usize, size: f32) {
+    out.push_str(&format!("\\pard\\plain\\s{}{}", style_number(&p.style), if deep > 0 { "\\intbl" } else { "" }));
+    if deep > 1 {
+        out.push_str(&format!("\\itap{deep}"));
+    }
     out.push_str(style_look(&p.style));
     if !style_look(&p.style).contains("\\fs") {
         out.push_str(&format!("\\fs{}", (size * 2.0).round()));
@@ -293,6 +300,9 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
         out.push_str("\\pagebb");
     }
     out.push_str(&crate::rtfx::paragraph(p, &mut |c| tables.color(c)));
+    if p.x.mark_size > 0.0 {
+        out.push_str(&format!("\\fs{}", (p.x.mark_size * 2.0).round()));
+    }
     out.push(' ');
     if let Some(list) = &p.list {
         let marker = util::list_marker(&list.format, list.ordered, number);
@@ -304,66 +314,44 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
         }
     }
     // The comment whose range is open: (id in the RTF, comment).
-    let mut open: Option<(usize, &Comment)> = None;
-    let close = |out: &mut String, open: &mut Option<(usize, &Comment)>| {
-        if let Some((n, c)) = open.take() {
-            let initials: String = c.author.split_whitespace().filter_map(|w| w.chars().next()).collect();
-            out.push_str(&format!(
-                "{{\\*\\atrfend {n}}}{{\\*\\atnid {}}}{{\\*\\atnauthor {}}}\\chatn{{\\*\\annotation{{\\*\\atnref {n}}}\\pard\\plain {}}}",
-                encode(&initials),
-                encode(&c.author),
-                encode(&c.text)
-            ));
+    let mut open: Option<usize> = None;
+    let close = |out: &mut String, open: &mut Option<usize>| {
+        if let Some(n) = open.take() {
+            // (The comment itself and its answers are put there by commentx.rs.)
+            out.push_str(&crate::commentx::rtf_end(n));
         }
     };
-    for inline in &p.inlines {
+    let joined = super::hwp_object::joined(&p.inlines);
+    for inline in joined.as_ref().unwrap_or(&p.inlines) {
         let comment = match inline {
             Inline::Text(run) if !run.marks.comment.is_empty() => doc.comments.iter().position(|c| c.id == run.marks.comment),
             _ => None,
         };
-        if open.map(|(n, _)| n) != comment {
+        if open != comment {
             close(out, &mut open);
             if let Some(n) = comment {
-                out.push_str(&format!("{{\\*\\atrfstart {n}}}"));
-                open = Some((n, &doc.comments[n]));
+                out.push_str(&crate::commentx::rtf_start(n));
+                open = Some(n);
             }
         }
         match inline {
             Inline::Text(run) => {
                 let text = run_rtf(tables, run);
-                let text = if let Some(change) = &run.marks.del {
-                    format!("{{\\deleted\\revauthdel{} {text}}}", tables.author(&change.author))
-                } else if let Some(change) = &run.marks.ins {
-                    format!("{{\\revised\\revauth{} {text}}}", tables.author(&change.author))
-                } else {
-                    text
-                };
+                let mut changed = String::new();
+                if let Some(change) = &run.marks.ins {
+                    changed = format!("\\revised\\revauth{}\\revdttm{}", tables.author(&change.author), super::doc::dttm(&change.date) as i32);
+                }
+                if let Some(change) = &run.marks.del {
+                    changed += &format!("\\deleted\\revauthdel{}\\revdttmdel{}", tables.author(&change.author), super::doc::dttm(&change.date) as i32);
+                }
+                let text = if changed.is_empty() { text } else { format!("{{{changed} {text}}}") };
                 if run.marks.link.is_empty() {
                     out.push_str(&text);
                 } else {
                     out.push_str(&format!("{{\\field{{\\*\\fldinst HYPERLINK \"{}\"}}{{\\fldrslt {text}}}}}", encode(&run.marks.link)));
                 }
             }
-            Inline::Image(image) => {
-                if let Some((mime, bytes)) = util::parse_data_url(&image.src) {
-                    let kind = match mime.as_str() {
-                        "image/png" => "\\pngblip",
-                        "image/jpeg" => "\\jpegblip",
-                        _ => continue,
-                    };
-                    let (pw, ph) = util::image_size(&bytes).unwrap_or((100, 100));
-                    let w = if image.width > 0.0 { image.width } else { pw as f32 * 0.75 };
-                    let h = if image.height > 0.0 { image.height } else { ph as f32 * 0.75 };
-                    out.push_str(&format!("{{\\pict{kind}\\picw{pw}\\pich{ph}\\picwgoal{}\\pichgoal{}\n", util::pt_to_twips(w), util::pt_to_twips(h)));
-                    for chunk in bytes.chunks(64) {
-                        for b in chunk {
-                            out.push_str(&format!("{b:02x}"));
-                        }
-                        out.push('\n');
-                    }
-                    out.push('}');
-                }
-            }
+            Inline::Image(_) | Inline::Shape(_) | Inline::Equation { .. } => object::object(doc, tables, out, inline, size),
             Inline::Break => out.push_str("\\line "),
             Inline::Tab => out.push_str("\\tab "),
             Inline::Note { id, endnote } => {
@@ -372,22 +360,22 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
                     // As Word writes it: the note inside the reference's group; \\ftnalt makes it an endnote.
                     out.push_str(&format!("{{\\super\\chftn{{\\footnote{}\\pard\\plain{{\\super\\chftn}} ", if *endnote { "\\ftnalt" } else { "" }));
                     let mut inner = String::new();
-                    for block in &note.blocks {
-                        if let Block::Paragraph(np) = block {
-                            for i in &np.inlines {
-                                if let Inline::Text(r) = i {
-                                    inner.push_str(&run_rtf(tables, r));
-                                }
-                            }
-                        }
-                    }
-                    out.push_str(&inner);
+                    blocks(doc, tables, &mut inner, &note.blocks, size);
+                    // (The last paragraph ends with the note.)
+                    out.push_str(inner.strip_suffix("\\par\n").unwrap_or(&inner));
                     out.push_str("}}");
                 }
             }
             Inline::Field { field } if crate::marks::is_mark(field) => {
                 let (word, name) = if let Some(n) = crate::marks::begins(field) { ("bkmkstart", n) } else { ("bkmkend", &field[4..]) };
                 out.push_str(&format!("{{\\*\\{word} {}}}", encode(name)));
+            }
+            // A table formula, with the number format it shows its result in.
+            Inline::Field { field } if field.starts_with("calc:") => {
+                if let Some((shown, format, formula)) = super::calc_parts(field) {
+                    let switch = if format.is_empty() { String::new() } else { format!(r##" \# "{}""##, format.replace('"', "'")) };
+                    out.push_str(&format!("{{\\field{{\\*\\fldinst {}}}{{\\fldrslt {}}}}}", encode(&format!("{formula}{switch}")), encode(shown)));
+                }
             }
             Inline::Field { field } => {
                 let instr = match field.as_str() {
@@ -401,12 +389,10 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
                 };
                 out.push_str(&format!("{{\\field{{\\*\\fldinst {instr}}}{{\\fldrslt {}}}}}", encode(&field_text(doc, field))));
             }
-            Inline::Equation { tex, .. } => out.push_str(&encode(tex)),
-            Inline::Shape(shape) => out.push_str(&encode(&shape.text)),
         }
     }
     close(out, &mut open);
-    if !in_table {
+    if deep == 0 {
         out.push_str("\\par\n");
     }
 }
@@ -528,15 +514,44 @@ fn run_rtf(tables: &mut Tables, run: &TextRun) -> String {
     }
 }
 
-fn table(doc: &Document, tables: &mut Tables, out: &mut String, t: &Table, size: f32) {
+/// A table; `deep`: 1 in the text, 2 in a cell of one, and so on.
+fn table(doc: &Document, tables: &mut Tables, out: &mut String, t: &Table, deep: usize, size: f32) {
     let columns = t.rows.iter().map(|r| r.cells.iter().map(|c| c.colspan.max(1) as usize).sum::<usize>()).max().unwrap_or(1).max(1);
     let text_width = util::mm_to_pt(doc.page.width - doc.page.margin_left - doc.page.margin_right);
     let widths: Vec<f32> = (0..columns).map(|c| t.widths.get(c).copied().filter(|w| *w > 0.0).unwrap_or(text_width / columns as f32)).collect();
-    let border = if t.borders == "none" { "" } else { "\\clbrdrt\\brdrs\\brdrw10\\clbrdrl\\brdrs\\brdrw10\\clbrdrb\\brdrs\\brdrw10\\clbrdrr\\brdrs\\brdrw10" };
     let mut covered: Vec<u32> = vec![0; columns];
-    for row in &t.rows {
+    // What stands over each column from the rows above: the cell, its row and column, how many it covers.
+    let mut above: Vec<Option<(&Cell, [usize; 4])>> = vec![None; columns];
+    let rows = t.rows.len();
+    let lines = |tables: &mut Tables, cell: &Cell, at: [usize; 4], left: bool, right: bool| -> String {
+        let mut out = String::new();
+        for (side, name) in [(0, 't'), (3, 'l'), (2, 'b'), (1, 'r')] {
+            // (Between the parts of one merged cell there is no line.)
+            if (side == 3 && !left) || (side == 1 && !right) {
+                continue;
+            }
+            let css = crate::cellborders::drawn(t, cell, side, at, rows, columns);
+            out.push_str(&format!("\\clbrdr{name}{}", crate::rtfx::line(&css, 0.0, &mut |c| tables.color(c))));
+        }
+        out
+    };
+    for (r, row) in t.rows.iter().enumerate() {
         // Cell definitions: one per grid column (merged ones marked).
         let mut defs = String::from("\\trowd\\trgaph108");
+        match t.align.as_str() {
+            "center" => defs.push_str("\\trqc"),
+            "right" => defs.push_str("\\trqr"),
+            _ => {}
+        }
+        if row.height > 0.0 {
+            defs.push_str(&format!("\\trrh{}", util::pt_to_twips(row.height)));
+        }
+        if r < t.header_rows as usize {
+            defs.push_str("\\trhdr");
+        }
+        if t.x.keep_rows || t.x.whole {
+            defs.push_str("\\trkeep");
+        }
         let mut contents: Vec<Option<&Cell>> = Vec::new();
         let mut cells = row.cells.iter();
         let mut column = 0;
@@ -545,7 +560,8 @@ fn table(doc: &Document, tables: &mut Tables, out: &mut String, t: &Table, size:
             if covered[column] > 0 {
                 covered[column] -= 1;
                 right += widths[column];
-                defs.push_str(&format!("\\clvmrg{border}\\cellx{}", util::pt_to_twips(right)));
+                let side = above[column].map(|(c, at)| lines(tables, c, at, at[1] == column, at[1] + at[3] == column + 1)).unwrap_or_default();
+                defs.push_str(&format!("\\clvmrg{side}\\cellx{}", util::pt_to_twips(right)));
                 contents.push(None);
                 column += 1;
                 continue;
@@ -563,38 +579,87 @@ fn table(doc: &Document, tables: &mut Tables, out: &mut String, t: &Table, size:
                         def.push_str("\\clvmgf");
                         covered[column + k] = cell.rowspan - 1;
                     }
+                    let at = [r, column, cell.rowspan.max(1) as usize, span];
+                    above[column + k] = Some((cell, at));
+                    def.push_str(match cell.valign.as_str() {
+                        "middle" => "\\clvertalc",
+                        "bottom" => "\\clvertalb",
+                        _ => "",
+                    });
+                    def.push_str(&lines(tables, cell, at, k == 0, k + 1 == span));
+                    let m = if cell.x.margins.len() == 4 { &cell.x.margins } else { &t.x.margins };
+                    if m.len() == 4 {
+                        // (The words for the left and the top stand for each other: so the programs that read them have it.)
+                        for (name, side) in [('t', 3), ('l', 0), ('b', 2), ('r', 1)] {
+                            def.push_str(&format!("\\clpad{name}{}\\clpadf{name}3", util::pt_to_twips(m[side])));
+                        }
+                    }
+                    def.push_str(match cell.x.direction.as_str() {
+                        "down" => "\\cltxtbrl",
+                        "up" => "\\cltxbtlr",
+                        "vertical" => "\\cltxtbrlv",
+                        _ => "",
+                    });
+                    if cell.x.no_wrap || cell.x.squeeze {
+                        def.push_str("\\clNoWrap");
+                    }
+                    let pattern = crate::tablefx::shade_word(&cell.x.pattern);
+                    if !pattern.is_empty() {
+                        def.push_str(&format!("{pattern}\\clcfpat{}", tables.color(if cell.x.pattern_color.is_empty() { "#808080" } else { &cell.x.pattern_color })));
+                    }
                     if !cell.shading.is_empty() {
                         def.push_str(&format!("\\clcbpat{}", tables.color(&cell.shading)));
                     }
                 }
-                defs.push_str(&format!("{def}{border}\\cellx{}", util::pt_to_twips(right)));
+                defs.push_str(&format!("{def}\\cellx{}", util::pt_to_twips(right)));
                 contents.push(if k == 0 { cell } else { None });
             }
             column += span;
         }
-        out.push_str(&defs);
-        out.push('\n');
+        // (An inner table's rows say what they are after their cells.)
+        if deep == 1 {
+            out.push_str(&defs);
+            out.push('\n');
+        }
+        let place = if deep == 1 { "\\pard\\intbl ".to_string() } else { format!("\\pard\\intbl\\itap{deep} ") };
         for content in contents {
             if let Some(cell) = content {
-                let mut first = true;
+                // Whether a paragraph is open: the cell's last one ends with the cell.
+                let mut open = false;
                 for block in &cell.blocks {
-                    if let Block::Paragraph(p) = block {
-                        if !first {
-                            out.push_str("\\par ");
+                    match block {
+                        Block::Paragraph(p) => {
+                            if open {
+                                out.push_str("\\par ");
+                            }
+                            open = true;
+                            paragraph(doc, tables, out, p, 0, deep, size);
                         }
-                        first = false;
-                        paragraph(doc, tables, out, p, 0, true, size);
+                        Block::Table(inner) => {
+                            if open {
+                                out.push_str("\\par\n");
+                            }
+                            open = false;
+                            table(doc, tables, out, inner, deep + 1, size);
+                        }
+                        _ => {}
                     }
                 }
-                if first {
-                    out.push_str("\\pard\\intbl ");
+                if !open {
+                    out.push_str(&place);
                 }
             } else {
-                out.push_str("\\pard\\intbl ");
+                out.push_str(&place);
             }
-            out.push_str("\\cell\n");
+            out.push_str(if deep == 1 { "\\cell\n" } else { "\\nestcell{\\nonesttables\\par}\n" });
         }
-        out.push_str("\\row\n");
+        if deep == 1 {
+            out.push_str("\\row\n");
+        } else {
+            out.push_str(&format!("{{\\*\\nesttableprops{defs}\\nestrow}}{{\\nonesttables\\par}}\n"));
+        }
     }
-    out.push_str("\\pard\n");
+    if deep == 1 {
+        out.push_str("\\pard\n");
+    }
 }

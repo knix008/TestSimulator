@@ -16,8 +16,12 @@ import { renderDrawing } from './ui/wordwindows.js';
 import { renderWordArt, renderTextEffects } from './ui/wordartwindow.js';
 import { renderHanja, renderThesaurus, renderGallery, renderEnclose } from './ui/pluswindows.js';
 import { renderTableStyles } from './ui/tablewindows.js';
+import { renderPictureStyles } from './ui/picturewindows.js';
+import { renderProofSigns } from './ui/reviewwindows.js';
 import { renderMacroEditor } from './extras/macroeditor.js';
+import { renderInput, renderMessage } from './extras/vbaboxes.js';
 import { renderCloudBrowser } from './extras/cloud.js';
+import { renderCustomize } from './suite/customize.js';
 import { setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { loadSettings, normalizeSettings } from './domain/settings.js';
@@ -97,9 +101,14 @@ async function main() {
     gallery: () => renderGallery(p),
     enclose: () => renderEnclose(p),
     tablestyles: () => renderTableStyles(p),
+    picturestyles: () => renderPictureStyles(p),
+    proofsigns: () => renderProofSigns(p),
     // The extras: the macro editor (stays open) and the cloud drive's file browser.
     macroEditor: () => renderMacroEditor(p),
+    vbaMessage: () => renderMessage(p),
+    vbaInput: () => renderInput(p),
     cloud: () => renderCloudBrowser(p),
+    customize: () => renderCustomize(p),
     // Stays open: Insert sends the TeX to the main window; the main window sends the next one to edit.
     equation: () => renderEquation(p, {
       insert: (tex, editing) => callMain('insertEquationTex', tex, editing),

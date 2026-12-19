@@ -245,7 +245,8 @@ function mountJob(html, o) {
   style.dataset.printJob = '';
   style.textContent = `#print-job { display: none; }
 @media print { html, body { background: #fff !important; margin: 0 !important; padding: 0 !important; overflow: visible !important; height: auto !important; } body > *:not(#print-job) { display: none !important; } #print-job { display: block !important; } }
-${printStyle(o)}`;
+${printStyle(o)}
+${(css.match(/@page [\w-]+ \{[^{}]*\}/g) ?? []).join('\n')}`;
   document.head.appendChild(style);
   return () => { host.remove(); style.remove(); };
 }

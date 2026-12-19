@@ -1,26 +1,35 @@
 // The PDF viewer and editor: pages drawn by the core (pdfcore renders them to PNG), a text layer for
 // selecting and copying, an annotation layer (highlights, notes, ink, shapes, stamps) and page tools.
-// Undo keeps the document's bytes before each change and opens them again.
+// Undo: the core keeps the document's state before each change (pdf.snapshot) and goes back to it.
 // Form fields are HTML controls over the page (the page picture is drawn without them); form design,
 // links, pictures, text editing and the placing of signatures are tools that draw a box on the page.
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
+import { annotSvg, SIZABLE } from './annotsvg.js';
 
-const UNDO_LIMIT = 40;
+export { annotSvg };
+/** Pages this far from the view keep their picture; farther ones give it back. */
+const KEEP_PAGES = 12;
+/** The most pixels a page picture may have (a page zoomed far in is drawn a little softer). */
+const MAX_PIXELS = 24e6;
 const PT = 96 / 72; // CSS px per point at 100 %
 let uid = 0;
 const newId = () => `a${Date.now().toString(36)}${(uid += 1).toString(36)}`;
 
-export const ANNOT_TOOLS = ['select', 'hand', 'highlight', 'underline', 'strikeout', 'squiggly', 'note', 'freeText', 'ink', 'square', 'circle', 'line', 'arrow', 'stamp', 'redact', 'eraser'];
+export const ANNOT_TOOLS = ['select', 'hand', 'highlight', 'underline', 'strikeout', 'squiggly', 'note', 'freeText', 'ink', 'square', 'circle', 'line', 'arrow', 'stamp', 'redact', 'eraser', 'callout', 'caret', 'replaceText', 'polygon', 'polyLine', 'cloud', 'attachNote', 'measure', 'measureArea', 'redactText'];
+/** Tools that work on selected text. */
+export const TEXT_TOOLS = ['highlight', 'underline', 'strikeout', 'squiggly', 'caret', 'replaceText', 'redactText'];
+/** Tools that set corner after corner (a double click or Enter ends the shape). */
+const PATH_TOOLS = { polygon: 'polygon', polyLine: 'polyLine', cloud: 'polygon', measureArea: 'polygon' };
 /** Form design tools → the field type they add. */
-export const FIELD_TOOLS = { textField: 'text', checkBox: 'checkbox', radioButton: 'radio', dropDown: 'combo', listBox: 'list', signatureField: 'signature' };
+export const FIELD_TOOLS = { textField: 'text', checkBox: 'checkbox', radioButton: 'radio', dropDown: 'combo', listBox: 'list', pushButton: 'push', signatureField: 'signature' };
 /** Editing tools: change the page's text, pick a picture, draw a link. */
-export const EDIT_TOOLS = ['editText', 'editImage', 'link'];
+export const EDIT_TOOLS = ['editText', 'addText', 'editImage', 'link', 'fieldDesign', 'cropBox', 'copyArea'];
 /** Tools that draw a box: fields, links, a picture or signature being placed ("place"), a digital signature ("sign"). */
-const BOX_TOOLS = new Set([...Object.keys(FIELD_TOOLS), 'link', 'place', 'sign']);
+const BOX_TOOLS = new Set([...Object.keys(FIELD_TOOLS), 'link', 'place', 'sign', 'addText', 'cropBox', 'copyArea']);
 /** A box clicked instead of drawn gets this size (points). */
-const CLICK_SIZE = { textField: [160, 22], checkBox: [14, 14], radioButton: [14, 14], dropDown: [140, 22], listBox: [140, 60], signatureField: [180, 50], sign: [200, 60] };
+const CLICK_SIZE = { textField: [160, 22], checkBox: [14, 14], radioButton: [14, 14], dropDown: [140, 22], listBox: [140, 60], pushButton: [90, 24], addText: [240, 20], signatureField: [180, 50], sign: [200, 60] };
 /** Field ops that leave the page picture as it is (fields are drawn over it). */
-const FIELD_OPS = new Set(['setFields', 'resetFields', 'updateField', 'addField', 'removeField']);
+const FIELD_OPS = new Set(['setFields', 'resetFields', 'updateField', 'addField', 'removeField', 'moveField', 'copyField', 'tabOrder', 'importData']);
 
 /** Random bytes as base64 (entropy the core mixes into keys, salts and IVs). */
 export function randomB64(n = 32) {
@@ -50,7 +59,7 @@ export function foreignText(value) {
   return [...new Set(out.replace(/\s+/gu, ''))].join('');
 }
 
-export const TOOL_COLORS = { highlight: '#ffeb3b', underline: '#1e88e5', strikeout: '#e53935', squiggly: '#43a047', note: '#ffc107', freeText: '#d32f2f', ink: '#1e88e5', square: '#e53935', circle: '#e53935', line: '#e53935', arrow: '#e53935', stamp: '#2e7d32', redact: '#000000' };
+export const TOOL_COLORS = { highlight: '#ffeb3b', underline: '#1e88e5', strikeout: '#e53935', squiggly: '#43a047', note: '#ffc107', freeText: '#d32f2f', ink: '#1e88e5', square: '#e53935', circle: '#e53935', line: '#e53935', arrow: '#e53935', stamp: '#2e7d32', redact: '#000000', callout: '#d32f2f', caret: '#1e88e5', replaceText: '#e53935', polygon: '#e53935', polyLine: '#e53935', cloud: '#e53935', attachNote: '#1e88e5', measure: '#1565c0', measureArea: '#1565c0' };
 
 export class PdfEditor {
   constructor(host, ctx, doc) {
@@ -68,6 +77,13 @@ export class PdfEditor {
     this.rendered = new Map(); // page → zoom it was drawn at
     this.undoStack = [];
     this.redoStack = [];
+    this.undoLimit = 40; // what the core keeps for a file of this size (pdf.snapshot says)
+    this.queue = Promise.resolve(); // edits run one after another
+    this.columns = 1; // pages beside each other: 1 | 2
+    this.continuous = true; // false: only the current page (or pair) shows
+    this.cover = false; // the first page alone, then pairs
+    this.paper = ''; // '' | 'dark' | 'sepia'
+    this.annotsLoaded = -1; // the edit count the notes of every page were read at
     this.dirty = false;
     this.selectedAnnot = null;
     this.found = [];
@@ -85,12 +101,12 @@ export class PdfEditor {
     this.compact = false; // save with object streams (smaller)
     this.el = document.createElement('div');
     this.el.className = 'pdf-editor office-editor';
-    this.el.innerHTML = '<div class="pdf-scroll" tabindex="0"><div class="pdf-pages"></div></div>';
+    this.el.innerHTML = '<div class="pdf-scroll" tabindex="0"><div class="pdf-view-pages"></div></div>';
     host.append(this.el);
     this.scroll = this.el.querySelector('.pdf-scroll');
-    this.pagesEl = this.el.querySelector('.pdf-pages');
+    this.pagesEl = this.el.querySelector('.pdf-view-pages');
     this.observer = new IntersectionObserver((entries) => this.onVisible(entries), { root: this.scroll, rootMargin: '600px 0px' });
-    this.resizeObserver = new ResizeObserver(() => { if (this.fit) requestAnimationFrame(() => this.applyFit()); });
+    this.resizeObserver = new ResizeObserver(() => requestAnimationFrame(() => this.layout()));
     this.resizeObserver.observe(this.scroll);
     this.wire();
     this.build();
@@ -114,8 +130,36 @@ export class PdfEditor {
     this.pagesEl.innerHTML = this.doc.pages.map((p, i) => `<div class="pdf-page" data-page="${i}"><img class="pdf-img" alt="" draggable="false"/><div class="pdf-text"></div><svg class="pdf-annots"></svg><div class="pdf-form"></div><span class="pdf-page-num">${i + 1}</span></div>`).join('');
     this.applyFit(false);
     this.sizePages();
+    this.showMode();
     for (const node of this.pagesEl.children) this.observer.observe(node);
+    this.drawNear();
   }
+
+  /** The label of a page ("iv", "A-3") when the file has labels, else its number. */
+  labelOf(i) { return this.doc.labels?.[i] || String(i + 1); }
+
+  /** Pages shown together with page `i` (one, or two side by side). */
+  spread(i = this.page) {
+    if (this.columns === 1) return [i];
+    const first = this.cover ? (i === 0 ? -1 : i - ((i + 1) % 2)) : i - (i % 2);
+    return [first, first + 1].filter((p) => p >= 0 && p < this.pageCount);
+  }
+
+  setMode({ columns = this.columns, continuous = this.continuous, cover = this.cover } = {}) {
+    Object.assign(this, { columns, continuous, cover });
+    this.showMode();
+    if (this.fit) { this.zoom = 0; this.applyFit(); } else this.relayout();
+  }
+
+  showMode() {
+    const on = this.continuous ? null : new Set(this.spread());
+    this.pagesEl.classList.toggle('two', this.columns === 2);
+    this.pagesEl.classList.toggle('cover', this.columns === 2 && this.cover);
+    this.pagesEl.classList.toggle('rtl', this.doc.opening?.rightToLeft === true);
+    [...this.pagesEl.children].forEach((node, i) => { node.hidden = Boolean(on) && !on.has(i); });
+  }
+
+  setPaper(paper) { this.paper = paper; this.el.dataset.paper = paper; this.split?.el.setAttribute('data-paper', paper); }
 
   applyFit(redraw = true) {
     if (!this.fit) return;
@@ -123,7 +167,8 @@ export class PdfEditor {
     if (!box.width) return;
     const page = this.doc.pages[this.page] ?? this.doc.pages[0];
     if (!page) return;
-    const byWidth = (this.scroll.clientWidth - 56) / (page.width * PT);
+    const wide = this.columns === 2 ? this.spread().reduce((w, p) => w + this.doc.pages[p].width, 0) * (this.spread().length === 1 ? 2 : 1) : page.width;
+    const byWidth = (this.scroll.clientWidth - 56 - (this.columns - 1) * 16) / (wide * PT);
     const byPage = Math.min(byWidth, (box.height - 32) / (page.height * PT));
     const next = clamp(this.fit === 'page' ? byPage : byWidth, 0.1, 8);
     if (Math.abs(next - this.zoom) < 0.001) return;
@@ -146,6 +191,7 @@ export class PdfEditor {
     this.rendered.clear();
     for (const node of this.pagesEl.children) { this.observer.unobserve(node); this.observer.observe(node); }
     this.scrollToPage(anchor, false);
+    this.drawNear();
     this.ctx.refresh(this, 'zoom');
   }
 
@@ -156,16 +202,48 @@ export class PdfEditor {
     }
   }
 
+  /**
+   * Draws what is in view (and a little around it) and lets go of pictures far away. The observer does the
+   * same when the browser paints; this does not wait for that, so a page shows at once even when the window
+   * is covered or the computer is busy.
+   */
+  drawNear() {
+    const h = this.scroll.clientHeight;
+    if (!h) return;
+    const top = this.scroll.scrollTop - 600; const bottom = this.scroll.scrollTop + h + 600;
+    const near = [];
+    [...this.pagesEl.children].forEach((node, i) => { if (!node.hidden && node.offsetTop < bottom && node.offsetTop + node.offsetHeight > top) near.push(i); });
+    near.sort((a, b) => Math.abs(a - this.page) - Math.abs(b - this.page));
+    for (const i of near) this.drawPage(i);
+    if (!near.length) return;
+    const [lo, hi] = [Math.min(...near) - KEEP_PAGES, Math.max(...near) + KEEP_PAGES];
+    for (const i of [...this.rendered.keys()]) {
+      if (i >= lo && i <= hi) continue;
+      const node = this.pagesEl.children[i];
+      this.rendered.delete(i);
+      if (!node) continue;
+      node.querySelector('.pdf-img').removeAttribute('src');
+      for (const k of ['.pdf-text', '.pdf-annots', '.pdf-form']) node.querySelector(k).innerHTML = '';
+      this.observer.unobserve(node); this.observer.observe(node);
+    }
+  }
+
   async drawPage(i) {
     const node = this.pagesEl.children[i];
     if (!node || this.rendered.get(i) === this.zoom) return;
     const zoom = this.zoom;
     this.rendered.set(i, zoom);
-    const dpr = Math.min(3, window.devicePixelRatio || 1);
+    const size = this.doc.pages[i];
+    const most = Math.sqrt(MAX_PIXELS / (size.width * size.height));
+    const scale = Math.min(zoom * PT * Math.min(3, window.devicePixelRatio || 1), most);
     try {
-      const out = await this.ctx.core('pdf.render', { id: this.doc.id, page: i, scale: zoom * PT * dpr, annots: false });
-      if (this.rendered.get(i) !== zoom) return;
+      const out = await this.ctx.core('pdf.render', { id: this.doc.id, page: i, scale, annots: false });
+      if (!node.isConnected) return;
+      // Zoomed meanwhile: a picture of another size is better than none until the right one comes.
+      if (this.rendered.get(i) !== zoom && node.querySelector('.pdf-img[src]')) return;
       node.querySelector('.pdf-img').src = `data:image/png;base64,${out.png}`;
+      node.classList.remove('failed');
+      if (this.rendered.get(i) !== zoom) return;
     } catch (error) { this.rendered.delete(i); node.classList.add('failed'); this.ctx.showError?.(error); return; }
     if (!this.texts.has(i)) this.texts.set(i, (await this.ctx.core('pdf.text', { id: this.doc.id, page: i }).catch(() => ({ items: [] }))).items ?? []);
     if (!this.annots.has(i)) await this.readAnnots(i);
@@ -195,19 +273,23 @@ export class PdfEditor {
     const out = [];
     for (const f of this.fields) {
       for (const w of f.widgets) {
-        if (w.page !== i) continue;
+        if (w.page !== i || f.visibility === 'hidden' || f.visibility === 'print') continue;
         const [x, y, ww, hh] = w.rect;
         const size = (f.fontSize || Math.max(6, Math.min(12, hh * 0.62))) * s;
         const style = `left:${x * s}px;top:${y * s}px;width:${ww * s}px;height:${hh * s}px;font-size:${size}px`;
         const cls = `pdf-field pdf-field-${f.type}${this.selectedField === f.name ? ' selected' : ''}${f.required ? ' required' : ''}`;
-        const attrs = `class="${cls}" data-field-name="${escapeHtml(f.name)}" data-widget="${escapeHtml(w.id)}" style="${style}" title="${escapeHtml(f.name)}" ${f.readOnly ? 'disabled' : ''}`;
+        const attrs = `class="${cls}" data-field-name="${escapeHtml(f.name)}" data-widget="${escapeHtml(w.id)}" style="${style}${f.align ? `;text-align:${['left', 'center', 'right'][f.align] ?? 'left'}` : ''}${f.color && f.color !== '#000000' ? `;color:${escapeHtml(f.color)}` : ''}" title="${escapeHtml(f.tooltip || f.name)}" ${w.tab !== undefined ? `tabindex="${w.tab + 1}"` : ''} ${f.readOnly ? 'disabled' : ''}`;
         const opts = (f.options ?? []).map((o) => `<option value="${escapeHtml(o.value)}" ${[].concat(f.value).includes(o.value) ? 'selected' : ''}>${escapeHtml(o.label)}</option>`).join('');
         switch (f.type) {
           case 'text': out.push(f.multiline ? `<textarea ${attrs} spellcheck="false">${escapeHtml(f.value ?? '')}</textarea>` : `<input type="${f.password ? 'password' : 'text'}" ${attrs} value="${escapeHtml(f.value ?? '')}" ${f.maxLen ? `maxlength="${f.maxLen}"` : ''} spellcheck="false"/>`); break;
           case 'checkbox': out.push(`<input type="checkbox" ${attrs} data-on="${escapeHtml(w.on ?? 'Yes')}" ${f.value && f.value !== 'Off' ? 'checked' : ''}/>`); break;
           case 'radio': out.push(`<input type="radio" ${attrs} name="pdf-${this.doc.id}-${escapeHtml(f.name)}" data-on="${escapeHtml(w.on ?? '')}" ${f.value === w.on ? 'checked' : ''}/>`); break;
-          case 'combo': out.push(`<select ${attrs}><option value=""></option>${opts}</select>`); break;
+          case 'combo':
+            if (f.editable) { const id = `pdfopt-${this.doc.id}-${escapeHtml(w.id)}`; out.push(`<input type="text" list="${id}" ${attrs} value="${escapeHtml(f.value ?? '')}" spellcheck="false"/><datalist id="${id}">${opts}</datalist>`); }
+            else out.push(`<select ${attrs}><option value=""></option>${opts}</select>`);
+            break;
           case 'list': out.push(`<select ${attrs} size="2" ${f.multiSelect ? 'multiple' : ''}>${opts}</select>`); break;
+          case 'push': out.push(`<button type="button" ${attrs.replace('class="', 'class="pdf-push ')} aria-label="${escapeHtml(f.caption || f.name)}"></button>`); break;
           case 'signature': out.push(`<button type="button" ${attrs.replace('class="', `class="pdf-sig-field ${f.signed ? 'signed ' : ''}`)}>${f.signed ? '' : `<span>${escapeHtml(this.ctx.signLabel?.() ?? '')}</span>`}</button>`); break;
           default: break;
         }
@@ -225,7 +307,15 @@ export class PdfEditor {
     else if (f.type === 'radio') { if (!el.checked) return; value = el.dataset.on; }
     else if (f.type === 'list' && f.multiSelect) value = [...el.selectedOptions].map((o) => o.value);
     else value = el.value;
-    this.setFieldValues({ [f.name]: value });
+    if (f.format?.kind || f.validate?.kind) return this.checkedValue(f, el, value);
+    return this.setFieldValues({ [f.name]: value });
+  }
+
+  /** A value typed into a field with a format or limits: refused with the reason when it does not suit. */
+  async checkedValue(f, el, value) {
+    const r = await this.ctx.core('pdf.fieldCheck', { id: this.doc.id, name: f.name, value }).catch(() => null);
+    if (r && !r.ok) { el.value = f.value ?? ''; el.classList.add('wrong'); setTimeout(() => el.classList.remove('wrong'), 1200); this.ctx.fieldWrong?.(this, f, r); return undefined; }
+    return this.setFieldValues({ [f.name]: r?.value ?? value });
   }
 
   setFieldValues(values) { return this.edit('fill', [{ op: 'setFields', values }]); }
@@ -281,29 +371,44 @@ export class PdfEditor {
     svg.setAttribute('height', p.height * s);
     svg.setAttribute('viewBox', `0 0 ${p.width} ${p.height}`);
     const found = this.found.filter((f) => f.page === i);
-    svg.innerHTML = (this.annots.get(i) ?? []).map((a) => annotSvg(a, a.id === this.selectedAnnot?.id)).join('')
+    svg.innerHTML = (this.annots.get(i) ?? []).filter(onPage).map((a) => annotSvg(a, a.id === this.selectedAnnot?.id)).join('')
       + found.map((f) => f.rects.map((r) => `<rect class="pdf-found ${this.found[this.foundIndex] === f ? 'current' : ''}" x="${r[0]}" y="${r[1]}" width="${r[2]}" height="${r[3]}"/>`).join('')).join('')
       + (this.changes?.changes ?? []).filter((c) => c.page === i).map((c) => (c.rects ?? []).map((r) => `<rect class="pdf-change ${escapeHtml(c.kind)}" x="${r[0] - 1}" y="${r[1] - 1}" width="${r[2] + 2}" height="${r[3] + 2}"/>`).join('')).join('')
-      + (this.selectedImage?.page === i ? (([x, y, w, h]) => `<rect class="pdf-image-sel" x="${x}" y="${y}" width="${w}" height="${h}"/>`)(this.selectedImage.rect) : '');
+      + (this.selectedImage?.page === i ? (([x, y, w, h]) => `<rect class="pdf-image-sel" x="${x}" y="${y}" width="${w}" height="${h}"/>${this.tool === 'editImage' ? [[x, y], [x + w, y], [x, y + h], [x + w, y + h]].map(([a, b]) => `<rect class="pdf-annot-grip" x="${a - 3}" y="${b - 3}" width="6" height="6"/>`).join('') : ''}`)(this.selectedImage.rect) : '');
   }
 
   scrollToPage(i, smooth = true) {
     const node = this.pagesEl.children[clamp(i, 0, this.pageCount - 1)];
     if (!node) return;
+    this.page = clamp(i, 0, this.pageCount - 1);
+    if (!this.continuous) { this.showMode(); smooth = false; }
     // The page asked for stays current while the view scrolls there (and at the end, where the
     // last pages may never reach the top).
     this.pinned = true;
     this.scroll.scrollTo({ top: node.offsetTop - 12, behavior: smooth ? 'smooth' : 'auto' });
-    this.page = clamp(i, 0, this.pageCount - 1);
     this.ctx.refresh(this, 'page');
+    this.drawNear();
   }
 
-  go(i) { this.scrollToPage(i); }
+  go(i) { const at = this.page; this.scrollToPage(i); if (this.page !== at) this.visited(at); }
+
+  /** Back and forward among the places jumped from (links, bookmarks, a page typed). */
+  visited(page) { this.back = [...(this.back ?? []), page].slice(-100); this.forth = []; }
+  goBack() { const p = this.back?.pop(); if (p === undefined) return; (this.forth ??= []).push(this.page); this.scrollToPage(p); }
+  goForth() { const p = this.forth?.pop(); if (p === undefined) return; (this.back ??= []).push(this.page); this.scrollToPage(p); }
 
   currentPageFromScroll() {
     const mid = this.scroll.scrollTop + this.scroll.clientHeight / 3;
-    let page = 0;
-    for (const node of this.pagesEl.children) { if (node.offsetTop <= mid) page = Number(node.dataset.page); else break; }
+    let page = this.continuous ? 0 : this.page;
+    let row = -1;
+    for (const node of this.pagesEl.children) {
+      if (node.hidden) continue;
+      if (node.offsetTop > mid) break;
+      // Of two pages beside each other the first counts, unless the other was asked for.
+      const i = Number(node.dataset.page);
+      if (node.offsetTop !== row || i === this.page) page = i;
+      row = node.offsetTop;
+    }
     return page;
   }
 
@@ -320,6 +425,7 @@ export class PdfEditor {
 
   wire() {
     this.scroll.addEventListener('scroll', () => {
+      if (!this.drawTimer) this.drawTimer = setTimeout(() => { this.drawTimer = 0; this.drawNear(); }, 60);
       if (this.pinned) return;
       const page = this.currentPageFromScroll();
       if (page !== this.page) { this.page = page; this.ctx.refresh(this, 'page'); }
@@ -329,21 +435,23 @@ export class PdfEditor {
     const unpin = () => { this.pinned = false; };
     for (const type of ['wheel', 'pointerdown', 'keydown', 'touchstart']) this.scroll.addEventListener(type, unpin, { passive: true });
     this.scroll.addEventListener('wheel', (event) => {
-      if (!event.ctrlKey) return;
+      if (!event.ctrlKey) { this.turnAtEnd(event); return; }
       event.preventDefault();
       this.setZoom(this.zoom * (event.deltaY < 0 ? 1.1 : 1 / 1.1));
     }, { passive: false });
     this.scroll.addEventListener('pointerdown', (event) => this.onPointerDown(event));
     this.scroll.addEventListener('pointerup', (event) => this.onPointerUp(event));
     this.scroll.addEventListener('dblclick', (event) => {
+      if (this.path) { this.endPath(); return; }
       const hit = this.annotAt(event);
-      if (hit && ['note', 'text', 'freeText'].includes(hit.annot.type)) this.ctx.editAnnot?.(this, hit.annot);
+      if (hit?.annot.type === 'file') this.ctx.openAttached?.(this, hit.annot);
+      else if (hit && !['link', 'image'].includes(hit.annot.type)) this.ctx.editAnnot?.(this, hit.annot);
     });
     this.scroll.addEventListener('keydown', (event) => this.onKey(event));
     this.scroll.addEventListener('contextmenu', (event) => {
       event.preventDefault();
       const field = event.target.closest?.('.pdf-field');
-      if (field) { this.selectedField = field.dataset.fieldName; this.ctx.fieldMenu?.(this, event, field.dataset.fieldName); return; }
+      if (field) { this.selectedField = field.dataset.fieldName; this.selectedWidget = field.dataset.widget; this.ctx.fieldMenu?.(this, event, field.dataset.fieldName); return; }
       const hit = this.annotAt(event);
       if (hit) this.selectAnnot(hit.annot);
       this.ctx.contextMenu?.(this, event, hit?.annot ?? null);
@@ -352,7 +460,9 @@ export class PdfEditor {
     this.pagesEl.addEventListener('click', (event) => {
       const el = event.target.closest?.('.pdf-field');
       if (!el) return;
+      this.selectedWidget = el.dataset.widget;
       if (this.selectedField !== el.dataset.fieldName) { this.selectedField = el.dataset.fieldName; this.ctx.refresh(this, 'selection'); }
+      if (el.matches('.pdf-push') && this.tool === 'select') { const f = this.fields.find((x) => x.name === el.dataset.fieldName); if (f?.action) this.ctx.fieldAction?.(this, f); }
       if (el.matches('.pdf-sig-field') && !el.matches('.signed') && this.tool === 'select') this.ctx.signAt?.(this, { field: el.dataset.fieldName });
     });
     this.pagesEl.addEventListener('keydown', (event) => {
@@ -377,7 +487,7 @@ export class PdfEditor {
   annotAt(event) {
     const at = this.pageAt(event);
     if (!at) return null;
-    const list = this.annots.get(at.page) ?? [];
+    const list = (this.annots.get(at.page) ?? []).filter(onPage);
     for (let k = list.length - 1; k >= 0; k -= 1) {
       const a = list[k];
       const [x, y, w, h] = a.rect;
@@ -400,31 +510,41 @@ export class PdfEditor {
     const tool = this.tool;
     if (tool === 'hand' || (event.button === 1)) { this.pan(event); return; }
     if (!at) return;
-    if (event.target.closest('.pdf-field, .pdf-text-edit') && !BOX_TOOLS.has(tool)) return; // the control takes the click
-    if (tool === 'editText') { const span = event.target.closest('.pdf-text span'); if (span) { event.preventDefault(); this.startTextEdit(at.page, Number(span.dataset.k)); } return; }
-    if (tool === 'editImage') { event.preventDefault(); this.pickImage(at); return; }
+    if (tool === 'fieldDesign') { const el = event.target.closest('.pdf-field'); if (el) { event.preventDefault(); this.dragField(event, el); } return; }
+    if (event.target.closest('.pdf-field, .pdf-text-edit, .pdf-text-box') && !BOX_TOOLS.has(tool)) return; // the control takes the click
+    if (tool === 'editText') { const span = event.target.closest('.pdf-text span'); if (span) { event.preventDefault(); this.ctx.editParagraph?.(this, at, Number(span.dataset.k)); } return; }
+    if (tool === 'editImage') { event.preventDefault(); this.dragImage(event, at); return; }
     if (BOX_TOOLS.has(tool)) { event.preventDefault(); this.drawBox(event, at, tool); return; }
     if (tool === 'select') {
       const hit = this.annotAt(event);
-      if (hit && !event.target.closest('.pdf-text span')) { event.preventDefault(); this.selectAnnot(hit.annot); this.dragAnnot(event, hit.annot); return; }
+      if (hit?.annot.type === 'link' && !event.altKey) { event.preventDefault(); this.ctx.followLink?.(this, hit.annot); return; }
+      if (hit && (!event.target.closest('.pdf-text span') || ['text', 'caret', 'file', 'stamp', 'freeText', 'redact'].includes(hit.annot.type))) { event.preventDefault(); this.selectAnnot(hit.annot); this.dragAnnot(event, hit.annot); return; }
       if (this.selectedAnnot) this.selectAnnot(null);
+      if (this.selectedImage) { const p = this.selectedImage.page; this.selectedImage = null; this.drawAnnots(p); this.ctx.refresh(this, 'selection'); }
       return;
     }
-    if (['highlight', 'underline', 'strikeout', 'squiggly'].includes(tool)) return; // text selection, finished on pointerup
+    if (TEXT_TOOLS.includes(tool)) return; // text selection, finished on pointerup
     event.preventDefault();
     if (tool === 'eraser') { const hit = this.annotAt(event); if (hit) this.removeAnnot(hit.annot); return; }
     if (tool === 'note') { this.addAnnot({ type: 'text', page: at.page, rect: [at.x - 10, at.y - 10, 20, 20], contents: '' }, { edit: true }); return; }
     if (tool === 'stamp') { this.ctx.chooseStamp?.(this, at); return; }
+    if (tool === 'attachNote') { this.ctx.attachAt?.(this, at); return; }
+    if (PATH_TOOLS[tool]) { this.addCorner(at, tool); return; }
     if (tool === 'ink') { this.drawInk(event, at); return; }
     this.drawBox(event, at, tool);
   }
 
   onPointerUp(event) {
     const tool = this.tool;
-    if (!['highlight', 'underline', 'strikeout', 'squiggly'].includes(tool)) return;
+    if (!TEXT_TOOLS.includes(tool)) return;
+    this.markSelection(tool, this.pageAt(event));
+  }
+
+  /** Marks the selected text (highlight, underline, strikeout, squiggly). */
+  markSelection(tool, on = null) {
     const sel = getSelection();
     if (!sel.rangeCount || sel.isCollapsed) return;
-    const at = this.pageAt(event) ?? this.pageAt({ target: sel.anchorNode?.parentElement, clientX: 0, clientY: 0 });
+    const at = on ?? this.pageAt({ target: sel.anchorNode?.parentElement, clientX: 0, clientY: 0 });
     if (!at) return;
     const node = this.pagesEl.children[at.page];
     const box = node.getBoundingClientRect();
@@ -435,6 +555,15 @@ export class PdfEditor {
     sel.removeAllRanges();
     const x1 = Math.min(...quads.map((q) => q[0])); const y1 = Math.min(...quads.map((q) => q[1]));
     const x2 = Math.max(...quads.map((q) => q[0] + q[2])); const y2 = Math.max(...quads.map((q) => q[1] + q[3]));
+    if (tool === 'redactText') { this.edit('redactMark', quads.map((q) => ({ op: 'addAnnot', annot: this.stampOf({ type: 'redact', page: at.page, rect: q, color: '#e53935', fill: '#000000' }) }))); return; }
+    if (tool === 'caret' || tool === 'replaceText') {
+      // Text to put in: a mark after the last letter; for a replacement the old text is struck out too.
+      const last = quads[quads.length - 1];
+      const mark = { type: 'caret', page: at.page, rect: [last[0] + last[2] - 4, last[1] + last[3] - 4, 8, 8], contents: '' };
+      if (tool === 'caret') this.addAnnot(mark, { edit: true });
+      else this.addReplacement({ type: 'strikeout', page: at.page, rect: [x1, y1, x2 - x1, y2 - y1], quads, contents: text }, mark);
+      return;
+    }
     this.addAnnot({ type: tool, page: at.page, rect: [x1, y1, x2 - x1, y2 - y1], quads, contents: text, opacity: tool === 'highlight' ? 0.4 : 1 });
   }
 
@@ -446,7 +575,7 @@ export class PdfEditor {
 
   drawBox(event, start, tool) {
     const svg = start.node.querySelector('.pdf-annots');
-    const ghost = document.createElementNS('http://www.w3.org/2000/svg', tool === 'circle' ? 'ellipse' : tool === 'line' || tool === 'arrow' ? 'line' : 'rect');
+    const ghost = document.createElementNS('http://www.w3.org/2000/svg', tool === 'circle' ? 'ellipse' : ['line', 'arrow', 'measure', 'callout'].includes(tool) ? 'line' : 'rect');
     ghost.setAttribute('class', 'pdf-ghost');
     svg.append(ghost);
     let end = start;
@@ -456,7 +585,7 @@ export class PdfEditor {
         end = { x: start.x + dx / this.scale, y: start.y + dy / this.scale };
         const x = Math.min(start.x, end.x); const y = Math.min(start.y, end.y); const w = Math.abs(end.x - start.x); const h = Math.abs(end.y - start.y);
         if (tool === 'circle') { ghost.setAttribute('cx', x + w / 2); ghost.setAttribute('cy', y + h / 2); ghost.setAttribute('rx', w / 2); ghost.setAttribute('ry', h / 2); }
-        else if (tool === 'line' || tool === 'arrow') { ghost.setAttribute('x1', start.x); ghost.setAttribute('y1', start.y); ghost.setAttribute('x2', end.x); ghost.setAttribute('y2', end.y); }
+        else if (['line', 'arrow', 'measure', 'callout'].includes(tool)) { ghost.setAttribute('x1', start.x); ghost.setAttribute('y1', start.y); ghost.setAttribute('x2', end.x); ghost.setAttribute('y2', end.y); }
         else { ghost.setAttribute('x', x); ghost.setAttribute('y', y); ghost.setAttribute('width', w); ghost.setAttribute('height', h); }
       },
       end: (e, moved) => {
@@ -471,7 +600,9 @@ export class PdfEditor {
         if (BOX_TOOLS.has(tool)) { this.placeBox(tool, start.page, [x, y, w, h]); return; }
         const color = this.toolColor[tool];
         if (tool === 'line' || tool === 'arrow') { this.addAnnot({ type: tool, page: start.page, rect: [x, y, Math.max(w, 1), Math.max(h, 1)], points: [[[start.x, start.y], [end.x, end.y]]], color, width: this.strokeWidth }); return; }
-        if (tool === 'redact') { this.redact(start.page, [[x, y, w, h]]); return; }
+        if (tool === 'measure') { this.addAnnot({ type: 'line', measure: true, page: start.page, rect: [x, y, Math.max(w, 1), Math.max(h, 1)], points: [[[start.x, start.y], [end.x, end.y]]], color, width: 1, ends: ['OpenArrow', 'OpenArrow'], contents: this.lengthText([[start.x, start.y], [end.x, end.y]]) }); return; }
+        if (tool === 'callout') { const bx = [Math.max(0, start.x < end.x ? end.x : end.x - 150), end.y - 14, 150, 28]; const side = start.x < end.x ? bx[0] : bx[0] + 150; this.addAnnot({ type: 'freeText', page: start.page, rect: bx, callout: [[start.x, start.y], [side, bx[1] + 14]], color, fill: '#ffffff', width: 1, contents: '', fontSize: 12 }, { edit: true }); return; }
+        if (tool === 'redact') { this.addAnnot({ type: 'redact', page: start.page, rect: [x, y, w, h], color: '#e53935', fill: '#000000' }); return; }
         if (tool === 'freeText') { this.addAnnot({ type: 'freeText', page: start.page, rect: [x, y, w, h], color, contents: '', fontSize: 14 }, { edit: true }); return; }
         this.addAnnot({ type: tool, page: start.page, rect: [x, y, w, h], color, width: this.strokeWidth });
       },
@@ -500,6 +631,9 @@ export class PdfEditor {
   }
 
   dragAnnot(event, annot) {
+    if (annot.locked) return;
+    const corner = this.cornerAt(event, annot);
+    if (corner) { this.resizeAnnot(event, annot, corner); return; }
     const start = JSON.parse(JSON.stringify(annot));
     let moved = false;
     pointerDrag(event, {
@@ -508,6 +642,7 @@ export class PdfEditor {
         const mx = dx / this.scale; const my = dy / this.scale;
         annot.rect = [start.rect[0] + mx, start.rect[1] + my, start.rect[2], start.rect[3]];
         if (start.quads) annot.quads = start.quads.map((q) => [q[0] + mx, q[1] + my, q[2], q[3]]);
+        if (start.callout) annot.callout = start.callout.map(([x, y]) => [x + mx, y + my]);
         if (start.points) annot.points = start.points.map((list) => list.map(([x, y]) => [x + mx, y + my]));
         this.drawAnnots(annot.page);
       },
@@ -517,15 +652,19 @@ export class PdfEditor {
 
   onKey(event) {
     if ((event.key === 'Delete' || event.key === 'Backspace') && this.selectedAnnot) { event.preventDefault(); this.removeAnnot(this.selectedAnnot); return; }
+    if (this.path && (event.key === 'Enter' || event.key === 'Escape')) { event.preventDefault(); if (event.key === 'Enter') this.endPath(); else this.dropPath(); return; }
+    const arrows = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+    if (arrows[event.key] && !event.altKey && this.selectedAnnot && !this.selectedAnnot.locked && !event.target.closest?.('input, textarea, select')) { event.preventDefault(); const [x, y] = arrows[event.key]; this.nudge(this.selectedAnnot, x * (event.shiftKey ? 10 : 1), y * (event.shiftKey ? 10 : 1)); return; }
     if (event.key === 'Escape') { if (this.tool !== 'select') this.ctx.setTool?.(this, 'select'); else this.selectAnnot(null); return; }
     const pageKeys = { PageDown: 1, PageUp: -1 };
-    if (pageKeys[event.key] && this.fit === 'page') { event.preventDefault(); this.go(this.page + pageKeys[event.key]); return; }
+    if (pageKeys[event.key] && (this.fit === 'page' || !this.continuous)) { event.preventDefault(); this.turn(pageKeys[event.key]); return; }
     if (event.key === 'Home' && event.ctrlKey) { event.preventDefault(); this.go(0); }
     if (event.key === 'End' && event.ctrlKey) { event.preventDefault(); this.go(this.pageCount - 1); }
   }
 
   setTool(tool) {
     if (tool !== this.tool && tool === 'radioButton') this.radioGroup = null;
+    this.dropPath();
     if (tool !== 'place') this.pending = tool === 'place' ? this.pending : null;
     if (tool !== 'editImage' && this.selectedImage) { const p = this.selectedImage.page; this.selectedImage = null; this.drawAnnots(p); }
     this.tool = tool;
@@ -536,19 +675,41 @@ export class PdfEditor {
 
   // ───────────────────────── editing
 
-  /** Runs ops on the document; the bytes before go on the undo stack. */
+  /** One change after another: what `run` does sees the document as the one before it left it. */
+  inTurn(run) {
+    const next = this.queue.then(run, run);
+    this.queue = next.catch(() => {});
+    return next;
+  }
+
+  /** Keeps the state as it is now for undo, runs `change` (which answers with the document) and takes the step. */
+  async step(label, change) {
+    const { id } = this.doc;
+    const kept = await this.ctx.core('pdf.snapshot', { id });
+    this.undoLimit = kept.limit ?? this.undoLimit;
+    let doc;
+    try { doc = await change(); } catch (error) { await this.ctx.core('pdf.snapshotDrop', { id, snapshots: [kept.snapshot] }).catch(() => {}); throw error; }
+    if (!doc) { await this.ctx.core('pdf.snapshotDrop', { id, snapshots: [kept.snapshot] }).catch(() => {}); return null; }
+    const gone = this.redoStack.map((s) => s.snapshot);
+    this.undoStack.push({ label, snapshot: kept.snapshot });
+    while (this.undoStack.length > this.undoLimit) gone.push(this.undoStack.shift().snapshot);
+    this.redoStack = [];
+    if (gone.length) this.ctx.core('pdf.snapshotDrop', { id, snapshots: gone }).catch(() => {});
+    return doc;
+  }
+
+  /** Runs ops on the document as one undo step. → whether it worked. */
   async edit(label, ops, { keepView = true } = {}) {
     // Text in other scripts (Korean…) is written with a font embedded in the file: make sure there is one.
     const foreign = foreignText(ops);
     if (foreign) await this.ctx.needFont?.(this, foreign);
-    const before = await this.ctx.core('pdf.bytes', { id: this.doc.id });
-    try {
-      const doc = await this.ctx.core('pdf.edit', { id: this.doc.id, ops });
-      this.undoStack.push({ label, bytes: before });
-      if (this.undoStack.length > UNDO_LIMIT) this.undoStack.shift();
-      this.redoStack = [];
-      this.afterChange(doc, ops, keepView);
-    } catch (error) { this.ctx.showError?.(error); }
+    return this.inTurn(async () => {
+      try {
+        const doc = await this.step(label, () => this.ctx.core('pdf.edit', { id: this.doc.id, ops }));
+        this.afterChange(doc, ops, keepView);
+        return true;
+      } catch (error) { this.ctx.showError?.(error); return false; }
+    });
   }
 
   afterChange(doc, ops, keepView = true) {
@@ -565,6 +726,9 @@ export class PdfEditor {
       if (keepView) this.scrollToPage(Math.min(page, this.pageCount - 1), false);
     } else {
       const pages = new Set(ops.map((o) => o.annot?.page ?? o.page).filter((p) => p !== undefined));
+      // Notes with a look of their own are in the page picture: those pages are drawn again.
+      const looks = new Set([...this.annots].filter(([, list]) => list.some((a) => a.drawn && ops.some((o) => (o.annot?.id ?? o.id) === a.id))).map(([p]) => p));
+      for (const p of looks) { this.rendered.delete(p); this.drawPage(p); }
       if (ops.some((o) => o.op === 'removeAnnot')) this.annots.clear();
       for (const p of pages) this.annots.delete(p);
       for (const [i] of this.rendered) this.refreshAnnots(i);
@@ -575,6 +739,7 @@ export class PdfEditor {
         for (const p of new Set([o.annot?.page ?? o.page, ...(o.from !== undefined ? [o.from] : [])])) if (p !== undefined) { this.rendered.delete(p); this.drawPage(p); }
       }
     }
+    this.split?.refresh();
     this.ctx.changed(this);
   }
 
@@ -595,7 +760,7 @@ export class PdfEditor {
   }
 
   async addAnnot(annot, { edit = false } = {}) {
-    const full = { id: newId(), color: this.toolColor[annot.type] ?? '#ffeb3b', opacity: 1, author: this.ctx.author?.() ?? '', ...annot };
+    const full = this.stampOf(annot);
     await this.edit('annot', [{ op: 'addAnnot', annot: full }]);
     const list = this.annots.get(full.page) ?? [];
     const placed = list.find((a) => a.id === full.id) ?? full;
@@ -603,19 +768,194 @@ export class PdfEditor {
     if (edit) this.ctx.editAnnot?.(this, placed, true);
   }
 
-  updateAnnot(annot, label = 'annot') { return this.edit(label, [{ op: 'updateAnnot', annot }]); }
+  /** A new annotation with its id, author, colour and time. */
+  stampOf(annot) {
+    const now = isoNow();
+    return { id: newId(), color: this.toolColor[this.tool] ?? this.toolColor[annot.type] ?? '#ffeb3b', opacity: 1, author: this.ctx.author?.() ?? '', created: now, modified: now, ...annot };
+  }
+
+  /** Text struck out with a mark for what comes in its place, as one step. */
+  async addReplacement(old, mark) {
+    const strike = this.stampOf({ ...old, color: this.toolColor.replaceText });
+    const put = this.stampOf({ ...mark, color: this.toolColor.replaceText, subject: 'Replace' });
+    await this.edit('annot', [{ op: 'addAnnot', annot: put }, { op: 'addAnnot', annot: { ...strike, replyTo: put.id, group: true } }]);
+    const placed = (this.annots.get(put.page) ?? []).find((a) => a.id === put.id) ?? put;
+    this.selectAnnot(placed);
+    this.ctx.editAnnot?.(this, placed, true);
+  }
+
+  updateAnnot(annot, label = 'annot') {
+    const next = { ...annot, modified: isoNow() };
+    if (this.selectedAnnot?.id === annot.id) this.selectedAnnot = next;
+    return this.edit(label, [{ op: 'updateAnnot', annot: next }]);
+  }
+
+  nudge(annot, dx, dy) {
+    const a = moved(annot, dx, dy);
+    return this.updateAnnot(a, 'moveAnnot');
+  }
+
+  /** The notes of every page (for the list, filters and summaries). */
+  async loadAllAnnots() {
+    if (this.annotsLoaded === (this.editCount ?? 0)) return;
+    const count = this.editCount ?? 0;
+    const all = await this.ctx.core('pdf.annots', { id: this.doc.id }).catch(() => []);
+    if (count !== (this.editCount ?? 0)) return;
+    this.annotsLoaded = count;
+    for (let p = 0; p < this.pageCount; p += 1) this.annots.set(p, []);
+    for (const a of all) this.annots.get(a.page)?.push(a);
+  }
+
+  allAnnots() { return [...this.annots].sort((a, b) => a[0] - b[0]).flatMap(([page, list]) => list.map((a) => ({ ...a, page }))); }
+
+  /** The corner of the selected annotation under the pointer. */
+  cornerAt(event, annot) {
+    const at = this.pageAt(event);
+    if (!at || !SIZABLE.has(annot.type)) return null;
+    const [x, y, w, h] = annot.rect;
+    const near = 6 / Math.min(1, this.scale);
+    const c = { nw: [x, y], ne: [x + w, y], sw: [x, y + h], se: [x + w, y + h] };
+    return Object.keys(c).find((k) => Math.abs(at.x - c[k][0]) < near && Math.abs(at.y - c[k][1]) < near) ?? null;
+  }
+
+  resizeAnnot(event, annot, corner) {
+    const start = JSON.parse(JSON.stringify(annot));
+    const [x, y, w, h] = start.rect;
+    const keep = ['stamp', 'image', 'text', 'file'].includes(annot.type);
+    let done = false;
+    pointerDrag(event, {
+      move: (dx, dy) => {
+        done = true;
+        const mx = dx / this.scale; const my = dy / this.scale;
+        let nw = Math.max(4, corner.includes('e') ? w + mx : w - mx);
+        let nh = Math.max(4, corner.includes('s') ? h + my : h - my);
+        if (keep && w > 0 && h > 0) { const k = Math.max(nw / w, nh / h); nw = w * k; nh = h * k; }
+        const nx = corner.includes('e') ? x : x + w - nw;
+        const ny = corner.includes('s') ? y : y + h - nh;
+        annot.rect = [nx, ny, nw, nh];
+        if (start.points) annot.points = start.points.map((list) => list.map(([px, py]) => [nx + ((px - x) * nw) / (w || 1), ny + ((py - y) * nh) / (h || 1)]));
+        this.drawAnnots(annot.page);
+      },
+      end: () => { if (done) this.edit('resizeAnnot', [{ op: 'updateAnnot', annot: { ...annot, modified: isoNow() }, from: start.page }]); },
+    });
+  }
+
+  // ── shapes set corner by corner
+
+  addCorner(at, tool) {
+    if (this.path && this.path.page !== at.page) this.dropPath();
+    if (!this.path) {
+      const line = document.createElementNS('http://www.w3.org/2000/svg', 'polyline');
+      line.setAttribute('class', 'pdf-ghost');
+      at.node.querySelector('.pdf-annots').append(line);
+      const move = (event) => { const p = this.pageAt(event); if (p?.page === this.path?.page) this.drawPath([p.x, p.y]); };
+      this.path = { page: at.page, tool, points: [], line, move };
+      this.scroll.addEventListener('pointermove', move);
+      this.ctx.hint?.('path');
+    }
+    const last = this.path.points[this.path.points.length - 1];
+    if (!last || Math.hypot(last[0] - at.x, last[1] - at.y) > 2) this.path.points.push([at.x, at.y]);
+    this.drawPath();
+  }
+
+  drawPath(next = null) { if (this.path) this.path.line.setAttribute('points', [...this.path.points, ...(next ? [next] : [])].map((p) => p.join(',')).join(' ')); }
+
+  dropPath() {
+    if (!this.path) return;
+    this.scroll.removeEventListener('pointermove', this.path.move);
+    this.path.line.remove();
+    this.path = null;
+  }
+
+  endPath() {
+    const { page, tool, points } = this.path;
+    this.dropPath();
+    if (points.length < (PATH_TOOLS[tool] === 'polygon' ? 3 : 2)) return undefined;
+    const area = tool === 'measureArea';
+    return this.addAnnot({ type: PATH_TOOLS[tool], page, rect: boxOf(points), points: [points], color: this.toolColor[tool], width: area ? 1 : this.strokeWidth, ...(tool === 'cloud' ? { cloud: true } : {}), ...(area ? { measure: true, contents: this.areaText(points) } : {}) });
+  }
+
+  /** Real lengths: how many units a point on the page stands for (a plan's scale). */
+  get measureScale() { return this.ctx.measureScale?.() ?? { factor: 25.4 / 72, unit: 'mm' }; }
+  lengthText(points) {
+    let d = 0;
+    for (let i = 1; i < points.length; i += 1) d += Math.hypot(points[i][0] - points[i - 1][0], points[i][1] - points[i - 1][1]);
+    const { factor, unit } = this.measureScale;
+    return `${neat(d * factor)} ${unit}`;
+  }
+  areaText(points) {
+    let a = 0;
+    points.forEach((p, i) => { const q = points[(i + 1) % points.length]; a += p[0] * q[1] - q[0] * p[1]; });
+    const { factor, unit } = this.measureScale;
+    return `${neat(Math.abs(a / 2) * factor * factor)} ${unit}²`;
+  }
+
+  // ── turning pages
+
+  turn(dir) {
+    const at = this.spread();
+    const to = dir > 0 ? at[at.length - 1] + 1 : at[0] - 1;
+    if (to < 0 || to >= this.pageCount) return false;
+    this.scrollToPage(this.spread(to)[0], false);
+    return true;
+  }
+
+  /** One page at a time: the wheel goes on to the next page at the end of this one. */
+  turnAtEnd(event) {
+    if (this.continuous || !event.deltaY) return;
+    const s = this.scroll;
+    const end = event.deltaY > 0 ? s.scrollTop + s.clientHeight >= s.scrollHeight - 2 : s.scrollTop <= 1;
+    if (!end || performance.now() - (this.turned ?? 0) < 250) return;
+    this.turned = performance.now();
+    event.preventDefault();
+    if (this.turn(event.deltaY > 0 ? 1 : -1) && event.deltaY < 0) s.scrollTop = s.scrollHeight;
+  }
+
+  // ── form design: fields pulled to another place or size
+
+  dragField(event, el) {
+    const f = this.fields.find((x) => x.name === el.dataset.fieldName);
+    const w = f?.widgets.find((x) => String(x.id) === el.dataset.widget);
+    if (!w) return;
+    this.selectedWidget = String(w.id);
+    if (this.selectedField !== f.name) { this.selectedField = f.name; this.ctx.refresh(this, 'selection'); for (const n of this.pagesEl.querySelectorAll('.pdf-field')) n.classList.toggle('selected', n.dataset.fieldName === f.name); }
+    const box = el.getBoundingClientRect();
+    const grow = event.clientX > box.right - 9 && event.clientY > box.bottom - 9;
+    const [x, y, ww, hh] = w.rect;
+    let rect = null;
+    pointerDrag(event, {
+      move: (dx, dy) => {
+        const mx = dx / this.scale; const my = dy / this.scale;
+        rect = grow ? [x, y, Math.max(6, ww + mx), Math.max(6, hh + my)] : [x + mx, y + my, ww, hh];
+        el.style.left = `${rect[0] * this.scale}px`; el.style.top = `${rect[1] * this.scale}px`;
+        el.style.width = `${rect[2] * this.scale}px`; el.style.height = `${rect[3] * this.scale}px`;
+      },
+      end: () => { if (rect) this.edit('moveField', [{ op: 'moveField', name: f.name, widget: w.id, page: w.page, rect }]); },
+    });
+  }
+
 
   async removeAnnot(annot) {
     if (this.selectedAnnot?.id === annot.id) this.selectedAnnot = null;
     await this.edit('removeAnnot', [{ op: 'removeAnnot', id: annot.id, page: annot.page, redraw: annot.type === 'image' }]);
   }
 
-  redact(page, rects) { return this.edit('redact', [{ op: 'redact', page, rects }]); }
+  redact(page, rects, look = {}) { return this.edit('redact', [{ op: 'redact', page, rects, ...look }]); }
+
+  /** The marked areas lose what is under them. */
+  async applyRedactions() {
+    await this.loadAllAnnots();
+    if (!this.allAnnots().some((a) => a.type === 'redact')) return false;
+    return this.edit('redact', [{ op: 'applyRedactions' }]);
+  }
 
   /** What a box drawn with `tool` does: a field, a link, a picture or signature put down, a digital signature. */
   async placeBox(tool, page, rect) {
     if (FIELD_TOOLS[tool]) return this.addField(FIELD_TOOLS[tool], page, rect);
     if (tool === 'link') return this.ctx.linkAt?.(this, page, rect);
+    if (tool === 'addText') return this.ctx.newText?.(this, page, rect);
+    if (tool === 'copyArea') { this.ctx.setTool?.(this, 'select'); return this.ctx.copyArea?.(this, page, rect); }
+    if (tool === 'cropBox') return this.ctx.cropTo?.(this, page, rect);
     if (tool === 'sign') return this.ctx.signAt?.(this, { page, rect });
     if (tool === 'place') {
       const p = this.pending;
@@ -673,12 +1013,52 @@ export class PdfEditor {
     return this.imageLists.get(page);
   }
 
-  /** The picture under the click (the picture tool). */
-  async pickImage(at) {
+  /** The picture tool: a press picks a picture, pulling moves it, a corner sizes it (Shift: without keeping its shape). */
+  dragImage(event, at) {
+    const im = this.selectedImage?.page === at.page ? this.selectedImage : null;
+    const [x, y, w, h] = im?.rect ?? [0, 0, 0, 0];
+    const near = 7 / Math.min(1, this.scale);
+    const corner = im && { nw: [x, y], ne: [x + w, y], sw: [x, y + h], se: [x + w, y + h] };
+    const grip = corner && Object.keys(corner).find((k) => Math.abs(at.x - corner[k][0]) < near && Math.abs(at.y - corner[k][1]) < near);
+    if (!im || (!grip && (at.x < x || at.y < y || at.x > x + w || at.y > y + h))) { this.pickImage(at); return; }
+    const svg = at.node.querySelector('.pdf-image-sel');
+    let rect = null;
+    pointerDrag(event, {
+      move: (dx, dy, ev) => {
+        const mx = dx / this.scale; const my = dy / this.scale;
+        if (!grip) rect = [x + mx, y + my, w, h];
+        else {
+          let nw = Math.max(4, grip.includes('e') ? w + mx : w - mx);
+          let nh = Math.max(4, grip.includes('s') ? h + my : h - my);
+          if (!ev?.shiftKey) { const k = Math.max(nw / w, nh / h); nw = w * k; nh = h * k; }
+          rect = [grip.includes('e') ? x : x + w - nw, grip.includes('s') ? y : y + h - nh, nw, nh];
+        }
+        ['x', 'y', 'width', 'height'].forEach((k, i) => svg?.setAttribute(k, rect[i]));
+      },
+      // A press without pulling picks again: another picture may lie under this one.
+      end: () => { if (rect) this.moveImage(im, rect); else this.pickImage(at); },
+    });
+  }
+
+  async moveImage(im, rect, angle = 0) {
+    const r = rect.map((v) => Math.round(v * 100) / 100);
+    if (!(await this.edit('moveImage', [{ op: 'moveImage', page: im.page, name: im.name, from: im.rect, rect: r, angle }]))) return;
+    const list = await this.imagesOf(im.page);
+    const mid = [r[0] + r[2] / 2, r[1] + r[3] / 2];
+    const off = (q) => Math.abs(q.rect[0] + q.rect[2] / 2 - mid[0]) + Math.abs(q.rect[1] + q.rect[3] / 2 - mid[1]);
+    const now = list.filter((q) => q.name === im.name).sort((a, b) => off(a) - off(b))[0];
+    this.selectedImage = now ? { page: im.page, ...now } : null;
+    this.drawAnnots(im.page);
+    this.ctx.refresh(this, 'selection');
+  }
+
+  /** The picture under the click (`small`: not one that covers the page, as a scan does). */
+  async pickImage(at, small = false) {
     const list = await this.imagesOf(at.page);
     const old = this.selectedImage?.page;
     const hit = [...list].reverse().find((im) => at.x >= im.rect[0] && at.x <= im.rect[0] + im.rect[2] && at.y >= im.rect[1] && at.y <= im.rect[1] + im.rect[3]);
-    this.selectedImage = hit ? { page: at.page, ...hit } : null;
+    const p = this.doc.pages[at.page];
+    this.selectedImage = hit && !(small && hit.rect[2] * hit.rect[3] > 0.85 * p.width * p.height) ? { page: at.page, ...hit } : null;
     if (old !== undefined && old !== at.page) this.drawAnnots(old);
     this.drawAnnots(at.page);
     this.ctx.refresh(this, 'selection');
@@ -689,28 +1069,28 @@ export class PdfEditor {
    * fetchStamp(request): gets a time stamp in the web build; finish(id): adds to the signed file.
    */
   async sign(args, { fetchStamp, finish } = {}) {
-    const before = await this.ctx.core('pdf.bytes', { id: this.doc.id });
     const request = { id: this.doc.id, time: Math.floor(Date.now() / 1000), tzOffset: -new Date().getTimezoneOffset(), seed: randomB64(), ...args };
-    // The web build asks the time-stamp server itself: the core says what to send, then signs with the answer.
-    const ask = request.timestampAsk ? await this.ctx.core('pdf.sign', request) : null;
-    let doc = ask ? await this.ctx.core('pdf.sign', { ...request, timestampAsk: undefined, timestampReply: await fetchStamp(ask.timestampRequest) }) : await this.ctx.core('pdf.sign', request);
-    // The certificates and their status go into the file too, when there are any to keep.
-    if (finish) doc = (await finish(this.doc.id).catch(() => null))?.doc ?? doc;
-    this.undoStack.push({ label: 'sign', bytes: before });
-    this.redoStack = [];
-    this.afterChange(doc, null);
-    return doc;
+    return this.inTurn(async () => {
+      const doc = await this.step('sign', async () => {
+        // The web build asks the time-stamp server itself: the core says what to send, then signs with the answer.
+        const ask = request.timestampAsk ? await this.ctx.core('pdf.sign', request) : null;
+        const signed = ask ? await this.ctx.core('pdf.sign', { ...request, timestampAsk: undefined, timestampReply: await fetchStamp(ask.timestampRequest) }) : await this.ctx.core('pdf.sign', request);
+        // The certificates and their status go into the file too, when there are any to keep.
+        return (finish && (await finish(this.doc.id).catch(() => null))?.doc) || signed;
+      });
+      this.afterChange(doc, null);
+      return doc;
+    });
   }
 
   /** Adds what the signatures' checks rest on to the file, so that they can be checked later without a network. */
-  async keepValidation(add) {
-    const before = await this.ctx.core('pdf.bytes', { id: this.doc.id });
-    const out = await add(this.doc.id);
-    if (!out.added) return 0;
-    this.undoStack.push({ label: 'ltv', bytes: before });
-    this.redoStack = [];
-    this.afterChange(out.doc, null);
-    return out.added;
+  keepValidation(add) {
+    return this.inTurn(async () => {
+      let added = 0;
+      const doc = await this.step('ltv', async () => { const out = await add(this.doc.id); added = out.added; return added ? out.doc : null; });
+      if (doc) this.afterChange(doc, null);
+      return added;
+    });
   }
 
   /** Text recognition on `pages`: an invisible text layer where a page is only a picture. */
@@ -733,33 +1113,23 @@ export class PdfEditor {
     this.ctx.refresh(this, 'found');
   }
 
-  async reopen(bytes) {
-    const old = this.doc.id;
-    const doc = await this.ctx.core('pdf.open', { name: this.doc.name ?? 'document.pdf', data: bytes });
-    await this.ctx.core('pdf.close', { id: old }).catch(() => {});
-    this.doc = doc;
-    this.texts.clear(); this.annots.clear(); this.found = []; this.selectedAnnot = null; this.fieldsLoaded = false; this.imageLists.clear(); this.selectedImage = null;
-    const page = this.page;
-    this.build();
-    this.scrollToPage(Math.min(page, this.pageCount - 1), false);
-    this.ctx.changed(this);
+  /** Goes back (or forward again) to a kept state; the one left joins the other stack. */
+  travel(from, to) {
+    return this.inTurn(async () => {
+      const step = from.pop();
+      if (!step) return;
+      const { id } = this.doc;
+      const now = (await this.ctx.core('pdf.snapshot', { id })).snapshot;
+      const doc = await this.ctx.core('pdf.restore', { id, snapshot: step.snapshot });
+      this.ctx.core('pdf.snapshotDrop', { id, snapshots: [step.snapshot] }).catch(() => {});
+      to.push({ label: step.label, snapshot: now });
+      this.selectedAnnot = null;
+      this.afterChange(doc, null);
+    });
   }
 
-  async undo() {
-    const step = this.undoStack.pop();
-    if (!step) return;
-    this.redoStack.push({ label: step.label, bytes: await this.ctx.core('pdf.bytes', { id: this.doc.id }) });
-    await this.reopen(step.bytes);
-    this.dirty = true;
-  }
-
-  async redo() {
-    const step = this.redoStack.pop();
-    if (!step) return;
-    this.undoStack.push({ label: step.label, bytes: await this.ctx.core('pdf.bytes', { id: this.doc.id }) });
-    await this.reopen(step.bytes);
-    this.dirty = true;
-  }
+  undo() { return this.travel(this.undoStack, this.redoStack); }
+  redo() { return this.travel(this.redoStack, this.undoStack); }
 
   canUndo() { return this.undoStack.length > 0; }
   canRedo() { return this.redoStack.length > 0; }
@@ -817,11 +1187,15 @@ export class PdfEditor {
   }
 
   focus() { this.scroll.focus({ preventScroll: true }); }
-  layout() { if (this.fit) this.applyFit(); }
+  /** The window or a panel changed size, or the tab came to the front. */
+  layout() { if (this.fit) this.applyFit(); this.drawNear(); this.split?.layout(); }
 
   destroy() {
     this.observer.disconnect();
     this.resizeObserver.disconnect();
+    clearTimeout(this.drawTimer);
+    this.split?.close();
+    this.closed = true;
     this.ctx.core('pdf.close', { id: this.doc.id }).catch(() => {});
     this.el.remove();
   }
@@ -829,37 +1203,17 @@ export class PdfEditor {
 
 // ───────────────────────── helpers
 
-/** One annotation as SVG (in page points). */
-export function annotSvg(a, selected) {
-  const [x, y, w, h] = a.rect ?? [0, 0, 0, 0];
-  const color = escapeHtml(a.color ?? '#ffeb3b');
-  const op = a.opacity ?? 1;
-  const sw = a.width ?? 2;
-  const sel = selected ? `<rect class="pdf-annot-sel" x="${x - 3}" y="${y - 3}" width="${w + 6}" height="${h + 6}"/>` : '';
-  const quads = a.quads?.length ? a.quads : [a.rect];
-  let body = '';
-  switch (a.type) {
-    case 'highlight': body = quads.map((q) => `<rect x="${q[0]}" y="${q[1]}" width="${q[2]}" height="${q[3]}" fill="${color}" fill-opacity="${op}" style="mix-blend-mode:multiply"/>`).join(''); break;
-    case 'underline': body = quads.map((q) => `<line x1="${q[0]}" y1="${q[1] + q[3] - 0.8}" x2="${q[0] + q[2]}" y2="${q[1] + q[3] - 0.8}" stroke="${color}" stroke-width="1.2"/>`).join(''); break;
-    case 'strikeout': body = quads.map((q) => `<line x1="${q[0]}" y1="${q[1] + q[3] / 2}" x2="${q[0] + q[2]}" y2="${q[1] + q[3] / 2}" stroke="${color}" stroke-width="1.2"/>`).join(''); break;
-    case 'squiggly': body = quads.map((q) => { let d = `M${q[0]} ${q[1] + q[3] - 1}`; for (let k = 0, X = q[0]; X < q[0] + q[2]; X += 2, k += 1) d += ` L${X + 2} ${q[1] + q[3] - (k % 2 ? 1 : 2.5)}`; return `<path d="${d}" fill="none" stroke="${color}" stroke-width="0.9"/>`; }).join(''); break;
-    case 'text': body = `<g transform="translate(${x} ${y}) scale(${w / 20} ${h / 20})"><path d="M2 2h16v12H9l-4 4v-4H2z" fill="${color}" stroke="#5d4037" stroke-width="1"/><path d="M5 6h10M5 9h8" stroke="#5d4037" stroke-width="1"/></g>`; break;
-    case 'freeText': body = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${selected ? color : 'none'}" stroke-dasharray="3 2" stroke-width="0.6"/><foreignObject x="${x}" y="${y}" width="${w}" height="${h}"><div xmlns="http://www.w3.org/1999/xhtml" class="pdf-freetext" style="color:${color};font-size:${a.fontSize ?? 14}px">${escapeHtml(a.contents ?? '')}</div></foreignObject>`; break;
-    case 'ink': body = (a.points ?? []).map((list) => `<polyline points="${list.map((p) => p.join(',')).join(' ')}" fill="none" stroke="${color}" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" stroke-opacity="${op}"/>`).join(''); break;
-    case 'square': body = `<rect x="${x + sw / 2}" y="${y + sw / 2}" width="${Math.max(0, w - sw)}" height="${Math.max(0, h - sw)}" fill="${a.fill ?? 'none'}" stroke="${color}" stroke-width="${sw}" stroke-opacity="${op}"/>`; break;
-    case 'circle': body = `<ellipse cx="${x + w / 2}" cy="${y + h / 2}" rx="${Math.max(0, w / 2 - sw / 2)}" ry="${Math.max(0, h / 2 - sw / 2)}" fill="${a.fill ?? 'none'}" stroke="${color}" stroke-width="${sw}" stroke-opacity="${op}"/>`; break;
-    case 'line': case 'arrow': {
-      const [[x1, y1], [x2, y2]] = a.points?.[0] ?? [[x, y], [x + w, y + h]];
-      const head = a.type === 'arrow' ? (() => { const ang = Math.atan2(y2 - y1, x2 - x1); const L = 6 + sw * 2; return `<path d="M${x2} ${y2} L${x2 - L * Math.cos(ang - 0.45)} ${y2 - L * Math.sin(ang - 0.45)} L${x2 - L * Math.cos(ang + 0.45)} ${y2 - L * Math.sin(ang + 0.45)}Z" fill="${color}"/>`; })() : '';
-      body = `<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${color}" stroke-width="${sw}" stroke-linecap="round"/>${head}`;
-      break;
-    }
-    case 'stamp': body = `<g><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="4" fill="none" stroke="${color}" stroke-width="2.5"/><text x="${x + w / 2}" y="${y + h / 2}" fill="${color}" font-size="${Math.min(h * 0.55, w / Math.max(3, (a.contents ?? '').length) * 1.6)}" font-weight="700" text-anchor="middle" dominant-baseline="central" font-family="sans-serif">${escapeHtml(a.contents ?? '')}</text></g>`; break;
-    case 'link': body = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent" class="pdf-link"/>${selected ? `<rect x="${x}" y="${y}" width="${w}" height="${h}" class="pdf-link-box"/>` : ''}`; break;
-    case 'image': body = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="transparent"/>`; break;
-    default: body = `<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="none" stroke="${color}"/>`;
-  }
-  return `<g class="pdf-annot" data-annot="${escapeHtml(a.id ?? '')}">${body}${sel}</g>`;
+/** Whether an annotation shows on the page (answers and states belong to the note they are about). */
+export const onPage = (a) => !a.hidden && (!a.replyTo || a.group) && !a.state;
+
+const isoNow = () => { const d = new Date(); const o = -d.getTimezoneOffset(); const p = (n) => String(n).padStart(2, '0'); return `${new Date(d.getTime() + o * 60000).toISOString().slice(0, 19)}${o < 0 ? '-' : '+'}${p(Math.floor(Math.abs(o) / 60))}:${p(Math.abs(o) % 60)}`; };
+const neat = (v) => (v >= 100 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 100).toLocaleString('en-US', { maximumFractionDigits: 2 });
+const boxOf = (points) => { const xs = points.map((p) => p[0]); const ys = points.map((p) => p[1]); const x = Math.min(...xs); const y = Math.min(...ys); return [x, y, Math.max(1, Math.max(...xs) - x), Math.max(1, Math.max(...ys) - y)]; };
+
+/** An annotation moved by (dx, dy) points. */
+function moved(a, dx, dy) {
+  const at = ([x, y]) => [x + dx, y + dy];
+  return { ...a, rect: [a.rect[0] + dx, a.rect[1] + dy, a.rect[2], a.rect[3]], ...(a.quads ? { quads: a.quads.map((q) => [q[0] + dx, q[1] + dy, q[2], q[3]]) } : {}), ...(a.points ? { points: a.points.map((l) => l.map(at)) } : {}), ...(a.callout ? { callout: a.callout.map(at) } : {}) };
 }
 
 /** Joins selection rectangles on the same line. */

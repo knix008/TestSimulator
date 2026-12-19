@@ -4,9 +4,11 @@
 // its own font, embedded; lines, colours, pictures, links and bookmarks. What has no letters of its
 // own (equations, drawn shapes) is a picture, with its text behind it so it is found too.
 import { DocView } from './docview.js';
+import { OUTLINE, outlineLevel } from './numbers.js';
 import { pdfFonts } from './pdffonts.js';
 import { effectOf, enclosed, paintEffect, paperLines, rubyNote, verticalMark, verticalText } from './pdfplus.js';
-import { cellLook, changed, pictured, turnedText } from './pdfobjects.js';
+import { boxLook, tableLook, cellLook, changed, pictured, proofMark, shapeDrawn, turnedText } from './pdfobjects.js';
+import { moreOf } from './picturelook.js';
 
 const K = 0.75; // layout px → points
 const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
@@ -111,6 +113,46 @@ async function picked(copy, width, height, scale, pad = 0) {
   g.scale(scale, scale);
   g.drawImage(img, 0, 0);
   return { data: base64Of(canvas.toDataURL('image/png')), kind: 'png', w, h, pad };
+}
+
+/** A page colour that goes over into another, as a picture. */
+function shadeOf(pages, css, p) {
+  const colors = css.match(/rgba?\([^)]*\)/g) ?? [];
+  if (colors.length < 2) return null;
+  return pages.image(`shade|${css}`, () => {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [4, Math.round(p.height)];
+    const g = canvas.getContext('2d');
+    const fill = g.createLinearGradient(0, 0, 0, canvas.height);
+    colors.forEach((c, i) => fill.addColorStop(i / (colors.length - 1), c));
+    g.fillStyle = fill;
+    g.fillRect(0, 0, 4, canvas.height);
+    return { data: base64Of(canvas.toDataURL('image/png')), kind: 'png' };
+  });
+}
+
+/** The picture behind the text of a page, laid as it is there (filling, fitting, in tiles …). */
+async function backOf(pages, el, p) {
+  const cs = getComputedStyle(el);
+  const src = /url\("([^"]+)"\)/.exec(cs.backgroundImage)?.[1];
+  if (!src) return null;
+  const img = new Image();
+  img.src = src;
+  try { await img.decode(); } catch { return null; }
+  return pages.image(`back|${src.length}|${src.slice(-60)}|${cs.backgroundSize}|${cs.backgroundRepeat}|${p.width}x${p.height}`, () => {
+    const canvas = document.createElement('canvas');
+    [canvas.width, canvas.height] = [Math.round(p.width * 2), Math.round(p.height * 2)];
+    const g = canvas.getContext('2d');
+    g.scale(2, 2);
+    const [w, h] = [img.naturalWidth || p.width, img.naturalHeight || p.height];
+    if (/^(repeat|repeat repeat)$/.test(cs.backgroundRepeat)) for (let y = 0; y < p.height; y += h) for (let x = 0; x < p.width; x += w) g.drawImage(img, x, y, w, h);
+    else {
+      const k = cs.backgroundSize === 'cover' ? Math.max(p.width / w, p.height / h) : cs.backgroundSize === 'contain' ? Math.min(p.width / w, p.height / h) : 1;
+      const [a, b] = cs.backgroundSize === '100% 100%' ? [p.width, p.height] : [w * k, h * k];
+      g.drawImage(img, (p.width - a) / 2, (p.height - b) / 2, a, b);
+    }
+    return { data: base64Of(canvas.toDataURL('image/png')), kind: 'png' };
+  });
 }
 
 /** What stands on the pages of `view`, for pdf.compose. */
@@ -288,7 +330,7 @@ class Pages {
       if (!node.data.trim()) continue;
       range.selectNodeContents(node);
       const r = [...range.getClientRects()].find((q) => q.width > 0.01);
-      if (r) return { top: r.top, style: this.styleOf(node.parentElement) };
+      if (r) return { top: r.top, left: r.left, style: this.styleOf(node.parentElement) };
     }
     const br = el.querySelector('br')?.getBoundingClientRect();
     return br?.height ? { top: br.top, style: this.styleOf(el) } : null;
@@ -306,7 +348,7 @@ class Pages {
     const list = li.parentElement;
     let n = list.tagName === 'OL' && list.hasAttribute('start') ? list.start : 1;
     for (const item of list.children) { if (item.hasAttribute('value')) n = item.value; if (item === li) break; if (item.tagName === 'LI') n += 1; }
-    const text = markText(type, n);
+    const text = li.dataset.marker ? `${li.dataset.marker}  ` : markText(type, n);
     if (verticalMark(this, li, text)) return;
     if (text !== null) {
       const w = widthIn(style.css, text);
@@ -352,6 +394,23 @@ class Pages {
     if (words) this.line([[words, r.left, r.width]], r.top, this.styleOf(el), { hidden: true, base: r.bottom - r.height * 0.25, size: r.height * 0.7 });
   }
 
+  /** A drawn shape: its drawing as a picture, its text as text over it (both as a picture when it is turned); a group's objects one by one. */
+  async shape(el, cs, deco, layer) {
+    const turned = cs.rotate !== 'none' && !/^(0|360|-360)deg$/.test(cs.rotate);
+    if (el.dataset.shape === 'group' && !turned && cs.scale === 'none') { await this.walk(el, deco, layer); return; }
+    const words = el.textContent.trim();
+    const whole = turned && Boolean(words || el.querySelector('img')) || el.dataset.shape === 'group';
+    const r = el.getBoundingClientRect();
+    try {
+      const made = await shapeDrawn(el, whole);
+      if (made) {
+        const at = this.at(r);
+        this.add(at.page, { op: 'image', image: this.image(`${el.outerHTML}|${r.width}x${r.height}`, () => ({ data: made.data, kind: made.kind })), x: round((at.x - made.pad + made.x) * K), y: round((at.y - made.pad + made.y) * K), w: round(made.w * K), h: round(made.h * K) }, layer);
+      }
+    } catch { /* its text is there */ }
+    if (whole) { if (words) this.line([[words.replace(/\s+/g, ' '), r.left, r.width]], r.top, this.styleOf(el), { hidden: true, base: r.top + r.height / 2 }); } else await this.walk(el, deco, layer);
+  }
+
   /** Everything under `root`, in the order it is painted. */
   async walk(root, deco = [], layer = 1) {
     for (const node of root.childNodes) {
@@ -361,23 +420,31 @@ class Pages {
       if (cs.display === 'none' || cs.visibility === 'hidden') continue;
       if (node.matches('button, style, script')) continue;
       const own = cs.position === 'absolute' && node.matches('[data-wrap]') ? (node.dataset.wrap === 'behind' ? 0 : 2) : layer;
-      if (node.matches('img, .math')) { await this.picture(node, own); continue; }
+      const more = node.dataset.ix?.includes('"obj"') ? moreOf(node) : null;
+      // (A box that stands for a picture the document does not have is not printed.)
+      if (more?.missing) continue;
+      if (more?.href) this.link(node, more.href);
+      // The objects of a group keep the order they have in it.
+      if (node.matches('.shape.drawn')) { await this.shape(node, cs, deco, node.parentElement.matches('.shape[data-shape="group"]') ? layer : own); continue; }
+      if (node.matches('img, .math')) { await this.picture(node, node.parentElement.matches('.shape[data-shape="group"]') ? layer : own); continue; }
       if (node.matches('.enclose')) { enclosed(this, node, own); continue; }
+      if (node.dataset.commentSign && node.closest('.with-comments') && cs.borderBottomStyle !== 'none') proofMark(this, node, own);
       if (node.matches('.ruby')) rubyNote(this, node, own);
       if (node.matches('.shape')) { await this.picture(node, own); await this.walk(node, deco, own); continue; }
       if (node.matches('input[type="checkbox"]')) { this.tick(node); continue; }
       if (cs.display !== 'contents') this.box(node, cs, own);
-      if (node.matches('td, th')) cellLook(this, node, own);
+      if (node.matches('.part-box') && cs.backgroundImage !== 'none') await boxLook(this, node, cs, own);
+      if (node.tagName === 'TABLE') await tableLook(this, node, own);
+      if (node.matches('td, th')) await cellLook(this, node, own);
       if (node.matches('a[href]')) this.link(node);
       if (node.tagName === 'LI') this.mark(node, cs);
       if (node.matches('.note')) { const l = this.firstLine(node); const p = this.styleOf(node, '::before'); if (l && node.dataset.label) this.line([[node.dataset.label, node.getBoundingClientRect().left, widthIn(p.css, node.dataset.label)]], 0, p, { base: l.top + l.style.up }); }
       if (node.matches('.toc-page, span.tab[data-leader]')) this.leader(node);
-      if (this.numbered && node.parentElement === this.view.body && /^(P|H[123]|LI)$/.test(node.tagName)) {
-        this.count += 1;
+      if (node.dataset.hnum) {
+        // The number of a heading, just before its first letter.
         const l = this.firstLine(node);
         const p = this.styleOf(node, '::before');
-        const w = widthIn(p.css, String(this.count));
-        if (l && node.tagName !== 'LI') this.line([[String(this.count), node.getBoundingClientRect().left - 10 / K - w, w]], 0, p, { base: l.top + l.style.up });
+        if (l) this.line([[node.dataset.hnum, l.left - widthIn(p.css, `${node.dataset.hnum} `), widthIn(p.css, node.dataset.hnum)]], 0, p, { base: l.top + l.style.up, deco });
       }
       const lines = cs.textDecorationLine;
       let next = deco;
@@ -417,8 +484,7 @@ class Pages {
     this.add(page, { op: 'line', x1: round(x * K), x2: round((x + right - left) * K), y1: round(line * K), y2: round(line * K), w: /dash|hyphen|line|underscore/.test(kind) ? 0.6 : 1, color: toc ? '#8a9099' : style.fill.color, dash: /dash|hyphen/.test(kind) ? 'dashed' : /line|underscore/.test(kind) ? undefined : 'dotted' });
   }
 
-  link(a) {
-    const href = a.getAttribute('href');
+  link(a, href = a.getAttribute('href')) {
     let to = null;
     if (href.startsWith('#')) {
       const id = decodeURIComponent(href.slice(1));
@@ -474,6 +540,11 @@ class Pages {
     list.splice(list.indexOf(op), 0, { op: 'image', image, ...place, ...(op.alpha ? { alpha: op.alpha } : {}) });
   }
 
+  /** A picture over the whole paper of a page. */
+  paper(page, p, image, alpha = 1) {
+    if (image !== null) this.add(page, { op: 'image', image, x: 0, y: 0, w: round(p.width * K), h: round(p.height * K), ...(alpha < 0.999 ? { alpha: round(alpha) } : {}) }, 0);
+  }
+
   async read() {
     const { view } = this;
     for (const sheet of view.sheets.children) {
@@ -481,6 +552,10 @@ class Pages {
       const fill = colorOf(getComputedStyle(sheet).backgroundColor);
       const { p } = view.boxes[page];
       if (fill && fill.color !== '#ffffff') this.add(page, { op: 'rect', x: 0, y: 0, w: round(p.width * K), h: round(p.height * K), fill: fill.color }, 0);
+      const shade = sheet.querySelector(':scope > .sheet-shade');
+      if (shade) this.paper(page, p, shadeOf(this, getComputedStyle(shade).backgroundImage, p));
+      const picture = sheet.querySelector(':scope > .sheet-picture');
+      if (picture) this.paper(page, p, await backOf(this, picture, p), Number(getComputedStyle(picture).opacity));
       const border = sheet.querySelector(':scope > .sheet-border');
       if (border) this.box(border, getComputedStyle(border), 0);
       const mark = sheet.querySelector(':scope > .sheet-watermark > span');
@@ -488,23 +563,22 @@ class Pages {
         const style = this.styleOf(mark);
         const text = mark.textContent;
         const w = widthIn(style.css, text);
-        const turn = (-40 * Math.PI) / 180;
+        const angle = Number(mark.dataset.angle ?? -40);
+        const turn = (angle * Math.PI) / 180;
         const mid = (style.up - style.down) / 2;
         const x = p.width / 2 - (w / 2) * Math.cos(turn) - mid * Math.sin(turn);
         const y = p.height / 2 - (w / 2) * Math.sin(turn) + mid * Math.cos(turn);
-        const op = { op: 'text', font: style.font, size: round(style.size * K), color: style.fill.color, alpha: round(style.fill.alpha), y: round(y * K), words: [[text, round(x * K), round(w * K)]], angle: -40 };
+        const op = { op: 'text', font: style.font, size: round(style.size * K), color: style.fill.color, alpha: round(style.fill.alpha * Number(getComputedStyle(mark).opacity)), y: round(y * K), words: [[text, round(x * K), round(w * K)]], angle };
         for (const c of text) this.fonts[style.font].chars.add(c);
         this.add(page, op, 0);
       }
       paperLines(this, sheet, page);
-      for (const part of sheet.querySelectorAll(':scope > .sheet-part')) await this.walk(part);
+      for (const part of sheet.querySelectorAll(':scope > .sheet-part')) if (!part.hidden) await this.walk(part, [], part.matches('.sheet-master') ? 0 : 1);
     }
     await this.walk(view.under, [], 0);
-    this.numbered = view.stack.classList.contains('line-numbers');
-    this.count = 0;
     await this.walk(view.body);
     if (!view.notesWrap.hidden) await this.walk(view.notesWrap);
-    this.outline = [...view.body.querySelectorAll('h1, h2, h3, h4, h5, h6')].filter((h) => h.textContent.trim() && h.getClientRects().length).map((h) => { const d = this.at(h.getBoundingClientRect()); return { title: h.textContent.trim(), level: Number(h.tagName[1]), page: d.page, top: round(d.y * K) }; });
+    this.outline = [...view.body.querySelectorAll(OUTLINE)].filter((h) => h.textContent.trim() && h.getClientRects().length).map((h) => { const d = this.at(h.getBoundingClientRect()); return { title: h.textContent.trim(), level: outlineLevel(h), page: d.page, top: round(d.y * K) }; });
   }
 }
 
@@ -521,7 +595,7 @@ export async function documentPdf(model, { core, settings = {}, name = '', ask =
   const fonts = await pdfFonts(core);
   const parts = await core('toEditor', { doc: model });
   const host = document.createElement('div');
-  host.className = 'pdf-pages';
+  host.className = settings.markupPrint ? 'pdf-pages with-comments' : 'pdf-pages';
   host.inert = true;
   host.setAttribute('aria-hidden', 'true');
   document.body.appendChild(host);

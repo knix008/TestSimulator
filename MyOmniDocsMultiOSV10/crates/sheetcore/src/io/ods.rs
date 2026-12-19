@@ -1,15 +1,16 @@
 //! OpenDocument spreadsheets (.ods): read and write.
 
 use super::{input_for_value, Loaded};
-use crate::addr::{col_name, Rect};
+use super::ods_formula::{calc_of, calc_xml, from_openformula, of_ref, of_ref_to_a1, read_source, sources_xml, targets, to_openformula};
+use crate::addr::Rect;
 use crate::dates;
-use crate::formula::{BinOp, CRef, Expr, RefExpr};
+use crate::formula::Expr;
 use crate::model::{BookProtection, BorderSide, Borders, Cell, DefName, Doc, Note, Password, Props, Sheet, SheetProtection, Style, Styles};
 use crate::numfmt;
 use crate::util::{attr, child, children, parse_xml, xml_escape, Node, ZipIn, ZipOut};
-use crate::value::{num_text, ErrKind, Value};
+use crate::value::{ErrKind, Value};
 use crate::Workbook;
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 use std::sync::Arc;
 
@@ -19,258 +20,9 @@ pub(crate) fn quote_sheet(name: &str) -> String {
     format!("'{}'", name.replace('\'', "''"))
 }
 
-/// One end inside brackets: "$Sheet2.$A$1", "'My sheet'.A1", ".A1" → (sheet, cell).
-fn split_of_ref(part: &str) -> (Option<String>, String) {
-    let part = part.trim();
-    // The cell is after the last '.' that is outside quotes.
-    let mut quoted = false;
-    let mut dot = None;
-    for (i, ch) in part.char_indices() {
-        match ch {
-            '\'' => quoted = !quoted,
-            '.' if !quoted => dot = Some(i),
-            _ => {}
-        }
-    }
-    match dot {
-        Some(i) => {
-            let sheet = part[..i].trim_start_matches('$');
-            let cell = part[i + 1..].to_string();
-            if sheet.is_empty() {
-                (None, cell)
-            } else {
-                let name = if sheet.starts_with('\'') && sheet.ends_with('\'') && sheet.len() >= 2 {
-                    sheet[1..sheet.len() - 1].replace("''", "'")
-                } else {
-                    sheet.to_string()
-                };
-                (Some(name), cell)
-            }
-        }
-        None => (None, part.to_string()),
-    }
-}
-
-/// "[.A1:.B2]" contents → A1 syntax.
-fn of_ref_to_a1(inner: &str) -> String {
-    let mut parts = Vec::new();
-    let mut quoted = false;
-    let mut start = 0;
-    for (i, ch) in inner.char_indices() {
-        match ch {
-            '\'' => quoted = !quoted,
-            ':' if !quoted => {
-                parts.push(&inner[start..i]);
-                start = i + 1;
-            }
-            _ => {}
-        }
-    }
-    parts.push(&inner[start..]);
-    let (sheet, first) = split_of_ref(parts[0]);
-    let mut out = String::new();
-    if let Some(s) = &sheet {
-        out.push_str(&quote_sheet(s));
-        out.push('!');
-    }
-    out.push_str(&first);
-    if let Some(p) = parts.get(1) {
-        let (_, second) = split_of_ref(p);
-        out.push(':');
-        out.push_str(&second);
-    }
-    out
-}
-
-/// OpenFormula text ("of:=SUM([.A1:.B2];1)") → A1 formula text without "=".
-pub fn from_openformula(text: &str) -> String {
-    let body = text.trim();
-    let body = match body.find(":=") {
-        Some(p) if p < 10 && body[..p].chars().all(|c| c.is_ascii_alphanumeric()) => &body[p + 2..],
-        _ => body.trim_start_matches('='),
-    };
-    let mut out = String::with_capacity(body.len());
-    let chars: Vec<char> = body.chars().collect();
-    let mut i = 0;
-    let mut braces = 0;
-    while i < chars.len() {
-        let c = chars[i];
-        match c {
-            '"' => {
-                out.push(c);
-                i += 1;
-                while i < chars.len() {
-                    out.push(chars[i]);
-                    if chars[i] == '"' {
-                        if chars.get(i + 1) == Some(&'"') {
-                            out.push('"');
-                            i += 2;
-                            continue;
-                        }
-                        break;
-                    }
-                    i += 1;
-                }
-            }
-            '[' => {
-                let mut j = i + 1;
-                let mut quoted = false;
-                while j < chars.len() && (quoted || chars[j] != ']') {
-                    if chars[j] == '\'' {
-                        quoted = !quoted;
-                    }
-                    j += 1;
-                }
-                let inner: String = chars[i + 1..j.min(chars.len())].iter().collect();
-                out.push_str(&of_ref_to_a1(&inner));
-                i = j;
-            }
-            '{' => {
-                braces += 1;
-                out.push(c);
-            }
-            '}' => {
-                braces -= 1;
-                out.push(c);
-            }
-            ';' => out.push(','),
-            '|' if braces > 0 => out.push(';'),
-            '~' => out.push(','),
-            _ => out.push(c),
-        }
-        i += 1;
-    }
-    out
-}
-
-fn of_cref(c: &CRef, out: &mut String) {
-    if let Some(col) = c.col {
-        if c.col_abs {
-            out.push('$');
-        }
-        out.push_str(&col_name(col));
-    }
-    if let Some(row) = c.row {
-        if c.row_abs {
-            out.push('$');
-        }
-        out.push_str(&(row + 1).to_string());
-    }
-}
-
-fn of_ref(r: &RefExpr, out: &mut String) {
-    out.push('[');
-    if let Some(s) = &r.sheet {
-        out.push('$');
-        let plain = s.chars().all(|c| c.is_alphanumeric() || c == '_');
-        if plain {
-            out.push_str(s);
-        } else {
-            out.push_str(&quote_sheet(s));
-        }
-    }
-    out.push('.');
-    if r.invalid {
-        out.push_str("#REF!");
-    } else {
-        of_cref(&r.a, out);
-        if let Some(b) = &r.b {
-            out.push_str(":.");
-            of_cref(b, out);
-        }
-    }
-    out.push(']');
-}
-
-fn of_expr(e: &Expr, out: &mut String) {
-    match e {
-        Expr::Num(n) => out.push_str(&num_text(*n)),
-        Expr::Str(s) => {
-            out.push('"');
-            out.push_str(&s.replace('"', "\"\""));
-            out.push('"');
-        }
-        Expr::Bool(b) => out.push_str(if *b { "TRUE()" } else { "FALSE()" }),
-        Expr::Err(k) => out.push_str(k.text()),
-        Expr::Ref(r) => of_ref(r, out),
-        // The format has no structured references: the range they stand for.
-        Expr::Table(t) => match &t.bound {
-            Some(r) => of_ref(r, out),
-            None => out.push_str("#REF!"),
-        },
-        Expr::Spill(r) => {
-            of_ref(r, out);
-            out.push('#');
-        }
-        Expr::Name(n) => out.push_str(n),
-        Expr::Func(name, args) => {
-            out.push_str(name);
-            out.push('(');
-            for (i, a) in args.iter().enumerate() {
-                if i > 0 {
-                    out.push(';');
-                }
-                of_expr(a, out);
-            }
-            out.push(')');
-        }
-        Expr::Call(callee, args) => {
-            of_expr(callee, out);
-            out.push('(');
-            for (i, a) in args.iter().enumerate() {
-                if i > 0 {
-                    out.push(';');
-                }
-                of_expr(a, out);
-            }
-            out.push(')');
-        }
-        Expr::Neg(x) => {
-            out.push('-');
-            of_expr(x, out);
-        }
-        Expr::Plus(x) => {
-            out.push('+');
-            of_expr(x, out);
-        }
-        Expr::Percent(x) => {
-            of_expr(x, out);
-            out.push('%');
-        }
-        Expr::Bin(op, a, b) => {
-            of_expr(a, out);
-            out.push_str(if *op == BinOp::Range { ":" } else { op.text() });
-            of_expr(b, out);
-        }
-        Expr::Paren(x) => {
-            out.push('(');
-            of_expr(x, out);
-            out.push(')');
-        }
-        Expr::Array(rows) => {
-            out.push('{');
-            for (i, row) in rows.iter().enumerate() {
-                if i > 0 {
-                    out.push('|');
-                }
-                for (j, item) in row.iter().enumerate() {
-                    if j > 0 {
-                        out.push(';');
-                    }
-                    of_expr(item, out);
-                }
-            }
-            out.push('}');
-        }
-        Expr::Missing => {}
-    }
-}
-
-/// A formula expression → "of:=…".
-pub fn to_openformula(e: &Expr) -> String {
-    let mut out = String::from("of:=");
-    of_expr(e, &mut out);
-    out
+/// Where the names of a sheet go when they are known (no text of a file has this character).
+fn names_mark(si: usize) -> String {
+    format!("\u{1}names{si}\u{1}")
 }
 
 // ───────────────────────── lengths, colours, borders
@@ -313,6 +65,8 @@ fn border_from(text: &str) -> Option<BorderSide> {
                 "double" => "double",
                 "dashed" => "dashed",
                 "dotted" => "dotted",
+                "dash-dot" => "dash-dot",
+                "dash-dot-dot" => "dash-dot-dot",
                 _ => kind,
             };
         }
@@ -321,6 +75,8 @@ fn border_from(text: &str) -> Option<BorderSide> {
         "double" => "double",
         "dashed" => "dashed",
         "dotted" => "dotted",
+        "dash-dot" => "dashDot",
+        "dash-dot-dot" => "dashDotDot",
         _ if width >= 2.2 => "thick",
         _ if width >= 1.2 => "medium",
         _ if width < 0.5 => "hair",
@@ -335,6 +91,11 @@ fn border_to(side: &BorderSide) -> String {
         "thick" => ("2.5pt", "solid"),
         "dashed" => ("0.74pt", "dashed"),
         "dotted" => ("0.74pt", "dotted"),
+        "mediumDashed" => ("1.75pt", "dashed"),
+        "dashDot" => ("0.74pt", "dash-dot"),
+        "mediumDashDot" | "slantDashDot" => ("1.75pt", "dash-dot"),
+        "dashDotDot" => ("0.74pt", "dash-dot-dot"),
+        "mediumDashDotDot" => ("1.75pt", "dash-dot-dot"),
         "double" => ("2.01pt", "double"),
         "hair" => ("0.26pt", "solid"),
         _ => ("0.74pt", "solid"),
@@ -539,7 +300,82 @@ fn data_styles(docs: &[&roxmltree::Document]) -> HashMap<String, String> {
     out
 }
 
+/// Font properties of a style:text-properties.
+fn text_props(s: &mut Style, tp: Node, fonts: &HashMap<String, String>) {
+    if attr(tp, "font-weight") == Some("bold") {
+        s.bold = Some(true);
+    }
+    if attr(tp, "font-style") == Some("italic") {
+        s.italic = Some(true);
+    }
+    if attr(tp, "text-underline-style").is_some_and(|v| v != "none") {
+        s.underline = Some(true);
+    }
+    if attr(tp, "text-line-through-style").is_some_and(|v| v != "none") {
+        s.strike = Some(true);
+    }
+    if let Some(c) = attr(tp, "color") {
+        s.color = Some(c.to_ascii_lowercase());
+    }
+    if let Some(z) = tp.attributes().find(|a| a.name() == "font-size" && a.namespace().is_some_and(|ns| ns.contains("xsl-fo"))) {
+        if let Some(px) = length_px(z.value()) {
+            s.size = Some((px * 72.0 / 96.0 * 10.0).round() / 10.0);
+        }
+    }
+    let family = tp
+        .attributes()
+        .find(|a| a.name() == "font-family" && a.namespace().is_some_and(|ns| ns.contains("xsl-fo")))
+        .map(|a| a.value().trim_matches('\'').to_string());
+    let named = tp
+        .attributes()
+        .find(|a| a.name() == "font-name" && a.namespace().is_some_and(|ns| ns.contains(":style:")))
+        .map(|a| fonts.get(a.value()).cloned().unwrap_or_else(|| a.value().to_string()));
+    if let Some(f) = family.or(named) {
+        s.font = Some(f);
+    }
+    if attr(tp, "text-underline-type") == Some("double") && s.underline == Some(true) {
+        s.underline_kind = Some("double".into());
+    }
+    s.vert = match attr(tp, "text-position").and_then(|p| p.split_whitespace().next()) {
+        Some("super") => Some("super".into()),
+        Some("sub") => Some("sub".into()),
+        Some(p) => p.trim_end_matches('%').parse::<f64>().ok().filter(|v| *v != 0.0).map(|v| if v > 0.0 { "super" } else { "sub" }.into()),
+        None => None,
+    };
+}
+
 /// Cell styles: name → (style, parent).
+/// The styles of text:span elements.
+fn span_styles(docs: &[&roxmltree::Document], fonts: &HashMap<String, String>) -> HashMap<String, Style> {
+    let mut out = HashMap::new();
+    for d in docs {
+        for n in d.descendants().filter(|n| n.is_element() && n.tag_name().name() == "style" && attr(*n, "family") == Some("text")) {
+            if let (Some(name), Some(tp)) = (attr(n, "name"), child(n, "text-properties")) {
+                let mut s = Style::default();
+                text_props(&mut s, tp, fonts);
+                // Words a span uses to switch something of the cell off.
+                if attr(tp, "font-weight") == Some("normal") {
+                    s.bold = Some(false);
+                }
+                if attr(tp, "font-style") == Some("normal") {
+                    s.italic = Some(false);
+                }
+                if attr(tp, "text-underline-style") == Some("none") {
+                    s.underline = Some(false);
+                }
+                if attr(tp, "text-line-through-style") == Some("none") {
+                    s.strike = Some(false);
+                }
+                if attr(tp, "text-position").is_some() && s.vert.is_none() {
+                    s.vert = Some("none".into());
+                }
+                out.insert(name.to_string(), s);
+            }
+        }
+    }
+    out
+}
+
 fn cell_styles(docs: &[&roxmltree::Document], formats: &HashMap<String, String>, fonts: &HashMap<String, String>) -> HashMap<String, Style> {
     let mut raw: HashMap<String, (Style, Option<String>)> = HashMap::new();
     for d in docs {
@@ -557,37 +393,7 @@ fn cell_styles(docs: &[&roxmltree::Document], formats: &HashMap<String, String>,
                 }
             }
             if let Some(tp) = child(n, "text-properties") {
-                if attr(tp, "font-weight") == Some("bold") {
-                    s.bold = Some(true);
-                }
-                if attr(tp, "font-style") == Some("italic") {
-                    s.italic = Some(true);
-                }
-                if attr(tp, "text-underline-style").is_some_and(|v| v != "none") {
-                    s.underline = Some(true);
-                }
-                if attr(tp, "text-line-through-style").is_some_and(|v| v != "none") {
-                    s.strike = Some(true);
-                }
-                if let Some(c) = attr(tp, "color") {
-                    s.color = Some(c.to_ascii_lowercase());
-                }
-                if let Some(z) = tp.attributes().find(|a| a.name() == "font-size" && a.namespace().is_some_and(|ns| ns.contains("xsl-fo"))) {
-                    if let Some(px) = length_px(z.value()) {
-                        s.size = Some((px * 72.0 / 96.0 * 10.0).round() / 10.0);
-                    }
-                }
-                let family = tp
-                    .attributes()
-                    .find(|a| a.name() == "font-family" && a.namespace().is_some_and(|ns| ns.contains("xsl-fo")))
-                    .map(|a| a.value().trim_matches('\'').to_string());
-                let named = tp
-                    .attributes()
-                    .find(|a| a.name() == "font-name" && a.namespace().is_some_and(|ns| ns.contains(":style:")))
-                    .map(|a| fonts.get(a.value()).cloned().unwrap_or_else(|| a.value().to_string()));
-                if let Some(f) = family.or(named) {
-                    s.font = Some(f);
-                }
+                text_props(&mut s, tp, fonts);
             }
             if let Some(cp) = child(n, "table-cell-properties") {
                 if let Some(p) = attr(cp, "cell-protect") {
@@ -604,6 +410,15 @@ fn cell_styles(docs: &[&roxmltree::Document], formats: &HashMap<String, String>,
                     if bg != "transparent" {
                         s.fill = Some(bg.to_ascii_lowercase());
                     }
+                }
+                if attr(cp, "shrink-to-fit") == Some("true") {
+                    s.shrink = Some(true);
+                }
+                if attr(cp, "repeat-content") == Some("true") {
+                    s.h_align = Some("fill".into());
+                }
+                if attr(cp, "direction") == Some("ttb") {
+                    s.rotate = Some(255.0);
                 }
                 if attr(cp, "wrap-option") == Some("wrap") {
                     s.wrap = Some(true);
@@ -645,7 +460,12 @@ fn cell_styles(docs: &[&roxmltree::Document], formats: &HashMap<String, String>,
                 }
             }
             if let Some(pp) = child(n, "paragraph-properties") {
-                if let Some(a) = attr(pp, "text-align") {
+                s.read_order = match attr(pp, "writing-mode") {
+                    Some("rl-tb") | Some("rl") => Some("rtl".into()),
+                    Some("lr-tb") | Some("lr") => Some("ltr".into()),
+                    _ => None,
+                };
+                if let Some(a) = attr(pp, "text-align").filter(|_| s.h_align.is_none()) {
                     s.h_align = match a {
                         "center" => Some("center".into()),
                         "end" | "right" => Some("right".into()),
@@ -659,6 +479,10 @@ fn cell_styles(docs: &[&roxmltree::Document], formats: &HashMap<String, String>,
                         s.indent = Some((m / 9.0).round().max(1.0));
                     }
                 }
+            }
+            // What our own files add for the rest.
+            if let Some(Ok(serde_json::Value::Object(look))) = n.attribute((OMNI_NS, "look")).map(serde_json::from_str::<serde_json::Value>) {
+                s = s.patched(&look);
             }
             raw.insert(name, (s, attr(n, "parent-style-name").map(String::from)));
         }
@@ -689,7 +513,7 @@ fn cell_styles(docs: &[&roxmltree::Document], formats: &HashMap<String, String>,
     out
 }
 
-fn parse_date_value(v: &str) -> Option<f64> {
+pub(crate) fn parse_date_value(v: &str) -> Option<f64> {
     let (date, time) = v.split_once('T').unwrap_or((v, ""));
     let mut parts = date.split('-');
     let y: i64 = parts.next()?.parse().ok()?;
@@ -767,13 +591,45 @@ fn para_text(n: Node, link: &mut Option<String>, out: &mut String) {
     }
 }
 
+/// The spans of a paragraph: texts with the font properties their text style adds (None: the cell's look).
+fn para_spans(n: Node, look: Option<&Style>, styles: &HashMap<String, Style>, out: &mut Vec<(String, Option<Style>)>) {
+    for c in n.children() {
+        if c.is_element() && c.tag_name().name() == "span" {
+            let own = attr(c, "style-name").and_then(|s| styles.get(s));
+            let both = match (look, own) {
+                (Some(a), Some(b)) => Some(crate::looks::whole(a, b)),
+                (a, b) => b.or(a).cloned(),
+            };
+            para_spans(c, both.as_ref(), styles, out);
+        } else if c.is_element() && c.tag_name().name() == "a" {
+            para_spans(c, look, styles, out);
+        } else if c.is_text() {
+            out.push((c.text().unwrap_or("").into(), look.cloned()));
+        } else if c.is_element() {
+            let s = match c.tag_name().name() {
+                "s" => " ".repeat(attr(c, "c").and_then(|v| v.parse::<usize>().ok()).unwrap_or(1).min(1000)),
+                "tab" => "\t".into(),
+                "line-break" => "\n".into(),
+                _ => continue,
+            };
+            out.push((s, look.cloned()));
+        }
+    }
+}
+
 struct Reader<'a> {
+    /// Styles of text:span.
+    text_styles: HashMap<String, Style>,
     cell_styles: HashMap<String, Style>,
     col_styles: HashMap<String, f64>,
     row_styles: HashMap<String, f64>,
     table_styles: HashMap<String, (bool, Option<String>)>,
     styles: &'a mut Styles,
     style_ids: HashMap<String, u32>,
+    /// Runs of cells with a data validation rule in the table being read.
+    checked: Vec<(String, Rect)>,
+    /// Cells with array formulas; usize::MAX stands for the sheet being read.
+    arrays: Vec<(usize, u32, u32)>,
 }
 
 impl Reader<'_> {
@@ -878,6 +734,15 @@ impl Reader<'_> {
         for (rn, level) in row_nodes {
             row_starts.push(row);
             let rep: u32 = attr(rn, "number-rows-repeated").and_then(|v| v.parse().ok()).unwrap_or(1);
+            let mut at = 0u32;
+            for cn in rn.children().filter(|c| c.is_element()) {
+                let n: u32 = attr(cn, "number-columns-repeated").and_then(|v| v.parse().ok()).unwrap_or(1);
+                if let Some(name) = attr(cn, "content-validation-name").filter(|_| at < crate::addr::MAX_COLS && row < crate::addr::MAX_ROWS) {
+                    let end = (row.saturating_add(rep).min(crate::addr::MAX_ROWS) - 1, at.saturating_add(n).min(crate::addr::MAX_COLS) - 1);
+                    self.checked.push((name.to_string(), Rect::new(row, at, end.0, end.1)));
+                }
+                at = at.saturating_add(n);
+            }
             let height = attr(rn, "style-name").and_then(|n| self.row_styles.get(n)).copied();
             let hidden = matches!(attr(rn, "visibility"), Some("collapse" | "filter"));
             let has_content = rn.children().any(|c| {
@@ -947,6 +812,13 @@ impl Reader<'_> {
                 for k in 0..rep.min(256) {
                     sheet.cells.insert((r, c + k), cell.clone().unwrap());
                 }
+                let span = |k: &str| attr(cn, k).and_then(|v| v.parse::<u32>().ok());
+                if let (Some(w), Some(h)) = (span("number-matrix-columns-spanned"), span("number-matrix-rows-spanned")) {
+                    self.arrays.push((usize::MAX, r, c));
+                    if let Some(x) = sheet.cells.get_mut(&(r, c)).filter(|_| w * h > 1) {
+                        x.spill_size = Some((h, w));
+                    }
+                }
             }
             if !covered {
                 let cs: u32 = attr(cn, "number-columns-spanned").and_then(|v| v.parse().ok()).unwrap_or(1);
@@ -962,13 +834,23 @@ impl Reader<'_> {
     fn cell(&mut self, cn: Node, mut style: u32) -> Option<Cell> {
         let vt = attr(cn, "value-type");
         let mut link = None;
-        let mut lines = Vec::new();
+        let mut lines: Vec<String> = Vec::new();
+        let mut spans: Vec<(String, Option<Style>)> = Vec::new();
         let mut note = None;
         for ch in cn.children().filter(|x| x.is_element()) {
             match ch.tag_name().name() {
                 "p" => {
                     let mut s = String::new();
                     para_text(ch, &mut link, &mut s);
+                    if children(ch, "span").next().is_some() || !spans.is_empty() {
+                        if spans.is_empty() && !lines.is_empty() {
+                            spans.push((lines.join("\n"), None));
+                        }
+                        if !lines.is_empty() {
+                            spans.push(("\n".into(), None));
+                        }
+                        para_spans(ch, None, &self.text_styles, &mut spans);
+                    }
                     lines.push(s);
                 }
                 "annotation" => {
@@ -1035,6 +917,12 @@ impl Reader<'_> {
         }
         if cell.formula.is_none() {
             cell.input = input_for_value(&cell.value, self.styles.num_fmt(style));
+            if matches!(&cell.value, Value::Str(t) if *t == text) && spans.iter().any(|x| x.1.is_some()) {
+                let base = self.styles.get(style).clone();
+                // A span adds to the cell's look; the runs say what differs from it.
+                let full: Vec<(String, Option<Style>)> = spans.into_iter().map(|(t, s)| (t, s.map(|s| crate::looks::whole(&base, &s)))).collect();
+                cell.rich = crate::looks::from_pieces(&full, &base);
+            }
         }
         Some(cell)
     }
@@ -1067,6 +955,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             }
         }
     }
+    let text_styles = span_styles(&docs, &fonts);
     let mut cell_styles = cell_styles(&docs, &formats, &fonts);
     let own_styles = crate::misc::ods::mark_named(&docs, &mut cell_styles);
     let mut col_styles = HashMap::new();
@@ -1098,9 +987,11 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     }
     let mut drawings = slidecore::odp::DrawingReader::new(bytes, cx.root_element(), sx.as_ref().map(|s| s.root_element())).ok();
     let mut styles = Styles::default();
-    let mut reader = Reader { cell_styles, col_styles, row_styles, table_styles, styles: &mut styles, style_ids: HashMap::new() };
+    let mut reader = Reader { text_styles, cell_styles, col_styles, row_styles, table_styles, styles: &mut styles, style_ids: HashMap::new(), checked: Vec::new(), arrays: Vec::new() };
     let mut sheets: Vec<Sheet> = Vec::new();
     let mut names = Vec::new();
+    let mut links = Vec::new();
+    let rules = super::ods_rules::read_validations(cx.root_element());
     for t in cx.descendants().filter(|n| n.is_element() && n.tag_name().name() == "table") {
         if t.ancestors().skip(1).any(|a| a.tag_name().name() == "table") {
             continue;
@@ -1113,13 +1004,32 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             }
             continue;
         }
+        reader.arrays.retain(|a| a.0 != usize::MAX);
+        reader.checked.clear();
         let mut sheet = reader.table(t);
+        if read_source(t, &sheet, &mut links) {
+            continue;
+        }
+        for a in reader.arrays.iter_mut().filter(|a| a.0 == usize::MAX) {
+            a.0 = sheets.len();
+            let Some((h, w)) = sheet.get(a.1, a.2).and_then(|x| x.spill_size) else { continue };
+            for k in sheet.cells_in(Rect::new(a.1, a.2, a.1 + h - 1, a.2 + w - 1)).map(|(r, c, _)| (r, c)).collect::<Vec<_>>() {
+                if let Some(x) = sheet.cells.get_mut(&k).filter(|x| k != (a.1, a.2) && x.formula.is_none()) {
+                    x.input.clear();
+                    x.spill_from = Some((a.1, a.2));
+                }
+            }
+        }
         crate::pagefiles::ods_read_table(t, &docs, &mut sheet);
         super::ods_shapes::read(&mut zip, &mut drawings, t, &mut sheet);
+        super::ods_rules::place_validations(&mut sheet, &rules, std::mem::take(&mut reader.checked));
+        super::ods_rules::read_conditional(t, &mut sheet, &reader.cell_styles);
+        super::ods_spark::read_sparklines(t, &mut sheet);
         super::ods_extras::read_extras(t, &mut sheet);
         crate::misc::api::settle_cameras(&mut sheet);
         sheets.push(sheet);
     }
+    let arrays: HashSet<(usize, u32, u32)> = std::mem::take(&mut reader.arrays).into_iter().filter(|a| a.0 != usize::MAX).collect();
     super::ods_pivot::read_pivots(cx.root_element(), &mut sheets);
     super::ods_extras::pivot_extras(cx.root_element(), &mut sheets);
     super::ods_tables::read_database_ranges(cx.root_element(), &mut sheets);
@@ -1133,7 +1043,10 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             };
             if let Some(r) = refers {
                 let r = crate::formula::parse(&r).map(|e| crate::formula::print(&e)).unwrap_or(r);
-                names.push(DefName::new(name, &r));
+                // Names inside a table belong to its sheet.
+                let scope = ne.parent().filter(|p| p.tag_name().name() == "table").and_then(|p| attr(p, "name")).map(String::from);
+                let comment = n.attribute((OMNI_NS, "comment")).unwrap_or_default().to_string();
+                names.push(DefName { comment, ..DefName::new(name, &r).scoped(scope) });
             }
         }
     }
@@ -1180,7 +1093,22 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             first.misc.book.get_or_insert_with(Default::default).cell_styles = own_styles;
         }
     }
-    let doc = Doc { sheets: sheets.into_iter().map(Arc::new).collect(), names, props, active: 0, protection };
+    let mut doc = Doc { sheets: sheets.into_iter().map(Arc::new).collect(), names, props, active: 0, protection };
+    let known = crate::misc::book(&doc).is_some_and(|b| !b.links.is_empty());
+    if !links.is_empty() && !known {
+        crate::misc::book_mut(&mut doc).links = links;
+    }
+    if known {
+        // Our own data says where the files are and how the workbook calls them.
+        crate::links::each_in_doc(&mut doc, &mut |e| crate::links::rename_books(e, &|_, b| Some(b.to_string())));
+    }
+    let settings = cx.descendants().find(|n| n.is_element() && n.tag_name().name() == "spreadsheet").and_then(calc_of);
+    if let Some(c) = settings.filter(|_| crate::misc::book(&doc).is_none_or(|b| b.calc.is_none())) {
+        crate::misc::book_mut(&mut doc).calc = Some(c);
+    }
+    if !meta_text.contains("<meta:generator>MyOmniDocs<") {
+        crate::links::mark_older(&mut doc, &arrays);
+    }
     Ok(Loaded { doc, styles })
 }
 
@@ -1651,13 +1579,57 @@ fn data_style_xml(name: &str, code: &str) -> String {
     out
 }
 
+/// The attributes of a style:text-properties.
+fn text_props_xml(s: &Style) -> String {
+    let mut tp = String::new();
+    if s.bold == Some(true) {
+        tp.push_str(" fo:font-weight=\"bold\" style:font-weight-asian=\"bold\" style:font-weight-complex=\"bold\"");
+    }
+    if s.italic == Some(true) {
+        tp.push_str(" fo:font-style=\"italic\" style:font-style-asian=\"italic\"");
+    }
+    if s.underline == Some(true) {
+        if s.underline_kind.as_deref().is_some_and(|k| k.starts_with("double")) {
+            tp.push_str(" style:text-underline-type=\"double\"");
+        }
+        tp.push_str(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"");
+    }
+    if s.strike == Some(true) {
+        tp.push_str(" style:text-line-through-style=\"solid\"");
+    }
+    if let Some(c) = &s.color {
+        let _ = write!(tp, " fo:color=\"{}\"", xml_escape(c));
+    }
+    if let Some(z) = s.size {
+        let _ = write!(tp, " fo:font-size=\"{z}pt\" style:font-size-asian=\"{z}pt\"");
+    }
+    if let Some(f) = &s.font {
+        let _ = write!(tp, " fo:font-family=\"{}\" style:font-family-asian=\"{}\"", xml_escape(f), xml_escape(f));
+    }
+    match s.vert.as_deref() {
+        Some("super") => tp.push_str(" style:text-position=\"super 58%\""),
+        Some("sub") => tp.push_str(" style:text-position=\"sub 58%\""),
+        _ => {}
+    }
+    tp
+}
+
 fn cell_style_xml(name: &str, s: &Style, data_style: Option<&str>) -> String {
     let mut out = format!("<style:style style:name=\"{name}\" style:family=\"table-cell\" style:parent-style-name=\"Default\"");
     if let Some(ds) = data_style {
         let _ = write!(out, " style:data-style-name=\"{ds}\"");
     }
+    if let Some(look) = crate::looks::beyond_ods(s) {
+        let _ = write!(out, " omni:look=\"{}\"", xml_escape(&look));
+    }
     out.push('>');
     let mut cp = String::new();
+    if s.shrink == Some(true) {
+        cp.push_str(" style:shrink-to-fit=\"true\"");
+    }
+    if s.h_align.as_deref() == Some("fill") {
+        cp.push_str(" style:repeat-content=\"true\"");
+    }
     if let Some(f) = &s.fill {
         let _ = write!(cp, " fo:background-color=\"{}\"", xml_escape(f));
     }
@@ -1665,9 +1637,15 @@ fn cell_style_xml(name: &str, s: &Style, data_style: Option<&str>) -> String {
         cp.push_str(" fo:wrap-option=\"wrap\"");
     }
     if let Some(v) = &s.v_align {
-        let _ = write!(cp, " style:vertical-align=\"{}\"", if v == "middle" { "middle" } else { v.as_str() });
+        let v = match v.as_str() {
+            "justify" | "distributed" => "top",
+            v => v,
+        };
+        let _ = write!(cp, " style:vertical-align=\"{v}\"");
     }
-    if let Some(r) = s.rotate {
+    if s.rotate.is_some_and(|r| r >= 255.0) {
+        cp.push_str(" style:direction=\"ttb\"");
+    } else if let Some(r) = s.rotate {
         let _ = write!(cp, " style:rotation-angle=\"{}\"", r);
     }
     if let Some(b) = &s.border {
@@ -1698,7 +1676,7 @@ fn cell_style_xml(name: &str, s: &Style, data_style: Option<&str>) -> String {
         let v = match a.as_str() {
             "center" | "centerAcross" => "center",
             "right" => "end",
-            "justify" => "justify",
+            "justify" | "distributed" => "justify",
             _ => "start",
         };
         let _ = write!(pp, " fo:text-align=\"{v}\"");
@@ -1706,31 +1684,15 @@ fn cell_style_xml(name: &str, s: &Style, data_style: Option<&str>) -> String {
     if let Some(i) = s.indent {
         let _ = write!(pp, " fo:margin-left=\"{}\"", px_to_in(i * 9.0));
     }
+    match s.read_order.as_deref() {
+        Some("rtl") => pp.push_str(" style:writing-mode=\"rl-tb\""),
+        Some("ltr") => pp.push_str(" style:writing-mode=\"lr-tb\""),
+        _ => {}
+    }
     if !pp.is_empty() {
         let _ = write!(out, "<style:paragraph-properties{pp}/>");
     }
-    let mut tp = String::new();
-    if s.bold == Some(true) {
-        tp.push_str(" fo:font-weight=\"bold\" style:font-weight-asian=\"bold\" style:font-weight-complex=\"bold\"");
-    }
-    if s.italic == Some(true) {
-        tp.push_str(" fo:font-style=\"italic\" style:font-style-asian=\"italic\"");
-    }
-    if s.underline == Some(true) {
-        tp.push_str(" style:text-underline-style=\"solid\" style:text-underline-width=\"auto\" style:text-underline-color=\"font-color\"");
-    }
-    if s.strike == Some(true) {
-        tp.push_str(" style:text-line-through-style=\"solid\"");
-    }
-    if let Some(c) = &s.color {
-        let _ = write!(tp, " fo:color=\"{}\"", xml_escape(c));
-    }
-    if let Some(z) = s.size {
-        let _ = write!(tp, " fo:font-size=\"{z}pt\" style:font-size-asian=\"{z}pt\"");
-    }
-    if let Some(f) = &s.font {
-        let _ = write!(tp, " fo:font-family=\"{}\" style:font-family-asian=\"{}\"", xml_escape(f), xml_escape(f));
-    }
+    let tp = text_props_xml(s);
     if !tp.is_empty() {
         let _ = write!(out, "<style:text-properties{tp}/>");
     }
@@ -1754,6 +1716,7 @@ const NS: &str = concat!(
     " xmlns:of=\"urn:oasis:names:tc:opendocument:xmlns:of:1.2\"",
     " xmlns:config=\"urn:oasis:names:tc:opendocument:xmlns:config:1.0\"",
     " xmlns:loext=\"urn:org:documentfoundation:names:experimental:office:xmlns:loext:1.0\"",
+    " xmlns:calcext=\"urn:org:documentfoundation:names:experimental:calc:xmlns:calcext:1.0\"",
     " xmlns:tableooo=\"http://openoffice.org/2009/table\"",
     " xmlns:omni=\"urn:myomnidocs:xmlns:spreadsheet:1.0\"",
     " office:version=\"1.3\""
@@ -1849,6 +1812,8 @@ fn text_xml(s: &str) -> String {
 pub(crate) const OMNI_NS: &str = "urn:myomnidocs:xmlns:spreadsheet:1.0";
 
 pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
+    let links = crate::links::all(&wb.doc);
+    targets(&links);
     // Threaded comments get an ordinary annotation for other programs.
     let noted = super::ods_extras::with_thread_notes(wb).map(|sheets| Doc { sheets, ..wb.doc.clone() });
     let doc = noted.as_ref().unwrap_or(&wb.doc);
@@ -1884,8 +1849,11 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     }
     // Column / row / table styles.
     let mut col_names: HashMap<u64, String> = HashMap::new();
+    let mut span_names: HashMap<String, String> = HashMap::new();
     let mut row_names: HashMap<u64, String> = HashMap::new();
     let mut tables = String::new();
+    // The looks conditional formats give, as named styles.
+    let mut rule_styles: Vec<(String, Style)> = Vec::new();
     let mut chart_objects: Vec<(String, String)> = Vec::new();
     // Objects of shapes are numbered after the charts'.
     let mut drawing = slidecore::odp::DrawingWriter::new(doc.sheets.iter().map(|s| s.charts.len()).sum());
@@ -1907,7 +1875,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             auto,
             "<style:style style:name=\"{tname}\" style:family=\"table\" style:master-page-name=\"{master}\"><style:table-properties table:display=\"{}\"{}/></style:style>",
             !s.hidden,
-            s.color.as_ref().map(|c| format!(" table:tab-color=\"{0}\"", xml_escape(c))).unwrap_or_default()
+            s.color.as_ref().map(|c| format!(" table:tab-color=\"{0}\"", xml_escape(c))).unwrap_or_default() + if s.misc.view.rtl { " style:writing-mode=\"rl-tb\"" } else { "" }
         );
         let (rows, cols) = s.extent();
         let last = |m: Option<&u32>| m.map_or(0, |r| r + 1);
@@ -1919,6 +1887,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             .max(last(s.row_levels.keys().next_back()))
             .max(last(s.collapsed_rows.iter().next_back()))
             .max(last(s.page.row_breaks.iter().next_back()))
+            .max(s.validation.iter().map(|v| v.range.r2 + 1).max().unwrap_or(0))
             .max(1);
         let cols = cols
             .max(placed.extent().1)
@@ -1927,6 +1896,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             .max(last(s.col_levels.keys().next_back()))
             .max(last(s.collapsed_cols.iter().next_back()))
             .max(last(s.page.col_breaks.iter().next_back()))
+            .max(s.validation.iter().map(|v| v.range.c2 + 1).max().unwrap_or(0))
             .max(1);
         let protect = s.protection.as_ref().map(|p| format!(" table:protected=\"true\"{}", key_attrs(&p.password))).unwrap_or_default();
         let print_ranges = crate::pagefiles::ods_print_ranges(s).map(|r| format!(" table:print-ranges=\"{}\"", xml_escape(&r))).unwrap_or_default();
@@ -1982,7 +1952,26 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             .iter()
             .flat_map(|m| (m.r1..=m.r2).flat_map(move |r| (m.c1..=m.c2).map(move |c| (r, c))).filter(move |&(r, c)| (r, c) != (m.r1, m.c1)))
             .collect();
-        for r in 0..rows {
+        // Rows with nothing of their own are written together.
+        let mut busy: std::collections::BTreeSet<u32> = s.cells.iter().filter(|(_, x)| !x.is_blank()).map(|(k, _)| k.0).collect();
+        busy.extend(placed.cells.keys().map(|k| k.0));
+        busy.extend(covered.iter().map(|k| k.0));
+        busy.extend(s.merges.iter().map(|m| m.r1));
+        busy.extend(s.row_heights.keys());
+        busy.extend(s.row_levels.keys());
+        busy.extend(&s.hidden_rows);
+        busy.extend(&s.filtered_rows);
+        busy.extend(&s.collapsed_rows);
+        busy.extend(&s.page.row_breaks);
+        // Where a data validation rule begins or ends, other rows begin.
+        let turns: std::collections::BTreeSet<u32> = s.validation.iter().flat_map(|v| [v.range.r1, v.range.r2 + 1]).collect();
+        let mut next_row = 0;
+        while next_row < rows {
+            let r = next_row;
+            let same = if busy.contains(&r) { 1 } else { busy.range(r..).next().copied().unwrap_or(rows).min(turns.range(r + 1..).next().copied().unwrap_or(rows)).min(rows) - r };
+            next_row += same;
+            let checks: Vec<(usize, u32, u32)> = s.validation.iter().enumerate().filter(|(_, v)| v.range.r1 <= r && r <= v.range.r2).map(|(i, v)| (i, v.range.c1, v.range.c2)).collect();
+            let check_at = |c: u32| checks.iter().find(|x| x.1 <= c && c <= x.2).map(|x| x.0);
             regroup(&mut tables, "table-row-group", &mut depth, s.row_levels.get(&r).copied().unwrap_or(0), &s.row_levels, &s.collapsed_rows, s.summary_below, r);
             let h = s.row_height(r);
             let brk = s.page.row_breaks.contains(&r);
@@ -2004,7 +1993,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 .clone();
             let _ = write!(
                 tables,
-                "<table:table-row table:style-name=\"{rname}\"{}>",
+                "<table:table-row table:style-name=\"{rname}\"{}{}>",
+                if same > 1 { format!(" table:number-rows-repeated=\"{same}\"") } else { String::new() },
                 if s.filtered_rows.contains(&r) {
                     " table:visibility=\"filter\""
                 } else if s.hidden_rows.contains(&r) {
@@ -2015,19 +2005,21 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             );
             let mut c = 0;
             let mut empty_run = 0u32;
-            let flush_empty = |tables: &mut String, run: &mut u32| {
+            let mut empty_check: Option<usize> = None;
+            let flush_empty = |tables: &mut String, run: &mut u32, check: Option<usize>| {
                 if *run > 0 {
+                    let rule = super::ods_rules::check_attr(si, check);
                     if *run > 1 {
-                        let _ = write!(tables, "<table:table-cell table:number-columns-repeated=\"{run}\"/>");
+                        let _ = write!(tables, "<table:table-cell{rule} table:number-columns-repeated=\"{run}\"/>");
                     } else {
-                        tables.push_str("<table:table-cell/>");
+                        let _ = write!(tables, "<table:table-cell{rule}/>");
                     }
                     *run = 0;
                 }
             };
             while c < cols {
                 if covered.contains(&(r, c)) {
-                    flush_empty(&mut tables, &mut empty_run);
+                    flush_empty(&mut tables, &mut empty_run, empty_check);
                     match placed.cells.get(&(r, c)) {
                         Some(x) => {
                             let _ = write!(tables, "<table:covered-table-cell>{x}</table:covered-table-cell>");
@@ -2038,27 +2030,33 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     continue;
                 }
                 let merge = s.merges.iter().find(|m| m.r1 == r && m.c1 == c);
+                let check = check_at(c);
+                let rule = super::ods_rules::check_attr(si, check);
                 let over = placed.cells.get(&(r, c)).map(String::as_str).unwrap_or("");
                 let Some(cell) = s.get(r, c).filter(|x| !x.is_blank()) else {
                     if let Some(m) = merge {
-                        flush_empty(&mut tables, &mut empty_run);
+                        flush_empty(&mut tables, &mut empty_run, empty_check);
                         let _ = write!(
                             tables,
-                            "<table:table-cell table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">{over}</table:table-cell>",
+                            "<table:table-cell{rule} table:number-columns-spanned=\"{}\" table:number-rows-spanned=\"{}\">{over}</table:table-cell>",
                             m.cols(),
                             m.rows()
                         );
                     } else if !over.is_empty() {
-                        flush_empty(&mut tables, &mut empty_run);
-                        let _ = write!(tables, "<table:table-cell>{over}</table:table-cell>");
+                        flush_empty(&mut tables, &mut empty_run, empty_check);
+                        let _ = write!(tables, "<table:table-cell{rule}>{over}</table:table-cell>");
                     } else {
+                        if check != empty_check {
+                            flush_empty(&mut tables, &mut empty_run, empty_check);
+                            empty_check = check;
+                        }
                         empty_run += 1;
                     }
                     c += 1;
                     continue;
                 };
-                flush_empty(&mut tables, &mut empty_run);
-                let mut a = String::new();
+                flush_empty(&mut tables, &mut empty_run, empty_check);
+                let mut a = rule;
                 if cell.style != 0 {
                     let _ = write!(a, " table:style-name=\"ce{}\"", cell.style);
                 }
@@ -2067,6 +2065,13 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 }
                 if let Some(f) = &cell.formula {
                     let _ = write!(a, " table:formula=\"{}\"", xml_escape(&to_openformula(f)));
+                    let size = match cell.spill_size {
+                        Some((h, w)) if h * w > 1 && !matches!(cell.value, Value::Err(ErrKind::Spill)) => Some((h, w)),
+                        _ => crate::formula::legacy::needs_array(f, &|n| crate::links::many_cells(doc, si, n)).then_some((1, 1)),
+                    };
+                    if let Some((h, w)) = size {
+                        let _ = write!(a, " table:number-matrix-columns-spanned=\"{w}\" table:number-matrix-rows-spanned=\"{h}\"");
+                    }
                 }
                 let fmt = wb.styles.num_fmt(cell.style);
                 match &cell.value {
@@ -2104,7 +2109,51 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     Value::Str(s) => crate::value::display_text(s).into_owned(),
                     _ => wb.display(si, r, c),
                 };
-                if !display.is_empty() || cell.link.is_some() {
+                if let Some(parts) = crate::looks::pieces(cell, &wb.styles) {
+                    let mut line = String::new();
+                    for (t, look) in &parts {
+                        let base = wb.styles.get(cell.style);
+                        let name = {
+                            let mut look = look.clone();
+                            // What the cell has and the part has not has to be said.
+                            let off = crate::looks::part(base, &look);
+                            if off.font.is_some() || look.font.is_none() && base.font.is_none() {
+                                look.font = look.font.clone().or(off.font.clone());
+                            }
+                            let mut tp = text_props_xml(&look);
+                            for (gone, say) in [
+                                (off.bold == Some(false), " fo:font-weight=\"normal\" style:font-weight-asian=\"normal\""),
+                                (off.italic == Some(false), " fo:font-style=\"normal\" style:font-style-asian=\"normal\""),
+                                (off.underline == Some(false), " style:text-underline-style=\"none\""),
+                                (off.strike == Some(false), " style:text-line-through-style=\"none\""),
+                                (off.vert.as_deref() == Some("none"), " style:text-position=\"0% 100%\""),
+                            ] {
+                                if gone {
+                                    tp.push_str(say);
+                                }
+                            }
+                            let n = span_names.len();
+                            span_names
+                                .entry(tp.clone())
+                                .or_insert_with(|| {
+                                    let name = format!("rt{n}");
+                                    let _ = write!(auto, "<style:style style:name=\"{name}\" style:family=\"text\"><style:text-properties{tp}/></style:style>");
+                                    name
+                                })
+                                .clone()
+                        };
+                        for (i, piece) in t.split('\n').enumerate() {
+                            if i > 0 {
+                                let _ = write!(tables, "<text:p>{line}</text:p>");
+                                line.clear();
+                            }
+                            if !piece.is_empty() {
+                                let _ = write!(line, "<text:span text:style-name=\"{name}\">{}</text:span>", text_xml(piece));
+                            }
+                        }
+                    }
+                    let _ = write!(tables, "<text:p>{line}</text:p>");
+                } else if !display.is_empty() || cell.link.is_some() {
                     for line in display.split('\n') {
                         match &cell.link {
                             Some(url) => {
@@ -2124,9 +2173,17 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 tables.push_str("</table:table-cell>");
                 c += 1;
             }
+            if empty_check.is_some() {
+                flush_empty(&mut tables, &mut empty_run, empty_check);
+            }
             tables.push_str("</table:table-row>");
         }
         regroup(&mut tables, "table-row-group", &mut depth, 0, &s.row_levels, &s.collapsed_rows, s.summary_below, rows);
+        tables.push_str(&names_mark(si));
+        let (rules, looks) = super::ods_rules::conditional_xml(s, si);
+        tables.push_str(&rules);
+        tables.push_str(&super::ods_spark::sparklines_xml(s));
+        rule_styles.extend(looks);
         tables.push_str("</table:table>");
         for sc in &s.scenarios {
             tables.push_str(&super::ods_features::scenario_table(s, sc, &mut taken));
@@ -2141,40 +2198,61 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let dbranges = super::ods_tables::database_ranges_xml(&doc.sheets);
     // Defined names.
     let mut named = String::new();
+    let mut own_names = vec![String::new(); doc.sheets.len()];
     for n in &doc.names {
         let Some(e) = &n.expr else { continue };
+        let home = n.scope.as_deref().and_then(|s| doc.sheet_index(s));
+        let base = &doc.sheets[home.unwrap_or(0)].name;
+        let named = match home {
+            Some(i) => &mut own_names[i],
+            None => &mut named,
+        };
+        let comment = if n.comment.is_empty() { String::new() } else { format!(" omni:comment=\"{}\"", xml_escape(&n.comment)) };
         if let Expr::Ref(r) = &**e {
             let mut inner = String::new();
             of_ref(r, &mut inner);
             let inner = inner.trim_start_matches('[').trim_end_matches(']').to_string();
             // A named range needs its sheet.
-            let addr = if r.sheet.is_some() { inner } else { format!("${}{}", quote_sheet(&doc.sheets[0].name), inner) };
+            let addr = if r.sheet.is_some() { inner } else { format!("${}{}", quote_sheet(base), inner) };
             let _ = write!(
                 named,
-                "<table:named-range table:name=\"{}\" table:base-cell-address=\"{}\" table:cell-range-address=\"{}\"/>",
+                "<table:named-range table:name=\"{}\" table:base-cell-address=\"{}\" table:cell-range-address=\"{}\"{comment}/>",
                 xml_escape(&n.name),
-                xml_escape(&format!("${}.$A$1", quote_sheet(&doc.sheets[0].name))),
+                xml_escape(&format!("${}.$A$1", quote_sheet(base))),
                 xml_escape(&addr)
             );
         } else {
             let _ = write!(
                 named,
-                "<table:named-expression table:name=\"{}\" table:base-cell-address=\"{}\" table:expression=\"{}\"/>",
+                "<table:named-expression table:name=\"{}\" table:base-cell-address=\"{}\" table:expression=\"{}\"{comment}/>",
                 xml_escape(&n.name),
-                xml_escape(&format!("${}.$A$1", quote_sheet(&doc.sheets[0].name))),
+                xml_escape(&format!("${}.$A$1", quote_sheet(base))),
                 xml_escape(&to_openformula(e))
             );
         }
     }
+    for (i, own) in own_names.iter().enumerate() {
+        let own = if own.is_empty() { String::new() } else { format!("<table:named-expressions>{own}</table:named-expressions>") };
+        tables = tables.replace(&names_mark(i), &own);
+    }
+    tables.push_str(&sources_xml(&links));
+    let calc = calc_xml(&crate::misc::calc(doc)) + &super::ods_rules::validations_xml(&doc.sheets);
     let named = if named.is_empty() { String::new() } else { format!("<table:named-expressions>{named}</table:named-expressions>") };
     let book_protect = match &doc.protection {
         Some(p) if p.structure => format!(" table:structure-protected=\"true\"{}", key_attrs(&p.password)),
         _ => String::new(),
     };
     let content = format!(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content{NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:spreadsheet{book_protect}>{tables}{named}{dbranges}{pivots}</office:spreadsheet></office:body></office:document-content>"
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content{NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:spreadsheet{book_protect}>{calc}{tables}{named}{dbranges}{pivots}</office:spreadsheet></office:body></office:document-content>"
     );
-    let named_styles = crate::misc::ods::named_xml(wb, &|n, s| cell_style_xml(n, s, None));
+    let mut named_styles = crate::misc::ods::named_xml(wb, &|n, s| cell_style_xml(n, s, None));
+    for (name, look) in &rule_styles {
+        let ds = look.num_fmt.as_deref().filter(|f| *f != "General").map(|code| {
+            named_styles.push_str(&data_style_xml(&format!("N_{name}"), code));
+            format!("N_{name}")
+        });
+        named_styles.push_str(&cell_style_xml(name, look, ds.as_deref()));
+    }
     let drawn = &drawing.named;
     let styles = format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-styles{NS}><office:styles><style:default-style style:family=\"table-cell\"><style:paragraph-properties style:tab-stop-distance=\"0.5in\"/><style:text-properties fo:font-size=\"11pt\"/></style:default-style><style:style style:name=\"Default\" style:family=\"table-cell\"/>{named_styles}{drawn}</office:styles><office:automatic-styles><style:page-layout style:name=\"pm1\"><style:page-layout-properties style:writing-mode=\"lr-tb\"/></style:page-layout>{page_layouts}</office:automatic-styles><office:master-styles><style:master-page style:name=\"Default\" style:page-layout-name=\"pm1\"/>{masters}</office:master-styles></office:document-styles>"

@@ -347,6 +347,9 @@ export default function checks(h) {
     changes('sh.lockShape', 'locks it in place', {}, () => run('sh.lockShape'), (s) => s.locked === true),
     changes('sh.shapeBullets', 'makes a bulleted list', {}, () => run('sh.shapeBullets'), (s) => s.text.paragraphs[0].bullet?.type === 'char'),
     changes('sh.shapeNumbering', 'makes a numbered list', {}, () => run('sh.shapeNumbering'), (s) => s.text.paragraphs[0].bullet?.type === 'number'),
+    changes('sh.shapeLetter', 'sets a wavy underline and the spacing of the letters', {}, () => run('sh.shapeLetter', { values: { under: 'wavy', spacing: 3 } }), (s) => /wavy/.test(JSON.stringify(s.text)) && /"spacing":3/.test(JSON.stringify(s.text))),
+    changes('sh.shapeParagraph', 'sets the space above a paragraph', {}, () => run('sh.shapeParagraph', { values: { before: 6, after: 8 } }), (s) => /:6[,}]/.test(JSON.stringify(s.text.paragraphs[0])) && /:8[,}]/.test(JSON.stringify(s.text.paragraphs[0]))),
+    changes('sh.shapeListOptions', 'makes a list with its own sign', {}, () => run('sh.shapeListOptions', { values: { type: 'char', char: '★' } }), (s) => s.text.paragraphs[0].bullet?.char === '★'),
     ['sheet', 'sh.duplicateShape', 'makes a copy', async () => {
       await fresh();
       box();
@@ -514,7 +517,7 @@ export default function checks(h) {
       const over = [...doc.querySelectorAll('.sp-obj')];
       expect(over.some((o) => o.textContent.includes('Alpha')), 'no shape');
       expect(over.some((o) => o.querySelector('svg')), 'no chart');
-      expect(doc.querySelector('td img[alt="dot"]'), 'no picture in the cell');
+      expect([...doc.querySelectorAll('.sp-cells image')].some((x) => x.getAttribute('href') === src), 'no picture in the cell');
     }],
   ];
 }

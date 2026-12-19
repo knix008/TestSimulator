@@ -14,10 +14,11 @@ import { recalculate, calcFields, calcOf, usualFormula, numberIn, formatNumber, 
 import { openTableStyles, styleName } from './ui/tablewindows.js';
 import { customLists } from './sheet/analysis.js';
 import { icon } from './icons.js';
+import { tableDialogs, drawLines, lineOf, LINE_KINDS } from './tabledialogs.js';
+import { splitInto } from './editor/tablecells.js';
 import { escapeHtml } from './ui/dom.js';
 
 const round = (v) => Math.round(v * 100) / 100;
-const LINES = ['solid', 'dashed', 'dotted', 'double'];
 const BORDER_SIDES = ['all', 'outer', 'inner', 'innerH', 'innerV', 'top', 'right', 'bottom', 'left'];
 
 export function tableTools(ctx) {
@@ -35,7 +36,12 @@ export function tableTools(ctx) {
     return cell && root.contains(cell) ? { cell, row: cell.parentElement, table: cell.closest('table'), root } : null;
   }
   const inTable = { enabled: () => Boolean(at()) };
-  const edit = (fn) => { const done = ctx.edit('table', fn); if (done) ctx.renderRightPanel(); return done; };
+  // (Measured as it is without its pages: what the layout puts between its rows is no part of the table.)
+  const edit = (fn) => {
+    const rules = view()?.pushStyle;
+    const was = rules?.textContent ?? '';
+    const done = ctx.edit('table', (r) => { if (rules) rules.textContent = ''; return fn(r); });
+    if (!done && rules && !rules.textContent) rules.textContent = was; if (done) ctx.renderRightPanel(); return done; };
   const fail = (key) => { ctx.notify('info', t(key)); return false; };
   const zoom = () => view().zoom || 1;
   const form = (params, values) => (values ? Promise.resolve(values) : keeping(() => formDialog(params)));
@@ -145,9 +151,11 @@ export function tableTools(ctx) {
     const given = await form({ title: t('cmd.splitCells'), icon: 'cellsSplit', fields: [
       num('cols', 'form.cols', 'colRight', 2, { min: 1, max: 40, step: 1 }),
       num('rows', 'form.rows', 'rowBelow', 1, { min: 1, max: 40, step: 1 }),
+      { id: 'even', label: t('tableP.even'), icon: 'rowsEven', type: 'checkbox', value: false },
+      { id: 'merge', label: t('tableP.mergeFirst'), icon: 'mergeCells', type: 'checkbox', value: false },
     ] }, values);
     if (!given) return false;
-    return edit((r) => ops.splitCellGrid(r, Math.round(given.rows) || 1, Math.round(given.cols) || 1, zoom()));
+    return edit((r) => splitInto(r, Math.round(given.rows) || 1, Math.round(given.cols) || 1, { even: given.even, merge: given.merge, zoom: zoom() }));
   }
   async function tableToText(values = null) {
     if (!at()) return false;
@@ -172,7 +180,7 @@ export function tableTools(ctx) {
       title: t('cmd.cellBorders'), icon: 'cellBorders', width: 500, labelWidth: 170,
       fields: [
         sel('sides', 'cellB.sides', 'tableBorders', 'all', [['', t('cellB.keep')], ...BORDER_SIDES.map((s) => [s, t(`cellB.${s}`)])]),
-        sel('line', 'cellB.line', 'lineStyle', own?.style ?? 'solid', [...LINES.map((s) => [s, t(`lineStyle.${s}`)]), ['hidden', t('cellB.none')], ['', t('cellB.table')]]),
+        sel('line', 'cellB.line', 'lineStyle', (side && x.kinds?.[{ Top: 0, Right: 1, Bottom: 2, Left: 3 }[side]]) || (own?.style ?? 'solid'), [...LINE_KINDS.map((s) => [s, t(`lineStyle.${s}`)]), ['hidden', t('cellB.none')], ['', t('cellB.table')]]),
         num('width', 'cellB.width', 'lineWeight', own?.width ?? 0.5, { min: 0.25, max: 12, step: 0.25 }),
         { id: 'color', label: t('cellB.color'), icon: 'lineColor', type: 'color', value: own?.color ?? '#000000' },
         sel('diagonal', 'cellB.diagonal', 'cellDiagonal', x.diagonalDown && x.diagonalUp ? 'both' : x.diagonalDown ? 'down' : x.diagonalUp ? 'up' : '', [['', t('cellB.none')], ['down', '＼'], ['up', '／'], ['both', '╳']]),
@@ -181,10 +189,10 @@ export function tableTools(ctx) {
       ],
     }, values);
     if (!given) return false;
-    const line = given.line === '' ? '' : given.line === 'hidden' ? 'hidden' : `${given.width || 0.5}pt ${given.line ?? 'solid'} ${given.color ?? '#000000'}`;
+    const line = given.line === '' ? '' : given.line === 'hidden' ? 'hidden' : `${given.width || 0.5}pt ${lineOf(given.line ?? 'solid').style} ${given.color ?? '#000000'}`;
     const diag = given.line && given.line !== 'hidden' ? line : `${given.width || 0.5}pt solid ${given.color ?? '#000000'}`;
     return edit((r) => {
-      if (given.sides) ops.setBlockBorders(r, given.sides, line);
+      if (given.sides) drawLines(r, given.sides, line, lineOf(given.line ?? 'solid').kind);
       const more = {};
       if (given.diagonal !== undefined) { more.diagonalDown = /down|both/.test(given.diagonal) ? diag : ''; more.diagonalUp = /up|both/.test(given.diagonal) ? diag : ''; }
       if (given.pattern !== undefined) { more.pattern = given.pattern; more.patternColor = given.pattern ? given.patternColor ?? '#808080' : ''; }
@@ -282,10 +290,19 @@ export function tableTools(ctx) {
       { id: 'matchCase', label: t('sort.case'), icon: 'caseChange', type: 'checkbox', value: false }] }, values);
     if (!given) return false;
     const keys = given.keys ?? [0, 1, 2].filter((i) => given[`col${i}`] !== '' && given[`col${i}`] !== undefined).map((i) => ({ col: Number(given[`col${i}`]), type: given[`type${i}`], descending: given[`dir${i}`] === 'desc' }));
-    return edit((r) => { const done = ops.sortTable(r, keys, given); if (done) recalculate(tables.caretCell(r).table); return done; }) || fail('sort.merged');
+    return edit((r) => {
+      // (The rows move: the caret goes with its cell, or is put back there.)
+      const now = tables.caretCell(r);
+      const done = Boolean(now) && ops.sortTable(r, keys, given);
+      if (done) { recalculate(now.table); if (!tables.caretCell(r)) ops.caretTo(now.cell.querySelector('p') ?? now.cell); }
+      return done;
+    }) || fail('sort.merged');
   }
 
+  const more = tableDialogs(ctx, { at, edit, form, num, sel, fail, zoom });
+
   const commands = {
+    ...more.commands,
     tableStyles: C('cmd.tableStyles', 'tableStyles', () => tableStyles(), inTable),
     tableFormula: C('cmd.tableFormula', 'tableFormula', () => tableFormula(), inTable),
     tableRecalc: C('cmd.tableRecalc', 'tableRecalc', () => tableRecalc(), { enabled: () => ctx.onDoc() }),
@@ -309,11 +326,12 @@ export function tableTools(ctx) {
     tableOptions: C('cmd.tableOptions', 'tableOptions', () => tableOptions(), inTable),
   };
   const menus = {
-    calc: ['tableFormula', 'tableRecalc', 'sep', 'blockSum', 'blockAverage', 'blockProduct', 'sep', 'cellSeries'],
+    calc: ['tableFormula', 'tableRecalc', 'sep', 'blockSum', 'blockAverage', 'blockProduct', 'sep', 'cellSeries', ...more.menus.calc],
     size: ['tableRowsEven', 'tableColsEven', 'sep', 'tableFitContent', 'tableFitPage', 'tableFitFixed'],
-    change: ['splitCells', 'tableBreak', 'tableJoin', 'sep', 'tableTranspose', 'tableToText'],
-    look: ['tableStyles', 'cellBorders', 'cellOptions', 'tableOptions'],
-    context: ['tableFormula', 'cellSeries', 'splitCells', 'sep', 'tableStyles', 'cellBorders', 'cellOptions', 'tableOptions'],
+    change: ['splitCells', 'tableBreak', 'tableJoin', 'sep', 'tableTranspose', 'tableToText', ...more.menus.change],
+    look: ['tableStyles', 'cellBorders', 'cellOptions', 'tableOptions', ...more.menus.look],
+    choose: more.menus.choose,
+    context: ['tableFormula', 'cellSeries', 'splitCells', 'tableRowsCols', 'cellsDelete', 'sep', 'tableStyles', 'cellBorders', 'cellOptions', 'tableOptions', 'tableCaption', 'tableProperties'],
   };
 
   // ── the right panel
@@ -325,7 +343,7 @@ export function tableTools(ctx) {
     return [
       row('tableStyles', t('look.parts'), `<span class="segmented insp-seg insp-look">${parts}</span>`),
       row('textDirection', t('cellO.direction'), seg('cellDirection', x.direction ?? '', DIRECTIONS.map((d) => [d, `dir${d ? d[0].toUpperCase() + d.slice(1) : 'Across'}`, t(`direction.${d || 'across'}`)]))),
-      buttons(['tableStyles', 'cellBorders', 'cellOptions', 'tableOptions', 'tableFormula', 'tableSort'].map((id) => [id, commands[id].icon, t(`cmd.${id}`).replace('…', '')])),
+      buttons(['tableStyles', 'cellBorders', 'cellOptions', 'tableOptions', 'tableProperties', 'tableRowsCols', 'tableFormula', 'tableSort'].map((id) => [id, commands[id].icon, t(`cmd.${id}`).replace('…', '')])),
     ].join('');
   }
   function panelClick(key, value) {
@@ -348,6 +366,6 @@ export function tableTools(ctx) {
     return true;
   }
 
-  const api = { tableStyles, toggleLook, tableFormula, tableRecalc, blockCalc, cellSeries, splitCells, tableToText, cellBorders, cellOptions, tableOptions, tableSort, styleName, styles: ALL_TABLE_STYLES, setCellX };
-  return { commands, menus, api, panelRows, panelClick, prepare, doubleClick };
+  const api = { ...more.api, tableStyles, toggleLook, tableFormula, tableRecalc, blockCalc, cellSeries, splitCells, tableToText, cellBorders, cellOptions, tableOptions, tableSort, styleName, styles: ALL_TABLE_STYLES, setCellX };
+  return { commands, menus, api, panelRows, panelClick, prepare, doubleClick, wireView: more.wireView };
 }

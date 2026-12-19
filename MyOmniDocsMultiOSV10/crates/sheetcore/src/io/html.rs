@@ -11,6 +11,8 @@ use std::sync::Arc;
 fn border_css(side: &BorderSide) -> String {
     let (w, kind) = match side.style.as_str() {
         "medium" => ("2px", "solid"),
+        "mediumDashed" | "mediumDashDot" | "mediumDashDotDot" | "slantDashDot" => ("2px", "dashed"),
+        "dashDot" | "dashDotDot" => ("1px", "dashed"),
         "thick" => ("3px", "solid"),
         "dashed" => ("1px", "dashed"),
         "dotted" | "hair" => ("1px", "dotted"),
@@ -20,8 +22,8 @@ fn border_css(side: &BorderSide) -> String {
     format!("{w} {kind} {}", side.color.as_deref().unwrap_or("#000000"))
 }
 
-pub(crate) fn style_css(s: &Style, value: &Value) -> String {
-    let mut css = Vec::new();
+/// The font of a style as CSS declarations.
+fn font_css(s: &Style, css: &mut Vec<String>) {
     if let Some(f) = &s.font {
         css.push(format!("font-family:'{}'", f.replace('\'', "")));
     }
@@ -40,16 +42,77 @@ pub(crate) fn style_css(s: &Style, value: &Value) -> String {
         (false, true) => css.push("text-decoration:line-through".into()),
         _ => {}
     }
+    if s.underline == Some(true) && s.underline_kind.as_deref().is_some_and(|k| k.starts_with("double")) {
+        css.push("text-decoration-style:double".into());
+    }
     if let Some(c) = &s.color {
         css.push(format!("color:{c}"));
     }
+    match s.vert.as_deref() {
+        Some("super") => css.push("vertical-align:super;font-size:smaller".into()),
+        Some("sub") => css.push("vertical-align:sub;font-size:smaller".into()),
+        _ => {}
+    }
+}
+
+/// A gradient or a pattern, over the fill colour.
+fn paint_css(s: &Style) -> Option<String> {
+    if let Some(g) = &s.gradient {
+        let stops: Vec<String> = g.stops.iter().map(|(at, c)| format!("{c} {}%", (at * 1000.0).round() / 10.0)).collect();
+        return Some(if g.kind.as_deref() == Some("path") {
+            format!("background:radial-gradient({})", stops.join(","))
+        } else {
+            // The files measure clockwise from the right, CSS from the top.
+            format!("background:linear-gradient({}deg,{})", g.angle + 90.0, stops.join(","))
+        });
+    }
+    let p = s.pattern.as_ref()?;
+    let (c, back) = (p.color.as_deref().unwrap_or("#000000"), s.fill.as_deref().unwrap_or("transparent"));
+    let k = p.kind.as_str();
+    let on = if k.starts_with("dark") { 2 } else { 1 };
+    let lines = |angle: i32| format!("repeating-linear-gradient({angle}deg,{c} 0 {on}px,transparent {on}px 4px)");
+    let image = match k {
+        k if k.ends_with("Horizontal") => lines(0),
+        k if k.ends_with("Vertical") => lines(90),
+        k if k.ends_with("Down") => lines(45),
+        k if k.ends_with("Up") => lines(135),
+        k if k.ends_with("Grid") => format!("{},{}", lines(0), lines(90)),
+        k if k.ends_with("Trellis") => format!("{},{}", lines(45), lines(135)),
+        // The greys: so much of the pattern's colour.
+        k => {
+            let part = match k {
+                "darkGray" => 75.0,
+                "mediumGray" => 50.0,
+                "lightGray" => 25.0,
+                "gray125" => 12.5,
+                _ => 6.25,
+            };
+            return Some(format!("background:color-mix(in srgb,{c} {part}%,{})", s.fill.as_deref().unwrap_or("#ffffff")));
+        }
+    };
+    Some(format!("background:{image},{back}"))
+}
+
+pub(crate) fn style_css(s: &Style, value: &Value) -> String {
+    let mut css = Vec::new();
+    font_css(&Style { vert: None, ..s.clone() }, &mut css);
     if let Some(f) = &s.fill {
         css.push(format!("background:{f}"));
+    }
+    css.extend(paint_css(s));
+    match s.rotate {
+        Some(r) if r == 255.0 => css.push("writing-mode:vertical-rl;text-orientation:upright".into()),
+        Some(r) if r == 90.0 => css.push("writing-mode:sideways-lr".into()),
+        Some(r) if r == -90.0 => css.push("writing-mode:vertical-rl".into()),
+        _ => {}
+    }
+    if let Some(o) = &s.read_order {
+        css.push(format!("direction:{o}"));
     }
     let align = match s.h_align.as_deref() {
         Some("center") | Some("centerAcross") => Some("center"),
         Some("right") => Some("right"),
-        Some("justify") => Some("justify"),
+        Some("justify" | "distributed") => Some("justify"),
         Some("left") => Some("left"),
         _ => match value {
             Value::Num(_) => Some("right"),
@@ -61,7 +124,7 @@ pub(crate) fn style_css(s: &Style, value: &Value) -> String {
         css.push(format!("text-align:{a}"));
     }
     if let Some(v) = &s.v_align {
-        css.push(format!("vertical-align:{v}"));
+        css.push(format!("vertical-align:{}", if matches!(v.as_str(), "justify" | "distributed") { "middle" } else { v }));
     }
     if s.wrap == Some(true) {
         css.push("white-space:pre-wrap".into());
@@ -79,6 +142,33 @@ pub(crate) fn style_css(s: &Style, value: &Value) -> String {
         }
     }
     css.join(";")
+}
+
+/// The text of a cell, the parts with a look of their own in spans.
+fn cell_html(shown: &str, cell: Option<&crate::model::Cell>, style: &Style) -> String {
+    let plain = |t: &str| html_escape(t).replace('\n', "<br>");
+    let units: Vec<u16> = shown.encode_utf16().collect();
+    let runs = match cell.and_then(|c| c.rich.as_ref()) {
+        Some(r) if !r.is_empty() && cell.is_some_and(|c| matches!(&c.value, Value::Str(s) if **s == *shown)) => r,
+        _ if style.vert.is_some() => {
+            let mut css = Vec::new();
+            font_css(&Style { vert: style.vert.clone(), ..Default::default() }, &mut css);
+            return format!("<span style=\"{}\">{}</span>", css.join(";"), plain(shown));
+        }
+        _ => return plain(shown),
+    };
+    let part = |a: usize, b: usize| String::from_utf16_lossy(&units[a.min(units.len())..b.min(units.len())]);
+    let mut out = plain(&part(0, runs[0].at as usize));
+    for (i, run) in runs.iter().enumerate() {
+        let text = part(run.at as usize, runs.get(i + 1).map_or(units.len(), |n| (n.at as usize).max(run.at as usize)));
+        if text.is_empty() {
+            continue;
+        }
+        let mut css = Vec::new();
+        font_css(&crate::looks::whole(style, &run.style), &mut css);
+        out.push_str(&format!("<span style=\"{}\">{}</span>", css.join(";"), plain(&text)));
+    }
+    out
 }
 
 /// A complete HTML document: one table per visible sheet.
@@ -132,7 +222,7 @@ pub fn write(wb: &Workbook) -> String {
                     None => (Style::default(), Value::Empty),
                 };
                 let css = style_css(&style, &value);
-                let text = html_escape(&wb.display(si, r, c)).replace('\n', "<br>");
+                let text = cell_html(&wb.display(si, r, c), cell, &style);
                 let body = match cell.and_then(|x| x.link.as_ref()) {
                     Some(url) => format!("<a href=\"{}\">{text}</a>", html_escape(url)),
                     None => text,
@@ -225,7 +315,9 @@ pub fn read_tables(html: &str) -> Vec<Vec<Vec<String>>> {
     let mut i = 0;
     let bytes = html.as_bytes();
     let mut skip_until: Option<&str> = None;
-    let finish_cell = |stack: &mut Vec<Open>, cell: &mut Option<(String, usize, usize)>| {
+    // Spans can ask for any number of cells: a table stops where a sheet (and the memory) would.
+    let mut room = 4_000_000usize;
+    let mut finish_cell = |stack: &mut Vec<Open>, cell: &mut Option<(String, usize, usize)>| {
         if let (Some(t), Some((text, cs, rs))) = (stack.last_mut(), cell.take()) {
             if t.rows.is_empty() {
                 t.rows.push(Vec::new());
@@ -236,6 +328,11 @@ pub fn read_tables(html: &str) -> Vec<Vec<Vec<String>>> {
                 row.push(String::new());
             }
             let start = row.len();
+            let cs = cs.min((crate::addr::MAX_COLS as usize).saturating_sub(start)).min(room);
+            if cs == 0 {
+                return;
+            }
+            room -= cs;
             row.push(clean(&text));
             for _ in 1..cs {
                 row.push(String::new());

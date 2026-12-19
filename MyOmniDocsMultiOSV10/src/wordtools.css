@@ -84,3 +84,26 @@
 .draw-color { border-radius: 50%; border: 0; padding: 4px; background-clip: content-box !important; box-shadow: inset 0 0 0 4px var(--surface), inset 0 0 0 5px var(--border); cursor: pointer; }
 .draw-color.active { box-shadow: inset 0 0 0 2px var(--accent), inset 0 0 0 4px var(--surface); }
 .draw-canvas { display: block; width: 100%; aspect-ratio: 700 / 420; border: 1px solid var(--border); border-radius: 4px; background: #ffffff; cursor: crosshair; touch-action: none; }
+
+/* ── long forms in columns, with headings over groups of rows (wordformat.js) */
+.form-rows.form-columns { display: grid; grid-template-columns: repeat(var(--form-columns, 2), minmax(0, 1fr)); column-gap: 22px; align-items: start; }
+.form-head { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; margin: 10px 0 2px; padding: 0 0 4px; border-bottom: 1px solid var(--border); font-size: 1em; font-weight: 600; }
+.form-head:first-child { margin-top: 0; }
+.form-head .icon { width: 16px; height: 16px; color: var(--accent); }
+.form-rows.form-columns .row:has(textarea) { grid-column: 1 / -1; }
+.form-rows .row-control > input[type="color"] { flex: none; width: 46px; height: 26px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; }
+
+/* ── text with the same look, chosen together */
+::highlight(similar-text) { background: color-mix(in srgb, var(--accent, #2f6fde) 32%, transparent); }
+
+/* ── a form in tabs: the tabs side by side on top, every pane as high as the highest */
+.form-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--border); }
+.form-tab { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-width: 0; height: 34px; padding: 0 8px; border: 0; border-bottom: 2px solid transparent; border-radius: 6px 6px 0 0; background: none; color: var(--text); font: inherit; cursor: pointer; }
+.form-tab:hover { background: var(--hover); }
+.form-tab.active { border-bottom-color: var(--accent); font-weight: 600; }
+.form-tab span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.form-tab .icon { flex: none; width: 16px; height: 16px; color: var(--accent); }
+.form-panes { display: grid; }
+.form-pane { grid-area: 1 / 1; visibility: hidden; min-width: 0; }
+.form-pane.active { visibility: visible; }
+.form-pane .row-control > :is(select, input:not([type="checkbox"])) { height: 28px; box-sizing: border-box; }

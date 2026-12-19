@@ -1,9 +1,9 @@
 //! Reads the conditional formats of the newer records: CF12 (colour scales, data bars, icon sets and rules the old
 //! record has no room for) and CFEX, which says what a formula rule was made from.
 
-use super::{cf_rule, ref8_at, value_text, Fctx, Palette};
+use super::{cf_rule, ref8_at, Fctx, Palette};
 use crate::addr::Rect;
-use crate::formula::{BinOp, Expr};
+use crate::cf::{set_points, Point};
 use crate::io::xls_lite::{u16_at, u32_at};
 use crate::io::xls_write::{ICON_SETS, TEXT_OPS};
 use crate::model::Rule;
@@ -29,10 +29,9 @@ impl Rules {
     pub fn classic(&mut self, d: &[u8], rules: &[&[u8]], fx: &Fctx, pal: &Palette) {
         let id = u16_at(d, 2) >> 1;
         for (i, r) in rules.iter().enumerate() {
-            for range in &sqref(d, 12) {
-                if let Some(rule) = cf_rule(r, range, fx, pal) {
-                    self.list.push(Entry { rule, of: Some((id, i as u16)), priority: None });
-                }
+            let areas = sqref(d, 12);
+            if let Some(rule) = areas.first().and_then(|a| cf_rule(r, a, fx, pal)) {
+                self.list.push(Entry { rule: Rule { also: areas[1..].to_vec(), ..rule }, of: Some((id, i as u16)), priority: None });
             }
         }
     }
@@ -44,10 +43,8 @@ impl Rules {
 
     pub fn cf12(&mut self, d: &[u8], fx: &Fctx, pal: &Palette) {
         let Some((left, ranges)) = self.waiting.take() else { return };
-        for range in &ranges {
-            if let Some((rule, priority)) = cf12(d, range, fx, pal) {
-                self.list.push(Entry { rule, of: None, priority: Some(priority) });
-            }
+        if let Some((rule, priority)) = ranges.first().and_then(|a| cf12(d, a, fx, pal)) {
+            self.list.push(Entry { rule: Rule { also: ranges[1..].to_vec(), ..rule }, of: None, priority: Some(priority) });
         }
         if left > 1 {
             self.waiting = Some((left - 1, ranges));
@@ -60,8 +57,10 @@ impl Rules {
         if u32_at(d, 12) != 0 {
             let mut ranges: Vec<Rect> = Vec::new();
             for e in self.list.iter().filter(|e| e.of.is_some_and(|o| o.0 == id)) {
-                if !ranges.contains(&e.rule.range) {
-                    ranges.push(e.rule.range);
+                for a in e.rule.areas() {
+                    if !ranges.contains(&a) {
+                        ranges.push(a);
+                    }
                 }
             }
             self.waiting = Some((1, ranges));
@@ -106,7 +105,7 @@ fn retell(rule: &mut Rule, template: u8, p: &[u8]) {
         7 => "unique",
         8 => {
             let n = u16_at(p, 0) as usize;
-            let Some(text) = searched(rule.values.first().map_or("", |v| v)) else { return };
+            let Some(text) = crate::cf::searched(rule.values.first().map_or("", |v| v)) else { return };
             rule.kind = "textContains".into();
             rule.op = TEXT_OPS.get(n).filter(|_| n > 0).map(|o| o.to_string());
             rule.values = vec![text];
@@ -131,30 +130,26 @@ fn filter(rule: &mut Rule, p: &[u8]) {
     rule.values.clear();
 }
 
-/// What a text rule's formula looks for: SEARCH(text, …), or … = text.
-fn searched(formula: &str) -> Option<String> {
-    fn look(e: &Expr) -> Option<&Expr> {
-        match e {
-            Expr::Func(n, a) if n == "SEARCH" => a.first(),
-            Expr::Func(_, a) => a.iter().find_map(look),
-            Expr::Paren(x) => look(x),
-            Expr::Bin(BinOp::Eq, l, r) => match &**l {
-                Expr::Func(n, _) if n == "LEFT" || n == "RIGHT" => Some(r),
-                _ => look(l).or_else(|| look(r)),
-            },
-            _ => None,
-        }
-    }
-    let e = crate::formula::parse(formula.trim_start_matches('=')).ok()?;
-    Some(value_text(&crate::formula::print(look(&e)?)))
-}
-
 /// A CFColor, when it is a plain colour.
 fn color(d: &[u8], pal: &Palette) -> String {
     match u32_at(d, 0) {
         1 => pal.hex(u16_at(d, 4)).unwrap_or_else(|| "#000000".into()),
         _ => format!("#{:02x}{:02x}{:02x}", d.get(4).copied().unwrap_or(0), d.get(5).copied().unwrap_or(0), d.get(6).copied().unwrap_or(0)),
     }
+}
+
+/// The threshold of a CFVO at `p`; one with a formula reads as the number 0.
+fn point(d: &[u8], p: usize, auto: bool) -> Point {
+    let kind = match d.get(p).copied().unwrap_or(0) {
+        2 | 3 if auto => "auto",
+        2 => "min",
+        3 => "max",
+        4 => "percent",
+        5 => "percentile",
+        _ => "num",
+    };
+    let n = if matches!(kind, "auto" | "min" | "max") || u16_at(d, p + 1) != 0 { String::new() } else { crate::value::num_text(crate::io::xls_lite::f64_at(d, p + 3)) };
+    Point::new(kind, &n)
 }
 
 /// The length of a CFVO at `p`.
@@ -199,17 +194,30 @@ fn cf12(d: &[u8], range: &Rect, fx: &Fctx, pal: &Palette) -> Option<(Rule, u16)>
             rule.kind = "colorScale".into();
             let (points, colors) = (d.get(p + 3).copied()? as usize, d.get(p + 4).copied()? as usize);
             p += 6;
+            let mut at = Vec::new();
             for _ in 0..points {
+                at.push(point(d, p, false));
                 p += cfvo(d, p) + 8;
             }
             for _ in 0..colors.min(3) {
                 rule.colors.push(color(d.get(p + 8..)?, pal));
                 p += 24;
             }
+            set_points(&mut rule, at);
         }
         4 => {
             rule.kind = "dataBar".into();
             rule.colors.push(color(d.get(p + 6..)?, pal));
+            let flags = d.get(p + 3).copied()?;
+            if flags & 2 == 0 {
+                rule.extra.insert("only".into(), json!(true));
+            }
+            if flags & 1 != 0 {
+                rule.extra.insert("dir".into(), json!("rtl"));
+            }
+            let a = p + 22;
+            let b = a + cfvo(d, a);
+            set_points(&mut rule, vec![point(d, a, true), point(d, b, true)]);
         }
         5 => {
             // TRUE in place of the formula this kind has none of.
@@ -230,6 +238,19 @@ fn cf12(d: &[u8], range: &Rect, fx: &Fctx, pal: &Palette) -> Option<(Rule, u16)>
             if flags & 4 != 0 {
                 rule.extra.insert("reverse".into(), json!(true));
             }
+            if flags & 1 != 0 {
+                rule.extra.insert("only".into(), json!(true));
+            }
+            p += 6;
+            let mut at = Vec::new();
+            for _ in 0..n {
+                let mut x = point(d, p, false);
+                p += cfvo(d, p);
+                x.gte = d.get(p) != Some(&0);
+                p += 5;
+                at.push(x);
+            }
+            set_points(&mut rule, at);
         }
         _ => return None,
     }

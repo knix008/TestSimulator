@@ -294,7 +294,7 @@ fn images_and_charts() {
 fn chart_series_in_rows() {
     let mut wb = base();
     wb.doc.sheet_mut(0).charts.push(Chart { id: "c".into(), kind: "line".into(), data: "A1:C3".into(), series_in_rows: true, headers: true, w: 300.0, h: 200.0, legend: "none".into(), ..Default::default() });
-    let series = chart_series(&wb.doc.sheets[0], &wb.doc.sheets[0].charts[0], &wb.styles);
+    let series = chart_series(&wb.doc.sheets, &wb.doc.sheets[0], &wb.doc.sheets[0].charts[0], &wb.styles);
     assert_eq!(series.len(), 2);
     assert_eq!(series[0].name, "Apple");
     assert_eq!(series[0].cats, vec!["Q1", "Q2"]);
@@ -311,13 +311,13 @@ fn chart_series_in_rows() {
 fn chart_series_columns() {
     let wb = base();
     let chart = Chart { data: "A1:C3".into(), headers: true, ..Default::default() };
-    let series = chart_series(&wb.doc.sheets[0], &chart, &wb.styles);
+    let series = chart_series(&wb.doc.sheets, &wb.doc.sheets[0], &chart, &wb.styles);
     assert_eq!(series.len(), 2);
     assert_eq!(series[1].name, "Q2");
     assert_eq!(series[1].cats, vec!["Apple", "Pear"]);
     assert_eq!(series[1].vals, vec![Some(20.0), Some(5.0)]);
     let chart = Chart { data: "B2:C3".into(), headers: false, ..Default::default() };
-    let series = chart_series(&wb.doc.sheets[0], &chart, &wb.styles);
+    let series = chart_series(&wb.doc.sheets, &wb.doc.sheets[0], &chart, &wb.styles);
     assert_eq!(series.len(), 2);
     assert_eq!(series[0].name, "Series 1");
     assert_eq!(series[0].cats, vec!["1", "2"]);
@@ -484,7 +484,7 @@ fn worksheet_element_order() {
         order,
         vec![
             "sheetPr", "dimension", "sheetViews", "sheetFormatPr", "cols", "sheetData", "autoFilter", "mergeCells", "conditionalFormatting",
-            "dataValidations", "hyperlinks", "pageMargins", "pageSetup", "drawing", "legacyDrawing"
+            "dataValidations", "hyperlinks", "pageMargins", "pageSetup", "drawing", "legacyDrawing", "extLst"
         ]
     );
 }
@@ -675,6 +675,8 @@ fn sparklines_round_trip() {
     line.items = vec![Sparkline { r: 3, c: 6, data: "Sheet1!B2:B3".into() }];
     let mut wl: SparkGroup = serde_json::from_value(json!({ "type": "winLoss" })).unwrap();
     wl.items = vec![Sparkline { r: 4, c: 6, data: "Sheet1!B2:C3".into() }];
+    let more = json!({ "weight": 2.25, "axis": true, "axisColor": "#00ff00", "rtl": true, "empty": "span", "hiddenData": true, "minType": "group", "maxType": "custom", "max": 12.5, "dateAxis": "Sheet1!A2:A3" });
+    line.extra = more.as_object().unwrap().clone();
     sheet0(&mut wb).sparklines = vec![g.clone(), line.clone(), wl.clone()];
     let bytes = write(&wb).unwrap();
     let mut zip = ZipIn::open(&bytes).unwrap();
@@ -691,6 +693,7 @@ fn sparklines_round_trip() {
     assert_eq!(got[0].items[1].data, "Sheet1!B3:C3");
     assert_eq!(got[1].kind, "line");
     assert!(got[1].markers);
+    assert_eq!(serde_json::Value::Object(got[1].extra.clone()), more);
     assert_eq!(got[2].kind, "winLoss");
     assert_eq!(got[2].negative_color, wl.negative_color);
 }

@@ -170,6 +170,15 @@ export function masterTools(ctx) {
     for (const s of sources) if (!list.some((o) => o.tag === s.tag)) list.push(s);
   }
 
+  /**
+   * A linked document with sections ends with a break that keeps its last page setup. With nothing after
+   * the link, what follows goes on on that page: the document gets no empty page at its end.
+   */
+  function settleEnd(d) {
+    const r = regions(d.view.body).filter((x) => !x.depth && x.end).at(-1);
+    if (r && !beside(r.end, 'nextElementSibling') && inner(r).at(-1)?.matches?.('hr.section-break') && d.model.page) d.model.page.continuous = true;
+  }
+
   /** Whether a link shows already what was read. */
   function shown(v, region, made) {
     if ((region.start.dataset.state ?? '') !== made.state) return false;
@@ -202,7 +211,7 @@ export function masterTools(ctx) {
     };
     const work = async () => {
       const made = [];
-      for (const r of wanted) made.push(await load(r.start.dataset.href, base, [ownKey(d)], taken, { page: startsSection(r, made) ? null : setupAt(v, r.start), last: !beside(r.end, 'nextElementSibling') }));
+      for (const r of wanted) made.push(await load(r.start.dataset.href, base, [ownKey(d)], taken, { page: startsSection(r, made) ? null : setupAt(v, r.start) }));
       return made;
     };
     const made = quiet || opening ? await work() : await ctx.busy(t('master.reading'), work);
@@ -220,6 +229,7 @@ export function masterTools(ctx) {
       addSources(d, m.sources);
       out.changed += 1;
     });
+    settleEnd(d);
     if (out.changed) {
       v.prepare(v.body);
       v.prepare(v.notes);
@@ -339,6 +349,7 @@ export function masterTools(ctx) {
         after = end;
         starts.push(start);
       }
+      settleEnd(d);
     });
     const out = { read: 0, missing: [], unreadable: [], cycle: [] };
     for (const { href, made } of list) if (made.state) out[made.state].push(fileName(href)); else out.read += 1;
@@ -420,7 +431,7 @@ export function masterTools(ctx) {
     // What stands there from now on is the file's text, as it is read every time.
     const { start, end } = marks(native.desktop ? relative(baseOf(d), saved.path) : saved.name);
     const skip = new Set([...nodes, ...[...v.notes.children].filter((note) => used.has(note.dataset.noteBody))]);
-    const made = await load(start.dataset.href, baseOf(d), [ownKey(d)], namesIn([v.body, v.notes], skip), { page: part && !beside(nodes[0], 'previousElementSibling') ? null : setupAt(v, part?.nodes[0] ?? at), last: part ? !beside(nodes[nodes.length - 1], 'nextElementSibling') : false });
+    const made = await load(start.dataset.href, baseOf(d), [ownKey(d)], namesIn([v.body, v.notes], skip), { page: part && !beside(nodes[0], 'previousElementSibling') ? null : setupAt(v, part?.nodes[0] ?? at) });
     change('masterSplit', () => {
       if (part) { nodes[0].before(start); nodes[nodes.length - 1].after(end); } else put(at, start, ...nodes, end);
       fill({ start, end }, made, v.notes);
@@ -639,11 +650,10 @@ export function masterTools(ctx) {
   function list() {
     const v = view();
     if (!v || !hasParts(v.body)) return [];
-    const start = doc().model.page?.startNumber || 1;
     return regions(v.body).map((r) => {
       const hr = r.start;
       const seen = !hr.hasAttribute('data-sub-hidden') && v.view !== 'web';
-      return { index: r.index, depth: r.depth, href: hr.dataset.href, name: fileName(hr.dataset.href), collapsed: hr.dataset.collapsed === '1', state: hr.dataset.state ?? '', picked: hr.hasAttribute('data-picked'), page: seen ? v.pageOf(hr.hasAttribute('data-bar') ? hr : hr.nextElementSibling ?? hr) + start : null };
+      return { index: r.index, depth: r.depth, href: hr.dataset.href, name: fileName(hr.dataset.href), collapsed: hr.dataset.collapsed === '1', state: hr.dataset.state ?? '', picked: hr.hasAttribute('data-picked'), page: seen ? v.pageLabel(v.pageOf(hr.hasAttribute('data-bar') ? hr : hr.nextElementSibling ?? hr)) : null };
     });
   }
 

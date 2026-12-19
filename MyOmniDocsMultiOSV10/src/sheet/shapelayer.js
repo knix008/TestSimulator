@@ -275,6 +275,13 @@ export class ShapeLayer extends SlideEditor {
     super.onPointerDown(event);
   }
 
+  /** The sheet point of a pointer event; a drag that began in a frozen pane goes on in that pane's place. */
+  point(event) {
+    const p = super.point(event);
+    const shift = this.owner?.paneCopies?.shift;
+    return shift ? { x: p.x + shift.dx / this.scale, y: p.y + shift.dy / this.scale } : p;
+  }
+
   hitElement(event) {
     if (event.target === this.catcher) {
       // The surface of a tool lies over the shapes: look under it.
@@ -324,6 +331,10 @@ export class ShapeLayer extends SlideEditor {
   startEditing(id, cell, point) {
     const el = this.find(id);
     if (el?.textLink) { this.ctx.notify('info', t('sheet.sp.linkedText', { ref: el.textLink.replace(/^=/, '') })); return; }
+    // Typing happens in the main pane: a shape over frozen rows or columns has to be in it.
+    const a = this.owner.axes(); const s = this.scale;
+    if (el && a.fy && (el.y + el.h) * s <= a.my) this.owner.scroller.scrollTop = 0;
+    if (el && a.fx && (el.x + el.w) * s <= a.mx) this.owner.scroller.scrollLeft = 0;
     super.startEditing(id, cell, point);
     if (this.editing) { this.owner.selectedObject = { kind: 'shape', id }; this.editing.box.querySelectorAll('.sp-para').length || this.editing.box.focus(); }
   }

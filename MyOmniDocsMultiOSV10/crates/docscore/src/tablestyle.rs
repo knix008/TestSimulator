@@ -143,12 +143,12 @@ pub fn css(id: &str) -> String {
         }
     };
     rule(1, String::new(), "* > tr > *", &s.all);
-    rule(2, on('c') + &on('f'), "* > tr > :nth-child(2n)", &s.cols);
-    rule(2, on('c') + &off('f'), "* > tr > :nth-child(2n+1)", &s.cols);
+    rule(2, on('c') + &on('f'), "* > tr > :is(:nth-child(2n):not([data-at]), [data-at~=\"even\"])", &s.cols);
+    rule(2, on('c') + &off('f'), "* > tr > :is(:nth-child(2n+1):not([data-at]), [data-at~=\"odd\"])", &s.cols);
     rule(5, on('b') + &on('h'), "* > tr:nth-child(2n) > *", &s.rows);
     rule(5, on('b') + &off('h'), "* > tr:nth-child(2n+1) > *", &s.rows);
-    rule(9, on('f'), "* > tr > :first-child", &s.first_col);
-    rule(9, on('l'), "* > tr > :last-child", &s.last_col);
+    rule(9, on('f'), "* > tr > :is(:first-child:not([data-at]), [data-at~=\"first\"])", &s.first_col);
+    rule(9, on('l'), "* > tr > :is(:last-child:not([data-at]), [data-at~=\"last\"])", &s.last_col);
     rule(12, on('t'), "* > tr:last-child > *", &s.last_row);
     rule(12, on('h'), "* > tr:first-child > *", &s.first_row);
     out.join("\n")
@@ -200,17 +200,38 @@ pub fn parts(table: &Table) -> Vec<Vec<Part>> {
     get(&table.style).map(|style| parts_of(table, &style)).unwrap_or_default()
 }
 
+/// Where the cells of each row begin (their column) and the last column they cover, and how many columns there are.
+fn columns_of(table: &Table) -> (Vec<Vec<(usize, usize)>>, usize) {
+    let grid = table.grid();
+    let of = |line: &Vec<Option<&crate::model::Cell>>| line.iter().enumerate().filter_map(|(c, cell)| cell.map(|cell| (c, c + cell.colspan.max(1) as usize - 1))).collect();
+    (grid.iter().map(of).collect(), grid.first().map_or(0, Vec::len))
+}
+
+/// Which column a cell of a styled table with merged cells stands in, as the style sheet asks for it
+/// (`data-at`; the editor's tablestyles.js writes the same): row by row. Empty: the cells' own order says it.
+pub fn marks(table: &Table) -> Vec<Vec<String>> {
+    if table.style.is_empty() || !table.rows.iter().flat_map(|r| &r.cells).any(|c| c.colspan > 1 || c.rowspan > 1) {
+        return Vec::new();
+    }
+    let (places, columns) = columns_of(table);
+    let mark = |(a, b): &(usize, usize)| format!("{}{}{}", if a % 2 == 1 { "even" } else { "odd" }, if *a == 0 { " first" } else { "" }, if b + 1 >= columns { " last" } else { "" });
+    places.iter().map(|row| row.iter().map(mark).collect()).collect()
+}
+
 fn parts_of(table: &Table, style: &Style) -> Vec<Vec<Part>> {
     let look = look_of(table, style);
     let has = |l: char| look.contains(l);
     let last_row = table.rows.len().saturating_sub(1);
-    let of = |r: usize, c: usize, last: usize| {
+    let (places, columns) = columns_of(table);
+    let of = |r: usize, k: usize| {
+        let (c, end) = places.get(r).and_then(|l| l.get(k)).copied().unwrap_or((k, k));
+        let last = end + 1 >= columns;
         let mut p = style.all.clone();
         let on = [
             (has('c') && (c + usize::from(!has('f'))) % 2 == 1, &style.cols),
             (has('b') && (r + usize::from(!has('h'))) % 2 == 1, &style.rows),
             (has('f') && c == 0, &style.first_col),
-            (has('l') && c == last, &style.last_col),
+            (has('l') && last, &style.last_col),
             (has('t') && r == last_row, &style.last_row),
             (has('h') && r == 0, &style.first_row),
         ];
@@ -219,7 +240,7 @@ fn parts_of(table: &Table, style: &Style) -> Vec<Vec<Part>> {
         }
         p
     };
-    table.rows.iter().enumerate().map(|(r, row)| (0..row.cells.len()).map(|c| of(r, c, row.cells.len() - 1)).collect()).collect()
+    table.rows.iter().enumerate().map(|(r, row)| (0..row.cells.len()).map(|c| of(r, c)).collect()).collect()
 }
 
 /// Writes the style into the cells themselves: colours, lines and bold letters, where a cell has none of its own.

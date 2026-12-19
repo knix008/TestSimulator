@@ -544,3 +544,38 @@ fn errors_tell_the_line() {
         assert!(e.starts_with(want), "{code}: {e}");
     }
 }
+
+#[test]
+fn constants_of_forms_and_the_window() {
+    let mut b = Bench::new();
+    b.run(&sub(
+        r#"
+    Range("A1").Value = fmTextAlignRight + MSForms.fmBorderStyleSingle
+    Range("A2").Value = Application.Width > 100 And Application.Left = 0
+    Range("A3").Value = ActiveWindow.UsableHeight > 100
+    Dim c As stdole.OLE_COLOR
+    c = vbRed
+    Range("A4").Value = c
+    "#,
+    ));
+    assert_eq!((b.at("A1"), b.at("A2"), b.at("A3"), b.at("A4")), ("4".into(), "TRUE".into(), "TRUE".into(), "255".into()));
+}
+#[test]
+fn manual_calculation_and_goal_seek() {
+    let mut b = Bench::new();
+    b.run(&sub(
+        r#"
+    Range("A1:B1").Value = Array(3, 4)
+    Application.Calculation = xlCalculationManual
+    Range("C1").Formula = "=A1+B1"
+    Debug.Print Range("C1").Value;
+    Range("A1").Value = 10
+    Debug.Print Range("C1").Value;
+    Application.Calculate
+    Debug.Print Range("C1").Value; Range("A1:B1").Value2(1, 2)
+    Application.Calculation = xlCalculationAutomatic
+    Debug.Print Range("C1").GoalSeek(Goal:=20, ChangingCell:=Range("B1")); Round(Range("B1").Value, 6)
+    "#,
+    ));
+    assert_eq!(b.machine.as_ref().unwrap().output.replace("\r\n", "\n"), " 7  7  14  4 \nTrue 10 \n");
+}

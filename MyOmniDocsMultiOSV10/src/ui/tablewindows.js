@@ -24,24 +24,30 @@ export async function renderTableStyles({ style = '', look = 'h' } = {}) {
   installTableStyles();
   let picked = ALL_TABLE_STYLES.includes(style) ? style : 'grid';
   let parts = look.replace('-', '');
+  // A design begins with the parts it is made for, until the reader chooses parts.
+  let chosen = false;
   let filter = STYLE_COLORS.find((c) => picked.endsWith(`-${c}`)) ?? 'all';
   const shown = () => (filter === 'all' ? ALL_TABLE_STYLES : filter === 'basic' ? SINGLE_STYLES : STYLE_FORMS.map((f) => `${f}-${filter}`));
-  const tile = (id) => `<button type="button" class="tbl-tile ${id === picked ? 'on' : ''}" data-style-id="${id}" aria-pressed="${id === picked}" title="${e(styleName(id))}">${styleSample(id, parts || '-')}<span>${e(styleName(id))}</span></button>`;
+  const tile = (id) => `<button type="button" class="tbl-tile ${id === picked ? 'on' : ''}" data-style-id="${id}" aria-pressed="${id === picked}" title="${e(styleName(id))}">${styleSample(id, chosen || id === style ? parts || '-' : null)}<span>${e(styleName(id))}</span></button>`;
   const filterName = (c) => (c === 'all' || c === 'basic' ? t(`styles.${c}`) : t(`tableColor.${c}`));
   const tabs = () => ['all', 'basic', ...STYLE_COLORS].map((c) => `<button type="button" class="tbl-filter ${c === filter ? 'on' : ''}" data-filter="${c}" aria-pressed="${c === filter}" title="${e(filterName(c))}">${c === 'all' || c === 'basic' ? '' : `<i style="background:${tableStyle(`band-${c}`).h.fill}"></i>`}<span>${e(filterName(c))}</span></button>`).join('');
   const result = await openDialog({
     id: 'tablestyles', title: t('cmd.tableStyles'), icon: 'tableStyles', width: SIZE.width, height: SIZE.height, className: 'objects-dialog',
-    body: `<div class="tbl-gallery">
+    body: `<div class="look-gallery">
         <div class="tbl-filters" role="toolbar" aria-label="${e(t('styles.colors'))}"></div>
         <div class="tbl-tiles" role="listbox" aria-label="${e(t('cmd.tableStyles'))}"></div>
         <div class="tbl-parts">${LOOK_PARTS.map((p) => `<button type="button" class="tbl-part" data-part="${p}" title="${e(t(`look.${p}`))}">${icon(`look${p.toUpperCase()}`)}<span>${e(t(`look.${p}`))}</span></button>`).join('')}</div>
       </div>`,
     buttons: [{ id: 'cancel', label: t('action.cancel'), icon: 'close' }, { id: 'ok', label: t('action.ok'), icon: 'check', primary: true }],
     onMount: (box) => {
+      const marks = () => {
+        for (const b of box.querySelectorAll('[data-part]')) { const on = parts.includes(b.dataset.part); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+        for (const b of box.querySelectorAll('[data-style-id]')) { const on = b.dataset.styleId === picked; b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+      };
       const draw = () => {
         box.querySelector('.tbl-filters').innerHTML = tabs();
         box.querySelector('.tbl-tiles').innerHTML = shown().map(tile).join('');
-        for (const b of box.querySelectorAll('[data-part]')) { const on = parts.includes(b.dataset.part); b.classList.toggle('on', on); b.setAttribute('aria-pressed', String(on)); }
+        marks();
       };
       draw();
       box.querySelector('.tbl-tiles .on')?.scrollIntoView({ block: 'nearest' });
@@ -51,8 +57,9 @@ export async function renderTableStyles({ style = '', look = 'h' } = {}) {
         const p = event.target.closest('[data-part]');
         if (f) { filter = f.dataset.filter; draw(); } else if (s) {
           picked = s.dataset.styleId;
-          for (const b of box.querySelectorAll('[data-style-id]')) { b.classList.toggle('on', b === s); b.setAttribute('aria-pressed', String(b === s)); }
-        } else if (p) { parts = parts.includes(p.dataset.part) ? parts.replace(p.dataset.part, '') : parts + p.dataset.part; draw(); }
+          if (!chosen) parts = picked === style ? look.replace('-', '') : tableStyle(picked).look ?? 'h';
+          marks();
+        } else if (p) { parts = parts.includes(p.dataset.part) ? parts.replace(p.dataset.part, '') : parts + p.dataset.part; chosen = true; draw(); marks(); }
       });
       box.addEventListener('dblclick', (event) => { if (event.target.closest('[data-style-id]')) box.querySelector('[data-dialog-button="ok"]').click(); });
     },

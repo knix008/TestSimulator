@@ -19,18 +19,31 @@ pub fn print_file(e: &Expr) -> String {
 
 /// A sheet name as a formula writes it (quoted when needed).
 pub fn sheet_prefix(name: &str) -> String {
-    let plain = !name.is_empty()
+    // Another workbook (`[Book.xlsx]Sheet1`) or a span of sheets (`Jan:Mar`).
+    let (book, rest) = match name.strip_prefix('[').and_then(|n| n.split_once(']')) {
+        Some((b, r)) => (Some(b), r),
+        None => (None, name),
+    };
+    let ok_book = book.is_none_or(|b| !b.is_empty() && b.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.')));
+    let plain = match rest.split_once(':') {
+        Some((a, b)) => plain_name(a) && plain_name(b),
+        None => plain_name(rest) || (book.is_some() && rest.is_empty()),
+    };
+    if plain && ok_book {
+        format!("{name}!")
+    } else {
+        format!("'{}'!", name.replace('\'', "''"))
+    }
+}
+
+fn plain_name(name: &str) -> bool {
+    !name.is_empty()
         && name.chars().all(|c| c.is_alphanumeric() || c == '_' || c == '.')
         && !name.chars().next().unwrap().is_ascii_digit()
         && super::parser::cell_pattern(name).is_none()
         && !is_r1c1_like(name)
         && !name.eq_ignore_ascii_case("TRUE")
-        && !name.eq_ignore_ascii_case("FALSE");
-    if plain {
-        format!("{name}!")
-    } else {
-        format!("'{}'!", name.replace('\'', "''"))
-    }
+        && !name.eq_ignore_ascii_case("FALSE")
 }
 
 fn is_r1c1_like(name: &str) -> bool {
@@ -83,6 +96,11 @@ fn write(e: &Expr, out: &mut String, file: bool) {
         Expr::Bool(b) => out.push_str(if *b { "TRUE" } else { "FALSE" }),
         Expr::Err(k) => out.push_str(k.text()),
         Expr::Ref(r) => out.push_str(&print_ref(r)),
+        Expr::Spill(r) if file && !r.invalid => {
+            out.push_str("_xlfn.ANCHORARRAY(");
+            out.push_str(&print_ref(r));
+            out.push(')');
+        }
         Expr::Spill(r) => {
             out.push_str(&print_ref(r));
             if !r.invalid {
@@ -113,6 +131,16 @@ fn write(e: &Expr, out: &mut String, file: bool) {
         Expr::Percent(x) => {
             write(x, out, file);
             out.push('%');
+        }
+        Expr::At(x) => {
+            if file {
+                out.push_str("_xlfn.SINGLE(");
+                write(x, out, file);
+                out.push(')');
+            } else {
+                out.push('@');
+                write(x, out, file);
+            }
         }
         Expr::Bin(op, a, b) => {
             write(a, out, file);

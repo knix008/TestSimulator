@@ -86,15 +86,43 @@ export function tableStyleCss(id) {
   const off = (letter) => (s.look.includes(letter) ? `[data-look]:not([data-look*="${letter}"])` : ':not([data-look*="' + letter + '"])');
   const rule = (level, when, cells, part) => { const css = part ? cssOf(part) : ''; if (css) out.push(`${me}${'[data-style]'.repeat(level)}${when} > ${cells} { ${css}; }`); };
   rule(1, '', '* > tr > *', s.all);
-  rule(2, on('c') + on('f'), '* > tr > :nth-child(2n)', s.c);
-  rule(2, on('c') + off('f'), '* > tr > :nth-child(2n+1)', s.c);
+  rule(2, on('c') + on('f'), '* > tr > :is(:nth-child(2n):not([data-at]), [data-at~="even"])', s.c);
+  rule(2, on('c') + off('f'), '* > tr > :is(:nth-child(2n+1):not([data-at]), [data-at~="odd"])', s.c);
   rule(5, on('b') + on('h'), '* > tr:nth-child(2n) > *', s.b);
   rule(5, on('b') + off('h'), '* > tr:nth-child(2n+1) > *', s.b);
-  rule(9, on('f'), '* > tr > :first-child', s.f);
-  rule(9, on('l'), '* > tr > :last-child', s.l);
+  rule(9, on('f'), '* > tr > :is(:first-child:not([data-at]), [data-at~="first"])', s.f);
+  rule(9, on('l'), '* > tr > :is(:last-child:not([data-at]), [data-at~="last"])', s.l);
   rule(12, on('t'), '* > tr:last-child > *', s.t);
   rule(12, on('h'), '* > tr:first-child > *', s.h);
   return out.join('\n');
+}
+
+/** Writes on the cells of styled tables with merged cells which column they stand in (the core's tablestyle.rs `marks`). */
+export function markColumns(root) {
+  for (const table of root.querySelectorAll('table[data-style]')) {
+    const cells = [...table.rows].flatMap((row) => [...row.cells]);
+    if (!cells.some((c) => c.colSpan > 1 || c.rowSpan > 1)) {
+      for (const c of cells) if (c.hasAttribute('data-at')) c.removeAttribute('data-at');
+      continue;
+    }
+    const taken = [];
+    const at = new Map();
+    let columns = 0;
+    [...table.rows].forEach((row, r) => {
+      let c = 0;
+      for (const cell of row.cells) {
+        while (taken[r]?.[c]) c += 1;
+        for (let y = r; y < r + cell.rowSpan; y += 1) for (let x = c; x < c + cell.colSpan; x += 1) (taken[y] ??= [])[x] = true;
+        at.set(cell, [c, c + cell.colSpan]);
+        c += cell.colSpan;
+        columns = Math.max(columns, c);
+      }
+    });
+    for (const [cell, [a, b]] of at) {
+      const mark = `${a % 2 ? 'even' : 'odd'}${a === 0 ? ' first' : ''}${b >= columns ? ' last' : ''}`;
+      if (cell.dataset.at !== mark) cell.dataset.at = mark;
+    }
+  }
 }
 
 /** Puts the style sheet of every style into a page (once). */

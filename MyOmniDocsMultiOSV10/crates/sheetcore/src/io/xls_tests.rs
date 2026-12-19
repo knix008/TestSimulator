@@ -171,7 +171,7 @@ fn chart_back(c: Chart) -> Chart {
     let l = plain(&wb);
     assert!(l.doc.sheets[0].images.is_empty(), "no picture stands in for the chart");
     assert_eq!(l.doc.sheets[0].charts.len(), 1);
-    l.doc.sheets[0].charts[0].clone()
+    crate::chartx::settled(&wb, l.doc.sheets[0].charts[0].clone())
 }
 
 #[test]

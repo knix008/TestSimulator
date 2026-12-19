@@ -15,9 +15,9 @@ const DRAWING = new Set(['pen', 'highlighter', 'eraser']);
  * width in points, `slide()`: the index of the slide shown (null: none), next/prev: go on and back,
  * blank(color|null), captions: { list(), choice(), choose(i) }.
  */
-export function showTools({ root, stage, width, slide, next, prev, blank, captions }) {
+export function showTools({ root, stage, width, slide, next, prev, blank, captions, penColor = '', laserColor = '' }) {
   const strokes = new Map(); // slide index → strokes
-  const state = { ...inkState(), color: '#c00000', width: 3, highlightWidth: 16 };
+  const state = { ...inkState(), color: penColor || '#c00000', width: 3, highlightWidth: 16 };
   let tool = 'arrow';
   let pointer = 'auto'; // 'auto' (hides when it rests) | 'shown' | 'hidden'
   let view = { k: 1, x: 0, y: 0 };
@@ -28,6 +28,7 @@ export function showTools({ root, stage, width, slide, next, prev, blank, captio
   ink.className = 'show-ink';
   const laser = document.createElement('div');
   laser.className = 'show-laser';
+  if (laserColor) laser.style.setProperty('--laser', laserColor);
   const lens = document.createElement('div');
   lens.className = 'show-lens';
   const bar = document.createElement('div');
@@ -79,7 +80,7 @@ export function showTools({ root, stage, width, slide, next, prev, blank, captio
   function drawBar() {
     const button = (attr, glyph, label, on, key = '') => `<button type="button" ${attr} class="${on ? 'on' : ''}" aria-pressed="${on}" title="${escapeHtml(`${label}${key ? ` (${key})` : ''}`)}" aria-label="${escapeHtml(label)}">${icon(glyph)}</button>`;
     const mark = tool === 'highlighter';
-    const colors = tool === 'pen' || mark ? (mark ? HIGHLIGHT_COLORS : ['#c00000', ...INK_COLORS.filter((c) => c !== '#c00000').slice(0, 4), '#ffffff']) : [];
+    const colors = tool === 'pen' || mark ? (mark ? HIGHLIGHT_COLORS : [...new Set([penColor || '#c00000', '#c00000', ...INK_COLORS.filter((c) => c !== '#c00000').slice(0, 4), '#ffffff'])].slice(0, 6)) : [];
     const list = captions.list();
     bar.innerHTML = `<span class="show-sep"></span>${TOOLS.map(([id, glyph, key]) => button(`data-tool="${id}"`, glyph, t(`show.${id}`), tool === id, key)).join('')}
       ${colors.map((c) => `<button type="button" class="show-color ${(mark ? state.highlight : state.color) === c ? 'on' : ''}" data-color="${c}" style="--mode-color:${c}" title="${c}" aria-label="${c}"></button>`).join('')}

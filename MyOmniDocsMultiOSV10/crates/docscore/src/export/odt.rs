@@ -1,5 +1,8 @@
 //! OpenDocument text (.odt) for LibreOffice, OpenOffice, Google Docs and Pages.
 
+#[path = "odt_object.rs"]
+mod object;
+
 use super::ListCounter;
 use crate::graphics;
 use crate::model::*;
@@ -56,6 +59,8 @@ struct Writer {
     /// Section styles, and how many sections are written.
     section_styles: Vec<String>,
     sections: u32,
+    /// Gradients, dashes and arrow heads (what they are, and what they say).
+    definitions: Vec<(String, String)>,
 }
 
 /// A section's page: its setup, its headers and footers, and the two as XML.
@@ -107,6 +112,7 @@ pub fn write(doc: &Document, master: bool) -> util::Result<Vec<u8>> {
     }
     let mut body = String::new();
     w.body(doc, &mut body);
+    body = crate::commentx::odt_ranges(doc, body);
     let picture = w.picture(&doc.look.x.picture).map(|name| odfx::background(&doc.look.x, &format!("Pictures/{name}"))).unwrap_or_default();
 
     let tracked = if w.changes.is_empty() { String::new() } else { format!("<text:tracked-changes>{}</text:tracked-changes>", w.changes.join("")) };
@@ -136,7 +142,7 @@ pub fn write(doc: &Document, master: bool) -> util::Result<Vec<u8>> {
     manifest.push_str("</manifest:manifest>");
     zip.add_text("META-INF/manifest.xml", &manifest)?;
     zip.add_text("content.xml", &content)?;
-    zip.add_text("styles.xml", &styles_xml(doc, &w.page_layouts, &picture, &banded))?;
+    zip.add_text("styles.xml", &styles_xml(doc, &w.page_layouts, &picture, &banded).replacen("</office:styles>", &format!("{}</office:styles>", w.definitions_xml()), 1))?;
     zip.add_text("meta.xml", &meta_xml(doc))?;
     // Lines as Word sets them: an East Asian font's line (Malgun Gothic, the default) is about a third
     // taller in Word than its plain font height, which LibreOffice uses unless told. And objects
@@ -555,16 +561,18 @@ impl Writer {
         if let Some(n) = self.next_number.take_if(|_| page.is_some()) {
             props.push_str(&format!(r#" style:page-number="{n}""#));
         }
-        if props.is_empty() && page.is_none() {
+        // (A line without text.)
+        let mark = if p.x.mark_size > 0.0 { format!(r#"<style:text-properties fo:font-size="{0}pt" style:font-size-asian="{0}pt"/>"#, util::round2(p.x.mark_size)) } else { String::new() };
+        if props.is_empty() && page.is_none() && mark.is_empty() {
             return parent.to_string();
         }
         let page = page.map(|name| format!(r#" style:master-page-name="{name}""#)).unwrap_or_default();
-        let key = format!("{parent}|{props}|{page}");
+        let key = format!("{parent}|{props}|{page}|{mark}");
         if let Some(name) = self.para_by_key.get(&key) {
             return name.clone();
         }
         let name = format!("P{}", self.para_styles.len() + 1);
-        self.para_styles.push(format!(r#"<style:style style:name="{name}" style:family="paragraph" style:parent-style-name="{parent}"{page}><style:paragraph-properties{props}/></style:style>"#));
+        self.para_styles.push(format!(r#"<style:style style:name="{name}" style:family="paragraph" style:parent-style-name="{parent}"{page}><style:paragraph-properties{props}/>{mark}</style:style>"#));
         self.para_by_key.insert(key, name.clone());
         name
     }
@@ -589,6 +597,8 @@ impl Writer {
     }
 
     fn blocks(&mut self, doc: &Document, out: &mut String, blocks: &[Block]) {
+        let bare = super::docx::unframed(blocks);
+        let blocks = bare.as_deref().unwrap_or(blocks);
         let mut index = 0;
         while index < blocks.len() {
             // A table the text goes around waits for the next paragraph: anything else first gets a paragraph of its own.
@@ -801,7 +811,7 @@ impl Writer {
                         mark.push_str(&format!(", paragraph {}", if p.align.is_empty() { "default" } else { &p.align }));
                     }
                     mark.push(')');
-                    self.equation(tex, &Place::default(), &mark)
+                    self.equation(tex, &Place { fx: place.fx.clone(), ..Default::default() }, &mark)
                 }
             };
             let pending = if i == 0 { std::mem::take(&mut self.pending) } else { String::new() };
@@ -822,6 +832,8 @@ impl Writer {
     }
 
     fn inlines(&mut self, doc: &Document, list: &[Inline]) -> String {
+        let joined = super::hwp_object::joined(list);
+        let list = joined.as_deref().unwrap_or(list);
         let mut out = String::new();
         // The comment whose range is open.
         let mut open: Option<String> = None;
@@ -842,17 +854,11 @@ impl Writer {
                 _ => None,
             };
             if open.as_deref() != comment.map(|c| c.id.as_str()) {
-                if let Some(name) = open.take() {
-                    out.push_str(&format!(r#"<office:annotation-end office:name="{}"/>"#, esc(&name)));
+                if let Some(c) = open.take().and_then(|id| doc.comments.iter().find(|c| c.id == id)) {
+                    out.push_str(&crate::commentx::odt_end(c));
                 }
                 if let Some(c) = comment {
-                    out.push_str(&format!(
-                        r#"<office:annotation office:name="{}"><dc:creator>{}</dc:creator><dc:date>{}</dc:date><text:p>{}</text:p></office:annotation>"#,
-                        esc(&c.id),
-                        esc(&c.author),
-                        esc(&change_date(&c.date)),
-                        esc(&c.text)
-                    ));
+                    out.push_str(&crate::commentx::odt_start(c));
                     open = Some(c.id.clone());
                 }
             }
@@ -985,7 +991,7 @@ impl Writer {
                     }
                 }
                 Inline::Shape(shape) => {
-                    let xml = self.shape(doc, shape);
+                    let xml = if crate::drawx::is_drawn(shape) { self.drawn(doc, shape) } else { self.shape(doc, shape) };
                     out.push_str(&xml);
                 }
             }
@@ -993,8 +999,9 @@ impl Writer {
         if field.is_some() {
             out.push_str("</loext:content-control>");
         }
-        if let Some(name) = open.take() {
-            out.push_str(&format!(r#"<office:annotation-end office:name="{}"/>"#, esc(&name)));
+        // (A range over several paragraphs: commentx.rs joins its pieces.)
+        if let Some(c) = open.take().and_then(|id| doc.comments.iter().find(|c| c.id == id)) {
+            out.push_str(&crate::commentx::odt_end(c));
         }
         out
     }
@@ -1139,8 +1146,10 @@ impl Writer {
         // No size: the formula is laid out at its own size (a size given here stretches it to fit).
         let in_line = Place::default();
         let at = self.placed(if floating { &in_line } else { place }, "", "Formula");
+        // (Its script, letter size and colour ride along, when it has them.)
+        let own = place.fx.as_ref().map(|f| odfx::rider(f)).unwrap_or_default();
         let formula = format!(
-            r#"<draw:frame draw:name="Equation {z}{}"{at} draw:z-index="{z}"><draw:object xlink:href="./{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>{}</svg:desc></draw:frame>"#,
+            r#"<draw:frame draw:name="Equation {z}{}"{at} draw:z-index="{z}"{own}><draw:object xlink:href="./{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>{}</svg:desc></draw:frame>"#,
             esc(mark),
             esc(tex)
         );
@@ -1319,7 +1328,12 @@ impl Writer {
                     "bottom" => r#" style:vertical-align="bottom""#,
                     _ => "",
                 };
-                self.table_styles.push(format!(r#"<style:style style:name="{style}" style:family="table-cell"><style:table-cell-properties{}{lines}{background}{valign}/></style:style>"#, odfx::cell_props(&cell.x, &t.x)));
+                // (A pattern is a picture behind the cell there; it says itself what it is.)
+                let tile = crate::tablefx::shade_tile(&cell.x.pattern, if cell.x.pattern_color.is_empty() { "#808080" } else { &cell.x.pattern_color }, &cell.shading)
+                    .and_then(|png| self.picture(&util::data_url(&png, "a.png")))
+                    .map(|href| format!(r#"<style:background-image xlink:href="Pictures/{href}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad" style:repeat="repeat"/>"#))
+                    .unwrap_or_default();
+                self.table_styles.push(format!(r#"<style:style style:name="{style}" style:family="table-cell"><style:table-cell-properties{}{lines}{background}{valign}>{tile}</style:table-cell-properties></style:style>"#, odfx::cell_props(&cell.x, &t.x)));
                 let span = cell.colspan.max(1).min((columns - column) as u32);
                 let value = crate::tablecalc::odf_attrs(cell, (row_index, column), (t.rows.len(), columns)).unwrap_or_else(|| r#" office:value-type="string""#.into());
                 let mut attrs = format!(r#" table:style-name="{style}"{value}"#);

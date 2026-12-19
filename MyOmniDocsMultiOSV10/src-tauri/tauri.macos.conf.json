@@ -1,0 +1,208 @@
+{
+  "$schema": "https://schema.tauri.app/config/2",
+  "bundle": {
+    "fileAssociations": [
+      {
+        "ext": [
+          "odocx",
+          "mdoc"
+        ],
+        "name": "MyOmniDocs.Document",
+        "description": "MyOmniDocs Document",
+        "mimeType": "application/x-myomnidocs",
+        "role": "Editor"
+      },
+      {
+        "ext": [
+          "docx",
+          "docm",
+          "dotx"
+        ],
+        "name": "MyOmniDocs.docx",
+        "description": "Text document",
+        "mimeType": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "doc"
+        ],
+        "name": "MyOmniDocs.doc",
+        "description": "Text document",
+        "mimeType": "application/msword",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "odt",
+          "ott"
+        ],
+        "name": "MyOmniDocs.odt",
+        "description": "Text document",
+        "mimeType": "application/vnd.oasis.opendocument.text",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "rtf"
+        ],
+        "name": "MyOmniDocs.rtf",
+        "description": "Rich text",
+        "mimeType": "application/rtf",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "hwp"
+        ],
+        "name": "MyOmniDocs.hwp",
+        "description": "Hangul document",
+        "mimeType": "application/x-hwp",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "hwpx"
+        ],
+        "name": "MyOmniDocs.hwpx",
+        "description": "Hangul document",
+        "mimeType": "application/hwp+zip",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "xlsx",
+          "xlsm",
+          "xltx"
+        ],
+        "name": "MyOmniDocs.xlsx",
+        "description": "Spreadsheet",
+        "mimeType": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "xls"
+        ],
+        "name": "MyOmniDocs.xls",
+        "description": "Spreadsheet",
+        "mimeType": "application/vnd.ms-excel",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ods"
+        ],
+        "name": "MyOmniDocs.ods",
+        "description": "Spreadsheet",
+        "mimeType": "application/vnd.oasis.opendocument.spreadsheet",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "csv",
+          "tsv"
+        ],
+        "name": "MyOmniDocs.csv",
+        "description": "Table",
+        "mimeType": "text/csv",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "pptx",
+          "pptm",
+          "ppsx",
+          "potx"
+        ],
+        "name": "MyOmniDocs.pptx",
+        "description": "Presentation",
+        "mimeType": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "ppt"
+        ],
+        "name": "MyOmniDocs.ppt",
+        "description": "Presentation",
+        "mimeType": "application/vnd.ms-powerpoint",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "odp"
+        ],
+        "name": "MyOmniDocs.odp",
+        "description": "Presentation",
+        "mimeType": "application/vnd.oasis.opendocument.presentation",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "pdf"
+        ],
+        "name": "MyOmniDocs.pdf",
+        "description": "PDF document",
+        "mimeType": "application/pdf",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "epub"
+        ],
+        "name": "MyOmniDocs.epub",
+        "description": "Book",
+        "mimeType": "application/epub+zip",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "md",
+          "markdown"
+        ],
+        "name": "MyOmniDocs.md",
+        "description": "Markdown document",
+        "mimeType": "text/markdown",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "html",
+          "htm"
+        ],
+        "name": "MyOmniDocs.html",
+        "description": "Web page",
+        "mimeType": "text/html",
+        "role": "Editor",
+        "rank": "Alternate"
+      },
+      {
+        "ext": [
+          "txt"
+        ],
+        "name": "MyOmniDocs.txt",
+        "description": "Plain text",
+        "mimeType": "text/plain",
+        "role": "Editor",
+        "rank": "Alternate"
+      }
+    ]
+  }
+}

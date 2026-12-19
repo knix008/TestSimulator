@@ -18,6 +18,8 @@ fn u32_at(b: &[u8], o: usize) -> u32 {
 /// One face of a font file.
 pub struct Face {
     data: Arc<Vec<u8>>,
+    /// Which face of the file this is.
+    pub index: u32,
     tables: Vec<([u8; 4], usize, usize)>,
     pub units: u16,
     pub num_glyphs: u16,
@@ -70,6 +72,7 @@ impl Face {
         }
         let tb = |tag: &[u8; 4]| tables.iter().find(|t| &t.0 == tag).map(|t| &d[t.1..t.1 + t.2]);
         let mut f = Face {
+            index,
             data: data.clone(),
             tables: tables.clone(),
             units: 1000,
@@ -149,6 +152,11 @@ impl Face {
         let t = self.table(b"cmap")?;
         let start = self.tables.iter().find(|t| &t.0 == b"cmap")?.1;
         pick_cmap(t).map(|(o, f)| (start + o, f))
+    }
+
+    /// The whole font file.
+    pub fn file(&self) -> Arc<Vec<u8>> {
+        self.data.clone()
     }
 
     /// The glyph shown for `c` (0 when the font has none).

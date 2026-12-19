@@ -9,6 +9,7 @@ pub mod collab_host;
 pub mod files;
 pub mod fonts;
 pub mod i18n;
+mod macrofiles;
 mod pdfhost;
 mod pkifetch;
 mod webfetch;
@@ -17,6 +18,7 @@ pub mod printing;
 pub mod secrets;
 pub mod share;
 pub mod speech;
+mod suite;
 pub mod versions;
 pub mod window_state;
 
@@ -690,7 +692,10 @@ pub fn run() {
             speech::speech_push,
             speech::speech_finish,
             speech::speech_stop,
-            speech::speech_release
+            speech::speech_release,
+            suite::new_window,
+            suite::scan_page,
+            macrofiles::macro_files
         ])
         .build(tauri::generate_context!())
         .expect("error while building MyOmniDocs");

@@ -10,9 +10,12 @@ pub const CSS: &str = r#"
 body { isolation: isolate; }
 @property --text-line { syntax: '*'; inherits: false; }
 body, body * { --line: var(--text-line, var(--font-line, 1.15)); }
-:is(p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, dt, dd, figcaption, .footnotes > div) { line-height: calc(var(--lines, 1.15) * var(--line, 1.15)); }
+:is(p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, dt, dd, figcaption, .footnotes > div) { line-height: var(--em, calc(var(--lines, 1.15) * var(--line, 1.15))); }
+/* Lines measured by the letters (--em): those of each size their own. */
+span[style*="font-size"] { line-height: var(--em, inherit); }
 /* A run in a font of its own: its line is that font's, so each line is as tall as its tallest font. */
-[style*="--run-line"] { line-height: calc(var(--lines, 1.15) * var(--run-line)); }
+[style*="--run-line"] { line-height: var(--em, calc(var(--lines, 1.15) * var(--run-line))); }
+[style*="--text-size"] { font-size: var(--text-size); }
 [style*="--text-font"] { font-family: var(--text-font), 'Malgun Gothic', sans-serif; }
 body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif; font-size: 11pt; --lines: 1.15; line-height: calc(var(--lines) * var(--line, 1.15)); color: #1f1f1f; max-width: 820px; margin: 2rem auto; padding: 0 1.5rem; }
 h1, h2, h3, h4, h5, h6 { --lines: 1.15; margin: 1.1em 0 .45em; }
@@ -32,6 +35,26 @@ td, th { padding: 3pt 6pt; vertical-align: top; --lines: 1; }
 table.grid td, table.grid th { border: 1px solid #8c8c8c; }
 table.horizontal td, table.horizontal th { border-bottom: 1px solid #8c8c8c; }
 table.outer { border: 1px solid #8c8c8c; }
+table[style*="--cm"] > * > tr > * { padding: var(--cm); }
+table[data-heads="plain"] th { font-weight: inherit; text-align: inherit; }
+.shape.drawn > .bx > * { flex: none; margin-top: 0; }
+.shape.drawn > .bx > :last-child { margin-bottom: 0; }
+.shape.drawn > .bx.beside > :not(.caption) { position: absolute; top: 0; left: var(--at, 0); margin: 0; }
+caption:has(> p, > div) { font-size: inherit; color: inherit; font-style: normal; text-align: inherit; padding: 0; }
+table[style*="--cg"] > caption { padding: 0 0 var(--cg); }
+table[style*="--cg"][style*="caption-side"] > caption { padding: var(--cg) 0 0; }
+/* Lines of finer kinds than CSS has, drawn over the cell (tablefx.rs kinds_look). */
+[data-kinds] { position: relative; }
+[data-kinds]::after { content: ""; position: absolute; inset: var(--ko); background: var(--ki) 0 0 / 100% 100% no-repeat; pointer-events: none; }
+[data-kinds~="top"] { border-top-color: transparent !important; }
+[data-kinds~="right"] { border-right-color: transparent !important; }
+[data-kinds~="bottom"] { border-bottom-color: transparent !important; }
+[data-kinds~="left"] { border-left-color: transparent !important; }
+table[data-caption] { position: relative; }
+table[data-caption] > caption { position: absolute; box-sizing: border-box; width: var(--cw); top: 0; right: calc(100% + var(--cg, 0pt)); padding: 0; }
+table[data-caption^="right"] > caption { right: auto; left: calc(100% + var(--cg, 0pt)); }
+table[data-caption$=" middle"] > caption { top: 50%; transform: translateY(-50%); }
+table[data-caption$=" bottom"] > caption { top: auto; bottom: 0; }
 td > p:last-child, th > p:last-child { margin-bottom: 0; }
 hr.page-break { border: 0; border-top: 1px dashed #bbb; margin: 18pt 0; }
 hr.section-break:not(.page-break), hr.column-break { border: 0; margin: 0; height: 0; }
@@ -69,6 +92,11 @@ impl<'a> Ctx<'a> {
     /// For note bodies: paragraphs there must not take the body's heading anchors.
     pub fn notes(doc: &'a Document) -> Self {
         Ctx { doc, paragraph_index: usize::MAX / 2, numbers: Vec::new(), alone: false }
+    }
+
+    /// For what stands in a shape: no headings' anchors or numbers of its own.
+    fn inner(&self) -> Ctx<'a> {
+        Ctx { doc: self.doc, paragraph_index: usize::MAX / 2, numbers: Vec::new(), alone: self.alone }
     }
 
     /// Whether the section after the break whose (ending) section has `page` starts on the same page.
@@ -180,7 +208,7 @@ pub fn write(doc: &Document, standalone: bool) -> String {
     }
     // The styles as the user changed them.
     for spec in doc.styles.iter().filter(|s| !s.is_empty() && (StyleSpec::word_id(&s.id).is_some() || s.is_own())) {
-        css.push_str(&format!("{} {{ {} }}", StyleSpec::selector(&spec.id), spec.css()));
+        css.push_str(&format!("{} {{ {} }}", StyleSpec::selector(&spec.id), spec.with_base(&doc.styles).css()));
     }
     if doc.page.vertical {
         css = crate::pagestyle::logical_sheet(&css);
@@ -400,6 +428,15 @@ fn text_line(p: &Paragraph) -> Option<(String, Option<String>)> {
     Some((unit.to_string(), Some(format!("'{}'", font.replace(['\'', '"', ';'], "")))))
 }
 
+/// The size of a paragraph's own line where all of its text has sizes of its own: the smallest of them
+/// (the text sets taller lines itself); without text, the size it keeps.
+fn text_size(p: &Paragraph) -> Option<f32> {
+    let runs = |blank: bool| p.inlines.iter().filter_map(move |i| if let Inline::Text(r) = i { (blank || !r.text.trim().is_empty()).then_some(r.marks.size) } else { None });
+    let blank = runs(false).next().is_none();
+    let least = runs(blank).fold(f32::INFINITY, f32::min);
+    if least > 0.0 && least.is_finite() { Some(least) } else { Some(p.x.mark_size).filter(|s| blank && *s > 0.0) }
+}
+
 /// Word's single line of a run in a font of its own (ems): the font's, or the East Asian font's
 /// that Hangul falls back to where the font has none.
 pub fn run_line(run: &TextRun) -> f32 {
@@ -412,7 +449,10 @@ pub fn run_line(run: &TextRun) -> f32 {
 
 pub fn paragraph_style(p: &Paragraph) -> String {
     let mut style = String::new();
-    if let Some((line, font)) = text_line(p) {
+    if let Some(size) = text_size(p) {
+        style.push_str(&format!("--text-size:{}pt;", util::round2(size)));
+    }
+    if let Some((line, font)) = text_line(p).or_else(|| Some(p.x.mark_font.as_str()).filter(|f| !f.is_empty() && p.plain().trim().is_empty()).map(|f| (util::word_line(f).to_string(), Some(format!("'{}'", f.replace(['\'', '"', ';'], "")))))) {
         style.push_str(&format!("--text-line:{line};"));
         if let Some(font) = font {
             style.push_str(&format!("--text-font:{font};"));
@@ -438,10 +478,13 @@ pub fn paragraph_style(p: &Paragraph) -> String {
     if let Some(v) = p.space_after {
         style.push_str(&format!("margin-bottom:{}pt;", util::round2(v)));
     }
-    if let Some(v) = p.line_height {
+    if let Some(v) = crate::linefit::css(&p.x.line_rule, p.line_height, 0.0).filter(|_| p.x.line_rule == "em") {
+        style.push_str(&format!("--em:{v};"));
+    } else if let Some(v) = p.line_height {
         // m of Word's lines in the font (--line, see util::word_line).
         // --lines too: the runs in fonts of their own take their lines from it.
-        style.push_str(&format!("--lines:{0};line-height:calc({0} * var(--line, 1.15));", util::round2(v)));
+        // (--em: not its style's.)
+        style.push_str(&format!("--lines:{0};line-height:calc({0} * var(--line, 1.15));--em:initial;", util::round2(v)));
     }
     if !p.shading.is_empty() {
         style.push_str(&format!("background-color:{};", p.shading));
@@ -493,7 +536,8 @@ fn paragraph(ctx: &mut Ctx, p: &Paragraph, in_list: bool) -> String {
     if !p.tabs.is_empty() {
         attrs.push_str(&format!(" data-tabs=\"{}\"", html_escape(&TabStop::list_to_attr(&p.tabs))));
     }
-    let content = inlines(ctx, &p.inlines);
+    let spaced = if p.style == "code" { None } else { hard_spaces(&p.inlines) };
+    let content = inlines(ctx, spaced.as_deref().unwrap_or(&p.inlines));
     let content = if content.is_empty() { "<br>".to_string() } else { content };
     let _ = in_list;
     format!("<{tag}{attrs}>{content}</{tag}>")
@@ -511,6 +555,38 @@ pub(crate) fn control_at(list: &[Inline], i: usize) -> Option<&Control> {
     let before = list[..i].iter().rev().find(|x| matches!(x, Inline::Text(_))).and_then(own)?;
     let after = list[i + 1..].iter().find(|x| matches!(x, Inline::Text(_))).and_then(own)?;
     (before.id == after.id).then_some(before)
+}
+
+/// HTML drops spaces at a paragraph's start and end and shows several as one: those are written as
+/// no-break spaces, which import/html.rs reads as spaces again. None where there are none.
+fn hard_spaces(list: &[Inline]) -> Option<Vec<Inline>> {
+    let last = list.iter().rposition(|i| matches!(i, Inline::Text(r) if !r.text.is_empty())).filter(|at| at + 1 == list.len());
+    let mut out: Option<Vec<Inline>> = None;
+    // Whether a space here would be dropped.
+    let mut dropped = true;
+    for (at, inline) in list.iter().enumerate() {
+        let Inline::Text(run) = inline else {
+            dropped = matches!(inline, Inline::Break);
+            continue;
+        };
+        if run.text.contains(' ') {
+            let end = run.text.chars().count();
+            let mut text = String::with_capacity(run.text.len() + 4);
+            for (n, c) in run.text.chars().enumerate() {
+                let hard = c == ' ' && (dropped || (Some(at) == last && n + 1 == end));
+                text.push(if hard { '\u{a0}' } else { c });
+                dropped = c == ' ' && !hard;
+            }
+            if text != run.text {
+                if let Inline::Text(r) = &mut out.get_or_insert_with(|| list.to_vec())[at] {
+                    r.text = text;
+                }
+            }
+        } else if !run.text.is_empty() {
+            dropped = false;
+        }
+    }
+    out
 }
 
 pub fn inlines(ctx: &Ctx, list: &[Inline]) -> String {
@@ -538,6 +614,9 @@ pub fn inlines(ctx: &Ctx, list: &[Inline]) -> String {
                         if c.done {
                             attrs.push_str(" data-comment-done=\"1\"");
                         }
+                        if !c.sign.is_empty() {
+                            attrs.push_str(&format!(" data-comment-sign=\"{}\"", html_escape(&c.sign)));
+                        }
                         if !c.replies.is_empty() {
                             attrs.push_str(&format!(" data-comment-replies=\"{}\"", html_escape(&serde_json::to_string(&c.replies).unwrap_or_default())));
                         }
@@ -561,7 +640,7 @@ pub fn inlines(ctx: &Ctx, list: &[Inline]) -> String {
             Inline::Field { field } => out.push_str(&format!("<span class=\"field\" data-field=\"{}\">{}</span>", html_escape(field), html_escape(&field_text(ctx.doc, field)))),
             // Drawn as MathML; the TeX it is written in stays with it.
             Inline::Equation { tex, place } => out.push_str(&equation_html(tex, place)),
-            Inline::Shape(shape) => out.push_str(&shape_html(shape)),
+            Inline::Shape(shape) => out.push_str(&shape_html(shape, &|list| blocks(&mut ctx.inner(), list))),
         }
     }
     if open.is_some() {
@@ -630,21 +709,42 @@ pub fn place_html(place: &Place) -> (String, String) {
 }
 
 pub fn equation_html(tex: &str, place: &Place) -> String {
-    let (style, data) = place_html(place);
+    let (mut style, mut data) = place_html(place);
+    if let Some(fx) = &place.fx {
+        let eq = fx.obj.as_ref().and_then(|o| o.eq.as_ref());
+        let size = eq.filter(|e| e.own.len() == 2).map_or((0.0, 0.0), |e| (e.own[0] as f32, e.own[1] as f32));
+        style.push_str(&fx.css(size, if place.is_inline() { "inline" } else { &place.wrap }, &place.align, place.dist));
+        if let Some(e) = eq {
+            if e.size > 0.0 {
+                style.push_str(&format!("font-size:{}pt;", crate::drawx::r2(e.size)));
+            }
+            if !e.color.is_empty() && e.color != "#000000" {
+                style.push_str(&format!("color:{};", e.color));
+            }
+        }
+        data.push_str(&fx.data());
+    }
     let style = if style.is_empty() { String::new() } else { format!(" style=\"{style}\"") };
     format!("<span class=\"math\" data-tex=\"{}\"{data}{style} contenteditable=\"false\">{}</span>", html_escape(tex), crate::math::to_mathml(tex, false))
 }
 
-pub fn shape_html(shape: &Shape) -> String {
+/// A shape; `inside` writes what is in it (its paragraphs and tables).
+pub fn shape_html(shape: &Shape, inside: &dyn Fn(&[Block]) -> String) -> String {
+    let drawn = crate::drawx::is_drawn(shape);
     let (mut place_style, mut place_data) = place_html(&shape.place);
-    place_style.push_str(&shape.fx.css((shape.width, shape.height), &shape.place.wrap, &shape.place.align, shape.place.dist));
+    let wrap = if shape.place.is_inline() { "inline" } else { shape.place.wrap.as_str() };
+    let mut fx = shape.fx.clone();
+    if drawn && shape.kind != "group" {
+        // (Only the drawing is mirrored, not its text.)
+        (fx.flip_h, fx.flip_v) = (false, false);
+    }
+    place_style.push_str(&fx.css((shape.width, shape.height), wrap, &shape.place.align, shape.place.dist));
     place_data.push_str(&shape.fx.data());
     let stroke = if shape.stroke.is_empty() { "#404040" } else { shape.stroke.as_str() };
-    let outline = crate::shapes::background(&shape.kind, shape.width, shape.height, &shape.fill, stroke, shape.stroke_width);
     // Linked text boxes: the box's name and the box its text goes on in.
     let link = [("data-name", &shape.name), ("data-next", &shape.next)].iter().filter(|(_, v)| !v.is_empty()).map(|(k, v)| format!(" {k}=\"{}\"", html_escape(v))).collect::<String>();
-    format!(
-        "<span class=\"shape\" data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\" data-fill=\"{}\" data-stroke=\"{}\" data-sw=\"{}\" data-float=\"{}\"{place_data}{link} style=\"display:inline-block;width:{}pt;height:{}pt;background:{};border:{}pt solid {};{}{place_style}\">{}</span>",
+    let data = format!(
+        "data-shape=\"{}\" data-w=\"{}\" data-h=\"{}\" data-fill=\"{}\" data-stroke=\"{}\" data-sw=\"{}\" data-float=\"{}\"{place_data}{link}",
         html_escape(&shape.kind),
         shape.width,
         shape.height,
@@ -652,6 +752,29 @@ pub fn shape_html(shape: &Shape) -> String {
         html_escape(&shape.stroke),
         shape.stroke_width,
         html_escape(&shape.float),
+    );
+    if drawn {
+        let obj = shape.fx.obj.as_deref().cloned().unwrap_or_default();
+        let size = (crate::drawx::r2(shape.width.into()), crate::drawx::r2(shape.height.into()));
+        let picture = if shape.kind == "group" { String::new() } else { crate::drawx::drawing(&shape.kind, &obj, size, &shape.fill, &shape.stroke, crate::drawx::r2(shape.stroke_width.into()), (shape.fx.flip_h, shape.fx.flip_v)) };
+        let text = if shape.blocks.is_empty() && !shape.text.is_empty() { shape.text.split('\n').map(|l| format!("<p>{}</p>", html_escape(l))).collect() } else if shape.blocks.is_empty() { String::new() } else { inside(&shape.blocks) };
+        let body = if text.is_empty() { String::new() } else { format!("<object class=\"bx{}\" style=\"{}\">{text}</object>", if crate::drawx::beside(&obj).is_some() { " beside" } else { "" }, crate::drawx::body_style(&obj)) };
+        let parts: String = shape
+            .parts
+            .iter()
+            .map(|p| match p {
+                Inline::Image(i) => image_html(i),
+                Inline::Shape(s) => shape_html(s, inside),
+                Inline::Equation { tex, place } => equation_html(tex, place),
+                _ => String::new(),
+            })
+            .collect();
+        let position = if place_style.contains("position:absolute") { "" } else { "position:relative;" };
+        return format!("<span class=\"shape drawn\" {data} style=\"display:inline-block;{position}width:{}pt;height:{}pt;{place_style}\">{picture}{body}{parts}</span>", shape.width, shape.height);
+    }
+    let outline = crate::shapes::background(&shape.kind, shape.width, shape.height, &shape.fill, stroke, shape.stroke_width);
+    format!(
+        "<span class=\"shape\" {data} style=\"display:inline-block;width:{}pt;height:{}pt;background:{};border:{}pt solid {};{}{place_style}\">{}</span>",
         shape.width,
         shape.height,
         // A drawn outline (star, heart …) is a picture behind the text; the border keeps its room.
@@ -677,6 +800,13 @@ fn run_markup(run: &TextRun, alone: bool) -> String {
     text = crate::effects::wrap(m, text, &run.text);
     if alone && m.x.scale > 0.0 {
         text = crate::fmtx::scaled(&text, m.x.scale);
+    }
+    // Inside the run's own size, which they are a part of.
+    if m.sup {
+        text = format!("<sup>{text}</sup>");
+    }
+    if m.sub {
+        text = format!("<sub>{text}</sub>");
     }
     let mut style = String::new();
     if !m.color.is_empty() {
@@ -715,12 +845,6 @@ fn run_markup(run: &TextRun, alone: bool) -> String {
     }
     if m.code {
         text = format!("<code>{text}</code>");
-    }
-    if m.sup {
-        text = format!("<sup>{text}</sup>");
-    }
-    if m.sub {
-        text = format!("<sub>{text}</sub>");
     }
     if m.strike || m.x.double_strike {
         text = if m.x.double_strike { format!("<s data-double=\"1\" style=\"text-decoration-style:double\">{text}</s>") } else { format!("<s>{text}</s>") };
@@ -763,7 +887,16 @@ fn table(ctx: &mut Ctx, t: &Table) -> String {
         attrs.push_str(&format!(" data-style=\"{}\"", html_escape(&t.style)));
     }
     // The text goes around a square table (on the side away from it), else it stands alone on its lines.
-    let mut style = if t.wrap == "square" {
+    let frame = crate::tablefx::frame(t, util::mm_to_pt(ctx.doc.page.margin_left));
+    if frame.is_some() && !t.wrap.is_empty() {
+        attrs.push_str(&format!(" data-wrap=\"{}\" data-dist=\"{}\"", t.wrap, util::round2(t.dist.max(0.0))));
+    }
+    if !t.align.is_empty() && frame.is_some() {
+        attrs.push_str(&format!(" data-align=\"{}\"", t.align));
+    }
+    let mut style = if let Some(css) = frame {
+        css
+    } else if t.wrap == "square" {
         let d = util::round2(t.dist.max(0.0));
         let right = t.align == "right";
         attrs.push_str(&format!(" data-wrap=\"square\" data-dist=\"{d}\""));
@@ -781,12 +914,15 @@ fn table(ctx: &mut Ctx, t: &Table) -> String {
     }
     let (more, data) = t.x.html();
     style.push_str(&more);
+    style.push_str(&crate::tablefx::zones_look(t));
     attrs.push_str(&data);
     if !style.is_empty() {
         attrs.push_str(&format!(" style=\"{style}\""));
     }
     let mut out = format!("<table{attrs}>");
-    if !t.caption.is_empty() {
+    if !t.caption_blocks.is_empty() {
+        out.push_str(&format!("<caption>{}</caption>", blocks(ctx, &t.caption_blocks)));
+    } else if !t.caption.is_empty() {
         out.push_str(&format!("<caption>{}</caption>", html_escape(&t.caption)));
     }
     if !t.widths.is_empty() {
@@ -796,13 +932,14 @@ fn table(ctx: &mut Ctx, t: &Table) -> String {
         }
         out.push_str("</colgroup>");
     }
+    let marks = crate::tablestyle::marks(t);
     for (index, row) in t.rows.iter().enumerate() {
         let header = (index as u32) < t.header_rows;
         let height = if row.height > 0.0 { format!(" style=\"height:{}pt\"", row.height) } else { String::new() };
         out.push_str(&format!("<tr{height}>"));
-        for cell in &row.cells {
+        for (k, cell) in row.cells.iter().enumerate() {
             let tag = if header { "th" } else { "td" };
-            let mut attrs = String::new();
+            let mut attrs = marks.get(index).and_then(|l| l.get(k)).map(|m| format!(" data-at=\"{m}\"")).unwrap_or_default();
             if cell.colspan > 1 {
                 attrs.push_str(&format!(" colspan=\"{}\"", cell.colspan));
             }
@@ -826,6 +963,10 @@ fn table(ctx: &mut Ctx, t: &Table) -> String {
             let (more, data) = cell.x.html();
             style.push_str(&more);
             attrs.push_str(&data);
+            if let Some((css, data)) = crate::tablefx::kinds_look(&cell.x, &cell.borders) {
+                style.push_str(&css);
+                attrs.push_str(&data);
+            }
             if !style.is_empty() {
                 attrs.push_str(&format!(" style=\"{style}\""));
             }

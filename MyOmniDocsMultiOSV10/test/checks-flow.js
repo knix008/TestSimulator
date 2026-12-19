@@ -3,7 +3,7 @@
 // (src/editor/pdfpages.js) and master documents with their linked files (src/mastertools.js).
 // Loaded by test/checks.js, which passes its helpers.
 export default function checks(h) {
-  const { app, mod, expect, until, settle, exec, dialogBox, press, fakeSave, setDoc, caretAt, selectText, fresh, WEB, DESKTOP } = h;
+  const { app, mod, expect, until, settle, exec, dialogBox, press, fakeSave, setDoc, caretAt, selectText, fresh, WEB } = h;
   const v = () => app().view();
   const master = () => app().word.master;
   const native = () => mod('/src/platform/native.js');
@@ -21,6 +21,9 @@ export default function checks(h) {
     for (let n = walker.nextNode(); n; n = walker.nextNode()) {
       if (!n.data.trim()) continue;
       range.selectNodeContents(n);
+      // (A large first letter stands beside the lines after it.)
+      const first = n.parentElement.closest('[data-drop-cap]');
+      if (first && n === document.createTreeWalker(first, NodeFilter.SHOW_TEXT).nextNode()) range.setStart(n, 1);
       for (const r of range.getClientRects()) if (r.width > 1) out.push({ top: (r.top - origin.top) / z, bottom: (r.bottom - origin.top) / z, left: (r.left - origin.left) / z, right: (r.right - origin.left) / z, page: view.pageAtY((r.top - origin.top) / z + 1), text: n.data.slice(0, 20) });
     }
     return out;
@@ -80,7 +83,7 @@ export default function checks(h) {
 
   return [
     // ───────────────────────── paragraphs and tables between pages and columns
-    ['layout', 'columns', 'a long paragraph goes on on the next page and in the next column, line by line', async () => {
+    ['layout', 'columnSettings', 'a long paragraph goes on on the next page and in the next column, line by line', async () => {
       await fresh();
       const view = await setDoc(`<h1>Start</h1><p>${words(1500)}</p><p>${words(40, 3)}</p>`);
       try {
@@ -103,7 +106,42 @@ export default function checks(h) {
         expect(model.blocks[1].inlines.length === 1 && model.blocks[1].inlines[0].text.length === long.textContent.length, 'the saved paragraph is in pieces');
       } finally { oneColumn(); }
     }],
-    ['layout', 'columns', 'typing, deleting, the caret and undo in a paragraph split between columns', async () => {
+    ['layout', 'columnSettings', 'split paragraphs keep their places at every zoom, with line numbers, a large first letter and a floating picture', async () => {
+      await fresh();
+      const picture = 'data:image/svg+xml,' + encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="120" height="90"><rect width="120" height="90" fill="#4472c4"/></svg>');
+      const view = await setDoc(`<p data-drop-cap="3">${words(700)}</p><p><img src="${picture}" style="float:right;width:120px;height:90px;margin:0 0 8px 8px">${words(500, 2)}</p><p>${words(300, 4)}</p>`);
+      const zoom = view.zoom;
+      const places = () => view.split.map((s) => s.parts.map((p) => `${p.page}:${p.from}`).join()).join(' | ');
+      try {
+        for (const n of [1, 2]) {
+          if (n === 2) columns();
+          view.setZoom(1);
+          view.layout();
+          const at = places();
+          expect(view.split.length >= 1, 'no paragraph is split');
+          for (const z of [0.5, 0.75, 1.25, 1.6, 2]) {
+            view.setZoom(z);
+            view.layout();
+            tidy(`${n} column(s) at ${z * 100} %`);
+            expect(places() === at, () => `${n} column(s): cut elsewhere at ${z * 100} %: ${at} / ${places()}`);
+          }
+        }
+        // Line numbers: one beside each line, at its height, counted from one on each page.
+        view.setZoom(1);
+        app().changeModel('look', (m) => { m.look.lineNumbers = true; });
+        await settle();
+        tidy('with line numbers');
+        const marks = [...view.under.querySelectorAll('.line-number')].map((el) => ({ n: Number(el.textContent), top: parseFloat(el.style.top) + 8, left: parseFloat(el.style.left) }));
+        const { textLines } = await mod('/src/editor/pagelook.js');
+        const rows = textLines(view);
+        expect(marks.length === rows.length && marks.length > 60, () => `${marks.length} numbers for ${rows.length} lines`);
+        marks.forEach((m, i) => expect(Math.abs(m.top - (rows[i].top + rows[i].bottom) / 2) < 1.5, () => `number ${m.n} is not at the height of its line`));
+        const starts = marks.filter((m) => m.n === 1).length;
+        expect(starts === view.pages, () => `${starts} pages start with 1, of ${view.pages}`);
+        expect(new Set(marks.map((m) => Math.round(m.left))).size === 2, 'the numbers do not stand beside their columns');
+      } finally { app().changeModel('look', (m) => { m.look.lineNumbers = false; }); oneColumn(); view.setZoom(zoom); view.layout(); }
+    }],
+    ['layout', 'columnSettings', 'typing, deleting, the caret and undo in a paragraph split between columns', async () => {
       await fresh();
       const view = await setDoc(`<p>${words(900)}</p>`);
       try {
@@ -146,7 +184,7 @@ export default function checks(h) {
         tidy('after undo');
       } finally { oneColumn(); }
     }],
-    ['layout', 'columns', 'bold, a comment and tracked changes over the break of a split paragraph', async () => {
+    ['layout', 'columnSettings', 'bold, a comment and tracked changes over the break of a split paragraph', async () => {
       await fresh();
       const view = await setDoc(`<p>${words(450)} STARTMARK ${words(160)} ENDMARK ${words(300)}</p>`);
       const review = await mod('/src/editor/review.js');
@@ -196,7 +234,7 @@ export default function checks(h) {
       expect([...view.under.querySelectorAll('.part-head')].some((x) => x.textContent.includes('Name')), 'the heading row is not shown again');
       expect((await saved()).blocks.filter((b) => b.type === 'table').length === 1, 'the table was saved in pieces');
     }],
-    ['layout', 'columns', 'a document of 200 pages is laid out in under two seconds', async () => {
+    ['layout', 'columnSettings', 'a document of 200 pages is laid out in under two seconds', async () => {
       await fresh();
       const view = await setDoc(Array.from({ length: 700 }, (_, i) => `<p>${words(140, i)}</p>`).join(''));
       const start = performance.now();
@@ -447,6 +485,29 @@ export default function checks(h) {
         expect(v().notes.textContent.includes('Note in one'), () => `.${format}: the note is missing`);
       }
     }],
+    ['insert', 'masterRefresh', 'a .docx master opened again keeps its page setup when a linked file with sections is read again', async () => {
+      await fresh();
+      FILE.count += 1;
+      const page = (more) => JSON.stringify({ width: 148, height: 210, marginTop: 20, marginBottom: 20, marginLeft: 20, marginRight: 20, headerDistance: 10, footerDistance: 10, columns: 1, columnGap: 10, startNumber: 1, ...more }).replace(/"/g, '&quot;');
+      const part = await store(`parts${FILE.count}.odocx`, `<p>First sheet</p><hr class="page-break section-break" data-section="${page({})}"><p>Second sheet</p>`);
+      await setDoc('<p>Front</p>');
+      app().changeModel('margins', (m) => Object.assign(m.page, { width: 210, height: 297, marginLeft: 31 }));
+      caretAt(v().body.querySelector('p'), -1);
+      app().api.rememberRange();
+      expect(await master().insertLinks({ files: [part.file] }) === 1, 'not linked');
+      await settle();
+      const n = await native();
+      const look = () => ({ pages: v().pages, setups: v().sectionSetups().map((s) => `${Math.round(s.width)}x${Math.round(s.height)}/${Math.round(s.marginLeft)}`).join(' ') });
+      const before = look();
+      const data = await n.core('export', { doc: await saved(), format: 'docx' });
+      await app().openFile({ file: new File([n.fromBase64(data)], 'sheets.docx'), path: 'sheets.docx' });
+      await settle();
+      expect(JSON.stringify(look()) === JSON.stringify(before), () => `${JSON.stringify(before)} became ${JSON.stringify(look())}`);
+      await master().refresh?.();
+      await settle();
+      expect(JSON.stringify(look()) === JSON.stringify(before), () => `read again: ${JSON.stringify(before)} became ${JSON.stringify(look())}`);
+      await fresh();
+    }],
     ['insert', 'masterRefresh', 'the links are written from the folder the document is saved in', async () => {
       const files = await book();
       const n = await native();
@@ -459,7 +520,7 @@ export default function checks(h) {
       const back = await n.openDocument({ path });
       const href = back.doc.blocks.find((b) => b.type === 'subDoc')?.href;
       expect(href && !/^[a-z]:/i.test(href) && href.endsWith(name.replace(/^.*-/, '')), () => `the file says ${href}`);
-    }, DESKTOP],
+    }, { desktop: true }],
     ['layout', 'masterOpen', 'the list of linked files: a button for each command, a row for each file', async () => {
       const files = await book();
       app().updateSettings({ leftOpen: true, leftTab: 'master' }, { quiet: true });

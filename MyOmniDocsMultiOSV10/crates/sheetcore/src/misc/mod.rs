@@ -203,6 +203,43 @@ pub struct BookMisc {
     /// The name of the workbook's module in a macro project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code_name: Option<String>,
+    /// Workbooks the formulas read (links.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub links: Vec<crate::links::Link>,
+    /// How the workbook is calculated; None = the usual way.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub calc: Option<Calc>,
+    /// References are shown as R1C1.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub r1c1: bool,
+    /// Named views (view.rs).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub views: Vec<crate::view::NamedView>,
+}
+
+/// The calculation settings a file keeps.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Calc {
+    /// auto | autoNoTable (data tables only when asked) | manual
+    pub mode: String,
+    /// Circular formulas are repeated instead of being an error.
+    pub iterate: bool,
+    pub max_iter: u32,
+    pub max_change: f64,
+    /// Numbers are stored as they are shown.
+    pub as_shown: bool,
+}
+
+impl Default for Calc {
+    fn default() -> Calc {
+        Calc { mode: "auto".into(), iterate: false, max_iter: 100, max_change: 0.001, as_shown: false }
+    }
+}
+
+/// The workbook's calculation settings.
+pub fn calc(doc: &Doc) -> Calc {
+    book(doc).and_then(|b| b.calc.clone()).unwrap_or_default()
 }
 
 impl BookMisc {
@@ -227,6 +264,9 @@ pub struct SheetMisc {
     /// The name of the sheet's module in a macro project.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub code_name: Option<String>,
+    /// Headings, zeros, direction, background, ranges open on a protected sheet (view.rs).
+    #[serde(default, skip_serializing_if = "crate::view::SheetView::is_default")]
+    pub view: crate::view::SheetView,
 }
 
 impl SheetMisc {
@@ -239,12 +279,14 @@ impl SheetMisc {
     /// Reads them back from a sheet's JSON (unknown keys are ignored).
     pub fn from_sheet_json(sj: &Json) -> SheetMisc {
         let mut m = Map::new();
-        for k in ["controls", "threads", "cameras", "queries", "bookMisc", "codeName"] {
+        for k in ["controls", "threads", "cameras", "queries", "bookMisc", "codeName", "view"] {
             if let Some(v) = sj.get(k) {
                 m.insert(k.into(), v.clone());
             }
         }
-        serde_json::from_value(Json::Object(m)).unwrap_or_default()
+        let mut s: SheetMisc = serde_json::from_value(Json::Object(m)).unwrap_or_default();
+        s.view = s.view.closed();
+        s
     }
 }
 
@@ -411,6 +453,8 @@ pub fn apply_named(st: &Style, ns: &NamedStyle) -> Style {
                 out.wrap = s.wrap;
                 out.indent = s.indent;
                 out.rotate = s.rotate;
+                out.shrink = s.shrink;
+                out.read_order = s.read_order.clone();
             }
             "font" => {
                 out.font = s.font.clone();
@@ -418,6 +462,8 @@ pub fn apply_named(st: &Style, ns: &NamedStyle) -> Style {
                 out.bold = s.bold;
                 out.italic = s.italic;
                 out.underline = s.underline;
+                out.underline_kind = s.underline_kind.clone();
+                out.vert = s.vert.clone();
                 out.strike = s.strike;
                 out.color = s.color.clone();
                 out.color_theme = s.color_theme.clone();
@@ -427,6 +473,8 @@ pub fn apply_named(st: &Style, ns: &NamedStyle) -> Style {
             "fill" => {
                 out.fill = s.fill.clone();
                 out.fill_theme = s.fill_theme.clone();
+                out.pattern = s.pattern.clone();
+                out.gradient = s.gradient.clone();
             }
             "protection" => {
                 out.locked = s.locked;

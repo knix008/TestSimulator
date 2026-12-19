@@ -63,6 +63,8 @@ export const DEFAULTS = Object.freeze({
   view: 'print',
   showRuler: true,
   showMarks: false,
+  // Lines every 5 mm over the pages, to line things up by.
+  pageGrid: false,
   showStatusBar: true,
   leftOpen: true,
   rightOpen: true,
@@ -76,6 +78,14 @@ export const DEFAULTS = Object.freeze({
   bottomHeight: 170,
   pageGap: 24,
   trackChanges: false,
+  // Review: how the marks are shown (all, simple, none, original), where, on paper too, whose colours.
+  markupMode: 'all',
+  markupBalloons: false,
+  markupPrint: false,
+  markupByAuthor: false,
+  reviewerColors: {},
+  // What the review filter hides: people by name, and kinds of marks (ins, del, comment, sign).
+  reviewFilter: { hidden: [], without: [] },
   // start page
   showStartPage: true,
   startShowRecent: true,
@@ -121,6 +131,18 @@ export const DEFAULTS = Object.freeze({
   collabName: '',
   collabInterface: 'local',
   collabPort: 0,
+  // the suite (src/suite): own shortcuts { command: key, '' for none }, own tool bar buttons [command]
+  shortcuts: {},
+  quickAccess: [],
+  // a version at each save, the clipboard history, the web app without a connection, where updates are announced
+  keepVersions: true,
+  clipboardHistory: true,
+  offlineApp: true,
+  updateUrl: '',
+  // the start page: files that stay in the recent list, folders at hand, the templates new documents start from
+  pinned: [],
+  folders: [],
+  usualTemplates: {},
 });
 
 const number = (value, fallback, min, max) => {
@@ -129,6 +151,8 @@ const number = (value, fallback, min, max) => {
 };
 const oneOf = (value, list, fallback) => (list.includes(value) ? value : fallback);
 const bool = (value, fallback) => (typeof value === 'boolean' ? value : fallback);
+const strings = (value, most) => (Array.isArray(value) ? [...new Set(value.filter((x) => typeof x === 'string' && x))].slice(0, most) : []);
+const pairs = (value, most) => (value && typeof value === 'object' && !Array.isArray(value) ? Object.fromEntries(Object.entries(value).filter(([, v]) => typeof v === 'string').slice(0, most)) : {});
 const text = (value, fallback) => (typeof value === 'string' ? value : fallback);
 
 export function normalizeSettings(raw) {
@@ -165,6 +189,7 @@ export function normalizeSettings(raw) {
     view: oneOf(r.view, ['print', 'web', 'focus'], d.view),
     showRuler: bool(r.showRuler, d.showRuler),
     showMarks: bool(r.showMarks, d.showMarks),
+    pageGrid: bool(r.pageGrid, d.pageGrid),
     showStatusBar: bool(r.showStatusBar, d.showStatusBar),
     leftOpen: bool(r.leftOpen, d.leftOpen),
     rightOpen: bool(r.rightOpen, d.rightOpen),
@@ -177,6 +202,12 @@ export function normalizeSettings(raw) {
     bottomHeight: number(r.bottomHeight, d.bottomHeight, 90, 520),
     pageGap: number(r.pageGap, d.pageGap, 8, 64),
     trackChanges: bool(r.trackChanges, d.trackChanges),
+    markupMode: oneOf(r.markupMode, ['all', 'simple', 'none', 'original'], d.markupMode),
+    markupBalloons: bool(r.markupBalloons, d.markupBalloons),
+    markupPrint: bool(r.markupPrint, d.markupPrint),
+    markupByAuthor: bool(r.markupByAuthor, d.markupByAuthor),
+    reviewFilter: Object.fromEntries(['hidden', 'without'].map((k) => [k, Array.isArray(r.reviewFilter?.[k]) ? [...new Set(r.reviewFilter[k].filter((x) => typeof x === 'string').map((x) => x.slice(0, 200)))].slice(0, 200) : []])),
+    reviewerColors: r.reviewerColors && typeof r.reviewerColors === 'object' ? Object.fromEntries(Object.entries(r.reviewerColors).filter(([, c]) => /^#[0-9a-f]{6}$/i.test(c)).slice(0, 100)) : {},
     showStartPage: bool(r.showStartPage, d.showStartPage),
     startShowRecent: bool(r.startShowRecent, d.startShowRecent),
     startShowBackground: bool(r.startShowBackground, d.startShowBackground),
@@ -215,6 +246,15 @@ export function normalizeSettings(raw) {
     collabName: text(r.collabName, d.collabName),
     collabInterface: oneOf(r.collabInterface, ['local', 'lan'], d.collabInterface),
     collabPort: number(r.collabPort, d.collabPort, 0, 65535),
+    shortcuts: pairs(r.shortcuts, 500),
+    quickAccess: strings(r.quickAccess, 12),
+    keepVersions: bool(r.keepVersions, d.keepVersions),
+    clipboardHistory: bool(r.clipboardHistory, d.clipboardHistory),
+    offlineApp: bool(r.offlineApp, d.offlineApp),
+    updateUrl: text(r.updateUrl, d.updateUrl).slice(0, 500),
+    pinned: strings(r.pinned, 30),
+    folders: strings(r.folders, 20),
+    usualTemplates: pairs(r.usualTemplates, 8),
   };
 }
 

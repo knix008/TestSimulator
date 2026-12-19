@@ -116,7 +116,7 @@ pub fn split_fixed(text: &str, breaks: &[usize]) -> Vec<Vec<String>> {
 
 /// A field as the input typed into a cell for a column type:
 /// general | text | skip | date:YMD | date:DMY | date:MDY.
-fn typed(field: &str, kind: &str) -> Option<String> {
+pub(crate) fn typed(field: &str, kind: &str) -> Option<String> {
     let f = field.trim_end_matches('\r');
     match kind {
         "skip" => None,

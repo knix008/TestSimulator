@@ -6,20 +6,23 @@
 //! placeholders, the master's own shapes, the theme background), every slide (layout,
 //! background, placeholders, text with paragraph and character formatting, preset shapes with
 //! fill, line, rotation, flips and shadow, lines with arrowheads, PNG and JPEG pictures with crop,
-//! groups), hidden slides, simple transitions with automatic advance, and speaker notes (with
-//! the notes master the format expects).
+//! groups), two-colour gradients, patterns (as tiled pictures), hidden slides, transitions with
+//! automatic advance, the first entrance effect of each element, links and actions (clicked and
+//! pointed at), custom shows, how the show runs, and speaker notes (with the notes master the
+//! format expects). The presentation's own layouts and further masters are drawn on the slides.
 //!
 //! Lowered to simple shapes: tables (a group of cell rectangles with their text), diagrams (their
 //! laid-out shapes), equations (a text box with the LaTeX source), sound and video (the poster
 //! picture, else a labelled box) and slide zooms (a labelled box). Charts are not written in this
 //! format: a box with the chart's title stands in for each chart.
 //!
-//! Not written: animations, hyperlinks, comments, free-form outlines (written as rectangles),
-//! gradients (their first colour), numbered bullets (written as character bullets), strike-through
-//! and pictures other than PNG and JPEG (an empty frame stands in).
+//! Not written: further effects, comments, free-form outlines (written as rectangles), numbered
+//! bullets (written as character bullets), strike-through and pictures other than PNG and JPEG
+//! (an empty frame stands in). `crate::keep` carries all of it beside the records.
 
 use crate::model::*;
 use crate::ppt::shape_type;
+use crate::ppt_show::{self, Target};
 use crate::util::{self, Result};
 use std::collections::HashMap;
 use std::io::Write;
@@ -50,6 +53,20 @@ const TEXT_PF_EXCEPTION: u16 = 0x0FA5;
 const TEXT_SI_EXCEPTION: u16 = 0x0FA9;
 const FONT_ENTITY: u16 = 0x0FB7;
 const SLIDE_LIST_WITH_TEXT: u16 = 0x0FF0;
+const SHOW_DOC_INFO_ATOM: u16 = 0x0401;
+const EX_OBJ_LIST: u16 = 0x0409;
+const EX_OBJ_LIST_ATOM: u16 = 0x040A;
+const NAMED_SHOWS: u16 = 0x0410;
+const NAMED_SHOW: u16 = 0x0411;
+const NAMED_SHOW_SLIDES: u16 = 0x0412;
+const CSTRING: u16 = 0x0FBA;
+const EX_HYPERLINK_ATOM: u16 = 0x0FD3;
+const EX_HYPERLINK: u16 = 0x0FD7;
+const TEXT_INTERACTIVE_INFO: u16 = 0x0FDF;
+const ANIMATION_INFO_ATOM: u16 = 0x0FF1;
+const INTERACTIVE_INFO: u16 = 0x0FF2;
+const INTERACTIVE_INFO_ATOM: u16 = 0x0FF3;
+const ANIMATION_INFO: u16 = 0x1014;
 const USER_EDIT: u16 = 0x0FF5;
 const CURRENT_USER: u16 = 0x0FF6;
 const PERSIST_DIRECTORY: u16 = 0x1772;
@@ -287,12 +304,15 @@ struct Writer<'a> {
     spid_max: u32,
     shapes_saved: u32,
     drawings: u32,
+    /// Addresses and slides the links go to; a link's number is its place plus one.
+    links: Vec<Target>,
     /// Background, text, shadow, title, fill, accent, hyperlink, followed hyperlink.
     scheme: [String; 8],
 }
 
 /// Writes a legacy binary presentation (97–2003 format).
 pub fn write(pres: &Pres) -> Result<Vec<u8>> {
+    let pres = &crate::deck::flatten(pres);
     let mut w = Writer::new(pres);
     let slide_count = pres.slides.len() as u32;
     let with_notes: Vec<usize> = pres.slides.iter().enumerate().filter(|(_, s)| !s.notes.trim().is_empty()).map(|(i, _)| i).collect();
@@ -315,13 +335,14 @@ pub fn write(pres: &Pres) -> Result<Vec<u8>> {
     let master_list = container(SLIDE_LIST_WITH_TEXT, 1, &[persist_atom(PERSIST_MASTER, MASTER_ID)]);
     let slide_list: Vec<Vec<u8>> = (0..pres.slides.len()).map(|i| persist_atom(slide_persist(i), FIRST_SLIDE_ID + i as u32)).collect();
     let notes_list: Vec<Vec<u8>> = with_notes.iter().map(|i| persist_atom(notes_persist[i], FIRST_SLIDE_ID + *i as u32)).collect();
-    let mut doc_parts = vec![w.document_atom(), w.environment(), w.drawing_group(), master_list];
+    let mut doc_parts = vec![w.document_atom(), w.link_list(), w.environment(), w.drawing_group(), master_list];
     if !slide_list.is_empty() {
         doc_parts.push(container(SLIDE_LIST_WITH_TEXT, 0, &slide_list));
     }
     if !notes_list.is_empty() {
         doc_parts.push(container(SLIDE_LIST_WITH_TEXT, 2, &notes_list));
     }
+    doc_parts.extend(w.shows());
     doc_parts.push(atom(0, 0, END_DOCUMENT, &[]));
     let document = container(DOCUMENT, 0, &doc_parts);
 
@@ -416,10 +437,15 @@ fn fsp(spt: u16, spid: u32, flags: u32) -> Vec<u8> {
     atom(2, spt, FSP, &b.0)
 }
 
-fn placeholder_data(ph: Ph) -> Vec<u8> {
+
+fn placeholder_atom(ph: Ph) -> Vec<u8> {
     let mut b = Buf::default();
     b.i32(ph.position).u8(ph.kind).u8(ph.size).u16(0);
-    container(CLIENT_DATA, 0, &[atom(0, 0, PLACEHOLDER_ATOM, &b.0)])
+    atom(0, 0, PLACEHOLDER_ATOM, &b.0)
+}
+
+fn placeholder_data(ph: Ph) -> Vec<u8> {
+    container(CLIENT_DATA, 0, &[placeholder_atom(ph)])
 }
 
 /// Slide placeholders: (PlaceholderEnum, text type).
@@ -467,6 +493,7 @@ impl<'a> Writer<'a> {
             spid_max: 1024,
             shapes_saved: 0,
             drawings: 0,
+            links: Vec::new(),
             scheme,
         };
         // Font 0 is the body face, 1 the heading face, then their East Asian faces.
@@ -679,12 +706,85 @@ impl<'a> Writer<'a> {
         atom(0, inst as u16, TEXT_MASTER_STYLE, &b.0)
     }
 
+    // ───────────────────────── links, effects, shows
+
+    fn link(&mut self, link: &str, over: bool) -> Option<Vec<u8>> {
+        let links = &mut self.links;
+        let mut number = |t: Target| {
+            let at = links.iter().position(|x| *x == t).unwrap_or_else(|| {
+                links.push(t);
+                links.len() - 1
+            });
+            at as u32 + 1
+        };
+        let data = ppt_show::action(link, &self.pres.slides, &mut number)?;
+        Some(container(INTERACTIVE_INFO, u16::from(over), &[atom(0, 0, INTERACTIVE_INFO_ATOM, &data)]))
+    }
+
+    /// What belongs to the program in a shape: its effect, links and placeholder.
+    fn client_data(&mut self, el: &El, ph: Option<Ph>) -> Vec<u8> {
+        let mut parts = Vec::new();
+        if let Some(d) = ppt_show::effect_info(el) {
+            parts.push(container(ANIMATION_INFO, 0, &[atom(1, 0, ANIMATION_INFO_ATOM, &d)]));
+        }
+        parts.extend(el.link.as_deref().and_then(|l| self.link(l, false)));
+        parts.extend(el.hover.as_deref().and_then(|l| self.link(l, true)));
+        parts.extend(ph.map(placeholder_atom));
+        if parts.is_empty() {
+            Vec::new()
+        } else {
+            container(CLIENT_DATA, 0, &parts)
+        }
+    }
+
+    /// The list of addresses and slides that links go to.
+    fn link_list(&self) -> Vec<u8> {
+        if self.links.is_empty() {
+            return Vec::new();
+        }
+        let mut parts = vec![atom(0, 0, EX_OBJ_LIST_ATOM, &(self.links.len() as u32).to_le_bytes())];
+        for (i, t) in self.links.iter().enumerate() {
+            let mut link = vec![atom(0, 0, EX_HYPERLINK_ATOM, &(i as u32 + 1).to_le_bytes())];
+            match t {
+                Target::Address(a) => {
+                    link.push(atom(0, 0, CSTRING, &utf16(a)));
+                    link.push(atom(0, 1, CSTRING, &utf16(a)));
+                }
+                Target::Slide(n) => {
+                    let name = format!("Slide {}", n + 1);
+                    link.push(atom(0, 0, CSTRING, &utf16(&name)));
+                    link.push(atom(0, 3, CSTRING, &utf16(&format!("{},{},{name}", FIRST_SLIDE_ID + *n as u32, n + 1))));
+                }
+            }
+            parts.push(container(EX_HYPERLINK, 0, &link));
+        }
+        container(EX_OBJ_LIST, 0, &parts)
+    }
+
+    /// How the show runs, and the custom shows.
+    fn shows(&self) -> Vec<Vec<u8>> {
+        let p = self.pres;
+        let mut out: Vec<Vec<u8>> = p.show.iter().map(|s| atom(1, 0, SHOW_DOC_INFO_ATOM, &ppt_show::show_settings(s))).collect();
+        let shows: Vec<Vec<u8>> = p
+            .custom_shows
+            .iter()
+            .map(|s| {
+                let ids: Vec<u8> = s.slides.iter().filter_map(|id| p.slides.iter().position(|x| x.id == *id)).flat_map(|i| (FIRST_SLIDE_ID + i as u32).to_le_bytes()).collect();
+                container(NAMED_SHOW, 0, &[atom(0, 0, CSTRING, &utf16(&s.name)), atom(0, 0, NAMED_SHOW_SLIDES, &ids)])
+            })
+            .collect();
+        if !shows.is_empty() {
+            out.push(container(NAMED_SHOWS, 0, &shows));
+        }
+        out
+    }
+
     // ───────────────────────── masters, slides, notes
 
     fn theme_background(&self) -> Fill {
         match &self.pres.theme.background {
-            f @ Fill::Image { .. } => f.clone(),
-            f => Fill::solid(f.main_color().unwrap_or(&self.scheme[0])),
+            f if f.main_color().is_none() && !matches!(f, Fill::Image { .. }) => Fill::solid(&self.scheme[0]),
+            f => f.clone(),
         }
     }
 
@@ -789,7 +889,7 @@ impl<'a> Writer<'a> {
             flags |= 0x4;
         }
         let mut parts = vec![slide_atom(geom, holders, MASTER_ID, notes_id, flags)];
-        parts.extend(show_info(slide));
+        parts.extend(ppt_show::slide_info(slide).map(|d| atom(0, 0, SLIDE_SHOW_INFO, &d)));
         let title_layout = slide.layout == "title";
         let half = matches!(slide.layout.as_str(), "twoContent" | "comparison");
         let mut dg = self.begin_dg();
@@ -805,8 +905,7 @@ impl<'a> Writer<'a> {
         }
         let bg = match own_bg {
             Some(Fill::None) => Fill::solid("#ffffff"),
-            Some(f @ Fill::Image { .. }) => f.clone(),
-            Some(f) => Fill::solid(f.main_color().unwrap_or(&self.scheme[0])),
+            Some(f) => f.clone(),
             None => self.theme_background(),
         };
         let bg = self.background(&mut dg, &bg);
@@ -819,6 +918,8 @@ impl<'a> Writer<'a> {
     fn background(&mut self, dg: &mut Dg, fill: &Fill) -> Vec<u8> {
         let p = self.pres;
         let mut opt = Opt::default();
+        let pattern = crate::patterns::as_picture(fill);
+        let fill = pattern.as_ref().unwrap_or(fill);
         let picture = match fill {
             Fill::Image { src, fit } => self.blip(src).map(|pib| (pib, fit.as_deref() == Some("tile"))),
             _ => None,
@@ -826,6 +927,7 @@ impl<'a> Writer<'a> {
         if let Some((pib, tile)) = picture {
             opt.set(0x0180, if tile { 2 } else { 3 });
             opt.set(0x4186, pib);
+        } else if gradient(&mut opt, fill) {
         } else {
             let c = fill.main_color().and_then(colorref).or_else(|| colorref(&self.scheme[0])).unwrap_or(0xFFFFFF);
             opt.set(0x0180, 0);
@@ -846,7 +948,7 @@ impl<'a> Writer<'a> {
         match el.kind.as_str() {
             "group" => Some(self.group(dg, el, &el.children, place)),
             "diagram" if !el.children.is_empty() => Some(self.group(dg, el, &el.children, place)),
-            "table" | "chart" | "media" | "math" | "zoom" | "diagram" | "ink" | "wordart" => {
+            "table" | "chart" | "media" | "math" | "zoom" | "diagram" | "ink" | "wordart" | "object" => {
                 let low = self.lower(el);
                 self.element(dg, &low, place, ph)
             }
@@ -885,7 +987,8 @@ impl<'a> Writer<'a> {
         opt.text(0x0380, &el.name);
         opt.text(0x0381, &el.alt);
         let (ax, ay, aw, ah) = anchor_box(f64::from(l) / 8.0, f64::from(t) / 8.0, f64::from(r - l) / 8.0, f64::from(b - t) / 8.0, el.rot);
-        let first = container(SP, 0, &[atom(1, 0, GROUP_SHAPE, &own.0), fsp(0, spid, flags), opt.record(), anchor_record(place, mu(ax), mu(ay), mu(ax + aw), mu(ay + ah))]);
+        let data = self.client_data(el, None);
+        let first = container(SP, 0, &[atom(1, 0, GROUP_SHAPE, &own.0), fsp(0, spid, flags), opt.record(), anchor_record(place, mu(ax), mu(ay), mu(ax + aw), mu(ay + ah)), data]);
         let mut parts = vec![first];
         for c in children {
             parts.extend(self.element(dg, c, Place::Child, None));
@@ -940,7 +1043,8 @@ impl<'a> Writer<'a> {
         opt.text(0x0380, &el.name);
         opt.text(0x0381, &el.alt);
         let spid = self.new_spid(dg);
-        container(SP, 0, &[fsp(75, spid, Self::base_flags(el, place)), opt.record(), Self::anchor(el, place)])
+        let data = self.client_data(el, None);
+        container(SP, 0, &[fsp(75, spid, Self::base_flags(el, place)), opt.record(), Self::anchor(el, place), data])
     }
 
     fn shape(&mut self, dg: &mut Dg, el: &El, place: Place, ph: Option<Ph>) -> Vec<u8> {
@@ -1008,9 +1112,7 @@ impl<'a> Writer<'a> {
         opt.text(0x0381, &el.alt);
         let spid = self.new_spid(dg);
         let mut parts = vec![fsp(spt, spid, Self::base_flags(el, place)), opt.record(), Self::anchor(el, place)];
-        if let Some(ph) = ph {
-            parts.push(placeholder_data(ph));
-        }
+        parts.push(self.client_data(el, ph));
         if has_text {
             let empty = TextBody::default();
             parts.push(self.text_box(el.text.as_ref().unwrap_or(&empty), text_type));
@@ -1019,6 +1121,8 @@ impl<'a> Writer<'a> {
     }
 
     fn fill_props(&mut self, opt: &mut Opt, fill: Option<&Fill>) {
+        let pattern = fill.and_then(crate::patterns::as_picture);
+        let fill = pattern.as_ref().or(fill);
         match fill {
             Some(Fill::Image { src, fit }) => {
                 if let Some(pib) = self.blip(src) {
@@ -1029,13 +1133,13 @@ impl<'a> Writer<'a> {
                     opt.set(0x01BF, 0x0010_0000);
                 }
             }
+            Some(f) if gradient(opt, f) => opt.set(0x01BF, 0x0010_0010),
             Some(f) if !f.is_none() => {
                 let c = f.main_color().and_then(colorref).unwrap_or(0xFFFFFF);
                 opt.set(0x0180, 0);
                 opt.set(0x0181, c);
                 let alpha = match f {
                     Fill::Solid { alpha, .. } => *alpha,
-                    Fill::Gradient { stops, .. } => stops.first().map_or(1.0, |s| s.alpha),
                     _ => 1.0,
                 };
                 if alpha < 1.0 {
@@ -1112,6 +1216,7 @@ impl<'a> Writer<'a> {
         let mut pf: Vec<(u32, u16, Vec<u8>)> = Vec::new();
         let mut cf: Vec<(u32, Vec<u8>)> = Vec::new();
         let mut last_run: Option<Run> = None;
+        let mut links: Vec<(String, usize, usize)> = Vec::new();
         for (i, p) in paras.iter().enumerate() {
             let start = units.len();
             let mut has_run = false;
@@ -1119,6 +1224,9 @@ impl<'a> Writer<'a> {
                 let text: Vec<u16> = r.text.replace("\r\n", "\n").replace(['\n', '\r'], "\u{b}").encode_utf16().collect();
                 if text.is_empty() {
                     continue;
+                }
+                if let Some(l) = &r.link {
+                    links.push((l.clone(), units.len(), units.len() + text.len()));
                 }
                 units.extend_from_slice(&text);
                 cf.push((text.len() as u32, self.char_props(r, &fallback)));
@@ -1150,7 +1258,16 @@ impl<'a> Writer<'a> {
         let mut header = Buf::default();
         header.u32(text_type);
         let chars: Vec<u8> = units.iter().flat_map(|u| u.to_le_bytes()).collect();
-        container(CLIENT_TEXTBOX, 0, &[atom(0, 0, TEXT_HEADER, &header.0), atom(0, 0, TEXT_CHARS, &chars), atom(0, 0, STYLE_TEXT_PROP, &style.0)])
+        let mut parts = vec![atom(0, 0, TEXT_HEADER, &header.0), atom(0, 0, TEXT_CHARS, &chars), atom(0, 0, STYLE_TEXT_PROP, &style.0)];
+        for (link, from, to) in links {
+            if let Some(info) = self.link(&link, false) {
+                parts.push(info);
+                let mut b = Buf::default();
+                b.u32(from as u32).u32(to as u32);
+                parts.push(atom(0, 0, TEXT_INTERACTIVE_INFO, &b.0));
+            }
+        }
+        container(CLIENT_TEXTBOX, 0, &parts)
     }
 
     /// A paragraph's formatting (TextPFException).
@@ -1196,6 +1313,7 @@ impl<'a> Writer<'a> {
             "center" | "ctr" => 1,
             "right" | "r" => 2,
             "justify" | "just" => 3,
+            "distributed" => 4,
             _ => 0,
         };
         let spacing = if p.line_spacing > 0.0 { (p.line_spacing * 100.0).round().clamp(0.0, 13200.0) as i16 } else { 100 };
@@ -1264,7 +1382,7 @@ impl<'a> Writer<'a> {
     fn lower(&self, el: &El) -> El {
         let c = &self.pres.theme.colors;
         let text = self.scheme[1].clone();
-        let mut out = El { id: el.id.clone(), x: el.x, y: el.y, w: el.w, h: el.h, rot: el.rot, flip_h: el.flip_h, flip_v: el.flip_v, name: el.name.clone(), alt: el.alt.clone(), ..Default::default() };
+        let mut out = El { id: el.id.clone(), x: el.x, y: el.y, w: el.w, h: el.h, rot: el.rot, flip_h: el.flip_h, flip_v: el.flip_v, name: el.name.clone(), alt: el.alt.clone(), link: el.link.clone(), hover: el.hover.clone(), anim: el.anim.clone(), ..Default::default() };
         out.shape = Some("rect".into());
         match el.kind.as_str() {
             "table" => {
@@ -1276,6 +1394,16 @@ impl<'a> Writer<'a> {
                 out.fill = Some(Fill::solid(&c.lt1));
                 out.line = Some(Line::new("#bfbfbf", 0.75));
                 out.text = Some(self.plain_text(&[(title, 0)], 18.0, &text, "center", false));
+            }
+            "object" => {
+                let poster = el.media.as_ref().and_then(|m| m.poster.clone());
+                if let Some(p) = poster.filter(|p| util::parse_data_url(p).is_some_and(|(_, b)| matches!(util::image_mime(&b, ""), "image/png" | "image/jpeg"))) {
+                    out.kind = "image".into();
+                    out.src = Some(p);
+                } else {
+                    out.line = Some(Line::new("#7f7f7f", 0.75));
+                    out.text = Some(self.plain_text(&[(el.file.clone(), 0)], 14.0, &text, "center", false));
+                }
             }
             "media" => {
                 let info = el.media.clone().unwrap_or_default();
@@ -1376,6 +1504,32 @@ impl<'a> Writer<'a> {
     }
 }
 
+/// A linear gradient between its first and last colour; false when the fill is none.
+fn gradient(opt: &mut Opt, fill: &Fill) -> bool {
+    let Fill::Gradient { stops, angle, radial } = fill else { return false };
+    let (Some(a), Some(b)) = (stops.first(), stops.last()) else { return false };
+    let (Some(ca), Some(cb)) = (colorref(&a.color), colorref(&b.color)) else { return false };
+    if *radial {
+        // From the centre outwards.
+        opt.set(0x0180, 6);
+        for id in [0x018D, 0x018E, 0x018F, 0x0190] {
+            opt.set(id, fixed(0.5));
+        }
+    } else {
+        opt.set(0x0180, 7);
+        opt.set(0x018B, fixed(90.0 - angle));
+    }
+    opt.set(0x018C, 100);
+    opt.set(0x0181, ca);
+    opt.set(0x0183, cb);
+    for (id, v) in [(0x0182, a.alpha), (0x0184, b.alpha)] {
+        if v < 1.0 {
+            opt.set(id, fixed(v.clamp(0.0, 1.0)));
+        }
+    }
+    true
+}
+
 fn arrowhead(kind: &str) -> u32 {
     match kind {
         "triangle" => 1,
@@ -1385,51 +1539,4 @@ fn arrowhead(kind: &str) -> u32 {
         "arrow" => 5,
         _ => 0,
     }
-}
-
-/// SlideShowSlideInfoAtom: hidden slides, the transition effect and automatic advance.
-fn show_info(slide: &Slide) -> Option<Vec<u8>> {
-    if !slide.hidden && slide.transition.is_none() {
-        return None;
-    }
-    let t = slide.transition.as_ref();
-    let kind = t.map_or("none", |t| t.kind.as_str());
-    let effect = match kind {
-        "" | "none" => 0,
-        "push" => 20,
-        "wipe" => 10,
-        "split" => 13,
-        "cover" => 4,
-        "uncover" | "reveal" => 7,
-        "zoom" => 11,
-        _ => 6, // fade (also the stand-in for effects the format lacks)
-    };
-    let dir = match t.map_or("", |t| t.dir.as_str()) {
-        "u" => 1,
-        "r" => 2,
-        "d" => 3,
-        _ => 0,
-    };
-    let mut flags = 0u16;
-    if t.is_none_or(|t| t.advance_on_click) {
-        flags |= 0x1;
-    }
-    if slide.hidden {
-        flags |= 0x4;
-    }
-    let after = t.and_then(|t| t.advance_after).filter(|a| *a >= 0.0);
-    if after.is_some() {
-        flags |= 0x400;
-    }
-    let duration = t.map_or(0.0, |t| t.duration);
-    let speed = if duration >= 1.0 {
-        0
-    } else if duration >= 0.6 {
-        1
-    } else {
-        2
-    };
-    let mut b = Buf::default();
-    b.i32(after.map_or(0, |a| (a * 1000.0).round().min(i32::MAX as f64) as i32)).u32(0).u8(if effect == 0 { 0 } else { dir }).u8(effect).u16(flags).u8(speed).bytes(&[0, 0, 0]);
-    Some(atom(0, 0, SLIDE_SHOW_INFO, &b.0))
 }

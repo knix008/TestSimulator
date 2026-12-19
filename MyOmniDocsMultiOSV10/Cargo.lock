@@ -1138,6 +1138,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.10.9",
+ "tiff",
  "zip 2.6.1",
 ]
 
@@ -3465,15 +3466,24 @@ dependencies = [
 name = "omnicore"
 version = "1.0.0"
 dependencies = [
+ "aes",
  "base64 0.22.1",
+ "cbc",
+ "cfb 0.14.0",
  "collab",
  "docscore",
+ "flate2",
+ "md-5",
+ "pbkdf2",
  "pdfcore",
  "roxmltree",
  "serde_json",
+ "sha1",
+ "sha2 0.10.9",
  "sheetcore",
  "slidecore",
  "spellcore",
+ "vbahost",
  "zip 2.6.1",
 ]
 
@@ -4691,6 +4701,7 @@ version = "1.0.0"
 dependencies = [
  "base64 0.22.1",
  "calamine",
+ "cfb 0.14.0",
  "encoding_rs",
  "flate2",
  "regex-lite",

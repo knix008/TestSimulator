@@ -289,6 +289,11 @@ fn filters_xml(c: &Cache, p: &Pivot) -> (String, bool) {
         }
     }
     for f in &p.filters {
+        if let (Some(ty), Some(fld)) = (&f.period, c.find(&f.field)) {
+            let days = f.days.map(|[a, b]| format!(" val=\"{}\" maxVal=\"{}\"", num_text(a), num_text(b + 1.0))).unwrap_or_default();
+            list.push((fld, format!("fld=\"{fld}\" type=\"{0}\" evalOrder=\"-1\"|<autoFilter ref=\"A1\"><filterColumn colId=\"0\"><dynamicFilter type=\"{0}\"{days}/></filterColumn></autoFilter>", xml_escape(ty))));
+            continue;
+        }
         if let (Some([a, b]), Some(fld)) = (f.days, c.find(&f.field)) {
             list.push((
                 fld,
@@ -456,7 +461,15 @@ pub(super) fn table_xml(c: &Cache, p: &Pivot, cache_id: usize, name: &str, ko: b
         }
         t.push_str("</items>");
         if let Some(by) = set.sort_by.filter(|_| sorted) {
-            let _ = write!(t, "<autoSortScope><pivotArea dataOnly=\"0\" outline=\"0\" fieldPosition=\"0\"><references count=\"1\"><reference field=\"4294967294\" count=\"1\" selected=\"0\"><x v=\"{by}\"/></reference></references></pivotArea></autoSortScope>");
+            let mut at = String::new();
+            let mut n = 1;
+            for s in &set.sort_at {
+                if let Some((f, k)) = find(&s.field).and_then(|f| Some((f, c.fields[f].items.iter().position(|x| x.text == s.item)?))) {
+                    n += 1;
+                    let _ = write!(at, "<reference field=\"{f}\" count=\"1\" selected=\"0\"><x v=\"{k}\"/></reference>");
+                }
+            }
+            let _ = write!(t, "<autoSortScope><pivotArea dataOnly=\"0\" outline=\"0\" fieldPosition=\"0\"><references count=\"{n}\"><reference field=\"4294967294\" count=\"1\" selected=\"0\"><x v=\"{by}\"/></reference>{at}</references></pivotArea></autoSortScope>");
         }
         t.push_str(&fill);
         t.push_str("</pivotField>");

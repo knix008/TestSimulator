@@ -2,12 +2,13 @@
 //   · the recorder writes commands run, text typed and cells set as a script;
 //   · macros are kept for the user (this computer) or in the document (a part of its package);
 //   · macros in a file that was opened stay off until enabled on the message bar (Trust settings);
-//   · a VBA project of a file made by another program is kept when it is saved macro-enabled again,
-//     but never run;
+//   · the VBA project of a file made by another program is shown, edited and run too (vba.js), under
+//     the same rules, and kept when the file is saved in a format that can hold it;
 //   · a macro can have a shortcut key, a button on the quick-access part of the tool bar, or run from
 //     a spreadsheet form button.
 import { H, typeOf, uid, desktop } from './host.js';
 import { WORKER_SOURCE } from './sandbox.js';
+import * as vba from './vba.js';
 import { broadcast, handle } from './bridge.js';
 import { t } from '../i18n.js';
 import { parseRange, cellName, rangeName } from '../sheet/refs.js';
@@ -29,7 +30,7 @@ function storeApp(list) { try { store()?.setItem(APP_KEY, JSON.stringify(list));
 /** Every macro the active document can run: its own (when enabled) and the user's. */
 export function allMacros(doc = H.activeDoc()) {
   const own = (doc?.macros ?? []).map((m) => ({ ...m, scope: 'document', disabled: !macrosEnabled(doc) }));
-  return [...own, ...appMacros().map((m) => ({ ...m, scope: 'app' }))];
+  return [...own, ...vba.macrosOf(doc), ...appMacros().map((m) => ({ ...m, scope: 'app' }))];
 }
 
 export const macrosEnabled = (doc) => !doc || doc.macrosEnabled !== false;
@@ -40,6 +41,8 @@ export function findMacro(idOrName, doc = H.activeDoc()) {
 
 /** Saves a macro where it belongs (scope 'document' → the active document, which becomes unsaved). */
 export function saveMacro(macro, doc = H.activeDoc()) {
+  // The text of a VBA macro is its module's; here it gets its key and its button.
+  if (macro.vba) { vba.assign(doc, macro.id, macro); markDirty(doc); changed(); return macro; }
   const clean = { id: macro.id || uid(), name: String(macro.name || t('macro.untitled')).slice(0, 80), code: String(macro.code ?? ''), key: macro.key || '', qat: Boolean(macro.qat) };
   removeMacro(clean.id, doc, { quiet: true });
   if (macro.scope === 'document' && doc) {
@@ -62,14 +65,23 @@ function markDirty(doc) {
   H.renderAll?.();
 }
 
-function changed() {
+let shownFor = null;
+/** Another document came to the front: the macro editor shows its macros. */
+export function follow() {
+  const id = H.activeDoc()?.id ?? null;
+  if (id === shownFor) return;
+  shownFor = id;
+  broadcast('macros', listForTools());
+}
+
+export function changed() {
   broadcast('macros', listForTools());
   H.renderToolbar?.();
 }
 
 export function listForTools() {
   const doc = H.activeDoc();
-  return { macros: allMacros(doc), docName: doc?.name ?? '', enabled: macrosEnabled(doc), type: typeOf(doc), recording: Boolean(recording) };
+  return { macros: allMacros(doc).filter((m) => !m.vba), vba: allMacros(doc).filter((m) => m.vba), hasVba: vba.hasVba(doc), docName: doc?.name ?? '', docId: doc?.id, enabled: macrosEnabled(doc), type: typeOf(doc), recording: Boolean(recording) };
 }
 
 // ───────────────────────── security: macros in opened files
@@ -77,8 +89,10 @@ export function listForTools() {
 /** After a file is opened: its macros and VBA project, and the message bar. */
 export function adoptExtras(doc, extras) {
   if (!doc || !extras) return;
-  if (Array.isArray(extras.macros) && extras.macros.length) {
-    doc.macros = extras.macros.filter((m) => m && typeof m.code === 'string').map((m) => ({ id: m.id || uid(), name: m.name || t('macro.untitled'), code: m.code, key: m.key || '', qat: Boolean(m.qat) }));
+  const kept = Array.isArray(extras.macros) ? extras.macros.filter((m) => m && typeof m.code === 'string') : [];
+  for (const m of kept) if (m.vba) doc.vbaKeys = { ...(doc.vbaKeys ?? {}), [`vba:${m.vba}`]: { key: m.key || '', qat: Boolean(m.qat) } };
+  if (kept.length || extras.vba) {
+    doc.macros = kept.filter((m) => !m.vba).map((m) => ({ id: m.id || uid(), name: m.name || t('macro.untitled'), code: m.code, key: m.key || '', qat: Boolean(m.qat) }));
     doc.hadExtras = true;
     doc.macrosEnabled = trusted(doc);
   }
@@ -96,31 +110,32 @@ function trusted(doc) {
 }
 
 export function enableMacros(doc = H.activeDoc()) {
-  if (!doc?.macros?.length) return false;
+  if (!doc || !(doc.macros?.length || vba.hasVba(doc))) return false;
   if (H.settings().macroTrust === 'disable') { H.notify('warning', t('macro.allDisabled')); return false; }
   doc.macrosEnabled = true;
   updateBar();
   changed();
   H.notify('success', t('macro.enabled'));
+  // The functions of its VBA project work in cells from now on, and its opening event runs.
+  vba.enabled(doc).then(changed, H.showError);
   return true;
 }
 
-/** The message bar over the document: macros off, or a VBA project that cannot run. */
+/** The message bar over the document: its macros are off until the user allows them. */
 export function updateBar() {
   const bar = H.root?.querySelector('#message-bar');
   if (!bar) return;
   const doc = H.state.showStart ? null : H.activeDoc();
   const parts = [];
-  if (doc?.macros?.length && doc.macrosEnabled === false) {
+  const holds = Boolean(doc?.vba);
+  if ((doc?.macros?.length || holds) && doc.macrosEnabled === false) {
     const off = H.settings().macroTrust === 'disable';
-    parts.push(`<div class="message-row" data-message="macros">${icon('macroShield')}<span class="grow">${escapeHtml(t(off ? 'macro.barDisabledAll' : 'macro.barDisabled', { n: doc.macros.length }))}</span>${off ? '' : `<button type="button" class="small-button" data-message-act="enable" title="${escapeHtml(t('macro.enableTip'))}">${icon('macroEnable')}<span>${escapeHtml(t('macro.enable'))}</span></button>`}<button type="button" class="small-button" data-message-act="trust" title="${escapeHtml(t('cmd.macro.security'))}">${icon('macroTrust')}<span>${escapeHtml(t('macro.trustSettings'))}</span></button><button type="button" class="window-button" data-message-act="dismiss" title="${escapeHtml(t('action.close'))}" aria-label="${escapeHtml(t('action.close'))}">${icon('winClose')}</button></div>`);
+    parts.push(`<div class="message-row" data-message="macros">${icon('macroShield')}<span class="grow">${escapeHtml(t(off ? 'macro.barDisabledAll' : holds ? 'macro.barVba' : 'macro.barDisabled', { n: doc.macros?.length ?? 0 }))}</span>${off ? '' : `<button type="button" class="small-button" data-message-act="enable" title="${escapeHtml(t('macro.enableTip'))}">${icon('macroEnable')}<span>${escapeHtml(t('macro.enable'))}</span></button>`}<button type="button" class="small-button" data-message-act="trust" title="${escapeHtml(t('cmd.macro.security'))}">${icon('macroTrust')}<span>${escapeHtml(t('macro.trustSettings'))}</span></button><button type="button" class="window-button" data-message-act="dismiss" title="${escapeHtml(t('action.close'))}" aria-label="${escapeHtml(t('action.close'))}">${icon('winClose')}</button></div>`);
   }
-  if (doc?.vba && !doc.vbaDismissed) {
-    parts.push(`<div class="message-row" data-message="vba">${icon('macroVba')}<span class="grow">${escapeHtml(t('macro.barVba'))}</span><button type="button" class="window-button" data-message-act="dismiss-vba" title="${escapeHtml(t('action.close'))}" aria-label="${escapeHtml(t('action.close'))}">${icon('winClose')}</button></div>`);
-  }
+
   const html = parts.join('');
   if (bar.dataset.html !== html) { bar.innerHTML = html; bar.dataset.html = html; }
-  bar.hidden = !html || (doc?.barDismissed && !doc?.vba);
+  bar.hidden = !html || Boolean(doc?.barDismissed);
 }
 
 export function messageBarClick(event) {
@@ -131,7 +146,7 @@ export function messageBarClick(event) {
   if (act === 'enable') enableMacros(doc);
   if (act === 'trust') H.openSettings('macros');
   if (act === 'dismiss' && doc) { doc.barDismissed = true; updateBar(); }
-  if (act === 'dismiss-vba' && doc) { doc.vbaDismissed = true; updateBar(); }
+
   return true;
 }
 
@@ -408,7 +423,7 @@ export const API_NAMES = Object.keys(API);
 
 let current = null; // { worker, macro, step, waiting, line, output }
 
-export const runState = () => (current ? { running: true, name: current.macro.name, line: current.line, step: current.step, paused: Boolean(current.waiting), output: current.output } : { running: false });
+export const runState = () => (vba.running() ? vba.runState() : current ? { running: true, name: current.macro.name, line: current.line, step: current.step, paused: Boolean(current.waiting), output: current.output } : { running: false });
 
 function report(extra = {}) { broadcast('macro-state', { ...runState(), ...extra }); }
 
@@ -418,12 +433,13 @@ function report(extra = {}) { broadcast('macro-state', { ...runState(), ...extra
  */
 export function runMacro(macro, { step = false } = {}) {
   if (!macro) return Promise.resolve({ ok: false, error: t('macro.err.none') });
-  if (current) return Promise.resolve({ ok: false, error: t('macro.err.busy') });
+  if (current || vba.running()) return Promise.resolve({ ok: false, error: t('macro.err.busy') });
   const doc = H.activeDoc();
   if (macro.scope === 'document' && !macrosEnabled(doc)) {
     H.notify('warning', t('macro.blocked'));
     return Promise.resolve({ ok: false, error: t('macro.blocked') });
   }
+  if (macro.vba) return runVba(doc, `${macro.module}.${macro.proc}`, { step });
   const url = URL.createObjectURL(new Blob([WORKER_SOURCE], { type: 'text/javascript' }));
   const worker = new Worker(url);
   URL.revokeObjectURL(url);
@@ -459,6 +475,13 @@ export function runMacro(macro, { step = false } = {}) {
   });
 }
 
+/** Runs a procedure of the document's VBA project ("Module1.Fill"), when its macros are allowed. */
+export async function runVba(doc, name, options = {}) {
+  if (!vba.hasVba(doc)) return { ok: false, error: t('macro.err.none') };
+  if (!macrosEnabled(doc)) { H.notify('warning', t('macro.blocked')); return { ok: false, vba: true, error: t('macro.blocked') }; }
+  return vba.runMacro(doc, name, options);
+}
+
 function finish(result) {
   if (!current) return;
   const { worker, resolve, output, macro } = current;
@@ -473,12 +496,14 @@ function finish(result) {
 
 /** In step mode: the next call goes on. */
 export function stepMacro() {
+  if (vba.running()) return vba.step();
   if (current?.waiting) { current.waiting(); return true; }
   return false;
 }
 
 /** Leaves step mode and runs to the end. */
 export function continueMacro() {
+  if (vba.running()) return vba.resume();
   if (!current) return false;
   current.step = false;
   current.waiting?.();
@@ -486,6 +511,7 @@ export function continueMacro() {
 }
 
 export function stopMacro() {
+  if (vba.running()) return vba.stop();
   if (!current) return false;
   finish({ ok: false, stopped: true, error: t('macro.stopped'), line: current.line });
   return true;
@@ -514,6 +540,14 @@ export function serveMacroCalls() {
   handle('macro.state', () => runState());
   handle('macro.api', () => API_NAMES);
   handle('macro.enable', () => enableMacros());
+  // The VBA project of the document: its modules, and the changes the editor makes.
+  const tell = async (doc, value) => { changed(); return value; };
+  handle('vba.info', async () => { const doc = H.activeDoc(); if (!vba.hasVba(doc)) return null; const info = await vba.info(doc); const s = await vba.load(doc); return { ...info, procs: s.procs, errors: s.errors }; });
+  handle('vba.create', async () => { const doc = H.activeDoc(); if (!doc || typeOf(doc) === 'pdf') return false; const ok = await vba.create(doc); await vba.load(doc); updateBar(); return tell(doc, ok); });
+  handle('vba.save', async (modules) => { const doc = H.activeDoc(); await vba.saveModules(doc, modules); updateBar(); return tell(doc, true); });
+  handle('vba.unlock', (password) => vba.unlock(H.activeDoc(), password));
+  handle('vba.breaks', (list) => vba.setBreaks(list));
+  handle('vba.run', (name, options) => runVba(H.activeDoc(), name, options));
 }
 
 export const isDesktop = desktop;

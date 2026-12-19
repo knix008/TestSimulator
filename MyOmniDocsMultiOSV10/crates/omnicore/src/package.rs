@@ -1,14 +1,16 @@
 //! What MyOmniDocs adds to a ZIP package after a core has written it, and reads back before a core
 //! reads it: the document's macros (MyOmniDocs's own JavaScript macros, as the part
-//! `myomnidocs/macros.json`) and, for macro-enabled files made by other programs, their VBA project,
-//! which MyOmniDocs cannot run but keeps when the file is saved again as .docm, .xlsm or .pptm.
+//! `myomnidocs/macros.json`) and the VBA project of macro-enabled files, which the macro host
+//! (crates/vbahost) runs and edits and which goes into .docm, .xlsm, .pptm and the binary .doc, .xls, .ppt.
+//! A binary file keeps the JavaScript macros and the keys of macros in a stream of its own.
 //!
 //!   pkg.extras { data }                                        → { macros: [..] | null, vba: { dir, files } | null }
 //!   pkg.embed  { data, macros?, vba?, macroEnabled? }          → data (base64)
 //!
-//! The macro part is declared in `[Content_Types].xml` (Office packages), so other programs accept
-//! the file and simply ignore the part. Nothing binary is generated: a VBA project is only ever
-//! carried over unchanged from the file it came from.
+//! `vba.files` holds the parts by their names in a package, also for a project out of a binary file:
+//! `xl/vbaProject.bin`, its signatures as long as nobody edits it, and `word/vbaData.xml`. The macro
+//! part is declared in `[Content_Types].xml` (Office packages), so other programs accept the file and
+//! simply ignore the part.
 
 use base64::Engine;
 use serde_json::{json, Map, Value};
@@ -17,6 +19,13 @@ use std::io::{Cursor, Read, Write};
 pub const MACRO_PART: &str = "myomnidocs/macros.json";
 const MACRO_TYPE: &str = "application/vnd.myomnidocs.macros+json";
 const VBA_REL: &str = "http://schemas.microsoft.com/office/2006/relationships/vbaProject";
+/// The parts beside a project: name, content type, relationship.
+const BESIDE: [(&str, &str, &str); 4] = [
+    ("vbaData.xml", "application/vnd.ms-word.vbaData+xml", "http://schemas.microsoft.com/office/2006/relationships/wordVbaData"),
+    ("vbaProjectSignature.bin", "application/vnd.ms-office.vbaProjectSignature", "http://schemas.microsoft.com/office/2006/relationships/vbaProjectSignature"),
+    ("vbaProjectSignatureAgile.bin", "application/vnd.ms-office.vbaProjectSignatureAgile", "http://schemas.microsoft.com/office/2014/relationships/vbaProjectSignatureAgile"),
+    ("vbaProjectSignatureV3.bin", "application/vnd.ms-office.vbaProjectSignatureV3", "http://schemas.microsoft.com/office/2020/07/relationships/vbaProjectSignatureV3"),
+];
 
 fn b64() -> base64::engine::GeneralPurpose {
     base64::engine::general_purpose::STANDARD
@@ -28,7 +37,7 @@ fn data_of(args: &Value) -> Result<Vec<u8>, String> {
 }
 
 /// Every entry of a ZIP: (name, bytes), in order.
-fn entries(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
+pub(crate) fn entries(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     let mut zip = zip::ZipArchive::new(Cursor::new(bytes)).map_err(|e| format!("not a package: {e}"))?;
     let mut out = Vec::with_capacity(zip.len());
     for i in 0..zip.len() {
@@ -43,7 +52,7 @@ fn entries(bytes: &[u8]) -> Result<Vec<(String, Vec<u8>)>, String> {
     Ok(out)
 }
 
-fn write_zip(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
+pub(crate) fn write_zip(files: &[(String, Vec<u8>)]) -> Result<Vec<u8>, String> {
     let mut zip = zip::ZipWriter::new(Cursor::new(Vec::new()));
     for (name, data) in files {
         // The mimetype of an .odocx stays first and stored, so the file identifies itself.
@@ -64,19 +73,34 @@ fn main_dir(files: &[(String, Vec<u8>)]) -> Option<&'static str> {
 }
 
 pub fn extras(args: &Value) -> Result<Value, String> {
-    let files = entries(&data_of(args)?)?;
+    let data = data_of(args)?;
+    let project = vbahost::legacy::read(&data);
+    if project.is_some() || vbahost::legacy::kind(&data).is_some() {
+        let macros = vbahost::legacy::own_macros(&data).and_then(|d| macros_in(&d));
+        let vba = project.map(|(dir, project)| json!({ "dir": dir, "files": { format!("{dir}/vbaProject.bin"): b64().encode(project) } }));
+        return Ok(json!({ "macros": macros, "vba": vba }));
+    }
+    let files = entries(&data)?;
     let macros = files
         .iter()
         .find(|(name, _)| name == MACRO_PART)
-        .and_then(|(_, data)| serde_json::from_slice::<Value>(data).ok())
-        .and_then(|v| v.get("macros").cloned().or(Some(v)))
-        .filter(Value::is_array);
+        .and_then(|(_, data)| macros_in(data));
     let vba = main_dir(&files).and_then(|dir| {
-        let wanted = [format!("{dir}/vbaProject.bin"), format!("{dir}/vbaData.xml"), format!("{dir}/_rels/vbaProject.bin.rels")];
+        let wanted: Vec<String> = std::iter::once("vbaProject.bin").chain(BESIDE.iter().map(|b| b.0)).map(|n| format!("{dir}/{n}")).collect();
         let found: Map<String, Value> = files.iter().filter(|(name, _)| wanted.contains(name)).map(|(name, data)| (name.clone(), Value::String(b64().encode(data)))).collect();
         found.contains_key(&wanted[0]).then(|| json!({ "dir": dir, "files": found }))
     });
     Ok(json!({ "macros": macros, "vba": vba }))
+}
+
+/// The list of macros as this app keeps it.
+fn macros_in(data: &[u8]) -> Option<Value> {
+    let v = serde_json::from_slice::<Value>(data).ok()?;
+    v.get("macros").cloned().or(Some(v)).filter(Value::is_array)
+}
+
+fn macros_text(macros: &Value) -> Result<Vec<u8>, String> {
+    serde_json::to_vec_pretty(&json!({ "app": "MyOmniDocs", "format": 1, "macros": macros })).map_err(|e| e.to_string())
 }
 
 fn set_text(files: &mut Vec<(String, Vec<u8>)>, name: &str, text: String) {
@@ -138,8 +162,21 @@ fn main_rels(dir: &str) -> String {
 }
 
 pub fn embed(args: &Value) -> Result<Value, String> {
-    let mut files = entries(&data_of(args)?)?;
+    let data = data_of(args)?;
     let macros = args.get("macros").filter(|m| m.as_array().is_some_and(|a| !a.is_empty()));
+    if let Some(kind) = vbahost::legacy::kind(&data) {
+        let vba = args.get("vba").filter(|v| v["dir"] == kind).and_then(|v| v["files"][format!("{kind}/vbaProject.bin")].as_str());
+        let mut data = data;
+        if let Some(vba) = vba {
+            let project = b64().decode(vba).map_err(|e| format!("pkg: bad VBA part: {e}"))?;
+            data = vbahost::legacy::write(&data, kind, &project)?;
+        }
+        if let Some(macros) = macros {
+            data = vbahost::legacy::with_own_macros(&data, &macros_text(macros)?)?;
+        }
+        return Ok(Value::String(b64().encode(data)));
+    }
+    let mut files = entries(&data)?;
     let enabled = args.get("macroEnabled").and_then(Value::as_bool).unwrap_or(false);
     let vba = args.get("vba").filter(|v| v.is_object()).filter(|_| enabled);
     let office = files.iter().any(|(n, _)| n == "[Content_Types].xml");
@@ -149,15 +186,20 @@ pub fn embed(args: &Value) -> Result<Value, String> {
         types = remove_override(&types, &format!("/{MACRO_PART}"));
     }
     if let Some(macros) = macros {
-        let text = serde_json::to_string_pretty(&json!({ "app": "MyOmniDocs", "format": 1, "macros": macros })).map_err(|e| e.to_string())?;
-        files.push((MACRO_PART.to_string(), text.into_bytes()));
+        files.push((MACRO_PART.to_string(), macros_text(macros)?));
         if office {
             types = override_type(&types, &format!("/{MACRO_PART}"), MACRO_TYPE);
         }
     }
     if let (true, Some(dir)) = (office, main_dir(&files)) {
         let (part, content_type) = main_type(dir, enabled);
-        types = override_type(&types, part, content_type);
+        // A slide show or a template stays one.
+        let content_type = match ["slideshow", "template"].into_iter().find(|k| dir == "ppt" && (types.contains(&format!("presentationml.{k}.main+xml")) || types.contains(&format!("{k}.macroEnabled.main+xml")))) {
+            Some(kind) if enabled => format!("application/vnd.ms-powerpoint.{kind}.macroEnabled.main+xml"),
+            Some(kind) => format!("application/vnd.openxmlformats-officedocument.presentationml.{kind}.main+xml"),
+            None => content_type.to_string(),
+        };
+        types = override_type(&types, part, &content_type);
         if let Some(vba) = vba {
             let from_dir = vba.get("dir").and_then(Value::as_str).unwrap_or(dir);
             if from_dir == dir {
@@ -167,8 +209,15 @@ pub fn embed(args: &Value) -> Result<Value, String> {
                     files.push((name.clone(), bytes));
                 }
                 types = override_type(&types, &format!("/{dir}/vbaProject.bin"), "application/vnd.ms-office.vbaProject");
-                if files.iter().any(|(n, _)| *n == format!("{dir}/vbaData.xml")) {
-                    types = override_type(&types, &format!("/{dir}/vbaData.xml"), "application/vnd.ms-word.vbaData+xml");
+                let mut beside = String::new();
+                for (name, content_type, relation) in BESIDE {
+                    if files.iter().any(|(n, _)| *n == format!("{dir}/{name}")) {
+                        types = override_type(&types, &format!("/{dir}/{name}"), content_type);
+                        beside += &format!("<Relationship Id=\"rId{}\" Type=\"{relation}\" Target=\"{name}\"/>", beside.matches("<R").count() + 1);
+                    }
+                }
+                if !beside.is_empty() {
+                    set_text(&mut files, &format!("{dir}/_rels/vbaProject.bin.rels"), format!("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>\r\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">{beside}</Relationships>"));
                 }
                 let rels_name = main_rels(dir);
                 if let Some(rels) = text_of(&files, &rels_name) {
@@ -199,6 +248,36 @@ pub fn embed(args: &Value) -> Result<Value, String> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn slide_shows_and_templates_stay_what_they_are() {
+        let pres = crate::call("slide.new", &json!({})).unwrap();
+        for (format, plain, with) in [("ppsx", "presentationml.slideshow.main+xml", "slideshow.macroEnabled.main+xml"), ("potx", "presentationml.template.main+xml", "template.macroEnabled.main+xml"), ("pptx", "presentationml.presentation.main+xml", "presentation.macroEnabled.main+xml")] {
+            let data = crate::call("slide.export", &json!({ "pres": pres, "format": format })).unwrap();
+            for (enabled, kind) in [(false, plain), (true, with)] {
+                let out = embed(&json!({ "data": data, "macros": [{ "id": "1", "name": "a", "code": "1" }], "macroEnabled": enabled })).unwrap();
+                let files = entries(&b64().decode(out.as_str().unwrap()).unwrap()).unwrap();
+                assert!(text_of(&files, "[Content_Types].xml").unwrap().contains(kind), "{format} {enabled}");
+            }
+        }
+    }
+
+    #[test]
+    fn binary_files_keep_the_apps_own_macros() {
+        let book = crate::call("sheet.new", &json!({ "lang": "en" })).unwrap()["id"].clone();
+        let xls = crate::call("sheet.save", &json!({ "id": book, "format": "xls" })).unwrap();
+        let doc = crate::call("export", &json!({ "doc": crate::call("new", &json!({})).unwrap(), "format": "doc" })).unwrap();
+        let ppt = crate::call("slide.export", &json!({ "pres": crate::call("slide.new", &json!({})).unwrap(), "format": "ppt" })).unwrap();
+        for (kind, data) in [("xls", xls), ("doc", doc), ("ppt", ppt)] {
+            let macros = json!([{ "id": "1", "name": "나", "code": "app.alert(1)", "key": "Ctrl+Shift+Y" }]);
+            let with = embed(&json!({ "data": data, "macros": macros })).unwrap();
+            assert_eq!(extras(&json!({ "data": with })).unwrap()["macros"], macros, "{kind}");
+            // Written again without them they are gone, and the file opens either way.
+            assert!(extras(&json!({ "data": embed(&json!({ "data": data, "macros": [] })).unwrap() })).unwrap()["macros"].is_null());
+            let (open, args) = match kind { "xls" => ("sheet.open", json!({ "name": "a.xls", "data": with })), "doc" => ("import", json!({ "name": "a.doc", "data": with })), _ => ("slide.import", json!({ "name": "a.ppt", "data": with })) };
+            crate::call(open, &args).unwrap();
+        }
+    }
+
     fn office_zip(main: &str) -> Vec<u8> {
         let dir = &main[..main.find('/').unwrap()];
         let rels = format!("{dir}/_rels/{}.rels", &main[main.find('/').unwrap() + 1..]);
@@ -227,6 +306,8 @@ mod tests {
     fn a_vba_project_is_kept_for_macro_enabled_files_only() {
         let mut files = entries(&office_zip("word/document.xml")).unwrap();
         files.push(("word/vbaProject.bin".into(), vec![0xd0, 0xcf, 0x11, 0xe0]));
+        files.push(("word/vbaData.xml".into(), b"<x/>".to_vec()));
+        files.push(("word/vbaProjectSignature.bin".into(), vec![1]));
         let original = b64().encode(write_zip(&files).unwrap());
         let found = extras(&json!({ "data": original })).unwrap();
         assert_eq!(found["vba"]["dir"], "word");
@@ -237,11 +318,32 @@ mod tests {
         assert!(files.iter().any(|(n, d)| n == "word/vbaProject.bin" && d.len() == 4));
         assert!(text_of(&files, "word/_rels/document.xml.rels").unwrap().contains(VBA_REL));
         let types = text_of(&files, "[Content_Types].xml").unwrap();
-        assert!(types.contains("macroEnabled.main+xml") && types.contains("vbaProject"), "{types}");
+        assert!(types.contains("macroEnabled.main+xml") && types.contains("vbaProject") && types.contains("vbaProjectSignature"), "{types}");
+        let beside = text_of(&files, "word/_rels/vbaProject.bin.rels").unwrap();
+        assert!(beside.contains("rId1") && beside.contains("rId2") && beside.contains("wordVbaData") && beside.contains("vbaProjectSignature.bin"), "{beside}");
         // As .docx the project is left out.
         let docx = embed(&json!({ "data": plain, "vba": found["vba"], "macroEnabled": false })).unwrap();
         let files = entries(&b64().decode(docx.as_str().unwrap()).unwrap()).unwrap();
         assert!(!files.iter().any(|(n, _)| n.ends_with("vbaProject.bin")));
+    }
+
+    #[test]
+    fn a_project_moves_between_a_package_and_a_binary_file() {
+        let book = crate::call("sheet.new", &json!({ "lang": "en" })).unwrap();
+        let save = |format: &str| crate::call("sheet.save", &json!({ "id": book["id"], "format": format })).unwrap();
+        let xls = save("xls");
+        let data = |v: &Value| v.as_str().map(String::from).or(v["data"].as_str().map(String::from)).unwrap();
+        let made = crate::call("vba.create", &json!({ "host": "xl", "documents": ["ThisWorkbook", "Sheet1"] })).unwrap();
+        let vba = json!({ "dir": "xl", "files": { "xl/vbaProject.bin": made["data"] } });
+        let full = embed(&json!({ "data": data(&xls), "vba": vba, "macroEnabled": true })).unwrap();
+        let back = extras(&json!({ "data": full })).unwrap();
+        assert_eq!(back["vba"]["dir"], "xl");
+        let xlsm = embed(&json!({ "data": data(&save("xlsx")), "vba": back["vba"], "macroEnabled": true })).unwrap();
+        let again = extras(&json!({ "data": xlsm })).unwrap();
+        let read = crate::call("vba.read", &json!({ "data": again["vba"]["files"]["xl/vbaProject.bin"] })).unwrap();
+        assert_eq!(read["modules"].as_array().unwrap().len(), 2);
+        assert!(crate::call("sheet.open", &json!({ "name": "a.xls", "data": full })).is_ok());
+        assert_eq!(embed(&json!({ "data": data(&xls), "vba": null })).unwrap(), json!(data(&xls)));
     }
 
     #[test]

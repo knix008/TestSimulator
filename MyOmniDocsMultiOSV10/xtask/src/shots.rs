@@ -28,7 +28,10 @@ pub fn thumbs() -> Result<()> {
 
 /// Runs every scene of `scenes` in each language and photographs it into `out_root`/<language>/.
 fn capture(scenes: &str, out_root: &std::path::Path) -> Result<()> {
-    crate::web::wasm(false)?;
+    // KEEP_WASM: the module built before (as for the tests).
+    if std::env::var_os("KEEP_WASM").is_none() {
+        crate::web::wasm(false)?;
+    }
     let server = serve::start(Site::Sources { tests: true }, 0)?;
     let (_browser, mut page) = Browser::launch(WIDTH, HEIGHT)?;
     // Korean notes in the PDF scenes read the computer's fonts: allowed, or the page waits for an answer.

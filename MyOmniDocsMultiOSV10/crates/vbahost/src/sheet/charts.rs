@@ -549,7 +549,7 @@ impl SheetHost {
                 _ => no(),
             },
             ChartPart::AllSeries => {
-                let list = series_values(&self.wb.doc.sheets[si], &c, &self.wb.styles);
+                let list = series_values(&self.wb.doc.sheets, &self.wb.doc.sheets[si], &c, &self.wb.styles);
                 match name {
                     "count" => long(list.len() as i64),
                     "item" | "" => {
@@ -562,7 +562,7 @@ impl SheetHost {
                     }
                     "newseries" | "add" => {
                         self.settle();
-                        let mut refs = series_refs(&self.wb.doc.sheets[si], &c, &self.wb.styles);
+                        let mut refs = series_refs(&self.wb.doc.sheets, &self.wb.doc.sheets[si], &c, &self.wb.styles);
                         let n = refs.len();
                         if name == "add" {
                             let v = a.need(0, "source")?;
@@ -570,7 +570,7 @@ impl SheetHost {
                             let mut tmp = Chart::default();
                             let r = Rng { sheet: uid, areas: vec![Rect::parse(&r).ok_or_else(|| RtError::new(5))?], by: By::Cells };
                             self.chart_data(uid, &r, Some(2), &mut tmp)?;
-                            refs.extend(series_refs(&self.wb.doc.sheets[si], &tmp, &self.wb.styles));
+                            refs.extend(series_refs(&self.wb.doc.sheets, &self.wb.doc.sheets[si], &tmp, &self.wb.styles));
                         } else {
                             refs.push(json!({ "values": "", "name": format!("Series{}", n + 1) }));
                         }
@@ -582,8 +582,8 @@ impl SheetHost {
             }
             ChartPart::Series(i) => {
                 let opts = c.extra.get("seriesOptions").map_or(Json::Null, |s| s[*i].clone());
-                let list = series_values(&self.wb.doc.sheets[si], &c, &self.wb.styles);
-                let refs = series_refs(&self.wb.doc.sheets[si], &c, &self.wb.styles);
+                let list = series_values(&self.wb.doc.sheets, &self.wb.doc.sheets[si], &c, &self.wb.styles);
+                let refs = series_refs(&self.wb.doc.sheets, &self.wb.doc.sheets[si], &c, &self.wb.styles);
                 let own = refs.get(*i).cloned().ok_or_else(|| RtError::new(424))?;
                 match name {
                     "name" | "" => text(&list.get(*i).map_or_else(|| own["name"].as_str().unwrap_or("").to_string(), |s| s.0.clone())),
@@ -764,7 +764,7 @@ impl SheetHost {
                 }
             }
             ChartPart::Points(i) => {
-                let n = series_values(&self.wb.doc.sheets[si], &c, &self.wb.styles).get(*i).map_or(0, |s| s.2.len());
+                let n = series_values(&self.wb.doc.sheets, &self.wb.doc.sheets[si], &c, &self.wb.styles).get(*i).map_or(0, |s| s.2.len());
                 match name {
                     "count" => long(n as i64),
                     "item" | "" => sub(ChartPart::Point(*i, (a.need(0, "index")?.to_i32()?.max(1) - 1) as usize)),
@@ -930,7 +930,7 @@ impl SheetHost {
                         self.settle();
                         let si = self.si(uid)?;
                         let c = self.chart(uid, id)?.clone();
-                        let mut refs = series_refs(&self.wb.doc.sheets[si], &c, &self.wb.styles);
+                        let mut refs = series_refs(&self.wb.doc.sheets, &self.wb.doc.sheets[si], &c, &self.wb.styles);
                         let o = refs.get_mut(i).ok_or_else(|| RtError::new(424))?;
                         match (name, r) {
                             ("values", Some(r)) => o["values"] = json!(r),
@@ -959,7 +959,7 @@ impl SheetHost {
                             // Every series keeps the type it had.
                             let si = self.si(uid)?;
                             let c = self.chart(uid, id)?.clone();
-                            let n = series_values(&self.wb.doc.sheets[si], &c, &self.wb.styles).len();
+                            let n = series_values(&self.wb.doc.sheets, &self.wb.doc.sheets[si], &c, &self.wb.styles).len();
                             let was = if old.starts_with("line") { "line" } else if old.starts_with("area") { "area" } else { "column" };
                             for j in 0..n {
                                 self.series_option(uid, id, j, &mut |m| {

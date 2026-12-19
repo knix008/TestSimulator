@@ -461,6 +461,16 @@ impl Project {
         self.modules.push(Module { name: name.into(), stream: name.into(), kind: ModuleKind::Document, source, private: false, read_only: false, doc: String::new(), help: 0 });
     }
 
+    /// Adds a user form: its code, and its designer's streams (`f`, `o`).
+    pub fn add_form(&mut self, name: &str, code: &str, designer: Vec<(String, Vec<u8>)>) {
+        let header = format!(
+            "Attribute VB_Name = \"{name}\"\r\nAttribute VB_Base = \"0{{FCFB3D2A-A0FA-1068-A738-08002B3371B5}}\"\r\nAttribute VB_GlobalNameSpace = False\r\nAttribute VB_Creatable = False\r\nAttribute VB_PredeclaredId = True\r\nAttribute VB_Exposed = False\r\nAttribute VB_TemplateDerived = False\r\nAttribute VB_Customizable = False\r\n"
+        );
+        self.modules.push(Module { name: name.into(), stream: name.into(), kind: ModuleKind::Form, source: join_source(&header, code, name), private: false, read_only: false, doc: String::new(), help: 0 });
+        self.storages.push(name.into());
+        self.streams.extend(designer.into_iter().map(|(s, d)| (format!("{name}/{s}"), d)));
+    }
+
     /// Takes away the document modules of sheets that are gone (`names`: those still there).
     pub fn keep_documents(&mut self, names: &[String]) {
         self.modules.retain(|m| m.kind != ModuleKind::Document || names.iter().any(|n| n.eq_ignore_ascii_case(&m.name)));
@@ -504,6 +514,42 @@ impl Project {
         }
         self.modules = out;
         Ok(())
+    }
+
+    /// A code page that has every character of the sources: the project's own when it can, else another
+    /// one. Gives the characters no page has together with the rest ("" when nothing is lost).
+    pub fn fit_code_page(&mut self) -> String {
+        const PAGES: [u16; 14] = [949, 932, 936, 950, 1252, 1250, 1251, 1253, 1254, 1257, 874, 1255, 1256, 1258];
+        let all: std::collections::BTreeSet<char> = self.modules.iter().flat_map(|m| [&m.source, &m.name, &m.stream, &m.doc]).chain([&self.name]).flat_map(|t| t.chars()).filter(|c| !c.is_ascii()).collect();
+        let text: String = all.iter().collect();
+        let missing = |cp: u16| -> String { let mut b = [0u8; 4]; all.iter().filter(|c| encoding_of(cp).encode(c.encode_utf8(&mut b)).2).collect() };
+        let lost = missing(self.code_page);
+        // What was written in the old page outside the modules stays as it is, so it has to be plain.
+        let sized = |d: &[u8], at: usize| -> (bool, usize) {
+            let n = d.get(at..at + 4).map_or(0, |b| u32::from_le_bytes([b[0], b[1], b[2], b[3]]) as usize);
+            (d.get(at + 4..at.saturating_add(4).saturating_add(n)).is_some_and(|t| t.is_ascii()), at.saturating_add(4).saturating_add(n))
+        };
+        let plain = self.info.iter().all(|(id, d)| match id {
+            0x0004 | 0x0005 | 0x0006 | 0x000C | 0x0016 | 0x0033 => d.is_ascii(),
+            0x000D | 0x002F => sized(d, 0).0,
+            0x000E => { let (a, next) = sized(d, 0); a && sized(d, next).0 }
+            _ => true,
+        }) && self.streams.iter().filter(|(p, _)| p.ends_with("VBFrame")).all(|(_, d)| d.is_ascii());
+        if lost.is_empty() || !plain {
+            return lost;
+        }
+        match PAGES.into_iter().find(|cp| !encoding_of(*cp).encode(&text).2) {
+            Some(cp) => {
+                self.code_page = cp;
+                for (id, d) in &mut self.info {
+                    if *id == 0x0003 {
+                        *d = cp.to_le_bytes().to_vec();
+                    }
+                }
+                String::new()
+            }
+            None => lost,
+        }
     }
 
     /// Writes the project as a `vbaProject.bin`, without any compiled cache or signature.
@@ -768,6 +814,20 @@ pub fn join_source(old: &str, code: &str, name: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn letters_the_code_page_does_not_have() {
+        let mut p = Project::create("xl", &["ThisWorkbook".into()], 1252);
+        let with = |p: &mut Project, code: &str| p.set_modules(&[edit("ThisWorkbook", "ThisWorkbook", ModuleKind::Document, ""), edit("M", if p.modules.len() > 1 { "M" } else { "" }, ModuleKind::Module, code)]).unwrap();
+        with(&mut p, "' caf\u{e9}\r\n");
+        assert_eq!((p.fit_code_page().as_str(), p.code_page), ("", 1252));
+        with(&mut p, "x = \"한글\"\r\n");
+        assert_eq!((p.fit_code_page().as_str(), p.code_page), ("", 949));
+        let q = Project::read(&p.write().unwrap()).unwrap();
+        assert!(q.code_page == 949 && q.modules[1].source.contains("한글"));
+        with(&mut p, "x = \"한\u{e9}\"\r\n");
+        assert_eq!((p.fit_code_page().as_str(), p.code_page), ("\u{e9}", 949));
+    }
 
     fn edit(name: &str, was: &str, kind: ModuleKind, code: &str) -> Edited {
         Edited { name: name.into(), was: was.into(), kind, code: code.into() }

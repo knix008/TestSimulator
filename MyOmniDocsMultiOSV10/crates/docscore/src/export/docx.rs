@@ -1,5 +1,10 @@
 //! Word (.docx / .dotx): WordprocessingML that Word, LibreOffice, Pages and Google Docs open.
 
+#[path = "docx_object.rs"]
+mod object;
+pub use object::without_shapes;
+pub use object::unframed;
+
 use super::ListCounter;
 use crate::graphics;
 use crate::model::*;
@@ -126,9 +131,7 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
     for (index, note) in doc.endnotes.iter().enumerate() {
         w.endnote_ids.insert(note.id.clone(), index as u32 + 1);
     }
-    for (index, comment) in doc.comments.iter().enumerate() {
-        w.comment_ids.insert(comment.id.clone(), index as u32);
-    }
+    w.comment_ids = crate::commentx::docx_numbers(doc);
 
     let mut zip = ZipOut::new();
     let mut main = Part::default();
@@ -188,14 +191,19 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
     let mut body = String::new();
     w.blocks(&mut body, &mut main, &doc.blocks);
     w.close_comment(&mut body);
+    body = crate::commentx::docx_ranges(doc, body);
     body.push_str(&section_xml(&doc.page, doc, w.references.last().map_or("", |r| r), w.section == 0, true));
     let background = background_xml(&mut w, &mut main, doc);
     let document = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:document {NS}>{background}<w:body>{body}</w:body></w:document>"#);
 
     // Notes.
-    let footnotes = w.notes_xml("footnote", &doc.footnotes, &mut main);
-    let endnotes = w.notes_xml("endnote", &doc.endnotes, &mut main);
-    let comments = w.comments_xml();
+    let footnotes = w.notes_xml("footnote", &doc.footnotes);
+    let endnotes = w.notes_xml("endnote", &doc.endnotes);
+    let comments = crate::commentx::docx_comments(doc, NS);
+    if comments.is_some() {
+        main.rel(crate::commentx::EXTENDED_REL, "commentsExtended.xml", false);
+        w.files.push(("word/commentsExtended.xml".into(), crate::commentx::docx_extended(doc).into_bytes(), Some(crate::commentx::EXTENDED_TYPE)));
+    }
 
     if !w.prompts.is_empty() {
         main.rel("glossaryDocument", "glossary/document.xml", false);
@@ -348,7 +356,7 @@ fn core_xml(doc: &Document) -> String {
 fn settings_xml(doc: &Document, footnotes: bool, endnotes: bool) -> String {
     // The separator notes are named only when their part exists: Word calls the file damaged otherwise.
     let look = doc.look.x.notes.clone().unwrap_or_default();
-    let footnote_pr = if footnotes { format!(r#"<w:footnotePr>{}<w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>"#, note_pr(&look.foot_format, look.foot_start, &look.foot_restart)) } else { String::new() };
+    let footnote_pr = if footnotes { format!(r#"<w:footnotePr>{}{}<w:footnote w:id="-1"/><w:footnote w:id="0"/></w:footnotePr>"#, if look.foot_place == "end" { r#"<w:pos w:val="docEnd"/>"# } else { "" }, note_pr(&look.foot_format, look.foot_start, &look.foot_restart)) } else { String::new() };
     let endnote_pr = if endnotes { format!(r#"<w:endnotePr>{}<w:endnote w:id="-1"/><w:endnote w:id="0"/></w:endnotePr>"#, note_pr(&look.end_format, look.end_start, "")) } else { String::new() };
     // In the order of Word's schema (it refuses settings out of order).
     format!(
@@ -373,6 +381,8 @@ fn note_pr(format: &str, start: u32, restart: &str) -> String {
     }
     if restart == "section" {
         out.push_str(r#"<w:numRestart w:val="eachSect"/>"#);
+    } else if restart == "page" {
+        out.push_str(r#"<w:numRestart w:val="eachPage"/>"#);
     }
     out
 }
@@ -540,6 +550,8 @@ fn watermark(text: &str, look: &crate::pagex::Watermark) -> String {
 
 impl Writer<'_> {
     fn blocks(&mut self, out: &mut String, part: &mut Part, blocks: &[Block]) {
+        let bare = object::unframed(blocks);
+        let blocks = bare.as_deref().unwrap_or(blocks);
         let mut counter = ListCounter::default();
         let mut num_id = 0usize;
         let mut previous_list = false;
@@ -797,6 +809,11 @@ impl Writer<'_> {
             ppr.push_str(&p.x.ppr());
             ppr = in_order(&ppr, PPR_ORDER);
         }
+        if p.x.has_mark() {
+            let font = if p.x.mark_font.is_empty() { String::new() } else { format!(r#"<w:rFonts w:ascii="{0}" w:hAnsi="{0}" w:eastAsia="{0}"/>"#, esc(&p.x.mark_font)) };
+            let size = if p.x.mark_size > 0.0 { format!(r#"<w:sz w:val="{0}"/><w:szCs w:val="{0}"/>"#, (p.x.mark_size * 2.0).round().max(1.0)) } else { String::new() };
+            ppr.push_str(&format!("<w:rPr>{font}{size}</w:rPr>"));
+        }
         if !ppr.is_empty() {
             out.push_str(&format!("<w:pPr>{ppr}</w:pPr>"));
         }
@@ -835,12 +852,14 @@ impl Writer<'_> {
     fn close_comment(&mut self, out: &mut String) {
         if let Some(id) = self.open_comment.take() {
             if let Some(n) = self.comment_ids.get(&id) {
-                out.push_str(&format!(r#"<w:commentRangeEnd w:id="{n}"/><w:r><w:rPr><w:rStyle w:val="CommentReference"/></w:rPr><w:commentReference w:id="{n}"/></w:r>"#));
+                out.push_str(&crate::commentx::docx_range_end(*n));
             }
         }
     }
 
     fn inlines(&mut self, out: &mut String, part: &mut Part, list: &[Inline]) {
+        let joined = object::grouped(list);
+        let list = joined.as_deref().unwrap_or(list);
         let mut open: Option<&Control> = None;
         for (index, inline) in list.iter().enumerate() {
             let control = super::html::control_at(list, index);
@@ -865,7 +884,7 @@ impl Writer<'_> {
                 self.close_comment(out);
                 if !comment.is_empty() {
                     if let Some(n) = self.comment_ids.get(&comment) {
-                        out.push_str(&format!(r#"<w:commentRangeStart w:id="{n}"/>"#));
+                        out.push_str(&crate::commentx::docx_range_start(*n));
                         self.open_comment = Some(comment.clone());
                     }
                 }
@@ -953,7 +972,9 @@ impl Writer<'_> {
                     // A real Word equation; the exact TeX rides along in a comment for reading back.
                     use base64::Engine;
                     let keep = base64::engine::general_purpose::STANDARD.encode(tex.as_bytes());
-                    let math = format!(r#"<m:oMath><!--myomnidocs-tex:{keep}-->{}</m:oMath>"#, crate::math::to_omml(tex));
+                    // (And its script, letter size and colour, when it has them.)
+                    let more = place.fx.as_ref().map(|f| base64::engine::general_purpose::STANDARD.encode(serde_json::to_string(f).unwrap_or_default())).map(|d| format!("<!--myomnidocs-eq:{d}-->")).unwrap_or_default();
+                    let math = format!(r#"<m:oMath><!--myomnidocs-tex:{keep}-->{more}{}</m:oMath>"#, crate::math::to_omml(tex));
                     match place.wrap.as_str() {
                         // On its own lines: Word's display equation, aligned as it is.
                         "topBottom" => {
@@ -977,7 +998,7 @@ impl Writer<'_> {
                     }
                 }
                 Inline::Shape(shape) => {
-                    let xml = self.shape(shape);
+                    let xml = if crate::drawx::is_drawn(shape) { self.drawn(part, shape) } else { self.shape(part, shape) };
                     out.push_str(&format!("<w:r>{xml}</w:r>"));
                 }
             }
@@ -985,6 +1006,8 @@ impl Writer<'_> {
         if open.is_some() {
             out.push_str(wordml::CONTROL_END);
         }
+        // (A range over several paragraphs: commentx.rs joins its pieces.)
+        self.close_comment(out);
     }
 
     fn run(&mut self, out: &mut String, part: &mut Part, run: &TextRun) {
@@ -1159,7 +1182,7 @@ impl Writer<'_> {
                 self.charts += 1;
                 let n = self.charts;
                 if let Some(book) = (hooks.chart_workbook)(&g.data) {
-                    if let Some(at) = xml.rfind("</c:chartSpace>") {
+                    if let Some(at) = xml.rfind("<c:extLst>").or_else(|| xml.rfind("</c:chartSpace>")) {
                         xml.insert_str(at, r#"<c:externalData r:id="rId1"><c:autoUpdate val="0"/></c:externalData>"#);
                         self.files.push((format!("word/embeddings/chart{n}-data.xlsx"), book, None));
                         let rels = format!(
@@ -1195,7 +1218,7 @@ impl Writer<'_> {
         };
         let id = self.drawing_id;
         self.drawing_id += 1;
-        let doc_pr = format!(r#"<wp:docPr id="{id}" name="{name} {id}" descr="{}"/><wp:cNvGraphicFramePr/>"#, esc(&image.alt));
+        let doc_pr = format!(r#"<wp:docPr id="{id}" name="{name} {id}" descr="{}"/><wp:cNvGraphicFramePr/>"#, alt_xml(&image.alt));
         let (wrap, align) = image.placement();
         let place = Place::new(wrap, align, image.x, image.y, image.dist);
         Some((requires, placed_drawing(id, w, h, &doc_pr, &graphic, &place, &image.fx)))
@@ -1208,31 +1231,28 @@ impl Writer<'_> {
                 return String::new();
             }
             let id = part.rel("image", &image.src, true);
-            return self.drawing(&format!(r#"<a:blip r:link="{id}"/>"#), image, "");
+            return self.drawing(part, &format!(r#"<a:blip r:link="{id}"/>"#), image, "");
         };
         let id = part.rel("image", &format!("media/{name}"), false);
         let blip = format!(r#"<a:blip r:embed="{id}">{}</a:blip>"#, image.fx.blip_effects());
         // The picture as it was before a colour was taken out of it stays in the file.
         let original = self.media_name(&image.fx.original).map(|name| part.rel("image", &format!("media/{name}"), false)).unwrap_or_default();
-        self.drawing(&blip, image, &original)
+        self.drawing(part, &blip, image, &original)
     }
 
-    fn drawing(&mut self, blip: &str, image: &Image, original: &str) -> String {
+    fn drawing(&mut self, part: &mut Part, blip: &str, image: &Image, original: &str) -> String {
+        let own = self.own(part, &image.fx, original, &object::aside(&image.align, (image.x, image.y), &image.fx));
         let (w, h) = image_extent(image);
         let id = self.drawing_id;
         self.drawing_id += 1;
         let graphic = format!(
-            r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="{id}" name="Picture {id}" descr="{alt}"/><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>{blip}{crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm{turn}><a:off x="0" y="0"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>{form}{line}</pic:spPr></pic:pic></a:graphicData></a:graphic>"#,
-            alt = esc(&image.alt),
-            crop = image.fx.src_rect(),
-            turn = image.fx.xfrm(),
-            form = image.fx.geometry((util::emu_to_pt(w as f64), util::emu_to_pt(h as f64))),
-            line = image.fx.line_and_shadow()
+            r#"<a:graphic xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main"><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">{}</a:graphicData></a:graphic>"#,
+            pic_xml(id, blip, image, (0, 0), "")
         );
         let doc_pr = format!(
             r#"<wp:docPr id="{id}" name="Picture {id}" descr="{}">{}</wp:docPr><wp:cNvGraphicFramePr><a:graphicFrameLocks xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" noChangeAspect="1"/></wp:cNvGraphicFramePr>"#,
-            esc(&image.alt),
-            image.fx.own_xml(original)
+            alt_xml(&image.alt),
+            own
         );
         let (wrap, align) = image.placement();
         let place = Place::new(wrap, align, image.x, image.y, image.dist);
@@ -1255,7 +1275,8 @@ impl Writer<'_> {
         placed_drawing(id, w, h, &doc_pr, &graphic, place, &Default::default())
     }
 
-    fn shape(&mut self, shape: &Shape) -> String {
+    fn shape(&mut self, part: &mut Part, shape: &Shape) -> String {
+        let own = self.own(part, &shape.fx, "", "");
         let id = self.drawing_id;
         self.drawing_id += 1;
         let w = util::pt_to_emu(shape.width.max(12.0));
@@ -1292,7 +1313,7 @@ impl Writer<'_> {
         let drawn = drawn_outline(&shape.kind, h);
         let name = drawn.as_ref().map_or("Shape", |d| d.0);
         let geometry = drawn.map_or_else(|| format!(r#"<a:prstGeom prst="{prst}"><a:avLst/></a:prstGeom>"#), |d| d.1);
-        let doc_pr = if link.is_some() { format!(r#"<wp:docPr id="{id}" name="{}">{}</wp:docPr><wp:cNvGraphicFramePr/>"#, esc(&shape.name), shape.fx.own_xml("")) } else { format!(r#"<wp:docPr id="{id}" name="{name} {id}">{}</wp:docPr><wp:cNvGraphicFramePr/>"#, shape.fx.own_xml("")) };
+        let doc_pr = if link.is_some() { format!(r#"<wp:docPr id="{id}" name="{}">{}</wp:docPr><wp:cNvGraphicFramePr/>"#, esc(&shape.name), own) } else { format!(r#"<wp:docPr id="{id}" name="{name} {id}">{}</wp:docPr><wp:cNvGraphicFramePr/>"#, own) };
         let content = match &link {
             Some((chain, 0, _)) => format!(r#"<wps:txbx id="{chain}"><w:txbxContent>{text}</w:txbxContent></wps:txbx>"#),
             Some((chain, seq, _)) => format!(r#"<wps:linkedTxbx id="{chain}" seq="{seq}"/>"#),
@@ -1425,11 +1446,10 @@ impl Writer<'_> {
         out.push_str("</w:tbl>");
     }
 
-    fn notes_xml(&mut self, kind: &str, notes: &[Note], main: &mut Part) -> Option<String> {
+    fn notes_xml(&mut self, kind: &str, notes: &[Note]) -> Option<String> {
         if notes.is_empty() {
             return None;
         }
-        let _ = main;
         let style = if kind == "footnote" { ("FootnoteText", "FootnoteReference", "footnoteRef") } else { ("EndnoteText", "EndnoteReference", "endnoteRef") };
         let mut out = format!(
             r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:{kind}s {NS}><w:{kind} w:type="separator" w:id="-1"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:separator/></w:r></w:p></w:{kind}><w:{kind} w:type="continuationSeparator" w:id="0"><w:p><w:pPr><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:r><w:continuationSeparator/></w:r></w:p></w:{kind}>"#
@@ -1454,28 +1474,8 @@ impl Writer<'_> {
         }
         out.push_str(&format!("</w:{kind}s>"));
         if !part.rels.is_empty() {
-            // Links inside notes: kept as text (their part relationships would be needed).
+            self.files.push((format!("word/_rels/{kind}s.xml.rels"), part.xml(&[]).into_bytes(), None));
         }
-        Some(out)
-    }
-
-    fn comments_xml(&self) -> Option<String> {
-        if self.doc.comments.is_empty() {
-            return None;
-        }
-        let mut out = format!(r#"<?xml version="1.0" encoding="UTF-8" standalone="yes"?><w:comments {NS}>"#);
-        for (index, comment) in self.doc.comments.iter().enumerate() {
-            let initials: String = comment.author.split_whitespace().filter_map(|w| w.chars().next()).collect();
-            out.push_str(&format!(r#"<w:comment w:id="{index}" w:author="{}" w:date="{}" w:initials="{}">"#, esc(&comment.author), esc(&date_or_now(&comment.date)), esc(&initials)));
-            for line in comment.text.split('\n') {
-                out.push_str(&format!(r#"<w:p><w:r><w:t xml:space="preserve">{}</w:t></w:r></w:p>"#, esc(line)));
-            }
-            for reply in &comment.replies {
-                out.push_str(&format!(r#"<w:p><w:r><w:t xml:space="preserve">↳ {}: {}</w:t></w:r></w:p>"#, esc(&reply.author), esc(&reply.text)));
-            }
-            out.push_str("</w:comment>");
-        }
-        out.push_str("</w:comments>");
         Some(out)
     }
 
@@ -1907,28 +1907,65 @@ fn custom_geometry(path: &str, t: i64, b: i64) -> String {
 /// A drawing (picture, shape, text box) in line, or anchored: square or top-and-bottom ones sit by
 /// their alignment in the column; behind and in front of the text by their offset. The paragraph is
 /// the vertical reference.
+/// A description in an attribute (a line break there has to be said).
+fn alt_xml(text: &str) -> String {
+    esc(text).replace('\n', "&#10;")
+}
+
+/// `<pic:pic>`; `own`: our extension of its name's properties (a picture in a group).
+fn pic_xml(id: u32, blip: &str, image: &Image, (x, y): (i64, i64), own: &str) -> String {
+    let (w, h) = image_extent(image);
+    format!(
+        r#"<pic:pic xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture"><pic:nvPicPr><pic:cNvPr id="{id}" name="Picture {id}" descr="{alt}">{own}</pic:cNvPr><pic:cNvPicPr/></pic:nvPicPr><pic:blipFill>{blip}{crop}<a:stretch><a:fillRect/></a:stretch></pic:blipFill><pic:spPr><a:xfrm{turn}><a:off x="{x}" y="{y}"/><a:ext cx="{w}" cy="{h}"/></a:xfrm>{form}{line}</pic:spPr></pic:pic>"#,
+        alt = alt_xml(&image.alt),
+        crop = image.fx.src_rect(),
+        turn = image.fx.xfrm(),
+        form = image.fx.geometry((util::emu_to_pt(w as f64), util::emu_to_pt(h as f64))),
+        line = image.fx.line_and_shadow()
+    )
+}
+
 fn placed_drawing(id: u32, w: i64, h: i64, doc_pr: &str, graphic: &str, place: &Place, fx: &crate::objx::ImageX) -> String {
     if place.is_inline() {
         return format!(r#"<w:drawing><wp:inline distT="0" distB="0" distL="0" distR="0"><wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{doc_pr}{graphic}</wp:inline></w:drawing>"#);
     }
     let wrap = place.wrap.as_str();
     let dist = util::pt_to_emu(place.dist.max(0.0));
+    let obj = fx.obj.as_deref();
+    let side = |i: usize| obj.filter(|o| o.margins.len() == 4).map_or(dist, |o| util::pt_to_emu(o.margins[i].max(0.0) as f32));
+    let (top, right, bottom, left) = (side(0), side(1), side(2), side(3));
+    let at = |i: usize| obj.filter(|o| o.at.len() == 2).map_or(0.0, |o| o.at[i] as f32);
     let position_h = match wrap {
         "behind" | "front" => format!(r#"<wp:positionH relativeFrom="column"><wp:posOffset>{}</wp:posOffset></wp:positionH>"#, util::pt_to_emu(place.x)),
+        _ if at(0) != 0.0 && place.align != "right" && place.align != "center" => format!(r#"<wp:positionH relativeFrom="column"><wp:posOffset>{}</wp:posOffset></wp:positionH>"#, util::pt_to_emu(at(0))),
         _ => format!(r#"<wp:positionH relativeFrom="column"><wp:align>{}</wp:align></wp:positionH>"#, if place.align.is_empty() { "left" } else { place.align.as_str() }),
     };
-    let position_v = format!(r#"<wp:positionV relativeFrom="paragraph"><wp:posOffset>{}</wp:posOffset></wp:positionV>"#, util::pt_to_emu(place.y));
+    let position_v = format!(r#"<wp:positionV relativeFrom="paragraph"><wp:posOffset>{}</wp:posOffset></wp:positionV>"#, util::pt_to_emu(if matches!(wrap, "behind" | "front") { place.y } else { place.y + at(1) }));
     let (position_h, position_v) = match fx.positions() {
-        Some(by_page) if matches!(wrap, "behind" | "front") => by_page,
+        Some(by_page) => by_page,
         _ => (position_h, position_v),
     };
     let wrapping = match wrap {
-        "square" => r#"<wp:wrapSquare wrapText="bothSides"/>"#,
-        "topBottom" => "<wp:wrapTopAndBottom/>",
-        _ => "<wp:wrapNone/>",
+        "square" => {
+            let text = match obj.map_or("", |o| o.side.as_str()) {
+                "left" => "left",
+                "right" => "right",
+                "largest" => "largest",
+                _ => "bothSides",
+            };
+            match obj.map_or("", |o| o.contour.as_str()) {
+                kind @ ("tight" | "through") => {
+                    let tag = if kind == "tight" { "wrapTight" } else { "wrapThrough" };
+                    format!(r#"<wp:{tag} wrapText="{text}"><wp:wrapPolygon edited="0"><wp:start x="0" y="0"/><wp:lineTo x="0" y="21600"/><wp:lineTo x="21600" y="21600"/><wp:lineTo x="21600" y="0"/><wp:lineTo x="0" y="0"/></wp:wrapPolygon></wp:{tag}>"#)
+                }
+                _ => format!(r#"<wp:wrapSquare wrapText="{text}"/>"#),
+            }
+        }
+        "topBottom" => "<wp:wrapTopAndBottom/>".into(),
+        _ => "<wp:wrapNone/>".into(),
     };
     format!(
-        r#"<w:drawing><wp:anchor distT="{dist}" distB="{dist}" distL="{dist}" distR="{dist}" simplePos="0" relativeHeight="{}" behindDoc="{}" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>{position_h}{position_v}<wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{wrapping}{doc_pr}{graphic}</wp:anchor></w:drawing>"#,
+        r#"<w:drawing><wp:anchor distT="{top}" distB="{bottom}" distL="{left}" distR="{right}" simplePos="0" relativeHeight="{}" behindDoc="{}" locked="0" layoutInCell="1" allowOverlap="1"><wp:simplePos x="0" y="0"/>{position_h}{position_v}<wp:extent cx="{w}" cy="{h}"/><wp:effectExtent l="0" t="0" r="0" b="0"/>{wrapping}{doc_pr}{graphic}</wp:anchor></w:drawing>"#,
         251658240 + i64::from(id) + i64::from(fx.order.clamp(-9999, 9999)) * 1024,
         if wrap == "behind" { 1 } else { 0 }
     )

@@ -73,7 +73,7 @@ range's top-left cell (relative refs move per cell, like `=$B4="x"`). Rules are 
 
 Rules, validations, charts and images keep any extra fields the page adds.
 
-`Chart`: `{ "id", "type": "column|columnStacked|bar|barStacked|line|lineMarkers|area|areaStacked|pie|doughnut|scatter|radar", "title", "data": "A1:C6", "seriesInRows": false, "headers": true, "x", "y", "w", "h", "legend": "right|bottom|top|left|none", "colors": [..]? }` plus, computed: `"categories": ["Jan",…], "series": [{ "name", "values": [1,2,…] }]`. The page draws the chart from these.
+`Chart`: `{ "id", "type": "column|columnStacked|bar|barStacked|line|lineMarkers|area|areaStacked|pie|doughnut|scatter|radar", "title", "data": "A1:C6", "seriesInRows": false, "headers": true, "x", "y", "w", "h", "legend": "right|bottom|top|left|none", "colors": [..]? }` plus, computed: `"categories": ["Jan",…], "series": [{ "name", "values": [1,2,…] }]`. The page draws the chart from these. Series set one by one (macros do that) are in `"seriesRefs": [{ "name"?, "nameRef"?, "cats"?, "values" }]` with ranges as text; they take the place of `data`.
 
 ## Methods
 
@@ -97,7 +97,10 @@ Rules, validations, charts and images keep any extra fields the page adds.
 | `sheet.text` | `{ id, sheet, range }` | TSV text of the range's display values (copy to the OS clipboard) |
 | `sheet.parseClipboard` | `{ text }` | `[[string]]` (TSV/CSV/HTML table → rows) |
 | `sheet.goalSeek` | `{ id, sheet, set: "B5", to: number, change: "B1" }` | `{ ok, value, result, iterations }` — the input for `change` that makes `set` reach `to` (nothing changes; the page applies `value` with `set`) |
-| `sheet.pivotFields` | `{ id, sheet, source }` | `{ fields: [name], items: [[text]] }` — the header names and each field's distinct items (the pivot dialog) |
+| `sheet.pivotFields` | `{ id, sheet, source? , pivot?: id or Pivot }` | `{ fields, items: [[text]], labels: [[text]], kinds: [text\|number\|date], by: [unit or null], limits: [{ start, end, step } or null], calc }` — the source's fields and the grouped ones, their items as filters keep them and as they are shown |
+| `sheet.pivotCell` | `{ id, sheet, r, c }` | what a cell of a pivot table is: `{ id, kind: item\|total\|value\|field\|caption\|page\|none, field, axis, by, base, outer, item, calc, collapsed, value, path }` (null outside) |
+| `sheet.pivotFolds` | `{ id, sheet }` | `{ folds: [{ id, r, c, field, item, collapsed }], menus: [{ id, r, c, fields, on }] }` — the buttons the page draws on the cells |
+| `sheet.pivotStyles` | `{}` | every built-in pivot style with the colours of its swatch |
 
 `Delta`: `{ "cells": [{ "sheet": 0, ...Cell }], "cleared": [{ "sheet", "r", "c" }], "extents": [{ "rows", "cols" }], "sheets": [Sheet]?, "charts": [{ "sheet", "charts": [Chart] }]?, "styles": [Style]?, "names": [...]?, "props"?, "active": n?, "canUndo", "canRedo", "undoLabel", "redoLabel", "count"? }`
 — `sheets` (all of them, full) is present whenever anything other than cell contents/styles changed (rows/cols inserted, widths, merges, filters, rules, sheets added …),
@@ -150,7 +153,10 @@ clearOutline { sheet }   outlineSettings { sheet, summaryBelow?, summaryRight? }
 subtotal     { sheet, range, groupBy: c, func: sum|count|average|max|min|product, cols: [c], replace, pageBreaks?, summaryBelow }
              adds "<item> Total" rows with =SUBTOTAL(n,…), a grand total, and groups the rows   removeSubtotals { sheet, range } (count = rows removed)
 sparkline    { sheet, index | null, group: SparkGroup | null }
-pivot        { sheet, index | null, pivot: Pivot | null, newSheet? }     refreshPivot { sheet, index | null (all) }
+pivot        { sheet, id, pivot: Pivot | null }     refreshPivot { sheet?, id? (all) }
+pivotGroup   { sheet, id, field, by: unit | [units], start?, end?, step? }   or   { sheet, id, field, items: [text], name? }
+pivotUngroup { sheet, id, field, items? }           pivotExpand { sheet, id, field, item? (all), collapsed }
+pivotMoveItem { sheet, id, field, item, by: -1 | 1 }   pivotDetail { sheet, id, r, c }   (the records behind a value, on a new sheet)
 scenario     { sheet, index | null, scenario: Scenario | null }   showScenario { sheet, index }   scenarioSummary { sheet, result: [cells] }
 dataTable    { sheet, range, rowInput?: "E1"|{r,c}, colInput?, remove? }
 protectSheet { sheet, password?, allow: {…} }   unprotectSheet { sheet, password? }
@@ -168,10 +174,22 @@ The sheet carries the computed `sparkValues` (one array per group, one per item)
 lies over what, with the pictures), `"noPrint"?`, `"unlocked"?` (may be changed on a protected sheet). `sheet.texts { id }` → `[{ sheet, r, c, text }]`, the typed
 texts of every sheet (for the spelling check). A cell with a picture has `k: "img"` and `img: { src, alt, sizing, h, w, cell: true }`.
 
-`Pivot`: `{ "id", "name", "source": "Sheet1!A1:D20", "r", "c", "rows": [col], "cols": [col], "values": [{ "col", "func": sum|count|average|min|max|product, "caption"? }],
-"filters": [{ "col", "items": [text] }], "subtotals": true, "grandTotals": true, "range": Range (computed) }`. Columns are offsets in the source; the
-header row names the fields. Filters on fields that are neither rows nor columns appear as page fields above the table. The cells are ordinary values;
-`refreshPivot` recomputes them from the source. A pivot refuses to overwrite other non-empty cells, its own source or another pivot.
+`Pivot` (`pivot.rs`, `pivot/*.rs`): `{ id, name, source: "Sheet1!A1:D20", r, c, rows: [field], cols: [field], values: [PivotValue], filters: [{ field, items: [text] | null,
+days?: [first, last] }], rowTotals, colTotals, subtotals, form?: "compact"|"outline" (none: tabular), repeatLabels?, subtotalsTop?, blankRows?, valuesOnRows?, valuesAt?,
+emptyText?, errorText?, style?: { name, rowHeaders, colHeaders, rowStripes, colStripes }, fields?: [PivotField], groups?: [PivotGroup], calc?: [{ name, formula, field? }],
+slicerFields?: [field], range (computed) }`. Fields are named by the source's header row. A filter on a field that is on neither axis stands above the table, except
+for `slicerFields`, which only a slicer or timeline filters. The cells are ordinary values; `refreshPivot` works them out again. A pivot table refuses to overwrite
+other cells, its own source or another pivot table. Charts on it (`Chart.pivot`) follow every change.
+
+- `PivotValue`: `{ field, func: sum|count|average|min|max|product|countNums|stdDev|stdDevp|var|varp, name, showAs?, baseField?, baseItem?, numFmt? }`; `showAs`: grand, row,
+  col, parentRow, parentCol, parent, pctOf, diff, pctDiff, running, pctRunning, rankAsc, rankDesc, index; `baseItem` may be `@previous` or `@next`.
+- `PivotField`: `{ field, caption?, sort?: asc|desc|manual, sortBy? (a value's place; sorted by its grand totals), order?, label?: { op, a, b? }, value?: { op, a, b?, by? },
+  top?: { n, kind: items|percent|sum, bottom?, by? }, subtotals?: [] | ["auto"] | [func], collapsed?: [item] }`.
+- `PivotGroup`: `{ name, field, by: number|seconds|minutes|hours|days|months|quarters|years|items, start?, end?, step?, groups?: [{ name, items }] }`. A group with the
+  name of its field takes the field's place; others are fields of their own. Items of date groups are kept in English ("Jan", "Qtr1", "1-Jan") and shown in the
+  workbook's language.
+- `calc`: without `field` a calculated field (a formula over the sums of fields), with one a calculated item (a formula over the items of that field). Names with
+  other characters than letters and digits stand in single quotes.
 
 `Scenario`: `{ "name", "comment"?, "cells": [{ "r", "c", "value" }] }`. `showScenario` writes the values into the changing cells; `scenarioSummary` adds a
 "Scenario Summary" sheet after the current one with the current values and each scenario's changing and result cells.
@@ -241,12 +259,13 @@ At least these functions (more is better):
 - **xlsx** (also xlsm/xltx read): values, formulas (kept as text and recalculated), shared strings, styles (fonts, fills, borders, alignment, number formats), merges,
   column widths/row heights, hidden rows/cols, freeze panes, sheet tab colours, defined names, conditional formats, data validation, comments, hyperlinks,
   auto-filter, images and charts (bar/column/line/area/pie/doughnut/scatter/radar, read and write as real DrawingML charts).
-  Also outline levels, sheet and workbook protection, scenarios, sparklines (extension list), data tables and pivot tables (a pivot cache with
-  records and a pivot table part; the computed cells are written too, so a reader without pivot support still shows the table).
+  Also outline levels, sheet and workbook protection, scenarios, sparklines (extension list), data tables and pivot tables (`io/xlsx/pivot_*.rs`: a pivot cache with
+  records, groups and calculated fields and items, and a pivot table part with every setting above; timelines as timeline parts; the computed cells are written too, so a reader without pivot support still shows the table).
   A file written by `sheet.save` must open without a repair prompt in the common spreadsheet programs.
 - **ods**: values, formulas (OpenFormula ↔ A1 syntax), styles, merges, widths, outline groups, sheet and workbook protection with the allowed
-  actions (`table-protection`), pivot tables as data pilot tables (`table:data-pilot-tables`: row, column, page and data fields, functions, shown
-  items, grand totals) and scenarios as hidden scenario tables (`table:scenario`) after their sheet (`io/ods_features.rs`). Sparklines and data
+  actions (`table-protection`), pivot tables as data pilot tables (`io/ods_pivot.rs`: fields, functions, shown and folded items, sort, top items,
+  groups, subtotals, outline forms, values shown as a share, difference, running total or index; what the format has no place for — calculated fields and items,
+  label and value filters, styles, timelines … — in `omni:pivot`, used while the native part is unchanged) and scenarios as hidden scenario tables (`table:scenario`) after their sheet (`io/ods_features.rs`). Sparklines and data
   tables have no OpenDocument form: they are saved as their cell values only.
 - **xls** (BIFF8): read and written on every platform by `io::xls_read` and `io::xls_write` (a compound file with the workbook stream; files in
   older BIFF versions are read by the fallback readers: `calamine` on the desktop, `xls_lite` in WebAssembly). Both ways: values, formulas (decoded
@@ -260,12 +279,12 @@ At least these functions (more is better):
   connectors with what they hold on to, decorative text, text linked to a cell; equations go in as their source text. Form controls are
   the format's own (`xls_write/controls.rs`): link, range, numbers, groups of option buttons; the macro of a button is read, not written.
   Charts are chart substreams in the sheet's drawing (`xls_write/chart.rs`, `xls_read/chart.rs`), pivot tables SXVIEW records with their cache
-  in the `_SX_DB_CUR` storage (`pivot.rs`), colour scales, data bars and icon sets CF12 records, with CFEX for what the older rules lack
+  in the `_SX_DB_CUR` storage (`pivot.rs`; groups, calculated fields and items, sorting, top items, values on rows and shown as something else), colour scales, data bars and icon sets CF12 records, with CFEX for what the older rules lack
   (`cf12.rs`). `sheet.save` with format `xls` takes `chartPictures: [{ sheet, id, src }]`: pictures drawn by the page, used only for the chart
   kinds BIFF8 does not have, and `cameraPictures` (see below) for linked pictures, written as pictures of their range. Everything else of the model (sparklines, slicers, queries, scenarios, data tables, newer charts, ...) goes
   into the stream `OmniSheetParts` (`xls_extras.rs`), which other programs ignore. It is put back on reading only while the SHA-256 of the
-  workbook and cache streams is the one it was saved with. Left as cells on reading: pivot tables with grouped or
-  calculated fields on an axis, values under one another or shown as a part of something else; left out:
+  workbook and cache streams is the one it was saved with. Left as cells on reading: pivot tables whose
+  source is not a range of the workbook; left out:
   charts whose series name no cells of the workbook.
 - **csv/tsv**: UTF-8 (with or without BOM), UTF-16 and EUC-KR/CP949 detected; quoted fields; separator sniffing for `.txt`.
 - **html**: one `<table>` per sheet, styled.
@@ -280,7 +299,8 @@ returns every built-in style (`TableStyleLight1`‥21, `TableStyleMedium1`‥28,
   lastCol, filterButton, filter: { "<sheet column>": criteria } }`. `look`: `{ headerFill, headerColor, band, band2, colBand, bodyColor,
   totalFill, border, headerBorder, totalBorder, emphasisFill }` (colours or null). `total`: none|sum|average|count|countNums|max|min|stdDev|var|custom;
   the total row holds `=SUBTOTAL(1xx,[Col])` (109 sum, 101 average, 102 countNums, 103 count, 104 max, 105 min, 107 stdDev, 110 var).
-- `Slicer`: `{ id, name, table? | pivot? (pivot id), field, caption, x, y, w, h, columns, style, multi? }`; `items`: `[{ text, selected, has }]`.
+- `Slicer`: `{ id, name, table? | pivot? (pivot id), more?: [pivot ids it filters as well], field, caption, x, y, w, h, columns, style, multi?, timeline?: { level:
+  years|quarters|months|days } }`; computed `items`: `[{ text, selected, has }]`, `by` (the unit of a grouped field) and, for a timeline, `span`: `{ min, max, days: [first, last] | null }`.
 - Ops:
   - `tableCreate { sheet, range, headers, style?, name? }` — without headers a header row is inserted above. Tables may not overlap each
     other, pivot tables, merged cells or the sheet filter.
@@ -290,7 +310,7 @@ returns every built-in style (`TableStyleLight1`‥21, `TableStyleMedium1`‥28,
     (n > 0 inserts, n < 0 deletes table rows only), `tableFilter { sheet, table, col, criteria | null }` (criteria as `filterColumn`),
     `tableConvert { sheet, table }` (the look goes into the cells' styles, structured references become plain ones), `tableDelete { sheet, table }`.
   - `slicer { sheet, id, slicer | null }` (add, change, or delete — the last slicer of a field also clears its filter),
-    `slicerSelect { sheet, id, items | null }` (null: everything).
+    `slicerSelect { sheet, id, items | null }` (null: everything), for a timeline `slicerSelect { sheet, id, days: [first, last] | null }` (serials or ISO days).
   - `set` next to a table: right under it (no total row) or right of it, the table grows; a formula in an otherwise empty data column (or in
     a calculated column) fills the column and becomes its `formula`. Typing in a header cell renames the column (and the references to it).
 - Formulas: `Table1[Col]`, `Table1[]`, `Table1[#All]`, `[#Data]`, `[#Headers]`, `[#Totals]`, `[#This Row]`/`[@Col]`, `[[#Headers],[Col]]`,

@@ -2,7 +2,6 @@
 
 use crate::addr::{rect_from_json, Rect, MAX_COLS, MAX_ROWS};
 use crate::calc::Key;
-use crate::eval::{compare, Ctx, V};
 use crate::formula::adjust::{adjust, adjust_ref, offset_relative, Shift};
 use crate::formula::{self, CRef, Expr, RefExpr};
 use crate::model::{At, BookProtection, Borders, BorderSide, Cell, Chart, DataTable, DefName, Filter, Image, Note, Pivot, Rule, Scenario, Sheet, SheetProtection, SparkGroup, Style, Styles, Validation};
@@ -10,8 +9,7 @@ use crate::{outline, pivot, protect, whatif};
 use crate::numfmt;
 use crate::value::Value;
 use crate::workbook::Workbook;
-use serde_json::{Map, Value as Json};
-use std::cmp::Ordering;
+use serde_json::{json, Map, Value as Json};
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::Arc;
 
@@ -96,7 +94,7 @@ pub fn shift_all(wb: &mut Workbook, shift: &Shift) {
         // Validation / conditional formulas written as text.
         let sheet = wb.doc.sheet_mut(si);
         for rule in &mut sheet.conditional {
-            for v in &mut rule.values {
+            for v in rule.texts_mut() {
                 adjust_text_formula(v, home, shift);
             }
         }
@@ -105,12 +103,16 @@ pub fn shift_all(wb: &mut Workbook, shift: &Shift) {
                 adjust_text_formula(v, home, shift);
             }
         }
+        shift_charts(sheet, shift);
         for p in &mut sheet.pivots {
             adjust_text_ref(&mut p.source, home, shift);
         }
         for g in &mut sheet.sparklines {
             for it in &mut g.items {
                 adjust_text_ref(&mut it.data, home, shift);
+            }
+            if let Some(Json::String(d)) = g.extra.get_mut("dateAxis") {
+                adjust_text_ref(d, home, shift);
             }
         }
         for s in &mut sheet.shapes {
@@ -120,6 +122,7 @@ pub fn shift_all(wb: &mut Workbook, shift: &Shift) {
     }
     let first = names.first().cloned().unwrap_or_default();
     for n in &mut wb.doc.names {
+        let first = n.scope.clone().unwrap_or_else(|| first.clone());
         if let Some(e) = &n.expr {
             let mut e = (**e).clone();
             if adjust(&mut e, &first, shift) {
@@ -178,13 +181,7 @@ pub fn shift_rect(r: Rect, home: &str, shift: &Shift) -> Option<Rect> {
 fn shift_sheet_ranges(sheet: &mut Sheet, shift: &Shift) {
     let home = sheet.name.clone();
     sheet.merges = sheet.merges.iter().filter_map(|m| shift_rect(*m, &home, shift)).filter(|m| m.area() > 1).collect();
-    sheet.conditional.retain_mut(|r| match shift_rect(r.range, &home, shift) {
-        Some(x) => {
-            r.range = x;
-            true
-        }
-        None => false,
-    });
+    sheet.conditional.retain_mut(|r| r.map_areas(|x| shift_rect(x, &home, shift)));
     sheet.validation.retain_mut(|r| match shift_rect(r.range, &home, shift) {
         Some(x) => {
             r.range = x;
@@ -257,6 +254,11 @@ fn shift_sheet_ranges(sheet: &mut Sheet, shift: &Shift) {
         sc.values = values;
     }
     crate::pagesetup::shift(sheet, &|r| shift_rect(r, &home, shift));
+}
+
+/// The cells the charts of a sheet draw, which may be on other sheets.
+fn shift_charts(sheet: &mut Sheet, shift: &Shift) {
+    let home = sheet.name.clone();
     for ch in &mut sheet.charts {
         if let Ok(Expr::Ref(mut r)) = formula::parse(&ch.data) {
             adjust_ref(&mut r, &home, shift);
@@ -264,12 +266,27 @@ fn shift_sheet_ranges(sheet: &mut Sheet, shift: &Shift) {
                 ch.data = formula::print_ref(&r).replace('$', "");
             }
         }
-        crate::chartx::shift_own_series(ch, &|r| shift_rect(r, &home, shift));
+        let moved = |t: &str| -> Option<String> {
+            let Ok(Expr::Ref(mut r)) = formula::parse(t) else { return Some(t.to_string()) };
+            adjust_ref(&mut r, &home, shift);
+            (!r.invalid).then(|| formula::print_ref(&r).replace('$', ""))
+        };
+        crate::chartx::shift_own_series(ch, &moved);
+        if let Some(opts) = ch.extra.get_mut("seriesOptions").and_then(Json::as_array_mut) {
+            for bars in opts.iter_mut().filter_map(|o| o.get_mut("errorBars")) {
+                for k in ["plus", "minus"] {
+                    let new = bars.get(k).and_then(Json::as_str).filter(|t| crate::chartx::split_ref(t).is_some()).and_then(moved);
+                    if let Some(t) = new {
+                        bars[k] = json!(t);
+                    }
+                }
+            }
+        }
     }
 }
 
 /// Spilled cells are dropped before structure changes; recalculation spills again.
-fn strip_spills(sheet: &mut Sheet) {
+pub(crate) fn strip_spills(sheet: &mut Sheet) {
     let keys: Vec<(u32, u32)> = sheet.cells.iter().filter(|(_, c)| c.spill_from.is_some() || c.spill_size.is_some()).map(|(k, _)| *k).collect();
     for k in keys {
         if let Some(c) = sheet.cells.get_mut(&k) {
@@ -374,6 +391,13 @@ pub(crate) fn shift_cells(wb: &mut Workbook, si: usize, r: Rect, dir: &str) -> R
     };
     {
         let sheet = wb.doc.sheet_mut(si);
+        if crate::shapes::has_objects(sheet) {
+            let grid = crate::shapes::Grid::of(sheet);
+            let rows = matches!(dir, "down" | "up");
+            let (at, n, band) = if rows { (r.r1, r.rows() as i64, (r.c1, r.c2)) } else { (r.c1, r.cols() as i64, (r.r1, r.r2)) };
+            let n = if matches!(dir, "up" | "left") { -n } else { n };
+            crate::shapes::follow_in(sheet, &grid, Some(crate::shapes::Change { rows, at, n }), Some(band));
+        }
         strip_spills(sheet);
         let mut cells = BTreeMap::new();
         for ((rr, cc), cell) in std::mem::take(&mut sheet.cells) {
@@ -404,134 +428,6 @@ pub(crate) fn shift_cells(wb: &mut Workbook, si: usize, r: Rect, dir: &str) -> R
     }
     shift_all(wb, &shift);
     Ok(())
-}
-
-// ───────────────────────── validation
-
-fn eval_text(wb: &Workbook, si: usize, r: u32, c: u32, text: &str) -> V {
-    let body = text.strip_prefix('=').unwrap_or(text);
-    match formula::parse(body) {
-        Ok(e) => {
-            let ctx = Ctx::new(&wb.doc, &wb.styles, si, r, c, wb.now(), wb.seed);
-            ctx.deref(ctx.eval(&e))
-        }
-        Err(_) => V::Str(text.to_string()),
-    }
-}
-
-/// A rule bound: "10", "=A1", "2026-01-01".
-fn bound(wb: &Workbook, si: usize, r: u32, c: u32, text: &str) -> Option<f64> {
-    if text.starts_with('=') {
-        return crate::eval::to_num(&eval_text(wb, si, r, c, text)).ok();
-    }
-    numfmt::parse_number_text(text, wb.this_year()).map(|p| p.0)
-}
-
-fn op_holds(op: &str, x: f64, a: Option<f64>, b: Option<f64>) -> bool {
-    let a = a.unwrap_or(0.0);
-    match op {
-        "between" => x >= a.min(b.unwrap_or(a)) && x <= a.max(b.unwrap_or(a)),
-        "notBetween" => x < a.min(b.unwrap_or(a)) || x > a.max(b.unwrap_or(a)),
-        "equal" => x == a,
-        "notEqual" => x != a,
-        "greater" | "greaterThan" => x > a,
-        "less" | "lessThan" => x < a,
-        "greaterOrEqual" | "greaterThanOrEqual" => x >= a,
-        "lessOrEqual" | "lessThanOrEqual" => x <= a,
-        _ => true,
-    }
-}
-
-/// The list items of a list validation (literal list or a range in values[0]).
-pub fn validation_items(wb: &Workbook, si: usize, v: &Validation) -> Vec<String> {
-    if !v.list.is_empty() {
-        return v.list.clone();
-    }
-    let Some(src) = v.values.first() else { return Vec::new() };
-    if src.starts_with('=') || Rect::parse(src).is_some() {
-        let text = if src.starts_with('=') { src.clone() } else { format!("={src}") };
-        match eval_text(wb, si, v.range.r1, v.range.c1, &text) {
-            V::Arr(a) => a.data.iter().filter(|x| !x.is_empty()).map(|x| crate::eval::to_str(x).unwrap_or_default()).collect(),
-            V::Empty => Vec::new(),
-            x => vec![crate::eval::to_str(&x).unwrap_or_default()],
-        }
-    } else {
-        src.split(',').map(|s| s.trim().to_string()).collect()
-    }
-}
-
-/// Checks typed input against the validation rules covering a cell.
-fn validate(wb: &Workbook, si: usize, r: u32, c: u32, input: &str) -> Res<()> {
-    let sheet = &wb.doc.sheets[si];
-    for v in &sheet.validation {
-        if !v.range.contains(r, c) {
-            continue;
-        }
-        if input.is_empty() {
-            if v.allow_blank {
-                continue;
-            }
-            return Err(invalid(v));
-        }
-        if input.starts_with('=') {
-            continue;
-        }
-        let parsed = numfmt::parse_input(input, wb.this_year());
-        let number = match &parsed {
-            numfmt::Parsed::Num(n, _) => Some(*n),
-            _ => None,
-        };
-        let op = v.op.as_deref().unwrap_or("between");
-        let a = v.values.first().and_then(|t| bound(wb, si, r, c, t));
-        let b = v.values.get(1).and_then(|t| bound(wb, si, r, c, t));
-        let ok = match v.kind.as_str() {
-            "list" => {
-                let items = validation_items(wb, si, v);
-                items.iter().any(|i| i.to_lowercase() == input.trim().to_lowercase())
-            }
-            "whole" => number.is_some_and(|x| x.fract() == 0.0 && op_holds(op, x, a, b)),
-            "decimal" | "date" | "time" => number.is_some_and(|x| op_holds(op, x, a, b)),
-            "textLength" => op_holds(op, input.chars().count() as f64, a, b),
-            "custom" => match v.values.first() {
-                Some(f) => {
-                    // The formula is written for the top-left cell of the range.
-                    let body = f.strip_prefix('=').unwrap_or(f);
-                    match formula::parse(body) {
-                        Ok(mut e) => {
-                            offset_relative(&mut e, r as i64 - v.range.r1 as i64, c as i64 - v.range.c1 as i64);
-                            // Evaluate as if the input were already there.
-                            let mut probe = wb.doc.clone();
-                            let year = wb.this_year();
-                            let val = match numfmt::parse_input(input, year) {
-                                numfmt::Parsed::Num(n, _) => Value::Num(n),
-                                numfmt::Parsed::Bool(b) => Value::Bool(b),
-                                numfmt::Parsed::Err(e) => Value::Err(e),
-                                numfmt::Parsed::Text(t) => Value::Str(t),
-                            };
-                            probe.sheet_mut(si).cell_mut(r, c).value = val;
-                            let ctx = Ctx::new(&probe, &wb.styles, si, r, c, wb.now(), wb.seed);
-                            matches!(crate::eval::to_bool(&ctx.scalar(&e)), Ok(true))
-                        }
-                        Err(_) => true,
-                    }
-                }
-                None => true,
-            },
-            _ => true,
-        };
-        if !ok {
-            return Err(invalid(v));
-        }
-    }
-    Ok(())
-}
-
-fn invalid(v: &Validation) -> String {
-    if v.error.is_empty() {
-        "invalid: the value does not match the data validation rule".into()
-    } else {
-        format!("invalid: {}", v.error)
-    }
 }
 
 // ───────────────────────── styles
@@ -608,6 +504,24 @@ fn border_preset(st: &Style, preset: &str, side: &BorderSide, r: u32, c: u32, re
                 b.right = sd;
             }
         }
+        "insideH" => {
+            if !top {
+                b.top = sd.clone();
+            }
+            if !bottom {
+                b.bottom = sd;
+            }
+        }
+        "insideV" => {
+            if !left {
+                b.left = sd.clone();
+            }
+            if !right {
+                b.right = sd;
+            }
+        }
+        "diagDown" => b.diag_down = sd,
+        "diagUp" => b.diag_up = sd,
         "top" => {
             if top {
                 b.top = sd;
@@ -641,182 +555,6 @@ fn border_preset(st: &Style, preset: &str, side: &BorderSide, r: u32, c: u32, re
 }
 
 // ───────────────────────── sort / filter
-
-/// Sort key comparison: blanks last; numbers < text < logicals; optional custom order.
-fn key_cmp(a: &Value, b: &Value, asc: bool, case: bool, custom: &[String]) -> Ordering {
-    match (a.is_empty(), b.is_empty()) {
-        (true, true) => return Ordering::Equal,
-        (true, false) => return Ordering::Greater,
-        (false, true) => return Ordering::Less,
-        _ => {}
-    }
-    let c = if !custom.is_empty() {
-        let pos = |v: &Value| custom.iter().position(|x| x.to_lowercase() == v.plain_text().to_lowercase()).unwrap_or(usize::MAX);
-        pos(a).cmp(&pos(b)).then_with(|| compare(&V::from_value(a), &V::from_value(b)))
-    } else if case {
-        match (a, b) {
-            (Value::Str(x), Value::Str(y)) => x.to_lowercase().cmp(&y.to_lowercase()).then_with(|| y.cmp(x)),
-            _ => compare(&V::from_value(a), &V::from_value(b)),
-        }
-    } else {
-        compare(&V::from_value(a), &V::from_value(b))
-    };
-    if asc {
-        c
-    } else {
-        c.reverse()
-    }
-}
-
-/// Rearranges whole rows of a rectangle; formulas move like copies.
-fn reorder_rows(wb: &mut Workbook, si: usize, rect: Rect, order: &[u32]) -> Vec<Key> {
-    let sheet = wb.doc.sheet_mut(si);
-    let mut taken: HashMap<u32, Vec<(u32, Cell)>> = HashMap::new();
-    for &r in order {
-        let cells: Vec<(u32, Cell)> = (rect.c1..=rect.c2).filter_map(|c| sheet.cells.remove(&(r, c)).map(|cell| (c, cell))).collect();
-        taken.insert(r, cells);
-    }
-    let mut changed = Vec::new();
-    for (i, &src) in order.iter().enumerate() {
-        let dst = rect.r1 + i as u32;
-        for (c, mut cell) in taken.remove(&src).unwrap_or_default() {
-            if dst != src {
-                if let Some(f) = &cell.formula {
-                    let mut e = (**f).clone();
-                    if offset_relative(&mut e, dst as i64 - src as i64, 0) {
-                        cell.input = format!("={}", formula::print(&e));
-                        cell.formula = Some(Arc::new(e));
-                    }
-                }
-            }
-            sheet.cells.insert((dst, c), cell);
-        }
-        for c in rect.c1..=rect.c2 {
-            changed.push((si, dst, c));
-        }
-    }
-    changed
-}
-
-fn sort(wb: &mut Workbook, si: usize, op: &Json) -> Res<Vec<Key>> {
-    let rect = clip_to_used(&wb.doc.sheets[si], rect(op, "range")?);
-    let header = op.get("header").and_then(|v| v.as_bool()).unwrap_or(false);
-    let case = op.get("caseSensitive").and_then(|v| v.as_bool()).unwrap_or(false);
-    let mut keys: Vec<(u32, bool, Vec<String>)> = Vec::new();
-    for k in op.get("keys").and_then(|v| v.as_array()).cloned().unwrap_or_default() {
-        let mut col = num(&k, "col").unwrap_or(0.0) as u32;
-        if col < rect.c1 && rect.c1 + col <= rect.c2 {
-            col += rect.c1;
-        }
-        let asc = k.get("asc").and_then(|v| v.as_bool()).unwrap_or(true);
-        let custom: Vec<String> = k.get("custom").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
-        keys.push((col, asc, custom));
-    }
-    if keys.is_empty() {
-        keys.push((rect.c1, true, Vec::new()));
-    }
-    let body = Rect::new(rect.r1 + u32::from(header), rect.c1, rect.r2, rect.c2);
-    if body.r1 > body.r2 {
-        return Ok(Vec::new());
-    }
-    strip_spills(wb.doc.sheet_mut(si));
-    let sheet = &wb.doc.sheets[si];
-    let mut rows: Vec<u32> = (body.r1..=body.r2).collect();
-    rows.sort_by(|&a, &b| {
-        for (col, asc, custom) in &keys {
-            let o = key_cmp(sheet.value(a, *col), sheet.value(b, *col), *asc, case, custom);
-            if o != Ordering::Equal {
-                return o;
-            }
-        }
-        Ordering::Equal
-    });
-    Ok(reorder_rows(wb, si, body, &rows))
-}
-
-/// One filter criterion against a cell.
-pub(crate) fn criterion_holds(crit: &Json, v: &Value, display: &str) -> bool {
-    if let Some(vals) = crit.get("values").and_then(|x| x.as_array()) {
-        let d = display.to_lowercase();
-        return vals.iter().any(|x| match x {
-            Json::String(s) => s.to_lowercase() == d,
-            Json::Number(n) => v.as_num() == n.as_f64(),
-            Json::Null => display.is_empty(),
-            Json::Bool(b) => *v == Value::Bool(*b),
-            _ => false,
-        });
-    }
-    let one = |op: &str, target: &Json| -> bool {
-        let tnum = target.as_f64().or_else(|| target.as_str().and_then(|s| numfmt::parse_number_text(s, 2000).map(|p| p.0)));
-        let ttxt = target.as_str().map(|s| s.to_lowercase()).unwrap_or_else(|| target.to_string());
-        let dl = display.to_lowercase();
-        match op {
-            "contains" => dl.contains(&ttxt),
-            "notContains" => !dl.contains(&ttxt),
-            "beginsWith" => dl.starts_with(&ttxt),
-            "endsWith" => dl.ends_with(&ttxt),
-            "blank" => display.is_empty(),
-            "notBlank" => !display.is_empty(),
-            _ => {
-                let ord = match (v.as_num(), tnum) {
-                    (Some(x), Some(y)) => x.partial_cmp(&y),
-                    (None, Some(_)) => {
-                        return op == "<>" || op == "!=" || op == "notEqual";
-                    }
-                    _ => Some(dl.cmp(&ttxt)),
-                };
-                let Some(o) = ord else { return false };
-                match op {
-                    ">" | "greater" => o == Ordering::Greater,
-                    "<" | "less" => o == Ordering::Less,
-                    ">=" | "greaterOrEqual" => o != Ordering::Less,
-                    "<=" | "lessOrEqual" => o != Ordering::Greater,
-                    "=" | "equal" => o == Ordering::Equal,
-                    "<>" | "!=" | "notEqual" => o != Ordering::Equal,
-                    _ => true,
-                }
-            }
-        }
-    };
-    let Some(op) = crit.get("op").and_then(|x| x.as_str()) else { return true };
-    let first = one(op, crit.get("value").unwrap_or(&Json::Null));
-    match crit.get("op2").and_then(|x| x.as_str()) {
-        Some(op2) => {
-            let second = one(op2, crit.get("value2").unwrap_or(&Json::Null));
-            if crit.get("or").and_then(|x| x.as_bool()).unwrap_or(false) {
-                first || second
-            } else {
-                first && second
-            }
-        }
-        None => first,
-    }
-}
-
-/// Rows a sheet's filter hides.
-pub fn filtered_rows(sheet: &Sheet, styles: &Styles) -> BTreeSet<u32> {
-    let mut out: BTreeSet<u32> = crate::tables::filtered_rows(sheet, styles).into_iter().collect();
-    let Some(f) = &sheet.filter else { return out };
-    if f.columns.is_empty() {
-        return out;
-    }
-    let range = clip_to_used(sheet, f.range);
-    let cols: Vec<(u32, &Json)> = f.columns.iter().filter_map(|(k, v)| k.parse::<u32>().ok().map(|c| (c, v))).collect();
-    for r in range.r1 + 1..=range.r2.max(range.r1) {
-        if r == range.r1 {
-            continue;
-        }
-        for (c, crit) in &cols {
-            let v = sheet.value(r, *c);
-            let d = sheet.get(r, *c).map(|cell| numfmt::format(&cell.value, styles.num_fmt(cell.style)).text).unwrap_or_default();
-            if !criterion_holds(crit, v, &d) {
-                out.insert(r);
-                break;
-            }
-        }
-    }
-    out
-}
 
 // ───────────────────────── fill
 
@@ -971,7 +709,8 @@ fn detect_series(cells: &[Option<Cell>], fmt: &[&str]) -> Series {
     Series::Copy
 }
 
-fn fill(wb: &mut Workbook, si: usize, from: Rect, to: Rect) -> Res<Vec<Key>> {
+/// `how`: "" (by what the cells hold), copy, series, formats, noFormats, weekdays, months or years.
+fn fill(wb: &mut Workbook, si: usize, from: Rect, to: Rect, how: &str) -> Res<Vec<Key>> {
     // Direction and the cells to produce.
     let (down, up, right, left) = (to.r2 > from.r2, to.r1 < from.r1, to.c2 > from.c2, to.c1 < from.c1);
     let vertical = down || up;
@@ -991,7 +730,16 @@ fn fill(wb: &mut Workbook, si: usize, from: Rect, to: Rect) -> Res<Vec<Key>> {
             .collect();
         let fmts: Vec<String> = cells.iter().map(|c| wb.styles.num_fmt(c.as_ref().map_or(0, |c| c.style)).to_string()).collect();
         let fmt_refs: Vec<&str> = fmts.iter().map(|s| s.as_str()).collect();
-        let series = detect_series(&cells, &fmt_refs);
+        let dated = matches!(how, "weekdays" | "months" | "years");
+        let series = match detect_series(&cells, &fmt_refs) {
+            _ if matches!(how, "copy" | "formats") => Series::Copy,
+            // A lone number goes up by one when a series is asked for.
+            Series::Copy if how == "series" && len == 1 => match cells[0].as_ref().filter(|c| c.formula.is_none()).and_then(|c| c.value.as_num()) {
+                Some(n) => Series::Linear(n, 1.0),
+                None => Series::Copy,
+            },
+            s => s,
+        };
         // Target positions: (k from the source end; negative going backward).
         let targets: Vec<(i64, u32, u32)> = if vertical {
             let c = from.c1 + line;
@@ -1021,6 +769,15 @@ fn fill(wb: &mut Workbook, si: usize, from: Rect, to: Rect) -> Res<Vec<Key>> {
                     offset_relative(&mut e, r as i64 - sr as i64, c as i64 - sc as i64);
                     format!("={}", formula::print(&e))
                 }
+                (Series::Linear(last, step), _) if dated => {
+                    let k = if k > 0 { k } else { k - (len - 1) } * if len > 1 { (step.round() as i64).signum().max(1) } else { 1 };
+                    let v = match how {
+                        "weekdays" => crate::anaops::add_weekdays(*last, k),
+                        "months" => crate::anaops::add_months(*last, k),
+                        _ => crate::anaops::add_months(*last, 12 * k),
+                    };
+                    crate::io::input_for_value(&Value::Num(v), wb.styles.num_fmt(style))
+                }
                 (Series::Linear(last, step), _) => {
                     let steps = if k > 0 { k as f64 } else { k as f64 - (len as f64 - 1.0) };
                     let v = crate::value::round15(last + step * steps);
@@ -1047,8 +804,18 @@ fn fill(wb: &mut Workbook, si: usize, from: Rect, to: Rect) -> Res<Vec<Key>> {
                 }
                 (Series::Copy, Some(cell)) => cell.input.clone(),
             };
-            write_input(wb, si, r, c, &input)?;
+            if how != "formats" {
+                crate::paste::write_input(wb, si, r, c, &input)?;
+            }
+            let rich = src_cell.filter(|x| x.formula.is_none() && x.input == input).and_then(|x| x.rich);
             let sheet = wb.doc.sheet_mut(si);
+            if rich.is_some() && how != "formats" && how != "noFormats" {
+                sheet.cell_mut(r, c).rich = rich;
+            }
+            if how == "noFormats" {
+                changed.push((si, r, c));
+                continue;
+            }
             if style != 0 || sheet.get(r, c).is_some() {
                 sheet.cell_mut(r, c).style = style;
                 sheet.tidy(r, c);
@@ -1057,163 +824,6 @@ fn fill(wb: &mut Workbook, si: usize, from: Rect, to: Rect) -> Res<Vec<Key>> {
         }
     }
     Ok(changed)
-}
-
-/// Puts input without implied formats taking over an explicit style (used by fill / copy).
-fn write_input(wb: &mut Workbook, si: usize, r: u32, c: u32, input: &str) -> Res<()> {
-    let keep = wb.doc.sheets[si].get(r, c).map(|x| x.style);
-    wb.set_input(si, r, c, input)?;
-    if let Some(s) = keep {
-        if let Some(cell) = wb.doc.sheet_mut(si).cells.get_mut(&(r, c)) {
-            if cell.style != s && wb.styles.num_fmt(s) != "General" {
-                cell.style = s;
-            }
-        }
-    }
-    Ok(())
-}
-
-// ───────────────────────── copy / paste
-
-fn copy(wb: &mut Workbook, si: usize, op: &Json) -> Res<(Vec<Key>, bool)> {
-    let from = clip_to_used(&wb.doc.sheets[si], rect(op, "from")?);
-    let to_sheet = num(op, "toSheet").map(|v| v as usize).unwrap_or(si);
-    if to_sheet >= wb.doc.sheets.len() {
-        return Err("no target sheet".into());
-    }
-    let to = op.get("to").ok_or("missing to")?;
-    let tr = u(to, "r")?;
-    let tc = u(to, "c")?;
-    let what = text(op, "what").unwrap_or("all");
-    let transpose = op.get("transpose").and_then(|v| v.as_bool()).unwrap_or(false);
-    let cut = op.get("cut").and_then(|v| v.as_bool()).unwrap_or(false);
-    let skip_blanks = op.get("skipBlanks").and_then(|v| v.as_bool()).unwrap_or(false);
-    let mut structural = false;
-    if what == "widths" {
-        let widths: Vec<(u32, Option<f64>)> = (from.c1..=from.c2).map(|c| (c, wb.doc.sheets[si].col_widths.get(&c).copied())).collect();
-        let sheet = wb.doc.sheet_mut(to_sheet);
-        for (c, w) in widths {
-            let dc = tc + (c - from.c1);
-            match w {
-                Some(w) => sheet.col_widths.insert(dc, w),
-                None => sheet.col_widths.remove(&dc),
-            };
-        }
-        return Ok((Vec::new(), true));
-    }
-    // Snapshot the source.
-    let src: Vec<(u32, u32, Option<Cell>, String)> = {
-        let sheet = &wb.doc.sheets[si];
-        let mut v = Vec::new();
-        for r in from.r1..=from.r2 {
-            for c in from.c1..=from.c2 {
-                let cell = sheet.get(r, c).cloned();
-                let d = cell.as_ref().map(|x| numfmt::format(&x.value, wb.styles.num_fmt(x.style)).text).unwrap_or_default();
-                v.push((r, c, cell, d));
-            }
-        }
-        v
-    };
-    let dest = |r: u32, c: u32| -> (u32, u32) {
-        let (dr, dc) = (r - from.r1, c - from.c1);
-        if transpose {
-            (tr + dc, tc + dr)
-        } else {
-            (tr + dr, tc + dc)
-        }
-    };
-    let (lr, lc) = dest(from.r2, from.c2);
-    if lr >= MAX_ROWS || lc >= MAX_COLS {
-        return Err("the paste area runs off the sheet".into());
-    }
-    // A cut moves cells: clear the source first, then adjust references into it.
-    if cut {
-        let sheet = wb.doc.sheet_mut(si);
-        for (r, c, cell, _) in &src {
-            if cell.is_some() {
-                sheet.cells.remove(&(*r, *c));
-            }
-        }
-    }
-    let mut changed = Vec::new();
-    for (r, c, cell, _display) in &src {
-        let (dr, dc) = dest(*r, *c);
-        let Some(cell) = cell else {
-            if !skip_blanks && (what == "all" || what == "formulas" || what == "values")
-                && wb.doc.sheets[to_sheet].get(dr, dc).is_some() {
-                    if what == "all" {
-                        wb.doc.sheet_mut(to_sheet).cells.remove(&(dr, dc));
-                    } else {
-                        wb.set_input(to_sheet, dr, dc, "")?;
-                    }
-                    changed.push((to_sheet, dr, dc));
-                }
-            continue;
-        };
-        if skip_blanks && !cell.has_content() {
-            continue;
-        }
-        let input = if cell.spill_from.is_some() || what == "values" {
-            crate::io::input_for_value(&cell.value, wb.styles.num_fmt(cell.style))
-        } else if let Some(f) = &cell.formula {
-            let mut e = (**f).clone();
-            if !cut {
-                offset_relative(&mut e, dr as i64 - *r as i64, dc as i64 - *c as i64);
-            }
-            format!("={}", formula::print(&e))
-        } else {
-            cell.input.clone()
-        };
-        match what {
-            "formats" => {
-                wb.doc.sheet_mut(to_sheet).cell_mut(dr, dc).style = cell.style;
-                wb.doc.sheet_mut(to_sheet).tidy(dr, dc);
-            }
-            "values" | "formulas" => {
-                write_input(wb, to_sheet, dr, dc, &input)?;
-                if what == "values" && cell.style != 0 && numfmt::is_date_format(wb.styles.num_fmt(cell.style)) {
-                    // Values keep their number format so dates stay dates.
-                    let fmt = wb.styles.num_fmt(cell.style).to_string();
-                    let base = wb.doc.sheets[to_sheet].get(dr, dc).map_or(0, |x| x.style);
-                    let mut st = wb.styles.get(base).clone();
-                    st.num_fmt = Some(fmt);
-                    let i = wb.styles.add(st);
-                    wb.doc.sheet_mut(to_sheet).cell_mut(dr, dc).style = i;
-                }
-            }
-            _ => {
-                write_input(wb, to_sheet, dr, dc, &input)?;
-                let mut style = cell.style;
-                if what == "noBorders" {
-                    let mut st = wb.styles.get(style).clone();
-                    st.border = None;
-                    style = wb.styles.add(st);
-                }
-                let sheet = wb.doc.sheet_mut(to_sheet);
-                let dcell = sheet.cell_mut(dr, dc);
-                dcell.style = style;
-                dcell.note = cell.note.clone();
-                dcell.link = cell.link.clone();
-                sheet.tidy(dr, dc);
-            }
-        }
-        changed.push((to_sheet, dr, dc));
-    }
-    if cut {
-        let shift = Shift::Move {
-            sheet: wb.doc.sheets[si].name.clone(),
-            rect: from,
-            to_sheet: wb.doc.sheets[to_sheet].name.clone(),
-            dr: tr as i64 - from.r1 as i64,
-            dc: tc as i64 - from.c1 as i64,
-        };
-        shift_all(wb, &shift);
-        for (r, c, _, _) in &src {
-            changed.push((si, *r, *c));
-        }
-        structural = true;
-    }
-    Ok((changed, structural))
 }
 
 // ───────────────────────── sheets and names
@@ -1254,6 +864,58 @@ fn new_sheet_name(wb: &Workbook) -> String {
     unreachable!()
 }
 
+/// Writes a name's new name into every formula that uses it.
+fn rename_name(wb: &mut Workbook, old: &str, new: &str) {
+    let lower = old.to_lowercase();
+    let fix = |e: &mut formula::Expr| {
+        let mut changed = false;
+        e.walk_mut(&mut |x| match x {
+            formula::Expr::Name(n) => {
+                let plain = formula::split_name(n).map_or(n.as_str(), |s| s.1);
+                if plain.to_lowercase() == lower {
+                    let keep = n.len() - plain.len();
+                    *n = format!("{}{new}", &n[..keep]);
+                    changed = true;
+                }
+            }
+            formula::Expr::Func(n, _) if n.to_lowercase() == lower => {
+                *n = new.to_uppercase();
+                changed = true;
+            }
+            _ => {}
+        });
+        changed
+    };
+    for si in 0..wb.doc.sheets.len() {
+        let sheet = wb.doc.sheet_mut(si);
+        for cell in sheet.cells.values_mut() {
+            let Some(f) = &mut cell.formula else { continue };
+            let mut e = (**f).clone();
+            if fix(&mut e) {
+                cell.input = format!("={}", formula::print(&e));
+                *f = Arc::new(e);
+            }
+        }
+        let texts = sheet.conditional.iter_mut().flat_map(|r| r.texts_mut()).chain(sheet.validation.iter_mut().flat_map(|r| r.values.iter_mut()));
+        for t in texts {
+            if let Some(Ok(mut e)) = t.strip_prefix('=').map(formula::parse) {
+                if fix(&mut e) {
+                    *t = format!("={}", formula::print(&e));
+                }
+            }
+        }
+    }
+    for n in &mut wb.doc.names {
+        if let Some(e) = &n.expr {
+            let mut e = (**e).clone();
+            if fix(&mut e) {
+                n.refers = formula::print(&e);
+                n.expr = Some(Arc::new(e));
+            }
+        }
+    }
+}
+
 fn valid_defined_name(name: &str) -> Res<()> {
     let ok = !name.is_empty()
         && name.chars().next().is_some_and(|c| c.is_alphabetic() || c == '_' || c == '\\')
@@ -1281,7 +943,7 @@ pub fn register_rule_style(styles: &mut Styles, rule: &Rule) {
 fn remove_duplicates(wb: &mut Workbook, si: usize, op: &Json) -> Res<(Vec<Key>, usize)> {
     let rect = clip_to_used(&wb.doc.sheets[si], rect(op, "range")?);
     let header = op.get("header").and_then(|v| v.as_bool()).unwrap_or(false);
-    let mut cols: Vec<u32> = op.get("cols").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64()).map(|x| x as u32).collect()).unwrap_or_default();
+    let mut cols = list_u32(op, "cols");
     for c in &mut cols {
         if *c < rect.c1 && rect.c1 + *c <= rect.c2 {
             *c += rect.c1;
@@ -1290,42 +952,17 @@ fn remove_duplicates(wb: &mut Workbook, si: usize, op: &Json) -> Res<(Vec<Key>, 
     if cols.is_empty() {
         cols = (rect.c1..=rect.c2).collect();
     }
-    let body = Rect::new(rect.r1 + u32::from(header), rect.c1, rect.r2, rect.c2);
-    if body.r1 > body.r2 {
+    if rect.r1 + u32::from(header) > rect.r2 {
         return Ok((Vec::new(), 0));
     }
-    strip_spills(wb.doc.sheet_mut(si));
-    let sheet = &wb.doc.sheets[si];
-    let mut seen: Vec<Vec<Value>> = Vec::new();
-    let mut keep = Vec::new();
-    let mut removed = 0;
-    for r in body.r1..=body.r2 {
-        let key: Vec<Value> = cols.iter().map(|c| sheet.value(r, *c).clone()).collect();
-        let dup = seen.iter().any(|k| k.iter().zip(&key).all(|(a, b)| crate::eval::equal(&V::from_value(a), &V::from_value(b))));
-        if dup {
-            removed += 1;
-        } else {
-            seen.push(key);
-            keep.push(r);
-        }
-    }
-    if removed == 0 {
-        return Ok((Vec::new(), 0));
-    }
-    let mut changed = reorder_rows(wb, si, Rect::new(body.r1, body.c1, body.r1 + keep.len() as u32 - 1, body.c2), &keep);
-    // Clear what is left at the bottom.
-    let sheet = wb.doc.sheet_mut(si);
-    for r in body.r1 + keep.len() as u32..=body.r2 {
-        for c in body.c1..=body.c2 {
-            sheet.cells.remove(&(r, c));
-            changed.push((si, r, c));
-        }
-    }
-    Ok((changed, removed))
+    Ok(crate::filters::remove_duplicates(wb, si, Rect::new(rect.r1 + u32::from(header), rect.c1, rect.r2, rect.c2), &cols))
 }
 
 fn text_to_columns(wb: &mut Workbook, si: usize, op: &Json) -> Res<Vec<Key>> {
     let rect = clip_to_used(&wb.doc.sheets[si], rect(op, "range")?);
+    if op.get("delimiters").is_some() || op.get("breaks").is_some() {
+        return columns_as_asked(wb, si, rect, op);
+    }
     let delim = text(op, "delimiter").unwrap_or(",");
     let delim = match delim {
         "tab" => "\t",
@@ -1352,10 +989,51 @@ fn text_to_columns(wb: &mut Workbook, si: usize, op: &Json) -> Res<Vec<Key>> {
     Ok(changed)
 }
 
+/// The whole wizard: { delimiters (any of these characters), qualifier?, merge? } or { breaks: [places] }, and for both
+/// `types` (general | text | skip | date:YMD …, one a column) and `to` (where the first column goes).
+fn columns_as_asked(wb: &mut Workbook, si: usize, rect: Rect, op: &Json) -> Res<Vec<Key>> {
+    use crate::misc::import;
+    let delims: Vec<char> = text(op, "delimiters").unwrap_or("").chars().collect();
+    let breaks: Option<Vec<usize>> = op.get("breaks").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_u64()).map(|x| x as usize).collect());
+    let qualifier = text(op, "qualifier").and_then(|q| q.chars().next());
+    let merge = op.get("merge").and_then(|v| v.as_bool()).unwrap_or(false);
+    let types: Vec<String> = op.get("types").and_then(|v| v.as_array()).map(|a| a.iter().map(|x| x.as_str().unwrap_or("general").to_string()).collect()).unwrap_or_default();
+    let (r0, c0) = match op.get("to") {
+        Some(t) => (u(t, "r")?, u(t, "c")?),
+        None => (rect.r1, rect.c1),
+    };
+    let mut rows = Vec::new();
+    for r in rect.r1..=rect.r2 {
+        let t = wb.doc.sheets[si].get(r, rect.c1).filter(|c| c.formula.is_none()).map(|c| c.value.plain_text()).unwrap_or_default();
+        let parts = if t.is_empty() {
+            Vec::new()
+        } else {
+            let line = t.replace(['\r', '\n'], " ");
+            let all = match &breaks {
+                Some(b) => import::split_fixed(&line, b),
+                None => import::split_delimited(&line, &delims, qualifier, merge),
+            };
+            all.into_iter().next().unwrap_or_default()
+        };
+        rows.push(parts.iter().enumerate().filter_map(|(i, f)| import::typed(f.trim(), types.get(i).map_or("general", |s| s.as_str()))).collect::<Vec<_>>());
+    }
+    let mut changed = Vec::new();
+    for (i, row) in rows.into_iter().enumerate() {
+        for (k, part) in row.into_iter().enumerate() {
+            let (r, c) = (r0 + i as u32, c0 + k as u32);
+            if r < MAX_ROWS && c < MAX_COLS {
+                wb.set_input(si, r, c, &part)?;
+                changed.push((si, r, c));
+            }
+        }
+    }
+    Ok(changed)
+}
+
 /// Approximate text width in px for auto-fit.
 /// A generous estimate of how wide `s` draws at `size` pt (11 pt ≈ 14.7 px): wide enough that a fitted
 /// number never turns into ####.
-fn text_px(s: &str, size: f64) -> f64 {
+pub(crate) fn text_px(s: &str, size: f64) -> f64 {
     let scale = size / 11.0;
     let px = |c: char| match c {
         c if (c as u32) > 0x2E80 => 15.0,
@@ -1559,7 +1237,7 @@ fn remove_subtotals(wb: &mut Workbook, si: usize, r: Rect) -> Res<usize> {
 /// Applies one op.
 pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
     let kind = text(op, "op").ok_or("op missing")?;
-    if !matches!(kind, "activeSheet" | "gridlines" | "zoom" | "outlineCollapse" | "outlineLevel" | "showFormulas") {
+    if !matches!(kind, "activeSheet" | "gridlines" | "zoom" | "outlineCollapse" | "outlineLevel" | "showFormulas") && !crate::view::only_looks(kind) {
         fx.undoable = true;
     }
     check_protection(wb, kind, op)?;
@@ -1571,7 +1249,7 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             if r >= MAX_ROWS || c >= MAX_COLS {
                 return Err("outside the sheet".into());
             }
-            validate(wb, si, r, c, input)?;
+            crate::validity::check(wb, si, r, c, input, op.get("sure").and_then(|v| v.as_bool()) == Some(true))?;
             let grew = crate::tables::auto_expand(wb, si, r, c, input);
             wb.set_input(si, r, c, input)?;
             fx.changed.push((si, r, c));
@@ -1605,7 +1283,7 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
                         Json::Null => String::new(),
                         other => other.to_string(),
                     };
-                    validate(wb, si, r, c, &input)?;
+                    crate::validity::check(wb, si, r, c, &input, op.get("sure").and_then(|v| v.as_bool()) == Some(true))?;
                     wb.set_input(si, r, c, &input)?;
                     fx.changed.push((si, r, c));
                 }
@@ -1755,7 +1433,8 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
         }
         "sort" => {
             let si = sheet_of(wb, op)?;
-            let changed = sort(wb, si, op)?;
+            let range = clip_to_used(&wb.doc.sheets[si], rect(op, "range")?);
+            let changed = crate::filters::sort(wb, si, range, op)?;
             fx.changed.extend(changed);
             fx.full = true;
         }
@@ -1783,12 +1462,12 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             let si = sheet_of(wb, op)?;
             let from = rect(op, "from")?;
             let to = rect(op, "to")?;
-            let changed = fill(wb, si, from, to)?;
+            let changed = fill(wb, si, from, to, text(op, "as").unwrap_or(""))?;
             fx.changed.extend(changed);
         }
         "copy" => {
             let si = sheet_of(wb, op)?;
-            let (changed, structural) = copy(wb, si, op)?;
+            let (changed, structural) = crate::paste::copy(wb, si, op)?;
             fx.changed.extend(changed);
             fx.full |= structural;
         }
@@ -1815,7 +1494,10 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             }
             let name = wb.doc.sheets[si].name.clone();
             wb.doc.sheets.remove(si);
-            shift_all(wb, &Shift::DeleteSheet { name });
+            let near = |i: Option<usize>| i.and_then(|i| wb.doc.sheets.get(i)).map(|s| s.name.clone());
+            let (before, after) = (near(si.checked_sub(1)), near(Some(si)));
+            wb.doc.names.retain(|n| n.scope.as_deref().is_none_or(|s| !s.eq_ignore_ascii_case(&name)));
+            shift_all(wb, &Shift::DeleteSheet { name, before, after });
             if wb.doc.active >= wb.doc.sheets.len() || wb.doc.active > si {
                 wb.doc.active = wb.doc.active.saturating_sub(1).min(wb.doc.sheets.len() - 1);
             }
@@ -1828,6 +1510,11 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             let old = wb.doc.sheets[si].name.clone();
             if old != name {
                 wb.doc.sheet_mut(si).name = name.clone();
+                for n in &mut wb.doc.names {
+                    if n.scope.as_deref().is_some_and(|s| s.to_lowercase() == old.to_lowercase()) {
+                        n.scope = Some(name.clone());
+                    }
+                }
                 shift_all(wb, &Shift::RenameSheet { old, new: name });
             }
         }
@@ -1851,6 +1538,20 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             copy.name = unique_sheet_name(wb, &copy.name);
             for (i, ch) in copy.charts.iter_mut().enumerate() {
                 ch.id = format!("{}-{}", ch.id, i + 1);
+            }
+            // The copy gets the sheet's own names too.
+            let (old, new) = (wb.doc.sheets[si].name.clone(), copy.name.clone());
+            let own: Vec<DefName> = wb.doc.names.iter().filter(|n| n.scope.as_deref() == Some(old.as_str())).cloned().collect();
+            for mut n in own {
+                if let Some(e) = &n.expr {
+                    let mut e = (**e).clone();
+                    if adjust(&mut e, &old, &Shift::RenameSheet { old: old.clone(), new: new.clone() }) {
+                        n.refers = formula::print(&e);
+                        n.expr = Some(Arc::new(e));
+                    }
+                }
+                n.scope = Some(new.clone());
+                wb.doc.names.push(n);
             }
             wb.doc.sheets.insert(at, Arc::new(copy));
             wb.doc.active = at;
@@ -1877,20 +1578,52 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
         }
         "name" => {
             let name = text(op, "name").ok_or("missing name")?.trim().to_string();
-            let lower = name.to_lowercase();
+            let sheet_name = |k: &str| num(op, k).and_then(|i| wb.doc.sheets.get(i as usize)).map(|s| s.name.clone());
+            let scope = sheet_name("scope");
+            // The name it had, when it is edited.
+            let (old, old_scope) = match text(op, "old") {
+                Some(o) => (o.to_string(), if op.get("oldScope").is_some() { sheet_name("oldScope") } else { scope.clone() }),
+                None => (name.clone(), scope.clone()),
+            };
+            let at = wb.doc.names.iter().position(|n| n.is(&old, old_scope.as_deref()));
             match op.get("ref").and_then(|v| v.as_str()) {
                 Some(r) => {
                     valid_defined_name(&name)?;
-                    let def = DefName::new(&name, r);
-                    if def.expr.is_none() {
-                        return Err(format!("bad reference: {r}"));
+                    let mut def = DefName::new(&name, r).scoped(scope);
+                    let Some(e) = &def.expr else { return Err(format!("bad reference: {r}")) };
+                    // Relative references are meant as seen from the cell `at`; without one they are fixed.
+                    if e.has_relative() {
+                        let e = match op.get("at") {
+                            Some(at) => e.seen_from(-(u(at, "r")? as i64), -(u(at, "c")? as i64)),
+                            None => e.absolute(),
+                        };
+                        def.refers = formula::print(&e);
+                        def.expr = Some(Arc::new(e));
                     }
-                    match wb.doc.names.iter_mut().find(|n| n.name.to_lowercase() == lower) {
-                        Some(n) => *n = def,
-                        None => wb.doc.names.push(def),
+                    def.comment = match text(op, "comment") {
+                        Some(c) => c.to_string(),
+                        None => at.map(|i| wb.doc.names[i].comment.clone()).unwrap_or_default(),
+                    };
+                    if let Some(i) = wb.doc.names.iter().position(|n| n.is(&name, def.scope.as_deref())).filter(|i| Some(*i) != at) {
+                        if text(op, "old").is_some() {
+                            return Err(format!("a name {name} already exists"));
+                        }
+                        wb.doc.names[i] = def;
+                    } else if let Some(i) = at {
+                        if !name.eq_ignore_ascii_case(&old) {
+                            rename_name(wb, &old, &name);
+                        }
+                        wb.doc.names[i] = def;
+                    } else {
+                        wb.doc.names.push(def);
                     }
                 }
-                None => wb.doc.names.retain(|n| n.name.to_lowercase() != lower),
+                None => {
+                    let i = at.or_else(|| wb.doc.names.iter().position(|n| op.get("scope").is_none() && n.name.eq_ignore_ascii_case(&name)));
+                    if let Some(i) = i {
+                        wb.doc.names.remove(i);
+                    }
+                }
             }
             wb.invalidate();
             fx.full = true;
@@ -2334,6 +2067,11 @@ pub fn apply_op(wb: &mut Workbook, op: &Json, fx: &mut Effects) -> Res<()> {
             crate::pagesetup::apply_op(wb.doc.sheet_mut(si), k, op)?;
         }
         k if crate::misc::handles(k) => crate::misc::apply_op(wb, k, op, fx)?,
+        k if crate::view::handles(k) => {
+            let si = sheet_of(wb, op)?;
+            crate::view::apply_op(wb, si, k, op, fx)?;
+        }
+        k if crate::moreops::handles(k) => crate::moreops::apply_op(wb, k, op, fx)?,
         k if crate::anaops::handles(k) => crate::anaops::apply_op(wb, k, op, fx)?,
         other => return Err(format!("unknown op: {other}")),
     }

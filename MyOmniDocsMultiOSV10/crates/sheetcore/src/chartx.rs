@@ -14,6 +14,7 @@ use crate::pivot::{self, Kind};
 use crate::value::Value;
 use crate::workbook::Workbook;
 use serde_json::{json, Map, Value as Json};
+use std::sync::Arc;
 
 /// The chart kinds beyond the basic twelve.
 pub const EXTRA_KINDS: &[&str] = &[
@@ -80,11 +81,60 @@ pub(crate) fn split_levels(sheet: &Sheet, styles: &Styles, mut series: Vec<Serie
     (levels, series)
 }
 
-/// Numbers in a range written as `B2:B9` or `Sheet!B2:B9` (only the sheet's own cells are read) or a list `1, 2, 3`.
-fn numbers(sheet: &Sheet, spec: &str) -> Vec<Json> {
+/// A reference written as text: the sheet it names, if any, and its cells.
+pub(crate) fn split_ref(text: &str) -> Option<(Option<String>, Rect)> {
+    let t = text.trim().trim_start_matches('=');
+    let (sheet, cells) = match t.rsplit_once('!') {
+        Some((s, c)) => {
+            let s = s.trim();
+            let s = s.strip_prefix('\'').and_then(|s| s.strip_suffix('\'')).map_or(s.to_string(), |s| s.replace("''", "'"));
+            (Some(s), c)
+        }
+        None => (None, t),
+    };
+    Some((sheet, Rect::parse(cells)?))
+}
+
+/// A reference as text, with the sheet when one is given.
+pub(crate) fn join_ref(sheet: Option<&str>, r: &Rect) -> String {
+    let Some(s) = sheet else { return r.a1() };
+    // Plain names go without the quotes, as people write them.
+    if s.chars().all(|c| c.is_alphanumeric() || c == '_') && !s.starts_with(|c: char| c.is_ascii_digit()) && crate::addr::parse_cell(s).is_none() {
+        format!("{s}!{}", r.a1())
+    } else {
+        format!("'{}'!{}", s.replace('\'', "''"), r.a1())
+    }
+}
+
+/// The sheet a reference names (`own` when it names none or that one) and its name when it is another.
+pub(crate) fn sheet_at<'a>(book: &'a [Arc<Sheet>], own: &'a Sheet, name: Option<String>) -> Option<(&'a Sheet, Option<String>)> {
+    let Some(name) = name else { return Some((own, None)) };
+    let low = name.to_lowercase();
+    if own.name.to_lowercase() == low {
+        return Some((own, None));
+    }
+    book.iter().find(|s| s.name.to_lowercase() == low).map(|s| (&**s, Some(s.name.clone())))
+}
+
+/// The sheet the values of a chart's first series are on.
+pub(crate) fn home_of<'a>(book: &'a [Arc<Sheet>], own: &'a Sheet, series: &[Series]) -> &'a Sheet {
+    sheet_at(book, own, series.first().and_then(|s| s.homes[2].clone())).map_or(own, |x| x.0)
+}
+
+/// Whether a chart draws cells of another sheet.
+pub(crate) fn looks_away(ch: &Chart) -> bool {
+    let away = |v: Option<&Json>| v.and_then(Json::as_str).is_some_and(|s| s.contains('!'));
+    let list = |k: &str| ch.extra.get(k).and_then(Json::as_array).map(|l| l.as_slice()).unwrap_or_default();
+    ch.data.contains('!')
+        || list("seriesRefs").iter().any(|o| ["nameRef", "cats", "values"].iter().any(|k| away(o.get(k))))
+        || list("seriesOptions").iter().filter_map(|o| o.get("errorBars")).any(|e| away(e.get("plus")) || away(e.get("minus")))
+}
+
+/// Numbers in a range written as `B2:B9` or `Sheet!B2:B9` or a list `1, 2, 3`.
+fn numbers(book: &[Arc<Sheet>], own: &Sheet, spec: &str) -> Vec<Json> {
     let spec = spec.trim();
-    let local = spec.rsplit('!').next().unwrap_or(spec).replace('$', "");
-    if let Some(r) = Rect::parse(&local) {
+    if let Some((away, r)) = split_ref(spec) {
+        let Some((sheet, _)) = sheet_at(book, own, away) else { return Vec::new() };
         let mut out = Vec::new();
         for row in r.r1..=r.r2 {
             for col in r.c1..=r.c2 {
@@ -99,49 +149,63 @@ fn numbers(sheet: &Sheet, spec: &str) -> Vec<Json> {
     spec.split([',', ';']).map(|t| t.trim().parse::<f64>().map(|n| json!(n)).unwrap_or(Json::Null)).collect()
 }
 
-/// Series set one by one (macros do that), under `seriesRefs`: `[{ name?, nameRef?, cats?, values }]` with the
-/// ranges of the chart's own sheet. None: the series come from the chart's data range.
-pub(crate) fn own_series(sheet: &Sheet, ch: &Chart, styles: &Styles) -> Option<Vec<Series>> {
+/// Series set one by one, under `seriesRefs`: `[{ name?, nameRef?, cats?, catsList?, values | valuesList }]`. The
+/// references may name another sheet (`Sheet2!B2:B9`); the lists are values written in the chart itself.
+/// None: the series come from the chart's data range.
+pub(crate) fn own_series(book: &[Arc<Sheet>], own: &Sheet, ch: &Chart, styles: &Styles) -> Option<Vec<Series>> {
     let list = ch.extra.get("seriesRefs")?.as_array().filter(|l| !l.is_empty())?;
-    let rect = |o: &Json, k: &str| o.get(k).and_then(Json::as_str).and_then(Rect::parse);
+    let at = |o: &Json, k: &str| o.get(k).and_then(Json::as_str).and_then(split_ref).and_then(|(s, r)| sheet_at(book, own, s).map(|(sheet, home)| (sheet, home, r)));
     let cells = |r: Rect| (r.r1..=r.r2).flat_map(move |row| (r.c1..=r.c2).map(move |c| (row, c))).take(100_000);
-    let shown = |r: u32, c: u32| sheet.get(r, c).map_or(String::new(), |x| crate::numfmt::format(&x.value, styles.num_fmt(x.style)).text);
     let mut out = Vec::new();
     for (i, o) in list.iter().enumerate() {
-        let Some(val_ref) = rect(o, "values") else { continue };
-        let vals: Vec<Option<f64>> = cells(val_ref).map(|(r, c)| if let Value::Num(n) = sheet.value(r, c) { Some(*n) } else { None }).collect();
-        let cat_ref = rect(o, "cats");
-        let mut cats: Vec<String> = cat_ref.map(|r| cells(r).map(|(r, c)| shown(r, c)).collect()).unwrap_or_default();
-        for n in cats.len()..vals.len() {
-            cats.push(if cat_ref.is_some() { String::new() } else { (n + 1).to_string() });
+        let given = o.get("valuesList").and_then(Json::as_array);
+        let (vals, val_ref, val_home, literal): (Vec<Option<f64>>, Rect, Option<String>, bool) = match (at(o, "values"), given) {
+            (Some((sheet, home, r)), _) => (cells(r).map(|(r, c)| if let Value::Num(n) = sheet.value(r, c) { Some(*n) } else { None }).collect(), r, home, false),
+            (None, Some(l)) => (l.iter().map(Json::as_f64).collect(), Rect::default(), None, true),
+            _ => continue,
+        };
+        let cat = at(o, "cats");
+        let (mut cats, mut cat_nums) = (Vec::new(), None);
+        if let Some((sheet, _, r)) = &cat {
+            cats = cells(*r).map(|(r, c)| cell_text(sheet, styles, r, c)).collect();
+            cat_nums = Some(cells(*r).map(|(r, c)| sheet.value(r, c).as_num()).collect());
+        } else if let Some(l) = o.get("catsList").and_then(Json::as_array) {
+            cats = l.iter().map(|v| v.as_str().map_or_else(|| if v.is_null() { String::new() } else { v.to_string() }, String::from)).collect();
+            if l.iter().all(Json::is_number) {
+                cat_nums = Some(l.iter().map(Json::as_f64).collect());
+            }
         }
-        let name_ref = rect(o, "nameRef");
-        let name = match (name_ref, o.get("name").and_then(Json::as_str)) {
-            (Some(r), _) => shown(r.r1, r.c1),
+        for n in cats.len()..vals.len() {
+            cats.push(if cat.is_some() { String::new() } else { (n + 1).to_string() });
+        }
+        let named = at(o, "nameRef");
+        let name = match (&named, o.get("name").and_then(Json::as_str)) {
+            (Some((sheet, _, r)), _) => cell_text(sheet, styles, r.r1, r.c1),
             (None, Some(t)) => t.to_string(),
             _ => format!("Series {}", i + 1),
         };
-        let cat_nums = cat_ref.map(|r| cells(r).map(|(r, c)| sheet.value(r, c).as_num()).collect());
-        out.push(Series { name, name_ref, cat_ref, cats, cat_nums, val_ref, vals });
+        let (name_ref, name_home) = named.map_or((None, None), |(_, h, r)| (Some(r), h));
+        let (cat_ref, cat_home) = cat.map_or((None, None), |(_, h, r)| (Some(r), h));
+        out.push(Series { name, name_ref, cat_ref, cats, cat_nums, val_ref, vals, homes: [name_home, cat_home, val_home], literal });
     }
     Some(out)
 }
 
 /// A chart's series written out one by one, as `seriesRefs` has them.
-pub fn series_refs(sheet: &Sheet, ch: &Chart, styles: &Styles) -> Vec<Json> {
+pub fn series_refs(book: &[Arc<Sheet>], sheet: &Sheet, ch: &Chart, styles: &Styles) -> Vec<Json> {
     if let Some(l) = ch.extra.get("seriesRefs").and_then(Json::as_array).filter(|l| !l.is_empty()) {
         return l.clone();
     }
-    crate::io::xlsx::chart_series(sheet, ch, styles)
+    crate::io::xlsx::chart_series(book, sheet, ch, styles)
         .iter()
         .map(|s| {
-            let mut o = json!({ "values": s.val_ref.a1() });
-            match s.name_ref {
-                Some(r) => o["nameRef"] = json!(r.a1()),
+            let mut o = json!({ "values": join_ref(s.homes[2].as_deref(), &s.val_ref) });
+            match &s.name_ref {
+                Some(r) => o["nameRef"] = json!(join_ref(s.homes[0].as_deref(), r)),
                 None => o["name"] = json!(s.name),
             }
-            if let Some(r) = s.cat_ref {
-                o["cats"] = json!(r.a1());
+            if let Some(r) = &s.cat_ref {
+                o["cats"] = json!(join_ref(s.homes[1].as_deref(), r));
             }
             o
         })
@@ -149,18 +213,19 @@ pub fn series_refs(sheet: &Sheet, ch: &Chart, styles: &Styles) -> Vec<Json> {
 }
 
 /// The names and values of a chart's series as they are drawn.
-pub fn series_values(sheet: &Sheet, ch: &Chart, styles: &Styles) -> Vec<(String, Vec<String>, Vec<Option<f64>>)> {
-    crate::io::xlsx::chart_series(sheet, ch, styles).into_iter().map(|s| (s.name, s.cats, s.vals)).collect()
+pub fn series_values(book: &[Arc<Sheet>], sheet: &Sheet, ch: &Chart, styles: &Styles) -> Vec<(String, Vec<String>, Vec<Option<f64>>)> {
+    crate::io::xlsx::chart_series(book, sheet, ch, styles).into_iter().map(|s| (s.name, s.cats, s.vals)).collect()
 }
 
-/// Keeps `seriesRefs` on their cells when rows or columns come or go.
-pub(crate) fn shift_own_series(ch: &mut Chart, shift: &dyn Fn(Rect) -> Option<Rect>) {
+/// Keeps `seriesRefs` on their cells when rows, columns or sheets come, go or change their name. `shift`: a reference
+/// as text to what it becomes, None when its cells are gone.
+pub(crate) fn shift_own_series(ch: &mut Chart, shift: &dyn Fn(&str) -> Option<String>) {
     let Some(list) = ch.extra.get_mut("seriesRefs").and_then(Json::as_array_mut) else { return };
     list.retain_mut(|o| {
         for k in ["nameRef", "cats", "values"] {
-            let Some(r) = o.get(k).and_then(Json::as_str).and_then(Rect::parse) else { continue };
+            let Some(r) = o.get(k).and_then(Json::as_str).filter(|t| split_ref(t).is_some()) else { continue };
             match shift(r) {
-                Some(x) => o[k] = json!(x.a1()),
+                Some(x) => o[k] = json!(x),
                 None if k == "values" => return false,
                 None => {
                     if let Some(m) = o.as_object_mut() {
@@ -173,8 +238,99 @@ pub(crate) fn shift_own_series(ch: &mut Chart, shift: &dyn Fn(Rect) -> Option<Re
     });
 }
 
+/// What a file says about the series of a chart, kept until every sheet is there: `settle` turns it into a data range
+/// or, when the series are not side by side in one block, into `seriesRefs`.
+pub(crate) const READ_REFS: &str = "readRefs";
+
+pub(crate) fn settle(sheets: &mut [Arc<Sheet>], styles: &Styles) {
+    for si in 0..sheets.len() {
+        for ci in 0..sheets[si].charts.len() {
+            if !sheets[si].charts[ci].extra.contains_key(READ_REFS) {
+                continue;
+            }
+            let mut ch = sheets[si].charts[ci].clone();
+            let list = ch.extra.remove(READ_REFS);
+            settle_one(sheets, si, &mut ch, list.and_then(|l| l.as_array().cloned()).unwrap_or_default(), styles);
+            Arc::make_mut(&mut sheets[si]).charts[ci] = ch;
+        }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn settled(wb: &Workbook, mut ch: Chart) -> Chart {
+    let list = ch.extra.remove(READ_REFS).and_then(|l| l.as_array().cloned()).unwrap_or_default();
+    settle_one(&wb.doc.sheets, 0, &mut ch, list, &wb.styles);
+    ch
+}
+
+fn settle_one(sheets: &[Arc<Sheet>], si: usize, ch: &mut Chart, mut list: Vec<Json>, styles: &Styles) {
+    let own = &*sheets[si];
+    // Error bars name the sheet only when it is another one.
+    if let Some(opts) = ch.extra.get_mut("seriesOptions").and_then(Json::as_array_mut) {
+        for bars in opts.iter_mut().filter_map(|o| o.get_mut("errorBars")) {
+            for k in ["plus", "minus"] {
+                if let Some((s, r)) = bars.get(k).and_then(Json::as_str).and_then(split_ref) {
+                    bars[k] = json!(join_ref(s.filter(|s| s.to_lowercase() != own.name.to_lowercase()).as_deref(), &r));
+                }
+            }
+        }
+    }
+    let mut homes: Vec<Option<String>> = Vec::new();
+    let mut all: Option<Rect> = None;
+    let mut literal = false;
+    for o in &mut list {
+        let Some(m) = o.as_object_mut() else { continue };
+        m.retain(|_, v| !v.is_null());
+        for (k, cached) in [("nameRef", "name"), ("cats", "catsList"), ("values", "valuesList")] {
+            let text = m.get(k).and_then(Json::as_str).map(String::from);
+            match text.as_deref().and_then(split_ref).and_then(|(s, r)| sheet_at(sheets, own, s).map(|(_, h)| (h, r))) {
+                Some((home, r)) => {
+                    m.insert(k.into(), json!(join_ref(home.as_deref(), &r)));
+                    m.remove(cached);
+                    if !homes.contains(&home) {
+                        homes.push(home);
+                    }
+                    all = Some(all.map_or(r, |a| Rect::new(a.r1.min(r.r1), a.c1.min(r.c1), a.r2.max(r.r2), a.c2.max(r.c2))));
+                }
+                // Written out, or cells of another workbook: what the file remembers of them.
+                None => {
+                    m.remove(k);
+                    literal |= k != "nameRef" && m.contains_key(cached);
+                }
+            }
+        }
+    }
+    list.retain(|o| o.get("values").is_some() || o.get("valuesList").is_some());
+    if list.is_empty() {
+        return;
+    }
+    if let ([home], Some(r), false) = (&homes[..], all, literal) {
+        let mut plain = ch.clone();
+        for (r, headers) in [(r, ch.headers), (split_ref(&ch.data).map_or(r, |x| x.1), ch.headers), (r, !ch.headers)] {
+            plain.data = join_ref(home.as_deref(), &r);
+            plain.headers = headers;
+            let got = crate::io::xlsx::chart_series(sheets, own, &plain, styles);
+            let same = |o: &Json, s: &Series| {
+                let is = |k: &str, h: &Option<String>, r: Option<&Rect>| o.get(k).and_then(Json::as_str) == r.map(|r| join_ref(h.as_deref(), r)).as_deref();
+                // A series without a name takes the one above its cells.
+                let unnamed = o.get("nameRef").is_none() && o.get("name").is_none();
+                is("values", &s.homes[2], Some(&s.val_ref)) && is("cats", &s.homes[1], s.cat_ref.as_ref()) && (unnamed || is("nameRef", &s.homes[0], s.name_ref.as_ref()))
+            };
+            if got.len() == list.len() && list.iter().zip(&got).all(|(o, s)| same(o, s)) {
+                *ch = plain;
+                return;
+            }
+        }
+    }
+    ch.data = match (&homes[..], all) {
+        ([home], Some(r)) => join_ref(home.as_deref(), &r),
+        _ => String::new(),
+    };
+    ch.extra.insert("seriesRefs".into(), Json::Array(list));
+}
+
 /// Adjusts a chart's series for the page and fills `computed` in the chart JSON `m`.
-pub(crate) fn decorate(sheet: &Sheet, styles: &Styles, ch: &Chart, series: Vec<Series>, m: &mut Map<String, Json>) -> Vec<Series> {
+pub(crate) fn decorate(book: &[Arc<Sheet>], sheet: &Sheet, styles: &Styles, ch: &Chart, series: Vec<Series>, m: &mut Map<String, Json>) -> Vec<Series> {
     let mut series = series;
     let mut computed = Map::new();
     // Points a pivot chart leaves out (subtotal and blank rows of the table).
@@ -193,7 +349,7 @@ pub(crate) fn decorate(sheet: &Sheet, styles: &Styles, ch: &Chart, series: Vec<S
         }
     }
     if matches!(ch.kind.as_str(), "treemap" | "sunburst") {
-        let (levels, rest) = split_levels(sheet, styles, series);
+        let (levels, rest) = split_levels(home_of(book, sheet, &series), styles, series);
         series = rest;
         computed.insert("levels".into(), json!(levels));
     }
@@ -204,7 +360,7 @@ pub(crate) fn decorate(sheet: &Sheet, styles: &Styles, ch: &Chart, series: Vec<S
             if eb.get("type").and_then(|t| t.as_str()) != Some("custom") {
                 continue;
             }
-            let get = |k: &str| eb.get(k).and_then(|v| v.as_str()).map(|s| numbers(sheet, s)).unwrap_or_default();
+            let get = |k: &str| eb.get(k).and_then(|v| v.as_str()).map(|s| numbers(book, sheet, s)).unwrap_or_default();
             errors.insert(i.to_string(), json!({ "plus": get("plus"), "minus": get("minus") }));
         }
         if !errors.is_empty() {

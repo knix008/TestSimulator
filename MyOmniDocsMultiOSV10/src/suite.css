@@ -1,0 +1,182 @@
+/* MyOmniDocs — the shell at any width. The tool bars go on in a further row instead of being cut off;
+   on a small screen (a tablet, a phone, a browser window at the side) the panels lie over the page. */
+#toolbar, #formatbar { overflow: visible; }
+#toolbar .toolbar-inner, #formatbar .toolbar-inner { white-space: normal; align-items: flex-start; min-width: 0; }
+#toolbar .toolbar-left, #formatbar .toolbar-left { flex: 0 1 auto; flex-wrap: wrap; row-gap: 3px; min-width: 0; }
+#toolbar .tool-group, #formatbar .tool-group { white-space: nowrap; }
+#toolbar .tool-sep, #formatbar .tool-sep { align-self: center; }
+html.is-web { --min-width: 0px; }
+html.is-web #app { max-width: 100vw; }
+
+/* The title row: first the icons of the menu names go, then the version and the document's name. */
+@media (max-width: 1240px) {
+  .app-brand-version { display: none; }
+  #menubar .menubar-item { padding-inline: 7px; }
+}
+@media (max-width: 1080px) {
+  #menubar .menubar-item:not(.menubar-home) .icon { display: none; }
+  #menubar .titlebar-doc { max-width: 120px; }
+}
+@media (max-width: 900px) {
+  #menubar .titlebar-doc, .app-brand-name { display: none; }
+  .app-brand { padding-right: 6px; }
+  #menubar .menubar-home span { display: none; }
+}
+@media (max-width: 760px) {
+  #menubar { flex-wrap: wrap; row-gap: 1px; padding-block: 2px; }
+  #menubar .menubar-drag { flex: 1 1 24px; }
+  #toolbar .toolbar-inner { flex-wrap: wrap; row-gap: 3px; }
+  #toolbar .toolbar-inner > .grow { display: none; }
+  #toolbar .toolbar-right { padding-left: 0; border-left: 0; }
+}
+
+/* Panels over the page. */
+@media (max-width: 900px) {
+  #app:not(.focus-mode) #editor-grid,
+  #app.left-closed:not(.focus-mode) #editor-grid,
+  #app.right-closed:not(.focus-mode) #editor-grid,
+  #app.left-closed.right-closed:not(.focus-mode) #editor-grid { position: relative; grid-template-columns: 38px 0 minmax(0, 1fr) 0 38px; }
+  #app:not(.focus-mode):not(.left-closed) #left-panel,
+  #app:not(.focus-mode):not(.right-closed) #right-panel { position: absolute; top: 0; bottom: 0; z-index: 6; width: min(var(--right-width, 300px), calc(100% - 40px)); box-shadow: 0 10px 28px -6px var(--shadow); }
+  #app:not(.focus-mode):not(.left-closed) #left-panel { left: 0; }
+  #app:not(.focus-mode):not(.right-closed) #right-panel { right: 0; }
+  #center { grid-column: 3; }
+  #app:not(.focus-mode) #editor-grid > .panel-split { display: none; }
+  #left-panel { grid-column: 1; }
+  #right-panel { grid-column: 5; }
+  #statusbar { overflow-x: auto; scrollbar-width: none; }
+}
+
+/* A finger needs a larger target than a mouse pointer. */
+@media (pointer: coarse) {
+  :root { --bar-control: 36px; --menu-control: 34px; --tab-control: 34px; --panel-control: 34px; }
+  #toolbar .tool-button:not(.stepper-button-tool):not(.split-arrow), #formatbar .tool-button:not(.stepper-button-tool):not(.split-arrow) { min-width: 36px; height: 36px; }
+  .popup-menu .menu-item { min-height: 38px; }
+  .tab .tab-close { opacity: 1; }
+}
+
+/* The start page in one column, its cards one under another. */
+@media (max-width: 760px) {
+  #start-page .template-grid { grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); }
+}
+
+/* Dialogs never pass the edge of the window. */
+.dialog.popup { max-width: calc(100vw - 16px); }
+@media (max-width: 640px) {
+  .dialog .form-grid, .dialog .row, .settings-pane .row { max-width: 100%; }
+  .settings-pane { --label-col: minmax(96px, 40%); }
+  .settings-dialog .tabs { overflow-x: auto; scrollbar-width: thin; }
+  .shortcut-columns { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 480px) {
+  #toolbar .tool-group, #formatbar .tool-group { flex-wrap: wrap; row-gap: 3px; }
+}
+
+/* A word processor's bar in one row at 1280 px, and its fields going on in a further row on a phone. */
+@media (max-width: 1320px) { #toolbar .tool-sep, #formatbar .tool-sep { margin-inline: 2px; } }
+@media (max-width: 480px) { #formatbar .format-fields, #toolbar .toolbar-left > *, #formatbar .toolbar-left > * { flex-wrap: wrap; max-width: 100%; } }
+
+/* Start cards under one another on a small screen, whatever their own arrangement is. */
+@media (max-width: 760px) {
+  #start-page .start-board { display: flex; flex-direction: column; gap: 12px; }
+  #start-page .start-board > .start-card { width: 100%; height: auto !important; }
+  #start-page .card-resize, #start-page .card-handle { display: none; }
+  #start-page .start-hero { flex-wrap: wrap; }
+  #start-page .start-tools { flex-wrap: wrap; justify-content: flex-start; }
+  #start-page .start-tools > * { flex: 0 0 auto; }
+  #start-page .transition-card { flex-direction: column; }
+}
+
+/* ── The command search: over everything, in the upper part of the window. */
+.cmd-search-layer { position: fixed; inset: 0; z-index: 1200; display: flex; justify-content: center; align-items: flex-start; padding: min(12vh, 110px) 12px 12px; background: color-mix(in srgb, #000 22%, transparent); }
+.cmd-search { width: min(640px, 100%); max-height: min(560px, 76vh); display: flex; flex-direction: column; background: var(--surface); color: var(--text); border: 1px solid var(--border); border-radius: 12px; box-shadow: 0 18px 50px -10px var(--shadow), 0 4px 14px var(--shadow); overflow: hidden; }
+.cmd-search-field { flex: none; display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 12px; border-bottom: 1px solid var(--border); }
+.cmd-search-field input { flex: 1; min-width: 0; height: 100%; border: 0 !important; outline: 0 !important; box-shadow: none !important; background: transparent !important; color: var(--text); font: inherit; font-size: 1.12em; }
+.cmd-search-field:focus-within { box-shadow: inset 0 -2px 0 var(--accent); }
+.cmd-search-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; min-height: 0; }
+.cmd-search-list li { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border-radius: 7px; cursor: pointer; }
+.cmd-search-list li.active { background: var(--hover); outline: 1px solid color-mix(in srgb, var(--accent) 55%, transparent); }
+.cmd-search-list li.off { opacity: .55; }
+.cmd-search-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cmd-search-kind { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); font-size: .92em; white-space: nowrap; }
+.cmd-search kbd, .customize kbd { min-width: 0; width: auto; flex: none; padding: 2px 6px; border: 1px solid var(--border); border-radius: 5px; background: var(--surface2); color: var(--text); font: inherit; font-size: .9em; white-space: nowrap; }
+
+/* ── Shortcuts and buttons: a list (or two beside each other), and a row of fields under it. */
+.customize { display: grid; grid-template-rows: auto minmax(0, 1fr) auto auto; gap: 10px; height: 100%; min-height: 0; }
+.customize-dialog .popup-body { min-height: 0; }
+.customize .cmd-search-field { box-sizing: border-box; height: 34px; border: 1px solid var(--border); border-radius: 8px; padding: 0 10px; background: var(--surface); }
+.customize .cmd-search-field input { font-size: 1em; }
+.customize-list { min-height: 0; height: 100%; box-sizing: border-box; overflow-y: auto; border: 1px solid var(--border); border-radius: 8px; padding: 4px; background: var(--surface); }
+.customize-row { display: grid; grid-template-columns: 20px minmax(0, 1fr) 128px 150px; align-items: center; gap: 10px; width: 100%; min-height: 30px; padding: 0 8px; border: 0; border-radius: 6px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.customize-row:hover { background: var(--hover); }
+.customize-row.active { background: color-mix(in srgb, var(--accent) 16%, transparent); outline: 1px solid var(--accent); }
+.customize-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.customize-place { display: inline-flex; align-items: center; gap: 5px; color: var(--muted); overflow: hidden; white-space: nowrap; }
+.customize-key { display: inline-flex; align-items: center; gap: 6px; justify-self: start; }
+.customize-edit { display: flex; align-items: center; gap: 8px; }
+.customize-edit label { display: flex; align-items: center; gap: 8px; flex: 1; min-width: 0; white-space: nowrap; }
+.customize-edit label input { flex: 1; min-width: 90px; height: 32px; box-sizing: border-box; }
+.customize-edit .button { height: 32px; }
+.customize-note { margin: 0; min-height: 2.6em; line-height: 1.3; }
+.customize-two { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); column-gap: 14px; }
+.customize-two .customize-row { grid-template-columns: 20px minmax(0, 1fr) auto; }
+.customize-two .customize-key { display: none; }
+.customize-two .customize-note { grid-column: 1 / -1; }
+.customize-title { display: flex; align-items: center; gap: 8px; height: 34px; font-weight: 600; }
+.customize-title small { color: var(--muted); font-weight: 400; }
+.customize-none { display: grid; place-items: center; height: 100%; padding: 0 16px; text-align: center; color: var(--muted); }
+
+/* ── The start page: the field that filters, pins, the recovery banner. */
+#start-page .filtered { display: none !important; }
+#start-page .start-search { gap: 8px; cursor: text; }
+#start-page .start-search input { width: 190px; height: 24px; padding: 0; border: 0 !important; outline: 0 !important; box-shadow: none !important; background: transparent; color: inherit; font: inherit; }
+#start-page .start-search:focus-within { outline: 2px solid var(--accent); outline-offset: -1px; }
+#start-page .start-board.searching { display: flex; flex-direction: column; align-items: stretch; gap: 12px; }
+#start-page .start-board.searching > .start-card { height: auto !important; min-height: 0; }
+#start-page .recover-banner { margin-bottom: 10px; }
+.pin-button { opacity: .5; }
+.pin-button:hover, .pin-button:focus-visible, .pin-button.on { opacity: 1; }
+.pin-button.on { background: color-mix(in srgb, var(--accent) 18%, transparent); }
+#start-page .folder-path { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: rtl; }
+
+/* The open submenu's line stays readable under the pointer. */
+.menu-item.has-sub.open:is(:hover, :focus-visible) { background: var(--accent); color: var(--accent-text); }
+
+/* ── Marked as final. */
+#final-bar { flex: none; display: flex; align-items: center; gap: 8px; min-height: 34px; padding: 3px 6px 3px 12px; background: color-mix(in srgb, var(--accent) 12%, var(--panel)); border-bottom: 1px solid var(--border); }
+#final-bar .grow { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#final-bar .small-button { height: 26px; }
+#app.doc-final #formatbar, #app.doc-final #right-panel { opacity: .55; }
+
+/* ── Tabs being moved. */
+#tabs .tab.dragging { opacity: .55; }
+#tabs .tab.drop-before { box-shadow: inset 3px 0 0 var(--accent); }
+#tabs .tab.drop-after { box-shadow: inset -3px 0 0 var(--accent); }
+
+/* ── Pictures from outside, the clipboard history. */
+.capture-stage { display: grid; place-items: center; max-height: min(60vh, 560px); overflow: auto; border: 1px solid var(--border); border-radius: 8px; background: var(--surface2); }
+.capture-picture { position: relative; cursor: crosshair; touch-action: none; line-height: 0; }
+.capture-picture canvas, .capture-stage video { max-width: 100%; max-height: min(58vh, 540px); display: block; }
+.capture-frame { position: absolute; box-sizing: border-box; border: 2px dashed var(--accent); box-shadow: 0 0 0 9999px rgba(0, 0, 0, .35); pointer-events: none; }
+.capture-picture { overflow: hidden; }
+.clips-dialog .settings-note { margin-bottom: 8px; }
+.clip-list { max-height: min(50vh, 400px); overflow-y: auto; display: grid; gap: 2px; }
+.clip-row { display: grid; grid-template-columns: minmax(0, 1fr) 30px; align-items: center; gap: 4px; }
+.clip-item { display: grid; grid-template-columns: 20px minmax(0, 1fr) auto; align-items: center; gap: 10px; min-height: 34px; padding: 0 10px; border: 1px solid transparent; border-radius: 7px; background: transparent; color: var(--text); font: inherit; text-align: left; cursor: pointer; }
+.clip-item:hover, .clip-item:focus-visible { background: var(--hover); border-color: var(--accent); }
+.clip-item time { color: var(--muted); }
+.clip-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.clip-row .icon-button { width: 30px; height: 30px; }
+
+/* ── The keyboard's focus is always to be seen; more so where the system asks for contrast. */
+#app :is(button, input, select, textarea, [tabindex]):focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; }
+#doc-host [contenteditable]:focus-visible, #doc-host .doc-scroll:focus-visible { outline: none !important; }
+@media (prefers-contrast: more) {
+  :root { --border: color-mix(in srgb, var(--text) 70%, transparent) !important; --hairline: var(--text) !important; --muted: var(--text) !important; }
+  #app :is(button, input, select, textarea, [tabindex]):focus-visible { outline-width: 3px; }
+}
+@media (forced-colors: active) {
+  .icon { forced-color-adjust: none; }
+  .tool-button.active, .menubar-item.open, .tab.active, .customize-row.active, .cmd-search-list li.active { outline: 2px solid Highlight; }
+}
+@media (prefers-reduced-motion: reduce) { .tab, .tool-button, .popup { transition: none !important; } }

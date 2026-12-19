@@ -7,7 +7,7 @@ import { placementOf, placementStyle } from './placement.js';
 
 const PX = 0.75; // px → pt
 const round = (v) => Math.round(v * 100) / 100;
-const FIELDS = ['crop', 'rotate', 'flipH', 'flipV', 'unlocked', 'brightness', 'contrast', 'transparency', 'tone', 'border', 'shadow', 'shadowDist', 'form', 'radius', 'saturation', 'glow', 'glowSize', 'reflection', 'key', 'keyNear', 'original', 'relH', 'relV', 'relX', 'relY', 'alignH', 'alignV', 'group', 'order'];
+const FIELDS = ['crop', 'rotate', 'flipH', 'flipV', 'unlocked', 'brightness', 'contrast', 'transparency', 'tone', 'border', 'shadow', 'shadowDist', 'form', 'radius', 'saturation', 'glow', 'glowSize', 'reflection', 'key', 'keyNear', 'original', 'relH', 'relV', 'relX', 'relY', 'alignH', 'alignV', 'group', 'order', 'obj'];
 
 export function objectX(el) {
   try { return el.dataset.ix ? JSON.parse(el.dataset.ix) : {}; } catch { return {}; }
@@ -28,6 +28,42 @@ export function sizeOf(el) {
   return [w, h];
 }
 
+/** How much wider and higher than itself (on each side) the room of a turned one is. */
+function roomOf(angle, w, h) {
+  const a = (angle * Math.PI) / 180;
+  const [sin, cos] = [Math.abs(Math.sin(a)), Math.abs(Math.cos(a))];
+  return [round((w * cos + h * sin - w) / 2), round((w * sin + h * cos - h) / 2)];
+}
+
+/** The CSS of an object's own margins, its place in its paragraph and its soft edges (drawx.rs ObjX::css). */
+function moreStyle(obj, w, room, { wrap, align, dist }) {
+  const css = {};
+  const four = obj.margins?.length === 4;
+  const m = (i) => (i % 2 === 0 ? room[1] : room[0]) + (four ? obj.margins[i] : wrap === 'square' && i === (align === 'right' ? 1 : 3) ? 0 : Math.max(0, dist));
+  const at = obj.at?.length === 2 ? obj.at : null;
+  const [x, y] = at ? [at[0], Math.max(0, at[1])] : [0, 0];
+  if (wrap === 'square' && (four || at)) {
+    const [l, r] = align === 'right' ? [m(3), m(1) + Math.max(0, x)] : [m(3) + x, m(1)];
+    css.margin = `${round(m(0) + y)}pt ${round(r)}pt ${round(m(2))}pt ${round(l)}pt`;
+    if (y > 0) css['shape-outside'] = `inset(${round(y)}pt 0 0 0)`;
+  }
+  if (wrap === 'topBottom' && (four || at)) {
+    if (y > 0) {
+      const left = align === 'center' ? `calc((100% - ${round(w)}pt) / 2)` : align === 'right' ? `calc(100% - ${round(w)}pt)` : `${round(x)}pt`;
+      Object.assign(css, { float: 'left', clear: 'both', margin: `${round(m(0) + y)}pt 0 ${round(m(2))}pt ${left}`, 'margin-right': `calc(100% - ${round(w)}pt - ${left})`, 'shape-outside': `inset(${round(y)}pt 0 0 0)` });
+    } else if (align === 'left' || !align) css.margin = `${round(m(0))}pt auto ${round(m(2))}pt ${round(x)}pt`;
+    else css.margin = `${round(m(0))}pt ${align === 'center' ? 'auto' : '0'} ${round(m(2))}pt auto`;
+  }
+  if (wrap === 'inline' && four && obj.margins.some(Boolean)) css.margin = [0, 1, 2, 3].map((i) => `${round(m(i))}pt`).join(' ');
+  if (obj.soft > 0) {
+    const s = round(obj.soft);
+    const side = (to) => `linear-gradient(to ${to}, transparent, #000 ${s}pt, #000 calc(100% - ${s}pt), transparent)`;
+    css['mask-image'] = `${side('right')}, ${side('bottom')}`;
+    css['mask-composite'] = 'intersect';
+  }
+  return css;
+}
+
 /** The CSS of what `x` says, for an object of w × h pt in its place. */
 export function lookStyle(x, [w, h], place) {
   const css = {};
@@ -46,6 +82,7 @@ export function lookStyle(x, [w, h], place) {
       else if (place.wrap === 'inline') css.margin = `${ey}pt ${ex}pt`;
     }
   }
+  if (x.obj) Object.assign(css, moreStyle(x.obj, w, x.rotate && w > 0 && h > 0 ? roomOf(x.rotate, w, h) : [0, 0], place));
   if (x.flipH || x.flipV) css.scale = `${x.flipH ? -1 : 1} ${x.flipV ? -1 : 1}`;
   const filter = [];
   if (x.brightness) filter.push(`brightness(${round(1 + x.brightness / 100)})`);
@@ -68,14 +105,17 @@ export function lookStyle(x, [w, h], place) {
 /** Writes the look again (after its size or place changed). */
 export function refreshLook(el, x = objectX(el)) {
   const s = el.style;
-  for (const k of ['object-view-box', 'rotate', 'scale', 'filter', '-webkit-box-reflect', 'opacity']) s.removeProperty(k);
+  for (const k of ['object-view-box', 'rotate', 'scale', 'filter', '-webkit-box-reflect', 'opacity', 'shape-outside', 'clear', 'mask-image', 'mask-composite']) s.removeProperty(k);
   // (A shape's outline and corners are its own.)
   if (el.tagName === 'IMG') for (const k of ['border', 'box-sizing', 'border-radius']) s.removeProperty(k);
   const place = placementOf(el);
   const placed = placementStyle(place);
   s.margin = placed.margin ?? '';
   s.zIndex = placed.zIndex ?? '';
-  for (const [k, v] of Object.entries(lookStyle(x, sizeOf(el), place))) s.setProperty(k, v);
+  if (x.obj) s.float = placed.float ?? '';
+  // (A drawn shape's drawing is mirrored, not its text.)
+  const look = el.classList.contains('drawn') && el.dataset.shape !== 'group' ? { ...x, flipH: false, flipV: false } : x;
+  for (const [k, v] of Object.entries(lookStyle(look, sizeOf(el), place))) s.setProperty(k, v);
 }
 
 /** Changes what `change` names; the rest stays. */
@@ -90,6 +130,23 @@ export function setObjectX(el, change) {
   return x;
 }
 
+const bare = (v) => v === undefined || v === null || v === '' || v === 0 || v === false || (Array.isArray(v) && !v.length) || (typeof v === 'object' && !Array.isArray(v) && !Object.keys(v).length);
+
+/** What an object has beyond its plain look (drawx.rs ObjX): {} when nothing. */
+export const moreOf = (el) => objectX(el).obj ?? {};
+
+/** Changes parts of it: { line: {…} } changes only what it names in the line, { cast: null } takes the shadow away. */
+export function setMore(el, change) {
+  const next = { ...moreOf(el) };
+  for (const [k, v] of Object.entries(change)) {
+    if (v && typeof v === 'object' && !Array.isArray(v)) {
+      const inner = Object.fromEntries(Object.entries({ ...next[k], ...v }).filter(([, one]) => !bare(one)));
+      if (Object.keys(inner).length) next[k] = inner; else delete next[k];
+    } else if (bare(v)) delete next[k]; else next[k] = v;
+  }
+  return setObjectX(el, { obj: Object.keys(next).length ? next : null });
+}
+
 /** The objects of one group in the same text, `el` among them. */
 export function groupOf(el) {
   const { group } = objectX(el);
@@ -101,24 +158,57 @@ export function groupOf(el) {
 // ───────────────────────── placed by the page
 
 const placed = new WeakMap();
+const settling = new WeakMap(); // object → { key, turns }: a layout that does not come to rest is left as it is
+
+/** The page under the paragraph of an object, and the areas its place is counted from, in the px of the flow. */
+function areasOf(view, el, x) {
+  const block = el.closest('p, li, h1, h2, h3, h4, h5, h6, td, th, figcaption') ?? el.offsetParent;
+  if (!block || !block.isConnected) return null;
+  const stack = view.stack.getBoundingClientRect();
+  const r = block.getBoundingClientRect();
+  const s = getComputedStyle(block);
+  const px = (k) => parseFloat(s[k]) || 0;
+  const left = (r.left - stack.left) / view.zoom + block.clientLeft;
+  const top = (r.top - stack.top) / view.zoom + block.clientTop;
+  const index = Math.max(0, view.pageAtY(top + 1));
+  const box = view.boxes[index] ?? view.boxes[0];
+  const p = box.p;
+  const column = { from: left + px('paddingLeft'), span: block.clientWidth - px('paddingLeft') - px('paddingRight') };
+  const across = x.obj?.byColumn ? column : { from: (p.x ?? 0) + (x.relH === 'margin' ? p.left : 0), span: p.width - (x.relH === 'margin' ? p.left + p.right : 0) };
+  const down = { from: box.top + (x.relV === 'margin' ? p.top : 0), span: p.height - (x.relV === 'margin' ? p.top + p.bottom : 0) };
+  const odd = (view.info?.[index]?.number ?? index + 1) % 2 === 1;
+  return { block, left, top, column, across, down, odd, padTop: px('paddingTop') };
+}
+
+/** Where `align` puts something `size` long in an area, `offset` pt from there (inwards from the right and the bottom). */
+function spotIn(area, align, size, offset, odd) {
+  const side = { inside: odd ? 'left' : 'right', outside: odd ? 'right' : 'left', top: 'left', middle: 'center', bottom: 'right' }[align] ?? align;
+  const off = (offset || 0) / PX;
+  if (side === 'center') return area.from + (area.span - size) / 2 + off;
+  return side === 'right' ? area.from + area.span - size - off : area.from + off;
+}
 
 /** Objects whose place goes by the page or its margins: where that is from their paragraph. An object moved since goes by its new place. */
 export function placeByPage(view) {
   if (!view.boxes?.length) return;
-  const stack = view.stack.getBoundingClientRect();
+  // Everything is measured first and written after: a page with hundreds of them is laid out once.
+  const flows = [];
+  const writes = [];
+  const bands = new Map(); // cell or text → how far down the bands of its objects reach
   for (const el of view.flow.querySelectorAll('[data-ix*=\'"rel\'][data-wrap]')) {
-    if (el.dataset.wrap !== 'behind' && el.dataset.wrap !== 'front') continue;
     const x = objectX(el);
+    if (!x.relH && !x.relV) continue;
+    if (el.dataset.wrap === 'square' || el.dataset.wrap === 'topBottom') { const one = flowByPage(view, el, x, bands); if (one) flows.push(one); continue; }
+    if (el.dataset.wrap !== 'behind' && el.dataset.wrap !== 'front') continue;
     const block = el.offsetParent;
-    if (!block || (!x.relH && !x.relV)) continue;
+    const a = block && areasOf(view, el, x);
+    if (!a) continue;
+    const stack = view.stack.getBoundingClientRect();
     const r = block.getBoundingClientRect();
     const left = (r.left - stack.left) / view.zoom + block.clientLeft;
     const top = (r.top - stack.top) / view.zoom + block.clientTop;
-    const box = view.boxes[view.pageAtY(top + 1)] ?? view.boxes[0];
-    const p = box.p;
+    const { across, down } = a;
     const [w, h] = [el.offsetWidth, el.offsetHeight];
-    const across = { from: (p.x ?? 0) + (x.relH === 'margin' ? p.left : 0), span: p.width - (x.relH === 'margin' ? p.left + p.right : 0) };
-    const down = { from: box.top + (x.relV === 'margin' ? p.top : 0), span: p.height - (x.relV === 'margin' ? p.top + p.bottom : 0) };
     const now = [Number(el.dataset.x) || 0, Number(el.dataset.y) || 0];
     const last = placed.get(el);
     if (last && (Math.abs(last[0] - now[0]) > 0.05 || Math.abs(last[1] - now[1]) > 0.05)) {
@@ -127,16 +217,89 @@ export function placeByPage(view) {
       if (x.relV && Math.abs(last[1] - now[1]) > 0.05) Object.assign(moved, { relY: round((top + now[1] / PX - down.from) * PX), alignV: '' });
       Object.assign(x, setObjectX(el, moved), { alignH: '', alignV: '', ...(moved.alignH === '' ? {} : { alignH: x.alignH }), ...(moved.alignV === '' ? {} : { alignV: x.alignV }) });
     }
-    const at = (align, area, size, offset) => area.from + ({ left: 0, top: 0, center: (area.span - size) / 2, middle: (area.span - size) / 2, right: area.span - size, bottom: area.span - size }[align] ?? offset / PX);
-    const to = [x.relH ? round((at(x.alignH, across, w, x.relX ?? 0) - left) * PX) : now[0], x.relV ? round((at(x.alignV, down, h, x.relY ?? 0) - top) * PX) : now[1]];
+    const to = [x.relH ? round((spotIn(across, x.alignH, w, x.relX, a.odd) - left) * PX) : now[0], x.relV ? round((spotIn(down, x.alignV, h, x.relY, a.odd) - top) * PX) : now[1]];
     if (Math.abs(to[0] - now[0]) > 0.01 || Math.abs(to[1] - now[1]) > 0.01) {
-      el.dataset.x = String(to[0]);
-      el.dataset.y = String(to[1]);
-      el.style.left = `${to[0]}pt`;
-      el.style.top = `${to[1]}pt`;
+      writes.push(() => {
+        el.dataset.x = String(to[0]);
+        el.dataset.y = String(to[1]);
+        el.style.left = `${to[0]}pt`;
+        el.style.top = `${to[1]}pt`;
+      });
     }
     placed.set(el, to);
   }
+  writes.forEach((write) => write());
+  const again = flows.filter((one) => one.room()).length > 0;
+  // What the other objects' room keeps one from: moved there without changing the text around it.
+  flows.map((one) => one.shift()).forEach((move) => move());
+  if (again) view.queueLayout();
+}
+
+/**
+ * An object with the text around it, or above and below it, whose place goes by the page: it stays a
+ * float of its paragraph, pushed to where it belongs; the text uses the wider side. → room(): takes
+ * it, and tells whether it changed (the pages are laid out again then); shift(): the rest of the way.
+ * Only its look changes, not what is kept.
+ * Several of them may share a band (pictures side by side above the text): the first takes the room,
+ * the next only what is missing below it, and each is moved to its own place.
+ */
+function flowByPage(view, el, x, bands) {
+  const a = areasOf(view, el, x);
+  if (!a || a.column.span <= 0) return null;
+  const [w, h] = [el.offsetWidth, el.offsetHeight];
+  const d = Math.max(0, parseFloat(el.dataset.dist) || 0);
+  const own = x.obj?.margins?.length === 4 ? x.obj.margins : [0, d, d, d];
+  const stored = x.obj?.at?.length === 2 ? x.obj.at : [0, 0];
+  const free = a.column.span - w;
+  const at = { left: 0, center: free / 2, right: free }[el.dataset.align] ?? 0;
+  const dx = x.relH ? spotIn(a.across, x.alignH, w, x.relX, a.odd) - a.column.from : at + stored[0] / PX;
+  const dy = x.relV ? spotIn(a.down, x.alignV, h, x.relY, a.odd) - a.top - a.padTop : stored[1] / PX;
+  const pt = (v) => `${round(v * PX)}pt`;
+  const y = dy * PX;
+  const css = { float: 'left', display: '', clear: '' };
+  let inset = y - own[0] > 0.5 ? `inset(${round(y - own[0])}pt 0 0 0)` : '';
+  let marginTop = round(y);
+  if (el.dataset.wrap === 'topBottom') {
+    const key = a.block.closest('td, th') ?? view.flow;
+    const base = Math.max(0, (bands.get(key) ?? 0) - a.top - a.padTop);
+    const end = dy + h + own[2] / PX;
+    marginTop = dy >= base ? round((dy - base) * PX) : base > 0 ? 0 : round(y);
+    const below = dy >= base || base <= 0 ? round(own[2]) : round((Math.max(0, end - base) - h) * PX);
+    inset = marginTop - own[0] > 0.5 ? `inset(${round(marginTop - own[0])}pt 0 0 0)` : '';
+    bands.set(key, Math.max(bands.get(key) ?? 0, a.top + a.padTop + end));
+    Object.assign(css, { margin: `${marginTop}pt ${pt(free - dx)} ${below}pt ${pt(dx)}`, display: 'block' });
+  }
+  else if (dx > free - dx) Object.assign(css, { float: 'right', margin: `${round(y)}pt ${pt(free - dx)} ${round(own[2])}pt ${round(Math.min(own[3], Math.max(0, dx * PX)))}pt` });
+  else css.margin = `${round(y)}pt ${round(Math.min(own[1], Math.max(0, (free - dx) * PX)))}pt ${round(own[2])}pt ${pt(dx)}`;
+  const key = `${css.float} ${css.margin} ${inset}`;
+  const room = () => {
+    const was = settling.get(el);
+    if (was?.key === key && el.style.float === css.float && el.style.marginTop === `${marginTop}pt`) { was.turns = 0; return false; }
+    const turns = was && performance.now() - was.at < 1500 ? was.turns + 1 : 0;
+    if (turns > 6) return false;
+    settling.set(el, { key, turns, at: performance.now() });
+    for (const [k, v] of Object.entries(css)) el.style[k] = v;
+    if (inset) el.style.setProperty('shape-outside', inset); else el.style.removeProperty('shape-outside');
+    return !was || was.key !== key;
+  };
+  const shift = () => {
+    const by = [a.column.from + dx - placeIn(view, el, 0), a.top + a.padTop + dy - placeIn(view, el, 1)];
+    const moved = [parseFloat(el.style.left) || 0, parseFloat(el.style.top) || 0].map((v, i) => v + by[i]);
+    const off = moved.some((v) => Math.abs(v) > 0.5);
+    return () => {
+      el.style.position = off ? 'relative' : '';
+      el.style.left = off ? `${round(moved[0])}px` : '';
+      el.style.top = off ? `${round(moved[1])}px` : '';
+    };
+  };
+  return { room, shift };
+}
+
+/** Where the middle of an object (the same when it is turned) puts its left (0) or top (1) edge in the stack, px. */
+function placeIn(view, el, axis) {
+  const stack = view.stack.getBoundingClientRect();
+  const r = el.getBoundingClientRect();
+  return axis ? ((r.top + r.bottom) / 2 - stack.top) / view.zoom - el.offsetHeight / 2 : ((r.left + r.right) / 2 - stack.left) / view.zoom - el.offsetWidth / 2;
 }
 /** Its place was set on purpose: it is not one that was moved. */
 export const forgetPlace = (el) => placed.delete(el);

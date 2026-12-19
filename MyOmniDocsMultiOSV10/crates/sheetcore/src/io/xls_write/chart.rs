@@ -30,7 +30,7 @@ impl Fonts {
     /// Adds the three fonts to the workbook's font table.
     pub(super) fn add(tables: &mut StyleTables) -> Fonts {
         let mut one = |twips: u16, bold: bool| -> u16 {
-            let f = Font { twips, bold, color: 0x7FFF, italic: false, underline: false, strike: false, name: super::DEFAULT_FONT.into() };
+            let f = Font { twips, bold, color: 0x7FFF, italic: false, underline: 0, vert: 0, strike: false, name: super::DEFAULT_FONT.into() };
             tables.fonts.push(f);
             tables.fonts.len() as u16 + 3 // no record has index 4
         };
@@ -40,6 +40,7 @@ impl Fonts {
 
 /// What a chart is written with.
 pub(super) struct ChartCx<'a> {
+    pub book: &'a [std::sync::Arc<Sheet>],
     pub sheet: &'a Sheet,
     pub si: usize,
     pub styles: &'a Styles,
@@ -54,8 +55,13 @@ impl ChartCx<'_> {
     fn format(&mut self, code: &str) -> u16 {
         super::format_index(self.formats, code)
     }
-    fn cells(&mut self, r: &Rect) -> Option<Vec<u8>> {
-        cells_ref(self.ext, self.si, r)
+    /// The tokens of cells on the sheet `home`, or on the chart's own.
+    fn cells(&mut self, r: &Rect, home: Option<&str>) -> Option<Vec<u8>> {
+        let si = match home {
+            Some(h) => self.book.iter().position(|s| s.name.to_lowercase() == h.to_lowercase())?,
+            None => self.si,
+        };
+        cells_ref(self.ext, si, r)
     }
     fn fill(&mut self, hex: Option<&str>, or: Fill) -> Fill {
         hex.and_then(|c| color(self.pal, c)).map(|(c, i)| Fill::Solid(c, i)).unwrap_or(or)
@@ -182,9 +188,9 @@ fn members(chart: &Chart, kind: &str, count: usize) -> Vec<Member> {
 /// The chart's substream, from BOF to EOF; None when it draws nothing or its cells are outside the format's sheet.
 pub(super) fn substream(chart: &Chart, cx: &mut ChartCx) -> Option<Vec<u8>> {
     let kind = classic_kind(&chart.kind);
-    let mut series = chart_series(cx.sheet, chart, cx.styles);
+    let mut series = chart_series(cx.book, cx.sheet, chart, cx.styles);
     if matches!(chart.kind.as_str(), "treemap" | "sunburst") {
-        series = crate::chartx::split_levels(cx.sheet, cx.styles, series).1;
+        series = crate::chartx::split_levels(crate::chartx::home_of(cx.book, cx.sheet, &series), cx.styles, series).1;
     }
     if series.is_empty() || series.len() > 255 {
         return None;
@@ -219,20 +225,21 @@ pub(super) fn substream(chart: &Chart, cx: &mut ChartCx) -> Option<Vec<u8>> {
         let mut tail = Vec::new();
         series_look(&mut tail, chart, kind, m, idx, series.len(), s.vals.len(), shows, cx);
         words(&mut tail, 0x1045, &[crt]);
-        let mut link = |r: &Option<Rect>| -> Option<Option<Link>> {
+        let mut link = |r: &Option<Rect>, home: &Option<String>| -> Option<Option<Link>> {
             match r {
-                Some(r) => Some(Some(Link::Cells(cx.cells(r)?))),
+                Some(r) => Some(Some(Link::Cells(cx.cells(r, home.as_deref())?))),
                 None => Some(None),
             }
         };
         data.push(Ser {
             name: &s.name,
-            name_ref: link(&s.name_ref)?,
-            cats: Some((s, link(&s.cat_ref)?.unwrap_or(Link::Auto))),
-            vals: link(&Some(s.val_ref))?.unwrap_or(Link::Auto),
+            name_ref: link(&s.name_ref, &s.homes[0])?,
+            cats: Some((s, link(&s.cat_ref, &s.homes[1])?.unwrap_or(if s.literal { Link::Literal } else { Link::Auto }))),
+            vals: if s.literal { Link::Literal } else { link(&Some(s.val_ref), &s.homes[2])?.unwrap_or(Link::Auto) },
             cached: s.vals.clone(),
             sizes: match m.group {
-                Group::Bubble => link(&Some(next.val_ref))?.map(|l| (l, next.vals.clone())),
+                Group::Bubble if next.literal => Some((Link::Literal, next.vals.clone())),
+                Group::Bubble => link(&Some(next.val_ref), &next.homes[2])?.map(|l| (l, next.vals.clone())),
                 _ => None,
             },
             points: s.vals.len(),
@@ -414,12 +421,12 @@ fn trendline<'a>(chart: &'a Chart, i: usize, parent: usize, series: &[Series], d
 
 /// The values of a custom error bar: cells of the sheet, or a list of numbers.
 fn err_values(spec: &str, cx: &mut ChartCx) -> (Link, Vec<Option<f64>>) {
-    let local = spec.trim().rsplit('!').next().unwrap_or("").replace('$', "");
-    if let Some(r) = Rect::parse(&local) {
-        if let Some(t) = cx.cells(&r) {
+    if let Some((away, r)) = crate::chartx::split_ref(spec) {
+        let sheet = crate::chartx::sheet_at(cx.book, cx.sheet, away.clone()).map_or(cx.sheet, |x| x.0);
+        if let Some(t) = cx.cells(&r, away.as_deref()) {
             let mut vals = Vec::new();
             for rr in r.r1..=r.r2 {
-                vals.extend((r.c1..=r.c2).map(|c| cx.sheet.value(rr, c).as_num()));
+                vals.extend((r.c1..=r.c2).map(|c| sheet.value(rr, c).as_num()));
             }
             return (Link::Cells(t), vals);
         }

@@ -2,7 +2,12 @@
 //! and BinData streams; DocInfo and the sections are lists of tagged records, usually
 //! raw-deflate compressed.
 
-use super::hwpdoc::{self, CellAt, CharShape, Fill, Header, LineKind, Mapper, ParaOut, ParaShape, StyleDef, LANGS};
+/// The drawing objects (the records under their controls).
+#[path = "hwp_drawing.rs"]
+mod drawing;
+pub use drawing::times;
+
+use super::hwpdoc::{self, CharShape, Fill, Header, LineKind, Mapper, ParaOut, ParaShape, StyleDef, LANGS};
 use crate::model::*;
 use crate::util;
 use std::collections::HashMap;
@@ -15,6 +20,7 @@ const BIN_DATA: u16 = 18;
 const FACE_NAME: u16 = 19;
 const BORDER_FILL: u16 = 20;
 const CHAR_SHAPE: u16 = 21;
+const TAB_DEF: u16 = 22;
 const NUMBERING: u16 = 23;
 const BULLET: u16 = 24;
 const PARA_SHAPE: u16 = 25;
@@ -25,23 +31,33 @@ const ID_MAPPINGS: u16 = 17;
 const PARA_HEADER: u16 = 66;
 const PARA_TEXT: u16 = 67;
 const PARA_CHAR_SHAPE: u16 = 68;
+const PARA_LINE_SEG: u16 = 69;
 const CTRL_HEADER: u16 = 71;
 const LIST_HEADER: u16 = 72;
 const PAGE_DEF: u16 = 73;
+const FOOTNOTE_SHAPE: u16 = 74;
 const PAGE_BORDER_FILL: u16 = 75;
-const SHAPE_COMPONENT: u16 = 76;
 const TABLE: u16 = 77;
-const SHAPE_COMPONENT_PICTURE: u16 = 85;
 
 /// A control id as the format writes it ('t','b','l',' ' → 0x74626C20).
 pub const fn ctrl_id(id: &[u8; 4]) -> u32 {
     ((id[0] as u32) << 24) | ((id[1] as u32) << 16) | ((id[2] as u32) << 8) | id[3] as u32
 }
 
+// Tracked changes and comments.
+const PARA_RANGE_TAG: u16 = 70;
+const CTRL_DATA: u16 = 87;
+const MEMO_LIST: u16 = 93;
+const TRACK_CHANGE: u16 = 96;
+const TRACK_CHANGE_AUTHOR: u16 = 97;
+const MEMO_EXTENDED: u16 = 0x65;
+
 const SECD: u32 = ctrl_id(b"secd");
 const COLD: u32 = ctrl_id(b"cold");
 const TBL: u32 = ctrl_id(b"tbl ");
 const GSO: u32 = ctrl_id(b"gso ");
+const EQED: u32 = ctrl_id(b"eqed");
+const FORM: u32 = ctrl_id(b"form");
 const HEAD: u32 = ctrl_id(b"head");
 const FOOT: u32 = ctrl_id(b"foot");
 const FN: u32 = ctrl_id(b"fn  ");
@@ -53,8 +69,10 @@ const PGHD: u32 = ctrl_id(b"pghd");
 const PGNP: u32 = ctrl_id(b"pgnp");
 const CLK: u32 = ctrl_id(b"%clk");
 const FORMULA: u32 = ctrl_id(b"%for");
+const BOOKMARK: u32 = ctrl_id(b"bokm");
 const TCPS: u32 = ctrl_id(b"tcps");
 const TDUT: u32 = ctrl_id(b"tdut");
+const TCMT: u32 = ctrl_id(b"tcmt");
 
 #[derive(Debug, Clone)]
 pub struct Record {
@@ -145,6 +163,8 @@ struct BinItem {
     /// 0 follow the document, 1 compressed, 2 stored.
     compression: u8,
     link: bool,
+    /// Where a linked file is.
+    path: String,
 }
 
 struct Ctx<'a> {
@@ -164,10 +184,19 @@ struct Ctx<'a> {
     /// The page's border fill: id, the room outside it, from the text; the numbering of the headings.
     fill: (usize, i64, bool),
     outline: usize,
+    /// What the first page of the section hides.
+    hide: u32,
+    /// The shapes of footnotes and endnotes (of the first section), and the section's master pages.
+    notes: Vec<crate::hwplook::NoteShape>,
+    masters: Vec<(&'static str, Vec<Block>)>,
     /// Where the page number stands of its own (1 to 10) and what is beside it.
     page_number: Option<(usize, String)>,
     /// The ids of the content controls read so far.
     controls: Vec<String>,
+    /// The comments and tracked changes (hwpmarks.rs).
+    inside: crate::hwpmarks::Inside,
+    /// The paragraph and line the next table stands in.
+    host: super::hwp_table::Host,
 }
 
 pub fn read(bytes: &[u8]) -> util::Result<Document> {
@@ -192,11 +221,17 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     let decode = |data: Vec<u8>| if compressed { inflate(&data).unwrap_or(data) } else { data };
 
     let doc_info = stream(&mut cfb, "/DocInfo").map(decode).ok_or("the HWP DocInfo stream is missing")?;
-    let (header, bins) = read_doc_info(&records(&doc_info));
+    let (mut header, bins) = read_doc_info(&records(&doc_info));
+    // (In files of 5.0.2.4 a one there says nothing: those letters are not struck through.)
+    if version == 0x0500_0204 {
+        header.chars.iter_mut().filter(|c| c.strike_code == 1).for_each(|c| (c.strike, c.double_strike) = (false, false));
+    }
+    let header = header;
     let mapper = Mapper::new(&header);
     let mut doc = Document::new();
     read_summary(&mut cfb, &mut doc);
-    let mut ctx = Ctx { cfb, compressed, bins, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: PageSetup::a4(), done: Vec::new(), first: true, new_columns: None, fill: (0, 0, false), outline: 0, page_number: None, controls: Vec::new() };
+    let mut ctx = Ctx { cfb, compressed, bins, pictures: HashMap::new(), footnotes: Vec::new(), endnotes: Vec::new(), headers: Vec::new(), page: PageSetup::a4(), done: Vec::new(), first: true, new_columns: None, fill: (0, 0, false), outline: 0, hide: 0, notes: Vec::new(), masters: Vec::new(), page_number: None, controls: Vec::new(), inside: Default::default(), host: Default::default() };
+    ctx.inside.changes = read_changes(&records(&doc_info));
 
     let mut section = 0;
     let mut sections = Vec::new();
@@ -205,18 +240,26 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         let recs = records(&data);
         let tree = Tree::new(&recs);
         ctx.first = true;
+        if let Some(p) = recs.iter().find(|r| r.tag == PAGE_DEF) {
+            let v = |at: usize| Bytes(&p.data).i32(at);
+            let wide = if Bytes(&p.data).u32(36) & 1 != 0 { v(4).max(v(0)) } else { v(0) };
+            mapper.width.set((wide - v(8) - v(12) - v(32)).max(7200) as f32 / hwpdoc::UNIT_PT);
+        }
         ctx.page.continuous = false;
         (ctx.page.x.restart, ctx.page.start_number) = (false, 1);
         let mut blocks = Vec::new();
         for &node in tree.roots.iter().filter(|n| recs[**n].tag == PARA_HEADER) {
-            let read = read_paragraph(&mut ctx, &mapper, &tree, node);
-            if let Some(page) = ctx.new_columns.take() {
+            let mut read = read_paragraph(&mut ctx, &mapper, &tree, node);
+            if let Some(mut page) = ctx.new_columns.take() {
+                hwpdoc::column_change(&mut page, &mut read);
                 let page = std::mem::replace(&mut ctx.page, page);
                 ctx.done.push(hwpdoc::SectionRead { page, blocks: std::mem::take(&mut blocks) });
             }
             blocks.extend(read);
             ctx.first = false;
         }
+        read_memo_texts(&mut ctx, &mapper, &tree);
+        (ctx.inside.ins, ctx.inside.del) = (None, None);
         let (fill, space, inside) = ctx.fill;
         let from = sections.len();
         sections.append(&mut ctx.done);
@@ -239,9 +282,15 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
             let name = ["", "TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT", "TOP_OUTSIDE", "BOTTOM_OUTSIDE", "TOP_LEFT", "BOTTOM_LEFT"].get(place).copied().unwrap_or("");
             hwpdoc::page_number(&mut own, name, &side);
         }
+        // (Of what the first page hides: what there is.)
+        let numbers = own.header.iter().chain(&own.footer).flatten().any(|b| matches!(b, Block::Paragraph(p) if p.inlines.iter().any(|i| matches!(i, Inline::Field { field } if field == "page"))));
+        let shown = (if ctx.masters.is_empty() { 0 } else { 4 }) | (if mapper.has_borders(fill) { 8 } else { 0 }) | (if mapper.fill_color(fill).is_empty() { 0 } else { 16 }) | (if numbers { 32 } else { 0 });
+        hwpdoc::hide_first(&mut sections[from].blocks, std::mem::take(&mut ctx.hide) & shown);
         sections[from].page.x.own = Some(Box::new(own));
+        sections[from].page.x.master = Some(crate::hwplook::master_html(std::mem::take(&mut ctx.masters)));
+        let picture = mapper.h.fills.get(&fill).and_then(|f| Some(f.x.picture.as_ref()?.src.clone())).and_then(|src| bin_data(&mut ctx, src.parse().ok()?)).map(|(bytes, name)| util::data_url(&bytes, &name));
         for s in &mut sections[from..] {
-            hwpdoc::page_fill(&mapper, &mut doc, &mut s.page, fill, space, inside);
+            hwpdoc::page_fill(&mapper, &mut doc, &mut s.page, (fill, space, inside), picture.clone());
         }
         section += 1;
         if section > 256 {
@@ -255,13 +304,75 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     if let Some(levels) = header.numberings.get(&ctx.outline).filter(|_| header.paras.iter().any(|p| p.head == 1)) {
         doc.look.x.outline = hwpdoc::outline_of(levels);
     }
+    doc.look.x.half_spaces = hwpdoc::half_spaces(&header.chars);
     doc.footnotes = ctx.footnotes;
     doc.endnotes = ctx.endnotes;
+    if let [foot, end, ..] = &ctx.notes[..] {
+        doc.look.x.notes = crate::hwplook::note_look(foot, end, (mapper.width.get() * hwpdoc::UNIT_PT) as i64, !doc.endnotes.is_empty());
+    }
+    let replies = stream(&mut ctx.cfb, "/MemoExtended").map(decode).map(|d| read_replies(&records(&d))).unwrap_or_default();
+    ctx.inside.finish(&mut doc, &replies);
     mapper.finish(&mut doc);
+    if let Some(script) = stream(&mut ctx.cfb, "/Scripts/DefaultJScript").map(decode) {
+        super::hwp_form::lists_from(&mut doc, &super::hwp_form::script_words(&script));
+    }
     if doc.blocks.is_empty() {
         doc.blocks.push(Block::para("p", ""));
     }
     Ok(doc)
+}
+
+/// The tracked changes of the document: their number (from 1) → insertion or deletion, author and date.
+fn read_changes(recs: &[Record]) -> HashMap<String, (bool, Change)> {
+    let authors: Vec<String> = recs
+        .iter()
+        .filter(|r| r.tag == TRACK_CHANGE_AUTHOR)
+        .map(|r| {
+            let d = Bytes(&r.data);
+            let units: Vec<u16> = (0..(d.u32(0) as usize).min(512)).map(|k| d.u16(4 + k * 2)).collect();
+            String::from_utf16_lossy(&units)
+        })
+        .collect();
+    let mut out = HashMap::new();
+    for (k, r) in recs.iter().filter(|r| r.tag == TRACK_CHANGE).enumerate() {
+        let d = Bytes(&r.data);
+        // (Other kinds: changes of the look, which the text keeps as it is.)
+        let kind = d.u32(0);
+        if kind == 0x10 || kind == 0x11 {
+            let date = crate::hwpmarks::date_text([d.u16(4), d.u16(6), d.u16(8), d.u16(10), d.u16(12), 0]);
+            let author = authors.get(usize::from(d.u16(14)).wrapping_sub(1)).cloned().unwrap_or_default();
+            out.insert((k + 1).to_string(), (kind == 0x10, Change { author, date }));
+        }
+    }
+    out
+}
+
+/// Which comments are answers: pairs of a comment's field id and the one it answers.
+fn read_replies(recs: &[Record]) -> Vec<(u32, u32)> {
+    let Some(r) = recs.iter().find(|r| r.tag == MEMO_EXTENDED) else { return Vec::new() };
+    let d = Bytes(&r.data);
+    (0..(d.u32(0) as usize).min(r.data.len() / 8)).map(|k| (d.u32(4 + k * 8), d.u32(8 + k * 8))).collect()
+}
+
+/// The texts of the comments stand after the section's last paragraph, each under its number.
+fn read_memo_texts(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree) {
+    let Some(&last) = tree.roots.last() else { return };
+    let mut texts: Vec<(u32, Vec<usize>)> = Vec::new();
+    for &k in tree.kids(last) {
+        match tree.tag(k) {
+            MEMO_LIST => texts.push((tree.data(k).u32(0), Vec::new())),
+            PARA_HEADER => {
+                if let Some(t) = texts.last_mut() {
+                    t.1.push(k);
+                }
+            }
+            _ => {}
+        }
+    }
+    for (number, paras) in texts {
+        let blocks = read_paragraphs(ctx, mapper, tree, &paras);
+        ctx.inside.text(number, &blocks);
+    }
 }
 
 /// Title, subject and author from the summary information property set.
@@ -319,6 +430,8 @@ fn read_doc_info(recs: &[Record]) -> (Header, Vec<BinItem>) {
                 let mut item = BinItem { compression: ((prop >> 4) & 0x3) as u8, link: kind == 0, ..Default::default() };
                 if kind == 0 {
                     // A linked file: absolute and relative paths, nothing stored.
+                    let (full, next) = b.string(2);
+                    item.path = if full.is_empty() { b.string(next).0 } else { full };
                 } else {
                     item.id = b.u16(2);
                     if kind == 1 {
@@ -349,6 +462,7 @@ fn read_doc_info(recs: &[Record]) -> (Header, Vec<BinItem>) {
                 fills += 1;
                 h.fills.insert(fills, border_fill(&b));
             }
+            TAB_DEF => h.tabs.push(crate::hwplook::read_tabs(&rec.data)),
             NUMBERING => {
                 let mut levels = Vec::new();
                 let mut at = 0;
@@ -376,7 +490,7 @@ fn read_doc_info(recs: &[Record]) -> (Header, Vec<BinItem>) {
                 let (name, next) = b.string(0);
                 let (eng_name, next) = b.string(next);
                 let prop = b.u8(next);
-                h.styles.push(StyleDef { name, eng_name, is_char: prop & 0x7 == 1, para: usize::from(b.u16(next + 4)), chars: usize::from(b.u16(next + 6)) });
+                h.styles.push(StyleDef { name, eng_name, is_char: prop & 0x7 == 1, next: usize::from(b.u8(next + 1)), para: usize::from(b.u16(next + 4)), chars: usize::from(b.u16(next + 6)) });
             }
             _ => {}
         }
@@ -393,27 +507,49 @@ fn read_doc_info(recs: &[Record]) -> (Header, Vec<BinItem>) {
 fn border_fill(b: &Bytes) -> Fill {
     // Property (2), then left, right, top, bottom: line type (1), width (1), colour (4); diagonal.
     let borders = (0..4).any(|k| b.u8(2 + k * 6) != 0);
-    let side = |k: usize| {
-        let at = 2 + k * 6;
-        match b.u8(at) {
-            0 => "none".to_string(),
-            kind => crate::cellborders::line(util::mm_to_pt(crate::hwpfields::WIDTHS[usize::from(b.u8(at + 1)).min(15)]), crate::hwpfields::line_of_number(kind), &hwpdoc::colorref(b.u32(at + 2))),
-        }
+    let line = |at: usize, none: &str| match b.u8(at) {
+        0 => none.to_string(),
+        kind => crate::cellborders::line(util::mm_to_pt(crate::hwpfields::WIDTHS[usize::from(b.u8(at + 1)).min(15)]), crate::tablefx::style_of_number(kind), &hwpdoc::colorref(b.u32(at + 2))),
     };
-    let sides = [2, 1, 3, 0].map(side).to_vec();
-    let line = match b.u8(26) {
-        0 => String::new(),
-        kind => crate::cellborders::line(util::mm_to_pt(crate::hwpfields::WIDTHS[usize::from(b.u8(27)).min(15)]), crate::hwpfields::line_of_number(kind), &hwpdoc::colorref(b.u32(28))),
-    };
-    let diagonals = [5, 2].map(|bit| if (b.u16(0) >> bit) & 7 != 0 { line.clone() } else { String::new() });
-    let mut fill = Fill { borders, color: String::new(), sides, diagonals };
-    let at = 2 + 6 * 5;
-    let kind = b.u32(at);
-    if kind & 0x1 != 0 {
-        let color = b.u32(at + 4);
-        if color != 0xFFFF_FFFF {
+    let order = [2usize, 1, 3, 0].map(|k| 2 + k * 6);
+    let mut x = super::hwp_table::cross(b.u16(0), &line(26, ""));
+    x.set_kinds([order[0], order[1], order[2], order[3], 26].map(|at| crate::tablefx::kind_of_number(b.u8(at))));
+    let mut fill = Fill { borders, color: String::new(), sides: order.map(|at| line(at, "none")).to_vec(), x };
+    let kind = b.u32(32);
+    let mut at = 36;
+    if kind & 1 != 0 {
+        let color = b.u32(at);
+        if color >> 24 == 0 {
             fill.color = hwpdoc::colorref(color);
         }
+        if let Some(name) = usize::try_from(b.i32(at + 8)).ok().and_then(|k| crate::export::hwpplan::HATCHES.get(k)) {
+            (fill.x.pattern, fill.x.pattern_color) = (name.to_string(), hwpdoc::colorref(b.u32(at + 4)));
+        }
+        at += 12;
+    }
+    if kind & 4 != 0 {
+        let n = |k: usize| b.i32(at + 1 + k * 4) as f32;
+        let count = b.u32(at + 17).min(64) as usize;
+        let mut g = crate::tablefx::Gradient { kind: ["", "", "radial", "cone", "square"].get(usize::from(b.u8(at))).copied().unwrap_or("").into(), angle: n(0), cx: n(1), cy: n(2), steps: n(3), ..Default::default() };
+        at += 21;
+        if count > 2 {
+            g.stops = crate::tablefx::stops((0..count).map(|k| b.i32(at + k * 4) as f32).collect());
+            at += count * 4;
+        }
+        g.colors = (0..count).map(|k| hwpdoc::colorref(b.u32(at + k * 4))).collect();
+        at += count * 4;
+        // (The picture's part comes between the colours and their middle.)
+        let end = if kind & 2 != 0 { at + 6 } else { at };
+        g.middle = if b.u32(end) > 0 { f32::from(b.u8(end + 4)) } else { 0.0 };
+        if g.middle == 50.0 {
+            g.middle = 0.0;
+        }
+        fill.x.gradient = (count > 0).then_some(g);
+    }
+    if kind & 2 != 0 {
+        let mode = crate::tablefx::PICTURE_MODES.iter().find(|m| m.2 == b.u8(at)).map_or("", |m| m.0);
+        // (Contrast comes first here.)
+        fill.x.picture = Some(crate::tablefx::CellPicture { src: b.u16(at + 4).to_string(), mode: mode.into(), brightness: f32::from(b.u8(at + 2) as i8), contrast: f32::from(b.u8(at + 1) as i8), effect: b.u8(at + 3) });
     }
     fill
 }
@@ -428,17 +564,22 @@ fn char_shape(b: &Bytes) -> CharShape {
         c.offset[k] = b.u8(35 + k) as i8;
     }
     c.border_fill = usize::from(b.u16(68));
+    c.font_space = b.u32(46) & (1 << 25) != 0;
     c.height = b.i32(42);
     let prop = b.u32(46);
     c.italic = prop & 0x1 != 0;
     c.bold = prop & 0x2 != 0;
-    if (prop >> 2) & 0x3 != 0 {
+    // (1 below, 3 above the letters.)
+    c.overline = (prop >> 2) & 0x3 == 3;
+    if (prop >> 2) & 0x3 == 1 {
         c.underline = hwpdoc::underline_kind((prop >> 4) & 0xF).to_string();
         c.line_color = hwpdoc::text_color(hwpdoc::colorref(b.u32(56)));
     }
     c.sup = prop & (1 << 15) != 0;
     c.sub = prop & (1 << 16) != 0;
-    c.strike = (prop >> 18) & 0x7 != 0;
+    c.strike_code = ((prop >> 18) & 0x7) as u8;
+    // (Line kinds past 12 are the marks of other things.)
+    c.strike = c.strike_code != 0 && (prop >> 26) & 0xF <= 12;
     c.double_strike = c.strike && (7..=10).contains(&((prop >> 26) & 0xF));
     c.emphasis = crate::hwpfields::mark_of_number(((prop >> 21) & 0xF) as u8);
     c.outline = (prop >> 8) & 0x7 != 0;
@@ -484,8 +625,10 @@ fn para_shape(b: &Bytes) -> ParaShape {
         pad: i32::from(b.u16(34) as i16).max(0),
         widows: prop & (1 << 16) != 0,
         letters: prop & (1 << 7) != 0,
+        latin_letters: (prop >> 5) & 3 == 2,
         valign: ((prop >> 20) & 0x3) as u8,
         no_line_numbers: false,
+        tab: usize::from(b.u16(28)),
     };
     // Newer files (5.0.2.5 on) keep the line spacing kind and value at the end.
     if b.has(53) {
@@ -536,14 +679,6 @@ impl<'a> Tree<'a> {
     fn kids(&self, node: usize) -> &[usize] {
         &self.children[node]
     }
-
-    /// Every record under a node, depth first.
-    fn descendants(&self, node: usize, out: &mut Vec<usize>) {
-        for &k in &self.children[node] {
-            out.push(k);
-            self.descendants(k, out);
-        }
-    }
 }
 
 /// Paragraph lists under a control: each LIST_HEADER starts one, the paragraphs after it
@@ -565,10 +700,15 @@ fn lists(tree: &Tree, nodes: &[usize]) -> Vec<(usize, Vec<usize>)> {
 }
 
 fn read_paragraphs(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, paras: &[usize]) -> Vec<Block> {
+    // (Columns told in a box, a cell or a header are of no meaning to the page around it.)
+    let page = ctx.page.clone();
+    let columns = ctx.new_columns.take();
     let mut out = Vec::new();
     for &p in paras {
         out.extend(read_paragraph(ctx, mapper, tree, p));
     }
+    (ctx.page.columns, ctx.page.column_gap, ctx.page.column_line, ctx.page.x.columns) = (page.columns, page.column_gap, page.column_line, page.x.columns);
+    ctx.new_columns = columns;
     out
 }
 
@@ -583,20 +723,30 @@ fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> V
     let mut lead = Vec::new();
     if breaks & 0x04 != 0 || mapper.page_break_before(para_shape) {
         lead.push(Block::PageBreak);
+    } else if breaks & 0x08 != 0 {
+        lead.push(Block::ColumnBreak);
     }
 
     let mut text: Vec<u16> = Vec::new();
     let mut shapes: Vec<(usize, usize)> = Vec::new();
     let mut controls: Vec<usize> = Vec::new();
+    // Where each line starts and the space under it.
+    let mut lines: Vec<(usize, i32)> = Vec::new();
+    // The tracked insertions and deletions: from, to, number.
+    let mut changes: Vec<(usize, usize, u32)> = Vec::new();
     for &k in tree.kids(node) {
         let d = tree.data(k);
         match tree.tag(k) {
             PARA_TEXT => text = (0..d.0.len() / 2).map(|i| d.u16(i * 2)).collect(),
             PARA_CHAR_SHAPE => shapes = (0..d.0.len() / 8).map(|i| (d.u32(i * 8) as usize, d.u32(i * 8 + 4) as usize)).collect(),
+            PARA_LINE_SEG => lines = (0..d.0.len() / 36).map(|i| (d.u32(i * 36) as usize, d.i32(i * 36 + 20))).collect(),
             CTRL_HEADER => controls.push(k),
+            PARA_RANGE_TAG => changes = (0..d.0.len() / 12).map(|i| (d.u32(i * 12) as usize, d.u32(i * 12 + 4) as usize, d.u32(i * 12 + 8))).filter(|c| matches!(c.2 >> 24, 0x10 | 0x11)).collect(),
             _ => {}
         }
     }
+    (ctx.inside.ins, ctx.inside.del) = (None, None);
+    out.over = ctx.inside.over();
     let shape_at = |pos: usize| shapes.iter().take_while(|(start, _)| *start <= pos).last().map(|(_, id)| *id).unwrap_or(0);
 
     let mut controls = controls.into_iter();
@@ -605,9 +755,14 @@ fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> V
     let mut run_shape = usize::MAX;
     let flush = |out: &mut ParaOut, run: &mut String, shape: usize, link: &str| {
         if !run.is_empty() {
-            let mut marks = mapper.marks(shape, &style_id, run);
-            marks.link = link.to_string();
-            out.text(run, &marks);
+            for (text, mut marks) in mapper.pieces(shape, &style_id, run, &mut out.slot) {
+                marks.link = link.to_string();
+                // (A link of these formats looks as its letters say, not blue as such.)
+                if !link.is_empty() && marks.color.is_empty() {
+                    marks.color = "#000000".into();
+                }
+                out.text(&text, &marks);
+            }
             run.clear();
         }
     };
@@ -615,6 +770,18 @@ fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> V
     while i < text.len() {
         let c = text[i];
         let shape = shape_at(i);
+        if !changes.is_empty() {
+            let at = |inserted: bool| {
+                let (_, _, tag) = changes.iter().rev().find(|(a, z, tag)| (*a..*z).contains(&i) && (tag >> 24 == 0x10) == inserted)?;
+                ctx.inside.changes.get(&(tag & 0xFF_FFFF).to_string()).filter(|c| c.0 == inserted).map(|c| c.1.clone())
+            };
+            let (ins, del) = (at(true), at(false));
+            if ins != out.over.ins || del != out.over.del {
+                flush(&mut out, &mut run, run_shape, &link);
+                (out.over.ins, out.over.del) = (ins.clone(), del.clone());
+                (ctx.inside.ins, ctx.inside.del) = (ins, del);
+            }
+        }
         if c >= 32 {
             if shape != run_shape {
                 flush(&mut out, &mut run, run_shape, &link);
@@ -660,6 +827,14 @@ fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> V
                 i += 8;
             }
             4 => {
+                // (A comment's end has a look of its own.)
+                let memo = text.get(i + 1) == Some(&0x6D65) && text.get(i + 2).is_some_and(|u| u & 0xFF == 0x25 && u >> 8 == 0);
+                if let Some(crate::hwpmarks::Kind::Memo(id)) = ctx.inside.end(&format!("{:x}", u32::from(text[i + 1]) | u32::from(*text.get(i + 2).unwrap_or(&0)) << 16), memo) {
+                    crate::hwpmarks::Inside::anchor(&id, &mut out.inlines);
+                    out.over = ctx.inside.over();
+                    i += 8;
+                    continue;
+                }
                 if out.field.is_some() {
                     let marks = mapper.marks(shape, &style_id, "");
                     out.end_field(&mut ctx.controls, &marks);
@@ -683,12 +858,19 @@ fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> V
                     }
                     if d.u32(0) == TCPS {
                         let (letters, at) = d.string(4);
-                        let marks = crate::hwpfields::overlapped(crate::hwpfields::circle_of_number(d.u8(at)), d.u8(at + 2) == 1, &letters, mapper.marks(shape, &style_id, &letters));
+                        let (letters, own) = crate::hwpsigns::overlapped(&letters);
+                        let shape_of = match crate::hwpfields::circle_of_number(d.u8(at)) { "" => own, said => said };
+                        let marks = crate::hwpfields::overlapped(shape_of, d.u8(at + 2) == 1, &letters, mapper.marks(shape, &style_id, &letters));
                         out.text(&letters, &marks);
                         i += 8;
                         continue;
                     }
+                    if d.u32(0) == TBL {
+                        let gap = lines.iter().take_while(|l| l.0 <= i).last().map_or(0, |l| l.1);
+                        ctx.host = mapper.host(para_shape, gap as f32 / hwpdoc::UNIT_PT);
+                    }
                     control(ctx, mapper, tree, ctrl, &mut out, &mut link);
+                    out.over = ctx.inside.over();
                 }
                 i += 8;
             }
@@ -702,14 +884,40 @@ fn read_paragraph(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> V
             control(ctx, mapper, tree, ctrl, &mut out, &mut link);
         }
     }
+    if !out.has_text() {
+        mapper.mark(&mut out.template, shape_at(0));
+    }
     lead.extend(out.finish());
     lead
+}
+
+/// The name a control has in the data under it (a bookmark's, a field's).
+fn own_name(tree: &Tree, node: usize) -> String {
+    tree.kids(node).iter().find(|k| tree.tag(**k) == CTRL_DATA).map(|k| tree.data(*k)).filter(|d| d.u16(0) == 0x021B && d.u16(6) == 0x4000).map(|d| d.string(10).0).unwrap_or_default()
 }
 
 fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut ParaOut, link: &mut String) {
     let d = tree.data(node);
     let id = d.u32(0);
+    if id >> 24 == u32::from(b'%') && !matches!(id, CLK | FORMULA | HLK) {
+        let (command, at) = d.string(9);
+        let name = own_name(tree, node);
+        if ctx.inside.field(&command, "", d.u32(at), d.u32(at + 4), if command.starts_with("MEMO/") { "memo" } else { "" }) {
+            ctx.inside.say(|c| c.done = name == "resolved");
+        } else {
+            ctx.inside.begin(crate::hwpmarks::Kind::Other, "");
+        }
+        return;
+    }
+    if matches!(id, CLK | FORMULA | HLK) {
+        ctx.inside.begin(crate::hwpmarks::Kind::Other, &format!("{id:x}"));
+    }
     match id {
+        BOOKMARK => {
+            if out.template.bookmark.is_empty() {
+                out.template.bookmark = own_name(tree, node);
+            }
+        }
         SECD => {
             for &k in tree.kids(node) {
                 if tree.tag(k) == PAGE_DEF {
@@ -726,6 +934,19 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
             let start = u32::from(d.u16(20));
             (ctx.page.start_number, ctx.page.x.restart) = (start.max(1), start > 0);
             ctx.outline = usize::from(d.u16(18));
+            mapper.outline(ctx.outline);
+            ctx.hide = d.u32(4) & 0x3C;
+            if ctx.notes.is_empty() {
+                ctx.notes = tree.kids(node).iter().filter(|&&k| tree.tag(k) == FOOTNOTE_SHAPE).map(|&k| crate::hwplook::read_note_shape(&tree.recs[k].data)).collect();
+            }
+            let masters = lists(tree, tree.kids(node));
+            let names = crate::hwplook::master_names(d.u32(4), &masters.iter().map(|m| u32::from(tree.data(m.0).u16(18))).collect::<Vec<_>>());
+            for (name, (_, paras)) in names.into_iter().zip(masters) {
+                let blocks = read_paragraphs(ctx, mapper, tree, &paras);
+                if !name.is_empty() {
+                    ctx.masters.push((name, blocks));
+                }
+            }
             if let Some(&k) = tree.kids(node).iter().find(|&&k| tree.tag(k) == PAGE_BORDER_FILL) {
                 let f = tree.data(k);
                 ctx.fill = (usize::from(f.u16(12)), i64::from(f.u16(4)), f.u32(0) & 1 == 0);
@@ -758,15 +979,29 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
                 ctx.new_columns = Some(page);
             }
         }
-        NWNO if d.u32(4) & 0xF == 0 => out.inlines.push(Inline::Field { field: format!("newnum:page:{}", d.u16(8)) }),
+        TCMT => {
+            let mut blocks = Vec::new();
+            for (_, paras) in lists(tree, tree.kids(node)) {
+                blocks.extend(read_paragraphs(ctx, mapper, tree, &paras));
+            }
+            ctx.inside.explain(&blocks, &mut out.inlines);
+        }
+        NWNO => {
+            if let Some((what, ..)) = crate::export::hwpplan::COUNTED.iter().find(|c| c.1 == d.u32(4) & 0xF) {
+                out.inlines.push(Inline::Field { field: format!("newnum:{what}:{}", d.u16(8)) });
+            }
+        }
         PGHD => out.inlines.push(Inline::Field { field: crate::export::hwpplan::hidden_names(d.u32(4) & 0x3F) }),
         PGNP => {
             ctx.page.x.number_format = hwpdoc::page_format(crate::hwpfields::number_of_code(d.u32(4) & 0xFF));
-            let side = char::from_u32(u32::from(d.u16(10))).filter(|c| *c > ' ').map(String::from).unwrap_or_default();
+            let side = [14, 10].iter().filter_map(|at| char::from_u32(u32::from(d.u16(*at)))).find(|c| *c > ' ').map(String::from).unwrap_or_default();
             ctx.page_number = Some(((d.u32(4) >> 8) as usize & 0xF, side));
         }
-        TBL => out.block(Block::Table(table(ctx, mapper, tree, node))),
-        GSO => shape_object(ctx, mapper, tree, node, out),
+        TBL => {
+            let table = table(ctx, mapper, tree, node);
+            out.table(table);
+        }
+        GSO | EQED | FORM => drawing::object(ctx, mapper, tree, node, out),
         HEAD | FOOT => {
             let apply = d.u32(4) & 0x3;
             let mut blocks = Vec::new();
@@ -795,6 +1030,10 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
                 let format = hwpdoc::page_format(crate::hwpfields::number_of_code((d.u32(4) >> 4) & 0xFF));
                 ctx.page.x.number_format = format;
                 out.inlines.push(Inline::Field { field: "page".into() });
+            } else if d.u32(4) & 0xF == 6 {
+                out.inlines.push(Inline::Field { field: "pages".into() });
+            } else if let Some(label) = super::hwp_table::number_label(d.u32(4) & 0xF) {
+                out.inlines.push(Inline::Field { field: format!("seq:{label}:{}", d.u16(8)) });
             }
         }
         CLK => {
@@ -811,6 +1050,9 @@ fn control(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut P
             // Property (4), extra (1), command: "http\://example.com;1;0;0;".
             let (command, _) = d.string(9);
             *link = hyperlink_target(&command);
+            if let Some(name) = link.strip_prefix('?') {
+                *link = format!("#{name}");
+            }
         }
         _ => {}
     }
@@ -846,150 +1088,63 @@ fn strip_note_number(blocks: &mut [Block]) {
 }
 
 fn table(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize) -> Table {
+    use super::hwp_table::{RawCaption, RawCell, RawPlace, RawTable};
+    let host = std::mem::take(&mut ctx.host);
+    let obj = tree.data(node);
+    let long = |d: &Bytes, at: usize| i64::from(d.i32(at));
+    let room = |d: &Bytes, at: usize| [0, 2, 4, 6].map(|k| i64::from(d.u16(at + k) as i16));
+    let place = RawPlace { y: long(&obj, 8), x: long(&obj, 12), width: long(&obj, 16), height: long(&obj, 20), z: obj.i32(24), outer: room(&obj, 28), hold: obj.u32(40) != 0, alt: obj.string(44).0, ..RawPlace::of(obj.u32(4)) };
+    let mut raw = RawTable { place, ..Default::default() };
     let kids = tree.kids(node).to_vec();
-    let mut rows = 0;
-    let mut border_fill = 0;
-    if let Some(&t) = kids.iter().find(|&&k| tree.tag(k) == TABLE) {
-        let d = tree.data(t);
-        rows = usize::from(d.u16(4));
-        border_fill = usize::from(d.u16(18 + rows * 2));
-    }
-    let mut cells = Vec::new();
-    let mut borders = mapper.has_borders(border_fill);
     // A caption's list comes before the TABLE record, the cells' after it.
-    let split = kids.iter().position(|&k| tree.tag(k) == TABLE).unwrap_or(0);
-    let caption = caption_text(ctx, mapper, tree, &kids[..split]);
+    let split = kids.iter().position(|&k| tree.tag(k) == TABLE);
+    if let Some(at) = split {
+        let d = tree.data(kids[at]);
+        raw.rows = usize::from(d.u16(4));
+        (raw.split, raw.repeat) = ((d.u32(0) & 3).min(2) as u8, d.u32(0) & 4 != 0);
+        raw.spacing = i64::from(d.u16(8) as i16).max(0);
+        raw.pad = room(&d, 10);
+        let after = 18 + raw.rows * 2;
+        raw.fill = usize::from(d.u16(after));
+        raw.zones = (0..usize::from(d.u16(after + 2)).min(4096))
+            .map(|k| after + 4 + k * 10)
+            .take_while(|at| d.has(at + 9))
+            // (Start row, start column, end row, end column.)
+            .map(|at| ([d.u16(at), d.u16(at + 2), d.u16(at + 4), d.u16(at + 6)], usize::from(d.u16(at + 8))))
+            .collect();
+    }
+    let split = split.unwrap_or(0);
+    for (list, paras) in lists(tree, &kids[..split]) {
+        let d = tree.data(list);
+        let blocks = read_paragraphs(ctx, mapper, tree, &paras);
+        raw.caption.get_or_insert(RawCaption { side: (d.u32(8) & 3) as u8, full: d.u32(8) & 4 != 0, width: long(&d, 12), gap: i64::from(d.u16(16) as i16), valign: ((d.u32(4) >> 5) & 3) as u8, blocks: Vec::new() }).blocks.extend(blocks);
+    }
     for (list, paras) in lists(tree, &kids[split..]) {
         let d = tree.data(list);
         let prop = d.u32(4);
-        let fill = usize::from(d.u16(32));
-        borders |= mapper.has_borders(fill);
-        cells.push(CellAt {
+        let flag = |bit: u32| prop & (1 << bit) != 0;
+        let name: Vec<u16> = (0..usize::from(d.u16(49)).min(1024)).map_while(|k| d.has(52 + k * 2).then(|| d.u16(51 + k * 2))).collect();
+        raw.cells.push(RawCell {
             col: usize::from(d.u16(8)),
             row: usize::from(d.u16(10)),
-            colspan: u32::from(d.u16(12)).max(1),
-            rowspan: u32::from(d.u16(14)).max(1),
-            width: i64::from(d.u32(16)),
-            shading: mapper.fill_color(fill),
-            borders: mapper.sides(fill),
-            valign: match (prop >> 5) & 0x3 {
-                1 => "middle".into(),
-                2 => "bottom".into(),
-                _ => String::new(),
-            },
-            x: {
-                let m = |at: usize| i64::from(d.u16(at));
-                let [diagonal_down, diagonal_up] = mapper.diagonals(fill);
-                crate::objx::CellX {
-                    margins: if prop & (1 << 16) != 0 { hwpdoc::margins([m(24), m(26), m(28), m(30)]) } else { Vec::new() },
-                    diagonal_down,
-                    diagonal_up,
-                    direction: if prop & 7 != 0 { "down".into() } else { String::new() },
-                    no_wrap: (prop >> 3) & 3 == 1,
-                    ..Default::default()
-                }
-            },
+            colspan: u32::from(d.u16(12)),
+            rowspan: u32::from(d.u16(14)),
+            width: long(&d, 16),
+            height: long(&d, 20),
+            pad: flag(16).then(|| room(&d, 24)),
+            protect: flag(17),
+            heading: flag(18),
+            in_form: flag(19),
+            name: String::from_utf16_lossy(&name),
+            direction: ["", "down", "vertical"].get((prop & 7) as usize).copied().unwrap_or("down"),
+            wrap: ((prop >> 3) & 3) as u8,
+            valign: ((prop >> 5) & 3) as u8,
+            fill: usize::from(d.u16(32)),
             blocks: read_paragraphs(ctx, mapper, tree, &paras),
         });
     }
-    let mut table = hwpdoc::table_from_cells(cells, rows, borders);
-    table.caption = caption;
-    // Property bit 2 of the table record: the first row repeats (a header row).
-    if let Some(&t) = kids.iter().find(|&&k| tree.tag(k) == TABLE) {
-        if tree.data(t).u32(0) & 0x4 != 0 && table.rows.len() > 1 {
-            table.header_rows = 1;
-        }
-        let t = tree.data(t);
-        let m = |at: usize| i64::from(t.u16(at));
-        table.x.keep_rows = t.u32(0) & 3 == 1;
-        table.x.spacing = crate::util::round2(t.u16(8) as f32 / hwpdoc::UNIT_PT);
-        table.x.margins = hwpdoc::margins([m(10), m(12), m(14), m(16)]);
-    }
-    let obj = tree.data(node);
-    let prop = obj.u32(4);
-    table.align = match (prop >> 10) & 0x7 {
-        1 => "center".into(),
-        2 => "right".into(),
-        _ => String::new(),
-    };
-    table
-}
-
-/// A drawing object: pictures become images; the text of text boxes follows the paragraph.
-fn shape_object(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, node: usize, out: &mut ParaOut) {
-    let obj = tree.data(node);
-    let prop = obj.u32(4);
-    let inline = prop & 0x1 != 0;
-    let wrap = ((prop >> 21) & 0x7) as u8;
-    let (width, height) = (i64::from(obj.u32(16)), i64::from(obj.u32(20)));
-    let alt = obj.string(44).0;
-    let mut all = Vec::new();
-    tree.descendants(node, &mut all);
-    let pictures: Vec<usize> = all.iter().copied().filter(|&n| tree.tag(n) == SHAPE_COMPONENT_PICTURE).collect();
-    let kids = tree.kids(node).to_vec();
-    let caption = caption_text(ctx, mapper, tree, &kids);
-    for &pic in &pictures {
-        let d = tree.data(pic);
-        let bin = usize::from(d.u16(71));
-        let Some((bytes, name)) = bin_data(ctx, bin) else { continue };
-        let (w, h) = if pictures.len() == 1 { (width, height) } else { component_size(tree, &all, pic).unwrap_or((width, height)) };
-        let mut image = hwpdoc::picture(&bytes, &name, w, h, inline, wrap, &alt);
-        if let Inline::Image(img) = &mut image {
-            img.caption = caption.clone();
-            let part = [44, 48, 52, 56].map(|at| i64::from(d.i32(at)));
-            let dims = if d.has(89) { (i64::from(d.i32(82)), i64::from(d.i32(86))) } else { (0, 0) };
-            img.fx = crate::objx::ImageX {
-                crop: hwpdoc::crop(&bytes, dims, part),
-                brightness: f32::from(d.u8(68) as i8).clamp(-100.0, 100.0),
-                contrast: f32::from(d.u8(69) as i8).clamp(-100.0, 100.0),
-                transparency: (f32::from(d.u8(73)) / 2.55).round(),
-                tone: ["", "gray", "black"].get(usize::from(d.u8(70))).copied().unwrap_or("").into(),
-                ..Default::default()
-            };
-            if let Some(&parent) = all.iter().find(|&&n| tree.tag(n) == SHAPE_COMPONENT && tree.kids(n).contains(&pic)) {
-                let s = tree.data(parent);
-                let at = if s.u32(0) == s.u32(4) { 8 } else { 4 };
-                img.fx.flip_h = s.u32(at + 28) & 1 != 0;
-                img.fx.flip_v = s.u32(at + 28) & 2 != 0;
-                img.fx.rotate = f32::from(s.u16(at + 32) as i16).rem_euclid(360.0);
-            }
-        }
-        out.inlines.push(image);
-    }
-    // Text boxes: LIST_HEADER + paragraphs under the shape components.
-    for &n in &all {
-        if tree.tag(n) == SHAPE_COMPONENT {
-            for (_, paras) in lists(tree, tree.kids(n)) {
-                let blocks = read_paragraphs(ctx, mapper, tree, &paras);
-                if blocks.iter().any(|b| matches!(b, Block::Paragraph(p) if !p.plain().trim().is_empty())) {
-                    out.after.extend(blocks);
-                }
-            }
-        }
-    }
-}
-
-/// The text of a caption: the paragraphs of the lists directly under an object's control.
-fn caption_text(ctx: &mut Ctx, mapper: &Mapper, tree: &Tree, nodes: &[usize]) -> String {
-    let mut parts = Vec::new();
-    for (_, paras) in lists(tree, nodes) {
-        for block in read_paragraphs(ctx, mapper, tree, &paras) {
-            if let Block::Paragraph(p) = block {
-                parts.push(p.plain().trim().to_string());
-            }
-        }
-    }
-    parts.retain(|p| !p.is_empty());
-    parts.join(" ")
-}
-
-/// The shown size of a picture in a group: its SHAPE_COMPONENT parent's current size.
-fn component_size(tree: &Tree, all: &[usize], pic: usize) -> Option<(i64, i64)> {
-    let parent = all.iter().copied().find(|&n| tree.tag(n) == SHAPE_COMPONENT && tree.kids(n).contains(&pic))?;
-    let d = tree.data(parent);
-    // The top component repeats its control id.
-    let at = if d.u32(0) == d.u32(4) { 8 } else { 4 };
-    Some((i64::from(d.u32(at + 20)), i64::from(d.u32(at + 24))))
+    let pictures: HashMap<String, String> = super::hwp_table::pictures(mapper, &raw).into_iter().filter_map(|src| bin_data(ctx, src.parse().ok()?).map(|(bytes, name)| (src, util::data_url(&bytes, &name)))).collect();
+    super::hwp_table::table(mapper, raw, &host, &pictures)
 }
 
 /// The bytes and a file name of a BinData item (1-based).

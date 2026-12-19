@@ -54,6 +54,14 @@ pub enum Special {
     Erl,
     Load,
     Unload,
+    Dir,
+    FileLen,
+    FileDate,
+    GetAttr,
+    CurDir,
+    MkDir,
+    FileCopy,
+    Environ,
 }
 
 pub fn special(name: &str) -> Option<(Special, &'static str, usize)> {
@@ -72,13 +80,21 @@ pub fn special(name: &str) -> Option<(Special, &'static str, usize)> {
         "erl" => (Special::Erl, "", 0),
         "load" => (Special::Load, "object", 1),
         "unload" => (Special::Unload, "object", 1),
+        "dir" => (Special::Dir, "pathname,attributes", 0),
+        "filelen" => (Special::FileLen, "pathname", 1),
+        "filedatetime" => (Special::FileDate, "pathname", 1),
+        "getattr" => (Special::GetAttr, "pathname", 1),
+        "curdir" => (Special::CurDir, "drive", 0),
+        "mkdir" => (Special::MkDir, "path", 1),
+        "filecopy" => (Special::FileCopy, "source,destination", 2),
+        "environ" => (Special::Environ, "expression", 1),
         _ => return None,
     })
 }
 
 /// Functions that reach outside the document: refused when they run.
 pub fn forbidden(name: &str) -> bool {
-    matches!(name, "shell" | "environ" | "dir" | "curdir" | "getobject" | "filelen" | "filedatetime" | "getattr" | "getsetting" | "getallsettings" | "macscript" | "chdir" | "kill" | "mkdir" | "rmdir" | "filecopy" | "setattr" | "sendkeys" | "command")
+    matches!(name, "varptr" | "strptr" | "objptr" | "shell" | "getobject" | "getsetting" | "getallsettings" | "macscript" | "chdir" | "kill" | "rmdir" | "setattr" | "sendkeys" | "command")
 }
 
 macro_rules! table {
@@ -198,6 +214,8 @@ table! {
     "choose" "index,*" 2 true |a| { let i = a[0].to_whole(i64::MIN, i64::MAX)?; Ok(if i >= 1 && (i as usize) < a.len() { a[i as usize].clone() } else { Value::Null }) };
     "switch" "*" 0 true |a| { for p in a.chunks(2) { if p.len() < 2 { return Err(RtError::new(5)); } if p[0].to_bool()? { return Ok(p[1].clone()); } } Ok(Value::Null) };
     "iif" "expression,truepart,falsepart" 3 true |a| Ok(if !matches!(a[0], Value::Null) && a[0].to_bool()? { a[1].clone() } else { a[2].clone() });
+    // An empty name is the usual way to clear a picture; files may not be read by name.
+    "loadpicture" "filename,size,colordepth,x,y" 0 false |a| if a[0].to_text().unwrap_or_default().is_empty() { Ok(Value::Object(None)) } else { Err(RtError::blocked("LoadPicture")) };
     "rgb" "red,green,blue" 3 false |a| { let c = |i: usize| -> Run<i32> { let n = a[i].to_i32()?; if n < 0 { Err(RtError::new(5)) } else { Ok(n.min(255)) } }; Ok(Value::Long(c(0)? + c(1)? * 256 + c(2)? * 65536)) };
     "qbcolor" "color" 1 false |a| Ok(Value::Long([0, 0x800000, 0x8000, 0x808000, 0x80, 0x800080, 0x8080, 0xC0C0C0, 0x808080, 0xFF0000, 0xFF00, 0xFFFF00, 0xFF, 0xFF00FF, 0xFFFF, 0xFFFFFF][a[0].to_whole(0, 15).map_err(|_| RtError::new(5))? as usize]));
     "partition" "number,start,stop,interval" 4 false partition;

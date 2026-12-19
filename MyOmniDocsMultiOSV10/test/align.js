@@ -130,7 +130,11 @@ export function alignmentProblems(selector, { bars = [], doc = document } = {}) 
         const oneLine = text.length && Math.max(...text.map((x) => x.height)) < 24;
         const controlMain = [...control.children].find((x) => shown(x))?.getBoundingClientRect() ?? c;
         if (oneLine && c.height < 44 && !near(textMid, mid(controlMain), 3)) out.push(`${where}: the label "${name(label)}" is ${Math.round(textMid - mid(controlMain))} px off its control's middle`);
-        const key = row.parentElement;
+        // (A form in columns: each of its columns by itself.)
+        const rows = row.parentElement;
+        const box = rows.getBoundingClientRect();
+        const columns = rows.classList.contains('form-columns') ? Number(getComputedStyle(rows).getPropertyValue('--form-columns')) || 1 : 1;
+        const key = `${[...root.querySelectorAll(rowSel)].findIndex((x) => x.parentElement === rows)}:${Math.round(((row.getBoundingClientRect().left - box.left) / box.width) * columns)}`;
         const list = groups.get(key) ?? [];
         list.push({ l: l.left, c: c.left, wide: c.left - l.left < 8 });
         groups.set(key, list);

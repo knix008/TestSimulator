@@ -9,7 +9,7 @@ import { walk } from '../slide/slideeditor.js';
 import { openSymbols } from '../ui/symbolwindow.js';
 import { formDialog } from '../ui/dialog.js';
 import { section, row, text, select, toggle, buttons, empty } from '../office/panel.js';
-import { showMenu } from '../ui/menu.js';
+import { showMenu, withFixes } from '../ui/menu.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { cellName } from './refs.js';
@@ -31,13 +31,14 @@ const MAPPED = {
   'sl.rotateRight': ['sh.rotateRight'], 'sl.rotateLeft': ['sh.rotateLeft'], 'sl.flipH': ['sh.flipH'], 'sl.flipV': ['sh.flipV'],
   'sl.lock': ['sh.lockShape'], 'sl.duplicate': ['sh.duplicateShape'], 'sl.delete': ['sh.deleteShape'], 'sl.editText': ['sh.editShapeText'],
   'sl.bullets': ['sh.shapeBullets'], 'sl.numbering': ['sh.shapeNumbering'],
+  'sl.letter': ['sh.shapeLetter'], 'sl.paragraph': ['sh.shapeParagraph'], 'sl.listOptions': ['sh.shapeListOptions'],
   'sl.cropPicture': ['sh.cropPicture'], 'sl.cutShape': ['sh.cutShape'], 'sl.pictureLook': ['sh.pictureLook'],
 };
 /** Commands the sheet has already: on a selected shape they do the presentation's. */
 const SHARED = {
   'sh.bold': 'sl.bold', 'sh.italic': 'sl.italic', 'sh.underline': 'sl.underline', 'sh.strike': 'sl.strike', 'sh.fontGrow': 'sl.fontGrow', 'sh.fontShrink': 'sl.fontShrink',
   'sh.textColor': 'sl.textColor', 'sh.fillColor': 'sl.fill', 'sh.alignLeft': 'sl.alignLeft', 'sh.alignCenter': 'sl.alignCenter', 'sh.alignRight': 'sl.alignRight',
-  'sh.link': 'sl.link', 'sh.altText': 'sl.altText', 'sh.fillDown': 'sl.duplicate',
+  'sh.link': 'sl.link', 'sh.altText': 'sl.altText', 'sh.fillDown': 'sl.duplicate', 'sh.clearFormats': 'sl.clearFormat',
 };
 const PLACEMENTS = [['', 'spMoveSize', 'sheet.sp.moveSize'], ['oneCell', 'spMoveOnly', 'sheet.sp.moveOnly'], ['absolute', 'spStay', 'sheet.sp.stay']];
 const given = (arg) => (arg && typeof arg === 'object' && !(arg instanceof Element) && arg.values ? arg.values : null);
@@ -199,7 +200,7 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
     { label: t('sheet.sp.drawing'), icon: 'slShapes', items: menuItems(['sh.textBox', 'sh.shape', 'sh.line', 'sh.arrow', 'sh.connector', 'sep', 'sh.diagram', 'sh.icons', 'sh.equation', 'sh.wordArt', 'sh.symbol', 'sep', 'sh.ink', 'sh.selectObjects', 'sh.snapCells']) },
   ];
   const formatItems = (menuItems) => [
-    { label: t('slide.shapeFormat'), icon: 'slChangeShape', items: menuItems(['sh.shapeFill', 'sh.shapeOutline', 'sh.shapeOutlineWidth', 'sh.shapeShadow', 'sh.changeShape', 'sep', 'sh.editShapeText', 'sh.cellLink', 'sh.textEffects', 'sh.shapeBullets', 'sh.shapeNumbering', 'sep', 'sh.duplicateShape', 'sh.deleteShape']) },
+    { label: t('slide.shapeFormat'), icon: 'slChangeShape', items: menuItems(['sh.shapeFill', 'sh.shapeOutline', 'sh.shapeOutlineWidth', 'sh.shapeShadow', 'sh.changeShape', 'sep', 'sh.editShapeText', 'sh.cellLink', 'sh.textEffects', 'sh.shapeLetter', 'sh.shapeParagraph', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.shapeListOptions', 'sep', 'sh.duplicateShape', 'sh.deleteShape']) },
     { label: t('slide.picture'), icon: 'picture', items: menuItems(['sh.cropPicture', 'sh.cutShape', 'sh.pictureLook', 'sep', 'sh.pictureSwap']) },
     { label: t('slide.arrange'), icon: 'bringFront', items: menuItems([...orderIds, 'sep', 'sh.groupShapes', 'sh.ungroupShapes', 'sep', ...turnIds, 'sep', 'sh.placement', 'sh.lockShape']) },
     { label: t('sheet.sp.alignObjects'), icon: 'slAlignCenter', items: menuItems(alignIds) },
@@ -209,7 +210,7 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
   function openAt(e, event, items) {
     const at = { left: event.clientX, top: event.clientY };
     const fixes = app.spellingMenu?.(event, (range, value) => e.correct(range, value));
-    if (fixes) fixes.then((list) => showMenu([...list, ...items], at)); else showMenu(items, at);
+    if (fixes) fixes.then((list) => showMenu(withFixes(list, items), at)); else showMenu(items, at);
   }
   /** Right click on a shape or a picture (`e` is the layer). */
   function contextMenu(e, event, hit) {
@@ -232,6 +233,8 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
   }
   function editingMenu(e, event) {
     event.preventDefault();
+    // With text selected: its commands as a strip of icons.
+    if (String(getSelection()).trim()) { openAt(e, event, app.textBar(['cut', 'copy', 'paste', 'sh.fontGrow', 'sh.fontShrink', 'sh.textColor', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.textEffects', 'sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sh.link', 'sh.symbol'], { left: event.clientX, top: event.clientY }, 9).slice(0, 1)); return; }
     openAt(e, event, app.menuItems(['cut', 'copy', 'paste', 'sep', 'sh.bold', 'sh.italic', 'sh.underline', 'sep', 'sh.textEffects', 'sh.link', 'sh.symbol']));
   }
 
@@ -349,6 +352,6 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
     commands, share, insertItems, formatItems, objectPanel, emptyPanel, onField, onAct, formatbarState, formatbarChange, status, find, replaceAll, showFound, topOf,
     cellMenuItems: () => (activePicture() ? ['sep', 'sh.pictureSwap'] : []),
     ensure: () => kind.ensure(),
-    hooks: () => ({ ...kind.hooks, editChart: undefined, contextMenu, editingMenu }),
+    hooks: () => ({ ...kind.hooks, overlay: undefined, overlayDown: undefined, editChart: undefined, contextMenu, editingMenu }),
   };
 }

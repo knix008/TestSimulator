@@ -19,6 +19,12 @@ fn is_one(v: &f64) -> bool {
 fn is_one_u(v: &u32) -> bool {
     *v == 1
 }
+fn is_zero_u(v: &u32) -> bool {
+    *v == 0
+}
+fn is_yes(v: &bool) -> bool {
+    *v
+}
 fn yes() -> bool {
     true
 }
@@ -45,18 +51,114 @@ pub struct Pres {
     /// Drawing guides (editor only): `dir` "h" (a horizontal line at `pos` points from the top) or "v".
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub guides: Vec<Guide>,
+    /// The slide layouts when they are not just the nine built-in ones (see `deck::layouts_of`).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub layouts: Vec<LayoutDef>,
+    /// Further slide masters (a layout names the one it belongs to).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub masters: Vec<Master>,
+    /// Shows of chosen slides in their own order.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom_shows: Vec<CustomShow>,
+    /// The look of printed notes pages and handouts.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes_master: Option<PageMaster>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub handout_master: Option<PageMaster>,
+    /// The author called it finished: the editor asks before changing it.
+    #[serde(skip_serializing_if = "is_false")]
+    pub finished: bool,
 }
 
 impl Default for Pres {
     fn default() -> Self {
-        Pres { width: 960.0, height: 540.0, theme: Theme::default(), slides: Vec::new(), meta: Meta::default(), sections: Vec::new(), master: None, show: None, guides: Vec::new() }
+        Pres {
+            width: 960.0,
+            height: 540.0,
+            theme: Theme::default(),
+            slides: Vec::new(),
+            meta: Meta::default(),
+            sections: Vec::new(),
+            master: None,
+            show: None,
+            guides: Vec::new(),
+            layouts: Vec::new(),
+            masters: Vec::new(),
+            custom_shows: Vec::new(),
+            notes_master: None,
+            handout_master: None,
+            finished: false,
+        }
     }
 }
 
+/// A slide master: the drawing behind its slides. Its placeholders ("title", "body", "date", "footer",
+/// "slideNumber") are not drawn: they say where those go and how their text looks, level by level.
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Master {
     pub elements: Vec<El>,
+    /// Empty for the presentation's first master.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub id: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub name: String,
+    /// A further master's own theme (the first one has the presentation's).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub theme: Option<Theme>,
+}
+
+/// A slide layout: its placeholders (with their prompts) and its drawing.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct LayoutDef {
+    pub id: String,
+    pub name: String,
+    /// The built-in layout it is like ("titleContent", …): what programs that know only those show.
+    pub base: String,
+    /// The master it belongs to (empty: the first).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub master: String,
+    pub elements: Vec<El>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<Fill>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub hide_master: bool,
+}
+
+/// A show of chosen slides (ids, in order).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct CustomShow {
+    pub name: String,
+    pub slides: Vec<String>,
+}
+
+/// The header, footer, date and number of printed notes pages or handouts, and their drawing.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct PageMaster {
+    pub header: String,
+    pub footer: String,
+    pub date: bool,
+    /// A fixed date; empty: today's.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub date_text: String,
+    pub number: bool,
+    pub landscape: bool,
+    /// Handouts: slides a page.
+    #[serde(skip_serializing_if = "is_zero_u")]
+    pub per: u32,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub background: Option<Fill>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub elements: Vec<El>,
+}
+
+impl Default for PageMaster {
+    fn default() -> Self {
+        PageMaster { header: String::new(), footer: String::new(), date: true, date_text: String::new(), number: true, landscape: false, per: 0, background: None, elements: Vec::new() }
+    }
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -67,11 +169,48 @@ pub struct ShowSettings {
     pub looping: bool,
     /// Slides advance after their `advanceAfter` times.
     pub use_timings: bool,
+    /// "" or "speaker": full screen by a speaker; "window": in a window by a reader; "kiosk": by itself.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    /// The slides shown: a custom show by name, or a range of numbers (0: all).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub custom: String,
+    #[serde(skip_serializing_if = "is_zero_u")]
+    pub from: u32,
+    #[serde(skip_serializing_if = "is_zero_u")]
+    pub to: u32,
+    #[serde(skip_serializing_if = "is_false")]
+    pub no_narration: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub no_animation: bool,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub pen_color: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub laser_color: String,
+    /// Clips show their controls when pointed at.
+    #[serde(skip_serializing_if = "is_yes")]
+    pub media_controls: bool,
+    /// Subtitles beside the slide are left to the presenter's view.
+    #[serde(skip_serializing_if = "is_false")]
+    pub presenter: bool,
 }
 
 impl Default for ShowSettings {
     fn default() -> Self {
-        ShowSettings { looping: false, use_timings: true }
+        ShowSettings {
+            looping: false,
+            use_timings: true,
+            kind: String::new(),
+            custom: String::new(),
+            from: 0,
+            to: 0,
+            no_narration: false,
+            no_animation: false,
+            pen_color: String::new(),
+            laser_color: String::new(),
+            media_controls: true,
+            presenter: false,
+        }
     }
 }
 
@@ -95,6 +234,10 @@ pub struct Comment {
     pub date: String,
     pub x: f64,
     pub y: f64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub replies: Vec<Comment>,
+    #[serde(skip_serializing_if = "is_false")]
+    pub resolved: bool,
 }
 
 /// A diagram graphic: an outline of nodes (text and level) laid out by `layout` (see `diagram.rs`).
@@ -123,7 +266,7 @@ pub struct DiagramNode {
 }
 
 /// Sound or video on a slide; the clip itself is the element's `src` (a data URL).
-#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
 #[serde(rename_all = "camelCase", default)]
 pub struct MediaInfo {
     /// "audio" or "video".
@@ -147,6 +290,62 @@ pub struct MediaInfo {
     /// Subtitle tracks (WebVTT).
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub captions: Vec<Caption>,
+    /// Loudness, 0 to 1.
+    #[serde(skip_serializing_if = "is_one")]
+    pub volume: f64,
+    /// Seconds the sound takes to come up at the start and to go down at the end.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub fade_in: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub fade_out: f64,
+    /// Plays on over this many slides (0: stops with its slide; 999: to the end).
+    #[serde(skip_serializing_if = "is_zero_u")]
+    pub across: u32,
+    /// Not drawn in the show while it is not playing.
+    #[serde(skip_serializing_if = "is_false")]
+    pub hide: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub rewind: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub full_screen: bool,
+    /// Recorded while rehearsing (left out when the show has no narration).
+    #[serde(skip_serializing_if = "is_false")]
+    pub narration: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub bookmarks: Vec<Bookmark>,
+}
+
+impl Default for MediaInfo {
+    fn default() -> Self {
+        MediaInfo {
+            kind: String::new(),
+            mime: String::new(),
+            autoplay: false,
+            looping: false,
+            poster: None,
+            trim_start: 0.0,
+            trim_end: 0.0,
+            duration: 0.0,
+            captions: Vec::new(),
+            volume: 1.0,
+            fade_in: 0.0,
+            fade_out: 0.0,
+            across: 0,
+            hide: false,
+            rewind: false,
+            full_screen: false,
+            narration: false,
+            bookmarks: Vec::new(),
+        }
+    }
+}
+
+/// A named moment of a clip (seconds).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Bookmark {
+    pub name: String,
+    pub time: f64,
 }
 
 /// One subtitle track of a clip.
@@ -201,6 +400,29 @@ pub struct Meta {
     pub modified: String,
     #[serde(skip_serializing_if = "String::is_empty")]
     pub keywords: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub comments: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub category: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub status: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub company: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub manager: String,
+    /// The author's own properties.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub custom: Vec<Property>,
+}
+
+/// An own document property: text, or (by `kind`) "number", "date", "yes".
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Property {
+    pub name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub kind: String,
+    pub value: String,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
@@ -345,6 +567,15 @@ pub enum Fill {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         fit: Option<String>,
     },
+    /// Two colours in a small pattern ("pct50", "ltHorz", "cross", … as in DrawingML).
+    Pattern {
+        #[serde(default)]
+        pattern: String,
+        #[serde(default)]
+        color: String,
+        #[serde(default)]
+        back: String,
+    },
     #[serde(other)]
     Unknown,
 }
@@ -370,6 +601,7 @@ impl Fill {
         match self {
             Fill::Solid { color, .. } => Some(color),
             Fill::Gradient { stops, .. } => stops.first().map(|s| s.color.as_str()),
+            Fill::Pattern { color, .. } => Some(color),
             _ => None,
         }
     }
@@ -438,6 +670,84 @@ impl Default for Shadow {
     }
 }
 
+/// An element's look beyond fill, line and shadow (see pptx/effects3.rs).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Effects {
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub glow: Option<Glow>,
+    /// How far the edges fade (pt).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub soft: f64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub reflection: Option<Reflection>,
+    /// A shadow inside the shape.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub inner: Option<Shadow>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub bevel: Option<Bevel>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub turn: Option<Turn>,
+    /// Opacity of a picture or texture fill (0 to 1).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub fill_alpha: Option<f64>,
+    /// Pictures: "gray", "bw:0.5", "duo:#dark:#light".
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub recolor: String,
+}
+
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Glow {
+    pub color: String,
+    pub radius: f64,
+    pub alpha: f64,
+}
+impl Default for Glow {
+    fn default() -> Self {
+        Glow { color: "#ffc000".into(), radius: 8.0, alpha: 0.6 }
+    }
+}
+
+/// The mirrored picture below: how strong it starts, how much of the height shows, how far below (pt).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Reflection {
+    pub alpha: f64,
+    pub size: f64,
+    pub gap: f64,
+    pub blur: f64,
+}
+impl Default for Reflection {
+    fn default() -> Self {
+        Reflection { alpha: 0.5, size: 0.35, gap: 0.0, blur: 0.5 }
+    }
+}
+
+/// A raised edge ("circle", "angle", "relaxedInset", … as in DrawingML), its size in points.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Bevel {
+    pub kind: String,
+    pub w: f64,
+    pub h: f64,
+}
+impl Default for Bevel {
+    fn default() -> Self {
+        Bevel { kind: "circle".into(), w: 6.0, h: 6.0 }
+    }
+}
+
+/// Turned in space: degrees about the x, y and z axes, and the angle of view (0: no perspective).
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Turn {
+    pub x: f64,
+    pub y: f64,
+    pub z: f64,
+    pub perspective: f64,
+}
+
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
 #[serde(rename_all = "camelCase", default)]
 pub struct Transition {
@@ -449,6 +759,25 @@ pub struct Transition {
     #[serde(default = "yes")]
     pub advance_on_click: bool,
     pub advance_after: Option<f64>,
+    /// The variant of the transition ("black", "in", "horizontal", "byWord", … see `effects`).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub option: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound: Option<Sound>,
+}
+
+/// A sound that goes with a transition or an effect.
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct Sound {
+    pub name: String,
+    /// The sound (a data URL); empty with `stop`: the sound that plays ends.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub src: String,
+    #[serde(rename = "loop", skip_serializing_if = "is_false")]
+    pub looping: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub stop: bool,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -459,6 +788,9 @@ pub struct Slide {
     pub background: Option<Fill>,
     pub elements: Vec<El>,
     pub notes: String,
+    /// The notes with their formatting (when it is more than plain text; `notes` is its text).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub notes_body: Option<TextBody>,
     pub hidden: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub transition: Option<Transition>,
@@ -473,7 +805,7 @@ pub struct Slide {
 
 impl Default for Slide {
     fn default() -> Self {
-        Slide { id: String::new(), layout: "blank".into(), background: None, elements: Vec::new(), notes: String::new(), hidden: false, transition: None, name: String::new(), comments: Vec::new(), hide_master: false }
+        Slide { id: String::new(), layout: "blank".into(), background: None, elements: Vec::new(), notes: String::new(), notes_body: None, hidden: false, transition: None, name: String::new(), comments: Vec::new(), hide_master: false }
     }
 }
 
@@ -527,11 +859,81 @@ pub struct Anim {
     /// Motion path (effect "path"): SVG path data (M, L, C, Z) in points, relative to the element's place.
     #[serde(skip_serializing_if = "String::is_empty")]
     pub path: String,
+    /// The variant of the effect ("in", "horizontal", "8", … see `effects`); a motion path's shape name.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub option: String,
+    /// How much: degrees of a turn, the size in percent, the transparency in percent.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub amount: f64,
+    /// The colour of a colour effect.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub color: String,
+    /// How often it plays (0 and 1: once); `until`: "click" or "slide" repeats until then.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub repeat: f64,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub until: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub rewind: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub reverse: bool,
+    /// Parts of the time (0 to 1) the effect takes to get up to speed and to slow down.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub accel: f64,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub decel: f64,
+    /// After the effect: "" nothing, "dim" (to `after_color`), "hide", "hideClick" (at the next click).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub after: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub after_color: String,
+    /// Text comes "word" by word or "letter" by letter; `part_delay`: percent of the time between them.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub by: String,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub part_delay: f64,
+    /// Charts and diagrams come by "series", "category", "seriesPoint", "categoryPoint" or "node".
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub build: String,
+    /// Starts when this element is clicked (its id), or when a clip there reaches `bookmark`.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub on_click: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub bookmark: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sound: Option<Sound>,
 }
 
 impl Default for Anim {
     fn default() -> Self {
-        Anim { kind: "entrance".into(), effect: "fade".into(), dir: String::new(), trigger: "click".into(), delay: 0.0, duration: 0.5, by_paragraph: false, order: 0, path: String::new() }
+        Anim {
+            kind: "entrance".into(),
+            effect: "fade".into(),
+            dir: String::new(),
+            trigger: "click".into(),
+            delay: 0.0,
+            duration: 0.5,
+            by_paragraph: false,
+            order: 0,
+            path: String::new(),
+            option: String::new(),
+            amount: 0.0,
+            color: String::new(),
+            repeat: 0.0,
+            until: String::new(),
+            rewind: false,
+            reverse: false,
+            accel: 0.0,
+            decel: 0.0,
+            after: String::new(),
+            after_color: String::new(),
+            by: String::new(),
+            part_delay: 0.0,
+            build: String::new(),
+            on_click: String::new(),
+            bookmark: String::new(),
+            sound: None,
+        }
     }
 }
 
@@ -621,6 +1023,30 @@ pub struct El {
     /// type "ink": the strokes (see `crate::ink`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub ink: Option<crate::ink::Ink>,
+    /// Not drawn (the selection pane's eye).
+    #[serde(skip_serializing_if = "is_false")]
+    pub invisible: bool,
+    /// What the link says when pointed at, and what pointing at the element does ("#next", an address, …).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub link_tip: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub hover: Option<String>,
+    /// A sound when the element is clicked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub click_sound: Option<Sound>,
+    /// A zoom comes back to its slide when the slide (or section) it showed ends; `zoomEnd`: the last slide of a section zoom.
+    #[serde(skip_serializing_if = "is_false")]
+    pub zoom_back: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub zoom_end: Option<String>,
+    /// type "object": a file put on the slide (`src` is it, `file` its name).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub file: String,
+    /// Alternative text is not needed (decoration).
+    #[serde(skip_serializing_if = "is_false")]
+    pub decorative: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub effects: Option<Effects>,
 }
 
 impl Default for El {
@@ -665,6 +1091,15 @@ impl Default for El {
             opacity: 1.0,
             art: None,
             ink: None,
+            invisible: false,
+            link_tip: String::new(),
+            hover: None,
+            click_sound: None,
+            zoom_back: false,
+            zoom_end: None,
+            file: String::new(),
+            decorative: false,
+            effects: None,
         }
     }
 }
@@ -705,6 +1140,12 @@ pub struct TextBody {
     pub wrap: bool,
     pub columns: u32,
     pub vertical: bool,
+    /// How vertical text stands: "" turned right with upright Hangul, "90", "270", "stacked".
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub turn: String,
+    /// The room between columns, points.
+    #[serde(skip_serializing_if = "is_zero")]
+    pub column_gap: f64,
     /// Shrink-on-overflow scale the file carried (1 = none).
     #[serde(skip_serializing_if = "is_one")]
     pub font_scale: f64,
@@ -712,7 +1153,7 @@ pub struct TextBody {
 
 impl Default for TextBody {
     fn default() -> Self {
-        TextBody { paragraphs: Vec::new(), v_align: "top".into(), insets: [7.2, 3.6, 7.2, 3.6], autofit: "none".into(), wrap: true, columns: 1, vertical: false, font_scale: 1.0 }
+        TextBody { paragraphs: Vec::new(), v_align: "top".into(), insets: [7.2, 3.6, 7.2, 3.6], autofit: "none".into(), wrap: true, columns: 1, vertical: false, turn: String::new(), column_gap: 0.0, font_scale: 1.0 }
     }
 }
 
@@ -736,12 +1177,25 @@ pub struct Para {
     /// Left margin of the paragraph, points.
     #[serde(skip_serializing_if = "is_zero")]
     pub margin_left: f64,
+    /// Exact line spacing in points (0: `lineSpacing` times the line).
+    #[serde(skip_serializing_if = "is_zero")]
+    pub line_exact: f64,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tabs: Vec<TabStop>,
     pub runs: Vec<Run>,
+}
+
+/// A tab stop: points from the left; "left", "center", "right", "decimal".
+#[derive(Serialize, Deserialize, Clone, Debug, PartialEq, Default)]
+#[serde(rename_all = "camelCase", default)]
+pub struct TabStop {
+    pub pos: f64,
+    pub align: String,
 }
 
 impl Default for Para {
     fn default() -> Self {
-        Para { align: "left".into(), level: 0, bullet: None, line_spacing: 1.0, space_before: 0.0, space_after: 0.0, indent: 0.0, margin_left: 0.0, runs: Vec::new() }
+        Para { align: "left".into(), level: 0, bullet: None, line_spacing: 1.0, space_before: 0.0, space_after: 0.0, indent: 0.0, margin_left: 0.0, line_exact: 0.0, tabs: Vec::new(), runs: Vec::new() }
     }
 }
 
@@ -769,11 +1223,14 @@ pub struct Bullet {
     pub size: f64,
     #[serde(skip_serializing_if = "is_one_u")]
     pub start_at: u32,
+    /// type "picture": the picture (a data URL).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub src: String,
 }
 
 impl Default for Bullet {
     fn default() -> Self {
-        Bullet { kind: "char".into(), char: "•".into(), scheme: String::new(), color: None, font: None, size: 1.0, start_at: 1 }
+        Bullet { kind: "char".into(), char: "•".into(), scheme: String::new(), color: None, font: None, size: 1.0, start_at: 1, src: String::new() }
     }
 }
 
@@ -823,6 +1280,15 @@ pub struct Run {
     /// Effects on the letters: "outline:#rrggbb:width;shadow:#rrggbb:dx:dy:blur;glow:#rrggbb:radius" (pt).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub effect: String,
+    /// The underline's kind when it is not one line ("double", "heavy", "dotted", "dash", "dotDash", "wavy", "words") and its colour.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub underline_kind: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub underline_color: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub double_strike: bool,
+    #[serde(skip_serializing_if = "is_false")]
+    pub small_caps: bool,
 }
 
 impl Default for Run {
@@ -845,6 +1311,10 @@ impl Default for Run {
             spacing: 0.0,
             field: None,
             effect: String::new(),
+            underline_kind: String::new(),
+            underline_color: String::new(),
+            double_strike: false,
+            small_caps: false,
         }
     }
 }
@@ -896,6 +1366,11 @@ pub struct Borders {
     pub r: Option<Line>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub b: Option<Line>,
+    /// The lines across the cell: from the top left down, from the bottom left up.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub down: Option<Line>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub up: Option<Line>,
 }
 
 #[derive(Serialize, Deserialize, Clone, Debug, PartialEq)]
@@ -942,11 +1417,27 @@ pub struct Chart {
     pub percent: bool,
     #[serde(skip_serializing_if = "is_false")]
     pub data_labels: bool,
+    /// Axis titles, gridlines, the scale of the value axis.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub x_title: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub y_title: String,
+    #[serde(skip_serializing_if = "is_false")]
+    pub no_grid: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y_min: Option<f64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub y_max: Option<f64>,
+    /// What only some charts say: `markers`, `seriesOptions` (type, secondary axis, colour, trendline, error bars,
+    /// smoothing), `axes` (log scale, order, steps, number format, second axis), `labels`, `fill`, `plotFill`,
+    /// `pointColors`, `binning`, `box`, `totals` (see pptx/chart.rs).
+    #[serde(flatten)]
+    pub more: serde_json::Map<String, serde_json::Value>,
 }
 
 impl Default for Chart {
     fn default() -> Self {
-        Chart { kind: "column".into(), title: String::new(), categories: Vec::new(), series: Vec::new(), legend: "bottom".into(), stacked: false, percent: false, data_labels: false }
+        Chart { kind: "column".into(), title: String::new(), categories: Vec::new(), series: Vec::new(), legend: "bottom".into(), stacked: false, percent: false, data_labels: false, x_title: String::new(), y_title: String::new(), no_grid: false, y_min: None, y_max: None, more: Default::default() }
     }
 }
 
@@ -1012,11 +1503,12 @@ impl Pres {
                 });
             }
         }
-        // The master's elements: ids of their own ("m1", …).
-        if let Some(m) = &mut self.master {
-            let mut used = std::collections::HashSet::new();
-            let mut n = 0;
-            for e in &mut m.elements {
+        // The elements of masters and layouts: ids of their own ("m1", …).
+        let mut used = std::collections::HashSet::new();
+        let mut n = 0;
+        let lists = self.master.iter_mut().map(|m| &mut m.elements).chain(self.masters.iter_mut().map(|m| &mut m.elements)).chain(self.layouts.iter_mut().map(|l| &mut l.elements));
+        for list in lists {
+            for e in list {
                 e.walk_mut(&mut |e| {
                     if e.id.is_empty() || !used.insert(e.id.clone()) {
                         loop {

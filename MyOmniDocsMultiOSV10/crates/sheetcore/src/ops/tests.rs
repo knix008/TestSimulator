@@ -188,8 +188,8 @@ fn copy_paste() {
     assert_eq!(input(&wb, "B10"), "2");
     run(&mut wb, json!({"op":"copy","sheet":0,"from":"A1:B1","toSheet":0,"to":{"r":19,"c":0},"transpose":true})).unwrap();
     assert_eq!(val(&wb, "A20"), Value::Num(1.0));
-    // Relative refs move with the cell; B1's A1 would land left of column A.
-    assert_eq!(input(&wb, "A21"), "=#REF!*2");
+    // References turn with the cells: the cell to the left becomes the cell above.
+    assert_eq!(input(&wb, "A21"), "=A20*2");
     // Cut moves and references follow.
     let mut wb = wb_with(&[("A1", "5"), ("C1", "=A1+1")]);
     run(&mut wb, json!({"op":"copy","sheet":0,"from":"A1:A1","toSheet":0,"to":{"r":3,"c":0},"cut":true})).unwrap();
@@ -255,12 +255,13 @@ fn conditional_formats() {
     run(&mut wb, json!({"op":"conditional","sheet":0,"index":null,"rule":{"range":"A1:A3","type":"dataBar"}})).unwrap();
     let cf = crate::cf::compute(&wb.doc, &wb.styles, 0, wb.now());
     let red = wb.styles.find(&Style { fill: Some("#ff0000".into()), ..Default::default() }).unwrap();
-    assert_eq!(cf[&(1, 0)].style, Some(red));
-    assert_eq!(cf[&(0, 0)].style, None);
+    assert_eq!(cf[&(1, 0)].styles, [red]);
+    assert_eq!(cf[&(0, 0)].styles, [] as [u32; 0]);
     assert_eq!(cf[&(0, 0)].fill.as_deref(), Some("#000000"));
-    assert_eq!(cf[&(2, 0)].fill.as_deref(), Some("#ffffff"));
-    assert_eq!(cf[&(2, 0)].bar, Some(1.0));
-    assert!(cf[&(0, 1)].style.is_some() && !cf.contains_key(&(2, 1)));
+    // The first rule paints; the scale below it does not.
+    assert_eq!(cf[&(2, 0)].fill, None);
+    assert_eq!(cf[&(2, 0)].bar.as_ref().map(|b| b.to), Some(1.0));
+    assert!(!cf[&(0, 1)].styles.is_empty() && !cf.contains_key(&(2, 1)));
     run(&mut wb, json!({"op":"conditional","sheet":0,"index":0,"rule":null})).unwrap();
     assert_eq!(wb.doc.sheets[0].conditional.len(), 3);
 }

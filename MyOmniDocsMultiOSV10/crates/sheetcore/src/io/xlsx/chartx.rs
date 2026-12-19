@@ -227,9 +227,8 @@ fn trendline(o: Option<&Map<String, Json>>) -> String {
 
 /// Values of a custom error bar: a range reference or a list of numbers.
 fn err_values(spec: &str, sheet_name: &str) -> String {
-    let local = spec.trim().rsplit('!').next().unwrap_or("").replace('$', "");
-    if let Some(r) = Rect::parse(&local) {
-        return format!("<c:numRef><c:f>{}</c:f></c:numRef>", xml_escape(&abs_ref(sheet_name, &r)));
+    if let Some((away, r)) = crate::chartx::split_ref(spec) {
+        return format!("<c:numRef><c:f>{}</c:f></c:numRef>", xml_escape(&abs_ref(away.as_deref().unwrap_or(sheet_name), &r)));
     }
     let vals: Vec<f64> = spec.split([',', ';']).filter_map(|t| t.trim().parse().ok()).collect();
     let mut x = format!("<c:numLit><c:formatCode>General</c:formatCode><c:ptCount val=\"{}\"/>", vals.len());
@@ -274,9 +273,9 @@ fn err_bars(o: Option<&Map<String, Json>>, group: Group, sheet_name: &str) -> St
 }
 
 fn cat_xml(s: &Series, sheet_name: &str, tag: &str) -> String {
-    match &s.cat_ref {
+    match s.cat_f(sheet_name) {
         Some(r) => {
-            let fr = xml_escape(&abs_ref(sheet_name, r));
+            let fr = xml_escape(&r);
             match &s.cat_nums {
                 Some(nums) if !nums.is_empty() && nums.iter().all(|n| n.is_some()) => format!("<{tag}><c:numRef><c:f>{fr}</c:f>{}</c:numRef></{tag}>", num_cache(nums)),
                 _ => format!("<{tag}><c:strRef><c:f>{fr}</c:f>{}</c:strRef></{tag}>", str_cache(&s.cats)),
@@ -293,15 +292,48 @@ fn cat_xml(s: &Series, sheet_name: &str, tag: &str) -> String {
     }
 }
 
-fn val_xml(s: &Series, sheet_name: &str, tag: &str) -> String {
-    format!("<{tag}><c:numRef><c:f>{}</c:f>{}</c:numRef></{tag}>", xml_escape(&abs_ref(sheet_name, &s.val_ref)), num_cache(&s.vals))
+pub(super) fn val_xml(s: &Series, sheet_name: &str, tag: &str) -> String {
+    let cache = num_cache(&s.vals);
+    if s.literal {
+        return format!("<{tag}>{}</{tag}>", cache.replace("c:numCache>", "c:numLit>"));
+    }
+    format!("<{tag}><c:numRef><c:f>{}</c:f>{cache}</c:numRef></{tag}>", xml_escape(&s.val_f(sheet_name)))
 }
 
 fn tx_xml(s: &Series, sheet_name: &str) -> String {
-    match &s.name_ref {
-        Some(r) => format!("<c:tx><c:strRef><c:f>{}</c:f>{}</c:strRef></c:tx>", xml_escape(&abs_ref(sheet_name, r)), str_cache(std::slice::from_ref(&s.name))),
+    match s.name_f(sheet_name) {
+        Some(r) => format!("<c:tx><c:strRef><c:f>{}</c:f>{}</c:strRef></c:tx>", xml_escape(&r), str_cache(std::slice::from_ref(&s.name))),
         None => format!("<c:tx><c:v>{}</c:v></c:tx>", xml_escape(&s.name)),
     }
+}
+
+/// How the line of a series is broken.
+fn dash(o: Option<&Json>) -> String {
+    let d = match s(o, "dash") {
+        Some("dash") => "dash",
+        Some("dot") => "sysDot",
+        Some("dashDot") => "dashDot",
+        _ => return String::new(),
+    };
+    format!("<a:prstDash val=\"{d}\"/>")
+}
+
+/// The points with a look of their own.
+fn points(o: Option<&Json>, group: Group) -> String {
+    let Some(m) = o.and_then(|o| o.get("points")).and_then(Json::as_object) else { return String::new() };
+    let mut list: Vec<(u32, &str)> = m.iter().filter_map(|(k, c)| Some((k.parse().ok()?, c.as_str()?))).collect();
+    list.sort_unstable();
+    let mut x = String::new();
+    for (i, c) in list {
+        let inner = match group {
+            Group::Line | Group::Scatter | Group::Radar => format!("<c:marker><c:symbol val=\"circle\"/><c:size val=\"5\"/><c:spPr>{}</c:spPr></c:marker><c:bubble3D val=\"0\"/>", solid(c)),
+            Group::Bar => format!("<c:invertIfNegative val=\"0\"/><c:bubble3D val=\"0\"/><c:spPr>{}</c:spPr>", solid(c)),
+            Group::Pie | Group::Doughnut => format!("<c:bubble3D val=\"0\"/><c:spPr>{}</c:spPr>", solid(c)),
+            _ => continue,
+        };
+        let _ = write!(x, "<c:dPt><c:idx val=\"{i}\"/>{inner}</c:dPt>");
+    }
+    x
 }
 
 /// One c:ser element.
@@ -314,7 +346,12 @@ fn ser_xml(chart: &Chart, kind: &str, group: Group, stacked: bool, i: usize, sr:
     let lineish = matches!(group, Group::Line | Group::Scatter | Group::Stock) || (group == Group::Radar && kind != "radarFilled");
     match (&color, lineish) {
         (Some(c), true) => {
-            let _ = write!(x, "<c:spPr><a:ln w=\"28575\" cap=\"rnd\">{}<a:round/></a:ln></c:spPr>", solid(c));
+            let w = f(oj, "width").filter(|w| *w > 0.0).map_or(28575, |w| (w * 9525.0).round() as i64);
+            let _ = write!(x, "<c:spPr><a:ln w=\"{w}\" cap=\"rnd\">{}{}<a:round/></a:ln></c:spPr>", solid(c), dash(oj));
+        }
+        (None, true) if group != Group::Stock && (f(oj, "width").is_some() || s(oj, "dash").is_some()) => {
+            let w = f(oj, "width").filter(|w| *w > 0.0).map_or(28575, |w| (w * 9525.0).round() as i64);
+            let _ = write!(x, "<c:spPr><a:ln w=\"{w}\" cap=\"rnd\">{}<a:round/></a:ln></c:spPr>", dash(oj));
         }
         (Some(c), false) => {
             let _ = write!(x, "<c:spPr>{}</c:spPr>", solid(c));
@@ -341,6 +378,7 @@ fn ser_xml(chart: &Chart, kind: &str, group: Group, stacked: bool, i: usize, sr:
     if group == Group::Pie && kind == "pieExploded" {
         x.push_str("<c:explosion val=\"12\"/>");
     }
+    x.push_str(&points(oj, group));
     if group != Group::Surface {
         x.push_str(&dlbls(chart, group, stacked));
     }
@@ -469,6 +507,15 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
     groups.sort();
     groups.dedup();
     let has_secondary = groups.iter().any(|g| g.1);
+    // Deep columns and pies have chart elements of their own, which stand alone.
+    let deep = opt(chart, "depth").and_then(Json::as_bool) == Some(true) && groups.len() == 1 && matches!(groups[0].0, Group::Bar | Group::Pie);
+    let whole = |k: &str, lo: f64, hi: f64| opt(chart, k).and_then(Json::as_f64).map(|v| v.clamp(lo, hi).round());
+    let on = |k: &str| opt(chart, k).and_then(Json::as_bool) == Some(true);
+    let gap = whole("gapWidth", 0.0, 500.0).unwrap_or(150.0);
+    let overlap = whole("overlap", -100.0, 100.0).or(stacked.then_some(100.0)).map(|v| format!("<c:overlap val=\"{v}\"/>")).unwrap_or_default();
+    let drop = if on("dropLines") { "<c:dropLines/>" } else { "" };
+    let hilo = if on("hiLowLines") { "<c:hiLowLines/>" } else { "" };
+    let updown = if on("upDownBars") { "<c:upDownBars><c:gapWidth val=\"150\"/><c:upBars/><c:downBars/></c:upDownBars>" } else { "" };
     let mut plot = String::new();
     for &(g, sec) in &groups {
         let axes = if sec { "<c:axId val=\"500000003\"/><c:axId val=\"500000004\"/>" } else { "<c:axId val=\"500000001\"/><c:axId val=\"500000002\"/>" };
@@ -476,14 +523,14 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
         let x = match g {
             Group::Bar => {
                 let gr = if percent { "percentStacked" } else if stacked { "stacked" } else { "clustered" };
-                format!(
-                    "<c:barChart><c:barDir val=\"{}\"/><c:grouping val=\"{gr}\"/><c:varyColors val=\"0\"/>{sers}<c:gapWidth val=\"150\"/>{}{axes}</c:barChart>",
-                    if horizontal { "bar" } else { "col" },
-                    if stacked { "<c:overlap val=\"100\"/>" } else { "" }
-                )
+                let (dir, end) = (if horizontal { "bar" } else { "col" }, if deep { "bar3DChart" } else { "barChart" });
+                let tail = if deep { "<c:shape val=\"box\"/>" } else { overlap.as_str() };
+                let third = if deep { "<c:axId val=\"0\"/>" } else { "" };
+                format!("<c:{end}><c:barDir val=\"{dir}\"/><c:grouping val=\"{gr}\"/><c:varyColors val=\"0\"/>{sers}<c:gapWidth val=\"{gap}\"/>{tail}{axes}{third}</c:{end}>")
             }
-            Group::Line => format!("<c:lineChart><c:grouping val=\"{grouping}\"/><c:varyColors val=\"0\"/>{sers}<c:marker val=\"1\"/>{axes}</c:lineChart>"),
-            Group::Area => format!("<c:areaChart><c:grouping val=\"{grouping}\"/><c:varyColors val=\"0\"/>{sers}{axes}</c:areaChart>"),
+            Group::Line => format!("<c:lineChart><c:grouping val=\"{grouping}\"/><c:varyColors val=\"0\"/>{sers}{drop}{hilo}{updown}<c:marker val=\"1\"/>{axes}</c:lineChart>"),
+            Group::Area => format!("<c:areaChart><c:grouping val=\"{grouping}\"/><c:varyColors val=\"0\"/>{sers}{drop}{axes}</c:areaChart>"),
+            Group::Pie if deep => format!("<c:pie3DChart><c:varyColors val=\"1\"/>{sers}</c:pie3DChart>"),
             Group::Pie => format!("<c:pieChart><c:varyColors val=\"1\"/>{sers}<c:firstSliceAng val=\"0\"/></c:pieChart>"),
             Group::Doughnut => format!("<c:doughnutChart><c:varyColors val=\"1\"/>{sers}<c:firstSliceAng val=\"0\"/><c:holeSize val=\"50\"/></c:doughnutChart>"),
             Group::Scatter => {
@@ -528,7 +575,8 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
         }
     };
     let title = if chart.title.is_empty() { "<c:autoTitleDeleted val=\"1\"/>".to_string() } else { format!("{}<c:autoTitleDeleted val=\"0\"/>", title_xml(&chart.title)) };
-    let view3d = if groups.iter().any(|g| g.0 == Group::Surface) { "<c:view3D><c:rotX val=\"90\"/><c:rotY val=\"0\"/><c:rAngAx val=\"0\"/><c:perspective val=\"0\"/></c:view3D>" } else { "" };
+    let view3d = if groups.iter().any(|g| g.0 == Group::Surface) { "<c:view3D><c:rotX val=\"90\"/><c:rotY val=\"0\"/><c:rAngAx val=\"0\"/><c:perspective val=\"0\"/></c:view3D>" } else if deep && groups[0].0 == Group::Pie { "<c:view3D><c:rotX val=\"30\"/><c:rotY val=\"0\"/><c:rAngAx val=\"0\"/></c:view3D>" } else if deep { "<c:view3D><c:rotX val=\"15\"/><c:rotY val=\"20\"/><c:rAngAx val=\"1\"/></c:view3D>" } else { "" };
+    let table = if on("dataTable") && !axis_xml.is_empty() { "<c:dTable><c:showHorzBorder val=\"1\"/><c:showVertBorder val=\"1\"/><c:showOutline val=\"1\"/><c:showKeys val=\"1\"/></c:dTable>" } else { "" };
     let legend = match chart.legend.as_str() {
         "none" => String::new(),
         pos => format!(
@@ -546,7 +594,7 @@ pub(crate) fn classic_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
     let own = serde_json::to_string(chart).unwrap_or_default();
     format!(
         "{XML_HEAD}<c:chartSpace xmlns:c=\"{NS_C}\" xmlns:a=\"{NS_A}\" xmlns:r=\"{NS_R}\"><c:roundedCorners val=\"0\"/>\
-         <c:chart>{title}{view3d}<c:plotArea><c:layout/>{plot}{axis_xml}{plot_fill}</c:plotArea>{legend}<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart>{fill}\
+         <c:chart>{title}{view3d}<c:plotArea><c:layout/>{plot}{axis_xml}{table}{plot_fill}</c:plotArea>{legend}<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/></c:chart>{fill}\
          <c:extLst><c:ext uri=\"{EXT_URI}\" xmlns:omni=\"{NS_OMNI}\"><omni:chart>{}</omni:chart></c:ext></c:extLst></c:chartSpace>",
         xml_escape(&own)
     )
@@ -583,7 +631,7 @@ fn cx_str_dim(levels: &[Vec<String>], f: Option<String>) -> String {
 }
 
 fn cx_num_dim(s: &Series, sheet_name: &str) -> String {
-    let mut x = format!("<cx:numDim type=\"val\"><cx:f>{}</cx:f><cx:lvl ptCount=\"{}\" formatCode=\"General\">", xml_escape(&abs_ref(sheet_name, &s.val_ref)), s.vals.len());
+    let mut x = format!("<cx:numDim type=\"val\"><cx:f>{}</cx:f><cx:lvl ptCount=\"{}\" formatCode=\"General\">", xml_escape(&s.val_f(sheet_name)), s.vals.len());
     for (i, v) in s.vals.iter().enumerate() {
         if let Some(v) = v {
             let _ = write!(x, "<cx:pt idx=\"{i}\">{}</cx:pt>", num(*v));
@@ -609,7 +657,7 @@ pub(crate) fn chartex_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
                 r.c2 = first.val_ref.c1 - 1;
             }
         }
-        abs_ref(sheet_name, &r)
+        abs_ref(series[0].homes[1].as_deref().unwrap_or(sheet_name), &r)
     });
     let data_series: Vec<&Series> = match kind {
         // One data set per box; the others draw one series.
@@ -650,8 +698,8 @@ pub(crate) fn chartex_xml(sheet: &Sheet, styles: &Styles, chart: &Chart, series:
         ser_opt(chart, i).and_then(|o| o.get("color")).and_then(|v| v.as_str()).map(str::to_string).or_else(|| chart.colors.as_ref().and_then(|c| c.get(i).cloned())).map(|c| format!("<cx:spPr>{}</cx:spPr>", solid(&c))).unwrap_or_default()
     };
     let name_tx = |s: &Series| -> String {
-        match &s.name_ref {
-            Some(r) => format!("<cx:tx><cx:txData><cx:f>{}</cx:f><cx:v>{}</cx:v></cx:txData></cx:tx>", xml_escape(&abs_ref(sheet_name, r)), xml_escape(&s.name)),
+        match s.name_f(sheet_name) {
+            Some(r) => format!("<cx:tx><cx:txData><cx:f>{}</cx:f><cx:v>{}</cx:v></cx:txData></cx:tx>", xml_escape(&r), xml_escape(&s.name)),
             None => cx_text(&s.name),
         }
     };
@@ -918,14 +966,40 @@ fn read_ser_opts(ser: Node, group: &str, kind_default: &str) -> Map<String, Json
         }
         for k in ["plus", "minus"] {
             if let Some(p) = child(e, k) {
-                let spec = match p.descendants().find(|n| n.tag_name().name() == "f").and_then(rect_of) {
-                    Some(r) => r.a1(),
+                let spec = match p.descendants().find(|n| n.tag_name().name() == "f").and_then(|f| f.text()).and_then(crate::chartx::split_ref) {
+                    Some((away, r)) => crate::chartx::join_ref(away.as_deref(), &r),
                     None => p.descendants().filter(|n| n.tag_name().name() == "v").filter_map(|n| n.text()).collect::<Vec<_>>().join(", "),
                 };
                 m.insert(k.into(), json!(spec));
             }
         }
         o.insert("errorBars".into(), Json::Object(m));
+    }
+    let mut points = Map::new();
+    for p in children(ser, "dPt") {
+        let look = child(p, "spPr").or_else(|| child(p, "marker").and_then(|m| child(m, "spPr")));
+        // The fill, not the outline.
+        let fill = look.and_then(|l| child(l, "solidFill")).and_then(srgb);
+        if let (Some(i), Some(c)) = (val_of(p, "idx"), fill) {
+            points.insert(i, json!(c));
+        }
+    }
+    if !points.is_empty() {
+        o.insert("points".into(), Json::Object(points));
+    }
+    if let Some(l) = child(ser, "spPr").and_then(|p| child(p, "ln")).filter(|_| matches!(group, "lineChart" | "scatterChart" | "radarChart")) {
+        if let Some(w) = attr(l, "w").and_then(|w| w.parse::<f64>().ok()).filter(|w| *w > 0.0 && *w != 28575.0) {
+            o.insert("width".into(), json!((w / 952.5).round() / 10.0));
+        }
+        let d = match val_of(l, "prstDash").as_deref() {
+            Some("dash" | "lgDash" | "sysDash") => "dash",
+            Some("dot" | "sysDot") => "dot",
+            Some("dashDot" | "lgDashDot" | "lgDashDotDot" | "sysDashDot" | "sysDashDotDot") => "dashDot",
+            _ => "",
+        };
+        if !d.is_empty() {
+            o.insert("dash".into(), json!(d));
+        }
     }
     if matches!(group, "lineChart" | "scatterChart") {
         if val_of(ser, "smooth").as_deref() == Some("1") {
@@ -978,6 +1052,58 @@ fn read_labels(plot: Node) -> Option<Json> {
     Some(Json::Object(m))
 }
 
+/// The references of each series as the file has them, for `chartx::settle`.
+fn read_refs(plot: Node) -> Vec<Json> {
+    // The points of a cache or a list, in their places.
+    let points = |n: Node| -> Vec<Option<String>> {
+        let len = n.descendants().find(|x| x.tag_name().name() == "ptCount").and_then(|x| attr(x, "val")).and_then(|v| v.parse::<usize>().ok()).unwrap_or(0).min(100_000);
+        let mut out = vec![None; len];
+        for p in n.descendants().filter(|x| x.tag_name().name() == "pt") {
+            if let Some(slot) = attr(p, "idx").and_then(|v| v.parse::<usize>().ok()).and_then(|i| out.get_mut(i)) {
+                *slot = Some(child(p, "v").and_then(|v| v.text()).unwrap_or("").to_string());
+            }
+        }
+        out
+    };
+    let formula = |n: Node| n.descendants().find(|x| x.tag_name().name() == "f").and_then(|x| x.text()).map(|t| t.trim().to_string());
+    let numbers = |n: Node| Json::Array(points(n).into_iter().map(|p| p.and_then(|t| t.parse::<f64>().ok()).map_or(Json::Null, |v| json!(v))).collect());
+    let mut found: Vec<(usize, Vec<Json>)> = Vec::new();
+    for g in plot.children().filter(|n| n.is_element() && n.tag_name().name().ends_with("Chart")) {
+        for ser in children(g, "ser") {
+            let order = val_of(ser, "order").and_then(|v| v.parse().ok()).unwrap_or(found.len());
+            let mut o = json!({});
+            if let Some(tx) = child(ser, "tx") {
+                o["nameRef"] = json!(formula(tx));
+                o["name"] = json!(tx.descendants().filter(|n| n.tag_name().name() == "v").filter_map(|n| n.text()).collect::<String>());
+            }
+            if let Some(cat) = child(ser, "cat").or_else(|| child(ser, "xVal")) {
+                let f = formula(cat);
+                let texts = cat.descendants().any(|n| matches!(n.tag_name().name(), "strCache" | "strLit" | "multiLvlStrCache"));
+                let list = points(cat);
+                // 1, 2, 3 … written out are no categories at all.
+                let counted = f.is_none() && list.iter().enumerate().all(|(i, p)| p.as_deref() == Some((i + 1).to_string().as_str()));
+                if !counted {
+                    o["catsList"] = if texts { Json::Array(list.into_iter().map(|p| json!(p.unwrap_or_default())).collect()) } else { numbers(cat) };
+                }
+                o["cats"] = json!(f);
+            }
+            if let Some(v) = child(ser, "val").or_else(|| child(ser, "yVal")) {
+                o["values"] = json!(formula(v));
+                o["valuesList"] = numbers(v);
+            }
+            let cats = o["cats"].clone();
+            let mut all = vec![o];
+            // The page has the sizes of bubbles as series of their own.
+            if let Some(v) = child(ser, "bubbleSize") {
+                all.push(json!({ "values": formula(v), "valuesList": numbers(v), "cats": cats }));
+            }
+            found.push((order, all));
+        }
+    }
+    found.sort_by_key(|f| f.0);
+    found.into_iter().flat_map(|f| f.1).collect()
+}
+
 /// Adds what the classic part says beyond the basic kinds to a chart the basic reader built.
 pub(crate) fn enrich(root: Node, chart: &mut Chart) {
     if let Some(own) = own_json(root) {
@@ -990,6 +1116,10 @@ pub(crate) fn enrich(root: Node, chart: &mut Chart) {
     let Some(plot) = root.descendants().find(|n| n.tag_name().name() == "plotArea") else { return };
     let groups: Vec<Node> = plot.children().filter(|n| n.is_element() && n.tag_name().name().ends_with("Chart")).collect();
     let Some(first) = groups.first().copied() else { return };
+    let refs = read_refs(plot);
+    if !refs.is_empty() {
+        chart.extra.insert(crate::chartx::READ_REFS.into(), Json::Array(refs));
+    }
     let grouping = val_of(first, "grouping").unwrap_or_default();
     let base = chart.kind.clone();
     let mut kind = base.clone();
@@ -1086,6 +1216,26 @@ pub(crate) fn enrich(root: Node, chart: &mut Chart) {
     }
     if !axes.is_empty() {
         chart.extra.insert("axes".into(), Json::Object(axes));
+    }
+    let name = first.tag_name().name();
+    if matches!(name, "bar3DChart" | "pie3DChart") {
+        chart.extra.insert("depth".into(), json!(true));
+    }
+    if children(plot, "dTable").next().is_some() {
+        chart.extra.insert("dataTable".into(), json!(true));
+    }
+    for (tag, key) in [("dropLines", "dropLines"), ("hiLowLines", "hiLowLines"), ("upDownBars", "upDownBars")] {
+        if name != "stockChart" && groups.iter().any(|g| child(*g, tag).is_some()) {
+            chart.extra.insert(key.into(), json!(true));
+        }
+    }
+    if let Some(bar) = groups.iter().find(|g| g.tag_name().name().starts_with("bar")) {
+        let stacked = val_of(*bar, "grouping").is_some_and(|g| g.contains("tacked"));
+        for (tag, usual) in [("gapWidth", 150.0), ("overlap", if stacked { 100.0 } else { 0.0 })] {
+            if let Some(v) = val_of(*bar, tag).and_then(|v| v.trim_end_matches('%').parse::<f64>().ok()).filter(|v| *v != usual) {
+                chart.extra.insert(tag.into(), json!(v));
+            }
+        }
     }
     if let Some(c) = child(plot, "spPr").and_then(srgb) {
         chart.extra.insert("plotFill".into(), json!(c));
@@ -1322,7 +1472,7 @@ mod tests {
 
     fn classic(wb: &Workbook, c: &Chart) -> Chart {
         let s = &wb.doc.sheets[0];
-        let series = super::super::chart_series(s, c, &wb.styles);
+        let series = super::super::chart_series(&wb.doc.sheets, s, c, &wb.styles);
         let xml = strip_own(&classic_xml(s, &wb.styles, c, &series, &s.name));
         let doc = parse_xml(&xml).unwrap();
         let mut out = Chart { kind: classic_kind(&c.kind).trim_end_matches("Percent").to_string(), ..Default::default() };
@@ -1330,7 +1480,7 @@ mod tests {
             out.kind = "column".into();
         }
         enrich(doc.root_element(), &mut out);
-        out
+        crate::chartx::settled(wb, out)
     }
 
     #[test]
@@ -1364,6 +1514,31 @@ mod tests {
     }
 
     #[test]
+    fn table_lines_gaps_points_and_depth_read_without_our_copy() {
+        let wb = book();
+        for (kind, extra) in [
+            ("line", json!({ "dataTable": true, "dropLines": true, "hiLowLines": true, "upDownBars": true, "seriesOptions": [{ "width": 4.0, "dash": "dashDot", "color": "#112233" }, { "points": { "2": "#ff0000" } }] })),
+            ("column", json!({ "gapWidth": 40.0, "overlap": -20.0, "seriesOptions": [{ "points": { "0": "#00ff00", "4": "#0000ff" } }] })),
+            ("barStacked", json!({ "depth": true, "gapWidth": 80.0 })),
+            ("pie", json!({ "depth": true })),
+        ] {
+            let mut c = classic(&wb, &chart("x", kind, extra.clone()));
+            // The basic reader takes the colour of a whole series.
+            let mut want = extra;
+            if kind == "line" {
+                want["seriesOptions"][0].as_object_mut().unwrap().remove("color");
+                while c.extra["seriesOptions"].as_array().unwrap().last().unwrap().as_object().unwrap().is_empty() {
+                    c.extra["seriesOptions"].as_array_mut().unwrap().pop();
+                }
+            }
+            if let (Some(a), Some(b)) = (c.extra.get_mut("seriesOptions").and_then(Json::as_array_mut), want.get("seriesOptions").and_then(Json::as_array)) {
+                a.truncate(b.len());
+            }
+            assert_eq!(Json::Object(c.extra), want, "{kind}");
+        }
+    }
+
+    #[test]
     fn chartex_parts_read_back() {
         let wb = book();
         let s = &wb.doc.sheets[0];
@@ -1377,7 +1552,7 @@ mod tests {
             ("sunburst", json!({})),
         ] {
             let c = chart("x", kind, extra.clone());
-            let series = super::super::chart_series(s, &c, &wb.styles);
+            let series = super::super::chart_series(&wb.doc.sheets, s, &c, &wb.styles);
             let xml = chartex_xml(s, &wb.styles, &c, &series, &s.name);
             assert!(is_chartex_part(&xml));
             let back = read_chartex(&xml, "x".into(), (0.0, 0.0, 400.0, 250.0)).unwrap();

@@ -129,6 +129,12 @@ pub struct PageSetup {
     pub row_breaks: Vec<u32>,
     #[serde(default)]
     pub col_breaks: Vec<u32>,
+    /// Notes on paper: "" (not printed) | atEnd | asDisplayed.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub notes: String,
+    /// Error values on paper: "" (as they are) | blank | dash | NA.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub errors: String,
 }
 
 impl Default for PageSetup {
@@ -304,14 +310,33 @@ pub struct Over {
     pub html: String,
 }
 
-/// The objects over one page: each block of the page (titles and body) shows its part of the sheet.
-fn page_objects(sheet: &Sheet, si: usize, page: &Page, ps: &PageSetup, over: &[Over]) -> String {
+/// The cells of one page (its number in the layout), drawn by the caller.
+#[derive(serde::Deserialize, Clone, Debug, Default)]
+#[serde(default)]
+pub struct Drawn {
+    pub sheet: usize,
+    pub page: usize,
+    pub html: String,
+}
+
+/// A part of a page that is one piece of the sheet: the repeated rows and columns, or the page's own cells.
+#[derive(Serialize, Clone, Copy, Debug)]
+pub struct Block {
+    pub r1: u32,
+    pub c1: u32,
+    pub r2: u32,
+    pub c2: u32,
+    /// Its place among the page's cells, px at 100 %.
+    pub x: f64,
+    pub y: f64,
+}
+
+/// The blocks of a page, without its headings.
+fn blocks_of(sheet: &Sheet, page: &Page, ps: &PageSetup) -> Vec<Block> {
     let grid = crate::shapes::Grid::of(sheet);
-    let mut out = String::new();
-    // (first line, last line, where the block starts on the page)
-    let blocks = |title: Option<(u32, u32)>, from: u32, to: u32, axis: &crate::shapes::Axis, head: f64| {
+    let lines = |title: Option<(u32, u32)>, from: u32, to: u32, axis: &crate::shapes::Axis| {
         let mut v = Vec::new();
-        let mut at = if ps.headings { head } else { 0.0 };
+        let mut at = 0.0;
         if let Some((a, b)) = title.filter(|t| from > t.1) {
             v.push((a, b, at));
             at += axis.start(b + 1) - axis.start(a);
@@ -319,8 +344,18 @@ fn page_objects(sheet: &Sheet, si: usize, page: &Page, ps: &PageSetup, over: &[O
         v.push((from, to, at));
         v
     };
-    for &(r1, r2, top) in &blocks(ps.title_rows, page.r1, page.r2, grid.rows(), HEAD_H) {
-        for &(c1, c2, left) in &blocks(ps.title_cols, page.c1, page.c2, grid.cols(), HEAD_W) {
+    let cols = lines(ps.title_cols, page.c1, page.c2, grid.cols());
+    lines(ps.title_rows, page.r1, page.r2, grid.rows()).iter().flat_map(|&(r1, r2, y)| cols.iter().map(move |&(c1, c2, x)| Block { r1, c1, r2, c2, x, y })).collect()
+}
+
+/// The objects over one page: each block of the page (titles and body) shows its part of the sheet.
+fn page_objects(sheet: &Sheet, si: usize, page: &Page, ps: &PageSetup, over: &[Over]) -> String {
+    let grid = crate::shapes::Grid::of(sheet);
+    let mut out = String::new();
+    let (dx, dy) = if ps.headings { (HEAD_W, HEAD_H) } else { (0.0, 0.0) };
+    for Block { r1, c1, r2, c2, x, y } in blocks_of(sheet, page, ps) {
+        let (left, top) = (x + dx, y + dy);
+        {
             let (x0, y0) = (grid.cols().start(c1), grid.rows().start(r1));
             let (w, h) = (grid.cols().start(c2 + 1) - x0, grid.rows().start(r2 + 1) - y0);
             let mut inner = String::new();
@@ -518,7 +553,7 @@ fn hf_for(hf: &HeaderFooter, n: u32, header: bool) -> &str {
 /// The printed pages of the sheets (`sheets`: indices; empty = every visible sheet) as one HTML document,
 /// one `<section>` per page at the paper's size. `file`: the workbook's name for `&F`.
 /// `over`: charts, pictures and shapes, already drawn.
-pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option<(usize, Rect)>, over: &[Over]) -> String {
+pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option<(usize, Rect)>, over: &[Over], drawn: &[Drawn]) -> String {
     let list: Vec<usize> = if sheets.is_empty() { (0..wb.doc.sheets.len()).filter(|&i| !wb.doc.sheets[i].hidden).collect() } else { sheets.to_vec() };
     let now = wb.now();
     let date = crate::numfmt::format(&Value::Num(now.floor()), "yyyy-mm-dd").text;
@@ -531,6 +566,8 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
          .sp-hf{position:absolute;left:0;right:0;display:flex;font-size:10pt;white-space:pre}\
          .sp-hf>div{flex:1;overflow:hidden}.sp-hf>div:nth-child(2){text-align:center}.sp-hf>div:nth-child(3){text-align:right}\
          .sp-body{position:absolute;transform-origin:0 0}\
+         .sp-note{box-sizing:border-box;width:100%;height:100%;padding:4px 6px;border:1px solid #808080;background:#ffffe1;font-size:9pt;white-space:pre-wrap;overflow:hidden}\
+         .sp-notes{position:absolute;font-size:10pt}.sp-notes h3{font-size:12pt;margin:0 0 8px}.sp-notes p{margin:0 0 6px;white-space:pre-wrap}\
          .sp-over{position:absolute;overflow:hidden}.sp-obj{position:absolute}.sp-obj>svg,.sp-obj>img{display:block;width:100%;height:100%}\
          .sp table{border-collapse:collapse;table-layout:fixed}\
          .sp td{padding:0 3px;font-size:11pt;overflow:hidden;box-sizing:border-box}\
@@ -560,7 +597,7 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
             let n = k as u32 + 1;
             let cx = HfContext { page: first_no + k as u32, pages: total, sheet: &sheet.name, file, date: &date, time: &time };
             let mut classes = String::from("sp");
-            if ps.gridlines {
+            if ps.gridlines && drawn.is_empty() {
                 classes.push_str(" grid");
             }
             if ps.black_white {
@@ -596,7 +633,8 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
                     foot[2]
                 ));
             }
-            let table = page_table(wb, si, sheet, page, ps);
+            let cells = drawn.iter().find(|d| d.sheet == si && d.page == k);
+            let table = page_table(wb, si, sheet, page, ps, cells.map(|d| d.html.as_str()));
             let (tw, th) = (table.1 * lay.scale / PX_PER_MM, table.2 * lay.scale / PX_PER_MM);
             let room_w = pw - (m.left + m.right) * 25.4;
             let room_h = ph - (m.top + m.bottom) * 25.4;
@@ -604,6 +642,9 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
             let top = m.top * 25.4 + if ps.center_v { ((room_h - th) / 2.0).max(0.0) } else { 0.0 };
             body.push_str(&format!("<div class=\"sp-body\" style=\"left:{left:.2}mm;top:{top:.2}mm;transform:scale({:.4})\">{}{}</div>", lay.scale, table.0, if ps.draft { String::new() } else { page_objects(sheet, si, page, ps, over) }));
             body.push_str("</section>");
+        }
+        if ps.notes == "atEnd" && selection.is_none() {
+            notes_pages(wb, si, &mut body);
         }
     }
     if body.is_empty() {
@@ -613,8 +654,39 @@ pub fn print_html(wb: &Workbook, sheets: &[usize], file: &str, selection: Option
     format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{css}</style></head><body>{body}</body></html>")
 }
 
+/// The notes of a sheet on pages of their own after it.
+fn notes_pages(wb: &Workbook, si: usize, body: &mut String) {
+    let sheet = &wb.doc.sheets[si];
+    let ps = &sheet.page;
+    let mut notes: Vec<(u32, u32, String)> = sheet.cells.iter().filter_map(|(&(r, c), x)| x.note.as_ref().map(|n| (r, c, if n.author.is_empty() || n.text.starts_with(&n.author) { n.text.clone() } else { format!("{}: {}", n.author, n.text) }))).collect();
+    if notes.is_empty() {
+        return;
+    }
+    notes.sort();
+    let (pw, ph) = ps.paper_mm();
+    let m = &ps.margins;
+    let (w, h) = (pw - (m.left + m.right) * 25.4, ph - (m.top + m.bottom) * 25.4);
+    // So many lines of 5 mm fit a page; a line holds about a letter in 2.2 mm.
+    let (room, wide) = (((h / 5.2) as usize).max(4) - 3, (w / 2.2).max(10.0));
+    let title = html_escape(&format!("{} — {}", sheet.name, if wb.lang.starts_with("ko") { "메모" } else { "Notes" }));
+    let mut used = usize::MAX;
+    for (r, c, text) in notes {
+        let lines = text.lines().map(|l| (l.chars().count() as f64 / wide).ceil().max(1.0) as usize).sum::<usize>() + 1;
+        if used == usize::MAX || (used + lines > room && used > 0) {
+            if used != usize::MAX {
+                body.push_str("</div></section>");
+            }
+            body.push_str(&format!("\n<section class=\"sp\" data-sheet=\"{si}\" data-notes=\"1\" style=\"width:{pw:.2}mm;height:{ph:.2}mm\"><div class=\"sp-notes\" style=\"left:{:.2}mm;top:{:.2}mm;width:{w:.2}mm\"><h3>{title}</h3>", m.left * 25.4, m.top * 25.4));
+            used = 0;
+        }
+        used += lines;
+        body.push_str(&format!("<p><b>{}</b>  {}</p>", crate::addr::cell_name(r, c), html_escape(&text)));
+    }
+    body.push_str("</div></section>");
+}
+
 /// One page's table: (html, width px, height px) at 100 %.
-fn page_table(wb: &Workbook, si: usize, sheet: &Sheet, page: &Page, ps: &PageSetup) -> (String, f64, f64) {
+fn page_table(wb: &Workbook, si: usize, sheet: &Sheet, page: &Page, ps: &PageSetup, drawn: Option<&str>) -> (String, f64, f64) {
     let mut rows: Vec<u32> = Vec::new();
     if let Some((a, b)) = ps.title_rows {
         if page.r1 > b {
@@ -633,6 +705,9 @@ fn page_table(wb: &Workbook, si: usize, sheet: &Sheet, page: &Page, ps: &PageSet
     cols.retain(|c| !sheet.hidden_cols.contains(c));
     let mut w: f64 = cols.iter().map(|&c| sheet.col_width(c)).sum();
     let mut h: f64 = rows.iter().map(|&r| sheet.row_height(r)).sum();
+    if let (Some(d), false) = (drawn, ps.headings) {
+        return (format!("<div class=\"sp-cells\" style=\"position:relative;width:{w:.2}px;height:{h:.2}px\">{d}</div>"), w, h);
+    }
     let mut out = String::from("<table><colgroup>");
     if ps.headings {
         out.push_str(&format!("<col style=\"width:{HEAD_W}px\">"));
@@ -673,6 +748,11 @@ fn page_table(wb: &Workbook, si: usize, sheet: &Sheet, page: &Page, ps: &PageSet
                     span.push_str(&format!(" rowspan=\"{rs}\""));
                 }
             }
+            // The cells themselves are drawn over the empty ones.
+            if drawn.is_some() {
+                out.push_str("<td></td>");
+                continue;
+            }
             let cell = sheet.get(r, c);
             let (style, value) = match cell {
                 Some(x) => (wb.styles.get(x.style).clone(), x.value.clone()),
@@ -694,6 +774,9 @@ fn page_table(wb: &Workbook, si: usize, sheet: &Sheet, page: &Page, ps: &PageSet
         out.push_str("</tr>");
     }
     out.push_str("</table>");
+    if let Some(d) = drawn {
+        out.push_str(&format!("<div class=\"sp-cells\" style=\"position:absolute;left:{HEAD_W}px;top:{HEAD_H}px\">{d}</div>"));
+    }
     (out, w, h)
 }
 
@@ -953,11 +1036,19 @@ pub fn shift(sheet: &mut Sheet, map: &dyn Fn(Rect) -> Option<Rect>) {
 }
 
 /// `sheet.pageLayout`: the pages of a sheet for the page break preview and page layout view.
-pub fn layout_json(sheet: &Sheet) -> serde_json::Value {
-    let l = layout(sheet);
+pub fn layout_json(sheet: &Sheet, selection: Option<Rect>) -> serde_json::Value {
+    let l = match selection {
+        Some(r) => {
+            let mut copy = sheet.clone();
+            copy.page.print_area = vec![r];
+            layout(&copy)
+        }
+        None => layout(sheet),
+    };
+    let pages: Vec<serde_json::Value> = l.pages.iter().map(|p| serde_json::json!({ "r1": p.r1, "r2": p.r2, "c1": p.c1, "c2": p.c2, "blocks": blocks_of(sheet, p, &sheet.page) })).collect();
     let (w, h) = sheet.page.paper_mm();
     serde_json::json!({
-        "pages": l.pages, "areas": l.areas, "autoRowBreaks": l.auto_row_breaks, "autoColBreaks": l.auto_col_breaks,
+        "pages": pages, "areas": l.areas, "autoRowBreaks": l.auto_row_breaks, "autoColBreaks": l.auto_col_breaks,
         "rowBreaks": sheet.page.row_breaks, "colBreaks": sheet.page.col_breaks, "scale": l.scale,
         "paper": { "width": w, "height": h }, "setup": sheet.page,
     })
@@ -1024,11 +1115,11 @@ mod tests {
         let s = wb.doc.sheet_mut(0);
         s.page.title_rows = Some((0, 0));
         s.page.header_footer.odd_footer = "&CPage &P".into();
-        let html = print_html(&wb, &[0], "b.xlsx", None, &[]);
+        let html = print_html(&wb, &[0], "b.xlsx", None, &[], &[]);
         let n = layout(&wb.doc.sheets[0]).pages.len();
         assert_eq!(html.matches("<section").count(), n);
         assert!(html.contains("Page 2"));
-        let sel = print_html(&wb, &[], "b.xlsx", Some((0, Rect::new(3, 0, 4, 1))), &[]);
+        let sel = print_html(&wb, &[], "b.xlsx", Some((0, Rect::new(3, 0, 4, 1))), &[], &[]);
         assert_eq!(sel.matches("<section").count(), 1);
     }
 

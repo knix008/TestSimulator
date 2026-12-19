@@ -131,6 +131,9 @@ impl Builder {
         if let Some(mut p) = self.current.take() {
             p.inlines = merge_runs(std::mem::take(&mut p.inlines));
             trim_paragraph(&mut p);
+            if p.x.has_mark() && !p.plain().trim().is_empty() {
+                (p.x.mark_size, p.x.mark_font) = (0.0, String::new());
+            }
             self.blocks.push(Block::Paragraph(p));
         }
     }
@@ -369,8 +372,18 @@ impl Builder {
         if p.x.read_css(style, &|name| element.value().attr(name).map(String::from)) {
             p.border.clear();
         }
-        if p.x.line().is_some() {
+        if p.x.line().is_some() || crate::linefit::by_letters(&p.x.line_rule) {
             p.line_height = None;
+        }
+        if p.x.line_rule == "em" {
+            p.line_height = Some(std::mem::take(&mut p.x.line_pt));
+        }
+        // (Text written into an empty paragraph has the letters it kept.)
+        if inner.marks.size <= 0.0 {
+            inner.marks.size = p.x.mark_size;
+        }
+        if inner.marks.font.is_empty() {
+            inner.marks.font.clone_from(&p.x.mark_font);
         }
         // "h-<n>" is the anchor the HTML writer makes up for a heading without a bookmark: not a bookmark.
         if let Some(id) = element.value().attr("id").filter(|id| !is_generated_id(id)) {
@@ -471,8 +484,15 @@ impl Builder {
             "o:p" | "p" => {}
             _ => {}
         }
-        apply_marks(m, style);
-        m.x.read_css(style);
+        if matches!(name, "s" | "strike") {
+            // (The look of this line is not the one of an underline round it.)
+            let rest: Vec<(String, String)> = style.iter().filter(|(k, _)| !k.starts_with("text-decoration")).cloned().collect();
+            apply_marks(m, &rest);
+            m.x.read_css(&rest);
+        } else {
+            apply_marks(m, style);
+            m.x.read_css(style);
+        }
         if m.x.line_color == "#000000" && m.underline.is_empty() {
             m.x.line_color.clear();
         }
@@ -480,6 +500,7 @@ impl Builder {
             m.font = tpl.marks.font.clone();
         }
         m.x.hidden |= v.attr("data-hidden").is_some();
+        m.x.overline |= v.attr("data-over").is_some();
         for (dst, name) in [(&mut m.x.lang, "data-lang"), (&mut m.x.style, "data-cs")] {
             if let Some(value) = v.attr(name) {
                 *dst = value.to_string();
@@ -508,7 +529,8 @@ impl Builder {
             return;
         }
         if let Some(tex) = v.attr("data-tex") {
-            let place = place_of(&element);
+            let mut place = place_of(&element);
+            place.fx = v.attr("data-ix").map(|x| Box::new(crate::objx::ImageX::read(Some(x)))).filter(|x| !x.is_empty());
             let p = self.open(tpl);
             p.inlines.push(Inline::Equation { tex: tex.to_string(), place });
             return;
@@ -520,6 +542,7 @@ impl Builder {
             return;
         }
         if let Some(kind) = v.attr("data-shape") {
+            let (blocks, parts) = if class_has(&element, "drawn") { self.drawn(element) } else { Default::default() };
             let num = |name: &str| v.attr(name).and_then(|x| x.parse().ok()).unwrap_or(0.0);
             let shape = Shape {
                 kind: kind.to_string(),
@@ -528,12 +551,14 @@ impl Builder {
                 fill: v.attr("data-fill").unwrap_or("").into(),
                 stroke: v.attr("data-stroke").unwrap_or("").into(),
                 stroke_width: num("data-sw"),
-                text: v.attr("data-text").map(String::from).unwrap_or_else(|| element.text().collect()),
+                text: if class_has(&element, "drawn") { crate::drawx::plain(&blocks) } else { v.attr("data-text").map(String::from).unwrap_or_else(|| element.text().collect()) },
                 float: v.attr("data-float").unwrap_or("").into(),
                 place: place_of(&element),
                 name: v.attr("data-name").unwrap_or("").into(),
                 next: v.attr("data-next").unwrap_or("").into(),
                 fx: crate::objx::ImageX::read(v.attr("data-ix")),
+                blocks,
+                parts,
             };
             let p = self.open(tpl);
             p.inlines.push(Inline::Shape(shape));
@@ -550,6 +575,7 @@ impl Builder {
                         text: text.to_string(),
                         done: v.attr("data-comment-done") == Some("1"),
                         replies: v.attr("data-comment-replies").and_then(|r| serde_json::from_str(r).ok()).unwrap_or_default(),
+                        sign: v.attr("data-comment-sign").unwrap_or("").into(),
                     });
                 }
             }
@@ -562,6 +588,28 @@ impl Builder {
         for child in element.children() {
             self.node(child, &inner);
         }
+    }
+
+    /// What is in a drawn shape: its paragraphs and tables, and a group's objects.
+    fn drawn(&mut self, element: ElementRef) -> (Vec<Block>, Vec<Inline>) {
+        let mut sub = Builder { blocks: Vec::new(), current: None, pending_item: None, footnotes: Vec::new(), comments: Vec::new(), images: Vec::new() };
+        let mut parts = Vec::new();
+        let tpl = Tpl { style: "p".into(), ..Default::default() };
+        for child in element.children().filter_map(ElementRef::wrap) {
+            let v = child.value();
+            if class_has(&child, "bx") {
+                sub.children(*child, &tpl);
+                sub.flush();
+            } else if v.name() == "img" || v.attr("data-shape").is_some() || v.attr("data-tex").is_some() {
+                let mut one = Builder { blocks: Vec::new(), current: None, pending_item: None, footnotes: Vec::new(), comments: Vec::new(), images: Vec::new() };
+                one.element(child, &tpl);
+                parts.extend(one.current.map(|p| p.inlines).unwrap_or_default());
+                self.images.extend(one.images);
+            }
+        }
+        self.comments.extend(sub.comments);
+        self.images.extend(sub.images);
+        (sub.blocks, parts)
     }
 
     /// Ruby, enclosed and stacked letters: all the element's text as one run.
@@ -669,11 +717,18 @@ impl Builder {
         if let Some(align) = v.attr("align") {
             table.align = align.to_ascii_lowercase();
         }
+        if let Some(align) = v.attr("data-align") {
+            table.align = align.to_string();
+        }
         // A table the text goes around (written by MyOmniDocs, or a float from another program).
         let float = style_pairs(v.attr("style").unwrap_or("")).into_iter().find(|(k, _)| k == "float").map(|(_, value)| value);
-        if v.attr("data-wrap") == Some("square") || matches!(float.as_deref(), Some("left" | "right")) {
+        if let Some(over @ ("behind" | "front")) = v.attr("data-wrap") {
+            table.wrap = over.into();
+        } else if v.attr("data-wrap") == Some("square") || matches!(float.as_deref(), Some("left" | "right")) {
             table.wrap = "square".into();
-            table.align = if float.as_deref() == Some("right") { "right".into() } else { "left".into() };
+            if v.attr("data-align").is_none() {
+                table.align = if float.as_deref() == Some("right") { "right".into() } else if table.x.place.is_empty() { "left".into() } else { String::new() };
+            }
             table.dist = util::round2(v.attr("data-dist").and_then(|s| s.parse::<f32>().ok()).unwrap_or(6.0));
         }
         // Column widths from <col>.
@@ -708,6 +763,9 @@ impl Builder {
                 };
                 cell.x = crate::objx::CellX::read(cv.attr("data-cx"));
                 let pairs = style_pairs(cv.attr("style").unwrap_or(""));
+                if cv.attr("data-cell-borders").is_some() {
+                    cell.borders = alike_borders(&pairs);
+                }
                 for (k, value) in &pairs {
                     match k.as_str() {
                         "background-color" | "background" => cell.shading = util::normalize_color(value),
@@ -726,7 +784,7 @@ impl Builder {
                 }
                 let mut inner = Builder { blocks: Vec::new(), current: None, pending_item: None, footnotes: Vec::new(), comments: Vec::new(), images: Vec::new() };
                 let mut tpl = Tpl { style: "p".into(), ..Default::default() };
-                if cv.name() == "th" {
+                if cv.name() == "th" && !table.x.plain_heads {
                     tpl.marks.bold = true;
                 }
                 apply_marks(&mut tpl.marks, &pairs);
@@ -742,10 +800,43 @@ impl Builder {
             table.rows.push(row);
         }
         if let Some(caption) = element.children().filter_map(ElementRef::wrap).find(|e| e.value().name() == "caption") {
-            table.caption = caption.text().collect::<String>().trim().to_string();
+            let mut inner = Builder { blocks: Vec::new(), current: None, pending_item: None, footnotes: Vec::new(), comments: Vec::new(), images: Vec::new() };
+            inner.children(*caption, &Tpl { style: "p".into(), ..Default::default() });
+            inner.flush();
+            self.comments.extend(inner.comments);
+            table.caption = crate::import::hwp_table::caption_line(&inner.blocks);
+            // (One plain line is only its text.)
+            let plain = caption.children().all(|c| c.value().is_text());
+            if !plain && !table.caption.is_empty() {
+                table.caption_blocks = inner.blocks;
+            }
         }
         table
     }
+}
+
+/// The four borders of a cell when its style says them together: `border: …`, or the widths, styles and colours
+/// of all sides (so a browser writes four that are alike). Empty when it does not.
+fn alike_borders(pairs: &[(String, String)]) -> Vec<String> {
+    let of = |name: &str| pairs.iter().find(|(k, _)| k == name).map(|(_, v)| v.as_str());
+    if let Some(all) = of("border") {
+        return vec![cell_border(all); 4];
+    }
+    let Some(style) = of("border-style") else { return Vec::new() };
+    // One to four values: top, right, bottom, left.
+    let side = |list: Option<&str>, n: usize| {
+        let compact = list.unwrap_or("").replace(", ", ",");
+        let parts: Vec<&str> = compact.split_whitespace().collect();
+        let at = match (parts.len(), n) {
+            (0, _) => return String::new(),
+            (4.., n) => n,
+            (3, 3) | (2, 1 | 3) => 1,
+            (2 | 1, _) => 0,
+            (_, n) => n,
+        };
+        parts[at].to_string()
+    };
+    (0..4).map(|n| cell_border(&format!("{} {} {}", side(of("border-width"), n), side(Some(style), n), side(of("border-color"), n)))).collect()
 }
 
 /// A cell's own border from CSS: "none" (no line), "0.5pt solid #000000", or "" when it says nothing.
@@ -780,8 +871,9 @@ fn collect_rows<'a>(element: ElementRef<'a>, rows: &mut Vec<(ElementRef<'a>, boo
     for child in element.children().filter_map(ElementRef::wrap) {
         match child.value().name() {
             "tr" => {
+                // (Rows of heading cells only, from the first row on.)
                 let header = child.parent().and_then(ElementRef::wrap).is_some_and(|p| p.value().name() == "thead")
-                    || (rows.is_empty() && child.children().filter_map(ElementRef::wrap).all(|c| c.value().name() == "th") && child.children().filter_map(ElementRef::wrap).count() > 0);
+                    || (rows.iter().all(|r| r.1) && child.children().filter_map(ElementRef::wrap).all(|c| c.value().name() == "th") && child.children().filter_map(ElementRef::wrap).count() > 0);
                 rows.push((child, header));
             }
             "thead" | "tbody" | "tfoot" => collect_rows(child, rows),
@@ -859,6 +951,7 @@ fn apply_marks(m: &mut Marks, style: &[(String, String)]) {
                     }
                     .into();
                 }
+                m.x.overline |= lower.contains("overline");
                 if lower.contains("line-through") {
                     m.strike = true;
                 }
@@ -974,17 +1067,57 @@ fn apply_spacing(p: &mut Paragraph, style: &[(String, String)]) {
     }
 }
 
+/// No-break spaces that only keep HTML from dropping a space (at a paragraph's ends and beside other
+/// spaces; export/html.rs writes them so) are spaces. One alone in a paragraph makes it an empty one.
+fn soft_spaces(list: &mut [Inline]) {
+    if let [Inline::Text(only)] = list {
+        if only.text == "\u{a0}" {
+            only.text.clear();
+            return;
+        }
+    }
+    let Some(end) = list.iter().rposition(|i| matches!(i, Inline::Text(r) if !r.text.is_empty())) else { return };
+    let tail = end + 1 == list.len();
+    let mut before = true;
+    for at in 0..=end {
+        let next = match list.get(at + 1) {
+            Some(Inline::Text(r)) => r.text.chars().next(),
+            _ => None,
+        };
+        match &mut list[at] {
+            Inline::Text(run) => {
+                if run.text.contains('\u{a0}') {
+                    let chars: Vec<char> = run.text.chars().collect();
+                    let mut out = String::with_capacity(run.text.len());
+                    for (n, &c) in chars.iter().enumerate() {
+                        let after = chars.get(n + 1).copied().or(next);
+                        let soft = c == '\u{a0}' && (before || matches!(after, Some(' ' | '\u{a0}')) || (tail && at == end && n + 1 == chars.len()));
+                        before = c == ' ' || soft;
+                        out.push(if soft { ' ' } else { c });
+                    }
+                    run.text = out;
+                } else if let Some(c) = run.text.chars().last() {
+                    before = c == ' ';
+                }
+            }
+            other => before = matches!(other, Inline::Break),
+        }
+    }
+}
+
 /// Spaces at the start and end of a paragraph are HTML formatting, not text.
 fn trim_paragraph(p: &mut Paragraph) {
+    let formatting = |c: char| c.is_whitespace() && c != '\u{a0}';
     if p.style == "code" {
         return;
     }
     if let Some(Inline::Text(run)) = p.inlines.first_mut() {
-        run.text = run.text.trim_start().to_string();
+        run.text = run.text.trim_start_matches(formatting).to_string();
     }
     if let Some(Inline::Text(run)) = p.inlines.last_mut() {
-        run.text = run.text.trim_end().to_string();
+        run.text = run.text.trim_end_matches(formatting).to_string();
     }
+    soft_spaces(&mut p.inlines);
     p.inlines.retain(|i| !matches!(i, Inline::Text(run) if run.text.is_empty()));
 }
 

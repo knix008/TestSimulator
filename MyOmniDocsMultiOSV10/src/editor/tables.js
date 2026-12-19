@@ -4,6 +4,7 @@
 import { selectionRange } from './format.js';
 import { tableStyle } from './tablestyles.js';
 import { setTablePlacement, tablePlacementOf } from './placement.js';
+import { addLines, removeLines } from './tablecells.js';
 
 export const TABLE_STYLES = ['plain', 'grid', 'striped', 'header', 'dark', 'colorful', 'minimal'];
 export const TABLE_BORDERS = ['grid', 'horizontal', 'outer', 'none'];
@@ -79,9 +80,14 @@ function caretInto(cell) {
   getSelection().addRange(range);
 }
 
+/** A table with areas of cells that have a look of their own: its lines go in and out with them (tablecells.js). */
+const hasAreas = (table) => /"zones"/.test(table.dataset.tx ?? '');
+const zoomOf = (table) => table.getBoundingClientRect().width / (table.offsetWidth || 1) || 1;
+
 export function insertRow(root, below) {
   const at = caretCell(root);
   if (!at) return false;
+  if (hasAreas(at.table)) return addLines(root, 'row', 1, below, zoomOf(at.table), true);
   const grid = gridOf(at.table);
   const { r } = position(grid, at.cell);
   const target = below ? r + at.cell.rowSpan - 1 : r;
@@ -108,6 +114,7 @@ export function insertRow(root, below) {
 export function insertColumn(root, right) {
   const at = caretCell(root);
   if (!at) return false;
+  if (hasAreas(at.table)) return addLines(root, 'col', 1, right, zoomOf(at.table), true);
   const grid = gridOf(at.table);
   const { c } = position(grid, at.cell);
   const target = right ? c + at.cell.colSpan - 1 : c;
@@ -132,6 +139,7 @@ export function insertColumn(root, right) {
 export function deleteRow(root) {
   const at = caretCell(root);
   if (!at) return false;
+  if (hasAreas(at.table)) return removeLines(root, 'row', { zoom: zoomOf(at.table), count: 1 });
   const grid = gridOf(at.table);
   const { r } = position(grid, at.cell);
   if (at.table.rows.length <= 1) { deleteTable(root); return true; }
@@ -157,6 +165,7 @@ export function deleteRow(root) {
 export function deleteColumn(root) {
   const at = caretCell(root);
   if (!at) return false;
+  if (hasAreas(at.table)) return removeLines(root, 'col', { zoom: zoomOf(at.table), count: 1 });
   const grid = gridOf(at.table);
   const { c } = position(grid, at.cell);
   if ((grid[0]?.length ?? 0) <= 1) { deleteTable(root); return true; }

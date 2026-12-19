@@ -2,6 +2,7 @@
 import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
+import { OUTLINE, outlineLevel } from '../editor/numbers.js';
 import { masterPanel, masterPanelClick } from './masterpanel.js';
 import { insertPanelHtml, insertPanelClick, insertPanelInput } from './insertpanel.js';
 
@@ -15,29 +16,28 @@ function head(app, tab) {
 
 function outline(app) {
   const v = app.view();
-  const headings = [...v.body.querySelectorAll('h1, h2, h3, h4, h5, h6, p.title')].filter((h) => !h.closest('.toc') && h.textContent.trim());
+  const headings = [...v.body.querySelectorAll(`${OUTLINE}, p.title`)].filter((h) => !h.closest('.toc') && h.textContent.trim());
   if (!headings.length) return `<div class="panel-empty">${icon('info')}<span>${escapeHtml(t('nav.noHeadings'))}</span></div>`;
   const range = app.lastRange();
   let current = -1;
   if (range) headings.forEach((h, i) => { if (h.compareDocumentPosition(range.startContainer) & Node.DOCUMENT_POSITION_FOLLOWING || h.contains(range.startContainer)) current = i; });
   return `<ol class="nav-outline">${headings.map((h, i) => {
-    const level = h.classList.contains('title') ? 0 : Number(h.tagName[1]);
+    const level = h.classList.contains('title') ? 0 : outlineLevel(h);
     return `<li><button class="nav-row level-${level} ${i === current ? 'current' : ''}" data-nav-heading="${i}" style="padding-left:${8 + Math.max(0, level - 1) * 14}px" title="${escapeHtml(h.textContent.trim())}">${icon(level <= 1 ? 'heading' : 'caretRight', 'icon tiny')}<span>${escapeHtml(h.textContent.trim())}</span></button></li>`;
   }).join('')}</ol>`;
 }
 
 function pages(app) {
   const v = app.view();
-  const start = app.doc().model.page?.startNumber || 1;
   const firstText = new Map();
   for (const el of v.body.children) {
     const page = v.pageOf(el);
     if (!firstText.has(page) && el.textContent.trim()) firstText.set(page, el.textContent.trim().slice(0, 80));
   }
   const current = v.currentPage();
-  return `<div class="nav-pages">${Array.from({ length: v.pages }, (_, i) => { const p = v.pageSize(i); const ratio = p.height / p.width; return `<button class="nav-page ${i === current ? 'current' : ''}" data-nav-page="${i}" title="${escapeHtml(t('status.page', { n: i + start, total: v.pages + start - 1 }))}">
+  return `<div class="nav-pages">${Array.from({ length: v.pages }, (_, i) => { const p = v.pageSize(i); const ratio = p.height / p.width; return `<button class="nav-page ${i === current ? 'current' : ''}" data-nav-page="${i}" title="${escapeHtml(t('status.page', { n: v.pageLabel(i), total: v.pages }))}">
       <span class="nav-page-paper" style="aspect-ratio:${(1 / ratio).toFixed(4)}"><span class="nav-page-lines">${escapeHtml(firstText.get(i) ?? '')}</span></span>
-      <span class="nav-page-number">${i + start}</span></button>`; }).join('')}</div>`;
+      <span class="nav-page-number">${escapeHtml(v.pageLabel(i))}</span></button>`; }).join('')}</div>`;
 }
 
 function find(app) {
@@ -89,7 +89,7 @@ export function navigatorClick(app, event) {
   const heading = target.closest('[data-nav-heading]');
   if (heading) {
     const v = app.view();
-    const list = [...v.body.querySelectorAll('h1, h2, h3, h4, h5, h6, p.title')].filter((h) => !h.closest('.toc') && h.textContent.trim());
+    const list = [...v.body.querySelectorAll(`${OUTLINE}, p.title`)].filter((h) => !h.closest('.toc') && h.textContent.trim());
     const el = list[Number(heading.dataset.navHeading)];
     if (el) {
       v.reveal(el);

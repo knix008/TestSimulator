@@ -147,9 +147,13 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .sheets { position: absolute; inset: 0; }
 .sheet { position: absolute; left: 0; right: 0; background: var(--page-color, #fff); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18), 0 6px 18px rgba(0, 0, 0, 0.12); overflow: hidden; }
 .web-view .sheets { display: none; }
-.sheet-border { position: absolute; inset: 24px; pointer-events: none; }
+.sheet-border { position: absolute; inset: 32px; pointer-events: none; box-sizing: border-box; }
+.sheet-shade, .sheet-picture { position: absolute; inset: 0; pointer-events: none; }
+.sheet-part.sheet-master { z-index: 0; min-height: 0; font-size: var(--doc-size, 11pt); color: inherit; pointer-events: none; overflow: visible; }
+.sheet-part.sheet-master.editing { z-index: 2; pointer-events: auto; background: transparent; }
+.sheet-part[hidden] { display: none; }
 .sheet-watermark { position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none; overflow: hidden; }
-.sheet-watermark span { transform: rotate(-40deg); font: 600 72pt/1 var(--doc-font); color: rgba(128, 128, 128, 0.16); white-space: nowrap; }
+.sheet-watermark span { font: 600 72pt/1 var(--doc-font); white-space: nowrap; }
 .sheet-number { display: none; }
 .sheet-part { position: absolute; min-height: 14pt; font-family: var(--doc-font); font-size: 9pt; --lines: 1; line-height: calc(var(--lines) * var(--line, 1.15)); color: #595959; outline: none; cursor: text; }
 .sheet-part p { margin: 0; }
@@ -194,7 +198,7 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .master-lost .icon { flex: none; width: 16px; height: 16px; }
 /* Pages laid out of sight to be written as a PDF (editor/pdfpages.js): without the marks of the screen. */
 .pdf-pages { position: fixed; left: -40000px; top: 0; width: 1200px; height: 800px; display: flex; pointer-events: none; }
-.pdf-pages :is(.field, .math, span[data-comment]) { background: none !important; border-bottom: 0 !important; }
+.pdf-pages :is(.field, .math), .pdf-pages:not(.with-comments) span[data-comment] { background: none !important; border-bottom: 0 !important; }
 .pdf-pages .sheet-part.empty { display: none; }
 /* A tab in the text: as wide as the layout makes it (editor/tabs.js), with its stop's leader. Not the
    document tab strip's .tab. */
@@ -209,10 +213,15 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
    keeps the block's line rather than the document's. */
 @property --text-line { syntax: '*'; inherits: false; }
 .doc-body, .doc-notes, .sheet-part, .doc-body *, .doc-notes *, .sheet-part * { --line: var(--text-line, var(--font-line, 1.15)); }
-:is(.doc-body, .doc-notes, .sheet-part) :is(p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, dt, dd, figcaption) { line-height: calc(var(--lines, 1.15) * var(--line, 1.15)); }
+:is(.doc-body, .doc-notes, .sheet-part) :is(p, li, h1, h2, h3, h4, h5, h6, pre, td, th, blockquote, dt, dd, figcaption) { line-height: var(--em, calc(var(--lines, 1.15) * var(--line, 1.15))); }
 :is(.doc-body, .doc-notes, .sheet-part) [style*="--text-font"] { font-family: var(--text-font), var(--doc-fallback, sans-serif); }
 /* A run in a font of its own sets its own lines (--run-line, its font's): a line is as tall as its tallest font, as Word sets each line. */
-:is(.doc-body, .doc-notes, .sheet-part) [style*="--run-line"] { line-height: calc(var(--lines, 1.15) * var(--run-line)); }
+:is(.doc-body, .doc-notes, .sheet-part) [style*="--run-line"] { line-height: var(--em, calc(var(--lines, 1.15) * var(--run-line))); }
+/* Lines measured by the letters (--em: so many times their size, or their size and so much more; the core's linefit.rs): letters of each
+   size set their own, and a paragraph whose text all has sizes of its own (--text-size, format.js) is no taller than the smallest of them. */
+@property --text-size { syntax: '*'; inherits: false; }
+:is(.doc-body, .doc-notes, .sheet-part) span[style*="font-size"]:not([style*="--run-line"]) { line-height: var(--em, inherit); }
+:is(.doc-body, .doc-notes, .sheet-part) [style*="--text-size"] { font-size: var(--text-size); }
 .doc-notes { --lines: 1; }
 .doc-body { min-height: 1.4em; }
 .doc-body ::selection, .doc-notes ::selection, .sheet-part ::selection { background: color-mix(in srgb, var(--accent) 35%, transparent); }
@@ -250,6 +259,10 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .doc-body hr.page-break { border: 0; border-top: 1px dashed #bbb; margin: 0; height: 0; position: relative; }
 .doc-body hr.page-break::after { content: attr(data-label); position: absolute; left: 50%; top: -8px; transform: translateX(-50%); padding: 0 6px; background: var(--page-color, #fff); color: #9aa0a6; font: 9px/16px system-ui, sans-serif; display: none; }
 #app.show-marks .doc-body hr.page-break::after { display: block; }
+/* A section that goes on on the same page: no room of their own; a line where signs are shown. */
+.doc-body hr.section-break:not(.page-break) { margin: 0; height: 0; border-color: transparent; border-top-width: 0; position: relative; }
+#app.show-marks .doc-body hr.section-break:not(.page-break)::after { content: ''; position: absolute; left: 0; right: 0; top: -1px; border-top: 1px dotted #7c93b8; }
+.pdf-pages .doc-body hr.section-break::after { content: none !important; }
 .page-stack:not(.web) .doc-body hr.page-break { visibility: hidden; }
 #app.show-marks .page-stack .doc-body hr.page-break { visibility: visible; }
 .doc-body sup, .doc-body sub { font-size: 0.7em; line-height: 0; }
@@ -257,6 +270,10 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 
 /* tables */
 .doc-body table { border-collapse: collapse; margin: 6pt 0 10pt; max-width: 100%; }
+.doc-notes table, .sheet-part table { border-collapse: collapse; max-width: 100%; }
+/* The empty paragraph that holds a table the text goes over and under has no line of its own there. */
+/* (:where, so that the margin that brings it to the next page wins.) */
+:where(:is(.doc-body, .doc-notes, .sheet-part) table[data-tx*='"anchored":true'][data-tx*='"relV":"para"']:not([data-wrap="square"], [data-wrap="behind"], [data-wrap="front"]) + p:not(:last-child):has(> br:only-child)) { margin: 0 !important; padding: 0 !important; border: 0 !important; height: 0 !important; min-height: 0 !important; line-height: 0 !important; overflow: hidden !important; }
 /* A table with every border has the class "grid", like the spreadsheet viewer's grid: it stays a table. */
 .doc-body table.grid, .doc-notes table.grid, .sheet-part table.grid { display: table; position: static; flex-direction: initial; min-width: 0; min-height: 0; background: transparent; font: inherit; }
 .doc-body td, .doc-body th { padding: 3pt 6pt; vertical-align: top; min-width: 18pt; --lines: 1; }
@@ -272,6 +289,23 @@ select.native-hidden { position: absolute !important; width: 1px !important; hei
 .doc-body table[data-borders="thick"] { border: 2px solid #404040; }
 .doc-body th { font-weight: 600; text-align: left; }
 .doc-body caption { font-size: 9pt; color: #44546a; font-style: italic; text-align: left; padding-block: 3pt; }
+/* Headings that look like the other rows, and where a caption stands (docscore tablefx.rs frame). */
+:is(.doc-body, .doc-notes, .sheet-part) table[data-heads="plain"] th { font-weight: inherit; text-align: inherit; }
+:is(.doc-body, .doc-notes, .sheet-part) caption:has(> p, > div) { font-size: inherit; color: inherit; font-style: normal; text-align: inherit; padding: 0; }
+:is(.doc-body, .doc-notes, .sheet-part) table[style*="--cg"] > caption { padding: 0 0 var(--cg); }
+:is(.doc-body, .doc-notes, .sheet-part) table[style*="--cg"][style*="caption-side"] > caption { padding: var(--cg) 0 0; }
+/* Lines of finer kinds than CSS has, drawn over the cell (tablefx.js kindsLook). */
+:is(.doc-body, .doc-notes, .sheet-part) [data-kinds] { position: relative; }
+:is(.doc-body, .doc-notes, .sheet-part) [data-kinds]::after { content: ""; position: absolute; inset: var(--ko); background: var(--ki) 0 0 / 100% 100% no-repeat; pointer-events: none; }
+:is(.doc-body, .doc-notes, .sheet-part) [data-kinds~="top"] { border-top-color: transparent !important; }
+:is(.doc-body, .doc-notes, .sheet-part) [data-kinds~="right"] { border-right-color: transparent !important; }
+:is(.doc-body, .doc-notes, .sheet-part) [data-kinds~="bottom"] { border-bottom-color: transparent !important; }
+:is(.doc-body, .doc-notes, .sheet-part) [data-kinds~="left"] { border-left-color: transparent !important; }
+:is(.doc-body, .doc-notes, .sheet-part) table[data-caption] { position: relative; }
+:is(.doc-body, .doc-notes, .sheet-part) table[data-caption] > caption { position: absolute; box-sizing: border-box; width: var(--cw); top: 0; right: calc(100% + var(--cg, 0pt)); padding: 0; }
+:is(.doc-body, .doc-notes, .sheet-part) table[data-caption^="right"] > caption { right: auto; left: calc(100% + var(--cg, 0pt)); }
+:is(.doc-body, .doc-notes, .sheet-part) table[data-caption$=" middle"] > caption { top: 50%; transform: translateY(-50%); }
+:is(.doc-body, .doc-notes, .sheet-part) table[data-caption$=" bottom"] > caption { top: auto; bottom: 0; }
 .doc-body table[style*="--cm"] > * > tr > *, .sheet-part table[style*="--cm"] > * > tr > * { padding: var(--cm); }
 .doc-body td > p:last-child, .doc-body th > p:last-child { margin-bottom: 0; }
 /* (The table styles' rules come from editor/tablestyles.js.) */
@@ -321,20 +355,32 @@ html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { use
 .doc-body .shape { line-height: 1.2; }
 /* A shape's text sits in its middle, as Word and LibreOffice put it (a text box's starts at the top).
    Stars, hearts … draw their outline as a picture behind the text (editor/shapes.js). */
-.doc-body .shape:not([data-shape="textbox"]):not([data-shape="line"]) { display: inline-flex !important; align-items: center; justify-content: center; }
-.doc-body .shape[data-shape="line"] { height: 0 !important; border-width: 0 0 1pt !important; padding: 0; }
+.doc-body .shape:not([data-shape="textbox"]):not([data-shape="line"]):not(.drawn) { display: inline-flex !important; align-items: center; justify-content: center; }
+.doc-body .shape[data-shape="line"]:not(.drawn) { height: 0 !important; border-width: 0 0 1pt !important; padding: 0; }
+/* A shape drawn as an SVG of its own (editor/drawnlook.js): its text in a box beside the drawing, a group's objects in it. */
+.doc-body .shape.drawn, .doc-notes .shape.drawn, .sheet-part .shape.drawn { display: inline-block !important; height: auto; border-width: 0 !important; padding: 0; overflow: visible; background: none; text-align: left; cursor: pointer; text-indent: 0; line-height: var(--font-line, 1.2); font-size: inherit; }
+.doc-body .shape.drawn, .doc-notes .shape.drawn, .sheet-part .shape.drawn { position: relative; }
+.shape.drawn > .bx { cursor: text; outline: none; }
+.shape.drawn:not([data-shape="textbox"]) > .bx > .bt:not(:focus) { cursor: move; }
+.shape.drawn > .bx > *, .bx > .bt > * { flex: none; margin-top: 0; }
+.shape.drawn > .bx > :last-child, .bx > .bt > :last-child { margin-bottom: 0; }
+.shape.drawn > .bx > .bt { flex: 1 0 auto; display: flex; flex-direction: column; justify-content: inherit; outline: none; cursor: text; }
+/* A caption beside its object: the object at the other side of their frame. */
+.shape.drawn > .bx.beside > :not(.caption, .bt), .bx.beside > .bt > :not(.caption) { position: absolute; top: 0; left: var(--at, 0); margin: 0; }
 .doc-body sup.fn-ref { color: #0563c1; cursor: pointer; font-size: 0.7em; vertical-align: super; line-height: 0; }
-.doc-notes-wrap { margin-top: 18pt; }
-.notes-rule { width: 33%; border-top: 1px solid #8c8c8c; margin-bottom: 6pt; height: 0; }
+.doc-notes-wrap { margin-top: max(18pt, var(--notes-above, 0pt)); }
+.notes-rule { width: var(--notes-rule-width, 33%); border-top: var(--notes-rule, 1px solid #8c8c8c); margin-bottom: var(--notes-below, 6pt); height: 0; }
 .doc-notes { font-size: 9pt; }
-.doc-notes .note { display: flex; gap: 4pt; margin: 0 0 3pt; }
-.doc-notes .note::before { content: attr(data-label); flex: none; min-width: 12pt; color: #0563c1; }
+.doc-notes .note { display: grid; grid-template-columns: max-content minmax(0, 1fr); column-gap: 4pt; margin: 0 0 var(--notes-between, 3pt); }
+.doc-notes .note > * { grid-column: 2; }
+.doc-notes .note > table { grid-column: 1 / -1; }
+.doc-notes .note::before { content: attr(data-label); grid-area: 1 / 1; min-width: 12pt; color: #0563c1; }
 .doc-notes .note[data-endnote]::before { color: #7030a0; }
 .doc-notes .note > :first-child { margin: 0; }
 
 /* review: comments and tracked changes */
 .doc-body span[data-comment], .doc-notes span[data-comment] { background: #fff2b3; border-bottom: 2px solid #f2c200; cursor: pointer; }
-.doc-body span[data-comment][data-done="true"] { background: #f2f2f2; border-bottom-color: #c8c8c8; }
+.doc-body span[data-comment][data-comment-done] { background: #f2f2f2; border-bottom-color: #c8c8c8; }
 .doc-body span[data-comment].comment-current { background: #ffe066; }
 ins[data-author] { color: #2e7d32; text-decoration: underline; }
 del[data-author] { color: #c62828; text-decoration: line-through; }
@@ -350,10 +396,28 @@ del[data-author] { color: #c62828; text-decoration: line-through; }
 #app.show-marks .doc-body .toc p::after { content: none; }
 #app.show-marks .doc-body br:last-child { display: inline; }
 
-/* line numbers: a counter in the left margin */
-.line-numbers .doc-body { counter-reset: line; }
-.line-numbers .doc-body > p, .line-numbers .doc-body > h1, .line-numbers .doc-body > h2, .line-numbers .doc-body > h3, .line-numbers .doc-body > li { counter-increment: line; position: relative; }
-.line-numbers .doc-body > p::before, .line-numbers .doc-body > h1::before, .line-numbers .doc-body > h2::before, .line-numbers .doc-body > h3::before { content: counter(line); position: absolute; left: -32pt; width: 22pt; text-align: right; font: 400 8pt/inherit var(--doc-font); color: #9aa0a6; }
+/* line numbers: beside each line, in the left margin (editor/pagelook.js drawLineNumbers) */
+.flow-under > .line-number { width: 60px; height: 16px; text-align: right; font: 400 8pt/16px var(--doc-font); color: #7d8590; white-space: nowrap; }
+
+/* letters, paragraphs and numbers beyond the browser's own (crates/docscore/src/fmtx.rs CSS) */
+.page-stack [style*="--cb"] { border: var(--cb); padding: 0 1pt; }
+.page-stack span[data-cw]:not([data-cw=""]) { display: inline-block; transform-origin: 0 50%; text-indent: 0; }
+.page-stack [dir="rtl"] span[data-cw] { transform-origin: 100% 50%; }
+/* Lines every 5 mm on the pages, darker every 25 (on the screen alone). */
+#app.page-grid .page-stack .sheet::after { content: ''; position: absolute; inset: 0; pointer-events: none; background: linear-gradient(90deg, rgb(60 110 200 / .28) 1px, transparent 1px) 0 0 / 25mm 25mm, linear-gradient(rgb(60 110 200 / .28) 1px, transparent 1px) 0 0 / 25mm 25mm, linear-gradient(90deg, rgb(60 110 200 / .12) 1px, transparent 1px) 0 0 / 5mm 5mm, linear-gradient(rgb(60 110 200 / .12) 1px, transparent 1px) 0 0 / 5mm 5mm; }
+/* Where letters of different heights stand in the line (Paragraph shape). */
+.page-stack :is([style*="--ta: top"], [style*="--ta:top"]) :is(span, strong, em, u, s, a, img, .shape) { vertical-align: top; }
+.page-stack :is([style*="--ta: center"], [style*="--ta:center"]) :is(span, strong, em, u, s, a, img, .shape) { vertical-align: middle; }
+.page-stack :is([style*="--ta: bottom"], [style*="--ta:bottom"]) :is(span, strong, em, u, s, a, img, .shape) { vertical-align: bottom; }
+.page-stack [data-over] { text-decoration: overline; }
+.page-stack [data-hidden] { display: none; }
+#app.show-marks .page-stack [data-hidden] { display: inline; text-decoration: underline dotted #9aa0a6; }
+.page-stack li[data-marker]::marker { content: attr(data-marker) "  "; }
+.page-stack :is(h1, h2, h3, h4, h5, h6)[data-hnum]::before { content: attr(data-hnum) " "; }
+.page-stack [data-ix] { max-width: none; }
+.page-stack table[style*="--cm"] > tbody > tr > :is(td, th) { padding: var(--cm); }
+.page-stack .field[data-field^="hide:"], .page-stack .field[data-field^="newnum:"] { display: none; }
+#app.show-marks .page-stack .field[data-field^="hide:"], #app.show-marks .page-stack .field[data-field^="newnum:"] { display: inline-block; padding: 0 3px; border: 1px solid #b9c0ca; border-radius: 3px; background: #f1f3f6; color: #5a6472; font: 10px/13px system-ui, sans-serif; }
 
 /* the selected object: a frame with three handles */
 .object-selected { outline: 1.5px solid var(--accent); outline-offset: 1px; }
@@ -397,6 +461,16 @@ html.resizing-object:is([data-resize="e"], [data-resize="w"]), html.resizing-obj
 .nav-page:hover .nav-page-paper { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 50%, transparent); }
 .nav-page.current .nav-page-paper { box-shadow: 0 0 0 2px var(--accent); }
 .nav-page.current { color: var(--accent); font-weight: 600; }
+/* View → Many pages: all of them side by side */
+.dialog[data-dialog="many-pages"] .popup-body { display: flex; flex-direction: column; gap: 12px; overflow: hidden; }
+.mp-bar { display: flex; flex: none; gap: 8px; }
+.mp-bar .small-button.active { border-color: var(--accent); color: var(--accent); }
+.mp-pages { flex: 1; min-height: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, var(--mp, 170px)); justify-content: center; align-content: start; gap: 18px; padding: 8px; }
+.mp-page { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0; border: 0; background: none; color: var(--muted); cursor: pointer; font: inherit; }
+.mp-paper { display: block; width: 100%; background: #fff center / 100% 100% no-repeat; box-shadow: 0 1px 5px var(--shadow); }
+.mp-page:hover .mp-paper { box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 50%, transparent); }
+.mp-page.current { color: var(--accent); font-weight: 600; }
+.mp-page.current .mp-paper { box-shadow: 0 0 0 2px var(--accent); }
 .nav-find { display: flex; flex-direction: column; gap: 6px; padding: 8px; min-height: 0; }
 .nav-field { display: flex; align-items: center; gap: 6px; padding: 0 8px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface); }
 .nav-field:focus-within { border-color: var(--accent); }
@@ -455,11 +529,11 @@ html.resizing-object:is([data-resize="e"], [data-resize="w"]), html.resizing-obj
 .insp-change { display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto auto; column-gap: 4px; padding: 4px 6px; border-radius: 8px; border: 1px solid var(--border); background: var(--surface); }
 .insp-change.ins { border-left: 3px solid #2e7d32; }
 .insp-change.del { border-left: 3px solid #c62828; }
-.insp-change-text { display: flex; align-items: center; gap: 4px; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; font: inherit; font-size: 0.86em; text-align: left; }
+.insp-change-text { display: flex; align-items: center; gap: 4px; height: 24px; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); cursor: pointer; font: inherit; font-size: 0.86em; text-align: left; }
 .insp-change-text span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .insp-change.del .insp-change-text span { text-decoration: line-through; }
 .insp-change small { grid-column: 1; font-size: 0.74em; color: var(--muted); }
-.insp-change-actions { grid-column: 2; grid-row: 1 / span 2; display: flex; align-items: center; }
+.insp-change-actions { grid-column: 2; grid-row: 1; display: flex; align-items: center; }
 .insp-change-actions .icon-button { width: 24px; height: 24px; }
 .insp-comment { display: flex; flex-direction: column; gap: 4px; padding: 6px 8px; border-radius: 10px; border: 1px solid var(--border); border-left: 3px solid #f2c200; background: var(--surface); }
 .insp-comment.done { opacity: 0.65; border-left-color: var(--border); }
@@ -635,6 +709,7 @@ html.dragging-corner, html.dragging-corner * { cursor: nwse-resize !important; u
 .table-move-handle:hover { background: var(--accent); color: #fff; }
 .object-moving, .caption-of-moving { opacity: 0.45; }
 html.moving-object, html.moving-object * { cursor: move !important; user-select: none !important; }
+html.moving-object .object-bar { visibility: hidden; }
 .drop-marker { position: fixed; z-index: 70; pointer-events: none; background: var(--accent); }
 .drop-marker.caret { width: 2px; margin-left: -1px; animation: drop-caret-blink 1s steps(1) infinite; }
 .drop-marker.line { height: 3px; margin-top: -1.5px; border-radius: 2px; }

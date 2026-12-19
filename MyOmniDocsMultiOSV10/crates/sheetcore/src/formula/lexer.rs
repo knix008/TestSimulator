@@ -24,6 +24,8 @@ pub enum Tok {
     Semi,
     Colon,
     Bang,
+    /// White space between two references (the intersection operator).
+    Space,
 }
 
 fn ident_char(c: char) -> bool {
@@ -37,7 +39,15 @@ pub fn lex(text: &str) -> Result<Vec<Tok>, String> {
     while i < chars.len() {
         let c = chars[i];
         if c.is_whitespace() {
-            i += 1;
+            while i < chars.len() && chars[i].is_whitespace() {
+                i += 1;
+            }
+            let after = matches!(out.last(), Some(Tok::Ident(_) | Tok::RParen | Tok::Hash | Tok::Struct(_)));
+            let word = matches!(out.last(), Some(Tok::Ident(_)));
+            let before = chars.get(i).is_some_and(|&n| (ident_char(n) && !n.is_ascii_digit()) || n == '\'' || (n == '(' && !word));
+            if after && before {
+                out.push(Tok::Space);
+            }
             continue;
         }
         if c.is_ascii_digit() || (c == '.' && chars.get(i + 1).is_some_and(|d| d.is_ascii_digit())) {
@@ -237,7 +247,12 @@ pub fn lex(text: &str) -> Result<Vec<Tok>, String> {
                 out.push(Tok::Struct(s));
             }
             '@' => {
-                // Implicit intersection marker: ignored.
+                out.push(Tok::Op("@"));
+                i += 1;
+            }
+            '~' => {
+                // Another spelling of the union operator (OpenFormula).
+                out.push(Tok::Op("~"));
                 i += 1;
             }
             c if ident_char(c) => {

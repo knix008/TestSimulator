@@ -11,18 +11,20 @@ type Res<T> = Result<T, SyntaxError>;
 struct Parser {
     toks: Vec<Token>,
     at: usize,
+    /// The types of `DefInt A-Z`, by first letter; empty without such a line.
+    letters: Vec<&'static str>,
 }
 
 /// Parses a module's visible code (without the hidden attributes).
 pub fn parse_module(source: &str) -> Res<ModuleAst> {
     let toks = lex(source)?;
-    let mut p = Parser { toks, at: 0 };
+    let mut p = Parser { toks, at: 0, letters: Vec::new() };
     p.module()
 }
 
 /// Parses one expression (the Immediate box).
 pub fn parse_expression(source: &str) -> Res<Expr> {
-    let mut p = Parser { toks: lex(source)?, at: 0 };
+    let mut p = Parser { toks: lex(source)?, at: 0, letters: Vec::new() };
     let e = p.expr()?;
     p.end_of_statement()?;
     Ok(e)
@@ -174,8 +176,12 @@ impl Parser {
                     self.at += 1;
                     self.end_of_statement()?;
                 }
-                // DefInt A-Z and its kind: only the rare old module has them.
-                w if w.starts_with("def") && matches!(w, "defint" | "deflng" | "defbool" | "defstr" | "defdbl" | "defsng" | "defvar" | "defdate" | "defobj" | "defcur" | "defbyte") => return self.err("Def… type statements are not supported: declare the variables"),
+                w if w.starts_with("def") && def_type(w).is_some() => {
+                    let ty = def_type(w).unwrap_or("");
+                    self.at += 1;
+                    self.letter_types(ty)?;
+                    m.letters.clone_from(&self.letters);
+                }
                 "attribute" => self.skip_line(),
                 "implements" => {
                     self.at += 1;
@@ -228,7 +234,13 @@ impl Parser {
                         lib = s;
                     }
                 }
-                m.natives.push(NativeDecl { name, lib });
+                let mut alias = String::new();
+                if self.eat_word("alias") {
+                    if let Tok::Str(s) = self.next() {
+                        alias = s;
+                    }
+                }
+                m.natives.push(NativeDecl { name, lib, alias });
                 self.skip_line();
                 return Ok(());
             }
@@ -324,7 +336,7 @@ impl Parser {
             let with_events = self.eat_word("withevents");
             let line = self.line();
             let (name, s) = self.name()?;
-            let mut ty = suffix_type(s);
+            let mut ty = self.plain_type(&name, s);
             let dims = if self.eat_op("(") { Some(self.bounds()?) } else { None };
             if self.eat_word("as") {
                 ty = self.type_name()?;
@@ -380,6 +392,37 @@ impl Parser {
         Ok(t)
     }
 
+    /// The letters of a `DefInt A-C, X` line.
+    fn letter_types(&mut self, ty: &'static str) -> Res<()> {
+        self.letters.resize(26, "");
+        loop {
+            let a = self.letter()?;
+            let b = if self.eat_op("-") { self.letter()? } else { a };
+            for l in self.letters.iter_mut().take(b + 1).skip(a) {
+                *l = ty;
+            }
+            if !self.eat_op(",") {
+                return self.end_of_statement();
+            }
+        }
+    }
+    fn letter(&mut self) -> Res<usize> {
+        match self.word().map(String::into_bytes).as_deref() {
+            Some([c @ b'a'..=b'z']) => {
+                self.at += 1;
+                Ok((c - b'a') as usize)
+            }
+            _ => self.err("expected a name"),
+        }
+    }
+    /// The type of a name declared without `As`.
+    fn plain_type(&self, name: &str, suffix: Option<char>) -> TypeName {
+        match letter_type(&self.letters, name) {
+            t if suffix.is_none() && !t.is_empty() => TypeName { name: t.into(), fixed: None, new: false },
+            _ => suffix_type(suffix),
+        }
+    }
+
     fn params(&mut self) -> Res<Vec<Param>> {
         self.need_op("(")?;
         let mut out = Vec::new();
@@ -402,8 +445,8 @@ impl Parser {
                 }
             }
             let (n, s) = self.name()?;
+            p.ty = self.plain_type(&n, s);
             p.name = n;
-            p.ty = suffix_type(s);
             if self.eat_op("(") {
                 self.need_op(")")?;
                 p.is_array = !p.param_array;
@@ -443,7 +486,7 @@ impl Parser {
         };
         let (name, suffix) = self.name()?;
         let params = if self.is_op("(") { self.params()? } else { Vec::new() };
-        let mut ret = suffix_type(suffix);
+        let mut ret = self.plain_type(&name, suffix);
         let mut ret_array = false;
         if self.eat_word("as") {
             ret = self.type_name()?;
@@ -780,7 +823,14 @@ impl Parser {
                 }
                 StmtKind::Input(file, list)
             }
-            "kill" | "mkdir" | "rmdir" | "chdir" | "chdrive" | "filecopy" | "setattr" | "sendkeys" | "savesetting" | "deletesetting" | "appactivate" | "load" | "get" | "put" | "lock" | "unlock" | "seek" if !self.at_end() && !self.is_op("(") && !self.is_op(".") => {
+            "mkdir" | "filecopy" if !self.at_end() && !self.is_op("(") && !self.is_op(".") && !self.is_op("=") => {
+                let mut list = vec![Arg { name: None, value: Some(self.expr()?) }];
+                while self.eat_op(",") {
+                    list.push(Arg { name: None, value: Some(self.expr()?) });
+                }
+                StmtKind::Call(Expr::Index(Box::new(Expr::Name(w.to_string(), None)), list))
+            }
+            "kill" | "rmdir" | "chdir" | "chdrive" | "setattr" | "sendkeys" | "savesetting" | "deletesetting" | "appactivate" | "load" | "get" | "put" | "lock" | "unlock" | "seek" if !self.at_end() && !self.is_op("(") && !self.is_op(".") => {
                 if w == "load" {
                     // Load UserForm1: made ready without being shown.
                     let form = self.expr()?;
@@ -1020,6 +1070,13 @@ impl Parser {
             };
         }
         let here = self.at;
+        let target = self.postfix(true)?;
+        if self.is_op(".") {
+            // `Show .Name`: the point after a space belongs to the With block.
+            let args = self.arg_list(&|p| p.at_end())?;
+            return Ok(StmtKind::Call(Expr::Index(Box::new(target), args)));
+        }
+        self.at = here;
         let e = self.postfix(false)?;
         if self.eat_op("=") {
             return Ok(StmtKind::Let(e, self.expr()?));
@@ -1163,7 +1220,7 @@ impl Parser {
                     let args = self.args_until_paren()?;
                     e = Expr::Index(Box::new(e), args);
                 }
-                Tok::Op(".") if !(command && self.space()) => {
+                Tok::Op(".") if !(command && self.space() && self.toks[self.at - 1].line == self.line()) => {
                     self.at += 1;
                     let n = self.name()?.0;
                     e = Expr::Member(Some(Box::new(e)), n);
@@ -1287,6 +1344,29 @@ fn comparison(op: &str) -> Option<BinOp> {
         ">" => BinOp::Gt,
         "<=" => BinOp::Le,
         ">=" => BinOp::Ge,
+        _ => return None,
+    })
+}
+
+/// What a `DefInt` line and its kind make of a name; "" = Variant.
+pub fn letter_type(letters: &[&'static str], name: &str) -> &'static str {
+    name.bytes().next().and_then(|c| letters.get(usize::from(c.to_ascii_lowercase().wrapping_sub(b'a')))).copied().unwrap_or("")
+}
+
+fn def_type(word: &str) -> Option<&'static str> {
+    Some(match word {
+        "defbool" => "boolean",
+        "defbyte" => "byte",
+        "defint" => "integer",
+        "deflng" => "long",
+        "deflnglng" | "deflngptr" => "longlong",
+        "defcur" => "currency",
+        "defsng" => "single",
+        "defdbl" => "double",
+        "defdate" => "date",
+        "defstr" => "string",
+        "defobj" => "object",
+        "defvar" | "defdec" => "",
         _ => return None,
     })
 }

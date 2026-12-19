@@ -352,6 +352,21 @@ fn pictures_add_replace_remove() {
     edit(id, json!([{ "op": "replaceImage", "page": 0, "name": name, "data": b64(&white), "kind": "png" }]));
     let img = decode_png(&call("pdf.render", json!({ "id": id, "page": 0, "scale": 1.0 })));
     assert!(img.count([100.0, 40.0, 60.0, 20.0], |p| p[0] > 150 && p[1] < 80) == 0, "old picture still drawn");
+    // Moved and made wider, also on a turned page; then turned a quarter about its middle.
+    let small = imgs[1]["name"].as_str().unwrap().to_string();
+    for (op, want) in [
+        (json!({ "op": "moveImage", "page": 0, "name": small, "rect": [50, 30, 80, 20] }), [50.0, 30.0, 80.0, 20.0]),
+        (json!({ "op": "moveImage", "page": 0, "name": small, "from": [50, 30, 80, 20], "rect": [50, 30, 80, 20], "angle": 90 }), [80.0, 0.0, 20.0, 80.0]),
+    ] {
+        edit(id, json!([op]));
+        let now = call("pdf.images", json!({ "id": id, "page": 0 }));
+        assert_eq!(rect(&now[1]["rect"]).map(|v| v.round()), want, "{now}");
+        assert_eq!(rect(&now[0]["rect"]).map(|v| v.round()), [0.0, 0.0, 200.0, 100.0]);
+    }
+    edit(id, json!([{ "op": "rotate", "pages": [0], "angle": 90 }]));
+    edit(id, json!([{ "op": "moveImage", "page": 0, "name": small, "rect": [10, 20, 30, 40] }]));
+    assert_eq!(rect(&call("pdf.images", json!({ "id": id, "page": 0 }))[1]["rect"]).map(|v| v.round()), [10.0, 20.0, 30.0, 40.0]);
+    edit(id, json!([{ "op": "rotate", "pages": [0], "angle": 270 }]));
     edit(id, json!([{ "op": "removeImage", "page": 0, "name": name }]));
     assert_eq!(call("pdf.images", json!({ "id": id, "page": 0 })).as_array().unwrap().len(), 1);
 }

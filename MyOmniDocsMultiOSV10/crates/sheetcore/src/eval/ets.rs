@@ -5,7 +5,8 @@
 //!
 //! 1. The timeline must be numeric. Points with the same time are merged with the aggregation
 //!    (1 AVERAGE, 2 COUNT, 3 COUNTA, 4 MAX, 5 MEDIAN, 6 MIN, 7 SUM). The points are sorted and the step
-//!    is the smallest gap; every gap must be a whole number of steps (#NUM! otherwise).
+//!    is the smallest gap; every gap must be a whole number of steps (#NUM! otherwise). Dates on the
+//!    same day of their months (or all at the ends of months) are counted in months instead.
 //! 2. Missing steps are filled: data completion 1 (default) interpolates linearly, 0 puts zeros.
 //! 3. Seasonality 1 (default) detects the season length: the series is detrended with a straight
 //!    line and the autocorrelation is computed for lags 2..n/2; the shortest lag whose correlation
@@ -88,6 +89,7 @@ fn run(ctx: &Ctx, name: &str, args: &[Expr]) -> R<V> {
             let last = series.t0 + series.step * (series.y.len() - 1) as f64;
             let one = |t: &V| -> V {
                 let t = match t {
+                    V::Num(t) if series.months => month_place(*t),
                     V::Num(t) => *t,
                     V::Err(e) => return V::Err(*e),
                     _ => return V::Err(ErrKind::Value),
@@ -131,6 +133,30 @@ struct Series {
     t0: f64,
     step: f64,
     y: Vec<f64>,
+    /// Times are counted in months.
+    months: bool,
+}
+
+/// A date as a number of months: whole on the day all dates of the timeline share, in between by days.
+fn month_place(t: f64) -> f64 {
+    let (y, m, d) = crate::dates::ymd(t);
+    let len = days_in(y, m) as f64;
+    // The last day of a month is as far as the 31st of a long one.
+    let day = if d as f64 == len { 31.0 } else { d as f64 };
+    (y * 12 + m - 1) as f64 + (day + t.fract()) / 31.0
+}
+
+fn days_in(y: i64, m: i64) -> i64 {
+    let next = if m == 12 { (y + 1, 1) } else { (y, m + 1) };
+    crate::dates::days_from_civil(next.0, next.1, 1) - crate::dates::days_from_civil(y, m, 1)
+}
+
+/// Whether the times are dates a month (or several) apart: one day of the month, or always the last.
+fn monthly(times: &[f64]) -> bool {
+    let dates: Vec<(i64, i64, i64)> = times.iter().map(|t| crate::dates::ymd(*t)).collect();
+    times.iter().all(|t| *t >= 61.0 && *t < 2_958_466.0 && t.fract() == 0.0)
+        && times.windows(2).all(|w| w[1] - w[0] >= 28.0)
+        && (dates.iter().all(|d| d.2 == dates[0].2) || dates.iter().all(|d| d.2 == days_in(d.0, d.1)))
 }
 
 impl Series {
@@ -159,6 +185,13 @@ impl Series {
                 i += 1;
             }
             merged.push((t, aggregate(&group, agg)?));
+        }
+        let times: Vec<f64> = merged.iter().map(|m| m.0).collect();
+        let smallest = times.windows(2).map(|w| w[1] - w[0]).fold(f64::INFINITY, f64::min);
+        let even = times.iter().all(|t| { let k = (t - times[0]) / smallest; (k - k.round()).abs() <= 1e-6 });
+        let months = !even && monthly(&times);
+        if months {
+            merged.iter_mut().for_each(|m| m.0 = month_place(m.0));
         }
         let step = merged.windows(2).map(|w| w[1].0 - w[0].0).fold(f64::INFINITY, f64::min);
         if !(step > 0.0) || !step.is_finite() {
@@ -201,7 +234,7 @@ impl Series {
                 }
             };
         }
-        Ok(Series { t0, step, y: out })
+        Ok(Series { t0, step, y: out, months })
     }
 }
 
@@ -475,6 +508,18 @@ mod tests {
         let a = num(&wb, "=FORECAST.ETS.STAT(B1:B24,A1:A24,1)");
         assert!((0.0..=1.0).contains(&a));
         assert!(num(&wb, "=FORECAST.ETS.CONFINT(30,B1:B24,A1:A24)") >= 0.0);
+    }
+
+    #[test]
+    fn months_of_unlike_lengths() {
+        // y = 10 + 3 a month; first days, then last days of the months of a year.
+        for (day, first) in [("DATE(2025,ROW(A1:A12),1)", "DATE(2026,2,1)"), ("DATE(2025,ROW(A1:A12)+1,0)", "DATE(2026,3,0)")] {
+            let wb = doc(&[]);
+            let f = num(&wb, &format!("=FORECAST.ETS({first},10+3*ROW(A1:A12),{day},0)"));
+            assert!((f - 52.0).abs() < 1e-6, "{day}: {f}");
+        }
+        let wb = doc(&[]);
+        assert_eq!(eval(&wb, "=FORECAST.ETS(50000,{1;2;3},{45658;45690;45717},0)"), Value::Err(ErrKind::Num));
     }
 
     #[test]

@@ -61,8 +61,14 @@ pub fn xlsx_page_xml(sheet: &Sheet) -> String {
     if p.draft {
         ps.push_str(" draft=\"1\"");
     }
+    if !p.notes.is_empty() {
+        let _ = write!(ps, " cellComments=\"{}\"", xml_escape(&p.notes));
+    }
     if p.first_page.is_some() {
         ps.push_str(" useFirstPageNumber=\"1\"");
+    }
+    if !p.errors.is_empty() {
+        let _ = write!(ps, " errors=\"{}\"", xml_escape(&p.errors));
     }
     ps.push_str("/>");
     x.push_str(&ps);
@@ -167,6 +173,8 @@ pub fn xlsx_read(ws: Node, sheet: &mut Sheet) {
         p.landscape = attr(s, "orientation") == Some("landscape");
         p.black_white = yes(s, "blackAndWhite") == Some(true);
         p.draft = yes(s, "draft") == Some(true);
+        p.notes = attr(s, "cellComments").filter(|v| matches!(*v, "atEnd" | "asDisplayed")).unwrap_or("").into();
+        p.errors = attr(s, "errors").filter(|v| matches!(*v, "blank" | "dash" | "NA")).unwrap_or("").into();
         if yes(s, "useFirstPageNumber") == Some(true) {
             p.first_page = Some(num(s, "firstPageNumber").unwrap_or(1.0).max(0.0) as u32);
         }
@@ -684,6 +692,17 @@ pub fn xls_records(sheet: &Sheet) -> Vec<(u16, Vec<u8>)> {
     if p.first_page.is_some() {
         flags |= 128;
     }
+    flags |= match p.notes.as_str() {
+        "atEnd" => 0x0220,
+        "asDisplayed" => 0x0020,
+        _ => 0,
+    };
+    flags |= match p.errors.as_str() {
+        "blank" => 1,
+        "dash" => 2,
+        "NA" => 3,
+        _ => 0,
+    } << 10;
     b.extend(flags.to_le_bytes());
     b.extend(600u16.to_le_bytes());
     b.extend(600u16.to_le_bytes());
@@ -801,6 +820,8 @@ pub fn xls_read_record(id: u16, b: &[u8], sheet: &mut Sheet) -> bool {
             p.page_order = if flags & 1 != 0 { "overThenDown" } else { "downThenOver" }.into();
             p.black_white = flags & 8 != 0;
             p.draft = flags & 16 != 0;
+            p.notes = if flags & 0x20 == 0 { "" } else if flags & 0x200 != 0 { "atEnd" } else { "asDisplayed" }.into();
+            p.errors = ["", "blank", "dash", "NA"][(flags >> 10 & 3) as usize].into();
             p.first_page = (flags & 128 != 0).then(|| u16_at(4) as u32);
             p.margins.header = f64_at(16);
             p.margins.footer = f64_at(24);

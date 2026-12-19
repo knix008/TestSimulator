@@ -18,7 +18,7 @@ const FEAT: usize = DIRS + 3;
 /// Weight of the three places.
 const PLACE: f32 = 5.0;
 /// Dimensions compared first; the closest prototypes are then compared in all.
-const FIRST: usize = 24;
+const FIRST: usize = 16;
 /// Added for each cell: favours whole characters over their parts read as separate ones.
 const CELL: f32 = 40.0;
 /// Added where Latin letters and Korean characters touch.
@@ -204,7 +204,7 @@ impl Model {
             .filter(|(i, _)| hanja || !is_hanja(self.labels[*i]))
             .map(|(i, p)| (far(&p[..FIRST], &z[..FIRST]), i as u32))
             .collect();
-        let k = 96.min(near.len());
+        let k = 128.min(near.len());
         if k == 0 {
             return None;
         }
@@ -276,18 +276,19 @@ pub(super) fn read_line(model: &Model, atoms: &[Atom], comps: &[Comp], hanja: bo
     let b = band(atoms);
     let n = atoms.len();
     let runs_of = |i: usize, j: usize| -> Vec<Run> { atoms[i..j].iter().flat_map(|a| a.parts.iter().flat_map(|&p| comps[p].runs.iter().copied())).collect() };
-    // best[j]: (cost, start of last cell, its label)
-    let mut best: Vec<(f32, usize, char)> = vec![(f32::MAX, 0, ' '); n + 1];
-    best[0].0 = 0.0;
+    // best[j]: the cheapest reading that ends in a Latin letter (1) and in anything else (0):
+    // (cost, start of the last cell, its label, the kind of the reading before it)
+    let mut best: Vec<[(f32, usize, char, usize); 2]> = vec![[(f32::MAX, 0, ' ', 0); 2]; n + 1];
+    best[0][0].0 = 0.0;
     for j in 1..=n {
         for i in (j.saturating_sub(PIECES)..j).rev() {
-            if best[i].0 == f32::MAX {
+            if best[i].iter().all(|b| b.0 == f32::MAX) {
                 continue;
             }
             let x0 = atoms[i..j].iter().map(|a| a.x0).min().unwrap_or(0);
             let x1 = atoms[i..j].iter().map(|a| a.x1).max().unwrap_or(0);
             if j - i > 1 {
-                if (x1 - x0) as f32 > 1.3 * b.h {
+                if (x1 - x0) as f32 > 1.2 * b.h {
                     continue;
                 }
                 // No word space inside a cell.
@@ -307,23 +308,28 @@ pub(super) fn read_line(model: &Model, atoms: &[Atom], comps: &[Comp], hanja: bo
             let Some(f) = kfeature(&runs_of(i, j), &b) else { continue };
             let Some((c, d)) = model.classify(&f, hanja) else { continue };
             // 이 looks like OI: a Latin letter right beside a Korean character is the less likely reading.
-            let before = best[i].2;
-            let mixed = i > 0 && ((is_full(before) && c.is_ascii_alphabetic()) || (before.is_ascii_alphabetic() && is_full(c))) && (x0 - atoms[i - 1].x1) as f32 <= INSIDE * b.h;
-            let cost = best[i].0 + d + CELL + if mixed { MIXED } else { 0.0 };
-            if cost < best[j].0 {
-                best[j] = (cost, i, c);
+            let beside = i > 0 && (x0 - atoms[i - 1].x1) as f32 <= INSIDE * b.h;
+            let latin = usize::from(c.is_ascii_alphabetic());
+            for kind in 0..2 {
+                let (so_far, _, before, _) = best[i][kind];
+                let mixed = beside && ((is_full(before) && latin == 1) || (kind == 1 && is_full(c)));
+                let cost = so_far + d + CELL + if mixed { MIXED } else { 0.0 };
+                if so_far < f32::MAX && cost < best[j][latin].0 {
+                    best[j][latin] = (cost, i, c, kind);
+                }
             }
         }
     }
     let mut cells: Vec<(char, i32, i32)> = Vec::new();
     let mut dsum = 0.0;
     let mut j = n;
-    while j > 0 && best[j].0 < f32::MAX {
-        let (_, i, c) = best[j];
+    let mut kind = usize::from(best[n][1].0 < best[n][0].0);
+    while j > 0 && best[j][kind].0 < f32::MAX {
+        let (cost, i, c, before) = best[j][kind];
         let x0 = atoms[i..j].iter().map(|a| a.x0).min().unwrap_or(0);
         let x1 = atoms[i..j].iter().map(|a| a.x1).max().unwrap_or(0);
         if is_full(c) {
-            dsum += best[j].0 - best[i].0 - CELL;
+            dsum += cost - best[i][before].0 - CELL;
         }
         // A dot half way up the line is a middle dot.
         let c = if c == '.' || c == '·' {
@@ -333,7 +339,7 @@ pub(super) fn read_line(model: &Model, atoms: &[Atom], comps: &[Comp], hanja: bo
             c
         };
         cells.push((c, x0, x1));
-        j = i;
+        (j, kind) = (i, before);
     }
     cells.reverse();
     fix_digits(&mut cells);

@@ -3,6 +3,9 @@
 // needs when it is opened (tabletools.js, picturetools.js, reviewtools.js).
 import * as fmt from './editor/format.js';
 import { tableTools } from './tabletools.js';
+import { pictureTools } from './picturetools.js';
+import { reviewTools } from './reviewtools.js';
+import { objectTools } from './objecttools.js';
 
 export function wordObjects(base) {
   /** A dialog, with the text's selection as it was when the dialog closes. */
@@ -13,7 +16,7 @@ export function wordObjects(base) {
     const view = base.view();
     const root = range?.startContainer.isConnected && view?.el.contains(range.startContainer) ? fmt.editableRoot(range.startContainer) ?? view.body : null;
     if (root) {
-      root.focus({ preventScroll: true });
+      fmt.focusAt(range.startContainer, root);
       const sel = getSelection();
       sel.removeAllRanges();
       sel.addRange(range);
@@ -21,19 +24,27 @@ export function wordObjects(base) {
     }
     return result;
   }
-  const ctx = { ...base, keeping };
+  const ctx = { ...base, keeping, objectCommands: {} };
   const table = tableTools(ctx);
-  const parts = [table];
+  const picture = pictureTools(ctx);
+  const review = reviewTools(ctx);
+  const object = objectTools(ctx);
+  Object.assign(ctx.objectCommands, object.commands);
+  const parts = [table, picture, object, review];
 
   return {
     commands: Object.assign({}, ...parts.map((p) => p.commands)),
-    menus: { table: table.menus },
+    menus: { table: table.menus, picture: { ...picture.menus, ...object.menus, picture: [...object.menus.object, 'sep', ...picture.menus.picture] }, review: review.menus },
     api: {
       ...Object.assign({}, ...parts.map((p) => p.api)),
+      // (A box that stands for a picture the document does not have is not printed.)
+      paperCss: () => `${review.api.paperCss()}\nimg[data-ix*='"missing":true'], img[data-ix*='"link":'][src^="data:image/svg+xml"] { visibility: hidden !important; }`,
       prepare: (root, doc) => { for (const p of parts) p.prepare?.(root, doc); },
       wireView: (view) => { for (const p of parts) p.wireView?.(view); },
       doubleClick: (target) => parts.some((p) => p.doubleClick?.(target)),
       contextItems: (target) => parts.flatMap((p) => p.contextItems?.(target) ?? []),
+      reviewRows: (kit) => review.reviewRows(kit),
+      reviewClick: (target) => review.reviewClick(target),
       tableRows: (at, kit) => table.panelRows(at, kit),
       panelClick: (key, value, object) => parts.some((p) => p.panelClick?.(key, value, object)),
       panelChange: (key, value, object, event) => parts.some((p) => p.panelChange?.(key, value, object, event)),

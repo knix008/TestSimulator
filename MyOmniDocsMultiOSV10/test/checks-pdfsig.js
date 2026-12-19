@@ -78,6 +78,8 @@ export default function checks(h) {
       await has('pdf.rev.source', { kind: await tr('pdf.rev.kind.ocsp'), origin: await tr('pdf.rev.origin.network') });
       expect(asked.includes('ocsp'), () => `asked: ${asked}`);
       expect(panel().querySelector('.pdf-rev-list li.good'), 'no entry for the certificate');
+      const text = panel().textContent;
+      expect(!/Invalid Date/.test(text) && /\d{4}-\d\d-\d\d \d\d:\d\d/.test(panel().querySelector('.pdf-rev-list li.good').textContent), () => `no readable date: ${text}`);
     }), WEB],
     ['pdf', 'pdf.signatures', 'a revoked certificate makes the signature bad, with the reason', async () => {
       const a = await authorities();
@@ -85,6 +87,8 @@ export default function checks(h) {
         await exec('pdf.signatures');
         await has('pdf.sig.revoked');
         await has('pdf.rev.reason.keyCompromise');
+        await has('pdf.sig.why.revoked');
+        expect(!panel().querySelector('[data-act^="trustSig"]'), 'a revoked certificate can be trusted');
         expect(panel().querySelector('.pdf-sig-state.bad') && panel().querySelector('.pdf-sig-rev.bad'), 'not marked as bad');
       }, { how: { ocsp: revoked(a) } });
     }, WEB],
@@ -195,7 +199,7 @@ export default function checks(h) {
       el.click();
       await until(() => app().state.settings.pdfRevocation === false, 2000, 'the choice kept');
       app().updateSettings({ pdfRevocation: true }, { quiet: true });
-      press(box, 'ok');
+      press(box, 'close');
       await done;
     }, WEB],
   ];

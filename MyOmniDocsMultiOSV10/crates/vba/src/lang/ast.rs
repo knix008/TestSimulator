@@ -136,11 +136,13 @@ pub struct ProcDecl {
     pub end_line: u32,
 }
 
-/// `Declare Function … Lib "x"`: never callable here.
+/// `Declare Function … Lib "x"`: a few have stand-ins here, the others cannot be called.
 #[derive(Debug, Clone)]
 pub struct NativeDecl {
     pub name: String,
     pub lib: String,
+    /// Its name in the library when that is another one.
+    pub alias: String,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -158,6 +160,8 @@ pub struct ModuleAst {
     pub natives: Vec<NativeDecl>,
     pub events: Vec<String>,
     pub implements: Vec<String>,
+    /// The types of `DefInt A-Z` by first letter; empty without such a line.
+    pub letters: Vec<&'static str>,
 }
 
 #[derive(Debug, Clone)]

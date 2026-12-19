@@ -9,6 +9,7 @@ use crate::project::{split_source, ModuleKind};
 use crate::run::library::{self, Func, Special};
 use crate::run::ops;
 use crate::run::value::{RecordDef, Ty, Value};
+use crate::run::vm::reach::native_kind;
 use crate::run::vm::Host;
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -89,7 +90,8 @@ pub enum Op {
     Lib(&'static Func, Shape),
     Special(Special, Shape, &'static str),
     Blocked(Rc<str>),
-    Native(Rc<str>),
+    /// What is called, its stand-in ("" for none) and the number of arguments.
+    Native(Rc<str>, &'static str, u16),
     /// A constant of the app nobody knows.
     NoConstant(Rc<str>),
     New(Rc<str>),
@@ -128,7 +130,7 @@ pub enum Op {
     LineInput,
     InputItem,
     MakeArray(u16, i32),
-    AddressOf,
+    AddressOf(Rc<str>),
 }
 
 pub struct ParamInfo {
@@ -219,7 +221,7 @@ enum Found {
     Lib(&'static Func),
     Special(Special, &'static str),
     Forbidden,
-    Native(String),
+    Native(String, &'static str),
     MeMember,
     Global,
     Enum(usize),
@@ -345,15 +347,15 @@ impl Project<'_> {
             "boolean" => Ty::Bool,
             "byte" => Ty::Byte,
             "integer" => Ty::Int,
-            "long" => Ty::Long,
-            "longlong" | "longptr" => Ty::LongLong,
-            "single" => Ty::Single,
+            "long" | "ole_color" | "ole_handle" | "ole_xpos_pixels" | "ole_ypos_pixels" => Ty::Long,
+            "longlong" | "longptr" | "long_ptr" => Ty::LongLong,
+            "single" | "ole_xpos_container" | "ole_ypos_container" => Ty::Single,
             "double" => Ty::Double,
             "currency" => Ty::Currency,
             "date" => Ty::Date,
             "string" => Ty::Str,
             "decimal" => Ty::Variant,
-            "object" | "iunknown" | "collection" | "dictionary" | "regexp" | "match" | "matchcollection" | "submatches" | "errobject" => Ty::Object(Rc::from(t.name.as_str())),
+            "object" | "iunknown" | "filesystemobject" | "folder" | "file" | "textstream" | "collection" | "dictionary" | "regexp" | "match" | "matchcollection" | "submatches" | "errobject" => Ty::Object(Rc::from(t.name.as_str())),
             name => {
                 if let Some(d) = self.record(m, name, line)? {
                     return Ok(Ty::Record(d));
@@ -684,7 +686,7 @@ impl<'a, 'h> Compiler<'a, 'h> {
             }
         }
         if let Some(d) = self.pr.asts[i].natives.iter().find(|d| d.name.to_lowercase() == n) {
-            return Ok(Some(Found::Native(d.lib.clone())));
+            return Ok(Some(Found::Native(d.lib.clone(), native_kind(&d.lib, if d.alias.is_empty() { &d.name } else { &d.alias }))));
         }
         Ok(None)
     }
@@ -702,7 +704,10 @@ impl<'a, 'h> Compiler<'a, 'h> {
             Some('#') => Ty::Double,
             Some('@') => Ty::Currency,
             Some('^') => Ty::LongLong,
-            _ => Ty::Variant,
+            _ => {
+                let name = super::parser::letter_type(&self.pr.asts[self.m].letters, name).to_string();
+                self.pr.type_of(self.m, &TypeName { name, fixed: None, new: false }, 0)?
+            }
         };
         self.declare(name, ty.clone(), None, false);
         Ok(Found::Var(self.scope[&name.to_lowercase()].0, ty, None))
@@ -905,8 +910,11 @@ impl<'a, 'h> Compiler<'a, 'h> {
                 self.end_call(discard);
                 Ok(true)
             }
-            Expr::AddressOf(_) => {
-                self.code.push(Op::AddressOf);
+            Expr::AddressOf(t) => {
+                // A procedure of this module unless another one is named.
+                let own = !t.contains('.') && self.pr.members[self.m].contains_key(&t.to_lowercase());
+                let full = if own { format!("{}.{t}", self.pr.names[self.m]) } else { t.clone() };
+                self.code.push(Op::AddressOf(Rc::from(full)));
                 Ok(false)
             }
             e => {
@@ -1018,8 +1026,10 @@ impl<'a, 'h> Compiler<'a, 'h> {
                 self.code.push(Op::Blocked(Rc::from(n)));
                 true
             }
-            Found::Native(lib) => {
-                self.code.push(Op::Native(Rc::from(format!("{n} ({lib})"))));
+            Found::Native(lib, kind) => {
+                let count = if kind.is_empty() { 0 } else { self.shape(args, true)?.count };
+                self.code.push(Op::Native(Rc::from(format!("{n} ({lib})")), kind, count));
+                self.end_call(discard);
                 true
             }
             Found::MeMember => {
@@ -1158,7 +1168,7 @@ impl<'a, 'h> Compiler<'a, 'h> {
     fn store_name(&mut self, f: Found, n: &str, args: &[Arg], set: bool) -> Res<()> {
         match f {
             Found::Var(r, _, new) => {
-                if let Some(c) = new.filter(|_| !set) {
+                if let Some(c) = new.filter(|_| !set || !args.is_empty()) {
                     self.code.push(Op::EnsureNew(r, c));
                 }
                 if args.is_empty() {

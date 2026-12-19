@@ -47,6 +47,8 @@ pub(crate) fn extras_json(s: &Sheet) -> Option<String> {
     };
     let to = |v: Result<Json, serde_json::Error>| v.unwrap_or(Json::Null);
     put("sparklines", to(serde_json::to_value(&s.sparklines)));
+    put("conditional", to(serde_json::to_value(&s.conditional)));
+    put("validation", to(serde_json::to_value(&s.validation)));
     put("dataTables", to(serde_json::to_value(&s.data_tables)));
     put("slicers", to(serde_json::to_value(&s.slicers)));
     put("ignoredErrors", to(serde_json::to_value(&s.ignored_errors)));
@@ -58,6 +60,9 @@ pub(crate) fn extras_json(s: &Sheet) -> Option<String> {
     if let Some(b) = s.misc.book.as_ref().filter(|b| !b.is_empty()) {
         put("bookMisc", to(serde_json::to_value(b)));
     }
+    if !s.misc.view.is_default() {
+        put("view", to(serde_json::to_value(s.misc.view.clone().closed())));
+    }
     if s.show_formulas {
         put("showFormulas", json!(true));
     }
@@ -66,6 +71,12 @@ pub(crate) fn extras_json(s: &Sheet) -> Option<String> {
     }
     if s.zoom != 1.0 {
         put("zoom", json!(s.zoom));
+    }
+    if s.default_col_width != crate::model::DEFAULT_COL_WIDTH {
+        put("defaultColWidth", json!(s.default_col_width));
+    }
+    if s.default_row_height != crate::model::DEFAULT_ROW_HEIGHT {
+        put("defaultRowHeight", json!(s.default_row_height));
     }
     // Fields only a slicer filters, by pivot table.
     let by_slicer: Map<String, Json> = s.pivots.iter().filter_map(|p| Some((p.id.clone(), p.extra.get("slicerFields")?.clone()))).collect();
@@ -82,14 +93,25 @@ pub(crate) fn read_extras(t: Node, s: &mut Sheet) {
     fn list<T: serde::de::DeserializeOwned>(j: &Json, k: &str) -> Vec<T> {
         j.get(k).and_then(|x| serde_json::from_value(x.clone()).ok()).unwrap_or_default()
     }
-    s.sparklines = list(&j, "sparklines");
+    if j.get("sparklines").is_some() {
+        s.sparklines = list(&j, "sparklines");
+    }
     s.slicers = list(&j, "slicers");
+    // Ours says more than the elements of the format.
+    if j.get("conditional").is_some() {
+        s.conditional = list(&j, "conditional");
+    }
+    if j.get("validation").is_some() {
+        s.validation = list(&j, "validation");
+    }
     s.ignored_errors = list(&j, "ignoredErrors");
     s.solver = j.get("solver").and_then(|x| serde_json::from_value(x.clone()).ok());
     s.misc = crate::misc::SheetMisc::from_sheet_json(&j);
     s.show_formulas = j.get("showFormulas").and_then(Json::as_bool).unwrap_or(false);
     s.gridlines = j.get("gridlines").and_then(Json::as_bool).unwrap_or(s.gridlines);
     s.zoom = j.get("zoom").and_then(Json::as_f64).unwrap_or(s.zoom);
+    s.default_col_width = j.get("defaultColWidth").and_then(Json::as_f64).unwrap_or(s.default_col_width);
+    s.default_row_height = j.get("defaultRowHeight").and_then(Json::as_f64).unwrap_or(s.default_row_height);
     // The annotations that stood in for threaded comments.
     for th in s.misc.threads.clone() {
         if s.get(th.r, th.c).and_then(|c| c.note.as_ref()).is_some_and(|n| n.author.starts_with(THREAD_AUTHOR)) {

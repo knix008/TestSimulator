@@ -12,9 +12,12 @@ use crate::lang::compiler::{OnError, Op, PrintItem, Proc, Program, ResumeAt, Sha
 use crate::lang::SyntaxError;
 use crate::project::ModuleKind;
 use serde_json::{json, Value as Json};
+use std::borrow::Cow;
 use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
+
+pub mod reach;
 
 /// The arguments of a built-in or host member.
 #[derive(Default, Clone)]
@@ -55,6 +58,9 @@ pub enum Outcome {
     Ask(Json, u64),
     /// A procedure of the project runs; its result is the member's, or goes to `Host::finished`.
     Run(Target, Vec<Value>, Option<u64>),
+    /// The handlers of these events run; then `Host::finished` gets the token and the parameters
+    /// of the last one.
+    Events(Vec<Event>, u64),
 }
 
 pub enum Target {
@@ -68,8 +74,8 @@ pub enum Target {
 pub struct Event {
     pub source: HostRef,
     /// What a document module calls the object: "worksheet", "workbook", "document"…
-    pub prefix: &'static str,
-    pub name: &'static str,
+    pub prefix: Cow<'static, str>,
+    pub name: Cow<'static, str>,
     pub args: Vec<Value>,
 }
 
@@ -102,6 +108,10 @@ pub trait Host {
     /// A procedure started by `Outcome::Run` with a token ended: its result and its parameters.
     fn finished(&mut self, token: u64, result: Value, params: Vec<Value>) -> Run<Outcome>;
     fn events(&mut self) -> Vec<Event>;
+    /// Objects the user closed (forms): the modules behind them start anew when used again.
+    fn gone(&mut self) -> Vec<HostRef> {
+        Vec::new()
+    }
 }
 
 /// Sets a member of a host object; where the member is an object itself (`x.TextRange = "a"`,
@@ -195,6 +205,9 @@ enum Waiting {
     InputBox,
     Open(i32, String, bool),
     Save,
+    /// An answer that means nothing: the result is empty.
+    Nothing,
+    Files(reach::Want),
     Host(u64),
 }
 
@@ -264,6 +277,16 @@ pub struct Machine {
     pub breaks: HashSet<(usize, u32)>,
     ended: bool,
     again: Option<Json>,
+    /// What the page is asked to do without an answer (timers, a beep).
+    pub wishes: Vec<Json>,
+    /// The user's name as the app's settings have it, and the size of the screen.
+    pub user: String,
+    pub screen: (i32, i32),
+    /// The names Dir still gives.
+    dir: Vec<String>,
+    /// The procedures AddressOf named.
+    addresses: Vec<String>,
+    timers: i64,
 }
 
 const MAX_DEPTH: usize = 3000;
@@ -362,6 +385,12 @@ impl Machine {
             breaks: HashSet::new(),
             ended: false,
             again: None,
+            wishes: Vec::new(),
+            user: String::new(),
+            screen: (1920, 1080),
+            dir: Vec::new(),
+            addresses: Vec::new(),
+            timers: 0,
         }
     }
 
@@ -424,6 +453,11 @@ impl Machine {
 
     /// Starts an event's handler; false when the project has none.
     pub fn start_event(&mut self, host: &mut dyn Host, e: Event) -> Result<bool, Failure> {
+        self.start_events(host, vec![e])
+    }
+
+    /// Starts the handlers of several events, one after the other.
+    pub fn start_events(&mut self, host: &mut dyn Host, list: Vec<Event>) -> Result<bool, Failure> {
         if self.frames.is_empty() {
             self.ended = false;
             self.steps = 0;
@@ -436,7 +470,7 @@ impl Machine {
             }
         }
         let before = self.frames.len();
-        match self.raise_events(host, vec![e]) {
+        match self.raise_events(host, list) {
             Ok(()) => Ok(self.frames.len() > before),
             Err(e) => Err(self.fatal.take().unwrap_or(Failure { number: e.number, message: e.message, module: String::new(), proc: String::new(), line: 0, compile: false })),
         }
@@ -730,6 +764,7 @@ impl Machine {
             Ret::Token(t) => {
                 let params = f.locals.iter().skip(1).take(f.proc.params.len()).map(|s| s.get()).collect();
                 let o = host.finished(t, result, params)?;
+                self.let_go(host);
                 return self.outcome(host, o);
             }
             Ret::Index(args, names) => return self.index(host, Item::V(result), args, names, Access::Get),
@@ -752,6 +787,14 @@ impl Machine {
             Outcome::Ask(q, t) => {
                 self.waiting = Some(Waiting::Host(t));
                 Ok(Flow::Ask(q))
+            }
+            Outcome::Events(events, t) => {
+                if self.raise_then(host, events, Some(t))? {
+                    return Ok(Flow::Next);
+                }
+                let o = host.finished(t, Value::Empty, Vec::new())?;
+                self.let_go(host);
+                self.outcome(host, o)
             }
             Outcome::Run(target, args, token) => {
                 let ret = token.map_or(Ret::Push, Ret::Token);
@@ -786,8 +829,23 @@ impl Machine {
         }
     }
 
+    fn let_go(&mut self, host: &mut dyn Host) {
+        for h in host.gone() {
+            for i in &mut self.instances {
+                if i.as_ref().is_some_and(|i| i.host.as_ref().is_some_and(|x| x.same(&*h))) {
+                    *i = None;
+                }
+            }
+        }
+    }
+
     /// Puts the handlers of events on top, the first event's to run first.
     fn raise_events(&mut self, host: &mut dyn Host, events: Vec<Event>) -> Run<()> {
+        self.raise_then(host, events, None).map(|_| ())
+    }
+
+    /// The same; the last handler tells the host with `token`. False when there is no handler.
+    fn raise_then(&mut self, host: &mut dyn Host, events: Vec<Event>, token: Option<u64>) -> Run<bool> {
         let mut calls = Vec::new();
         for e in events {
             for (h, w) in &self.owners {
@@ -805,11 +863,13 @@ impl Machine {
                 }
             }
         }
-        for (proc, i, args) in calls.into_iter().rev() {
+        let any = !calls.is_empty();
+        for (k, (proc, i, args)) in calls.into_iter().rev().enumerate() {
             let n = proc.params.len();
-            self.push_frame(host, proc, Some(i), args.into_iter().take(n).map(Item::V).collect(), None, Ret::Discard)?;
+            let ret = token.filter(|_| k == 0).map_or(Ret::Discard, Ret::Token);
+            self.push_frame(host, proc, Some(i), args.into_iter().take(n).map(Item::V).collect(), None, ret)?;
         }
-        Ok(())
+        Ok(any)
     }
 
     // ───────────────────────── members
@@ -914,6 +974,10 @@ impl Machine {
                 };
                 self.push(v);
                 Ok(Flow::Next)
+            }
+            Obj::Files(f) => {
+                let a = self.values(args, &names)?;
+                return self.files_member(&f, name, &a);
             }
             o => {
                 let a = self.values(args, &names)?;
@@ -1188,6 +1252,11 @@ impl Machine {
     /// The user's answer to `Status::Ask`; go on with `run`.
     pub fn answer(&mut self, host: &mut dyn Host, a: Json) {
         let Some(w) = self.waiting.take() else { return };
+        // The page could not do it, or the user did not allow it.
+        if let Some(e) = a["error"].as_str() {
+            self.failed_answer = Some(RtError::with(a["number"].as_i64().unwrap_or(70) as i32, e));
+            return;
+        }
         let r = match w {
             Waiting::MsgBox => {
                 self.push(Value::Long(a.as_i64().unwrap_or(1) as i32));
@@ -1208,6 +1277,11 @@ impl Machine {
                 }
                 None => Err(RtError::new(53)),
             },
+            Waiting::Nothing => {
+                self.push(Value::Empty);
+                Ok(Flow::Next)
+            }
+            Waiting::Files(w) => self.files_answer(w, a),
             Waiting::Save => match (self.saves.pop(), self.frames.is_empty()) {
                 (Some((path, text)), false) => {
                     self.waiting = Some(Waiting::Save);
@@ -1482,8 +1556,12 @@ impl Machine {
             Op::Lib(f, shape) => {
                 if !f.objects {
                     for d in 0..shape.count as usize {
-                        if !self.settle(host, d)? {
-                            return Ok(Flow::Next);
+                        match self.settle(host, d) {
+                            Ok(true) => {}
+                            Ok(false) => return Ok(Flow::Next),
+                            // IsArray, IsNumeric … of an object without a value of its own: simply no.
+                            Err(_) if f.name.starts_with("is") => {}
+                            Err(e) => return Err(e),
                         }
                     }
                 }
@@ -1498,7 +1576,8 @@ impl Machine {
             }
             Op::Special(s, shape, params) => return self.special(host, *s, shape, params),
             Op::Blocked(what) => return Err(RtError::blocked(what)),
-            Op::Native(what) => return Err(RtError::with(453, format!("{}: {what}", super::error::message(453)))),
+            Op::Native(_, kind, count) if !kind.is_empty() => return self.native(kind, *count),
+            Op::Native(what, ..) => return Err(RtError::with(453, format!("{}: {what}", super::error::message(453)))),
             Op::NoConstant(n) => return Err(RtError::say(5, &format!("The constant {n} is not known here."), &format!("여기서는 {n} 상수를 알 수 없습니다."))),
             Op::New(class) => {
                 let before = self.frames.len();
@@ -1886,7 +1965,10 @@ impl Machine {
                 }
                 self.push(Value::Array(Rc::new(a)));
             }
-            Op::AddressOf => return Err(RtError::blocked("AddressOf")),
+            Op::AddressOf(name) => {
+                let v = self.address_of(name);
+                self.push(v);
+            }
         }
         Ok(Flow::Next)
     }
@@ -2060,6 +2142,8 @@ impl Machine {
             }
             Special::DoEvents => {
                 self.push(Value::Int(0));
+                let events = host.events();
+                self.raise_events(host, events)?;
                 return Ok(Flow::Yield);
             }
             Special::CreateObject => {
@@ -2114,14 +2198,16 @@ impl Machine {
             }
             Special::Unload => {
                 let Some(Value::Object(Some(Obj::Instance(i)))) = get(0).cloned() else { return Err(RtError::new(361)) };
-                if let Some(h) = &i.host {
-                    host.call(h, "unload", Args::default(), Access::Call)?;
-                }
                 if self.instances[i.class].as_ref().is_some_and(|x| Rc::ptr_eq(x, &i)) {
                     self.instances[i.class] = None;
                 }
+                if let Some(h) = &i.host {
+                    let o = host.call(h, "unload", Args::default(), Access::Call)?;
+                    return self.outcome(host, o);
+                }
                 self.push(Value::Empty);
             }
+            Special::Dir | Special::FileLen | Special::FileDate | Special::GetAttr | Special::CurDir | Special::MkDir | Special::FileCopy | Special::Environ => return self.file_function(s, &list),
             Special::CallByName | Special::Array => return Err(RtError::new(51)),
         }
         Ok(Flow::Next)
@@ -2136,7 +2222,12 @@ impl Machine {
             Value::Object(None) => "Nothing".into(),
             v => v.to_text().map(|t| t.to_string()).unwrap_or_else(|_| v.type_name()),
         };
-        f.proc.locals.iter().zip(&f.locals).enumerate().filter(|(i, ((n, _), _))| !n.is_empty() && (*i > 0 || f.proc.has_result())).map(|(_, ((n, _), s))| (n.clone(), s.val.borrow().type_name(), show(&s.val.borrow()))).collect()
+        let own = f.proc.locals.iter().zip(&f.locals).enumerate().filter(|(i, ((n, _), _))| !n.is_empty() && (*i > 0 || f.proc.has_result())).map(|(_, ((n, _), s))| (n.clone(), s.val.borrow().type_name(), show(&s.val.borrow())));
+        // Then the module's variables (an object's own ones in a class).
+        let module = f.proc.module;
+        let slots = f.me.as_ref().map_or(&self.vars[module], |me| &me.vars);
+        let all = self.program.modules[module].vars.iter().zip(slots).filter(|(d, _)| !d.name.is_empty() && !d.name.contains(['.', ' ']));
+        own.chain(all.map(|(d, s)| (d.name.to_string(), s.val.borrow().type_name(), show(&s.val.borrow())))).collect()
     }
 
     /// The procedures a macro list shows: (module, name, line), those without parameters.
@@ -2162,7 +2253,7 @@ fn next_statement(code: &[Op], from: usize) -> usize {
 }
 
 fn compile_failure(e: &SyntaxError, proc: &str) -> Failure {
-    Failure { number: 0, message: if korean() { format!("코드 오류: {}", e.message) } else { format!("Mistake in the code: {}", e.message) }, module: e.module.clone(), proc: proc.into(), line: e.line, compile: true }
+    Failure { number: 0, message: if korean() { format!("코드 오류: {}", e.text()) } else { format!("Mistake in the code: {}", e.message) }, module: e.module.clone(), proc: proc.into(), line: e.line, compile: true }
 }
 
 /// The index of a record's field; None when the place holds something else.

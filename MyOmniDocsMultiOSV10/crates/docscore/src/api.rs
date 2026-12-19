@@ -48,6 +48,7 @@ fn to_value<T: serde::Serialize>(value: T) -> Result<Value, String> {
 /// - `protect {protection, mode, password}` → protection; `checkProtection {protection, password}` → bool
 /// - master documents: `subPart {doc, taken, page?, last}`, `masterLinks {doc}` (master.rs)
 /// - `readability {doc}`, `accessibility {doc}`, `inspect {doc}`, `clean {doc, parts}`
+/// - `equationScript {script}` → {tex}, `{tex}` → {script};  `pictureShown {name, url}` → {url, kept} or null
 /// - `qrCode {text, level}`, `barcode {text, kind}` → SVG
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     match method {
@@ -170,6 +171,16 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "qrCode" => {
             let level = args.get("level").and_then(Value::as_str).and_then(|l| l.chars().next()).unwrap_or('M');
             crate::codes::qr_svg(arg_str(args, "text")?, level).map(Value::String).ok_or_else(|| "TEXT_TOO_LONG".to_string())
+        }
+        // What an equation's script says in TeX, and the other way round.
+        "equationScript" => match args.get("script").and_then(Value::as_str) {
+            Some(script) => Ok(json!({ "tex": crate::hwpeq::to_tex(script) })),
+            None => Ok(json!({ "script": crate::hwpeq::from_tex(arg_str(args, "tex")?) })),
+        },
+        // A picture file that the page cannot show as it is (TIFF, PCX, WMF, EMF, EPS …), made into one that it can.
+        "pictureShown" => {
+            let (_, bytes) = crate::util::parse_data_url(arg_str(args, "url")?).ok_or("bad picture")?;
+            Ok(crate::picconv::shown(&bytes, arg_str(args, "name")?).map_or(Value::Null, |(made, name)| json!({ "url": crate::util::data_url(&made, &name), "kept": crate::util::packed_url(&bytes, arg_str(args, "name").unwrap_or("picture")) })))
         }
         "barcode" => crate::codes::barcode_svg(arg_str(args, "text")?, args.get("kind").and_then(Value::as_str).unwrap_or("code128")).map(Value::String).ok_or_else(|| "BAD_BARCODE_TEXT".to_string()),
         other => Err(format!("unknown method: {other}")),

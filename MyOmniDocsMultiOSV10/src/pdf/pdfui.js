@@ -1,14 +1,21 @@
 // The PDF editor's commands, menus, tool bars, panels and dialogs.
 import { PdfEditor, ANNOT_TOOLS, TOOL_COLORS, FIELD_TOOLS, EDIT_TOOLS, randomB64, foreignText } from './pdfeditor.js';
-import { sidePanel, bottomPanel, bottomEmpty, section, row, num, text, area, select, color, toggle, buttons, actions, empty } from '../office/panel.js';
+import { sidePanel, bottomPanel, bottomEmpty, section, row, num, text, color, buttons, actions, empty } from '../office/panel.js';
 import { swatchMenu, bodyDialog, formRow, formRows, opt } from '../office/common.js';
 import { showMenu } from '../ui/menu.js';
 import { formDialog, confirmDialog, openDialog } from '../ui/dialog.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
-import { t, getLanguage } from '../i18n.js';
+import { t } from '../i18n.js';
 import { desktop } from '../platform/native.js';
-import { checkSignatures, keepValidation, revocationSummary, revocationDetails, fetchTimestamp } from './revocation.js';
+import { checkSignatures, keepValidation, revocationSummary, revocationDetails, fetchTimestamp, localTime, trustText } from './revocation.js';
+import { viewPart, applyOpening } from './pdfview.js';
+import { reviewPart } from './pdfreview.js';
+import { pagesPart } from './pdfpages.js';
+import { formsPart } from './pdfforms.js';
+import { textPart } from './pdftext.js';
+import { docPart } from './pdfdoc.js';
+import { newPart } from './pdfnew.js';
 
 export const PDF_FORMATS = [
   { id: 'pdf', name: 'PDF (.pdf)', key: 'format.pdf', extensions: ['pdf'] },
@@ -17,8 +24,9 @@ export const PDF_FORMATS = [
 
 const TOOL_ICONS = { select: 'pdfSelect', hand: 'pdfHand', highlight: 'highlight', underline: 'underline', strikeout: 'strike', squiggly: 'pdfSquiggly', note: 'pdfNote', freeText: 'pdfFreeText', ink: 'pdfInk', square: 'pdfSquare', circle: 'pdfCircle', line: 'slLine', arrow: 'slArrow', stamp: 'pdfStamp', redact: 'pdfRedact', eraser: 'pdfEraser',
   textField: 'pdfTextField', checkBox: 'pdfCheckBox', radioButton: 'pdfRadio', dropDown: 'pdfDropDown', listBox: 'pdfListBox', signatureField: 'pdfSigField',
-  editText: 'pdfEditText', editImage: 'pdfPickImage', link: 'pdfLink', place: 'pdfSignHere', sign: 'pdfSign' };
-const FIELD_ICONS = { text: 'pdfTextField', checkbox: 'pdfCheckBox', radio: 'pdfRadio', combo: 'pdfDropDown', list: 'pdfListBox', signature: 'pdfSigField' };
+  editText: 'pdfEditText', editImage: 'pdfPickImage', link: 'pdfLink', place: 'pdfSignHere', sign: 'pdfSign',
+  callout: 'pdfCallout', caret: 'pdfCaret', replaceText: 'pdfReplaceText', polygon: 'pdfPolygon', polyLine: 'pdfPolyLine', cloud: 'pdfCloud', attachNote: 'pdfAttachNote', measure: 'pdfMeasure', measureArea: 'pdfMeasureArea', redactText: 'pdfRedactText', pushButton: 'pdfPushButton', addText: 'pdfAddText', fieldDesign: 'pdfFieldDesign', cropBox: 'pdfCropBox', copyArea: 'pdfCopyArea' };
+const FIELD_ICONS = { text: 'pdfTextField', checkbox: 'pdfCheckBox', radio: 'pdfRadio', combo: 'pdfDropDown', list: 'pdfListBox', push: 'pdfPushButton', signature: 'pdfSigField' };
 /** Certificates for signing: PKCS #12 files (password-protected) kept in the app's storage. */
 const CERT_KEY = 'myomnidocs.pdf.certificates';
 const certStore = () => globalThis.__pdfCertStore ?? globalThis.localStorage;
@@ -36,7 +44,6 @@ const PDFA_CODES = ['metadata', 'infoMismatch', 'outputIntent', 'fontNotEmbedded
 function bytesB64(bytes) { let s = ''; for (let k = 0; k < bytes.length; k += 0x8000) s += String.fromCharCode(...bytes.subarray(k, k + 0x8000)); return btoa(s); }
 const b64Bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
-const STAMPS = ['approved', 'rejected', 'draft', 'confidential', 'final', 'reviewed', 'void', 'urgent'];
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2, 3, 4];
 
 /** "1-3, 5, 8-" → zero-based page indexes. */
@@ -81,15 +88,10 @@ export function pdfKind(app) {
     'pdf.movePageUp': C('pdf.movePageUp', 'pageMoveUp', () => movePage(-1)),
     'pdf.movePageDown': C('pdf.movePageDown', 'pageMoveDown', () => movePage(1)),
     'pdf.extract': C('pdf.extract', 'pdfExtract', () => extractDialog()),
-    'pdf.split': C('pdf.split', 'pdfSplit', () => splitDialog()),
     'pdf.merge': C('pdf.merge', 'pdfMerge', () => mergeDialog(), { enabled: () => true }),
-    'pdf.crop': C('pdf.crop', 'crop', () => cropDialog()),
-    'pdf.watermark': C('pdf.watermark', 'pdfWatermark', () => watermarkDialog()),
     'pdf.pageNumbers': C('pdf.pageNumbers', 'slNumber', () => pageNumbersDialog()),
     'pdf.properties': C('pdf.properties', 'docProps', () => propertiesDialog()),
     'pdf.exportText': C('pdf.exportText', 'textFile', () => app.saveAs?.('txt')),
-    'pdf.exportImage': C('pdf.exportImage', 'pdfExportImage', () => exportImage()),
-    'pdf.toWord': C('pdf.toWord', 'wordFile', () => toWord()),
     'pdf.fitWidth': C('pdf.fitWidth', 'pdfFitWidth', () => ed().setZoom('width'), { checked: () => has() && ed().fit === 'width' }),
     'pdf.fitPage': C('pdf.fitPage', 'pdfFitPage', () => ed().setZoom('page'), { checked: () => has() && ed().fit === 'page' }),
     'pdf.findNext': C('pdf.findNext', 'chevronDown', () => ed().showFound(ed().foundIndex + 1), { key: 'F3' }),
@@ -98,7 +100,6 @@ export function pdfKind(app) {
     'pdf.deleteAnnot': C('pdf.deleteAnnot', 'trash', () => { const e = ed(); if (e.selectedAnnot) e.removeAnnot(e.selectedAnnot); }, { enabled: () => has() && Boolean(ed().selectedAnnot) }),
     // forms
     'pdf.highlightFields': C('pdf.highlightFields', 'pdfFieldsOn', () => { const e = ed(); e.setShowFields(!e.showFields); app.refresh(); }, { checked: () => has() && ed().showFields }),
-    'pdf.fieldProps': C('pdf.fieldProps', 'pdfFieldProps', () => fieldPropsDialog(), { enabled: () => has() && Boolean(selectedField()) }),
     'pdf.deleteField': C('pdf.deleteField', 'pdfFieldDelete', () => { const f = selectedField(); if (f) { ed().selectedField = null; return ed().edit('removeField', [{ op: 'removeField', name: f.name }]); } return undefined; }, { enabled: () => has() && Boolean(selectedField()) }),
     'pdf.resetForm': C('pdf.resetForm', 'pdfFormReset', () => ed().edit('resetForm', [{ op: 'resetFields' }]), { enabled: () => has() && ed().fields.length > 0 }),
     'pdf.flattenForm': C('pdf.flattenForm', 'pdfFlatten', () => flattenForm(), { enabled: () => has() && ed().fields.some((f) => f.type !== 'signature') }),
@@ -115,15 +116,13 @@ export function pdfKind(app) {
     'pdf.protect': C('pdf.protect', 'pdfProtect', () => protectDialog()),
     'pdf.removeProtection': C('pdf.removeProtection', 'pdfUnprotect', () => { const e = ed(); e.protection = null; e.dirty = true; e.ctx.changed(e); app.notify('success', t('pdf.protect.removed')); }, { enabled: () => has() && Boolean(ed().protection) }),
     'pdf.ocr': C('pdf.ocr', 'pdfOcr', () => ocrDialog()),
-    'pdf.toSheet': C('pdf.toSheet', 'sheetFile', () => toSheet()),
-    'pdf.toSlides': C('pdf.toSlides', 'slideFile', () => toSlides()),
     'pdf.addImage': C('pdf.addImage', 'pdfAddImage', () => addImage()),
     'pdf.replaceImage': C('pdf.replaceImage', 'pdfReplaceImage', () => replaceImage(), { enabled: () => has() && Boolean(ed().selectedImage) }),
     'pdf.deleteImage': C('pdf.deleteImage', 'pdfDeleteImage', () => { const e = ed(); const im = e.selectedImage; return im ? e.edit('removeImage', [{ op: 'removeImage', page: im.page, name: im.name }]) : undefined; }, { enabled: () => has() && Boolean(ed().selectedImage) }),
+    'pdf.turnImage': C('pdf.turnImage', 'pdfTurnImage', () => { const e = ed(); const im = e.selectedImage; if (im) e.moveImage(im, im.rect, 90); }, { enabled: () => has() && Boolean(ed().selectedImage) }),
     'pdf.headerFooter': C('pdf.headerFooter', 'pdfHeaderFooter', () => headerFooterDialog()),
     'pdf.bates': C('pdf.bates', 'pdfBates', () => batesDialog()),
     'pdf.compare': C('pdf.compare', 'pdfCompare', () => compareWith()),
-    'pdf.optimize': C('pdf.optimize', 'pdfOptimize', () => optimizeDialog()),
     'pdf.saveArchive': C('pdf.saveArchive', 'pdfArchive', () => saveArchive()),
     'pdf.checkArchive': C('pdf.checkArchive', 'pdfArchiveCheck', () => checkArchive()),
     'pdf.addFont': C('pdf.addFont', 'pdfFont', () => chooseFont(''), { enabled: () => true }),
@@ -134,14 +133,27 @@ export function pdfKind(app) {
 
   const selectedPages = () => {
     const set = panelState.picked?.size ? [...panelState.picked] : pagesArg();
-    return set.filter((p) => p < ed().pageCount);
+    return set.filter((p) => p < ed().pageCount).sort((a, b) => a - b);
   };
+  const docName = () => baseName(app.activeName?.() ?? 'document');
+
+  // The parts of the editor that live in files of their own, with their commands.
+  const base = { ed, has, C, docName, parsePages, panelState, selectedPages, imagePage, selectedField: () => selectedField(), needFont: (e, text) => needFont(e, text) };
+  const view = viewPart(app, base);
+  const review = reviewPart(app, { ...base, pagesText: (e) => app.core('pdf.toText', { id: e.doc.id }) });
+  const sheets = pagesPart(app, base);
+  const forms = formsPart(app, base);
+  const words = textPart(app, base);
+  const file = docPart(app, base);
+  const fresh = newPart(app, base);
+  app.pdfToFolder = sheets.toFolder;
+  for (const part of [view, review, sheets, forms, words, file, fresh]) Object.assign(commands, part.commands);
 
   async function deletePages() {
     const e = ed();
     const pages = selectedPages();
     if (pages.length >= e.pageCount) { app.notify('warning', t('pdf.lastPage.cannotDelete')); return; }
-    if (!(await confirmDialog({ title: t('pdf.deletePage'), message: t('pdf.deleteConfirm', { n: pages.length }), icon: 'pageDelete', danger: true }))) return;
+    if (await confirmDialog({ title: t('pdf.deletePage'), message: t('pdf.deleteConfirm', { n: pages.length }), icon: 'pageDelete', danger: true }) !== 'yes') return;
     panelState.picked = new Set();
     await e.edit('deletePages', [{ op: 'delete', pages }]);
   }
@@ -173,11 +185,12 @@ export function pdfKind(app) {
   }
 
   async function insertImages() {
-    const file = await app.choosePicture();
-    if (!file) return;
+    const files = await app.choosePictures();
+    if (!files.length) return;
     const e = ed();
-    const page = await imagePage(file);
-    const pdf = await app.core('pdf.fromImages', { pages: [page] });
+    const pages = [];
+    for (const file of files) pages.push(await imagePage(file));
+    const pdf = await app.core('pdf.fromImages', { pages });
     await e.edit('insertImages', [{ op: 'insertPdf', at: e.page + 1, data: pdf }]);
   }
 
@@ -188,26 +201,7 @@ export function pdfKind(app) {
     const pages = parsePages(v.pages, e.pageCount);
     if (!pages.length) return;
     const data = await app.core('pdf.extract', { id: e.doc.id, pages });
-    await app.openBytes?.(`${baseName(app.activeName?.() ?? 'document')}-${t('pdf.extracted')}.pdf`, data);
-  }
-
-  async function splitDialog() {
-    const e = ed();
-    const v = await formDialog({ title: t('pdf.split'), icon: 'pdfSplit', fields: [
-      { id: 'mode', label: t('pdf.splitMode'), icon: 'pdfSplit', type: 'select', value: 'every', options: [['every', t('pdf.split.every')], ['ranges', t('pdf.split.ranges')]] },
-      { id: 'n', label: t('pdf.split.pagesEach'), icon: 'pagesPanel', type: 'number', value: 1, min: 1, max: e.pageCount },
-      { id: 'ranges', label: t('pdf.split.rangesLabel'), icon: 'pagesPanel', value: '', placeholder: '1-3; 4-6; 7-' },
-    ] });
-    if (!v) return;
-    let ranges = [];
-    if (v.mode === 'every') { const n = Math.max(1, Number(v.n) || 1); for (let p = 0; p < e.pageCount; p += n) ranges.push([p, Math.min(e.pageCount - 1, p + n - 1)]); }
-    else ranges = String(v.ranges).split(';').map((part) => parsePages(part, e.pageCount)).filter((l) => l.length).map((l) => [l[0], l[l.length - 1]]);
-    if (!ranges.length) return;
-    const files = await app.core('pdf.split', { id: e.doc.id, ranges });
-    const folder = await app.chooseFolder?.();
-    if (!folder) { for (const [i, data] of files.entries()) await app.openBytes?.(`${baseName(app.activeName?.() ?? 'document')}-${i + 1}.pdf`, data); return; }
-    for (const [i, data] of files.entries()) await app.writeFile?.(`${folder}/${baseName(app.activeName?.() ?? 'document')}-${i + 1}.pdf`, data);
-    app.notify('success', t('pdf.splitDone', { n: files.length }));
+    await app.openBytes?.(`${docName()}-${t('pdf.extracted')}.pdf`, data);
   }
 
   async function mergeDialog() {
@@ -220,37 +214,6 @@ export function pdfKind(app) {
     if (list.length < 2) return;
     const data = await app.core('pdf.merge', { files: list });
     await app.openBytes?.(`${t('pdf.merged')}.pdf`, data);
-  }
-
-  async function cropDialog() {
-    const e = ed();
-    const p = e.doc.pages[e.page];
-    const v = await formDialog({ title: t('pdf.crop'), icon: 'crop', fields: [
-      { id: 'top', label: t('page.marginTop'), icon: 'margins', type: 'number', value: 0, min: 0, max: p.height / 2, unit: 'pt' },
-      { id: 'bottom', label: t('page.marginBottom'), icon: 'margins', type: 'number', value: 0, min: 0, max: p.height / 2, unit: 'pt' },
-      { id: 'left', label: t('page.marginLeft'), icon: 'margins', type: 'number', value: 0, min: 0, max: p.width / 2, unit: 'pt' },
-      { id: 'right', label: t('page.marginRight'), icon: 'margins', type: 'number', value: 0, min: 0, max: p.width / 2, unit: 'pt' },
-      { id: 'pages', label: t('pdf.pages'), icon: 'pagesPanel', value: `${e.page + 1}`, placeholder: '1-3, 5' },
-    ] });
-    if (!v) return;
-    const pages = parsePages(v.pages, e.pageCount);
-    const n = (k) => Math.max(0, Number(v[k]) || 0);
-    await e.edit('crop', [{ op: 'crop', pages, box: [n('left'), n('top'), p.width - n('left') - n('right'), p.height - n('top') - n('bottom')] }]);
-  }
-
-  async function watermarkDialog() {
-    const e = ed();
-    const v = await formDialog({ title: t('pdf.watermark'), icon: 'pdfWatermark', fields: [
-      { id: 'text', label: t('pdf.watermarkText'), icon: 'textTool', value: t('pdf.watermarkDefault'), autofocus: true },
-      { id: 'size', label: t('sheet.fmt.size'), icon: 'fontUp', type: 'number', value: 60, min: 6, max: 300, unit: 'pt' },
-      { id: 'color', label: t('slide.color'), icon: 'textColor', type: 'color', value: '#c00000' },
-      { id: 'opacity', label: t('pdf.opacity'), icon: 'opacity', type: 'number', value: 25, min: 5, max: 100, unit: '%' },
-      { id: 'angle', label: t('slide.angle'), icon: 'rotateRight', type: 'number', value: 45, min: -90, max: 90, unit: '°' },
-      { id: 'pages', label: t('pdf.pages'), icon: 'pagesPanel', value: '', placeholder: t('pdf.allPages') },
-    ] });
-    if (!v?.text) return;
-    const pages = v.pages ? parsePages(v.pages, e.pageCount) : undefined;
-    await e.edit('watermark', [{ op: 'watermark', text: v.text, size: Number(v.size) || 60, color: v.color || '#c00000', opacity: (Number(v.opacity) || 25) / 100, angle: Number(v.angle) || 0, pages }]);
   }
 
   async function pageNumbersDialog() {
@@ -280,46 +243,7 @@ export function pdfKind(app) {
     app.refresh();
   }
 
-  async function exportImage() {
-    const e = ed();
-    const png = await e.pagePng(e.page, 2);
-    await app.saveBytesAs?.(`${baseName(app.activeName?.() ?? 'page')}-${e.page + 1}.png`, png, [{ name: 'PNG', extensions: ['png'] }]);
-  }
-
-  /** PDF → a word-processor document with each page's text (paragraph per line block). */
-  async function toWord() {
-    const e = ed();
-    const pages = await app.core('pdf.toText', { id: e.doc.id });
-    await app.newWordFromText?.(`${baseName(app.activeName?.() ?? 'document')}.odocx`, pages);
-  }
-
   // ───────────────────────── forms
-
-  async function fieldPropsDialog() {
-    const e = ed();
-    const f = selectedField();
-    if (!f) return;
-    const typed = ['text', 'combo', 'list'].includes(f.type);
-    const fields = [
-      { id: 'name', label: t('pdf.field.name'), icon: 'tag', value: f.name, autofocus: true },
-      { id: 'required', label: t('pdf.field.required'), icon: 'warning', type: 'checkbox', value: f.required },
-      { id: 'readOnly', label: t('pdf.field.readOnly'), icon: 'lock', type: 'checkbox', value: f.readOnly },
-      ...(f.type === 'text' ? [
-        { id: 'multiline', label: t('pdf.field.multiline'), icon: 'listNumber', type: 'checkbox', value: f.multiline },
-        { id: 'maxLen', label: t('pdf.field.maxLen'), icon: 'slNumber', type: 'number', value: f.maxLen ?? 0, min: 0, max: 10000 },
-      ] : []),
-      ...(typed ? [{ id: 'fontSize', label: t('pdf.field.fontSize'), icon: 'fontUp', type: 'number', value: f.fontSize ?? 0, min: 0, max: 96, unit: 'pt' }] : []),
-      ...(['combo', 'list'].includes(f.type) ? [{ id: 'options', label: t('pdf.field.options'), icon: 'pdfListBox', value: (f.options ?? []).map((o) => o.label).join('; ') }] : []),
-    ];
-    const v = await formDialog({ title: t('pdf.fieldProps'), icon: 'pdfFieldProps', fields, note: t(`pdf.fieldType.${f.type}`) });
-    if (!v) return;
-    const op = { op: 'updateField', name: f.name, newName: v.name.trim() || f.name, required: v.required, readOnly: v.readOnly };
-    if (f.type === 'text') { op.multiline = v.multiline; op.maxLen = Math.max(0, Math.round(v.maxLen) || 0); }
-    if (typed) op.fontSize = Math.max(0, Number(v.fontSize) || 0);
-    if (v.options !== undefined) op.options = String(v.options).split(';').map((x) => x.trim()).filter(Boolean);
-    e.selectedField = op.newName;
-    await e.edit('field', [op]);
-  }
 
   async function flattenForm() {
     if (await confirmDialog({ title: t('pdf.flattenForm'), message: t('pdf.flattenConfirm'), icon: 'pdfFlatten' }) !== 'yes') return;
@@ -328,7 +252,7 @@ export function pdfKind(app) {
 
   function fieldMenu(e, event, name) {
     e.selectedField = name;
-    showMenu(app.menuItems(['pdf.fieldProps', 'pdf.deleteField', 'sep', 'pdf.resetForm', 'pdf.highlightFields']), { left: event.clientX, top: event.clientY });
+    showMenu(app.menuItems(['pdf.fieldProps', 'pdf.copyField', 'pdf.deleteField', 'sep', 'pdf.tool.fieldDesign', 'pdf.tabOrder', 'pdf.resetForm', 'pdf.highlightFields']), { left: event.clientX, top: event.clientY });
   }
 
   // ───────────────────────── signatures and certificates
@@ -722,24 +646,6 @@ export function pdfKind(app) {
     app.notify(r.done ? 'success' : 'info', r.done ? t('pdf.ocr.done', { pages: r.done, words: r.words }) : t('pdf.ocr.nothing'));
   }
 
-  async function toSheet() {
-    const e = ed();
-    app.notify('info', t('pdf.converting'));
-    const data = await app.core('pdf.toXlsx', { id: e.doc.id, lang: getLanguage() });
-    await app.openBytes?.(`${baseName(app.activeName?.() ?? 'document')}.xlsx`, data);
-  }
-
-  async function toSlides() {
-    const e = ed();
-    const v = await formDialog({ title: t('pdf.toSlides'), icon: 'slideFile', fields: [
-      { id: 'background', label: t('pdf.pptx.background'), icon: 'picture', type: 'checkbox', value: true },
-    ], note: t('pdf.pptx.note') });
-    if (!v) return;
-    app.notify('info', t('pdf.converting'));
-    const data = await app.core('pdf.toPptx', { id: e.doc.id, background: v.background, lang: getLanguage() });
-    await app.openBytes?.(`${baseName(app.activeName?.() ?? 'document')}.pptx`, data);
-  }
-
   // ───────────────────────── pictures, links, headers and footers, compare, size
 
   async function addImage() {
@@ -832,53 +738,53 @@ export function pdfKind(app) {
     }
   }
 
-  async function optimizeDialog() {
+  async function saveArchive(chosen = null) {
     const e = ed();
-    const v = await formDialog({ title: t('pdf.optimize'), icon: 'pdfOptimize', note: t('pdf.optimize.note'), fields: [
-      { id: 'quality', label: t('pdf.optimize.quality'), icon: 'picture', type: 'number', value: 75, min: 10, max: 95, unit: '%' },
-      { id: 'maxSide', label: t('pdf.optimize.maxSide'), icon: 'resetSize', type: 'number', value: 2000, min: 200, max: 10000, unit: 'px' },
-      { id: 'compact', label: t('pdf.optimize.compact'), icon: 'pdfOptimize', type: 'checkbox', value: true },
-    ] });
-    if (!v) return;
-    const size = async (compact) => Math.round(((await app.core(compact ? 'pdf.save' : 'pdf.bytes', { id: e.doc.id, compact })).length * 3) / 4 / 1024);
-    const before = await size(false);
-    await e.edit('optimize', [{ op: 'optimize', quality: Math.round(v.quality) || 75, maxSide: Math.round(v.maxSide) || 2000 }]);
-    e.compact = v.compact;
-    const after = await size(v.compact);
-    app.notify('success', t('pdf.optimize.done', { before, after }));
-  }
-
-  async function saveArchive() {
-    const e = ed();
-    const data = await app.core('pdf.save', { id: e.doc.id, pdfa: true });
-    await app.saveBytesAs?.(`${baseName(app.activeName?.() ?? 'document')}-PDFA.pdf`, data, [{ name: 'PDF/A', extensions: ['pdf'] }]);
+    const level = chosen ?? await file.archiveLevel(t('pdf.saveArchive'), 'pdfArchive');
+    if (!level) return;
+    const data = await app.core('pdf.save', { id: e.doc.id, pdfa: true, level });
+    const kind = level === 'ua' ? 'PDFUA' : `PDFA-${level}`;
+    await app.saveBytesAs?.(`${docName()}-${kind}.pdf`, data, [{ name: 'PDF', extensions: ['pdf'] }]);
     // What the copy still breaks of the rules (nothing, as a rule).
-    const issues = await app.core('pdf.archiveCheck', { id: e.doc.id, converted: true }).catch(() => []);
+    const issues = await archiveIssues(e, level, true).catch(() => []);
     if (issues.length) app.notify('warning', t('pdf.pdfa.left', { list: issueList(issues) }));
   }
 
-  const issueList = (issues) => issues.map((i) => t(PDFA_CODES.includes(i.code) ? `pdf.pdfa.${i.code}` : 'pdf.pdfa.other', { detail: i.detail })).join(' · ');
+  const issueList = (issues) => issues.map(issueText).join(' · ');
 
-  /** The document against the PDF/A-2b rules, and whether Save as PDF/A fixes what fails. */
+  /** What breaks the rules of an archive level: the core's check, and what the level itself asks for. */
+  async function archiveIssues(e, level, converted) {
+    const access = /[ua]$/.test(level) ? await app.core('pdf.accessCheck', { id: e.doc.id }) : [];
+    if (level === 'ua') return access.filter((c) => !c.ok && !['bookmarks', ...(converted ? ['showTitle'] : [])].includes(c.code)).map((c) => ({ code: c.code, count: c.count, access: true }));
+    const list = (await app.core('pdf.archiveCheck', { id: e.doc.id, level, converted })).filter((i) => !(level[0] === '3' && i.code === 'embeddedFiles'));
+    return [...list, ...access.filter((c) => !c.ok && c.code === 'characters').map((c) => ({ code: c.code, count: c.count, access: true }))];
+  }
+  const issueText = (i) => (i.access ? t('pdf.pdfa.missing', { what: t(`pdf.access.${i.code}`, null, i.code) }) : t(PDFA_CODES.includes(i.code) ? `pdf.pdfa.${i.code}` : 'pdf.pdfa.other', { detail: i.detail }));
+
+  /** The document against the rules of an archive level, and whether saving as that level fixes what fails. */
   async function checkArchive() {
     const e = ed();
-    const issues = await app.core('pdf.archiveCheck', { id: e.doc.id });
-    const left = issues.length ? await app.core('pdf.archiveCheck', { id: e.doc.id, converted: true }) : [];
-    const rows = issues.map((i) => `<div class="pdf-pdfa-row">${icon(left.some((l) => l.code === i.code) ? 'warning' : 'check')}<span>${escapeHtml(t(PDFA_CODES.includes(i.code) ? `pdf.pdfa.${i.code}` : 'pdf.pdfa.other', { detail: i.detail }))}</span><span class="nav-meta">${i.count}</span></div>`).join('');
+    const level = await file.archiveLevel(t('pdf.checkArchive'), 'pdfArchiveCheck');
+    if (!level) return [];
+    // The accessible-file standard is the accessibility check's matter.
+    if (level === 'ua') { await app.run('pdf.access'); return []; }
+    const issues = await archiveIssues(e, level, false);
+    const left = issues.length ? await archiveIssues(e, level, true) : [];
+    const rows = issues.map((i) => `<div class="pdf-pdfa-row">${icon(left.some((l) => l.code === i.code) ? 'warning' : 'check')}<span>${escapeHtml(issueText(i))}</span><span class="nav-meta">${i.count}</span></div>`).join('');
     const note = !issues.length ? t('pdf.pdfa.passes') : left.length ? t('pdf.pdfa.someLeft') : t('pdf.pdfa.fixable');
     const answer = await openDialog({
       id: 'pdfa', title: t('pdf.checkArchive'), icon: 'pdfArchiveCheck', width: 560,
       body: `${rows ? `<div class="pdf-pdfa-list">${rows}</div>` : ''}<p class="muted form-note">${escapeHtml(note)}</p>`,
       buttons: [...(issues.length ? [{ id: 'save', label: t('pdf.saveArchive'), icon: 'pdfArchive' }] : []), { id: 'ok', label: t('action.close'), icon: 'check', primary: true }],
     });
-    if (answer === 'save') await saveArchive();
+    if (answer === 'save') await saveArchive(level);
     return issues;
   }
 
   async function editAnnot(e, annot, fresh = false) {
     if (annot.type === 'link') { await linkAt(e, annot.page, annot.rect, annot); return; }
-    const textual = ['text', 'freeText', 'highlight', 'underline', 'strikeout', 'squiggly', 'square', 'circle', 'ink', 'line', 'arrow', 'stamp'].includes(annot.type);
-    if (!textual) return;
+    const textual = ['text', 'freeText', 'highlight', 'underline', 'strikeout', 'squiggly', 'square', 'circle', 'ink', 'line', 'arrow', 'stamp', 'polygon', 'polyLine', 'caret', 'redact'].includes(annot.type);
+    if (!textual) { if (annot.type === 'file') await review.hooks.openAttached(e, annot); return; }
     const v = await bodyDialog({
       title: t(`pdf.annot.${annot.type}`, null, t('pdf.editAnnot')), glyph: TOOL_ICONS[annot.type === 'text' ? 'note' : annot.type] ?? 'edit', width: 460,
       body: formRows([
@@ -894,34 +800,67 @@ export function pdfKind(app) {
     await e.updateAnnot({ ...annot, ...v });
   }
 
-  async function chooseStamp(e, at) {
-    showMenu(STAMPS.map((s) => ({ label: t(`pdf.stamp.${s}`), icon: 'pdfStamp', run: () => { const label = t(`pdf.stamp.${s}`).toUpperCase(); const w = Math.max(90, label.length * 13); e.addAnnot({ type: 'stamp', page: at.page, rect: [at.x - w / 2, at.y - 18, w, 36], contents: label, color: ['rejected', 'void', 'urgent', 'confidential'].includes(s) ? '#c62828' : '#2e7d32' }); } })), { left: at.node.getBoundingClientRect().left + at.x * e.scale, top: at.node.getBoundingClientRect().top + at.y * e.scale });
+  /** Selected text: copy, the marks (put on it at once) and find, as a strip of icons. */
+  function textStrip(e, range, at) {
+    const [strip, sep] = app.textBar(['copy', 'pdf.tool.highlight', 'pdf.tool.underline', 'pdf.tool.strikeout', 'pdf.tool.squiggly', 'selectAll', 'find'], at);
+    for (const item of strip.bar) {
+      const mark = /^pdf\.tool\.(\w+)$/.exec(item.id)?.[1];
+      if (mark) Object.assign(item, { checked: undefined, run: () => { const s = getSelection(); s.removeAllRanges(); s.addRange(range); e.markSelection(mark); } });
+    }
+    return [strip, sep];
   }
 
-  function contextMenu(e, event, annot) {
-    if (e.tool === 'editImage' && e.selectedImage) { showMenu(app.menuItems(['pdf.replaceImage', 'pdf.deleteImage', 'sep', 'pdf.addImage']), { left: event.clientX, top: event.clientY }); return; }
-    const items = annot
-      ? [...app.menuItems(['pdf.editAnnot', 'pdf.deleteAnnot']), 'sep', { label: t('slide.color'), icon: 'textColor', run: () => swatchMenu({ left: event.clientX, top: event.clientY }, (c) => c && e.updateAnnot({ ...annot, color: c })) }]
-      : [...app.menuItems(['copy', 'selectAll', 'sep', 'pdf.tool.select', 'pdf.tool.hand', 'sep', 'pdf.tool.highlight', 'pdf.tool.note', 'pdf.tool.freeText', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.insertBlank', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.properties'])];
+  async function contextMenu(e, event, annot) {
+    const at = { left: event.clientX, top: event.clientY };
+    e.lastPoint = e.pageAt(event);
+    const range = !annot && String(getSelection()).trim() ? getSelection().getRangeAt(0).cloneRange() : null;
+    if (!annot && !range && e.lastPoint && e.tool === 'select') await e.pickImage(e.lastPoint, true);
+    const picture = e.selectedImage && !annot && !range ? ['pdf.copyPicture', 'pdf.savePicture', 'pdf.replaceImage', 'pdf.turnImage', 'pdf.deleteImage', 'sep'] : [];
+    const tint = annot && { label: t('slide.color'), icon: 'textColor', run: () => swatchMenu(at, (c) => c && e.updateAnnot({ ...annot, color: c })) };
+    let items;
+    if (annot?.type === 'link') items = app.menuItems(['pdf.editAnnot', 'pdf.deleteAnnot']);
+    else if (annot) items = [...app.menuItems(['pdf.editAnnot', 'pdf.replyAnnot', 'pdf.noteState']), ...(annot.type === 'file' ? [{ label: t('pdf.attach.open'), icon: 'pdfAttachSave', run: () => review.hooks.openAttached(e, annot) }] : []), tint, 'sep', ...app.menuItems([...(annot.type === 'redact' ? ['pdf.applyRedactions'] : []), 'pdf.deleteAnnot'])];
+    else if (range) items = [...textStrip(e, range, at), ...app.menuItems(['pdf.tool.redactText', 'pdf.addBookmark', 'sep', 'pdf.copyTable', 'pdf.tool.editText', 'sep', 'pdf.readAloud'])];
+    else items = app.menuItems([...picture, ...(e.tool === 'editImage' ? ['pdf.addImage', 'sep'] : []), 'copy', 'selectAll', 'pdf.copyTable', 'pdf.tool.copyArea', 'sep', 'pdf.tool.select', 'pdf.tool.hand', 'pdf.tool.highlight', 'pdf.tool.note', 'pdf.tool.freeText', 'sep', 'pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.editImage', 'pdf.addBookmark', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.insertBlank', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.properties']);
     items.push(...(app.extraMenu?.('pdf') ?? []));
-    showMenu(items, { left: event.clientX, top: event.clientY });
+    showMenu(items, at);
   }
 
   // ───────────────────────── menus and tool bars
 
   function menus(menuItems) {
+    const group = (label, glyph, ids) => ({ label: t(label), icon: glyph, items: menuItems(ids) });
     return {
-      edit: [...menuItems(['undo', 'redo', 'sep', 'copy', 'selectAll', 'sep', 'find', 'pdf.findNext', 'pdf.findPrev', 'sep', 'pdf.tool.editText', 'pdf.tool.editImage', 'pdf.addImage', 'pdf.replaceImage', 'pdf.deleteImage', 'sep', 'pdf.editAnnot', 'pdf.deleteAnnot', 'sep', 'settings'])],
+      edit: [...menuItems(['undo', 'redo', 'sep', 'copy', 'selectAll', 'pdf.copyTable', 'pdf.tool.copyArea', 'sep', 'find', 'pdf.findNext', 'pdf.findPrev', 'sep', 'pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.link', 'pdf.autoLinks', 'sep']),
+        group('pdf.menu.pictures', 'picture', ['pdf.tool.editImage', 'pdf.addImage', 'sep', 'pdf.replaceImage', 'pdf.turnImage', 'pdf.deleteImage', 'sep', 'pdf.copyPicture', 'pdf.savePicture', 'pdf.allPictures']),
+        group('pdf.menu.bookmarks', 'bookmark', ['pdf.addBookmark', 'pdf.editBookmark', 'pdf.deleteBookmark', 'pdf.bookmarkHere', 'sep', 'pdf.bookmarkUp', 'pdf.bookmarkDown', 'pdf.bookmarkIn', 'pdf.bookmarkOut', 'sep', 'pdf.autoBookmarks']),
+        ...menuItems(['sep', 'settings'])],
       annotate: [
-        ...menuItems(['pdf.tool.select', 'pdf.tool.hand', 'sep', 'pdf.tool.highlight', 'pdf.tool.underline', 'pdf.tool.strikeout', 'pdf.tool.squiggly', 'sep', 'pdf.tool.note', 'pdf.tool.freeText', 'pdf.tool.ink', 'sep', 'pdf.tool.square', 'pdf.tool.circle', 'pdf.tool.line', 'pdf.tool.arrow', 'pdf.tool.stamp', 'sep', 'pdf.tool.link', 'sep', 'pdf.tool.redact', 'pdf.tool.eraser', 'sep', 'pdf.toolColor', 'pdf.strokeWidth']),
+        ...menuItems(['pdf.tool.select', 'pdf.tool.hand', 'sep', 'pdf.tool.highlight', 'pdf.tool.underline', 'pdf.tool.strikeout', 'pdf.tool.squiggly', 'pdf.tool.caret', 'pdf.tool.replaceText', 'sep', 'pdf.tool.note', 'pdf.tool.freeText', 'pdf.tool.callout', 'pdf.tool.attachNote', 'sep']),
+        group('pdf.menu.shapes', 'pdfSquare', ['pdf.tool.ink', 'pdf.tool.square', 'pdf.tool.circle', 'pdf.tool.line', 'pdf.tool.arrow', 'pdf.tool.polygon', 'pdf.tool.polyLine', 'pdf.tool.cloud']),
+        group('pdf.menu.stamps', 'pdfStamp', ['pdf.tool.stamp', 'pdf.ownStamp']),
+        group('pdf.menu.measure', 'pdfMeasure', ['pdf.tool.measure', 'pdf.tool.measureArea', 'pdf.measureScale']),
+        group('pdf.menu.redact', 'pdfRedact', ['pdf.tool.redact', 'pdf.tool.redactText', 'pdf.redactSearch', 'pdf.redactPages', 'sep', 'pdf.applyRedactions']),
+        ...menuItems(['sep', 'pdf.toolColor', 'pdf.strokeWidth', 'pdf.tool.eraser', 'sep', 'pdf.editAnnot', 'pdf.replyAnnot', 'pdf.noteState', 'pdf.deleteAnnot', 'sep']),
+        group('pdf.menu.notes', 'comment', ['pdf.noteSummary', 'pdf.exportNotes', 'pdf.importNotes', 'sep', 'pdf.flattenNotes', 'pdf.deleteNotes']),
       ],
-      forms: menuItems(['pdf.highlightFields', 'sep', 'pdf.tool.textField', 'pdf.tool.checkBox', 'pdf.tool.radioButton', 'pdf.tool.dropDown', 'pdf.tool.listBox', 'pdf.tool.signatureField', 'sep', 'pdf.fieldProps', 'pdf.deleteField', 'pdf.resetForm', 'pdf.flattenForm', 'sep', 'pdf.signHere', 'pdf.sign', 'pdf.signatures', 'pdf.checkAgain', 'pdf.keepValidation', 'sep', 'pdf.certificates', 'pdf.createCertificate', 'pdf.importCertificate', 'pdf.trustedCerts']),
-      pages: menuItems(['pdf.insertBlank', 'pdf.insertPdf', 'pdf.insertImages', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.rotate180', 'sep', 'pdf.movePageUp', 'pdf.movePageDown', 'sep', 'pdf.crop', 'pdf.watermark', 'pdf.pageNumbers', 'pdf.headerFooter', 'pdf.bates']),
-      tools: menuItems(['pdf.merge', 'pdf.split', 'pdf.extract', 'sep', 'pdf.compare', 'pdf.ocr', 'pdf.optimize', 'sep', 'pdf.protect', 'pdf.removeProtection', 'sep', 'pdf.toWord', 'pdf.toSheet', 'pdf.toSlides', 'pdf.exportText', 'pdf.exportImage', 'pdf.saveArchive', 'pdf.checkArchive', 'sep', 'pdf.addFont', 'pdf.properties']),
+      forms: [...menuItems(['pdf.highlightFields', 'sep', 'pdf.tool.textField', 'pdf.tool.checkBox', 'pdf.tool.radioButton', 'pdf.tool.dropDown', 'pdf.tool.listBox', 'pdf.tool.pushButton', 'pdf.tool.signatureField', 'pdf.detectFields', 'sep', 'pdf.tool.fieldDesign', 'pdf.fieldProps', 'pdf.copyField', 'pdf.deleteField', 'pdf.tabOrder', 'sep', 'pdf.resetForm', 'pdf.flattenForm']),
+        group('pdf.menu.data', 'pdfExportData', ['pdf.exportData', 'pdf.importData', 'pdf.collectData']), 'sep',
+        ...menuItems(['pdf.signHere', 'pdf.sign', 'pdf.signatures', 'pdf.checkAgain', 'pdf.keepValidation']),
+        group('pdf.menu.certs', 'pdfCerts', ['pdf.certificates', 'pdf.createCertificate', 'pdf.importCertificate', 'pdf.trustedCerts'])],
+      pages: [...menuItems(['pdf.insertBlank', 'pdf.insertPdf', 'pdf.insertImages', 'pdf.replacePages', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.rotate180', 'sep', 'pdf.movePageUp', 'pdf.movePageDown', 'pdf.reversePages', 'sep', 'pdf.tool.cropBox', 'pdf.crop', 'pdf.resizePages', 'sep', 'pdf.headerFooter', 'pdf.pageNumbers', 'pdf.bates', 'pdf.pageLabels', 'sep', 'pdf.watermark', 'pdf.background', 'pdf.removeMarks', 'sep']),
+        group('pdf.menu.impose', 'pdfNup', ['pdf.nup', 'pdf.booklet', 'pdf.poster'])],
+      tools: [...menuItems(['pdf.merge', 'pdf.split', 'pdf.extract', 'sep', 'pdf.compare', 'pdf.ocr', 'pdf.optimize', 'sep', 'pdf.protect', 'pdf.protectCert', 'pdf.removeProtection', 'pdf.sanitize', 'sep', 'pdf.access', 'pdf.accessFix', 'sep']),
+        group('pdf.menu.convert', 'exportFile', ['pdf.toWord', 'pdf.toSheet', 'pdf.toSlides', 'pdf.exportText', 'pdf.exportImage', 'sep', 'pdf.saveArchive', 'pdf.checkArchive']),
+        group('pdf.menu.create', 'pdfFile', ['newPdf', 'pdf.fromClipboard', 'pdf.fromCamera']),
+        group('pdf.menu.file', 'layers', ['pdf.parts', 'pdf.attach', 'pdf.addLayer', 'pdf.flattenLayers', 'sep', 'pdf.opening']),
+        ...menuItems(['sep', 'pdf.printSetup', 'pdf.addFont', 'pdf.properties'])],
       view: [
         { label: t('submenu.zoom'), icon: 'zoomIn', items: [...menuItems(['zoomIn', 'zoomOut', 'zoom100', 'pdf.fitWidth', 'pdf.fitPage']), 'sep', ...ZOOMS.map((z) => ({ label: `${Math.round(z * 100)}%`, icon: 'zoomIn', disabled: !has(), run: () => ed().setZoom(z) }))] },
-        { label: t('pdf.navigate'), icon: 'goTo', items: menuItems(['pdf.firstPage', 'pdf.prevPage', 'pdf.nextPage', 'pdf.lastPage', 'sep', 'pdf.goToPage']) },
-        'sep', ...menuItems(['leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
+        group('pdf.menu.layout', 'pdfTwoPages', ['pdf.view.single', 'pdf.view.scroll', 'pdf.view.two', 'pdf.view.twoScroll', 'sep', 'pdf.view.cover']),
+        group('pdf.navigate', 'goTo', ['pdf.firstPage', 'pdf.prevPage', 'pdf.nextPage', 'pdf.lastPage', 'sep', 'pdf.goToPage', 'pdf.back', 'pdf.forth']),
+        group('pdf.menu.paper', 'pdfPaperDark', ['pdf.paper.white', 'pdf.paper.sepia', 'pdf.paper.dark']),
+        'sep', ...menuItems(['pdf.present', 'pdf.reading', 'pdf.splitView', 'pdf.readAloud', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
         { label: `${t('cmd.themeMenu')}…`, icon: 'palette', run: () => app.run('themeMenu') },
         ...menuItems(['language', 'sep', 'home']),
       ],
@@ -933,6 +872,7 @@ export function pdfKind(app) {
     ['undo', 'redo'],
     ['pdf.prevPage', 'pdf.nextPage', 'pdf.goToPage'],
     ['pdf.fitWidth', 'pdf.fitPage', 'pdf.rotateRight'],
+    ['pdf.view.two', 'pdf.splitView', 'pdf.present'],
     ['pdf.merge', 'pdf.split', 'find'],
     ['zoom'],
   ];
@@ -948,9 +888,11 @@ export function pdfKind(app) {
       ${h.group(['pdf.tool.square', 'pdf.tool.circle', 'pdf.tool.line', 'pdf.tool.arrow'])}
       <span class="tool-sep" aria-hidden="true"></span>
       ${h.group(['pdf.tool.redact', 'pdf.tool.eraser'])}
+      <span class="tool-sep" aria-hidden="true"></span>
+      ${h.group(['pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.editImage'])}
       <div class="tool-group">${h.split('pdf.toolColor')}${h.split('pdf.strokeWidth')}</div>
       <span class="tool-sep" aria-hidden="true"></span>
-      <div class="tool-group format-fields"><span class="pdf-page-box"><input id="pdf-page" class="stepper-value" type="text" inputmode="numeric" value="1" aria-label="${escapeHtml(t('pdf.page'))}"/><span id="pdf-pages" class="stepper-unit">/ 1</span></span></div>
+      <div class="tool-group format-fields"><span class="pdf-page-box"><input id="pdf-page" class="stepper-value" type="text" value="1" aria-label="${escapeHtml(t('pdf.page'))}"/><span id="pdf-pages" class="stepper-unit">/ 1</span></span></div>
       ${h.group(['pdf.insertBlank', 'pdf.deletePage', 'pdf.extract'])}
     </div></div>`;
   }
@@ -960,9 +902,9 @@ export function pdfKind(app) {
     for (const el of host.querySelectorAll('input')) el.disabled = !e;
     if (!e) return;
     const page = host.querySelector('#pdf-page');
-    if (page && document.activeElement !== page) page.value = String(e.page + 1);
+    if (page && document.activeElement !== page) page.value = e.labelOf(e.page);
     const total = host.querySelector('#pdf-pages');
-    if (total) total.textContent = `/ ${e.pageCount}`;
+    if (total) total.textContent = e.doc.labels?.length ? `(${e.page + 1}) / ${e.pageCount}` : `/ ${e.pageCount}`;
     const swatch = host.querySelector('[data-command="pdf.toolColor"] .split-swatch');
     if (swatch) swatch.style.background = e.toolColor[e.tool] ?? e.toolColor.highlight;
   }
@@ -970,15 +912,24 @@ export function pdfKind(app) {
   function formatbarChange(el) {
     const e = ed();
     if (!e) return false;
-    if (el.id === 'pdf-page') { const n = Number(el.value); if (n >= 1) e.go(Math.min(e.pageCount, n) - 1); e.focus(); return true; }
+    if (el.id === 'pdf-page') {
+      // A label of the file ("iv", "A-3"), else the number of the page.
+      const at = (e.doc.labels ?? []).indexOf(el.value.trim());
+      const n = Number(el.value);
+      if (at >= 0) e.go(at); else if (n >= 1) e.go(Math.min(e.pageCount, Math.round(n)) - 1);
+      el.value = e.labelOf(e.page);
+      e.focus();
+      return true;
+    }
     return false;
   }
 
   // ───────────────────────── panels
 
-  const LEFT_TABS = () => [['thumbs', 'pagesPanel', t('pdf.panel.pages')], ['outline', 'bookmark', t('pdf.panel.outline')], ['annots', 'comment', t('pdf.panel.annots')], ['fields', 'pdfTextField', t('pdf.panel.fields')], ['sigs', 'pdfSigCheck', t('pdf.panel.sigs')]];
-  const RIGHT_TABS = () => [['props', 'docProps', t('pdf.panel.props')], ['annot', 'pdfNote', t('pdf.panel.annot')]];
+  const LEFT_TABS = () => [['thumbs', 'pagesPanel', t('pdf.panel.pages')], ['outline', 'bookmark', t('pdf.panel.outline')], ['annots', 'comment', t('pdf.panel.annots')], ['fields', 'pdfTextField', t('pdf.panel.fields')], ['sigs', 'pdfSigCheck', t('pdf.panel.sigs')], ['parts', 'layers', t('pdf.panel.parts')]];
+  const RIGHT_TABS = () => [['props', 'docProps', t('pdf.panel.props')], ['annot', 'pdfNote', t('pdf.panel.annot')], ['access', 'pdfAccess', t('pdf.panel.access')]];
   const thumbCache = new Map();
+  const thumbKey = (e, i) => `${e.doc.id}:${i}:${e.editCount ?? 0}`;
 
   function renderLeft(host, open) {
     const e = ed();
@@ -987,30 +938,24 @@ export function pdfKind(app) {
     if (!e) body = empty('info', t('bottom.noDocument'));
     else if (tab === 'thumbs') {
       const picked = panelState.picked ?? new Set();
-      body = `<div class="pdf-thumbs" data-pdf-thumbs>${e.doc.pages.map((p, i) => `<div class="pdf-thumb ${i === e.page ? 'active' : ''} ${picked.has(i) ? 'picked' : ''}" data-act="page:${i}" data-thumb="${i}" draggable="true"><div class="pdf-thumb-box" style="aspect-ratio:${p.width}/${p.height}"><img alt="" data-thumb-img="${i}" ${thumbCache.has(`${e.doc.id}:${i}`) ? `src="${thumbCache.get(`${e.doc.id}:${i}`)}"` : ''}/></div><span class="thumb-num">${i + 1}</span></div>`).join('')}</div>`;
-    } else if (tab === 'outline') {
-      const items = (list, depth = 0) => (list ?? []).map((o) => `<button type="button" class="nav-item" data-act="page:${o.page}" style="padding-left:${8 + depth * 14}px">${icon('bookmark')}<span>${escapeHtml(o.title)}</span><span class="nav-meta">${o.page + 1}</span></button>${items(o.children, depth + 1)}`).join('');
-      body = e.doc.outline?.length ? items(e.doc.outline) : empty('bookmark', t('pdf.noOutline'));
-    } else if (tab === 'fields') {
+      body = `<div class="pdf-thumbs" data-pdf-thumbs>${e.doc.pages.map((p, i) => `<div class="pdf-thumb ${i === e.page ? 'active' : ''} ${picked.has(i) ? 'picked' : ''}" data-act="page:${i}" data-thumb="${i}" draggable="true"><div class="pdf-thumb-box" style="aspect-ratio:${p.width}/${p.height}"><img alt="" data-thumb-img="${i}" ${thumbCache.has(thumbKey(e, i)) ? `src="${thumbCache.get(thumbKey(e, i))}"` : ''}/></div><span class="thumb-num">${escapeHtml(e.labelOf(i))}</span></div>`).join('')}</div>`;
+    } else if (tab === 'outline') body = file.renderOutline(e);
+    else if (tab === 'parts') body = file.renderParts(e);
+    else if (tab === 'fields') {
       body = (e.fields.length
         ? e.fields.map((f) => `<button type="button" class="nav-item ${e.selectedField === f.name ? 'active' : ''}" data-act="field:${escapeHtml(f.name)}">${icon(FIELD_ICONS[f.type] ?? 'pdfTextField')}<b>${escapeHtml(f.name)}</b><span>${escapeHtml(fieldShown(f))}</span></button>`).join('')
         : empty('pdfTextField', t('pdf.noFields')))
-        + buttons([['pdf.highlightFields', 'pdfFieldsOn', t('pdf.highlightFields')], ['pdf.fieldProps', 'pdfFieldProps', t('pdf.fieldProps')], ['pdf.resetForm', 'pdfFormReset', t('pdf.resetForm')], ['pdf.flattenForm', 'pdfFlatten', t('pdf.flattenForm')]], { compact: true });
+        + buttons([['pdf.highlightFields', 'pdfFieldsOn', t('pdf.highlightFields')], ['pdf.fieldProps', 'pdfFieldProps', t('pdf.fieldProps')], ['pdf.detectFields', 'pdfDetectFields', t('pdf.detectFields')], ['pdf.tabOrder', 'pdfTabOrder', t('pdf.tabOrder')], ['pdf.exportData', 'pdfExportData', t('pdf.exportData')], ['pdf.importData', 'pdfImportData', t('pdf.importData')], ['pdf.resetForm', 'pdfFormReset', t('pdf.resetForm')], ['pdf.flattenForm', 'pdfFlatten', t('pdf.flattenForm')]], { compact: true });
     } else if (tab === 'sigs') {
       body = signaturesBody(e);
-    } else {
-      const all = [];
-      for (const [page, list] of e.annots) for (const a of list) if (a.type !== 'link') all.push({ ...a, page });
-      all.sort((a, b) => a.page - b.page || a.rect[1] - b.rect[1]);
-      body = all.length ? all.map((a) => `<button type="button" class="nav-item annot-item ${e.selectedAnnot?.id === a.id ? 'active' : ''}" data-act="annot:${a.page}:${escapeHtml(a.id)}">${icon(TOOL_ICONS[a.type === 'text' ? 'note' : a.type] ?? 'comment')}<span><b>${escapeHtml(t(`pdf.annot.${a.type}`, null, a.type))}</b>${a.contents ? ` — ${escapeHtml(a.contents.slice(0, 60))}` : ''}</span><span class="nav-meta">${a.page + 1}</span></button>`).join('') : empty('comment', t('pdf.noAnnots'));
-      body += `<div class="insp-note pdf-annots-note">${escapeHtml(t('pdf.annotsLoadedNote'))}</div>`;
-    }
+    } else body = review.renderList(e);
     host.innerHTML = sidePanel({ side: 'left', open, tabs: LEFT_TABS(), tab, body, glyph: 'navigator' });
     if (e && tab === 'thumbs') { wireThumbs(host); loadThumbs(host, e); host.querySelector('.pdf-thumb.active')?.scrollIntoView({ block: 'nearest' }); }
   }
 
   function fieldShown(f) {
     if (f.type === 'signature') return f.signed ? t('pdf.field.signed') : t('pdf.field.unsigned');
+    if (f.type === 'push') return f.caption ?? '';
     if (f.type === 'checkbox') return f.value && f.value !== 'Off' ? '☑' : '☐';
     return [].concat(f.value ?? '').join(', ');
   }
@@ -1038,23 +983,23 @@ export function pdfKind(app) {
       const state = !s.valid || rev.state === 'bad' ? 'bad' : s.modifiedAfter ? 'changed' : 'good';
       const status = { good: t('pdf.sig.valid'), changed: t('pdf.sig.validChanged'), bad: t(s.valid ? 'pdf.sig.revoked' : 'pdf.sig.invalid') }[state];
       const trust = s.trusted ? t(s.trustSource === 'system' ? 'pdf.sig.trustedSystem' : 'pdf.sig.trustedList') : s.selfSigned ? t('pdf.sig.selfSigned') : t('pdf.sig.untrusted');
-      const stamp = s.timestamp ? (s.timestamp.valid ? `${(s.timestamp.time ?? '').replace('T', ' ').slice(0, 19)}${s.timestamp.authority ? ` · ${s.timestamp.authority}` : ''}` : t('pdf.sig.timestampBad')) : '';
+      const stamp = s.timestamp ? (s.timestamp.valid ? `${localTime(s.timestamp.time)}${s.timestamp.authority ? ` · ${s.timestamp.authority}` : ''}` : t('pdf.sig.timestampBad')) : '';
       return section(state === 'bad' ? 'warning' : 'pdfSigCheck', s.signer?.subject || s.name || t('pdf.sig.unknown'), [
         row(state === 'bad' ? 'error' : 'check', t('pdf.sig.status'), `<span class="pdf-sig-state ${state}">${escapeHtml(status)}</span>`),
         row('info', t('pdf.sig.trust'), `<span class="pdf-sig-trust">${escapeHtml(trust)}</span>`),
-        row('clock', t('pdf.sig.time'), `<code>${escapeHtml((s.signingTime ?? '').replace('T', ' ').slice(0, 19) || '—')}</code>`),
+        row('clock', t('pdf.sig.time'), `<code>${escapeHtml(localTime(s.signingTime) || '—')}</code>`),
         revRow(t('pdf.rev'), rev),
         s.revocation?.certs?.length ? `<ul class="pdf-rev-list">${revocationDetails(s.revocation)}</ul>` : '',
         stamp ? row(s.timestamp.valid ? 'pdfTimestamp' : 'warning', t('pdf.sig.timestamp'), `<span class="pdf-sig-stamp">${escapeHtml(stamp)}</span>`) : '',
         s.timestamp?.valid ? row(s.timestamp.trusted ? 'check' : 'info', t('pdf.sig.timestampTrust'), `<span>${escapeHtml(t(s.timestamp.trusted ? 'pdf.sig.timestampTrusted' : 'pdf.sig.timestampUntrusted'))}</span>`) : '',
         stampRev ? `${revRow(t('pdf.rev.timestamp'), stampRev)}<ul class="pdf-rev-list">${revocationDetails(s.timestamp.revocation)}</ul>` : '',
-        !s.trusted && s.trustProblem && !s.selfSigned ? row('info', t('pdf.sig.trustWhy'), `<span>${escapeHtml(s.trustProblem)}</span>`) : '',
+        !s.trusted && s.trustProblem && !s.selfSigned ? row('info', t('pdf.sig.trustWhy'), `<span>${escapeHtml(trustText(s.trustProblem))}</span>`) : '',
         s.ltv || s.revocation?.embedded ? row('pdfCerts', t('pdf.sig.ltv'), `<span>${escapeHtml(t(s.revocation?.embedded ? 'pdf.sig.ltvFull' : 'pdf.sig.ltvYes'))}</span>`) : '',
         s.reason ? row('comment', t('pdf.sign.reason'), `<span>${escapeHtml(s.reason)}</span>`) : '',
         s.location ? row('home', t('pdf.sign.location'), `<span>${escapeHtml(s.location)}</span>`) : '',
         row('pagesPanel', t('pdf.page'), `<code>${s.page >= 0 ? s.page + 1 : '—'}</code>`),
         s.error ? row('warning', t('pdf.sig.error'), `<span>${escapeHtml(s.error)}</span>`) : '',
-        actions([[`sig:${i}`, 'goTo', t('pdf.sig.show')], ...(!s.trusted && s.signerCert && s.valid ? [[`trustSig:${i}`, 'pdfTrust', t('pdf.sig.trustThis')]] : [])]),
+        actions([[`sig:${i}`, 'goTo', t('pdf.sig.show')], ...(!s.trusted && s.signerCert && s.valid && rev.state !== 'bad' ? [[`trustSig:${i}`, 'pdfTrust', t('pdf.sig.trustThis')]] : [])]),
       ].join(''), `pdf-sig ${state}`);
     }).join('') + buttons([['pdf.checkAgain', 'pdfCheckAgain', t('pdf.checkAgain')], ['pdf.keepValidation', 'pdfKeepValidation', t('pdf.keepValidation')]], { compact: true });
   }
@@ -1080,11 +1025,12 @@ export function pdfKind(app) {
         if (!entry.isIntersecting) continue;
         observer.unobserve(entry.target);
         const i = Number(entry.target.dataset.thumbImg);
-        const key = `${e.doc.id}:${i}:${e.editCount ?? 0}`;
+        const key = thumbKey(e, i);
         if (!thumbCache.has(key)) {
           const out = await app.core('pdf.thumb', { id: e.doc.id, page: i, width: 240 }).catch(() => null);
           if (!out) continue;
           thumbCache.set(key, `data:image/png;base64,${out.png}`);
+          if (thumbCache.size > 600) thumbCache.delete(thumbCache.keys().next().value);
         }
         entry.target.src = thumbCache.get(key);
       }
@@ -1117,7 +1063,7 @@ export function pdfKind(app) {
       if (!th) return;
       event.preventDefault();
       ed().go(Number(th.dataset.thumb));
-      showMenu(app.menuItems(['pdf.insertBlank', 'pdf.insertPdf', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'sep', 'pdf.movePageUp', 'pdf.movePageDown', 'sep', 'pdf.extract', 'pdf.exportImage']), { left: event.clientX, top: event.clientY });
+      showMenu(app.menuItems(['pdf.insertBlank', 'pdf.insertPdf', 'pdf.insertImages', 'pdf.replacePages', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'sep', 'pdf.movePageUp', 'pdf.movePageDown', 'sep', 'pdf.crop', 'pdf.resizePages', 'pdf.pageLabels', 'sep', 'pdf.extract', 'pdf.exportImage']), { left: event.clientX, top: event.clientY });
     });
   }
 
@@ -1145,6 +1091,7 @@ export function pdfKind(app) {
           row('pagesPanel', t('pdf.pageCount'), `<code>${e.pageCount}</code>`),
           row('resetSize', t('pdf.pageSize'), `<code>${Math.round(p.width / 72 * 254) / 10} × ${Math.round(p.height / 72 * 254) / 10} mm</code>`),
           row('rotateRight', t('pdf.rotation'), `<code>${p.rotation ?? 0}°</code>`),
+          e.doc.labels?.length ? row('pdfPageLabels', t('pdf.pageLabels'), `<code>${escapeHtml(e.labelOf(e.page))}</code>`) : '',
           buttons([['pdf.rotateLeft', 'rotateLeft', t('pdf.rotateLeft')], ['pdf.rotateRight', 'rotateRight', t('pdf.rotateRight')], ['pdf.duplicatePage', 'pageDuplicate', t('pdf.duplicatePage')], ['pdf.deletePage', 'pageDelete', t('pdf.deletePage')]], { compact: true }),
         ].join('')),
         section('pdfInk', t('pdf.toolSettings'), [
@@ -1152,20 +1099,8 @@ export function pdfKind(app) {
           row('lineWeight', t('pdf.strokeWidth'), num('strokeWidth', e.strokeWidth, 0.5, 24, 0.5, 'pt')),
         ].join('')),
       ].join('');
-    } else {
-      const a = e.selectedAnnot;
-      if (!a) body = empty('pdfNote', t('pdf.noAnnotSelected'));
-      else body = section(TOOL_ICONS[a.type === 'text' ? 'note' : a.type] ?? 'comment', t(`pdf.annot.${a.type}`, null, a.type), [
-        row('comment', t(a.type === 'freeText' ? 'pdf.text' : 'pdf.comment'), area('contents', a.contents ?? '')),
-        row('textColor', t('slide.color'), color('annotColor', a.color, '#ffeb3b')),
-        row('opacity', t('pdf.opacity'), num('annotOpacity', Math.round((a.opacity ?? 1) * 100), 5, 100, 5, '%')),
-        ['ink', 'square', 'circle', 'line', 'arrow'].includes(a.type) ? row('lineWeight', t('pdf.strokeWidth'), num('annotWidth', a.width ?? 2, 0.5, 24, 0.5, 'pt')) : '',
-        a.type === 'freeText' ? row('fontUp', t('sheet.fmt.size'), num('annotFont', a.fontSize ?? 14, 6, 96, 1, 'pt')) : '',
-        row('user', t('doc.author'), text('annotAuthor', a.author ?? '')),
-        row('pagesPanel', t('pdf.page'), `<code>${a.page + 1}</code>`),
-        actions([['deleteAnnot', 'trash', t('action.delete')]]),
-      ].join(''));
-    }
+    } else if (tab === 'access') body = file.renderAccess(e);
+    else body = review.renderNote(e);
     host.innerHTML = sidePanel({ side: 'right', open, tabs: RIGHT_TABS(), tab, body, glyph: 'inspector' });
   }
 
@@ -1187,6 +1122,7 @@ export function pdfKind(app) {
     if (!e) return;
     const [kind, ...rest] = act.split(':');
     if (kind === 'page') { e.go(Number(rest[0])); return; }
+    if (review.act(kind, rest) || file.act(kind, rest)) return;
     if (kind === 'found') { e.showFound(Number(rest[0])); app.renderPanels('bottom'); return; }
     if (kind === 'annot') { const page = Number(rest[0]); const id = rest.slice(1).join(':'); e.go(page); const a = (e.annots.get(page) ?? []).find((x) => x.id === id); if (a) e.selectAnnot(a); return; }
     if (kind === 'deleteAnnot') { if (e.selectedAnnot) e.removeAnnot(e.selectedAnnot); return; }
@@ -1204,15 +1140,16 @@ export function pdfKind(app) {
     if (['title', 'author', 'subject', 'keywords'].includes(key)) { e.edit('meta', [{ op: 'setMeta', meta: { ...(e.doc.meta ?? {}), [key]: value } }]); return; }
     if (key === 'toolColor') { e.toolColor[TOOL_COLORS[e.tool] ? e.tool : 'highlight'] = value; return; }
     if (key === 'strokeWidth') { if (n > 0) e.strokeWidth = n; return; }
+    if (review.field(key, value) || file.field(key, value)) return;
     const a = e.selectedAnnot;
     if (!a) return;
-    const patch = { contents: { contents: value }, annotColor: { color: value }, annotOpacity: { opacity: Math.max(0.05, Math.min(1, n / 100)) }, annotWidth: { width: n }, annotFont: { fontSize: n }, annotAuthor: { author: value } }[key];
+    const patch = { contents: { contents: value }, annotColor: { color: value }, annotOpacity: { opacity: Math.max(0.05, Math.min(1, n / 100)) }, annotFont: { fontSize: n }, annotAuthor: { author: value } }[key];
     if (patch) e.updateAnnot({ ...a, ...patch });
   }
 
   function status(e) {
     const items = [];
-    items.push(`<span class="status-item">${icon('pagesPanel')}<span>${escapeHtml(t('pdf.status', { n: e.page + 1, total: e.pageCount }))}</span></span>`);
+    items.push(`<span class="status-item">${icon('pagesPanel')}<span>${escapeHtml(e.doc.labels?.length ? t('pdf.statusLabel', { label: e.labelOf(e.page), n: e.page + 1, total: e.pageCount }) : t('pdf.status', { n: e.page + 1, total: e.pageCount }))}</span></span>`);
     const p = e.doc.pages[e.page];
     if (p) items.push(`<span class="status-item">${icon('resetSize')}<span>${Math.round(p.width / 72 * 25.4)} × ${Math.round(p.height / 72 * 25.4)} mm</span></span>`);
     items.push(`<span class="status-item">${icon(TOOL_ICONS[e.tool])}<span>${escapeHtml(t(`pdf.tool.${e.tool}`))}</span></span>`);
@@ -1230,17 +1167,6 @@ export function pdfKind(app) {
     return found;
   }
 
-  /** Pages for printing: each page drawn by the core. */
-  async function printPages(e) {
-    const out = [];
-    for (let i = 0; i < e.pageCount; i += 1) {
-      const png = await e.pagePng(i, 2);
-      const p = e.doc.pages[i];
-      out.push(`<section class="print-pdf-page" style="aspect-ratio:${p.width}/${p.height}"><img src="data:image/png;base64,${png}" alt=""/></section>`);
-    }
-    return out;
-  }
-
   return {
     type: 'pdf',
     commands,
@@ -1256,11 +1182,11 @@ export function pdfKind(app) {
     onAct, onField, onSeg: onField,
     status,
     find,
-    printPages,
+    printPlan: sheets.printPlan,
     formats: PDF_FORMATS,
     defaultFormat: 'pdf',
-    hooks: { needFont, contextMenu, editAnnot, chooseStamp, setTool: (e, tool) => setTool(tool), signAt, linkAt, fieldMenu, signLabel: () => t('pdf.sign.here'), defaultOptions: () => [1, 2, 3].map((n) => t('pdf.field.option', { n })) },
-    create: (host, ctx, doc) => new PdfEditor(host, ctx, doc),
+    hooks: { ...view.hooks, ...review.hooks, ...sheets.hooks, ...forms.hooks, ...words.hooks, needFont, contextMenu, editAnnot, setTool: (e, tool) => setTool(tool), signAt, linkAt, fieldMenu, signLabel: () => t('pdf.sign.here'), defaultOptions: () => [1, 2, 3].map((n) => t('pdf.field.option', { n })) },
+    create: (host, ctx, doc) => { const e = new PdfEditor(host, ctx, doc); applyOpening(e); return e; },
     parsePages,
   };
 }

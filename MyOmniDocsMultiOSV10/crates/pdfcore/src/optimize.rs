@@ -60,11 +60,102 @@ fn shrink(w: usize, h: usize, c: usize, px: &[u8], max_side: usize) -> (usize, u
     (nw, nh, out)
 }
 
-/// `optimize { quality?: 75, maxSide?: 2000, images?: true, dedupe?: true, stripMetadata?: false }`.
+/// What takes the room: bytes of each kind, `{ total, pictures, fonts, content, forms, attached, rest }`, and the
+/// largest pictures.
+pub fn sizes(m: &Model) -> Value {
+    let live = m.live();
+    let mut contents = HashSet::new();
+    let mut fonts = HashSet::new();
+    for &p in &m.pages {
+        let mut refs = Vec::new();
+        if let Some(c) = m.dict(p).and_then(|d| d.get("Contents")) {
+            crate::obj::collect_refs(c, &mut refs);
+            if let Obj::Array(a) = m.resolve(c) {
+                a.iter().for_each(|o| crate::obj::collect_refs(o, &mut refs));
+            }
+        }
+        contents.extend(refs);
+    }
+    for &i in &live {
+        if let Some(Obj::Dict(d)) = m.get(i) {
+            fonts.extend(["FontFile", "FontFile2", "FontFile3", "ToUnicode", "CIDToGIDMap"].iter().filter_map(|k| d.get(k).and_then(|o| o.as_ref_id())));
+        }
+    }
+    let mut n = [0usize; 6];
+    let mut pictures = 0;
+    for &i in &live {
+        let (k, size) = match m.get(i) {
+            Some(Obj::Stream(s)) => {
+                let k = if s.dict.is_type("Subtype", "Image") {
+                    pictures += 1;
+                    0
+                } else if fonts.contains(&i) {
+                    1
+                } else if contents.contains(&i) {
+                    2
+                } else if s.dict.is_type("Subtype", "Form") {
+                    3
+                } else if s.dict.is_type("Type", "EmbeddedFile") {
+                    4
+                } else {
+                    5
+                };
+                (k, s.data.len() + 80)
+            }
+            Some(o) => {
+                let mut b = Vec::new();
+                crate::obj::write_keyed(&mut b, o, &live);
+                (5, b.len() + 30)
+            }
+            None => continue,
+        };
+        n[k] += size;
+    }
+    serde_json::json!({ "total": n.iter().sum::<usize>(), "pictures": n[0], "fonts": n[1], "content": n[2], "forms": n[3], "attached": n[4], "rest": n[5], "pictureCount": pictures })
+}
+
+/// The finest resolution every picture is shown with, in dots per inch.
+fn shown_dpi(m: &Model) -> HashMap<u32, f64> {
+    let mut out: HashMap<u32, f64> = HashMap::new();
+    for &p in &m.pages {
+        let Ok(c) = crate::cstream::page_content(m, p) else { continue };
+        let (_, pics) = crate::cstream::walk(m, p, &crate::cstream::parse(&c));
+        let xo = m.dict(p).and_then(|d| d.get("Resources")).and_then(|o| m.rdict(o)).and_then(|r| r.get("XObject")).and_then(|o| m.rdict(o));
+        for pic in pics {
+            let Some(id) = xo.and_then(|x| x.0.iter().find(|k| k.0 == pic.name)).and_then(|x| x.1.as_ref_id()) else { continue };
+            let w = m.dict(id).and_then(|d| m.rnum(d.get("Width"))).unwrap_or(0.0);
+            let shown = pic.matrix[0].hypot(pic.matrix[1]);
+            if shown > 0.1 {
+                // Shown several times: the largest counts.
+                let dpi = w / shown * 72.0;
+                out.entry(id).and_modify(|d| *d = d.min(dpi)).or_insert(dpi);
+            }
+        }
+    }
+    out
+}
+
+/// `optimize { quality?: 75, dpi?, maxSide?: 2000, gray?: false, images?: true, dedupe?: true, stripMetadata?: false,
+/// dropThumbs?: true, dropBookmarks?, dropAttachments?, dropScripts?, flatten?: "fields" | "notes" | "both" }`.
 pub fn optimize(m: &mut Model, v: &Value) -> Result<(), String> {
     let quality = v.get("quality").and_then(|x| x.as_u64()).unwrap_or(75).clamp(10, 100) as u8;
     let max_side = v.get("maxSide").and_then(|x| x.as_u64()).unwrap_or(2000) as usize;
     let images = v.get("images").and_then(|x| x.as_bool()).unwrap_or(true);
+    let on = |k: &str| v.get(k).and_then(|x| x.as_bool()).unwrap_or(false);
+    let gray = on("gray");
+    // Pictures finer than `dpi` as shown come down to it.
+    let dpi = v.get("dpi").and_then(|x| x.as_f64()).filter(|d| *d > 0.0);
+    let shown = if dpi.is_some() { shown_dpi(m) } else { HashMap::new() };
+    let flat = v.get("flatten").and_then(|x| x.as_str()).unwrap_or("");
+    if matches!(flat, "fields" | "both") {
+        crate::forms::flatten(m, &Value::Null)?;
+    }
+    if matches!(flat, "notes" | "both") {
+        crate::annot::flatten(m, &Value::Null)?;
+    }
+    if ["dropBookmarks", "dropAttachments", "dropScripts"].iter().any(|k| on(k)) {
+        crate::sanitize::run(m, &serde_json::json!({ "bookmarks": on("dropBookmarks"), "attachments": on("dropAttachments"), "scripts": on("dropScripts") }))?;
+    }
     let dedupe = v.get("dedupe").and_then(|x| x.as_bool()).unwrap_or(true);
     let strip = v.get("stripMetadata").and_then(|x| x.as_bool()).unwrap_or(false);
 
@@ -88,16 +179,41 @@ pub fn optimize(m: &mut Model, v: &Value) -> Result<(), String> {
             if !images || masks.contains(&id) {
                 continue;
             }
-            let Some((w, h, c, px)) = image_pixels(&s) else { continue };
-            let (nw, nh, px) = shrink(w, h, c, &px, max_side);
+            let limit = |w: usize, h: usize| match (dpi, shown.get(&id)) {
+                // Only clearly finer ones: every new encoding costs a little sharpness.
+                (Some(d), Some(&have)) if have > d * 1.2 => ((w.max(h) as f64 * d / have) as usize).max(16).min(if max_side > 0 { max_side } else { usize::MAX }),
+                _ => max_side,
+            };
+            let plain = image_pixels(&s);
+            // Pictures kept in other ways (JPEG, indexed colours …) are read by the renderer.
+            let plain = plain.or_else(|| {
+                let dict = |k: &str| s.dict.get(k).and_then(|x| x.as_f64()).unwrap_or(0.0) as usize;
+                let (w, h) = (dict("Width"), dict("Height"));
+                let big = w.max(h) > limit(w, h) && limit(w, h) > 0 || gray;
+                if !big || s.dict.contains("ImageMask") || s.dict.contains("Mask") || dict("BitsPerComponent") == 1 {
+                    return None;
+                }
+                let p = crate::pixels::decode(m, id, None).filter(|p| !p.stencil && p.w == w && p.h == h)?;
+                Some((p.w, p.h, if p.gray { 1 } else { 3 }, p.data))
+            });
+            let Some((w, h, c, px)) = plain else { continue };
+            let (c, px) = if gray && c == 3 {
+                (1, px.chunks_exact(3).map(|p| ((p[0] as u32 * 299 + p[1] as u32 * 587 + p[2] as u32 * 114) / 1000) as u8).collect())
+            } else {
+                (c, px)
+            };
+            let (nw, nh, px) = shrink(w, h, c, &px, limit(w, h));
             let mut jpg = Vec::new();
             let ct = if c == 3 { jpeg_encoder::ColorType::Rgb } else { jpeg_encoder::ColorType::Luma };
             if jpeg_encoder::Encoder::new(&mut jpg, quality).encode(&px, nw as u16, nh as u16, ct).is_err() {
                 continue;
             }
-            if jpg.len() < s.data.len() {
+            if jpg.len() < s.data.len() || gray && c == 1 && nw == w && s.dict.get("ColorSpace") != Some(&name("DeviceGray")) {
                 let mut d = s.dict.clone();
                 d.set("Filter", name("DCTDecode"));
+                d.set("ColorSpace", name(if c == 3 { "DeviceRGB" } else { "DeviceGray" }));
+                d.set("BitsPerComponent", 8);
+                d.remove("Decode");
                 d.set("Width", nw);
                 d.set("Height", nh);
                 d.remove("DecodeParms");
@@ -268,9 +384,27 @@ pub fn srgb_icc() -> Vec<u8> {
 
 /// Turn the document into an archival (PDF/A-2B style) one: identification metadata, an sRGB output
 /// intent, and only the information entries the metadata mirrors.
-pub fn archival(m: &mut Model) {
-    crate::pdfa::fix(m);
-    let rdf = crate::pdfa::xmp(m);
+pub fn archival(m: &mut Model, level: &str) -> Result<(), String> {
+    if !matches!(level, "2b" | "2u" | "2a" | "3b" | "3u" | "3a" | "ua") {
+        return Err(format!("unknown archival level: {level}"));
+    }
+    let tagged = matches!(level, "2a" | "3a" | "ua");
+    if tagged && crate::access::read(m).is_null() {
+        return Err("the document has no tags".into());
+    }
+    if level == "ua" {
+        // For readers with a screen reader only: nothing is changed for an archive.
+        let md = m.add(Stream { dict: Dict::new().with("Type", name("Metadata")).with("Subtype", name("XML")), data: Arc::new(crate::pdfa::xmp(m, level).into_bytes()) });
+        crate::pdfa::embed_fonts(m);
+        let root = m.root;
+        if let Some(c) = m.dict_mut(root) {
+            c.set("Metadata", Obj::Ref(md));
+        }
+        m.version = m.version.max((1, 7));
+        return Ok(());
+    }
+    crate::pdfa::fix(m, level.starts_with('3'));
+    let rdf = crate::pdfa::xmp(m, level);
     let md = m.add(Stream {
         dict: Dict::new().with("Type", name("Metadata")).with("Subtype", name("XML")),
         data: Arc::new(rdf.into_bytes()),
@@ -286,7 +420,7 @@ pub fn archival(m: &mut Model) {
     if let Some(c) = m.dict_mut(root) {
         c.set("Metadata", Obj::Ref(md));
         c.set("OutputIntents", Obj::Array(vec![Obj::Dict(intent)]));
-        c.set("MarkInfo", Dict::new().with("Marked", false));
+        c.set("MarkInfo", Dict::new().with("Marked", tagged));
     }
     // Information entries the metadata above does not carry are dropped, so the two agree.
     if let Some(i) = m.info {
@@ -295,4 +429,5 @@ pub fn archival(m: &mut Model) {
         }
     }
     m.version = m.version.max((1, 7));
+    Ok(())
 }

@@ -188,8 +188,8 @@ fn errors() {
     assert!(f.compile && f.line == 4 && f.message.contains("y is not defined"), "{f:?}");
     let f = fails("Sub Main()\nx = Shell(\"calc\", 1)\nEnd Sub");
     assert_eq!((f.number, f.line), (70, 2));
-    assert_eq!(fails("Sub Main()\nSet f = CreateObject(\"Scripting.FileSystemObject\")\nEnd Sub").number, 429);
-    assert_eq!(fails("Private Declare PtrSafe Sub Sleep Lib \"kernel32\" (ByVal n As Long)\nSub Main()\nSleep 10\nEnd Sub").number, 453);
+    assert_eq!(fails("Sub Main()\nSet f = CreateObject(\"WScript.Shell\")\nEnd Sub").number, 429);
+    assert_eq!(fails("Private Declare PtrSafe Sub ExitProcess Lib \"kernel32\" (ByVal n As Long)\nSub Main()\nExitProcess 10\nEnd Sub").number, 453);
     assert_eq!(fails("Sub Main()\nKill \"C:\\x.txt\"\nEnd Sub").number, 70);
     let code = "
 Sub Main()
@@ -436,4 +436,108 @@ NextN:
     Debug.Print s
 End Sub";
     assert_eq!(module(code), "1 3 5 7 9\n2 3 5 7 11 13 17 19 23 29 \n");
+}
+
+#[test]
+fn types_by_first_letter() {
+    let src = "DefInt A-C, X\nDefStr S\nDim a1, s1, v1\nFunction cut(b)\ncut = b / 2\nEnd Function\nSub Main()\nDim c, w\nc = 2.6: x = 7.4: s9 = 12\nw = 2.6\nDebug.Print TypeName(a1); TypeName(s1); TypeName(v1); c; x; TypeName(s9); w; cut(5)\nEnd Sub";
+    assert_eq!(module(src), "IntegerStringEmpty 3  7 String 2.6  2 \n");
+}
+
+#[test]
+fn pictures_by_name_are_refused() {
+    assert_eq!(sub("Debug.Print LoadPicture(\"\") Is Nothing"), "True\n");
+    assert_eq!(fails("Sub Main()\nSet p = LoadPicture(\"C:\\a.bmp\")\nEnd Sub").number, 70);
+}
+
+#[test]
+fn a_member_of_with_as_the_argument() {
+    let src = "Type P\nx As Long\nEnd Type\nSub Twice(ByRef n As Long)\nn = n * 2\nEnd Sub\nSub Main()\nDim v As P, c As New Collection\nv.x = 4\nWith v\nTwice .x\nIf .x = 8 Then Twice .x\nDebug.Print .x\nEnd With\nc _\n  .Add 5\nDebug.Print c(1)\nEnd Sub";
+    assert_eq!(module(src), " 16 \n 5 \n");
+}
+
+#[test]
+fn an_item_set_in_a_new_dictionary() {
+    let src = "Function Make(o As Object) As Scripting.Dictionary\nDim t As New Scripting.Dictionary\nSet t(\"o\") = o\nt(\"n\") = 3\nSet Make = t\nEnd Function\nSub Main()\nDim c As New Collection\nc.Add 1\nDebug.Print Make(c)(\"o\").Count; Make(c)(\"n\")\nEnd Sub";
+    assert_eq!(module(src), " 1  3 \n");
+}
+
+#[test]
+fn asking_what_an_object_is() {
+    assert_eq!(sub("Dim c As New Collection, d As New Dictionary, n As Object\nDebug.Print IsArray(c); IsNumeric(c); IsEmpty(d); IsNull(d); IsDate(d); IsError(c); IsEmpty(n); IsObject(n); IsArray(Array(1))"), "FalseFalseFalseFalseFalseFalseFalseTrueTrue\n");
+}
+
+#[test]
+fn library_stand_ins() {
+    let code = r#"
+Option Explicit
+Private Declare PtrSafe Sub Sleep Lib "kernel32" (ByVal ms As Long)
+Private Declare PtrSafe Function Ticks Lib "kernel32.dll" Alias "GetTickCount" () As Long
+Private Declare PtrSafe Function UserOf Lib "advapi32.dll" Alias "GetUserNameA" (ByVal s As String, n As Long) As Long
+Private Declare PtrSafe Function QueryPerformanceCounter Lib "kernel32" (c As Currency) As Long
+Private Declare PtrSafe Function SetTimer Lib "user32" (ByVal h As LongPtr, ByVal id As LongPtr, ByVal ms As Long, ByVal f As LongPtr) As LongPtr
+Private Declare PtrSafe Function KillTimer Lib "user32" (ByVal h As LongPtr, ByVal id As LongPtr) As Long
+Sub Main()
+    Dim s As String, n As Long, c As Currency, id As LongPtr
+    Sleep 20
+    Debug.Print Ticks() > 0
+    s = Space$(50): n = 50
+    If UserOf(s, n) Then Debug.Print Left$(s, n - 1); n
+    QueryPerformanceCounter c
+    Debug.Print c > 0
+    id = SetTimer(0, 0, 500, AddressOf Tick)
+    KillTimer 0, id
+    Debug.Print Environ("UserName")
+End Sub
+Sub Tick()
+End Sub"#;
+    let mut m = machine(&[("Module1", ModuleKind::Module, code)]);
+    m.user = "Kim".into();
+    let (out, asked) = go(&mut m, "Main", &[]).unwrap();
+    assert_eq!(out, "True\nKim 4 \nTrue\nKim\n");
+    assert_eq!(asked, [json!({ "kind": "wait", "ms": 20 })]);
+    assert_eq!(m.wishes[0]["macro"], "module1.tick");
+    assert_eq!(m.wishes[0]["ms"], 500);
+    assert_eq!(m.wishes[1], json!({ "kind": "timer", "id": m.wishes[0]["id"] }));
+    let free = "Declare Function MessageBoxA Lib \"user32\" (ByVal h As Long, ByVal t As String) As Long\nSub Main()\nMessageBoxA 0, \"x\"\nEnd Sub";
+    assert_eq!(fails(free).number, 453);
+}
+
+#[test]
+fn files_through_the_page() {
+    let code = r#"
+Sub Main()
+    Dim f, fso, t, x
+    f = Dir("C:\work\*.csv")
+    Do While f <> ""
+        Debug.Print f;
+        f = Dir
+    Loop
+    Debug.Print FileLen("C:\work\a.csv")
+    MkDir "C:\work\new"
+    FileCopy "C:\work\a.csv", "C:\work\new\a.csv"
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    Debug.Print fso.FileExists("C:\work\a.csv"); fso.GetBaseName("C:\work\a.b.csv"); fso.GetParentFolderName("C:\work\a"); fso.BuildPath("C:\work", "x")
+    For Each x In fso.GetFolder("C:\work").Files
+        Debug.Print x.Name; x.Size
+    Next
+    Set t = fso.OpenTextFile("C:\work\a.csv", 1)
+    Do Until t.AtEndOfStream
+        Debug.Print t.ReadLine; "|";
+    Loop
+    t.Close
+    Set t = fso.CreateTextFile("C:\work\out.txt", True)
+    t.WriteLine "one"
+    t.Write "two"
+    t.Close
+End Sub"#;
+    let mut m = machine(&[("Module1", ModuleKind::Module, code)]);
+    let a = json!({ "path": "C:\\work\\a.csv", "size": 12, "date": 46000.5 });
+    let folder = json!({ "path": "C:\\work", "folder": true });
+    let (out, asked) = go(&mut m, "Main", &[json!({ "names": ["a.csv", "b.csv"] }), a.clone(), json!(true), json!(true), a.clone(), folder, json!({ "items": [a, { "path": "C:\\work\\new", "folder": true }] }), json!({ "text": "1,2\r\n3" }), json!(true)]).unwrap();
+    assert_eq!(out, "a.csvb.csv 12 \nTruea.bC:\\workC:\\work\\x\na.csv 12 \n1,2|3|");
+    assert_eq!(asked.last().unwrap(), &json!({ "kind": "save", "path": "C:\\work\\out.txt", "text": "one\r\ntwo" }));
+    for refused in ["Kill \"a\"", "RmDir \"a\"", "Name \"a\" As \"b\"", "CreateObject(\"Scripting.FileSystemObject\").DeleteFile \"a\"", "x = Environ(\"PATH\")", "Shell \"calc\""] {
+        assert!(fails(&format!("Sub Main()\n{refused}\nEnd Sub")).number > 0, "{refused}");
+    }
 }

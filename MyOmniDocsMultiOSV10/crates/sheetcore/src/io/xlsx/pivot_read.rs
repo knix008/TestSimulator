@@ -153,6 +153,17 @@ fn filter(f: Node, p: &mut Pivot, fields: &[Field]) -> Option<()> {
     let field = fields.get(num::<usize>(f, "fld")?)?.name.clone();
     let ty = attr(f, "type")?;
     let by = num(f, "iMeasureFld").unwrap_or(0);
+    // "This month", "the first quarter" …: the days are those of the last refresh.
+    if crate::cf::period(ty, 1.0).is_some() || (ty.len() > 1 && ty.starts_with(['M', 'Q']) && ty[1..].bytes().all(|b| b.is_ascii_digit())) {
+        let dynamic = f.descendants().find(|n| n.is_element() && n.tag_name().name() == "dynamicFilter");
+        let days = dynamic.and_then(|n| Some([num::<f64>(n, "val")?, num::<f64>(n, "maxVal")? - 1.0])).filter(|_| !ty.starts_with(['M', 'Q']));
+        let period = Some(ty.to_string());
+        match p.filters.iter_mut().find(|x| x.field == field) {
+            Some(x) => (x.days, x.period) = (days, period),
+            None => p.filters.push(PivotFilter { field, days, period, ..Default::default() }),
+        }
+        return Some(());
+    }
     let custom: Vec<Node> = f.descendants().filter(|n| n.is_element() && n.tag_name().name() == "customFilter").collect();
     let val = |i: usize| custom.get(i).and_then(|c| attr(*c, "val")).unwrap_or("").to_string();
     if ty.starts_with("date") {
@@ -261,6 +272,11 @@ pub(super) fn read_with(table_xml: &str, cache_xml: &str, n: usize, fmt: &dyn Fn
             let refs: Vec<Node> = scope.descendants().filter(|n| n.is_element() && n.tag_name().name() == "reference").collect();
             if let Some(r) = refs.iter().find(|r| attr(**r, "field") == Some("4294967294")) {
                 set.sort_by = child(*r, "x").and_then(|x| num(x, "v")).or(Some(0));
+                for r in &refs {
+                    let Some(other) = num::<usize>(*r, "field").and_then(|k| fields.get(k)) else { continue };
+                    let Some(k) = child(*r, "x").and_then(|x| num::<usize>(x, "v")) else { continue };
+                    set.sort_at.push(crate::model::PivotItem { field: other.name.clone(), item: other.text(k) });
+                }
             }
         }
         if set.sort.is_empty() && on_axis(i) {

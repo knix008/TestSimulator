@@ -178,9 +178,16 @@ pub fn load(pdf: &Pdf) -> Result<Model, String> {
     // Materialize inherited attributes, then hang every page directly off one page tree node.
     let mut flat = Vec::new();
     for (pid, media, crop, rot) in pages {
-        if flat.contains(&pid) {
-            continue;
-        }
+        // A page the tree lists twice is shown twice: the second one is a page of its own.
+        let pid = if flat.contains(&pid) {
+            let copy = m.add(m.dict(pid).cloned().unwrap_or_default());
+            if let Some(d) = m.dict_mut(copy) {
+                d.remove("Annots");
+            }
+            copy
+        } else {
+            pid
+        };
         let resources = inherited(&m, pid, "Resources").unwrap_or(Obj::Dict(Dict::new()));
         let Some(d) = m.dict_mut(pid) else { continue };
         d.set("Type", name("Page"));

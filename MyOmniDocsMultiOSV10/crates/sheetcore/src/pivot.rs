@@ -220,8 +220,19 @@ pub fn layout(doc: &Doc, home: usize, p: &Pivot, ko: bool) -> Result<Layout, Str
     layout::layout(doc, None, home, p, ko)
 }
 
+/// Periods beside today become the days they are now.
+pub fn settle_periods(p: &mut Pivot, now: f64) {
+    for f in &mut p.filters {
+        if let Some(days) = f.period.as_deref().and_then(|x| crate::cf::period(x, now)) {
+            f.days = Some([days.0, days.1]);
+        }
+    }
+}
+
 /// Draws pivot `idx` of sheet `si` into its cells (clearing what it covered before).
 pub fn draw(wb: &mut Workbook, si: usize, idx: usize) -> Result<Vec<Key>, String> {
+    let now = wb.now();
+    settle_periods(&mut wb.doc.sheet_mut(si).pivots[idx], now);
     let p = wb.doc.sheets[si].pivots[idx].clone();
     let ko = wb.lang.starts_with("ko");
     let (lay, formats, src_sheet, src_rect) = {
@@ -277,6 +288,7 @@ pub fn draw(wb: &mut Workbook, si: usize, idx: usize) -> Result<Vec<Key>, String
             cell.input = crate::io::input_for_value(&cell.value, &f);
         }
     }
+    widen(wb, si, &p, &lay);
     let keys: Vec<(u32, u32)> = wb.doc.sheets[si].cells_in(area).map(|(r, c, _)| (r, c)).collect();
     let sheet = wb.doc.sheet_mut(si);
     for (r, c) in keys {
@@ -285,6 +297,27 @@ pub fn draw(wb: &mut Workbook, si: usize, idx: usize) -> Result<Vec<Key>, String
     sheet.pivots[idx].range = Some(area);
     crate::chartx::sync_pivot(wb, si, idx);
     Ok(changed)
+}
+
+/// Makes the columns wide enough for the table (never narrower): its texts, and the buttons beside the labels.
+fn widen(wb: &mut Workbook, si: usize, p: &Pivot, lay: &Layout) {
+    let mut need = std::collections::BTreeMap::new();
+    let sheet = &wb.doc.sheets[si];
+    for x in &lay.cells {
+        let c = p.c + x.c;
+        let Some(cell) = sheet.get(p.r + x.r, c) else { continue };
+        let st = wb.styles.get(cell.style);
+        let text = crate::numfmt::format(&cell.value, wb.styles.num_fmt(cell.style)).text;
+        let bold = if st.bold == Some(true) { 1.08 } else { 1.0 };
+        let buttons = if matches!(x.kind, Kind::Header | Kind::Label) { 20.0 } else { 0.0 };
+        let w = crate::ops::text_px(&text, st.size.unwrap_or(11.0)) * bold + 14.0 + buttons + x.indent as f64 * 9.0;
+        let e: &mut f64 = need.entry(c).or_insert(0.0);
+        *e = e.max(w.min(400.0).round());
+    }
+    need.retain(|c, w| *w > sheet.col_width(*c) && !sheet.hidden_cols.contains(c));
+    if !need.is_empty() {
+        wb.doc.sheet_mut(si).col_widths.extend(need);
+    }
 }
 
 /// Empties the cells a pivot table covered.

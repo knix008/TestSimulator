@@ -9,6 +9,26 @@ use crate::value::{num_text, round15, ErrKind, Value};
 pub struct Formatted {
     pub text: String,
     pub color: Option<&'static str>,
+    /// `*x`: at this place of the text (UTF-16) the character is repeated to fill the column.
+    pub fill: Option<(u32, char)>,
+}
+
+/// Marks the place of a repeated character while a text is put together.
+const FILL: char = '\u{F8F0}';
+
+fn done(text: String, color: Option<&'static str>) -> Formatted {
+    let Some(p) = text.find(FILL) else { return Formatted { text, color, fill: None } };
+    let mut it = text[p..].chars().skip(1);
+    let ch = it.next();
+    let rest: String = it.collect();
+    let head = text[..p].to_string();
+    let at = head.encode_utf16().count() as u32;
+    // Only the first one fills.
+    let rest = match rest.find(FILL) {
+        Some(q) => format!("{}{}", &rest[..q], rest[q..].chars().skip(2).collect::<String>()),
+        None => rest,
+    };
+    Formatted { text: head + &rest, color, fill: ch.map(|c| (at, c)) }
 }
 
 const MONTHS: [&str; 12] =
@@ -42,6 +62,11 @@ struct Section {
     cond: Option<(String, f64)>,
     has_date: bool,
     korean: bool,
+    /// The locale of [$-…] (its low word) and its calendar (the high byte pair).
+    lcid: u32,
+    calendar: u32,
+    /// [DBNumN].
+    dbnum: u8,
 }
 
 fn color_name(name: &str) -> Option<&'static str> {
@@ -129,7 +154,9 @@ fn parse_section(src: &str) -> Section {
                 continue;
             }
             '*' => {
-                // Repeat-fill: no column width here; dropped.
+                if let Some(n) = chars.get(i + 1) {
+                    lit(&mut sec.toks, &format!("{FILL}{n}"));
+                }
                 i += 2;
                 continue;
             }
@@ -140,11 +167,17 @@ fn parse_section(src: &str) -> Section {
                 let il = inner.to_ascii_lowercase();
                 if let Some(color) = color_name(&inner) {
                     sec.color = Some(color);
-                } else if il.starts_with("color") {
-                    // [ColorN]: not mapped.
+                } else if let Some(n) = il.strip_prefix("color").or_else(|| il.strip_prefix("색")).and_then(|n| n.trim().parse::<usize>().ok()) {
+                    sec.color = palette(n);
+                } else if let Some(n) = il.strip_prefix("dbnum").and_then(|n| n.parse().ok()) {
+                    sec.dbnum = n;
                 } else if let Some(rest) = inner.strip_prefix('$') {
                     let (sym, locale) = rest.split_once('-').unwrap_or((rest, ""));
                     lit(&mut sec.toks, sym);
+                    if let Ok(n) = u32::from_str_radix(locale.split(',').next().unwrap_or(""), 16) {
+                        sec.lcid = n & 0xFFFF;
+                        sec.calendar = n >> 16 & 0xFF;
+                    }
                     if locale.eq_ignore_ascii_case("412") || locale.to_ascii_lowercase().ends_with("0412") {
                         sec.korean = true;
                     }
@@ -192,7 +225,7 @@ fn parse_section(src: &str) -> Section {
                 }
             }
             '@' => sec.toks.push(Tok::At),
-            'E' | 'e' if matches!(chars.get(i + 1), Some('+') | Some('-')) => {
+            'E' | 'e' if matches!(chars.get(i + 1), Some('+') | Some('-')) && sec.toks.iter().any(|t| matches!(t, Tok::Digit(_))) => {
                 sec.toks.push(Tok::Exp(chars[i + 1] == '+'));
                 i += 2;
                 continue;
@@ -214,16 +247,18 @@ fn parse_section(src: &str) -> Section {
                 i += 3;
                 continue;
             }
-            _ if matches!(lower, 'y' | 'm' | 'd' | 'h' | 's' | 'a' | 'e' | 'g') => {
+            _ if matches!(lower, 'y' | 'm' | 'd' | 'h' | 's' | 'a' | 'e' | 'g') || lower == 'b' && matches!(chars.get(i + 1), Some('b' | 'B' | '1' | '2')) => {
+                // b1 / b2 choose a calendar; bb… is the Buddhist year.
+                if lower == 'b' && matches!(chars[i + 1], '1' | '2') {
+                    i += 2;
+                    continue;
+                }
                 let mut n = 0;
                 while chars.get(i + n).map(|x| x.to_ascii_lowercase()) == Some(lower) {
                     n += 1;
                 }
-                if lower == 'a' && n < 3 || lower == 'g' {
+                if lower == 'a' && n < 3 {
                     lit(&mut sec.toks, &chars[i..i + n].iter().collect::<String>());
-                } else if lower == 'e' {
-                    sec.toks.push(Tok::Date("yyyy".into()));
-                    sec.has_date = true;
                 } else {
                     sec.toks.push(Tok::Date(lower.to_string().repeat(n)));
                     sec.has_date = true;
@@ -282,11 +317,11 @@ fn cond_holds(cond: &(String, f64), v: f64) -> bool {
 pub fn format(v: &Value, code: &str) -> Formatted {
     let code = if code.is_empty() { "General" } else { code };
     match v {
-        Value::Empty => Formatted { text: String::new(), color: None },
+        Value::Empty => done(String::new(), None),
         Value::Num(n) => format_number(*n, code),
         Value::Str(s) => format_text(&crate::value::display_text(s), code),
-        Value::Bool(b) => Formatted { text: if *b { "TRUE" } else { "FALSE" }.into(), color: None },
-        Value::Err(e) => Formatted { text: e.text().into(), color: None },
+        Value::Bool(b) => done(if *b { "TRUE" } else { "FALSE" }.into(), None),
+        Value::Err(e) => done(e.text().into(), None),
     }
 }
 
@@ -310,15 +345,15 @@ pub fn format_text(s: &str, code: &str) -> Formatted {
                     _ => {}
                 }
             }
-            Formatted { text: out, color: sec.color }
+            done(out, sec.color)
         }
-        None => Formatted { text: s.to_string(), color: None },
+        None => done(s.to_string(), None),
     }
 }
 
 pub fn format_number(n: f64, code: &str) -> Formatted {
     if !n.is_finite() {
-        return Formatted { text: ErrKind::Num.text().into(), color: None };
+        return done(ErrKind::Num.text().into(), None);
     }
     let raw = split_sections(code);
     let mut secs: Vec<Section> = raw.iter().map(|s| parse_section(s)).collect();
@@ -355,7 +390,84 @@ pub fn format_number(n: f64, code: &str) -> Formatted {
     let value = if (idx > 0 && !has_cond) || negate_shown { n.abs() } else { n };
     let neg_sign = negate_shown || (idx == 0 && n < 0.0 && !has_cond);
     let text = render(value.abs(), neg_sign && value != 0.0, &sec);
-    Formatted { text, color: sec.color }
+    done(native_digits(text, value.abs(), &sec), sec.color)
+}
+
+/// [DBNum1]General: the number in words of the locale; with placeholders: its digits in the locale's signs.
+fn native_digits(text: String, v: f64, sec: &Section) -> String {
+    use crate::cjknum;
+    if sec.dbnum == 0 {
+        return text;
+    }
+    let lang = cjknum::lang_of(sec.lcid).unwrap_or(cjknum::Lang::Ko);
+    let words = sec.toks.iter().any(|t| matches!(t, Tok::General));
+    let whole = general(v.trunc());
+    if words && v < 1e16 && text.contains(&whole) {
+        let mut said = cjknum::spell(v.trunc() as u64, sec.dbnum, lang);
+        let shown = general(v);
+        if let Some((_, f)) = shown.split_once('.') {
+            said.push('.');
+            said.push_str(&cjknum::digits(f, sec.dbnum, lang));
+        }
+        return text.replacen(&shown, &said, 1);
+    }
+    cjknum::digits(&text, sec.dbnum, lang)
+}
+
+/// [Color1] … [Color56] of the older palette.
+fn palette(n: usize) -> Option<&'static str> {
+    static ALL: std::sync::OnceLock<Vec<String>> = std::sync::OnceLock::new();
+    let all = ALL.get_or_init(|| (8..64).map(|i| format!("#{}", crate::io::xlsx::indexed_color(i).unwrap_or("000000").to_lowercase())).collect());
+    all.get(n.wrapping_sub(1)).map(String::as_str)
+}
+
+/// Month and day names of the languages other than English and Korean: months, short months, days, short days.
+fn names_of(lcid: u32) -> Option<[&'static str; 4]> {
+    Some(match lcid & 0x3FF {
+        0x07 => ["Januar Februar März April Mai Juni Juli August September Oktober November Dezember", "Jan Feb Mrz Apr Mai Jun Jul Aug Sep Okt Nov Dez", "Sonntag Montag Dienstag Mittwoch Donnerstag Freitag Samstag", "So Mo Di Mi Do Fr Sa"],
+        0x0C => ["janvier février mars avril mai juin juillet août septembre octobre novembre décembre", "janv. févr. mars avr. mai juin juil. août sept. oct. nov. déc.", "dimanche lundi mardi mercredi jeudi vendredi samedi", "dim. lun. mar. mer. jeu. ven. sam."],
+        0x0A => ["enero febrero marzo abril mayo junio julio agosto septiembre octubre noviembre diciembre", "ene feb mar abr may jun jul ago sep oct nov dic", "domingo lunes martes miércoles jueves viernes sábado", "do. lu. ma. mi. ju. vi. sá."],
+        0x10 => ["gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre", "gen feb mar apr mag giu lug ago set ott nov dic", "domenica lunedì martedì mercoledì giovedì venerdì sabato", "dom lun mar mer gio ven sab"],
+        0x16 => ["janeiro fevereiro março abril maio junho julho agosto setembro outubro novembro dezembro", "jan fev mar abr mai jun jul ago set out nov dez", "domingo segunda-feira terça-feira quarta-feira quinta-feira sexta-feira sábado", "dom seg ter qua qui sex sáb"],
+        0x19 => ["Январь Февраль Март Апрель Май Июнь Июль Август Сентябрь Октябрь Ноябрь Декабрь", "янв фев мар апр май июн июл авг сен окт ноя дек", "воскресенье понедельник вторник среда четверг пятница суббота", "Вс Пн Вт Ср Чт Пт Сб"],
+        0x13 => ["januari februari maart april mei juni juli augustus september oktober november december", "jan feb mrt apr mei jun jul aug sep okt nov dec", "zondag maandag dinsdag woensdag donderdag vrijdag zaterdag", "zo ma di wo do vr za"],
+        0x15 => ["styczeń luty marzec kwiecień maj czerwiec lipiec sierpień wrzesień październik listopad grudzień", "sty lut mar kwi maj cze lip sie wrz paź lis gru", "niedziela poniedziałek wtorek środa czwartek piątek sobota", "N Pn Wt Śr Cz Pt So"],
+        0x1F => ["Ocak Şubat Mart Nisan Mayıs Haziran Temmuz Ağustos Eylül Ekim Kasım Aralık", "Oca Şub Mar Nis May Haz Tem Ağu Eyl Eki Kas Ara", "Pazar Pazartesi Salı Çarşamba Perşembe Cuma Cumartesi", "Paz Pzt Sal Çar Per Cum Cmt"],
+        0x11 => ["1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月", "1 2 3 4 5 6 7 8 9 10 11 12", "日曜日 月曜日 火曜日 水曜日 木曜日 金曜日 土曜日", "日 月 火 水 木 金 土"],
+        0x04 => ["一月 二月 三月 四月 五月 六月 七月 八月 九月 十月 十一月 十二月", "1月 2月 3月 4月 5月 6月 7月 8月 9月 10月 11月 12月", "星期日 星期一 星期二 星期三 星期四 星期五 星期六", "周日 周一 周二 周三 周四 周五 周六"],
+        _ => return None,
+    })
+}
+
+fn nth(list: &str, i: usize) -> String {
+    list.split(' ').nth(i).unwrap_or("").to_string()
+}
+
+/// The Japanese era of a day: its letter, short and long names, and the year in it.
+fn era(v: f64) -> Option<(&'static str, &'static str, &'static str, i64)> {
+    let (y, _, _) = dates::ymd(v);
+    [((2019, 5, 1), "R", "令", "令和"), ((1989, 1, 8), "H", "平", "平成"), ((1926, 12, 25), "S", "昭", "昭和"), ((1912, 7, 30), "T", "大", "大正"), ((1868, 1, 1), "M", "明", "明治")]
+        .into_iter()
+        .find(|((a, b, c), ..)| dates::serial(*a, *b, *c).is_none_or(|s| v >= s))
+        .map(|((a, ..), l, s, n)| (l, s, n, y - a + 1))
+}
+
+/// The number a format shows, where it shows fewer decimals than the value has.
+pub fn as_shown(n: f64, code: &str) -> f64 {
+    let raw = split_sections(code);
+    let i = if n < 0.0 && raw.len() >= 2 { 1 } else if n == 0.0 && raw.len() >= 3 { 2 } else { 0 };
+    let t = parse_section(&raw[i]);
+    if t.has_date || !t.toks.iter().any(|t| matches!(t, Tok::Digit(_))) || t.toks.iter().any(|t| matches!(t, Tok::Slash | Tok::Exp(_) | Tok::General)) {
+        return n;
+    }
+    let dot = t.toks.iter().position(|t| matches!(t, Tok::Dot));
+    let mut places = dot.map_or(0, |d| t.toks[d..].iter().filter(|t| matches!(t, Tok::Digit(_))).count()) as i32;
+    places += 2 * t.toks.iter().filter(|t| matches!(t, Tok::Percent)).count() as i32;
+    let last = t.toks.iter().rposition(|t| matches!(t, Tok::Digit(_))).unwrap_or(0);
+    places -= 3 * t.toks[last + 1..].iter().take_while(|t| matches!(t, Tok::Comma)).count() as i32;
+    let m = 10f64.powi(places);
+    let x = round15(n * m).abs().round() * n.signum();
+    if places >= 0 { x / m } else { x * 10f64.powi(-places) }
 }
 
 /// General: up to 11 characters, scientific when too wide.
@@ -774,6 +886,45 @@ fn render_date(v: f64, sec: &Section) -> String {
                 out.push_str(&format!("{:0width$}", val, width = *n));
             }
             Tok::Date(code) => {
+                let names = names_of(sec.lcid);
+                let japan = sec.lcid & 0x3FF == 0x11 || matches!(sec.calendar, 3);
+                // The years of other calendars: Thai (7), Dangun (5), the one of 1911 (4).
+                let y = y + match sec.calendar {
+                    7 => 543,
+                    5 => 2333,
+                    4 => -1911,
+                    _ => 0,
+                };
+                if let Some(n) = &names {
+                    let (m, d) = ((mo - 1) as usize, wd);
+                    let word = match code.as_str() {
+                        "mmm" => Some(nth(n[1], m)),
+                        "mmmm" => Some(nth(n[0], m)),
+                        "ddd" | "aaa" => Some(nth(n[3], d)),
+                        "dddd" | "aaaa" => Some(nth(n[2], d)),
+                        "ampm" if japan => Some(if h < 12 { "午前" } else { "午後" }.into()),
+                        "ampm" if sec.lcid & 0x3FF == 4 => Some(if h < 12 { "上午" } else { "下午" }.into()),
+                        _ => None,
+                    };
+                    if let Some(w) = word {
+                        out.push_str(&w);
+                        continue;
+                    }
+                }
+                if code.starts_with(['g', 'e', 'b']) {
+                    let e = if japan { era(v) } else { None };
+                    match (code.as_str(), e) {
+                        ("g", Some(e)) => out.push_str(e.0),
+                        ("gg", Some(e)) => out.push_str(e.1),
+                        (c, Some(e)) if c.starts_with('g') => out.push_str(e.2),
+                        ("e", Some(e)) => out.push_str(&e.3.to_string()),
+                        (c, Some(e)) if c.starts_with('e') => out.push_str(&format!("{:02}", e.3)),
+                        (c, None) if c.starts_with('g') => {}
+                        (c, _) if c.starts_with('b') => out.push_str(&if c.len() <= 2 { format!("{:02}", (y + 543).rem_euclid(100)) } else { format!("{}", y + 543) }),
+                        _ => out.push_str(&format!("{y:04}")),
+                    }
+                    continue;
+                }
                 let s_ = match code.as_str() {
                     "yy" | "y" => format!("{:02}", y.rem_euclid(100)),
                     "yyy" | "yyyy" => format!("{y:04}"),
@@ -1164,6 +1315,33 @@ mod tests {
 
     fn f(n: f64, code: &str) -> String {
         format_number(n, code).text
+    }
+
+    #[test]
+    fn fills_colours_and_native_digits() {
+        let x = format_number(5.0, "_-₩* #,##0_-");
+        assert_eq!((x.text.as_str(), x.fill), (" ₩5 ", Some((2, ' '))));
+        let x = format_text("ab", "@*.");
+        assert_eq!((x.text.as_str(), x.fill), ("ab", Some((2, '.'))));
+        assert_eq!(format_number(5.0, "[Color3]0").color, Some("#ff0000"));
+        assert_eq!(format_number(5.0, "[Color46]0").color, Some("#ff6600"));
+        assert_eq!(f(1234.0, "[DBNum4][$-412]General"), "일천이백삼십사");
+        assert_eq!(f(1234.0, "[DBNum1][$-412]General"), "一千二百三十四");
+        assert_eq!(f(1234.0, "[DBNum1][$-411]General"), "千二百三十四");
+        assert_eq!(f(120.0, "[DBNum1][$-412]0"), "一二零");
+    }
+
+    #[test]
+    fn dates_of_other_places() {
+        let d = dates::serial(2026, 3, 5).unwrap();
+        assert_eq!(f(d, "[$-407]dddd, d. mmmm yyyy"), "Donnerstag, 5. März 2026");
+        assert_eq!(f(d, "[$-411]ggge\"年\"m\"月\"d\"日\""), "令和8年3月5日");
+        assert_eq!(f(dates::serial(1989, 1, 7).unwrap(), "[$-411]ge.m.d"), "S64.1.7");
+        assert_eq!(f(d, "[$-1070000]d/mm/yyyy"), "5/03/2569");
+        assert_eq!(f(d, "bbbb"), "2569");
+        assert_eq!(f(d, "[$-804]yyyy mmmm dddd"), "2026 三月 星期四");
+        assert_eq!(f(d, "e-mm"), "2026-03");
+        assert_eq!(f(d, "dddd"), "Thursday");
     }
 
     #[test]

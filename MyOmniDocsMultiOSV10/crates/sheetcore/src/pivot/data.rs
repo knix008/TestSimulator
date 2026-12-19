@@ -150,6 +150,35 @@ pub fn shown(by: &str, text: &str, ko: bool) -> String {
     .unwrap_or_else(|| text.to_string())
 }
 
+/// Where a month, a quarter or a day of the year stands, whatever the language of its name.
+pub fn place(by: &str, text: &str) -> Option<u32> {
+    let t = text.trim();
+    let month = |t: &str| {
+        let low = t.trim().to_lowercase();
+        let named = MONTHS.iter().position(|m| low.len() >= 3 && low.starts_with(&m.to_lowercase())).map(|i| i as u32 + 1);
+        named.or_else(|| low.trim_end_matches('월').trim().parse().ok()).filter(|m| (1..=12).contains(m))
+    };
+    match by {
+        "months" => month(t),
+        "quarters" => {
+            let low = t.to_lowercase();
+            let n = low.strip_prefix("qtr").or(low.strip_prefix('q')).or(low.strip_suffix("사분기")).or(low.strip_suffix("분기")).unwrap_or(&low);
+            n.trim().parse().ok().filter(|q| (1..=4).contains(q))
+        }
+        "days" => {
+            let (m, d) = match t.split_once('-') {
+                Some((d, m)) => (month(m)?, d.trim().parse::<u32>().ok()?),
+                None => {
+                    let (m, d) = t.split_once('월')?;
+                    (month(m)?, d.trim().trim_end_matches('일').trim().parse::<u32>().ok()?)
+                }
+            };
+            Some(m * 100 + d)
+        }
+        _ => None,
+    }
+}
+
 pub struct GroupCol {
     pub name: String,
     pub by: String,

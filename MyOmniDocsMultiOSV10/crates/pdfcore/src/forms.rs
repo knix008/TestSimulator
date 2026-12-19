@@ -11,13 +11,13 @@ use std::collections::HashMap;
 
 pub const FF_READONLY: i64 = 1;
 pub const FF_REQUIRED: i64 = 2;
-const FF_MULTILINE: i64 = 1 << 12;
-const FF_PASSWORD: i64 = 1 << 13;
+pub const FF_MULTILINE: i64 = 1 << 12;
+pub const FF_PASSWORD: i64 = 1 << 13;
 const FF_NO_TOGGLE_OFF: i64 = 1 << 14;
 const FF_RADIO: i64 = 1 << 15;
 const FF_PUSH: i64 = 1 << 16;
 const FF_COMBO: i64 = 1 << 17;
-const FF_MULTISELECT: i64 = 1 << 21;
+pub const FF_MULTISELECT: i64 = 1 << 21;
 
 /// A terminal field: the dictionary holding its value and the widgets that show it.
 #[derive(Clone, Debug)]
@@ -74,7 +74,7 @@ fn helv(m: &mut Model) -> u32 {
 }
 
 /// An attribute of a field, looked up through its parents.
-fn inherited<'a>(m: &'a Model, id: u32, key: &str) -> Option<&'a Obj> {
+pub fn inherited<'a>(m: &'a Model, id: u32, key: &str) -> Option<&'a Obj> {
     let mut cur = id;
     for _ in 0..32 {
         let d = m.dict(cur)?;
@@ -86,7 +86,7 @@ fn inherited<'a>(m: &'a Model, id: u32, key: &str) -> Option<&'a Obj> {
     None
 }
 
-fn ff(m: &Model, id: u32) -> i64 {
+pub fn ff(m: &Model, id: u32) -> i64 {
     inherited(m, id, "Ff").and_then(|o| o.as_f64()).unwrap_or(0.0) as i64
 }
 
@@ -162,7 +162,7 @@ pub fn widget_pages(m: &Model) -> HashMap<u32, usize> {
 }
 
 /// The names of a button widget's appearance states other than Off.
-fn on_state(m: &Model, w: u32) -> Option<String> {
+pub fn on_state(m: &Model, w: u32) -> Option<String> {
     let ap = m.dict(w)?.get("AP").and_then(|o| m.rdict(o))?;
     let states = ap.get("N").and_then(|o| m.rdict(o))?;
     states.0.iter().map(|(k, _)| k).find(|k| k.as_slice() != b"Off").map(|k| String::from_utf8_lossy(k).into_owned())
@@ -224,7 +224,7 @@ pub fn parse_da(da: &str) -> (f64, [f64; 3]) {
     (size, color)
 }
 
-fn da_of(m: &Model, id: u32) -> String {
+pub fn da_of(m: &Model, id: u32) -> String {
     inherited(m, id, "DA")
         .and_then(|o| o.as_str_bytes())
         .map(|b| String::from_utf8_lossy(b).into_owned())
@@ -235,18 +235,17 @@ fn da_of(m: &Model, id: u32) -> String {
 /// The form's fields as JSON.
 pub fn read(m: &Model) -> Vec<Value> {
     let pages = widget_pages(m);
+    let mut tabs: HashMap<usize, Vec<u32>> = HashMap::new();
     let mut out = Vec::new();
     for f in fields(m) {
-        if f.kind == "push" {
-            continue;
-        }
         let flags = ff(m, f.obj);
         let mut widgets = Vec::new();
         for &w in &f.widgets {
             let Some(&pi) = pages.get(&w) else { continue };
             let Some(r) = m.dict(w).and_then(|d| m.rect(d.get("Rect"))) else { continue };
             let view = View::of(m, m.pages[pi]);
-            let mut wj = json!({ "id": w.to_string(), "page": pi, "rect": view.rect_to_view(r).map(r2) });
+            let tab = tabs.entry(pi).or_insert_with(|| crate::formprops::tabs(m, pi)).iter().position(|&x| x == w).unwrap_or(0);
+            let mut wj = json!({ "id": w.to_string(), "page": pi, "rect": view.rect_to_view(r).map(r2), "tab": tab });
             if matches!(f.kind, "checkbox" | "radio") {
                 wj["on"] = json!(on_state(m, w).unwrap_or_else(|| "Yes".into()));
             }
@@ -286,16 +285,17 @@ pub fn read(m: &Model) -> Vec<Value> {
             }
             _ => {}
         }
+        crate::formprops::read(m, &f, flags, &mut v);
         out.push(v);
     }
     out
 }
 
-fn find(m: &Model, name_: &str) -> Option<Field> {
+pub fn find(m: &Model, name_: &str) -> Option<Field> {
     fields(m).into_iter().find(|f| f.name == name_)
 }
 
-fn mk_color(m: &Model, w: u32, key: &str) -> Option<[f64; 3]> {
+pub fn mk_color(m: &Model, w: u32, key: &str) -> Option<[f64; 3]> {
     let mk = m.dict(w)?.get("MK").and_then(|o| m.rdict(o))?;
     let a: Vec<f64> = m.rarray(mk.get(key))?.iter().filter_map(|x| m.resolve(x).as_f64()).collect();
     match a.len() {
@@ -312,17 +312,6 @@ fn mk_color(m: &Model, w: u32, key: &str) -> Option<[f64; 3]> {
 /// Whether `s` can be drawn with the standard font (no characters outside its encoding).
 pub fn drawable(s: &str) -> bool {
     winansi(s).iter().zip(s.chars()).all(|(&b, c)| b != b'?' || c == '?')
-}
-
-fn frame(m: &Model, w: u32, bw: f64, bh: f64) -> String {
-    let mut c = String::new();
-    if let Some(bg) = mk_color(m, w, "BG") {
-        c += &format!("{} 0 0 {} {} re f\n", rgb_op(bg, false), n(bw), n(bh));
-    }
-    if let Some(bc) = mk_color(m, w, "BC") {
-        c += &format!("{} 1 w 0.5 0.5 {} {} re S\n", rgb_op(bc, true), n((bw - 1.0).max(0.0)), n((bh - 1.0).max(0.0)));
-    }
-    c
 }
 
 fn widget_box(m: &Model, w: u32) -> (f64, f64) {
@@ -356,9 +345,14 @@ fn text_appearance(m: &mut Model, f: &Field, w: u32, shown: &str, font: u32) {
     }
     let mut fw = crate::fonts::Writer::new(false).with_standard(font);
     let mut names = crate::fonts::FormFonts::with(font, "Helv");
-    let mut c = frame(m, w, bw, bh);
+    let mut c = crate::formprops::frame(m, w, bw, bh, false);
+    let pad = match crate::formprops::border(m, w) {
+        (lw, "beveled" | "inset") => lw * 2.0,
+        (lw, _) => lw,
+    }
+    .max(1.0);
     c += "/Tx BMC\nq\n";
-    c += &format!("1 1 {} {} re W n\n", n((bw - 2.0).max(0.0)), n((bh - 2.0).max(0.0)));
+    c += &format!("{0} {0} {1} {2} re W n\n", n(pad), n((bw - pad * 2.0).max(0.0)), n((bh - pad * 2.0).max(0.0)));
     if f.kind == "list" {
         let opts = options(m, f.obj);
         let sel: Vec<String> = match inherited(m, f.obj, "V") {
@@ -367,7 +361,10 @@ fn text_appearance(m: &mut Model, f: &Field, w: u32, shown: &str, font: u32) {
             _ => vec![],
         };
         let lh = size * 1.15;
-        for (i, (e, d)) in opts.iter().enumerate() {
+        // A selection further down is brought into the box.
+        let fit = (((bh - 4.0) / lh).floor() as usize).max(1);
+        let first = opts.iter().position(|(e, d)| sel.contains(e) || sel.contains(d)).map_or(0, |i| (i + 1).saturating_sub(fit));
+        for (i, (e, d)) in opts.iter().skip(first).enumerate() {
             let top = bh - 2.0 - lh * i as f64;
             if top < 0.0 {
                 break;
@@ -379,14 +376,39 @@ fn text_appearance(m: &mut Model, f: &Field, w: u32, shown: &str, font: u32) {
             c += &format!("BT /{} {} Tf {} 3 {} Td {} Tj ET\n", names.name(s.font), n(size), rgb_op(color, false), n(top - size * 0.95), s.show());
         }
     } else if multiline {
-        let lines = crate::fonts::wrap(&shown, size, bw - 4.0, &mut |s| fw.shape(m, s).w);
-        c += &format!("BT {} {} TL 2 {} Td\n", rgb_op(color, false), n(size * 1.15), n(bh - 2.0 - size * 0.9));
+        let lines = crate::fonts::wrap(&shown, size, bw - pad * 2.0 - 2.0, &mut |s| fw.shape(m, s).w);
+        c += &format!("BT {}\n", rgb_op(color, false));
         for (i, l) in lines.iter().enumerate() {
-            if i > 0 {
-                c += "T*\n";
-            }
             let s = fw.shape(m, l);
-            c += &format!("/{} {} Tf {} Tj\n", names.name(s.font), n(size), s.show());
+            let x = match q {
+                1 => (bw - s.width(size)) / 2.0,
+                2 => bw - pad - 1.0 - s.width(size),
+                _ => pad + 1.0,
+            };
+            c += &format!("/{} {} Tf 1 0 0 1 {} {} Tm {} Tj\n", names.name(s.font), n(size), n(x), n(bh - pad - 1.0 - size * 0.9 - size * 1.15 * i as f64), s.show());
+        }
+        c += "ET\n";
+    } else if let Some(cells) = (f.kind == "text" && flags & (1 << 24) != 0).then(|| inherited(m, f.obj, "MaxLen").and_then(|o| o.as_f64())).flatten().filter(|&l| l >= 1.0) {
+        // One box for each letter.
+        let cell = bw / cells;
+        if let (Some(bc), (lw, _)) = (mk_color(m, w, "BC"), crate::formprops::border(m, w)) {
+            c += &format!("{} {} w ", rgb_op(bc, true), n(lw));
+            for i in 1..(cells as usize).min(500) {
+                c += &format!("{0} 0 m {0} {1} l ", n(cell * i as f64), n(bh));
+            }
+            c += "S\n";
+        }
+        let count = shown.chars().count() as f64;
+        let lead = match q {
+            1 => ((cells - count) / 2.0).floor(),
+            2 => cells - count,
+            _ => 0.0,
+        };
+        c += &format!("BT {}\n", rgb_op(color, false));
+        for (i, ch) in shown.chars().enumerate() {
+            let s = fw.shape(m, &ch.to_string());
+            let x = cell * (lead + i as f64 + 0.5) - s.width(size) / 2.0;
+            c += &format!("/{} {} Tf 1 0 0 1 {} {} Tm {} Tj\n", names.name(s.font), n(size), n(x), n((bh - size * 0.72) / 2.0), s.show());
         }
         c += "ET\n";
     } else {
@@ -394,8 +416,8 @@ fn text_appearance(m: &mut Model, f: &Field, w: u32, shown: &str, font: u32) {
         let tw = s.width(size);
         let x = match q {
             1 => (bw - tw) / 2.0,
-            2 => bw - 2.0 - tw,
-            _ => 2.0,
+            2 => bw - pad - 1.0 - tw,
+            _ => pad + 1.0,
         };
         let y = (bh - size * 0.72) / 2.0;
         c += &format!("BT /{} {} Tf {} {} {} Td {} Tj ET\n", names.name(s.font), n(size), rgb_op(color, false), n(x), n(y), s.show());
@@ -408,32 +430,51 @@ fn text_appearance(m: &mut Model, f: &Field, w: u32, shown: &str, font: u32) {
     }
 }
 
+/// The mark of a check box or radio button, in a box of side `s` at (`x`, `y`).
+fn mark_path(kind: &str, x: f64, y: f64, s: f64, color: [f64; 3]) -> String {
+    let p = |a: f64, b: f64| format!("{} {}", n(x + s * a), n(y + s * b));
+    match kind {
+        "circle" => {
+            let (cx, cy, r) = (x + s / 2.0, y + s / 2.0, s * 0.28);
+            let k = 0.5523 * r;
+            format!(
+                "{} {} {} m {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c f\n",
+                rgb_op(color, false), n(cx + r), n(cy),
+                n(cx + r), n(cy + k), n(cx + k), n(cy + r), n(cx), n(cy + r),
+                n(cx - k), n(cy + r), n(cx - r), n(cy + k), n(cx - r), n(cy),
+                n(cx - r), n(cy - k), n(cx - k), n(cy - r), n(cx), n(cy - r),
+                n(cx + k), n(cy - r), n(cx + r), n(cy - k), n(cx + r), n(cy),
+            )
+        }
+        "square" => format!("{} {} {} {} re f\n", rgb_op(color, false), p(0.25, 0.25), n(s * 0.5), n(s * 0.5)),
+        "diamond" => format!("{} {} m {} l {} l {} l f\n", rgb_op(color, false), p(0.5, 0.15), p(0.85, 0.5), p(0.5, 0.85), p(0.15, 0.5)),
+        "cross" => format!("{} {} w 1 J {} m {} l {} m {} l S\n", rgb_op(color, true), n(s * 0.1), p(0.22, 0.22), p(0.78, 0.78), p(0.22, 0.78), p(0.78, 0.22)),
+        "star" => {
+            let mut o = rgb_op(color, false) + " ";
+            for i in 0..10 {
+                let a = std::f64::consts::PI * (0.5 + i as f64 * 0.2);
+                let r = if i % 2 == 0 { 0.4 } else { 0.16 };
+                o += &format!("{} {} ", p(0.5 + a.cos() * r, 0.48 + a.sin() * r), if i == 0 { "m" } else { "l" });
+            }
+            o + "f\n"
+        }
+        _ => format!("{} {} w 1 J 1 j {} m {} l {} l S\n", rgb_op(color, true), n(s * 0.12), p(0.2, 0.52), p(0.42, 0.28), p(0.8, 0.76)),
+    }
+}
+
 /// Appearance states (on and Off) of a check box or radio button.
 fn button_appearance(m: &mut Model, w: u32, on: &str, radio: bool) {
+    if radio && m.dict(w).is_some_and(|d| !d.contains("MK")) {
+        if let Some(d) = m.dict_mut(w) {
+            d.set("MK", Dict::new().with("BC", nums(&[0.25, 0.25, 0.25])).with("BG", nums(&[1.0, 1.0, 1.0])).with("CA", Obj::Str(b"l".to_vec())));
+        }
+    }
     let (bw, bh) = widget_box(m, w);
-    let base = frame(m, w, bw, bh);
+    let kind = crate::formprops::mark(m, w).unwrap_or(if radio { "circle" } else { "check" });
+    let base = crate::formprops::frame(m, w, bw, bh, radio && kind == "circle");
     let s = bw.min(bh);
-    let mark = if radio {
-        let (cx, cy, r) = (bw / 2.0, bh / 2.0, s * 0.28);
-        let k = 0.5523 * r;
-        format!(
-            "0 g {} {} m {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c {} {} {} {} {} {} c f\n",
-            n(cx + r), n(cy),
-            n(cx + r), n(cy + k), n(cx + k), n(cy + r), n(cx), n(cy + r),
-            n(cx - k), n(cy + r), n(cx - r), n(cy + k), n(cx - r), n(cy),
-            n(cx - r), n(cy - k), n(cx - k), n(cy - r), n(cx), n(cy - r),
-            n(cx + k), n(cy - r), n(cx + r), n(cy - k), n(cx + r), n(cy),
-        )
-    } else {
-        let (ox, oy) = ((bw - s) / 2.0, (bh - s) / 2.0);
-        format!(
-            "0 G {} w 1 J 1 j {} {} m {} {} l {} {} l S\n",
-            n(s * 0.12),
-            n(ox + s * 0.2), n(oy + s * 0.52),
-            n(ox + s * 0.42), n(oy + s * 0.28),
-            n(ox + s * 0.8), n(oy + s * 0.76),
-        )
-    };
+    let (_, color) = parse_da(&da_of(m, w));
+    let mark = mark_path(kind, (bw - s) / 2.0, (bh - s) / 2.0, s, color);
     let on_ap = put_ap(m, &format!("{base}{mark}"), bw, bh, None);
     let off_ap = put_ap(m, &base, bw, bh, None);
     let mut states = Dict::new();
@@ -441,10 +482,60 @@ fn button_appearance(m: &mut Model, w: u32, on: &str, radio: bool) {
     states.set("Off", Obj::Ref(off_ap));
     if let Some(d) = m.dict_mut(w) {
         d.set("AP", Dict::new().with("N", states));
-        if radio {
-            d.set("MK", Dict::new().with("BC", nums(&[0.25, 0.25, 0.25])).with("BG", nums(&[1.0, 1.0, 1.0])).with("CA", Obj::Str(b"l".to_vec())));
+    }
+}
+
+/// The face of a push button: its caption in the middle (or the picture it has).
+fn push_appearance(m: &mut Model, w: u32, font: u32) {
+    let (bw, bh) = widget_box(m, w);
+    let (mut size, color) = parse_da(&da_of(m, w));
+    let t = crate::formprops::caption(m, w);
+    let mut fw = crate::fonts::Writer::new(false).with_standard(font);
+    let mut names = crate::fonts::FormFonts::with(font, "Helv");
+    let s = fw.shape(m, &t);
+    if size <= 0.0 {
+        size = (bh * 0.55).clamp(4.0, 14.0);
+        let w1 = s.width(1.0);
+        if w1 > 0.0 {
+            size = size.min((bw - 6.0).max(4.0) / w1);
         }
     }
+    let mut c = crate::formprops::frame(m, w, bw, bh, false);
+    c += &format!("BT /{} {} Tf {} {} {} Td {} Tj ET\n", names.name(s.font), n(size), rgb_op(color, false), n((bw - s.width(size)) / 2.0), n((bh - size * 0.72) / 2.0), s.show());
+    let ap = put_ap(m, &c, bw, bh, Some(names.dict()));
+    if let Some(d) = m.dict_mut(w) {
+        d.set("AP", Dict::new().with("N", Obj::Ref(ap)));
+    }
+}
+
+/// Draws a field's boxes anew after its properties changed (marks too, which values alone leave).
+fn restyle(m: &mut Model, f: &Field, font: u32) {
+    match f.kind {
+        "checkbox" | "radio" => {
+            for &w in &f.widgets {
+                let on = on_state(m, w).unwrap_or_else(|| "Yes".into());
+                button_appearance(m, w, &on, f.kind == "radio");
+            }
+        }
+        "push" => {
+            for &w in &f.widgets {
+                push_appearance(m, w, font);
+            }
+        }
+        "signature" => {
+            let signed = matches!(inherited(m, f.obj, "V"), Some(Obj::Dict(_)));
+            for &w in f.widgets.iter().filter(|_| !signed) {
+                let (bw, bh) = widget_box(m, w);
+                let c = crate::formprops::frame(m, w, bw, bh, false);
+                let ap = put_ap(m, &c, bw, bh, None);
+                if let Some(d) = m.dict_mut(w) {
+                    d.set("AP", Dict::new().with("N", Obj::Ref(ap)));
+                }
+            }
+        }
+        _ => {}
+    }
+    refresh(m, f, font);
 }
 
 fn shown_text(m: &Model, f: &Field) -> String {
@@ -459,7 +550,10 @@ fn shown_text(m: &Model, f: &Field) -> String {
             return d;
         }
     }
-    v
+    match m.dict(f.obj).filter(|d| d.contains("AA")) {
+        Some(d) => crate::formjs::shown(&crate::formjs::read(m, d), &v),
+        None => v,
+    }
 }
 
 /// Rebuild the appearance of every widget of a field from its value.
@@ -551,7 +645,32 @@ pub fn set_fields(m: &mut Model, v: &Value) -> Result<(), String> {
         set_value(m, &f, val)?;
         refresh(m, &f, font);
     }
+    recalculate(m, font);
     set_need_appearances(m);
+    Ok(())
+}
+
+fn recalculate(m: &mut Model, font: u32) {
+    for f in crate::formprops::calculate(m) {
+        refresh(m, &f, font);
+    }
+}
+
+/// `moveField`, see [`crate::formprops::place`].
+pub fn move_field(m: &mut Model, v: &Value) -> Result<(), String> {
+    let f = crate::formprops::place(m, v)?;
+    let font = helv(m);
+    restyle(m, &f, font);
+    Ok(())
+}
+
+/// `copyField`, see [`crate::formprops::duplicate`].
+pub fn copy_field(m: &mut Model, v: &Value) -> Result<(), String> {
+    let made = crate::formprops::duplicate(m, v)?;
+    let font = helv(m);
+    for f in fields(m).iter().filter(|f| made.contains(&f.name)) {
+        refresh(m, f, font);
+    }
     Ok(())
 }
 
@@ -574,11 +693,12 @@ pub fn reset_fields(m: &mut Model, v: &Value) -> Result<(), String> {
         }
         refresh(m, &f, font);
     }
+    recalculate(m, font);
     set_need_appearances(m);
     Ok(())
 }
 
-fn detach_widget(m: &mut Model, w: u32) {
+pub fn detach_widget(m: &mut Model, w: u32) {
     for p in m.pages.clone() {
         let list: Option<Vec<Obj>> = m
             .dict(p)
@@ -704,12 +824,170 @@ pub fn flatten(m: &mut Model, v: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn unique_name(m: &Model, base: &str) -> String {
+/// Takes the widgets in `gone` out of the form tree; fields left without one go.
+pub fn prune(m: &mut Model, gone: &std::collections::HashSet<u32>) {
+    if gone.is_empty() {
+        return;
+    }
+    let Some(af) = acroform_id(m) else {
+        if acroform(m).is_some() {
+            ensure_acroform(m);
+            prune(m, gone);
+        }
+        return;
+    };
+    fn keep(m: &mut Model, id: u32, gone: &std::collections::HashSet<u32>, depth: u32) -> bool {
+        if gone.contains(&id) {
+            return false;
+        }
+        let Some(kids) = m.dict(id).and_then(|d| m.rarray(d.get("Kids"))).cloned() else { return true };
+        if kids.is_empty() || depth > 24 {
+            return true;
+        }
+        let left: Vec<Obj> = kids.iter().filter(|k| k.as_ref_id().is_none_or(|k| keep(m, k, gone, depth + 1))).cloned().collect();
+        let any = !left.is_empty();
+        if left.len() != kids.len() {
+            if let Some(d) = m.dict_mut(id) {
+                d.set("Kids", left);
+            }
+        }
+        any
+    }
+    let Some(list) = m.dict(af).and_then(|d| m.rarray(d.get("Fields"))).cloned() else { return };
+    let left: Vec<Obj> = list.into_iter().filter(|f| f.as_ref_id().is_some_and(|f| keep(m, f, gone, 0))).collect();
+    if let Some(d) = m.dict_mut(af) {
+        d.set("Fields", left);
+    }
+}
+
+/// Widgets of a page.
+pub fn widgets_on(m: &Model, page: u32) -> Vec<u32> {
+    m.dict(page).and_then(|d| m.rarray(d.get("Annots"))).into_iter().flatten().filter_map(|o| o.as_ref_id()).filter(|&a| m.dict(a).is_some_and(|d| d.is_type("Subtype", "Widget"))).collect()
+}
+
+/// The fields of pages brought over from `src` join this document's form; a name already taken gets a number.
+pub fn join(m: &mut Model, pages: &[u32], src: &Model) {
+    let widgets: Vec<u32> = pages.iter().flat_map(|&p| widgets_on(m, p)).collect();
+    if widgets.is_empty() {
+        return;
+    }
+    let mut roots = Vec::new();
+    let mut within: std::collections::HashSet<u32> = std::collections::HashSet::new();
+    for &w in &widgets {
+        let mut cur = w;
+        within.insert(cur);
+        for _ in 0..24 {
+            match m.dict(cur).and_then(|d| d.get("Parent")).and_then(|o| o.as_ref_id()).filter(|p| m.dict(*p).is_some()) {
+                Some(p) => cur = p,
+                None => break,
+            }
+            within.insert(cur);
+        }
+        if !roots.contains(&cur) && inherited(m, w, "FT").is_some() {
+            roots.push(cur);
+        }
+    }
+    let af = ensure_acroform(m);
+    // Parts of those fields on pages that stayed behind.
+    for &id in &within {
+        let Some(kids) = m.dict(id).and_then(|d| m.rarray(d.get("Kids"))).cloned() else { continue };
+        let left: Vec<Obj> = kids.into_iter().filter(|k| k.as_ref_id().is_some_and(|k| within.contains(&k))).collect();
+        if let Some(d) = m.dict_mut(id) {
+            d.set("Kids", left);
+        }
+    }
+    let src_af = acroform(src).cloned().unwrap_or_default();
+    // The look the other document gives its fields by default.
+    let src_dr = src_af.get("DR").and_then(|o| src.rdict(o)).and_then(|d| d.get("Font")).and_then(|o| src.rdict(o)).cloned().unwrap_or_default();
+    let mut dr = m.dict(af).and_then(|d| d.get("DR")).and_then(|o| m.rdict(o)).cloned().unwrap_or_default();
+    let mut fonts = dr.get("Font").and_then(|o| m.rdict(o)).cloned().unwrap_or_default();
+    let mut missing = Dict::new();
+    for (k, v) in src_dr.0 {
+        if !fonts.0.iter().any(|(n, _)| *n == k) {
+            missing.0.push((k, v));
+        }
+    }
+    if let Obj::Dict(d) = crate::edit::copy_value(m, src, &Obj::Dict(missing)) {
+        fonts.0.extend(d.0);
+    }
+    dr.set("Font", fonts);
+    let mut list = m.dict(af).and_then(|d| m.rarray(d.get("Fields"))).cloned().unwrap_or_default();
+    let mut names: Vec<String> = list.iter().filter_map(|o| partial_name(m, o.as_ref_id()?)).collect();
+    let da = src_af.get("DA").map(|o| src.resolve(o).clone());
+    for r in roots {
+        if list.contains(&Obj::Ref(r)) {
+            continue;
+        }
+        let nm = partial_name(m, r).unwrap_or_else(|| "Field".into());
+        let new = if names.contains(&nm) { (2..).map(|i| format!("{nm}_{i}")).find(|c| !names.contains(c)).unwrap_or(nm) } else { nm };
+        let signed = inherited(m, r, "FT") == Some(&Obj::Name(b"Sig".to_vec()));
+        if let Some(d) = m.dict_mut(r) {
+            d.set("T", text(&new));
+            d.remove("Parent");
+            if signed {
+                // A signature covers the file it was made in, not this one.
+                d.remove("V");
+            }
+            if let Some(da) = da.as_ref().filter(|_| !d.contains("DA")) {
+                d.set("DA", da.clone());
+            }
+        }
+        names.push(new);
+        list.push(Obj::Ref(r));
+    }
+    if let Some(d) = m.dict_mut(af) {
+        d.set("DR", dr);
+        d.set("Fields", list);
+    }
+}
+
+/// A page copied inside its document: its fields get copies too, under names of their own.
+pub fn clone_fields(m: &mut Model, from: u32, to: u32) {
+    let here = widgets_on(m, from);
+    for f in fields(m) {
+        let mine: Vec<u32> = f.widgets.iter().copied().filter(|w| here.contains(w)).collect();
+        if mine.is_empty() {
+            continue;
+        }
+        let mut field = Dict::new();
+        for k in ["FT", "Ff", "V", "DV", "DA", "Q", "Opt", "MaxLen", "TU", "AA"] {
+            if let Some(v) = inherited(m, f.obj, k).filter(|_| f.kind != "signature" || k != "V") {
+                field.set(k, v.clone());
+            }
+        }
+        field.set("T", text(&unique_name(m, &format!("{}_", f.name.replace('.', "_")))));
+        let parent = m.alloc();
+        let mut kids = Vec::new();
+        for w in mine {
+            let Some(mut d) = m.dict(w).cloned() else { continue };
+            for k in ["T", "FT", "Ff", "V", "DV", "Opt", "MaxLen", "TU", "Kids"] {
+                d.remove(k);
+            }
+            d.set("Parent", Obj::Ref(parent));
+            d.set("P", Obj::Ref(to));
+            let id = m.add(d);
+            kids.push(Obj::Ref(id));
+            let mut list = m.dict(to).and_then(|d| m.rarray(d.get("Annots"))).cloned().unwrap_or_default();
+            list.push(Obj::Ref(id));
+            if let Some(d) = m.dict_mut(to) {
+                d.set("Annots", list);
+            }
+        }
+        field.set("Kids", kids);
+        m.objs.insert(parent, Obj::Dict(field));
+        add_root_field(m, parent);
+    }
+}
+
+pub fn unique_name(m: &Model, base: &str) -> String {
     let names: Vec<String> = fields(m).into_iter().map(|f| f.name).collect();
     if !names.iter().any(|n| n == base) {
         return base.to_string();
     }
-    (2..).map(|i| format!("{base}{i}")).find(|c| !names.contains(c)).expect("name")
+    // A name that ends in a number counts on.
+    let stem = base.trim_end_matches(|c: char| c.is_ascii_digit());
+    let from = base[stem.len()..].parse::<u32>().map_or(2, |i| i.saturating_add(1));
+    (from..).map(|i| format!("{stem}{i}")).find(|c| !names.contains(c)).expect("name")
 }
 
 /// Hang a widget on a page.
@@ -751,6 +1029,7 @@ pub fn add_field(m: &mut Model, v: &Value) -> Result<String, String> {
         "combo" => ("Ch", FF_COMBO),
         "list" => ("Ch", 0),
         "signature" => ("Sig", 0),
+        "push" => ("Btn", FF_PUSH),
         other => return Err(format!("unknown field type: {other}")),
     };
     let flags = flags
@@ -763,6 +1042,7 @@ pub fn add_field(m: &mut Model, v: &Value) -> Result<String, String> {
             "radio" => "Choice",
             "combo" => "Dropdown",
             "list" => "List",
+            "push" => "Button",
             _ => "Signature",
         }
         .to_string()
@@ -774,7 +1054,9 @@ pub fn add_field(m: &mut Model, v: &Value) -> Result<String, String> {
         .with("Rect", nums(&user))
         .with("P", Obj::Ref(page))
         .with("F", 4);
-    let mk = if kind == "signature" {
+    let mk = if kind == "push" {
+        Dict::new().with("BC", nums(&[0.45, 0.45, 0.45])).with("BG", nums(&[0.9, 0.9, 0.9])).with("CA", text(v.get("caption").and_then(|x| x.as_str()).unwrap_or(&base)))
+    } else if kind == "signature" {
         Dict::new().with("BC", nums(&[0.45, 0.45, 0.45]))
     } else {
         Dict::new().with("BC", nums(&[0.25, 0.25, 0.25])).with("BG", nums(&[1.0, 1.0, 1.0]))
@@ -811,6 +1093,9 @@ pub fn add_field(m: &mut Model, v: &Value) -> Result<String, String> {
         };
         w.set("Parent", Obj::Ref(parent));
         let wid = m.add(w);
+        if let Some(d) = m.dict_mut(wid).and_then(|d| d.get_mut("MK")).and_then(|o| o.as_dict_mut()) {
+            d.set("CA", Obj::Str(b"l".to_vec()));
+        }
         button_appearance(m, wid, &export, true);
         if let Some(d) = m.dict_mut(wid) {
             d.set("AS", name("Off"));
@@ -826,6 +1111,8 @@ pub fn add_field(m: &mut Model, v: &Value) -> Result<String, String> {
             set_value(m, &f, &json!(export))?;
             refresh(m, &f, font);
         }
+        crate::formprops::write(m, &Field { widgets: vec![wid], ..f.clone() }, v)?;
+        restyle(m, &f, font);
         return Ok(f.name);
     }
     if find(m, &base).is_some() && v.get("name").is_some() {
@@ -855,6 +1142,7 @@ pub fn add_field(m: &mut Model, v: &Value) -> Result<String, String> {
         "checkbox" => "checkbox",
         "combo" => "combo",
         "list" => "list",
+        "push" => "push",
         _ => "signature",
     }, widgets: vec![wid] };
     match kind {
@@ -865,7 +1153,7 @@ pub fn add_field(m: &mut Model, v: &Value) -> Result<String, String> {
         }
         "signature" => {
             let (bw, bh) = widget_box(m, wid);
-            let c = frame(m, wid, bw, bh);
+            let c = crate::formprops::frame(m, wid, bw, bh, false);
             let ap = put_ap(m, &c, bw, bh, None);
             if let Some(d) = m.dict_mut(wid) {
                 d.set("AP", Dict::new().with("N", Obj::Ref(ap)));
@@ -875,25 +1163,29 @@ pub fn add_field(m: &mut Model, v: &Value) -> Result<String, String> {
                     d.set("SigFlags", 1);
                 }
             }
-            return Ok(nm);
         }
+        "push" => {}
         _ => {
             if let Some(val) = v.get("value").filter(|x| !x.is_null()) {
                 set_value(m, &f, val)?;
             }
         }
     }
-    refresh(m, &f, font);
+    if let Err(e) = crate::formprops::write(m, &f, v) {
+        remove_field(m, &json!({ "name": nm }))?;
+        return Err(e);
+    }
+    restyle(m, &f, font);
+    recalculate(m, font);
     set_need_appearances(m);
     Ok(nm)
 }
 
-/// `updateField { name, newName?, readOnly?, required?, multiline?, fontSize?, options?, maxLen? }`:
+/// `updateField { name, newName?, … }` with the properties of [`crate::formprops`]:
 /// a field's properties as the form designer edits them; its look is drawn again.
 pub fn update_field(m: &mut Model, v: &Value) -> Result<(), String> {
     let nm = v.get("name").and_then(|x| x.as_str()).ok_or("updateField.name missing")?;
     let mut f = find(m, nm).ok_or_else(|| format!("no field {nm}"))?;
-    let flag = |k: &str| v.get(k).and_then(|x| x.as_bool());
     if let Some(new) = v.get("newName").and_then(|x| x.as_str()).map(|s| s.trim().replace('.', "_")).filter(|s| !s.is_empty() && s != nm) {
         if find(m, &new).is_some() {
             return Err(format!("a field named {new} exists"));
@@ -903,52 +1195,10 @@ pub fn update_field(m: &mut Model, v: &Value) -> Result<(), String> {
         }
         f = fields(m).into_iter().find(|x| x.obj == f.obj).ok_or("field lost")?;
     }
-    let mut bits = ff(m, f.obj);
-    for (k, bit) in [("readOnly", FF_READONLY), ("required", FF_REQUIRED), ("multiline", FF_MULTILINE)] {
-        if bit == FF_MULTILINE && f.kind != "text" {
-            continue;
-        }
-        match flag(k) {
-            Some(true) => bits |= bit,
-            Some(false) => bits &= !bit,
-            None => {}
-        }
-    }
-    if let Some(d) = m.dict_mut(f.obj) {
-        d.set("Ff", bits);
-    }
-    if let Some(fs) = v.get("fontSize").and_then(|x| x.as_f64()).filter(|_| !matches!(f.kind, "checkbox" | "radio" | "signature")) {
-        let (_, color) = parse_da(&da_of(m, f.obj));
-        let da = format!("/Helv {} Tf {}", n(fs.max(0.0)), rgb_op(color, false));
-        for id in std::iter::once(f.obj).chain(f.widgets.iter().copied()) {
-            if let Some(d) = m.dict_mut(id) {
-                if id == f.obj || d.contains("DA") {
-                    d.set("DA", Obj::Str(da.clone().into_bytes()));
-                }
-            }
-        }
-    }
-    if matches!(f.kind, "combo" | "list") {
-        if let Some(a) = v.get("options").and_then(|x| x.as_array()) {
-            let opts: Vec<Obj> = a.iter().filter_map(|s| s.as_str()).map(text).collect();
-            if let Some(d) = m.dict_mut(f.obj) {
-                d.set("Opt", Obj::Array(opts));
-            }
-        }
-    }
-    if f.kind == "text" {
-        if let Some(ml) = v.get("maxLen").and_then(|x| x.as_u64()) {
-            if let Some(d) = m.dict_mut(f.obj) {
-                if ml > 0 {
-                    d.set("MaxLen", ml as i64);
-                } else {
-                    d.remove("MaxLen");
-                }
-            }
-        }
-    }
+    crate::formprops::write(m, &f, v)?;
     let font = helv(m);
-    refresh(m, &f, font);
+    restyle(m, &f, font);
+    recalculate(m, font);
     set_need_appearances(m);
     Ok(())
 }

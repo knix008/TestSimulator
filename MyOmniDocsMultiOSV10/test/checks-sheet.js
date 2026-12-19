@@ -402,10 +402,16 @@ export default function checks(h) {
         const item = await until(() => box.querySelector('[data-fn-pick="AVERAGE"]'), 3000, 'AVERAGE in the list');
         item.click();
         await until(() => box.querySelector('.fn-info code'), 2000, 'the syntax shown');
+        // The form of the arguments follows.
+        setTimeout(async () => {
+          const form = await until(() => document.querySelector('.dialog .fa-dialog')?.closest('.dialog'), 4000, 'the arguments');
+          setField(form, '[data-fa="0"]', 'B2:B4');
+          await until(() => /^= 3\.33/.test(form.querySelector('[data-fa="result"]').textContent), 3000, 'the result shown');
+          press(form, 'ok');
+        }, 0);
       });
-      expect(e.mode === 'edit' && e.input.value === '=AVERAGE(', () => `${e.mode}: ${e.input.value}`);
-      e.input.value = '=AVERAGE(B2:B4';
-      await e.commitEdit(1, 0);
+      await until(() => cell('B5')?.i, 4000, 'the formula');
+      expect(e.mode === 'ready', e.mode);
       expect(cell('B5')?.i === '=AVERAGE(B2:B4)' && Math.abs(cell('B5').v - 10 / 3) < 1e-9, () => JSON.stringify(cell('B5')));
     }, WEB],
     ['sheet', 'sh.autoSum', 'sums the numbers above', async () => {
@@ -474,6 +480,23 @@ export default function checks(h) {
       const s = st('B3');
       expect(d('B2') === '3.00' && d('B4') === '2.00' && s.bold && s.fill === '#c6efce' && s.hAlign === 'center', () => `${d('B2')} ${JSON.stringify(s)}`);
       expect(st('B2').border?.top && st('B4').border?.bottom && !st('B3').border?.top, () => JSON.stringify([st('B2').border, st('B3').border]));
+    }, WEB],
+    ['sheet', 'sh.formatCells', 'sets underlines, raised text, shrinking, patterns, gradients and all line styles', async () => {
+      await sheetFresh();
+      pick('A2');
+      await withDialog('sh.formatCells', async (box) => {
+        setField(box, '[data-fc="underlineKind"]', 'doubleAccounting'); setField(box, '[data-fc="vert"]', 'super'); setField(box, '[data-fc="shrink"]', true);
+        setField(box, '[data-fc="pattern"]', 'darkUp'); setField(box, '[data-fc="patternColor"]', '#ff0000');
+        setField(box, '[data-fc="border"]', 'diagDown'); setField(box, '[data-fc="borderStyle"]', 'mediumDashDot');
+      });
+      const a = st('A2');
+      expect(a.underline && a.underlineKind === 'doubleAccounting' && a.vert === 'super' && a.shrink && a.pattern?.kind === 'darkUp' && a.pattern.color === '#ff0000' && a.border?.diagDown?.style === 'mediumDashDot', () => JSON.stringify(a));
+      pick('B3');
+      await withDialog('sh.formatCells', async (box) => {
+        setField(box, '[data-fc="pattern"]', 'gradient'); setField(box, '[data-fc="way"]', 'diagonalUp'); setField(box, '[data-fc="patternColor"]', '#0000ff'); setField(box, '[data-fc="stacked"]', true); setField(box, '[data-fc="hAlign"]', 'distributed');
+      });
+      const b = st('B3');
+      expect(b.gradient?.angle === 315 && b.gradient.stops[1][1] === '#0000ff' && b.rotate === 255 && b.hAlign === 'distributed' && !b.pattern, () => JSON.stringify(b));
     }, WEB],
     ...['bold', 'italic', 'underline', 'strike'].map((key) => ['sheet', `sh.${key}`, `turns ${key} on and off`, async () => {
       if (!ed() || ed().book.sheets.length !== 1) await sheetFresh();
@@ -613,7 +636,7 @@ export default function checks(h) {
       expect(e.book.styles[cell('B3').cf]?.fill === '#c6efce', 'the rule\'s fill is not the cell\'s');
       // The data bar of the same menu: computed into the cells.
       await menuCmd('sh.conditional', 10, () => e.sheet.conditional.length === 2);
-      expect(e.sheet.conditional.length === 2 && e.sheet.conditional[1].type === 'dataBar' && cell('B3')?.bar === 1, () => JSON.stringify(e.sheet.conditional[1]));
+      expect(e.sheet.conditional.length === 2 && e.sheet.conditional[1].type === 'dataBar' && cell('B3')?.bar?.to === 1, () => JSON.stringify(e.sheet.conditional[1]));
     }, WEB],
     ['sheet', 'sh.formatPainter', 'copies the format to the next cells picked', async () => {
       const e = await sheetFresh();
@@ -675,7 +698,7 @@ export default function checks(h) {
     ['sheet', 'sh.textToColumns', 'splits the text at the commas', async () => {
       await sheetFresh([['a,b,c'], ['1,2,3']]);
       pick('A1:A2');
-      await officeExec('sh.textToColumns', { values: { delimiter: ',' } });
+      await withDialog('sh.textToColumns', () => {});
       expect(d('A1') === 'a' && d('C1') === 'c' && cell('B2')?.v === 2, () => `A1 ${d('A1')} C1 ${d('C1')} B2 ${JSON.stringify(cell('B2'))}`);
     }, WEB],
     ['sheet', 'sh.validation', 'allows only the listed values', async () => {
@@ -735,7 +758,7 @@ export default function checks(h) {
       const e = ed();
       pick('F3');
       expect(app().commands['sh.pivotEdit'].enabled(), 'not enabled in the pivot table');
-      await withDialog('sh.pivotEdit', (box) => setField(box, '[data-pv-func="1"]', 'max'));
+      await withDialog('sh.pivotEdit', (box) => setField(box, '[data-pv-func="0"]', 'max'));
       expect(e.sheet.pivots[0].values[0].func === 'max' && cell('G2')?.v === 4 && cell('G5')?.v === 5, () => `G2 ${d('G2')} G5 ${d('G5')}`);
     }],
     ['sheet', 'sh.pivotRefresh', 'reads the changed source again', async () => {

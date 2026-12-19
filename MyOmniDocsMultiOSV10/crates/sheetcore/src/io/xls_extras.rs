@@ -14,7 +14,7 @@
 
 use super::xls_lite::{cfb_stream, records, u16_at};
 use super::{xls_read, Loaded};
-use crate::model::{Cell, DefName, Doc, Image, Sheet, Style, Styles};
+use crate::model::{Cell, Doc, Image, Sheet, Style, Styles};
 use crate::value::{ErrKind, Value};
 use crate::Workbook;
 use serde_json::{json, Map, Value as Json};
@@ -47,14 +47,27 @@ fn fingerprint(file: &[u8]) -> Option<Vec<u8>> {
 
 /// The stream for a workbook and the file written of it; None when the file says everything.
 pub(crate) fn make(wb: &Workbook, file: &[u8]) -> Result<Option<Vec<u8>>, String> {
-    let plain = xls_read::read_plain(file)?;
-    let Some(parts) = differences(&wb.doc, &wb.styles, &plain) else { return Ok(None) };
+    let (plain, arrays) = xls_read::read_parts(file)?;
+    let parts = match differences(&wb.doc, &wb.styles, &plain) {
+        Some(p) => p,
+        // Formulas mean what they say, not what the older rule makes of them.
+        None if crate::links::mark_older(&mut wb.doc.clone(), &arrays) => json!({ "exact": true }),
+        None => return Ok(None),
+    };
     let sum = fingerprint(file).ok_or("the workbook stream cannot be read back")?;
     let mut out = MAGIC.to_vec();
     out.extend_from_slice(&sum);
     let mut z = flate2::write::ZlibEncoder::new(out, flate2::Compression::default());
     z.write_all(&serde_json::to_vec(&parts).map_err(|e| e.to_string())?).map_err(|e| e.to_string())?;
     z.finish().map(Some).map_err(|e| e.to_string())
+}
+
+/// The stream of `file` with the sum of the workbook as it is in there now (the macro host marks the
+/// workbook after it was written; nothing the stream speaks of changes by that).
+pub(crate) fn resealed(file: &[u8]) -> Option<Vec<u8>> {
+    let mut data = cfb_stream(file, &[STREAM]).ok().filter(|d| d.starts_with(MAGIC) && d.len() >= 40)?;
+    data[8..40].copy_from_slice(&fingerprint(file)?);
+    Some(data)
 }
 
 /// Puts the stored parts of `file` back into what was read from it, if the workbook is the one they belong to.
@@ -87,13 +100,14 @@ fn fields(s: &Sheet) -> Map<String, Json> {
     let images = std::mem::take(&mut plain.images);
     let misc = std::mem::take(&mut plain.misc);
     plain.cells.clear();
-    let mut m = crate::json::sheet_meta(&plain, &Styles::default());
-    for k in ["rows", "cols", "filteredRows", "images", "controls", "threads", "cameras", "queries", "bookMisc"] {
+    let mut m = crate::json::sheet_meta(&[], &plain, &Styles::default());
+    for k in ["rows", "cols", "filteredRows", "images", "controls", "threads", "cameras", "queries", "bookMisc", "view"] {
         m.remove(k);
     }
     m.insert("charts".into(), to(&charts));
     m.insert("tables".into(), to(&tables));
     m.insert("slicers".into(), to(&slicers));
+    let misc = crate::misc::SheetMisc { view: misc.view.clone().closed(), ..misc };
     m.insert("misc".into(), to(&misc));
     m.entry("solver").or_insert(Json::Null);
     drop(images); // compared on their own: their data is large
@@ -170,6 +184,9 @@ fn cell(a: &Cell, b: &Cell) -> Map<String, Json> {
     if a.spill_size != b.spill_size {
         m.insert("z".into(), json!(a.spill_size));
     }
+    if a.rich != b.rich {
+        m.insert("t".into(), a.rich.as_ref().map_or(Json::Null, |r| json!(**r)));
+    }
     m
 }
 
@@ -187,7 +204,7 @@ fn differences(doc: &Doc, styles: &Styles, plain: &Loaded) -> Option<Json> {
         return None; // cannot be: every sheet is written
     }
     if doc.names != plain.doc.names {
-        book.insert("names".into(), Json::Array(doc.names.iter().map(|n| json!([n.name, n.refers])).collect()));
+        book.insert("names".into(), crate::json::names_json(doc));
     }
     if doc.active != plain.doc.active {
         book.insert("active".into(), json!(doc.active));
@@ -266,7 +283,7 @@ fn sheet_cells<'a>(a: &Sheet, b: &Sheet, sa: &'a Styles, sb: &Styles, looks: &mu
 fn apply(parts: &Json, loaded: &mut Loaded) {
     let Loaded { doc, styles } = loaded;
     if let Some(a) = parts.get("names").and_then(Json::as_array) {
-        doc.names = a.iter().filter_map(|n| Some(DefName::new(n.get(0)?.as_str()?, n.get(1)?.as_str()?))).collect();
+        doc.names = a.iter().filter_map(crate::json::name_from).collect();
     }
     if let Some(a) = parts.get("active").and_then(Json::as_u64) {
         doc.active = (a as usize).min(doc.sheets.len() - 1);
@@ -337,6 +354,9 @@ fn put_cells(j: &Json, s: &mut Sheet, looks: &[u32]) {
         }
         if let Some(p) = d.get("p") {
             x.spill_from = at(p);
+        }
+        if let Some(t) = d.get("t") {
+            x.rich = serde_json::from_value::<Vec<crate::looks::Run>>(t.clone()).ok().map(Arc::new);
         }
         if let Some(p) = d.get("z") {
             x.spill_size = at(p);

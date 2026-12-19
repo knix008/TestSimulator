@@ -9,12 +9,17 @@ import { escapeHtml } from './dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import * as fmt from '../editor/format.js';
+import { styleList } from '../editor/styles.js';
+import { applyStyleTo } from '../wordformat.js';
 import { tabsOf } from '../editor/tabs.js';
 import * as tables from '../editor/tables.js';
 import * as review from '../editor/review.js';
 import { PAPERS } from '../domain/settings.js';
 import { PT } from '../editor/docview.js';
 import { SHAPE_KINDS, paintShape } from '../editor/shapes.js';
+import { linesOf, setText } from '../editor/drawnlook.js';
+import { fitGroup, groupHolding, isGroup, prepareDrawn } from '../editor/drawnedit.js';
+import { moreOf, setMore } from '../editor/picturelook.js';
 import { ALL_TABLE_STYLES } from '../editor/tablestyles.js';
 import { styleName } from './tablewindows.js';
 import { WRAPS, WRAP_ICONS, placementOf, setPlacement, isObject, tablePlacementOf } from '../editor/placement.js';
@@ -72,7 +77,12 @@ function placementRows(el) {
   ].join('');
 }
 
+/** The words in a shape (a drawn one keeps them in paragraphs). */
+const shapeWords = (el) => (el.classList.contains('drawn') ? [...(linesOf(el)?.children ?? [])].map((p) => p.textContent).join('\n') : el.textContent);
+
 function objectSection(app, el) {
+  // A group of objects: where it stands; each of them has its own rows after a double click on it.
+  if (isGroup(el)) return section('objectGroup', t('ox.group'), placementRows(el) + app.objects().objectRows(el, kit) + buttons([['objectUngroup', 'objectUngroup', t('cmd.objectUngroup')], ['insp:objDelete', 'trash', t('insp.deleteObject')]]), 'insp-object');
   if (el.tagName === 'IMG') {
     const w = parseFloat(el.style.width) || Math.round(el.getBoundingClientRect().width / app.view().zoom / PT);
     const h = parseFloat(el.style.height) || Math.round(el.getBoundingClientRect().height / app.view().zoom / PT);
@@ -82,6 +92,7 @@ function objectSection(app, el) {
       placementRows(el),
       row('textTool', t('insp.alt'), text('imgAlt', el.getAttribute('alt'))),
       row('notes', t('insp.caption'), text('imgCaption', el.dataset.caption)),
+      app.objects().objectRows(el, kit),
       buttons([['insp:imgNatural', 'resetSize', t('insp.naturalSize')], ['insp:imgReplace', 'imageReplace', t('insp.replacePicture')], ['insp:objDelete', 'trash', t('insp.deleteObject')]]),
     ].join(''), 'insp-object');
   }
@@ -93,8 +104,9 @@ function objectSection(app, el) {
       row('fillColor', t('insp.fill'), color('shapeFill', el.dataset.fill)),
       row('lineColor', t('insp.stroke'), color('shapeStroke', el.dataset.stroke)),
       row('lineWeight', t('insp.strokeWidth'), num('shapeSW', Number(el.dataset.sw) || 1, 0, 20, 0.5, 'pt')),
-      row('textTool', t('insp.shapeText'), text('shapeText', el.textContent)),
+      row('textTool', t('insp.shapeText'), text('shapeText', shapeWords(el))),
       placementRows(el),
+      app.objects().objectRows(el, kit),
       buttons([['insp:objDelete', 'trash', t('insp.deleteObject')]]),
     ].join(''), 'insp-object');
   }
@@ -114,7 +126,7 @@ function tableSection(app, at) {
   return section('table', t('insp.table'), [
     row('styles', t('insp.tableStyle'), select('tableStyle', table.dataset.style || 'plain', ALL_TABLE_STYLES.map((s) => [s, styleName(s)]), 'table')),
     row('tableBorders', t('insp.borders'), select('tableBorders', table.dataset.borders || 'grid', tables.TABLE_BORDERS.map((b) => [b, t(`borders.${b}`)]), 'tableBorders')),
-    row('imageWrap', t('insp.wrap'), seg('tableWrap', tablePlacementOf(table).wrap, [['inline', 'table', t('wrap.tableInline')], ['square', 'imageWrap', t('wrap.square')]])),
+    row('imageWrap', t('insp.wrap'), seg('tableWrap', tablePlacementOf(table).wrap, [['inline', 'table', t('wrap.tableInline')], ['square', 'imageWrap', t('wrap.square')], ['behind', 'objectBack', t('wrap.behind')], ['front', 'objectFront', t('wrap.front')]])),
     row('alignCenter', t('insp.tableAlign'), seg('tableAlign', tables.tableAlign(table), [['left', 'textAlignLeft', t('cmd.alignLeft')], ['center', 'textAlignCenter', t('cmd.alignCenter')], ['right', 'textAlignRight', t('cmd.alignRight')]])),
     row('tableHeader', t('insp.headerRows'), num('headerRows', tables.headerRows(table), 0, Math.max(1, table.rows.length), 1)),
     row('cellShading', t('insp.cellShading'), color('cellShading', fmt.rgbToHex(at.cell.style.backgroundColor))),
@@ -138,7 +150,7 @@ function formatTab(app) {
   const fonts = app.fonts();
   const fontValue = fonts.find((f) => f.toLowerCase() === m.font.toLowerCase()) ?? m.font;
   const fontOptions = [...new Set([fontValue, ...fonts])].filter(Boolean).map((f) => [f, f]);
-  parts.push(section('styles', t('insp.style'), row('styles', t('insp.paragraphStyle'), select('style', fmt.blockStyle(block), fmt.PARAGRAPH_STYLES.map((s) => [s, t(`style.${s}`), s.startsWith('h') ? 'heading' : 'styles'])))));
+  parts.push(section('styles', t('insp.style'), row('styles', t('insp.paragraphStyle'), select('style', fmt.blockStyle(block), styleList(app.doc()?.model)))));
   parts.push(section('font', t('insp.font'), [
     row('font', t('insp.fontFamily'), `<select data-insp="font" data-icon="font">${fontOptions.map(([v, l]) => `<option value="${escapeHtml(v)}" data-font="${escapeHtml(v)}" ${v === fontValue ? 'selected' : ''}>${escapeHtml(l)}</option>`).join('')}</select>`),
     row('fontUp', t('insp.fontSize'), num('size', m.size, 1, 400, 0.5, 'pt')),
@@ -254,6 +266,7 @@ function documentTab(app) {
       row('pageBorder', t('insp.pageBorder'), select('pageBorder', look.pageBorder || '', [['', t('border.none')], ['1pt solid #404040', t('border.thin')], ['3pt solid #2f5496', t('border.thick')], ['4pt double #404040', t('border.double')], ['2pt dashed #808080', t('border.dashed')]], 'pageBorder')),
       row('lineNumbers', t('insp.lineNumbers'), toggle('lineNumbers', look.lineNumbers)),
       row('hyphenate', t('insp.hyphenate'), toggle('hyphenate', look.hyphenate)),
+      row('letterSpacing', t('insp.halfSpaces'), toggle('halfSpaces', look.x?.halfSpaces)),
     ].join('')),
     section('docStats', t('insp.counts'), `<dl class="insp-stats"><dt>${escapeHtml(t('stats.pages'))}</dt><dd>${v.pages}</dd><dt>${escapeHtml(t('stats.words'))}</dt><dd>${words.toLocaleString()}</dd><dt>${escapeHtml(t('stats.characters'))}</dt><dd>${chars.toLocaleString()}</dd><dt>${escapeHtml(t('stats.paragraphs'))}</dt><dd>${v.body.querySelectorAll('p, h1, h2, h3, h4, h5, h6, li').length.toLocaleString()}</dd></dl>${buttons([['wordCount', 'wordCount', t('cmd.wordCount')]])}`),
   ].join('');
@@ -264,8 +277,8 @@ function documentTab(app) {
 function reviewTab(app) {
   const v = app.view();
   const s = app.settings();
-  const changes = [...review.changesIn(v.body), ...review.changesIn(v.notes)];
-  const comments = review.commentsIn(v.body);
+  const changes = app.objects().shownChanges(v);
+  const comments = app.objects().shownComments(v).filter((c) => !c.sign);
   const changeRows = changes.slice(0, 200).map((c, i) => `<div class="insp-change ${c.kind}">
       <button class="insp-change-text" data-review-change="${i}" title="${escapeHtml(c.text)}">${icon(c.kind === 'ins' ? 'plus' : 'minus', 'icon tiny')}<span>${escapeHtml(c.text.slice(0, 60))}</span></button>
       <small>${escapeHtml(c.author)} · ${escapeHtml((c.date ?? '').replace('T', ' '))}</small>
@@ -277,7 +290,7 @@ function reviewTab(app) {
         <button class="icon-button" data-comment-delete="${escapeHtml(c.id)}" title="${escapeHtml(t('review.delete'))}" aria-label="${escapeHtml(t('review.delete'))}">${icon('trash')}</button></header>
       <button class="insp-comment-quote" data-comment-go="${escapeHtml(c.id)}" title="${escapeHtml(t('review.goTo'))}">“${escapeHtml(c.quote)}”</button>
       <textarea data-comment-text="${escapeHtml(c.id)}" rows="2" aria-label="${escapeHtml(t('form.comment'))}">${escapeHtml(c.text)}</textarea>
-      ${c.replies.map((r) => `<div class="insp-reply">${icon('reply', 'icon tiny')}<b>${escapeHtml(r.author ?? '')}</b><span>${escapeHtml(r.text ?? '')}</span></div>`).join('')}
+      ${c.replies.map((r, i) => `<div class="insp-reply">${icon('reply', 'icon tiny')}<b>${escapeHtml(r.author ?? '')}</b><span>${escapeHtml(r.text ?? '')}</span><button type="button" class="icon-button" data-reply-delete="${escapeHtml(c.id)}" data-n="${i}" title="${escapeHtml(t('review.deleteReply'))}" aria-label="${escapeHtml(t('review.deleteReply'))}">${icon('close')}</button></div>`).join('')}
       <label class="nav-field insp-reply-field">${icon('reply')}<input type="text" data-comment-reply="${escapeHtml(c.id)}" placeholder="${escapeHtml(t('review.replyHint'))}" aria-label="${escapeHtml(t('review.replyHint'))}"/></label>
     </article>`).join('');
   return [
@@ -288,9 +301,10 @@ function reviewTab(app) {
       `<div class="insp-changes">${changeRows || `<div class="panel-empty">${icon('info')}<span>${escapeHtml(t('review.noChanges'))}</span></div>`}</div>`,
     ].join('')),
     section('comment', t('insp.comments', { n: comments.length }), [
-      buttons([['comment', 'commentAdd', t('cmd.comment')], ['deleteComments', 'commentDelete', t('cmd.deleteComments')]]),
+      buttons([['comment', 'commentAdd', t('cmd.comment')], ['commentPrev', 'commentPrev', t('cmd.commentPrev')], ['commentNext', 'commentNext', t('cmd.commentNext')], ['deleteComments', 'commentDelete', t('cmd.deleteComments')]]),
       `<div class="insp-comments">${commentRows || `<div class="panel-empty">${icon('info')}<span>${escapeHtml(t('review.noComments'))}</span></div>`}</div>`,
     ].join('')),
+    app.objects().reviewRows({ section, row, seg, buttons }),
   ].join('');
 }
 
@@ -355,11 +369,12 @@ export function inspectorChange(app, event) {
       if (key === 'imgCaption') { if (value) object.dataset.caption = value; else delete object.dataset.caption; }
       if (key === 'shapeW' && n > 0) { object.dataset.w = String(n); object.style.width = pt(n); }
       if (key === 'shapeH' && n > 0) { object.dataset.h = String(n); object.style.height = pt(n); }
-      if (key === 'shapeFill') { object.dataset.fill = value; object.style.background = value || 'transparent'; }
-      if (key === 'shapeStroke') { object.dataset.stroke = value; object.style.borderColor = value || '#404040'; }
-      if (key === 'shapeSW') { object.dataset.sw = String(n); object.style.borderWidth = pt(n); }
-      if (key === 'shapeText') object.textContent = value;
-      if (key === 'shapeKind') { object.dataset.shape = value; object.style.borderRadius = value === 'ellipse' ? '50%' : value === 'roundrect' ? '10pt' : ''; }
+      const boxed = !object.classList.contains('drawn');
+      if (key === 'shapeFill') { object.dataset.fill = value; if (boxed) object.style.background = value || 'transparent'; else if (moreOf(object).fill) setMore(object, { fill: null }); }
+      if (key === 'shapeStroke') { object.dataset.stroke = value; if (boxed) object.style.borderColor = value || '#404040'; }
+      if (key === 'shapeSW') { object.dataset.sw = String(n); if (boxed) object.style.borderWidth = pt(n); }
+      if (key === 'shapeText') { if (boxed) object.textContent = value; else { setText(object, value); prepareDrawn(object.parentElement); } }
+      if (key === 'shapeKind') { object.dataset.shape = value; if (!boxed) setMore(object, { geo: null }); else object.style.borderRadius = value === 'ellipse' ? '50%' : value === 'roundrect' ? '10pt' : ''; }
       if (object.classList.contains('shape')) paintShape(object);
       if (key === 'mathTex') {
         // Drawn again from the new TeX (the document keeps the TeX; the drawing follows it).
@@ -372,7 +387,7 @@ export function inspectorChange(app, event) {
       return;
     }
     // characters and paragraphs
-    case 'style': text('style', (r) => fmt.applyBlockStyle(r, value)); return;
+    case 'style': text('style', (r) => applyStyleTo(r, value, app.doc()?.model)); return;
     case 'font': text('font', () => fmt.setFont(value)); return;
     case 'size': if (n > 0) text('fontSize', (r) => fmt.setFontSize(r, n)); return;
     case 'color': if (event.type === 'change') text('color', () => fmt.setColor(value)); return;
@@ -415,8 +430,8 @@ export function inspectorChange(app, event) {
     case 'marginPreset': if (value) app.setMargins(value); return;
     case 'marginTop': case 'marginBottom': case 'marginLeft': case 'marginRight': case 'headerDistance': case 'footerDistance': case 'columnGap':
       if (n >= 0) model('margins', (m) => { m.page[key] = n; }); return;
-    case 'columns': if (n >= 1) model('columns', (m) => { m.page.columns = Math.round(n); }); app.renderRightPanel(); return;
-    case 'startNumber': if (n >= 1) model('pageNumber', (m) => { m.page.startNumber = Math.round(n); }); return;
+    case 'columns': if (n >= 1) model('columns', (m) => { m.page.columns = Math.round(n); if (m.page.x?.columns) m.page.x = { ...m.page.x, columns: undefined }; }); app.renderRightPanel(); return;
+    case 'startNumber': if (n >= 1) model('pageNumber', (m) => { m.page.startNumber = Math.round(n); if (app.view().caretSection() > 0) m.page.x = { ...(m.page.x ?? {}), restart: true }; }); return;
     case 'columnLine': model('columns', (m) => { m.page.columnLine = Boolean(value); }); return;
     case 'sectionContinuous': model('sectionBreak', (m) => { m.page.continuous = Boolean(value); }); return;
     case 'differentFirst': model('header', (m) => { m.differentFirst = Boolean(value); }); return;
@@ -434,6 +449,7 @@ export function inspectorChange(app, event) {
     case 'watermark': model('look', (m) => { m.look.watermark = value; }); return;
     case 'pageBorder': model('look', (m) => { m.look.pageBorder = value; }); return;
     case 'lineNumbers': model('look', (m) => { m.look.lineNumbers = Boolean(value); }); return;
+    case 'halfSpaces': model('look', (m) => { m.look.x = { ...(m.look.x ?? {}) }; if (value) m.look.x.halfSpaces = true; else delete m.look.x.halfSpaces; }); return;
     case 'hyphenate': model('look', (m) => { m.look.hyphenate = Boolean(value); }); return;
     // review
     case 'trackChanges': app.updateSettings({ trackChanges: Boolean(value) }, { quiet: true }); return;
@@ -503,17 +519,10 @@ export function inspectorClick(app, event) {
     const object = app.selectedObject();
     const action = cmd.dataset.command.slice(5);
     if (action === 'mathEdit' && object?.classList.contains('math')) { app.insertEquation(object); return true; }
-    if (action === 'objDelete' && object) { app.flushTyping(); object.remove(); v.selectObject(null); v.layout(); app.commit('delete'); }
-    if (action === 'imgNatural' && object?.tagName === 'IMG') { app.flushTyping(); object.style.width = pt(object.naturalWidth * 0.75); object.style.height = pt(object.naturalHeight * 0.75); v.layout(); v.placeFrame(); app.commit('picture'); }
+    if (action === 'objDelete' && object) { app.flushTyping(); const group = groupHolding(object); object.remove(); fitGroup(group); v.selectObject(null); v.layout(); app.commit('delete'); }
+    if (action === 'imgNatural' && object?.tagName === 'IMG') app.objects().pictureNatural();
     if (action === 'imgReplace' && object?.tagName === 'IMG') {
-      import('../platform/native.js').then(async (native) => {
-        const files = await native.chooseFiles([{ name: t('filter.pictures'), extensions: ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'] }], { multiple: false });
-        if (!files[0]) return;
-        const url = await native.readPictureUrl(files[0]);
-        app.flushTyping();
-        object.src = url;
-        app.commit('picture');
-      }).catch((error) => app.showError(error));
+      app.objects().pictureReplace().catch((error) => app.showError(error));
     }
     app.renderRightPanel();
     return true;
@@ -525,7 +534,8 @@ export function inspectorClick(app, event) {
     return true;
   }
   // review
-  const changes = () => [...review.changesIn(v.body), ...review.changesIn(v.notes)];
+  if (app.objects().reviewClick(target)) return true;
+  const changes = () => app.objects().shownChanges(v);
   const go = target.closest('[data-review-change]');
   if (go) {
     const c = changes()[Number(go.dataset.reviewChange)];
@@ -535,7 +545,7 @@ export function inspectorClick(app, event) {
   const accept = target.closest('[data-review-accept]') ?? target.closest('[data-review-reject]');
   if (accept) {
     const c = changes()[Number(accept.dataset.reviewAccept ?? accept.dataset.reviewReject)];
-    if (c) { app.flushTyping(); review.resolveOne(c.el, accept.dataset.reviewAccept !== undefined); app.commit('review'); }
+    if (c) app.edit('review', () => review.resolveOne(c.el, accept.dataset.reviewAccept !== undefined));
     app.renderRightPanel();
     return true;
   }

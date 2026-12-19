@@ -161,7 +161,8 @@ struct Font {
     twips: u16,
     bold: bool,
     italic: bool,
-    underline: bool,
+    underline: u8,
+    vert: u8,
     strike: bool,
     color: u16,
 }
@@ -179,6 +180,8 @@ struct Xf {
     borders: [(u8, u16); 4], // left, right, top, bottom
     diag: (u8, u16, u8),     // style, colour, flags (1 down, 2 up)
     fill: Option<u16>,
+    /// The number of the pattern and its colour.
+    pattern: Option<(u8, u16)>,
 }
 
 struct StyleTables {
@@ -224,13 +227,49 @@ fn format_index(formats: &mut Vec<(u16, String)>, code: &str) -> u16 {
     id
 }
 
+impl StyleTables {
+    /// The index of a style's font, listed when it is new.
+    fn font(&mut self, st: &Style, pal: &mut Palette) -> u16 {
+        let font = Font {
+            name: st.font.clone().unwrap_or_else(|| DEFAULT_FONT.into()),
+            twips: (st.size.unwrap_or(DEFAULT_SIZE).clamp(1.0, 409.0) * 20.0).round() as u16,
+            bold: st.bold == Some(true),
+            italic: st.italic == Some(true),
+            underline: match (st.underline == Some(true), st.underline_kind.as_deref()) {
+                (false, _) => 0,
+                (_, Some("double")) => 2,
+                (_, Some("accounting")) => 0x21,
+                (_, Some("doubleAccounting")) => 0x22,
+                _ => 1,
+            },
+            vert: match st.vert.as_deref() {
+                Some("super") => 1,
+                Some("sub") => 2,
+                _ => 0,
+            },
+            strike: st.strike == Some(true),
+            color: st.color.as_deref().and_then(|c| pal.index(c)).unwrap_or(0x7FFF),
+        };
+        let fi = match self.fonts.iter().position(|f| *f == font) {
+            Some(i) => i,
+            None => {
+                self.fonts.push(font);
+                self.fonts.len() - 1
+            }
+        };
+        // Font index 4 does not exist in the format: records from the fifth on count from 5.
+        if fi == 0 { 0 } else { fi as u16 + 4 }
+    }
+}
+
 fn style_tables(styles: &Styles, pal: &mut Palette) -> StyleTables {
     let default_font = Font {
         name: DEFAULT_FONT.into(),
         twips: (DEFAULT_SIZE * 20.0) as u16,
         bold: false,
         italic: false,
-        underline: false,
+        underline: 0,
+        vert: 0,
         strike: false,
         color: 0x7FFF,
     };
@@ -243,24 +282,7 @@ fn style_tables(styles: &Styles, pal: &mut Palette) -> StyleTables {
     };
     for st in styles.list.iter().take(4000) {
         let st: &Style = st;
-        let font = Font {
-            name: st.font.clone().unwrap_or_else(|| DEFAULT_FONT.into()),
-            twips: (st.size.unwrap_or(DEFAULT_SIZE).clamp(1.0, 409.0) * 20.0).round() as u16,
-            bold: st.bold == Some(true),
-            italic: st.italic == Some(true),
-            underline: st.underline == Some(true),
-            strike: st.strike == Some(true),
-            color: st.color.as_deref().and_then(|c| pal.index(c)).unwrap_or(0x7FFF),
-        };
-        let fi = match t.fonts.iter().position(|f| *f == font) {
-            Some(i) => i,
-            None => {
-                t.fonts.push(font);
-                t.fonts.len() - 1
-            }
-        };
-        // Font index 4 does not exist in the format: records from the fifth on count from 5.
-        let font = if fi == 0 { 0 } else { fi as u16 + 4 };
+        let font = t.font(st, pal);
         let code = st.num_fmt.clone().unwrap_or_else(|| "General".into());
         let fmt = format_index(&mut t.formats, &code);
         let halign = match st.h_align.as_deref() {
@@ -311,10 +333,20 @@ fn style_tables(styles: &Styles, pal: &mut Palette) -> StyleTables {
             wrap: st.wrap == Some(true),
             valign,
             rot,
-            indent: st.indent.unwrap_or(0.0).clamp(0.0, 15.0) as u8,
+            indent: st.indent.unwrap_or(0.0).clamp(0.0, 15.0) as u8
+                | if st.shrink == Some(true) { 0x10 } else { 0 }
+                | match st.read_order.as_deref() {
+                    Some("ltr") => 0x40,
+                    Some("rtl") => 0x80,
+                    _ => 0,
+                },
             borders,
             diag,
             fill,
+            pattern: st.pattern.as_ref().and_then(|p| {
+                let n = crate::looks::PATTERNS.iter().position(|k| *k == p.kind).filter(|n| *n > 1)?;
+                Some((n as u8, p.color.as_deref().and_then(|c| pal.index(c)).unwrap_or(64)))
+            }),
         });
     }
     t
@@ -337,40 +369,47 @@ fn xf_record(out: &mut Vec<u8>, x: &Xf, style: bool) {
     w16(&mut d, flags);
     w8(&mut d, x.halign | (x.wrap as u8) << 3 | x.valign << 4);
     w8(&mut d, x.rot);
-    w8(&mut d, x.indent & 0x0F);
+    w8(&mut d, x.indent);
     w8(&mut d, if style { 0 } else { 0xFC });
     let [l, r, t, b] = x.borders;
     let mut b1: u32 = (l.0 as u32) | (r.0 as u32) << 4 | (t.0 as u32) << 8 | (b.0 as u32) << 12;
     b1 |= ((l.1 & 0x7F) as u32) << 16 | ((r.1 & 0x7F) as u32) << 23 | ((x.diag.2 & 3) as u32) << 30;
     w32(&mut d, b1);
-    let fls: u32 = if x.fill.is_some() { 1 } else { 0 };
+    let fls: u32 = x.pattern.map_or(x.fill.is_some() as u32, |p| p.0 as u32);
     let b2: u32 = ((t.1 & 0x7F) as u32) | ((b.1 & 0x7F) as u32) << 7 | ((x.diag.1 & 0x7F) as u32) << 14 | ((x.diag.0 & 0x0F) as u32) << 21 | fls << 26;
     w32(&mut d, b2);
-    let fore = x.fill.unwrap_or(64);
-    w16(&mut d, (fore & 0x7F) | (65 << 7));
+    let (fore, back) = match x.pattern {
+        Some((_, c)) => (c, x.fill.unwrap_or(65)),
+        None => (x.fill.unwrap_or(64), 65),
+    };
+    w16(&mut d, (fore & 0x7F) | (back & 0x7F) << 7);
     rec(out, 0x00E0, &d);
 }
 
 // ───────────────────────── strings
 
+/// Where a part with a font of its own begins, and the font.
+type Runs = Vec<(u16, u16)>;
+
 /// The shared string table, written with the rule that a string's header never splits
 /// and character data that runs on starts its CONTINUE with a fresh flags byte.
 #[derive(Default)]
 struct Sst {
-    list: Vec<String>,
-    index: HashMap<String, u32>,
+    list: Vec<(String, Runs)>,
+    index: HashMap<(String, Runs), u32>,
     total: u32,
 }
 
 impl Sst {
-    fn add(&mut self, s: &str) -> u32 {
+    fn add(&mut self, s: &str, runs: &[(u16, u16)]) -> u32 {
         self.total += 1;
-        if let Some(&i) = self.index.get(s) {
+        let key = (s.to_string(), runs.to_vec());
+        if let Some(&i) = self.index.get(&key) {
             return i;
         }
         let i = self.list.len() as u32;
-        self.list.push(s.to_string());
-        self.index.insert(s.to_string(), i);
+        self.list.push(key.clone());
+        self.index.insert(key, i);
         i
     }
 
@@ -381,11 +420,11 @@ impl Sst {
         w32(&mut segs[0], self.list.len() as u32);
         let dsst = (self.list.len().div_ceil(128)).max(8);
         let mut marks: Vec<(usize, usize)> = Vec::new();
-        for (i, s) in self.list.iter().enumerate() {
+        for (i, (s, runs)) in self.list.iter().enumerate() {
             let units = utf16(s);
             let wide = units.iter().any(|&u| u > 0xFF);
             let cs = if wide { 2 } else { 1 };
-            if MAX_REC - segs.last().map_or(0, |s| s.len()) < 3 + cs {
+            if MAX_REC - segs.last().map_or(0, |s| s.len()) < 5 + cs {
                 segs.push(Vec::new());
             }
             if i % dsst == 0 {
@@ -393,7 +432,10 @@ impl Sst {
             }
             let seg = segs.last_mut().expect("segment");
             w16(seg, units.len() as u16);
-            w8(seg, wide as u8);
+            w8(seg, wide as u8 | if runs.is_empty() { 0 } else { 8 });
+            if !runs.is_empty() {
+                w16(seg, runs.len() as u16);
+            }
             let mut rest: &[u16] = &units;
             loop {
                 let seg = segs.last_mut().expect("segment");
@@ -413,6 +455,14 @@ impl Sst {
                 let mut next = Vec::new();
                 w8(&mut next, wide as u8);
                 segs.push(next);
+            }
+            for &(at, font) in runs {
+                if MAX_REC - segs.last().map_or(0, |s| s.len()) < 4 {
+                    segs.push(Vec::new());
+                }
+                let seg = segs.last_mut().expect("segment");
+                w16(seg, at);
+                w16(seg, font);
             }
         }
         let mut starts = Vec::new();
@@ -494,15 +544,20 @@ fn err_code(e: ErrKind) -> u8 {
 /// Sheet references of the book (EXTERNSHEET entries, one per referenced sheet).
 #[derive(Default)]
 struct Externs {
-    sheets: Vec<u16>,
+    /// First and last sheet.
+    sheets: Vec<(u16, u16)>,
 }
 
 impl Externs {
     fn get(&mut self, sheet: u16) -> u16 {
-        match self.sheets.iter().position(|&s| s == sheet) {
+        self.span(sheet, sheet)
+    }
+    fn span(&mut self, a: u16, b: u16) -> u16 {
+        let k = (a.min(b), a.max(b));
+        match self.sheets.iter().position(|&s| s == k) {
             Some(i) => i as u16,
             None => {
-                self.sheets.push(sheet);
+                self.sheets.push(k);
                 (self.sheets.len() - 1) as u16
             }
         }
@@ -537,8 +592,17 @@ impl Enc<'_> {
         }
         let ixti = match &r.sheet {
             Some(name) => {
-                let si = self.names.iter().position(|n| n.eq_ignore_ascii_case(name))?;
-                Some(self.ext.get(si as u16))
+                let at = |t: &str| self.names.iter().position(|n| n.eq_ignore_ascii_case(t)).map(|i| i as u16);
+                match name.split_once(':') {
+                    Some((a, b)) => {
+                        let (a, b) = (at(a)?, at(b)?);
+                        Some(self.ext.span(a, b))
+                    }
+                    None => {
+                        let i = at(name)?;
+                        Some(self.ext.get(i))
+                    }
+                }
             }
             None => self.force3d.map(|s| self.ext.get(s)),
         };
@@ -589,6 +653,22 @@ impl Enc<'_> {
         Some(())
     }
 
+    fn area(&mut self, op: &BinOp, a: &Expr, b: &Expr) -> Option<()> {
+        for x in [a, b] {
+            match x {
+                Expr::Bin(o @ (BinOp::Range | BinOp::Union | BinOp::Isect), a, b) => self.area(o, a, b)?,
+                Expr::Ref(_) | Expr::Name(_) | Expr::Func(..) | Expr::Paren(_) | Expr::Table(_) => self.expr(x, true)?,
+                _ => return None,
+            }
+        }
+        w8(&mut self.out, match op {
+            BinOp::Range => 0x11,
+            BinOp::Union => 0x10,
+            _ => 0x0F,
+        });
+        Some(())
+    }
+
     fn expr(&mut self, e: &Expr, in_args: bool) -> Option<()> {
         match e {
             Expr::Num(n) => {
@@ -634,6 +714,19 @@ impl Enc<'_> {
                 self.expr(x, false)?;
                 w8(&mut self.out, 0x14);
             }
+            // The format knows the rule of the older programs: a range where one value is wanted is one cell of it.
+            Expr::At(x) if !in_args && matches!(**x, Expr::Ref(_) | Expr::Name(_)) => self.expr(x, false)?,
+            Expr::At(_) => return None,
+            Expr::Bin(op @ (BinOp::Range | BinOp::Union | BinOp::Isect), a, b) => {
+                // The parts of a made-up range go in a group of their own.
+                let outer = std::mem::take(&mut self.out);
+                let ok = self.area(op, a, b);
+                let inner = std::mem::replace(&mut self.out, outer);
+                ok?;
+                w8(&mut self.out, if in_args { 0x29 } else { 0x49 });
+                w16(&mut self.out, inner.len() as u16);
+                self.out.extend(inner);
+            }
             Expr::Bin(op, a, b) => {
                 let code = match op {
                     BinOp::Add => 0x03,
@@ -648,7 +741,7 @@ impl Enc<'_> {
                     BinOp::Ge => 0x0C,
                     BinOp::Gt => 0x0D,
                     BinOp::Ne => 0x0E,
-                    BinOp::Range => return None,
+                    BinOp::Range | BinOp::Union | BinOp::Isect => return None,
                 };
                 self.expr(a, false)?;
                 self.expr(b, false)?;
@@ -748,8 +841,12 @@ fn hash_of(p: &crate::model::Password) -> u16 {
 }
 
 struct SheetCtx<'a> {
+    /// The font runs of texts, by sheet and cell.
+    rich: &'a HashMap<(usize, u32, u32), Runs>,
     doc: &'a crate::model::Doc,
     si: usize,
+    /// First cells of the array formulas written so far.
+    arrays: std::cell::RefCell<std::collections::HashSet<(u32, u32)>>,
     plan: &'a super::xls_draw::Plan,
     caches: &'a pivot::Caches,
     ko: bool,
@@ -924,7 +1021,10 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs, p
     out.extend_from_slice(&objects.notes);
     cx.caches.views(&mut out, cx.doc, cx.si, cx.ko);
     // Window.
-    let mut grbit: u16 = 0x0004 | 0x0010 | 0x0020 | 0x0080;
+    let mut grbit: u16 = 0x0020 | 0x0080;
+    for (bit, on) in [(0x0004, sheet.misc.view.headings), (0x0010, sheet.misc.view.zeros), (0x0040, sheet.misc.view.rtl)] {
+        grbit |= if on { bit } else { 0 };
+    }
     if sheet.gridlines {
         grbit |= 0x0002;
     }
@@ -977,13 +1077,15 @@ fn write_sheet(sheet: &Sheet, cx: &SheetCtx, sst: &mut Sst, ext: &mut Externs, p
     cf12::conditional(&mut out, sheet, &fx, ext, pal);
     feat::links(&mut out, sheet);
     feat::validation(&mut out, sheet, &fx, ext);
+    code_name(&mut out, sheet.misc.code_name.as_deref());
     feat::tab_color(&mut out, cx.tab_color);
     feat::allowed_actions(&mut out, sheet);
     rec(&mut out, 0x000A, &[]);
     out
 }
 
-fn write_value(out: &mut Vec<u8>, r: u32, c: u32, xf: u16, v: &Value, sst: &mut Sst, styled: bool) {
+#[allow(clippy::too_many_arguments)]
+fn write_value(out: &mut Vec<u8>, r: u32, c: u32, xf: u16, v: &Value, runs: &[(u16, u16)], sst: &mut Sst, styled: bool) {
     let mut d = Vec::new();
     w16(&mut d, r as u16);
     w16(&mut d, c as u16);
@@ -1000,7 +1102,7 @@ fn write_value(out: &mut Vec<u8>, r: u32, c: u32, xf: u16, v: &Value, sst: &mut 
         }
         Value::Str(s) => {
             let s: String = s.chars().take(32767).collect();
-            w32(&mut d, sst.add(&s));
+            w32(&mut d, sst.add(&s, runs));
             rec(out, 0x00FD, &d);
         }
         Value::Bool(b) => {
@@ -1027,8 +1129,27 @@ fn write_cell(out: &mut Vec<u8>, r: u32, c: u32, cell: &crate::model::Cell, cx: 
         (Some(f), None) => encode_formula(f, cx.names, cx.defined, ext),
         _ => None,
     };
+    // Array formulas: the cell points at itself, a record after it has the formula.
+    let array = tokens.is_some().then(|| array_size(cell, cx)).flatten();
+    let of = match (&tokens, cell.spill_from) {
+        (None, Some(a)) if cell.formula.is_none() && cx.arrays.borrow().contains(&a) => Some(a),
+        _ => None,
+    };
+    if array.is_some() {
+        cx.arrays.borrow_mut().insert((r, c));
+    }
+    let body = tokens;
+    let tokens = match (array.map(|_| (r, c)).or(of), &body) {
+        (Some((r, c)), _) => {
+            let mut t = vec![0x01];
+            w16(&mut t, r as u16);
+            w16(&mut t, c as u16);
+            Some(t)
+        }
+        (None, b) => b.clone(),
+    };
     let Some(tokens) = tokens else {
-        write_value(out, r, c, xf, &cell.value, sst, cell.style != 0);
+        write_value(out, r, c, xf, &cell.value, cx.rich.get(&(cx.si, r, c)).map_or(&[], Vec::as_slice), sst, cell.style != 0);
         return;
     };
     let mut d = Vec::new();
@@ -1052,10 +1173,39 @@ fn write_cell(out: &mut Vec<u8>, r: u32, c: u32, cell: &crate::model::Cell, cx: 
     w16(&mut d, tokens.len() as u16);
     d.extend_from_slice(&tokens);
     rec(out, 0x0006, &d);
+    if let (Some((h, w)), Some(b)) = (array, body) {
+        let mut d = Vec::new();
+        w16(&mut d, r as u16);
+        w16(&mut d, (r + h - 1) as u16);
+        w8(&mut d, c as u8);
+        w8(&mut d, (c + w - 1) as u8);
+        w16(&mut d, 0x0002);
+        w32(&mut d, 0);
+        w16(&mut d, b.len() as u16);
+        d.extend_from_slice(&b);
+        rec(out, 0x0221, &d);
+    }
     if let Some(s) = text {
         let mut d = Vec::new();
         long_string(&mut d, &s);
         rec(out, 0x0207, &d);
+    }
+}
+
+/// The cells an array formula fills (None: no array formula).
+fn array_size(cell: &crate::model::Cell, cx: &SheetCtx) -> Option<(u32, u32)> {
+    match cell.spill_size {
+        Some((h, w)) if h * w > 1 && !matches!(cell.value, Value::Err(ErrKind::Spill)) => Some((h, w)),
+        _ => crate::formula::legacy::needs_array(cell.formula.as_deref()?, &|n| crate::links::many_cells(cx.doc, cx.si, n)).then_some((1, 1)),
+    }
+}
+
+/// CODENAME: the module of a macro project that stands behind a sheet or the workbook.
+fn code_name(out: &mut Vec<u8>, name: Option<&str>) {
+    if let Some(name) = name.filter(|n| !n.is_empty()) {
+        let mut d = Vec::new();
+        long_string(&mut d, &name.chars().take(31).collect::<String>());
+        rec(out, 0x01BA, &d);
     }
 }
 
@@ -1120,7 +1270,7 @@ fn chart_forms<'a>(wb: &Workbook, charts: &'a [super::xls_draw::ChartPicture], t
                 continue;
             }
             let fonts = *fonts.get_or_insert_with(|| chart::Fonts::add(tables));
-            let mut cx = chart::ChartCx { sheet, si, styles: &wb.styles, fonts, formats: &mut tables.formats, ext, pal };
+            let mut cx = chart::ChartCx { book: &wb.doc.sheets, sheet, si, styles: &wb.styles, fonts, formats: &mut tables.formats, ext, pal };
             forms.push(match (chart::substream(c, &mut cx), picture) {
                 (Some(s), _) => ChartForm::Records(s),
                 (None, Some(p)) => ChartForm::Picture(p),
@@ -1172,9 +1322,31 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
     let mut pal = Palette::new();
     let mut tables = style_tables(&wb.styles, &mut pal);
     let names: Vec<String> = doc.sheets.iter().map(|s| s.name.chars().take(31).collect()).collect();
+    // Parts of texts with a look of their own: their fonts belong in the list too.
+    let mut rich: HashMap<(usize, u32, u32), Runs> = HashMap::new();
+    for (si, s) in doc.sheets.iter().enumerate() {
+        for (&(r, c), cell) in s.cells.iter().filter(|(_, c)| c.rich.is_some()) {
+            let Some(parts) = crate::looks::pieces(cell, &wb.styles) else { continue };
+            let mut at = 0usize;
+            let mut runs = Runs::new();
+            for (t, look) in &parts {
+                runs.push((at.min(32767) as u16, tables.font(look, &mut pal)));
+                at += t.encode_utf16().count();
+            }
+            rich.insert((si, r, c), runs);
+        }
+    }
     let mut sst = Sst::default();
     let mut ext = Externs::default();
-    let defined: Vec<String> = doc.names.iter().map(|n| n.name.clone()).collect();
+    // A name of one sheet counts only with its sheet before it (other formulas cannot be told which is meant).
+    let defined: Vec<String> = doc
+        .names
+        .iter()
+        .map(|n| match &n.scope {
+            Some(s) => format!("{}{}", crate::formula::print_sheet_prefix(s), n.name),
+            None => n.name.clone(),
+        })
+        .collect();
     let tab_colors: Vec<Option<u16>> = doc.sheets.iter().map(|s| s.color.as_deref().and_then(|c| pal.index(c))).collect();
     let forms = chart_forms(wb, charts, &mut tables, &mut ext, &mut pal);
     let plan = drawings(wb, forms, cameras, &feat::Fx { names: &names, defined: &defined }, &mut tables, &mut ext, &mut pal);
@@ -1185,7 +1357,7 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
         .iter()
         .enumerate()
         .map(|(i, s)| {
-            let cx = SheetCtx { doc, si: i, plan: &plan, caches: &caches, ko, names: &names, defined: &defined, xf_count: tables.xfs.len(), active: i == doc.active, tab_color: tab_colors[i] };
+            let cx = SheetCtx { rich: &rich, doc, si: i, arrays: Default::default(), plan: &plan, caches: &caches, ko, names: &names, defined: &defined, xf_count: tables.xfs.len(), active: i == doc.active, tab_color: tab_colors[i] };
             write_sheet(s, &cx, &mut sst, &mut ext, &mut pal)
         })
         .collect();
@@ -1203,6 +1375,7 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
     u16_rec(&mut g, 0x0161, 0); // DSF
     let tabs: Vec<u8> = (0..doc.sheets.len() as u16).flat_map(|i| (i + 1).to_le_bytes()).collect();
     rec(&mut g, 0x013D, &tabs); // RRTABID
+    code_name(&mut g, crate::misc::book(doc).and_then(|b| b.code_name.as_deref()));
     // Workbook protection.
     let bp = doc.protection.as_ref();
     u16_rec(&mut g, 0x0019, bp.is_some_and(|p| p.windows) as u16); // WINDOWPROTECT
@@ -1234,8 +1407,8 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
         w16(&mut d, (f.italic as u16) << 1 | (f.strike as u16) << 3);
         w16(&mut d, f.color);
         w16(&mut d, if f.bold { 700 } else { 400 });
-        w16(&mut d, 0);
-        w8(&mut d, f.underline as u8);
+        w16(&mut d, f.vert as u16);
+        w8(&mut d, f.underline);
         w8(&mut d, 0);
         w8(&mut d, 1);
         w8(&mut d, 0);
@@ -1255,7 +1428,7 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
         rec(&mut g, 0x041E, &d);
     }
     // Style XFs, then one cell XF per style.
-    let base = Xf { font: 0, fmt: 0, locked: true, hidden: false, halign: 0, wrap: false, valign: 2, rot: 0, indent: 0, borders: [(0, 0); 4], diag: (0, 0, 0), fill: None };
+    let base = Xf { font: 0, fmt: 0, locked: true, hidden: false, halign: 0, wrap: false, valign: 2, rot: 0, indent: 0, borders: [(0, 0); 4], diag: (0, 0, 0), fill: None, pattern: None };
     for _ in 0..15 {
         xf_record(&mut g, &base, true);
     }
@@ -1303,10 +1476,10 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
         rec(&mut g, 0x01AE, &d); // SUPBOOK: this workbook
         let mut d = Vec::new();
         w16(&mut d, ext.sheets.len() as u16);
-        for &s in &ext.sheets {
+        for &(a, b) in &ext.sheets {
             w16(&mut d, 0);
-            w16(&mut d, s);
-            w16(&mut d, s);
+            w16(&mut d, a);
+            w16(&mut d, b);
         }
         rec(&mut g, 0x0017, &d); // EXTERNSHEET
     }

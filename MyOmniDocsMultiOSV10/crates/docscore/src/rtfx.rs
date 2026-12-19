@@ -11,7 +11,7 @@ const SIDES: [&str; 4] = ["t", "r", "b", "l"];
 pub type Colors<'a> = &'a mut dyn FnMut(&str) -> usize;
 
 /// One border after the word that says where it is.
-fn line(css: &str, space: f32, colors: Colors) -> String {
+pub fn line(css: &str, space: f32, colors: Colors) -> String {
     let Some((w, style, color)) = cellborders::parts(css) else { return "\\brdrnone".into() };
     let (kind, w) = match style {
         "dashed" => ("\\brdrdash", w),
@@ -225,6 +225,8 @@ pub enum Place {
     /// All four sides of the paragraph.
     Box,
     Page(usize),
+    /// A side of the cell being said.
+    Cell(usize),
 }
 
 pub fn place(word: &str) -> Option<Place> {
@@ -234,7 +236,8 @@ pub fn place(word: &str) -> Option<Place> {
         "box" => Place::Box,
         "brdrbtw" | "brdrbar" => Place::None,
         _ if word.starts_with("pgbrdr") => Place::Page(side(&word[6..])?),
-        _ if word.starts_with("clbrdr") || word.starts_with("trbrdr") => Place::None,
+        _ if word.starts_with("clbrdr") => Place::Cell(side(&word[6..])?),
+        _ if word.starts_with("trbrdr") => Place::None,
         _ => Place::Paragraph(side(word.strip_prefix("brdr")?)?),
     })
 }

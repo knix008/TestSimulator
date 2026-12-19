@@ -15,7 +15,7 @@ use crate::model::{
 };
 use crate::value::Value;
 use serde_json::{json, Value as Json};
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
 
 mod cf12;
@@ -37,7 +37,10 @@ struct FontRec {
     italic: bool,
     strike: bool,
     bold: bool,
-    underline: bool,
+    /// 1 one line, 2 two, 0x21 and 0x22 the same for accounting.
+    underline: u8,
+    /// 1 raised, 2 lowered.
+    vert: u8,
     color: u16,
 }
 
@@ -61,13 +64,115 @@ struct NameRec {
     rgce: Vec<u8>,
 }
 
+/// A supporting book: this workbook, the add-in functions, or another file with what was last read of it.
+#[derive(Default)]
+struct Book {
+    own: bool,
+    path: String,
+    sheets: Vec<String>,
+    /// External names (or add-in functions).
+    names: Vec<String>,
+    cells: Vec<(usize, u32, u32, Value)>,
+    /// The sheet the cached cells that follow belong to.
+    at: usize,
+}
+
+impl Book {
+    /// The file name, for another workbook.
+    fn book(&self) -> Option<&str> {
+        Some(crate::links::file_name(&self.path)).filter(|p| !p.is_empty())
+    }
+
+    /// SUPBOOK: the number of sheets, the encoded path, the sheet names.
+    fn other(d: &[u8]) -> Book {
+        let n = u16_at(d, 0) as usize;
+        let mut b = Book::default();
+        if d.len() <= 4 {
+            return b;
+        }
+        let mut p = 2;
+        let text = |p: &mut usize| {
+            let cch = u16_at(d, *p) as usize;
+            let wide = d.get(*p + 2).copied().unwrap_or(0) & 1 != 0;
+            let s = chars_at(d, *p + 3, cch, wide);
+            *p += 3 + if wide { cch * 2 } else { cch };
+            s
+        };
+        // 1 starts an encoded path: 1 + letter is a drive, 2 the same drive, 3 a folder, 4 the folder above.
+        let raw = text(&mut p);
+        let mut it = raw.chars().peekable();
+        while let Some(c) = it.next() {
+            match c {
+                '\u{1}' if b.path.is_empty() && it.peek() != Some(&'\u{1}') => {}
+                '\u{1}' => match it.next() {
+                    Some('@') => b.path.push_str("\\\\"),
+                    Some(d) => b.path.push_str(&format!("{d}:\\")),
+                    None => {}
+                },
+                '\u{2}' | '\u{6}' | '\u{7}' | '\u{8}' => {}
+                '\u{3}' => b.path.push('\\'),
+                '\u{4}' => b.path.push_str("..\\"),
+                '\u{5}' => {
+                    it.next(); // the length of an address that follows as it is
+                }
+                c => b.path.push(c),
+            }
+        }
+        for _ in 0..n {
+            if p >= d.len() {
+                break;
+            }
+            b.sheets.push(text(&mut p));
+        }
+        b
+    }
+
+    /// CRN: a run of cached cells in one row.
+    fn cached(&mut self, d: &[u8]) {
+        let (last, first, row) = (d.first().copied().unwrap_or(0) as u32, d.get(1).copied().unwrap_or(0) as u32, u16_at(d, 2) as u32);
+        let mut p = 4;
+        for c in first..=last {
+            let v = match d.get(p) {
+                Some(1) => Value::Num(f64_at(d, p + 1)),
+                Some(2) => {
+                    let cch = u16_at(d, p + 1) as usize;
+                    let wide = d.get(p + 3).copied().unwrap_or(0) & 1 != 0;
+                    let s = chars_at(d, p + 4, cch, wide);
+                    p += 4 + if wide { cch * 2 } else { cch };
+                    self.cells.push((self.at, row, c, Value::Str(s)));
+                    continue;
+                }
+                Some(4) => Value::Bool(d.get(p + 1) == Some(&1)),
+                Some(0x10) => Value::Err(err_of(d.get(p + 1).copied().unwrap_or(0x2A))),
+                Some(_) => Value::Empty,
+                None => return,
+            };
+            p += 9;
+            self.cells.push((self.at, row, c, v));
+        }
+    }
+
+    fn link(&self) -> Option<crate::links::Link> {
+        let mut l = crate::links::Link { book: self.book()?.to_string(), target: self.path.clone(), ..Default::default() };
+        l.sheets = self.sheets.iter().map(|n| crate::links::LinkSheet { name: n.clone(), ..Default::default() }).collect();
+        for (s, r, c, v) in self.cells.iter().filter(|x| !x.3.is_empty()) {
+            if let Some(s) = l.sheets.get_mut(*s) {
+                s.cells.insert(crate::addr::cell_name(*r, *c), v.to_json());
+            }
+        }
+        Some(l)
+    }
+}
+
+/// Cells with array formulas: sheet, row, column.
+pub(crate) type Arrays = HashSet<(usize, u32, u32)>;
+
 /// What formulas need to turn tokens back into text.
 struct Fctx<'a> {
     sheets: &'a [String],
     /// EXTERNSHEET entries: (supporting book, first sheet, last sheet).
     externs: &'a [(u16, u16, u16)],
-    /// Per supporting book: whether it is this workbook, and its external names.
-    books: &'a [(bool, Vec<String>)],
+    books: &'a [Book],
     names: &'a [String],
 }
 
@@ -86,13 +191,21 @@ impl Palette {
 
 /// Reads an .xls file. Errors (not a BIFF8 workbook) leave the file to the fallback readers.
 pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
-    let mut loaded = read_plain(bytes)?;
-    super::xls_extras::restore(bytes, &mut loaded);
+    let (mut loaded, arrays) = read_parts(bytes)?;
+    if !super::xls_extras::restore(bytes, &mut loaded) {
+        crate::links::mark_older(&mut loaded.doc, &arrays);
+    }
     Ok(loaded)
 }
 
 /// What the workbook stream itself says, without the parts stored beside it.
+#[cfg(test)]
 pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
+    read_parts(bytes).map(|x| x.0)
+}
+
+/// The same with the cells that hold array formulas.
+pub(crate) fn read_parts(bytes: &[u8]) -> Result<(Loaded, Arrays), String> {
     let stream = cfb_stream(bytes, &["Workbook", "Book"]).map_err(|e| format!("not a readable xls file: {e}"))?;
     let recs = records(&stream);
     match recs.first() {
@@ -104,10 +217,10 @@ pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
     let mut xfs: Vec<XfRec> = Vec::new();
     let mut pal = Palette(DEFAULT_PALETTE);
     let mut bound: Vec<(usize, bool, String, u8)> = Vec::new();
-    let mut sst: Vec<String> = Vec::new();
+    let mut sst: Vec<(String, Vec<(u16, u16)>)> = Vec::new();
     let mut name_recs: Vec<NameRec> = Vec::new();
     let mut externs: Vec<(u16, u16, u16)> = Vec::new();
-    let mut books: Vec<(bool, Vec<String>)> = Vec::new();
+    let mut books: Vec<Book> = Vec::new();
     let mut date1904 = false;
     let mut active_tab = 0usize;
     let (mut book_protect, mut book_windows, mut book_hash) = (false, false, 0u16);
@@ -131,7 +244,8 @@ pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
                 strike: u16_at(d, 2) & 0x08 != 0,
                 color: u16_at(d, 4),
                 bold: u16_at(d, 6) >= 700,
-                underline: d.get(10).copied().unwrap_or(0) != 0,
+                underline: d.get(10).copied().unwrap_or(0),
+                vert: d.get(8).copied().unwrap_or(0),
                 name: short_string(d, 14),
             }),
             0x041E => {
@@ -143,7 +257,7 @@ pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
                 flags: u16_at(d, 4),
                 align: d.get(6).copied().unwrap_or(0),
                 rot: d.get(7).copied().unwrap_or(0),
-                indent: d.get(8).copied().unwrap_or(0) & 0x0F,
+                indent: d.get(8).copied().unwrap_or(0),
                 b1: u32_at(d, 10),
                 b2: u32_at(d, 14),
                 fill: u16_at(d, 18),
@@ -161,11 +275,21 @@ pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
             0x01AE => {
                 // SUPBOOK: this workbook (0x0401), an add-in (0x3A01) or another file.
                 let own = d.len() == 4 && u16_at(d, 2) == 0x0401;
-                books.push((own, Vec::new()));
+                books.push(if own { Book { own, ..Default::default() } } else { Book::other(d) });
+            }
+            0x0059 => {
+                if let Some(b) = books.last_mut() {
+                    b.at = u16_at(d, 2) as usize;
+                }
+            }
+            0x005A => {
+                if let Some(b) = books.last_mut() {
+                    b.cached(d);
+                }
             }
             0x0023 => {
                 if let Some(b) = books.last_mut() {
-                    b.1.push(short_string(d, 6));
+                    b.names.push(short_string(d, 6));
                 }
             }
             0x0017 => {
@@ -200,7 +324,7 @@ pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
                     if s.at_end() {
                         break;
                     }
-                    sst.push(s.string());
+                    sst.push(s.rich_string());
                 }
                 k = j - 1;
             }
@@ -216,42 +340,55 @@ pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
     let mut styles = Styles::default();
     let mut st = StyleCx { fonts: &fonts, formats: &formats, xfs: &xfs, pal: &pal, cache: HashMap::new() };
     let shift = if date1904 { 1462.0 } else { 0.0 };
+    let mut arrays = Arrays::new();
     let mut sheets: Vec<Sheet> = Vec::new();
     let mut tab_of: Vec<Option<usize>> = Vec::new();
     // The records of each sheet, and the charts with where they stand.
     let mut parts: Vec<&[Rec]> = Vec::new();
     let mut charts: Vec<ReadChart> = Vec::new();
-    let chart_cx = chart::ChartCx { fx: &fx, formats: &formats };
+    let chart_cx = chart::ChartCx { fx: &fx, formats: &formats, tabs: bound.iter().map(|b| b.2.clone()).collect() };
     for (pos, hidden, name, kind) in &bound {
         let start = recs.binary_search_by_key(pos, |r| r.0).ok();
         if *kind != 0 {
-            tab_of.push(None);
+            // A sheet that is one chart becomes a sheet with that chart.
             if let (CHART_SHEET, Some(start)) = (*kind, start) {
-                if let Some((tab, chart)) = chart::read(&recs[start + 1..sheet_end(&recs, start)], &chart_cx) {
-                    charts.push(ReadChart { home: None, at: [0.0, 0.0, 640.0, 400.0], tab, chart });
+                if let Some(chart) = chart::read(&recs[start + 1..sheet_end(&recs, start)], &chart_cx) {
+                    tab_of.push(Some(sheets.len()));
+                    charts.push(ReadChart { home: sheets.len(), at: [20.0, 20.0, 900.0, 560.0], chart });
+                    let mut sheet = Sheet::new(name);
+                    sheet.hidden = *hidden;
+                    sheet.gridlines = false;
+                    parts.push(&[]);
+                    sheets.push(sheet);
+                    continue;
                 }
             }
+            tab_of.push(None);
             continue;
         }
         tab_of.push(Some(sheets.len()));
         let mut sheet = Sheet::new(name);
         sheet.hidden = *hidden;
         let part = start.map_or(&[][..], |s| &recs[s + 1..sheet_end(&recs, s)]);
-        for c in read_sheet(part, &mut sheet, &fx, &mut st, &mut styles, &sst, shift, &blips) {
-            if let Some((tab, mut chart)) = chart::read(c.recs, &chart_cx) {
+        sheet.misc.code_name = super::xls_macro::code_name(part);
+        let mut own = Vec::new();
+        let drawn = read_sheet(part, &mut sheet, &fx, &mut st, &mut styles, &sst, shift, &blips, &mut own);
+        arrays.extend(own.into_iter().map(|(r, c)| (sheets.len(), r, c)));
+        for c in drawn {
+            if let Some(mut chart) = chart::read(c.recs, &chart_cx) {
                 if !c.anchor.is_empty() {
                     chart.extra.insert("anchor".into(), json!(c.anchor));
                 }
                 if !c.alt.is_empty() {
                     chart.extra.insert("alt".into(), json!(c.alt));
                 }
-                charts.push(ReadChart { home: Some(sheets.len()), at: c.at, tab, chart });
+                charts.push(ReadChart { home: sheets.len(), at: c.at, chart });
             }
         }
         parts.push(part);
         sheets.push(sheet);
     }
-    place_charts(charts, &tab_of, &mut sheets);
+    place_charts(charts, &mut sheets);
     // Defined names and auto-filter ranges.
     let mut names = Vec::new();
     for n in &name_recs {
@@ -274,7 +411,8 @@ pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
             continue;
         }
         if let Some(text) = decode(&n.rgce, &[], (0, 0), &fx) {
-            names.push(DefName::new(&n.name, &text));
+            let scope = tab_of.get((n.itab as usize).wrapping_sub(1)).copied().flatten().map(|si| sheets[si].name.clone());
+            names.push(DefName::new(&n.name, &text).scoped(scope));
         }
     }
     // Filters whose range came only from the sheet: the AUTOFILTER columns are offsets into it.
@@ -299,10 +437,17 @@ pub(crate) fn read_plain(bytes: &[u8]) -> Result<Loaded, String> {
         structure: true,
         windows: book_windows,
     });
+    if let (Some(code), Some(first)) = (super::xls_macro::code_name(&recs[..globals_end.min(recs.len())]), sheets.first_mut()) {
+        first.misc.book.get_or_insert_with(Default::default).code_name = Some(code);
+    }
+    let links: Vec<crate::links::Link> = books.iter().filter(|b| !b.own).filter_map(Book::link).collect();
+    if let Some(first) = sheets.first_mut().filter(|_| !links.is_empty()) {
+        first.misc.book.get_or_insert_with(Default::default).links = links;
+    }
     let sheets = sheets.into_iter().map(Arc::new).collect();
     let mut doc = Doc { sheets, names, props: super::xls_props::read(bytes), active, protection };
     pivot::read(bytes, &recs[..globals_end.min(recs.len())], &parts, &name_recs, &fx, &formats, &mut doc);
-    Ok(Loaded { doc, styles })
+    Ok((Loaded { doc, styles }, arrays))
 }
 
 /// Where the records of the sheet that starts at `start` end (its EOF; charts in it have their own BOF … EOF).
@@ -323,30 +468,19 @@ fn sheet_end(recs: &[Rec], start: usize) -> usize {
 
 /// A chart as it was read.
 struct ReadChart {
-    /// The sheet it stands on; None for a sheet that is one chart.
-    home: Option<usize>,
+    /// The sheet it stands on.
+    home: usize,
     /// Its place there in px.
     at: [f64; 4],
-    /// The tab its data is on.
-    tab: usize,
     chart: Chart,
 }
 
-/// Puts the charts on the sheets. A chart belongs to the sheet with its data: one that stood elsewhere (or was a
-/// sheet of its own) goes beside the cells it shows.
-fn place_charts(charts: Vec<ReadChart>, tab_of: &[Option<usize>], sheets: &mut [Sheet]) {
-    for (n, ReadChart { home, at, tab, mut chart }) in charts.into_iter().enumerate() {
-        let Some(si) = tab_of.get(tab).copied().flatten() else { continue };
-        let s = &mut sheets[si];
+/// Puts the charts on their sheets.
+fn place_charts(charts: Vec<ReadChart>, sheets: &mut [Sheet]) {
+    for (n, ReadChart { home, at, mut chart }) in charts.into_iter().enumerate() {
         chart.id = format!("c{}", n + 1);
         [chart.x, chart.y, chart.w, chart.h] = at;
-        if home != Some(si) {
-            let cells = s.cells.keys().map(|k| k.1 + 1).max().unwrap_or(0);
-            let right: f64 = (0..cells).map(|i| s.col_width(i)).sum();
-            let taken = s.charts.iter().filter(|o| o.x + o.w > right).map(|o| o.y + o.h).fold(0.0, f64::max);
-            (chart.x, chart.y) = (right + 20.0, taken + 20.0);
-        }
-        s.charts.push(chart);
+        sheets[home].charts.push(chart);
     }
 }
 
@@ -417,7 +551,37 @@ fn border_name(v: u32) -> Option<&'static str> {
     })
 }
 
+fn font_look(st: &mut Style, f: &FontRec, pal: &Palette) {
+    st.bold = f.bold.then_some(true);
+    st.italic = f.italic.then_some(true);
+    st.underline = (f.underline != 0).then_some(true);
+    st.underline_kind = match f.underline {
+        2 => Some("double".into()),
+        0x21 => Some("accounting".into()),
+        0x22 => Some("doubleAccounting".into()),
+        _ => None,
+    };
+    st.vert = match f.vert {
+        1 => Some("super".into()),
+        2 => Some("sub".into()),
+        _ => None,
+    };
+    st.strike = f.strike.then_some(true);
+    st.color = pal.hex(f.color);
+}
+
 impl StyleCx<'_> {
+    /// A font as a complete look.
+    fn look(&self, i: u16) -> Style {
+        let mut st = Style::default();
+        if let Some(f) = self.font(i) {
+            st.font = Some(f.name.clone());
+            st.size = Some(f.twips as f64 / 20.0);
+            font_look(&mut st, f, self.pal);
+        }
+        st
+    }
+
     fn font(&self, i: u16) -> Option<&FontRec> {
         let i = i as usize;
         self.fonts.get(if i >= 4 { i - 1 } else { i })
@@ -452,11 +616,7 @@ impl StyleCx<'_> {
             if base.map(|b| b.twips != f.twips).unwrap_or(true) {
                 st.size = Some(f.twips as f64 / 20.0);
             }
-            st.bold = f.bold.then_some(true);
-            st.italic = f.italic.then_some(true);
-            st.underline = f.underline.then_some(true);
-            st.strike = f.strike.then_some(true);
-            st.color = self.pal.hex(f.color);
+            font_look(&mut st, f, &self.pal);
         }
         let code = self.formats.get(&x.fmt).cloned().or_else(|| crate::io::xlsx::builtin_format(x.fmt as u32).map(str::to_string));
         st.num_fmt = code.filter(|c| c != "General");
@@ -486,7 +646,14 @@ impl StyleCx<'_> {
             r @ 1..=90 => Some(r as f64),
             r => Some(-((r as f64) - 90.0)),
         };
-        st.indent = (x.indent > 0).then_some(x.indent as f64);
+        let indent = x.indent & 0x0F;
+        st.indent = (indent > 0).then_some(indent as f64);
+        st.shrink = (x.indent & 0x10 != 0).then_some(true);
+        st.read_order = match x.indent >> 6 {
+            1 => Some("ltr".into()),
+            2 => Some("rtl".into()),
+            _ => None,
+        };
         st.locked = (x.flags & 1 == 0).then_some(false);
         st.hidden = (x.flags & 2 != 0).then_some(true);
         let side = |style: u32, color: u32| -> Option<BorderSide> {
@@ -507,7 +674,11 @@ impl StyleCx<'_> {
         if borders != Borders::default() {
             st.border = Some(borders);
         }
-        if (b2 >> 26) & 0x3F != 0 {
+        let fls = ((b2 >> 26) & 0x3F) as usize;
+        if fls > 1 && fls < crate::looks::PATTERNS.len() {
+            st.fill = self.pal.hex((x.fill >> 7) & 0x7F);
+            st.pattern = Some(crate::model::Pattern { kind: crate::looks::PATTERNS[fls].into(), color: self.pal.hex(x.fill & 0x7F) });
+        } else if fls != 0 {
             st.fill = self.pal.hex(x.fill & 0x7F).or_else(|| self.pal.hex((x.fill >> 7) & 0x7F));
         }
         st
@@ -524,9 +695,10 @@ fn read_sheet<'a, 'r>(
     fx: &Fctx,
     st: &mut StyleCx,
     styles: &mut Styles,
-    sst: &[String],
+    sst: &[(String, Vec<(u16, u16)>)],
     shift: f64,
     blips: &[xls_draw::Blip],
+    arrays: &mut Vec<(u32, u32)>,
 ) -> Vec<objects::ChartAt<'a, 'r>> {
     let body: Vec<Rec> = {
         let mut out = Vec::new();
@@ -543,6 +715,8 @@ fn read_sheet<'a, 'r>(
     };
     // Shared and array formulas, by their first cell.
     let mut shared: HashMap<(u16, u16), (Vec<u8>, Vec<u8>)> = HashMap::new();
+    // Rows and columns an array formula fills.
+    let mut sizes: HashMap<(u16, u16), (u32, u32)> = HashMap::new();
     for &(_, t, d) in &body {
         let (r, c) = (u16_at(d, 0), d.get(4).copied().unwrap_or(0) as u16);
         match t {
@@ -557,6 +731,9 @@ fn read_sheet<'a, 'r>(
                 let rgce = d.get(14..(14 + cce).min(d.len())).unwrap_or(&[]).to_vec();
                 let rgcb = d.get((14 + cce).min(d.len())..).unwrap_or(&[]).to_vec();
                 shared.entry((r, c)).or_insert((rgce, rgcb));
+                let size = (u16_at(d, 2).saturating_sub(r) as u32 + 1, d.get(5).copied().unwrap_or(0) as u32 - (c as u32).min(d.get(5).copied().unwrap_or(0) as u32) + 1);
+                sizes.insert((r, c), size);
+                arrays.push((r as u32, c as u32));
             }
             _ => {}
         }
@@ -595,8 +772,14 @@ fn read_sheet<'a, 'r>(
                 }
             }
             0x00FD => {
-                let s = sst.get(u32_at(d, 6) as usize).cloned().unwrap_or_default();
+                let (s, runs) = sst.get(u32_at(d, 6) as usize).cloned().unwrap_or_default();
+                let len = s.encode_utf16().count() as u32;
                 put(st, sheet, styles, r, c, x, Value::Str(s));
+                if let Some(cell) = sheet.cells.get_mut(&(r as u32, c as u32)).filter(|_| !runs.is_empty()) {
+                    let base = styles.get(cell.style).clone();
+                    let runs = runs.iter().map(|&(at, f)| crate::looks::Run { at: at as u32, style: crate::looks::part(&base, &st.look(f)) }).collect();
+                    cell.rich = crate::looks::tidy(runs, len);
+                }
             }
             0x0204 => put(st, sheet, styles, r, c, x, Value::Str(unicode_string(d, 6, true))),
             0x0205 => {
@@ -637,6 +820,13 @@ fn read_sheet<'a, 'r>(
                 let rgce = d.get(22..(22 + cce).min(d.len())).unwrap_or(&[]);
                 let rgcb = d.get((22 + cce).min(d.len())..).unwrap_or(&[]);
                 let text = match rgce.first() {
+                    // Another cell of an array formula shows what its first cell says.
+                    Some(0x01) if (u16_at(rgce, 1), u16_at(rgce, 3)) != (r, c) && sizes.contains_key(&(u16_at(rgce, 1), u16_at(rgce, 3))) => {
+                        let cell = sheet.cells.entry((r as u32, c as u32)).or_default();
+                        cell.input.clear();
+                        cell.spill_from = Some((u16_at(rgce, 1) as u32, u16_at(rgce, 3) as u32));
+                        None
+                    }
                     Some(0x01) => {
                         let key = (u16_at(rgce, 1), u16_at(rgce, 3));
                         shared.get(&key).and_then(|(t, b)| decode(t, b, (r as u32, c as u32), fx))
@@ -649,6 +839,7 @@ fn read_sheet<'a, 'r>(
                         let cell = sheet.cells.entry((r as u32, c as u32)).or_default();
                         cell.input = format!("={}", crate::formula::print(&expr));
                         cell.formula = Some(Arc::new(expr));
+                        cell.spill_size = sizes.get(&(r, c)).copied().filter(|(h, w)| h * w > 1);
                     }
                 }
             }
@@ -732,6 +923,9 @@ fn read_sheet<'a, 'r>(
             0x023E => {
                 sheet.gridlines = u16_at(d, 0) & 0x02 != 0;
                 frozen = u16_at(d, 0) & 0x08 != 0;
+                sheet.misc.view.headings = u16_at(d, 0) & 0x04 != 0;
+                sheet.misc.view.zeros = u16_at(d, 0) & 0x10 != 0;
+                sheet.misc.view.rtl = u16_at(d, 0) & 0x40 != 0;
             }
             0x0041 => {
                 if frozen {
@@ -1052,11 +1246,31 @@ fn dv_rule(d: &[u8], fx: &Fctx) -> Option<Vec<Validation>> {
         }
     }
     let has_op = !matches!(kind, "list" | "custom" | "any");
+    let mut extra = serde_json::Map::new();
+    let mut put = |k: &str, v: Json| {
+        extra.insert(k.into(), v);
+    };
+    for (k, t) in [("promptTitle", &strings[0]), ("errorTitle", &strings[1])] {
+        if !t.is_empty() {
+            put(k, json!(t));
+        }
+    }
+    match (flags >> 4) & 7 {
+        1 => put("errorStyle", json!("warning")),
+        2 => put("errorStyle", json!("information")),
+        _ => {}
+    }
+    for (k, is) in [("noDropdown", flags & 0x200 != 0), ("noError", flags & 1 << 19 == 0), ("noPrompt", !strings[2].is_empty() && flags & 1 << 18 == 0)] {
+        if is {
+            put(k, json!(true));
+        }
+    }
     Some(
         ranges
             .into_iter()
             .map(|range| Validation {
                 range,
+                extra: extra.clone(),
                 kind: kind.into(),
                 op: has_op.then(|| op.to_string()),
                 values: values.clone(),
@@ -1182,8 +1396,11 @@ fn area_text(r1: (u32, u32, bool, bool), r2: (u32, u32, bool, bool)) -> String {
 
 fn sheet_prefix(ixti: u16, fx: &Fctx) -> Option<String> {
     let &(book, first, last) = fx.externs.get(ixti as usize)?;
-    if !fx.books.get(book as usize).map(|b| b.0).unwrap_or(false) {
-        return None;
+    let b = fx.books.get(book as usize)?;
+    if !b.own {
+        let s = |i: u16| b.sheets.get(i as usize);
+        let name = if first == last { s(first)?.clone() } else { format!("{}:{}", s(first)?, s(last)?) };
+        return Some(crate::formula::print_sheet_prefix(&format!("[{}]{name}", b.book()?)));
     }
     if first >= 0xFFFE {
         return Some("#REF!".into());
@@ -1192,7 +1409,7 @@ fn sheet_prefix(ixti: u16, fx: &Fctx) -> Option<String> {
     if first == last {
         Some(format!("{}!", quote_sheet(a)))
     } else {
-        None
+        Some(crate::formula::print_sheet_prefix(&format!("{a}:{}", fx.sheets.get(last as usize)?)))
     }
 }
 
@@ -1392,7 +1609,9 @@ fn decode(rgce: &[u8], rgcb: &[u8], base: (u32, u32), fx: &Fctx) -> Option<Strin
                         let i = u16_at(rgce, p + 2) as usize;
                         p += 6;
                         let &(book, _, _) = fx.externs.get(ixti)?;
-                        let n = fx.books.get(book as usize)?.1.get(i.checked_sub(1)?)?.clone();
+                        let b = fx.books.get(book as usize)?;
+                        let n = b.names.get(i.checked_sub(1)?)?.clone();
+                        let n = if b.own || b.book().is_none() { n } else { format!("[{}]!{n}", b.book()?) };
                         st.push((n, ATOM));
                     }
                     0x3A => {

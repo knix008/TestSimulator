@@ -167,7 +167,7 @@ export function commentsIn(root) {
     if (seen.has(id)) { seen.get(id).spans.push(span); continue; }
     let replies = [];
     try { replies = JSON.parse(span.dataset.commentReplies || '[]'); } catch { replies = []; }
-    seen.set(id, { id, text: span.dataset.commentText ?? '', author: span.dataset.commentAuthor ?? '', date: span.dataset.commentDate ?? '', done: span.dataset.commentDone === '1', replies, spans: [span], quote: '' });
+    seen.set(id, { id, text: span.dataset.commentText ?? '', author: span.dataset.commentAuthor ?? '', date: span.dataset.commentDate ?? '', done: span.dataset.commentDone === '1', sign: span.dataset.commentSign ?? '', replies, spans: [span], quote: '' });
   }
   for (const comment of seen.values()) comment.quote = comment.spans.map((s) => s.textContent).join('').slice(0, 120);
   return [...seen.values()];
@@ -190,6 +190,14 @@ export function replyComment(root, id, text, author) {
   try { replies = JSON.parse(first.dataset.commentReplies || '[]'); } catch { replies = []; }
   replies.push({ author, date: now(), text });
   for (const span of spansOf(root, id)) span.dataset.commentReplies = JSON.stringify(replies);
+}
+
+export function deleteReply(root, id, n) {
+  const c = commentsIn(root).find((x) => x.id === id);
+  if (!c?.replies[n]) return false;
+  const replies = c.replies.filter((r, i) => i !== n);
+  for (const span of spansOf(root, id)) { if (replies.length) span.dataset.commentReplies = JSON.stringify(replies); else delete span.dataset.commentReplies; }
+  return true;
 }
 
 export function deleteComment(root, id) {

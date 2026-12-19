@@ -48,7 +48,7 @@ fn dispatch(ctx: &Ctx, name: &str, args: &[Expr]) -> V {
                 },
             })
         }
-        "ISREF" => V::Bool(matches!(args.first().map(|a| ctx.eval(a)), Some(V::Ref(_)))),
+        "ISREF" => V::Bool(matches!(args.first().map(|a| ctx.eval(a)), Some(V::Ref(_) | V::Refs(_)))),
         "ISFORMULA" | "FORMULATEXT" => {
             let r = match args.first().map(|a| ctx.eval(a)) {
                 Some(V::Ref(r)) => r,
@@ -76,7 +76,7 @@ fn dispatch(ctx: &Ctx, name: &str, args: &[Expr]) -> V {
                 V::Err(_) => 16.0,
                 V::Arr(_) => 64.0,
                 V::Lambda(_) => 128.0,
-                V::Ref(_) => 1.0,
+                V::Ref(_) | V::Refs(_) => 1.0,
             })
         }
         "ERROR.TYPE" => match args.first().map(|a| ctx.scalar(a)) {
@@ -105,6 +105,7 @@ fn dispatch(ctx: &Ctx, name: &str, args: &[Expr]) -> V {
             None => V::Num(ctx.doc.sheets.len() as f64),
             Some(a) => match ctx.eval(a) {
                 V::Ref(_) => V::Num(1.0),
+                V::Refs(l) => V::Num(l.iter().map(|r| r.sheet).collect::<std::collections::BTreeSet<_>>().len() as f64),
                 V::Err(e) => V::Err(e),
                 _ => V::Err(ErrKind::Value),
             },
@@ -150,7 +151,16 @@ fn dispatch(ctx: &Ctx, name: &str, args: &[Expr]) -> V {
                     _ if matches!(cell.map(|c| &c.value), Some(crate::value::Value::Str(_))) => "'".into(),
                     _ => String::new(),
                 }),
-                "color" | "parentheses" => V::Num(0.0),
+                "color" | "parentheses" => {
+                    let f = cell.map(|c| ctx.styles.num_fmt(c.style)).unwrap_or("General").to_lowercase();
+                    let colors = ["[black]", "[blue]", "[cyan]", "[green]", "[magenta]", "[red]", "[white]", "[yellow]", "[color"];
+                    let on = match what.as_str() {
+                        // A colour of its own for negative numbers.
+                        "color" => f.split(';').nth(1).is_some_and(|n| colors.iter().any(|c| n.contains(c))),
+                        _ => f.split(';').next().is_some_and(|n| n.contains('(') && !n.contains("_(")),
+                    };
+                    V::Num(on as u8 as f64)
+                }
                 _ => V::Err(ErrKind::Value),
             }
         }

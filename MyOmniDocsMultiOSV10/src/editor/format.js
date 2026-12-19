@@ -4,6 +4,9 @@
 // form the document model does not read (<font size>, <b> with a style) is put right afterwards.
 
 export const PARAGRAPH_STYLES = ['p', 'title', 'subtitle', 'h1', 'h2', 'h3', 'h4', 'h5', 'h6', 'quote', 'intense', 'code', 'caption', 'nospacing'];
+/** A style of the user's own (editor/styles.js): its id is the class of its paragraphs. */
+export const isOwnStyle = (id) => /^u-./.test(id ?? '');
+const classStyle = (id) => CLASS_STYLES.has(id) || isOwnStyle(id);
 const CLASS_STYLES = new Set(['title', 'subtitle', 'quote', 'intense', 'code', 'caption', 'nospacing']);
 const BLOCK_TAGS = new Set(['P', 'H1', 'H2', 'H3', 'H4', 'H5', 'H6', 'LI', 'DIV', 'BLOCKQUOTE', 'PRE', 'TD', 'TH']);
 export const LINE_SPACINGS = [1, 1.15, 1.5, 2, 2.5, 3];
@@ -27,6 +30,12 @@ export function editableRoot(node) {
     el = el.parentElement;
   }
   return root;
+}
+
+/** Gives the keys to the editing place round `node`: the text of a shape is one of its own inside `root`. */
+export function focusAt(node, root) {
+  const place = (node?.nodeType === 1 ? node : node?.parentElement)?.closest('.bt');
+  (place && root.contains(place) ? place : root).focus({ preventScroll: true });
 }
 
 /** The block that holds `node` (a paragraph, heading, list item, cell). */
@@ -116,12 +125,14 @@ function reselect(el) {
 }
 
 /** The element the caret is in (for the format panel). */
+let lastCaretElement = null;
 export function caretElement() {
   const range = selectionRange();
-  if (!range) return null;
+  // While a field of a dialog or a panel has the focus: where the caret was in the document.
+  if (!range || !editableRoot(range.startContainer)) return lastCaretElement?.isConnected ? lastCaretElement : null;
   const node = range.startContainer;
-  if (node.nodeType === 1) return node.childNodes[range.startOffset]?.nodeType === 1 ? node.childNodes[range.startOffset] : node;
-  return node.parentElement;
+  lastCaretElement = node.nodeType !== 1 ? node.parentElement : node.childNodes[range.startOffset]?.nodeType === 1 ? node.childNodes[range.startOffset] : node;
+  return lastCaretElement;
 }
 
 export function currentFontSize() {
@@ -332,14 +343,14 @@ export function blockStyle(block) {
   if (/^H[1-6]$/.test(block.tagName)) return block.tagName.toLowerCase();
   if (block.tagName === 'PRE') return 'code';
   if (block.tagName === 'BLOCKQUOTE') return 'quote';
-  const cls = [...block.classList].find((c) => CLASS_STYLES.has(c));
+  const cls = [...block.classList].find(classStyle);
   return cls ?? 'p';
 }
 
 /** Turns a block into another paragraph style (keeps its text, its alignment and spacing). */
 export function setBlockStyle(block, style) {
   if (!block || block.tagName === 'LI' || block.tagName === 'TD' || block.tagName === 'TH') {
-    if (block) { for (const c of CLASS_STYLES) block.classList.remove(c); if (CLASS_STYLES.has(style)) block.classList.add(style); }
+    if (block) { for (const c of [...block.classList].filter(classStyle)) block.classList.remove(c); if (classStyle(style)) block.classList.add(style); }
     return block;
   }
   const tag = /^h[1-6]$/.test(style) ? style : 'p';
@@ -350,8 +361,8 @@ export function setBlockStyle(block, style) {
     el.append(...block.childNodes);
     block.replaceWith(el);
   }
-  for (const c of CLASS_STYLES) el.classList.remove(c);
-  if (CLASS_STYLES.has(style)) el.classList.add(style);
+  for (const c of [...el.classList].filter(classStyle)) el.classList.remove(c);
+  if (classStyle(style)) el.classList.add(style);
   if (!el.className) el.removeAttribute('class');
   if (!el.childNodes.length) el.innerHTML = '<br>';
   return el;
@@ -376,7 +387,7 @@ export function applyBlockStyle(root, style) {
 }
 
 export function setAlign(root, align) {
-  for (const block of selectedBlocks(root)) block.style.textAlign = align === 'left' ? '' : align;
+  for (const block of selectedBlocks(root)) { block.style.textAlign = align === 'left' ? '' : align; block.style.textAlignLast = ''; }
 }
 
 export function currentAlign(root) {
@@ -545,6 +556,90 @@ export function textLine(block) {
   return { line: String(lowest.unit), font: `'${lowest.family.replace(/'/g, '')}'`, runs };
 }
 
+const SERIF = /명조|바탕|신명|궁서|샘물|옛체|순명|송체|myeongjo|batang|myungjo|gungsuh|serif(?! *kr)|song|mincho|ming|roman|times|garamond|georgia|cambria/i;
+/** The fonts that stand in for one this computer does not have: of its kind (with or without serifs). '' where it is here. */
+export function standIns(name) {
+  const clean = String(name ?? '').split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+  if (!clean || /sans|gothic|고딕|돋움|굴림/i.test(clean) || !SERIF.test(clean) || measuredFont(clean.toLowerCase())) return '';
+  return "Batang, '바탕', AppleMyungjo, 'Noto Serif KR', 'Noto Serif CJK KR', serif";
+}
+
+/** The rules that give text in `root` (which `scope` selects) whose fonts are not here others of their kind. */
+export function standInSheet(root, scope) {
+  const names = new Set();
+  for (const el of root.querySelectorAll(FONTED)) {
+    const name = (el.style.fontFamily || el.getAttribute('face') || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+    if (name) names.add(name);
+  }
+  return [...names].sort((a, b) => a.length - b.length).flatMap((name) => {
+    const list = standIns(name);
+    if (!list) return [];
+    const others = [...names].filter((n) => n !== name && n.includes(name)).map((n) => `:not([style*="${CSS.escape(n)}"])`).join('');
+    return [`${scope} [style*="${CSS.escape(name)}"]${others} { font-family: '${name.replace(/['\\]/g, '')}', ${list} !important; }`];
+  }).join('\n');
+}
+
+const SPACES = new Map();
+/** How wide a space is in these fonts (ems). */
+function spaceWidth(family) {
+  if (!SPACES.has(family)) {
+    measureCanvas ??= document.createElement('canvas').getContext('2d');
+    measureCanvas.font = `100px ${family}`;
+    SPACES.set(family, Math.round(measureCanvas.measureText(' ').width * 10) / 1000);
+  }
+  return SPACES.get(family);
+}
+
+/**
+ * The rules that make every space in `root` (which `scope` selects) half a letter wide, as documents
+ * of the .hwp kind have them, in whatever fonts its text has.
+ */
+export function spacesSheet(root, scope) {
+  const at = (selector, family) => `${scope} ${selector} { word-spacing: ${Math.round((0.5 - spaceWidth(family)) * 1000) / 1000}em; }`;
+  const names = new Map();
+  for (const el of root.querySelectorAll(FONTED)) {
+    const name = (el.style.fontFamily || el.getAttribute('face') || '').split(',')[0].trim().replace(/^['"]|['"]$/g, '');
+    if (name && !names.has(name)) names.set(name, getComputedStyle(el).fontFamily);
+  }
+  // Every text by the fonts of its paragraph; text of another size in them measures anew.
+  const bodies = new Map();
+  for (const el of root.querySelectorAll(`.doc-body :is(${BLOCKS}), .doc-notes :is(${BLOCKS}), .sheet-part :is(${BLOCKS}), .sheet-part`)) {
+    const key = `${el.tagName.toLowerCase()}${[...el.classList].filter((c) => /^[\w-]+$/.test(c)).map((c) => `.${c}`).join('')}`;
+    if (!bodies.has(key)) bodies.set(key, getComputedStyle(el).fontFamily);
+  }
+  const own = [...names.keys()].sort((a, b) => a.length - b.length);
+  return [
+    ...[...bodies].flatMap(([key, family]) => [at(`:where(${key})`, family), at(`:where(${key}) :is(span[style*="font-size"], sup, sub)`, family)]),
+    ...own.flatMap((name) => { const s = `:is(.doc-body, .doc-notes, .sheet-part) [style*="${CSS.escape(name)}"]`; return [at(s, names.get(name)), at(`${s} :is(span[style*="font-size"], sup, sub)`, names.get(name))]; }),
+  ].join('\n');
+}
+
+const SIZED = 'span[style*="font-size"], font[size]';
+const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, li, pre, td, th, blockquote';
+
+/**
+ * The size of a paragraph's own line (--text-size) where all of its text has sizes of its own: the
+ * smallest, so that no line is taller than its letters make it. A paragraph that was empty keeps the
+ * size it has (data-mk, fmtx.rs mark_size). The core works out the same (export/html.rs text_size).
+ */
+function textSize(block) {
+  const mark = parseFloat(block.dataset.mk ?? '') || 0;
+  let least = 0;
+  let plain = false;
+  if (block.querySelector(SIZED)) {
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    for (let node = walker.nextNode(); node && !plain; node = walker.nextNode()) {
+      if (!node.data.trim()) continue;
+      const sized = node.parentElement?.closest(SIZED);
+      if (!sized || !block.contains(sized)) { plain = true; break; }
+      const size = Math.round((parseFloat(getComputedStyle(sized).fontSize) || 0) * 7.5) / 10;
+      if (size && (!least || size < least)) least = size;
+    }
+  }
+  const size = plain ? mark : least || mark;
+  return size ? `${size}pt` : '';
+}
+
 const setVar = (el, name, value) => {
   if (el.style.getPropertyValue(name).trim() === value) return;
   if (value) el.style.setProperty(name, value); else el.style.removeProperty(name);
@@ -553,16 +648,19 @@ const setVar = (el, name, value) => {
 /** Each paragraph's lines (textLine) brought up to date, in the blocks under `root`. */
 export function fitTextLines(root) {
   const blocks = new Set();
-  for (const el of root.querySelectorAll(FONTED)) {
-    const block = el.closest('p, h1, h2, h3, h4, h5, h6, li, pre, td, th, blockquote');
+  for (const el of root.querySelectorAll(`${FONTED}, ${SIZED}, [data-mk]`)) {
+    const block = el.closest(BLOCKS);
     if (block && root.contains(block)) blocks.add(block);
   }
-  for (const el of root.querySelectorAll('[style*="--text-line"], [style*="--text-font"]')) blocks.add(el);
+  for (const el of root.querySelectorAll('[style*="--text-line"], [style*="--text-font"], [style*="--text-size"]')) blocks.add(el);
+  // (Measured before anything is written.)
+  const sizes = new Map([...blocks].map((block) => [block, textSize(block)]));
   const set = new Set();
   for (const block of blocks) {
     const { line, font, runs } = textLine(block);
     setVar(block, '--text-line', line);
     setVar(block, '--text-font', font);
+    setVar(block, '--text-size', sizes.get(block));
     // A paragraph's own spacing as --lines too (older pages have only its line-height), for its runs.
     const own = /^calc\(\s*([\d.]+)\s*\*/.exec(block.style.lineHeight ?? '');
     if (own) setVar(block, '--lines', own[1]);
@@ -582,18 +680,55 @@ const lineCss = (multiple) => `calc(${multiple} * var(--line, 1.15))`;
 export function setLineSpacing(root, multiple) {
   const m = multiple ? Math.round(Math.min(MAX_LINE_SPACING, Math.max(MIN_LINE_SPACING, multiple)) * 100) / 100 : null;
   for (const block of selectedBlocks(root)) {
-    block.style.lineHeight = m ? lineCss(m) : '';
-    // --lines too: runs in fonts of their own take their lines from it (editor.css).
-    if (m) block.style.setProperty('--lines', String(m)); else block.style.removeProperty('--lines');
+    setLineRule(block, null);
+    // (As its style measures: by the font's line or by the letters.)
+    if (m) setLineRule(block, lineRuleOf(block).rule === 'em' ? 'em' : '', m);
   }
+}
+
+const LINE_PROPS = ['--lx', '--em', '--lines', 'line-height'];
+/**
+ * A paragraph's own line rule: '' so many of the font's lines, 'em' so many times the letter size,
+ * 'gap' the letters and so many points, 'emLeast' the letters but at least so many points, 'exact',
+ * 'atLeast' (of the font's line); null: its style's. (The core: linefit.rs, fmtx.rs html.)
+ */
+export function setLineRule(block, rule, value = 1) {
+  for (const name of LINE_PROPS) block.style.removeProperty(name);
+  if (rule === null) return;
+  const set = (name, v) => block.style.setProperty(name, v);
+  if (rule === 'em') set('--em', String(value));
+  else if (rule === 'gap') set('--em', `calc(1em + ${value}pt)`);
+  else if (rule === 'emLeast') set('--em', `max(${value}pt, 1em)`);
+  else if (rule === 'exact') { set('--lx', 'exact'); set('--em', `${value}pt`); set('line-height', `${value}pt`); } else if (rule === 'atLeast') { set('--lx', 'atLeast'); set('--em', 'initial'); set('line-height', `max(${value}pt, 1em * var(--line, 1.15))`); } else {
+    // --lines too: runs in fonts of their own take their lines from it (editor.css).
+    set('--lines', String(value));
+    set('line-height', lineCss(value));
+    set('--em', 'initial');
+  }
+}
+
+/** How a paragraph's lines are measured, its own way or its style's: { rule, value }. */
+export function lineRuleOf(block) {
+  const s = block.style;
+  const lx = s.getPropertyValue('--lx').trim();
+  const points = (text) => { const m = /([\d.]+)(pt|px)/.exec(text); return m ? Math.round(Number(m[1]) * (m[2] === 'px' ? 75 : 100)) / 100 : 0; };
+  if (lx) return { rule: lx, value: points(s.lineHeight) };
+  const em = getComputedStyle(block).getPropertyValue('--em').trim();
+  if (/^[\d.]+$/.test(em)) return { rule: 'em', value: Math.round(Number(em) * 100) / 100 };
+  if (em.startsWith('calc(')) return { rule: 'gap', value: points(em) };
+  if (em.startsWith('max(')) return { rule: 'emLeast', value: points(em) };
+  const own = /^calc\(\s*([\d.]+)\s*\*/.exec(s.lineHeight ?? '');
+  const lines = own ? Number(own[1]) : parseFloat(getComputedStyle(block).getPropertyValue('--lines'));
+  return { rule: '', value: Number.isFinite(lines) && lines > 0 ? Math.round(lines * 100) / 100 : 1.15 };
 }
 
 /** A block's line spacing: its own, or its style's (--lines, editor.css). */
 export function lineSpacingOf(block) {
-  const own = /^calc\(\s*([\d.]+)\s*\*/.exec(block.style.lineHeight ?? '');
-  if (own) return Number(own[1]);
-  const lines = parseFloat(getComputedStyle(block).getPropertyValue('--lines'));
-  return Number.isFinite(lines) && lines > 0 ? Math.round(lines * 100) / 100 : 1.15;
+  const { rule, value } = lineRuleOf(block);
+  if (rule === '' || rule === 'em') return value;
+  // (In points: as so many times the letters.)
+  const size = (parseFloat(getComputedStyle(block).fontSize) || 14) * 0.75;
+  return Math.round(((rule === 'gap' ? size + value : value) / size) * 100) / 100;
 }
 
 /** The line spacing of the paragraph at the caret: its own, or its style's as shown. */

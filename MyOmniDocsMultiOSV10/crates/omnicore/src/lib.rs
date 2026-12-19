@@ -1,13 +1,17 @@
 //! One entry point for every core the app calls: the desktop host (core_call) and the web build
 //! (docscore-wasm) send the same `{method, args}` requests here. The method's prefix picks the core:
-//! `pdf.*` → pdfcore (except the PDF → spreadsheet / presentation conversions in `convert`), `slide.*` → slidecore, `sheet.*` → sheetcore,
-//! `collab.*` → the co-editing text (crates/collab), `spell.*` → spelling (crates/spellcore), `pkg.*` → macros and VBA projects in packages (`package`), everything else → docscore.
+//! `pdf.*` → pdfcore (except the PDF → document / spreadsheet / presentation conversions in `convert`), `slide.*` → slidecore, `sheet.*` → sheetcore,
+//! `collab.*` → the co-editing text (crates/collab), `spell.*` → spelling (crates/spellcore), `pkg.*` → macros and VBA projects in packages (`package`), `vba.*` → reading, editing and running VBA projects (crates/vbahost), everything else → docscore.
 
 use serde_json::{json, Value};
 
 mod convert;
+mod finished;
 mod graphics;
+mod lock;
+mod lock_parts;
 pub mod package;
+mod repair;
 
 /// Runs one request.
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
@@ -16,9 +20,14 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     // Conversions that need two cores.
     match method {
         "pdf.toXlsx" => return convert::to_xlsx(args),
+        "pdf.toDoc" => return convert::to_doc(args),
         "pdf.toPptx" => return convert::to_pptx(args),
         "pkg.extras" => return package::extras(args),
         "pkg.embed" => return package::embed(args),
+        "pkg.unlock" => return lock::unlock(args),
+        "pkg.lock" => return lock::lock(args),
+        "pkg.repair" => return repair::repair(args),
+        "pkg.final" => return finished::call(args),
         _ => {}
     }
     match method.split_once('.').map(|(prefix, _)| prefix) {
@@ -27,6 +36,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         Some("sheet") => sheetcore::api::call(method, args),
         Some("collab") => collab::api::call(method, args),
         Some("spell") => spellcore::api::call(method, args),
+        Some("vba") => vbahost::api::call(method, args),
         _ => docscore::api::call(method, args),
     }
 }

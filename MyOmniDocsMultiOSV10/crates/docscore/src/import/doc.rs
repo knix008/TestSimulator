@@ -5,9 +5,11 @@
 //! Data stream's picture records), fields (merge fields, page numbers, hyperlinks…) and revision
 //! marks. Field codes are hidden, their results shown when the field is not one the model knows.
 
+#[path = "doc_object.rs"]
+mod object;
+
 use crate::export::doc::sprm;
 use crate::model::*;
-use crate::util;
 use std::collections::HashMap;
 use std::io::Read;
 
@@ -27,6 +29,9 @@ pub fn read(bytes: &[u8]) -> crate::util::Result<Document> {
     let table = stream(&mut cfb, table_name).unwrap_or_default();
     let data = stream(&mut cfb, "/Data").unwrap_or_default();
     let mut reader = Reader::new(&word, &table, &data);
+    if let Some(own) = stream(&mut cfb, crate::export::doc::OWN) {
+        reader.objects.own = object::Own::read(&own, &word, &data);
+    }
     let mut doc = reader.document();
     read_summary(&mut cfb, &mut doc);
     Ok(doc)
@@ -124,6 +129,13 @@ fn shd(v: &[u8]) -> String {
     if pattern == 1 { colorref(u32_of(v)) } else { colorref(u32_of(&v[4..])) }
 }
 
+/// The pattern of a Shd and its colour.
+fn shd_pattern(v: &[u8]) -> (String, String) {
+    let name = if v.len() < 10 { "" } else { crate::tablefx::shade_name(u16_of(&v[8..])) };
+    let ink = if name.is_empty() { String::new() } else { colorref(u32_of(v)) };
+    (name.into(), if name.is_empty() || !ink.is_empty() { ink } else { "#000000".into() })
+}
+
 /// Character properties of a run.
 #[derive(Clone, Default)]
 struct Chp {
@@ -132,6 +144,7 @@ struct Chp {
     pic: Option<u32>,
     data: bool,
     hidden: bool,
+    asian: String,
     istd: u16,
     ins_author: u16,
     del_author: u16,
@@ -157,6 +170,8 @@ struct Pap {
     in_table: bool,
     ttp: bool,
     itap: u32,
+    /// A paragraph that ends a cell, or a row, of a table in a cell.
+    inner: (bool, bool),
     borders: [String; 4],
     shading: String,
     ilfo: u16,
@@ -165,9 +180,15 @@ struct Pap {
     tdef: Option<Vec<u8>>,
     table_borders: Option<[bool; 6]>,
     cell_shading: Vec<String>,
+    cell_patterns: Vec<(String, String)>,
+    /// From which cell to which, the sides (top 1, left 2, bottom 4, right 8) and the room there.
+    cell_rooms: Vec<(u8, u8, u8, i32)>,
     row_height: i32,
     header: bool,
     table_jc: u16,
+    x: crate::fmtx::ParaX,
+    /// The room inside its borders (pt).
+    space: f32,
 }
 
 struct Style {
@@ -233,6 +254,30 @@ struct Builder {
     rows: Vec<(Vec<Vec<Block>>, Pap)>,
     cells: Vec<Vec<Block>>,
     cell: Vec<Block>,
+    /// The tables round the one being read (it stands in a cell of the last of them).
+    outer: Vec<Around>,
+}
+
+/// The rows, cells and blocks read of a table, while one in a cell of it is read.
+type Around = (Vec<(Vec<Vec<Block>>, Pap)>, Vec<Vec<Block>>, Vec<Block>);
+
+impl Builder {
+    /// Reads on at the depth `deep` (1: a table of the text): inner tables end, or begin.
+    fn at_depth(&mut self, deep: usize) {
+        while self.outer.len() + 1 < deep {
+            self.outer.push((std::mem::take(&mut self.rows), std::mem::take(&mut self.cells), std::mem::take(&mut self.cell)));
+        }
+        while self.outer.len() + 1 > deep.max(1) {
+            let rows = std::mem::take(&mut self.rows);
+            let rest: Vec<Block> = std::mem::take(&mut self.cells).into_iter().flatten().chain(std::mem::take(&mut self.cell)).collect();
+            let Some(level) = self.outer.pop() else { break };
+            (self.rows, self.cells, self.cell) = level;
+            if !rows.is_empty() {
+                self.cell.push(Block::Table(build_table(rows)));
+            }
+            self.cell.extend(rest);
+        }
+    }
 }
 
 struct Reader<'a> {
@@ -255,9 +300,18 @@ struct Reader<'a> {
     frames: Vec<Frame>,
     /// Commented text of the main story: (first cp, cp after, comment id).
     comment_ranges: Vec<(usize, usize, String)>,
+    objects: object::Objects,
 }
 
 /// Field offsets in the FIB: (fc, lcb) of entry `index` of FibRgFcLcb97.
+/// The format's packed date as "2026-12-19T09:30:00Z".
+pub fn dttm_text(d: u32) -> String {
+    if d == 0 {
+        return String::new();
+    }
+    format!("{:04}-{:02}-{:02}T{:02}:{:02}:00Z", 1900 + ((d >> 20) & 0x1FF), (d >> 16) & 0xF, (d >> 11) & 0x1F, (d >> 6) & 0x1F, d & 0x3F)
+}
+
 fn fclcb(word: &[u8], index: usize) -> (usize, usize) {
     let count = u16_at(word, 0x98) as usize;
     if index >= count {
@@ -286,6 +340,7 @@ impl<'a> Reader<'a> {
             endnote_refs: HashMap::new(),
             frames: Vec::new(),
             comment_ranges: Vec::new(),
+            objects: Default::default(),
         };
         r.read_text();
         r.chpx = r.property_pages(12, false);
@@ -609,10 +664,18 @@ impl<'a> Reader<'a> {
         let mut has_cv = false;
         for (code, v) in sprm::parse(grpprl) {
             let m = &mut c.marks;
+            if code != 0x083C && crate::docsprm::read_letters(&mut m.x, code, v) {
+                continue;
+            }
             match code {
                 sprm::C_FBOLD => m.bold = on(v, m.bold),
                 sprm::C_FITALIC => m.italic = on(v, m.italic),
-                sprm::C_FSTRIKE | 0x2A53 => m.strike = on(v, m.strike),
+                sprm::C_FSTRIKE => m.strike = on(v, m.strike),
+                0x2A53 => {
+                    m.x.double_strike = on(v, m.x.double_strike);
+                    m.strike |= m.x.double_strike;
+                }
+                sprm::C_RGFTC1 => c.asian = self.font(u16_of(v)),
                 sprm::C_FSMALLCAPS => m.small_caps = on(v, m.small_caps),
                 sprm::C_FCAPS => m.caps = on(v, m.caps),
                 0x083C => c.hidden = on(v, c.hidden),
@@ -683,19 +746,17 @@ impl<'a> Reader<'a> {
             }
             self.apply_chp(&mut c, &grp);
         }
-        let date = |d: u32| {
-            if d == 0 {
-                return String::new();
-            }
-            format!("{:04}-{:02}-{:02}T{:02}:{:02}:00Z", 1900 + ((d >> 20) & 0x1FF), (d >> 16) & 0xF, (d >> 11) & 0x1F, (d >> 6) & 0x1F, d & 0x3F)
-        };
+        c.marks.x.hidden = c.hidden;
+        if !c.marks.font.is_empty() && c.asian != c.marks.font {
+            c.marks.x.asian_font = std::mem::take(&mut c.asian);
+        }
         if let Some(ch) = &mut c.marks.ins {
             ch.author = self.authors.get(c.ins_author as usize).cloned().unwrap_or_default();
-            ch.date = date(c.ins_date);
+            ch.date = dttm_text(c.ins_date);
         }
         if let Some(ch) = &mut c.marks.del {
             ch.author = self.authors.get(c.del_author as usize).cloned().unwrap_or_default();
-            ch.date = date(c.del_date);
+            ch.date = dttm_text(c.del_date);
         }
         if c.marks.font.eq_ignore_ascii_case("Consolas") || c.marks.font.eq_ignore_ascii_case("Courier New") {
             c.marks.code = true;
@@ -708,6 +769,9 @@ impl<'a> Reader<'a> {
     fn apply_pap(&self, p: &mut Pap, grpprl: &[u8]) {
         for (code, v) in sprm::parse(grpprl) {
             let b = v.first().copied().unwrap_or(0);
+            if crate::docsprm::read_paragraph(&mut p.x, &mut p.space, code, v) {
+                continue;
+            }
             match code {
                 sprm::P_JC80 | sprm::P_JC => p.jc = Some(b),
                 sprm::P_DXA_LEFT80 | sprm::P_DXA_LEFT => p.left = Some(i32::from(i16_of(v))),
@@ -722,10 +786,11 @@ impl<'a> Reader<'a> {
                 sprm::P_FBIDI => p.bidi = b != 0,
                 sprm::P_FIN_TABLE => p.in_table = b != 0,
                 sprm::P_FTTP => p.ttp = b != 0,
+                sprm::P_FINNER_CELL => p.inner.0 = b != 0,
+                sprm::P_FINNER_TTP => p.inner.1 = b != 0,
                 sprm::P_ITAP => p.itap = u32_of(v),
                 0x664A => p.itap = (p.itap as i32 + u32_of(v) as i32).max(0) as u32,
                 sprm::P_BRC_TOP80 | sprm::P_BRC_LEFT80 | sprm::P_BRC_BOTTOM80 | sprm::P_BRC_RIGHT80 => p.borders[(code - sprm::P_BRC_TOP80) as usize] = brc80_css(u32_of(v)),
-                0xC64E..=0xC651 => p.borders[(code - 0xC64E) as usize] = brc_css(v),
                 sprm::P_SHD80 => p.shading = shd80(u16_of(v)),
                 0xC64D => p.shading = shd(v),
                 0x460B => p.ilfo = u16_of(v),
@@ -746,7 +811,11 @@ impl<'a> Reader<'a> {
                     p.table_borders = Some(on);
                 }
                 sprm::T_DEF_TABLE_SHD80 => p.cell_shading = v.chunks_exact(2).map(|c| shd80(u16::from_le_bytes([c[0], c[1]]))).collect(),
-                0xD612 => p.cell_shading = v.chunks_exact(10).map(shd).collect(),
+                0xD612 => {
+                    p.cell_shading = v.chunks_exact(10).map(shd).collect();
+                    p.cell_patterns = v.chunks_exact(10).map(shd_pattern).collect();
+                }
+                0xD632 if v.len() >= 6 && v[3] == 3 => p.cell_rooms.push((v[0], v[1], v[2], i32::from(i16_of(&v[4..])))),
                 sprm::T_DYA_ROW_HEIGHT => p.row_height = i32::from(i16_of(v)).abs(),
                 sprm::T_TABLE_HEADER => p.header = b != 0,
                 sprm::T_JC80 | 0x548A => p.table_jc = u16_of(v),
@@ -778,7 +847,7 @@ impl<'a> Reader<'a> {
         (direct, from_style)
     }
 
-    fn picture(&self, offset: u32) -> Option<Image> {
+    fn picture(&self, offset: u32) -> Option<Inline> {
         let at = offset as usize;
         let lcb = u32_at(self.data, at) as usize;
         let cb_header = u16_at(self.data, at + 4) as usize;
@@ -793,11 +862,23 @@ impl<'a> Reader<'a> {
             start += 1 + self.data.get(start).copied().unwrap_or(0) as usize;
         }
         let end = (at + lcb).min(self.data.len());
+        let (id, look) = object::look(self.data.get(start..end)?);
+        if let Some(own) = self.objects.own.get(&id.to_string()).and_then(|o| o.into_iter().next()) {
+            return Some(own);
+        }
         let (bytes, ext) = find_blip(self.data.get(start..end)?, 0)?;
-        let src = util::data_url(&bytes, &format!("picture.{ext}"));
+        let mut image = crate::officeart::found(&bytes, &format!("picture.{ext}"));
+        look.read_picture(&mut image.fx);
+        if let Some(crate::officeart::Value::Text(t)) = look.get("wzDescription") {
+            image.alt.clone_from(t);
+        }
+        // (Its size is the whole picture's.)
+        let cut = image.fx.cut().unwrap_or_default();
+        let (mx, my) = (mx * (1.0 - cut[1] - cut[3]), my * (1.0 - cut[0] - cut[2]));
         let width = (pt(goal_w) * mx * 100.0).round() / 100.0;
         let height = (pt(goal_h) * my * 100.0).round() / 100.0;
-        Some(Image { src, width, height, ..Default::default() })
+        (image.width, image.height) = (width, height);
+        Some(Inline::Image(image))
     }
 
     /// Main text, headers, notes: the blocks of the text from `start` to `end`.
@@ -880,18 +961,22 @@ impl<'a> Reader<'a> {
             return;
         }
         let mut chp = self.chp_at(cp);
-        if chp.hidden {
+        if chp.hidden && !self.frames.is_empty() {
             return;
         }
-        if let Some((.., id)) = self.comment_ranges.iter().find(|(a, z, _)| (*a..*z).contains(&cp)) {
+        if let Some((.., id)) = self.comment_ranges.iter().filter(|(a, z, _)| (*a..*z).contains(&cp)).max_by_key(|r| r.0) {
             chp.marks.comment = id.clone();
         }
         let out = b.segments.last_mut().expect("a segment");
         match c {
             0x01 if chp.special && !chp.data => {
                 if let Some(image) = chp.pic.and_then(|at| self.picture(at)) {
-                    out.push(Inline::Image(image));
+                    out.push(image);
                 }
+            }
+            0x08 if chp.special => {
+                let placed = self.placed_at(cp);
+                b.segments.last_mut().expect("a segment").extend(placed);
             }
             0x02 => {
                 if let Some(id) = self.footnote_refs.get(&cp) {
@@ -954,6 +1039,9 @@ impl<'a> Reader<'a> {
             b.blocks.truncate(frame.blocks);
             out.truncate(from);
             b.blocks.push(Block::Toc { levels, label });
+        } else if let Some(own) = instr.strip_prefix("ADDIN OMD ").and_then(|name| self.objects.own.get(name.trim())) {
+            out.truncate(from);
+            out.extend(own);
         } else if let Some(kind) = super::docx::field_kind(&instr) {
             out.truncate(from);
             out.push(Inline::Field { field: kind });
@@ -989,7 +1077,10 @@ impl<'a> Reader<'a> {
             self.finish_paragraph(b, direct, from_style);
             return;
         }
-        let row_end = mark == 7 && (direct.ttp || (direct.tdef.is_none() && !direct.in_table && b.cell.is_empty() && b.segments.iter().all(|s| s.is_empty()) && !b.cells.is_empty() && self.last_was_cell(cp)));
+        let deep = if mark == 7 { 1 } else { direct.itap.clamp(1, 30) as usize };
+        b.at_depth(deep);
+        let cell_end = mark == 7 || (deep > 1 && direct.inner.0);
+        let row_end = (deep > 1 && direct.inner.1) || mark == 7 && (direct.ttp || (direct.tdef.is_none() && !direct.in_table && b.cell.is_empty() && b.segments.iter().all(|s| s.is_empty()) && !b.cells.is_empty() && self.last_was_cell(cp)));
         if row_end {
             b.segments = vec![Vec::new()];
             b.columns.clear();
@@ -1003,8 +1094,12 @@ impl<'a> Reader<'a> {
         self.finish_paragraph(b, direct, from_style);
         let added: Vec<Block> = b.blocks.drain(before..).collect();
         b.rows = table_rows;
-        b.cell.extend(added);
-        if mark == 7 {
+        // (The empty paragraph after an inner table that ends the cell is only there for that.)
+        let only_end = cell_end && matches!(b.cell.last(), Some(Block::Table(_))) && matches!(&added[..], [Block::Paragraph(p)] if p.inlines.is_empty());
+        if !only_end {
+            b.cell.extend(added);
+        }
+        if cell_end {
             let cell = std::mem::take(&mut b.cell);
             b.cells.push(cell);
         }
@@ -1040,7 +1135,8 @@ impl<'a> Reader<'a> {
             p.align = match pap.jc {
                 Some(1) => "center",
                 Some(2) => "right",
-                Some(3) | Some(4) => "justify",
+                Some(3) => "justify",
+                Some(4) => "distribute",
                 _ => "",
             }
             .into();
@@ -1050,17 +1146,30 @@ impl<'a> Reader<'a> {
             p.space_before = pap.before.map(pt);
             p.space_after = pap.after.map(pt);
             p.line_height = pap.line.and_then(|(line, multiple)| (multiple && line > 0).then(|| (f32::from(line) / 240.0 * 100.0).round() / 100.0));
+            p.x = pap.x.clone();
+            if p.heading_level().is_some() {
+                p.x.outline = 0;
+            }
+            if let Some((line, false)) = pap.line.filter(|(line, _)| *line != 0) {
+                (p.x.line_rule, p.x.line_pt) = (if line < 0 { "exact" } else { "atLeast" }.into(), pt(i32::from(line).abs()));
+            }
             p.keep_lines = pap.keep;
             p.keep_with_next = pap.keep_next && p.heading_level().is_none();
             p.page_break_before = pap.page_break_before;
             p.rtl = pap.bidi;
             p.shading = pap.shading.clone();
-            let [top, left, bottom, right] = &pap.borders;
+            let mut borders = pap.borders.clone();
+            // (Newer files say each line twice, the second time with its colour.)
+            let finer = std::mem::take(&mut p.x.borders);
+            if finer.len() == 4 {
+                borders = [0, 3, 2, 1].map(|k: usize| finer[k].clone());
+            }
+            let [top, left, bottom, right] = &borders;
             if p.inlines.is_empty() && top.is_empty() && left.is_empty() && right.is_empty() && !bottom.is_empty() && !pap.in_table {
                 b.blocks.push(Block::Rule);
                 continue;
             }
-            p.border = [top, left, bottom, right].into_iter().find(|s| !s.is_empty()).cloned().unwrap_or_default();
+            crate::fmtx::set_borders(&mut p, vec![top.clone(), right.clone(), bottom.clone(), left.clone()], if finer.is_empty() { 4.0 } else { pap.space });
             if let Some(mut list) = self.list_info(pap.ilfo, pap.ilvl) {
                 // The list's own indents come with the list.
                 let _ = &from_style;
@@ -1115,7 +1224,11 @@ impl<'a> Reader<'a> {
             let stop = u32_at(bkl, ibkl * 4) as usize;
             Some((start, stop))
         };
-        let mut out = Vec::new();
+        // Dates and answers (dttm, depth, how far the comment answered stands from it).
+        let extra = self.sub(crate::export::doc::ATRD_EXTRA);
+        let extra = if extra.len() >= n * 18 { extra } else { &[] };
+        let mut thread_of: Vec<usize> = Vec::new();
+        let mut out: Vec<Comment> = Vec::new();
         for k in 0..n {
             let cp = u32_at(refs, k * 4) as usize;
             let atrd = (n + 1) * 4 + k * 30;
@@ -1125,14 +1238,24 @@ impl<'a> Reader<'a> {
             let (a, z) = (base + u32_at(txt, k * 4) as usize, base + u32_at(txt, k * 4 + 4) as usize);
             let blocks = self.story(a, z.min(end), &[]);
             let text = blocks.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p.plain()) } else { None }).collect::<Vec<_>>().join("\n").trim().to_string();
+            let author = owners.get(ibst).cloned().unwrap_or_default();
+            let date = if extra.is_empty() { String::new() } else { dttm_text(u32_at(extra, k * 18)) };
+            let back = if extra.is_empty() || u32_at(extra, k * 18 + 6) == 0 { 0 } else { (u32_at(extra, k * 18 + 10) as i32).unsigned_abs() as usize };
+            if let Some(thread) = k.checked_sub(back).filter(|_| back > 0).map(|t| thread_of[t]) {
+                thread_of.push(thread);
+                out[thread].replies.push(Comment { author, date, text, ..Default::default() });
+                continue;
+            }
+            thread_of.push(out.len());
             let (start, stop) = range_of(tag).filter(|(s, e)| s < e && *e <= ccp_text).unwrap_or((cp.saturating_sub(1), cp));
             self.comment_ranges.push((start, stop, id.clone()));
-            out.push(Comment { id, author: owners.get(ibst).cloned().unwrap_or_default(), text, ..Default::default() });
+            out.push(Comment { id, author, date, text, ..Default::default() });
         }
         out
     }
 
     fn flush_table(&mut self, b: &mut Builder) {
+        b.at_depth(1);
         if b.rows.is_empty() {
             return;
         }
@@ -1150,6 +1273,9 @@ impl<'a> Reader<'a> {
         let ccp_text = if ccp_text == 0 || ccp_text > self.chars.len() { self.chars.len() } else { ccp_text };
         let mut doc = Document::new();
 
+        let boxes = ccp_text + ccp_ftn + ccp_hdd + ccp_mcr + ccp_atn + u32_at(word, 0x60) as usize;
+        self.read_drawn([(0, boxes), (ccp_text + ccp_ftn, boxes + u32_at(word, 0x64) as usize)]);
+
         // Sections.
         let sed = self.sub(6);
         let n = sed.len().saturating_sub(4) / 16;
@@ -1160,13 +1286,6 @@ impl<'a> Reader<'a> {
             let grp = if fc_sepx == 0xFFFF_FFFF { &[][..] } else { self.word.get(fc_sepx + 2..fc_sepx + 2 + u16_at(self.word, fc_sepx) as usize).unwrap_or(&[]) };
             let (page, title) = page_setup(grp);
             sections.push((end, page, title));
-        }
-        if let Some((_, page, title)) = sections.last() {
-            doc.page = page.clone();
-            doc.different_first = *title;
-        }
-        if sections.first().is_some_and(|s| s.2) {
-            doc.different_first = true;
         }
         let dop = self.sub(31);
         doc.different_odd_even = dop.first().is_some_and(|b| b & 1 != 0);
@@ -1197,12 +1316,41 @@ impl<'a> Reader<'a> {
         let comments = self.annotations(ccp_text, atn_base, atn_base + ccp_atn);
         doc.comments = comments;
 
-        let section_ends: Vec<(usize, PageSetup)> = sections.iter().map(|(e, p, _)| (*e, p.clone())).collect();
+        let mut section_ends: Vec<(usize, PageSetup)> = sections.iter().map(|(e, p, title)| (*e, PageSetup { x: crate::pagex::PageX { title_page: *title, ..p.x.clone() }, ..p.clone() })).collect();
+        // Headers and footers: per section, even header, header, even footer, footer, first header, first footer.
+        let hdd = self.sub(11);
+        let count = hdd.len() / 4;
+        let base = ccp_text + ccp_ftn;
+        for (s, (_, page)) in section_ends.iter_mut().enumerate() {
+            let mut own = crate::pagex::SectionParts::default();
+            for (k, name) in ["evenHeader", "header", "evenFooter", "footer", "firstHeader", "firstFooter"].into_iter().enumerate() {
+                let i = 6 + s * 6 + k;
+                if i + 1 >= count.saturating_sub(1) {
+                    break;
+                }
+                let (a, z) = (u32_at(hdd, i * 4) as usize, u32_at(hdd, i * 4 + 4) as usize);
+                if z <= a {
+                    continue;
+                }
+                let mut blocks = self.story(base + a, base + z, &[]);
+                while blocks.len() > 1 && matches!(blocks.last(), Some(Block::Paragraph(p)) if p.inlines.is_empty()) {
+                    blocks.pop();
+                }
+                if let Some(slot) = own.slot(name) {
+                    *slot = Some(if crate::pagex::blank(&blocks) { Vec::new() } else { blocks });
+                }
+            }
+            page.x.own = Some(Box::new(own));
+        }
+        if let Some((_, page)) = section_ends.last() {
+            doc.page = page.clone();
+        }
         doc.blocks = self.story(0, ccp_text, &section_ends);
         lists_from_markers(&mut doc.blocks);
         if doc.blocks.is_empty() {
             doc.blocks.push(Block::para("p", ""));
         }
+        crate::pagex::settle(&mut doc);
         for (endnote, stories) in [(false, fstories), (true, estories)] {
             for (id, a, z) in stories {
                 let mut blocks = self.story(a, z, &[]);
@@ -1216,45 +1364,6 @@ impl<'a> Reader<'a> {
                 }
             }
         }
-
-        // Headers and footers: per section, even header, header, even footer, footer, first header, first footer.
-        let hdd = self.sub(11);
-        let count = hdd.len() / 4;
-        let base = ccp_text + ccp_ftn;
-        let story_range = |i: usize| -> Option<(usize, usize)> {
-            if i + 1 >= count.saturating_sub(1) {
-                return None;
-            }
-            let (a, z) = (u32_at(hdd, i * 4) as usize, u32_at(hdd, i * 4 + 4) as usize);
-            (z > a).then_some((base + a, base + z))
-        };
-        let mut found: [Option<(usize, usize)>; 6] = [None; 6];
-        let mut s = 0;
-        while 6 + s * 6 + 6 < count {
-            for (k, slot) in found.iter_mut().enumerate() {
-                if slot.is_none() {
-                    *slot = story_range(6 + s * 6 + k);
-                }
-            }
-            s += 1;
-        }
-        let mut read = |k: usize| -> Vec<Block> {
-            let Some((a, z)) = found[k] else { return Vec::new() };
-            let mut blocks = self.story(a, z, &[]);
-            while blocks.len() > 1 && matches!(blocks.last(), Some(Block::Paragraph(p)) if p.inlines.is_empty()) {
-                blocks.pop();
-            }
-            if blocks.len() == 1 && matches!(&blocks[0], Block::Paragraph(p) if p.inlines.is_empty()) {
-                blocks.clear();
-            }
-            blocks
-        };
-        doc.even_header = read(0);
-        doc.header = read(1);
-        doc.even_footer = read(2);
-        doc.footer = read(3);
-        doc.first_header = read(4);
-        doc.first_footer = read(5);
 
         // The body font and size from the Normal style.
         if let Some(Some(normal)) = self.styles.first() {
@@ -1297,11 +1406,21 @@ fn page_setup(grp: &[u8]) -> (PageSetup, bool) {
             sprm::S_FTITLE_PAGE => title = v.first().is_some_and(|b| *b != 0),
             sprm::S_FPGN_RESTART => restart = v.first().is_some_and(|b| *b != 0),
             sprm::S_PGN_START97 => start = u.max(1) as u32,
-            _ => {}
+            sprm::S_BKC => match v.first() {
+                Some(0) => page.continuous = true,
+                Some(3) => page.x.starts_on = "even".into(),
+                Some(4) => page.x.starts_on = "odd".into(),
+                _ => {}
+            },
+            _ => crate::docsprm::read_section(&mut page, code, v),
         }
+    }
+    if page.x.columns.len() != usize::from(page.columns) || page.columns < 2 {
+        page.x.columns.clear();
     }
     if restart {
         page.start_number = start;
+        page.x.restart = true;
     }
     (page, title)
 }
@@ -1378,6 +1497,8 @@ fn build_table(rows: Vec<(Vec<Vec<Block>>, Pap)>) -> Table {
         right: i32,
         flags: u16,
         borders: [bool; 4],
+        lines: Vec<String>,
+        first: usize,
         parts: usize,
     }
     let layouts: Vec<Option<Vec<Slot>>> = rows
@@ -1399,7 +1520,9 @@ fn build_table(rows: Vec<(Vec<Vec<Block>>, Pap)>) -> Table {
                         continue;
                     }
                 }
-                slots.push(Slot { left: edges[k], right: edges[k + 1], flags, borders, parts: 1 });
+                // (Top, left, bottom, right there.)
+                let lines = tc.map(|tc| [0, 3, 2, 1].map(|e| Some(brc80_css(u32_of(&tc[4 + e * 4..]))).filter(|b| !b.is_empty()).unwrap_or_else(|| "none".into())).to_vec()).unwrap_or_default();
+                slots.push(Slot { left: edges[k], right: edges[k + 1], flags, borders, lines, first: k, parts: 1 });
             }
             Some(slots)
         })
@@ -1502,7 +1625,34 @@ fn build_table(rows: Vec<(Vec<Vec<Block>>, Pap)>) -> Table {
             };
             let shading = pap.cell_shading.get(k).cloned().unwrap_or_default();
             owners.insert(left, (r, row.cells.len()));
-            row.cells.push(Cell { blocks: if blocks.is_empty() { vec![Block::para("p", "")] } else { blocks }, colspan: span as u32, rowspan: 1, shading, valign: valign.into(), ..Default::default() });
+            // (Definitions are by the cells as the row counts them.)
+            let nth = slot.map_or(k, |s| s.first);
+            let (pattern, pattern_color) = pap.cell_patterns.get(nth).cloned().unwrap_or_default();
+            let mut margins = [0.0, 5.4, 0.0, 5.4];
+            let mut own = false;
+            for (_, _, sides, room) in pap.cell_rooms.iter().filter(|(a, b, ..)| (usize::from(*a)..usize::from(*b)).contains(&nth)) {
+                for (bit, side) in [(1u8, 0usize), (2, 3), (4, 2), (8, 1)] {
+                    if sides & bit != 0 {
+                        margins[side] = pt(*room);
+                        own = true;
+                    }
+                }
+            }
+            let x = crate::objx::CellX {
+                pattern,
+                pattern_color,
+                margins: if own { margins.to_vec() } else { Vec::new() },
+                direction: match (flags >> 2) & 7 {
+                    1 => "down",
+                    3 => "up",
+                    5 => "vertical",
+                    _ => "",
+                }
+                .into(),
+                no_wrap: flags & 0x2000 != 0,
+                ..Default::default()
+            };
+            row.cells.push(Cell { blocks: if blocks.is_empty() { vec![Block::para("p", "")] } else { blocks }, colspan: span as u32, rowspan: 1, shading, valign: valign.into(), borders: slot.map(|s| s.lines.clone()).unwrap_or_default(), x });
         }
         table.rows.push(row);
     }
@@ -1523,6 +1673,16 @@ fn build_table(rows: Vec<(Vec<Vec<Block>>, Pap)>) -> Table {
     if table.widths.len() != columns {
         table.widths.clear();
     }
+    // The cells' own lines, where they say more than the table's: what a table without any in its cells has.
+    if table.rows.iter().flat_map(|r| &r.cells).flat_map(|c| &c.borders).any(|b| !b.is_empty() && b != "none") {
+        if table.borders == "none" {
+            table.borders = "grid".into();
+        }
+        crate::cellborders::settle(&mut table);
+    } else {
+        table.rows.iter_mut().flat_map(|r| &mut r.cells).for_each(|c| c.borders.clear());
+    }
+    crate::tablefx::share_margins(&mut table);
     table
 }
 

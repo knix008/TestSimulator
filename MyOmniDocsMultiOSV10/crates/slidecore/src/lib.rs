@@ -2,13 +2,18 @@
 //! themes, layouts, templates and preset shape geometry. See API.md.
 
 pub mod api;
+pub mod deck;
 pub mod diagram;
+pub mod effects;
 pub mod geom;
 pub mod ink;
+pub mod keep;
 pub mod layouts;
 pub mod model;
 pub mod odp;
+pub mod patterns;
 pub mod ppt;
+mod ppt_show;
 pub mod ppt_write;
 pub mod pptx;
 pub mod templates;
@@ -19,6 +24,12 @@ pub use model::Pres;
 
 /// Reads a presentation file (by name and content).
 pub fn import(name: &str, bytes: &[u8]) -> util::Result<Pres> {
+    let pres = import_native(name, bytes)?;
+    Ok(keep::detach(bytes, pres))
+}
+
+/// Reads what the format itself says, without what this program kept beside it.
+pub fn import_native(name: &str, bytes: &[u8]) -> util::Result<Pres> {
     let lower = name.to_ascii_lowercase();
     let mut pres = if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
         ppt::read(bytes)?
@@ -46,14 +57,28 @@ pub fn import(name: &str, bytes: &[u8]) -> util::Result<Pres> {
     Ok(pres)
 }
 
-/// Writes a presentation: pptx, potx, ppsx, pptm, odp, ppt, json.
+/// A written file with what its format has no form for kept beside.
+fn kept(pres: &Pres, file: Vec<u8>) -> util::Result<Vec<u8>> {
+    match import_native("", &file) {
+        Ok(native) => keep::attach(pres, file, &native),
+        // Nothing to compare with (no slides): the file as it is.
+        Err(_) => Ok(file),
+    }
+}
+
+/// Writes a presentation: pptx, potx, ppsx (and their macro forms), odp, otp, fodp, ppt, pps, pot, json.
 pub fn export(pres: &Pres, format: &str) -> util::Result<Vec<u8>> {
     match format.to_ascii_lowercase().trim_start_matches('.') {
         "pptx" | "pptm" => pptx::write(pres, pptx::Variant::Pptx),
         "potx" => pptx::write(pres, pptx::Variant::Potx),
         "ppsx" => pptx::write(pres, pptx::Variant::Ppsx),
-        "odp" => odp::write(pres),
-        "ppt" => ppt_write::write(pres),
+        "potm" => pptx::write(pres, pptx::Variant::Potm),
+        "ppsm" => pptx::write(pres, pptx::Variant::Ppsm),
+        "odp" => kept(pres, odp::write(pres)?),
+        "otp" => kept(pres, odp::write_template(pres)?),
+        "fodp" => kept(pres, odp::write_flat(pres)?),
+        // Templates and shows of the legacy format differ from presentations by their name only.
+        "ppt" | "pps" | "pot" => kept(pres, ppt_write::write(pres)?),
         "json" => serde_json::to_vec(pres).map_err(|e| e.to_string()),
         other => Err(format!("unknown export format: {other}")),
     }

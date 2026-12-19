@@ -366,7 +366,7 @@ pub fn flash_fill(wb: &Workbook, si: usize, r: u32, c: u32) -> Res<Vec<(u32, Str
 
 // ───────────────────────── Fill Series
 
-fn add_months(serial: f64, months: i64) -> f64 {
+pub(crate) fn add_months(serial: f64, months: i64) -> f64 {
     let (y, m, d) = crate::dates::ymd(serial);
     let total = y * 12 + (m - 1) + months;
     let (ny, nm) = (total.div_euclid(12), total.rem_euclid(12) + 1);
@@ -374,7 +374,7 @@ fn add_months(serial: f64, months: i64) -> f64 {
     crate::dates::serial(ny, nm, day).unwrap_or(serial) + serial.fract()
 }
 
-fn add_weekdays(serial: f64, k: i64) -> f64 {
+pub(crate) fn add_weekdays(serial: f64, k: i64) -> f64 {
     let mut s = serial;
     let step = if k >= 0 { 1.0 } else { -1.0 };
     let mut left = k.abs();

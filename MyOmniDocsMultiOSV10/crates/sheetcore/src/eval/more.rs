@@ -1,8 +1,8 @@
 //! Text and web functions: REGEXTEST, REGEXEXTRACT, REGEXREPLACE, ASC, DBCS, BAHTTEXT, ENCODEURL,
 //! FILTERXML, WEBSERVICE and IMAGE.
 //!
-//! WEBSERVICE always returns #VALUE!: formulas never reach the network, so a workbook cannot leak
-//! data or change when it is recalculated offline. IMAGE returns a picture value (see
+//! WEBSERVICE is #VALUE! here: the core never reaches the network. The page asks, gets the answer and gives it
+//! to the cell (eval/extra.rs). IMAGE returns a picture value (see
 //! `value::image_value`): the cell shows the picture, and everything that reads the cell as text gets
 //! the alternative text.
 
@@ -36,7 +36,7 @@ pub fn call(ctx: &Ctx, name: &str, args: &[Expr]) -> Option<V> {
     Some(match name {
         "WEBSERVICE" => match ctx.scalar(&args[0]) {
             V::Err(e) => V::Err(e),
-            _ => V::Err(ErrKind::Value),
+            v => to_str(&v).and_then(|u| super::extra::ask("web", u.trim())).map_or_else(V::Err, V::Str),
         },
         "ASC" => ctx.lift_args(args, &|a| text(to_str(&a[0]).map(|s| asc(&s)))),
         "DBCS" => ctx.lift_args(args, &|a| text(to_str(&a[0]).map(|s| dbcs(&s)))),
@@ -245,7 +245,7 @@ const THAI_DIGITS: [&str; 10] = ["ศูนย์", "หนึ่ง", "สอ�
 const THAI_UNITS: [&str; 6] = ["", "สิบ", "ร้อย", "พัน", "หมื่น", "แสน"];
 
 /// Reads a whole number in Thai words; `more` says that larger digits come before it.
-fn thai_number(n: u64, more: bool) -> String {
+pub(super) fn thai_number(n: u64, more: bool) -> String {
     if n >= 1_000_000 {
         let hi = thai_number(n / 1_000_000, more);
         let lo = n % 1_000_000;

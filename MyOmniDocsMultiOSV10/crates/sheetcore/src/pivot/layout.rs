@@ -225,8 +225,9 @@ pub fn layout(doc: &Doc, styles: Option<&Styles>, home: usize, p: &Pivot, ko: bo
 /// The number format of a source column: that of its first number.
 pub fn source_format(doc: &Doc, styles: &Styles, e: &Engine, col: usize) -> Option<String> {
     let s = &e.data.src;
-    if col >= e.data.width() {
-        return None;
+    if let Some(g) = e.data.group(col) {
+        // Items that are in no chosen group look as they do in the source.
+        return if g.by == "items" { source_format(doc, styles, e, g.base) } else { None };
     }
     let sheet = &doc.sheets[s.sheet];
     (s.rect.r1 + 1..=s.rect.r2).find_map(|r| sheet.get(r, s.rect.c1 + col as u32).filter(|x| matches!(x.value, Value::Num(_))).map(|x| styles.num_fmt(x.style).to_string())).filter(|f| f != "General")
@@ -294,7 +295,7 @@ pub fn place(e: &Engine, styles: Option<&Styles>, ko: bool) -> Layout {
         let Ok(i) = e.data.find(&p.filters[fi].field) else { continue };
         let by = e.data.group(i).map_or("", |g| g.by.as_str());
         let shown_items = match &p.filters[fi].items {
-            _ if p.filters[fi].days.is_some() => str_of(w.many),
+            _ if p.filters[fi].days.is_some() || p.filters[fi].period.is_some() => str_of(w.many),
             None => str_of(w.all),
             Some(l) if l.len() == 1 => {
                 let v = e.data.items(i).into_iter().find(|v| item_text(v) == l[0]).filter(|v| matches!(v, Value::Num(_)));

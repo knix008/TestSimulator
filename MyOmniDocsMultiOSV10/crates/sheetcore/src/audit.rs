@@ -25,7 +25,7 @@ pub struct IgnoredError {
 pub fn precedents(doc: &Doc, si: usize, r: u32, c: u32) -> Vec<(usize, Rect)> {
     let mut out = Vec::new();
     if let Some(f) = doc.sheets.get(si).and_then(|s| s.get(r, c)).and_then(|x| x.formula.clone()) {
-        crate::calc::precedents(doc, si, &f, 0, &mut out);
+        crate::calc::precedents_at(doc, si, &f, (r, c), 0, &mut out);
     }
     out.dedup();
     out
@@ -38,7 +38,7 @@ pub fn dependents(doc: &Doc, si: usize, r: u32, c: u32) -> Vec<(usize, u32, u32)
         for (&(rr, cc), cell) in &sheet.cells {
             let Some(f) = &cell.formula else { continue };
             let mut refs = Vec::new();
-            crate::calc::precedents(doc, s, f, 0, &mut refs);
+            crate::calc::precedents_at(doc, s, f, (rr, cc), 0, &mut refs);
             if refs.iter().any(|(rs, rect)| *rs == si && rect.contains(r, c)) {
                 out.push((s, rr, cc));
             }
@@ -116,7 +116,7 @@ fn children(e: &Expr) -> Vec<&Expr> {
     match e {
         Expr::Func(_, a) => a.iter().collect(),
         Expr::Call(f, a) => std::iter::once(f.as_ref()).chain(a.iter()).collect(),
-        Expr::Neg(x) | Expr::Plus(x) | Expr::Percent(x) | Expr::Paren(x) => vec![x.as_ref()],
+        Expr::Neg(x) | Expr::Plus(x) | Expr::Percent(x) | Expr::Paren(x) | Expr::At(x) => vec![x.as_ref()],
         Expr::Bin(_, a, b) => vec![a.as_ref(), b.as_ref()],
         Expr::Array(rows) => rows.iter().flatten().collect(),
         _ => vec![],
@@ -133,7 +133,7 @@ fn child_mut(e: &mut Expr, i: usize) -> Option<&mut Expr> {
                 a.get_mut(i - 1)
             }
         }
-        Expr::Neg(x) | Expr::Plus(x) | Expr::Percent(x) | Expr::Paren(x) => (i == 0).then_some(x.as_mut()),
+        Expr::Neg(x) | Expr::Plus(x) | Expr::Percent(x) | Expr::Paren(x) | Expr::At(x) => (i == 0).then_some(x.as_mut()),
         Expr::Bin(_, a, b) => match i {
             0 => Some(a.as_mut()),
             1 => Some(b.as_mut()),
@@ -153,7 +153,7 @@ const ATOMIC: &[&str] = &["LET", "LAMBDA", "MAP", "REDUCE", "SCAN", "MAKEARRAY",
 
 /// The next part to evaluate: the leftmost innermost node whose parts are all values.
 fn next(e: &Expr, top: bool, parent: Option<&str>) -> Option<Vec<usize>> {
-    let atomic = matches!(e, Expr::Call(..) | Expr::Bin(BinOp::Range, ..)) || matches!(e, Expr::Func(n, _) if ATOMIC.contains(&n.as_str()));
+    let atomic = matches!(e, Expr::Call(..) | Expr::At(_) | Expr::Bin(BinOp::Range | BinOp::Union | BinOp::Isect, ..)) || matches!(e, Expr::Func(n, _) if ATOMIC.contains(&n.as_str()));
     if !atomic {
         let me = match e {
             Expr::Func(n, _) => Some(n.as_str()),
@@ -172,7 +172,9 @@ fn next(e: &Expr, top: bool, parent: Option<&str>) -> Option<Vec<usize>> {
         Expr::Ref(_) | Expr::Spill(_) | Expr::Table(_) => top || (!keep && !(parent.is_some() && is_area(e))),
         Expr::Name(_) => !keep,
         Expr::Func(..) | Expr::Call(..) => atomic || children(e).iter().all(|c| is_literal(c) || reflike(c)),
-        Expr::Bin(BinOp::Range, ..) => true,
+        Expr::At(_) => true,
+        // Areas are read by the function they are given to.
+        Expr::Bin(BinOp::Range | BinOp::Union | BinOp::Isect, ..) => top || parent.is_none(),
         Expr::Neg(_) | Expr::Plus(_) | Expr::Percent(_) | Expr::Paren(_) | Expr::Bin(..) => children(e).iter().all(|c| is_literal(c)),
         _ => false,
     };
@@ -283,6 +285,7 @@ fn literal_of(v: &V, ctx: &Ctx) -> Option<Expr> {
         V::Str(s) => Expr::Str(s.clone()),
         V::Bool(b) => Expr::Bool(*b),
         V::Err(e) => Expr::Err(*e),
+        V::Refs(_) => return None,
         V::Arr(a) => {
             if a.rows * a.cols > 400 {
                 return None;
@@ -567,7 +570,7 @@ pub fn go_to_special(wb: &Workbook, si: usize, kind: &str, types: &[String], wit
             }
             v
         }
-        "conditional" => return sheet.conditional.iter().map(|x| x.range).collect(),
+        "conditional" => return sheet.conditional.iter().flat_map(|x| x.areas()).collect(),
         "validation" => return sheet.validation.iter().map(|x| x.range).collect(),
         "precedents" | "dependents" => {
             let sel: Vec<(u32, u32)> = match within {
@@ -656,12 +659,15 @@ pub fn api(wb: &Workbook, method: &str, args: &Json) -> Result<Json, String> {
             let file = args.get("file").and_then(|v| v.as_str()).unwrap_or("");
             // What floats over the cells comes drawn from the screen side.
             let over: Vec<crate::pagesetup::Over> = args.get("objects").cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-            let html = crate::pagesetup::print_html(wb, &sheets, file, selection, &over);
+            let html = {
+                let drawn: Vec<crate::pagesetup::Drawn> = args.get("cells").cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+                crate::pagesetup::print_html(wb, &sheets, file, selection, &over, &drawn)
+            };
             let first = sheets.first().copied().unwrap_or(si);
             let (w, h) = wb.doc.sheets[first].page.paper_mm();
             Ok(json!({ "html": html, "width": w, "height": h, "pages": html.matches("<section class=\"sp").count() }))
         }
-        "sheet.pageLayout" => Ok(crate::pagesetup::layout_json(&wb.doc.sheets[si])),
+        "sheet.pageLayout" => Ok(crate::pagesetup::layout_json(&wb.doc.sheets[si], args.get("selection").and_then(crate::addr::rect_from_json))),
         other => Err(format!("unknown method: {other}")),
     }
 }

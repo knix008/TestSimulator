@@ -49,6 +49,25 @@ pub fn text(s: &str) -> Run<Outcome> {
 pub fn boolean(b: bool) -> Run<Outcome> {
     done(Value::Bool(b))
 }
+thread_local! {
+    /// The size of the app's window in points, as the page gives it with each call.
+    static WINDOW: std::cell::Cell<(f64, f64)> = const { std::cell::Cell::new((960.0, 600.0)) };
+}
+
+pub fn set_window(width: f64, height: f64) {
+    WINDOW.set((width, height));
+}
+
+/// Left, Top, Width, Height and the usable size of the window; forms are placed with them.
+pub fn window_edge(name: &str) -> Option<f64> {
+    match name {
+        "left" | "top" => Some(0.0),
+        "width" | "usablewidth" => Some(WINDOW.get().0),
+        "height" | "usableheight" => Some(WINDOW.get().1),
+        _ => None,
+    }
+}
+
 pub fn long(n: i64) -> Run<Outcome> {
     done(Value::int(n))
 }

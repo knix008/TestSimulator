@@ -146,6 +146,18 @@ const wordScenes = [
     const bottom = Math.min(innerHeight, Math.max(t.bottom, menu ? menu.getBoundingClientRect().bottom : 0) + 12);
     return { x: left, y: top, width: right - left, height: bottom - top };
   }],
+  ['textmenu', 'the context menu of selected text: its commands in rows of icons', async () => {
+    const a = app();
+    a.updateSettings({ bottomOpen: false }, { quiet: true });
+    const v = a.view();
+    selectWords(v.body);
+    a.api?.rememberRange?.();
+    const r = getSelection().getRangeAt(0).getBoundingClientRect();
+    getSelection().anchorNode.parentElement.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: r.left + 40, clientY: r.bottom - 4 }));
+    await sleep(400);
+    const m = document.querySelector('.menu-layer .popup-menu')?.getBoundingClientRect() ?? r;
+    return { x: r.left - 40, y: r.top - 40, width: Math.max(m.right - r.left + 80, 520), height: Math.min(innerHeight, m.bottom + 12) - r.top + 40 };
+  }],
   ['bottom', 'the bottom panel: history, comments, problems and statistics', async () => {
     app().updateSettings({ bottomOpen: true, bottomTab: 'stats', bottomHeight: 200 }, { quiet: true });
     await sleep(400);

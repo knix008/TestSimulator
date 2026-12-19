@@ -12,9 +12,6 @@ use slidecore::odp::{DrawingReader, DrawingWriter};
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
 
-/// Anchors further down than this would make the file huge: those shapes are written on the table itself.
-const MAX_ANCHOR_ROW: u32 = 20_000;
-
 /// The drawing of one sheet: by cell, and what is not held by one.
 #[derive(Default)]
 pub(crate) struct Placed {
@@ -67,7 +64,7 @@ pub(crate) fn place(wb: &Workbook, si: usize, sheet: &Sheet, writer: &mut Drawin
     for (i, (s, mut el)) in list.iter().zip(els).enumerate() {
         let (x, y, w, h) = shapes::cell_box(&el);
         let ((c, _), (r, _)) = (grid.cols().locate(x.max(0.0)), grid.rows().locate(y.max(0.0)));
-        let on_table = s.anchor == "absolute" || r >= MAX_ANCHOR_ROW;
+        let on_table = s.anchor == "absolute";
         if !on_table {
             shift(&mut el, -grid.cols().start(c) * PT, -grid.rows().start(r) * PT);
         }

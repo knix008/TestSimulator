@@ -636,6 +636,9 @@ pub fn marks_in(p: &Paragraph, a: usize, b: usize, out: &mut Vec<Marks>) {
 
 // ───────────────────────── bookmarks inside paragraphs
 
+/// The user's selection travels with the document as a bookmark of this name.
+pub const SELECTION: &str = "_macro_selection";
+
 /// Takes the bookmark fields out; gives (name, from, to) by position.
 pub fn take_marks(blocks: &mut [Block]) -> Vec<(String, usize, usize)> {
     fn walk(blocks: &mut [Block], at: &mut usize, starts: &mut Vec<(String, usize)>, out: &mut Vec<(String, usize, usize)>) {
@@ -689,7 +692,7 @@ pub fn put_marks(blocks: &mut [Block], marks: &[(String, usize, usize)]) {
     let mut points: Vec<(usize, bool, String)> = Vec::new();
     for (name, a, b) in marks {
         let l = &ix.leaves[ix.leaf(*a)];
-        if l.kind == LeafKind::Para && *a == l.start && (*b == l.end() - 1 || *b == l.end()) {
+        if name != SELECTION && l.kind == LeafKind::Para && *a == l.start && (*b == l.end() - 1 || *b == l.end()) {
             if let Some(p) = para_mut(blocks, &l.path).filter(|p| p.bookmark.is_empty()) {
                 p.bookmark = name.clone();
                 continue;

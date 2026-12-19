@@ -198,7 +198,9 @@ fn drawn_borders_come_back() {
         assert_eq!(sides.len(), 4, "{ext}: {sides:?}");
         assert_eq!((sides[0].as_str(), sides[3].as_str()), ("none", "none"), "{ext}");
         assert!(sides[2].contains("double") && sides[2].contains("#ff0000"), "{ext}: {sides:?}");
-        assert!(table.rows[1].cells[1].borders.iter().all(String::is_empty), "{ext}: {:?}", table.rows[1].cells[1].borders);
+        // (In .hwp and .hwpx every cell names its lines: the plain ones.)
+        let plain = |b: &String| b.is_empty() || (ext.starts_with("hwp") && b.ends_with("solid #000000"));
+        assert!(table.rows[1].cells[1].borders.iter().all(plain), "{ext}: {:?}", table.rows[1].cells[1].borders);
     }
 }
 

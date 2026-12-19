@@ -4,6 +4,7 @@
 //! written straight into the model and calculated when a formula's value is next read; everything
 //! else goes through the same operations the editor uses.
 
+mod across;
 mod app;
 mod charts;
 mod format;
@@ -224,6 +225,8 @@ pub struct SheetHost {
     /// The selection was changed by the macro.
     pub moved: bool,
     dirty: Vec<Key>,
+    /// How many of these have their own value although the rest waits (manual calculation).
+    fresh: usize,
     manual: bool,
     events_on: bool,
     alerts: bool,
@@ -289,6 +292,7 @@ impl SheetHost {
             active_cell: (0, 0),
             moved: false,
             dirty: Vec::new(),
+            fresh: 0,
             manual: false,
             events_on: true,
             alerts: true,
@@ -402,6 +406,7 @@ impl SheetHost {
 
     /// Calculates what depends on the cells written since the last time.
     fn settle(&mut self) {
+        self.fresh = 0;
         if !self.dirty.is_empty() {
             let d = std::mem::take(&mut self.dirty);
             self.wb.recalc(&d);
@@ -519,6 +524,11 @@ impl SheetHost {
 
     /// The cell's value; calculated first when it has to be.
     fn read_cell(&mut self, si: usize, r: u32, c: u32) -> Cell {
+        if self.manual && self.fresh < self.dirty.len() {
+            let new = self.dirty[self.fresh..].to_vec();
+            self.fresh = self.dirty.len();
+            self.wb.recalc_new(&new);
+        }
         if !self.dirty.is_empty() && !self.manual {
             let needs = self.wb.doc.sheets[si].get(r, c).is_none_or(|x| x.formula.is_some() || x.spill_from.is_some());
             if needs {
@@ -582,8 +592,65 @@ impl SheetHost {
 
     fn event(&mut self, source: Node, prefix: &'static str, name: &'static str, args: Vec<Value>) {
         if self.events_on && !self.readonly && self.handlers.contains(name) {
-            self.queue.push(Event { source: href(source), prefix, name, args });
+            self.queue.push(Event { source: href(source), prefix: prefix.into(), name: name.into(), args });
         }
+    }
+
+    /// Something the user did in the workbook, as the events its macros hear:
+    /// `{ name, sheet, ranges?, r?, c? }`.
+    pub fn user_events(&mut self, e: &Json) -> Vec<Event> {
+        let name = e["name"].as_str().unwrap_or("");
+        let si = e["sheet"].as_u64().map_or(self.wb.doc.active, |i| i as usize);
+        let uid = self.uid(si);
+        let areas: Vec<Rect> = e["ranges"].as_array().map(|a| a.iter().filter_map(sheetcore::addr::rect_from_json).collect()).unwrap_or_default();
+        let areas = if areas.is_empty() { vec![Rect::cell(e["r"].as_u64().unwrap_or(0) as u32, e["c"].as_u64().unwrap_or(0) as u32)] } else { areas };
+        let rng = || wrap(Node::Range(Rc::new(Rng { sheet: uid, areas: areas.clone(), by: By::Cells })));
+        let sheet = || wrap(Node::Sheet(uid));
+        let no = || Value::Bool(false);
+        let mut out = Vec::new();
+        let mut add = |source: Node, prefix: &'static str, name: &'static str, args: Vec<Value>| {
+            if self.handlers.contains(name) {
+                out.push(Event { source: href(source), prefix: prefix.into(), name: name.into(), args });
+            }
+        };
+        match name {
+            "open" => add(Node::Book, "workbook", "open", vec![]),
+            "activatebook" => add(Node::Book, "workbook", "activate", vec![]),
+            "beforeclose" => add(Node::Book, "workbook", "beforeclose", vec![no()]),
+            "beforesave" => add(Node::Book, "workbook", "beforesave", vec![Value::Bool(e["as"].as_bool().unwrap_or(false)), no()]),
+            "aftersave" => add(Node::Book, "workbook", "aftersave", vec![Value::Bool(true)]),
+            "newsheet" => add(Node::Book, "workbook", "newsheet", vec![sheet()]),
+            "change" => {
+                add(Node::Sheet(uid), "worksheet", "change", vec![rng()]);
+                add(Node::Book, "workbook", "sheetchange", vec![sheet(), rng()]);
+            }
+            "selectionchange" => {
+                add(Node::Sheet(uid), "worksheet", "selectionchange", vec![rng()]);
+                add(Node::Book, "workbook", "sheetselectionchange", vec![sheet(), rng()]);
+            }
+            "activate" => {
+                add(Node::Sheet(uid), "worksheet", "activate", vec![]);
+                add(Node::Book, "workbook", "sheetactivate", vec![sheet()]);
+            }
+            "deactivate" => {
+                add(Node::Sheet(uid), "worksheet", "deactivate", vec![]);
+                add(Node::Book, "workbook", "sheetdeactivate", vec![sheet()]);
+            }
+            "calculate" => {
+                add(Node::Sheet(uid), "worksheet", "calculate", vec![]);
+                add(Node::Book, "workbook", "sheetcalculate", vec![sheet()]);
+            }
+            "beforedoubleclick" => {
+                add(Node::Sheet(uid), "worksheet", "beforedoubleclick", vec![rng(), no()]);
+                add(Node::Book, "workbook", "sheetbeforedoubleclick", vec![sheet(), rng(), no()]);
+            }
+            "beforerightclick" => {
+                add(Node::Sheet(uid), "worksheet", "beforerightclick", vec![rng(), no()]);
+                add(Node::Book, "workbook", "sheetbeforerightclick", vec![sheet(), rng(), no()]);
+            }
+            _ => {}
+        }
+        out
     }
 
     /// Cells changed: the sheet's and the workbook's events.

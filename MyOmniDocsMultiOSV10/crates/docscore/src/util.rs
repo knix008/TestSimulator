@@ -361,13 +361,30 @@ pub fn data_url(bytes: &[u8], name: &str) -> String {
     format!("data:{};base64,{}", image_mime(bytes, name), base64::engine::general_purpose::STANDARD.encode(bytes))
 }
 
+/// The same with the bytes packed, for a file that is only kept (not shown).
+pub fn packed_url(bytes: &[u8], name: &str) -> String {
+    use std::io::Write;
+    let mut z = flate2::write::DeflateEncoder::new(Vec::new(), flate2::Compression::fast());
+    match z.write_all(bytes).and_then(|()| z.finish()) {
+        Ok(data) if data.len() < bytes.len() => format!("data:{};deflate;base64,{}", image_mime(bytes, name), base64::engine::general_purpose::STANDARD.encode(data)),
+        _ => data_url(bytes, name),
+    }
+}
+
 /// (mime, bytes) of a data: URL.
 pub fn parse_data_url(url: &str) -> Option<(String, Vec<u8>)> {
     let rest = url.strip_prefix("data:")?;
     let (head, data) = rest.split_once(',')?;
     let mime = head.split(';').next().unwrap_or("application/octet-stream").to_string();
     let bytes = if head.ends_with(";base64") {
-        base64::engine::general_purpose::STANDARD.decode(data.trim()).ok()?
+        let data = base64::engine::general_purpose::STANDARD.decode(data.trim()).ok()?;
+        if head.contains(";deflate;") {
+            let mut plain = Vec::new();
+            std::io::Read::read_to_end(&mut std::io::Read::take(flate2::read::DeflateDecoder::new(&data[..]), 1 << 30), &mut plain).ok()?;
+            plain
+        } else {
+            data
+        }
     } else {
         percent_decode(data).into_bytes()
     };

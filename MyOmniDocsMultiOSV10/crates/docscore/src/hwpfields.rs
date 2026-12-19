@@ -172,7 +172,8 @@ pub fn width_number(pt: f32) -> usize {
 }
 
 /// Line kinds: ours, the binary format's number, the package format's name.
-const LINES: [(&str, u8, &str); 8] = [("solid", 1, "SOLID"), ("dashed", 2, "DASH"), ("dotted", 3, "DOT"), ("double", 8, "DOUBLE_SLIM"), ("dashed", 4, "DASH_DOT"), ("dashed", 5, "DASH_DOT_DOT"), ("dashed", 6, "LONG_DASH"), ("dotted", 7, "CIRCLE")];
+// (The package format calls the dashes DOT and the dots DASH.)
+const LINES: [(&str, u8, &str); 8] = [("solid", 1, "SOLID"), ("dashed", 2, "DOT"), ("dotted", 3, "DASH"), ("double", 8, "DOUBLE_SLIM"), ("dashed", 4, "DASH_DOT"), ("dashed", 5, "DASH_DOT_DOT"), ("dashed", 6, "LONG_DASH"), ("dotted", 7, "CIRCLE")];
 
 pub fn line_number(style: &str) -> u8 {
     LINES.iter().find(|l| l.0 == style).map_or(1, |l| l.1)

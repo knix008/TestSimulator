@@ -69,7 +69,7 @@ pub fn mark_named(docs: &[&roxmltree::Document], styles: &mut HashMap<String, St
             if let Some(p) = attr(n, "parent-style-name") {
                 parent.insert(name.to_string(), p.to_string());
             }
-            if n.parent().is_some_and(|p| p.tag_name().name() == "styles") && name != "Default" {
+            if n.parent().is_some_and(|p| p.tag_name().name() == "styles") && name != "Default" && !name.starts_with(crate::io::ods_rules::STYLE) {
                 common.insert(name.to_string(), attr(n, "display-name").unwrap_or(name).to_string());
                 if attr(n, "class") == Some("custom") {
                     custom.push(name.to_string());

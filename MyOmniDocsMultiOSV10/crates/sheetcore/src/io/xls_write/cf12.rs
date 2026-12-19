@@ -27,11 +27,10 @@ pub(super) fn conditional(out: &mut Vec<u8>, sheet: &Sheet, fx: &Fx, ext: &mut E
             w16(&mut d, 1);
             w16(&mut d, id << 1 | 1);
             ref8(&mut d, &range);
-            w16(&mut d, 1);
-            ref8(&mut d, &range);
+            areas(&mut d, rule);
             rec(out, 0x0879, &d);
             rec(out, 0x087A, &cf12(rule, priority));
-        } else if let Some(cond) = rule_condition(rule, &range) {
+        } else if let Some(cond) = rule_condition(rule) {
             if conditional_base(out, rule, &range, id, cond, fx, ext, pal) {
                 extensions.push((rule, range, id, priority));
             }
@@ -44,7 +43,7 @@ pub(super) fn conditional(out: &mut Vec<u8>, sheet: &Sheet, fx: &Fx, ext: &mut E
         w32(&mut d, 0); // extends a CF record
         w16(&mut d, id);
         w16(&mut d, 0); // the first rule of its CONDFMT
-        let cp = rule_condition(rule, &range).map_or(0, |c| if c.0 == 1 { c.1 } else { 0 });
+        let cp = rule_condition(rule).map_or(0, |c| if c.0 == 1 { c.1 } else { 0 });
         w8(&mut d, cp);
         w8(&mut d, template);
         w16(&mut d, priority);
@@ -54,6 +53,13 @@ pub(super) fn conditional(out: &mut Vec<u8>, sheet: &Sheet, fx: &Fx, ext: &mut E
         d.extend_from_slice(&params);
         rec(out, 0x087B, &d);
     }
+}
+
+/// The areas of a rule, after their number.
+pub(super) fn areas(d: &mut Vec<u8>, rule: &Rule) {
+    let list: Vec<Rect> = rule.areas().filter_map(|r| clip(&r)).take(1000).collect();
+    w16(d, list.len() as u16);
+    list.iter().for_each(|r| ref8(d, r));
 }
 
 fn stops(rule: &Rule) -> bool {
@@ -143,20 +149,29 @@ fn cf12(rule: &Rule, priority: u16) -> Vec<u8> {
     d.extend_from_slice(&[0; 16]);
     w16(&mut d, 0);
     w8(&mut d, 0);
+    let points = crate::cf::points(rule);
+    let point = |d: &mut Vec<u8>, i: usize| {
+        let p = &points[i];
+        let kind = match p.kind.as_str() {
+            "min" => 2,
+            "max" => 3,
+            "auto" => if i == 0 { 2 } else { 3 },
+            "percent" => 4,
+            "percentile" => 5,
+            _ => 1,
+        };
+        cfvo(d, kind, p.value.trim().parse().unwrap_or(0.0));
+    };
     match ct {
         3 => {
             let given: Vec<&str> = rule.colors.iter().map(String::as_str).collect();
             let colors = if given.len() >= 2 { given } else { vec!["#f8696b", "#ffeb84", "#63be7b"] };
-            let n = colors.len().min(3);
+            let n = points.len();
             w8(&mut d, n as u8);
             w8(&mut d, n as u8);
             w8(&mut d, 3); // clamp, background
             for i in 0..n {
-                match (i, n) {
-                    (0, _) => cfvo(&mut d, 2, 0.0),
-                    (1, 3) => cfvo(&mut d, 5, 50.0),
-                    _ => cfvo(&mut d, 3, 0.0),
-                }
+                point(&mut d, i);
                 wf64(&mut d, i as f64 / (n - 1) as f64);
             }
             for (i, c) in colors.iter().take(n).enumerate() {
@@ -165,21 +180,25 @@ fn cf12(rule: &Rule, priority: u16) -> Vec<u8> {
             }
         }
         4 => {
-            w8(&mut d, 2); // left to right, the value stays visible
-            w8(&mut d, 10);
-            w8(&mut d, 90);
+            w8(&mut d, if crate::cf::flag(rule, "only") { 0 } else { 2 } | (crate::cf::word(rule, "dir") == Some("rtl")) as u8); // the value stays visible, direction
+            w8(&mut d, 0);
+            w8(&mut d, 100);
             cf_color(&mut d, rule.colors.first().map_or("#638ec6", |c| c));
-            cfvo(&mut d, 2, 0.0);
-            cfvo(&mut d, 3, 0.0);
+            point(&mut d, 0);
+            point(&mut d, 1);
         }
         _ => {
             let (set, n) = icon_set(rule);
             w8(&mut d, n);
             w8(&mut d, set);
-            w8(&mut d, 0);
-            for i in 0..n {
-                cfvo(&mut d, 4, (i as u32 * 100 / n as u32) as f64);
-                w8(&mut d, 1); // a value equal to the threshold passes it
+            w8(&mut d, crate::cf::flag(rule, "only") as u8 | (crate::cf::flag(rule, "reverse") as u8) << 2);
+            for i in 0..n as usize {
+                if points.len() == n as usize {
+                    point(&mut d, i);
+                } else {
+                    cfvo(&mut d, 4, (i * 100 / n as usize) as f64);
+                }
+                w8(&mut d, points.get(i).is_none_or(|p| p.gte) as u8); // whether the threshold itself passes
                 w32(&mut d, 0);
             }
         }

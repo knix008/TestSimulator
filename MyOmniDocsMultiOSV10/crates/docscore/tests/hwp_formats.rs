@@ -119,7 +119,8 @@ fn hwpx_round_trip() {
     assert_eq!(back.meta.author, "Tester");
     // The look of the body text and the styles comes back as the document's style changes.
     let p_style = back.styles.iter().find(|s| s.id == "p").expect("body style");
-    assert_eq!(p_style.line_height, Some(1.15));
+    // (1.15 of the font's lines, as the format has it: times the letter size.)
+    assert_eq!((p_style.line_height, p_style.line_rule.as_str()), (Some(1.99), "em"));
     assert_eq!(p_style.space_after, Some(8.0));
     let h1 = back.styles.iter().find(|s| s.id == "h1").expect("h1 style");
     assert_eq!(h1.size, 20.0);
@@ -148,9 +149,13 @@ fn hwp_round_trip() {
     assert_eq!(detect("x.bin", &bytes), Kind::Hwp);
     let back = import("a.hwp", &bytes).unwrap();
     let all = back.plain_text();
-    for needle in ["Sample Title", "Chapter One", "한글 텍스트", "● apple", "○ nested", "1. first", "2. second", "merged cell", "Chapter Two", "A quotation."] {
+    for needle in ["Sample Title", "Chapter One", "한글 텍스트", "apple", "nested", "first", "second", "merged cell", "Chapter Two", "A quotation."] {
         assert!(all.contains(needle), "hwp: {needle:?} missing in\n{all}");
     }
+    let list = |text: &str| find(&back, text).list.as_ref().map(|l| (l.ordered, l.level, l.format.clone()));
+    assert_eq!(list("apple"), Some((false, 0, "disc".into())));
+    assert_eq!(list("nested"), Some((false, 1, "circle".into())));
+    assert_eq!(list("second"), Some((true, 0, "decimal".into())));
     let st = styles(&back);
     for style in ["title", "h1", "h2", "quote"] {
         assert!(st.contains(&style.to_string()), "hwp: no {style} in {st:?}");
@@ -272,7 +277,8 @@ fn text_para(out: &mut Vec<u8>, level: u16, text: &str, para: u16, style: u8, sh
 
 fn table_cell(out: &mut Vec<u8>, col: u16, row: u16, colspan: u16, rowspan: u16, fill: u16, text: &str) {
     let mut d = vec![1, 0, 0, 0];
-    d.extend(le(&[0x20]));
+    // In the middle; the first row is a heading.
+    d.extend(le(&[0x20 | if row == 0 { 1 << 18 } else { 0 }]));
     for v in [col, row, colspan, rowspan] {
         d.extend_from_slice(&v.to_le_bytes());
     }
@@ -451,7 +457,8 @@ fn hwp_hand_made() {
     let cell_text: Vec<String> = table.rows.iter().flat_map(|r| r.cells.iter()).map(|c| if let Block::Paragraph(p) = &c.blocks[0] { p.plain() } else { String::new() }).collect();
     assert_eq!(cell_text, ["merged", "left", "right"]);
 
-    let Block::Paragraph(picture) = &doc.blocks[3] else { panic!() };
+    // (The paragraph the table belongs to stays under it.)
+    let Block::Paragraph(picture) = &doc.blocks[4] else { panic!() };
     let Some(Inline::Image(image)) = picture.inlines.first() else { panic!("{:?}", picture.inlines) };
     assert!(image.src.starts_with("data:image/png;base64,"));
     assert_eq!((image.width, image.height, image.alt.as_str()), (30.0, 15.0, "a dot"));
@@ -459,7 +466,7 @@ fn hwp_hand_made() {
 
     let Block::Paragraph(last) = doc.blocks.last().unwrap() else { panic!() };
     assert_eq!(last.plain(), "The end");
-    assert_eq!(doc.blocks.len(), 5);
+    assert_eq!(doc.blocks.len(), 6);
 }
 
 #[test]
@@ -594,9 +601,9 @@ fn hwpx_hand_made() {
     let grid = table.grid();
     assert!(grid[1][0].is_none() && grid[1][1].is_some());
 
-    let Block::Paragraph(pic) = &doc.blocks[5] else { panic!() };
+    let Block::Paragraph(pic) = &doc.blocks[6] else { panic!() };
     let Some(Inline::Image(image)) = pic.inlines.first() else { panic!("{:?}", pic.inlines) };
     assert_eq!((image.width, image.height, image.alt.as_str()), (40.0, 20.0, "그림 설명"));
-    assert_eq!(image.placement(), ("square", "left"));
+    assert_eq!(image.placement(), ("square", "right"));
     assert_eq!(pic.plain(), "beside");
 }

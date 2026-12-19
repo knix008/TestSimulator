@@ -2,6 +2,7 @@
 //! PNG/JPEG pictures and notes. Anything else is skipped.
 
 use crate::model::*;
+use crate::ppt_show;
 use crate::util::{self, Result};
 use std::collections::HashMap;
 use std::io::Read;
@@ -27,6 +28,18 @@ const STYLE_TEXT_PROP: u16 = 0x0FA1;
 const TEXT_BYTES: u16 = 0x0FA8;
 const FONT_ENTITY: u16 = 0x0FB7;
 const SLIDE_LIST_WITH_TEXT: u16 = 0x0FF0;
+const SHOW_DOC_INFO_ATOM: u16 = 0x0401;
+const EX_OBJ_LIST: u16 = 0x0409;
+const NAMED_SHOWS: u16 = 0x0410;
+const NAMED_SHOW_SLIDES: u16 = 0x0412;
+const CSTRING: u16 = 0x0FBA;
+const EX_HYPERLINK_ATOM: u16 = 0x0FD3;
+const EX_HYPERLINK: u16 = 0x0FD7;
+const TEXT_INTERACTIVE_INFO: u16 = 0x0FDF;
+const ANIMATION_INFO_ATOM: u16 = 0x0FF1;
+const INTERACTIVE_INFO: u16 = 0x0FF2;
+const INTERACTIVE_INFO_ATOM: u16 = 0x0FF3;
+const ANIMATION_INFO: u16 = 0x1014;
 const USER_EDIT: u16 = 0x0FF5;
 const PERSIST_DIRECTORY: u16 = 0x1772;
 
@@ -115,6 +128,8 @@ struct Ctx {
     scheme: Vec<String>,
     /// Reading the slide master: placeholders are skipped.
     master: bool,
+    /// Where links go, by their numbers.
+    links: HashMap<u32, String>,
 }
 
 pub fn read(bytes: &[u8]) -> Result<Pres> {
@@ -175,7 +190,8 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
             pres.height = mu(h);
         }
     }
-    let mut ctx = Ctx { pictures, blips: Vec::new(), fonts: Vec::new(), scheme: Vec::new(), master: false };
+    let mut ctx = Ctx { pictures, blips: Vec::new(), fonts: Vec::new(), scheme: Vec::new(), master: false, links: HashMap::new() };
+    read_links(&mut ctx, &dkids);
     if let Some(env) = find(&dkids, ENVIRONMENT) {
         if let Some(fc) = find(&kids(&env), FONT_COLLECTION) {
             ctx.fonts = kids(&fc).iter().filter(|r| r.kind == FONT_ENTITY).map(|r| utf16z(&r.data[..r.data.len().min(64)])).collect();
@@ -244,7 +260,7 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
             pres.theme.background = bg;
         }
         if !m.elements.is_empty() {
-            pres.master = Some(Master { elements: m.elements });
+            pres.master = Some(Master { elements: m.elements, ..Default::default() });
         }
     }
     pres.theme.id = "imported".into();
@@ -279,12 +295,45 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
         if let Some(n) = id.and_then(|id| notes_by_id.get(&id)) {
             slide.notes = n.clone();
         }
+        if let Some(id) = id {
+            slide.id = format!("p{id}");
+        }
         pres.slides.push(slide);
+    }
+    pres.show = find(&dkids, SHOW_DOC_INFO_ATOM).and_then(|a| ppt_show::read_show_settings(a.data));
+    for s in find(&dkids, NAMED_SHOWS).iter().flat_map(kids) {
+        let parts = kids(&s);
+        let ids = find(&parts, NAMED_SHOW_SLIDES).map(|r| r.data.chunks_exact(4).map(|c| format!("p{}", u32le(c, 0))).collect()).unwrap_or_default();
+        pres.custom_shows.push(CustomShow { name: find(&parts, CSTRING).map(|r| utf16z(r.data)).unwrap_or_default(), slides: ids });
     }
     if pres.slides.is_empty() {
         return Err("no slides found".into());
     }
     Ok(pres)
+}
+
+/// The addresses and slides that links go to.
+fn read_links(ctx: &mut Ctx, doc: &[Rec]) {
+    for link in find(doc, EX_OBJ_LIST).iter().flat_map(kids).filter(|r| r.kind == EX_HYPERLINK) {
+        let parts = kids(&link);
+        let Some(id) = find(&parts, EX_HYPERLINK_ATOM).map(|a| u32le(a.data, 0)) else { continue };
+        let part = |inst: u16| parts.iter().find(|r| r.kind == CSTRING && r.inst == inst).map(|r| utf16z(r.data)).filter(|s| !s.is_empty());
+        let place = part(3);
+        let to = match (part(1), &place) {
+            (Some(a), Some(p)) => format!("{a}#{p}"),
+            (Some(a), None) => a,
+            // "slide id, number, title"
+            (None, Some(p)) => format!("#slide=p{}", p.split(',').next().unwrap_or_default().trim()),
+            _ => continue,
+        };
+        ctx.links.insert(id, to);
+    }
+}
+
+/// What a click (or pointing, when `over`) does.
+fn read_action(ctx: &Ctx, list: &[Rec], over: bool) -> Option<String> {
+    let info = list.iter().find(|r| r.kind == INTERACTIVE_INFO && (r.inst == 1) == over)?;
+    ppt_show::read_action(find(&kids(info), INTERACTIVE_INFO_ATOM)?.data, &ctx.links)
 }
 
 /// A slide's outline text (title, body) as the slide list carries it.
@@ -389,6 +438,25 @@ fn read_opt(r: &Rec) -> Props {
 /// A picture (or tiled texture) fill from the picture store.
 fn picture_fill(ctx: &Ctx, p: &Props) -> Option<Fill> {
     let kind = p.get(0x0180)?;
+    if matches!(kind, 4..=7) {
+        let stop = |c: u16, a: u16, pos: f64| Some(Stop { pos, color: color(ctx, p.get(c)?), alpha: util::round2(p.get(a).map_or(1.0, |a| f64::from(a) / 65536.0)), ..Default::default() });
+        let (mut a, mut b) = (stop(0x0181, 0x0182, 0.0)?, stop(0x0183, 0x0184, 1.0).or_else(|| stop(0x0181, 0x0182, 1.0))?);
+        let focus = p.get(0x018C).unwrap_or(0) as i32;
+        let angle = (90.0 - f64::from(p.get(0x018B).unwrap_or(0) as i32) / 65536.0).rem_euclid(360.0);
+        let radial = matches!(kind, 5 | 6);
+        // The focus is where the first colour lies: at the far end, at the near end or between.
+        if focus == 0 && !radial {
+            std::mem::swap(&mut a.color, &mut b.color);
+            std::mem::swap(&mut a.alpha, &mut b.alpha);
+        }
+        let stops = if (1..100).contains(&focus) && !radial {
+            let end = Stop { pos: 1.0, ..a.clone() };
+            vec![a, Stop { pos: f64::from(focus) / 100.0, ..b }, end]
+        } else {
+            vec![a, b]
+        };
+        return Some(Fill::Gradient { stops, angle: util::round2(angle), radial });
+    }
     if !matches!(kind, 2 | 3) {
         return None;
     }
@@ -540,7 +608,7 @@ fn read_slide(ctx: &Ctx, slide: &Rec, outline: &[Outline]) -> Slide {
     let ctx = if scheme.is_empty() {
         ctx
     } else {
-        local = Ctx { pictures: Vec::new(), blips: ctx.blips.clone(), fonts: ctx.fonts.clone(), scheme, master: ctx.master };
+        local = Ctx { pictures: Vec::new(), blips: ctx.blips.clone(), fonts: ctx.fonts.clone(), scheme, master: ctx.master, links: ctx.links.clone() };
         &local
     };
     let mut follow_background = false;
@@ -583,7 +651,7 @@ fn read_slide(ctx: &Ctx, slide: &Rec, outline: &[Outline]) -> Slide {
         }
     }
     if let Some(info) = find(&sk, SLIDE_SHOW_INFO) {
-        read_show_info(&info, &mut out);
+        ppt_show::read_slide_info(info.data, &mut out);
     }
     let has = |k: &str| out.elements.iter().any(|e| e.placeholder.as_deref() == Some(k));
     if out.layout == "blank" && has("title") {
@@ -615,6 +683,8 @@ fn read_group(ctx: &Ctx, group: &Rec, outline: &[Outline], map: Option<[f64; 8]>
             }
             SP_GROUP => {
                 let mut children = Vec::new();
+                let own = kids(r).first().map(kids).unwrap_or_default();
+                let data = find(&own, CLIENT_DATA).map(|c| kids(&c)).unwrap_or_default();
                 read_group(ctx, r, outline, child_map, &mut children);
                 if !children.is_empty() {
                     let mut g = El::new("group", 0.0, 0.0, 0.0, 0.0);
@@ -622,6 +692,7 @@ fn read_group(ctx: &Ctx, group: &Rec, outline: &[Outline], map: Option<[f64; 8]>
                     let (x1, y1) = children.iter().fold((f64::MIN, f64::MIN), |a, c| (a.0.max(c.x + c.w), a.1.max(c.y + c.h)));
                     (g.x, g.y, g.w, g.h) = (x0, y0, x1 - x0, y1 - y0);
                     g.children = children;
+                    read_client(ctx, &data, &mut g);
                     out.push(g);
                 }
             }
@@ -659,6 +730,56 @@ fn anchor_of(sk: &[Rec], map: Option<[f64; 8]>) -> Option<(f64, f64, f64, f64)> 
     Some((mu(l), mu(t), mu(r - l), mu(b - t)))
 }
 
+/// The linked parts of a shape's text: from, to (UTF-16 units) and where the link goes.
+fn text_links(ctx: &Ctx, sk: &[Rec]) -> Vec<(usize, usize, String)> {
+    let mut out = Vec::new();
+    let mut link = None;
+    for r in find(sk, CLIENT_TEXTBOX).iter().flat_map(kids) {
+        match r.kind {
+            INTERACTIVE_INFO => link = read_action(ctx, &[r], false),
+            TEXT_INTERACTIVE_INFO => out.extend(link.take().map(|l| (u32le(r.data, 0) as usize, u32le(r.data, 4) as usize, l))),
+            _ => {}
+        }
+    }
+    out
+}
+
+/// Puts a link on part of a text, splitting runs at its ends.
+fn link_text(body: &mut TextBody, from: usize, to: usize, link: &str) {
+    let mut at = 0;
+    for p in &mut body.paragraphs {
+        for r in std::mem::take(&mut p.runs) {
+            let len = r.text.encode_utf16().count();
+            let (a, b) = (from.saturating_sub(at).min(len), to.saturating_sub(at).min(len));
+            at += len;
+            let units: Vec<u16> = r.text.encode_utf16().collect();
+            for (part, on) in [(&units[..a], false), (&units[a..b.max(a)], true), (&units[b.max(a)..], false)] {
+                if part.is_empty() && !(units.is_empty() && !on) {
+                    continue;
+                }
+                let mut piece = r.clone();
+                piece.text = String::from_utf16_lossy(part);
+                if on {
+                    piece.link = Some(link.into());
+                }
+                p.runs.push(piece);
+                if units.is_empty() {
+                    break;
+                }
+            }
+        }
+        at += 1;
+    }
+}
+
+/// A shape's effect and links.
+fn read_client(ctx: &Ctx, parts: &[Rec], el: &mut El) {
+    el.link = read_action(ctx, parts, false);
+    el.hover = read_action(ctx, parts, true);
+    let info = find(parts, ANIMATION_INFO).and_then(|a| find(&kids(&a), ANIMATION_INFO_ATOM)).filter(|_| !ctx.master);
+    el.anim.extend(info.and_then(|a| ppt_show::read_effect(a.data)));
+}
+
 fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -> Option<El> {
     let sk = kids(sp);
     let fsp = find(&sk, FSP)?;
@@ -681,9 +802,11 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
     // Placeholders.
     let mut ph_type = None;
     if let Some(cd) = find(&sk, CLIENT_DATA) {
-        if let Some(p) = find(&kids(&cd), PLACEHOLDER_ATOM) {
+        let parts = kids(&cd);
+        if let Some(p) = find(&parts, PLACEHOLDER_ATOM) {
             ph_type = Some(p.data.get(4).copied().unwrap_or(0));
         }
+        read_client(ctx, &parts, &mut el);
     }
     if ctx.master && ph_type.is_some() {
         return None;
@@ -775,7 +898,10 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
         }
     }
     if let Some(t) = text {
-        let body = text_body(ctx, &t, &props);
+        let mut body = text_body(ctx, &t, &props);
+        for (from, to, link) in text_links(ctx, &sk) {
+            link_text(&mut body, from, to, &link);
+        }
         if !body.paragraphs.iter().all(|p| p.plain().trim().is_empty()) || ph_type.is_some() {
             el.text = Some(body);
         }
@@ -796,52 +922,6 @@ fn read_shape(ctx: &Ctx, sp: &Rec, outline: &[Outline], map: Option<[f64; 8]>) -
         return None; // invisible
     }
     Some(el)
-}
-
-/// SlideShowSlideInfoAtom: hidden slides, the transition and automatic advance.
-fn read_show_info(info: &Rec, out: &mut Slide) {
-    let d = info.data;
-    if d.len() < 13 {
-        return;
-    }
-    let flags = u16le(d, 10);
-    out.hidden = flags & 0x4 != 0;
-    let kind = match d[9] {
-        0 => "none",
-        4 => "cover",
-        6 | 5 | 23 => "fade",
-        7 => "uncover",
-        10 => "wipe",
-        11 => "zoom",
-        13 => "split",
-        20 => "push",
-        _ => "fade",
-    };
-    let auto = flags & 0x400 != 0;
-    if kind == "none" && !auto {
-        return;
-    }
-    let dir = if matches!(kind, "cover" | "uncover" | "wipe" | "push") {
-        match d[8] {
-            1 => "u",
-            2 => "r",
-            3 => "d",
-            _ => "l",
-        }
-    } else {
-        ""
-    };
-    out.transition = Some(Transition {
-        kind: kind.into(),
-        dir: dir.into(),
-        duration: match d[12] {
-            0 => 1.0,
-            1 => 0.75,
-            _ => 0.5,
-        },
-        advance_on_click: flags & 0x1 != 0,
-        advance_after: auto.then(|| util::round2(i32le(d, 0).max(0) as f64 / 1000.0)),
-    });
 }
 
 fn parse_style(d: &[u8], t: &mut Text) {
@@ -987,6 +1067,7 @@ fn para_style(d: &[u8]) -> ParaStyle {
             1 => "center",
             2 => "right",
             3 => "justify",
+            4 => "distributed",
             _ => "left",
         });
     }

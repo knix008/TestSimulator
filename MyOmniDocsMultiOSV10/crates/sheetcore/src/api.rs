@@ -10,7 +10,7 @@ use crate::util;
 use crate::value::{num_json, Value};
 use crate::workbook::Workbook;
 use serde_json::{json, Value as Json};
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeSet, HashMap, HashSet};
 use std::sync::{LazyLock, Mutex};
 
 struct Registry {
@@ -64,6 +64,24 @@ pub fn with_workbook<T>(id: u32, f: impl FnOnce(&mut Workbook) -> T) -> Option<T
     BOOKS.lock().ok()?.books.get_mut(&id).map(f)
 }
 
+/// The same with several workbooks at once; None when one of them is not open.
+pub fn with_workbooks<T>(ids: &[u32], f: impl FnOnce(&mut [Workbook]) -> T) -> Option<T> {
+    let mut reg = BOOKS.lock().ok()?;
+    if ids.iter().enumerate().any(|(i, id)| !reg.books.contains_key(id) || ids[..i].contains(id)) {
+        return None;
+    }
+    let mut taken: Vec<Workbook> = ids.iter().filter_map(|id| reg.books.remove(id)).collect();
+    let r = f(&mut taken);
+    for (id, wb) in ids.iter().zip(taken) {
+        reg.books.insert(*id, wb);
+    }
+    Some(r)
+}
+/// Whether a workbook is open.
+pub fn is_open(id: u32) -> bool {
+    BOOKS.lock().is_ok_and(|r| r.books.contains_key(&id))
+}
+
 /// What a file is, from its bytes first and its name second.
 fn detect(name: &str, bytes: &[u8]) -> &'static str {
     let ext = util::extension(name);
@@ -83,8 +101,16 @@ fn detect(name: &str, bytes: &[u8]) -> &'static str {
     }
     let head = String::from_utf8_lossy(&bytes[..bytes.len().min(2048)]).to_lowercase();
     let trimmed = head.trim_start_matches('\u{feff}').trim_start();
-    if trimmed.starts_with('{') && head.contains("\"sheets\"") {
+    if trimmed.starts_with('{') && head.contains("\"sheets\"") && ext != "json" {
         return "json";
+    }
+    if trimmed.starts_with("<?xml") || ["xml", "fods"].contains(&ext.as_str()) {
+        if head.contains("opendocument:xmlns:office") {
+            return "fods";
+        }
+        if !head.contains("<html") {
+            return if io::xml_sheet::is_workbook(&util::decode_text(bytes)) { "xmlss" } else { "xml" };
+        }
     }
     if ext == "html" || ext == "htm" || trimmed.starts_with("<!doctype html") || trimmed.starts_with("<html") || trimmed.starts_with("<table") {
         return "html";
@@ -92,35 +118,66 @@ fn detect(name: &str, bytes: &[u8]) -> &'static str {
     match ext.as_str() {
         "tsv" | "tab" => "tsv",
         "txt" => "txt",
+        "dif" => "dif",
+        "slk" | "sylk" => "slk",
+        "dbf" => "dbf",
+        "prn" => "prn",
+        "json" | "ndjson" | "jsonl" => "records",
+        _ if head.starts_with("id;p") => "slk",
         _ => "csv",
     }
+}
+
+/// A file as a workbook, not calculated yet.
+pub fn load(name: &str, data: &[u8], lang: &str) -> Result<Workbook, String> {
+    let loaded = match detect(name, data) {
+        "xlsx" => io::xlsx::read(data)?,
+        "ods" => io::ods::read(data)?,
+        "xls" => io::read_xls(data)?,
+        "fods" => io::read_flat_ods(data)?,
+        "xmlss" => io::xml_sheet::read(&util::decode_text(data))?,
+        "xml" => io::xml_sheet::read_xml(&util::decode_text(data))?,
+        "records" => {
+            // Our own form, or any data as a table.
+            let own = |v: &Json| v.get("sheets").and_then(Json::as_array).is_some_and(|a| a.iter().any(|s| s.get("cells").is_some() && s.get("name").is_some()));
+            if serde_json::from_slice::<Json>(data).is_ok_and(|v| own(&v)) {
+                return json::load(data, lang);
+            }
+            io::xml_sheet::read_json(&util::decode_text(data))?
+        }
+        "dif" => io::plain::read_dif(data)?,
+        "slk" => io::plain::read_slk(data)?,
+        "dbf" => io::plain::read_dbf(data)?,
+        "prn" => io::plain::read_prn(data)?,
+        "html" => io::html::read(data)?,
+        "json" => return json::load(data, lang),
+        "tsv" => io::csv::read(data, Some('\t'))?,
+        _ => io::csv::read(data, None)?,
+    };
+    let mut wb = loaded.into_workbook(lang);
+    for sh in &wb.doc.sheets.clone() {
+        for r in &sh.conditional {
+            ops::register_rule_style(&mut wb.styles, r);
+        }
+    }
+    Ok(wb)
 }
 
 fn open(args: &Json) -> Res {
     let name = arg_str(args, "name").unwrap_or("book.xlsx");
     let data = util::unb64(arg_str(args, "data").ok_or("missing data")?)?;
     let lang = lang(args);
-    let kind = detect(name, &data);
-    let loaded = match kind {
-        "xlsx" => io::xlsx::read(&data)?,
-        "ods" => io::ods::read(&data)?,
-        "xls" => io::read_xls(&data)?,
-        "html" => io::html::read(&data)?,
-        "json" => {
-            let mut wb = json::load(&data, &lang)?;
-            set_clock(&mut wb, args);
-            return register(wb);
-        }
-        "tsv" => io::csv::read(&data, Some('\t'))?,
-        "txt" => io::csv::read(&data, None)?,
-        _ => io::csv::read(&data, None)?,
-    };
-    let mut wb = loaded.into_workbook(&lang);
+    let own = detect(name, &data) == "json";
+    let mut wb = load(name, &data, &lang)?;
     set_clock(&mut wb, args);
-    for sh in &wb.doc.sheets.clone() {
-        for r in &sh.conditional {
-            ops::register_rule_style(&mut wb.styles, r);
+    let now = wb.now();
+    for si in 0..wb.doc.sheets.len() {
+        if wb.doc.sheets[si].pivots.iter().any(|p| p.filters.iter().any(|f| f.period.is_some() && f.days.is_none())) {
+            wb.doc.sheet_mut(si).pivots.iter_mut().for_each(|p| crate::pivot::settle_periods(p, now));
         }
+    }
+    if own {
+        return register(wb);
     }
     if wb.doc.props.title.is_empty() {
         wb.doc.props.title = name.rsplit_once('.').map(|(b, _)| b).unwrap_or(name).to_string();
@@ -182,6 +239,10 @@ struct Search {
     matcher: Matcher,
     whole: bool,
     formulas: bool,
+    /// Looks in notes and comments instead of the cells.
+    notes: bool,
+    /// Only cells formatted like this one; with no query, all of them.
+    like: Option<(usize, u32, u32)>,
 }
 
 enum Matcher {
@@ -192,19 +253,23 @@ enum Matcher {
 impl Search {
     fn new(args: &Json) -> Result<Search, String> {
         let q = arg_str(args, "query").unwrap_or("");
-        if q.is_empty() {
+        let like = args.get("like").and_then(|v| Some((v.get("sheet")?.as_u64()? as usize, v.get("r")?.as_u64()? as u32, v.get("c")?.as_u64()? as u32)));
+        if q.is_empty() && like.is_none() {
             return Err("empty query".into());
         }
         let case = arg_bool(args, "matchCase");
         let whole = arg_bool(args, "wholeCell");
-        let matcher = if arg_bool(args, "regex") {
+        // `*` and `?` stand for any text and any character (`~` before them: themselves).
+        let wild = arg_bool(args, "wild") && q.contains(['*', '?', '~']);
+        let matcher = if wild || arg_bool(args, "regex") {
+            let q = if wild { wild_pattern(q) } else { q.to_string() };
             let pat = if case { q.to_string() } else { format!("(?i){q}") };
             let pat = if whole { format!("^(?:{pat})$") } else { pat };
             Matcher::Regex(regex_lite::Regex::new(&pat).map_err(|e| format!("bad pattern: {e}"))?)
         } else {
             Matcher::Plain(if case { q.to_string() } else { q.to_lowercase() }, case)
         };
-        Ok(Search { matcher, whole, formulas: arg_bool(args, "formulas") })
+        Ok(Search { matcher, whole, formulas: arg_bool(args, "formulas"), notes: arg_bool(args, "notes"), like })
     }
 
     fn hits(&self, text: &str) -> bool {
@@ -270,6 +335,32 @@ fn text_image(v: &Value) -> Option<crate::value::ImageParts> {
     }
 }
 
+fn wild_pattern(q: &str) -> String {
+    let mut out = String::new();
+    let mut it = q.chars().peekable();
+    while let Some(c) = it.next() {
+        match c {
+            '~' if matches!(it.peek(), Some('*' | '?' | '~')) => out.extend(['\\', it.next().unwrap_or('~')]),
+            '*' => out.push_str("(?s:.*)"),
+            '?' => out.push_str("(?s:.)"),
+            c if c.is_ascii_punctuation() => out.extend(['\\', c]),
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+/// What is said about a cell: its note and the comments of its thread.
+fn notes_text(wb: &Workbook, si: usize, r: u32, c: u32) -> Option<String> {
+    let s = &wb.doc.sheets[si];
+    let mut all: Vec<String> = s.get(r, c).and_then(|x| x.note.as_ref()).map(|n| n.text.clone()).into_iter().collect();
+    for t in s.misc.threads.iter().filter(|t| (t.r, t.c) == (r, c)) {
+        all.push(t.text.clone());
+        all.extend(t.replies.iter().map(|x| x.text.clone()));
+    }
+    (!all.is_empty()).then(|| all.join("\n"))
+}
+
 fn search_text(wb: &Workbook, si: usize, r: u32, c: u32, formulas: bool) -> Option<String> {
     let cell = wb.doc.sheets[si].get(r, c)?;
     if cell.formula.is_none() {
@@ -294,10 +385,24 @@ fn find(wb: &Workbook, args: &Json) -> Res {
         None => (0..wb.doc.sheets.len()).collect(),
     };
     let mut out = Vec::new();
+    let like = search.like.map(|(s, r, c)| wb.doc.sheets.get(s).and_then(|x| x.get(r, c)).map_or(0, |x| x.style));
+    let all = arg_str(args, "query").unwrap_or("").is_empty();
     for si in sheets {
         let Some(sheet) = wb.doc.sheets.get(si) else { continue };
-        for &(r, c) in sheet.cells.keys() {
-            if let Some(t) = search_text(wb, si, r, c, search.formulas) {
+        let mut at: BTreeSet<(u32, u32)> = sheet.cells.keys().copied().collect();
+        if search.notes {
+            at.extend(sheet.misc.threads.iter().map(|t| (t.r, t.c)));
+        }
+        for (r, c) in at {
+            if like.is_some_and(|st| sheet.get(r, c).map_or(0, |x| x.style) != st) {
+                continue;
+            }
+            if all {
+                out.push(json!({ "sheet": si, "r": r, "c": c }));
+                continue;
+            }
+            let text = if search.notes { notes_text(wb, si, r, c) } else { search_text(wb, si, r, c, search.formulas) };
+            if let Some(t) = text {
                 if search.hits(&t) {
                     out.push(json!({ "sheet": si, "r": r, "c": c }));
                 }
@@ -443,6 +548,19 @@ fn save(wb: &Workbook, args: &Json) -> Res {
     let si = sheet_index(wb, args)?;
     let bytes = match format.as_str() {
         "xlsx" | "xlsm" => crate::misc::api::xlsx_with_cameras(wb, args)?,
+        "xltx" => {
+            // A template is the same package under another content type.
+            let mut z = util::ZipIn::open(&crate::misc::api::xlsx_with_cameras(wb, args)?)?;
+            let mut out = util::ZipOut::new();
+            for name in z.names() {
+                let mut b = z.bytes(&name).unwrap_or_default();
+                if name == "[Content_Types].xml" {
+                    b = String::from_utf8_lossy(&b).replace("spreadsheetml.sheet.main+xml", "spreadsheetml.template.main+xml").into_bytes();
+                }
+                out.add(&name, &b, false)?;
+            }
+            out.finish()?
+        }
         "ods" => crate::misc::api::ods_with_cameras(wb, args)?,
         "xls" => {
             // Pictures of the charts the page drew: [{ sheet, id, src: "data:image/png;base64,…" }].
@@ -457,6 +575,16 @@ fn save(wb: &Workbook, args: &Json) -> Res {
                 .unwrap_or_default();
             io::xls_write::write_drawn(wb, &charts, &crate::misc::api::camera_pictures(args))?
         }
+        "csv" | "tsv" | "txt" if args.get("text").is_some_and(Json::is_object) => {
+            let o: io::plain::TextOptions = serde_json::from_value(args["text"].clone()).map_err(|e| e.to_string())?;
+            io::plain::write_text(wb, si, &o)?
+        }
+        "fods" => io::write_flat_ods(wb)?,
+        "xml" => io::xml_sheet::write(wb),
+        "dif" => io::plain::write_dif(wb, si),
+        "slk" => io::plain::write_slk(wb, si),
+        "dbf" => io::plain::write_dbf(wb, si)?,
+        "prn" => io::plain::write_prn(wb, si),
         "csv" => io::csv::write(wb, si, ','),
         "tsv" | "txt" => io::csv::write(wb, si, '\t'),
         "html" | "htm" => io::html::write(wb).into_bytes(),
@@ -547,6 +675,13 @@ pub fn call(method: &str, args: &Json) -> Res {
         "sheet.parseClipboard" => parse_clipboard(args),
         "sheet.goalSeek" => with_book(args, |wb| goal_seek(wb, args)),
         "sheet.tableStyles" => Ok(crate::tables::styles_json()),
+        // The series of a chart one by one, as `seriesRefs` has them.
+        "sheet.chartRefs" => with_book(args, |wb| {
+            let s = &wb.doc.sheets[sheet_index(wb, args)?];
+            let id = args.get("chart").and_then(Json::as_str).unwrap_or("");
+            let c = s.charts.iter().find(|c| c.id == id).ok_or("no such chart")?;
+            Ok(Json::Array(crate::chartx::series_refs(&wb.doc.sheets, s, c, &wb.styles)))
+        }),
         "sheet.pivotFields" => with_book(args, |wb| {
             let si = sheet_index(wb, args)?;
             crate::pivot::edit::fields_json(wb, si, args)
@@ -560,6 +695,10 @@ pub fn call(method: &str, args: &Json) -> Res {
             Ok(crate::pivot::edit::folds_json(wb, si))
         }),
         "sheet.pivotStyles" => Ok(["Light", "Medium", "Dark"].iter().flat_map(|k| (1..=crate::pivot::look::COUNT).map(move |n| crate::pivot::look::swatch(&format!("PivotStyle{k}{n}")))).collect()),
+        m if crate::moreops::METHODS.contains(&m) => with_book(args, |wb| {
+            set_clock(wb, args);
+            crate::moreops::call_book(m, wb, args)
+        }),
         m if crate::audit::METHODS.contains(&m) => with_book(args, |wb| crate::audit::api(wb, m, args)),
         m if crate::misc::api::is_book_method(m) => with_book(args, |wb| crate::misc::api::call_book(m, wb, args)),
         m if crate::misc::api::is_free_method(m) => crate::misc::api::call_free(m, args),
@@ -625,6 +764,28 @@ mod tests {
         assert_eq!(ev, json!({ "v": 6, "d": "6" }));
         let ev = call("sheet.evaluate", &json!({ "id": id, "sheet": 0, "formula": "YEAR(TODAY())" })).unwrap();
         assert_eq!(ev["v"], 2026);
+    }
+
+    #[test]
+    fn find_options() {
+        let id = new_book();
+        apply(id, json!([
+            { "op": "setMany", "sheet": 0, "r": 0, "c": 0, "rows": [["cat", "cut"], ["what?", "=1+2"], ["cart", ""]] },
+            { "op": "comment", "sheet": 0, "r": 0, "c": 1, "note": { "author": "a", "text": "Look here" } },
+            { "op": "style", "sheet": 0, "ranges": [{ "r1": 0, "c1": 0, "r2": 1, "c2": 0 }], "patch": { "bold": true } }
+        ]));
+        let find = |more: Json| {
+            let mut a = json!({ "id": id });
+            a.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
+            call("sheet.find", &a).unwrap().as_array().unwrap().iter().map(|x| (x["r"].as_u64().unwrap(), x["c"].as_u64().unwrap())).collect::<Vec<_>>()
+        };
+        assert_eq!(find(json!({ "query": "c?t", "wild": true, "wholeCell": true })), [(0, 0), (0, 1)]);
+        assert_eq!(find(json!({ "query": "c*t", "wild": true, "wholeCell": true })), [(0, 0), (0, 1), (2, 0)]);
+        assert_eq!(find(json!({ "query": "~?", "wild": true })), [(1, 0)]);
+        assert_eq!(find(json!({ "query": "1+2", "formulas": true })), [(1, 1)]);
+        assert_eq!(find(json!({ "query": "here", "notes": true })), [(0, 1)]);
+        assert_eq!(find(json!({ "query": "", "like": { "sheet": 0, "r": 0, "c": 0 } })), [(0, 0), (1, 0)]);
+        assert_eq!(find(json!({ "query": "cat", "like": { "sheet": 0, "r": 0, "c": 0 } })), [(0, 0)]);
     }
 
     #[test]
@@ -744,7 +905,7 @@ mod tests {
                 { "op": "setMany", "sheet": 0, "r": 0, "c": 0, "rows": [["K", "V"], ["a", "1"], ["b", "2"], ["a", "3"], ["", ""], ["", ""]] },
                 { "op": "group", "sheet": 0, "axis": "rows", "from": 1, "to": 2 },
                 { "op": "outlineCollapse", "sheet": 0, "axis": "rows", "at": 3, "collapsed": true },
-                { "op": "sparkline", "sheet": 0, "group": { "type": "column", "items": [{ "r": 0, "c": 3, "data": "B2:B4" }] } },
+                { "op": "sparkline", "sheet": 0, "group": { "type": "column", "hiddenData": true, "items": [{ "r": 0, "c": 3, "data": "B2:B4" }] } },
                 { "op": "scenario", "sheet": 0, "scenario": { "name": "Up", "cells": [{ "r": 1, "c": 1 }], "values": ["10"] } },
                 { "op": "set", "sheet": 0, "r": 8, "c": 1, "input": "=E1*2" },
                 { "op": "setMany", "sheet": 0, "r": 9, "c": 0, "rows": [["1"], ["2"]] },

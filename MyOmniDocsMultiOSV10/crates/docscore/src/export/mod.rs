@@ -5,6 +5,9 @@ pub mod docx;
 pub mod epub;
 pub mod html;
 pub mod hwp;
+pub mod hwp_object;
+pub mod hwp_ole;
+pub mod hwp_table;
 pub mod hwpplan;
 pub mod hwpx;
 pub mod markdown;
@@ -206,6 +209,12 @@ pub struct ListCounter {
 }
 
 impl ListCounter {
+    /// Whether an item would start a list of its own at its level.
+    pub fn fresh(&self, list: &ListInfo) -> bool {
+        let level = usize::from(list.level);
+        self.counts.get(level).is_none_or(|n| *n == 0) || self.formats[level] != (list.ordered, list.format.clone())
+    }
+
     pub fn next(&mut self, list: Option<&ListInfo>) -> u32 {
         let Some(list) = list else {
             self.counts.clear();

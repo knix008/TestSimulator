@@ -58,7 +58,9 @@ pub fn delete(m: &mut Model, pages: &[usize]) -> Result<(), String> {
         return Err("cannot delete every page".into());
     }
     let gone: HashSet<u32> = pages.iter().map(|&i| m.pages[i]).collect();
+    let widgets = gone.iter().flat_map(|&p| crate::forms::widgets_on(m, p)).collect();
     m.pages.retain(|p| !gone.contains(p));
+    crate::forms::prune(m, &widgets);
     scrub(m, &gone);
     m.sync_pages();
     Ok(())
@@ -82,7 +84,10 @@ pub fn keep(m: &mut Model, pages: &[usize]) -> Result<(), String> {
             new.push(copy);
         }
     }
-    let gone: HashSet<u32> = m.pages.iter().copied().filter(|p| !new.contains(p)).collect();
+    let stay: HashSet<u32> = new.iter().copied().collect();
+    let gone: HashSet<u32> = m.pages.iter().copied().filter(|p| !stay.contains(p)).collect();
+    let widgets = gone.iter().flat_map(|&p| crate::forms::widgets_on(m, p)).collect();
+    crate::forms::prune(m, &widgets);
     m.pages = new;
     scrub(m, &gone);
     m.sync_pages();
@@ -135,14 +140,50 @@ pub fn import(dst: &mut Model, src: &Model, pages: &[usize], at: usize) -> Resul
         dst.objs.insert(map[&s], o);
     }
     let at = at.min(dst.pages.len());
-    for (i, id) in new_pages.into_iter().enumerate() {
-        dst.pages.insert(at + i, id);
+    for (i, id) in new_pages.iter().enumerate() {
+        dst.pages.insert(at + i, *id);
     }
     dst.sync_pages();
+    crate::forms::join(dst, &new_pages, src);
     Ok(())
 }
 
-fn remap(o: &mut Obj, map: &HashMap<u32, u32>) {
+/// Copies an object of another document (and what it refers to, pages excepted); returns its number here.
+pub(crate) fn copy_object(dst: &mut Model, src: &Model, id: u32) -> u32 {
+    match copy_value(dst, src, &Obj::Ref(id)) {
+        Obj::Ref(r) => r,
+        o => dst.add(o),
+    }
+}
+
+/// Copies a value of another document, references followed.
+pub(crate) fn copy_value(dst: &mut Model, src: &Model, v: &Obj) -> Obj {
+    let mut map: HashMap<u32, u32> = HashMap::new();
+    let mut queue = Vec::new();
+    collect_refs(v, &mut queue);
+    let mut at = 0;
+    while at < queue.len() {
+        let s = queue[at];
+        at += 1;
+        if map.contains_key(&s) || src.dict(s).is_some_and(|d| d.is_type("Type", "Page") || d.is_type("Type", "Pages")) {
+            continue;
+        }
+        map.insert(s, dst.alloc());
+        if let Some(o) = src.get(s) {
+            collect_refs(o, &mut queue);
+        }
+    }
+    for (&s, &id) in &map {
+        let mut o = src.get(s).cloned().unwrap_or(Obj::Null);
+        remap(&mut o, &map);
+        dst.objs.insert(id, o);
+    }
+    let mut out = v.clone();
+    remap(&mut out, &map);
+    out
+}
+
+pub(crate) fn remap(o: &mut Obj, map: &HashMap<u32, u32>) {
     match o {
         Obj::Ref(r) => *o = map.get(r).map(|&n| Obj::Ref(n)).unwrap_or(Obj::Null),
         Obj::Array(a) => a.iter_mut().for_each(|x| remap(x, map)),
@@ -206,46 +247,6 @@ pub(crate) fn cm(mx: [f64; 6]) -> String {
     format!("{} {} {} {} {} {} cm", n(mx[0]), n(mx[1]), n(mx[2]), n(mx[3]), n(mx[4]), n(mx[5]))
 }
 
-fn watermark(m: &mut Model, v: &Value) -> Result<(), String> {
-    let txt = v.get("text").and_then(|t| t.as_str()).unwrap_or("").to_string();
-    if txt.trim().is_empty() {
-        return Err("watermark.text missing".into());
-    }
-    let size = f64_arg(v, "size", 48.0).max(1.0);
-    let color = v.get("color").and_then(|c| c.as_str()).and_then(parse_color).unwrap_or([0.6, 0.6, 0.6]);
-    let opacity = f64_arg(v, "opacity", 0.3).clamp(0.0, 1.0);
-    let angle = f64_arg(v, "angle", 45.0).to_radians();
-    let mut fonts = crate::fonts::Writer::new(true);
-    let shaped = fonts.shape(m, &txt);
-    let gs = m.add(Dict::new().with("Type", name("ExtGState")).with("ca", opacity).with("CA", opacity));
-    let tw = shaped.width(size);
-    for pi in pages_arg(m, v, "pages")? {
-        let page = m.pages[pi];
-        let view = View::of(m, page);
-        let (vw, vh) = view.size();
-        let f = crate::fonts::page_font(m, page, shaped.font);
-        let g = add_resource(m, page, "ExtGState", "OmniGS", Obj::Ref(gs));
-        let (c, s) = (angle.cos(), angle.sin());
-        let content = format!(
-            "q {} /{g} gs {} BT /{f} {} Tf {} {} {} {} {} {} Tm {} {} Td {} Tj ET Q\n",
-            cm(view.up_matrix()),
-            rgb_op(color, false),
-            n(size),
-            n(c),
-            n(s),
-            n(-s),
-            n(c),
-            n(vw / 2.0),
-            n(vh / 2.0),
-            n(-tw / 2.0),
-            n(-size * 0.35),
-            shaped.show()
-        );
-        overlay(m, page, &content);
-    }
-    Ok(())
-}
-
 fn page_numbers(m: &mut Model, v: &Value) -> Result<(), String> {
     let format = v.get("format").and_then(|t| t.as_str()).unwrap_or("{n}").to_string();
     let pos = v.get("position").and_then(|t| t.as_str()).unwrap_or("bottomCenter").to_string();
@@ -281,7 +282,7 @@ fn page_numbers(m: &mut Model, v: &Value) -> Result<(), String> {
             n(y),
             shaped.show()
         );
-        overlay(m, page, &content);
+        overlay(m, page, &crate::marks::wrap(if lower.starts_with("top") { "Header" } else { "Footer" }, &content));
     }
     Ok(())
 }
@@ -324,8 +325,11 @@ fn header_footer(m: &mut Model, v: &Value) -> Result<(), String> {
                 .replace("{title}", &title)
                 .replace("{bates}", &format!("{bprefix}{:0bdigits$}{bsuffix}", bstart + k as i64))
         };
-        let mut c = format!("q {} {} BT\n", cm(view.up_matrix()), rgb_op(color, false));
         for (texts, top) in [(&header, true), (&footer, false)] {
+            if texts.iter().all(|t| t.trim().is_empty()) {
+                continue;
+            }
+            let mut c = format!("q {} {} BT\n", cm(view.up_matrix()), rgb_op(color, false));
             for (i, t) in texts.iter().enumerate() {
                 if t.trim().is_empty() {
                     continue;
@@ -341,27 +345,10 @@ fn header_footer(m: &mut Model, v: &Value) -> Result<(), String> {
                 let y = if top { vh - margin - size * 0.75 } else { margin };
                 c += &format!("/{f} {} Tf 1 0 0 1 {} {} Tm {} Tj\n", n(size), n(x), n(y), shaped.show());
             }
-        }
-        c += "ET Q\n";
-        overlay(m, page, &c);
-    }
-    Ok(())
-}
-
-fn redact(m: &mut Model, v: &Value) -> Result<(), String> {
-    let pi = usize_arg(v, "page")?;
-    let page = *m.pages.get(pi).ok_or("page out of range")?;
-    let view = View::of(m, page);
-    let (_, vh) = view.size();
-    let mut c = format!("q {} 0 0 0 rg\n", cm(view.up_matrix()));
-    for r in v.get("rects").and_then(|r| r.as_array()).into_iter().flatten() {
-        let a: Vec<f64> = r.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
-        if a.len() == 4 {
-            c += &format!("{} {} {} {} re f\n", n(a[0]), n(vh - a[1] - a[3]), n(a[2]), n(a[3]));
+            c += "ET Q\n";
+            overlay(m, page, &crate::marks::wrap(if top { "Header" } else { "Footer" }, &c));
         }
     }
-    c += "Q\n";
-    overlay(m, page, &c);
     Ok(())
 }
 
@@ -390,8 +377,24 @@ fn crop(m: &mut Model, v: &Value) -> Result<(), String> {
     Ok(())
 }
 
-/// Apply one operation. `load` parses another file's bytes into a model (for insertPdf).
+/// Apply one operation. `load` parses another file's bytes into a model (for insertPdf). Pages keep their labels.
 pub fn apply(m: &mut Model, op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, String>) -> Result<(), String> {
+    let labels = crate::outline::labels(m);
+    let before = if labels.is_empty() { Vec::new() } else { m.pages.clone() };
+    run(m, op, load)?;
+    if !labels.is_empty() && before != m.pages {
+        let at: HashMap<u32, usize> = before.iter().enumerate().map(|(i, p)| (*p, i)).collect();
+        let from: Vec<Option<usize>> = m.pages.iter().map(|p| at.get(p).copied()).collect();
+        crate::outline::relabel(m, &labels, &from);
+    }
+    Ok(())
+}
+
+fn other_file(op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, String>) -> Result<Model, String> {
+    load(&crate::api::decode_b64(op.get("data").and_then(|d| d.as_str()).ok_or("data missing")?)?)
+}
+
+fn run(m: &mut Model, op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, String>) -> Result<(), String> {
     let kind = op.get("op").or_else(|| op.get("type")).and_then(|k| k.as_str()).ok_or("op missing")?;
     match kind {
         "rotate" => {
@@ -418,6 +421,7 @@ pub fn apply(m: &mut Model, op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, St
                 return Err("delete.pages missing".into());
             }
             delete(m, &p)?;
+            crate::outline::prune(m);
         }
         "reorder" => {
             let order = pages_arg(m, op, "order")?;
@@ -428,13 +432,13 @@ pub fn apply(m: &mut Model, op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, St
             m.sync_pages();
         }
         "insertPdf" => {
-            use base64::Engine as _;
             let at = op.get("at").and_then(|a| a.as_u64()).map(|a| a as usize).unwrap_or(m.pages.len());
-            let data = op.get("data").and_then(|d| d.as_str()).ok_or("insertPdf.data missing")?;
-            let bytes = base64::engine::general_purpose::STANDARD.decode(data.trim()).map_err(|e| e.to_string())?;
-            let src = load(&bytes)?;
+            let src = other_file(op, load)?;
             let pages = pages_arg(&src, op, "pages")?;
             import(m, &src, &pages, at)?;
+            if op.get("outline").and_then(|o| o.as_bool()).unwrap_or(true) {
+                crate::outline::append(m, &src, &pages, at.min(m.pages.len()), None)?;
+            }
         }
         "insertBlank" => {
             let at = op.get("at").and_then(|a| a.as_u64()).map(|a| a as usize).unwrap_or(m.pages.len());
@@ -475,10 +479,30 @@ pub fn apply(m: &mut Model, op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, St
             annot::remove(m, &id)?;
         }
         "setMeta" => meta::set(m, op.get("meta").ok_or("setMeta.meta missing")?),
-        "watermark" => watermark(m, op)?,
+        "watermark" => crate::marks::watermark(m, op)?,
+        "background" => crate::marks::background(m, op)?,
+        "removeArtifacts" => {
+            crate::marks::remove(m, op)?;
+        }
+        "resizePages" => crate::pagetools::resize(m, op)?,
+        "replacePages" => crate::pagetools::replace(m, op, &other_file(op, load)?)?,
+        "setOutline" => crate::outline::set(m, op)?,
+        "setLabels" => crate::outline::set_labels(m, op)?,
+        "setView" => crate::outline::set_opening(m, op)?,
+        "attachFile" => crate::attach::add(m, op)?,
+        "removeAttachment" => crate::attach::remove(m, op)?,
+        "setLayer" => crate::layers::set(m, op)?,
+        "addLayer" => {
+            let nm = op.get("name").and_then(|n| n.as_str()).map(str::trim).filter(|n| !n.is_empty()).ok_or("addLayer.name missing")?;
+            crate::layers::create(m, nm);
+        }
+        "removeLayer" => crate::layers::flatten(m, Some(usize_arg(op, "layer")? as u32))?,
+        "flattenLayers" => crate::layers::flatten(m, None)?,
+        "sanitize" => crate::sanitize::run(m, op)?,
         "pageNumbers" => page_numbers(m, op)?,
         "crop" => crop(m, op)?,
-        "redact" => redact(m, op)?,
+        "redact" => crate::redact::redact(m, op)?,
+        "applyRedactions" => crate::redact::apply_marks(m, op)?,
         "headerFooter" => header_footer(m, op)?,
         "setFields" => crate::forms::set_fields(m, op)?,
         "resetFields" => crate::forms::reset_fields(m, op)?,
@@ -487,10 +511,22 @@ pub fn apply(m: &mut Model, op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, St
             crate::forms::add_field(m, op)?;
         }
         "removeField" => crate::forms::remove_field(m, op)?,
+        "moveField" => crate::forms::move_field(m, op)?,
+        "copyField" => crate::forms::copy_field(m, op)?,
+        "tabOrder" => crate::formprops::tab_order(m, op)?,
+        "importData" => crate::exchange::import(m, op)?,
         "updateField" => crate::forms::update_field(m, op)?,
+        "setText" => crate::textbox::set(m, op)?,
+        "setTag" => crate::access::set(m, op)?,
+        "setAccess" => crate::access::set_document(m, op),
+        "autoTag" => crate::access::auto(m, op)?,
+        "fixAccess" => crate::access::fix(m, op)?,
+        "flattenAnnots" => annot::flatten(m, op)?,
+        "autoLinks" => crate::textbox::links(m, op)?,
         "editText" => crate::cstream::edit_text(m, op)?,
         "addImage" => crate::cstream::add_image(m, op)?,
         "replaceImage" => crate::cstream::replace_image(m, op)?,
+        "moveImage" => crate::cstream::move_image(m, op)?,
         "removeImage" => crate::cstream::remove_image(m, op)?,
         "optimize" => crate::optimize::optimize(m, op)?,
         "textLayer" => crate::ocr_layer::text_layer(m, op)?,

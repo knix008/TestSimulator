@@ -135,7 +135,7 @@ fn check(e: &Expr, bad: &mut Option<String>) {
             check(f, bad);
             a.iter().for_each(|x| check(x, bad));
         }
-        Expr::Neg(x) | Expr::Plus(x) | Expr::Percent(x) | Expr::Paren(x) => check(x, bad),
+        Expr::Neg(x) | Expr::Plus(x) | Expr::Percent(x) | Expr::Paren(x) | Expr::At(x) => check(x, bad),
         Expr::Bin(_, a, b) => {
             check(a, bad);
             check(b, bad);

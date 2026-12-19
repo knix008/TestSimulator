@@ -15,7 +15,7 @@ pub fn sample() -> Pres {
         let s = &mut pres.slides[1];
         layouts::set_placeholder(s, &theme, "title", 0, "Highlights");
         layouts::set_placeholder(s, &theme, "body", 0, "Revenue up 12%\n\tNew markets\nCosts flat");
-        s.transition = Some(Transition { kind: "push".into(), dir: "l".into(), duration: 0.75, advance_on_click: true, advance_after: Some(5.0) });
+        s.transition = Some(Transition { kind: "push".into(), dir: "l".into(), duration: 0.75, advance_on_click: true, advance_after: Some(5.0), ..Default::default() });
         let mut star = El::new("shape", 700.0, 300.0, 120.0, 120.0);
         star.shape = Some("star5".into());
         star.fill = Some(Fill::scheme(&theme.colors.accent2, "accent2"));

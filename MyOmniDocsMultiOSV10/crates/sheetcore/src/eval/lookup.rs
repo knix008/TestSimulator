@@ -297,6 +297,16 @@ fn index(ctx: &Ctx, args: &[Expr]) -> V {
     if let V::Err(e) = src {
         return V::Err(e);
     }
+    // One of several areas.
+    let area = tri!(ctx.opt_num(args, 3, 1.0)) as i64;
+    let src = match &src {
+        V::Refs(a) if area >= 1 => match a.get(area as usize - 1) {
+            Some(r) => V::Ref(*r),
+            None => return V::Err(ErrKind::Ref),
+        },
+        _ if area == 1 => src,
+        _ => return V::Err(if area < 1 { ErrKind::Value } else { ErrKind::Ref }),
+    };
     let (h, w) = dims(ctx, &src);
     let mut row = tri!(ctx.opt_num(args, 1, 0.0)) as i64;
     let mut col = tri!(ctx.opt_num(args, 2, 0.0)) as i64;
@@ -861,6 +871,7 @@ fn dispatch(ctx: &Ctx, name: &str, args: &[Expr]) -> V {
         }
         "AREAS" => match args.first().map(|a| ctx.eval(a)) {
             Some(V::Ref(_)) => V::Num(1.0),
+            Some(V::Refs(a)) => V::Num(a.len() as f64),
             Some(V::Err(e)) => V::Err(e),
             _ => V::Err(ErrKind::Value),
         },

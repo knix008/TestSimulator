@@ -1,7 +1,9 @@
 // Pictures, shapes and table cells in a PDF made by the page (pdfpages.js): a cell's pattern and
 // diagonal lines, its text turned a quarter, and pictures as they are shown (turned, cut, with their
 // corners, shadow, glow and reflection). `pages` is pdfpages.js's Pages.
-import { cellX, lineParts, PATTERNS } from './tablelook.js';
+import { cellX, backgrounds } from './tablelook.js';
+import { lineParts, crossPaths } from './tablefx.js';
+import { signMark } from './proofsigns.js';
 
 const K = 0.75; // layout px → points
 const round = (v) => Math.round(v * 100) / 100;
@@ -9,42 +11,81 @@ const base64Of = (url) => url.slice(url.indexOf(',') + 1);
 
 // ───────────────────────── cells
 
-/** A cell's pattern and its lines from corner to corner, over its colour. */
-export function cellLook(pages, cell, layer) {
+/** CSS backgrounds drawn on a canvas `w` × `h` (px): what no line or colour of a PDF says. */
+async function painted(css, w, h) {
+  const scale = Math.max(1, Math.min(3, 3000 / Math.max(w, h)));
+  const div = document.createElement('div');
+  div.setAttribute('style', `${css};width:${w}px;height:${h}px;`);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><foreignObject x="0" y="0" width="${w}" height="${h}">${new XMLSerializer().serializeToString(div)}</foreignObject></svg>`;
+  const img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.ceil(w * scale);
+  canvas.height = Math.ceil(h * scale);
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
+  return base64Of(canvas.toDataURL('image/png'));
+}
+async function paintOn(pages, layer, css, { left, top, width, height }) {
+  const [w, h] = [Math.max(1, Math.ceil(width)), Math.max(1, Math.ceil(height))];
+  let data;
+  try { data = await painted(css, w, h); } catch { return; }
+  const { page, x, y } = pages.at({ left, top, width, height });
+  pages.add(page, { op: 'image', image: pages.image(`css|${css}|${w}x${h}`, () => ({ data, kind: 'png' })), x: round(x * K), y: round(y * K), w: round(w * K), h: round(h * K) }, layer);
+}
+const layered = (list) => `background-image:${list.map((i) => i.image).join(',')};background-size:${list.map((i) => i.size).join(',')};background-repeat:${list.map((i) => i.repeat).join(',')};background-position:${list.map((i) => i.position).join(',')}`;
+
+/** The pictures of a box drawn under the text (a part of a cell that goes on on the next page). */
+export const boxLook = (pages, box, cs, layer) => paintOn(pages, layer, `background-image:${cs.backgroundImage};background-size:${cs.backgroundSize};background-repeat:${cs.backgroundRepeat};background-position:${cs.backgroundPosition}`, box.getBoundingClientRect());
+
+/** The areas of a table with a look of their own, under its cells. */
+export async function tableLook(pages, table, layer) {
+  if (!table.style.backgroundImage) return;
+  const s = table.style;
+  const rows = [...table.rows].map((row) => row.getBoundingClientRect()).filter((r) => r.height);
+  if (!rows.length) return;
+  const [top, bottom] = [Math.min(...rows.map((r) => r.top)), Math.max(...rows.map((r) => r.bottom))];
+  const r = table.getBoundingClientRect();
+  await paintOn(pages, layer, `background-image:${s.backgroundImage};background-size:${s.backgroundSize};background-repeat:${s.backgroundRepeat};background-position:${s.backgroundPosition}`, { left: r.left, top, width: r.width, height: bottom - top });
+}
+
+/** A cell's fills, its lines through it and its lines of finer kinds, over its colour. */
+export async function cellLook(pages, cell, layer) {
   if (!cell.dataset.cx) return;
   const x = cellX(cell);
-  const lines = [[x.diagonalDown, 0, 1], [x.diagonalUp, 1, 0]].map(([b, from, to]) => ({ p: lineParts(b), from, to })).filter((l) => l.p);
-  if (!lines.length && !PATTERNS[x.pattern]) return;
   const r = cell.getBoundingClientRect();
+  const fills = backgrounds({ ...x, diagonalDown: '', diagonalUp: '', middleH: '', middleV: '' });
+  if (fills.length) await paintOn(pages, layer, layered(fills), r);
   const { page, x: left, y: top } = pages.at(r);
-  if (PATTERNS[x.pattern]) {
-    const color = x.patternColor || '#808080';
-    const [w, h] = [Math.ceil(r.width), Math.ceil(r.height)];
-    const image = pages.image(`pattern|${x.pattern}|${color}|${w}x${h}`, () => {
-      const scale = 3;
-      const canvas = document.createElement('canvas');
-      canvas.width = w * scale;
-      canvas.height = h * scale;
-      const g = canvas.getContext('2d');
-      g.scale(scale, scale);
-      const path = new Path2D(PATTERNS[x.pattern]);
-      [g.fillStyle, g.strokeStyle, g.lineWidth] = [color, color, 1];
-      for (let ty = 0; ty < h; ty += 8) for (let tx = 0; tx < w; tx += 8) {
-        g.save();
-        g.translate(tx, ty);
-        g.beginPath();
-        g.rect(0, 0, 8, 8);
-        g.clip();
-        if (x.pattern.startsWith('p')) g.fill(path); else g.stroke(path);
-        g.restore();
-      }
-      return { data: base64Of(canvas.toDataURL('image/png')), kind: 'png' };
-    });
-    pages.add(page, { op: 'image', image, x: round(left * K), y: round(top * K), w: round(r.width * K), h: round(r.height * K) }, layer);
+  for (const [border, path] of crossPaths(x)) {
+    const p = lineParts(border);
+    // (The paths go by M, L and H over a box of 100 × 100.)
+    let [px, py] = [0, 0];
+    for (const [, c, text] of path.matchAll(/([MLHV])([\d. ]+)/g)) {
+      const n = text.trim().split(' ').map(Number);
+      const [nx, ny] = c === 'H' ? [n[0], py] : c === 'V' ? [px, n[0]] : n;
+      if (c !== 'M') pages.add(page, { op: 'line', x1: round((left + (px / 100) * r.width) * K), y1: round((top + (py / 100) * r.height) * K), x2: round((left + (nx / 100) * r.width) * K), y2: round((top + (ny / 100) * r.height) * K), w: round(p.width), color: p.color, dash: /dashed|dotted/.test(p.style) ? p.style : undefined }, layer);
+      [px, py] = [nx, ny];
+    }
   }
-  for (const { p, from, to } of lines) {
-    pages.add(page, { op: 'line', x1: round(left * K), y1: round((top + from * r.height) * K), x2: round((left + r.width) * K), y2: round((top + to * r.height) * K), w: round(p.width), color: p.color, dash: /dashed|dotted/.test(p.style) ? p.style : undefined }, layer);
+  if (cell.dataset.kinds) {
+    const [t, right, b, l] = cell.style.getPropertyValue('--ko').trim().split(' ').map((v) => -(parseFloat(v) || 0) / K);
+    const z = r.width / (cell.offsetWidth || 1) || 1;
+    const box = { left: r.left + (cell.clientLeft - l) * z, top: r.top + (cell.clientTop - t) * z, width: (cell.clientWidth + l + right) * z, height: (cell.clientHeight + t + b) * z };
+    await paintOn(pages, layer, `background:${cell.style.getPropertyValue('--ki')} 0 0/100% 100% no-repeat`, box);
   }
+}
+
+/** The character of a proofreading sign over the first letter it is about. */
+export function proofMark(pages, el, layer) {
+  const id = el.dataset.comment;
+  if (el.closest('.doc-body')?.querySelector(`span[data-comment="${CSS.escape(id)}"]`) !== el) return;
+  const r = el.getClientRects()[0];
+  const mark = signMark(el.dataset.commentSign);
+  if (!r || !mark) return;
+  const style = pages.styleOf(el);
+  const red = { ...style, fill: { color: '#d0021b', alpha: 1 } };
+  pages.line([[mark, r.left, style.size ?? 10]], 0, red, { layer, base: r.top + (style.size ?? 10) * 0.25 });
 }
 
 /** A text node whose letters all lie on their side (a cell's turned text). → whether it was one. */
@@ -113,6 +154,41 @@ export async function pictured(el, r) {
   canvas.height = Math.round(H * scale);
   const g = canvas.getContext('2d');
   g.drawImage(img, 0, 0, canvas.width, canvas.height);
+  return { ...trimmed(canvas, scale), pad };
+}
+
+/**
+ * The drawing of a shape with what reaches over its box (its line, arrow heads and shadow), or with
+ * `whole` the shape with its text and pictures. → { data, kind, w, h, x, y, pad } from the corner of its box, or null.
+ */
+export async function shapeDrawn(el, whole = false) {
+  const r = el.getBoundingClientRect();
+  const cs = getComputedStyle(el);
+  const [w, h] = [el.offsetWidth, el.offsetHeight];
+  const drawings = [...el.querySelectorAll(whole ? 'svg.draw' : ':scope > svg.draw')];
+  if (!drawings.length && !whole) return null;
+  const rects = drawings.flatMap((svg) => [...svg.querySelectorAll('path, image, ellipse, rect')].filter((p) => !p.closest('defs, pattern, clipPath, mask')).map((p) => p.getBoundingClientRect()));
+  const over = rects.reduce((n, q) => Math.max(n, r.left - q.left, r.top - q.top, q.right - r.right, q.bottom - r.bottom), 0);
+  const far = [...cs.filter.matchAll(/(-?[\d.]+)px/g)].reduce((n, m) => Math.max(n, Math.abs(Number(m[1])) * 2.5), 0);
+  const pad = Math.ceil(Math.min(over, 2000) + far + 8);
+  const copy = el.cloneNode(true);
+  if (whole) {
+    const [from, to] = [[el, ...el.querySelectorAll('*:not(svg *)')], [copy, ...copy.querySelectorAll('*:not(svg *)')]];
+    from.forEach((node, i) => { const own = getComputedStyle(node); to[i].setAttribute('style', [...own].filter((k) => !/^(-webkit-user|user-select|cursor|caret|transition|animation)/.test(k)).map((k) => `${k}:${own.getPropertyValue(k)};`).join('')); });
+  } else {
+    copy.replaceChildren(...[...copy.children].filter((c) => c.matches('svg.draw')));
+    copy.setAttribute('style', `rotate:${cs.rotate};scale:${cs.scale};filter:${cs.filter};opacity:${cs.opacity};`);
+  }
+  for (const [k, v] of Object.entries({ position: 'absolute', display: 'block', margin: '0', float: 'none', left: `${pad + (r.width - w) / 2}px`, top: `${pad + (r.height - h) / 2}px`, width: `${w}px`, height: `${h}px` })) copy.style.setProperty(k, v);
+  const [W, H] = [Math.ceil(r.width) + pad * 2, Math.ceil(r.height) + pad * 2];
+  const scale = Math.max(1, Math.min(4, 4000 / Math.max(W, H)));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${W}" height="${H}"><foreignObject x="0" y="0" width="${W}" height="${H}"><div xmlns="http://www.w3.org/1999/xhtml" style="position:relative;width:${W}px;height:${H}px">${new XMLSerializer().serializeToString(copy)}</div></foreignObject></svg>`;
+  const img = new Image();
+  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
+  await img.decode();
+  const canvas = document.createElement('canvas');
+  [canvas.width, canvas.height] = [Math.round(W * scale), Math.round(H * scale)];
+  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
   return { ...trimmed(canvas, scale), pad };
 }
 

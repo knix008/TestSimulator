@@ -887,31 +887,6 @@ pub fn bake(wb: &mut Workbook, si: usize, t: &Table) {
     }
 }
 
-// ───────────────────────── filtering
-
-/// The rows of tables hidden by their filters.
-pub fn filtered_rows(sheet: &Sheet, styles: &crate::model::Styles) -> Vec<u32> {
-    let mut out = Vec::new();
-    for t in &sheet.tables {
-        if t.filter.is_empty() {
-            continue;
-        }
-        let Some(d) = t.data() else { continue };
-        let cols: Vec<(u32, &Json)> = t.filter.iter().filter_map(|(k, v)| k.parse::<u32>().ok().map(|c| (c, v))).collect();
-        for r in d.r1..=d.r2 {
-            for (c, crit) in &cols {
-                let v = sheet.value(r, *c);
-                let disp = sheet.get(r, *c).map(|cell| numfmt::format(&cell.value, styles.num_fmt(cell.style)).text).unwrap_or_default();
-                if !crate::ops::criterion_holds(crit, v, &disp) {
-                    out.push(r);
-                    break;
-                }
-            }
-        }
-    }
-    out
-}
-
 // ───────────────────────── slicers
 
 /// A slicer's items: (text, selected, has data under the other filters).
@@ -1033,7 +1008,12 @@ fn pivot_select(wb: &mut Workbook, si: usize, s: &Slicer, items: Option<Option<V
         if let Some(d) = days {
             p.filters[i].days = d;
         }
-        p.filters.retain(|f| f.items.is_some() || f.days.is_some() || p.rows.contains(&f.field) || p.cols.contains(&f.field));
+        let pages: Vec<usize> = crate::pivot::page_filters(&p);
+        let mut at = 0;
+        p.filters.retain(|f| {
+            at += 1;
+            f.items.is_some() || f.days.is_some() || pages.contains(&(at - 1))
+        });
         if p == wb.doc.sheets[psi].pivots[pi] {
             continue;
         }

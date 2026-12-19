@@ -635,7 +635,7 @@ impl<'a, 'r> Reader<'a, 'r, '_> {
         // Font index 4 does not exist in the format.
         let Some(f) = self.cx.fonts.get(if font >= 4 { font as usize - 1 } else { font as usize }) else { return Run { text, size: 11.0, ..Default::default() } };
         let color = self.cx.pal.hex(f.color).unwrap_or_else(|| "#000000".into());
-        Run { text, font: f.name.clone(), size: f.twips as f64 / 20.0, bold: f.bold, italic: f.italic, underline: f.underline, strike: f.strike, color, ..Default::default() }
+        Run { text, font: f.name.clone(), size: f.twips as f64 / 20.0, bold: f.bold, italic: f.italic, underline: f.underline != 0, strike: f.strike, color, ..Default::default() }
     }
 
     fn text(&self, p: &Props, t: &Text) -> TextBody {

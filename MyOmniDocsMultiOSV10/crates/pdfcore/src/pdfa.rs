@@ -55,7 +55,9 @@ fn xmp_of(m: &Model) -> Option<String> {
 pub fn check(m: &Model) -> Vec<Issue> {
     let mut out = Vec::new();
     let xmp = xmp_of(m).unwrap_or_default();
-    if !(xmp.contains("<pdfaid:part>2</pdfaid:part>") || xmp.contains("pdfaid:part=\"2\"")) {
+    let part = |n: &str| xmp.contains(&format!("<pdfaid:part>{n}</pdfaid:part>")) || xmp.contains(&format!("pdfaid:part=\"{n}\""));
+    let third = part("3");
+    if !(part("2") || third) {
         add(&mut out, "metadata", "no archival identification in the metadata".into());
     } else {
         // The information entries must match the metadata.
@@ -90,7 +92,7 @@ pub fn check(m: &Model) -> Vec<Issue> {
     if catalog.contains("AA") || catalog.get("Names").and_then(|o| m.rdict(o)).is_some_and(|n| n.contains("JavaScript")) {
         add(&mut out, "javascript", "document actions".into());
     }
-    if catalog.get("Names").and_then(|o| m.rdict(o)).is_some_and(|n| n.contains("EmbeddedFiles")) {
+    if !third && catalog.get("Names").and_then(|o| m.rdict(o)).is_some_and(|n| n.contains("EmbeddedFiles")) {
         add(&mut out, "embeddedFiles", String::new());
     }
     if let Some(oc) = catalog.get("OCProperties").and_then(|o| m.rdict(o)) {
@@ -214,13 +216,15 @@ pub fn xml_escape(s: &str) -> String {
 
 /// Fix what can be fixed: forbidden actions and files out, annotation flags, image and graphics state
 /// keys, and fonts embedded (a matching installed font stands in for one the file only names).
-pub fn fix(m: &mut Model) {
+pub fn fix(m: &mut Model, files: bool) {
     let root = m.root;
     if let Some(c) = m.dict_mut(root) {
         c.remove("AA");
         if let Some(Obj::Dict(n)) = c.get_mut("Names") {
             n.remove("JavaScript");
-            n.remove("EmbeddedFiles");
+            if !files {
+                n.remove("EmbeddedFiles");
+            }
         }
         if let Some(Obj::Dict(oc)) = c.get_mut("OCProperties") {
             if let Some(Obj::Dict(d)) = oc.get_mut("D") {
@@ -232,7 +236,12 @@ pub fn fix(m: &mut Model) {
     let names_ref = m.catalog().and_then(|c| c.get("Names")).and_then(|o| o.as_ref_id());
     if let Some(d) = names_ref.and_then(|id| m.dict_mut(id)) {
         d.remove("JavaScript");
-        d.remove("EmbeddedFiles");
+        if !files {
+            d.remove("EmbeddedFiles");
+        }
+    }
+    if files {
+        associate(m);
     }
     let ids: Vec<u32> = m.objs.keys().copied().collect();
     for id in ids {
@@ -273,6 +282,29 @@ pub fn fix(m: &mut Model) {
         }
     }
     embed_fonts(m);
+}
+
+/// Attached files as an archive of the third part wants them: related to the document.
+fn associate(m: &mut Model) {
+    let specs: Vec<u32> = m.objs.iter().filter(|(_, o)| o.as_dict().is_some_and(|d| d.contains("EF") && (d.is_type("Type", "Filespec") || d.contains("F")))).map(|x| *x.0).collect();
+    if specs.is_empty() {
+        return;
+    }
+    for &s in &specs {
+        if let Some(d) = m.dict_mut(s) {
+            d.set("Type", name("Filespec"));
+            if !d.contains("AFRelationship") {
+                d.set("AFRelationship", name("Unspecified"));
+            }
+            if let (false, Some(f)) = (d.contains("UF"), d.get("F").cloned()) {
+                d.set("UF", f);
+            }
+        }
+    }
+    let root = m.root;
+    if let Some(c) = m.dict_mut(root) {
+        c.set("AF", Obj::Array(specs.into_iter().map(Obj::Ref).collect()));
+    }
 }
 
 const STANDARD_HIGH: [(u8, char); 58] = [
@@ -419,7 +451,7 @@ fn descriptor(m: &mut Model, face: &Face, base: &str, symbolic: bool, file: u32)
 
 /// Embed a stand-in for every font the file only names (simple fonts, and composite fonts with
 /// Identity-H codes and a ToUnicode map).
-fn embed_fonts(m: &mut Model) {
+pub fn embed_fonts(m: &mut Model) {
     let ids: Vec<u32> = m
         .objs
         .iter()
@@ -526,14 +558,22 @@ fn embed_fonts(m: &mut Model) {
 }
 
 /// The document's metadata as an XMP packet that mirrors its information entries.
-pub fn xmp(m: &Model) -> String {
+pub fn xmp(m: &Model, level: &str) -> String {
     let meta = crate::meta::read(m);
     let get = |k: &str| meta[k].as_str().unwrap_or("").to_string();
     let (title, author, subject) = (get("title"), get("author"), get("subject"));
     let mut rdf = String::from(
         "<?xpacket begin=\"\u{feff}\" id=\"W5M0MpCehiHzreSzNTczkc9d\"?>\n<x:xmpmeta xmlns:x=\"adobe:ns:meta/\">\n<rdf:RDF xmlns:rdf=\"http://www.w3.org/1999/02/22-rdf-syntax-ns#\">\n",
     );
-    rdf += "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>2</pdfaid:part><pdfaid:conformance>B</pdfaid:conformance></rdf:Description>\n";
+    if level == "ua" {
+        rdf += "<rdf:Description rdf:about=\"\" xmlns:pdfuaid=\"http://www.aiim.org/pdfua/ns/id/\"><pdfuaid:part>1</pdfuaid:part></rdf:Description>\n";
+    } else {
+        rdf += &format!(
+            "<rdf:Description rdf:about=\"\" xmlns:pdfaid=\"http://www.aiim.org/pdfa/ns/id/\"><pdfaid:part>{}</pdfaid:part><pdfaid:conformance>{}</pdfaid:conformance></rdf:Description>\n",
+            &level[..1],
+            level[1..].to_uppercase()
+        );
+    }
     rdf += "<rdf:Description rdf:about=\"\" xmlns:dc=\"http://purl.org/dc/elements/1.1/\"><dc:format>application/pdf</dc:format>";
     if !title.is_empty() {
         rdf += &format!("<dc:title><rdf:Alt><rdf:li xml:lang=\"x-default\">{}</rdf:li></rdf:Alt></dc:title>", xml_escape(&title));

@@ -5,6 +5,7 @@ use crate::content::{font_dict, n, rgb_op};
 use crate::edit::{add_resource, overlay};
 use crate::geom::View;
 use crate::obj::{flate_stream, write_direct, Dict, Model, Obj};
+use hayro::hayro_interpret::hayro_cmap::{load_embedded, BfString, CMap, CMapName, CidFamily, CodespaceRange, WritingMode};
 use std::collections::HashMap;
 use std::io::Read as _;
 
@@ -283,15 +284,10 @@ pub fn serialize(insts: &[Inst]) -> Vec<u8> {
     out
 }
 
-/// A stream's decoded data (no filter or Flate only).
+/// A stream's decoded data (see [`crate::filters`]); `None` for picture formats.
 pub fn decoded(o: &Obj) -> Option<Vec<u8>> {
     let Obj::Stream(s) = o else { return None };
-    match s.dict.get("Filter") {
-        None => Some(s.data.to_vec()),
-        Some(Obj::Name(f)) if f == b"FlateDecode" => inflate(&s.data),
-        Some(Obj::Array(a)) if a.len() == 1 && matches!(&a[0], Obj::Name(f) if f == b"FlateDecode") => inflate(&s.data),
-        _ => None,
-    }
+    crate::filters::decode(&Model::default(), s)
 }
 
 pub fn inflate(d: &[u8]) -> Option<Vec<u8>> {
@@ -313,8 +309,9 @@ pub fn page_content(m: &Model, page: u32) -> Result<Vec<u8>, String> {
     };
     let mut out = Vec::new();
     for r in refs {
-        let o = m.resolve(&r);
-        let d = decoded(o).ok_or("the page's drawing uses an encoding that cannot be edited")?;
+        // A part that is missing or cannot be read draws nothing.
+        let Obj::Stream(s) = m.resolve(&r) else { continue };
+        let d = crate::filters::decode(m, s).ok_or("the page's drawing uses an encoding that cannot be edited")?;
         out.extend_from_slice(&d);
         out.push(b'\n');
     }
@@ -357,10 +354,23 @@ fn mat_of(args: &[Obj]) -> Option<Mat> {
 /// How one font turns codes into text and back.
 pub struct FontCodec {
     two_byte: bool,
+    /// Codes of other lengths and the numbers of their glyphs (composite fonts with a character map of their own).
+    cmap: Option<CMap>,
+    /// Glyph numbers → text, for fonts in the standard East Asian collections without a map to Unicode.
+    cid_uni: Option<CMap>,
+    pub vertical: bool,
     to_uni: HashMap<u32, String>,
     from_uni: HashMap<char, u32>,
     widths: HashMap<u32, f64>,
     default_w: f64,
+}
+
+/// One character code: its value, its length in bytes and the glyph number widths go by.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Code {
+    pub code: u32,
+    pub len: usize,
+    pub cid: u32,
 }
 
 pub(crate) fn glyph_char(nm: &str) -> Option<char> {
@@ -451,6 +461,22 @@ fn winansi_char(b: u8) -> char {
 impl FontCodec {
     pub fn of(m: &Model, font: &Dict) -> FontCodec {
         let two_byte = font.is_type("Subtype", "Type0");
+        let (mut cmap, mut cid_uni, mut vertical) = (None, None, false);
+        if two_byte {
+            let load = |n: CMapName<'_>| load_embedded(n);
+            match font.get("Encoding").map(|o| m.resolve(o)) {
+                Some(Obj::Name(n)) if n == b"Identity-H" => {}
+                Some(Obj::Name(n)) if n == b"Identity-V" => vertical = true,
+                Some(Obj::Name(n)) => cmap = load(CMapName::from_bytes(n)).and_then(|d| CMap::parse(d, load)),
+                Some(o @ Obj::Stream(_)) => cmap = decoded(o).and_then(|d| CMap::parse(&d, load)),
+                _ => {}
+            }
+            vertical |= cmap.as_ref().is_some_and(|c| c.metadata().writing_mode == Some(WritingMode::Vertical));
+            let info = m.rarray(font.get("DescendantFonts")).and_then(|a| a.first()).and_then(|o| m.rdict(o)).and_then(|d| m.rdict(d.get("CIDSystemInfo")?));
+            let part = |k: &str| info.and_then(|i| m.resolve(i.get(k)?).as_str_bytes()).unwrap_or_default();
+            let family = CidFamily::from_registry_ordering(part("Registry"), part("Ordering"));
+            cid_uni = family.ucs2_cmap().and_then(load).and_then(|d| CMap::parse(d, load));
+        }
         let mut to_uni = HashMap::new();
         if let Some(tu) = font.get("ToUnicode").map(|o| m.resolve(o)).and_then(decoded) {
             to_uni = parse_tounicode(&tu);
@@ -489,10 +515,18 @@ impl FontCodec {
                 for (k, x) in w.iter().enumerate() {
                     widths.insert(first + k as u32, m.resolve(x).as_f64().unwrap_or(500.0));
                 }
-            } else if font.name("BaseFont").is_some_and(|b| b.starts_with(b"Helvetica") || b.starts_with(b"Arial")) {
-                for c in 32u32..127 {
-                    widths.insert(c, crate::content::width(&[c as u8], false));
+            } else if let Some(b) = font.name("BaseFont") {
+                for c in 32u8..127 {
+                    if let Some(w) = crate::content::standard_width(b, c) {
+                        widths.insert(c as u32, w);
+                    }
                 }
+            }
+            if font.is_type("Subtype", "Type3") {
+                // Glyphs drawn in a space of their own: widths as if it were the usual thousandth.
+                let k = m.rarray(font.get("FontMatrix")).and_then(|a| a.first()).and_then(|o| m.resolve(o).as_f64()).unwrap_or(0.001) * 1000.0;
+                widths.values_mut().for_each(|w| *w *= k);
+                default_w = 0.0;
             }
             if to_uni.is_empty() {
                 // The simple encodings, with a Differences array on top.
@@ -526,23 +560,69 @@ impl FontCodec {
                 from_uni.entry(c).and_modify(|e: &mut u32| *e = (*e).min(k)).or_insert(k);
             }
         }
-        FontCodec { two_byte, to_uni, from_uni, widths, default_w }
+        FontCodec { two_byte, cmap, cid_uni, vertical, to_uni, from_uni, widths, default_w }
     }
 
-    pub fn codes(&self, b: &[u8]) -> Vec<u32> {
-        if self.two_byte {
-            b.chunks(2).map(|c| ((c[0] as u32) << 8) | *c.get(1).unwrap_or(&0) as u32).collect()
-        } else {
-            b.iter().map(|&x| x as u32).collect()
+    pub fn codes(&self, b: &[u8]) -> Vec<Code> {
+        if !self.two_byte {
+            return b.iter().map(|&x| Code { code: x as u32, len: 1, cid: x as u32 }).collect();
+        }
+        let Some(cm) = &self.cmap else {
+            return b.chunks(2).map(|c| { let v = ((c[0] as u32) << 8) | *c.get(1).unwrap_or(&0) as u32; Code { code: v, len: c.len(), cid: v } }).collect();
+        };
+        let mut out = Vec::new();
+        let mut i = 0;
+        while i < b.len() {
+            let mut found = None;
+            let mut v = 0u32;
+            for len in 1..=4.min(b.len() - i) {
+                v = (v << 8) | b[i + len - 1] as u32;
+                let mut chain = Some(cm);
+                while let Some(c) = chain {
+                    let inside = |r: &CodespaceRange| r.byte_len() as usize == len && (0..len).all(|k| { let at = |x: u32| (x >> (8 * k)) & 255; (at(r.low())..=at(r.high())).contains(&at(v)) });
+                    if c.codespace_ranges().iter().any(inside) {
+                        found = Some((v, len));
+                        break;
+                    }
+                    chain = c.base();
+                }
+                if found.is_some() {
+                    break;
+                }
+            }
+            let (code, len) = found.unwrap_or((b[i] as u32, 1));
+            out.push(Code { code, len, cid: cm.lookup_cid_code(code, len as u8).unwrap_or(0) });
+            i += len;
+        }
+        out
+    }
+
+    /// What one code says.
+    pub fn code_text(&self, c: &Code) -> String {
+        if let Some(s) = self.to_uni.get(&c.code) {
+            return s.clone();
+        }
+        match self.cid_uni.as_ref().and_then(|u| u.lookup_bf_string(c.cid)) {
+            Some(BfString::Char(c)) => c.to_string(),
+            Some(BfString::String(s)) => s,
+            None => "\u{fffd}".into(),
         }
     }
 
+    pub fn code_width(&self, c: &Code) -> f64 {
+        self.widths.get(&c.cid).copied().unwrap_or(self.default_w)
+    }
+
     pub fn decode(&self, b: &[u8]) -> String {
-        self.codes(b).iter().map(|c| self.to_uni.get(c).cloned().unwrap_or_else(|| "\u{fffd}".into())).collect()
+        self.codes(b).iter().map(|c| self.code_text(c)).collect()
     }
 
     /// Bytes for `s` in this font, if every character has a code.
     pub fn encode(&self, s: &str) -> Option<Vec<u8>> {
+        if self.cmap.is_some() {
+            // Codes of several lengths: only what an embedded font can say is written back.
+            return None;
+        }
         let mut out = Vec::new();
         for c in s.chars() {
             let code = *self.from_uni.get(&c)?;
@@ -557,7 +637,7 @@ impl FontCodec {
 
     /// Width of the codes in 1/1000 text space units.
     pub fn width(&self, b: &[u8]) -> f64 {
-        self.codes(b).iter().map(|c| self.widths.get(c).copied().unwrap_or(self.default_w)).sum()
+        self.codes(b).iter().map(|c| self.code_width(c)).sum()
     }
 }
 
@@ -686,6 +766,7 @@ pub fn walk(m: &Model, page: u32, insts: &[Inst]) -> (Vec<Show>, Vec<Pic>) {
                 shows.push(Show { index: idx, font: font.clone(), size, text: txt, matrix: mul(tm, ctm), fill });
                 // Advance the text matrix by the shown width.
                 let mut adv = 0.0;
+                let (tz, vert) = if codec.vertical { (1.0, true) } else { (th, false) };
                 let elems: Vec<&Obj> = match i.op.as_str() {
                     "TJ" => a.first().and_then(|o| o.as_array()).map(|x| x.iter().collect()).unwrap_or_default(),
                     "\"" => a.get(2).into_iter().collect(),
@@ -695,12 +776,14 @@ pub fn walk(m: &Model, page: u32, insts: &[Inst]) -> (Vec<Show>, Vec<Pic>) {
                     match e {
                         Obj::Str(b) => {
                             let spaces = if codec.two_byte { 0 } else { b.iter().filter(|&&c| c == 32).count() };
-                            adv += (codec.width(b) / 1000.0 * size + tc * codec.codes(b).len() as f64 + tw * spaces as f64) * th;
+                            let n = codec.codes(b).len() as f64;
+                            let w = if vert { -1000.0 * n } else { codec.width(b) };
+                            adv += (w / 1000.0 * size + tc * n + tw * spaces as f64) * tz;
                         }
-                        o => adv -= o.as_f64().unwrap_or(0.0) / 1000.0 * size * th,
+                        o => adv -= o.as_f64().unwrap_or(0.0) / 1000.0 * size * tz,
                     }
                 }
-                tm = mul([1.0, 0.0, 0.0, 1.0, adv, 0.0], tm);
+                tm = mul(if vert { [1.0, 0.0, 0.0, 1.0, 0.0, adv] } else { [1.0, 0.0, 0.0, 1.0, adv, 0.0] }, tm);
             }
             "Do" => {
                 if let Some(Obj::Name(nm)) = a.first() {
@@ -782,6 +865,46 @@ pub fn remove_image(m: &mut Model, v: &serde_json::Value) -> Result<(), String> 
     if insts.len() == before {
         return Err(format!("no picture {nm} on the page"));
     }
+    set_page_content(m, page, &serialize(&insts));
+    Ok(())
+}
+
+/// `moveImage { page, name, rect, from?, angle? }`: the picture is drawn at `rect`, turned by `angle` degrees
+/// (clockwise) about its middle. `from` (its rect now) tells apart a picture drawn more than once.
+pub fn move_image(m: &mut Model, v: &serde_json::Value) -> Result<(), String> {
+    let pi = crate::edit::usize_arg(v, "page")?;
+    let page = *m.pages.get(pi).ok_or("page out of range")?;
+    let nm = v.get("name").and_then(|x| x.as_str()).ok_or("moveImage.name missing")?;
+    let four = |k: &str| v.get(k).and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64()).collect::<Vec<f64>>()).filter(|r| r.len() == 4 && r.iter().all(|x| x.is_finite()));
+    let to = four("rect").filter(|r| r[2] > 0.0 && r[3] > 0.0).ok_or("moveImage.rect must be [x, y, w, h]")?;
+    let mut insts = parse(&page_content(m, page)?);
+    let (_, pics) = walk(m, page, &insts);
+    let view = View::of(m, page);
+    let (_, vh) = view.size();
+    let draws: Vec<usize> = insts.iter().enumerate().filter(|(_, i)| i.op == "Do" && matches!(i.args.first(), Some(Obj::Name(x)) if x == nm.as_bytes())).map(|(k, _)| k).collect();
+    let mine: Vec<Mat> = pics.iter().filter(|p| p.name == nm.as_bytes()).map(|p| p.matrix).collect();
+    let far = |mx: &Mat| four("from").map_or(0.0, |f| unit_rect(&view, *mx).iter().zip(&f).map(|(a, b)| (a - b).abs()).sum::<f64>());
+    let k = (0..mine.len().min(draws.len())).min_by(|&a, &b| far(&mine[a]).total_cmp(&far(&mine[b]))).ok_or_else(|| format!("no picture {nm} on the page"))?;
+    let c = mine[k];
+    let r = unit_rect(&view, c);
+    let up = view.up_matrix();
+    let (Some(ci), Some(upi)) = (crate::redact::invert(c), crate::redact::invert(up)) else { return Err("the picture has no size".into()) };
+    if r[2] < 1e-6 || r[3] < 1e-6 {
+        return Err("the picture has no size".into());
+    }
+    // In the page as it is seen, y upwards: the old box onto the new one, then the turn.
+    let (sx, sy) = (to[2] / r[2], to[3] / r[3]);
+    let fit = [sx, 0.0, 0.0, sy, to[0] - r[0] * sx, (vh - to[1] - to[3]) - (vh - r[1] - r[3]) * sy];
+    let a = -v.get("angle").and_then(|x| x.as_f64()).unwrap_or(0.0).to_radians();
+    let (mx, my) = (to[0] + to[2] / 2.0, vh - to[1] - to[3] / 2.0);
+    let turn = mul(mul([1.0, 0.0, 0.0, 1.0, -mx, -my], [a.cos(), a.sin(), -a.sin(), a.cos(), 0.0, 0.0]), [1.0, 0.0, 0.0, 1.0, mx, my]);
+    let d = mul(mul(upi, mul(fit, turn)), up);
+    let cmx = mul(mul(c, d), ci);
+    let at = draws[k];
+    let put = parse(format!("q {} /X Do Q\n", crate::edit::cm(cmx)).as_bytes());
+    let old = insts[at].clone();
+    let new: Vec<Inst> = put.into_iter().map(|i| if i.op == "Do" { old.clone() } else { i }).collect();
+    insts.splice(at..=at, new);
     set_page_content(m, page, &serialize(&insts));
     Ok(())
 }

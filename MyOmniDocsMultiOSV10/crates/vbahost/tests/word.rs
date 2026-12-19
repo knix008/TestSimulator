@@ -415,3 +415,19 @@ fn form_fields_and_shapes() {
     assert_eq!(b.output, "True\nAnnFalse\n 1  100 \n 1 \n");
     assert!(d.paragraphs().iter().flat_map(|p| &p.inlines).any(|i| matches!(i, Inline::Shape(s) if s.text == "Box" && s.fill == "#ff0000")));
 }
+
+#[test]
+fn lists_of_the_document() {
+    let mut b = Bench::new(&["a", "b", "c", "d"]);
+    let out = b.out(
+        r#"
+    Dim n&
+    Dim p As Paragraph
+    ActiveDocument.Range(0, 4).ListFormat.ApplyBulletDefault
+    ActiveDocument.Paragraphs(4).Range.ListFormat.ApplyNumberDefault
+    For Each p In ActiveDocument.ListParagraphs: n = n + 1: Next
+    Debug.Print n; ActiveDocument.Lists.Count; ActiveDocument.Lists(1).Paragraphs.Count; ActiveDocument.Lists(2).ListParagraphs(1).Range.ListFormat.ListType
+    "#,
+    );
+    assert_eq!(out, [" 3  2  2  3"]);
+}

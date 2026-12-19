@@ -7,19 +7,30 @@ mod ods_charts;
 mod ods_shapes;
 mod ods_extras;
 mod ods_features;
+mod ods_flat;
+mod ods_formula;
 mod ods_pivot;
+pub(crate) mod ods_rules;
+mod ods_spark;
 mod ods_tables;
+pub mod plain;
+pub mod xml_sheet;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod xls;
 mod xls_adjust;
 mod xls_cfb;
 mod xls_extras;
+pub mod xls_macro;
 mod xls_props;
 pub mod xls_lite;
 pub mod xls_write;
 pub mod xls_draw;
 pub mod xls_read;
 pub mod xlsx;
+#[cfg(test)]
+mod calc_tests;
+#[cfg(test)]
+mod chart_ref_tests;
 #[cfg(test)]
 pub(crate) mod keeps_tests;
 #[cfg(test)]
@@ -43,6 +54,7 @@ impl Loaded {
     /// again, so that clearing the filter shows them.
     pub fn into_workbook(self, lang: &str) -> crate::Workbook {
         let mut wb = crate::Workbook::from_doc(self.doc, self.styles, lang);
+        crate::chartx::settle(&mut wb.doc.sheets, &wb.styles);
         wb.refresh_filters();
         for i in 0..wb.doc.sheets.len() {
             let s = &wb.doc.sheets[i];
@@ -102,6 +114,15 @@ pub fn input_for_value(v: &Value, num_fmt: &str) -> String {
 }
 
 /// Reads a BIFF8 workbook with the best reader the target has.
+/// An OpenDocument spreadsheet as one XML file.
+pub fn read_flat_ods(bytes: &[u8]) -> Result<Loaded, String> {
+    ods_flat::read(bytes)
+}
+
+pub fn write_flat_ods(wb: &crate::Workbook) -> Result<Vec<u8>, String> {
+    ods_flat::write(wb)
+}
+
 pub fn read_xls(bytes: &[u8]) -> Result<Loaded, String> {
     // The full reader first; files it cannot read (older BIFF versions, damaged streams) go to the fallback.
     if let Ok(loaded) = xls_read::read(bytes) {

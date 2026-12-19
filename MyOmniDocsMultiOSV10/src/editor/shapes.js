@@ -1,4 +1,5 @@
 import { contrast, luminance, mix } from '../themes.js';
+import { makeDrawn, needsDrawing, paintDrawn } from './drawnlook.js';
 
 // Drawn shapes on the page. A star, a heart … is a CSS box whose outline and fill are a picture
 // behind its text (the same picture the HTML export and printing use: crates/docscore/src/shapes.rs),
@@ -128,6 +129,8 @@ const asUrl = (svg) => `url("data:image/svg+xml,${svg.replace(/%/g, '%25').repla
 const painted = new WeakMap();
 export function paintShape(el) {
   const kind = el.dataset.shape;
+  if (el.classList.contains('drawn')) { paintDrawn(el); return; }
+  if (el.dataset.ix?.includes('"obj"') && needsDrawing(JSON.parse(el.dataset.ix))) { makeDrawn(el); return; }
   if (!OUTLINES[kind]) {
     if (painted.has(el)) {
       // It became a box shape: its own background and border again.

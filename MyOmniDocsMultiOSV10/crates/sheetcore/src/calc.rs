@@ -36,23 +36,23 @@ fn is_volatile(e: &Expr) -> bool {
     v
 }
 
-/// Static precedents of a formula on sheet `home`.
+/// Static precedents of a formula on sheet `home` (relative names count from A1).
 pub fn precedents(doc: &Doc, home: usize, e: &Expr, depth: u32, out: &mut Vec<(usize, Rect)>) {
+    precedents_at(doc, home, e, (0, 0), depth, out);
+}
+
+/// Static precedents of the formula in cell `at` of sheet `home`.
+pub fn precedents_at(doc: &Doc, home: usize, e: &Expr, at: (u32, u32), depth: u32, out: &mut Vec<(usize, Rect)>) {
     e.walk(&mut |x| match x {
         Expr::Table(t) => {
             if let Some(b) = &t.bound {
-                precedents(doc, home, &Expr::Ref(b.clone()), depth, out);
+                precedents_at(doc, home, &Expr::Ref(b.clone()), at, depth, out);
             }
         }
         Expr::Ref(r) | Expr::Spill(r) => {
             if r.invalid {
                 return;
             }
-            let sheet = match &r.sheet {
-                None => Some(home),
-                Some(n) => doc.sheet_index(n),
-            };
-            let Some(sheet) = sheet else { return };
             let b = r.b.unwrap_or(r.a);
             let (r1, r2) = match (r.a.row, b.row) {
                 (Some(x), Some(y)) => (x.min(y), x.max(y)),
@@ -62,13 +62,27 @@ pub fn precedents(doc: &Doc, home: usize, e: &Expr, depth: u32, out: &mut Vec<(u
                 (Some(x), Some(y)) => (x.min(y), x.max(y)),
                 _ => (0, MAX_COLS - 1),
             };
-            out.push((sheet, Rect { r1, c1, r2, c2 }));
+            let rect = Rect { r1, c1, r2, c2 };
+            match &r.sheet {
+                None => out.push((home, rect)),
+                Some(n) => match n.split_once(':').filter(|_| !n.contains('[')) {
+                    // Every sheet of a span.
+                    Some((a, b)) => {
+                        if let (Some(a), Some(b)) = (doc.sheet_index(a), doc.sheet_index(b)) {
+                            out.extend((a.min(b)..=a.max(b)).map(|s| (s, rect)));
+                        }
+                    }
+                    None => out.extend(doc.sheet_index(n).map(|s| (s, rect))),
+                },
+            }
         }
         Expr::Name(n) | Expr::Func(n, _)
             if depth < 8 => {
-                if let Some(def) = doc.name(n) {
-                    if let Some(x) = &def.expr {
-                        precedents(doc, home, x, depth + 1, out);
+                if let Some(x) = doc.name_at(home, n).and_then(|d| d.expr.as_ref()) {
+                    if x.has_relative() {
+                        precedents_at(doc, home, &x.seen_from(at.0 as i64, at.1 as i64), at, depth + 1, out);
+                    } else {
+                        precedents_at(doc, home, x, at, depth + 1, out);
                     }
                 }
             }
@@ -88,7 +102,7 @@ impl DepIndex {
                     ix.volatile.push(key);
                 }
                 let mut pre = Vec::new();
-                precedents(doc, si, f, 0, &mut pre);
+                precedents_at(doc, si, f, (r, c), 0, &mut pre);
                 let mut watch = pre.clone();
                 // An anchor depends on the area it spills into (to notice blocking cells).
                 if let Some((h, w)) = cell.spill_size {
@@ -220,9 +234,54 @@ pub struct Recalc<'a> {
     pub styles: &'a Styles,
     pub now: f64,
     pub seed: u64,
+    /// Repeat circular formulas: at most so often, until nothing changes by more than this.
+    pub iterate: Option<(u32, f64)>,
+    /// Store results as their number format shows them.
+    pub as_shown: bool,
 }
 
-impl Recalc<'_> {
+impl<'a> Recalc<'a> {
+    /// The usual way: circular formulas are errors, results keep their digits.
+    pub fn plain(doc: &'a mut Doc, styles: &'a Styles, now: f64, seed: u64) -> Recalc<'a> {
+        Recalc { doc, styles, now, seed, iterate: None, as_shown: false }
+    }
+
+    /// As the workbook's own settings say.
+    pub fn by_settings(doc: &'a mut Doc, styles: &'a Styles, now: f64, seed: u64) -> Recalc<'a> {
+        let c = crate::misc::calc(doc);
+        Recalc { doc, styles, now, seed, iterate: c.iterate.then_some((c.max_iter.clamp(1, 32_767), c.max_change.max(0.0))), as_shown: c.as_shown }
+    }
+
+    /// Repeats the formulas of a circle (and what follows them) in their order.
+    fn repeat(&mut self, order: &[Key], circular: &HashSet<Key>, spilled: &mut Vec<Key>, sized: &mut bool) {
+        let Some((times, small)) = self.iterate else { return };
+        for &(s, r, c) in circular {
+            // What an error left behind starts over from nothing.
+            if matches!(self.doc.sheets[s].value(r, c), Value::Err(_) | Value::Empty) {
+                self.doc.sheet_mut(s).cell_mut(r, c).value = Value::Num(0.0);
+            }
+        }
+        for _ in 0..times {
+            let mut most = 0.0f64;
+            for &k in order {
+                let old = self.doc.sheets[k.0].value(k.1, k.2).clone();
+                let (changed, size) = self.compute(k, false);
+                spilled.extend(changed);
+                *sized |= size;
+                if circular.contains(&k) {
+                    most = most.max(match (&old, self.doc.sheets[k.0].value(k.1, k.2)) {
+                        (Value::Num(a), Value::Num(b)) => (a - b).abs(),
+                        (a, b) if a == b => 0.0,
+                        _ => f64::INFINITY,
+                    });
+                }
+            }
+            if most < small {
+                break;
+            }
+        }
+    }
+
     /// Recalculates `dirty` formula cells in dependency order. Returns the cells whose
     /// spilled values changed (for another round) and whether any spill size changed.
     pub fn run(&mut self, ix: &DepIndex, dirty: &HashSet<Key>) -> (Vec<Key>, bool) {
@@ -237,6 +296,8 @@ impl Recalc<'_> {
         let mut stack: Vec<(Key, bool)> = Vec::new();
         let mut path: Vec<Key> = Vec::new();
         let mut buf = Vec::new();
+        // With repeating on: the circle and everything after it.
+        let mut later: Vec<Key> = Vec::new();
         for start in order {
             if state.get(&start).copied().unwrap_or(0) == 2 {
                 continue;
@@ -246,6 +307,10 @@ impl Recalc<'_> {
                 if post {
                     path.pop();
                     state.insert(k, 2);
+                    if self.iterate.is_some() && (circular.contains(&k) || !later.is_empty()) {
+                        later.push(k);
+                        continue;
+                    }
                     let (changed, sized) = self.compute(k, circular.contains(&k));
                     spill_changed.extend(changed);
                     size_changed |= sized;
@@ -289,6 +354,9 @@ impl Recalc<'_> {
                 }
             }
         }
+        if !later.is_empty() {
+            self.repeat(&later, &circular, &mut spill_changed, &mut size_changed);
+        }
         (spill_changed, size_changed)
     }
 
@@ -303,7 +371,8 @@ impl Recalc<'_> {
         } else {
             let seed = self.seed ^ ((s as u64) << 40) ^ ((r as u64) << 16) ^ c as u64;
             let ctx = Ctx::new(self.doc, self.styles, s, r, c, self.now, seed.wrapping_mul(0x9E3779B97F4A7C15));
-            eval_formula(&ctx, &f)
+            let v = eval_formula(&ctx, &f);
+            if self.as_shown { ctx.as_shown(v, self.styles.num_fmt(cell.style)) } else { v }
         };
         write_result(self.doc, k, v)
     }

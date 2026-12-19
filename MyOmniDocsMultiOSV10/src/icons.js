@@ -5,8 +5,14 @@ import { DOC_ICONS } from './icons-doc.js';
 import { OFFICE_ICONS } from './icons-office.js';
 import { PLUS_ICONS } from './icons-plus.js';
 import { OBJECT_ICONS } from './icons-objects.js';
+import { TABLE_ICONS } from './icons-tables.js';
+import { FORMAT_ICONS } from './icons-format.js';
 import { DRAW_ICONS } from './icons-draw.js';
 import { EXTRA_ICONS } from './icons-extras.js';
+import { SLIDE_ICONS } from './icons-slides.js';
+import { SHEET_ICONS } from './icons-sheets.js';
+import { SUITE_ICONS } from './icons-suite.js';
+import { PDF_ICONS } from './icons-pdf.js';
 import { toneOf } from './icon-tones.js';
 
 const base = {
@@ -151,6 +157,7 @@ const base = {
   speed: '<path d="M4 18a8 8 0 1 1 16 0"/><path d="M12 18l4-6"/>',
   star: '<path d="M12 3.5l2.6 5.3 5.8.8-4.2 4.1 1 5.8L12 16.8l-5.2 2.7 1-5.8-4.2-4.1 5.8-.8z"/>',
   bulb: '<path d="M9 18h6M10 21h4"/><path d="M12 3a6 6 0 0 0-3.5 10.9c.6.5 1 1.2 1 2.1h5c0-.9.4-1.6 1-2.1A6 6 0 0 0 12 3z"/>',
+  moveLines: '<path d="M4 4.5h16M4 9.5h16M4 14.5h16M4 19.5h16"/>',
   menu: '<path d="M4 6h16M4 12h16M4 18h16"/>',
   // ── drawing documents
   diagram: '<rect x="3" y="3" width="7" height="5" rx="1.2"/><rect x="14" y="16" width="7" height="5" rx="1.2"/><circle cx="17.5" cy="6" r="3"/><path d="M6.5 8v5.5H14M17.5 9v7"/>',
@@ -366,7 +373,7 @@ const base = {
 
 /** The icon for a moving background kind (`aurora` → `animAurora`). */
 export const animationIcon = (kind) => `anim${kind[0].toUpperCase()}${kind.slice(1)}`;
-const paths = { ...base, ...DOC_ICONS, ...OFFICE_ICONS, ...EXTRA_ICONS, ...PLUS_ICONS, ...OBJECT_ICONS, ...DRAW_ICONS };
+const paths = { ...base, ...DOC_ICONS, ...OFFICE_ICONS, ...EXTRA_ICONS, ...PLUS_ICONS, ...OBJECT_ICONS, ...FORMAT_ICONS, ...DRAW_ICONS, ...TABLE_ICONS, ...SLIDE_ICONS, ...SHEET_ICONS, ...SUITE_ICONS, ...PDF_ICONS };
 
 export const ICON_NAMES = Object.keys(paths);
 export const hasIcon = (name) => Object.hasOwn(paths, name);

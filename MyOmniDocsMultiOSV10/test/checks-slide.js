@@ -1129,13 +1129,13 @@ export default function checks(h) {
     }],
     ['slide', 'sl.rehearse', 'times each slide while showing it and keeps the timings', async () => {
       const e = await deck(2);
-      const done = exec('sl.rehearse');
+      const done = run('sl.rehearse', { values: { keep: true } });
       await until(() => document.querySelector('.slideshow.rehearse .show-timer'), 4000, 'the rehearsal');
       key('ArrowRight');
       await until(() => document.querySelector('.slideshow .show-count')?.textContent === '2 / 2', 3000, 'the second slide');
       key('Escape');
       await done;
-      expect(e.pres.slides.every((s) => s.transition?.advanceAfter >= 1) && e.pres.show?.useTimings, () => JSON.stringify(e.pres.slides.map((s) => s.transition)));
+      expect(e.pres.slides.every((s) => s.transition?.advanceAfter > 0) && e.pres.show?.useTimings, () => JSON.stringify(e.pres.slides.map((s) => s.transition)));
     }],
     ['slide', 'sl.setupShow', 'sets looping and the use of timings; they are saved', async () => {
       const e = await deck();

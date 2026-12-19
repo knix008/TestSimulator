@@ -133,6 +133,11 @@ impl Segs<'_> {
     /// An XLUnicodeRichExtendedString; character data that runs into the next segment
     /// starts there with a fresh flags byte.
     pub(crate) fn string(&mut self) -> String {
+        self.rich_string().0
+    }
+
+    /// A string and its format runs: (from this character, font index).
+    pub(crate) fn rich_string(&mut self) -> (String, Vec<(u16, u16)>) {
         let cch = self.u16() as usize;
         let flags = self.bytes(1).first().copied().unwrap_or(0);
         let runs = if flags & 8 != 0 { self.u16() as usize } else { 0 };
@@ -158,8 +163,9 @@ impl Segs<'_> {
                 units.extend(self.bytes(n).into_iter().map(u16::from));
             }
         }
-        self.bytes(runs * 4 + ext);
-        String::from_utf16_lossy(&units)
+        let all = self.bytes(runs * 4 + ext);
+        let runs = all.chunks_exact(4).take(runs).map(|c| (u16_at(c, 0), u16_at(c, 2))).collect();
+        (String::from_utf16_lossy(&units), runs)
     }
 }
 

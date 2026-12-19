@@ -54,12 +54,60 @@ Coordinates sent to the page are **points with the origin at the page's top-left
 | `pdf.compare` | `{ id, data, password? }` | `{ same, words, otherWords, pages, otherPages, changes: [{ kind: "added" \| "removed" \| "changed", page, rects, text, otherPage, otherRects, otherText }] }` — a word-by-word comparison of the two texts (page and rects of both sides) |
 | `pdf.tables` | `{ id }` | `[{ page, rows: [[cell]] }]` — each page's text in rows and columns (cells split where the gap is wider than about a letter; columns by their left edges) |
 
-The router (omnicore) adds two methods that need a second core:
+The router (omnicore) adds three methods that need a second core:
 
 | method | args | reply |
 | --- | --- | --- |
-| `pdf.toXlsx` | `{ id, lang? }` | base64 `.xlsx`: one sheet per page (`Page 1`… / `페이지 1`…), `pdf.tables` rows as cells, columns fitted |
-| `pdf.toPptx` | `{ id, background?: true, lang? }` | base64 `.pptx`: one slide per page (slide size = first page; other sizes fitted and centred), each text run a text box where it stood, and the page drawn without its text as the background picture |
+| `pdf.toDoc` | `{ id, format, pages?, pictures?, heads? }` | base64 file of the word processor's formats (`docx`, `odt`, `rtf`, `hwpx`, `hwp`, `doc`, `html`, `md`, `txt`, `epub`): running text, tables and pictures with their formatting |
+| `pdf.toXlsx` | `{ id, lang?, pages?, oneSheet? }` | base64 `.xlsx`: one sheet per page (`Page 1`… / `페이지 1`…) or all on one; ruled tables as cells with joined cells, colours, lines and widths, other text a line of its own; a page without a table as `pdf.tables` rows |
+| `pdf.toPptx` | `{ id, pages?, background?: true, lang? }` | base64 `.pptx`: one slide per page (slide size = first page; other sizes fitted and centred), each paragraph a text box with its fonts and colours. With `background` the page drawn without its text is the background picture; without it tables, pictures and coloured areas are objects |
+
+### More methods
+
+| method | args | reply |
+| --- | --- | --- |
+| `pdf.snapshot` / `pdf.restore` / `pdf.snapshotDrop` | `{ id }` / `{ id, snapshot }` / `{ id, snapshots }` | undo without copying the file |
+| `pdf.layers`, `pdf.layersShow` | `{ id }`, `{ id, show: { layer: bool } }` | layers `[{ id, name, visible, saved, level, locked }]`; the second changes what is drawn, not the file |
+| `pdf.outlineLabels` | `{ id }` | `{ ranges: [{ page, style, prefix, start }], labels }` |
+| `pdf.attachments`, `pdf.attachment` | `{ id }`, `{ id, index }` | the files carried inside; one of them `{ name, data }` |
+| `pdf.fieldCheck` | `{ id, name, value }` | `{ ok, value, shown }` or `{ ok: false, error, validate, format }` |
+| `pdf.dataExport` | `{ id, what: "fields" \| "notes", format: "fdf" \| "xfdf" \| "json" \| "csv" \| "txt", pages?, ids? }` | base64 file |
+| `pdf.dataRead`, `pdf.dataCollect` | `{ id, data, row? }`, `{ files: [{ name, data }] }` | what a data file holds for this document; a table of many filled forms `{ csv, rows, fields }` |
+| `pdf.detectFields` | `{ id, pages? }` | places that look like fields, each usable as an `addField` op |
+| `pdf.paragraphs` | `{ id, page }` | `[{ rect, lines, baseline, pitch, align, indent, runs }]` for `setText` |
+| `pdf.pictures`, `pdf.picture` | `{ id, pages? }`, `{ id, page, name }` | the pictures of pages; one as a file `{ data, kind }` |
+| `pdf.recipients` | `{ data, password? }` | `[{ certificate, info, usable }]`: certificates a file can be protected for |
+| `pdf.tags`, `pdf.accessCheck` | `{ id }` | `{ tags: [{ id, type, page, text, alt, lang, children }] \| null, lang }`; `[{ code, ok, count, pages }]` |
+| `pdf.sizes` | `{ id }` | bytes `{ total, pictures, fonts, content, forms, attached, rest, pictureCount }` |
+| `pdf.artifacts`, `pdf.sanitizeScan` | `{ id }` | how many pages carry watermarks, backgrounds, headers and footers; what the file carries besides its pages |
+| `pdf.impose` | `{ id, mode: "nup" \| "booklet" \| "poster", … }` | base64 of a new file |
+| `pdf.splitPlan` | `{ id, by: "pages" \| "size" \| "outline", every?, bytes?, level? }` | `[{ from, to, name }]` |
+| `pdf.toHtml`, `pdf.pieces` | `{ id, pages?, pictures?, heads?, breaks? }` | the pages as one HTML page; as paragraphs, tables and pictures with their places |
+| `pdf.fontsWanted` | `{}` | `{ text }`: characters drawn lately that no font had |
+
+`pdf.open` also takes `certificate: { p12, password }` (`Err("certificate")` when one is needed); `pdf.save` takes
+`protect: { recipients: [{ certificates: [base64 DER], permissions? }] }` (AES-256, RSA certificates) and `pdfa` as a level:
+`"2b"` (also `true`), `"2u"`, `"3b"`, `"3u"`, and with tags in the document `"2a"`, `"3a"` and `"ua"` (accessible file).
+
+### More operations
+
+```text
+setText      { page, rect, runs | text, align?, pitch?, indent?, baseline?, erase? }   (adds text, or sets a paragraph anew in its box)
+autoLinks    { pages? }                    flattenAnnots { pages?, ids? }
+setOutline   { items }                     setLabels { ranges }          setView { layout?, mode?, page?, zoom?, showTitle?, … }
+attachFile   { name, data, description?, annot? }                        removeAttachment { index }
+setLayer / addLayer / removeLayer / flattenLayers
+watermark    { text | data, kind?, size?, scale?, color?, opacity?, angle?, position?, margin?, under?, pages? }
+background   { color | data, kind?, opacity?, fit?, pages? }             removeArtifacts { kinds, pages? }
+resizePages  { width, height, pages?, mode?: fit|keep, autoRotate? }     replacePages { pages, data, from? }
+redact       { page, rects, fill?, label?, labelColor?, repeat? }        applyRedactions { pages? }
+sanitize     { metadata?, attachments?, scripts?, comments?, hiddenLayers?, hiddenText?, thumbnails?, private?, links?, bookmarks?, fields? }
+moveField    { name, widget?, page?, rect }          copyField { name, pages? | rows, cols, dx, dy }
+tabOrder     { pages?, by: row|column|list, names? } importData { data, row?, fields?, notes? }
+autoTag      { lang? }                     setTag { tag, type?, alt?, actual?, lang? }
+setAccess    { lang?, showTitle? }         fixAccess { lang, title?, retag? }
+optimize     { quality?, dpi?, maxSide?, gray?, images?, dedupe?, stripMetadata?, dropBookmarks?, dropAttachments?, dropScripts?, flatten?: fields|notes|both }
+```
 
 ### Pages laid out elsewhere
 
@@ -129,7 +177,7 @@ watermark   { text, size?: 48, color?: "#999999", opacity?: 0.3, angle?: 45, pag
 pageNumbers { format: "{n} / {total}", position?: "bottomCenter", size?: 10, start?: 1, color?, margin?: 24, pages?: [n] }
             (position: topLeft|topCenter|topRight|bottomLeft|bottomCenter|bottomRight; {total} = page count + start - 1)
 crop        { pages?: [n], box: [x,y,w,h] }           (box in each page's current view space; becomes the crop box)
-redact      { page, rects: [[x,y,w,h]] }              (solid black boxes drawn over the content)
+redact      { page, rects: [[x,y,w,h]] }              (what lies under the boxes leaves the file)
 headerFooter { header?: [left, center, right], footer?: [left, center, right], size?: 9, color?, margin?: 24, start?: 1, date?, pages?: [n],
                bates?: { prefix, suffix, start, digits } }
             (placeholders {n} {total} {date} {title} {bates}; Bates numbers count on across the pages given)
@@ -144,6 +192,7 @@ editText    { page, old, new, x?, y? }                (`old` is found in the lin
                                                        font when that font can encode the letters, otherwise the runs are blanked and `new` drawn over
                                                        them with the standard font or, for other scripts, an embedded font)
 addImage    { page, rect, data, kind: png|jpeg }      replaceImage { page, name, data, kind }      removeImage { page, name }
+moveImage   { page, name, rect, from?, angle? }       (drawn at `rect`, turned clockwise about its middle; `from`, its rect now, tells apart a picture drawn twice)
 textLayer   { page, words: [{ text, x, y, w, h, baseline?, size? }] }   (invisible text, rendering mode 3, each word stretched to its box; other scripts use a font without shapes)
 optimize    { quality?: 75, maxSide?: 2000, images?: true, dedupe?: true, stripMetadata?: false }
             (pictures re-encoded as JPEG when that is smaller, downsampled to maxSide pixels; uncompressed streams Flate-compressed; identical streams merged)
@@ -201,12 +250,14 @@ Editing a signed file (`pdf.edit`) appends an incremental update, so earlier sig
   are drawn as `?`; annotation `/Contents` and field values always keep the full Unicode text, and such a field sets `/NeedAppearances`.
   Right-to-left and complex shaping (Arabic, Indic scripts) is not done: glyphs are placed one per character.
 - Text recognition reads Latin script, Hangul (2,350 syllables) and Hanja (4,622 characters, traditional forms); not simplified characters, other scripts, brush styles or handwriting.
-- `editText` works within one line of text.
+- `editText` works within one line of text; `setText` sets whole paragraphs.
 - Revocation lists: full lists only (a delta or partial list counts as no answer).
-- PDF/A: `pdfa` aims at PDF/A-2b; the checks cover what is listed for `pdf.archiveCheck` (not every clause of the standard), and standard fonts are
+- PDF/A: the checks cover what is listed for `pdf.archiveCheck` (not every clause of the standard), and standard fonts are
   replaced by metric-matched fonts of the computer (desktop) — in a browser with no fonts added they stay unembedded.
-- Files whose CJK fonts are not embedded render without those glyphs (no CJK fallback font is bundled); their text is still extracted when the file maps it to Unicode.
-- `redact` only covers the area: the text underneath is still in the file and still extracted.
+- Fonts that are not embedded are replaced by fonts of the computer or added ones; without any, `pdf.fontsWanted` names the missing characters.
+- A page whose drawing cannot be taken apart under a redacted area becomes a picture of itself without that area.
+- Protection for certificates needs RSA keys.
+- `autoTag` reads structure from the look of the pages; texts for pictures have to be written by a person.
 - Saved files are rewritten in full (classic cross-reference table, or object streams with `compact`), except signed files, which get incremental updates;
   object numbers are kept.
 - Encryption is read (RC4 40/128, AES-128, AES-256) and written (AES-128 and AES-256).

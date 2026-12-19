@@ -8,10 +8,13 @@ import { bodyDialog, formRow, formRows, opt } from '../office/common.js';
 import { formDialog, confirmDialog } from '../ui/dialog.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
-import { t } from '../i18n.js';
+import { showMenu } from '../ui/menu.js';
+import { t, getLanguage } from '../i18n.js';
 
 export const TOTAL_FUNCS = ['none', 'sum', 'average', 'count', 'countNums', 'max', 'min', 'stdDev', 'var'];
 export const SLICER_STYLES = ['SlicerStyleLight1', 'SlicerStyleLight2', 'SlicerStyleLight3', 'SlicerStyleLight4', 'SlicerStyleLight5', 'SlicerStyleLight6', 'SlicerStyleDark1', 'SlicerStyleDark2', 'SlicerStyleDark3', 'SlicerStyleDark4', 'SlicerStyleDark5', 'SlicerStyleDark6'];
+export const TIMELINE_STYLES = SLICER_STYLES.map((s) => `Time${s}`);
+const TIMELINE_LEVELS = [['years', 'shTimelineYears'], ['quarters', 'shTimelineQuarters'], ['months', 'shTimelineMonths'], ['days', 'shTimelineDays']];
 const SLICER_ACCENTS = ['#4472c4', '#ed7d31', '#a5a5a5', '#ffc000', '#5b9bd5', '#70ad47'];
 
 const inside = (rg, r, c) => r >= rg.r1 && r <= rg.r2 && c >= rg.c1 && c <= rg.c2;
@@ -100,7 +103,7 @@ export function paintTableLines(ed, ctx, colors, first, last, at) {
     if (tb.totals) hline(at(0, g.y(rg.r2)).y, l.totalBorder ?? l.border ?? '#808080', 1, true);
     if (l.border || l.headerBorder) { hline(a.y + 1, l.headerBorder ?? l.border); hline(b.y, l.border ?? l.headerBorder); }
     // Filter buttons on the header row.
-    if (tb.header && tb.filterButton && rg.r1 >= first.r && rg.r1 <= last.r) {
+    if (!ed.printing && tb.header && tb.filterButton && rg.r1 >= first.r && rg.r1 <= last.r) {
       const r = rg.r1;
       for (let c = Math.max(first.c, rg.c1); c <= Math.min(last.c, rg.c2); c += 1) {
         const p = at(g.x(c), g.y(r));
@@ -142,28 +145,125 @@ function slicerColors(style) {
   return dark ? { head: '#ffffff', headBg: accent, on: accent, onText: '#ffffff', off: '#3a3a3a', offText: '#dddddd', bg: '#262626', border: accent } : { head: '#1f1f1f', headBg: '#ffffff', on: accent, onText: '#ffffff', off: '#ffffff', offText: '#1f1f1f', bg: '#ffffff', border: '#c8c8c8' };
 }
 
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+/** An item of a grouped date field as it is shown: the core keeps "Jan", "Qtr1" and "1-Jan" in every language. */
+export function groupLabel(by, text) {
+  if (getLanguage() !== 'ko' || !by) return text;
+  const month = (x) => MONTHS.indexOf(x) + 1;
+  if (by === 'months' && month(text)) return `${month(text)}월`;
+  if (by === 'quarters' && /^Qtr\d$/.test(text)) return `${text.slice(3)}사분기`;
+  const day = by === 'days' ? /^(\d+)-([A-Z][a-z]{2})$/.exec(text) : null;
+  return day && month(day[2]) ? `${month(day[2])}월 ${day[1]}일` : text;
+}
+
+const styleVars = (k) => `--sl-bg:${k.bg};--sl-border:${k.border};--sl-on:${k.on};--sl-on-text:${k.onText};--sl-off:${k.off};--sl-off-text:${k.offText};--sl-head:${k.head};--sl-head-bg:${k.headBg}`;
+const pad2 = (n) => String(n).padStart(2, '0');
+const isoDay = (y, m, d) => `${y}-${pad2(m)}-${pad2(d)}`;
+const lastDay = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+
+/** The periods of a timeline from its first to its last day: { from, to, label, group } (group: the year or month over it). */
+export function timelinePeriods(span, level) {
+  if (!span?.min) return [];
+  const ko = getLanguage() === 'ko';
+  const [y1, m1, d1] = span.min.split('-').map(Number);
+  const [y2, m2, d2] = span.max.split('-').map(Number);
+  const year = (y) => (ko ? `${y}년` : String(y));
+  const out = [];
+  if (level === 'years') for (let y = y1; y <= y2; y += 1) out.push({ from: isoDay(y, 1, 1), to: isoDay(y, 12, 31), label: String(y), group: '' });
+  else if (level === 'quarters') for (let q = y1 * 4 + Math.floor((m1 - 1) / 3); q <= y2 * 4 + Math.floor((m2 - 1) / 3); q += 1) { const y = Math.floor(q / 4); const m = (q % 4) * 3 + 1; out.push({ from: isoDay(y, m, 1), to: isoDay(y, m + 2, lastDay(y, m + 2)), label: ko ? `${(q % 4) + 1}분기` : `Q${(q % 4) + 1}`, group: year(y) }); }
+  else if (level === 'days') {
+    const end = Date.UTC(y2, m2 - 1, d2);
+    for (let d = Date.UTC(y1, m1 - 1, d1); d <= end && out.length < 20000; d += 864e5) { const x = new Date(d); const iso = x.toISOString().slice(0, 10); const m = x.getUTCMonth(); out.push({ from: iso, to: iso, label: String(x.getUTCDate()), group: ko ? `${x.getUTCFullYear()}년 ${m + 1}월` : `${MONTHS[m]} ${x.getUTCFullYear()}` }); }
+  } else for (let n = y1 * 12 + m1 - 1; n <= y2 * 12 + m2 - 1; n += 1) { const y = Math.floor(n / 12); const m = (n % 12) + 1; out.push({ from: isoDay(y, m, 1), to: isoDay(y, m, lastDay(y, m)), label: ko ? `${m}월` : MONTHS[m - 1], group: year(y) }); }
+  return out;
+}
+
+/** The inside of a timeline: its caption, what is chosen, the level, and a strip of periods to drag over. */
+function timelineHtml(s) {
+  const k = slicerColors(s.style);
+  const level = s.timeline.level || 'months';
+  const list = timelinePeriods(s.span, level);
+  const days = s.span?.days ?? null;
+  const on = (p) => !days || (p.to >= days[0] && p.from <= days[1]);
+  const chosen = days ? list.filter(on) : [];
+  const full = (p) => `${p.group} ${p.label}${level === 'days' && getLanguage() === 'ko' ? '일' : ''}`.trim();
+  const said = !days ? t('sheet.pv.allPeriods') : !chosen.length ? days.join(' – ') : chosen.length === 1 ? full(chosen[0]) : `${full(chosen[0])} – ${full(chosen[chosen.length - 1])}`;
+  const groups = [];
+  for (const p of list) { const g = groups[groups.length - 1]; if (g?.name === p.group) g.list.push(p); else groups.push({ name: p.group, list: [p] }); }
+  const cell = (p) => `<span class="slicer-tl-cell"><button type="button" class="slicer-tl-bar ${on(p) ? 'on' : ''}" data-tl-from="${p.from}" data-tl-to="${p.to}" title="${escapeHtml(full(p))}" aria-label="${escapeHtml(full(p))}" aria-pressed="${on(p)}"></button><span>${escapeHtml(p.label)}</span></span>`;
+  const cells = groups.map((g) => `<div class="slicer-tl-group" style="flex-grow:${g.list.length}"><small>${escapeHtml(g.name)}</small><div class="slicer-tl-cells">${g.list.map(cell).join('')}</div></div>`).join('');
+  const tool = (act, glyph, label, off = false) => `<button type="button" class="slicer-tool" data-slicer-act="${act}" ${off ? 'disabled' : ''} title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}">${icon(glyph)}</button>`;
+  return `<div class="slicer-box slicer-tl" style="${styleVars(k)}"><div class="slicer-head"><span>${escapeHtml(s.caption || s.field)}</span>${tool('level', TIMELINE_LEVELS.find(([x]) => x === level)?.[1] ?? 'shTimelineMonths', `${t('sheet.pv.level')}: ${t(`sheet.pv.unit.${level}`)}`)}${tool('clear', 'shTblSlicerClear', t('sheet.tbl.slicerClear'), !days)}</div>
+    <div class="slicer-tl-said">${escapeHtml(said)}</div><div class="slicer-items slicer-tl-strip ${level}">${cells || `<span>${escapeHtml(t('sheet.pv.noDates'))}</span>`}</div></div>`;
+}
+
+/** Draws a slicer into its object, keeping where its list was scrolled to. */
+export function slicerBody(body, s) {
+  const old = body.querySelector('.slicer-items');
+  const [left, top] = [old?.scrollLeft, old?.scrollTop];
+  body.innerHTML = slicerHtml(s);
+  const list = body.querySelector('.slicer-items');
+  if (old) { list.scrollLeft = left; list.scrollTop = top; } else if (s.span?.days) { const first = list.querySelector('.on'); if (first) list.scrollLeft += first.getBoundingClientRect().left - list.getBoundingClientRect().left; }
+}
+
 /** The inside of a slicer object: its caption, the clear button and the item buttons. */
 export function slicerHtml(s) {
+  if (s.timeline) return timelineHtml(s);
   const k = slicerColors(s.style);
+  const label = (it) => (it.text ? groupLabel(s.by, it.text) : t('sheet.blanks'));
   const cols = Math.max(1, s.columns || 1);
   const filtered = (s.items ?? []).some((it) => !it.selected);
-  return `<div class="slicer-box" style="--sl-bg:${k.bg};--sl-border:${k.border};--sl-on:${k.on};--sl-on-text:${k.onText};--sl-off:${k.off};--sl-off-text:${k.offText};--sl-head:${k.head};--sl-head-bg:${k.headBg}">
+  return `<div class="slicer-box" style="${styleVars(k)}">
     <div class="slicer-head"><span>${escapeHtml(s.caption || s.field)}</span>
     <button type="button" class="slicer-tool ${s.multi ? 'on' : ''}" data-slicer-act="multi" title="${escapeHtml(t('sheet.tbl.slicerMulti'))}" aria-label="${escapeHtml(t('sheet.tbl.slicerMulti'))}">${icon('shTblSlicerMulti')}</button>
     <button type="button" class="slicer-tool" data-slicer-act="clear" ${filtered ? '' : 'disabled'} title="${escapeHtml(t('sheet.tbl.slicerClear'))}" aria-label="${escapeHtml(t('sheet.tbl.slicerClear'))}">${icon('shTblSlicerClear')}</button></div>
-    <div class="slicer-items" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">${(s.items ?? []).map((it) => `<button type="button" class="slicer-item ${it.selected ? 'on' : ''} ${it.has ? '' : 'empty'}" data-slicer-item="${escapeHtml(it.text)}" title="${escapeHtml(it.text || t('sheet.blanks'))}">${escapeHtml(it.text || t('sheet.blanks'))}</button>`).join('')}</div></div>`;
+    <div class="slicer-items" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">${(s.items ?? []).map((it) => `<button type="button" class="slicer-item ${it.selected ? 'on' : ''} ${it.has ? '' : 'empty'}" data-slicer-item="${escapeHtml(it.text)}" title="${escapeHtml(label(it))}">${escapeHtml(label(it))}</button>`).join('')}</div></div>`;
+}
+
+const levelMenu = (ed, s, anchor) => showMenu(TIMELINE_LEVELS.map(([id, glyph]) => ({ label: t(`sheet.pv.unit.${id}`), icon: glyph, checked: (s.timeline.level || 'months') === id ? true : undefined, run: () => ed.apply('timelineLevel', [{ op: 'slicer', sheet: ed.sheetIndex, id: s.id, slicer: slicerPlain({ ...s, timeline: { level: id } }) }]) })), anchor);
+
+/** A press on a timeline's strip: one period, the periods dragged over, or with Shift up to the pressed one. */
+function timelinePress(ed, s, event, bar) {
+  const box = bar.closest('.slicer-items');
+  const bars = [...box.querySelectorAll('.slicer-tl-bar')];
+  const at = bars.indexOf(bar);
+  const days = s.span?.days;
+  let a = at; let b = at;
+  if (event.shiftKey && days) { const on = bars.map((x, i) => (x.dataset.tlTo >= days[0] && x.dataset.tlFrom <= days[1] ? i : -1)).filter((i) => i >= 0); if (on.length) a = at < on[0] ? on[on.length - 1] : on[0]; }
+  const show = () => bars.forEach((x, i) => x.classList.toggle('on', i >= Math.min(a, b) && i <= Math.max(a, b)));
+  show();
+  const move = (e) => {
+    const r = box.getBoundingClientRect();
+    if (e.clientX > r.right - 12) box.scrollLeft += 12; else if (e.clientX < r.left + 12) box.scrollLeft -= 12;
+    let i = bars.findIndex((x) => e.clientX < x.getBoundingClientRect().right);
+    if (i < 0) i = bars.length - 1;
+    if (i !== b) { b = i; show(); }
+  };
+  const up = () => {
+    removeEventListener('pointermove', move);
+    removeEventListener('pointerup', up);
+    const [p, q] = [bars[Math.min(a, b)], bars[Math.max(a, b)]];
+    // The only period chosen, pressed again: everything.
+    const again = a === b && !event.shiftKey && days && days[0] === p.dataset.tlFrom && days[1] === q.dataset.tlTo;
+    ed.apply('slicerSelect', [{ op: 'slicerSelect', sheet: ed.sheetIndex, id: s.id, days: again ? null : [p.dataset.tlFrom, q.dataset.tlTo] }]);
+  };
+  addEventListener('pointermove', move);
+  addEventListener('pointerup', up);
 }
 
 /** A click inside a slicer: an item (Ctrl / multi-select adds to the choice) or a header tool. True when handled. */
 export function slicerClick(ed, s, event) {
   const tool = event.target.closest('[data-slicer-act]');
+  const bar = event.target.closest('.slicer-tl-bar');
+  if (bar) { event.preventDefault(); event.stopPropagation(); timelinePress(ed, s, event, bar); return true; }
   const item = event.target.closest('[data-slicer-item]');
   if (!tool && !item) return false;
   event.preventDefault();
   event.stopPropagation();
   const sheet = ed.sheetIndex;
   if (tool) {
-    if (tool.dataset.slicerAct === 'clear') ed.apply('slicerClear', [{ op: 'slicerSelect', sheet, id: s.id, items: null }]);
+    if (tool.dataset.slicerAct === 'level') levelMenu(ed, s, tool);
+    else if (tool.dataset.slicerAct === 'clear') ed.apply('slicerClear', [{ op: 'slicerSelect', sheet, id: s.id, items: null }]);
     else ed.apply('slicerMulti', [{ op: 'slicer', sheet, id: s.id, slicer: slicerPlain({ ...s, multi: !s.multi }) }]);
     return true;
   }
@@ -183,8 +283,8 @@ export function slicerClick(ed, s, event) {
 
 /** A slicer without what the core computes. */
 export function slicerPlain(s) {
-  const { items, ...rest } = s;
-  void items;
+  const { items, span, by, ...rest } = s;
+  void items; void span; void by;
   return rest;
 }
 
@@ -313,17 +413,22 @@ export function tablesPart(ctx) {
   }
 
   /** The slicer dialog: the fields of the table (or the pivot table) at the active cell, one slicer each. */
-  async function slicerDialog() {
+  async function slicerDialog(timeline = false) {
     const e = ed();
-    const tb = here();
+    const tb = timeline ? null : here();
     const pv = ctx.pivotAt?.();
-    if (!tb && !pv) { app.notify('warning', t('sheet.tbl.slicerWhere')); return; }
-    const fields = tb ? tb.columns.map((c) => c.name) : (await app.core('sheet.pivotFields', { id: e.id, sheet: S(), source: pv.source }).catch(() => ({ fields: [] }))).fields;
+    if (!tb && !pv) { app.notify('warning', t(timeline ? 'sheet.pv.timelineWhere' : 'sheet.tbl.slicerWhere')); return; }
+    const info = tb ? null : await ctx.pivotFields(pv);
+    // A timeline needs a field with dates, of the source itself.
+    const grouped = new Set((pv?.groups ?? []).filter((g) => g.name !== g.field).map((g) => g.name));
+    const fields = tb ? tb.columns.map((c) => c.name) : info.fields.filter((f, i) => !timeline || (info.kinds[i] === 'date' && !grouped.has(f)));
+    if (!fields.length) { app.notify('info', t('sheet.pv.noDates')); return; }
+    const list = timeline ? TIMELINE_STYLES : SLICER_STYLES;
     const v = await bodyDialog({
-      title: t('sheet.tbl.slicer'), glyph: 'shTblSlicer', width: 420,
-      body: `<div class="slicer-dialog"><p class="muted">${escapeHtml(tb ? t('sheet.tbl.slicerOfTable', { name: tb.name }) : t('sheet.tbl.slicerOfPivot', { name: pv.name || pv.id }))}</p>
+      title: t(timeline ? 'sheet.pv.timeline' : 'sheet.tbl.slicer'), glyph: timeline ? 'shTimeline' : 'shTblSlicer', width: 420,
+      body: `<div class="slicer-dialog"><p class="muted">${escapeHtml(tb ? t('sheet.tbl.slicerOfTable', { name: tb.name }) : t(timeline ? 'sheet.pv.timelineOf' : 'sheet.tbl.slicerOfPivot', { name: pv.name || pv.id }))}</p>
         <div class="filter-values">${fields.map((f, i) => `<label class="check-row"><input type="checkbox" data-sl-field="${i}" ${i === 0 ? 'checked' : ''}/><span>${escapeHtml(f)}</span></label>`).join('')}</div>
-        ${formRows([formRow('shTblStyle', t('sheet.tbl.slicerStyle'), `<select data-sl="style">${SLICER_STYLES.map((s) => opt(s, styleLabel(s), 'SlicerStyleLight1')).join('')}</select>`)], 110)}</div>`,
+        ${formRows([formRow('shTblStyle', t('sheet.tbl.slicerStyle'), `<select data-sl="style">${list.map((s) => opt(s, styleLabel(s), list[0])).join('')}</select>`)], 110)}</div>`,
       read: (box) => {
         const picked = fields.filter((_, i) => box.querySelector(`[data-sl-field="${i}"]`)?.checked);
         if (!picked.length) { app.notify('warning', t('sheet.tbl.slicerPick')); return null; }
@@ -334,13 +439,38 @@ export function tablesPart(ctx) {
     const g = e.geo;
     const anchor = tb ? tb.range : pv.range ?? { r1: pv.r, c1: pv.c, r2: pv.r, c2: pv.c };
     const x0 = g.x(Math.min(anchor.c2 + 2, 16000)); const y0 = g.y(anchor.r1);
-    const ops = v.fields.map((f, i) => ({ op: 'slicer', sheet: S(), id: '', slicer: { id: '', name: f, field: f, caption: f, table: tb ? tb.name : undefined, pivot: tb ? undefined : pv.id, x: Math.round(x0 + i * 24), y: Math.round(y0 + i * 24), w: 180, h: 220, columns: 1, style: v.style } }));
+    const ops = v.fields.map((f, i) => ({ op: 'slicer', sheet: S(), id: '', slicer: { id: '', name: f, field: f, caption: f, table: tb ? tb.name : undefined, pivot: tb ? undefined : pv.id, x: Math.round(x0 + i * 24), y: Math.round(y0 + i * 24), ...(timeline ? { w: 340, h: 140, timeline: { level: 'months' } } : { w: 180, h: 220 }), columns: 1, style: v.style } }));
     await e.apply('slicer', ops);
     const last = (e.sheet.slicers ?? [])[e.sheet.slicers.length - 1];
     if (last) e.selectObject({ kind: 'slicer', id: last.id });
   }
 
+  /** The pivot tables a slicer or timeline filters. */
+  async function linksDialog() {
+    const e = ed();
+    const s = slicer();
+    if (!s?.pivot) return;
+    const all = e.book.sheets.flatMap((sh, si) => (sh.pivots ?? []).map((p) => ({ si, sheet: sh.name, p })));
+    const infos = await Promise.all(all.map((x) => app.core('sheet.pivotFields', { id: e.id, sheet: x.si, pivot: x.p }).catch(() => null)));
+    const now = [s.pivot, ...(s.more ?? [])];
+    const fits = all.map((x, i) => { const n = infos[i]?.fields.indexOf(s.field) ?? -1; return n >= 0 && (!s.timeline || infos[i].kinds[n] === 'date'); });
+    const v = await bodyDialog({
+      title: t('sheet.pv.links'), glyph: 'shSlicerLinks', width: 460,
+      body: `<div class="slicer-dialog"><p class="muted">${escapeHtml(t('sheet.pv.linksOf', { name: s.caption || s.field }))}</p><div class="filter-values">${all.map((x, i) => `<label class="check-row"><input type="checkbox" data-sl-link="${i}" ${now.includes(x.p.id) ? 'checked' : ''} ${fits[i] || now.includes(x.p.id) ? '' : 'disabled'}/><span>${escapeHtml(`${x.p.name || x.p.id} · ${x.sheet}`)}</span></label>`).join('')}</div></div>`,
+      read: (box) => {
+        const ids = all.filter((_, i) => box.querySelector(`[data-sl-link="${i}"]`).checked).map((x) => x.p.id);
+        if (!ids.length) { app.notify('warning', t('sheet.pv.linksNone')); return null; }
+        return ids;
+      },
+    });
+    if (!v) return;
+    const pivot = v.includes(s.pivot) ? s.pivot : v[0];
+    await e.apply('slicerLinks', [{ op: 'slicer', sheet: S(), id: s.id, slicer: slicerPlain({ ...s, pivot, more: v.filter((x) => x !== pivot) }) }]);
+  }
+
   const commands = {
+    'sh.timeline': C('sheet.pv.timeline', 'shTimeline', () => slicerDialog(true), { enabled: () => has() && Boolean(ctx.pivotAt?.()) }),
+    'sh.slicerLinks': C('sheet.pv.links', 'shSlicerLinks', () => linksDialog(), { enabled: () => has() && Boolean(slicer()?.pivot) }),
     'sh.tableCreate': C('sheet.tbl.create', 'shTblCreate', () => createTable(), { key: 'Ctrl+T' }),
     'sh.tableStyle': C('sheet.tbl.style', 'shTblStyle', () => styleDialog(), { enabled: () => has() && inTable() }),
     'sh.tableRename': C('sheet.tbl.rename', 'shTblRename', () => renameTable(), { enabled: () => has() && inTable() }),
@@ -359,12 +489,12 @@ export function tablesPart(ctx) {
     'sh.tableRowDelete': C('sheet.tbl.rowDelete', 'shTblRowDelete', () => tableRows(false), { enabled: () => has() && inTable() }),
     'sh.slicer': C('sheet.tbl.slicer', 'shTblSlicer', () => slicerDialog(), { enabled: () => has() && (inTable() || Boolean(ctx.pivotAt?.())) }),
     'sh.slicerClear': C('sheet.tbl.slicerClear', 'shTblSlicerClear', () => { const s = slicer(); if (s) ed().apply('slicerClear', [{ op: 'slicerSelect', sheet: S(), id: s.id, items: null }]); }, { enabled: () => has() && Boolean(slicer()) }),
-    'sh.slicerMulti': C('sheet.tbl.slicerMulti', 'shTblSlicerMulti', () => { const s = slicer(); if (s) ed().apply('slicerMulti', [{ op: 'slicer', sheet: S(), id: s.id, slicer: slicerPlain({ ...s, multi: !s.multi }) }]); }, { enabled: () => has() && Boolean(slicer()), checked: () => has() && Boolean(slicer()?.multi) }),
+    'sh.slicerMulti': C('sheet.tbl.slicerMulti', 'shTblSlicerMulti', () => { const s = slicer(); if (s) ed().apply('slicerMulti', [{ op: 'slicer', sheet: S(), id: s.id, slicer: slicerPlain({ ...s, multi: !s.multi }) }]); }, { enabled: () => has() && Boolean(slicer()) && !slicer().timeline, checked: () => has() && Boolean(slicer()?.multi) }),
     'sh.slicerDelete': C('sheet.tbl.slicerDelete', 'shTblSlicerDelete', () => { const s = slicer(); if (s) { ed().selectedObject = null; ed().apply('slicerDelete', [{ op: 'slicer', sheet: S(), id: s.id, slicer: null }]); } }, { enabled: () => has() && Boolean(slicer()) }),
   };
 
   const TABLE_ITEMS = ['sh.tableCreate', 'sh.tableStyle', 'sh.tableRename', 'sh.tableResize', 'sep', 'sh.tableHeader', 'sh.tableTotals', 'sh.tableBandedRows', 'sh.tableBandedCols', 'sh.tableFirstCol', 'sh.tableLastCol', 'sh.tableFilterButton', 'sep', 'sh.tableTotalFn', 'sh.tableRowInsert', 'sh.tableRowDelete', 'sep', 'sh.tableConvert', 'sh.tableDelete'];
-  const SLICER_ITEMS = ['sh.slicer', 'sh.slicerMulti', 'sh.slicerClear', 'sh.slicerDelete'];
+  const SLICER_ITEMS = ['sh.slicer', 'sh.timeline', 'sh.slicerLinks', 'sep', 'sh.slicerMulti', 'sh.slicerClear', 'sh.slicerDelete'];
 
   /** The Insert menu's entries. */
   const insertMenu = (menuItems) => [{ label: t('sheet.tbl.menu'), icon: 'shTblCreate', items: menuItems(TABLE_ITEMS) }, { label: t('sheet.tbl.slicers'), icon: 'shTblSlicer', items: menuItems(SLICER_ITEMS) }];
@@ -376,11 +506,11 @@ export function tablesPart(ctx) {
   }
 
   function objectMenuItems(e) {
-    return e.selectedObject?.kind === 'slicer' ? [...app.menuItems(['sh.slicerMulti', 'sh.slicerClear']), 'sep'] : [];
+    return e.selectedObject?.kind === 'slicer' ? [...app.menuItems(['sh.slicerMulti', 'sh.slicerClear', 'sh.slicerLinks']), 'sep'] : [];
   }
 
   const styleLabel = (name) => {
-    const m = /^(Table|Slicer)Style(Light|Medium|Dark)(\d+)$/.exec(name);
+    const m = /^(Table|Slicer|TimeSlicer)Style(Light|Medium|Dark)(\d+)$/.exec(name);
     return m ? `${t(`sheet.tbl.styles.${m[2].toLowerCase()}`)} ${m[3]}` : name;
   };
 
@@ -416,15 +546,18 @@ export function tablesPart(ctx) {
     if (obj?.kind !== 'slicer') return '';
     const s = (e.sheet.slicers ?? []).find((x) => x.id === obj.id);
     if (!s) return '';
-    return section('shTblSlicer', t('sheet.tbl.slicer'), [
+    const list = s.timeline ? TIMELINE_STYLES : SLICER_STYLES;
+    const source = s.table ?? [s.pivot, ...(s.more ?? [])].map((id) => e.book.sheets.flatMap((x) => x.pivots ?? []).find((p) => p.id === id)?.name || id).join(', ');
+    return section(s.timeline ? 'shTimeline' : 'shTblSlicer', t(s.timeline ? 'sheet.pv.timeline' : 'sheet.tbl.slicer').replace(/…$/, ''), [
       row('textTool', t('sheet.tbl.slicerCaption'), text('slCaption', s.caption ?? '')),
-      row('table', t('sheet.tbl.slicerSource'), `<code>${escapeHtml(s.table ?? s.pivot ?? '')} · ${escapeHtml(s.field)}</code>`),
-      row('shTblStyle', t('sheet.tbl.slicerStyle'), select('slStyle', s.style || 'SlicerStyleLight1', SLICER_STYLES.map((x) => [x, styleLabel(x)]))),
-      row('grid', t('sheet.tbl.slicerColumns'), `<input type="number" data-f="slColumns" min="1" max="20" step="1" value="${s.columns || 1}"/>`),
-      row('shTblSlicerMulti', t('sheet.tbl.slicerMulti'), toggle('slMulti', Boolean(s.multi))),
+      row('table', t('sheet.tbl.slicerSource'), `<code title="${escapeHtml(source)}">${escapeHtml(source)} · ${escapeHtml(s.field)}</code>`),
+      row('shTblStyle', t('sheet.tbl.slicerStyle'), select('slStyle', s.style || list[0], list.map((x) => [x, styleLabel(x)]))),
+      ...(s.timeline ? [row('shTimelineMonths', t('sheet.pv.level'), select('slLevel', s.timeline.level || 'months', TIMELINE_LEVELS.map(([x]) => [x, t(`sheet.pv.unit.${x}`)])))] : [
+        row('grid', t('sheet.tbl.slicerColumns'), `<input type="number" data-f="slColumns" min="1" max="20" step="1" value="${s.columns || 1}"/>`),
+        row('shTblSlicerMulti', t('sheet.tbl.slicerMulti'), toggle('slMulti', Boolean(s.multi)))]),
       row('position', 'X', `<input type="number" data-f="objX" min="0" max="100000" step="1" value="${s.x}"/>`), row('position', 'Y', `<input type="number" data-f="objY" min="0" max="100000" step="1" value="${s.y}"/>`),
       row('resetSize', t('insp.width'), `<input type="number" data-f="objW" min="40" max="5000" step="1" value="${s.w}"/>`), row('resetSize', t('insp.height'), `<input type="number" data-f="objH" min="40" max="5000" step="1" value="${s.h}"/>`),
-      buttons([['sh.slicerClear', 'shTblSlicerClear', t('sheet.tbl.slicerClear')], ['sh.slicerDelete', 'shTblSlicerDelete', t('sheet.tbl.slicerDelete')]]),
+      buttons([...(s.pivot ? [['sh.slicerLinks', 'shSlicerLinks', t('sheet.pv.links')]] : []), ['sh.slicerClear', 'shTblSlicerClear', t('sheet.tbl.slicerClear')], ['sh.slicerDelete', 'shTblSlicerDelete', t('sheet.tbl.slicerDelete')]]),
     ].join(''));
   }
 
@@ -447,7 +580,7 @@ export function tablesPart(ctx) {
     }
     const s = slicer();
     if (!s) return false;
-    const patch = { slCaption: { caption: value }, slStyle: { style: value }, slColumns: { columns: Math.max(1, Number(value) || 1) }, slMulti: { multi: el.checked }, objX: { x: Number(value) }, objY: { y: Number(value) }, objW: { w: Number(value) }, objH: { h: Number(value) } }[key];
+    const patch = { slCaption: { caption: value }, slStyle: { style: value }, slLevel: { timeline: { level: value } }, slColumns: { columns: Math.max(1, Number(value) || 1) }, slMulti: { multi: el.checked }, objX: { x: Number(value) }, objY: { y: Number(value) }, objW: { w: Number(value) }, objH: { h: Number(value) } }[key];
     if (!patch) return false;
     e.apply('slicer', [{ op: 'slicer', sheet: S(), id: s.id, slicer: slicerPlain({ ...s, ...patch }) }]);
     return true;

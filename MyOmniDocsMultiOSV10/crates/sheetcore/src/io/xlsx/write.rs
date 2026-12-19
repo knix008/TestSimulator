@@ -3,13 +3,14 @@
 use super::*;
 use crate::addr::{cell_name, Rect};
 use crate::formula::{self, Expr};
-use crate::model::{BorderSide, Borders, Cell, Rule, Sheet, Style, Validation};
+use crate::model::{BorderSide, Borders, Cell, Sheet, Style};
 use crate::util::{xml_escape, ZipOut};
 use crate::value::{ErrKind, Value};
 use crate::Workbook;
 use std::collections::{BTreeMap, HashMap};
 use std::fmt::Write as _;
 use super::features;
+use super::read::book_links;
 #[path = "misc_write.rs"]
 mod misc_write;
 #[path = "links_write.rs"]
@@ -26,22 +27,22 @@ const CT_COMMENTS: &str = "application/vnd.openxmlformats-officedocument.spreads
 
 /// Functions newer than the original file format carry a prefix in files.
 const FUTURE: &[&str] = &[
-    "AGGREGATE", "ARABIC", "BASE", "BINOM.DIST", "BITAND", "BITOR", "BITXOR", "CEILING.MATH", "CHISQ.DIST", "CHOOSECOLS",
-    "CHOOSEROWS", "CONCAT", "COVARIANCE.P", "COVARIANCE.S", "DAYS", "DECIMAL", "DROP", "EXPON.DIST", "FLOOR.MATH",
-    "FORECAST.LINEAR", "FORMULATEXT", "HSTACK", "IFNA", "IFS", "ISFORMULA", "ISOWEEKNUM", "LAMBDA", "LET", "MAXIFS", "MINIFS",
-    "MODE.SNGL", "MODE.MULT", "NETWORKDAYS.INTL", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "NUMBERVALUE",
-    "PERCENTILE.EXC", "PERCENTILE.INC", "PERCENTRANK.INC", "PERCENTRANK.EXC", "POISSON.DIST", "QUARTILE.EXC", "QUARTILE.INC",
-    "RANDARRAY", "RANK.AVG", "RANK.EQ", "SEQUENCE", "SHEET", "SHEETS", "SORTBY", "STDEV.P", "STDEV.S", "SWITCH", "T.DIST",
-    "T.INV", "TAKE", "TEXTAFTER", "TEXTBEFORE", "TEXTJOIN", "TEXTSPLIT", "UNICHAR", "UNICODE", "UNIQUE", "VAR.P", "VAR.S",
-    "VSTACK", "WORKDAY.INTL", "XLOOKUP", "XMATCH", "XOR", "GAMMA", "GAUSS", "PHI", "T.DIST.2T", "T.DIST.RT", "T.INV.2T",
-    "CHISQ.DIST.RT", "CHISQ.INV", "CHISQ.INV.RT", "F.DIST", "F.INV", "GAMMA.DIST", "GAMMA.INV", "LOGNORM.DIST", "LOGNORM.INV",
-    "WEIBULL.DIST", "BETA.DIST", "BETA.INV", "BINOM.INV", "CONFIDENCE.NORM", "CONFIDENCE.T", "ERF.PRECISE", "ERFC.PRECISE",
-    "STDEVA", "IMAGE", "VALUETOTEXT", "ARRAYTOTEXT", "TOCOL", "TOROW", "WRAPROWS", "WRAPCOLS", "EXPAND", "MAP", "REDUCE",
-    "SCAN", "MAKEARRAY", "BYROW", "BYCOL", "ISOMITTED", "DAYS360",
-    // fork A: grouping, regular expressions, smoothing forecasts, web and complex functions.
-    "GROUPBY", "PIVOTBY", "PERCENTOF", "TRIMRANGE", "REGEXTEST", "REGEXEXTRACT", "REGEXREPLACE", "FORECAST.ETS",
-    "FORECAST.ETS.CONFINT", "FORECAST.ETS.SEASONALITY", "FORECAST.ETS.STAT", "ENCODEURL", "FILTERXML", "WEBSERVICE", "IMCOSH",
-    "IMCOT", "IMCSC", "IMCSCH", "IMSEC", "IMSECH", "IMSINH", "IMTAN",
+    "ACOT", "ACOTH", "AGGREGATE", "ARABIC", "ARRAYTOTEXT", "BASE", "BETA.DIST", "BETA.INV", "BINOM.DIST", "BINOM.DIST.RANGE", "BINOM.INV",
+    "BITAND", "BITLSHIFT", "BITOR", "BITRSHIFT", "BITXOR", "BYCOL", "BYROW", "CEILING.MATH", "CEILING.PRECISE", "CHISQ.DIST",
+    "CHISQ.DIST.RT", "CHISQ.INV", "CHISQ.INV.RT", "CHISQ.TEST", "CHOOSECOLS", "CHOOSEROWS", "COMBINA", "CONCAT", "CONFIDENCE.NORM",
+    "CONFIDENCE.T", "COT", "COTH", "COVARIANCE.P", "COVARIANCE.S", "CSC", "CSCH", "DAYS", "DECIMAL", "DETECTLANGUAGE", "DROP",
+    "ENCODEURL", "ERF.PRECISE", "ERFC.PRECISE", "EXPAND", "EXPON.DIST", "F.DIST", "F.DIST.RT", "F.INV", "F.INV.RT", "F.TEST", "FILTERXML",
+    "FLOOR.MATH", "FLOOR.PRECISE", "FORECAST.ETS", "FORECAST.ETS.CONFINT", "FORECAST.ETS.SEASONALITY", "FORECAST.ETS.STAT",
+    "FORECAST.LINEAR", "FORMULATEXT", "GAMMA", "GAMMA.DIST", "GAMMA.INV", "GAMMALN.PRECISE", "GAUSS", "GROUPBY", "HSTACK", "HYPGEOM.DIST",
+    "IFNA", "IFS", "IMAGE", "IMCOSH", "IMCOT", "IMCSC", "IMCSCH", "IMPORTCSV", "IMPORTTEXT", "IMSEC", "IMSECH", "IMSINH", "IMTAN",
+    "ISFORMULA", "ISOMITTED", "ISOWEEKNUM", "LAMBDA", "LET", "LOGNORM.DIST", "LOGNORM.INV", "MAKEARRAY", "MAP", "MAXIFS", "MINIFS",
+    "MODE.MULT", "MODE.SNGL", "MUNIT", "NEGBINOM.DIST", "NORM.DIST", "NORM.INV", "NORM.S.DIST", "NORM.S.INV", "NUMBERVALUE", "PDURATION",
+    "PERCENTILE.EXC", "PERCENTILE.INC", "PERCENTOF", "PERCENTRANK.EXC", "PERCENTRANK.INC", "PERMUTATIONA", "PHI", "PIVOTBY",
+    "POISSON.DIST", "QUARTILE.EXC", "QUARTILE.INC", "RANDARRAY", "RANK.AVG", "RANK.EQ", "REDUCE", "REGEXEXTRACT", "REGEXREPLACE",
+    "REGEXTEST", "RRI", "SCAN", "SEC", "SECH", "SEQUENCE", "SHEET", "SHEETS", "SKEW.P", "SORTBY", "STDEV.P", "STDEV.S", "STOCKHISTORY",
+    "SWITCH", "T.DIST", "T.DIST.2T", "T.DIST.RT", "T.INV", "T.INV.2T", "T.TEST", "TAKE", "TEXTAFTER", "TEXTBEFORE", "TEXTJOIN",
+    "TEXTSPLIT", "TOCOL", "TOROW", "TRANSLATE", "TRIMRANGE", "UNICHAR", "UNICODE", "UNIQUE", "VALUETOTEXT", "VAR.P", "VAR.S", "VSTACK",
+    "WEBSERVICE", "WEIBULL.DIST", "WRAPCOLS", "WRAPROWS", "XLOOKUP", "XMATCH", "XOR", "Z.TEST",
 ];
 const FUTURE_WS: &[&str] = &["FILTER", "SORT"];
 
@@ -66,7 +67,7 @@ pub(crate) fn file_formula(e: &Expr) -> String {
             }
             if FUTURE_WS.contains(&name.as_str()) {
                 *name = format!("_xlfn._xlws.{name}");
-            } else if FUTURE.contains(&name.as_str()) && name != "DAYS360" {
+            } else if FUTURE.contains(&name.as_str()) {
                 *name = format!("_xlfn.{name}");
             }
         }
@@ -78,7 +79,7 @@ pub(crate) fn file_formula(e: &Expr) -> String {
             } else if crate::eval::is_function(&n.to_ascii_uppercase()) {
                 // A function name passed as a value (GROUPBY(…, SUM)).
                 let up = n.to_ascii_uppercase();
-                let pre = if FUTURE.contains(&up.as_str()) && up != "DAYS360" { "_xlfn." } else { "" };
+                let pre = if FUTURE.contains(&up.as_str()) { "_xlfn." } else { "" };
                 *n = format!("_xleta.{pre}{up}");
             }
         }
@@ -86,7 +87,7 @@ pub(crate) fn file_formula(e: &Expr) -> String {
     formula::print_file(&e)
 }
 
-fn argb(color: &str) -> String {
+pub(super) fn argb(color: &str) -> String {
     let hex = color.trim_start_matches('#');
     let hex = if hex.len() == 3 { hex.chars().flat_map(|c| [c, c]).collect::<String>() } else { hex.to_string() };
     let hex = if hex.len() == 6 && hex.chars().all(|c| c.is_ascii_hexdigit()) { hex } else { "000000".into() };
@@ -106,7 +107,7 @@ fn num(n: f64) -> String {
 }
 
 /// Styles, fonts, fills, borders, number formats and conditional-format styles.
-struct StyleTable {
+pub(super) struct StyleTable {
     fmts: Vec<(u32, String)>,
     fmt_ids: HashMap<String, u32>,
     fonts: Vec<String>,
@@ -131,7 +132,7 @@ fn side_xml(tag: &str, side: &Option<BorderSide>) -> String {
     match side {
         Some(s) if !s.style.is_empty() && s.style != "none" => {
             let style = match s.style.as_str() {
-                "thin" | "medium" | "thick" | "dashed" | "dotted" | "double" | "hair" => s.style.as_str(),
+                "thin" | "medium" | "thick" | "dashed" | "dotted" | "double" | "hair" | "mediumDashed" | "dashDot" | "mediumDashDot" | "dashDotDot" | "mediumDashDotDot" | "slantDashDot" => s.style.as_str(),
                 _ => "thin",
             };
             let color = s.color.as_deref().map(|c| format!("<color rgb=\"{}\"/>", argb(c))).unwrap_or_else(|| "<color auto=\"1\"/>".into());
@@ -172,7 +173,17 @@ fn font_parts(s: &Style, dxf: bool) -> String {
         f.push_str("<strike/>");
     }
     if s.underline == Some(true) {
-        f.push_str("<u/>");
+        f.push_str(match s.underline_kind.as_deref() {
+            Some("double") => "<u val=\"double\"/>",
+            Some("accounting") => "<u val=\"singleAccounting\"/>",
+            Some("doubleAccounting") => "<u val=\"doubleAccounting\"/>",
+            _ => "<u/>",
+        });
+    }
+    match s.vert.as_deref() {
+        Some("super") => f.push_str("<vertAlign val=\"superscript\"/>"),
+        Some("sub") => f.push_str("<vertAlign val=\"subscript\"/>"),
+        _ => {}
     }
     if !dxf {
         let _ = write!(f, "<sz val=\"{}\"/>", num(s.size.unwrap_or(DEFAULT_SIZE)));
@@ -188,6 +199,41 @@ fn font_parts(s: &Style, dxf: bool) -> String {
         let _ = write!(f, "<name val=\"{}\"/><family val=\"2\"/>{}", xml_escape(s.font.as_deref().unwrap_or(DEFAULT_FONT)), misc_write::font_scheme(s));
     }
     f
+}
+
+/// The run properties of a part of a text.
+fn run_props(s: &Style) -> String {
+    let mut f = format!("<rFont val=\"{}\"/><family val=\"2\"/>", xml_escape(s.font.as_deref().unwrap_or(DEFAULT_FONT)));
+    let flags = font_parts(s, true);
+    // The order the format asks for: weight and slant, colour, size, underline, raising.
+    let (head, tail) = match flags.find("<color") {
+        Some(p) => (&flags[..p], &flags[p..]),
+        None => (flags.as_str(), ""),
+    };
+    let cut = head.find("<u").or_else(|| head.find("<vertAlign")).unwrap_or(head.len());
+    f.push_str(&head[..cut]);
+    f.push_str(if tail.is_empty() { "<color theme=\"1\"/>" } else { tail });
+    let _ = write!(f, "<sz val=\"{}\"/>", num(s.size.unwrap_or(DEFAULT_SIZE)));
+    f.push_str(&head[cut..]);
+    f
+}
+
+fn fill_xml(s: &Style) -> Option<String> {
+    if let Some(g) = s.gradient.as_ref().filter(|g| g.stops.len() > 1) {
+        let stops: String = g.stops.iter().map(|(p, c)| format!("<stop position=\"{}\"><color rgb=\"{}\"/></stop>", num(*p), argb(c))).collect();
+        return Some(if g.kind.as_deref() == Some("path") {
+            format!("<fill><gradientFill type=\"path\" left=\"{}\" right=\"{}\" top=\"{}\" bottom=\"{}\">{stops}</gradientFill></fill>", num(g.left), num(g.right), num(g.top), num(g.bottom))
+        } else {
+            format!("<fill><gradientFill degree=\"{}\">{stops}</gradientFill></fill>", num(g.angle))
+        });
+    }
+    if let Some(p) = s.pattern.as_ref().filter(|p| crate::looks::PATTERNS[2..].contains(&p.kind.as_str())) {
+        let fg = p.color.as_ref().map(|c| format!("<fgColor rgb=\"{}\"/>", argb(c))).unwrap_or_default();
+        let bg = s.fill.as_ref().map(|c| format!("<bgColor rgb=\"{}\"/>", argb(c))).unwrap_or_default();
+        return Some(format!("<fill><patternFill patternType=\"{}\">{fg}{bg}</patternFill></fill>", p.kind));
+    }
+    let c = s.fill.as_ref()?;
+    Some(format!("<fill><patternFill patternType=\"solid\">{}<bgColor indexed=\"64\"/></patternFill></fill>", misc_write::fill_fg(s, &argb(c))))
 }
 
 impl StyleTable {
@@ -224,11 +270,8 @@ impl StyleTable {
     fn add_xf(&mut self, s: &Style) {
         let fmt = self.fmt_id(s.num_fmt.as_deref().unwrap_or("General"));
         let font = intern(&mut self.fonts, format!("<font>{}</font>", font_parts(s, false)));
-        let fill = match &s.fill {
-            Some(c) => intern(
-                &mut self.fills,
-                format!("<fill><patternFill patternType=\"solid\">{}<bgColor indexed=\"64\"/></patternFill></fill>", misc_write::fill_fg(s, &argb(c))),
-            ),
+        let fill = match fill_xml(s) {
+            Some(x) => intern(&mut self.fills, x),
             None => 0,
         };
         let border = match &s.border {
@@ -239,7 +282,7 @@ impl StyleTable {
         if let Some(h) = &s.h_align {
             let h = match h.as_str() {
                 "centerAcross" => "centerContinuous",
-                "left" | "center" | "right" | "justify" | "fill" => h.as_str(),
+                "left" | "center" | "right" | "justify" | "fill" | "distributed" => h.as_str(),
                 _ => "general",
             };
             let _ = write!(align, " horizontal=\"{h}\"");
@@ -247,13 +290,21 @@ impl StyleTable {
         if let Some(v) = &s.v_align {
             let v = match v.as_str() {
                 "middle" | "center" => "center",
-                "top" => "top",
+                "top" | "justify" | "distributed" => v.as_str(),
                 _ => "bottom",
             };
             let _ = write!(align, " vertical=\"{v}\"");
         }
         if s.wrap == Some(true) {
             align.push_str(" wrapText=\"1\"");
+        }
+        if s.shrink == Some(true) {
+            align.push_str(" shrinkToFit=\"1\"");
+        }
+        match s.read_order.as_deref() {
+            Some("ltr") => align.push_str(" readingOrder=\"1\""),
+            Some("rtl") => align.push_str(" readingOrder=\"2\""),
+            _ => {}
         }
         if let Some(i) = s.indent.filter(|i| *i > 0.0) {
             let _ = write!(align, " indent=\"{}\"", i.round() as i64);
@@ -309,7 +360,7 @@ impl StyleTable {
         self.xfs.push(xf);
     }
 
-    fn add_dxf(&mut self, s: &Style) -> usize {
+    pub(super) fn add_dxf(&mut self, s: &Style) -> usize {
         let mut d = String::from("<dxf>");
         let font = font_parts(s, true);
         if !font.is_empty() {
@@ -368,6 +419,7 @@ impl StyleTable {
 struct Strings {
     list: Vec<String>,
     map: HashMap<String, usize>,
+    rich: HashMap<usize, String>,
     count: usize,
 }
 
@@ -381,10 +433,22 @@ impl Strings {
         self.map.insert(s.to_string(), self.list.len() - 1);
         self.list.len() - 1
     }
+    /// A text whose parts look different: never shared with another one.
+    fn add_rich(&mut self, parts: &[(String, Style)]) -> usize {
+        self.count += 1;
+        let xml: String = parts.iter().map(|(t, s)| format!("<r><rPr>{}</rPr><t xml:space=\"preserve\">{}</t></r>", run_props(s), xml_escape(t))).collect();
+        self.rich.insert(self.list.len(), xml);
+        self.list.push(String::new());
+        self.list.len() - 1
+    }
     fn xml(&self) -> String {
         let mut x = String::from(XML_HEAD);
         let _ = write!(x, "<sst xmlns=\"{NS_MAIN}\" count=\"{}\" uniqueCount=\"{}\">", self.count, self.list.len());
-        for s in &self.list {
+        for (i, s) in self.list.iter().enumerate() {
+            if let Some(r) = self.rich.get(&i) {
+                let _ = write!(x, "<si>{r}</si>");
+                continue;
+            }
             let _ = write!(x, "<si><t xml:space=\"preserve\">{}</t></si>", xml_escape(s));
         }
         x.push_str("</sst>");
@@ -434,7 +498,7 @@ impl Package {
     }
 }
 
-fn cv(op: &str) -> &'static str {
+pub(super) fn cv(op: &str) -> &'static str {
     match op {
         "between" => "between",
         "notBetween" => "notBetween",
@@ -449,7 +513,7 @@ fn cv(op: &str) -> &'static str {
 }
 
 /// A rule value as an OOXML formula ("10", "=A1" → "A1", "abc" → "\"abc\"").
-fn rule_formula(v: &str) -> String {
+pub(super) fn rule_formula(v: &str) -> String {
     if let Some(f) = v.strip_prefix('=') {
         return f.to_string();
     }
@@ -460,137 +524,6 @@ fn rule_formula(v: &str) -> String {
         return num(n);
     }
     format!("\"{}\"", v.replace('"', "\"\""))
-}
-
-fn cf_xml(rule: &Rule, priority: usize, styles: &mut StyleTable) -> String {
-    let dxf = |styles: &mut StyleTable| rule.style.as_ref().map(|s| format!(" dxfId=\"{}\"", styles.add_dxf(s))).unwrap_or_default();
-    let tl = cell_name(rule.range.r1, rule.range.c1);
-    let formulas = |vals: &[String]| vals.iter().map(|v| format!("<formula>{}</formula>", xml_escape(&rule_formula(v)))).collect::<String>();
-    let color = |c: &str| format!("<color rgb=\"{}\"/>", argb(c));
-    match rule.kind.as_str() {
-        "cellIs" => {
-            let op = cv(rule.op.as_deref().unwrap_or("equal"));
-            let n = if op.contains("etween") { 2 } else { 1 };
-            let vals: Vec<String> = rule.values.iter().take(n).cloned().collect();
-            format!("<cfRule type=\"cellIs\"{} priority=\"{priority}\" operator=\"{op}\">{}</cfRule>", dxf(styles), formulas(&vals))
-        }
-        "expression" => format!(
-            "<cfRule type=\"expression\"{} priority=\"{priority}\">{}</cfRule>",
-            dxf(styles),
-            formulas(&rule.values.iter().take(1).cloned().map(|v| if v.starts_with('=') { v } else { format!("={v}") }).collect::<Vec<_>>())
-        ),
-        "colorScale" => {
-            let colors = if rule.colors.len() >= 2 { rule.colors.clone() } else { vec!["#f8696b".into(), "#ffeb84".into(), "#63be7b".into()] };
-            let mut cfvo = String::from("<cfvo type=\"min\"/>");
-            if colors.len() >= 3 {
-                cfvo.push_str("<cfvo type=\"percentile\" val=\"50\"/>");
-            }
-            cfvo.push_str("<cfvo type=\"max\"/>");
-            let cols: String = colors.iter().take(3).map(|c| color(c)).collect();
-            format!("<cfRule type=\"colorScale\" priority=\"{priority}\"><colorScale>{cfvo}{cols}</colorScale></cfRule>")
-        }
-        "dataBar" => {
-            let c = rule.colors.first().cloned().unwrap_or_else(|| "#638ec6".into());
-            format!("<cfRule type=\"dataBar\" priority=\"{priority}\"><dataBar><cfvo type=\"min\"/><cfvo type=\"max\"/>{}</dataBar></cfRule>", color(&c))
-        }
-        "iconSet" => {
-            let set = rule.extra.get("iconSet").and_then(|v| v.as_str()).unwrap_or("3TrafficLights1").to_string();
-            let n: usize = set.chars().next().and_then(|c| c.to_digit(10)).unwrap_or(3) as usize;
-            let cfvo: String = (0..n).map(|i| format!("<cfvo type=\"percent\" val=\"{}\"/>", i * 100 / n)).collect();
-            format!("<cfRule type=\"iconSet\" priority=\"{priority}\"><iconSet iconSet=\"{}\">{cfvo}</iconSet></cfRule>", xml_escape(&set))
-        }
-        "top" | "bottom" => format!(
-            "<cfRule type=\"top10\"{} priority=\"{priority}\" rank=\"{}\"{}{}/>",
-            dxf(styles),
-            rule.rank.unwrap_or(10.0) as i64,
-            if rule.percent == Some(true) { " percent=\"1\"" } else { "" },
-            if rule.kind == "bottom" { " bottom=\"1\"" } else { "" }
-        ),
-        "aboveAverage" | "belowAverage" => format!(
-            "<cfRule type=\"aboveAverage\"{} priority=\"{priority}\"{}/>",
-            dxf(styles),
-            if rule.kind == "belowAverage" { " aboveAverage=\"0\"" } else { "" }
-        ),
-        "duplicate" => format!("<cfRule type=\"duplicateValues\"{} priority=\"{priority}\"/>", dxf(styles)),
-        "unique" => format!("<cfRule type=\"uniqueValues\"{} priority=\"{priority}\"/>", dxf(styles)),
-        "textContains" => {
-            let text = rule.values.first().cloned().unwrap_or_default();
-            let q = text.replace('"', "\"\"");
-            format!(
-                "<cfRule type=\"containsText\"{} priority=\"{priority}\" operator=\"containsText\" text=\"{}\"><formula>{}</formula></cfRule>",
-                dxf(styles),
-                xml_escape(&text),
-                xml_escape(&format!("NOT(ISERROR(SEARCH(\"{q}\",{tl})))"))
-            )
-        }
-        "blank" => format!(
-            "<cfRule type=\"containsBlanks\"{} priority=\"{priority}\"><formula>LEN(TRIM({tl}))=0</formula></cfRule>",
-            dxf(styles)
-        ),
-        "notBlank" => format!(
-            "<cfRule type=\"notContainsBlanks\"{} priority=\"{priority}\"><formula>LEN(TRIM({tl}))&gt;0</formula></cfRule>",
-            dxf(styles)
-        ),
-        _ => String::new(),
-    }
-}
-
-fn dv_xml(v: &Validation) -> String {
-    let kind = match v.kind.as_str() {
-        "list" | "whole" | "decimal" | "date" | "time" | "textLength" | "custom" => v.kind.as_str(),
-        _ => return String::new(),
-    };
-    let mut x = format!("<dataValidation type=\"{kind}\"");
-    if v.allow_blank {
-        x.push_str(" allowBlank=\"1\"");
-    }
-    let op = v.op.as_deref().map(cv).unwrap_or("between");
-    if !matches!(kind, "list" | "custom") && op != "between" {
-        let _ = write!(x, " operator=\"{op}\"");
-    }
-    x.push_str(" showInputMessage=\"1\" showErrorMessage=\"1\"");
-    if !v.error.is_empty() {
-        let _ = write!(x, " error=\"{}\"", xml_escape(&v.error));
-    }
-    if !v.prompt.is_empty() {
-        let _ = write!(x, " prompt=\"{}\"", xml_escape(&v.prompt));
-    }
-    let _ = write!(x, " sqref=\"{}\">", v.range.a1());
-    let f1 = |s: &str| -> String {
-        if let Some(f) = s.strip_prefix('=') {
-            return f.to_string();
-        }
-        if let Some((n, _)) = crate::numfmt::parse_number_text(s, 2000) {
-            return num(n);
-        }
-        format!("\"{}\"", s.replace('"', "\"\""))
-    };
-    match kind {
-        "list" => {
-            let f = if !v.list.is_empty() {
-                format!("\"{}\"", v.list.join(",").replace('"', "\"\""))
-            } else {
-                v.values.first().map(|s| s.strip_prefix('=').unwrap_or(s).to_string()).unwrap_or_default()
-            };
-            let _ = write!(x, "<formula1>{}</formula1>", xml_escape(&f));
-        }
-        "custom" => {
-            let f = v.values.first().map(|s| s.strip_prefix('=').unwrap_or(s).to_string()).unwrap_or_default();
-            let _ = write!(x, "<formula1>{}</formula1>", xml_escape(&f));
-        }
-        _ => {
-            if let Some(a) = v.values.first() {
-                let _ = write!(x, "<formula1>{}</formula1>", xml_escape(&f1(a)));
-            }
-            if op.contains("etween") {
-                if let Some(b) = v.values.get(1) {
-                    let _ = write!(x, "<formula2>{}</formula2>", xml_escape(&f1(b)));
-                }
-            }
-        }
-    }
-    x.push_str("</dataValidation>");
-    x
 }
 
 /// px offset → (index, offset px) along columns or rows.
@@ -625,12 +558,12 @@ fn chart_xml(chart: &crate::model::Chart, series: &[Series], sheet_name: &str) -
     let mut ser_xml = String::new();
     for (i, s) in series.iter().enumerate() {
         let _ = write!(ser_xml, "<c:ser><c:idx val=\"{i}\"/><c:order val=\"{i}\"/>");
-        match &s.name_ref {
+        match s.name_f(sheet_name) {
             Some(r) => {
                 let _ = write!(
                     ser_xml,
                     "<c:tx><c:strRef><c:f>{}</c:f>{}</c:strRef></c:tx>",
-                    xml_escape(&abs_ref(sheet_name, r)),
+                    xml_escape(&r),
                     str_cache(std::slice::from_ref(&s.name))
                 );
             }
@@ -657,9 +590,9 @@ fn chart_xml(chart: &crate::model::Chart, series: &[Series], sheet_name: &str) -
             _ => {}
         }
         let (cat_tag, val_tag) = if family == "scatter" { ("c:xVal", "c:yVal") } else { ("c:cat", "c:val") };
-        match &s.cat_ref {
+        match s.cat_f(sheet_name) {
             Some(r) => {
-                let f = xml_escape(&abs_ref(sheet_name, r));
+                let f = xml_escape(&r);
                 match &s.cat_nums {
                     Some(nums) if nums.iter().all(|n| n.is_some()) && !nums.is_empty() => {
                         let _ = write!(ser_xml, "<{cat_tag}><c:numRef><c:f>{f}</c:f>{}</c:numRef></{cat_tag}>", num_cache(nums));
@@ -677,12 +610,7 @@ fn chart_xml(chart: &crate::model::Chart, series: &[Series], sheet_name: &str) -
                 let _ = write!(ser_xml, "</c:strLit></{cat_tag}>");
             }
         }
-        let _ = write!(
-            ser_xml,
-            "<{val_tag}><c:numRef><c:f>{}</c:f>{}</c:numRef></{val_tag}>",
-            xml_escape(&abs_ref(sheet_name, &s.val_ref)),
-            num_cache(&s.vals)
-        );
+        ser_xml.push_str(&super::chartx::val_xml(s, sheet_name, val_tag));
         if family == "line" || family == "scatter" {
             ser_xml.push_str("<c:smooth val=\"0\"/>");
         }
@@ -755,26 +683,6 @@ fn chart_xml(chart: &crate::model::Chart, series: &[Series], sheet_name: &str) -
     )
 }
 
-fn filter_op(op: &str) -> &'static str {
-    match op {
-        "<>" | "!=" => "notEqual",
-        ">" => "greaterThan",
-        ">=" => "greaterThanOrEqual",
-        "<" => "lessThan",
-        "<=" => "lessThanOrEqual",
-        _ => "equal",
-    }
-}
-
-fn json_text(v: &serde_json::Value) -> String {
-    match v {
-        serde_json::Value::String(s) => s.clone(),
-        serde_json::Value::Number(n) => n.to_string(),
-        serde_json::Value::Bool(b) => if *b { "TRUE" } else { "FALSE" }.into(),
-        _ => String::new(),
-    }
-}
-
 fn error_ok(e: ErrKind) -> bool {
     !matches!(e, ErrKind::Circ)
 }
@@ -786,6 +694,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         st.add_xf(s);
     }
     misc_write::named_styles(&mut st, wb);
+    let links = book_links::BookLinks::of(&wb.doc);
     let mut sst = Strings::default();
     let mut wb_rels = Rels::default();
     let mut pics = super::cellpics::CellPics::default();
@@ -814,6 +723,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
 
     for (si, sheet) in wb.doc.sheets.iter().enumerate() {
         let sheet: &Sheet = sheet;
+        let many = |n: &str| crate::links::many_cells(&wb.doc, si, n);
         let path = format!("xl/worksheets/sheet{}.xml", si + 1);
         let rid = wb_rels.add("worksheet", &format!("worksheets/sheet{}.xml", si + 1), false);
         let _ = write!(
@@ -870,6 +780,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         if sheet.show_formulas {
             x.push_str(" showFormulas=\"1\"");
         }
+        x.push_str(&super::views::sheet_attrs(&sheet.misc.view));
         let zoom = (sheet.zoom * 100.0).round() as i64;
         if zoom != 100 && zoom > 0 {
             let _ = write!(x, " zoomScale=\"{}\" zoomScaleNormal=\"{}\"", zoom.clamp(10, 400), zoom.clamp(10, 400));
@@ -994,11 +905,13 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                     continue;
                 }
                 if let Some(f) = &cell.formula {
-                    let ftext = xml_escape(&file_formula(f));
+                    let ftext = xml_escape(&links.text(f));
                     let fxml = match cell.spill_size {
                         Some((h, w)) if h * w > 1 && cell.value != Value::Err(ErrKind::Spill) => {
                             format!("<f t=\"array\" ref=\"{}\">{ftext}</f>", Rect::new(r, c, r + h - 1, c + w - 1).a1())
                         }
+                        // The older rule would take single cells out of the ranges.
+                        _ if formula::legacy::needs_array(f, &many) => format!("<f t=\"array\" ref=\"{a}\">{ftext}</f>"),
                         _ => format!("<f>{ftext}</f>"),
                     };
                     let (t, v) = match &cell.value {
@@ -1023,7 +936,10 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                             let _ = write!(x, "<c r=\"{a}\"{s} t=\"e\" vm=\"{vm}\"><v>#VALUE!</v></c>");
                             continue;
                         }
-                        let i = sst.add(&crate::value::display_text(t));
+                        let i = match crate::looks::pieces(cell, &wb.styles) {
+                            Some(parts) => sst.add_rich(&parts),
+                            None => sst.add(&crate::value::display_text(t)),
+                        };
                         let _ = write!(x, "<c r=\"{a}\"{s} t=\"s\"><v>{i}</v></c>");
                     }
                     Value::Bool(b) => {
@@ -1044,6 +960,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         if let Some(p) = &sheet.protection {
             x.push_str(&features::sheet_protection_xml(p));
         }
+        x.push_str(&super::views::open_ranges(&sheet.misc.view));
         x.push_str(&features::scenarios_xml(&sheet.scenarios));
         // autoFilter
         if let Some(f) = &sheet.filter {
@@ -1052,33 +969,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 x.push_str("/>");
             } else {
                 x.push('>');
-                for (k, crit) in &f.columns {
-                    let Ok(col) = k.parse::<u32>() else { continue };
-                    if col < f.range.c1 || col > f.range.c2 {
-                        continue;
-                    }
-                    let _ = write!(x, "<filterColumn colId=\"{}\">", col - f.range.c1);
-                    if let Some(vals) = crit.get("values").and_then(|v| v.as_array()) {
-                        let blank = vals.iter().any(|v| json_text(v).is_empty());
-                        x.push_str(if blank { "<filters blank=\"1\">" } else { "<filters>" });
-                        for v in vals {
-                            let t = json_text(v);
-                            if !t.is_empty() {
-                                let _ = write!(x, "<filter val=\"{}\"/>", xml_escape(&t));
-                            }
-                        }
-                        x.push_str("</filters>");
-                    } else if let Some(op) = crit.get("op").and_then(|v| v.as_str()) {
-                        let val = crit.get("value").map(json_text).unwrap_or_default();
-                        let _ = write!(
-                            x,
-                            "<customFilters><customFilter operator=\"{}\" val=\"{}\"/></customFilters>",
-                            filter_op(op),
-                            xml_escape(&val)
-                        );
-                    }
-                    x.push_str("</filterColumn>");
-                }
+                x.push_str(&super::filters::write(&f.columns, f.range.c1, f.range.c2, wb.now(), &mut |s| st.add_dxf(s)));
                 x.push_str("</autoFilter>");
             }
             let _ = write!(
@@ -1097,13 +988,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             }
             x.push_str("</mergeCells>");
         }
-        for (i, rule) in sheet.conditional.iter().enumerate() {
-            let r = cf_xml(rule, i + 1, &mut st);
-            if !r.is_empty() {
-                let _ = write!(x, "<conditionalFormatting sqref=\"{}\">{r}</conditionalFormatting>", rule.range.a1());
-            }
-        }
-        let dvs: Vec<String> = sheet.validation.iter().map(dv_xml).filter(|s| !s.is_empty()).collect();
+        let (rules, new_rules) = super::rules::conditional_xml(sheet, si, &mut st);
+        x.push_str(&rules);
+        let dvs: Vec<String> = sheet.validation.iter().map(super::rules::validation_xml).filter(|s| !s.is_empty()).collect();
         if !dvs.is_empty() {
             let _ = write!(x, "<dataValidations count=\"{}\">{}</dataValidations>", dvs.len(), dvs.concat());
         }
@@ -1136,15 +1023,16 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             for chart in &sheet.charts {
                 n_chart += 1;
                 shape_id += 1;
-                let series = chart_series(sheet, chart, &wb.styles);
+                let series = chart_series(&wb.doc.sheets, sheet, chart, &wb.styles);
+                let data_sheet = crate::chartx::home_of(&wb.doc.sheets, sheet, &series);
                 let cpath = format!("xl/charts/chart{n_chart}.xml");
-                let classic = if super::chartx::extended(chart) { super::chartx::classic_xml(sheet, &wb.styles, chart, &series, &sheet.name) } else { chart_xml(chart, &series, &sheet.name) };
+                let classic = if super::chartx::extended(chart) { super::chartx::classic_xml(data_sheet, &wb.styles, chart, &series, &sheet.name) } else { chart_xml(chart, &series, &sheet.name) };
                 pkg.part(&cpath, Some(CT_CHART), &classic)?;
                 let rid = drels.add("chart", &format!("../charts/chart{n_chart}.xml"), false);
                 if crate::chartx::is_chartex(&chart.kind) {
                     // The newer chart part, with the classic one as the fallback.
                     let xpath = format!("xl/charts/chartEx{n_chart}.xml");
-                    pkg.part(&xpath, Some(super::chartx::CT_CHARTEX), &super::chartx::chartex_xml(sheet, &wb.styles, chart, &series, &sheet.name))?;
+                    pkg.part(&xpath, Some(super::chartx::CT_CHARTEX), &super::chartx::chartex_xml(data_sheet, &wb.styles, chart, &series, &sheet.name))?;
                     let xrid = drels.add(super::chartx::REL_CHARTEX, &format!("../charts/chartEx{n_chart}.xml"), false);
                     let name = if chart.id.is_empty() { "Chart" } else { &chart.id };
                     let _ = write!(
@@ -1222,13 +1110,20 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             pkg.zip.add_text(&format!("xl/drawings/vmlDrawing{n_comments}.vml"), &v)?;
             let _ = write!(x, "<legacyDrawing r:id=\"{vid}\"/>");
         }
+        if let Some((mime, bytes)) = sheet.misc.view.background.as_deref().and_then(crate::util::parse_data_url) {
+            let e = crate::util::extension_of_mime(&mime);
+            pkg.zip.add(&format!("xl/media/background{}.{e}", si + 1), &bytes, false)?;
+            pkg.defaults.insert(e.to_string(), mime.clone());
+            let id = rels.add("image", &format!("../media/background{}.{e}", si + 1), false);
+            let _ = write!(x, "<picture r:id=\"{id}\"/>");
+        }
         misc_write::threaded_part(&mut pkg, &mut rels, sheet, si + 1)?;
         // Formatted tables: one part each, listed in <tableParts>.
         if !sheet.tables.is_empty() {
             let mut ids = Vec::new();
             for t in &sheet.tables {
                 n_table += 1;
-                pkg.part(&format!("xl/tables/table{n_table}.xml"), Some(super::tables::CT_TABLE), &super::tables::table_xml(t, n_table))?;
+                pkg.part(&format!("xl/tables/table{n_table}.xml"), Some(super::tables::CT_TABLE), &super::tables::table_xml(t, n_table, wb.now(), &mut |s| st.add_dxf(s)))?;
                 ids.push(rels.add("table", &format!("../tables/table{n_table}.xml"), false));
             }
             let _ = write!(x, "<tableParts count=\"{}\">", ids.len());
@@ -1237,7 +1132,8 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             }
             x.push_str("</tableParts>");
         }
-        let mut ext = features::sparklines_ext(sheet);
+        let mut ext = new_rules;
+        ext.push_str(&features::sparklines_ext(sheet));
         ext.push_str(&links_write::sheet_parts(&mut pkg, &mut rels, &slicers, si, &mut n_slicer)?);
         if !ext.is_empty() {
             let _ = write!(x, "<extLst>{ext}</extLst>");
@@ -1274,20 +1170,31 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     connections.finish(&mut pkg, &mut wb_rels)?;
     pics.finish(&mut pkg, &mut wb_rels)?;
     for n in &wb.doc.names {
-        let _ = write!(defined, "<definedName name=\"{}\">{}</definedName>", xml_escape(&n.name), xml_escape(&n.refers));
+        let mut a = String::new();
+        if let Some(s) = &n.scope {
+            let Some(i) = wb.doc.sheet_index(s) else { continue };
+            let _ = write!(a, " localSheetId=\"{i}\"");
+        }
+        if !n.comment.is_empty() {
+            let _ = write!(a, " comment=\"{}\"", xml_escape(&n.comment));
+        }
+        let refers = n.expr.as_deref().map_or_else(|| n.refers.clone(), |e| links.text(e));
+        let _ = write!(defined, "<definedName name=\"{}\"{a}>{}</definedName>", xml_escape(&n.name), xml_escape(&refers));
     }
+    let linked = links.parts(&mut pkg, &mut wb_rels)?;
     let mut w = String::from(XML_HEAD);
     let _ = write!(
         w,
         "<workbook xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_R}\"><workbookPr{}/>{}<bookViews><workbookView xWindow=\"0\" yWindow=\"0\" windowWidth=\"28800\" windowHeight=\"12300\" activeTab=\"{active}\"/></bookViews>\
-         <sheets>{sheets_xml}</sheets>",
+         <sheets>{sheets_xml}</sheets>{linked}",
         crate::misc::book(&wb.doc).and_then(|b| b.code_name.as_ref()).map(|c| format!(" codeName=\"{}\"", xml_escape(c))).unwrap_or_default(),
         wb.doc.protection.as_ref().map(features::book_protection_xml).unwrap_or_default()
     );
     if !defined.is_empty() {
         let _ = write!(w, "<definedNames>{defined}</definedNames>");
     }
-    w.push_str("<calcPr calcId=\"191029\" fullCalcOnLoad=\"1\"/>");
+    let own_book = crate::misc::book(&wb.doc);
+    w.push_str(&book_links::calc_xml(&crate::misc::calc(&wb.doc), own_book.is_some_and(|b| b.r1c1)));
     if !caches.is_empty() {
         w.push_str("<pivotCaches>");
         for n in 1..=caches.len() {
@@ -1296,6 +1203,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
         w.push_str("</pivotCaches>");
     }
+    let wb_ext = wb_ext + &super::views::named_ext(own_book.map_or(&[][..], |b| &b.views));
     if !wb_ext.is_empty() {
         let _ = write!(w, "<extLst>{wb_ext}</extLst>");
     }

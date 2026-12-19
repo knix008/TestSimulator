@@ -181,6 +181,59 @@ export default function checks(h) {
     return out;
   }
 
+  /** The windows of the table, picture and review tools, and the Review tab with changes, comments and signs. */
+  async function objectWindows(language) {
+    await ready();
+    const a = app();
+    a.updateSettings({ language }, { quiet: true });
+    await closeOffice();
+    await exec(NEW.word);
+    const dot = document.createElement('canvas').toDataURL();
+    await h.setDoc(`<p>One <ins data-author="Kim" data-date="2026-05-04T09:00:00">two</ins> <del data-author="Lee" data-date="2026-05-04T09:00:00">three</del> <span data-comment="c1" data-comment-text="Look" data-comment-author="Kim" data-comment-date="2026-05-04T09:00:00" data-comment-replies='[{"author":"Lee","date":"","text":"Seen"}]'>four</span> <span data-comment="s1" data-comment-sign="change" data-comment-text="5" data-comment-author="Lee" data-comment-date="">five</span></p><table class="grid" data-borders="grid"><tbody><tr><td><p>1</p></td><td><p>2</p></td></tr><tr><td><p>3</p></td><td><p>4</p></td></tr></tbody></table><p><img src="${dot}" alt="x" style="width:90pt;height:45pt"></p>`);
+    a.updateSettings({ rightOpen: true, rightTab: 'review' }, { quiet: true });
+    await wait();
+    const out = alignmentProblems('#right-panel').map((p) => `${language} review tab: ${p}`);
+    // Nothing of the panel's buttons or of a gallery is cut off, and the tiles have their size.
+    const cut = (where) => {
+      for (const s of document.querySelectorAll('#right-panel .insp-button > span, .dialog-overlay .look-gallery button > span')) if (s.clientWidth && s.scrollWidth > s.clientWidth + 1) out.push(`${language} ${where}: "${s.textContent}" is cut off`);
+      for (const b of document.querySelectorAll('.dialog-overlay .tbl-tile')) if (b.getBoundingClientRect().width < 80) { out.push(`${language} ${where}: a tile is ${Math.round(b.getBoundingClientRect().width)} px wide`); break; }
+    };
+    cut('review tab');
+    const popups = async (ids) => {
+      for (const id of ids) {
+        const done = exec(id);
+        const box = await until(() => document.querySelector('.dialog-overlay .popup'), 4000, id);
+        await wait();
+        // The designs scroll: a tile half under the edge of its list is no neighbour of the buttons below.
+        const parts = id === 'tableStyles' ? '.look-gallery > div, .dialog-overlay .popup-foot' : '.dialog-overlay .popup';
+        out.push(...alignmentProblems(parts, { bars: ['.dialog-overlay .popup-head'] }).map((p) => `${language} ${id}: ${p}`));
+        if (!out.length) cut(id);
+        for (const tab of box.querySelectorAll('[data-form-tab]')) {
+          const high = box.offsetHeight;
+          tab.click();
+          out.push(...alignmentProblems(parts, { bars: ['.dialog-overlay .popup-head'] }).map((p) => `${language} ${id}, ${tab.textContent}: ${p}`));
+          if (box.offsetHeight !== high) out.push(`${language} ${id}: its tabs are not all as high`);
+          for (const s of box.querySelectorAll('.form-tab span, .form-pane.active .row-label > span')) if (s.scrollWidth > s.clientWidth + 1) out.push(`${language} ${id}: "${s.textContent}" is cut off`);
+        }
+        if (box.offsetHeight > 700) out.push(`${language} ${id} is ${box.offsetHeight} px high`);
+        box.querySelector('[data-dialog-button="cancel"]').click();
+        await done;
+        await until(() => !document.querySelector('.dialog-overlay .popup'), 3000, `${id} closed`);
+      }
+    };
+    h.caretAt(a.view().body.querySelector('td p'), 0);
+    await popups(['tableStyles', 'tableFormula', 'splitCells', 'tableToText', 'tableSort', 'cellBorders', 'cellOptions', 'tableOptions', 'tableProperties', 'tableRowsCols', 'cellsDelete']);
+    h.caretAt(a.view().body.querySelector('[data-comment="c1"]').firstChild, 1);
+    await popups(['commentReply', 'reviewFilter', 'reviewer', 'reviewStats', 'lockTracking', 'proofSign']);
+    a.updateSettings({ rightTab: 'format' }, { quiet: true });
+    a.view().selectObject(a.view().body.querySelector('img'));
+    await wait();
+    out.push(...alignmentProblems('#right-panel').map((p) => `${language} picture panel: ${p}`));
+    cut('picture panel');
+    await popups(['pictureStyles', 'objectProps', 'objectFormat', 'objectSize', 'pictureKey', 'pictureSave', 'pictureCompress', 'objectAlt']);
+    return out;
+  }
+
   /** The spreadsheet's auditing and page layout windows: page setup, header and footer, print titles, the
    *  steps of a formula, error checking, Go To Special and the watch window. */
   async function sheetAuditWindows(language) {
@@ -338,6 +391,10 @@ export default function checks(h) {
       const guideLanguage = app().state.settings.guideLanguage;
       try { report(await guideWindow(language, doc)); } finally { app().updateSettings({ language: keep, guideLanguage }, { quiet: true }); }
     }, WEB])),
+    ...['ko', 'en'].map((language) => [`layout › alignment: the table, picture and review windows line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
+      keep ??= app().state.settings.language;
+      try { report(await objectWindows(language)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }
+    }, WEB]),
     ...['ko', 'en'].map((language) => [`layout › alignment: the word processor's tool windows line up (${language === 'ko' ? '한국어' : 'English'})`, async () => {
       keep ??= app().state.settings.language;
       try { report(await wordWindows(language)); } finally { app().updateSettings({ language: keep }, { quiet: true }); }

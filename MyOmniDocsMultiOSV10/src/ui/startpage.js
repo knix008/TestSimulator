@@ -27,7 +27,7 @@ export function fileIcon(path) {
   if (['docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'odm', 'pages'].includes(ext)) return 'wordFile';
   if (['hwp', 'hwpx'].includes(ext)) return 'hwpFile';
   if (['xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'csv', 'tsv'].includes(ext)) return 'sheetFile';
-  if (['pptx', 'pptm', 'ppsx', 'potx', 'ppt', 'odp'].includes(ext)) return 'slideFile';
+  if (['pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'ppt', 'pps', 'pot', 'odp', 'otp', 'fodp'].includes(ext)) return 'slideFile';
   if (ext === 'pdf') return 'pdfFile';
   if (['md', 'markdown'].includes(ext)) return 'mdFile';
   if (['html', 'htm', 'xhtml'].includes(ext)) return 'htmlFile';
@@ -38,7 +38,7 @@ export function fileIcon(path) {
 
 /** One card: its handle and title (none on a bare card), its body and its resize corner. */
 function card(id, glyph, title, body, { extra = '', bare = false, classes = '', fixed = false } = {}) {
-  const handle = `<button type="button" class="card-handle" data-card-handle="${id}" title="${escapeHtml(t('start.moveCard'))}" aria-label="${escapeHtml(t('start.moveCard'))}">${icon('menu')}</button>`;
+  const handle = `<button type="button" class="card-handle" data-card-handle="${id}" title="${escapeHtml(t('start.moveCard'))}" aria-label="${escapeHtml(t('start.moveCard'))}">${icon('moveLines')}</button>`;
   return `<section class="start-card start-card-${id} ${id} ${classes} ${bare ? 'bare' : ''}" data-card="${id}" ${title ? `aria-label="${escapeHtml(title)}"` : ''}>
     ${bare ? (fixed ? '' : `<span class="card-handle-float">${handle}</span>`) : `<h2>${handle}${icon(glyph)}<span class="start-card-title">${escapeHtml(title)}</span><span class="grow"></span>${extra}</h2>`}
     <div class="card-body">${body}</div>
@@ -48,7 +48,7 @@ function card(id, glyph, title, body, { extra = '', bare = false, classes = '', 
 
 const tile = (start, glyph, label, tip, { value = '', flag = '', cls = 'start-tile', extra = '' } = {}) => `<button type="button" class="${cls}" data-start="${start}" ${value ? `data-value="${escapeHtml(value)}"` : ''} title="${escapeHtml(tip)}">${flag ? `<span class="flag-slot">${flag}</span>` : extra || icon(glyph)}<b>${escapeHtml(label)}</b><small>${escapeHtml(tip)}</small></button>`;
 
-function actionsBody(L) {
+function actionsBody(L, tiles = []) {
   const items = [
     ['new', 'fileNew', t('cmd.new'), t('start.tipNew')],
     ['new-sheet', 'sheetFile', t('cmd.newSheet'), t('start.tipNewSheet')],
@@ -63,15 +63,17 @@ function actionsBody(L) {
     ['settings', 'gear', t('cmd.settings'), t('start.tipSettings')],
     ['start-settings', 'home', t('start.settings'), t('start.tipStartSettings')],
     ['about', 'info', t('cmd.about'), t('start.tipAbout')],
+    ...tiles,
     ['exit', 'exit', t('cmd.exit'), t('start.tipExit')],
   ];
   return `<div class="start-actions">${items.map(([start, glyph, label, tip, options]) => tile(start, glyph, label, tip, options)).join('')}</div>`;
 }
 
 function recentBody(app, settings) {
-  const recent = app.state.recent.slice(0, settings.startRecentCount);
+  const recent = app.suite?.start.recentOrder(app.state.recent, settings.startRecentCount) ?? app.state.recent.slice(0, settings.startRecentCount);
   const rows = recent.length ? recent.map((item) => `<div class="start-row" title="${escapeHtml(item.path)}">
-      <button class="start-link" data-start="open-recent" data-value="${escapeHtml(item.path)}">${icon(fileIcon(item.path))}<span class="name">${escapeHtml(baseName(item.path))}</span><span class="path">${escapeHtml(item.web ? t('recent.webFile') : item.path)}</span></button>
+      <button class="start-link" data-start="open-recent" data-value="${escapeHtml(item.path)}">${icon(fileIcon(item.path))}<span class="name">${escapeHtml(baseName(item.path).replace(/^web:/, ''))}</span><span class="path">${escapeHtml(item.web ? t('recent.webFile') : item.path)}</span></button>
+      ${app.suite?.start.pinButton(item.path) ?? ''}
       <button class="icon-button" data-start="remove-recent" data-value="${escapeHtml(item.path)}" title="${escapeHtml(t('recent.remove'))}" aria-label="${escapeHtml(t('recent.remove'))}">${icon('close')}</button>
     </div>`).join('') : `<div class="start-empty">${icon('info')}<span>${escapeHtml(t('recent.empty'))}</span></div>`;
   return `<h3 class="start-sub">${icon('recent')}<span>${escapeHtml(t('start.recent'))}</span><span class="grow"></span>${recent.length ? `<button class="small-button danger" data-start="clear-recent" title="${escapeHtml(t('recent.clear'))}">${icon('clearHistory')}<span>${escapeHtml(t('recent.clear'))}</span></button>` : ''}</h3><div class="start-list">${rows}</div>`;
@@ -112,8 +114,8 @@ function backgroundBody(settings) {
     <div class="start-controls">
       <button class="start-btn" data-start="shuffle" title="${escapeHtml(t('action.shuffleBackground'))}">${icon('dice')}<span>${escapeHtml(t('action.shuffleBackground'))}</span></button>
       <button class="start-btn" data-start="still" title="${escapeHtml(t('start.stillTip'))}">${icon(settings.backgroundKind === 'animated' ? 'pause' : 'play')}<span>${escapeHtml(t(settings.backgroundKind === 'animated' ? 'start.still' : 'start.move'))}</span></button>
-      <label class="start-speed" title="${escapeHtml(t('settings.animationSpeed'))}">${icon('speed')}<span>${escapeHtml(t('settings.animationSpeed'))}</span><input type="range" min="0" max="100" step="10" value="${settings.animationSpeed}" data-start-speed /><output>${settings.animationSpeed}%</output></label>
-      <label class="start-speed" title="${escapeHtml(t('start.cardOpacity'))}">${icon('opacity')}<span>${escapeHtml(t('start.cardOpacity'))}</span><input type="range" min="20" max="100" step="5" value="${settings.startCardOpacity}" data-start-opacity /><output>${settings.startCardOpacity}%</output></label>
+      <label class="start-speed" title="${escapeHtml(t('settings.animationSpeed'))}">${icon('speed')}<span>${escapeHtml(t('settings.animationSpeed'))}</span><input type="range" min="0" max="100" step="10" value="${settings.animationSpeed}" data-start-speed aria-label="${escapeHtml(t('settings.animationSpeed'))}" /><output>${settings.animationSpeed}%</output></label>
+      <label class="start-speed" title="${escapeHtml(t('start.cardOpacity'))}">${icon('opacity')}<span>${escapeHtml(t('start.cardOpacity'))}</span><input type="range" min="20" max="100" step="5" value="${settings.startCardOpacity}" data-start-opacity aria-label="${escapeHtml(t('start.cardOpacity'))}" /><output>${settings.startCardOpacity}%</output></label>
       <label class="start-check" title="${escapeHtml(t('start.bgRandomTip'))}"><input type="checkbox" data-start-random ${settings.animationRandom ? 'checked' : ''} /><span>${escapeHtml(t('start.bgRandom'))}</span></label>
       <label class="start-interval" title="${escapeHtml(t('start.bgIntervalTip'))}">${icon('clock')}<span>${escapeHtml(t('start.bgInterval'))}</span><select data-start-interval data-icon="clock" aria-label="${escapeHtml(t('start.bgInterval'))}">${ANIMATION_INTERVALS.map((n) => `<option value="${n}" ${settings.animationInterval === n ? 'selected' : ''}>${escapeHtml(intervalLabel(n))}</option>`).join('')}</select></label>
     </div>`;
@@ -129,7 +131,7 @@ export function transitionBody(settings) {
       <div class="transition-main"><div class="transition-chips" role="radiogroup" aria-label="${escapeHtml(t('settings.transition'))}">${chips}</div>
         <div class="transition-controls">
           <span class="speed-row" title="${escapeHtml(t('settings.transitionSpeedTip'))}">${icon('speed')}<span>${escapeHtml(t('settings.transitionSpeed'))}</span>${speedButtonsHtml(settings.transitionMs, 'data-start-transition-speed', t, escapeHtml)}</span>
-          <label title="${escapeHtml(t('settings.transitionMs'))}">${icon('clock')}<span>${escapeHtml(t('settings.transitionMs'))}</span><input type="range" min="200" max="2000" step="50" value="${settings.transitionMs}" data-start-transition-ms /><output>${settings.transitionMs} ms</output></label>
+          <label title="${escapeHtml(t('settings.transitionMs'))}">${icon('clock')}<span>${escapeHtml(t('settings.transitionMs'))}</span><input type="range" min="200" max="2000" step="50" value="${settings.transitionMs}" data-start-transition-ms aria-label="${escapeHtml(t('settings.transitionMs'))}" /><output>${settings.transitionMs} ms</output></label>
           <label title="${escapeHtml(t('settings.transitionEaseTip'))}">${icon('routeCurved')}<span>${escapeHtml(t('settings.transitionEase'))}</span><select data-start-ease data-icon="routeCurved" aria-label="${escapeHtml(t('settings.transitionEase'))}">${options(TRANSITION_EASES, 'ease', settings.transitionEase)}</select></label>
           <label title="${escapeHtml(t('settings.transitionDepthTip'))}">${icon('layers')}<span>${escapeHtml(t('settings.transitionDepth'))}</span><select data-start-depth data-icon="layers" aria-label="${escapeHtml(t('settings.transitionDepth'))}">${options(TRANSITION_DEPTHS, 'depth', settings.transitionDepth)}</select></label>
           <label class="start-check" title="${escapeHtml(t('settings.transitionBackTip'))}"><input type="checkbox" data-start-transition-back ${settings.transitionBack ? 'checked' : ''} /><span>${escapeHtml(t('settings.transitionBack'))}</span></label>
@@ -156,8 +158,10 @@ export function startPageHtml(app) {
       <button class="button primary big" data-start="new" title="${escapeHtml(t('start.tipNew'))}">${icon('fileNew')}<span>${escapeHtml(t('cmd.new'))}</span></button>
     </div>`;
   const cards = [
-    card('actions', 'launcher', t('start.actions'), actionsBody(L)),
+    card('actions', 'launcher', t('start.actions'), actionsBody(L, app.suite?.startTiles())),
     settings.startShowRecent === false ? '' : card('recent', 'recent', t('start.recentCard'), recentBody(app, settings)),
+    // Folders at hand and the user's own templates (suite/start.js).
+    ...(app.suite?.start.cards(card) ?? []),
     card('templates', 'template', t('start.new'), templatesBody(app), { extra: `<span class="start-card-note">${app.state.templates.length}</span>` }),
     (app.state.sheetTemplates ?? []).length ? card('sheetTemplates', 'sheetFile', t('start.sheetTemplates'), sheetTemplatesBody(app), { extra: `<span class="start-card-note">${app.state.sheetTemplates.length}</span>` }) : '',
     card('slideTemplates', 'slideFile', t('start.slideTemplates'), slideTemplatesBody(app), { extra: `<span class="start-card-note">${(app.state.slideTemplates ?? []).length}</span>` }),
@@ -171,11 +175,13 @@ export function startPageHtml(app) {
     <div class="start-scroll">
       <div class="start-inner" style="--start-card-alpha:${settings.startCardOpacity}%">
         <div class="start-tools">
+          ${app.suite?.start.searchHtml() ?? ''}
           <label class="start-btn start-startup check-row" title="${escapeHtml(t('settings.showStartPage'))}"><input type="checkbox" data-start-toggle ${settings.showStartPage ? 'checked' : ''} /><span>${escapeHtml(t('settings.showStartPage'))}</span></label>
           <button class="start-btn" data-start="start-settings" title="${escapeHtml(t('start.tipStartSettings'))}">${icon('gear')}<span>${escapeHtml(t('start.settings'))}</span></button>
           <button class="start-btn" data-start="arrange" title="${escapeHtml(t('start.arrangeTip'))}">${icon('autoArrange')}<span>${escapeHtml(t('start.arrange'))}</span></button>
         </div>
         ${app.state.docs.length ? `<div class="start-banner">${icon('fileNew')}<span>${escapeHtml(t('start.openDocs', { n: app.state.docs.length }))}</span><button class="small-button" data-start="back" title="${escapeHtml(t('start.backTip'))}">${icon('edit')}<span>${escapeHtml(t('start.back'))}</span></button></div>` : ''}
+        ${app.suite?.start.bannerHtml() ?? ''}
         <div class="start-hero-fixed">${card('hero', '', '', hero, { bare: true, fixed: true, classes: 'start-hero' })}</div>
         <div class="start-board">${cards.join('')}</div>
         <footer class="start-foot">

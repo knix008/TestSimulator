@@ -1,5 +1,8 @@
 //! Rich Text Format (.rtf): WordPad, TextEdit, Word, LibreOffice and clipboard RTF.
 
+#[path = "rtf_object.rs"]
+mod object;
+
 use super::{merge_runs, push_text, style_from_name};
 use crate::model::*;
 use crate::rtfx::{self, Line, Place};
@@ -30,8 +33,21 @@ enum Dest {
     AtnId,
     AtnAuthor,
     AtnRef,
+    AtnDate,
+    AtnParent,
+    AtnDone,
     /// A comment's text.
     Annotation,
+    /// A drawn object and its properties (rtf_object.rs).
+    Shape,
+    ShapeData,
+    ShapeText,
+    PictureLook,
+    PropertyName,
+    PropertyValue,
+    /// What our own writer keeps of an object, and the object as others read it.
+    OwnData,
+    OwnShown,
 }
 
 #[derive(Clone, Default)]
@@ -50,6 +66,8 @@ struct State {
     space_after: Option<f32>,
     line_height: Option<f32>,
     in_table: bool,
+    /// How deep the paragraph stands in tables (0: not said; 2: in a table in a cell).
+    depth: usize,
     list_level: Option<u8>,
     shading: String,
     x: crate::fmtx::ParaX,
@@ -71,6 +89,12 @@ struct Pict {
     scale_x: f32,
     scale_y: f32,
     kind: &'static str,
+    /// Said as bytes, not as letters.
+    raw: Vec<u8>,
+    /// Cut away at the top, right, bottom, left (pt).
+    cut: [f32; 4],
+    look: crate::officeart::Props,
+    of_shape: bool,
 }
 
 /// Where text goes: the body, a footnote, a header or footer.
@@ -83,6 +107,58 @@ struct Flow {
     row: Row,
     cell: Vec<Block>,
     cell_defs: Vec<CellDef>,
+    /// The row being said: a heading, kept on one page, its table's side.
+    row_is: (bool, bool, &'static str),
+    /// The tables round the one being read (a table in a cell of theirs).
+    outer: Vec<Level>,
+}
+
+/// A table being read, set aside while the one in a cell of it is read.
+#[derive(Default)]
+struct Level {
+    table: Option<Table>,
+    row: Row,
+    cell: Vec<Block>,
+    cell_defs: Vec<CellDef>,
+    row_is: (bool, bool, &'static str),
+}
+
+impl Flow {
+    /// Reads on at the depth `deep` (1: a table of the text): inner tables end, or begin.
+    fn at_depth(&mut self, deep: usize) {
+        while self.outer.len() + 1 < deep {
+            let level = Level {
+                table: self.table.take(),
+                row: std::mem::take(&mut self.row),
+                cell: std::mem::take(&mut self.cell),
+                cell_defs: std::mem::take(&mut self.cell_defs),
+                row_is: std::mem::take(&mut self.row_is),
+            };
+            self.outer.push(level);
+        }
+        while self.outer.len() + 1 > deep.max(1) {
+            let inner = self.table.take();
+            let rest = std::mem::take(&mut self.cell);
+            let Some(level) = self.outer.pop() else { break };
+            (self.table, self.row, self.cell, self.cell_defs, self.row_is) = (level.table, level.row, level.cell, level.cell_defs, level.row_is);
+            self.cell.extend(inner.map(|t| Block::Table(finished(t))));
+            self.cell.extend(rest);
+        }
+    }
+}
+
+/// A table whose last row was read.
+fn finished(mut table: Table) -> Table {
+    // (Files that name no line at all have a table without any; but this program's older ones, which named all.)
+    let lines: Vec<&String> = table.rows.iter().flat_map(|r| &r.cells).flat_map(|c| &c.borders).filter(|b| !b.is_empty()).collect();
+    if !lines.is_empty() {
+        if lines.iter().all(|b| *b == "none") {
+            table.borders = "none".into();
+        }
+        crate::cellborders::settle(&mut table);
+    }
+    crate::tablefx::share_margins(&mut table);
+    table
 }
 
 #[derive(Clone, Default)]
@@ -93,6 +169,10 @@ struct CellDef {
     vmerge_first: bool,
     vmerge: bool,
     shading: i32,
+    ink: i32,
+    lines: [Option<Line>; 4],
+    valign: &'static str,
+    x: crate::objx::CellX,
 }
 
 struct Reader<'a> {
@@ -112,6 +192,7 @@ struct Reader<'a> {
     flows: Vec<Flow>,
     doc: Document,
     pict: Option<Pict>,
+    objects: object::Objects,
     field_instr: String,
     field_kind: Vec<Option<String>>,
     list_text: String,
@@ -127,6 +208,13 @@ struct Reader<'a> {
     atn_author: String,
     atn_initials: String,
     atn_ref: String,
+    atn_date: String,
+    /// The comment being read answers the one that many before it.
+    atn_parent: i32,
+    atn_done: bool,
+    /// The comments in the order of the file, with the thread each is in; the numbers of answers with their threads'.
+    atn_seen: Vec<usize>,
+    atn_moved: HashMap<String, String>,
     note_is_endnote: bool,
     /// The setup every section starts from, and the lines round the pages of the one being read.
     usual_page: Option<PageSetup>,
@@ -154,6 +242,7 @@ pub fn read(text: &str) -> util::Result<Document> {
         flows: vec![Flow::default()],
         doc: Document::new(),
         pict: None,
+        objects: Default::default(),
         field_instr: String::new(),
         field_kind: Vec::new(),
         list_text: String::new(),
@@ -168,6 +257,11 @@ pub fn read(text: &str) -> util::Result<Document> {
         atn_author: String::new(),
         atn_initials: String::new(),
         atn_ref: String::new(),
+            atn_date: String::new(),
+            atn_parent: 0,
+            atn_done: false,
+            atn_seen: Vec::new(),
+            atn_moved: HashMap::new(),
         note_is_endnote: false,
         usual_page: None,
         page_lines: Default::default(),
@@ -184,6 +278,15 @@ pub fn read(text: &str) -> util::Result<Document> {
     if let Some(Block::SectionBreak { page }) = doc.blocks.last() {
         doc.page = page.clone();
         doc.blocks.pop();
+    }
+    if !reader.atn_moved.is_empty() {
+        doc.for_each_inline_mut(&mut |i| {
+            if let Inline::Text(r) = i {
+                if let Some(thread) = reader.atn_moved.get(&r.marks.comment) {
+                    r.marks.comment.clone_from(thread);
+                }
+            }
+        });
     }
     crate::pagex::settle(&mut doc);
     doc.different_odd_even = reader.facing && !(doc.even_header.is_empty() && doc.even_footer.is_empty());
@@ -387,6 +490,7 @@ impl Reader<'_> {
                     "NUMPAGES" => Some("pages".to_string()),
                     "DATE" => Some("date".to_string()),
                     "TIME" => Some("time".to_string()),
+                    _ if word.starts_with('=') => crate::import::docx::field_kind(&instr),
                     "HYPERLINK" => Some(format!("link:{}", instr.split('"').nth(1).unwrap_or("").trim())),
                     _ => None,
                 };
@@ -423,6 +527,7 @@ impl Reader<'_> {
             }
             Dest::Footnote => {
                 self.end_paragraph(false);
+                self.end_table();
                 let flow = self.flows.pop().unwrap_or_default();
                 let endnote = std::mem::take(&mut self.note_is_endnote);
                 let notes = if endnote { &mut self.doc.endnotes } else { &mut self.doc.footnotes };
@@ -443,6 +548,9 @@ impl Reader<'_> {
             Dest::AtnId => self.atn_initials = std::mem::take(&mut self.capture).trim().to_string(),
             Dest::AtnAuthor => self.atn_author = std::mem::take(&mut self.capture).trim().to_string(),
             Dest::AtnRef => self.atn_ref = std::mem::take(&mut self.capture).trim().to_string(),
+            Dest::AtnDate => self.atn_date = super::doc::dttm_text(std::mem::take(&mut self.capture).trim().parse::<i64>().unwrap_or(0) as u32),
+            Dest::AtnParent => self.atn_parent = std::mem::take(&mut self.capture).trim().parse().unwrap_or(0),
+            Dest::AtnDone => self.atn_done = std::mem::take(&mut self.capture).trim() == "1",
             Dest::Annotation => {
                 self.end_paragraph(false);
                 let flow = self.flows.pop().unwrap_or_default();
@@ -458,19 +566,29 @@ impl Reader<'_> {
                 let id = if self.atn_ref.is_empty() { self.doc.comments.len().to_string() } else { std::mem::take(&mut self.atn_ref) };
                 let author = if self.atn_author.is_empty() { std::mem::take(&mut self.atn_initials) } else { std::mem::take(&mut self.atn_author) };
                 // A comment without a range marks the character before it.
-                if !self.doc.comments.iter().any(|c| c.id == id) {
-                    self.doc.comments.push(Comment { id, author, text, ..Default::default() });
+                let date = std::mem::take(&mut self.atn_date);
+                let back = std::mem::take(&mut self.atn_parent).unsigned_abs() as usize;
+                let done = std::mem::take(&mut self.atn_done);
+                let thread = self.atn_seen.len().checked_sub(back).filter(|_| back > 0).map(|k| self.atn_seen[k]);
+                if let Some(thread) = thread {
+                    self.atn_seen.push(thread);
+                    self.atn_moved.insert(id, self.doc.comments[thread].id.clone());
+                    self.doc.comments[thread].replies.push(Comment { author, date, text, ..Default::default() });
+                } else if !self.doc.comments.iter().any(|c| c.id == id) {
+                    self.atn_seen.push(self.doc.comments.len());
+                    self.doc.comments.push(Comment { id, author, date, text, done, ..Default::default() });
                 }
             }
             Dest::Header(kind) => {
                 self.end_paragraph(false);
+                self.end_table();
                 let flow = self.flows.pop().unwrap_or_default();
                 let name = ["header", "footer", "firstHeader", "firstFooter", "evenHeader", "evenFooter"][usize::from(*kind).min(5)];
                 if let Some(slot) = self.doc.page.x.own.get_or_insert_with(Default::default).slot(name) {
                     *slot = Some(flow.blocks);
                 }
             }
-            _ => {}
+            other => self.end_object(other),
         }
     }
 
@@ -492,7 +610,7 @@ impl Reader<'_> {
                     }
                 }
                 b'*' => {
-                    if self.state.dest == Dest::Text || matches!(self.state.dest, Dest::FieldResult) {
+                    if matches!(self.state.dest, Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_) | Dest::ShapeText) {
                         self.state.dest = Dest::Skip;
                     }
                 }
@@ -545,6 +663,7 @@ impl Reader<'_> {
                 Place::Letters => s.letters_line = Line::default(),
                 Place::Paragraph(k) => s.lines[k] = Line::default(),
                 Place::Page(k) => self.page_lines[k] = Line::default(),
+                Place::Cell(k) => self.cell_def().lines[k] = Some(Line::default()),
                 _ => {}
             }
             return;
@@ -575,6 +694,12 @@ impl Reader<'_> {
                         return;
                     }
                 }
+                Place::Cell(k) => {
+                    let def = self.pending_cell.get_or_insert_with(CellDef::default);
+                    if def.lines[k].get_or_insert_with(Line::default).word(word, n, colors) {
+                        return;
+                    }
+                }
             }
         }
         if rtfx::letters_word(&mut s.marks.x, word, param, &self.colors) || rtfx::paragraph_word(&mut s.x, word, param) {
@@ -583,6 +708,10 @@ impl Reader<'_> {
         if matches!(s.dest, Dest::Text) && rtfx::section_word(&mut self.doc.page, word, n) {
             return;
         }
+        if self.object_word(word, n) {
+            return;
+        }
+        let s = &mut self.state;
         match word {
             "loch" | "hich" => s.east = false,
             "dbch" => s.east = true,
@@ -598,8 +727,9 @@ impl Reader<'_> {
             "info" => s.dest = Dest::Info(String::new()),
             "title" | "author" | "subject" | "keywords" | "doccomm" if matches!(s.dest, Dest::Info(_)) => s.dest = Dest::Info(word.into()),
             "pict" => {
-                s.dest = Dest::Pict;
-                self.pict = Some(Pict { scale_x: 100.0, scale_y: 100.0, ..Default::default() });
+                let of_shape = self.in_value();
+                self.state.dest = Dest::Pict;
+                self.pict = Some(Pict { scale_x: 100.0, scale_y: 100.0, of_shape, ..Default::default() });
             }
             "fldinst" => {
                 s.dest = Dest::FieldInstruction;
@@ -668,7 +798,29 @@ impl Reader<'_> {
                 self.state.marks = Marks::default();
                 self.flows.push(Flow::default());
             }
-            "atndate" | "atntime" | "atnicn" | "atnparent" => s.dest = Dest::Skip,
+            "atndate" => {
+                s.dest = Dest::AtnDate;
+                self.capture.clear();
+            }
+            "atnparent" => {
+                s.dest = Dest::AtnParent;
+                self.capture.clear();
+            }
+            "atnresolved" => {
+                s.dest = Dest::AtnDone;
+                self.capture.clear();
+            }
+            "atntime" | "atnicn" => s.dest = Dest::Skip,
+            "revdttm" => {
+                if let Some(change) = self.state.marks.ins.as_mut() {
+                    change.date = super::doc::dttm_text(n as u32);
+                }
+            }
+            "revdttmdel" => {
+                if let Some(change) = self.state.marks.del.as_mut() {
+                    change.date = super::doc::dttm_text(n as u32);
+                }
+            }
             "revised" => s.marks.ins = on.then(|| Change { author: self.authors.first().cloned().unwrap_or_default(), date: String::new() }),
             "deleted" => s.marks.del = on.then(|| Change { author: self.authors.first().cloned().unwrap_or_default(), date: String::new() }),
             "revauth" => {
@@ -685,7 +837,7 @@ impl Reader<'_> {
             }
             "xe" | "tc" | "bkmkstart" | "bkmkend" | "themedata" | "colorschememapping" | "latentstyles" | "datastore" | "generator" | "listtable" | "listoverridetable"
             | "rsidtbl" | "mmathPr" | "xmlnstbl" | "operator" | "category" | "manager" | "company" | "creatim" | "revtim" | "printim" | "buptim" | "nonshppict"
-            | "fftype" | "ffname" | "pgdsctbl" | "objdata" | "panose" => s.dest = Dest::Skip,
+            | "fftype" | "ffname" | "nonesttables" | "pgdsctbl" | "objdata" | "panose" => s.dest = Dest::Skip,
             // Document.
             "ansicpg" => self.encoding = codepage(n),
             "uc" => s.uc = n.max(0) as usize,
@@ -761,6 +913,7 @@ impl Reader<'_> {
                 s.space_after = None;
                 s.line_height = None;
                 s.in_table = false;
+                s.depth = 0;
                 s.list_level = None;
                 s.shading.clear();
                 (s.x, s.lines, s.place) = Default::default();
@@ -794,6 +947,10 @@ impl Reader<'_> {
                 }
             }
             "intbl" => s.in_table = true,
+            "itap" => {
+                s.depth = n.clamp(0, 30) as usize;
+                s.in_table = n > 0;
+            }
             "cbpat" => s.shading = self.colors.get(n as usize).cloned().unwrap_or_default(),
             // Text.
             "par" => self.end_paragraph(true),
@@ -825,7 +982,42 @@ impl Reader<'_> {
             "chdate" => self.inline(Inline::Field { field: "date".into() }),
             // Tables.
             "trowd" => {
-                self.flow().cell_defs.clear();
+                self.pending_cell = None;
+                let flow = self.flow();
+                flow.cell_defs.clear();
+                flow.row = Row { cells: std::mem::take(&mut flow.row.cells), ..Default::default() };
+                flow.row_is = (false, false, "");
+            }
+            "trrh" => self.flow().row.height = util::twips_to_pt(n.abs() as f32),
+            "trhdr" => self.flow().row_is.0 = true,
+            "trkeep" => self.flow().row_is.1 = true,
+            "trqc" => self.flow().row_is.2 = "center",
+            "trqr" => self.flow().row_is.2 = "right",
+            "clvertalc" => self.cell_def().valign = "middle",
+            "clvertalb" => self.cell_def().valign = "bottom",
+            "cltxtbrl" => self.cell_def().x.direction = "down".into(),
+            "cltxbtlr" => self.cell_def().x.direction = "up".into(),
+            "cltxtbrlv" => self.cell_def().x.direction = "vertical".into(),
+            "clNoWrap" => self.cell_def().x.no_wrap = true,
+            "clcfpat" => self.cell_def().ink = n,
+            "clpadt" | "clpadl" | "clpadb" | "clpadr" => {
+                let x = &mut self.cell_def().x;
+                if x.margins.is_empty() {
+                    x.margins = vec![0.0, 5.4, 0.0, 5.4];
+                }
+                // (The words for the left and the top stand for each other.)
+                let side = match word {
+                    "clpadt" => 3,
+                    "clpadl" => 0,
+                    "clpadb" => 2,
+                    _ => 1,
+                };
+                x.margins[side] = util::twips_to_pt(n as f32);
+            }
+            _ if word.starts_with("clbg") || word == "clshdng" => {
+                if let Some(pattern) = crate::tablefx::shade_of_word(word, n) {
+                    self.cell_def().x.pattern = pattern.into();
+                }
             }
             "clmgf" => self.cell_def().hmerge_first = true,
             "clmrg" => self.cell_def().hmerge = true,
@@ -836,8 +1028,29 @@ impl Reader<'_> {
                 let pending = self.pending_cell.take().unwrap_or_default();
                 self.flow().cell_defs.push(CellDef { right: util::twips_to_pt(n as f32), ..pending });
             }
-            "cell" => self.end_cell(),
-            "row" => self.end_row(),
+            "cell" => {
+                if !self.flow().outer.is_empty() {
+                    // (The words of the cell after its inner table are its own.)
+                    let p = (!self.flow().inlines.is_empty()).then(|| self.make_paragraph());
+                    self.flow().at_depth(1);
+                    self.flow().cell.extend(p.map(Block::Paragraph));
+                }
+                self.end_cell();
+            }
+            "row" => {
+                self.flow().at_depth(1);
+                self.end_row();
+            }
+            "nestcell" => {
+                let deep = self.state.depth.max(2);
+                let p = (!self.flow().inlines.is_empty()).then(|| self.make_paragraph());
+                self.flow().at_depth(deep);
+                self.flow().cell.extend(p.map(Block::Paragraph));
+                self.end_cell();
+            }
+            "nestrow" => self.end_row(),
+            // (The inner table's row stands in a group of its own, its paragraph mark for older readers is left out.)
+            "nesttableprops" => self.state.dest = self.stack.last().map_or(Dest::Text, |s| s.dest.clone()),
             // Pictures.
             "pngblip" => self.pict_kind("png"),
             "jpegblip" => self.pict_kind("jpeg"),
@@ -849,9 +1062,19 @@ impl Reader<'_> {
             "pichgoal" => self.with_pict(|p| p.goal_h = util::twips_to_pt(n as f32)),
             "picscalex" => self.with_pict(|p| p.scale_x = n as f32),
             "picscaley" => self.with_pict(|p| p.scale_y = n as f32),
+            "dibitmap" => self.pict_kind("dib"),
+            "piccropt" => self.with_pict(|p| p.cut[0] = util::twips_to_pt(n as f32)),
+            "piccropr" => self.with_pict(|p| p.cut[1] = util::twips_to_pt(n as f32)),
+            "piccropb" => self.with_pict(|p| p.cut[2] = util::twips_to_pt(n as f32)),
+            "piccropl" => self.with_pict(|p| p.cut[3] = util::twips_to_pt(n as f32)),
             "bin" => {
-                // Binary picture data: skip n bytes.
-                self.pos = (self.pos + n.max(0) as usize).min(self.text.len());
+                // Data as bytes: a picture's, or what is not read.
+                let end = (self.pos + n.max(0) as usize).min(self.text.len());
+                let raw = self.text[self.pos..end].to_vec();
+                if self.state.dest == Dest::Pict {
+                    self.with_pict(|p| p.raw = raw);
+                }
+                self.pos = end;
             }
             _ => {}
         }
@@ -888,6 +1111,9 @@ impl Reader<'_> {
     }
 
     fn text_char(&mut self, c: char) {
+        if self.object_char(c) {
+            return;
+        }
         match self.state.dest.clone() {
             Dest::RevTable => {
                 if c == ';' {
@@ -897,10 +1123,19 @@ impl Reader<'_> {
                     self.author_entry.push(c);
                 }
             }
-            Dest::AtrfStart | Dest::AtrfEnd | Dest::AtnId | Dest::AtnAuthor | Dest::AtnRef => self.capture.push(c),
-            Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_) | Dest::Annotation => {
+            Dest::AtrfStart | Dest::AtrfEnd | Dest::AtnId | Dest::AtnAuthor | Dest::AtnRef | Dest::AtnDate | Dest::AtnParent | Dest::AtnDone => self.capture.push(c),
+            Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_) | Dest::Annotation | Dest::ShapeText => {
                 if self.state.dest == Dest::FieldResult {
                     match self.field_kind.last().cloned().flatten() {
+                        Some(kind) if kind.starts_with("calc:") => {
+                            // What a formula shows is kept with it.
+                            if let Some(Inline::Field { field }) = self.flows.last_mut().and_then(|f| f.inlines.last_mut()) {
+                                if let Some(at) = field.find('|').filter(|_| c != '|' && field.starts_with("calc:")) {
+                                    field.insert(at, c);
+                                }
+                            }
+                            return;
+                        }
                         Some(kind) if !kind.starts_with("link:") => return,
                         _ => {}
                     }
@@ -963,33 +1198,14 @@ impl Reader<'_> {
             }
             Dest::FieldInstruction => self.field_instr.push(c),
             Dest::ListText => self.list_text.push(c),
-            Dest::Skip | Dest::Field => {}
+            _ => {}
         }
     }
 
     fn inline(&mut self, inline: Inline) {
-        if matches!(self.state.dest, Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_)) {
+        if matches!(self.state.dest, Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_) | Dest::ShapeText) {
             self.flow().inlines.push(inline);
         }
-    }
-
-    fn add_picture(&mut self, pict: Pict) {
-        let bytes: Vec<u8> = (0..pict.hex.len() / 2).filter_map(|i| u8::from_str_radix(&pict.hex[i * 2..i * 2 + 2], 16).ok()).collect();
-        if bytes.is_empty() || pict.kind == "wmf" || pict.kind == "emf" {
-            return;
-        }
-        let (mut w, mut h) = (pict.goal_w, pict.goal_h);
-        if w == 0.0 || h == 0.0 {
-            if let Some((pw, ph)) = util::image_size(&bytes) {
-                w = pw as f32 * 0.75;
-                h = ph as f32 * 0.75;
-            }
-        }
-        w *= pict.scale_x / 100.0;
-        h *= pict.scale_y / 100.0;
-        let _ = (pict.width, pict.height);
-        let image = Image { src: util::data_url(&bytes, pict.kind), width: util::round2(w), height: util::round2(h), ..Default::default() };
-        self.flow().inlines.push(Inline::Image(image));
     }
 
     fn make_paragraph(&mut self) -> Paragraph {
@@ -1031,7 +1247,7 @@ impl Reader<'_> {
     }
 
     fn end_paragraph(&mut self, always: bool) {
-        if !matches!(self.state.dest, Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_) | Dest::Annotation) && always {
+        if !matches!(self.state.dest, Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_) | Dest::Annotation | Dest::ShapeText) && always {
             return;
         }
         if !always && self.flow().inlines.is_empty() && self.pending_list.is_none() {
@@ -1039,6 +1255,8 @@ impl Reader<'_> {
         }
         let p = self.make_paragraph();
         if self.state.in_table {
+            let deep = self.state.depth.max(1);
+            self.flow().at_depth(deep);
             self.flow().cell.push(Block::Paragraph(p));
         } else {
             self.end_table();
@@ -1062,8 +1280,14 @@ impl Reader<'_> {
         let flow = self.flow();
         let cells = std::mem::take(&mut flow.row.cells);
         let defs = flow.cell_defs.clone();
-        let table = flow.table.get_or_insert_with(|| Table { borders: "grid".into(), ..Default::default() });
-        let mut row = Row::default();
+        let (head, keep, align) = flow.row_is;
+        let height = flow.row.height;
+        let table = flow.table.get_or_insert_with(|| Table { borders: "grid".into(), align: align.into(), ..Default::default() });
+        if head && table.header_rows as usize == table.rows.len() {
+            table.header_rows += 1;
+        }
+        table.x.keep_rows |= keep;
+        let mut row = Row { height: util::round2(height), ..Default::default() };
         let mut previous_right = 0.0;
         let mut widths = Vec::new();
         for (index, mut cell) in cells.into_iter().enumerate() {
@@ -1073,9 +1297,23 @@ impl Reader<'_> {
             if def.shading > 0 {
                 cell.shading = colors.get(def.shading as usize).cloned().unwrap_or_default();
             }
+            if !def.x.pattern.is_empty() {
+                cell.x.pattern_color = colors.get(def.ink.max(0) as usize).filter(|c| !c.is_empty()).cloned().unwrap_or_else(|| "#000000".into());
+            }
+            let color = std::mem::take(&mut cell.x.pattern_color);
+            cell.x = crate::objx::CellX { pattern_color: color, ..def.x.clone() };
+            cell.valign = def.valign.into();
+            let css = |side: usize| def.lines[side].as_ref().map_or(String::new(), |l| Some(l.css()).filter(|c| !c.is_empty()).unwrap_or_else(|| "none".into()));
+            if def.lines.iter().any(Option::is_some) {
+                cell.borders = (0..4).map(css).collect();
+            }
             if def.hmerge {
                 if let Some(last) = row.cells.last_mut() {
                     last.colspan += 1;
+                    if let Some(right) = cell.borders.get(1).filter(|b| !b.is_empty()).cloned() {
+                        last.borders.resize(4, String::new());
+                        last.borders[1] = right;
+                    }
                 }
                 continue;
             }
@@ -1100,8 +1338,9 @@ impl Reader<'_> {
 
     fn end_table(&mut self) {
         let flow = self.flow();
+        flow.at_depth(1);
         if let Some(table) = flow.table.take() {
-            flow.blocks.push(Block::Table(table));
+            flow.blocks.push(Block::Table(finished(table)));
         }
     }
 }

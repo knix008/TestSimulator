@@ -44,6 +44,11 @@ pub fn hooks() -> Option<&'static Hooks> {
     HOOKS.get()
 }
 
+/// The chart a chart part (c:chartSpace) holds.
+pub fn chart_from_xml(xml: &str) -> Option<Graphic> {
+    Some(Graphic { kind: "chart".into(), data: (hooks()?.read_chart_xml)(xml)? })
+}
+
 pub const URI_CHART: &str = "http://schemas.openxmlformats.org/drawingml/2006/chart";
 pub const URI_DIAGRAM: &str = "http://schemas.openxmlformats.org/drawingml/2006/diagram";
 pub const URI_GROUP: &str = "http://schemas.microsoft.com/office/word/2010/wordprocessingGroup";

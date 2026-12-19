@@ -36,6 +36,7 @@ export function isExtended(chart) {
   if (EXTRA_KINDS.includes(kind)) return true;
   if (chart.dataLabels && typeof chart.dataLabels === 'object') return true;
   if (chart.axes || chart.fill || chart.plotFill) return true;
+  if (chart.dataTable || chart.dropLines || chart.hiLowLines || chart.upDownBars || chart.depth || chart.gapWidth !== undefined || chart.overlap !== undefined) return true;
   return (chart.seriesOptions ?? []).some((o) => o && Object.keys(o).some((k) => o[k] !== undefined && o[k] !== null && o[k] !== ''));
 }
 
@@ -274,7 +275,7 @@ export function chartxSvg(chart, width, height, opts = {}) {
   const levels = chart.computed?.levels ?? (categories.length ? [categories] : []);
   // The legend.
   let items;
-  if (pieLike) items = categories.map((c, i) => ({ name: c || String(i + 1), color: chart.colors?.[i] ?? CHART_COLORS[i % CHART_COLORS.length] }));
+  if (pieLike) items = categories.map((c, i) => ({ name: c || String(i + 1), color: so[0]?.points?.[i] ?? chart.colors?.[i] ?? CHART_COLORS[i % CHART_COLORS.length] }));
   else if (kind === 'treemap' || kind === 'sunburst') items = [...new Set(levels[0] ?? [])].map((c, i) => ({ name: c, color: chart.colors?.[i] ?? CHART_COLORS[i % CHART_COLORS.length] }));
   else if (kind === 'waterfall') items = [['increase', '#70ad47'], ['decrease', '#c00000'], ['total', '#4472c4']].map(([n, c]) => ({ name: (opts.words ?? {})[n] ?? t(`sheet.chx.${n}`, null, n), color: c }));
   else if (kind === 'histogram' || kind === 'pareto' || kind.startsWith('stock') || kind === 'heatmap' || kind === 'funnel') items = [];
@@ -312,6 +313,10 @@ export function chartxSvg(chart, width, height, opts = {}) {
   return done();
 }
 
+/** How the line of a series is broken. */
+const DASHES = { dash: '8 4', dot: '2 3', dashDot: '8 4 2 4' };
+export const LINE_DASHES = ['solid', ...Object.keys(DASHES)];
+
 function plotFill(cx, plot) {
   if (cx.chart.plotFill) cx.P.push(`<rect x="${f1(plot.x)}" y="${f1(plot.y)}" width="${f1(plot.w)}" height="${f1(plot.h)}" fill="${cx.chart.plotFill}"/>`);
 }
@@ -325,30 +330,39 @@ function drawPie({ P, fs, labels, series, categories, count, kind, box, chart })
   const explode = kind === 'pieExploded' ? r * 0.08 : 0;
   const rr = r - explode;
   let angle = -Math.PI / 2;
+  // A deep pie lies: its height is less than its width, and its edge shows below.
+  const tilt = chart.depth ? 0.6 : 1;
+  const edge = chart.depth ? r * 0.18 : 0;
+  const tops = []; const sides = [];
   values.forEach((v, i) => {
     const a = (v / total) * Math.PI * 2;
     const end = angle + a;
     const mid = angle + a / 2;
     const ox = Math.cos(mid) * explode; const oy = Math.sin(mid) * explode;
     const p = (rad, q) => `${f1(cxp + ox + Math.cos(rad) * q)} ${f1(cyp + oy + Math.sin(rad) * q)}`;
-    const color = chart.colors?.[i] ?? CHART_COLORS[i % CHART_COLORS.length];
-    if (v > 0) {
+    const color = series[0].opt?.points?.[i] ?? chart.colors?.[i] ?? CHART_COLORS[i % CHART_COLORS.length];
+    if (v > 0 && !chart.hidden?.[i]) {
       const large = a > Math.PI ? 1 : 0;
       const d = a >= Math.PI * 2 - 1e-6
         ? `M${p(0, rr)}A${rr} ${rr} 0 1 1 ${p(Math.PI, rr)}A${rr} ${rr} 0 1 1 ${p(0, rr)}Z`
         : inner ? `M${p(angle, rr)}A${rr} ${rr} 0 ${large} 1 ${p(end, rr)}L${p(end, inner)}A${inner} ${inner} 0 ${large} 0 ${p(angle, inner)}Z`
           : `M${f1(cxp + ox)} ${f1(cyp + oy)}L${p(angle, rr)}A${rr} ${rr} 0 ${large} 1 ${p(end, rr)}Z`;
-      P.push(`<path d="${d}" fill="${color}" stroke="#fff" stroke-width="1"/>`);
+      if (chart.depth) {
+        const flat = (dy) => `transform="translate(0 ${f1(cyp * (1 - tilt) + dy)}) scale(1 ${tilt})"`;
+        for (let dy = edge / 2; dy > -edge / 2; dy -= 1.5) sides.push([dy, `<path d="${d}" fill="${shade(color, -0.35)}" ${flat(dy)}/>`]);
+        tops.push(`<path d="${d}" fill="${color}" stroke="#fff" stroke-width="1" ${flat(-edge / 2)}/>`);
+      } else P.push(`<path d="${d}" fill="${color}" stroke="#fff" stroke-width="1"/>`);
       const cfg = labels ?? { percent: true, value: false };
       if (a > 0.2) {
         const outside = cfg.position === 'outside';
         const lr = outside ? rr + fs : inner ? (rr + inner) / 2 : rr * 0.62;
         const s = labelText(cfg, { value: v, category: categories[i], series: series[0].name, percent: v / total });
-        P.push(tx(cxp + ox + Math.cos(mid) * lr, cyp + oy + Math.sin(mid) * lr + fs * 0.35, s, fs, outside ? '#404040' : '#fff', outside ? (Math.cos(mid) >= 0 ? 'start' : 'end') : 'middle', outside ? '' : ' font-weight="600"'));
+        (chart.depth ? tops : P).push(tx(cxp + ox + Math.cos(mid) * lr, cyp + (oy + Math.sin(mid) * lr) * tilt - edge / 2 + fs * 0.35, s, fs, outside ? '#404040' : '#fff', outside ? (Math.cos(mid) >= 0 ? 'start' : 'end') : 'middle', outside ? '' : ' font-weight="600"'));
       }
     }
     angle = end;
   });
+  if (chart.depth) P.push('<g class="chart-depth">', ...sides.sort((a, b) => b[0] - a[0]).map((x) => x[1]), '</g>', ...tops);
 }
 
 function drawRadar({ P, fs, text, grid, series, categories, count, kind, box, labels }) {
@@ -590,9 +604,14 @@ function drawAxes(cx) {
   const valW = horizontal ? 0 : Math.max(...ax1.ticks.map((v) => textW(lab1(v), fs))) + 8;
   const valW2 = ax2 && !horizontal ? Math.max(...ax2.ticks.map((v) => textW(lab2(v), fs))) + 8 : 0;
   const catW = horizontal ? Math.min((box.right - box.left) * 0.3, Math.max(...cats.map((c) => textW(c, fs)), fs) + 8) : 0;
-  const plot = { x: box.left + (horizontal ? catW : valW) + (vTitle && !horizontal ? fs * 1.4 : 0) + (cTitle && horizontal ? fs * 1.4 : 0), y: box.top + 4 };
+  // The table of the values below the plot: a row a series, the categories above them.
+  const tableOn = Boolean(chart.dataTable) && !horizontal && !xValue && !special;
+  const rowH = fs * 1.45;
+  const tableH = tableOn ? rowH * (layers.length + 1) : 0;
+  const nameW = tableOn ? Math.min((box.right - box.left) * 0.3, Math.max(...layers.map((l) => textW(l.s.name, fs * 0.9))) + fs * 1.6) : 0;
+  const plot = { x: box.left + (horizontal ? catW : Math.max(valW, nameW)) + (vTitle && !horizontal ? fs * 1.4 : 0) + (cTitle && horizontal ? fs * 1.4 : 0), y: box.top + 4 };
   plot.w = box.right - plot.x - 4 - valW2 - (sTitle && ax2 ? fs * 1.4 : 0);
-  plot.h = box.bottom - plot.y - fs * 1.8 - ((horizontal ? vTitle : cTitle) ? fs * 1.4 : 0) - (ax2 && horizontal ? fs * 1.6 : 0);
+  plot.h = box.bottom - plot.y - (tableOn ? tableH : fs * 1.8) - ((horizontal ? vTitle : cTitle) ? fs * 1.4 : 0) - (ax2 && horizontal ? fs * 1.6 : 0);
   if (plot.w < 10 || plot.h < 10) return;
   plotFill(cx, plot);
   // Value gridlines and labels.
@@ -629,12 +648,29 @@ function drawAxes(cx) {
     for (let i = 0; i < n; i += 1) {
       if (axes.category?.gridlines) { const p = horizontal ? plot.y + band * i : plot.x + band * i; P.push(horizontal ? `<line x1="${f1(plot.x)}" y1="${f1(p)}" x2="${f1(plot.x + plot.w)}" y2="${f1(p)}" stroke="${grid}"/>` : `<line x1="${f1(p)}" y1="${f1(plot.y)}" x2="${f1(p)}" y2="${f1(plot.y + plot.h)}" stroke="${grid}"/>`); }
       if (horizontal) P.push(tx(plot.x - 6, cpos(i) + fs * 0.35, cats[i] ?? '', fs, text, 'end'));
-      else if (i % every === 0) P.push(tx(cpos(i), plot.y + plot.h + fs * 1.3, cats[i] ?? '', fs, text));
+      else if (i % every === 0 && !tableOn) P.push(tx(cpos(i), plot.y + plot.h + fs * 1.3, cats[i] ?? '', fs, text));
     }
   }
   // Axis lines and titles.
   P.push(horizontal ? `<line x1="${f1(plot.x)}" y1="${f1(plot.y)}" x2="${f1(plot.x)}" y2="${f1(plot.y + plot.h)}" stroke="${text}" stroke-opacity="0.5"/>` : `<line x1="${f1(plot.x)}" y1="${f1(plot.y + plot.h)}" x2="${f1(plot.x + plot.w)}" y2="${f1(plot.y + plot.h)}" stroke="${text}" stroke-opacity="0.5"/>`);
-  const below = plot.y + plot.h + fs * (ax2 && horizontal ? 4.2 : 2.8);
+  if (tableOn) {
+    const y0 = plot.y + plot.h; const x0 = plot.x - nameW; const x1 = plot.x + plot.w;
+    const small = fs * 0.9;
+    const fit = (s, width) => { let out = String(s); while (out.length > 1 && textW(out, small) > width - 4) out = `${out.slice(0, -2)}…`; return out; };
+    const lines = [];
+    for (let k = 0; k <= layers.length; k += 1) lines.push(`M${f1(k ? x0 : plot.x)} ${f1(y0 + rowH * k)}H${f1(x1)}`);
+    lines.push(`M${f1(x0)} ${f1(y0 + tableH)}H${f1(x1)}M${f1(x0)} ${f1(y0 + rowH)}V${f1(y0 + tableH)}`);
+    for (let i = 0; i <= n; i += 1) lines.push(`M${f1(plot.x + band * i)} ${f1(y0)}V${f1(y0 + tableH)}`);
+    P.push(`<g class="chart-table"><path d="${lines.join('')}" fill="none" stroke="${grid}"/>`);
+    for (let i = 0; i < n; i += 1) P.push(tx(cpos(i), y0 + rowH * 0.72, fit(cats[i] ?? '', band), small, text));
+    layers.forEach((l, k) => {
+      const y = y0 + rowH * (k + 1);
+      P.push(`<rect x="${f1(x0 + 4)}" y="${f1(y + rowH * 0.3)}" width="${f1(small * 0.6)}" height="${f1(small * 0.6)}" fill="${l.s.color}"/>`, tx(x0 + small * 1.1, y + rowH * 0.72, fit(l.s.name ?? '', nameW - small * 1.1), small, text, 'start'));
+      for (let i = 0; i < n; i += 1) { const v = l.s.values[i]; if (v !== null && v !== undefined) P.push(tx(cpos(i), y + rowH * 0.72, fit(fmtNum(v, ax1.numFmt), band), small, text)); }
+    });
+    P.push('</g>');
+  }
+  const below = plot.y + plot.h + (tableOn ? tableH - fs * 1.4 : 0) + fs * (ax2 && horizontal ? 4.2 : 2.8);
   const sideTitle = (s, x) => P.push(`<text x="${f1(x)}" y="${f1(plot.y + plot.h / 2)}" text-anchor="middle" font-size="${fs}" fill="${text}" transform="rotate(-90 ${f1(x)} ${f1(plot.y + plot.h / 2)})">${escapeHtml(s)}</text>`);
   if (horizontal) { if (vTitle) P.push(tx(plot.x + plot.w / 2, below, vTitle, fs, text)); if (cTitle) sideTitle(cTitle, box.left + fs * 0.8); } else { if (vTitle) sideTitle(vTitle, box.left + fs * 0.8); if (cTitle) P.push(tx(plot.x + plot.w / 2, below, cTitle, fs, text)); }
   if (sTitle && ax2 && !horizontal) sideTitle(sTitle, box.right - fs * 0.4);
@@ -683,8 +719,14 @@ function drawAxes(cx) {
   // Columns.
   const colLayers = layers.filter((l) => l.type === 'column');
   const gap = colLayers[0]?.gap ?? 0.28;
-  const groupW = band * (1 - gap);
-  const barW = stacked ? groupW : groupW / Math.max(1, colLayers.length);
+  const nCol = stacked ? 1 : Math.max(1, colLayers.length);
+  const asked = chart.gapWidth !== undefined || chart.overlap !== undefined;
+  const lap = asked ? Math.max(-1, Math.min(1, (Number(chart.overlap) || 0) / 100)) : 0;
+  const barW = asked ? band / (nCol - lap * (nCol - 1) + Math.max(0, Number(chart.gapWidth ?? 150) || 0) / 100) : (band * (1 - gap)) / nCol;
+  const stepW = barW * (1 - lap);
+  const groupW = barW + stepW * (nCol - 1);
+  const thick = barW * (asked ? 1 : 0.92);
+  const deep = chart.depth ? Math.min(14, thick * 0.4) : 0;
   const pos = new Array(n).fill(0); const neg = new Array(n).fill(0);
   const totalsAt = (ls) => Array.from({ length: n }, (_, i) => sum(ls.map((l) => Math.abs(l.s.values[i] ?? 0))) || 1);
   const colTot = totalsAt(colLayers);
@@ -697,15 +739,17 @@ function drawAxes(cx) {
       let from = 0; let to = v;
       if (stacked) { if (v >= 0) { from = pos[i]; to = pos[i] += v; } else { from = neg[i]; to = neg[i] += v; } }
       const a = vpos(ax, Math.max(ax.min, Math.min(from, to))); const b = vpos(ax, Math.min(ax.max, Math.max(from, to)));
-      const off = cpos(i) - groupW / 2 + (stacked ? 0 : k * barW);
-      if (horizontal) P.push(`<rect x="${f1(Math.min(a, b))}" y="${f1(off)}" width="${f1(Math.max(0.5, Math.abs(b - a)))}" height="${f1(barW * 0.92)}" fill="${l.s.color}"/>`);
-      else P.push(`<rect x="${f1(off)}" y="${f1(Math.min(a, b))}" width="${f1(barW * 0.92)}" height="${f1(Math.max(0.5, Math.abs(b - a)))}" fill="${l.s.color}"/>`);
-      const mid = off + barW * 0.46;
+      const off = cpos(i) - groupW / 2 + (stacked ? 0 : k * stepW);
+      const color = l.s.opt?.points?.[i] ?? l.s.color;
+      if (deep) P.push(columnDepth(horizontal ? { x: Math.min(a, b), y: off, w: Math.abs(b - a), h: thick } : { x: off, y: Math.min(a, b), w: thick, h: Math.abs(b - a) }, deep, color));
+      if (horizontal) P.push(`<rect x="${f1(Math.min(a, b))}" y="${f1(off)}" width="${f1(Math.max(0.5, Math.abs(b - a)))}" height="${f1(thick)}" fill="${color}"/>`);
+      else P.push(`<rect x="${f1(off)}" y="${f1(Math.min(a, b))}" width="${f1(thick)}" height="${f1(Math.max(0.5, Math.abs(b - a)))}" fill="${color}"/>`);
+      const mid = off + thick / 2;
       if (l.s.opt?.errorBars) errorBar(cx, l.s, i, horizontal ? mid : mid, ax, vpos, horizontal, v);
       if (lblCfg && v) {
         const s = labelText(lblCfg, { value: l.s.values[i], category: cats[i], series: l.s.name, percent: (l.s.values[i] ?? 0) / colTot[i] });
         const inside = stacked || lblCfg.position === 'center' || lblCfg.position === 'inside';
-        if (horizontal) putLabel(inside ? (a + b) / 2 : Math.max(a, b) + 4, off + barW * 0.46 + fs * 0.32, s, inside ? 'middle' : 'start', inside ? '#fff' : text);
+        if (horizontal) putLabel(inside ? (a + b) / 2 : Math.max(a, b) + 4, off + thick / 2 + fs * 0.32, s, inside ? 'middle' : 'start', inside ? '#fff' : text);
         else putLabel(mid, inside ? (a + b) / 2 + fs * 0.32 : Math.min(a, b) - 4, s, 'middle', inside ? '#fff' : text);
       }
     }
@@ -714,6 +758,7 @@ function drawAxes(cx) {
   const lineLayers = layers.filter((l) => l.type !== 'column');
   const lineTot = totalsAt(lineLayers.filter((l) => l.type === 'line'));
   const areaTot = totalsAt(lineLayers.filter((l) => l.type === 'area'));
+  const spans = [];
   const runLine = new Array(n).fill(0); const runArea = new Array(n).fill(0);
   for (const l of lineLayers) {
     const ax = axOf(l);
@@ -730,6 +775,7 @@ function drawAxes(cx) {
       const x = xValue ? xpos(xs[i] ?? i + 1) : cpos(i);
       if (horizontal) { pts.push([vpos(ax, to), x]); lows.push([vpos(ax, from), x]); } else { pts.push([x, vpos(ax, to)]); lows.push([x, vpos(ax, from)]); }
     }
+    if (l.type === 'line' || l.type === 'area') spans.push(pts);
     if (l.type === 'bubble') {
       const sizes = l.size.map((v) => Math.abs(v ?? 0));
       const maxS = Math.max(...sizes, 1e-9);
@@ -738,7 +784,7 @@ function drawAxes(cx) {
       if (lblCfg) pts.forEach((p, i) => { if (p) putLabel(p[0], p[1] + fs * 0.3, labelText(lblCfg, { value: s.values[i], category: categories[i], series: s.name })); });
       continue;
     }
-    if (l.type !== 'scatter') {
+    if (l.type !== 'scatter' || s.opt?.line || s.opt?.smooth) {
       const segs = [];
       let cur = [];
       pts.forEach((p) => { if (p) cur.push(p); else if (cur.length) { segs.push(cur); cur = []; } });
@@ -749,17 +795,31 @@ function drawAxes(cx) {
         if (l.type === 'area') {
           const base = lows.filter(Boolean).filter((q) => seg.some((p) => (horizontal ? p[1] === q[1] : p[0] === q[0]))).reverse();
           P.push(`<path d="${d}${base.map((q) => `L${f1(q[0])} ${f1(q[1])}`).join('')}Z" fill="${s.color}" fill-opacity="${stacked ? 0.85 : 0.55}" stroke="${s.color}"/>`);
-        } else P.push(`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="2.4" stroke-linejoin="round"/>`);
+        } else P.push(`<path d="${d}" fill="none" stroke="${s.color}" stroke-width="${f1(Number(s.opt?.width) || 2.4)}"${DASHES[s.opt?.dash] ? ` stroke-dasharray="${DASHES[s.opt.dash]}"` : ''} stroke-linejoin="round"/>`);
       }
     }
     const markers = l.type === 'scatter' || s.opt?.marker === true || (s.opt?.marker !== false && (kind === 'lineMarkers' || l.pct));
-    if (markers) pts.forEach((p) => { if (p) P.push(`<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="${l.type === 'scatter' ? 4 : 3.4}" fill="${s.color}" stroke="#fff" stroke-width="1"/>`); });
+    if (markers) pts.forEach((p, i) => { if (p) P.push(`<circle cx="${f1(p[0])}" cy="${f1(p[1])}" r="${l.type === 'scatter' ? 4 : 3.4}" fill="${s.opt?.points?.[i] ?? s.color}" stroke="#fff" stroke-width="1"/>`); });
     if (s.opt?.errorBars) pts.forEach((p, i) => { if (p) errorBar(cx, s, i, horizontal ? p[1] : p[0], ax, vpos, horizontal, s.values[i]); });
     if (lblCfg) pts.forEach((p, i) => {
       if (!p) return;
       const below2 = lblCfg.position === 'below';
       putLabel(p[0] + (horizontal ? 6 : 0), p[1] + (horizontal ? fs * 0.3 : below2 ? fs * 1.2 : -6), labelText(lblCfg, { value: s.values[i], category: cats[i], series: s.name }), horizontal ? 'start' : 'middle');
     });
+  }
+  // Lines to the axis, between the highest and the lowest point, and bars between the first and the last series.
+  if (spans.length && !horizontal && !xValue) {
+    for (let i = 0; i < n; i += 1) {
+      const ys = spans.map((pts) => pts[i]).filter(Boolean).map((p) => p[1]);
+      if (!ys.length) continue;
+      const x = f1(cpos(i));
+      if (chart.upDownBars && ys.length > 1) {
+        const [a, b] = [ys[0], ys[ys.length - 1]];
+        P.push(`<rect class="chart-updown" x="${f1(cpos(i) - band * 0.2)}" y="${f1(Math.min(a, b))}" width="${f1(band * 0.4)}" height="${f1(Math.max(1, Math.abs(a - b)))}" fill="${b <= a ? '#ffffff' : '#595959'}" fill-opacity="0.85" stroke="${text}"/>`);
+      }
+      if (chart.hiLowLines) P.push(`<line class="chart-hilow" x1="${x}" y1="${f1(Math.min(...ys))}" x2="${x}" y2="${f1(Math.max(...ys))}" stroke="${text}"/>`);
+      if (chart.dropLines) P.push(`<line class="chart-drop" x1="${x}" y1="${f1(Math.min(...ys))}" x2="${x}" y2="${f1(plot.y + plot.h)}" stroke="${text}" stroke-opacity="0.6"/>`);
+    }
   }
   // Trendlines.
   for (const l of layers) {
@@ -790,6 +850,12 @@ function drawAxes(cx) {
       bits.forEach((b, k) => P.push(tx(Math.min(ex, plot.x + plot.w - 4), Math.max(plot.y + fs, ey - 6 - (bits.length - 1 - k) * fs * 1.1), b, fs * 0.85, l.s.color, 'end')));
     }
   }
+}
+
+/** The upper and the right side of a column that looks deep. */
+function columnDepth({ x, y, w, h }, d, color) {
+  const q = (...pts) => pts.map((p, i) => `${i ? 'L' : 'M'}${f1(p[0])} ${f1(p[1])}`).join('');
+  return `<path class="chart-depth" d="${q([x, y], [x + d, y - d * 0.6], [x + w + d, y - d * 0.6], [x + w, y])}Z" fill="${shade(color, 0.25)}"/><path d="${q([x + w, y], [x + w + d, y - d * 0.6], [x + w + d, y + h - d * 0.6], [x + w, y + h])}Z" fill="${shade(color, -0.3)}"/>`;
 }
 
 /** A Catmull-Rom curve through the points, as cubic Béziers. */

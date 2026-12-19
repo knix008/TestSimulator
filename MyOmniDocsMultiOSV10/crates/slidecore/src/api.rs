@@ -1,7 +1,7 @@
 //! The JSON entry point (see API.md).
 
 use crate::model::*;
-use crate::{diagram, geom, layouts, templates, themes, util};
+use crate::{deck, diagram, effects, geom, layouts, patterns, templates, themes, util};
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 
@@ -61,6 +61,12 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             };
             Ok(Value::String(util::b64_encode(&crate::export(&pres, format)?)))
         }
+        // Effects, motion paths and transitions, and the pattern fills.
+        "slide.effects" => {
+            let mut v = effects::json();
+            v["patterns"] = patterns::all();
+            Ok(v)
+        }
         "slide.themes" => to_json(&themes::all(lang(args))),
         "slide.applyTheme" => {
             let mut pres = pres_arg(args)?;
@@ -68,6 +74,12 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             themes::apply(&mut pres, theme);
             to_json(&pres)
         }
+        // A theme as a file (.thmx) and back; any presentation file gives its theme too.
+        "slide.themeFile" => {
+            let theme = theme_arg(args, "theme", lang(args))?.ok_or("theme is missing")?;
+            Ok(Value::String(util::b64_encode(&crate::pptx::write_theme(&theme)?)))
+        }
+        "slide.readTheme" => to_json(&crate::pptx::read_theme_file(s(args, "name"), &util::b64_decode(s(args, "data"))?)?),
         "slide.layouts" => {
             let lang = lang(args);
             let theme = theme_arg(args, "theme", lang)?.unwrap_or_else(themes::default_theme);
@@ -82,6 +94,20 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
                 out.insert(l.to_string(), to_json(&els)?);
             }
             Ok(Value::Object(out))
+        }
+        // The presentation's layouts as definitions, with the first master's placeholders (the master view).
+        "slide.deck" => {
+            let pres = pres_arg(args)?;
+            let lang = lang(args);
+            let mut master = pres.master.clone().unwrap_or_default();
+            if !master.elements.iter().any(|e| e.placeholder.is_some()) {
+                let mut els = deck::built_in_master(pres.width, pres.height, &pres.theme, lang);
+                els.append(&mut master.elements);
+                master.elements = els;
+            }
+            let mut out = Pres { master: Some(master), masters: pres.masters.clone(), layouts: deck::layouts_of(&pres, lang), theme: pres.theme.clone(), ..Default::default() };
+            out.assign_ids();
+            Ok(json!({ "master": out.master, "masters": out.masters, "layouts": out.layouts }))
         }
         "slide.addSlide" => {
             let mut pres = pres_arg(args)?;

@@ -51,10 +51,10 @@ fn delete_reorder_duplicate_blank() {
     assert_eq!(doc["pages"].as_array().unwrap().len(), 3);
     let t = page_texts(id);
     assert_eq!(t.iter().map(|s| last_line(s)).collect::<Vec<_>>(), ["Page 1", "Page 3", "Page 4"]);
-    // The outline entry of the deleted page loses its target.
+    // The outline entry of the deleted page goes with it.
     let o = call("pdf.outline", json!({ "id": id }));
-    assert_eq!(o[1]["page"], Value::Null);
-    assert_eq!(o[2]["page"], 1);
+    assert_eq!((&o[1]["title"], &o[1]["page"]), (&json!("Chapter 3"), &json!(1)));
+    assert_eq!(o.as_array().unwrap().len(), 3);
 
     edit(id, json!([{ "op": "reorder", "order": [2, 0, 1] }]));
     let t = page_texts(id);

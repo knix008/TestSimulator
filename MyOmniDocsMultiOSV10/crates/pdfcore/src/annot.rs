@@ -6,7 +6,14 @@ use crate::obj::{decode_text, flate_stream, name, nums, text, Dict, Model, Obj};
 use crate::text::r2;
 use serde_json::{json, Value};
 
-const TYPES: [(&str, &str); 14] = [
+/// Marks an annotation whose look this module made: the editor draws such ones itself, the others
+/// (made elsewhere) are drawn with the look they came with.
+const OWN: &str = "OmniLook";
+
+/// Annotations that are no notes: not listed.
+const UNLISTED: [&[u8]; 5] = [b"Popup", b"Widget", b"TrapNet", b"PrinterMark", b"Screen"];
+
+const TYPES: [(&str, &str); 20] = [
     ("highlight", "Highlight"),
     ("underline", "Underline"),
     ("strikeout", "StrikeOut"),
@@ -21,6 +28,12 @@ const TYPES: [(&str, &str); 14] = [
     ("stamp", "Stamp"),
     ("image", "Stamp"),
     ("link", "Link"),
+    ("polygon", "Polygon"),
+    ("polyLine", "PolyLine"),
+    ("caret", "Caret"),
+    ("redact", "Redact"),
+    ("file", "FileAttachment"),
+    ("sound", "Sound"),
 ];
 
 /// Make every entry of every page's `/Annots` an indirect object so it has a stable id.
@@ -74,6 +87,18 @@ pub fn find(m: &Model, id: &str) -> Option<(usize, u32)> {
         }
     }
     None
+}
+
+/// Whether an annotation is drawn with the page, with the look it has in the file.
+pub fn drawn(m: &Model, id: u32) -> bool {
+    let Some(d) = m.dict(id) else { return false };
+    let flags = m.rnum(d.get("F")).unwrap_or(0.0) as i64;
+    if flags & (2 | 32) != 0 || d.contains(OWN) || d.contains("IRT") && !d.is_type("RT", "Group") {
+        return false;
+    }
+    let sub = d.name("Subtype").unwrap_or_default();
+    let look = d.get("AP").and_then(|o| m.rdict(o)).and_then(|ap| ap.get("N")).is_some_and(|o| !matches!(m.resolve(o), Obj::Null));
+    look && sub != b"Link" && sub != b"Redact" && !UNLISTED.contains(&sub)
 }
 
 fn str_of(m: &Model, d: &Dict, k: &str) -> String {
@@ -166,11 +191,17 @@ fn nums_of(m: &Model, o: Option<&Obj>) -> Vec<f64> {
 pub fn read(m: &Model, pi: usize) -> Vec<Value> {
     let Some(&page) = m.pages.get(pi) else { return Vec::new() };
     let view = View::of(m, page);
-    let mut out = Vec::new();
-    for a in annot_refs(m, page) {
-        let Some(d) = m.dict(a) else { continue };
-        let Some(sub) = d.name("Subtype") else { continue };
-        let Some(&(mut ty, _)) = TYPES.iter().find(|(_, s)| s.as_bytes() == sub) else { continue };
+    annot_refs(m, page).into_iter().filter_map(|a| read_one(m, pi, &view, a)).collect()
+}
+
+fn read_one(m: &Model, pi: usize, view: &View, a: u32) -> Option<Value> {
+    {
+        let d = m.dict(a)?;
+        let sub = d.name("Subtype")?;
+        if UNLISTED.contains(&sub) {
+            return None;
+        }
+        let mut ty = TYPES.iter().find(|(_, s)| s.as_bytes() == sub).map_or("other", |t| t.0);
         if ty == "stamp" && d.name("Name") == Some(b"Picture".as_slice()) {
             ty = "image";
         }
@@ -180,7 +211,7 @@ pub fn read(m: &Model, pi: usize) -> Vec<Value> {
                 ty = "arrow";
             }
         }
-        let Some(rect) = m.rect(d.get("Rect")) else { continue };
+        let rect = m.rect(d.get("Rect"))?;
         let mut v = json!({
             "id": annot_id(m, a),
             "page": pi,
@@ -196,7 +227,92 @@ pub fn read(m: &Model, pi: usize) -> Vec<Value> {
             if let Some(s) = size {
                 v["fontSize"] = json!(s);
             }
+            // The text's colour is in the default appearance; `C` is the box's background.
+            if let (Some(_), Some(bg)) = (c, color) {
+                v["fill"] = json!(color_hex(bg));
+            }
             color = c.or(color);
+            let q = m.rnum(d.get("Q")).unwrap_or(0.0) as i64;
+            if q != 0 {
+                v["align"] = json!(q);
+            }
+            for (key, flag) in [("bold", "OmniBold"), ("italic", "OmniItalic")] {
+                if matches!(d.get(flag), Some(Obj::Bool(true))) {
+                    v[key] = json!(true);
+                }
+            }
+            let cl = nums_of(m, d.get("CL"));
+            if cl.len() >= 4 {
+                v["callout"] = json!(points_view(view, &cl));
+                let rd = nums_of(m, d.get("RD"));
+                if rd.len() == 4 {
+                    // The box without the line that leads to it.
+                    let inner = [rect[0] + rd[0], rect[1] + rd[1], rect[2] - rd[2], rect[3] - rd[3]];
+                    v["rect"] = json!(view.rect_to_view(inner).map(r2));
+                }
+            }
+        } else if let Some(c) = color_of(m, d.get("IC")) {
+            v["fill"] = json!(color_hex(c));
+        }
+        if ty == "redact" {
+            v["label"] = json!(str_of(m, d, "OverlayText"));
+            v["labelColor"] = json!(parse_da(&str_of(m, d, "DA")).1.map_or_else(|| "#ffffff".to_string(), color_hex));
+            v["repeat"] = json!(matches!(d.get("Repeat").map(|o| m.resolve(o)), Some(Obj::Bool(true))));
+        }
+        if ty == "other" {
+            v["subtype"] = json!(String::from_utf8_lossy(sub));
+        }
+        if ty == "file" {
+            if let Some(fs) = d.get("FS").and_then(|o| m.rdict(o)) {
+                let nm = str_of(m, fs, "UF");
+                v["file"] = json!(if nm.is_empty() { str_of(m, fs, "F") } else { nm });
+            }
+        }
+        if drawn(m, a) {
+            v["drawn"] = json!(true);
+        }
+        for (key, k) in [("created", "CreationDate"), ("modified", "M")] {
+            let s = str_of(m, d, k);
+            if !s.is_empty() {
+                v[key] = json!(crate::meta::pdf_date_to_iso(&s));
+            }
+        }
+        for (key, k) in [("subject", "Subj"), ("state", "State"), ("stateModel", "StateModel")] {
+            let s = str_of(m, d, k);
+            if !s.is_empty() {
+                v[key] = json!(s);
+            }
+        }
+        let flags = m.rnum(d.get("F")).unwrap_or(0.0) as i64;
+        for (key, bit) in [("hidden", 2), ("locked", 128), ("noPrint", 4)] {
+            if (flags & bit != 0) != (key == "noPrint") {
+                v[key] = json!(true);
+            }
+        }
+        if let Some(r) = d.get("IRT").and_then(|o| o.as_ref_id()) {
+            v["replyTo"] = json!(annot_id(m, r));
+            v["group"] = json!(d.is_type("RT", "Group"));
+        }
+        if let Some(bs) = d.get("BS").and_then(|b| m.rdict(b)).filter(|b| b.is_type("S", "D")) {
+            let dash = nums_of(m, bs.get("D"));
+            v["dash"] = json!(if dash.is_empty() { vec![3.0] } else { dash });
+        }
+        if d.get("BE").and_then(|b| m.rdict(b)).is_some_and(|b| b.is_type("S", "C")) {
+            v["cloud"] = json!(true);
+        }
+        if let Some(le) = m.rarray(d.get("LE")).filter(|a| a.len() == 2) {
+            let nm = |i: usize| match m.resolve(&le[i]) {
+                Obj::Name(n) => String::from_utf8_lossy(n).into_owned(),
+                _ => "None".into(),
+            };
+            v["ends"] = json!([nm(0), nm(1)]);
+        }
+        if matches!(d.name("IT"), Some(b"LineDimension" | b"PolyLineDimension" | b"PolygonDimension")) {
+            v["measure"] = json!(true);
+        }
+        let verts = nums_of(m, d.get("Vertices"));
+        if verts.len() >= 4 {
+            v["points"] = json!([points_view(view, &verts)]);
         }
         v["color"] = json!(color.map(color_hex).unwrap_or_else(|| "#000000".into()));
         let w = d
@@ -255,9 +371,12 @@ pub fn read(m: &Model, pi: usize) -> Vec<Value> {
         if let Some(p) = d.get("Dest").and_then(|o| dest_page(m, o)) {
             v["dest"] = json!(p);
         }
-        out.push(v);
+        Some(v)
     }
-    out
+}
+
+fn points_view(view: &View, v: &[f64]) -> Vec<[f64; 2]> {
+    v.chunks_exact(2).map(|p| { let (x, y) = view.to_view(p[0], p[1]); [r2(x), r2(y)] }).collect()
 }
 
 fn f(v: &Value, k: &str) -> Option<f64> {
@@ -330,8 +449,8 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
     let sub = TYPES.iter().find(|(t, _)| *t == ty).ok_or_else(|| format!("unknown annotation type: {ty}"))?.1;
     let default_color = match ty {
         "highlight" => "#ffeb3b",
-        "freeText" | "link" => "#000000",
-        "text" => "#ffd54f",
+        "freeText" | "link" | "redact" => "#000000",
+        "text" | "file" => "#ffd54f",
         "underline" | "squiggly" => "#1e88e5",
         _ => "#e53935",
     };
@@ -342,7 +461,7 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
         .unwrap_or_else(|| parse_color(default_color).unwrap_or([0.0; 3]));
     let opacity = f(v, "opacity").unwrap_or(1.0).clamp(0.0, 1.0);
     let lw = f(v, "width").unwrap_or(match ty {
-        "ink" | "line" | "arrow" | "square" | "circle" => 2.0,
+        "ink" | "line" | "arrow" | "square" | "circle" | "polygon" | "polyLine" => 2.0,
         _ => 1.0,
     });
     let fs = f(v, "fontSize").unwrap_or(12.0).max(1.0);
@@ -354,10 +473,20 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
         .map(|a| a.iter().filter_map(rect4).map(norm).collect())
         .unwrap_or_default();
     let ink = strokes(v);
+    let fill = v.get("fill").and_then(|c| c.as_str()).and_then(parse_color);
+    let dash: Vec<f64> = v.get("dash").and_then(|d| d.as_array()).map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();
+    let cloud = v.get("cloud").and_then(|c| c.as_bool()).unwrap_or(false);
+    let ends: [String; 2] = {
+        let given = v.get("ends").and_then(|e| e.as_array());
+        let at = |i: usize, def: &str| given.and_then(|a| a.get(i)).and_then(|x| x.as_str()).unwrap_or(def).to_string();
+        [at(0, "None"), at(1, if ty == "arrow" { "OpenArrow" } else { "None" })]
+    };
+    let measure = v.get("measure").and_then(|c| c.as_bool()).unwrap_or(false);
+    let callout: Vec<(f64, f64)> = v.get("callout").and_then(|c| c.as_array()).map(|a| a.iter().filter_map(|p| Some((p.get(0)?.as_f64()?, p.get(1)?.as_f64()?))).collect()).unwrap_or_default();
 
     // The annotation's box in view space.
     let vr = match ty {
-        "highlight" | "underline" | "strikeout" | "squiggly" => {
+        "highlight" | "underline" | "strikeout" | "squiggly" | "redact" => {
             if quads.is_empty() {
                 quads.push(rect_in.ok_or("annot.quads or annot.rect required")?);
             }
@@ -366,8 +495,17 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
         "ink" => bbox_of(ink.iter().flatten().copied(), lw / 2.0 + 1.0).or(rect_in).ok_or("annot.points required")?,
         "line" | "arrow" => {
             let pts = ink.first().filter(|s| s.len() >= 2).ok_or("annot.points needs two points")?;
-            let pad = lw * 2.0 + if ty == "arrow" { (lw * 4.0).max(8.0) } else { 1.0 };
+            let pad = lw * 2.0 + if ends.iter().any(|e| e != "None") { (lw * 4.0).max(8.0) } else { 1.0 } + if measure { 12.0 } else { 0.0 };
             bbox_of(pts.iter().take(2).copied(), pad).unwrap_or([0.0; 4])
+        }
+        "polygon" | "polyLine" => {
+            let pts = ink.first().filter(|s| s.len() >= 2).ok_or("annot.points needs two points or more")?;
+            let pad = lw / 2.0 + 1.0 + if cloud { 6.0 + lw } else { 0.0 } + if ends.iter().any(|e| e != "None") { (lw * 4.0).max(8.0) } else { 0.0 };
+            bbox_of(pts.iter().copied(), pad).unwrap_or([0.0; 4])
+        }
+        "freeText" if callout.len() >= 2 => {
+            let r = rect_in.ok_or("annot.rect required")?;
+            bbox_of(callout.iter().copied().chain([(r[0], r[1]), (r[0] + r[2], r[1] + r[3])]), lw * 4.0 + 4.0).unwrap_or(r)
         }
         "text" => {
             let r = rect_in.ok_or("annot.rect required")?;
@@ -441,19 +579,49 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
             }
         }
         "freeText" => {
-            let mut fw = crate::fonts::Writer::new(false);
-            let mut names = crate::fonts::FormFonts::default();
-            let lines = crate::fonts::wrap(contents, fs, bw - 4.0, &mut |s| fw.shape(m, s).w);
-            c += &format!("0 0 {} {} re W n\nBT\n{}\n", n(bw), n(bh), rgb_op(color, false));
-            c += &format!("2 {} Td\n{} TL\n", n(bh - 2.0 - fs * 0.85), n(fs * 1.2));
-            for (i, l) in lines.iter().enumerate() {
-                if i > 0 {
-                    c += "T*\n";
+            // The text's own box: the whole annotation, or without the line that leads to it.
+            let tb = rect_in.filter(|_| callout.len() >= 2).unwrap_or(vr);
+            let (tx, ty0, tw, th) = (lx(tb[0]), ly(tb[1] + tb[3]), tb[2], tb[3]);
+            let border = f(v, "width").unwrap_or(0.0);
+            if border > 0.0 || fill.is_some() || callout.len() >= 2 {
+                let h = border / 2.0;
+                let line = f(v, "width").unwrap_or(1.0).max(if callout.len() >= 2 { 1.0 } else { 0.0 });
+                if callout.len() >= 2 {
+                    c += &format!("{} {} w\n", rgb_op(color, true), n(line));
+                    for (i, (x, y)) in callout.iter().enumerate() {
+                        c += &format!("{} {} {} ", n(lx(*x)), n(ly(*y)), if i == 0 { "m" } else { "l" });
+                    }
+                    c += "S\n";
+                    let tip = (lx(callout[0].0), ly(callout[0].1));
+                    c += &line_end("ClosedArrow", tip, (lx(callout[1].0), ly(callout[1].1)), line, Some(color));
                 }
-                let s = fw.shape(m, l);
-                c += &format!("/{} {} Tf {} Tj\n", names.name(s.font), n(fs), s.show());
+                let paint = if fill.is_some() && border > 0.0 { "B" } else if fill.is_some() { "f" } else { "S" };
+                if let Some(bg) = fill {
+                    c += &format!("{}\n", rgb_op(bg, false));
+                }
+                if border > 0.0 || fill.is_some() {
+                    c += &format!("{} {} w {}{} {} {} {} re {paint}\n", rgb_op(color, true), n(border), dash_op(&dash), n(tx + h), n(ty0 + h), n((tw - border).max(0.0)), n((th - border).max(0.0)));
+                }
             }
-            c += "ET\n";
+            let (bold, italic) = (v.get("bold").and_then(|b| b.as_bool()).unwrap_or(false), v.get("italic").and_then(|b| b.as_bool()).unwrap_or(false));
+            let mut fw = crate::fonts::Writer::new(bold);
+            let mut names = crate::fonts::FormFonts::default();
+            let pad = 2.0 + border;
+            let lines = crate::fonts::wrap(contents, fs, tw - pad * 2.0, &mut |s| fw.shape(m, s).w);
+            c += &format!("q {} {} {} {} re W n\nBT\n{}\n", n(tx), n(ty0), n(tw), n(th), rgb_op(color, false));
+            let align = f(v, "align").unwrap_or(0.0) as i64;
+            for (i, l) in lines.iter().enumerate() {
+                let s = fw.shape(m, l);
+                let w = s.width(fs);
+                let x = tx + match align {
+                    1 => (tw - w) / 2.0,
+                    2 => tw - pad - w,
+                    _ => pad,
+                };
+                let y = ty0 + th - pad - fs * 0.85 - fs * 1.2 * i as f64;
+                c += &format!("/{} {} Tf 1 0 {} 1 {} {} Tm {} Tj\n", names.name(s.font), n(fs), if italic { "0.2" } else { "0" }, n(x), n(y), s.show());
+            }
+            c += "ET Q\n";
             res.set("Font", names.dict());
         }
         "ink" => {
@@ -470,41 +638,80 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
         }
         "square" => {
             let h = lw / 2.0;
-            c += &format!(
-                "{} {} w\n{} {} {} {} re S\n",
-                rgb_op(color, true),
-                n(lw),
-                n(h),
-                n(h),
-                n((bw - lw).max(0.0)),
-                n((bh - lw).max(0.0))
-            );
+            c += &format!("{} {} w {}\n", rgb_op(color, true), n(lw), dash_op(&dash));
+            if let Some(bg) = fill {
+                c += &format!("{}\n", rgb_op(bg, false));
+            }
+            if cloud {
+                let (x0, y0, x1, y1) = (h + 5.0, h + 5.0, (bw - h - 5.0).max(h + 6.0), (bh - h - 5.0).max(h + 6.0));
+                c += &cloud_path(&[(x0, y0), (x0, y1), (x1, y1), (x1, y0)]);
+            } else {
+                c += &format!("{} {} {} {} re ", n(h), n(h), n((bw - lw).max(0.0)), n((bh - lw).max(0.0)));
+            }
+            c += if fill.is_some() { "B\n" } else { "S\n" };
         }
         "circle" => {
             let h = lw / 2.0;
-            c += &format!("{} {} w\n", rgb_op(color, true), n(lw));
+            c += &format!("{} {} w {}\n", rgb_op(color, true), n(lw), dash_op(&dash));
+            if let Some(bg) = fill {
+                c += &format!("{}\n", rgb_op(bg, false));
+            }
             c += &ellipse(h, h, (bw - lw).max(0.0), (bh - lw).max(0.0));
-            c += "S\n";
+            c += if fill.is_some() { "B\n" } else { "S\n" };
         }
         "line" | "arrow" => {
             let p = &ink[0];
-            let (x1, y1, x2, y2) = (lx(p[0].0), ly(p[0].1), lx(p[1].0), ly(p[1].1));
-            c += &format!("{} {} w 1 J 1 j\n{} {} m {} {} l S\n", rgb_op(color, true), n(lw), n(x1), n(y1), n(x2), n(y2));
-            if ty == "arrow" {
-                let ang = (y2 - y1).atan2(x2 - x1);
-                let len = (lw * 4.0).max(8.0);
-                let a1 = ang + std::f64::consts::PI * 5.0 / 6.0;
-                let a2 = ang - std::f64::consts::PI * 5.0 / 6.0;
-                c += &format!(
-                    "{} {} m {} {} l {} {} l S\n",
-                    n(x2 + len * a1.cos()),
-                    n(y2 + len * a1.sin()),
-                    n(x2),
-                    n(y2),
-                    n(x2 + len * a2.cos()),
-                    n(y2 + len * a2.sin())
-                );
+            let (a, b) = ((lx(p[0].0), ly(p[0].1)), (lx(p[1].0), ly(p[1].1)));
+            c += &format!("{} {} w 1 J 1 j {}\n{} {} m {} {} l S [] 0 d\n", rgb_op(color, true), n(lw), dash_op(&dash), n(a.0), n(a.1), n(b.0), n(b.1));
+            c += &line_end(&ends[0], a, b, lw, fill.or(Some(color)));
+            c += &line_end(&ends[1], b, a, lw, fill.or(Some(color)));
+            if measure && !contents.is_empty() {
+                c += &caption(m, &mut res, contents, a, b, fs.min(12.0), color);
             }
+        }
+        "polygon" | "polyLine" => {
+            let pts: Vec<(f64, f64)> = ink[0].iter().map(|p| (lx(p.0), ly(p.1))).collect();
+            c += &format!("{} {} w 1 J 1 j {}\n", rgb_op(color, true), n(lw), dash_op(&dash));
+            let closed = ty == "polygon";
+            if let Some(bg) = fill.filter(|_| closed) {
+                c += &format!("{}\n", rgb_op(bg, false));
+            }
+            if cloud && closed {
+                c += &cloud_path(&pts);
+            } else {
+                for (i, p) in pts.iter().enumerate() {
+                    c += &format!("{} {} {} ", n(p.0), n(p.1), if i == 0 { "m" } else { "l" });
+                }
+                if closed {
+                    c += "h ";
+                }
+            }
+            c += if closed && fill.is_some() { "B\n" } else { "S\n" };
+            if !closed {
+                let k = pts.len();
+                c += "[] 0 d\n";
+                c += &line_end(&ends[0], pts[0], pts[1], lw, fill.or(Some(color)));
+                c += &line_end(&ends[1], pts[k - 1], pts[k - 2], lw, fill.or(Some(color)));
+            }
+            if measure && !contents.is_empty() {
+                let (cx, cy) = pts.iter().fold((0.0, 0.0), |s, p| (s.0 + p.0 / pts.len() as f64, s.1 + p.1 / pts.len() as f64));
+                c += &caption(m, &mut res, contents, (cx - 1.0, cy), (cx + 1.0, cy), fs.min(12.0), color);
+            }
+        }
+        "caret" => {
+            c += &format!("{} {} 0 m {} {} {} {} {} {} c {} {} {} {} {} 0 c h f\n", rgb_op(color, false), n(0.0), n(bw * 0.3), n(bh * 0.1), n(bw * 0.45), n(bh * 0.5), n(bw / 2.0), n(bh), n(bw * 0.55), n(bh * 0.5), n(bw * 0.7), n(bh * 0.1), n(bw));
+        }
+        "redact" => {
+            c += &format!("{} 1 w\n", rgb_op([0.85, 0.1, 0.1], true));
+            for q in &quads {
+                c += &format!("{} {} {} {} re S\n", n(lx(q[0]) + 0.5), n(ly(q[1] + q[3]) + 0.5), n((q[2] - 1.0).max(0.5)), n((q[3] - 1.0).max(0.5)));
+            }
+        }
+        "file" | "sound" => {
+            // A paper clip.
+            let k = bw.min(bh) / 20.0;
+            c += &format!("{} 0.25 0.25 0.25 RG {} w 1 J 1 j {} 0 0 {} 0 0 cm\n", rgb_op(color, false), n(1.0), n(k), n(k));
+            c += "1 1 18 18 re B 1.6 w 13 6 m 13 13.5 l 13 17 7 17 7 13.5 c 7 5.5 l 7 3.2 11 3.2 11 5.5 c 11 12 l S\n";
         }
         "image" => {
             // A picture (a hand-drawn or typed signature, initials, a scanned seal): the new picture,
@@ -558,15 +765,21 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
 
     let user = view.rect_to_user(vr);
     let mut d = base.unwrap_or_default();
+    let flags = m.rnum(d.get("F")).unwrap_or(4.0) as i64;
+    if d.get("Contents").and_then(|o| m.resolve(o).as_str_bytes()).map(decode_text).as_deref() != Some(contents) {
+        d.remove("RC"); // Formatted text that says something else now.
+    }
     d.set("Type", name("Annot"));
     d.set("Subtype", name(sub));
     d.set("Rect", nums(&user));
     d.set("P", Obj::Ref(page));
     d.set("NM", text(nm));
-    d.set("F", 4);
-    d.set("Contents", text(contents));
-    if let Some(a) = v.get("author").and_then(|a| a.as_str()) {
-        d.set("T", text(a));
+    d.set("F", flags_of(v, flags));
+    common(&mut d, v);
+    if ty == "image" {
+        d.remove(OWN);
+    } else {
+        d.set(OWN, 1);
     }
     if opacity < 1.0 {
         d.set("CA", opacity);
@@ -576,14 +789,59 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
     if ty == "freeText" {
         d.remove("C");
         d.remove("RC");
+        d.remove("DS");
+        if let Some(bg) = fill {
+            d.set("C", nums(&bg));
+        }
+        match f(v, "align").unwrap_or(0.0) as i64 {
+            0 => {
+                d.remove("Q");
+            }
+            q => d.set("Q", q),
+        }
+        for (key, flag) in [("bold", "OmniBold"), ("italic", "OmniItalic")] {
+            if v.get(key).and_then(|b| b.as_bool()).unwrap_or(false) {
+                d.set(flag, true);
+            } else {
+                d.remove(flag);
+            }
+        }
+        d.set("BS", border_style(f(v, "width").unwrap_or(0.0), &dash));
+        if callout.len() >= 2 {
+            let pts: Vec<f64> = callout.iter().flat_map(|&(x, y)| { let (a, b) = view.to_user(x, y); [a, b] }).collect();
+            d.set("CL", nums(&pts));
+            d.set("IT", name("FreeTextCallout"));
+            d.set("LE", name("ClosedArrow"));
+            let inner = view.rect_to_user(rect_in.unwrap_or(vr));
+            d.set("RD", nums(&[inner[0] - user[0], inner[1] - user[1], user[2] - inner[2], user[3] - inner[3]]));
+        } else {
+            for k in ["CL", "IT", "LE", "RD"] {
+                d.remove(k);
+            }
+        }
         d.set("DA", Obj::Str(format!("/Helv {} Tf {}", n(fs), rgb_op(color, false)).into_bytes()));
     } else if ty != "link" {
         d.set("C", nums(&color));
     }
-    if matches!(ty, "ink" | "line" | "arrow" | "square" | "circle") {
-        d.set("BS", Dict::new().with("W", lw).with("S", name("S")));
+    if matches!(ty, "ink" | "line" | "arrow" | "square" | "circle" | "polygon" | "polyLine") {
+        d.set("BS", border_style(lw, &dash));
     }
-    if !quads.is_empty() && matches!(ty, "highlight" | "underline" | "strikeout" | "squiggly") {
+    if matches!(ty, "square" | "circle" | "polygon" | "line" | "arrow" | "polyLine" | "redact") {
+        match fill.or((ty == "redact" && v.get("fill").and_then(|f| f.as_str()) != Some("none")).then_some([0.0; 3])) {
+            Some(bg) => d.set("IC", nums(&bg)),
+            None => {
+                d.remove("IC");
+            }
+        }
+    }
+    if matches!(ty, "square" | "polygon") {
+        if cloud {
+            d.set("BE", Dict::new().with("S", name("C")).with("I", 1));
+        } else {
+            d.remove("BE");
+        }
+    }
+    if !quads.is_empty() && matches!(ty, "highlight" | "underline" | "strikeout" | "squiggly" | "redact") {
         let mut qp = Vec::new();
         for q in &quads {
             for (x, y) in [(q[0], q[1]), (q[0] + q[2], q[1]), (q[0], q[1] + q[3]), (q[0] + q[2], q[1] + q[3])] {
@@ -612,8 +870,39 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
             let (a, b) = view.to_user(p[0].0, p[0].1);
             let (cx, cy) = view.to_user(p[1].0, p[1].1);
             d.set("L", nums(&[a, b, cx, cy]));
-            d.set("LE", Obj::Array(vec![name("None"), name(if ty == "arrow" { "OpenArrow" } else { "None" })]));
+            d.set("LE", Obj::Array(vec![name(&ends[0]), name(&ends[1])]));
+            measure_keys(&mut d, v, measure, "LineDimension", "D");
+            if measure {
+                d.set("Cap", true);
+            } else {
+                d.remove("Cap");
+            }
         }
+        "polygon" | "polyLine" => {
+            let pts: Vec<f64> = ink[0].iter().flat_map(|&(x, y)| { let (a, b) = view.to_user(x, y); [a, b] }).collect();
+            d.set("Vertices", nums(&pts));
+            if ty == "polyLine" {
+                d.set("LE", Obj::Array(vec![name(&ends[0]), name(&ends[1])]));
+                measure_keys(&mut d, v, measure, "PolyLineDimension", "D");
+            } else {
+                measure_keys(&mut d, v, measure, "PolygonDimension", "A");
+                if cloud {
+                    d.set("IT", name("PolygonCloud"));
+                }
+            }
+        }
+        "redact" => {
+            let label = v.get("label").and_then(|s| s.as_str()).unwrap_or("").trim();
+            if label.is_empty() {
+                d.remove("OverlayText");
+            } else {
+                d.set("OverlayText", text(label));
+            }
+            let lc = v.get("labelColor").and_then(|c| c.as_str()).and_then(parse_color).unwrap_or([1.0; 3]);
+            d.set("DA", Obj::Str(format!("/Helv 0 Tf {}", rgb_op(lc, false)).into_bytes()));
+            d.set("Repeat", v.get("repeat").and_then(|r| r.as_bool()).unwrap_or(false));
+        }
+        "file" => d.set("Name", name("Paperclip")),
         "image" => {
             d.set("Name", name("Picture"));
         }
@@ -650,6 +939,176 @@ fn build(m: &mut Model, pi: usize, v: &Value, nm: &str, base: Option<Dict>) -> R
     Ok(d)
 }
 
+/// Flags from the JSON (`hidden`, `locked`, `noPrint`), the rest as they were.
+fn flags_of(v: &Value, old: i64) -> i64 {
+    let mut fl = old;
+    for (k, bit, on) in [("hidden", 2, true), ("locked", 128, true), ("noPrint", 4, false)] {
+        if let Some(b) = v.get(k).and_then(|b| b.as_bool()) {
+            if b == on { fl |= bit } else { fl &= !bit }
+        }
+    }
+    fl
+}
+
+/// What every kind has: text, author, subject, dates, state.
+fn common(d: &mut Dict, v: &Value) {
+    for (k, pk) in [("contents", "Contents"), ("author", "T"), ("subject", "Subj"), ("state", "State"), ("stateModel", "StateModel")] {
+        if let Some(s) = v.get(k).and_then(|a| a.as_str()) {
+            if s.is_empty() && pk != "Contents" && pk != "T" {
+                d.remove(pk);
+            } else {
+                d.set(pk, text(s));
+            }
+        }
+    }
+    for (k, pk) in [("created", "CreationDate"), ("modified", "M")] {
+        if let Some(s) = v.get(k).and_then(|a| a.as_str()).filter(|s| !s.is_empty()) {
+            d.set(pk, Obj::Str(crate::meta::iso_to_pdf_date(s).into_bytes()));
+        }
+    }
+}
+
+fn border_style(w: f64, dash: &[f64]) -> Dict {
+    let d = Dict::new().with("W", w);
+    if dash.is_empty() { d.with("S", name("S")) } else { d.with("S", name("D")).with("D", nums(dash)) }
+}
+
+fn dash_op(dash: &[f64]) -> String {
+    if dash.is_empty() {
+        return String::new();
+    }
+    format!("[{}] 0 d ", dash.iter().map(|v| n(v.max(0.1))).collect::<Vec<_>>().join(" "))
+}
+
+/// A measuring annotation says what it measures (`scale`: units a point, `unit`).
+fn measure_keys(d: &mut Dict, v: &Value, on: bool, intent: &str, kind: &str) {
+    if !on {
+        d.remove("Measure");
+        d.remove("IT");
+        return;
+    }
+    let scale = f(v, "scale").filter(|s| *s > 0.0).unwrap_or(25.4 / 72.0);
+    let unit = v.get("unit").and_then(|u| u.as_str()).unwrap_or("mm");
+    let fmt = |c: f64, u: &str| Obj::Array(vec![Obj::Dict(Dict::new().with("Type", name("NumberFormat")).with("U", text(u)).with("C", c).with("D", 100))]);
+    d.set("IT", name(intent));
+    d.set("Measure", Dict::new().with("Type", name("Measure")).with("R", text(&format!("1 pt = {} {unit}", n(scale)))).with("X", fmt(scale, unit)).with("D", fmt(1.0, unit)).with("A", fmt(1.0, &format!("{unit}\u{b2}"))));
+    let _ = kind;
+}
+
+/// The end of a line at `p`, coming from `q`.
+fn line_end(kind: &str, p: (f64, f64), q: (f64, f64), lw: f64, fill: Option<[f64; 3]>) -> String {
+    let ang = (p.1 - q.1).atan2(p.0 - q.0);
+    let len = (lw * 4.0).max(8.0);
+    let to = |a: f64, l: f64| (p.0 + l * (ang + a).cos(), p.1 + l * (ang + a).sin());
+    let spread = std::f64::consts::PI * 5.0 / 6.0;
+    let paint = if fill.is_some() { "B" } else { "S" };
+    let head = fill.map(|c| format!("{} ", rgb_op(c, false))).unwrap_or_default();
+    let poly = |pts: &[(f64, f64)], end: &str| {
+        let mut s = String::new();
+        for (i, a) in pts.iter().enumerate() {
+            s += &format!("{} {} {} ", n(a.0), n(a.1), if i == 0 { "m" } else { "l" });
+        }
+        s + end + "\n"
+    };
+    match kind {
+        "OpenArrow" => poly(&[to(spread, len), p, to(-spread, len)], "S"),
+        "ClosedArrow" => head + &poly(&[to(spread, len), p, to(-spread, len)], &format!("h {paint}")),
+        "ROpenArrow" => poly(&[to(std::f64::consts::PI - spread, len), p, to(spread - std::f64::consts::PI, len)], "S"),
+        "RClosedArrow" => head + &poly(&[to(std::f64::consts::PI - spread, len), p, to(spread - std::f64::consts::PI, len)], &format!("h {paint}")),
+        "Butt" => poly(&[to(std::f64::consts::FRAC_PI_2, len / 2.0), to(-std::f64::consts::FRAC_PI_2, len / 2.0)], "S"),
+        "Slash" => poly(&[to(std::f64::consts::FRAC_PI_3, len / 2.0), to(std::f64::consts::FRAC_PI_3 + std::f64::consts::PI, len / 2.0)], "S"),
+        "Circle" => head + &ellipse(p.0 - len / 2.5, p.1 - len / 2.5, len / 1.25, len / 1.25) + paint + "\n",
+        "Square" => head + &poly(&[to(0.785, len / 2.0), to(2.356, len / 2.0), to(3.927, len / 2.0), to(5.498, len / 2.0)], &format!("h {paint}")),
+        "Diamond" => head + &poly(&[to(0.0, len / 2.0), to(1.5708, len / 2.0), to(3.1416, len / 2.0), to(4.7124, len / 2.0)], &format!("h {paint}")),
+        _ => String::new(),
+    }
+}
+
+/// A closed outline of half circles (a revision cloud).
+fn cloud_path(pts: &[(f64, f64)]) -> String {
+    let area: f64 = (0..pts.len()).map(|i| { let (a, b) = (pts[i], pts[(i + 1) % pts.len()]); a.0 * b.1 - b.0 * a.1 }).sum();
+    // Bumps go outwards whichever way the outline runs.
+    let side = if area > 0.0 { -1.0 } else { 1.0 };
+    let mut s = String::new();
+    for i in 0..pts.len() {
+        let (a, b) = (pts[i], pts[(i + 1) % pts.len()]);
+        let len = (b.0 - a.0).hypot(b.1 - a.1);
+        let k = (len / 10.0).round().max(1.0);
+        let (ux, uy) = ((b.0 - a.0) / k, (b.1 - a.1) / k);
+        let (nx, ny) = (-uy * side * 0.66, ux * side * 0.66);
+        if i == 0 {
+            s += &format!("{} {} m ", n(a.0), n(a.1));
+        }
+        for j in 0..k as usize {
+            let (x, y) = (a.0 + ux * j as f64, a.1 + uy * j as f64);
+            s += &format!("{} {} {} {} {} {} c ", n(x + nx), n(y + ny), n(x + ux + nx), n(y + uy + ny), n(x + ux), n(y + uy));
+        }
+    }
+    s + "h "
+}
+
+/// A measured length beside its line.
+fn caption(m: &mut Model, res: &mut Dict, label: &str, a: (f64, f64), b: (f64, f64), size: f64, color: [f64; 3]) -> String {
+    let mut fw = crate::fonts::Writer::new(false);
+    let s = fw.shape(m, label);
+    res.set("Font", Dict::new().with("F1", Obj::Ref(s.font)));
+    let mut ang = (b.1 - a.1).atan2(b.0 - a.0);
+    if ang.abs() > std::f64::consts::FRAC_PI_2 + 1e-6 {
+        ang += std::f64::consts::PI;
+    }
+    let (co, si) = (ang.cos(), ang.sin());
+    let (cx, cy) = ((a.0 + b.0) / 2.0, (a.1 + b.1) / 2.0);
+    let w = s.width(size);
+    format!("{} BT /F1 {} Tf {} {} {} {} {} {} Tm {} 3 Td {} Tj ET\n", rgb_op(color, false), n(size), n(co), n(si), n(-si), n(co), n(cx), n(cy), n(-w / 2.0), s.show())
+}
+
+/// Changes a foreign annotation without losing its look: the new place, size, text, author and state go
+/// in, the appearance stays. `None` when the change needs a new look.
+fn patch(m: &Model, pi: usize, obj: u32, v: &Value) -> Option<Dict> {
+    let view = View::of(m, m.pages[pi]);
+    let old = read_one(m, pi, &view, obj)?;
+    let same = |k: &str| v.get(k).is_none_or(|x| x.is_null() || old.get(k).unwrap_or(&Value::Null) == x || matches!((old.get(k).and_then(|o| o.as_f64()), x.as_f64()), (Some(a), Some(b)) if (a - b).abs() < 1e-6));
+    let ty = old["type"].as_str()?;
+    let needs = match ty {
+        "freeText" | "stamp" => ["contents", "color", "opacity", "width", "fontSize", "fill", "align"].iter().all(|k| same(k)),
+        "other" | "sound" => true,
+        "link" => return None,
+        _ => ["color", "opacity", "width", "fill", "dash", "ends", "cloud", "label", "labelColor"].iter().all(|k| same(k)),
+    };
+    if !needs || v.get("image").is_some() {
+        return None;
+    }
+    let (a, b) = (rect4(&old["rect"])?, v.get("rect").and_then(rect4).map(norm)?);
+    let mut d = m.dict(obj)?.clone();
+    let user = m.rect(d.get("Rect"))?;
+    if (0..4).any(|i| (a[i] - b[i]).abs() > 0.005) {
+        let (k, l) = (if a[2] > 0.01 { b[2] / a[2] } else { 1.0 }, if a[3] > 0.01 { b[3] / a[3] } else { 1.0 });
+        let map = |x: f64, y: f64| {
+            let (vx, vy) = view.to_view(x, y);
+            view.to_user(b[0] + (vx - a[0]) * k, b[1] + (vy - a[1]) * l)
+        };
+        let moved = |c: &[f64]| -> Vec<f64> { c.chunks_exact(2).flat_map(|p| { let (x, y) = map(p[0], p[1]); [x, y] }).collect() };
+        let r = moved(&user);
+        d.set("Rect", nums(&[r[0].min(r[2]), r[1].min(r[3]), r[0].max(r[2]), r[1].max(r[3])]));
+        for key in ["QuadPoints", "L", "Vertices", "CL"] {
+            let c = nums_of(m, d.get(key));
+            if !c.is_empty() {
+                d.set(key, nums(&moved(&c)));
+            }
+        }
+        if let Some(ink) = m.rarray(d.get("InkList")).cloned() {
+            d.set("InkList", Obj::Array(ink.iter().map(|s| nums(&moved(&nums_of(m, Some(s))))).collect()));
+        }
+    }
+    if !same("contents") {
+        d.remove("RC");
+    }
+    common(&mut d, v);
+    d.set("NM", text(&annot_id(m, obj)));
+    d.set("F", flags_of(v, m.rnum(d.get("F")).unwrap_or(4.0) as i64));
+    Some(d)
+}
+
 fn page_of(m: &Model, v: &Value) -> Result<usize, String> {
     let p = v.get("page").and_then(|p| p.as_u64()).ok_or("annot.page missing")? as usize;
     if p >= m.pages.len() {
@@ -666,7 +1125,17 @@ pub fn add(m: &mut Model, v: &Value) -> Result<String, String> {
         Some(s) if find(m, s).is_none() => s.to_string(),
         _ => format!("annot-{id}"),
     };
-    let d = build(m, pi, v, &nm, None)?;
+    let mut d = build(m, pi, v, &nm, None)?;
+    if !d.contains("CreationDate") {
+        if let Some(t) = d.get("M").cloned() {
+            d.set("CreationDate", t);
+        }
+    }
+    if let Some((_, to)) = v.get("replyTo").and_then(|r| r.as_str()).and_then(|r| find(m, r)) {
+        d.set("IRT", Obj::Ref(to));
+        d.set("RT", name(if v.get("group").and_then(|g| g.as_bool()).unwrap_or(false) { "Group" } else { "R" }));
+        d.remove("AP");
+    }
     m.objs.insert(id, Obj::Dict(d));
     let page = m.pages[pi];
     let mut list: Vec<Obj> = annot_refs(m, page).into_iter().map(Obj::Ref).collect();
@@ -686,7 +1155,11 @@ pub fn update(m: &mut Model, v: &Value) -> Result<(), String> {
         return Err("annot.page out of range".into());
     }
     let base = m.dict(obj).cloned();
-    let d = build(m, pi, v, id, base)?;
+    let kept = if pi == old_pi && (drawn(m, obj) || v.get("replyTo").is_some()) { patch(m, pi, obj, v) } else { None };
+    let d = match kept {
+        Some(d) => d,
+        None => build(m, pi, v, id, base)?,
+    };
     m.objs.insert(obj, Obj::Dict(d));
     if pi != old_pi {
         detach(m, old_pi, obj);
@@ -700,7 +1173,7 @@ pub fn update(m: &mut Model, v: &Value) -> Result<(), String> {
     Ok(())
 }
 
-fn detach(m: &mut Model, pi: usize, obj: u32) {
+pub fn detach(m: &mut Model, pi: usize, obj: u32) {
     let page = m.pages[pi];
     let popup = m.dict(obj).and_then(|d| d.get("Popup")).and_then(|p| p.as_ref_id());
     let list: Vec<Obj> = annot_refs(m, page)
@@ -715,7 +1188,39 @@ fn detach(m: &mut Model, pi: usize, obj: u32) {
 
 pub fn remove(m: &mut Model, id: &str) -> Result<(), String> {
     let (pi, obj) = find(m, id).ok_or_else(|| format!("no annotation {id}"))?;
-    detach(m, pi, obj);
+    // The answers to it, and the answers to them, go with it.
+    let mut gone = vec![obj];
+    let mut at = 0;
+    while at < gone.len() {
+        for a in annot_refs(m, m.pages[pi]) {
+            if !gone.contains(&a) && m.dict(a).and_then(|d| d.get("IRT")).and_then(|o| o.as_ref_id()) == Some(gone[at]) {
+                gone.push(a);
+            }
+        }
+        at += 1;
+    }
+    for a in gone {
+        detach(m, pi, a);
+    }
+    Ok(())
+}
+
+/// `flattenAnnots { pages?, ids? }`: notes become part of the page's drawing; replies and links stay out of
+/// it (replies go with what they answer).
+pub fn flatten(m: &mut Model, v: &Value) -> Result<(), String> {
+    let only: Option<Vec<String>> = v.get("ids").and_then(|x| x.as_array()).map(|a| a.iter().filter_map(|s| s.as_str().map(String::from)).collect());
+    for p in crate::edit::pages_arg(m, v, "pages")? {
+        for a in read(m, p) {
+            let id = a["id"].as_str().unwrap_or("").to_string();
+            if a["type"] == "link" || a["type"] == "file" || a["type"] == "redact" || !a["replyTo"].is_null() || only.as_ref().is_some_and(|o| !o.contains(&id)) {
+                continue;
+            }
+            let Some((_, obj)) = find(m, &id) else { continue };
+            let page = m.pages[p];
+            crate::forms::stamp_appearance(m, page, obj);
+            remove(m, &id)?;
+        }
+    }
     Ok(())
 }
 
@@ -742,4 +1247,5 @@ pub fn clone_for_page(m: &mut Model, from_page: u32, to_page: u32) {
             pd.set("Annots", Obj::Array(list));
         }
     }
+    crate::forms::clone_fields(m, from_page, to_page);
 }

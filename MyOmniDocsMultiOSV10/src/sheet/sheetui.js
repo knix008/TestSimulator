@@ -2,8 +2,12 @@
 // draws and edits the grid; everything here turns a command into `ops` for the core.
 import { SheetEditor, stripComputed } from './sheeteditor.js';
 import { colName, cellName, rangeName, parseRange, MAX_ROWS, MAX_COLS } from './refs.js';
+import { H_ALIGNS, V_ALIGNS, LINE_STYLES, moreRows, watchMore, readMore } from './cellformat.js';
 import { chartSvg } from '../office/chart.js';
+import { iconImage } from './celltext.js';
 import { sidePanel, bottomPanel, bottomEmpty, section, row, num, text, select, color, toggle, seg, buttons, actions, empty } from '../office/panel.js';
+import { sparkRows, sparkPatch } from './spark.js';
+import { argumentForm, argumentsOf, functionArguments } from './fnargs.js';
 import { swatchMenu, bodyDialog, formRow, formRows, opt, fontNames } from '../office/common.js';
 import { showMenu } from '../ui/menu.js';
 import { formDialog, confirmDialog } from '../ui/dialog.js';
@@ -11,6 +15,7 @@ import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t, getLanguage } from '../i18n.js';
 import { tablesPart } from './tables.js';
+import { pivotsPart } from './pivots.js';
 import { chartsPart, chxIconOf } from './chx.js';
 import { auditPart } from './audit.js';
 import { pageLayoutPart } from './pagelayout.js';
@@ -18,13 +23,23 @@ import { windowsPart } from './windows.js';
 import { analysisPart, customLists } from './analysis.js';
 import { miscPart } from './misc.js';
 import { shapesPart } from './shapes.js';
+import { rulesPart } from './rules.js';
+import { morePart } from './more.js';
+import { filesPart } from './files.js';
 
 export const SHEET_FORMATS = [
   { id: 'xlsx', name: 'Spreadsheet (.xlsx)', key: 'format.xlsx', extensions: ['xlsx'] },
   { id: 'ods', name: 'OpenDocument Spreadsheet (.ods)', key: 'format.ods', extensions: ['ods'] },
   { id: 'xls', name: 'Spreadsheet 97-2003 (.xls)', key: 'format.xls', extensions: ['xls'] },
+  { id: 'xltx', name: 'Spreadsheet template (.xltx)', key: 'format.xltx', extensions: ['xltx'] },
+  { id: 'fods', name: 'OpenDocument Spreadsheet, one XML file (.fods)', key: 'format.fods', extensions: ['fods'] },
+  { id: 'xml', name: 'XML spreadsheet 2003 (.xml)', key: 'format.sheetXml', extensions: ['xml'] },
   { id: 'csv', name: 'CSV (.csv)', key: 'format.csv', extensions: ['csv'] },
   { id: 'tsv', name: 'TSV (.tsv)', key: 'format.tsv', extensions: ['tsv'] },
+  { id: 'prn', name: 'Text aligned with spaces (.prn)', key: 'format.prn', extensions: ['prn'] },
+  { id: 'dif', name: 'DIF (.dif)', key: 'format.dif', extensions: ['dif'] },
+  { id: 'slk', name: 'SYLK (.slk)', key: 'format.slk', extensions: ['slk'] },
+  { id: 'dbf', name: 'dBASE (.dbf)', key: 'format.dbf', extensions: ['dbf'] },
   { id: 'html', name: 'HTML (.html)', key: 'format.html', extensions: ['html'] },
 ];
 
@@ -61,7 +76,7 @@ export function stepDecimals(code, dir) {
   }).join(';');
 }
 
-const BORDER_PRESETS = [['all', 'tableBorders'], ['outside', 'shBorderOutside'], ['inside', 'shBorderInside'], ['top', 'shBorderTop'], ['bottom', 'shBorderBottom'], ['left', 'shBorderLeft'], ['right', 'shBorderRight'], ['thickOutside', 'shBorderThick'], ['doubleBottom', 'shBorderDouble'], ['none', 'shBorderNone']];
+const BORDER_PRESETS = [['all', 'tableBorders'], ['outside', 'shBorderOutside'], ['inside', 'shBorderInside'], ['insideH', 'shBorderInsideH'], ['insideV', 'shBorderInsideV'], ['top', 'shBorderTop'], ['bottom', 'shBorderBottom'], ['left', 'shBorderLeft'], ['right', 'shBorderRight'], ['thickOutside', 'shBorderThick'], ['doubleBottom', 'shBorderDouble'], ['diagDown', 'shBorderDiagDown'], ['diagUp', 'shBorderDiagUp'], ['none', 'shBorderNone']];
 const FUNCTION_CATEGORIES = ['math', 'statistics', 'logical', 'lookup', 'text', 'date', 'financial', 'information', 'engineering', 'database'];
 
 export function sheetKind(app) {
@@ -105,7 +120,7 @@ export function sheetKind(app) {
 
   const commands = {
     // edit
-    'sh.pasteSpecial': C('sheet.pasteSpecial', 'shPasteSpecial', () => pasteSpecial(), { key: 'Ctrl+Alt+V' }),
+    'sh.pasteSpecial': C('sheet.pasteSpecial', 'shPasteSpecial', () => mor.pasteSpecial(), { key: 'Ctrl+Alt+V' }),
     'sh.fillDown': C('sheet.fillDown', 'shFillDown', () => ed().fillDirection('down'), { key: 'Ctrl+D' }),
     'sh.fillRight': C('sheet.fillRight', 'shFillRight', () => ed().fillDirection('right'), { key: 'Ctrl+R' }),
     'sh.clearAll': C('sheet.clearAll', 'clear', () => ed().clearSelection('all')),
@@ -151,8 +166,9 @@ export function sheetKind(app) {
     'sh.editChart': C('sheet.editChart', 'shChartEdit', () => chartDialog(ed().selectedObject?.id), { enabled: () => has() && ed().selectedObject?.kind === 'chart' }),
     'sh.picture': C('sheet.picture', 'picture', () => app.choosePicture().then((file) => file && insertPicture(ed(), file))),
     'sh.comment': C('sheet.comment', 'commentAdd', () => commentDialog()),
-    'sh.link': C('sheet.link', 'link', () => linkDialog(), { key: 'Ctrl+K' }),
+    'sh.link': C('sheet.link', 'link', () => mor.linkDialog(), { key: 'Ctrl+K' }),
     'sh.insertFunction': C('sheet.insertFunction', 'shFunction', () => functionDialog(), { key: 'Shift+F3' }),
+    'sh.functionArgs': C('sheet.m.functionArgs', 'shFunctionArgs', () => functionArguments({ app, e: ed(), pick: functionDialog })),
     'sh.autoSum': C('sheet.autoSum', 'shSum', () => autoSum('SUM'), { key: 'Alt+=' }),
     'sh.autoAverage': C('sheet.average', 'shAverage', () => autoSum('AVERAGE')),
     'sh.autoCount': C('sheet.count', 'shCount', () => autoSum('COUNT')),
@@ -202,39 +218,33 @@ export function sheetKind(app) {
       { label: t('sheet.cf.colorScale2'), icon: 'shColorScale2', run: () => addRule({ type: 'colorScale', colors: ['#ffffff', '#5a8ac6'] }) },
       'sep', { label: t('sheet.cf.clearSelection'), icon: 'clear', run: () => clearRules(true) },
       { label: t('sheet.cf.clearSheet'), icon: 'trash', run: () => clearRules(false) },
+      'sep', { label: t('sheet.m.kind.iconSet'), icon: 'shCfIcons', items: ['3Arrows', '3TrafficLights1', '3Symbols', '3Flags', '4Arrows', '5Arrows', '5Quarters', '5Rating'].map((id) => ({ label: t(`sheet.m.icons.${id}`), flag: iconImage(id, 0), run: () => addRule({ type: 'iconSet', iconSet: id }) })) },
+      ...app.menuItems(['sep', 'sh.cfNew', 'sh.cfManage']),
     ], anchor ?? app.anchor('sh.conditional'))),
     'sh.formatPainter': C('cmd.formatPainter', 'formatPainter', () => { const e = ed(); e.painter = e.painter ? null : { sheet: S(), range: e.range }; app.refresh(); app.notify('info', t(e.painter ? 'sheet.painterOn' : 'sheet.painterOff')); }, { checked: () => has() && Boolean(ed().painter) }),
     // data
     'sh.sortAsc': C('sheet.sortAsc', 'shSortAsc', () => quickSort(true)),
     'sh.sortDesc': C('sheet.sortDesc', 'shSortDesc', () => quickSort(false)),
-    'sh.sortCustom': C('sheet.sortCustom', 'sort', () => sortDialog()),
+    'sh.sortCustom': C('sheet.sortCustom', 'sort', () => rul.sortDialog()),
     'sh.filter': C('sheet.filter', 'filter', () => toggleFilter(), { key: 'Ctrl+Shift+L', checked: () => has() && Boolean(ed().sheet.filter) }),
     'sh.clearFilter': C('sheet.clearFilter', 'filterClear', () => { const f = ed().sheet.filter; if (f) ed().apply('clearFilter', Object.keys(f.columns ?? {}).map((col) => ({ op: 'filterColumn', sheet: S(), col: Number(col), criteria: null }))); }, { enabled: () => has() && Boolean(ed().sheet.filter && Object.keys(ed().sheet.filter.columns ?? {}).length) }),
     'sh.removeDuplicates': C('sheet.removeDuplicates', 'shDedupe', () => dedupeDialog()),
-    'sh.textToColumns': C('sheet.textToColumns', 'columns', () => textToColumnsDialog()),
-    'sh.validation': C('sheet.validation', 'shValidation', () => validationDialog()),
+    'sh.textToColumns': C('sheet.textToColumns', 'columns', () => mor.textToColumns()),
+    'sh.validation': C('sheet.validation', 'shValidation', () => rul.validationDialog()),
     'sh.clearValidation': C('sheet.clearValidation', 'shValidationClear', () => {
       const e = ed(); const range = e.range;
       const ops = (e.sheet.validation ?? []).map((v, i) => [v, i]).filter(([v]) => overlaps(v.range, range)).reverse().map(([, i]) => ({ op: 'validation', sheet: S(), index: i, rule: null }));
       if (ops.length) e.apply('clearValidation', ops);
     }),
-    'sh.names': C('sheet.names', 'tag', () => namesDialog(), { key: 'Ctrl+F3' }),
-    'sh.defineName': C('sheet.defineName', 'shDefineName', async () => {
-      const v = await formDialog({ title: t('sheet.defineName'), icon: 'shDefineName', fields: [{ id: 'name', label: t('sheet.name'), icon: 'tag', value: '', autofocus: true }, { id: 'ref', label: t('sheet.reference'), icon: 'goTo', value: `${ed().quotedSheet()}!${absolute(rangeName(ed().range))}` }] });
-      if (v?.name?.trim()) ed().apply('name', [{ op: 'name', name: v.name.trim(), ref: v.ref }]);
-    }),
+    'sh.names': C('sheet.names', 'tag', () => mor.namesDialog(), { key: 'Ctrl+F3' }),
+    'sh.defineName': C('sheet.defineName', 'shDefineName', () => mor.nameDialog()),
     // view
     'sh.freeze': C('sheet.freeze', 'shFreeze', () => { const { r, c } = at(); ed().apply('freeze', [{ op: 'freeze', sheet: S(), rows: r, cols: c }]); }, { checked: () => has() && Boolean(ed().sheet.freeze?.rows || ed().sheet.freeze?.cols) }),
     'sh.freezeRow': C('sheet.freezeRow', 'shFreezeRow', () => ed().apply('freeze', [{ op: 'freeze', sheet: S(), rows: 1, cols: 0 }])),
     'sh.freezeCol': C('sheet.freezeCol', 'shFreezeCol', () => ed().apply('freeze', [{ op: 'freeze', sheet: S(), rows: 0, cols: 1 }])),
     'sh.unfreeze': C('sheet.unfreeze', 'shUnfreeze', () => ed().apply('freeze', [{ op: 'freeze', sheet: S(), rows: 0, cols: 0 }]), { enabled: () => has() && Boolean(ed().sheet.freeze?.rows || ed().sheet.freeze?.cols) }),
     'sh.gridlines': C('sheet.gridlines', 'grid', () => ed().apply('gridlines', [{ op: 'gridlines', sheet: S(), show: ed().sheet.gridlines === false }]), { checked: () => has() && ed().sheet.gridlines !== false }),
-    // pivot tables, sparklines, what-if analysis, outline, protection
-    'sh.pivot': C('sheet.pivot', 'shPivot', () => pivotDialog()),
-    'sh.pivotEdit': C('sheet.pivotEdit', 'shPivotEdit', () => pivotDialog(pivotAt()), { enabled: () => has() && Boolean(pivotAt()) }),
-    'sh.pivotRefresh': C('sheet.pivotRefresh', 'shPivotRefresh', () => { const p = pivotAt() ?? (ed().sheet.pivots ?? [])[0]; if (p) ed().apply('refreshPivot', [{ op: 'refreshPivot', sheet: S(), id: p.id }]); }, { enabled: () => has() && Boolean((ed().sheet.pivots ?? []).length) }),
-    'sh.pivotRefreshAll': C('sheet.pivotRefreshAll', 'shPivotRefreshAll', () => ed().apply('refreshPivot', [{ op: 'refreshPivot' }]), { enabled: () => has() && ed().book.sheets.some((s) => (s.pivots ?? []).length) }),
-    'sh.pivotDelete': C('sheet.pivotDelete', 'shPivotDelete', () => { const p = pivotAt(); if (p) ed().apply('pivotDelete', [{ op: 'pivot', sheet: S(), id: p.id, pivot: null }]); }, { enabled: () => has() && Boolean(pivotAt()) }),
+    // sparklines, what-if analysis, outline, protection (pivot tables: pivots.js)
     'sh.sparkLine': C('sheet.sparkLine', 'shSparkLine', () => sparklineDialog('line')),
     'sh.sparkColumn': C('sheet.sparkColumn', 'shSparkColumn', () => sparklineDialog('column')),
     'sh.sparkWinLoss': C('sheet.sparkWinLoss', 'shSparkWinLoss', () => sparklineDialog('winLoss')),
@@ -253,9 +263,12 @@ export function sheetKind(app) {
     'sh.protectBook': C('sheet.protectBook', 'shProtectBook', () => protectBook(), { checked: () => has() && Boolean(ed().book.protection) }),
     'sh.lockCells': C('sheet.lockCells', 'shLockCell', () => { const e = ed(); e.styleSelection('locked', { locked: e.activeStyle().locked === false ? null : false }); }, { checked: () => has() && ed().activeStyle().locked !== false }),
   };
-  const tbl = tablesPart({ app, ed, S, has, C, currentRegion, looksLikeHeader, panelState, pivotAt: () => pivotAt() });
+  const pvt = pivotsPart({ app, ed, S, has, C, currentRegion, panelState });
+  Object.assign(commands, pvt.commands);
+  const pivotAt = pvt.at;
+  const tbl = tablesPart({ app, ed, S, has, C, currentRegion, looksLikeHeader, panelState, pivotAt, pivotFields: pvt.fieldsOf });
   Object.assign(commands, tbl.commands);
-  const chx = chartsPart({ app, ed, S, has, C, pivotAt: () => pivotAt() });
+  const chx = chartsPart({ app, ed, S, has, C, pivotAt });
   Object.assign(commands, chx.commands);
   const aud = auditPart({ app, ed, S, has, C });
   const pgl = pageLayoutPart({ app, ed, S, has, C });
@@ -268,6 +281,10 @@ export function sheetKind(app) {
   const shp = shapesPart({ app, ed, S, has, C, panelState });
   Object.assign(commands, shp.commands);
   shp.share(commands);
+  const rul = rulesPart({ app, ed, S, has, C, currentRegion, looksLikeHeader });
+  const mor = morePart({ app, ed, S, has, C, currentRegion, looksLikeHeader });
+  const fil = filesPart({ app, ed, S, C });
+  Object.assign(commands, rul.commands, mor.commands, fil.commands);
 
   // ───────────────────────── small actions
 
@@ -342,28 +359,6 @@ export function sheetKind(app) {
     else ed().apply(insert ? 'insertCells' : 'deleteCells', [{ op: insert ? 'insertCells' : 'deleteCells', sheet: S(), range: ed().range, shift: v.shift }]);
   }
 
-  async function pasteSpecial() {
-    const e = ed();
-    const v = await bodyDialog({
-      title: t('sheet.pasteSpecial'), glyph: 'shPasteSpecial', width: 440,
-      body: formRows([
-        formRow('paste', t('sheet.pasteWhat'), `<select data-ps="what">${['all', 'values', 'formulas', 'formats', 'noBorders', 'widths'].map((id) => opt(id, t(`sheet.paste.${id}`), 'all')).join('')}</select>`),
-        formRow('shTranspose', t('sheet.transpose'), '<label class="switch-wrap"><input type="checkbox" data-ps="transpose"/><span class="switch"></span></label>'),
-        formRow('shSkipBlanks', t('sheet.skipBlanks'), '<label class="switch-wrap"><input type="checkbox" data-ps="skip"/><span class="switch"></span></label>'),
-      ]),
-      read: (box) => ({ what: box.querySelector('[data-ps="what"]').value, transpose: box.querySelector('[data-ps="transpose"]').checked, skip: box.querySelector('[data-ps="skip"]').checked }),
-    });
-    if (!v) return;
-    if (e.clip) {
-      const clip = e.clip;
-      const target = e.range;
-      e.apply('pasteSpecial', [{ op: 'copy', sheet: clip.sheet, from: clip.range, toSheet: S(), to: { r: target.r1, c: target.c1 }, what: v.what, transpose: v.transpose, cut: false, skipBlanks: v.skip }]);
-    } else {
-      const text = await app.readText();
-      e.pasteText(text, '', v.what, v.transpose);
-    }
-  }
-
   async function commentDialog() {
     const e = ed();
     const { r, c } = e.sel.active;
@@ -371,18 +366,6 @@ export function sheetKind(app) {
     const v = await formDialog({ title: t('sheet.comment'), icon: 'commentAdd', fields: [{ id: 'text', label: t('sheet.commentText'), icon: 'comment', value: current?.text ?? '', autofocus: true }] });
     if (!v) return;
     e.apply('comment', [{ op: 'comment', sheet: S(), r, c, note: v.text.trim() ? { author: app.author(), text: v.text.trim() } : null }]);
-  }
-
-  async function linkDialog() {
-    const e = ed();
-    const { r, c } = e.sel.active;
-    const cell = e.cell(r, c);
-    const v = await formDialog({ title: t('sheet.link'), icon: 'link', fields: [{ id: 'url', label: t('sheet.linkAddress'), icon: 'link', value: cell?.link ?? 'https://', autofocus: true }, { id: 'text', label: t('sheet.linkText'), icon: 'textTool', value: cell?.d ?? '' }] });
-    if (!v) return;
-    const ops = [{ op: 'link', sheet: S(), r, c, url: v.url.trim() && v.url.trim() !== 'https://' ? v.url.trim() : null }];
-    if (v.text && v.text !== cell?.d) ops.unshift({ op: 'set', sheet: S(), r, c, input: v.text });
-    else if (!cell?.d && v.url) ops.unshift({ op: 'set', sheet: S(), r, c, input: v.url });
-    e.apply('link', ops);
   }
 
   async function functionDialog() {
@@ -411,14 +394,19 @@ export function sheetKind(app) {
       read: () => picked,
     });
     if (!name) return;
+    const info = list.find((f) => f.name === name);
+    const pos0 = e.mode === 'ready' ? null : e.rich.where();
+    // Then its arguments; a formula being typed goes on after them.
+    const call = argumentsOf(info.syntax).args.length ? await argumentForm({ app, e, info }) : `${name}()`;
+    if (!call) return;
     const current = e.mode === 'ready' ? '' : e.input.value;
-    if (e.mode === 'ready') e.beginEdit('edit', `=${name}(`);
-    else { const field = e.input; const pos = field.selectionStart; field.setRangeText(`${current.startsWith('=') ? '' : '='}${name}(`, pos, field.selectionEnd, 'end'); e.bar.value = field.value; e.placeInput(); }
+    if (e.mode === 'ready') { e.beginEdit('edit', `=${call}`); await e.commitEdit(0, 0, { stay: true }); } else { const { field, start, end } = pos0; field.focus(); field.setRangeText(`${current.startsWith('=') ? '' : '='}${call}`, start, end, 'end'); e.input.value = field.value; e.bar.value = field.value; e.rich.follow(); e.placeInput(); e.updateEditAids(field); e.draw(); }
   }
 
   async function formatCellsDialog(focus = 'number') {
     const e = ed();
     const st = e.activeStyle();
+    const more = moreRows(st);
     const fonts = fontNames(app);
     const numId = numFormatId(st.numFmt);
     const cell = e.cell(e.sel.active.r, e.sel.active.c);
@@ -429,20 +417,23 @@ export function sheetKind(app) {
       formRow('edit', t('sheet.fmt.code'), `<input type="text" data-fc="code" value="${escapeHtml(st.numFmt ?? 'General')}" spellcheck="false"/>`),
       formRow('eye', t('sheet.fmt.sample'), '<output data-fc="sample" class="fc-sample"></output>'),
       `<h4 class="dialog-section">${icon('alignCenter')}${escapeHtml(t('sheet.fmt.alignment'))}</h4>`,
-      formRow('alignLeft', t('sheet.fmt.hAlign'), `<select data-fc="hAlign">${['general', 'left', 'center', 'right', 'justify', 'fill', 'centerAcross'].map((id) => opt(id, t(`sheet.h.${id}`), st.hAlign ?? 'general')).join('')}</select>`),
-      formRow('valignMiddle', t('sheet.fmt.vAlign'), `<select data-fc="vAlign">${['top', 'middle', 'bottom'].map((id) => opt(id, t(`sheet.v.${id}`), st.vAlign ?? 'bottom')).join('')}</select>`),
+      formRow('alignLeft', t('sheet.fmt.hAlign'), `<select data-fc="hAlign">${H_ALIGNS.map((id) => opt(id, t(`sheet.h.${id}`), st.hAlign ?? 'general')).join('')}</select>`),
+      formRow('valignMiddle', t('sheet.fmt.vAlign'), `<select data-fc="vAlign">${V_ALIGNS.map((id) => opt(id, t(`sheet.v.${id}`), st.vAlign ?? 'bottom')).join('')}</select>`),
       formRow('shWrap', t('sheet.wrap'), `<label class="switch-wrap"><input type="checkbox" data-fc="wrap" ${st.wrap ? 'checked' : ''}/><span class="switch"></span></label>`),
       formRow('indentMore', t('sheet.fmt.indent'), `<input type="number" data-fc="indent" min="0" max="15" step="1" value="${st.indent ?? 0}"/>`),
-      formRow('rotateRight', t('sheet.fmt.rotate'), `<input type="number" data-fc="rotate" min="-90" max="90" step="5" value="${st.rotate ?? 0}" data-unit="°"/>`),
+      formRow('rotateRight', t('sheet.fmt.rotate'), `<input type="number" data-fc="rotate" min="-90" max="90" step="5" value="${st.rotate === 255 ? 0 : st.rotate ?? 0}" data-unit="°"/>`),
+      ...more.align,
       `<h4 class="dialog-section">${icon('font')}${escapeHtml(t('sheet.fmt.font'))}</h4>`,
       formRow('font', t('sheet.fmt.fontName'), `<select data-fc="font">${[...new Set([st.font ?? 'Malgun Gothic', ...fonts])].map((f) => opt(f, f, st.font ?? 'Malgun Gothic')).join('')}</select>`),
       formRow('fontUp', t('sheet.fmt.size'), `<input type="number" data-fc="size" min="1" max="409" step="0.5" value="${st.size ?? 11}" data-unit="pt"/>`),
       formRow('bold', t('sheet.fmt.style'), ['bold', 'italic', 'underline', 'strike'].map((k) => `<label class="check-chip"><input type="checkbox" data-fc="${k}" ${st[k] ? 'checked' : ''}/>${icon(k)}</label>`).join('')),
+      ...more.font,
       formRow('textColor', t('sheet.fmt.color'), `<input type="color" data-fc="color" value="${st.color ?? '#000000'}"/>`),
       `<h4 class="dialog-section" ${focus === 'border' ? 'data-focus' : ''}>${icon('tableBorders')}${escapeHtml(t('sheet.fmt.borderFill'))}</h4>`,
       formRow('fillColor', t('sheet.fillColor'), `<span class="fc-fill"><label class="check-chip"><input type="checkbox" data-fc="hasFill" ${st.fill ? 'checked' : ''}/>${escapeHtml(t('sheet.fmt.useFill'))}</label><input type="color" data-fc="fill" value="${st.fill ?? '#ffff00'}"/></span>`),
+      ...more.fill,
       formRow('tableBorders', t('sheet.fmt.borderPreset'), `<select data-fc="border">${opt('', t('sheet.fmt.keepBorder'), '')}${BORDER_PRESETS.map(([id]) => opt(id, t(`sheet.border.${id}`), '')).join('')}</select>`),
-      formRow('lineWeight', t('sheet.fmt.borderStyle'), `<select data-fc="borderStyle">${['thin', 'medium', 'thick', 'dashed', 'dotted', 'double', 'hair'].map((id) => opt(id, t(`sheet.line.${id}`), 'thin')).join('')}</select>`),
+      formRow('lineWeight', t('sheet.fmt.borderStyle'), `<select data-fc="borderStyle">${LINE_STYLES.map((id) => opt(id, t(`sheet.line.${id}`), 'thin')).join('')}</select>`),
       formRow('lineColor', t('sheet.fmt.borderColor'), '<input type="color" data-fc="borderColor" value="#000000"/>'),
       `<h4 class="dialog-section" ${focus === 'protection' ? 'data-focus' : ''}>${icon('shLockCell')}${escapeHtml(t('sheet.fmt.protection'))}</h4>`,
       formRow('shLockCell', t('sheet.fmt.locked'), `<label class="switch-wrap"><input type="checkbox" data-fc="locked" ${st.locked === false ? '' : 'checked'}/><span class="switch"></span></label>`),
@@ -457,6 +448,7 @@ export function sheetKind(app) {
         cat.addEventListener('change', () => { const f = NUM_FORMATS().find(([id]) => id === cat.value); if (f) code.value = f[1]; preview(); });
         code.addEventListener('input', () => { cat.value = numFormatId(code.value); preview(); });
         preview();
+        watchMore(box);
         box.querySelector('[data-focus]')?.scrollIntoView({ block: 'start' });
       },
       read: (box) => {
@@ -476,6 +468,7 @@ export function sheetKind(app) {
             fill: get('hasFill').checked ? get('fill').value : null,
             locked: get('locked').checked ? null : false,
             hidden: get('hidden').checked || null,
+            ...readMore(box, st),
           },
           border: get('border').value, borderStyle: get('borderStyle').value, borderColor: get('borderColor').value,
         };
@@ -485,27 +478,6 @@ export function sheetKind(app) {
     const ops = [{ op: 'style', sheet: S(), ranges: e.usedRanges(), patch: v.patch }];
     if (v.border) ops.push({ op: 'border', sheet: S(), ranges: e.usedRanges(), preset: v.border, style: v.borderStyle, color: v.borderColor });
     e.apply('formatCells', ops);
-  }
-
-  async function sortDialog() {
-    const e = ed();
-    let range = e.range;
-    if (range.r1 === range.r2) range = currentRegion(e, range.r1, range.c1);
-    const header = looksLikeHeader(e, range);
-    const cols = [];
-    for (let c = range.c1; c <= range.c2; c += 1) cols.push([c, header && e.cell(range.r1, c)?.d ? `${colName(c)} — ${e.cell(range.r1, c).d}` : `${t('sheet.column')} ${colName(c)}`]);
-    const keyRow = (i) => formRow(i ? 'sortRows' : 'sort', i ? t('sheet.thenBy') : t('sheet.sortBy'), `<select data-sort-col="${i}">${i ? opt('', t('sheet.none'), '') : ''}${cols.map(([c, label]) => opt(c, label, i ? '' : e.sel.active.c)).join('')}</select><select data-sort-dir="${i}">${opt('asc', t('sheet.ascending'), 'asc')}${opt('desc', t('sheet.descending'), 'asc')}${customLists().map((l, j) => opt(`list:${j}`, l.join(', '), 'asc')).join('')}</select>`);
-    const v = await bodyDialog({
-      title: t('sheet.sortCustom'), glyph: 'sort', width: 560,
-      body: formRows([formRow('table', t('sheet.range'), `<input type="text" data-sort="range" value="${rangeName(range)}"/>`), formRow('tableHeader', t('sheet.hasHeader'), `<label class="switch-wrap"><input type="checkbox" data-sort="header" ${header ? 'checked' : ''}/><span class="switch"></span></label>`), keyRow(0), keyRow(1), keyRow(2), formRow('caseChange', t('sheet.caseSensitive'), '<label class="switch-wrap"><input type="checkbox" data-sort="case"/><span class="switch"></span></label>')]),
-      read: (box) => ({
-        range: parseRange(box.querySelector('[data-sort="range"]').value) ?? range,
-        header: box.querySelector('[data-sort="header"]').checked,
-        caseSensitive: box.querySelector('[data-sort="case"]').checked,
-        keys: [0, 1, 2].map((i) => ({ col: box.querySelector(`[data-sort-col="${i}"]`).value, dir: box.querySelector(`[data-sort-dir="${i}"]`).value })).filter((k) => k.col !== '').map((k) => ({ col: Number(k.col), asc: k.dir !== 'desc', ...(k.dir.startsWith('list:') ? { custom: customLists()[Number(k.dir.slice(5))] ?? [] } : {}) })),
-      }),
-    });
-    if (v) e.apply('sort', [{ op: 'sort', sheet: S(), range: v.range, keys: v.keys, header: v.header, caseSensitive: v.caseSensitive }]);
   }
 
   async function conditionalDialog(type) {
@@ -535,35 +507,6 @@ export function sheetKind(app) {
       },
     });
     if (v) e.apply('conditional', [{ op: 'conditional', sheet: S(), index: null, rule: v }]);
-  }
-
-  async function validationDialog() {
-    const e = ed();
-    const range = e.range;
-    const current = (e.sheet.validation ?? []).findIndex((v) => overlaps(v.range, range));
-    const rule = current >= 0 ? e.sheet.validation[current] : { type: 'list', op: 'between', values: [], list: [], allowBlank: true, error: '' };
-    const v = await bodyDialog({
-      title: t('sheet.validation'), glyph: 'shValidation', width: 520,
-      body: formRows([
-        formRow('table', t('sheet.range'), `<input type="text" data-dv="range" value="${rangeName(current >= 0 ? rule.range : range)}"/>`),
-        formRow('shValidation', t('sheet.dv.allow'), `<select data-dv="type">${['list', 'whole', 'decimal', 'date', 'time', 'textLength', 'custom'].map((id) => opt(id, t(`sheet.dv.${id}`), rule.type)).join('')}</select>`),
-        formRow('sort', t('sheet.dv.op'), `<select data-dv="op">${['between', 'notBetween', 'equal', 'notEqual', 'greater', 'less', 'greaterOrEqual', 'lessOrEqual'].map((id) => opt(id, t(`sheet.op.${id}`), rule.op ?? 'between')).join('')}</select>`),
-        formRow('edit', t('sheet.dv.values'), `<input type="text" data-dv="values" value="${escapeHtml(rule.type === 'list' ? (rule.list ?? []).join(', ') : (rule.values ?? []).join(', '))}" placeholder="${escapeHtml(t('sheet.dv.valuesTip'))}"/>`),
-        formRow('check', t('sheet.dv.allowBlank'), `<label class="switch-wrap"><input type="checkbox" data-dv="blank" ${rule.allowBlank !== false ? 'checked' : ''}/><span class="switch"></span></label>`),
-        formRow('info', t('sheet.dv.prompt'), `<input type="text" data-dv="prompt" value="${escapeHtml(rule.prompt ?? '')}"/>`),
-        formRow('warning', t('sheet.dv.error'), `<input type="text" data-dv="error" value="${escapeHtml(rule.error ?? '')}"/>`),
-      ]),
-      extraButtons: current >= 0 ? [{ id: 'remove', label: t('sheet.clearValidation'), icon: 'trash', danger: true }] : [],
-      read: (box) => {
-        const get = (k) => box.querySelector(`[data-dv="${k}"]`);
-        const r = parseRange(get('range').value);
-        if (!r) return null;
-        const type = get('type').value;
-        const parts = get('values').value.split(',').map((s) => s.trim()).filter(Boolean);
-        return { range: r, type, op: get('op').value, values: type === 'list' ? [] : parts, list: type === 'list' ? parts : [], allowBlank: get('blank').checked, prompt: get('prompt').value, error: get('error').value };
-      },
-    });
-    if (v) e.apply('validation', [{ op: 'validation', sheet: S(), index: current >= 0 ? current : null, rule: v }]);
   }
 
   async function chartDialog(id = null) {
@@ -614,7 +557,8 @@ export function sheetKind(app) {
       },
       read: (box) => {
         const data = box.querySelector('[data-ch="data"]').value.trim();
-        if (!parseRange(data.split('!').pop())) return null;
+        // (A chart whose series were set one by one has no range of its own.)
+        if (data !== (existing?.data ?? null) && !parseRange(data.split('!').pop())) return null;
         return { type: box.querySelector('[data-ch="type"]').value, data, title: box.querySelector('[data-ch="title"]').value, legend: box.querySelector('[data-ch="legend"]').value, seriesInRows: box.querySelector('[data-ch="rows"]').checked, headers: true };
       },
     });
@@ -648,36 +592,8 @@ export function sheetKind(app) {
     }
   }
 
-  async function textToColumnsDialog() {
-    const e = ed();
-    const v = await formDialog({ title: t('sheet.textToColumns'), icon: 'columns', fields: [{ id: 'delimiter', label: t('sheet.delimiter'), icon: 'columns', type: 'select', value: ',', options: [[',', t('sheet.delim.comma')], ['\t', t('sheet.delim.tab')], [';', t('sheet.delim.semicolon')], [' ', t('sheet.delim.space')], ['|', '|']] }] });
-    if (v) e.apply('textToColumns', [{ op: 'textToColumns', sheet: S(), range: e.range, delimiter: v.delimiter }]);
-  }
-
-  async function namesDialog() {
-    const e = ed();
-    const names = e.book.names ?? [];
-    const v = await bodyDialog({
-      title: t('sheet.names'), glyph: 'tag', width: 520, ok: t('action.close'),
-      body: names.length ? `<div class="names-list">${names.map((n) => `<div class="names-row"><b>${escapeHtml(n.name)}</b><code>${escapeHtml(n.ref)}</code><button type="button" class="icon-button" data-name-del="${escapeHtml(n.name)}" title="${escapeHtml(t('action.delete'))}" aria-label="${escapeHtml(t('action.delete'))}">${icon('trash')}</button></div>`).join('')}</div>` : `<p class="muted">${escapeHtml(t('sheet.noNames'))}</p>`,
-      onMount: (box) => box.addEventListener('click', (ev) => {
-        const b = ev.target.closest('[data-name-del]');
-        if (!b) return;
-        e.apply('name', [{ op: 'name', name: b.dataset.nameDel, ref: null }]);
-        b.closest('.names-row').remove();
-      }),
-      read: () => true,
-    });
-    void v;
-  }
-
   // ───────────────────────── pivot tables, sparklines, what-if, outline, protection
 
-  /** The pivot table under the active cell (or `r`, `c`). */
-  function pivotAt(r = ed()?.sel.active.r, c = ed()?.sel.active.c) {
-    const e = ed();
-    return e ? (e.sheet.pivots ?? []).find((p) => p.range && r >= p.range.r1 && r <= p.range.r2 && c >= p.range.c1 && c <= p.range.c2) ?? null : null;
-  }
   /** Sparklines whose cells are in `range`: [{ group, gi, ii, item }]. */
   function sparksIn(range) {
     const out = [];
@@ -685,82 +601,7 @@ export function sheetKind(app) {
     return out;
   }
   const hasOutline = () => Object.keys(ed().sheet.rowLevels ?? {}).length > 0 || Object.keys(ed().sheet.colLevels ?? {}).length > 0;
-  const PIVOT_FUNCS = ['sum', 'count', 'average', 'min', 'max', 'product'];
   const SUBTOTAL_FUNCS = ['sum', 'count', 'average', 'max', 'min', 'product', 'countNums', 'stdev', 'var'];
-  const fieldsOf = (source) => app.core('sheet.pivotFields', { id: ed().id, sheet: S(), source });
-
-  /** The edited pivot table; fields that only a slicer filters keep their filter unless they became report filters. */
-  const withSlicerFilters = (old, next) => {
-    const slicerFields = (old.slicerFields ?? []).filter((f) => !next.filters.some((x) => x.field === f));
-    return { ...old, ...next, range: null, slicerFields, filters: [...next.filters, ...(old.filters ?? []).filter((x) => slicerFields.includes(x.field))] };
-  };
-
-  async function pivotDialog(existing = null) {
-    const e = ed();
-    let range = e.range;
-    if (!existing && range.r1 === range.r2 && range.c1 === range.c2) range = currentRegion(e, range.r1, range.c1);
-    const source = existing?.source ?? `${e.quotedSheet()}!${rangeName(range)}`;
-    const roles = {}; const funcs = {}; const items = {};
-    if (existing) {
-      for (const f of existing.rows ?? []) roles[f] = 'rows';
-      for (const f of existing.cols ?? []) roles[f] = 'cols';
-      for (const f of existing.filters ?? []) { if (!roles[f.field] && !existing.slicerFields?.includes(f.field)) roles[f.field] = 'filter'; items[f.field] = f.items?.length === 1 ? f.items[0] : ''; }
-      for (const v of existing.values ?? []) { if (!roles[v.field]) roles[v.field] = 'values'; funcs[v.field] = v.func ?? 'sum'; }
-    }
-    let info = await fieldsOf(source).catch(() => ({ fields: [], items: [] }));
-    const roleOpts = (cur) => ['', 'rows', 'cols', 'values', 'filter'].map((id) => opt(id, t(`sheet.pv.role.${id || 'none'}`), cur ?? '')).join('');
-    const fieldRows = () => (info.fields.length
-      ? info.fields.map((f, i) => formRow('tag', f, `<select data-pv-role="${i}">${roleOpts(roles[f])}</select><select data-pv-func="${i}">${PIVOT_FUNCS.map((id) => opt(id, t(`sheet.fn.${id}`), funcs[f] ?? 'sum')).join('')}</select><select data-pv-item="${i}">${opt('', t('sheet.pv.all'), items[f] ?? '')}${(info.items[i] ?? []).slice(0, 200).map((it) => opt(it, it || t('sheet.blanks'), items[f] ?? '')).join('')}</select>`)).join('')
-      : `<p class="muted">${escapeHtml(t('sheet.pv.noFields'))}</p>`);
-    const sync = (box) => box.querySelectorAll('[data-pv-role]').forEach((el) => {
-      const i = el.dataset.pvRole;
-      box.querySelector(`[data-pv-func="${i}"]`).disabled = el.value !== 'values';
-      box.querySelector(`[data-pv-item="${i}"]`).disabled = el.value !== 'filter';
-    });
-    const near = `${colName(Math.min(MAX_COLS - 1, range.c2 + 2))}${range.r1 + 1}`;
-    const v = await bodyDialog({
-      title: t(existing ? 'sheet.pivotEdit' : 'sheet.pivot'), glyph: existing ? 'shPivotEdit' : 'shPivot', width: 640,
-      body: `<div class="pv-dialog">${formRows([
-        formRow('table', t('sheet.pv.source'), `<input type="text" data-pv="source" value="${escapeHtml(source)}" spellcheck="false"/>`),
-        existing ? '' : formRow('pageAdd', t('sheet.pv.place'), `<select data-pv="place">${opt('new', t('sheet.pv.newSheet'), 'new')}${opt('here', t('sheet.pv.thisSheet'), 'new')}</select><input type="text" data-pv="at" value="${near}" spellcheck="false"/>`),
-        formRow('shSubtotal', t('sheet.pv.subtotals'), `<label class="switch-wrap"><input type="checkbox" data-pv="subtotals" ${existing?.subtotals === false ? '' : 'checked'}/><span class="switch"></span></label>`),
-        formRow('shSum', t('sheet.pv.grandTotals'), `<label class="switch-wrap"><input type="checkbox" data-pv="totals" ${existing && existing.colTotals === false ? '' : 'checked'}/><span class="switch"></span></label>`),
-      ], 150)}<h4 class="dialog-section">${icon('list')}${escapeHtml(t('sheet.pv.fields'))}</h4><div class="pv-fields form-rows" style="--label-col:150px">${fieldRows()}</div></div>`,
-      onMount: (box) => {
-        sync(box);
-        box.addEventListener('change', async (ev) => {
-          if (ev.target.matches('[data-pv="source"]')) {
-            info = await fieldsOf(ev.target.value).catch(() => ({ fields: [], items: [] }));
-            box.querySelector('.pv-fields').innerHTML = fieldRows();
-          }
-          sync(box);
-        });
-      },
-      read: (box) => {
-        const p = { source: box.querySelector('[data-pv="source"]').value.trim(), rows: [], cols: [], values: [], filters: [], subtotals: box.querySelector('[data-pv="subtotals"]').checked };
-        p.rowTotals = box.querySelector('[data-pv="totals"]').checked;
-        p.colTotals = p.rowTotals;
-        info.fields.forEach((f, i) => {
-          const role = box.querySelector(`[data-pv-role="${i}"]`)?.value;
-          if (role === 'rows' || role === 'cols') p[role].push(f);
-          if (role === 'values') p.values.push({ field: f, func: box.querySelector(`[data-pv-func="${i}"]`).value });
-          if (role === 'filter') { const item = box.querySelector(`[data-pv-item="${i}"]`).value; p.filters.push({ field: f, items: item ? [item] : null }); }
-        });
-        if (!p.values.length && !p.rows.length && !p.cols.length) { app.notify('warning', t('sheet.pv.pickField')); return null; }
-        const place = box.querySelector('[data-pv="place"]')?.value ?? 'here';
-        const at = parseRange(box.querySelector('[data-pv="at"]')?.value ?? '') ?? { r1: 0, c1: 0 };
-        return { pivot: p, place, at };
-      },
-    });
-    if (!v) return;
-    if (existing) { await e.apply('pivotEdit', [{ op: 'pivot', sheet: S(), id: existing.id, pivot: withSlicerFilters(existing, v.pivot) }]); return; }
-    if (v.place === 'new') {
-      const at = S() + 1;
-      await e.apply('pivot', [{ op: 'addSheet', at }, { op: 'pivot', sheet: at, id: '', pivot: { ...v.pivot, r: 2, c: 0 } }]);
-      if (e.sheetIndex === at) e.select(2, 0);
-    } else await e.apply('pivot', [{ op: 'pivot', sheet: S(), id: '', pivot: { ...v.pivot, r: v.at.r1, c: v.at.c1 } }]);
-  }
-
   async function sparklineDialog(kind) {
     const e = ed();
     let range = e.range;
@@ -1003,9 +844,10 @@ export function sheetKind(app) {
     const fnMenu = (cat) => ({ label: t(`sheet.cat.${cat}`), icon: 'shFunction', items: (e?.functions ?? []).filter((f) => f.category === cat).slice(0, 60).map((f) => ({ label: f.name, icon: 'shFunction', tip: f.description, run: () => { if (e.mode === 'ready') e.beginEdit('edit', `=${f.name}(`); } })) });
     return {
       edit: [
-        ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'sh.pasteSpecial', 'sep', 'sh.fillDown', 'sh.fillRight']),
+        ...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'sh.pasteValues', 'sh.pasteSpecial', 'sh.insertCopied']),
+        { label: t('sheet.m.fill'), icon: 'shFillDown', items: menuItems(['sh.fillDown', 'sh.fillRight', 'sh.fillUp', 'sh.fillLeft', 'sep', 'sh.fillSheets', 'sh.fillJustify', 'sep', 'sh.toValues']) },
         { label: t('sheet.clear'), icon: 'clear', items: menuItems(['sh.clearAll', 'sh.clearContents', 'sh.clearFormats', 'sh.clearComments']) },
-        ...menuItems(['sep', 'sh.insertCells', 'sh.deleteCells', 'sep', 'selectAll', 'find', 'replace', 'sh.goTo', 'sh.goToSpecial', 'sep', 'hanja', 'hanjaToHangul', 'sep', 'settings']),
+        ...menuItems(['sep', 'sh.insertCells', 'sh.deleteCells', 'sep', 'selectAll', 'find', 'replace', 'sh.goTo', 'sh.goToSpecial', { label: t('sheet.m.select'), icon: 'shSelectRegion', items: menuItems(['sh.selectRegion', 'sh.selectVisible', 'sep', 'sh.selectRowDiffs', 'sh.selectColDiffs', 'sep', 'sh.selectPrecedents', 'sh.selectDependents']) }, 'sep', 'hanja', 'hanjaToHangul', 'sep', 'settings']),
       ],
       insert: [
         ...menuItems(['sh.insertRowAbove', 'sh.insertRowBelow', 'sh.insertColLeft', 'sh.insertColRight', 'sep', 'sh.insertSheet', 'sep', 'sh.pivot', 'sh.chart', 'sh.pivotChart', 'sh.picture']),
@@ -1016,39 +858,39 @@ export function sheetKind(app) {
       ],
       format: [
         ...menuItems(['sh.formatCells', 'sep']),
-        { label: t('submenu.font'), icon: 'font', items: menuItems(['sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sep', 'sh.fontGrow', 'sh.fontShrink', 'sep', 'sh.textColor', 'sh.fillColor']) },
+        { label: t('submenu.font'), icon: 'font', items: menuItems(['sh.bold', 'sh.italic', 'sh.underline', 'sh.strike', 'sh.superscript', 'sh.subscript', 'sep', 'sh.fontGrow', 'sh.fontShrink', 'sep', 'sh.textColor', 'sh.fillColor']) },
         { label: t('submenu.align'), icon: 'alignCenter', items: menuItems(['sh.alignLeft', 'sh.alignCenter', 'sh.alignRight', 'sep', 'sh.alignTop', 'sh.alignMiddle', 'sh.alignBottom', 'sep', 'sh.wrap', 'sh.indentMore', 'sh.indentLess']) },
         { label: t('sheet.numberFormat'), icon: 'shNumber', items: [...NUM_FORMATS().map(([id, code, glyph]) => ({ label: t(`sheet.num.${id}`), icon: glyph, disabled: !e, run: () => e.styleSelection('numFmt', { numFmt: code === 'General' ? null : code }) })), 'sep', ...menuItems(['sh.decInc', 'sh.decDec'])] },
         { label: t('sheet.borders'), icon: 'tableBorders', items: BORDER_PRESETS.map(([id, glyph]) => ({ label: t(`sheet.border.${id}`), icon: glyph, disabled: !e, run: () => border(id) })) },
         { label: t('sheet.merge'), icon: 'mergeCells', items: [{ label: t('sheet.mergeCenter'), icon: 'mergeCells', disabled: !e, run: () => merge('center') }, { label: t('sheet.mergeAcross'), icon: 'shMergeAcross', disabled: !e, run: () => merge('across') }, { label: t('sheet.mergeOnly'), icon: 'shMergeOnly', disabled: !e, run: () => merge('merge') }, ...menuItems(['sh.unmerge'])] },
         'sep',
-        { label: t('sheet.rowsCols'), icon: 'shRowHeight', items: menuItems(['sh.rowHeight', 'sh.autoFitRows', 'sh.hideRows', 'sh.unhideRows', 'sep', 'sh.colWidth', 'sh.autoFitCols', 'sh.hideCols', 'sh.unhideCols']) },
-        { label: t('sheet.sheetMenu'), icon: 'pageRename', items: menuItems(['sh.renameSheet', 'sh.tabColor', 'sh.duplicateSheet', 'sh.moveSheetLeft', 'sh.moveSheetRight', 'sep', 'sh.hideSheet', 'sh.unhideSheet', 'sh.deleteSheet']) },
+        { label: t('sheet.rowsCols'), icon: 'shRowHeight', items: menuItems(['sh.rowHeight', 'sh.autoFitRows', 'sh.hideRows', 'sh.unhideRows', 'sep', 'sh.colWidth', 'sh.autoFitCols', 'sh.hideCols', 'sh.unhideCols', 'sep', 'sh.defaultSize']) },
+        { label: t('sheet.sheetMenu'), icon: 'pageRename', items: menuItems(['sh.renameSheet', 'sh.tabColor', 'sh.duplicateSheet', 'sh.moveSheetLeft', 'sh.moveSheetRight', 'sep', 'sh.hideSheet', 'sh.unhideSheet', 'sh.deleteSheet', 'sep', 'sh.background']) },
         'sep', ...shp.formatItems(menuItems),
         'sep', { label: t('sheet.conditional'), icon: 'shConditional', disabled: !e, run: () => app.run('sh.conditional') },
-        ...menuItems(['sh.formatPainter', 'sh.clearFormats']),
+        ...menuItems(['sh.cfManage', 'sh.formatPainter', 'sh.clearFormats']),
         'sep', ...pgl.formatMenu(menuItems),
       ],
       data: [
-        ...menuItems(['sh.sortAsc', 'sh.sortDesc', 'sh.sortCustom', 'sep', 'sh.filter', 'sh.clearFilter', 'sep', 'sh.removeDuplicates', 'sh.textToColumns', 'sep', 'sh.validation', 'sh.clearValidation', 'sep']),
+        ...menuItems(['sh.sortAsc', 'sh.sortDesc', 'sh.sortCustom', 'sep', 'sh.filter', 'sh.clearFilter', 'sh.reapplyFilter', 'sep', 'sh.removeDuplicates', 'sh.textToColumns', 'sh.dataForm', 'sep', 'sh.validation', 'sh.clearValidation', 'sh.circleInvalid', 'sh.pickList', 'sep']),
         ...ana.dataItems(menuItems), 'sep',
-        { label: t('sheet.pivotMenu'), icon: 'shPivot', items: menuItems(['sh.pivot', 'sh.pivotEdit', 'sh.pivotRefresh', 'sh.pivotRefreshAll', 'sep', 'sh.pivotDelete']) },
-        { label: t('sheet.whatIf'), icon: 'shGoalSeek', items: menuItems(['sh.goalSeek', 'sh.scenarios', 'sh.dataTable', 'sep', 'sh.solver']) },
+        pvt.menu(menuItems),
+        { label: t('sheet.whatIf'), icon: 'shGoalSeek', items: menuItems(['sh.goalSeek', 'sh.scenarios', 'sh.dataTable', 'sh.forecast', 'sep', 'sh.solver']) },
         ana.analysisMenu(menuItems),
-        { label: t('sheet.outline'), icon: 'shGroup', items: menuItems(['sh.group', 'sh.ungroup', 'sep', 'sh.hideDetail', 'sh.showDetail', 'sh.clearOutline', 'sep', 'sh.subtotal', 'sh.removeSubtotals']) },
-        { label: t('sheet.protection'), icon: 'shProtectSheet', items: menuItems(['sh.protectSheet', 'sh.protectBook', 'sep', 'sh.lockCells']) },
-        ...menuItems(['sep', 'sh.names', 'sh.defineName']),
+        { label: t('sheet.outline'), icon: 'shGroup', items: menuItems(['sh.group', 'sh.ungroup', 'sh.autoOutline', 'sep', 'sh.hideDetail', 'sh.showDetail', 'sh.clearOutline', 'sep', 'sh.subtotal', 'sh.removeSubtotals']) },
+        { label: t('sheet.protection'), icon: 'shProtectSheet', items: menuItems(['sh.protectSheet', 'sh.protectBook', 'sep', 'sh.lockCells', 'sh.openRanges']) },
+        ...menuItems(['sep', 'sh.bookLinks', 'sh.compareSheets', 'sh.statistics']),
       ],
       formulas: [
-        ...menuItems(['sh.insertFunction', 'sep', 'sh.autoSum', 'sh.autoAverage', 'sh.autoCount', 'sh.autoMax', 'sh.autoMin', 'sep']),
+        ...menuItems(['sh.insertFunction', 'sh.functionArgs', 'sep', 'sh.autoSum', 'sh.autoAverage', 'sh.autoCount', 'sh.autoMax', 'sh.autoMin', 'sep']),
         ...FUNCTION_CATEGORIES.map(fnMenu),
-        'sep', ...menuItems(['sh.names', 'sh.defineName']),
+        'sep', ...menuItems(['sh.names', 'sh.defineName', 'sh.pasteName', 'sh.namesFrom', 'sh.applyNames', 'sep', 'sh.calculate', 'sh.calcOptions']),
         'sep', ...aud.formulasMenu(menuItems), ...menuItems(['sh.goToSpecial']),
       ],
       view: [
-        { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100']) },
-        'sep', ...pgl.viewMenu(menuItems), 'sep', ...win.viewMenu(menuItems),
-        'sep', ...menuItems(['sh.freeze', 'sh.freezeRow', 'sh.freezeCol', 'sh.unfreeze', 'sep', 'sh.gridlines', 'sh.showFormulas', 'sh.watchWindow', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
+        { label: t('submenu.zoom'), icon: 'zoomIn', items: menuItems(['zoomIn', 'zoomOut', 'zoom100', 'sh.zoomSelection']) },
+        'sep', ...pgl.viewMenu(menuItems), ...menuItems(['sh.namedViews']), 'sep', ...win.viewMenu(menuItems),
+        'sep', ...menuItems(['sh.freeze', 'sh.freezeRow', 'sh.freezeCol', 'sh.unfreeze', 'sep', { label: t('sheet.m.show'), icon: 'eye', items: menuItems(['sh.gridlines', 'sh.headings', 'sh.zeros', 'sh.formulaBar', 'sh.showFormulas', 'sep', 'sh.r1c1']) }, 'sh.watchWindow', 'sep', 'leftPanel', 'rightPanel', 'bottomPanel', 'statusBar', 'sep']),
         { label: `${t('cmd.themeMenu')}…`, icon: 'palette', run: () => app.run('themeMenu') },
         ...menuItems(['language', 'sep', 'home']),
       ],
@@ -1057,7 +899,7 @@ export function sheetKind(app) {
 
   /** Right click on the cells. */
   function cellMenu(e, event) {
-    const items = app.menuItems(['cut', 'copy', 'paste', 'sh.pasteSpecial', 'sep']);
+    const items = app.menuItems(['cut', 'copy', 'paste', 'sh.pasteSpecial', ...(e.clip ? ['sh.insertCopied'] : []), 'sep']);
     const range = e.sel.ranges[0];
     const wholeRows = range.c1 === 0 && range.c2 >= MAX_COLS - 1;
     const wholeCols = range.r1 === 0 && range.r2 >= MAX_ROWS - 1;
@@ -1068,8 +910,8 @@ export function sheetKind(app) {
       items.push({ label: t('action.delete'), icon: 'trash', items: app.menuItems(['sh.deleteCells', 'sep', 'sh.deleteRows', 'sh.deleteCols']) });
       items.push(...app.menuItems(['sh.clearContents']));
     }
-    items.push('sep', { label: t('sheet.sort'), icon: 'sort', items: app.menuItems(['sh.sortAsc', 'sh.sortDesc', 'sh.sortCustom']) }, ...app.menuItems(['sh.filter', 'sep', 'sh.comment', 'sh.link', 'sep', 'sh.formatCells', 'sh.conditional']));
-    if (pivotAt()) items.push('sep', ...app.menuItems(['sh.pivotEdit', 'sh.pivotRefresh', 'sh.pivotDelete']));
+    items.push('sep', { label: t('sheet.sort'), icon: 'sort', items: app.menuItems(['sh.sortAsc', 'sh.sortDesc', 'sh.sortCustom']) }, ...app.menuItems(['sh.filter', 'sep', 'sh.comment', 'sh.link', 'sep', 'sh.formatCells', 'sh.conditional', 'sh.pickList']));
+    items.push(...pvt.cellMenuItems());
     items.push(...tbl.cellMenuItems());
     items.push(...aud.cellMenuItems());
     items.push(...misc.cellMenuItems());
@@ -1077,9 +919,7 @@ export function sheetKind(app) {
     if (sparksIn(e.range).length) items.push('sep', ...app.menuItems(['sh.sparkClear']));
     if (wholeRows || wholeCols) items.push('sep', ...app.menuItems(['sh.group', 'sh.ungroup']));
     const cell = e.cell(e.sel.active.r, e.sel.active.c);
-    if (cell?.link) items.push({ label: t('sheet.openLink'), icon: 'hyperlink', run: () => app.openLink(cell.link) });
-    const list = (e.sheet.validation ?? []).find((v) => v.type === 'list' && v.range && e.sel.active.r >= v.range.r1 && e.sel.active.r <= v.range.r2 && e.sel.active.c >= v.range.c1 && e.sel.active.c <= v.range.c2);
-    if (list) items.unshift({ label: t('sheet.pickFromList'), icon: 'list', items: (list.list ?? []).map((value) => ({ label: value, icon: 'check', run: () => e.apply('typing', [{ op: 'set', sheet: S(), ...e.sel.active, input: value }]) })) }, 'sep');
+    if (cell?.link) items.push({ label: t('sheet.openLink'), icon: 'hyperlink', run: () => mor.openCellLink(e, cell.link) }, { label: t('sheet.m.removeLink'), icon: 'shLinkBreak', run: () => e.apply('link', [{ op: 'link', sheet: S(), ...e.sel.active, url: null }]) });
     items.push(...(app.extraMenu?.('sheet') ?? []));
     showMenu(items, { left: event.clientX, top: event.clientY });
   }
@@ -1095,45 +935,6 @@ export function sheetKind(app) {
     items.push(...misc.objectMenuItems(e));
     items.push({ label: t('action.delete'), icon: 'trash', danger: true, run: () => e.deleteObject() });
     showMenu(items, { left: event.clientX, top: event.clientY });
-  }
-
-  /** The drop-down of a filter header: sort, and the values to show. */
-  async function filterMenu(e, col, anchor, tableName = null) {
-    const tb = tableName ? (e.sheet.tables ?? []).find((x) => x.name === tableName) : null;
-    const f = tb ? { range: { ...tb.range, r2: tb.range.r2 - (tb.totals ? 1 : 0) }, columns: tb.filter ?? {} } : e.sheet.filter;
-    if (!f) return;
-    const lastRow = tb ? f.range.r2 : Math.max(f.range.r2, e.sheet.rows - 1);
-    const values = new Map();
-    for (let r = f.range.r1 + 1; r <= lastRow; r += 1) { const d = e.cell(r, col)?.d ?? ''; values.set(d, (values.get(d) ?? 0) + 1); }
-    const current = f.columns?.[col] ?? f.columns?.[String(col)];
-    const shown = new Set(current?.values ?? [...values.keys()]);
-    const sorted = [...values.keys()].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
-    const v = await bodyDialog({
-      title: t('sheet.filterColumn', { col: colName(col) }), glyph: 'filter', width: 420,
-      body: `<div class="filter-dialog"><div class="insp-buttons"><button type="button" class="insp-button" data-fl="asc">${icon('shSortAsc')}<span>${escapeHtml(t('sheet.sortAsc'))}</span></button><button type="button" class="insp-button" data-fl="desc">${icon('shSortDesc')}<span>${escapeHtml(t('sheet.sortDesc'))}</span></button></div>
-        <div class="filter-cond">${formRows([formRow('filter', t('sheet.condition'), `<select data-fl="op">${opt('', t('sheet.none'), current?.op ?? '')}${['>', '<', '>=', '<=', '=', '<>', 'contains', 'beginsWith', 'endsWith'].map((o) => opt(o, t(`sheet.cond.${o}`, null, o), current?.op ?? '')).join('')}</select><input type="text" data-fl="value" value="${escapeHtml(current?.value ?? '')}"/>`)], 90)}</div>
-        <input type="text" data-fl="search" placeholder="${escapeHtml(t('sheet.searchValues'))}"/>
-        <label class="check-row"><input type="checkbox" data-fl="all" ${shown.size === values.size ? 'checked' : ''}/><b>${escapeHtml(t('sheet.selectAllValues'))}</b></label>
-        <div class="filter-values">${sorted.map((val) => `<label class="check-row"><input type="checkbox" data-fl-value="${escapeHtml(val)}" ${shown.has(val) ? 'checked' : ''}/><span>${escapeHtml(val || t('sheet.blanks'))}</span><i>${values.get(val)}</i></label>`).join('')}</div></div>`,
-      onMount: (box) => {
-        box.addEventListener('click', (ev) => {
-          const b = ev.target.closest('[data-fl="asc"], [data-fl="desc"]');
-          if (b) { e.apply('sort', [{ op: 'sort', sheet: S(), range: { ...f.range, r2: lastRow }, keys: [{ col, asc: b.dataset.fl === 'asc' }], header: true }]); box.closest('.dialog')?.querySelector('[data-dialog-button="cancel"]')?.click(); }
-        });
-        box.querySelector('[data-fl="all"]').addEventListener('change', (ev) => box.querySelectorAll('[data-fl-value]').forEach((el) => { if (!el.closest('label').hidden) el.checked = ev.target.checked; }));
-        box.querySelector('[data-fl="search"]').addEventListener('input', (ev) => { const q = ev.target.value.toLowerCase(); box.querySelectorAll('[data-fl-value]').forEach((el) => { el.closest('label').hidden = q && !el.dataset.flValue.toLowerCase().includes(q); }); });
-      },
-      read: (box) => {
-        const op = box.querySelector('[data-fl="op"]').value;
-        if (op) return { criteria: { op, value: box.querySelector('[data-fl="value"]').value } };
-        const checked = [...box.querySelectorAll('[data-fl-value]')].filter((el) => el.checked).map((el) => el.dataset.flValue);
-        return { criteria: checked.length === values.size ? null : { values: checked } };
-      },
-    });
-    if (!v || (v.criteria === null && !current)) return;
-    if (tb) e.apply('filter', [{ op: 'tableFilter', sheet: S(), table: tb.name, col, criteria: v.criteria }]);
-    else e.apply('filter', [{ op: 'filterColumn', sheet: S(), col, criteria: v.criteria }]);
-    void anchor;
   }
 
   // ───────────────────────── tool bars
@@ -1211,23 +1012,7 @@ export function sheetKind(app) {
   function analysisBody(e) {
     const s = e.sheet;
     const out = [];
-    const p = pivotAt();
-    if (p) {
-      const cached = panelState.pvFields;
-      if (!cached || cached.source !== p.source) {
-        panelState.pvFields = { source: p.source, fields: [] };
-        fieldsOf(p.source).then((info) => { panelState.pvFields = { source: p.source, fields: info.fields }; app.renderPanels('right'); }).catch(() => {});
-      }
-      const roleOf = (f) => (p.rows.includes(f) ? 'rows' : p.cols.includes(f) ? 'cols' : p.values.some((v) => v.field === f) ? 'values' : p.filters.some((x) => x.field === f) && !p.slicerFields?.includes(f) ? 'filter' : '');
-      out.push(section('shPivot', `${t('sheet.pivotMenu')} · ${p.name || p.id}`, [
-        row('table', t('sheet.pv.source'), `<code>${escapeHtml(p.source)}</code>`),
-        ...(panelState.pvFields.fields ?? []).map((f, i) => row('tag', f, select(`pvRole:${i}`, roleOf(f), ['', 'rows', 'cols', 'values', 'filter'].map((id) => [id, t(`sheet.pv.role.${id || 'none'}`)])))),
-        ...p.values.map((v, i) => row('shSum', v.field, select(`pvFunc:${i}`, v.func ?? 'sum', PIVOT_FUNCS.map((id) => [id, t(`sheet.fn.${id}`)])))),
-        row('shSubtotal', t('sheet.pv.subtotals'), toggle('pvSubtotals', p.subtotals !== false)),
-        row('shSum', t('sheet.pv.grandTotals'), toggle('pvTotals', p.colTotals !== false)),
-        buttons([['sh.pivotEdit', 'shPivotEdit', t('sheet.pivotEdit')], ['sh.pivotRefresh', 'shPivotRefresh', t('sheet.pivotRefresh')], ['sh.pivotDelete', 'shPivotDelete', t('sheet.pivotDelete')]]),
-      ].join('')));
-    } else out.push(section('shPivot', t('sheet.pivotMenu'), buttons([['sh.pivot', 'shPivot', t('sheet.pivot')], ['sh.pivotRefreshAll', 'shPivotRefreshAll', t('sheet.pivotRefreshAll')]])));
+    out.push(pvt.panel());
     const spark = sparksIn({ r1: e.sel.active.r, c1: e.sel.active.c, r2: e.sel.active.r, c2: e.sel.active.c })[0];
     if (spark) {
       const g = spark.group;
@@ -1237,6 +1022,7 @@ export function sheetKind(app) {
         row('lineColor', t('sheet.spark.color'), color('spColor', g.color, '#376092', false)),
         row('fillColor', t('sheet.spark.negativeColor'), color('spNegColor', g.negativeColor, '#d00000', false)),
         ...['markers', 'high', 'low', 'first', 'last', 'negative'].map((k) => row('check', t(`sheet.spark.${k}`), toggle(`sp:${k}`, g[k]))),
+        ...sparkRows(g),
         buttons([['sh.sparkClear', 'shSparkClear', t('sheet.sparkClear')]]),
       ].join('')));
     } else out.push(section('shSparkLine', t('sheet.sparklines'), buttons([['sh.sparkLine', 'shSparkLine', t('sheet.sparkLine')], ['sh.sparkColumn', 'shSparkColumn', t('sheet.sparkColumn')], ['sh.sparkWinLoss', 'shSparkWinLoss', t('sheet.sparkWinLoss')]])));
@@ -1384,6 +1170,7 @@ export function sheetKind(app) {
     const arg = rest.join(':');
     if (kind === 'shapeFound') { const [sheet, id] = arg.split(/:(.*)/s); shp.showFound(Number(sheet), id); return; }
     if (shp.onAct(act)) return;
+    if (pvt.onAct(kind, arg)) return;
     if (tbl.onAct(kind, arg)) return;
     if (chx.onAct(kind, arg)) return;
     if (misc.onAct(kind, arg)) return;
@@ -1407,6 +1194,7 @@ export function sheetKind(app) {
     if (!e) return;
     const n = Number(value);
     if (shp.onField(key, value, el)) return;
+    if (pvt.onField(key, value, el)) return;
     if (tbl.onField(key, value, el)) return;
     if (chx.onField(key, value, el)) return;
     if (misc.onField(key, value, el)) return;
@@ -1439,32 +1227,10 @@ export function sheetKind(app) {
         if (hit) e.apply('sparkline', [{ op: 'sparkline', sheet: S(), index: hit.gi, group: { ...hit.group, items: hit.group.items.map((it, ii) => (ii === hit.ii ? { ...it, data: value.trim() } : it)) } }]);
         return;
       }
-      case 'pvSubtotals': case 'pvTotals': {
-        const p = pivotAt();
-        if (p) e.apply('pivotEdit', [{ op: 'pivot', sheet: S(), id: p.id, pivot: key === 'pvSubtotals' ? { ...p, subtotals: el.checked } : { ...p, rowTotals: el.checked, colTotals: el.checked } }]);
-        return;
-      }
       default: break;
     }
+    if (key.startsWith('sq:')) { sparkSetting(sparkPatch(key.slice(3), el)); return; }
     if (key.startsWith('sp:')) { sparkSetting({ [key.slice(3)]: el.checked }); return; }
-    if (key.startsWith('pvRole:') || key.startsWith('pvFunc:')) {
-      const p = pivotAt();
-      if (!p) return;
-      const i = Number(key.split(':')[1]);
-      const next = { ...p, rows: [...p.rows], cols: [...p.cols], values: p.values.map((v) => ({ ...v })), filters: p.filters.map((f) => ({ ...f })) };
-      if (key.startsWith('pvFunc:')) { if (next.values[i]) next.values[i].func = value; } else {
-        const f = panelState.pvFields?.fields?.[i];
-        if (!f) return;
-        next.rows = next.rows.filter((x) => x !== f); next.cols = next.cols.filter((x) => x !== f);
-        next.values = next.values.filter((x) => x.field !== f); next.filters = next.filters.filter((x) => x.field !== f);
-        if (value === 'rows' || value === 'cols') next[value].push(f);
-        if (value === 'values') next.values.push({ field: f, func: 'sum', name: '' });
-        if (next.slicerFields) next.slicerFields = next.slicerFields.filter((x) => x !== f);
-        if (value === 'filter') next.filters.push({ field: f, items: null });
-      }
-      e.apply('pivotEdit', [{ op: 'pivot', sheet: S(), id: p.id, pivot: next }]);
-      return;
-    }
     const obj = e.selectedObject;
     if (!obj) return;
     if (obj.kind !== 'chart') return;
@@ -1483,6 +1249,9 @@ export function sheetKind(app) {
     items.push(`<span class="status-item" title="${escapeHtml(t('sheet.selection'))}">${icon('table')}<span>${escapeHtml(info.name)}</span></span>`);
     items.push(`<span class="status-item" title="${escapeHtml(t('sheet.panel.sheet'))}">${icon('csvFile')}<span>${escapeHtml(e.sheet.name)} (${e.sheetIndex + 1}/${e.book.sheets.length})</span></span>`);
     if (e.mode !== 'ready') items.push(`<span class="status-item modified">${icon('edit')}<span>${escapeHtml(t(e.mode === 'enter' ? 'sheet.modeEnter' : 'sheet.modeEdit'))}</span></span>`);
+    else if (e.extending) items.push(`<span class="status-item modified">${icon('shSelectRegion')}<span>${escapeHtml(t(e.extending === 'add' ? 'sheet.m.modeAdd' : 'sheet.m.modeExtend'))}</span></span>`);
+    if (e.group) items.push(`<span class="status-item modified">${icon('shFillSheets')}<span>${escapeHtml(t('sheet.m.modeGroup', { n: e.group.size }))}</span></span>`);
+    if (e.stale) items.push(`<span class="status-item modified" title="F9">${icon('shCalculate')}<span>${escapeHtml(t('sheet.m.modeStale'))}</span></span>`);
     items.push(shp.status());
     const stats = panelState.stats;
     if (stats && stats.count > 1) {
@@ -1500,11 +1269,18 @@ export function sheetKind(app) {
     panelState.stats = await app.core('sheet.stats', { id: e.id, sheet: e.sheetIndex, ranges }).catch(() => null);
   }
 
+  /** What the find dialog asks beside the text, and those answers as the core takes them. */
+  const findFields = (replace) => [
+    ...(replace ? [] : [{ id: 'lookIn', label: t('sheet.m.lookIn'), icon: 'search', type: 'select', value: 'values', options: [['values', t('sheet.paste.values')], ['formulas', t('sheet.paste.formulas')], ['notes', t('sheet.m.stat.comments')]] }]),
+    { id: 'here', label: t('sheet.m.thisSheet'), icon: 'csvFile', type: 'checkbox', value: false },
+    ...(replace ? [] : [{ id: 'likeHere', label: t('sheet.m.likeHere'), icon: 'formatPainter', type: 'checkbox', value: false }]),
+  ];
+  const findOptions = (v) => ({ core: { wild: true, ...(v.here ? { sheet: S() } : {}), ...(v.lookIn === 'formulas' ? { formulas: true } : {}), ...(v.lookIn === 'notes' ? { notes: true } : {}), ...(v.likeHere ? { like: { sheet: S(), ...at() } } : {}) } });
   async function find(query, opts) {
     const e = ed();
-    if (!e || !query) { panelState.found = []; return []; }
-    panelState.found = await app.core('sheet.find', { id: e.id, query, matchCase: opts.caseSensitive, wholeCell: opts.wholeWord, regex: opts.regex, formulas: false }).catch(() => []);
-    panelState.found = [...panelState.found, ...shp.find(query, opts)];
+    if (!e || (!query && !opts.core?.like)) { panelState.found = []; return []; }
+    panelState.found = await app.core('sheet.find', { id: e.id, query, matchCase: opts.caseSensitive, wholeCell: opts.wholeWord, regex: opts.regex, formulas: false, ...opts.core }).catch(() => []);
+    panelState.found = [...panelState.found, ...(query && !opts.core?.notes && !opts.core?.like ? shp.find(query, opts) : [])];
     return panelState.found;
   }
 
@@ -1522,12 +1298,14 @@ export function sheetKind(app) {
     onAct, onField, onSeg,
     status,
     updateStats,
-    find,
+    find, findFields, findOptions,
     formats: SHEET_FORMATS,
     defaultFormat: 'xlsx',
+    exportCommands: ['sh.saveText'],
+    fileCommands: ['sh.encryptBook'],
     replaceInShapes: shp.replaceAll,
     ensure: shp.ensure,
-    hooks: { cellMenu, sheetTabMenu, sheetObjectMenu, filterMenu, afterTyping: ana.afterTyping, shapeHooks: () => shp.hooks() },
+    hooks: { ...mor.hooks, cellMenu, sheetTabMenu, sheetObjectMenu, filterMenu: rul.filterMenu, afterTyping: ana.afterTyping, shapeHooks: () => shp.hooks() },
     create: (host, ctx, book) => new SheetEditor(host, ctx, book),
     afterSelection: (e) => {
       // The format painter: the copied formats go to the new selection.

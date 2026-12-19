@@ -1,0 +1,445 @@
+// VBA macros of files from other office programs: shown, edited and run (src/extras/vba*.js, crates/vba,
+// crates/vbahost). The projects are made here with the app's own writer; the one with a user form is a
+// fixture. Loaded by test/checks.js, which passes its helpers.
+export default function checks(h) {
+  const { app, mod, expect, until, settle, exec, press, closeOffice, tr, WEB } = h;
+  const ex = () => app().extras;
+  const core = async (method, args) => (await mod('/src/platform/native.js')).core(method, args);
+  const HOSTS = { word: 'word', sheet: 'xl', slide: 'ppt' };
+  const DOCUMENTS = { word: ['ThisDocument'], sheet: ['ThisWorkbook', 'Sheet1'], slide: [] };
+
+  /** A project with `modules` ({ name: code }; names of document modules fill those). */
+  async function project(type, modules) {
+    const { data } = await core('vba.create', { host: HOSTS[type], documents: DOCUMENTS[type], codePage: 949 });
+    const there = (await core('vba.read', { data })).modules.map((m) => ({ name: m.name, was: m.name, kind: m.kind, code: modules[m.name] ?? '' }));
+    const added = Object.entries(modules).filter(([name]) => !DOCUMENTS[type].includes(name)).map(([name, code]) => ({ name, was: '', kind: name.startsWith('Class') ? 'class' : 'module', code }));
+    return (await core('vba.write', { data, modules: [...there, ...added] })).data;
+  }
+  /** A file of the kind with the project in it, opened (its macros off). */
+  async function opened(type, modules, { bin = null, prepare = null } = {}) {
+    app().updateSettings({ macroTrust: 'ask' }, { quiet: true });
+    await closeOffice();
+    const made = bin ?? await project(type, modules);
+    let doc;
+    if (type === 'word') { await h.setDoc(prepare ?? '<p>First line</p><p>Second line</p>'); doc = app().activeDoc(); } else {
+      await exec(type === 'sheet' ? 'newSheet' : 'newSlide');
+      await until(() => app().activeEditor(type), 5000, 'the editor');
+      doc = app().activeDoc();
+      if (prepare) await prepare(doc.editor);
+    }
+    const dir = HOSTS[type];
+    const saved = { macros: doc.macros, vba: doc.vba, hadExtras: doc.hadExtras };
+    Object.assign(doc, { macros: [], vba: { dir, files: { [`${dir}/vbaProject.bin`]: made } } });
+    const ext = { word: 'docm', sheet: 'xlsm', slide: 'pptm' }[type];
+    const data = await ex().docBytes(doc, ext);
+    Object.assign(doc, saved);
+    if (type !== 'word') await closeOffice(type);
+    const result = await ex().openBytes(`vba.${ext}`, data);
+    expect(result.vba && result.macrosEnabled === false, 'the project was not found, or runs without being allowed');
+    return result;
+  }
+  const allow = async () => { await exec('macro.enable'); await settle(); await until(() => !ex().vba.running(), 5000, 'the opening event to end'); };
+  const run = async (name, options) => { const r = await ex().macros.runVba(app().activeDoc(), name, options); await settle(); return r; };
+  const value = (e, r, c, s) => e.cell(r, c, s)?.v;
+  const boxes = (id) => until(() => document.querySelector(`.dialog-overlay .popup[data-dialog="${id}"]`), 5000, `the ${id} box`);
+  const idle = () => until(() => !ex().vba.running(), 5000, 'the macro to end');
+
+  return [
+    ['macros', 'macro.run', 'VBA changes a sheet (values, formulas, formats, a new sheet) as one undo step; its functions work in cells', async () => {
+      await opened('sheet', { Module1: `Option Explicit
+Sub Report()
+    Dim i As Long, ws As Worksheet
+    For i = 1 To 5
+        Cells(i, 1).Value = i * 10
+    Next i
+    Range("A6").Formula = "=SUM(A1:A5)"
+    With Range("A1:A6")
+        .Font.Bold = True
+        .Interior.Color = RGB(255, 255, 0)
+        .NumberFormat = "#,##0.00"
+    End With
+    Set ws = Worksheets.Add(After:=Worksheets(Worksheets.Count))
+    ws.Name = "Made"
+    ws.Range("B2").Value = "한글"
+    Worksheets(1).Activate
+    Range("A6").Select
+    Debug.Print "sum "; Range("A6").Value
+End Sub
+Function Twice(x)
+    Twice = x * 2
+End Function` });
+      const e = app().activeEditor('sheet');
+      const before = await ex().macros.runVba(app().activeDoc(), 'Report');
+      expect(!before.ok && value(e, 0, 0) === undefined, 'a macro ran before it was allowed');
+      await allow();
+      const r = await run('Report');
+      expect(r.ok && r.output[0] === 'sum  150 ', () => JSON.stringify(r));
+      expect(value(e, 5, 0) === 150 && e.book.sheets.map((s) => s.name).includes('Made'), () => `A6 ${JSON.stringify(e.cell(5, 0))}; ${e.book.sheets.map((s) => s.name)}`);
+      expect(e.book.sheets[e.sheetIndex].name !== 'Made' && e.sel.active.r === 5 && e.sel.active.c === 0, () => JSON.stringify(e.sel));
+      await e.apply('set', [{ op: 'set', sheet: e.sheetIndex, r: 0, c: 3, input: '=Twice(A6)' }]);
+      expect(value(e, 0, 3) === 300, () => `=Twice(A6) gives ${JSON.stringify(e.cell(0, 3))}`);
+      await e.undo();
+      await e.undo();
+      expect(e.book.sheets.length === 1 && value(e, 0, 0) === undefined, 'one undo did not take the whole macro back');
+    }],
+    ['macros', 'macro.run', 'sheet events: Workbook_Open when allowed, Worksheet_Change with its Target, SelectionChange', async () => {
+      await opened('sheet', {
+        ThisWorkbook: 'Private Sub Workbook_Open()\n    Worksheets(1).Range("D1").Value = "opened"\nEnd Sub',
+        Sheet1: `Private Sub Worksheet_Change(ByVal Target As Range)
+    If Intersect(Target, Range("A:A")) Is Nothing Then Exit Sub
+    Application.EnableEvents = False
+    Target.Offset(0, 1).Value = UCase(Target.Value)
+    Application.EnableEvents = True
+End Sub
+Private Sub Worksheet_SelectionChange(ByVal Target As Range)
+    Range("E1").Value = Target.Address
+End Sub`,
+      });
+      const e = app().activeEditor('sheet');
+      expect(value(e, 0, 3) === undefined, 'Workbook_Open ran without being allowed');
+      await allow();
+      await until(() => value(e, 0, 3) === 'opened', 4000, 'Workbook_Open');
+      await e.apply('set', [{ op: 'set', sheet: 0, r: 2, c: 0, input: 'abc' }]);
+      await until(() => value(e, 2, 1) === 'ABC', 4000, 'Worksheet_Change');
+      await idle();
+      e.select(6, 2);
+      await until(() => value(e, 0, 4) === '$C$7', 4000, 'Worksheet_SelectionChange');
+      await idle();
+    }],
+    ['macros', 'macro.run', 'VBA changes a text: found and replaced, a table, styles, the selection, one undo step', async () => {
+      const doc = await opened('word', { Module1: `Sub Edit()
+    Dim t As Table
+    With ActiveDocument.Content.Find
+        .Execute FindText:="line", ReplaceWith:="row", Replace:=wdReplaceAll
+    End With
+    ActiveDocument.Paragraphs(1).Range.Font.Bold = True
+    Selection.EndKey Unit:=wdStory
+    Selection.TypeParagraph
+    Selection.TypeText "Typed by a macro"
+    Set t = ActiveDocument.Tables.Add(ActiveDocument.Paragraphs.Add.Range, 2, 2)
+    t.Cell(1, 1).Range.Text = "cell"
+    ActiveDocument.Paragraphs(2).Range.Select
+End Sub` });
+      await allow();
+      const steps = doc.history.steps.length;
+      const r = await run('Edit');
+      const body = doc.view.body;
+      expect(r.ok, () => r.error);
+      expect(/First row/.test(body.textContent) && /Second row/.test(body.textContent) && body.textContent.includes('Typed by a macro'), () => body.textContent);
+      expect(body.querySelector('table td')?.textContent.trim() === 'cell', () => body.innerHTML.slice(0, 600));
+      expect(getSelection().toString().includes('Second row') && !body.querySelector('[data-field*="_macro_selection"]'), () => `selected "${getSelection()}"`);
+      expect(doc.history.steps.length === steps + 1, () => `${doc.history.steps.length - steps} undo steps`);
+      await exec('undo');
+      expect(body.textContent.includes('First line') && !body.querySelector('table'), 'undo did not take it back');
+    }],
+    ['macros', 'macro.run', 'VBA changes a presentation: a slide, a shape with text, as one undo step', async () => {
+      await opened('slide', { Module1: `Sub Build()
+    Dim s As Slide, b As Shape
+    Set s = ActivePresentation.Slides.Add(ActivePresentation.Slides.Count + 1, ppLayoutBlank)
+    Set b = s.Shapes.AddShape(msoShapeRectangle, 100, 120, 300, 80)
+    b.Name = "Box"
+    b.Fill.ForeColor.RGB = RGB(200, 30, 30)
+    With b.TextFrame.TextRange
+        .Text = "Made by VBA"
+        .Font.Size = 28
+    End With
+End Sub` });
+      const e = app().activeEditor('slide');
+      await allow();
+      const n = e.pres.slides.length;
+      const r = await run('Build');
+      expect(r.ok, () => r.error);
+      const box = e.pres.slides[n]?.elements.find((x) => x.name === 'Box');
+      expect(e.pres.slides.length === n + 1 && box?.x === 100 && box.text.paragraphs[0].runs[0].text === 'Made by VBA', () => JSON.stringify(e.pres.slides[n]).slice(0, 500));
+      e.undo();
+      expect(e.pres.slides.length === n, 'one undo did not take it back');
+    }],
+    ['macros', 'macro.run', 'a shape with a macro runs it in the slide show, which goes on with what changed', async () => {
+      await opened('slide', { Module1: 'Sub Hit()\n    ActivePresentation.Slides(1).Shapes("Target").TextFrame.TextRange.Text = "Hit"\nEnd Sub' }, { prepare: async (e) => {
+        e.change('test', () => { e.pres.slides[0].elements = [{ id: 'tgt', name: 'Target', kind: 'shape', type: 'shape', shape: 'rect', x: 100, y: 100, w: 300, h: 100, rot: 0, link: '#macro=Hit', text: { paragraphs: [{ runs: [{ text: 'Click' }] }] } }]; });
+      } });
+      const e = app().activeEditor('slide');
+      expect(e.pres.slides[0].elements[0].link === '#macro=Hit', () => `the link came back as ${e.pres.slides[0].elements[0].link}`);
+      await allow();
+      app().run('sl.showCurrent');
+      const el = await until(() => document.querySelector('.slideshow .show-slide .sp-el[data-id]'), 5000, 'the slide show');
+      (el.querySelector('.sp-link') ?? el).click();
+      await until(() => document.querySelector('.slideshow .show-slide')?.textContent.includes('Hit'), 5000, 'the changed shape in the show');
+      document.querySelector('.slideshow [data-show="end"]').click();
+      await until(() => !document.querySelector('.slideshow'), 3000, 'the end of the show');
+    }],
+    ['macros', 'macro.run', 'an endless loop runs in slices and stops; errors name module and line; no shell, no programs', async () => {
+      await opened('sheet', { Module1: `Sub Forever()
+    Do
+        Range("A1").Value = Range("A1").Value + 1
+    Loop
+End Sub
+Sub Wrong()
+    Dim x As Long
+    x = 1
+    x = x / (x - 1)
+End Sub
+Sub Bad1()
+    Shell "calc.exe"
+End Sub
+Sub Bad2()
+    Dim o As Object
+    Set o = CreateObject("WScript.Shell")
+End Sub
+Sub Good()
+    Dim d As Object
+    Set d = CreateObject("Scripting.Dictionary")
+    d("a") = 1
+    Debug.Print d.Count
+End Sub` });
+      await allow();
+      const going = ex().macros.runVba(app().activeDoc(), 'Forever');
+      await until(() => document.querySelector('.macro-shield.slow .macro-running-bar'), 5000, 'the bar of a long macro');
+      const button = document.querySelector('[data-shield="stop"]');
+      expect(button.getBoundingClientRect().width > 0, 'Stop is not to be seen');
+      button.click();
+      const stopped = await going;
+      expect(stopped.stopped && !document.querySelector('.macro-shield'), () => JSON.stringify(stopped));
+      await settle();
+      const wrong = await run('Wrong');
+      expect(!wrong.ok && wrong.module === 'Module1' && wrong.line === 9 && wrong.number === 11, () => JSON.stringify(wrong));
+      for (const name of ['Bad1', 'Bad2']) { const r = await run(name); expect(!r.ok && r.line > 0, () => `${name}: ${JSON.stringify(r)}`); }
+      const good = await run('Good');
+      expect(good.ok && good.output[0].trim() === '1', () => JSON.stringify(good));
+    }],
+    ['macros', 'macro.run', 'MsgBox and InputBox ask and give the answer', async () => {
+      await opened('sheet', { Module1: `Sub Ask()
+    Dim s As String
+    s = InputBox("Your name?", "Who", "nobody")
+    If MsgBox("Write " & s & "?", vbYesNo + vbQuestion, "Sure") = vbYes Then Range("A1").Value = s
+End Sub
+Sub Again()
+    Do
+        MsgBox "again"
+    Loop
+End Sub` });
+      await allow();
+      const e = app().activeEditor('sheet');
+      const going = ex().macros.runVba(app().activeDoc(), 'Ask');
+      const input = await boxes('vbaInput');
+      const field = input.querySelector('[data-vba-input]');
+      expect(field.value === 'nobody' && input.textContent.includes('Your name?'), 'the input box');
+      field.value = 'Kim';
+      press(input, 'ok');
+      const box = await boxes('vbaMessage');
+      expect(box.textContent.includes('Write Kim?') && box.querySelectorAll('.popup-foot [data-dialog-button]').length === 2, () => box.textContent);
+      press(box, '6');
+      const r = await going;
+      expect(r.ok && value(e, 0, 0) === 'Kim', () => JSON.stringify(r));
+      // A macro that asks without end is ended from its box; Stop ends a waiting one too.
+      const endless = ex().macros.runVba(app().activeDoc(), 'Again');
+      for (let i = 0; i < 3; i += 1) { const b = await boxes('vbaMessage'); expect(!b.querySelector('[data-dialog-button="stop"]'), 'Stop at once'); press(b, '1'); await until(() => !b.isConnected, 3000, 'the next box'); }
+      press(await until(() => document.querySelector('[data-dialog="vbaMessage"]:has([data-dialog-button="stop"])'), 3000, 'a box with Stop'), 'stop');
+      const ended = await endless;
+      expect(ended.stopped && !document.querySelector('[data-dialog="vbaMessage"]'), () => JSON.stringify(ended));
+      const waiting = ex().macros.runVba(app().activeDoc(), 'Again');
+      await boxes('vbaMessage');
+      ex().vba.stop();
+      expect((await waiting).stopped, 'Stop during a question');
+    }, WEB],
+    ['macros', 'macro.run', 'a user form is shown as designed, filled in, and its button\'s code runs', async () => {
+      await opened('sheet', {}, { bin: globalThis.__myomnidocsFixtures['userform.bin'] });
+      await allow();
+      const e = app().activeEditor('sheet');
+      const going = ex().macros.runVba(app().activeDoc(), 'AskName');
+      const form = await until(() => document.querySelector('.vba-form[data-vba-form="UserForm1"]'), 5000, 'the form');
+      expect(form.querySelector('.vba-form-title').textContent === 'Name', 'its caption');
+      const field = form.querySelector('[data-name="txtName"] input');
+      const r1 = field.getBoundingClientRect();
+      expect(Math.abs(r1.width - 192) < 3, () => `the box is ${r1.width} wide`);
+      const [whole, head, inside] = [form, form.querySelector('.popup-head'), form.querySelector('.vba-form-body')].map((x) => x.getBoundingClientRect().height);
+      expect(Math.abs(whole - head - inside) < 4, () => `the window is ${whole} high, its parts ${head} + ${inside}`);
+      field.focus();
+      field.value = 'Lee'; field.dispatchEvent(new Event('input', { bubbles: true }));
+      form.querySelector('[data-name="cmdOK"] button').click();
+      const r = await going;
+      expect(r.ok && !document.querySelector('.vba-form'), () => JSON.stringify(r));
+      expect(value(e, 0, 0) === 'Lee' && value(e, 1, 0) === 'after', () => `${value(e, 0, 0)} ${value(e, 1, 0)}`);
+    }],
+    ['macros', 'macro.editor', 'shows the VBA project (modules, procedures, colours), edits it, marks errors, pauses at a breakpoint with the variables', async () => {
+      const doc = await opened('sheet', { Module1: 'Sub First()\n    Dim n As Long\n    n = 41\n    n = n + 1\n    Range("A1").Value = n\nEnd Sub' });
+      await allow();
+      const done = exec('macro.editor');
+      const box = await until(() => document.querySelector('.dialog-overlay [data-dialog="macroEditor"]'), 4000, 'the macro editor');
+      const names = await until(() => { const l = [...box.querySelectorAll('[data-vba-module]')].map((b) => b.textContent.trim()); return l.length ? l : null; }, 3000, 'the modules');
+      expect(names.join() === 'ThisWorkbook,Sheet1,Module1', () => names.join());
+      box.querySelectorAll('[data-vba-module]')[2].click();
+      const text = box.querySelector('.macro-text');
+      await until(() => text.value.startsWith('Sub First()'), 2000, 'the code');
+      expect(box.querySelector('.macro-highlight .tk-keyword') && box.querySelector('[data-vba-line]')?.textContent.trim() === 'First' && box.querySelectorAll('.macro-gutter .gl').length === 6, 'no colours, procedure or numbers');
+      // A breakpoint: the run waits there and shows the variables.
+      text.setSelectionRange(5, 5);
+      box.querySelectorAll('.macro-gutter .gl')[3].click();
+      box.querySelector('[data-me="run"]').click();
+      await until(() => box.querySelector('.macro-gutter .gl-run')?.textContent === '4', 5000, 'the stop at line 4');
+      expect(/n\s*Long\s*41/.test(box.querySelector('.macro-locals').textContent), () => box.querySelector('.macro-locals').textContent);
+      const { alignmentProblems } = await import(h.partUrl('align.js'));
+      await settle();
+      const crooked = alignmentProblems('.dialog-overlay .popup', { bars: ['.dialog-overlay .popup-head'] });
+      expect(!crooked.length, () => crooked.join(' | '));
+      box.querySelector('[data-me="step"]').click();
+      await until(() => box.querySelector('.macro-gutter .gl-run')?.textContent === '5', 5000, 'the next line');
+      box.querySelector('[data-me="continue"]').click();
+      const e = app().activeEditor('sheet');
+      await until(() => value(e, 0, 0) === 42, 5000, 'the end of the macro');
+      await idle();
+      box.querySelectorAll('.macro-gutter .gl')[3].click();
+      // A mistake in the text is marked when it is saved; a right one is in the file.
+      text.value = 'Sub First()\n    If True\nEnd Sub'; text.dispatchEvent(new Event('input', { bubbles: true }));
+      box.querySelector('[data-me="save"]').click();
+      await until(() => box.querySelector('.macro-gutter .gl-error'), 5000, 'the marked error');
+      text.value = 'Sub First()\n    Range("B1").Value = "edited 편집"\nEnd Sub'; text.dispatchEvent(new Event('input', { bubbles: true }));
+      box.querySelector('[data-me="save"]').click();
+      await until(() => !box.querySelector('.macro-gutter .gl-error') && ex().vba.macrosOf(doc).length === 1, 5000, 'the saved module');
+      box.querySelector('[data-me="vbaModule"]').click();
+      await until(() => box.querySelectorAll('[data-vba-module]').length === 4, 5000, 'the new module');
+      press(box, 'close');
+      await done;
+      const data = await ex().docBytes(doc, 'xlsm');
+      await closeOffice('sheet');
+      await ex().openBytes('again.xlsm', data);
+      await allow();
+      const r = await run('First');
+      expect(r.ok && value(app().activeEditor('sheet'), 0, 1) === 'edited 편집', () => JSON.stringify(r));
+    }, WEB],
+    ['macros', 'macro.editor', 'a VBA project is made in a document that has none; the binary formats keep it, others say they cannot', async () => {
+      for (const [type, ext, command] of [['word', 'doc', null], ['sheet', 'xls', 'newSheet'], ['slide', 'ppt', 'newSlide']]) {
+        await closeOffice();
+        if (command) await exec(command); else { await app().newDocument(); await h.setDoc('<p>Text</p>'); }
+        const doc = app().activeDoc();
+        expect(await ex().vba.create(doc), `${ext}: no project`);
+        const info = await ex().vba.info(doc);
+        await ex().vba.saveModules(doc, [...info.modules.map((m) => ({ ...m, was: m.name })), { name: 'Module1', was: '', kind: 'module', code: 'Sub Hello()\n    Debug.Print "안녕"\nEnd Sub' }]);
+        const data = await ex().docBytes(doc, ext);
+        if (command) await closeOffice(type);
+        const again = await ex().openBytes(`again.${ext}`, data);
+        expect(again.vba && again.macrosEnabled === false, `${ext}: the project is not in the file`);
+        await allow();
+        const r = await run('Module1.Hello');
+        expect(r.ok && r.output[0] === '안녕', () => `${ext}: ${JSON.stringify(r)}`);
+        const plain = await core('pkg.extras', { data: await ex().docBytes(again, { word: 'docx', sheet: 'xlsx', slide: 'pptx' }[type]) });
+        expect(!plain.vba, `${ext}: a plain format carries the project`);
+      }
+      await closeOffice();
+      expect((await tr('macro.vba.notKept')).includes('{ext}'), 'no notice text');
+    }],
+    ['macros', 'macro.assign', 'a VBA macro gets a key and a quick-access button, kept in the file', async () => {
+      const doc = await opened('sheet', { Module1: 'Sub Plus()\n    Range("A1").Value = Range("A1").Value + 1\nEnd Sub' });
+      await allow();
+      const macro = ex().vba.macrosOf(doc)[0];
+      ex().macros.saveMacro({ ...macro, key: 'Ctrl+Shift+Y', qat: true });
+      const button = await until(() => document.querySelector(`#toolbar [data-macro-run="${macro.id}"]`), 3000, 'the button');
+      button.click();
+      const e = app().activeEditor('sheet');
+      await until(() => value(e, 0, 0) === 1, 4000, 'the macro from its button');
+      await idle();
+      const back = await core('pkg.extras', { data: await ex().docBytes(doc, 'xlsm') });
+      expect(back.macros?.[0]?.vba === 'Module1.Plus' && back.macros[0].key === 'Ctrl+Shift+Y', () => JSON.stringify(back.macros));
+      // A button of a form made elsewhere names its macro with the file.
+      expect(ex().vba.findByName(doc, "'My Book.xlsm'!Module1.Plus")?.id === macro.id, 'not found by its full name');
+    }],
+    ['macros', 'macro.run', 'a macro opens, fills, saves and closes other workbooks, reads folders and writes files, each allowed by the user', async () => {
+      const home = await opened('sheet', { Module1: `Sub Collect()
+    Dim wb As Workbook, f, n, fso, t
+    f = Dir("C:\\data\\*.csv")
+    Do While f <> ""
+        Set wb = Workbooks.Open("C:\\data\\" & f)
+        n = n + 1
+        ThisWorkbook.Sheets(1).Cells(n, 1).Value = wb.Sheets(1).Range("A1").Value
+        wb.Sheets(1).Range("A1:B1").Copy ThisWorkbook.Sheets(1).Cells(n, 2)
+        wb.Close SaveChanges:=False
+        f = Dir
+    Loop
+    Set wb = Workbooks.Add
+    wb.Sheets(1).Range("B2").Value = "made"
+    wb.SaveAs "C:\\data\\out.xlsx"
+    Debug.Print wb.Name; Workbooks.Count
+    wb.Close
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    Set t = fso.CreateTextFile("C:\\data\\log.txt")
+    t.WriteLine "done"
+    t.Close
+    Debug.Print fso.FileExists("C:\\data\\log.txt")
+End Sub
+Sub Evil()
+    Open "C:\\data\\run.bat" For Output As #1
+    Print #1, "format"
+    Close #1
+End Sub` });
+      await allow();
+      const disk = ex().vba.pickers;
+      const old = { ...disk };
+      const native = await mod('/src/platform/native.js');
+      const there = new Map([['C:\\data\\a.csv', 'one,1'], ['C:\\data\\b.csv', 'two,2']]);
+      const bytes = (text) => native.toBase64(new TextEncoder().encode(text));
+      const asked = [];
+      Object.assign(disk, {
+        on: true,
+        files: async (what, path) => (what === 'dir' ? { names: ['a.csv', 'b.csv'] } : there.has(path) ? { path, folder: false, size: there.get(path).length, ms: 0 } : null),
+        read: async (path) => bytes(there.get(path)),
+        write: async (path, data) => { there.set(path, new TextDecoder().decode(native.fromBase64(data))); },
+        open: async (path) => { const doc = await ex().openBytes(path.split('\\').pop(), bytes(there.get(path))); doc.path = path; return doc; },
+        saveDoc: async (doc, { path }) => { there.set(path, 'saved'); doc.name = path.split('\\').pop(); doc.path = path; doc.web = false; doc.editor.dirty = false; return true; },
+      });
+      let stop = false;
+      const answer = (async () => {
+        while (!stop) {
+          const box = document.querySelector('.dialog-overlay .popup[data-dialog="confirm"]');
+          if (box && !box.dataset.answered) { box.dataset.answered = '1'; asked.push(box.textContent); (box.querySelector('[data-dialog-button="extra"]') ?? box.querySelector('[data-dialog-button="yes"]')).click(); }
+          await new Promise((r) => { setTimeout(r, 20); });
+        }
+      })();
+      try {
+        const r = await run('Collect');
+        const e = home.editor;
+        expect(r.ok, () => JSON.stringify(r));
+        expect([value(e, 0, 0), value(e, 0, 2), value(e, 1, 1)].join() === 'one,1,two', () => JSON.stringify(e.book.sheets[0].cells).slice(0, 400));
+        expect(r.output.join('|') === 'out.xlsx 2 |True', () => r.output.join('|'));
+        expect(there.get('C:\\data\\log.txt') === 'done\r\n' && there.get('C:\\data\\out.xlsx') === 'saved', () => JSON.stringify([...there]));
+        expect(app().state.docs.filter((d) => d.editor).length === 1 && app().activeDoc() === home, () => app().state.docs.map((d) => d.name).join());
+        expect(asked.length === 2, () => `${asked.length} questions: ${asked.join(' / ')}`);
+        const bad = await run('Evil');
+        expect(!bad.ok && bad.number === 70 && !there.has('C:\\data\\run.bat'), () => JSON.stringify(bad));
+      } finally { stop = true; await answer; Object.assign(disk, old); }
+    }, WEB],
+    ['macros', 'macro.run', 'a macro starts at a time, with a key and by a timer while its document is open', async () => {
+      const doc = await opened('sheet', { Module1: `Private Declare PtrSafe Function SetTimer Lib "user32" (ByVal h As LongPtr, ByVal id As LongPtr, ByVal ms As Long, ByVal f As LongPtr) As LongPtr
+Private Declare PtrSafe Function KillTimer Lib "user32" (ByVal h As LongPtr, ByVal id As LongPtr) As Long
+Dim id As LongPtr, n As Long
+Sub Plan()
+    Application.OnTime Now, "Later"
+    Application.OnKey "^+{F7}", "Keyed"
+    id = SetTimer(0, 0, 50, AddressOf Tick)
+End Sub
+Sub Later()
+    Range("A1").Value = "later"
+End Sub
+Sub Keyed()
+    Range("A2").Value = "key"
+    Application.OnKey "^+{F7}"
+End Sub
+Sub Tick()
+    n = n + 1
+    Range("A3").Value = n
+    If n = 3 Then KillTimer 0, id
+End Sub` });
+      await allow();
+      const e = app().activeEditor('sheet');
+      const r = await run('Plan');
+      expect(r.ok, () => JSON.stringify(r));
+      await until(() => value(e, 0, 0) === 'later', 4000, 'OnTime');
+      await until(() => value(e, 2, 0) === 3, 4000, 'the timer');
+      await new Promise((done) => { setTimeout(done, 200); });
+      expect(value(e, 2, 0) === 3, 'KillTimer did not end it');
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'F7', code: 'F7', ctrlKey: true, shiftKey: true, bubbles: true, cancelable: true }));
+      await until(() => value(e, 1, 0) === 'key', 4000, 'OnKey');
+      await idle();
+      expect(!ex().vba.waiting(doc).keys.length, 'the key was not given back');
+    }],
+  ];
+}

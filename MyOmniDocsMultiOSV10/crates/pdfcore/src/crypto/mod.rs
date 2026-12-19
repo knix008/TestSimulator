@@ -4,6 +4,7 @@
 
 pub mod der;
 mod cms;
+mod envelope;
 mod pkcs12;
 pub mod revocation;
 mod rng;
@@ -14,6 +15,7 @@ pub use cms::{cms_build, cms_verify};
 #[cfg(test)]
 pub use cms::cms_sign;
 pub use pkcs12::{p12_read, p12_write};
+pub use envelope::{can_seal, seal, unseal};
 pub use rng::Rng;
 pub use tsp::{certs_from_file, check_chain, ts_check, ts_request, ts_respond, ts_token, ChainCheck};
 pub use x509::{cert_info, create_cert_with};

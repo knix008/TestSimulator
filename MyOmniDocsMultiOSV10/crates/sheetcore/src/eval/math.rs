@@ -225,7 +225,7 @@ fn subtotal(ctx: &Ctx, args: &[Expr]) -> V {
     let mut counta = 0;
     for a in &args[1..] {
         let v = ctx.eval(a);
-        if !matches!(v, V::Ref(_)) {
+        if !matches!(v, V::Ref(_) | V::Refs(_)) {
             if let V::Err(e) = v {
                 return V::Err(e);
             }

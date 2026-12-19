@@ -11,7 +11,8 @@ pub fn parse(text: &str) -> Result<Expr, String> {
     if toks.is_empty() {
         return Err("empty formula".into());
     }
-    let mut p = Parser { toks, pos: 0 };
+    let tilde = toks.contains(&Tok::Op("~"));
+    let mut p = Parser { toks, pos: 0, tilde };
     let e = p.expr()?;
     if p.pos < p.toks.len() {
         return Err(format!("unexpected {:?}", p.toks[p.pos]));
@@ -19,9 +20,32 @@ pub fn parse(text: &str) -> Result<Expr, String> {
     Ok(e)
 }
 
+/// Like [`parse`], and also several references with commas between them (`Sheet1!A1,Sheet1!C3`), as a name may have.
+pub fn parse_areas(text: &str) -> Result<Expr, String> {
+    match parse(text) {
+        Ok(e) => Ok(e),
+        Err(e) => match parse(&format!("({text})")) {
+            Ok(Expr::Paren(x)) if matches!(*x, Expr::Bin(BinOp::Union, ..)) => Ok(*x),
+            _ => Err(e),
+        },
+    }
+}
+
 struct Parser {
     toks: Vec<Tok>,
     pos: usize,
+    /// The text joins references with `~`.
+    tilde: bool,
+}
+
+/// What can stand on either side of the reference operators.
+fn ref_like(e: &Expr) -> bool {
+    match e {
+        Expr::Ref(_) | Expr::Spill(_) | Expr::Name(_) | Expr::Table(_) | Expr::Func(..) | Expr::Call(..) => true,
+        Expr::Paren(x) => ref_like(x),
+        Expr::Bin(BinOp::Range | BinOp::Union | BinOp::Isect, ..) => true,
+        _ => false,
+    }
 }
 
 /// `$A$1` → CRef.
@@ -195,11 +219,43 @@ impl Parser {
     }
 
     fn postfix(&mut self) -> Result<Expr, String> {
-        let mut e = self.range()?;
+        if self.eat_op(&["@"]).is_some() {
+            let e = self.postfix()?;
+            // One cell is already one value.
+            return Ok(match e {
+                Expr::Ref(r) if r.b.is_none() => Expr::Ref(r),
+                e @ Expr::At(_) => e,
+                e => Expr::At(Box::new(e)),
+            });
+        }
+        let mut e = self.areas()?;
         while self.eat_op(&["%"]).is_some() {
             e = Expr::Percent(Box::new(e));
         }
         Ok(e)
+    }
+
+    /// References joined with `~`: the union, in parentheses as it is written here.
+    fn areas(&mut self) -> Result<Expr, String> {
+        let mut left = self.isect()?;
+        let mut any = false;
+        while self.eat_op(&["~"]).is_some() {
+            let right = self.isect()?;
+            left = Expr::Bin(BinOp::Union, Box::new(left), Box::new(right));
+            any = true;
+        }
+        Ok(if any { Expr::Paren(Box::new(left)) } else { left })
+    }
+
+    /// References with spaces between them: the cells they share.
+    fn isect(&mut self) -> Result<Expr, String> {
+        let mut left = self.range()?;
+        while matches!(self.peek(), Some(Tok::Space)) {
+            self.pos += 1;
+            let right = self.range()?;
+            left = Expr::Bin(BinOp::Isect, Box::new(left), Box::new(right));
+        }
+        Ok(left)
     }
 
     fn range(&mut self) -> Result<Expr, String> {
@@ -282,13 +338,43 @@ impl Parser {
             Tok::Str(s) => Ok(Expr::Str(s)),
             Tok::Err(e) => Ok(Expr::Err(e)),
             Tok::LParen => {
-                let e = self.expr()?;
+                let mut e = self.expr()?;
+                while matches!(self.peek(), Some(Tok::Comma | Tok::Semi)) {
+                    self.pos += 1;
+                    let right = self.expr()?;
+                    if !ref_like(&e) || !ref_like(&right) {
+                        return Err("only references can be joined".into());
+                    }
+                    e = Expr::Bin(BinOp::Union, Box::new(e), Box::new(right));
+                }
+                if let Expr::Paren(x) = &e {
+                    if matches!(**x, Expr::Bin(BinOp::Union, ..)) && self.tilde {
+                        e = (**x).clone();
+                    }
+                }
                 match self.next() {
                     Some(Tok::RParen) => Ok(Expr::Paren(Box::new(e))),
                     _ => Err("missing )".into()),
                 }
             }
             Tok::LBrace => self.array(),
+            // Another workbook: `[Book.xlsx]Sheet1!A1`, `[Book.xlsx]!Name`.
+            Tok::Struct(book) if matches!((self.peek(), self.peek_at(1)), (Some(Tok::Ident(_) | Tok::Quoted(_)), Some(Tok::Bang))) => {
+                let Some(Tok::Ident(s) | Tok::Quoted(s)) = self.next() else { return Err("bad reference".into()) };
+                self.pos += 1;
+                self.after_sheet(format!("[{book}]{s}"))
+            }
+            Tok::Struct(book) if matches!(self.peek(), Some(Tok::Bang)) => {
+                self.pos += 1;
+                self.after_sheet(format!("[{book}]"))
+            }
+            // Another workbook and a span of its sheets: `[Book.xlsx]Jan:Mar!A1`.
+            Tok::Struct(book) if matches!((self.peek(), self.peek_at(1), self.peek_at(3)), (Some(Tok::Ident(_)), Some(Tok::Colon), Some(Tok::Bang))) => {
+                let (a, _, b) = (self.next(), self.next(), self.next());
+                let (Some(Tok::Ident(a)), Some(Tok::Ident(b))) = (a, b) else { return Err("bad reference".into()) };
+                self.pos += 1;
+                self.after_sheet(format!("[{book}]{a}:{b}"))
+            }
             Tok::Struct(inner) => Ok(Expr::Table(Box::new(parse_spec(None, &inner)?))),
             Tok::Quoted(name) => {
                 if !matches!(self.next(), Some(Tok::Bang)) {
@@ -300,11 +386,18 @@ impl Parser {
                 if matches!(self.peek(), Some(Tok::LParen)) {
                     self.pos += 1;
                     let args = self.args()?;
-                    return Ok(Expr::Func(strip_prefixes(&s), args));
+                    return Ok(file_form(strip_prefixes(&s), args));
                 }
                 if matches!(self.peek(), Some(Tok::Bang)) {
                     self.pos += 1;
                     return self.after_sheet(s);
+                }
+                // A span of sheets: `Jan:Mar!A1`.
+                if matches!((self.peek(), self.peek_at(2)), (Some(Tok::Colon), Some(Tok::Bang))) && cell_pattern(&s).is_none() {
+                    if let Some(Tok::Ident(b) | Tok::Quoted(b)) = self.peek_at(1).cloned() {
+                        self.pos += 3;
+                        return self.after_sheet(if b.eq_ignore_ascii_case(&s) { s } else { format!("{s}:{b}") });
+                    }
                 }
                 if let Some(Tok::Struct(inner)) = self.peek().cloned() {
                     self.pos += 1;
@@ -409,6 +502,11 @@ impl Parser {
                 _ => {}
             }
         }
+        if let Some(sh) = &sheet {
+            if !s.starts_with('$') && !s.chars().next().is_some_and(|c| c.is_ascii_digit()) {
+                return Ok(Expr::Name(format!("{}{s}", super::print::sheet_prefix(sh))));
+            }
+        }
         if s.starts_with('$') || s.chars().next().is_some_and(|c| c.is_ascii_digit()) {
             return Err(format!("bad reference {s}"));
         }
@@ -443,6 +541,21 @@ impl Parser {
             return Err("ragged array".into());
         }
         Ok(Expr::Array(rows))
+    }
+}
+
+/// The operators files write as functions.
+fn file_form(name: String, mut args: Vec<Expr>) -> Expr {
+    match (name.as_str(), args.len()) {
+        ("SINGLE", 1) => match args.remove(0) {
+            Expr::Ref(r) if r.b.is_none() && r.a.row.is_some() && r.a.col.is_some() => Expr::Ref(r),
+            e => Expr::At(Box::new(e)),
+        },
+        ("ANCHORARRAY", 1) if matches!(&args[0], Expr::Ref(r) if r.b.is_none()) => match args.remove(0) {
+            Expr::Ref(r) => Expr::Spill(r),
+            e => e,
+        },
+        _ => Expr::Func(name, args),
     }
 }
 

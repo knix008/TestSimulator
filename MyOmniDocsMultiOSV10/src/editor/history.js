@@ -67,7 +67,7 @@ export class History {
 
 function same(a, b) {
   if (!a || !b) return false;
-  for (const key of ['body', 'notes', 'header', 'footer', 'firstHeader', 'firstFooter', 'evenHeader', 'evenFooter', 'settings']) if (a[key] !== b[key]) return false;
+  for (const key of ['body', 'notes', 'header', 'footer', 'firstHeader', 'firstFooter', 'evenHeader', 'evenFooter', 'own', 'settings']) if (a[key] !== b[key]) return false;
   return true;
 }
 
@@ -107,7 +107,7 @@ function placeOf(root, node, offset) {
 /** A saved end of a selection → [node, offset] (null: it is gone). */
 function pointAt(root, [path, offset], place) {
   const block = place ? nodeAt(root, place.block) : null;
-  if (block && (!path || block.querySelector?.(`[${FRAG}]`))) return pointIn(block, place);
+  if (block && (!path || block.querySelector?.(`[${FRAG}], [data-cw]`))) return pointIn(block, place);
   const node = path ? nodeAt(root, path) : null;
   return node ? [node, Math.min(offset, node.nodeType === 3 ? node.length : node.childNodes.length)] : null;
 }
@@ -119,7 +119,7 @@ export function saveSelection(roots) {
   for (const [name, root] of Object.entries(roots)) {
     if (!root?.contains(sel.anchorNode)) continue;
     if (!root.contains(sel.focusNode)) return null;
-    const split = (node) => Boolean((node.nodeType === 1 ? node : node.parentElement)?.closest('p, h1, h2, h3, h4, h5, h6, li, pre, td, th')?.querySelector(`[${FRAG}]`));
+    const split = (node) => Boolean((node.nodeType === 1 ? node : node.parentElement)?.closest('p, h1, h2, h3, h4, h5, h6, li, pre, td, th')?.querySelector(`[${FRAG}], [data-cw]`));
     const end = (node, offset) => {
       const place = placeOf(root, node, offset);
       return [[place && split(node) ? null : pathOf(root, node), offset], place];

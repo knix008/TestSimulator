@@ -3,6 +3,7 @@
 use super::error::{RtError, Run};
 use super::regex::{Found, Regex};
 use super::value::{Array, Slot, Value};
+use super::vm::reach::Files;
 use super::vm::Args;
 use std::any::Any;
 use std::cell::{Cell, RefCell};
@@ -25,6 +26,8 @@ pub enum Obj {
     RegExp(Rc<RefCell<RegExp>>),
     Matches(Rc<Vec<Value>>),
     Match(Rc<MatchItem>),
+    /// The file system object and what it gives.
+    Files(Rc<Files>),
     /// `Err`
     Err,
     Host(HostRef),
@@ -144,7 +147,11 @@ impl Dictionary {
     pub fn set(&mut self, key: Value, item: Value) -> Run<()> {
         let k = self.key(&key)?;
         match self.index.get(&k) {
-            Some(&i) => self.items[i] = Some((key, item)),
+            // A known key stays as it was first written.
+            Some(&i) => {
+                let name = self.items[i].take().map_or(key, |x| x.0);
+                self.items[i] = Some((name, item));
+            }
             None => {
                 self.index.insert(k, self.items.len());
                 self.items.push(Some((key, item)));
@@ -315,6 +322,7 @@ impl Obj {
             Obj::RegExp(_) => "RegExp".into(),
             Obj::Matches(_) => "MatchCollection".into(),
             Obj::Match(_) => "Match".into(),
+            Obj::Files(f) => f.type_name().into(),
             Obj::Err => "ErrObject".into(),
             Obj::Host(h) => h.type_name(),
         }
@@ -328,6 +336,7 @@ impl Obj {
             Obj::RegExp(c) => Rc::as_ptr(c) as *const u8 as usize,
             Obj::Matches(c) => Rc::as_ptr(c) as *const u8 as usize,
             Obj::Match(c) => Rc::as_ptr(c) as *const u8 as usize,
+            Obj::Files(f) => Rc::as_ptr(f) as *const u8 as usize,
             Obj::Err => 1,
             Obj::Host(h) => Rc::as_ptr(h) as *const u8 as usize,
         }
@@ -361,6 +370,7 @@ impl Obj {
                 }
                 _ => Err(RtError::no_member("Match", name)),
             },
+            Obj::Files(f) => f.plain(name, &args),
             _ => Err(RtError::new(438)),
         }
     }
@@ -379,6 +389,10 @@ impl Obj {
             Obj::Collection(c) => c.borrow().items.iter().map(|(_, v)| v.clone()).collect(),
             Obj::Dictionary(d) => d.borrow().keys(),
             Obj::Matches(m) => m.to_vec(),
+            Obj::Files(f) => match &**f {
+                Files::List(l, _) => l.clone(),
+                _ => return Err(RtError::new(438)),
+            },
             _ => return Err(RtError::new(438)),
         })
     }
@@ -389,6 +403,7 @@ impl Obj {
             "collection" => Obj::Collection(Default::default()),
             "dictionary" | "scripting.dictionary" => Obj::Dictionary(Default::default()),
             "regexp" | "vbscript.regexp" | "vbscript.regexp.5.5" | "regexp.5.5" => Obj::RegExp(Default::default()),
+            "scripting.filesystemobject" | "filesystemobject" => Obj::Files(Rc::new(Files::System)),
             _ => return None,
         })
     }

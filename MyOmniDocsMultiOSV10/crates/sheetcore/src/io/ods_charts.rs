@@ -122,11 +122,28 @@ fn axis_props(o: Option<&Json>) -> String {
 }
 
 /// The chart object sub-document.
-fn object_xml(sheet: &Sheet, styles: &crate::model::Styles, c: &Chart) -> String {
+fn object_xml(book: &[std::sync::Arc<Sheet>], sheet: &Sheet, styles: &crate::model::Styles, c: &Chart) -> String {
     let kind = c.kind.as_str();
-    let series = super::xlsx::chart_series(sheet, c, styles);
-    let series = if matches!(kind, "treemap" | "sunburst") { crate::chartx::split_levels(sheet, styles, series).1 } else { series };
+    let series = super::xlsx::chart_series(book, sheet, c, styles);
+    let series = if matches!(kind, "treemap" | "sunburst") { crate::chartx::split_levels(crate::chartx::home_of(book, sheet, &series), styles, series).1 } else { series };
     let name = &sheet.name;
+    // Where a reference of a series is: on the chart's sheet, on another one, or (values written in the chart) in the
+    // table the object carries, a header row and then one row per point.
+    let literals = series.iter().any(|s| s.literal);
+    let place = |i: usize, k: usize| -> Option<String> {
+        let sr = series.get(i)?;
+        let r = [sr.name_ref, sr.cat_ref, Some(sr.val_ref)][k];
+        if literals {
+            let last = sr.vals.len().max(1) as u32;
+            let c = i as u32 + 1;
+            return Some(match k {
+                0 => format!("local-table.${}$1", crate::addr::col_name(c)),
+                1 => format!("local-table.$A$2:.$A${}", last + 1),
+                _ => format!("local-table.${0}$2:.${0}${1}", crate::addr::col_name(c), last + 1),
+            });
+        }
+        r.map(|r| of_range(sr.homes[k].as_deref().unwrap_or(name), r))
+    };
     let percent = kind.ends_with("Percent");
     let stacked = kind.ends_with("Stacked") || percent;
     let class = class_of(kind);
@@ -136,14 +153,16 @@ fn object_xml(sheet: &Sheet, styles: &crate::model::Styles, c: &Chart) -> String
     let _ = write!(auto, "<style:style style:name=\"wall\" style:family=\"chart\">{}</style:style>", fill(opt(c, "plotFill")));
     let _ = write!(
         auto,
-        "<style:style style:name=\"pa\" style:family=\"chart\"><style:chart-properties chart:stacked=\"{stacked}\" chart:percentage=\"{percent}\" chart:vertical=\"{}\" chart:japanese-candle-stick=\"{}\" chart:three-dimensional=\"false\"/></style:style>",
+        "<style:style style:name=\"pa\" style:family=\"chart\"><style:chart-properties chart:stacked=\"{stacked}\" chart:percentage=\"{percent}\" chart:vertical=\"{}\" chart:japanese-candle-stick=\"{}\" chart:three-dimensional=\"{}\"/></style:style>",
         kind.starts_with("bar") || kind == "funnel",
-        kind == "stockOHLC"
+        kind == "stockOHLC",
+        opt(c, "depth").and_then(Json::as_bool) == Some(true) && (kind.starts_with("bar") || kind.starts_with("column") || kind.starts_with("pie"))
     );
     let axes = opt(c, "axes");
     let (av, ac, asec) = (axes.and_then(|a| a.get("value")), axes.and_then(|a| a.get("category")), axes.and_then(|a| a.get("secondary")));
+    let bars: String = [("gapWidth", "gap-width"), ("overlap", "overlap")].iter().filter_map(|(k, a)| Some(format!(" chart:{a}=\"{}\"", opt(c, k)?.as_f64()?.round()))).collect();
     let _ = write!(auto, "<style:style style:name=\"ax\" style:family=\"chart\"><style:chart-properties{}/></style:style>", axis_props(ac));
-    let _ = write!(auto, "<style:style style:name=\"ay\" style:family=\"chart\"><style:chart-properties{}/></style:style>", axis_props(av));
+    let _ = write!(auto, "<style:style style:name=\"ay\" style:family=\"chart\"><style:chart-properties{}{}/></style:style>", axis_props(av), bars);
     let _ = write!(auto, "<style:style style:name=\"ay2\" style:family=\"chart\"><style:chart-properties{}/></style:style>", axis_props(asec));
     let labels = opt(c, "dataLabels").filter(|d| d.as_bool() != Some(false));
     let lo = labels.filter(|d| d.is_object());
@@ -165,7 +184,7 @@ fn object_xml(sheet: &Sheet, styles: &crate::model::Styles, c: &Chart) -> String
     let has_secondary = (0..series.len()).any(|i| b(so(i), "secondary"));
     // Axes.
     if !matches!(class, "chart:circle" | "chart:ring") {
-        let cat = series.first().and_then(|s| s.cat_ref).map(|r| format!("<chart:categories table:cell-range-address=\"{}\"/>", xml_escape(&of_range(name, r)))).unwrap_or_default();
+        let cat = place(0, 1).map(|r| format!("<chart:categories table:cell-range-address=\"{}\"/>", xml_escape(&r))).unwrap_or_default();
         let title = |o: Option<&Json>| s(o, "title").map(|t| format!("<chart:title><text:p>{}</text:p></chart:title>", xml_escape(t))).unwrap_or_default();
         let grid = |o: Option<&Json>, d: bool| if o.and_then(|v| v.get("gridlines")).and_then(|v| v.as_bool()).unwrap_or(d) { "<chart:grid chart:class=\"major\"/>" } else { "" };
         let _ = write!(plot, "<chart:axis chart:dimension=\"x\" chart:name=\"primary-x\" chart:style-name=\"ax\">{}{cat}{}</chart:axis>", title(ac), grid(ac, false));
@@ -176,7 +195,6 @@ fn object_xml(sheet: &Sheet, styles: &crate::model::Styles, c: &Chart) -> String
     }
     let step = if kind == "bubble" { 2 } else { 1 };
     for i in (0..series.len()).step_by(step) {
-        let sr = &series[i];
         let o = so(i);
         let color = s(o, "color").map(str::to_string).or_else(|| c.colors.as_ref().and_then(|v| v.get(i).cloned()));
         let mut props = label_props.clone();
@@ -199,7 +217,7 @@ fn object_xml(sheet: &Sheet, styles: &crate::model::Styles, c: &Chart) -> String
                 "stdDev" => format!("chart:error-category=\"standard-deviation\" chart:error-margin=\"{}\"", f(e, "value").unwrap_or(1.0)),
                 "stdErr" => "chart:error-category=\"standard-error\"".to_string(),
                 "custom" => {
-                    let rng = |k: &str| s(e, k).and_then(|t| Rect::parse(&t.rsplit('!').next().unwrap_or("").replace('$', ""))).map(|r| of_range(name, r));
+                    let rng = |k: &str| s(e, k).and_then(crate::chartx::split_ref).map(|(away, r)| of_range(away.as_deref().unwrap_or(name), r));
                     let mut a = String::from("chart:error-category=\"cell-range\"");
                     if let Some(p) = rng("plus") {
                         let _ = write!(a, " chart:error-upper-range=\"{}\"", xml_escape(&p));
@@ -246,23 +264,23 @@ fn object_xml(sheet: &Sheet, styles: &crate::model::Styles, c: &Chart) -> String
         }
         let gp = color.map(|c| format!("<style:graphic-properties draw:fill=\"solid\" draw:fill-color=\"{0}\" svg:stroke-color=\"{0}\"/>", xml_escape(&c))).unwrap_or_default();
         let _ = write!(auto, "<style:style style:name=\"s{i}\" style:family=\"chart\"><style:chart-properties{props}/>{gp}</style:style>");
-        let mut attrs = format!("chart:style-name=\"s{i}\" chart:values-cell-range-address=\"{}\"", xml_escape(&of_range(name, sr.val_ref)));
+        let mut attrs = format!("chart:style-name=\"s{i}\" chart:values-cell-range-address=\"{}\"", xml_escape(&place(i, 2).unwrap_or_default()));
         let mut domains = String::new();
         if kind == "bubble" {
             // Bubble: the values are the sizes; the first domain is y, the second x.
-            let size = series.get(i + 1).unwrap_or(sr);
-            attrs = format!("chart:style-name=\"s{i}\" chart:values-cell-range-address=\"{}\"", xml_escape(&of_range(name, size.val_ref)));
-            let _ = write!(domains, "<chart:domain table:cell-range-address=\"{}\"/>", xml_escape(&of_range(name, sr.val_ref)));
-            if let Some(r) = sr.cat_ref {
-                let _ = write!(domains, "<chart:domain table:cell-range-address=\"{}\"/>", xml_escape(&of_range(name, r)));
+            let size = if i + 1 < series.len() { i + 1 } else { i };
+            attrs = format!("chart:style-name=\"s{i}\" chart:values-cell-range-address=\"{}\"", xml_escape(&place(size, 2).unwrap_or_default()));
+            let _ = write!(domains, "<chart:domain table:cell-range-address=\"{}\"/>", xml_escape(&place(i, 2).unwrap_or_default()));
+            if let Some(r) = place(i, 1) {
+                let _ = write!(domains, "<chart:domain table:cell-range-address=\"{}\"/>", xml_escape(&r));
             }
         } else if kind == "scatter" {
-            if let Some(r) = sr.cat_ref {
-                let _ = write!(domains, "<chart:domain table:cell-range-address=\"{}\"/>", xml_escape(&of_range(name, r)));
+            if let Some(r) = place(i, 1) {
+                let _ = write!(domains, "<chart:domain table:cell-range-address=\"{}\"/>", xml_escape(&r));
             }
         }
-        if let Some(r) = sr.name_ref {
-            let _ = write!(attrs, " chart:label-cell-address=\"{}\"", xml_escape(&of_range(name, r)));
+        if let Some(r) = place(i, 0) {
+            let _ = write!(attrs, " chart:label-cell-address=\"{}\"", xml_escape(&r));
         }
         if kind == "combo" {
             let ty = s(o, "type").unwrap_or(if i == 0 { "column" } else { "line" });
@@ -282,7 +300,7 @@ fn object_xml(sheet: &Sheet, styles: &crate::model::Styles, c: &Chart) -> String
     if !matches!(class, "chart:circle" | "chart:ring") {
         plot.push_str("<chart:wall chart:style-name=\"wall\"/>");
     }
-    let range = Rect::parse(&c.data).map(|r| format!(" table:cell-range-address=\"{}\"", xml_escape(&of_range(name, r)))).unwrap_or_default();
+    let range = crate::chartx::split_ref(&c.data).map(|(s, r)| format!(" table:cell-range-address=\"{}\"", xml_escape(&of_range(s.as_deref().unwrap_or(name), r)))).unwrap_or_default();
     let title = if c.title.is_empty() { String::new() } else { format!("<chart:title><text:p>{}</text:p></chart:title>", xml_escape(&c.title)) };
     let legend = match c.legend.as_str() {
         "none" => String::new(),
@@ -296,10 +314,30 @@ fn object_xml(sheet: &Sheet, styles: &crate::model::Styles, c: &Chart) -> String
             }
         ),
     };
+    // The values written in the chart.
+    let mut table = String::new();
+    if literals {
+        let text = |t: &str| format!("<table:table-cell office:value-type=\"string\"><text:p>{}</text:p></table:table-cell>", xml_escape(t));
+        let rows = series.iter().map(|s| s.vals.len()).max().unwrap_or(0);
+        let _ = write!(table, "<table:table table:name=\"local-table\"><table:table-header-columns><table:table-column/></table:table-header-columns><table:table-columns><table:table-column table:number-columns-repeated=\"{}\"/></table:table-columns><table:table-header-rows><table:table-row><table:table-cell/>{}</table:table-row></table:table-header-rows><table:table-rows>", series.len(), series.iter().map(|s| text(&s.name)).collect::<String>());
+        for r in 0..rows {
+            let _ = write!(table, "<table:table-row>{}", text(series[0].cats.get(r).map_or("", |s| s)));
+            for s in &series {
+                match s.vals.get(r).copied().flatten() {
+                    Some(v) => {
+                        let _ = write!(table, "<table:table-cell office:value-type=\"float\" office:value=\"{v}\"><text:p>{v}</text:p></table:table-cell>");
+                    }
+                    None => table.push_str("<table:table-cell/>"),
+                }
+            }
+            table.push_str("</table:table-row>");
+        }
+        table.push_str("</table:table-rows></table:table>");
+    }
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<office:document-content{OBJ_NS}><office:automatic-styles>{auto}</office:automatic-styles><office:body><office:chart>\
          <chart:chart svg:width=\"{}\" svg:height=\"{}\" chart:class=\"{}\" chart:style-name=\"ch\">{title}{legend}\
-         <chart:plot-area chart:style-name=\"pa\"{range} chart:data-source-has-labels=\"{}\">{plot}</chart:plot-area></chart:chart></office:chart></office:body></office:document-content>",
+         <chart:plot-area chart:style-name=\"pa\"{range} chart:data-source-has-labels=\"{}\">{plot}</chart:plot-area>{table}</chart:chart></office:chart></office:body></office:document-content>",
         cm(c.w.max(50.0)),
         cm(c.h.max(50.0)),
         if kind == "heatmap" { "chart:surface" } else { class },
@@ -318,8 +356,8 @@ pub(crate) fn shapes_xml(wb: &Workbook, si: usize, objects: &mut Vec<(String, St
     for c in &sheet.charts {
         let n = objects.len() + 1;
         let dir = format!("Object {n}");
-        objects.push((format!("{dir}/content.xml"), object_xml(sheet, &wb.styles, c)));
-        let notify = Rect::parse(&c.data).map(|r| format!(" draw:notify-on-update-of-ranges=\"{}\"", xml_escape(&of_range(&sheet.name, r)))).unwrap_or_default();
+        objects.push((format!("{dir}/content.xml"), object_xml(&wb.doc.sheets, sheet, &wb.styles, c)));
+        let notify = crate::chartx::split_ref(&c.data).map(|(s, r)| format!(" draw:notify-on-update-of-ranges=\"{}\"", xml_escape(&of_range(s.as_deref().unwrap_or(&sheet.name), r)))).unwrap_or_default();
         let own = serde_json::to_string(c).unwrap_or_default();
         let _ = write!(
             x,
@@ -365,6 +403,73 @@ fn prop<'a>(st: Option<&Node<'a, '_>>, name: &str) -> Option<&'a str> {
 
 fn local_rect(addr: &str) -> Option<Rect> {
     read_range(addr.split_whitespace().next().unwrap_or("")).map(|(_, r)| r)
+}
+
+/// The values of the table a chart object carries, row by row with its header row.
+fn local_table(ch: Node) -> Vec<Vec<Json>> {
+    let Some(t) = child(ch, "table") else { return Vec::new() };
+    t.descendants()
+        .filter(|n| n.tag_name().name() == "table-row")
+        .take(100_000)
+        .map(|r| {
+            children(r, "table-cell")
+                .map(|c| match attr(c, "value-type") {
+                    Some("float" | "percentage" | "currency") => attr(c, "value").and_then(|v| v.parse::<f64>().ok()).map_or(Json::Null, |v| json!(v)),
+                    Some("string") => json!(c.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect::<String>().trim()),
+                    _ => Json::Null,
+                })
+                .collect()
+        })
+        .collect()
+}
+
+/// A range address as the page writes references.
+fn own_ref(addr: &str) -> Option<String> {
+    read_range(addr.split_whitespace().next().unwrap_or("")).map(|(s, r)| crate::chartx::join_ref(s.as_deref(), &r))
+}
+
+/// What each series of a chart object refers to, for `chartx::settle`. The object's own table (`local-table`) holds
+/// the values of charts without cells.
+fn read_refs(ch: Node, plot: Node, sers: &[Node], class: &str) -> Vec<Json> {
+    let cats = plot.descendants().find(|n| n.tag_name().name() == "categories").and_then(|n| attr(n, "cell-range-address"));
+    let table = local_table(ch);
+    let given = |addr: Option<&str>| -> Option<Vec<Json>> {
+        let (s, r) = read_range(addr?)?;
+        if s.as_deref() != Some("local-table") {
+            return None;
+        }
+        let one = |row: u32, c: u32| table.get(row as usize).and_then(|l| l.get(c as usize)).cloned().unwrap_or(Json::Null);
+        Some((r.r1..=r.r2).take(100_000).flat_map(|row| (r.c1..=r.c2.min(r.c1 + 1000)).map(move |c| (row, c))).map(|(row, c)| one(row, c)).collect())
+    };
+    let put = |o: &mut Json, k: &str, list: &str, addr: Option<&str>| match given(addr) {
+        Some(l) => o[list] = json!(l),
+        None => o[k] = json!(addr.and_then(own_ref)),
+    };
+    let mut refs: Vec<Json> = Vec::new();
+    for ser in sers {
+        let mut o = json!({});
+        let label = attr(*ser, "label-cell-address");
+        match given(label) {
+            Some(l) => o["name"] = l.first().map_or(Json::Null, |v| json!(v.as_str().map_or(v.to_string(), String::from))),
+            None => o["nameRef"] = json!(label.and_then(own_ref)),
+        }
+        let domains: Vec<&str> = children(*ser, "domain").filter_map(|d| attr(d, "cell-range-address")).collect();
+        let cat = domains.last().copied().filter(|_| class != "chart:bubble" || domains.len() > 1).or(cats);
+        put(&mut o, "cats", "catsList", cat);
+        let values = attr(*ser, "values-cell-range-address");
+        if class == "chart:bubble" && !domains.is_empty() {
+            let mut size = json!({});
+            put(&mut size, "cats", "catsList", cat);
+            put(&mut size, "values", "valuesList", values);
+            put(&mut o, "values", "valuesList", Some(domains[0]));
+            refs.push(o);
+            refs.push(size);
+        } else {
+            put(&mut o, "values", "valuesList", values);
+            refs.push(o);
+        }
+    }
+    refs
 }
 
 /// A chart from an object sub-document (when the frame has no copy of our own).
@@ -526,6 +631,10 @@ fn read_object(text: &str, id: String, bx: (f64, f64, f64, f64)) -> Option<Chart
     if let Some(l) = labels {
         extra.insert("dataLabels".into(), l);
     }
+    let refs = read_refs(ch, plot, &sers, class);
+    if !refs.is_empty() {
+        extra.insert(crate::chartx::READ_REFS.into(), Json::Array(refs));
+    }
     // Axes.
     let mut axes = Map::new();
     for ax in children(plot, "axis") {
@@ -574,6 +683,18 @@ fn read_object(text: &str, id: String, bx: (f64, f64, f64, f64)) -> Option<Chart
     if let Some(wf) = gfill(child(plot, "wall").and_then(|w| attr(w, "style-name")).and_then(|k| st.get(k))) {
         extra.insert("plotFill".into(), json!(wf));
     }
+    if prop(attr(plot, "style-name").and_then(|k| st.get(k)), "three-dimensional") == Some("true") && !matches!(kind.as_str(), "line" | "lineMarkers" | "area" | "areaStacked") {
+        extra.insert("depth".into(), json!(true));
+    }
+    if kind.starts_with("column") || kind.starts_with("bar") {
+        let y = children(plot, "axis").find(|a| attr(*a, "dimension") == Some("y")).and_then(|a| attr(a, "style-name")).and_then(|k| st.get(k));
+        for (a, k) in [("gap-width", "gapWidth"), ("overlap", "overlap")] {
+            let usual = if k == "gapWidth" { 100.0 } else if kind.ends_with("Stacked") || kind.ends_with("Percent") { 100.0 } else { 0.0 };
+            if let Some(v) = prop(y, a).and_then(|v| v.parse::<f64>().ok()).filter(|v| *v != usual) {
+                extra.insert(k.into(), json!(v));
+            }
+        }
+    }
     let data = rects.iter().copied().reduce(|a, b| Rect::new(a.r1.min(b.r1), a.c1.min(b.c1), a.r2.max(b.r2), a.c2.max(b.c2))).map(|r| r.a1()).unwrap_or_default();
     let title = child(ch, "title").map(|t| t.descendants().filter(|n| n.is_text()).filter_map(|n| n.text()).collect::<String>()).unwrap_or_default();
     let legend = match child(ch, "legend").map(|l| attr(l, "legend-position").unwrap_or("end")) {
@@ -609,6 +730,7 @@ pub(crate) fn read_frame(zip: &mut ZipIn, fr: Node, sheet: &mut Sheet, origin: (
     let own = fr.attributes().find(|a| a.name() == "chart" && a.namespace() == Some("urn:myomnidocs:xmlns:spreadsheet:1.0")).and_then(|a| serde_json::from_str::<Chart>(a.value()).ok());
     if let Some(mut c) = own {
         (c.x, c.y, c.w, c.h) = bx;
+        c.extra.remove(crate::chartx::READ_REFS);
         if c.id.is_empty() {
             c.id = id;
         }
@@ -698,8 +820,8 @@ mod tests {
         let wb = book();
         let s = &wb.doc.sheets[0];
         for c in charts() {
-            let xml = object_xml(s, &wb.styles, &c);
-            let back = read_object(&xml, "x".into(), (0.0, 0.0, 400.0, 250.0)).unwrap();
+            let xml = object_xml(&wb.doc.sheets, s, &wb.styles, &c);
+            let back = crate::chartx::settled(&wb, read_object(&xml, "x".into(), (0.0, 0.0, 400.0, 250.0)).unwrap());
             let want = match c.kind.as_str() {
                 "treemap" => "column",
                 k => k,

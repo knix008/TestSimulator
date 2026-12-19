@@ -21,6 +21,9 @@ impl WordHost {
             let n = self.plain(a.pos.first().or(a.named.first().map(|x| &x.1)).cloned().ok_or_else(|| RtError::new(449))?)?.to_f64()?;
             return done(Value::Single((n * k) as f32));
         }
+        if let Some(x) = window_edge(name) {
+            return done(Value::Double(x));
+        }
         match name {
             "application" | "word" | "parent" => give(Node::App),
             "" | "name" | "caption" => text("MyOmniDocs"),
@@ -84,6 +87,7 @@ impl WordHost {
             Node::Doc => self.document_call(name, a),
             Node::Options => done(self.options.get(name).cloned().unwrap_or(Value::Bool(name == "replaceselection"))),
             Node::Window => match name {
+                n if window_edge(n).is_some() => done(Value::Double(window_edge(n).unwrap_or(0.0))),
                 "view" | "activepane" | "panes" | "item" | "zoom" | "parent" => give(Node::Window),
                 "selection" => give(Node::Selection),
                 "document" => give(Node::Doc),
@@ -252,6 +256,10 @@ impl WordHost {
 
     fn document_call(&mut self, name: &str, a: Args) -> Run<Outcome> {
         match name {
+            "lists" | "listparagraphs" => {
+                let all = self.content();
+                self.lists(&all, name == "lists", a)
+            }
             "" | "name" => text(&self.doc_name.clone()),
             "fullname" => text(&self.full_name()),
             "path" => text(&self.doc_path.clone()),
@@ -268,20 +276,6 @@ impl WordHost {
             "paragraphs" | "words" | "characters" | "sentences" | "tables" | "fields" | "hyperlinks" | "inlineshapes" | "footnotes" | "endnotes" | "contentcontrols" | "revisions" => {
                 let all = self.content();
                 self.range_call(&all, false, name, a)
-            }
-            "listparagraphs" => {
-                let all = self.content();
-                let ix = self.ix(&StoryId::Main);
-                let blocks = self.blocks(&StoryId::Main);
-                let list: Vec<(usize, usize)> = (0..ix.paras.len()).map(|i| ix.para(i)).filter(|l| story::para(blocks, &l.path).is_some_and(|p| p.list.is_some())).map(|l| (l.start, l.end())).collect();
-                let _ = all;
-                if a.is_empty() {
-                    // As a list to go through.
-                    let items = list.into_iter().map(|(x, y)| wrap(Node::Para(self.span(&StoryId::Main, x, y)))).collect();
-                    return done(Value::Array(Rc::new(vba::run::value::Array::list(items))));
-                }
-                let (x, y) = list[item_at(&self.plain(a.need(0, "index")?)?, list.len())?];
-                give(Node::Para(self.span(&StoryId::Main, x, y)))
             }
             "bookmarks" => self.maybe_item(Node::Bookmarks(None), a),
             "sections" => self.maybe_item(Node::Sections, a),

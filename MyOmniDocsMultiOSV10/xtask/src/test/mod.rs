@@ -178,7 +178,7 @@ fn run_rust(report: Report, _: &Options) -> Result<()> {
 /// test/checks.js, as the page runs it: names() and run(i).
 pub(crate) const CHECKS_FILE: &str = "test/checks.js";
 /// The parts checks.js loads (files in test/): the spreadsheet and presentation editors' command checks.
-pub(crate) const CHECK_PARTS: &[&str] = &["checks-sheet.js", "checks-sheet-tbl.js", "checks-sheet-fn.js", "checks-sheet-chx.js", "checks-sheet-ana.js", "checks-sheet-aud.js", "checks-sheet-misc.js", "checks-sheet-shp.js", "checks-slide.js", "checks-slide-draw.js", "checks-spell.js", "checks-word.js", "checks-wordplus.js", "checks-wordtable.js", "checks-share.js", "checks-dictation.js", "checks-pdfsig.js", "checks-flow.js", "checks-align.js", "align.js"];
+pub(crate) const CHECK_PARTS: &[&str] = &["checks-sheet.js", "checks-sheet-tbl.js", "checks-sheet-fn.js", "checks-sheet-chx.js", "checks-sheet-ana.js", "checks-sheet-aud.js", "checks-sheet-misc.js", "checks-sheet-pvt.js", "checks-sheet-shp.js", "checks-sheet-more.js", "checks-slide.js", "checks-slide-draw.js", "checks-slide-plus.js", "checks-slide-more.js", "checks-slide-charts.js", "checks-slide-look.js", "checks-slide-tools.js", "checks-spell.js", "checks-word.js", "checks-wordplus.js", "checks-wordtable.js", "checks-tableflow.js", "checks-tabledialogs.js", "checks-wordpicture.js", "checks-hwpobj.js", "checks-wordreview.js", "checks-wordformat.js", "checks-share.js", "checks-vba.js", "checks-dictation.js", "checks-pdfsig.js", "checks-pdfview.js", "checks-pdfdoc.js", "checks-textbar.js", "checks-app.js", "checks-flow.js", "checks-align.js", "align.js"];
 
 /// The fixture files (crates/docscore/tests/fixtures), as the JavaScript that gives them to the page.
 pub(crate) fn fixtures_js() -> Result<String> {
@@ -212,7 +212,7 @@ fn base64(bytes: &[u8]) -> String {
 pub(crate) fn run_page_checks(page: &mut crate::cdp::Page, filter: Option<&str>, report: Report, label: &str) -> Result<()> {
     let names: Vec<String> = serde_json::from_value(page.eval("return globalThis.__checks.names();")?)?;
     for (i, name) in names.iter().enumerate() {
-        if filter.is_some_and(|f| !name.contains(f)) {
+        if filter.is_some_and(|f| !f.split('|').any(|p| name.contains(p))) {
             continue;
         }
         spin(&format!("{label}: {name}…"));

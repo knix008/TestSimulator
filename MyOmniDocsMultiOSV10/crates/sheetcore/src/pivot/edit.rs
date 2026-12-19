@@ -10,7 +10,7 @@ use crate::value::Value;
 use crate::workbook::Workbook;
 use serde_json::{json, Value as Json};
 
-pub const OPS: [&str; 4] = ["pivotGroup", "pivotUngroup", "pivotExpand", "pivotDetail"];
+pub const OPS: [&str; 5] = ["pivotGroup", "pivotUngroup", "pivotExpand", "pivotMoveItem", "pivotDetail"];
 pub const FUNCS: [&str; 11] = ["sum", "count", "average", "min", "max", "product", "countNums", "stdDev", "stdDevp", "var", "varp"];
 pub const SHOW_AS: [&str; 15] = ["", "grand", "row", "col", "parentRow", "parentCol", "parent", "pctOf", "diff", "pctDiff", "running", "pctRunning", "rankAsc", "rankDesc", "index"];
 /// Date units, the smallest first.
@@ -103,6 +103,9 @@ fn tidy(doc: &Doc, home: usize, p: &mut Pivot) -> Result<(), String> {
 fn forget_items(p: &mut Pivot, field: &str) {
     for f in p.filters.iter_mut().filter(|f| f.field.eq_ignore_ascii_case(field)) {
         f.items = None;
+    }
+    for f in p.fields.iter_mut() {
+        f.sort_at.retain(|x| !x.field.eq_ignore_ascii_case(field));
     }
     for f in p.fields.iter_mut().filter(|f| f.field.eq_ignore_ascii_case(field)) {
         f.collapsed.clear();
@@ -274,6 +277,13 @@ pub fn run(wb: &mut Workbook, si: usize, kind: &str, op: &Json, fx: &mut crate::
                 }
             }
         }
+        "pivotMoveItem" => {
+            let ko = wb.lang.starts_with("ko");
+            let (name, order) = moved(&Engine::new(&wb.doc, psi, &p, ko)?, op)?;
+            let f = field_mut(&mut p, &name);
+            (f.sort, f.sort_by, f.order) = ("manual".into(), None, order);
+            f.sort_at.clear();
+        }
         _ => {
             let at = |k: &str| op.get(k).and_then(Json::as_u64).unwrap_or(0) as u32;
             detail(wb, psi, &p, at("r"), at("c"))?;
@@ -288,6 +298,46 @@ pub fn run(wb: &mut Workbook, si: usize, kind: &str, op: &Json, fx: &mut crate::
     fx.changed.extend(draw(wb, psi, pi)?);
     fx.full = true;
     Ok(())
+}
+
+/// The order of a field's items after one of them goes one place up (`by` -1) or down (1) among its neighbours.
+fn moved(e: &Engine, op: &Json) -> Result<(String, Vec<String>), String> {
+    let text = |k: &str| op.get(k).and_then(Json::as_str).ok_or_else(|| format!("missing {k}"));
+    let (field, item) = (text("field")?, text("item")?);
+    let down = op.get("by").and_then(Json::as_f64).unwrap_or(1.0) > 0.0;
+    let f = e.axis.iter().position(|a| a.name.eq_ignore_ascii_case(field)).ok_or("invalid: choose an item of a row or column field")?;
+    let from = if f < e.nrow { 0 } else { e.nrow };
+    let l = layout::place(e, None, false);
+    // The items in the order they stand in, all of them and under each outer item.
+    let mut all: Vec<u32> = Vec::new();
+    let mut under: Vec<(Vec<u32>, Vec<u32>)> = Vec::new();
+    for line in if f < e.nrow { &l.row_lines } else { &l.col_lines } {
+        let i = line.a[f];
+        if i == ANY {
+            continue;
+        }
+        if !all.contains(&i) {
+            all.push(i);
+        }
+        let outer = line.a[from..f].to_vec();
+        match under.iter_mut().find(|x| x.0 == outer) {
+            Some((_, v)) if v.contains(&i) => {}
+            Some((_, v)) => v.push(i),
+            None => under.push((outer, vec![i])),
+        }
+    }
+    let items = &e.axis[f].items;
+    let me = all.iter().copied().find(|i| items[*i as usize].text == item).ok_or("invalid: choose an item of a row or column field")?;
+    let next = under.iter().find_map(|(_, v)| {
+        let i = v.iter().position(|x| *x == me)?;
+        v.get(if down { i + 1 } else { i.wrapping_sub(1) }).copied()
+    });
+    if let Some(n) = next {
+        all.retain(|x| *x != me);
+        let i = all.iter().position(|x| *x == n).unwrap_or(0);
+        all.insert(i + usize::from(down), me);
+    }
+    Ok((e.axis[f].name.clone(), all.iter().map(|i| items[*i as usize].text.clone()).collect()))
 }
 
 /// Lists the records behind a value on a new sheet before the pivot table's.
@@ -381,16 +431,43 @@ pub fn fields_json(wb: &Workbook, si: usize, args: &Json) -> Result<Json, String
     Ok(out)
 }
 
-/// Everything foldable on a sheet's pivot tables, for the buttons the page draws.
+/// The buttons the page draws on a sheet's pivot tables: `folds` (items that open and close) and `menus` (the
+/// names of fields, with the drop-down for sorting and filtering; `on`: something filters the field).
 pub fn folds_json(wb: &Workbook, si: usize) -> Json {
     let ko = wb.lang.starts_with("ko");
-    let mut out = Vec::new();
-    for p in wb.doc.sheets[si].pivots.iter().filter(|p| p.rows.len().max(p.cols.len()) > 1) {
+    let (mut out, mut menus) = (Vec::new(), Vec::new());
+    for p in &wb.doc.sheets[si].pivots {
         let Ok(e) = Engine::new(&wb.doc, si, p, ko) else { continue };
         let l = layout::place(&e, None, ko);
+        let mut menu = |r: u32, c: u32, fields: Vec<&str>| {
+            let on = fields.iter().any(|f| {
+                p.filters.iter().any(|x| x.field.eq_ignore_ascii_case(f) && (x.items.is_some() || x.days.is_some() || x.period.is_some())) || p.fields.iter().any(|x| x.field.eq_ignore_ascii_case(f) && (x.label.is_some() || x.value.is_some() || x.top.is_some()))
+            });
+            menus.push(json!({ "id": p.id, "r": p.r + r, "c": p.c + c, "fields": fields, "on": on }));
+        };
+        let names = |levels: &[Level]| -> Vec<(usize, &str)> { levels.iter().enumerate().filter_map(|(d, l)| if let Level::Field(f) = l { Some((d, e.axis[*f].name.as_str())) } else { None }).collect() };
+        let mut row = 0;
+        for i in page_filters(p) {
+            if e.data.find(&p.filters[i].field).is_ok() {
+                menu(row, 1, vec![&p.filters[i].field]);
+                row += 1;
+            }
+        }
+        let (rows, cols) = (names(&l.row_levels), names(&l.col_levels));
+        if p.form == "compact" {
+            if !rows.is_empty() {
+                menu(l.first_row - 1, 0, rows.iter().map(|x| x.1).collect());
+            }
+            if !cols.is_empty() && cols[0].0 == 0 {
+                menu(l.head, 0, cols.iter().map(|x| x.1).collect());
+            }
+        } else {
+            rows.iter().for_each(|(d, n)| menu(l.first_row - 1, *d as u32, vec![n]));
+            cols.iter().for_each(|(d, n)| menu(l.head + *d as u32, l.first_col - 1, vec![n]));
+        }
         out.extend(l.folds.iter().map(|(r, c, f, i, folded)| json!({ "id": p.id, "r": p.r + r, "c": p.c + c, "field": e.axis[*f].name, "item": e.axis[*f].items[*i as usize].text, "collapsed": folded })));
     }
-    Json::Array(out)
+    json!({ "folds": out, "menus": menus })
 }
 
 /// What a cell of a pivot table is: a field's name, an item, a value …

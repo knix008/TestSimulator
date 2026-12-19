@@ -9,7 +9,7 @@ import { t, getLanguage } from '../i18n.js';
 import { DEFAULTS, UNITS, TOC_LEADERS, ANIMATION_INTERVALS, PAPERS, SAVE_FORMATS, TRANSITIONS, TRANSITION_EASES, TRANSITION_DEPTHS } from '../domain/settings.js';
 import { TRANSITION_ICONS, previewHtml, playPreview, speedButtonsHtml } from './transition.js';
 import { LIGHT_THEMES, DARK_THEMES, themeName, customFrom, resolveTheme, CUSTOM_KEYS } from '../themes.js';
-import { appInfo } from '../platform/native.js';
+import { appInfo, desktop } from '../platform/native.js';
 import { runInWindow, useWindows } from './winbridge.js';
 import { intervalLabel } from './startpage.js';
 import { ANIMATION_KINDS } from './background.js';
@@ -18,7 +18,7 @@ import { EXTRA_TABS, EXTRA_NUMERIC, extraPane, extraClick } from '../extras/sett
 // The app icon, served next to index.html (assets/).
 const appIcon = 'assets/icon-256.png';
 
-const TABS = [
+export const SETTINGS_TABS = [
   ['general', 'gear'], ['typing', 'spellcheck'], ['appearance', 'palette'], ['custom', 'diagramThemes'], ['document', 'docProps'], ['files', 'save'], ['start', 'home'], ['transition', 'layers'],
   // The extras: AI connection, macros, cloud drives, co-editing.
   ...EXTRA_TABS,
@@ -119,6 +119,10 @@ function pane(tab, s) {
       row('odocxFile', t('settings.saveFormat'), select('saveFormat', s.saveFormat, SAVE_FORMATS.map((f) => [f, t(`format.${f}`)])), t('settings.saveFormatTip')),
       row('clock', t('settings.autosave'), select('autosaveMinutes', s.autosaveMinutes, [0, 1, 2, 5, 10, 15, 30].map((n) => [n, n ? t('settings.everyMinutes', { n }) : t('start.never')])), t('settings.autoSaveTip')),
       row('recent', t('settings.restoreSession'), toggle('restoreSession', s.restoreSession), t('settings.restoreSessionTip')),
+      row('versionHistory', t('settings.keepVersions'), toggle('keepVersions', s.keepVersions), t('settings.keepVersionsTip')),
+      row('clipHistory', t('settings.clipboardHistory'), toggle('clipboardHistory', s.clipboardHistory), t('settings.clipboardHistoryTip')),
+      ...(desktop ? [] : [row('offlineApp', t('settings.offlineApp'), toggle('offlineApp', s.offlineApp), t('settings.offlineAppTip'))]),
+      row('updateCheck', t('settings.updateUrl'), `<input type="text" data-setting="updateUrl" value="${escapeHtml(s.updateUrl)}" placeholder="https://…/version.json" spellcheck="false" aria-label="${escapeHtml(t('settings.updateUrl'))}"/>`, t('settings.updateUrlTip')),
     ].join('');
     case 'transition': {
       // Every kind as a chip (a click plays it in the preview), then its time, ease and depth.
@@ -153,6 +157,17 @@ function pane(tab, s) {
 
 const NUMERIC = new Set(['fontSize', 'docFontSize', 'autosaveMinutes', 'zoomPercent', 'transitionMs', 'startRecentCount', 'animationSpeed', 'startCardOpacity', 'animationInterval', ...EXTRA_NUMERIC]);
 
+/** Every row of the settings, for the command search: [{ tab, label }]. */
+export function settingRows(settings) {
+  const out = [];
+  for (const [tab] of SETTINGS_TABS) {
+    const page = document.createElement('template');
+    try { page.innerHTML = pane(tab, settings); } catch { continue; }
+    for (const el of page.content.querySelectorAll('.row-label > span, .form-row > label > span')) { const label = el.textContent.trim(); if (label) out.push({ tab, label }); }
+  }
+  return out;
+}
+
 /** The Settings window always has this size, whatever the tab, the language or the text size (every tab fits it without scrolling). */
 export const SETTINGS_SIZE = { width: 880, height: 596 };
 
@@ -165,7 +180,7 @@ export async function renderSettings(app, first = 'general') {
   let tab = first;
   const paneFor = (id) => pane(id, app.settings());
   const draw = (box) => {
-    box.querySelector('.tabs').innerHTML = TABS.map(([id, glyph]) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-settings-tab="${id}">${icon(glyph)}<span>${escapeHtml(t(`settings.tab.${id}`))}</span></button>`).join('');
+    box.querySelector('.tabs').innerHTML = SETTINGS_TABS.map(([id, glyph]) => `<button type="button" class="tab ${id === tab ? 'active' : ''}" data-settings-tab="${id}">${icon(glyph)}<span>${escapeHtml(t(`settings.tab.${id}`))}</span></button>`).join('');
     box.querySelector('.settings-pane').innerHTML = paneFor(tab);
   };
   /** A colour of the custom theme changed (or all of them): the custom theme is used from then on. */
@@ -252,7 +267,9 @@ export async function renderSettings(app, first = 'general') {
       if (id !== 'reset') return true;
       const answer = await confirmDialog({ title: t('settings.reset'), message: t('settings.resetConfirm'), yes: t('settings.reset'), danger: true, icon: 'refresh' });
       if (answer === 'yes') {
-        const keep = { startLayout: null };
+        // Choices go back; what the user collected stays.
+        const mine = app.settings();
+        const keep = { startLayout: null, pinned: mine.pinned, folders: mine.folders, usualTemplates: mine.usualTemplates, cloudDrives: mine.cloudDrives, cloudRecent: mine.cloudRecent };
         app.updateSettings({ ...DEFAULTS, ...keep }, { quiet: true });
         draw(box);
 

@@ -516,10 +516,11 @@ pub fn document_styles(doc: &Document) -> String {
     if let Some(n) = &look.notes {
         for (class, format, start, usual) in [("footnote", &n.foot_format, n.foot_start, "1"), ("endnote", &n.end_format, n.end_start, "i")] {
             let format = if format.is_empty() { usual } else { num_format(format) };
-            let counted = match (class, n.foot_restart.as_str()) {
-                ("footnote", "section") => r#" text:footnotes-position="page" text:start-numbering-at="chapter""#,
-                ("footnote", _) => r#" text:footnotes-position="page" text:start-numbering-at="document""#,
-                _ => "",
+            let counted = if class == "footnote" {
+                let at = match n.foot_restart.as_str() { "section" => "chapter", "page" => "page", _ => "document" };
+                format!(r#" text:footnotes-position="{}" text:start-numbering-at="{at}""#, if n.foot_place == "end" { "document" } else { "page" })
+            } else {
+                String::new()
             };
             out.push_str(&format!(r#"<text:notes-configuration text:note-class="{class}" style:num-format="{format}" text:start-value="{}"{counted}/>"#, start.max(1) - 1));
         }
@@ -560,7 +561,10 @@ pub fn read_look(root: Node, look: &mut Look) {
             (notes.end_format, notes.end_start) = (if format == "lower-roman" { String::new() } else { format }, start);
         } else {
             (notes.foot_format, notes.foot_start) = (if format == "decimal" { String::new() } else { format }, start);
-            notes.foot_restart = if attr(n, "start-numbering-at") == Some("chapter") { "section".into() } else { String::new() };
+            notes.foot_restart = match attr(n, "start-numbering-at") { Some("chapter") => "section", Some("page") => "page", _ => "" }.into();
+            if attr(n, "footnotes-position") == Some("document") {
+                notes.foot_place = "end".into();
+            }
         }
     }
     if notes != NoteLook::default() {

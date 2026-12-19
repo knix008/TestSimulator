@@ -87,6 +87,49 @@ pub struct Style {
     pub fill_theme: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub font_theme: Option<String>,
+    /// With `underline`: "double", "accounting" or "doubleAccounting" instead of one line under the text.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub underline_kind: Option<String>,
+    /// "super" or "sub".
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub vert: Option<String>,
+    /// The text is made smaller until it fits the cell.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shrink: Option<bool>,
+    /// Reading order: "ltr" or "rtl" (None: by the text).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub read_order: Option<String>,
+    /// Lines or dots over the fill colour.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub pattern: Option<Pattern>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub gradient: Option<Gradient>,
+}
+
+/// A fill pattern by its name in the files ("gray125", "darkDown", …) and its colour; `fill` lies behind it.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Pattern {
+    pub kind: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
+}
+
+/// A gradient fill: along `angle`, or ("path") outwards from the box given by its edges (parts of 1).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Gradient {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kind: Option<String>,
+    #[serde(default)]
+    pub angle: f64,
+    #[serde(default)]
+    pub left: f64,
+    #[serde(default)]
+    pub right: f64,
+    #[serde(default)]
+    pub top: f64,
+    #[serde(default)]
+    pub bottom: f64,
+    pub stops: Vec<(f64, String)>,
 }
 
 impl Style {
@@ -149,6 +192,9 @@ pub struct Note {
 #[serde(rename_all = "camelCase")]
 pub struct Rule {
     pub range: Rect,
+    /// More areas of the same rule (its values count together).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub also: Vec<Rect>,
     #[serde(rename = "type", default)]
     pub kind: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -187,6 +233,33 @@ pub struct Validation {
     pub error: String,
     #[serde(flatten)]
     pub extra: Map<String, Json>,
+}
+
+impl Rule {
+    /// Every area of the rule.
+    pub fn areas(&self) -> impl Iterator<Item = Rect> + '_ {
+        std::iter::once(self.range).chain(self.also.iter().copied())
+    }
+
+    /// Its areas, changed one by one; false when none is left.
+    pub fn map_areas(&mut self, f: impl Fn(Rect) -> Option<Rect>) -> bool {
+        let mut left: Vec<Rect> = self.areas().filter_map(f).collect();
+        if left.is_empty() {
+            return false;
+        }
+        self.range = left.remove(0);
+        self.also = left;
+        true
+    }
+
+    /// The texts that may be formulas: the values, and the thresholds of scales.
+    pub fn texts_mut(&mut self) -> Vec<&mut String> {
+        let points = match self.extra.get_mut("points") {
+            Some(Json::Array(a)) => a.iter_mut().filter_map(|p| if let Some(Json::String(s)) = p.get_mut("value") { Some(s) } else { None }).collect(),
+            _ => Vec::new(),
+        };
+        self.values.iter_mut().chain(points).collect()
+    }
 }
 
 fn yes() -> bool {
@@ -348,6 +421,10 @@ pub struct PivotFilter {
     /// First and last day (date serials) that a timeline leaves.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub days: Option<[f64; 2]>,
+    /// A period beside today ("thisMonth", "lastWeek", …; `days` holds it as of the last refresh), or
+    /// a month or quarter of any year ("M3", "Q1").
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub period: Option<String>,
 }
 
 /// A condition on an item's label or value. Operators: equals | notEquals | greater | greaterEqual | less |
@@ -386,6 +463,13 @@ fn is_false(b: &bool) -> bool {
     !*b
 }
 
+/// An item of a field.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct PivotItem {
+    pub field: String,
+    pub item: String,
+}
+
 /// How one field of a pivot table is sorted, filtered, totalled and folded.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -400,6 +484,9 @@ pub struct PivotField {
     /// Sort by this value field instead of the labels.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sort_by: Option<usize>,
+    /// The items of the other axis (field, item) whose values `sort_by` takes; none: the grand total.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub sort_at: Vec<PivotItem>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub order: Vec<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -793,6 +880,8 @@ pub struct Cell {
     pub spill_from: Option<(u32, u32)>,
     /// On an anchor: the array size it wants to spill (rows, cols), even when blocked.
     pub spill_size: Option<(u32, u32)>,
+    /// Parts of a typed text that look different from the cell (looks.rs).
+    pub rich: Option<Arc<Vec<crate::looks::Run>>>,
 }
 
 impl Cell {
@@ -919,7 +1008,7 @@ impl Sheet {
 
     /// Whether a cell may not be changed (a protected sheet and a locked cell).
     pub fn locked(&self, styles: &Styles, r: u32, c: u32) -> bool {
-        self.protection.is_some() && styles.get(self.get(r, c).map_or(0, |x| x.style)).locked != Some(false)
+        self.protection.is_some() && styles.get(self.get(r, c).map_or(0, |x| x.style)).locked != Some(false) && !self.misc.view.lets(r, c)
     }
 
     /// The data table whose results cover (r, c).
@@ -1004,13 +1093,24 @@ pub struct DefName {
     /// Formula text without `=` (usually a reference such as `Sheet1!$B$2:$B$9`).
     pub refers: String,
     pub expr: Option<Arc<Expr>>,
+    /// The sheet the name belongs to (None: the whole workbook).
+    pub scope: Option<String>,
+    pub comment: String,
 }
 
 impl DefName {
     pub fn new(name: &str, refers: &str) -> DefName {
         let refers = refers.trim().trim_start_matches('=').to_string();
-        let expr = crate::formula::parse(&refers).ok().map(Arc::new);
-        DefName { name: name.to_string(), refers, expr }
+        let expr = crate::formula::parse_areas(&refers).ok().map(Arc::new);
+        DefName { name: name.to_string(), refers, expr, scope: None, comment: String::new() }
+    }
+    pub fn scoped(mut self, scope: Option<String>) -> DefName {
+        self.scope = scope;
+        self
+    }
+    /// The same name in the same scope.
+    pub fn is(&self, name: &str, scope: Option<&str>) -> bool {
+        self.name.to_lowercase() == name.to_lowercase() && self.scope.as_deref().map(str::to_lowercase) == scope.map(str::to_lowercase)
     }
 }
 
@@ -1042,7 +1142,31 @@ impl Doc {
     }
     pub fn name(&self, name: &str) -> Option<&DefName> {
         let lower = name.to_lowercase();
-        self.names.iter().find(|n| n.name.to_lowercase() == lower)
+        let mut all = self.names.iter().filter(|n| n.name.to_lowercase() == lower);
+        let first = all.next()?;
+        Some(if first.scope.is_none() { first } else { all.find(|n| n.scope.is_none()).unwrap_or(first) })
+    }
+    /// What a name means in a formula on sheet `home`: the sheet's own name first, then the workbook's.
+    /// `Sheet1!Rate` asks for the name of that sheet.
+    pub fn name_at(&self, home: usize, name: &str) -> Option<&DefName> {
+        if self.names.is_empty() {
+            return None;
+        }
+        let split = crate::formula::split_name(name);
+        let (sheet, plain) = match &split {
+            Some((s, n)) => (Some(s.as_str()), *n),
+            None => (self.sheets.get(home).map(|s| s.name.as_str()), name),
+        };
+        let (lower, sheet) = (plain.to_lowercase(), sheet.map(str::to_lowercase));
+        let mut global = None;
+        for n in self.names.iter().filter(|n| n.name.to_lowercase() == lower) {
+            match &n.scope {
+                Some(s) if Some(s.to_lowercase()) == sheet => return Some(n),
+                None => global = global.or(Some(n)),
+                _ => {}
+            }
+        }
+        global
     }
 }
 

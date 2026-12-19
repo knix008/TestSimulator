@@ -128,6 +128,7 @@ pub fn fill(f: &Fill, blip: Option<&str>) -> String {
             }
             None => "<a:noFill/>".into(),
         },
+        Fill::Pattern { pattern, color: c, back } => format!(r#"<a:pattFill prst="{}"><a:fgClr>{}</a:fgClr><a:bgClr>{}</a:bgClr></a:pattFill>"#, esc(if pattern.is_empty() { "pct50" } else { pattern }), color(c, None, 1.0), color(if back.is_empty() { "#ffffff" } else { back }, None, 1.0)),
     }
 }
 
@@ -235,6 +236,43 @@ fn text_effects(fx: &[(String, String, Vec<f64>)]) -> String {
 pub struct TextCtx<'a> {
     pub rels: &'a mut Rels,
     pub field_n: &'a mut u32,
+    /// Pictures (picture bullets) and slide ids in order (links to slides), where there are any.
+    pub media: Option<&'a mut Media>,
+    pub slides: &'a [String],
+}
+
+const UNDERLINES: [(&str, &str); 7] = [("double", "dbl"), ("heavy", "heavy"), ("dotted", "dotted"), ("dash", "dash"), ("dotDash", "dotDash"), ("wavy", "wavy"), ("words", "words")];
+
+pub fn underline_from(u: &str) -> &'static str {
+    match u {
+        "none" | "sng" => "",
+        "dottedHeavy" => "dotted",
+        "dashHeavy" | "dashLong" | "dashLongHeavy" => "dash",
+        "dotDashHeavy" | "dotDotDash" | "dotDotDashHeavy" => "dotDash",
+        "wavyHeavy" | "wavyDbl" => "wavy",
+        v => UNDERLINES.iter().find(|k| k.1 == v).map_or("", |k| k.0),
+    }
+}
+
+/// The show action of a link inside the presentation ("#next", "#slide=ID", …); `tag`: hlinkClick or hlinkHover.
+pub fn jump_xml(tag: &str, link: &str, more: &str, rels: &mut Rels, slides: &[String]) -> Option<String> {
+    let jump = |j: &str| Some(format!(r#"<a:{tag} r:id="" action="ppaction://hlinkshowjump?jump={j}"{more}"#));
+    match link {
+        "#next" => jump("nextslide"),
+        "#prev" => jump("previousslide"),
+        "#first" => jump("firstslide"),
+        "#last" => jump("lastslide"),
+        "#back" => jump("lastslideviewed"),
+        "#end" => jump("endshow"),
+        _ if link.starts_with("#macro=") => Some(format!(r#"<a:{tag} r:id="" action="ppaction://macro?name={}"{more}"#, esc(&link[7..]))),
+        _ if link.starts_with("#show=") => Some(format!(r#"<a:{tag} r:id="" action="ppaction://customshow?id={}&amp;return=true"{more}"#, esc(&link[6..]))),
+        _ => {
+            let id = link.strip_prefix("#slide=")?;
+            let n = slides.iter().position(|s| s == id)? + 1;
+            let rid = rels.add("slide", &format!("../slides/slide{n}.xml"), false);
+            Some(format!(r#"<a:{tag} r:id="{rid}" action="ppaction://hlinksldjump"{more}"#))
+        }
+    }
 }
 
 fn run_props(tag: &str, r: &Run, ctx: &mut TextCtx) -> String {
@@ -248,9 +286,11 @@ fn run_props(tag: &str, r: &Run, ctx: &mut TextCtx) -> String {
         a.push_str(r#" i="1""#);
     }
     if r.underline {
-        a.push_str(r#" u="sng""#);
+        let _ = write!(a, r#" u="{}""#, UNDERLINES.iter().find(|u| u.0 == r.underline_kind).map_or("sng", |u| u.1));
     }
-    if r.strike {
+    if r.double_strike {
+        a.push_str(r#" strike="dblStrike""#);
+    } else if r.strike {
         a.push_str(r#" strike="sngStrike""#);
     }
     if r.baseline != 0.0 {
@@ -258,6 +298,8 @@ fn run_props(tag: &str, r: &Run, ctx: &mut TextCtx) -> String {
     }
     if r.caps {
         a.push_str(r#" cap="all""#);
+    } else if r.small_caps {
+        a.push_str(r#" cap="small""#);
     }
     if r.spacing != 0.0 {
         let _ = write!(a, r#" spc="{}""#, (r.spacing * 100.0).round() as i64);
@@ -276,6 +318,9 @@ fn run_props(tag: &str, r: &Run, ctx: &mut TextCtx) -> String {
             let _ = write!(a, r#"<a:highlight><a:srgbClr val="{}"/></a:highlight>"#, ooxml_color(h));
         }
     }
+    if r.underline && !util::norm_color(&r.underline_color).is_empty() {
+        let _ = write!(a, "<a:uFill>{}</a:uFill>", solid(&r.underline_color, None, 1.0));
+    }
     if !r.font.is_empty() {
         let _ = write!(a, r#"<a:latin typeface="{}"/>"#, esc(&r.font));
     }
@@ -284,7 +329,11 @@ fn run_props(tag: &str, r: &Run, ctx: &mut TextCtx) -> String {
         let _ = write!(a, r#"<a:ea typeface="{}"/><a:cs typeface="{}"/>"#, esc(ea), esc(ea));
     }
     if let Some(link) = &r.link {
-        if !link.is_empty() {
+        if link.starts_with('#') {
+            if let Some(x) = jump_xml("hlinkClick", link, "/>", ctx.rels, ctx.slides) {
+                a.push_str(&x);
+            }
+        } else if !link.is_empty() {
             let id = ctx.rels.add("hyperlink", link, true);
             let _ = write!(a, r#"<a:hlinkClick r:id="{id}"/>"#);
         }
@@ -338,12 +387,37 @@ pub fn paragraph(p: &Para, ctx: &mut TextCtx) -> String {
         let _ = write!(s, r#" lvl="{}""#, p.level.min(8));
     }
     let _ = write!(s, r#" algn="{}">"#, align(&p.align));
-    if p.line_spacing > 0.0 {
+    if p.line_exact > 0.0 {
+        let _ = write!(s, r#"<a:lnSpc><a:spcPts val="{}"/></a:lnSpc>"#, (p.line_exact * 100.0).round() as i64);
+    } else if p.line_spacing > 0.0 {
         let _ = write!(s, r#"<a:lnSpc><a:spcPct val="{}"/></a:lnSpc>"#, (p.line_spacing * 100_000.0).round() as i64);
     }
     let _ = write!(s, r#"<a:spcBef><a:spcPts val="{}"/></a:spcBef>"#, (p.space_before.max(0.0) * 100.0).round() as i64);
     let _ = write!(s, r#"<a:spcAft><a:spcPts val="{}"/></a:spcAft>"#, (p.space_after.max(0.0) * 100.0).round() as i64);
-    s.push_str(&bullet_xml(&p.bullet));
+    let picture = p.bullet.as_ref().filter(|b| b.kind == "picture").and_then(|b| ctx.media.as_mut().and_then(|m| m.add(&b.src)).map(|part| (b, part)));
+    match picture {
+        Some((b, part)) => {
+            let rid = ctx.rels.add("image", &format!("../media/{}", part.rsplit('/').next().unwrap_or("")), false);
+            if (b.size - 1.0).abs() > 1e-6 && b.size > 0.0 {
+                let _ = write!(s, r#"<a:buSzPct val="{}"/>"#, (b.size * 100_000.0).round() as i64);
+            }
+            let _ = write!(s, r#"<a:buBlip><a:blip r:embed="{rid}"/></a:buBlip>"#);
+        }
+        None => s.push_str(&bullet_xml(&p.bullet)),
+    }
+    if !p.tabs.is_empty() {
+        s.push_str("<a:tabLst>");
+        for t in &p.tabs {
+            let al = match t.align.as_str() {
+                "center" => "ctr",
+                "right" => "r",
+                "decimal" => "dec",
+                _ => "l",
+            };
+            let _ = write!(s, r#"<a:tab pos="{}" algn="{al}"/>"#, pt_to_emu(t.pos));
+        }
+        s.push_str("</a:tabLst>");
+    }
     s.push_str("</a:pPr>");
     for r in &p.runs {
         if let Some(field) = &r.field {
@@ -395,10 +469,22 @@ pub fn body_pr(t: &TextBody) -> String {
         pt_to_emu(t.insets[3]),
     );
     if t.vertical {
-        s.push_str(r#" vert="eaVert""#);
+        let _ = write!(
+            s,
+            r#" vert="{}""#,
+            match t.turn.as_str() {
+                "90" => "vert",
+                "270" => "vert270",
+                "stacked" => "wordArtVert",
+                _ => "eaVert",
+            }
+        );
     }
     if t.columns > 1 {
         let _ = write!(s, r#" numCol="{}""#, t.columns);
+        if t.column_gap > 0.0 {
+            let _ = write!(s, r#" spcCol="{}""#, pt_to_emu(t.column_gap));
+        }
     }
     s.push_str(" rtlCol=\"0\">");
     match t.autofit.as_str() {

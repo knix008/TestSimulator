@@ -108,7 +108,7 @@ fn custom_styles(zip: &mut ZipIn, colors: &Colors) -> Vec<NamedStyle> {
             font_into(&mut s, *f, fonts.first().copied(), colors);
         }
         if let Some(f) = fills.get(num("fillId")) {
-            s.fill = fill_color(*f, colors, false);
+            fill_into(&mut s, *f, colors);
         }
         if let Some(b) = borders.get(num("borderId")) {
             s.border = border_of(*b, colors);

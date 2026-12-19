@@ -423,7 +423,7 @@ impl SheetHost {
         Ok(())
     }
 
-    fn clear(&mut self, r: &Rc<Rng>, what: &str) -> Run<()> {
+    pub(super) fn clear(&mut self, r: &Rc<Rng>, what: &str) -> Run<()> {
         let si = self.si(r.sheet)?;
         self.op(json!({ "op": "clear", "sheet": si, "ranges": r.ranges(), "what": what }))?;
         if matches!(what, "all" | "contents") {
@@ -466,6 +466,15 @@ impl SheetHost {
                 }
                 let x = self.pick(&all, &a)?;
                 give(Node::Range(Rc::new(x)))
+            }
+            // `Value2(1, 2)`: an item of the values.
+            "value" | "value2" if a.get(1, "column").is_some() => {
+                let (row, col) = (a.need(0, "row")?.to_i32()?, a.need(1, "column")?.to_i32()?);
+                match self.read_grid(r, name == "value2")? {
+                    Value::Array(x) if row > 0 && col > 0 => done(x.at(row as usize - 1, col as usize - 1).cloned().ok_or_else(|| RtError::new(9))?),
+                    Value::Array(_) => Err(RtError::new(9)),
+                    _ => Err(RtError::new(13)),
+                }
             }
             "" | "value" => done(self.read_grid(r, false)?),
             "value2" => done(self.read_grid(r, true)?),
@@ -791,6 +800,22 @@ impl SheetHost {
                 }
                 self.op(op)?;
                 yes()
+            }
+            "goalseek" => {
+                self.guard()?;
+                self.settle();
+                let goal = a.need(0, "goal")?.to_f64()?;
+                let cell = a.need(1, "changingcell")?;
+                let x = self.range_arg(r.sheet, cell)?;
+                let to = x.first();
+                if x.sheet != r.sheet {
+                    return Err(RtError::new(1004));
+                }
+                let s = sheetcore::whatif::goal_seek(&self.wb, si, (f.r1, f.c1), goal, (to.r1, to.c1)).map_err(|e| op_error(&e))?;
+                if s.ok {
+                    self.write_cell(si, to.r1, to.c1, &s.value.to_string())?;
+                }
+                boolean(s.ok)
             }
             "removeduplicates" => {
                 let cols: Vec<u32> = match a.get(0, "columns") {

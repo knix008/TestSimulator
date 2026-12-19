@@ -35,6 +35,12 @@ pub fn cell_json(styles: &Styles, si: Option<usize>, r: u32, c: u32, cell: Optio
         m.insert("s".into(), json!(cell.style));
     }
     m.insert("k".into(), json!(cell.value.kind()));
+    if let Some((at, ch)) = f.fill {
+        m.insert("dFill".into(), json!([at, ch.to_string()]));
+    }
+    if let Some(runs) = cell.rich.as_ref().filter(|_| cell.formula.is_none()) {
+        m.insert("rich".into(), json!(**runs));
+    }
     if let crate::value::Value::Str(s) = &cell.value {
         if let Some(img) = crate::value::image_parts(s) {
             // IMAGE(): the page draws the picture; the value reads as its alternative text.
@@ -56,30 +62,36 @@ pub fn cell_json(styles: &Styles, si: Option<usize>, r: u32, c: u32, cell: Optio
         m.insert("link".into(), json!(l));
     }
     if let Some(cf) = cf {
-        if let Some(s) = cf.style {
-            m.insert("cf".into(), json!(s));
+        match cf.styles.as_slice() {
+            [] => {}
+            [one] => {
+                m.insert("cf".into(), json!(one));
+            }
+            all => {
+                m.insert("cf".into(), json!(all));
+            }
         }
         if let Some(fill) = &cf.fill {
             m.insert("cfFill".into(), json!(fill));
         }
-        if let Some(b) = cf.bar {
-            m.insert("bar".into(), num_json(b));
-            if let Some(bc) = &cf.bar_color {
-                m.insert("barColor".into(), json!(bc));
-            }
+        if let Some(b) = &cf.bar {
+            m.insert("bar".into(), json!(b));
         }
-        if let Some(i) = cf.icon {
+        if let Some(i) = &cf.icon {
             m.insert("icon".into(), json!(i));
+        }
+        if cf.hide {
+            m.insert("cfHide".into(), json!(true));
         }
     }
     Json::Object(m)
 }
 
-fn chart_json(sheet: &Sheet, styles: &Styles, ch: &Chart) -> Json {
+fn chart_json(book: &[Arc<Sheet>], sheet: &Sheet, styles: &Styles, ch: &Chart) -> Json {
     let mut v = serde_json::to_value(ch).unwrap_or(Json::Null);
-    let series = crate::io::xlsx::chart_series(sheet, ch, styles);
+    let series = crate::io::xlsx::chart_series(book, sheet, ch, styles);
     if let Json::Object(m) = &mut v {
-        let series = crate::chartx::decorate(sheet, styles, ch, series, m);
+        let series = crate::chartx::decorate(book, sheet, styles, ch, series, m);
         let cats: Vec<String> = series.first().map(|s| s.cats.clone()).unwrap_or_default();
         m.insert("categories".into(), json!(cats));
         m.insert(
@@ -100,7 +112,7 @@ fn index_map<T: Copy + serde::Serialize>(m: &BTreeMap<u32, T>) -> Json {
 }
 
 /// The sheet without its cells (everything the page redraws from on structure changes).
-pub fn sheet_meta(sheet: &Sheet, styles: &Styles) -> Map<String, Json> {
+pub fn sheet_meta(book: &[Arc<Sheet>], sheet: &Sheet, styles: &Styles) -> Map<String, Json> {
     let (rows, cols) = sheet.extent();
     let mut m = Map::new();
     m.insert("name".into(), json!(sheet.name));
@@ -120,7 +132,7 @@ pub fn sheet_meta(sheet: &Sheet, styles: &Styles) -> Map<String, Json> {
     m.insert("filteredRows".into(), json!(sheet.filtered_rows));
     m.insert("conditional".into(), serde_json::to_value(&sheet.conditional).unwrap_or(Json::Null));
     m.insert("validation".into(), serde_json::to_value(&sheet.validation).unwrap_or(Json::Null));
-    m.insert("charts".into(), Json::Array(sheet.charts.iter().map(|c| chart_json(sheet, styles, c)).collect()));
+    m.insert("charts".into(), Json::Array(sheet.charts.iter().map(|c| chart_json(book, sheet, styles, c)).collect()));
     m.insert("images".into(), serde_json::to_value(&sheet.images).unwrap_or(Json::Null));
     if !sheet.shapes.is_empty() {
         m.insert("shapes".into(), serde_json::to_value(&sheet.shapes).unwrap_or(Json::Null));
@@ -151,7 +163,8 @@ pub fn sheet_meta(sheet: &Sheet, styles: &Styles) -> Map<String, Json> {
     m
 }
 
-/// Sparkline points: for each group, for each sparkline, the numbers it draws (null = gap).
+/// Sparkline points: for each group, for each sparkline, the numbers it draws (null = gap), or `{ v, x }` with
+/// the dates they stand at when the group has a date axis.
 pub fn spark_values(doc: &Doc, si: usize) -> Json {
     let sheet = &doc.sheets[si];
     Json::Array(
@@ -159,24 +172,36 @@ pub fn spark_values(doc: &Doc, si: usize) -> Json {
             .sparklines
             .iter()
             .map(|g| {
+                // Hidden rows and columns are left out unless the group asks for them.
+                let all = g.extra.get("hiddenData").and_then(Json::as_bool).unwrap_or(false);
+                let numbers = |data: &str, shown: Option<&(usize, crate::addr::Rect)>| match crate::pivot::resolve(doc, si, data) {
+                    Some((s, r)) if r.area() <= 10_000 => {
+                        let src = &doc.sheets[s];
+                        let mut v = Vec::new();
+                        for rr in r.r1..=r.r2 {
+                            for cc in r.c1..=r.c2 {
+                                let (hs, hr, hc) = shown.map_or((s, rr, cc), |(hs, h)| (*hs, h.r1 + rr - r.r1, h.c1 + cc - r.c1));
+                                if !all && (doc.sheets[hs].hidden_rows.contains(&hr) || doc.sheets[hs].hidden_cols.contains(&hc)) {
+                                    continue;
+                                }
+                                v.push(match src.value(rr, cc) {
+                                    crate::value::Value::Num(n) => num_json(*n),
+                                    _ => Json::Null,
+                                });
+                            }
+                        }
+                        Json::Array(v)
+                    }
+                    _ => json!([]),
+                };
+                let dates = g.extra.get("dateAxis").and_then(Json::as_str).filter(|d| !d.is_empty());
                 Json::Array(
                     g.items
                         .iter()
-                        .map(|it| match crate::pivot::resolve(doc, si, &it.data) {
-                            Some((s, r)) if r.area() <= 10_000 => {
-                                let src = &doc.sheets[s];
-                                let mut v = Vec::new();
-                                for rr in r.r1..=r.r2 {
-                                    for cc in r.c1..=r.c2 {
-                                        v.push(match src.value(rr, cc) {
-                                            crate::value::Value::Num(n) => num_json(*n),
-                                            _ => Json::Null,
-                                        });
-                                    }
-                                }
-                                Json::Array(v)
-                            }
-                            _ => json!([]),
+                        .map(|it| match dates {
+                            // The dates of points that are hidden go with them.
+                            Some(d) => json!({ "v": numbers(&it.data, None), "x": numbers(d, crate::pivot::resolve(doc, si, &it.data).as_ref()) }),
+                            None => numbers(&it.data, None),
                         })
                         .collect(),
                 )
@@ -220,20 +245,45 @@ pub fn sheet_cells(sheet: &Sheet, styles: &Styles, cf: &HashMap<(u32, u32), CfOu
 pub fn sheet_json(wb: &Workbook, doc: &Doc, si: usize) -> Json {
     let sheet = &doc.sheets[si];
     let cf = cf::compute(doc, &wb.styles, si, wb.now());
-    let mut m = sheet_meta(sheet, &wb.styles);
+    let mut m = sheet_meta(&doc.sheets, sheet, &wb.styles);
     m.insert("sparkValues".into(), spark_values(doc, si));
     m.insert("slicers".into(), crate::tables::slicers_json(doc, &wb.styles, si));
     m.insert("cells".into(), Json::Array(sheet_cells(sheet, &wb.styles, &cf, None)));
     Json::Object(m)
 }
 
-fn names_json(doc: &Doc) -> Json {
-    Json::Array(doc.names.iter().map(|n| json!({ "name": n.name, "ref": n.refers })).collect())
+pub fn names_json(doc: &Doc) -> Json {
+    let one = |n: &DefName| {
+        let mut j = json!({ "name": n.name, "ref": n.refers });
+        if let Some(s) = &n.scope {
+            j["scope"] = json!(s);
+        }
+        if !n.comment.is_empty() {
+            j["comment"] = json!(n.comment);
+        }
+        j
+    };
+    Json::Array(doc.names.iter().map(one).collect())
+}
+
+/// A defined name from its JSON.
+pub fn name_from(j: &Json) -> Option<DefName> {
+    let text = |k: &str| j.get(k).and_then(Json::as_str);
+    let mut n = DefName::new(text("name")?, text("ref")?).scoped(text("scope").map(String::from));
+    n.comment = text("comment").unwrap_or_default().to_string();
+    Some(n)
 }
 
 fn history(wb: &Workbook, m: &mut Map<String, Json>) {
     m.insert("canUndo".into(), json!(!wb.undo.is_empty()));
     m.insert("canRedo".into(), json!(!wb.redo.is_empty()));
+    let outside = crate::eval::extra::wants();
+    if !outside.is_empty() {
+        m.insert("outside".into(), Json::Array(outside.into_iter().map(|(k, q)| json!([k, q])).collect()));
+    }
+    if wb.stale {
+        m.insert("stale".into(), json!(true));
+    }
     m.insert("undoLabel".into(), json!(wb.undo.last().map(|u| u.0.clone())));
     m.insert("redoLabel".into(), json!(wb.redo.last().map(|u| u.0.clone())));
 }
@@ -265,11 +315,19 @@ pub fn delta(wb: &Workbook, before: &Doc, styles_before: usize, count: Option<us
     if !structure {
         for (si, (a, b)) in before.sheets.iter().zip(&after.sheets).enumerate() {
             if Arc::ptr_eq(a, b) {
+                // Charts of another sheet's cells follow them.
+                if a.charts.iter().any(crate::chartx::looks_away) {
+                    let all = |doc: &Doc| Json::Array(doc.sheets[si].charts.iter().map(|c| chart_json(&doc.sheets, &doc.sheets[si], &wb.styles, c)).collect());
+                    let now = all(after);
+                    if all(before) != now {
+                        charts.push((si, Some(now)));
+                    }
+                }
                 continue;
             }
             // The used extent is not structure (it goes out in `extents`), and neither are
             // chart results recomputed from changed cells (they go out in `charts`).
-            let (mut ma, mut mb) = (sheet_meta(a, &wb.styles), sheet_meta(b, &wb.styles));
+            let (mut ma, mut mb) = (sheet_meta(&before.sheets, a, &wb.styles), sheet_meta(&after.sheets, b, &wb.styles));
             for k in ["rows", "cols"] {
                 ma.remove(k);
                 mb.remove(k);
@@ -488,6 +546,7 @@ pub fn load(bytes: &[u8], lang: &str) -> Result<Workbook, String> {
             cell.style = style_of(get_u32(&c, "s").unwrap_or(0));
             cell.note = c.get("note").and_then(|n| serde_json::from_value::<Note>(n.clone()).ok());
             cell.link = c.get("link").and_then(|x| x.as_str()).map(String::from);
+            cell.rich = c.get("rich").and_then(|x| serde_json::from_value(x.clone()).ok()).map(Arc::new);
             let table_cell = c.get("table").and_then(|x| x.as_bool()).unwrap_or(false);
             if let Some(i) = c.get("i").and_then(|x| x.as_str()).filter(|_| !table_cell) {
                 inputs.push((si, r, col, i.to_string()));
@@ -505,7 +564,7 @@ pub fn load(bytes: &[u8], lang: &str) -> Result<Workbook, String> {
     let names = v
         .get("names")
         .and_then(|x| x.as_array())
-        .map(|a| a.iter().filter_map(|n| Some(DefName::new(n.get("name")?.as_str()?, n.get("ref")?.as_str()?))).collect())
+        .map(|a| a.iter().filter_map(name_from).collect())
         .unwrap_or_default();
     let props: Props = v.get("props").and_then(|p| serde_json::from_value(p.clone()).ok()).unwrap_or_default();
     let active = v.get("active").and_then(|x| x.as_u64()).unwrap_or(0) as usize;

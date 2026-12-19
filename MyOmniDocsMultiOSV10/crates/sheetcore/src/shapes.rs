@@ -303,6 +303,12 @@ pub fn has_objects(s: &Sheet) -> bool {
 
 /// Moves (and sizes) everything over the cells after the rows or columns changed from `old`.
 pub fn follow(sheet: &mut Sheet, old: &Grid, change: Option<Change>) {
+    follow_in(sheet, old, change, None);
+}
+
+/// The same when only the lines `band` of the other direction moved (cells inserted or deleted in a part of
+/// the sheet): what lies wholly in them follows, the rest stays.
+pub fn follow_in(sheet: &mut Sheet, old: &Grid, change: Option<Change>, band: Option<(u32, u32)>) {
     let new = Grid::of(sheet);
     if *old == new && change.is_none() {
         return;
@@ -313,6 +319,12 @@ pub fn follow(sheet: &mut Sheet, old: &Grid, change: Option<Change>) {
     let place = |x: &mut f64, y: &mut f64, w: &mut f64, h: &mut f64, anchor: &str| -> bool {
         if anchor == "absolute" {
             return true;
+        }
+        if let (Some((lo, hi)), Some(c)) = (band, change) {
+            let (axis, at, size) = if c.rows { (&old.cols, *x, *w) } else { (&old.rows, *y, *h) };
+            if axis.locate(at).0 < lo || axis.locate((at + size - 0.01).max(at)).0 > hi {
+                return true;
+            }
         }
         let (x1, y1) = (moved(&old.cols, &new.cols, *x, cc), moved(&old.rows, &new.rows, *y, rc));
         if anchor == "oneCell" {

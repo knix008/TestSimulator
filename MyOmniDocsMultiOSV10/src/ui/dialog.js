@@ -40,6 +40,9 @@ export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info
     document.body.appendChild(overlay);
     const box = overlay.querySelector('.popup');
     const previous = document.activeElement;
+    // The caret (or the selected text) of a document: the browser forgets it when a field takes the focus.
+    const selection = getSelection();
+    const range = previous?.isContentEditable && selection.rangeCount && previous.contains(selection.anchorNode) ? selection.getRangeAt(0).cloneRange() : null;
     open.add(overlay);
 
     const close = (result) => {
@@ -48,6 +51,7 @@ export function openDialog({ id = 'dialog', title: rawTitle, icon: glyph = 'info
       open.delete(overlay);
       document.removeEventListener('keydown', onKey, true);
       if (previous?.isConnected) previous.focus?.({ preventScroll: true });
+      if (range && previous.isConnected && previous.contains(range.startContainer)) { const s = getSelection(); s.removeAllRanges(); s.addRange(range); }
       resolve(result);
     };
     const press = async (buttonId) => {
@@ -118,12 +122,20 @@ export async function renderAlert({ title, message, detail = '', icon: glyph = '
 
 /**
  * fields: [{ id, label, icon, type ('text'|'number'|'select'|'checkbox'|'textarea'|'password'|'info'), value, options: [[value, label]], min, max, rows }] → values or null.
+ * A { type: 'tab', id, label, icon } puts the fields after it on a tab of its own (tab: the one shown first).
  * An 'info' row shows its value as text (a report line); a 'textarea' takes several lines.
  */
-export async function renderForm({ title, icon: glyph = 'edit', fields, ok = t('action.ok'), width = 480, note = '', labelWidth = 150, maxHeight = 0 }) {
+export async function renderForm({ title, icon: glyph = 'edit', fields, ok = t('action.ok'), width = 480, note = '', labelWidth = 150, maxHeight = 0, columns = 1, presets = null, tab = '' }) {
   let values = null;
+  // Fields after a 'tab' stand on that tab; all the tabs are as high as the highest.
+  const tabs = fields.filter((f) => f.type === 'tab');
+  const first = tabs.some((f) => f.id === tab) ? tab : tabs[0]?.id;
   const field = (f) => {
-    const control = f.type === 'select'
+    // A heading over the rows that follow it; a colour that can be left out (its switch off: '').
+    if (f.type === 'head') return `<h3 class="form-head">${icon(f.icon ?? 'edit')}<span>${escapeHtml(f.label)}</span></h3>`;
+    const control = f.type === 'color'
+      ? `<label class="switch-wrap"><input type="checkbox" data-field-use="${f.id}" aria-label="${escapeHtml(f.label)}" ${f.value ? 'checked' : ''}/><span class="switch"></span></label><input type="color" data-field="${f.id}" aria-label="${escapeHtml(f.label)}" value="${escapeHtml(f.value || f.usual || '#000000')}"/>`
+      : f.type === 'select'
       ? `<select data-field="${f.id}">${f.options.map(([value, label]) => `<option value="${escapeHtml(value)}" ${String(value) === String(f.value) ? 'selected' : ''}>${escapeHtml(label)}</option>`).join('')}</select>`
       : f.type === 'checkbox'
         ? `<label class="switch-wrap"><input type="checkbox" data-field="${f.id}" ${f.value ? 'checked' : ''}/><span class="switch"></span></label>`
@@ -134,16 +146,41 @@ export async function renderForm({ title, icon: glyph = 'edit', fields, ok = t('
         : `<input data-field="${f.id}" type="${f.type ?? 'text'}" value="${escapeHtml(f.value ?? '')}" ${f.min !== undefined ? `min="${f.min}"` : ''} ${f.max !== undefined ? `max="${f.max}"` : ''} ${f.step !== undefined ? `step="${f.step}"` : (f.type === 'number' ? 'step="any"' : '')} ${f.unit ? `data-unit="${escapeHtml(f.unit)}"` : ''} placeholder="${escapeHtml(f.placeholder ?? '')}" ${f.autofocus ? 'autofocus' : ''}/>`;
     return `<div class="row"><span class="row-label">${icon(f.icon ?? 'edit')}<span>${escapeHtml(f.label)}</span></span><span class="row-control">${control}</span></div>`;
   };
+  const rows = (list) => `<div class="form-rows${maxHeight ? ' form-scroll' : ''}${columns > 1 ? ' form-columns' : ''}" style="--label-col: ${labelWidth}px${maxHeight ? `; max-height: ${maxHeight}px` : ''}${columns > 1 ? `; --form-columns: ${columns}` : ''}">${list.map(field).join('')}</div>`;
+  const pane = (f, i) => { const from = fields.indexOf(f) + 1; return `<div class="form-pane ${f.id === first ? 'active' : ''}" role="tabpanel" data-form-pane="${f.id}" aria-label="${escapeHtml(f.label)}">${rows(fields.slice(from, tabs[i + 1] ? fields.indexOf(tabs[i + 1]) : undefined))}</div>`; };
+  const strip = () => `<div class="form-tabs" role="tablist">${tabs.map((f) => `<button type="button" role="tab" class="form-tab ${f.id === first ? 'active' : ''}" data-form-tab="${f.id}" aria-selected="${f.id === first}" title="${escapeHtml(f.label)}">${icon(f.icon ?? 'edit')}<span>${escapeHtml(f.label)}</span></button>`).join('')}</div><div class="form-panes">${tabs.map(pane).join('')}</div>`;
   const result = await openDialog({
     id: 'form', title, icon: glyph, width,
-    body: `<div class="form-rows${maxHeight ? ' form-scroll' : ''}" style="--label-col: ${labelWidth}px${maxHeight ? `; max-height: ${maxHeight}px` : ''}">${fields.map(field).join('')}</div>${note ? `<p class="muted form-note">${escapeHtml(note)}</p>` : ''}`,
+    body: `${tabs.length ? strip() : rows(fields)}${note ? `<p class="muted form-note">${escapeHtml(note)}</p>` : ''}`,
     buttons: [{ id: 'cancel', label: t('action.cancel'), icon: 'close' }, { id: 'ok', label: ok, icon: 'check', primary: true }],
+    onMount: (box) => {
+      for (const button of box.querySelectorAll('[data-form-tab]')) {
+        const show = () => { for (const b of box.querySelectorAll('[data-form-tab]')) { b.classList.toggle('active', b === button); b.setAttribute('aria-selected', String(b === button)); } for (const p of box.querySelectorAll('[data-form-pane]')) p.classList.toggle('active', p.dataset.formPane === button.dataset.formTab); };
+        button.addEventListener('click', show);
+        button.addEventListener('keydown', (event) => { const next = { ArrowRight: button.nextElementSibling, ArrowLeft: button.previousElementSibling }[event.key]; if (next) { event.preventDefault(); next.focus(); next.click(); } });
+      }
+      // A colour chosen is a colour used.
+      for (const el of box.querySelectorAll('input[type="color"][data-field]')) el.addEventListener('input', () => { const use = box.querySelector(`[data-field-use="${el.dataset.field}"]`); if (use) use.checked = true; });
+      // presets: { field: { value: { other field: its value } } } — one choice fills in others.
+      for (const [id, sets] of Object.entries(presets ?? {})) {
+        const el = box.querySelector(`[data-field="${id}"]`);
+        el?.addEventListener('change', () => {
+          for (const [name, value] of Object.entries(sets[el.value] ?? {})) {
+            const other = box.querySelector(`[data-field="${name}"]`);
+            if (!other) continue;
+            if (other.type === 'checkbox') other.checked = Boolean(value); else other.value = String(value);
+            other.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+        });
+      }
+    },
     onButton: (id, box) => {
       if (id !== 'ok') return true;
       values = {};
       for (const f of fields) {
-        if (f.type === 'info') continue;
+        if (f.type === 'info' || f.type === 'head' || f.type === 'tab') continue;
         const el = box.querySelector(`[data-field="${f.id}"]`);
+        if (f.type === 'color') { values[f.id] = box.querySelector(`[data-field-use="${f.id}"]`).checked ? el.value : ''; continue; }
         values[f.id] = f.type === 'checkbox' ? el.checked : f.type === 'number' ? Number(el.value) : el.value;
       }
       return true;

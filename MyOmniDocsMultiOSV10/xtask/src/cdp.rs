@@ -168,6 +168,7 @@ impl Page {
 pub struct Browser {
     child: Child,
     profile: PathBuf,
+    port: u16,
 }
 
 impl Browser {
@@ -191,7 +192,7 @@ impl Browser {
             .stderr(Stdio::null())
             .spawn()
             .with_context(|| format!("starting {exe}"))?;
-        let browser = Browser { child, profile };
+        let browser = Browser { child, profile, port };
         let end = Instant::now() + Duration::from_secs(15);
         let ws = loop {
             if let Some((_, ws)) = targets(port).into_iter().next() {
@@ -212,6 +213,17 @@ impl Browser {
 
 impl Drop for Browser {
     fn drop(&mut self) {
+        // The program started may have handed over to another process of its own: killing it alone leaves
+        // a whole browser running, so the browser is asked to close itself first.
+        if let Some((_, ws)) = targets(self.port).into_iter().next() {
+            if let Ok(mut page) = Page::connect(&ws, "") {
+                let _ = page.send("Browser.close", json!({}));
+            }
+            let end = Instant::now() + Duration::from_secs(5);
+            while Instant::now() < end && !targets(self.port).is_empty() {
+                sleep(100);
+            }
+        }
         let _ = self.child.kill();
         let _ = self.child.wait();
         sleep(300);

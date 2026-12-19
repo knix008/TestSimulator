@@ -7,6 +7,7 @@ import { applyFont, applyTheme, resolveTheme } from './themes.js';
 import { installTooltips } from './ui/tooltip.js';
 import { installNumericControls } from './ui/numeric.js';
 import { installIconSelects } from './ui/selects.js';
+import { installFieldMenu } from './ui/fieldmenu.js';
 
 const store = globalThis.localStorage;
 const view = window.__MYOMNIDOCS_VIEW__ ?? new URLSearchParams(location.search).get('view');
@@ -25,6 +26,8 @@ installTooltips(document);
 // Every number field gets its − and + buttons; every drop-down list is drawn with icons.
 installNumericControls(document);
 installIconSelects(document);
+// A right click in a text field: the text commands as a strip of icons, in every window.
+if (view !== 'menu') installFieldMenu(document);
 
 if (view === 'guide') {
   document.documentElement.classList.add('is-guide');
@@ -36,7 +39,7 @@ if (view === 'guide') {
   // A dialog (settings, about, a question, printing) in a window of its own.
   import('./dialogwindow.js');
 } else {
-  // A browser window can be narrower than the app's minimum width (a desktop window cannot): scroll sideways then.
+  // A browser window can be as narrow as it likes: the bars go on in a further row (suite.css).
   if (!window.__TAURI_INTERNALS__) document.documentElement.classList.add('is-web');
   import('./app.js');
 }

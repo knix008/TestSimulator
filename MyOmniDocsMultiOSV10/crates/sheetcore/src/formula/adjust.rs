@@ -19,7 +19,35 @@ pub enum Shift {
     /// A cut-and-paste of `rect` by (dr, dc), possibly to another sheet.
     Move { sheet: String, rect: Rect, to_sheet: String, dr: i64, dc: i64 },
     RenameSheet { old: String, new: String },
-    DeleteSheet { name: String },
+    /// `before` / `after`: its neighbours, where a span of sheets that ended on it ends now.
+    DeleteSheet { name: String, before: Option<String>, after: Option<String> },
+}
+
+/// What a sheet name in a reference (one sheet, or the span `Jan:Mar`) becomes; None: the sheet is gone.
+fn sheet_after(s: &str, shift: &Shift) -> Option<String> {
+    if s.contains('[') {
+        return Some(s.to_string()); // another workbook's
+    }
+    let (a, b) = s.split_once(':').unwrap_or((s, s));
+    match shift {
+        Shift::RenameSheet { old, new } => {
+            let one = |x: &str| if same(x, old) { new.clone() } else { x.to_string() };
+            Some(if s.contains(':') { format!("{}:{}", one(a), one(b)) } else { one(s) })
+        }
+        Shift::DeleteSheet { name, before, after } => {
+            let (ga, gb) = (same(a, name), same(b, name));
+            if !ga && !gb {
+                return Some(s.to_string());
+            }
+            if ga && gb {
+                return None;
+            }
+            // The end that is left tells which way the span goes.
+            let (a, b) = if ga { (after.clone()?, b.to_string()) } else { (a.to_string(), before.clone()?) };
+            Some(if same(&a, &b) { a } else { format!("{a}:{b}") })
+        }
+        _ => Some(s.to_string()),
+    }
 }
 
 fn same(a: &str, b: &str) -> bool {
@@ -141,9 +169,10 @@ fn bounds(r: &RefExpr) -> Option<Rect> {
 /// Adjusts one reference; `home` is the sheet the formula lives on. Returns true when it changed.
 pub fn adjust_ref(r: &mut RefExpr, home: &str, shift: &Shift) -> bool {
     if r.invalid {
-        if let (Shift::RenameSheet { old, new }, Some(s)) = (shift, &r.sheet) {
-            if same(s, old) {
-                r.sheet = Some(new.clone());
+        if let (Shift::RenameSheet { .. }, Some(s)) = (shift, &r.sheet) {
+            let to = sheet_after(s, shift);
+            if to != r.sheet {
+                r.sheet = to;
                 return true;
             }
         }
@@ -183,15 +212,14 @@ pub fn adjust_ref(r: &mut RefExpr, home: &str, shift: &Shift) -> bool {
                 true
             }
         }
-        Shift::RenameSheet { old, new } => {
-            if let Some(s) = &r.sheet {
-                if same(s, old) {
-                    r.sheet = Some(new.clone());
-                }
+        Shift::RenameSheet { .. } | Shift::DeleteSheet { .. } => match r.sheet.as_deref().map(|s| sheet_after(s, shift)) {
+            Some(Some(s)) => {
+                r.sheet = Some(s);
+                true
             }
-            true
-        }
-        Shift::DeleteSheet { name } => !matches!(&r.sheet, Some(s) if same(s, name)),
+            Some(None) => false,
+            None => true,
+        },
         _ => true,
     };
     if !ok {
@@ -232,6 +260,20 @@ fn offset_all(r: &mut RefExpr, dr: i64, dc: i64) -> bool {
 pub fn adjust(e: &mut Expr, home: &str, shift: &Shift) -> bool {
     let mut changed = false;
     e.refs_mut(&mut |r| changed |= adjust_ref(r, home, shift));
+    if matches!(shift, Shift::RenameSheet { .. } | Shift::DeleteSheet { .. }) {
+        // Names written with their sheet (`Sheet1!Rate`).
+        e.walk_mut(&mut |x| {
+            let Expr::Name(n) = x else { return };
+            let Some((sheet, name)) = crate::formula::split_name(n) else { return };
+            let to = match sheet_after(&sheet, shift) {
+                Some(s) if s == sheet => return,
+                Some(s) => Expr::Name(format!("{}{name}", super::print::sheet_prefix(&s))),
+                None => Expr::Err(crate::value::ErrKind::Ref),
+            };
+            *x = to;
+            changed = true;
+        });
+    }
     changed
 }
 
@@ -331,7 +373,13 @@ mod tests {
     fn sheets_and_moves() {
         let s = Shift::RenameSheet { old: "Sheet2".into(), new: "My data".into() };
         assert_eq!(adj("Sheet2!A1*2", s), "'My data'!A1*2");
-        assert_eq!(adj("Sheet2!A1*2", Shift::DeleteSheet { name: "Sheet2".into() }), "Sheet2!#REF!*2");
+        assert_eq!(adj("Sheet2!A1*2", Shift::DeleteSheet { name: "Sheet2".into(), before: Some("Sheet1".into()), after: Some("Sheet3".into()) }), "Sheet2!#REF!*2");
+        let del = |n: &str, b: &str, a: &str| Shift::DeleteSheet { name: n.into(), before: Some(b.into()), after: Some(a.into()) };
+        assert_eq!(adj("SUM(Sheet2:Sheet4!A1)", del("Sheet2", "Sheet1", "Sheet3")), "SUM(Sheet3:Sheet4!A1)");
+        assert_eq!(adj("SUM(Sheet2:Sheet3!A1)", del("Sheet3", "Sheet2", "Sheet4")), "SUM(Sheet2!A1)");
+        assert_eq!(adj("SUM(Sheet2:Sheet4!A1)", del("Sheet3", "Sheet2", "Sheet4")), "SUM(Sheet2:Sheet4!A1)");
+        assert_eq!(adj("SUM(Sheet2:Sheet4!A1)", Shift::RenameSheet { old: "Sheet4".into(), new: "Q 4".into() }), "SUM('Sheet2:Q 4'!A1)");
+        assert_eq!(adj("Sheet2!Rate*2", Shift::RenameSheet { old: "Sheet2".into(), new: "My data".into() }), "'My data'!Rate*2");
         let m = Shift::Move { sheet: "Sheet1".into(), rect: Rect::new(0, 0, 1, 1), to_sheet: "Sheet1".into(), dr: 5, dc: 1 };
         assert_eq!(adj("A1+C1", m), "B6+C1");
     }

@@ -16,7 +16,7 @@ fn b64() -> base64::engine::GeneralPurpose {
     base64::engine::general_purpose::STANDARD
 }
 
-fn b64_arg(v: &Value, key: &str) -> Result<Vec<u8>, String> {
+pub fn b64_arg(v: &Value, key: &str) -> Result<Vec<u8>, String> {
     let s = v.get(key).and_then(|x| x.as_str()).ok_or_else(|| format!("{key} missing"))?;
     let s = s.find(";base64,").map(|i| &s[i + 8..]).unwrap_or(s);
     b64().decode(s.trim()).map_err(|e| format!("{key}: bad base64: {e}"))

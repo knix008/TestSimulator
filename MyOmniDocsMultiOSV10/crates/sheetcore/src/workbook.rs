@@ -28,6 +28,8 @@ pub struct Workbook {
     pub pending: Vec<Key>,
     /// A scratch copy for what-if analysis: data tables are not recomputed in it.
     pub tables_off: bool,
+    /// Calculation is manual and something changed since the last one.
+    pub stale: bool,
 }
 
 /// Fixed "now" where no clock is available (2026-01-01 00:00).
@@ -72,6 +74,7 @@ impl Workbook {
             deps: None,
             pending: Vec::new(),
             tables_off: false,
+            stale: false,
         }
     }
 
@@ -144,6 +147,7 @@ impl Workbook {
             cell.value = value;
             cell.spill_from = None;
             cell.spill_size = None;
+            cell.rich = None;
             cell.formula = formula.clone();
         }
         if let Some(fmt) = implied_fmt {
@@ -193,12 +197,40 @@ impl Workbook {
     /// Recalculates what depends on `changed` cells.
     pub fn recalc(&mut self, changed: &[Key]) {
         let _book = crate::udf::enter(self.id);
+        let mode = crate::misc::calc(&self.doc).mode;
+        if mode == "manual" {
+            self.recalc_typed(changed);
+            return;
+        }
         self.recalc_spills(changed);
         if self.refresh_filters() {
             // Rows hidden by a filter changed: subtotals must see the new set.
             self.recalc_all_inner();
         }
-        self.run_tables();
+        if mode != "autoNoTable" {
+            self.run_tables();
+        }
+    }
+
+    /// The formulas among these cells get a value, what depends on them waits: macros that turned
+    /// automatic calculation off read what they have just written.
+    pub fn recalc_new(&mut self, changed: &[Key]) {
+        let _book = crate::udf::enter(self.id);
+        let stale = self.stale;
+        self.recalc_typed(changed);
+        self.stale = stale;
+    }
+
+    /// Manual calculation: only the formulas just typed get a value; the rest waits for `recalc_all`.
+    fn recalc_typed(&mut self, changed: &[Key]) {
+        let ix = std::mem::take(&mut self.deps).unwrap_or_else(|| DepIndex::build(&self.doc));
+        let typed: HashSet<Key> =
+            changed.iter().copied().filter(|k| self.doc.sheets.get(k.0).and_then(|s| s.get(k.1, k.2)).is_some_and(|c| c.formula.is_some())).collect();
+        self.stale |= ix.dirty(&self.doc, changed).iter().any(|k| !typed.contains(k));
+        let (now, seed) = (self.now(), self.next_seed());
+        let (_, sized) = Recalc::by_settings(&mut self.doc, &self.styles, now, seed).run(&ix, &typed);
+        self.deps = if sized { None } else { Some(ix) };
+        self.refresh_filters();
     }
 
     /// Recomputes data tables and what reads their results.
@@ -221,7 +253,7 @@ impl Workbook {
             let now = self.now();
             let seed = self.next_seed();
             let (spilled, sized) = {
-                let mut rc = Recalc { doc: &mut self.doc, styles: &self.styles, now, seed };
+                let mut rc = Recalc::by_settings(&mut self.doc, &self.styles, now, seed);
                 rc.run(&ix, &dirty)
             };
             self.deps = if sized { None } else { Some(ix) };
@@ -256,6 +288,7 @@ impl Workbook {
     pub fn recalc_all(&mut self) {
         let _book = crate::udf::enter(self.id);
         crate::tables::rebind(self);
+        self.stale = false;
         self.refresh_filters();
         self.recalc_all_inner();
         if self.refresh_filters() {
@@ -271,7 +304,7 @@ impl Workbook {
         let now = self.now();
         let seed = self.next_seed();
         let (spilled, _) = {
-            let mut rc = Recalc { doc: &mut self.doc, styles: &self.styles, now, seed };
+            let mut rc = Recalc::by_settings(&mut self.doc, &self.styles, now, seed);
             rc.run(&ix, &all)
         };
         self.deps = None;
@@ -289,7 +322,7 @@ impl Workbook {
         let mut any = false;
         for i in 0..self.doc.sheets.len() {
             if self.doc.sheets[i].filter.is_some() || self.doc.sheets[i].tables.iter().any(|t| !t.filter.is_empty()) {
-                let rows = crate::ops::filtered_rows(&self.doc.sheets[i], &self.styles);
+                let rows = crate::filters::filtered_rows(&self.doc, i, &self.styles, self.now());
                 if rows != self.doc.sheets[i].filtered_rows {
                     self.doc.sheet_mut(i).filtered_rows = rows;
                     any = true;

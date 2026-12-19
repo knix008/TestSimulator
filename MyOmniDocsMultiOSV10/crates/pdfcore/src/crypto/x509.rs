@@ -287,7 +287,7 @@ pub fn create_cert_with(
         extension(EXT_BASIC_CONSTRAINTS, true, &if ca { der::seq(&[&der::boolean(true)]) } else { der::seq(&[]) }),
         // digitalSignature (bit 0) + nonRepudiation (bit 1): 6 unused bits; a CA also signs
         // certificates and revocation lists (bits 5, 6).
-        extension(EXT_KEY_USAGE, true, &if ca { vec![der::BIT_STRING, 2, 1, 0xC6] } else { vec![der::BIT_STRING, 2, 6, 0xC0] }),
+        extension(EXT_KEY_USAGE, true, &if ca { vec![der::BIT_STRING, 2, 1, 0xC6] } else { vec![der::BIT_STRING, 2, 5, 0xE0] }),
         extension(
             EXT_EXT_KEY_USAGE,
             false,

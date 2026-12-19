@@ -138,6 +138,33 @@ impl Outline {
     }
 }
 
+/// The document with the numbers of its headings as text, for formats that cannot number headings.
+pub fn numbers_as_text(doc: &Document) -> Option<Document> {
+    fn walk(blocks: &mut [Block], levels: &[NumLevel], outline: &mut Outline) {
+        for block in blocks {
+            match block {
+                Block::Paragraph(p) => {
+                    if let Some(level) = p.heading_level().filter(|_| !p.plain().trim().is_empty()) {
+                        let number = outline.next(levels, usize::from(level) - 1);
+                        if !number.is_empty() {
+                            p.inlines.insert(0, crate::model::Inline::text(&format!("{number} ")));
+                        }
+                    }
+                }
+                Block::Table(t) => t.rows.iter_mut().flat_map(|r| &mut r.cells).for_each(|c| walk(&mut c.blocks, levels, outline)),
+                _ => {}
+            }
+        }
+    }
+    if doc.look.x.outline.is_empty() {
+        return None;
+    }
+    let mut out = doc.clone();
+    let levels = std::mem::take(&mut out.look.x.outline);
+    walk(&mut out.blocks, &levels, &mut Outline::default());
+    Some(out)
+}
+
 /// "%1.%2)" with the numbers of `counts`.
 pub fn marker<'a>(text: &str, level: usize, counts: &[u32], format: impl Fn(usize) -> &'a str) -> String {
     let mut out = String::new();
@@ -238,6 +265,9 @@ pub struct PageX {
     /// The section's own headers and footers (a part it does not have is the one of the section before).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub own: Option<Box<SectionParts>>,
+    /// The section's own master pages (LookX::master; None: those of the section before it).
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub master: Option<BTreeMap<String, String>>,
     /// The same as the editor's HTML (only between the editor and `from_editor`).
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub own_html: BTreeMap<String, String>,
@@ -326,11 +356,14 @@ pub struct LookX {
     #[serde(skip_serializing_if = "String::is_empty")]
     pub page_color2: String,
     /// The master page (바탕쪽): what stands under the text of every page ("all"), of odd and of even
-    /// pages ("odd", "even"), as the editor's HTML.
+    /// pages ("odd", "even") and of a section's last one ("last"), as the editor's HTML.
     #[serde(skip_serializing_if = "BTreeMap::is_empty")]
     pub master: BTreeMap<String, String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub notes: Option<NoteLook>,
+    /// Spaces are half a letter wide, whatever the font says (the usual thing in .hwp documents).
+    #[serde(skip_serializing_if = "no")]
+    pub half_spaces: bool,
 }
 
 impl LookX {
@@ -347,6 +380,7 @@ impl LookX {
             page_color2: self.page_color2.clone(),
             master: self.master.clone(),
             notes: self.notes.clone(),
+            half_spaces: self.half_spaces,
             ..Default::default()
         };
         if only.is_empty() { String::new() } else { serde_json::to_string(&only).unwrap_or_default() }
@@ -386,11 +420,21 @@ pub struct NoteLook {
     /// The first number (0: 1).
     pub foot_start: u32,
     pub end_start: u32,
-    /// Footnotes are counted again in each section: section ("": never).
+    /// Footnotes are counted again: section, page ("": never).
     pub foot_restart: String,
+    /// Where footnotes stand: "" (the foot of the page their mark is on) or "end" (after the text).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub foot_place: String,
     /// The line above the notes: its length (% of the text's width, 0: a third) and border ("none": no line).
     pub rule_length: f32,
     pub rule: String,
+    /// The room above and below that line and between two notes (pt; 0: the usual).
+    #[serde(skip_serializing_if = "zero")]
+    pub above: f32,
+    #[serde(skip_serializing_if = "zero")]
+    pub below: f32,
+    #[serde(skip_serializing_if = "zero")]
+    pub between: f32,
 }
 
 /// After reading a file whose sections each have all their headers and footers (PageX::own): the first
@@ -400,7 +444,16 @@ pub fn settle(doc: &mut Document) {
     let Document { blocks, page, header, footer, first_header, first_footer, even_header, even_footer, different_first, look, .. } = doc;
     let mut pages: Vec<&mut PageSetup> = blocks.iter_mut().filter_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).chain(std::iter::once(page)).collect();
     let mut before = SectionParts::default();
+    let mut masters = std::mem::take(&mut look.x.master);
     for (k, page) in pages.iter_mut().enumerate() {
+        if let Some(own) = page.x.master.take().filter(|own| *own != masters) {
+            masters.clone_from(&own);
+            page.x.master = Some(own);
+        }
+        if k == 0 {
+            page.x.master = None;
+            look.x.master.clone_from(&masters);
+        }
         let mut own = page.x.own.take().unwrap_or_default();
         for (name, ..) in PARTS {
             let (Some(slot), Some(past)) = (own.slot(name), before.slot(name)) else { continue };

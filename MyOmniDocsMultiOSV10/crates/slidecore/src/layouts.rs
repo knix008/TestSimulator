@@ -231,7 +231,7 @@ pub fn new_pres(lang: &str, theme: Option<Theme>, size: &str) -> Pres {
 }
 
 pub fn add_slide(pres: &mut Pres, at: usize, layout: &str, lang: &str) {
-    let slide = slide_from_layout(layout, pres.width, pres.height, &pres.theme, lang);
+    let slide = crate::deck::slide_of(pres, layout, lang);
     let at = at.min(pres.slides.len());
     pres.slides.insert(at, slide);
     for s in &mut pres.sections {

@@ -8,6 +8,10 @@
 //! their character shape (font, size, bold, italic, underline, super/subscript, colour); tables,
 //! pictures, headers, footers, footnotes, mail-merge fields and page breaks come along.
 
+#[path = "hwp3_drawing.rs"]
+mod drawing;
+
+use super::hwpdoc::ParaOut;
 use crate::model::*;
 use crate::util;
 use std::io::Read;
@@ -77,6 +81,22 @@ impl Cursor<'_> {
 }
 
 // ───────────────────────── the character code
+
+/// A text of bytes (the font names): ASCII, or two bytes of one letter, the high one first.
+fn narrow_text(bytes: &[u8]) -> String {
+    let mut out = String::new();
+    let mut at = 0;
+    while let Some(&b) = bytes.get(at).filter(|b| **b != 0) {
+        if b < 0x80 {
+            out.push(char::from(b));
+            at += 1;
+        } else {
+            out.push_str(&hchar_text(u16::from_be_bytes([b, bytes.get(at + 1).copied().unwrap_or(0)])));
+            at += 2;
+        }
+    }
+    out.trim().to_string()
+}
 
 /// One character of the format's code as Unicode text.
 pub fn hchar_text(c: u16) -> String {
@@ -227,14 +247,20 @@ pub fn to_hchar(c: char) -> Option<u16> {
 #[derive(Clone, Default)]
 struct CharShape {
     size: u16,
-    font: u8,
+    /// By language: the font, the width of the letters and the space between them (%).
+    fonts: [u8; LANGS],
+    scale: [u8; LANGS],
+    spacing: [i8; LANGS],
+    /// The ground's colour and how strong it is (%).
+    shade: (u8, u8),
     color: u8,
     attr: u8,
 }
 
 fn char_shape(c: &mut Cursor) -> util::Result<CharShape> {
     let b = c.take(CHAR_SHAPE_LEN)?;
-    Ok(CharShape { size: u16::from_le_bytes([b[0], b[1]]), font: b[2], color: b[24], attr: b[26] })
+    let at = |from: usize| std::array::from_fn(|k| b[from + k]);
+    Ok(CharShape { size: u16::from_le_bytes([b[0], b[1]]), fonts: at(2), scale: at(9), spacing: at(16).map(|v: u8| v as i8), shade: (b[23], b[25]), color: b[24], attr: b[26] })
 }
 
 #[derive(Clone, Default)]
@@ -246,33 +272,52 @@ struct ParaShape {
     after: u16,
     align: u8,
     before: u16,
+    tabs: Vec<TabStop>,
+    /// How many columns, with a line between them, how far apart.
+    columns: (u8, bool, u16),
+    shade: u8,
 }
 
 fn para_shape(c: &mut Cursor) -> util::Result<ParaShape> {
     let b = c.take(PARA_SHAPE_LEN)?;
     let u = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
-    Ok(ParaShape { left: u(0), right: u(2), indent: u(4) as i16, line: u(6), after: u(8), align: b[11], before: u(12 + 160 + 11) })
+    // (Stops every 1000 units are the usual ones.)
+    let tabs = (0..40usize)
+        .map(|k| (k, 12 + k * 4))
+        .filter(|(k, at)| u(at + 2) > 0 && (b[*at] != 0 || b[at + 1] != 0 || usize::from(u(at + 2)) != 1000 * (k + 1)))
+        .map(|(_, at)| TabStop { pos: util::round2(pt(i32::from(u(at + 2)))), kind: ["left", "right", "center", "decimal"][usize::from(b[at] & 3)].into(), leader: if b[at + 1] == 0 { String::new() } else { "dot".into() } })
+        .collect();
+    Ok(ParaShape { left: u(0), right: u(2), indent: u(4) as i16, line: u(6), after: u(8), align: b[11], before: u(12 + 160 + 11), tabs, columns: (b[172].clamp(1, 16), b[173] != 0, u(174)), shade: b[180].min(100) })
 }
 
 struct Ctx {
-    fonts: Vec<String>,
+    /// The font names of each language.
+    fonts: [Vec<String>; LANGS],
+    /// The page number that stands of its own: where, its format, what is beside it.
+    number: Option<(usize, &'static str, &'static str)>,
     doc: Document,
-    pictures: Vec<(String, Vec<u8>, String)>,
-    /// Pictures waiting for their embedded data: (name, paragraph place filled later).
-    picture_refs: Vec<String>,
+    /// The files kept in the document, by the names its objects say.
+    pictures: Vec<(String, Vec<u8>)>,
     notes: u32,
 }
 
 impl Ctx {
-    fn marks(&self, cs: &CharShape) -> Marks {
+    /// The marks of the letters of one language.
+    fn marks(&self, cs: &CharShape, slot: usize) -> Marks {
+        let size = if cs.size > 0 { (pt(i32::from(cs.size)) * 2.0).round() / 2.0 } else { 0.0 };
+        let effect = crate::effects::Effect { outline: (cs.attr & 0x08 != 0).then(|| ("#000000".to_string(), 0.5)), shadow: (cs.attr & 0x10 != 0).then(|| ("#b2b2b2".to_string(), size * 0.1, size * 0.1, 0.0)), glow: None };
         Marks {
+            x: crate::fmtx::CharX { scale: if matches!(cs.scale[slot], 0 | 100) { 0.0 } else { f32::from(cs.scale[slot]) }, ..Default::default() },
+            spacing: util::round2(size * f32::from(cs.spacing[slot]) / 100.0),
+            highlight: if cs.shade.1 == 0 { String::new() } else { tint(COLORS.get(usize::from(cs.shade.0)).copied().filter(|c| !c.is_empty()).unwrap_or("#000000"), u32::from(cs.shade.1.min(100))) },
+            effect: effect.text(),
             italic: cs.attr & 0x01 != 0,
             bold: cs.attr & 0x02 != 0,
             underline: if cs.attr & 0x04 != 0 { "single".into() } else { String::new() },
             sup: cs.attr & 0x20 != 0,
             sub: cs.attr & 0x40 != 0,
-            size: if cs.size > 0 { (pt(i32::from(cs.size)) * 2.0).round() / 2.0 } else { 0.0 },
-            font: self.fonts.get(usize::from(cs.font)).cloned().unwrap_or_default(),
+            size,
+            font: self.fonts[slot].get(usize::from(cs.fonts[slot])).or_else(|| self.fonts[0].get(usize::from(cs.fonts[0]))).cloned().unwrap_or_default(),
             color: COLORS.get(usize::from(cs.color)).copied().unwrap_or("").to_string(),
             ..Default::default()
         }
@@ -292,7 +337,8 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     let compressed = info[124] != 0;
     let info_block = usize::from(u(126));
     let mut doc = Document::new();
-    let (w, h) = (mm(u(6)), mm(u(8)));
+    // (How long the sheet is stands before how wide.)
+    let (w, h) = (mm(u(8)), mm(u(6)));
     if w > 10.0 && h > 10.0 {
         let landscape = info[5] != 0;
         doc.page.width = if landscape { w.max(h) } else { w };
@@ -330,16 +376,13 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         bytes[c.at..].to_vec()
     };
     let mut c = Cursor { data: &rest, at: 0, depth: 0 };
-    // Fonts: seven languages, each a count and names of 40 bytes (the first language's are used).
-    let mut fonts = Vec::new();
-    for lang in 0..LANGS {
+    // Fonts: seven languages, each a count and names of 40 bytes.
+    let mut fonts: [Vec<String>; LANGS] = Default::default();
+    for names in &mut fonts {
         let n = usize::from(c.u16()?);
         for _ in 0..n {
             let raw = c.take(40)?;
-            if lang == 0 {
-                let units: Vec<u16> = raw.chunks_exact(2).map(|b| u16::from_le_bytes([b[0], b[1]])).take_while(|u| *u != 0).collect();
-                fonts.push(units.iter().map(|u| hchar_text(*u)).collect());
-            }
+            names.push(narrow_text(raw));
         }
     }
     // Styles: name (20 bytes), character shape, paragraph shape.
@@ -347,59 +390,50 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     for _ in 0..styles {
         c.skip(20 + CHAR_SHAPE_LEN + PARA_SHAPE_LEN)?;
     }
-    let mut ctx = Ctx { fonts, doc, pictures: Vec::new(), picture_refs: Vec::new(), notes: 0 };
-    let blocks = paragraph_list(&mut c, &mut ctx)?;
-    // Tagged blocks: embedded pictures.
+    // The pictures stand behind the text that names them: it is read once to get there, then in earnest.
+    // The usual text: 10 points, lines of 160 %, nothing between the paragraphs.
+    let font = fonts[0].first().cloned().unwrap_or_default();
+    doc.styles.push(StyleSpec { id: "p".into(), align: "justify".into(), space_before: Some(0.0), space_after: Some(0.0), line_height: Some(1.6), line_rule: "em".into(), ..Default::default() });
+    (doc.look.font, doc.look.font_size) = (font, 10.0);
+    doc.look.x.half_spaces = true;
+    let mut ctx = Ctx { fonts, number: None, doc: doc.clone(), pictures: Vec::new(), notes: 0 };
+    let begin = c.at;
+    paragraph_list(&mut c, &mut ctx)?;
+    let mut pictures = Vec::new();
     while let (Ok(tag), Ok(size)) = (c.u32(), c.u32()) {
         if tag == 0 || tag == 0x8000_0000 {
             break;
         }
-        let size = size as usize;
-        let data = c.take(size)?;
-        if tag == 1 && size > 32 {
-            let name: String = data[3..16].iter().take_while(|b| **b != 0).map(|b| *b as char).collect();
-            let kind: String = data[16..32].iter().take_while(|b| **b != 0).map(|b| (*b as char).to_ascii_lowercase()).collect();
-            ctx.pictures.push((name, data[32..].to_vec(), kind));
+        // (A document cut short keeps what came before.)
+        let Ok(data) = c.take(size as usize) else { break };
+        match tag {
+            1 if size > 32 => pictures.extend(drawing::embedded(data)),
+            2 => pictures.extend(drawing::objects(data)),
+            _ => {}
         }
     }
-    let mut doc = std::mem::take(&mut ctx.doc);
+    let mut ctx = Ctx { fonts: ctx.fonts, number: None, doc, pictures, notes: 0 };
+    let blocks = paragraph_list(&mut Cursor { data: &rest, at: begin, depth: 0 }, &mut ctx)?;
+    let mut doc = ctx.doc;
     doc.blocks = blocks;
-    // The pictures find their data by name.
-    let pictures = std::mem::take(&mut ctx.pictures);
-    fill_pictures(&mut doc.blocks, &pictures);
+    if let Some((place, format, side)) = ctx.number {
+        doc.page.x.number_format = super::hwpdoc::page_format(format);
+        let mut own = crate::pagex::SectionParts { header: Some(std::mem::take(&mut doc.header)), footer: Some(std::mem::take(&mut doc.footer)), ..Default::default() };
+        let place = ["", "TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT", "TOP_OUTSIDE", "BOTTOM_OUTSIDE"].get(place).copied().unwrap_or("");
+        super::hwpdoc::page_number(&mut own, place, side);
+        (doc.header, doc.footer) = (own.header.unwrap_or_default(), own.footer.unwrap_or_default());
+    }
     if doc.blocks.is_empty() {
         doc.blocks.push(Block::para("p", ""));
     }
     Ok(doc)
 }
 
-fn fill_pictures(blocks: &mut [Block], pictures: &[(String, Vec<u8>, String)]) {
-    for block in blocks {
-        match block {
-            Block::Paragraph(p) => {
-                for inline in &mut p.inlines {
-                    if let Inline::Image(img) = inline {
-                        if let Some(name) = img.src.strip_prefix("hwp3:") {
-                            if let Some((_, data, kind)) = pictures.iter().find(|(n, ..)| n == name) {
-                                img.src = util::data_url(data, &format!("x.{kind}"));
-                            } else {
-                                img.src.clear();
-                            }
-                        }
-                    }
-                }
-                p.inlines.retain(|i| !matches!(i, Inline::Image(img) if img.src.is_empty()));
-            }
-            Block::Table(t) => {
-                for row in &mut t.rows {
-                    for cell in &mut row.cells {
-                        fill_pictures(&mut cell.blocks, pictures);
-                    }
-                }
-            }
-            _ => {}
-        }
-    }
+/// What an object is put into: the paragraph's text so far, and what comes before and after it.
+fn holder(p: &mut Paragraph) -> ParaOut {
+    let mut out = ParaOut::new(Paragraph::default());
+    out.inlines = std::mem::take(&mut p.inlines);
+    out
 }
 
 /// Paragraphs up to the empty one that ends the list.
@@ -410,6 +444,7 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
     }
     let mut out = Vec::new();
     let mut last_shape = ParaShape::default();
+    let mut columns = None;
     loop {
         let reuse = c.u8()?;
         let chars = usize::from(c.u16()?);
@@ -449,8 +484,28 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
         p.indent_first = pt(i32::from(s.indent));
         p.space_after = (s.after > 0).then(|| pt(i32::from(s.after)));
         p.space_before = (s.before > 0).then(|| pt(i32::from(s.before)));
-        if s.line > 0 && s.line != 160 {
-            p.line_height = Some(f32::from(s.line) / 160.0 * 1.15);
+        if s.line & 0x8000 != 0 {
+            (p.x.line_rule, p.x.line_pt) = ("exact".into(), util::round2(pt(i32::from(s.line & 0x7FFF))));
+        } else if s.line > 0 && s.line != 160 {
+            (p.x.line_rule, p.line_height) = ("em".into(), Some(util::round2(f32::from(s.line) / 100.0)));
+        }
+        p.tabs.clone_from(&s.tabs);
+        if s.shade > 0 {
+            p.shading = tint("#000000", u32::from(s.shade));
+        }
+        // Other columns from here on: a new section on the same page.
+        if c.depth == 1 && columns != Some(s.columns) {
+            if columns.is_some() {
+                out.push(Block::SectionBreak { page: ctx.doc.page.clone() });
+                ctx.doc.page.continuous = true;
+                ctx.doc.page.start_number = 1;
+            }
+            let (n, line, gap) = s.columns;
+            (ctx.doc.page.columns, ctx.doc.page.column_line) = (n, line && n > 1);
+            if n > 1 {
+                ctx.doc.page.column_gap = mm(gap);
+            }
+            columns = Some(s.columns);
         }
         p.align = match s.align {
             1 => "left",
@@ -462,6 +517,11 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
         .to_string();
         p.page_break_before = page_break || etc & 0x01 != 0;
         let mut extra: Vec<Block> = Vec::new();
+        // The captions of its objects.
+        let mut after: Vec<Block> = Vec::new();
+        // A table that stands beside the text belongs to this paragraph, which then stays.
+        let mut anchor = false;
+        let mut slot = 0;
         let mut i = 0;
         while i < chars {
             let code = c.u16()?;
@@ -470,8 +530,9 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
                 13 => break,
                 32.. => {
                     i += 1;
-                    let marks = ctx.marks(&shape_at(at));
-                    crate::import::push_text(&mut p.inlines, &hchar_text(code), &marks);
+                    let text = hchar_text(code);
+                    slot = text.chars().next().map_or(slot, |c| crate::hwplook::slot(c, slot));
+                    crate::import::push_text(&mut p.inlines, &text, &ctx.marks(&shape_at(at), slot));
                 }
                 1..=4 | 12 | 27 | 29 => {
                     let len = c.u32()? as usize;
@@ -512,19 +573,41 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
                     i += 4;
                 }
                 10 => {
-                    if let Some(block) = text_box(c, ctx)? {
-                        extra.push(block);
+                    // (The line's space under it: what its letters' height leaves of the line's.)
+                    let s = &last_shape;
+                    let gap = if s.line & 0x8000 == 0 { pt(i32::from(rep.size)) * (f32::from(s.line) / 100.0 - 1.0).max(0.0) } else { 0.0 };
+                    let host = super::hwp_table::Host { align: p.align.clone(), above: pt(i32::from(s.before)), below: pt(i32::from(s.after)), gap, left: pt(i32::from(s.left)) };
+                    let mut made = holder(&mut p);
+                    let boxed = text_box(c, ctx, &host, &mut made)?;
+                    p.inlines = made.inlines;
+                    out.append(&mut made.blocks);
+                    after.append(&mut made.after);
+                    match boxed {
+                        Some(Block::Table(t)) if t.x.place.anchored => {
+                            out.push(Block::Table(t));
+                            anchor = true;
+                        }
+                        Some(Block::Table(mut t)) if t.x.place.as_char => {
+                            t.x.place.beside = !p.plain().trim().is_empty() || extra.last().is_some_and(|b| matches!(b, Block::Table(t) if t.x.place.as_char));
+                            extra.push(Block::Table(t));
+                        }
+                        Some(block) => extra.push(block),
+                        None => {}
                     }
                     i += 4;
                 }
                 11 => {
-                    if let Some(image) = picture(c, ctx)? {
-                        p.inlines.push(Inline::Image(image));
-                    }
+                    let mut made = holder(&mut p);
+                    drawing::picture(c, ctx, &mut made)?;
+                    p.inlines = made.inlines;
+                    out.append(&mut made.blocks);
+                    after.append(&mut made.after);
                     i += 4;
                 }
                 14 => {
-                    c.skip(4 + 2 + 8 + 76)?;
+                    let mut made = holder(&mut p);
+                    drawing::line(c, ctx, &mut made)?;
+                    p.inlines = made.inlines;
                     i += 4;
                 }
                 15 => {
@@ -566,13 +649,25 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
                     p.inlines.push(Inline::Note { id, endnote });
                     i += 4;
                 }
-                18 | 19 | 21 => {
-                    c.skip(6)?;
+                18..=21 => {
+                    let (kind, value) = (c.u16()?, c.u16()?);
+                    c.u16()?;
                     i += 4;
-                }
-                20 => {
-                    c.skip(6)?;
-                    i += 4;
+                    match (code, kind) {
+                        (18, 0) => p.inlines.push(Inline::Field { field: "page".into() }),
+                        (18, 3..=5) => {
+                            if let Some(label) = super::hwp_table::number_label(kind.into()) {
+                                p.inlines.push(Inline::Field { field: format!("seq:{label}:{value}") });
+                            }
+                        }
+                        (19, 0) => p.inlines.push(Inline::Field { field: format!("newnum:page:{value}") }),
+                        (20, _) => ctx.number = Some((kind.into(), ["decimal", "upper-roman", "lower-roman"][usize::from(value % 3)], if value > 2 { "-" } else { "" })),
+                        (21, 1) => {
+                            let bits = u32::from(value & 3) | u32::from(value & 4) << 3 | u32::from(value & 8);
+                            p.inlines.push(Inline::Field { field: crate::export::hwpplan::hidden_names(bits) });
+                        }
+                        _ => {}
+                    }
                 }
                 22 => {
                     let raw = c.take(20)?.to_vec();
@@ -587,12 +682,12 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
                 23 => {
                     let composed = c.hchars(3)?;
                     c.u16()?;
-                    crate::import::push_text(&mut p.inlines, composed.chars().next().map(String::from).as_deref().unwrap_or(""), &ctx.marks(&shape_at(at)));
+                    crate::import::push_text(&mut p.inlines, composed.chars().next().map(String::from).as_deref().unwrap_or(""), &ctx.marks(&shape_at(at), slot));
                     i += 5;
                 }
                 24 => {
                     c.skip(4)?;
-                    crate::import::push_text(&mut p.inlines, "-", &ctx.marks(&shape_at(at)));
+                    crate::import::push_text(&mut p.inlines, "-", &ctx.marks(&shape_at(at), slot));
                     i += 3;
                 }
                 25 => {
@@ -609,137 +704,149 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
                 }
                 30 | 31 => {
                     c.u16()?;
-                    crate::import::push_text(&mut p.inlines, "\u{a0}", &ctx.marks(&shape_at(at)));
+                    crate::import::push_text(&mut p.inlines, "\u{a0}", &ctx.marks(&shape_at(at), slot));
                     i += 2;
                 }
                 _ => i += 1,
             }
         }
         // Text boxes and tables stand after their paragraph; an empty anchor paragraph goes.
-        let anchor_only = p.inlines.is_empty() && !extra.is_empty();
+        let anchor_only = p.plain().trim().is_empty() && !extra.is_empty() && !anchor && p.inlines.iter().all(|i| matches!(i, Inline::Text(_)));
         if !anchor_only {
             out.push(Block::Paragraph(p));
         }
+        out.append(&mut after);
         out.extend(extra);
     }
     c.depth -= 1;
     Ok(out)
 }
 
-/// Code 10: a table, text box, equation or button. Tables become tables; the rest their text.
-fn text_box(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Option<Block>> {
-    c.skip(4)?;
-    c.u16()?;
-    c.skip(2 + 2 + 2 + 2)?;
-    c.skip(1 + 1 + 2 + 2 + 2 + 2 + 24)?;
-    c.skip(2 * 8)?;
-    c.skip(1 + 1 + 1 + 1)?;
-    c.skip(2 * 6)?;
-    c.skip(2 + 2)?; // reserved, baseline
-    let kind = c.u16()?;
-    let count = usize::from(c.u16()?);
-    c.u16()?;
+/// A colour so many hundredths strong.
+fn tint(color: &str, shade: u32) -> String {
+    let (r, g, b) = util::rgb(color).unwrap_or_default();
+    let part = |v: u8| 255 - ((255 - u32::from(v)) * shade / 100);
+    format!("#{:02x}{:02x}{:02x}", part(r), part(g), part(b))
+}
+
+/// The ground of a cell (or a text box) from its colour and how strong it is.
+fn shade(cell: &[u8]) -> String {
+    let name = COLORS.get(usize::from(u16::from_le_bytes([cell[2], cell[3]]))).copied().filter(|c| !c.is_empty()).unwrap_or("#000000");
+    if cell[24] == 0 { String::new() } else { tint(name, u32::from(cell[24].min(100))) }
+}
+
+/// Code 10: a table (given back), or a text box, an equation, a button (put into the paragraph).
+fn text_box(c: &mut Cursor, ctx: &mut Ctx, host: &super::hwp_table::Host, out: &mut ParaOut) -> util::Result<Option<Block>> {
+    use super::hwp_table::{RawCaption, RawCell, RawPlace, RawTable};
+    c.skip(6)?;
+    let info = c.take(84)?.to_vec();
+    let n = |i: usize| u16::from_le_bytes([info[i], info[i + 1]]);
+    let room = |i: usize| [0, 2, 4, 6].map(|k| i64::from(n(i + k)) * 4);
+    let kind = n(78);
+    let count = usize::from(n(80));
     if count == 0 || count > 10_000 {
         return Err("the HWP 3 document has a damaged table".into());
     }
     let mut cells = Vec::with_capacity(count);
     for _ in 0..count {
-        let b = c.take(27)?;
-        let u = |i: usize| u16::from_le_bytes([b[i], b[i + 1]]);
-        cells.push((u(4), u(6), u(8), u(10), b[19], b[24]));
+        cells.push(c.take(27)?.to_vec());
     }
     let mut contents = Vec::with_capacity(count);
     for _ in 0..count {
         contents.push(paragraph_list(c, ctx)?);
     }
     let caption = paragraph_list(c, ctx)?;
-    if kind != 0 {
-        // A text box (or an equation, a button): its paragraphs in the flow.
-        let mut blocks: Vec<Block> = contents.into_iter().flatten().collect();
-        blocks.extend(caption);
-        return Ok(match blocks.len() {
-            0 => None,
-            1 => blocks.pop(),
-            _ => {
-                let table = Table { rows: vec![Row { cells: vec![Cell { blocks, ..Default::default() }], height: 0.0 }], borders: "outer".into(), ..Default::default() };
-                Some(Block::Table(table))
-            }
-        });
-    }
-    // The grid from the cells' edges.
-    let mut xs: Vec<u16> = cells.iter().flat_map(|(x, _, w, ..)| [*x, x.saturating_add(*w)]).collect();
-    let mut ys: Vec<u16> = cells.iter().flat_map(|(_, y, _, h, ..)| [*y, y.saturating_add(*h)]).collect();
-    xs.sort_unstable();
-    xs.dedup();
-    ys.sort_unstable();
-    ys.dedup();
-    let index = |list: &[u16], v: u16| list.iter().position(|x| *x == v).unwrap_or(0);
-    let mut placed: Vec<(usize, usize, usize, usize, usize)> = cells
-        .iter()
-        .enumerate()
-        .map(|(k, (x, y, w, h, ..))| {
-            let (c0, r0) = (index(&xs, *x), index(&ys, *y));
-            (r0, c0, index(&ys, y.saturating_add(*h)).saturating_sub(r0).max(1), index(&xs, x.saturating_add(*w)).saturating_sub(c0).max(1), k)
-        })
-        .collect();
-    placed.sort();
-    let rows = ys.len().saturating_sub(1).max(1);
-    let mut table = Table { borders: "grid".into(), widths: xs.windows(2).map(|w| pt(i32::from(w[1] - w[0]))).collect(), ..Default::default() };
-    for r in 0..rows {
-        let mut row = Row::default();
-        for &(r0, _, rowspan, colspan, k) in placed.iter().filter(|p| p.0 == r) {
-            let _ = r0;
-            let mut blocks = std::mem::take(&mut contents[k]);
-            if blocks.is_empty() {
-                blocks.push(Block::para("p", ""));
-            }
-            let valign = match cells[k].4 {
-                1 => "middle",
-                2 => "bottom",
-                _ => "",
-            };
-            let shading = match cells[k].5 {
-                0 => String::new(),
-                s => {
-                    let v = 255 - (u32::from(s.min(100)) * 255 / 100) as u8;
-                    format!("#{v:02x}{v:02x}{v:02x}")
-                }
-            };
-            row.cells.push(Cell { blocks, rowspan: rowspan as u32, colspan: colspan as u32, valign: valign.into(), shading, ..Default::default() });
-        }
-        table.rows.push(row);
-    }
-    if !caption.is_empty() {
-        table.caption = caption.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p.plain()) } else { None }).collect::<Vec<_>>().join(" ");
-    }
-    Ok(Some(Block::Table(table)))
-}
-
-/// Code 11: a picture. An embedded one finds its data in the tagged blocks at the end.
-fn picture(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Option<Image>> {
-    c.skip(4)?;
-    c.u16()?;
-    let follow = c.u32()? as usize;
-    c.skip(4)?;
-    c.skip(1 + 1 + 2 + 2 + 2 + 2 + 24)?;
-    let w = c.u16()?;
-    let h = c.u16()?;
-    c.skip(2 * 6)?;
-    c.skip(4)?;
-    c.skip(2 * 6)?;
-    let kind = c.u8()?;
-    c.skip(8)?;
-    let path = c.take(256)?.to_vec();
-    c.skip(9)?;
-    c.skip(follow)?;
-    let caption = paragraph_list(c, ctx)?;
-    if kind != 2 {
+    if kind != 0 && count == 1 {
+        drawing::boxed(info, &cells[0], contents.pop().unwrap_or_default(), caption, ctx, out);
         return Ok(None);
     }
-    let name: String = path[3..16].iter().take_while(|b| **b != 0).map(|b| *b as char).collect();
-    ctx.picture_refs.push(name.clone());
-    let caption = caption.iter().filter_map(|b| if let Block::Paragraph(p) = b { Some(p.plain()) } else { None }).collect::<Vec<_>>().join(" ");
-    Ok(Some(Image { src: format!("hwp3:{name}"), width: pt(i32::from(w)), height: pt(i32::from(h)), caption, ..Default::default() }))
+    // Distances have -1, -2, -3 for left (top), right (bottom), centre.
+    let spot = |i: usize| match n(i) as i16 {
+        -1 => (0, 0),
+        -2 => (2, 0),
+        -3 => (1, 0),
+        v => (0, i64::from(v) * 4),
+    };
+    let ((align_h, x), (align_v, y)) = (spot(10), spot(12));
+    let mut raw = RawTable {
+        pad: room(34),
+        split: 2,
+        place: RawPlace {
+            as_char: info[8] == 0,
+            rel_h: [3, 3, 1, 0][usize::from(info[8] & 3)],
+            rel_v: [2, 2, 1, 0][usize::from(info[8] & 3)],
+            wrap: [1, 2, 0, 0][usize::from(info[9] & 3)],
+            in_text: true,
+            align_h,
+            align_v,
+            x,
+            y,
+            outer: room(18),
+            width: i64::from(n(42)) * 4,
+            height: i64::from(n(44)) * 4,
+            ..Default::default()
+        },
+        ..Default::default()
+    };
+    // The grid from where the cells begin, and the far edges of the table. A cell ends where the next one
+    // beside it (under it) begins: its own width may be a little off.
+    let at = |k: usize, i: usize| i64::from(u16::from_le_bytes([cells[k][i], cells[k][i + 1]])) * 4;
+    let boxes: Vec<[i64; 4]> = (0..count).map(|k| [at(k, 4), at(k, 6), at(k, 4) + at(k, 8), at(k, 6) + at(k, 10)]).collect();
+    let edges = |from: usize, to: usize| {
+        let mut list: Vec<i64> = boxes.iter().map(|b| b[from]).chain(boxes.iter().map(|b| b[to]).max()).collect();
+        list.sort_unstable();
+        list.dedup();
+        list
+    };
+    let (xs, ys) = (edges(0, 2), edges(1, 3));
+    let index = |list: &[i64], v: i64| list.iter().position(|x| *x == v).unwrap_or(0);
+    let next = |b: &[i64; 4], across: bool| {
+        let (a, o) = if across { (0, 1) } else { (1, 0) };
+        let from = (b[a + 2] - 40).max(b[a] + 1);
+        boxes.iter().filter(|c| c[a] >= from && c[o] < b[o + 2] && c[o + 2] > b[o]).map(|c| c[a]).min()
+    };
+    let mut header = super::hwpdoc::Header::default();
+    let line = |kind: u8| match kind {
+        1 => "0.34pt solid #000000",
+        2 => "1.13pt solid #000000",
+        3 => "0.34pt dotted #000000",
+        4 => "1.42pt double #000000",
+        _ => "none",
+    };
+    let mut taken = std::collections::HashSet::new();
+    let mut order: Vec<usize> = (0..count).collect();
+    order.sort_by_key(|k| (boxes[*k][1], boxes[*k][0]));
+    raw.rows = ys.len().saturating_sub(1).max(1);
+    for k in order {
+        let (b, own) = (boxes[k], &cells[k]);
+        let (row, col) = (index(&ys, b[1]), index(&xs, b[0]));
+        let mut colspan = next(&b, true).map_or(xs.len() - 1, |v| index(&xs, v)).saturating_sub(col).max(1);
+        let mut rowspan = next(&b, false).map_or(ys.len() - 1, |v| index(&ys, v)).saturating_sub(row).max(1);
+        // (Some files lay cells over others: what is taken stays.)
+        if taken.contains(&(row, col)) {
+            continue;
+        }
+        colspan = (1..colspan).find(|d| taken.contains(&(row, col + d))).unwrap_or(colspan);
+        rowspan = (1..rowspan).find(|d| (0..colspan).any(|e| taken.contains(&(row + d, col + e)))).unwrap_or(rowspan);
+        taken.extend((0..rowspan).flat_map(|r| (0..colspan).map(move |e| (row + r, col + e))));
+        let cross = if own[25] & 3 != 0 { line(1) } else { "" };
+        let prop = u16::from(own[25] & 1) << 6 | u16::from(own[25] & 2) << 2;
+        let color = shade(own);
+        // (The file has them left, right, top, bottom.)
+        let sides: Vec<String> = [22, 21, 23, 20].map(|i| line(own[i]).to_string()).to_vec();
+        header.fills.insert(k + 1, super::hwpdoc::Fill { color, borders: sides.iter().any(|s| s != "none"), sides, x: super::hwp_table::cross(prop, cross) });
+        raw.cells.push(RawCell { row, col, rowspan: rowspan as u32, colspan: colspan as u32, width: b[2] - b[0], height: b[3] - b[1], valign: own[19].min(2), fill: k + 1, blocks: std::mem::take(&mut contents[k]), ..Default::default() });
+    }
+    if !super::hwp_table::caption_line(&caption).is_empty() {
+        raw.caption = Some(RawCaption { side: [3, 2, 0, 1][usize::from(n(70) & 3)], width: i64::from(n(46)) * 4, gap: 0, blocks: caption, ..Default::default() });
+    }
+    let mapper = super::hwpdoc::Mapper::new(&header);
+    let mut table = super::hwp_table::table(&mapper, raw, host, &Default::default());
+    // (Its cells have the columns from the grid, not from their own widths.)
+    if table.widths.len() == xs.len() - 1 {
+        table.widths = xs.windows(2).map(|w| util::round2((w[1] - w[0]) as f32 / super::hwpdoc::UNIT_PT)).collect();
+    }
+    Ok(Some(Block::Table(table)))
 }
 
 #[cfg(test)]
@@ -906,8 +1013,8 @@ pub mod build {
     pub fn document(title: &str, paragraphs: &[(Vec<Part>, u16, u8)], compress: bool) -> Vec<u8> {
         let mut out = SIGNATURE.to_vec();
         let mut info = vec![0u8; INFO_LEN];
-        info[6..8].copy_from_slice(&14882u16.to_le_bytes());
-        info[8..10].copy_from_slice(&21047u16.to_le_bytes());
+        info[8..10].copy_from_slice(&14882u16.to_le_bytes());
+        info[6..8].copy_from_slice(&21047u16.to_le_bytes());
         info[10..12].copy_from_slice(&1417u16.to_le_bytes());
         info[14..16].copy_from_slice(&2126u16.to_le_bytes());
         info[124] = u8::from(compress);
@@ -923,7 +1030,7 @@ pub mod build {
             let mut name = vec![0u8; 40];
             let font = if lang == 0 { "바탕" } else { "Batang" };
             for (i, u) in hchars(font).into_iter().enumerate() {
-                name[i * 2..i * 2 + 2].copy_from_slice(&u.to_le_bytes());
+                if lang == 0 { name[i * 2..i * 2 + 2].copy_from_slice(&u.to_be_bytes()) } else { name[i] = u as u8 }
             }
             body.extend(name);
         }

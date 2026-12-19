@@ -5,6 +5,8 @@ use crate::addr::parse_cell;
 use crate::workbook::Workbook;
 use serde_json::{json, Value as Json};
 
+mod more;
+
 pub struct Info {
     pub id: &'static str,
     pub category: &'static str,
@@ -30,12 +32,16 @@ pub const TEMPLATES: &[Info] = &[
     Info { id: "loan", category: "finance", name: ("대출 계산기", "Loan calculator"), description: ("원금, 이율, 기간으로 월 상환액과 상환 일정을 계산합니다.", "Monthly payment and a repayment schedule from amount, rate and term.") },
 ];
 
+/// All of them: those of this file and of `more`.
+fn all() -> impl Iterator<Item = &'static Info> {
+    TEMPLATES.iter().chain(more::MORE)
+}
+
 pub fn list(lang: &str) -> Json {
     let ko = lang.starts_with("ko");
     let pick = |p: (&'static str, &'static str)| if ko { p.0 } else { p.1 };
     Json::Array(
-        TEMPLATES
-            .iter()
+        all()
             .map(|t| {
                 let cat = CATEGORIES.iter().find(|c| c.0 == t.category).map(|c| if ko { c.1 } else { c.2 }).unwrap_or("");
                 json!({ "id": t.id, "name": pick(t.name), "description": pick(t.description), "category": t.category, "categoryName": cat })
@@ -473,9 +479,10 @@ pub fn build(id: &str, lang: &str) -> Result<Workbook, String> {
         "sales" => sales(&mut b),
         "grades" => grades(&mut b),
         "loan" => loan(&mut b),
+        _ if more::build(&mut b, id) => {}
         _ => return Err(format!("unknown template {id}")),
     }
-    let info = TEMPLATES.iter().find(|t| t.id == id).ok_or("unknown template")?;
+    let info = all().find(|t| t.id == id).ok_or("unknown template")?;
     let name = if ko { info.name.0 } else { info.name.1 };
     b.ops.insert(0, json!({ "op": "renameSheet", "sheet": 0, "name": name }));
     b.ops.push(json!({ "op": "props", "title": name }));
@@ -495,7 +502,7 @@ mod tests {
     #[test]
     fn no_template_chart_covers_a_filled_cell() {
         for lang in ["ko", "en"] {
-            for t in TEMPLATES {
+            for t in all() {
                 let wb = build(t.id, lang).unwrap();
                 let sheet = &wb.doc.sheets[0];
                 let left = |c: u32| (0..c).map(|i| sheet.col_width(i)).sum::<f64>();
@@ -523,8 +530,8 @@ mod tests {
     #[test]
     fn every_template_builds_without_errors_and_round_trips() {
         for lang in ["ko", "en"] {
-            assert_eq!(list(lang).as_array().unwrap().len(), TEMPLATES.len());
-            for t in TEMPLATES {
+            assert_eq!(list(lang).as_array().unwrap().len(), all().count());
+            for t in all() {
                 let wb = build(t.id, lang).unwrap();
                 let sheet = &wb.doc.sheets[0];
                 assert!(sheet.cells.len() > 20, "{} {lang}", t.id);

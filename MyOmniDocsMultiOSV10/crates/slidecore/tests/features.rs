@@ -33,7 +33,7 @@ fn sample() -> Pres {
     b.link = Some("#next".into());
     s1.elements.push(b);
     // A comment.
-    s1.comments.push(Comment { id: "c1".into(), author: "Reviewer".into(), initials: "RV".into(), text: "Check the numbers".into(), date: "2026-12-18T10:20:30Z".into(), x: 40.0, y: 60.0 });
+    s1.comments.push(Comment { id: "c1".into(), author: "Reviewer".into(), initials: "RV".into(), text: "Check the numbers".into(), date: "2026-12-18T10:20:30Z".into(), x: 40.0, y: 60.0, ..Default::default() });
     // A shape that moves along a path.
     let mut mover = El::new("shape", 20.0, 20.0, 40.0, 40.0);
     mover.shape = Some("ellipse".into());
@@ -51,8 +51,8 @@ fn sample() -> Pres {
     pres.sections = vec![Section { name: "Start".into(), start: 0 }, Section { name: "End".into(), start: 2 }];
     let mut band = El::new("shape", 0.0, 520.0, 960.0, 20.0);
     band.fill = Some(Fill::solid("#00aa00"));
-    pres.master = Some(Master { elements: vec![band] });
-    pres.show = Some(ShowSettings { looping: true, use_timings: false });
+    pres.master = Some(Master { elements: vec![band], ..Default::default() });
+    pres.show = Some(ShowSettings { looping: true, use_timings: false, ..Default::default() });
     pres.guides = vec![Guide { dir: "h".into(), pos: 270.0 }, Guide { dir: "v".into(), pos: 480.0 }];
     pres.assign_ids();
     pres
@@ -147,7 +147,7 @@ fn pptx_keeps_the_new_objects() {
 fn odp_keeps_the_new_objects() {
     let pres = sample();
     let bytes = slidecore::export(&pres, "odp").unwrap();
-    let p = slidecore::import("x.odp", &bytes).unwrap();
+    let p = slidecore::import_native("x.odp", &bytes).unwrap();
     let s1 = &p.slides[0];
     let dg = find(s1, "diagram");
     assert_eq!(dg.diagram.as_ref().unwrap().layout, "orgChart");
@@ -178,7 +178,7 @@ fn odp_keeps_the_new_objects() {
 fn ppt_writes_the_new_objects_readably() {
     let pres = sample();
     let bytes = slidecore::export(&pres, "ppt").unwrap();
-    let p = slidecore::import("x.ppt", &bytes).unwrap();
+    let p = slidecore::import_native("x.ppt", &bytes).unwrap();
     assert_eq!(p.slides.len(), 3);
     // The diagram's shapes come back as a group with its texts.
     let mut texts = String::new();

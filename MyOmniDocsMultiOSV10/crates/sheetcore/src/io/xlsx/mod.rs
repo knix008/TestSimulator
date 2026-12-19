@@ -4,10 +4,13 @@ mod chartx;
 mod cellpics;
 mod drawing;
 mod features;
+mod filters;
+pub(crate) mod rules;
 mod pivot_read;
 mod pivot_write;
 mod read;
 mod tables;
+mod views;
 mod write;
 
 #[cfg(test)]
@@ -156,6 +159,23 @@ pub(crate) struct Series {
     pub cat_nums: Option<Vec<Option<f64>>>,
     pub val_ref: Rect,
     pub vals: Vec<Option<f64>>,
+    /// The sheets the name, the categories and the values are on, when not the chart's own.
+    pub homes: [Option<String>; 3],
+    /// The values are written in the chart itself, not in cells.
+    pub literal: bool,
+}
+
+impl Series {
+    /// `'Sheet 1'!$A$1` of the name, the categories and the values; `own`: the chart's sheet.
+    pub fn name_f(&self, own: &str) -> Option<String> {
+        self.name_ref.as_ref().map(|r| abs_ref(self.homes[0].as_deref().unwrap_or(own), r))
+    }
+    pub fn cat_f(&self, own: &str) -> Option<String> {
+        self.cat_ref.as_ref().map(|r| abs_ref(self.homes[1].as_deref().unwrap_or(own), r))
+    }
+    pub fn val_f(&self, own: &str) -> String {
+        abs_ref(self.homes[2].as_deref().unwrap_or(own), &self.val_ref)
+    }
 }
 
 fn cell_text(sheet: &Sheet, r: u32, c: u32, styles: &crate::model::Styles) -> String {
@@ -165,12 +185,13 @@ fn cell_text(sheet: &Sheet, r: u32, c: u32, styles: &crate::model::Styles) -> St
     }
 }
 
-/// Series of a chart from its data range.
-pub(crate) fn chart_series(sheet: &Sheet, chart: &Chart, styles: &crate::model::Styles) -> Vec<Series> {
-    if let Some(own) = crate::chartx::own_series(sheet, chart, styles) {
+/// Series of a chart from its data range, which may be on another sheet of `book`.
+pub(crate) fn chart_series(book: &[std::sync::Arc<Sheet>], sheet: &Sheet, chart: &Chart, styles: &crate::model::Styles) -> Vec<Series> {
+    if let Some(own) = crate::chartx::own_series(book, sheet, chart, styles) {
         return own;
     }
-    let Some(rect) = Rect::parse(&chart.data) else { return Vec::new() };
+    let Some((away, rect)) = crate::chartx::split_ref(&chart.data) else { return Vec::new() };
+    let Some((sheet, home)) = crate::chartx::sheet_at(book, sheet, away) else { return Vec::new() };
     let headers = chart.headers;
     let rows = chart.series_in_rows;
     // Work in (major = series axis, minor = point axis) coordinates.
@@ -239,7 +260,7 @@ pub(crate) fn chart_series(sheet: &Sheet, chart: &Chart, styles: &crate::model::
                     }
                 })
                 .collect();
-            Series { name, name_ref, cat_ref, cats: cats.clone(), cat_nums: cat_nums.clone(), val_ref: span(s), vals }
+            Series { name, name_ref, cat_ref, cats: cats.clone(), cat_nums: cat_nums.clone(), val_ref: span(s), vals, homes: [home.clone(), home.clone(), home.clone()], literal: false }
         })
         .collect()
 }

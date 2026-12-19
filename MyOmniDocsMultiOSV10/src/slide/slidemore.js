@@ -3,12 +3,14 @@
 // pictures and video of the slides, handouts, headers and footers, equations, icons, table styles, a chart's
 // data sheet, photo albums, slides from other files, the sorter and outline views, the grid and guides.
 // A dialog command run with `{ values }` (the checks, scripts) takes them instead of asking.
-import { slideHtml, SLIDE_CSS, todayText, plainText, slideTitle, fitText, prepareShapes } from './render.js';
-import { runSlideshow } from './slideshow.js';
+import { slideHtml, todayText, plainText, slideTitle, prepareShapes } from './render.js';
+import { slidePng, loadImage } from './picture.js';
+import { printPlan } from './pages.js';
 import { trimPlayer } from './clip.js';
+import { chartCategories, setChartData } from './chartdata.js';
 import { newId, walk } from './slideeditor.js';
 import { section, row, select, toggle, num, actions, empty } from '../office/panel.js';
-import { bodyDialog, formRow, formRows, opt } from '../office/common.js';
+import { bodyDialog, formRow, formRows, opt, SLIDE_EXT } from '../office/common.js';
 import { PRESETS } from '../ui/equationwindow.js';
 import { showMenu } from '../ui/menu.js';
 import { formDialog } from '../ui/dialog.js';
@@ -22,11 +24,6 @@ const CATEGORY_ICONS = { list: 'slDgList', process: 'slDgProcess', cycle: 'slDgC
 const DIAGRAM_COLORS = ['accent1', 'accent2', 'accent3', 'accent4', 'accent5', 'accent6', 'colorful', 'dark', 'light'];
 const DIAGRAM_STYLES = ['flat', 'subtle', 'intense', 'outline', 'gradient'];
 const ACTIONS = [['#next', 'actionButtonForwardNext'], ['#prev', 'actionButtonBackPrevious'], ['#first', 'actionButtonBeginning'], ['#last', 'actionButtonEnd'], ['#end', 'actionButtonReturn'], ['#home', 'actionButtonHome']];
-const MOTION = {
-  right: 'M0 0 L240 0', left: 'M0 0 L-240 0', down: 'M0 0 L0 160', up: 'M0 0 L0 -160',
-  diagonal: 'M0 0 L200 120', arc: 'M0 0 C60 -140 200 -140 260 0', circle: 'M0 0 C0 -80 160 -80 160 0 C160 80 0 80 0 0',
-  zigzag: 'M0 0 L50 -40 L100 0 L150 -40 L200 0', wave: 'M0 0 C40 -60 80 -60 120 0 C160 60 200 60 240 0',
-};
 const TABLE_STYLES = ['medium2-accent1', 'medium2-accent2', 'medium2-accent3', 'medium2-accent4', 'medium2-accent5', 'medium2-accent6', 'medium2-accent0', 'light1-accent1', 'light1-accent2', 'light1-accent3', 'light1-accent4', 'light1-accent5', 'light1-accent6', 'none'];
 const GALLERY_ICONS = ['home', 'user', 'star', 'slIcHeart', 'check', 'clock', 'calendar', 'slIcMail', 'slIcPhone', 'globe', 'lock', 'key', 'search', 'gear', 'chartIcon', 'bulb', 'flag', 'slIcBell', 'slIcCamera', 'picture', 'slIcMusic', 'slIcCloud', 'comment', 'hyperlink', 'tag', 'info', 'warning', 'question', 'folder', 'file', 'slIcShield', 'slIcRocket', 'slIcTarget', 'slIcTrophy', 'slIcGift', 'slIcCart', 'money', 'slIcPin', 'sun', 'moon', 'slIcLeaf', 'slIcPlane', 'database', 'server', 'hourglass', 'percent', 'sparkles', 'eye'];
 const MEDIA_EXT = { video: ['mp4', 'webm', 'ogv', 'mov', 'm4v'], audio: ['mp3', 'wav', 'ogg', 'oga', 'm4a', 'aac', 'flac', 'weba'] };
@@ -35,75 +32,10 @@ const extOf = (name) => String(name ?? '').split('.').pop().toLowerCase();
 /** The values a dialog command was run with (`{ values }`), else null. */
 const given = (arg) => (arg && typeof arg === 'object' && !(arg instanceof Element) && arg.values ? arg.values : null);
 
-/** A slide drawn as a PNG (data URL): its HTML in an SVG picture, drawn on a canvas. */
-export async function slidePng(pres, slide, number, width = 1280) {
-  const height = Math.round((width * pres.height) / pres.width);
-  const host = document.createElement('div');
-  host.innerHTML = slideHtml(pres, slide, width, { number });
-  host.style.cssText = `position:fixed;left:-20000px;top:0;width:${width}px;height:${height}px`;
-  document.body.append(host);
-  fitText(host);
-  const xhtml = new XMLSerializer().serializeToString(host.firstElementChild);
-  host.remove();
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}"><foreignObject x="0" y="0" width="${width}" height="${height}"><div xmlns="http://www.w3.org/1999/xhtml" style="width:${width}px;height:${height}px"><style>${SLIDE_CSS.replace(/</g, '&lt;')}</style>${xhtml}</div></foreignObject></svg>`;
-  const img = new Image();
-  img.decoding = 'sync';
-  img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
-  await img.decode().catch(() => new Promise((resolve) => { img.onload = resolve; img.onerror = resolve; }));
-  const canvas = document.createElement('canvas');
-  canvas.width = width; canvas.height = height;
-  const g = canvas.getContext('2d');
-  g.fillStyle = '#ffffff';
-  g.fillRect(0, 0, width, height);
-  try { g.drawImage(img, 0, 0, width, height); } catch { /* an empty picture */ }
-  return canvas.toDataURL('image/png');
-}
-
 const base64Of = (dataUrl) => String(dataUrl).slice(String(dataUrl).indexOf(',') + 1);
 const blobBase64 = (blob) => new Promise((resolve, reject) => { const r = new FileReader(); r.onload = () => resolve(base64Of(r.result)); r.onerror = reject; r.readAsDataURL(blob); });
-const loadImage = (src) => new Promise((resolve) => { const img = new Image(); img.onload = () => resolve(img); img.onerror = () => resolve(null); img.src = src; });
 
-/** The slides as a WebM video (each `seconds` long, or its own timing; a short fade between). */
-export async function slidesVideo(pres, { seconds = 3, width = 1280, fps = 30 } = {}) {
-  if (typeof MediaRecorder === 'undefined') return null;
-  const height = Math.round((width * pres.height) / pres.width / 2) * 2;
-  const list = pres.slides.map((s, i) => ({ s, i })).filter(({ s }) => !s.hidden);
-  const frames = [];
-  for (const { s, i } of list) frames.push({ img: await loadImage(await slidePng(pres, s, i + 1, width)), secs: s.transition?.advanceAfter > 0 ? s.transition.advanceAfter : seconds });
-  const canvas = document.createElement('canvas');
-  canvas.width = width; canvas.height = height;
-  const g = canvas.getContext('2d');
-  const stream = canvas.captureStream(fps);
-  const type = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm'].find((m) => MediaRecorder.isTypeSupported?.(m)) ?? 'video/webm';
-  const rec = new MediaRecorder(stream, { mimeType: type, videoBitsPerSecond: 6_000_000 });
-  const chunks = [];
-  rec.ondataavailable = (e) => { if (e.data?.size) chunks.push(e.data); };
-  const stopped = new Promise((resolve) => { rec.onstop = resolve; });
-  const draw = (img, alpha = 1) => { g.globalAlpha = alpha; if (img) g.drawImage(img, 0, 0, width, height); else { g.fillStyle = '#000'; g.fillRect(0, 0, width, height); } g.globalAlpha = 1; };
-  draw(frames[0]?.img);
-  rec.start();
-  const fade = 0.4;
-  for (let k = 0; k < frames.length; k += 1) {
-    const { img, secs } = frames[k];
-    const t0 = performance.now();
-    const total = Math.max(0.2, secs) * 1000;
-    await new Promise((resolve) => {
-      const tick = () => {
-        const tt = performance.now() - t0;
-        draw(frames[k - 1]?.img ?? img);
-        draw(img, k > 0 ? Math.min(1, tt / (fade * 1000)) : 1);
-        stream.getVideoTracks()[0]?.requestFrame?.();
-        if (tt >= total) resolve(); else setTimeout(tick, 1000 / fps);
-      };
-      tick();
-    });
-  }
-  rec.stop();
-  await stopped;
-  return new Blob(chunks, { type: 'video/webm' });
-}
-
-export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartDialog, keepInk }) {
+export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl }) {
   const lang = () => getLanguage();
   const sel = () => ed()?.selected[0];
   const isDiagram = () => hasSel() && sel()?.type === 'diagram';
@@ -306,140 +238,19 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
     app.refresh();
   }
 
-  // ───────────────────────── animation
-
-  function motionMenu(anchor) {
-    showMenu(Object.keys(MOTION).map((k) => ({ label: t(`slide.path.${k}`), icon: 'slMotionPath', run: () => addMotion(k) })), anchor);
-  }
-  function addMotion(kind) {
-    const e = ed();
-    const order = Math.max(-1, ...e.slide.elements.flatMap((x) => (x.anim ?? []).map((a) => a.order ?? 0))) + 1;
-    e.updateSelected('animation', (x) => { x.anim = [...(x.anim ?? []), { kind: 'path', effect: 'path', path: MOTION[kind] ?? MOTION.right, trigger: 'click', duration: 2, delay: 0, order }]; });
-    panelState.right = 'animation';
-    app.renderPanels('right');
-  }
-  /** Every animation of the slide in play order: [{ el, a, i }] (i: its index in el.anim). */
-  function animationList(e) {
-    const list = [];
-    let n = 0;
-    for (const el of e.slide.elements) (el.anim ?? []).forEach((a, i) => { list.push({ el, a, i, n }); n += 1; });
-    return list.sort((p, q) => (p.a.order ?? p.n) - (q.a.order ?? q.n) || p.n - q.n);
-  }
-  function moveAnimation(pos, dir) {
-    const e = ed();
-    e.change('animOrder', () => {
-      const list = animationList(e);
-      const to = pos + dir;
-      if (to < 0 || to >= list.length) return;
-      [list[pos], list[to]] = [list[to], list[pos]];
-      list.forEach((item, k) => { item.a.order = k; });
-    });
-    app.renderPanels('right');
-  }
-  function animationPane(e) {
-    const list = animationList(e);
-    if (!list.length) return `<div class="insp-note">${escapeHtml(t('slide.noAnimationsOnSlide'))}</div>`;
-    return `<div class="anim-pane">${list.map(({ el, a }, k) => `<div class="anim-pane-item ${e.selection.includes(el.id) ? 'active' : ''}"><span class="anim-pane-num">${a.trigger === 'click' ? k + 1 : ''}</span><button type="button" class="anim-pane-name" data-act="animPick:${escapeHtml(el.id)}"><span class="anim-kind ${a.kind}">${escapeHtml(t(`slide.anim.${a.kind}`))}</span><b>${escapeHtml(el.name || plainText(el.text).slice(0, 18) || t(`slide.type.${el.type}`, null, el.type))}</b><i>${escapeHtml(t(`slide.fx.${a.effect}`, null, a.effect))}</i></button>
-      ${select(`paneTrigger:${k}`, a.trigger ?? 'click', [['click', t('slide.trigger.click')], ['with', t('slide.trigger.with')], ['after', t('slide.trigger.after')]])}
-      ${num(`paneDelay:${k}`, a.delay ?? 0, 0, 60, 0.1, 's')}${num(`paneDuration:${k}`, a.duration ?? 0.5, 0.1, 60, 0.1, 's')}
-      <button type="button" class="icon-button" data-act="animUp:${k}" title="${escapeHtml(t('slide.moveEarlier'))}" aria-label="${escapeHtml(t('slide.moveEarlier'))}">${icon('chevronUp')}</button><button type="button" class="icon-button" data-act="animDown:${k}" title="${escapeHtml(t('slide.moveLater'))}" aria-label="${escapeHtml(t('slide.moveLater'))}">${icon('chevronDown')}</button></div>`).join('')}</div>`;
-  }
-
-  // ───────────────────────── the show
-
-  const labels = () => ({ prev: t('slide.prevSlide'), next: t('slide.nextSlide'), end: t('slide.endShow'), ended: t('slide.showEnded'), nextSlide: t('slide.presenter.next'), notes: t('slide.presenter.notes') });
-  async function presenterView() {
-    const e = ed();
-    if (e.editing) e.finishEditing();
-    await prepareShapes(e.pres);
-    let inks = null;
-    const at = await runSlideshow(e.pres, e.index, { labels: labels(), presenter: true, onInk: (m) => { inks = m; } });
-    if (ed() !== e) return;
-    e.go(at);
-    if (inks) await keepInk(e, inks);
-  }
-  async function rehearse() {
-    const e = ed();
-    if (e.editing) e.finishEditing();
-    await prepareShapes(e.pres);
-    let times = null;
-    await runSlideshow(e.pres, 0, { labels: labels(), rehearse: true, onTimings: (m) => { times = m; } });
-    if (!times?.size) return;
-    applyTimings(e, times);
-  }
-  function applyTimings(e, times) {
-    e.change('timings', () => {
-      for (const [i, secs] of times) { const s = e.pres.slides[i]; if (s) s.transition = { type: 'none', duration: 0.7, advanceOnClick: true, ...(s.transition ?? {}), advanceAfter: Math.max(1, Math.round(secs)) }; }
-      e.pres.show = { loop: false, ...(e.pres.show ?? {}), useTimings: true };
-    });
-    app.notify('success', t('slide.timingsSaved', { n: times.size }));
-  }
-  async function setupShow(arg) {
-    const e = ed();
-    const s = e.pres.show ?? { loop: false, useTimings: true };
-    const v = given(arg) ?? await formDialog({ title: t('slide.setupShow'), icon: 'slSetupShow', fields: [
-      { id: 'loop', label: t('slide.loopShow'), icon: 'refresh', type: 'checkbox', value: Boolean(s.loop) },
-      { id: 'useTimings', label: t('slide.useTimings'), icon: 'clock', type: 'checkbox', value: s.useTimings !== false },
-    ] });
-    if (!v) return;
-    e.change('setupShow', () => { e.pres.show = { loop: Boolean(v.loop), useTimings: Boolean(v.useTimings) }; });
-  }
-
   // ───────────────────────── pictures, video, handouts
 
   const stem = () => (app.activeName?.() || 'presentation').replace(/\.[^.]+$/, '');
-  async function exportPictures(arg) {
-    const e = ed();
-    const opts = arg && typeof arg === 'object' && !(arg instanceof Element) ? arg : {};
-    if (e.editing) e.finishEditing();
-    await prepareShapes(e.pres);
-    const files = [];
-    for (const [i, s] of e.pres.slides.entries()) {
-      if (s.hidden) continue;
-      files.push({ name: `${stem()}-${String(i + 1).padStart(2, '0')}.png`, data: base64Of(await slidePng(e.pres, s, i + 1, opts.width ?? 1920)) });
-    }
-    if (opts.keep) return files;
-    const zip = await app.core('slide.pack', { files });
-    await app.saveBytesAs(`${stem()}-slides.zip`, zip, [{ name: 'ZIP', extensions: ['zip'] }]);
-    return files;
-  }
-  async function exportVideo(arg) {
-    const e = ed();
-    const opts = arg && typeof arg === 'object' && !(arg instanceof Element) ? arg : {};
-    const v = given(arg) ?? await formDialog({ title: t('slide.exportVideo'), icon: 'slExportVideo', fields: [{ id: 'seconds', label: t('slide.secondsPerSlide'), icon: 'clock', type: 'number', value: 3, min: 0.5, max: 60, step: 0.5, unit: 's' }] });
-    if (!v) return null;
-    if (e.editing) e.finishEditing();
-    await prepareShapes(e.pres);
-    app.notify('info', t('slide.makingVideo'));
-    const blob = await slidesVideo(e.pres, { seconds: Number(v.seconds) || 3, width: opts.width ?? 1280 });
-    if (!blob) {
-      // No recorder here: the slides as pictures instead.
-      app.notify('warning', t('slide.noVideoRecorder'));
-      return exportPictures(opts);
-    }
-    if (opts.keep) return blob;
-    await app.saveBytesAs(`${stem()}.webm`, await blobBase64(blob), [{ name: 'WebM', extensions: ['webm'] }]);
-    return blob;
-  }
   async function handouts(arg) {
     const v = given(arg) ?? await formDialog({ title: t('slide.handouts'), icon: 'slHandouts', fields: [
       { id: 'per', label: t('slide.perPage'), icon: 'slHandouts', type: 'select', value: '6', options: ['1', '2', '3', '4', '6', '9'].map((n) => [n, n]) },
       { id: 'lines', label: t('slide.noteLines'), icon: 'slNotes', type: 'checkbox', value: true },
     ] });
     if (!v) return;
-    if (arg?.keep) return handoutPages(ed(), Number(v.per) || 6, v.lines !== false);
-    await app.print?.({ handouts: Number(v.per) || 6, lines: v.lines !== false });
-  }
-  /** Handout pages: `per` slides a page (A4 portrait), with ruled lines for notes beside them when 3 a page. */
-  function handoutPages(e, per = 6, lines = true) {
-    const list = e.pres.slides.map((s, i) => ({ s, i })).filter(({ s }) => !s.hidden);
-    const cols = per <= 3 ? 1 : per <= 6 ? 2 : 3;
-    const pages = [];
-    for (let k = 0; k < list.length; k += per) {
-      const items = list.slice(k, k + per).map(({ s, i }) => `<div class="handout-item"><div class="handout-slide">${slideHtml(e.pres, s, 1000, { number: i + 1 })}</div>${per === 3 && lines ? '<div class="handout-lines"><i></i><i></i><i></i><i></i><i></i><i></i></div>' : ''}</div>`).join('');
-      pages.push(`<section class="print-handout"><div class="handout-head">${escapeHtml(e.pres.meta?.title || stem())}</div><div class="handout-grid" style="--cols:${cols};--rows:${Math.ceil(per / cols)}">${items}</div><div class="handout-foot">${k / per + 1}</div></section>`);
-    }
-    return pages;
+    const opts = { what: 'handouts', per: Number(v.per) || 6, lines: v.lines !== false };
+    if (arg?.keep) return (await printPlan(ed().pres, opts, stem())).pages;
+    await app.print?.(opts);
+    return null;
   }
 
   // ───────────────────────── header and footer
@@ -524,7 +335,7 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
   async function chartData(arg) {
     const e = ed(); const el = sel();
     if (el?.type !== 'chart') return;
-    const base = clone(el.chart);
+    const base = { ...clone(el.chart), categories: [...chartCategories(el.chart)] };
     let value = given(arg)?.data;
     if (!value) {
       const grid = (c) => `<table class="data-sheet"><thead><tr><th></th>${c.categories.map((x, j) => `<th><input data-cat="${j}" value="${escapeHtml(x)}"/></th>`).join('')}</tr></thead><tbody>${c.series.map((s, i) => `<tr><th><input data-name="${i}" value="${escapeHtml(s.name)}"/></th>${c.categories.map((_, j) => `<td><input type="number" step="any" data-v="${i}:${j}" value="${s.values[j] ?? 0}"/></td>`).join('')}</tr>`).join('')}</tbody></table>`;
@@ -553,7 +364,7 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
       });
     }
     if (!value) return;
-    e.change('chartData', () => { const x = e.find(el.id); if (x) x.chart = { ...x.chart, categories: value.categories, series: value.series }; });
+    e.change('chartData', () => { const x = e.find(el.id); if (x) setChartData(x.chart, value.categories, value.series.map((s, i) => ({ ...(x.chart.series[i]?.color && !s.color ? { color: x.chart.series[i].color } : {}), ...s }))); });
   }
 
   // ───────────────────────── photo album, reused slides
@@ -603,7 +414,7 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
   }
   async function reuseSlides(arg) {
     const e = ed();
-    const file = given(arg)?.file ?? await app.chooseFile(['pptx', 'pptm', 'ppsx', 'potx', 'odp', 'ppt']);
+    const file = given(arg)?.file ?? await app.chooseFile(SLIDE_EXT);
     if (!file?.data) return;
     const other = await app.core('slide.import', { name: file.name, data: file.data });
     if (!other?.slides?.length) return;
@@ -649,14 +460,6 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
     e.change('guide', () => { e.pres.guides = [...(e.pres.guides ?? []), { dir, pos: dir === 'h' ? e.pres.height / 2 : e.pres.width / 2 }]; });
   }
 
-  // ───────────────────────── links inside the presentation
-
-  /** Places in the presentation for the link dialog: [value, label]. */
-  function placesIn(e) {
-    return [['', t('slide.linkWeb')], ['#next', t('slide.action.next')], ['#prev', t('slide.action.prev')], ['#first', t('slide.action.first')], ['#last', t('slide.action.last')], ['#end', t('slide.action.end')],
-      ...e.pres.slides.map((s, i) => [`#slide=${s.id}`, `${i + 1}. ${slideTitle(s) || t('slide.untitled')}`])];
-  }
-
   // ───────────────────────── commands
 
   const view = (v) => () => { const e = ed(); e.setView(e.view === v ? 'normal' : v); };
@@ -669,7 +472,6 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
     'sl.diagramDeleteNode': C('slide.diagramDeleteNode', 'slNodeDelete', () => nodeOp('delete'), { enabled: isDiagram }),
     'sl.diagramPromote': C('slide.diagramPromote', 'slNodePromote', () => nodeOp('promote'), { enabled: isDiagram }),
     'sl.diagramDemote': C('slide.diagramDemote', 'slNodeDemote', () => nodeOp('demote'), { enabled: isDiagram }),
-    'sl.masterView': C('slide.masterView', 'slMaster', () => ed().setMasterMode(!ed().masterMode), { checked: () => has() && ed().masterMode }),
     'sl.hideMaster': C('slide.hideMaster', 'slHideMaster', () => ed().setSlide('hideMaster', { hideMaster: !ed().slide.hideMaster }), { enabled: () => has() && !ed().masterMode, checked: () => has() && Boolean(ed().slide?.hideMaster) }),
     'sl.addSection': C('slide.addSection', 'slSectionAdd', (arg) => addSection(arg), { enabled: () => has() && !ed().masterMode }),
     'sl.renameSection': C('slide.renameSection', 'slSectionRename', (arg) => renameSection(arg), { enabled: () => has() && Boolean(sectionAt(ed())) }),
@@ -681,13 +483,6 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
     'sl.actionButton': C('slide.actionButton', 'slActionButton', (arg) => { const v = given(arg); if (!v) return actionButtonMenu(app.anchor('sl.actionButton')); const [link, shape] = ACTIONS.find(([l]) => l === v.link) ?? ACTIONS[0]; return insertActionButton(link, shape); }),
     'sl.zoom': C('slide.zoom', 'slZoom', (arg) => (given(arg) ? insertZoom(given(arg).target) : zoomMenu(app.anchor('sl.zoom'))), { enabled: () => has() && ed().pres.slides.length > 1 && !ed().masterMode }),
     'sl.summaryZoom': C('slide.summaryZoom', 'slSummaryZoom', () => summaryZoom(), { enabled: () => has() && ed().pres.slides.length > 1 && !ed().masterMode }),
-    'sl.motionPath': C('slide.motionPath', 'slMotionPath', (arg) => (given(arg) ? addMotion(given(arg).path) : motionMenu(app.anchor('sl.motionPath'))), { enabled: hasSel }),
-    'sl.animationPane': C('slide.animationPane', 'slAnimPane', () => { panelState.right = 'animation'; panelState.animPane = true; app.showPanel('right'); app.renderPanels('right'); }),
-    'sl.presenterView': C('slide.presenterView', 'slPresenter', () => presenterView(), { key: 'Alt+F5' }),
-    'sl.rehearse': C('slide.rehearse', 'slRehearse', () => rehearse()),
-    'sl.setupShow': C('slide.setupShow', 'slSetupShow', (arg) => setupShow(arg)),
-    'sl.exportPictures': C('slide.exportPictures', 'slExportPictures', (arg) => exportPictures(arg)),
-    'sl.exportVideo': C('slide.exportVideo', 'slExportVideo', (arg) => exportVideo(arg)),
     'sl.handouts': C('slide.handouts', 'slHandouts', (arg) => handouts(arg)),
     'sl.headerFooter': C('slide.headerFooter', 'slHeaderFooter', (arg) => headerFooter(arg)),
     'sl.spelling': C('slide.spelling', 'spellcheck', () => { app.run('spellcheck'); }, { checked: () => Boolean(app.spellcheck?.()) }),
@@ -722,6 +517,7 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
     }
     if (el.type === 'media') {
       const m = el.media ?? {};
+      if (m.kind === 'online') return '';
       return section(m.kind === 'audio' ? 'slAudio' : 'slVideo', t(m.kind === 'audio' ? 'slide.audio' : 'slide.video'), [
         row('slPlay', t('slide.autoplay'), toggle('mediaAutoplay', Boolean(m.autoplay))),
         row('refresh', t('slide.loopClip'), toggle('mediaLoop', Boolean(m.loop))),
@@ -742,14 +538,6 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
     if (el.type === 'chart') return actions([['sl.chartData', 'slChartData', t('slide.chartDataSheet')]]);
     return '';
   }
-  /** The comments tab. */
-  function commentsTab(e) {
-    const list = e.slide?.comments ?? [];
-    return [
-      section('slComment', t('slide.panel.comments'), list.length ? `<div class="comment-list">${list.map((c, i) => `<div class="comment-item" data-comment-item="${i}"><div class="comment-head"><span class="comment-badge">${i + 1}</span><b>${escapeHtml(c.author ?? '')}</b><span class="comment-date">${escapeHtml(String(c.date ?? '').replace('T', ' ').slice(0, 16))}</span><button type="button" class="icon-button" data-act="commentDel:${i}" title="${escapeHtml(t('action.delete'))}" aria-label="${escapeHtml(t('action.delete'))}">${icon('trash')}</button></div><div class="comment-text">${escapeHtml(c.text ?? '')}</div></div>`).join('')}</div>` : empty('slComment', t('slide.noComments'))),
-      actions([['sl.comment', 'slComment', t('slide.comment')], ['sl.deleteComments', 'slCommentDelete', t('slide.deleteComments')]]),
-    ].join('');
-  }
   /** The slide tab's extra sections: the master, sections, show settings. */
   function slideTabExtra(e) {
     const sec = sectionAt(e);
@@ -762,11 +550,6 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
         sec ? row('tag', t('slide.sectionName'), `<code>${escapeHtml(sec.name)}</code>`) : '',
         actions([['sl.addSection', 'slSectionAdd', t('slide.addSection')], ...(sec ? [['sl.renameSection', 'slSectionRename', t('slide.renameSection')], ['sl.removeSection', 'slSectionRemove', t('slide.removeSection')]] : [])]),
       ].join('')),
-      section('slSetupShow', t('slide.setupShow'), [
-        row('refresh', t('slide.loopShow'), toggle('showLoop', Boolean(e.pres.show?.loop))),
-        row('clock', t('slide.useTimings'), toggle('showTimings', e.pres.show?.useTimings !== false)),
-        actions([['sl.rehearse', 'slRehearse', t('slide.rehearse')], ['sl.presenterView', 'slPresenter', t('slide.presenterView')]]),
-      ].join('')),
     ].join('');
   }
 
@@ -774,10 +557,6 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
   async function onAct(kind, arg, e) {
     const el = e.selected[0];
     switch (kind) {
-      case 'commentDel': e.change('comment', () => { e.slide.comments.splice(Number(arg), 1); }); app.renderPanels('right'); return true;
-      case 'animUp': moveAnimation(Number(arg), -1); return true;
-      case 'animDown': moveAnimation(Number(arg), 1); return true;
-      case 'animPick': e.select(arg); return true;
       case 'mediaPoster': { const file = await app.choosePicture(); if (file) { const src = await dataUrl(file); e.updateSelected('poster', (x) => { if (x.media) x.media.poster = src; }); } return true; }
       case 'mediaPlay': {
         const node = document.createElement(el?.media?.kind === 'audio' ? 'audio' : 'video');
@@ -803,37 +582,20 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl, chartD
     if (key === 'mathSize') { if (n > 0) e.updateSelected('equation', (x) => { if (x.math) x.math.size = n; }); return true; }
     if (key === 'zoomTarget') { e.updateSelected('zoom', (x) => { x.zoom = value; }); return true; }
     if (key === 'hideMaster') { e.setSlide('hideMaster', { hideMaster: checked }); return true; }
-    if (key === 'showLoop' || key === 'showTimings') { e.change('setupShow', () => { e.pres.show = { loop: false, useTimings: true, ...(e.pres.show ?? {}), [key === 'showLoop' ? 'loop' : 'useTimings']: checked }; }, { render: false }); return true; }
-    const pane = /^pane(Trigger|Delay|Duration):(\d+)$/.exec(key);
-    if (pane) {
-      e.change('animation', () => {
-        const item = animationList(e)[Number(pane[2])];
-        if (!item) return;
-        if (pane[1] === 'Trigger') item.a.trigger = value;
-        if (pane[1] === 'Delay') item.a.delay = Math.max(0, n || 0);
-        if (pane[1] === 'Duration') item.a.duration = n > 0 ? n : 0.5;
-      }, { render: false, merge: true });
-      return true;
-    }
     return false;
   }
 
   return {
     commands,
     formatSection,
-    commentsTab,
     slideTabExtra,
-    animationPane,
-    handoutPages,
-    placesIn,
     onAct,
     onField,
     hooks: {
       editDiagram: (e, el) => { e.select(el.id); diagramTextPane(null, el); },
       editMath: (e, el) => equation(null, el),
       relayoutDiagram: (e, el) => updateDiagram('resize', null, el),
-      showComment: () => { panelState.right = 'comments'; app.showPanel('right'); app.renderPanels('right'); },
+      showComment: (_e, i) => { panelState.commentAt = Number(i) || 0; panelState.right = 'comments'; app.showPanel('right'); app.renderPanels('right'); },
     },
-    applyTimings,
   };
 }

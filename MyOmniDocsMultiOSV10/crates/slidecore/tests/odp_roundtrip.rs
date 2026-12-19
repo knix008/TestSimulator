@@ -8,7 +8,7 @@ use slidecore::{export, import};
 fn odp_round_trip_keeps_essentials() {
     let pres = sample();
     let bytes = export(&pres, "odp").unwrap();
-    let back = import("x.odp", &bytes).unwrap();
+    let back = slidecore::import_native("x.odp", &bytes).unwrap();
     assert_eq!(back.slides.len(), 3);
     assert_eq!((back.width, back.height), (960.0, 540.0));
     assert_eq!(back.meta.title, "Review");
@@ -106,7 +106,7 @@ fn odp_package_is_well_formed() {
 fn pptx_to_odp_to_pptx_keeps_text() {
     let pres = sample();
     let a = import("a.pptx", &export(&pres, "pptx").unwrap()).unwrap();
-    let b = import("b.odp", &export(&a, "odp").unwrap()).unwrap();
+    let b = slidecore::import_native("b.odp", &export(&a, "odp").unwrap()).unwrap();
     let c = import("c.pptx", &export(&b, "pptx").unwrap()).unwrap();
     let text = |p: &Pres| slidecore::layouts::outline(p).into_iter().map(|o| (o.title, o.body)).collect::<Vec<_>>();
     assert_eq!(text(&a), text(&c));

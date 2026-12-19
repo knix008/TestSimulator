@@ -126,7 +126,7 @@ pub fn write(el: &El, theme: &Theme, rel_drawing: &str, salt: u32) -> Parts {
         }
         shapes.push_str("</dsp:spPr>");
         if let Some(t) = &e.text {
-            let mut ctx = TextCtx { rels: &mut rels, field_n: &mut fields };
+            let mut ctx = TextCtx { rels: &mut rels, field_n: &mut fields, media: None, slides: &[] };
             shapes.push_str(&dml::text_body("dsp:txBody", t, &mut ctx));
             shapes.push_str(&dml::xfrm("dsp:txXfrm", &e));
         }

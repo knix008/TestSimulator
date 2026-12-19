@@ -148,6 +148,25 @@ A spreadsheet saved as `.xls` (the 97–2003 format) keeps its values, formulas,
 
 Bold (Ctrl+B), Italic (Ctrl+I), Underline (Ctrl+U), strikethrough, superscript, subscript, small caps and All caps (Ctrl+Shift+A). Pick the font and size on the format bar; Ctrl+] and Ctrl+[ step the size. Text color and highlight are on the color buttons. **Format painter** (Ctrl+Shift+C) copies formatting to other text, and **Clear formatting** (Ctrl+Space) removes it. **Format → Change case** is there too.
 
+![The right-click menu of selected text](images/en/textmenu.png)
+
+Right-click selected text and its commands are at the top of the menu as **two rows of icons** (cut, copy, paste, format painter, size, colors, bold, italic, underline, alignment, link, comment). Rest the pointer on one to see its name and key; the arrow keys move between them too. Text in shapes on slides and sheets has the same rows, and in a PDF highlight, underline and strikeout go on the selected text at once.
+
+### Letter shape
+
+**Format → Font → Letter shape…** (Ctrl+D) changes everything letters can have in one window. Only what you change is set on the selected text.
+
+- A font for Korean and one for Latin letters, the size, the **width** of the letters (10–600 %), their **spacing**, and how far they are raised or lowered.
+- The kind and color of the underline, an overline, one or two lines through, **emphasis marks**, a frame.
+- **Hidden text** is not printed and shows only while formatting marks are on.
+- The proofing language, and the forms of numbers and ligatures where the font has them.
+- **Wider letters** and **Narrower letters** (Alt+Shift+K / Alt+Shift+J) go by 5 %.
+- **Edit → Select text with the same look** selects all text with that look. A letter shape set next changes all of it.
+
+### Paragraph shape
+
+**Format → Paragraph → Paragraph shape…** (Ctrl+Alt+P) has everything a paragraph can have: alignment (also distributed), outline level, indents, space before and after, the kind of line spacing, no single lines at a page's end, Korean lines broken between words or letters, borders for each side and a background.
+
 ### Paragraphs
 
 - Alignment: left (Ctrl+L), center (Ctrl+E), right (Ctrl+R), justify (Ctrl+J).
@@ -157,6 +176,16 @@ Bold (Ctrl+B), Italic (Ctrl+I), Underline (Ctrl+U), strikethrough, superscript, 
 - Space before and after, shading, borders, page break before and right-to-left are on the **Format** tab of the right panel.
 - **Keep with next** in the right panel keeps the paragraph on the same page as the next one; **Keep lines together** keeps it on one page.
 - **Drop cap** makes the paragraph's first letter 2–5 lines tall.
+
+**Kinds of line spacing.** **Paragraph shape** says what line spacing is measured by.
+
+| Kind | Height of a line |
+|---|---|
+| Multiple of the font | So many times the font's own line: new documents, DOCX and ODT |
+| Multiple of the letter size | So many times the largest letters in the line: HWP and HWPX, where 1.6 means 160 % |
+| Only between the lines | The letters and so many points more |
+| At least, by the letter size | The given value or the letters' height, whichever is more |
+| Exactly, at least | The given value, or at least that much |
 
 ### Tab stops
 
@@ -185,9 +214,15 @@ There are Body text, Heading 1–6, Title, Subtitle, Quote, Intense quote, Code,
 - **Update style to match selection** makes the paragraph's look the style's look.
 - Formatting given to a paragraph directly wins over its style. Changed styles are saved in DOCX files, and a DOCX document's own styles are read.
 
+- **Format → Paragraph style → New style…** makes a style of your own: its name, the style it builds on, the style of the next paragraph, and its look. There are paragraph and letter styles. The own styles of DOCX, ODT and HWPX files are read and saved with their names. **Delete style…** gives its paragraphs back the style it builds on.
+
 ### Lists
 
 Bulleted list (Ctrl+Shift+L), numbered list and checklist. Pressing the same button again turns the list back into paragraphs. In a list, Tab and Shift+Tab change the level. The right panel chooses the bullet or number style (disc, square, numbers, Roman numerals, letters, Korean letters …) and the starting number. Click a checklist box to tick it.
+
+- **Number and bullet shape…** sets, level by level, the kind of number (1, 가, ㄱ, ①, 一, Roman …), the text around it (such as `Article %1`), the first number, or a bullet of your own.
+- **Restart at 1** and **Continue numbering** count again from the caret, or go on from the list before.
+- **Heading numbers…** numbers Heading 1–6 (such as `1.`, `1.1`). Moved headings are counted again.
 
 ### Find and replace
 
@@ -250,15 +285,77 @@ Click a picture or shape to show its frame and **eight handles**.
 - Right-click → **Wrap text** chooses in line with text, square, top and bottom, behind text or in front of text. The right panel sets size, fill and line color, and alternative text.
 - The placement survives saving as DOCX or ODT; equations stay equations and shapes stay shapes.
 
+Under a selected object there is a bar with the usual tools, and above it a **handle that turns it** (Shift: by 15°). The rest is in the **Format** menu under **Pictures and objects**, **Turn and mirror** and **Align and order**, in the context menu and in the right panel.
+
+| Command | What it does |
+| --- | --- |
+| Object properties… | Everything the object has, on tabs: size and turn, position, margins and caption, line, fill, effects, and what belongs to its kind (picture, text box, equation, form field, decorative text). Only what you change is applied |
+| Write in the shape | Puts the caret in a shape or text box (double-clicking does the same). Enter starts a new line, Esc goes back to the shape |
+| Save the object's own file… | Writes the embedded object (a spreadsheet, a chart, a metafile …) as the file it came from |
+| Crop | Eight handles set the part that shows; dragging inside moves the picture. Enter takes it, Esc leaves it |
+| Picture styles… | 16 looks made of a border, round corners, a shadow, a glow or a reflection |
+| Picture format… | Brightness, contrast, saturation, tone (grayscale, sepia, black and white), transparency, border, corners, shadow, glow, reflection |
+| Size and position… | Millimeters and percent, locked proportions, angle, distance from the text, position measured from the page, margins, column or paragraph |
+| Transparent color… | Lets the chosen color and those near it show through |
+| Replace picture…, Reset picture | Another picture with the same place and look; back to how it was inserted |
+| Save picture as file…, Compress pictures… | As it is shown or the original; fewer pixels, and what is cropped away goes |
+| Align and order | Front and back, six ways to align, even spaces, group and ungroup (objects in front of or behind the text). A single object is aligned to the page margins |
+
+Hold **Ctrl** (or Shift) and click to select several objects. The first click on a group selects all of it, a second one the part under the pointer, which you can move, resize and change by itself.
+
+Borders, shadows, glows, reflections, positions, text boxes and groups are kept in `.docx`, `.odt`, `.odocx`, `.hwp`, `.hwpx`, `.rtf` and `.doc`. `.rtf` and `.doc` have no glow or reflection of their own: MyOmniDocs reads them back from its own files, other programs show the object without them.
+
 ### Tables
 
 ![A table and its context menu](images/en/table.png)
 
-- **Make a table:** click the ▾ next to the table button on the toolbar and drag across the grid to choose rows and columns (up to 20 × 20). The table fills the width between the margins. **Table…** takes the numbers typed in.
+- **Make a table:** click the ▾ next to the table button on the toolbar and drag across the grid to choose rows and columns (up to 20 × 20). The table fills the width between the margins. **Table…** takes the number of rows and columns, the width (as wide as the text, or in mm), the row height and whether the table is treated as a character.
 - **Select and merge:** drag from cell to cell, or Shift+click, to select a block, then **Merge cells**. Delete on selected cells clears only their contents.
 - The **Table** menu and the right panel insert and delete rows and columns, merge and split cells, sort, and set the table style (plain, grid, striped, header, dark, colorful, minimal), borders, shading, vertical alignment and column widths.
 - Drag an inside border to resize that column or row; drag the outer border to resize the whole table in proportion.
 - Tab moves to the next cell and adds a row at the last one. **Convert text to table** turns lines split by commas or tabs into a table.
+
+The **Table** menu and the context menu of a cell have these tools too:
+
+| Command | What it does |
+| --- | --- |
+| Table styles… | 64 designs to choose from; header row, total row, first and last column and bands switch on and off |
+| Formula… | For example `=SUM(ABOVE)`, `=AVERAGE(LEFT)` or `=A1*B2`, with SUM, AVERAGE, PRODUCT, MIN, MAX, COUNT and a number format. Worked out again when the document opens and with **Recalculate formulas** |
+| Block sum, average, product | Works out the selected cells and puts the results in their empty last row and column |
+| Fill series in table | Continues numbers, dates, weekdays or a list of your own through the selected cells |
+| Even row heights, Even column widths | Makes rows or columns alike |
+| Fit to content, Fit to page width, Fixed column widths | How the table gets its width |
+| Split cells…, Split table, Join with the table below | A cell into rows and columns (with rows of equal height, or merged first), a table into two, two tables into one |
+| Add or delete rows and columns… | Puts in or takes out as many rows or columns as you say, on the side you say |
+| Delete cells… | Clears the selected cells, or takes the cells out too when whole rows or columns are selected |
+| Copy with rows and columns swapped | Puts the selected cells on the clipboard turned over; pasting makes a new table |
+| Thousands commas, One decimal place more / less | Changes the numbers in the selected cells (rounding them) |
+| Table caption | Gives the table a numbered caption, or takes it away |
+| Swap rows and columns, Table to text… | Turns the table over, or back into lines of text |
+| Sort table… | By up to three keys, as text, numbers or dates; the header stays |
+| Cell borders and pattern… | Line, width and color for each side (17 kinds, with dash-dot, thick and thin, wave, raised and sunken lines), diagonal lines, patterns |
+| Cell options…, Table options… | Vertical alignment, text direction, cell margins, space between cells, caption position, repeated header rows, rows that do not break across pages |
+| Table and cell properties… | Everything about the table and its cells on the six tabs below |
+| Select cells with the keyboard, Select rows, Select columns, Select the table | See below |
+
+The tabs of **Table and cell properties**:
+
+| Tab | What it sets |
+| --- | --- |
+| Size and position | Width and height, a fixed size, treated as a character, text wrap (top and bottom, square, behind, in front), the place measured from the paper, page, column or paragraph |
+| Margins and caption | The room around the table; the caption above, below, on the left or on the right, its gap and width |
+| Border | Line, width and color for each side, diagonal and middle lines, for **each cell** or for the selected **cells as one** |
+| Background | Color, pattern, gradient (straight, round, cone, square), or a picture and how it fills the cell |
+| Table | How the table splits at the end of a page (also inside a cell, between rows, not at all), repeated heading rows, space between cells, the margins in all cells, a table that cannot be moved |
+| Cell | Size, vertical alignment, text direction, text in one line, margins, heading cell, a cell that cannot be changed, forms, the name of the cell |
+
+A small bar with the most used table commands stands under the selected cells.
+
+**Selecting and sizing cells with the keyboard**
+
+- **F5** selects the cell with the caret, and the arrow keys move it. Press it again and the arrows make the block larger; a third time selects the whole table.
+- With cells selected, **Ctrl+arrow** resizes them together with the table, **Alt+arrow** moves the line between them and their neighbours while the table keeps its size, and **Shift+arrow** resizes only the selected cells.
+- **Select the table** selects it as one object to copy, delete or drag by the handle at its top left. A table with a set position stays exactly where you drop it.
 
 ### Page setup
 
@@ -268,6 +365,30 @@ Change it in **Format → Page setup** or on the **Layout** tab of the right pan
 - Columns (1–3), page color, line numbers, hyphenation.
 - Headers and footers: different first page, different odd and even pages. Double-click the top or bottom margin to edit them.
 - Each section has its own page setup. The **Layout** tab changes the section with the caret.
+
+### Section and page look
+
+These are in **Format → Section and page look**.
+
+| Command | What it sets |
+|---|---|
+| Section settings… | The paper, margins, binding room, facing pages, vertical alignment, page number format and first number of the section with the caret |
+| Column settings… | The number of columns, each one's width and gap, and the line between them |
+| Page borders… | Line and color for each side, the distance from the paper or the text, and which pages |
+| Page background…, Background picture… | A page color, a gradient of two, a picture that fills or tiles, and its strength |
+| Watermark… | Text, size, angle, color and strength |
+| Line numbers… | A number for each real line: every how many, the first number, counted again per page or section |
+
+- **Insert → This page only → Hide on this page…** hides the header, footer, page number, border, background or master page there. **New page number…** counts pages anew from that page.
+- A **master page** (Insert → Header and footer) stands behind the text. All pages, odd pages, even pages and the last page can each have one, and a page shows the one that fits it best. HWP and HWPX documents whose sections have master pages of their own show them too.
+- Each section can have its own headers and footers. **Header and footer as in the section before** joins them again, and **Different first page of the section** gives its first page its own.
+- **Footnote and endnote shape…** sets the number format, the first number, counting again per page or section, where footnotes stand, the line above them and the room around it.
+- **File → Document information…** has the title, subject, author, manager, company, category, keywords and properties of your own.
+- Printing and PDF show headers, footers, page numbers, watermark, borders and master pages exactly as the screen does.
+- **File → Print as a booklet…** opens the print window with two pages on each sheet, in the order that reads right when the sheets are folded and stapled. Print on both sides, turned over the short edge.
+- **File → Pages as pictures…** makes one PNG picture of each page, at 96, 150 or 300 dpi.
+- **View → Many pages…** shows all pages side by side. Click one to go to it.
+- **View → Grid on the pages** shows a 5 mm grid on the pages. It is never printed.
 
 ### View
 
@@ -279,7 +400,11 @@ Change it in **Format → Page setup** or on the **Layout** tab of the right pan
 ### Review
 
 - **Track changes** (Ctrl+Shift+E): typed text is underlined and colored, deleted text is struck through, with the author and time (the author name is in **Settings → New documents**). Accept or reject them one by one or all at once. The **Review** tab of the right panel lists them.
-- **Comment** (Ctrl+Alt+M) attaches a remark to the selected text; reply to it and mark it resolved.
+- **Comment** (Ctrl+Alt+M) attaches a remark to the selected text; reply to it and mark it resolved. **Comment tools** go to the next and previous one. Replies and resolved comments are saved as such in `.docx` and `.odt`.
+- **Markup**: **All markup**, **Simple markup** with only a line beside changed text, **No markup** as the text will be, and **Original** as it was. **Show in balloons** puts deleted text and comments beside the page. Printing and PDF follow the chosen markup; **Print comments and signs too** adds the comments as a list at the end.
+- With **Filter the markup…** you choose reviewers and kinds; **Accept (Reject) the shown** then takes only what is shown. **Reviewer name and color…** sets your own, and **Review statistics…** counts what each person changed and said.
+- **Lock tracking…** keeps tracking on and stops anyone accepting or rejecting changes (the password is optional). Choose it again to unlock.
+- **Proofreading signs**: 16 signs such as space (∨), close up (⌒), change (≈), insert (‸), delete (∅), new paragraph (↵) and transpose (⇆) stand over the selected letters with a note. The right panel lists them, and **Correct as the sign says** changes the text accordingly. Other programs show them as comments that begin with `[∨]`.
 - **Check spelling while typing** (F7) and **Spelling…** (Ctrl+F7): see [Spelling](#spelling) below. **Word count…** (Ctrl+Shift+G) shows pages, words, characters, paragraphs and lines.
 - **Read aloud** (Ctrl+Alt+Space) reads the selection, or from the paragraph with the caret onwards, with the system voice, highlighting each word. Press it again or Esc to stop.
 
@@ -414,9 +539,14 @@ A browser cannot read folders and finds the files by name: open the sub-document
 
 HWP documents (`.hwp`, version 5.0, and the older HWP 3.x files) and HWPX documents (`.hwpx`) open, edit and save in the document editor. The `.doc` (97–2003) binary format opens and saves as well: **Save** keeps an opened `.doc` file in its format, and **File → Export as → Document 97–2003 (.doc)…** writes a copy.
 
-- **Opening** reads paragraphs and character shapes (font, size, bold, italic, underline, color), paragraph styles, alignment, indents and spacing, tables (with merged cells), pictures, and the page size and margins.
+- **Opening** reads letters (Korean and Latin fonts, size, width, spacing, emphasis marks, underline and overline), paragraphs (four kinds of line spacing, tabs, borders), styles, numbers and bullets, heading numbers, sections and columns, headers and footers, page numbers and what a page hides, master pages, page borders and backgrounds, footnotes and endnotes with their shape, fields, bookmarks, links, comments with replies, tracked changes and proofreading signs.
+- **Tables:** merged cells, exact column widths and row heights, inner and outer margins, cell spacing, the kind of line on each side and diagonal lines, color, pattern, gradient and picture backgrounds, backgrounds over several cells, captions, positions measured from the paper or the page, tables treated as characters, how they split over pages, cell names and protection are read, shown on screen, in print and in PDF, and kept when you save.
+- **Pictures and objects:** PNG, JPEG, GIF, BMP, TIFF, PCX, WMF, EMF, SVG and EPS pictures (what the screen cannot show is converted for showing, and the file itself is kept), linked pictures (a box stands for one that is missing; it is not printed), drawn lines, rectangles, ellipses, arcs, polygons, curves and connectors with line kinds, arrowheads, gradients, patterns, picture fills and shadows, text boxes, groups within groups, captions on all four sides, equations with their script, decorative text, form fields, charts and embedded objects (their preview is shown, their data kept). They keep their place in the text, cells, headers and notes. **Object properties…** changes all of it.
+- **Page backgrounds** made of a color, a gradient or a picture are shown and kept.
+- What has no counterpart here: picture bullets show as plain ones, linked text boxes each show their own text, and videos show only their preview picture.
 - **Saving:** an HWP or HWPX file saved with **Save** (Ctrl+S) stays in its format. Other documents are copied with **File → Export as → HWPX document (.hwpx)…** or **HWP document (.hwp)…**.
-- In HWP files, lists are written with their bullets and numbers as text. Comments, tracked changes, footnotes and other things the format cannot hold are kept as text or left out. Save an `.odocx` copy as well to keep everything.
+- Saving writes the same things in the format's own way. What the format has no place for (hidden text, watermark text, line numbers in HWP) is left out. HWP documents locked for distribution do not open. Save an `.odocx` copy as well to keep everything.
+- Spaces in these formats are half a letter wide. **Half-letter spaces** on the **Document** tab of the right panel turns this on or off in any document.
 
 ## Spreadsheets
 
@@ -539,7 +669,16 @@ Saving: `.xlsx` keeps real charts (histogram, Pareto, box and whisker, waterfall
 
 ### Analysis
 
-- **Pivot tables** (**Insert → Pivot table…** or **Data → Pivot table**): pick the source range (its first row names the fields) and where the table goes (a new sheet or a cell). Give each field a role: **Rows**, **Columns**, **Values** (Sum, Count, Average, Min, Max) or **Filter** (tick the items to keep). Subtotals and grand totals can be turned off. **Edit pivot table…** opens the same dialog again, and the **Analysis** tab of the right panel changes the fields of the pivot table under the cursor. **Refresh** reads the source again after it has changed (**Refresh all** does every pivot table); **Delete pivot table** clears it. In `.xlsx` files pivot tables are saved as real pivot tables, with their values also in the cells.
+- **Pivot tables** (**Insert → Pivot table…** or **Data → Pivot table**): pick the source range (its first row names the fields) and where the table goes (a new sheet or a cell).
+  - **Placing fields**: choose a role in the field list (**Rows**, **Columns**, **Values**, **Filter**) or drag the field to one of the four areas. Dragging inside an area changes the order; dropping a field outside takes it away. The ▾ button beside a field moves it as well, and **Add once more** puts the same field among the values again. With several values, drag **Σ Values** to the rows or columns to say which way and where they stand. The **Analysis** tab of the right panel has the same list and changes the table under the cursor at once.
+  - **Value field settings**: the function (sum, count, average, max, min, product, count numbers, standard deviations and variances), the caption, the number format, and **Show values as** (% of the grand, row, column or parent total, % of an item, difference and % difference, running totals, ranks, index).
+  - **Field settings**: sorting (by label, by a value, or by hand), the items shown, label filters, value filters, the top or bottom few (items, percent or sum), and the subtotal functions of each group. The ▾ button on a field's name in the table sorts and filters too. **Move item up** and **Move item down** order items by hand.
+  - **Group**: dates by seconds, minutes, hours, days, months, quarters and years (several at once), numbers by start, end and step. Select several item cells and choose **Group** to make one group of them. **Ungroup** undoes it.
+  - A **calculated field** works on the sums of fields (`=Sales-Cost`); a **calculated item** makes a new item from the items of a field (`=East+West`). Names with spaces or signs go in single quotes.
+  - **Layout and options**: compact, outline or tabular form, subtotals above, below or none, repeated item labels, blank rows, grand totals, and the text for empty cells and errors. **Pivot style** has 84 color sets and banding.
+  - **Expand and collapse**: press the **−**/**+** button before an outer item, or double-click the item. Double-click a value (or **Show the records**) to list the records behind it on a new sheet.
+  - **Refresh** reads the source again after it has changed (**Refresh all** does every pivot table); **Delete pivot table** clears it. Pivot charts follow all of this.
+  - `.xlsx` keeps every setting as a real pivot table. `.ods` and `.xls` keep real pivot tables too, but what those formats have no place for (`.ods`: calculated fields and items, label and value filters, the compact form, styles, ranks …; `.xls`: label and value filters, repeated labels, the compact form, ranks …) comes back only in this program; other programs show the values as they were saved.
 - **Sparklines** (**Insert → Sparklines**): a small line, column or win/loss chart inside a cell. Pick the data range and the location (one cell, or one cell per row or column of the data). Their type, color, negative color and markers (high, low, first, last, negative points) are on the **Analysis** tab. **Clear sparklines** removes them from the selection.
 - **What-if analysis** (**Data → What-if analysis**):
   - **Goal seek…**: the cell with the formula, the value it should reach and the cell to change. The answer is shown before it is put in.
@@ -560,7 +699,9 @@ Saving: `.xlsx` keeps real charts (histogram, Pareto, box and whisker, waterfall
 - **Total row**: each column can show Sum, Average, Count, Count numbers, Max, Min, Standard deviation or Variance (**Total of this column…**), or a label. The totals count only the rows the filter shows.
 - Formulas can name the table and its columns: `Table1[Qty]` (the data of a column), `Table1[#All]`, `Table1[#Headers]`, `Table1[#Totals]`, `Table1[[#Headers],[Qty]]`, `Table1[[Qty]:[Price]]`, and `[@Qty]` (this row's value) inside the table. They follow when the table or a column is renamed, and when rows are added.
 - **Slicers** (**Insert → Slicers → Insert slicer…**, with the cell in a table or a pivot table): one box of buttons per chosen column or field. Click a button to show only that item; Ctrl+click (or **Multi-select**) picks several; **Clear slicer filter** shows everything again. A table's slicer filters the table, a pivot table's slicer changes the pivot table's filter and refreshes it. Slicers move and resize like charts, and their caption, style and button columns are on the **Object** tab.
-- Files: `.xlsx` keeps tables as real tables (with the total row, calculated columns, the style and the filter); `.ods` keeps them as database ranges; `.xls` keeps the look and an auto-filter on the range. Slicers are kept in `.xlsx` as real slicers (on tables and on pivot tables) and in `.ods` for this program.
+- **Timelines** (**Insert → Slicers → Insert timeline…**, with the cell in a pivot table) filter a date field by a period. Press a period or drag over several; Shift+click extends the choice. The calendar button in the head changes between years, quarters, months and days.
+- **Connected pivot tables…** (right-click a slicer or timeline, or the **Object** tab): one slicer filters several pivot tables that have the same field.
+- Files: `.xlsx` keeps tables as real tables (with the total row, calculated columns, the style and the filter); `.ods` keeps them as database ranges; `.xls` keeps the look and an auto-filter on the range. Slicers and timelines are kept in `.xlsx` as real slicers and timelines (with the pivot tables connected to them) and in `.ods` for this program.
 
 ### Data analysis
 
@@ -645,9 +786,9 @@ In **View**.
 - To select a control without using it, Ctrl+click it or click its edge; then drag it to move or resize it. **Format control…** (also on its right-click menu and in the Object panel) sets the caption, cell link, input range, drop-down lines, group, minimum, maximum, step, page change, direction and alternative text. A button also has a **Macro** field; the name is kept with the file so the macro tools can run it.
 - Saved in `.xlsx` and `.xls` as the classic form controls, and in `.ods` and `.json` for this program. In `.xls` the macro of a button comes back only in this program.
 
-### Shapes, WordArt and drawing
+### Shapes, decorative text and drawing
 
-Draw on a sheet from **Insert → Shapes and drawing** or the shape button of the toolbar. There are the 187 shapes of the presentation editor, text boxes, lines, arrows, diagrams, icons, equations and WordArt.
+Draw on a sheet from **Insert → Shapes and drawing** or the shape button of the toolbar. There are the 187 shapes of the presentation editor, text boxes, lines, arrows, diagrams, icons, equations and decorative text.
 
 - Choose a shape and drag on the sheet. Double-click a shape to type in it. With a shape selected, Bold, the text size, the text color, the fill color and the alignment buttons act on the shape, not on the cell.
 - **Connector…** joins two shapes. Near a shape its points appear and the line sticks to them; when the shape moves, the line follows.
@@ -718,7 +859,7 @@ Start from **New presentation** or a tile of the **Presentation templates** card
 - Text: double-click to edit. Bold, italic, underline, strikethrough, superscript and subscript, Larger text (Ctrl+]) and Smaller text (Ctrl+[), text color, highlight, alignment (Ctrl+L/E/R/J), bulleted and numbered lists, indent, line spacing, Align text (top, middle, bottom), Vertical text.
 - **Connector…** joins two shapes with a straight, elbow or curved line. When a shape moves, the line follows.
 - **Draw with a pen** writes on the slide with a pen, a highlighter and an eraser (mouse, finger or pen).
-- **WordArt…** inserts decorative text as an object; **Format → Font → Text effects…** gives the selected text an outline, a shadow and a glow.
+- **Decorative text…** inserts styled lettering as an object; **Format → Font → Text effects…** gives the selected text an outline, a shadow and a glow.
 - **Format → Picture**: **Crop** (drag the handles, drag the picture to choose what shows), **Crop to shape…**, **Brightness, contrast, transparency…**.
 - **Alt text…** describes an object for someone who cannot see it.
 - **Format → Shape format**: Shape fill, Shape outline, Outline weight, Shadow, Change shape.
@@ -982,7 +1123,19 @@ Macros are small scripts that do what you would do by hand. They are written in 
 ### Where macros are kept
 
 - A macro kept *in this document* is saved inside the file: in `.odocx`, `.docx`, `.docm`, `.xlsx`, `.xlsm`, `.pptx`, `.pptm`, `.odt`, `.ods`, `.odp` and `.hwpx` files (as a part of the package other programs ignore).
-- Files from other programs can hold a VBA project (`.docm`, `.xlsm`, `.pptm`). It cannot run here; a message bar says so. Saving again as a macro-enabled file (`.docm`, `.xlsm`, `.pptm`) keeps the project unchanged; other formats leave it out.
+- Files from other programs can hold a VBA project (`.docm`, `.xlsm`, `.pptm`, and the older `.doc`, `.xls`, `.ppt`). You can see it, change it and run it here: see [VBA macros](#vba-macros). Saving in one of these formats keeps the project; the other formats cannot hold one, and the app says so when you save.
+
+### VBA macros
+
+A file made by another office program may carry macros written in VBA. They are off like every macro of an opened file; **Enable** on the message bar allows them until the file is closed. Only then do its opening events run, and only then do cells get the results of its functions.
+
+- **Run:** Tools → Macros → Run macro…, the Macros menu, a shortcut key, a form button of a sheet, a shape in a slide show that has a macro, or **Run** in the macro editor. What a macro does to the document is one undo step. While it runs the page takes no other changes; after a moment a bar shows its name with **Stop** (or press Esc), which ends an endless loop too. A macro that keeps asking gets a **Stop** button in its message and input boxes.
+- **Edit:** the macro editor lists the **VBA project** below the other macros: its modules, classes, document modules and forms, and the procedures of the module you look at. The buttons beside the title add a module, add a class or delete a module; in a document without a project the first module makes one. **Save** puts every module into the project and marks lines that are not right. The document itself still has to be saved, in a macro-enabled format. A project holds text in one character set; when yours needs another one the project is changed to it, and letters that fit in none are listed and become `?`.
+- **Find mistakes:** click a line number to set a breakpoint. The macro waits there and its variables are listed; **Step** runs one line, **Continue** goes on. An error names the module and the line.
+- **Locked projects** run, but their code is shown only after the password. A **signed** project loses its signature when its code is changed.
+- **Forms:** the form designs inside the file are shown and work (text boxes, lists, buttons, option buttons, pages and so on). A form's code can be changed; its design cannot be drawn here.
+
+What macros can reach: the workbook, its sheets, cells, formats, charts, names, filters and sorting; the text, its paragraphs, tables, bookmarks, styles, find and replace; the slides, shapes and their text; message boxes, input boxes, dictionaries, collections and regular expressions. What they cannot: start programs, call system libraries, create other programs' objects, or use files on their own. When a macro reads or writes a text file or places a picture, you pick the file in a dialog; when it opens a link, you are asked first. Anything else stops the macro with an error and its line number.
 
 ### Security
 
@@ -1166,6 +1319,8 @@ The palette button on the toolbar picks a theme directly. The flag button or Ctr
 | Alt+Shift+X | Mark index entry |
 | Alt+Shift+D / Alt+Shift+T | Date / Time field |
 | Ctrl+Shift+E | Track changes |
+| F5 | Select cells with the keyboard (in a table) |
+| Ctrl / Alt / Shift+arrow | Resize the selected cells |
 | F7 / Ctrl+F7 | Check spelling while typing / the Spelling dialog |
 | Ctrl+Shift+G | Word count |
 | Ctrl+Alt+Space | Read aloud (again to stop) |
@@ -1225,6 +1380,6 @@ The keys inside the slide show are listed under "The slide show" above.
 - **A file will not open**: password-protected DOCX, XLSX and PPTX files and damaged files cannot be opened; the notice says why. A password-protected PDF asks for its password.
 - **Fonts look different**: when a file's font is not on this computer, a similar font is shown. The original font name is kept when saving.
 - **The layout differs a little in another program**: paragraphs, character formatting, tables, pictures, headers and footers, footnotes, comments and tracked changes are written in the DOCX format's own way. Features MyOmniDocs does not have, such as macros and form controls, are kept as text or left out when reading. Macros in XLSX files are also dropped on saving.
-- **XLS (97–2003) files**: values, formulas, formatting, shapes, form controls, charts, pivot tables and conditional formatting are read and written. In other programs an equation shows as its source text, and the text of a shape has one alignment. Charts that refer only to deleted ranges or to cells of other files, and pivot tables of other programs that use grouping, calculated fields, values under one another or values shown as a percentage or a difference, do not open as objects you can edit (the pivot table's cells keep their values).
+- **XLS (97–2003) files**: values, formulas, formatting, shapes, form controls, charts, pivot tables and conditional formatting are read and written. In other programs an equation shows as its source text, and the text of a shape has one alignment. Charts that refer only to deleted ranges or to cells of other files, and pivot tables whose source is not a range of the workbook, do not open as objects you can edit (the pivot table's cells keep their values).
 - **PPT (97–2003) files**: text and basic shapes are read.
 - **To start again from the default settings**: press **Reset to defaults** at the bottom of the settings window.

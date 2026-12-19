@@ -43,7 +43,7 @@ export default function checks(h) {
   }
 
   return [
-    // ── WordArt and text effects
+    // ── decorative text and text effects
     ['writing', 'wordArt', 'the dialog draws its preview and puts the art in; a double click edits it', async () => {
       await page('<p>Before </p>');
       caretAt(body().querySelector('p'), -1);

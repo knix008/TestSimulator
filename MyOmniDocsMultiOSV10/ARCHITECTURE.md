@@ -44,7 +44,8 @@ The interface talks to the cores through one call, `core(method, args)`. On the 
 | `sheet.*` | `sheetcore::api::call` |
 | `collab.*` | the co-editing text of `crates/collab` (word processor sessions) |
 | `spell.*` | `spellcore::api::call` (spelling, `crates/spellcore`) |
-| `pkg.extras` / `pkg.embed` | `package.rs`: the macros part (`myomnidocs/macros.json`) and a kept VBA project of a ZIP package |
+| `pkg.extras` / `pkg.embed` | `package.rs`: the macros part (`myomnidocs/macros.json`) of a ZIP package, and the VBA project of a package or a binary file (`vbahost::legacy`) |
+| `vba.*` | `vbahost::api::call`: reading and writing a VBA project, and sessions that run its macros. The interpreter (`crates/vba`) works in slices: the page (`src/extras/vba.js`) asks again while the answer is `more`, so any loop can be stopped, and answers what a macro asks (message boxes, files the user picks, forms). The spreadsheet's macros work on the open workbook itself; the word processor's and the presentation's on the model that the page sends and gets back. Functions of a project become worksheet functions (`vbahost::sheet::udf`) |
 | anything else (no prefix, or an unknown one) | `docscore::api::call` |
 
 `call_json(request)` takes `{"method", "args"}` as JSON text and answers `{"ok": value}` or `{"error": "message"}`. The WebAssembly module uses it. The desktop host calls `call` directly.
@@ -91,7 +92,7 @@ The engine is stateful: `sheet.open` or `sheet.new` returns an `id`, and every l
 | `calc.rs` | Dependency index and incremental recalculation, with spilling and cycle detection |
 | `numfmt.rs`, `dates.rs` | Number format codes and typed-input parsing; date serial numbers |
 | `cf.rs` | Conditional formats: which rule applies to each cell now |
-| `pivot.rs` | Pivot tables: the source range, its fields and items, the layout (row, column and page fields, subtotals, totals) and drawing it into cells |
+| `pivot.rs`, `pivot/` | Pivot tables: the source records and their groups (`data.rs`), sums, filters, sorting and values shown as something else (`engine.rs`), calculated fields and items (`calc.rs`), the layout (`layout.rs`), styles (`look.rs`), the ops and what the page asks (`edit.rs`), the records as files keep them (`cache.rs`); files: `io/xlsx/pivot_*.rs`, `io/ods_pivot.rs`, `io/xls_read/pivot.rs`, `io/xls_write/pivot.rs` |
 | `whatif.rs` | What-if analysis: goal seek (secant, then bisection, on a scratch copy), data tables (`=TABLE(row,col)`, recomputed after each recalculation) and the scenario summary |
 | `outline.rs` | Row and column groups (levels 1‥8), showing and hiding a group or a level, and the Subtotal command's total rows |
 | `tables.rs` | Formatted tables and slicers: binding structured references (`formula/structured.rs` parses `Table1[[#Headers],[Col]]`, `[@Col]` …; each reference is bound to a plain range that evaluation, dependencies, row and column shifts and the xls/ods writers use), the 60 built-in styles as looks the page paints, header and total rows, calculated columns, growing as the user types, renames that follow into formulas, convert to range, table filters, and slicer items and selection (a table column filter, or a pivot filter followed by a redraw). `io/xlsx/tables.rs` writes and reads `xl/tables/tableN.xml`; `io/ods_tables.rs` writes and reads `table:database-ranges` |
@@ -265,6 +266,7 @@ How the windows work:
 | `printobjects.js` | What lies over the cells, as HTML for `sheet.printHtml` |
 | `cellimage.js` | Pictures in cells (IMAGE): each source loaded once and cached, the sheets repainted when it arrives, drawn fit, filled, at natural size or at a given size |
 | `chx.js` | Chart elements and the extra chart kinds: the kind gallery and icons, series options (type, secondary axis, colour, markers, smoothing — mixed types make a combo chart), trendlines, error bars, data labels, axes, chart options (fills, bins, quartiles, waterfall totals), pivot charts, the chart's context menu and the Chart elements section of the Object panel |
+| `pivots.js` | Pivot tables: the field list with its four areas (in the dialog and the panel), the settings dialogs, grouping, calculations, folding, the buttons drawn on the cells and the double click that lists records. Timelines and the slicers’ connections are in `tables.js` |
 | `analysis.js` | Data analysis: the Solver dialog (constraint rows) and its results, the Data → Analysis tools' forms, Flash Fill (Ctrl+E, and a hint after typing next to data), Fill Series, custom lists (kept in the page's storage, sent to the core, offered in Sort), the advanced filter, Consolidate, and the Solver part of the Analysis panel |
 
 ### Auditing, page layout and windows (src/sheet)

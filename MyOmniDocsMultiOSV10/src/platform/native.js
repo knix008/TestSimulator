@@ -26,6 +26,7 @@ export const invokeCommand = (command, args) => invoke(command, args);
 export const core = (method, args = {}) => (desktop ? invoke('core_call', { method, args }) : wasmCall(method, args));
 
 export function toBase64(bytes) {
+  if (bytes.toBase64) return bytes.toBase64(); // (the engine's own, many times as fast)
   let text = '';
   for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
   return btoa(text);
@@ -43,7 +44,7 @@ export const extOf = (path) => (/\.([^.\\/]+)$/.exec(String(path ?? ''))?.[1] ??
 export const dirOf = (path) => String(path ?? '').replace(/[\\/][^\\/]*$/, '');
 
 /** Formats the open dialog offers (the core reads every one of them). */
-export const OPEN_EXTENSIONS = ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'odm', 'pages', 'hwp', 'hwpx', 'html', 'htm', 'xhtml', 'md', 'markdown', 'txt', 'text', 'csv', 'tsv', 'xlsx', 'xlsm', 'xltx', 'xls', 'ods', 'pptx', 'pptm', 'ppsx', 'potx', 'ppt', 'odp', 'pdf', 'epub', 'json', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];
+export const OPEN_EXTENSIONS = ['odocx', 'mdoc', 'docx', 'docm', 'dotx', 'doc', 'rtf', 'odt', 'ott', 'odm', 'pages', 'hwp', 'hwpx', 'html', 'htm', 'xhtml', 'md', 'markdown', 'txt', 'text', 'csv', 'tsv', 'xlsx', 'xlsm', 'xltx', 'xltm', 'xls', 'xlt', 'ods', 'ots', 'fods', 'xml', 'dif', 'slk', 'dbf', 'prn', 'pptx', 'pptm', 'ppsx', 'ppsm', 'potx', 'potm', 'ppt', 'pps', 'pot', 'odp', 'otp', 'fodp', 'pdf', 'epub', 'json', 'png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg'];
 /** Formats a document can be saved in (the first is the default). */
 export const SAVE_FORMATS = ['odocx', 'docx', 'doc', 'odt', 'odm', 'hwpx', 'rtf', 'html', 'md', 'txt', 'epub', 'dotx'];
 
@@ -220,7 +221,18 @@ export async function chooseSavePath(suggested, filters) {
 export const chooseSavePdf = (suggested, label = 'PDF') => chooseSavePath(suggested, [{ name: label, extensions: ['pdf'] }]);
 
 /** A picture file as a data: URL (insert picture). */
-export async function readPictureUrl(file) {
+export async function readPictureUrl(file) { return (await readPicture(file)).url; }
+
+/** A picture file: { url: what the page shows, kept: the file itself when that had to be made from it ('' otherwise) }. */
+export async function readPicture(file) {
+  const url = await pictureBytes(file);
+  const name = file.path ?? file.name ?? '';
+  if (!MADE.test(extOf(name))) return { url, kept: '' };
+  const made = await core('pictureShown', { name: name.split(/[\\/]/).pop(), url }).catch(() => null);
+  return made ? { url: made.url, kept: made.kept } : { url, kept: '' };
+}
+
+async function pictureBytes(file) {
   if (desktop && !file.file) {
     const data = await invoke('read_base64_file', { path: file.path, op: 'picture' });
     return `data:${pictureMime(file.path)};base64,${data}`;
@@ -237,7 +249,10 @@ export async function readPictureUrl(file) {
 export function pictureMime(name) {
   return { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', bmp: 'image/bmp', webp: 'image/webp', svg: 'image/svg+xml', avif: 'image/avif' }[extOf(name)] ?? 'application/octet-stream';
 }
-export const isPicture = (name) => /^(png|jpe?g|gif|bmp|webp|svg|avif)$/.test(extOf(name));
+/** Picture files: those a page shows, and those the core makes into one it can. */
+const MADE = /^(tiff?|wmf|emf|wmz|emz|svgz|pcx|eps)$/;
+export const isPicture = (name) => /^(png|jpe?g|gif|bmp|webp|svg|avif)$/.test(extOf(name)) || MADE.test(extOf(name));
+export const PICTURE_TYPES = ['png', 'jpg', 'jpeg', 'gif', 'bmp', 'webp', 'svg', 'tif', 'tiff', 'wmf', 'emf', 'pcx', 'eps'];
 
 export const pathsExist = (paths) => (desktop ? invoke('paths_exist', { paths }) : Promise.resolve(paths.map(() => true)));
 export const startupFiles = () => (desktop ? invoke('startup_files') : Promise.resolve([]));
@@ -345,7 +360,12 @@ export async function onFileDrop(handler, hover) {
   });
 }
 
+const clipboardWatchers = new Set();
+/** fn(text, html) hears what the app's own commands put on the clipboard (the clipboard history). */
+export const onClipboardWrite = (fn) => { clipboardWatchers.add(fn); };
+
 export async function clipboardWrite(text, html) {
+  for (const fn of clipboardWatchers) fn(text, html);
   if (html && globalThis.ClipboardItem && navigator.clipboard?.write) {
     try {
       await navigator.clipboard.write([new ClipboardItem({ 'text/html': new Blob([html], { type: 'text/html' }), 'text/plain': new Blob([text], { type: 'text/plain' }) })]);

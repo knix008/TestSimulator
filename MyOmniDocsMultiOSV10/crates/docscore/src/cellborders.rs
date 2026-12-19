@@ -32,7 +32,25 @@ pub fn parts(border: &str) -> Option<(f32, &'static str, String)> {
             }
         }
     }
-    Some(out)
+    // (A width of nothing: no line, though the neighbours' shows.)
+    (out.0 > 0.0).then_some(out)
+}
+
+/// The line a side of a cell is drawn with, its table's where it has none of its own ("none": no line).
+/// at: its row and column, how many it covers; rows, cols: the table's.
+pub fn drawn(table: &Table, cell: &crate::model::Cell, side: usize, at: [usize; 4], rows: usize, cols: usize) -> String {
+    if let Some(own) = cell.borders.get(side).filter(|b| !b.is_empty()) {
+        return own.clone();
+    }
+    let [r, c, h, w] = at;
+    let edge = [r == 0, c + w >= cols, r + h >= rows, c == 0][side];
+    let on = match table.borders.as_str() {
+        "none" => false,
+        "horizontal" => side == BOTTOM || (side == TOP && r > 0),
+        "outer" => edge,
+        _ => true,
+    };
+    if on { "0.5pt solid #000000".into() } else { "none".into() }
 }
 
 pub fn line(width: f32, style: &str, color: &str) -> String {

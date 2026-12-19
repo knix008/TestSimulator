@@ -62,7 +62,7 @@ pub struct Encryptor {
     rng: std::cell::RefCell<Rng>,
 }
 
-fn md5(parts: &[&[u8]]) -> Vec<u8> {
+pub fn md5(parts: &[&[u8]]) -> Vec<u8> {
     let mut h = Md5::new();
     for p in parts {
         h.update(p);
@@ -70,7 +70,7 @@ fn md5(parts: &[&[u8]]) -> Vec<u8> {
     h.finalize().to_vec()
 }
 
-fn rc4(key: &[u8], data: &[u8]) -> Vec<u8> {
+pub fn rc4(key: &[u8], data: &[u8]) -> Vec<u8> {
     let mut s: Vec<u8> = (0..=255).collect();
     let mut j = 0u8;
     for i in 0..256 {
@@ -232,6 +232,11 @@ impl Encryptor {
             key = k;
         }
         Encryptor { key, aes256, dict, id, rng: std::cell::RefCell::new(rng) }
+    }
+
+    /// AES-256 with a key made elsewhere (for holders of certificates).
+    pub fn with_key(key: Vec<u8>, dict: Dict, id: Vec<u8>, rng: Rng) -> Encryptor {
+        Encryptor { key, aes256: true, dict, id, rng: std::cell::RefCell::new(rng) }
     }
 
     fn object_key(&self, num: u32) -> Vec<u8> {

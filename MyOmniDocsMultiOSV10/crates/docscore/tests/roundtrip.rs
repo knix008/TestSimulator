@@ -1056,7 +1056,7 @@ fn html_lines_are_as_tall_as_words_in_their_fonts() {
     assert!(html.contains("--lines:1.5;line-height:calc(1.5 * var(--line, 1.15));"), "a paragraph's own spacing, also for its runs");
     // Each run in a font of its own has that font's line, so each line is as tall as its tallest
     // font (Word sets each line); the paragraph's own line is its lowest font's, in that font.
-    assert!(html.contains("[style*=\"--run-line\"] { line-height: calc(var(--lines, 1.15) * var(--run-line)); }"));
+    assert!(html.contains("[style*=\"--run-line\"] { line-height: var(--em, calc(var(--lines, 1.15) * var(--run-line))); }"));
     assert!(html.contains("--text-line:1.22;--text-font:'Calibri';"), "a paragraph all in Calibri has its lines in it");
     assert!(html.contains("font-family:'Calibri';--run-line:1.22;"), "a run in Calibri");
     assert!(html.contains("--text-line:1.3;--text-font:'Calibri';"), "Hangul in Calibri: Word's East Asian fallback");

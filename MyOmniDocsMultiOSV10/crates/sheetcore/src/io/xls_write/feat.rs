@@ -64,7 +64,8 @@ pub(super) fn names(doc: &Doc, fx: &Fx, ext: &mut Externs) -> Vec<u8> {
             // A name the format cannot hold still gets its record (the tName indices must stay in order): #REF!.
             vec![0x1C, 0x17]
         });
-        name_record(&mut out, 0, &units, 0, &rgce);
+        let home = n.scope.as_deref().and_then(|s| doc.sheet_index(s)).map_or(0, |i| i as u16 + 1);
+        name_record(&mut out, 0, &units, home, &rgce);
     }
     for (si, s) in doc.sheets.iter().enumerate() {
         let Some(f) = s.filter.as_ref().and_then(|f| clip(&f.range)) else { continue };
@@ -265,67 +266,22 @@ pub(super) fn auto_filter(out: &mut Vec<u8>, sheet: &Sheet) {
 // ───────────────────────── conditional formats
 
 /// The rule as a CF condition type, operator and its two formulas.
-pub(super) fn rule_condition(rule: &Rule, range: &Rect) -> Option<(u8, u8, String, String)> {
-    let first = crate::addr::cell_name(range.r1, range.c1);
-    let abs = |r: &Rect| {
-        let a = format!("${}${}", crate::addr::col_name(r.c1), r.r1 + 1);
-        let b = format!("${}${}", crate::addr::col_name(r.c2), r.r2 + 1);
-        format!("{a}:{b}")
-    };
-    let v0 = rule.values.first().cloned().unwrap_or_default();
-    let v1 = rule.values.get(1).cloned().unwrap_or_default();
-    let quoted = |t: &str| format!("\"{}\"", t.replace('"', "\"\""));
-    let text_of = |v: &str| v.strip_prefix('=').map(str::to_string).unwrap_or_else(|| quoted(v));
-    let expr = |f: String| Some((2u8, 0u8, format!("={f}"), String::new()));
-    match rule.kind.as_str() {
-        "cellIs" => {
-            let op = match rule.op.as_deref().unwrap_or("equal") {
-                "between" => 1,
-                "notBetween" => 2,
-                "equal" => 3,
-                "notEqual" => 4,
-                "greater" | "greaterThan" => 5,
-                "less" | "lessThan" => 6,
-                "greaterOrEqual" | "greaterThanOrEqual" => 7,
-                "lessOrEqual" | "lessThanOrEqual" => 8,
-                _ => 3,
-            };
-            Some((1, op, v0, if op <= 2 { v1 } else { String::new() }))
-        }
-        "expression" => {
-            let f = v0.trim().trim_start_matches('=').to_string();
-            (!f.is_empty()).then_some((2, 0, format!("={f}"), String::new()))
-        }
-        "textContains" => {
-            let t = text_of(&v0);
-            expr(match rule.op.as_deref() {
-                Some("notContains") => format!("ISERROR(SEARCH({t},{first}))"),
-                Some("beginsWith") => format!("LEFT({first},LEN({t}))={t}"),
-                Some("endsWith") => format!("RIGHT({first},LEN({t}))={t}"),
-                _ => format!("ISNUMBER(SEARCH({t},{first}))"),
-            })
-        }
-        "blank" => expr(format!("LEN(TRIM({first}))=0")),
-        "notBlank" => expr(format!("LEN(TRIM({first}))>0")),
-        "duplicate" => expr(format!("COUNTIF({},{first})>1", abs(range))),
-        "unique" => expr(format!("COUNTIF({},{first})=1", abs(range))),
-        "aboveAverage" => expr(format!("{first}>AVERAGE({})", abs(range))),
-        "belowAverage" => expr(format!("{first}<AVERAGE({})", abs(range))),
-        "top" | "bottom" => {
-            let rank = rule.rank.unwrap_or(10.0).max(1.0);
-            let n = if rule.percent == Some(true) {
-                format!("MAX(1,ROUNDDOWN(COUNT({})*{}/100,0))", abs(range), rank)
-            } else {
-                format!("{rank}")
-            };
-            if rule.kind == "top" {
-                expr(format!("{first}>=LARGE({},{n})", abs(range)))
-            } else {
-                expr(format!("{first}<=SMALL({},{n})", abs(range)))
-            }
-        }
-        _ => None,
+pub(super) fn rule_condition(rule: &Rule) -> Option<(u8, u8, String, String)> {
+    if rule.kind != "cellIs" {
+        return crate::cf::formula_of(rule).map(|f| (2, 0, format!("={f}"), String::new()));
     }
+    let value = |i: usize| rule.values.get(i).cloned().unwrap_or_default();
+    let op = match rule.op.as_deref().unwrap_or("equal") {
+        "between" => 1,
+        "notBetween" => 2,
+        "notEqual" => 4,
+        "greater" | "greaterThan" => 5,
+        "less" | "lessThan" => 6,
+        "greaterOrEqual" | "greaterThanOrEqual" => 7,
+        "lessOrEqual" | "lessThanOrEqual" => 8,
+        _ => 3,
+    };
+    Some((1, op, value(0), if op <= 2 { value(1) } else { String::new() }))
 }
 
 /// The DXFN part of a CF record: font colour and styles, and a solid fill.
@@ -394,8 +350,7 @@ pub(super) fn conditional_base(out: &mut Vec<u8>, rule: &Rule, range: &Rect, id:
     w16(&mut d, 1);
     w16(&mut d, (id << 1) | 1);
     ref8(&mut d, range);
-    w16(&mut d, 1);
-    ref8(&mut d, range);
+    super::cf12::areas(&mut d, rule);
     rec(out, 0x01B0, &d);
     let mut c = Vec::new();
     w8(&mut c, ct);
@@ -539,11 +494,21 @@ fn dv_record(v: &Validation, range: &Rect, fx: &Fx, ext: &mut Externs) -> Option
     if !v.prompt.is_empty() {
         flags |= 1 << 18;
     }
-    flags |= 1 << 19; // show the error
+    let is = |k: &str| crate::validity::flag(v, k);
+    let word = |k: &str| v.extra.get(k).and_then(|x| x.as_str()).unwrap_or("");
+    if is("noPrompt") {
+        flags &= !(1 << 18);
+    }
+    flags |= (!is("noError") as u32) << 19 | (is("noDropdown") as u32) << 9;
+    flags |= match word("errorStyle") {
+        "warning" => 1,
+        "information" => 2,
+        _ => 0,
+    } << 4;
     let mut d = Vec::new();
     w32(&mut d, flags);
-    dv_string(&mut d, "");
-    dv_string(&mut d, "");
+    dv_string(&mut d, word("promptTitle"));
+    dv_string(&mut d, word("errorTitle"));
     dv_string(&mut d, &v.prompt);
     dv_string(&mut d, &v.error);
     dv_formula(&mut d, &t1);
