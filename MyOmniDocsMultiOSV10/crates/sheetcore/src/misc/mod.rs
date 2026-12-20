@@ -218,6 +218,19 @@ pub struct BookMisc {
     /// Recorded changes (changes.rs).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub changes: Option<crate::changes::Changes>,
+    /// Formulas of queries another program made (io/xlsx/mashup.rs).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub mashup: Option<Mashup>,
+}
+
+/// The formulas, and what their file says about them (XML).
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct Mashup {
+    pub section: String,
+    #[serde(default)]
+    pub permissions: String,
+    #[serde(default)]
+    pub metadata: String,
 }
 
 /// The calculation settings a file keeps.

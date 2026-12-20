@@ -53,6 +53,7 @@ export const PLUS_ICONS = {
   tablePen: `${grid}<path d="M13 11l1-3 5-5 2 2-5 5z"/>`,
   tableEraser: `${grid}<path d="M14 8.5L19 3l3 3-5 5.5h-2z"/>`,
   inkMode: '<path d="M3 17c3-6 5-6 5-2s3 3 5-1"/><path d="M13 14l1-4 6-6 3 3-6 6zM4 21h14"/>',
+  inkText: '<path d="M2.5 8c2-4 3.5-4 3.5-1.5s2 2 3.5-.5"/><path d="M5 12v5h4M7 15l2 2-2 2"/><path d="M12 9.5V7.5h9.5v2M16.75 7.5V20M14.5 20h4.5"/>',
   inkPen: '<path d="M5 19l1.5-5L16 4.5l3.5 3.5L10 17.5z"/><path d="M5 19l3-3M14 6.5l3.5 3.5"/>',
   inkHighlighter: '<path d="M8 14l8-10 4 3.2L12 17z"/><path d="M8 14l-2 4 1.5 1 4.5-2M4 21.5h15"/>',
   inkEraser: '<path d="M4 15L14 5l6 6-8 8H8z"/><path d="M9 10l6 6M11 21h9"/>',

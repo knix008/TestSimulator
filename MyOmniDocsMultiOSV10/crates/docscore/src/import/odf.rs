@@ -127,7 +127,7 @@ struct Ctx {
     doc: Document,
     notes: u32,
     /// Tracked changes by id: (deletion?, who and when, deleted text).
-    changes: HashMap<String, (bool, Change, String)>,
+    changes: HashMap<String, (bool, Change, Vec<Inline>)>,
     /// The insertion and the comment whose range is open.
     open_change: Option<Change>,
     threads: crate::commentx::OdtThreads,
@@ -149,6 +149,8 @@ struct Ctx {
     default_line: Option<f32>,
     ours: bool,
     used: Vec<String>,
+    /// Tab stops are counted from the paragraph's indent, not from the edge of the text.
+    tabs_from_indent: bool,
 }
 
 /// What a display equation's name says: MyOmniDocs writes a paragraph with display equations as one
@@ -164,7 +166,7 @@ struct DisplayLine {
 
 impl Ctx {
     fn new(zip: ZipIn) -> Ctx {
-        Ctx { watermark: None, flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, threads: Default::default(), graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new(), default_line: None, ours: false, used: Vec::new() }
+        Ctx { watermark: None, flow: Flow::default(), column_break: false, zip, styles: HashMap::new(), lists: HashMap::new(), doc: Document::new(), notes: 0, changes: HashMap::new(), open_change: None, threads: Default::default(), graphics: HashMap::new(), floating: Vec::new(), display_line: None, line_joins: None, columns: HashMap::new(), default_spacing: (0.0, 0.0), controls: Vec::new(), default_line: None, ours: false, used: Vec::new(), tabs_from_indent: false }
     }
 
     /// The marks of text here: the open insertion and comment ranges added.
@@ -199,6 +201,10 @@ fn load(bytes: &[u8]) -> util::Result<(Ctx, String)> {
             read_pages(&mut ctx, xml.root_element());
         }
     }
+    let settings = ctx.zip.text("settings.xml").unwrap_or_default();
+    let set = |name: &str| settings.split(&format!("config:name=\"{name}\"")).nth(1).and_then(|rest| rest.split('>').nth(1)).map(|v| v.starts_with("true"));
+    ctx.tabs_from_indent = set("TabsRelativeToIndent").unwrap_or(!settings.is_empty() && !ctx.ours);
+    ctx.doc.protection.mode = if set("ProtectForm") == Some(true) { "forms" } else if set("LoadReadonly") == Some(true) { "readOnly" } else { "" }.into();
     if let Some(meta) = ctx.zip.text("meta.xml") {
         if let Ok(xml) = util::parse_xml(&meta) {
             for node in xml.descendants().filter(|n| n.is_element()) {
@@ -212,6 +218,7 @@ fn load(bytes: &[u8]) -> util::Result<(Ctx, String)> {
                     "user-defined" => odfx::read_meta_field(&mut ctx.doc.meta, node, value),
                     "creation-date" => ctx.doc.meta.created = value,
                     "date" => ctx.doc.meta.modified = value,
+                    "language" => ctx.doc.meta.language = value,
                     _ => {}
                 }
             }
@@ -233,7 +240,13 @@ pub fn read_text(bytes: &[u8]) -> util::Result<Document> {
             let info = child(kind, "change-info");
             let author = info.and_then(|i| i.children().find(|n| n.tag_name().name() == "creator")).and_then(|n| n.text()).unwrap_or("").to_string();
             let date = info.and_then(|i| i.children().find(|n| n.tag_name().name() == "date")).and_then(|n| n.text()).unwrap_or("").to_string();
-            let removed = kind.children().filter(|n| n.tag_name().name() == "p").map(|p| p.descendants().filter_map(|t| t.text()).collect::<String>()).collect::<Vec<_>>().join(" ");
+            let mut removed = Vec::new();
+            for p in kind.children().filter(|n| matches!(n.tag_name().name(), "p" | "h")) {
+                if !removed.is_empty() {
+                    push_text(&mut removed, " ", &Marks::default());
+                }
+                read_inlines(&mut ctx, p, &Marks::default(), &mut removed);
+            }
             ctx.changes.insert(id, (deletion, Change { author, date }, removed));
         }
     }
@@ -448,6 +461,7 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
             let m = &mut def.marks;
             m.bold = attr(text, "font-weight").is_some_and(|w| w == "bold" || w.parse::<u32>().is_ok_and(|n| n >= 600));
             m.italic = attr(text, "font-style").is_some_and(|s| s == "italic" || s == "oblique");
+            (m.x.no_bold, m.x.no_italic) = (def.said[0] == Some(false), def.said[1] == Some(false));
             if let Some(u) = attr(text, "text-underline-style").filter(|u| *u != "none") {
                 m.underline = match u {
                     "dotted" => "dotted",
@@ -467,6 +481,7 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
             m.highlight = util::normalize_color(attr(text, "background-color").unwrap_or(""));
             m.size = attr(text, "font-size").and_then(util::parse_length).unwrap_or(0.0);
             m.font = attr(text, "font-name").unwrap_or("").to_string();
+            m.code = m.font.is_empty() && attr(text, "font-family") == Some("Consolas");
             m.small_caps = attr(text, "font-variant") == Some("small-caps");
             m.caps = attr(text, "text-transform") == Some("uppercase");
             m.spacing = attr(text, "letter-spacing").and_then(util::parse_length).map(tenth).unwrap_or(0.0);
@@ -540,6 +555,11 @@ fn read_styles(ctx: &mut Ctx, root: Node) {
             def.shading = util::normalize_color(attr(para, "background-color").unwrap_or(""));
             let mut p = Paragraph { align: std::mem::take(&mut def.align), border: attr(para, "border").filter(|b| *b != "none").unwrap_or("").to_string(), ..Default::default() };
             odfx::read_para(para, &mut p);
+            odfx::read_tabs_and_cap(para, &mut p);
+            p.indent_right = attr(para, "margin-right").and_then(util::parse_length).map_or(0.0, tenth);
+            p.keep_lines = attr(para, "keep-together") == Some("always");
+            p.keep_with_next = attr(para, "keep-with-next") == Some("always");
+            p.rtl = matches!(attr(para, "writing-mode"), Some("rl-tb" | "rl"));
             def.align = p.align.clone();
             def.border = p.border.clone();
             def.para = p;
@@ -750,7 +770,7 @@ fn style(ctx: &Ctx, name: &str) -> OdfStyle {
     let mut parent = out.parent.clone();
     let mut depth = 0;
     if out.id.is_some() {
-        out = OdfStyle { id: out.id, parent: out.parent, display: out.display, list_style: out.list_style, break_before: out.break_before, column_before: out.column_before, master_page: out.master_page, marks: Marks { x: out.marks.x, ..Default::default() }, para: Paragraph { x: crate::fmtx::ParaX { borders: Vec::new(), ..out.para.x }, ..Default::default() }, ..Default::default() };
+        out = OdfStyle { id: out.id, parent: out.parent, display: out.display, list_style: out.list_style, break_before: out.break_before, column_before: out.column_before, master_page: out.master_page, marks: Marks { x: out.marks.x, ..Default::default() }, para: Paragraph { x: crate::fmtx::ParaX { borders: Vec::new(), padding: if out.para.x.has_borders() { out.para.x.padding } else { 0.0 }, ..out.para.x }, rtl: out.para.rtl, ..Default::default() }, ..Default::default() };
     }
     while let Some(p) = parent {
         depth += 1;
@@ -774,8 +794,8 @@ fn style(ctx: &Ctx, name: &str) -> OdfStyle {
             continue;
         }
         let m = &mut out.marks;
-        m.bold |= def.marks.bold;
-        m.italic |= def.marks.italic;
+        m.bold |= def.marks.bold && !m.x.no_bold;
+        m.italic |= def.marks.italic && !m.x.no_italic;
         if m.underline.is_empty() {
             m.underline = def.marks.underline.clone();
         }
@@ -796,12 +816,22 @@ fn style(ctx: &Ctx, name: &str) -> OdfStyle {
         }
         out.break_before |= def.break_before;
         out.column_before |= def.column_before;
+        if out.para.indent_right == 0.0 {
+            out.para.indent_right = def.para.indent_right;
+        }
+        if out.para.tabs.is_empty() {
+            out.para.tabs = def.para.tabs.clone();
+        }
+        out.para.keep_lines |= def.para.keep_lines;
+        out.para.rtl |= def.para.rtl;
         if out.border.is_empty() && !out.para.x.has_borders() {
             out.border = def.border.clone();
             out.para.x.borders = def.para.x.borders.clone();
         }
         let mut x = def.marks.x.clone();
         x.overlay(&out.marks.x);
+        x.no_bold &= !out.marks.bold;
+        x.no_italic &= !out.marks.italic;
         out.marks.x = x;
         parent = def.parent.clone();
     }
@@ -968,11 +998,11 @@ fn read_blocks(ctx: &mut Ctx, parent: Node, list: Option<&ListCtx>) -> Vec<Block
                 ctx.flow.after = Some(PageSetup { continuous: true, ..base });
             }
             "section" | "index-body" | "deletion" => blocks.extend(read_blocks(ctx, node, list)),
-            "table-of-content" => {
+            "table-of-content" | "alphabetical-index" | "bibliography" | "user-index" | "illustration-index" | "table-index" => {
                 if flow {
                     blocks.extend(ctx.flow.text());
                 }
-                blocks.push(Block::Toc { levels: 3, label: String::new() });
+                blocks.extend(odfx::index_of(node).map(|(levels, label)| Block::Toc { levels, label }));
             }
             "frame" => {
                 if let Some(table) = child(node, "table") {
@@ -1030,6 +1060,12 @@ fn paragraph(ctx: &mut Ctx, node: Node) -> Paragraph {
     }
     para.indent_left = def.indent_left.unwrap_or(0.0);
     para.indent_first = def.indent_first.unwrap_or(0.0);
+    para.indent_right = def.para.indent_right;
+    (para.keep_lines, para.keep_with_next, para.rtl) = (def.para.keep_lines, def.para.keep_with_next && para.heading_level().is_none(), def.para.rtl);
+    (para.tabs, para.drop_cap) = (def.para.tabs, def.para.drop_cap);
+    if ctx.tabs_from_indent {
+        para.tabs.iter_mut().for_each(|t| t.pos = tenth(t.pos + para.indent_left));
+    }
     // (The spacing of text in table cells is the cell style's, not the paragraph's own.)
     if (para.style == "p" || para.style.starts_with("u-")) && style_name != "Table_20_Contents" {
         // A space the styles it comes from give anyway is none of its own (both are written out,
@@ -1093,11 +1129,12 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                 let def = style(ctx, attr(node, "style-name").unwrap_or(""));
                 let mut m = marks.clone();
                 let s = &def.marks;
-                m.bold |= s.bold;
-                m.italic |= s.italic;
+                m.bold = s.bold || (m.bold && !s.x.no_bold);
+                m.italic = s.italic || (m.italic && !s.x.no_italic);
                 m.strike |= s.strike;
                 m.sup |= s.sup;
                 m.sub |= s.sub;
+                m.code |= s.code;
                 m.small_caps |= s.small_caps;
                 m.caps |= s.caps;
                 if let Some(id) = def.id.as_ref().filter(|id| id.starts_with("u-")) {
@@ -1119,6 +1156,8 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                     m.effect = s.effect.clone();
                 }
                 m.x.overlay(&s.x);
+                m.x.no_bold &= !m.bold;
+                m.x.no_italic &= !m.italic;
                 let own = |name: &str| node.attribute((crate::graphics::NS_OMD, name));
                 if let Some(field) = own("field") {
                     out.push(Inline::Field { field: field.into() });
@@ -1250,9 +1289,17 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
             "change-end" => ctx.open_change = None,
             "change" => {
                 if let Some((true, change, removed)) = attr(node, "change-id").and_then(|id| ctx.changes.get(id)).cloned() {
-                    let mut m = marks.clone();
-                    m.del = Some(change);
-                    push_text(out, &removed, &m);
+                    for inline in removed {
+                        match inline {
+                            Inline::Text(run) => {
+                                // (Without a look of its own it has that of the text around it.)
+                                let mut m = if run.marks == Marks::default() { marks.clone() } else { run.marks };
+                                m.del = Some(change.clone());
+                                push_text(out, &run.text, &m);
+                            }
+                            other => out.push(other),
+                        }
+                    }
                 }
             }
             "custom-shape" if attr(node, "name").is_some_and(|n| n.starts_with(odfx::WATERMARK)) => {
@@ -1273,8 +1320,13 @@ fn read_inlines(ctx: &mut Ctx, parent: Node, marks: &Marks, out: &mut Vec<Inline
                     out.push(inline);
                 } else if let Some(image) = child(node, "image") {
                     if let Some(inline) = picture(ctx, node, image) {
-                        out.push(inline);
+                        out.push(embedded(ctx, node, inline));
                     }
+                } else if child(node, "object").or_else(|| child(node, "object-ole")).is_some() {
+                    // (An object without a picture.)
+                    let len = |name: &str| attr(node, name).and_then(util::parse_length).map(tenth).unwrap_or(0.0);
+                    let image = Image { width: len("width"), height: len("height"), alt: child(node, "desc").and_then(|d| d.text()).unwrap_or("").to_string(), ..Default::default() };
+                    out.extend(Some(embedded(ctx, node, Inline::Image(image))).filter(|i| !matches!(i, Inline::Image(i) if i.src.is_empty())));
                 } else if let Some(text_box) = child(node, "text-box") {
                     let kids: Vec<Node> = text_box.children().filter(|n| n.is_element()).collect();
                     let tables: Vec<Node> = kids.iter().copied().filter(|n| n.tag_name().name() == "table").collect();
@@ -1389,6 +1441,50 @@ fn graphic_object(ctx: &mut Ctx, node: Node) -> Option<Inline> {
     }
     image.graphic = Some(graphic);
     Some(Inline::Image(image))
+}
+
+/// The picture of a frame with the file the frame has as its object.
+fn embedded(ctx: &mut Ctx, frame: Node, one: Inline) -> Inline {
+    let Inline::Image(mut image) = one else { return one };
+    let said = image.fx.obj.as_deref().map(|o| (o.ole_name.clone(), o.ole_prog.clone(), o.as_icon)).unwrap_or_default();
+    for tag in ["object-ole", "object"] {
+        let path = child(frame, tag).and_then(|o| attr(o, "href")).map(|h| h.trim_start_matches("./").trim_end_matches('/').to_string()).unwrap_or_default();
+        let Some((name, storage)) = object_file(ctx, &path, &said.0).filter(|_| !path.is_empty()) else { continue };
+        // (Other programs' previews are often metafiles.)
+        if image.fx.obj.as_ref().is_none_or(|o| o.file.is_empty()) {
+            let shown = util::parse_data_url(&image.src).map(|(mime, b)| crate::officeart::found(&b, &format!("picture.{}", util::extension_of_mime(&mime))));
+            if let Some(shown) = shown.filter(|f| f.fx.obj.is_some()) {
+                image.fx.more().file = shown.fx.obj.map(|o| o.file).unwrap_or_default();
+                image.src = shown.src;
+            }
+        }
+        let prog = if said.1.is_empty() { crate::embedded::prog_of(&storage) } else { said.1 };
+        crate::embedded::put(&mut image, &storage, &name, &prog, said.2);
+        break;
+    }
+    Inline::Image(image)
+}
+
+/// The embedded file at a path of the package (a storage, a file or a folder): its name and its storage.
+fn object_file(ctx: &mut Ctx, path: &str, said: &str) -> Option<(String, Vec<u8>)> {
+    let named = |name: String| if said.is_empty() { name } else { said.to_string() };
+    if let Some(b) = ctx.zip.bytes(path) {
+        if b.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+            return Some((named(crate::embedded::file_of(&b).map(|f| f.0).unwrap_or_default()), b));
+        }
+        let name = named(crate::embedded::package_name(&b)?);
+        return Some((name.clone(), crate::embedded::storage(&name, &b)?));
+    }
+    let manifest = ctx.zip.text("META-INF/manifest.xml")?;
+    let xml = util::parse_xml(&manifest).ok()?;
+    let kind = xml.descendants().find(|n| attr(*n, "full-path").is_some_and(|p| p.trim_end_matches('/') == path)).and_then(|n| attr(n, "media-type"))?;
+    let start = format!("{path}/");
+    let mut names: Vec<String> = ctx.zip.names().into_iter().filter(|n| n.starts_with(&start) && !n.ends_with('/')).collect();
+    names.sort();
+    let parts: Vec<(String, Vec<u8>)> = names.iter().filter_map(|n| Some((n[start.len()..].to_string(), ctx.zip.bytes(n)?))).collect();
+    let (name, b) = crate::embedded::odf_file(kind, &parts)?;
+    let name = named(name);
+    Some((name.clone(), crate::embedded::wrap(&name, &b).ok()?))
 }
 
 fn picture(ctx: &mut Ctx, frame: Node, image: Node) -> Option<Inline> {
@@ -1714,6 +1810,9 @@ fn read_table(ctx: &mut Ctx, node: Node) -> Table {
         }
         table.rows.push(row);
     }
+    // (The room the table gives its cells is written in every one.)
+    let usual = table.x.margins.clone();
+    table.rows.iter_mut().flat_map(|r| &mut r.cells).filter(|c| !usual.is_empty() && c.x.margins == usual).for_each(|c| c.x.margins.clear());
     crate::tablestyle::unflatten_table(&mut table);
     crate::cellborders::from_cells(&mut table);
     table

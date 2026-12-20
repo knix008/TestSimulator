@@ -7,9 +7,9 @@ export default {
   'cmd.coverPage': 'Insert cover page…', 'cmd.coverRemove': 'Remove cover page', 'cmd.thesaurus': 'Thesaurus…',
   'cmd.control.text': 'Text field', 'cmd.control.rich': 'Rich text field', 'cmd.control.checkbox': 'Check box', 'cmd.control.dropdown': 'Drop-down list…', 'cmd.control.combo': 'Combo box…', 'cmd.control.date': 'Date field',
   'cmd.controlProps': 'Field properties…', 'cmd.controlRemove': 'Remove field', 'cmd.controlNext': 'Next field', 'cmd.controlPrev': 'Previous field', 'cmd.fillMode': 'Fill in fields only',
-  'cmd.drawTable': 'Draw table', 'cmd.eraseTable': 'Table eraser', 'cmd.ink': 'Draw with pen', 'cmd.manuscript': 'Manuscript paper…', 'cmd.verticalText': 'Vertical writing',
+  'cmd.drawTable': 'Draw table', 'cmd.eraseTable': 'Table eraser', 'cmd.ink': 'Draw with pen', 'cmd.inkText': 'Handwriting to text', 'cmd.manuscript': 'Manuscript paper…', 'cmd.verticalText': 'Vertical writing',
   'history.protect': 'Protection', 'history.wordArt': 'Decorative text', 'history.textEffects': 'Text effects', 'history.hanja': 'Hanja', 'history.rubyText': 'Ruby text', 'history.encloseChars': 'Enclosed characters', 'history.quickPart': 'Quick part', 'history.coverPage': 'Cover page',
-  'history.thesaurus': 'Synonym', 'history.control': 'Fill in field', 'history.controlNew': 'Form field', 'history.controlProps': 'Field properties', 'history.controlRemove': 'Remove field', 'history.ink': 'Ink', 'history.inkErase': 'Erase ink', 'history.manuscript': 'Manuscript paper', 'history.verticalText': 'Vertical writing',
+  'history.thesaurus': 'Synonym', 'history.control': 'Fill in field', 'history.controlNew': 'Form field', 'history.controlProps': 'Field properties', 'history.controlRemove': 'Remove field', 'history.ink': 'Ink', 'history.inkText': 'Handwriting to text', 'history.inkErase': 'Erase ink', 'history.manuscript': 'Manuscript paper', 'history.verticalText': 'Vertical writing',
   'plus.chooseWord': 'Put the caret in a word or select text.',
   // ── decorative text
   'wordart.title': 'Decorative text', 'wordart.sample': 'Your text', 'wordart.tile': 'Aa가', 'wordart.presets': 'Styles', 'wordart.warp': 'Shape', 'wordart.text': 'Text', 'wordart.font': 'Font', 'wordart.fontDefault': 'Default font', 'wordart.size': 'Size (pt)',
@@ -44,6 +44,7 @@ export default {
   'control.noItems': 'No items yet (add them in the properties)', 'control.clear': 'Clear', 'control.title': 'Name', 'control.tag': 'Tag', 'control.promptText': 'Prompt', 'control.items': 'Items (one a line)', 'control.itemsHint': 'First\nSecond\nThird', 'control.format': 'Date format', 'control.date': 'Date',
   'control.lockDelete': 'The field cannot be deleted', 'control.lockEdit': 'The contents cannot be changed', 'control.locked': 'This field is locked.', 'control.select': 'Put the caret in a field.', 'control.noneHere': 'There are no fields to fill in.', 'control.notInside': 'A field cannot go inside another field.',
   // ── ink, the table pen
+  'ink.text.bar': 'To text', 'ink.text.hint': 'Turn the handwriting into text', 'ink.text.done': 'Lines of handwriting turned into text: {n}.', 'ink.text.none': 'There is no handwriting to turn into text.', 'ink.text.nothing': 'No letters could be read in the handwriting. It was left as it is.',
   'ink.surface': 'Writing surface', 'ink.pen': 'Pen', 'ink.highlighter': 'Highlighter', 'ink.eraser': 'Eraser', 'ink.erase.stroke': 'Whole stroke', 'ink.erase.point': 'Only where it touches', 'ink.width': 'Width {n} pt', 'ink.done': 'Done', 'ink.alt': 'Handwriting',
   'tablePen.draw': 'Pen: draws tables, lines and cells', 'tablePen.erase': 'Eraser: takes lines away and joins cells (Shift: hides the line only)', 'tablePen.solid': 'Solid', 'tablePen.dashed': 'Dashed', 'tablePen.dotted': 'Dotted', 'tablePen.double': 'Double', 'tablePen.style': 'Line style', 'tablePen.width': 'Line width', 'tablePen.color': 'Line colour',
   // ── manuscript paper

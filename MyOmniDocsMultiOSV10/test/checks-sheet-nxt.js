@@ -275,6 +275,105 @@ export default function checks(h) {
       expect(e.book.sheets[1].name === 'Data' && d('A6') === '10', () => `${e.book.sheets[1].name} ${d('A6')}`);
       expect(!e.style(cell('A1')).bold && !e.style(cell('A1')).fill, () => JSON.stringify(e.style(cell('A1'))));
     }],
+    ['sheet nxt', 'sh.changeList', 'moved cells, notes and names that another program recorded are told in words', async () => {
+      const e = await fresh();
+      await exec('sh.trackChanges');
+      await e.apply('a', [{ op: 'set', sheet: 0, r: 0, c: 0, input: 'x' }]);
+      const kept = e.book.sheets[0].bookMisc.changes;
+      const base = { ...kept.list[0], old: '', new: '' };
+      const list = [{ ...base, id: 11, kind: 'moveCells', r: 4, c: 1, old: 'A1:B2', new: 'B5:C6' }, { ...base, id: 12, kind: 'note', old: 'delete', r: 1, c: 1 }, { ...base, id: 13, kind: 'name', sheet: '', name: 'Rate', new: '=A1' }, { ...base, id: 14, kind: 'format', old: 'A1:B1', new: 'font', n: 2 }];
+      e.book.sheets[0].bookMisc.changes = { ...kept, list };
+      try {
+        await bothLanguages(async (lang) => {
+          await withDialog('sh.changeList', async (box) => {
+            await aligned(box, `${lang} changes of other programs`);
+            const say = box.querySelector('.tc-list').textContent;
+            expect(say.includes('A1:B2 → B5:C6') && say.includes('Rate') && say.includes('A1:B1') && !say.includes('sheet.tc.'), say);
+            const off = (id) => box.querySelector(`[data-tc="reject:${id}"]`).disabled;
+            expect(!off(11) && off(12) && !off(13) && off(14), 'the buttons');
+          });
+        });
+      } finally { e.book.sheets[0].bookMisc.changes = kept; }
+    }],
+    ['sheet nxt', 'sh.refreshData', 'a query of another program: kept, told about, not run', async () => {
+      const e = await fresh();
+      await e.apply('q', [{ op: 'query', sheet: 0, id: 'q7', query: { id: 'q7', name: 'Sales', kind: 'mashup', source: 'Sales', options: { mashup: 'Sales' }, r: 0, c: 0, rows: 2, cols: 2 } }]);
+      const before = d('B2');
+      pick('A1');
+      await exec('sh.refreshData');
+      const { t } = await h.mod('/src/i18n.js');
+      await until(() => document.body.textContent.includes(t('sheet.misc.formulaQuery')), 4000, 'the notice');
+      expect(d('B2') === before, d('B2'));
+      expect((await reread('xlsx')).sheets[0].queries?.[0]?.kind === 'mashup', 'the query after saving');
+    }],
+    ['sheet nxt', 'sh.picture', 'an SVG picture goes into .xls with a plain version and comes back as it was', async () => {
+      const e = await fresh();
+      const src = `data:image/svg+xml;base64,${btoa('<svg xmlns="http://www.w3.org/2000/svg" width="40" height="20"><rect width="40" height="20" fill="#c00"/></svg>')}`;
+      await e.apply('p', [{ op: 'image', sheet: 0, id: 'p7', image: { id: 'p7', x: 200, y: 40, w: 80, h: 40, src } }]);
+      const plain = await e.plainPictures();
+      expect(plain.length === 1 && plain[0].id === 'p7' && plain[0].src.startsWith('data:image/png;base64,'), () => JSON.stringify(plain).slice(0, 200));
+      expect((await reread('xls')).sheets[0].images.some((i) => i.src === src), 'the picture after saving');
+    }],
+    ['sheet nxt', 'sh.object', 'a file on the sheet: drawn with its name, kept in every format, opened by a double click', async () => {
+      const e = await fresh();
+      await exec('sh.object', { values: { name: 'numbers.csv', data: b64('a,b\n1,2\n') } });
+      await e.shapes.settled();
+      const o = e.sheet.shapes[0];
+      expect(o?.type === 'object' && o.file === 'numbers.csv', () => JSON.stringify(o));
+      const node = e.shapes.el.querySelector(`.sp-object[data-id="${o.id}"]`);
+      expect(node?.textContent.includes('numbers.csv'), 'it is not drawn');
+      for (const format of ['xlsx', 'xlsb', 'xls', 'ods', 'json']) {
+        const q = (await reread(format)).sheets[0].shapes?.find((x) => x.type === 'object');
+        expect(q?.file === 'numbers.csv' && atob(q.src.split(',')[1]) === 'a,b\n1,2\n' && !q.media?.poster, () => `${format}: ${JSON.stringify(q)}`);
+      }
+      const before = app().state.docs.length;
+      const box = node.getBoundingClientRect();
+      e.shapes.el.querySelector(`.sp-object[data-id="${o.id}"]`).dispatchEvent(new MouseEvent('dblclick', { bubbles: true, cancelable: true, clientX: box.left + 5, clientY: box.top + 5 }));
+      await until(() => app().state.docs.length > before, 5000, 'the file opened');
+      expect(d('B2') === '2', () => d('B2'));
+      await closeOffice('sheet');
+    }],
+    ['sheet nxt', 'sh.openObject', 'opens a file of the sheet in its own tab; a file of no known kind goes to the save window', async () => {
+      const e = await fresh();
+      await exec('sh.object', { values: { name: 'numbers.csv', data: b64('a,b\n1,2\n') } });
+      await e.shapes.settled();
+      const before = app().state.docs.length;
+      await exec('sh.openObject');
+      await until(() => app().state.docs.length > before && d('B2') === '2', 5000, 'the file opened');
+      await closeOffice('sheet');
+      const f = await fresh();
+      expect(!app().commands['sh.openObject'].enabled(), 'it is offered without an object');
+      await exec('sh.object', { values: { name: 'note.zip', data: b64('hello') } });
+      await f.shapes.settled();
+      const s = h.fakeSave();
+      try { await exec('sh.openObject'); expect(s.saved[0]?.name === 'note.zip', () => JSON.stringify(s.saved)); } finally { s.restore(); }
+    }, WEB],
+    ['sheet nxt', 'sh.saveObject', 'the menu of a file on the sheet opens it and writes it out again', async () => {
+      const e = await fresh();
+      await exec('sh.object', { values: { name: 'note.zip', data: b64('hello') } });
+      await e.shapes.settled();
+      const node = e.shapes.el.querySelector('.sp-object'); const box = node.getBoundingClientRect();
+      node.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, clientX: box.left + 5, clientY: box.top + 5 }));
+      const { t } = await h.mod('/src/i18n.js');
+      const menu = await until(() => [...document.querySelectorAll('[role="menu"], .menu, .context-menu')].find((m) => m.innerHTML.includes(t('slide.openObject'))), 3000, 'the menu of the object');
+      expect(menu.innerHTML.includes(t('slide.saveObject').replace(/…$/, '')), 'no way to save it');
+      key('Escape'); dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      const s = h.fakeSave();
+      try { await exec('sh.saveObject'); expect(s.saved[0]?.name === 'note.zip' && new TextDecoder().decode(s.bytes(s.saved[0])) === 'hello', () => JSON.stringify(s.saved)); } finally { s.restore(); }
+    }, WEB],
+    ['sheet nxt', 'sh.encryptBook', 'an .xls workbook is saved with a password, with a word about its weaker lock', async () => {
+      await fresh([['hidden']]);
+      const { LOCKABLE, WEAK_LOCK, lock } = await h.mod('/src/office/lock.js');
+      expect(LOCKABLE.includes('xls') && WEAK_LOCK.includes('xls'), 'the save window does not offer it');
+      const plain = await core('sheet.save', { id: ed().id, format: 'xls' });
+      const locked = await lock(plain, 'c3', 'xls');
+      expect(locked !== plain && !atob(locked).includes('hidden'), 'the text can still be read');
+      const wrong = await core('pkg.unlock', { data: locked, password: 'x' }).then(() => '', (error) => String(error?.message ?? error));
+      expect(/PASSWORD_WRONG/.test(wrong), wrong);
+      const book = await core('sheet.open', { name: 'x.xls', data: await core('pkg.unlock', { data: locked, password: 'c3' }) });
+      await core('sheet.close', { id: book.id });
+      expect(JSON.stringify(book.sheets[0]).includes('hidden'), 'the workbook is not back');
+    }],
     ['sheet nxt', 'sh.encryptBook', 'the windows for headers and for the solver line up in both languages', async () => {
       await fresh();
       await bothLanguages(async (l) => {

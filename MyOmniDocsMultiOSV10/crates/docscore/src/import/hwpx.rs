@@ -131,6 +131,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         (ctx.page.x.restart, ctx.page.start_number) = (false, 1);
         let mut blocks = Vec::new();
         let mut below = hwpdoc::LineBelow::default();
+        let mut places = super::hwp_lines::Places::default();
         for p in children(xml.root_element(), "p") {
             let segs: Vec<Node> = child(p, "linesegarray").into_iter().flat_map(|a| children(a, "lineseg")).collect();
             let lines = segs.first().zip(segs.last()).map(|(a, b)| (num(*a, "vertpos"), num(*b, "vertpos")));
@@ -144,8 +145,10 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
                 let page = ended.unwrap_or(now);
                 ctx.done.push(hwpdoc::SectionRead { page, blocks: std::mem::take(&mut blocks) });
                 below = Default::default();
+                places.columns();
             }
             below.paragraph(&mut blocks, &read, at);
+            places.paragraph(&mut read, &segs.iter().map(|s| (num(*s, "vertpos"), num::<i64>(*s, "vertsize") + num::<i64>(*s, "spacing"))).collect::<Vec<_>>());
             blocks.extend(read);
             ctx.first = false;
         }
@@ -153,6 +156,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         let from = sections.len();
         sections.append(&mut ctx.done);
         sections.push(hwpdoc::SectionRead { page: ctx.page.clone(), blocks });
+        places.finish(sections[from..].iter_mut().map(|s| &mut s.blocks[..]));
         let mut own = ctx.bands.section(from, &mut doc);
         if let Some((place, side)) = ctx.page_number.take() {
             hwpdoc::page_number(&mut own, sections[from..].iter_mut().map(|s| &mut s.blocks[..]), &place, &side);
@@ -187,6 +191,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     std::mem::take(&mut ctx.inside).finish(&mut doc, &replies);
     mapper.finish(&mut doc);
     crate::textflow::gather(&mut doc);
+    super::hwp_lines::number(&mut doc);
     if doc.blocks.is_empty() {
         doc.blocks.push(Block::para("p", ""));
     }

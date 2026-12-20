@@ -1,5 +1,6 @@
-//! Cloud drives: any WebDAV server (URL, user, password — the password is kept by `secrets`), and
-//! local folders that a sync program keeps in step with a server, shown as drives too.
+//! Cloud drives: any WebDAV server (URL, user, password — the password is kept by `secrets`), services
+//! one signs in to (drives.rs, oauth.rs), S3 storage (s3.rs), and local folders that a sync program
+//! keeps in step with a server, shown as drives too.
 //!
 //! Saving sends the ETag the file had when it was opened (`If-Match`); if someone changed it on the
 //! server since, the server answers 412 and the page asks whether to overwrite or save a copy.
@@ -9,16 +10,29 @@ use serde::Deserialize;
 use serde_json::{json, Value};
 use std::time::Duration;
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, Default, Deserialize)]
+#[serde(rename_all = "camelCase", default)]
 pub struct Drive {
     /// The connection's id (the password is kept under `cloud/<id>`).
     pub id: String,
+    /// webdav, graph, googleapis, dropboxapi or s3 ("" is webdav).
+    pub kind: String,
+    /// The server; for a service "" means its usual address.
     pub url: String,
-    #[serde(default)]
+    /// The user name, or the key of an S3 storage.
     pub user: String,
     /// Given when testing a connection before it is saved.
-    #[serde(default)]
     pub password: Option<String>,
+    /// The client id of the app the user registered with the service, and the port its answer comes to (0: the usual one).
+    pub client: String,
+    pub port: u16,
+    /// Other sign-in and token addresses than the service's usual ones.
+    pub auth: String,
+    pub token: String,
+    /// S3: the bucket, its region, and whether the bucket is in the server's name.
+    pub bucket: String,
+    pub region: String,
+    pub in_host: bool,
 }
 
 pub const CONFLICT: &str = "conflict";
@@ -54,7 +68,7 @@ fn url_of(drive: &Drive, path: &str) -> String {
     if encoded.is_empty() { format!("{base}/") } else { format!("{base}/{}{trailing}", encoded.join("/")) }
 }
 
-fn decode(text: &str) -> String {
+pub(crate) fn decode(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
     let mut i = 0;
@@ -84,16 +98,27 @@ fn request(drive: &Drive, method: &str, path: &str) -> ureq::http::request::Buil
     builder
 }
 
-fn send(builder: ureq::http::request::Builder, body: Vec<u8>) -> Result<(u16, Option<String>, Vec<u8>), String> {
-    let request = builder.body(body).map_err(|e| e.to_string())?;
-    let response = agent().run(request).map_err(|e| crate::tr!("서버에 연결하지 못했습니다: {e}", "Could not reach the server: {e}"))?;
-    let status = response.status().as_u16();
-    let etag = response.headers().get("etag").and_then(|v| v.to_str().ok()).map(str::to_string);
-    let body = response.into_body().with_config().limit(2 * 1024 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
-    Ok((status, etag, body))
+/// What a server said.
+pub(crate) struct Answer {
+    pub status: u16,
+    headers: ureq::http::HeaderMap,
+    pub body: Vec<u8>,
+}
+impl Answer {
+    pub fn header(&self, name: &str) -> Option<String> {
+        self.headers.get(name).and_then(|v| v.to_str().ok()).map(str::to_string)
+    }
 }
 
-fn status_error(status: u16) -> String {
+pub(crate) fn send(builder: ureq::http::request::Builder, body: Vec<u8>) -> Result<Answer, String> {
+    let request = builder.body(body).map_err(|e| e.to_string())?;
+    let response = agent().run(request).map_err(|e| crate::tr!("서버에 연결하지 못했습니다: {e}", "Could not reach the server: {e}"))?;
+    let (status, headers) = (response.status().as_u16(), response.headers().clone());
+    let body = response.into_body().with_config().limit(2 * 1024 * 1024 * 1024).read_to_vec().map_err(|e| e.to_string())?;
+    Ok(Answer { status, headers, body })
+}
+
+pub(crate) fn status_error(status: u16) -> String {
     match status {
         401 | 403 => crate::tr!("서버가 로그인을 거절했습니다 ({status}). 사용자 이름과 암호를 확인하세요.", "The server refused the sign-in ({status}). Check the user name and password."),
         404 => crate::tr!("서버에 그 파일이나 폴더가 없습니다 (404).", "The file or folder is not on the server (404)."),
@@ -160,7 +185,7 @@ pub fn parse_multistatus(xml: &str) -> Vec<Entry> {
     entries
 }
 
-fn unescape(text: &str) -> String {
+pub(crate) fn unescape(text: &str) -> String {
     text.replace("&quot;", "\"").replace("&apos;", "'").replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&")
 }
 
@@ -168,9 +193,19 @@ const PROPFIND: &str = r#"<?xml version="1.0" encoding="utf-8"?><d:propfind xmln
 
 /// The folder's files and folders: [{ name, path, dir, size, modified, etag }].
 pub fn list(drive: &Drive, path: &str) -> Result<Value, String> {
+    let mut items = match drive.kind.as_str() {
+        "s3" => crate::s3::list(drive, path)?,
+        "graph" | "googleapis" | "dropboxapi" => crate::drives::list(drive, path)?,
+        _ => dav_list(drive, path)?,
+    };
+    items.sort_by(|a, b| (!a["dir"].as_bool().unwrap_or(false), a["name"].as_str().unwrap_or("").to_lowercase()).cmp(&(!b["dir"].as_bool().unwrap_or(false), b["name"].as_str().unwrap_or("").to_lowercase())));
+    Ok(Value::Array(items))
+}
+
+fn dav_list(drive: &Drive, path: &str) -> Result<Vec<Value>, String> {
     let folder = format!("{}/", path.trim_end_matches('/'));
     let builder = request(drive, "PROPFIND", &folder).header("Depth", "1").header("Content-Type", "application/xml; charset=utf-8");
-    let (status, _, body) = send(builder, PROPFIND.as_bytes().to_vec())?;
+    let Answer { status, body, .. } = send(builder, PROPFIND.as_bytes().to_vec())?;
     if status != 207 && status != 200 {
         return Err(status_error(status));
     }
@@ -189,8 +224,7 @@ pub fn list(drive: &Drive, path: &str) -> Result<Value, String> {
         let child = format!("{}{}", folder.trim_start_matches('/'), name);
         items.push(json!({ "name": name, "path": format!("/{child}"), "dir": entry.dir, "size": entry.size, "modified": entry.modified, "etag": entry.etag }));
     }
-    items.sort_by(|a, b| (!a["dir"].as_bool().unwrap_or(false), a["name"].as_str().unwrap_or("").to_lowercase()).cmp(&(!b["dir"].as_bool().unwrap_or(false), b["name"].as_str().unwrap_or("").to_lowercase())));
-    Ok(Value::Array(items))
+    Ok(items)
 }
 
 /// The path part of a URL ("http://h:1/dav/a%20b" → "/dav/a%20b").
@@ -203,24 +237,35 @@ fn url_path(url: &str) -> String {
 
 /// The file's bytes and ETag.
 pub fn read(drive: &Drive, path: &str) -> Result<(Vec<u8>, String), String> {
-    let (status, etag, body) = send(request(drive, "GET", path), Vec::new())?;
-    if status >= 300 {
-        return Err(status_error(status));
+    match drive.kind.as_str() {
+        "s3" => return crate::s3::read(drive, path),
+        "graph" | "googleapis" | "dropboxapi" => return crate::drives::read(drive, path),
+        _ => {}
     }
-    Ok((body, etag.unwrap_or_default()))
+    let r = send(request(drive, "GET", path), Vec::new())?;
+    if r.status >= 300 {
+        return Err(status_error(r.status));
+    }
+    let etag = r.header("etag").unwrap_or_default();
+    Ok((r.body, etag))
 }
 
 /// Writes the file; with `etag`, only if the server still has that version. Returns the new ETag.
 pub fn write(drive: &Drive, path: &str, data: Vec<u8>, etag: Option<&str>) -> Result<String, String> {
+    match drive.kind.as_str() {
+        "s3" => return crate::s3::write(drive, path, &data, etag.unwrap_or("")),
+        "graph" | "googleapis" | "dropboxapi" => return crate::drives::write(drive, path, &data, etag.unwrap_or("")),
+        _ => {}
+    }
     let mut builder = request(drive, "PUT", path).header("Content-Type", "application/octet-stream");
     if let Some(etag) = etag.filter(|e| !e.is_empty()) {
         builder = builder.header("If-Match", etag);
     }
-    let (status, new_etag, _) = send(builder, data)?;
-    if status >= 300 {
-        return Err(status_error(status));
+    let r = send(builder, data)?;
+    if r.status >= 300 {
+        return Err(status_error(r.status));
     }
-    match new_etag {
+    match r.header("etag") {
         Some(tag) => Ok(tag),
         None => Ok(head_etag(drive, path).unwrap_or_default()),
     }
@@ -228,12 +273,17 @@ pub fn write(drive: &Drive, path: &str, data: Vec<u8>, etag: Option<&str>) -> Re
 
 fn head_etag(drive: &Drive, path: &str) -> Option<String> {
     let builder = request(drive, "PROPFIND", path).header("Depth", "0").header("Content-Type", "application/xml; charset=utf-8");
-    let (status, _, body) = send(builder, PROPFIND.as_bytes().to_vec()).ok()?;
+    let Answer { status, body, .. } = send(builder, PROPFIND.as_bytes().to_vec()).ok()?;
     (status == 207).then(|| parse_multistatus(&String::from_utf8_lossy(&body)).into_iter().next().map(|e| e.etag)).flatten()
 }
 
 pub fn mkdir(drive: &Drive, path: &str) -> Result<(), String> {
-    let (status, _, _) = send(request(drive, "MKCOL", &format!("{}/", path.trim_end_matches('/'))), Vec::new())?;
+    match drive.kind.as_str() {
+        "s3" => return crate::s3::mkdir(drive, path),
+        "graph" | "googleapis" | "dropboxapi" => return crate::drives::mkdir(drive, path),
+        _ => {}
+    }
+    let Answer { status, .. } = send(request(drive, "MKCOL", &format!("{}/", path.trim_end_matches('/'))), Vec::new())?;
     if status >= 300 && status != 405 {
         return Err(status_error(status));
     }
@@ -385,7 +435,7 @@ pub mod tests {
     #[test]
     fn a_webdav_drive_lists_reads_writes_and_detects_conflicts() {
         let url = fake_dav();
-        let drive = Drive { id: "t".into(), url, user: "u".into(), password: Some("p".into()) };
+        let drive = Drive { id: "t".into(), url, user: "u".into(), password: Some("p".into()), ..Default::default() };
         let items = list(&drive, "/").unwrap();
         let names: Vec<_> = items.as_array().unwrap().iter().map(|i| (i["name"].as_str().unwrap().to_string(), i["dir"].as_bool().unwrap())).collect();
         assert_eq!(names, vec![("Docs".to_string(), true), ("a b.txt".to_string(), false)]);

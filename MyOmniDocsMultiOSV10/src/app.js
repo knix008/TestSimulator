@@ -126,6 +126,8 @@ const samePath = (a, b) => String(a).replace(/\\/g, '/').toLowerCase() === Strin
 function updateSettings(patch, { quiet = false } = {}) {
   // (A document whose tracking is locked keeps it on.)
   if (patch.trackChanges === false && state.settings.trackChanges && onDoc() && objects.api.trackingLocked()) { notify('warning', t('review.locked')); patch = { ...patch, trackChanges: true }; }
+  // (A tab of the right panel asked for by name comes before the assistant's.)
+  if ('rightTab' in patch) extras.leaveAssist();
   const before = state.settings;
   state.settings = loadSettings({ getItem: () => JSON.stringify({ ...before, ...patch }) });
   storeSettings(store, state.settings);
@@ -1008,6 +1010,8 @@ async function officePaste() {
   if (doc.type === 'sheet') await doc.editor.pasteText(clip.text, clip.html);
   else if (doc.type === 'slide') await doc.editor.paste({ html: clip.html, text: clip.text, image: clip.picture });
 }
+/** In a PDF: whether the thing copy and cut are about is a drawing or a note (text stays where it is). */
+const pdfPicked = (e) => e.type !== 'pdf' || Boolean(e.pickedHere?.() && !e.selectedAnnot?.locked);
 
 /** The commands Undo, Copy, Find, Print, Zoom… go to the active spreadsheet, presentation or PDF. */
 function routeGenericCommands() {
@@ -1017,9 +1021,9 @@ function routeGenericCommands() {
   const routes = {
     undo: { run: (e) => e.undo(), enabled: (e) => e.canUndo() },
     redo: { run: (e) => e.redo(), enabled: (e) => e.canRedo() },
-    cut: { run: (e) => e.copy?.(true), enabled: (e) => e.type !== 'pdf' },
+    cut: { run: (e) => e.copy?.(true), enabled: pdfPicked },
     copy: { run: (e) => e.copy?.(false) },
-    paste: { run: () => officePaste(), enabled: (e) => e.type !== 'pdf' },
+    paste: { run: (e) => (e.type === 'pdf' ? e.paste() : officePaste()) },
     pasteText: { run: () => officePaste(), enabled: (e) => e.type !== 'pdf' },
     selectAll: { run: (e) => e.selectAll?.() },
     find: { run: () => officeFind(false) },
@@ -1136,6 +1140,7 @@ function initExtras() {
     fmt,
     settings: () => state.settings,
     updateSettings,
+    renderRightPanel: () => renderRightPanel(),
     openSettings: (tab) => openSettings(appApi, tab),
     openFile, openOfficeBytes, openBytesAs, newDocument, newOffice, addOfficeDocument, saveDocument, closeDocument, activate, isDirty, requestExit, renderAll, renderToolbar, renderToolbarState, modelOf, markSaved, afterRemote,
     afterOpen: (doc, name, data) => extras.afterOpen(doc, name, data),
@@ -1194,7 +1199,7 @@ function initKinds() {
     openLink: (href) => followLink(href),
     refresh: () => renderChrome(),
     renderPanels: (side) => { if (!side || side === 'left') renderLeftPanel(); if (!side || side === 'right') renderRightPanel(); if (!side || side === 'bottom') renderBottom(); },
-    showPanel: (side) => updateSettings({ [`${side}Open`]: true }, { quiet: true }),
+    showPanel: (side) => { if (side === 'right') extras.leaveAssist(); updateSettings({ [`${side}Open`]: true }, { quiet: true }); },
     setSelect,
     fonts: fontList,
     // The AI actions (and more) of the extras in each editor's right-click menu; macros run by name.
@@ -2644,7 +2649,7 @@ Object.assign(commands, plus.commands);
 const objects = wordObjects({
   C, state, notify, showError, busy, activeDoc, view, onDoc, edit, commit, changeModel, flushTyping, rememberRange, lastRange: () => lastRange, selectedObject: () => state.object,
   renderRightPanel: () => renderRightPanel(), renderToolbarState: () => renderToolbarState(), updateSettings, authorName, modelOf,
-  word: () => word.api, showComment: (id) => showComment(id), run: (id) => run(id), commandsOf: () => commands, insertPictureUrl: (url, alt) => insertPictureUrl(url, alt),
+  word: () => word.api, showComment: (id) => showComment(id), run: (id) => run(id), commandsOf: () => commands, insertPictureUrl: (url, alt) => insertPictureUrl(url, alt), openBytes: (name, data) => openOfficeBytes(name, data),
 });
 Object.assign(commands, objects.commands);
 
@@ -2859,7 +2864,7 @@ function wordMenus() {
       ...menuItems(['textBox', 'equation', 'editEquation']),
       { label: t('submenu.textBoxLinks'), icon: 'linkBoxes', items: menuItems(word.menus.textBoxes) },
       { label: t('submenu.graphics'), icon: 'docChart', items: menuItems([...word.menus.insertGraphics, 'sep', ...objects.menus.insert]) },
-      ...menuItems(['wordArt', 'inkMode', 'symbol', ...plus.menus.characters, ...word.menus.insert]),
+      ...menuItems(['wordArt', 'inkMode', 'inkToText', 'symbol', ...plus.menus.characters, ...word.menus.insert]),
       { label: t('submenu.quickParts'), icon: 'quickParts', items: menuItems(plus.menus.quick) },
       { label: t('submenu.formFields'), icon: 'controlText', items: menuItems(plus.menus.fields) },
       { label: t('submenu.master'), icon: 'masterDoc', items: menuItems(word.menus.master) },
@@ -2954,7 +2959,7 @@ function renderShell() {
             <div id="tabs"></div>
             <div id="message-bar" hidden></div>
             <div id="ruler" aria-hidden="true"></div>
-            <div id="doc-row"><div id="doc-host"></div><aside id="assist-panel" class="side-panel assist-panel" aria-label="${escapeHtml(t('assist.title'))}" hidden></aside></div>
+            <div id="doc-row"><div id="doc-host"></div></div>
             <div class="splitter bottom-split" data-split="bottom" title="${escapeHtml(t('tip.panelSplitter'))}" role="separator" aria-orientation="horizontal"></div>
             <section id="bottom-panel" aria-label="${escapeHtml(t('panel.bottom'))}"></section>
             <div class="drop-overlay" aria-hidden="true"><div>${icon('drop')}<span>${escapeHtml(t('drop.hint'))}</span></div></div>
@@ -3401,9 +3406,21 @@ function renderLeftPanel() {
   restorePanelFocus(host, memo);
 }
 
+/** The panel's own tab at the last drawing (a command that chose another one wants it seen). */
+let rightWanted = '';
 function renderRightPanel() {
   const host = root.querySelector('#right-panel');
   if (!host || (state.showStart && !state.transitioning)) return;
+  // The assistant's tab on top: the panel's own contents wait. A field that is about to go hands in what was typed.
+  const want = activeKind() ? `${officeDoc().type}:${panelStates[officeDoc().type]?.right}` : `word:${state.settings.rightTab}`;
+  if (want !== rightWanted && want.split(':')[0] === rightWanted.split(':')[0]) extras.leaveAssist();
+  rightWanted = want;
+  if (extras.assistDrawn(host)) return;
+  if (extras.assistOpen() || host.querySelector('[data-assist-host]')) { if (host.contains(document.activeElement)) document.activeElement.blur(); }
+  drawRightPanel(host);
+  extras.decorateAssist(host);
+}
+function drawRightPanel(host) {
   const kind = activeKind();
   if (kind) {
     const active = document.activeElement;
@@ -3445,9 +3462,9 @@ function officePanelClick(event) {
   const kind = activeKind();
   const target = event.target;
   const open = target.closest('[data-panel-open]');
-  if (open) { const [side, tab] = open.dataset.panelOpen.split(':'); panelStates[officeDoc().type][side] = tab; updateSettings({ [`${side}Open`]: true }, { quiet: true }); return true; }
+  if (open) { const [side, tab] = open.dataset.panelOpen.split(':'); if (side === 'right') extras.leaveAssist(); panelStates[officeDoc().type][side] = tab; updateSettings({ [`${side}Open`]: true }, { quiet: true }); return true; }
   const tab = target.closest('[data-panel-tab]');
-  if (tab) { const [side, id] = tab.dataset.panelTab.split(':'); panelStates[officeDoc().type][side] = id; if (side === 'bottom' && !state.settings.bottomOpen) updateSettings({ bottomOpen: true }, { quiet: true }); else ({ left: renderLeftPanel, right: renderRightPanel, bottom: renderBottom })[side](); return true; }
+  if (tab) { const [side, id] = tab.dataset.panelTab.split(':'); if (side === 'right') extras.leaveAssist(); panelStates[officeDoc().type][side] = id; if (side === 'bottom' && !state.settings.bottomOpen) updateSettings({ bottomOpen: true }, { quiet: true }); else ({ left: renderLeftPanel, right: renderRightPanel, bottom: renderBottom })[side](); return true; }
   const fold = target.closest('[data-panel-fold]');
   if (fold) { const side = fold.dataset.panelFold; updateSettings({ [`${side}Open`]: !state.settings[`${side}Open`] }, { quiet: true }); return true; }
   const segment = target.closest('[data-seg]');
@@ -3509,7 +3526,7 @@ function renderOfficeStatus(bar, doc) {
 
 /** The number of words for the status bar. In a long text counting takes half a second: there it is done when nothing else is. */
 function wordsShown(doc, v) {
-  if (v.body.childElementCount < 1500) return countWords(v);
+  if (v.body.childElementCount < 1500 && v.body.textContent.length < 150000) return countWords(v);
   clearTimeout(doc.wordsTimer);
   doc.wordsTimer = setTimeout(() => (globalThis.requestIdleCallback ?? setTimeout)(() => {
     if (doc !== activeDoc() || state.showStart) return;
@@ -3844,7 +3861,8 @@ function wireEvents() {
   });
   root.addEventListener('click', (event) => {
     const target = event.target;
-    if (target.closest('#message-bar, #assist-panel, [data-macro-run], .cloud-card')) { extras.click(event).catch(showError); return; }
+    if (target.closest('#right-panel .panel-rail-thin > .panel-fold') && extras.unfoldAssist()) return;
+    if (target.closest('#message-bar, [data-assist-host], [data-assist-tab], [data-assist], [data-macro-run], .cloud-card')) { extras.click(event).catch(showError); return; }
     const speed = target.closest('#start-page [data-start-transition-speed]');
     if (speed) { updateSettings({ transitionMs: Number(speed.dataset.startTransitionSpeed) }, { quiet: true }); previewTransition(); return; }
     const start = target.closest('[data-start]');
@@ -3879,6 +3897,7 @@ function wireEvents() {
   });
   root.addEventListener('change', (event) => {
     const el = event.target;
+    if (el.closest?.('[data-assist-host]')) return;
     if (el.matches('[data-start-toggle]')) { updateSettings({ showStartPage: el.checked }, { quiet: true }); return; }
     if (el.matches('[data-start-random]')) { updateSettings({ animationRandom: el.checked }, { quiet: true }); return; }
     if (el.matches('[data-start-ease]')) { updateSettings({ transitionEase: el.value }, { quiet: true }); previewTransition(); return; }
@@ -3900,7 +3919,7 @@ function wireEvents() {
   root.addEventListener('submit', (event) => extras.submit(event));
   root.addEventListener('input', (event) => {
     const el = event.target;
-    if (el.closest?.('#assist-panel')) { extras.input(event); return; }
+    if (el.closest?.('[data-assist-host]')) { extras.input(event); return; }
     if (el.matches('[data-start-transition-ms]')) { state.settings.transitionMs = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value} ms`; storeSettings(store, state.settings); return; }
     if (el.matches('[data-start-speed]')) { state.settings.animationSpeed = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value}%`; storeSettings(store, state.settings); return; }
     if (el.matches('[data-start-opacity]')) { state.settings.startCardOpacity = Number(el.value); (el.closest('.range-stepper') ?? el).nextElementSibling.textContent = `${el.value}%`; root.querySelector('.start-inner')?.style.setProperty('--start-card-alpha', `${el.value}%`); storeSettings(store, state.settings); return; }

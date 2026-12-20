@@ -21,6 +21,7 @@ span[style*="font-size"] { line-height: var(--em, inherit); }
 [style*="--text-font"] { font-family: var(--text-font), 'Malgun Gothic', sans-serif; }
 body { font-family: 'Malgun Gothic', 'Apple SD Gothic Neo', 'Noto Sans KR', 'Segoe UI', sans-serif; font-size: 11pt; --lines: 1.15; line-height: calc(var(--lines) * var(--line, 1.15)); color: #1f1f1f; max-width: 820px; margin: 2rem auto; padding: 0 1.5rem; }
 h1, h2, h3, h4, h5, h6 { --lines: 1.15; margin: 1.1em 0 .45em; }
+b, strong { font-weight: 700; }
 h1 { font-size: 20pt; color: #1f3864; } h2 { font-size: 16pt; color: #2f5496; } h3 { font-size: 13pt; color: #1f3864; }
 h4 { font-size: 12pt; font-style: italic; } h5 { font-size: 11pt; color: #2f5496; } h6 { font-size: 11pt; color: #595959; }
 p { margin: 0 0 8pt; }

@@ -5,6 +5,7 @@
 // What was found stands in data-lw (the text's whole letter spacing in pixels), which is never
 // saved, and in rules of the page's own (view.widthSheet).
 
+import { shown } from './fragments.js';
 import { widthOf } from './fontnames.js';
 import { measuredFont } from './format.js';
 
@@ -54,7 +55,7 @@ function measure(host, wanted, zoom) {
 export function trueWidths(view, roots, scope) {
   if (view.doc?.page?.vertical || view.doc?.page?.manuscript) { clear(view, roots); return; }
   // (Nothing can be measured while the page is not shown: it is laid out again when it is.)
-  if (!view.stack.getClientRects().length) return;
+  if (!shown(view.stack)) return;
   const plain = Boolean(view.doc?.look?.x?.halfSpaces);
   const texts = new Map();
   for (const root of roots) {
@@ -94,10 +95,12 @@ export function trueWidths(view, roots, scope) {
     if (w.off) marked.set(w.el, w.off);
   }
   const used = new Set();
+  // (Read before anything is written: styles read between writes are worked out anew each time.)
+  if (marked.size) for (const w of work) w.own = spacingOf(w.el);
   for (const w of work) {
     // (A text in one that has some gets its own anew.)
     let value = '';
-    if (w.off || (marked.size && w.el.parentElement?.closest(`[${WIDTH}]`)) || (marked.size && inMarked(w.el, marked))) value = String(Math.round((spacingOf(w.el) + w.off) * 100) / 100);
+    if (w.off || (marked.size && w.el.parentElement?.closest(`[${WIDTH}]`)) || (marked.size && inMarked(w.el, marked))) value = String(Math.round(((w.own ?? spacingOf(w.el)) + w.off) * 100) / 100);
     if (value) used.add(value);
     if ((w.el.getAttribute(WIDTH) ?? '') !== value) { if (value) w.el.setAttribute(WIDTH, value); else w.el.removeAttribute(WIDTH); }
     w.done = true;

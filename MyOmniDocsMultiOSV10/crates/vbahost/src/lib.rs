@@ -13,4 +13,5 @@ mod obj;
 pub mod sheet;
 pub mod slides;
 mod textrange;
+mod vbproject;
 pub mod word;

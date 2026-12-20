@@ -524,8 +524,8 @@ fn own_style(ctx: &Ctx, id: &str, node: Node) -> Option<StyleSpec> {
         font: m.font.clone(),
         size: m.size,
         color: m.color.clone(),
-        bold: m.bold.then_some(true),
-        italic: m.italic.then_some(true),
+        bold: if m.x.no_bold { Some(false) } else { m.bold.then_some(true) },
+        italic: if m.x.no_italic { Some(false) } else { m.italic.then_some(true) },
         underline: (!m.underline.is_empty()).then_some(true),
         align: style.align.clone().filter(|a| a != "left").unwrap_or_default(),
         space_before: style.space_before,
@@ -651,8 +651,8 @@ fn resolved_style(ctx: &Ctx, id: &str) -> StyleDef {
 /// `top` over `base`: set fields of top win.
 fn overlay(base: &Marks, top: &Marks) -> Marks {
     let mut m = base.clone();
-    m.bold |= top.bold;
-    m.italic |= top.italic;
+    m.bold = top.bold || (m.bold && !top.x.no_bold);
+    m.italic = top.italic || (m.italic && !top.x.no_italic);
     m.strike |= top.strike;
     m.sup |= top.sup;
     m.sub |= top.sub;
@@ -671,6 +671,8 @@ fn overlay(base: &Marks, top: &Marks) -> Marks {
         m.spacing = top.spacing;
     }
     m.x.overlay(&top.x);
+    m.x.no_bold &= !m.bold;
+    m.x.no_italic &= !m.italic;
     m
 }
 
@@ -696,7 +698,7 @@ fn line_height(spacing: Node) -> Option<f32> {
 
 /// Whether a level counts, and its format here: with the text round the number or the bullet of its own
 /// where it has one (pagex::list_parts).
-fn number_format(format: &str, text: &str, level: u8) -> (bool, String) {
+pub(crate) fn number_format(format: &str, text: &str, level: u8) -> (bool, String) {
     let ordered = format != "bullet" && format != "none";
     if ordered {
         let own = crate::pagex::own_format(format);
@@ -810,7 +812,7 @@ fn page_setup(ctx: &mut Ctx, sect: Node) -> PageSetup {
 
 fn plain_setup(sect: Node) -> PageSetup {
     let mut page = PageSetup::a4();
-    let tw = |node: Option<Node>, name: &str| node.and_then(|n| attr(n, name)).and_then(|v| v.parse::<f32>().ok()).map(|v| util::pt_to_mm(util::twips_to_pt(v)));
+    let tw = |node: Option<Node>, name: &str| node.and_then(|n| attr(n, name)).and_then(|v| v.parse::<f32>().ok()).map(|v| crate::rtfx::mm_of(v.round() as i32));
     let size = child(sect, "pgSz");
     if let (Some(w), Some(h)) = (tw(size, "w"), tw(size, "h")) {
         page.width = util::round2(w);
@@ -1115,17 +1117,7 @@ fn read_paragraph(ctx: &mut Ctx, p: Node, out: &mut Vec<Block>) {
         return;
     }
     if let Some((letter, lines)) = ctx.drop_cap.take() {
-        let mut inlines = letter;
-        // The letter keeps the text's own formatting (not the frame's big size).
-        let marks = last.inlines.iter().find_map(|i| if let Inline::Text(r) = i { Some(r.marks.clone()) } else { None });
-        for inline in inlines.iter_mut() {
-            if let (Inline::Text(run), Some(m)) = (inline, marks.as_ref()) {
-                run.marks = m.clone();
-            }
-        }
-        inlines.append(&mut last.inlines);
-        last.inlines = merge_runs(inlines);
-        last.drop_cap = lines;
+        super::put_drop_cap(&mut last, letter, lines);
     }
     // A task list item: the box character written at its start.
     super::take_task_box(&mut last);
@@ -1559,10 +1551,10 @@ fn symbol_char(code: u32) -> Option<char> {
 pub(crate) fn run_marks(rpr: Node, base: &Marks) -> Marks {
     let mut m = base.clone();
     if let Some(v) = on_off(rpr, "b") {
-        m.bold = v;
+        (m.bold, m.x.no_bold) = (v, !v);
     }
     if let Some(v) = on_off(rpr, "i") {
-        m.italic = v;
+        (m.italic, m.x.no_italic) = (v, !v);
     }
     if let Some(v) = on_off(rpr, "strike").filter(|s| *s).or_else(|| on_off(rpr, "dstrike")).or_else(|| on_off(rpr, "strike")) {
         m.strike = v;
@@ -1858,8 +1850,13 @@ fn read_graphic(ctx: &mut Ctx, holder: Node) -> Option<Graphic> {
 }
 
 fn read_vml(ctx: &mut Ctx, node: Node, out: &mut Vec<Inline>) {
-    let Some(data) = descendant(node, "imagedata") else { return };
-    let Some(src) = attr(data, "id").and_then(|id| image_src(ctx, id)) else { return };
+    let object = embedded(ctx, node);
+    let data = descendant(node, "imagedata");
+    let src = data.and_then(|d| attr(d, "id")).and_then(|id| image_src(ctx, id));
+    if src.is_none() && object.is_none() {
+        return;
+    }
+    let src = src.unwrap_or_default();
     let style = node.descendants().find_map(|n| attr(n, "style").filter(|s| s.contains("width"))).unwrap_or("");
     let mut width = 0.0;
     let mut height = 0.0;
@@ -1872,7 +1869,74 @@ fn read_vml(ctx: &mut Ctx, node: Node, out: &mut Vec<Inline>) {
             }
         }
     }
-    out.push(Inline::Image(Image { src, width, height, ..Default::default() }));
+    let Some(object) = object else {
+        out.push(Inline::Image(Image { src, width, height, ..Default::default() }));
+        return;
+    };
+    // (Its picture is often a metafile: what it shows, with the file kept.)
+    let mut image = util::parse_data_url(&src).map(|(mime, b)| crate::officeart::found(&b, &format!("picture.{}", util::extension_of_mime(&mime)))).unwrap_or_default();
+    (image.width, image.height) = (width, height);
+    image.alt = descendant(node, "shape").and_then(|s| attr(s, "alt")).unwrap_or("").to_string();
+    if style.contains("position:absolute") {
+        let of = |name: &str| style.split(';').filter_map(|p| p.split_once(':')).find(|(k, _)| k.trim() == name).map(|(_, v)| v.trim().to_string());
+        let at = |name: &str| of(name).and_then(|v| util::parse_length(&v)).unwrap_or(0.0);
+        let (x, y) = (at("margin-left"), at("margin-top"));
+        let wrapping = descendant(node, "wrap");
+        match wrapping.and_then(|w| attr(w, "type")).filter(|w| *w != "none") {
+            None => {
+                image.set_placement(if of("z-index").is_some_and(|z| z.starts_with('-')) { "behind" } else { "front" }, "");
+                (image.x, image.y) = (x, y);
+            }
+            Some(kind) => {
+                let align = match of("mso-position-horizontal").as_deref() {
+                    Some("right" | "outside") => "right",
+                    Some("center") => "center",
+                    Some("left" | "inside") => "left",
+                    _ if x > 200.0 && kind != "topAndBottom" => "right",
+                    _ => "left",
+                };
+                image.set_placement(if kind == "topAndBottom" { "topBottom" } else { "square" }, align);
+                let room = ["top", "right", "bottom", "left"].map(|s| of(&format!("mso-wrap-distance-{s}")).and_then(|v| util::parse_length(&v)).unwrap_or(if matches!(s, "left" | "right") { 9.0 } else { 0.0 }));
+                let side = wrapping.and_then(|w| attr(w, "side")).filter(|s| matches!(*s, "left" | "right" | "largest")).unwrap_or("");
+                let contour = if matches!(kind, "tight" | "through") { kind } else { "" };
+                if room.iter().all(|r| *r == room[3]) {
+                    image.dist = room[3];
+                }
+                if room.iter().any(|r| *r != room[3]) || x != 0.0 || y != 0.0 || !side.is_empty() || !contour.is_empty() {
+                    let obj = image.fx.more();
+                    if room.iter().any(|r| *r != room[3]) {
+                        obj.margins = room.map(f64::from).to_vec();
+                    }
+                    if x != 0.0 || y != 0.0 {
+                        obj.at = vec![f64::from(x), f64::from(y)];
+                    }
+                    (obj.side, obj.contour) = (side.into(), contour.into());
+                }
+            }
+        }
+    }
+    let title = data.and_then(|d| attr(d, "title")).unwrap_or("");
+    let name = if title.contains('.') { title } else { &object.1 };
+    crate::embedded::put(&mut image, &object.0, name, &object.2, object.3);
+    out.push(Inline::Image(image));
+}
+
+/// The embedded file of an object: its storage, a name for it, the name of its kind, shown as an icon.
+fn embedded(ctx: &mut Ctx, node: Node) -> Option<(Vec<u8>, String, String, bool)> {
+    let object = descendant(node, "OLEObject").filter(|o| attr(*o, "Type") != Some("Link"))?;
+    let target = attr(object, "id").and_then(|id| ctx.rels.get(id)).cloned()?;
+    let bytes = ctx.zip.bytes(&target)?;
+    let prog = attr(object, "ProgID").unwrap_or("").to_string();
+    let icon = attr(object, "DrawAspect") == Some("Icon");
+    if bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) {
+        let name = crate::embedded::file_of(&bytes).map(|f| f.0).unwrap_or_default();
+        let prog = if prog.is_empty() { crate::embedded::prog_of(&bytes) } else { prog };
+        return Some((bytes, name, prog, icon));
+    }
+    let name = format!("object.{}", target.rsplit('.').next().unwrap_or("bin").to_ascii_lowercase());
+    let storage = crate::embedded::storage(&name, &bytes)?;
+    let prog = if prog.is_empty() { crate::embedded::prog_of(&storage) } else { prog };
+    Some((storage, name, prog, icon))
 }
 
 // ───────────────────────── tables
@@ -1908,7 +1972,8 @@ fn read_table(ctx: &mut Ctx, tbl: Node) -> Table {
         }
         table.x.read_tblpr(pr);
         if let Some(style) = child_val(pr, "tblStyle") {
-            table.style = style.to_string();
+            // (The plain grid every table has is no style of its own.)
+            table.style = if style == "TableGrid" { String::new() } else { style.to_string() };
         }
         if let Some(borders) = child(pr, "tblBorders") {
             let sides: Vec<&str> = borders.children().filter(|n| n.is_element()).map(|n| attr(n, "val").unwrap_or("none")).collect();
@@ -2084,6 +2149,11 @@ fn style_looks(text: &str) -> HashMap<&'static str, StyleSpec> {
 fn changed_styles(text: &str) -> Vec<StyleSpec> {
     let base = style_looks(&crate::export::docx::styles_xml(&Document::default()));
     let own = style_looks(text);
+    let unbolded: Vec<&str> = util::parse_xml(text).map(|xml| {
+        let off = |s: &Node| child(*s, "rPr").is_some_and(|r| on_off(r, "b") == Some(false));
+        let of = |s: Node| StyleSpec::WORD_IDS.iter().find(|(_, w)| attr(s, "styleId") == Some(*w)).map(|(id, _)| *id);
+        xml.descendants().filter(|n| n.tag_name().name() == "style").filter(off).filter_map(of).collect()
+    }).unwrap_or_default();
     let mut out = Vec::new();
     for (id, _) in StyleSpec::WORD_IDS {
         let (Some(new), Some(old)) = (own.get(id), base.get(id)) else { continue };
@@ -2098,6 +2168,10 @@ fn changed_styles(text: &str) -> Vec<StyleSpec> {
             spec.color = new.color.clone();
         }
         spec.bold = (new.bold != old.bold).then_some(new.bold.unwrap_or(false));
+        // (This program's older files did not say that the headings are bold: their size and colour tell.)
+        if spec.bold == Some(false) && !unbolded.contains(&id) && new.size == old.size && new.color.eq_ignore_ascii_case(&old.color) {
+            spec.bold = None;
+        }
         spec.italic = (new.italic != old.italic).then_some(new.italic.unwrap_or(false));
         spec.underline = (new.underline != old.underline).then_some(new.underline.unwrap_or(false));
         if !new.align.is_empty() && new.align != old.align {

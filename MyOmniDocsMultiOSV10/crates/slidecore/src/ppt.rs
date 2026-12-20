@@ -185,7 +185,8 @@ pub fn read(bytes: &[u8]) -> Result<Pres> {
     let main = cfb.read_root_storage().filter(|e| e.is_stream() && e.name().ends_with(" Document")).map(|e| e.path().to_string_lossy().replace('\\', "/")).next();
     let doc = main.and_then(|name| stream(&mut cfb, &name)).ok_or("the presentation stream is missing")?;
     if crate::ppt95::is(&doc) {
-        return crate::ppt95::read(&doc);
+        let words = stream(&mut cfb, "/Text_Content").unwrap_or_default();
+        return crate::ppt95::read(&doc, &words);
     }
     let pictures = stream(&mut cfb, "/Pictures").unwrap_or_default();
     let current = stream(&mut cfb, "/Current User").unwrap_or_default();
@@ -597,24 +598,28 @@ fn read_blip_store(ctx: &mut Ctx, group: &Rec) {
     ctx.blips = Rc::new(list);
 }
 
-/// A stored picture as a data URL: pixels as they are, recorded drawings as SVG.
 fn blip_url(b: &Rec) -> Option<String> {
+    picture_url(b.kind, b.inst, b.data)
+}
+
+/// A stored picture as a data URL: pixels as they are, recorded drawings as SVG. Spreadsheets keep them alike.
+pub fn picture_url(kind: u16, inst: u16, data: &[u8]) -> Option<String> {
     // (A second picture id comes with the odd kinds.)
-    let ids = if b.inst & 1 == 1 { 32 } else { 16 };
-    match b.kind {
-        0xF01D | 0xF02A => Some(util::data_url(b.data.get(ids + 1..)?, "picture.jpg")),
-        0xF01E => Some(util::data_url(b.data.get(ids + 1..)?, "picture.png")),
-        0xF01F => Some(util::picture_url(&docscore::picconv::bitmap_file(b.data.get(ids + 1..)?)?, "picture.bmp")),
-        0xF029 => Some(util::picture_url(b.data.get(ids + 1..)?, "picture.tif")),
+    let ids = if inst & 1 == 1 { 32 } else { 16 };
+    match kind {
+        0xF01D | 0xF02A => Some(util::data_url(data.get(ids + 1..)?, "picture.jpg")),
+        0xF01E => Some(util::data_url(data.get(ids + 1..)?, "picture.png")),
+        0xF01F => Some(util::picture_url(&docscore::picconv::bitmap_file(data.get(ids + 1..)?)?, "picture.bmp")),
+        0xF029 => Some(util::picture_url(data.get(ids + 1..)?, "picture.tif")),
         // Recorded drawings, packed as a rule: a 34-byte header comes first. 
         0xF01A..=0xF01C => {
-            let head = b.data.get(ids..ids + 34)?;
-            let raw = b.data.get(ids + 34..)?;
+            let head = data.get(ids..ids + 34)?;
+            let raw = data.get(ids + 34..)?;
             let plain = if head[32] == 0 { unzlib(raw)? } else { raw.to_vec() };
-            match b.kind {
+            match kind {
                 0xF01A => Some(util::picture_url(&plain, "picture.emf")),
                 0xF01B => Some(util::picture_url(&plain, "picture.wmf")),
-                _ => None,
+                _ => crate::pict::is(&plain).then(|| util::picture_url(&plain, "picture.pct")),
             }
         }
         _ => None,

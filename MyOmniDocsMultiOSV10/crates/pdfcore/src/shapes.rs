@@ -13,6 +13,9 @@ use crate::text::r2;
 use serde_json::{json, Value};
 use std::collections::HashMap;
 
+mod copy;
+pub use copy::{copy, paste};
+
 const ID: Mat = [1.0, 0.0, 0.0, 1.0, 0.0, 0.0];
 /// Forms in forms are followed this deep.
 const DEPTH: usize = 8;
@@ -547,6 +550,18 @@ pub fn read(m: &Model, v: &Value) -> Result<Vec<Value>, String> {
     Ok(out)
 }
 
+/// The drawings named in `keys`.
+fn keys_of(v: &Value) -> Result<Vec<Key>, String> {
+    let mut keys: Vec<Key> = Vec::new();
+    for k in v.get("keys").and_then(|k| k.as_array()).ok_or("keys missing")?.iter().filter_map(|k| k.as_str()) {
+        let k = k.split('/').map(|x| x.parse().map_err(|_| format!("no drawing {k} on the page"))).collect::<Result<Key, _>>()?;
+        if !keys.contains(&k) {
+            keys.push(k);
+        }
+    }
+    Ok(keys)
+}
+
 /// What `editShapes` does to a drawing.
 struct Change {
     /// In the page's space.
@@ -564,13 +579,7 @@ struct Change {
 pub fn edit(m: &mut Model, v: &Value) -> Result<(), String> {
     let pi = crate::edit::usize_arg(v, "page")?;
     let page = *m.pages.get(pi).ok_or("page out of range")?;
-    let mut keys: Vec<Key> = Vec::new();
-    for k in v.get("keys").and_then(|k| k.as_array()).ok_or("editShapes.keys missing")?.iter().filter_map(|k| k.as_str()) {
-        let k = k.split('/').map(|x| x.parse().map_err(|_| format!("no drawing {k} on the page"))).collect::<Result<Key, _>>()?;
-        if !keys.contains(&k) {
-            keys.push(k);
-        }
-    }
+    let keys = keys_of(v)?;
     let four = |k: &str| -> Result<Option<Box4>, String> {
         let Some(a) = v.get(k) else { return Ok(None) };
         let a: Vec<f64> = a.as_array().map(|a| a.iter().filter_map(|x| x.as_f64()).collect()).unwrap_or_default();

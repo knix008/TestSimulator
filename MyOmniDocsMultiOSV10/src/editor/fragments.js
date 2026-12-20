@@ -78,6 +78,16 @@ export function keepSelection(view, el, fn) {
   }
 }
 
+/** Whether `el` is shown, without having the page laid out for the answer. */
+export const shown = (el) => (el.checkVisibility ? el.checkVisibility() : el.getClientRects().length > 0);
+
+/** keepSelection for many blocks: asked once where the ends are, as a browser lays the page out anew for each answer. */
+export function selectionKeeper(view) {
+  const sel = globalThis.getSelection?.();
+  const ends = (sel?.rangeCount ? [sel.anchorNode, sel.focusNode] : []).concat((view.hooks.ranges?.() ?? []).flatMap((r) => (r ? [r.startContainer, r.endContainer] : []))).filter((node) => view.el.contains(node));
+  return (el, fn) => { if (ends.some((node) => el.contains(node))) keepSelection(view, el, fn); else fn(); };
+}
+
 function keepCaret(el, fn) {
   const sel = globalThis.getSelection?.();
   const inside = sel?.rangeCount && (el.contains(sel.anchorNode) || el.contains(sel.focusNode));

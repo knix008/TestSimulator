@@ -313,6 +313,8 @@ enum Pending {
     FillPicture(Where),
     /// A sound or video, with its path.
     Clip(Owner, [Option<f64>; 4], String),
+    /// A file that becomes an object on a slide.
+    Object(Owner, [Option<f64>; 4], String),
     Sound(SoundAt, String),
     /// A file whose design becomes another one here.
     Design(String),
@@ -688,7 +690,7 @@ impl SlideHost {
                 give(Node::Dialog(a.need(0, "type")?.to_i32()?))
             }
             "activate" => nothing(),
-            "quit" => Err(RtError::blocked("Application.Quit")),
+            "quit" => self.ask(json!({ "kind": "quit" }), Pending::Nothing),
             "smartartlayouts" => self.maybe_item(Node::SmartLayouts, a),
             "commandbars" | "addins" | "autocorrect" | "ontime" => Err(not_here(&format!("Application.{name}"))),
             _ => Err(RtError::no_member("Application", name)),
@@ -1010,7 +1012,7 @@ impl SlideHost {
                 self.ask(json!({ "kind": "pdf", "name": file }), Pending::Nothing)
             }
             "printout" => self.ask(json!({ "kind": "print" }), Pending::Nothing),
-            "close" => Err(RtError::blocked("Presentation.Close")),
+            "close" => self.ask(json!({ "kind": "closeDoc", "save": null, "name": null }), Pending::Nothing),
             "merge" | "permission" | "broadcast" | "coauthoring" => Err(not_here(&format!("Presentation.{name}"))),
             _ => Err(RtError::no_member("Presentation", name)),
         }

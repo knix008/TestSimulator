@@ -223,12 +223,13 @@ pub enum StmtKind {
     MidSet(Expr, Expr, Option<Expr>, Expr),
     /// LSet / RSet.
     Align(bool, Expr, Expr),
-    Open { path: Expr, mode: String, file: Expr },
+    /// The mode, with the word after Access ("binary read"), and the length of a record.
+    Open { path: Expr, mode: String, file: Expr, len: Option<Expr> },
+    /// `Get #` / `Put #`: the file, the record or byte, the variable.
+    FileBytes { put: bool, file: Expr, at: Option<Expr>, var: Expr },
     Close(Vec<Expr>),
     /// `Print #` / `Write #`
     FilePrint { file: Expr, items: Vec<(Option<Expr>, char)>, write: bool },
     LineInput(Expr, Expr),
     Input(Expr, Vec<Expr>),
-    /// A statement that touches the computer (Kill, MkDir…): refused when it runs.
-    Forbidden(String),
 }

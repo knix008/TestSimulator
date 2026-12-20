@@ -2,14 +2,15 @@
 
 use super::formula::{err_text, tokens, Book, DefName, Extern, Linked, Source, TableInfo, Tokens};
 use super::names::*;
+use super::pivot;
 use super::records::{records, Cur};
 use crate::addr::cell_name;
 use crate::io::Loaded;
 use crate::util::{attr, parse_xml, resolve_path, xml_escape, ZipIn, ZipOut};
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt::Write as _;
 
-const MAIN: &str = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
+pub(super) const MAIN: &str = "xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"";
 
 #[derive(Clone)]
 struct Rel {
@@ -66,31 +67,31 @@ fn cell_text(s: &str) -> String {
 }
 
 /// Text of an attribute: line ends stay what they are.
-fn attr_text(s: &str) -> String {
+pub(super) fn attr_text(s: &str) -> String {
     xml_escape(s).replace('\r', "&#13;").replace('\n', "&#10;").replace('\t', "&#9;")
 }
 
-fn num(v: f64) -> String {
+pub(super) fn num(v: f64) -> String {
     format!("{v}")
 }
 
 /// Four numbers of an area: first and last row, first and last column.
 #[derive(Clone, Copy, Default)]
-struct Area {
-    r1: u32,
-    r2: u32,
-    c1: u32,
-    c2: u32,
+pub(super) struct Area {
+    pub r1: u32,
+    pub r2: u32,
+    pub c1: u32,
+    pub c2: u32,
 }
 
 impl Area {
-    fn of(c: &mut Cur) -> Area {
+    pub(super) fn of(c: &mut Cur) -> Area {
         Area { r1: c.u32(), r2: c.u32(), c1: c.u32(), c2: c.u32() }
     }
     fn has(&self, r: u32, c: u32) -> bool {
         (self.r1..=self.r2).contains(&r) && (self.c1..=self.c2).contains(&c)
     }
-    fn a1(&self) -> String {
+    pub(super) fn a1(&self) -> String {
         let a = cell_name(self.r1, self.c1);
         if (self.r1, self.c1) == (self.r2, self.c2) { a } else { format!("{a}:{}", cell_name(self.r2, self.c2)) }
     }
@@ -652,7 +653,7 @@ fn table(data: &[u8], book: &Book, home: u32) -> String {
 }
 
 /// The records of a filter, as elements.
-fn auto_filter(id: u32, b: &[u8], x: &mut String) {
+pub(super) fn auto_filter(id: u32, b: &[u8], x: &mut String) {
     let mut c = Cur::new(b);
     let _ = match id {
         161 => write!(x, "<autoFilter ref=\"{}\">", Area::of(&mut c).a1()),
@@ -1093,8 +1094,18 @@ impl Sheet<'_> {
                     };
                     let _ = write!(later.entry(n).or_default(), "<{tag} r:id=\"{}\"/>", xml_escape(&c.string()));
                 }
+                639 => {
+                    // A file as an object: how it is drawn, when it is refreshed, its shape, whether it is elsewhere.
+                    let (look, _, shape, f) = (c.u32(), c.u32(), c.u32(), c.u16());
+                    let prog = c.string();
+                    if f & 1 == 0 {
+                        let list = later.entry(19).or_default();
+                        let look = if look == 4 { "DVASPECT_ICON" } else { "DVASPECT_CONTENT" };
+                        let _ = write!(list, "<oleObject progId=\"{}\" dvAspect=\"{look}\" shapeId=\"{shape}\" r:id=\"{}\"/>", xml_escape(&prog), xml_escape(&c.string()));
+                    }
+                }
                 661 => {
-                    let _ = write!(later.entry(19).or_default(), "<tablePart r:id=\"{}\"/>", xml_escape(&c.string()));
+                    let _ = write!(later.entry(20).or_default(), "<tablePart r:id=\"{}\"/>", xml_escape(&c.string()));
                 }
                 _ => {}
             }
@@ -1111,7 +1122,8 @@ impl Sheet<'_> {
                 2 => "protectedRanges",
                 7 => "dataValidations",
                 8 => "hyperlinks",
-                19 => "tableParts",
+                19 => "oleObjects",
+                20 => "tableParts",
                 _ => "",
             };
             x += &if tag.is_empty() { part } else { format!("<{tag}>{part}</{tag}>") };
@@ -1439,17 +1451,33 @@ pub fn to_package(bytes: &[u8]) -> Result<Vec<u8>, String> {
         let x = table(&b, &book, i);
         made.push((part, x));
     }
+    let mut caches = Vec::new();
     for (i, s) in sheets.iter().enumerate() {
         let Some((part, rels)) = s else { continue };
         if let Some(b) = zip.bytes(part).filter(|_| part.ends_with(".bin")) {
             let sheet = Sheet { book: &book, home: i as u32 };
             made.push((part.clone(), sheet.xml(&b, &looks.palette)));
         }
+        for r in rels.iter().filter(|r| r.kind == "pivotTable" && !r.external && r.target.ends_with(".bin")) {
+            let Some(b) = zip.bytes(&r.target) else { continue };
+            caches.extend(rels_of(&mut zip, &r.target).into_iter().filter(|c| c.kind == "pivotCacheDefinition" && !c.external).map(|c| c.target));
+            made.push((r.target.clone(), pivot::table(&b)));
+        }
         for r in rels.iter().filter(|r| r.kind == "comments" && !r.external) {
             if let Some(b) = zip.bytes(&r.target) {
                 made.push((r.target.clone(), comments(&b, &looks)));
             }
         }
+    }
+    for part in caches.into_iter().filter(|p| p.ends_with(".bin")).collect::<BTreeSet<_>>() {
+        let Some(b) = zip.bytes(&part) else { continue };
+        let (x, kinds) = pivot::cache(&b);
+        for r in rels_of(&mut zip, &part).into_iter().filter(|r| r.kind == "pivotCacheRecords" && !r.external) {
+            if let Some(b) = zip.bytes(&r.target) {
+                made.push((r.target, pivot::rows(&b, &kinds)));
+            }
+        }
+        made.push((part, x));
     }
     made.push((main, workbook(&data, &book, &link_ids)));
     let new: HashSet<String> = made.iter().map(|m| m.0.clone()).filter(|p| p.ends_with(".bin")).collect();
@@ -1467,7 +1495,7 @@ pub fn to_package(bytes: &[u8]) -> Result<Vec<u8>, String> {
         let Some(data) = zip.bytes(&name) else { continue };
         let owner = name.strip_suffix(".rels").map(|n| n.replacen("_rels/", "", 1));
         let Some(owner) = owner else {
-            if name.ends_with(".bin") && !name.ends_with("vbaProject.bin") {
+            if name.ends_with(".bin") && !name.ends_with("vbaProject.bin") && !name.starts_with("xl/embeddings/") {
                 continue;
             }
             out.add(&name, &data, false)?;

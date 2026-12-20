@@ -165,9 +165,9 @@ Everything above is implemented; these are the details and the additions the pag
 - `Slide.name` (optional), `Meta.keywords`.
 - Sections are written to and read from pptx (`p14:sectionLst`) and odp (document properties).
 - `.ppt` (binary) import: slides, slide size, text with paragraphs/levels/bullets/alignment/bold/italic/underline/size/colour/font, placeholders
-  (title/subtitle/body), basic preset shapes with fill/line/rotation/flips/arrowheads, groups, PNG/JPEG pictures with crop, speaker notes.
-  Metafile pictures, tables, charts and master decorations of foreign files are not read; our own files come back whole (see *Keeping everything*).
-- `.ppt` covers the 97–2003 format; a file of the 1995 format is read too (text, boxes, lines, pictures), older ones are refused.
+  (title/subtitle/body), basic preset shapes with fill/line/rotation/flips/arrowheads, groups, pictures with crop (PNG, JPEG, BMP, TIFF, WMF, EMF, and PICT, `pict.rs`), speaker notes.
+  Tables, charts and master decorations of foreign files are not read; our own files come back whole (see *Keeping everything*).
+- `.ppt` covers the 97–2003 format; a file of the 1995 format is read too (`ppt95.rs`: text, colours, boxes, lines, pictures, notes; damaged records are passed over; outlines other than boxes and lines are read as boxes, their numbers were never published), older ones are refused.
 - `.fodp` (flat ODF) and `.json` (the model itself) are accepted by `slide.import`; `pptm` is read like pptx and exported as pptx.
 - `.ppt` (binary) export (`ppt_write.rs`): a compound file with its document, current-user and pictures streams: slides, the master's
   drawing, text with formatting, preset shapes, lines, groups, pictures, tables and diagrams as groups of shapes, notes, hidden slides, hyperlinks

@@ -207,6 +207,7 @@ fn style_look(doc: &Document, id: &str) -> StyleSpec {
         id: id.to_string(),
         size,
         color: color.to_string(),
+        bold: id.strip_prefix('h').is_some_and(|l| l.parse::<u8>().is_ok()).then_some(true),
         italic: Some(italic),
         align: align.to_string(),
         space_before: Some(before),
@@ -524,8 +525,8 @@ impl Plan {
     pub fn chars(&mut self, marks: &Marks, style: &str) -> usize {
         let base = self.chars[self.styles[self.style(style)].chars].clone();
         let mut pr = base;
-        pr.bold |= marks.bold;
-        pr.italic |= marks.italic;
+        pr.bold = marks.bold || (pr.bold && !marks.x.no_bold);
+        pr.italic = marks.italic || (pr.italic && !marks.x.no_italic);
         if !marks.underline.is_empty() {
             pr.underline = marks.underline.clone();
         }

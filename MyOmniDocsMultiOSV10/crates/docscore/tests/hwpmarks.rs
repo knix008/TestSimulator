@@ -112,7 +112,7 @@ fn comments_in_cells_and_notes_are_kept() {
     }
 }
 
-/// The dates of the older formats have no seconds, and a .doc cannot say that a thread is resolved.
+/// Threads, what is settled and the seconds of the dates: where the format has no word, what is kept beside it says it.
 #[test]
 fn threads_and_dates_are_kept_in_rtf_and_doc() {
     let mut doc = sample();
@@ -121,13 +121,6 @@ fn threads_and_dates_are_kept_in_rtf_and_doc() {
     }
     for format in ["rtf", "doc"] {
         let back = import(&export(&doc, format).unwrap(), format).unwrap();
-        let mut want = told(&doc);
-        for w in &mut want {
-            *w = w.replace("08:15:30", "08:15:00");
-            if format == "doc" {
-                *w = w.replace("|true|", "|false|");
-            }
-        }
-        assert_eq!(told(&back), want, "{format}");
+        assert_eq!(told(&back), told(&doc), "{format}");
     }
 }

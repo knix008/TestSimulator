@@ -6,6 +6,8 @@ mod cellpics;
 mod drawing;
 mod features;
 mod filters;
+mod objects;
+mod mashup;
 pub(crate) mod rules;
 mod pivot_read;
 mod pivot_write;
@@ -19,7 +21,7 @@ mod write;
 mod tests;
 
 pub use read::read;
-pub(crate) use pivot_write::{plan as pivot_plan, own_json as pivot_own_json, sign as pivot_sign};
+pub(crate) use pivot_write::{date_text, plan as pivot_plan, own_json as pivot_own_json, sign as pivot_sign};
 pub use write::write;
 pub(crate) use write::file_names;
 

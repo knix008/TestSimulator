@@ -20,10 +20,11 @@ pub fn wasm_quiet() -> Result<()> {
 
 fn wasm_build(force: bool, verbose: bool) -> Result<()> {
     let crates = root().join("crates");
-    module(force, verbose, &[crates.clone()], "docscore", &["-p", "docscore-wasm", "--profile", "wasm"], "target", "wasm")?;
-    // Dictation: number crunching, so built for speed with the vector instructions every browser has had
-    // since 2023 (in a folder of its own: the flags would rebuild everything else).
+    // Both read with networks (scanned pages, dictation): they use the vector instructions every browser
+    // has had since 2023.
     let flags = "target.wasm32-unknown-unknown.rustflags=[\"-C\",\"target-feature=+simd128\"]";
+    module(force, verbose, &[crates.clone()], "docscore", &["-p", "docscore-wasm", "--profile", "wasm", "--config", flags], "target", "wasm")?;
+    // Dictation is built for speed, in a folder of its own.
     let args = ["-p", "speech-wasm", "--release", "--config", flags, "--target-dir", "target/speech"];
     module(force, verbose, &[crates.join("speechcore"), crates.join("speech-wasm")], "speech", &args, "target/speech", "release")
 }

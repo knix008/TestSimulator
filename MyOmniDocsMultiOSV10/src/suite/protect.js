@@ -30,7 +30,12 @@ export function bar() {
   let el = center.querySelector('#final-bar');
   const doc = locked();
   H.root.classList.toggle('doc-final', Boolean(doc));
-  for (const id of ['formatbar', 'right-panel']) { const part = H.root.querySelector(`#${id}`); if (part && part.inert !== Boolean(doc)) part.inert = Boolean(doc); }
+  for (const id of ['formatbar', 'right-panel']) {
+    // (The assistant's tab changes nothing by itself: it stays usable.)
+    const part = H.root.querySelector(`#${id}`);
+    const off = Boolean(doc) && !(id === 'right-panel' && H.assistOpen?.());
+    if (part && part.inert !== off) part.inert = off;
+  }
   if (!doc) { el?.remove(); return; }
   if (!el) {
     el = document.createElement('div');

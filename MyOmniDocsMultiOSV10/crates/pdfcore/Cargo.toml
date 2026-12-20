@@ -6,6 +6,8 @@ edition.workspace = true
 authors.workspace = true
 
 [dependencies]
+# Reads the lines of scanned pages and pen strokes.
+readcore = { path = "../readcore" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 base64 = "0.22"

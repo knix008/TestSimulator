@@ -333,6 +333,7 @@ pub(crate) fn read_parts(bytes: &[u8]) -> Result<(Loaded, Arrays), String> {
         k += 1;
     }
     let blips = xls_draw::read_blips(&recs[..globals_end.min(recs.len())]);
+    let files = xls_draw::files_in(bytes);
     // Worksheets only; the active tab counts every sheet.
     let all_names: Vec<String> = bound.iter().map(|b| b.2.clone()).collect();
     let name_list: Vec<String> = name_recs.iter().map(|n| n.name.clone()).collect();
@@ -373,7 +374,7 @@ pub(crate) fn read_parts(bytes: &[u8]) -> Result<(Loaded, Arrays), String> {
         let part = start.map_or(&[][..], |s| &recs[s + 1..sheet_end(&recs, s)]);
         sheet.misc.code_name = super::xls_macro::code_name(part);
         let mut own = Vec::new();
-        let drawn = read_sheet(part, &mut sheet, &fx, &mut st, &mut styles, &sst, shift, &blips, &mut own);
+        let drawn = read_sheet(part, &mut sheet, &fx, &mut st, &mut styles, &sst, shift, &blips, &files, &mut own);
         arrays.extend(own.into_iter().map(|(r, c)| (sheets.len(), r, c)));
         for c in drawn {
             if let Some(mut chart) = chart::read(c.recs, &chart_cx) {
@@ -382,6 +383,9 @@ pub(crate) fn read_parts(bytes: &[u8]) -> Result<(Loaded, Arrays), String> {
                 }
                 if !c.alt.is_empty() {
                     chart.extra.insert("alt".into(), json!(c.alt));
+                }
+                if let Some(m) = c.action {
+                    chart.extra.insert("macro".into(), json!(m));
                 }
                 charts.push(ReadChart { home: sheets.len(), at: c.at, chart });
             }
@@ -408,7 +412,8 @@ pub(crate) fn read_parts(bytes: &[u8]) -> Result<(Loaded, Arrays), String> {
             }
             continue;
         }
-        if n.grbit & 0x01 != 0 || n.name.starts_with("_xl") || n.name.is_empty() {
+        // (Bit 3: a procedure of the macros.)
+        if n.grbit & 0x09 != 0 || n.name.starts_with("_xl") || n.name.is_empty() {
             continue;
         }
         if let Some(text) = decode(&n.rgce, &[], (0, 0), &fx) {
@@ -445,9 +450,19 @@ pub(crate) fn read_parts(bytes: &[u8]) -> Result<(Loaded, Arrays), String> {
     if let Some(first) = sheets.first_mut().filter(|_| !links.is_empty()) {
         first.misc.book.get_or_insert_with(Default::default).links = links;
     }
+    // The change history; its sheets go by the numbers of RRTABID.
+    let tabs = recs[..globals_end.min(recs.len())].iter().find(|r| r.1 == 0x013D).map_or(&[][..], |r| r.2);
+    let tab_name = |id: u16| tabs.chunks_exact(2).position(|c| u16_at(c, 0) == id).and_then(|i| all_names.get(i)).cloned();
+    let formula = |d: &[u8], at: (u32, u32)| {
+        let end = 2 + u16_at(d, 0) as usize;
+        decode(d.get(2..end)?, d.get(end..)?, at, &fx)
+    };
+    if let (Some(found), Some(first)) = (super::xls_revisions::read(bytes, &tab_name, &formula), sheets.first_mut()) {
+        first.misc.book.get_or_insert_with(Default::default).changes = Some(found);
+    }
     let sheets = sheets.into_iter().map(Arc::new).collect();
     let mut doc = Doc { sheets, names, props: super::xls_props::read(bytes), active, protection };
-    pivot::read(bytes, &recs[..globals_end.min(recs.len())], &parts, &name_recs, &fx, &formats, &mut doc);
+    pivot::read(bytes, &recs[..globals_end.min(recs.len())], &parts, &name_recs, &fx, &formats, &mut doc, &mut styles);
     Ok((Loaded { doc, styles }, arrays))
 }
 
@@ -723,6 +738,7 @@ fn read_sheet<'a, 'r>(
     sst: &[(String, Vec<(u16, u16)>)],
     shift: f64,
     blips: &[xls_draw::Blip],
+    files: &HashMap<u32, Vec<u8>>,
     arrays: &mut Vec<(u32, u32)>,
 ) -> Vec<objects::ChartAt<'a, 'r>> {
     let body: Vec<Rec> = {
@@ -1057,7 +1073,7 @@ fn read_sheet<'a, 'r>(
         sheet.protection = Some(p);
     }
     sheet.conditional = rules.finish();
-    objects::read(part, &objects::ObjCx { fx, fonts: st.fonts, pal: st.pal, blips }, sheet)
+    objects::read(part, &objects::ObjCx { fx, fonts: st.fonts, pal: st.pal, blips, files }, sheet)
 }
 
 fn ref8_at(d: &[u8], at: usize) -> Rect {
@@ -1645,7 +1661,8 @@ fn decode(rgce: &[u8], rgcb: &[u8], base: (u32, u32), fx: &Fctx) -> Option<Strin
                         p += 6;
                         let &(book, _, _) = fx.externs.get(ixti)?;
                         let b = fx.books.get(book as usize)?;
-                        let n = b.names.get(i.checked_sub(1)?)?.clone();
+                        // A name of this workbook: a macro, most likely.
+                        let n = if b.own { fx.names } else { &b.names }.get(i.checked_sub(1)?)?.clone();
                         let n = if b.own || b.book().is_none() { n } else { format!("[{}]!{n}", b.book()?) };
                         st.push((n, ATOM));
                     }

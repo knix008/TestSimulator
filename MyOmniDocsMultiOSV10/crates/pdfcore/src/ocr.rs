@@ -1,52 +1,49 @@
-//! Offline recognition of printed Latin text (OCR), in pure Rust.
+//! Text recognition (OCR): where the text of a page picture stands, and what it says.
 //!
 //! Pipeline: grayscale → background flattening → Otsu binarisation → connected components (run based)
 //! → skew estimate (±5°) and rotation → speck removal → XY-cut blocks (columns, paragraphs) → lines
-//! → atoms (stacked parts such as the dot of `i` merged) → line metrics (fitted baseline, x-height,
-//! cap height) → words from gap statistics → per word, segmentation by dynamic programming over atoms
-//! and cut candidates inside wide atoms, scored by a nearest-prototype classifier → context fixes
-//! (l / I / 1, O / 0, S / 5 …, letter case from height, paired ticks into a double quote).
+//! → a picture of every line, read by `readcore` (a small network for print and handwriting in Korean,
+//! English and Chinese characters) → words from its spaces, placed by the gaps in the ink.
 //!
-//! The prototypes are in `ocr/latin.bin`: glyphs of the standard fonts (sans, serif, mono; regular, bold,
-//! italic, bold italic) and the Latin letters of the Korean fonts listed in `ocr/NOTICE.txt`, computed by
-//! the trainer in `ocr/trainer.rs`. Korean (Hangul and Hanja) is read by `ocr/hangul.rs` with a model of
-//! its own.
-//!
-//! Everything here is single threaded and needs no file system, clock or OS randomness, so it also
-//! runs in a WebAssembly build.
+//! Everything here needs no file system, clock or OS randomness, so it also runs in a WebAssembly build.
 
-// The page renderer wires this module into the API; until then parts are only used by the tests.
-
-
-use std::sync::OnceLock;
-
-mod hangul;
 #[cfg(test)]
-mod ksx1001;
+mod measure;
 #[cfg(test)]
-mod learn;
+mod pages;
 #[cfg(test)]
-use learn::*;
+use pages::*;
+
+use readcore::{Only, Picture};
 
 /// Which script to read.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub enum Lang {
-    /// Latin text and Korean lines, with Hangul and Hanja.
+    /// Every script: Hangul, Chinese characters in all their forms, Latin letters.
     Auto,
-    /// Korean with Hangul and Hanja.
-    Hanja,
     /// Korean without Hanja.
     Korean,
+    /// Chinese, simplified and traditional.
+    Chinese,
     English,
 }
 
 impl Lang {
     pub fn parse(s: &str) -> Lang {
         match s {
-            "hanja" => Lang::Hanja,
             "ko" | "korean" => Lang::Korean,
+            "zh" | "chinese" => Lang::Chinese,
             "en" | "english" | "latin" => Lang::English,
             _ => Lang::Auto,
+        }
+    }
+
+    pub fn only(self) -> Only {
+        match self {
+            Lang::Auto => Only::ALL,
+            Lang::Korean => Only::KOREAN,
+            Lang::Chinese => Only::CHINESE,
+            Lang::English => Only::LATIN,
         }
     }
 }
@@ -96,28 +93,16 @@ pub fn gray_from_rgba(w: usize, h: usize, rgba: &[u8]) -> Gray {
 
 /// Recognise the text of a page image. Lines come back in reading order: blocks top to bottom,
 /// side-by-side columns left to right.
-#[cfg(test)]
-pub fn recognize(img: &Gray) -> Vec<Line> {
+pub fn recognize_lang(img: &Gray, lang: Lang) -> Vec<Line> {
     if img.w < 8 || img.h < 8 || img.px.len() < img.w * img.h {
         return Vec::new();
     }
-    let clf = classifier();
-    let page = analyse(img);
-    read_page(&page, clf, None)
+    read_page(&analyse(img), lang.only())
 }
 
-/// Recognise text in the given language.
-pub fn recognize_lang(img: &Gray, lang: Lang) -> Result<Vec<Line>, String> {
-    if img.w < 8 || img.h < 8 || img.px.len() < img.w * img.h {
-        return Ok(Vec::new());
-    }
-    let ko = match lang {
-        Lang::English => None,
-        _ => Some(Korean { model: hangul::model().ok_or("the Korean model cannot be read")?, hanja: lang != Lang::Korean, force: lang != Lang::Auto }),
-    };
-    let clf = classifier();
-    let page = analyse(img);
-    Ok(read_page(&page, clf, ko))
+#[cfg(test)]
+pub fn recognize(img: &Gray) -> Vec<Line> {
+    recognize_lang(img, Lang::English)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -268,11 +253,12 @@ fn otsu(px: &[u8]) -> u8 {
     t.clamp(60, 215)
 }
 
-/// 1 = ink.
-fn binarize(g: &Gray) -> Vec<u8> {
+/// The picture on even paper, and its ink (1).
+fn binarize(g: &Gray) -> (Vec<u8>, Vec<u8>) {
     let flat = flatten_background(g);
     let t = otsu(&flat);
-    flat.iter().map(|&v| (v <= t) as u8).collect()
+    let ink = flat.iter().map(|&v| (v <= t) as u8).collect();
+    (flat, ink)
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -449,6 +435,8 @@ struct PageImage {
     h: usize,
     comps: Vec<Comp>,
     hmed: f32,
+    /// The picture the components were found in, on even paper.
+    flat: Vec<u8>,
     /// Rotation applied (radians) about the image centre; 0 when none.
     angle: f32,
 }
@@ -467,7 +455,7 @@ impl PageImage {
 }
 
 fn analyse(img: &Gray) -> PageImage {
-    let bin = binarize(img);
+    let (mut flat, bin) = binarize(img);
     let mut comps = components(&bin, img.w, img.h);
     comps.retain(|c| c.area >= 3);
     let hmed = typical_height(&comps);
@@ -475,7 +463,8 @@ fn analyse(img: &Gray) -> PageImage {
     let mut angle = 0.0;
     if skew.abs() > 0.08f32.to_radians() {
         let r = rotate(img, skew);
-        let bin = binarize(&r);
+        let (even, bin) = binarize(&r);
+        flat = even;
         comps = components(&bin, r.w, r.h);
         angle = skew;
     }
@@ -486,7 +475,7 @@ fn analyse(img: &Gray) -> PageImage {
         // Specks, rules and large pictures are not text.
         c.area as f32 >= min_area && h <= 12.0 * hmed && !(w > 25.0 * hmed && h < 0.4 * hmed)
     });
-    PageImage { w: img.w, h: img.h, comps, hmed, angle }
+    PageImage { w: img.w, h: img.h, comps, hmed, flat, angle }
 }
 
 /// Split a set of components where a gap of at least `min_gap` runs across it.
@@ -630,9 +619,6 @@ struct Atom {
 }
 
 impl Atom {
-    fn w(&self) -> i32 {
-        self.x1 - self.x0
-    }
     fn h(&self) -> i32 {
         self.y1 - self.y0
     }
@@ -832,765 +818,137 @@ fn line_metrics(atoms: &[Atom]) -> Metrics {
 }
 
 // ---------------------------------------------------------------------------------------------
-// Features and the classifier
-// ---------------------------------------------------------------------------------------------
-
-const G: usize = 16;
-const NF: usize = G * G;
-/// Weights of the geometric features: top and bottom relative to the baseline, width (x-heights).
-const WGEO: [f32; 3] = [60.0, 60.0, 30.0];
-
-#[derive(Clone)]
-struct Feat {
-    fine: [f32; NF],
-    coarse: [f32; 16],
-    geo: [f32; 3],
-}
-
-fn splat(g: &mut [f32; NF], x0: f32, x1: f32, y0: f32, y1: f32) {
-    let cy0 = (y0.floor() as i32).max(0);
-    let cy1 = (y1.ceil() as i32).min(G as i32);
-    let cx0 = (x0.floor() as i32).max(0);
-    let cx1 = (x1.ceil() as i32).min(G as i32);
-    for cy in cy0..cy1 {
-        let fy = y1.min(cy as f32 + 1.0) - y0.max(cy as f32);
-        if fy <= 0.0 {
-            continue;
-        }
-        for cx in cx0..cx1 {
-            let fx = x1.min(cx as f32 + 1.0) - x0.max(cx as f32);
-            if fx > 0.0 {
-                g[cy as usize * G + cx as usize] += fx * fy;
-            }
-        }
-    }
-}
-
-fn runs_bbox(runs: &[Run]) -> Option<[i32; 4]> {
-    if runs.is_empty() {
-        return None;
-    }
-    let mut b = [i32::MAX, i32::MAX, i32::MIN, i32::MIN];
-    for r in runs {
-        b[0] = b[0].min(r.x0);
-        b[1] = b[1].min(r.y);
-        b[2] = b[2].max(r.x1);
-        b[3] = b[3].max(r.y + 1);
-    }
-    Some(b)
-}
-
-/// Density grid (aspect preserved, centred) plus position and size relative to the line.
-fn feature(runs: &[Run], m: &Metrics) -> Option<(Feat, [i32; 4])> {
-    let bb = runs_bbox(runs)?;
-    let (w, h) = ((bb[2] - bb[0]) as f32, (bb[3] - bb[1]) as f32);
-    // Small marks are not magnified to the full grid, so a pixel more or less matters little.
-    let s = G as f32 / w.max(h).max(0.6 * m.xh);
-    let ox = (G as f32 - w * s) * 0.5;
-    let oy = (G as f32 - h * s) * 0.5;
-    let mut fine = [0f32; NF];
-    for r in runs {
-        let gy0 = oy + (r.y - bb[1]) as f32 * s;
-        let gx0 = ox + (r.x0 - bb[0]) as f32 * s;
-        let gx1 = ox + (r.x1 - bb[0]) as f32 * s;
-        splat(&mut fine, gx0, gx1, gy0, gy0 + s);
-    }
-    for v in fine.iter_mut() {
-        *v = v.min(1.0);
-    }
-    // Light smoothing: a one-pixel shift of a stroke should cost little.
-    let mut tmp = [0f32; NF];
-    for y in 0..G {
-        for x in 0..G {
-            let l = fine[y * G + x.saturating_sub(1)];
-            let r = fine[y * G + (x + 1).min(G - 1)];
-            tmp[y * G + x] = 0.25 * l + 0.5 * fine[y * G + x] + 0.25 * r;
-        }
-    }
-    for y in 0..G {
-        for x in 0..G {
-            let u = tmp[y.saturating_sub(1) * G + x];
-            let d = tmp[(y + 1).min(G - 1) * G + x];
-            fine[y * G + x] = 0.25 * u + 0.5 * tmp[y * G + x] + 0.25 * d;
-        }
-    }
-    let coarse = coarse_of(&fine);
-    let base = m.base((bb[0] + bb[2]) as f32 * 0.5);
-    let xh = m.xh.max(1.0);
-    let geo = [(base - bb[1] as f32) / xh, (base - bb[3] as f32) / xh, w / xh];
-    Some((Feat { fine, coarse, geo }, bb))
-}
-
-struct Proto {
-    label: u16,
-    fine: [f32; NF],
-    coarse: [f32; 16],
-    geo: [f32; 3],
-}
-
-struct Classifier {
-    labels: Vec<String>,
-    protos: Vec<Proto>,
-    /// Widest prototype in x-heights.
-    max_wid: f32,
-}
-
-fn geo_d(a: &[f32; 3], b: &[f32; 3]) -> f32 {
-    (0..3).map(|i| WGEO[i] * (a[i] - b[i]) * (a[i] - b[i])).sum()
-}
-
-impl Classifier {
-    /// Width (x-heights) of the prototype of `label` nearest to `f`.
-    fn width_of(&self, label: u16, f: &Feat) -> f32 {
-        self.protos
-            .iter()
-            .filter(|p| p.label == label)
-            .map(|p| {
-                let d: f32 = p.coarse.iter().zip(f.coarse.iter()).map(|(a, b)| (a - b) * (a - b)).sum::<f32>() + geo_d(&p.geo, &f.geo);
-                (d, p.geo[2])
-            })
-            .min_by(|a, b| a.0.total_cmp(&b.0))
-            .map_or(f.geo[2], |p| p.1)
-    }
-
-    /// Best distinct labels with their distances, nearest first.
-    fn search(&self, f: &Feat) -> Vec<(u16, f32)> {
-        let mut coarse: Vec<(f32, u32)> = self
-            .protos
-            .iter()
-            .enumerate()
-            .map(|(i, p)| {
-                let mut d = geo_d(&p.geo, &f.geo);
-                for k in 0..16 {
-                    let t = p.coarse[k] - f.coarse[k];
-                    d += t * t;
-                }
-                (d, i as u32)
-            })
-            .collect();
-        let k = 40.min(coarse.len());
-        if k == 0 {
-            return Vec::new();
-        }
-        if k < coarse.len() {
-            coarse.select_nth_unstable_by(k - 1, |a, b| a.0.total_cmp(&b.0));
-            coarse.truncate(k);
-        }
-        let mut fine: Vec<(f32, u16)> = coarse
-            .iter()
-            .map(|&(_, i)| {
-                let p = &self.protos[i as usize];
-                let mut d = geo_d(&p.geo, &f.geo);
-                for (a, b) in p.fine.iter().zip(f.fine.iter()) {
-                    let t = a - b;
-                    d += t * t;
-                }
-                (d, p.label)
-            })
-            .collect();
-        fine.sort_by(|a, b| a.0.total_cmp(&b.0));
-        let mut out: Vec<(u16, f32)> = Vec::new();
-        for (d, l) in fine {
-            if !out.iter().any(|o| o.0 == l) {
-                out.push((l, d));
-                if out.len() == 4 {
-                    break;
-                }
-            }
-        }
-        out
-    }
-}
-
-static MODEL: OnceLock<Classifier> = OnceLock::new();
-
-fn classifier() -> &'static Classifier {
-    MODEL.get_or_init(|| Classifier::read(include_bytes!("ocr/latin.bin")).unwrap_or(Classifier { labels: Vec::new(), protos: Vec::new(), max_wid: 1.0 }))
-}
-
-/// The means of the density grid in 4 x 4 fields.
-fn coarse_of(fine: &[f32; NF]) -> [f32; 16] {
-    let mut coarse = [0f32; 16];
-    for cy in 0..G {
-        for cx in 0..G {
-            coarse[(cy / 4) * 4 + cx / 4] += fine[cy * G + cx] * 0.25;
-        }
-    }
-    coarse
-}
-
-impl Classifier {
-    /// `latin.bin`, little endian: "LAT1", labels u16, prototypes u16; each label (length u8, UTF-8);
-    /// each prototype: label u16, the three places (i16, thousandths), the density grid (u8).
-    fn read(data: &[u8]) -> Option<Classifier> {
-        let mut at = 0;
-        let mut take = |n: usize| {
-            let part = data.get(at..at + n)?;
-            at += n;
-            Some(part)
-        };
-        let two = |b: &[u8]| u16::from_le_bytes([b[0], b[1]]);
-        if take(4)? != b"LAT1" {
-            return None;
-        }
-        let (nl, np) = (two(take(2)?) as usize, two(take(2)?) as usize);
-        let mut labels = Vec::with_capacity(nl);
-        for _ in 0..nl {
-            let n = take(1)?[0] as usize;
-            labels.push(String::from_utf8(take(n)?.to_vec()).ok()?);
-        }
-        let mut protos = Vec::with_capacity(np);
-        let mut max_wid = 1f32;
-        for _ in 0..np {
-            let label = two(take(2)?);
-            let g = take(6)?;
-            let geo = [0, 1, 2].map(|i| two(&g[2 * i..]) as i16 as f32 / 1000.0);
-            let mut fine = [0f32; NF];
-            fine.iter_mut().zip(take(NF)?).for_each(|(f, &b)| *f = b as f32 / 255.0);
-            if label as usize >= nl {
-                return None;
-            }
-            max_wid = max_wid.max(geo[2] * 1.05);
-            protos.push(Proto { label, coarse: coarse_of(&fine), fine, geo });
-        }
-        Some(Classifier { labels, protos, max_wid })
-    }
-}
-
-// ---------------------------------------------------------------------------------------------
 // Reading
 // ---------------------------------------------------------------------------------------------
 
-/// A piece of a word: a whole atom, or a column range of one when it was cut.
-#[derive(Clone, Copy)]
-struct Piece {
-    atom: usize,
-    cx0: i32,
-    cx1: i32,
-    first: bool,
-    last: bool,
+/// Vertical reference of a line of Korean or Chinese: where its full-height characters start and end.
+#[derive(Clone, Copy, Debug)]
+struct Band {
+    top: f32,
+    bot: f32,
+    h: f32,
 }
 
-/// A recognised glyph (or ligature-like group) of a word.
-#[derive(Clone, Debug)]
-struct Glyph {
-    text: String,
-    alts: Vec<(String, f32)>,
-    d: f32,
-    bb: [i32; 4],
+fn band(atoms: &[Atom]) -> Band {
+    let hmax = atoms.iter().map(|a| a.h()).max().unwrap_or(1) as f32;
+    let tall: Vec<&Atom> = atoms.iter().filter(|a| a.h() as f32 >= 0.6 * hmax).collect();
+    let mut tops: Vec<f32> = tall.iter().map(|a| a.y0 as f32).collect();
+    let mut bots: Vec<f32> = tall.iter().map(|a| a.y1 as f32).collect();
+    let top = median(&mut tops);
+    let bot = median(&mut bots);
+    Band { top, bot, h: (bot - top).max(2.0) }
 }
 
-const PEN_SEG: f32 = 2.0;
-const PEN_CUT: f32 = 3.0;
-const PEN_GROUP: f32 = 3.0;
-/// Touching glyphs read as one multi-character prototype only when it matches this closely.
-const MULTI_MAX: f32 = 3.0;
-const PEN_NOISE: f32 = 9.0;
-const MAX_PIECES: usize = 10;
-/// Atoms matching a prototype closer than this are never cut.
-const CUT_IF: f32 = 8.0;
-
-/// Column positions inside a wide atom where touching glyphs may be separated.
-fn cut_candidates(a: &Atom, comps: &[Comp], xh: f32) -> Vec<i32> {
-    let w = a.w() as usize;
-    let mut proj = vec![0i32; w];
-    for &p in &a.parts {
-        for r in &comps[p].runs {
-            for x in r.x0..r.x1 {
-                proj[(x - a.x0) as usize] += 1;
+/// What is taken from the page for a line: its components with the soft edges round them, the ink as dark
+/// as print. Neighbouring lines that reach into its box are left out.
+fn line_picture(page: &PageImage, ids: &[usize], dark: f32) -> (Picture, [i32; 4]) {
+    let b = ids.iter().map(|&i| &page.comps[i]).fold([i32::MAX, i32::MAX, i32::MIN, i32::MIN], |b, c| [b[0].min(c.x0), b[1].min(c.y0), b[2].max(c.x1), b[3].max(c.y1)]);
+    let (w, h) = ((b[2] - b[0]) as usize, (b[3] - b[1]) as usize);
+    let mut px = vec![255u8; w * h];
+    for r in ids.iter().flat_map(|&i| &page.comps[i].runs) {
+        for y in (r.y - 1).max(b[1])..(r.y + 2).min(b[3]) {
+            let (x0, x1) = ((r.x0 - 1).max(b[0]), (r.x1 + 1).min(b[2]));
+            let from = y as usize * page.w;
+            let to = (y - b[1]) as usize * w;
+            for x in x0..x1 {
+                px[to + (x - b[0]) as usize] = (255.0 - (255 - page.flat[from + x as usize]) as f32 * dark).max(0.0) as u8;
             }
         }
     }
-    let margin = ((0.2 * xh) as usize).max(2);
-    let thr = (0.3 * xh).max(2.0) as i32;
-    let mut cand: Vec<(i32, usize)> = Vec::new();
-    if w > 2 * margin {
-        for x in margin..w - margin {
-            if proj[x] <= thr && proj[x] <= proj[x - 1] && proj[x] <= proj[x + 1] {
-                cand.push((proj[x], x));
-            }
-        }
-    }
-    cand.sort();
-    let gap = ((0.2 * xh) as usize).max(2);
-    let mut kept: Vec<usize> = Vec::new();
-    for (_, x) in cand {
-        if kept.iter().all(|&k| k.abs_diff(x) >= gap) {
-            kept.push(x);
-            if kept.len() == 6 {
-                break;
-            }
-        }
-    }
-    kept.sort();
-    kept.into_iter().map(|x| a.x0 + x as i32).collect()
+    (Picture { w, h, px }, b)
 }
 
-fn piece_runs(pieces: &[Piece], atoms: &[&Atom], comps: &[Comp], out: &mut Vec<Run>) {
-    out.clear();
-    for p in pieces {
-        for &ci in &atoms[p.atom].parts {
-            for r in &comps[ci].runs {
-                let (x0, x1) = (r.x0.max(p.cx0), r.x1.min(p.cx1));
-                if x0 < x1 {
-                    out.push(Run { y: r.y, x0, x1 });
-                }
-            }
-        }
-    }
-}
-
-/// Segment and classify one word.
-fn read_word(atoms: &[&Atom], comps: &[Comp], m: &Metrics, clf: &Classifier) -> Vec<Glyph> {
-    let xh = m.xh.max(1.0);
-    let mut pieces: Vec<Piece> = Vec::new();
-    let mut runs = Vec::new();
-    for (ai, a) in atoms.iter().enumerate() {
-        // Only wide atoms that match no glyph well are cut (touching glyphs).
-        let mut cut = a.w() as f32 > 0.8 * xh;
-        if cut {
-            let whole = [Piece { atom: ai, cx0: a.x0, cx1: a.x1, first: true, last: true }];
-            piece_runs(&whole, atoms, comps, &mut runs);
-            if let Some((f, _)) = feature(&runs, m) {
-                let found = clf.search(&f);
-                let admissible = found.iter().find(|&&(l, d)| clf.labels[l as usize].chars().count() == 1 || d < MULTI_MAX);
-                // Cut when nothing matches well, or the match is clearly narrower than the atom.
-                cut = admissible.is_none_or(|b| b.1 > CUT_IF || f.geo[2] > 1.2 * clf.width_of(b.0, &f) + 0.1);
-            }
-        }
-        let cuts = if cut { cut_candidates(a, comps, xh) } else { Vec::new() };
-        let mut bounds = vec![a.x0];
-        bounds.extend(cuts);
-        bounds.push(a.x1);
-        let nb = bounds.len() - 1;
-        for k in 0..nb {
-            pieces.push(Piece { atom: ai, cx0: bounds[k], cx1: bounds[k + 1], first: k == 0, last: k + 1 == nb });
-        }
-    }
-    let n = pieces.len();
-    let mut best = vec![f32::INFINITY; n + 1];
-    let mut back: Vec<(usize, Option<Glyph>)> = vec![(0, None); n + 1];
-    best[0] = 0.0;
-    let max_w = clf.max_wid * xh * 1.2;
-    for j in 1..=n {
-        for i in (j.saturating_sub(MAX_PIECES)..j).rev() {
-            if !best[i].is_finite() {
-                continue;
-            }
-            let seg = &pieces[i..j];
-            let n_atoms = 1 + seg.windows(2).filter(|w| w[1].atom != w[0].atom).count();
-            if n_atoms > 3 {
-                break;
-            }
-            let x0 = seg.iter().map(|p| p.cx0).min().unwrap_or(0);
-            let x1 = seg.iter().map(|p| p.cx1).max().unwrap_or(0);
-            if (x1 - x0) as f32 > max_w && j - i > 1 {
-                continue;
-            }
-            // Separate atoms only group when close together.
-            let mut ok = true;
-            let mut end = seg[0].cx1;
-            for p in &seg[1..] {
-                if p.first && (p.cx0 - end) as f32 > 0.6 * xh {
-                    ok = false;
-                    break;
-                }
-                end = end.max(p.cx1);
-            }
-            if !ok {
-                continue;
-            }
-            // Noise: a small whole atom may be dropped.
-            if j - i == 1 && seg[0].first && seg[0].last {
-                let a = atoms[seg[0].atom];
-                if (a.w().max(a.h()) as f32) < 0.45 * xh {
-                    let c = best[i] + PEN_NOISE;
-                    if c < best[j] {
-                        best[j] = c;
-                        back[j] = (i, None);
-                    }
-                }
-            }
-            piece_runs(seg, atoms, comps, &mut runs);
-            let Some((f, bb)) = feature(&runs, m) else { continue };
-            let mut found = clf.search(&f);
-            // Separate atoms never form a group of characters; touching ones only on a close match.
-            found.retain(|&(l, d)| clf.labels[l as usize].chars().count() == 1 || (n_atoms == 1 && d < MULTI_MAX));
-            let Some(&(l, d)) = found.first() else { continue };
-            let mut c = best[i] + d + PEN_SEG + PEN_GROUP * (n_atoms - 1) as f32;
-            if !seg[seg.len() - 1].last {
-                c += PEN_CUT;
-            }
-            if c < best[j] {
-                best[j] = c;
-                let alts = found.iter().map(|&(l, d)| (clf.labels[l as usize].clone(), d)).collect();
-                back[j] = (i, Some(Glyph { text: clf.labels[l as usize].clone(), alts, d, bb }));
-            }
-        }
-    }
-    let mut out = Vec::new();
-    let mut j = n;
-    while j > 0 {
-        let (i, g) = back[j].clone();
-        if let Some(g) = g {
-            out.push(g);
-        }
-        if i >= j {
-            break;
-        }
-        j = i;
-    }
-    out.reverse();
-    out
-}
-
-fn is_bar(s: &str) -> bool {
-    s == "l" || s == "I" || s == "|"
-}
-
-/// Context fixes inside a word.
-fn fix_word(gl: &mut Vec<Glyph>, m: &Metrics) {
-    let xh = m.xh.max(1.0);
-    // Two close ticks are a double quote.
-    let mut k = 0;
-    while k + 1 < gl.len() {
-        if gl[k].text == "'" && gl[k + 1].text == "'" && ((gl[k + 1].bb[0] - gl[k].bb[2]) as f32) < 0.45 * xh {
-            let b = gl[k + 1].bb;
-            gl[k].text = "\"".into();
-            gl[k].bb = [gl[k].bb[0], gl[k].bb[1].min(b[1]), b[2], gl[k].bb[3].max(b[3])];
-            gl.remove(k + 1);
-        }
-        k += 1;
-    }
-    let single = |g: &Glyph| g.text.chars().count() == 1;
-    let close = |g: &Glyph, pred: &dyn Fn(&str) -> bool| -> Option<String> {
-        g.alts.iter().find(|(t, d)| pred(t) && *d <= g.d * 1.6 + 2.0).map(|(t, _)| t.clone())
-    };
-    let is_digit = |t: &str| t.len() == 1 && t.chars().all(|c| c.is_ascii_digit());
-    let is_letter = |t: &str| t.len() == 1 && t.chars().all(|c| c.is_ascii_alphabetic());
-    // Only glyphs without a close look-alike of the other kind set the word's kind.
-    let letters = gl.iter().filter(|g| is_letter(&g.text) && !is_bar(&g.text) && close(g, &is_digit).is_none()).count();
-    let digits = gl.iter().filter(|g| is_digit(&g.text) && close(g, &is_letter).is_none()).count();
-    // Letters among digits and digits among letters.
-    for g in gl.iter_mut() {
-        if !single(g) {
-            continue;
-        }
-        let c = g.text.chars().next().unwrap_or(' ');
-        if digits >= 1 && digits >= letters && c.is_ascii_alphabetic() {
-            if let Some(t) = close(g, &is_digit) {
-                g.text = t;
-            }
-        } else if letters >= 1 && letters > digits && c.is_ascii_digit() {
-            if let Some(t) = close(g, &is_letter) {
-                g.text = t;
-            }
-        }
-    }
-    // Letter case from height for glyphs that differ only in size.
-    let mid = 0.5 * (1.0 + m.cap / xh);
-    for g in gl.iter_mut() {
-        if !single(g) {
-            continue;
-        }
-        let c = g.text.chars().next().unwrap_or(' ');
-        if "cosvwxzCOSVWXZ".contains(c) {
-            let h = (m.base((g.bb[0] + g.bb[2]) as f32 * 0.5) - g.bb[1] as f32) / xh;
-            g.text = if h > mid { c.to_ascii_uppercase() } else { c.to_ascii_lowercase() }.to_string();
-        }
-    }
-    // l / I: identical bars in some faces; decide from the neighbours.
-    let n = gl.len();
-    let up = gl.iter().filter(|g| single(g) && g.text.chars().all(|c| c.is_ascii_uppercase()) && !is_bar(&g.text)).count();
-    let low = gl.iter().filter(|g| single(g) && g.text.chars().all(|c| c.is_ascii_lowercase()) && !is_bar(&g.text)).count();
-    for k in 0..n {
-        if !(gl[k].text == "l" || gl[k].text == "I") {
-            continue;
-        }
-        let other = if gl[k].text == "l" { "I" } else { "l" };
-        let ambiguous = gl[k].alts.iter().any(|(t, d)| t == other && *d <= gl[k].d * 1.5 + 2.0);
-        if !ambiguous {
-            continue;
-        }
-        let first_letter = gl[..k].iter().all(|g| !g.text.chars().any(|c| c.is_ascii_alphanumeric()));
-        let next = gl.get(k + 1).and_then(|g| g.text.chars().next());
-        let t = if up > 0 && low == 0 {
-            "I"
-        } else if first_letter {
-            match next {
-                Some(c) if c.is_ascii_lowercase() => {
-                    if "aeiouy".contains(c) {
-                        "l"
-                    } else {
-                        "I"
-                    }
-                }
-                Some(c) if c.is_ascii_alphabetic() => "I",
-                Some('l') | Some('I') => "I",
-                _ => {
-                    if low == 0 {
-                        "I"
-                    } else {
-                        "l"
-                    }
-                }
-            }
+/// The words of a line: (text, left, right) in pixels from the picture's left. A word ends where its ink
+/// does: at the widest gap between the characters beside the space.
+fn words(pic: &Picture, read: &[readcore::Char]) -> Vec<(String, f32, f32)> {
+    let ink: Vec<bool> = (0..pic.w).map(|x| (0..pic.h).any(|y| pic.px[y * pic.w + x] < 176)).collect();
+    let mut out: Vec<(String, usize, usize)> = Vec::new();
+    let mut open = false;
+    for (k, c) in read.iter().enumerate() {
+        if c.c == ' ' {
+            open = false;
+        } else if open {
+            out.last_mut().expect("a word is open").0.push(c.c);
         } else {
-            "l"
-        };
-        gl[k].text = t.to_string();
-    }
-}
-
-/// Otsu split of a line's gaps (x-height units): the word gap threshold, if the gaps are bimodal.
-fn gap_threshold(gaps: &[f32]) -> Option<f32> {
-    if gaps.len() < 5 {
-        return None;
-    }
-    let mut g = gaps.to_vec();
-    g.sort_by(|a, b| a.total_cmp(b));
-    let n = g.len();
-    let total: f32 = g.iter().sum();
-    let mut s = 0.0;
-    let mut best: Option<(f32, usize)> = None;
-    for k in 1..n {
-        s += g[k - 1];
-        let (w0, w1) = (k as f32, (n - k) as f32);
-        let (m0, m1) = (s / w0, (total - s) / w1);
-        let between = w0 * w1 * (m1 - m0) * (m1 - m0);
-        if g[k] > g[k - 1] && best.is_none_or(|b| between > b.0) {
-            best = Some((between, k));
-        }
-    }
-    let (_, k) = best?;
-    let lo_max = g[k - 1];
-    let hi_min = g[k];
-    let m0 = g[..k].iter().sum::<f32>() / k as f32;
-    let m1 = g[k..].iter().sum::<f32>() / (n - k) as f32;
-    let t = 0.5 * (lo_max + hi_min);
-    (m1 >= 2.0 * m0.max(0.08) && hi_min >= 1.25 * lo_max.max(0.08) && t >= 0.25 && t <= 2.5).then_some(t)
-}
-
-/// Slant of a line's glyphs (italic), as the shear t in x' = x + (y - baseline)·t that makes
-/// strokes most upright; 0 for upright text.
-fn line_slant(atoms: &[Atom], comps: &[Comp], m: &Metrics) -> f32 {
-    let (x0, x1) = atoms.iter().fold((i32::MAX, i32::MIN), |e, a| (e.0.min(a.x0), e.1.max(a.x1)));
-    if atoms.len() < 4 || x1 <= x0 {
-        return 0.0;
-    }
-    let pad = (2.0 * m.cap) as i32 + 2;
-    let width = (x1 - x0 + 2 * pad) as usize;
-    let mut hist = vec![0u32; width];
-    let mut score = |t: f32| -> u64 {
-        hist.iter_mut().for_each(|v| *v = 0);
-        for a in atoms {
-            for &p in &a.parts {
-                for r in &comps[p].runs {
-                    let sh = (r.y as f32 - m.base((r.x0 + r.x1) as f32 * 0.5)) * t;
-                    let a0 = ((r.x0 - x0 + pad) as f32 + sh).max(0.0) as usize;
-                    let a1 = (((r.x1 - x0 + pad) as f32 + sh).max(0.0) as usize).min(width);
-                    for v in &mut hist[a0.min(width)..a1] {
-                        *v += 1;
+            let mut from = 0;
+            if k > 0 {
+                let before = read[..k].iter().rev().find(|c| c.c != ' ').map_or(0.0, |c| c.x);
+                // The places are only near the letters: a gap that reaches past one counts whole.
+                let (mut a, mut b) = ((before.max(0.0) as usize).min(pic.w), (c.x as usize).min(pic.w));
+                while a > 0 && !ink[a - 1] {
+                    a -= 1;
+                }
+                while b < pic.w && (b == 0 || !ink[b - 1]) {
+                    b += 1;
+                }
+                let (mut gap, mut start) = ((0, (a + b) / 2, (a + b) / 2), None);
+                for x in a..b {
+                    match (ink[x], start) {
+                        (false, None) => start = Some(x),
+                        (true, Some(s)) => {
+                            if x - s > gap.0 {
+                                gap = (x - s, s, x);
+                            }
+                            start = None;
+                        }
+                        _ => {}
                     }
                 }
+                if let Some(last) = out.last_mut() {
+                    last.2 = gap.1.max(last.1 + 1);
+                }
+                from = gap.2;
             }
-        }
-        hist.iter().map(|&v| v as u64 * v as u64).sum()
-    };
-    let upright = score(0.0);
-    let mut best = (upright, 0.0);
-    for k in 1..=8 {
-        let t = k as f32 * 0.05;
-        let s = score(t);
-        if s > best.0 {
-            best = (s, t);
+            out.push((c.c.to_string(), from, pic.w));
+            open = true;
         }
     }
-    // Only a clear gain counts as italic.
-    if best.0 as f64 > upright as f64 * 1.08 {
-        best.1
-    } else {
-        0.0
-    }
+    out.into_iter().map(|(t, a, b)| (t, a as f32, b.max(a + 1) as f32)).collect()
 }
 
-struct LineWork {
-    atoms: Vec<Atom>,
-    m: Metrics,
-    gaps: Vec<f32>,
-}
-
-/// How Korean is read.
-#[derive(Clone, Copy)]
-struct Korean {
-    model: &'static hangul::Model,
-    hanja: bool,
-    /// The page is said to be Korean: a line needs less to be read so.
-    force: bool,
-}
-
-/// The mean distance of characters above which a line is not taken for Korean.
-const NOT_KOREAN: f32 = 420.0;
-/// The mean distance of letters below which a line is taken for Latin text at once.
-const SURELY_LATIN: f32 = 6.0;
-
-/// A line read as Latin text: its words (text, left, right) and the mean distance of its letters.
-fn read_latin(l: &LineWork, thr: f32, comps: &[Comp], clf: &Classifier) -> (Vec<(String, f32, f32)>, f32) {
-    let m = &l.m;
-    let (mut near, mut letters) = (0f32, 0usize);
-    let mut words: Vec<Vec<&Atom>> = Vec::new();
-    for (k, a) in l.atoms.iter().enumerate() {
-        if k == 0 || l.gaps[k - 1] > thr {
-            words.push(Vec::new());
-        }
-        words.last_mut().unwrap().push(a);
-    }
-    let mut read: Vec<(String, f32, f32)> = Vec::new();
-    for wa in words {
-        let mut gl = read_word(&wa, comps, m, clf);
-        if gl.is_empty() {
-            continue;
-        }
-        near += gl.iter().map(|g| g.d).sum::<f32>();
-        letters += gl.len();
-        fix_word(&mut gl, m);
-        let text: String = gl.iter().map(|g| g.text.as_str()).collect();
-        if text.is_empty() {
-            continue;
-        }
-        let x0 = wa.iter().map(|a| a.x0).min().unwrap_or(0) as f32;
-        let x1 = wa.iter().map(|a| a.x1).max().unwrap_or(0) as f32;
-        // Digits whose gap is only widened by a narrow figure (1) stay one number.
-        if let Some(prev) = read.last_mut() {
-            let gap = (x0 - prev.2) / m.xh.max(1.0);
-            let mut tail = prev.0.chars().rev();
-            let left = tail.next().unwrap_or(' ');
-            let before = tail.next().unwrap_or(' ');
-            let right = text.chars().next().unwrap_or(' ');
-            let narrow = left == '1' || right == '1';
-            let number_left = left.is_ascii_digit() || (left == '.' && before.is_ascii_digit());
-            let number_right = right.is_ascii_digit() || (left.is_ascii_digit() && "-.,%".contains(right));
-            if narrow && gap < 1.6 * thr && number_left && number_right {
-                prev.0.push_str(&text);
-                prev.2 = x1;
-                continue;
-            }
-        }
-        read.push((text, x0, x1));
-    }
-    (read, if letters == 0 { f32::MAX } else { near / letters as f32 })
-}
-
-fn read_page(page: &PageImage, clf: &Classifier, ko: Option<Korean>) -> Vec<Line> {
+fn read_page(page: &PageImage, only: Only) -> Vec<Line> {
     let comps = &page.comps;
     let mut blocks = Vec::new();
     xycut(comps, (0..comps.len()).collect(), page.hmed, &mut blocks, 0);
-    let mut work: Vec<LineWork> = Vec::new();
-    for b in &blocks {
-        for ids in block_lines(comps, b, page.hmed) {
-            let atoms = make_atoms(comps, &ids);
-            if atoms.is_empty() {
-                continue;
-            }
-            let m = line_metrics(&atoms);
-            work.push(LineWork { atoms, m, gaps: Vec::new() });
-        }
+    let mut lines: Vec<Vec<usize>> = blocks.iter().flat_map(|b| block_lines(comps, b, page.hmed)).collect();
+    lines.retain(|l| !l.is_empty());
+    // Pale ink is made as dark as print.
+    let (mut sum, mut n) = (0u64, 0u64);
+    for r in comps.iter().flat_map(|c| &c.runs) {
+        let from = r.y as usize * page.w;
+        sum += page.flat[from + r.x0 as usize..from + r.x1 as usize].iter().map(|&v| v as u64).sum::<u64>();
+        n += (r.x1 - r.x0) as u64;
     }
-    // Lines without both lowercase and tall glyphs take their scale from known neighbours.
-    let mut ratios: Vec<f32> = work.iter().filter(|l| l.m.known).map(|l| l.m.cap / l.m.xh).collect();
-    let ratio = if ratios.is_empty() { 1.4 } else { median(&mut ratios) };
-    let known: Vec<(f32, f32, f32)> =
-        work.iter().filter(|l| l.m.known).map(|l| (l.m.a, l.m.xh, l.m.cap)).collect();
-    for l in work.iter_mut().filter(|l| !l.m.known) {
-        let v = l.m.single;
-        let near = known.iter().min_by(|p, q| (p.0 - l.m.a).abs().total_cmp(&(q.0 - l.m.a).abs()));
-        let is_xh = match near {
-            Some(&(_, xh, cap)) => (v - xh).abs() < (v - cap).abs(),
-            None => false,
-        };
-        if is_xh {
-            l.m.xh = v;
-            l.m.cap = v * ratio;
-        } else {
-            l.m.cap = v;
-            l.m.xh = v / ratio;
-        }
-        l.m.desc = l.m.desc.max(0.3 * l.m.xh).min(0.6 * l.m.xh);
-    }
-    // Word gaps: per line when clearly bimodal, else the page's typical threshold.
-    let mut thresholds: Vec<f32> = Vec::new();
-    let mut line_thr: Vec<Option<f32>> = Vec::new();
-    for l in work.iter_mut() {
-        let xh = l.m.xh.max(1.0);
-        // Gaps are measured with italic slant removed, so overhangs do not close word spaces.
-        let t = line_slant(&l.atoms, comps, &l.m);
-        let mut end = f32::MIN;
-        for a in &l.atoms {
-            let (mut s0, mut s1) = (f32::MAX, f32::MIN);
-            if t == 0.0 {
-                (s0, s1) = (a.x0 as f32, a.x1 as f32);
-            } else {
-                for &p in &a.parts {
-                    for r in &comps[p].runs {
-                        let sh = (r.y as f32 - l.m.base(a.cx())) * t;
-                        s0 = s0.min(r.x0 as f32 + sh);
-                        s1 = s1.max(r.x1 as f32 + sh);
-                    }
-                }
-            }
-            if end != f32::MIN {
-                l.gaps.push((s0 - end).max(0.0) / xh);
-            }
-            end = end.max(s1);
-        }
-        let t = gap_threshold(&l.gaps);
-        if let Some(t) = t {
-            thresholds.push(t);
-        }
-        line_thr.push(t);
-    }
-    let page_thr = if thresholds.is_empty() { 0.5 } else { median(&mut thresholds) };
-
+    let dark = (200.0 / (255.0 - sum as f32 / n.max(1) as f32).max(1.0)).clamp(1.0, 4.0);
+    let (pictures, boxes): (Vec<Picture>, Vec<[i32; 4]>) = lines.iter().map(|l| line_picture(page, l, dark)).unzip();
+    let read = readcore::read_lines(&pictures, only);
     let mut out = Vec::new();
-    let mut korean = false;
-    for (li, l) in work.iter().enumerate() {
-        let thr = line_thr[li].unwrap_or(page_thr);
-        let m = &l.m;
-        // A line clearly Latin is not tried as Korean, unless the line before it was Korean.
-        let latin = if ko.is_none_or(|o| !o.force && !korean) { Some(read_latin(l, thr, comps, clf)) } else { None };
-        let sure = latin.as_ref().is_some_and(|r| r.1 < SURELY_LATIN);
-        let kl = ko.filter(|_| !sure).and_then(|o| Some(hangul::read_line(o.model, &l.atoms, comps, o.hanja)).filter(|k| k.hangul > 0 && k.hangul * 10 >= k.chars * if o.force { 1 } else { 3 } && (o.force || k.hangul_d < NOT_KOREAN)));
-        korean = kl.is_some();
-        let mut read = if korean { Vec::new() } else { latin.unwrap_or_else(|| read_latin(l, thr, comps, clf)).0 };
-        if let Some(k) = &kl {
-            read = k.words.clone();
+    for (((ids, pic), b), chars) in lines.iter().zip(&pictures).zip(&boxes).zip(read) {
+        // Scratches and stains read as a stray character or two.
+        let sure = chars.iter().map(|c| c.sure).sum::<f32>() / chars.len().max(1) as f32;
+        if chars.is_empty() || sure < 0.3 {
+            continue;
         }
+        let atoms = make_atoms(comps, ids);
+        let m = line_metrics(&atoms);
+        let full = chars.iter().filter(|c| readcore::is_hangul(c.c) || readcore::is_han(c.c)).count() * 3 >= chars.len();
+        let band = full.then(|| band(&atoms));
         let mut line_words = Vec::new();
-        for (text, x0, x1) in read {
+        for (text, x0, x1) in words(pic, &chars) {
+            let (x0, x1) = (x0 + b[0] as f32, x1 + b[0] as f32);
             let cx = 0.5 * (x0 + x1);
             let base = m.base(cx);
-            let (top, bot) = match &kl {
-                Some(k) => (k.band.top, k.band.bot + 0.12 * k.band.h),
+            let (top, bot) = match &band {
+                Some(k) => (k.top, k.bot + 0.12 * k.h),
                 None => (base - m.cap, base + m.desc),
             };
             let (ix, iy) = page.to_input(cx, 0.5 * (top + bot));
             let (w, h) = (x1 - x0, bot - top);
-            line_words.push(Word {
-                text,
-                x: (ix - 0.5 * w) as f64,
-                y: (iy - 0.5 * h) as f64,
-                w: w as f64,
-                h: h as f64,
-            });
+            line_words.push(Word { text, x: (ix - 0.5 * w) as f64, y: (iy - 0.5 * h) as f64, w: w as f64, h: h as f64 });
         }
-        if line_words.is_empty() {
-            continue;
-        }
-        let x0 = l.atoms.iter().map(|a| a.x0).min().unwrap_or(0) as f32;
-        let x1 = l.atoms.iter().map(|a| a.x1).max().unwrap_or(0) as f32;
-        let cx = 0.5 * (x0 + x1);
+        let cx = 0.5 * (b[0] + b[2]) as f32;
         let (_, by) = page.to_input(cx, m.base(cx));
-        let size = kl.as_ref().map_or(m.em(), |k| k.band.h * 1.12);
+        let size = band.map_or(m.em(), |k| k.h * 1.12);
         out.push(Line { words: line_words, baseline: by as f64, size: size as f64 });
     }
     out
@@ -1752,21 +1110,8 @@ mod tests {
         (acc, hit, size)
     }
 
-    fn warm() {
-        let t = Instant::now();
-        let c = classifier();
-        println!(
-            "classifier: {} prototypes, {} labels, built in {:.1} ms; multi-character labels: {:?}",
-            c.protos.len(),
-            c.labels.len(),
-            t.elapsed().as_secs_f64() * 1000.0,
-            c.labels.iter().filter(|l| l.chars().count() > 1).collect::<Vec<_>>()
-        );
-    }
-
     #[test]
     fn ocr_clean_fonts() {
-        warm();
         let lines = lines_for(&PARAS, 58);
         let mut failures = Vec::new();
         for (font, size) in [("Helvetica", 11.0), ("Times-Roman", 12.0), ("Courier", 10.0)] {
@@ -1789,7 +1134,6 @@ mod tests {
 
     #[test]
     fn ocr_sizes_and_styles() {
-        warm();
         let lines = lines_for(&PARAS[1..3], 58);
         let mut failures = Vec::new();
         for (font, size) in [("Helvetica", 14.0), ("Times-Roman", 10.0), ("Courier", 13.0), ("Helvetica-Bold", 12.0), ("Times-Italic", 12.0)] {
@@ -1845,7 +1189,6 @@ mod tests {
     #[test]
     #[ignore]
     fn ocr_probe() {
-        warm();
         let text = [
             "Whereas recognition of the inherent dignity and of the equal and inalienable rights of all members of the human family is the foundation of freedom, justice and peace in the world.",
             "SECTION 7: TERMS AND CONDITIONS. Payment is due within 30 days (net 30); late fees of 1.5% apply.",
@@ -1868,7 +1211,6 @@ mod tests {
 
     #[test]
     fn ocr_scan_noise() {
-        warm();
         let lines = lines_for(&PARAS[..3], 58);
         let r = render_text("Helvetica", 12.0, 300.0, &lines);
         let deg = 1.5f32;
@@ -1891,7 +1233,6 @@ mod tests {
     /// A whole A4 page at 300 dpi in two columns: reading order, accuracy and speed.
     #[test]
     fn ocr_full_page_two_columns() {
-        warm();
         let mut words: Vec<&str> = Vec::new();
         for k in 0..12 {
             for p in PARAS.iter().cycle().skip(k).take(5) {
@@ -1934,7 +1275,6 @@ mod tests {
 
     #[test]
     fn ocr_robust_inputs() {
-        warm();
         let (w, h) = (640usize, 400usize);
         let t = Instant::now();
         // Solid black, heavy random noise, tiny images: no panic, little time.
@@ -1959,9 +1299,40 @@ mod tests {
         assert!(acc >= 0.95, "{got}");
     }
 
+    /// Print of 9 pt scanned at 150 dpi, one face and script under the other (the pictures of readcore's tests).
+    #[test]
+    fn ocr_small_korean_and_chinese() {
+        let lines = [
+            ("gulim-150", "회의는 매주 월요일 오전 10시에 열립니다."),
+            ("gothic-sc-150", "新功能可以用于编辑文档、表格和演示文稿。"),
+            ("batang-150", "비밀번호는 여덟 자 이상이어야 합니다."),
+            ("hanja-150", "歷史와 傳統에 빛나는 大韓國民은"),
+        ];
+        let (w, h) = (460, 200);
+        let mut page = Gray { w, h, px: vec![255; w * h] };
+        for (i, (name, _)) in lines.iter().enumerate() {
+            let file = std::fs::File::open(format!("{}/../readcore/tests/lines/{name}.png", env!("CARGO_MANIFEST_DIR"))).unwrap();
+            let mut reader = png::Decoder::new(std::io::BufReader::new(file)).read_info().unwrap();
+            let mut px = vec![0; reader.output_buffer_size().unwrap()];
+            let info = reader.next_frame(&mut px).unwrap();
+            for (y, row) in px.chunks_exact(info.width as usize).take(info.height as usize).enumerate() {
+                let to = (30 + 36 * i + y) * w + 40;
+                page.px[to..to + row.len()].copy_from_slice(row);
+            }
+        }
+        let want = lines.map(|l| l.1).join(" ");
+        for (tag, img) in [("clean", page.clone()), ("turned", rotate(&page, 0.7f32.to_radians()))] {
+            let got = joined(&recognize_lang(&img, Lang::Auto));
+            let acc = accuracy(&want, &got);
+            println!("small Korean and Chinese, {tag}: {:.2}%: {got}", acc * 100.0);
+            assert!(acc >= 0.95, "{tag}: {got}");
+        }
+        let korean = joined(&recognize_lang(&page, Lang::Korean));
+        assert!(!korean.chars().any(readcore::is_han), "{korean}");
+    }
+
     #[test]
     fn ocr_two_columns_and_blank() {
-        warm();
         assert!(recognize(&Gray { w: 200, h: 100, px: vec![255; 20000] }).is_empty());
         let size = 11.0;
         let left = ["Left column first line", "left column second line"];

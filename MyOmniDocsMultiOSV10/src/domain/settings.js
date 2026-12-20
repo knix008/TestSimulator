@@ -121,7 +121,18 @@ export const DEFAULTS = Object.freeze({
   // macros in opened files: disable all · ask (message bar) · run those from trusted folders
   macroTrust: 'ask',
   macroTrustedFolders: '',
-  // cloud drives (WebDAV, a synced folder) and the files opened from them lately
+  // what reaches the computer (programs, deleting, moving, keys): off, or asked for each time · macros see the macro project
+  macroActions: 'off',
+  macroProject: false,
+  // messages made here: to the mail program, or through a mail server (its password is in the credential store)
+  mailVia: 'program',
+  mailHost: '',
+  mailPort: 465,
+  mailSecurity: 'tls',
+  mailUser: '',
+  mailFrom: '',
+  mailFromName: '',
+  // cloud drives (WebDAV, services with a sign-in, S3 storage, a synced folder) and the files opened from them lately
   cloudDrives: [],
   cloudRecent: [],
   // PDF signatures: ask the authorities whether a certificate was revoked; keep their answers in a file signed here
@@ -248,7 +259,16 @@ export function normalizeSettings(raw) {
     aiModel: text(r.aiModel, d.aiModel),
     macroTrust: oneOf(r.macroTrust, ['disable', 'ask', 'trusted'], d.macroTrust),
     macroTrustedFolders: text(r.macroTrustedFolders, d.macroTrustedFolders),
-    cloudDrives: Array.isArray(r.cloudDrives) ? r.cloudDrives.filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && ['webdav', 'local'].includes(x.kind)).map((x) => ({ id: x.id, kind: x.kind, name: String(x.name ?? ''), url: String(x.url ?? ''), user: String(x.user ?? ''), path: String(x.path ?? '') })).slice(0, 32) : [],
+    macroActions: oneOf(r.macroActions, ['off', 'ask'], d.macroActions),
+    macroProject: bool(r.macroProject, d.macroProject),
+    mailVia: oneOf(r.mailVia, ['program', 'server'], d.mailVia),
+    mailHost: text(r.mailHost, d.mailHost).trim().slice(0, 255),
+    mailPort: number(r.mailPort, d.mailPort, 1, 65535),
+    mailSecurity: oneOf(r.mailSecurity, ['tls', 'starttls', 'none'], d.mailSecurity),
+    mailUser: text(r.mailUser, d.mailUser).trim(),
+    mailFrom: text(r.mailFrom, d.mailFrom).trim(),
+    mailFromName: text(r.mailFromName, d.mailFromName).trim(),
+    cloudDrives: Array.isArray(r.cloudDrives) ? r.cloudDrives.filter((x) => x && typeof x === 'object' && typeof x.id === 'string' && ['webdav', 'local', 'graph', 'googleapis', 'dropboxapi', 's3'].includes(x.kind)).map((x) => ({ id: x.id, kind: x.kind, name: String(x.name ?? ''), url: String(x.url ?? ''), user: String(x.user ?? ''), path: String(x.path ?? ''), ...(x.client ? { client: String(x.client), port: Number(x.port) || 0 } : {}), ...(x.kind === 's3' ? { bucket: String(x.bucket ?? ''), region: String(x.region ?? ''), inHost: Boolean(x.inHost) } : {}) })).slice(0, 32) : [],
     cloudRecent: Array.isArray(r.cloudRecent) ? r.cloudRecent.filter((x) => x && typeof x === 'object' && typeof x.driveId === 'string' && typeof x.path === 'string').map((x) => ({ driveId: x.driveId, path: x.path, name: String(x.name ?? ''), at: Number(x.at) || 0 })).slice(0, 12) : [],
     pdfRevocation: bool(r.pdfRevocation, d.pdfRevocation),
     pdfKeepValidation: bool(r.pdfKeepValidation, d.pdfKeepValidation),

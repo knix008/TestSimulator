@@ -232,10 +232,9 @@ impl SheetHost {
                 &format!("Application.{name} does not work here: macros run only when you start them."),
                 &format!("Application.{name} 은(는) 여기서 쓸 수 없습니다. 매크로는 사용자가 시작할 때만 실행됩니다."),
             )),
-            "sendkeys" => Err(RtError::blocked("SendKeys")),
-            "quit" => Err(RtError::blocked("Application.Quit")),
+            "quit" => self.ask(json!({ "kind": "quit" }), Pending::Nothing),
             "executeexcel4macro" | "registerxll" | "ddeinitiate" | "ddeexecute" => Err(RtError::blocked(name)),
-            "dialogs" | "commandbars" | "speech" | "vbe" | "addins" | "comaddins" => Err(not_here(&format!("Application.{name}"))),
+            "dialogs" | "commandbars" | "speech" | "addins" | "comaddins" => Err(not_here(&format!("Application.{name}"))),
             _ => {
                 // Application.Sum(…): a sheet function whose errors are values.
                 let v = self.worksheet_function(name, &a)?;
@@ -421,7 +420,18 @@ impl SheetHost {
                 }
                 "exportasfixedformat" => self.ask(json!({ "kind": "pdf", "name": a.text(1, "filename")? }), Pending::Nothing),
                 "printout" | "printpreview" => self.ask(json!({ "kind": "print" }), Pending::Nothing),
-                "close" => Err(RtError::blocked("Workbook.Close")),
+                "close" => self.ask(json!({ "kind": "closeDoc", "save": a.flag(0, "savechanges")?, "name": null }), Pending::Nothing),
+                "sendmail" | "sendforreview" | "sendfaxoverinternet" => {
+                    if name != "sendmail" {
+                        return Err(not_here(&format!("Workbook.{name}")));
+                    }
+                    let to: Vec<String> = match a.get(0, "recipients") {
+                        Some(Value::Array(l)) => l.data.iter().map(|v| v.to_text().map(|t| t.to_string())).collect::<Run<_>>()?,
+                        Some(v) => v.to_text()?.split(';').map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).collect(),
+                        None => Vec::new(),
+                    };
+                    self.ask(json!({ "kind": "mail", "messages": [{ "to": to, "subject": a.text(1, "subject")?, "document": true }] }), Pending::Nothing)
+                }
                 "protect" => {
                     let pw = a.text(0, "password")?;
                     self.op(json!({ "op": "protectBook", "password": pw, "structure": a.flag(1, "structure")?.unwrap_or(true) }))?;
@@ -447,7 +457,6 @@ impl SheetHost {
                     let s = a.text(0, "index")?.unwrap_or_else(|| "Normal".into());
                     give(Node::Style(s))
                 }
-                "vbproject" => Err(RtError::blocked("VBProject")),
                 _ => Err(RtError::no_member("Workbook", name)),
             },
             Node::Window => self.window_call(name, &a),
@@ -646,7 +655,7 @@ impl SheetHost {
                 nothing()
             }
             "printout" | "printpreview" => self.ask(json!({ "kind": "print" }), Pending::Nothing),
-            "close" => Err(RtError::blocked("Window.Close")),
+            "close" => self.ask(json!({ "kind": "closeDoc", "save": a.flag(0, "savechanges")?, "name": null }), Pending::Nothing),
             _ => Err(RtError::no_member("Window", name)),
         }
     }

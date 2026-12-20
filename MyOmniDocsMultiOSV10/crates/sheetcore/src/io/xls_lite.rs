@@ -66,7 +66,18 @@ pub(crate) fn cfb_stream(data: &[u8], names: &[&str]) -> Result<Vec<u8>, String>
     let entries: Vec<&[u8]> = dir.chunks_exact(128).collect();
     let root = entries.first().ok_or("no directory")?;
     let cutoff = u32_at(data, 0x38) as usize;
-    for e in &entries {
+    // The root's own streams first: an embedded workbook has some of the same names.
+    let mut own: Vec<u32> = Vec::new();
+    let mut todo = vec![u32_at(root, 0x4C)];
+    while let Some(i) = todo.pop() {
+        if let Some(e) = entries.get(i as usize).filter(|_| !own.contains(&i)) {
+            own.push(i);
+            todo.extend([u32_at(e, 0x44), u32_at(e, 0x48)]);
+        }
+    }
+    let rest = (0..entries.len() as u32).filter(|i| !own.contains(i)).collect::<Vec<_>>();
+    own.sort_unstable();
+    for e in own.iter().chain(&rest).filter_map(|i| entries.get(*i as usize)) {
         let len = (u16_at(e, 0x40) as usize).min(64);
         if len < 2 || e[0x42] != 2 {
             continue;

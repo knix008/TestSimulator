@@ -127,6 +127,7 @@ export const PDF_ICONS = {
   pdfShapeLine: '<path d="M4 12l5-8 8 3-3 8-7 1z" stroke-width="2.6"/><path d="M14 21l1-3 5-5 2 2-5 5z"/>',
   pdfShapeWidth: '<path d="M4 5h16"/><path d="M4 10h16" stroke-width="2.4"/><path d="M4 16.5h16" stroke-width="4.5"/>',
   pdfTurnShape: '<path d="M7 20l7-9 7 9z"/><path d="M3 13V9a4 4 0 0 1 4-4h5M9.5 2.5L12 5 9.500 7.5"/>',
+  pdfShapeToPage: '<path d="M3 4h8v10H3z"/><path d="M13 10h8v11h-8z"/><path d="M5 18h5M8 15.500L10.500 18 8 20.500"/><circle cx="17" cy="15.500" r="1.500"/>',
   pdfDeleteShape: '<path d="M4 11l5-7 8 3-2 5-6 3z"/><path d="M15 15l6 6M21 15l-6 6"/>',
 
   // ── new files, protection

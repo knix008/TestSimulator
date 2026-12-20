@@ -105,9 +105,16 @@ pub struct ObjX {
     /// The file as it was, when what is shown was made from it (a data address).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub file: String,
-    /// An embedded object's data (a data address), and the name of its program.
+    /// An embedded object's data (a data address); where the data does not say them: the name of the file
+    /// in it and of its kind; and whether an icon stands for it (embedded.rs).
     #[serde(skip_serializing_if = "String::is_empty")]
     pub ole: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub ole_name: String,
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub ole_prog: String,
+    #[serde(skip_serializing_if = "no")]
+    pub as_icon: bool,
     /// An equation as its format writes it, with its letter size (pt), colour, font and base line (%).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub eq: Option<EqX>,

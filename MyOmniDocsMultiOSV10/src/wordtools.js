@@ -30,6 +30,7 @@ import { speak, blocksFrom } from './editor/readaloud.js';
 import { setSpec, specOf, styleList, cssOf, withBase } from './editor/styles.js';
 import { applyStyleTo } from './wordformat.js';
 import { drawnChain, flowBoxes } from './editor/boxflow.js';
+import { post, sendMessages } from './extras/mailsend.js';
 
 const lang = () => getLanguage();
 const stem = (name) => String(name ?? '').replace(/\.[^.]+$/, '');
@@ -137,6 +138,40 @@ export function signaturePng({ name = '', title = '', email = '' }, width = 720,
   g.font = '34px "Segoe UI", "Malgun Gothic", sans-serif';
   const lines = [name, title, email].filter((s) => String(s).trim());
   lines.forEach((text, i) => g.fillText(String(text), 24, lineY + 44 + i * 40, width - 48));
+  return canvas.toDataURL('image/png');
+}
+
+/** The picture of an embedded file: a sheet of paper with its kind, and its name below. */
+export function filePng(name, width = 270, height = 210) {
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const g = canvas.getContext('2d');
+  const [w, h, fold] = [96, 120, 30];
+  const [x, y] = [(width - w) / 2, 10];
+  g.lineWidth = 4;
+  g.lineJoin = 'round';
+  g.strokeStyle = '#5b6b7f';
+  g.fillStyle = '#ffffff';
+  g.beginPath();
+  for (const [px, py] of [[x, y], [x + w - fold, y], [x + w, y + fold], [x + w, y + h], [x, y + h]]) g.lineTo(px, py);
+  g.closePath();
+  g.fill();
+  g.stroke();
+  g.beginPath();
+  g.moveTo(x + w - fold, y);
+  g.lineTo(x + w - fold, y + fold);
+  g.lineTo(x + w, y + fold);
+  g.stroke();
+  g.textAlign = 'center';
+  g.fillStyle = '#2b5d9b';
+  g.font = 'bold 28px "Segoe UI", "Malgun Gothic", sans-serif';
+  g.fillText(name.includes('.') ? name.split('.').pop().slice(0, 5).toUpperCase() : '', width / 2, y + 86, w - 12);
+  g.fillStyle = '#202020';
+  g.font = '28px "Segoe UI", "Malgun Gothic", sans-serif';
+  let label = name;
+  while (label.length > 4 && g.measureText(label).width > width - 8) label = `${label.slice(0, -2)}…`;
+  g.fillText(label, width / 2, y + h + 46);
   return canvas.toDataURL('image/png');
 }
 
@@ -414,6 +449,39 @@ export function wordTools(ctx) {
     }
     ctx.notify('success', t('merge.filesWritten', { n }));
     return n;
+  }
+
+  /**
+   * Finish → E-mail: one message a record, to the address in one of its fields; «Field» in the subject is
+   * filled in as well. values { field, subject, as: 'html' | 'text' | 'docx' }.
+   */
+  async function mailFinishMail(values = null) {
+    const d = doc();
+    const model = await ctx.modelOf(d);
+    const mm = model.mailMerge;
+    if (!mm?.records?.length) { ctx.notify('warning', t('merge.noData')); return null; }
+    if (!post.on) { await alertDialog({ title: t('cmd.mailFinishMail'), message: t('mail.desktopOnly'), icon: 'mergeMail' }); return null; }
+    values ??= await ask({ title: t('cmd.mailFinishMail'), icon: 'mergeMail', width: 540, labelWidth: 190, note: t('merge.mailNote'), fields: [
+      { id: 'field', label: t('merge.mailField'), icon: 'shareEmail', type: 'select', value: mm.fields.find((f) => /mail|메일/i.test(f)) ?? mm.fields[0], options: mm.fields.map((f) => [f, f]) },
+      { id: 'subject', label: t('merge.mailSubject'), icon: 'tag', value: stem(d.name), autofocus: true },
+      { id: 'as', label: t('merge.mailAs'), icon: 'saveAs', type: 'select', value: 'html', options: ['html', 'text', 'docx'].map((x) => [x, t(`merge.mailAs.${x}`)]) },
+    ] });
+    if (!values) return null;
+    const bytes = (each, format) => core('export', { doc: each, format });
+    const textOf = async (each, format) => new TextDecoder().decode(native.fromBase64(await bytes(each, format))).replace(/^\ufeff/, '');
+    const { active } = await core('mergeValues', { mailMerge: mm, position: 0, fields: [] });
+    const messages = [];
+    for (const [position, record] of active.entries()) {
+      const said = (await core('mergeValues', { mailMerge: mm, position, fields: mm.fields.map((f) => `merge:${f}`) })).values;
+      const to = String(said[`merge:${values.field}`] ?? '').split(/[;,]/).map((x) => x.trim()).filter(Boolean);
+      if (!to.length) continue; // (a record without an address gets nothing)
+      const subject = String(values.subject).replace(/«([^»]+)»/g, (all, f) => said[`merge:${f}`] ?? all);
+      const each = await core('merge', { doc: { ...model, mailMerge: { ...mm, excluded: mm.records.map((_, i) => i).filter((i) => i !== record) } } });
+      if (values.as === 'docx') messages.push({ to, subject, text: '', attachments: [{ name: `${subject.replace(/[\\/:*?"<>|]/g, ' ').trim() || 'document'}.docx`, data: await bytes(each, 'docx') }] });
+      else messages.push({ to, subject, text: await textOf(each, 'txt'), ...(values.as === 'html' ? { html: await textOf(each, 'html') } : {}) });
+    }
+    if (!messages.length) { ctx.notify('warning', t('mail.none')); return null; }
+    return sendMessages(messages, { document: d.name });
   }
 
   /** What the print window gets for a model: its HTML and page setup. */
@@ -747,10 +815,15 @@ export function wordTools(ctx) {
       v = { name: native.baseName(chosen.path), mode: answer.mode, path: chosen.path, data: answer.mode === 'embed' ? await native.readBase64(chosen) : '' };
     }
     if (v.mode === 'embed' && v.data && v.data.length * 0.75 > 20 * 1024 * 1024) { ctx.notify('warning', t('object.tooBig')); return false; }
-    const href = v.mode === 'link' ? `file:///${String(v.path).replace(/\\/g, '/').replace(/^\/+/, '')}` : `data:${native.pictureMime?.(v.name) && /^image\//.test(native.pictureMime(v.name)) ? native.pictureMime(v.name) : 'application/octet-stream'};name=${encodeURIComponent(v.name)};base64,${v.data}`;
+    if (v.mode === 'embed') {
+      // (A picture with the file beside it: every format writes it as an object of its own.)
+      const { fx } = await core('embedFile', { name: v.name, data: v.data });
+      return ctx.edit('object', () => fmt.insertHtml(`<img src="${filePng(v.name)}" alt="${escapeHtml(v.name)}" style="width:67.5pt;height:52.5pt;" data-ix="${escapeHtml(JSON.stringify(fx))}">`));
+    }
+    const href = `file:///${String(v.path).replace(/\\/g, '/').replace(/^\/+/, '')}`;
     return ctx.edit('object', () => fmt.insertHtml(`<a href="${escapeHtml(href)}" title="${escapeHtml(v.name)}">📎 ${escapeHtml(v.name)}</a>&nbsp;`));
   }
-  /** A click on an embedded file: saved where the user says. */
+  /** A click on a file an earlier version embedded as a link: saved where the user says. */
   async function openEmbedded(href) {
     const m = /^data:([^;,]*)(?:;name=([^;,]*))?;base64,(.*)$/s.exec(href);
     if (!m) return false;
@@ -1590,6 +1663,7 @@ export function wordTools(ctx) {
     mailFinishDoc: C('cmd.mailFinishDoc', 'mergeDoc', () => mailFinishDoc(), dataOn),
     mailFinishFiles: C('cmd.mailFinishFiles', 'mergeFiles', () => mailFinishFiles(), dataOn),
     mailFinishPdf: C('cmd.mailFinishPdf', 'mergePdf', () => mailFinishPdf(), dataOn),
+    mailFinishMail: C('cmd.mailFinishMail', 'mergeMail', () => mailFinishMail(), dataOn),
     mailFinishPrint: C('cmd.mailFinishPrint', 'mergePrint', () => mailFinishPrint(false), dataOn),
     envelopes: C('cmd.envelopes', 'envelope', () => envelopes(), { enabled: () => !ctx.state.showStart }),
     labels: C('cmd.labels', 'labelSheet', () => labels(), { enabled: () => !ctx.state.showStart }),
@@ -1625,7 +1699,7 @@ export function wordTools(ctx) {
     insertGraphics: ['insertChart', 'smartArt', 'drawingCanvas', 'editGraphic', 'qrCode', 'barcode'],
     textBoxes: ['linkTextBox', 'unlinkTextBox'],
     authorities: ['markCitation', 'tableOfAuthorities'],
-    mailings: ['mailFromFile', 'mailTypeList', 'mailEditList', 'mailRemoveData', 'sep', 'mailInsertField', 'mailIfField', 'mailRecordField', 'mailNextRecordField', 'sep', 'mailPreview', 'mailFirst', 'mailPrev', 'mailNext', 'mailLast', 'sep', 'mailFinishDoc', 'mailFinishFiles', 'mailFinishPdf', 'mailFinishPrint', 'sep', 'envelopes', 'labels'],
+    mailings: ['mailFromFile', 'mailTypeList', 'mailEditList', 'mailRemoveData', 'sep', 'mailInsertField', 'mailIfField', 'mailRecordField', 'mailNextRecordField', 'sep', 'mailPreview', 'mailFirst', 'mailPrev', 'mailNext', 'mailLast', 'sep', 'mailFinishDoc', 'mailFinishFiles', 'mailFinishPdf', 'mailFinishPrint', 'mailFinishMail', 'sep', 'envelopes', 'labels'],
     review: ['compareDocs', 'combineDocs', 'sep', 'restrictEditing', 'stopProtection', 'fillMode', 'sep', 'checkAccessibility', 'readability'],
     format: ['stylesGallery', 'docTheme'],
     view: ['viewOutline', 'readMode', 'immersiveReader', 'sep', 'splitView', 'sideBySide', 'zoomDialog'],
@@ -1634,7 +1708,7 @@ export function wordTools(ctx) {
 
   const api = {
     master: master.api, masterHooks: master.hooks,
-    mailFromFile, mailTypeList, mailEditList, mailInsertField, mailIfField, mailPreview, showRecord, mailFinishDoc, mailFinishFiles, mailFinishPdf, mailFinishPrint, mailRemoveData, envelopes, labels, refreshPreview, insertMergeCode,
+    mailFromFile, mailTypeList, mailEditList, mailInsertField, mailIfField, mailPreview, showRecord, mailFinishDoc, mailFinishFiles, mailFinishPdf, mailFinishPrint, mailFinishMail, mailRemoveData, envelopes, labels, refreshPreview, insertMergeCode,
     encryptDoc, openEncrypted, restrictEditing, stopProtection, applyProtection, blocks, compareDocs, inspectDoc, checkAccessibility, readability,
     columnBreak, dateTime, insertObject, openEmbedded, textFromFile, signatureLine, qrCode, barcode, insertChart, smartArt, drawingCanvas, editGraphic, drawGraphics, linkTextBox, unlinkTextBox, flowChains, markCitation, tableOfAuthorities, authoritiesHtml,
     findAdvanced, goTo, viewOutline, outlineMove, outlineLevels, splitView, sideBySide, closeMirror, readMode, immersiveReader, closeLayer, zoomDialog, stylesGallery, closeGallery, docTheme,

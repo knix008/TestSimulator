@@ -390,7 +390,7 @@ impl Obj {
             Obj::Dictionary(d) => d.borrow().keys(),
             Obj::Matches(m) => m.to_vec(),
             Obj::Files(f) => match &**f {
-                Files::List(l, _) => l.clone(),
+                Files::List(l, _) | Files::Drives(l) => l.clone(),
                 _ => return Err(RtError::new(438)),
             },
             _ => return Err(RtError::new(438)),
@@ -404,6 +404,7 @@ impl Obj {
             "dictionary" | "scripting.dictionary" => Obj::Dictionary(Default::default()),
             "regexp" | "vbscript.regexp" | "vbscript.regexp.5.5" | "regexp.5.5" => Obj::RegExp(Default::default()),
             "scripting.filesystemobject" | "filesystemobject" => Obj::Files(Rc::new(Files::System)),
+            "wscript.shell" | "wshshell" => Obj::Files(Rc::new(Files::Shell)),
             _ => return None,
         })
     }

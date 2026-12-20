@@ -6,16 +6,24 @@
 pub mod ai;
 pub mod cloud;
 pub mod collab_host;
+mod drives;
+#[cfg(test)]
+mod fakedrives;
 pub mod files;
 pub mod fonts;
 pub mod handover;
 mod i18n;
+mod macroact;
 mod macrofiles;
+mod mail;
+mod oauth;
 mod pdfhost;
+mod permit;
 mod pkifetch;
 mod webfetch;
 pub mod packs;
 pub mod printing;
+mod s3;
 pub mod secrets;
 pub mod share;
 mod showwindow;
@@ -699,6 +707,15 @@ pub fn run() {
             cloud::cloud_mkdir,
             cloud::cloud_test,
             cloud::cloud_local_list,
+            oauth::cloud_sign_in,
+            oauth::cloud_sign_in_cancel,
+            oauth::cloud_sign_out,
+            oauth::cloud_signed_in,
+            mail::mail_send,
+            mail::mail_test,
+            permit::permit_answer,
+            macroact::macro_act,
+            macroact::macro_act_end,
             secrets::secret_set,
             secrets::secret_has,
             share::share_email,

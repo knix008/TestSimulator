@@ -25,7 +25,7 @@ fn item(path: &Path) -> Option<Value> {
 }
 
 /// `*` and `?` in a name, letters of any case.
-fn fits(pattern: &[char], name: &[char]) -> bool {
+pub(crate) fn fits(pattern: &[char], name: &[char]) -> bool {
     match pattern.first() {
         None => name.is_empty(),
         Some('*') => (0..=name.len()).any(|i| fits(&pattern[1..], &name[i..])),

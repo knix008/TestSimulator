@@ -500,3 +500,13 @@ Debug.Print s.Shapes(2).TextFrame2.Column.Number; s.Shapes(2).TextFrame.Ruler.Ta
     assert_eq!(p.show.as_ref().map(|s| (s.from, s.to, s.kind.as_str())), Some((2, 3, "kiosk")));
     assert!(p.slides[1].notes == "Say it" && p.slides[1].notes_body.is_some());
 }
+
+#[test]
+fn a_file_as_an_object() {
+    let mut b = Bench::new();
+    b.answers.push_back(json!({ "name": "notes.txt", "data": "aGk=" }));
+    let p = b.run("ActivePresentation.Slides.Add 1, ppLayoutBlank\nActivePresentation.Slides(1).Shapes.AddOLEObject Left:=5, Top:=6, Width:=80, Height:=70, FileName:=\"C:\\a\\notes.txt\", Link:=msoFalse, DisplayAsIcon:=msoTrue");
+    let e = p.slides[0].elements.last().unwrap();
+    assert_eq!((e.kind.as_str(), e.file.as_str(), e.x, e.w), ("object", "notes.txt", 5.0, 80.0));
+    assert!(b.go("ActivePresentation.Slides(1).Shapes.AddOLEObject 1, 1, 50, 50, \"Excel.Sheet\"").is_err());
+}

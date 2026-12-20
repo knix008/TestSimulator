@@ -763,6 +763,8 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
 
   /** The rows a query gives now. */
   async function queryRows(q) {
+    // A formula of another program that does more than take a file or a page.
+    if (q.kind === 'mashup') throw new Error(t('sheet.misc.formulaQuery'));
     if (q.kind === 'web') {
       const data = await fetchPage(q.source);
       return ((await app.core('sheet.htmlTables', { data, index: q.options?.index ?? 0 })).tables ?? [])[0]?.rows ?? [];
@@ -792,11 +794,13 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
   }
   async function refresh(list) {
     if (!list.length) { app.notify('info', t('sheet.misc.noQueries')); return; }
+    let done = 0;
     for (const { q, sheet } of list) {
       const rows = await queryRows(q).catch((err) => { app.notify('warning', t('sheet.misc.refreshFailed', { name: q.name, error: String(err?.message ?? err) })); return null; });
-      if (rows) await placeRows('refreshData', rows, { sheet, r: q.r, c: q.c }, q);
+      if (rows) { await placeRows('refreshData', rows, { sheet, r: q.r, c: q.c }, q); done += 1; }
     }
-    app.notify('success', t('sheet.misc.refreshed', { n: list.length }));
+    // What went wrong stays on show.
+    if (done === list.length) app.notify('success', t('sheet.misc.refreshed', { n: done }));
   }
   const queryHere = () => {
     const e = ed(); const { r, c } = e.sel.active;
@@ -983,7 +987,7 @@ export function miscPart({ app, ed, S, has, C, panelState }) {
       ].join(''), panelState.miscFocus === 'a11y' ? 'misc-focus' : ''),
       section('shMiscQueries', t('sheet.misc.queries'), [
         buttons([['sh.importText', 'shMiscImportText', t('sheet.misc.fromText')], ['sh.importWorkbook', 'shMiscImportBook', t('sheet.misc.fromWorkbook')], ['sh.importWeb', 'shMiscImportWeb', t('sheet.misc.fromWeb')], ['sh.refreshAllData', 'shMiscRefreshAll', t('sheet.misc.refreshAllData')]]),
-        queries.length ? queries.map((q) => `<div class="insp-list-row">${icon(q.kind === 'web' ? 'shMiscImportWeb' : q.kind === 'workbook' ? 'shMiscImportBook' : q.kind === 'files' ? 'shMiscImportFiles' : 'shMiscImportText')}<span title="${escapeHtml(q.source)}">${escapeHtml(q.name || q.source)} · ${cellName(q.r, q.c)}</span><button type="button" class="icon-button" data-act="mQRefresh:${q.id}" title="${escapeHtml(t('sheet.misc.refreshData'))}" aria-label="${escapeHtml(t('sheet.misc.refreshData'))}">${icon('shMiscRefresh')}</button><button type="button" class="icon-button" data-act="mQDelete:${q.id}" title="${escapeHtml(t('action.delete'))}" aria-label="${escapeHtml(t('action.delete'))}">${icon('trash')}</button></div>`).join('') : `<div class="insp-note muted">${escapeHtml(t('sheet.misc.noQueries'))}</div>`,
+        queries.length ? queries.map((q) => `<div class="insp-list-row">${icon(q.kind === 'web' ? 'shMiscImportWeb' : q.kind === 'workbook' ? 'shMiscImportBook' : q.kind === 'files' ? 'shMiscImportFiles' : q.kind === 'mashup' ? 'shMiscQueries' : 'shMiscImportText')}<span title="${escapeHtml(q.source)}">${escapeHtml(q.name || q.source)} · ${cellName(q.r, q.c)}</span><button type="button" class="icon-button" data-act="mQRefresh:${q.id}" title="${escapeHtml(t('sheet.misc.refreshData'))}" aria-label="${escapeHtml(t('sheet.misc.refreshData'))}">${icon('shMiscRefresh')}</button><button type="button" class="icon-button" data-act="mQDelete:${q.id}" title="${escapeHtml(t('action.delete'))}" aria-label="${escapeHtml(t('action.delete'))}">${icon('trash')}</button></div>`).join('') : `<div class="insp-note muted">${escapeHtml(t('sheet.misc.noQueries'))}</div>`,
       ].join(''), panelState.miscFocus === 'queries' ? 'misc-focus' : ''),
       section('shMiscInspect', t('sheet.misc.checkBook'), buttons([['sh.inspect', 'shMiscInspect', t('sheet.misc.inspect')], ['sh.docProps', 'shMiscDocProps', t('sheet.misc.docProps')], ['sh.cellStyles', 'shMiscCellStyles', t('sheet.misc.cellStyles')], ['sh.themes', 'shMiscTheme', t('sheet.misc.themes')]])),
     ].join('');

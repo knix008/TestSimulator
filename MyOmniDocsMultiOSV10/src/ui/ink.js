@@ -9,7 +9,8 @@
 //     toScreen  ({ x, y }) → px in the host, and scale() → px a unit: for drawing the stroke under way
 //     onStroke(stroke) after each stroke; onErase({ x, y }, radius) while the eraser moves
 //   surface.close() takes the canvas away.
-//   inkBar(host, { state, onChange, onDone }) is the floating bar (pen, highlighter, eraser, colours, widths).
+//   inkBar(host, { state, onChange, onDone, onText }) is the floating bar (pen, highlighter, eraser, colours,
+//   widths; with onText a button that turns the writing into text: inktext.js).
 //
 // A stroke is { tool, color, width, points: [{ x, y, p }] } (p: the pen's pressure 0–1; none: even).
 // A picture of strokes keeps its data as a drawing: { ink: true, box: [x0, y0, x1, y1], strokes } — the
@@ -204,8 +205,8 @@ export function inkSurface(host, { tool, toPoint, toScreen, scale = () => 1, onS
 
 const TOOLS = [['pen', 'inkPen'], ['highlighter', 'inkHighlighter'], ['eraser', 'inkEraser']];
 
-/** The floating bar of a drawing mode: tools, colours, widths and Done. state: inkState(); onChange() after a choice. */
-export function inkBar(host, { state, onChange, onDone }) {
+/** The floating bar of a drawing mode: tools, colours, widths, To text and Done. state: inkState(); onChange() after a choice. */
+export function inkBar(host, { state, onChange, onDone, onText }) {
   const bar = document.createElement('div');
   bar.className = 'mode-bar ink-bar';
   bar.setAttribute('role', 'toolbar');
@@ -218,7 +219,7 @@ export function inkBar(host, { state, onChange, onDone }) {
     const extra = state.tool === 'eraser'
       ? ['stroke', 'point'].map((id) => button(`data-ink-erase="${id}"`, state.erase === id, t(`ink.erase.${id}`), `<span>${escapeHtml(t(`ink.erase.${id}`))}</span>`, 'mode-choice')).join('')
       : `${colors.map((c) => button(`data-ink-color="${c}"`, (mark ? state.highlight : state.color) === c, c, '', 'mode-color', `--mode-color:${c}`)).join('')}<span class="mode-sep"></span>${widths.map((w) => button(`data-ink-width="${w}"`, (mark ? state.highlightWidth : state.width) === w, t('ink.width', { n: w }), `<i style="height:${Math.min(14, Math.max(1, mark ? w / 2 : w))}px"></i>`, 'mode-width')).join('')}`;
-    bar.innerHTML = `${TOOLS.map(([id, glyph]) => button(`data-ink-tool="${id}"`, state.tool === id, t(`ink.${id}`), icon(glyph))).join('')}<span class="mode-sep"></span>${extra}<span class="mode-sep"></span><button type="button" class="mode-choice primary" data-ink-done title="${escapeHtml(t('ink.done'))}">${icon('check')}<span>${escapeHtml(t('ink.done'))}</span></button>`;
+    bar.innerHTML = `${TOOLS.map(([id, glyph]) => button(`data-ink-tool="${id}"`, state.tool === id, t(`ink.${id}`), icon(glyph))).join('')}<span class="mode-sep"></span>${extra}<span class="mode-sep"></span>${onText ? button('data-ink-text', false, t('ink.text.hint'), `${icon('inkText')}<span>${escapeHtml(t('ink.text.bar'))}</span>`, 'mode-choice') : ''}<button type="button" class="mode-choice primary" data-ink-done title="${escapeHtml(t('ink.done'))}">${icon('check')}<span>${escapeHtml(t('ink.done'))}</span></button>`;
   };
   draw();
   bar.addEventListener('mousedown', (event) => event.preventDefault());
@@ -227,6 +228,7 @@ export function inkBar(host, { state, onChange, onDone }) {
     if (!d) return;
     event.stopPropagation();
     if (d.inkDone !== undefined) { onDone?.(); return; }
+    if (d.inkText !== undefined) { onText?.(); return; }
     if (d.inkTool) state.tool = d.inkTool;
     if (d.inkErase) state.erase = d.inkErase;
     if (d.inkColor) { if (state.tool === 'highlighter') state.highlight = d.inkColor; else state.color = d.inkColor; }

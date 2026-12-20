@@ -3,15 +3,14 @@
 #[path = "rtf_object.rs"]
 mod object;
 
-use super::{field_text, ListCounter};
+use crate::lists::{self, Lists, Numbers};
 use crate::model::*;
 use crate::util;
 
 struct Tables {
     fonts: Vec<String>,
     colors: Vec<String>,
-    /// One RTF list per kind of list: (ordered, format).
-    lists: Vec<(bool, String)>,
+    lists: Lists,
     /// Revision authors (\revtbl); the first entry is RTF's "Unknown".
     authors: Vec<String>,
     objects: object::Objects,
@@ -24,15 +23,6 @@ impl Tables {
         }
         self.fonts.push(name.to_string());
         self.fonts.len() - 1
-    }
-
-    fn list(&mut self, ordered: bool, format: &str) -> usize {
-        let key = (ordered, format.to_string());
-        if let Some(i) = self.lists.iter().position(|l| *l == key) {
-            return i + 1;
-        }
-        self.lists.push(key);
-        self.lists.len()
     }
 
     fn author(&mut self, name: &str) -> usize {
@@ -54,7 +44,7 @@ impl Tables {
 
 pub fn write(doc: &Document) -> String {
     let base_font = if doc.look.font.is_empty() { "Malgun Gothic".to_string() } else { doc.look.font.clone() };
-    let mut tables = Tables { fonts: vec![base_font, "Consolas".into()], colors: Vec::new(), lists: Vec::new(), authors: vec!["Unknown".into()], objects: Default::default() };
+    let mut tables = Tables { fonts: vec![base_font, "Consolas".into()], colors: Vec::new(), lists: Lists::new(doc), authors: vec!["Unknown".into()], objects: Default::default() };
     let mut body = String::new();
     let size = if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 };
     blocks(doc, &mut tables, &mut body, &doc.blocks, size);
@@ -77,10 +67,11 @@ pub fn write(doc: &Document) -> String {
         let look = style_look(style);
         let size_code = if look.contains("\\fs") { String::new() } else { format!("\\fs{}", (size * 2.0).round()) };
         let outline = style.strip_prefix('h').and_then(|l| l.parse::<u32>().ok()).map(|l| format!("\\outlinelevel{}", l - 1)).unwrap_or_default();
-        out.push_str(&format!("{{\\s{}{look}{size_code}{outline}\\sbasedon0\\snext0 {name};}}", style_number(style)));
+        let number = style.strip_prefix('h').and_then(|l| l.parse::<usize>().ok()).filter(|l| doc.look.x.outline.get(l - 1).is_some_and(|n| !n.text.is_empty())).map(|l| format!("\\ilvl{}\\ls1", l - 1)).unwrap_or_default();
+        out.push_str(&format!("{{\\s{}{look}{size_code}{outline}{number}\\sbasedon0\\snext0 {name};}}", style_number(style)));
     }
     out.push_str("}\n");
-    out.push_str(&list_table(&tables.lists));
+    out.push_str(&list_table(doc, &tables.lists));
     if tables.authors.len() > 1 {
         out.push_str("{\\*\\revtbl ");
         for author in &tables.authors {
@@ -89,14 +80,55 @@ pub fn write(doc: &Document) -> String {
         out.push_str("}\n");
     }
     let m = &doc.meta;
-    out.push_str(&format!("{{\\info{{\\title {}}}{{\\author {}}}{{\\subject {}}}{{\\keywords {}}}}}\n", encode(&m.title), encode(&m.author), encode(&m.subject), encode(&m.keywords)));
+    if let Some(n) = crate::rtfx::language_number(&m.language) {
+        out.push_str(&format!("\\deflang{n}\\deflangfe{}\n", if crate::rtfx::east_asian(&m.language) { n } else { 0x0412 }));
+    }
+    let date = |word: &str, date: &str| -> String {
+        let part = |r: std::ops::Range<usize>| date.get(r).and_then(|s| s.parse::<u32>().ok());
+        let (Some(y), Some(mo), Some(d)) = (part(0..4), part(5..7), part(8..10)) else { return String::new() };
+        format!("{{\\{word}\\yr{y}\\mo{mo}\\dy{d}\\hr{}\\min{}\\sec{}}}", part(11..13).unwrap_or(0), part(14..16).unwrap_or(0), part(17..19).unwrap_or(0))
+    };
+    let more: String = [("\\doccomm", &m.description), ("\\*\\company", &m.company), ("\\*\\manager", &m.manager), ("\\*\\category", &m.category)]
+        .iter()
+        .filter(|(_, v)| !v.is_empty())
+        .map(|(word, v)| format!("{{{word} {}}}", encode(v)))
+        .chain([date("creatim", &m.created), date("revtim", &m.modified)])
+        .collect();
+    out.push_str(&format!("{{\\info{{\\title {}}}{{\\author {}}}{{\\subject {}}}{{\\keywords {}}}{more}}}\n", encode(&m.title), encode(&m.author), encode(&m.subject), encode(&m.keywords)));
+    if !m.custom.is_empty() {
+        let list: String = m.custom.iter().map(|[name, value]| format!("{{\\propname {}}}\\proptype30{{\\staticval {}}}", encode(name), encode(value))).collect();
+        out.push_str(&format!("{{\\*\\userprops {list}}}\n"));
+    }
     for [name, value] in &m.variables {
         out.push_str(&format!("{{\\*\\docvar {{{}}}{{{}}}}}\n", encode(name), encode(value)));
     }
     let tw = |mm: f32| util::mm_to_twips(mm);
     let p = first;
+    let look = doc.look.x.notes.clone().unwrap_or_default();
+    let notes = format!(
+        "\\{}\\fet{}{}",
+        if look.foot_place == "end" { "ftntj" } else { "ftnbj" },
+        if doc.endnotes.is_empty() { "0" } else if doc.footnotes.is_empty() { "1\\aenddoc" } else { "2\\aenddoc" },
+        crate::rtfx::notes(&look)
+    );
+    let mut others = String::from(match doc.protection.mode.as_str() {
+        "readOnly" => "\\readprot\\enforceprot1\\protlevel3",
+        "comments" => "\\annotprot\\enforceprot1\\protlevel1",
+        "trackedChanges" => "\\revprot\\enforceprot1\\protlevel0",
+        "forms" => "\\formprot\\enforceprot1\\protlevel2",
+        _ => "",
+    });
+    if doc.look.hyphenate {
+        others.push_str("\\hyphauto1");
+    }
+    if let Some((r, g, b)) = util::rgb(&doc.look.page_color) {
+        // The colour of the page: a shape behind everything.
+        let n = u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16);
+        let looks: String = [("shapeType", 1), ("fillColor", n), ("fFilled", 1), ("fLine", 0), ("fBackground", 1)].iter().map(|(name, v)| format!("{{\\sp{{\\sn {name}}}{{\\sv {v}}}}}")).collect();
+        others.push_str(&format!("\\viewbksp1{{\\*\\background{{\\shp{{\\*\\shpinst\\shpleft0\\shptop0\\shpright0\\shpbottom0\\shpfhdr0\\shpbxmargin\\shpbymargin\\shpwr0\\shpwrk0\\shpfblwtxt1\\shpz0\\shplid1025{looks}}}}}}}"));
+    }
     out.push_str(&format!(
-        "\\paperw{}\\paperh{}\\margl{}\\margr{}\\margt{}\\margb{}{}\\ftnbj\\fet0{}{}{}\\fs{}\n",
+        "\\paperw{}\\paperh{}\\margl{}\\margr{}\\margt{}\\margb{}{}{notes}{}{}{}{others}\\fs{}\n",
         tw(p.width),
         tw(p.height),
         tw(p.margin_left),
@@ -176,23 +208,23 @@ fn style_look(style: &str) -> &'static str {
 }
 
 fn blocks(doc: &Document, tables: &mut Tables, out: &mut String, list: &[Block], size: f32) {
-    let mut counter = ListCounter::default();
+    let mut numbers = Numbers::default();
     for block in list {
         match block {
             Block::Paragraph(p) => {
-                let number = counter.next(p.list.as_ref());
+                let number = numbers.next(doc, &mut tables.lists, p);
                 paragraph(doc, tables, out, p, number, 0, size);
             }
             Block::Table(t) => {
-                counter.next(None);
+                numbers.end();
                 table(doc, tables, out, t, 1, size);
             }
             Block::PageBreak => {
-                counter.next(None);
+                numbers.end();
                 out.push_str("\\page\n");
             }
             Block::SectionBreak { page } => {
-                counter.next(None);
+                numbers.end();
                 // The section ends here: what stands after it are the next one's properties.
                 out.push_str("\\sect\n");
                 let next = doc.blocks.iter().skip_while(|b| !matches!(b, Block::SectionBreak { page: p } if std::ptr::eq(p, page))).skip(1).find_map(|b| if let Block::SectionBreak { page } = b { Some(page) } else { None }).unwrap_or(&doc.page);
@@ -200,16 +232,17 @@ fn blocks(doc: &Document, tables: &mut Tables, out: &mut String, list: &[Block],
             }
             Block::SubDoc(_) | Block::SubDocEnd => {}
             Block::ColumnBreak => {
-                counter.next(None);
+                numbers.end();
                 out.push_str("\\column\n");
             }
             Block::Rule => {
-                counter.next(None);
+                numbers.end();
                 out.push_str("\\pard\\plain\\brdrb\\brdrs\\brdrw10\\brsp20 \\par\n");
             }
             Block::Toc { levels, label } => {
-                counter.next(None);
-                out.push_str(&format!("{{\\field{{\\*\\fldinst TOC \\\\o \"1-{levels}\" \\\\h \\\\z \\\\u}}{{\\fldrslt "));
+                numbers.end();
+                let instr = super::doc::toc_code(*levels, label).1;
+                out.push_str(&format!("{{\\field{{\\*\\fldinst{}}}{{\\fldrslt ", encode(&instr)));
                 let entries = super::toc_entries(doc, *levels, label);
                 if entries.is_empty() {
                     out.push_str("\\pard\\plain \\par\n");
@@ -234,8 +267,10 @@ fn section(doc: &Document, tables: &mut Tables, out: &mut String, page: &PageSet
     out.push_str(&crate::rtfx::section(page, first, &doc.look.page_border, doc.look.line_numbers, title, &mut |c| tables.color(c)));
     out.push('\n');
     let own = page.x.own.as_deref();
+    let none = Vec::new();
     for (name, usual) in [("header", &doc.header), ("footer", &doc.footer), ("firstHeader", &doc.first_header), ("firstFooter", &doc.first_footer), ("evenHeader", &doc.even_header), ("evenFooter", &doc.even_footer)] {
-        let list = if first { Some(usual).filter(|b| !b.is_empty()) } else { own.and_then(|o| o.get(name)) };
+        let mark = !doc.look.watermark.is_empty() && name.to_ascii_lowercase().ends_with("header");
+        let list = if first { Some(usual).filter(|b| !b.is_empty()).or(mark.then_some(&none)) } else { own.and_then(|o| o.get(name)) };
         let (Some(list), true) = (list, (title || !name.starts_with("first")) && (doc.different_odd_even || !name.starts_with("even"))) else { continue };
         let word = match name {
             "header" if doc.different_odd_even => "headerr",
@@ -247,12 +282,63 @@ fn section(doc: &Document, tables: &mut Tables, out: &mut String, page: &PageSet
             other => other,
         };
         out.push_str(&format!("{{\\{word} "));
+        let headings = std::mem::take(&mut tables.lists.headings);
+        if mark {
+            let end = if list.is_empty() { "\\par" } else { "" };
+            out.push_str(&format!("\\pard\\plain {}{end}", watermark(&doc.look.watermark, &doc.look.x.watermark.clone().unwrap_or_default())));
+        }
         blocks(doc, tables, out, list, size);
+        tables.lists.headings = headings;
         out.push('}');
     }
 }
 
-fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragraph, number: u32, deep: usize, size: f32) {
+/// A word across the page, behind the text of a header.
+fn watermark(text: &str, look: &crate::pagex::Watermark) -> String {
+    let wide: f32 = text.chars().map(|c| if c.is_ascii() { 0.6 } else { 1.0 }).sum();
+    let (w, h) = if look.size > 0.0 { ((look.size * wide.max(1.0)).round(), look.size) } else { (468.0, 117.0) };
+    let (r, g, b) = util::rgb(&look.color).unwrap_or((0x80, 0x80, 0x80));
+    let n = |v: f32| (v.round() as i64).to_string();
+    let looks: String = [
+        ("shapeType", "136".to_string()),
+        ("rotation", n(look.angle * 65536.0)),
+        ("gtextUNICODE", encode(text)),
+        ("gtextSize", "65536".into()),
+        ("gtextFont", "Malgun Gothic".into()),
+        ("fGtext", "1".into()),
+        ("fillColor", (u32::from(r) | (u32::from(g) << 8) | (u32::from(b) << 16)).to_string()),
+        ("fillOpacity", n(look.strength.clamp(1, 100) as f32 * 655.36)),
+        ("fFilled", "1".into()),
+        ("fLine", "0".into()),
+        ("wzName", "MyOmniDocsWatermark".into()),
+        ("posh", "2".into()),
+        ("posrelh", "0".into()),
+        ("posv", "2".into()),
+        ("posrelv", "0".into()),
+        ("fBehindDocument", "1".into()),
+    ]
+    .iter()
+    .map(|(name, v)| format!("{{\\sp{{\\sn {name}}}{{\\sv {v}}}}}"))
+    .collect();
+    format!(
+        "{{\\shp{{\\*\\shpinst\\shpleft0\\shptop0\\shpright{}\\shpbottom{}\\shpfhdr0\\shpbxmargin\\shpbxignore\\shpbymargin\\shpbyignore\\shpwr3\\shpwrk0\\shpfblwtxt1\\shpz0\\shplid2049{looks}}}}}",
+        util::pt_to_twips(w),
+        util::pt_to_twips(h)
+    )
+}
+
+fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragraph, number: Option<(usize, u8, String)>, deep: usize, size: f32) {
+    if let Some((letter, rest)) = super::drop_cap(doc, p) {
+        // The first letter in a frame of its own, as high as so many lines.
+        let (at, lines) = (letter.x.line_pt, p.drop_cap.clamp(2, 10));
+        let mut text = String::new();
+        paragraph(doc, tables, &mut text, &letter, None, deep, size);
+        out.push_str(&text.replacen("\\pard\\plain", &format!("\\pard\\plain\\pvpara\\phcol\\dropcapli{lines}\\dropcapt1\\absh-{}", util::pt_to_twips(at)), 1));
+        if deep > 0 {
+            out.push_str("\\par\n");
+        }
+        return paragraph(doc, tables, out, &rest, number, deep, size);
+    }
     out.push_str(&format!("\\pard\\plain\\s{}{}", style_number(&p.style), if deep > 0 { "\\intbl" } else { "" }));
     if deep > 1 {
         out.push_str(&format!("\\itap{deep}"));
@@ -309,14 +395,38 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
         out.push_str("\\keep");
     }
     out.push_str(&crate::rtfx::paragraph(p, &mut |c| tables.color(c)));
+    for tab in &p.tabs {
+        out.push_str(match tab.leader.as_str() {
+            "dot" => "\\tldot",
+            "hyphen" => "\\tlhyph",
+            "underscore" => "\\tlul",
+            _ => "",
+        });
+        out.push_str(match tab.kind.as_str() {
+            "center" => "\\tqc",
+            "right" => "\\tqr",
+            "decimal" => "\\tqdec",
+            _ => "",
+        });
+        out.push_str(&format!("\\tx{}", util::pt_to_twips(tab.pos)));
+    }
+    if p.rtl {
+        out.push_str("\\rtlpar");
+    }
     if p.x.mark_size > 0.0 {
         out.push_str(&format!("\\fs{}", (p.x.mark_size * 2.0).round()));
     }
+    if !p.x.mark_font.is_empty() {
+        out.push_str(&format!("\\f{}", tables.font(&p.x.mark_font)));
+    }
     out.push(' ');
+    if let Some((ls, level, marker)) = &number {
+        out.push_str(&format!("{{\\listtext {}{}}}\\ilvl{level}\\ls{ls} ", encode(marker), if p.list.is_some() { "\\tab" } else { " " }));
+    }
+    if !p.bookmark.is_empty() {
+        out.push_str(&format!("{{\\*\\bkmkstart {}}}", encode(&p.bookmark)));
+    }
     if let Some(list) = &p.list {
-        let marker = util::list_marker(&list.format, list.ordered, number);
-        let ls = tables.list(list.ordered, &list.format);
-        out.push_str(&format!("{{\\listtext {}\\tab}}\\ilvl{}\\ls{ls} ", encode(&marker), list.level));
         // A task item: its box is the first character (as in the DOCX layout).
         if let Some(checked) = list.checked {
             out.push_str(&encode(if checked { "☑ " } else { "☐ " }));
@@ -357,7 +467,9 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
                 if run.marks.link.is_empty() {
                     out.push_str(&text);
                 } else {
-                    out.push_str(&format!("{{\\field{{\\*\\fldinst HYPERLINK \"{}\"}}{{\\fldrslt {text}}}}}", encode(&run.marks.link)));
+                    let target = run.marks.link.replace('"', "");
+                    let target = target.strip_prefix('#').map_or_else(|| format!("\"{target}\""), |name| format!("\\l \"{name}\""));
+                    out.push_str(&format!("{{\\field{{\\*\\fldinst HYPERLINK {}}}{{\\fldrslt {text}}}}}", encode(&target)));
                 }
             }
             Inline::Image(_) | Inline::Shape(_) | Inline::Equation { .. } => object::object(doc, tables, out, inline, size),
@@ -369,7 +481,9 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
                     // As the DOCX layout writes it: the note inside the reference's group; \\ftnalt makes it an endnote.
                     out.push_str(&format!("{{\\super\\chftn{{\\footnote{}\\pard\\plain{{\\super\\chftn}} ", if *endnote { "\\ftnalt" } else { "" }));
                     let mut inner = String::new();
+                    let headings = std::mem::take(&mut tables.lists.headings);
                     blocks(doc, tables, &mut inner, &note.blocks, size);
+                    tables.lists.headings = headings;
                     // (The last paragraph ends with the note.)
                     out.push_str(inner.strip_suffix("\\par\n").unwrap_or(&inner));
                     out.push_str("}}");
@@ -379,75 +493,61 @@ fn paragraph(doc: &Document, tables: &mut Tables, out: &mut String, p: &Paragrap
                 let (word, name) = if let Some(n) = crate::marks::begins(field) { ("bkmkstart", n) } else { ("bkmkend", &field[4..]) };
                 out.push_str(&format!("{{\\*\\{word} {}}}", encode(name)));
             }
-            // A table formula, with the number format it shows its result in.
-            Inline::Field { field } if field.starts_with("calc:") => {
-                if let Some((shown, format, formula)) = super::calc_parts(field) {
-                    let switch = if format.is_empty() { String::new() } else { format!(r##" \# "{}""##, format.replace('"', "'")) };
-                    out.push_str(&format!("{{\\field{{\\*\\fldinst {}}}{{\\fldrslt {}}}}}", encode(&format!("{formula}{switch}")), encode(shown)));
-                }
-            }
             Inline::Field { field } => {
-                let variable = field.strip_prefix("var:").map(|n| format!("DOCVARIABLE \"{}\"", encode(n)));
-                let instr = match field.as_str() {
-                    _ if variable.is_some() => variable.as_deref().unwrap_or_default(),
-                    "page" => "PAGE",
-                    "pages" => "NUMPAGES",
-                    "date" => "DATE",
-                    "time" => "TIME",
-                    "title" => "TITLE",
-                    "author" => "AUTHOR",
-                    _ => "",
-                };
-                out.push_str(&format!("{{\\field{{\\*\\fldinst {instr}}}{{\\fldrslt {}}}}}", encode(&field_text(doc, field))));
+                if let Some((_, instr, shown)) = super::doc::field_code(field, doc) {
+                    // (A merge field inside an IF stands between two marks.)
+                    let instr = encode(&instr).replace('\u{2}', "{\\field{\\*\\fldinst").replace('\u{3}', "}{\\fldrslt }}");
+                    out.push_str(&format!("{{\\field{{\\*\\fldinst{instr}}}{{\\fldrslt {}}}}}", encode(&shown)));
+                }
             }
         }
     }
     close(out, &mut open);
+    if !p.bookmark.is_empty() {
+        out.push_str(&format!("{{\\*\\bkmkend {}}}", encode(&p.bookmark)));
+    }
     if deep == 0 {
         out.push_str("\\par\n");
     }
 }
 
-/// \\listtable and \\listoverridetable: list n (1-based) is \\ls n.
-fn list_table(lists: &[(bool, String)]) -> String {
-    if lists.is_empty() {
+/// \\listtable and \\listoverridetable: list n (1-based) is \\ls n. The headings' numbers are the first.
+fn list_table(doc: &Document, lists: &Lists) -> String {
+    let level = |(format, text): (&str, String), k: usize, start: u32, end: &str| {
+        let nfc = lists::code(format);
+        let (units, places) = lists::template(&text, k);
+        let text: String = units.iter().map(|u| match *u {
+            c @ (0..=0x1F | 0x3B | 0x5C | 0x7B | 0x7D) => format!("\\'{c:02x}"),
+            c @ 0x20..=0x7E => char::from(c as u8).to_string(),
+            c => format!("\\u{}?", c as i16),
+        }).collect();
+        let places: String = places.iter().map(|p| format!("\\'{p:02x}")).collect();
+        format!("{{\\listlevel\\levelnfc{nfc}\\levelnfcn{nfc}\\leveljc0\\leveljcn0\\levelstartat{}{{\\leveltext\\'{:02x}{text};}}{{\\levelnumbers{places};}}{end}}}", start.max(1), units.len())
+    };
+    let mut all: Vec<String> = Vec::new();
+    let outline = &doc.look.x.outline;
+    if !outline.is_empty() {
+        all.push(lists::heading_levels(doc).iter().enumerate().map(|(k, l)| {
+            level(lists::heading(l), k, l.start, &format!("\\levelfollow1{}\\fi0\\li0", if k < 6 && !l.text.is_empty() { format!("\\s{}", k + 1) } else { String::new() }))
+        }).collect());
+    }
+    for def in &lists.defs {
+        all.push((0..9).map(|k| {
+            let (ordered, format, start) = def.level(k);
+            let indent = 360 * (k + 1);
+            level(lists::written(ordered, &format, k), k, start, &format!("\\levelfollow0\\fi-360\\li{indent}\\lin{indent}"))
+        }).collect());
+    }
+    if all.is_empty() {
         return String::new();
     }
     let mut out = String::from("{\\*\\listtable");
-    for (i, (ordered, format)) in lists.iter().enumerate() {
-        out.push_str(&format!("{{\\list\\listtemplateid{}\\listhybrid", 1000 + i));
-        for level in 0..9u32 {
-            let indent = 360 * (level + 1);
-            if *ordered {
-                let nfc = match format.as_str() {
-                    "upper-roman" => 1,
-                    "lower-roman" => 2,
-                    "upper-alpha" => 3,
-                    "lower-alpha" => 4,
-                    "decimal-leading-zero" => 22,
-                    "hangul" => 24,
-                    "circled" => 18,
-                    _ => 0,
-                };
-                let suffix = if format == "circled" { "" } else { "." };
-                out.push_str(&format!(
-                    "{{\\listlevel\\levelnfc{nfc}\\levelnfcn{nfc}\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1{{\\leveltext\\'{:02x}\\'{:02x}{suffix};}}{{\\levelnumbers\\'01;}}\\fi-360\\li{indent}\\lin{indent}}}",
-                    1 + suffix.len(),
-                    level
-                ));
-            } else {
-                let bullet = util::list_marker(if level == 0 { format } else if level % 3 == 1 { "circle" } else if level % 3 == 2 { "square" } else { "disc" }, false, 1);
-                let code = bullet.chars().next().map(|c| c as u32).unwrap_or(0x2022);
-                out.push_str(&format!(
-                    "{{\\listlevel\\levelnfc23\\levelnfcn23\\leveljc0\\leveljcn0\\levelfollow0\\levelstartat1{{\\leveltext\\'01\\u{}?;}}{{\\levelnumbers;}}\\fi-360\\li{indent}\\lin{indent}}}",
-                    code as i16
-                ));
-            }
-        }
-        out.push_str(&format!("{{\\listname ;}}\\listid{}}}", 2000 + i));
+    for (i, levels) in all.iter().enumerate() {
+        let kind = if i == 0 && !outline.is_empty() { "" } else { "\\listhybrid" };
+        out.push_str(&format!("{{\\list\\listtemplateid{}{kind}{levels}{{\\listname ;}}\\listid{}}}", 1000 + i, 2000 + i));
     }
     out.push_str("}\n{\\*\\listoverridetable");
-    for i in 0..lists.len() {
+    for i in 0..all.len() {
         out.push_str(&format!("{{\\listoverride\\listid{}\\listoverridecount0\\ls{}}}", 2000 + i, i + 1));
     }
     out.push_str("}\n");
@@ -459,9 +559,13 @@ fn run_rtf(tables: &mut Tables, run: &TextRun) -> String {
     let mut codes = String::new();
     if m.bold {
         codes.push_str("\\b");
+    } else if m.x.no_bold {
+        codes.push_str("\\b0");
     }
     if m.italic {
         codes.push_str("\\i");
+    } else if m.x.no_italic {
+        codes.push_str("\\i0");
     }
     match m.underline.as_str() {
         "" => {}
@@ -550,9 +654,24 @@ fn table(doc: &Document, tables: &mut Tables, out: &mut String, t: &Table, deep:
         // Cell definitions: one per grid column (merged ones marked).
         let mut defs = String::from("\\trowd\\trgaph108");
         match t.align.as_str() {
+            _ if t.wrap == "square" => {
+                // The text goes round it, on the side away from it.
+                let (right, d) = (t.align == "right", util::pt_to_twips(t.dist.max(0.0)));
+                let (a, z) = if right { (d, 0) } else { (0, d) };
+                defs.push_str(&format!("\\tphmrg\\tpvpara\\tposx{}\\tposy1\\tdfrmtxtLeft{a}\\tdfrmtxtRight{z}\\tdfrmtxtBottom{d}\\tabsnoovrlp1", if right { "r" } else { "l" }));
+            }
             "center" => defs.push_str("\\trqc"),
             "right" => defs.push_str("\\trqr"),
             _ => {}
+        }
+        if t.x.indent != 0.0 {
+            defs.push_str(&format!("\\trleft{}", util::pt_to_twips(t.x.indent)));
+        }
+        if t.x.spacing > 0.0 {
+            // (Half of it on each side of a cell.)
+            for side in ["l", "t", "b", "r"] {
+                defs.push_str(&format!("\\trspd{side}{}\\trspdf{side}3", util::pt_to_twips(t.x.spacing / 2.0)));
+            }
         }
         if row.height > 0.0 {
             defs.push_str(&format!("\\trrh{}", util::pt_to_twips(row.height)));
@@ -566,7 +685,7 @@ fn table(doc: &Document, tables: &mut Tables, out: &mut String, t: &Table, deep:
         let mut contents: Vec<Option<&Cell>> = Vec::new();
         let mut cells = row.cells.iter();
         let mut column = 0;
-        let mut right = 0.0;
+        let mut right = t.x.indent;
         while column < columns {
             if covered[column] > 0 {
                 covered[column] -= 1;
@@ -611,8 +730,15 @@ fn table(doc: &Document, tables: &mut Tables, out: &mut String, t: &Table, deep:
                         "vertical" => "\\cltxtbrlv",
                         _ => "",
                     });
-                    if cell.x.no_wrap || cell.x.squeeze {
+                    if cell.x.squeeze {
+                        def.push_str("\\clFitText");
+                    } else if cell.x.no_wrap {
                         def.push_str("\\clNoWrap");
+                    }
+                    for (css, word) in [(&cell.x.diagonal_down, "cldglu"), (&cell.x.diagonal_up, "cldgll")] {
+                        if !css.is_empty() {
+                            def.push_str(&format!("\\{word}{}", crate::rtfx::line(css, 0.0, &mut |c| tables.color(c))));
+                        }
                     }
                     let pattern = crate::tablefx::shade_word(&cell.x.pattern);
                     if !pattern.is_empty() {
@@ -637,6 +763,7 @@ fn table(doc: &Document, tables: &mut Tables, out: &mut String, t: &Table, deep:
             if let Some(cell) = content {
                 // Whether a paragraph is open: the cell's last one ends with the cell.
                 let mut open = false;
+                let mut numbers = Numbers::default();
                 for block in &cell.blocks {
                     match block {
                         Block::Paragraph(p) => {
@@ -644,13 +771,15 @@ fn table(doc: &Document, tables: &mut Tables, out: &mut String, t: &Table, deep:
                                 out.push_str("\\par ");
                             }
                             open = true;
-                            paragraph(doc, tables, out, p, 0, deep, size);
+                            let number = numbers.next(doc, &mut tables.lists, p);
+                            paragraph(doc, tables, out, p, number, deep, size);
                         }
                         Block::Table(inner) => {
                             if open {
                                 out.push_str("\\par\n");
                             }
                             open = false;
+                            numbers.end();
                             table(doc, tables, out, inner, deep + 1, size);
                         }
                         _ => {}

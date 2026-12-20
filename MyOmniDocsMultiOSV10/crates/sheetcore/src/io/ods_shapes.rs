@@ -78,6 +78,10 @@ pub(crate) fn place(wb: &Workbook, si: usize, sheet: &Sheet, writer: &mut Drawin
             None => serde_json::to_value(s),
         }
         .unwrap_or_default();
+        if el.kind == "object" {
+            // The file itself is beside it.
+            own["src"] = Json::Null;
+        }
         each_text(&mut own, &mut |t| {
             if t.starts_with("data:image/") {
                 if let Some(p) = writer.picture(t) {
@@ -192,7 +196,10 @@ pub(crate) fn read(zip: &mut ZipIn, reader: &mut Option<DrawingReader>, table: N
             list.push((z, Shape::default(), Some(im)));
             continue;
         }
-        if let Some(s) = own("shape").and_then(|v| serde_json::from_value::<Shape>(v).ok()) {
+        if let Some(mut s) = own("shape").and_then(|v| serde_json::from_value::<Shape>(v).ok()) {
+            if s.el.kind == "object" && s.el.src.is_none() {
+                s.el.src = reader.read(n).into_iter().find(|e| e.kind == "object").and_then(|e| e.src);
+            }
             list.push((z, s, None));
             continue;
         }
@@ -238,6 +245,9 @@ pub(crate) fn manifest(parts: &slidecore::odp::DrawingParts) -> String {
     let mut x = String::new();
     for (p, b) in &parts.pictures {
         let _ = write!(x, "<manifest:file-entry manifest:full-path=\"{}\" manifest:media-type=\"{}\"/>", xml_escape(p), crate::util::image_mime(b));
+    }
+    for (p, media, _) in &parts.files {
+        let _ = write!(x, "<manifest:file-entry manifest:full-path=\"{}\" manifest:media-type=\"{}\"/>", xml_escape(p), xml_escape(media));
     }
     for (n, media, _) in &parts.objects {
         let _ = write!(x, "<manifest:file-entry manifest:full-path=\"Object {n}/\" manifest:version=\"1.3\" manifest:media-type=\"{media}\"/><manifest:file-entry manifest:full-path=\"Object {n}/content.xml\" manifest:media-type=\"text/xml\"/>");

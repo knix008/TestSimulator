@@ -276,6 +276,7 @@ fn call_own(el: &mut El, part: &Part, name: &str, a: &Args) -> Run<Got> {
                 "text" => 17,
                 "line" => 9,
                 "image" => 13,
+                "object" => 7,
                 "table" => 19,
                 "chart" => 3,
                 "group" => 6,

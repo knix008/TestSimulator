@@ -119,7 +119,7 @@ While a large file opens, a small window appears after a moment with the time it
 
 ### Saving and exporting
 
-- **Save** (Ctrl+S) keeps the file's format. A file whose format cannot be written back (such as `.doc`, `.xlsm`) is saved in the editor's own format (`.odocx`, `.xlsx`) the first time.
+- **Save** (Ctrl+S) keeps the file's format. A file whose format cannot be written back (such as `.pages`) is saved in the editor's own format (`.odocx`, `.xlsx`) the first time.
 - **Save as…** (Ctrl+Shift+S) chooses one of the formats in the table below.
 - **Save all** saves every changed file.
 - **File → Export as** writes a copy in another format and leaves the open file as it is.
@@ -127,7 +127,7 @@ While a large file opens, a small window appears after a moment with the time it
 
 | Editor | Formats it saves |
 |---|---|
-| Documents | `.odocx`, `.docx`, `.dotx`, `.odt`, `.odm` (master document), `.hwpx`, `.hwp`, `.rtf`, `.html`, `.md`, `.txt`, `.epub`, PDF (from the print window) |
+| Documents | `.odocx`, `.docx`, `.dotx`, `.odt`, `.odm` (master document), `.hwpx`, `.hwp`, `.rtf`, `.doc` (97–2003), `.html`, `.md`, `.txt`, `.epub`, PDF (from the print window) |
 | Spreadsheets | `.xlsx`, `.xltx` (template), `.xls` (97–2003), `.ods`, `.fods`, `.xml` (2003), `.html`, PDF (from the print window); one sheet each: `.csv`, `.tsv`, `.prn`, `.dif`, `.slk`, `.dbf` |
 | Presentations | `.pptx`, `.odp`, `.ppt`, `.ppsx`, `.pps` (slide show), `.potx`, `.pot`, `.otp` (template), `.fodp`, `.pptm`, `.ppsm`, `.potm` (with macros), PDF (from the print window), pictures, video and GIF ([exporting](#exporting-a-presentation)) |
 | PDF | `.pdf`, `.txt` (Export as text), page pictures (PNG), Convert to editable document |
@@ -153,7 +153,7 @@ A spreadsheet saved as `.xls` (the 97–2003 format) keeps its values, formulas,
 
 ![Formatting the selected text in the right panel](images/en/format.png)
 
-Bold (Ctrl+B), Italic (Ctrl+I), Underline (Ctrl+U), strikethrough, superscript, subscript, small caps and All caps (Ctrl+Shift+A). Pick the font and size on the format bar; Ctrl+] and Ctrl+[ step the size. Text color and highlight are on the color buttons. **Format painter** (Ctrl+Shift+C) copies formatting to other text, and **Clear formatting** (Ctrl+Space) removes it. **Format → Change case** is there too. The format bar shows the formatting of the selected text: a button such as Bold is on when all of the selected text has it, and pressing it again takes it off. With several fonts or sizes selected, that box is empty.
+Bold (Ctrl+B), Italic (Ctrl+I), Underline (Ctrl+U), strikethrough, superscript, subscript, small caps and All caps (Ctrl+Shift+A). Press the same button again to take it off. With the caret inside a word and nothing selected, the whole word is formatted; at the end of a word or between words it is for what you type next. The buttons on the format bar show what the selected text has. In headings, which are bold by themselves, **Bold** makes the chosen words thin again. Pick the font and size on the format bar; Ctrl+] and Ctrl+[ step the size. Text color and highlight are on the color buttons. **Format painter** (Ctrl+Shift+C) copies formatting to other text, and **Clear formatting** (Ctrl+Space) removes it. **Format → Change case** is there too. The format bar shows the formatting of the selected text: a button such as Bold is on when all of the selected text has it, and pressing it again takes it off. With several fonts or sizes selected, that box is empty.
 
 ![The right-click menu of selected text](images/en/textmenu.png)
 
@@ -266,7 +266,7 @@ The **Insert** tab of the left panel (the star button) gathers the things to ins
 | Equation | Written in LaTeX in the **equation editor** (below) |
 | Symbol | Symbols such as ©, ®, →, ① |
 | Link (Ctrl+K), Bookmark, Cross-reference | Jumps inside and outside the document |
-| Footnote (Ctrl+Alt+F), Endnote (Ctrl+Alt+D) | Numbered automatically, shown at the page foot or the document's end. A footnote too long for the foot of its page goes on at the foot of the next one |
+| Footnote (Ctrl+Alt+F), Endnote (Ctrl+Alt+D) | Numbered automatically, shown at the page foot or the document's end. A footnote too long for the foot of its page goes on at the foot of the next one, in columns too |
 | Comment (Ctrl+Alt+M) | A remark attached to the selected text |
 | Table of contents | Built from the headings; rebuilt by itself when headings change (**Update table of contents** does it at once) |
 | Caption, Table of figures | Numbered captions (Figure 1, Table 1 …) and their list |
@@ -302,7 +302,8 @@ Under a selected object there is a bar with the usual tools, and above it a **ha
 | --- | --- |
 | Object properties… | Everything the object has, on tabs: size and turn, position, margins and caption, line, fill, effects, and what belongs to its kind (picture, text box, equation, form field, decorative text). Only what you change is applied |
 | Write in the shape | Puts the caret in a shape or text box (double-clicking does the same). Enter starts a new line, Ctrl+A takes only the words of the shape, Esc goes back to the shape |
-| Save the object's own file… | Writes the embedded object (a spreadsheet, a chart, a metafile …) as the file it came from |
+| Open the embedded file | Opens the file in the object in a tab of its own (a double click does the same); a kind MyOmniDocs does not open is saved |
+| Save the object's own file… | Writes the embedded object (a spreadsheet, a chart, a metafile …) as the file it came from, under its own name |
 | Play the film, Save the film's file… | Plays a film put in with **Insert → Film…** or found in the document (double-clicking works too). A kind that cannot be played shows its preview and can be saved as a file. Print and PDF show the preview picture |
 | Open an object's link | Hold Ctrl and click the picture or shape |
 | Crop | Eight handles set the part that shows; dragging inside moves the picture. Enter takes it, Esc leaves it |
@@ -414,7 +415,7 @@ These are in **Format → Section and page look**.
 ### Review
 
 - **Track changes** (Ctrl+Shift+E): typed text is underlined and colored, deleted text is struck through, with the author and time (the author name is in **Settings → New documents**). Accept or reject them one by one or all at once. The **Review** tab of the right panel lists them.
-- **Comment** (Ctrl+Alt+M) attaches a remark to the selected text; reply to it and mark it resolved. **Comment tools** go to the next and previous one. Replies and resolved comments are saved as such in `.docx` and `.odt`.
+- **Comment** (Ctrl+Alt+M) attaches a remark to the selected text; reply to it and mark it resolved. **Comment tools** go to the next and previous one. Replies and resolved comments are saved as such in `.docx`, `.odt`, `.rtf` and `.doc`.
 - **Markup**: **All markup**, **Simple markup** with only a line beside changed text, **No markup** as the text will be, and **Original** as it was. **Show in balloons** puts deleted text and comments beside the page. Printing and PDF follow the chosen markup; **Print comments and signs too** adds the comments as a list at the end.
 - With **Filter the markup…** you choose reviewers and kinds; **Accept (Reject) the shown** then takes only what is shown. **Reviewer name and color…** sets your own, and **Review statistics…** counts what each person changed and said.
 - **Lock tracking…** keeps tracking on and stops anyone accepting or rejecting changes (the password is optional). Choose it again to unlock.
@@ -443,7 +444,7 @@ The **Mailings** menu makes letters, envelopes and labels for a list of recipien
 2. **Insert merge field…** puts a field such as «Name» at the caret. **Rule: If… Then… Else…** writes one text or another by a field's value (for example "local" when City = Seoul). **Rule: Record number** and **Rule: Next record** are fields too (Next record puts several records on one page, as on labels).
 3. **Edit recipient list…** leaves records out by hand or by rules (=, ≠, <, >, contains, empty…).
 4. **Preview results** shows the record's values in place of the «names»; **First, Previous, Next, Last record** move through them.
-5. **Finish: edit individual documents** makes a new document (a section a record); **Finish: save each as a file…** writes one file a record, named after it; **Finish: to PDF…** writes the merged letters straight to a PDF file, without the print window (each letter on a new page; the text in the PDF is real text with its fonts embedded, so it can be selected, searched and copied — in a browser, allow the page to read the fonts of the computer when asked; a browser that cannot asks for a font file); **Finish: print…** opens the print window with the merged letters.
+5. **Finish: edit individual documents** makes a new document (a section a record); **Finish: save each as a file…** writes one file a record, named after it; **Finish: to PDF…** writes the merged letters straight to a PDF file, without the print window (each letter on a new page; the text in the PDF is real text with its fonts embedded, so it can be selected, searched and copied — in a browser, allow the page to read the fonts of the computer when asked; a browser that cannot asks for a font file); **Finish: print…** opens the print window with the merged letters; **Finish: send as e-mail…** (desktop) makes one message for each record with an address, as a formatted message, plain text or an attached document. `«Field»` in the subject is filled in. Before anything is sent a window shows the number of messages and the first recipients; they go through your mail program or the mail server of Settings → **E-mail**.
 
 **Envelopes…** and **Labels…** start a new document of the chosen envelope size or label sheet, with the address fields and the same data. Merge fields are saved in `.docx` files as merge fields, and the recipients stay with the document in `.odocx`.
 
@@ -461,13 +462,13 @@ The **Mailings** menu makes letters, envelopes and labels for a list of recipien
 
 ### More to insert
 
-**Column break** (Ctrl+Shift+Enter), **Date and time…** (as text or a field that updates), **Object…** (a file embedded in the document or linked to it), **Text from file…**, **Signature line…**, **QR code…**, **Bar code…** (Code 128 or EAN-13), **Chart…** (typed data drawn as a column, bar, line, pie or other chart), **Diagram…** (the lists, processes, cycles, hierarchies and other layouts of the presentation editor, from lines of text indented with tabs) and **Drawing canvas…** (pencil, lines, arrows, rectangles and ellipses).
+**Column break** (Ctrl+Shift+Enter), **Date and time…** (as text or a field that updates), **Object…** (a file embedded in the document, or a link to it; an embedded file shows as an icon with its name and is written in `.docx`, `.doc`, `.odt`, `.rtf`, `.hwp` and `.hwpx` as a real embedded object, files other programs embedded come in the same way), **Text from file…**, **Signature line…**, **QR code…**, **Bar code…** (Code 128 or EAN-13), **Chart…** (typed data drawn as a column, bar, line, pie or other chart), **Diagram…** (the lists, processes, cycles, hierarchies and other layouts of the presentation editor, from lines of text indented with tabs) and **Drawing canvas…** (pencil, lines, arrows, rectangles and ellipses).
 
 Charts, diagrams and drawings stay editable. Double-click one, or use the right-click menu or **Insert → Charts and graphics → Edit chart, diagram or drawing…**: its window opens filled in (a chart's data sheet, a diagram's text pane, layout and colours, a drawing's strokes). `.docx` keeps them as a real chart (its data as an embedded workbook), a diagram and a group of shapes, `.odt` as a chart object and a drawing group, and they come back as charts, diagrams and drawings.
 
 **Columns**: the number of columns and the gap in the right panel's **Layout** tab show on screen as they print. **Line between** draws a line between the columns. To mix one column and several on a page, divide the text with a **Section break (continuous)** and set the number of columns for each section; `.docx` and `.odt` keep this too. A **Column break** goes on in the next column; when the last column is full the text goes on on the next page.
 
-A long paragraph does not move as a whole: it is split between two lines and goes on in the next column or on the next page (at least two lines stay together). A table is split between two rows, and its heading row is shown again at the top of the next page. The caret, selections, comments and tracked changes work in a split paragraph as in any other. To keep a paragraph in one piece, switch on **Keep lines together** in the right panel.
+A long paragraph does not move as a whole: it is split between two lines and goes on in the next column or on the next page (at least two lines stay together). A table is split between two rows, and its heading row is shown again at the top of the next page; a table that stands in a cell goes on over the pages in the same way. The caret, selections, comments and tracked changes work in a split paragraph as in any other. To keep a paragraph in one piece, switch on **Keep lines together** in the right panel.
 
 **Link text boxes**: select a text box, choose **Link to the next text box…** and pick the box that the text runs on into. Text that does not fit flows into the next box after each change and when the document opens. The links are kept in `.hwp`, `.hwpx`, `.docx` and `.odt`, and print and PDF show what the screen shows.
 
@@ -510,6 +511,7 @@ These are in the **Edit** menu, and under **Hanja and synonyms** in the right-bu
 - **Table → Draw table**: drag a box to make a table of that size, then draw a line in it to split the cells there. The bar at the top sets the line's style, width and colour.
 - **Table → Table eraser**: drag over a line between cells to join them. With **Shift**, the cells stay and only the line is hidden. End with Esc or **Done**.
 - **Insert → Draw with pen** writes on the page with a pen and a highlighter, by mouse, touch or pen; a pen's pressure changes the width. The eraser takes whole strokes, or only the part it touches. Ink is kept as a drawing over the text.
+- **Insert → Handwriting to text** reads what was written with the pen (Korean, English, digits) and puts it in the text as a paragraph where it was written. It takes the chosen handwriting, or all on the page; **To text** on the pen bar and the right-button menu of the handwriting do the same. Drawings stay as they are, and one Undo brings the handwriting back. Write clearly, in lines with some room between them, and look through the result: some letters may be misread.
 
 ### Manuscript paper and vertical writing
 
@@ -554,10 +556,13 @@ A browser cannot read folders and finds the files by name: open the sub-document
 
 HWP documents (`.hwp`, version 5.0, and the older HWP 3.x files) and HWPX documents (`.hwpx`) open, edit and save in the document editor. The `.doc` (97–2003) binary format opens and saves as well: **Save** keeps an opened `.doc` file in its format, and **File → Export as → Document 97–2003 (.doc)…** writes a copy.
 
+Saving as `.rtf`, `.doc` or `.odt` loses nothing. Heading numbers and lists are written as real numbered lists, and headers or footers that change within a section as sections that run on, so other programs show them right too. An embedded file that stands beside the text is written in line in `.rtf` and `.doc`. What a format has no place for (ruby text, content controls, cell gradients and the like) is stored in a part of the file of its own. MyOmniDocs brings it back when it opens the file; other programs show the nearest thing. What you change and save in another program opens as you changed it.
+
 - **Opening** reads letters (Korean and Latin fonts, size, width, spacing, emphasis marks, underline and overline), paragraphs (four kinds of line spacing, tabs, borders), styles, numbers and bullets, heading numbers, sections and columns, headers and footers, page numbers and what a page hides, master pages, page borders and backgrounds, footnotes and endnotes with their shape, fields, bookmarks, links, comments with replies, tracked changes and proofreading signs.
 - **Tables:** merged cells, exact column widths and row heights, inner and outer margins, cell spacing, the kind of line on each side and diagonal lines, color, pattern, gradient and picture backgrounds, backgrounds over several cells, captions, positions measured from the paper or the page, tables treated as characters, how they split over pages, cell names and protection are read, shown on screen, in print and in PDF, and kept when you save. A table treated as a character stands in one line with the text before and after it, and text runs beside a narrow table placed from the page or the paper.
 - **Paragraph boxes and list numbers:** paragraphs in a row with the same borders are drawn as one box where the file joins them. Numbers of a list have the size, weight and color the file gives them.
 - **A column break** in text of one column begins a new page.
+- **Pages** begin with the lines they began with when the document was last saved, where the file keeps the places of its lines. After a change the text flows on by what fits, from the place of the change.
 - **Pictures and objects:** PNG, JPEG, GIF, BMP, TIFF, PCX, WMF, EMF, SVG and EPS pictures (what the screen cannot show is converted for showing, and the file itself is kept), linked pictures (a box stands for one that is missing; it is not printed), drawn lines, rectangles, ellipses, arcs, polygons, curves and connectors with line kinds, arrowheads, gradients, patterns, picture fills and shadows, text boxes, groups within groups, captions on all four sides, equations with their script, decorative text, form fields, charts and embedded objects (their preview is shown, their data kept). They keep their place in the text, cells, headers and notes. **Object properties…** changes all of it.
 - **Page backgrounds** made of a color, a gradient or a picture are shown and kept.
 - Picture bullets, text boxes whose text runs on into the next box, several headers within one section, and films are shown and kept as well. A film of a kind that cannot be played here shows its preview picture. An object that lies wholly outside its cell is not shown, as in the original program; it stays in the file.
@@ -868,7 +873,7 @@ In **View**.
 - A new control sits next to the selection and is linked to a cell two columns to the right. For a drop-down list or a list box, select the list's range first: it becomes the input range.
 - The controls work in the sheet: ticking a check box writes TRUE or FALSE in the linked cell, an option button writes its number in its group (1, 2, …), a list writes the number of the picked item, and the spin button and scroll bar write their value. Formulas can use the linked cell.
 - To select a control without using it, Ctrl+click it or click its edge; then drag it to move or resize it. **Format control…** (also on its right-click menu and in the Object panel) sets the caption, cell link, input range, drop-down lines, group, minimum, maximum, step, page change, direction and alternative text. A button also has a **Macro** field; the name is kept with the file so the macro tools can run it.
-- Saved in `.xlsx` and `.xls` as the classic form controls, and in `.ods` and `.json` for this program. In `.xls` the macro of a button comes back only in this program.
+- Saved in `.xlsx` and `.xls` as the classic form controls, and in `.ods` and `.json` for this program. The macros of buttons and shapes are saved along.
 
 ### Shapes, decorative text and drawing
 
@@ -881,8 +886,10 @@ Draw on a sheet from **Insert → Shapes and drawing** or the shape button of th
 - **Placement** says whether an object moves and sizes when rows and columns are added or resized, only moves, or stays.
 - **Link text to a cell…** (for example `A1`) makes the shape show that cell's content and follow it.
 - **Draw with a pen** writes over the cells with a pen, a highlighter and an eraser. The mouse, a finger and a pen all work; a pen's pressure sets the width.
+- **Handwriting to text** turns the chosen handwriting, or all on the sheet, into text boxes in its place (Korean, English, digits). **To text** on the pen bar does the same.
 - With a picture selected there are **Crop**, **Crop to shape…** and **Brightness, contrast, transparency…**. An outline gives it a border.
 - **Picture in a cell…** puts a picture inside a cell: it is sorted and resized with the cell. **Move picture into/out of the cell** changes a floating picture into one in a cell and back.
+- **Insert → File object** puts any file on the sheet. Double-click it, or choose **Open object**, to open it in a new tab (a file this program cannot open goes to the save window); **Save object as a file…** takes it out again. The file is kept inside `.xlsx`, `.xlsb`, `.xls` and `.ods` files, and macros put one in with `Shapes.AddOLEObject`.
 - Find and Replace also look in shapes. Objects are printed and exported to PDF; turn **Print** off in the Object tab to leave one out.
 - They are saved in `.xlsx`, `.ods`, `.xls` and `.json`. Other programs show a diagram as a group of shapes and ink as shapes, and a picture in a cell of an `.xls` file as a picture over the cell. Objects move along when you insert or delete only some cells under them.
 
@@ -900,7 +907,7 @@ Draw on a sheet from **Insert → Shapes and drawing** or the shape button of th
 - With **Review → Track changes** on, the program notes who changed which cell when, from what to what, and which rows, columns and sheets came or went, which cells got another format, and which macros changed. Changed cells get a border; hover over one to read its changes.
 - **Review → List of changes** shows all of them in order. **Accept** or **reject** them one by one or all together. Rejecting brings the old value back.
 - Rejecting a format change brings the old look back; rejecting a deleted sheet brings back the sheet and the formulas that used it. Changes of macros are only noted. A sheet of more than 500,000 cells cannot come back. Column widths, row heights, merged cells and conditional formats are not noted.
-- `.ods` keeps them in the standard form, which other programs show. In `.xlsx` and `.xls` they come back only in this program. The change history other programs leave in a shared `.xlsx` workbook is read and shown in the list.
+- `.ods`, `.xlsx` and `.xls` keep them in the change history each format has, and the history other programs leave in a shared workbook (moved cells, notes and names too) is read and shown in the list. What a format has no place for, such as the contents of a deleted sheet, macros, or formatting in `.xls`, and the changes of an `.xlsx` with tables or threaded comments, comes back only in this program.
 
 ### Linked pictures
 
@@ -916,7 +923,7 @@ In **Data → Get data**.
 - **From workbook…**: pick a workbook (`.xlsx`, `.xls`, `.ods`, `.csv`, `.json`), a sheet and a range or name. **Keep linked** keeps the source so it can be refreshed.
 - **From web…**: type the address and **Load**, then pick one of the page's tables. The desktop app loads any page; in the browser, only pages that allow other sites to read them.
 - **Refresh** reloads the query under the active cell, **Refresh all** every query. The desktop app reads the files again from where they were; the browser asks you to pick them again. **Queries and connections** lists them in the Review panel, where each can be refreshed or removed.
-- The queries are kept with their settings: in `.xlsx` as data connections, in `.ods` and `.json` for this program.
+- The queries are kept with their settings: in `.xlsx` as data connections (those over several files as query formulas). Queries of other programs that simply take a file or a web page can be refreshed; other formulas are kept as they are. They are kept in `.ods` and `.json` for this program.
 
 ### Accessibility, inspection and properties
 
@@ -950,7 +957,7 @@ Start from **New presentation** or a tile of the **Presentation templates** card
 - Click an object to show its handles. While dragging, guides appear at the other objects' edges and the slide's center. The round handle on top rotates; the arrow keys nudge. Drag over empty space or Shift+click to select several.
 - Text: double-click to edit. Bold, italic, underline, strikethrough, superscript and subscript, Larger text (Ctrl+]) and Smaller text (Ctrl+[), text color, highlight, alignment (Ctrl+L/E/R/J), bulleted and numbered lists, indent, line spacing, Align text (top, middle, bottom), Vertical text.
 - **Connector…** joins two shapes with a straight, elbow or curved line. When a shape moves, the line follows.
-- **Draw with a pen** writes on the slide with a pen, a highlighter and an eraser (mouse, finger or pen).
+- **Draw with a pen** writes on the slide with a pen, a highlighter and an eraser (mouse, finger or pen). **Handwriting to text** (also **To text** on the pen bar) turns the chosen handwriting, or all on the slide, into text boxes in its place.
 - **Decorative text…** inserts styled lettering as an object; **Format → Font → Text effects…** gives the selected text an outline, a shadow and a glow.
 - **Format → Picture**: **Crop** (drag the handles, drag the picture to choose what shows), **Crop to shape…**, **Brightness, contrast, transparency…**.
 - **Alt text…** describes an object for someone who cannot see it.
@@ -1046,7 +1053,7 @@ The print window prints one slide a page, or slides with their notes.
 - **Hyperlink** (Ctrl+K) links to a web page, an e-mail address or a place in this presentation (next, previous, first, last, last slide viewed, a given slide, a custom show, end show). A shape can also have a screen tip, something to do when pointed at, and a sound when clicked. Ctrl+click follows a link while editing.
 - **Action button** adds a button that goes to the next, previous, first or last slide, or ends the show.
 - **Slide zoom** inserts a picture of another slide; in the show a click on it goes there. **Section zoom** shows a whole section and comes back. **Summary zoom** adds a first slide with a zoom to each section (or each slide). **Return to this slide** in the right panel changes what happens afterwards.
-- **File object** puts any file on the slide. **Open object** opens it in a new tab; **Save object as a file…** takes it out again.
+- **File object** puts any file on the slide. **Open object** (or a double-click) opens it in a new tab; **Save object as a file…** takes it out again.
 
 ### More objects
 
@@ -1076,7 +1083,7 @@ The print window prints one slide a page, or slides with their notes.
 
 - **Print handouts** prints 1, 2, 3, 4, 6 or 9 slides a page (with lines for notes at 3 a page). **Print settings…** chooses slides, notes, handouts or the outline, the range, the order, colors, frames and hidden slides.
 - **Review → Check spelling while typing** and **Spelling…** work as in documents (see [Spelling](#spelling)); find and replace also covers diagrams and notes.
-- **Save as** also offers **Presentation 97-2003 (.ppt)**; a PPT file you open is saved as PPT again. Other programs open its tables and charts as tables and chart objects. From a file of version 95 only texts, boxes, lines and pictures are read; older files cannot be opened.
+- **Save as** also offers **Presentation 97-2003 (.ppt)**; a PPT file you open is saved as PPT again. Other programs open its tables and charts as tables and chart objects. From a file of version 95 texts, colors, boxes, lines, pictures and notes are read (other shapes show as boxes); older files cannot be opened.
 
 ### Exporting a presentation
 
@@ -1142,7 +1149,7 @@ Pick a tool on the format bar or in the **Annotate** menu and use it on the page
 | Sticky note | A note icon where you click; hover to read it |
 | Text box, Callout | Drag a box and type in it; a callout starts at the place it points to |
 | Attach a file to the page | Puts a file where you click |
-| Pen | Draw freely |
+| Pen | Draw freely. **Annotate → Shapes → Handwriting to text** turns what was written into a text box: the strokes standing together with the chosen one, or all on the page |
 | Rectangle, Ellipse, Line, Arrow | Drag to draw |
 | Polygon, Connected lines, Cloud | Click each corner; double-click or Enter ends it |
 | Stamp | Choose Approved, Rejected, Draft, Confidential, Final, Reviewed, Void or Urgent and stamp it; **My own stamp…** makes one of words or a picture |
@@ -1195,6 +1202,7 @@ The **Pages** menu (also the context menu of the page thumbnails):
 - **Edit → Pictures → Select picture**: click a picture of the page, then drag it or its corners, move it a little with the arrow keys, or press Delete to remove it. **Replace picture…** and **Turn the picture 90°** are there too (also in its context menu).
 - **Sounds and films**: press the round button on the page to play one (Esc closes it). Nothing plays by itself and files outside the document are not opened. Formats that cannot be played, and 3D models, can be saved as files.
 - **Edit → Drawings of the page → Select drawing**: click a box, line or other drawing of the page, or drag a frame around several. Drag them or use the arrow keys to move them, pull a corner to resize them, press Delete to remove them. **Fill color of the drawing…**, **Line color of the drawing…**, **Line width of the drawing…** and **Turn the drawing 90°** are in the same menu and in the right panel.
+- **Copy, cut and paste**: Ctrl+C or Ctrl+X takes the drawings or the note you picked, Ctrl+V puts them on another page or in another PDF (from the right-click menu, where you clicked). Ctrl+D makes one more. Drag a drawing or a note onto another page, or use **Move to another page…**, to move it there (hold Ctrl while dragging to copy). Other programs get a copied drawing as a picture, and pictures and text of the clipboard can be pasted on a page.
 - **Edit → Link**: drag a box over the page and choose a web address or a page of this document. Choose the link with the select tool and **Edit annotation…** to change it. **Make links of addresses** turns every web and e-mail address in the text into a link.
 
 ### Korean and other scripts
@@ -1237,12 +1245,13 @@ A PDF with form fields shows them as boxes you can type in, tick and choose from
 
 ### Text recognition, comparison and file size
 
-- **Tools → Recognize text (OCR)…** reads scanned pages (this page or all of them) and puts an invisible text layer on them, so you can search, select and copy their text. Pages that already have text are left alone. **Language** is automatic (Hangul, Hanja and English), Korean (Hangul and Hanja), Korean (Hangul only) or English. It reads Hangul (the 2,350 common syllables), Hanja (4,622 Chinese characters in their traditional forms), Latin letters, digits and punctuation, also mixed in one line. For documents without Hanja, **Hangul only** is the surest. A dense page takes some seconds in the browser. Recognition runs on this computer and needs no font. Handwriting, brush styles and simplified characters are not read, and characters that look almost the same (勺 and 勻, 刀 and 刃) may be mixed up.
+- **Tools → Recognize text (OCR)…** reads scanned pages (this page or all of them) and puts an invisible text layer on them, so you can search, select and copy their text. Pages that already have text are left alone. **Language** is automatic, Korean (Hangul only), Chinese or English. It reads all Hangul syllables, Chinese characters in their Korean, traditional and simplified forms, Latin letters, digits and punctuation, also mixed in one line, and in small print (9 pt scanned at 150 dots an inch); at 100 dots an inch somewhat more letters are misread. For documents without Chinese characters, **Hangul only** is the surest. A dense page takes some seconds. Recognition runs on this computer and needs no font or download. Clear handwriting in Korean, English and digits is read too, with more mistakes than print: check it. Running, joined-up letters are often misread, and characters that look almost the same (勺 and 勻, 刀 and 刃) may be mixed up.
 - **Compare with another PDF…** compares the texts word by word. The bottom panel's **Differences** tab lists what was added, removed or changed, and the differences are marked on the pages.
 - **Compare the look with another PDF…** compares the pages as pictures and also finds changed pictures, drawings, colors and places. They are listed in **Differences** and marked on the pages.
 - **Reduce file size…**: choose a **level** (smallest, usual, for print, pictures untouched) or set it yourself. Pictures are compressed again (quality, largest side, resolution), repeated content is stored once, and metadata, bookmarks, attached files and scripts can be left out or form fields and comments flattened. **Compact structure** also writes the file in a smaller form.
-- **Save as PDF/A (archive)…** saves a copy for long-term archiving in the standard you choose (PDF/A-2b, 2u, 2a, 3b, 3u, 3a, or the accessibility standard PDF/UA-1): missing fonts are embedded, things the standard does not allow (such as JavaScript) are removed (attached files stay only in PDF/A-3), and a color profile and XMP metadata are added. Standards that need tags can be chosen after **Fix accessibility**. If anything is left that breaks the rules, you are told.
-- **Check PDF/A rules…** lists which rules of the chosen standard the document breaks (metadata, color profile, fonts not embedded, JavaScript, attached files, blend modes, annotation settings and more) and whether Save as PDF/A fixes each.
+- **Save as PDF/A or PDF/X (archive, print)…** saves a copy for long-term archiving or for a printing house in the standard you choose (PDF/A-2b, 2u, 2a, 3b, 3u, 3a, PDF/X-1a, X-3, X-4, or the accessibility standard PDF/UA-1): missing fonts are embedded, things the standard does not allow (such as JavaScript) are removed (attached files stay only in PDF/A-3), and a color profile and XMP metadata are added. Standards that need tags can be chosen after **Fix accessibility**. If anything is left that breaks the rules, you are told.
+  - The print standards (PDF/X) add a CMYK print condition (CGATS TR 001, with its profile) and a trim box and leave out notes, form fields and actions (notes that print are drawn into the page). **PDF/X-1a** turns all colors into CMYK and spot inks, **PDF/X-1a** and **PDF/X-3** merge transparent parts into pictures of 300 dpi, and **PDF/X-4** keeps transparency and layers.
+- **Check PDF/A and PDF/X rules…** lists which rules of the chosen standard the document breaks (metadata, color profile, fonts not embedded, JavaScript, attached files, transparency, RGB colors, trim box, annotation settings and more) and whether saving in that standard fixes each.
 
 ### Headers, footers and conversion
 
@@ -1269,7 +1278,7 @@ The assistant works with a model server you choose; nothing is sent anywhere unt
 - **Address**, **key** (only if the server needs one: the desktop app keeps it in the system's credential store, the browser in this browser's storage) and **model** (**Load models** lists what the server offers).
 - **Test connection** asks the server for its models and says how many it found.
 
-**Tools → AI assistant → AI assistant panel** (Ctrl+Shift+A) opens the panel on the right. Type a request in its box, then press an action. The answer streams into a preview; nothing changes until you press its button (**Insert at caret**, **Replace selection**, **Put formula in cell**, **Add slides**, …) — one Undo (Ctrl+Z) takes the whole change back. **Copy**, **Discard** and **Stop** do what they say. If no server is set up, the panel says so and offers a button to the settings.
+**Tools → AI assistant → AI assistant panel** (Ctrl+Alt+A) opens the **AI assistant** tab of the right panel. The tab is always in the panel's row, so you can also simply click it, and the document keeps its width. The same shortcut goes back to the panel's other tab. Participants and chat, and named versions, come up as tabs in the same place when they are needed; **Close** in the panel's title row takes those away. Type a request in its box, then press an action. The answer streams into a preview; nothing changes until you press its button (**Insert at caret**, **Replace selection**, **Put formula in cell**, **Add slides**, …) — one Undo (Ctrl+Z) takes the whole change back. **Copy**, **Discard** and **Stop** do what they say. If no server is set up, the panel says so and offers a button to the settings.
 
 | Editor | Actions (also on the right-click menu → AI assistant) |
 |---|---|
@@ -1293,7 +1302,7 @@ Writes down what you say: in documents, spreadsheet cells, the text of presentat
 
 ## Macros
 
-Macros are small scripts that do what you would do by hand. They are written in JavaScript and run in a sandbox: a macro cannot reach the network, files or this computer's storage — only the documents, through the calls listed in the [Macro reference](#macro-reference).
+Macros are small scripts that do what you would do by hand. They are written in JavaScript and run in a sandbox: they reach the documents through the calls listed in the [Macro reference](#macro-reference), and nothing else. Macros of other office programs (VBA) can do more, with your permission each time: see [What VBA macros can reach](#what-vba-macros-can-reach).
 
 **Tools → Macros**:
 
@@ -1319,7 +1328,17 @@ A file made by another office program may carry macros written in VBA. They are 
 - **Forms:** the form designs inside the file are shown and work (text boxes, lists, buttons, option buttons, pages and so on). A form's `QueryClose` can refuse to close, `KeyDown` can change or swallow a key, and a form can scroll, take a picture from a file you choose (`LoadPicture`) and go to a print window (`PrintForm`).
 - **Draw a form:** **Add user form** in the macro editor, or choose a form in the project and press **Form** (F7) to switch between form and code. Pick a control in the toolbox and drag it out on the form; drag it to move it, pull a handle to size it, use the arrow keys for small steps and Delete to remove it. The property table beside the form changes name, caption, size, colours, font, picture and the rest. A double click on a control opens the code behind it and writes the empty event procedure when there is none. Right click for copy, cut, paste and order. **Run** shows the form. To put a control into another frame or page, cut it and paste it there. Pictures are kept as JPEG.
 
-What macros can reach: the workbook, its sheets, cells, formats, charts, names, filters and sorting; the text, its paragraphs, tables, bookmarks, styles, find and replace; the slides, shapes and their text; message boxes, input boxes, dictionaries, collections and regular expressions. What they cannot: start programs, call system libraries, create other programs' objects, or use files on their own. When a macro reads or writes a text file or places a picture, you pick the file in a dialog; when it opens a link, you are asked first. Anything else stops the macro with an error and its line number.
+### What VBA macros can reach
+
+- **Documents:** the workbook, its sheets, cells, formats, charts, names, filters and sorting; the text, its paragraphs, tables, bookmarks, styles, find and replace; the slides, shapes and their text; message boxes, input boxes, dictionaries, collections and regular expressions. A macro may close its documents and quit the app; unsaved changes are asked about.
+- **Embedded files:** `AddOLEObject` with a file name puts a file into a document, in the text or placed freely; a link to the file or an empty object of another program is refused with an error.
+- **Files:** reading and writing (text, binary and random files), making and copying folders and files. You are asked once for each file or folder in a run. In a browser you pick the file instead.
+- **Programs, deleting, moving** (desktop only): starting programs (`Shell`), deleting (`Kill`, `RmDir`), moving and renaming files and folders, their attributes, drives, the environment, and keys for other programs (`SendKeys`, on Windows). These are refused until you set Settings → **Macros** → *Programs, deleting and moving* to **Ask each time**. Then a window names the macro, the action, the program with its arguments and every file with its full path: **Allow once**, **Allow for this run** (the same again needs no question until the macro ends) or **Refuse**. Enter, Esc and closing the window refuse. What is deleted goes to the recycle bin; where there is none, the window says so.
+- **Never allowed:** deleting or moving the system's folder, the program folders, the root of a drive, your own user folder itself, or writing program files and scripts.
+- **Messages:** `SendMail` and a mail merge to e-mail show the number of messages and the first recipients before anything is sent (see [Sharing](#sharing)).
+- **The macro project** (`VBProject`) is open to macros only when you switch on *Access to the macro project* in the settings. What a macro changes there works from the next run on.
+
+System libraries (apart from a few timing calls), objects of other programs, the registry, DDE, add-in libraries (XLL) and the old macro sheets stay closed: such a line stops the macro with an error and its number.
 
 ### Security
 
@@ -1417,15 +1436,27 @@ Several people can edit one document at the same time over the local network —
 
 ## Cloud drives
 
-**File → Cloud drives** opens and saves documents on a WebDAV drive (many storage services and NAS boxes offer one) or on a synced folder of this computer.
+**File → Cloud drives** opens and saves documents on a WebDAV drive (many storage services and NAS boxes offer one) or on a synced folder of this computer; the desktop app also on the drives behind `graph.microsoft.com`, `googleapis.com` and `dropboxapi.com`, and on storage that speaks S3.
 
 - **Cloud drives…** (Settings → **Cloud drives**) adds a WebDAV drive (address, user name, password) or, on the desktop, a local synced folder. The password is kept in the system's credential store (in the browser, in this browser's storage). **Test** checks the drive.
+- **Add S3 storage…** asks for the server's address, the bucket, its region, the access key and the secret key (kept in the credential store). Requests are signed (signature version 4), so the secret itself is never sent.
+- **Services with a sign-in:** press the button with the service's address, enter the client ID of an app you registered there (below) and sign in in your browser. The app gets only a token, kept in the credential store and renewed by itself; **Sign out** forgets it.
 - **Open from cloud…** browses the drive's folders and opens the file you pick. The tab remembers where it came from: **Save** (Ctrl+S) writes it back.
 - **Save to cloud…** picks a folder and a name (**New folder** makes one).
 - If someone else changed the file on the drive since you opened it, saving does not overwrite it silently: choose **Overwrite** or **Save a copy**.
 - The start page's **Cloud drives** card lists the drives and the files opened from them lately.
 
-In the browser the drive must allow requests from the page.
+In the browser the drive must allow requests from the page; only WebDAV drives work there.
+
+### Registering an app for a service
+
+The services let only registered apps in, so you register one of your own once (it is free). Give it the redirect address `http://localhost:47831/`; the port can be changed when you add the drive.
+
+| Service | Where | What to choose |
+|---|---|---|
+| `graph.microsoft.com` | `entra.microsoft.com` → App registrations → New registration | Accounts in any directory and personal accounts; platform *Mobile and desktop applications* with the redirect address; permissions `Files.ReadWrite` and `offline_access`. Copy the *Application (client) ID*. |
+| `googleapis.com` | `console.cloud.google.com` → APIs & Services | Switch on the drive API, make the consent screen with yourself as a test user, then Credentials → OAuth client ID → *Desktop app*. Copy the client ID and the client secret. |
+| `dropboxapi.com` | `dropbox.com/developers/apps` → Create app | *Scoped access*, full access; add the redirect address; permissions `files.metadata.read`, `files.content.read` and `files.content.write`. Copy the *App key*. |
 
 ## Sharing
 
@@ -1434,6 +1465,7 @@ In the browser the drive must allow requests from the page.
 - **Share link…** starts a co-editing session (desktop app) and copies its link; whoever opens it on the network joins the document.
 - **Send by e-mail** attaches the document (in its format, as it is now) to a new message of the system's mail program. Where the system has no such program the file is saved and shown in its folder, ready to attach. In the browser the file is downloaded.
 - **Send as PDF** does the same with a PDF of the document. In the browser the print window opens: choose *Save as PDF*.
+- Mail merges and macros send several messages: Settings → **E-mail** chooses between the system's mail program (each message opens ready to send; many are put into a folder) and a mail server (address, port, encryption, user name, password, sender). **Test connection** signs in without sending anything. Without encryption no password is sent.
 
 ## Tools of every editor
 
@@ -1471,7 +1503,7 @@ When a file cannot be opened, the program offers to recover what can still be re
 
 - **File → Final and password → Mark as final** leaves a mark in the file. Next time it opens read-only, and **Edit anyway** lets you change it. The mark prevents changes by mistake; it is not a password.
 - **Password for the presentation…** locks the file with a password from the next save on. An older `.ppt` can be opened and locked too, but the lock of that format is weaker than that of `.pptx`; a notice says so when you save.
-- **File password**: spreadsheets (`.xlsx`, `.ods`) are locked the same way. Locked `.xlsx`, `.xls`, `.ods`, `.odp` and `.pptx` files ask for the password when they open. An `.xls` file cannot be saved with a password (the encryption of that format is weak, so it is not used). Files locked in the oldest ways (`.xls`, `.ods`) and in the newest one (`.ods`, `.odt`) open too.
+- **File password**: spreadsheets (`.xlsx`, `.ods`, `.xls`) are locked the same way. Locked `.xlsx`, `.xls`, `.ods`, `.odp` and `.pptx` files ask for the password when they open. The lock of `.xls` is weaker than that of `.xlsx`, and as that format has it, macros inside are not encrypted. Files locked in the oldest ways (`.xls`, `.ods`) and in the newest one (`.ods`, `.odt`) open too.
 
 ### Screen pictures, camera, scanner
 
@@ -1523,8 +1555,9 @@ In every editor, documents that are not saved are kept aside; after a crash open
 | Start page | Show the start page, number of recent files, moving background and its speed, card opacity, which cards to show |
 | Screen change | The kind with its preview, duration, speed curve, depth, also when going back |
 | AI connection | The model server: its kind, address, key and model; Test connection |
-| Macros | Macro security (disable all, ask, trusted folders only) and the trusted folders |
-| Cloud drives | WebDAV drives and synced folders: add, test, remove |
+| Macros | Macro security (disable all, ask, trusted folders only), the trusted folders, programs, deleting and moving (refuse or ask), access to the macro project |
+| E-mail | Mail program or mail server for mail merges and macros: server, sign-in, sender, test |
+| Cloud drives | WebDAV drives, services with a sign-in, S3 storage and synced folders: add, sign in, test, remove |
 | Dictation | Download, check and delete speech models; language, microphone, spoken punctuation, showing the text being recognized, the pause that ends a phrase |
 | PDF signatures | Whether to ask online about revoked certificates, and whether to keep validation data when signing |
 | Co-editing | Your name, the network a session listens on, its port |
@@ -1548,6 +1581,7 @@ The palette button on the toolbar picks a theme directly. The flag button or Ctr
 | Ctrl+F / Ctrl+H | Find / Find and replace |
 | Ctrl+Shift+1 / 2 / 3 | Navigator / Inspector / Bottom panel |
 | Alt+Q | Search commands |
+| Ctrl+Alt+A | AI assistant |
 | Ctrl+Shift+H | Clipboard history |
 | F6 / Shift+F6 | Move to the next / previous area |
 | Ctrl+Shift+K | Language |
@@ -1648,6 +1682,6 @@ The keys inside the slide show are listed under "The slide show" above.
 - **A file will not open**: a password-protected file asks for its password. For a damaged file the program offers to recover what can still be read (**File → Convert, repair, templates → Repair a damaged file…**).
 - **Fonts look different**: when a file's font is not on this computer, a similar font is shown. The original font name is kept when saving.
 - **The layout differs a little in another program**: paragraphs, character formatting, tables, pictures, headers and footers, footnotes, comments and tracked changes are written in the DOCX format's own way. Features MyOmniDocs does not have, such as macros and form controls, are kept as text or left out when reading. Macros in XLSX files are also dropped on saving.
-- **XLS (97–2003) files**: values, formulas, formatting, shapes, form controls, charts, pivot tables and conditional formatting are read and written. In other programs an equation shows as its source text, and the text of a shape has one alignment. Charts that refer only to deleted ranges or to cells of other files, and pivot tables whose source is not a range of the workbook, do not open as objects you can edit (the pivot table's cells keep their values).
+- **XLS (97–2003) files**: values, formulas, formatting, shapes, form controls, charts, pivot tables and conditional formatting are read and written. In other programs an equation shows as its source text, and the text of a shape has one alignment. A pivot table whose source is not in the workbook gets the source records kept in the file on a hidden sheet **PivotData**, so you can edit it (without such records only the values of its cells stay).
 - **PPT (97–2003) files**: text and basic shapes are read.
 - **To start again from the default settings**: press **Reset to defaults** at the bottom of the settings window.

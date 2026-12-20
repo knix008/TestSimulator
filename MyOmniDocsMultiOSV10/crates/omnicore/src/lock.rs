@@ -1,5 +1,6 @@
 //! Workbooks and presentations with a password: the package inside is opened, and written again, by the
-//! word processor's encryption (docscore::crypt); OpenDocument files and old workbooks by lock_parts.rs, old presentations by lock_ppt.rs.
+//! word processor's encryption (docscore::crypt); OpenDocument files by docscore::crypt_odf, old workbooks by lock_xls.rs, old
+//! presentations by lock_ppt.rs.
 //!
 //!   pkg.unlock { data, password } → data (errors: PASSWORD_REQUIRED, PASSWORD_WRONG; a file without one as it is)
 //!   pkg.lock   { data, password } → data
@@ -17,7 +18,7 @@ fn parts(args: &Value) -> Result<(Vec<u8>, &str), String> {
 pub fn unlock(args: &Value) -> Result<Value, String> {
     let (bytes, password) = parts(args)?;
     if !crypt::is_encrypted(&bytes) {
-        let open = if bytes.starts_with(b"PK") { crate::lock_parts::open_odf(&bytes, password)? } else { match crate::lock_parts::open_xls(&bytes, password)? {
+        let open = if bytes.starts_with(b"PK") { crate::lock_parts::open_odf(&bytes, password)? } else { match crate::lock_xls::open_xls(&bytes, password)? {
             Some(b) => Some(b),
             None => crate::lock_ppt::open_ppt(&bytes, password)?,
         } };
@@ -36,9 +37,9 @@ pub fn lock(args: &Value) -> Result<Value, String> {
     }
     // An OpenDocument package names its kind first; its parts are locked one by one.
     let odf = bytes.get(30..).is_some_and(|b| b.starts_with(b"mimetypeapplication/vnd.oasis.opendocument"));
-    // A compound file that is not a locked package: an old presentation (RC4 is all its format has).
+    // A compound file that is not a locked package: an old workbook or presentation (RC4 is all these formats have).
     let old = bytes.starts_with(&[0xD0, 0xCF, 0x11, 0xE0]) && !crypt::is_encrypted(&bytes);
-    Ok(json!(STANDARD.encode(if odf { crate::lock_parts::lock_odf(&bytes, password)? } else if old { crate::lock_ppt::lock_ppt(&bytes, password)? } else { crypt::encrypt(&bytes, password)? })))
+    Ok(json!(STANDARD.encode(if odf { crate::lock_parts::lock_odf(&bytes, password)? } else if old && crate::lock_xls::is_xls(&bytes) { crate::lock_xls::lock_xls(&bytes, password)? } else if old { crate::lock_ppt::lock_ppt(&bytes, password)? } else { crypt::encrypt(&bytes, password)? })))
 }
 
 #[cfg(test)]

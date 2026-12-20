@@ -271,6 +271,22 @@ export default function checks(h) {
         same([...bytes], [...bmp], 'the file');
       }
     }, WEB],
+    ['hwp objects', 'openObject', 'an embedded file opens in a tab of its own, and is saved under its own name', async () => {
+      await page('<p>x</p>', 'p');
+      const data = btoa('# Inside');
+      await app().word.insertObject({ name: 'plan.md', mode: 'embed', data });
+      await settle();
+      v().selectObject($('img'));
+      await settle();
+      const { name, bytes } = await tools().objectData({ only: true });
+      same([name, new TextDecoder().decode(bytes)], ['plan.md', '# Inside'], 'the file');
+      const before = app().activeDoc();
+      await exec('openObject');
+      await settle();
+      const opened = app().activeDoc();
+      expect(opened !== before && /plan/.test(opened.name) && body().textContent.includes('Inside'), () => `opened: ${opened.name}`);
+      await app().closeDocument(opened, { force: true });
+    }, WEB],
     ['hwp objects', 'objectProps', 'in the PDF a shape is drawn and its words are text', async () => {
       await page(`<p>a ${shape('rect', 120, 50, '', 'boxed words')} b</p>`, '.shape');
       await tools().objectProps({ fillKind: 'linear', color1: '#ff0000', color2: '#00ff00' });

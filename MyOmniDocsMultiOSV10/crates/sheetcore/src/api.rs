@@ -174,6 +174,14 @@ fn open(args: &Json) -> Res {
     let own = detect(name, &data) == "json";
     let mut wb = load(name, &data, &lang)?;
     set_clock(&mut wb, args);
+    // Files that say the time of the place.
+    if crate::changes::of(&wb.doc).is_some_and(|c| c.local) {
+        let zone = wb.tz_minutes * 60_000.0;
+        if let Some(c) = &mut crate::misc::book_mut(&mut wb.doc).changes {
+            c.local = false;
+            c.list.iter_mut().filter(|x| x.time > 0.0).for_each(|x| x.time -= zone);
+        }
+    }
     let now = wb.now();
     for si in 0..wb.doc.sheets.len() {
         if wb.doc.sheets[si].pivots.iter().any(|p| p.filters.iter().any(|f| f.period.is_some() && f.days.is_none())) {
@@ -572,16 +580,9 @@ fn save(wb: &Workbook, args: &Json) -> Res {
         "ods" => crate::misc::api::ods_with_cameras(wb, args)?,
         "xls" => {
             // Pictures of the charts the page drew: [{ sheet, id, src: "data:image/png;base64,…" }].
-            let charts: Vec<io::xls_draw::ChartPicture> = args
-                .get("chartPictures")
-                .and_then(Json::as_array)
-                .map(|a| {
-                    a.iter()
-                        .filter_map(|p| Some((p.get("sheet")?.as_u64()? as usize, p.get("id")?.as_str()?.to_string(), p.get("src")?.as_str()?.to_string())))
-                        .collect()
-                })
-                .unwrap_or_default();
-            io::xls_write::write_drawn(wb, &charts, &crate::misc::api::camera_pictures(args))?
+            let charts = crate::misc::api::drawn(args, "chartPictures");
+            let pictures = crate::misc::api::drawn(args, "pictures");
+            io::xls_write::write_drawn(wb, &charts, &crate::misc::api::camera_pictures(args), &pictures)?
         }
         "csv" | "tsv" | "txt" if args.get("text").is_some_and(Json::is_object) => {
             let o: io::plain::TextOptions = serde_json::from_value(args["text"].clone()).map_err(|e| e.to_string())?;

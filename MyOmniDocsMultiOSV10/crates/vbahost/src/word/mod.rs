@@ -247,7 +247,7 @@ impl Kind for Node {
             Node::Pictures(_) => "InlineShapes",
             Node::Picture(_) => "InlineShape",
             Node::Shapes(_) => "Shapes",
-            Node::Shape(_, part) => ["Shape", "TextFrame", "FillFormat", "LineFormat", "WrapFormat", "ColorFormat", "ColorFormat", "ShadowFormat", "ColorFormat", "GlowFormat", "ColorFormat", "ReflectionFormat", "PictureFormat", "SoftEdgeFormat"][*part as usize],
+            Node::Shape(_, part) => ["Shape", "TextFrame", "FillFormat", "LineFormat", "WrapFormat", "ColorFormat", "ColorFormat", "ShadowFormat", "ColorFormat", "GlowFormat", "ColorFormat", "ReflectionFormat", "PictureFormat", "SoftEdgeFormat", "OLEFormat"][*part as usize],
             Node::Chart(_) => "Chart",
             Node::ChartTitle(_) => "ChartTitle",
             Node::SeriesAll(_) => "SeriesCollection",
@@ -306,6 +306,8 @@ enum Pending {
     /// A file to put in at a place (of the selection), or one bookmark of it.
     File(S, bool, String),
     Picture(floats::Coming),
+    /// A file to embed, as an icon or not.
+    Object(floats::Coming, bool),
     /// A list for a mail merge, with the query that chooses from it.
     MergeData(String),
 }
@@ -1135,6 +1137,7 @@ impl Host for WordHost {
             },
             Some(Pending::File(s, sel, part)) => self.kept(|h| h.take_file(&s, sel, &part, &answer)),
             Some(Pending::Picture(c)) => self.kept(|h| h.take_picture(c, &answer)),
+            Some(Pending::Object(c, icon)) => self.kept(|h| h.take_object(c, icon, &answer)),
             Some(Pending::MergeData(sql)) => self.kept(|h| h.take_merge_data(&sql, &answer)),
             _ => nothing(),
         }

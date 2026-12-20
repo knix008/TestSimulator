@@ -256,6 +256,8 @@ pub fn image_mime(bytes: &[u8], name: &str) -> &'static str {
         "image/x-wmf"
     } else if (bytes.len() > 44 && &bytes[40..44] == b" EMF") || name.ends_with(".emf") {
         "image/x-emf"
+    } else if crate::pict::is(bytes) {
+        "image/x-pict"
     } else if name.ends_with(".svg") || bytes.windows(4).take(512).any(|w| w == b"<svg") {
         "image/svg+xml"
     } else {
@@ -281,7 +283,8 @@ const CARRIED: &str = "<!--file:";
 /// A picture as a data URL a page can show: recorded drawings (WMF, EMF) become SVG that carries the
 /// file itself along (see `picture_file`), old bitmaps become PNG.
 pub fn picture_url(bytes: &[u8], name: &str) -> String {
-    match docscore::picconv::shown(bytes, name) {
+    let pict = if crate::pict::is(bytes) { crate::pict::svg(bytes).map(|s| (s.into_bytes(), "picture.svg".to_string())) } else { None };
+    match pict.or_else(|| docscore::picconv::shown(bytes, name)) {
         Some((mut made, as_name)) if as_name.ends_with(".svg") => {
             made.extend_from_slice(format!("{CARRIED}{}-->", docscore::util::packed_url(bytes, name)).as_bytes());
             data_url(&made, &as_name)
@@ -289,6 +292,11 @@ pub fn picture_url(bytes: &[u8], name: &str) -> String {
         Some((made, as_name)) => data_url(&made, &as_name),
         None => data_url(bytes, name),
     }
+}
+
+/// A bitmap or a scan as PNG.
+pub fn dots(bytes: &[u8]) -> Option<Vec<u8>> {
+    docscore::picconv::shown(bytes, "picture").filter(|p| p.1.ends_with(".png")).map(|p| p.0).or_else(|| docscore::picconv::bmp(bytes))
 }
 
 /// The picture file to write for a data URL: the one a shown drawing carries, else its own bytes.
@@ -317,6 +325,7 @@ pub fn extension_of_mime(mime: &str) -> &'static str {
         "image/tiff" => "tiff",
         "image/x-wmf" | "image/wmf" => "wmf",
         "image/x-emf" | "image/emf" => "emf",
+        "image/x-pict" | "image/pict" => "pct",
         _ => "bin",
     }
 }

@@ -3,7 +3,7 @@
 use super::charts::{Thing, PT};
 use super::*;
 use sheetcore::shapes::{image_el, Shape};
-use slidecore::model::El;
+use slidecore::model::{El, MediaInfo};
 
 /// Between the ids of several shapes.
 pub(super) const JOIN: &str = "\u{1}";
@@ -205,6 +205,28 @@ impl SheetHost {
         };
         let at = self.corner(uid, None)?;
         self.put_picture(uid, src, (place[0].map_or(at.0, Self::px), place[1].map_or(at.1, Self::px)), (w, h))
+    }
+
+    /// A file becomes an object; a new object of a class would need its program.
+    pub(super) fn ask_file(&mut self, uid: u32, a: &Args) -> Run<Outcome> {
+        let Some(path) = a.text(1, "filename")?.filter(|p| !p.is_empty()) else {
+            return Err(RtError::say(445, "Give a file name: new objects of other programs cannot be made.", "파일 이름을 지정하세요. 다른 프로그램의 새 개체는 만들 수 없습니다."));
+        };
+        if a.flag(2, "link")? == Some(true) {
+            return Err(not_here("AddOLEObject Link"));
+        }
+        let place = [a.num(7, "left")?, a.num(8, "top")?, a.num(9, "width")?, a.num(10, "height")?];
+        self.ask(json!({ "kind": "bytes", "path": path }), Pending::File(uid, place, path))
+    }
+    pub(super) fn file_chosen(&mut self, uid: u32, place: [Option<f64>; 4], path: &str, answer: &Json) -> Run<Outcome> {
+        let Some(data) = answer["data"].as_str() else { return Err(RtError::say(53, &format!("The file was not read: {path}"), &format!("파일을 읽지 못했습니다: {path}"))) };
+        let name = answer["name"].as_str().unwrap_or(path).rsplit(['/', '\\']).next().unwrap_or("").to_string();
+        let at = self.corner(uid, None)?;
+        let size = |v: Option<f64>, usual: f64| v.filter(|x| *x > 0.0).unwrap_or(usual);
+        let mut e = El::new("object", place[0].unwrap_or(at.0 * PT), place[1].unwrap_or(at.1 * PT), size(place[2], 96.0), size(place[3], 72.0));
+        (e.src, e.file) = (Some(format!("data:application/octet-stream;base64,{data}")), name);
+        e.media = Some(MediaInfo { kind: "object".into(), ..Default::default() });
+        self.add_shape(uid, e, "Object")
     }
 
     fn put_picture(&mut self, uid: u32, src: &str, at: (f64, f64), size: (f64, f64)) -> Run<Outcome> {

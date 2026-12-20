@@ -53,7 +53,12 @@ pub const LINKED_PICTURE: &str = "LinkedPicture ";
 
 /// The pictures the page drew of the linked ranges (`cameraPictures`: [{ sheet, id, src }]).
 pub fn camera_pictures(args: &Json) -> Vec<(usize, String, String)> {
-    args.get("cameraPictures")
+    drawn(args, "cameraPictures")
+}
+
+/// Pictures the page drew for saving: [{ sheet, id, src }].
+pub fn drawn(args: &Json, key: &str) -> Vec<(usize, String, String)> {
+    args.get(key)
         .and_then(Json::as_array)
         .map(|a| a.iter().filter_map(|p| Some((p.get("sheet")?.as_u64()? as usize, p.get("id")?.as_str()?.to_string(), p.get("src")?.as_str()?.to_string()))).collect())
         .unwrap_or_default()

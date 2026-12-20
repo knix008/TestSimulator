@@ -1208,6 +1208,8 @@ dependencies = [
  "sha1",
  "sha2 0.10.9",
  "tiff",
+ "uuid",
+ "web-time",
  "zip 2.6.1",
 ]
 
@@ -3133,8 +3135,10 @@ dependencies = [
  "docscore",
  "fontdb",
  "getrandom 0.2.17",
+ "hmac",
  "omnicore",
  "pdfcore",
+ "rustls",
  "rustls-native-certs",
  "serde",
  "serde_json",
@@ -3720,6 +3724,7 @@ dependencies = [
  "png",
  "rand_core",
  "rc2",
+ "readcore",
  "regex-lite",
  "rsa",
  "serde",
@@ -4186,6 +4191,15 @@ dependencies = [
  "once_cell",
  "smallvec",
  "yoke",
+]
+
+[[package]]
+name = "readcore"
+version = "1.0.0"
+dependencies = [
+ "png",
+ "rayon",
+ "speechcore",
 ]
 
 [[package]]
@@ -5981,6 +5995,7 @@ dependencies = [
 name = "vba"
 version = "1.0.0"
 dependencies = [
+ "base64 0.22.1",
  "cfb 0.14.0",
  "encoding_rs",
  "rust_decimal",

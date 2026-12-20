@@ -13,6 +13,7 @@ import { caretElement, markState, toggleMark } from '../editor/format.js';
 import { oldPictures } from './oldpictures.js';
 import { followParas } from './animparas.js';
 import { eraseStrokes, inkBar, inkBox, inkData, inkState, inkSurface } from '../ui/ink.js';
+import { readInk, textRoom } from '../ui/inktext.js';
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
 
 const HISTORY_LIMIT = 200;
@@ -1166,6 +1167,7 @@ export class SlideEditor {
     if (hit.type === 'chart') { this.ctx.editChart?.(this, hit); return; }
     if (hit.type === 'diagram') { this.ctx.editDiagram?.(this, hit); return; }
     if (hit.type === 'math') { this.ctx.editMath?.(this, hit); return; }
+    if (hit.type === 'object') { this.ctx.openObject?.(this, hit); return; }
     if (hit.type === 'wordart') { this.ctx.editArt?.(this, hit); return; }
     if (hit.type === 'ink') return;
     if (hit.type === 'zoom' || hit.type === 'media') return;
@@ -1454,7 +1456,7 @@ export class SlideEditor {
       onErase: (at, radius) => this.eraseInk(at, radius / s()),
       onDone: () => { if (this.ink?.erasing) { this.ink.erasing = false; this.ctx.changed(this); } },
     });
-    const bar = inkBar(this.inkBarHost(), { state: this.inkState, onChange: () => {}, onDone: () => this.setInk(false) });
+    const bar = inkBar(this.inkBarHost(), { state: this.inkState, onChange: () => {}, onDone: () => this.setInk(false), onText: () => this.ctx.inkToText?.(this) });
     this.ink = { surface, bar, id: null };
     this.el.classList.add('inking');
     this.ctx.refresh(this, 'mode');
@@ -1486,12 +1488,42 @@ export class SlideEditor {
       if (!rest) continue;
       this.change('erase', () => {
         if (!rest.length) { this.slide.elements = this.slide.elements.filter((x) => x.id !== el.id); return; }
-        const data = inkData(rest);
-        const [x, y, x1, y1] = data.box;
-        Object.assign(this.find(el.id), { x, y, w: x1 - x, h: y1 - y, rot: 0, flipH: false, flipV: false, ink: { box: data.box, strokes: data.strokes } });
+        this.setStrokes(this.find(el.id), rest);
       }, { merge: true });
       if (this.ink) this.ink.time = 0;
     }
+  }
+
+  /** Handwriting to text: the chosen handwriting, or all on the page, becomes text boxes in its place. → lines read. */
+  async inkToText() {
+    const slide = this.slide;
+    const inks = (list) => list.filter((el) => el.type === 'ink' && !el.locked);
+    const chosen = inks(this.selected);
+    const from = (chosen.length ? chosen : inks(slide?.elements ?? [])).flatMap((el) => strokesOnPage(el).map((s) => ({ id: el.id, s })));
+    const groups = await readInk(from.map((f) => f.s));
+    if (!groups.length || this.slide !== slide) return 0;
+    const taken = new Set(groups.flatMap((g) => g.strokes));
+    const made = groups.map((g) => {
+      const [w, h] = textRoom(g);
+      return { id: newId(), type: 'text', rot: 0, x: Math.max(0, g.box[0] - 7.2), y: Math.max(0, g.box[1] - 3.6), w: Math.ceil(Math.max(w * 1.08, g.box[2] - g.box[0])) + 14.4, h: Math.ceil(h) + 7.2, shape: 'rect', text: { paragraphs: g.lines.map((text) => ({ runs: [{ text, size: g.size, color: g.color }] })), vAlign: 'top', wrap: true, autofit: 'resize' } };
+    });
+    this.change('inkText', () => {
+      for (const id of new Set(from.map((f) => f.id))) {
+        const rest = from.filter((f) => f.id === id && !taken.has(f.s)).map((f) => f.s);
+        if (!rest.length) { slide.elements = slide.elements.filter((x) => x.id !== id); continue; }
+        if (rest.length < from.filter((f) => f.id === id).length) this.setStrokes(this.find(id), rest);
+      }
+      slide.elements.push(...made);
+    });
+    if (this.ink) this.ink.id = null;
+    else this.select(made.map((el) => el.id));
+    return groups.reduce((n, g) => n + g.lines.length, 0);
+  }
+  /** Gives a handwriting element other strokes (on the page). */
+  setStrokes(el, strokes) {
+    const data = inkData(strokes);
+    const [x, y, x1, y1] = data.box;
+    Object.assign(el, { x, y, w: x1 - x, h: y1 - y, rot: 0, flipH: false, flipV: false, ink: { box: data.box, strokes: data.strokes } });
   }
 
   setTool(tool) {

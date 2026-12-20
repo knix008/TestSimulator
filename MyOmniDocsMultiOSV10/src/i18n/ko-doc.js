@@ -266,6 +266,8 @@ export default {
   'cmd.mailFromFile': '기존 목록 사용…', 'cmd.mailTypeList': '새 목록 입력…', 'cmd.mailEditList': '받는 사람 목록 편집…', 'cmd.mailRemoveData': '받는 사람 목록 제거',
   'cmd.mailInsertField': '병합 필드 삽입…', 'cmd.mailIfField': '규칙: 조건(If… Then… Else…)', 'cmd.mailRecordField': '규칙: 레코드 번호', 'cmd.mailNextRecordField': '규칙: 다음 레코드',
   'cmd.mailPreview': '결과 미리 보기', 'cmd.mailFirst': '첫 레코드', 'cmd.mailPrev': '이전 레코드', 'cmd.mailNext': '다음 레코드', 'cmd.mailLast': '마지막 레코드',
+  'cmd.mailFinishMail': '완료: 전자 메일로 보내기…', 'merge.mailField': '주소가 있는 필드', 'merge.mailSubject': '제목', 'merge.mailAs': '보내는 형식', 'merge.mailAs.html': '서식 있는 메시지', 'merge.mailAs.text': '일반 텍스트', 'merge.mailAs.docx': '첨부 문서 (.docx)',
+  'merge.mailNote': '주소가 있는 레코드마다 메시지 하나를 만듭니다. 제목의 «필드»는 값으로 바뀝니다. 개수와 받는 사람을 확인하기 전에는 아무것도 보내지 않습니다.',
   'cmd.mailFinishDoc': '완료: 개별 문서 편집', 'cmd.mailFinishFiles': '완료: 레코드마다 파일로 저장…', 'cmd.mailFinishPdf': '완료: PDF로…', 'cmd.mailFinishPrint': '완료: 인쇄…',
   'cmd.envelopes': '봉투…', 'cmd.labels': '레이블…',
   'cmd.restrictEditing': '편집 제한…', 'cmd.stopProtection': '보호 중지…', 'cmd.compareDocs': '문서 비교…', 'cmd.combineDocs': '문서 병합…',

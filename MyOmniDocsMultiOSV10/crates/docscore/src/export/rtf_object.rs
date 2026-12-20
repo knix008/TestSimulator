@@ -104,6 +104,19 @@ pub(super) fn object(doc: &Document, tables: &mut Tables, out: &mut String, one:
     tables.objects.deep += 1;
     let mut text = String::new();
     match one {
+        Inline::Image(i) if crate::embedded::of(i).is_some() => {
+            let Some(e) = crate::embedded::of(i) else { return };
+            let found = bytes_of(i).or_else(|| officeart::plain_picture(&crate::embedded::icon()));
+            let (w, h) = (if i.width > 0.0 { i.width } else { 96.0 }, if i.height > 0.0 { i.height } else { 96.0 });
+            text.push_str(&format!("{{\\object\\objemb\\objw{}\\objh{}{{\\*\\objclass {}}}{{\\*\\objdata\n", tw(w), tw(h), encode(&e.prog)));
+            hex(&mut text, &e.rtf_data());
+            text.push_str("}{\\result ");
+            tables.objects.there.push(crate::embedded::url(&e.storage));
+            if let Some(found) = found {
+                file(tables, &mut text, found, (i.width, i.height), i.fx.cut().unwrap_or_default(), Some(&officeart::picture(i)));
+            }
+            text.push_str("}}");
+        }
         Inline::Image(i) if officeart::in_line(one) => {
             if let Some(found) = bytes_of(i) {
                 let look = officeart::picture(i);

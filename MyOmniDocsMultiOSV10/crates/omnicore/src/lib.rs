@@ -12,6 +12,7 @@ mod graphics;
 mod lock;
 mod lock_parts;
 mod lock_ppt;
+mod lock_xls;
 pub mod package;
 mod repair;
 

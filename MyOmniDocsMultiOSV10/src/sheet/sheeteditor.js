@@ -16,6 +16,7 @@ import { paintCellImage } from './cellimage.js';
 import { lookOf, paintFill, paintBar, paintBorders, paintCellText } from './celltext.js';
 import { drawSparkline, groupLimits } from './spark.js';
 import { paintChanges, changeTip, recording } from './changes.js';
+import { loadImage, imageCanvas } from '../slide/picture.js';
 import { miscObjects, miscList, miscSig, miscObjectBody, paintThreadMarks, threadTip, cameraPictures } from './misc.js';
 import { ShapeLayer } from './shapelayer.js';
 import { isHidden, macroOf, pressed } from './objectmacros.js';
@@ -2229,9 +2230,26 @@ export class SheetEditor {
     // Base64, like the other editors' bytes(): the app writes it with native.writeBase64.
     // The .xls format has no form for the newer chart kinds: the page draws the pictures that stand for them.
     const chartPictures = format === 'xls' ? await this.chartPictures() : undefined;
+    const pictures = format === 'xls' ? await this.plainPictures() : undefined;
     // Linked pictures go into the file as pictures of their ranges, for other programs.
     const cameras = ['xlsx', 'xlsm', 'xlsb', 'ods', 'xls'].includes(format) ? cameraPictures(this) : {};
-    return this.ctx.core('sheet.save', { id: this.id, format, ...(chartPictures?.length ? { chartPictures } : {}), ...cameras });
+    return this.ctx.core('sheet.save', { id: this.id, format, ...(chartPictures?.length ? { chartPictures } : {}), ...(pictures?.length ? { pictures } : {}), ...cameras });
+  }
+
+  /** PNG versions of the pictures the .xls format has no form for (GIF, SVG, WebP, AVIF): [{ sheet, id, src }]. */
+  async plainPictures() {
+    const out = [];
+    for (const [sheet, s] of (this.book?.sheets ?? []).entries()) {
+      for (const p of s.images ?? []) {
+        const kind = /^data:image\/(svg|gif|webp|avif)/.exec(p.src ?? '')?.[1];
+        const img = kind && p.id ? await loadImage(p.src) : null;
+        if (!img) continue;
+        const [w, h] = [img.naturalWidth || p.w || 1, img.naturalHeight || p.h || 1];
+        const k = Math.min(kind === 'svg' ? 3 : 1, 1600 / Math.max(w, h));
+        out.push({ sheet, id: p.id, src: imageCanvas(img, Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k)), null).toDataURL('image/png') });
+      }
+    }
+    return out;
   }
 
   /** Every chart of the workbook as a PNG picture: [{ sheet, id, src }]. A chart that cannot be drawn is left out. */

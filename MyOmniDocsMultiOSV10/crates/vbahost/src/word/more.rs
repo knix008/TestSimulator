@@ -34,10 +34,19 @@ pub struct MergeRun {
     to: i64,
     first: i64,
     last: i64,
+    mail: MailRun,
+}
+/// How the merged messages are made (MailFormat 0: text alone).
+#[derive(Clone)]
+pub struct MailRun {
+    subject: String,
+    field: String,
+    attach: bool,
+    plain: bool,
 }
 impl Default for MergeRun {
     fn default() -> Self {
-        MergeRun { to: 0, first: 1, last: -16 }
+        MergeRun { to: 0, first: 1, last: -16, mail: MailRun { subject: String::new(), field: String::new(), attach: false, plain: false } }
     }
 }
 
@@ -471,6 +480,10 @@ impl WordHost {
                 "destination" => long(self.merge.to),
                 "suppressblanklines" => boolean(true),
                 "viewmailmergefieldcodes" => long(0),
+                "mailsubject" => text(&self.merge.mail.subject.clone()),
+                "mailaddressfieldname" => text(&self.merge.mail.field.clone()),
+                "mailasattachment" => boolean(self.merge.mail.attach),
+                "mailformat" => long(i64::from(!self.merge.mail.plain)),
                 "opendatasource" => {
                     self.guard()?;
                     let path = a.need(0, "name")?.to_text()?.to_string();
@@ -591,12 +604,17 @@ impl WordHost {
             }
             (Node::Merge, "destination") => {
                 let k = v.to_i32()? as i64;
-                if k > 1 {
-                    return Err(RtError::blocked("MailMerge.Destination: e-mail"));
+                // 0 a new document, 1 the printer, 2 messages.
+                if !(0..=2).contains(&k) {
+                    return Err(not_here("MailMerge.Destination"));
                 }
                 self.merge.to = k;
             }
-            (Node::Merge, "suppressblanklines" | "viewmailmergefieldcodes" | "mailasattachment" | "mailformat" | "mailsubject" | "mailaddressfieldname" | "highlightmergefields" | "showwizard") => {}
+            (Node::Merge, "suppressblanklines" | "viewmailmergefieldcodes" | "highlightmergefields" | "showwizard") => {}
+            (Node::Merge, "mailasattachment") => self.merge.mail.attach = v.to_bool()?,
+            (Node::Merge, "mailformat") => self.merge.mail.plain = v.to_i32()? == 0,
+            (Node::Merge, "mailsubject") => self.merge.mail.subject = v.to_text()?.to_string(),
+            (Node::Merge, "mailaddressfieldname") => self.merge.mail.field = v.to_text()?.to_string(),
             (Node::MergeSource, "firstrecord") => self.merge.first = v.to_i32()? as i64,
             (Node::MergeSource, "lastrecord") => self.merge.last = v.to_i32()? as i64,
             (Node::MergeSource, "activerecord") => {
@@ -642,6 +660,9 @@ impl WordHost {
         if let Some(m) = &mut d.mail_merge {
             m.excluded = (0..m.records.len()).filter(|r| !active.iter().enumerate().any(|(i, x)| x == r && i >= first && i < last)).collect();
         }
+        if self.merge.to == 2 {
+            return self.merge_messages(&d);
+        }
         let merged = merge::merge(&d).map_err(|e| RtError::app(e.to_string()))?;
         let model = serde_json::to_value(&merged).map_err(|e| RtError::app(e.to_string()))?;
         if self.merge.to == 1 {
@@ -650,9 +671,47 @@ impl WordHost {
         self.ask(json!({ "kind": "newDoc", "model": model }), Pending::Nothing)
     }
 
+    /// One message for each record that takes part, to the address in its field.
+    fn merge_messages(&mut self, d: &docscore::model::Document) -> Run<Outcome> {
+        let app = |e: String| RtError::app(e);
+        let Some(m) = &d.mail_merge else { return Err(no_data()) };
+        let o = self.merge.mail.clone();
+        if !m.fields.iter().any(|f| f.eq_ignore_ascii_case(&o.field)) {
+            return Err(RtError::say(5, "MailAddressFieldName does not name a field of the data.", "MailAddressFieldName 이(가) 데이터의 필드 이름이 아닙니다."));
+        }
+        let records = merge::active_records(m);
+        let mut messages = Vec::new();
+        for r in records {
+            let to = merge::value_of(m, r, &o.field);
+            if to.trim().is_empty() {
+                continue;
+            }
+            let mut one = d.clone();
+            if let Some(m) = &mut one.mail_merge {
+                m.excluded = (0..m.records.len()).filter(|x| *x != r).collect();
+            }
+            let one = merge::merge(&one).map_err(app)?;
+            let mut x = json!({ "to": to.split([';', ',']).map(str::trim).filter(|t| !t.is_empty()).collect::<Vec<_>>(), "subject": o.subject });
+            if o.attach {
+                let data = docscore::export(&one, "docx").map_err(app)?;
+                x["attachments"] = json!([{ "name": format!("{}.docx", if o.subject.is_empty() { "document" } else { &o.subject }), "data": base64::engine::general_purpose::STANDARD.encode(data) }]);
+            } else {
+                x["text"] = json!(one.plain_text());
+                if !o.plain {
+                    x["html"] = json!(docscore::to_html(&one));
+                }
+            }
+            messages.push(x);
+        }
+        if messages.is_empty() {
+            return Err(no_data());
+        }
+        self.ask(json!({ "kind": "mail", "messages": messages }), Pending::Nothing)
+    }
+
     // ───────────────────────── other files
 
-    fn file_answer(answer: &Json) -> Run<(String, Vec<u8>)> {
+    pub(super) fn file_answer(answer: &Json) -> Run<(String, Vec<u8>)> {
         let data = answer["data"].as_str().and_then(|t| base64::engine::general_purpose::STANDARD.decode(t).ok());
         let data = data.ok_or_else(|| match answer["error"].as_str() {
             Some(e) => RtError::app(e.to_string()),
@@ -671,7 +730,7 @@ impl WordHost {
             m.kind = "letters".into();
         }
         (m.source, m.fields, m.records, m.excluded, m.filters, m.current) = (name, d.fields, d.records, Vec::new(), filters, 0);
-        self.merge = MergeRun { to: self.merge.to, ..Default::default() };
+        self.merge = MergeRun { to: self.merge.to, mail: self.merge.mail.clone(), ..Default::default() };
         self.changed = true;
         nothing()
     }

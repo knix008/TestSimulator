@@ -1749,7 +1749,7 @@ const commandChecks = [
   ['edit', 'settings', 'opens the settings with every tab', async () => {
     const done = exec('settings');
     const box = await dialogBox('settings');
-    expect(box.querySelectorAll('[data-settings-tab]').length === 14, 'not 14 tabs');
+    expect(box.querySelectorAll('[data-settings-tab]').length === 15, 'not 15 tabs');
     for (const tab of box.querySelectorAll('[data-settings-tab]')) { tab.click(); await sleep(30); expect(box.querySelector('.settings-pane').children.length, `${tab.dataset.settingsTab} is empty`); }
     press(box, 'close');
     await done;
@@ -3403,10 +3403,9 @@ function pdfFormChecks() {
       const e = await pdfFresh();
       const before = await core('pdf.archiveCheck', { id: e.doc.id });
       expect(['metadata', 'outputIntent', 'fontNotEmbedded'].every((c) => before.some((i) => i.code === c)), () => JSON.stringify(before));
-      // The copy: on the desktop the computer's fonts stand in for the standard ones; a browser may have none.
+      // The copy: fonts of the computer stand in for the standard ones, or those the program brings along.
       const after = await core('pdf.archiveCheck', { id: e.doc.id, converted: true });
-      const left = after.filter((i) => DESKTOP || i.code !== 'fontNotEmbedded');
-      expect(!left.length, () => JSON.stringify(after));
+      expect(!after.length, () => JSON.stringify(after));
     }],
     ['pdf', 'pdf.checkArchive', 'lists what breaks the PDF/A rules', async () => {
       await pdfFresh();
@@ -3426,7 +3425,7 @@ function pdfFormChecks() {
       const copy = await core('pdf.open', { name: 'a.pdf', data: await core('pdf.save', { id: e.doc.id, pdfa: true }) });
       try {
         const issues = await core('pdf.archiveCheck', { id: copy.id });
-        expect(!issues.filter((i) => DESKTOP || i.code !== 'fontNotEmbedded').length, () => JSON.stringify(issues));
+        expect(!issues.length, () => JSON.stringify(issues));
         expect((await core('pdf.toText', { id: copy.id }))[0].includes('보관 문서'), 'the Korean text is not in the copy');
       } finally { await core('pdf.close', { id: copy.id }); }
     }],
@@ -3580,6 +3579,8 @@ export async function run(i) {
   if (opts?.web && DESKTOP) return { skipped: 'browser only: in the desktop app this opens a window of its own' };
   if (opts?.desktop && !DESKTOP) return { skipped: 'desktop only: it reads and writes files by their paths' };
   const start = performance.now();
+  // An assistant's tab left by the check before covers the right panel's own.
+  if (document.querySelector('#right-panel [data-assist-host], #right-panel [data-assist-tab]:not([data-assist-tab="ai"])')) app().extras.openAssist(null);
   // (Dialogs and menus in the page, on the desktop too: the check works on what they hold.)
   globalThis.__MYOMNIDOCS_IN_PAGE__ = Boolean(opts?.inPage);
   try {

@@ -11,7 +11,9 @@ const kb = (n) => (n >= 1048576 ? `${(n / 1048576).toFixed(2)} MB` : `${Math.max
 const none = (v) => v === undefined || v === null;
 const HIDDEN = { metadata: 'docProps', attachments: 'pdfAttach', scripts: 'pdfFormat', comments: 'comment', hiddenLayers: 'pdfLayerOff', hiddenText: 'pdfEditText', thumbnails: 'picture', private: 'lock', links: 'pdfLink', bookmarks: 'bookmark', fields: 'pdfTextField' };
 const TAG_TYPES = ['Document', 'Sect', 'H1', 'H2', 'H3', 'H4', 'P', 'L', 'LI', 'Table', 'TR', 'TH', 'TD', 'Figure', 'Caption', 'Link', 'Form', 'Note', 'Span', 'Artifact'];
-const LEVELS = ['2b', '2u', '2a', '3b', '3u', '3a', 'ua'];
+/** Tags listed in the panel (a long file has many thousands). */
+const TAG_ROWS = 1500;
+const LEVELS = ['2b', '2u', '2a', '3b', '3u', '3a', 'x1a', 'x3', 'x4', 'ua'];
 const CONVERT = ['docx', 'odt', 'rtf', 'hwpx', 'hwp', 'doc', 'html', 'md', 'epub', 'txt'];
 const ZOOMS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -245,7 +247,7 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
       await new Promise((r) => { setTimeout(r); });
       return !work.stop && (e.editCount ?? 0) === count;
     }).catch(() => []);
-    const tags = checks && await app.core('pdf.tags', { id: e.doc.id }).catch(() => ({ tags: null, lang: '' }));
+    const tags = checks && await app.core('pdf.tags', { id: e.doc.id, limit: TAG_ROWS + 1 }).catch(() => ({ tags: null, lang: '' }));
     e.accessReading = null;
     if (checks) e.access = { count, checks, ...tags };
     else if (work.stop) e.accessStopped = count;
@@ -302,7 +304,7 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
     if (!a) return `${empty('pdfAccess', t('pdf.access.stopped'))}<div class="pdf-access-work"><button type="button" class="button" data-act="accessAgain">${icon('pdfAccess')}<span>${escapeHtml(t('pdf.access.again'))}</span></button></div>`;
     const bad = a.checks.filter((c) => !c.ok);
     const line = (c) => `<button type="button" class="nav-item pdf-check ${c.ok ? 'good' : 'bad'}" data-act="checkPage:${c.pages?.[0] ?? -1}">${icon(c.ok ? 'check' : 'warning')}<span>${escapeHtml(t(`pdf.access.${c.code}`, null, c.code))}</span><span class="nav-meta">${c.ok ? '' : c.count}</span></button>`;
-    let left = 1500;
+    let left = TAG_ROWS;
     const tags = (list, depth = 0) => (list ?? []).map((x) => {
       left -= 1;
       if (left < 0) return '';
@@ -316,7 +318,7 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
     ].join('');
     return section('pdfAccess', t('pdf.access.result', { bad: bad.length, total: a.checks.length }), `${[...bad, ...a.checks.filter((c) => c.ok)].map(line).join('')}${buttons([['pdf.accessFix', 'pdfAccessFix', t('pdf.accessFix')]])}`)
       + (tagRows ? section('tag', t('pdf.tag'), tagRows) : '')
-      + section('listNumber', t('pdf.tags'), a.tags ? tags(a.tags) : `<div class="insp-note">${escapeHtml(t('pdf.tags.none'))}</div>`);
+      + section('listNumber', t('pdf.tags'), a.tags ? tags(a.tags) + (left < 0 ? `<div class="insp-note">${escapeHtml(t('pdf.tags.more', { n: TAG_ROWS }))}</div>` : '') : `<div class="insp-note">${escapeHtml(t('pdf.tags.none'))}</div>`);
   }
   async function accessFix() {
     const e = ed();
@@ -328,7 +330,7 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
       { id: 'retag', label: t('pdf.accessFix.retag'), icon: 'tag', type: 'checkbox', value: false },
     ] });
     if (!v) return;
-    const tagged = Boolean((e.access?.count === (e.editCount ?? 0) ? e.access : await app.core('pdf.tags', { id: e.doc.id })).tags);
+    const tagged = Boolean((e.access?.count === (e.editCount ?? 0) ? e.access : await app.core('pdf.tags', { id: e.doc.id, limit: 1 })).tags);
     const op = { op: 'fixAccess', lang: v.lang, title: v.title.trim(), retag: v.retag };
     if (v.retag || !tagged) {
       op.job = await tagAll(e);
@@ -370,8 +372,8 @@ export function docPart(app, { ed, C, has, docName, parsePages, panelState }) {
   // ── archive levels
 
   async function archiveLevel(title, glyph) {
-    const tagged = Boolean((await app.core('pdf.tags', { id: ed().doc.id })).tags);
-    const v = await formDialog({ title, icon: glyph, note: t(tagged ? 'pdf.pdfa.levelNote' : 'pdf.pdfa.levelUntagged'), fields: [{ id: 'level', label: t('pdf.pdfa.level'), icon: 'pdfArchive', type: 'select', value: '2b', options: LEVELS.filter((l) => tagged || !/a$/.test(l)).map((l) => [l, t(`pdf.pdfa.level.${l}`)]) }] });
+    const tagged = Boolean((await app.core('pdf.tags', { id: ed().doc.id, limit: 1 })).tags);
+    const v = await formDialog({ title, icon: glyph, width: 660, note: t(tagged ? 'pdf.pdfa.levelNote' : 'pdf.pdfa.levelUntagged'), fields: [{ id: 'level', label: t('pdf.pdfa.level'), icon: 'pdfArchive', type: 'select', value: '2b', options: LEVELS.filter((l) => tagged || l[0] === 'x' || !/a$/.test(l)).map((l) => [l, t(`pdf.pdfa.level.${l}`)]) }] });
     return v?.level ?? null;
   }
 

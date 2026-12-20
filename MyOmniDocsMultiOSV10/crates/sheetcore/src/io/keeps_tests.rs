@@ -1,5 +1,6 @@
 //! Nothing is lost: a sheet that uses every feature is saved, read back and compared, per format.
 
+use crate::util::{ZipIn, ZipOut};
 use crate::Workbook;
 use serde_json::{json, Value as Json};
 
@@ -151,6 +152,55 @@ fn xlsx_reads_connections_of_other_programs() {
     let b = &l.doc.sheets[0].misc.queries[0];
     assert_eq!((b.kind.as_str(), b.source.as_str()), ("workbook", "b.xlsx"));
     assert_eq!((&b.options["sheet"], &b.options["range"]), (&json!("Data"), &json!("A1:B9")));
+}
+
+/// Queries written as formulas: our own over several files, and those of another program.
+#[test]
+fn xlsx_queries_as_formulas() {
+    let files = json!({ "id": "q1", "name": "a.xlsx, b.csv", "kind": "files", "source": "a.xlsx, b.csv", "options": { "all": true, "headers": true, "source": true, "files": [{ "name": "a.xlsx", "path": "C:\\in\\a.xlsx" }, { "name": "b.csv", "path": "C:\\in\\b.csv" }] }, "r": 0, "c": 0, "rows": 2, "cols": 2 });
+    let mut wb = wb_from(&[&["Source", "A"], &["a.xlsx", "1"]]);
+    crate::ops::apply(&mut wb, &[json!({ "op": "query", "sheet": 0, "id": "q1", "query": files })]).unwrap();
+    let bare = |data: &[u8], more: &dyn Fn(&str, String) -> String| {
+        let mut zip = ZipIn::open(data).unwrap();
+        let mut out = ZipOut::new();
+        for name in zip.names() {
+            let data = zip.bytes(&name).unwrap();
+            match name.ends_with(".xml") {
+                true => out.add_text(&name, &more(&name, String::from_utf8(data).unwrap())).unwrap(),
+                false => out.add(&name, &data, false).unwrap(),
+            }
+        }
+        out.finish().unwrap()
+    };
+    let no_ext = |mut t: String| {
+        while let Some(a) = t.find("<extLst>") {
+            let b = t.find("</extLst>").unwrap() + 9;
+            t.replace_range(a..b, "");
+        }
+        t
+    };
+    let data = super::xlsx::write(&wb).unwrap();
+    let l = super::xlsx::read(&bare(&data, &|n, t| if n == "xl/connections.xml" { no_ext(t) } else { t })).unwrap();
+    let q = &l.doc.sheets[0].misc.queries[0];
+    assert_eq!((q.kind.as_str(), &q.options, q.rows, q.cols), ("files", &files["options"], 2, 2));
+    assert!(l.doc.sheets[0].misc.book.as_ref().is_none_or(|b| b.mashup.is_none()));
+
+    // Another program's: two that are read again, one that is not; one has no cells.
+    let section = "section Section1;\r\nshared #\"My sales\" = let Source = Csv.Document(File.Contents(\"C:\\in\\s.csv\"),[Delimiter=\";\", Encoding=65001]), H = Table.PromoteHeaders(Source) in H;\r\nshared Other = let Source = Sql.Database(\"a\", \"b\") in Source;\r\nshared Third = 1;\r\n";
+    crate::misc::book_mut(&mut wb.doc).mashup = Some(crate::misc::Mashup { section: section.into(), ..Default::default() });
+    let at = |id: &str, r: u32, name: &str| json!({ "op": "query", "sheet": 0, "id": id, "query": { "id": id, "name": name, "kind": "mashup", "source": name, "options": { "mashup": name }, "r": r, "c": 4, "rows": 2, "cols": 1 } });
+    crate::ops::apply(&mut wb, &[at("q2", 0, "My sales"), at("q3", 5, "Other")]).unwrap();
+    let mut data = super::xlsx::write(&wb).unwrap();
+    for round in 0..2 {
+        let l = super::xlsx::read(&bare(&data, &|n, t| if n == "xl/connections.xml" { no_ext(t) } else { t })).unwrap();
+        let s = &l.doc.sheets[0].misc;
+        let kinds: Vec<(&str, &str)> = s.queries.iter().map(|q| (q.kind.as_str(), q.name.as_str())).collect();
+        assert_eq!(kinds, [("files", "a.xlsx, b.csv"), ("text", "My sales"), ("mashup", "Other")], "{round}");
+        assert_eq!(s.queries[1].options["path"], json!("C:\\in\\s.csv"));
+        let kept = &s.book.as_ref().unwrap().mashup.as_ref().unwrap();
+        assert_eq!(kept.section.trim(), section.trim());
+        data = super::xlsx::write(&l.into_workbook("en")).unwrap();
+    }
 }
 
 #[test]

@@ -101,6 +101,7 @@ pub fn from_editor(mut base: Document, parts: &EditorParts) -> Document {
     base.page.x.own = None;
     base.page.x.own_html = parts.own.clone();
     base.page = with_own(base.page);
+    crate::ownstyles::settle_plain(&mut base);
     base
 }
 

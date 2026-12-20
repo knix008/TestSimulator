@@ -2,6 +2,7 @@
 // lays a transparent surface over the pages and a floating bar with its tools at the top; Esc or Done
 // ends it, the wheel still scrolls. One mode is on at a time.
 import { inkSurface, inkBar, inkState, inkBox, inkPng, inkData, eraseStrokes } from '../ui/ink.js';
+import { readInk } from '../ui/inktext.js';
 import { setPlacement } from './placement.js';
 import { planOf, applyPlan, splitAlong, borderAt, styleBorder, eraseBorder, drawnTable } from './tabledraw.js';
 import { escapeHtml } from '../ui/dom.js';
@@ -100,10 +101,50 @@ export function eraseInk(view, at, radius, mode) {
   return changed;
 }
 
+/** Every ink picture in the text. */
+export const inkPictures = (view) => [...view.body.querySelectorAll('img[data-graphic="drawing"]')].filter(inkOf);
+
+/** A new paragraph like `block` for a line of text. */
+function lineLike(block, text) {
+  const el = document.createElement(block?.matches('li') ? 'li' : 'p');
+  if (block?.matches('p, li')) { el.className = block.className; el.style.cssText = block.style.cssText; el.style.breakBefore = ''; }
+  el.textContent = text;
+  return el;
+}
+
+/**
+ * Handwriting to text: reads the ink pictures and puts their lines in the text as paragraphs where they were
+ * written. edit(fn): one undo step. What is not writing stays a drawing. → how many lines were read.
+ */
+export async function inkToText(view, pictures, edit) {
+  const from = pictures.flatMap((img) => placedStrokes(view, img).map((s) => ({ img, s })));
+  const groups = await readInk(from.map((f) => f.s));
+  if (!groups.length) return 0;
+  edit(() => {
+    const taken = new Set(groups.flatMap((g) => g.strokes));
+    const places = groups.map((g) => ({ g, block: anchorAt(view, g.box[1] * PT) }));
+    for (const img of pictures) {
+      const mine = from.filter((f) => f.img === img).map((f) => f.s);
+      const left = mine.filter((s) => !taken.has(s));
+      if (left.length < mine.length && img.isConnected) drawInto(view, img, left);
+    }
+    const ends = new Map();
+    for (const { g, block } of places) {
+      const lines = g.lines.map((text) => lineLike(block, text));
+      if (!block) view.body.append(...lines);
+      else if (!ends.has(block) && !block.textContent.trim() && !block.querySelector('img, .shape, .math, .field')) { block.textContent = lines.shift().textContent; block.after(...lines); } else (ends.get(block) ?? block).after(...lines);
+      if (block) ends.set(block, lines[lines.length - 1] ?? block);
+    }
+    return true;
+  });
+  return groups.reduce((n, g) => n + g.lines.length, 0);
+}
+
 const ink = inkState();
 
 /**
- * The modes of the word processor. ctx: view(), edit(label, fn) (one undo step), onChange() (the toolbar).
+ * The modes of the word processor. ctx: view(), edit(label, fn) (one undo step), onChange() (the toolbar),
+ * toText() (handwriting to text).
  * → { start(kind), stop(), active() }
  */
 export function pageModes(ctx) {
@@ -156,7 +197,7 @@ export function pageModes(ctx) {
       onErase: (at, r) => { if (eraseInk(view, at, r, ink.erase)) erased = true; },
       onDone: () => { if (erased) { erased = false; ctx.edit('inkErase', () => true); } },
     });
-    const bar = inkBar(view.el.parentElement, { state: ink, onChange: (s) => { surface.canvas.dataset.tool = s.tool; }, onDone: stop });
+    const bar = inkBar(view.el.parentElement, { state: ink, onChange: (s) => { surface.canvas.dataset.tool = s.tool; }, onDone: stop, onText: () => { last = null; ctx.toText?.(); } });
     surface.canvas.dataset.tool = ink.tool;
     return { surface, bar, close() { surface.close(); layer.close(); bar.close(); } };
   }

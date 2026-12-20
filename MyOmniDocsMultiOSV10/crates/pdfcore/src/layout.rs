@@ -235,20 +235,15 @@ impl<'a> Device<'a> for Scene {
         // Turned or mirrored pictures are cut out of the drawn page.
         let upright = c[0] > 0.0 && c[3] > 0.0 && c[1].abs() < 1e-6 && c[2].abs() < 1e-6;
         match image {
-            Image::Stencil(s) => {
-                let mut at = None;
-                s.with_stencil(|l, _| at = Some((l.width as f64, l.height as f64)), None);
-                if let Some((w, h)) = at {
-                    self.pictures.push((place(w, h), None));
-                }
-            }
+            Image::Stencil(s) => self.pictures.push((place(s.width() as f64, s.height() as f64), None)),
+            // Nothing but its place is asked for: the picture is not decoded.
+            Image::Raster(r) if !(self.keep_pixels && upright) => self.pictures.push((place(r.width() as f64, r.height() as f64), None)),
             Image::Raster(r) => {
-                let keep = self.keep_pixels && upright;
                 let mut got = None;
                 r.with_rgba(
                     |d, a| {
                         let (w, h) = (d.width() as usize, d.height() as usize);
-                        let px = (keep && a.is_none()).then(|| match d {
+                        let px = a.is_none().then(|| match d {
                             ImageData::Rgb(d) => Pixels { w, h, data: d.data, gray: false, alpha: None, stencil: false },
                             ImageData::Luma(d) => Pixels { w, h, data: d.data, gray: true, alpha: None, stencil: false },
                         });
@@ -379,10 +374,14 @@ pub fn family(ps: &str) -> String {
 
 /// Everything on a page, in view space (points, from the top left).
 pub fn scan(page: &Page<'_>, keep_pixels: bool) -> Scene {
+    scan_with(page, keep_pixels, &InterpreterCache::new())
+}
+
+/// The same for one of many pages: their fonts are read once, into `cache` (of this document only).
+pub fn scan_with<'a>(page: &'a Page<'a>, keep_pixels: bool, cache: &InterpreterCache<'a>) -> Scene {
     let (w, h) = page.render_dimensions();
-    let cache = InterpreterCache::new();
     let bbox = Rect::new(-1e5, -1e5, w as f64 + 1e5, h as f64 + 1e5);
-    let mut ctx = Context::new(page.initial_transform(true).to_kurbo(), bbox, &cache, page.xref(), crate::substitute::settings(RenderContent::PAGE));
+    let mut ctx = Context::new(page.initial_transform(true).to_kurbo(), bbox, cache, page.xref(), crate::substitute::settings(RenderContent::PAGE));
     let mut s = Scene { w: w as f64, h: h as f64, keep_pixels, ..Scene::default() };
     interpret_page(page, &mut ctx, &mut s);
     s.letters.retain(|l| l.x < s.w + 1.0 && l.y > -1.0 && l.y - l.size < s.h + 1.0 && l.x + l.w > -1.0);
@@ -392,11 +391,15 @@ pub fn scan(page: &Page<'_>, keep_pixels: bool) -> Scene {
 /// Names the fonts of letters the drawing tells nothing about (the standard fonts every reader has),
 /// after the page's own instructions.
 pub fn name_fonts(s: &mut Scene, m: &Model, page: u32) {
+    name_fonts_with(s, m, page, &mut Default::default());
+}
+
+pub fn name_fonts_with(s: &mut Scene, m: &Model, page: u32, codecs: &mut crate::cstream::Codecs) {
     if !s.letters.iter().any(|l| s.styles[l.style].font.is_empty()) {
         return;
     }
     let Ok(c) = crate::cstream::page_content(m, page) else { return };
-    let (shows, _) = crate::cstream::walk(m, page, &crate::cstream::parse(&c));
+    let (shows, _) = crate::cstream::walk_with(m, page, &crate::cstream::parse(&c), codecs);
     let view = crate::geom::View::of(m, page);
     let starts: Vec<(f64, f64, String)> = shows
         .iter()
@@ -1523,12 +1526,13 @@ pub fn pieces(pdf: &Pdf, m: &Model, pages: &[usize], pictures: bool, nested: boo
     let r2 = |v: f64| (v * 100.0).round() / 100.0;
     let rect = |r: [f64; 4]| json!([r2(r[0]), r2(r[1]), r2(r[2] - r[0]), r2(r[3] - r[1])]);
     let base = Look::default();
+    let (cache, mut codecs) = (InterpreterCache::new(), Default::default());
     let mut out = Vec::new();
     for &p in pages {
         let page = pdf.pages().get(p).ok_or_else(|| format!("page {p} out of range"))?;
-        let mut s = scan(page, pictures);
+        let mut s = scan_with(page, pictures, &cache);
         if let Some(&id) = m.pages.get(p) {
-            name_fonts(&mut s, m, id);
+            name_fonts_with(&mut s, m, id, &mut codecs);
         }
         let list = blocks(&mut s, &[], &|_, _| false);
         let wr = Writer { s: &s, base: &base, links: &[] };
@@ -1582,12 +1586,13 @@ pub fn pieces(pdf: &Pdf, m: &Model, pages: &[usize], pictures: bool, nested: boo
 
 /// `pages` of the document as one HTML page with its formatting written out.
 pub fn html(pdf: &Pdf, m: &Model, pages: &[usize], o: &Options) -> Result<String, String> {
+    let (cache, mut codecs) = (InterpreterCache::new(), Default::default());
     let mut scenes: Vec<(usize, Scene)> = Vec::new();
     for &p in pages {
         let page = pdf.pages().get(p).ok_or_else(|| format!("page {p} out of range"))?;
-        let mut s = scan(page, o.pictures);
+        let mut s = scan_with(page, o.pictures, &cache);
         if let Some(&id) = m.pages.get(p) {
-            name_fonts(&mut s, m, id);
+            name_fonts_with(&mut s, m, id, &mut codecs);
         }
         scenes.push((p, s));
     }

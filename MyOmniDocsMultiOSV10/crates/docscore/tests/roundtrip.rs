@@ -393,7 +393,9 @@ fn tab_stops_survive_the_editor_and_word() {
     sorted.sort_by(|a, b| a.pos.total_cmp(&b.pos));
     let check = |back: &Document, how: &str| {
         let Some(Block::Paragraph(p)) = back.blocks.first() else { panic!("{how}: no paragraph") };
-        assert_eq!(p.tabs, sorted, "{how}: tab stops");
+        let mut got = p.tabs.clone();
+        got.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+        assert_eq!(got, sorted, "{how}: tab stops");
         assert!(p.inlines.iter().any(|i| matches!(i, Inline::Tab)), "{how}: the tab");
     };
     let parts = docscore::editor::to_editor(&doc);

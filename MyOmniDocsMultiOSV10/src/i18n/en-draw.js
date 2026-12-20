@@ -3,7 +3,7 @@ export default {
   // ── connectors, ink, decorative text
   'draw.connector': 'Connector…', 'draw.connector.straight': 'Straight connector', 'draw.connector.elbow': 'Elbow connector', 'draw.connector.curved': 'Curved connector',
   'draw.ends.none': 'no arrows', 'draw.ends.end': 'arrow at the end', 'draw.ends.both': 'arrows at both ends',
-  'draw.ink': 'Draw with a pen', 'draw.inkMore': 'Draw more', 'draw.strokes': 'Strokes',
+  'draw.ink': 'Draw with a pen', 'draw.inkText': 'Handwriting to text', 'draw.inkMore': 'Draw more', 'draw.strokes': 'Strokes',
   'draw.wordArt': 'Decorative text…', 'draw.wordArtEdit': 'Edit decorative text', 'draw.textEffects': 'Text effects…',
   'draw.moreSymbols': 'More symbols…',
   // ── pictures

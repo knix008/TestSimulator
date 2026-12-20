@@ -88,6 +88,13 @@ fn unpack(text: &str, root: Node, dir: &str, files: &mut Vec<(String, Vec<u8>)>)
                 changes.push((x.range(), tag_with(text, x, &format!("xlink:href=\"{path}\""))));
                 files.push((format!("{dir}{path}"), data));
             }
+            "object-ole" => {
+                let Some(data) = child(x, "binary-data").and_then(|b| b.text()).and_then(|t| util::unb64(&t.split_whitespace().collect::<String>()).ok()) else { continue };
+                n += 1;
+                let path = format!("Package {n}");
+                changes.push((x.range(), tag_with(text, x, &format!("xlink:href=\"./{path}\""))));
+                files.push((format!("{dir}{path}"), data));
+            }
             "object" if x.tag_name().namespace().is_some_and(|u| u.contains("drawing")) => {
                 let Some(inner) = x.children().find(|c| c.is_element()) else { continue };
                 n += 1;
@@ -162,11 +169,12 @@ fn pack(zip: &mut ZipIn, dir: &str, head: &str) -> Result<Option<String>, String
             let Some(href) = attr(x, "href").map(|h| h.trim_start_matches("./").to_string()) else { continue };
             let inside = match kind {
                 "image" | "fill-image" if href.starts_with("Pictures/") => zip.bytes(&format!("{dir}{href}")).map(|b| format!("<office:binary-data>{}</office:binary-data>", util::b64(&b))),
+                "object-ole" => zip.bytes(&format!("{dir}{href}")).map(|b| format!("<office:binary-data>{}</office:binary-data>", util::b64(&b))),
                 "object" if !href.contains(':') => pack(zip, &format!("{dir}{href}/"), "")?,
                 _ => None,
             };
             if let Some(inside) = inside {
-                let t = tag_with(text, x, &if kind == "object" { String::new() } else { used.push(href.clone()); format!("omni:path=\"{}\"", xml_escape(&href)) });
+                let t = tag_with(text, x, &if kind.starts_with("object") { String::new() } else { used.push(href.clone()); format!("omni:path=\"{}\"", xml_escape(&href)) });
                 let name = t[1..].split(|c: char| c.is_whitespace() || c == '/').next().unwrap_or_default().to_string();
                 // The link goes: what it named is inside now.
                 let mut open = t.trim_end_matches("/>").trim_end().to_string();

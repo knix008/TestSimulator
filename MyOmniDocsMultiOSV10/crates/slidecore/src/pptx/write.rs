@@ -1872,6 +1872,7 @@ pub fn write(pres: &Pres, variant: Variant) -> Result<Vec<u8>> {
             "tiff" => "image/tiff",
             "wmf" => "image/x-wmf",
             "emf" => "image/x-emf",
+            "pct" => "image/x-pict",
             "mp4" => "video/mp4",
             "webm" => "video/webm",
             "ogv" => "video/ogg",

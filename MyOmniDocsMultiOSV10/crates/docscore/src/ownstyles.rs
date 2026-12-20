@@ -18,8 +18,8 @@ fn on_run(s: &StyleSpec, m: &mut Marks) {
     if m.color.is_empty() {
         m.color = s.color.clone();
     }
-    m.bold |= s.bold == Some(true);
-    m.italic |= s.italic == Some(true);
+    m.bold |= s.bold == Some(true) && !m.x.no_bold;
+    m.italic |= s.italic == Some(true) && !m.x.no_italic;
     if s.underline == Some(true) && m.underline.is_empty() {
         m.underline = "single".into();
     }
@@ -134,6 +134,60 @@ pub fn letters_flattened(doc: &Document) -> Option<Document> {
     for_each_story(&mut out, &mut |blocks| walk(&styles, blocks));
     out.styles.retain(|s| s.kind != "char");
     Some(out)
+}
+
+/// Whether a paragraph style makes its letters bold, italic.
+pub(crate) fn heavy(styles: &[StyleSpec], id: &str) -> (bool, bool) {
+    let (mut at, mut bold, mut italic) = (id, None, None);
+    for _ in 0..8 {
+        let Some(s) = styles.iter().find(|s| s.id == at) else { break };
+        bold = bold.or(s.bold);
+        italic = italic.or(s.italic);
+        if !s.is_own() || s.base.is_empty() || s.base == at {
+            break;
+        }
+        at = &s.base;
+    }
+    let heading = matches!(at, "h1" | "h2" | "h3" | "h4" | "h5" | "h6");
+    (bold.unwrap_or(heading), italic.unwrap_or(matches!(at, "h4" | "quote" | "intense" | "caption")))
+}
+
+/// "Not bold" and "not italic" stay only where the paragraph's style would make the letters so.
+pub fn settle_plain(doc: &mut Document) {
+    fn walk(styles: &[StyleSpec], blocks: &mut [Block], head: bool) {
+        for block in blocks {
+            match block {
+                Block::Paragraph(p) => {
+                    let (bold, italic) = heavy(styles, &p.style);
+                    let mut changed = false;
+                    for inline in &mut p.inlines {
+                        if let Inline::Text(run) = inline {
+                            let m = &mut run.marks;
+                            // (A character style may make it bold too.)
+                            let kept = !m.x.style.is_empty();
+                            let now = (m.x.no_bold && !m.bold && (bold || head || kept), m.x.no_italic && !m.italic && (italic || kept));
+                            changed |= now != (m.x.no_bold, m.x.no_italic);
+                            (m.x.no_bold, m.x.no_italic) = now;
+                        }
+                    }
+                    if changed {
+                        p.inlines = crate::import::merge_runs(std::mem::take(&mut p.inlines));
+                    }
+                }
+                Block::Table(t) => {
+                    let heads = if t.x.plain_heads { 0 } else { t.header_rows as usize };
+                    for (r, row) in t.rows.iter_mut().enumerate() {
+                        for cell in &mut row.cells {
+                            walk(styles, &mut cell.blocks, r < heads);
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    }
+    let styles = doc.styles.clone();
+    for_each_story(doc, &mut |blocks| walk(&styles, blocks, false));
 }
 
 /// Runs `change` on every list of blocks of the document: the text, headers, footers, notes.

@@ -1,5 +1,5 @@
 //! Reads the pivot tables of a workbook: their views on the sheets and the sources they summarise, with the groups
-//! and formulas in them. Tables over something else than cells of the workbook stay the cells they show.
+//! and formulas in them. Data that is not in the workbook comes from the records of the cache.
 
 use super::{area_of, chars_at, decode, Fctx, NameRec};
 use crate::addr::Rect;
@@ -7,7 +7,8 @@ use crate::dates;
 use crate::io::ods_features::a1_sheet;
 use crate::io::xls_lite::{cfb_stream, err_of, f64_at, records, u16_at};
 use crate::io::xls_write::pivot::{NEXT, PREVIOUS, SHOW, SUBTOTALS, UNITS};
-use crate::model::{Doc, Pivot, PivotCalc, PivotField, PivotFilter, PivotGroup, PivotGroupItem, PivotStyle, PivotTop, PivotValue};
+use crate::io::pivot_records::{missing, Records};
+use crate::model::{Doc, Pivot, PivotCalc, PivotField, PivotFilter, PivotGroup, PivotGroupItem, PivotStyle, PivotTop, PivotValue, Styles};
 use crate::pivot::data::{all_items, Limits};
 use crate::pivot::{calc, engine::Engine, func_caption, item_cmp, item_text};
 use crate::value::Value;
@@ -26,6 +27,7 @@ struct Source {
     fields: Vec<Field>,
     groups: Vec<PivotGroup>,
     calc: Vec<PivotCalc>,
+    records: Records,
 }
 
 struct Field {
@@ -82,6 +84,33 @@ struct Raw {
     map: Vec<usize>,
     /// SXRNG and its start, end and step.
     range: Option<(u16, Vec<f64>)>,
+    dates: bool,
+}
+
+/// The records of a cache: `listed` has the items by number, record by record, `loose` the other values one after
+/// the other; the first `width` fields are those of the data.
+fn stored(raw: &[Raw], width: usize, listed: &[&[u8]], loose: &[Value]) -> Records {
+    let data = &raw[..width.min(raw.len())];
+    let by_number = |f: &Raw| f.flags & 1 != 0;
+    let others = data.iter().filter(|f| !by_number(f)).count();
+    let n = if listed.is_empty() { loose.len().checked_div(others).unwrap_or(0) } else { listed.len() };
+    let mut loose = loose.iter();
+    let rows = (0..n).map(|r| {
+        let d = listed.get(r).copied().unwrap_or_default();
+        let mut at = 0;
+        let row = data.iter().map(|f| {
+            if !by_number(f) {
+                return loose.next().cloned().unwrap_or_default();
+            }
+            let wide = f.flags & 0x0200 != 0;
+            let k = if wide { u16_at(d, at) as usize } else { d.get(at).copied().unwrap_or(0xFF) as usize };
+            at += 1 + wide as usize;
+            f.atoms.get(k).cloned().unwrap_or_default()
+        });
+        row.collect()
+    });
+    let rows = rows.collect();
+    Records { names: data.iter().map(|f| f.name.clone()).collect(), dates: data.iter().map(|f| f.dates).collect(), rows }
 }
 
 /// A formula with the fields or items its names stand for, and the item it is for.
@@ -109,6 +138,8 @@ fn fields(stream: &[u8], fx: &Fctx) -> Source {
     // Formulas of items stand before the fields, that of a calculated field follows its name.
     let mut items: Vec<Formula> = Vec::new();
     let mut made: HashMap<usize, Formula> = HashMap::new();
+    let (mut width, mut total) = (0, usize::MAX);
+    let (mut listed, mut loose): (Vec<&[u8]>, Vec<Value>) = Default::default();
     for (_, t, d) in records(stream) {
         let open = match raw.len().checked_sub(1) {
             Some(i) => made.get_mut(&i),
@@ -116,7 +147,9 @@ fn fields(stream: &[u8], fx: &Fctx) -> Source {
         };
         match t {
             0x00C7 => raw.push(Raw { name: xl_text(d, 14).0, flags: u16_at(d, 0), base: u16_at(d, 4) as usize, group_count: u16_at(d, 8) as usize, atom_count: u16_at(d, 12) as usize, ..Default::default() }),
-            0x00C8 | 0x000A => break, // the records follow
+            0x00C6 => (width, total) = (u16_at(d, 10) as usize, u16_at(d, 12) as usize),
+            0x00C8 => listed.push(d),
+            0x000A => break,
             0x00F9 => {
                 let n = u16_at(d, 0) as usize;
                 let f = Formula { tokens: d.get(4..4 + n).unwrap_or_default().to_vec(), ..Default::default() };
@@ -158,18 +191,27 @@ fn fields(stream: &[u8], fx: &Fctx) -> Source {
                 }
             }
             _ => {
+                let n = raw.len();
                 let (Some(v), Some(f)) = (value(t, d), raw.last_mut()) else { continue };
-                if f.groups.len() < f.group_count {
+                if !listed.is_empty() {
+                    loose.push(v);
+                } else if f.groups.len() < f.group_count {
                     f.groups.push(v);
                 } else if let Some((_, r)) = f.range.as_mut().filter(|r| r.1.len() < 3) {
                     r.push(v.as_num().unwrap_or(0.0));
                 } else if f.atoms.len() < f.atom_count {
+                    f.dates |= t == 0x00CE;
                     f.atoms.push(v);
+                } else if n >= total {
+                    loose.push(v);
                 }
             }
         }
     }
-    let mut s = Source::default();
+    for (k, f) in raw.iter_mut().filter(|f| f.flags & 1 == 0).enumerate() {
+        f.dates |= f.flags & 0x0800 != 0 && loose.get(k).is_none_or(|v| !matches!(v, Value::Str(_)));
+    }
+    let mut s = Source { records: stored(&raw, width, &listed, &loose), ..Default::default() };
     for f in &raw {
         let grouped = f.group_count > 0;
         let items = if grouped { f.groups.clone() } else { f.atoms.clone() };
@@ -229,8 +271,8 @@ fn fields(stream: &[u8], fx: &Fctx) -> Source {
     s
 }
 
-/// The sources listed in the globals (None: not cells of this workbook).
-fn sources(file: &[u8], globals: &[Rec], names: &[NameRec], fx: &Fctx) -> Vec<Option<Source>> {
+/// The sources listed in the globals (no text: not cells of this workbook).
+fn sources(file: &[u8], globals: &[Rec], names: &[NameRec], fx: &Fctx) -> Vec<Source> {
     let mut out: Vec<Source> = Vec::new();
     for &(_, t, d) in globals {
         match t {
@@ -260,7 +302,7 @@ fn sources(file: &[u8], globals: &[Rec], names: &[NameRec], fx: &Fctx) -> Vec<Op
             _ => {}
         }
     }
-    out.into_iter().map(|s| Some(s).filter(|s| !s.text.is_empty())).collect()
+    out
 }
 
 fn function(n: u16) -> Option<&'static str> {
@@ -268,11 +310,16 @@ fn function(n: u16) -> Option<&'static str> {
 }
 
 /// Puts the pivot tables of every sheet back; `sheets` gives the records of each.
-pub(super) fn read(file: &[u8], globals: &[Rec], sheets: &[&[Rec]], names: &[NameRec], fx: &Fctx, formats: &HashMap<u16, String>, doc: &mut Doc) {
+pub(super) fn read(file: &[u8], globals: &[Rec], sheets: &[&[Rec]], names: &[NameRec], fx: &Fctx, formats: &HashMap<u16, String>, doc: &mut Doc, styles: &mut Styles) {
     if sheets.iter().all(|s| s.iter().all(|r| r.1 != 0x00B0)) {
         return;
     }
-    let sources = sources(file, globals, names, fx);
+    let mut sources = sources(file, globals, names, fx);
+    for s in &mut sources {
+        if missing(doc, 0, &s.text) {
+            s.text = std::mem::take(&mut s.records).place(doc, styles).unwrap_or_default();
+        }
+    }
     let mut n = 0;
     for (si, recs) in sheets.iter().enumerate() {
         let mut at = 0;
@@ -327,7 +374,7 @@ impl Seen {
 }
 
 /// One pivot table from its SXVIEW record and those after it.
-fn view(recs: &[Rec], sources: &[Option<Source>], formats: &HashMap<u16, String>) -> Option<Pivot> {
+fn view(recs: &[Rec], sources: &[Source], formats: &HashMap<u16, String>) -> Option<Pivot> {
     let d = recs[0].2;
     let w = |i: usize| u16_at(d, i);
     let wide = |d: &[u8], i: usize| d.get(i).copied().unwrap_or(0) & 1 != 0;
@@ -335,7 +382,7 @@ fn view(recs: &[Rec], sources: &[Option<Source>], formats: &HashMap<u16, String>
         0xFFFF => String::new(),
         n => chars_at(d, at + 1, n as usize, wide(d, at)),
     };
-    let source = sources.get(w(14) as usize)?.as_ref()?;
+    let source = sources.get(w(14) as usize).filter(|s| !s.text.is_empty())?;
     let (row_count, col_count, page_count, flags) = (w(24), w(26), w(28), w(36));
     let mut p = Pivot { name: chars_at(d, 45, w(40) as usize, wide(d, 44)), source: source.text.clone(), groups: source.groups.clone(), calc: source.calc.clone(), row_totals: flags & 1 != 0, col_totals: flags & 2 != 0, ..Default::default() };
     let mut fields: Vec<Seen> = Vec::new();

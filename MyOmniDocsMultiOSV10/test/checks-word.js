@@ -198,10 +198,15 @@ export default function checks(h) {
       await setDoc('<p>See </p>');
       caretAt(v().body.querySelector('p'), -1);
       await word().insertObject({ name: 'notes.txt', mode: 'embed', data: b64('hello') });
-      const link = v().body.querySelector('a[href^="data:"]');
-      expect(link && link.textContent.includes('notes.txt'), 'no embedded file');
+      const of = (doc) => JSON.parse(JSON.stringify(doc)).blocks.flatMap((b) => b.inlines ?? []).find((i) => i.fx?.obj?.ole);
+      const { core } = await mod('/src/platform/native.js');
       const model = await app().modelOf(app().activeDoc());
-      expect(JSON.stringify(model).includes('notes.txt;base64,'), 'not in the model');
+      for (const format of ['', 'docx', 'doc', 'odt', 'rtf', 'hwpx', 'hwp']) {
+        const doc = format ? await core('import', { name: `x.${format}`, data: await core('export', { doc: model, format }) }) : model;
+        expect(of(doc), () => `${format}: no object`);
+        const file = await core('embeddedFile', { image: of(doc) });
+        expect(file?.name === 'notes.txt' && atob(file.data) === 'hello', () => `${format}: ${JSON.stringify(file)}`);
+      }
     }],
     ['insert tools', 'textFromFile', 'puts another document\'s text at the caret', async () => {
       await setDoc('<p>Before</p>');
@@ -480,6 +485,23 @@ export default function checks(h) {
       const r = await (await native()).core('mergeEach', { doc: await app().modelOf(app().activeDoc()) });
       expect(r.docs.length === 3 && r.names[2] === '3 Jo Park' && JSON.stringify(r.docs[2]).includes('Jo Park'), () => JSON.stringify(r.names));
     }],
+    ['mailings tools', 'mailFinishMail', 'one message a record to the address in its field, with the fields of the subject filled in', async () => {
+      await letter();
+      const model = await app().modelOf(app().activeDoc());
+      const field = model.mailMerge.fields[0];
+      const { post } = await mod('/src/extras/mailsend.js');
+      const old = { ...post };
+      const sent = [];
+      Object.assign(post, { on: true, send: async (x) => { sent.push(x); return { via: 'server', sent: x.messages.length, errors: [] }; } });
+      app().updateSettings({ mailVia: 'server', mailHost: 'mail.example.org', mailPort: 587, mailSecurity: 'starttls' }, { quiet: true });
+      try {
+        for (const as of ['html', 'docx']) await word().mailFinishMail({ field, subject: 'Hello «Name»', as });
+        const [a, b] = sent.map((x) => x.messages);
+        expect(a.length === 3 && a[1].subject === 'Hello Sam Lee' && a[1].to.length === 1 && a[1].html.includes('Sam Lee') && a[1].text.includes('Sam Lee') && !a[1].html.includes('Alex Kim'), () => JSON.stringify(a[1]).slice(0, 300));
+        expect((await reimport('x.docx', (await native()).fromBase64(b[2].attachments[0].data))).includes('Jo Park'), 'the attached document does not read back');
+        expect(sent[0].server.host === 'mail.example.org' && sent[0].server.security === 'starttls', () => JSON.stringify(sent[0].server));
+      } finally { Object.assign(post, old); app().updateSettings({ mailVia: 'program', mailHost: '', mailPort: 465, mailSecurity: 'tls' }, { quiet: true }); }
+    }, WEB],
     ['mailings tools', 'mailFinishPdf', 'saves the merged letters as a PDF file, no print window', async () => {
       await letter();
       const save = fakeSave();

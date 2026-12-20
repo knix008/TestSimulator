@@ -5,10 +5,12 @@
 // links, pictures, text editing and the placing of signatures are tools that draw a box on the page.
 import { uiZoom } from '../uizoom.js';
 import { escapeHtml, pointerDrag, clamp } from '../ui/dom.js';
-import { annotSvg, SIZABLE } from './annotsvg.js';
+import { annotSvg, SIZABLE, moved as shifted } from './annotsvg.js';
 import { textSelection } from './pdfselect.js';
-import { frameSvg, gripAt, pullFrame, pressShape, shapeKey, dropShapes } from './pdfshapes.js';
+import { frameSvg, gripAt, pullFrame, pressShape, shapeKey, dropShapes, pageUnder } from './pdfshapes.js';
 import { drawMedia } from './pdfmedia.js';
+import { inkGroups, readInk, textRoom } from '../ui/inktext.js';
+import { copyPicked, duplicatePicked, pasteFromSystem, pasteInto } from './pdfclip.js';
 
 export { annotSvg };
 /** Pages this far from the view keep their picture; farther ones give it back. */
@@ -16,6 +18,8 @@ const KEEP_PAGES = 12;
 /** The most pixels a page picture may have (a page zoomed far in is drawn a little softer). */
 const MAX_PIXELS = 24e6;
 const PT = 96 / 72; // CSS px per point at 100 %
+/** Where typing goes to a field, not to the page. */
+const TYPING = 'input, textarea, select, [contenteditable="true"]';
 let uid = 0;
 const newId = () => `a${Date.now().toString(36)}${(uid += 1).toString(36)}`;
 
@@ -537,6 +541,7 @@ export class PdfEditor {
       if (event.key === 'Enter' && event.target.matches?.('input.pdf-field')) { event.preventDefault(); event.target.blur(); }
       if (event.key === 'Tab' && !event.ctrlKey && !event.altKey && event.target.matches?.('.pdf-field')) this.nextField(event);
     });
+    for (const kind of ['copy', 'cut', 'paste']) document.addEventListener(kind, this.onClipboard);
     this.scroll.addEventListener('copy', (event) => {
       const text = this.selectedText();
       if (!text) return;
@@ -544,6 +549,21 @@ export class PdfEditor {
       event.clipboardData.setData('text/plain', text.replace(/\n{3,}/g, '\n\n'));
     });
   }
+
+  /** Copy, cut and paste by the keys: with the page in focus, or nothing at all (a menu was just closed). */
+  onClipboard = (event) => {
+    const here = this.scroll.contains(event.target) || (event.target === document.body && this.scroll.getClientRects().length && !document.querySelector('.dialog-overlay'));
+    if (!here || event.defaultPrevented || event.target.closest?.(TYPING)) return;
+    if (event.type === 'paste') {
+      event.preventDefault();
+      const data = event.clipboardData;
+      const file = [...(data?.files ?? [])].find((f) => f.type.startsWith('image/'));
+      pasteInto(this, { html: data?.getData('text/html') ?? '', text: data?.getData('text/plain') ?? '', picture: file ? URL.createObjectURL(file) : '' }).catch((error) => this.ctx.showError?.(error));
+    } else if (!this.selectedText() && this.pickedHere()) {
+      event.preventDefault();
+      this.copy(event.type === 'cut');
+    }
+  };
 
   pageAt(event) {
     const node = event.target.closest?.('.pdf-page');
@@ -729,7 +749,9 @@ export class PdfEditor {
     const corner = this.cornerAt(event, annot);
     if (corner) { this.resizeAnnot(event, annot, corner); return; }
     const start = JSON.parse(JSON.stringify(annot));
+    const from = this.pageAt(event);
     let moved = false;
+    if (from) from.node.style.zIndex = '3'; // seen over the pages it is pulled across
     pointerDrag(event, {
       move: (dx, dy) => {
         moved = true;
@@ -740,7 +762,12 @@ export class PdfEditor {
         if (start.points) annot.points = start.points.map((list) => list.map(([x, y]) => [x + mx, y + my]));
         this.drawAnnots(annot.page);
       },
-      end: () => { if (moved) this.edit('moveAnnot', [{ op: 'updateAnnot', annot, from: start.page }]); },
+      end: (ev) => {
+        if (from) from.node.style.zIndex = '';
+        if (!moved) return;
+        const to = from && pageUnder(this, ev);
+        this.edit('moveAnnot', [{ op: 'updateAnnot', annot: to && to.page !== start.page ? { ...shifted(start, to.x - from.x, to.y - from.y), page: to.page } : annot, from: start.page }]);
+      },
     });
   }
 
@@ -748,6 +775,7 @@ export class PdfEditor {
     if ((event.key === 'Delete' || event.key === 'Backspace') && this.selectedAnnot) { event.preventDefault(); this.removeAnnot(this.selectedAnnot); return; }
     const typing = event.target.closest?.('input, textarea, select, [contenteditable="true"]');
     if (!typing && shapeKey(this, event)) { event.preventDefault(); return; }
+    if (!typing && (event.ctrlKey || event.metaKey) && !event.shiftKey && !event.altKey && event.key.toLowerCase() === 'd' && this.pickedHere()) { event.preventDefault(); this.duplicate(); return; }
     if (event.key === 'Delete' && !typing && this.tool === 'editImage' && this.selectedImage) { event.preventDefault(); this.ctx.run?.('pdf.deleteImage'); return; }
     if (event.key === 'Delete' && this.tool === 'fieldDesign' && this.selectedField) { event.preventDefault(); this.ctx.run?.('pdf.deleteField'); return; }
     if (this.path && (event.key === 'Enter' || event.key === 'Escape')) { event.preventDefault(); if (event.key === 'Enter') this.endPath(); else this.dropPath(); return; }
@@ -902,7 +930,7 @@ export class PdfEditor {
   }
 
   nudge(annot, dx, dy) {
-    const a = moved(annot, dx, dy);
+    const a = shifted(annot, dx, dy);
     return this.updateAnnot(a, 'moveAnnot');
   }
 
@@ -1186,6 +1214,37 @@ export class PdfEditor {
     });
   }
 
+  /**
+   * Handwriting to text: the pen strokes chosen with those written beside them, or all on the page, become
+   * text in their place, as one undo step. → lines read; null: there are none.
+   */
+  async inkToText(annot = this.selectedAnnot) {
+    const page = annot?.type === 'ink' ? annot.page : this.page;
+    if (!this.annots.has(page)) await this.readAnnots(page);
+    const inks = (this.annots.get(page) ?? []).filter((a) => a.type === 'ink' && !a.locked);
+    if (!inks.length) return null;
+    const strokes = inks.flatMap((a) => (a.points ?? []).map((points) => ({ a, color: a.color, width: a.width, points: points.map(([x, y]) => ({ x, y })) })));
+    const chosen = annot?.type === 'ink' ? inkGroups(strokes).find((g) => g.strokes.some((s) => s.a.id === annot.id))?.strokes : strokes;
+    const groups = await readInk(chosen ?? strokes);
+    const taken = new Set(groups.flatMap((g) => g.strokes));
+    // An annotation goes when all its strokes were read; one read in part keeps the others.
+    const ops = inks.flatMap((a) => {
+      const left = strokes.filter((s) => s.a === a && !taken.has(s));
+      if (left.length === a.points.length) return [];
+      return left.length ? [{ op: 'updateAnnot', annot: { ...a, points: left.map((s) => s.points.map((p) => [p.x, p.y])), modified: isoNow() } }] : [{ op: 'removeAnnot', id: a.id, page }];
+    });
+    if (!groups.length) return 0;
+    const { width } = this.doc.pages[page];
+    for (const g of groups) {
+      const [w, h] = textRoom(g);
+      const x = Math.max(0, g.box[0] - 2);
+      ops.push({ op: 'addAnnot', annot: this.stampOf({ type: 'freeText', page, rect: [x, Math.max(0, g.box[1] - 2), Math.min(Math.max(w * 1.1 + 8, g.box[2] - g.box[0] + 4), Math.max(40, width - x)), h * 1.05 + 6], color: g.color ?? '#000000', contents: g.lines.join('\n'), fontSize: g.size }) });
+    }
+    if (inks.some((a) => a.id === this.selectedAnnot?.id)) this.selectedAnnot = null;
+    if (!await this.edit('inkText', ops)) return 0;
+    return groups.reduce((n, g) => n + g.lines.length, 0);
+  }
+
   /** Text recognition on `pages`: an invisible text layer where a page is only a picture. */
   async recognize(pages, progress, lang = 'auto') {
     const ops = [];
@@ -1259,7 +1318,15 @@ export class PdfEditor {
     const sel = getSelection(); sel.removeAllRanges(); sel.addRange(range);
   }
 
-  copy() { document.execCommand('copy'); }
+  /** Whether a drawing or a note is picked: copy, cut and duplicate are about it. */
+  pickedHere() { return Boolean(this.shapes || this.selectedAnnot); }
+  /** The drawings, the note or the text picked, to the clipboard. */
+  async copy(cut = false) {
+    if (this.selectedText() || !this.pickedHere()) { document.execCommand('copy'); return; }
+    try { this.focus(); await copyPicked(this, cut); } catch (error) { this.ctx.showError?.(error); }
+  }
+  async paste(at = null) { try { this.focus(); return await pasteFromSystem(this, at); } catch (error) { this.ctx.showError?.(error); return false; } }
+  async duplicate() { try { this.focus(); return await duplicatePicked(this); } catch (error) { this.ctx.showError?.(error); return false; } }
 
   async bytes(format = 'pdf') {
     if (format === 'txt') {
@@ -1286,6 +1353,7 @@ export class PdfEditor {
   destroy() {
     this.observer.disconnect();
     this.resizeObserver.disconnect();
+    for (const kind of ['copy', 'cut', 'paste']) document.removeEventListener(kind, this.onClipboard);
     clearTimeout(this.drawTimer);
     this.split?.close();
     this.closed = true;
@@ -1304,11 +1372,6 @@ const neat = (v) => (v >= 100 ? Math.round(v * 10) / 10 : Math.round(v * 100) / 
 const boxOf = (points) => { const xs = points.map((p) => p[0]); const ys = points.map((p) => p[1]); const x = Math.min(...xs); const y = Math.min(...ys); return [x, y, Math.max(1, Math.max(...xs) - x), Math.max(1, Math.max(...ys) - y)]; };
 
 /** An annotation moved by (dx, dy) points. */
-function moved(a, dx, dy) {
-  const at = ([x, y]) => [x + dx, y + dy];
-  return { ...a, rect: [a.rect[0] + dx, a.rect[1] + dy, a.rect[2], a.rect[3]], ...(a.quads ? { quads: a.quads.map((q) => [q[0] + dx, q[1] + dy, q[2], q[3]]) } : {}), ...(a.points ? { points: a.points.map((l) => l.map(at)) } : {}), ...(a.callout ? { callout: a.callout.map(at) } : {}) };
-}
-
 /** Joins selection rectangles on the same line. */
 function mergeRects(rects) {
   const out = [];

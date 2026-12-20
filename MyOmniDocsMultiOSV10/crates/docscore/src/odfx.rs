@@ -186,6 +186,86 @@ pub fn para_props(p: &Paragraph, uncounted: bool) -> String {
     out
 }
 
+/// The tab stops and the drop cap of a paragraph: what stands in its `<style:paragraph-properties>`.
+pub fn tabs_and_cap(p: &Paragraph) -> String {
+    let mut out = String::new();
+    if !p.tabs.is_empty() {
+        out.push_str("<style:tab-stops>");
+        for t in &p.tabs {
+            let kind = match t.kind.as_str() {
+                "center" | "right" => format!(r#" style:type="{}""#, t.kind),
+                "decimal" => r#" style:type="char" style:char=".""#.into(),
+                _ => String::new(),
+            };
+            let leader = match t.leader.as_str() {
+                "dot" => r#" style:leader-style="dotted" style:leader-text=".""#,
+                "hyphen" => r#" style:leader-style="dash" style:leader-text="-""#,
+                "underscore" => r#" style:leader-style="solid" style:leader-text="_""#,
+                _ => "",
+            };
+            out.push_str(&format!(r#"<style:tab-stop style:position="{}pt"{kind}{leader}/>"#, round2(t.pos)));
+        }
+        out.push_str("</style:tab-stops>");
+    }
+    if p.drop_cap > 1 {
+        out.push_str(&format!(r#"<style:drop-cap style:lines="{}" style:length="1" style:distance="2pt"/>"#, p.drop_cap));
+    }
+    out
+}
+
+/// Reads them back: the tab stops, the lines of the drop cap.
+pub fn read_tabs_and_cap(node: Node, p: &mut Paragraph) {
+    let inside = |name: &'static str| node.children().find(move |n| n.tag_name().name() == name);
+    if let Some(tabs) = inside("tab-stops") {
+        for t in tabs.children().filter(|n| n.tag_name().name() == "tab-stop") {
+            let Some(pos) = pt(t, "position") else { continue };
+            let kind = match attr(t, "type") {
+                Some("center") => "center",
+                Some("right") => "right",
+                Some("char") => "decimal",
+                _ => "left",
+            };
+            let leader = match (attr(t, "leader-style").unwrap_or("none"), attr(t, "leader-text")) {
+                ("none", _) => "",
+                (_, Some("_")) | ("solid", None) => "underscore",
+                (_, Some("-")) | ("dash", None) => "hyphen",
+                _ => "dot",
+            };
+            p.tabs.push(crate::model::TabStop { pos, kind: kind.into(), leader: leader.into() });
+        }
+    }
+    if let Some(lines) = inside("drop-cap").and_then(|c| attr(c, "lines")).and_then(|v| v.parse::<u8>().ok()).filter(|n| *n > 1) {
+        p.drop_cap = lines.min(10);
+    }
+}
+
+/// The kind of index a table of contents is by its label, and what its source says.
+pub fn index_kind(levels: u8, label: &str) -> (&'static str, String) {
+    match label {
+        "" => ("table-of-content", format!(r#"text:outline-level="{levels}""#)),
+        crate::export::INDEX => ("alphabetical-index", String::new()),
+        crate::citation::BIBLIOGRAPHY => ("bibliography", String::new()),
+        crate::export::AUTHORITIES => ("user-index", r#"text:index-name="Table of Authorities""#.into()),
+        "Figure" | "그림" => ("illustration-index", format!(r#"text:caption-sequence-name="{}" text:caption-sequence-format="text""#, esc(label))),
+        _ => ("table-index", format!(r#"text:caption-sequence-name="{}" text:caption-sequence-format="text""#, esc(label))),
+    }
+}
+
+/// Reads it back: the levels and the label of an index (None: another element).
+pub fn index_of(node: Node) -> Option<(u8, String)> {
+    let source = node.children().find(|n| n.tag_name().name().ends_with("-source"));
+    let name = |usual: &str| source.and_then(|s| attr(s, "caption-sequence-name")).filter(|n| !n.is_empty()).unwrap_or(usual).to_string();
+    Some(match node.tag_name().name() {
+        "table-of-content" => (source.and_then(|s| attr(s, "outline-level")).and_then(|v| v.parse().ok()).unwrap_or(3).clamp(1, 9), String::new()),
+        "alphabetical-index" => (3, crate::export::INDEX.into()),
+        "bibliography" => (3, crate::citation::BIBLIOGRAPHY.into()),
+        "user-index" => (3, crate::export::AUTHORITIES.into()),
+        "illustration-index" => (3, name("Figure")),
+        "table-index" => (3, name("Table")),
+        _ => return None,
+    })
+}
+
 /// Reads them back from `<style:paragraph-properties>`: into the paragraph `p` (only its x, border and align).
 pub fn read_para(node: Node, p: &mut Paragraph) {
     if attr(node, "text-align") == Some("justify") && attr(node, "text-align-last") == Some("justify") {

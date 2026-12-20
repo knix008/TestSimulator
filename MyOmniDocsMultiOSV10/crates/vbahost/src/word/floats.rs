@@ -211,7 +211,18 @@ impl WordHost {
             // What a picture has where a shape has its own.
             (0, "width") if picture => return Some(self.part_call(&Node::Picture(s.clone()), "width", Args::default())),
             (0, "height") if picture => return Some(self.part_call(&Node::Picture(s.clone()), "height", Args::default())),
-            (0, "type") if picture => long(if self.chart_of(s).is_some() { 3 } else if matches!(self.inline_at(&s.story, s.a.get()), Some(Inline::Image(i)) if i.graphic.as_ref().is_some_and(|g| g.kind == "wordart")) { 15 } else { 13 }),
+            (0, "type") if picture => long(if self.chart_of(s).is_some() { 3 } else if matches!(self.inline_at(&s.story, s.a.get()), Some(Inline::Image(i)) if i.graphic.as_ref().is_some_and(|g| g.kind == "wordart")) { 15 } else if self.object_of(s).is_some() { 7 } else { 13 }),
+            (0, "oleformat") if picture => if self.object_of(s).is_some() { sub(14) } else { Err(no_item()) },
+            (14, _) => {
+                let Some(e) = self.object_of(s) else { return Some(Err(no_item())) };
+                match name {
+                    "progid" | "classtype" => text(&e.prog),
+                    "displayasicon" => boolean(e.as_icon),
+                    "iconlabel" | "label" => text(&f.alt.filter(|a| !a.is_empty()).unwrap_or_else(|| e.name().to_string())),
+                    "open" | "activate" | "doverb" | "edit" | "object" => Err(not_here(&format!("OLEFormat.{name}"))),
+                    _ => Err(RtError::no_member("OLEFormat", name)),
+                }
+            }
             (0, "haschart") => on(picture && self.chart_of(s).is_some()),
             (0, "chart") if picture => return Some(self.part_call(&Node::Picture(s.clone()), "chart", Args::default())),
             (0, "autoshapetype") if picture => long(-2),
@@ -465,6 +476,23 @@ impl WordHost {
                 };
                 self.ask(json!({ "kind": "picture", "path": path }), Pending::Picture(Coming { at, free: place, graphic: None, alt: String::new() }))
             }
+            "addoleobject" => {
+                // A file becomes an object; a new object of a class would need its program.
+                let Some(path) = a.text(1, "filename")?.filter(|p| !p.is_empty()) else {
+                    return Err(RtError::say(445, "Give a file name: new objects of other programs cannot be made.", "파일 이름을 지정하세요. 다른 프로그램의 새 개체는 만들 수 없습니다."));
+                };
+                if a.flag(2, "linktofile")?.unwrap_or(false) {
+                    return Err(not_here("AddOLEObject LinkToFile"));
+                }
+                let icon = a.flag(3, "displayasicon")?.unwrap_or(false);
+                let label = a.text(6, "iconlabel")?.unwrap_or_default();
+                let (at, place) = if free {
+                    (self.anchor(a.get(11, "anchor"), or)?, Some([a.num(7, "left")?.map(|v| v as f32), a.num(8, "top")?.map(|v| v as f32), pt(a.num(9, "width")?), pt(a.num(10, "height")?)]))
+                } else {
+                    (self.anchor(a.get(7, "range"), or)?, None)
+                };
+                self.ask(json!({ "kind": "bytes", "path": path }), Pending::Object(Coming { at, free: place, graphic: None, alt: label }, icon))
+            }
             "addtexteffect" => {
                 let t = a.need(1, "text")?.to_text()?.to_string();
                 let data = crate::freeform::text_effect(a, "#2f5496")?.art.unwrap_or(Json::Null);
@@ -503,6 +531,25 @@ impl WordHost {
         let (w, h) = (answer["width"].as_f64().unwrap_or(96.0) as f32 * 0.75, answer["height"].as_f64().unwrap_or(96.0) as f32 * 0.75);
         let image = Image { src: src.to_string(), width: w, height: h, alt: c.alt, graphic: c.graphic, ..Default::default() };
         self.put_picture(&c.at, c.free, image)
+    }
+
+    /// The page read a file: it goes in as an object.
+    pub(super) fn take_object(&mut self, c: Coming, icon: bool, answer: &Json) -> Run<Outcome> {
+        let (name, data) = Self::file_answer(answer)?;
+        let mut image = docscore::embedded::picture(&name, &data).ok_or_else(|| RtError::say(5152, "This file cannot be embedded.", "이 파일은 넣을 수 없습니다."))?;
+        image.fx.more().as_icon = icon;
+        if !c.alt.is_empty() {
+            image.alt = c.alt;
+        }
+        self.put_picture(&c.at, c.free, image)
+    }
+
+    /// The embedded file of a picture.
+    fn object_of(&mut self, s: &S) -> Option<docscore::embedded::Embedded> {
+        match self.inline_at(&s.story, s.a.get()) {
+            Some(Inline::Image(i)) => docscore::embedded::of(&i),
+            _ => None,
+        }
     }
 
     fn put_picture(&mut self, at: &S, free: Option<[Option<f32>; 4]>, mut image: Image) -> Run<Outcome> {

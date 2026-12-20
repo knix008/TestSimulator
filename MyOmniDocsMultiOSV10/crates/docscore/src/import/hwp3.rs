@@ -471,6 +471,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         (doc.header, doc.footer) = (own.header.unwrap_or_default(), own.footer.unwrap_or_default());
         (doc.even_header, doc.even_footer) = (own.even_header.unwrap_or_default(), own.even_footer.unwrap_or_default());
     }
+    super::hwp_lines::number(&mut doc);
     if doc.blocks.is_empty() {
         doc.blocks.push(Block::para("p", ""));
     }
@@ -493,6 +494,7 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
     let mut out = Vec::new();
     let mut last_shape = ParaShape::default();
     let mut columns = None;
+    let mut places = super::hwp_lines::Places::default();
     // The paragraph before says that a page ends with it.
     let mut page_ends = false;
     loop {
@@ -510,9 +512,8 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
         if reuse == 0 {
             last_shape = para_shape(c)?;
         }
-        // (Each line also says whether it began a page when the file was saved. That is where the text ran
-        // over, not a break anyone made: the pages here are worked out anew.)
-        c.skip(lines * LINE_INFO_LEN)?;
+        // (Where each line stood when the file was saved: where the text ran over, not a break anyone made.)
+        let stood: Vec<super::hwp_lines::Line> = c.take(lines * LINE_INFO_LEN)?.chunks(LINE_INFO_LEN).map(|l| (i64::from(u16::from_le_bytes([l[6], l[7]])) * 4, i64::from(u16::from_le_bytes([l[4], l[5]])) * 4)).collect();
         let mut shapes: Vec<CharShape> = Vec::new();
         if has_shapes != 0 {
             for i in 0..chars {
@@ -545,6 +546,7 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
                 out.push(Block::SectionBreak { page: ctx.doc.page.clone() });
                 ctx.doc.page.continuous = true;
                 ctx.doc.page.start_number = 1;
+                places.columns();
             }
             let (n, line, gap) = s.columns;
             (ctx.doc.page.columns, ctx.doc.page.column_line) = (n, line && n > 1);
@@ -756,6 +758,7 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
         let m = ctx.marks(&shape_at(chars - 1), 0);
         p.x.mark_size = if m.size == ctx.doc.look.font_size { 0.0 } else { m.size };
         p.x.mark_font = if m.font == ctx.doc.look.font { String::new() } else { m.font };
+        let from = out.len();
         let anchor_only = p.plain().trim().is_empty() && !extra.is_empty() && !anchor && p.inlines.iter().all(|i| matches!(i, Inline::Text(_)));
         if !anchor_only {
             out.push(Block::Paragraph(p));
@@ -764,8 +767,12 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
         }
         out.append(&mut after);
         out.extend(extra);
+        if c.depth == 1 {
+            places.paragraph(&mut out[from..], &stood);
+        }
     }
     c.depth -= 1;
+    places.finish(std::iter::once(&mut out[..]));
     Ok(out)
 }
 

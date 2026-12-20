@@ -16,6 +16,7 @@ import { inputBox, messageBox } from './vbaboxes.js';
 import { closeForms, pictureOfForm, showForms, waitFor } from './vbaforms.js';
 import { openPrint } from '../ui/printwindow.js';
 import { disk, docAsks, docOf, granted, keyOf, nameOf, newGrants, othersOf } from './vbadocs.js';
+import { endActs } from './vbaacts.js';
 import * as later from './vbalater.js';
 import { layoutOf, placeOf } from './vbalayout.js';
 import { noteMacros } from '../sheet/changes.js';
@@ -73,14 +74,18 @@ function replaceProject(doc, data, supplement = null) {
   H.renderAll?.();
 }
 
+/** The bytes of a project with nothing but the document's own modules. */
+async function emptyProject(doc) {
+  const type = typeOf(doc);
+  const documents = type === 'word' ? ['ThisDocument'] : type === 'sheet' ? ['ThisWorkbook', ...doc.editor.book.sheets.map((_, i) => `Sheet${i + 1}`)] : [];
+  return (await core('vba.create', { host: DIRS[type], documents, codePage: lang() === 'ko' ? 949 : 1252 })).data;
+}
+
 /** A new project for a document that has none. */
 export async function create(doc) {
-  const type = typeOf(doc);
-  if (!DIRS[type]) return false;
+  if (!DIRS[typeOf(doc)]) return false;
   if (projectOf(doc)) return true;
-  const documents = type === 'word' ? ['ThisDocument'] : type === 'sheet' ? ['ThisWorkbook', ...doc.editor.book.sheets.map((_, i) => `Sheet${i + 1}`)] : [];
-  const { data } = await core('vba.create', { host: DIRS[type], documents, codePage: lang() === 'ko' ? 949 : 1252 });
-  replaceProject(doc, data);
+  replaceProject(doc, await emptyProject(doc));
   if (doc.macrosEnabled === undefined || !doc.macros?.length) doc.macrosEnabled = true; // the user's own work
   return true;
 }
@@ -88,10 +93,18 @@ export async function create(doc) {
 /** Saves the editor's modules ([{ name, was, kind, code }]) into the project. */
 export async function saveModules(doc, modules) {
   if (run) throw new Error(t('macro.err.busy'));
-  const before = await info(doc);
+  await putModules(doc, modules);
+  await load(doc);
+  return info(doc);
+}
+
+/** Writes the modules into the project, or into `base`: its bytes before a macro changed it. */
+async function putModules(doc, modules, base = null) {
+  const { password } = stateOf(doc);
+  const before = base ? await core('vba.read', { data: base, ...(password ? { password } : {}) }) : await info(doc);
   if (!before?.open) throw new Error(t('macro.vba.locked'));
-  const signed = before.signed || Object.keys(doc.vba.files).some((n) => /signature/i.test(n));
-  const r = await core('vba.write', { data: projectOf(doc), modules });
+  const signed = before.signed || Object.keys(doc.vba?.files ?? {}).some((n) => /signature/i.test(n));
+  const r = await core('vba.write', { data: base ?? projectOf(doc), modules });
   replaceProject(doc, r.data, r.supplement);
   if (typeOf(doc) === 'sheet') {
     const plain = (code) => String(code ?? '').replace(/\r\n?/g, '\n').trimEnd();
@@ -103,8 +116,6 @@ export async function saveModules(doc, modules) {
   }
   if (signed) H.notify('warning', t('macro.vba.signatureGone'));
   if (r.lost) H.notify('warning', t('macro.vba.charactersLost', { list: r.lost }));
-  await load(doc);
-  return info(doc);
 }
 
 /** What the form designer asks the core. */
@@ -212,6 +223,7 @@ export function stop() {
   later.forget(run.doc, { keys: false });
   run.paused?.(false);
   heard?.();
+  endActs(run, disk);
   document.querySelector(':is([data-dialog="vbaMessage"], [data-dialog="vbaInput"]) .popup-head [data-dialog-button]')?.click();
   return true;
 }
@@ -245,7 +257,7 @@ export function listens(doc, name) {
 
 async function go(doc, name, first, { step: stepping = false, breaks = [], quiet = false } = {}) {
   let s;
-  run = { doc, name, module: '', line: 0, step: stepping, breaks, quiet, since: now(), paused: null, stopping: false, output: [''], locals: [], budget: 60000, message: null, changed: new Set(), files: new Map(), grants: newGrants(), place: '', after: [], ending: false };
+  run = { doc, name, module: '', line: 0, step: stepping, breaks, quiet, since: now(), paused: null, stopping: false, output: [''], locals: [], budget: 60000, message: null, changed: new Set(), files: new Map(), grants: newGrants(), place: '', after: [], ending: false, modules: new Map() };
   const me = run;
   let reply;
   try {
@@ -263,6 +275,7 @@ async function go(doc, name, first, { step: stepping = false, breaks = [], quiet
   }
   const changed = me.changed.size > 0;
   for (const d of [...me.changed]) settle(d);
+  endActs(me, disk);
   run = null;
   shield(false);
   const output = me.output.length && me.output[me.output.length - 1] === '' ? me.output.slice(0, -1) : me.output;
@@ -275,7 +288,22 @@ async function go(doc, name, first, { step: stepping = false, breaks = [], quiet
   // What the user did in a form beside the document while the macro ran.
   if (acts.length) flushForms(doc);
   for (const f of me.after) await f();
+  for (const d of me.modules.keys()) if (H.state.docs.includes(d)) { await writeModules(me, d); await load(d).catch(() => {}); }
   return result;
+}
+
+/** The project as VBProject shows it; a document without one has its own modules, empty. */
+const projectInfo = async (doc) => (DIRS[typeOf(doc)] ? (await info(doc)) ?? core('vba.read', { data: await emptyProject(doc) }) : null);
+
+/** The modules a macro wrote (VBProject) go into the project: before it is saved, else when the macro has ended. */
+async function writeModules(me, doc) {
+  const change = me.modules.get(doc);
+  if (!change || change.done) return;
+  change.done = true;
+  try {
+    change.base ??= projectOf(doc) ?? await emptyProject(doc); // (the names the macro began with are those of these bytes)
+    await putModules(doc, change.list, change.base);
+  } catch (error) { H.notify('error', t('macro.act.projectFailed', { message: String(error?.message ?? error) })); }
 }
 
 /** A call, and how long it took: the next slice takes about 50 ms. */
@@ -509,7 +537,7 @@ export const pickers = disk;
 const picker = disk;
 
 const asks = {
-  ...docAsks({ run: () => run, stateFor: (doc) => documentState(doc, true), settle }),
+  ...docAsks({ run: () => run, stateFor: (doc) => documentState(doc, true), settle, modules: projectInfo, write: (doc) => writeModules(run, doc) }),
   msgbox: (q) => messageBox(q),
   inputbox: (q) => inputBox(q),
   wait: async (q) => { const end = now() + Math.max(0, Number(q.ms) || 0); while (now() < end && !run.stopping) await sleep(Math.min(100, end - now())); return true; },
@@ -584,6 +612,7 @@ export const keyFirst = (doc, key) => Boolean(doc) && !run && allowed(doc) && la
 
 /** What a macro wants without an answer. */
 function wish(doc, w) {
+  if (w.kind === 'modules') { const d = w.doc ? docOf(w.doc) : doc; if (d && H.settings().macroProject) run.modules.set(d, { ...run.modules.get(d), list: w.modules, done: false }); }
   if (w.kind === 'ontime') later.onTime(doc, w);
   if (w.kind === 'onkey') later.onKey(doc, w);
   if (w.kind === 'timer') { const name = String(w.macro ?? '').split('.').pop().toLowerCase(); later.timer(doc, w, states.get(doc)?.procs.find((p) => p.name.toLowerCase() === name)?.params === 4 ? [0] : []); }

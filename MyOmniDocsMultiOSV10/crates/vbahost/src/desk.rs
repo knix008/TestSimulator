@@ -6,6 +6,7 @@
 //! user, opens the file in a tab and gives its state back.
 
 use crate::obj::{boolean, done, long, node, nothing, text, which, wrap, ArgsX, Kind, Which};
+use crate::vbproject::{self, FileFor, Modules, Proj};
 use serde_json::{json, Value as Json};
 use std::any::Any;
 use std::collections::HashMap;
@@ -100,13 +101,16 @@ pub struct Slot<H> {
     pub gone: bool,
 }
 
-enum Then {
+pub(crate) enum Then {
     Host(usize, u64),
     /// The document is there now: the call goes on.
     Attach(usize, HostRef, String, Args, Access),
     Open,
     Close(usize),
     ToNew(usize, HostRef, bool),
+    /// The modules of a project are there now: the call goes on.
+    Modules(Proj, String, Args),
+    ModuleFile(FileFor),
     Nothing,
 }
 
@@ -125,6 +129,8 @@ pub struct Desk<H: DocHost> {
     pub user: String,
     /// The macros use Undo.
     pub undo: bool,
+    /// The macro projects this run has looked into, by document.
+    pub(crate) projects: HashMap<usize, Modules>,
 }
 
 /// Settings of the application every document's host hears of.
@@ -144,7 +150,7 @@ fn refused(answer: &Json) -> RtError {
 impl<H: DocHost> Desk<H> {
     pub fn new(home: H) -> Desk<H> {
         let (name, path) = home.title();
-        Desk { slots: vec![Slot { host: Some(home), key: String::new(), name, path, book: None, ready: true, gone: false }], active: 0, pending: HashMap::new(), next: 1, clip: None, settings: HashMap::new(), wishes: Vec::new(), user: String::new(), undo: false }
+        Desk { slots: vec![Slot { host: Some(home), key: String::new(), name, path, book: None, ready: true, gone: false }], active: 0, pending: HashMap::new(), next: 1, clip: None, settings: HashMap::new(), wishes: Vec::new(), user: String::new(), undo: false, projects: HashMap::new() }
     }
     /// The document the macros belong to.
     pub fn home(&mut self) -> &mut H {
@@ -215,7 +221,7 @@ impl<H: DocHost> Desk<H> {
         }
     }
 
-    fn wait(&mut self, question: Json, then: Then) -> Run<Outcome> {
+    pub(crate) fn wait(&mut self, question: Json, then: Then) -> Run<Outcome> {
         let t = self.next;
         self.next += 1;
         self.pending.insert(t, then);
@@ -340,6 +346,23 @@ impl<H: DocHost> Desk<H> {
             "username" | "userinitials" if !self.user.is_empty() => Some(text(&if name == "username" { self.user.clone() } else { self.user.split_whitespace().filter_map(|w| w.chars().next()).collect() })),
             "ontime" | "onkey" => Some(self.later(name, a)),
             "quit" => Some(self.wait(json!({ "kind": "quit" }), Then::Nothing)),
+            "vbe" => Some(done(wrap(Proj::Editor(self.active)))),
+            "sendkeys" => {
+                let keys = match a.get(0, "keys").ok_or_else(|| RtError::new(449)).and_then(|v| v.to_text()) { Ok(k) => k.to_string(), Err(e) => return Some(Err(e)) };
+                Some(self.wait(json!({ "kind": "act", "what": "keys", "text": keys }), Then::Nothing))
+            }
+            // GetObject with a path: the document in that file.
+            "getobject" => {
+                let path = a.need(0, "pathname").and_then(|v| v.to_text()).map(|t| t.to_string());
+                let name = path.as_ref().map(|p| p.rsplit(['\\', '/']).next().unwrap_or(p).to_string());
+                Some(match path.clone() {
+                    Ok(p) => match name.ok().and_then(|n| self.find(&Value::str(&n)).ok()) {
+                        Some(d) => done(self.root_of(d)),
+                        None => self.wait(json!({ "kind": "openDoc", "path": p, "password": null, "readOnly": null }), Then::Open),
+                    },
+                    Err(e) => Err(e),
+                })
+            }
             _ => None,
         }
     }
@@ -439,6 +462,9 @@ impl<H: DocHost> Desk<H> {
                 return r;
             }
         }
+        if let Some(r) = self.project_of(doc, &inner.type_name(), name) {
+            return r;
+        }
         if !self.slots[doc].ready {
             let q = json!({ "kind": "attach", "doc": self.slots[doc].key, "name": self.slots[doc].name });
             return self.wait(q, Then::Attach(doc, inner.clone(), name.to_string(), args, access));
@@ -491,7 +517,7 @@ impl<H: DocHost> Host for Desk<H> {
         self.slots[0].host.as_ref().is_some_and(|h| h.me_member(module, kind, name))
     }
     fn is_type(&self, name: &str) -> bool {
-        self.slots[0].host.as_ref().is_some_and(|h| h.is_type(name))
+        vbproject::TYPES.contains(&vbproject::bare(name)) || self.slots[0].host.as_ref().is_some_and(|h| h.is_type(name))
     }
     fn document(&mut self, module: &str, kind: ModuleKind) -> Option<HostRef> {
         let inner = self.home().document(module, kind)?;
@@ -516,6 +542,9 @@ impl<H: DocHost> Host for Desk<H> {
         if let Ok(n) = node::<All>(obj) {
             return self.all_call(&n, name, args);
         }
+        if let Some(n) = vbproject::of(obj) {
+            return self.project_call(&n, name, args);
+        }
         let (doc, inner) = Self::of(obj).map(|(d, h)| (d, h.clone())).ok_or_else(|| RtError::new(438))?;
         self.call_in(doc, &inner, name, args, access)
     }
@@ -523,6 +552,9 @@ impl<H: DocHost> Host for Desk<H> {
         Self::of(obj).is_some_and(|(_, h)| self.slots[0].host.as_ref().is_some_and(|x| x.takes_object(h, name)))
     }
     fn put(&mut self, obj: &HostRef, name: &str, args: Args, value: Value, set: bool) -> Run<()> {
+        if let Some(n) = vbproject::of(obj) {
+            return self.project_put(&n, name, value);
+        }
         let (doc, inner) = Self::of(obj).map(|(d, h)| (d, h.clone())).ok_or_else(|| RtError::new(438))?;
         let d = self.at(doc, &inner);
         let app = inner.type_name() == "Application";
@@ -554,6 +586,9 @@ impl<H: DocHost> Host for Desk<H> {
         if node::<All>(obj).is_ok() {
             return Ok(self.list().len());
         }
+        if let Some(n) = vbproject::of(obj) {
+            return self.project_count(&n);
+        }
         let (doc, inner) = Self::of(obj).ok_or_else(|| RtError::new(438))?;
         if !self.slots[doc].ready {
             return Err(refused(&Json::Null));
@@ -565,6 +600,9 @@ impl<H: DocHost> Host for Desk<H> {
             let d = self.list().get(i).copied().ok_or_else(|| RtError::new(9))?;
             return Ok(if n == All::Windows { self.window_of(d) } else { self.root_of(d) });
         }
+        if let Some(n) = vbproject::of(obj) {
+            return self.project_item(&n, i);
+        }
         let (doc, inner) = Self::of(obj).ok_or_else(|| RtError::new(438))?;
         let v = self.slots[doc].host.as_mut().ok_or_else(closed)?.item(inner, i)?;
         Ok(Self::out(doc, v))
@@ -573,6 +611,9 @@ impl<H: DocHost> Host for Desk<H> {
         if let Ok(n) = node::<All>(obj) {
             let ty = ty.rsplit('.').next().unwrap_or(ty);
             return n.type_name().eq_ignore_ascii_case(ty);
+        }
+        if let Some(n) = vbproject::of(obj) {
+            return n.type_name().eq_ignore_ascii_case(vbproject::bare(ty));
         }
         Self::of(obj).is_some_and(|(_, h)| self.slots[0].host.as_ref().is_some_and(|x| x.matches(h, ty)))
     }
@@ -617,6 +658,12 @@ impl<H: DocHost> Host for Desk<H> {
                 self.active = d;
                 nothing()
             }
+            Some(Then::Modules(n, name, args)) => {
+                let d = match &n { Proj::Project(d) | Proj::Parts(d) | Proj::References(d) | Proj::Editor(d) | Proj::Part(d, _) | Proj::Code(d, _) => *d };
+                self.took_modules(d, &answer)?;
+                self.project_call(&n, &name, args)
+            }
+            Some(Then::ModuleFile(what)) => self.module_file(what, &answer),
             Some(Then::Nothing) => nothing(),
             None => nothing(),
         }

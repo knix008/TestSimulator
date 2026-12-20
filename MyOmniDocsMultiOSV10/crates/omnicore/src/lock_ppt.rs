@@ -2,8 +2,8 @@
 //! 128-bit keys out of SHA-1; weaker than the newer formats, which the page says). Every object of the stream is
 //! encrypted with a key of its own number; the pictures with key 0, field by field.
 
-use crate::lock_parts::{rc4, sha1, XlsKey, NO_PASSWORD};
-use docscore::crypt::{random_bytes, NEED_PASSWORD, WRONG_PASSWORD};
+use crate::lock_parts::{rc4, session, sha1, XlsKey, NO_PASSWORD};
+use docscore::crypt::{NEED_PASSWORD, WRONG_PASSWORD};
 use std::io::{Cursor, Read, Write};
 
 const USER_EDIT: u16 = 0x0FF5;
@@ -161,23 +161,8 @@ pub fn lock_ppt(bytes: &[u8], password: &str) -> Res<Vec<u8>> {
         return Err("not a presentation that can be locked".into());
     }
 
-    // The session: how it is encrypted, the salt, and a verifier with its hash under key 0.
-    let pw: Vec<u8> = password.encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let random = random_bytes(&[&pw[..], &sha1(&[&doc])].concat(), 32);
-    let (salt, verifier) = random.split_at(16);
-    let key = XlsKey::sha(sha1(&[salt, &pw]), 128);
-    let provider: Vec<u8> = "Microsoft Enhanced Cryptographic Provider v1.0\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
-    let mut info: Vec<u8> = [2u16, 2].iter().flat_map(|v| v.to_le_bytes()).collect();
     // (Flags: the system's cryptography, document properties not encrypted: there are none.)
-    [0xC, 32 + provider.len() as u32, 0xC, 0, 0x6801, 0x8004, 128, 1, 0, 0].iter().for_each(|v: &u32| info.extend(v.to_le_bytes()));
-    info.extend(provider);
-    info.extend(16u32.to_le_bytes());
-    let mut check = [verifier, &sha1(&[verifier])].concat();
-    rc4(&key.block(0), &mut check);
-    info.extend(salt);
-    info.extend(&check[..16]);
-    info.extend(20u32.to_le_bytes());
-    info.extend(&check[16..]);
+    let (key, info) = session(password, &sha1(&[&doc]), 0xC);
 
     let end = list.iter().map(|o| o.1 + 8 + u32_at(&doc, o.1 + 4) as usize).max().unwrap_or(0).min(doc.len());
     for (id, place) in &list {

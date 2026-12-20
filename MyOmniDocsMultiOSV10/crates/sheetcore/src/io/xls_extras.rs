@@ -5,8 +5,8 @@
 //! What goes in is not a list of features: the finished file is read back by the ordinary reader and compared with
 //! the workbook; every part that differs is stored as it really is. A workbook the format can say whole gets no stream.
 //!
-//! **When the parts are put back.** The stream starts with the SHA-256 of the workbook stream and of the pivot cache
-//! streams it was written with. On reading, the same sum is made of the file's streams, and the parts are used only
+//! **When the parts are put back.** The stream starts with the SHA-256 of the workbook stream, of the pivot cache
+//! streams and of the change history it was written with. On reading, the same sum is made of the file's streams, and the parts are used only
 //! when the two are equal. A program that changes anything in the workbook writes a new workbook stream (even when it
 //! copies streams it does not know), so the sum no longer fits and the file is read as that program left it: nothing
 //! it changed is ever overwritten with what the workbook used to have. The document properties are outside the sum,
@@ -42,6 +42,7 @@ fn fingerprint(file: &[u8]) -> Option<Vec<u8>> {
     for c in caches {
         all.extend_from_slice(&cfb_stream(file, &[&c]).ok()?);
     }
+    all.extend(cfb_stream(file, &[super::xls_revisions::LOG]).unwrap_or_default());
     Some(crate::protect::sha256(&all))
 }
 
@@ -137,6 +138,25 @@ fn images(a: &Sheet, b: &Sheet) -> Option<Json> {
     Some(Json::Array(list))
 }
 
+/// How data of a shape that the file has itself is referred to: its place among the data of the sheet's shapes.
+const HAD: &str = "data:#";
+
+/// Calls `f` for every text of a value that is data.
+fn each_data(v: &mut Json, f: &mut dyn FnMut(&mut String)) {
+    match v {
+        Json::String(s) if s.starts_with("data:") => f(s),
+        Json::Array(a) => a.iter_mut().for_each(|x| each_data(x, f)),
+        Json::Object(m) => m.values_mut().for_each(|x| each_data(x, f)),
+        _ => {}
+    }
+}
+
+fn data_of(shapes: &Json) -> Vec<String> {
+    let mut out = Vec::new();
+    each_data(&mut shapes.clone(), &mut |s| out.push(s.clone()));
+    out
+}
+
 fn value_json(v: &Value) -> Json {
     match v {
         Value::Empty => Json::Null,
@@ -222,8 +242,16 @@ fn differences(doc: &Doc, styles: &Styles, plain: &Loaded) -> Option<Json> {
         if a.hidden_rows == hidden {
             fa.remove("hiddenRows");
         }
-        for (k, v) in fa {
+        for (k, mut v) in fa {
             if fb.get(&k) != Some(&v) {
+                if k == "shapes" {
+                    let has = fb.get(&k).map(data_of).unwrap_or_default();
+                    each_data(&mut v, &mut |t| {
+                        if let Some(i) = has.iter().position(|d| d == t) {
+                            *t = format!("{HAD}{i}");
+                        }
+                    });
+                }
                 m.insert(k, v);
             }
         }
@@ -329,7 +357,15 @@ fn apply(parts: &Json, loaded: &mut Loaded) {
 fn put_fields(j: &Json, s: &mut Sheet) {
     let Some(stored) = j.as_object() else { return };
     let mut all = fields(s);
+    let had = if stored.contains_key("shapes") { all.get("shapes").map(data_of).unwrap_or_default() } else { Vec::new() };
     all.extend(stored.iter().filter(|(k, _)| !matches!(k.as_str(), "cells" | "looks" | "gone" | "colLooks" | "rowLooks")).map(|(k, v)| (k.clone(), v.clone())));
+    if let Some(shapes) = all.get_mut("shapes").filter(|_| !had.is_empty()) {
+        each_data(shapes, &mut |t| {
+            if let Some(d) = t.strip_prefix(HAD).and_then(|k| had.get(k.parse::<usize>().ok()?)) {
+                *t = d.clone();
+            }
+        });
+    }
     if let Some(Json::Object(misc)) = all.remove("misc") {
         all.extend(misc);
     }

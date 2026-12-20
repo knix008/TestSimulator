@@ -25,7 +25,7 @@ const BLEND_MODES: [&[u8]; 16] = [
     b"Difference", b"Exclusion", b"Hue", b"Saturation", b"Color",
 ];
 
-fn add(out: &mut Vec<Issue>, code: &'static str, detail: String) {
+pub(crate) fn add(out: &mut Vec<Issue>, code: &'static str, detail: String) {
     match out.iter_mut().find(|i| i.code == code) {
         Some(i) => {
             i.count += 1;
@@ -37,7 +37,7 @@ fn add(out: &mut Vec<Issue>, code: &'static str, detail: String) {
     }
 }
 
-fn is_font_embedded(m: &Model, f: &Dict) -> bool {
+pub(crate) fn is_font_embedded(m: &Model, f: &Dict) -> bool {
     let desc_of = |d: &Dict| d.get("FontDescriptor").and_then(|o| m.rdict(o)).is_some_and(|fd| fd.contains("FontFile") || fd.contains("FontFile2") || fd.contains("FontFile3"));
     match f.name("Subtype") {
         Some(b"Type3") => true,
@@ -46,7 +46,7 @@ fn is_font_embedded(m: &Model, f: &Dict) -> bool {
     }
 }
 
-fn xmp_of(m: &Model) -> Option<String> {
+pub(crate) fn xmp_of(m: &Model) -> Option<String> {
     let o = m.catalog()?.get("Metadata").map(|o| m.resolve(o))?;
     crate::cstream::decoded(o).map(|b| String::from_utf8_lossy(&b).into_owned())
 }
@@ -281,6 +281,7 @@ pub fn fix(m: &mut Model, files: bool) {
             d.set("D", Obj::Array(vec![]));
         }
     }
+    crate::pdfx::unpack_lzw(m);
     embed_fonts(m);
 }
 
@@ -329,7 +330,7 @@ fn winansi_char(b: u8) -> Option<char> {
 }
 
 /// Characters of a simple font's codes.
-fn simple_codes(m: &Model, f: &Dict) -> BTreeMap<u8, char> {
+pub(crate) fn simple_codes(m: &Model, f: &Dict) -> BTreeMap<u8, char> {
     let mut map = BTreeMap::new();
     if let Some(tu) = f.get("ToUnicode").map(|o| m.resolve(o)).and_then(crate::cstream::decoded) {
         for (k, v) in crate::cstream::parse_tounicode(&tu) {
@@ -449,6 +450,77 @@ fn descriptor(m: &mut Model, face: &Face, base: &str, symbolic: bool, file: u32)
     )
 }
 
+/// Puts one of the fonts the program brings along under a simple font: the symbol fonts, and the others when no
+/// font is at hand.
+pub(crate) fn embed_builtin(m: &mut Model, id: u32, f: &Dict, base: &str, codes: &BTreeMap<u8, char>) {
+    let (style, bold, italic) = style_of(base);
+    let Some(font) = crate::builtin::find(base, style, bold, italic) else { return };
+    let symbolic = !font.codes.is_empty() && (base.starts_with("Symbol") || base.starts_with("ZapfDingbats"));
+    let mut names: BTreeMap<u8, String> = BTreeMap::new();
+    let mut diffs: Vec<Obj> = Vec::new();
+    if symbolic {
+        names = font.codes.clone();
+        if let Some(Obj::Dict(e)) = f.get("Encoding").map(|o| m.resolve(o)) {
+            let mut code = 0i64;
+            for x in m.rarray(e.get("Differences")).into_iter().flatten() {
+                match m.resolve(x) {
+                    Obj::Int(i) => code = *i,
+                    Obj::Name(n) => {
+                        if let Ok(b) = u8::try_from(code) {
+                            names.insert(b, String::from_utf8_lossy(n).into_owned());
+                        }
+                        code += 1;
+                    }
+                    _ => {}
+                }
+            }
+        }
+        for (&b, n) in &names {
+            diffs.push(Obj::Int(b as i64));
+            diffs.push(name(n));
+        }
+    } else {
+        let mut of_char: BTreeMap<char, &String> = BTreeMap::new();
+        for n in font.widths.keys() {
+            if let Some(c) = crate::cstream::glyph_char(n) {
+                of_char.entry(c).or_insert(n);
+            }
+        }
+        for (a, b) in [('\u{a0}', ' '), ('\u{ad}', '-')] {
+            if let Some(n) = of_char.get(&b).copied() {
+                of_char.entry(a).or_insert(n);
+            }
+        }
+        for (&b, c) in codes {
+            let Some(n) = of_char.get(c) else { continue };
+            names.insert(b, (*n).clone());
+            if winansi_char(b) != Some(*c) {
+                diffs.push(Obj::Int(b as i64));
+                diffs.push(name(n));
+            }
+        }
+    }
+    let width = |b: u8| names.get(&b).and_then(|n| font.widths.get(n)).copied().unwrap_or(0.0);
+    let (Some(&first), Some(&last)) = (names.keys().next(), names.keys().next_back()) else { return };
+    let widths: Vec<Obj> = (first..=last).map(|b| Obj::Int(width(b).round() as i64)).collect();
+    let file = m.add(flate_stream(Dict::new().with("Subtype", name("Type1C")), &font.program));
+    let desc = m.add(font.descriptor(symbolic, style, bold, file));
+    if let Some(d) = m.dict_mut(id) {
+        d.set("Subtype", name("Type1"));
+        d.set("BaseFont", name(&font.ps_name));
+        d.set("FirstChar", first as i64);
+        d.set("LastChar", last as i64);
+        d.set("Widths", Obj::Array(widths));
+        d.set("FontDescriptor", Obj::Ref(desc));
+        if symbolic {
+            d.set("Encoding", Dict::new().with("Type", name("Encoding")).with("Differences", Obj::Array(diffs)));
+        } else {
+            let usual = Dict::new().with("Type", name("Encoding")).with("BaseEncoding", name("WinAnsiEncoding"));
+            d.set("Encoding", if diffs.is_empty() { name("WinAnsiEncoding") } else { Obj::Dict(usual.with("Differences", Obj::Array(diffs))) });
+        }
+    }
+}
+
 /// Embed a stand-in for every font the file only names (simple fonts, and composite fonts with
 /// Identity-H codes and a ToUnicode map).
 pub fn embed_fonts(m: &mut Model) {
@@ -467,6 +539,7 @@ pub fn embed_fonts(m: &mut Model) {
             Some(b"Type1") | Some(b"TrueType") | Some(b"MMType1") => {
                 let codes = simple_codes(m, &f);
                 if codes.is_empty() || base.starts_with("Symbol") || base.starts_with("ZapfDingbats") {
+                    embed_builtin(m, id, &f, &base, &codes);
                     continue;
                 }
                 let chars: String = codes.values().filter(|c| c.is_alphanumeric()).take(40).collect();
@@ -475,7 +548,10 @@ pub fn embed_fonts(m: &mut Model) {
                     .entry(key)
                     .or_insert_with(|| find(&Query { chars: chars.clone(), bold, italic, style: style.into(), widths: metric_targets(style), ..Default::default() }))
                     .clone();
-                let Some(face) = face else { continue };
+                let Some(face) = face else {
+                    embed_builtin(m, id, &f, &base, &codes);
+                    continue;
+                };
                 let cmap: BTreeMap<char, u16> = codes.values().map(|&c| (c, face.gid(c))).filter(|(_, g)| *g != 0).collect();
                 let gids: BTreeSet<u16> = cmap.values().copied().collect();
                 let program = face.subset(&gids, Some(&cmap));

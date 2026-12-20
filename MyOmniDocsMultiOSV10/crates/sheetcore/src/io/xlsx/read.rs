@@ -88,7 +88,7 @@ fn theme_colors(zip: &mut ZipIn) -> Vec<String> {
     out
 }
 
-fn bool_attr(n: Node, name: &str) -> Option<bool> {
+pub(super) fn bool_attr(n: Node, name: &str) -> Option<bool> {
     attr(n, name).map(|v| v == "1" || v == "true")
 }
 
@@ -388,7 +388,7 @@ fn unescape_x(s: &str) -> String {
     out
 }
 
-fn parse_formula(text: &str) -> Option<formula::Expr> {
+pub(super) fn parse_formula(text: &str) -> Option<formula::Expr> {
     let t = text.replace("_xlpm.", "").replace("_xleta.", "").replace("_xlfn._xlws.", "").replace("_xlfn.", "");
     formula::parse(t.trim_start_matches('=')).ok()
 }
@@ -666,6 +666,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         .and_then(|v| v.parse().ok())
         .unwrap_or(0);
 
+    let mut pivot_caches = Vec::new();
     let mut sheets: Vec<Arc<Sheet>> = Vec::new();
     let mut single_arrays: HashSet<(usize, u32, u32)> = HashSet::new();
     let (mut n_chart, mut n_pivot) = (0usize, 0usize);
@@ -992,6 +993,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
             n_pivot += 1;
             if let Some(p) = pivot_read::read_with(&table, &cache, n_pivot, &|id| ss.fmts.get(&id).cloned().or_else(|| builtin_format(id).map(String::from))) {
                 sheet.pivots.push(p);
+                pivot_caches.push((sheets.len(), sheet.pivots.len() - 1, cache_path));
             }
         }
         sheets.push(Arc::new(sheet));
@@ -1046,6 +1048,7 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
         }
     }
     super::drawing::read_all(bytes, &mut zip, &drawings, &mut sheets);
+    super::objects::read_all(&mut zip, wb_root, &wb_rels, &mut sheets);
     misc_read::extras(&mut zip, wb_root, &wb_rels, &colors, &mut sheets);
     links_read::read_links(&mut zip, wb_root, &wb_rels, &mut sheets);
     super::revisions::read(&mut zip, wb_root, &mut sheets);
@@ -1055,11 +1058,38 @@ pub fn read(bytes: &[u8]) -> Result<Loaded, String> {
     let active = active.min(sheets.len() - 1);
     let protection = child(wb_root, "workbookProtection").and_then(features::read_book_protection);
     let mut doc = Doc { sheets, names, props, active, protection };
+    stored_records(&mut zip, &pivot_caches, &mut doc, &mut styles);
     book_links::read(&mut zip, wb_root, &wb_rels, &mut doc);
     if !ours(&mut zip) {
         crate::links::mark_older(&mut doc, &single_arrays);
     }
     Ok(Loaded { doc, styles })
+}
+
+/// Gives pivot tables whose data is not in the workbook the records of their cache; those without any stay the
+/// cells they show. `caches`: sheet, place in its list, cache part.
+fn stored_records(zip: &mut ZipIn, caches: &[(usize, usize, String)], doc: &mut Doc, styles: &mut Styles) {
+    use crate::io::pivot_records::missing;
+    let mut placed: HashMap<&str, Option<String>> = HashMap::new();
+    let mut gone = Vec::new();
+    for (si, pi, path) in caches {
+        let source = doc.sheets[*si].pivots[*pi].source.clone();
+        if !missing(doc, *si, &source) {
+            continue;
+        }
+        let at = placed.entry(path).or_insert_with(|| {
+            let part = rels_of(zip, path).into_values().find(|(k, _, e)| k == "pivotCacheRecords" && !e)?.1;
+            pivot_read::records(&zip.text(path)?, &zip.text(&part)?)?.place(doc, styles)
+        });
+        match at {
+            Some(s) => doc.sheet_mut(*si).pivots[*pi].source = s.clone(),
+            None if source.is_empty() => gone.push((*si, *pi)),
+            None => {}
+        }
+    }
+    for (si, pi) in gone.into_iter().rev() {
+        doc.sheet_mut(si).pivots.remove(pi);
+    }
 }
 
 /// Whether the file is one of this program's: its formulas then mean what they say.

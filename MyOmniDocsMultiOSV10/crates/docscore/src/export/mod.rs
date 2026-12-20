@@ -201,6 +201,25 @@ pub fn heading_id(p: &Paragraph, index: usize) -> String {
     }
 }
 
+/// A paragraph with a drop cap as two: the letter, as high as its lines, and the rest of the text.
+pub fn drop_cap(doc: &Document, p: &Paragraph) -> Option<(Paragraph, Paragraph)> {
+    let Some(Inline::Text(first)) = p.inlines.first().filter(|_| p.drop_cap > 0) else { return None };
+    let letter = first.text.chars().next()?;
+    let base = if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 };
+    let size = (base * f32::from(p.drop_cap.clamp(2, 10)) * 1.15 * 2.0).round() / 2.0;
+    let mut one = Paragraph { style: "p".into(), space_before: Some(0.0), space_after: Some(0.0), keep_with_next: true, ..Default::default() };
+    (one.x.line_rule, one.x.line_pt) = ("exact".into(), (size * 0.9).round());
+    one.inlines = vec![Inline::Text(TextRun { text: letter.to_string(), marks: Marks { size, ..first.marks.clone() } })];
+    let mut rest = Paragraph { drop_cap: 0, ..p.clone() };
+    if let Some(Inline::Text(run)) = rest.inlines.first_mut() {
+        run.text = run.text.chars().skip(1).collect();
+        if run.text.is_empty() {
+            rest.inlines.remove(0);
+        }
+    }
+    Some((one, rest))
+}
+
 /// Counts list items so each item knows its number (per level; a non-list paragraph ends the list).
 #[derive(Default, Clone)]
 pub struct ListCounter {

@@ -33,12 +33,13 @@ export function objectData(el) {
   return { html: clone.outerHTML, text: el.textContent ?? '', img: null };
 }
 
-/** Writes { html, text, img } to the clipboard, all of it in one item. Resolves true when written. */
-export async function writeData({ html, text, img }) {
+/** Writes { html, text, img, svg } to the clipboard, all of it in one item (svg: the picture in lines, for a drawing). Resolves true when written. */
+export async function writeData({ html, text, img, svg }) {
   const bitmap = img ? await pictureBitmap(img).catch(() => null) : null;
   try {
     const parts = { 'text/html': blob(html, 'text/html'), 'text/plain': blob(text, 'text/plain') };
     if (bitmap) parts['image/png'] = bitmap.png;
+    if (svg && globalThis.ClipboardItem?.supports?.('image/svg+xml')) parts['image/svg+xml'] = blob(svg, 'image/svg+xml');
     await navigator.clipboard.write([new ClipboardItem(parts)]);
     return true;
   } catch { /* the OS's clipboard instead */ }

@@ -9,6 +9,7 @@ import { printPlan } from './pages.js';
 import { trimPlayer } from './clip.js';
 import { chartCategories, setChartData } from './chartdata.js';
 import { newId, walk } from './slideeditor.js';
+import { objectFile } from './insertplus.js';
 import { section, row, select, toggle, num, actions, empty } from '../office/panel.js';
 import { bodyDialog, formRow, formRows, opt, SLIDE_EXT } from '../office/common.js';
 import { PRESETS } from '../ui/equationwindow.js';
@@ -594,6 +595,7 @@ export function slideMore(app, { ed, has, hasSel, C, panelState, dataUrl }) {
     hooks: {
       editDiagram: (e, el) => { e.select(el.id); diagramTextPane(null, el); },
       editMath: (e, el) => equation(null, el),
+      openObject: (e, el) => objectFile(app, el),
       relayoutDiagram: (e, el) => updateDiagram('resize', null, el),
       showComment: (_e, i) => { panelState.commentAt = Number(i) || 0; panelState.right = 'comments'; app.showPanel('right'); app.renderPanels('right'); },
     },

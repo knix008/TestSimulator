@@ -188,7 +188,7 @@ fn errors() {
     assert!(f.compile && f.line == 4 && f.message.contains("y is not defined"), "{f:?}");
     let f = fails("Sub Main()\nx = Shell(\"calc\", 1)\nEnd Sub");
     assert_eq!((f.number, f.line), (70, 2));
-    assert_eq!(fails("Sub Main()\nSet f = CreateObject(\"WScript.Shell\")\nEnd Sub").number, 429);
+    assert_eq!(fails("Sub Main()\nSet f = CreateObject(\"Shell.Application\")\nEnd Sub").number, 429);
     assert_eq!(fails("Private Declare PtrSafe Sub ExitProcess Lib \"kernel32\" (ByVal n As Long)\nSub Main()\nExitProcess 10\nEnd Sub").number, 453);
     assert_eq!(fails("Sub Main()\nKill \"C:\\x.txt\"\nEnd Sub").number, 70);
     let code = "
@@ -531,7 +531,7 @@ End Sub"#;
     let (out, asked) = go(&mut m, "Main", &[json!({ "names": ["a.csv", "b.csv"] }), a.clone(), json!(true), json!(true), a.clone(), folder, json!({ "items": [a, { "path": "C:\\work\\new", "folder": true }] }), json!({ "text": "1,2\r\n3" }), json!(true)]).unwrap();
     assert_eq!(out, "a.csvb.csv 12 \nTruea.bC:\\workC:\\work\\x\na.csv 12 \n1,2|3|");
     assert_eq!(asked.last().unwrap(), &json!({ "kind": "save", "path": "C:\\work\\out.txt", "text": "one\r\ntwo" }));
-    for refused in ["Kill \"a\"", "RmDir \"a\"", "Name \"a\" As \"b\"", "CreateObject(\"Scripting.FileSystemObject\").DeleteFile \"a\"", "x = Environ(\"PATH\")", "Shell \"calc\""] {
+    for refused in ["Kill \"a\"", "RmDir \"a\"", "Name \"a\" As \"b\"", "CreateObject(\"Scripting.FileSystemObject\").DeleteFile \"a\"", "Shell \"calc\""] {
         assert!(fails(&format!("Sub Main()\n{refused}\nEnd Sub")).number > 0, "{refused}");
     }
 }

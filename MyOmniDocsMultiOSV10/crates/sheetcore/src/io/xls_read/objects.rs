@@ -15,7 +15,6 @@ use crate::io::xls_write::shapes::WARPS;
 use crate::misc::{Camera, Control};
 use crate::model::{Note, Sheet};
 use crate::shapes::{self, Axis, Grid, Shape, PT};
-use crate::util::b64;
 use serde_json::json;
 use slidecore::model::{Arrow, Conn, Crop, El, Fill, Glue, Line, Para, Run, Shadow, Stop, TextBody};
 use slidecore::pptx::side_sites;
@@ -27,6 +26,8 @@ pub(super) struct ObjCx<'a> {
     pub fonts: &'a [FontRec],
     pub pal: &'a Palette,
     pub blips: &'a [Blip],
+    /// The storages of files, by number.
+    pub files: &'a HashMap<u32, Vec<u8>>,
 }
 
 /// A chart on the sheet: its place in px, how it follows the cells, its other text and its records.
@@ -34,6 +35,7 @@ pub(super) struct ChartAt<'a, 'r> {
     pub at: [f64; 4],
     pub anchor: &'static str,
     pub alt: String,
+    pub action: Option<String>,
     pub recs: &'r [Rec<'a>],
 }
 
@@ -441,7 +443,7 @@ impl<'a, 'r> Reader<'a, 'r, '_> {
         // The records' trapezoid stands on its head.
         (el.rot, el.flip_h, el.flip_v) = (rot, flip_h, flip_v != (sp.spt == 8 && kind == SHAPE));
         (el.name, el.alt) = (sp.props.text(0x0380), sp.props.text(0x0381));
-        el.link = link_target(sp.props.data(0x0382));
+        el.link = link_target(sp.props.data(0x0382)).or_else(|| object.as_ref().and_then(|o| self.action(o)).map(|m| format!("{}{m}", crate::shapes::MACRO)));
         el.id = format!("s{}", self.ids.len() + 1);
         self.ids.insert(sp.id, (el.id.clone(), el.shape.clone().unwrap_or_default()));
         Some(Item { el, object, anchor })
@@ -455,13 +457,23 @@ impl<'a, 'r> Reader<'a, 'r, '_> {
         if let Some(o) = object {
             match o.ot {
                 5 => {
-                    self.charts.push(ChartAt { at: px, anchor, alt, recs: o.chart? });
+                    self.charts.push(ChartAt { at: px, anchor, alt, action: self.action(o), recs: o.chart? });
                     return None;
                 }
                 // Notes are read by their cells; dialog boxes and edit fields have nothing to show here.
                 0x19 | 0x0D | 0x0F => return None,
                 // A button of a filter or of a list of allowed values belongs to the program.
                 _ if o.grbit & 0x0100 != 0 => return None,
+                8 if self.stored(o).is_some() => {
+                    // A file put on the sheet, with its picture.
+                    let (prog, data) = self.stored(o)?;
+                    let shown = p.get(0x0104).filter(|pib| *pib > 0).and_then(|pib| self.picture(p, pib));
+                    let picture = shown.as_ref().and_then(|e| slidecore::util::picture_file(e.src.as_deref()?)).map(|f| f.1);
+                    let mut el = shown.unwrap_or_else(|| El::new("object", 0.0, 0.0, 0.0, 0.0));
+                    let (file, bytes) = slidecore::embed::opened("", &prog, "", data.clone());
+                    slidecore::embed::set_file(&mut el, file, &bytes, picture.as_deref());
+                    return Some(el);
+                }
                 8 => {
                     let formula = o.parts().into_iter().find(|x| x.0 == 0x09).map_or(&[][..], |x| tokens(x.1.get(2..).unwrap_or(&[])));
                     if let Some(source) = self.reference(formula) {
@@ -520,6 +532,12 @@ impl<'a, 'r> Reader<'a, 'r, '_> {
         Some(el)
     }
 
+    /// The file an object record names: the name of its kind, its storage.
+    fn stored(&self, o: &Object) -> Option<(String, &Vec<u8>)> {
+        let (prog, n) = o.parts().into_iter().find(|x| x.0 == 0x09).and_then(|x| crate::io::xls_draw::file_of_data(x.1))?;
+        self.cx.files.get(&n).map(|d| (prog, d))
+    }
+
     fn picture(&self, p: &Props, pib: u32) -> Option<El> {
         let mut el = El::new("image", 0.0, 0.0, 0.0, 0.0);
         el.src = Some(self.blip(pib)?);
@@ -536,8 +554,7 @@ impl<'a, 'r> Reader<'a, 'r, '_> {
 
     /// A picture of the workbook's store as a data URL.
     fn blip(&self, pib: u32) -> Option<String> {
-        let b = self.cx.blips.get((pib as usize).checked_sub(1)?).filter(|b| !b.mime.is_empty())?;
-        Some(format!("data:{};base64,{}", b.mime, b64(&b.data)))
+        self.cx.blips.get((pib as usize).checked_sub(1)?).filter(|b| !b.is_empty()).cloned()
     }
 
     /// A colour of the drawing records: its own, one of the palette, or one made from the fill's or line's colour.
@@ -702,6 +719,14 @@ impl<'a, 'r> Reader<'a, 'r, '_> {
         el
     }
 
+    /// The macro a press on the object runs.
+    fn action(&self, o: &Object) -> Option<String> {
+        let d = o.parts().into_iter().find(|p| p.0 == 0x04)?.1;
+        let name = decode(tokens(d), &[], (0, 0), self.cx.fx)?;
+        let name = name.rsplit('!').next()?.trim_matches('\'').to_string();
+        (!name.is_empty() && !name.contains('#')).then_some(name)
+    }
+
     /// A form control.
     fn control(&mut self, kind: &str, o: &Object, at: [f64; 4], alt: String) {
         let caption = o.text.as_ref().map(|t| plain(&t.units)).unwrap_or_default();
@@ -710,7 +735,7 @@ impl<'a, 'r> Reader<'a, 'r, '_> {
         for (ft, d) in o.parts() {
             let n = |at: usize| u16_at(d, at) as i16 as f64;
             match ft {
-                0x04 => c.macro_name = decode(tokens(d), &[], (0, 0), self.cx.fx).filter(|m| !m.is_empty() && !m.contains('#')),
+                0x04 => c.macro_name = self.action(o),
                 0x0C if matches!(kind, "spin" | "scroll") => {
                     (c.value, c.min, c.max, c.step) = (Some(n(4)), Some(n(6)), Some(n(8)), Some(n(10)));
                     if kind == "scroll" {

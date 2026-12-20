@@ -1,0 +1,23 @@
+model.bin holds the weights of the line reader: a small network trained for this program on pictures of
+text lines. No font, picture or text of the sources below is in it or in the program.
+
+The training began from the published weights of a text recognition model for Chinese and English,
+  PP-OCRv5 mobile recognition, https://huggingface.co/PaddlePaddle/PP-OCRv5_mobile_rec_onnx
+  Copyright (c) PaddlePaddle Authors. Apache License 2.0, https://www.apache.org/licenses/LICENSE-2.0
+  Changed: other characters, all weights trained further, stored in 8 bits, run by own code.
+
+The lines were drawn with
+  fonts under the SIL Open Font License 1.1 (https://openfontlicense.org): Korean, Chinese and Latin text
+    and handwriting faces of the Google Fonts collection, the Galmuri and the Fusion Pixel bitmap faces;
+  the Baekmuk fonts:
+    Copyright (c) 1986-2002 Kim Jeong-Hwan. All rights reserved.
+    Permission to use, copy, modify and distribute this font is hereby granted, provided that both the
+    copyright notice and this permission notice appear in all copies of the font, derivative works or
+    modified versions, and that the following acknowledgement appear in supporting documentation:
+      Baekmuk Batang, Baekmuk Dotum, Baekmuk Gulim, and Baekmuk Headline are registered trademarks owned
+      by Kim Jeong-Hwan.
+  Hangul written by a program made for this (no source but its own strokes);
+  handwritten letters and digits of NIST Special Database 19 (public domain in the United States),
+and with sentences of the Tatoeba project (https://tatoeba.org, CC BY 2.0).
+
+tests/lines: lines drawn with the Baekmuk and the Noto CJK fonts (the latter under the SIL Open Font License).

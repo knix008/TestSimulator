@@ -239,7 +239,8 @@ impl SheetHost {
                 let kind = charts::control_kind(name).unwrap_or("button");
                 self.or_item(Node::Controls(uid, kind), a)
             }
-            "oleobjects" | "querytables" | "scenarios" => Err(not_here(&format!("Worksheet.{name}"))),
+            "oleobjects" => self.or_item(Node::Files(uid), a),
+            "querytables" | "scenarios" => Err(not_here(&format!("Worksheet.{name}"))),
             _ => Err(RtError::no_member("Worksheet", name)),
         }
     }

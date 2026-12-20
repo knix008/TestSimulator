@@ -201,6 +201,29 @@ fn pictures_by_path_go_through_the_page() {
 }
 
 #[test]
+fn files_as_objects() {
+    let mut b = Bench::new();
+    b.answers = vec![json!({ "name": "notes.txt", "data": "aGk=" }), json!({ "name": "book.xlsx", "data": "UEsDBA==" }), json!(null)];
+    let out = b.output(&sub(r#"
+    Dim p As Object
+    Set p = ActiveSheet.Shapes.AddOLEObject(Filename:="C:\a\notes.txt", Link:=False, DisplayAsIcon:=True, Left:=10, Top:=20, Width:=80, Height:=70)
+    Debug.Print p.Type = msoEmbeddedOLEObject; p.Left; p.Width; p.OLEFormat.ProgID
+    ActiveSheet.OLEObjects.Add Filename:="C:\a\book.xlsx"
+    Debug.Print ActiveSheet.OLEObjects.Count; ActiveSheet.OLEObjects(2).progID
+    On Error Resume Next
+    ActiveSheet.OLEObjects.Add Filename:="C:\secret"
+    Debug.Print Err.Number
+    Err.Clear
+    ActiveSheet.OLEObjects.Add ClassType:="Excel.Sheet"
+    Debug.Print Err.Number
+    ActiveSheet.OLEObjects(1).Delete
+    Debug.Print ActiveSheet.OLEObjects.Count
+"#));
+    assert_eq!(out, "True 10  80 Package\n 2 Excel.Sheet.12\n 53 \n 445 \n 1 \n");
+    assert_eq!(b.asked[0]["path"], "C:\\a\\notes.txt");
+}
+
+#[test]
 fn letters_of_a_cell() {
     let mut b = Bench::new();
     let out = b.output(&sub(r#"

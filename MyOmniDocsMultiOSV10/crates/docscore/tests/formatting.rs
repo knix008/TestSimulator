@@ -11,6 +11,11 @@ fn run(text: &str, x: CharX) -> Inline {
     Inline::Text(TextRun { text: text.into(), marks: Marks { x, ..Default::default() } })
 }
 
+/// What other programs read: the words of the format alone.
+fn others(doc: &Document, format: &str) -> Document {
+    docscore::import(&format!("a.{format}"), &docscore::export_words(doc, format).unwrap()).unwrap()
+}
+
 fn back(doc: &Document, format: &str) -> Document {
     let bytes = docscore::export(doc, format).unwrap_or_else(|e| panic!("{format}: {e}"));
     let out = docscore::import(&format!("a.{format}"), &bytes).unwrap_or_else(|e| panic!("{format}: {e}"));
@@ -19,7 +24,7 @@ fn back(doc: &Document, format: &str) -> Document {
 
 /// Back from an .odt that another program saved: without the attributes only this one writes.
 fn odt_of_others(doc: &Document) -> Document {
-    let bytes = docscore::export(doc, "odt").unwrap();
+    let bytes = docscore::export_words(doc, "odt").unwrap();
     let mut zip = docscore::util::ZipIn::open(&bytes).unwrap();
     let mut out = docscore::util::ZipOut::new();
     for name in zip.names() {
@@ -290,12 +295,19 @@ fn the_look_of_the_pages_survives_word() {
         assert_eq!(heading_numbers(&out), ["제I장", "I.3", ""], "{format}");
     }
     // (These formats have no numbers for headings: they are in the text.)
-    for format in ["rtf", "doc", "md", "txt"] {
+    for format in ["md", "txt"] {
         let out = back(&doc, format);
         assert!(out.paragraphs()[0].plain().contains("제I장 Head"), "{format}: {:?}", out.paragraphs()[0].plain());
-        if matches!(format, "rtf" | "doc") {
-            assert_eq!((&out.look.page_border, out.look.line_numbers), (&doc.look.page_border, true), "{format}");
-        }
+    }
+    // These have: the list of the heading styles, which other programs see too.
+    let rtf = String::from_utf8(docscore::export_words(&doc, "rtf").unwrap()).unwrap();
+    let h1 = rtf.split("heading 1;").next().unwrap().rsplit("{\\s1").next().unwrap().to_string();
+    assert!(rtf.contains("{\\*\\listtable") && rtf.contains("{\\*\\listoverridetable") && h1.contains("\\ls1"), "{h1}");
+    for format in ["rtf", "doc"] {
+        let out = docscore::import(&format!("a.{format}"), &docscore::export_words(&doc, format).unwrap()).unwrap();
+        assert_eq!(out.paragraphs()[0].plain(), "Head", "{format}");
+        assert_eq!(heading_numbers(&out), ["제I장", "I.3", ""], "{format}");
+        assert_eq!((&out.look.page_border, out.look.line_numbers), (&doc.look.page_border, true), "{format}");
     }
     for format in ["docx", "odt"] {
     let out = back(&doc, format);
@@ -335,7 +347,7 @@ fn styles_of_ones_own_survive_word() {
         assert_eq!((&got.name, got.size, &got.color, got.bold, got.italic, got.indent_left, &got.shading), (&want.name, want.size, &want.color, want.bold, want.italic, want.indent_left, &want.shading));
     }
     // A format without styles of its own: the look is on the text.
-    let rtf = back(&doc, "rtf");
+    let rtf = others(&doc, "rtf");
     let m = marks_of(&rtf, "styled").unwrap();
     assert!(m.bold && m.color == "#336699" && (m.size == 9.0 || rtf.look.font_size == 9.0), "{m:?}");
 }
@@ -375,7 +387,8 @@ fn named_styles_survive_opendocument() {
     }
     assert_eq!(out.styles.len(), doc.styles.len(), "{:?}", out.styles);
     // A format with fixed styles has the changes on the text.
-    let out = back(&doc, "rtf");
+    assert_eq!(back(&doc, "rtf").styles, doc.styles);
+    let out = others(&doc, "rtf");
     let Block::Paragraph(head) = &out.blocks[0] else { panic!() };
     let Block::Paragraph(last) = out.blocks.iter().rfind(|b| matches!(b, Block::Paragraph(_))).unwrap() else { panic!() };
     let m = marks_of(&out, "head").unwrap();
@@ -474,8 +487,47 @@ fn words_shared_out() {
     assert_eq!(aligns(&doc), ["distribute", "divide"]);
     assert_eq!(aligns(&docscore::from_html(&docscore::to_html(&doc))), ["distribute", "divide"]);
     for (kind, second) in [("hwp", "divide"), ("hwpx", "divide"), ("docx", "distribute"), ("odt", "distribute"), ("rtf", "distribute"), ("doc", "distribute")] {
-        let bytes = docscore::export(&doc, kind).unwrap();
-        let back = docscore::import(&format!("t.{kind}"), &bytes).unwrap();
-        assert_eq!(aligns(&back), ["distribute", second], "{kind}");
+        assert_eq!(aligns(&others(&doc, kind)), ["distribute", second], "{kind}");
+        assert_eq!(aligns(&back(&doc, kind)), ["distribute", "divide"], "{kind}");
+    }
+}
+
+/// A heading's word made thin again (and a word of a quote upright) stays so in every format, and the
+/// headings are bold in the files as they are on the screen.
+#[test]
+fn a_heading_word_that_is_not_bold_stays_thin() {
+    let html = r#"<h1>Plan <span style="font-weight: normal;">thin</span> end</h1><h4>Four <span style="font-style: normal;">upright</span></h4><p class="title">Big <b>dark</b></p><p>Text <span style="font-weight: normal;">plain</span></p>"#;
+    let mut doc = docscore::model::Document::new();
+    doc = docscore::editor::from_editor(doc, &docscore::editor::EditorParts { body: html.into(), ..Default::default() });
+    let look = |doc: &docscore::model::Document| -> Vec<(String, bool, bool, bool)> {
+        let mut out = Vec::new();
+        for p in doc.paragraphs() {
+            for i in &p.inlines {
+                if let docscore::model::Inline::Text(r) = i {
+                    out.push((r.text.trim().to_string(), r.marks.bold, r.marks.x.no_bold, r.marks.x.no_italic));
+                }
+            }
+        }
+        out
+    };
+    let want = look(&doc);
+    assert!(want.contains(&("thin".into(), false, true, false)) && want.contains(&("upright".into(), false, false, true)) && want.contains(&("dark".into(), true, false, false)), "{want:?}");
+    assert!(want.contains(&("Text plain".into(), false, false, false)), "{want:?}");
+    for format in ["docx", "odt", "rtf", "doc", "odocx", "html"] {
+        let bytes = docscore::export(&doc, format).unwrap();
+        let back = docscore::import(&format!("a.{format}"), &bytes).unwrap();
+        let got = look(&back);
+        assert_eq!(got.iter().find(|r| r.0 == "thin").map(|r| (r.1, r.2)), Some((false, true)), "{format}: {got:?}");
+        assert_eq!(got.iter().find(|r| r.0 == "upright").map(|r| r.3), Some(true), "{format}: {got:?}");
+        assert!(got.iter().any(|r| r.0 == "dark" && r.1), "{format}: {got:?}");
+        assert!(back.styles.iter().all(|s| s.bold.is_none() || s.id == "title"), "{format}: {:?}", back.styles);
+    }
+    // The .hwp kinds have the look of every run in the file: what shows is what counts.
+    for format in ["hwp", "hwpx"] {
+        let back = docscore::import(&format!("a.{format}"), &docscore::export(&doc, format).unwrap()).unwrap();
+        let got = look(&back);
+        let styled = back.styles.iter().find(|s| s.id == "h1").and_then(|s| s.bold).unwrap_or(true);
+        let shown = |text: &str| got.iter().find(|r| r.0 == text).map(|r| r.1 || (styled && !r.2));
+        assert_eq!((shown("Plan"), shown("thin"), shown("end")), (Some(true), Some(false), Some(true)), "{format}: {got:?} {styled}");
     }
 }

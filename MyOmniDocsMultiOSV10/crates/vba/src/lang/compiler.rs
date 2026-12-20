@@ -124,7 +124,10 @@ pub enum Op {
     PrintEnd(bool),
     RaiseNumber,
     RaiseEvent(Rc<str>, Shape),
+    /// Path, file number and record length are on the stack.
     Open(Rc<str>),
+    /// Put (or Get): the file number, the record and the variable are on the stack.
+    FileBytes(bool),
     /// How many file numbers are on the stack (0: every file).
     CloseFiles(u16),
     LineInput,
@@ -1552,10 +1555,27 @@ impl<'a, 'h> Compiler<'a, 'h> {
                 self.lib("\u{1}align", 3);
                 self.store(target, false)?;
             }
-            StmtKind::Open { path, mode, file } => {
+            StmtKind::Open { path, mode, file, len } => {
                 self.value(path)?;
                 self.value(file)?;
+                match len {
+                    Some(e) => {
+                        self.value(e)?;
+                    }
+                    None => self.code.push(Op::Const(Value::Missing)),
+                }
                 self.code.push(Op::Open(Rc::from(mode.as_str())));
+            }
+            StmtKind::FileBytes { put, file, at, var } => {
+                self.value(file)?;
+                match at {
+                    Some(e) => {
+                        self.value(e)?;
+                    }
+                    None => self.code.push(Op::Const(Value::Missing)),
+                }
+                self.item(var, false)?;
+                self.code.push(Op::FileBytes(*put));
             }
             StmtKind::Close(list) => {
                 for e in list {
@@ -1575,7 +1595,6 @@ impl<'a, 'h> Compiler<'a, 'h> {
                     self.store(t, false)?;
                 }
             }
-            StmtKind::Forbidden(what) => self.code.push(Op::Blocked(Rc::from(what.as_str()))),
         }
         Ok(())
     }

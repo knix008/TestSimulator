@@ -117,6 +117,27 @@ export default function checks(h) {
         expect(b?.ink?.strokes?.length === 2, () => `${format}: ${JSON.stringify(b)}`);
       }
     }, WEB],
+    ['slide', 'sl.inkToText', 'handwriting becomes a text box in its place, in one step', async () => {
+      const { written } = await import(h.partUrl('penstrokes.js'));
+      const e = await deck();
+      const add = (x, y, size) => { for (const s of written(x, y, size)) e.addStroke({ tool: 'pen', color: '#c00000', width: 2, points: s.map(([px, py]) => ({ x: px, y: py })) }); };
+      await run('sl.ink');
+      add(100, 100, 50);
+      add(500, 400, 30);
+      const button = document.querySelector('[data-ink-text]');
+      expect(button, 'no button in the pen bar');
+      button.click();
+      const boxes = () => e.slide.elements.filter((x) => x.type === 'text');
+      await until(() => boxes().length === 2, 20000, 'the text boxes');
+      await run('sl.ink');
+      const [a, b] = boxes();
+      const run0 = (el) => el.text.paragraphs[0].runs[0];
+      expect(run0(a).text === '우리 나라' && run0(b).text === '우리 나라', () => JSON.stringify(boxes()));
+      expect(near(a.x, 93, 12) && near(a.y, 97, 12) && near(b.x, 493, 12) && run0(a).size > run0(b).size && run0(a).color === '#c00000', () => JSON.stringify(boxes()));
+      expect(!e.slide.elements.some((x) => x.type === 'ink'), 'the strokes are still there');
+      e.undo();
+      expect(!boxes().length && e.slide.elements.some((x) => x.type === 'ink'), 'one Undo does not bring the handwriting back');
+    }, WEB],
     ['slide', 'sl.wordArt', 'puts decorative text on the slide and reads it back', async () => {
       await deck();
       await run('sl.wordArt', { values: { text: 'Title 제목' } });

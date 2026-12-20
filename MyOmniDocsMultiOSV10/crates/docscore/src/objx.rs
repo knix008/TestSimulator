@@ -631,7 +631,12 @@ impl TableX {
         if self.caption_gap > 0.0 {
             css.push_str(&format!("--cg:{}pt;", round2(self.caption_gap)));
         }
-        let mut data = format!(" data-tx=\"{}\"", html_escape(&serde_json::to_string(self).unwrap_or_default()));
+        let lines = &self.place.lines;
+        let told = if lines.is_empty() { serde_json::to_string(self) } else { serde_json::to_string(&TableX { place: crate::tablefx::TablePlace { lines: String::new(), ..self.place.clone() }, ..self.clone() }) };
+        let mut data = format!(" data-tx=\"{}\"", html_escape(&told.unwrap_or_default()));
+        if !lines.is_empty() {
+            data.push_str(&format!(" data-ln=\"{}\"", html_escape(lines)));
+        }
         if !self.alt.is_empty() {
             data.push_str(&format!(" aria-label=\"{}\"", html_escape(&self.alt)));
         }
@@ -772,7 +777,7 @@ impl CellX {
         [("tl2br", &self.diagonal_down), ("tr2bl", &self.diagonal_up)].iter().filter(|(_, b)| cellborders::parts(b).is_some()).map(|(n, b)| border_xml(n, b, 0)).collect()
     }
 
-    /// `<w:noWrap>`, `<w:tcMar>` and `<w:textDirection>` (after the shading, before the alignment).
+    /// `<w:noWrap>`, `<w:tcMar>`, `<w:textDirection>` and `<w:tcFitText>` (after the shading, before the alignment).
     pub fn tcpr(&self) -> String {
         let direction = match self.direction.as_str() {
             "down" => r#"<w:textDirection w:val="tbRl"/>"#,
@@ -780,7 +785,7 @@ impl CellX {
             "vertical" => r#"<w:textDirection w:val="tbRlV"/>"#,
             _ => "",
         };
-        format!("{}{}{direction}", if self.no_wrap { "<w:noWrap/>" } else { "" }, margins_xml("tcMar", &self.margins))
+        format!("{}{}{direction}{}", if self.no_wrap { "<w:noWrap/>" } else { "" }, margins_xml("tcMar", &self.margins), if self.squeeze { "<w:tcFitText/>" } else { "" })
     }
 
     /// The pattern of a `<w:shd>` (its fill is the cell's colour).
@@ -819,6 +824,7 @@ impl CellX {
             margins: child(pr, "tcMar").map(margins_of).unwrap_or_default(),
             diagonal_down: line("tl2br"),
             diagonal_up: line("tr2bl"),
+            squeeze: child(pr, "tcFitText").is_some_and(|n| !matches!(attr(n, "val"), Some("0" | "false"))),
             direction: match child_val(pr, "textDirection") {
                 Some("tbRl" | "rl") => "down",
                 Some("btLr" | "lr") => "up",

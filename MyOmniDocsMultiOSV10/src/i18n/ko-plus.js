@@ -7,9 +7,9 @@ export default {
   'cmd.coverPage': '표지 넣기…', 'cmd.coverRemove': '표지 지우기', 'cmd.thesaurus': '유의어 사전…',
   'cmd.control.text': '글 누름틀', 'cmd.control.rich': '서식 있는 글 누름틀', 'cmd.control.checkbox': '확인란', 'cmd.control.dropdown': '선택 목록…', 'cmd.control.combo': '콤보 상자…', 'cmd.control.date': '날짜 누름틀',
   'cmd.controlProps': '누름틀 속성…', 'cmd.controlRemove': '누름틀 없애기', 'cmd.controlNext': '다음 누름틀', 'cmd.controlPrev': '이전 누름틀', 'cmd.fillMode': '누름틀만 채우기',
-  'cmd.drawTable': '표 그리기', 'cmd.eraseTable': '표 지우개', 'cmd.ink': '펜으로 쓰기', 'cmd.manuscript': '원고지…', 'cmd.verticalText': '세로쓰기',
+  'cmd.drawTable': '표 그리기', 'cmd.eraseTable': '표 지우개', 'cmd.ink': '펜으로 쓰기', 'cmd.inkText': '손글씨를 텍스트로', 'cmd.manuscript': '원고지…', 'cmd.verticalText': '세로쓰기',
   'history.wordArt': '글맵시', 'history.textEffects': '글자 효과', 'history.hanja': '한자 변환', 'history.rubyText': '덧말', 'history.encloseChars': '글자 겹치기', 'history.quickPart': '상용구', 'history.coverPage': '표지', 'history.protect': '문서 보호',
-  'history.thesaurus': '유의어', 'history.control': '누름틀 채우기', 'history.controlNew': '누름틀', 'history.controlProps': '누름틀 속성', 'history.controlRemove': '누름틀 없애기', 'history.ink': '펜', 'history.inkErase': '펜 지우기', 'history.manuscript': '원고지', 'history.verticalText': '세로쓰기',
+  'history.thesaurus': '유의어', 'history.control': '누름틀 채우기', 'history.controlNew': '누름틀', 'history.controlProps': '누름틀 속성', 'history.controlRemove': '누름틀 없애기', 'history.ink': '펜', 'history.inkText': '손글씨를 텍스트로', 'history.inkErase': '펜 지우기', 'history.manuscript': '원고지', 'history.verticalText': '세로쓰기',
   'plus.chooseWord': '낱말에 커서를 두거나 글을 선택하세요.',
   // ── 글맵시
   'wordart.title': '글맵시', 'wordart.sample': '글맵시', 'wordart.tile': '가Aa', 'wordart.presets': '모양', 'wordart.warp': '휘기', 'wordart.text': '글', 'wordart.font': '글꼴', 'wordart.fontDefault': '기본 글꼴', 'wordart.size': '크기 (pt)',
@@ -44,6 +44,7 @@ export default {
   'control.noItems': '항목이 없습니다 (속성에서 더하세요)', 'control.clear': '비우기', 'control.title': '이름', 'control.tag': '태그', 'control.promptText': '안내문', 'control.items': '항목 (한 줄에 하나)', 'control.itemsHint': '첫째\n둘째\n셋째', 'control.format': '날짜 모양', 'control.date': '날짜',
   'control.lockDelete': '누름틀을 지울 수 없게', 'control.lockEdit': '내용을 고칠 수 없게', 'control.locked': '잠긴 누름틀입니다.', 'control.select': '누름틀에 커서를 두세요.', 'control.noneHere': '채울 누름틀이 없습니다.', 'control.notInside': '누름틀 안에는 누름틀을 넣을 수 없습니다.',
   // ── 펜, 표 그리기
+  'ink.text.bar': '텍스트로', 'ink.text.hint': '손글씨를 텍스트로 바꾸기', 'ink.text.done': '손글씨 {n}줄을 텍스트로 바꾸었습니다.', 'ink.text.none': '텍스트로 바꿀 손글씨가 없습니다.', 'ink.text.nothing': '손글씨에서 글자를 읽지 못했습니다. 그대로 두었습니다.',
   'ink.surface': '펜으로 쓰는 자리', 'ink.pen': '펜', 'ink.highlighter': '형광펜', 'ink.eraser': '지우개', 'ink.erase.stroke': '획 전체', 'ink.erase.point': '닿은 곳만', 'ink.width': '굵기 {n} pt', 'ink.done': '마침', 'ink.alt': '손으로 쓴 것',
   'tablePen.draw': '펜: 표, 줄, 칸을 그립니다', 'tablePen.erase': '지우개: 줄을 지워 셀을 합칩니다 (Shift: 선만 숨김)', 'tablePen.solid': '실선', 'tablePen.dashed': '파선', 'tablePen.dotted': '점선', 'tablePen.double': '이중선', 'tablePen.style': '선 모양', 'tablePen.width': '선 굵기', 'tablePen.color': '선 색',
   // ── 원고지

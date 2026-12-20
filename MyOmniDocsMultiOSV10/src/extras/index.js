@@ -27,51 +27,135 @@ const has = () => Boolean(H.activeDoc()) && !H.state.showStart;
 const on = (type) => () => typeOf(H.state.showStart ? null : H.activeDoc()) === type;
 const onWord = on('word');
 
-// ───────────────────────── the assistant panel (AI · people · versions)
+// ───────────────────────── the assistant's tabs of the right panel (AI · people · versions)
 
-const panel = { tab: null };
-export const assistOpen = () => panel.tab;
+/** `open`: the tabs shown beside the panel's own ones (the AI one always is); `tab`: the one on top (null: one of
+ *  the panel's own); `folded`: the panel was folded before one of them opened it. */
+const ALWAYS = ['ai'];
+const panel = { tab: null, open: [...ALWAYS], folded: false };
+const TABS = [['ai', 'aiPanel', 'assist.ai'], ['people', 'collabPeople', 'assist.people'], ['versions', 'versionList', 'assist.versions']];
+const tabOf = (id) => TABS.find(([x]) => x === id);
+
+const panelShown = () => H.state.settings.rightOpen && !H.state.focusMode && !H.state.showStart;
+/** The assistant's tab the reader sees now, if any. */
+export const assistOpen = () => (panel.tab && panelShown() ? panel.tab : null);
 
 export function openAssist(tab) {
+  if (!tab) { closeAssist(); return; }
+  if (!panel.tab) panel.folded = !H.state.settings.rightOpen;
+  if (!panel.open.includes(tab)) panel.open = TABS.map(([id]) => id).filter((id) => id === tab || panel.open.includes(id));
   panel.tab = tab;
-  renderAssist();
+  if (H.state.focusMode) H.run('focusMode');
+  H.updateSettings({ rightOpen: true }, { quiet: true });
+}
+/** Takes a tab away (all of them without a name; the AI one only goes to the back); the panel goes back to its own tab, and folds again if it was folded. */
+export function closeAssist(tab) {
+  panel.open = panel.open.filter((id) => ALWAYS.includes(id) || (tab && id !== tab));
+  if (!tab || panel.tab === tab) panel.tab = null;
+  const fold = panel.folded && !panel.tab;
+  if (!panel.tab) panel.folded = false;
+  H.updateSettings({ rightOpen: fold ? false : H.state.settings.rightOpen }, { quiet: true });
 }
 export function toggleAssist(tab) {
-  panel.tab = panel.tab === tab ? null : tab;
-  renderAssist();
+  if (assistOpen() === tab) closeAssist(tab); else openAssist(tab);
+}
+/** One of the panel's own tabs is wanted: the assistant's stay in the row. */
+export function leaveAssist() { panel.tab = null; panel.folded = false; }
+
+/** The folded panel's red button opens it at the tab that was on top. */
+export function unfoldAssist() {
+  if (!panel.tab || H.state.settings.rightOpen) return false;
+  panel.folded = false;
+  H.updateSettings({ rightOpen: true }, { quiet: true });
+  return true;
 }
 
-const TABS = [['ai', 'aiPanel', 'assist.ai'], ['people', 'collabPeople', 'assist.people'], ['versions', 'versionList', 'assist.versions']];
+const badge = (id) => (id === 'people' && collab.S.session?.unread ? `<span class="tab-badge">${collab.S.session.unread}</span>` : '');
+const assistKey = () => `${typeOf(H.activeDoc())}|${panel.open.join()}|${panel.tab}`;
+const bodyHtml = () => (panel.tab === 'ai' ? aiMod.aiTabHtml() : panel.tab === 'people' ? collab.peopleTabHtml() : versions.versionsTabHtml());
+// The words typed in the prompt are no reason to draw the tab again.
+const bodySign = (html) => html.replace(/(<textarea[^>]*>)[^<]*/, '$1');
+const drawn = { body: '' };
+
+/** The panel shows the assistant's tab of this kind of document already: only its contents follow. False: it must be drawn. */
+export function assistDrawn(host) {
+  const box = host.querySelector(':scope > [data-assist-host]');
+  if (!box || !panel.tab || !panelShown() || box.dataset.assistHost !== assistKey()) return false;
+  drawTabs(host);
+  drawBody(box);
+  return true;
+}
+
+/** After the panel has drawn itself: the assistant's tabs are added to its row, and the one on top takes the body. */
+export function decorateAssist(host) {
+  drawTabs(host);
+  const box = host.querySelector(':scope > .panel-body');
+  if (!panel.tab || !box) return;
+  const [, glyph, key] = tabOf(panel.tab);
+  const title = host.querySelector(':scope > .panel-title');
+  title.querySelector(':scope > .icon').outerHTML = icon(glyph);
+  title.querySelector('.panel-name').textContent = t(key);
+  const close = t('action.close');
+  if (!ALWAYS.includes(panel.tab)) title.querySelector('.panel-fold').insertAdjacentHTML('beforebegin', `<button type="button" class="panel-tab" data-assist="close" title="${escapeHtml(close)}" aria-label="${escapeHtml(close)}">${icon('winClose')}</button>`);
+  for (const el of title.querySelectorAll('.panel-tab.active:not([data-assist-tab])')) { el.classList.remove('active'); el.setAttribute('aria-selected', 'false'); }
+  box.className = 'panel-body assist-body';
+  box.dataset.assistHost = assistKey();
+  drawn.body = null;
+  drawBody(box);
+}
+
+function drawTabs(host) {
+  const row = host.querySelector('.panel-tabs') ?? host.querySelector('.panel-rail-thin');
+  if (!row) return;
+  const rail = row.classList.contains('panel-rail-thin');
+  const html = panel.open.map((id) => {
+    const [, glyph, key] = tabOf(id);
+    const on = !rail && panel.tab === id;
+    return `<button type="button" class="${rail ? 'icon-button' : `panel-tab ${on ? 'active' : ''}`}" data-assist-tab="${id}" ${rail ? '' : `role="tab" aria-selected="${on}"`} title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}${badge(id)}</button>`;
+  }).join('');
+  if (row.assistTabs === html && row.querySelector('[data-assist-tab]')) return;
+  for (const el of row.querySelectorAll('[data-assist-tab]')) el.remove();
+  row.insertAdjacentHTML('beforeend', html);
+  row.assistTabs = html;
+}
+
+const FIELDS = ['[data-assist-prompt]', '[data-chat-input]'];
+function drawBody(box) {
+  const html = bodyHtml();
+  if (drawn.body === bodySign(html)) return;
+  // What is typed, and where the caret stands, stay.
+  const memo = FIELDS.map((sel) => { const el = box.querySelector(sel); return el && { sel, value: el.value, focus: document.activeElement === el, start: el.selectionStart, end: el.selectionEnd }; }).filter(Boolean);
+  const scroll = box.scrollTop;
+  const answer = box.querySelector('[data-assist-answer]')?.scrollTop ?? 0;
+  box.innerHTML = html;
+  drawn.body = bodySign(html);
+  for (const m of memo) {
+    const el = box.querySelector(m.sel);
+    if (!el) continue;
+    if (m.sel === '[data-chat-input]') el.value = m.value;
+    if (m.focus) { el.focus({ preventScroll: true }); el.setSelectionRange(Math.min(m.start, el.value.length), Math.min(m.end, el.value.length)); }
+  }
+  box.scrollTop = scroll;
+  box.querySelector('[data-assist-answer]')?.scrollTo?.(0, answer);
+  box.querySelector('.chat-list')?.scrollTo?.(0, 1e6);
+}
 
 export function renderAssist(part) {
-  const el = H.root?.querySelector('#assist-panel');
-  if (!el) return;
-  const open = Boolean(panel.tab) && !H.state.showStart && Boolean(H.activeDoc());
-  H.root.classList.toggle('assist-open', open);
-  el.hidden = !open;
-  if (!open) return;
+  const host = H.root?.querySelector('#right-panel');
+  if (!host) return;
   // While the answer streams only its box changes (the prompt keeps its focus and text).
-  if (part === 'answer' && panel.tab === 'ai') {
-    const box = el.querySelector('[data-assist-answer]');
-    if (box) { box.innerHTML = typeOf(H.activeDoc()) === 'pdf' ? aiMod.answerHtml(aiMod.ai.answer) : escapeHtml(aiMod.ai.answer); box.scrollTop = box.scrollHeight; return; }
+  if (part === 'answer' && assistOpen() === 'ai') {
+    const box = host.querySelector('[data-assist-answer]');
+    if (box) { box.innerHTML = typeOf(H.activeDoc()) === 'pdf' ? aiMod.answerHtml(aiMod.ai.answer) : escapeHtml(aiMod.ai.answer); box.scrollTop = box.scrollHeight; drawn.body = null; return; }
   }
-  const tabs = TABS.map(([id, glyph, key]) => `<button type="button" class="panel-tab ${panel.tab === id ? 'active' : ''}" data-assist-tab="${id}" title="${escapeHtml(t(key))}" aria-label="${escapeHtml(t(key))}">${icon(glyph)}${id === 'people' && collab.S.session?.unread ? `<span class="tab-badge">${collab.S.session.unread}</span>` : ''}</button>`).join('');
-  const body = panel.tab === 'ai' ? aiMod.aiTabHtml() : panel.tab === 'people' ? collab.peopleTabHtml() : versions.versionsTabHtml();
-  const title = t(TABS.find(([id]) => id === panel.tab)?.[2] ?? 'assist.ai');
-  const prompt = el.querySelector('[data-assist-prompt]');
-  const focused = prompt && document.activeElement === prompt;
-  const chatInput = el.querySelector('[data-chat-input]');
-  const chatText = chatInput?.value ?? '';
-  const chatFocused = chatInput && document.activeElement === chatInput;
-  el.innerHTML = `<div class="panel-title">${icon(TABS.find(([id]) => id === panel.tab)?.[1] ?? 'aiPanel')}<span class="panel-name">${escapeHtml(title)}</span><span class="panel-tabs">${tabs}</span><button type="button" class="panel-tab" data-assist="close" title="${escapeHtml(t('action.close'))}" aria-label="${escapeHtml(t('action.close'))}">${icon('winClose')}</button></div><div class="panel-body assist-body">${body}</div>`;
-  if (focused) { const p = el.querySelector('[data-assist-prompt]'); p?.focus(); p?.setSelectionRange(p.value.length, p.value.length); }
-  const chat = el.querySelector('[data-chat-input]');
-  if (chat) { chat.value = chatText; if (chatFocused) chat.focus(); }
-  el.querySelector('.chat-list')?.scrollTo?.(0, 1e6);
+  if (assistOpen()) H.renderRightPanel(); else drawTabs(host);
 }
 
+/** A click on the assistant's tabs or in their contents. */
+const ASSIST = '[data-assist-host], [data-assist-tab], [data-assist]';
+
 async function assistClick(event) {
-  const el = H.root.querySelector('#assist-panel');
+  const el = H.root.querySelector('#right-panel');
   const tab = event.target.closest('[data-assist-tab]');
   if (tab) { openAssist(tab.dataset.assistTab); return; }
   const actionButton = event.target.closest('[data-ai-action]');
@@ -81,7 +165,7 @@ async function assistClick(event) {
   if (await versions.versionsClick(event)) return;
   const act = event.target.closest('[data-assist]')?.dataset.assist;
   if (!act) return;
-  if (act === 'close') { panel.tab = null; renderAssist(); }
+  if (act === 'close') closeAssist(panel.tab);
   if (act === 'ai-settings') H.openSettings('ai');
   if (act === 'ai-stop') aiMod.stopAction();
   if (act === 'ai-insert') await aiMod.insertAnswer();
@@ -112,11 +196,11 @@ function commandTable(C) {
     'collab.start': C('cmd.collab.start', 'collabStart', () => collab.startSession(), { enabled: () => has() && !collab.S.session }),
     'collab.join': C('cmd.collab.join', 'collabJoin', () => collab.joinSession(), { enabled: () => !collab.S.session }),
     'collab.leave': C('cmd.collab.leave', 'collabLeave', () => collab.leaveSession(), { enabled: () => Boolean(collab.S.session) }),
-    'collab.panel': C('cmd.collab.panel', 'collabPeople', () => toggleAssist('people'), { enabled: has, checked: () => panel.tab === 'people' }),
+    'collab.panel': C('cmd.collab.panel', 'collabPeople', () => toggleAssist('people'), { enabled: has, checked: () => assistOpen() === 'people' }),
     'collab.saveVersion': C('cmd.collab.saveVersion', 'versionSave', () => versions.saveVersionDialog(), { enabled: has }),
-    'collab.versions': C('cmd.collab.versions', 'versionList', () => toggleAssist('versions'), { enabled: has, checked: () => panel.tab === 'versions' }),
+    'collab.versions': C('cmd.collab.versions', 'versionList', () => toggleAssist('versions'), { enabled: has, checked: () => assistOpen() === 'versions' }),
     // the AI assistant
-    'ai.panel': C('cmd.ai.panel', 'aiPanel', () => toggleAssist('ai'), { enabled: has, checked: () => panel.tab === 'ai', key: 'Ctrl+Shift+A' }),
+    'ai.panel': C('cmd.ai.panel', 'aiPanel', () => toggleAssist('ai'), { enabled: has, checked: () => assistOpen() === 'ai', key: 'Ctrl+Alt+A' }),
     'ai.settings': C('cmd.ai.settings', 'aiConnect', () => H.openSettings('ai')),
     'ai.write': aiCmd('ai.write', 'aiWrite', 'word'),
     'ai.rewrite': aiCmd('ai.rewrite', 'aiRewrite', 'word'),
@@ -313,7 +397,7 @@ export async function click(event) {
   if (macros.messageBarClick(event)) return true;
   const qat = event.target.closest('[data-macro-run]');
   if (qat) { macros.runMacro(macros.findMacro(qat.dataset.macroRun)); return true; }
-  if (event.target.closest('#assist-panel')) { await assistClick(event); return true; }
+  if (event.target.closest(ASSIST)) { await assistClick(event); return true; }
   if (event.target.closest('.cloud-card')) return cloud.cloudCardClick(event);
   return false;
 }

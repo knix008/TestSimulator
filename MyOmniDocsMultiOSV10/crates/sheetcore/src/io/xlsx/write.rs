@@ -385,6 +385,12 @@ impl StyleTable {
     }
 
     pub(super) fn add_dxf(&mut self, s: &Style) -> usize {
+        let d = self.dxf(s, "");
+        intern(&mut self.dxfs, d)
+    }
+
+    /// A differential format; `align`: its alignment element.
+    fn dxf(&mut self, s: &Style, align: &str) -> String {
         let mut d = String::from("<dxf>");
         let font = font_parts(s, true);
         if !font.is_empty() {
@@ -397,13 +403,14 @@ impl StyleTable {
         if let Some(c) = &s.fill {
             let _ = write!(d, "<fill><patternFill patternType=\"solid\"><fgColor rgb=\"{0}\"/><bgColor rgb=\"{0}\"/></patternFill></fill>", argb(c));
         }
+        d.push_str(align);
         if let Some(b) = &s.border {
             if !b.is_empty() {
                 d.push_str(&border_xml(b));
             }
         }
         d.push_str("</dxf>");
-        intern(&mut self.dxfs, d)
+        d
     }
 
     fn xml(&self) -> String {
@@ -519,6 +526,11 @@ impl Package {
             self.overrides.push((format!("/{name}"), ct.to_string()));
         }
         self.zip.add_text(name, text)
+    }
+    /// A part that is no text.
+    pub(super) fn file(&mut self, name: &str, ctype: &str, data: &[u8]) -> Result<(), String> {
+        self.overrides.push((format!("/{name}"), ctype.to_string()));
+        self.zip.add(name, data, false)
     }
 }
 
@@ -745,7 +757,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     let mut pics = super::cellpics::CellPics::default();
     let mut sheets_xml = String::new();
     let mut defined = String::new();
-    let (mut n_drawing, mut n_chart, mut n_comments) = (0usize, 0usize, 0usize);
+    let (mut n_drawing, mut n_chart, mut n_comments, mut n_object) = (0usize, 0usize, 0usize, 0usize);
     let mut n_table = 0usize;
     let mut n_pivot = 0usize;
     let slicers = links_write::plan(&wb.doc);
@@ -763,7 +775,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         cache_defs.push(def);
     }
     let mut n_slicer = 0usize;
-    let mut connections = links_write::Connections::default();
+    let mut connections = links_write::Connections::new(&wb.doc);
     let active = wb.doc.active.min(wb.doc.sheets.len().saturating_sub(1));
 
     for (si, sheet) in wb.doc.sheets.iter().enumerate() {
@@ -1064,6 +1076,17 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
         x.push_str(&crate::pagefiles::xlsx_page_xml(sheet));
         defined.push_str(&crate::pagefiles::xlsx_names(si, sheet));
+        // Legacy shapes: notes (threaded comments get one too), form controls, files as objects.
+        let thread_notes = misc_write::thread_notes(sheet);
+        let mut notes: Vec<(u32, u32, &crate::model::Note)> =
+            sheet.cells.iter().filter_map(|(&(r, c), cell)| cell.note.as_ref().map(|n| (r, c, n))).collect();
+        notes.extend(thread_notes.iter().map(|(r, c, n)| (*r, *c, n)));
+        notes.sort_by_key(|(r, c, _)| (*r, *c));
+        let objects = super::objects::of(sheet);
+        if !notes.is_empty() || !sheet.misc.controls.is_empty() || !objects.is_empty() {
+            n_comments += 1;
+        }
+        let first_object = 1024 * n_comments + notes.len() + sheet.misc.controls.len() + 1;
         // Drawing: charts, slicers, pictures and shapes.
         let mut chart_sheet_drawing = String::new();
         if super::drawing::any(sheet) || !sheet.charts.is_empty() || links_write::any(&slicers, si) {
@@ -1113,7 +1136,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
                 );
             }
             d.push_str(&links_write::frames(&slicers, si, sheet, &mut shape_id));
-            let (shapes, parts) = super::drawing::anchors(wb, si, sheet, shape_id as u32);
+            let (shapes, parts) = super::drawing::anchors(wb, si, sheet, shape_id as u32, first_object);
             d.push_str(&shapes);
             for (name, bytes) in &parts.media {
                 pkg.zip.add(&format!("xl/media/{name}"), bytes, false)?;
@@ -1138,15 +1161,6 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             }
         }
         // Notes: comments part + legacy shapes so they show.
-        // Threaded comments also get a legacy note; form controls are legacy shapes too.
-        let thread_notes = misc_write::thread_notes(sheet);
-        let mut notes: Vec<(u32, u32, &crate::model::Note)> =
-            sheet.cells.iter().filter_map(|(&(r, c), cell)| cell.note.as_ref().map(|n| (r, c, n))).collect();
-        notes.extend(thread_notes.iter().map(|(r, c, n)| (*r, *c, n)));
-        notes.sort_by_key(|(r, c, _)| (*r, *c));
-        if !notes.is_empty() || !sheet.misc.controls.is_empty() {
-            n_comments += 1;
-        }
         if !notes.is_empty() {
             let mut authors: Vec<String> = Vec::new();
             let mut list = String::new();
@@ -1164,12 +1178,16 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             pkg.part(&format!("xl/comments{n_comments}.xml"), Some(CT_COMMENTS), &cx)?;
             rels.add("comments", &format!("../comments{n_comments}.xml"), false);
         }
-        if !notes.is_empty() || !sheet.misc.controls.is_empty() {
+        let objects = super::objects::write(&mut pkg, &mut rels, sheet, &objects, first_object, &mut n_object)?;
+        if !notes.is_empty() || !sheet.misc.controls.is_empty() || !objects.vml.is_empty() {
             let vid = rels.add("vmlDrawing", &format!("../drawings/vmlDrawing{n_comments}.vml"), false);
             pkg.defaults.insert("vml".into(), "application/vnd.openxmlformats-officedocument.vmlDrawing".into());
             let mut v = vml(&notes, n_comments);
-            v.insert_str(v.len() - "</xml>".len(), &misc_write::control_shapes(sheet, n_comments, notes.len()));
+            v.insert_str(v.len() - "</xml>".len(), &(misc_write::control_shapes(sheet, n_comments, notes.len()) + &objects.vml));
             pkg.zip.add_text(&format!("xl/drawings/vmlDrawing{n_comments}.vml"), &v)?;
+            if !objects.vml.is_empty() {
+                pkg.zip.add_text(&format!("xl/drawings/_rels/vmlDrawing{n_comments}.vml.rels"), &objects.rels.xml())?;
+            }
             let _ = write!(x, "<legacyDrawing r:id=\"{vid}\"/>");
         }
         x.push_str(&super::views::write_pictures(&mut pkg, &mut rels, &sheet.misc.view, si + 1)?);
@@ -1180,6 +1198,7 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
             let id = rels.add("image", &format!("../media/background{}.{e}", si + 1), false);
             let _ = write!(x, "<picture r:id=\"{id}\"/>");
         }
+        x.push_str(&objects.xml);
         misc_write::threaded_part(&mut pkg, &mut rels, sheet, si + 1)?;
         // Formatted tables: one part each, listed in <tableParts>.
         if !sheet.tables.is_empty() {
@@ -1269,7 +1288,41 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
         }
         w.push_str("</pivotCaches>");
     }
-    let wb_ext = wb_ext + &super::views::named_ext(own_book.map_or(&[][..], |b| &b.views)) + &super::views::changes_ext(own_book.and_then(|b| b.changes.as_ref()));
+    let wb_ext = wb_ext + &super::views::named_ext(own_book.map_or(&[][..], |b| &b.views));
+    // The change history: the parts of the format, and what they cannot say.
+    let st_cell = std::cell::RefCell::new(&mut st);
+    let journal = super::revisions::write(&mut super::revisions::Book {
+        doc: &wb.doc,
+        styles: &wb.styles,
+        tz: wb.tz_minutes,
+        formula: &|e| links.text(e),
+        format_id: &mut |code| st_cell.borrow_mut().fmt_id(code),
+        look: &mut |s| {
+            let word = |name: &str, v: Option<String>| v.map(|v| format!(" {name}=\"{v}\"")).unwrap_or_default();
+            let align = word("horizontal", s.h_align.clone()) + &word("vertical", s.v_align.as_ref().map(|v| if v == "middle" { "center".into() } else { v.clone() })) + &word("wrapText", s.wrap.map(|w| u8::from(w).to_string()));
+            let align = if align.is_empty() { align } else { format!("<alignment{align}/>") };
+            st_cell.borrow_mut().dxf(s, &align)
+        },
+    });
+    let changes = own_book.and_then(|b| b.changes.as_ref());
+    let wb_ext = match &journal {
+        Some((_, true)) => wb_ext,
+        Some((parts, false)) => wb_ext + &super::views::changes_ext(changes, Some(&parts.digest())),
+        None => wb_ext + &super::views::changes_ext(changes, None),
+    };
+    if let Some((parts, _)) = &journal {
+        let mut rels = Rels::default();
+        for (i, log) in parts.logs.iter().enumerate() {
+            let name = format!("revisionLog{}.xml", i + 1);
+            rels.add("revisionLog", &name, false);
+            pkg.part(&format!("xl/revisions/{name}"), Some("application/vnd.openxmlformats-officedocument.spreadsheetml.revisionLog+xml"), log)?;
+        }
+        pkg.part("xl/revisions/revisionHeaders.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.revisionHeaders+xml"), &parts.headers)?;
+        pkg.part("xl/revisions/_rels/revisionHeaders.xml.rels", None, &rels.xml())?;
+        pkg.part("xl/revisions/userNames.xml", Some("application/vnd.openxmlformats-officedocument.spreadsheetml.userNames+xml"), &format!("{XML_HEAD}<users xmlns=\"{NS_MAIN}\" xmlns:r=\"{NS_R}\" count=\"0\"/>"))?;
+        wb_rels.add("revisionHeaders", "revisions/revisionHeaders.xml", false);
+        wb_rels.add("usernames", "revisions/userNames.xml", false);
+    }
     if !wb_ext.is_empty() {
         let _ = write!(w, "<extLst>{wb_ext}</extLst>");
     }

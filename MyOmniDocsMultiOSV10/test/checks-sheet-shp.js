@@ -333,6 +333,17 @@ export default function checks(h) {
         expect(b.some((x) => x.type === 'ink' && x.ink?.strokes?.length), () => `${format}: ${JSON.stringify(b)?.slice(0, 200)}`);
       }
     }, WEB],
+    ['sheet', 'sh.inkToText', 'handwriting over the cells becomes a text box in its place', async () => {
+      const { written } = await import(h.partUrl('penstrokes.js'));
+      await fresh();
+      for (const s of written(120, 60, 40)) layer().addStroke({ tool: 'pen', color: '#1f4e9c', width: 2, points: s.map(([x, y]) => ({ x, y })) });
+      await layer().settled();
+      await run('sh.inkToText');
+      await layer().settled();
+      const made = shapes().filter((x) => x.type === 'text');
+      expect(made.length === 1 && made[0].text.paragraphs[0].runs[0].text === '우리 나라' && !shapes().some((x) => x.type === 'ink'), () => JSON.stringify(shapes()).slice(0, 400));
+      expect(Math.abs(made[0].x - 113) < 12 && Math.abs(made[0].y - 57) < 12, () => `at ${made[0].x}, ${made[0].y}`);
+    }, WEB],
 
     // ───────────────────────── the look of a shape
     changes('sh.shapeFill', 'fills a shape with a colour', { fill: { type: 'none' } }, () => colour('sh.shapeFill'), (s) => s.fill?.type === 'solid'),

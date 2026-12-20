@@ -184,7 +184,7 @@ Sub Bad1()
 End Sub
 Sub Bad2()
     Dim o As Object
-    Set o = CreateObject("WScript.Shell")
+    Set o = CreateObject("Shell.Application")
 End Sub
 Sub Good()
     Dim d As Object
@@ -406,6 +406,150 @@ End Sub` });
         const bad = await run('Evil');
         expect(!bad.ok && bad.number === 70 && !there.has('C:\\data\\run.bat'), () => JSON.stringify(bad));
       } finally { stop = true; await answer; Object.assign(disk, old); }
+    }, WEB],
+    ['macros', 'macro.run', 'programs, deleting and moving are refused by default and in a browser; allowed, the program gets full paths and answers', async () => {
+      const home = await opened('sheet', { Module1: `Sub Act()
+    On Error Resume Next
+    Shell "cmd /c exit"
+    Debug.Print Err.Number; Len(Err.Description) > 10
+End Sub
+Sub Tidy()
+    Dim fso, sh
+    ChDir "C:\\work"
+    Kill "old.txt"
+    Name "a.txt" As "sub\\b.txt"
+    Set fso = CreateObject("Scripting.FileSystemObject")
+    fso.MoveFile "C:\\work\\*.log", "C:\\logs\\"
+    Set sh = CreateObject("WScript.Shell")
+    Debug.Print sh.Run("cmd /c exit 3", 0, True); Environ("PATH"); CurDir
+    On Error Resume Next
+    fso.DeleteFolder "C:\\Windows"
+    Debug.Print Err.Number; Err.Description
+End Sub` });
+      await allow();
+      const disk = ex().vba.pickers;
+      const old = { ...disk };
+      const asked = [];
+      const ended = [];
+      try {
+        let r = await run('Act');
+        expect(r.ok && r.output[0].trim() === '70 True', () => `in a browser: ${JSON.stringify(r)}`);
+        Object.assign(disk, { on: true, actEnd: (id) => ended.push(id), act: async (q) => { asked.push(q); if (q.what === 'shell') return { id: 7, code: 3 }; if (q.what === 'environ') return { text: 'C:\\bin' }; return q.what === 'deletefolder' ? { error: 'never this one', number: 70 } : true; } });
+        r = await run('Act');
+        expect(r.output[0].trim() === '70 True' && !asked.length, () => `without the setting: ${JSON.stringify(r)}`);
+        app().updateSettings({ macroActions: 'ask' }, { quiet: true });
+        r = await run('Tidy');
+        expect(r.ok && r.output.join('|') === ' 3 C:\\binC:\\work| 70 never this one', () => JSON.stringify(r));
+        expect(asked.map((q) => `${q.what} ${q.path}>${q.to}`).slice(0, 3).join('|') === 'deletefile C:\\work\\old.txt>|name C:\\work\\a.txt>C:\\work\\sub\\b.txt|movefile C:\\work\\*.log>C:\\logs\\', () => JSON.stringify(asked));
+        expect(asked.every((q) => q.run === asked[0].run && q.name === 'Tidy' && q.document === home.name) && ended.includes(asked[0].run), () => JSON.stringify([asked[0], ended]));
+        home.macrosEnabled = false;
+        expect(!(await run('Tidy')).ok, 'a document without permission reached the program');
+      } finally { Object.assign(disk, old); app().updateSettings({ macroActions: 'off' }, { quiet: true }); }
+    }, WEB],
+    ['macros', 'macro.run', 'the permission window names the macro, the action and every file; Enter, Esc and closing it refuse', async () => {
+      const { renderPermit } = await mod('/src/extras/permitwindow.js');
+      const q = { what: 'delete', macro: 'Tidy', document: 'a<b>.xlsm', lines: [], files: ['C:\\work\\one.txt', 'C:\\work\\two.txt'], more: 3, run: true };
+      const ask = async (params, act) => {
+        const answer = renderPermit(params);
+        const box = await boxes('permit');
+        await act(box);
+        return answer;
+      };
+      const click = (id) => (box) => box.querySelector(`[data-dialog-button="${id}"]`).click();
+      const text = await tr('permit.delete');
+      expect(await ask(q, async (box) => {
+        expect(box.textContent.includes(text) && box.textContent.includes('Tidy') && box.textContent.includes('a<b>.xlsm') && box.querySelectorAll('.permit-files li').length === 3, () => box.textContent);
+        await until(() => document.activeElement === box.querySelector('[data-dialog-button="refuse"]'), 2000, 'Refuse in front');
+        click('once')(box);
+      }) === 'once', 'Allow once');
+      expect(await ask(q, click('run')) === 'run', 'Allow for this run');
+      expect(await ask(q, (box) => box.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }))) === 'refuse', 'Esc');
+      expect(await ask(q, (box) => box.querySelector('.popup-body').dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }))) === 'refuse', 'Enter');
+      const mail = { what: 'mail', document: 'b', lines: [['count', '3'], ['window', 'x']], files: ['a@example.org'], more: 0, run: false };
+      expect(await ask(mail, (box) => { expect(!box.querySelector('[data-dialog-button="run"]'), 'messages are allowed once only'); click('refuse')(box); }) === 'refuse', 'Refuse');
+    }],
+    ['macros', 'macro.editor', 'VBProject: closed to macros by default; with the setting a macro adds and changes modules, in the project after the run', async () => {
+      const doc = await opened('sheet', { Module1: `Sub Build()
+    Dim c
+    Set c = ThisWorkbook.VBProject.VBComponents.Add(1)
+    c.Name = "Made"
+    c.CodeModule.AddFromString "Sub Hello()" & vbCrLf & "    Range(""A1"").Value = ""made""" & vbCrLf & "End Sub"
+    Debug.Print ThisWorkbook.VBProject.VBComponents.Count
+End Sub` });
+      await allow();
+      expect(!(await run('Build')).ok, 'the project is open without the setting');
+      app().updateSettings({ macroProject: true }, { quiet: true });
+      try {
+        const r = await run('Build');
+        expect(r.ok && r.output[0].trim() === '4', () => JSON.stringify(r));
+        const i = await ex().vba.info(doc);
+        expect(i.modules.map((m) => m.name).join() === 'ThisWorkbook,Sheet1,Module1,Made', () => i.modules.map((m) => m.name).join());
+        expect((await run('Hello')).ok && value(doc.editor, 0, 0) === 'made', 'the new macro does not run');
+      } finally { app().updateSettings({ macroProject: false }, { quiet: true }); }
+    }],
+    ['macros', 'macro.run', 'SaveSetting and GetSetting keep values between runs', async () => {
+      await opened('sheet', { Module1: `Sub Keep()
+    SaveSetting "Check", "Main", "Width", 120
+    Debug.Print GetSetting("check", "main", "WIDTH", "0"); GetSetting("Check", "Main", "None", "-")
+End Sub
+Sub Drop()
+    Debug.Print GetSetting("Check", "Main", "Width", "0")
+    DeleteSetting "Check", "Main"
+    Debug.Print GetSetting("Check", "Main", "Width", "gone")
+End Sub` });
+      await allow();
+      const a = await run('Keep');
+      const b = await run('Drop');
+      expect(a.output[0] === '120-' && b.output.join('|') === '120|gone', () => JSON.stringify([a, b]));
+    }],
+    ['macros', 'macro.run', 'binary and random files: bytes and records are written and read back', async () => {
+      await opened('sheet', { Module1: `Sub Bytes()
+    Dim b(2) As Byte, n As Integer, s As String * 4
+    b(0) = 1: b(1) = 0: b(2) = 255
+    Open "C:\\data\\x.bin" For Binary As #1
+    Put #1, , b
+    Put #1, 10, 513
+    Close #1
+    Open "C:\\data\\x.bin" For Binary As #1
+    Get #1, 10, n
+    Debug.Print LOF(1); n
+    Close #1
+End Sub` });
+      await allow();
+      const disk = ex().vba.pickers;
+      const old = { ...disk };
+      const there = new Map();
+      Object.assign(disk, { on: true, files: async (what, path) => (there.has(path) ? { path, folder: false, size: 1, ms: 0 } : null), read: async (path) => there.get(path), write: async (path, data) => { there.set(path, data); } });
+      let stop = false;
+      const answer = (async () => { while (!stop) { document.querySelector('.dialog-overlay .popup[data-dialog="confirm"] [data-dialog-button="extra"]')?.click(); await new Promise((r) => { setTimeout(r, 20); }); } })();
+      try {
+        const r = await run('Bytes');
+        expect(r.ok && r.output[0].replace(/ +/g, ' ').trim() === '11 513', () => JSON.stringify(r));
+        const bytes = (await mod('/src/platform/native.js')).fromBase64(there.get('C:\\data\\x.bin'));
+        expect([...bytes].join() === '1,0,255,0,0,0,0,0,0,1,2', () => [...bytes].join());
+      } finally { stop = true; await answer; Object.assign(disk, old); }
+    }, WEB],
+    ['macros', 'macro.run', 'Workbook.SendMail hands the workbook on as a message; a refusal is an error the macro sees', async () => {
+      const doc = await opened('sheet', { Module1: `Sub Mail()
+    On Error Resume Next
+    ThisWorkbook.SendMail Array("a@example.org", "b@example.org"), "Report"
+    Debug.Print Err.Number
+End Sub` });
+      await allow();
+      const { post } = await mod('/src/extras/mailsend.js');
+      const disk = ex().vba.pickers;
+      const old = [{ ...post }, disk.on];
+      const sent = [];
+      let answer = { via: 'program', sent: 1, errors: [] };
+      Object.assign(post, { on: true, send: async (x) => { sent.push(x); return answer; } });
+      disk.on = true;
+      try {
+        expect((await run('Mail')).output[0].trim() === '0', 'SendMail failed');
+        const [{ messages: [m], server, name }] = sent;
+        expect(m.to.join() === 'a@example.org,b@example.org' && m.subject === 'Report' && m.attachments[0].name === doc.name.replace(/(\.xlsm)?$/, '.xlsm') && m.attachments[0].data.length > 1000 && server === null && name === 'Mail', () => JSON.stringify(sent[0]).slice(0, 300));
+        answer = { refused: true };
+        expect((await run('Mail')).output[0].trim() === '70', 'a refusal was not told');
+      } finally { Object.assign(post, old[0]); [, disk.on] = old; }
     }, WEB],
     ['macros', 'macro.run', 'a macro starts at a time, with a key and by a timer while its document is open', async () => {
       const doc = await opened('sheet', { Module1: `Private Declare PtrSafe Function SetTimer Lib "user32" (ByVal h As LongPtr, ByVal id As LongPtr, ByVal ms As Long, ByVal f As LongPtr) As LongPtr

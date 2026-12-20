@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 const DAY: f64 = 86_400_000.0;
 
-fn date(ms: f64) -> String {
+pub(super) fn date(ms: f64) -> String {
     let days = (ms / DAY).floor();
     let (y, m, d) = crate::dates::civil_from_days(days as i64);
     let s = ((ms - days * DAY) / 1000.0) as u32;
@@ -151,7 +151,7 @@ mod tests {
         crate::ops::apply(&mut wb, &[json!({ "op": "setMany", "sheet": 0, "r": 0, "c": 0, "rows": [["7", "x"]] })]).unwrap();
         let mk = |id: u32, kind: &str, c: u32, old: &str, new: &str| Change { id, kind: kind.into(), sheet: "Sheet1".into(), c, old: old.into(), new: new.into(), author: "Lee".into(), time: 1_700_000_000_000.0, ..Default::default() };
         let list = vec![mk(1, "cell", 0, "", "=1+2"), mk(2, "cell", 0, "=1+2", "7"), mk(3, "cell", 1, "y", "x"), Change { n: 2, r: 4, ..mk(4, "insertRows", 0, "", "") }];
-        crate::misc::book_mut(&mut wb.doc).changes = Some(Changes { on: true, next: 4, list: list.clone() });
+        crate::misc::book_mut(&mut wb.doc).changes = Some(Changes { on: true, next: 4, list: list.clone(), ..Default::default() });
         let xml = format!("<r xmlns:table=\"t\" xmlns:office=\"o\" xmlns:text=\"x\" xmlns:dc=\"d\">{}</r>", changes_xml(&wb.doc));
         let doc = roxmltree::Document::parse(&xml).unwrap();
         let mut sheets: Vec<Sheet> = wb.doc.sheets.iter().map(|s| (**s).clone()).collect();

@@ -1,6 +1,6 @@
 [workspace]
 resolver = "2"
-members = ["crates/docscore", "crates/docscore-wasm", "crates/pdfcore", "crates/sheetcore", "crates/slidecore", "crates/omnicore", "crates/collab", "crates/vba", "crates/vbahost", "crates/speechcore", "crates/speech-wasm", "crates/spellcore", "src-tauri"]
+members = ["crates/docscore", "crates/docscore-wasm", "crates/pdfcore", "crates/sheetcore", "crates/slidecore", "crates/omnicore", "crates/collab", "crates/vba", "crates/vbahost", "crates/speechcore", "crates/speech-wasm", "crates/readcore", "crates/spellcore", "src-tauri"]
 exclude = ["xtask"]
 
 [workspace.package]
@@ -22,6 +22,34 @@ panic = "abort"
 
 # Reading scanned pages is number crunching: built for speed, the rest for size.
 [profile.wasm.package.pdfcore]
+opt-level = 3
+
+[profile.wasm.package.readcore]
+opt-level = 3
+
+[profile.wasm.package.speechcore]
+opt-level = 3
+
+# What reads the pages of a PDF: tagging or searching a long file goes through all of them.
+[profile.wasm.package.hayro-interpret]
+opt-level = 3
+
+[profile.wasm.package.hayro-syntax]
+opt-level = 3
+
+[profile.wasm.package.hayro-font]
+opt-level = 3
+
+[profile.wasm.package.skrifa]
+opt-level = 3
+
+[profile.wasm.package.read-fonts]
+opt-level = 3
+
+[profile.wasm.package.kurbo]
+opt-level = 3
+
+[profile.wasm.package.miniz_oxide]
 opt-level = 3
 
 # RSA key generation in debug builds and tests: big-number code optimized.
@@ -65,7 +93,10 @@ opt-level = 2
 [profile.dev.package.miniz_oxide]
 opt-level = 2
 
-# Dictation in debug builds and tests: number crunching.
+# Dictation and text recognition in debug builds and tests: number crunching.
+[profile.dev.package.readcore]
+opt-level = 3
+
 [profile.dev.package.speechcore]
 opt-level = 3
 

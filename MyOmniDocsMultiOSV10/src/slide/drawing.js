@@ -245,9 +245,20 @@ export function drawingPart(app, { ed, has, hasSel, C, shapeMenu }) {
     return true;
   }
 
+  /** The handwriting chosen, or all on the page, as text. */
+  async function inkToText(e) {
+    const some = e.slide.elements.some((el) => el.type === 'ink');
+    try {
+      const n = await e.inkToText();
+      app.notify(n ? 'success' : 'info', t(n ? 'ink.text.done' : some ? 'ink.text.nothing' : 'ink.text.none', { n }));
+      if (n) app.refresh();
+    } catch (error) { app.notify('error', String(error?.message ?? error)); }
+  }
+
   const commands = {
     'sl.connector': C('draw.connector', 'drConnector', (arg) => (given(arg) ? useConnector(given(arg).kind, given(arg).ends) : connectorMenu(app.anchor('sl.connector')))),
     'sl.ink': C('draw.ink', 'inkMode', () => ed().setInk(!ed().ink), { checked: () => has() && Boolean(ed().ink) }),
+    'sl.inkToText': C('draw.inkText', 'inkText', () => inkToText(ed()), { enabled: () => has() && Boolean(ed().slide?.elements.some((el) => el.type === 'ink' && !el.locked)) }),
     'sl.wordArt': C('draw.wordArt', 'wordArt', (arg) => wordArt(arg)),
     'sl.textEffects': C('draw.textEffects', 'textEffects', (arg) => textEffects(arg), { enabled: () => hasSel() && ed().selected.some(hasText) }),
     'sl.cropPicture': C('draw.crop', 'drCrop', () => cropPicture(ed()), { enabled: () => is('image')() && !sel()?.locked, checked: () => has() && Boolean(ed().cropping) }),
@@ -274,7 +285,7 @@ export function drawingPart(app, { ed, has, hasSel, C, shapeMenu }) {
       ].join(''));
     }
     if (el.type === 'wordart') return section('wordArt', t('history.wordArt'), [row('textTool', t('slide.text'), text('artText', el.art?.text ?? '')), buttons([['sl.wordArt', 'wordArt', t('draw.wordArtEdit')]])].join(''));
-    if (el.type === 'ink') return section('inkMode', t('draw.ink'), [row('list', t('draw.strokes'), `<code>${el.ink?.strokes?.length ?? 0}</code>`), buttons([['sl.ink', 'inkMode', t('draw.inkMore')]])].join(''));
+    if (el.type === 'ink') return section('inkMode', t('draw.ink'), [row('list', t('draw.strokes'), `<code>${el.ink?.strokes?.length ?? 0}</code>`), buttons([['sl.inkToText', 'inkText', t('draw.inkText')], ['sl.ink', 'inkMode', t('draw.inkMore')]])].join(''));
     if (el.type === 'media') {
       const m = el.media ?? {};
       return section('drCaptions', t('draw.clip'), [
@@ -299,8 +310,8 @@ export function drawingPart(app, { ed, has, hasSel, C, shapeMenu }) {
   }
 
   /** What the right-click menu adds for an element. */
-  const menuIds = (hit) => ({ image: ['sl.cropPicture', 'sl.cutShape', 'sl.pictureLook'], wordart: ['sl.wordArt'], media: ['sl.trimClip', 'sl.captions'] }[hit?.type] ?? (hasText(hit) ? ['sl.textEffects'] : []));
+  const menuIds = (hit) => ({ image: ['sl.cropPicture', 'sl.cutShape', 'sl.pictureLook'], wordart: ['sl.wordArt'], ink: ['sl.inkToText', 'sl.ink'], media: ['sl.trimClip', 'sl.captions'] }[hit?.type] ?? (hasText(hit) ? ['sl.textEffects'] : []));
   const altRow = (el) => row('drAltText', t('draw.altText'), text('alt', el.alt ?? ''));
 
-  return { commands, keepInk, formatSection, onField, menuIds, altRow, hooks: { editArt: (e, el) => wordArt(null, el) } };
+  return { commands, keepInk, formatSection, onField, menuIds, altRow, hooks: { editArt: (e, el) => wordArt(null, el), inkToText } };
 }

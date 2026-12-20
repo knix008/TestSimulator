@@ -12,6 +12,39 @@ use crate::util::{self, xml_escape as esc, ZipOut};
 use crate::wordml;
 use std::collections::HashMap;
 
+/// Where an object stands in the text, as the style of its shape and the wrapping after it.
+fn vml_place(image: &Image, n: u32) -> (String, String) {
+    let (wrap, align) = image.placement();
+    if wrap == "inline" {
+        return Default::default();
+    }
+    let obj = image.fx.obj.as_deref();
+    let free = matches!(wrap, "behind" | "front");
+    let at = |i: usize| obj.filter(|o| o.at.len() == 2).map_or(0.0, |o| o.at[i] as f32);
+    let (x, y) = if free { (image.x, image.y) } else { (at(0), image.y + at(1)) };
+    let mut style = format!("position:absolute;margin-left:{}pt;margin-top:{}pt;z-index:{}{n};", util::round2(x), util::round2(y), if wrap == "behind" { "-" } else { "" });
+    if free {
+        return (style, String::new());
+    }
+    if x == 0.0 || align != "left" {
+        style.push_str(&format!("mso-position-horizontal:{align};"));
+    }
+    for (i, side) in ["top", "right", "bottom", "left"].iter().enumerate() {
+        let room = obj.filter(|o| o.margins.len() == 4).map_or(image.dist, |o| o.margins[i] as f32).max(0.0);
+        style.push_str(&format!("mso-wrap-distance-{side}:{}pt;", util::round2(room)));
+    }
+    let side = match obj.map_or("", |o| o.side.as_str()) {
+        side @ ("left" | "right" | "largest") => format!(r#" side="{side}""#),
+        _ => String::new(),
+    };
+    let kind = match (wrap, obj.map_or("", |o| o.contour.as_str())) {
+        ("topBottom", _) => "topAndBottom",
+        (_, kind @ ("tight" | "through")) => kind,
+        _ => "square",
+    };
+    (style, format!(r#"<w10:wrap type="{kind}"{side}/>"#))
+}
+
 const NS: &str = r#"xmlns:wpc="http://schemas.microsoft.com/office/word/2010/wordprocessingCanvas" xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006" xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships" xmlns:m="http://schemas.openxmlformats.org/officeDocument/2006/math" xmlns:v="urn:schemas-microsoft-com:vml" xmlns:wp14="http://schemas.microsoft.com/office/word/2010/wordprocessingDrawing" xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing" xmlns:w10="urn:schemas-microsoft-com:office:word" xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main" xmlns:w14="http://schemas.microsoft.com/office/word/2010/wordml" xmlns:wpg="http://schemas.microsoft.com/office/word/2010/wordprocessingGroup" xmlns:wps="http://schemas.microsoft.com/office/word/2010/wordprocessingShape" xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" xmlns:c="http://schemas.openxmlformats.org/drawingml/2006/chart" xmlns:dgm="http://schemas.openxmlformats.org/drawingml/2006/diagram" mc:Ignorable="w14 wp14""#;
 
 /// One part being written (document, header, footnotes…): its relationships.
@@ -71,6 +104,8 @@ struct Writer<'a> {
     files: Vec<(String, Vec<u8>, Option<&'static str>)>,
     charts: u32,
     diagrams: u32,
+    /// How many embedded files are written.
+    embedded: u32,
     /// The prompts of the content controls (the glossary part).
     prompts: Vec<String>,
     /// The section being written, and each section's header and footer references.
@@ -103,6 +138,7 @@ pub fn write(doc: &Document, template: bool) -> util::Result<Vec<u8>> {
         files: Vec::new(),
         charts: 0,
         diagrams: 0,
+        embedded: 0,
         prompts: Vec::new(),
         section: 0,
         references: Vec::new(),
@@ -293,6 +329,9 @@ fn content_types(w: &Writer, parts: &[(String, String, Part)], template: bool) -
         };
         out.push_str(&format!(r#"<Default Extension="{ext}" ContentType="{mime}"/>"#));
     }
+    if w.files.iter().any(|(name, ..)| name.ends_with(".bin")) {
+        out.push_str(&format!(r#"<Default Extension="bin" ContentType="{}"/>"#, crate::embedded::content_type("bin")));
+    }
     if w.files.iter().any(|(name, ..)| name.ends_with(".xlsx")) {
         out.push_str(&format!(r#"<Default Extension="xlsx" ContentType="{}"/>"#, graphics::CT_XLSX));
     }
@@ -441,12 +480,12 @@ pub(crate) fn styles_xml(doc: &Document) -> String {
     out.push_str(r#"<w:style w:type="numbering" w:default="1" w:styleId="NoList"><w:name w:val="No List"/><w:semiHidden/></w:style>"#);
     out.push_str(r#"<w:style w:type="paragraph" w:styleId="Title"><w:name w:val="Title"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:after="80" w:line="240" w:lineRule="auto"/><w:contextualSpacing/></w:pPr><w:rPr><w:spacing w:val="-10"/><w:kern w:val="28"/><w:sz w:val="56"/><w:szCs w:val="56"/></w:rPr></w:style>"#);
     out.push_str(r#"<w:style w:type="paragraph" w:styleId="Subtitle"><w:name w:val="Subtitle"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:rPr><w:color w:val="595959"/><w:spacing w:val="15"/><w:sz w:val="28"/><w:szCs w:val="28"/></w:rPr></w:style>"#);
-    out.push_str(&heading(1, 40, "1F3864", ""));
-    out.push_str(&heading(2, 32, "2F5496", ""));
-    out.push_str(&heading(3, 28, "1F3864", ""));
-    out.push_str(&heading(4, 24, "2F5496", "<w:i/><w:iCs/>"));
-    out.push_str(&heading(5, 22, "2F5496", ""));
-    out.push_str(&heading(6, 22, "595959", ""));
+    out.push_str(&heading(1, 40, "1F3864", "<w:b/><w:bCs/>"));
+    out.push_str(&heading(2, 32, "2F5496", "<w:b/><w:bCs/>"));
+    out.push_str(&heading(3, 28, "1F3864", "<w:b/><w:bCs/>"));
+    out.push_str(&heading(4, 24, "2F5496", "<w:b/><w:bCs/><w:i/><w:iCs/>"));
+    out.push_str(&heading(5, 22, "2F5496", "<w:b/><w:bCs/>"));
+    out.push_str(&heading(6, 22, "595959", "<w:b/><w:bCs/>"));
     out.push_str(r#"<w:style w:type="paragraph" w:styleId="Quote"><w:name w:val="Quote"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:spacing w:before="200" w:after="160"/><w:ind w:left="864" w:right="864"/><w:jc w:val="center"/></w:pPr><w:rPr><w:i/><w:iCs/><w:color w:val="404040"/></w:rPr></w:style>"#);
     out.push_str(r#"<w:style w:type="paragraph" w:styleId="IntenseQuote"><w:name w:val="Intense Quote"/><w:basedOn w:val="Normal"/><w:next w:val="Normal"/><w:qFormat/><w:pPr><w:pBdr><w:top w:val="single" w:sz="4" w:space="10" w:color="2F5496"/><w:bottom w:val="single" w:sz="4" w:space="10" w:color="2F5496"/></w:pBdr><w:spacing w:before="360" w:after="360"/><w:ind w:left="864" w:right="864"/><w:jc w:val="center"/></w:pPr><w:rPr><w:i/><w:iCs/><w:color w:val="2F5496"/></w:rPr></w:style>"#);
     out.push_str(r#"<w:style w:type="paragraph" w:styleId="Code"><w:name w:val="Code"/><w:basedOn w:val="Normal"/><w:qFormat/><w:pPr><w:shd w:val="clear" w:color="auto" w:fill="F4F4F4"/><w:spacing w:after="0" w:line="240" w:lineRule="auto"/></w:pPr><w:rPr><w:rFonts w:ascii="Consolas" w:hAnsi="Consolas" w:eastAsia="D2Coding"/><w:sz w:val="20"/></w:rPr></w:style>"#);
@@ -526,7 +565,7 @@ fn section_xml(page: &PageSetup, doc: &Document, references: &str, first: bool, 
     if (first && doc.different_first) || (!first && x.title_page) {
         out.push_str("<w:titlePg/>");
     }
-    if doc.page.vertical {
+    if page.vertical {
         out.push_str(r#"<w:textDirection w:val="tbRl"/>"#);
     }
     match crate::pagestyle::boxes(&doc.page) {
@@ -899,7 +938,7 @@ impl Writer<'_> {
             match inline {
                 Inline::Text(run) => self.run(out, part, run),
                 Inline::Image(image) => {
-                    let xml = self.image(part, image);
+                    let xml = self.embedded(part, image).unwrap_or_else(|| self.image(part, image));
                     out.push_str(&format!("<w:r>{xml}</w:r>"));
                 }
                 Inline::Break => out.push_str("<w:r><w:br/></w:r>"),
@@ -1040,9 +1079,13 @@ impl Writer<'_> {
         }
         if m.bold {
             rpr.push_str("<w:b/><w:bCs/>");
+        } else if m.x.no_bold {
+            rpr.push_str(r#"<w:b w:val="0"/><w:bCs w:val="0"/>"#);
         }
         if m.italic {
             rpr.push_str("<w:i/><w:iCs/>");
+        } else if m.x.no_italic {
+            rpr.push_str(r#"<w:i w:val="0"/><w:iCs w:val="0"/>"#);
         }
         if m.caps {
             rpr.push_str("<w:caps/>");
@@ -1234,6 +1277,42 @@ impl Writer<'_> {
         let (wrap, align) = image.placement();
         let place = Place::new(wrap, align, image.x, image.y, image.dist);
         Some((requires, placed_drawing(id, w, h, &doc_pr, &graphic, &place, &image.fx)))
+    }
+
+    /// An embedded file as an object of its program, with the picture that stands for it.
+    fn embedded(&mut self, part: &mut Part, image: &Image) -> Option<String> {
+        let e = crate::embedded::of(image)?;
+        let (_, look, ext) = crate::officeart::plain_picture(&image.src)
+            .or_else(|| crate::officeart::calls(image).map(|(kind, b)| (String::new(), b, kind)))
+            .or_else(|| crate::officeart::plain_picture(&crate::embedded::icon()))?;
+        let preview = self.media_name(&util::data_url(&look, &format!("picture.{ext}")))?;
+        let preview = part.rel("image", &format!("media/{preview}"), false);
+        self.embedded += 1;
+        let n = self.embedded;
+        // (Office files stand in the package as they are, anything else as a storage.)
+        let (name, bytes, kind, rel) = match e.plain() {
+            Some((ext, data)) => (format!("file{n}.{ext}"), data.to_vec(), Some(crate::embedded::content_type(&ext)), "package"),
+            None => (format!("oleObject{n}.bin"), e.storage.clone(), None, "oleObject"),
+        };
+        self.files.push((format!("word/embeddings/{name}"), bytes, kind));
+        let id = part.rel(rel, &format!("embeddings/{name}"), false);
+        let (w, h) = image_extent(image);
+        let (w, h) = (w as f32 / 12700.0, h as f32 / 12700.0);
+        let shape = format!("_x0000_i{}", 1024 + n);
+        let kind = if n == 1 { r##"<v:shapetype id="_x0000_t75" coordsize="21600,21600" o:spt="75" o:preferrelative="t" path="m,l,21600r21600,l21600,xe" filled="f" stroked="f"><v:stroke joinstyle="miter"/><v:path o:extrusionok="f" gradientshapeok="t" o:connecttype="rect"/><o:lock v:ext="edit" aspectratio="t"/></v:shapetype>"## } else { "" };
+        let (place, wrapping) = vml_place(image, n);
+        Some(format!(
+            r##"<w:object w:dxaOrig="{}" w:dyaOrig="{}">{kind}<v:shape id="{shape}" type="#_x0000_t75" alt="{}" style="{place}width:{}pt;height:{}pt" o:ole=""><v:imagedata r:id="{preview}" o:title="{}"/>{wrapping}</v:shape><o:OLEObject Type="Embed" ProgID="{}" ShapeID="{shape}" DrawAspect="{}" ObjectID="_{}" r:id="{id}"/></w:object>"##,
+            util::pt_to_twips(w),
+            util::pt_to_twips(h),
+            alt_xml(&image.alt),
+            util::round2(w),
+            util::round2(h),
+            esc(e.name()),
+            esc(&e.prog),
+            if e.as_icon { "Icon" } else { "Content" },
+            1_700_000_000 + n
+        ))
     }
 
     fn picture(&mut self, part: &mut Part, image: &Image) -> String {

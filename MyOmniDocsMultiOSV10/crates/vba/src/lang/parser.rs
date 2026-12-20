@@ -774,20 +774,28 @@ impl Parser {
             }
             "open" if !self.at_end() => {
                 let path = self.expr()?;
-                self.need_word("for")?;
-                let mode = self.word().unwrap_or_default();
-                self.at += 1;
+                let mut mode = "random".to_string();
+                if self.eat_word("for") {
+                    mode = self.word().unwrap_or_default();
+                    self.at += 1;
+                }
+                if self.eat_word("access") && self.eat_word("read") && !self.is_word("write") && matches!(mode.as_str(), "binary" | "random") {
+                    mode.push_str(" read");
+                }
+                // (How others may use the file: it is read when it is opened and written when it is closed.)
                 while !self.is_word("as") && !self.at_end() {
                     self.at += 1;
                 }
                 self.need_word("as")?;
                 self.eat_op("#");
                 let file = self.expr()?;
-                if self.eat_word("len") {
+                let len = if self.eat_word("len") {
                     self.need_op("=")?;
-                    self.expr()?;
-                }
-                StmtKind::Open { path, mode, file }
+                    Some(self.expr()?)
+                } else {
+                    None
+                };
+                StmtKind::Open { path, mode, file, len }
             }
             "close" if !self.is_op("(") => {
                 let mut list = Vec::new();
@@ -823,25 +831,43 @@ impl Parser {
                 }
                 StmtKind::Input(file, list)
             }
-            "mkdir" | "filecopy" if !self.at_end() && !self.is_op("(") && !self.is_op(".") && !self.is_op("=") => {
-                let mut list = vec![Arg { name: None, value: Some(self.expr()?) }];
-                while self.eat_op(",") {
-                    list.push(Arg { name: None, value: Some(self.expr()?) });
-                }
+            "mkdir" | "filecopy" | "kill" | "rmdir" | "chdir" | "chdrive" | "setattr" | "sendkeys" | "savesetting" | "deletesetting" | "appactivate" if !self.at_end() && !self.is_op("(") && !self.is_op(".") && !self.is_op("=") => {
+                let list = self.arg_list(&|p| p.at_end())?;
                 StmtKind::Call(Expr::Index(Box::new(Expr::Name(w.to_string(), None)), list))
             }
-            "kill" | "rmdir" | "chdir" | "chdrive" | "setattr" | "sendkeys" | "savesetting" | "deletesetting" | "appactivate" | "load" | "get" | "put" | "lock" | "unlock" | "seek" if !self.at_end() && !self.is_op("(") && !self.is_op(".") => {
-                if w == "load" {
-                    // Load UserForm1: made ready without being shown.
-                    let form = self.expr()?;
-                    return Ok(Some(StmtKind::Call(Expr::Index(Box::new(Expr::Name("load".into(), None)), vec![Arg { name: None, value: Some(form) }]))));
-                }
-                self.skip_rest();
-                StmtKind::Forbidden(w.to_string())
+            "load" if !self.at_end() && !self.is_op("(") && !self.is_op(".") => {
+                // Load UserForm1: made ready without being shown.
+                let form = self.expr()?;
+                StmtKind::Call(Expr::Index(Box::new(Expr::Name("load".into(), None)), vec![Arg { name: None, value: Some(form) }]))
             }
             "name" if !self.at_end() && !self.is_op("(") && !self.is_op(".") && !self.is_op("=") => {
-                self.skip_rest();
-                StmtKind::Forbidden("name".into())
+                let from = self.expr()?;
+                self.need_word("as")?;
+                let to = self.expr()?;
+                let list = [from, to].map(|e| Arg { name: None, value: Some(e) }).into();
+                StmtKind::Call(Expr::Index(Box::new(Expr::Name("\u{1}name".into(), None)), list))
+            }
+            "seek" | "lock" | "unlock" | "get" | "put" if !self.at_end() && !self.is_op("(") && !self.is_op(".") && !self.is_op("=") => {
+                let here = self.at;
+                self.eat_op("#");
+                let file = self.expr()?;
+                if w.ends_with("lock") {
+                    // Nobody else writes here: the file is checked to be open, no more.
+                    self.skip_rest();
+                    return Ok(Some(StmtKind::Call(Expr::Index(Box::new(Expr::Name("\u{1}lock".into(), None)), vec![Arg { name: None, value: Some(file) }]))));
+                }
+                if !self.eat_op(",") {
+                    // A procedure with such a name.
+                    self.at = here;
+                    return Ok(None);
+                }
+                if w == "seek" {
+                    let list = vec![Arg { name: None, value: Some(file) }, Arg { name: None, value: Some(self.expr()?) }];
+                    return Ok(Some(StmtKind::Call(Expr::Index(Box::new(Expr::Name("\u{1}seek".into(), None)), list))));
+                }
+                let at = if self.is_op(",") { None } else { Some(self.expr()?) };
+                self.need_op(",")?;
+                StmtKind::FileBytes { put: w == "put", file, at, var: self.expr()? }
             }
             _ => return Ok(None),
         }))

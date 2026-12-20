@@ -25,11 +25,19 @@ pub(super) struct Objects {
     open: Vec<Open>,
     name: String,
     value: String,
+    /// The word that a shape is drawn as.
+    word: String,
     /// The properties said are those of a picture in the text.
     of_picture: bool,
     /// Our own data of the object that comes, and the pictures found since.
     own: String,
     there: Vec<String>,
+    /// The embedded file that comes: its kind, its data, where its picture will stand, and the storage in it.
+    kind: String,
+    pub(super) bytes: Vec<u8>,
+    half: Option<u8>,
+    from: usize,
+    storage: Option<(String, Vec<u8>)>,
 }
 
 /// The place of a child's edges in its group, as a share of the group's own.
@@ -41,7 +49,7 @@ fn within(units: [i32; 4], r: [i32; 4], size: (f32, f32)) -> (f32, f32, f32, f32
 
 fn value(text: &str, name: &str) -> Value {
     let text = text.trim();
-    if name == "wzDescription" {
+    if matches!(name, "wzDescription" | "gtextUNICODE") {
         return Value::Text(text.into());
     }
     let number = |t: &str| t.trim().parse::<i64>().unwrap_or(0) as i32;
@@ -84,6 +92,14 @@ impl Reader<'_> {
                 (self.state.in_table, self.state.marks) = Default::default();
                 Dest::ShapeText
             }
+            "object" => {
+                (o.kind, o.bytes, o.half, o.storage) = Default::default();
+                o.from = self.flows.last().map_or(0, |f| f.inlines.len());
+                Dest::Object
+            }
+            "objclass" => Dest::ObjectKind,
+            "objdata" => Dest::ObjectData,
+            "result" if self.state.dest == Dest::Object => Dest::FieldResult,
             "omdobj" => {
                 o.own.clear();
                 Dest::OwnData
@@ -125,6 +141,17 @@ impl Reader<'_> {
             Dest::PropertyName => self.objects.name.push(c),
             Dest::PropertyValue => self.objects.value.push(c),
             Dest::OwnData => self.objects.own.push(c),
+            Dest::ObjectKind => self.objects.kind.push(c),
+            Dest::ObjectData => {
+                let o = &mut self.objects;
+                if let Some(n) = c.to_digit(16).map(|n| n as u8) {
+                    match o.half.take() {
+                        Some(high) => o.bytes.push(high << 4 | n),
+                        None => o.half = Some(n),
+                    }
+                }
+            }
+            Dest::Object => {}
             Dest::Shape | Dest::ShapeData | Dest::PictureLook | Dest::OwnShown => {}
             _ => return false,
         }
@@ -157,13 +184,44 @@ impl Reader<'_> {
         }
     }
 
+    /// Is this group, or one round it, such a destination?
+    fn inside(&self, such: impl Fn(&Dest) -> bool) -> bool {
+        such(&self.state.dest) || self.stack.iter().any(|s| such(&s.dest))
+    }
+
     /// A destination of an object ends.
     pub(super) fn end_object(&mut self, dest: &Dest) {
         match dest {
             Dest::PictureLook => self.objects.of_picture = false,
+            Dest::ObjectData => {
+                let found = crate::embedded::from_rtf_data(&std::mem::take(&mut self.objects.bytes));
+                if let Some((_, storage)) = &found {
+                    self.objects.there.push(crate::embedded::url(storage));
+                }
+                self.objects.storage = found;
+            }
+            Dest::Object => {
+                let Some((prog, storage)) = self.objects.storage.take() else { return };
+                let kind = std::mem::take(&mut self.objects.kind);
+                let prog = if kind.trim().is_empty() { prog } else { kind.trim().to_string() };
+                let name = crate::embedded::file_of(&storage).map(|f| f.0).unwrap_or_default();
+                let from = self.objects.from;
+                let list = &mut self.flow().inlines;
+                let from = from.min(list.len());
+                let there = list[from..].iter_mut().find_map(|i| if let Inline::Image(i) = i { Some(i) } else { None });
+                if let Some(image) = there {
+                    crate::embedded::put(image, &storage, &name, &prog, false);
+                } else {
+                    let mut image = Image::default();
+                    crate::embedded::put(&mut image, &storage, &name, &prog, false);
+                    list.push(Inline::Image(image));
+                }
+            }
             Dest::PropertyValue => {
                 let (name, text) = (self.objects.name.trim().to_string(), std::mem::take(&mut self.objects.value));
-                if !text.trim().is_empty() {
+                if name == "gtextUNICODE" {
+                    self.objects.word = text.trim().to_string();
+                } else if !text.trim().is_empty() {
                     self.property(&name, value(&text, &name));
                 }
             }
@@ -175,7 +233,30 @@ impl Reader<'_> {
                     top.words = flow.blocks;
                 }
             }
+            Dest::Shape if self.inside(|d| *d == Dest::Background) => {
+                // The colour of the page.
+                if let Some(n) = self.objects.open.pop().and_then(|s| s.props.number("fillColor")) {
+                    self.doc.look.page_color = format!("#{:02x}{:02x}{:02x}", n & 255, (n >> 8) & 255, (n >> 16) & 255);
+                }
+            }
+            Dest::Shape if !self.objects.word.is_empty() && self.inside(|d| matches!(d, Dest::Header(_))) => {
+                // A word across the page: the watermark.
+                let Some(shape) = self.objects.open.pop() else { return };
+                let mut look = crate::pagex::Watermark::default();
+                if let Some(n) = shape.props.number("fillColor") {
+                    look.color = format!("#{:02x}{:02x}{:02x}", n & 255, (n >> 8) & 255, (n >> 16) & 255);
+                }
+                if let Some(n) = shape.props.number("fillOpacity") {
+                    look.strength = (n as f32 / 655.36).round() as u32;
+                }
+                look.angle = (shape.props.number("rotation").unwrap_or(0) as f32 / 65536.0).round();
+                let height = util::twips_to_pt((shape.edges[3] - shape.edges[1]) as f32).round();
+                look.size = if height == 117.0 { 0.0 } else { height };
+                self.doc.look.watermark = std::mem::take(&mut self.objects.word);
+                self.doc.look.x.watermark = (look != Default::default()).then_some(look);
+            }
             Dest::Shape => {
+                self.objects.word.clear();
                 if let Some(one) = self.end_shape() {
                     match self.objects.open.last_mut() {
                         Some(group) if group.group => group.parts.push(one),

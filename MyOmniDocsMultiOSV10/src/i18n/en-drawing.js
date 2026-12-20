@@ -1,7 +1,7 @@
 // English: the window of an object's properties, text boxes, groups, captions, equations, form fields and
 // decorative text (merged into en.js; the same keys as ko-drawing.js).
 export default {
-  'cmd.objectProps': 'Object properties…', 'cmd.shapeText': 'Write in the shape', 'cmd.objectData': 'Save the object\'s own file…',
+  'cmd.objectProps': 'Object properties…', 'cmd.shapeText': 'Write in the shape', 'cmd.openObject': 'Open the embedded file', 'cmd.objectData': 'Save the object\'s own file…',
   'cmd.insertFilm': 'Film…', 'cmd.playFilm': 'Play the film', 'cmd.saveFilm': 'Save the film\'s file…', 'film.film': 'Film', 'film.films': 'Film files', 'film.saveButton': 'Save as a file', 'film.none': 'Select the picture that stands for a film.', 'film.noFile': 'This film is not in the document.', 'film.away': 'The film\'s file is outside the document: {name}', 'film.cannot': 'This kind of film cannot be played here. Save the file and open it in another program.',
   'ox.note': 'Only what you change is applied. Lengths are in mm, line widths and soft edges in pt.', 'ox.noText': 'This object cannot hold text.', 'ox.noData': 'This object has no file of its own in the document.', 'ox.group': 'Grouped objects', 'ox.asIs': 'As it is',
   'ox.tab.size': 'Size', 'ox.tab.place': 'Placement', 'ox.tab.margins': 'Margins, caption', 'ox.tab.picture': 'Picture', 'ox.tab.text': 'Text box', 'ox.tab.line': 'Line', 'ox.tab.fill': 'Fill', 'ox.tab.effects': 'Effects', 'ox.tab.equation': 'Equation', 'ox.tab.field': 'Form field', 'ox.tab.art': 'Decorative text', 'ox.tab.about': 'Description',

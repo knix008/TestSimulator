@@ -185,10 +185,11 @@ fn page_spots(s: &mut Scene) -> Vec<(Spot, String)> {
 pub fn find<'a>(m: &Model, page_of: &dyn Fn(usize) -> Option<&'a Page<'a>>, pages: &[usize]) -> Vec<Value> {
     let have = forms::read(m);
     let mut used: std::collections::HashSet<String> = have.iter().filter_map(|f| f["name"].as_str().map(String::from)).collect();
+    let cache = hayro::hayro_interpret::InterpreterCache::new();
     let mut out = Vec::new();
     for &p in pages {
         let Some(page) = page_of(p) else { continue };
-        let mut s = layout::scan(page, false);
+        let mut s = layout::scan_with(page, false, &cache);
         let taken: Vec<R> = have
             .iter()
             .flat_map(|f| f["widgets"].as_array().cloned().unwrap_or_default())

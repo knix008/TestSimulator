@@ -409,7 +409,7 @@ export function slideKind(app) {
       insert: [
         ...menuItems(['sl.newSlide']),
         { label: t('slide.newSlideLayout'), icon: 'slLayoutContent', items: masters.layoutItems((id) => ed().addSlide(id)) },
-        ...menuItems(['sl.duplicateSlide', 'sl.fromOutline', 'sl.reuseSlides', 'sep', 'sl.textBox', 'sl.drawText', 'sl.shape', 'sl.line', 'sl.arrow', 'sl.connector', 'sl.ink', 'sl.wordArt', 'sep', 'sl.picture', 'sl.photoAlbum', 'sl.icons', 'sl.table', 'sl.chart', 'sl.diagram', 'sl.equation', 'sep', 'sl.object']),
+        ...menuItems(['sl.duplicateSlide', 'sl.fromOutline', 'sl.reuseSlides', 'sep', 'sl.textBox', 'sl.drawText', 'sl.shape', 'sl.line', 'sl.arrow', 'sl.connector', 'sl.ink', 'sl.inkToText', 'sl.wordArt', 'sep', 'sl.picture', 'sl.photoAlbum', 'sl.icons', 'sl.table', 'sl.chart', 'sl.diagram', 'sl.equation', 'sep', 'sl.object']),
         { label: t('slide.mediaMenu'), icon: 'slVideo', items: menuItems(['sl.video', 'sl.audio', 'sl.onlineVideo', 'sep', 'sl.recordSound', 'sl.recordScreen']) },
         { label: t('slide.linksMenu'), icon: 'link', items: menuItems(['sl.link', 'sl.actionButton', 'sep', 'sl.zoom', 'sl.sectionZoom', 'sl.summaryZoom']) },
         ...menuItems(['sep', 'sl.comment', 'sl.symbol', 'sl.headerFooter', 'sl.slideNumber', 'sl.date', 'sl.dateTime']),

@@ -11,15 +11,11 @@
 #message-bar .small-button { height: 26px; }
 #message-bar .window-button { width: 28px; height: 26px; }
 
-/* ── the document row: the editors and the assistant panel beside them */
+/* ── the document row: the editors */
 #doc-row { flex: 1; display: flex; min-height: 0; min-width: 0; }
 #doc-row > #doc-host { flex: 1; }
-#assist-panel { flex: none; width: 320px; border-left: 1px solid var(--border); background: var(--panel); }
-#assist-panel[hidden] { display: none; }
-#assist-panel > .panel-title { display: flex; align-items: center; border-bottom: 1px solid var(--border); }
-#assist-panel > .panel-title > .panel-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
-#assist-panel .tab-badge { position: absolute; top: -2px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: #fff; font-size: 10px; line-height: 14px; text-align: center; }
-.assist-body { display: flex; flex-direction: column; padding: 10px; gap: 8px; }
+#right-panel .tab-badge { position: absolute; top: -2px; right: -3px; min-width: 14px; height: 14px; padding: 0 3px; border-radius: 7px; background: var(--accent); color: #fff; font-size: 10px; line-height: 14px; text-align: center; }
+.side-panel > .assist-body { display: flex; flex-direction: column; padding: 10px; gap: 8px; }
 .assist-empty { display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 24px 12px; text-align: center; color: var(--muted); }
 .assist-empty > .icon { width: 32px; height: 32px; }
 .assist-empty p { margin: 0; }
@@ -144,3 +140,13 @@
 .settings-status { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
 .settings-status.ok { color: var(--success, #2f9e44); }
 .settings-status.error { color: var(--danger); }
+
+/* The permission window of a macro: what, which files; long paths wrap, nothing is cut off. */
+.permit-head { display: flex; align-items: flex-start; gap: 12px; }
+.permit-head p { margin: 0 0 4px; overflow-wrap: anywhere; }
+.permit-lines { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 4px 14px; margin: 12px 0 0; max-height: 180px; overflow: auto; }
+.permit-lines dt { color: var(--muted); }
+.permit-lines dd { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.permit-files { list-style: none; margin: 12px 0 0; padding: 6px 10px; max-height: 180px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; user-select: text; }
+.permit-files li { overflow-wrap: anywhere; padding: 1px 0; }
+.permit-note { margin: 12px 0 0; }

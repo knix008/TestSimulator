@@ -520,6 +520,16 @@ impl Writer {
                 "drawing" => p.add(550, Body::new().text(rel(n))),
                 "legacyDrawing" => p.add(551, Body::new().text(rel(n))),
                 "picture" => p.add(562, Body::new().text(rel(n))),
+                "oleObjects" => {
+                    p.mark(638);
+                    for o in n.children().filter(|o| o.is_element()) {
+                        // What the records cannot say (the place, the picture) is in the old drawing part too.
+                        let Some(o) = (if o.tag_name().name() == "AlternateContent" { child(o, "Fallback").and_then(|f| child(f, "oleObject")) } else { Some(o) }) else { continue };
+                        let look = if attr(o, "dvAspect") == Some("DVASPECT_ICON") { 4 } else { 1 };
+                        p.add(639, Body::new().u32(look).u32(0).u32(int(o, "shapeId", 1)).u16(0).text(attr(o, "progId").unwrap_or("Package")).text(rel(o)));
+                    }
+                    p.mark(640);
+                }
                 "tableParts" => {
                     let list: Vec<Node> = children(n, "tablePart").collect();
                     p.add(660, Body::new().u32(list.len() as u32));
@@ -932,7 +942,7 @@ fn views(p: &mut Part, n: Node) {
     p.mark(134);
 }
 
-fn filter(p: &mut Part, n: Node) {
+pub(super) fn filter(p: &mut Part, n: Node) {
     let at = attr(n, "ref").and_then(Rect::parse).unwrap_or(Rect::cell(0, 0));
     p.add(161, area(Body::new(), &at));
     for c in children(n, "filterColumn") {

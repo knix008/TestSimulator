@@ -59,7 +59,7 @@ impl WordHost {
                 give(Node::Dialog(a.need(0, "filedialogtype")?.to_i32()?))
             }
             "screenrefresh" | "activate" | "goback" => nothing(),
-            "quit" => Err(RtError::blocked("Application.Quit")),
+            "quit" => self.ask(json!({ "kind": "quit" }), Pending::Nothing),
             "ontime" | "onkey" => Err(not_here("Application.OnTime")),
             "normaltemplate" | "templates" | "addins" | "dialogs" => Err(not_here(&format!("Application.{name}"))),
             _ => Err(RtError::no_member("Application", name)),
@@ -99,7 +99,7 @@ impl WordHost {
                 "scrollintoview" | "activate" | "smallscroll" | "largescroll" | "pagescroll" | "verticalpercentscrolled" | "nextheaderfooter" | "previousheaderfooter" => nothing(),
                 "showall" | "showfieldcodes" | "showrevisionsandcomments" | "showparagraphs" | "showbookmarks" | "showhiddentext" | "visible" | "displayrulers" | "fullscreen" | "splitspecial" => done(self.options.get(&format!("view.{name}")).cloned().unwrap_or(Value::Bool(false))),
                 "count" | "index" => long(1),
-                "close" => Err(RtError::blocked("Window.Close")),
+                "close" => self.ask(json!({ "kind": "closeDoc", "save": null, "name": null }), Pending::Nothing),
                 _ => Err(RtError::no_member("Window", name)),
             },
             Node::Undo => match name {
@@ -318,7 +318,8 @@ impl WordHost {
             }
             "exportasfixedformat" | "exportasfixedformat2" => self.ask(json!({ "kind": "pdf", "name": a.text(0, "outputfilename")? }), Pending::Nothing),
             "printout" | "printpreview" => self.ask(json!({ "kind": "print" }), Pending::Nothing),
-            "close" => Err(RtError::blocked("Document.Close")),
+            "close" => self.ask(json!({ "kind": "closeDoc", "save": null, "name": null }), Pending::Nothing),
+            "sendmail" => self.ask(json!({ "kind": "mail", "messages": [{ "to": [], "subject": null, "document": true }] }), Pending::Nothing),
             "activate" | "repaginate" | "undoclear" | "updatestyles" | "select" | "acceptallrevisionsshown" | "checkspelling" | "checkgrammar" | "fitToPages" => {
                 if name == "select" {
                     self.selection = self.content();
@@ -944,7 +945,7 @@ impl WordHost {
                             self.put_blocks(&at.story, at.a.get(), vec![Block::Rule], true)?;
                             return nothing();
                         }
-                        if matches!(name, "addoleobject" | "new") {
+                        if name == "new" {
                             return Err(not_here(&format!("InlineShapes.{name}")));
                         }
                         // For the whole document: at the selection.
@@ -966,7 +967,8 @@ impl WordHost {
                     "height" => double(size.1 as f64),
                     "lockaspectratio" => long(if self.options.get("freesize").is_some_and(|v| v.to_bool().unwrap_or(false)) { 0 } else { -1 }),
                     "alternativetext" | "title" => text(&p.alt),
-                    "type" => long(if self.chart_of(s).is_some() { 12 } else { 3 }),
+                    "type" => long(if self.chart_of(s).is_some() { 12 } else if docscore::embedded::of(&p).is_some() { 1 } else { 3 }),
+                    "oleformat" => if docscore::embedded::of(&p).is_some() { give(Node::Shape(s.clone(), 14)) } else { Err(no_item()) },
                     "chart" => if self.chart_of(s).is_some() { give(Node::Chart(s.clone())) } else { Err(no_item()) },
                     "converttoshape" => {
                         self.change_inline(&s.story, at, |x| if let Inline::Image(x) = x { x.set_placement("square", "left") })?;
@@ -1054,11 +1056,11 @@ impl WordHost {
                         give(Node::Shape(self.span(&anchor.story, p, p + 1), 0))
                     }
                     "selectall" => Err(not_here("Shapes.SelectAll")),
-                    "addpicture" | "addchart" | "addchart2" | "addtexteffect" => {
+                    "addpicture" | "addchart" | "addchart2" | "addtexteffect" | "addoleobject" => {
                         let at = if *id == StoryId::Main { self.selection.clone() } else { self.span(id, 0, 0) };
                         self.add_float(name, true, &at, &a)
                     }
-                    "addcanvas" | "addoleobject" => Err(not_here(&format!("Shapes.{name}"))),
+                    "addcanvas" => Err(not_here(&format!("Shapes.{name}"))),
                     _ => Err(RtError::no_member("Shapes", name)),
                 }
             }

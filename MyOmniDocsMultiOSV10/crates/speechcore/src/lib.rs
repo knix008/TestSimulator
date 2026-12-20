@@ -4,7 +4,7 @@
 //! plain Rust that runs natively on the desktop and as WebAssembly in the browser (crates/speech-wasm).
 //! [`Model`] reads the file, [`Session`] follows a dictation as it happens.
 
-mod math;
+pub mod math;
 mod model;
 mod session;
 mod text;

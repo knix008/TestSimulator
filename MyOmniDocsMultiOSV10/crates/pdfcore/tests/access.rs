@@ -71,6 +71,12 @@ fn tags_are_made_changed_and_checked() {
     ]));
     let (id, _) = open(&save(id, json!({})));
     let t = call("pdf.tags", json!({ "id": id }));
+    // Only the first ones, as a panel asks for them.
+    let few = call("pdf.tags", json!({ "id": id, "limit": 3 }));
+    fn count(v: &Value) -> usize {
+        v.as_array().into_iter().flatten().map(|e| 1 + count(&e["children"])).sum()
+    }
+    assert!(count(&few["tags"]) == 3 && count(&t["tags"]) > 10, "{few}");
     assert_eq!(t["lang"], "en");
     let mut k = Vec::new();
     kinds(&t["tags"], &mut k);

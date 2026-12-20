@@ -40,6 +40,10 @@ struct Writer {
     objects: Vec<(String, String, &'static str)>,
     /// Frames holding tables the text goes around: anchored at the start of the next paragraph.
     pending: String,
+    /// The parts of embedded files: path, bytes, content type (a folder of them begins with its own entry).
+    embeds: Vec<(String, Vec<u8>, String)>,
+    /// How many files are embedded.
+    embedded: usize,
     /// How deep in table cells the paragraphs being written are.
     in_cell: u32,
     /// The exact height of the lines of manuscript paper (pt).
@@ -63,6 +67,8 @@ struct Writer {
     sections: u32,
     /// Gradients, dashes and arrow heads (what they are, and what they say).
     definitions: Vec<(String, String)>,
+    /// How many tables of contents and indexes are written.
+    indexes: u32,
 }
 
 /// A section's page: its setup, its headers and footers, and the two as XML.
@@ -113,8 +119,14 @@ pub fn write(doc: &Document, master: bool) -> util::Result<Vec<u8>> {
             manifest.push_str(&format!(r#"<manifest:file-entry manifest:full-path="{name}/settings.xml" manifest:media-type="text/xml"/>"#));
         }
     }
+    for (name, _, kind) in &w.embeds {
+        manifest.push_str(&format!(r#"<manifest:file-entry manifest:full-path="{}" manifest:media-type="{kind}"/>"#, esc(name)));
+    }
     manifest.push_str("</manifest:manifest>");
     zip.add_text("META-INF/manifest.xml", &manifest)?;
+    for (name, bytes, _) in w.embeds.iter().filter(|e| !e.0.ends_with('/')) {
+        zip.add(name, bytes, false)?;
+    }
     zip.add_text("content.xml", &content)?;
     zip.add_text("styles.xml", &styles_xml(doc, &w.page_layouts, &picture, &banded).replacen("</office:styles>", &format!("{}</office:styles>", w.definitions_xml()), 1))?;
     zip.add_text("meta.xml", &meta_xml(doc))?;
@@ -122,7 +134,14 @@ pub fn write(doc: &Document, master: bool) -> util::Result<Vec<u8>> {
     // taller in the DOCX layout than its plain font height, which the ODF suite uses unless told. And objects
     // placed as today's office suites place them: a file without the setting gets the former way,
     // which puts a float on a paragraph above the space after the paragraph before it.
-    zip.add_text("settings.xml", r#"<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings"><config:config-item config:name="MsWordCompGridMetrics" config:type="boolean">true</config:config-item><config:config-item config:name="UseFormerObjectPositioning" config:type="boolean">false</config:config-item></config:config-item-set></office:settings></office:document-settings>"#)?;
+    // Tab stops are counted from the text's edge, not from the paragraph's indent. And what may be changed.
+    let locked = match doc.protection.mode.as_str() {
+        "readOnly" | "comments" => "LoadReadonly",
+        "forms" => "ProtectForm",
+        _ => "",
+    };
+    let locked = if locked.is_empty() { String::new() } else { format!(r#"<config:config-item config:name="{locked}" config:type="boolean">true</config:config-item>"#) };
+    zip.add_text("settings.xml", &format!(r#"<?xml version="1.0" encoding="UTF-8"?><office:document-settings xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0" xmlns:config="urn:oasis:names:tc:opendocument:xmlns:config:1.0" xmlns:ooo="http://openoffice.org/2004/office" office:version="1.3"><office:settings><config:config-item-set config:name="ooo:configuration-settings"><config:config-item config:name="MsWordCompGridMetrics" config:type="boolean">true</config:config-item><config:config-item config:name="UseFormerObjectPositioning" config:type="boolean">false</config:config-item><config:config-item config:name="TabsRelativeToIndent" config:type="boolean">false</config:config-item>{locked}</config:config-item-set></office:settings></office:document-settings>"#))?;
     for (name, bytes) in &w.pictures {
         zip.add(&format!("Pictures/{name}"), bytes, false)?;
     }
@@ -157,13 +176,14 @@ fn formula_settings(size: f32) -> String {
 fn meta_xml(doc: &Document) -> String {
     let m = &doc.meta;
     format!(
-        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-meta {NS}><office:meta><meta:generator>MyOmniDocs</meta:generator><dc:title>{}</dc:title><dc:subject>{}</dc:subject><meta:initial-creator>{}</meta:initial-creator><dc:creator>{}</dc:creator><meta:keyword>{}</meta:keyword><dc:description>{}</dc:description>{}</office:meta></office:document-meta>"#,
+        r#"<?xml version="1.0" encoding="UTF-8"?><office:document-meta {NS}><office:meta><meta:generator>MyOmniDocs</meta:generator><dc:title>{}</dc:title><dc:subject>{}</dc:subject><meta:initial-creator>{}</meta:initial-creator><dc:creator>{}</dc:creator><meta:keyword>{}</meta:keyword><dc:description>{}</dc:description>{}{}</office:meta></office:document-meta>"#,
         esc(&m.title),
         esc(&m.subject),
         esc(&m.author),
         esc(&m.author),
         esc(&m.keywords),
         esc(&m.description),
+        [("meta:creation-date", &m.created), ("dc:date", &m.modified), ("dc:language", &m.language)].iter().filter(|(_, v)| !v.is_empty()).map(|(tag, v)| format!("<{tag}>{}</{tag}>", esc(v))).collect::<String>(),
         odfx::meta_fields(m)
     )
 }
@@ -177,7 +197,7 @@ fn styles_xml(doc: &Document, pages: &[Master], picture: &str, graphics: &str) -
     let font = if doc.look.font.is_empty() { "Malgun Gothic" } else { doc.look.font.as_str() };
     let size = if doc.look.font_size > 0.0 { doc.look.font_size } else { 11.0 };
     let heading = |n: u8, size: u32, color: &str| {
-        format!(r#"<style:style style:name="Heading_20_{n}" style:display-name="Heading {n}" style:family="paragraph" style:parent-style-name="Heading" style:next-style-name="Standard" style:default-outline-level="{n}"><style:text-properties fo:font-size="{size}pt" fo:color="{color}" fo:font-weight="{}"/></style:style>"#, if n <= 3 { "bold" } else { "normal" })
+        format!(r#"<style:style style:name="Heading_20_{n}" style:display-name="Heading {n}" style:family="paragraph" style:parent-style-name="Heading" style:next-style-name="Standard" style:default-outline-level="{n}"><style:text-properties fo:font-size="{size}pt" fo:color="{color}" fo:font-weight="bold"/></style:style>"#)
     };
     let mut styles = format!(
         r#"<style:default-style style:family="paragraph"><style:paragraph-properties fo:margin-bottom="8pt" fo:line-height="115%"/><style:text-properties style:font-name="{f}" fo:font-family="'{f}'" style:font-family-asian="'{f}'" fo:font-size="{size}pt" style:font-size-asian="{size}pt"/></style:default-style><style:style style:name="Standard" style:family="paragraph" style:class="text"/><style:style style:name="Heading" style:family="paragraph" style:parent-style-name="Standard" style:next-style-name="Standard"><style:paragraph-properties fo:margin-top="12pt" fo:margin-bottom="4pt" fo:keep-with-next="always"/></style:style>"#,
@@ -209,13 +229,13 @@ fn styles_xml(doc: &Document, pages: &[Master], picture: &str, graphics: &str) -
         let side = if edge == "header" { "bottom" } else { "top" };
         (util::round2(distance), format!(r#"<style:{edge}-style><style:header-footer-properties fo:min-height="{height}mm" fo:margin-{side}="{}mm"/></style:{edge}-style>"#, util::round2(space)))
     };
-    let writing = if doc.page.vertical { r#" style:writing-mode="tb-rl""# } else { "" };
     let layout_of = |name: &str, m: &Master, columns: &str| {
         let p = &m.page;
         let (top, header_style) = band("header", p.margin_top, p.header_distance, !m.header.is_empty());
         let (bottom, footer_style) = band("footer", p.margin_bottom, p.footer_distance, !m.footer.is_empty());
         let border = if p.x.has_borders() { "" } else { border.as_str() };
         let (facing, own) = (odfx::layout_attrs(p), odfx::layout_props(p));
+        let writing = if p.vertical { r#" style:writing-mode="tb-rl""# } else { "" };
         format!(
             r#"<style:page-layout style:name="{name}"{facing}><style:page-layout-properties fo:page-width="{}mm" fo:page-height="{}mm" style:print-orientation="{}" fo:margin-top="{}mm" fo:margin-bottom="{}mm" fo:margin-left="{}mm" fo:margin-right="{}mm"{writing}{border}{background}{own}>{picture}{columns}{notes}</style:page-layout-properties>{header_style}{footer_style}</style:page-layout>"#,
             p.width,
@@ -258,7 +278,7 @@ fn columns_xml(p: &PageSetup) -> String {
 /// The same paper and margins (the columns are the section's, not the page's).
 fn same_paper(a: &PageSetup, b: &PageSetup) -> bool {
     let key = |p: &PageSetup| [p.width, p.height, p.margin_top, p.margin_bottom, p.margin_left, p.margin_right, p.header_distance, p.footer_distance].map(|v| (v * 10.0).round() as i32);
-    key(a) == key(b) && odfx::page_rider(a) == odfx::page_rider(b)
+    a.vertical == b.vertical && key(a) == key(b) && odfx::page_rider(a) == odfx::page_rider(b)
 }
 
 /// The body's sections: (first block, block after the last, page setup). The breaks inside linked
@@ -419,9 +439,13 @@ impl Writer {
         let mut props = String::new();
         if m.bold {
             props.push_str(r#" fo:font-weight="bold" style:font-weight-asian="bold""#);
+        } else if m.x.no_bold {
+            props.push_str(r#" fo:font-weight="normal" style:font-weight-asian="normal""#);
         }
         if m.italic {
             props.push_str(r#" fo:font-style="italic" style:font-style-asian="italic""#);
+        } else if m.x.no_italic {
+            props.push_str(r#" fo:font-style="normal" style:font-style-asian="normal""#);
         }
         if !m.underline.is_empty() {
             let (style, kind) = match m.underline.as_str() {
@@ -538,23 +562,27 @@ impl Writer {
         if p.rtl {
             props.push_str(r#" style:writing-mode="rl-tb""#);
         }
+        if p.keep_lines {
+            props.push_str(r#" fo:keep-together="always""#);
+        }
         props.push_str(&odfx::para_props(p, self.uncounted));
+        let inside = odfx::tabs_and_cap(p);
         let page = if self.in_cell == 0 { self.next_page.take() } else { None };
         if let Some(n) = self.next_number.take_if(|_| page.is_some()) {
             props.push_str(&format!(r#" style:page-number="{n}""#));
         }
         // (A line without text.)
         let mark = if p.x.mark_size > 0.0 { format!(r#"<style:text-properties fo:font-size="{0}pt" style:font-size-asian="{0}pt"/>"#, util::round2(p.x.mark_size)) } else { String::new() };
-        if props.is_empty() && page.is_none() && mark.is_empty() {
+        if props.is_empty() && page.is_none() && mark.is_empty() && inside.is_empty() {
             return parent;
         }
         let page = page.map(|name| format!(r#" style:master-page-name="{name}""#)).unwrap_or_default();
-        let key = format!("{parent}|{props}|{page}|{mark}");
+        let key = format!("{parent}|{props}|{inside}|{page}|{mark}");
         if let Some(name) = self.para_by_key.get(&key) {
             return name.clone();
         }
         let name = format!("P{}", self.para_styles.len() + 1);
-        self.para_styles.push(format!(r#"<style:style style:name="{name}" style:family="paragraph" style:parent-style-name="{parent}"{page}><style:paragraph-properties{props}/>{mark}</style:style>"#));
+        self.para_styles.push(format!(r#"<style:style style:name="{name}" style:family="paragraph" style:parent-style-name="{parent}"{page}><style:paragraph-properties{props}>{inside}</style:paragraph-properties>{mark}</style:style>"#));
         self.para_by_key.insert(key, name.clone());
         name
     }
@@ -633,11 +661,13 @@ impl Writer {
                     out.push_str(&format!(r#"<text:p text:style-name="{name}"/>"#));
                 }
                 Block::Toc { levels, label } => {
-                    out.push_str(&format!(r#"<text:table-of-content text:name="Contents"><text:table-of-content-source text:outline-level="{levels}"/><text:index-body>"#));
+                    let (kind, source) = odfx::index_kind(*levels, label);
+                    self.indexes += 1;
+                    out.push_str(&format!(r#"<text:{kind} text:name="Contents{}"><text:{kind}-source {source}/><text:index-body>"#, self.indexes));
                     for (level, text, _) in super::toc_entries(doc, *levels, label) {
                         out.push_str(&format!(r#"<text:p text:style-name="Standard">{}{}</text:p>"#, "<text:tab/>".repeat(usize::from(level - 1)), esc(&text)));
                     }
-                    out.push_str("</text:index-body></text:table-of-content>");
+                    out.push_str(&format!("</text:index-body></text:{kind}>"));
                 }
             }
             index += 1;
@@ -849,11 +879,15 @@ impl Writer {
                     if let Some(change) = &run.marks.del {
                         // A deletion: the removed text lives in the change list, a marker in the text.
                         let id = format!("ct{}", self.changes.len() + 1);
+                        let name = self.text_style(&run.marks);
                         self.changes.push(format!(
                             r#"<text:changed-region text:id="{id}" xml:id="{id}"><text:deletion><office:change-info><dc:creator>{}</dc:creator><dc:date>{}</dc:date></office:change-info><text:p>{}</text:p></text:deletion></text:changed-region>"#,
                             esc(&change.author),
                             esc(&change_date(&change.date)),
-                            spaces(&esc(&run.text))
+                            match name {
+                                Some(name) => format!(r#"<text:span text:style-name="{name}">{}</text:span>"#, spaces(&esc(&run.text))),
+                                None => spaces(&esc(&run.text)),
+                            }
                         ));
                         out.push_str(&format!(r#"<text:change text:change-id="{id}"/>"#));
                         continue;
@@ -895,6 +929,8 @@ impl Writer {
                         out.push_str(&xml);
                         continue;
                     }
+                    let (object, image) = self.embedded(image);
+                    let image = image.as_ref();
                     let Some(name) = self.picture(&image.src) else { continue };
                     self.frames += 1;
                     let (wrap, align) = image.placement();
@@ -906,7 +942,7 @@ impl Writer {
                     let at = self.placed(&place, &odfx::image_props(&image.fx, natural), "Graphics") + &odfx::object_attrs(&image.fx);
                     out.push_str(&format!(
                         // (Numbered names keep the order of objects at one place in the text, for reading back.)
-                        r#"<draw:frame draw:name="Image {}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{}"><draw:image xlink:href="Pictures/{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>{}</svg:desc></draw:frame>"#,
+                        r#"<draw:frame draw:name="Image {}"{at} svg:width="{w}pt" svg:height="{h}pt" draw:z-index="{}">{object}<draw:image xlink:href="Pictures/{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/><svg:desc>{}</svg:desc></draw:frame>"#,
                         self.frames,
                         self.frames,
                         esc(&image.alt)
@@ -993,6 +1029,39 @@ impl Writer {
     /// line sits on the middle of the text; on its own lines it is anchored at its place in the text.
     /// A chart (an embedded chart object, its picture as the replacement), a diagram (its picture)
     /// or a drawing (a drawing group), with its data in MyOmniDocs's own attributes.
+    /// An embedded file as an object of the frame, and its picture without the file's data.
+    fn embedded<'i>(&mut self, image: &'i Image) -> (String, std::borrow::Cow<'i, Image>) {
+        use std::borrow::Cow;
+        let Some(e) = crate::embedded::of(image) else { return (String::new(), Cow::Borrowed(image)) };
+        self.embedded += 1;
+        let name = format!("Embedded {}", self.embedded);
+        let mut shown = image.clone();
+        shown.fx.more().ole.clear();
+        if shown.fx.obj.as_ref().is_some_and(|o| o.is_empty()) {
+            shown.fx.obj = None;
+        }
+        if shown.src.is_empty() {
+            shown.src = crate::embedded::icon();
+        }
+        // (An OpenDocument file is a folder of its parts.)
+        let tag = match e.file.as_ref().and_then(|f| crate::embedded::odf_parts(&f.1)) {
+            Some((kind, parts)) => {
+                self.embeds.push((format!("{name}/"), Vec::new(), kind));
+                for (path, data) in parts {
+                    let kind = crate::embedded::part_type(&path, &data).to_string();
+                    self.embeds.push((format!("{name}/{path}"), data, kind));
+                }
+                shown.fx.more().ole_name = e.name().into();
+                "object"
+            }
+            None => {
+                self.embeds.push((name.clone(), e.storage, "application/vnd.sun.star.oleobject".into()));
+                "object-ole"
+            }
+        };
+        (format!(r#"<draw:{tag} xlink:href="./{name}" xlink:type="simple" xlink:show="embed" xlink:actuate="onLoad"/>"#), Cow::Owned(shown))
+    }
+
     fn graphic(&mut self, image: &Image) -> Option<String> {
         let g = image.graphic.as_ref()?;
         let (wrap, align) = image.placement();

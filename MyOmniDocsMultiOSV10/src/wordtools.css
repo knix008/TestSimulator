@@ -94,7 +94,7 @@
 .form-rows .row-control > input[type="color"] { flex: none; width: 46px; height: 26px; padding: 2px; border: 1px solid var(--border); border-radius: 6px; background: none; cursor: pointer; }
 
 /* ── text with the same look, chosen together */
-::highlight(similar-text) { background: color-mix(in srgb, var(--accent, #2f6fde) 32%, transparent); }
+html.selection-inherits::highlight(similar-text), html:not(.selection-inherits) ::highlight(similar-text) { background: color-mix(in srgb, var(--accent, #2f6fde) 32%, transparent); }
 
 /* ── a form in tabs: the tabs side by side on top, every pane as high as the highest */
 .form-tabs { display: grid; grid-auto-flow: column; grid-auto-columns: auto; gap: 4px; margin: 0 0 14px; border-bottom: 1px solid var(--border); }

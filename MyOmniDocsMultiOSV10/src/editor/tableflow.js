@@ -13,12 +13,17 @@ const OBJECTS = 'img, .shape, .math, .field';
 
 // ───────────────────────── rows cut between two lines
 
-/** The pieces of a cell's text that are never cut, from top to bottom: { el, top, bottom, line (which of `el`'s) }; null: it cannot be cut. */
-function atomsOf(cell, { rectOf, textRects, linesOf }) {
+/**
+ * The pieces of a cell's text that are never cut, from top to bottom: { el, top, bottom, line (which of `el`'s) };
+ * null: it cannot be cut. A table in the cell is cut as one on the page is: its units are pieces, `sub` is the table.
+ */
+function atomsOf(cell, { rectOf, textRects, linesOf, inner: tableIn }) {
   const out = [];
   let known = true;
   const block = (el) => { const r = rectOf(el); if (r) out.push({ el, top: r.top, bottom: r.bottom, line: 0 }); };
   const walk = (el) => {
+    const sub = el.tagName === 'TABLE' ? tableIn?.(el) : null;
+    if (sub) { sub.cut.units.forEach((u, line) => out.push({ el, top: u.top, bottom: u.bottom, line, sub, lead: u.lead ?? 0, pad: u.mid ? u.pad : 0 })); return; }
     if (el.tagName === 'TABLE' || el.tagName === 'HR' || el.matches(OBJECTS)) { block(el); return; }
     const inner = [...el.children].filter((c) => c.matches(CELL_BLOCKS) && !c.matches(OBJECTS) && c.getClientRects().length);
     if (inner.length) { if ([...el.childNodes].some((n) => n.nodeType === 3 && n.data.trim())) block(el); else inner.forEach(walk); return; }
@@ -68,7 +73,7 @@ export function divided(table, unit, next, tools) {
     let more = 0;
     for (const c of cells) {
       if (c.top > y - 1 || c.bottom < y + 1) continue;
-      pad = Math.max(pad, c.pad[0]);
+      pad = Math.max(pad, c.pad[0] + (c.atoms.find((a) => a.top > y - 1)?.pad ?? 0));
       const through = c.atoms.find((a) => a.top < y - 1 && a.bottom > y + 1);
       if (!through) continue;
       // Its whole line goes on to the next page: the cell grows by what of it stood above.
@@ -99,9 +104,10 @@ export function fillOf(cell) {
 /**
  * Puts the lines of the cells that are cut where their parts stand, and tells how their rows grow.
  * `parts`: [{ from, y, h, page }], `units`: the table's, `top`: its top as measured, `set`: writes a rule.
+ * `split(sub, parts)` does the same for a table in a cell and tells how much higher it gets.
  * → { grown: Map row → how much higher it gets, boxes: Map cell → [{ page, y, h, first, last }] }.
  */
-export function growRows(table, { parts, units, top, set, tools }) {
+export function growRows(table, { parts, units, top, set, tools, split }) {
   const grown = new Map();
   const boxes = new Map();
   const startOf = (k) => { const u = units[parts[k].from]; return parts[k].from ? u.top - (u.lead ?? 0) : top; };
@@ -136,7 +142,8 @@ export function growRows(table, { parts, units, top, set, tools }) {
       const border = parseFloat(cs.borderTopWidth) || 0;
       let shown = null;
       const bands = new Map();
-      for (const a of atoms) {
+      let inner = null;
+      for (const [n, a] of atoms.entries()) {
         const high = a.bottom - a.top;
         let y = at(k, a.top) + extra;
         while (k < endK && (y + high > parts[k].y + parts[k].h + 1 || a.top > units[parts[k + 1].from].top - 1)) {
@@ -146,7 +153,11 @@ export function growRows(table, { parts, units, top, set, tools }) {
         }
         const moved = y - a.top - (at(startK, cell.top) - cell.top);
         const by = moved - delta;
-        if (Math.abs(by) > 0.3) {
+        if (a.sub && a.line) {
+          // (Its rows are moved in their places; the flow knows only what they grow.)
+          if (Math.abs(moved - inner.moved) > 0.3) inner.parts.push({ from: a.line, y: y - a.lead, page: parts[k].page, col: parts[k].col });
+          inner.moved = moved;
+        } else if (Math.abs(by) > 0.3) {
           if (a.line === 0) {
             const p = getComputedStyle(a.el);
             const prev = a.el.previousElementSibling;
@@ -159,6 +170,12 @@ export function growRows(table, { parts, units, top, set, tools }) {
           delta = moved;
         }
         if (a.line === 0) a.first = y;
+        if (a.sub) {
+          if (!a.line) inner = { moved, start: moved, parts: [{ from: 0, y, page: parts[k].page, col: parts[k].col }] };
+          const part = inner.parts[inner.parts.length - 1];
+          part.h = y + high - part.y;
+          if (atoms[n + 1]?.sub !== a.sub) delta = (Math.abs(inner.start - delta) > 0.3 ? inner.start : delta) + (inner.parts.length > 1 ? split(a.sub, inner.parts) : 0);
+        }
         shown = { y, high };
         end = y + high;
       }

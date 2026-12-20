@@ -114,7 +114,16 @@ impl SlideHost {
                 }
                 Ok(r)
             }
-            "addoleobject" => Err(RtError::say(445, "Objects of other programs cannot be made.", "다른 프로그램의 개체는 만들 수 없습니다.")),
+            "addoleobject" => {
+                // A file becomes an object; a new object of a class would need its program.
+                let Some(path) = a.get(5, "filename").map(|v| v.to_text()).transpose()?.filter(|p| !p.is_empty()) else {
+                    return Err(RtError::say(445, "Give a file name: new objects of other programs cannot be made.", "파일 이름을 지정하세요. 다른 프로그램의 새 개체는 만들 수 없습니다."));
+                };
+                if a.get(9, "link").map(|v| v.to_i32()).transpose()?.unwrap_or(0) != 0 {
+                    return Err(not_here("AddOLEObject Link"));
+                }
+                self.ask(json!({ "kind": "bytes", "path": path.to_string() }), Pending::Object(o.clone(), Self::place(a, 0)?, path.to_string()))
+            }
             _ => Err(not_here(&format!("Shapes.{name}"))),
         }
     }
@@ -152,6 +161,15 @@ impl SlideHost {
                 let size = |v: Option<f64>, d: f64| v.filter(|x| *x > 0.0).unwrap_or(d);
                 let mut e = El::new("media", place[0].unwrap_or(0.0), place[1].unwrap_or(0.0), size(place[2], w), size(place[3], h));
                 (e.name, e.src, e.media) = (name, Some(src), Some(MediaInfo { kind: kind.into(), mime, ..Default::default() }));
+                self.add(&o, e)
+            }
+            Pending::Object(o, place, path) => {
+                let name = answer["name"].as_str().unwrap_or(&path).to_string();
+                let Some(data) = answer["data"].as_str() else { return Err(RtError::say(53, &format!("The file was not read: {path}"), &format!("파일을 읽지 못했습니다: {path}"))) };
+                let size = |v: Option<f64>, d: f64| v.filter(|x| *x > 0.0).unwrap_or(d);
+                let mut e = El::new("object", place[0].unwrap_or(0.0), place[1].unwrap_or(0.0), size(place[2], 96.0), size(place[3], 96.0));
+                (e.name, e.src, e.file) = (name.clone(), Some(format!("data:application/octet-stream;base64,{data}")), name);
+                e.media = Some(MediaInfo { kind: "object".into(), ..Default::default() });
                 self.add(&o, e)
             }
             Pending::Sound(at, path) => {

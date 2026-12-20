@@ -64,7 +64,7 @@ pub(crate) fn settings() -> Vec<(&'static str, Json)> {
     .collect()
 }
 
-fn made(more: &Json) -> Workbook {
+pub(crate) fn made(more: &Json) -> Workbook {
     let mut wb = book();
     let mut p = json!({ "name": "T", "source": "Sheet1!A1:E6", "r": 2, "c": 7, "rows": ["Region", "Product"], "values": [{ "field": "Sales" }] });
     p.as_object_mut().unwrap().extend(more.as_object().unwrap().clone());
@@ -72,7 +72,7 @@ fn made(more: &Json) -> Workbook {
     wb
 }
 
-fn text(p: &Pivot) -> String {
+pub(crate) fn text(p: &Pivot) -> String {
     serde_json::to_string(&Pivot { range: None, ..p.clone() }).unwrap()
 }
 
@@ -149,6 +149,51 @@ fn the_xls_records_say_most() {
         }
     }
     assert!(bad.is_empty(), "{}", bad.join("\n"));
+}
+
+/// Data that is not in the workbook: the records of the cache stand in for it.
+#[test]
+fn records_stand_in_for_data_elsewhere() {
+    use crate::util::{ZipIn, ZipOut};
+    let wanted = [settings()[0].clone(), settings()[2].clone(), settings()[5].clone()];
+    for (what, p) in wanted {
+        let wb = made(&p);
+        let shown = |wb: &Workbook| cells(wb, 0, &wb.doc.sheets[0].pivots[0]);
+        let check = |l: crate::io::Loaded, file: &str| {
+            let mut back = l.into_workbook("en");
+            assert_eq!(back.doc.sheets.len(), 2, "{what} {file}");
+            assert!(back.doc.sheets[1].hidden);
+            assert_eq!(back.doc.sheets[0].pivots[0].source, "PivotData!A1:E6", "{what} {file}");
+            let value = |r, c| back.doc.sheets[1].get(r, c).map(|x| crate::pivot::item_text(&x.value)).unwrap_or_default();
+            for r in 0..6 {
+                for c in 0..5 {
+                    assert_eq!(value(r, c), wb.doc.sheets[0].get(r, c).map(|x| crate::pivot::item_text(&x.value)).unwrap_or_default(), "{what} {file} {r} {c}");
+                }
+            }
+            crate::ops::apply(&mut back, &[json!({ "op": "refreshPivot", "sheet": 0 })]).unwrap();
+            assert_eq!(shown(&back), shown(&wb), "{what} {file}");
+        };
+        // The source becomes a database, and another file.
+        for kind in ["<cacheSource type=\"external\" connectionId=\"1\"/>", "<cacheSource type=\"worksheet\"><worksheetSource ref=\"A1:E6\" sheet=\"Sheet1\" r:id=\"rId9\"/></cacheSource>"] {
+            let mut zip = ZipIn::open(&super::xlsx::write(&wb).unwrap()).unwrap();
+            let mut out = ZipOut::new();
+            for name in zip.names() {
+                let mut data = zip.bytes(&name).unwrap();
+                if name.ends_with("pivotCacheDefinition1.xml") {
+                    let t = String::from_utf8(data).unwrap();
+                    let (a, b) = (t.find("<cacheSource").unwrap(), t.find("</cacheSource>").unwrap() + 14);
+                    data = format!("{}{kind}{}", &t[..a], &t[b..]).into_bytes();
+                }
+                out.add(&name, &data, false).unwrap();
+            }
+            check(super::xlsx::read(&out.finish().unwrap()).unwrap(), "xlsx");
+        }
+        // .xls: the sheet of the source is called otherwise.
+        let mut file = super::xls_write::write(&wb).unwrap();
+        let at = file.windows(8).rposition(|w| w == b"\x02Sheet1\0" || w == b"\x02Sheet1\x0a").or_else(|| file.windows(7).rposition(|w| w == b"\x02Sheet1")).unwrap();
+        file[at + 6] = b'9';
+        check(super::xls_read::read_plain(&file).unwrap(), "xls");
+    }
 }
 
 // TEMP

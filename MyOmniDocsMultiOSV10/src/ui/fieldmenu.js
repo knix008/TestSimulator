@@ -65,7 +65,7 @@ function readItems(text, box) {
   ];
 }
 
-const PANELS = '.side-panel, #bottom-panel, #message-bar, .popup-body, .guide-page, .assist-panel';
+const PANELS = '.side-panel, #bottom-panel, #message-bar, .popup-body, .guide-page';
 
 /** Installs the menu in this window. */
 export function installFieldMenu(doc) {

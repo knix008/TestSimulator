@@ -45,7 +45,11 @@ function saveTrusted(list) { certStore().setItem(TRUST_KEY, JSON.stringify(list)
 const TSA_KEY = 'myomnidocs.pdf.timestampServer';
 /** Fonts chosen in the browser are kept here, so they need not be chosen again. */
 const FONT_CACHE = 'myomnidocs-fonts';
-const PDFA_CODES = ['metadata', 'infoMismatch', 'outputIntent', 'fontNotEmbedded', 'javascript', 'forbiddenAction', 'embeddedFiles', 'optionalContent', 'externalStream', 'lzw', 'postscript', 'interpolate', 'alternates', 'transfer', 'blendMode', 'annotationFlags', 'annotationAppearance', 'deviceCmyk'];
+const PDFA_CODES = ['metadata', 'infoMismatch', 'outputIntent', 'fontNotEmbedded', 'javascript', 'forbiddenAction', 'embeddedFiles', 'optionalContent', 'externalStream', 'lzw', 'postscript', 'interpolate', 'alternates', 'transfer', 'blendMode', 'annotationFlags', 'annotationAppearance', 'deviceCmyk', 'xVersion', 'xIntent', 'trapped', 'xInfo', 'xAction', 'xForms', 'xLayers', 'boxes', 'xNotes', 'jpeg2000', 'transparency', 'rgb', 'rgbNoProfile'];
+/** The name of an archive or print level: "PDF/A-2b", "PDF/X-4". */
+const levelName = (level) => (level === 'ua' ? 'PDF/UA' : level[0] === 'x' ? `PDF/X-${level.slice(1)}` : `PDF/A-${level}`);
+/** Seconds since 1970 (the core has no clock in the browser). */
+const nowSeconds = () => Math.floor(Date.now() / 1000);
 function bytesB64(bytes) { let s = ''; for (let k = 0; k < bytes.length; k += 0x8000) s += String.fromCharCode(...bytes.subarray(k, k + 0x8000)); return btoa(s); }
 const b64Bytes = (b64) => Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
 const today = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
@@ -121,6 +125,7 @@ export function pdfKind(app) {
     'pdf.protect': C('pdf.protect', 'pdfProtect', () => protectDialog()),
     'pdf.removeProtection': C('pdf.removeProtection', 'pdfUnprotect', () => { const e = ed(); e.protection = null; e.dirty = true; e.ctx.changed(e); app.notify('success', t('pdf.protect.removed')); }, { enabled: () => has() && Boolean(ed().protection) }),
     'pdf.ocr': C('pdf.ocr', 'pdfOcr', () => ocrDialog()),
+    'pdf.inkToText': C('cmd.inkText', 'inkText', () => inkToText()),
     'pdf.addImage': C('pdf.addImage', 'pdfAddImage', () => addImage()),
     'pdf.replaceImage': C('pdf.replaceImage', 'pdfReplaceImage', () => replaceImage(), { enabled: () => has() && Boolean(ed().selectedImage) }),
     'pdf.deleteImage': C('pdf.deleteImage', 'pdfDeleteImage', () => { const e = ed(); const im = e.selectedImage; return im ? e.edit('removeImage', [{ op: 'removeImage', page: im.page, name: im.name }]) : undefined; }, { enabled: () => has() && Boolean(ed().selectedImage) }),
@@ -645,11 +650,19 @@ export function pdfKind(app) {
     app.notify('success', t('pdf.protect.set'));
   }
 
+  /** The pen strokes chosen, or all on the page, as text. */
+  async function inkToText() {
+    try {
+      const n = await ed().inkToText();
+      app.notify(n ? 'success' : 'info', t(n ? 'ink.text.done' : n === null ? 'ink.text.none' : 'ink.text.nothing', { n }));
+    } catch (error) { app.notify('error', String(error?.message ?? error)); }
+  }
+
   async function ocrDialog() {
     const e = ed();
     const v = await formDialog({ title: t('pdf.ocr'), icon: 'pdfOcr', note: t('pdf.ocr.note'), fields: [
       { id: 'pages', label: t('pdf.pages'), icon: 'pagesPanel', type: 'select', value: 'all', options: [['all', t('pdf.allPages')], ['current', t('pdf.ocr.current')]] },
-      { id: 'lang', label: t('pdf.ocr.lang'), icon: 'globe', type: 'select', value: 'auto', options: [['auto', t('pdf.ocr.auto')], ['hanja', t('pdf.ocr.hanja')], ['ko', t('pdf.ocr.korean')], ['en', t('pdf.ocr.english')]] },
+      { id: 'lang', label: t('pdf.ocr.lang'), icon: 'globe', type: 'select', value: 'auto', options: [['auto', t('pdf.ocr.auto')], ['ko', t('pdf.ocr.korean')], ['zh', t('pdf.ocr.chinese')], ['en', t('pdf.ocr.english')]] },
     ] });
     if (!v) return;
     const pages = v.pages === 'current' ? [e.page] : [...Array(e.pageCount).keys()];
@@ -794,24 +807,32 @@ export function pdfKind(app) {
     const e = ed();
     const level = chosen ?? await file.archiveLevel(t('pdf.saveArchive'), 'pdfArchive');
     if (!level) return;
-    const data = await app.core('pdf.save', { id: e.doc.id, pdfa: level });
-    const kind = level === 'ua' ? 'PDFUA' : `PDFA-${level}`;
+    const data = await inStep(e, () => app.core('pdf.save', { id: e.doc.id, pdfa: level, time: nowSeconds() })).catch((error) => { if (error instanceof Cancelled) return null; throw error; });
+    if (!data) return;
+    const kind = levelName(level).replace('/', '');
     await app.saveBytesAs?.(`${docName()}-${kind}.pdf`, data, [{ name: 'PDF', extensions: ['pdf'] }]);
     // What the copy still breaks of the rules (nothing, as a rule).
     const issues = await archiveIssues(e, level, true).catch(() => []);
-    if (issues.length) app.notify('warning', t('pdf.pdfa.left', { list: issueList(issues) }));
+    if (issues.length) app.notify('warning', t('pdf.pdfa.left', { list: issueList(issues), kind: levelName(level) }));
+  }
+
+  /** Work on every page of the file, with the window that says so drawn before it starts. */
+  async function inStep(e, work) {
+    if (e.pageCount < 3) return work();
+    const progress = openProgress({ title: t('pdf.pdfa.working'), glyph: 'pdfArchive', large: true });
+    try { return await progress.run(work); } finally { progress.close(); }
   }
 
   const issueList = (issues) => issues.map(issueText).join(' · ');
 
   /** What breaks the rules of an archive level: the core's check, and what the level itself asks for. */
   async function archiveIssues(e, level, converted) {
-    const access = /[ua]$/.test(level) ? await file.accessList(e) : [];
+    const access = level[0] !== 'x' && /[ua]$/.test(level) ? await file.accessList(e) : [];
     if (level === 'ua') return access.filter((c) => !c.ok && !['bookmarks', ...(converted ? ['showTitle'] : [])].includes(c.code)).map((c) => ({ code: c.code, count: c.count, access: true }));
-    const list = (await app.core('pdf.archiveCheck', { id: e.doc.id, level, converted })).filter((i) => !(level[0] === '3' && i.code === 'embeddedFiles'));
+    const list = (await inStep(e, () => app.core('pdf.archiveCheck', { id: e.doc.id, level, converted, time: nowSeconds() }))).filter((i) => !(level[0] === '3' && i.code === 'embeddedFiles'));
     return [...list, ...access.filter((c) => !c.ok && c.code === 'characters').map((c) => ({ code: c.code, count: c.count, access: true }))];
   }
-  const issueText = (i) => (i.access ? t('pdf.pdfa.missing', { what: t(`pdf.access.${i.code}`, null, i.code) }) : t(PDFA_CODES.includes(i.code) ? `pdf.pdfa.${i.code}` : 'pdf.pdfa.other', { detail: i.detail }));
+  const issueText = (i) => (i.access ? t('pdf.pdfa.missing', { what: t(`pdf.access.${i.code}`, null, i.code) }) : t(PDFA_CODES.includes(i.code) ? `pdf.pdfa.${i.code}` : 'pdf.pdfa.other', { detail: String(i.detail ?? '').replace(/\bpage (\d+)/g, (_, n) => t('pdf.pdfa.page', { n })) }));
 
   /** The document against the rules of an archive level, and whether saving as that level fixes what fails. */
   async function checkArchive() {
@@ -824,7 +845,7 @@ export function pdfKind(app) {
     if (!issues) return [];
     const left = issues.length ? await archiveIssues(e, level, true) : [];
     const rows = issues.map((i) => `<div class="pdf-pdfa-row">${icon(left.some((l) => l.code === i.code) ? 'warning' : 'check')}<span>${escapeHtml(issueText(i))}</span><span class="nav-meta">${i.count}</span></div>`).join('');
-    const note = !issues.length ? t('pdf.pdfa.passes') : left.length ? t('pdf.pdfa.someLeft') : t('pdf.pdfa.fixable');
+    const note = !issues.length ? t('pdf.pdfa.passes') : t(left.length ? 'pdf.pdfa.someLeft' : 'pdf.pdfa.fixable', { kind: levelName(level) });
     const answer = await openDialog({
       id: 'pdfa', title: t('pdf.checkArchive'), icon: 'pdfArchiveCheck', width: 560,
       body: `${rows ? `<div class="pdf-pdfa-list">${rows}</div>` : ''}<p class="muted form-note">${escapeHtml(note)}</p>`,
@@ -874,16 +895,19 @@ export function pdfKind(app) {
       const p = e.lastPoint;
       if (!(p.x >= x && p.y >= y && p.x <= x + w && p.y <= y + h)) await pickShape(e, p);
     }
-    const drawing = e.shapes && !annot && !range ? ['pdf.shapeFill', 'pdf.shapeLine', 'pdf.shapeWidth', 'pdf.turnShape', 'pdf.deleteShape'] : [];
+    const drawing = e.shapes && !annot && !range ? ['cut', 'copy', 'paste', 'pdf.duplicatePicked', 'pdf.shapeToPage', 'pdf.shapeFill', 'pdf.shapeLine', 'pdf.shapeWidth', 'pdf.turnShape', 'pdf.deleteShape'] : [];
     const picture = e.selectedImage && !annot && !range ? ['pdf.copyPicture', 'pdf.savePicture', 'pdf.replaceImage', 'pdf.turnImage', 'pdf.deleteImage', 'sep'] : [];
     const tint = annot && { label: t('slide.color'), icon: 'textColor', run: () => swatchMenu(at, (c) => c && e.updateAnnot({ ...annot, color: c })) };
     let items;
-    if (annot?.type === 'link') items = app.menuItems(['pdf.editAnnot', 'pdf.deleteAnnot']);
-    else if (annot) items = [...app.menuItems(['pdf.editAnnot', 'pdf.replyAnnot', 'pdf.noteState']), ...(annot.type === 'file' ? [{ label: t('pdf.attach.open'), icon: 'pdfAttachSave', run: () => review.hooks.openAttached(e, annot) }] : []), tint, 'sep', ...app.menuItems([...(annot.type === 'redact' ? ['pdf.applyRedactions'] : []), 'pdf.deleteAnnot'])];
+    if (annot?.type === 'link') items = app.menuItems(['cut', 'copy', 'paste', 'pdf.duplicatePicked', 'pdf.editAnnot', 'pdf.deleteAnnot']);
+    else if (annot) items = [...app.menuItems(['cut', 'copy', 'paste', 'pdf.duplicatePicked', 'pdf.editAnnot', 'pdf.replyAnnot', 'pdf.noteState']), ...(annot.type === 'file' ? [{ label: t('pdf.attach.open'), icon: 'pdfAttachSave', run: () => review.hooks.openAttached(e, annot) }] : []), tint, 'sep', ...app.menuItems([...(annot.type === 'redact' ? ['pdf.applyRedactions'] : annot.type === 'ink' ? ['pdf.inkToText'] : []), 'pdf.deleteAnnot'])];
     else if (range) items = [...textStrip(e, range), ...app.menuItems(['pdf.tool.redactText', 'pdf.addBookmark', 'sep', 'pdf.copyTable', 'pdf.tool.editText', 'sep', 'pdf.readAloud'])];
     else if (drawing.length) items = app.menuItems(drawing);
     else if (picture.length) items = app.menuItems(picture);
-    else items = app.menuItems([...(e.tool === 'editImage' ? ['pdf.addImage', 'sep'] : []), 'selectAll', 'pdf.copyTable', 'pdf.tool.copyArea', 'sep', 'pdf.tool.select', 'pdf.tool.hand', 'pdf.tool.highlight', 'pdf.tool.note', 'pdf.tool.freeText', 'sep', 'pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.editImage', 'pdf.tool.editShape', 'pdf.addBookmark', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.insertBlank', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.properties']);
+    else items = app.menuItems([...(e.tool === 'editImage' ? ['pdf.addImage', 'sep'] : []), 'paste', 'selectAll', 'pdf.copyTable', 'pdf.tool.copyArea', 'sep', 'pdf.tool.select', 'pdf.tool.hand', 'pdf.tool.highlight', 'pdf.tool.note', 'pdf.tool.freeText', 'sep', 'pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.editImage', 'pdf.tool.editShape', 'pdf.addBookmark', 'sep', 'pdf.rotateRight', 'pdf.rotateLeft', 'pdf.insertBlank', 'pdf.duplicatePage', 'pdf.deletePage', 'sep', 'pdf.properties']);
+    // Pasted from this menu, it comes to where the menu was opened.
+    const spot = e.lastPoint;
+    for (const item of items) if (item.id === 'paste' && spot) item.run = () => e.paste(spot);
     items.push(...(app.extraMenu?.('pdf') ?? []));
     app.contextMenu(items, at);
   }
@@ -893,14 +917,14 @@ export function pdfKind(app) {
   function menus(menuItems) {
     const group = (label, glyph, ids) => ({ label: t(label), icon: glyph, items: menuItems(ids) });
     return {
-      edit: [...menuItems(['undo', 'redo', 'sep', 'copy', 'selectAll', 'pdf.copyTable', 'pdf.tool.copyArea', 'sep', 'find', 'pdf.findNext', 'pdf.findPrev', 'pdf.findInFiles', 'sep', 'pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.link', 'pdf.autoLinks', 'sep']),
+      edit: [...menuItems(['undo', 'redo', 'sep', 'cut', 'copy', 'paste', 'pdf.duplicatePicked', 'selectAll', 'pdf.copyTable', 'pdf.tool.copyArea', 'sep', 'find', 'pdf.findNext', 'pdf.findPrev', 'pdf.findInFiles', 'sep', 'pdf.tool.editText', 'pdf.tool.addText', 'pdf.tool.link', 'pdf.autoLinks', 'sep']),
         group('pdf.menu.pictures', 'picture', ['pdf.tool.editImage', 'pdf.addImage', 'sep', 'pdf.replaceImage', 'pdf.turnImage', 'pdf.deleteImage', 'sep', 'pdf.copyPicture', 'pdf.savePicture', 'pdf.allPictures', 'pdf.saveMedia']),
-        group('pdf.menu.drawings', 'pdfPickShape', ['pdf.tool.editShape', 'sep', 'pdf.shapeFill', 'pdf.shapeLine', 'pdf.shapeWidth', 'pdf.turnShape', 'pdf.deleteShape']),
+        group('pdf.menu.drawings', 'pdfPickShape', ['pdf.tool.editShape', 'sep', 'pdf.shapeFill', 'pdf.shapeLine', 'pdf.shapeWidth', 'pdf.turnShape', 'pdf.shapeToPage', 'pdf.deleteShape']),
         group('pdf.menu.bookmarks', 'bookmark', ['pdf.addBookmark', 'pdf.editBookmark', 'pdf.deleteBookmark', 'pdf.bookmarkHere', 'sep', 'pdf.bookmarkUp', 'pdf.bookmarkDown', 'pdf.bookmarkIn', 'pdf.bookmarkOut', 'sep', 'pdf.autoBookmarks']),
         ...menuItems(['sep', 'settings'])],
       annotate: [
         ...menuItems(['pdf.tool.select', 'pdf.tool.hand', 'sep', 'pdf.tool.highlight', 'pdf.tool.underline', 'pdf.tool.strikeout', 'pdf.tool.squiggly', 'pdf.tool.caret', 'pdf.tool.replaceText', 'sep', 'pdf.tool.note', 'pdf.tool.freeText', 'pdf.tool.callout', 'pdf.tool.attachNote', 'sep']),
-        group('pdf.menu.shapes', 'pdfSquare', ['pdf.tool.ink', 'pdf.tool.square', 'pdf.tool.circle', 'pdf.tool.line', 'pdf.tool.arrow', 'pdf.tool.polygon', 'pdf.tool.polyLine', 'pdf.tool.cloud']),
+        group('pdf.menu.shapes', 'pdfSquare', ['pdf.tool.ink', 'pdf.inkToText', 'pdf.tool.square', 'pdf.tool.circle', 'pdf.tool.line', 'pdf.tool.arrow', 'pdf.tool.polygon', 'pdf.tool.polyLine', 'pdf.tool.cloud']),
         group('pdf.menu.stamps', 'pdfStamp', ['pdf.tool.stamp', 'pdf.ownStamp']),
         group('pdf.menu.measure', 'pdfMeasure', ['pdf.tool.measure', 'pdf.tool.measureArea', 'pdf.measureScale']),
         group('pdf.menu.redact', 'pdfRedact', ['pdf.tool.redact', 'pdf.tool.redactText', 'pdf.redactSearch', 'pdf.redactPages', 'sep', 'pdf.applyRedactions']),
@@ -1290,7 +1314,7 @@ export function pdfKind(app) {
     printPlan: sheets.printPlan,
     formats: PDF_FORMATS,
     defaultFormat: 'pdf',
-    hooks: { run: (id) => app.run(id), ...view.hooks, ...review.hooks, ...sheets.hooks, ...forms.hooks, ...words.hooks, ...media.hooks, needFont, contextMenu, editAnnot, setTool: (e, tool) => setTool(tool), signAt, linkAt, fieldMenu, signLabel: () => t('pdf.sign.here'), defaultOptions: () => [1, 2, 3].map((n) => t('pdf.field.option', { n })) },
+    hooks: { run: (id) => app.run(id), ...view.hooks, ...review.hooks, ...sheets.hooks, ...forms.hooks, ...words.hooks, ...media.hooks, needFont, imagePage, say: (text, kind = 'success') => app.notify(kind, text), contextMenu, editAnnot, setTool: (e, tool) => setTool(tool), signAt, linkAt, fieldMenu, signLabel: () => t('pdf.sign.here'), defaultOptions: () => [1, 2, 3].map((n) => t('pdf.field.option', { n })) },
     create: (host, ctx, doc) => { const e = new PdfEditor(host, ctx, doc); applyOpening(e); return e; },
     parsePages,
   };

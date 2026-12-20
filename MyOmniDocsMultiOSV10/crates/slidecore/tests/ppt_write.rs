@@ -243,6 +243,25 @@ fn widescreen_and_rewrite_are_stable() {
     }
 }
 
+/// A drawing of QuickDraw stays the file it is, in both formats, and is shown.
+#[test]
+fn quickdraw_pictures_round_trip() {
+    let words = |v: &[u16]| v.iter().flat_map(|n| n.to_be_bytes()).collect::<Vec<u8>>();
+    let pict = [vec![0; 512], words(&[0, 0, 0, 40, 60]), vec![0x11, 1, 0x31], words(&[5, 5, 20, 30]), vec![0xFF]].concat();
+    let url = slidecore::util::picture_url(&pict, "a.pct");
+    assert!(url.starts_with("data:image/svg+xml;base64,"), "{url}");
+    let mut el = El::new("image", 100.0, 100.0, 120.0, 80.0);
+    el.src = Some(url);
+    let pres = Pres { slides: vec![Slide { id: "s".into(), layout: "blank".into(), elements: vec![el], ..Default::default() }], ..Default::default() };
+    for ext in ["ppt", "pptx"] {
+        let p = slidecore::import(&format!("p.{ext}"), &slidecore::export(&pres, ext).unwrap()).unwrap();
+        let e = p.slides[0].elements.iter().find(|e| e.kind == "image").expect(ext);
+        let (kind, file) = slidecore::util::picture_file(e.src.as_deref().unwrap()).unwrap();
+        assert_eq!(kind, "image/x-pict", "{ext}");
+        assert!(pict.ends_with(&file) && file.len() >= pict.len() - 512, "{ext}");
+    }
+}
+
 #[test]
 fn other_objects_are_written() {
     let mut pres = Pres::default();

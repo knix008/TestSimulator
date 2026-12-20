@@ -678,3 +678,47 @@ fn reads_files_of_other_programs() {
         println!("{name}: TIME {} ms, {} cells", start.elapsed().as_millis(), wb.doc.sheets.iter().map(|s| s.cells.len()).sum::<usize>());
     }
 }
+
+/// A drawing of QuickDraw: a box, with the empty bytes of a file before it.
+fn pict() -> Vec<u8> {
+    let words = |v: &[u16]| v.iter().flat_map(|n| n.to_be_bytes()).collect::<Vec<u8>>();
+    [vec![0; 512], words(&[0, 0, 0, 40, 60]), vec![0x11, 1, 0x31], words(&[5, 5, 20, 30]), vec![0xFF]].concat()
+}
+
+/// The macros of controls, shapes, pictures and charts are in the records, and recorded drawings stay what they are.
+#[test]
+fn objects_run_their_macros() {
+    let mut wb = Workbook::new("en");
+    fill(&mut wb, 0, &[&["K", "V"], &["a", "1"], &["b", "2"]]);
+    let picture = slidecore::util::picture_url(&pict(), "a.pct");
+    assert!(picture.starts_with("data:image/svg+xml"), "{picture}");
+    run(
+        &mut wb,
+        json!([
+            { "op": "name", "name": "Rate", "ref": "Sheet1!$B$2" },
+            { "op": "control", "sheet": 0, "id": "k1", "control": { "id": "k1", "kind": "button", "caption": "Go", "x": 10, "y": 100, "w": 80, "h": 24, "macro": "Module1.Run" } },
+            { "op": "control", "sheet": 0, "id": "k2", "control": { "id": "k2", "kind": "dropdown", "x": 10, "y": 140, "w": 80, "h": 24, "link": "$B$3", "range": "$A$2:$A$3", "macro": "Pick" } },
+            { "op": "control", "sheet": 0, "id": "k3", "control": { "id": "k3", "kind": "option", "caption": "One", "x": 10, "y": 170, "w": 80, "h": 24, "link": "$B$3", "macro": "Module1.Run" } },
+            { "op": "filter", "sheet": 0, "range": "A1:B3" },
+        ]),
+    );
+    let sheet = wb.doc.sheet_mut(0);
+    sheet.images.push(serde_json::from_value(json!({ "id": "i1", "x": 200, "y": 10, "w": 60, "h": 40, "src": picture, "link": "#macro=Draw" })).unwrap());
+    let mut shape = crate::shapes::Shape { el: slidecore::model::El::new("shape", 200.0, 60.0, 60.0, 30.0), ..Default::default() };
+    (shape.el.shape, shape.el.link) = (Some("rect".into()), Some("#macro=Pick".into()));
+    sheet.shapes.push(shape);
+    sheet.charts.push(serde_json::from_value(json!({ "id": "c1", "type": "column", "data": "A1:B3", "x": 10, "y": 220, "w": 300, "h": 200, "macro": "Chart1_Click" })).unwrap());
+    let back = plain(&wb);
+    let s = &back.doc.sheets[0];
+    let macros: Vec<_> = s.misc.controls.iter().map(|c| c.macro_name.as_deref().unwrap_or("")).collect();
+    assert_eq!(macros, ["Module1.Run", "Pick", "Module1.Run"]);
+    assert_eq!((s.misc.controls[1].link.as_deref(), s.misc.controls[1].range.as_deref()), (Some("$B$3"), Some("$A$2:$A$3")));
+    assert_eq!(s.shapes[0].el.link.as_deref(), Some("#macro=Pick"));
+    assert_eq!(s.images[0].extra["link"], "#macro=Draw");
+    assert_eq!(s.charts[0].extra["macro"], "Chart1_Click");
+    // The macros are no names of the workbook.
+    assert_eq!(back.doc.names.iter().map(|n| n.name.as_str()).collect::<Vec<_>>(), ["Rate"]);
+    // The drawing itself, not a picture of it (without the bytes a file begins with).
+    let (kind, file) = slidecore::util::picture_file(&s.images[0].src).unwrap();
+    assert_eq!((kind.as_str(), &file[..]), ("image/x-pict", &pict()[512..]));
+}

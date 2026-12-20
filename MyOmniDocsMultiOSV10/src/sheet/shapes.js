@@ -21,7 +21,8 @@ const MAPPED = {
   'sl.drawText': ['sh.textBox', 'slTextBox'], 'sl.shape': ['sh.shape'], 'sl.line': ['sh.line'], 'sl.arrow': ['sh.arrow'], 'sl.connector': ['sh.connector'],
   'sl.diagram': ['sh.diagram'], 'sl.diagramLayout': ['sh.diagramLayout'], 'sl.diagramColors': ['sh.diagramColors'], 'sl.diagramText': ['sh.diagramText'],
   'sl.diagramAddNode': ['sh.diagramAddNode'], 'sl.diagramDeleteNode': ['sh.diagramDeleteNode'], 'sl.diagramPromote': ['sh.diagramPromote'], 'sl.diagramDemote': ['sh.diagramDemote'],
-  'sl.icons': ['sh.icons'], 'sl.equation': ['sh.equation'], 'sl.ink': ['sh.ink'], 'sl.wordArt': ['sh.wordArt'], 'sl.textEffects': ['sh.textEffects'],
+  'sl.object': ['sh.object'], 'sl.openObject': ['sh.openObject'], 'sl.saveObject': ['sh.saveObject'],
+  'sl.icons': ['sh.icons'], 'sl.equation': ['sh.equation'], 'sl.ink': ['sh.ink'], 'sl.inkToText': ['sh.inkToText'], 'sl.wordArt': ['sh.wordArt'], 'sl.textEffects': ['sh.textEffects'],
   'sl.fill': ['sh.shapeFill', 'spFill'], 'sl.outline': ['sh.shapeOutline'], 'sl.outlineWidth': ['sh.shapeOutlineWidth'], 'sl.shadow': ['sh.shapeShadow'], 'sl.changeShape': ['sh.changeShape'],
   'sl.bringFront': ['sh.bringFront'], 'sl.bringForward': ['sh.bringForward'], 'sl.sendBackward': ['sh.sendBackward'], 'sl.sendBack': ['sh.sendBack'],
   'sl.alignObjLeft': ['sh.alignObjLeft'], 'sl.alignObjCenter': ['sh.alignObjCenter'], 'sl.alignObjRight': ['sh.alignObjRight'],
@@ -196,8 +197,8 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
   const alignIds = ['sh.alignObjLeft', 'sh.alignObjCenter', 'sh.alignObjRight', 'sep', 'sh.alignObjTop', 'sh.alignObjMiddle', 'sh.alignObjBottom', 'sep', 'sh.distributeH', 'sh.distributeV'];
   const turnIds = ['sh.rotateRight', 'sh.rotateLeft', 'sh.flipH', 'sh.flipV'];
   const insertItems = (menuItems) => [
-    ...menuItems(['sh.cellPicture']),
-    { label: t('sheet.sp.drawing'), icon: 'slShapes', items: menuItems(['sh.textBox', 'sh.shape', 'sh.line', 'sh.arrow', 'sh.connector', 'sep', 'sh.diagram', 'sh.icons', 'sh.equation', 'sh.wordArt', 'sh.symbol', 'sep', 'sh.ink', 'sh.selectObjects', 'sh.snapCells']) },
+    ...menuItems(['sh.cellPicture', 'sh.object']),
+    { label: t('sheet.sp.drawing'), icon: 'slShapes', items: menuItems(['sh.textBox', 'sh.shape', 'sh.line', 'sh.arrow', 'sh.connector', 'sep', 'sh.diagram', 'sh.icons', 'sh.equation', 'sh.wordArt', 'sh.symbol', 'sep', 'sh.ink', 'sh.inkToText', 'sh.selectObjects', 'sh.snapCells']) },
   ];
   const formatItems = (menuItems) => [
     { label: t('slide.shapeFormat'), icon: 'slChangeShape', items: menuItems(['sh.shapeFill', 'sh.shapeOutline', 'sh.shapeOutlineWidth', 'sh.shapeShadow', 'sh.changeShape', 'sep', 'sh.editShapeText', 'sh.cellLink', 'sh.textEffects', 'sh.shapeLetter', 'sh.shapeParagraph', 'sh.shapeBullets', 'sh.shapeNumbering', 'sh.shapeListOptions', 'sep', 'sh.duplicateShape', 'sh.deleteShape']) },
@@ -217,6 +218,7 @@ export function shapesPart({ app, ed, S, has, C, panelState }) {
     if (!hit) return;
     const words = ['shape', 'text'].includes(hit.type);
     const items = app.menuItems(['cut', 'copy', 'paste', 'sep', ...(words ? ['sh.editShapeText'] : []), 'sh.duplicateShape', 'sh.deleteShape', 'sep']);
+    if (hit.type === 'object') items.push(...app.menuItems(['sh.openObject', 'sh.saveObject']), 'sep');
     if (hit.type === 'diagram') items.push({ label: t('slide.diagram'), icon: 'slDiagram', items: app.menuItems(diagramIds) }, 'sep');
     items.push(
       { label: t('slide.arrange'), icon: 'bringFront', items: app.menuItems([...orderIds, 'sep', ...turnIds]) },

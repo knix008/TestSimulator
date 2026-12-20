@@ -1279,6 +1279,8 @@ pub struct DrawingParts {
     pub pictures: Vec<(String, Vec<u8>)>,
     /// Embedded objects ("Object N"): number, media type, content.xml.
     pub objects: Vec<(usize, &'static str, String)>,
+    /// Files put on sheets: path, media type, bytes.
+    pub files: Vec<(String, String, Vec<u8>)>,
 }
 
 impl DrawingWriter {
@@ -1299,7 +1301,7 @@ impl DrawingWriter {
     }
     pub fn finish(self) -> DrawingParts {
         let base = self.st.object_base;
-        DrawingParts { auto: self.st.auto, named: self.st.named.into_values().collect(), pictures: self.st.pictures, objects: self.st.objects.into_iter().enumerate().map(|(i, (k, x))| (base + i + 1, k, x)).collect() }
+        DrawingParts { files: self.st.clips, auto: self.st.auto, named: self.st.named.into_values().collect(), pictures: self.st.pictures, objects: self.st.objects.into_iter().enumerate().map(|(i, (k, x))| (base + i + 1, k, x)).collect() }
     }
 }
 

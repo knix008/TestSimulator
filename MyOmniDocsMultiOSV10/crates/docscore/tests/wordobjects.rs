@@ -145,7 +145,7 @@ fn table_styles_and_captions_round_trip() {
         assert!(t.rows[0].cells[0].shading.is_empty(), "{format}: the style colours the cell, not the cell itself");
     }
     for format in ["hwpx", "hwp", "rtf", "doc"] {
-        let back = through(&doc, format);
+        let back = docscore::import(&format!("a.{format}"), &docscore::export_words(&doc, format).unwrap()).unwrap();
         let t = first_table(&back);
         assert_eq!(t.rows[0].cells[0].shading, "#4c8c34", "{format}: the look is in the cells");
         assert_eq!(t.caption, "Sales", "{format}");

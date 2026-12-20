@@ -6,6 +6,7 @@
 import { formDialog } from './ui/dialog.js';
 import { t } from './i18n.js';
 import * as native from './platform/native.js';
+import { opensHere } from './slide/insertplus.js';
 import { escapeHtml } from './ui/dom.js';
 import { lineParts } from './editor/tablelook.js';
 import { placementOf, setPlacement, isObject, WRAPS } from './editor/placement.js';
@@ -325,12 +326,37 @@ export function objectTools(ctx) {
     return enterText(el);
   }
 
+  const hasFile = () => Boolean(object() && moreOf(object()).ole);
+  /** The file embedded in an object: { name, data (base64) }, null when it holds none by itself. */
+  async function embeddedFile(el) {
+    const file = await native.core('embeddedFile', { image: { fx: { obj: moreOf(el) } } });
+    // (A file without a name of its own goes by the object's description.)
+    if (file && /^object\./.test(file.name) && el.alt) {
+      const ext = file.name.slice(6);
+      const called = el.alt.replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 60);
+      if (called) file.name = called.toLowerCase().endsWith(`.${ext}`) ? called : `${called}.${ext}`;
+    }
+    return file;
+  }
+  /** Opens an embedded file in a tab of its own; a kind this program does not open is saved. */
+  async function openObject() {
+    const file = hasFile() ? await embeddedFile(object()) : null;
+    if (!file || !opensHere(file)) return objectData();
+    return ctx.openBytes(file.name, file.data);
+  }
+
   /** An embedded object's data as the file it is. values { only } → { name, bytes } */
   async function objectData(values = null) {
     const el = object();
     const { ole, file, name } = moreOf(el);
     const url = ole || file;
     if (!url) { ctx.notify('info', t('ox.noData')); return false; }
+    const own = ole ? await embeddedFile(el) : null;
+    if (own) {
+      const bytes = native.fromBase64(own.data);
+      const ext = native.extOf(own.name) || 'bin';
+      return values?.only ? { name: own.name, bytes } : native.saveBytes(bytes, own.name, ext.toUpperCase(), ext);
+    }
     const bytes = await bytesOfUrl(url);
     const ext = ole ? 'ole' : (/name=[^;,]*\.([a-z0-9]{2,4})/i.exec(url.slice(0, 200)) ?? /^data:image\/(?:x-)?([a-z0-9]+)/i.exec(url))?.[1] ?? 'bin';
     const called = `${(el.alt || name || t('insp.picture')).replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 60) || 'object'}.${ext}`;
@@ -341,21 +367,22 @@ export function objectTools(ctx) {
   const commands = {
     objectProps: C('cmd.objectProps', 'objectProps', () => objectProps(), anyObject),
     shapeText: C('cmd.shapeText', 'shapeText', () => shapeText(), { enabled: () => takesText(object()) }),
+    openObject: C('cmd.openObject', 'slObjectOpen', () => openObject(), { enabled: hasFile }),
     objectData: C('cmd.objectData', 'objectData', () => objectData(), { enabled: () => { const { ole, file } = object() ? moreOf(object()) : {}; return Boolean(ole || file); } }),
   };
-  const menus = { object: ['objectProps', 'shapeText', 'objectData'] };
+  const menus = { object: ['objectProps', 'shapeText', 'openObject', 'objectData'] };
   function contextItems(target) {
     const el = object();
     if (!el || !target.closest?.('img, .shape, .math') || target.closest('[data-sub]')) return [];
     return menus.object.filter((id) => id === 'objectProps' || commands[id].enabled()).map((id) => ({ label: t(`cmd.${id}`), icon: commands[id].icon, run: () => Promise.resolve(commands[id].run()).catch(ctx.showError) }));
   }
-  /** A double click on a picture opens its properties (one with data of its own has its own window). */
+  /** A double click on a picture opens its properties, on an embedded file that file (one with data of its own has its own window). */
   function doubleClick(target) {
     const el = target.closest?.(':is(.doc-body, .doc-notes) img');
     if (!el || el.dataset.graphic || object() !== el) return false;
-    objectProps().catch(ctx.showError);
+    (hasFile() ? openObject() : objectProps()).catch(ctx.showError);
     return true;
   }
 
-  return { commands, menus, contextItems, doubleClick, api: { objectProps, shapeText, objectData, objectFields: () => { const el = object(); return el ? fieldsOf(el, nowOf(el)) : []; }, objectNow: () => { const el = object(); return el ? nowOf(el) : null; } } };
+  return { commands, menus, contextItems, doubleClick, api: { objectProps, shapeText, openObject, objectData, objectFields: () => { const el = object(); return el ? fieldsOf(el, nowOf(el)) : []; }, objectNow: () => { const el = object(); return el ? nowOf(el) : null; } } };
 }

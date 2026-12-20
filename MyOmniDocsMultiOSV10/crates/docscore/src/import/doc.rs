@@ -8,7 +8,8 @@
 #[path = "doc_object.rs"]
 mod object;
 
-use crate::export::doc::sprm;
+use crate::export::doc::{sprm, T_AROUND, T_CELL_LINE, T_INDENT, T_LEFT, T_PLACE, T_SPACING};
+use crate::lists::{self, Level};
 use crate::model::*;
 use std::collections::HashMap;
 use std::io::Read;
@@ -31,6 +32,15 @@ pub fn read(bytes: &[u8]) -> crate::util::Result<Document> {
     let mut reader = Reader::new(&word, &table, &data);
     if let Some(own) = stream(&mut cfb, crate::export::doc::OWN) {
         reader.objects.own = object::Own::read(&own, &word, &data);
+    }
+    let pool: Vec<String> = cfb.read_storage("/ObjectPool").map(|l| l.filter(|e| e.is_storage()).map(|e| e.name().to_string()).collect()).unwrap_or_default();
+    for name in pool {
+        let at = format!("/ObjectPool/{name}");
+        let Some(id) = name.strip_prefix('_').and_then(|n| n.parse::<i64>().ok()) else { continue };
+        let as_icon = stream(&mut cfb, &format!("{at}/\u{3}ObjInfo")).is_some_and(|v| v.first().is_some_and(|b| b & 0x40 != 0));
+        if let Some(storage) = crate::embedded::taken(&mut cfb, &at) {
+            reader.embeds.insert(id as u32, (storage, as_icon));
+        }
     }
     let mut doc = reader.document();
     doc.meta.variables = reader.variables();
@@ -143,6 +153,8 @@ struct Chp {
     marks: Marks,
     special: bool,
     pic: Option<u32>,
+    /// The number of an embedded file's storage, where it is not in the place of a picture's.
+    object: Option<u32>,
     data: bool,
     hidden: bool,
     asian: String,
@@ -177,6 +189,9 @@ struct Pap {
     shading: String,
     ilfo: u16,
     ilvl: u8,
+    tabs: Vec<TabStop>,
+    /// The letter of a drop cap: how many lines high.
+    drop_cap: u8,
     // Table row.
     tdef: Option<Vec<u8>>,
     table_borders: Option<[bool; 6]>,
@@ -186,6 +201,16 @@ struct Pap {
     cell_rooms: Vec<(u8, u8, u8, i32)>,
     row_height: i32,
     header: bool,
+    /// Rows are not broken; how far in the table is, the space between its cells, whether it floats
+    /// (and at which side, how far from the text).
+    keep_row: bool,
+    indent: i32,
+    spacing: i32,
+    floats: bool,
+    side: i16,
+    dist: i32,
+    /// Lines from corner to corner: from which cell to which, which one, its look.
+    corners: Vec<(u8, u8, u8, String)>,
     table_jc: u16,
     x: crate::fmtx::ParaX,
     /// The room inside its borders (pt).
@@ -201,18 +226,14 @@ struct Style {
     chp: Vec<u8>,
 }
 
-struct Level {
-    start: u32,
-    nfc: u8,
-    text: String,
-}
-
 /// A field being read: its instruction, and where its result starts once the separator is read.
 struct Frame {
     instr: String,
     result: Option<(usize, usize)>,
     /// The number of blocks when the field began (a table of contents replaces its entries).
     blocks: usize,
+    /// The numbers an embedded file's storage may have.
+    object: [Option<u32>; 2],
 }
 
 /// Marks of the empty run put where a field's result starts (so the result's runs stay apart).
@@ -225,7 +246,7 @@ fn is_result_start(inline: &Inline) -> bool {
 }
 
 /// TOC, INDEX, BIBLIOGRAPHY: (levels, label).
-fn toc_field(instr: &str) -> Option<(u8, String)> {
+pub(crate) fn toc_field(instr: &str) -> Option<(u8, String)> {
     let upper = instr.trim().to_ascii_uppercase();
     if upper.starts_with("INDEX") {
         return Some((2, crate::export::INDEX.into()));
@@ -294,6 +315,14 @@ struct Reader<'a> {
     fonts: Vec<String>,
     lists: Vec<(i32, Vec<Level>)>,
     lfos: Vec<i32>,
+    /// What begins and ends at each place of the text (marks.rs).
+    bookmarks: HashMap<usize, Vec<Inline>>,
+    /// The letter of a drop cap that the next paragraph starts with.
+    dropped: Option<(Vec<Inline>, u8)>,
+    /// The size and font of the mark of the paragraph that ends.
+    mark: (f32, String),
+    /// A table of contents has just ended: the rest of its last paragraph, when empty, is its own.
+    after_toc: bool,
     authors: Vec<String>,
     chp_cache: HashMap<usize, Chp>,
     footnote_refs: HashMap<usize, String>,
@@ -302,6 +331,8 @@ struct Reader<'a> {
     /// Commented text of the main story: (first cp, cp after, comment id).
     comment_ranges: Vec<(usize, usize, String)>,
     objects: object::Objects,
+    /// The storages of embedded files by their numbers, and whether an icon stands for each.
+    embeds: HashMap<u32, (Vec<u8>, bool)>,
 }
 
 /// Field offsets in the FIB: (fc, lcb) of entry `index` of FibRgFcLcb97.
@@ -335,6 +366,10 @@ impl<'a> Reader<'a> {
             fonts: Vec::new(),
             lists: Vec::new(),
             lfos: Vec::new(),
+            bookmarks: HashMap::new(),
+            dropped: None,
+            mark: Default::default(),
+            after_toc: false,
             authors: Vec::new(),
             chp_cache: HashMap::new(),
             footnote_refs: HashMap::new(),
@@ -342,6 +377,7 @@ impl<'a> Reader<'a> {
             frames: Vec::new(),
             comment_ranges: Vec::new(),
             objects: Default::default(),
+            embeds: HashMap::new(),
         };
         r.read_text();
         r.chpx = r.property_pages(12, false);
@@ -349,6 +385,7 @@ impl<'a> Reader<'a> {
         r.read_styles();
         r.read_fonts();
         r.read_lists();
+        r.read_bookmarks();
         r.authors = r.sttb(51);
         r
     }
@@ -605,6 +642,32 @@ impl<'a> Reader<'a> {
         names.into_iter().map(|n| [n, next(0)]).filter(|v| !v[0].is_empty()).collect()
     }
 
+    /// Bookmarks: their names, where they begin and where they end.
+    fn read_bookmarks(&mut self) {
+        let (names, bkf, bkl) = (self.sttb(21), self.sub(22), self.sub(23));
+        let n = bkf.len().saturating_sub(4) / 8;
+        let mark = |kind: &str, name: &str| Inline::Field { field: format!("{kind}:{name}") };
+        let mut found: Vec<(usize, usize, &String)> = Vec::new();
+        for (k, name) in names.iter().enumerate().take(n).filter(|(_, n)| !n.is_empty() && !n.starts_with('_')) {
+            let start = u32_at(bkf, k * 4) as usize;
+            let end = u32_at(bkl, u16_at(bkf, (n + 1) * 4 + k * 4) as usize * 4) as usize;
+            if start <= end {
+                found.push((start, end, name));
+            }
+        }
+        for (start, end, name) in found.iter().filter(|b| b.0 < b.1) {
+            let _ = start;
+            self.bookmarks.entry(*end).or_default().push(mark("bme", name));
+        }
+        for (start, end, name) in found {
+            let here = self.bookmarks.entry(start).or_default();
+            here.push(mark("bm", name));
+            if start == end {
+                here.push(mark("bme", name));
+            }
+        }
+    }
+
     fn read_lists(&mut self) {
         let lst = self.sub(73);
         let (fc, _) = fclcb(self.word, 73);
@@ -622,7 +685,7 @@ impl<'a> Reader<'a> {
                 let cch = u16_at(self.table, at) as usize;
                 let units: Vec<u16> = (0..cch).map(|i| u16_at(self.table, at + 2 + i * 2)).collect();
                 at += 2 + cch * 2;
-                levels.push(Level { start: u32_of(lvlf), nfc: lvlf[4], text: String::from_utf16_lossy(&units) });
+                levels.push(Level { start: u32_of(lvlf), code: lvlf[4], text: lists::text_of(&units) });
             }
             self.lists.push((lsid, levels));
         }
@@ -639,34 +702,22 @@ impl<'a> Reader<'a> {
         }
         let lsid = *self.lfos.get(ilfo as usize - 1)?;
         let levels = &self.lists.iter().find(|(id, _)| *id == lsid)?.1;
-        let level = levels.get(ilvl as usize).or(levels.first());
-        let (nfc, start, text) = level.map(|l| (l.nfc, l.start, l.text.as_str())).unwrap_or((23, 1, "•"));
-        let (ordered, format) = match nfc {
-            0 => (true, "decimal"),
-            1 => (true, "upper-roman"),
-            2 => (true, "lower-roman"),
-            3 => (true, "upper-alpha"),
-            4 => (true, "lower-alpha"),
-            18 => (true, "circled"),
-            22 => (true, "decimal-leading-zero"),
-            24 | 25 => (true, "hangul"),
-            23 | 255 => {
-                let c = text.chars().next().map(|c| c as u32).unwrap_or(0x2022);
-                (
-                    false,
-                    match c {
-                        0x6F | 0x25E6 | 0xF06F => "circle",
-                        0xF0A7 | 0x25AA | 0x25A0 | 0xF06E => "square",
-                        0x2D | 0x2013 | 0xF02D => "dash",
-                        0xF0D8 | 0x27A2 | 0xF0E8 => "arrow",
-                        0xF0FC | 0x2713 => "check",
-                        _ => "disc",
-                    },
-                )
-            }
-            _ => (true, "decimal"),
-        };
-        Some(ListInfo { ordered, level: ilvl.min(8), format: format.into(), start: if ordered && start > 1 { start } else { 0 }, checked: None })
+        let mut item = levels.get(ilvl as usize).or(levels.first())?.item(ilvl.min(8))?;
+        if !item.ordered || item.start < 2 {
+            item.start = 0;
+        }
+        Some(item)
+    }
+
+    /// The numbering of the headings: the one that the first heading styles name.
+    fn outline(&self) -> Option<(u16, &[Level])> {
+        let ilfo = (0..self.styles.len() as u16).filter(|i| matches!(self.style_id(*i), "h1" | "h2")).find_map(|i| {
+            let mut p = Pap::default();
+            self.style_chain(i).iter().for_each(|s| self.apply_pap(&mut p, &s.pap));
+            (p.ilfo > 0).then_some(p.ilfo)
+        })?;
+        let lsid = self.lfos.get(usize::from(ilfo) - 1)?;
+        Some((ilfo, &self.lists.iter().find(|(id, _)| id == lsid)?.1))
     }
 
     fn font(&self, index: u16) -> String {
@@ -687,8 +738,14 @@ impl<'a> Reader<'a> {
                 continue;
             }
             match code {
-                sprm::C_FBOLD => m.bold = on(v, m.bold),
-                sprm::C_FITALIC => m.italic = on(v, m.italic),
+                sprm::C_FBOLD => {
+                    m.bold = on(v, m.bold);
+                    m.x.no_bold = !m.bold && v.first() == Some(&0);
+                }
+                sprm::C_FITALIC => {
+                    m.italic = on(v, m.italic);
+                    m.x.no_italic = !m.italic && v.first() == Some(&0);
+                }
                 sprm::C_FSTRIKE => m.strike = on(v, m.strike),
                 0x2A53 => {
                     m.x.double_strike = on(v, m.x.double_strike);
@@ -734,6 +791,7 @@ impl<'a> Reader<'a> {
                 sprm::C_FSPEC => c.special = on(v, c.special),
                 sprm::C_FDATA => c.data = on(v, c.data),
                 sprm::C_PIC_LOCATION => c.pic = Some(u32_of(v)),
+                sprm::C_OBJ_LOCATION => c.object = Some(u32_of(v)),
                 sprm::C_FRMARK_INS => m.ins = on(v, m.ins.is_some()).then(Change::default),
                 sprm::C_FRMARK_DEL => m.del = on(v, m.del.is_some()).then(Change::default),
                 sprm::C_IBST_RMARK => c.ins_author = u16_of(v),
@@ -812,8 +870,26 @@ impl<'a> Reader<'a> {
                 sprm::P_BRC_TOP80 | sprm::P_BRC_LEFT80 | sprm::P_BRC_BOTTOM80 | sprm::P_BRC_RIGHT80 => p.borders[(code - sprm::P_BRC_TOP80) as usize] = brc80_css(u32_of(v)),
                 sprm::P_SHD80 => p.shading = shd80(u16_of(v)),
                 0xC64D => p.shading = shd(v),
-                0x460B => p.ilfo = u16_of(v),
-                0x260A => p.ilvl = b,
+                sprm::P_ILFO => p.ilfo = u16_of(v),
+                sprm::P_ILVL => p.ilvl = b,
+                sprm::P_DCS => p.drop_cap = if b & 7 != 0 { b >> 3 } else { 0 },
+                // Tabs taken away, then those that come: where, and what kind. (0xC615 has their room too.)
+                sprm::P_CHG_TABS | 0xC615 => {
+                    let gone = usize::from(b);
+                    let at = 1 + gone * if code == 0xC615 { 4 } else { 2 };
+                    let n = v.get(at).map_or(0, |n| usize::from(*n));
+                    let pos = |i: usize| i32::from(i16_of(v.get(i..).unwrap_or(&[])));
+                    p.tabs.retain(|t| !(0..gone).any(|k| pt(pos(1 + k * 2)) == t.pos));
+                    for k in 0..n {
+                        let Some(kind) = v.get(at + 1 + n * 2 + k) else { break };
+                        if kind & 7 == 4 {
+                            continue;
+                        }
+                        let name = |i: u8, list: [&str; 4]| list.get(usize::from(i)).copied().unwrap_or("").to_string();
+                        p.tabs.push(TabStop { pos: pt(pos(at + 1 + k * 2)), kind: match name(kind & 7, ["left", "center", "right", "decimal"]) { k if k.is_empty() => "left".into(), k => k }, leader: name((kind >> 3) & 7, ["", "dot", "hyphen", "underscore"]) });
+                    }
+                    p.tabs.sort_by(|a, b| a.pos.total_cmp(&b.pos));
+                }
                 sprm::T_DEF_TABLE => p.tdef = Some(v.to_vec()),
                 sprm::T_TABLE_BORDERS80 => {
                     let mut on = [false; 6];
@@ -837,6 +913,18 @@ impl<'a> Reader<'a> {
                 0xD632 if v.len() >= 6 && v[3] == 3 => p.cell_rooms.push((v[0], v[1], v[2], i32::from(i16_of(&v[4..])))),
                 sprm::T_DYA_ROW_HEIGHT => p.row_height = i32::from(i16_of(v)).abs(),
                 sprm::T_TABLE_HEADER => p.header = b != 0,
+                0x3403 | 0x3466 => p.keep_row = b != 0,
+                T_INDENT if b == 3 => p.indent = i32::from(i16_of(&v[1..])),
+                T_SPACING if v.len() >= 6 && v[3] == 3 => p.spacing = i32::from(i16_of(&v[4..])),
+                T_PLACE => p.floats = true,
+                T_LEFT => p.side = i16_of(v),
+                _ if T_AROUND.contains(&code) => p.dist = i32::from(u16_of(v)),
+                T_CELL_LINE if v.len() >= 11 && v[2] & 48 != 0 => {
+                    let line = crate::docsprm::css(&v[3..]).0;
+                    if !line.is_empty() {
+                        p.corners.push((v[0], v[1], v[2], line));
+                    }
+                }
                 sprm::T_JC80 | 0x548A => p.table_jc = u16_of(v),
                 _ => {}
             }
@@ -908,6 +996,9 @@ impl<'a> Reader<'a> {
         let mut cp = start;
         while cp < end {
             let c = self.chars[cp];
+            if let Some(marks) = self.bookmarks.get(&cp).filter(|_| self.frames.iter().all(|f| f.result.is_some())) {
+                b.segments.last_mut().expect("a segment").extend(marks.iter().cloned());
+            }
             let section = if c == 12 { sections.iter().position(|(e, _)| *e == cp + 1) } else { None };
             match c {
                 13 | 7 => self.end_paragraph(&mut b, cp, c),
@@ -948,13 +1039,16 @@ impl<'a> Reader<'a> {
         // Fields: their instruction is read, not shown.
         match c {
             0x13 => {
-                self.frames.push(Frame { instr: String::new(), result: None, blocks: b.blocks.len() });
+                self.frames.push(Frame { instr: String::new(), result: None, blocks: b.blocks.len(), object: [None; 2] });
                 return;
             }
             0x14 => {
                 let seg = b.segments.len() - 1;
                 let at = b.segments[seg].len();
+                let embed = self.frames.last().is_some_and(|f| f.instr.trim().starts_with("EMBED"));
+                let object = if embed { Some(self.chp_at(cp)).map(|c| [c.pic, c.object]).unwrap_or_default() } else { [None; 2] };
                 if let Some(top) = self.frames.last_mut() {
+                    top.object = object;
                     if top.result.is_none() {
                         top.result = Some((seg, at));
                         b.segments[seg].push(Inline::Text(TextRun { text: String::new(), marks: result_start() }));
@@ -1058,10 +1152,28 @@ impl<'a> Reader<'a> {
             b.blocks.truncate(frame.blocks);
             out.truncate(from);
             b.blocks.push(Block::Toc { levels, label });
+            self.after_toc = true;
         } else if let Some(own) = instr.strip_prefix("ADDIN OMD ").and_then(|name| self.objects.own.get(name.trim())) {
             out.truncate(from);
             out.extend(own);
-        } else if let Some(kind) = super::docx::field_kind(&instr) {
+        } else if let Some((storage, as_icon)) = frame.object.iter().flatten().find_map(|n| self.embeds.get(n)) {
+            let prog = instr.split_whitespace().nth(1).unwrap_or("Package").trim_matches('"');
+            if !out[from..].iter().any(|i| matches!(i, Inline::Image(_))) {
+                out.push(Inline::Image(Image::default()));
+            }
+            for one in &mut out[from..] {
+                let Inline::Image(image) = one else { continue };
+                let said = image.fx.obj.as_deref().map(|o| (o.ole_name.clone(), o.as_icon)).unwrap_or_default();
+                let name = if said.0.is_empty() { crate::embedded::file_of(storage).map(|f| f.0).unwrap_or_default() } else { said.0 };
+                crate::embedded::put(image, storage, &name, prog, said.1 || *as_icon);
+                break;
+            }
+        } else if let Some(mut kind) = super::docx::field_kind(&instr) {
+            // (A table formula keeps the result it shows.)
+            if let Some(rest) = kind.strip_prefix("calc:|") {
+                let shown: String = out[from..].iter().filter_map(|i| if let Inline::Text(run) = i { Some(run.text.replace('|', "")) } else { None }).collect();
+                kind = format!("calc:{shown}|{rest}");
+            }
             out.truncate(from);
             out.push(Inline::Field { field: kind });
         } else if let Some(link) = super::docx::hyperlink_field(&instr) {
@@ -1089,6 +1201,8 @@ impl<'a> Reader<'a> {
 
     fn end_paragraph(&mut self, b: &mut Builder, cp: usize, mark: u16) {
         let (direct, from_style) = self.pap_at(cp);
+        let letters = self.chp_at(cp).marks;
+        self.mark = (letters.size, letters.font);
         // Without table marks in the properties (some writers), a cell mark still means a table.
         let in_table = direct.in_table || mark == 7;
         if !in_table {
@@ -1139,6 +1253,9 @@ impl<'a> Reader<'a> {
             }
         }
         let count = segments.len();
+        if std::mem::take(&mut self.after_toc) && segments.iter().flatten().all(is_result_start) && count == 1 {
+            return;
+        }
         for (k, mut inlines) in segments.into_iter().enumerate() {
             inlines.retain(|i| !is_result_start(i));
             if k > 0 {
@@ -1147,7 +1264,16 @@ impl<'a> Reader<'a> {
             if inlines.is_empty() && count > 1 {
                 continue;
             }
+            if pap.drop_cap > 0 && !inlines.is_empty() {
+                self.dropped = Some((inlines, pap.drop_cap));
+                continue;
+            }
             let mut p = Paragraph::styled(self.style_id(pap.istd), inlines);
+            crate::marks::settle(&mut p);
+            if let Some((letter, lines)) = self.dropped.take() {
+                super::put_drop_cap(&mut p, letter, lines);
+            }
+            p.tabs = pap.tabs.clone();
             if p.style.is_empty() {
                 p.style = "p".into();
             }
@@ -1166,6 +1292,10 @@ impl<'a> Reader<'a> {
             p.space_after = pap.after.map(pt);
             p.line_height = pap.line.and_then(|(line, multiple)| (multiple && line > 0).then(|| (f32::from(line) / 240.0 * 100.0).round() / 100.0));
             p.x = pap.x.clone();
+            let mark = std::mem::take(&mut self.mark);
+            if p.inlines.is_empty() && p.style == "p" {
+                (p.x.mark_size, p.x.mark_font) = mark;
+            }
             if p.heading_level().is_some() {
                 p.x.outline = 0;
             }
@@ -1190,7 +1320,9 @@ impl<'a> Reader<'a> {
                 continue;
             }
             crate::fmtx::set_borders(&mut p, vec![top.clone(), right.clone(), bottom.clone(), left.clone()], if finer.is_empty() { 4.0 } else { pap.space });
-            if let Some(mut list) = self.list_info(pap.ilfo, pap.ilvl) {
+            // (The headings' own numbers are the document's: look.x.outline.)
+            let of_heading = heading && pap.ilfo > 0 && self.outline().is_some_and(|o| o.0 == pap.ilfo);
+            if let Some(mut list) = self.list_info(pap.ilfo, pap.ilvl).filter(|_| !of_heading) {
                 // The list's own indents come with the list.
                 let _ = &from_style;
                 p.indent_left = 0.0;
@@ -1305,10 +1437,18 @@ impl<'a> Reader<'a> {
             let fc_sepx = u32_at(sed, (n + 1) * 4 + k * 12 + 2) as usize;
             let grp = if fc_sepx == 0xFFFF_FFFF { &[][..] } else { self.word.get(fc_sepx + 2..fc_sepx + 2 + u16_at(self.word, fc_sepx) as usize).unwrap_or(&[]) };
             let (page, title) = page_setup(grp);
+            if k == 0 {
+                sprm::parse(grp).into_iter().for_each(|(code, v)| crate::docsprm::read_notes(&mut doc.look.x.notes, code, v));
+            }
             sections.push((end, page, title));
         }
         let dop = self.sub(31);
-        doc.different_odd_even = dop.first().is_some_and(|b| b & 1 != 0);
+        let flag = |at: usize, bit: u8| dop.get(at).is_some_and(|b| b & bit != 0);
+        doc.different_odd_even = flag(0, 1);
+        doc.look.hyphenate = flag(5, 0x10);
+        let facing = flag(6, 0x20);
+        doc.protection.mode = if flag(7, 0x02) { "forms" } else if flag(7, 0x40) { "trackedChanges" } else if flag(6, 0x10) { "comments" } else { "" }.into();
+        doc.meta.language = crate::rtfx::language_name(Some(u16_at(word, 6)).filter(|n| *n != 0x0409).unwrap_or(0)).into();
 
         // Notes: their reference marks, then their stories.
         let notes = |r: &mut Reader, refs: usize, texts: usize, base: usize, prefix: &str| -> (HashMap<usize, String>, Vec<(String, usize, usize)>) {
@@ -1362,6 +1502,7 @@ impl<'a> Reader<'a> {
             }
             page.x.own = Some(Box::new(own));
         }
+        section_ends.iter_mut().for_each(|(_, page)| page.x.facing = facing);
         if let Some((_, page)) = section_ends.last() {
             doc.page = page.clone();
         }
@@ -1385,6 +1526,10 @@ impl<'a> Reader<'a> {
             }
         }
 
+        if let Some((_, levels)) = self.outline() {
+            doc.look.x.outline = lists::outline(levels);
+        }
+
         // The body font and size from the Normal style.
         if let Some(Some(normal)) = self.styles.first() {
             let mut c = Chp::default();
@@ -1397,7 +1542,34 @@ impl<'a> Reader<'a> {
                 doc.look.font_size = c.marks.size;
             }
         }
+        // What nothing needs to say again: the document's own font, size and language.
+        let (font, size, language) = (doc.look.font.clone(), doc.look.font_size, doc.meta.language.clone());
+        crate::ownstyles::for_each_story(&mut doc, &mut |blocks| unsaid(blocks, &font, size, &language));
         doc
+    }
+}
+
+fn unsaid(blocks: &mut [Block], font: &str, size: f32, language: &str) {
+    for block in blocks {
+        match block {
+            Block::Paragraph(p) => {
+                if p.x.mark_size == size {
+                    p.x.mark_size = 0.0;
+                }
+                if p.x.mark_font == font {
+                    p.x.mark_font.clear();
+                }
+                for inline in &mut p.inlines {
+                    if let Inline::Text(run) = inline {
+                        if run.marks.x.lang == language {
+                            run.marks.x.lang.clear();
+                        }
+                    }
+                }
+            }
+            Block::Table(t) => t.rows.iter_mut().flat_map(|r| &mut r.cells).for_each(|c| unsaid(&mut c.blocks, font, size, language)),
+            _ => {}
+        }
     }
 }
 
@@ -1562,6 +1734,7 @@ fn build_table(rows: Vec<(Vec<Vec<Block>>, Pap)>) -> Table {
     let mut owners: HashMap<usize, (usize, usize)> = HashMap::new();
     let mut any_border_info = false;
     let mut border_kind: Option<&str> = None;
+    let mut kept = true;
     let empty = |blocks: &[Block]| blocks.iter().all(|b| matches!(b, Block::Paragraph(p) if p.inlines.is_empty()));
     for (r, ((cells, pap), layout)) in rows.into_iter().zip(layouts.iter()).enumerate() {
         let mut row = Row { height: pt(pap.row_height), ..Default::default() };
@@ -1575,6 +1748,12 @@ fn build_table(rows: Vec<(Vec<Vec<Block>>, Pap)>) -> Table {
                 _ => "",
             }
             .into();
+            table.x.indent = pt(pap.indent);
+            table.x.spacing = pt(pap.spacing) * 2.0;
+            if pap.floats {
+                (table.wrap, table.dist) = ("square".into(), pt(pap.dist));
+                table.align = match pap.side { -8 | -16 => "right", -4 => "center", _ => "" }.into();
+            }
             if let Some(on) = pap.table_borders {
                 any_border_info = true;
                 border_kind = Some(if on.iter().all(|b| !b) {
@@ -1658,7 +1837,11 @@ fn build_table(rows: Vec<(Vec<Vec<Block>>, Pap)>) -> Table {
                     }
                 }
             }
+            let corner = |bit: u8| pap.corners.iter().rev().find(|(a, b, which, _)| which & bit != 0 && (usize::from(*a)..usize::from(*b)).contains(&nth)).map(|c| c.3.clone()).unwrap_or_default();
             let x = crate::objx::CellX {
+                diagonal_down: corner(16),
+                diagonal_up: corner(32),
+                squeeze: flags & 0x1000 != 0,
                 pattern,
                 pattern_color,
                 margins: if own { margins.to_vec() } else { Vec::new() },
@@ -1674,8 +1857,10 @@ fn build_table(rows: Vec<(Vec<Vec<Block>>, Pap)>) -> Table {
             };
             row.cells.push(Cell { blocks: if blocks.is_empty() { vec![Block::para("p", "")] } else { blocks }, colspan: span as u32, rowspan: 1, shading, valign: valign.into(), borders: slot.map(|s| s.lines.clone()).unwrap_or_default(), x });
         }
+        kept &= pap.keep_row;
         table.rows.push(row);
     }
+    table.x.keep_rows = kept && !table.rows.is_empty();
     table.borders = border_kind.unwrap_or(if any_border_info { "none" } else { "grid" }).into();
     if edges.len() > 1 {
         table.widths = edges.windows(2).map(|w| pt(w[1] - w[0])).collect();
@@ -1730,7 +1915,6 @@ fn checkbox_item(p: &mut Paragraph, list: &mut ListInfo) {
     }
     p.inlines.retain(|i| !matches!(i, Inline::Text(r) if r.text.is_empty()));
     list.checked = Some(checked);
-    list.format = String::new();
 }
 
 /// A note's story starts with its reference mark and a space.
@@ -1979,30 +2163,95 @@ pub fn blocks_from_text(text: &str) -> Vec<Block> {
     blocks
 }
 
-/// Title and author from the OLE summary information.
+/// The document's properties from the two streams of its information.
 fn read_summary(cfb: &mut cfb::CompoundFile<std::io::Cursor<&[u8]>>, doc: &mut Document) {
-    let Some(data) = stream(cfb, "/\u{5}SummaryInformation") else { return };
-    let at = |i: usize| u32_at(&data, i) as usize;
-    let section = at(44);
-    let count = at(section + 4);
-    for k in 0..count.min(64) {
-        let id = at(section + 8 + k * 8);
-        let offset = section + at(section + 12 + k * 8);
-        if at(offset) != 30 {
-            continue;
-        }
-        let len = at(offset + 4);
-        let Some(raw) = data.get(offset + 8..offset + 8 + len) else { continue };
-        let text = crate::util::decode_text(raw).trim_end_matches('\0').trim().to_string();
+    let meta = &mut doc.meta;
+    for (id, text) in stream(cfb, "/\u{5}SummaryInformation").map(|d| properties(&d, 0).0).unwrap_or_default() {
         match id {
-            2 => doc.meta.title = text,
-            3 => doc.meta.subject = text,
-            4 => doc.meta.author = text,
-            5 => doc.meta.keywords = text,
-            6 => doc.meta.description = text,
+            2 => meta.title = text,
+            3 => meta.subject = text,
+            4 => meta.author = text,
+            5 => meta.keywords = text,
+            6 => meta.description = text,
+            12 => meta.created = text,
+            13 => meta.modified = text,
             _ => {}
         }
     }
+    let Some(more) = stream(cfb, "/\u{5}DocumentSummaryInformation") else { return };
+    for (id, text) in properties(&more, 0).0 {
+        match id {
+            2 => meta.category = text,
+            14 => meta.manager = text,
+            15 => meta.company = text,
+            _ => {}
+        }
+    }
+    if u32_at(&more, 24) > 1 {
+        let (values, names) = properties(&more, 1);
+        meta.custom = values.into_iter().filter_map(|(id, text)| names.get(&id).filter(|n| !n.starts_with("_PID_")).map(|n| [n.clone(), text])).collect();
+    }
+}
+
+/// The texts and dates of one section of an information stream, and the names its own properties have.
+fn properties(data: &[u8], section: usize) -> (Vec<(u32, String)>, HashMap<u32, String>) {
+    let at = |i: usize| u32_at(data, i) as usize;
+    let section = at(28 + section * 20 + 16);
+    let list: Vec<(u32, usize)> = (0..at(section + 4).min(256)).map(|k| (at(section + 8 + k * 8) as u32, section + at(section + 12 + k * 8))).collect();
+    let page = list.iter().find(|(id, _)| *id == 1).map_or(0, |(_, o)| u16_at(data, o + 4));
+    let text = |from: usize, len: usize| -> String {
+        let raw = data.get(from..from.saturating_add(len)).unwrap_or(&[]);
+        if page == 1200 {
+            let units: Vec<u16> = raw.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+            return String::from_utf16_lossy(&units).trim_end_matches('\0').trim().to_string();
+        }
+        crate::util::decode_text(raw).trim_end_matches('\0').trim().to_string()
+    };
+    let mut values = Vec::new();
+    let mut names = HashMap::new();
+    for (id, offset) in list {
+        if id == 0 {
+            // The names: how many, then each one's number, length and letters.
+            let mut i = offset + 4;
+            for _ in 0..at(offset).min(256) {
+                let len = at(i + 4).min(1024) * if page == 1200 { 2 } else { 1 };
+                names.insert(at(i) as u32, text(i + 8, len));
+                i += 8 + if page == 1200 { len.next_multiple_of(4) } else { len };
+            }
+            continue;
+        }
+        match at(offset) {
+            30 => values.push((id, text(offset + 8, at(offset + 4)))),
+            31 => {
+                let units: Vec<u16> = (0..at(offset + 4).min(0xFFFF)).map(|k| u16_at(data, offset + 8 + k * 2)).take_while(|u| *u != 0).collect();
+                values.push((id, String::from_utf16_lossy(&units)));
+            }
+            3 => values.push((id, (at(offset + 4) as i32).to_string())),
+            11 => values.push((id, (u16_at(data, offset + 4) != 0).to_string())),
+            64 => {
+                let t = u64::from(u32_at(data, offset + 4)) | u64::from(u32_at(data, offset + 8)) << 32;
+                if t > 0 {
+                    values.push((id, date_text(t / 10_000_000)));
+                }
+            }
+            _ => {}
+        }
+    }
+    (values, names)
+}
+
+/// Seconds since 1601 as a date (2026-01-02T03:04:05Z).
+fn date_text(seconds: u64) -> String {
+    // (Counted from March 1600, so that a leap day is the last of its year.)
+    let days = seconds / 86400 + 306;
+    let (era, day) = (days / 146_097, days % 146_097);
+    let year = (day - day / 1460 + day / 36524 - day / 146_096) / 365;
+    let rest = day - (365 * year + year / 4 - year / 100);
+    let month = (5 * rest + 2) / 153;
+    let (m, d) = (if month < 10 { month + 3 } else { month - 9 }, rest - (153 * month + 2) / 5 + 1);
+    let y = 1600 + era * 400 + year + u64::from(m <= 2);
+    let s = seconds % 86400;
+    format!("{y:04}-{m:02}-{d:02}T{:02}:{:02}:{:02}Z", s / 3600, s / 60 % 60, s % 60)
 }
 
 #[cfg(test)]

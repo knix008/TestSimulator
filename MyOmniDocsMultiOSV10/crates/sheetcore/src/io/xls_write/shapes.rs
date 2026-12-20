@@ -173,6 +173,7 @@ impl Cx<'_> {
                     self.shape(&El { kind: "shape".into(), shape: Some("rect".into()), fill: Some(Fill::None), line: Some(line), src: None, ..el.clone() }, place)
                 }
             },
+            "object" => self.file(el, place)?,
             "wordart" => self.art(el, place),
             "math" => {
                 let m = el.math.clone().unwrap_or_default();
@@ -201,7 +202,9 @@ impl Cx<'_> {
         }
         o.props.text(0x0380, &el.name);
         o.props.text(0x0381, &el.alt);
-        if let Some(l) = el.link.as_deref().filter(|l| !l.is_empty()) {
+        if let Some(m) = el.link.as_deref().and_then(|l| l.strip_prefix(shapes::MACRO)) {
+            o.action = self.ext.action(m);
+        } else if let Some(l) = el.link.as_deref().filter(|l| !l.is_empty()) {
             o.props.data(0x0382, feat::hyperlink(l));
             o.props.set(0x03BF, 0x0008_0008); // a press follows the link
         }
@@ -246,6 +249,19 @@ impl Cx<'_> {
         }
         shadow_props(p, el);
         o
+    }
+
+    /// A file: its picture, and the number of the storage it goes into.
+    fn file(&mut self, el: &El, place: Place) -> Option<Object> {
+        let (data, picture) = slidecore::embed::file_and_picture(el)?;
+        let (prog, storage) = slidecore::embed::stored(&el.file, &data)?;
+        let label = || slidecore::chartpic::file_label(&el.file, el.w, el.h);
+        let url = |b: &[u8]| slidecore::util::data_url(b, "picture");
+        let pib = self.plan.picture(&url(&picture)).or_else(|| self.plan.picture(&url(&label())))?;
+        let mut o = self.picture(el, pib, place);
+        self.plan.files.push(storage);
+        o.data = crate::io::xls_draw::file_data(&prog, self.plan.files.len() as u32);
+        Some(o)
     }
 
     fn shape(&mut self, el: &El, place: Place) -> Object {

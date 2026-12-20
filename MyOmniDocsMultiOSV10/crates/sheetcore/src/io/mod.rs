@@ -10,9 +10,11 @@ mod ods_features;
 mod ods_flat;
 mod ods_formula;
 mod ods_pivot;
+mod pivot_records;
 pub(crate) mod ods_maps;
 pub(crate) mod ods_rules;
 mod ods_changes;
+mod journal;
 mod ods_spark;
 mod ods_tables;
 pub mod plain;
@@ -24,6 +26,7 @@ mod xls_cfb;
 mod xls_extras;
 pub mod xls_macro;
 mod xls_props;
+mod xls_revisions;
 pub mod xls_lite;
 pub mod xls_write;
 pub mod xls_draw;
@@ -38,6 +41,8 @@ mod chart_ref_tests;
 pub(crate) mod keeps_tests;
 #[cfg(test)]
 mod pivot_tests;
+#[cfg(test)]
+mod object_tests;
 #[cfg(test)]
 mod xls_tests;
 

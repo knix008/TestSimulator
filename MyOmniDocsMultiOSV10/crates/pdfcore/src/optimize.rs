@@ -389,7 +389,7 @@ pub fn archival(m: &mut Model, level: &str) -> Result<(), String> {
         return Err(format!("unknown archival level: {level}"));
     }
     let tagged = matches!(level, "2a" | "3a" | "ua");
-    if tagged && crate::access::read(m).is_null() {
+    if tagged && crate::access::read(m, Some(1)).is_null() {
         return Err("the document has no tags".into());
     }
     if level == "ua" {

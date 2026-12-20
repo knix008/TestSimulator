@@ -36,12 +36,15 @@ tauri-plugin-dialog = "2"
 collab = { path = "../crates/collab", features = ["server"] }
 # Passwords kept encrypted in the settings folder where there is no system credential store.
 sha2 = "0.10"
+# Signed requests to S3 storage; mail servers with encryption (the same library ureq uses).
+hmac = "0.12"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs", "std", "tls12"] }
 getrandom = "0.2"
 
 # Printing straight to a printer (the same versions as Tauri's own WebView2).
 [target.'cfg(windows)'.dependencies]
 webview2-com = "0.39"
-windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security", "Win32_Security_Credentials", "Win32_System_LibraryLoader", "Win32_System_Mapi", "Win32_UI_WindowsAndMessaging"] }
+windows = { version = "0.62", features = ["Win32_Foundation", "Win32_Graphics_Gdi", "Win32_Graphics_Printing", "Win32_Security", "Win32_Security_Credentials", "Win32_Storage_FileSystem", "Win32_System_LibraryLoader", "Win32_System_Mapi", "Win32_UI_Input_KeyboardAndMouse", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
 
 [dev-dependencies]
 tempfile = "3"

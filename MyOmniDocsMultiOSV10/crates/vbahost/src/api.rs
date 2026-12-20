@@ -563,6 +563,7 @@ impl Session {
     /// The page's document, its selection and names, and the other documents that are open.
     fn take(&mut self, state: &Json) -> Result<(), String> {
         on!(&mut self.app, h => {
+            h.app.projects.clear(); // (the user may have changed the modules since the last run)
             if state["docs"].is_array() {
                 h.app.open_now(&state["docs"]);
             }

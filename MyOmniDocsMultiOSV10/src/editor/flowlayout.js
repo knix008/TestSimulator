@@ -13,6 +13,7 @@
 // is cut between two lines grows by the room between the pages (editor/tableflow.js).
 import { moveLines, releaseLines, keepSelection, FRAG } from './fragments.js';
 import { tablesInLines } from './tableline.js';
+import { lineHints, oldPlaces } from './linehints.js';
 import { bandWidth, divided, growRows, zoneParts, fillOf, standingTables, sunkTables, sinkTables, standsAt, sideBySide } from './tableflow.js';
 
 const BLOCKS = 'p, h1, h2, h3, h4, h5, h6, ul, ol, li, dl, dt, dd, div, blockquote, pre, table, hr, figure, figcaption, section, article, center, address';
@@ -27,6 +28,8 @@ const HEAD_MAX = 400;
 const NOTE_GAP = [8, 6, 4];
 /** A footnote taller than this part of the page goes on on the next pages; where it cannot be divided it stands at the end of the document. */
 const NOTE_MAX = 0.6;
+/** Rows (px) of a table in a cell lower than this are not cut between their lines. */
+const INNER_MIN = 40;
 /** The room (px) the rest of a long footnote leaves the text of a page it goes on on. */
 const NOTE_TEXT = 72;
 /** Less room (px) than this beside a table takes no text: what follows starts under it. */
@@ -350,7 +353,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
         note.h = (r ? r.bottom - r.top : 0) + gaps[2];
         const g = geo[note.section];
         note.gap = gaps[2];
-        if (note.h > (g.height - g.top - g.bottom) * NOTE_MAX && (anyColumns || noteLines(el).length < 2)) { notes.delete(el); rules.delete(el); el.removeAttribute('data-push'); }
+        if (note.h > (g.height - g.top - g.bottom) * NOTE_MAX && noteLines(el).length < 2) { notes.delete(el); rules.delete(el); el.removeAttribute('data-push'); }
       }
       if (notes.size === view.notes.children.length) set(rule, { display: 'none' });
       write();
@@ -439,6 +442,24 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   };
   /** The room a page of an item's section has for text. */
   function fullOf(item) { const g = geo[item.section]; return g.height - g.top - g.bottom; }
+  /** A table in a cell, as an item of its own with the units it may be cut in (null: it stays whole). */
+  const inners = new Map();
+  function inner(el) {
+    if (inners.has(el)) return inners.get(el);
+    const r = rectOf(el);
+    const item = r && { kind: 'table', el, push: el, section: 0, ...r };
+    inners.set(el, null);
+    if (!item || /"whole":true/.test(el.dataset.tx ?? '')) return null;
+    const cs = getComputedStyle(el);
+    if (cs.display !== 'table' || cs.float !== 'none' || cs.position === 'absolute' || cs.position === 'fixed') return null;
+    const keep = /"keepRows":true/.test(el.dataset.tx ?? '');
+    const rows = rowsOf(item, rectOf);
+    const units = rows.flatMap((unit, i) => (keep || unit.bottom - unit.top < INNER_MIN ? [unit] : divided(el, unit, rows[i + 1], { rectOf, textRects, linesOf, inner }) ?? [unit]));
+    if (units.length < 2) return null;
+    item.cut = { units, ok: units.map((_, i) => i > 0), head: 0, headHeight: 0, floating: false };
+    inners.set(el, item);
+    return item;
+  }
   /** The row at unit `i` of a table in units of some lines each, where that can be. → whether it was divided. */
   const finer = (item, i) => {
     const { units, ok, head } = unitsOf(item);
@@ -446,7 +467,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     if (item.kind !== 'table' || !unit || unit.fine || unit.row < head || cols[item.section].n > 1) return false;
     unit.fine = true;
     if (/"keepRows":true/.test(item.el.dataset.tx ?? '') && unit.bottom - unit.top <= fullOf(item)) return false;
-    const more = divided(item.el, unit, units[i + 1], { rectOf, textRects, linesOf });
+    const more = divided(item.el, unit, units[i + 1], { rectOf, textRects, linesOf, inner });
     if (!more) return false;
     units.splice(i, 1, ...more);
     ok.splice(i, 1, ok[i], ...more.slice(1).map(() => true));
@@ -571,6 +592,13 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     return from + n < units.length ? n : 0;
   };
 
+  // Where pages of the document's last layout began (editor/linehints.js).
+  const hints = lineHints(view, items, setups);
+  let old = null;
+  // What a page may have more of than fits: { page, px }, and how far its notes are down.
+  let over = null;
+  const lowered = new Map();
+
   // ── placing
   const boxes = [{ top: 0, p: geo[0], section: 0, number: setups[0]?.startNumber || 1 }];
   const addPage = (section) => {
@@ -589,7 +617,8 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   for (const field of view.body.querySelectorAll('.field[data-field^="newnum:page:"]')) { const item = items.find((i) => i.el === field || i.el.contains(field)); if (item) renumber.set(item, Number(field.dataset.field.split(':')[2]) || 1); }
   const contentTop = (page) => boxes[page].top + boxes[page].p.top;
   const footOf = (page) => boxes[page].top + boxes[page].p.height - boxes[page].p.bottom;
-  const contentBottom = (page) => footOf(page) - ((assumed ?? kept).get(page) ?? 0);
+  const contentBottom = (page) => footOf(page) - ((assumed ?? kept).get(page) ?? 0) + (over?.page === page ? over.px : 0);
+  if (hints.size) old = oldPlaces(hints, { items, unitsOf, topOfUnit, gapsOf, noteRoom, contentTop });
   // What tables that stand on a page keep free of text: [{ top, bottom }] by page.
   let bands = new Map();
   // (Of the column the text stands in: a table in the right one leaves the left one free.)
@@ -610,7 +639,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   const isBreak = (item, name) => item.el.tagName === 'HR' && item.el.classList.contains(name);
 
   const places = new Array(items.length);
-  const state = { i: 0, from: 0, cur: 0, section: 0, col: 0, colTop: contentTop(0), end: null, deep: contentTop(0), forcePage: false, forceColumn: false };
+  const state = { i: 0, from: 0, cur: 0, section: 0, col: 0, colTop: contentTop(0), end: null, deep: contentTop(0), forcePage: false, forceColumn: false, sync: false, edited: false, area: '', first: 0 };
   // Where the section's last page begins (its columns may be made even from there).
   let check = { i: 0, from: 0, colTop: state.colTop, cur: 0 };
 
@@ -660,8 +689,20 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
         return newPage();
       };
       const stays = limit === null && isBreak(item, 'page-break');
+      // It stood on this page, though there is no room for it now.
+      let kept0 = false;
       let y = s.resume ?? (s.end === null ? item.top : s.end + (item.top - items[s.i - 1].bottom));
       s.resume = undefined;
+      const hinted = limit === null ? old : null;
+      // A page or column begins here: how much it may be overfull.
+      const begin = () => {
+        if (!hinted || (s.area === `${s.cur}|${s.col}|${s.colTop}`)) return;
+        s.area = `${s.cur}|${s.col}|${s.colTop}`;
+        s.first = s.i;
+        over = null;
+        const px = s.edited ? 0 : hinted.over(s.i, s.from, contentBottom(s.cur) - s.colTop, s.cur, (b) => breaks(b) || isBreak(b, 'page-break') || isBreak(b, 'column-break') || isBreak(b, 'section-break'));
+        if (px) { over = { page: s.cur, px }; lowered.set(s.cur, Math.max(px, lowered.get(s.cur) ?? 0)); }
+      };
       if (s.from === 0) {
         // Something taller than a page ran over its end: the text goes on on the pages after it.
         while (limit === null && y >= boxes[s.cur].top + boxes[s.cur].p.height + pageGap / 2) {
@@ -682,18 +723,25 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
         else if (s.forceColumn) y = next(); // (Where there is one column it is a page break.)
         // (A page break under a full page stays on it: on the next one it would leave that page empty.)
         else if (stays) y = Math.max(y, s.colTop);
+        else if ((y > contentBottom(s.cur) - EPS || y !== clear(s.cur, y)) && hinted?.stays(s, s.i, y, footOf(s.cur)) != null) { y = hinted.stays(s, s.i, y, footOf(s.cur)); kept0 = true; }
         else if (y > contentBottom(s.cur) - EPS || (limit !== null && y > bottomNow(y) - EPS)) y = next();
         else y = clear(s.cur, y);
-        for (let tries = 0; !stays && !failed && y > s.colTop + 1 && tries < 8; tries += 1) {
+        if (hinted && !stays && y > s.colTop + 1 && hinted.endsBefore(s, item, bottomNow(y) - y, footOf(s.cur) - contentTop(s.cur))) y = next();
+        begin();
+        for (let tries = 0; !stays && !kept0 && !failed && y > s.colTop + 1 && tries < 8; tries += 1) {
           const was = y;
           const room = bottomNow(y) - y;
           const full = footOf(s.cur) - contentTop(s.cur);
           const group = together(s.i, room, s.cur);
           const own = group ? 0 : height(room);
+          const there = (group ? group > room + EPS : own > room + EPS) ? hinted?.stays(s, s.i, y, footOf(s.cur)) : null;
+          if (there != null) { y = there; kept0 = true; break; }
           if (group ? group > room + EPS && group <= full : own > room + EPS && !cut(item, 0, room + under(), false, s.cur) && (own <= full || calls.has(item) || unitsOf(item).units.length)) y = next(y);
           if (y === was || y <= s.colTop + 1) break;
         }
         if (failed) return false;
+        begin();
+        if (hinted && !stays && !kept0) y = hinted.settle(s, s.i, y, s.first === s.i, bottomNow(y));
         out[s.i] = { parts: [] };
         if (limit === null) for (const t of anchors.get(item) ?? []) Object.assign(t, { now: s.cur, para: y });
       }
@@ -706,7 +754,12 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
         if (y <= s.colTop + 1) s.lifted = gaps.top;
         const room = bottomNow(y) - at + under();
         const long = rest + noteNeed(item, s.from, Infinity, s.cur, room - rest) > room + EPS;
-        const n = long ? cut(item, s.from, room, limit === null && y <= s.colTop + 1, s.cur) : 0;
+        let n = long ? cut(item, s.from, room, limit === null && y <= s.colTop + 1, s.cur) : 0;
+        // The line an old page began with, where it is near the end of this one.
+        const was = hinted && !s.edited ? hinted.cutAt(item, s.from) : 0;
+        const lost = was ? room - (topOfUnit(item, was) - start) : 0;
+        const there = was && (n ? was <= s.from + n && lost < 90 : !long && lost < (s.sync ? 0.4 : 0.15) * (footOf(s.cur) - contentTop(s.cur)));
+        if (there) n = was - s.from; else if (kept0 && rest < 200) n = 0;
         if (limit !== null && !n && long) return false;
         const h = n ? unitsOf(item).units[s.from + n - 1].bottom - start : rest;
         out[s.i].parts.push({ from: s.from, y: at, h, page: s.cur, col: s.col, colTop: s.colTop });
@@ -717,6 +770,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
         s.from += n;
         y = next(at + h);
         if (failed) return false;
+        if (hinted) { begin(); if (item.kind === 'text') s.sync = Boolean(there); }
       }
       if (limit === null && renumber.has(item)) boxes[out[s.i].parts[0].page].number = renumber.get(item);
       if (limit === null && renumber.has(item)) for (let k = out[s.i].parts[0].page + 1; k < boxes.length; k += 1) boxes[k].number = boxes[k - 1].number + 1;
@@ -754,8 +808,57 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     state.end = best.end;
   };
 
+  /**
+   * In columns the notes stand under all of them, as wide as the page: what is more than a part of the page
+   * goes on at the foot of the next ones, before the notes called there. They leave the text up to the last
+   * mark on its page.
+   */
+  const dividedNotes = () => {
+    const called0 = new Map();
+    const needs = new Map();
+    /** How high the columns of the page must be for the text up to the line with the mark. */
+    const upTo = (item, part, unit) => {
+      const n = cols[item.section].n;
+      const top = contentTop(part.page);
+      const high = contentBottom(part.page) - top;
+      const { units } = unitsOf(item);
+      const low = units[unit] ? part.y + units[unit].bottom - topOfUnit(item, part.from) : part.y + part.h;
+      return Math.max(needs.get(part.page) ?? 0, (part.col * high + low - top) / n + (n > 1 ? 12 : 1));
+    };
+    items.forEach((item, i) => {
+      if (!calls.has(item)) return;
+      const { parts } = places[i];
+      for (const [k, part] of parts.entries()) for (const c of called(item, part.from, parts[k + 1]?.from ?? Infinity)) { if (!called0.has(part.page)) called0.set(part.page, []); called0.get(part.page).push(c.el); needs.set(part.page, upTo(item, part, c.unit)); }
+    });
+    const out = new Map();
+    noteParts.clear();
+    let rest = [];
+    const last = Math.max(-1, ...called0.keys());
+    for (let page = 0; page <= last || rest.length; page += 1) {
+      const list = [...rest, ...(called0.get(page) ?? []).map((el) => ({ el, from: 0 }))];
+      rest = [];
+      if (!list.length) continue;
+      if (page >= boxes.length) { addPage(boxes[boxes.length - 1].section); restPages += 1; }
+      const full = footOf(page) - contentTop(page);
+      let room = (page < textPages ? Math.min(full * NOTE_MAX, full - (needs.get(page) ?? 0)) : full) - noteLine.room;
+      out.set(page, []);
+      for (const { el, from } of list) {
+        const lines = noteLines(el);
+        const n = rest.length ? 0 : noteFit(el, from, room) || (out.get(page).length ? 0 : 1);
+        if (!n) { rest.push({ el, from }); continue; }
+        const h = notePart(el, from, from + n);
+        out.get(page).push({ el, h, from });
+        if (from || from + n < lines.length) { if (!noteParts.has(el)) noteParts.set(el, []); noteParts.get(el).push({ page, from, to: from + n, h }); }
+        if (from + n < lines.length) rest.push({ el, from: from + n });
+        room -= h;
+      }
+    }
+    return out;
+  };
+
   /** The notes of every page: page → [{ el, h, from }] (first the rest of those that began before it). */
   const notesOn = () => {
+    if (assumed) return dividedNotes();
     const out = new Map();
     items.forEach((item, i) => {
       if (!calls.has(item)) return;
@@ -770,6 +873,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   };
   if (anyColumns && notes.size) assumed = new Map();
   let pageNotes;
+  let textPages = 0;
   let restPages = 0;
   /** Where the standing tables are after a pass. → whether the text must be placed again round them. */
   const stand = () => {
@@ -796,13 +900,20 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
       from = end;
     }
     textDone = true;
+    textPages = boxes.length;
     while (carry.length) { addPage(boxes[boxes.length - 1].section); restPages += 1; }
     pageNotes = notesOn();
     let more = stand() && pass < 4;
     if (!assumed && !more) break;
     if (!assumed) kept.clear();
-    if (assumed) for (const [page, list] of pageNotes) { const h = noteLine.room + list.reduce((sum, n) => sum + n.h, 0); if (h > (assumed.get(page) ?? 0) + EPS) { assumed.set(page, h); more = true; } }
-    if (!more || pass === 8) break;
+    if (assumed) {
+      const was = new Map(assumed);
+      // (The text moved: what later pages need is seen anew, at the end it only grows.)
+      if (pass < 5) assumed.clear();
+      for (const [page, list] of pageNotes) { const h = noteLine.room + list.reduce((sum, n) => sum + n.h, 0); if (h > (assumed.get(page) ?? 0) + EPS) assumed.set(page, h); }
+      if (assumed.size !== was.size || [...assumed].some(([page, h]) => Math.abs(h - (was.get(page) ?? 0)) > EPS)) more = true;
+    }
+    if (!more || pass === 10) break;
     // Once more, with the room these notes need kept free.
     boxes.length = 1;
     noteParts.clear();
@@ -810,7 +921,9 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     textDone = false;
     restPages = 0;
     if (setups[0]?.startNumber) boxes[0].number = setups[0].startNumber;
-    Object.assign(state, { i: 0, from: 0, cur: 0, section: 0, col: 0, colTop: contentTop(0), end: null, deep: contentTop(0), forcePage: false, forceColumn: false, resume: undefined });
+    Object.assign(state, { i: 0, from: 0, cur: 0, section: 0, col: 0, colTop: contentTop(0), end: null, deep: contentTop(0), forcePage: false, forceColumn: false, resume: undefined, sync: false, edited: false, area: '', first: 0 });
+    over = null;
+    lowered.clear();
     check = { i: 0, from: 0, colTop: state.colTop, cur: 0 };
   }
   while (state.deep > boxes[boxes.length - 1].top + boxes[boxes.length - 1].p.height) addPage(boxes[boxes.length - 1].section);
@@ -853,7 +966,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
   const noteAreas = [];
   const notePages = new Map();
   for (const [page, list] of pageNotes) {
-    let y = footOf(page) - noteLine.room - list.reduce((sum, n) => sum + n.h, 0);
+    let y = footOf(page) + (lowered.get(page) ?? 0) - noteLine.room - list.reduce((sum, n) => sum + n.h, 0);
     const { left, width } = notes.get(list[0].el);
     if (noteLine.css) decor.push({ page, x: left, y: y + noteLine.above, w: width * noteLine.width, h: 1, back: '', top: noteLine.css });
     y += noteLine.room;
@@ -914,6 +1027,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     const rows = [...table.rows];
     const areas = zoneParts(table, { parts: parts.map((p) => ({ page: p.page, x: item.left + shiftOf(item.section, p.col), y: p.y, h: p.h, from: topOfUnit(item, p.from) })), top: item.top, head: headHeight, tools: { rectOf } });
     decor.push(...areas);
+    const drawn = decor.length;
     const bordersOf = (el) => { const cs = getComputedStyle(el); return SIDES.map((s) => ({ w: cs[`border${s}Style`] === 'none' ? 0 : parseFloat(cs[`border${s}Width`]) || 0, css: `${cs[`border${s}Style`]} ${cs[`border${s}Color`]}` })); };
     const known = new Map();
     const read = (cell) => { if (!cell) return null; if (!known.has(cell)) known.set(cell, bordersOf(cell)); return known.get(cell); };
@@ -927,7 +1041,9 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     const heights = rows.map((row) => row.getBoundingClientRect().height / z);
     const widths = [...(rows[0]?.cells ?? [])].map((cell) => cell.getBoundingClientRect().width / z);
     // Rows cut between two lines: their cells' lines stand on their pages, their boxes are drawn part by part.
-    const { grown, boxes: cellBoxes } = growRows(table, { parts, units, top: item.top, set, tools: { rectOf, textRects, linesOf } });
+    const { grown, boxes: cellBoxes } = growRows(table, { parts, units, top: item.top, set, tools: { rectOf, textRects, linesOf, inner }, split: (sub, list) => splitTable({ ...sub, section: item.section }, list) });
+    // (What stands in the cells is drawn over them.)
+    const within = decor.splice(drawn);
     const cellBox = (cell, [t, r, b, l]) => {
       const { color, image } = fillOf(cell);
       const own = rectOf(cell);
@@ -1012,6 +1128,7 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
       more += grown.get(r) ?? 0;
       if (k && (Math.abs(down) > 0.3 || !grown.size)) set(row, { position: 'relative', left: shiftOf(item.section, part.col) - shiftOf(item.section, base.col), top: down });
     });
+    decor.push(...within);
     if (head) for (const part of parts.slice(1)) decor.push({ page: part.page, table, head, widths, x: item.left + shiftOf(item.section, part.col), y: part.y - headHeight, w: item.width, h: headHeight });
     return more;
   };

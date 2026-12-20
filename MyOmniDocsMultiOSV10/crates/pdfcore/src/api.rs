@@ -696,9 +696,13 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             // As the document is, or (converted) as Save as PDF/A would write it.
             let mut m = (*d.model).clone();
             if args.get("converted").and_then(|v| v.as_bool()).unwrap_or(false) {
-                optimize::archival(&mut m, args.get("level").and_then(|v| v.as_str()).unwrap_or("2b"))?;
+                archive(&mut m, &d.name, args.get("level").and_then(|v| v.as_str()).unwrap_or("2b"), args)?;
             }
-            Ok(json!(crate::pdfa::check(&m)))
+            // A print file has rules of its own.
+            Ok(json!(match args.get("level").and_then(|v| v.as_str()).and_then(crate::pdfx::Level::of) {
+                Some(l) => crate::pdfx::check(&m, l),
+                None => crate::pdfa::check(&m),
+            }))
         }),
         "pdf.timestampReply" => sign::timestamp_reply(args),
         "pdf.sign" => with_doc(args, |id, d| {
@@ -731,7 +735,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let gray = ocr::gray_from_rgba(pw, ph, pix.data_as_u8_slice());
             let lang = ocr::Lang::parse(args.get("lang").and_then(|v| v.as_str()).unwrap_or("auto"));
             let mut words = Vec::new();
-            for line in ocr::recognize_lang(&gray, lang)? {
+            for line in ocr::recognize_lang(&gray, lang) {
                 for wd in &line.words {
                     words.push(json!({
                         "text": wd.text, "x": text::r2(wd.x * k), "y": text::r2(wd.y * k), "w": text::r2(wd.w * k), "h": text::r2(wd.h * k),
@@ -742,6 +746,7 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
             let _ = ph;
             Ok(json!({ "skipped": false, "words": words }))
         }
+        "pdf.inkText" => Ok(ink_text(args)),
         "pdf.compare" => {
             let id = id_arg(args)?;
             let other = decode_b64(args.get("data").and_then(|v| v.as_str()).ok_or("data missing")?)?;
@@ -771,6 +776,25 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     }
 }
 
+/// The document as a file for an archive (PDF/A, PDF/UA) or for print (PDF/X: "x1a", "x3", "x4").
+fn archive(m: &mut Model, file: &str, level: &str, args: &Value) -> Result<(), String> {
+    let Some(x) = crate::pdfx::Level::of(level) else { return optimize::archival(m, level) };
+    let title = file.rsplit(['/', '\\']).next().unwrap_or("");
+    let title = title.rsplit_once('.').map_or(title, |t| t.0);
+    let dpi = args.get("dpi").and_then(|v| v.as_f64()).unwrap_or(300.0).clamp(72.0, 600.0);
+    crate::pdfx::convert(m, x, title, sign::now(args), dpi)
+}
+
+/// Pen strokes as text: `{ strokes: [[[x, y], …]], lang? }` → the lines written, each with its strokes.
+fn ink_text(args: &Value) -> Value {
+    let point = |p: &Value| Some((p.get(0)?.as_f64()? as f32, p.get(1)?.as_f64()? as f32));
+    let list = |v: &Value| v.as_array().cloned().unwrap_or_default();
+    let strokes: Vec<readcore::ink::Stroke> = list(&args["strokes"]).iter().map(|s| list(s).iter().filter_map(point).collect()).collect();
+    let lang = ocr::Lang::parse(args.get("lang").and_then(|v| v.as_str()).unwrap_or("auto"));
+    let lines = readcore::ink::read(&strokes, lang.only());
+    json!({ "lines": lines.iter().map(|l| json!({ "text": l.text, "sure": text::r2(l.sure as f64), "strokes": l.strokes })).collect::<Vec<_>>() })
+}
+
 /// `pdf.save { id, protect?, compact?, pdfa?, seed? }`: the file to write to disk. Without options it is
 /// the document as it is (`pdf.bytes`).
 fn save(d: &mut Doc, args: &Value) -> Result<Value, String> {
@@ -783,11 +807,11 @@ fn save(d: &mut Doc, args: &Value) -> Result<Value, String> {
         return Ok(json!(b64().encode(d.fresh()?.data().as_ref())));
     }
     if protect.is_some() && pdfa {
-        return Err("an archival file cannot be password protected".into());
+        return Err("a file for an archive or for print cannot be password protected".into());
     }
     let mut m = (*d.model).clone();
     if pdfa {
-        optimize::archival(&mut m, level)?;
+        archive(&mut m, &d.name, level, args)?;
     }
     let enc = match protect {
         // For holders of certificates: `{ recipients: [{ certificates: [..], permissions }] }`.
@@ -821,5 +845,5 @@ fn save(d: &mut Doc, args: &Value) -> Result<Value, String> {
         }
         None => None,
     };
-    Ok(json!(b64().encode(m.write_with(enc.as_ref(), compact && enc.is_none()))))
+    Ok(json!(b64().encode(m.write_with(enc.as_ref(), compact && enc.is_none() && m.exact.is_none_or(|v| v > (1, 4))))))
 }

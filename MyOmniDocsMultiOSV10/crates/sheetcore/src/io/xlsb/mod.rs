@@ -4,6 +4,9 @@
 
 mod formula;
 mod names;
+mod pivot;
+#[cfg(test)]
+mod pivot_tests;
 mod read;
 mod records;
 mod write;

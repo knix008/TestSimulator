@@ -67,6 +67,9 @@ pub struct TablePlace {
     /// Spaces before a table that begins its line: how wide they are (pt).
     #[serde(skip_serializing_if = "zero")]
     pub lead: f32,
+    /// Where its line stood when its file was last laid out (import/hwp_lines.rs; in HTML an attribute of its own).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub lines: String,
 }
 
 fn none_i32(v: &i32) -> bool {

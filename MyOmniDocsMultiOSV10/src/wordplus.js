@@ -11,7 +11,7 @@ import * as fmt from './editor/format.js';
 import * as native from './platform/native.js';
 import { cleanHtml } from './editor/docview.js';
 import { setPlacement } from './editor/placement.js';
-import { pageModes, inkOf } from './editor/pagemodes.js';
+import { pageModes, inkOf, inkPictures, inkToText as convertInk } from './editor/pagemodes.js';
 import { CONTROL_KINDS, ctlOf, ctlData, setCtl, makeControl, freshId, dateIn, DATE_PATTERNS, fillControl, controlsOf, goToControl, nextControl, prepareControls, wireControls, defaultPrompt } from './editor/controls.js';
 import { wordArtPng, normalizeArt, parseEffect, textEffectCss } from './ui/wordart.js';
 import { openWordArt, openTextEffects } from './ui/wordartwindow.js';
@@ -642,7 +642,19 @@ export function wordPlus(ctx) {
 
   // ───────────────────────── the table pen, ink
 
-  const modes = pageModes({ view, edit: (label, fn) => ctx.edit(label, fn), onChange: () => ctx.renderToolbarState() });
+  const modes = pageModes({ view, edit: (label, fn) => ctx.edit(label, fn), onChange: () => ctx.renderToolbarState(), toText: () => inkToText().catch(ctx.showError) });
+  /** Handwriting to text: the chosen ink picture, or all of them on the page being looked at. → lines read. */
+  async function inkToText(picture = ctx.selectedObject?.()) {
+    if (protectedFor() && protectedFor() !== 'trackedChanges') { ctx.notify('warning', t('protect.blocked')); return 0; }
+    const v = view();
+    const own = picture?.isConnected && inkOf(picture) ? [picture] : null;
+    const all = inkPictures(v);
+    const pageOf = (img) => v.pageAtY((img.getBoundingClientRect().top - v.stack.getBoundingClientRect().top) / v.zoom);
+    const here = all.filter((img) => pageOf(img) === v.currentPage());
+    const n = all.length ? await convertInk(v, own ?? (here.length ? here : all), (fn) => { v.selectObject(null); ctx.edit('inkText', fn); }) : 0;
+    ctx.notify(n ? 'success' : 'info', t(n ? 'ink.text.done' : all.length ? 'ink.text.nothing' : 'ink.text.none', { n }));
+    return n;
+  }
   function mode(kind) {
     if (protectedFor() && protectedFor() !== 'trackedChanges') { ctx.notify('warning', t('protect.blocked')); return false; }
     if (view().view !== 'print') ctx.updateSettings({ view: 'print' }, { quiet: true });
@@ -741,6 +753,7 @@ export function wordPlus(ctx) {
     drawTable: C('cmd.drawTable', 'tablePen', () => mode('table'), { ...D, checked: () => !['', 'ink'].includes(modes.active()) && modes.tool() === 'draw' }),
     eraseTable: C('cmd.eraseTable', 'tableEraser', () => mode('tableErase'), { ...D, checked: () => !['', 'ink'].includes(modes.active()) && modes.tool() === 'erase' }),
     inkMode: C('cmd.ink', 'inkMode', () => mode('ink'), { ...D, checked: () => modes.active() === 'ink' }),
+    inkToText: C('cmd.inkText', 'inkText', () => inkToText(), D),
     manuscript: C('cmd.manuscript', 'manuscript', () => manuscript(), { ...D, checked: () => Boolean(doc()?.model?.page?.manuscript) }),
     verticalText: C('cmd.verticalText', 'verticalText', () => verticalText(), { ...D, checked: () => Boolean(doc()?.model?.page?.vertical) }),
   };
@@ -762,6 +775,8 @@ export function wordPlus(ctx) {
     if (ruby) out.push({ label: t('cmd.rubyText'), icon: 'rubyText', run: () => rubyText(null, ruby).catch(ctx.showError) });
     if (enclosed) out.push({ label: t('cmd.encloseChars'), icon: 'encloseChars', run: () => encloseChars(null, enclosed).catch(ctx.showError) });
     const field = ctlOf(target);
+    const written = target.closest?.('img[data-graphic="drawing"]');
+    if (written && inkOf(written)) out.push({ label: t('cmd.inkText'), icon: 'inkText', run: () => inkToText(written).catch(ctx.showError) });
     if (field) out.push({ label: t('cmd.controlProps'), icon: 'controlProps', run: () => controlProps(null, field).catch(ctx.showError) }, { label: t('cmd.controlRemove'), icon: 'controlRemove', run: () => controlRemove(field) });
     return out;
   }
@@ -774,6 +789,6 @@ export function wordPlus(ctx) {
     return true;
   }
 
-  const api = { wordArt, drawArt, textEffects, hanja, hanjaIn, hanjaToHangul, rubyText, encloseChars, quickPartNew, insertPart, partGallery, quickPartExpand, quickPartsExport, quickPartsImport, coverPage, coverRemove, coverBlocks, coverFields, thesaurus, insertControl, controlProps, controlRemove, controlStep, fillControl, controls: () => controlsOf(view()), currentControl, tabKey, fillMode, filling, wireView, prepare, modes, inkOf, manuscript, verticalText, contextItems, doubleClick, chosen, escapeHtml };
+  const api = { wordArt, drawArt, textEffects, hanja, hanjaIn, hanjaToHangul, rubyText, encloseChars, quickPartNew, insertPart, partGallery, quickPartExpand, quickPartsExport, quickPartsImport, coverPage, coverRemove, coverBlocks, coverFields, thesaurus, insertControl, controlProps, controlRemove, controlStep, fillControl, controls: () => controlsOf(view()), currentControl, tabKey, fillMode, filling, wireView, prepare, modes, inkOf, inkToText, manuscript, verticalText, contextItems, doubleClick, chosen, escapeHtml };
   return { commands, menus, api };
 }

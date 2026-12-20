@@ -94,3 +94,9 @@ export function annotSvg(a, selected) {
   }
   return `<g class="pdf-annot" data-annot="${escapeHtml(a.id ?? '')}">${body}${sel}</g>`;
 }
+
+/** An annotation put `dx`, `dy` further. */
+export function moved(a, dx, dy) {
+  const at = ([x, y]) => [x + dx, y + dy];
+  return { ...a, rect: [a.rect[0] + dx, a.rect[1] + dy, a.rect[2], a.rect[3]], ...(a.quads ? { quads: a.quads.map((q) => [q[0] + dx, q[1] + dy, q[2], q[3]]) } : {}), ...(a.points ? { points: a.points.map((l) => l.map(at)) } : {}), ...(a.callout ? { callout: a.callout.map(at) } : {}) };
+}

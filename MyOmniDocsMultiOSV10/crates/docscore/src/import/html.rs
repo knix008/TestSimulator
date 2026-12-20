@@ -413,8 +413,8 @@ impl Builder {
         let m = &mut inner.marks;
         let v = element.value();
         match name {
-            "b" | "strong" => m.bold = true,
-            "i" | "em" | "cite" | "dfn" | "var" => m.italic = true,
+            "b" | "strong" => (m.bold, m.x.no_bold) = (true, false),
+            "i" | "em" | "cite" | "dfn" | "var" => (m.italic, m.x.no_italic) = (true, false),
             "u" => m.underline = "single".into(),
             "s" | "strike" if v.attr("data-double").is_some() => {
                 m.strike = true;
@@ -706,6 +706,7 @@ impl Builder {
             table.borders = borders.to_string();
         }
         table.x = crate::objx::TableX::read(v.attr("data-tx"));
+        table.x.place.lines = v.attr("data-ln").unwrap_or_default().to_string();
         if let Some(style) = v.attr("data-style") {
             table.style = style.to_string();
         }
@@ -934,8 +935,14 @@ fn apply_marks(m: &mut Marks, style: &[(String, String)]) {
     for (k, v) in style {
         let lower = v.to_ascii_lowercase();
         match k.as_str() {
-            "font-weight" => m.bold = lower == "bold" || lower == "bolder" || lower.parse::<u32>().is_ok_and(|n| n >= 600),
-            "font-style" => m.italic = lower == "italic" || lower == "oblique",
+            "font-weight" => {
+                m.bold = lower == "bold" || lower == "bolder" || lower.parse::<u32>().is_ok_and(|n| n >= 600);
+                m.x.no_bold = !m.bold;
+            }
+            "font-style" => {
+                m.italic = lower == "italic" || lower == "oblique";
+                m.x.no_italic = !m.italic;
+            }
             "text-decoration" | "text-decoration-line" => {
                 if lower.contains("underline") {
                     m.underline = if lower.contains("double") {

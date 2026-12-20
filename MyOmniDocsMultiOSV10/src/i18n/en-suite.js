@@ -146,7 +146,7 @@ export default {
   'final.on': 'Marked as final. Saving keeps the mark in the file.',
   'final.off': 'The mark is gone.',
   'password.note': 'From the next save the file is locked with the password. Empty takes it away. Without the password the file cannot be opened. The older .ppt has a weaker lock than .pptx.',
-  'encrypt.savedWeak': '{name} is locked with the password. The lock of this older format is weaker than that of .pptx: save secrets as .pptx.',
+  'encrypt.savedWeak': '{name} is locked with the password. The lock of this older format is weaker than that of .pptx and .xlsx: save secrets in a newer format.',
   'repair.name': '{name} (repaired)',
   'repair.working': 'Repairing {name}…',
   'repair.failed': 'Nothing could be got back from "{name}".',

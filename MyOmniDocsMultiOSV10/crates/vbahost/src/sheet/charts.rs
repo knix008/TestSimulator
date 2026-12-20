@@ -1411,7 +1411,8 @@ impl SheetHost {
                 let el = crate::freeform::text_effect(&a, &self.accent())?;
                 self.add_shape(uid, el, "WordArt")
             }
-            "addoleobject" | "addmediaobject" => Err(RtError::blocked(&format!("Shapes.{name}"))),
+            "addoleobject" => self.ask_file(uid, &a),
+            "addmediaobject" => Err(not_here(&format!("Shapes.{name}"))),
             "selectall" => nothing(),
             "parent" => give(Node::Sheet(uid)),
             _ => Err(RtError::no_member("Shapes", name)),
@@ -1577,6 +1578,10 @@ impl SheetHost {
             },
             "caption" | "text" if matches!(t, Thing::Control(_)) => self.shape_call(uid, id, &Part::Frame, "textrange", Args::default()).and_then(|_| text(&before.text.as_ref().map(|t| crate::textrange::text_of(t, 0, text_len(t))).unwrap_or_default())),
             "characters" if before.text.is_some() => self.shape_call(uid, id, &Part::Frame, name, a),
+            "progid" if before.kind == "object" => {
+                let data = before.src.as_deref().and_then(slidecore::util::parse_data_url).map(|x| x.1).unwrap_or_default();
+                text(&slidecore::embed::part(&before.file, &data).map(|p| p.prog).unwrap_or_default())
+            }
             "controlformat" | "oleformat" | "object" => give(Node::Shape(uid, id.to_string(), Part::Shape)),
             "value" | "listindex" | "linkedcell" | "listfillrange" | "min" | "max" | "smallchange" | "largechange" | "formcontroltype" | "dropdownlines" => {
                 let Thing::Control(c) = &t else { return Err(RtError::no_member("Shape", name)) };
@@ -1741,6 +1746,25 @@ impl SheetHost {
                         nothing()
                     }
                     _ => Err(RtError::no_member("Pictures", name)),
+                }
+            }
+            Node::Files(u) => {
+                let si = self.si(*u)?;
+                let list: Vec<(String, String)> = self.drawn(si).into_iter().filter(|x| self.wb.doc.sheets[si].shapes.iter().any(|s| s.el.id == x.0 && s.el.kind == "object")).collect();
+                match name {
+                    "count" => long(list.len() as i64),
+                    "item" | "" => {
+                        let v = self.plain(a.need(0, "index")?)?;
+                        let id = self.drawn_id(&list, &v)?;
+                        give(Node::Shape(*u, id, Part::Shape))
+                    }
+                    "add" => self.ask_file(*u, &a),
+                    "delete" => {
+                        self.op(json!({ "op": "shapes", "sheet": si, "remove": list.iter().map(|x| &x.0).collect::<Vec<_>>() }))?;
+                        nothing()
+                    }
+                    "parent" => give(Node::Sheet(*u)),
+                    _ => Err(RtError::no_member("OLEObjects", name)),
                 }
             }
             Node::Shapes(u) => self.shapes_call(*u, name, a),

@@ -336,6 +336,11 @@ impl Objects {
 impl Writer<'_> {
     /// An object of a paragraph.
     pub(super) fn object(&mut self, one: &Inline) {
+        if let Inline::Image(i) = one {
+            if let Some(e) = crate::embedded::of(i) {
+                return self.embedded(i, e);
+            }
+        }
         let part = self.objects.part;
         let line = officeart::in_line(one);
         match one {
@@ -385,6 +390,29 @@ impl Writer<'_> {
         let name = format!("t{}", self.objects.kept.len());
         self.field(81, &format!(" ADDIN OMD {name} "), if words.is_empty() { " " } else { &words }, &[]);
         self.objects.keep(name, one);
+    }
+
+    /// An embedded file: a field with the number of its storage, and its picture as the result.
+    fn embedded(&mut self, i: &Image, e: crate::embedded::Embedded) {
+        // (Its data is in the storage, not beside.)
+        let mut kept = i.clone();
+        kept.fx.more().ole.clear();
+        let n = 1_700_000_000 + self.embeds.len() as u32;
+        self.text.fields.push((self.text.cp(), [0x13, 58]));
+        self.text.special(0x13, &[]);
+        self.text.push(&format!(" EMBED {} ", e.prog), &[]);
+        self.text.fields.push((self.text.cp(), [0x14, 0xFF]));
+        let mut g = Grp::new();
+        g.d(super::sprm::C_PIC_LOCATION, n).b(super::sprm::C_FOLE2, 1).b(super::sprm::C_FOBJ, 1);
+        self.text.special(0x14, &g.0);
+        if let Some(file) = bytes_of(i).or_else(|| officeart::plain_picture(&crate::embedded::icon())) {
+            let id = self.objects.number(0);
+            self.picture(&kept, file, id);
+            self.objects.keep(id.to_string(), &Inline::Image(kept));
+        }
+        self.text.fields.push((self.text.cp(), [0x15, 0x80]));
+        self.text.special(0x15, &[]);
+        self.embeds.push((n, e.storage, e.as_icon));
     }
 
     /// A picture of the text, with its look.

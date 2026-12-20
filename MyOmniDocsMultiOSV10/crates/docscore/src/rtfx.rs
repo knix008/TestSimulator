@@ -54,6 +54,8 @@ pub fn letters(x: &crate::fmtx::CharX, colors: Colors) -> String {
     }
     if x.lang == "zxx" {
         out.push_str("\\noproof");
+    } else if let Some(n) = language_number(&x.lang) {
+        out.push_str(&format!("\\lang{}{n}", if east_asian(&x.lang) { "fe" } else { "" }));
     }
     out
 }
@@ -97,6 +99,83 @@ pub const FORMATS: [(&str, &str); 12] = [
     ("heavenly-stem-hanja", "pgnzodiac"),
     ("heavenly-stem", "pgnzodiac"),
 ];
+
+/// Languages as these formats number them.
+pub const LANGUAGES: [(&str, u16); 31] = [
+    ("ko-KR", 0x0412), ("en-US", 0x0409), ("en-GB", 0x0809), ("ja-JP", 0x0411), ("zh-CN", 0x0804), ("zh-TW", 0x0404), ("de-DE", 0x0407), ("fr-FR", 0x040C),
+    ("es-ES", 0x0C0A), ("it-IT", 0x0410), ("pt-BR", 0x0416), ("pt-PT", 0x0816), ("ru-RU", 0x0419), ("nl-NL", 0x0413), ("pl-PL", 0x0415), ("sv-SE", 0x041D),
+    ("da-DK", 0x0406), ("nb-NO", 0x0414), ("fi-FI", 0x040B), ("cs-CZ", 0x0405), ("hu-HU", 0x040E), ("tr-TR", 0x041F), ("el-GR", 0x0408), ("uk-UA", 0x0422),
+    ("ar-SA", 0x0401), ("he-IL", 0x040D), ("th-TH", 0x041E), ("vi-VN", 0x042A), ("id-ID", 0x0421), ("hi-IN", 0x0439), ("ro-RO", 0x0418),
+];
+
+/// The number of a language ("ko" is the first that begins so).
+pub fn language_number(name: &str) -> Option<u16> {
+    LANGUAGES.iter().find(|(n, _)| n.eq_ignore_ascii_case(name) || (!name.contains('-') && n.split('-').next() == Some(name))).map(|(_, n)| *n)
+}
+
+pub fn language_name(number: u16) -> &'static str {
+    LANGUAGES.iter().find(|(_, n)| *n == number).map_or("", |(l, _)| l)
+}
+
+/// Is this the language of East Asian letters?
+pub fn east_asian(name: &str) -> bool {
+    matches!(name.split('-').next(), Some("ko" | "ja" | "zh"))
+}
+
+/// Millimetres of a length in twips, without the crumbs of the rounding (11906: 210, not 210.01).
+pub fn mm_of(twips: i32) -> f32 {
+    let mm = pt_to_mm(twips_to_pt(twips as f32));
+    let plain = (mm * 10.0).round() / 10.0;
+    if mm_to_twips(plain) == i64::from(twips) { plain } else { round2(mm) }
+}
+
+/// How the numbers of notes read: the ending of \ftnn… and \aftnn….
+const NOTE_FORMATS: [(&str, &str); 9] =
+    [("decimal", "ar"), ("lower-alpha", "alc"), ("upper-alpha", "auc"), ("lower-roman", "rlc"), ("upper-roman", "ruc"), ("symbol", "chi"), ("circled", "cnum"), ("hangul", "ganada"), ("hangul-jamo", "chosung")];
+
+/// How footnotes and endnotes are numbered.
+pub fn notes(look: &crate::pagex::NoteLook) -> String {
+    let mut out = String::new();
+    for (word, format, start) in [("ftn", &look.foot_format, look.foot_start), ("aftn", &look.end_format, look.end_start)] {
+        if let Some((_, f)) = NOTE_FORMATS.iter().find(|(f, _)| f == format) {
+            out.push_str(&format!("\\{word}n{f}"));
+        }
+        if start > 1 {
+            out.push_str(&format!("\\{word}start{start}"));
+        }
+    }
+    out.push_str(match look.foot_restart.as_str() {
+        "section" => "\\ftnrestart",
+        "page" => "\\ftnrstpg",
+        _ => "",
+    });
+    out
+}
+
+/// A word about notes; false: it is another.
+pub fn notes_word(look: &mut Option<crate::pagex::NoteLook>, word: &str, n: i32) -> bool {
+    let end = word.starts_with("aftn");
+    let Some(rest) = word.strip_prefix(if end { "aftn" } else { "ftn" }) else { return false };
+    if let Some((format, _)) = rest.strip_prefix('n').and_then(|f| NOTE_FORMATS.iter().find(|(_, w)| *w == f)) {
+        // (The usual ones are not said.)
+        if *format != if end { "lower-roman" } else { "decimal" } || look.is_some() {
+            let look = look.get_or_insert_with(Default::default);
+            *(if end { &mut look.end_format } else { &mut look.foot_format }) = (*format).into();
+        }
+        return true;
+    }
+    match rest {
+        "start" if n > 1 => {
+            let look = look.get_or_insert_with(Default::default);
+            *(if end { &mut look.end_start } else { &mut look.foot_start }) = n as u32;
+        }
+        "restart" | "rstpg" if !end => look.get_or_insert_with(Default::default).foot_restart = if rest == "restart" { "section" } else { "page" }.into(),
+        "tj" if !end => look.get_or_insert_with(Default::default).foot_place = "end".into(),
+        "start" | "bj" | "rstcont" | "restart" => {}
+        _ => return false,
+    }
+    true
+}
 
 /// A section's setup (after \sectd). `first`: the document's first, whose pages count from 1 anyway.
 pub fn section(page: &PageSetup, first: bool, border: &str, line_numbers: bool, title: bool, colors: Colors) -> String {
@@ -227,6 +306,8 @@ pub enum Place {
     Page(usize),
     /// A side of the cell being said.
     Cell(usize),
+    /// Its line from corner to corner: down, up.
+    Diagonal(usize),
 }
 
 pub fn place(word: &str) -> Option<Place> {
@@ -260,7 +341,7 @@ pub fn set_page(page: &mut PageSetup, lines: &[Line; 4]) {
 
 /// A control word of a section; false: it is another word.
 pub fn section_word(page: &mut PageSetup, word: &str, n: i32) -> bool {
-    let mm = || round2(pt_to_mm(twips_to_pt(n as f32)));
+    let mm = || mm_of(n);
     let x = &mut page.x;
     if let Some((format, _)) = FORMATS.iter().find(|(_, w)| *w == word) {
         x.number_format = if *format == "decimal" { String::new() } else { (*format).into() };
@@ -283,7 +364,7 @@ pub fn section_word(page: &mut PageSetup, word: &str, n: i32) -> bool {
         "headery" => page.header_distance = mm(),
         "footery" => page.footer_distance = mm(),
         "cols" => page.columns = n.clamp(1, 6) as u8,
-        "colsx" => page.column_gap = round2(pt_to_mm(twips_to_pt(n.max(0) as f32))),
+        "colsx" => page.column_gap = mm_of(n.max(0)),
         "colno" => x.columns.resize(n.clamp(1, 6) as usize, [0.0; 2]),
         "colw" => {
             if let Some(c) = x.columns.last_mut() {

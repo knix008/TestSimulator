@@ -137,3 +137,8 @@ polyline.pdf-ghost { fill: none; stroke-width: 1.5; }
 .pdf-media-play:hover { background: color-mix(in srgb, var(--accent) 14%, #fff); }
 .pdf-media-play .icon { width: 20px; height: 20px; }
 video.pdf-media-player { background: #000; }
+
+/* ── the assistant's tabs beside six of its own: all of them fit, a little closer together */
+.side-title:has(> .panel-tabs > .panel-tab:nth-child(8)) { padding-left: 4px; gap: 2px; }
+.panel-tabs:has(> .panel-tab:nth-child(8)) { flex: 1 1 auto; min-width: 0; gap: 0; }
+.panel-tabs > .panel-tab:nth-child(8), .panel-tabs:has(> .panel-tab:nth-child(8)) > .panel-tab { flex: 1 1 26px; width: auto; max-width: 26px; min-width: 0; }

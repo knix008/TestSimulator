@@ -63,6 +63,11 @@ pub struct CharX {
     /// A character style of the document (StyleSpec of kind "char").
     #[serde(skip_serializing_if = "String::is_empty")]
     pub style: String,
+    /// Not bold / not italic although the paragraph's style is (a heading's word made thin again).
+    #[serde(skip_serializing_if = "no")]
+    pub no_bold: bool,
+    #[serde(skip_serializing_if = "no")]
+    pub no_italic: bool,
 }
 
 /// The CSS of it all for a page (the editor's editor.css has the same).
@@ -124,6 +129,12 @@ impl CharX {
     pub fn html(&self, font: &str) -> (String, String) {
         let mut css = String::new();
         let mut attrs = String::new();
+        if self.no_bold {
+            css.push_str("font-weight:normal;");
+        }
+        if self.no_italic {
+            css.push_str("font-style:normal;");
+        }
         if self.scale > 0.0 && self.scale != 100.0 {
             css.push_str(&format!("--cw:{};", round2(self.scale)));
         }
@@ -338,6 +349,8 @@ impl CharX {
         self.double_strike |= top.double_strike;
         self.hidden |= top.hidden;
         self.overline |= top.overline;
+        self.no_bold |= top.no_bold;
+        self.no_italic |= top.no_italic;
         for (dst, src) in [
             (&mut self.emphasis, &top.emphasis),
             (&mut self.line_color, &top.line_color),
@@ -473,6 +486,9 @@ pub struct ParaX {
     /// The number of a list's paragraph where it has letters of its own: size (pt), bold and colour ("14 700 #000000").
     #[serde(skip_serializing_if = "String::is_empty")]
     pub number: String,
+    /// Where its lines stood when its file was last laid out (import/hwp_lines.rs).
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub lines: String,
 }
 
 /// The parts of ParaX::number.
@@ -557,6 +573,9 @@ impl ParaX {
         if !flags.is_empty() {
             attrs.push_str(&format!(" data-px=\"{flags}\""));
         }
+        if !self.lines.is_empty() {
+            attrs.push_str(&format!(" data-ln=\"{}\"", util::xml_escape(&self.lines)));
+        }
         (css, attrs)
     }
 
@@ -624,6 +643,7 @@ impl ParaX {
         self.apart = has("apart");
         self.latin_anywhere = has("latin");
         self.tight = attr("data-tight").and_then(|v| v.parse::<u8>().ok()).map_or(0, |v| v.min(75));
+        self.lines = attr("data-ln").unwrap_or_default();
         own.is_some()
     }
 

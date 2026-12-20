@@ -4,7 +4,7 @@
 use crate::cellborders;
 use crate::fmtx::{CharX, ParaX};
 use crate::model::{PageSetup, Paragraph};
-use crate::pagex::LineNumbers;
+use crate::pagex::{LineNumbers, NoteLook};
 use crate::util::{self, pt_to_twips, round2, twips_to_pt};
 
 const SCALE: u16 = 0x4852;
@@ -16,6 +16,9 @@ const LINE_COLOR: u16 = 0x6877;
 const FRAME: u16 = 0xCA72;
 const FRAME80: u16 = 0x6865;
 const NO_PROOF: u16 = 0x0875;
+/// The language of the letters, and of the East Asian ones (the older modifiers and the newer).
+const LANG: [u16; 2] = [0x486D, 0x4873];
+const LANG_ASIAN: [u16; 2] = [0x486E, 0x4874];
 
 const BORDERS: u16 = 0xC64E; // top, left, bottom, right
 const NO_LINES: u16 = 0x240C;
@@ -51,7 +54,7 @@ fn color(css: &str) -> u32 {
 }
 
 /// A border with its length in front: colour, width (eighths of a point), kind, room (pt).
-fn line(css: &str, space: f32) -> Option<Vec<u8>> {
+pub fn line(css: &str, space: f32) -> Option<Vec<u8>> {
     let (w, style, c) = cellborders::parts(css)?;
     let (kind, w) = match style {
         "double" => (3, w / 3.0),
@@ -65,7 +68,7 @@ fn line(css: &str, space: f32) -> Option<Vec<u8>> {
     Some(out)
 }
 
-fn css(v: &[u8]) -> (String, f32) {
+pub fn css(v: &[u8]) -> (String, f32) {
     if v.len() < 8 || v[5] == 0 || v[5] == 0xFF {
         return (String::new(), 0.0);
     }
@@ -100,6 +103,11 @@ pub fn letters(x: &CharX) -> Vec<u8> {
             put(&mut g, code, &[v]);
         }
     }
+    if let Some(n) = crate::rtfx::language_number(&x.lang).filter(|_| !x.lang.is_empty()) {
+        for code in if crate::rtfx::east_asian(&x.lang) { LANG_ASIAN } else { LANG } {
+            put(&mut g, code, &n.to_le_bytes());
+        }
+    }
     if !x.line_color.is_empty() {
         put(&mut g, LINE_COLOR, &color(&x.line_color).to_le_bytes());
     }
@@ -119,6 +127,13 @@ pub fn read_letters(x: &mut CharX, code: u16, v: &[u8]) -> bool {
         MARK => x.emphasis = ["", "dot", "sesame", "circle", "under-dot"].get(n as usize).copied().unwrap_or("dot").into(),
         HIDDEN => x.hidden = n == 1,
         NO_PROOF => x.lang = if n == 1 { "zxx".into() } else { String::new() },
+        // (The usual two are on every letter of other programs' files.)
+        _ if LANG.contains(&code) || LANG_ASIAN.contains(&code) => {
+            let name = crate::rtfx::language_name(w as u16);
+            if x.lang != "zxx" && !matches!(name, "" | "en-US" | "ko-KR") {
+                x.lang = name.into();
+            }
+        }
         LINE_COLOR => x.line_color = if v.get(3) == Some(&0) { format!("#{:02x}{:02x}{:02x}", v[0], v[1], v[2]) } else { String::new() },
         FRAME => x.border = css(v).0,
         FRAME80 => x.border = if w != 0 { "0.5pt solid #000000".into() } else { String::new() },
@@ -193,6 +208,63 @@ const FORMATS: [(&str, u8); 11] = [
     ("korean-digital", 41),
 ];
 
+/// The number formats of notes, as this format counts them.
+const NOTE_FORMATS: [(&str, u16); 9] = [("decimal", 0), ("upper-roman", 1), ("lower-roman", 2), ("upper-alpha", 3), ("lower-alpha", 4), ("symbol", 9), ("circled", 18), ("hangul", 24), ("hangul-jamo", 25)];
+const NOTE_PLACE: u16 = 0x303B;
+const NOTE_RESTART: u16 = 0x303C;
+const NOTE_START: u16 = 0x503F;
+const NOTE_FORMAT: u16 = 0x5040;
+const END_START: u16 = 0x5041;
+const END_FORMAT: u16 = 0x5042;
+
+/// How a section's notes are numbered and where they stand.
+pub fn notes(look: &NoteLook) -> Vec<u8> {
+    let mut g = Vec::new();
+    let number = |f: &str| NOTE_FORMATS.iter().find(|(n, _)| *n == f).map(|(_, n)| n.to_le_bytes());
+    if look.foot_place == "end" {
+        put(&mut g, NOTE_PLACE, &[2]);
+    }
+    match look.foot_restart.as_str() {
+        "section" => put(&mut g, NOTE_RESTART, &[1]),
+        "page" => put(&mut g, NOTE_RESTART, &[2]),
+        _ => {}
+    }
+    for (start, at, format, code) in [(look.foot_start, NOTE_START, &look.foot_format, NOTE_FORMAT), (look.end_start, END_START, &look.end_format, END_FORMAT)] {
+        if start > 1 {
+            put(&mut g, at, &(start.min(16383) as u16).to_le_bytes());
+        }
+        if let Some(n) = number(format) {
+            put(&mut g, code, &n);
+        }
+    }
+    g
+}
+
+/// One property of a section about its notes.
+pub fn read_notes(look: &mut Option<NoteLook>, code: u16, v: &[u8]) {
+    let n = u16::from(v.first().copied().unwrap_or(0)) | u16::from(v.get(1).copied().unwrap_or(0)) << 8;
+    let usual = match code {
+        NOTE_PLACE | NOTE_START | END_START => 1,
+        NOTE_RESTART | NOTE_FORMAT => 0,
+        END_FORMAT => 2,
+        _ => return,
+    };
+    // (The usual ones are not said.)
+    if n == usual && look.is_none() {
+        return;
+    }
+    let look = look.get_or_insert_with(Default::default);
+    let name = || NOTE_FORMATS.iter().find(|(_, f)| *f == n).map_or("", |(f, _)| f).to_string();
+    match code {
+        NOTE_PLACE => look.foot_place = if n == 1 { "" } else { "end" }.into(),
+        NOTE_RESTART => look.foot_restart = ["", "section", "page"].get(usize::from(n)).copied().unwrap_or("").into(),
+        NOTE_START => look.foot_start = u32::from(n),
+        END_START => look.end_start = u32::from(n),
+        NOTE_FORMAT => look.foot_format = name(),
+        _ => look.end_format = name(),
+    }
+}
+
 /// What a section has beyond its paper, margins and equal columns.
 pub fn section(page: &PageSetup, border: &str, line_numbers: bool) -> Vec<u8> {
     let x = &page.x;
@@ -251,7 +323,7 @@ pub fn section(page: &PageSetup, border: &str, line_numbers: bool) -> Vec<u8> {
 pub fn read_section(page: &mut PageSetup, code: u16, v: &[u8]) {
     let at = |i: usize| u16::from_le_bytes([v.get(i).copied().unwrap_or(0), v.get(i + 1).copied().unwrap_or(0)]);
     let b = v.first().copied().unwrap_or(0);
-    let mm = |n: u16| round2(util::pt_to_mm(twips_to_pt(f32::from(n))));
+    let mm = |n: u16| crate::rtfx::mm_of(i32::from(n));
     let x = &mut page.x;
     match code {
         GUTTER => x.gutter = mm(at(0)),

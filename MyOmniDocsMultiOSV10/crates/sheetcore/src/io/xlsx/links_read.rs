@@ -1,6 +1,7 @@
 //! xlsx reading of slicers and of imported data ranges (see links_write.rs).
 
 use super::*;
+use crate::io::xlsx::mashup::{encoding, file_name, Formulas};
 use crate::misc::Query;
 use crate::model::Slicer;
 
@@ -126,25 +127,6 @@ fn read_slicers(zip: &mut ZipIn, wb_rels: &RelMap, nodes: &[(String, String)], r
     }
 }
 
-fn encoding(page: &str) -> &'static str {
-    match page {
-        "949" | "51949" => "euc-kr",
-        "1200" => "utf-16le",
-        "1201" => "utf-16be",
-        "932" => "shift_jis",
-        "936" | "54936" => "gbk",
-        "950" => "big5",
-        "1252" => "windows-1252",
-        "28591" => "iso-8859-1",
-        "65001" => "utf-8",
-        _ => "auto",
-    }
-}
-
-fn file_name(path: &str) -> String {
-    path.rsplit(['\\', '/']).next().unwrap_or(path).to_string()
-}
-
 /// A connection another program made, as a query (None: a kind that has no file or page to read).
 fn foreign(c: Node) -> Option<Query> {
     let name = attr(c, "name").unwrap_or("").to_string();
@@ -199,13 +181,21 @@ fn foreign(c: Node) -> Option<Query> {
 }
 
 fn read_queries(zip: &mut ZipIn, wb_root: Node, wb_rels: &RelMap, rels: &[RelMap], sheets: &mut [Arc<Sheet>]) {
+    let formulas = Formulas::read(zip, parts_of(wb_rels, "customXml"));
+    read_connections(zip, wb_root, wb_rels, rels, sheets, &formulas);
+    if let (Some(m), Some(first)) = (formulas.keep(), sheets.first_mut()) {
+        Arc::make_mut(first).misc.book.get_or_insert_with(Default::default).mashup = Some(m);
+    }
+}
+
+fn read_connections(zip: &mut ZipIn, wb_root: Node, wb_rels: &RelMap, rels: &[RelMap], sheets: &mut [Arc<Sheet>], formulas: &Formulas) {
     let Some(text) = parts_of(wb_rels, "connections").first().and_then(|p| zip.text(p)) else { return };
     let Ok(xml) = parse_xml(&text) else { return };
     let mut found: HashMap<String, Query> = HashMap::new();
     for c in children(xml.root_element(), "connection") {
         let Some(id) = attr(c, "id") else { continue };
         let own = find(c, "query").and_then(|n| n.text()).and_then(|t| serde_json::from_str::<Query>(t).ok());
-        if let Some(q) = own.or_else(|| foreign(c)) {
+        if let Some(q) = own.or_else(|| formulas.query(c)).or_else(|| foreign(c)) {
             found.insert(id.to_string(), q);
         }
     }

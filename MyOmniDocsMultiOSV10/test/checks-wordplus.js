@@ -607,6 +607,34 @@ export default function checks(h) {
       document.querySelector('[data-ink-done]').click();
       expect(!document.querySelector('.ink-surface'), 'the mode did not end');
     }],
+    ['writing', 'inkToText', 'handwriting becomes a paragraph of text where it was written, in one step; a drawing stays', async () => {
+      const { written } = await import(h.partUrl('penstrokes.js'));
+      const every = (q) => [...v().body.querySelectorAll(q)];
+      await page('<p>Above</p><p>Below</p>');
+      await exec('inkMode');
+      document.querySelector('[data-ink-tool="pen"]').click();
+      const surface = document.querySelector('.ink-surface');
+      const r = $('p').getBoundingClientRect();
+      for (const s of written(r.left + 20, r.top + 4, 34)) drag(surface, s, { type: 'pen' });
+      await settle();
+      expect(every('img[data-graphic="drawing"]').length === 1, 'no handwriting on the page');
+      document.querySelector('[data-ink-text]').click();
+      await until(() => !$('img[data-graphic="drawing"]'), 20000, 'the handwriting gone');
+      expect(every('p').map((p) => p.textContent).join('|') === 'Above|우리 나라|Below', () => every('p').map((p) => p.textContent).join('|'));
+      document.querySelector('[data-ink-done]').click();
+      await exec('undo');
+      expect($('img[data-graphic="drawing"]') && every('p').length === 2, 'one Undo does not bring the handwriting back');
+      await exec('redo');
+      expect(!$('img[data-graphic="drawing"]') && every('p').length === 3, 'Redo does not do it again');
+      // Loops all over the page are no writing.
+      await page('<p>Above</p><p>Below</p>');
+      await exec('inkMode');
+      const at = $('p').getBoundingClientRect();
+      drag(document.querySelector('.ink-surface'), Array.from({ length: 160 }, (_, i) => [at.left + 150 + i * 0.9 + 120 * Math.cos(i * 0.9), at.top + 160 + 110 * Math.sin(i * 1.1)]));
+      document.querySelector('[data-ink-done]').click();
+      await settle();
+      expect(await plus().inkToText() === 0 && $('img[data-graphic="drawing"]'), () => `the drawing was read as "${every('p').map((p) => p.textContent).join('|')}"`);
+    }],
 
     // ── manuscript paper, vertical writing
     ['writing', 'manuscript', 'each letter stands in its own box: on screen, on the printed page and in files', async () => {

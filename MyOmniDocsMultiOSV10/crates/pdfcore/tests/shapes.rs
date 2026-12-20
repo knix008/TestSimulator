@@ -174,3 +174,88 @@ fn sized_and_turned() {
     let e = pdfcore::call("pdf.edit", &json!({ "id": id, "ops": [{ "op": "editShapes", "page": 0, "keys": ["99999"], "fill": "#000" }] })).unwrap_err();
     assert!(e.contains("no drawing"), "{e}");
 }
+
+/// A page of 400 × 400 with one grey bar at its foot.
+fn blank(rotate: i32) -> Vec<u8> {
+    assemble(
+        &[
+            b"<< /Type /Catalog /Pages 2 0 R >>".to_vec(),
+            b"<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_vec(),
+            format!("<< /Type /Page /Parent 2 0 R /Rotate {rotate} /MediaBox [0 0 400 400] /Contents 4 0 R >>").into_bytes(),
+            stream("", b"0.5 g 0 0 400 10 re f 3 0 0 3 0 0 cm"),
+        ],
+        "",
+    )
+}
+
+#[test]
+fn a_copied_drawing_looks_the_same_on_another_page() {
+    // A plain box, two clipped in nested states, a blend, both parts of a form, a pattern, a line.
+    for (rotate, other) in [(0, 0), (90, 0), (0, 270)] {
+        for (at, more) in [([60.0, 70.0], 0), ([100.0, 190.0], 1), ([225.0, 215.0], 0), ([28.0, 345.0], 2), ([250.0, 340.0], 0), ([225.0, 80.0], 0)] {
+            let (id, _) = open(&page(rotate));
+            let at = if rotate == 90 { [400.0 - at[1], at[0]] } else { at };
+            let keys = match more {
+                1 => json!(["23", "29"]),
+                2 => json!(["42/2", "42/5"]),
+                _ => json!([find(id, at)["key"]]),
+            };
+            let c = call("pdf.copyShapes", json!({ "id": id, "page": 0, "keys": keys, "pictures": true }));
+            let from = four(&c["rect"]);
+            let (small, d) = open(&unb64(&c["data"]));
+            assert_eq!(d["pages"].as_array().unwrap().len(), 1);
+            assert_eq!(call("pdf.shapes", json!({ "id": small, "page": 0, "back": true })).as_array().unwrap().len(), keys.as_array().unwrap().len(), "only what was picked");
+            let (to_doc, _) = open(&blank(other));
+            let white = pic(to_doc);
+            let to = [from[0].round() + 7.0 + from[0].fract(), 220.0 + from[1].fract(), from[2], from[3]];
+            let d = edit(to_doc, json!([{ "op": "pasteShapes", "page": 0, "data": c["data"], "rect": to }]));
+            let now = d["notes"][0]["keys"].as_array().unwrap().clone();
+            assert_eq!(now.len(), keys.as_array().unwrap().len());
+            let (a, b) = (pic(id), pic(to_doc));
+            let inner = |r: [f64; 4]| [r[0] + 1.0, r[1] + 1.0, r[2] - 2.0, r[3] - 2.0];
+            // Only the spots where the drawing itself is seen are the same on both pages.
+            let (f, t) = (inner(from), inner(to));
+            let mut same = 0;
+            for i in 1..16 {
+                for k in 1..16 {
+                    let (u, v) = (f64::from(i) / 16.0, f64::from(k) / 16.0);
+                    let (p, q) = (a.at(f[0] + u * f[2], f[1] + v * f[3]), b.at(t[0] + u * t[2], t[1] + v * t[3]));
+                    same += usize::from(near(p, q) && !near(q, [255; 3]));
+                }
+            }
+            assert!(same > 12, "rotation {rotate}/{other}, {at:?}: {same} spots are the same");
+            for y in 0..400 {
+                for x in 0..400 {
+                    let (x, y) = (f64::from(x) + 0.5, f64::from(y) + 0.5);
+                    if x < to[0] - 1.0 || y < to[1] - 1.0 || x > to[0] + to[2] + 1.0 || y > to[1] + to[3] + 1.0 {
+                        assert!(near(white.at(x, y), b.at(x, y)), "the page changed at {x} {y}");
+                    }
+                }
+            }
+            // What was put there can be picked and changed like any other drawing.
+            let d = edit(to_doc, json!([{ "op": "editShapes", "page": 0, "keys": now, "remove": true }]));
+            assert!(d["notes"][0]["keys"].as_array().unwrap().is_empty());
+            assert_eq!(call("pdf.shapes", json!({ "id": to_doc, "page": 0 })).as_array().unwrap().len(), 1, "the bar");
+            // The pictures for other programs.
+            let svg = c["svg"].as_str().unwrap();
+            let blend = more == 0 && (at == [225.0, 215.0] || at == [250.0, 340.0] || at == [185.0, 225.0] || at == [60.0, 250.0]);
+            assert_eq!(svg.contains("<image"), blend, "{svg}");
+            assert!(svg.starts_with("<svg xmlns=") && (blend || svg.contains("<path d=\"M")));
+            let png = decode_png(&c);
+            assert_eq!(png.px(0, 0)[3], 0, "nothing behind the drawing");
+            assert!(png.count([0.0, 0.0, 9e9, 9e9], |p| p[3] > 200) > 100);
+        }
+    }
+}
+
+#[test]
+fn any_page_can_be_put_on_a_page_as_a_drawing() {
+    let (id, _) = open(&blank(0));
+    let d = edit(id, json!([{ "op": "pasteShapes", "page": 0, "data": b64(&page(90)), "rect": [100, 100, 200, 200], "angle": 90 }]));
+    assert_eq!(d["notes"][0]["keys"].as_array().unwrap().len(), 12);
+    let p = pic(id);
+    // Turned twice by 90 degrees: upside down.
+    assert!(near(p.at(300.0 - 30.0, 300.0 - 35.0), [204, 0, 0]), "{:?}", p.at(270.0, 265.0));
+    let e = pdfcore::call("pdf.edit", &json!({ "id": id, "ops": [{ "op": "pasteShapes", "page": 0, "data": "bm90IGEgcGRm" }] }));
+    assert!(e.is_err());
+}

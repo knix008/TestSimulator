@@ -17,6 +17,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::{HashMap, HashSet};
 use std::rc::{Rc, Weak};
 
+mod bytes;
 pub mod reach;
 
 /// The arguments of a built-in or host member.
@@ -203,12 +204,27 @@ struct Printing {
 enum FileState {
     Read(Vec<char>, usize),
     Write(String, String),
+    /// Open … For Binary or Random.
+    Bytes(Box<bytes::ByteFile>),
+}
+
+impl FileState {
+    /// What the page is asked when the file is closed.
+    fn save(self) -> Option<Json> {
+        match self {
+            FileState::Read(..) => None,
+            FileState::Write(path, text) => Some(json!({ "kind": "save", "path": path, "text": text })),
+            FileState::Bytes(f) => f.save(),
+        }
+    }
 }
 
 enum Waiting {
     MsgBox,
     InputBox,
     Open(i32, String, bool),
+    /// A file of bytes: its number and the rest of it.
+    OpenBytes(i32, Box<bytes::ByteFile>),
     Save,
     /// An answer that means nothing: the result is empty.
     Nothing,
@@ -265,7 +281,8 @@ pub struct Machine {
     stack: Vec<Item>,
     prints: Vec<Printing>,
     files: HashMap<i32, FileState>,
-    saves: Vec<(String, String)>,
+    /// The questions about files that were closed together.
+    saves: Vec<Json>,
     waiting: Option<Waiting>,
     err: ErrState,
     erl: i32,
@@ -539,7 +556,7 @@ impl Machine {
         if let Some(o) = Obj::create(class).or_else(|| Obj::create(short)) {
             return Ok(Value::obj(o));
         }
-        host.create(class).ok_or_else(|| RtError::say(429, &format!("Macros can only create Dictionary, Collection and RegExp objects, not {class}."), &format!("매크로는 Dictionary, Collection, RegExp 개체만 만들 수 있습니다: {class}")))
+        host.create(class).ok_or_else(|| RtError::say(429, &format!("Macros cannot create this object here: {class}."), &format!("여기서는 매크로가 이 개체를 만들 수 없습니다: {class}")))
     }
 
     fn slot(&self, r: VarRef) -> Run<&Slot> {
@@ -1072,6 +1089,7 @@ impl Machine {
                 }
                 Ok(Flow::Next)
             }
+            Obj::Files(f) => self.files_put(f, name, &v),
             o => {
                 let a = self.values(args, &names)?;
                 o.builtin_put(name, a, v)?;
@@ -1252,14 +1270,10 @@ impl Machine {
             }
         }
         self.stack.clear();
-        for (_, f) in self.files.drain() {
-            if let FileState::Write(path, text) = f {
-                self.saves.push((path, text));
-            }
-        }
-        if let Some((path, text)) = self.saves.pop() {
+        self.saves.extend(self.files.drain().filter_map(|(_, f)| f.save()));
+        if let Some(q) = self.saves.pop() {
             self.waiting = Some(Waiting::Save);
-            return Status::Ask(json!({ "kind": "save", "path": path, "text": text }));
+            return Status::Ask(q);
         }
         if self.ended {
             // `End` clears every variable.
@@ -1305,15 +1319,19 @@ impl Machine {
                 }
                 None => Err(RtError::new(53)),
             },
+            Waiting::OpenBytes(n, f) => f.filled(&a).map(|f| {
+                self.files.insert(n, FileState::Bytes(f));
+                Flow::Next
+            }),
             Waiting::Nothing => {
                 self.push(Value::Empty);
                 Ok(Flow::Next)
             }
             Waiting::Files(w) => self.files_answer(w, a),
             Waiting::Save => match (self.saves.pop(), self.frames.is_empty()) {
-                (Some((path, text)), false) => {
+                (Some(q), false) => {
                     self.waiting = Some(Waiting::Save);
-                    Ok(Flow::Ask(json!({ "kind": "save", "path": path, "text": text })))
+                    Ok(Flow::Ask(q))
                 }
                 (Some(s), true) => {
                     self.saves.push(s);
@@ -1858,8 +1876,13 @@ impl Machine {
             }
             Op::PrintStart { file, write } => {
                 let n = if *file { self.pop()?.to_i32()? } else { 0 };
-                if *file && !matches!(self.files.get(&n), Some(FileState::Write(..))) {
-                    return Err(RtError::new(52));
+                if *file {
+                    match self.files.get(&n) {
+                        Some(FileState::Write(..)) => {}
+                        Some(FileState::Bytes(f)) if f.write && f.record == 0 => {}
+                        Some(_) => return Err(RtError::new(54)),
+                        None => return Err(RtError::new(52)),
+                    }
                 }
                 let text = String::new();
                 self.prints.push(Printing { file: n, write: *write, text, items: 0 });
@@ -1888,11 +1911,13 @@ impl Machine {
                         self.output.drain(..at);
                     }
                     self.output.push_str(&text);
-                } else if let Some(FileState::Write(_, t)) = self.files.get_mut(&p.file) {
-                    if t.len() + text.len() > 100_000_000 {
-                        return Err(RtError::new(7));
+                } else {
+                    match self.files.get_mut(&p.file) {
+                        Some(FileState::Write(_, t)) if t.len() + text.len() <= 100_000_000 => t.push_str(&text),
+                        Some(FileState::Bytes(f)) => f.put(&crate::project::encode(&text, super::code_page()))?,
+                        Some(_) => return Err(RtError::new(7)),
+                        None => {}
                     }
-                    t.push_str(&text);
                 }
             }
             Op::RaiseNumber => {
@@ -1912,7 +1937,15 @@ impl Machine {
                     }
                 }
             }
+            Op::FileBytes(put) => {
+                let var = self.pop_item()?;
+                let at = self.pop()?;
+                let at = if matches!(at, Value::Missing) { None } else { Some(at.to_whole(1, i64::MAX)? as usize) };
+                let n = self.pop()?.to_i32()?;
+                self.file_bytes(*put, n, at, var)?;
+            }
             Op::Open(mode) => {
+                let record = self.pop()?;
                 let n = self.pop()?.to_i32()?;
                 let path = self.pop()?.to_text()?.to_string();
                 if self.files.contains_key(&n) {
@@ -1927,23 +1960,37 @@ impl Machine {
                         self.waiting = Some(Waiting::Open(n, path.clone(), append));
                         return Ok(Flow::Ask(json!({ "kind": "open", "path": path, "append": append })));
                     }
-                    other => return Err(RtError::blocked(&format!("Open … For {other}"))),
+                    "binary" | "binary read" | "random" | "random read" => {
+                        let record = match record {
+                            _ if mode.starts_with("binary") => 0,
+                            Value::Missing => 128,
+                            v => v.to_whole(1, 32767)? as usize,
+                        };
+                        let f = bytes::ByteFile::new(path.clone(), record, !mode.ends_with(" read"));
+                        self.waiting = Some(Waiting::OpenBytes(n, Box::new(f)));
+                        return Ok(Flow::Ask(json!({ "kind": "open", "path": path, "append": !mode.ends_with(" read"), "bytes": true })));
+                    }
+                    _ => return Err(RtError::new(54)),
                 }
             }
             Op::CloseFiles(n) => {
                 let list = if *n == 0 { self.files.keys().copied().collect() } else { self.pop_items(*n)?.into_iter().map(|i| if let Item::V(v) = i { v.to_i32() } else { Err(RtError::new(52)) }).collect::<Run<Vec<i32>>>()? };
                 for n in list {
-                    if let Some(FileState::Write(path, text)) = self.files.remove(&n) {
-                        self.saves.push((path, text));
-                    }
+                    let q = self.files.remove(&n).and_then(FileState::save);
+                    self.saves.extend(q);
                 }
-                if let Some((path, text)) = self.saves.pop() {
+                if let Some(q) = self.saves.pop() {
                     self.waiting = Some(Waiting::Save);
-                    return Ok(Flow::Ask(json!({ "kind": "save", "path": path, "text": text })));
+                    return Ok(Flow::Ask(q));
                 }
             }
             Op::LineInput => {
                 let n = self.pop()?.to_i32()?;
+                if let Some(FileState::Bytes(f)) = self.files.get_mut(&n) {
+                    let line = f.line()?;
+                    self.push(Value::str(&line));
+                    return Ok(Flow::Next);
+                }
                 let (chars, at) = self.reading(n)?;
                 if *at >= chars.len() {
                     return Err(RtError::new(62));
@@ -2191,6 +2238,8 @@ impl Machine {
                 let v = match (self.files.get(&n), s) {
                     (Some(FileState::Read(c, at)), Special::Eof) => Value::Bool(*at >= c.len()),
                     (Some(FileState::Read(c, _)), _) => Value::Long(c.iter().map(|c| c.len_utf8()).sum::<usize>() as i32),
+                    (Some(FileState::Bytes(f)), Special::Eof) => Value::Bool(f.end),
+                    (Some(FileState::Bytes(f)), _) => Value::int(f.data.len() as i64),
                     (Some(FileState::Write(..)), Special::Eof) => Value::Bool(true),
                     (Some(FileState::Write(_, t)), _) => Value::Long(t.len() as i32),
                     _ => return Err(RtError::new(52)),
@@ -2200,6 +2249,11 @@ impl Machine {
             Special::Input => {
                 let count = get(0).ok_or_else(|| RtError::new(449))?.to_whole(0, i32::MAX as i64)? as usize;
                 let n = get(1).ok_or_else(|| RtError::new(449))?.to_i32()?;
+                if let Some(FileState::Bytes(f)) = self.files.get_mut(&n) {
+                    let t = f.text(count)?;
+                    self.push(Value::str(&t));
+                    return Ok(Flow::Next);
+                }
                 let (chars, at) = self.reading(n)?;
                 // LOF counts bytes, so reading "everything" asks for more than there are characters.
                 let end = (*at + count).min(chars.len());
@@ -2233,7 +2287,17 @@ impl Machine {
                 }
                 self.push(Value::Empty);
             }
-            Special::Dir | Special::FileLen | Special::FileDate | Special::GetAttr | Special::CurDir | Special::MkDir | Special::FileCopy | Special::Environ => return self.file_function(s, &list),
+            Special::Dir | Special::FileLen | Special::FileDate | Special::GetAttr | Special::CurDir | Special::MkDir | Special::FileCopy | Special::Environ | Special::Reach(_) => return self.file_function(s, &list),
+            Special::GetObject => {
+                let class = text(1)?.to_lowercase();
+                if text(0)?.is_empty() {
+                    let v = self.create(host, &class)?;
+                    self.push(v);
+                } else {
+                    let o = host.call_global("getobject", Args::of(vec![Value::str(&text(0)?)]), Access::Get)?;
+                    return self.outcome(host, o);
+                }
+            }
             Special::CallByName | Special::Array => return Err(RtError::new(51)),
         }
         Ok(Flow::Next)

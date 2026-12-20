@@ -45,8 +45,8 @@ export default function checks(h) {
         a.updateSettings(setUp ? { aiUrl: 'http://127.0.0.1:9/', aiModel: 'align-model' } : { aiUrl, aiModel: '' }, { quiet: true });
         ex.openAssist(tab);
         await wait();
-        await until(() => !document.querySelector('#assist-panel')?.hidden, 3000, 'the assistant panel');
-        out.push(...alignmentProblems('#assist-panel').map((p) => `${label} assistant ${tab}: ${p}`));
+        await until(() => document.querySelector(`#right-panel [data-assist-tab="${tab}"].active`), 3000, 'the assistant panel');
+        out.push(...alignmentProblems('#right-panel').map((p) => `${label} assistant ${tab}: ${p}`));
       }
     } finally {
       ex.openAssist(null);

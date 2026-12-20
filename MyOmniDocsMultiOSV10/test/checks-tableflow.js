@@ -375,6 +375,57 @@ export default function checks(h) {
       view.notes.replaceChildren();
       view.layout();
     }],
+    ['tableflow', 'footnote', 'in columns a long footnote goes on at the foot of the next pages too, on the screen and in the PDF', async () => {
+      for (const columns of [2, 3]) {
+        await page(`${paras(30, 'before')}<p>mark<sup class="fn-ref" data-note="long">1</sup> here</p>${Array.from({ length: 70 }, (_, i) => `<p>after ${i} ${words(16, i)}</p>`).join('')}`);
+        app().changeModel('columns', (m) => Object.assign(m.page, { columns, columnGap: 10 }));
+        await settle();
+        const view = v();
+        const note = document.createElement('div');
+        note.className = 'note';
+        note.dataset.noteBody = 'long';
+        note.dataset.label = '1';
+        note.innerHTML = `<p>${words(900)}</p><p>${words(1400, 3)}</p>`;
+        view.notes.replaceChildren(note);
+        view.layout();
+        const all = lines(note);
+        const pages = [...new Set(all.map((l) => l.page))].sort((a, b) => a - b);
+        expect(pages.length >= 3, () => `${columns} columns: pages of the note: ${pages}`);
+        same(pages[0], lines().find((x) => x.text.startsWith('mark')).page, `${columns} columns: it begins on the page of its mark`);
+        for (const l of all) { const b = view.boxes[l.page]; expect(l.top >= b.top + b.p.top - 3 && l.bottom <= b.top + b.p.height - b.p.bottom + 3, () => `${columns} columns: a line in the margin: ${JSON.stringify(l)}`); }
+        const text = lines();
+        for (const n of pages) {
+          const top = Math.min(...all.filter((l) => l.page === n).map((l) => l.top));
+          const low = Math.max(0, ...text.filter((l) => l.page === n).map((l) => l.bottom));
+          expect(low > 0 && low <= top, () => `${columns} columns: text and note on page ${n + 1}: ${low} ${top}`);
+          expect(drawn().some((d) => /border-top:/.test(d.style) && d.top > low - 2 && d.top < top), () => `${columns} columns: no line over the note on page ${n + 1}`);
+        }
+        const before = view.boxes.length;
+        view.layout();
+        same(view.boxes.length, before, 'as many pages when it is laid out again');
+        same((await pdfPages()).length, before, 'as many pages in the PDF');
+        view.notes.replaceChildren();
+        view.layout();
+      }
+    }],
+    ['tableflow', 'new', 'a document that says where its pages began keeps them, and flows on from where its text changes', async () => {
+      await page(Array.from({ length: 30 }, (_, i) => `<p data-ln="${i}|${i % 10 ? '|' : '0|0'}|1">line ${i}</p>`).join(''));
+      const view = v();
+      const starts = () => { const all = lines(); return all.filter((l, i) => !i || all[i - 1].page !== l.page).map((l) => l.text); };
+      // (Ten lines fill a third of a page: only their old places keep the pages so.)
+      same(starts(), ['line 0', 'line 10', 'line 20'], 'the pages it had');
+      same((await pdfPages()).length, 3, 'in the PDF too');
+      const typed = () => { view.body.dispatchEvent(new InputEvent('input', { bubbles: true, inputType: 'insertText' })); view.layout(); };
+      view.body.children[12].insertAdjacentHTML('afterend', '<p>new</p>');
+      typed();
+      expect(starts()[1] === 'line 10', () => `the pages before the change stay: ${starts()}`);
+      tidy('after a new line');
+      same((await pdfPages()).length, view.boxes.length, 'the PDF has the pages of the screen after a change');
+      view.body.children[2].insertAdjacentHTML('afterend', '<p>many</p>'.repeat(40));
+      typed();
+      tidy('after many new lines');
+      same((await pdfPages()).length, view.boxes.length, 'and with many new lines');
+    }],
     ['tableflow', 'cellBorders', 'an area of cells of a table divided over pages is drawn piece by piece, each page its own part of it', async () => {
       const zones = [{ at: [2, 0, 59, 0], borders: ['1pt solid #ff0000', '', '1pt solid #ff0000', ''], color: '#ffe0e0', x: { diagonalDown: '1pt solid #0000ff' } }];
       await page(`<p>before</p>${grid(Array.from({ length: 62 }, (_, i) => [`<p>a ${i}</p>`, '<p>b</p>']), `style="width:300pt;table-layout:fixed" ${tx({ zones })}`)}<p>after</p>`);
@@ -421,6 +472,39 @@ export default function checks(h) {
       const ops = (await pdfPages()).flatMap((p) => p.ops ?? p.layers?.flat() ?? []);
       expect(ops.filter((o) => o.op === 'image').length >= 2, () => `the area and the lines are in the PDF: ${ops.map((o) => o.op).join()}`);
       void caretAt;
+    }, WEB],
+    ['tableflow', 'insertTable', 'a table in a cell goes on over the pages too, longer than a page or not, in the PDF as on the screen', async () => {
+      const inner = (n, name) => grid(Array.from({ length: n }, (_, i) => [`<p>${name} ${i}</p>`, `<p>${i}</p>`]));
+      const view = await page(`<p>before</p>${grid([['<p>top</p>'], [`<p>over it</p>${inner(90, 'row')}<p>under it</p>${inner(12, 'more')}<p>end of the cell</p>`], ['<p>last row</p>']])}<p>after</p>`);
+      const all = tidy('a table in a cell');
+      expect(view.pages >= 3, () => `${view.pages} pages`);
+      const rows = all.filter((l) => /^row \d/.test(l.text));
+      same(rows.map((l) => Number(l.text.slice(4))), Array.from({ length: 90 }, (_, i) => i), 'its rows in their order');
+      expect(new Set(rows.map((l) => l.page)).size >= 2, 'they stand on several pages');
+      expect(all.find((l) => l.text === 'over it').page === 0 && rows[0].page === 0, 'it begins on the first page');
+      const order = ['over it', 'row 0', 'row 89', 'under it', 'more 0', 'more 11', 'end of the cell', 'last row', 'after'].map((x) => all.find((l) => l.text === x).top);
+      expect(order.every((y, i) => !i || y > order[i - 1]), () => `one under the other: ${order.map(Math.round)}`);
+      expect(drawn().length >= view.pages, () => `the cell round it is drawn on every page: ${drawn().length}`);
+      same((await pdfPages()).length, view.boxes.length, 'as many pages in the PDF');
+    }, WEB],
+    ['tableflow', 'letterShape', 'narrower and wider letters take the room they show, also after a change of their size', async () => {
+      const view = await page('<p><span style="--cw: 80">가나다 wide words 가나</span></p><p style="text-align: justify"><span style="--cw: 120; font-size: 18pt">라마바 12 사아</span></p>');
+      const boxes = () => $$('span[data-cw]:not([data-cw=""])');
+      const right = () => { for (const b of boxes()) { const s = Number(b.dataset.cw); near(parseFloat(b.style.marginInlineEnd), (b.getBoundingClientRect().width / view.zoom / s) * (s - 1), b.textContent, 0.05); } };
+      expect(boxes().length >= 10, () => `${boxes().length} boxes of letters`);
+      right();
+      const wide = boxes()[0].getBoundingClientRect().width;
+      $('span[style*="--cw"]').style.fontSize = '24pt';
+      view.layout();
+      expect(boxes()[0].getBoundingClientRect().width > wide * 1.5, 'larger letters');
+      right();
+      expect(!/content-visibility/.test(body().getAttribute('style') ?? ''), 'nothing is left on the page');
+    }, WEB],
+    ['tableflow', 'insertTable', 'lines closer than their letters are not covered by a table in the next line', async () => {
+      await page(grid([[`<p style="--em:0.25;">above</p>${grid([['<p>in it</p>']], tx({ place: { asChar: true } }))}<p>below</p>`]]));
+      const [p, t] = [$('td > p'), $('td table')].map((el) => el.getBoundingClientRect());
+      expect(p.height > 10 && t.top >= p.bottom - 1, () => `${p.height} high, the table ${t.top - p.bottom} under it`);
+      expect($('td > p').style.getPropertyValue('--em') === '0.25', 'its own spacing is kept');
     }, WEB],
   ];
 }

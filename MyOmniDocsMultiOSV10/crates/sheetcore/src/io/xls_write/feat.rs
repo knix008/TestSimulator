@@ -51,21 +51,27 @@ pub(super) fn tokens(fx: &Fx, ext: &mut Externs, v: &str, top_ref: bool) -> Opti
 
 // ───────────────────────── defined names
 
-/// NAME records: the workbook's names (in `defined` order), then one hidden `_FilterDatabase` per filtered sheet.
+/// The names that get a record.
+pub(super) fn named(doc: &Doc) -> impl Iterator<Item = (&crate::model::DefName, &Expr)> {
+    doc.names.iter().filter(|n| !n.name.is_empty() && n.name.encode_utf16().count() <= 255).filter_map(|n| Some((n, n.expr.as_deref()?)))
+}
+
+/// NAME records: the workbook's names (in `defined` order), the macros of objects, then one hidden `_FilterDatabase`
+/// per filtered sheet.
 pub(super) fn names(doc: &Doc, fx: &Fx, ext: &mut Externs) -> Vec<u8> {
     let mut out = Vec::new();
-    for n in &doc.names {
-        let Some(expr) = n.expr.as_deref() else { continue };
+    for (n, expr) in named(doc) {
         let units = utf16(&n.name);
-        if units.is_empty() || units.len() > 255 {
-            continue;
-        }
         let rgce = encode_with(expr, fx.names, fx.defined, ext, Some(doc.active.min(doc.sheets.len().saturating_sub(1)) as u16), true).unwrap_or_else(|| {
             // A name the format cannot hold still gets its record (the tName indices must stay in order): #REF!.
             vec![0x1C, 0x17]
         });
         let home = n.scope.as_deref().and_then(|s| doc.sheet_index(s)).map_or(0, |i| i as u16 + 1);
         name_record(&mut out, 0, &units, home, &rgce);
+    }
+    for m in &ext.macros {
+        // A procedure of the macro project: nothing to refer to.
+        name_record(&mut out, 0x000C, &utf16(m), 0, &[]);
     }
     for (si, s) in doc.sheets.iter().enumerate() {
         let Some(f) = s.filter.as_ref().and_then(|f| clip(&f.range)) else { continue };

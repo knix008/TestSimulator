@@ -128,16 +128,18 @@ pub(super) fn named_ext(list: &[NamedView]) -> String {
 
 const CHANGES_EXT: &str = "{6B1F2C70-5D3A-4E7B-9A60-6F6D6E69636E}";
 
-/// Recorded changes (changes.rs), which have no element of their own here.
-pub(super) fn changes_ext(changes: Option<&crate::changes::Changes>) -> String {
+/// Recorded changes (changes.rs) with what the journal of the format (revisions.rs) cannot say; `digest`: the journal
+/// they go with.
+pub(super) fn changes_ext(changes: Option<&crate::changes::Changes>, digest: Option<&str>) -> String {
     let Some(j) = changes.and_then(|c| serde_json::to_string(c).ok()) else { return String::new() };
-    format!("<ext uri=\"{CHANGES_EXT}\" xmlns:omni=\"{}\"><omni:changes>{}</omni:changes></ext>", super::pivot_write::NS_OMNI, xml_escape(&j))
+    format!("<ext uri=\"{CHANGES_EXT}\" xmlns:omni=\"{}\"><omni:changes{}>{}</omni:changes></ext>", super::pivot_write::NS_OMNI, digest.map(|d| format!(" journal=\"{d}\"")).unwrap_or_default(), xml_escape(&j))
 }
 
-pub(super) fn read_changes(root: Node) -> Option<crate::changes::Changes> {
+/// They and the digest of their journal.
+pub(super) fn read_changes(root: Node) -> Option<(crate::changes::Changes, Option<String>)> {
     let list = child(root, "extLst")?;
-    let text = children(list, "ext").find_map(|x| child(x, "changes")).and_then(|v| v.text())?;
-    serde_json::from_str(text).ok()
+    let own = children(list, "ext").find_map(|x| child(x, "changes"))?;
+    Some((serde_json::from_str(own.text()?).ok()?, attr(own, "journal").map(String::from)))
 }
 
 pub(super) fn read_named(root: Node) -> Vec<NamedView> {

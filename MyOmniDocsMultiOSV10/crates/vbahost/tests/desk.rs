@@ -216,3 +216,66 @@ fn the_application_tells_of_new_documents() {
     let r = ask("vba.start", json!({ "id": "ev", "event": { "name": "workbookopen", "doc": "2" }, "state": state, "budget": 100000 }));
     assert_eq!((r["status"].as_str(), r["output"].as_str()), (Some("done"), Some("opened In.xlsx\n")), "{r}");
 }
+
+#[test]
+fn the_macro_project_is_seen_and_changed() {
+    let code = r#"
+Sub Main()
+    Dim p As VBProject, c As VBIDE.VBComponent, m As CodeModule, x
+    Set p = ThisWorkbook.VBProject
+    Debug.Print p.Name; p.VBComponents.Count
+    For Each c In p.VBComponents
+        Debug.Print c.Name; c.Type; c.CodeModule.CountOfLines
+    Next
+    Set m = p.VBComponents("Module1").CodeModule
+    Debug.Print m.Lines(1, 1); "|"; m.CountOfDeclarationLines; m.ProcStartLine("Two", 0); m.ProcBodyLine("two", 0); m.ProcCountLines("Two", 0); m.ProcOfLine(6, 0); m.Find("y = 2", 1, 1, -1, -1)
+    m.ReplaceLine 3, "    x = 10"
+    m.InsertLines 4, "    x = 11"
+    m.DeleteLines 1
+    m.AddFromString "Dim late"
+    Set c = p.VBComponents.Add(1)
+    c.Name = "Made"
+    c.CodeModule.AddFromString "Sub Hello()" & vbCrLf & "End Sub"
+    p.VBComponents.Import "C:\w\Tool.cls"
+    p.VBComponents("Old").Export "C:\w\Old.bas"
+    p.VBComponents.Remove p.VBComponents("Old")
+    Debug.Print Application.VBE.ActiveVBProject.VBComponents.Count
+    On Error Resume Next
+    p.VBComponents.Remove p.VBComponents("ThisWorkbook")
+    Debug.Print Err.Number;
+    c.Name = "two words"
+    Debug.Print Err.Number
+End Sub"#;
+    let a = App::new("sheet", code, json!({ "key": "1", "name": "A.xlsm", "path": "C:\\w" }));
+    let source = "Option Explicit\r\nSub One()\r\n    x = 1\r\nEnd Sub\r\n' The second\r\nSub Two()\r\n    y = 2\r\nEnd Sub\r\n";
+    let modules = json!({ "name": "VBAProject", "modules": [{ "name": "ThisWorkbook", "kind": "document", "code": "" }, { "name": "Module1", "kind": "module", "code": source }, { "name": "Old", "kind": "module", "code": "Sub A()\r\nEnd Sub" }] });
+    let (r, out, asked, wishes) = a.run(|q| match q["kind"].as_str().unwrap() {
+        "modules" => modules.clone(),
+        "open" => json!({ "text": "VERSION 1.0 CLASS\r\nBEGIN\r\n  MultiUse = -1  'True\r\nEND\r\nAttribute VB_Name = \"Tool\"\r\nPublic n\r\n" }),
+        _ => json!(true),
+    });
+    assert_eq!(r["status"], "done", "{r}");
+    assert_eq!(out, "VBAProject 3 \nThisWorkbook 100  0 \nModule1 1  8 \nOld 1  2 \nOption Explicit| 1  5  6  4 TwoTrue\n 4 \n 5  5 \n");
+    assert_eq!(kinds(&asked), ["modules", "open", "save"]);
+    assert_eq!(asked[2]["text"], "Attribute VB_Name = \"Old\"\r\nSub A()\r\nEnd Sub\r\n");
+    // The page gets the modules as they are in the end, with the names they had.
+    let last = wishes.iter().rfind(|w| w["kind"] == "modules").unwrap()["modules"].clone();
+    let names: Vec<(&str, &str, &str)> = last.as_array().unwrap().iter().map(|m| (m["name"].as_str().unwrap(), m["was"].as_str().unwrap(), m["kind"].as_str().unwrap())).collect();
+    assert_eq!(names, [("ThisWorkbook", "ThisWorkbook", "document"), ("Module1", "Module1", "module"), ("Made", "", "module"), ("Tool", "", "class")]);
+    assert_eq!(last[1]["code"], "Dim late\r\nSub One()\r\n    x = 10\r\n    x = 11\r\nEnd Sub\r\n' The second\r\nSub Two()\r\n    y = 2\r\nEnd Sub\r\n");
+    // Without the user's setting the project stays shut.
+    let (r, _, _, wishes) = a.run(|_| json!({ "error": "not open to macros", "number": 1004 }));
+    assert!(r["status"] == "failed" && r["error"]["number"] == 1004 && wishes.is_empty(), "{r}");
+}
+
+#[test]
+fn closing_quitting_keys_and_a_file_by_its_path() {
+    let a = App::new("sheet", "Sub Main()\nDim b\nSet b = GetObject(\"C:\\w\\in.xlsx\")\nDebug.Print b.Name; GetObject(, \"Excel.Application\").Workbooks.Count\nApplication.SendKeys \"^c\"\nThisWorkbook.SendMail Array(\"a@example.org\", \"b@example.org\"), \"Report\"\nb.Close False\nApplication.Quit\nEnd Sub", json!({ "key": "1", "name": "A.xlsm", "path": "C:\\w" }));
+    let (_, out, asked, _) = a.run(|q| match q["kind"].as_str().unwrap() {
+        "openDoc" => json!({ "key": "2", "name": "in.xlsx", "path": "C:\\w", "book": new_book(), "state": {} }),
+        _ => json!(true),
+    });
+    assert_eq!((out.as_str(), kinds(&asked)), ("in.xlsx 2 \n", vec!["openDoc", "act", "mail", "closeDoc", "quit"]));
+    assert_eq!((&asked[1]["text"], &asked[3]["save"]), (&json!("^c"), &json!(false)));
+    assert_eq!(asked[2]["messages"], json!([{ "to": ["a@example.org", "b@example.org"], "subject": "Report", "document": true }]));
+}

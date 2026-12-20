@@ -72,7 +72,7 @@ fn bool_attr(v: bool) -> u8 {
 }
 
 /// A date as the cache writes it.
-pub(super) fn date_text(n: f64) -> String {
+pub(crate) fn date_text(n: f64) -> String {
     let (h, m, s, _) = crate::dates::hms(n);
     format!("{}T{h:02}:{m:02}:{s:02}", iso(n))
 }

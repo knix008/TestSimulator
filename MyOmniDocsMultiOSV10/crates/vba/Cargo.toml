@@ -7,6 +7,7 @@ authors.workspace = true
 
 [dependencies]
 cfb = "0.14"
+base64 = "0.22"
 encoding_rs = "0.8"
 serde_json = "1"
 # The Decimal value type (CDec), 28 digits.

@@ -20,6 +20,7 @@ import { renderPictureStyles } from './ui/picturewindows.js';
 import { renderProofSigns } from './ui/reviewwindows.js';
 import { renderMacroEditor } from './extras/macroeditor.js';
 import { renderInput, renderMessage } from './extras/vbaboxes.js';
+import { renderPermit } from './extras/permitwindow.js';
 import { renderCloudBrowser } from './extras/cloud.js';
 import { renderCustomize } from './suite/customize.js';
 import { setLanguage } from './i18n.js';
@@ -83,7 +84,9 @@ async function finish(result) {
   if (sent) return;
   sent = true;
   const [{ emitTo }, { getCurrentWindow }] = await Promise.all([tauriApi('event'), tauriApi('window')]);
-  await emitTo(spec.owner, 'dialog-result', { id: spec.id, result: result ?? null }).catch(() => {});
+  // The program itself waits for the answer of a permission window, not the page that asked.
+  if (spec.kind === 'permit') await native.invokeCommand('permit_answer', { choice: String(result ?? 'refuse') }).catch(() => {});
+  else await emitTo(spec.owner, 'dialog-result', { id: spec.id, result: result ?? null }).catch(() => {});
   await getCurrentWindow().destroy();
 }
 
@@ -126,6 +129,7 @@ async function main() {
     macroEditor: () => renderMacroEditor(p),
     vbaMessage: () => renderMessage(p),
     vbaInput: () => renderInput(p),
+    permit: () => renderPermit(p),
     cloud: () => renderCloudBrowser(p),
     customize: () => renderCustomize(p),
     // Stays open: Insert sends the TeX to the main window; the main window sends the next one to edit.

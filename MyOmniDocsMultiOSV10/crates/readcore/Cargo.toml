@@ -1,0 +1,16 @@
+[package]
+name = "readcore"
+description = "MyOmniDocs reading: lines of print and handwriting to text, in pure Rust"
+version.workspace = true
+edition.workspace = true
+authors.workspace = true
+
+[dependencies]
+# The matrix products of dictation (vector code natively and in WebAssembly).
+speechcore = { path = "../speechcore" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+rayon = "1"
+
+[dev-dependencies]
+png = "0.18"

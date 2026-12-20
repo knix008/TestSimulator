@@ -4,6 +4,7 @@
 mod object;
 
 use super::{merge_runs, push_text, style_from_name};
+use crate::lists;
 use crate::model::*;
 use crate::rtfx::{self, Line, Place};
 use crate::util;
@@ -25,6 +26,17 @@ enum Dest {
     ListText,
     Footnote,
     Header(u8),
+    /// The numberings of lists, the text of a level, and the numberings as paragraphs name them.
+    ListTable,
+    LevelText,
+    ListOverrides,
+    /// The colour of the page, as a shape.
+    Background,
+    /// The document's own properties: a name, its value.
+    PropertyNames,
+    PropertyValues,
+    /// The name of a bookmark that begins (or ends).
+    Bookmark(bool),
     /// Revision authors.
     RevTable,
     /// Text kept for a moment: comment range ids, comment author and initials.
@@ -48,6 +60,10 @@ enum Dest {
     /// What our own writer keeps of an object, and the object as others read it.
     OwnData,
     OwnShown,
+    /// An embedded file: the name of its kind, its data.
+    Object,
+    ObjectKind,
+    ObjectData,
 }
 
 #[derive(Clone, Default)]
@@ -71,6 +87,14 @@ struct State {
     /// How deep the paragraph stands in tables (0: not said; 2: in a table in a cell).
     depth: usize,
     list_level: Option<u8>,
+    /// The numbering of the paragraph, by the list overrides (0: none).
+    numbering: i32,
+    tabs: Vec<TabStop>,
+    /// The tab that comes: its kind and leader.
+    tab: TabStop,
+    /// The letter of a drop cap: how many lines high.
+    drop_cap: u8,
+    rtl: bool,
     shading: String,
     x: crate::fmtx::ParaX,
     /// Its border lines, and the one the words that come are about.
@@ -79,6 +103,8 @@ struct State {
     letters_line: Line,
     /// The font that comes is the one of East Asian letters.
     east: bool,
+    /// The languages of the letters, and of the East Asian ones.
+    languages: [u16; 2],
 }
 
 #[derive(Default)]
@@ -111,8 +137,20 @@ struct Flow {
     cell_defs: Vec<CellDef>,
     /// The row being said: a heading, kept on one page, its table's side.
     row_is: (bool, bool, &'static str),
+    row_place: RowPlace,
     /// The tables round the one being read (a table in a cell of theirs).
     outer: Vec<Level>,
+}
+
+/// Where the table of a row stands: how far in (its first cell begins there), the room between cells,
+/// the text round it.
+#[derive(Clone, Default)]
+struct RowPlace {
+    left: f32,
+    spacing: f32,
+    around: bool,
+    right: bool,
+    dist: [f32; 2],
 }
 
 /// A table being read, set aside while the one in a cell of it is read.
@@ -173,6 +211,7 @@ struct CellDef {
     shading: i32,
     ink: i32,
     lines: [Option<Line>; 4],
+    diagonals: [Line; 2],
     valign: &'static str,
     x: crate::objx::CellX,
 }
@@ -190,6 +229,15 @@ struct Reader<'a> {
     /// The space above and below that the styles give.
     style_spaces: HashMap<i32, [f32; 2]>,
     style_entry: (i32, String),
+    /// Lists: their numbers with their levels, then how paragraphs name them (number, list, first numbers).
+    lists: Vec<(i32, Vec<lists::Level>)>,
+    overrides: Vec<(i32, i32, Vec<Option<u32>>)>,
+    /// The numbering that the heading styles name.
+    style_numbering: HashMap<i32, i32>,
+    dropped: Option<(Vec<Inline>, u8)>,
+    /// Where a table of contents began: (how many blocks, levels, label); and one has just ended.
+    toc: Option<(usize, u8, String)>,
+    after_toc: bool,
     var_part: usize,
     encoding: &'static encoding_rs::Encoding,
     bytes: Vec<u8>,
@@ -198,7 +246,8 @@ struct Reader<'a> {
     doc: Document,
     pict: Option<Pict>,
     objects: object::Objects,
-    field_instr: String,
+    /// The instructions of the fields being read (one may stand in another's).
+    field_instr: Vec<String>,
     field_kind: Vec<Option<String>>,
     list_text: String,
     note_count: u32,
@@ -225,6 +274,8 @@ struct Reader<'a> {
     usual_page: Option<PageSetup>,
     page_lines: [Line; 4],
     facing: bool,
+    default_font: i32,
+    protection: &'static str,
     /// The last \\sl and whether it is a multiple of the line.
     line: i32,
 }
@@ -242,6 +293,12 @@ pub fn read(text: &str) -> util::Result<Document> {
         styles: HashMap::new(),
         style_spaces: HashMap::new(),
         style_entry: (0, String::new()),
+        lists: Vec::new(),
+        overrides: Vec::new(),
+        style_numbering: HashMap::new(),
+        dropped: None,
+        toc: None,
+        after_toc: false,
         var_part: 0,
         encoding: encoding_rs::WINDOWS_1252,
         bytes: Vec::new(),
@@ -250,7 +307,7 @@ pub fn read(text: &str) -> util::Result<Document> {
         doc: Document::new(),
         pict: None,
         objects: Default::default(),
-        field_instr: String::new(),
+        field_instr: Vec::new(),
         field_kind: Vec::new(),
         list_text: String::new(),
         note_count: 0,
@@ -273,12 +330,19 @@ pub fn read(text: &str) -> util::Result<Document> {
         usual_page: None,
         page_lines: Default::default(),
         facing: false,
+        default_font: 0,
+        protection: "",
         line: 0,
     };
     reader.run();
     reader.end_paragraph(false);
     reader.end_table();
+    let outline = reader.outline().and_then(|id| reader.levels(id)).map(|l| lists::outline(&l)).unwrap_or_default();
     let mut doc = reader.doc;
+    if let Some((name, _)) = reader.fonts.get(&reader.default_font).filter(|(name, _)| name != "Malgun Gothic") {
+        doc.look.font.clone_from(name);
+    }
+    doc.look.x.outline = outline;
     let flow = reader.flows.remove(0);
     doc.blocks = flow.blocks;
     // (Some programs end the last section too.)
@@ -310,7 +374,7 @@ pub fn read(text: &str) -> util::Result<Document> {
 /// RTF repeats the look on every run: the body size becomes the document's size, and the
 /// formatting a heading style already gives is not kept as text formatting.
 fn normalize(doc: &mut Document) {
-    let mut sizes: HashMap<u32, usize> = HashMap::new();
+    let mut sizes: std::collections::BTreeMap<u32, usize> = Default::default();
     for p in doc.paragraphs() {
         if p.style == "p" {
             for inline in &p.inlines {
@@ -324,7 +388,9 @@ fn normalize(doc: &mut Document) {
     if body > 0.0 {
         doc.look.font_size = body;
     }
-    fn strip(blocks: &mut [Block], body: f32) {
+    // What nothing needs to say again: the document's own font and language.
+    let (font, language) = (doc.look.font.clone(), doc.meta.language.clone());
+    fn strip(blocks: &mut [Block], body: f32, font: &str, language: &str) {
         for block in blocks {
             match block {
                 Block::Paragraph(p) => {
@@ -341,6 +407,12 @@ fn normalize(doc: &mut Document) {
                         "caption" => (false, true, 9.0),
                         _ => (false, false, body),
                     };
+                    if p.x.mark_size == size || p.style != "p" {
+                        p.x.mark_size = 0.0;
+                    }
+                    if p.x.mark_font == font || p.style != "p" {
+                        p.x.mark_font.clear();
+                    }
                     let styled = p.style != "p";
                     for inline in &mut p.inlines {
                         if let Inline::Text(run) = inline {
@@ -354,13 +426,21 @@ fn normalize(doc: &mut Document) {
                                     m.x.asian_font.clear();
                                 }
                             }
-                            if size > 0.0 && (run.marks.size - size).abs() < 0.01 {
+                            if (size > 0.0 && (run.marks.size - size).abs() < 0.01) || (size == 0.0 && run.marks.size == body) {
                                 run.marks.size = 0.0;
                             }
+                            if !font.is_empty() && run.marks.font == font {
+                                run.marks.font.clear();
+                            }
+                            if run.marks.x.lang == language {
+                                run.marks.x.lang.clear();
+                            }
                             if styled && bold {
+                                run.marks.x.no_bold = !run.marks.bold;
                                 run.marks.bold = false;
                             }
                             if styled && italic {
+                                run.marks.x.no_italic = !run.marks.italic;
                                 run.marks.italic = false;
                             }
                             if p.style == "code" && run.marks.font == "Consolas" {
@@ -384,7 +464,7 @@ fn normalize(doc: &mut Document) {
                 Block::Table(t) => {
                     for row in &mut t.rows {
                         for cell in &mut row.cells {
-                            strip(&mut cell.blocks, body);
+                            strip(&mut cell.blocks, body, font, language);
                         }
                     }
                 }
@@ -392,7 +472,7 @@ fn normalize(doc: &mut Document) {
             }
         }
     }
-    crate::ownstyles::for_each_story(doc, &mut |blocks| strip(blocks, body));
+    crate::ownstyles::for_each_story(doc, &mut |blocks| strip(blocks, body, &font, &language));
 }
 
 fn codepage(cp: i32) -> &'static encoding_rs::Encoding {
@@ -473,19 +553,29 @@ impl Reader<'_> {
 
     fn close_group(&mut self) {
         let closing = self.state.dest.clone();
-        let Some(previous) = self.stack.pop() else { return };
-        let parent_dest = previous.dest.clone();
+        let Some(parent_dest) = self.stack.last().map(|s| s.dest.clone()) else { return };
+        // (The groups round it are still there: what ends may ask where it stands.)
         if closing != parent_dest {
             self.end_destination(&closing);
         }
-        self.state = previous;
+        self.state = self.stack.pop().unwrap_or_default();
     }
 
     fn end_destination(&mut self, dest: &Dest) {
         match dest {
             Dest::FontTable => {}
             Dest::Field => {
-                self.field_kind.pop();
+                let kind = self.field_kind.pop().flatten();
+                if kind.as_deref() == Some("toc") && self.flows.len() == 1 {
+                    // Its entries are made again from the document.
+                    self.end_paragraph(false);
+                    if let Some((at, levels, label)) = self.toc.take() {
+                        let blocks = &mut self.flow().blocks;
+                        blocks.truncate(at);
+                        blocks.push(Block::Toc { levels, label });
+                        self.after_toc = true;
+                    }
+                }
             }
             Dest::Pict => {
                 if let Some(pict) = self.pict.take() {
@@ -493,23 +583,43 @@ impl Reader<'_> {
                 }
             }
             Dest::FieldInstruction => {
-                let instr = std::mem::take(&mut self.field_instr);
-                let word = instr.split_whitespace().next().unwrap_or("").to_ascii_uppercase();
-                let kind = match word.as_str() {
-                    "PAGE" => Some("page".to_string()),
-                    "NUMPAGES" => Some("pages".to_string()),
-                    "DATE" => Some("date".to_string()),
-                    "TIME" => Some("time".to_string()),
-                    _ if word.starts_with('=') || word == "DOCVARIABLE" => crate::import::docx::field_kind(&instr),
-                    "HYPERLINK" => Some(format!("link:{}", instr.split('"').nth(1).unwrap_or("").trim())),
-                    _ => None,
+                let instr = self.field_instr.pop().unwrap_or_default();
+                if let Some(outer) = self.field_instr.last_mut() {
+                    // A field inside another's instruction (the merge field of an IF).
+                    outer.push_str(&format!("\u{2}{}\u{3}", instr.trim()));
+                    return;
+                }
+                let kind = match super::doc::toc_field(&instr) {
+                    Some((levels, label)) if self.flows.len() == 1 && !self.state.in_table && self.toc.is_none() => {
+                        self.end_paragraph(false);
+                        self.end_table();
+                        self.toc = Some((self.flow().blocks.len(), levels, label));
+                        Some("toc".to_string())
+                    }
+                    _ => super::docx::field_kind(&instr).or_else(|| super::docx::hyperlink_field(&instr).map(|l| format!("link:{l}"))),
                 };
-                if let Some(field) = kind.as_ref().filter(|k| !k.starts_with("link:")) {
+                if let Some(field) = kind.as_ref().filter(|k| !k.starts_with("link:") && *k != "toc") {
                     let field = field.clone();
                     self.flow().inlines.push(Inline::Field { field });
                 }
                 if let Some(slot) = self.field_kind.last_mut() {
                     *slot = kind;
+                }
+            }
+            Dest::LevelText => {
+                let text = std::mem::take(&mut self.capture);
+                // (Its first character is its length.)
+                let units: Vec<u16> = text.encode_utf16().skip(1).collect();
+                let units = units.strip_suffix(&[u16::from(b';')]).unwrap_or(&units);
+                if let Some(level) = self.lists.last_mut().and_then(|l| l.1.last_mut()) {
+                    level.text = lists::text_of(units);
+                }
+            }
+            Dest::Bookmark(begins) => {
+                let name = std::mem::take(&mut self.capture).trim().to_string();
+                if !name.is_empty() && !name.starts_with('_') {
+                    let field = format!("{}:{name}", if *begins { "bm" } else { "bme" });
+                    self.flow().inlines.push(Inline::Field { field });
                 }
             }
             Dest::ListText => {
@@ -538,7 +648,18 @@ impl Reader<'_> {
             Dest::Footnote => {
                 self.end_paragraph(false);
                 self.end_table();
-                let flow = self.flows.pop().unwrap_or_default();
+                let mut flow = self.flows.pop().unwrap_or_default();
+                // (The space after its number.)
+                if let Some(Block::Paragraph(p)) = flow.blocks.first_mut() {
+                    if let Some(Inline::Text(run)) = p.inlines.first_mut() {
+                        if let Some(rest) = run.text.strip_prefix(' ') {
+                            run.text = rest.to_string();
+                        }
+                        if run.text.is_empty() {
+                            p.inlines.remove(0);
+                        }
+                    }
+                }
                 let endnote = std::mem::take(&mut self.note_is_endnote);
                 let notes = if endnote { &mut self.doc.endnotes } else { &mut self.doc.footnotes };
                 let id = (notes.len() + 1).to_string();
@@ -656,7 +777,7 @@ impl Reader<'_> {
         if self.text.get(self.pos) == Some(&b' ') {
             self.pos += 1;
         }
-        if word != "u" && word != "bin" {
+        if word != "bin" {
             self.flush_bytes();
         }
         self.word(&word, param);
@@ -704,6 +825,11 @@ impl Reader<'_> {
                         return;
                     }
                 }
+                Place::Diagonal(k) => {
+                    if self.pending_cell.get_or_insert_with(CellDef::default).diagonals[k].word(word, n, colors) {
+                        return;
+                    }
+                }
                 Place::Cell(k) => {
                     let def = self.pending_cell.get_or_insert_with(CellDef::default);
                     if def.lines[k].get_or_insert_with(Line::default).word(word, n, colors) {
@@ -713,6 +839,9 @@ impl Reader<'_> {
             }
         }
         if rtfx::letters_word(&mut s.marks.x, word, param, &self.colors) || rtfx::paragraph_word(&mut s.x, word, param) {
+            return;
+        }
+        if rtfx::notes_word(&mut self.doc.look.x.notes, word, n) {
             return;
         }
         if matches!(s.dest, Dest::Text) && rtfx::section_word(&mut self.doc.page, word, n) {
@@ -741,7 +870,41 @@ impl Reader<'_> {
                 self.doc.meta.variables.push(Default::default());
                 self.var_part = 0;
             }
-            "title" | "author" | "subject" | "keywords" | "doccomm" if matches!(s.dest, Dest::Info(_)) => s.dest = Dest::Info(word.into()),
+            "title" | "author" | "subject" | "keywords" | "doccomm" | "company" | "manager" | "category" | "creatim" | "revtim" if matches!(s.dest, Dest::Info(_)) => s.dest = Dest::Info(word.into()),
+            // A date of the document, part by part.
+            "yr" | "mo" | "dy" | "hr" | "min" | "sec" if matches!(&s.dest, Dest::Info(d) if d == "creatim" || d == "revtim") => {
+                let date = if s.dest == Dest::Info("creatim".into()) { &mut self.doc.meta.created } else { &mut self.doc.meta.modified };
+                if date.is_empty() {
+                    *date = "0000-01-01T00:00:00Z".into();
+                }
+                let (at, wide) = match word {
+                    "yr" => (0, 4),
+                    "mo" => (5, 2),
+                    "dy" => (8, 2),
+                    "hr" => (11, 2),
+                    "min" => (14, 2),
+                    _ => (17, 2),
+                };
+                if (0..if wide == 4 { 10000 } else { 100 }).contains(&n) {
+                    date.replace_range(at..at + wide, &format!("{n:0wide$}"));
+                }
+            }
+            "userprops" => s.dest = Dest::PropertyNames,
+            "propname" if s.dest == Dest::PropertyNames => self.doc.meta.custom.push(Default::default()),
+            "staticval" if s.dest == Dest::PropertyNames => s.dest = Dest::PropertyValues,
+            "background" => s.dest = Dest::Background,
+            "deflang" => self.doc.meta.language = rtfx::language_name(n as u16).into(),
+            "hyphauto" => self.doc.look.hyphenate = on,
+            "readprot" | "annotprot" | "revprot" | "formprot" => {
+                self.protection = match word {
+                    "readprot" => "readOnly",
+                    "annotprot" => "comments",
+                    "revprot" => "trackedChanges",
+                    _ => "forms",
+                }
+            }
+            "enforceprot" if on => self.doc.protection.mode = self.protection.into(),
+            "deff" => self.default_font = n,
             "pict" => {
                 let of_shape = self.in_value();
                 self.state.dest = Dest::Pict;
@@ -749,12 +912,54 @@ impl Reader<'_> {
             }
             "fldinst" => {
                 s.dest = Dest::FieldInstruction;
-                self.field_instr.clear();
+                self.field_instr.push(String::new());
             }
             "fldrslt" => s.dest = Dest::FieldResult,
             "field" => {
                 s.dest = Dest::Field;
                 self.field_kind.push(None);
+            }
+            "listtable" => s.dest = Dest::ListTable,
+            "list" if s.dest == Dest::ListTable => self.lists.push((0, Vec::new())),
+            "listlevel" if s.dest == Dest::ListTable => {
+                if let Some(l) = self.lists.last_mut().filter(|l| l.1.len() < 9) {
+                    l.1.push(lists::Level { start: 1, ..Default::default() });
+                }
+            }
+            "levelnfc" | "levelnfcn" | "levelstartat" if s.dest == Dest::ListTable => {
+                if let Some(l) = self.lists.last_mut().and_then(|l| l.1.last_mut()) {
+                    if word == "levelstartat" { l.start = n.max(0) as u32 } else { l.code = n.clamp(0, 255) as u8 }
+                }
+            }
+            "leveltext" if s.dest == Dest::ListTable => {
+                s.dest = Dest::LevelText;
+                self.capture.clear();
+            }
+            "levelnumbers" | "listname" | "liststylename" => s.dest = Dest::Skip,
+            "listid" if s.dest == Dest::ListTable => {
+                if let Some(l) = self.lists.last_mut() {
+                    l.0 = n;
+                }
+            }
+            "listoverridetable" => s.dest = Dest::ListOverrides,
+            "listoverride" if s.dest == Dest::ListOverrides => self.overrides.push((0, 0, Vec::new())),
+            "lfolevel" | "levelstartat" | "listid" | "ls" if s.dest == Dest::ListOverrides => {
+                if let Some(o) = self.overrides.last_mut() {
+                    match word {
+                        "listid" => o.1 = n,
+                        "ls" => o.0 = n,
+                        "lfolevel" => o.2.push(None),
+                        _ => {
+                            if let Some(start) = o.2.last_mut() {
+                                *start = Some(n.max(0) as u32);
+                            }
+                        }
+                    }
+                }
+            }
+            "bkmkstart" | "bkmkend" if !matches!(s.dest, Dest::Skip) || self.stack.last().is_some_and(|s| !matches!(s.dest, Dest::Skip)) => {
+                s.dest = Dest::Bookmark(word == "bkmkstart");
+                self.capture.clear();
             }
             "listtext" | "pntext" => {
                 s.dest = Dest::ListText;
@@ -851,9 +1056,8 @@ impl Reader<'_> {
                     change.author = author;
                 }
             }
-            "xe" | "tc" | "bkmkstart" | "bkmkend" | "themedata" | "colorschememapping" | "latentstyles" | "datastore" | "generator" | "listtable" | "listoverridetable"
-            | "rsidtbl" | "mmathPr" | "xmlnstbl" | "operator" | "category" | "manager" | "company" | "creatim" | "revtim" | "printim" | "buptim" | "nonshppict"
-            | "fftype" | "ffname" | "nonesttables" | "pgdsctbl" | "objdata" | "panose" => s.dest = Dest::Skip,
+            "xe" | "tc" | "themedata" | "colorschememapping" | "latentstyles" | "datastore" | "generator" | "rsidtbl" | "mmathPr" | "xmlnstbl" | "operator" | "printim" | "buptim" | "nonshppict"
+            | "fftype" | "ffname" | "nonesttables" | "pgdsctbl" | "panose" => s.dest = Dest::Skip,
             // Document.
             "ansicpg" => self.encoding = codepage(n),
             "uc" => s.uc = n.max(0) as usize,
@@ -882,7 +1086,9 @@ impl Reader<'_> {
             "s" if s.dest == Dest::StyleSheet => self.style_entry = (n, String::new()),
             "s" => s.style = n,
             // Character formatting.
+            "lang" | "langfe" if !matches!(s.dest, Dest::StyleSheet) => s.languages[usize::from(word == "langfe")] = n as u16,
             "plain" => {
+                s.languages = [0; 2];
                 s.marks = Marks::default();
                 if let Some((name, _)) = self.fonts.get(&0) {
                     let _ = name;
@@ -931,6 +1137,8 @@ impl Reader<'_> {
                 s.in_table = false;
                 s.depth = 0;
                 s.list_level = None;
+                (s.numbering, s.drop_cap, s.rtl) = (0, 0, false);
+                (s.tabs, s.tab) = Default::default();
                 s.shading.clear();
                 (s.x, s.lines, s.place, s.kept) = Default::default();
             }
@@ -960,8 +1168,21 @@ impl Reader<'_> {
             // (At least that much, unless a multiple of the line.)
             "slmult" if n == 0 && self.line > 0 => (s.x.line_rule, s.x.line_pt, s.line_height) = ("atLeast".into(), util::twips_to_pt(self.line as f32), None),
             "ilvl" => s.list_level = Some(n.clamp(0, 8) as u8),
+            "tqc" | "tqr" | "tqdec" => s.tab.kind = match word { "tqc" => "center", "tqr" => "right", _ => "decimal" }.into(),
+            "tldot" | "tlhyph" | "tlul" | "tlmdot" | "tlth" => s.tab.leader = match word { "tlhyph" => "hyphen", "tlul" | "tlth" => "underscore", _ => "dot" }.into(),
+            "tx" => {
+                let tab = std::mem::take(&mut s.tab);
+                s.tabs.push(TabStop { pos: util::twips_to_pt(n as f32), kind: if tab.kind.is_empty() { "left".into() } else { tab.kind }, ..tab });
+            }
+            "tb" => s.tab = Default::default(),
+            "rtlpar" => s.rtl = true,
+            "ltrpar" => s.rtl = false,
+            "dropcapli" => s.drop_cap = n.clamp(0, 10) as u8,
             "ls" => {
-                if s.list_level.is_none() {
+                s.numbering = n;
+                if n == 0 {
+                    s.list_level = None;
+                } else if s.list_level.is_none() {
                     s.list_level = Some(0);
                 }
             }
@@ -1007,6 +1228,22 @@ impl Reader<'_> {
                 flow.cell_defs.clear();
                 flow.row = Row { cells: std::mem::take(&mut flow.row.cells), ..Default::default() };
                 flow.row_is = (false, false, "");
+                flow.row_place = Default::default();
+            }
+            "trleft" => self.flow().row_place.left = util::twips_to_pt(n as f32),
+            "trspdl" => self.flow().row_place.spacing = util::twips_to_pt(n as f32) * 2.0,
+            "tposxl" | "tposxr" | "tposx" | "tposxc" | "tposnegx" | "tposy" | "tposnegy" | "tphpg" | "tphcol" | "tphmrg" | "tpvpara" | "tpvmrg" | "tpvpg" => {
+                let place = &mut self.flow().row_place;
+                place.around = true;
+                place.right |= word == "tposxr" || (word == "tposx" && n > 4000);
+            }
+            "tdfrmtxtLeft" => self.flow().row_place.dist[0] = util::twips_to_pt(n as f32),
+            "tdfrmtxtRight" => self.flow().row_place.dist[1] = util::twips_to_pt(n as f32),
+            "clFitText" => self.cell_def().x.squeeze = true,
+            "cldglu" | "cldgll" => {
+                let up = usize::from(word == "cldgll");
+                self.cell_def().diagonals[up] = Line::default();
+                self.state.place = Place::Diagonal(up);
             }
             "trrh" => self.flow().row.height = util::twips_to_pt(n.abs() as f32),
             "trhdr" => self.flow().row_is.0 = true,
@@ -1093,6 +1330,8 @@ impl Reader<'_> {
                 let raw = self.text[self.pos..end].to_vec();
                 if self.state.dest == Dest::Pict {
                     self.with_pict(|p| p.raw = raw);
+                } else if self.state.dest == Dest::ObjectData {
+                    self.objects.bytes.extend(raw);
                 }
                 self.pos = end;
             }
@@ -1143,9 +1382,12 @@ impl Reader<'_> {
                     self.author_entry.push(c);
                 }
             }
-            Dest::AtrfStart | Dest::AtrfEnd | Dest::AtnId | Dest::AtnAuthor | Dest::AtnRef | Dest::AtnDate | Dest::AtnParent | Dest::AtnDone => self.capture.push(c),
+            Dest::AtrfStart | Dest::AtrfEnd | Dest::AtnId | Dest::AtnAuthor | Dest::AtnRef | Dest::AtnDate | Dest::AtnParent | Dest::AtnDone | Dest::LevelText | Dest::Bookmark(_) => self.capture.push(c),
             Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_) | Dest::Annotation | Dest::ShapeText => {
                 if self.state.dest == Dest::FieldResult {
+                    if !self.field_instr.is_empty() {
+                        return;
+                    }
                     match self.field_kind.last().cloned().flatten() {
                         Some(kind) if kind.starts_with("calc:") => {
                             // What a formula shows is kept with it.
@@ -1156,11 +1398,14 @@ impl Reader<'_> {
                             }
                             return;
                         }
-                        Some(kind) if !kind.starts_with("link:") => return,
+                        Some(kind) if !kind.starts_with("link:") && kind != "toc" => return,
                         _ => {}
                     }
                 }
                 let mut marks = self.state.marks.clone();
+                if marks.x.lang.is_empty() {
+                    marks.x.lang = rtfx::language_name(self.state.languages[usize::from(c >= '\u{1100}')]).into();
+                }
                 if matches!(self.state.dest, Dest::Text | Dest::FieldResult) {
                     if let Some(id) = self.open_comments.last() {
                         marks.comment = id.clone();
@@ -1194,6 +1439,9 @@ impl Reader<'_> {
                 if c == ';' {
                     let (id, name) = std::mem::take(&mut self.style_entry);
                     self.styles.insert(id, name.trim().to_string());
+                    if self.state.numbering > 0 {
+                        self.style_numbering.insert(id, self.state.numbering);
+                    }
                     self.style_spaces.insert(id, [self.state.space_before.unwrap_or(0.0), self.state.space_after.unwrap_or(0.0)]);
                 } else {
                     self.style_entry.1.push(c);
@@ -1206,6 +1454,9 @@ impl Reader<'_> {
                     "subject" => &mut self.doc.meta.subject,
                     "keywords" => &mut self.doc.meta.keywords,
                     "doccomm" => &mut self.doc.meta.description,
+                    "company" => &mut self.doc.meta.company,
+                    "manager" => &mut self.doc.meta.manager,
+                    "category" => &mut self.doc.meta.category,
                     "docvar" if matches!(self.var_part, 1 | 2) => match self.doc.meta.variables.last_mut() {
                         Some(v) => &mut v[self.var_part - 1],
                         None => return,
@@ -1221,19 +1472,50 @@ impl Reader<'_> {
                     }
                 }
             }
-            Dest::FieldInstruction => self.field_instr.push(c),
+            Dest::FieldInstruction => {
+                if let Some(instr) = self.field_instr.last_mut() {
+                    instr.push(c);
+                }
+            }
             Dest::ListText => self.list_text.push(c),
+            Dest::PropertyNames | Dest::PropertyValues => {
+                let value = self.state.dest == Dest::PropertyValues;
+                if let Some(p) = self.doc.meta.custom.last_mut() {
+                    p[usize::from(value)].push(c);
+                }
+            }
             _ => {}
         }
     }
 
     fn inline(&mut self, inline: Inline) {
+        // (What a field shows is made again, but for a link's text.)
+        if self.state.dest == Dest::FieldResult && self.field_kind.last().cloned().flatten().is_some_and(|k| !k.starts_with("link:") && k != "toc") {
+            return;
+        }
         if matches!(self.state.dest, Dest::Text | Dest::FieldResult | Dest::Footnote | Dest::Header(_) | Dest::ShapeText) {
             self.flow().inlines.push(inline);
         }
     }
 
+    /// The levels of a numbering as paragraphs name it.
+    fn levels(&self, number: i32) -> Option<Vec<lists::Level>> {
+        let (_, id, starts) = self.overrides.iter().find(|o| o.0 == number)?;
+        let mut levels = self.lists.iter().find(|l| l.0 == *id)?.1.clone();
+        for (level, start) in levels.iter_mut().zip(starts) {
+            level.start = start.unwrap_or(level.start);
+        }
+        (!levels.is_empty()).then_some(levels)
+    }
+
+    /// The numbering of the headings: the one that the first heading styles name.
+    fn outline(&self) -> Option<i32> {
+        self.style_numbering.iter().filter_map(|(style, ls)| Some((style_from_name(self.styles.get(style)?)?, *ls))).filter(|(style, _)| matches!(*style, "h1" | "h2")).min().map(|(_, ls)| ls)
+    }
+
     fn make_paragraph(&mut self) -> Paragraph {
+        let outline = self.outline().filter(|ls| self.state.numbering == *ls);
+        let levels = if self.state.numbering > 0 { self.levels(self.state.numbering) } else { None };
         let s = &self.state;
         let mut p = Paragraph {
             style: "p".into(),
@@ -1247,6 +1529,7 @@ impl Reader<'_> {
             shading: s.shading.clone(),
             ..Default::default()
         };
+        (p.tabs, p.rtl) = (s.tabs.clone(), s.rtl);
         p.x = s.x.clone();
         rtfx::set_paragraph(&mut p, &s.lines);
         [p.keep_with_next, p.keep_lines, p.page_break_before] = s.kept;
@@ -1266,13 +1549,31 @@ impl Reader<'_> {
             (p.keep_with_next, p.x.loose) = (false, !p.keep_with_next);
         }
         let level = s.list_level;
-        if let Some(mut list) = self.pending_list.take().or_else(|| level.map(|_| ListInfo { ordered: false, level: 0, format: "disc".into(), start: 1, checked: None })) {
+        if p.heading_level().is_some() && outline.is_some() {
+            // (The headings' own numbers are the document's: look.x.outline.)
+            self.pending_list = None;
+        } else if let Some(levels) = levels {
+            self.pending_list = None;
+            let at = level.unwrap_or(0);
+            p.list = levels.get(usize::from(at)).or(levels.last()).and_then(|l| l.item(at));
+            if p.list.is_some() {
+                (p.indent_left, p.indent_first) = (0.0, 0.0);
+            }
+        } else if let Some(mut list) = self.pending_list.take().or_else(|| level.map(|_| ListInfo { ordered: false, level: 0, format: "disc".into(), start: 1, checked: None })) {
             list.level = level.unwrap_or(0);
             p.list = Some(list);
             p.indent_left = 0.0;
             p.indent_first = 0.0;
         }
+        if self.flow().inlines.is_empty() {
+            // (The look of a line without text: normalize() takes the usual one away.)
+            (p.x.mark_size, p.x.mark_font) = (self.state.marks.size, self.state.marks.font.clone());
+        }
         p.inlines = merge_runs(std::mem::take(&mut self.flow().inlines));
+        crate::marks::settle(&mut p);
+        if let Some((letter, lines)) = self.dropped.take() {
+            super::put_drop_cap(&mut p, letter, lines);
+        }
         super::take_task_box(&mut p);
         p
     }
@@ -1284,7 +1585,23 @@ impl Reader<'_> {
         if !always && self.flow().inlines.is_empty() && self.pending_list.is_none() {
             return;
         }
+        let ended = std::mem::take(&mut self.after_toc) && self.flows.len() == 1;
+        if ended && self.flow().inlines.is_empty() {
+            // (The mark of the paragraph that the table of contents ended in.)
+            return;
+        }
+        if self.state.drop_cap > 0 && !self.flow().inlines.is_empty() {
+            self.dropped = Some((std::mem::take(&mut self.flow().inlines), self.state.drop_cap));
+            return;
+        }
         let p = self.make_paragraph();
+        // An empty paragraph with only a line under it: a horizontal line.
+        let only_under = p.x.borders.len() == 4 && p.x.borders.iter().enumerate().all(|(k, b)| b.is_empty() != (k == 2));
+        if only_under && p.inlines.is_empty() && p.list.is_none() && p.style == "p" && !self.state.in_table {
+            self.end_table();
+            self.flow().blocks.push(Block::Rule);
+            return;
+        }
         if self.state.in_table {
             let deep = self.state.depth.max(1);
             self.flow().at_depth(deep);
@@ -1313,14 +1630,30 @@ impl Reader<'_> {
         let defs = flow.cell_defs.clone();
         let (head, keep, align) = flow.row_is;
         let height = flow.row.height;
-        let table = flow.table.get_or_insert_with(|| Table { borders: "grid".into(), align: align.into(), ..Default::default() });
+        let place = flow.row_place.clone();
+        let table = flow.table.get_or_insert_with(|| {
+            let mut t = Table { borders: "grid".into(), align: align.into(), ..Default::default() };
+            if place.around {
+                (t.wrap, t.align) = ("square".into(), if place.right { "right" } else { "left" }.into());
+                t.dist = util::round2(place.dist[usize::from(!place.right)].max(0.0));
+            }
+            // (To the left of the margin, by the room in the cells: no indent of its own.)
+            t.x.indent = place.left.max(0.0);
+            t.x.spacing = place.spacing;
+            t
+        });
         if head && table.header_rows as usize == table.rows.len() {
             table.header_rows += 1;
         }
         table.x.keep_rows |= keep;
         let mut row = Row { height: util::round2(height), ..Default::default() };
-        let mut previous_right = 0.0;
+        let mut previous_right = place.left;
         let mut widths = Vec::new();
+        // Where the cells above begin: their row, their number in it, their column.
+        let mut starts: Vec<(usize, usize, usize)> = Vec::new();
+        for (r, slots) in table.grid().iter().enumerate() {
+            starts.extend(slots.iter().enumerate().filter(|(_, c)| c.is_some()).enumerate().map(|(n, (column, _))| (r, n, column)));
+        }
         for (index, mut cell) in cells.into_iter().enumerate() {
             let def = defs.get(index).cloned().unwrap_or_default();
             widths.push(util::round2((def.right - previous_right).max(12.0)));
@@ -1332,7 +1665,7 @@ impl Reader<'_> {
                 cell.x.pattern_color = colors.get(def.ink.max(0) as usize).filter(|c| !c.is_empty()).cloned().unwrap_or_else(|| "#000000".into());
             }
             let color = std::mem::take(&mut cell.x.pattern_color);
-            cell.x = crate::objx::CellX { pattern_color: color, ..def.x.clone() };
+            cell.x = crate::objx::CellX { pattern_color: color, diagonal_down: def.diagonals[0].css(), diagonal_up: def.diagonals[1].css(), ..def.x.clone() };
             cell.valign = def.valign.into();
             let css = |side: usize| def.lines[side].as_ref().map_or(String::new(), |l| Some(l.css()).filter(|c| !c.is_empty()).unwrap_or_else(|| "none".into()));
             if def.lines.iter().any(Option::is_some) {
@@ -1349,13 +1682,11 @@ impl Reader<'_> {
                 continue;
             }
             if def.vmerge {
-                // Find the cell above in the same column and grow it.
-                let column = index;
-                for above in table.rows.iter_mut().rev() {
-                    if let Some(target) = above.cells.get_mut(column) {
-                        target.rowspan += 1;
-                        break;
-                    }
+                // It grows the cell above that begins in this column and reaches down to here.
+                let rows = table.rows.len();
+                if let Some((r, c, _)) = starts.iter().copied().find(|(r, c, at)| *at == index && r + table.rows[*r].cells[*c].rowspan.max(1) as usize == rows) {
+                    let cell = &mut table.rows[r].cells[c];
+                    cell.rowspan = cell.rowspan.max(1) + 1;
                 }
                 continue;
             }

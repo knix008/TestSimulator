@@ -119,6 +119,29 @@ pub fn label(name: &str, w: f64, h: f64) -> Vec<u8> {
     })
 }
 
+/// The same for a file of an object without a picture, in whole points (see `name_of_label`).
+pub fn file_label(name: &str, w: f64, h: f64) -> Vec<u8> {
+    label(name, w.round(), h.round())
+}
+
+/// The name on a picture that `file_label` made: nothing to keep.
+pub fn name_of_label(picture: &[u8]) -> Option<String> {
+    let int = |at: usize| picture.get(at..at + 4).map(|b| i32::from_le_bytes([b[0], b[1], b[2], b[3]]));
+    if int(0)? != 1 {
+        return None;
+    }
+    // The record with the text.
+    let mut at = 88;
+    while int(at)? != 84 {
+        at += usize::try_from(int(at + 4)?).ok().filter(|n| *n >= 8)?;
+    }
+    let units = usize::try_from(int(at + 44)?).ok()?;
+    let units: Vec<u16> = picture.get(at + 76..at + 76 + units * 2)?.chunks_exact(2).map(|c| u16::from_le_bytes([c[0], c[1]])).collect();
+    let name = String::from_utf16_lossy(&units);
+    let size = |at: usize| int(at).map(|v| (f64::from(v) * 72.0 / 2540.0).round());
+    (label(&name, size(32)?, size(36)?) == picture).then_some(name)
+}
+
 /// A chart: its title, axes with lines, bars, lines, dots or slices, and the legend.
 pub fn emf(c: &Chart, theme: &Theme, w: f64, h: f64) -> Vec<u8> {
     let (w, h) = (w.clamp(60.0, 2900.0), h.clamp(45.0, 2900.0));

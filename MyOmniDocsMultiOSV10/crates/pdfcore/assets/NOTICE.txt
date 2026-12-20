@@ -1,0 +1,2 @@
+cmyk.icc: how process inks look on coated paper of a web press (US Web Coated, CGATS TR 001), a small
+version 2 profile of the "Compact ICC Profiles" collection. Public domain (CC0 1.0).

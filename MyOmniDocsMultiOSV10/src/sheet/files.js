@@ -45,7 +45,7 @@ export function filesPart({ app, ed, S, C }) {
     }
   }
 
-  /** File → Encrypt with password: the next save as .xlsx or .ods writes a locked package. */
+  /** File → Encrypt with password: the next save as .xlsx, .ods or .xls writes a locked file. */
   async function encrypt() {
     const v = await formDialog({ title: t('cmd.encryptDoc'), icon: 'fileLock', note: t('sheet.f.lockNote'), fields: [
       { id: 'password', label: t('encrypt.password'), icon: 'fileLock', type: 'password', value: '', autofocus: true },

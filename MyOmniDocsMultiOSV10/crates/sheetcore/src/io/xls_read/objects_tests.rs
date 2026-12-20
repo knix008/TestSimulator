@@ -196,7 +196,7 @@ fn linked_pictures_are_seen_elsewhere_and_come_back_once() {
         assert!(same(&s.misc.cameras[0]), "{:?}", s.misc.cameras);
     };
     let args = json!({ "cameraPictures": pics });
-    let xls = xls_write::write_drawn(&wb, &[], &crate::misc::api::camera_pictures(&args)).unwrap();
+    let xls = xls_write::write_drawn(&wb, &[], &crate::misc::api::camera_pictures(&args), &[]).unwrap();
     check_structure(&xls);
     check(&xls_read::read_plain(&xls).unwrap().doc.sheets[0]);
     check(&xls_read::read(&xls).unwrap().doc.sheets[0]);

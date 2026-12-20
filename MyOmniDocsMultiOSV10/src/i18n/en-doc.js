@@ -266,6 +266,8 @@ export default {
   'cmd.mailFromFile': 'Use an existing list…', 'cmd.mailTypeList': 'Type a new list…', 'cmd.mailEditList': 'Edit recipient list…', 'cmd.mailRemoveData': 'Remove the recipient list',
   'cmd.mailInsertField': 'Insert merge field…', 'cmd.mailIfField': 'Rule: If… Then… Else…', 'cmd.mailRecordField': 'Rule: Record number', 'cmd.mailNextRecordField': 'Rule: Next record',
   'cmd.mailPreview': 'Preview results', 'cmd.mailFirst': 'First record', 'cmd.mailPrev': 'Previous record', 'cmd.mailNext': 'Next record', 'cmd.mailLast': 'Last record',
+  'cmd.mailFinishMail': 'Finish: send as e-mail…', 'merge.mailField': 'Field with the address', 'merge.mailSubject': 'Subject', 'merge.mailAs': 'Send as', 'merge.mailAs.html': 'Formatted message', 'merge.mailAs.text': 'Plain text', 'merge.mailAs.docx': 'Attached document (.docx)',
+  'merge.mailNote': 'One message for each record with an address. «Field» in the subject is replaced. Nothing is sent before you confirm the number and the recipients.',
   'cmd.mailFinishDoc': 'Finish: edit individual documents', 'cmd.mailFinishFiles': 'Finish: save each as a file…', 'cmd.mailFinishPdf': 'Finish: to PDF…', 'cmd.mailFinishPrint': 'Finish: print…',
   'cmd.envelopes': 'Envelopes…', 'cmd.labels': 'Labels…',
   'cmd.restrictEditing': 'Restrict editing…', 'cmd.stopProtection': 'Stop protection…', 'cmd.compareDocs': 'Compare documents…', 'cmd.combineDocs': 'Combine documents…',

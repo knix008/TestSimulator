@@ -1,6 +1,6 @@
 // 한국어: 개체 속성 창과 글상자, 묶음, 캡션, 수식·누름틀·글맵시 (ko.js 에 합쳐짐; en-drawing.js 와 키가 같다).
 export default {
-  'cmd.objectProps': '개체 속성…', 'cmd.shapeText': '도형 안에 글 쓰기', 'cmd.objectData': '개체의 원본 파일 저장…',
+  'cmd.objectProps': '개체 속성…', 'cmd.shapeText': '도형 안에 글 쓰기', 'cmd.openObject': '포함된 파일 열기', 'cmd.objectData': '개체의 원본 파일 저장…',
   'cmd.insertFilm': '동영상…', 'cmd.playFilm': '동영상 재생', 'cmd.saveFilm': '동영상 파일 저장…', 'film.film': '동영상', 'film.films': '동영상 파일', 'film.saveButton': '파일로 저장', 'film.none': '동영상을 나타내는 그림을 고르세요.', 'film.noFile': '이 동영상은 문서 안에 들어 있지 않습니다.', 'film.away': '동영상 파일이 문서 밖에 있습니다: {name}', 'film.cannot': '여기서 재생할 수 없는 형식입니다. 파일로 저장해 다른 프로그램으로 여세요.',
   'ox.note': '바꾼 값만 적용됩니다. 길이는 mm, 선 굵기와 흐림은 pt 단위입니다.', 'ox.noText': '이 개체 안에는 글을 쓸 수 없습니다.', 'ox.noData': '이 개체에는 따로 들어 있는 원본 파일이 없습니다.', 'ox.group': '묶은 개체', 'ox.asIs': '그대로',
   'ox.tab.size': '크기', 'ox.tab.place': '배치', 'ox.tab.margins': '여백·캡션', 'ox.tab.picture': '그림', 'ox.tab.text': '글상자', 'ox.tab.line': '선', 'ox.tab.fill': '채우기', 'ox.tab.effects': '효과', 'ox.tab.equation': '수식', 'ox.tab.field': '양식', 'ox.tab.art': '글맵시', 'ox.tab.about': '설명',

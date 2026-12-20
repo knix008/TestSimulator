@@ -3,6 +3,7 @@
 use super::features::{page_rows, quote_sheet};
 use super::pivot_write::{own_json, sign, NEXT, PIVOT_EXT, PREVIOUS, SHOW, SUBTOTALS, TESTS};
 use crate::addr::Rect;
+use crate::io::pivot_records::Records;
 use crate::model::{Pivot, PivotCalc, PivotField, PivotFilter, PivotGroup, PivotGroupItem, PivotStyle, PivotTest, PivotTop, PivotValue};
 use crate::pivot::data::{all_items, Limits};
 use crate::pivot::{func_caption, item_cmp, item_text};
@@ -56,6 +57,27 @@ impl Field {
 
 fn elements<'a, 'i>(n: Option<Node<'a, 'i>>) -> Vec<Node<'a, 'i>> {
     n.map(|n| n.children().filter(|x| x.is_element()).collect()).unwrap_or_default()
+}
+
+/// The records of a cache: a column for every field that is neither a group nor a formula.
+pub(super) fn records(cache_xml: &str, records_xml: &str) -> Option<Records> {
+    let cx = parse_xml(cache_xml).ok()?;
+    let rx = parse_xml(records_xml).ok()?;
+    let mut out = Records::default();
+    let mut shared_items: Vec<Vec<Value>> = Vec::new();
+    for f in children(child(cx.root_element(), "cacheFields")?, "cacheField").filter(|f| flag(*f, "databaseField") != Some(false)) {
+        let s = child(f, "sharedItems");
+        let list = elements(s);
+        out.dates.push(list.iter().any(|n| n.has_tag_name((n.tag_name().namespace().unwrap_or(""), "d"))) || s.is_some_and(|s| flag(s, "containsDate") == Some(true)));
+        out.names.push(attr(f, "name").unwrap_or("").to_string());
+        shared_items.push(list.iter().map(|n| shared(*n)).collect());
+    }
+    for r in children(rx.root_element(), "r") {
+        let values = elements(Some(r));
+        let row = values.iter().zip(&shared_items).map(|(n, s)| if n.tag_name().name() == "x" { num::<usize>(*n, "v").and_then(|k| s.get(k)).cloned().unwrap_or_default() } else { shared(*n) });
+        out.rows.push(row.collect());
+    }
+    Some(out)
 }
 
 /// The fields of a cache definition, with the groups and formulas in them.
@@ -207,12 +229,16 @@ pub(super) fn read_with(table_xml: &str, cache_xml: &str, n: usize, fmt: &dyn Fn
     let cx = parse_xml(cache_xml).ok()?;
     let t = tx.root_element();
     let c = cx.root_element();
-    let ws = child(c, "cacheSource").and_then(|s| child(s, "worksheetSource"))?;
-    let src_ref = attr(ws, "ref").or(attr(ws, "name"))?.replace('$', "");
-    let source = match attr(ws, "sheet").filter(|_| attr(ws, "ref").is_some()) {
-        Some(s) => format!("{}!{src_ref}", quote_sheet(s)),
-        None => src_ref,
-    };
+    // Nothing to name when the data is not in this workbook (another file is named by a relationship).
+    let cells = child(c, "cacheSource").and_then(|s| child(s, "worksheetSource")).filter(|w| attr(*w, "id").is_none());
+    let source = cells.and_then(|w| {
+        let area = attr(w, "ref").or(attr(w, "name"))?.replace('$', "");
+        Some(match attr(w, "sheet").filter(|_| attr(w, "ref").is_some()) {
+            Some(s) => format!("{}!{area}", quote_sheet(s)),
+            None => area,
+        })
+    });
+    let source = source.unwrap_or_default();
     let (fields, groups, calc) = fields(c);
     let name_of = |i: i64| -> Option<String> { usize::try_from(i).ok().and_then(|i| fields.get(i)).map(|f| f.name.clone()) };
     let ids = |tag: &str| -> Vec<i64> { child(t, tag).map(|n| children(n, "field").filter_map(|f| num(f, "x")).collect()).unwrap_or_default() };

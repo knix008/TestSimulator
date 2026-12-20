@@ -49,6 +49,8 @@ fn to_value<T: serde::Serialize>(value: T) -> Result<Value, String> {
 /// - master documents: `subPart {doc, taken, page?, last}`, `masterLinks {doc}` (master.rs)
 /// - `readability {doc}`, `accessibility {doc}`, `inspect {doc}`, `clean {doc, parts}`
 /// - `equationScript {script}` → {tex}, `{tex}` → {script};  `pictureShown {name, url}` → {url, kept} or null
+/// - `embedFile {name, data}` → the picture of a file put in a document (model.rs Image);
+///   `embeddedFile {image}` → {name, data} of the file in it, or null
 /// - `qrCode {text, level}`, `barcode {text, kind}` → SVG
 pub fn call(method: &str, args: &Value) -> Result<Value, String> {
     match method {
@@ -181,6 +183,12 @@ pub fn call(method: &str, args: &Value) -> Result<Value, String> {
         "pictureShown" => {
             let (_, bytes) = crate::util::parse_data_url(arg_str(args, "url")?).ok_or("bad picture")?;
             Ok(crate::picconv::shown(&bytes, arg_str(args, "name")?).map_or(Value::Null, |(made, name)| json!({ "url": crate::util::data_url(&made, &name), "kept": crate::util::packed_url(&bytes, arg_str(args, "name").unwrap_or("picture")) })))
+        }
+        "embedFile" => to_value(crate::embedded::picture(arg_str(args, "name")?, &arg_bytes(args)?).ok_or("the file cannot be embedded")?),
+        "embeddedFile" => {
+            let image: model::Image = serde_json::from_value(args.get("image").cloned().unwrap_or(Value::Null)).map_err(|e| e.to_string())?;
+            let file = crate::embedded::of(&model::Image { graphic: None, ..image }).and_then(|e| e.file);
+            Ok(file.map_or(Value::Null, |(name, data)| json!({ "name": name, "data": b64().encode(data) })))
         }
         "barcode" => crate::codes::barcode_svg(arg_str(args, "text")?, args.get("kind").and_then(Value::as_str).unwrap_or("code128")).map(Value::String).ok_or_else(|| "BAD_BARCODE_TEXT".to_string()),
         other => Err(format!("unknown method: {other}")),

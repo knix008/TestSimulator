@@ -4,6 +4,8 @@ import { pointerDrag, escapeHtml } from '../ui/dom.js';
 import { section, row, num, color, actions } from '../office/panel.js';
 import { swatchMenu } from '../office/common.js';
 import { showMenu } from '../ui/menu.js';
+import { shapesToPage } from './pdfclip.js';
+import { formDialog } from './pdfdialog.js';
 
 import { t } from '../i18n.js';
 
@@ -21,7 +23,8 @@ export function gripAt(e, at, [x, y, w, h]) {
   return Object.keys(corner).find((k) => Math.abs(at.x - corner[k][0]) < near && Math.abs(at.y - corner[k][1]) < near);
 }
 
-/** A frame pulled to another place, or at a corner to another size (Shift: without keeping its shape). */
+/** A frame pulled to another place, or at a corner to another size (Shift: without keeping its shape).
+ * `done(box, event, corner)` at the end; the box is null when it was only pressed. */
 export function pullFrame(e, event, at, start, cls, done) {
   const [x, y, w, h] = start;
   const grip = gripAt(e, at, start);
@@ -40,7 +43,7 @@ export function pullFrame(e, event, at, start, cls, done) {
       }
       ['x', 'y', 'width', 'height'].forEach((k, i) => svg?.setAttribute(k, rect[i]));
     },
-    end: () => done(rect),
+    end: (ev) => done(rect, ev, grip),
   });
 }
 
@@ -82,13 +85,33 @@ export async function pickShapesIn(e, page, rect, add = false) {
   choose(e, page, [...had, ...list.filter((s) => !had.some((x) => x.key === s.key))]);
 }
 
+/** Picks the drawings with these keys (those just put on a page). */
+export async function chooseShapes(e, page, keys) { choose(e, page, keys.length ? await ask(e, page, { keys }) : []); }
+
+/** The page under the pointer, with the place on it. */
+export function pageUnder(e, event) {
+  const node = document.elementsFromPoint(event.clientX, event.clientY).map((x) => x.closest('.pdf-page')).find((x) => x && e.pagesEl.contains(x));
+  if (!node) return null;
+  const box = node.getBoundingClientRect();
+  return { page: Number(node.dataset.page), x: (event.clientX - box.left) / e.scale, y: (event.clientY - box.top) / e.scale };
+}
+
 /** A press with the drawing tool. */
 export function pressShape(e, event, at) {
   const sel = e.shapes?.page === at.page ? e.shapes : null;
   const r = sel?.rect;
   const pad = 3 / e.scale;
   if (sel && !event.shiftKey && (gripAt(e, at, r) || (at.x >= r[0] - pad && at.y >= r[1] - pad && at.x <= r[0] + r[2] + pad && at.y <= r[1] + r[3] + pad))) {
-    pullFrame(e, event, at, r, 'pdf-shape-sel', (rect) => (rect ? changeShapes(e, { rect }) : pickShape(e, at)));
+    // The frame stays in sight over the pages it is pulled across.
+    at.node.style.zIndex = '3';
+    pullFrame(e, event, at, r, 'pdf-shape-sel', (rect, ev, grip) => {
+      at.node.style.zIndex = '';
+      if (!rect) { pickShape(e, at); return; }
+      const to = grip ? null : pageUnder(e, ev);
+      const keep = Boolean(ev?.ctrlKey && !grip);
+      if (!to || (to.page === at.page && !keep)) { changeShapes(e, { rect }); return; }
+      shapesToPage(e, to.page, [to.x - (at.x - r[0]), to.y - (at.y - r[1]), r[2], r[3]], keep).catch((error) => e.ctx.showError?.(error));
+    });
     return;
   }
   const ghost = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
@@ -146,6 +169,17 @@ export function shapesPart(app, { ed, C, has }) {
     'pdf.shapeLine': C('pdf.shapeLine', 'pdfShapeLine', () => tint('pdf.shapeLine', 'stroke'), on),
     'pdf.shapeWidth': C('pdf.shapeWidth', 'pdfShapeWidth', () => showMenu([0.25, 0.5, 1, 1.5, 2, 3, 4, 6, 8].map((w) => ({ label: `${w} pt`, icon: 'pdfShapeWidth', checked: Number(same('width')) === w ? true : undefined, run: () => changeShapes(ed(), { width: w }) })), app.anchor('pdf.shapeWidth')), on),
     'pdf.turnShape': C('pdf.turnShape', 'pdfTurnShape', () => changeShapes(ed(), { angle: 90 }), on),
+    'pdf.shapeToPage': C('pdf.shapeToPage', 'pdfShapeToPage', async () => {
+      const e = ed();
+      const v = await formDialog({ title: t('pdf.shapeToPage').replace(/…$/, ''), icon: 'pdfShapeToPage', fields: [
+        { id: 'page', label: t('pdf.page'), icon: 'goTo', type: 'number', value: Math.min(e.pageCount, e.shapes.page + 2), min: 1, max: e.pageCount, autofocus: true },
+        { id: 'keep', label: t('pdf.shapeToPage.keep'), icon: 'duplicate', type: 'checkbox', value: false },
+      ] });
+      const page = Math.round(Number(v?.page)) - 1;
+      if (!v || !e.shapes || !(page >= 0 && page < e.pageCount) || (page === e.shapes.page && !v.keep)) return;
+      await shapesToPage(e, page, null, v.keep);
+    }, on),
+    'pdf.duplicatePicked': C('pdf.duplicatePicked', 'duplicate', () => ed().duplicate(), { enabled: () => has() && ed().pickedHere(), key: 'Ctrl+D' }),
     'pdf.deleteShape': C('pdf.deleteShape', 'pdfDeleteShape', () => changeShapes(ed(), { remove: true }), on),
   };
   /** What is picked, for the right panel. */
@@ -159,7 +193,7 @@ export function shapesPart(app, { ed, C, has }) {
       tintRow('pdfShapeLine', t('pdf.shape.lineColor'), 'stroke', 'shapeLine', '#000000'),
       lined ? row('pdfShapeWidth', t('pdf.strokeWidth'), num('shapeWidth', Number(same('width')) || 1, 0, 100, 0.25, 'pt')) : '',
       row('resetSize', t('pdf.shape.size'), `<code>${e.shapes.rect.slice(2).map((v) => Math.round(v / 72 * 254) / 10).join(' × ')} mm</code>`),
-      actions([['pdf.turnShape', 'pdfTurnShape', t('pdf.turnShape')], ['pdf.deleteShape', 'pdfDeleteShape', t('action.delete')]]),
+      actions([['copy', 'copy', t('cmd.copy')], ['cut', 'cut', t('cmd.cut')], ['pdf.duplicatePicked', 'duplicate', t('pdf.duplicatePicked')], ['pdf.shapeToPage', 'pdfShapeToPage', t('pdf.shapeToPage')], ['pdf.turnShape', 'pdfTurnShape', t('pdf.turnShape')], ['pdf.deleteShape', 'pdfDeleteShape', t('action.delete')]]),
     ].join(''));
   }
   function field(key, value) {

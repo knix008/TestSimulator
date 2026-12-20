@@ -7,6 +7,7 @@ import * as native from '../platform/native.js';
 import { t, getLanguage as lang } from '../i18n.js';
 import { confirmDialog } from '../ui/dialog.js';
 import { pictureAsks } from './vbapictures.js';
+import { actAsks } from './vbaacts.js';
 
 const RISKY = /\.(exe|com|scr|pif|cpl|dll|ocx|sys|drv|msi|msp|mst|bat|cmd|psm?1|psd1|vbs|vbe|js|jse|wsf|wsh|hta|lnk|url|reg|inf|jar|sh|app|desktop|scf|library-ms)[. ]*$/i;
 
@@ -16,6 +17,8 @@ export const disk = {
   files: (what, path, more = {}) => invoke('macro_files', { what, path, ...more }),
   read: (path) => native.readBase64({ path }),
   write: (path, data) => native.writeBase64({ path }, data, native.extOf(path) || 'txt', 'export'),
+  act: (request) => invoke('macro_act', { request }),
+  actEnd: (run) => { invoke('macro_act_end', { run }).catch(() => {}); },
   open: (path, password) => H.openFile({ path, password }),
   saveDoc: (doc, options) => H.saveDocument(doc, options),
   choose: native.chooseFiles, save: native.saveBytes, savePath: native.chooseSavePath, folder: native.chooseFolder,
@@ -97,11 +100,12 @@ const known = (x) => (x ? { ...x, date: serial(x.ms ?? 0) } : null);
 
 /**
  * The answers to a macro's questions about documents and files.
- * ctx: { run() → the run, stateFor(doc), settle(doc): the macro's changes become a step of the document }.
+ * ctx: { run() → the run, stateFor(doc), modules(doc), write(doc): the modules it changed, settle(doc): the macro's changes become a step of the document }.
  */
 export function docAsks(ctx) {
   const run = () => ctx.run();
-  const home = () => placeOf(run().doc) || run().place || '';
+  // (The folder ChDir named, else the document's.)
+  const home = () => run().cwd || placeOf(run().doc) || run().place || '';
   const at = (path) => resolvePath(path, home());
   const onDisk = () => { if (!disk.on) throw new Refused(t('macro.vba.files.desktopOnly')); };
 
@@ -181,6 +185,7 @@ export function docAsks(ctx) {
   /** Saves a document under its name or another one; false: it was not saved. */
   async function save(doc, { as = false, name = null, copy = false, ext = null } = {}) {
     ctx.settle(doc);
+    await ctx.write?.(doc);
     if (name && disk.on) {
       let path = at(name);
       if (!native.extOf(path)) path += `.${ext ?? extOf(doc)}`;
@@ -220,6 +225,7 @@ export function docAsks(ctx) {
   const mine = () => H.state.docs.filter((d) => d !== run().doc && run().grants.docs.has(d));
 
   return {
+    ...actAsks({ run, at, home, target, settle: ctx.settle, nameOf, disk, modules: ctx.modules }),
     ...pictureAsks({ settle: ctx.settle, target, read: (path) => bytesOf(at(path)), write: writeFile, picker: disk }),
     attach: async (q) => { const doc = target(q); await useDoc(doc); return hand(doc); },
     openDoc: async (q) => {
@@ -252,13 +258,15 @@ export function docAsks(ctx) {
     },
     saveAll: async () => { for (const doc of [...mine(), run().doc]) await save(doc); return true; },
     closeAll: async () => { for (const doc of mine()) if (!(await close(doc, {}))) return false; if (await close(run().doc, {})) run().ending = true; return true; },
-    quit: () => { run().after.push(() => H.requestExit()); run().ending = true; return true; },
+    // (A browser's page does not close: its documents do, and the start page is left.)
+    quit: () => { run().after.push(async () => { if (desktop) { await H.requestExit(); return; } for (const doc of [...H.state.docs]) if (!(await H.closeDocument(doc))) return; }); run().ending = true; return true; },
     open: async (q) => {
       const bytes = await bytesOf(at(q.path));
-      if (!bytes) { if (q.append) return null; throw Object.assign(new Refused(t('macro.vba.files.missing', { name: q.path })), { number: 53 }); }
-      return { text: decode(bytes) };
+      if (!bytes) { if (q.append || q.bytes) return null; throw Object.assign(new Refused(t('macro.vba.files.missing', { name: q.path })), { number: 53 }); }
+      return q.bytes ? { data: native.toBase64(bytes) } : { text: decode(bytes) };
     },
     save: async (q) => {
+      if (q.data !== undefined) return writeFile(q.path, native.fromBase64(q.data), t('macro.vba.dataFile'));
       // A byte order mark, so that other programs read the letters of every language.
       const text = new TextEncoder().encode(q.text);
       const bytes = text.length === q.text.length ? text : new Uint8Array([0xef, 0xbb, 0xbf, ...text]);
@@ -267,6 +275,7 @@ export function docAsks(ctx) {
     files: async (q) => {
       if (q.what === 'current') return { text: home() };
       const path = at(q.path);
+      if (q.what === 'chdir') { run().cwd = path.replace(/(.[^:])[\\/]+$/, '$1'); return true; }
       if (!disk.on && q.what === 'stat' && run().files.has(path)) { const { file } = run().files.get(path); return known({ path, folder: false, size: file?.size ?? 0, ms: file?.lastModified ?? 0 }); }
       onDisk();
       if (q.what === 'dir') {

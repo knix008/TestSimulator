@@ -3,7 +3,7 @@
 
 pub mod api;
 pub mod builds;
-mod chartpic;
+pub mod chartpic;
 pub mod cutout;
 pub mod deck;
 pub mod diagram;
@@ -16,6 +16,7 @@ pub mod layouts;
 pub mod model;
 pub mod odp;
 pub mod patterns;
+pub mod pict;
 pub mod ppt;
 mod ppt95;
 mod ppt_draw;

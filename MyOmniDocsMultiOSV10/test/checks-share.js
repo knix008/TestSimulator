@@ -48,7 +48,7 @@ export default function checks(h) {
     await until(() => !state.busy, 10000, 'the answer');
     expect(!state.error, () => `${id}: ${state.error}`);
     expect(state.answer, `${id}: no answer`);
-    expect(document.querySelector('#assist-panel:not([hidden]) [data-assist-answer]'), `${id}: the answer is not previewed in the panel`);
+    expect(document.querySelector('#right-panel [data-assist-answer]'), `${id}: the answer is not previewed in the panel`);
     return state.answer;
   }
   const aiInsert = async () => { expect(await ex().ai.insertAnswer(), 'nothing was inserted'); await settle(); };
@@ -432,7 +432,7 @@ export default function checks(h) {
     ['collab', 'collab.panel', 'shows participants and chat (or how to start a session)', async () => {
       await setDoc('<p>x</p>');
       await exec('collab.panel');
-      const panel = await until(() => document.querySelector('#assist-panel:not([hidden])'), 3000, 'the panel');
+      const panel = await until(() => document.querySelector('#right-panel [data-assist-host]') && document.querySelector('#right-panel'), 3000, 'the panel');
       expect(panel.querySelector('[data-assist-tab="people"].active'), 'not the people tab');
       expect(panel.textContent.includes(await tr('collab.none')), 'no hint without a session');
       if (DESKTOP) {
@@ -446,7 +446,7 @@ export default function checks(h) {
         } finally { await ex().collab.leaveSession(); }
       }
       await exec('collab.panel');
-      expect(document.querySelector('#assist-panel').hidden, 'did not close');
+      expect(!document.querySelector('[data-assist-host], [data-assist-tab]:not([data-assist-tab="ai"])'), 'did not close');
     }],
     ['collab', 'collab.saveVersion', 'keeps a named version; restoring it brings the text back as one undo step', async () => {
       const view = await setDoc('<p>Version one text</p>');
@@ -479,7 +479,7 @@ export default function checks(h) {
       await ex().versions.saveVersion(doc, 'Sheet version');
       await setCells(e, [[0, 0, 'later value']]);
       await exec('collab.versions');
-      const panel = await until(() => document.querySelector('#assist-panel:not([hidden]) [data-assist-tab="versions"].active') && document.querySelector('#assist-panel'), 3000, 'the versions panel');
+      const panel = await until(() => document.querySelector('#right-panel [data-assist-tab="versions"].active') && document.querySelector('#right-panel'), 3000, 'the versions panel');
       const button = await until(() => panel.querySelector('[data-version-restore]'), 4000, 'a version to restore');
       button.click();
       const confirm = await until(() => document.querySelector('.dialog-overlay .popup[data-dialog="confirm"]') ?? (DESKTOP ? true : null), 3000, 'the question');
@@ -510,18 +510,76 @@ export default function checks(h) {
     }],
 
     // ── the AI assistant
-    ['ai', 'ai.panel', 'opens and closes the assistant panel (Ctrl+Shift+A); without a server it offers the settings', async () => {
+    ['ai', 'ai.panel', 'opens and closes the assistant panel (Ctrl+Alt+A); without a server it offers the settings', async () => {
       await setDoc('<p>x</p>');
       app().updateSettings({ aiModel: '' }, { quiet: true });
       await exec('ai.panel');
-      const panel = await until(() => document.querySelector('#assist-panel:not([hidden])'), 3000, 'the panel');
+      const panel = await until(() => document.querySelector('#right-panel [data-assist-host]') && document.querySelector('#right-panel'), 3000, 'the panel');
       expect(panel.querySelector('[data-assist="ai-settings"]'), 'no way to the settings');
       aiOn();
       ex().renderAssist();
       expect(panel.querySelectorAll('[data-ai-action]').length >= 9, 'the word processor\'s actions are not offered');
       await exec('ai.panel');
-      expect(panel.hidden, 'did not close');
-      expect(app().commands['ai.panel'].key === 'Ctrl+Shift+A', 'no shortcut');
+      expect(!document.querySelector('[data-assist-host], [data-assist-tab]:not([data-assist-tab="ai"])'), 'did not close');
+      expect(app().commands['ai.panel'].key === 'Ctrl+Alt+A', 'no shortcut');
+      const same = Object.entries(app().commands).filter(([id, c]) => id !== 'ai.panel' && c.key === 'Ctrl+Alt+A').map(([id]) => id);
+      expect(!same.length, () => `the shortcut is also that of ${same}`);
+      document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', ctrlKey: true, altKey: true, bubbles: true, cancelable: true }));
+      await settle();
+      expect(document.querySelector('[data-assist-host]'), 'the shortcut does not open it');
+      await exec('ai.panel');
+    }],
+    ['ai', 'ai.panel', 'is a tab of the right panel in every editor: the document keeps its width, the panel its other tabs', async () => {
+      const a = app();
+      const { rightOpen } = a.state.settings;
+      const row = () => document.querySelector('#right-panel .panel-tabs');
+      const width = () => Math.round(document.querySelector('#doc-host').getBoundingClientRect().width);
+      const each = async (kind) => {
+        a.updateSettings({ rightOpen: true }, { quiet: true });
+        await settle();
+        const before = width();
+        const own = row().children.length;
+        expect(row().querySelector('[data-assist-tab="ai"]:not(.active)'), `${kind}: the AI tab is not always there`);
+        await exec('ai.panel');
+        await settle();
+        expect(width() === before, () => `${kind}: the document is ${width()} px wide, not ${before}`);
+        expect(row().children.length === own && row().querySelectorAll('.active').length === 1 && row().querySelector('[data-assist-tab="ai"].active'), `${kind}: no tab of its own`);
+        expect(document.querySelector('#right-panel .panel-name').textContent === row().querySelector('.active').title, `${kind}: the title is another tab's`);
+        // Another tab of the panel and back; the words in the box stay.
+        const box = document.querySelector('[data-assist-prompt]');
+        if (box) { box.value = 'keep me'; box.dispatchEvent(new Event('input', { bubbles: true })); }
+        row().querySelector('.panel-tab:not([data-assist-tab])').click();
+        await settle();
+        expect(!document.querySelector('[data-assist-host]') && row().querySelector('[data-assist-tab="ai"]:not(.active)'), `${kind}: the panel's own tab did not come`);
+        row().querySelector('[data-assist-tab="ai"]').click();
+        await settle();
+        if (box) expect(document.querySelector('[data-assist-prompt]').value === 'keep me', `${kind}: the words were lost`);
+        // Folded and unfolded, it is still on top; the command again brings the panel's own tab back, the AI one stays.
+        a.updateSettings({ rightOpen: false }, { quiet: true });
+        await settle();
+        expect(document.querySelector('#right-panel .panel-rail-thin [data-assist-tab="ai"]'), `${kind}: not on the folded panel`);
+        document.querySelector('#right-panel .panel-fold').click();
+        await settle();
+        expect(document.querySelector('[data-assist-host]'), `${kind}: unfolding lost the tab`);
+        expect(!document.querySelector('#right-panel [data-assist="close"]'), `${kind}: a tab that stays has a Close button`);
+        await exec('ai.panel');
+        await settle();
+        expect(row().children.length === own && row().querySelector('.panel-tab.active:not([data-assist-tab])') && row().querySelector('[data-assist-tab="ai"]'), `${kind}: the panel's own tab did not come back`);
+        // Opened from the folded panel, closing folds it again.
+        a.updateSettings({ rightOpen: false }, { quiet: true });
+        await exec('ai.panel');
+        expect(document.querySelector('[data-assist-host]'), `${kind}: the folded panel did not open`);
+        await exec('ai.panel');
+        expect(!a.state.settings.rightOpen, `${kind}: the panel did not fold again`);
+      };
+      try {
+        aiOn();
+        await setDoc('<p>x</p>');
+        await each('word');
+        await sheet(); await each('sheet'); await closeOffice('sheet');
+        await slides(); await each('slide'); await closeOffice('slide');
+        await pdf(); await each('pdf'); await closeOffice('pdf');
+      } finally { ex().ai.ai.prompt = ''; ex().openAssist(null); a.updateSettings({ rightOpen }, { quiet: true }); }
     }],
     ['ai', 'ai.settings', 'the AI connection tab loads the models of the server and tests it', async () => {
       aiOn();
@@ -679,7 +737,7 @@ export default function checks(h) {
       await aiRun('ai.pdfAsk', 'apples?');
       const input = ex().ai.ai.input;
       expect(input.chunks.length && input.chunks[0].page === 1 && input.chunks[0].text.includes('apples'), () => JSON.stringify(input.chunks));
-      const cite = await until(() => document.querySelector('#assist-panel [data-ai-page]'), 3000, 'a page citation');
+      const cite = await until(() => document.querySelector('#right-panel [data-ai-page]'), 3000, 'a page citation');
       expect(cite.dataset.aiPage === '0', 'the citation is not the first page');
       cite.click();
       await settle();
@@ -705,6 +763,18 @@ export default function checks(h) {
       expect(/401/.test(error), () => `error: ${error}`);
       await ex().cloud.setPassword(drive.id, 'p');
     }],
+    ['cloud', 'cloud.drives', 'services with a sign-in and S3 storage keep their settings, show their address, and a browser says it cannot use them', async () => {
+      const list = [{ id: 'g', kind: 'graph', name: 'Work', client: 'abc', port: 47831 }, { id: 's', kind: 's3', name: 'Store', url: 'https://s3.example.org/', user: 'K', bucket: 'b1', region: 'eu-1', inHost: true }, { id: 'x', kind: 'other', name: 'No' }];
+      app().updateSettings({ cloudDrives: list }, { quiet: true });
+      const { addressOf } = await mod('/src/extras/cloud.js');
+      const kept = ex().cloud.drives();
+      expect(kept.length === 2 && kept[0].client === 'abc' && kept[1].bucket === 'b1' && kept[1].inHost === true, () => JSON.stringify(kept));
+      expect(kept.map(addressOf).join() === 'graph.microsoft.com,https://s3.example.org/b1', () => kept.map(addressOf).join());
+      let error = '';
+      try { await ex().cloud.test(kept[1]); } catch (e) { error = String(e?.message ?? e); }
+      expect(error === await tr('cloud.err.desktopOnly'), () => error);
+      app().updateSettings({ cloudDrives: [] }, { quiet: true });
+    }, WEB],
     ['cloud', 'cloud.drives', 'opens Settings at the Cloud tab with the drives', async () => {
       await driveOn();
       const done = exec('cloud.drives');

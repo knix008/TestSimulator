@@ -154,6 +154,7 @@ export const DOC_ICONS = {
   mergeDoc: '<rect x="3" y="7" width="10" height="13" rx="1"/><path d="M7 7V4h10l4 4v9a1 1 0 0 1-1 1h-7"/><path d="M6 11h4M6 14h4M6 17h3"/>',
   mergeFiles: '<path d="M8 3h7l4 4v9a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M5 6v13a1 1 0 0 0 1 1h10"/><path d="M10 10h6M10 13h4"/>',
   mergePdf: '<path d="M6 3h8l5 5v12a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1z"/><path d="M14 3v5h5"/><path d="M8 17v-4h1.5a1.2 1.2 0 0 1 0 2.4H8M12.5 17v-4h1a2 2 0 0 1 0 4zM17 13h-1.5v4M15.5 15H17"/>',
+  mergeMail: '<rect x="3" y="8" width="14" height="11" rx="1.5"/><path d="M3 9.5l7 5 7-5"/><path d="M7 4.5h14V15"/>',
   mergePrint: '<path d="M7 9V3h10v6"/><rect x="3" y="9" width="18" height="8" rx="2"/><path d="M7 14h10v7H7z"/><path d="M9 17l3 2 3-2"/>',
   envelope: '<rect x="2.5" y="5" width="19" height="14" rx="1.5"/><path d="M2.5 6.5L12 13l9.5-6.5"/><path d="M5 16h4"/>',
   labelSheet: '<rect x="4" y="2.5" width="16" height="19" rx="1"/><rect x="6.5" y="5" width="5" height="3" rx=".8"/><rect x="12.5" y="5" width="5" height="3" rx=".8"/><rect x="6.5" y="10.5" width="5" height="3" rx=".8"/><rect x="12.5" y="10.5" width="5" height="3" rx=".8"/><rect x="6.5" y="16" width="5" height="3" rx=".8"/><rect x="12.5" y="16" width="5" height="3" rx=".8"/>',

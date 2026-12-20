@@ -199,8 +199,12 @@ Filter criteria (`filters.rs`): `{ values, dates?: [{ y, m?, d? }] }`, `{ top: n
 `sheet.find` also takes `notes`, `wild` (`*`, `?`, `~`) and `like: { sheet, r, c }` (only cells formatted like that one).
 `border` presets also: `insideH`, `insideV`, `diagDown`, `diagUp`.
 
-Recorded changes (`changes.rs`, `book.misc.changes`): `{ on, next, list: [{ id, kind, sheet, r, c, n, old, new, author, time, state }] }`. Formats are not recorded, and a
-deleted sheet cannot be brought back by rejecting. In .ods they are `table:tracked-changes`; in .xlsx and .xls our own part.
+Recorded changes (`changes.rs`, `book.misc.changes`): `{ on, next, list: [{ id, kind, sheet, r, c, n, old, new, author, time, state }] }`. Kinds: `cell`, the lines and
+sheets that came, went or were renamed, `format` (with the looks from before), `macro`; from other programs also `moveCells` (`old` → `new`), `note` (`old`: add or delete)
+and `name` (`name`, `old` → `new`). In .ods they are `table:tracked-changes`, in .xlsx the parts `xl/revisions` (`io/xlsx/revisions.rs`), in .xls the streams
+`Revision Log` and `User Names` (`io/xls_revisions.rs`; looks and names have no place there). `io/journal.rs` puts them in the order and the coordinates of a journal: a
+rejected change is followed by its reverse, an accepted one is on the list of reviewed ones. What a journal cannot say (the cells of a deleted sheet, macros, and all
+of it when the workbook has formatted tables or threaded comments, which a shared .xlsx may not have) goes into our own part, which counts while the journal is the one it was saved with.
 
 Outline: `rowLevels`/`colLevels` map line → level (1‥8), `collapsedRows`/`collapsedCols` hold the summary line of each collapsed group (after the group when
 `summaryBelow`/`summaryRight`, before it otherwise); the hidden detail lines are in `hiddenRows`/`hiddenCols`.
@@ -304,12 +308,13 @@ At least these functions (more is better):
 
 - **xlsb** (`io/xlsb`): the parts with records become the XML of an .xlsx package and go through the .xlsx reader, and the other way round when saving, so both formats have the same
   features. Pivot tables, slicers, time lines, connections, sparklines, pictures in cells and the newer ends of data bars have no record here: the .xlsx package goes along as
-  `myomnidocs/more-<checksum>.xlsx` and counts as long as the other parts are unchanged. Pivot tables of other programs open as plain cells.
+  `myomnidocs/more-<checksum>.xlsx` and counts as long as the other parts are unchanged. Pivot tables that another
+  program saved in this format are read from its records (`xlsb/pivot.rs`: cache definition, cache records, table) like those of .xlsx.
 - **xlsx** (also xlsm/xltx read): values, formulas (kept as text and recalculated), shared strings, styles (fonts, fills, borders, alignment, number formats), merges,
   column widths/row heights, hidden rows/cols, freeze panes, sheet tab colours, defined names, conditional formats, data validation, comments, hyperlinks,
   auto-filter, images and charts (bar/column/line/area/pie/doughnut/scatter/radar, read and write as real DrawingML charts).
   Also outline levels, sheet and workbook protection, scenarios, sparklines (extension list), data tables and pivot tables (`io/xlsx/pivot_*.rs`: a pivot cache with
-  records, groups and calculated fields and items, and a pivot table part with every setting above; timelines as timeline parts; the computed cells are written too, so a reader without pivot support still shows the table).
+  records, groups and calculated fields and items, and a pivot table part with every setting above; a table over data outside of the workbook gets the records of its cache on a hidden sheet `PivotData`, `io/pivot_records.rs`; timelines as timeline parts; the computed cells are written too, so a reader without pivot support still shows the table).
   A file written by `sheet.save` must open without a repair prompt in the common spreadsheet programs.
 - **ods**: values, formulas (OpenFormula ↔ A1 syntax), styles, merges, widths, outline groups, sheet and workbook protection with the allowed
   actions (`table-protection`), pivot tables as data pilot tables (`io/ods_pivot.rs`: fields, functions, shown and folded items, sort, top items,
@@ -326,19 +331,23 @@ At least these functions (more is better):
   Shapes are drawing shapes (`xls_write/shapes.rs`, `xls_read/objects.rs`, `xls_read/outline.rs`, adjust values `xls_adjust.rs`): presets by
   their shape type, other outlines, ink and diagrams as paths, text boxes with a font per run (one alignment for the whole text), groups,
   connectors with what they hold on to, decorative text, text linked to a cell; equations go in as their source text. Form controls are
-  the format's own (`xls_write/controls.rs`): link, range, numbers, groups of option buttons; the macro of a button is read, not written.
+  the format's own (`xls_write/controls.rs`): link, range, numbers, groups of option buttons, and the macro a control, shape, picture or chart runs.
   Charts are chart substreams in the sheet's drawing (`xls_write/chart.rs`, `xls_read/chart.rs`), pivot tables SXVIEW records with their cache
   in the `_SX_DB_CUR` storage (`pivot.rs`; groups, calculated fields and items, sorting, top items, values on rows and shown as something else), colour scales, data bars and icon sets CF12 records, with CFEX for what the older rules lack
   (`cf12.rs`). `sheet.save` with format `xls` takes `chartPictures: [{ sheet, id, src }]`: pictures drawn by the page, used only for the chart
-  kinds BIFF8 does not have, and `cameraPictures` (see below) for linked pictures, written as pictures of their range. Everything else of the model (sparklines, slicers, queries, scenarios, data tables, newer charts, ...) goes
+  kinds BIFF8 does not have, `cameraPictures` (see below) for linked pictures, written as pictures of their range, and `pictures`: PNG versions of GIF, SVG and WebP pictures (the originals go into our own stream). Everything else of the model (sparklines, slicers, queries, scenarios, data tables, newer charts, ...) goes
   into the stream `OmniSheetParts` (`xls_extras.rs`), which other programs ignore. It is put back on reading only while the SHA-256 of the
-  workbook and cache streams is the one it was saved with. Left as cells on reading: pivot tables whose
-  source is not a range of the workbook; left out:
-  charts whose series name no cells of the workbook.
+  workbook and cache streams is the one it was saved with. A pivot table over data outside of the workbook
+  gets the records of its cache on a hidden sheet, a chart over such cells the values the file keeps.
 - **fods**: the same as one XML file (`io/ods_flat.rs`). **xml**: the XML spreadsheet form of 2003 (`io/xml_sheet.rs`); any other XML is read as records.
 - **prn, dif, slk, dbf** (`io/plain.rs`): one sheet; values and, in slk, formulas. dbf is read and written with its field types.
+- Files as objects (a `Shape` of type `"object"`: `file` its name, `src` its bytes, `media.poster` its picture; as on a slide): xlsx `xl/embeddings` with
+  `oleObjects`, an old drawing shape and a hidden stand-in in the drawing part (`xlsx/objects.rs`; an object in a group is written after the group), xlsb the
+  same parts with its own records, xls a picture object and a storage `MBDxxxxxxxx`, ods `draw:object-ole`. An object of a kind not known here keeps its storage
+  under the name `<kind>.ole`. Links to files elsewhere stay pictures.
 - Password-protected files: `pkg.lock` / `pkg.unlock` (`omnicore/src/lock.rs`, `lock_parts.rs`, `docscore/src/crypt_odf.rs`). Read: xlsx family (agile and standard), xls (XOR, RC4 and CryptoAPI), ods (AES-256 with
-  PBKDF2, Blowfish, AES-256-GCM with Argon2id). Written: xlsx family and ods (AES-256, PBKDF2).
+  PBKDF2, Blowfish, AES-256-GCM with Argon2id). Written: xlsx family and ods (AES-256, PBKDF2), xls (CryptoAPI RC4 with 128 bits, the
+  strongest that format has; `lock_xls.rs`; its macros stay in the clear).
 - **csv/tsv**: UTF-8 (with or without BOM), UTF-16 and EUC-KR/CP949 detected; quoted fields; separator sniffing for `.txt`.
 - **html**: one `<table>` per sheet, styled.
 - **json**: the engine's own lossless form (the `Book` model plus `"format": "sheetcore", "version": 1`) — for tests and the session store.
@@ -526,7 +535,7 @@ accessibility and inspection, `import.rs` text / workbook / web tables, `ods.rs`
     min?, max?, step?, page?, lines?, horizontal?, value?, macro?, alt? }` (`link` and `range` are A1 references, optionally with a sheet).
   - `Thread { id, r, c, author, time, text, resolved, replies: [{ id, author, time, text }] }`.
   - `Camera { id, source, x, y, w, h, alt? }` (`source` like `Sheet1!A1:C5`; the page draws it).
-  - `Query { id, name, kind: text|workbook|web, source, options, r, c, rows, cols, refreshed }` (the page re-reads the source).
+  - `Query { id, name, kind: text|workbook|web|files|mashup, source, options, r, c, rows, cols, refreshed }` (the page re-reads the source; `mashup`: a formula of another program that is kept, not run).
   - Inserting and deleting rows and columns moves control links and ranges, camera sources, thread cells and query positions.
 - Ops:
   - `cellStyle { sheet, ranges, name }` — applies a named style (built-in or custom) by its parts and sets `styleName` (Normal clears it).
@@ -556,7 +565,8 @@ accessibility and inspection, `import.rs` text / workbook / web tables, `ods.rs`
     (`threadedComments`, `persons`) with a note of the same text for readers without them, both ways; form controls as VML ClientData
     shapes (FmlaLink, FmlaRange, FmlaMacro, Checked, Sel, Val, Min, Max, Inc, Page, Horiz, DropLines), both ways; linked pictures as
     pictures named `LinkedPicture <source>` (read back as linked pictures); alternative text (`descr`) of pictures and charts; the extra
-    document properties in `core.xml` and `app.xml`. Queries are not written to xlsx (their data is).
+    document properties in `core.xml` and `app.xml`. Queries are connections with query tables; those over several files, and those
+    of other programs, are formulas in the data-mashup part (`io/xlsx/mashup.rs`, `bookMisc.mashup`).
   - ods: named cell styles (`style:display-name`, `style:parent-style-name` of the automatic styles), both ways.
   - json: all of it.
 - The desktop host has a `fetch_web_page { url }` command (base64 of the page) for web import.

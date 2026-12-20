@@ -467,11 +467,24 @@ fn zlib(data: &[u8]) -> Vec<u8> {
     z.finish().unwrap_or_default()
 }
 
-/// A recorded drawing (WMF, EMF) as the picture store holds it: its type, its record and its data.
-fn metafile(bytes: &[u8], emf: bool) -> (u8, u16, u16, Vec<u8>) {
+/// A recorded drawing (WMF, EMF, PICT) as the picture store holds it: its type, its record, the kind of that and its
+/// data (behind the picture's id). None for other pictures.
+pub fn recorded(bytes: &[u8]) -> Option<(u8, u16, u16, Vec<u8>)> {
+    Some(match util::image_mime(bytes, "") {
+        "image/x-emf" => metafile(bytes, 2),
+        "image/x-wmf" => metafile(bytes, 3),
+        "image/x-pict" => metafile(bytes, 4),
+        _ => return None,
+    })
+}
+
+fn metafile(bytes: &[u8], ty: u8) -> (u8, u16, u16, Vec<u8>) {
     let n = |at: usize| crate::ppt::i32le(bytes, at);
     let w = |at: usize| i32::from(crate::ppt::i16le(bytes, at));
-    let (bounds, size, plain) = if emf {
+    let (bounds, size, plain) = if ty == 4 {
+        let f = crate::pict::frame(bytes).unwrap_or([0, 0, 72, 72]);
+        (f, [f[2].saturating_sub(f[0]).saturating_mul(12_700), f[3].saturating_sub(f[1]).saturating_mul(12_700)], crate::pict::plain(bytes))
+    } else if ty == 2 {
         // The frame is in hundredths of a millimetre.
         ([n(8), n(12), n(16), n(20)], [n(32).saturating_sub(n(24)).saturating_mul(360), n(36).saturating_sub(n(28)).saturating_mul(360)], bytes)
     } else if bytes.starts_with(&[0xD7, 0xCD, 0xC6, 0x9A]) && bytes.len() > 22 {
@@ -488,10 +501,10 @@ fn metafile(bytes: &[u8], emf: bool) -> (u8, u16, u16, Vec<u8>) {
         d.i32(v);
     }
     d.u32(packed.len() as u32).u8(0).u8(0xFE).bytes(&packed);
-    if emf {
-        (2, 0xF01A, 0x3D4, d.0)
-    } else {
-        (3, 0xF01B, 0x216, d.0)
+    match ty {
+        2 => (2, 0xF01A, 0x3D4, d.0),
+        3 => (3, 0xF01B, 0x216, d.0),
+        _ => (4, 0xF01C, 0x542, d.0),
     }
 }
 
@@ -641,14 +654,15 @@ impl<'a> Writer<'a> {
         let (bt, kind, inst, body) = match util::image_mime(&bytes, "") {
             "image/png" => (6u8, 0xF01Eu16, 0x6E0u16, [&[0xFF], &bytes[..]].concat()),
             "image/jpeg" => (5, 0xF01D, 0x46A, [&[0xFF], &bytes[..]].concat()),
-            "image/x-emf" => metafile(&bytes, true),
-            "image/x-wmf" => metafile(&bytes, false),
-            _ => {
-                let png = self.by_src.remove(src)?;
-                let at = self.blip(&png);
-                self.by_src.insert(src.to_string(), png);
-                return at;
-            }
+            _ => match recorded(&bytes) {
+                Some(r) => r,
+                None => {
+                    let png = self.by_src.remove(src)?;
+                    let at = self.blip(&png);
+                    self.by_src.insert(src.to_string(), png);
+                    return at;
+                }
+            },
         };
         let rec = atom(0, inst, kind, &[&uid[..], &body].concat());
         let blip = Blip { bt, uid, size: rec.len() as u32, offset: self.pictures.len() as u32, refs: 1 };

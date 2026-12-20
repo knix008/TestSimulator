@@ -212,6 +212,8 @@ pub struct Model {
     /// Page objects in order.
     pub pages: Vec<u32>,
     pub version: (u8, u8),
+    /// The version to write whatever the document was: print files name an older one.
+    pub exact: Option<(u8, u8)>,
     /// The file identifier to write (the first `/ID` string); a digest of the document when `None`.
     pub file_id: Option<Vec<u8>>,
     /// What the last edit has to say (taken out by `pdf.edit` and put into its reply).
@@ -358,7 +360,7 @@ impl Model {
         // Object numbers are kept so ids (annotations, pages) stay stable across save and reopen.
         let max = live.iter().next_back().copied().unwrap_or(0);
         let mut out = Vec::with_capacity(4096);
-        let (maj, min) = self.version.max((1, 7));
+        let (maj, min) = self.exact.unwrap_or(self.version.max((1, 7)));
         let _ = write!(out, "%PDF-{maj}.{min}\n%");
         out.extend_from_slice(&[0xe2, 0xe3, 0xcf, 0xd3, b'\n']);
         let mut trailer = format!("/Root {} 0 R", self.root);

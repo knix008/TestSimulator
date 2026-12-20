@@ -390,9 +390,10 @@ fn below(m: &mut Model, pi: usize, last: f64, dy: f64, col: [f64; 2], now: f64) 
 /// `autoLinks { pages? }`: web and mail addresses written on the pages become links.
 pub fn links(m: &mut Model, v: &Value) -> Result<(), String> {
     let pdf = hayro::hayro_syntax::Pdf::new(m.write()).map_err(|_| "invalid PDF")?;
+    let cache = hayro::hayro_interpret::InterpreterCache::new();
     for p in crate::edit::pages_arg(m, v, "pages")? {
         let Some(page) = pdf.pages().get(p) else { continue };
-        let s = layout::scan(page, false);
+        let s = layout::scan_with(page, false, &cache);
         let ids: Vec<usize> = (0..s.letters.len()).collect();
         let have: Vec<[f64; 4]> = crate::annot::read(m, p)
             .iter()

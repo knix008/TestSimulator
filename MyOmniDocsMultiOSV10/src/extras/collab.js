@@ -14,6 +14,7 @@ import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { formDialog, alertDialog } from '../ui/dialog.js';
 import * as native from '../platform/native.js';
+import { touchLines } from '../editor/linehints.js';
 
 export const S = {
   session: null, // { ws, you, peers, chat, kind, doc, address, code, link, owner, seq }
@@ -531,6 +532,7 @@ async function flushRemote(session) {
   }).filter(Boolean);
   const same = children.length === v.body.children.length && children.every((el, i) => el === v.body.children[i]);
   if (!same) {
+    touchLines(v);
     v.body.replaceChildren(...children);
     if (!v.body.children.length) v.body.innerHTML = '<p><br></p>';
     v.prepare(v.body);

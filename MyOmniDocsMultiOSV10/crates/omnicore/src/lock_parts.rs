@@ -1,12 +1,11 @@
-//! Passwords of the streams of an old .xls workbook (RC4, or the older XOR; read only). The parts of an
-//! OpenDocument package are opened and locked by docscore::crypt_odf.
+//! The keys of old .xls workbooks (RC4, or the older XOR) and presentations, and the passing over the records of a
+//! stream; lock_xls.rs and lock_ppt.rs have the files. The parts of an OpenDocument package are opened and locked by docscore::crypt_odf.
 
-use docscore::crypt::{NEED_PASSWORD, WRONG_PASSWORD};
+use docscore::crypt::random_bytes;
 pub use docscore::crypt_odf::{lock_odf, open_odf};
 use old::md5;
 pub(crate) use old::rc4;
 use sha1::{Digest, Sha1};
-use std::io::{Cursor, Read, Write};
 
 /// MD5 and RC4 as the old workbooks use them.
 mod old {
@@ -108,7 +107,7 @@ impl XlsKey {
     }
 }
 
-fn filepass(stream: &[u8]) -> Option<(usize, usize)> {
+pub(crate) fn filepass(stream: &[u8]) -> Option<(usize, usize)> {
     let mut at = 0;
     // It stands right after BOF; a few records may come between.
     for _ in 0..8 {
@@ -124,7 +123,7 @@ fn filepass(stream: &[u8]) -> Option<(usize, usize)> {
 
 /// Goes over the records: the place of the data, its length, where the encrypted part begins, and the data.
 /// Record heads and some records were never encrypted.
-fn records(stream: &mut [u8], mut each: impl FnMut(usize, usize, usize, &mut [u8])) {
+pub(crate) fn records(stream: &mut [u8], mut each: impl FnMut(usize, usize, usize, &mut [u8])) {
     let mut at = 0;
     while at + 4 <= stream.len() {
         let id = u16::from_le_bytes([stream[at], stream[at + 1]]);
@@ -136,17 +135,12 @@ fn records(stream: &mut [u8], mut each: impl FnMut(usize, usize, usize, &mut [u8
             // BOUNDSHEET: where the sheet begins
             _ => each(at + 4, len, if id == 0x0085 { 4 } else { 0 }, &mut stream[at + 4..end]),
         }
-        // FILEPASS itself becomes a record nobody knows.
-        if id == 0x002F {
-            stream[at..at + 2].copy_from_slice(&0x0FFFu16.to_le_bytes());
-            stream[at + 4..end].fill(0);
-        }
         at = end;
     }
 }
 
 /// The stream in the clear; what was never encrypted counts in the key stream all the same.
-fn open_stream(stream: &mut [u8], key: &XlsKey) {
+pub(crate) fn open_stream(stream: &mut [u8], key: &XlsKey) {
     let mut pad = vec![0u8; stream.len()];
     pad.chunks_mut(BLOCK).enumerate().for_each(|(n, b)| rc4(&key.block(n as u32), b));
     records(stream, |start, _, from, data| (from..data.len()).for_each(|i| data[i] ^= pad[start + i]));
@@ -164,7 +158,7 @@ fn xor_verifier(word: &[u8]) -> u16 {
 }
 
 /// The 16 bytes over the stream (`record`: what FILEPASS says); None when the password is another one.
-fn xor_key(record: &[u8], password: &str) -> Res<Option<[u8; 16]>> {
+pub(crate) fn xor_key(record: &[u8], password: &str) -> Res<Option<[u8; 16]>> {
     const FILL: [u8; 16] = [0xBB, 0xFF, 0xFF, 0xBA, 0xFF, 0xFF, 0xB9, 0x80, 0x00, 0xBE, 0x0F, 0x00, 0xBF, 0x0F, 0x00, 0x00];
     // Workbooks of version 5 have the key and the verifier only.
     let &[k0, k1, v0, v1] = &record[record.len().saturating_sub(4)..] else { return Err("the file is damaged".into()) };
@@ -177,32 +171,35 @@ fn xor_key(record: &[u8], password: &str) -> Res<Option<[u8; 16]>> {
     Ok(Some(key))
 }
 
-/// An .xls in the clear (None: it has no password).
-pub fn open_xls(bytes: &[u8], password: &str) -> Res<Option<Vec<u8>>> {
-    let Ok(mut file) = cfb::CompoundFile::open(Cursor::new(bytes.to_vec())) else { return Ok(None) };
-    let Some(name) = ["/Workbook", "/Book"].into_iter().find(|n| file.exists(n)) else { return Ok(None) };
-    let mut stream = Vec::new();
-    file.open_stream(name).and_then(|mut s| s.read_to_end(&mut stream)).map_err(|e| e.to_string())?;
-    let Some((at, len)) = filepass(&stream) else { return Ok(None) };
-    let record = stream[at + 4..at + 4 + len].to_vec();
-    let given = if password.is_empty() { NO_PASSWORD } else { password };
-    let refused = || if password.is_empty() { NEED_PASSWORD } else { WRONG_PASSWORD };
-    if record.len() == 4 || (record.len() == 6 && record[..2] == [0, 0]) {
-        let key = xor_key(&record, given)?.ok_or_else(refused)?;
-        records(&mut stream, |start, len, from, data| (from..data.len()).for_each(|i| data[i] = data[i].rotate_left(3) ^ key[(start + len + i) % 16]));
-    } else {
-        open_stream(&mut stream, &XlsKey::of(&record, given)?.ok_or_else(refused)?);
-    }
-    file.open_stream(name).and_then(|mut s| s.write_all(&stream)).map_err(|e| e.to_string())?;
-    file.flush().map_err(|e| e.to_string())?;
-    Ok(Some(file.into_inner().into_inner()))
+/// What says how a file is encrypted (version, flags, the provider, the salt, and a verifier with its hash under
+/// key 0), and its key: RC4 with 128 bits out of SHA-1.
+pub(crate) fn session(password: &str, seed: &[u8], flags: u32) -> (XlsKey, Vec<u8>) {
+    let pw: Vec<u8> = password.encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let random = random_bytes(&[&pw[..], seed].concat(), 32);
+    let (salt, verifier) = random.split_at(16);
+    let key = XlsKey::sha(sha1(&[salt, &pw]), 128);
+    let provider: Vec<u8> = "Microsoft Enhanced Cryptographic Provider v1.0\0".encode_utf16().flat_map(u16::to_le_bytes).collect();
+    let mut info: Vec<u8> = [2u16, 2].iter().flat_map(|v| v.to_le_bytes()).collect();
+    [flags, 32 + provider.len() as u32, flags, 0, 0x6801, 0x8004, 128, 1, 0, 0].iter().for_each(|v: &u32| info.extend(v.to_le_bytes()));
+    info.extend(provider);
+    info.extend(16u32.to_le_bytes());
+    let mut check = [verifier, &sha1(&[verifier])].concat();
+    rc4(&key.block(0), &mut check);
+    info.extend(salt);
+    info.extend(&check[..16]);
+    info.extend(20u32.to_le_bytes());
+    info.extend(&check[16..]);
+    (key, info)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::lock_xls::{lock_xls, open_xls};
     use base64::Engine as _;
+    use docscore::crypt::{NEED_PASSWORD, WRONG_PASSWORD};
     use serde_json::json;
+    use std::io::{Cursor, Read, Write};
 
     fn hex(s: &str) -> Vec<u8> {
         (0..s.len() / 2).map(|i| u8::from_str_radix(&s[i * 2..i * 2 + 2], 16).unwrap()).collect()
@@ -293,6 +290,50 @@ mod tests {
             let open = open_xls(&locked, "비밀 1").unwrap().unwrap();
             assert_eq!(cell(&open, "x.xls"), "597");
         }
+    }
+
+    /// Locked the way a workbook is saved here: all of it comes back as it was, byte for byte.
+    #[test]
+    fn a_workbook_saved_with_a_password() {
+        let mut file = cfb::CompoundFile::open(Cursor::new(book("xls"))).unwrap();
+        let root = std::path::Path::new("/");
+        // Records of a pivot cache and of a history, an embedded file, controls, macros, and the properties.
+        let records = [&[0x64u8, 0, 6, 0][..], b"secret", &[0x38, 1, 4, 0], b"head", &[0x0A, 0, 0, 0]].concat();
+        for dir in ["_SX_DB_CUR", "MBD0001", "MBD0001/inner", "_VBA_PROJECT_CUR"] {
+            file.create_storage(root.join(dir)).unwrap();
+        }
+        let big = b"secret".repeat(3000);
+        for (name, data) in [("_SX_DB_CUR/0001", &records[..]), ("Revision Log", &records), ("MBD0001/Package", &big), ("MBD0001/inner/\u{1}Ole10Native", b"secret"), ("Ctls", b"secret"), ("_VBA_PROJECT_CUR/dir", b"macro"), ("\u{5}SummaryInformation", b"secret")] {
+            file.create_stream(root.join(name)).unwrap().write_all(data).unwrap();
+        }
+        file.flush().unwrap();
+        let plain = file.into_inner().into_inner();
+        let all = |bytes: &[u8]| {
+            let mut f = cfb::CompoundFile::open(Cursor::new(bytes.to_vec())).unwrap();
+            let names: Vec<_> = f.walk().filter(|e| e.is_stream() && !e.name().starts_with("\u{5}Doc")).map(|e| e.path().to_path_buf()).collect();
+            let mut list: Vec<_> = names.into_iter().map(|n| { let mut d = Vec::new(); f.open_stream(&n).unwrap().read_to_end(&mut d).unwrap(); (n, d) }).collect();
+            list.sort();
+            list
+        };
+        assert!(lock_xls(b"no workbook", "a").is_err());
+        let call = |cmd: &str, data: &[u8], password: &str| {
+            let data = base64::engine::general_purpose::STANDARD.encode(data);
+            crate::call(cmd, &json!({ "data": data, "password": password })).map(|v| base64::engine::general_purpose::STANDARD.decode(v.as_str().unwrap()).unwrap())
+        };
+        let locked = call("pkg.lock", &plain, "비밀 1").unwrap();
+        for text in ["secret", "OMNIPRT1"] {
+            let wide: Vec<u8> = text.encode_utf16().flat_map(u16::to_le_bytes).collect();
+            assert!(!locked.windows(wide.len()).any(|w| w == wide) && !locked.windows(text.len()).any(|w| w == text.as_bytes()), "{text} is in the clear");
+        }
+        // The heads of the records stay, and so does what the format never encrypts.
+        let cache = all(&locked).into_iter().find(|s| s.0.ends_with("0001")).unwrap().1;
+        assert!(cache[..4] == records[..4] && cache[10..18] == records[10..18] && cache != records);
+        assert_eq!(call("pkg.unlock", &locked, "").unwrap_err(), NEED_PASSWORD);
+        assert_eq!(call("pkg.unlock", &locked, "no").unwrap_err(), WRONG_PASSWORD);
+        let open = call("pkg.unlock", &locked, "비밀 1").unwrap();
+        assert!(all(&open) == all(&plain), "the streams are not what they were");
+        assert_eq!(cell(&open, "x.xls"), "597");
+        assert_eq!(call("pkg.unlock", &open, "").unwrap(), open);
     }
 
     #[test]

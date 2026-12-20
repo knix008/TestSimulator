@@ -25,6 +25,44 @@ export default function checks(h) {
 
   return [
     // ── letters
+    ['format', 'bold', 'on and off again in a title, headings, text and a table, as the tool bar shows; kept in files', async () => {
+      const html = '<p class="title">Title words here</p><h1>Heading one text</h1><h4>Fourth <i>lean</i> line</h4><p>normal para text</p><table><tbody><tr><th>head cell</th></tr><tr><td>plain cell</td></tr></tbody></table>';
+      await page(html);
+      const shown = () => document.querySelector('#formatbar [data-command="bold"]').getAttribute('aria-pressed') === 'true';
+      const find = (word) => { const w = document.createTreeWalker(body(), NodeFilter.SHOW_TEXT); let n; while ((n = w.nextNode())) { const i = n.data.indexOf(word); if (i >= 0) return [n, i]; } return null; };
+      const weight = (word) => Number(getComputedStyle(find(word)[0].parentElement).fontWeight);
+      const button = async () => { document.querySelector('#formatbar [data-command="bold"]').click(); await settle(); };
+      for (const [word, at, usual] of [['words', '.title', false], ['one', 'h1', true], ['line', 'h4', true], ['para', 'p:not([class])', false], ['head', 'th', true], ['plain', 'td', false]]) {
+        const before = $(at).textContent;
+        for (const how of ['word', 'caret']) {
+          const [n, i] = find(word);
+          if (how === 'word') getSelection().setBaseAndExtent(n, i, n, i + word.length); else getSelection().collapse(n, i + 2);
+          await until(() => shown() === usual, 2000, () => `${word}, ${how}: the tool bar does not show ${usual ? 'bold' : 'plain'} letters`);
+          for (let k = 1; k <= 4; k += 1) {
+            await button();
+            const want = k % 2 ? !usual : usual;
+            expect((weight(word) >= 600) === want && shown() === want, () => `${word}, ${how}, press ${k}: weight ${weight(word)}, the tool bar ${shown()}, not ${want}`);
+          }
+          expect($(at).textContent === before, () => `${word}: the text changed`);
+          if (how === 'caret') { const r = getSelection(); expect(r.isCollapsed && $(at).contains(r.anchorNode), `${word}: the caret went elsewhere`); }
+        }
+      }
+      // A heading's thin word stays thin in the model and the files.
+      selectText(body(), 'one');
+      await button();
+      expect(onRun(run(await model(), 'one')).noBold, 'the model has it bold again');
+      for (const format of ['docx', 'odt', 'rtf', 'odocx']) expect(onRun(run(await roundTrip(format), 'one')).noBold, `${format}: bold again`);
+    }],
+    ['format', 'bold', 'at the end of a word the caret sets what is typed next', async () => {
+      await page('<p>first last</p>');
+      const n = $('p').firstChild;
+      getSelection().collapse(n, n.length);
+      await exec('bold');
+      expect($('p').textContent === 'first last' && !$('b'), 'the word before it changed');
+      document.execCommand('insertText', false, 'X');
+      await settle();
+      expect($('b')?.textContent === 'X', () => $('p').outerHTML);
+    }],
     ['format', 'letterShape', 'one window sets width, position, marks, lines, frame, language and digits; only of the chosen letters', async () => {
       await page('<p>aaa <b>bold words</b> zzz</p><p>next</p>');
       selectText(body(), 'words');
@@ -503,7 +541,7 @@ export default function checks(h) {
       await give('paraShape', { align: 'divide' });
       const p = [...body().querySelectorAll('p')].find((x) => x.textContent === 'two words');
       same([getComputedStyle(p).textAlignLast, getComputedStyle(p).textJustify], ['justify', 'inter-word']);
-      for (const [format, align] of [['hwp', 'divide'], ['hwpx', 'divide'], ['odocx', 'divide'], ['docx', 'distribute']]) same(para(await roundTrip(format), 'two words').align, align, format);
+      for (const [format, align] of [['hwp', 'divide'], ['hwpx', 'divide'], ['odocx', 'divide'], ['docx', 'divide']]) same(para(await roundTrip(format), 'two words').align, align, format);
       caret('Head');
       await give('paraShape', { keepNext: false });
       const head = paraX(para(await model(), 'Head'));

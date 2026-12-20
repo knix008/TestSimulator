@@ -30,7 +30,8 @@ import { trimCells } from './celltrim.js';
 import { standInParts } from './tableflow.js';
 import { paintShape, paintShapes } from './shapes.js';
 import { flowLayout } from './flowlayout.js';
-import { keepSelection, releaseLines, unwrap, FRAG } from './fragments.js';
+import { freshLines, touchLines, dropStale } from './linehints.js';
+import { keepSelection, releaseLines, shown, unwrap, FRAG } from './fragments.js';
 import { wirePointer } from './pointer.js';
 import { settlePrompts } from './controls.js';
 import { groupOf, hideAway, objectX, placeByPage, refreshLook, turnOf } from './picturelook.js';
@@ -183,6 +184,8 @@ export class DocView {
   /** Shows `doc` (the core's model) with the editor's HTML `parts` (core toEditor). */
   load(doc, parts) {
     this.doc = doc;
+    freshLines(this);
+    this.lastBody = null;
     this.body.innerHTML = parts.body || '<p><br></p>';
     this.notes.innerHTML = parts.notes || '';
     this.parts = { header: parts.header || '', footer: parts.footer || '', firstHeader: parts.firstHeader || '', firstFooter: parts.firstFooter || '', evenHeader: parts.evenHeader || '', evenFooter: parts.evenFooter || '', own: { ...(parts.own ?? {}) } };
@@ -229,13 +232,16 @@ export class DocView {
 
   editorParts() {
     this.finishPartEdit();
-    return { body: cleanHtml(this.body), notes: cleanHtml(this.notes), ...this.parts };
+    return { body: cleanHtml(this.body, this.staleLines), notes: cleanHtml(this.notes), ...this.parts };
   }
 
   /** A state for the undo history. */
   snapshot(selection) {
+    const body = plainHtml(this.body);
+    if (this.lastBody !== null && this.lastBody !== body) touchLines(this);
+    this.lastBody = body;
     return {
-      body: plainHtml(this.body),
+      body,
       notes: plainHtml(this.notes),
       ...this.parts,
       own: JSON.stringify(this.parts.own ?? {}),
@@ -245,6 +251,8 @@ export class DocView {
   }
 
   restore(step) {
+    touchLines(this);
+    this.lastBody = step.body;
     this.body.innerHTML = step.body;
     this.notes.innerHTML = step.notes;
     markCells(this.body, null);
@@ -419,13 +427,15 @@ export class DocView {
   layout() {
     this.laidSize = null;
     this.layoutPages();
-    if (!this.doc || this.layoutAfterComposing) return;
+    if (!this.doc || this.layoutAfterComposing || !shown(this.stack)) return;
     this.laidSize = this.textSize();
     this.laidLook = this.lookKey();
   }
 
   layoutPages() {
     if (!this.doc) return;
+    // (Nothing can be measured while the page is not shown, and each style read takes long: it is laid out when it is.)
+    if (!shown(this.stack)) return;
     // While a letter is being composed (Korean, Japanese, Chinese) the text's nodes are left alone.
     if (this.composing && this.flow.querySelector(`[${FRAG}], [${BOXED}], [${SCALED}]`)) { this.layoutAfterComposing = true; return; }
     // What the last layout moved stands as it was again, or the borders and margins measured here would be the split tables' ones.
@@ -1031,6 +1041,7 @@ export class DocView {
       const typed = event.target.closest?.('.bx') ?? getSelection()?.anchorNode?.parentElement?.closest?.('.bx');
       if (typed && root.contains(typed) && growBox(typed.parentElement) && this.object) this.placeFrame();
       this.typedAt = performance.now();
+      touchLines(this);
       this.queueLayout();
       this.hooks.onInput?.(root, event.inputType ?? 'input', event);
     };
@@ -1268,8 +1279,9 @@ function plainHtml(root) {
 }
 
 /** The HTML of an editable root without the screen's helpers (pushes, selection marks, editable flags). */
-export function cleanHtml(root) {
+export function cleanHtml(root, stale = null) {
   const copy = root.cloneNode(true);
+  dropStale(copy, stale);
   for (const el of copy.querySelectorAll('[data-push]')) el.removeAttribute('data-push');
   for (const el of copy.querySelectorAll('[data-at]')) el.removeAttribute('data-at');
   for (const el of copy.querySelectorAll('[data-away]')) el.removeAttribute('data-away');

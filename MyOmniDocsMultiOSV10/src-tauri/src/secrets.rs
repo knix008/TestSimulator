@@ -44,7 +44,43 @@ mod system {
         text.encode_utf16().chain(std::iter::once(0)).collect()
     }
 
+    /// The store keeps 2560 bytes an entry; a longer secret (a token) goes on in "name#1", "name#2"…
+    const PART: usize = 2400;
+    fn part(name: &str, i: usize) -> String {
+        if i == 0 { name.to_string() } else { format!("{name}#{i}") }
+    }
+
     pub fn set(name: &str, secret: &str) -> Result<(), String> {
+        remove(name);
+        let mut rest = secret;
+        for i in 0.. {
+            let mut end = rest.len().min(PART);
+            while !rest.is_char_boundary(end) {
+                end -= 1;
+            }
+            set_one(&part(name, i), &rest[..end])?;
+            rest = &rest[end..];
+            if rest.is_empty() {
+                break;
+            }
+        }
+        Ok(())
+    }
+
+    pub fn get(name: &str) -> Option<String> {
+        let first = get_one(name)?;
+        Some(std::iter::once(first).chain((1..).map_while(|i| get_one(&part(name, i)))).collect())
+    }
+
+    pub fn remove(name: &str) {
+        for i in 0.. {
+            if !remove_one(&part(name, i)) {
+                break;
+            }
+        }
+    }
+
+    fn set_one(name: &str, secret: &str) -> Result<(), String> {
         let mut target = wide(&format!("{PREFIX}{name}"));
         let mut user = wide("MyOmniDocs");
         let mut blob = secret.as_bytes().to_vec();
@@ -60,7 +96,7 @@ mod system {
         unsafe { CredWriteW(&credential, 0) }.map_err(|e| e.to_string())
     }
 
-    pub fn get(name: &str) -> Option<String> {
+    fn get_one(name: &str) -> Option<String> {
         let target = wide(&format!("{PREFIX}{name}"));
         let mut found: *mut CREDENTIALW = std::ptr::null_mut();
         unsafe {
@@ -72,9 +108,24 @@ mod system {
         }
     }
 
-    pub fn remove(name: &str) {
+    fn remove_one(name: &str) -> bool {
         let target = wide(&format!("{PREFIX}{name}"));
-        let _ = unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) };
+        unsafe { CredDeleteW(PCWSTR(target.as_ptr()), CRED_TYPE_GENERIC, None) }.is_ok()
+    }
+
+    #[cfg(test)]
+    mod tests {
+        #[test]
+        fn a_long_secret_is_kept_in_parts() {
+            let name = format!("test/long-{}", std::process::id());
+            let long = "가b".repeat(2000);
+            super::set(&name, &long).unwrap();
+            assert_eq!(super::get(&name).as_deref(), Some(long.as_str()));
+            super::set(&name, "short").unwrap();
+            assert_eq!(super::get(&name).as_deref(), Some("short"));
+            super::remove(&name);
+            assert!(super::get(&name).is_none() && super::get_one(&super::part(&name, 1)).is_none());
+        }
     }
 }
 

@@ -64,8 +64,8 @@ export function changeTip(e, r, c) {
   return x ? `<div class="misc-tip"><b>${escapeHtml(x.author || t('sheet.misc.th.anonymous'))}</b> <i>${escapeHtml(when(x.time))}</i><span>${escapeHtml(shown(x.old))} → ${escapeHtml(shown(x.new))}</span></div>` : '';
 }
 
-/** Macros stay as they are, and a sheet too large to be remembered does not come back. */
-const final = (x) => x.kind === 'macro' || (x.kind === 'deleteSheet' && !x.kept);
+/** Macros and notes stay as they are; a sheet too large to be remembered and a look no one kept do not come back. */
+const final = (x) => x.kind === 'macro' || x.kind === 'note' || (x.kind === 'deleteSheet' && !x.kept) || (x.kind === 'format' && !x.looks?.length);
 
 /** "A1:C3", "B:B", "4:5" of the first piece whose look changed. */
 function lookAt(x) {
@@ -86,12 +86,15 @@ function said(x) {
   if (x.kind === 'cell') return `${shown(x.old)} → ${shown(x.new)}`;
   if (x.kind === 'renameSheet') return t('sheet.tc.renameSheet', { old: x.old, new: x.new });
   if (x.kind === 'format') return t('sheet.tc.format', { n: x.n, parts: x.new.split(',').map((k) => t(`sheet.tc.part.${k}`)).join(', ') });
+  if (x.kind === 'moveCells') return t('sheet.tc.moveCells', { from: x.old, to: x.new });
+  if (x.kind === 'note') return t(x.old === 'delete' ? 'sheet.tc.noteRemoved' : 'sheet.tc.noteAdded');
+  if (x.kind === 'name') return t('sheet.tc.name', { name: x.name, old: shown(x.old), new: shown(x.new) });
   if (x.kind === 'macro') return t(`sheet.tc.macro.${x.old}`, { name: x.new });
   return t(`sheet.tc.${x.kind}`, { n: x.n });
 }
 function place(x) {
-  if (x.kind === 'cell') return cellName(x.r, x.c);
-  if (x.kind === 'format') return lookAt(x);
+  if (x.kind === 'cell' || x.kind === 'note' || x.kind === 'moveCells') return cellName(x.r, x.c);
+  if (x.kind === 'format') return x.looks?.length ? lookAt(x) : x.old || cellName(x.r, x.c);
   if (x.kind.endsWith('Rows')) return x.n > 1 ? `${x.r + 1}:${x.r + x.n}` : `${x.r + 1}`;
   if (x.kind.endsWith('Cols')) { const name = (c) => cellName(0, c).replace(/\d+$/, ''); return x.n > 1 ? `${name(x.c)}:${name(x.c + x.n - 1)}` : name(x.c); }
   return '';
@@ -106,7 +109,7 @@ export function changesPart({ app, ed, has, C }) {
   }
 
   const button = (id, glyph, label, off = false) => `<button type="button" class="icon-button" data-tc="${id}" title="${escapeHtml(label)}" aria-label="${escapeHtml(label)}" ${off ? 'disabled' : ''}>${icon(glyph)}</button>`;
-  const GLYPHS = { cell: 'edit', insertRows: 'rowBelow', deleteRows: 'rowDelete', insertCols: 'colRight', deleteCols: 'colDelete', addSheet: 'plus', deleteSheet: 'trash', renameSheet: 'pageRename', format: 'textStyle', macro: 'macroVba' };
+  const GLYPHS = { cell: 'edit', insertRows: 'rowBelow', deleteRows: 'rowDelete', insertCols: 'colRight', deleteCols: 'colDelete', addSheet: 'plus', deleteSheet: 'trash', renameSheet: 'pageRename', format: 'textStyle', macro: 'macroVba', moveCells: 'spMoveOnly', note: 'noteShape', name: 'shDefineName' };
 
   async function list() {
     const e = ed();
@@ -127,7 +130,7 @@ export function changesPart({ app, ed, has, C }) {
         </div>
         <div class="tc-list">${list.map((x) => `<div class="tc-row">${icon(GLYPHS[x.kind] ?? 'edit')}
           <span title="${escapeHtml(when(x.time))}">${escapeHtml(when(x.time))}</span><b title="${escapeHtml(x.author)}">${escapeHtml(x.author || t('sheet.misc.th.anonymous'))}</b>
-          <code title="${escapeHtml(x.sheet)}">${escapeHtml([x.sheet || t('sheet.tc.macros'), place(x)].filter(Boolean).join('!'))}</code><span class="tc-what" title="${escapeHtml(said(x))}">${escapeHtml(said(x))}</span>
+          <code title="${escapeHtml(x.sheet)}">${escapeHtml([x.sheet || t(x.kind === 'name' ? 'sheet.tc.names' : 'sheet.tc.macros'), place(x)].filter(Boolean).join('!'))}</code><span class="tc-what" title="${escapeHtml(said(x))}">${escapeHtml(said(x))}</span>
           <span class="rule-acts">${x.state ? `<i class="muted">${escapeHtml(t(`sheet.tc.${x.state}`))}</i>` : `${button(`go:${x.id}`, 'goTo', t('sheet.tc.go'), !place(x) || x.gone)}${button(`accept:${x.id}`, 'shAcceptChange', t('sheet.tc.accept'))}${button(`reject:${x.id}`, 'shRejectChange', t('sheet.tc.reject'), final(x))}`}</span></div>`).join('') || `<p class="muted">${escapeHtml(t('sheet.tc.none'))}</p>`}</div>`;
     };
     await bodyDialog({

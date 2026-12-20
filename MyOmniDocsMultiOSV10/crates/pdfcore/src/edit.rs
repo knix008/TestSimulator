@@ -530,6 +530,7 @@ fn run(m: &mut Model, op: &Value, load: &dyn Fn(&[u8]) -> Result<Model, String>)
         "moveImage" => crate::cstream::move_image(m, op)?,
         "removeImage" => crate::cstream::remove_image(m, op)?,
         "editShapes" => crate::shapes::edit(m, op)?,
+        "pasteShapes" => crate::shapes::paste(m, op)?,
         "optimize" => crate::optimize::optimize(m, op)?,
         "textLayer" => crate::ocr_layer::text_layer(m, op)?,
         other => return Err(format!("unknown op: {other}")),

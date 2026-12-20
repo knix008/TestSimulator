@@ -238,6 +238,8 @@ html:not(.selection-inherits) :is(.doc-body, .doc-notes, .sheet-part) ::selectio
 
 /* the paragraph styles: the same as the core's export CSS (crates/docscore/src/export/html.rs) */
 .doc-body h1, .doc-body h2, .doc-body h3, .doc-body h4, .doc-body h5, .doc-body h6 { --lines: 1.15; margin: 1.1em 0 0.45em; font-weight: 600; }
+/* (The browser's own "bolder" makes the thin letters of a title only a little darker: not bold to the eye, nor to the tool bar.) */
+:is(.doc-body, .doc-notes, .sheet-part) :is(b, strong) { font-weight: 700; }
 .doc-body h1 { font-size: 20pt; color: #1f3864; } .doc-body h2 { font-size: 16pt; color: #2f5496; } .doc-body h3 { font-size: 13pt; color: #1f3864; }
 .doc-body h4 { font-size: 12pt; font-style: italic; } .doc-body h5 { font-size: 11pt; color: #2f5496; } .doc-body h6 { font-size: 11pt; color: #595959; }
 .doc-body p, .doc-notes p { margin: 0 0 8pt; }
@@ -339,7 +341,7 @@ html.choosing-cells .doc-body table, html.choosing-cells .doc-body table * { use
 .doc-body .toc .l2 { padding-left: 18pt; } .doc-body .toc .l3 { padding-left: 36pt; } .doc-body .toc .l4 { padding-left: 54pt; } .doc-body .toc .l5 { padding-left: 72pt; } .doc-body .toc .l6 { padding-left: 90pt; }
 .doc-body .toc p > .index-term { flex: none; max-width: 85%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .doc-body .toc.index .l1 { font-weight: 400; }
-::highlight(read-aloud) { background: color-mix(in srgb, var(--accent, #2f6fde) 28%, transparent); color: inherit; }
+html.selection-inherits::highlight(read-aloud), html:not(.selection-inherits) ::highlight(read-aloud) { background: color-mix(in srgb, var(--accent, #2f6fde) 28%, transparent); }
 .doc-body .toc[data-label=":bibliography"] .bib { padding-left: 2.5em; text-indent: -2.5em; margin: 0 0 6pt; }
 /* An index entry mark: nothing on the page; with formatting marks on, a small XE tag (as the DOCX layout). */
 .doc-zoom .field[data-field^="xe:"] { display: none; }
@@ -410,8 +412,8 @@ del[data-author] { color: #c62828; text-decoration: line-through; }
 .change-current { outline: 2px solid color-mix(in srgb, var(--accent) 60%, transparent); outline-offset: 1px; }
 
 /* find (CSS Custom Highlight API) */
-::highlight(myomnidocs-find) { background-color: rgba(255, 213, 0, 0.55); color: inherit; }
-::highlight(myomnidocs-find-current) { background-color: rgba(255, 140, 0, 0.85); color: #000; }
+html.selection-inherits::highlight(myomnidocs-find), html:not(.selection-inherits) ::highlight(myomnidocs-find) { background-color: rgba(255, 213, 0, 0.55); }
+html.selection-inherits::highlight(myomnidocs-find-current), html:not(.selection-inherits) ::highlight(myomnidocs-find-current) { background-color: rgba(255, 140, 0, 0.85); color: #000; }
 
 /* formatting marks (¶ and page-break labels) */
 #app.show-marks .doc-body p:not(:empty)::after, #app.show-marks .doc-body h1::after, #app.show-marks .doc-body h2::after, #app.show-marks .doc-body h3::after,
@@ -766,6 +768,8 @@ html.moving-object .object-bar { visibility: hidden; }
 .page-stack.lead-lists .shape.drawn:not([data-wrap]) { margin-bottom: calc(max(0, var(--em) - 1) * 1em); }
 .page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:0."] { position: relative; top: calc((1 - var(--em)) * 0.5em); }
 .page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:0.01;"] { height: 0; }
+/* Lines set closer than their letters before a table that is a letter of the next line: it would cover them. */
+.page-stack td :is(p, h1, h2, h3, h4, h5, h6)[style*="--em:0."]:not([style*="--em:0.01;"]):has(+ table[data-tx*='"asChar":true']):not(:has(> br:only-child)) { --em: 1 !important; }
 /* Over a picture, a shape or an equation the pointer is a move arrow (it can be dragged); in a text
    box an I-beam, but a move arrow on its border. */
 .doc-body :is(img, .shape:not([data-shape="textbox"]), .math), .doc-notes img, .doc-body .shape[data-shape="textbox"].grab-edge { cursor: move; }

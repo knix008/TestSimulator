@@ -9,6 +9,7 @@ pub mod hwp;
 pub mod hwpdoc;
 pub mod hwp3;
 pub mod hwp_form;
+pub mod hwp_lines;
 pub mod hwp_lock;
 pub mod hwp_object;
 pub mod hwp_ole;
@@ -24,7 +25,7 @@ pub mod rtf;
 pub mod sheet;
 pub mod text;
 
-use crate::model::{Inline, Marks, TextRun};
+use crate::model::{Inline, Marks, Paragraph, TextRun};
 
 /// Appends text, joining it to the previous run when the marks are the same.
 pub fn push_text(inlines: &mut Vec<Inline>, text: &str, marks: &Marks) {
@@ -56,6 +57,21 @@ pub fn merge_runs(inlines: Vec<Inline>) -> Vec<Inline> {
 /// Paragraph style id from a style name used by other word processors and HTML.
 /// A task list item written as a list item that starts with a box character (Word, RTF, ODF).
 /// The box may be a run of its own (another font) with the space in the next run.
+/// A drop cap's letter, read as a paragraph of its own, put back where it belongs.
+pub fn put_drop_cap(p: &mut Paragraph, letter: Vec<Inline>, lines: u8) {
+    let mut inlines = letter;
+    // The letter keeps the text's own formatting (not the frame's big size).
+    let marks = p.inlines.iter().find_map(|i| if let Inline::Text(r) = i { Some(r.marks.clone()) } else { None });
+    for inline in inlines.iter_mut() {
+        if let (Inline::Text(run), Some(m)) = (inline, marks.as_ref()) {
+            run.marks = m.clone();
+        }
+    }
+    inlines.append(&mut p.inlines);
+    p.inlines = merge_runs(inlines);
+    p.drop_cap = lines.clamp(2, 10);
+}
+
 pub fn take_task_box(p: &mut crate::model::Paragraph) {
     let Some(list) = p.list.as_mut() else { return };
     let Some(Inline::Text(run)) = p.inlines.first_mut() else { return };

@@ -357,7 +357,9 @@ pub struct FontCodec {
     /// Codes of other lengths and the numbers of their glyphs (composite fonts with a character map of their own).
     cmap: Option<CMap>,
     /// Glyph numbers → text, for fonts in the standard East Asian collections without a map to Unicode.
-    cid_uni: Option<CMap>,
+    /// Read when a code is asked for that the font's own map does not have.
+    cid_uni: std::sync::OnceLock<Option<CMap>>,
+    family: Option<CidFamily>,
     pub vertical: bool,
     to_uni: HashMap<u32, String>,
     from_uni: HashMap<char, u32>,
@@ -386,6 +388,24 @@ pub(crate) fn glyph_char(nm: &str) -> Option<char> {
         ("endash", '\u{2013}'), ("emdash", '\u{2014}'), ("quotedblleft", '\u{201c}'), ("quotedblright", '\u{201d}'),
         ("fi", '\u{fb01}'), ("fl", '\u{fb02}'), ("ellipsis", '\u{2026}'), ("Euro", '€'), ("copyright", '©'),
         ("registered", '®'), ("degree", '°'), ("nbspace", '\u{a0}'),
+        ("Agrave", 'À'), ("Aacute", 'Á'), ("Acircumflex", 'Â'), ("Atilde", 'Ã'), ("Adieresis", 'Ä'), ("Aring", 'Å'), ("AE", 'Æ'), ("Ccedilla", 'Ç'),
+        ("Egrave", 'È'), ("Eacute", 'É'), ("Ecircumflex", 'Ê'), ("Edieresis", 'Ë'), ("Igrave", 'Ì'), ("Iacute", 'Í'), ("Icircumflex", 'Î'),
+        ("Idieresis", 'Ï'), ("Eth", 'Ð'), ("Ntilde", 'Ñ'), ("Ograve", 'Ò'), ("Oacute", 'Ó'), ("Ocircumflex", 'Ô'), ("Otilde", 'Õ'),
+        ("Odieresis", 'Ö'), ("multiply", '×'), ("Oslash", 'Ø'), ("Ugrave", 'Ù'), ("Uacute", 'Ú'), ("Ucircumflex", 'Û'), ("Udieresis", 'Ü'),
+        ("Yacute", 'Ý'), ("Thorn", 'Þ'), ("germandbls", 'ß'), ("agrave", 'à'), ("aacute", 'á'), ("acircumflex", 'â'), ("atilde", 'ã'),
+        ("adieresis", 'ä'), ("aring", 'å'), ("ae", 'æ'), ("ccedilla", 'ç'), ("egrave", 'è'), ("eacute", 'é'), ("ecircumflex", 'ê'),
+        ("edieresis", 'ë'), ("igrave", 'ì'), ("iacute", 'í'), ("icircumflex", 'î'), ("idieresis", 'ï'), ("eth", 'ð'), ("ntilde", 'ñ'),
+        ("ograve", 'ò'), ("oacute", 'ó'), ("ocircumflex", 'ô'), ("otilde", 'õ'), ("odieresis", 'ö'), ("divide", '÷'), ("oslash", 'ø'),
+        ("ugrave", 'ù'), ("uacute", 'ú'), ("ucircumflex", 'û'), ("udieresis", 'ü'), ("yacute", 'ý'), ("thorn", 'þ'), ("ydieresis", 'ÿ'),
+        ("exclamdown", '¡'), ("cent", '¢'), ("sterling", '£'), ("currency", '¤'), ("yen", '¥'), ("brokenbar", '¦'), ("section", '§'),
+        ("dieresis", '¨'), ("ordfeminine", 'ª'), ("guillemotleft", '«'), ("logicalnot", '¬'), ("macron", '¯'), ("plusminus", '±'),
+        ("twosuperior", '²'), ("threesuperior", '³'), ("acute", '´'), ("mu", 'µ'), ("paragraph", '¶'), ("periodcentered", '·'), ("cedilla", '¸'),
+        ("onesuperior", '¹'), ("ordmasculine", 'º'), ("guillemotright", '»'), ("onequarter", '¼'), ("onehalf", '½'), ("threequarters", '¾'),
+        ("questiondown", '¿'), ("quotesinglbase", '‚'), ("florin", 'ƒ'), ("quotedblbase", '„'), ("dagger", '†'), ("daggerdbl", '‡'),
+        ("circumflex", 'ˆ'), ("perthousand", '‰'), ("Scaron", 'Š'), ("guilsinglleft", '‹'), ("OE", 'Œ'), ("Zcaron", 'Ž'), ("tilde", '˜'),
+        ("trademark", '™'), ("scaron", 'š'), ("guilsinglright", '›'), ("oe", 'œ'), ("zcaron", 'ž'), ("Ydieresis", 'Ÿ'), ("fraction", '⁄'),
+        ("Lslash", 'Ł'), ("lslash", 'ł'), ("dotlessi", 'ı'), ("breve", '˘'), ("dotaccent", '˙'), ("ring", '˚'), ("hungarumlaut", '˝'),
+        ("ogonek", '˛'), ("caron", 'ˇ'),
     ];
     if nm.len() == 1 {
         return nm.chars().next();
@@ -461,7 +481,7 @@ fn winansi_char(b: u8) -> char {
 impl FontCodec {
     pub fn of(m: &Model, font: &Dict) -> FontCodec {
         let two_byte = font.is_type("Subtype", "Type0");
-        let (mut cmap, mut cid_uni, mut vertical) = (None, None, false);
+        let (mut cmap, mut collection, mut vertical) = (None, None, false);
         if two_byte {
             let load = |n: CMapName<'_>| load_embedded(n);
             match font.get("Encoding").map(|o| m.resolve(o)) {
@@ -474,8 +494,7 @@ impl FontCodec {
             vertical |= cmap.as_ref().is_some_and(|c| c.metadata().writing_mode == Some(WritingMode::Vertical));
             let info = m.rarray(font.get("DescendantFonts")).and_then(|a| a.first()).and_then(|o| m.rdict(o)).and_then(|d| m.rdict(d.get("CIDSystemInfo")?));
             let part = |k: &str| info.and_then(|i| m.resolve(i.get(k)?).as_str_bytes()).unwrap_or_default();
-            let family = CidFamily::from_registry_ordering(part("Registry"), part("Ordering"));
-            cid_uni = family.ucs2_cmap().and_then(load).and_then(|d| CMap::parse(d, load));
+            collection = Some(CidFamily::from_registry_ordering(part("Registry"), part("Ordering")));
         }
         let mut to_uni = HashMap::new();
         if let Some(tu) = font.get("ToUnicode").map(|o| m.resolve(o)).and_then(decoded) {
@@ -560,7 +579,7 @@ impl FontCodec {
                 from_uni.entry(c).and_modify(|e: &mut u32| *e = (*e).min(k)).or_insert(k);
             }
         }
-        FontCodec { two_byte, cmap, cid_uni, vertical, to_uni, from_uni, widths, default_w }
+        FontCodec { two_byte, cmap, cid_uni: Default::default(), family: collection, vertical, to_uni, from_uni, widths, default_w }
     }
 
     pub fn codes(&self, b: &[u8]) -> Vec<Code> {
@@ -602,7 +621,9 @@ impl FontCodec {
         if let Some(s) = self.to_uni.get(&c.code) {
             return s.clone();
         }
-        match self.cid_uni.as_ref().and_then(|u| u.lookup_bf_string(c.cid)) {
+        let load = |n: CMapName<'_>| load_embedded(n);
+        let all = self.cid_uni.get_or_init(|| self.family.as_ref().and_then(|f| f.ucs2_cmap()).and_then(load).and_then(|d| CMap::parse(d, load)));
+        match all.as_ref().and_then(|u| u.lookup_bf_string(c.cid)) {
             Some(BfString::Char(c)) => c.to_string(),
             Some(BfString::String(s)) => s,
             None => "\u{fffd}".into(),
@@ -685,8 +706,31 @@ fn xobject_is_image(m: &Model, page: u32, nm: &[u8]) -> bool {
     xo.and_then(|x| x.0.iter().find(|(k, _)| k == nm)).and_then(|(_, v)| m.rdict(v)).is_some_and(|d| d.is_type("Subtype", "Image"))
 }
 
+/// Fonts already read, by object number: many pages draw with the same ones.
+#[derive(Default)]
+pub struct Codecs(HashMap<u32, std::sync::Arc<FontCodec>>);
+
+impl Codecs {
+    /// The font a page calls `nm`.
+    fn of_page(&mut self, m: &Model, page: u32, nm: &[u8]) -> std::sync::Arc<FontCodec> {
+        let res = m.dict(page).and_then(|d| d.get("Resources")).and_then(|o| m.rdict(o));
+        let fonts = res.and_then(|r| r.get("Font")).and_then(|o| m.rdict(o));
+        let entry = fonts.and_then(|f| f.0.iter().find(|(k, _)| k == nm)).map(|x| &x.1);
+        let make = || std::sync::Arc::new(entry.and_then(|v| m.rdict(v)).map(|f| FontCodec::of(m, f)).unwrap_or_else(|| FontCodec::of(m, &font_dict(false))));
+        match entry.and_then(|v| v.as_ref_id()) {
+            Some(id) => self.0.entry(id).or_insert_with(make).clone(),
+            None => make(),
+        }
+    }
+}
+
 /// Follow the graphics and text state through the instructions.
 pub fn walk(m: &Model, page: u32, insts: &[Inst]) -> (Vec<Show>, Vec<Pic>) {
+    walk_with(m, page, insts, &mut Codecs::default())
+}
+
+/// The same for one of many pages. The fonts of the document must not change in between.
+pub fn walk_with(m: &Model, page: u32, insts: &[Inst], known: &mut Codecs) -> (Vec<Show>, Vec<Pic>) {
     let mut shows = Vec::new();
     let mut pics = Vec::new();
     let mut ctm = ID;
@@ -694,7 +738,7 @@ pub fn walk(m: &Model, page: u32, insts: &[Inst]) -> (Vec<Show>, Vec<Pic>) {
     let mut fill = [0.0; 3];
     let (mut tm, mut tlm) = (ID, ID);
     let (mut font, mut size, mut leading, mut tc, mut tw, mut th) = (Vec::new(), 12.0, 0.0, 0.0, 0.0, 1.0);
-    let mut codecs: HashMap<Vec<u8>, FontCodec> = HashMap::new();
+    let mut codecs: HashMap<Vec<u8>, std::sync::Arc<FontCodec>> = HashMap::new();
     for (idx, i) in insts.iter().enumerate() {
         let a = &i.args;
         match i.op.as_str() {
@@ -757,8 +801,7 @@ pub fn walk(m: &Model, page: u32, insts: &[Inst]) -> (Vec<Show>, Vec<Pic>) {
                     tm = tlm;
                 }
                 if !codecs.contains_key(&font) {
-                    let c = font_res(m, page, &font).map(|f| FontCodec::of(m, f)).unwrap_or_else(|| FontCodec::of(m, &font_dict(false)));
-                    codecs.insert(font.clone(), c);
+                    codecs.insert(font.clone(), known.of_page(m, page, &font));
                 }
                 let codec = &codecs[&font];
                 let mut txt = String::new();

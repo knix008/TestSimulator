@@ -546,6 +546,9 @@ fn err_code(e: ErrKind) -> u8 {
 struct Externs {
     /// First and last sheet.
     sheets: Vec<(u16, u16)>,
+    /// The macros objects run; their names follow those of the workbook (so many: `named`).
+    macros: Vec<String>,
+    named: usize,
 }
 
 impl Externs {
@@ -561,6 +564,21 @@ impl Externs {
                 (self.sheets.len() - 1) as u16
             }
         }
+    }
+    /// The tokens that name a macro of this workbook.
+    fn action(&mut self, name: &str) -> Vec<u8> {
+        if name.is_empty() || name.encode_utf16().count() > 255 {
+            return Vec::new();
+        }
+        let i = self.macros.iter().position(|m| m.eq_ignore_ascii_case(name)).unwrap_or_else(|| {
+            self.macros.push(name.to_string());
+            self.macros.len() - 1
+        });
+        let mut d = vec![0x39];
+        // (The workbook itself, no sheet of it.)
+        w16(&mut d, self.span(0xFFFE, 0xFFFE));
+        w32(&mut d, (self.named + i + 1) as u32);
+        d
     }
 }
 
@@ -1224,21 +1242,28 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
 
 /// Writes the workbook; `charts` holds pictures of charts made by the page, used for the kinds the format lacks.
 pub fn write_with(wb: &Workbook, charts: &[super::xls_draw::ChartPicture]) -> Result<Vec<u8>, String> {
-    write_drawn(wb, charts, &[])
+    write_drawn(wb, charts, &[], &[])
 }
 
 /// The same with the pictures the page drew of the linked ranges (`cameras`), by sheet and id.
 ///
 /// The compound file holds the workbook stream, the pivot caches, the document properties and, when the workbook
 /// has parts the format cannot say, a stream of our own with those parts (see `xls_extras`).
-pub fn write_drawn(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[super::xls_draw::ChartPicture]) -> Result<Vec<u8>, String> {
+/// `pictures`: PNG versions of the pictures the format has no form for; the originals go into our own stream.
+pub fn write_drawn(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[super::xls_draw::ChartPicture], pictures: &[super::xls_draw::ChartPicture]) -> Result<Vec<u8>, String> {
     let threads = super::ods_extras::with_thread_notes(wb);
     let threads = crate::shapes::float_cell_pictures(threads.as_deref().unwrap_or(&wb.doc.sheets)).or(threads);
-    let book = if threads.is_some() || wb.doc.sheets.iter().any(|s| !s.tables.is_empty()) {
+    let book = if threads.is_some() || !pictures.is_empty() || wb.doc.sheets.iter().any(|s| !s.tables.is_empty()) {
         // Tables become plain ranges with their look and an auto-filter, threaded comments also notes.
         let mut flat = Workbook::from_doc(wb.doc.clone(), wb.styles.clone(), &wb.lang);
         if let Some(sheets) = threads {
             flat.doc.sheets = sheets;
+        }
+        for (si, id, src) in pictures {
+            let at = flat.doc.sheets.get(*si).and_then(|s| s.images.iter().position(|i| i.id == *id && !super::xls_draw::can_hold(&i.src)));
+            if let Some(k) = at {
+                flat.doc.sheet_mut(*si).images[k].src = src.clone();
+            }
         }
         crate::tables::flatten_for_export(&mut flat);
         biff(&flat, charts, cameras)?
@@ -1250,17 +1275,24 @@ pub fn write_drawn(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], came
     streams.extend(caches.iter().map(|(name, data)| Stream { storage: Some(pivot::STORAGE), name: name.clone(), data }));
     let props = super::xls_props::write(&wb.doc.props);
     streams.extend(props.iter().map(|(name, data)| Stream::root(name, data)));
-    let own = super::xls_extras::make(wb, &xls_cfb::write(&streams))?;
+    let history = super::xls_revisions::write(&wb.doc, wb.tz_minutes);
+    if let Some((log, users)) = &history {
+        streams.push(Stream::root(super::xls_revisions::LOG, log));
+        streams.push(Stream::root(super::xls_revisions::USERS, users));
+    }
+    let own = super::xls_extras::make(wb, &super::xls_draw::with_files(xls_cfb::write(&streams), &book.files)?)?;
     if let Some(own) = &own {
         streams.push(Stream::root(super::xls_extras::STREAM, own));
     }
-    Ok(xls_cfb::write(&streams))
+    super::xls_draw::with_files(xls_cfb::write(&streams), &book.files)
 }
 
 /// The workbook stream and the sources of its pivot tables.
 struct Book {
     stream: Vec<u8>,
     caches: pivot::Caches,
+    /// The storages of the files put on sheets.
+    files: Vec<Vec<u8>>,
 }
 
 /// How each chart of each sheet is written: as a chart, or as a picture where the format has no such chart.
@@ -1307,6 +1339,7 @@ fn drawings(wb: &Workbook, forms: Vec<Vec<ChartForm>>, cameras: &[super::xls_dra
                 ChartForm::Nothing => continue,
             };
             o.props.text(0x0381, c.extra.get("alt").and_then(|a| a.as_str()).unwrap_or(""));
+            o.action = cx.ext.action(c.extra.get("macro").and_then(|a| a.as_str()).unwrap_or(""));
             list.push(o);
         }
         for cam in &sheet.misc.cameras {
@@ -1383,7 +1416,7 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
         }
     }
     let mut sst = Sst::default();
-    let mut ext = Externs::default();
+    let mut ext = Externs { named: feat::named(doc).count(), ..Default::default() };
     // A name of one sheet counts only with its sheet before it (other formulas cannot be told which is meant).
     let defined: Vec<String> = doc
         .names
@@ -1555,7 +1588,7 @@ fn biff(wb: &Workbook, charts: &[super::xls_draw::ChartPicture], cameras: &[supe
     for s in sheet_streams {
         g.extend_from_slice(&s);
     }
-    Ok(Book { stream: g, caches })
+    Ok(Book { stream: g, caches, files: plan.files })
 }
 
 #[cfg(test)]

@@ -1,5 +1,5 @@
 /* Spelling: the wavy line under mistakes and the Spelling dialog (ui/spellwindow.js). */
-::highlight(myomnidocs-spell) { text-decoration: underline wavy #e03131; text-decoration-thickness: 1px; text-underline-offset: 2px; text-decoration-skip-ink: none; }
+html.selection-inherits::highlight(myomnidocs-spell), html:not(.selection-inherits) ::highlight(myomnidocs-spell) { text-decoration: underline wavy #e03131; text-decoration-thickness: 1px; text-underline-offset: 2px; text-decoration-skip-ink: none; }
 .spelling-dialog .popup-body { display: flex; }
 .spell-layout { display: grid; grid-template-columns: minmax(0, 1fr) 176px; gap: 14px; flex: 1; min-height: 0; }
 .spell-main { display: flex; flex-direction: column; gap: 8px; min-width: 0; min-height: 0; }

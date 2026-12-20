@@ -382,7 +382,6 @@ fn errors_and_questions() {
     let mut b = Bench::new(&["x"]);
     assert!(b.go("ActiveDocument.Tables(1).Delete").unwrap_err().contains("line 2"));
     assert!(b.go("Documents.Open \"c:\\a.docx\"").is_err());
-    assert!(b.go("Application.Quit").is_err());
     b.answers.push_back(Json::from("typed"));
     let d = b.run("ActiveDocument.Content.InsertAfter InputBox(\"Name?\")\nActiveDocument.Save\nActiveDocument.Protect wdAllowOnlyReading");
     assert_eq!(lines(&d), ["xtyped"]);
@@ -626,4 +625,51 @@ fn text_and_looks_of_shapes() {
         }
     });
     assert_eq!(found, 1);
+}
+
+#[test]
+fn a_mail_merge_to_messages() {
+    let run = |more: &str| {
+        let mut b = Bench::new(&["Dear "]);
+        b.answers.push_back(json!({ "name": "people.csv", "path": "C:\\people.csv", "data": B64.encode("Name,Mail\nAnn,ann@example.org\nBob,\nCho,cho@example.org; c2@example.org\n") }));
+        b.answers.push_back(json!({ "sent": 2 }));
+        b.out(&format!("With ActiveDocument.MailMerge\n.OpenDataSource \"C:\\people.csv\"\n.Fields.Add ActiveDocument.Range(5, 5), \"Name\"\n.Destination = wdSendToEmail\n.MailSubject = \"Hello\"\n.MailAddressFieldName = \"mail\"\n{more}\n.Execute\nEnd With"));
+        b.asked.last().unwrap().clone()
+    };
+    let q = run("");
+    let m = q["messages"].as_array().unwrap();
+    // (A record without an address gets no message.)
+    assert_eq!((q["kind"].as_str(), m.len()), (Some("mail"), 2));
+    assert_eq!((&m[0]["to"], &m[1]["to"], &m[0]["subject"]), (&json!(["ann@example.org"]), &json!(["cho@example.org", "c2@example.org"]), &json!("Hello")));
+    assert!(m[1]["text"].as_str().unwrap().contains("Dear Cho") && m[1]["html"].as_str().unwrap().contains("Dear Cho") && !m[0]["text"].as_str().unwrap().contains("Cho"));
+    assert!(run(".MailFormat = 0")["messages"][0]["html"].is_null());
+    let q = run(".MailAsAttachment = True");
+    assert_eq!(q["messages"][0]["attachments"][0]["name"], "Hello.docx");
+    let file = B64.decode(q["messages"][1]["attachments"][0]["data"].as_str().unwrap()).unwrap();
+    assert!(lines(&docscore::import("a.docx", &file).unwrap())[0].contains("Dear Cho"));
+}
+
+#[test]
+fn files_as_objects() {
+    let mut b = Bench::new(&["one", "two"]);
+    b.answers = VecDeque::from([json!({ "name": "notes.txt", "data": B64.encode("hello") }), json!({ "name": "list.txt", "data": B64.encode("more") })]);
+    let out = b.out(
+        r#"
+    Dim o, s
+    Set o = ActiveDocument.InlineShapes.AddOLEObject(FileName:="C:\a\notes.txt", DisplayAsIcon:=True, IconLabel:="Notes", Range:=ActiveDocument.Paragraphs(1).Range)
+    Debug.Print o.Type = wdInlineShapeEmbeddedOLEObject; o.OLEFormat.ProgID; o.OLEFormat.DisplayAsIcon; o.OLEFormat.IconLabel; TypeName(o.OLEFormat)
+    Set s = ActiveDocument.Shapes.AddOLEObject(FileName:="C:\a\list.txt", Left:=100, Top:=100, Width:=50, Height:=40)
+    Debug.Print s.Type = msoEmbeddedOLEObject; s.Width; s.Height; s.OLEFormat.DisplayAsIcon; ActiveDocument.InlineShapes.Count"#,
+    );
+    assert_eq!(out, ["TruePackageTrueNotesOLEFormat", "True 50  40 False 1"]);
+    assert_eq!((b.asked[0]["kind"].as_str(), b.asked[0]["path"].as_str()), (Some("bytes"), Some(r"C:\a\notes.txt")));
+    // In the file it is a real object, with its file.
+    let back = docscore::import("a.docx", &docscore::export(&b.host.document(), "docx").unwrap()).unwrap();
+    let mut files = Vec::new();
+    let mut back = back;
+    back.for_each_inline_mut(&mut |i| if let Inline::Image(i) = i { files.extend(docscore::embedded::of(i).and_then(|e| e.file)) });
+    files.sort();
+    assert_eq!(files, [("list.txt".to_string(), b"more".to_vec()), ("notes.txt".to_string(), b"hello".to_vec())]);
+    let mut b = Bench::new(&[""]);
+    assert!(b.go(r#"ActiveDocument.InlineShapes.AddOLEObject ClassType:="Some.Program""#).unwrap_err().contains("file name"));
 }

@@ -268,6 +268,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         (ctx.page.x.restart, ctx.page.start_number) = (false, 1);
         let mut blocks = Vec::new();
         let mut below = hwpdoc::LineBelow::default();
+        let mut places = super::hwp_lines::Places::default();
         for &node in tree.roots.iter().filter(|n| recs[**n].tag == PARA_HEADER) {
             let lines = tree.kids(node).iter().find(|k| tree.tag(**k) == PARA_LINE_SEG).map(|k| tree.data(*k)).filter(|d| d.0.len() >= 36).map(|d| (d.i32(4).into(), d.i32(d.0.len() / 36 * 36 - 32).into()));
             let at = tree.kids(node).iter().find(|k| tree.tag(**k) == PARA_LINE_SEG).map(|k| tree.data(*k)).filter(|d| d.0.len() >= 36).map(|d| (d.i32(4).into(), i64::from(d.i32(8)) + i64::from(d.i32(20))));
@@ -278,8 +279,11 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
                 let page = std::mem::replace(&mut ctx.page, page);
                 ctx.done.push(hwpdoc::SectionRead { page, blocks: std::mem::take(&mut blocks) });
                 below = Default::default();
+                places.columns();
             }
             below.paragraph(&mut blocks, &read, at);
+            let lines = tree.kids(node).iter().find(|k| tree.tag(**k) == PARA_LINE_SEG).map(|k| tree.data(*k));
+            places.paragraph(&mut read, &lines.map_or_else(Vec::new, |d| (0..d.0.len() / 36).map(|i| (d.i32(i * 36 + 4).into(), i64::from(d.i32(i * 36 + 8)) + i64::from(d.i32(i * 36 + 20)))).collect()));
             blocks.extend(read);
             ctx.first = false;
         }
@@ -289,6 +293,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         let from = sections.len();
         sections.append(&mut ctx.done);
         sections.push(hwpdoc::SectionRead { page: ctx.page.clone(), blocks });
+        places.finish(sections[from..].iter_mut().map(|s| &mut s.blocks[..]));
         let mut own = ctx.bands.section(from, &mut doc);
         if let Some((place, side)) = ctx.page_number.take() {
             let name = ["", "TOP_LEFT", "TOP_CENTER", "TOP_RIGHT", "BOTTOM_LEFT", "BOTTOM_CENTER", "BOTTOM_RIGHT", "TOP_OUTSIDE", "BOTTOM_OUTSIDE", "TOP_LEFT", "BOTTOM_LEFT"].get(place).copied().unwrap_or("");
@@ -334,6 +339,7 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
     ctx.inside.finish(&mut doc, &replies);
     mapper.finish(&mut doc);
     crate::textflow::gather(&mut doc);
+    super::hwp_lines::number(&mut doc);
     if let Some(script) = stream(&mut ctx.cfb, "/Scripts/DefaultJScript").map(decode) {
         super::hwp_form::lists_from(&mut doc, &super::hwp_form::script_words(&script));
     }

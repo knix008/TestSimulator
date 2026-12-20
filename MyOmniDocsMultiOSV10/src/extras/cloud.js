@@ -1,5 +1,6 @@
-// Cloud drives: WebDAV servers (URL, user, password) and local folders kept in step by a sync program,
-// shown as drives. Open, Save and Save as work on them from the File menu and the start page's Cloud
+// Cloud drives: WebDAV servers (URL, user, password), drive services with a sign-in in the browser
+// (graph.microsoft.com, googleapis.com, dropboxapi.com; an app the user registered there), S3 storage,
+// and local folders kept in step by a sync program, shown as drives. Open, Save and Save as work on them from the File menu and the start page's Cloud
 // card. A file saved back sends the ETag it was opened with: when someone else saved it in between,
 // the server refuses and the user picks overwrite, save a copy or cancel.
 //
@@ -16,6 +17,17 @@ import { runInWindow, useWindows } from '../ui/winbridge.js';
 import { loadSettings } from '../domain/settings.js';
 import { fileIcon } from '../ui/startpage.js';
 
+/** The services with a sign-in, named by their address (the user's guide says where an app is registered). */
+export const SERVICES = {
+  graph: { address: 'graph.microsoft.com' },
+  googleapis: { address: 'googleapis.com', secret: true },
+  dropboxapi: { address: 'dropboxapi.com' },
+};
+/** The port of this computer the sign-in comes back to, as it is registered: http://localhost:47831/ */
+export const SIGN_IN_PORT = 47831;
+/** Where a drive is, for lists and tips. */
+export const addressOf = (d) => (d.kind === 'local' ? d.path : d.kind === 's3' ? `${String(d.url).replace(/\/+$/, '')}/${d.bucket}` : SERVICES[d.kind]?.address ?? d.url);
+
 const PASS = (id) => `myomnidocs.cloudPass.${id}`;
 export const CONFLICT = 'conflict';
 
@@ -29,6 +41,8 @@ export async function hasPassword(id) {
   if (desktop) return invoke('secret_has', { name: `cloud/${id}` }).catch(() => false);
   return Boolean(globalThis.localStorage?.getItem(PASS(id)));
 }
+
+export const driveIcon = (d) => (d.kind === 'local' ? 'cloudLocal' : d.kind === 's3' ? 'cloudStorage' : SERVICES[d.kind] ? 'cloudService' : 'cloudDrive');
 
 const joinPath = (folder, name) => `${String(folder).replace(/\/+$/, '')}/${name}`.replace(/^\/*/, '/');
 const sep = (path) => (String(path).includes('\\') ? '\\' : '/');
@@ -87,12 +101,14 @@ async function webList(drive, path) {
 export async function list(drive, path = '/') {
   if (drive.kind === 'local') return invoke('cloud_local_list', { path: path === '/' ? drive.path : path });
   if (desktop) return invoke('cloud_list', { drive: wire(drive), path });
+  onPage(drive);
   return webList(drive, path);
 }
 
 export async function read(drive, path) {
   if (drive.kind === 'local') return { data: await native.readBase64({ path }), etag: '' };
   if (desktop) return invoke('cloud_read', { drive: wire(drive), path });
+  onPage(drive);
   const response = await davFetch(drive, 'GET', path);
   if (!response.ok) throw davError(response.status);
   return { data: native.toBase64(new Uint8Array(await response.arrayBuffer())), etag: response.headers.get('ETag') ?? '' };
@@ -103,6 +119,7 @@ export async function write(drive, path, data, etag = '') {
   if (desktop) {
     try { return await invoke('cloud_write', { drive: wire(drive), path, data, etag: etag || null }); } catch (error) { throw new Error(String(error?.message ?? error)); }
   }
+  onPage(drive);
   const response = await davFetch(drive, 'PUT', path, { headers: { 'Content-Type': 'application/octet-stream', ...(etag ? { 'If-Match': etag } : {}) }, body: native.fromBase64(data) });
   if (!response.ok) throw davError(response.status);
   const tag = response.headers.get('ETag');
@@ -114,6 +131,7 @@ export async function write(drive, path, data, etag = '') {
 export async function mkdir(drive, path) {
   if (drive.kind === 'local') throw new Error(t('cloud.err.localFolder'));
   if (desktop) return invoke('cloud_mkdir', { drive: wire(drive), path });
+  onPage(drive);
   const response = await davFetch(drive, 'MKCOL', `${String(path).replace(/\/+$/, '')}/`);
   if (!response.ok && response.status !== 405) throw davError(response.status);
   return null;
@@ -122,10 +140,13 @@ export async function mkdir(drive, path) {
 export async function test(drive) {
   if (drive.kind === 'local') return (await invoke('cloud_local_list', { path: drive.path })).length;
   if (desktop) return invoke('cloud_test', { drive: wire(drive) });
+  onPage(drive);
   return (await webList(drive, '/')).length;
 }
 
-const wire = (drive) => ({ id: drive.id, url: drive.url, user: drive.user ?? '', password: drive.password ?? null });
+const wire = (drive) => ({ id: drive.id, kind: drive.kind ?? '', url: drive.url ?? '', user: drive.user ?? '', password: drive.password ?? null, client: drive.client ?? '', port: drive.port ?? 0, bucket: drive.bucket ?? '', region: drive.region ?? '', inHost: Boolean(drive.inHost) });
+/** Services and storage are asked by the program, never by the page. */
+const onPage = (drive) => { if (drive.kind !== 'webdav') throw new Error(t('cloud.err.desktopOnly')); };
 
 // ───────────────────────── the cloud browser (open / save on a drive)
 
@@ -165,7 +186,7 @@ export async function renderCloudBrowser({ mode = 'open', name = '', driveId = '
     onMount: (box) => {
       const draw = () => {
         box.querySelector('.cloud-drives').innerHTML = all.length
-          ? all.map((d) => `<li><button type="button" class="cloud-drive ${d === drive ? 'active' : ''}" data-cloud-drive="${escapeHtml(d.id)}" title="${escapeHtml(d.kind === 'local' ? d.path : d.url)}">${icon(d.kind === 'local' ? 'cloudLocal' : 'cloudDrive')}<span>${escapeHtml(d.name)}</span></button></li>`).join('')
+          ? all.map((d) => `<li><button type="button" class="cloud-drive ${d === drive ? 'active' : ''}" data-cloud-drive="${escapeHtml(d.id)}" title="${escapeHtml(addressOf(d))}">${icon(driveIcon(d))}<span>${escapeHtml(d.name)}</span></button></li>`).join('')
           : `<li class="muted cloud-none">${escapeHtml(t('cloud.noDrives'))}</li>`;
         box.querySelector('.cloud-crumbs').innerHTML = crumbs();
         box.querySelector('.cloud-list').innerHTML = error
@@ -299,7 +320,7 @@ export function cloudCardHtml() {
   const list = drives();
   const recent = (H.settings().cloudRecent ?? []).filter((r) => list.some((d) => d.id === r.driveId)).slice(0, 6);
   return `<div class="cloud-card">
-    <div class="cloud-card-drives">${list.map((d) => `<button type="button" class="small-button" data-cloud-open="${escapeHtml(d.id)}" title="${escapeHtml(d.kind === 'local' ? d.path : d.url)}">${icon(d.kind === 'local' ? 'cloudLocal' : 'cloudDrive')}<span>${escapeHtml(d.name)}</span></button>`).join('')}
+    <div class="cloud-card-drives">${list.map((d) => `<button type="button" class="small-button" data-cloud-open="${escapeHtml(d.id)}" title="${escapeHtml(addressOf(d))}">${icon(driveIcon(d))}<span>${escapeHtml(d.name)}</span></button>`).join('')}
       <button type="button" class="small-button" data-cloud-add title="${escapeHtml(t('cloud.addTip'))}">${icon('cloudAdd')}<span>${escapeHtml(t('cloud.add'))}</span></button></div>
     ${recent.length ? `<ul class="cloud-card-recent">${recent.map((r, i) => `<li><button type="button" class="cloud-recent" data-cloud-recent="${i}" title="${escapeHtml(r.path)}">${icon(fileIcon(r.name))}<span class="grow">${escapeHtml(r.name)}</span><span class="muted">${escapeHtml(list.find((d) => d.id === r.driveId)?.name ?? '')}</span></button></li>`).join('')}</ul>` : `<p class="muted cloud-card-note">${escapeHtml(t(list.length ? 'cloud.noRecent' : 'cloud.noDrivesYet'))}</p>`}
   </div>`;
@@ -330,6 +351,37 @@ export async function addDrive(kind, app = H) {
     app.updateSettings({ cloudDrives: [...drives(app.settings()), drive] }, { quiet: true });
     return drive;
   }
+  const keep = async (drive, password) => {
+    await setPassword(drive.id, password);
+    app.updateSettings({ cloudDrives: [...drives(app.settings()), drive] }, { quiet: true });
+    return drive;
+  };
+  if (SERVICES[kind]) {
+    const { address, secret } = SERVICES[kind];
+    const form = await formDialog({ title: t('cloud.addService', { address }), icon: 'cloudService', width: 600, labelWidth: 190, note: t('cloud.serviceNote', { redirect: `http://localhost:${SIGN_IN_PORT}/` }), fields: [
+      { id: 'name', label: t('cloud.driveName'), icon: 'tag', value: address },
+      { id: 'client', label: t('cloud.clientId'), icon: 'key', value: '', autofocus: true },
+      ...(secret ? [{ id: 'secret', label: t('cloud.clientSecret'), icon: 'lock', type: 'password', value: '' }] : []),
+      { id: 'port', label: t('cloud.port'), icon: 'collabNetwork', type: 'number', min: 1024, max: 65535, value: SIGN_IN_PORT },
+    ] });
+    if (!form || !form.client.trim()) return null;
+    const drive = { id: uid(), kind, name: form.name.trim() || address, url: '', user: '', client: form.client.trim(), port: Number(form.port) || SIGN_IN_PORT };
+    if (form.secret) await invoke('secret_set', { name: `cloudsecret/${drive.id}`, secret: form.secret.trim() });
+    return keep(drive, '');
+  }
+  if (kind === 's3') {
+    const form = await formDialog({ title: t('cloud.addS3'), icon: 'cloudStorage', width: 560, labelWidth: 190, note: t('cloud.s3Note'), fields: [
+      { id: 'name', label: t('cloud.driveName'), icon: 'tag', value: t('cloud.defaultName') },
+      { id: 'url', label: t('cloud.s3Address'), icon: 'link', value: 'https://', autofocus: true, placeholder: 'https://s3.example.com' },
+      { id: 'bucket', label: t('cloud.bucket'), icon: 'folder', value: '' },
+      { id: 'region', label: t('cloud.region'), icon: 'globe', value: 'us-east-1' },
+      { id: 'user', label: t('cloud.accessKey'), icon: 'key', value: '' },
+      { id: 'password', label: t('cloud.secretKey'), icon: 'lock', type: 'password', value: '' },
+      { id: 'inHost', label: t('cloud.inHost'), icon: 'link', type: 'checkbox', value: false },
+    ] });
+    if (!form || !/^https?:\/\/\S+/.test(form.url.trim()) || !form.bucket.trim()) return null;
+    return keep({ id: uid(), kind, name: form.name.trim() || form.bucket.trim(), url: form.url.trim(), user: form.user.trim(), bucket: form.bucket.trim(), region: form.region.trim() || 'us-east-1', inHost: form.inHost }, form.password.trim());
+  }
   const v = await formDialog({ title: t('cloud.addWebdav'), icon: 'cloudAdd', width: 540, labelWidth: 170, fields: [
     { id: 'name', label: t('cloud.driveName'), icon: 'tag', value: t('cloud.defaultName'), autofocus: true },
     { id: 'url', label: t('cloud.url'), icon: 'link', value: 'https://', placeholder: 'https://server/remote.php/dav/files/me' },
@@ -337,16 +389,22 @@ export async function addDrive(kind, app = H) {
     { id: 'password', label: t('cloud.password'), icon: 'lock', type: 'password', value: '' },
   ] });
   if (!v || !/^https?:\/\/\S+/.test(v.url.trim())) return null;
-  const drive = { id: uid(), kind: 'webdav', name: v.name.trim() || t('cloud.defaultName'), url: v.url.trim(), user: v.user.trim() };
-  await setPassword(drive.id, v.password);
-  app.updateSettings({ cloudDrives: [...drives(app.settings()), drive] }, { quiet: true });
-  return drive;
+  return keep({ id: uid(), kind: 'webdav', name: v.name.trim() || t('cloud.defaultName'), url: v.url.trim(), user: v.user.trim() }, v.password);
 }
+
+/** Which of the drives with a sign-in are signed in: { id: true }. */
+export const signedIn = (list) => (desktop && list.some((d) => SERVICES[d.kind]) ? invoke('cloud_signed_in', { ids: list.filter((d) => SERVICES[d.kind]).map((d) => d.id) }) : Promise.resolve({}));
+/** Opens the service's sign-in page in the user's browser; resolves when the service answered. */
+export const signIn = (drive) => invoke('cloud_sign_in', { drive: wire(drive) });
+export const cancelSignIn = () => invoke('cloud_sign_in_cancel');
+export const signOut = (drive) => invoke('cloud_sign_out', { drive: wire(drive) });
 
 export async function removeDrive(id, app = H) {
   const drive = drives(app.settings()).find((d) => d.id === id);
   if (!drive) return false;
   if ((await confirmDialog({ title: t('cloud.remove'), message: t('cloud.removeConfirm', { name: drive.name }), yes: t('cloud.remove'), danger: true, icon: 'cloudRemove' })) !== 'yes') return false;
+  if (SERVICES[drive.kind] && desktop) await signOut(drive).catch(() => {});
+  if (SERVICES[drive.kind] && desktop) await invoke('secret_set', { name: `cloudsecret/${id}`, secret: '' });
   await setPassword(id, '');
   app.updateSettings({ cloudDrives: drives(app.settings()).filter((d) => d.id !== id), cloudRecent: (app.settings().cloudRecent ?? []).filter((r) => r.driveId !== id) }, { quiet: true });
   return true;

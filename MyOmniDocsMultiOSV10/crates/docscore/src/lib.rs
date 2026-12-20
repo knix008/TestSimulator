@@ -16,6 +16,7 @@ pub mod officeart;
 pub mod editor;
 pub mod cellborders;
 pub mod effects;
+pub mod embedded;
 pub mod export;
 pub mod fmtx;
 pub mod graphics;
@@ -29,6 +30,8 @@ pub mod odfstyles;
 pub mod hwpmarks;
 pub mod import;
 pub mod inspect;
+pub mod keep;
+pub mod lists;
 pub mod marks;
 pub mod master;
 pub mod math;
@@ -223,6 +226,20 @@ pub fn import_with_password(name: &str, bytes: &[u8], password: &str) -> util::R
         return Ok(doc);
     }
     let kind = detect(name, bytes);
+    let mut doc = import_words(name, bytes, kind)?;
+    // What the format has no words for (keep.rs).
+    if let Some(kept) = keep::take(kind, bytes) {
+        keep::restore(&mut doc, &kept);
+    }
+    if doc.meta.title.is_empty() {
+        let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
+        doc.meta.title = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(stem).to_string();
+    }
+    Ok(doc)
+}
+
+/// Reads what a file says in its format's own words.
+fn import_words(name: &str, bytes: &[u8], kind: Kind) -> util::Result<Document> {
     let mut doc = match kind {
         Kind::Odocx => odocx::read(bytes)?,
         Kind::Docx => import::docx::read(bytes)?,
@@ -254,16 +271,25 @@ pub fn import_with_password(name: &str, bytes: &[u8], password: &str) -> util::R
     if matches!(kind, Kind::Odt | Kind::Doc | Kind::Rtf) {
         tablestyle::fold_captions(&mut doc.blocks);
     }
-    if doc.meta.title.is_empty() {
-        let stem = name.rsplit(['/', '\\']).next().unwrap_or(name);
-        doc.meta.title = stem.rsplit_once('.').map(|(s, _)| s).unwrap_or(stem).to_string();
-    }
+    ownstyles::settle_plain(&mut doc);
     Ok(doc)
 }
 
 /// Writes a document: odocx (MyOmniDocs's own), docx, odt, rtf, hwpx, hwp, html, md, txt, epub, csv (tables), json (the model).
 pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
-    let bytes = export_plain(doc, format)?;
+    // (Embedded files as the format has them.)
+    let lifted = embedded::lifted(doc, format);
+    let doc = lifted.as_ref().unwrap_or(doc);
+    let mut bytes = export_words(doc, format)?;
+    // What the format does not say, for opening the file here again: how it reads, against how it is.
+    if keep::keeps(format) {
+        let read = import_words("", &bytes, detect(&format!("a.{format}"), &bytes))?;
+        let links = matches!(format, "docx" | "dotx") && master::is_master(doc);
+        let whole = if links { master::links_only(doc) } else { doc.clone() };
+        if let Some(kept) = keep::difference(read, whole) {
+            bytes = keep::put(format, bytes, &kept)?;
+        }
+    }
     // A password encrypts the packages that can hold one.
     if !doc.password.is_empty() && matches!(format, "docx" | "dotx" | "odocx" | "mdoc") {
         return crypt::encrypt(&bytes, &doc.password);
@@ -274,7 +300,10 @@ pub fn export(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-fn export_plain(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
+/// Writes a document in the format's own words alone.
+pub fn export_words(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
+    let lifted = embedded::lifted(doc, format);
+    let doc = lifted.as_ref().unwrap_or(doc);
     let numbered = export::number_captions(doc);
     let doc = numbered.as_ref();
     // Headers that begin within a section: sections, for the formats that have them so.
@@ -313,7 +342,7 @@ fn export_plain(doc: &Document, format: &str) -> util::Result<Vec<u8>> {
     let doc = changed.as_ref().unwrap_or(doc);
     let plain = if matches!(format, "rtf" | "md" | "markdown" | "txt" | "text" | "doc" | "dot" | "csv") { effects::in_plain_text(doc) } else { None };
     let doc = plain.as_ref().unwrap_or(doc);
-    let numbered = if matches!(format, "rtf" | "md" | "markdown" | "txt" | "text" | "doc" | "dot") { pagex::numbers_as_text(doc) } else { None };
+    let numbered = if matches!(format, "md" | "markdown" | "txt" | "text") { pagex::numbers_as_text(doc) } else { None };
     let doc = numbered.as_ref().unwrap_or(doc);
     match format {
         "docx" | "dotx" => export::docx::write(doc, format == "dotx"),

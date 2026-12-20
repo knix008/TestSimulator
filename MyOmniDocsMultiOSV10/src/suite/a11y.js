@@ -8,7 +8,7 @@ const controls = (box) => [...box.querySelectorAll(CONTROLS)].filter((el) => el.
 
 // ───────────────────────── F6: menu bar → tool bar → format bar → left panel → document → right → bottom → status
 
-const REGIONS = ['#menubar', '#toolbar', '#formatbar', '#start-page', '#left-panel', '#tabs', '#doc-host', '#assist-panel', '#right-panel', '#bottom-panel', '#statusbar'];
+const REGIONS = ['#menubar', '#toolbar', '#formatbar', '#start-page', '#left-panel', '#tabs', '#doc-host', '#right-panel', '#bottom-panel', '#statusbar'];
 export function regions() {
   return REGIONS.map((sel) => H.root.querySelector(sel)).filter((el) => el && visible(el) && (el.id === 'doc-host' || controls(el).length));
 }

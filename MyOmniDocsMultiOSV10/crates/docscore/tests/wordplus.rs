@@ -226,7 +226,7 @@ fn vertical_writing_and_manuscript_paper_come_back() {
 #[test]
 fn plain_formats_keep_the_words() {
     for ext in ["txt", "md", "rtf", "doc", "epub"] {
-        let bytes = docscore::export(&sample(), ext).unwrap_or_else(|e| panic!("{ext}: {e}"));
+        let bytes = docscore::export_words(&sample(), ext).unwrap_or_else(|e| panic!("{ext}: {e}"));
         if ext == "epub" {
             assert!(bytes.len() > 500);
             continue;

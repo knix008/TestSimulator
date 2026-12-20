@@ -39,12 +39,17 @@ pub(super) fn any(sheet: &Sheet) -> bool {
     !sheet.shapes.is_empty() || sheet.images.iter().any(|i| crate::util::parse_data_url(&i.src).is_some())
 }
 
-/// The anchors of the sheet's pictures and shapes, and the parts they need.
-pub(super) fn anchors(wb: &Workbook, si: usize, sheet: &Sheet, last_id: u32) -> (String, Drawing) {
+/// The anchors of the sheet's pictures and shapes, and the parts they need. `object`: the number of the first
+/// object's old shape.
+pub(super) fn anchors(wb: &Workbook, si: usize, sheet: &Sheet, last_id: u32, mut object: usize) -> (String, Drawing) {
     let grid = Grid::of(sheet);
-    let list: Vec<Shape> = shapes::stack(sheet).into_iter().filter(|s| s.el.kind != "image" || s.el.src.as_deref().is_some_and(|u| crate::util::parse_data_url(u).is_some())).collect();
+    let list: Vec<Shape> = super::objects::apart(shapes::stack(sheet)).into_iter().filter(|s| s.el.kind != "image" || s.el.src.as_deref().is_some_and(|u| crate::util::parse_data_url(u).is_some())).collect();
     let mut els: Vec<El> = list.iter().map(|s| shapes::with_link_text(wb, si, s)).collect();
     els.iter_mut().for_each(hand_down);
+    for el in els.iter_mut().filter(|e| e.kind == "object") {
+        // Only a stand-in: the object itself is the sheet's.
+        *el = El { kind: "shape".into(), shape: Some("rect".into()), src: None, media: None, file: String::new(), ..el.clone() };
+    }
     let theme = shapes::slide_theme(&wb.doc);
     let d = slidecore::pptx::write_drawing(&els, &theme, &format!("s{}x", si + 1), last_id);
     let mut out = String::new();
@@ -53,6 +58,12 @@ pub(super) fn anchors(wb: &Workbook, si: usize, sheet: &Sheet, last_id: u32) -> 
             continue;
         }
         let mut xml = macros_out(xml.clone());
+        let is_object = super::objects::is(s);
+        if is_object {
+            xml = super::objects::stand_in(xml, &s.el.file, object);
+            object += 1;
+        }
+        let start = out.len();
         if !s.text_link.is_empty() {
             xml = xml.replacen("textlink=\"\"", &format!("textlink=\"{}\"", xml_escape(s.text_link.trim_start_matches('='))), 1);
             // The text is the cell's: a field, so other programs keep it up to date.
@@ -68,10 +79,14 @@ pub(super) fn anchors(wb: &Workbook, si: usize, sheet: &Sheet, last_id: u32) -> 
         };
         if s.anchor == "absolute" {
             let _ = write!(out, "<xdr:absoluteAnchor><xdr:pos x=\"{}\" y=\"{}\"/><xdr:ext cx=\"{}\" cy=\"{}\"/>{xml}{data}</xdr:absoluteAnchor>", emu(x), emu(y), emu(w), emu(h));
-            continue;
+        } else {
+            let edit = if s.anchor == "oneCell" { " editAs=\"oneCell\"" } else { "" };
+            let _ = write!(out, "<xdr:twoCellAnchor{edit}>{}{xml}{data}</xdr:twoCellAnchor>", markers(&grid, x, y, w, h));
         }
-        let edit = if s.anchor == "oneCell" { " editAs=\"oneCell\"" } else { "" };
-        let _ = write!(out, "<xdr:twoCellAnchor{edit}>{}{xml}{data}</xdr:twoCellAnchor>", markers(&grid, x, y, w, h));
+        if is_object {
+            let anchor = out.split_off(start);
+            out.push_str(&super::objects::alternate(&anchor));
+        }
     }
     (out, d)
 }
@@ -179,7 +194,9 @@ pub(super) fn read_all(bytes: &[u8], zip: &mut ZipIn, parts: &[(usize, String)],
             };
             let link = a.descendants().find(|n| n.tag_name().name() == "sp").and_then(|s| attr(s, "textlink")).filter(|l| !l.is_empty()).map(|l| format!("={}", l.trim_start_matches('='))).unwrap_or_default();
             let macros = macros_in(a);
-            for mut el in reader.read(a) {
+            let mut els = reader.read(a);
+            super::objects::mark(a, &mut els);
+            for mut el in els {
                 if !macros.is_empty() {
                     el.walk_mut(&mut |e| {
                         if let Some((_, m)) = macros.iter().find(|(n, _)| *n == e.name) {

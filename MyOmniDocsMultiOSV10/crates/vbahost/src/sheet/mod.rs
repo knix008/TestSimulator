@@ -119,6 +119,8 @@ pub enum Node {
     /// (Several shapes: their ids joined.)
     Shape(u32, String, Part),
     Pictures(u32),
+    /// Files put on a sheet (OLEObjects).
+    Files(u32),
     Freeform(u32, crate::freeform::Path),
     Tables(u32),
     Table(u32, String, tables::TablePart),
@@ -189,6 +191,7 @@ impl Kind for Node {
             Node::Shape(_, id, Part::Shape) if id.contains(objects::JOIN) => "ShapeRange",
             Node::Shape(_, _, p) => p.type_name(),
             Node::Pictures(_) => "Pictures",
+            Node::Files(_) => "OLEObjects",
             Node::Freeform(..) => "FreeformBuilder",
             Node::Tables(_) => "ListObjects",
             Node::Table(_, _, p) => p.type_name(),
@@ -217,6 +220,8 @@ enum Pending {
     Yes,
     /// A picture for a sheet at a place (points).
     Picture(u32, [Option<f64>; 4]),
+    /// A file for a sheet at a place (points); its path.
+    File(u32, [Option<f64>; 4], String),
     /// A picture of cells or objects for the clipboard.
     Copied,
 }
@@ -747,7 +752,7 @@ impl SheetHost {
                 _ => Err(RtError::no_member("Areas", name)),
             },
             Node::Font(_) | Node::Interior(_) | Node::Borders(_) | Node::Border(..) | Node::Characters(..) | Node::Letters(..) | Node::Style(_) => self.format_call(n, name, a),
-            Node::Charts(_) | Node::Chart(..) | Node::Shapes(_) | Node::Shape(..) | Node::Pictures(_) | Node::Freeform(..) | Node::Controls(..) => self.drawing_call(n, name, a, access),
+            Node::Charts(_) | Node::Chart(..) | Node::Shapes(_) | Node::Shape(..) | Node::Pictures(_) | Node::Files(_) | Node::Freeform(..) | Node::Controls(..) => self.drawing_call(n, name, a, access),
             Node::Tables(_) | Node::Table(..) | Node::Pivots(_) | Node::Pivot(..) | Node::PivotCaches | Node::PivotCache(_) => self.table_call(n, name, a),
             _ => self.part_call(n, name, a),
         }
@@ -760,7 +765,7 @@ impl SheetHost {
             Node::Sheets(_) | Node::Sheet(_) => self.sheet_put(n, name, v),
             Node::Range(r) => self.range_put(r, name, a, v),
             Node::Font(_) | Node::Interior(_) | Node::Borders(_) | Node::Border(..) | Node::Characters(..) | Node::Letters(..) | Node::Style(_) => self.format_put(n, name, v),
-            Node::Charts(_) | Node::Chart(..) | Node::Shapes(_) | Node::Shape(..) | Node::Pictures(_) | Node::Freeform(..) | Node::Controls(..) => self.drawing_put(n, name, a, v),
+            Node::Charts(_) | Node::Chart(..) | Node::Shapes(_) | Node::Shape(..) | Node::Pictures(_) | Node::Files(_) | Node::Freeform(..) | Node::Controls(..) => self.drawing_put(n, name, a, v),
             Node::Tables(_) | Node::Table(..) | Node::Pivots(_) | Node::Pivot(..) | Node::PivotCaches | Node::PivotCache(_) => self.table_put(n, name, v),
             _ => self.part_put(n, name, v),
         }
@@ -959,6 +964,7 @@ impl Host for SheetHost {
             Pending::Nothing => nothing(),
             Pending::Yes => yes(),
             Pending::Picture(u, place) => self.picture_chosen(u, place, &answer),
+            Pending::File(u, place, path) => self.file_chosen(u, place, &path, &answer),
             Pending::Copied => {
                 self.copied = None;
                 self.objects = answer["src"].as_str().map(|src| objects::Held::Picture(src.into(), answer["width"].as_f64().unwrap_or(100.0), answer["height"].as_f64().unwrap_or(60.0)));

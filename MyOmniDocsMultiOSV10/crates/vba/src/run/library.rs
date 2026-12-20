@@ -62,6 +62,9 @@ pub enum Special {
     MkDir,
     FileCopy,
     Environ,
+    /// Functions and statements of files and the computer that vm/reach.rs does, by name.
+    Reach(&'static str),
+    GetObject,
 }
 
 pub fn special(name: &str) -> Option<(Special, &'static str, usize)> {
@@ -88,13 +91,32 @@ pub fn special(name: &str) -> Option<(Special, &'static str, usize)> {
         "mkdir" => (Special::MkDir, "path", 1),
         "filecopy" => (Special::FileCopy, "source,destination", 2),
         "environ" => (Special::Environ, "expression", 1),
+        "shell" => (Special::Reach("shell"), "pathname,windowstyle", 1),
+        "kill" => (Special::Reach("kill"), "pathname", 1),
+        "rmdir" => (Special::Reach("rmdir"), "path", 1),
+        "\u{1}name" => (Special::Reach("name"), "from,to", 2),
+        "chdir" => (Special::Reach("chdir"), "path", 1),
+        "chdrive" => (Special::Reach("chdrive"), "drive", 1),
+        "setattr" => (Special::Reach("setattr"), "pathname,attributes", 2),
+        "sendkeys" => (Special::Reach("sendkeys"), "string,wait", 1),
+        "appactivate" => (Special::Reach("appactivate"), "title,wait", 1),
+        "savesetting" => (Special::Reach("savesetting"), "appname,section,key,setting", 4),
+        "deletesetting" => (Special::Reach("deletesetting"), "appname,section,key", 1),
+        "getsetting" => (Special::Reach("getsetting"), "appname,section,key,default", 3),
+        "getallsettings" => (Special::Reach("getallsettings"), "appname,section", 2),
+        "command" => (Special::Reach("command"), "", 0),
+        "seek" => (Special::Reach("seek"), "filenumber", 1),
+        "loc" => (Special::Reach("loc"), "filenumber", 1),
+        "\u{1}seek" => (Special::Reach("seekto"), "filenumber,position", 2),
+        "\u{1}lock" => (Special::Reach("lock"), "filenumber", 1),
+        "getobject" => (Special::GetObject, "pathname,class", 0),
         _ => return None,
     })
 }
 
 /// Functions that reach outside the document: refused when they run.
 pub fn forbidden(name: &str) -> bool {
-    matches!(name, "varptr" | "strptr" | "objptr" | "shell" | "getobject" | "getsetting" | "getallsettings" | "macscript" | "chdir" | "kill" | "rmdir" | "setattr" | "sendkeys" | "command")
+    matches!(name, "varptr" | "strptr" | "objptr" | "macscript")
 }
 
 macro_rules! table {
@@ -421,9 +443,24 @@ fn date_value(d: f64) -> Run<Value> {
 
 // ───────────────────────── texts
 
+/// The bytes a value of a type takes in a record (a text that can grow: its pointer).
+fn width(ty: &Ty) -> usize {
+    match ty {
+        Ty::Byte => 1,
+        Ty::Bool | Ty::Int => 2,
+        Ty::Long | Ty::Single | Ty::Str | Ty::Object(_) => 4,
+        Ty::LongLong | Ty::Double | Ty::Currency | Ty::Date => 8,
+        Ty::Variant => 16,
+        Ty::FixedStr(n) => *n as usize,
+        Ty::Record(d) => d.fields.iter().map(|f| width(&f.1)).sum(),
+        Ty::Array(t, dims) if !dims.is_empty() => width(t) * dims.iter().map(|(a, b)| (b - a + 1).max(0) as usize).product::<usize>(),
+        Ty::Array(..) => 4,
+    }
+}
 fn len(a: &[Value]) -> Run<Value> {
     Ok(match &a[0] {
         Value::Null => Value::Null,
+        Value::Record(r) => Value::Long(width(&Ty::Record(r.def.clone())) as i32),
         // A typed number's size in bytes.
         Value::Byte(_) => Value::Long(1),
         Value::Int(_) | Value::Bool(_) => Value::Long(2),
@@ -439,6 +476,7 @@ fn len(a: &[Value]) -> Run<Value> {
 fn len_text(v: &Value) -> Run<Value> {
     Ok(match v {
         Value::Null => Value::Null,
+        Value::Record(_) => len(std::slice::from_ref(v))?,
         v => Value::Long(v.to_text()?.encode_utf16().count() as i32),
     })
 }

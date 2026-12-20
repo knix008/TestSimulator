@@ -911,11 +911,18 @@ pub struct ParaOut {
     pub slot: usize,
     /// The size of letters that say none (its style's, pt).
     pub base_size: f32,
+    /// Marks that show nothing (what the page hides, a new page number) beside a table in the line.
+    marks: Vec<Inline>,
+}
+
+/// A mark that shows nothing.
+fn silent(i: &Inline) -> bool {
+    matches!(i, Inline::Field { field } if field.starts_with("hide:") || field.starts_with("newnum:"))
 }
 
 impl ParaOut {
     pub fn new(template: Paragraph) -> Self {
-        ParaOut { template, inlines: Vec::new(), blocks: Vec::new(), after: Vec::new(), field: None, calc: None, over: Default::default(), holds: false, slot: 0, base_size: 10.0 }
+        ParaOut { template, inlines: Vec::new(), blocks: Vec::new(), after: Vec::new(), field: None, calc: None, over: Default::default(), holds: false, slot: 0, base_size: 10.0, marks: Vec::new() }
     }
 
     /// The end of a field to fill in: its text is the content control.
@@ -993,6 +1000,7 @@ impl ParaOut {
             self.blocks.insert(at, Block::Table(t));
             return;
         }
+        self.keep_marks();
         if self.blank() {
             // (Before the first table of a line they push it in.)
             if self.blocks.is_empty() {
@@ -1011,6 +1019,13 @@ impl ParaOut {
         self.blocks.push(Block::Table(t));
     }
 
+    /// Puts silent marks that stand alone aside: they make no line of their own.
+    fn keep_marks(&mut self) {
+        if self.inlines.iter().any(silent) && self.inlines.iter().all(|i| silent(i) || matches!(i, Inline::Text(t) if t.text.trim().is_empty() && t.marks.underline.is_empty())) {
+            self.marks.extend(self.inlines.extract_if(.., |i| silent(i)));
+        }
+    }
+
     /// Whether the paragraph has text of its own.
     pub fn has_text(&self) -> bool {
         self.inlines.iter().any(|i| matches!(i, Inline::Text(t) if !t.text.trim().is_empty()))
@@ -1020,6 +1035,9 @@ impl ParaOut {
     pub fn finish(mut self) -> Vec<Block> {
         if let Some(Block::Table(t)) = self.blocks.last() {
             let in_line = t.x.place.as_char;
+            if in_line {
+                self.keep_marks();
+            }
             if in_line && self.blank() {
                 self.inlines.clear();
             }
@@ -1028,6 +1046,13 @@ impl ParaOut {
             }
             // (A table in the line of the same paragraph is content enough.)
             self.holds &= !self.blocks.iter().any(|b| matches!(b, Block::Table(t) if t.x.place.as_char));
+        }
+        let alone = self.inlines.is_empty() && !self.marks.is_empty();
+        self.inlines.splice(0..0, std::mem::take(&mut self.marks));
+        if alone && !self.holds {
+            // (Their paragraph takes no room under the table.)
+            self.template = Paragraph { style: self.template.style.clone(), space_before: Some(0.0), space_after: Some(0.0), line_height: Some(crate::linefit::NONE), ..Default::default() };
+            self.template.x.line_rule = "em".into();
         }
         if self.blocks.is_empty() || !self.inlines.is_empty() || self.holds {
             let mut p = self.template.clone();

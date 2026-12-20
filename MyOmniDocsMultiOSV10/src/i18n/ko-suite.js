@@ -146,7 +146,7 @@ export default {
   'final.on': '최종본으로 표시했습니다. 저장하면 파일에 남습니다.',
   'final.off': '최종본 표시를 없앴습니다.',
   'password.note': '다음에 저장할 때부터 파일이 암호로 잠깁니다. 비워 두면 암호를 없앱니다. 암호를 잊으면 열 수 없습니다. 옛 .ppt 의 잠금은 .pptx 보다 약합니다.',
-  'encrypt.savedWeak': '{name} 파일을 암호로 잠갔습니다. 이 옛 형식의 잠금은 .pptx 보다 약하므로, 중요한 내용은 .pptx 로 저장하십시오.',
+  'encrypt.savedWeak': '{name} 파일을 암호로 잠갔습니다. 이 옛 형식의 잠금은 .pptx·.xlsx 보다 약하므로, 중요한 내용은 새 형식으로 저장하십시오.',
   'repair.name': '{name} (복구됨)',
   'repair.working': '{name} 복구 중…',
   'repair.failed': '"{name}" 파일에서 되살릴 내용을 찾지 못했습니다.',

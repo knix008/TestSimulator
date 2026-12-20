@@ -115,7 +115,7 @@ pub fn settle(table: &mut Table) {
     }
     let side = |p: (usize, usize), s: usize| table.rows[p.0].cells[p.1].borders[s].clone();
     let mut changes = Vec::new();
-    for (r, c, h, w, me) in spans {
+    for &(r, c, h, w, me) in &spans {
         for s in [TOP, RIGHT, BOTTOM, LEFT] {
             let own = side(me, s);
             if own != "none" {
@@ -146,6 +146,20 @@ pub fn settle(table: &mut Table) {
     }
     for (r, c, list) in plains {
         table.rows[r].cells[c].borders = list;
+    }
+    // Where the cells' lines together are what one kind of table draws, they are the table's.
+    let (rows, cols) = (place.len(), place.first().map_or(0, Vec::len));
+    if table.rows.iter().flat_map(|r| &r.cells).all(|c| c.borders.is_empty()) {
+        return;
+    }
+    let kind = ["horizontal", "outer", "none"].into_iter().find(|kind| {
+        let like = Table { borders: (*kind).into(), ..Default::default() };
+        let bare = crate::model::Cell::default();
+        spans.iter().all(|&(r, c, h, w, me)| (0..4).all(|s| drawn(table, &table.rows[me.0].cells[me.1], s, [r, c, h, w], rows, cols) == drawn(&like, &bare, s, [r, c, h, w], rows, cols)))
+    });
+    if let Some(kind) = kind {
+        table.borders = kind.into();
+        table.rows.iter_mut().flat_map(|r| &mut r.cells).for_each(|c| c.borders.clear());
     }
 }
 

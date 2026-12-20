@@ -58,7 +58,15 @@ export default function checks(h) {
     await until(() => e.shapes?.list.length === 1, 5000, 'a drawing picked');
     return e;
   }
-  const onPanel = (key, value) => { app().showPanel?.('right'); const el = document.querySelector(`#right-panel [data-f="${key}"]`); if (!el) throw new Error(`no ${key} in the panel`); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
+  const shapesOf = (e, page) => core('pdf.shapes', { id: e.doc.id, page, back: true });
+  const near = (a, b, by = 1) => a.every((v, i) => Math.abs(v - b[i]) <= by);
+  /** A key on the page, and the event the browser makes of it (copy, cut). */
+  const key = (e, name, mods = {}, then = '') => {
+    e.scroll.dispatchEvent(new KeyboardEvent('keydown', { key: name, bubbles: true, cancelable: true, ...mods }));
+    if (then) e.scroll.dispatchEvent(new ClipboardEvent(then, { bubbles: true, cancelable: true, clipboardData: new DataTransfer() }));
+  };
+  const paste = (e, html) => { const data = new DataTransfer(); data.setData('text/html', html); e.scroll.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, clipboardData: data })); };
+  const onPanel = async (key, value) => { app().showPanel?.('right'); const el = await until(() => document.querySelector(`#right-panel [data-f="${key}"]`), 5000, `${key} in the panel`); el.value = value; el.dispatchEvent(new Event('input', { bubbles: true })); el.dispatchEvent(new Event('change', { bubbles: true })); };
   const menuItem = (part) => { const el = [...document.querySelectorAll('.popup-menu button')].find((x) => x.textContent.trim().startsWith(part)); if (!el) throw new Error(`no ${part} in the menu`); return el; };
   async function withPicture() {
     const e = await open();
@@ -286,12 +294,12 @@ export default function checks(h) {
       await exec('pdf.shapeFill');
       menuItem('#').click();
       await until(() => e.shapes && e.shapes.list[0].fill !== '#cc0000', 5000, 'another color');
-      onPanel('shapeFill', '#00aa00');
+      await onPanel('shapeFill', '#00aa00');
       await until(() => e.shapes?.list[0].fill === '#00aa00', 5000, 'the color of the panel');
     }, WEB],
     ['pdf', 'pdf.shapeLine', 'gives a drawing a line and takes it', async () => {
       const e = await pickedBox();
-      onPanel('shapeLine', '#0000ff');
+      await onPanel('shapeLine', '#0000ff');
       await until(() => e.shapes?.list[0].stroke === '#0000ff', 5000, 'the line');
       await exec('pdf.shapeLine');
       menuItem((await mod('/src/i18n.js')).t('color.none')).click();
@@ -318,6 +326,121 @@ export default function checks(h) {
       await e.undo();
       expect(await count() === before, 'undo does not bring it back');
       e.setTool('select');
+    }, WEB],
+
+    // ── drawings and notes on the clipboard
+    ['pdf', 'copy', 'copies a drawing as a picture too and pastes it on another page and in another file', async () => {
+      const clip = catchClipboardWrites();
+      let restore = () => {};
+      try {
+        let e = await pickedBox();
+        await e.edit('insertBlank', [{ op: 'insertBlank', at: 1, width: 400, height: 300 }]);
+        await pointer(e, 0, [130, 120], [130, 120]);
+        await until(() => e.shapes, 5000, 'the box picked');
+        const steps = e.undoStack.length;
+        key(e, 'c', { ctrlKey: true }, 'copy');
+        await until(() => clip.written.length, 8000, 'something on the clipboard');
+        const [w] = clip.written;
+        expect(w['image/png'] > 100 && /data-pdf-drawing="/.test(w['text/html']) && (w['image/svg+xml'] === undefined || w['image/svg+xml'] > 50), () => Object.keys(w).join());
+        e.go(1);
+        await until(() => e.page === 1, 4000, 'the second page');
+        paste(e, w['text/html']);
+        await until(() => e.shapes?.page === 1, 8000, 'the drawing on the second page');
+        expect(e.undoStack.length === steps + 1 && near(e.shapes.rect, [100, 100, 60, 40]) && e.shapes.list[0].fill === '#cc0000', () => JSON.stringify(e.shapes));
+        expect((await shapesOf(e, 0)).length === 2, 'the first page changed');
+        // Once more on the same page: a little aside.
+        paste(e, w['text/html']);
+        await until(async () => (await shapesOf(e, 1)).length === 2, 8000, 'the second copy');
+        await e.undo(); await e.undo();
+        expect(!(await shapesOf(e, 1)).length, 'undo leaves something');
+        // Another file, through the menu command: what the system's clipboard holds.
+        e = await open();
+        restore = fakeClipboard('', w['text/html']);
+        await exec('paste');
+        await until(() => e.shapes?.list.length === 1, 8000, 'the drawing in the other file');
+        expect(e.tool === 'editShape' && near(e.shapes.rect, [100, 100, 60, 40]), () => JSON.stringify(e.shapes));
+        e.setTool('select');
+      } finally { restore(); clip.restore(); }
+    }, WEB],
+    ['pdf', 'cut', 'cuts a drawing; a note is copied and pasted whole', async () => {
+      const clip = catchClipboardWrites();
+      try {
+        const e = await pickedBox();
+        await exec('cut');
+        await until(async () => (await shapesOf(e, 0)).length === 1, 8000, 'the box gone');
+        paste(e, clip.written[0]['text/html']);
+        await until(async () => (await shapesOf(e, 0)).length === 2, 8000, 'the box back');
+        e.setTool('select');
+        await e.addAnnot({ type: 'square', page: 0, rect: [300, 300, 80, 50], color: '#0000ff', contents: 'A box to copy' });
+        expect(app().commands.cut.enabled(), 'a note cannot be cut');
+        key(e, 'c', { ctrlKey: true }, 'copy');
+        await until(() => clip.written.length === 2, 5000, 'the note on the clipboard');
+        expect(clip.written[1]['text/plain'] === 'A box to copy', JSON.stringify(clip.written[1]));
+        paste(e, clip.written[1]['text/html']);
+        const list = await until(async () => { const l = await core('pdf.annots', { id: e.doc.id, page: 0 }); return l.length === 2 && l; }, 5000, 'the second note');
+        expect(list[1].contents === 'A box to copy' && list[0].id !== list[1].id && near(list[1].rect, [312, 312, 80, 50]), () => JSON.stringify(list));
+      } finally { clip.restore(); }
+    }, WEB],
+    ['pdf', 'paste', 'puts a picture and words of the clipboard on the page', async () => {
+      const e = await open();
+      const restore = fakeClipboard('', '', `data:image/png;base64,${await pngB64()}`);
+      try { await exec('paste'); } finally { restore(); }
+      expect((await core('pdf.images', { id: e.doc.id, page: 0 })).length === 1, 'no picture');
+      const words = fakeClipboard('Pasted words\nand a second line');
+      try { await exec('paste'); } finally { words(); }
+      const now = (await text())[0];
+      expect(now.includes('Pasted words') && now.includes('and a second line'), now);
+    }, WEB],
+    ['pdf', 'pdf.duplicatePicked', 'makes one more of a drawing', async () => {
+      const e = await pickedBox();
+      key(e, 'd', { ctrlKey: true });
+      await until(async () => (await shapesOf(e, 0)).length === 3 && e.shapes, 8000, 'the copy');
+      expect(near(e.shapes.rect, [112, 112, 60, 40]) && e.undoStack.length === 1, () => JSON.stringify(e.shapes));
+      e.setTool('select');
+    }, WEB],
+    ['pdf', 'pdf.shapeToPage', 'takes a drawing to another page: pulled there, or by its number', async () => {
+      const e = await pickedBox();
+      await e.edit('insertBlank', [{ op: 'insertBlank', at: 1, width: 400, height: 300 }]);
+      await pointer(e, 0, [130, 120], [130, 120]);
+      await until(() => e.shapes, 5000, 'the box picked');
+      await officeExec('pdf.shapeToPage', { values: { page: 2, keep: true } });
+      await until(() => e.shapes?.page === 1, 8000, 'a copy on the second page');
+      expect((await shapesOf(e, 0)).length === 2 && near(e.shapes.rect, [100, 100, 60, 40]), () => JSON.stringify(e.shapes));
+      // Pulled from the second page to the first, over the gap between them.
+      const steps = e.undoStack.length;
+      e.setZoom(0.5);
+      await settle();
+      const [a, b] = [0, 1].map((p) => e.pagesEl.children[p].getBoundingClientRect());
+      e.pagesEl.children[0].scrollIntoView({ block: 'end' });
+      await settle();
+      const up = (b.top - a.top) / e.scale;
+      const aim = [120, 150 - up + (e.doc.pages[0].height - 300)];
+      await pointer(e, 1, [130, 120], aim);
+      const moved = await until(() => e.shapes?.page === 0 && e.shapes, 8000, 'the drawing on the first page');
+      expect(e.undoStack.length === steps + 1 && !(await shapesOf(e, 1)).length && Math.abs(moved.rect[2] - 60) < 1, () => JSON.stringify(moved));
+      await e.undo();
+      expect((await shapesOf(e, 1)).length === 1 && (await shapesOf(e, 0)).length === 2, 'undo takes more than one step');
+      e.setTool('select');
+    }, WEB],
+
+    // ── files for print
+    ['pdf', 'pdf.checkArchive', 'the print standards: what breaks them in words, and a copy that keeps them', async () => {
+      const e = await openDrawings();
+      for (const level of ['x1a', 'x3', 'x4']) {
+        const found = (await core('pdf.archiveCheck', { id: e.doc.id, level })).map((i) => i.code);
+        expect(['xVersion', 'xIntent', 'trapped', 'boxes', level === 'x1a' ? 'rgb' : 'rgbNoProfile'].every((c) => found.includes(c)), () => `${level}: ${found}`);
+        const tr = (await mod('/src/i18n.js')).t;
+        for (const c of found) expect(tr(`pdf.pdfa.${c}`) !== `pdf.pdfa.${c}`, `no words for ${c}`);
+        const after = await core('pdf.archiveCheck', { id: e.doc.id, level, converted: true, time: 1766188800 });
+        expect(!after.length, () => `${level}: ${JSON.stringify(after)}`);
+      }
+      const save = fakeSave();
+      try {
+        await officeExec('pdf.saveArchive', { values: { level: 'x1a' } });
+        const file = await until(() => save.saved[0], 20000, 'the saved file');
+        const data = new TextDecoder('latin1').decode(save.bytes(file));
+        expect(file.name.endsWith('-PDFX-1a.pdf') && data.startsWith('%PDF-1.4') && data.includes('/GTS_PDFX') && data.includes('/TrimBox') && !data.includes('/DeviceRGB'), () => `${file.name} ${data.slice(0, 20)}`);
+      } finally { save.restore(); }
     }, WEB],
 
     // ── pictures of the page

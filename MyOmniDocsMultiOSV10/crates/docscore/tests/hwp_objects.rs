@@ -452,13 +452,13 @@ fn other_programs_see_the_objects_of_a_text_file() {
         para(vec![Inline::Shape(free), Inline::Shape(text)]),
         para(vec![Inline::Shape(group)]),
     ]);
-    let rtf = String::from_utf8(export(&doc, "rtf").unwrap()).unwrap();
+    let rtf = String::from_utf8(docscore::export_words(&doc, "rtf").unwrap()).unwrap();
     let plain = as_others_read_it(&rtf);
     assert!(!plain.contains("omd"), "taken out");
     let d = import("a.rtf", plain.as_bytes()).unwrap();
     check_others(&d, &fill, &line);
     // The same from the binary format, without the stream only ours read.
-    let mut file = cfb::CompoundFile::open(std::io::Cursor::new(export(&doc, "doc").unwrap())).unwrap();
+    let mut file = cfb::CompoundFile::open(std::io::Cursor::new(docscore::export_words(&doc, "doc").unwrap())).unwrap();
     file.remove_stream(docscore::export::doc::OWN).unwrap();
     file.flush().unwrap();
     let d = import("a.doc", &file.into_inner().into_inner()).unwrap();

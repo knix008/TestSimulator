@@ -1,5 +1,5 @@
 //! Form controls as the format's own controls: a host shape and an OBJ record that says what the control is, its
-//! linked cell, its list and its numbers. Macros are not written (the format finds them by names of a macro project).
+//! linked cell, its list, its numbers and its macro.
 
 use super::shapes::Cx;
 use super::w16;
@@ -126,6 +126,7 @@ impl Cx<'_> {
             d.extend_from_slice(&OBJ_END);
         }
         o.data = d;
+        o.action = self.ext.action(c.macro_name.as_deref().unwrap_or(""));
         if marked || matches!(ot, 0x07 | 0x0E | 0x13) {
             // Left and top; in the middle for a button, at half the height for a box with a mark.
             let look = match ot {

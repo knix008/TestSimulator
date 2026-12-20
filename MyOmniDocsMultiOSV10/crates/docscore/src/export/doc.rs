@@ -6,8 +6,8 @@
 //!
 //! Text, character formatting (font, size, bold, italic, underline, strike, caps, super/subscript,
 //! colour, highlight, spacing), paragraph formatting (style, alignment, indents, spacing, line
-//! height, keep, page break before, borders, shading), lists (written as their markers with a
-//! hanging indent), tables (cell and row marks, widths, merged cells, shading), pictures (PNG and
+//! height, keep, page break before, borders, shading, tabs, drop caps), lists and the headings'
+//! numbers (list tables), bookmarks, tables (cell and row marks, widths, merged cells, shading), pictures (PNG and
 //! JPEG), headers and footers (first page, even pages), footnotes, endnotes, fields (page, date,
 //! merge fields, hyperlinks…), sections and page setup are written.
 
@@ -15,7 +15,7 @@
 mod object;
 pub use object::OWN;
 
-use super::ListCounter;
+use crate::lists::{self, Lists, Numbers};
 use crate::model::*;
 use crate::util;
 use std::collections::HashMap;
@@ -32,6 +32,9 @@ pub mod sprm {
     pub const C_PIC_LOCATION: u16 = 0x6A03;
     pub const C_HIGHLIGHT: u16 = 0x2A0C;
     pub const C_FDATA: u16 = 0x0806;
+    pub const C_FOLE2: u16 = 0x080A;
+    pub const C_FOBJ: u16 = 0x0856;
+    pub const C_OBJ_LOCATION: u16 = 0x680E;
     pub const C_FSPEC: u16 = 0x0855;
     pub const C_FBOLD: u16 = 0x0835;
     pub const C_FITALIC: u16 = 0x0836;
@@ -50,6 +53,7 @@ pub mod sprm {
     pub const C_CV: u16 = 0x6870;
     pub const C_DXA_SPACE: u16 = 0x8840;
     pub const C_FTC_BI: u16 = 0x4A5E;
+    pub const C_SHD: u16 = 0xCA71;
     // Paragraph.
     pub const P_JC80: u16 = 0x2403;
     pub const P_JC: u16 = 0x2461;
@@ -78,6 +82,13 @@ pub mod sprm {
     pub const P_SHD80: u16 = 0x442D;
     pub const P_OUT_LVL: u16 = 0x2640;
     pub const P_FBIDI: u16 = 0x2441;
+    pub const P_ILVL: u16 = 0x260A;
+    pub const P_ILFO: u16 = 0x460B;
+    pub const P_SHD: u16 = 0xC64D;
+    pub const P_CHG_TABS: u16 = 0xC60D;
+    pub const P_PC: u16 = 0x261B;
+    pub const P_WR: u16 = 0x2423;
+    pub const P_DCS: u16 = 0x442C;
     // Table.
     pub const T_DEF_TABLE: u16 = 0xD608;
     pub const T_DXA_GAP_HALF: u16 = 0x9602;
@@ -170,6 +181,16 @@ pub fn istd_of(style: &str) -> u16 {
 /// The 16 colours of the old colour index (ico), for highlights.
 pub const ICO: [&str; 17] = ["", "#000000", "#0000ff", "#00ffff", "#00ff00", "#ff00ff", "#ff0000", "#ffff00", "#ffffff", "#000080", "#008080", "#008000", "#800080", "#800000", "#808000", "#808080", "#c0c0c0"];
 
+/// A table's place: how far in, the space between its cells, what it floats from and where, the room
+/// around it; a line of its cells.
+pub const T_INDENT: u16 = 0xF661;
+pub const T_SPACING: u16 = 0xD633;
+pub const T_PLACE: u16 = 0x360D;
+pub const T_LEFT: u16 = 0x940E;
+pub const T_TOP: u16 = 0x940F;
+pub const T_AROUND: [u16; 4] = [0x9410, 0x9411, 0x941E, 0x941F];
+pub const T_CELL_LINE: u16 = 0xD62F;
+
 fn nearest_ico(color: &str) -> u8 {
     let Some((r, g, b)) = util::rgb(color) else { return 0 };
     let mut best = (u32::MAX, 0u8);
@@ -225,6 +246,13 @@ impl Grp {
         self.0.extend(v.to_le_bytes());
         self
     }
+    /// A plain shading in any colour.
+    fn shade(&mut self, sprm: u16, color: &str) -> &mut Self {
+        let Some((r, g, b)) = util::rgb(color) else { return self };
+        self.0.extend(sprm.to_le_bytes());
+        self.0.extend([10, 0, 0, 0, 0xFF, r, g, b, 0, 0, 0]);
+        self
+    }
 }
 
 /// A border as the 4-byte Brc80: width (eighths of a point), kind, colour index, spacing.
@@ -236,7 +264,7 @@ fn brc80(css: &str) -> u32 {
 }
 
 /// A field being written: its code (flt) and instruction.
-fn field_code(field: &str, doc: &Document) -> Option<(u8, String, String)> {
+pub fn field_code(field: &str, doc: &Document) -> Option<(u8, String, String)> {
     let label = super::field_text(doc, field);
     let quote = |s: &str| if s.contains(' ') { format!("\"{}\"", s.replace('"', "")) } else { s.to_string() };
     Some(match field {
@@ -256,6 +284,12 @@ fn field_code(field: &str, doc: &Document) -> Option<(u8, String, String)> {
             (7, format!(" IF \u{2} MERGEFIELD {} \u{3} {} \"{}\" \"{}\" \"{}\" ", quote(&i.field), op, value.replace('"', ""), i.then.replace('"', "'"), i.otherwise.replace('"', "'")), i.then.clone())
         }
         f if super::seq_label(f).is_some() => (12, format!(r#" SEQ {} \* ARABIC "#, super::seq_label(f).unwrap_or("Figure")), super::seq_number(f)),
+        // A table formula, with the number format it shows its result in.
+        f if f.starts_with("calc:") => {
+            let (shown, format, formula) = super::calc_parts(f)?;
+            let switch = if format.is_empty() { String::new() } else { format!(r##" \# "{}""##, format.replace('"', "'")) };
+            (34, format!(" {formula}{switch} "), shown.to_string())
+        }
         f if f.starts_with("var:") => (64, format!(" DOCVARIABLE \"{}\" ", &f[4..]), label),
         f if f.starts_with("ta:") => {
             let (category, citation) = super::authority_entry(f)?;
@@ -269,8 +303,21 @@ fn field_code(field: &str, doc: &Document) -> Option<(u8, String, String)> {
             let (tag, pages) = crate::citation::cite_field(f)?;
             (96, format!(" CITATION {}{} ", tag, if pages.is_empty() { String::new() } else { format!(r#" \p "{pages}""#) }), label)
         }
+        // What only this program knows (what a page hides, where its numbers start): shown by no one else.
+        f if !f.is_empty() && !crate::marks::is_mark(f) => (77, format!(" PRIVATE myomnidocs:{f} "), String::new()),
         _ => return None,
     })
+}
+
+/// The field of a table of contents, an index, a bibliography or a table of authorities.
+pub fn toc_code(levels: u8, label: &str) -> (u8, String) {
+    match label {
+        "" => (13, format!(r#" TOC \o "1-{levels}" \h \z \u "#)),
+        super::INDEX => (8, r#" INDEX \e "	" "#.to_string()),
+        crate::citation::BIBLIOGRAPHY => (100, " BIBLIOGRAPHY ".to_string()),
+        super::AUTHORITIES => (73, r#" TOA \h \c "1" \p "#.to_string()),
+        other => (13, format!(r#" TOC \h \z \c "{other}" "#)),
+    }
 }
 
 #[derive(Default)]
@@ -309,7 +356,12 @@ impl Text {
     }
 
     fn end_para(&mut self, mark: u16, istd: u16, pap: Vec<u8>) {
-        self.push(&String::from_utf16_lossy(&[mark]), &[]);
+        self.end_marked(mark, istd, pap, &[]);
+    }
+
+    /// The end of a paragraph whose mark has letters of its own.
+    fn end_marked(&mut self, mark: u16, istd: u16, pap: Vec<u8>, chp: &[u8]) {
+        self.push(&String::from_utf16_lossy(&[mark]), chp);
         self.paras.push((self.cp(), istd, pap));
     }
 }
@@ -325,6 +377,11 @@ struct Writer<'a> {
     /// Section ends: (cp after the section mark, setup).
     sections: Vec<(usize, PageSetup)>,
     objects: object::Objects,
+    /// Embedded files: the number of each one's storage, the storage, shown as an icon.
+    embeds: Vec<(u32, Vec<u8>, bool)>,
+    lists: Lists,
+    /// Bookmarks: name, first cp, cp after (once it has ended).
+    bookmarks: Vec<(String, usize, Option<usize>)>,
     /// Revision authors (the index is stored with each revision mark).
     authors: Vec<String>,
     /// Comments of the main text: (first cp of the commented text, cp of the reference mark, id).
@@ -348,11 +405,11 @@ impl Writer<'_> {
 
     fn chp(&mut self, m: &Marks) -> Vec<u8> {
         let mut g = Grp::new();
-        if m.bold {
-            g.b(sprm::C_FBOLD, 1);
+        if m.bold || m.x.no_bold {
+            g.b(sprm::C_FBOLD, u8::from(m.bold));
         }
-        if m.italic {
-            g.b(sprm::C_FITALIC, 1);
+        if m.italic || m.x.no_italic {
+            g.b(sprm::C_FITALIC, u8::from(m.italic));
         }
         if m.strike {
             g.b(sprm::C_FSTRIKE, 1);
@@ -400,7 +457,12 @@ impl Writer<'_> {
             g.d(sprm::C_CV, u32::from(r) | (u32::from(gr) << 8) | (u32::from(b) << 16));
         }
         if !m.highlight.is_empty() {
-            g.b(sprm::C_HIGHLIGHT, nearest_ico(&m.highlight));
+            // (One of the sixteen colours; any other as the shading of the letters.)
+            if ICO.contains(&m.highlight.as_str()) {
+                g.b(sprm::C_HIGHLIGHT, nearest_ico(&m.highlight));
+            } else {
+                g.shade(sprm::C_SHD, &m.highlight);
+            }
         }
         let font = if m.code { "Consolas".to_string() } else { m.font.clone() };
         if !font.is_empty() {
@@ -495,7 +557,20 @@ impl Writer<'_> {
         g.0.extend(crate::docsprm::paragraph(p));
         if !p.shading.is_empty() {
             // Shd80: foreground ico, background ico, pattern (solid = 1 with the fore colour).
-            g.w(sprm::P_SHD80, u16::from(nearest_ico(&p.shading)) | (1 << 10));
+            g.w(sprm::P_SHD80, u16::from(nearest_ico(&p.shading)) | (1 << 10)).shade(sprm::P_SHD, &p.shading);
+        }
+        if !p.tabs.is_empty() {
+            let tabs = &p.tabs[..p.tabs.len().min(64)];
+            let mut v = vec![0, tabs.len() as u8];
+            v.extend(tabs.iter().flat_map(|t| twips(t.pos).to_le_bytes()));
+            v.extend(tabs.iter().map(|t| {
+                let kind = match t.kind.as_str() { "center" => 1, "right" => 2, "decimal" => 3, _ => 0 };
+                let leader = match t.leader.as_str() { "dot" => 1, "hyphen" => 2, "underscore" => 3, _ => 0 };
+                kind | (leader << 3)
+            }));
+            g.0.extend(sprm::P_CHG_TABS.to_le_bytes());
+            g.0.push(v.len() as u8);
+            g.0.extend(v);
         }
         if in_table {
             g.b(sprm::P_FIN_TABLE, 1).d(sprm::P_ITAP, self.deep.max(1));
@@ -504,14 +579,14 @@ impl Writer<'_> {
     }
 
     fn blocks(&mut self, blocks: &[Block], in_table: bool, cell_end: bool) {
-        let mut counter = ListCounter::default();
+        let mut numbers = Numbers::default();
         let count = blocks.len();
         for (index, block) in blocks.iter().enumerate() {
             let last = cell_end && index + 1 == count;
             match block {
-                Block::Paragraph(p) => self.paragraph(p, in_table, last, &mut counter),
+                Block::Paragraph(p) => self.paragraph(p, in_table, last, &mut numbers),
                 Block::Table(t) => {
-                    counter.next(None);
+                    numbers.end();
                     self.table(t);
                     // (A cell ends with a paragraph.)
                     if last {
@@ -520,23 +595,23 @@ impl Writer<'_> {
                     }
                 }
                 Block::PageBreak => {
-                    counter.next(None);
+                    numbers.end();
                     self.text.push("\u{c}", &[]);
                     self.text.end_para(13, 0, if in_table { self.pap(&Paragraph::default(), true, 0.0) } else { Vec::new() });
                 }
                 Block::SubDoc(_) | Block::SubDocEnd => {}
                 Block::ColumnBreak => {
-                    counter.next(None);
+                    numbers.end();
                     self.text.push("\u{e}", &[]);
                     self.text.end_para(13, 0, if in_table { self.pap(&Paragraph::default(), true, 0.0) } else { Vec::new() });
                 }
                 Block::SectionBreak { page } => {
-                    counter.next(None);
+                    numbers.end();
                     self.text.end_para(12, 0, Vec::new());
                     self.sections.push((self.text.cp(), page.clone()));
                 }
                 Block::Rule => {
-                    counter.next(None);
+                    numbers.end();
                     let mut g = Grp::new();
                     g.d(sprm::P_BRC_BOTTOM80, brc80("0.75pt solid #000000"));
                     if in_table {
@@ -545,21 +620,9 @@ impl Writer<'_> {
                     if last { self.end_cell(0, g.0) } else { self.text.end_para(13, 0, g.0) }
                 }
                 Block::Toc { levels, label } => {
-                    counter.next(None);
+                    numbers.end();
                     // A field around the entries: TOC, INDEX or BIBLIOGRAPHY.
-                    let instr = match label.as_str() {
-                        "" => format!(r#" TOC \o "1-{levels}" \h \z \u "#),
-                        super::INDEX => r#" INDEX \e "	" "#.to_string(),
-                        crate::citation::BIBLIOGRAPHY => " BIBLIOGRAPHY ".to_string(),
-                        super::AUTHORITIES => r#" TOA \h \c "1" \p "#.to_string(),
-                        other => format!(r#" TOC \h \z \c "{other}" "#),
-                    };
-                    let flt = match label.as_str() {
-                        super::INDEX => 8,
-                        crate::citation::BIBLIOGRAPHY => 100,
-                        super::AUTHORITIES => 73,
-                        _ => 13,
-                    };
+                    let (flt, instr) = toc_code(*levels, label);
                     self.text.fields.push((self.text.cp(), [0x13, flt]));
                     self.text.special(0x13, &[]);
                     self.text.push(&instr, &[]);
@@ -587,31 +650,50 @@ impl Writer<'_> {
         }
     }
 
-    fn paragraph(&mut self, p: &Paragraph, in_table: bool, cell_end: bool, counter: &mut ListCounter) {
-        let n = counter.next(p.list.as_ref());
+    fn paragraph(&mut self, p: &Paragraph, in_table: bool, cell_end: bool, numbers: &mut Numbers) {
+        if let Some((letter, rest)) = super::drop_cap(self.doc, p) {
+            // The first letter in a frame of its own, as high as so many lines.
+            letter.inlines.iter().for_each(|i| self.inline(i));
+            let mut pap = Grp(self.pap(&letter, in_table, 0.0));
+            pap.b(sprm::P_PC, 2 << 4).b(sprm::P_WR, 2).w(sprm::P_DCS, 1 | u16::from(p.drop_cap.clamp(2, 10)) << 3);
+            self.text.end_para(13, 0, pap.0);
+            return self.paragraph(&rest, in_table, cell_end, numbers);
+        }
+        let number = numbers.next(self.doc, &mut self.lists, p);
         let mut list_indent = 0.0;
+        let started = (!p.bookmark.is_empty()).then(|| self.text.cp());
         if let Some(list) = &p.list {
             list_indent = 18.0 * (f32::from(list.level) + 1.0);
-            let marker = match list.checked {
-                Some(true) => "☑".to_string(),
-                Some(false) => "☐".to_string(),
-                None => util::list_marker(&list.format, list.ordered, n),
-            };
-            let chp = p.inlines.iter().find_map(|i| if let Inline::Text(r) = i { Some(r.marks.clone()) } else { None }).unwrap_or_default();
-            let chp = self.chp(&Marks { link: String::new(), comment: String::new(), ins: None, del: None, ..chp });
-            self.text.push(&format!("{marker}\t"), &chp);
-        }
-        if p.drop_cap > 0 {
-            // Kept as a larger first letter (the frame does not come along).
+            // A task item: its box is the first character (as in the DOCX layout).
+            if let Some(checked) = list.checked {
+                self.text.push(if checked { "☑ " } else { "☐ " }, &[]);
+            }
         }
         for inline in &p.inlines {
             self.inline(inline);
         }
-        let pap = self.pap(p, in_table, list_indent);
+        if let Some(start) = started {
+            self.bookmarks.push((p.bookmark.clone(), start, Some(self.text.cp())));
+        }
+        let mut pap = self.pap(p, in_table, list_indent);
+        let numbered = p.heading_level().and_then(|l| self.doc.look.x.outline.get(usize::from(l) - 1)).is_some_and(|l| !l.text.is_empty());
+        let mut g = Grp::new();
+        match number {
+            Some((id, level, _)) if p.list.is_some() => {
+                g.b(sprm::P_ILVL, level).w(sprm::P_ILFO, id as u16);
+            }
+            // (The numbers of headings are their styles'; this one has none.)
+            None if numbered => {
+                g.w(sprm::P_ILFO, 0);
+            }
+            _ => {}
+        }
+        pap.extend(g.0);
+        let mark = self.chp(&Marks { size: p.x.mark_size, font: p.x.mark_font.clone(), ..Default::default() });
         if cell_end {
-            self.end_cell(istd_of(&p.style), pap);
+            self.end_cell_marked(istd_of(&p.style), pap, &mark);
         } else {
-            self.text.end_para(13, istd_of(&p.style), pap);
+            self.text.end_marked(13, istd_of(&p.style), pap, &mark);
         }
     }
 
@@ -672,6 +754,14 @@ impl Writer<'_> {
                     self.footnote_refs.push((cp, id.clone()));
                 }
             }
+            Inline::Field { field } if crate::marks::is_mark(field) => {
+                let cp = self.text.cp();
+                if let Some(name) = crate::marks::begins(field) {
+                    self.bookmarks.push((name.to_string(), cp, None));
+                } else if let Some(b) = crate::marks::ends(field).and_then(|name| self.bookmarks.iter_mut().find(|b| b.0 == name && b.2.is_none())) {
+                    b.2 = Some(cp);
+                }
+            }
             Inline::Field { field } => {
                 if let Some((flt, instr, result)) = field_code(field, self.doc) {
                     self.field(flt, &instr, &result, &[]);
@@ -708,12 +798,16 @@ impl Writer<'_> {
     }
 
     /// The paragraph that ends a cell (of an inner table it is a usual one that says so).
-    fn end_cell(&mut self, istd: u16, mut pap: Vec<u8>) {
+    fn end_cell(&mut self, istd: u16, pap: Vec<u8>) {
+        self.end_cell_marked(istd, pap, &[]);
+    }
+
+    fn end_cell_marked(&mut self, istd: u16, mut pap: Vec<u8>, chp: &[u8]) {
         if self.deep > 1 {
             pap.extend(sprm::P_FINNER_CELL.to_le_bytes());
             pap.push(1);
         }
-        self.text.end_para(if self.deep > 1 { 13 } else { 7 }, istd, pap);
+        self.text.end_marked(if self.deep > 1 { 13 } else { 7 }, istd, pap, chp);
     }
 
     fn table(&mut self, t: &Table) {
@@ -768,7 +862,7 @@ impl Writer<'_> {
             // The row's mark with its definition.
             let mut def = Vec::new();
             def.push(cells.len() as u8);
-            let mut x = 0i16;
+            let mut x = twips(t.x.indent);
             def.extend(x.to_le_bytes());
             for (w, ..) in &cells {
                 x = x.saturating_add(twips(*w));
@@ -786,7 +880,7 @@ impl Writer<'_> {
                     "vertical" => 5,
                     _ => 0,
                 };
-                let one_line = if cell.is_some_and(|c| c.x.no_wrap || c.x.squeeze) { 0x2000 } else { 0 };
+                let one_line = cell.map_or(0, |c| if c.x.squeeze { 0x1000 } else { 0 } | if c.x.no_wrap { 0x2000 } else { 0 });
                 def.extend((merge | (valign << 7) | (flow << 2) | one_line).to_le_bytes());
                 def.extend((twips(*w) as u16).to_le_bytes());
                 // Top, left, bottom, right; all bits set: no line, whatever the table has.
@@ -805,6 +899,28 @@ impl Writer<'_> {
             g.w(sprm::T_DXA_GAP_HALF, 108);
             if r < t.header_rows as usize {
                 g.b(sprm::T_TABLE_HEADER, 1);
+            }
+            if t.x.keep_rows || t.x.whole {
+                g.b(0x3403, 1).b(0x3466, 1);
+            }
+            if t.x.indent != 0.0 {
+                g.0.extend(T_INDENT.to_le_bytes());
+                g.0.push(3);
+                g.0.extend(twips(t.x.indent).to_le_bytes());
+            }
+            if t.x.spacing > 0.0 {
+                // (Half of it on each side of a cell.)
+                g.0.extend(T_SPACING.to_le_bytes());
+                g.0.extend([6, 0, 1, 15, 3]);
+                g.0.extend(twips(t.x.spacing / 2.0).to_le_bytes());
+            }
+            if t.wrap == "square" && self.deep == 1 {
+                // It floats beside the text of its paragraph, at the side it is aligned to.
+                let side: i16 = match t.align.as_str() { "right" => -8, "center" => -4, _ => 0 };
+                g.b(T_PLACE, 2 << 4).w(T_LEFT, side as u16).w(T_TOP, 1);
+                for code in T_AROUND {
+                    g.w(code, twips(t.dist) as u16);
+                }
             }
             if row.height > 0.0 {
                 g.w(sprm::T_DYA_ROW_HEIGHT, twips(row.height) as u16);
@@ -853,6 +969,16 @@ impl Writer<'_> {
                     }
                 }
             }
+            // Lines from corner to corner.
+            for (k, (_, _, cell)) in cells.iter().enumerate() {
+                for (bit, css) in cell.map_or([(0, ""); 2], |c| [(16, c.x.diagonal_down.as_str()), (32, c.x.diagonal_up.as_str())]) {
+                    if let Some(line) = crate::docsprm::line(css, 0.0) {
+                        g.0.extend(T_CELL_LINE.to_le_bytes());
+                        g.0.extend([11, k as u8, k as u8 + 1, bit]);
+                        g.0.extend(&line[1..]);
+                    }
+                }
+            }
             // The room in cells that have one of their own (or the table's).
             for (k, (_, _, cell)) in cells.iter().enumerate() {
                 let Some(m) = cell.map(|c| if c.x.margins.len() == 4 { &c.x.margins } else { &t.x.margins }).filter(|m| m.len() == 4) else { continue };
@@ -867,8 +993,7 @@ impl Writer<'_> {
         self.deep -= 1;
         if !t.caption.is_empty() {
             let p = Paragraph { style: "caption".into(), inlines: vec![Inline::text(&t.caption)], ..Default::default() };
-            let mut c = ListCounter::default();
-            self.paragraph(&p, self.deep > 0, false, &mut c);
+            self.paragraph(&p, self.deep > 0, false, &mut Numbers::default());
         }
     }
 
@@ -908,6 +1033,9 @@ fn sepx(page: &PageSetup, doc: &Document, section_index: usize) -> Vec<u8> {
         g.b(sprm::S_FTITLE_PAGE, 1);
     }
     g.0.extend(crate::docsprm::section(page, &doc.look.page_border, doc.look.line_numbers));
+    if let Some(look) = &doc.look.x.notes {
+        g.0.extend(crate::docsprm::notes(look));
+    }
     g.0
 }
 
@@ -987,6 +1115,9 @@ fn stylesheet(doc: &Document, w: &mut Writer) -> Vec<u8> {
             pap.w(sprm::P_DYA_AFTER, twips(a) as u16);
             if let Some(level) = id.strip_prefix('h').and_then(|l| l.parse::<u8>().ok()) {
                 pap.b(sprm::P_OUT_LVL, level - 1).b(sprm::P_FKEEP_FOLLOW, 1);
+                if doc.look.x.outline.get(usize::from(level) - 1).is_some_and(|l| !l.text.is_empty()) {
+                    pap.b(sprm::P_ILVL, level - 1).w(sprm::P_ILFO, 1);
+                }
             }
             if let Some(align) = spec.map(|s| s.align.as_str()).filter(|a| !a.is_empty()) {
                 pap.b(sprm::P_JC80, match align { "center" => 1, "right" => 2, "justify" => 3, _ => 0 });
@@ -1027,6 +1158,54 @@ fn stylesheet(doc: &Document, w: &mut Writer) -> Vec<u8> {
         out.extend(std);
     }
     out
+}
+
+/// The lists (LSTF and their nine LVLs each) and how paragraphs name them (LFO): the headings' numbers first.
+fn list_tables(doc: &Document, lists: &Lists) -> (Vec<u8>, Vec<u8>, Vec<u8>) {
+    // (Number format, text, first number, what follows it, the paragraph's properties.)
+    type Level = ((&'static str, String), u32, u8, Vec<u8>);
+    let mut all: Vec<(bool, Vec<Level>)> = Vec::new();
+    if !doc.look.x.outline.is_empty() {
+        all.push((false, lists::heading_levels(doc).iter().map(|l| (lists::heading(l), l.start, 1, Vec::new())).collect()));
+    }
+    for def in &lists.defs {
+        all.push((true, (0..9).map(|k| {
+            let (ordered, format, start) = def.level(k);
+            let mut g = Grp::new();
+            g.w(sprm::P_DXA_LEFT, 360 * (k as u16 + 1)).w(sprm::P_DXA_LEFT1, -360i16 as u16);
+            (lists::written(ordered, &format, k), start, 0, g.0)
+        }).collect()));
+    }
+    if all.is_empty() {
+        return Default::default();
+    }
+    let (mut heads, mut levels, mut names) = ((all.len() as u16).to_le_bytes().to_vec(), Vec::new(), (all.len() as u32).to_le_bytes().to_vec());
+    for (k, (usual, list)) in all.iter().enumerate() {
+        let id = 0x5000_0001u32 + k as u32;
+        heads.extend(id.to_le_bytes());
+        heads.extend((0x1000_0001u32 + k as u32).to_le_bytes());
+        for l in 0..9u16 {
+            // The paragraph style of the level (a heading's).
+            heads.extend(if !usual && l < 6 { l + 1 } else { 0x0FFF }.to_le_bytes());
+        }
+        heads.extend([if *usual { 0x10 } else { 0 }, 0]);
+        for (level, ((format, text), start, follow, pap)) in list.iter().enumerate() {
+            let (units, places) = lists::template(text, level);
+            levels.extend((*start).max(1).to_le_bytes());
+            levels.extend([lists::code(format), 0]);
+            levels.extend((0..9).map(|i| places.get(i).copied().unwrap_or(0)));
+            levels.push(*follow);
+            levels.extend([0u8; 8]);
+            levels.extend([0, pap.len() as u8, 0, 0]);
+            levels.extend(pap);
+            levels.extend((units.len() as u16).to_le_bytes());
+            units.iter().for_each(|u| levels.extend(u.to_le_bytes()));
+        }
+        names.extend(id.to_le_bytes());
+        names.extend([0u8; 12]);
+    }
+    names.extend([0xFFu8; 4].repeat(all.len()));
+    (heads, levels, names)
 }
 
 fn sttbf_ffn(fonts: &[String]) -> Vec<u8> {
@@ -1136,29 +1315,76 @@ fn plc_bte(bte: &[(u32, u32)]) -> Vec<u8> {
 
 fn summary_information(doc: &Document) -> Vec<u8> {
     let props: Vec<(u32, &str)> = [(2, doc.meta.title.as_str()), (3, doc.meta.subject.as_str()), (4, doc.meta.author.as_str()), (5, doc.meta.keywords.as_str()), (6, doc.meta.description.as_str())].into_iter().filter(|(_, v)| !v.is_empty()).collect();
-    let mut values: Vec<(u32, Vec<u8>)> = vec![(1, {
-        let mut v = 2u32.to_le_bytes().to_vec();
-        v.extend(65001u16.to_le_bytes());
-        v.extend([0, 0]);
-        v
-    })];
-    for (id, text) in props {
-        let mut bytes = text.as_bytes().to_vec();
-        bytes.push(0);
-        while bytes.len() % 4 != 0 {
-            bytes.push(0);
+    let mut values = vec![code_page()];
+    values.extend(props.into_iter().map(|(id, text)| (id, text_value(text))));
+    for (id, date) in [(12, &doc.meta.created), (13, &doc.meta.modified)] {
+        if let Some(t) = file_time(date) {
+            let mut v = 64u32.to_le_bytes().to_vec();
+            v.extend(t.to_le_bytes());
+            values.push((id, v));
         }
-        let mut v = 30u32.to_le_bytes().to_vec();
-        v.extend(((text.len() + 1) as u32).to_le_bytes());
-        v.extend(bytes);
-        values.push((id, v));
     }
+    property_stream(&[([0xE0, 0x85, 0x9F, 0xF2, 0xF9, 0x4F, 0x68, 0x10, 0xAB, 0x91, 0x08, 0x00, 0x2B, 0x27, 0xB3, 0xD9], property_section(&values))])
+}
+
+/// The company, the manager and the category, and the properties of the user's own.
+fn more_information(doc: &Document) -> Vec<u8> {
+    let mut values = vec![code_page()];
+    values.extend([(2, &doc.meta.category), (14, &doc.meta.manager), (15, &doc.meta.company)].into_iter().filter(|(_, t)| !t.is_empty()).map(|(id, t)| (id, text_value(t))));
+    let mut sections = vec![([0x02, 0xD5, 0xCD, 0xD5, 0x9C, 0x2E, 0x1B, 0x10, 0x93, 0x97, 0x08, 0x00, 0x2B, 0x2C, 0xF9, 0xAE], property_section(&values))];
+    if !doc.meta.custom.is_empty() {
+        // Their names (property 0), numbered from 2, then their values.
+        let mut names = (doc.meta.custom.len() as u32).to_le_bytes().to_vec();
+        let mut own = vec![code_page()];
+        for (k, [name, value]) in doc.meta.custom.iter().enumerate() {
+            names.extend((k as u32 + 2).to_le_bytes());
+            names.extend((name.len() as u32 + 1).to_le_bytes());
+            names.extend(name.as_bytes());
+            names.push(0);
+            own.push((k as u32 + 2, text_value(value)));
+        }
+        names.resize(names.len().next_multiple_of(4), 0);
+        own.insert(0, (0, names));
+        sections.push(([0x05, 0xD5, 0xCD, 0xD5, 0x9C, 0x2E, 0x1B, 0x10, 0x93, 0x97, 0x08, 0x00, 0x2B, 0x2C, 0xF9, 0xAE], property_section(&own)));
+    }
+    property_stream(&sections)
+}
+
+/// Property 1: the texts are UTF-8.
+fn code_page() -> (u32, Vec<u8>) {
+    let mut v = 2u32.to_le_bytes().to_vec();
+    v.extend(65001u16.to_le_bytes());
+    v.extend([0, 0]);
+    (1, v)
+}
+
+fn text_value(text: &str) -> Vec<u8> {
+    let mut v = 30u32.to_le_bytes().to_vec();
+    v.extend((text.len() as u32 + 1).to_le_bytes());
+    v.extend(text.as_bytes());
+    v.push(0);
+    v.resize(v.len().next_multiple_of(4), 0);
+    v
+}
+
+/// A date (2026-01-02T03:04:05Z) in tenths of a microsecond since 1601.
+fn file_time(date: &str) -> Option<u64> {
+    let part = |r: std::ops::Range<usize>| date.get(r).and_then(|t| t.parse::<i64>().ok());
+    let (y, m, d) = (part(0..4)?, part(5..7)?, part(8..10)?);
+    // Days of the Gregorian calendar, years beginning in March.
+    let (y, m) = if m > 2 { (y, m - 3) } else { (y - 1, m + 9) };
+    let days = |y: i64, m: i64, d: i64| 365 * y + y / 4 - y / 100 + y / 400 + (153 * m + 2) / 5 + d - 1;
+    let seconds = (days(y, m, d) - days(1600, 10, 1)) * 86400 + part(11..13).unwrap_or(0) * 3600 + part(14..16).unwrap_or(0) * 60 + part(17..19).unwrap_or(0);
+    u64::try_from(seconds).ok().map(|s| s * 10_000_000)
+}
+
+fn property_section(values: &[(u32, Vec<u8>)]) -> Vec<u8> {
     let mut section = Vec::new();
     let header_len = 8 + 8 * values.len();
     let mut offset = header_len;
     let mut table = Vec::new();
     let mut body: Vec<u8> = Vec::new();
-    for (id, v) in &values {
+    for (id, v) in values {
         table.extend(id.to_le_bytes());
         table.extend((offset as u32).to_le_bytes());
         offset += v.len();
@@ -1168,15 +1394,23 @@ fn summary_information(doc: &Document) -> Vec<u8> {
     section.extend((values.len() as u32).to_le_bytes());
     section.extend(table);
     section.extend(body);
+    section
+}
+
+fn property_stream(sections: &[([u8; 16], Vec<u8>)]) -> Vec<u8> {
     let mut out = Vec::new();
     out.extend(0xFFFEu16.to_le_bytes());
     out.extend(0u16.to_le_bytes());
     out.extend(0x0002_0006u32.to_le_bytes());
     out.extend([0u8; 16]);
-    out.extend(1u32.to_le_bytes());
-    out.extend([0xE0, 0x85, 0x9F, 0xF2, 0xF9, 0x4F, 0x68, 0x10, 0xAB, 0x91, 0x08, 0x00, 0x2B, 0x27, 0xB3, 0xD9]);
-    out.extend(48u32.to_le_bytes());
-    out.extend(section);
+    out.extend((sections.len() as u32).to_le_bytes());
+    let mut at = 28 + 20 * sections.len();
+    for (kind, section) in sections {
+        out.extend(kind);
+        out.extend((at as u32).to_le_bytes());
+        at += section.len();
+    }
+    sections.iter().for_each(|(_, s)| out.extend(s));
     out
 }
 
@@ -1209,6 +1443,9 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         endnote_refs: Vec::new(),
         sections: Vec::new(),
         objects: Default::default(),
+        embeds: Vec::new(),
+        lists: Lists::new(doc),
+        bookmarks: Vec::new(),
         authors: Vec::new(),
         annotations: Vec::new(),
         open_annotations: Vec::new(),
@@ -1223,6 +1460,7 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
     }
     w.close_annotation();
     w.in_main = false;
+    w.lists.headings = false;
     w.objects.part = 2;
     if !matches!(w.text.paras.last(), Some((end, ..)) if *end == w.text.cp()) || w.text.cp() == 0 {
         w.text.end_para(13, 0, Vec::new());
@@ -1445,6 +1683,32 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
     if doc.different_odd_even {
         dop[0] |= 0x01;
     }
+    // Footnotes at the foot of their page, endnotes at the end of the document.
+    dop[0] |= 0x20;
+    dop[52] |= 1 << 2;
+    dop[54] |= 3;
+    if let Some(look) = &doc.look.x.notes {
+        let restart = match look.foot_restart.as_str() { "section" => 1, "page" => 2, _ => 0u16 };
+        dop[2..4].copy_from_slice(&(restart | (look.foot_start.clamp(1, 16383) as u16) << 2).to_le_bytes());
+        dop[52..54].copy_from_slice(&((look.end_start.clamp(1, 16383) as u16) << 2).to_le_bytes());
+    } else {
+        dop[2] |= 1 << 2;
+    }
+    if doc.look.hyphenate {
+        dop[5] |= 0x10;
+    }
+    if doc.page.x.facing {
+        dop[6] |= 0x20;
+    }
+    // What may be changed: comments only (nothing at all is the nearest this has), tracked changes, forms.
+    match doc.protection.mode.as_str() {
+        "readOnly" | "comments" => dop[6] |= 0x10,
+        "trackedChanges" => dop[7] |= 0x40,
+        "forms" => dop[7] |= 0x02,
+        _ => {}
+    }
+    dop[20..24].copy_from_slice(&dttm(&doc.meta.created).to_le_bytes());
+    dop[24..28].copy_from_slice(&dttm(&doc.meta.modified).to_le_bytes());
     put(&mut table, 31, &dop);
     let mut clx = vec![0x02u8];
     let mut pcdt = Vec::new();
@@ -1470,6 +1734,36 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
             }
         }
         put(&mut table, 51, &sttb);
+    }
+    let (heads, levels, names) = list_tables(doc, &w.lists);
+    put(&mut table, 73, &heads);
+    // (The levels stand right after the lists, and are not counted.)
+    table.extend(levels);
+    put(&mut table, 74, &names);
+    w.bookmarks.retain(|b| b.2.is_some());
+    if !w.bookmarks.is_empty() {
+        // Bookmarks: their names, then where each begins (and which end is its) and where they end.
+        w.bookmarks.sort_by_key(|b| b.1);
+        let mut names = vec![0xFF, 0xFF];
+        names.extend((w.bookmarks.len() as u16).to_le_bytes());
+        names.extend(0u16.to_le_bytes());
+        for (name, ..) in &w.bookmarks {
+            let units: Vec<u16> = name.encode_utf16().take(40).collect();
+            names.extend((units.len() as u16).to_le_bytes());
+            units.iter().for_each(|u| names.extend(u.to_le_bytes()));
+        }
+        put(&mut table, 21, &names);
+        let mut ends: Vec<(usize, usize)> = w.bookmarks.iter().enumerate().map(|(k, b)| (b.2.unwrap_or(b.1), k)).collect();
+        ends.sort();
+        let last = (total_cp as u32).to_le_bytes();
+        let mut bkf: Vec<u8> = w.bookmarks.iter().flat_map(|b| (b.1 as u32).to_le_bytes()).chain(last).collect();
+        for k in 0..w.bookmarks.len() {
+            bkf.extend((ends.iter().position(|e| e.1 == k).unwrap_or(0) as u16).to_le_bytes());
+            bkf.extend([0, 0]);
+        }
+        put(&mut table, 22, &bkf);
+        let bkl: Vec<u8> = ends.iter().flat_map(|e| (e.0 as u32).to_le_bytes()).chain(last).collect();
+        put(&mut table, 23, &bkl);
     }
     if !annotations.is_empty() {
         // References: their cps, then for each an ATRDPre10 (initials, owner, bookmark tag).
@@ -1579,7 +1873,7 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
     let put32 = |fib: &mut Vec<u8>, at: usize, v: u32| fib[at..at + 4].copy_from_slice(&v.to_le_bytes());
     put16(&mut fib, 0x00, 0xA5EC);
     put16(&mut fib, 0x02, 0x00C1);
-    let lid: u16 = if doc.meta.language.starts_with("ko") { 0x0412 } else { 0x0409 };
+    let lid: u16 = crate::rtfx::language_number(&doc.meta.language).filter(|_| !doc.meta.language.is_empty()).unwrap_or(0x0409);
     put16(&mut fib, 0x06, lid);
     put16(&mut fib, 0x0A, 0x1200);
     put16(&mut fib, 0x0C, 0x00BF);
@@ -1617,9 +1911,13 @@ pub fn write(doc: &Document) -> util::Result<Vec<u8>> {
         streams.push(("/Data", std::mem::take(&mut w.data)));
     }
     streams.push(("/\u{5}SummaryInformation", summary_information(doc)));
+    streams.push(("/\u{5}DocumentSummaryInformation", more_information(doc)));
     for (path, data) in streams {
         let mut stream = cfb.create_stream(path).map_err(|e| e.to_string())?;
         stream.write_all(&data).map_err(|e| e.to_string())?;
+    }
+    for (id, storage, as_icon) in &w.embeds {
+        crate::embedded::put_in(&mut cfb, &format!("/ObjectPool/_{id}"), storage, *as_icon).ok_or("an embedded file cannot be written")?;
     }
     cfb.flush().map_err(|e| e.to_string())?;
     Ok(cfb.into_inner().into_inner())

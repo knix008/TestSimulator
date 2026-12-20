@@ -156,8 +156,9 @@ fn a_header_begins_where_it_stands() {
         assert!(html.find("later one").unwrap() < two && html.find("one</p>").unwrap() < two, "{format}");
     }
     // A format that has headers by section only: the same pages have the same headers.
-    for format in ["docx", "odt"] {
-        let d = again(&doc, format);
+    for format in ["docx", "odt", "rtf", "doc"] {
+        assert_eq!(again(&doc, format).blocks, doc.blocks, "{format}: ours reads the same marks");
+        let d = import(&format!("a.{format}"), &docscore::export_words(&doc, format).unwrap()).unwrap();
         let sections = d.sections();
         assert!(sections.len() >= 2, "{format}: {} sections", sections.len());
         assert_eq!(docscore::drawx::plain(&d.header).trim(), "from the start", "{format}");

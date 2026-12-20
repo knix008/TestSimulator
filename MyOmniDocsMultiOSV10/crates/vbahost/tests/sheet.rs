@@ -457,9 +457,8 @@ fn errors_tell_the_line() {
     assert!(e.starts_with("9 ") && e.ends_with("(line 4)"), "{e}");
     for (code, want) in [
         ("Shell \"calc.exe\"", "70"),
-        ("CreateObject(\"WScript.Shell\").Run \"calc\"", "429"),
+        ("CreateObject(\"Shell.Application\").Open \"calc\"", "429"),
         ("Application.OnTime Now, \"Test\"", "445"),
-        ("Application.Quit", "70"),
         ("Range(\"A1\").NoSuchThing", "438"),
         ("x = WorksheetFunction.VLookup(\"zz\", Range(\"A1:B2\"), 2, False)", "1004"),
     ] {

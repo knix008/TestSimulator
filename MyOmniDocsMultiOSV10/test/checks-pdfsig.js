@@ -181,13 +181,54 @@ export default function checks(h) {
       await until(() => ed(), 5000, 'the PDF editor');
       const done = exec('pdf.ocr');
       const box = await dialogBox('form');
-      expect([...box.querySelector('[data-field="lang"]').options].map((o) => o.value).join() === 'auto,hanja,ko,en', 'not the four choices');
-      fill(box, { lang: 'hanja' });
+      expect([...box.querySelector('[data-field="lang"]').options].map((o) => o.value).join() === 'auto,ko,zh,en', 'not the four choices');
+      fill(box, { lang: 'auto' });
       press(box, 'ok');
       await done;
       const found = await core('pdf.search', { id: ed().doc.id, query: '損害賠償', matchCase: false, wholeWord: false });
       const got = (await core('pdf.toText', { id: ed().doc.id }))[0].replace(/\s+/g, ' ');
       expect(found.length === 1 && got.includes('大韓民國'), () => `read "${got}"`);
+      await closeOffice('pdf');
+    }, WEB],
+    ['pdf', 'pdf.ocr', 'reads simplified Chinese on a scanned page, as Chinese and by itself', async () => {
+      const lines = ['新功能可以用于编辑文档和表格', '请提前一天通知负责人'];
+      const canvas = Object.assign(document.createElement('canvas'), { width: 800, height: 300 });
+      const g = canvas.getContext('2d');
+      g.fillStyle = '#fff'; g.fillRect(0, 0, 800, 300);
+      g.fillStyle = '#000'; g.font = '30px "SimSun", "Songti SC", "Noto Serif CJK SC", serif';
+      lines.forEach((l, i) => g.fillText(l, 60, 100 + i * 60));
+      const png = canvas.toDataURL('image/png').split(',')[1];
+      for (const lang of ['zh', 'auto']) {
+        await closeOffice('pdf');
+        await app().openOfficeBytes('chinese.pdf', await core('pdf.fromImages', { pages: [{ data: png, kind: 'png', width: 384, height: 144 }] }));
+        const e = await until(() => ed(), 5000, 'the PDF editor');
+        await e.recognize([0], null, lang);
+        const got = (await core('pdf.toText', { id: e.doc.id }))[0].replace(/\s+/g, '');
+        expect(lines.every((l) => got.includes(l)), () => `${lang}: read "${got}"`);
+      }
+      await closeOffice('pdf');
+    }, WEB],
+    ['pdf', 'pdf.inkToText', 'handwriting on the page becomes a text note in its place, in one step', async () => {
+      const { written } = await import(h.partUrl('penstrokes.js'));
+      await closeOffice('pdf');
+      await app().openOfficeBytes('ink.pdf', await core('pdf.new', {}).catch(() => textPdf([''])));
+      const e = await until(() => ed(), 5000, 'the PDF editor');
+      const ink = (x, y, size) => written(x, y, size).map((points) => ({ op: 'addAnnot', annot: e.stampOf({ type: 'ink', page: 0, rect: [x, y, 5 * size, size], points: [points], color: '#1e88e5', width: 2 }) }));
+      await e.edit('annot', [...ink(80, 100, 40), ...ink(300, 500, 24)]);
+      const notes = async (type) => (await core('pdf.annots', { id: e.doc.id, page: 0 })).filter((a) => a.type === type);
+      const all = (await notes('ink')).length;
+      // One stroke chosen: the writing it is part of, not what is written elsewhere.
+      await until(() => (e.annots.get(0) ?? []).length === all, 5000, 'the strokes');
+      e.selectAnnot(e.annots.get(0)[0]);
+      await exec('pdf.inkToText');
+      const [note, ...more] = await notes('freeText');
+      expect(note?.contents === '우리 나라' && !more.length && (await notes('ink')).length === all / 2, () => `${JSON.stringify(note)} ${more.length}`);
+      expect(Math.abs(note.rect[0] - 80) < 12 && Math.abs(note.rect[1] - 100) < 12 && note.fontSize > 20, () => JSON.stringify(note));
+      e.selectAnnot(null);
+      await exec('pdf.inkToText');
+      expect((await notes('freeText')).length === 2 && !(await notes('ink')).length, 'the rest was not read');
+      await e.undo();
+      expect((await notes('ink')).length === all / 2, 'one Undo does not bring the strokes back');
       await closeOffice('pdf');
     }, WEB],
     ['pdf', 'settings', 'PDF signatures: the two switches are kept', async () => {

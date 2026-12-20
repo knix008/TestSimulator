@@ -101,9 +101,37 @@ function marked(node, command) {
   return false;
 }
 
+const WORD_LETTER = /[\p{L}\p{M}\p{N}_'’]/u;
+
+/** The caret inside a word, nothing selected: the mark is for the whole word. False: it is for what is typed next. */
+function toggleWord(command, css) {
+  const range = selectionRange();
+  if (!range?.collapsed || range.startContainer.nodeType !== 3) return false;
+  const root = editableRoot(range.startContainer);
+  const block = root && (blockOf(range.startContainer, root) ?? root);
+  if (!block) return false;
+  const at = charOffset(block, range.startContainer, range.startOffset);
+  const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+  let text = '';
+  for (let n = walker.nextNode(); n; n = walker.nextNode()) text += n.data;
+  const letter = (i) => i >= 0 && i < text.length && WORD_LETTER.test(text[i]);
+  if (!letter(at - 1) || !letter(at)) return false;
+  let start = at;
+  let end = at;
+  while (letter(start - 1)) start -= 1;
+  while (letter(end)) end += 1;
+  const sel = getSelection();
+  sel.setBaseAndExtent(...pointAt(block, start, false), ...pointAt(block, end, true));
+  if (!selectedText().length) { sel.collapse(range.startContainer, range.startOffset); return false; }
+  toggleMark(command, { css });
+  if (block.isConnected) sel.collapse(...pointAt(block, at, true));
+  return true;
+}
+
 /** bold, italic, underline, strikeThrough, superscript, subscript: on for all of the selection, or off when all of it has it. */
 export function toggleMark(command, { css = false } = {}) {
   exec('styleWithCSS', css);
+  if (toggleWord(command, css)) return;
   const pieces = selectedText();
   if (!pieces.length) { exec(command); return; }
   const on = !pieces.every(({ node }) => marked(node, command));

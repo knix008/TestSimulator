@@ -231,7 +231,7 @@ export default function checks(h) {
       await esc();
       await closeOffice('pdf');
     }, WEB],
-    ['pdf', 'pdf.tool.editShape', 'a drawing of the page: its colours, line, turn and delete; beside it the commands of the page', async () => {
+    ['pdf', 'pdf.tool.editShape', 'a drawing of the page: cut, copy, duplicate, its colours, line, turn and delete; beside it the commands of the page', async () => {
       await ready();
       await closeOffice('pdf');
       const drawing = '0.8 0 0 rg 100 702 60 40 re f 0 0 0.8 RG 5 w 300 692 m 400 742 l S';
@@ -243,7 +243,7 @@ export default function checks(h) {
       await settle();
       let button = measure(await press(await page(), 130 * e.scale, 120 * e.scale));
       expect(e.shapes?.list.length === 1, 'the drawing under the pointer is not picked');
-      button.all(['pdf.shapeFill', 'pdf.shapeLine', 'pdf.shapeWidth', 'pdf.turnShape', 'pdf.deleteShape'], ['copy', 'cut', 'pdf.replaceImage', 'pdf.deletePage']);
+      button.all(['cut', 'copy', 'paste', 'pdf.duplicatePicked', 'pdf.shapeToPage', 'pdf.shapeFill', 'pdf.shapeLine', 'pdf.shapeWidth', 'pdf.turnShape', 'pdf.deleteShape'], ['pdf.replaceImage', 'pdf.deletePage']);
       button('pdf.deleteShape').click();
       await until(() => !e.shapes && e.undoStack.length === 1, 5000, 'the drawing gone');
       button = measure(await press(await page(), 130 * e.scale, 120 * e.scale));

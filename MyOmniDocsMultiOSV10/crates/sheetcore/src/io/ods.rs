@@ -2327,6 +2327,9 @@ pub fn write(wb: &Workbook) -> Result<Vec<u8>, String> {
     for (path, bytes) in &drawing.pictures {
         zip.add(path, bytes, true)?;
     }
+    for (path, _, bytes) in &drawing.files {
+        zip.add(path, bytes, false)?;
+    }
     for (n, _, text) in &drawing.objects {
         zip.add_text(&format!("Object {n}/content.xml"), text)?;
     }

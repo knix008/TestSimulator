@@ -343,9 +343,12 @@ fn text_pr(q: &Query, file: &str) -> String {
     x
 }
 
-fn connection_xml(q: &Query, id: usize, name: &str) -> String {
+/// `formula`: the name of the formula it runs, if it does.
+fn connection_xml(q: &Query, id: usize, name: &str, formula: Option<&str>) -> String {
     let file = q.options.get("path").and_then(Json::as_str).filter(|p| !p.is_empty()).unwrap_or(&q.source);
     let (ty, body) = match q.kind.as_str() {
+        _ if formula.is_some() => (5, mashup::Writer::connection(formula.unwrap_or_default())),
+        "mashup" => (5, mashup::Writer::connection(&q.source)),
         "web" => (
             4,
             format!(
@@ -386,9 +389,14 @@ pub(super) struct Connections {
     xml: String,
     names: Vec<String>,
     count: usize,
+    formulas: mashup::Writer,
 }
 
 impl Connections {
+    pub(super) fn new(doc: &Doc) -> Connections {
+        Connections { formulas: mashup::Writer::new(doc), ..Default::default() }
+    }
+
     /// The query tables of a sheet; returns the defined names that say where their data is.
     pub(super) fn sheet(&mut self, pkg: &mut Package, rels: &mut Rels, si: usize, sheet: &Sheet) -> Result<String, String> {
         let mut defined = String::new();
@@ -396,10 +404,12 @@ impl Connections {
             self.count += 1;
             let n = self.count;
             let name = unique(&mut self.names, if q.name.is_empty() { &q.source } else { &q.name }, " ");
-            self.xml.push_str(&connection_xml(q, n, &name));
+            let formula = self.formulas.name(q);
+            self.xml.push_str(&connection_xml(q, n, &name, formula.as_deref()));
+            let headers = if q.kind == "files" && q.options.get("headers").and_then(Json::as_bool) != Some(true) { " headers=\"0\"" } else { "" };
             let range_name = format!("ExternalData_{n}");
             let x = format!(
-                "{XML_HEAD}<queryTable xmlns=\"{NS_MAIN}\" name=\"{range_name}\" connectionId=\"{n}\" autoFormatId=\"16\" applyNumberFormats=\"0\" applyBorderFormats=\"0\" applyFontFormats=\"0\" applyPatternFormats=\"0\" applyAlignmentFormats=\"0\" applyWidthHeightFormats=\"0\"/>"
+                "{XML_HEAD}<queryTable xmlns=\"{NS_MAIN}\" name=\"{range_name}\"{headers} connectionId=\"{n}\" autoFormatId=\"16\" applyNumberFormats=\"0\" applyBorderFormats=\"0\" applyFontFormats=\"0\" applyPatternFormats=\"0\" applyAlignmentFormats=\"0\" applyWidthHeightFormats=\"0\"/>"
             );
             pkg.part(&format!("xl/queryTables/queryTable{n}.xml"), Some(CT_QUERY), &x)?;
             rels.add("queryTable", &format!("../queryTables/queryTable{n}.xml"), false);
@@ -410,6 +420,7 @@ impl Connections {
     }
 
     pub(super) fn finish(self, pkg: &mut Package, wb_rels: &mut Rels) -> Result<(), String> {
+        self.formulas.finish(pkg, wb_rels)?;
         if self.count == 0 {
             return Ok(());
         }
