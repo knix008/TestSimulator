@@ -78,7 +78,7 @@ The four editors share one frame. Only the menus, toolbar, format bar and panels
 | Toolbar | Frequent commands (hover for the name and shortcut) |
 | Format bar | Font, size, bold, italic, underline, colors, alignment and so on. In the PDF editor, the annotation tools |
 | Document tabs | The open files. Documents, spreadsheets, presentations and PDFs share one row; clicking a tab switches to its editor. Changed files have a dot after the name |
-| Left panel | Documents: outline, pages, find, insert. Spreadsheets: Functions, Names, Sheets. Presentations: Slides, Outline. PDF: Pages, Bookmarks, Annotations |
+| Left panel | Documents: outline, pages, find, insert. Spreadsheets: Functions, Names, Sheets. Presentations: Slides, Outline. PDF: Pages, Bookmarks, Annotations. The pictures of pages and slides grow as you drag the edge of the panel wider |
 | Right panel | The properties of what is selected: format, layout, object, transition, animation, annotation … |
 | Bottom panel | Documents: History, Comments, Problems, Statistics. Spreadsheets: Errors, Found. Presentations: Notes, Found. PDF: Found |
 | Status bar | Page, cell or slide position, file format, zoom |
@@ -153,7 +153,7 @@ A spreadsheet saved as `.xls` (the 97–2003 format) keeps its values, formulas,
 
 ![Formatting the selected text in the right panel](images/en/format.png)
 
-Bold (Ctrl+B), Italic (Ctrl+I), Underline (Ctrl+U), strikethrough, superscript, subscript, small caps and All caps (Ctrl+Shift+A). Pick the font and size on the format bar; Ctrl+] and Ctrl+[ step the size. Text color and highlight are on the color buttons. **Format painter** (Ctrl+Shift+C) copies formatting to other text, and **Clear formatting** (Ctrl+Space) removes it. **Format → Change case** is there too.
+Bold (Ctrl+B), Italic (Ctrl+I), Underline (Ctrl+U), strikethrough, superscript, subscript, small caps and All caps (Ctrl+Shift+A). Pick the font and size on the format bar; Ctrl+] and Ctrl+[ step the size. Text color and highlight are on the color buttons. **Format painter** (Ctrl+Shift+C) copies formatting to other text, and **Clear formatting** (Ctrl+Space) removes it. **Format → Change case** is there too. The format bar shows the formatting of the selected text: a button such as Bold is on when all of the selected text has it, and pressing it again takes it off. With several fonts or sizes selected, that box is empty.
 
 ![The right-click menu of selected text](images/en/textmenu.png)
 

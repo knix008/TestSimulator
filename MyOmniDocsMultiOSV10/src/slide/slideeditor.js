@@ -9,6 +9,7 @@ import { themeOf } from './look.js';
 import { insertCol, insertRow, removeCol, removeRow } from './tablemodel.js';
 import { NOTES_ID, movedSlides, notesElement, notesPageHtml, outlineKey, pickSlide, pickedSlides, rulerSvg, slidesFor, slidesIn, slidesOut, viewPrefs } from './viewparts.js';
 import { editRuns } from '../ui/spell.js';
+import { caretElement, markState, toggleMark } from '../editor/format.js';
 import { oldPictures } from './oldpictures.js';
 import { followParas } from './animparas.js';
 import { eraseStrokes, inkBar, inkBox, inkData, inkState, inkSurface } from '../ui/ink.js';
@@ -772,7 +773,7 @@ export class SlideEditor {
       if (!sel.rangeCount || !box.contains(sel.anchorNode)) return;
       document.execCommand('styleWithCSS', false, true);
       const exec = { bold: 'bold', italic: 'italic', underline: 'underline', strike: 'strikeThrough', baseline: value > 0 ? 'superscript' : 'subscript' }[prop];
-      if (exec) { document.execCommand(exec); return; }
+      if (exec) { toggleMark(exec, { css: true }); this.ctx.refresh(this, 'caret'); return; }
       if (prop === 'color') { document.execCommand('foreColor', false, value); return; }
       if (prop === 'effect') {
         const range = sel.getRangeAt(0);
@@ -918,24 +919,32 @@ export class SlideEditor {
   textState() {
     if (this.editing) {
       const sel = getSelection();
-      const node = sel.anchorNode?.nodeType === 3 ? sel.anchorNode.parentElement : sel.anchorNode;
+      const inside = sel.rangeCount && this.editing.box.contains(sel.anchorNode);
+      const node = inside && caretElement();
       if (node && this.editing.box.contains(node)) {
         const cs = getComputedStyle(node);
         const para = node.closest('.sp-para');
         return {
           font: (node.closest('[data-font]')?.dataset.font) ?? cs.fontFamily.split(',')[0].replace(/["']/g, ''),
           size: Math.round((parseFloat(cs.fontSize) / this.scale) * 2) / 2,
-          bold: document.queryCommandState('bold'), italic: document.queryCommandState('italic'), underline: document.queryCommandState('underline'), strike: document.queryCommandState('strikeThrough'),
-          baseline: document.queryCommandState('superscript') ? 30 : document.queryCommandState('subscript') ? -25 : 0,
+          bold: markState('bold'), italic: markState('italic'), underline: markState('underline'), strike: markState('strikeThrough'),
+          baseline: markState('superscript') ? 30 : markState('subscript') ? -25 : 0,
           align: para?.style.textAlign || para?.dataset.align || 'left',
           bullet: para?.dataset.btype ?? 'none',
         };
       }
     }
     const el = this.selected.find((e) => e.text) ?? this.selected[0];
-    const p = el?.text?.paragraphs?.[0];
+    // (Of a table or a group: the first text in it.)
+    const bodies = [];
+    this.selected.forEach((e) => eachBody(e, (body) => bodies.push(body)));
+    const all = bodies.flatMap((body) => body.paragraphs ?? []);
+    const p = all.find((x) => x.runs?.some((run) => run.text)) ?? all[0];
     const r = p?.runs?.find((x) => x.text) ?? p?.runs?.[0] ?? {};
-    return { font: r.font ?? (el?.placeholder === 'title' ? this.theme?.fonts?.major : this.theme?.fonts?.minor) ?? '', size: r.size ?? 18, bold: Boolean(r.bold), italic: Boolean(r.italic), underline: Boolean(r.underline), strike: Boolean(r.strike), baseline: r.baseline ?? 0, align: p?.align ?? 'left', bullet: p?.bullet?.type ?? 'none', color: r.color, effect: r.effect };
+    // A mark is on when all the letters of what is selected have it.
+    const runs = all.flatMap((x) => (x.runs ?? []).filter((run) => run.text?.trim()));
+    const has = (key) => (runs.length ? runs.every((run) => run[key]) : Boolean(r[key]));
+    return { font: r.font ?? (el?.placeholder === 'title' ? this.theme?.fonts?.major : this.theme?.fonts?.minor) ?? '', size: r.size ?? 18, bold: has('bold'), italic: has('italic'), underline: has('underline'), strike: has('strike'), baseline: r.baseline ?? 0, align: p?.align ?? 'left', bullet: p?.bullet?.type ?? 'none', color: r.color, effect: r.effect };
   }
 
   // ───────────────────────── pointer and keys

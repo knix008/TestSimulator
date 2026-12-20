@@ -403,8 +403,8 @@
 .pdf-page-num { position: absolute; right: 0; bottom: -15px; font-size: 10px; color: var(--muted); }
 .pdf-thumbs { display: flex; flex-direction: column; align-items: center; gap: 12px; padding: 10px 8px 16px; }
 .pdf-thumb { display: flex; flex-direction: column; align-items: center; gap: 4px; border: 0; background: none; color: var(--muted); font: inherit; font-size: 11px; cursor: pointer; width: 100%; }
-.pdf-thumb-box { display: flex; align-items: center; justify-content: center; max-width: 100%; border: 1px solid var(--border); background: #fff; overflow: hidden; }
-.pdf-thumb-box img { display: block; max-width: 100%; height: auto; }
+.pdf-thumb-box { display: flex; align-items: center; justify-content: center; width: 100%; box-sizing: border-box; border: 1px solid var(--border); background: #fff; overflow: hidden; }
+.pdf-thumb-box img { display: block; width: 100%; height: auto; }
 .pdf-thumb:hover .pdf-thumb-box { border-color: var(--muted); }
 .pdf-thumb.active .pdf-thumb-box { border-color: var(--accent); box-shadow: 0 0 0 2px var(--accent); }
 .pdf-thumb.active { color: var(--accent); font-weight: 600; }

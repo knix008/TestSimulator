@@ -151,6 +151,9 @@ export const DEFAULTS = Object.freeze({
   usualTemplates: {},
 });
 
+/** The widest a side panel may be (the window allows less: app.js sideWidth). */
+export const PANEL_MOST = 1200;
+
 const number = (value, fallback, min, max) => {
   const n = Number(value);
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : fallback;
@@ -204,8 +207,8 @@ export function normalizeSettings(raw) {
     rightOpen: bool(r.rightOpen, d.rightOpen),
     leftTab: oneOf(r.leftTab, LEFT_TABS, d.leftTab),
     rightTab: oneOf(r.rightTab, RIGHT_TABS, d.rightTab),
-    leftWidth: number(r.leftWidth, d.leftWidth, 160, 520),
-    rightWidth: number(r.rightWidth, d.rightWidth, 240, 560),
+    leftWidth: number(r.leftWidth, d.leftWidth, 160, PANEL_MOST),
+    rightWidth: number(r.rightWidth, d.rightWidth, 240, PANEL_MOST),
     bottomOpen: bool(r.bottomOpen, d.bottomOpen),
     bottomTab: oneOf(r.bottomTab, BOTTOM_TABS, d.bottomTab),
     bottomHeight: number(r.bottomHeight, d.bottomHeight, 90, 520),

@@ -55,10 +55,24 @@ export function bookletOf(content) {
 
 /** Each page of printedPages as a PNG (base64), `dpi` fine; `each(data, i)` gets them as they are made (false: no more). */
 export async function pagePictures(content, dpi = 150, each = null) {
+  const maker = pageMaker(content);
+  const out = [];
+  for (let i = 0; i < maker.count; i += 1) {
+    const url = (await maker.draw(i, 0, dpi / 96)).toDataURL('image/png');
+    out.push(url.slice(url.indexOf(',') + 1));
+    if (each?.(out[out.length - 1], i) === false) break;
+  }
+  return out;
+}
+
+/** The pages of printedPages one by one: draw(i, width in px, or 0 and the scale) gives a canvas, key(i) changes when the page does. */
+export function pageMaker(content) {
   const doc = read(content);
   const css = [...doc.querySelectorAll('style')].map((s) => s.textContent).join('\n');
-  const out = [];
-  for (const page of doc.querySelectorAll('.pd-page')) {
+  const pages = [...doc.querySelectorAll('.pd-page')];
+  const keys = [];
+  const draw = async (i, width, scale = 1) => {
+    const page = pages[i];
     // (They are half a pixel shorter than their paper, so that none runs onto a second sheet.)
     const [w, h] = [parseFloat(page.style.width) || content.page.width * PX, parseFloat(page.style.height) + 0.5 || content.page.height * PX];
     const hold = document.implementation.createHTMLDocument('');
@@ -73,16 +87,14 @@ export async function pagePictures(content, dpi = 150, each = null) {
     img.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
     await img.decode();
     const canvas = document.createElement('canvas');
-    const k = dpi / 96;
+    const k = width ? width / w : scale;
     [canvas.width, canvas.height] = [Math.round(w * k), Math.round(h * k)];
     const g = canvas.getContext('2d');
     g.fillStyle = '#fff';
     g.fillRect(0, 0, canvas.width, canvas.height);
     g.scale(k, k);
     g.drawImage(img, 0, 0, w, h);
-    const url = canvas.toDataURL('image/png');
-    out.push(url.slice(url.indexOf(',') + 1));
-    if (each?.(out[out.length - 1], out.length - 1) === false) break;
-  }
-  return out;
+    return canvas;
+  };
+  return { count: pages.length, draw, key: (i) => (pages[i] ? (keys[i] ??= css + pages[i].outerHTML) : '') };
 }

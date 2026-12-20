@@ -50,7 +50,7 @@ import { switchFlag } from './flags.js';
 import { t, getLanguage, setLanguage } from './i18n.js';
 import { applyFont, applyTheme, resolveTheme, randomThemeId, customFrom, themeNow, watchSystemLook, systemContrast } from './themes.js';
 import { applyUiZoom, uiZoom, wheelZoom } from './uizoom.js';
-import { loadSettings, storeSettings, ANIMATIONS, PAPERS, loadRecent, storeRecent, withRecent } from './domain/settings.js';
+import { loadSettings, storeSettings, PANEL_MOST, ANIMATIONS, PAPERS, loadRecent, storeRecent, withRecent } from './domain/settings.js';
 import * as native from './platform/native.js';
 import { tauriApi } from './platform/tauriapi.js';
 import { sheetKind } from './sheet/sheetui.js';
@@ -2528,8 +2528,8 @@ const commands = {
   dropCap: C('cmd.dropCap', 'dropCap', () => edit('dropCap', (r) => fmt.setDropCap(r, fmt.currentDropCap(r) ? 0 : 3)), { enabled: has, checked: () => onDoc() && fmt.currentDropCap(editorRoot()) > 0 }),
   keepNext: C('cmd.keepNext', 'keepNext', () => edit('keep', (r) => fmt.setKeep(r, 'keepNext', !fmt.currentKeep(r, 'keepNext'))), { enabled: has, checked: () => onDoc() && fmt.currentKeep(editorRoot(), 'keepNext') }),
   hyphenate: C('cmd.hyphenate', 'hyphenate', () => changeModel('look', (m) => { m.look.hyphenate = !m.look.hyphenate; }), { enabled: () => Boolean(activeDoc()), checked: () => Boolean(activeDoc()?.model.look?.hyphenate) }),
-  smallCaps: C('cmd.smallCaps', 'smallCaps', () => edit('smallCaps', (r) => fmt.styleSelection(r, 'font-variant', fmt.currentMarks().smallCaps ? 'normal' : 'small-caps')), { enabled: has }),
-  allCaps: C('cmd.allCaps', 'caseChange', () => edit('caps', (r) => fmt.styleSelection(r, 'text-transform', fmt.currentMarks().caps ? 'none' : 'uppercase')), { key: 'Ctrl+Shift+A', enabled: has }),
+  smallCaps: C('cmd.smallCaps', 'smallCaps', () => edit('smallCaps', (r) => fmt.styleSelection(r, 'font-variant', fmt.currentMarks().smallCaps ? 'normal' : 'small-caps')), { enabled: has, checked: () => onDoc() && fmt.currentMarks().smallCaps }),
+  allCaps: C('cmd.allCaps', 'caseChange', () => edit('caps', (r) => fmt.styleSelection(r, 'text-transform', fmt.currentMarks().caps ? 'none' : 'uppercase')), { key: 'Ctrl+Shift+A', enabled: has, checked: () => onDoc() && fmt.currentMarks().caps }),
   caseUpper: C('case.upper', 'caseChange', () => edit('case', () => fmt.changeCase('upper')), { enabled: has }),
   caseLower: C('case.lower', 'caseChange', () => edit('case', () => fmt.changeCase('lower')), { enabled: has }),
   caseTitle: C('case.title', 'caseChange', () => edit('case', () => fmt.changeCase('title')), { enabled: has }),
@@ -2986,8 +2986,8 @@ function renderChrome() {
   root.classList.toggle('no-status', !s.showStatusBar);
   root.classList.toggle('no-ruler', !s.showRuler || s.view === 'web' || Boolean(officeDoc()));
   root.classList.toggle('focus-mode', state.focusMode);
-  root.style.setProperty('--left-width', `${s.leftWidth}px`);
-  root.style.setProperty('--right-width', `${s.rightWidth}px`);
+  root.style.setProperty('--left-width', sideWidth(s.leftWidth));
+  root.style.setProperty('--right-width', sideWidth(s.rightWidth));
   root.classList.toggle('bottom-closed', !s.bottomOpen);
   root.style.setProperty('--bottom-height', `${s.bottomHeight}px`);
   renderMenubar();
@@ -3193,14 +3193,20 @@ function renderFormatState() {
   const own = JSON.stringify((activeDoc()?.model.styles ?? []).filter((s) => s.name).map((s) => [s.id, s.name]));
   if ((styleSel.dataset.own ?? '[]') !== own) { styleSel.innerHTML = styleOptionsHtml(); styleSel.dataset.own = own; }
   setSelect(styleSel, fmt.caretElement()?.closest?.('[data-cs]')?.dataset.cs ?? fmt.blockStyle(block));
-  const fontName = [...fontSel.options].find((o) => o.value.toLowerCase() === marks.font.toLowerCase())?.value ?? null;
+  // Several fonts or sizes in the selection: the boxes are empty.
+  const mixed = fmt.mixedText();
+  if (mixed.font) {
+    if (!fontSel.querySelector('[data-mixed]')) fontSel.insertAdjacentHTML('afterbegin', '<option data-mixed value="" hidden></option>');
+    setSelect(fontSel, '');
+  }
+  const fontName = mixed.font ? null : [...fontSel.options].find((o) => o.value.toLowerCase() === marks.font.toLowerCase())?.value ?? null;
   if (fontName) setSelect(fontSel, fontName);
-  else {
+  else if (!mixed.font) {
     if (!fontSel.querySelector('[data-extra]') && marks.font) fontSel.insertAdjacentHTML('beforeend', `<option data-extra value="${escapeHtml(marks.font)}" data-font="${escapeHtml(marks.font)}">${escapeHtml(marks.font)}</option>`);
     const extra = fontSel.querySelector('[data-extra]');
     if (extra) { extra.value = marks.font; extra.textContent = marks.font; extra.dataset.font = marks.font; setSelect(fontSel, marks.font); }
   }
-  if (document.activeElement !== size) size.value = String(marks.size);
+  if (document.activeElement !== size) size.value = mixed.size ? '' : String(marks.size);
   const line = bar.querySelector('#fb-line');
   if (line && document.activeElement !== line) line.value = String(fmt.currentLineSpacing(r));
   renderToolbarState();
@@ -3289,6 +3295,8 @@ const appApi = {
   notify,
   version: () => VERSION,
   doc: activeDoc,
+  // The pages as they print, for their pictures in the left panel (nothing in the document is touched by it).
+  pagesOf: async (doc) => printContent(doc, objects.api.forPaper(await native.core('fromEditor', { doc: doc.model, parts: doc.view.editorParts() }))),
   word: () => word.api,
   objects: () => objects.api,
   view,
@@ -4057,18 +4065,25 @@ let selectionTimer = 0;
 /** Settings → Files: saved every few minutes (what is kept after a crash: suite/session.js). */
 const autoSave = () => suite.autoSave((doc) => isDirty(doc) || doc.typingDirty);
 
+/** A side panel's width: what was set, but never more than its share of the window. */
+const SIDE_SHARE = 0.42;
+const sideWidth = (px) => `min(${px}px, max(240px, ${SIDE_SHARE * 100}%))`;
+
 function startSplit(event, which) {
   event.preventDefault();
   if (which === 'bottom') { startBottomSplit(event); return; }
   const startX = event.clientX;
   const key = which === 'left' ? 'leftWidth' : 'rightWidth';
-  const start = state.settings[key];
+  // (As wide as it is shown: a small window shows less than what was set.)
+  const start = root.querySelector(which === 'left' ? '#left-panel' : '#right-panel')?.offsetWidth || state.settings[key];
+  const least = which === 'left' ? 160 : 240;
+  const most = Math.min(PANEL_MOST, Math.max(240, Math.floor((root.querySelector('#editor-grid')?.clientWidth ?? 1300) * SIDE_SHARE)));
   document.body.classList.add('splitting');
   const move = (e) => {
     const dx = e.clientX - startX;
-    const width = Math.min(560, Math.max(160, start + (which === 'left' ? dx : -dx)));
+    const width = Math.round(Math.min(most, Math.max(least, start + (which === 'left' ? dx : -dx))));
     state.settings[key] = width;
-    root.style.setProperty(which === 'left' ? '--left-width' : '--right-width', `${width}px`);
+    root.style.setProperty(which === 'left' ? '--left-width' : '--right-width', sideWidth(width));
     renderRuler();
   };
   const up = () => {

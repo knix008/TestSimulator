@@ -992,6 +992,7 @@ export function pdfKind(app) {
   const LEFT_TABS = () => [['thumbs', 'pagesPanel', t('pdf.panel.pages')], ['outline', 'bookmark', t('pdf.panel.outline')], ['annots', 'comment', t('pdf.panel.annots')], ['fields', 'pdfTextField', t('pdf.panel.fields')], ['sigs', 'pdfSigCheck', t('pdf.panel.sigs')], ['parts', 'layers', t('pdf.panel.parts')]];
   const RIGHT_TABS = () => [['props', 'docProps', t('pdf.panel.props')], ['annot', 'pdfNote', t('pdf.panel.annot')], ['access', 'pdfAccess', t('pdf.panel.access')]];
   const thumbCache = new Map();
+  const thumbWidths = new Map();
   const thumbKey = (e, i) => `${e.doc.id}:${i}:${e.editCount ?? 0}`;
 
   function renderLeft(host, open) {
@@ -1082,23 +1083,37 @@ export function pdfKind(app) {
   }
 
   async function loadThumbs(host, e) {
-    const imgs = [...host.querySelectorAll('[data-thumb-img]:not([src])')];
+    const imgs = [...host.querySelectorAll('[data-thumb-img]')];
+    // As fine as they are shown: the panel may be dragged wider (steps of 240 pixels).
+    const needed = () => Math.min(1440, Math.max(240, Math.ceil(((imgs[0]?.clientWidth ?? 0) * Math.min(2, globalThis.devicePixelRatio || 1)) / 240) * 240));
     const observer = new IntersectionObserver(async (entries) => {
       for (const entry of entries) {
         if (!entry.isIntersecting) continue;
         observer.unobserve(entry.target);
         const i = Number(entry.target.dataset.thumbImg);
         const key = thumbKey(e, i);
-        if (!thumbCache.has(key)) {
-          const out = await app.core('pdf.thumb', { id: e.doc.id, page: i, width: 240 }).catch(() => null);
+        const width = needed();
+        if (!thumbCache.has(key) || thumbWidths.get(key) < width) {
+          const out = await app.core('pdf.thumb', { id: e.doc.id, page: i, width }).catch(() => null);
           if (!out) continue;
+          thumbCache.delete(key);
           thumbCache.set(key, `data:image/png;base64,${out.png}`);
-          if (thumbCache.size > 600) thumbCache.delete(thumbCache.keys().next().value);
+          thumbWidths.set(key, width);
+          // (Wide pictures are large: fewer of them are kept.)
+          while (thumbCache.size > Math.max(60, 600 * (240 / width) ** 2)) { const old = thumbCache.keys().next().value; thumbCache.delete(old); thumbWidths.delete(old); }
         }
-        entry.target.src = thumbCache.get(key);
+        if (entry.target.src !== thumbCache.get(key)) entry.target.src = thumbCache.get(key);
       }
     }, { root: host.querySelector('.panel-body') ?? host, rootMargin: '300px' });
     imgs.forEach((img) => observer.observe(img));
+    const list = host.querySelector('[data-pdf-thumbs]');
+    let had = needed();
+    let timer = 0;
+    if (list) new ResizeObserver((entries, watcher) => {
+      if (!list.isConnected) { watcher.disconnect(); observer.disconnect(); return; }
+      clearTimeout(timer);
+      timer = setTimeout(() => { const now = needed(); if (now > had && list.isConnected) { had = now; imgs.forEach((img) => { observer.unobserve(img); observer.observe(img); }); } }, 250);
+    }).observe(list);
   }
 
   function wireThumbs(host) {

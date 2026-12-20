@@ -239,7 +239,7 @@ How the windows work:
 - **editor/format.js** holds character and paragraph formatting, styles, lists and inserting. Lists are rearranged in the DOM, not with the browser's list commands, which nest lists inside paragraphs and cannot take a checklist apart. **tables.js** handles rows and columns, merge and split, sort and Tab. **review.js** handles tracked changes (`beforeinput` while tracking) and comments. **find.js** is find and replace, shown with the CSS Highlight API. **history.js** is undo: snapshots of the editor's parts and settings, with typing grouped by pauses. The other modules handle AutoFormat, the clipboard, tab stops, drawn shapes, how objects sit in the text and move, table resizing, changed styles and read aloud.
 - The **ui/** modules are the panels and dialogs:
   - `inspector.js`: the right panel, with tabs for format, layout, document and review.
-  - `navigator.js`: outline, pages, find results and the Insert tab (`insertpanel.js`).
+  - `navigator.js`: outline, pages, find results and the Insert tab (`insertpanel.js`); `pagethumbs.js`: the pictures of the pages in it.
   - `bottompanel.js`: the edit history, comments and problems.
   - `ruler.js`: margins and indents, dragged on a canvas.
   - `appdialogs.js`: settings, about and shortcuts. `printwindow.js` is the print window with its preview.

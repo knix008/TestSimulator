@@ -4,6 +4,7 @@ import { icon } from '../icons.js';
 import { t } from '../i18n.js';
 import { OUTLINE, outlineLevel } from '../editor/numbers.js';
 import { masterPanel, masterPanelClick } from './masterpanel.js';
+import { showPageThumbs } from './pagethumbs.js';
 import { insertPanelHtml, insertPanelClick, insertPanelInput } from './insertpanel.js';
 
 const TABS = [['outline', 'outline'], ['master', 'masterDoc'], ['pages', 'pagesPanel'], ['find', 'search'], ['insert', 'iconInsert']];
@@ -74,7 +75,11 @@ export function renderNavigator(app, host) {
     return;
   }
   const body = tab === 'insert' ? insertPanelHtml(app) : !app.onDoc() ? '' : tab === 'master' ? masterPanel(app) : tab === 'pages' ? pages(app) : tab === 'find' ? find(app) : outline(app);
+  const scroll = host.dataset.navShown === tab ? host.querySelector('.panel-body')?.scrollTop ?? 0 : 0;
+  host.dataset.navShown = tab;
   host.innerHTML = `${head(app, tab)}<div class="panel-body">${body}</div>`;
+  if (tab === 'pages' && app.onDoc()) showPageThumbs(host, app.doc(), app.pagesOf);
+  if (scroll) host.querySelector('.panel-body').scrollTop = scroll;
 }
 
 export function navigatorClick(app, event) {

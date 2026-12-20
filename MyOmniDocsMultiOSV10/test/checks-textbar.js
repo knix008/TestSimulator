@@ -251,5 +251,57 @@ export default function checks(h) {
       await esc();
       await closeOffice('pdf');
     }, WEB],
+    ['format', 'bold', 'marks over a selection that starts with a table or an empty paragraph: on, off, on; the format bar shows them', async () => {
+      await ready();
+      await setDoc('<p><br></p><table><tbody><tr><td><p>Cell</p></td></tr></tbody></table><p>Plain <b>heavy</b> text</p><h2>Heading</h2><p><span style="font-size:20pt">Large</span></p>');
+      const body = app().view().body;
+      const letters = () => { const w = document.createTreeWalker(body, NodeFilter.SHOW_TEXT); const out = []; for (let n = w.nextNode(); n; n = w.nextNode()) if (n.data.trim()) out.push(n.parentElement); return out; };
+      const all = () => { body.focus(); getSelection().setBaseAndExtent(body, 0, body, body.childNodes.length); };
+      const under = (el, kind) => { for (let e = el; e && e !== body; e = e.parentElement) if (getComputedStyle(e).textDecorationLine.includes(kind)) return true; return false; };
+      const tests = { bold: (el) => Number(getComputedStyle(el).fontWeight) >= 600, italic: (el) => getComputedStyle(el).fontStyle === 'italic', underline: (el) => under(el, 'underline'), strike: (el) => under(el, 'line-through') };
+      for (const [id, has] of Object.entries(tests)) {
+        const button = document.querySelector(`#formatbar [data-command="${id}"]`);
+        all();
+        await until(() => !button.classList.contains('active'), 3000, `${id}: the button off for mixed text`);
+        for (const on of [true, false, true, false]) {
+          button.click();
+          await settle();
+          expect(letters().every((el) => has(el) === on), () => `${id} ${on ? 'on' : 'off'}: ${letters().filter((el) => has(el) !== on).map((el) => el.textContent)}`);
+          expect(button.classList.contains('active') === on, `${id}: the button is ${on ? 'off' : 'on'}`);
+        }
+      }
+      all();
+      await until(() => document.querySelector('#fb-size').value === '', 3000, 'no size shown for several sizes');
+      pick(body, 'Large');
+      await until(() => document.querySelector('#fb-size').value === '20', 3000, 'the size of the selected word');
+    }, WEB],
+    ['view', 'leftPanel', 'the pictures of the pages grow and shrink with the left panel', async () => {
+      await ready();
+      await setDoc(`<h1>Report</h1>${'<p>Some words on the page.</p>'.repeat(60)}`);
+      const before = { ...app().state.settings };
+      try {
+        app().updateSettings({ leftOpen: true, leftTab: 'pages', leftWidth: 240 }, { quiet: true });
+        const paper = () => document.querySelector('#left-panel .nav-page-paper');
+        const canvas = await until(() => paper()?.querySelector('canvas'), 8000, 'the picture of the first page');
+        const ink = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+        expect(ink.some((v, i) => i % 4 === 0 && v < 100), 'the picture of the page is empty');
+        const splitter = document.querySelector('.splitter[data-split="left"]');
+        const panel = document.querySelector('#left-panel');
+        const x = splitter.getBoundingClientRect().left;
+        const most = document.querySelector('#editor-grid').clientWidth * 0.42 - 2;
+        let last = paper().offsetWidth;
+        splitter.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true, clientX: x, clientY: 300 }));
+        for (let dx = 20; 240 + dx < most; dx += 20) {
+          dispatchEvent(new PointerEvent('pointermove', { clientX: x + dx, clientY: 300 }));
+          expect(paper().offsetWidth > last, () => `${panel.offsetWidth} px wide panel: a page of ${paper().offsetWidth} px after ${last} px`);
+          last = paper().offsetWidth;
+        }
+        dispatchEvent(new PointerEvent('pointerup', {}));
+        const width = panel.offsetWidth;
+        app().updateSettings({ bottomTab: before.bottomTab }, { quiet: true });
+        expect(Math.abs(panel.offsetWidth - width) <= 1, `the panel fell back from ${width} to ${panel.offsetWidth} px`);
+        await until(() => paper().querySelector('canvas')?.width >= paper().clientWidth - 2, 5000, 'a finer picture for the wider panel');
+      } finally { app().updateSettings({ leftOpen: before.leftOpen, leftTab: before.leftTab, leftWidth: before.leftWidth }, { quiet: true }); }
+    }, WEB],
   ];
 }

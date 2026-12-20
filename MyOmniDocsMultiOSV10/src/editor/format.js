@@ -16,7 +16,7 @@ export const FONT_SIZES = [8, 9, 10, 10.5, 11, 12, 14, 16, 18, 20, 24, 28, 32, 3
 export const BULLET_FORMATS = ['disc', 'circle', 'square'];
 export const NUMBER_FORMATS = ['decimal', 'lower-alpha', 'upper-alpha', 'lower-roman', 'upper-roman', 'decimal-leading-zero', 'hangul'];
 
-const exec = (command, value = null) => document.execCommand(command, false, value);
+const exec = (command, value = null) => { asked = null; return document.execCommand(command, false, value); };
 
 export function selectionRange() {
   const sel = globalThis.getSelection();
@@ -66,13 +66,77 @@ export function selectedBlocks(root) {
 
 // ───────────────────────── characters
 
-/** bold, italic, underline, strikeThrough, superscript, subscript. */
-export function toggleMark(command) {
-  exec('styleWithCSS', false);
-  exec(command);
+let asked = null;
+/**
+ * The letters of the selection that can be formatted: [{ node, start, end }], without the empty paragraphs, the
+ * fields and the note marks in it (where a selection starts with one of these the browser knows no format).
+ */
+function selectedText() {
+  const range = selectionRange();
+  if (!range || range.collapsed) return [];
+  const same = asked && asked.range.startContainer === range.startContainer && asked.range.startOffset === range.startOffset && asked.range.endContainer === range.endContainer && asked.range.endOffset === range.endOffset;
+  if (same) return asked.list;
+  const all = textNodesIn(range).filter(({ node }) => node.parentElement?.isContentEditable);
+  const list = all.filter(({ node, start, end }) => node.data.slice(start, end).trim());
+  asked = { range: range.cloneRange(), list: list.length ? list : all };
+  // (Good for one look at the document only: the next one may find it changed.)
+  queueMicrotask(() => { asked = null; });
+  return asked.list;
 }
 
+/** Whether a text node shows a mark. Lines and raised letters come from any element round it up to its paragraph. */
+function marked(node, command) {
+  const own = node.parentElement;
+  if (command === 'bold') return Number(getComputedStyle(own).fontWeight) >= 600;
+  if (command === 'italic') return getComputedStyle(own).fontStyle !== 'normal';
+  for (let el = own; el && !BLOCK_TAGS.has(el.tagName); el = el.parentElement) {
+    if (command === 'superscript' && el.tagName === 'SUP') return true;
+    if (command === 'subscript' && el.tagName === 'SUB') return true;
+    const cs = getComputedStyle(el);
+    if (command === 'underline' && cs.textDecorationLine.includes('underline')) return true;
+    if (command === 'strikeThrough' && cs.textDecorationLine.includes('line-through')) return true;
+    if (command === 'superscript' && cs.verticalAlign === 'super') return true;
+    if (command === 'subscript' && cs.verticalAlign === 'sub') return true;
+  }
+  return false;
+}
+
+/** bold, italic, underline, strikeThrough, superscript, subscript: on for all of the selection, or off when all of it has it. */
+export function toggleMark(command, { css = false } = {}) {
+  exec('styleWithCSS', css);
+  const pieces = selectedText();
+  if (!pieces.length) { exec(command); return; }
+  const on = !pieces.every(({ node }) => marked(node, command));
+  const root = editableRoot(pieces[0].node);
+  const kept = saveTextSelection(root);
+  const sel = getSelection();
+  const last = pieces.at(-1);
+  // From the first letter to the last: the browser goes by what the selection starts with.
+  sel.setBaseAndExtent(pieces[0].node, pieces[0].start, last.node, last.end);
+  const wrong = () => selectedText().filter(({ node }) => marked(node, command) !== on);
+  const before = wrong().length;
+  exec(command);
+  if (before && wrong().length >= before) exec(command);
+  // What it left out (other text boxes, text beside things that cannot be edited), piece by piece.
+  for (let round = 0; round < 3; round += 1) {
+    const left = wrong();
+    if (!left.length) break;
+    const range = selectionRange().cloneRange();
+    for (const { node, start, end } of left) {
+      if (!node.isConnected || end > node.length || marked(node, command) === on) continue;
+      sel.setBaseAndExtent(node, start, node, end);
+      exec(command);
+    }
+    if (range.startContainer.isConnected && range.endContainer.isConnected && !range.collapsed) { sel.removeAllRanges(); sel.addRange(range); }
+    restoreTextSelection(root, kept);
+  }
+  restoreTextSelection(root, kept);
+}
+
+/** A mark is on when all the selected letters have it; at the caret: what is typed next. */
 export function markState(command) {
+  const pieces = selectedText();
+  if (pieces.length) return pieces.every(({ node }) => marked(node, command));
   try { return document.queryCommandState(command); } catch { return false; }
 }
 
@@ -132,6 +196,9 @@ export function caretElement() {
   const range = selectionRange();
   // While a field of a dialog or a panel has the focus: where the caret was in the document.
   if (!range || !editableRoot(range.startContainer)) return lastCaretElement?.isConnected ? lastCaretElement : null;
+  // (A selection often starts at the end of the letters before it.)
+  const first = selectedText()[0]?.node.parentElement;
+  if (first) { lastCaretElement = first; return first; }
   const node = range.startContainer;
   lastCaretElement = node.nodeType !== 1 ? node.parentElement : node.childNodes[range.startOffset]?.nodeType === 1 ? node.childNodes[range.startOffset] : node;
   return lastCaretElement;
@@ -140,6 +207,18 @@ export function caretElement() {
 export function currentFontSize() {
   const el = caretElement();
   return el ? Math.round((parseFloat(getComputedStyle(el).fontSize) * 72 / 96) * 2) / 2 : 11;
+}
+
+/** Whether the selected letters have more than one font or size: { font, size }. */
+export function mixedText() {
+  const seen = { font: new Set(), size: new Set() };
+  for (const el of new Set(selectedText().slice(0, 2000).map(({ node }) => node.parentElement))) {
+    const cs = getComputedStyle(el);
+    seen.font.add(cs.fontFamily.split(',')[0].replace(/["']/g, '').trim().toLowerCase());
+    seen.size.add(Math.round(parseFloat(cs.fontSize) * 10));
+    if (seen.font.size > 1 && seen.size.size > 1) break;
+  }
+  return { font: seen.font.size > 1, size: seen.size.size > 1 };
 }
 
 /** Bold, italic … as the panel shows them. */
