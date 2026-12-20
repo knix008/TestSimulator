@@ -6,7 +6,7 @@ import { t } from '../i18n.js';
 import { useWindows, runInWindow } from './winbridge.js';
 import { SIGNS, NEEDS_TEXT } from '../editor/proofsigns.js';
 
-const SIZE = { width: 620, height: 470 };
+const SIZE = { width: 600, height: 340 };
 export async function openProofSigns(params) {
   return useWindows() ? runInWindow('proofsigns', params, { title: t('cmd.proofSign'), ...SIZE, fixed: true }) : renderProofSigns(params);
 }

@@ -316,6 +316,42 @@ export default function checks(h) {
       same(getComputedStyle(note.querySelector('table')).borderCollapse, 'collapse');
       view.notes.replaceChildren();
     }],
+    ['tableflow', 'lineSpacing', 'the last line of a page needs room for its letters only, in fonts of their own too', async () => {
+      const line = (i, run) => `<p style="--em:1.5;margin:0">${run ? `<span style="font-family:'Arial'">line ${i}</span>` : `line ${i}`}</p>`;
+      for (const run of [false, true]) {
+        await page(Array.from({ length: 90 }, (_, i) => line(i, run)).join(''));
+        const view = v();
+        const { p } = view.boxes[0];
+        const cs = getComputedStyle($('p'));
+        const high = $('p').getBoundingClientRect().height / view.zoom;
+        const most = Math.floor((p.height - p.top - p.bottom + high - parseFloat(cs.fontSize) + 0.5) / high);
+        same(lines().filter((l) => l.page === 0).length, most, `lines on the first page${run ? ' (a font of its own)' : ''}`);
+      }
+    }],
+    ['tableflow', 'insertTable', 'text does not squeeze in beside a table that leaves it no room', async () => {
+      const table = (w) => grid([['<p>a</p>', '<p>b</p>']], `style="width:${w};float:left;table-layout:fixed" data-wrap="square"`);
+      await page(`${table('calc(100% - 10px)')}<p>&lt;words under the table&gt;</p>`);
+      expect($('p:not(td p)').getBoundingClientRect().top >= $('table').getBoundingClientRect().bottom - 1 && lines().filter((l) => l.text.startsWith('<')).length === 1, 'under it, on one line');
+      await page(`${table('200px')}<p>words beside the table</p>`);
+      expect(lines().find((l) => l.text.startsWith('words')).top < $('table').getBoundingClientRect().bottom, 'beside a narrow one');
+    }],
+    ['tableflow', 'pageBreak', 'the pages stay the same however often they are laid out', async () => {
+      await page(`${grid(Array.from({ length: 70 }, (_, i) => [`<p style="--cw:95;--em:1.4"><span style="font-family:'Batang'">cell ${i}</span></p>`, '<p>b</p>']), `style="width:300pt;table-layout:fixed" ${tx({ tight: true })}`)}${paras(40, 'after')}`);
+      const state = () => `${v().boxes.length} ${Math.round(body().offsetHeight)}`;
+      const first = state();
+      for (let k = 0; k < 3; k += 1) { v().layout(); same(state(), first, 'laid out again'); }
+    }],
+    ['tableflow', 'tableProperties', 'the thick outer lines of a table take no room beside what the file says', async () => {
+      const at = async (w) => {
+        await page(`<p style="margin:0">before</p>${grid([[`<td data-cell-borders="1" style="border:${w} solid #0080c0">a</td>`]], `style="width:300pt;table-layout:fixed" ${tx({ tight: true, outer: [2, 2, 2, 2], place: { asChar: true, gap: 10 } })}`)}<p>after</p>`);
+        $('table').rows[0].style.height = '90pt';
+        (await mod('/src/editor/tablelook.js')).reframe($('table'));
+        v().layout();
+        return $('table').nextElementSibling.getBoundingClientRect().top - $('p').getBoundingClientRect().bottom;
+      };
+      const thin = await at('0.75pt');
+      near(await at('9pt'), thin, 'thick lines', 2 * v().zoom);
+    }],
     ['tableflow', 'footnote', 'a long footnote goes on at the foot of the next pages, and the text with it', async () => {
       await page(`${paras(8, 'before')}<p>mark<sup class="fn-ref" data-note="long">1</sup> here</p>${paras(30, 'after')}`);
       const view = v();

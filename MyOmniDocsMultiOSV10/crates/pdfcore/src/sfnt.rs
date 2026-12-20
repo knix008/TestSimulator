@@ -242,20 +242,12 @@ impl Face {
         out
     }
 
-    /// This face alone as a font file (taken out of a collection).
-    pub fn whole(&self) -> Vec<u8> {
-        let tabs: Vec<([u8; 4], Vec<u8>)> = self.tables.iter().map(|t| (t.0, self.data[t.1..t.1 + t.2].to_vec())).collect();
-        write_sfnt(if self.cff { u32::from_be_bytes(*b"OTTO") } else { 0x0001_0000 }, tabs)
-    }
-
     /// A font file holding only `gids` (glyph numbers stay the same, so text written with the
     /// original numbers shows with the subset). With `cmap`, a Windows Unicode character map for those
-    /// characters is added (fonts used with a simple encoding need one). Fonts with CFF outlines are
-    /// returned whole as a standalone file.
+    /// characters is added (fonts used with a simple encoding need one). The glyphs of fonts with CFF
+    /// outlines become TrueType ones (cffglyph.rs).
     pub fn subset(&self, gids: &BTreeSet<u16>, cmap: Option<&BTreeMap<char, u16>>) -> Vec<u8> {
-        if self.cff {
-            return self.whole();
-        }
+        let turned = if self.cff { ttf_parser::Face::parse(&self.data, self.index).ok() } else { None };
         let mut all: BTreeSet<u16> = gids.iter().copied().filter(|&g| g < self.num_glyphs).collect();
         all.insert(0);
         let mut todo: Vec<u16> = all.iter().copied().collect();
@@ -268,11 +260,21 @@ impl Face {
         }
         let count = all.iter().next_back().copied().unwrap_or(0) as usize + 1;
         let mut glyf = Vec::new();
+        let (mut most_points, mut most_contours) = (0, 0);
+        let mut left: BTreeMap<u16, i16> = BTreeMap::new();
         let mut offsets = Vec::with_capacity(count + 1);
         for g in 0..count {
             offsets.push(glyf.len());
             if all.contains(&(g as u16)) {
-                glyf.extend_from_slice(self.glyph(g as u16));
+                match &turned {
+                    Some(face) => {
+                        let one = crate::cffglyph::glyph(face, g as u16);
+                        glyf.extend_from_slice(&one.data);
+                        left.insert(g as u16, one.x_min);
+                        (most_points, most_contours) = (one.points.max(most_points), one.contours.max(most_contours));
+                    }
+                    None => glyf.extend_from_slice(self.glyph(g as u16)),
+                }
                 while glyf.len() % 4 != 0 {
                     glyf.push(0);
                 }
@@ -292,7 +294,7 @@ impl Face {
         for g in 0..count {
             let used = all.contains(&(g as u16));
             hmtx.extend_from_slice(&self.advance(g as u16).to_be_bytes());
-            hmtx.extend_from_slice(&(if used { self.lsb(g as u16) } else { 0 }).to_be_bytes());
+            hmtx.extend_from_slice(&(if used { left.get(&(g as u16)).copied().unwrap_or_else(|| self.lsb(g as u16)) } else { 0 }).to_be_bytes());
         }
         let mut head = self.table(b"head").unwrap_or(&[]).to_vec();
         if head.len() >= 54 {
@@ -304,6 +306,13 @@ impl Face {
             hhea[34..36].copy_from_slice(&(count as u16).to_be_bytes());
         }
         let mut maxp = self.table(b"maxp").unwrap_or(&[]).to_vec();
+        if turned.is_some() {
+            // (The table of CFF fonts says no more than how many glyphs there are.)
+            maxp = 0x0001_0000u32.to_be_bytes().to_vec();
+            for v in [0, most_points, most_contours, 0, 0, 2, 0, 0, 0, 0, 0, 0, 0, 0] {
+                maxp.extend_from_slice(&(v as u16).to_be_bytes());
+            }
+        }
         if maxp.len() >= 6 {
             maxp[4..6].copy_from_slice(&(count as u16).to_be_bytes());
         }

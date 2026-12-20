@@ -91,9 +91,9 @@ async function main() {
   document.documentElement.classList.add('is-dialog-window');
   applyLook();
   watchSystemLook(applyLook);
-  // Alt+F4 or the taskbar: the same as Cancel.
+  // Alt+F4 or the taskbar: the same as Cancel (only a question answers with a word).
   const { getCurrentWindow } = await tauriApi('window');
-  getCurrentWindow().onCloseRequested((event) => { event.preventDefault(); finish('cancel'); });
+  getCurrentWindow().onCloseRequested((event) => { event.preventDefault(); finish(['confirm', 'print', 'vbaMessage'].includes(spec.kind) ? 'cancel' : null); });
   drawInWindow({
     drag: () => native.windowDrag(),
     // Fixed dialogs keep their size; the others take the height of their content.

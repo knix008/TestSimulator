@@ -188,7 +188,7 @@ export default function checks(h) {
       await run('sl.comment', { values: { text: 'One' } });
       await h.withForm('sl.editComment', { text: 'Two' });
       expect(e.slide.comments[0].text === 'Two', () => JSON.stringify(e.slide.comments));
-    }],
+    }, { inPage: true }],
     [G, 'sl.resolveComment', 'a comment is done, and open again', async () => {
       const e = await deck();
       await run('sl.comment', { values: { text: 'One' } });
@@ -351,7 +351,7 @@ export default function checks(h) {
       const items = await until(() => { const l = [...document.querySelectorAll('.menu-item, [role="menuitem"]')].filter((x) => x.offsetParent); return l.length >= 4 ? l : null; }, 3000, 'the menu');
       items.at(-1).click(); await settle();
       expect(e.pres.slides.every((s) => !s.elements.length && s.transition.advanceAfter === 2), () => JSON.stringify(e.pres.slides.map((s) => s.elements.length)));
-    }],
+    }, { inPage: true }],
     [G, 'sl.customShows', 'a show of chosen slides in its own order, kept and played', async () => {
       const e = await deck(4);
       const ids = e.pres.slides.map((s) => s.id);

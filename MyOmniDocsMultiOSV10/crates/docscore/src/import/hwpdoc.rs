@@ -746,8 +746,9 @@ impl<'h> Mapper<'h> {
         // (The usual: between any two Korean letters, between Latin words.)
         p.x.breaks = if !ps.letters { "word" } else if ps.latin_letters { "letter" } else { "" }.into();
         p.x.latin_anywhere = ps.latin_letters && !ps.letters;
+        // (Single lines at the end or the start of a page are usual there, unless the paragraph asks for none.)
+        p.x.widows = !ps.widows;
         if let Some(b) = &base {
-            p.x.widows = b.widows && !ps.widows;
             if b.valign != ps.valign {
                 p.x.valign = ["", "top", "center", "bottom"][usize::from(ps.valign.min(3))].into();
             }
@@ -1035,5 +1036,56 @@ impl ParaOut {
         }
         self.blocks.extend(self.after);
         self.blocks
+    }
+}
+
+/// Where the empty line of a paragraph that holds a table stands: the file keeps the places of the lines, and
+/// where the next paragraph begins one line below, the line lies under the table, else the table is all there is.
+#[derive(Default)]
+pub struct LineBelow {
+    /// The table's block, and the place and the height of the line.
+    last: Option<(usize, i64, i64)>,
+}
+
+impl LineBelow {
+    /// A paragraph was read into blocks that go behind `before` (`at`: where its first line stands and how high it is).
+    pub fn paragraph(&mut self, before: &mut [Block], read: &[Block], at: Option<(i64, i64)>) {
+        if let (Some((index, top, line)), Some((next, _))) = (self.last.take(), at) {
+            if let Some(Block::Table(t)) = before.get_mut(index) {
+                t.x.place.line_below = (next - top - line).abs() < 120;
+            }
+        }
+        self.last = match (read, at) {
+            ([Block::Table(t), Block::Paragraph(p)], Some((top, line))) => {
+                let high: f32 = t.rows.iter().map(|r| r.height).sum();
+                let alone = p.inlines.iter().all(|i| matches!(i, Inline::Field { .. }) || matches!(i, Inline::Text(run) if run.text.is_empty()));
+                (t.x.place.anchored && t.x.place.rel_v == "para" && t.wrap.is_empty() && alone && high * UNIT_PT > line as f32 * 1.5).then_some((before.len(), top, line))
+            }
+            _ => None,
+        };
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::model::{Cell, Paragraph, Row, Table};
+
+    #[test]
+    fn the_line_of_a_paragraph_that_holds_a_table_is_found() {
+        let held = || {
+            let mut t = Table { rows: vec![Row { cells: vec![Cell::default()], height: 40.0 }], ..Default::default() };
+            (t.x.place.anchored, t.x.place.rel_v) = (true, "para".into());
+            vec![Block::Table(t), Block::Paragraph(Paragraph::default())]
+        };
+        let below = |next: i64| {
+            let (mut blocks, mut line) = (Vec::new(), LineBelow::default());
+            line.paragraph(&mut blocks, &held(), Some((9000, 1600)));
+            blocks.extend(held());
+            line.paragraph(&mut blocks, &[Block::Paragraph(Paragraph::default())], Some((next, 1600)));
+            matches!(&blocks[0], Block::Table(t) if t.x.place.line_below)
+        };
+        assert!(below(10600), "the next paragraph begins one line on: the line lies under the table");
+        assert!(!below(13000), "it begins where the table ends: there is no line");
     }
 }

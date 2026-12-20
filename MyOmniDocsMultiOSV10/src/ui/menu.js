@@ -229,7 +229,7 @@ async function showRemote(items, rect, options) {
 }
 
 /** Whether menus here open in the menu window (the desktop app on Windows, not inside the menu window). */
-export const menusInWindow = () => native.menuWindows && !globalThis.window?.__MYOMNIDOCS_VIEW__;
+export const menusInWindow = () => native.menuWindows && !globalThis.window?.__MYOMNIDOCS_VIEW__ && !globalThis.__MYOMNIDOCS_IN_PAGE__;
 
 export function closeMenu() {
   if (remote) { finishRemote(); native.hideMenuWindow(); }

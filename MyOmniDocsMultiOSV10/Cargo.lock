@@ -3144,6 +3144,7 @@ dependencies = [
  "tauri-build",
  "tauri-plugin-dialog",
  "tempfile",
+ "ttf-parser",
  "ureq",
  "webview2-com",
  "windows",
@@ -3725,6 +3726,7 @@ dependencies = [
  "serde_json",
  "sha1",
  "sha2 0.10.9",
+ "ttf-parser",
 ]
 
 [[package]]
@@ -5006,7 +5008,6 @@ dependencies = [
  "gemm",
  "rayon",
  "serde",
- "serde_json",
 ]
 
 [[package]]

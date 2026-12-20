@@ -14,7 +14,7 @@ const four = (m) => (m?.length === 4 ? m.map((v) => `${round(Math.max(0, v))}pt`
 // ───────────────────────── tables
 
 const TABLE_FIELDS = ['margins', 'spacing', 'keepRows', 'indent', 'alt', 'look', 'captionSide', 'captionGap', 'captionWidth', 'captionFull', 'captionValign', 'outer', 'whole', 'noRepeat', 'plainHeads', 'locked', 'fixed', 'place', 'zones', 'tight'];
-const PLACE_FIELDS = ['asChar', 'beside', 'followed', 'anchored', 'relH', 'relV', 'alignH', 'alignV', 'x', 'y', 'side', 'free', 'overlap', 'hold', 'leads', 'z', 'above', 'below', 'gap', 'lead'];
+const PLACE_FIELDS = ['asChar', 'beside', 'followed', 'anchored', 'relH', 'relV', 'alignH', 'alignV', 'x', 'y', 'side', 'free', 'overlap', 'lineBelow', 'hold', 'leads', 'z', 'above', 'below', 'gap', 'lead'];
 export const tableX = (table) => parse(table.dataset.tx);
 const widthOf = (table) => parseFloat(table.style.width) * (/px$/.test(table.style.width) ? 0.75 : 1) || 0;
 
@@ -43,20 +43,36 @@ export function setTableX(table, change) {
   return x;
 }
 
+/** What the outer lines of a table add over and under its rows on the page, pt (tablefx.rs lines_outside). */
+function linesOutside(table, x) {
+  if (!x.tight || x.spacing > 0) return [0, 0];
+  const usual = table.dataset.borders === 'grid' ? 1 : 0;
+  const half = (cell, side) => {
+    const { [`border${side}Style`]: style, [`border${side}Width`]: width } = cell.style;
+    if (/none|hidden/.test(style)) return 0;
+    const wide = style ? parseFloat(width) * (/pt$/.test(width) ? 4 / 3 : 1) || 0 : usual;
+    return wide > 0 ? Math.max(1, Math.floor(wide + 0.01)) * 0.375 : 0;
+  };
+  const rows = [...table.rows];
+  const most = (cells, side) => cells.reduce((m, c) => Math.max(m, half(c, side)), 0);
+  return [most([...(rows[0]?.cells ?? [])], 'Top'), most(rows.flatMap((r, i) => [...r.cells].filter((c) => i + c.rowSpan >= rows.length)), 'Bottom')];
+}
+
 /** Writes how a table stands among the text once more (tablefx.js frameOf). → whether it has such a place. */
 export function reframe(table, x = tableX(table), old = x) {
   const s = table.style;
   const { wrap = '', align = '' } = table.dataset;
   const caption = Boolean(table.querySelector(':scope > caption')?.textContent.trim());
   const pageLeft = parseFloat(getComputedStyle(table).getPropertyValue('--page-left')) || 0;
-  const frame = frameOf({ x, wrap, align, width: widthOf(table), caption, pageLeft });
+  const lines = linesOutside(table, x);
+  const frame = frameOf({ x, wrap, align, width: widthOf(table), caption, pageLeft, lines });
   const had = frame || frameOf({ x: old, wrap, align, width: 1, caption: true });
   if (!had) return false;
   const side = align || (s.marginLeft === 'auto' ? (s.marginRight === 'auto' ? 'center' : 'right') : s.float === 'right' ? 'right' : '');
   for (const k of ['float', 'position', 'zIndex', 'margin']) s[k] = '';
   if (frame) {
     if (side && side !== 'left' && !align) table.dataset.align = side;
-    Object.assign(s, frameOf({ x, wrap: wrap || (/float/.test(table.getAttribute('style') ?? '') ? 'square' : ''), align: side, width: widthOf(table), caption, pageLeft }));
+    Object.assign(s, frameOf({ x, wrap: wrap || (/float/.test(table.getAttribute('style') ?? '') ? 'square' : ''), align: side, width: widthOf(table), caption, pageLeft, lines }));
   } else {
     // Back to one that only has its side.
     delete table.dataset.align;

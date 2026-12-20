@@ -6,6 +6,7 @@
 use sha2::{Digest, Sha256};
 use std::path::PathBuf;
 
+#[cfg(windows)]
 const PREFIX: &str = "MyOmniDocs/";
 
 fn own_folder() -> Option<PathBuf> {

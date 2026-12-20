@@ -267,15 +267,19 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         ctx.page.continuous = false;
         (ctx.page.x.restart, ctx.page.start_number) = (false, 1);
         let mut blocks = Vec::new();
+        let mut below = hwpdoc::LineBelow::default();
         for &node in tree.roots.iter().filter(|n| recs[**n].tag == PARA_HEADER) {
             let lines = tree.kids(node).iter().find(|k| tree.tag(**k) == PARA_LINE_SEG).map(|k| tree.data(*k)).filter(|d| d.0.len() >= 36).map(|d| (d.i32(4).into(), d.i32(d.0.len() / 36 * 36 - 32).into()));
+            let at = tree.kids(node).iter().find(|k| tree.tag(**k) == PARA_LINE_SEG).map(|k| tree.data(*k)).filter(|d| d.0.len() >= 36).map(|d| (d.i32(4).into(), i64::from(d.i32(8)) + i64::from(d.i32(20))));
             ctx.bands.paragraph(!ctx.first && tree.data(node).u8(11) & 0x04 != 0, lines);
             let mut read = read_paragraph(&mut ctx, &mapper, &tree, node);
             if let Some(mut page) = ctx.new_columns.take() {
                 hwpdoc::column_change(&mut page, &mut read);
                 let page = std::mem::replace(&mut ctx.page, page);
                 ctx.done.push(hwpdoc::SectionRead { page, blocks: std::mem::take(&mut blocks) });
+                below = Default::default();
             }
+            below.paragraph(&mut blocks, &read, at);
             blocks.extend(read);
             ctx.first = false;
         }

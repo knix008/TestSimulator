@@ -217,7 +217,7 @@ export default function checks(h) {
       same(imagesOf(await roundTrip('docx'))[0].fx.key, '#ffffff', 'docx');
       await tools().pictureReset();
       same($('img').src, src);
-    }],
+    }, { inPage: true }],
     ['picture', 'pictureReplace', 'another picture: as wide, with the same look', async () => {
       await page(`<p>x ${img('a')} y</p>`);
       await tools().objectFormat({ lineWidth: 2 });
@@ -262,7 +262,7 @@ export default function checks(h) {
       await done;
       same($('img').alt, 'Two colours side by side');
       same(imagesOf(await roundTrip('docx'))[0].alt, 'Two colours side by side');
-    }],
+    }, { inPage: true }],
     ...[['objectFront', 'a', ['b', 'c', 'a']], ['objectBack', 'c', ['c', 'a', 'b']], ['objectForward', 'a', ['b', 'a', 'c']], ['objectBackward', 'c', ['a', 'c', 'b']]].map(([id, pick, want]) => ['picture', id, 'its place among the objects over the text, kept in files', async () => {
       await page(`<p>${free('a', 10, 10)}${free('b', 30, 20)}${free('c', 50, 30)}text</p>`, pick);
       await exec(id);

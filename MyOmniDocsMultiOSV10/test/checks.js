@@ -647,7 +647,7 @@ const checks = [
     expect(v.parts.header.includes('Running head'), 'the header is lost');
     expect(v.notes.querySelectorAll('.note').length === 2, 'the notes are lost');
   }],
-  ['files › Word, Excel, PowerPoint and more open from bytes', async () => {
+  ['files › office documents of every kind open from bytes', async () => {
     const a = app();
     const { core } = await mod('/src/platform/native.js');
     // Word kinds open in the word processor; workbooks and decks in their own editors.
@@ -3580,6 +3580,8 @@ export async function run(i) {
   if (opts?.web && DESKTOP) return { skipped: 'browser only: in the desktop app this opens a window of its own' };
   if (opts?.desktop && !DESKTOP) return { skipped: 'desktop only: it reads and writes files by their paths' };
   const start = performance.now();
+  // (Dialogs and menus in the page, on the desktop too: the check works on what they hold.)
+  globalThis.__MYOMNIDOCS_IN_PAGE__ = Boolean(opts?.inPage);
   try {
     await fn();
     return { ok: true, ms: performance.now() - start };

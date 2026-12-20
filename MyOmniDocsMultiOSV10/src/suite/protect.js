@@ -1,5 +1,5 @@
 // Marked as final (a note to the reader, kept in the file as other programs keep it) and a password
-// for a presentation's file. Word documents and workbooks have their own password commands.
+// for a presentation's file. text documents and workbooks have their own password commands.
 import { H, core, typeOf } from '../extras/host.js';
 import { formDialog } from '../ui/dialog.js';
 import { icon } from '../icons.js';

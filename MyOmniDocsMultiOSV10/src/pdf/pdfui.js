@@ -8,7 +8,7 @@ import { formDialog, confirmDialog, openDialog } from './pdfdialog.js';
 import { escapeHtml } from '../ui/dom.js';
 import { icon } from '../icons.js';
 import { t } from '../i18n.js';
-import { desktop } from '../platform/native.js';
+import { desktop, localFaces } from '../platform/native.js';
 import { checkSignatures, keepValidation, revocationSummary, revocationDetails, fetchTimestamp, localTime, trustText } from './revocation.js';
 import { viewPart, applyOpening } from './pdfview.js';
 import { reviewPart } from './pdfreview.js';
@@ -440,9 +440,8 @@ export function pdfKind(app) {
 
   /** The computer's fonts, when the browser lets the page read them: the likeliest ones first. */
   async function localFonts(text) {
-    if (typeof globalThis.queryLocalFonts !== 'function') return false;
-    let list;
-    try { list = await globalThis.queryLocalFonts(); } catch { return false; }
+    const list = await localFaces();
+    if (!list.length) return false;
     const words = /gothic|myeongjo|batang|gulim|dotum|hangul|korean|cjk|\bkr\b|sans|mincho|song|hei|kai/i;
     // Plain sans faces first: they suit added text best (and read best for text recognition).
     const rank = (f) => (/[^\x00-\x7f]/.test(`${f.fullName}${f.family}`) ? 4 : 0) + (words.test(`${f.family} ${f.postscriptName}`) ? 2 : 0) + (/gothic|dotum|sans/i.test(f.family) ? 2 : 0) + (/^(regular|normal|book)$/i.test(f.style) ? 1 : 0);
@@ -626,6 +625,7 @@ export function pdfKind(app) {
 
   async function protectDialog() {
     const e = ed();
+    if (!e) return;
     const p = e.protection ?? {};
     const perms = p.permissions ?? { print: true, copy: false, edit: false, annotate: true };
     const v = await formDialog({ title: t('pdf.protect'), icon: 'pdfProtect', width: 500, note: t('pdf.protect.note'), fields: [

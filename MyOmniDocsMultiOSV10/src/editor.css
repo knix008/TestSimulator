@@ -87,7 +87,7 @@
 .icon-select.fb-font { width: 148px; }
 .fb-size .stepper-value { width: 66px !important; text-align: center; }
 /* Line spacing: its icon, the value (↑ / ↓ a tenth of a line), and the menu (the usual spacings, wider / narrower, the style's). */
-.fb-line .stepper-value { width: 38px !important; text-align: center; }
+.fb-line .stepper-value { width: 46px !important; text-align: center; }
 .fb-line .stepper-icon { display: inline-flex; align-items: center; padding: 0 1px 0 6px; color: var(--muted); }
 .fb-line .stepper-icon .icon { width: 15px; height: 15px; }
 .fb-line .split-arrow { height: auto; border-left: 1px solid var(--border); border-radius: 0; }
@@ -279,9 +279,9 @@ html:not(.selection-inherits) :is(.doc-body, .doc-notes, .sheet-part) ::selectio
 /* tables */
 .doc-body table { border-collapse: collapse; margin: 6pt 0 10pt; max-width: 100%; }
 .doc-notes table, .sheet-part table { border-collapse: collapse; max-width: 100%; }
-/* The empty paragraph that holds a table the text goes over and under has no line of its own there. */
+/* The empty paragraph that holds a table the text goes over and under has no line of its own there, unless the file put it under the table. */
 /* (:where, so that the margin that brings it to the next page wins.) */
-:where(:is(.doc-body, .doc-notes, .sheet-part) table[data-tx*='"anchored":true'][data-tx*='"relV":"para"']:not([data-wrap="square"], [data-wrap="behind"], [data-wrap="front"]) + p:not(:last-child):has(> br:only-child)) { margin: 0 !important; padding: 0 !important; border: 0 !important; height: 0 !important; min-height: 0 !important; line-height: 0 !important; overflow: hidden !important; }
+:where(:is(.doc-body, .doc-notes, .sheet-part) table[data-tx*='"anchored":true'][data-tx*='"relV":"para"']:not([data-tx*='"lineBelow":true'], [data-wrap="square"], [data-wrap="behind"], [data-wrap="front"]) + p:not(:last-child):has(> br:only-child)) { margin: 0 !important; padding: 0 !important; border: 0 !important; height: 0 !important; min-height: 0 !important; line-height: 0 !important; overflow: hidden !important; }
 /* A table with every border has the class "grid", like the spreadsheet viewer's grid: it stays a table. */
 .doc-body table.grid, .doc-notes table.grid, .sheet-part table.grid { display: table; position: static; flex-direction: initial; min-width: 0; min-height: 0; background: transparent; font: inherit; }
 .doc-body td, .doc-body th { padding: 3pt 6pt; vertical-align: top; min-width: 18pt; --lines: 1; }

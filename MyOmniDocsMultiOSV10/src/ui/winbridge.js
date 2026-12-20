@@ -6,7 +6,8 @@ import * as native from '../platform/native.js';
 import { tauriApi } from '../platform/tauriapi.js';
 import { uiZoom } from '../uizoom.js';
 
-export const useWindows = () => native.desktop;
+// (The app's own tests may ask for dialogs in the page.)
+export const useWindows = () => native.desktop && !globalThis.__MYOMNIDOCS_IN_PAGE__;
 
 const pending = new Map();
 let listening = null;

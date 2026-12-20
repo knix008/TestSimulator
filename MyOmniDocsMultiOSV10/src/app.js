@@ -109,7 +109,7 @@ let lastRange = null;
 let typingTimer = 0;
 
 const activeDoc = () => state.docs.find((doc) => doc.id === state.activeId) ?? null;
-// Word documents have a DocView (`view`); spreadsheets, presentations and PDFs an editor of their kind.
+// Text documents have a DocView (`view`); spreadsheets, presentations and PDFs an editor of their kind.
 const view = () => activeDoc()?.view ?? null;
 const onDoc = () => !state.showStart && Boolean(view());
 const officeDoc = () => { const doc = activeDoc(); return !state.showStart && doc?.editor ? doc : null; };

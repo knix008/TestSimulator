@@ -704,7 +704,7 @@ fn floating_equations_survive_word() {
     let mut doc = Document::default();
     doc.blocks.push(Block::Paragraph(Paragraph { inlines: vec![Inline::Equation { tex: "x".into(), place: Place::new("topBottom", "center", 0.0, 0.0, 0.0) }], ..Default::default() }));
     let xml = String::from_utf8(docscore::util::ZipIn::open(&export(&doc, "docx").unwrap()).unwrap().bytes("word/document.xml").unwrap()).unwrap();
-    assert!(xml.contains("<m:oMathPara>") && xml.contains(r#"<m:jc m:val="center"/>"#), "no display equation in the Word file");
+    assert!(xml.contains("<m:oMathPara>") && xml.contains(r#"<m:jc m:val="center"/>"#), "no display equation in the .docx file");
 }
 
 #[test]
@@ -1059,7 +1059,7 @@ fn html_lines_are_as_tall_as_words_in_their_fonts() {
     assert!(html.contains("[style*=\"--run-line\"] { line-height: var(--em, calc(var(--lines, 1.15) * var(--run-line))); }"));
     assert!(html.contains("--text-line:1.22;--text-font:'Calibri';"), "a paragraph all in Calibri has its lines in it");
     assert!(html.contains("font-family:'Calibri';--run-line:1.22;"), "a run in Calibri");
-    assert!(html.contains("--text-line:1.3;--text-font:'Calibri';"), "Hangul in Calibri: Word's East Asian fallback");
+    assert!(html.contains("--text-line:1.3;--text-font:'Calibri';"), "Hangul in Calibri: the East Asian fallback");
     assert!(html.contains("--text-line:1.15;--text-font:'Arial';"), "two fonts: the paragraph at the lower one");
     assert!(html.contains("font-family:'Malgun Gothic';--run-line:1.73;"), "… and the taller run sets its own lines");
     assert!(html.contains("--text-line:1.73;--text-font:'Times New Roman';"), "Hangul in Times New Roman: Word falls back to Malgun Gothic");

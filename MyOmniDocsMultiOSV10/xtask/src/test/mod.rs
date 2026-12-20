@@ -229,6 +229,8 @@ pub(crate) fn run_page_checks(page: &mut crate::cdp::Page, filter: Option<&str>,
     let errors = page.eval("return (globalThis.__myomnidocsErrors ?? []).slice();").ok().and_then(|v| serde_json::from_value::<Vec<String>>(v).ok()).unwrap_or_default();
     let mut all = page.errors.clone();
     all.extend(errors);
+    // (Not an error: the browser measures the rest in the next frame.)
+    all.retain(|e| !e.contains("ResizeObserver loop"));
     report(if all.is_empty() { TestResult::pass("console", "no errors in the console", 0.0) } else { TestResult::fail("console", "no errors in the console", 0.0, &all.join(" | ")) });
     Ok(())
 }

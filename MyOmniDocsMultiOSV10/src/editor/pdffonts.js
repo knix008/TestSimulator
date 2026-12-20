@@ -1,8 +1,8 @@
-// The font files a PDF made in the page embeds: the computer's own, when the browser lets the page
-// read them (it asks once), else the ones the user chose before for PDF text. Each text style gets the
+// The font files a PDF made in the page embeds: the computer's own (a browser asks once whether the
+// page may read them), else the ones the user chose before for PDF text. Each text style gets the
 // faces of its font list, in order, and then faces that have the letters those lack — as the browser
 // itself picks fonts for what it shows.
-import { toBase64 } from '../platform/native.js';
+import { localFaces, toBase64 } from '../platform/native.js';
 import { listedAs } from './fontnames.js';
 
 /** Where font files the user chose are kept in this browser (the PDF editor fills it). */
@@ -17,11 +17,6 @@ const added = new Map();
 
 const familiesOf = (css) => css.split(',').map((f) => f.trim().replace(/^["']|["']$/g, '').toLowerCase()).filter(Boolean);
 
-async function localList() {
-  if (typeof globalThis.queryLocalFonts !== 'function') return [];
-  try { return await globalThis.queryLocalFonts(); } catch { return []; }
-}
-
 /** Keeps a font file the user chose for this and later PDFs. */
 export async function keepFont(name, bytes) {
   try { await (await caches.open(FONT_CACHE)).put(`/fonts/${encodeURIComponent(name)}`, new Response(bytes)); return true; } catch { return false; }
@@ -30,8 +25,8 @@ export async function keepFont(name, bytes) {
 /** What the fonts at hand are asked through. */
 export async function pdfFonts(core) {
   const byFamily = new Map();
-  for (const f of await localList()) {
-    for (const key of new Set([f.family.toLowerCase(), f.fullName.toLowerCase()])) { if (!byFamily.has(key)) byFamily.set(key, []); byFamily.get(key).push(f); }
+  for (const f of await localFaces()) {
+    for (const key of new Set([f.family, f.fullName, ...(f.names ?? [])].map((n) => n.toLowerCase()))) { if (!byFamily.has(key)) byFamily.set(key, []); byFamily.get(key).push(f); }
   }
   let chosen = null;
   const addFile = async (buffer) => (await core('pdf.fontAdd', { data: toBase64(new Uint8Array(buffer)) })).faces;

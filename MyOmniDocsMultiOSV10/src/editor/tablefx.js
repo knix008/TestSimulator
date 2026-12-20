@@ -164,7 +164,7 @@ const EMPTY = (x) => !x || !Object.keys(x).length;
  * How a table stands among the text: the parts of its style, or null for one that only has its side (as
  * those made here). t: { x, wrap, align, width (pt), caption (has one), pageLeft (pt) }.
  */
-export function frameOf({ x, wrap = '', align = '', width = 0, caption = false, pageLeft = 0 }) {
+export function frameOf({ x, wrap = '', align = '', width = 0, caption = false, pageLeft = 0, lines = [0, 0] }) {
   const p = x.place ?? {};
   const beside = /^(left|right)$/.test(x.captionSide ?? '') && caption;
   if (EMPTY(x.place) && !x.outer?.length && !beside) return null;
@@ -174,8 +174,8 @@ export function frameOf({ x, wrap = '', align = '', width = 0, caption = false, 
   m[left ? 3 : 1] += room;
   const shift = (p.asChar ? ((p.lead ?? 0) + (x.indent ?? 0)) / 2 : p.x ?? 0) + (left ? room : -room) / 2;
   const down = !p.asChar && p.relV === 'para' && !p.alignV ? p.y ?? 0 : 0;
-  const top = round(m[0] + (p.above ?? 0) + down);
-  const bottom = round(m[2] + (p.below ?? 0) + (p.gap ?? 0));
+  const top = round(m[0] + (p.above ?? 0) + down - lines[0]);
+  const bottom = round(m[2] + (p.below ?? 0) + (p.gap ?? 0) - lines[1]);
   const aside = (p.x ?? 0) - (p.relH === 'paper' ? pageLeft : 0);
   if (wrap === 'square') {
     return align === 'right' ? { float: 'right', margin: `${pt(top)} ${pt(Math.max(0, aside))} ${pt(bottom)} ${pt(m[3])}` } : { float: 'left', margin: `${pt(top)} ${pt(m[1])} ${pt(bottom)} ${pt(aside + m[3])}` };

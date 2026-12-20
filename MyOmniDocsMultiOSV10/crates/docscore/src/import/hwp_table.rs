@@ -174,7 +174,7 @@ pub fn table(mapper: &Mapper, raw: RawTable, host: &Host, pictures: &HashMap<Str
     cells.retain(|c| c.row < 65_536 && c.col < 1024 && c.rowspan < 65_536 && c.colspan <= 1024);
     let widths = columns(&mut cells, place.width, raw.spacing);
     let rows = rows.max(cells.iter().map(|c| c.row + 1).max().unwrap_or(0)).min(65_536);
-    let heights = row_heights(&cells, rows);
+    let heights = row_heights(&cells, rows, raw.pad);
     cells.sort_by_key(|c| (c.row, c.col));
     cells.dedup_by_key(|c| (c.row, c.col));
     let headings = heading_rows(&cells, rows, raw.repeat);
@@ -286,19 +286,40 @@ fn heading_rows(cells: &[RawCell], rows: usize, repeat: bool) -> usize {
     n.min(rows - 1)
 }
 
+/// What a cell of one row is at least as high as, whatever height it was given: its room and a line of each of its paragraphs.
+fn least(c: &RawCell, pad: [i64; 4]) -> i64 {
+    let [_, _, top, bottom] = c.pad.unwrap_or(pad).map(|v| i64::from(v as i32).max(0));
+    let mut text = 0.0f32;
+    let mut under = 0.0f32;
+    for b in &c.blocks {
+        let Block::Paragraph(p) = b else { return 0 };
+        let runs = p.inlines.iter().filter_map(|i| if let Inline::Text(r) = i { Some(r.marks.size) } else { None }).fold(0.0f32, f32::max);
+        // (A size that comes from its style is not known here: a small one.)
+        let size = [runs, p.x.mark_size, 9.0].into_iter().find(|s| *s > 0.0).unwrap_or(9.0);
+        let line = if p.x.line_rule == "em" { p.line_height.unwrap_or(1.0).max(1.0) * size } else { size };
+        text += line;
+        under = line - size;
+    }
+    // (The space of the last line is no part of the cell.)
+    top + bottom + ((text - under) * 100.0) as i64
+}
+
 /// The height of every row: that of its cells; what a cell over several rows needs more goes to its last.
-fn row_heights(cells: &[RawCell], rows: usize) -> Vec<i64> {
+/// (The rows grow with their text: what such a cell needs more is counted from the heights they really have.)
+fn row_heights(cells: &[RawCell], rows: usize, pad: [i64; 4]) -> Vec<i64> {
     let mut heights = vec![0i64; rows];
+    let mut grown = vec![0i64; rows];
     // (Some files have a height with the sign bit set: none.)
     let of = |c: &RawCell| if (0..0x4000_0000).contains(&c.height) { c.height } else { 0 };
     for c in cells.iter().filter(|c| c.rowspan <= 1 && c.row < rows) {
         heights[c.row] = heights[c.row].max(of(c));
+        grown[c.row] = grown[c.row].max(of(c)).max(least(c, pad));
     }
     let mut tall: Vec<&RawCell> = cells.iter().filter(|c| c.rowspan > 1 && c.row < rows).collect();
     tall.sort_by_key(|c| (c.rowspan, c.row));
     for c in tall {
         let end = (c.row + c.rowspan as usize).min(rows);
-        let now: i64 = heights[c.row..end].iter().sum();
+        let now: i64 = grown[c.row..end].iter().sum();
         let more = of(c) - now;
         if more <= 0 {
             continue;
@@ -306,13 +327,17 @@ fn row_heights(cells: &[RawCell], rows: usize) -> Vec<i64> {
         // Rows nothing says the height of share it.
         let empty: Vec<usize> = (c.row..end).filter(|r| heights[*r] == 0).collect();
         if empty.is_empty() {
-            heights[end - 1] += more;
+            // (The last one has the height it grew to already.)
+            heights[end - 1] = heights[end - 1].max(grown[end - 1]) + more;
+            grown[end - 1] = heights[end - 1];
         } else {
             let each = more / empty.len() as i64;
             for r in &empty {
-                heights[*r] += each;
+                heights[*r] = grown[*r] + each;
+                grown[*r] = heights[*r];
             }
             heights[empty[0]] += more - each * empty.len() as i64;
+            grown[empty[0]] = heights[empty[0]];
         }
     }
     heights
@@ -600,7 +625,14 @@ mod tests {
     #[test]
     fn heights_with_a_cell_over_two_rows() {
         let cells = vec![cell(0, 0, 2, 1, 1, 3000), cell(0, 1, 1, 1, 1, 1000), cell(1, 1, 1, 1, 1, 1500)];
-        assert_eq!(row_heights(&cells, 2), [1000, 2000]);
-        assert_eq!(row_heights(&cells[..2], 2), [1000, 2000]);
+        assert_eq!(row_heights(&cells, 2, [0; 4]), [1000, 2000]);
+        assert_eq!(row_heights(&cells[..2], 2, [0; 4]), [1000, 2000]);
+        // The first row is higher than it says: a line of 10 points in a room of 5 above and below.
+        let mut cells = cells;
+        cells[1].blocks = vec![Block::para("p", "a")];
+        if let Block::Paragraph(p) = &mut cells[1].blocks[0] {
+            p.x.mark_size = 10.0;
+        }
+        assert_eq!(row_heights(&cells, 2, [0, 0, 500, 500]), [1000, 1500]);
     }
 }

@@ -266,7 +266,7 @@ The **Insert** tab of the left panel (the star button) gathers the things to ins
 | Equation | Written in LaTeX in the **equation editor** (below) |
 | Symbol | Symbols such as ©, ®, →, ① |
 | Link (Ctrl+K), Bookmark, Cross-reference | Jumps inside and outside the document |
-| Footnote (Ctrl+Alt+F), Endnote (Ctrl+Alt+D) | Numbered automatically, shown at the page foot or the document's end |
+| Footnote (Ctrl+Alt+F), Endnote (Ctrl+Alt+D) | Numbered automatically, shown at the page foot or the document's end. A footnote too long for the foot of its page goes on at the foot of the next one |
 | Comment (Ctrl+Alt+M) | A remark attached to the selected text |
 | Table of contents | Built from the headings; rebuilt by itself when headings change (**Update table of contents** does it at once) |
 | Caption, Table of figures | Numbered captions (Figure 1, Table 1 …) and their list |

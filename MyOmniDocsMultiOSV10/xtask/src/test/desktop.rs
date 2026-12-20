@@ -138,6 +138,8 @@ fn window_with(port: u16, view: &str, selector: &str, timeout_ms: u64) -> Result
         for (_, ws) in cdp::targets(port) {
             if let Ok(mut page) = Page::connect(&ws, view) {
                 if page.eval(&test).ok().and_then(|v| v.as_bool()) == Some(true) {
+                    // (The window behaves as the active one while another program is in front.)
+                    page.send("Emulation.setFocusEmulationEnabled", serde_json::json!({ "enabled": true }))?;
                     return Ok(page);
                 }
             }

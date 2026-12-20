@@ -263,6 +263,18 @@ export const setBackendLanguage = (language) => (desktop ? invoke('set_language'
 /** Desktop: whether a double-clicked file opens in a tab of the running window (own: a window of its own). */
 export const setOpenIn = (own) => (desktop ? invoke('set_open_in', { own }).catch(() => {}) : Promise.resolve());
 export const openExternal = (target) => (desktop ? invoke('open_external', { target }) : Promise.resolve(globalThis.open(target, '_blank', 'noopener')));
+let faces = null;
+/**
+ * The faces of the computer's fonts: { family, fullName, postscriptName, style, names?, blob() }. On the desktop
+ * the host reads them; the browser asks the user once whether the page may.
+ */
+export function localFaces() {
+  if (desktop) {
+    faces ??= invoke('system_faces').then((list) => list.map((f) => ({ ...f, blob: async () => new Blob([await invoke('system_font_file', { name: f.postscriptName })]) })), () => { faces = null; return []; });
+    return faces;
+  }
+  return typeof globalThis.queryLocalFonts === 'function' ? globalThis.queryLocalFonts().catch(() => []) : Promise.resolve([]);
+}
 export const systemFonts = () => (desktop ? invoke('system_fonts').catch(() => []) : Promise.resolve([]));
 
 /** Progress of large file operations (desktop): handler({ op, done, total }). */

@@ -529,7 +529,7 @@ const asks = {
   /** PrintForm: the form as it stands goes to the app's print window, where the user decides. */
   printForm: async (q) => { const picture = pictureOfForm(q.id); if (!picture) return false; await openPrint({ kind: 'drawing', ...picture, title: run.doc.name }); return true; },
   putText: async (q) => { await native.clipboardWrite(String(q.text ?? '')).catch(() => {}); return true; },
-  getText: async () => { try { return await navigator.clipboard.readText(); } catch { return null; } },
+  getText: async () => { try { return native.desktop ? (await native.clipboardReadAll()).text : await navigator.clipboard.readText(); } catch { return null; } },
   openName: async (q) => {
     const files = await picker.choose([{ name: q.title || t('filter.all'), extensions: extensions(q.filter) }], { multiple: Boolean(q.many) });
     for (const f of files) { run.files.set(f.path, f); granted(run, 'read', f.path); } // reading them needs no second question

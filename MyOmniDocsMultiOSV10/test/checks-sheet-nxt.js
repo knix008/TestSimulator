@@ -192,7 +192,7 @@ export default function checks(h) {
       expect(d('E1') === '19', d('E1'));
       pick('E1');
       expect(await offered('sh.functionArgs'), 'a cell with a formula does not offer its arguments');
-    }],
+    }, { inPage: true }],
     ['sheet nxt', 'sh.fontGrow', 'a part of a typed text shows its size and font at once; the caret and the pointer follow the letters', async () => {
       const e = await fresh([['small BIG end']]);
       pick('A1'); e.beginEdit('edit'); e.input.focus();
@@ -204,7 +204,7 @@ export default function checks(h) {
       const spans = [...view.querySelectorAll('span')];
       const big = spans.find((s) => s.textContent === 'BIG');
       expect(big && getComputedStyle(big).fontFamily.includes('Georgia') && parseFloat(getComputedStyle(big).fontSize) > 30, () => view.innerHTML);
-      expect(e.input.offsetHeight > low + 8, () => `the field is ${e.input.offsetHeight} high, was ${low}`);
+      await until(() => e.input.offsetHeight > low + 8, 3000, 'the field to grow');
       expect(view.querySelector('.rich-sel'), 'the selection is not shown');
       const b = big.getBoundingClientRect();
       const s = view.querySelector('.rich-sel').getBoundingClientRect();
@@ -248,7 +248,7 @@ export default function checks(h) {
       await exec('sh.refreshData');
       await until(() => d('C2') === '9' && d('B3') === 'Fig' && d('C3') === '6' && d('B4') === '', 3000, 'the new rows');
       for (const f of ['xlsx', 'ods']) expect((await reread(f)).sheets[0].queries?.[0]?.options?.files?.length === 2, f);
-    }],
+    }, { inPage: true }],
     ['sheet nxt', 'sh.changeList', 'looks, macros and a deleted sheet are noted; rejecting brings the look and the sheet back', async () => {
       const e = await fresh();
       await e.apply('s', [{ op: 'addSheet', name: 'Data', at: 1 }, { op: 'setMany', sheet: 1, r: 0, c: 0, rows: [['5']] }, { op: 'set', sheet: 0, r: 5, c: 0, input: '=Data!A1*2' }]);

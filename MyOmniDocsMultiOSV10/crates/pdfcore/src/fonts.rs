@@ -336,7 +336,7 @@ fn new_embedded(m: &mut Model, face: &Face) -> u32 {
     let cid = m.add(
         Dict::new()
             .with("Type", name("Font"))
-            .with("Subtype", name(if face.cff { "CIDFontType0" } else { "CIDFontType2" }))
+            .with("Subtype", name("CIDFontType2"))
             .with("BaseFont", name(&base))
             .with(
                 "CIDSystemInfo",
@@ -344,13 +344,9 @@ fn new_embedded(m: &mut Model, face: &Face) -> u32 {
             )
             .with("FontDescriptor", Obj::Ref(desc))
             .with("DW", 1000)
-            .with("W", Obj::Array(vec![])),
+            .with("W", Obj::Array(vec![]))
+            .with("CIDToGIDMap", name("Identity")),
     );
-    if !face.cff {
-        if let Some(d) = m.dict_mut(cid) {
-            d.set("CIDToGIDMap", name("Identity"));
-        }
-    }
     m.add(
         Dict::new()
             .with("Type", name("Font"))
@@ -382,13 +378,7 @@ fn grow(m: &mut Model, font: u32, face: &Face, need: &BTreeMap<u16, char>) {
     }
     let gids: BTreeSet<u16> = all.keys().copied().collect();
     let program = face.subset(&gids, None);
-    let file = if face.cff {
-        let mut d = Dict::new();
-        d.set("Subtype", name("OpenType"));
-        flate_stream(d, &program)
-    } else {
-        flate_stream(Dict::new().with("Length1", program.len() as i64), &program)
-    };
+    let file = flate_stream(Dict::new().with("Length1", program.len() as i64), &program);
     // Widths, grouped in runs of consecutive glyphs.
     let mut w: Vec<Obj> = Vec::new();
     let mut run: Vec<Obj> = Vec::new();
@@ -419,7 +409,7 @@ fn grow(m: &mut Model, font: u32, face: &Face, need: &BTreeMap<u16, char>) {
     if let Some(d) = desc.and_then(|id| m.dict_mut(id)) {
         d.remove("FontFile2");
         d.remove("FontFile3");
-        d.set(if face.cff { "FontFile3" } else { "FontFile2" }, Obj::Ref(file_id));
+        d.set("FontFile2", Obj::Ref(file_id));
     }
     if let Some(d) = cid.and_then(|id| m.dict_mut(id)) {
         d.set("W", Obj::Array(w));

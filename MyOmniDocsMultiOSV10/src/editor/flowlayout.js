@@ -29,6 +29,8 @@ const NOTE_GAP = [8, 6, 4];
 const NOTE_MAX = 0.6;
 /** The room (px) the rest of a long footnote leaves the text of a page it goes on on. */
 const NOTE_TEXT = 72;
+/** Less room (px) than this beside a table takes no text: what follows starts under it. */
+const BESIDE_MIN = 48;
 
 const SIDES = ['Top', 'Right', 'Bottom', 'Left'];
 const px = (v) => `${Math.round(v * 100) / 100}px`;
@@ -355,6 +357,19 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     }
   }
 
+  // ── a table the text should go around that leaves it no room
+  let filled = false;
+  for (const el of view.body.querySelectorAll(':scope > table[data-wrap="square"]')) {
+    const cs = getComputedStyle(el);
+    if (cs.float === 'none' || cs.position === 'absolute') continue;
+    const s = sectionOf(view, el);
+    const full = cols[s].n > 1 ? cols[s].w : flowWidth - geo[s].inset.left - geo[s].inset.right;
+    if (full - el.offsetWidth - (parseFloat(cs.marginLeft) || 0) - (parseFloat(cs.marginRight) || 0) >= BESIDE_MIN) continue;
+    set(el, { float: 'none', ...(cs.float === 'right' ? { 'margin-left': 'auto' } : {}) });
+    filled = true;
+  }
+  if (filled) write();
+
   // ── tables beside each other, and those that stand by the page
   const standing = standingTables(view, sunk);
   const sinking = sunkTables(view, sunk, { geo, set });
@@ -412,7 +427,8 @@ function place(view, { geo, cols, continuous, setups, flowTop, flowWidth, pageGa
     item.gaps = { top: inLine.get(item.el)?.top ?? 0, bottom: 0 };
     if (item.kind !== 'text' || inLine.has(item.el) || !/\d/.test(getComputedStyle(/^(OL|UL|LI)$/.test(item.el.tagName) ? item.el.querySelector('p') ?? item.el : item.el).getPropertyValue('--em'))) return item.gaps;
     const walker = document.createTreeWalker(item.el, NodeFilter.SHOW_TEXT, (n) => (n.data.trim() ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_SKIP));
-    const half = (node) => { const cs = getComputedStyle(node?.parentElement ?? item.el); return Math.max(0, ((parseFloat(cs.lineHeight) || 0) - parseFloat(cs.fontSize)) / 2); };
+    // (Runs the line is tall enough for and the boxes of scaled letters have no line of their own.)
+    const half = (node) => { const cs = getComputedStyle(node?.parentElement.closest(':not([data-even], [data-cw])') ?? item.el); return Math.max(0, ((parseFloat(cs.lineHeight) || 0) - parseFloat(cs.fontSize)) / 2); };
     const first = walker.nextNode();
     let last = first;
     for (let node = first; node; node = walker.nextNode()) last = node;

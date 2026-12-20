@@ -3,6 +3,7 @@ mod access;
 mod annot;
 mod attach;
 pub mod api;
+mod cffglyph;
 mod compare;
 mod compose;
 mod content;

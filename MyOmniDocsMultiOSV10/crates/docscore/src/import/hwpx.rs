@@ -130,9 +130,11 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
         ctx.page.continuous = false;
         (ctx.page.x.restart, ctx.page.start_number) = (false, 1);
         let mut blocks = Vec::new();
+        let mut below = hwpdoc::LineBelow::default();
         for p in children(xml.root_element(), "p") {
             let segs: Vec<Node> = child(p, "linesegarray").into_iter().flat_map(|a| children(a, "lineseg")).collect();
             let lines = segs.first().zip(segs.last()).map(|(a, b)| (num(*a, "vertpos"), num(*b, "vertpos")));
+            let at = segs.first().map(|a| (num(*a, "vertpos"), num::<i64>(*a, "vertsize") + num::<i64>(*a, "spacing")));
             ctx.bands.paragraph(!ctx.first && on(p, "pageBreak"), lines);
             let mut read = read_paragraph(&mut ctx, p);
             let ended = ctx.ended.take();
@@ -141,7 +143,9 @@ pub fn read(bytes: &[u8]) -> util::Result<Document> {
                 let now = std::mem::replace(&mut ctx.page, page);
                 let page = ended.unwrap_or(now);
                 ctx.done.push(hwpdoc::SectionRead { page, blocks: std::mem::take(&mut blocks) });
+                below = Default::default();
             }
+            below.paragraph(&mut blocks, &read, at);
             blocks.extend(read);
             ctx.first = false;
         }

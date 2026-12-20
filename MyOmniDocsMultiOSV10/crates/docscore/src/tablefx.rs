@@ -46,6 +46,9 @@ pub struct TablePlace {
     pub free: bool,
     #[serde(skip_serializing_if = "no")]
     pub overlap: bool,
+    /// The empty paragraph that holds it has its line under the table (the usual: none of its own).
+    #[serde(skip_serializing_if = "no")]
+    pub line_below: bool,
     /// It and its paragraph stay on one page; the line spacing around it goes by it.
     #[serde(skip_serializing_if = "no")]
     pub hold: bool,
@@ -363,6 +366,26 @@ pub fn name_of(kind: &str, style: &str) -> &'static str {
 /// The width of a caption beside its table that says none (pt).
 pub const CAPTION_WIDTH: f32 = 85.0;
 
+/// What the outer lines of a table add over and under its rows on the page (pt): half of each lies outside
+/// them there, while the file counts its rows alone. Only for those whose rows are kept to the letter
+/// (TableX::tight). (tablelook.js linesOutside.)
+fn lines_outside(t: &crate::model::Table) -> [f32; 2] {
+    if !t.x.tight || t.x.spacing > 0.0 {
+        return [0.0; 2];
+    }
+    let half = |cell: &crate::model::Cell, side: usize| {
+        let own = cell.borders.get(side).map_or("", String::as_str);
+        let wide = if own.is_empty() { if t.borders == "grid" { 0.75 } else { 0.0 } } else { cellborders::parts(own).map_or(0.0, |b| b.0) };
+        // (The page draws whole dots, one at least.)
+        if wide > 0.0 { (wide * 4.0 / 3.0 + 0.01).floor().max(1.0) * 0.375 } else { 0.0 }
+    };
+    let most = |cells: &mut dyn Iterator<Item = &crate::model::Cell>, side| cells.map(|c| half(c, side)).fold(0.0, f32::max);
+    let last = t.rows.len();
+    let top = most(&mut t.rows.iter().take(1).flat_map(|r| &r.cells), cellborders::TOP);
+    let bottom = most(&mut t.rows.iter().enumerate().flat_map(|(i, r)| r.cells.iter().filter(move |c| i + c.rowspan.max(1) as usize >= last)), cellborders::BOTTOM);
+    [top, bottom]
+}
+
 /// How a table stands among the text: its margins (the room round it, its place, its paragraph's spaces), a
 /// float or a place of its own over the text. `page_left`: the left margin of the page (pt). None: one that
 /// only has its side (Table::align), as those made here. (tablelook.js frameOf draws the same.)
@@ -380,8 +403,9 @@ pub fn frame(t: &crate::model::Table, page_left: f32) -> Option<String> {
     let shift = if p.as_char { (p.lead + x.indent) / 2.0 } else { p.x } + if left { room } else { -room } / 2.0;
     // (From the top edge of the paper or the page: the page layout puts it there.)
     let down = if p.floats() && p.rel_v == "para" && p.align_v.is_empty() { p.y } else { 0.0 };
-    let top = round2(m[0] + p.above + down);
-    let bottom = round2(m[2] + p.below + p.gap);
+    let lines = lines_outside(t);
+    let top = round2(m[0] + p.above + down - lines[0]);
+    let bottom = round2(m[2] + p.below + p.gap - lines[1]);
     let aside = p.x - if p.rel_h == "paper" { page_left } else { 0.0 };
     let pt = |v: f32| format!("{}pt", round2(v));
     Some(match t.wrap.as_str() {

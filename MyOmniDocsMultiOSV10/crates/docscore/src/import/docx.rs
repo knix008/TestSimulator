@@ -1,4 +1,4 @@
-//! Word documents (.docx, .docm, .dotx): WordprocessingML.
+//! Documents (.docx, .docm, .dotx): WordprocessingML.
 
 #[path = "docx_object.rs"]
 mod object;

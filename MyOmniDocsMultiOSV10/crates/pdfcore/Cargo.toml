@@ -25,6 +25,8 @@ cbc = { version = "0.1", default-features = false, features = ["alloc", "block-p
 des = { version = "0.8", default-features = false }
 rc2 = { version = "0.8", default-features = false }
 jpeg-encoder = "0.6"
+# The outlines of CFF fonts (src/cffglyph.rs).
+ttf-parser = "0.25"
 # Searching with a pattern.
 regex-lite = "0.1"
 # Elliptic-curve certificates: signatures, and files protected for their holders.

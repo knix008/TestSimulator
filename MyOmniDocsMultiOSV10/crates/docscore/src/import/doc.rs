@@ -17,13 +17,13 @@ pub fn read(bytes: &[u8]) -> crate::util::Result<Document> {
     let mut cfb = cfb::CompoundFile::open(std::io::Cursor::new(bytes)).map_err(|e| format!("not a 97-2003 binary document: {e}"))?;
     let word = stream(&mut cfb, "/WordDocument").ok_or("the WordDocument stream is missing")?;
     if word.len() < 0x1AA {
-        return Err("the Word document is too short".into());
+        return Err("the document is too short".into());
     }
     if u16_at(&word, 0) != 0xA5EC {
         return Err("this is not a 97-2003 binary document".into());
     }
     if u16_at(&word, 0x0A) & 0x0100 != 0 {
-        return Err("encrypted Word documents cannot be opened".into());
+        return Err("encrypted documents cannot be opened".into());
     }
     let table_name = if u16_at(&word, 0x0A) & 0x0200 != 0 { "/1Table" } else { "/0Table" };
     let table = stream(&mut cfb, table_name).unwrap_or_default();

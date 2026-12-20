@@ -198,7 +198,7 @@ export default function checks(h) {
       same([...t.rows].map((r) => r.cells.length), [4, 3, 2]);
       same([t.rows[0].cells[3].rowSpan, t.rows[2].cells[0].colSpan], [2, 3]);
       same([textOf(t.rows[0].cells[0]), textOf(t.rows[0].cells[3]), textOf(t.rows[2].cells[1])], ['a', 'b', 'd']);
-    }],
+    }, { inPage: true }],
     ['table', 'tableBreak', 'the rows from the caret on become a table of their own', async () => {
       await page(table([['a'], ['b'], ['c']], { header: false }));
       at(1, 0);
@@ -224,7 +224,7 @@ export default function checks(h) {
       await done;
       same($$('p').map((p) => p.textContent), ['before', 'a, b', 'c, d', 'after']);
       expect($('p b')?.textContent === 'b' && !$('table'), 'the letters keep their format');
-    }],
+    }, { inPage: true }],
     ['table', 'tableTranspose', 'rows and columns change places, merged cells and the header too', async () => {
       await page(table([['x', 'y', 'z'], ['1', '2', '3']]));
       cell(1, 0).colSpan = 2;
@@ -246,7 +246,7 @@ export default function checks(h) {
       await press(box, 'ok');
       await done;
       same(grid().map((r) => r[0]), ['Name', 'a', 'b', 'c', 'd']);
-    }],
+    }, { inPage: true }],
 
     // ── borders, cells, the table
     ['table', 'cellBorders', 'a thick line round the chosen block, diagonals and a pattern — on the page, in files and in the PDF', async () => {

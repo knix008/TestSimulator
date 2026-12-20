@@ -131,7 +131,7 @@ export default function checks(h) {
       lead.value = '2'; lead.dispatchEvent(new Event('change', { bubbles: true }));
       body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', ctrlKey: true, bubbles: true, cancelable: true }));
       const size = p.runs[0].size;
-      const lines = await until(async () => { const y = [...new Set((await core('pdf.text', { id: e.doc.id, page: 0 })).items.filter((i) => i.str.trim()).map((i) => Math.round(i.y)))].sort((a, b) => a - b); return y.length > 1 && y; }, 5000, 'the lines');
+      const lines = await until(async () => { const y = [...new Set((await core('pdf.text', { id: e.doc.id, page: 0 })).items.filter((i) => i.str.trim()).map((i) => Math.round(i.y)))].sort((a, b) => a - b); return y.length > 1 && Math.abs(y[1] - y[0] - 2 * size) < 2 && y; }, 5000, 'the lines');
       expect(Math.abs(lines[1] - lines[0] - 2 * size) < 2, () => `${lines} with letters of ${size}`);
       e.setTool('select');
     }],

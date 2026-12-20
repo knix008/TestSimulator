@@ -1,9 +1,9 @@
-# Makes the reader test files with the real Office apps (Windows with Microsoft Office only):
-#   crates/docscore/tests/fixtures/word.{docx,doc,rtf,odt}   ← Word, from the RTF sample MyOmniDocs writes
-#   crates/docscore/tests/fixtures/excel.{xlsx,xls,ods}       ← Excel
-#   crates/docscore/tests/fixtures/powerpoint.{pptx,ppt,odp}  ← PowerPoint
-# Each app runs as its own hidden instance and quits; Office windows the user has open are not touched.
-# The files are kept in git: tests do not need Office.
+# Makes the reader test files with the installed office programs (Windows only):
+#   crates/docscore/tests/fixtures/word.{docx,doc,rtf,odt}   ← from the RTF sample MyOmniDocs writes
+#   crates/docscore/tests/fixtures/excel.{xlsx,xls,ods}       
+#   crates/docscore/tests/fixtures/powerpoint.{pptx,ppt,odp}  
+# Each app runs as its own hidden instance and quits; their windows the user has open are not touched.
+# The files are kept in git: tests do not need them.
 param([string]$Source = "")
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot

@@ -85,7 +85,7 @@ export default function checks(h) {
       item.click();
       await drawn((s) => s.querySelector('rect[fill="#0072b2"]'), 'the colour');
       expect(chart().colors[1] === '#e69f00', () => JSON.stringify(chart().colors));
-    }],
+    }, { inPage: true }],
     ['sheet', 'sh.chartMove', 'takes the chart to a sheet of its own; its data stay where they are', async () => {
       const e = await withChart('column');
       await withDialog('sh.chartMove', () => {});

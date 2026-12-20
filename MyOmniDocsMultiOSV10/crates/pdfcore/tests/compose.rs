@@ -39,7 +39,7 @@ fn words_are_text_with_the_fonts_embedded() {
             "pages": [
                 { "width": 595, "height": 842, "ops": [
                     line(100.0, json!([["Dear", 72, 26], ["홍길동", 110, 36], ["님,", 160, 18]]), 0),
-                    line(130.0, json!([["Bold", 72, 30], ["기울임", 120, 40]]), 1),
+                    line(130.0, json!([["Bold", 72, 30], ["기울임", 120, 35]]), 1),
                 ] },
                 { "width": 420, "height": 595, "ops": [line(80.0, json!([["둘째", 40, 24], ["쪽", 70, 12]]), 0)] },
             ],
@@ -61,7 +61,7 @@ fn words_are_text_with_the_fonts_embedded() {
     let second = &items["items"][1];
     assert_eq!(second["str"], "Bold 기울임", "{items}");
     let end = second["x"].as_f64().unwrap() + second["w"].as_f64().unwrap();
-    assert!((second["x"].as_f64().unwrap() - 72.0).abs() < 0.1 && (end - 160.0).abs() < 4.0, "{items}");
+    assert!((second["x"].as_f64().unwrap() - 72.0).abs() < 0.1 && (end - 155.0).abs() < 4.0, "{items}");
     assert_eq!(items["items"].as_array().unwrap().len(), 2, "letters made bolder are one text: {items}");
 }
 

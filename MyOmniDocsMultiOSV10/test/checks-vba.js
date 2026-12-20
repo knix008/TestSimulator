@@ -440,7 +440,7 @@ End Sub` });
       await until(() => value(e, 1, 0) === 'key', 4000, 'OnKey');
       await idle();
       expect(!ex().vba.waiting(doc).keys.length, 'the key was not given back');
-    }],
+    }, { inPage: true }],
     ['macros', 'sh.assignMacro', 'a shape, a chart and a check box run their macro when clicked; Ctrl+click selects; hidden ones are not shown', async () => {
       const doc = await opened('sheet', { Module1: `Sub Build()
     Dim c As ChartObject
@@ -559,7 +559,7 @@ End Sub` });
         const text = app().state.docs.at(-1).view.body.textContent;
         expect(text.includes('Ann') && text.includes('Bob'), () => text.slice(0, 200));
       } finally { Object.assign(disk, was); }
-    }],
+    }, { inPage: true }],
     ['macros', 'macro.run', 'a chart is written as a picture file, cells and charts are copied as pictures, a picture comes from a path', async () => {
       await opened('sheet', { Module1: `Sub Go()
     Dim c As ChartObject
@@ -595,7 +595,7 @@ End Sub` });
         const e = app().activeEditor('sheet');
         expect(e.sheet.images.length === 3 && e.sheet.images.every((i) => /^data:image/.test(i.src)), () => JSON.stringify(e.sheet.images.map((i) => [i.w, i.h, String(i.src).slice(0, 40), Object.keys(i)])));
       } finally { Object.assign(disk, was); }
-    }],
+    }, { inPage: true }],
     ['macros', 'macro.run', 'a presentation macro changes a layout, adds effects on a click, draws a diagram, exports slides and a film', async () => {
       await opened('slide', { Module1: `Sub Go()
     Dim p, s, a, b, q, d
@@ -637,7 +637,7 @@ End Sub` });
         const film = [...files.keys()].find((k) => /show\.(mp4|webm)$/.test(k));
         expect(film && native.fromBase64(files.get(film)).length > 1000, () => [...files.keys()].join());
       } finally { Object.assign(disk, was); }
-    }],
+    }, { inPage: true }],
     ['macros', 'macro.editor', 'a form is designed: controls put, moved and sized, properties, a handler behind a button, shown and kept in the file', async () => {
       await opened('sheet', { Module1: 'Sub Nothing_()\nEnd Sub' });
       const doc = app().activeDoc();
@@ -717,6 +717,6 @@ End Sub` });
         press(box, 'close');
         await done;
       }
-    }],
+    }, { inPage: true }],
   ];
 }

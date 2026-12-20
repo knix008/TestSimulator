@@ -68,8 +68,9 @@ html.resizing-object .object-bar, html.dragging-object .object-bar, html.turning
 .review-lines { position: absolute; left: 0; top: 0; overflow: visible; }
 .review-lines path { fill: none; stroke-width: 1; stroke-dasharray: 3 2; opacity: 0.75; }
 .sign-choice { display: flex; flex-direction: column; gap: 10px; height: 100%; }
-.sign-tiles { flex: 1; min-height: 0; }
-.sign-mark { display: flex; align-items: center; justify-content: center; height: 34px; color: #d0021b; font: 700 24px/1 system-ui, sans-serif; }
+.sign-tiles { grid-auto-rows: 32px; gap: 6px; overflow: visible; scrollbar-gutter: auto; }
+.sign-tiles .tbl-tile { flex-direction: row; justify-content: flex-start; gap: 6px; padding: 0 8px; border-radius: 7px; }
+.sign-mark { display: flex; align-items: center; justify-content: center; flex: none; width: 20px; height: 20px; color: #d0021b; font: 700 16px/1 system-ui, sans-serif; }
 .sign-tip { margin: 0; min-height: 20px; color: var(--muted); }
 .sign-note { display: grid; grid-template-columns: 110px minmax(0, 1fr); align-items: center; gap: 10px; }
 .sign-note input { width: 100%; box-sizing: border-box; height: 30px; padding: 0 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--bg); color: var(--text); font: inherit; }

@@ -253,6 +253,18 @@ async fn system_fonts() -> Vec<String> {
     tauri::async_runtime::spawn_blocking(fonts::system_families).await.unwrap_or_default()
 }
 
+/// Their faces, for the PDFs made in the page.
+#[tauri::command]
+async fn system_faces() -> Vec<fonts::Face> {
+    tauri::async_runtime::spawn_blocking(|| fonts::faces().to_vec()).await.unwrap_or_default()
+}
+
+/// The file of one of those faces.
+#[tauri::command]
+async fn system_font_file(name: String) -> Result<tauri::ipc::Response, String> {
+    blocking(move || fonts::file_of(&name)).await.map(tauri::ipc::Response::new)
+}
+
 // ───────────────────────── printing
 
 /// The system's print dialog for the calling window (the print window, where direct printing is not available).
@@ -314,19 +326,10 @@ fn window_drag(window: WebviewWindow, edge: Option<String>) -> Result<(), String
     }
     #[cfg(not(windows))]
     {
-        use tauri::window::ResizeDirection;
-        let direction = match edge.as_deref() {
-            None => return window.start_dragging().map_err(|error| error.to_string()),
-            Some("West") => ResizeDirection::West,
-            Some("East") => ResizeDirection::East,
-            Some("North") => ResizeDirection::North,
-            Some("NorthWest") => ResizeDirection::NorthWest,
-            Some("NorthEast") => ResizeDirection::NorthEast,
-            Some("South") => ResizeDirection::South,
-            Some("SouthWest") => ResizeDirection::SouthWest,
-            Some(_) => ResizeDirection::SouthEast,
-        };
-        window.start_resize_dragging(direction).map_err(|error| error.to_string())
+        let Some(edge) = edge else { return window.start_dragging().map_err(|error| error.to_string()) };
+        // (The edges have the names the framework reads: West, NorthEast …)
+        let direction = serde_json::from_value(serde_json::Value::String(edge)).map_err(|error| error.to_string())?;
+        window.as_ref().window().start_resize_dragging(direction).map_err(|error| error.to_string())
     }
 }
 
@@ -660,6 +663,8 @@ pub fn run() {
             clipboard_read_all,
             clipboard_write_image,
             system_fonts,
+            system_faces,
+            system_font_file,
             print_window,
             list_printers,
             print_direct,

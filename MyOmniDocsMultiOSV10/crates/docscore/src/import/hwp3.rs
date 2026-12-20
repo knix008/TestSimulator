@@ -510,14 +510,9 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
         if reuse == 0 {
             last_shape = para_shape(c)?;
         }
-        let mut page_break = false;
-        for _ in 0..lines {
-            let b = c.take(LINE_INFO_LEN)?;
-            let pex = u16::from_le_bytes([b[12], b[13]]);
-            if pex & 0x8000 != 0 && pex & 1 != 0 {
-                page_break = true;
-            }
-        }
+        // (Each line also says whether it began a page when the file was saved. That is where the text ran
+        // over, not a break anyone made: the pages here are worked out anew.)
+        c.skip(lines * LINE_INFO_LEN)?;
         let mut shapes: Vec<CharShape> = Vec::new();
         if has_shapes != 0 {
             for i in 0..chars {
@@ -528,6 +523,7 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
         }
         let shape_at = |i: usize| shapes.get(i).cloned().unwrap_or_else(|| rep.clone());
         let mut p = Paragraph { style: "p".into(), ..Default::default() };
+        p.x.widows = true;
         let s = &last_shape;
         p.indent_left = pt(i32::from(s.left));
         p.indent_right = pt(i32::from(s.right));
@@ -565,7 +561,7 @@ fn paragraph_list(c: &mut Cursor, ctx: &mut Ctx) -> util::Result<Vec<Block>> {
             _ => "",
         }
         .to_string();
-        p.page_break_before = page_break || page_ends || etc & 0x01 != 0;
+        p.page_break_before = page_ends || etc & 0x01 != 0;
         page_ends = etc & 0x02 != 0;
         if c.depth == 1 {
             ctx.bands.paragraph(p.page_break_before && !out.is_empty(), None);

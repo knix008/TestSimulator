@@ -101,7 +101,7 @@ export default function checks(h) {
       selectText(body(), 'beta');
       await plus().textEffects({ effect: '' });
       expect(!$('[data-fx]') && body().textContent === 'Alpha beta gamma', () => body().innerHTML);
-    }],
+    }, { inPage: true }],
     ['writing', 'textEffects', 'the dialog shows the sample with the chosen effect', async () => {
       await page('<p>Alpha beta</p>');
       selectText(body(), 'Alpha');
@@ -692,5 +692,23 @@ export default function checks(h) {
       await settle();
       expect(!v().stack.classList.contains('vertical') && !v().flow.style.columnWidth, 'still vertical');
     }],
+    ['writing', 'textEffects', 'each dialog has a window of its own: drawn, shown at its size, and gone after Cancel', async () => {
+      const tauri = globalThis.__TAURI__;
+      await page('<p>happy words 학교</p>');
+      const wrong = [];
+      for (const [id, kind, at] of [['textEffects', 'texteffects', 'happy'], ['wordArt', 'wordart'], ['thesaurus', 'thesaurus', 'happy'], ['hanja', 'hanja', '학교'], ['encloseChars', 'enclose', 'happy'], ['coverPage', 'gallery'], ['proofSign', 'proofsigns', 'happy'], ['rubyText', 'form', 'happy'], ['app.keys', 'customize'], ['app.bar', 'customize'], ['settings', 'settings'], ['shortcuts', 'shortcuts'], ['symbol', 'symbols'], ['tabs', 'tabs']]) {
+        if (!app().commands[id]) { wrong.push(`${id}: no such command`); continue; }
+        if (at) selectText(body(), at); else caretAt($('p'), 2);
+        const done = exec(id);
+        const win = await until(async () => (await tauri.webviewWindow.getAllWebviewWindows()).find((w) => w.label.startsWith(`dlg-${kind}-`)), 6000, `the window of ${id}`);
+        await until(() => win.isVisible(), 8000, `${id} shown`);
+        const { width, height } = await win.innerSize();
+        if (width < 250 || height < 120) wrong.push(`${id}: ${width} × ${height}`);
+        await win.close(); // (as Alt+F4)
+        await done;
+        await settle();
+      }
+      expect(!wrong.length && body().textContent === 'happy words 학교', () => wrong.join('; ') || body().innerHTML);
+    }, { desktop: true }],
   ];
 }

@@ -2,7 +2,7 @@
 // filters, locked tracking, reviewers, proofreading signs and the statistics — on the page, in files, on
 // paper and in the PDF. Loaded by test/checks.js.
 export default function checks(h) {
-  const { app, mod, expect, settle, exec, dialogBox, press, setDoc, caretAt, reimport, WEB } = h;
+  const { app, mod, expect, until, settle, exec, dialogBox, press, setDoc, caretAt, reimport, WEB } = h;
   const tools = () => app().objects;
   const v = () => app().view();
   const body = () => v().body;
@@ -82,10 +82,11 @@ export default function checks(h) {
         const m = await roundTrip(format);
         same(m.comments.map((c) => [c.text, c.replies.map((r) => [r.author, r.text])]), [['Look', [['Tester', 'Seen']]], ['Again', []]], format);
       }
-      document.querySelector('[data-reply-delete="c1"]').click();
+      app().updateSettings({ rightOpen: true, rightTab: 'review' }, { quiet: true });
+      (await until(() => document.querySelector('[data-reply-delete="c1"]'), 4000, 'the reply in the panel')).click();
       await settle();
       same(JSON.parse($('[data-comment="c1"]').dataset.commentReplies ?? '[]').length, 0, 'deleted');
-    }],
+    }, { inPage: true }],
     ['review', 'commentResolve', 'resolved and opened again; files keep it', async () => {
       await page(MIXED);
       at('c2');
@@ -170,7 +171,7 @@ export default function checks(h) {
       const { normalizeSettings } = await mod('/src/domain/settings.js');
       same(normalizeSettings(JSON.parse(JSON.stringify(app().state.settings))).reviewFilter, { hidden: [], without: ['ins', 'comment', 'sign'] }, 'the filter is kept');
       await tools().reviewFilter({});
-    }],
+    }, { inPage: true }],
     ['review', 'acceptShown', 'only what the filter shows is accepted', async () => {
       await page(MIXED);
       await tools().reviewFilter({ hidden: ['Lee'] });
@@ -208,7 +209,7 @@ export default function checks(h) {
       expect(!tools().trackingLocked(), 'unlocked');
       app().updateSettings({ trackChanges: false }, { quiet: true });
       expect(!app().state.settings.trackChanges, 'and off');
-    }],
+    }, { inPage: true }],
     ['review', 'reviewer', 'the name on new marks, each reviewer in a colour', async () => {
       await page(MIXED);
       const done = exec('reviewer');
@@ -221,7 +222,7 @@ export default function checks(h) {
       same([getComputedStyle($('ins')).color, app().state.settings.author], ['rgb(18, 52, 86)', 'Kim']);
       expect(getComputedStyle($('del')).color === getComputedStyle($$('ins')[1]).color && getComputedStyle($('del')).color !== 'rgb(18, 52, 86)', 'Lee has a colour of their own');
       app().updateSettings(PLAIN, { quiet: true });
-    }],
+    }, { inPage: true }],
     ['review', 'reviewStats', 'how much each reviewer changed and said', async () => {
       await page(MIXED);
       const all = tools().reviewCounts();
@@ -233,7 +234,7 @@ export default function checks(h) {
       expect(box.textContent.includes('Kim') && box.textContent.includes('Lee'), 'both are listed');
       await press(box, 'ok');
       await done;
-    }],
+    }, { inPage: true }],
     ['review', 'proofSign', 'sixteen signs; one is put on the chosen letters, shown over them, listed, and kept in files', async () => {
       await page('<p>One two three</p>');
       choose($('p'), 4, 7);
@@ -254,7 +255,7 @@ export default function checks(h) {
       expect(mark.textContent === '≈' && Math.abs(a.left - b.left) < 2 && a.top < b.top + 4, 'over the word');
       expect(document.querySelector('.insp-sign [data-sign-apply]'), 'in the panel\'s list');
       for (const format of ['docx', 'odt', 'rtf', 'odocx']) same((await roundTrip(format)).comments.map((c) => [c.sign, c.text]), [['change', 'second']], format);
-    }],
+    }, { inPage: true }],
     ['review', 'proofNext', 'from sign to sign, past the comments', async () => {
       await page(`<p>${note('a', '', 'first', 'data-comment-sign="ask"')} ${note('b', 'x', 'second')} ${note('c', '', 'third', 'data-comment-sign="good"')}</p>`);
       caretAt($('[data-comment="a"]').firstChild, 1);
